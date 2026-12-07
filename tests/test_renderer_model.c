@@ -6691,14 +6691,16 @@ TEST(renderer_shader, shadow_receiver_contract) {
     T_NOT_NULL(strstr(shader_src, "contribution - u_lights[i][3].rgb * u_lights[i][3].a"));
 
     test_shader_source(1, &sd_model, false, NULL);
-    T_NOT_NULL(strstr(shader_src, "light = min(light, vec3(1.0));")); /* clamp applied after occlusion */
+    /* Classic: the clamp applies after occlusion; Enhanced scales light 0's direct part by the same visibility. */
+    T_NOT_NULL(strstr(shader_src, "col.rgb *= min(v_lighting - v_shadowlight * (1.0 - visible), vec3(1.0));"));
 #ifdef BZ_GLSL_120
     T_NOT_NULL(strstr(shader_src, "varying vec3 v_shadowlight;"));
 #else
     T_NOT_NULL(strstr(shader_src, "in vec3 v_shadowlight;"));
 #endif
-    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_RECEIVE)"));
-    T_NOT_NULL(strstr(shader_src, "light -= v_shadowlight * (1.0 - shadow_visibility(u_shadowmap, v_shadow));"));
+    T_NOT_NULL(strstr(shader_src, "float visible = u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0;"));
+    T_NOT_NULL(strstr(shader_src, "enh_lighting(bump, v_worldPos, visible)"));
+    T_NOT_NULL(strstr(shader_src, "lobe = level * pow(lobe / level, ENH_KEY_CONTRAST) * shadow;"));
     T_NOT_NULL(strstr(shader_src, "if (u_alphaKey && col.a < u_alphaCutoff) discard;"));
     T_NULL(strstr(shader_src, "textureSize")); /* GLSL 1.20 has none; the texel is SHADOW_TEXSIZE */
 
@@ -6706,6 +6708,9 @@ TEST(renderer_shader, shadow_receiver_contract) {
     test_shader_source(1, &sd_default, false, NULL);
     T_NOT_NULL(strstr(shader_src, "u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0"));
     T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;"));
+    /* r_water switches the water response by itself, under either lighting mode. */
+    T_NOT_NULL(strstr(shader_src, "bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;"));
+    T_NOT_NULL(strstr(shader_src, "if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {"));
 }
 
 /* -----------------------------------------------------------------------

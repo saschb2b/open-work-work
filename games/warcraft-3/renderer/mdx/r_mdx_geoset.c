@@ -884,6 +884,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
     static struct {
         GLfloat vp[16];
         mat4_t tex, light;
+        sceneLight_t scene;
         bool fogEnable;
         vec3_t fogColor;
         float fogStart, fogEnd;
@@ -893,6 +894,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         || memcmp(last.vp, viewProjectionMatrix, sizeof(last.vp)) != 0
         || memcmp(&last.tex, &tr.viewDef.textureMatrix, sizeof(last.tex)) != 0
         || memcmp(&last.light, &tr.viewDef.lightMatrix, sizeof(last.light)) != 0
+        || memcmp(&last.scene, &tr.scene, sizeof(last.scene)) != 0
         || last.fogEnable != tr.viewDef.fogEnable
         || (tr.viewDef.fogEnable &&
             (memcmp(&last.fogColor, &tr.viewDef.fogColor, sizeof(last.fogColor)) != 0
@@ -904,6 +906,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         memcpy(last.vp, viewProjectionMatrix, sizeof(last.vp));
         last.tex = tr.viewDef.textureMatrix;
         last.light = tr.viewDef.lightMatrix;
+        last.scene = tr.scene;
         last.fogEnable = tr.viewDef.fogEnable;
         last.fogColor = tr.viewDef.fogColor;
         last.fogStart = tr.viewDef.fogStart;

@@ -6,6 +6,7 @@ typedef struct { shaderProg_t prog; w3ShadowState_t state; } w3ShadowShader_t;
 static w3ShadowShader_t w3_shadow_shader;
 static shader_desc_t w3_shadow_desc;
 static char const w3_shadow_fragment[] =
+    BZ_ENHANCED_FOG_GLSL
     "vec4 frag() {\n"
     /* A virtual transparent texel, rather than CLAMP_TO_EDGE followed by a
      * hard crop, preserves opaque edge pixels and lets them fade outside. */
@@ -69,6 +70,7 @@ splat_shader_t *R_W3ShadowShader(texture_t const *texture) {
     w3_shadow_shader.state.base.fogEnable = tr.viewDef.fogEnable && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL);
     w3_shadow_shader.state.base.fogColor = tr.viewDef.fogColor;
     w3_shadow_shader.state.base.fogParams = (vec2_t){tr.viewDef.fogStart, tr.viewDef.fogEnd};
+    w3_shadow_shader.state.base.scene = tr.scene;
     return R_SPLAT_SHADER(&w3_shadow_shader);
 }
 

@@ -44,6 +44,8 @@ typedef struct particleState_s {
     int fogOfWar;
     bool alphaKey;
     float alphaCutoff;
+    bool lit;            /* Enhanced lighting lights this batch: blended or opaque, not additive or modulated */
+    sceneLight_t scene;  /* the view's (tr.scene), set once per pass */
 } particleState_t;
 
 
@@ -156,6 +158,11 @@ static const shader_desc_t sd_particle = {
         UNIFORM(fogOfWar,       UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(alphaKey,       UT_BOOL,       PRECISION_LOW),
         UNIFORM(alphaCutoff,    UT_FLOAT,      PRECISION_LOW),
+        UNIFORM(lit,            UT_BOOL,       PRECISION_LOW),
+        UNIFORM_AT(scene.mode,     lightMode, UT_INT,        PRECISION_LOW),
+        UNIFORM_AT(scene.toSun,    toSun,     UT_FLOAT_VEC3, PRECISION_LOW),
+        UNIFORM_AT(scene.sunColor, sunColor,  UT_FLOAT_VEC3, PRECISION_LOW),
+        UNIFORM_AT(scene.ambient,  ambient,   UT_FLOAT_VEC3, PRECISION_LOW),
     },
     .Attributes = {
         ATTRIB(position, attrib_position,     UT_FLOAT_VEC3),
@@ -171,6 +178,7 @@ static const shader_desc_t sd_particle = {
         SHARED(color,    UT_COLOR),
         SHARED(texcoord, UT_FLOAT_VEC3),
         SHARED(texcoord2, UT_FLOAT_VEC2),
+        SHARED(worldPos, UT_FLOAT_VEC3),
     },
     .VertexBody =
         "vec4 vert() {\n"
@@ -194,10 +202,12 @@ static const shader_desc_t sd_particle = {
         "  v_color = a_color;\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = (u_textureMatrix * vec4(pos, 1.0)).xy;\n"
+        "  v_worldPos = pos;\n"
         "  return u_viewProjection * vec4(pos, 1.0);\n"
         "}\n",
     /* Waterfalls are PRE2-only models; the old unfogged particle pass exposed the whole effect through black FOW. */
     .FragmentBody =
+        BZ_ENHANCED_PARTICLE_GLSL
         "vec4 frag() {\n"
         "  vec4 col;\n"
         "  if (v_texcoord.z < 0.5) col = texture(u_texture[0], v_texcoord.xy);\n"
@@ -205,6 +215,10 @@ static const shader_desc_t sd_particle = {
         "  else if (v_texcoord.z < 2.5) col = texture(u_texture[2], v_texcoord.xy);\n"
         "  else col = texture(u_texture[3], v_texcoord.xy);\n"
         "  col *= v_color;\n"
+        /* No shadow lookup at a particle yet: full sun (1.0). */
+        "  if (u_lightMode == LIGHTING_ENHANCED && u_lit)\n"
+        "    col.rgb = enh_particle_light(col.rgb, normalize(v_worldPos - u_eye), u_toSun, u_sunColor, u_ambient,\n"
+        "                                 col.a, 1.0);\n"
         "#ifdef USE_FOGOFWAR\n"
         "  col.rgb *= texture(u_fogOfWar, v_texcoord2).r;\n"
         "#endif\n"
@@ -344,6 +358,7 @@ static GLboolean R_BeginParticleDraws(mat4_t const *matrix) {
     particles_resources.shader.state.model = *matrix;
     particles_resources.shader.state.viewProjection = tr.viewDef.viewProjectionMatrix;
     particles_resources.shader.state.eye = tr.viewDef.camerastate[0].eye;
+    particles_resources.shader.state.scene = tr.scene;
     particles_resources.shader.state.textureMatrix = tr.viewDef.textureMatrix;
 #ifdef USE_FOGOFWAR
     R_ActiveTexture(GL_TEXTURE2);
@@ -366,6 +381,9 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
     R_ActiveTexture(GL_TEXTURE0);
     particles_resources.shader.state.alphaKey = blend_mode == BLEND_MODE_ALPHAKEY;
     particles_resources.shader.state.alphaCutoff = 0.5f;
+    /* Smoke, dust and blood take the scene's light; additive and modulated effects (fire, magic) glow as authored. */
+    particles_resources.shader.state.lit = blend_mode == BLEND_MODE_BLEND || blend_mode == BLEND_MODE_NONE ||
+        blend_mode == BLEND_MODE_ALPHAKEY;
     R_SetAlphaKeyState(blend_mode == BLEND_MODE_ALPHAKEY);
     if (blend_mode == BLEND_MODE_NONE) {
         R_Call(glDisable, GL_BLEND);

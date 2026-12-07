@@ -4,7 +4,30 @@
 #include "renderer/r_local.h"
 #include "renderer/shader_desc.h"
 
-/* One depth/colour equation keeps terrain, models and alpha-composited shadows in the same fog. */
+/* sceneLight_t's uniforms (r_local.h), for a program whose state has a `scene` member. */
+#define BZ_SCENE_UNIFORMS \
+    UNIFORM_AT(scene.mode, lightMode, UT_INT, PRECISION_LOW), \
+    UNIFORM_AT(scene.eye, eye, UT_FLOAT_VEC3, PRECISION_HIGH), \
+    UNIFORM_AT(scene.toSun, toSun, UT_FLOAT_VEC3, PRECISION_LOW), \
+    UNIFORM_AT(scene.sunColor, sunColor, UT_FLOAT_VEC3, PRECISION_LOW)
+
+/* lightingMode_t and surfaceKind_t in GLSL; C enums cannot be stringified, so the values are checked in r_shader.c. */
+#define BZ_LIGHTING_MODES_GLSL "const int LIGHTING_ENHANCED = 1;\n"
+#define BZ_SURFACES_GLSL "const int SURFACE_PLAIN = 0;\nconst int SURFACE_RELIEF = 1;\nconst int SURFACE_WATER = 2;\n" \
+    "const int WATER_ENHANCED = 1;\n"
+
+#include "renderer/r_enhanced.h"
+
+/* Enhanced fog: the haze colour and visibility of an aerial-perspective curve over the authored start, end and colour
+ * (docs/video-and-graphics-options.md#enhanced-lighting). Before frag() in every program that uses BZ_SCENE_FOG_GLSL;
+ * needs v_worldPos. */
+#define BZ_ENHANCED_FOG_GLSL \
+    BZ_LIGHTING_MODES_GLSL \
+    BZ_ENHANCED_FOG_FUNCS
+
+/* One depth/colour equation keeps terrain, models and alpha-composited shadows in the same fog. Both modes keep the
+ * form mix(haze, col, visibility) with haze and visibility independent of col: a shadow splat, drawn black after the
+ * terrain, then lands on exactly the shadowed terrain's fogged colour. */
 #define BZ_SCENE_FOG_GLSL \
     "  if (u_fogEnable) {\n" \
     "    float fogRange = u_fogParams.y - u_fogParams.x;\n" \
@@ -12,7 +35,12 @@
     "    float fogFactor = abs(fogRange) > 0.0001 ?\n" \
     "      clamp((u_fogParams.y - depth) / fogRange, 0.0, 1.0) :\n" \
     "      (depth <= u_fogParams.x ? 1.0 : 0.0);\n" \
-    "    col.rgb = mix(u_fogColor, col.rgb, fogFactor);\n" \
+    "    vec3 haze = u_fogColor;\n" \
+    "    if (u_lightMode == LIGHTING_ENHANCED) {\n" \
+    "      fogFactor = enh_fog_visibility(depth, u_fogParams);\n" \
+    "      haze = enh_fog_color(u_fogColor, normalize(v_worldPos - u_eye), u_toSun, u_sunColor);\n" \
+    "    }\n" \
+    "    col.rgb = mix(haze, col.rgb, fogFactor);\n" \
     "  }\n"
 
 /* Built-in renderer programs (descriptors live in r_shader.c). */

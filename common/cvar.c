@@ -685,6 +685,10 @@ void Cvar_Init(void) {
     Cvar_GetD("r_ground_cull",    "1",                 CVAR_ARCHIVE, "skip off-screen Warcraft III ground segments");
     Cvar_GetD("r_unit_shadows",   "1",                 CVAR_ARCHIVE | CVAR_UI,
               "shadows: 0=off, 1=classic (shadow textures and baked terrain shadows), 2=real-time shadow map");
+    Cvar_GetD("r_lighting",       "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "lighting: 0=classic (per-vertex, clipped, linear fog), 1=enhanced (per-pixel HDR, filmic tone curve, aerial fog)");
+    Cvar_GetD("r_water",          "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "water: 0=classic (textured, depth-tinted), 1=enhanced (sky reflection, sparkle, depth shading, shore foam)");
     Cvar_GetD("r_anisotropy",     "1",                 CVAR_ARCHIVE | CVAR_UI,
               "anisotropic texture filtering: 1=off, 2, 4, 8 or 16 (up to the driver's maximum)");
     Cvar_GetD("r_vsync",          "0",                 CVAR_ARCHIVE | CVAR_UI, "vertical sync: 0=off (use for perf testing), 1=on");
