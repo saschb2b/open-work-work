@@ -378,7 +378,8 @@ applies the policy to newly trained or created workers.
 `SetHeroesFlee` and `SetUnitsFlee` return qualifying low-health combat units toward the primary town when a hostile is
 nearby. `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
 `ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
-within an accessible shop's activation range. `SetDefendPlayer` redirects only the defense captain to an actively
+within an accessible shop's activation range. A Hero uses the potions and the Town Portal scroll it carries whatever
+these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
 attacked, mutually allied player's position and returns it to its authored home after the threat ends. `BZ_COMPAT_GUESS`:
 flee threshold/radius/cadence, primary-town retreat destination, item scan radius/cadence and `ItemData.prio` ranking,
 purchase cadence/ranking, allied-defense scan cadence, and first-threat selection are isolated in `g_bot.c`; retail engine
@@ -651,6 +652,59 @@ revival as the only thing a Hero request does.
 - **Tests.** `wc3_bot_hero_revive.*` (`games/warcraft-3/game/tests/t_bot_hero_revive.c`, scripts
   `Scripts/test_hero_revive.ai`, `test_hero_revive_idle.ai` and `test_hero_revive_campaign.ai`):
   `python3 tools/oww.py test wc3-engine 'wc3_bot_hero_revive.*'`.
+
+### Heroes Use Their Items
+
+A Hero of a computer player whose script runs drinks its healing and mana potions, reads its Scroll of Town Portal
+when it flees, and takes a tome with a full inventory. The policy is in the hero item functions of
+`games/warcraft-3/game/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
+script are never touched.
+
+- **Evidence (1.29.2).** `Scripts\common.ai` declares no native that uses an item, and no race or campaign script
+  calls one. What the scripts do is make Heroes own items: `StandardAI` calls `SetHeroesBuyItems(not isNewbie)` and
+  `SetHeroesTakeItems(true)`, and `common.ai` keeps `gold_buffer = 0 // usually for potion money`.
+  `Units\ItemData.slk` ranks the consumables high in `prio`, the column the take and buy policies rank by (Scroll of
+  Town Portal `stwp` 123, Potion of Greater Healing `pghe` 121, Potion of Healing `phea` 74, Potion of Mana `pman`
+  66), all `usable=1`. So using them is the engine's part. **When** retail uses one is in no data file or script:
+  every threshold below is `BZ_COMPAT_GUESS`, defined beside the other guesses at the top of `g_bot.c`.
+- **Which items.** An item is known by what its ability does in data, never by its rawcode, so a map's own potion
+  is used like the stock one. `G_BotItemUseCode` takes the ability `G_UseItem` would run (the first of
+  `ItemData.abilList` that the inventory can use) and looks at its class, the `code` column of
+  `Units\AbilityData.slk`:
+
+  | Class | Stock items | Read from the item's own row |
+  |---|---|---|
+  | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points |
+  | `AIma` ItemManaRestore | Potion of Mana, Potion of Greater Mana, Mana Stone | `DataA`: mana |
+  | `AIre` ItemRestore | Potion of Restoration | `DataA`: hit points, `DataB`: mana |
+  | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
+
+- **Potions.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero below half its life
+  (`BOT_HERO_HEAL_ITEM_FRACTION`) wants life, and one below a quarter of its mana (`BOT_HERO_MANA_ITEM_FRACTION`)
+  wants mana. It uses the carried restore item that gives back the most of what it wants and is short of, the lower
+  slot on a tie, and one item a scan. An item whose cooldown group runs is passed over, so two healing potions are
+  20 seconds apart as for a player. This runs in a fight; taking and buying still wait for the fight to end.
+- **Town Portal.** `SetHeroesFlee` sends a Hero below 30% life with an enemy near to the primary town
+  (`G_BotUpdateIndividualFlee`). A Hero that carries an item of class `AItp` and is farther than 1024 from that hall
+  (`BOT_HERO_PORTAL_MIN_DISTANCE`) reads it at the hall instead of walking; when the cast is refused (a silenced
+  Hero, a hall that is no town hall in `UnitData.buffType`) it walks as before. Neither the flee order nor an item order breaks a cast that has begun.
+- **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
+  is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
+  would have to carry stays.
+- **How an item is used.** `G_BotUseItem` calls `G_UseItem`, the path of a player's inventory click, so charges,
+  cooldown groups, target rules and the use events are the same. That path takes the caster from the command
+  client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
+  nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
+  (`S_SpellEntityTarget`), the prompt is closed (`G_CancelTargetMode`) and the selection is put back.
+- **Not used yet.** Everything else a Hero can carry stays in its pack: the regeneration items of class `AIrg`
+  (Healing Salve, Clarity Potion, the Replenishment potions and scrolls, which a hit ends), area scrolls (Healing,
+  Mana, Restoration, Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of
+  Teleportation, wands, summoning items and every offensive item. Units other than Heroes use no items.
+- **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
+  not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
+  click either.
+- **Tests.** `wc3_bot_items.*` (`games/warcraft-3/game/tests/t_bot_items.c`), with potions of non-stock amounts:
+  `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`.
 
 ### Enemy Base Discovery
 

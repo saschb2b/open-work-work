@@ -25,8 +25,11 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 - The AI runs Blizzard's own `.ai` scripts unchanged, so build orders, army size and attack timing are Blizzard's.
   The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
-  which items heroes pick up or buy, and when the AI helps an ally. They are marked `BZ_COMPAT_GUESS` in
-  `games/warcraft-3/game/g_bot.c`.
+  which items heroes pick up or buy, when a hero uses one, and when the AI helps an ally. They are marked
+  `BZ_COMPAT_GUESS` in `games/warcraft-3/game/g_bot.c`.
+- A computer hero drinks its healing potion below half its life and its mana potion below a quarter of its mana, and
+  reads its Scroll of Town Portal when it flees far from home. It uses nothing else it carries: no Healing Salve or
+  Clarity Potion, no area scroll, no wand or other offensive item.
 - Blizzard's scripts never order a spell; the original engine casts for computer players and creeps, and its rules
   are not known. Here their units cast spells that target one enemy unit (Storm Bolt, Hurl Boulder, Hex, Ensnare,
   Mana Burn and the like) on the unit they are attacking, as soon as mana and cooldown allow. They do not yet cast
