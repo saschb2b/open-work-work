@@ -547,7 +547,8 @@ and red host at their respective bases with terrain, units, fog, and HUD visible
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the
 host can start only when everyone has it. Both sides live outside the netchan, so a 25 MB map never competes with
-lobby traffic.
+lobby traffic. An Internet game uses the same messages over EOS P2P, with its own piece size, window and re-ask time
+(`NET_MapXferPace`; [Epic Online Services, Maps](epic-online-services.md#maps)); the figures below are UDP's.
 
 1. The client parses every lobby setup (`CL_ParseLobbySetup` → `CL_MapTransferLobby`). If `FS_OpenStream` finds
    the lobby map, the client takes its CRC-32 in 64 KiB pieces (`FS_CrcStream`) and confirms at once with the
@@ -560,7 +561,7 @@ lobby traffic.
    zero size means the host cannot send the map. The host keeps the map open as an `fsStream_t` (a loose file, or
    an archive member such as a Setup.mpq map) and reads each burst from it when it is asked for.
 3. The client keeps only the packet that continues its contiguous `received` offset. It asks again when a burst
-   ends, or after 250 ms of silence, so lost packets cost one round trip. Each piece is written at once to
+   ends, or after `BZ_MAPXFER_RETRY` (250 ms) without a new piece, so lost packets cost one round trip. Each piece is written at once to
    `<home>/<host path>.part` (`FS_CreateUserMap`) and added to a running CRC-32. Progress goes to the host as
    `mapprogress <percent>`, and the host announces it in the lobby chat in 25% steps.
 4. With every byte in, the client compares its CRC-32 with the host's. A damaged copy is deleted and asked for again

@@ -4,7 +4,6 @@
 #ifdef BZ_EOS
 #include "online_packet.h"
 #include <stdlib.h>
-#include <zlib.h>
 #include <eos_sdk.h>
 #include <eos_lobby.h>
 #include <eos_p2p.h>
@@ -512,14 +511,11 @@ static void Online_Search(void) {
     EOS_LobbySearch_Find(online.search, &find, Online_Context(), Online_Found);
 }
 
-static bool Online_MapCRC(cstring_t map, uint32_t *crc) {
-    void *bytes = NULL; int size = FS_ReadFileQ3(map, &bytes);
-    if (size <= 0 || !bytes) {
-        if (bytes) FS_FreeFile(bytes);
-        snprintf(online.status, sizeof(online.status), "The game map is not installed.");
-        fprintf(stderr, "EOS cannot read map '%s'\n", map); return false;
-    }
-    *crc = (uint32_t)crc32(0, bytes, (uInt)size); FS_FreeFile(bytes); return true;
+/* The host's map CRC for the lobby's "crc" attribute; Online_MapCrc reads it as the guest's check and mapready do. */
+static bool Online_HostMapCRC(cstring_t map, uint32_t *crc) {
+    if (Online_MapCrc(map, crc)) return true;
+    snprintf(online.status, sizeof(online.status), "The game map is not installed.");
+    fprintf(stderr, "EOS cannot read map '%s'\n", map); return false;
 }
 
 static void EOS_CALL Online_Joined(EOS_Lobby_JoinLobbyCallbackInfo const *info) {
@@ -537,12 +533,16 @@ static void EOS_CALL Online_Joined(EOS_Lobby_JoinLobbyCallbackInfo const *info) 
 
 void Online_Join(uint32_t index) {
     if (!online.ready || online.operation_pending || online.leave_pending || online.lobby[0] || index >= online.num_games) return;
-    onlineResult_t *game = &online.games[index]; uint32_t crc;
-    if (!Online_MapCRC(game->game.mapname, &crc)) return;
-    if (crc != game->crc) {
-        snprintf(online.status, sizeof(online.status), "The installed map differs from the host's map.");
-        fprintf(stderr, "%s\n", online.status); return;
+    onlineResult_t *game = &online.games[index];
+    /* A guest without the map joins and downloads it from the host (cl_mapxfer.c), as on LAN; the host's Start waits
+     * for its "mapready". A missing map used to refuse the join ("The game map is not installed."). */
+    onlineMap_t const map = Online_CheckMap(game->game.mapname, game->crc);
+    if (map == ONLINE_MAP_DIFFERENT || map == ONLINE_MAP_UNSAFE) {
+        snprintf(online.status, sizeof(online.status), map == ONLINE_MAP_DIFFERENT ?
+                 "The installed map differs from the host's map." : "The host's map cannot be downloaded.");
+        fprintf(stderr, "EOS %s (%s)\n", online.status, game->game.mapname); return;
     }
+    if (map == ONLINE_MAP_MISSING) fprintf(stderr, "EOS joining without %s; it downloads from the host\n", game->game.mapname);
     EOS_LobbyDetails_Info *info = NULL;
     EOS_LobbyDetails_CopyInfoOptions copy = { .ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST };
     if (!Online_Result("read host", EOS_LobbyDetails_CopyInfo(game->details, &copy, &info))) return;
@@ -621,7 +621,7 @@ void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots
     }
     if (!online.hosting) {
         if (online.lobby[0]) return;
-        if (!Online_MapCRC(map, &online.map_crc)) { online.update_retry = 5000; return; }
+        if (!Online_HostMapCRC(map, &online.map_crc)) { online.update_retry = 5000; return; }
         online.hosting = true; online.admission_closed = false;
     } else if (strcmp(online.hosted.mapname, map)) {
         snprintf(online.status, sizeof(online.status), "Leave the Internet lobby before changing maps.");
@@ -971,6 +971,25 @@ TEST(online_service, server_and_client_admit_only_their_lobby_peers) {
     online.num_peers = 1;
     T_NULL(Online_Peer(other, NS_SERVER)); /* departed member */
     online.lobby[0] = 0; T_NULL(Online_Peer(owner, NS_SERVER));
+    memcpy(&online, saved, sizeof(online)); free(saved);
+}
+
+/* Online_Join refuses a guest whose installed copy of the lobby map differs from the host's, and a map path the
+ * download would not store, before it asks EOS for anything (docs/architecture/epic-online-services.md, "Maps"). */
+TEST(online_service, join_refuses_a_different_installed_map_and_an_unsafe_path) {
+    void *saved = malloc(sizeof(online));
+    uint32_t crc = 0;
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
+    T_ASSERT(Online_MapCrc("Maps/Transport.w3m", &crc));
+    online.enabled = online.ready = true; online.num_games = 1;
+    snprintf(online.games[0].game.mapname, sizeof(online.games[0].game.mapname), "Maps/Transport.w3m");
+    online.games[0].crc = crc ^ 1;
+    Online_Join(0);
+    T_ASSERT(!online.operation_pending); T_STREQ(online.status, "The installed map differs from the host's map.");
+    snprintf(online.games[0].game.mapname, sizeof(online.games[0].game.mapname), "Scripts\\Absent.w3x");
+    Online_Join(0);
+    T_ASSERT(!online.operation_pending); T_STREQ(online.status, "The host's map cannot be downloaded.");
     memcpy(&online, saved, sizeof(online)); free(saved);
 }
 #include "../tests/online_acceptance.h"
