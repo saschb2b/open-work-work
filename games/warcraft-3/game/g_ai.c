@@ -380,6 +380,20 @@ void G_CreepGuardDamaged(edict_t *unit) {
         unit->orders->creep_guard_last_hit_ms = level.time;
 }
 
+/* Does a hit from `attacker` end this creep's walk home? Units\MiscGame.txt sends a creep home after GuardReturnTime
+ * "without getting attacked by anyone", and "regardless of who's attacking it" only beyond MaxGuardDistance; inside
+ * it, an attack keeps the creep in combat. Fix: a returning creep ignored every hit until it was home, so each leash
+ * gave the player free hits for the whole walk back. The attacker must stand inside MaxGuardDistance too (the
+ * engine's reading, no data says it): chasing one beyond it crosses the hard leash, so the creep would turn home, be
+ * hit again and turn back, stuttering at the edge. Only a hit turns it: ai_stand still skips a returning creep. */
+bool G_CreepGuardReturnHit(edict_t const *unit, edict_t const *attacker) {
+    float const max = game.constants.maxGuardDistance;
+    return attacker && unit->orders && unit->orders->creep_guard_enabled &&
+           unit->orders->creep_guard_phase == CREEP_GUARD_RETURNING &&
+           Vector2_distance(&unit->s.origin2, &unit->orders->creep_guard_origin) <= max &&
+           Vector2_distance(&attacker->s.origin2, &unit->orders->creep_guard_origin) <= max;
+}
+
 /* One provoked guard, in the order every camp notice shares (call for help, sale, construction): spell sleep keeps it
  * down, natural sleep is woken before the abilities are asked, because natural sleep itself answers A_NO_ACQUIRE,
  * then it attacks `target`. Fix: the construction notice asked first, so a camp asleep at night ignored a building

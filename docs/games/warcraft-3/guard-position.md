@@ -107,6 +107,8 @@ responders must be within radius both by their fixed Stage A guard anchors and
 by current world position. Responders validate hostility and legal attack targets,
 respect queued orders, and use the existing attack/order and Stage A leash paths.
 Natural `ACsp` sleepers wake through `G_UnitWakeUp`; magical Sleep is not cleared.
+A creep hit while walking home inside `MaxGuardDistance` turns on its attacker and calls its camp like an idle one
+([When a returning creep is hit](neutral-creep-guard.md#when-a-returning-creep-is-hit)).
 
 **Compatibility limits:** This bounded proximity policy is not proof of retail
 camp identity: the true `CreepCampPathingCellDistance` connectivity, map-authored

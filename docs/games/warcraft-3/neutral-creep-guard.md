@@ -43,16 +43,16 @@ target, in `creep_guard_reacquire`, and starts the return only when there is non
 Why two groups and not one wider radius: the acquisition range is what the map's script set for what a creep picks
 by itself, and a kill is no reason to widen it. Scanning at `GuardDistance` or `CreepCallForHelp` instead would
 send a camp after an idle worker 500 away once it has killed a scout. The enemies in the second group are the ones
-the creep answers anyway, at their next hit, through retaliation or the call for help; both skip a returning
-creep, which is why starting the return first made a camp jog home under fire. Taking them at combat end is that
-same answer, given before the return starts. They have no distance limit because retaliation has none; the leash
+the creep answers anyway, at their next hit, through retaliation or the call for help; before a returning creep
+answered hits, starting the return first made a camp jog home under fire. Taking them at combat end is that same
+answer, given before the return starts. They have no distance limit because retaliation has none; the leash
 bounds the chase, and its timers (`creep_guard_outside_ms`, `creep_guard_last_hit_ms`) are not reset by the new
 target.
 
 The phase stays `CREEP_GUARD_COMBAT` throughout, so no auto-combat end and start is dispatched in between. A
 Shift-queued order still outranks the next target. An immobile creep (`AI_IMMOBILE`) is left to the throttled
 idle scan: a target in acquisition range but out of weapon reach would otherwise restart its attack every tick.
-What a creep does once it is returning is unchanged: it ignores enemies until it is home.
+What a creep does once it is returning is in [When a returning creep is hit](#when-a-returning-creep-is-hit).
 
 ### When the target runs out of reach
 
@@ -76,12 +76,46 @@ a lured creep keep their target. An explicit or scripted Attack puts the creep o
 switches; a player's unit never runs the creep guard. The leash timers are not reset by the new target, so with
 nobody else to take the creep chases until the leash sends it home.
 
-A returning creep ignores enemies: `ai_stand` skips acquisition, `T_Damage`
-skips retaliation, and camp alerts skip it. Home is the Move's own near-goal
-band (`move_settle_distance`: one step plus collision plus the slot margin), so
-a creep parked beside an anchor another camp member occupies has arrived. Any
-Attack that still reaches a returning creep (Taunt, bot AI) is leashed combat,
-not a failed return attempt.
+### When a returning creep is hit
+
+`Units\MiscGame.txt` (1.29.2, ROC and TFT copies alike) has `GuardDistance=600`, `MaxGuardDistance=1000`,
+`GuardReturnTime=5.0`, and its comment says a creep that has strayed `GuardDistance` turns home after
+`GuardReturnTime` of chasing "without getting attacked by anyone", while beyond `MaxGuardDistance` it "always returns
+home regardless of who's attacking it". Read together: inside `MaxGuardDistance` an attack keeps or puts the creep
+in combat; beyond it the creep goes home whatever happens. That is the data's reading and long-standing play
+experience (hitting a creep on its way back turns it around). No retail measurement of it exists.
+
+The engine used to ignore every hit on a returning creep until it was home, and this page called that intended, so
+each leash gave the player free hits for the whole walk back. Since the owner's decision of 2026-12-07:
+
+- **Hit inside the leash.** `T_DamageInternal` (`skills/s_attack.c`) asks `G_CreepGuardReturnHit` (`g_ai.c`). When
+  the creep is returning and both it and its attacker are within `MaxGuardDistance` of its guard anchor, the hit is
+  answered as for an idle creep: an ordinary retaliation Attack, then `G_CreepGuardExplicitOrder` and
+  `G_CreepGuardAutoCombat` move it from `CREEP_GUARD_RETURNING` to `CREEP_GUARD_COMBAT`.
+- **Camp mates.** The hit's `G_CreepGuardCallForHelp` already fired for a returning victim; idle mates within
+  `CreepCallForHelp` of its anchor and position answer as for an idle camp. Returning mates do not: they were not hit.
+- **Beyond the leash.** A creep further than `MaxGuardDistance` from its anchor keeps walking and ignores the
+  attacker.
+
+Decided here, because the data does not settle them:
+
+- **The leash timers restart on re-aggro** (the engine's reading). `G_CreepGuardAutoCombat` sets
+  `creep_guard_last_hit_ms` to the hit and `G_CreepGuardExplicitOrder` clears `creep_guard_outside_ms`. Kept, the
+  old timers would send the creep straight back home on the next tick, since it had been outside `GuardDistance`
+  without a hit for `GuardReturnTime` already.
+- **Only an attack turns it.** `ai_stand` still skips acquisition for a returning creep, so an enemy walking beside
+  it is ignored; acquiring by proximity would make a camp ping-pong at its leash edge.
+- **The attacker must stand inside `MaxGuardDistance` too.** A ranged unit just outside it hitting a creep just
+  inside would otherwise pull the creep across the hard leash, which sends it home, where the next hit turns it
+  again: the creep stutters at the edge. Chasing a target that is inside keeps the chase (a straight line between
+  two points inside the circle) inside. Such an attacker gets free hits until the creep is out of its range.
+
+Home is the Move's own near-goal band (`move_settle_distance`: one step plus collision plus the slot margin), so a
+creep parked beside an anchor another camp member occupies has arrived. Any other Attack that reaches a returning
+creep (Taunt, bot AI) is leashed combat, not a failed return attempt. Sale, construction and Monster Lure notices
+still skip a returning creep. Tests: `games/warcraft-3/game/tests/t_creep_return_reaggro.c` (turned at 700, walking
+on at 1100, a camp mate joining, an enemy walking beside it ignored, and the ranged attacker outside the leash
+ending with the creep at home rather than stuttering).
 
 The generic `A_ORDER_ACCEPTED` ability notification does not cancel guard state;
 it is also used by internal abilities. Explicit accepted target/point orders
