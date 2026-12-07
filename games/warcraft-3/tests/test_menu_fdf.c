@@ -2505,7 +2505,7 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
         label = UI_FindFrame(i ? volumes[i].label : "SoundRowsResolutionLabel");
         if (!require_not_null(slider) || !require_not_null(label)) break;
         T_ASSERT(!slider->hidden && !label->hidden);
-        if (!i) T_STREQ(label->Text, "Master Volume:");
+        if (!i) T_STREQ(label->Text, "Master:");
         T_FEQ(slider->Slider.MaxValue, 10.0f, 0.001f);
         T_FEQ(slider->Slider.InitialValue, slider->Slider.MaxValue, 0.001f);
         captured_cvar_name[0] = captured_cvar_value[0] = '\0';

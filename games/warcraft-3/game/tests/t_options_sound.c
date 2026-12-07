@@ -117,7 +117,7 @@ TEST(wc3_options_sound, ingame_sound_rows_set_live_cvars) {
     T_ASSERT(opt_sound_below(unit, subs));
     T_ASSERT(opt_sound_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "s_mono") == NULL); /* the main menu's alone */
     T_STREQ(UI_FindChildFrame(page, "VideoTitleText")->Text, "Sound Options");
-    T_STREQ(UI_FindChildFrame(page, "ParticlesLabel")->Text, "Master Volume:");
+    T_STREQ(UI_FindChildFrame(page, "ParticlesLabel")->Text, "Master:");
     T_ASSERT(UI_FindChildFrame(page, "EscOptionsParticlesMenu")->hidden && UI_FindChildFrame(page, "GammaSlider")->hidden);
 
     UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_SOUND);

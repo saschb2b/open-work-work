@@ -15,7 +15,7 @@ typedef struct {
 } soundVolumeRow_t;
 
 static soundVolumeRow_t const sound_volumes[] = {
-    { "Master Volume:", "s_mastervolume" },
+    { "Master:", "s_mastervolume" }, /* short: the in-game slider column starts a fixed step from the label */
     { "Music:", "s_musicvolume" },
     { "Sound Effects:", "s_volume" },
     { "Voice:", "s_voicevolume" },

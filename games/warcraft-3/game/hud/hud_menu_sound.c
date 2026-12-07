@@ -106,8 +106,9 @@ void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *o) {
         UI_PlacePopupParts(mode, (float)row->count * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
         UI_SetOnClick(mode, "%s", action);
     }
-    /* Subtitles below the last row as Enviro is below Provider, Unit Responses below it as Positional is below Enviro. */
-    subs = EscSoundCheckBox(panel, o->SubtitlesCheckBox, o->SubtitlesLabel, o->EnviroCheckBox, o->ProviderLabel,
+    /* Subtitles a row step below the last row (clear of Audio Mode's popup, which hangs below its label), Unit
+     * Responses below it as Positional is below Enviro. */
+    subs = EscSoundCheckBox(panel, o->SubtitlesCheckBox, o->SubtitlesLabel, label[1], label[0],
                             label[ESC_SOUND_ROWS - 1], "cl_subtitles");
     if (subs) EscSoundCheckBox(panel, o->UnitCheckBox, o->UnitLabel, o->PositionalCheckBox, o->EnviroCheckBox, subs, "s_responses");
     UI_SetHidden(o->SoundPanel, true);
