@@ -1235,7 +1235,10 @@ BZ_ABILITY_PROC(S_AbilityMessage) {
     if (activating && ability && (ability->flags & (AB_COMMAND | AB_SPELL | AB_AUTOCAST | AB_ITEM))) {
         uint32_t const code = call && call->item ? call->item->code : 0;
         if (S_ManaFlareActive(ent) && code != MAKEFOURCC('A', 'm', 'f', 'l')) return false;
-        if ((ability->flags & AB_SPELL) && code &&
+        /* Selecting an autocast is not casting it: the selection may be made while the research is pending (a
+         * Shaman's default Bloodlust before Master Training) and takes effect once it completes. This used to
+         * refuse the selection too, so such a default was dropped at spawn and never came back. */
+        if ((ability->flags & AB_SPELL) && code && msg != A_AUTOCAST_SET &&
             !G_UnitAbilityResearchAvailable(ent, code)) return false;
         /* Autocast acquisition runs independently of the normal cast pipeline.
          * Keep spell autocasts from repeatedly selecting targets while their
@@ -1310,12 +1313,22 @@ void S_RefreshAbilityLevel(edict_t *ent, ability_t const *ability) {
     S_AbilityMessage(ent, A_LEVEL_CHANGED, &changed);
 }
 
-/* The selected rawcode is shared state; each procedure owns its autocast policy and side effects. */
+/* The selected rawcode is shared state; each procedure owns its autocast policy and side effects. A selection whose
+ * research is pending is not on yet: the button is hidden and nothing is cast until the research completes. */
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code) {
     abilityitem_t item = S_AbilityItem(code);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     return ent && ent->unit_state && code && ent->unit_state->autocast == code && item.ability && (item.ability->flags & AB_AUTOCAST) &&
-        G_UnitAbilityLevel(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
+        G_UnitAbilityLevel(ent, code) && G_UnitAbilityResearchAvailable(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
+}
+
+/* UnitAbilities.slk `auto` (object field `udaa`) names the base rawcode even where abilList carries an alias of it
+ * with the same AbilityData `code`: Kobold Geomancer has `auto=Aslo` and carries ACsw. Select the ability the unit
+ * actually has, so the alias's own cost, range and data are what the autocast uses. */
+void G_ApplyDefaultAutocast(edict_t *ent) {
+    uint32_t code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
+    if (code && !G_UnitAbilityLevel(ent, code)) code = S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
+    if (code) G_SetUnitAutocast(ent, code, true);
 }
 
 /* Keeping the alias through the UI and scheduler preserves authored cost, range and effect data. */
