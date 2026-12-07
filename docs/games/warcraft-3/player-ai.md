@@ -613,8 +613,9 @@ enemies' towns.
 
 What is not kept: towns are bot state, and no bot state is saved, so a loaded game lists the standing halls afresh
 and a town that had no hall at the save is gone; a script that restarts (`G_BotStart`) starts with a fresh list as
-well. Still open: an Undead expansion begins as a Haunted Mine without a hall (`BasicExpansion(.., UNDEAD_MINE)`),
-which would have to found a town by itself; here only a hall founds one. `wc3_bot_town_rebuild.*`
+well. A finished Haunted or Entangled mine of the player with no town within that reach founds a town without a
+hall, as an Undead expansion begins (`BasicExpansion(.., UNDEAD_MINE)`; [expansion](player-ai-expansion.md)).
+`wc3_bot_town_rebuild.*`
 (`games/warcraft-3/game/tests/t_bot_town_rebuild.c`) covers the list, the mine, the counts, the rebuild order through
 `SetProduce` and through a script, gathering without a hall and the take-over.
 
@@ -809,7 +810,7 @@ siege when either authored attack slot uses `ATK_SIEGE`. This is data-driven and
 profile without baking race/unit rawcodes into AI code, but direct retail/native reverse engineering could reveal an
 additional unit-class or weapon-type test. Keep that classifier local to `G_BotRemoveSiege`.
 
-Expansion support follows Blizzard's `common.ai` sequence: `GetNextExpansion` selects and caches a viable unclaimed gold mine; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same selected site; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order near the selected mine. Accepted construction is paid and placed by the regular WC3 build path, and the resulting completed hall enters the existing town enumeration automatically. No hall is spawned directly. `GetNextExpansion` preserves a selected site while valid and retains it while an accepted hall build project is active; a completed or failed request allows selection to resume. `BZ_COMPAT_GUESS`: candidate ranking uses distance from the first owned town hall; hostile blockers use a 1200-unit radius and nearest-unit priority; hall placement searches deterministic 32-unit cells around the mine, starting just beyond the normal 512-unit resource-dropoff clearance; worker choice is the nearest available construction-capable harvesting worker.
+Expansion support follows Blizzard's `common.ai` sequence for all four races: `GetNextExpansion` selects and caches a free gold mine no town stands at; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same selected site; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order at the selected mine. How a mine counts as taken, which worker is the peon, the Haunted Mine that founds an Undead town and the Night Elf entangle are in [expansion](player-ai-expansion.md).
 
 `GetTownUnitCount` is now implemented using the existing stable town IDs and nearest-town ownership rule. It counts
 live owned units of the requested rawcode at that town; `dn == false` includes queued training, active construction, and

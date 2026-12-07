@@ -1481,6 +1481,11 @@ static void entangle_goldmine_command(edict_t *clent) {
     clent->client->menu.on_entity_selected = entangle_goldmine_selecttarget;
 }
 
+/* A computer's Tree of Life entangles its town's Gold Mine (G_BotHarvest): elf.ai expands with SetExpansion(peon,
+ * TREE_LIFE) and gathers there with HarvestGold, and asks for no Entangled Gold Mine. The checks are the player's
+ * order's (rooted, in range, one mine per tree); false and silent for a hall without Entangle. */
+bool S_EntangleGoldMine(edict_t *caster, edict_t *mine) { return entangle_goldmine_start(caster, mine, false, NULL); }
+
 bool S_AutoEntangleNearby(edict_t *caster, bool instant) {
     edict_t *best = NULL;
     uint32_t alias;
