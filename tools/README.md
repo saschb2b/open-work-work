@@ -10,7 +10,9 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
-  keeps its whole output in `build/logs/`:
+  keeps its whole output in `build/logs/`. What it starts (make, the game, a test program) it stops on every way
+  out, Ctrl-C and SIGTERM included; other scripts get the same from `oww.run_owned` and `oww.stop_on_signals`
+  (`tests/test_oww_owned.py`):
   - `doctor`: what this machine has (toolchain, game data, what is built);
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
