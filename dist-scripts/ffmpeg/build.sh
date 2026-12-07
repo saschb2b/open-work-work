@@ -80,6 +80,9 @@ Open Work Work ships FFmpeg's unmodified libraries as separate files; replace th
 Source: $tarball (SHA-256 $sha256), attached to this Open Work Work release on GitHub and published at $url
 Configured with: --enable-shared --disable-static --enable-pic ${features[*]}
 EOF
-# In GitHub Actions the next steps' make finds this FFmpeg first (game.mk asks pkg-config for FFMPEG=1).
-if [[ -n ${GITHUB_ENV:-} ]]; then echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"; fi
-echo "build.sh: FFmpeg $version (LGPL) in $prefix; build with PKG_CONFIG_PATH=$prefix/lib/pkgconfig"
+# In GitHub Actions the next steps' make finds this FFmpeg first (game.mk asks pkg-config for FFMPEG=1). The POSIX
+# form even on MSYS2: its runtime splits a C:/... value at the colon when it hands the variable to native pkgconf,
+# and converts a /c/... list properly.
+pkg_config_path=$PWD/build/ffmpeg/lib/pkgconfig
+if [[ -n ${GITHUB_ENV:-} ]]; then echo "PKG_CONFIG_PATH=$pkg_config_path" >> "$GITHUB_ENV"; fi
+echo "build.sh: FFmpeg $version (LGPL) in $prefix; build with PKG_CONFIG_PATH=$pkg_config_path"
