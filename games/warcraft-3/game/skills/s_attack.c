@@ -1423,6 +1423,8 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    /* Between two swings the attacker has its autocast turn; it used to get none until the target died. */
+    if (G_TryUnitCombatAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
         attack_walk(ent);
@@ -1443,6 +1445,8 @@ static void ai_ranged_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
+    if (G_TryUnitCombatAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
         attack_walk(ent);
@@ -1841,6 +1845,8 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
 /* Attack-move: walk toward the goal, but each tick prefer engaging the
  * nearest enemy within acquisition range over continuing to walk. */
 static void ai_attackmove_walk(edict_t *ent) {
+    /* As in ai_stand, autocast comes before the enemy scan; an attack-moving caster used to cast nothing. */
+    if (G_TryUnitCombatAutocast(ent)) return;
     if (G_ShouldAcquireThisFrame(ent)) {
         edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
         if (enemy) {
