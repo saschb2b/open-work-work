@@ -44,7 +44,7 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | --- | --- |
 | `Open-Work-Work-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
-| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/`, `share/`, the bundled FFmpeg media libraries and their notices in `licenses/`, and with [internet play](#internet-play) the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
+| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/`, `share/`, the end-user license `licenses/EULA.txt`, the bundled FFmpeg media libraries and their notices in `licenses/`, and with [internet play](#internet-play) the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
 | `open-work-work-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
 | `update.json` | The version, tag, network protocol, each update file's name, size and SHA-256, and the launcher's What's New from the notes page ([format](updates.md#the-releases-updatejson)) |
 | `SHA256SUMS.txt` | `sha256sum` lines for the four files above and `update.json`, for `sha256sum -c` |

@@ -23,6 +23,9 @@ for dll in build/lib/*.dll; do
 done
 [[ -f "$tree/libeditor.dll" ]] || { echo "package.sh: build/lib/libeditor.dll is missing" >&2; exit 1; }
 cp -r build/share "$tree/"
+# The end-user license (EULA.txt), which installer.nsi also shows before it installs.
+mkdir -p "$tree/licenses"
+cp EULA.txt "$tree/licenses/"
 # Internet play when the build had EOS=1: game.mk puts the SDK runtime in build/bin, and it goes beside the exe.
 bash "$here/../eos/bundle.sh" "$tree" build/bin/EOSSDK-Win64-Shipping.dll "$tree"
 # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.

@@ -120,21 +120,22 @@ it. A missing secret, an unreadable mirror or a checksum mismatch fails the job.
 
 ### What the owner sets up
 
-None of this exists for this fork yet; upstream OpenRealm's product and mirror
-are its own. Each step needs the owner's Epic or GitHub account.
+Upstream OpenRealm's product and mirror are its own. Each step needs the
+owner's Epic or GitHub account. Steps 1 to 4 were done on 2026-12-07.
 
 1. Sign in at the [Epic Developer Portal](https://dev.epicgames.com/portal)
-   and accept the EOS Developer Agreement (EOS is free). The organization
-   `saschb2b` exists and had no product on 2026-12-07.
-2. Write the end-user license section 3.1(c) asks for
-   ([Licensing of an EOS release](#licensing-of-an-eos-release)) before the
-   first EOS release.
-3. Create a product, "Open Work Work". Product Settings, SDK Download &
-   Credentials gives the product ID, the sandbox ID and the Live deployment ID.
-4. Product Settings, Clients: add a client policy (Custom, user required,
-   allowing only the three lobby actions in [Credentials and open source](#credentials-and-open-source)),
-   then a client "Open Work Work release player" with that policy. Note its
-   client ID and secret.
+   and accept the EOS Developer Agreement and its Standard Services addendum
+   (EOS is free). Done for the organization `saschb2b`.
+2. Write the end-user license section 3.1(c) asks for: `EULA.txt`
+   ([Licensing of an EOS release](#licensing-of-an-eos-release)).
+3. Create a product: "Open Work Work" (portal path `products/openworkwork`).
+   Product Settings, SDK Download & Credentials gives the product ID, the Live
+   sandbox ID and the Live deployment ID.
+4. Product Settings, Clients: the client policy "Open Work Work player
+   (lobbies only)" (Custom, User required, allowing only Lobbies `connect`,
+   `readLobby` and `findLobbies`; every other service off) and the client
+   "Open Work Work release player" with it. Its client ID and secret are on
+   the same page.
 5. Download C SDK 1.19.2.1-CL58105819 and check it:
    `sha256sum EOS-SDK-58105819-Release-v1.19.2.1.zip` must print
    `56a3bd80...b582fb` (the full hash is below). If the portal no longer offers
@@ -188,8 +189,12 @@ From the [EOS Developer Agreement](https://onlineservices.epicgames.com/services
 - **3.1(c):** the SDK's distributable runtime may ship only in object code, as
   an inseparable part of the game, to end users "subject to an end user license
   agreement" that explicitly disclaims all representations, warranties,
-  conditions and liabilities related to the Epic Materials. The project has no
-  such end-user license yet; an EOS release needs one (its text is the owner's).
+  conditions and liabilities related to the Epic Materials. That is `EULA.txt`
+  at the repository's root (written 2026-12-07; section 3 is the Epic
+  disclaimer, section 4 what EOS processes). Both `package.sh` copy it to
+  `licenses/EULA.txt`, and the Windows installer shows it as a license page
+  that must be accepted before it installs. The AppImage and the archives have
+  no install step; for them the file in `licenses/` is the agreement.
 - **4.1(c):** the SDK may not be combined or distributed with code under a
   license that would require any part of the SDK to be governed by other terms.
   The game's MIT license does not; GPL code does.
@@ -205,7 +210,7 @@ From the [EOS Developer Agreement](https://onlineservices.epicgames.com/services
 (`--enable-gpl`; `avcodec_license()` "GPL version 2 or later"), and one
 executable linking GPL FFmpeg and the EOS SDK breaks both the GPL and section
 4.1(c). The owner chose an LGPL-only FFmpeg for releases on 2026-12-07:
-`dist-scripts/ffmpeg/build.sh` ([FFmpeg](../releasing.md#ffmpeg)), whose
+`dist-scripts/ffmpeg/build.sh` (its FFmpeg section in [releasing](../releasing.md)), whose
 packages refuse any FFmpeg library that does not report LGPL. An EOS release
 needs a tag that already has it.
 
