@@ -216,6 +216,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 player AI architecture and implementation postmortem | [docs/games/warcraft-3/player-ai-postmortem.md](games/warcraft-3/player-ai-postmortem.md) |
 | WC3 computer player gathering: `HarvestGold`/`HarvestWood` and town mines for Acolytes, Ghouls, Wisps, Haunted and Entangled mines | [docs/games/warcraft-3/player-ai-gathering.md](games/warcraft-3/player-ai-gathering.md) |
 | What `SetProduce` answers and why Blizzard's build loop needs true for a request that only waits | [docs/games/warcraft-3/player-ai-setproduce.md](games/warcraft-3/player-ai-setproduce.md) |
+| What `GetUnitGoldCost`/`GetUnitWoodCost` answer for a computer's free first Hero and its revivals, the evidence and a measured game | [docs/games/warcraft-3/player-ai-hero-cost.md](games/warcraft-3/player-ai-hero-cost.md) |
 | The `common.ai` natives campaign scripts reach beyond the melee set, how to list unregistered ones | [docs/games/warcraft-3/player-ai-campaign-natives.md](games/warcraft-3/player-ai-campaign-natives.md) |
 | WC3 client UI lifecycle, glue Birth/Stand/Death transitions, single-player campaign/mission/custom-game flow | [docs/games/warcraft-3/architecture/ui-flow.md](games/warcraft-3/architecture/ui-flow.md) |
 | WC3 main-menu transparent layers, MenuZFog, #620/#621 regression history and visual checks | [docs/games/warcraft-3/main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md) |

@@ -39,8 +39,10 @@ save's layout, so the save version did not move. `wc3_save.hero_tokens_and_the_t
 ## Known gaps
 
 - `Scripts\common.ai` asks `GetUnitGoldCost` before it orders a hero (`StartUnit`), and the native answers with the
-  table price, so a computer player still waits until it holds that much gold before it trains its free hero; it then
-  keeps the gold. What retail's native answers while a token is held has not been measured.
+  table price, so a computer player still waits until it holds that much gold and lumber before it trains its free
+  hero; it then keeps them. Retail's data does not say what its native answers while a token is held; the evidence and
+  a measured game (the Hero ordered about two minutes after its Altar) are in
+  [What A Computer Pays For Its Hero](player-ai-hero-cost.md).
 - Retail's own tooltip for a hero bought with a token has not been captured from the retail client; the engine shows
   what it charges.
 

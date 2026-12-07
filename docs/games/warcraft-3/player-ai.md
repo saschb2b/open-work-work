@@ -686,8 +686,9 @@ revival as the only thing a Hero request does.
   makes the script ask. `GetTownUnitCount` does not see a reviving Hero; no script asks for a Hero by town.
 - **Open.** `StartUnit` holds a Hero request back until the player has `GetUnitGoldCost(hero)`, the training price
   (425), although a revival costs `goldCost * (ReviveBaseFactor + ReviveLevelFactor * (level - 1))`, less than that
-  up to level 6. What retail's `GetUnitGoldCost` answers for a dead Hero is not measured, so a low-level Hero is
-  revived a little later than it could be. Revival also needs no free food here; whether retail's does is not
+  up to level 6. What retail's `GetUnitGoldCost` answers for a dead Hero is not settled by its data, so a low-level
+  Hero is revived a little later than it could be ([What A Computer Pays For Its Hero](player-ai-hero-cost.md), with
+  the same question for the free first Hero and a measured game). Revival also needs no free food here; whether retail's does is not
   measured either.
 - **Reading the evidence.** `build/bin/mpqtool -data "<data>" cat 'Scripts\n03_purple.ai'`; a campaign map comes
   out of the archives with `cat 'Maps\Campaign\Human05.w3m' > build/x.w3m` (through `-data`, not `-mpq War3.mpq`),
