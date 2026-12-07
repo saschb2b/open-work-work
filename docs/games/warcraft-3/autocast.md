@@ -2,7 +2,7 @@
 
 ## Scope
 
-Open Work Work has a small generic autocast contract in `ability_t` and uses it for the Repair family (`Arep`, `Aren`, `Arst`) and Human support spells. The scheduler owns *when* an idle unit gets an automatic acquisition opportunity; the ability owns toggle state, target selection, and issuance of its ordinary order.
+Open Work Work has a small generic autocast contract in `ability_t` and uses it for the Repair family (`Arep`, `Aren`, `Arst`) and Human support spells. The scheduler owns *when* a unit gets an automatic acquisition opportunity, idle ([Acquisition ordering](#acquisition-ordering)) or fighting ([In an attack and on attack-move](#in-an-attack-and-on-attack-move)); the ability owns toggle state, target selection, and issuance of its ordinary order.
 
 The implementation intentionally does not turn the existing `AB_AUTOCAST` metadata flag into behavior for every spell. Cold Arrows and other autocast abilities still need their own targeting/execution rules.
 
@@ -35,10 +35,71 @@ alias, switching, removal and crash regression coverage.
 
 `UnitAbilities.slk:auto` and unit object field `udaa` are Warcraft's Default
 Active Ability. The value is an ability rawcode, not a boolean. After ordinary
-unit initialization, spawn passes a nonzero authored value through
+unit initialization, spawn calls `G_ApplyDefaultAutocast(unit)`, which passes
+the ability the unit carries for that value through
 `G_SetUnitAutocast(unit, rawcode, true)`. This keeps `edict.autocast_code`,
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
-glow synchronized.
+glow synchronized. A morph runs the same spawn, so the new form's default
+applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`).
+
+### The default names the base rawcode
+
+In 1.29.2's `UnitAbilities.slk`, 55 of the 74 units with an `auto` cell do not
+carry that rawcode: their `abilList` holds an alias with the same
+`AbilityData.slk` `code`. 50 of them are creeps.
+
+| Unit | `auto` | Carried in `abilList` |
+| --- | --- | --- |
+| Kobold Geomancer `nkog` | `Aslo` | `ACsw` |
+| Ogre Magi `nomg` | `Ablo` | `ACbb` |
+| Dark Troll Shadow Priest `ndtp` | `Anhe` | `Anh1` |
+| Heretic `nhhr` | `Arai` | `ACrd` |
+| Harpy Witch `nhrw` | `Afae` | `ACff` |
+| Storm Crow `edtm` | `Afae` | `Afa2` |
+
+`G_ApplyDefaultAutocast` therefore keeps the exact rawcode when the unit has it
+and otherwise asks `S_ResolveAbilityAlias(unit, G_AbilityCode(auto))` for the
+owned ability of the same `code` ([creep ability aliases](creep-ability-aliases.md)).
+The selection is the alias, so its own cost, range and data are what the
+autocast casts with. A map's own alias resolves the same way; no rawcode table
+is involved.
+
+### A default whose research is pending
+
+Selecting an autocast and casting it are separate. `A_AUTOCAST_SET` is not
+gated by research, so a Shaman (`auto=Ablo`, `[Ablo] Requires=Rost`,
+`Requiresamount=2`) trained before Shaman Master Training keeps `Ablo` as its
+selection (`unit_state.autocast`, `AI_AUTOCAST_ACTIVE`). Until the research
+completes:
+
+- `G_UnitAutocastIsOn` answers false, so the command card shows no glow and
+  `G_TryUnitAutocast` does nothing;
+- `A_AUTOCAST_ACQUIRE` stays gated by `G_UnitAbilityResearchAvailable` in
+  `S_AbilityMessage`.
+
+When the research completes, the same selection is on, for units that already
+exist and for later ones, with no hook on the research and no extra saved
+state. The selection is the only memory of the default: a toggle (command card,
+order or script) replaces or clears it, and a cleared one does not come back
+with the research.
+
+### Illusions
+
+`MiscGame.txt` `[Misc] IllusionsGetAutocast` is 0 in both the Reign of Chaos
+and The Frozen Throne sections. An illusion spawns through the ordinary unit
+spawn, which applies its type's default; `illusion_spawn` (`s_mirror_image.c`)
+clears the selection again unless the constant is nonzero. A table without the
+key reads as 0.
+
+### Defaults that are still off
+
+Measured by spawning every stock unit with an `auto` cell against 1.29.2 data:
+62 of 74 have their default selected and on (47 of them through an alias, none
+of which had it before), the Shaman and the Storm Crow select theirs pending
+research (`Rost` level 2, `Reec`), and 10 select nothing because the ability's
+procedure does not accept `A_AUTOCAST_SET` yet: Abolish Magic (`Aadm` on the
+Dryad, `ACdm`, `Andm`), Frost Armor (`ACf2` for `auto=AUfu`) and Parasite
+(`ANpa`, `ACpa`).
 
 There is no worker-specific hidden Auto Repair state. If the unit's authored
 default-active rawcode names a supported Repair ability, Repair starts enabled
@@ -79,7 +140,29 @@ try normal automatic attack acquisition
 
 This lets a worker with an attack prefer a valid Auto Repair target over an enemy when both are available. Units with no attack can still autocast because the autocast pass occurs before the attack-capability early return.
 
-The current implementation only integrates generic autocast with ordinary idle/default stand. Hold Position now has stable persistent no-chase state, channel interruption, queue replay, and command-card engagement, but it still does **not** call generic autocast: the current `A_AUTOCAST_ACQUIRE` contract has no movement-policy input and several ability implementations own their own approach/order behavior. Hold-safe autocast therefore remains deliberate follow-up work; it must permit casts that can start from the held location without allowing automatic approach movement. Attack-Move, Patrol, Follow, and other behaviors likewise need explicit resume/movement semantics before they should call generic autocast.
+Hold Position has stable persistent no-chase state, channel interruption, queue replay, and command-card engagement, but its own stand still does **not** call generic autocast: the `A_AUTOCAST_ACQUIRE` contract has no movement-policy input and several ability implementations own their own approach/order behavior. The walk thinkers of Patrol and Follow do not call it either. What every one of them shares is the attack loop, which has the combat turn below.
+
+## In an attack and on attack-move
+
+A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
+
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from three thinkers in `s_attack.c`:
+
+| Thinker | When | After a cast |
+| --- | --- | --- |
+| `ai_melee_cooldown`, `ai_ranged_cooldown` | between two swings or shots, whatever started the attack: acquisition, retaliation, attack-move, Patrol, Follow, Hold Position or the player's Attack order | the tick ends; the target, the weapon cooldown and the retained attack-move, Patrol or Follow are untouched, and the next swing follows |
+| `ai_attackmove_walk` | while walking, before the enemy scan, as `ai_stand` orders it | the tick ends; the unit walks on, and the next acquisition slot scans for enemies |
+
+Only abilities on the shared cast processor (`AB_SPELL`) take the combat turn. `S_CastUnitTargetSpell`, `S_CastNoTargetSpell` and `S_CastPointTargetSpell` validate cooldown, mana, cast range and the target list as for a player's cast and then resolve it where the caster stands: no approach, no change of `currentmove` or `goalentity`. That is why nothing has to be resumed, why the player's own Attack order keeps its target through a cast, why a held unit never leaves its place, and why a creep stays in `CREEP_GUARD_COMBAT`: its guard phase only changes when its attack ends. A caster only casts on what is already inside the spell's cast range; it does not walk to a target.
+
+The four autocast rows without `AB_SPELL` (Repair `Arep`, `Aren`, `Arst` and Get Corpse `Amel`) answer `A_AUTOCAST_ACQUIRE` with an order of their own, which would replace the attack. They keep to the idle turn: a worker that is fighting keeps fighting beside a damaged building and repairs it when it is idle again.
+
+Attack modifiers (Searing Arrows and its relatives) are not part of this: they apply inside the attack itself (`throw_missile`, `S_ResolveAttackHitWithArrow`) and never went through the scheduler.
+
+Not covered yet:
+
+- A unit chasing its target (`ai_attack_walk`) has no turn until its first swing.
+- The nearest-target pick of `S_AutocastAcquireUnit` does not pass over a unit that already carries the buff: Slow, Inner Fire, Faerie Fire and the other spells whose validation accepts a refresh are cast on the same nearest unit again after every cooldown while it stays in range. Bloodlust and Barkskin exclude buffed units in their own acquisition. With casts happening in fights this spends a Sorceress's mana on one enemy.
 
 ## Auto Repair target policy
 
@@ -148,6 +231,18 @@ Focused coverage lives primarily in `games/warcraft-3/game/tests/t_building.c` a
 - Shift-queued Repair;
 - moving away while repairing without losing the replacement goal;
 - normal Repair cleanup still clearing a Repair-owned goal.
+
+`games/warcraft-3/game/tests/t_autocast_default.c` covers the default itself:
+a creep alias and a map's own alias of `auto` selected at spawn, a default that
+waits for its research and comes on when it completes, a toggle winning over
+the default, and an illusion with and without `IllusionsGetAutocast`.
+
+`games/warcraft-3/game/tests/t_autocast_combat.c` covers the combat turn through the ordinary thinkers, never by
+calling the scheduler: a Priest that acquired an enemy heals an ally wounded during the fight and lands its next
+hit, with a missile and with a melee weapon and on the player's Attack order; a Sorceress on attack-move slows a
+flyer she cannot attack and walks on, then slows and attacks a ground unit with the attack-move retained; a creep
+caster heals its camp mate and stays in `CREEP_GUARD_COMBAT`; with the autocast off nobody casts; and a worker
+with Auto Repair stays in its attack beside a damaged building.
 
 ## Mixed selected-subgroup state
 

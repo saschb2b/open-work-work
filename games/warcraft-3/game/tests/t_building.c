@@ -1925,7 +1925,7 @@ TEST(wc3_building, natures_blessing_applies_armor_and_flat_speed_to_existing_and
     uint32_t const blessing = MAKEFOURCC('R','e','n','b');
     gameClient_t *owner = &game.clients[0];
     edict_t *ancient, *protector, *treant, *unaffected, *future;
-    UnitBalance_t ordinary = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 5.0f };
+    UnitBalance_t ordinary = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 5.0f, .isBuilding = true };
     UnitBalance_t protector_data = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 2.0f };
     UnitBalance_t treant_data = { .upgrades = "Renb", .speed = 220.0f, .armorPerUpgrade = 5.0f };
     UnitBalance_t other_data = { .upgrades = "", .speed = 190.0f, .armorPerUpgrade = 1.0f };

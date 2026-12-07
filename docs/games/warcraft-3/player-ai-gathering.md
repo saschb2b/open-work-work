@@ -1,0 +1,124 @@
+# Computer Player Gathering
+
+How `HarvestGold`, `HarvestWood`, `TownHasMine`, `TownWithMine`, `GetMinesOwned` and `GetGoldOwned` work for all
+four races. The natives and the town model are in [player AI](player-ai.md); the gathering abilities themselves in
+[race mechanics](race-mechanics.md).
+
+## Contract
+
+The racial scripts of 1.29.2 are the only thing that starts a computer's economy: `Blizzard.j`'s
+`MeleeStartingUnits*` create the hall, the workers and the Haunted or Entangled mine
+(`BlightGoldMineForPlayerBJ`, `IssueTargetOrder(tree, "entangleinstant", mine)`) and give no worker an order.
+
+| Script | Gold | Lumber |
+|---|---|---|
+| `human.ai`, `orc.ai` | `HarvestGold(town, n)` | `HarvestWood(0, n)` |
+| `undead.ai` | `HarvestGold(townid, 5)` behind `TownHasMine(townid)`, towns 0 to 3 | `HarvestWood(0, WG)`, `WG` the Ghouls not in the attack wave (`SetAssaultGroup(AG, AG, GHOUL)`) |
+| `elf.ai` | `T = TownWithMine()`, `HarvestGold(T, 4)`, `HarvestGold(T, 1)`, `HarvestGold(T+1, 5)` | `HarvestWood(0, 1)`, `(0, 2)`, `(0, 20)` |
+
+The units, from `Units\UnitAbilities.slk`:
+
+| Unit | Abilities | Gathers |
+|---|---|---|
+| Peasant `hpea`, Peon `opeo` | `Ahar` | gold from a free Gold Mine and lumber, carried to a drop-off |
+| Acolyte `uaco` | `Aaha` | gold at a Haunted Gold Mine it owns; nothing is carried |
+| Ghoul `ugho` | `Ahrl` | lumber, carried to a drop-off |
+| Wisp `ewsp` | `Awha` | gold by boarding an Entangled Gold Mine, lumber by attaching to a tree |
+| Necropolis `unpl`, Tree of Life `etol` | `Arlm` | take lumber only: they are towns but no gold drop-off |
+| Haunted Gold Mine `ugol` | `Abgm` | an overlay on the neutral `ngol`, which keeps the gold |
+| Entangled Gold Mine `egol` | `Aegm`, `Aenc` | the same, with a cargo hold for five Wisps |
+
+## Towns And Mines
+
+- **A mine belongs to the nearest building of the player that takes returned gold or is a town**
+  (`G_BotMineOwner`, `g_bot.c`). A town is a completed TownHall-classified unit, as in `G_BotTown`. Only gold
+  drop-offs owned mines before, so a Necropolis or a Tree of Life had none.
+- **What counts as a mine is `S_GoldMineGoldFor(player, unit) > 0`** (`s_goldmine.c`): a free Gold Mine with gold
+  left, or a Haunted or Entangled mine the player owns whose Gold Mine has gold left. It answers 0 for another
+  player's overlay and for the Gold Mine hidden under any overlay. `S_GoldMineCanHarvest`, which the natives used
+  before, is the test for a Peasant's order: it leaves every overlay out and passes the hidden Gold Mine, which still
+  holds the gold.
+- **A town's mine (`G_BotTownMine`) is its own overlay mine before any free Gold Mine**, then the nearest. Acolytes
+  and Wisps can gather at no other.
+- **A free Gold Mine at a Necropolis or a Tree of Life counts**, as it does at a Town Hall. `undead.ai` needs it:
+  `undead_mine(townid)` asks for the Haunted Mine with `SecondaryTown(townid, 1, UNDEAD_MINE)` only behind
+  `TownHasMine(townid)`. `elf.ai` never asks for `egol`; a rooted Tree of Life entangles by itself
+  (`S_AutoEntangleNearby`).
+- **`GetGoldOwned` sums `S_GoldMineGoldFor`** of each town's mine: an overlay's own `resources` is 0.
+
+## Workers
+
+`G_BotHarvest` picks the nearest free units to the town for which `S_HarvestGathers(unit, resource)` holds
+(`s_harvest_lumber.c`), by ability class (`code` of the unit's ability, so a map's own `A0xx` on `Aaha` counts):
+
+| Resource | Ability class |
+|---|---|
+| gold | `Ahar` with a gold capacity, `Aaha`, `Awha` |
+| lumber | `Ahar` or `Ahrl` with a lumber capacity, `Awha` with valid data |
+
+`S_HarvestGather(worker, target)` then starts the same move the player's Gather order starts: `wisp_harvest_start`
+or `harvest_start` at a tree, `S_AcolyteHarvestOrder` or `S_CargoOrderBoard` at an overlay mine,
+`harvest_gold_order` at a free Gold Mine. It answers false when no ability of the worker takes the target (an
+Acolyte at a Gold Mine nobody has haunted); the worker stays reserved for that pass and idle.
+
+A unit counts as already at work (`G_BotHarvesting`), and is reserved without a new order, when its move belongs to
+`CAbilityGoldMine` or `CAbilityAcolyteHarvest` (gold), `CAbilityHarvest` or `CAbilityWispHarvest` (lumber), or when
+it is a Wisp inside an overlay mine (`S_CargoTransportForUnit`, looked up only for hidden units) or walking to board
+one (`CAbilityBattlestations` with the mine as `orders->resource_goal`). Giving such a Wisp a new order every pass
+would pull it out of the mine every one to three seconds.
+
+A unit in a captain's roster is never taken for harvesting and never counted as a harvester: the Ghouls
+`SetAssaultGroup` claimed stay with the attack wave.
+
+## Not Done
+
+- **Expansion is still Human and Orc only.** `G_BotNextExpansion`, `G_BotNearestTownToMine` and
+  `G_BotExpansionPeon`/`G_BotSetExpansion` go by gold drop-offs and `Ahar` workers, and `undead.ai` expands with
+  `BasicExpansion(c_mines < 2, UNDEAD_MINE)`, that is by haunting the mine first.
+- **`MeleeTownHall(townid, hall)` builds a hall where `TownHasMine(townid) and not TownHasHall(townid)`**, a town
+  that has a mine and no hall. Towns here are halls, so that condition is never true.
+- **`StopGathering` does not stop Acolytes or Wisps inside a mine**; it names the three Harvest moves.
+
+## Tests And Checks
+
+- `python3 tools/oww.py test wc3-engine 'wc3_bot_harvest_races.*'` (`t_bot_harvest_races.c`): a Necropolis with a
+  Haunted Mine, three Acolytes and Ghouls, a Tree of Life with an Entangled Mine and five Wisps, the natives through
+  the script VM (`test_harvest_races.ai`), and a Town Hall with Peasants as before.
+- A real start with your own data: a Night Elf and an Undead computer on Lost Temple, fast-forwarded to 170 s of
+  game time, then `players` for their gold and lumber ([scripted play](../../diagnostic-tools.md#scripted-play)).
+  The slots come from an `+exec` file that starts with `lobby_start_local`, which needs no UDP port. With
+  `+lobby_start` on the command line while another instance held port 27910, every slot stayed a human player and
+  no script ran.
+
+```sh
+mkdir -p build/play && cd build/play
+cat > start.cfg <<'CFG'
+lobby_start_local "Maps/(4)LostTemple.w3m"
+lobby_config 2 4 LostTemple
+lobby_slot 0 1 0 1 1 0 0 1 100 Player
+lobby_slot 1 1 1 2 4 0 1 1 100 NightElf
+lobby_slot 2 1 2 2 3 0 2 1 100 Undead
+lobby_slot 3 1 3 0 1 1 3 1 100 Open
+map "Maps/(4)LostTemple.w3m"
+CFG
+printf 'wait 1600\nplayers\nunits uaco\nunits ewsp\nunits egol\n' > cmd
+XDG_DATA_HOME="$PWD/home" ../bin/openwarcraft3 -data "$(cat ../../.wc3data)" -tft -com_fast_forward \
+  +set vid_hidden 1 +set sv_cheats 1 +set com_cmdfile "$PWD/cmd" +exec "$PWD/start.cfg" +com_frame_limit 1700
+```
+
+  Measured on 1.29.2 data in a run at normal speed, 170 s in: the Night Elf (player 1, west start) has 925 gold and
+  15 of 20 food with Wisps in its mine, the Undead (player 2, north start) 150 gold and 20 of 30 food with five
+  Acolytes on the ring, a Crypt and Ghouls at the trees. Before, the Night Elf stood at 140 gold and 8 of 10 food
+  and the Undead at 0 gold and 7 of 20 food, for good.
+- To look at a computer's base, give yourself a unit beside it (`give unit hfoo <x> <y>`, then `camera move <x> <y>`
+  and `screenshot`): an ally's base is black fog otherwise, also with the computers on your team.
+
+## Night Elf Start Without An Entangled Mine
+
+At Lost Temple's north start (mine at -1024, 6912) a Night Elf's Tree of Life comes to stand at (-400, 6224), 929
+units from the mine, and no `egol` exists ten seconds in: the `entangleinstant` order of `MeleeStartingUnitsNightElf`
+did not take. Blizzard.j projects the tree 650 units from the mine toward the start and keeps it inside a rectangle
+around the mine, so the tree was moved afterwards. The town's mine is then the free `ngol`, `HarvestGold` finds no
+ability of a Wisp that takes it, and that computer gets lumber only. At the west start the same script entangles.
+Open: where the tree's position changes (the placement of `CreateUnitAtLoc` for a building, or the two
+`MeleeGet*Loc` helpers).

@@ -344,6 +344,19 @@ enum {
     WC3_TARGET_FLAG_BRIDGE     = 1024u,
 };
 
+/* The sides a weapon's splash list (UnitWeapons splashTargsN, ua1p/ua2p) names, kept above the common.j bits in
+ * UnitWeapon_t.areaTargets and artillery_t.area_targets. Parsed in g_metadata.c, read by the splash filter in
+ * s_attack.c. A list naming no side reaches every side. `notself` has no bit: the attacker never takes its own
+ * splash. */
+enum {
+    WC3_SPLASH_FLAG_ENEMY   = 1u << 16,
+    WC3_SPLASH_FLAG_NEUTRAL = 1u << 17,
+    WC3_SPLASH_FLAG_FRIEND  = 1u << 18, /* own and allied units */
+    WC3_SPLASH_FLAG_ALLIES  = 1u << 19, /* allied players' units, not the attacker's own */
+    WC3_SPLASH_FLAG_PLAYER  = 1u << 20, /* the attacker's owner's units */
+    WC3_SPLASH_FLAG_SIDES   = 31u << 16, /* every side bit above */
+};
+
 /* Physics movement mode selecting missile, ground or other simulation integration. */
 typedef enum {
     MOVETYPE_NONE,            // never moves
@@ -889,6 +902,14 @@ typedef enum {
     CREEP_GUARD_COMBAT,
     CREEP_GUARD_RETURNING
 } creepGuardPhase_t;
+
+/* What a neutral building sold, for G_CreepGuardSale (g_ai.c): each kind has its own creep aggro range in
+ * Units\MiscGame.txt. g_stock.c reports item and unit sales; the engine has no ability sale yet. */
+typedef enum {
+    CREEP_SALE_ITEM,
+    CREEP_SALE_UNIT,
+    CREEP_SALE_ABILITY
+} creepSale_t;
 
 /* Independent policies consumed by ability command and cast dispatch. */
 #define AB_PASSIVE      (1u << 0)  // bit 0; passive command policy; used in ability flags
@@ -2467,6 +2488,9 @@ typedef struct edictData_s {
     DestructableData_t const *DestructableData;
 } entityData_t;
 
+/* unitState_t.weaps_on while a renw research holds, so a researched mask of 0 (no attacks) is not "not researched". */
+#define WC3_WEAPS_ON_SET 4u // bit; the one above weapsOn's two attack bits; marks weaps_on as a research override
+
 /* Unit combat, progression and ability state; effects and waypoints do not reserve these fixed buffers.
  * Retained after first use so status incarnation IDs and callback slot addresses remain stable. */
 typedef struct {
@@ -2475,6 +2499,7 @@ typedef struct {
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
+    uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */
@@ -2544,6 +2569,7 @@ typedef enum {
     UNIT_FLAG_VERTEX_COLOR_SET = 1u << 10, /* runtime vertex tint has a value */
     UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET = 1u << 11, /* vertex tint was explicitly overridden */
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
+    UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -2695,7 +2721,8 @@ struct game_locals {
     struct {
         float attackHalfAngle;
         float maxCollisionRadius;
-        float maxUnitSpeed;
+        /* The limits unit_effective_speed holds a speed to: a unit's, and a building type's (an uprooted Ancient). */
+        float minUnitSpeed, maxUnitSpeed, minBldgSpeed, maxBldgSpeed;
         float decayTime;
         float boneDecayTime;
         float dissipateTime;
@@ -3317,6 +3344,7 @@ void G_BotSetAllianceTarget(player_t *, edict_t *);
 edict_t *G_BotGetAllianceTarget(player_t *);
 edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
+bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3377,6 +3405,8 @@ void G_BotSetStagePoint(player_t *, float, float);
 void G_BotShiftTownSpot(player_t *, float, float);
 bool G_BotSuicideUnits(player_t *, int32_t, uint32_t, int32_t);
 bool G_BotSuicidePlayer(player_t *, uint32_t, bool);
+bool G_BotSuicidePlayerUnits(player_t *, uint32_t, bool);
+bool G_BotCreepsOnMap(void);
 bool G_BotMergeUnits(player_t *, int32_t, uint32_t, uint32_t, uint32_t);
 bool G_BotConvertUnits(player_t *, int32_t, uint32_t);
 
@@ -3716,6 +3746,8 @@ uint32_t G_ProductionQueueCount(edict_t *);
 bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, float *progress);
 bool player_pay(player_t *, uint32_t);
 
+void G_InitFoodConstants(void); // g_main.c
+void G_InitSpeedConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
 int32_t G_GetEffectiveFoodCap(gameClient_t *client);
@@ -3869,7 +3901,9 @@ int G_AutocastDebugLevel(void);
 #endif
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code);
 bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
+void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
+bool G_TryUnitCombatAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
@@ -3937,6 +3971,8 @@ void G_GetBuildingUpgradeCosts(buildingUpgradeCostParams_t const *params);
 buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker, uint32_t building_id, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
+bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
+bool G_UnitTypeIsHero(uint32_t type_id);
 buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *producer, uint32_t upgrade_id, int32_t *next_level, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetBuildingUpgradeCommandState(buildingUpgradeCommandParams_t const *params);
 void G_ShowBuildCommandError(edict_t *clent, buildCommandState_t state, cstring_t reason);
@@ -4539,8 +4575,9 @@ void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
 void G_CreepGuardDamaged(edict_t *);
 void G_CreepGuardCallForHelp(edict_t *, edict_t *);
+void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind);
 void G_CreepGuardConstructionStarted(edict_t *);
-void G_CreepGuardLurePlaced(edict_t *);
+void G_CreepGuardLure(edict_t *, float);
 void G_CreepGuardTick(edict_t *);
 bool G_CreepGuardCombatEnd(edict_t *);
 void G_CreepGuardExplicitOrder(edict_t *);

@@ -912,12 +912,11 @@ static void InitConstants(void) {
         ATK_NORMAL, ATK_PIERCE, ATK_SIEGE, ATK_MAGIC, ATK_CHAOS, ATK_SPELLS, ATK_HERO
     };
     uint32_t const eth_count = sizeof(eth_cols) / sizeof(*eth_cols);
-    float food_ceiling, defend_deflection, guard_return_seconds, ethereal_ally, immune_resist, ethereal[8];
+    float defend_deflection, guard_return_seconds, ethereal_ally, immune_resist, ethereal[8];
     Stb_IniCacheLoadFiles(&game.config.misc, miscdata_files);
     InitMiscValue("AttackHalfAngle", &game.constants.attackHalfAngle);
     InitMiscValue("MaxCollisionRadius", &game.constants.maxCollisionRadius);
-    /* BZ_HARDCODED_DATA_FALLBACK: stock WC3 maximum movement speed. */
-    InitMiscValueDefault("MaxUnitSpeed", &game.constants.maxUnitSpeed, 400.0f);
+    G_InitSpeedConstants();
     InitMiscValue("DecayTime", &game.constants.decayTime);
     InitMiscValue("BoneDecayTime", &game.constants.boneDecayTime);
     InitMiscValue("DissipateTime", &game.constants.dissipateTime);
@@ -977,11 +976,47 @@ static void InitConstants(void) {
     game.constants.defendDeflection = defend_deflection != 0.0f;
     game.constants.combatConstantsLoaded = true;
 
-    InitMiscValue("FoodCeiling", &food_ceiling);
+    G_InitFoodConstants();
+}
+
+/* The limits a unit's movement speed is held to (unit_effective_speed), from the Misc data InitConstants loaded. A
+ * function of its own so a test can run it against a Misc cache it made. */
+void G_InitSpeedConstants(void) {
+    /* BZ_HARDCODED_DATA_FALLBACK: Units\MiscGame.txt 1.29.2's values, for a data set that leaves the keys out. */
+    InitMiscValueDefault("MinUnitSpeed", &game.constants.minUnitSpeed, 150.0f);
+    InitMiscValueDefault("MaxUnitSpeed", &game.constants.maxUnitSpeed, 400.0f);
+    InitMiscValueDefault("MinBldgSpeed", &game.constants.minBldgSpeed, 25.0f);
+    InitMiscValueDefault("MaxBldgSpeed", &game.constants.maxBldgSpeed, 400.0f);
+}
+
+/* The food limit and the upkeep levels, from the Misc data InitConstants loaded. A function of its own so a test can
+ * run it against a Misc cache it made.
+ * No retail 1.29.2 text table sets these four keys (Units\MiscMetaData.slk only names them): the game falls back to
+ * values in its executable, by game version, and only a map's war3mapMisc.txt sets them. They read 0 and empty here
+ * before, so retail data played with no food limit and no upkeep. */
+void G_InitFoodConstants(void) {
+    /* BZ_HARDCODED_DATA_FALLBACK: Warcraft III.exe 1.29.2's own tables, Reign of Chaos then The Frozen Throne (food
+     * limit at file offset 0xa688e8, upkeep levels at 0xa68898; the gold taxes are filled in by the static
+     * initialiser at 0xf60). It pads the levels with 10000 and the taxes with 0.60 to ten entries; G_UpkeepRate's
+     * clamp to the last tax is the same thing. Its lumber taxes are all 0, which an empty list already means. */
+    static struct { float ceiling, usage[2]; } const stock[2] = { { 90.0f, { 40.0f, 70.0f } }, { 100.0f, { 50.0f, 80.0f } } };
+    static float const gold_tax[3] = { 0.00f, 0.30f, 0.60f };
+    uint32_t const version = atoi(gi.CvarString("fs_expansion", "0")) != 0;
+    float food_ceiling;
+
+    InitMiscValueDefault("FoodCeiling", &food_ceiling, stock[version].ceiling);
     game.constants.foodCeiling = MAX(0, (int32_t)food_ceiling);
     game.constants.upkeepUsageCount = InitMiscList("UpkeepUsage", game.constants.upkeepUsage, MAX_UPKEEP_TIERS);
     game.constants.upkeepGoldTaxCount = InitMiscList("UpkeepGoldTax", game.constants.upkeepGoldTax, MAX_UPKEEP_TIERS);
     game.constants.upkeepLumberTaxCount = InitMiscList("UpkeepLumberTax", game.constants.upkeepLumberTax, MAX_UPKEEP_TIERS);
+    if (!game.constants.upkeepUsageCount) {
+        memcpy(game.constants.upkeepUsage, stock[version].usage, sizeof(stock[version].usage));
+        game.constants.upkeepUsageCount = sizeof(stock[version].usage) / sizeof(float);
+    }
+    if (!game.constants.upkeepGoldTaxCount) {
+        memcpy(game.constants.upkeepGoldTax, gold_tax, sizeof(gold_tax));
+        game.constants.upkeepGoldTaxCount = sizeof(gold_tax) / sizeof(*gold_tax);
+    }
 }
 
 /* -------------------------------------------------------------------------

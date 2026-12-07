@@ -1645,9 +1645,9 @@ float S_ThornsMeleeDamageReturn(edict_t const *target, float damage) {
     return target && damage > 0.0f ? damage * hero_aura_bonus((edict_t *)target, ID_THORNS_AURA, 1) : 0.0f;
 }
 
+/* Melee is the engine's one definition: a ranged instant weapon (Rifleman) used to count and took the return. */
 float S_ThornsDamageReturn(edict_t const *target, edict_t const *attacker, float damage) {
-    if (!target || !attacker || !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_NORMAL && attacker->unit_state->attack1.weapon != WPN_INSTANT))
+    if (!target || !attacker || !attacker->unit_state || !S_AttackProfileIsMelee(&attacker->unit_state->attack1))
         return 0.0f;
     return S_ThornsMeleeDamageReturn(target, damage);
 }

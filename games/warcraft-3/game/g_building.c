@@ -103,6 +103,7 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_UNIT_TRANSFORM MAKEFOURCC('r', 't', 'm', 'a')
 #define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
 #define ID_UPGRADE_EFFECT_MANA_REGEN    MAKEFOURCC('r', 'm', 'n', 'r') // fourcc; mana-regeneration upgrade effect
+#define ID_UPGRADE_EFFECT_ENABLE_WEAPONS MAKEFOURCC('r', 'e', 'n', 'w') // fourcc; "Enable Weapons", a weapsOn mask
 
 static uint8_t G_PlacementFlags(cstring_t list) {
     uint8_t flags = 0;
@@ -629,6 +630,14 @@ bool G_UnitAbilityResearchRequirement(edict_t const *unit, uint32_t ability_id,
     return research_id && *research_id != 0;
 }
 
+/* renw ("Enable Weapons") was not read at all: Flying Machine Bombs (Rhgb) and Corrosive Breath (Recb) completed and
+ * the unit kept its type's weapsOn. The value is a weapsOn mask with a Base and no Mod (attackBits, 0..3) that
+ * replaces the type's own while researched; S_UnitAttackSlotEnabled reads it. A map's w3q may hold any number, so
+ * only the two attack bits are kept. */
+static void G_SetResearchedWeapons(edict_t *unit, float base, int32_t level) {
+    unit->unit_state->weaps_on = level > 0 ? WC3_WEAPS_ON_SET | ((uint32_t)(int32_t)base & 3u) : 0;
+}
+
 static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade,
                                      int32_t old_level, int32_t new_level) {
     bool changed = false;
@@ -741,6 +750,9 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
         } else if (effect == ID_UPGRADE_EFFECT_MANA_REGEN) {
             unit->unit_state->mana_regen_bonus += G_UpgradeEffectValue(upgrade, i, new_level) -
                                       G_UpgradeEffectValue(upgrade, i, old_level);
+            changed = true;
+        } else if (effect == ID_UPGRADE_EFFECT_ENABLE_WEAPONS) {
+            G_SetResearchedWeapons(unit, upgrade->effectBase[i], new_level);
             changed = true;
         }
     }
@@ -1052,9 +1064,17 @@ static uint32_t G_PlayerHeroCount(gameClient_t *client) {
     return count;
 }
 
-static bool G_UnitTypeIsHero(uint32_t type_id) {
+bool G_UnitTypeIsHero(uint32_t type_id) {
     UnitBalance_t const *balance = G_UnitBalance(type_id);
     return balance && (balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0);
+}
+
+/* Retail's "free hero" token (Blizzard.j gives each melee player bj_MELEE_STARTING_HERO_TOKENS = 1): while a player
+ * holds one, a hero trained at an altar or hired at a Tavern is paid for with it instead of gold and lumber. The
+ * availability check, the payment, the cancel refund and the tooltip all ask here, so they cannot disagree. Food is
+ * still used, and reviving a hero is never paid with a token. */
+bool G_HeroTokenPays(player_t const *player, uint32_t type_id) {
+    return player && player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] && G_UnitTypeIsHero(type_id);
 }
 
 static bool G_UnitTypeSatisfiesRequirement_r(uint32_t type_id, uint32_t requirement_id,
@@ -1283,13 +1303,16 @@ bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t r
 
 static bool G_ProductionResourcesAvailable(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
     UnitBalance_t const *b = G_UnitBalance(type_id);
+    bool token;
 
     if (!client) return false;
-    if (b->goldCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
+    /* A hero token stands in for the hero's gold and lumber; they were required even with a token in hand. */
+    token = G_HeroTokenPays(&client->ps, type_id);
+    if (!token && b->goldCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
         if (reason && reason_size) snprintf(reason, reason_size, "Nogold");
         return false;
     }
-    if (b->lumberCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
+    if (!token && b->lumberCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
         if (reason && reason_size) snprintf(reason, reason_size, "Nolumber");
         return false;
     }

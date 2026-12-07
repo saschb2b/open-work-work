@@ -45,6 +45,10 @@ static void M_ShowMapBrowser(void);
 static void UI_MenuMapSiteSelect_f(void);
 static void UI_MenuMapSiteSort_f(void);
 static void UI_MenuMapSitePlayers_f(void);
+static void UI_MenuOnlineSelect_f(void);
+static void UI_MenuOnlineSort_f(void);
+static void UI_MenuOnlineSlots_f(void);
+static void UI_MenuOnlineMaps_f(void);
 
 #if BZ_COMPAT_WORKAROUNDS
 static void UI_RegisterClassicInstallerMaps(void) {
@@ -205,6 +209,12 @@ static const menucommand_t menu_commands[] = {
     { "menu_mapsite_players", UI_MenuMapSitePlayers_f },
     { "menu_mapsite_get", MapBrowser_Get },
     { "menu_mapsite_back", MapBrowser_Back },
+    { "menu_online_select", UI_MenuOnlineSelect_f },
+    { "menu_online_sort", UI_MenuOnlineSort_f },
+    { "menu_online_slots", UI_MenuOnlineSlots_f },
+    { "menu_online_maps", UI_MenuOnlineMaps_f },
+    { "menu_online_refresh", OnlineBrowser_RefreshNow },
+    { "menu_online_join", OnlineBrowser_Join },
 };
 
 /* Some classic/pre-widescreen skin tables expose only one of the paired
@@ -337,8 +347,10 @@ static void M_ShowOnlineBrowserMenu(void) {
     if (mi.Online_Leave) mi.Online_Leave();
     if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "1");
     if (mi.Online_Begin) mi.Online_Begin();
-    UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
+    UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL);
 }
+
+static bool UI_InternetMode(void) { return mi.Cvar_String && !strcmp(mi.Cvar_String("online_mode", "0"), "1"); }
 
 /* The map browser (screens/map_browser.c), from the custom game's or the LAN create screen's map list. */
 static void M_ShowMapBrowser(void) {
@@ -395,7 +407,9 @@ static void UI_MenuStartServer_f(void) {
  * lobby screen ends the session (UI_RequestScreen), so the host frees the guest's slot; a refused screen request keeps
  * the guest in the lobby and connected. */
 static void UI_MenuLobbyLeave_f(void) {
-    UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
+    if (UI_InternetMode()) /* an Internet guest goes back to the Internet list */
+        UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL);
+    else UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
 }
 
 static void UI_MenuQuit_f(void) {
@@ -407,7 +421,9 @@ static void UI_MenuQuit_f(void) {
  * the original drops the host's guests to the list; it used to land on the main menu. Anyone else gets the main
  * menu's box. */
 static void UI_MenuDisconnected_f(void) {
-    if (UI_InLobby() && GameSetup_IsLanGuest())
+    if (UI_InLobby() && GameSetup_IsLanGuest() && UI_InternetMode())
+        UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL); /* its status says the game closed */
+    else if (UI_InLobby() && GameSetup_IsLanGuest())
         UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowLobbyClosed);
     else
         UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowDisconnected);
@@ -782,6 +798,10 @@ static void UI_MenuLANSelect_f(void) { UI_MenuIndex(LAN_SelectMapIndex); }
 static void UI_MenuMapSiteSelect_f(void) { UI_MenuIndex(MapBrowser_Select); }
 static void UI_MenuMapSiteSort_f(void) { UI_MenuIndex(MapBrowser_SetSort); }
 static void UI_MenuMapSitePlayers_f(void) { UI_MenuIndex(MapBrowser_SetPlayers); }
+static void UI_MenuOnlineSelect_f(void) { UI_MenuIndex(OnlineBrowser_Select); }
+static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
+static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
+static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }

@@ -41,7 +41,7 @@ Attack 1/2 profile. The transformed unit's own `Missileart`, `Missilespeed`,
 and launch offset select projectile appearance, speed, and origin rather than
 hardcoded Demon Hunter asset names; stock Demon Hunter missile art resolves to
 `Abilities\Weapons\DemonHunterMissile\DemonHunterMissile.mdx`. Secondary
-victims must be enemies and have a matching splash target flag. The primary
+victims are those the weapon's [splash target list](#splash-target-lists) admits. The primary
 victim uses the normal attack-hit pipeline exactly once; if it is excluded from
 the splash enumeration it still takes one ordinary primary hit. Artillery keeps
 its existing fixed-point policy, and only artillery supports Attack Ground.
@@ -51,6 +51,40 @@ and uses straight-line 3D motion: authored `MissileHoming=false` and visual
 variants (bounce, line) remain separate work.
 
 `T_Damage()` ignores targets whose life is already zero, and `unit_die()` is a one-shot transition once `SVF_DEADMONSTER` is set. This matters for simultaneous or near-simultaneous missile impacts: only the first lethal hit may publish WC3 death events, so map-authored death/loot triggers cannot run twice for the same corpse.
+
+### Splash target lists
+
+`UnitWeapons.slk` `splashTargs1`/`splashTargs2` (object data `ua1p`/`ua2p`) say who a weapon's splash reaches. The
+cell is target-list text like `targsN`, not a number, and it differs from `targsN` on most splash weapons:
+
+| Unit | `targsN` | `splashTargsN` | Result |
+|---|---|---|---|
+| Mortar Team, Demolisher, Meat Wagon (`hmtm`, `ocat`, `umtw`) | `ground,debris,tree,wall,item,ward` | `ground,structure,debris,tree,wall` | cannot aim at a building, but the shell hurts the one beside the impact |
+| Cannon Tower (`hctw`) | same | `ground,structure,debris,tree,wall,notself` | as above |
+| Chimaera attack 2 (`echm`) | `ground,item,ward,structure,debris` | `ground,debris` | aims at buildings, splash hurts only ground units |
+| Frost Wyrm (`ufro`) | `ground,structure,debris,item,ward` | `ground,air,structure,debris,enemy` | the ground attack's splash reaches air units, enemies only |
+| Red Dragon (`nrwm`) | `ground,structure,debris,item,ward` | `ground,structure,debris` | names no side: its own units beside the target burn too |
+
+`NormalizeWeaponTargetMasks` (`g_metadata.c`) parses the text into `UnitWeapon_t.areaTargets`: unit types as the
+common.j `WC3_TARGET_FLAG_*` bits, the sides (`enemy`, `neutral`, `friend`, `allies`, `player`) as `WC3_SPLASH_FLAG_*`
+above them. The projectile carries that mask in `artillery_t.area_targets`, and `artillery_splash_target_allowed`
+(`s_attack.c`) is the one filter of both the artillery and the missile-splash ring and of the Impaling Bolt line:
+
+- A victim needs a type the list names. A list with a side token needs one of its sides to fit; a list naming no side
+  reaches every side, the attacker's own included (the siege weapons, the Chimaera, the dragons). Sides are the
+  spell rule's (`S_SpellIsEnemy`, `S_SpellIsFriend`, a `kPlayerTypeNeutral` owner). Destructables have no side.
+- The unit the attack was aimed at needs only a type from `targsN` or the list, whatever its side: a Mortar Team may
+  attack a ward, which its splash list leaves out.
+- The attacker never takes its own splash, so `notself` adds nothing. Whether retail lets a list without `notself`
+  hurt the attacker (a Doom Guard `nbal` splashing at melee distance has `ground,structure,debris,air`) is not
+  established; Warsmash's `CUnitAttackMissileSplash` excludes the source outright.
+- A weapon with rings and no list (`_`: only the Hydra `nehy` among stock rows, and profiles built in code) keeps the
+  earlier rule: its own `targsN` types, and enemies only around a homing missile. What retail does there is not
+  established either.
+
+Until this was parsed the column was read as an integer, every stock row came out 0 and fell into that last rule.
+Tests that set `.areaTargets` numerically could not show it; `t_splash_targs.c` parses stock-shaped rows. To read
+the retail column: `build/bin/mpqtool -data "<Warcraft III folder>" cat 'Units\UnitWeapons.slk'`.
 
 ### Defend projectile reaction
 
@@ -156,7 +190,8 @@ Relevant fields:
 - `DefendDeflection`
 - `EtherealDamageBonus` (columns Normal, Pierce, Siege, Magic, Chaos, Spells, Hero; stock `0,0,0,1.66,0,1.66,0`)
 - `EtherealDamageBonusAlly` (stock 0: an ally's damage to an ethereal unit skips that multiplier)
-- `MagicImmunesResistDamage` (stock 1: script damage types pick what spell immunity blocks; see below)
+- `MagicImmunesResistDamage` (stock 1: script damage types pick what spell immunity blocks, and a Magic weapon does
+  nothing to a spell-immune unit; see below)
 
 The defense-column order is:
 
@@ -305,6 +340,48 @@ Automatic acquisition adds one policy on top through `S_AttackCanAutoAcquire()`:
 This is important for defensive buildings whose acquisition range may exceed weapon range: an idle tower must not enter an attack behavior for a target it cannot approach. If an explicit or previously valid attack target is out of range while `AI_IMMOBILE`, `ai_attack_walk()` finishes that attack behavior instead of leaving the structure stuck in a non-moving walk state. This matches Warsmash's movement-disabled ranged behavior, which drops an out-of-range attack when no move behavior exists.
 
 Relevant regression coverage is in `games/warcraft-3/game/tests/t_combat.c`: ground/air mask rejection, nearest-target filtering, structure acquisition, immobile out-of-range acquisition, explicit immobile out-of-range attack cancellation, artillery ranged-state selection, minimum-range retreat, authored three-band artillery splash, target-position snapshotting at the damage point, and explicit Attack Ground launch.
+
+### Magic attacks and spell immunity
+
+A weapon of attack type Magic does nothing to a spell-immune unit, and its owner does not attack one.
+`attack_type_immune()` (`skills/s_attack.c`) is the one predicate; it is asked per weapon slot, beside the Ethereal
+rule:
+
+| Where | Effect |
+|---|---|
+| `attack_can_target_mask()` | A Magic slot does not make an immune target legal: an Attack order is refused, idle acquisition (`S_AttackCanAutoAcquire`) and retaliation skip it, and an attack already running ends at its next recheck (Anti-magic Shell or Avatar landing mid-fight). |
+| `attack_profile()` | A unit with a second, non-magic slot allowed on the target uses that slot; with none, callers reject the target. |
+| `attack_damage_type()` | A hit that resolves anyway deals 0: splash rings, and a missile launched before the immunity (the missile carries the attack type of its launch). |
+| `S_AttackHitAllowed()` | Secondary victims of the primary weapon (Storm Hammers passing through, cleave, bounce) are skipped. |
+
+What immunity is comes from `S_UnitSpellImmune()`: the passives `Amim`, `ACmi`, `ACm2`, `ACm3`, a carried `AImx`
+item (Spell Immunity), the buffs `BHav` (Avatar), `Bams` (Anti-magic Shell) and `Buns` (a building being
+unsummoned), and a Possession target whose `DataD` grants immunity during the channel. The absorbing Anti-magic
+Shell `Bam2` is not immunity. Everything that function calls immune stops Magic weapons too: there is one list.
+
+Where the rule comes from:
+
+- **Data, the damage.** `Units\MiscGame.txt` has `MagicImmunesResistDamage=1` (ROC and TFT), and 1.29.2's damage
+  method ([Script damage](#script-damage-unitdamagetarget-unitdamagepoint), step 1 and 2) classes attack type Magic
+  as magical, which a spell-immune unit ignores. A weapon's damage type is NORMAL, so with the flag at 0 (a map's
+  `war3mapMisc.txt`) the Magic attack passes immunity; `attack_type_immune()` reads the same flag.
+- **Established behavior, the targeting.** That a magic attacker neither accepts an Attack order on an immune unit nor
+  acquires one is the long-known retail rule (Priests cannot attack Spell Breakers, Destroyers cannot attack each
+  other); the function that refuses the order was not traced in the 1.29.2 binary. Tying the refusal to the same
+  Misc flag as the damage is this engine's reading.
+
+Stock rows (`Units\UnitWeapons.slk`, `Units\UnitAbilities.slk`, same in ROC and TFT):
+
+- `atkType1=magic`: `hmpr`, `hsor`, `hphx`, `odoc`, `oshm`, `ospw`, `edot`, `edtm`, `uban`, `unec`, `uobs`, `ubsp`,
+  the creep casters; both slots Magic on `hgry` and `ufro`. `echm` has Siege (structures) in slot 1 and Magic in
+  slot 2, `weapsOn=2`.
+- Immune: `Amim` on `hspt`, `edry`, `efdr`, `nbel`; `ACmi` on `ubsp`, `hphx`, `espv`, `ugrm`, `osp1`..`osp4`,
+  `ninf`, the dragons and golems among the creeps.
+
+No stock unit has one Magic and one non-magic slot allowed on the same unit target, so the two-slot rule shows on
+custom units only. `wc3_magic_attack_immune.*` (`games/warcraft-3/game/tests/t_magic_attack_immune.c`) covers the
+zero hit, the refused order and acquisition, Anti-magic Shell ending a running attack, the second slot, and the
+flag at 0.
 
 ## Destructable Attack Targeting
 

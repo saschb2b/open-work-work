@@ -26,6 +26,34 @@ other immobilizing conditions delay attempts without consuming that budget.
 No teleportation occurs. If the target is lost and automatic combat becomes
 idle, the unit can enter return policy even without an attack-end callback.
 
+### When the target dies or is lost
+
+The end of one attack is not the end of the fight. `[Misc]` describes going home only as the leash: the creep
+"begins thinking about heading back" beyond `GuardDistance`, turns around after `GuardReturnTime` of chasing
+"without getting attacked by anyone", and always returns beyond `MaxGuardDistance`. Nothing there sends it home
+because one target died. So `G_CreepGuardCombatEnd` (reached from the kill in `T_Damage`, from the attack move's
+target check when the target turns invisible or is loaded, and from the guard tick) first looks for the next
+target, in `creep_guard_reacquire`, and starts the return only when there is none:
+
+1. the nearest enemy the creep's own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`, 200 on a
+   melee map), with the creep exceptions of that scan (no flyers, no finished structures);
+2. else the nearest enemy with a live Attack order on the creep or on a member of its camp, at any distance. The
+   camp is the call-for-help group: same owner, anchors and positions both within `[Misc] CreepCallForHelp`.
+
+Why two groups and not one wider radius: the acquisition range is what the map's script set for what a creep picks
+by itself, and a kill is no reason to widen it. Scanning at `GuardDistance` or `CreepCallForHelp` instead would
+send a camp after an idle worker 500 away once it has killed a scout. The enemies in the second group are the ones
+the creep answers anyway, at their next hit, through retaliation or the call for help; both skip a returning
+creep, which is why starting the return first made a camp jog home under fire. Taking them at combat end is that
+same answer, given before the return starts. They have no distance limit because retaliation has none; the leash
+bounds the chase, and its timers (`creep_guard_outside_ms`, `creep_guard_last_hit_ms`) are not reset by the new
+target.
+
+The phase stays `CREEP_GUARD_COMBAT` throughout, so no auto-combat end and start is dispatched in between. A
+Shift-queued order still outranks the next target. An immobile creep (`AI_IMMOBILE`) is left to the throttled
+idle scan: a target in acquisition range but out of weapon reach would otherwise restart its attack every tick.
+What a creep does once it is returning is unchanged: it ignores enemies until it is home.
+
 A returning creep ignores enemies: `ai_stand` skips acquisition, `T_Damage`
 skips retaliation, and camp alerts skip it. Home is the Move's own near-goal
 band (`move_settle_distance`: one step plus collision plus the slot margin), so
@@ -52,10 +80,98 @@ started construction can provoke eligible nearby creeps using
 an approximate wounded-unit/Hero preference, with distance tie-breaks.
 This scoring is not yet proven retail-equivalent.
 
-The TFT Monster Lure (`lure`/`AImo`) creates the data-authored `nlur` ward at
-the selected point. Eligible nearby camp guards within `[Misc] CreepLureRadius`
-(600 fallback) wake and attack that ward through ordinary combat orders. Queued,
-scripted, returning and immobile creeps keep their existing ownership rules.
+## Monster Lure
+
+The TFT Monster Lure (item `lure`, ability `AImo`) is read from its row in `Units\AbilityData.slk`. In 1.29.2:
+
+| Cell | Value | World Editor label (`Units\AbilityMetaData.slk`, `UI\WorldEditStrings.txt`) | Used |
+|---|---|---|---|
+| `UnitID1` | `nlur` | Lure Unit Type | the ward placed at the target point |
+| `Dur1` | 60 | Duration | the ward's timed life |
+| `BuffID1` | `BImo` | Buffs | the ward's buff, "Monster Lure" |
+| `Area1` | 1750 | Area of Effect | how far from the ward creeps are drawn |
+| `DataB1` | 5 | Activation Delay | seconds from placement to the pull |
+| `DataA1` | 1 | Number of Lures | not read |
+| `DataC1` | 2 | Lure Interval (seconds) | not read |
+
+There is no `[Misc]` key for the lure: `CreepLureRadius` is in no file of any 1.29.2 archive
+(`mpqtool -data <dir> grep CreepLureRadius` finds nothing), so the radius is the row's Area.
+
+`CAbilityMonsterLure` (`skills/s_wards.c`) summons the ward and gives it the row's buff for the ward's duration.
+That buff is the saved owner of the delay: its `next_tick` is the activation time, so a save taken while the ward
+waits resumes the countdown without a thinker or a save field of its own. When the tick arrives
+(`A_STATUS_TICK`), `G_CreepGuardLure(lure, Area)` orders every eligible guard within Area of the ward to attack
+it; a sleeping creep is woken first. Eligible means idle at its camp: queued, scripted, returning, fighting and
+immobile creeps keep their orders, as with camp assistance. A row without a `BuffID` cannot hold the delay; the
+lure then pulls at placement and says so on `stderr`.
+
+A lured creep is further than `MaxGuardDistance` from its camp before it reaches the ward, and nothing hits it on
+the way, so both leashes would turn it around. `G_CreepGuardTick` skips them while the creep's attack target is a
+living lure ward. When the ward dies or expires the attack ends and the creep walks home as after any fight.
+
+Open, because the data does not settle it:
+
+- **Number of Lures and Lure Interval.** The labels allow two readings: one pull in total (the interval then has
+  no effect in the stock row), or a pull every 2 seconds that takes one creep or camp each time. The engine pulls
+  once, at activation, and takes every eligible creep in the area; a creep that becomes eligible later (it was
+  fighting, or returning) is not drawn.
+- **Other targets near the ward.** A lured creep that turns on a unit attacking it is leashed like any creep that
+  far from its camp, so it goes home. Whether retail keeps it at the ward is not known.
+- **What the creeps do at the ward.** Here they attack it (`nlur` is a 200 HP ward and creep weapons list `ward`
+  among their targets). That retail does the same, rather than moving the camp to the ward, is not confirmed.
+
+## Acquisition range
+
+A unit scans for targets within `runtime.acquisition_range` (`G_AcquisitionRange`). It is seeded at spawn from
+`UnitWeapons.acquire` (half the day sight radius when the cell is 0, and never more than the day sight radius) and
+is kept by the save as a plain value in `edict_t.runtime`.
+
+The acquire cell is not what a melee camp uses. The World Editor writes each placed unit's acquisition range into
+`war3map.j`, and every retail melee map sets its creeps to the "Camp" value:
+`call SetUnitAcquireRange( u, 200.0 )` (all 64 creeps of `(2)EchoIsles.w3x`), against a cell of 500 for
+`nomg`/`nogr`/`ngnb`/`nmrl` and 600 for `ngna`/`nhar`/`nrdk`. A camp therefore wakes and attacks at 200.
+
+`SetUnitAcquireRange` and `GetUnitAcquireRange` write and read `runtime.acquisition_range`, the same value the
+Reforged unit field `uacq` reaches. `GetUnitDefaultAcquireRange` returns the unit type's `UnitWeapons.acquire`,
+whatever the setter stored. The setter stores the script's value as given, without the spawn-time sight clamp.
+
+The range limits only what an idle creep picks by itself. Retaliation (`T_Damage`), the camp's call for help, a
+started construction and Monster Lure do not go through acquisition, so a creep hit from 300 away answers although
+it acquires at 200.
+
+## Neutral building sales
+
+A sale at a neutral building (Mercenary Camp, Goblin Laboratory, Tavern) provokes the creeps guarding it.
+`G_CreepGuardSale(shop, buyer, kind)` in `g_ai.c` is called by `G_ShopPurchaseUnit` and `G_ShopPurchaseItem`
+(`g_stock.c`) after a completed sale, so a refused purchase (no gold, out of stock, no customer) provokes nobody.
+
+| Kind | `[Misc]` key in `Units\MiscGame.txt` | 1.29.2 | World Editor label |
+|---|---|---|---|
+| `CREEP_SALE_UNIT` | `UnitSaleAggroRange` | 600 | Gameplay - Unit Sale Creep Aggro Range |
+| `CREEP_SALE_ITEM` | `ItemSaleAggroRange` | 0 | Gameplay - Item Sale Creep Aggro Range |
+| `CREEP_SALE_ABILITY` | `AbilSaleAggroRange` | 0 | Gameplay - Abil Sale Creep Aggro Range |
+
+A range of 0 provokes nobody, so with stock data only a hired unit does; a map's `war3mapMisc.txt` can give the
+other kinds a range. The stock values are also the fallbacks when the key is missing. Eligibility is the same as
+for a started construction: an idle or naturally sleeping guard with an attack that can reach the target, no queued
+or scripted order, not returning, not immobile. A sleeper is woken before its abilities are asked, because natural
+sleep itself answers `A_NO_ACQUIRE`.
+
+Not established by data, chosen here:
+
+- **Whom the guards attack.** The buyer (the customer the shop served), not the unit that was sold. For a shop its
+  owner buys from without a customer, the buyer is the shop itself.
+- **Where the range is measured.** From the shop, to both the creep's guard anchor and its current position, as the
+  construction notice does.
+- **Ability sales.** The engine has no sale path for an ability yet, so nothing passes `CREEP_SALE_ABILITY`.
+- **`NeutralUseNotifyRadius`** (`Units\MiscData.txt`, 900, "Creeps - Radius to Notice Neutral Building Use") is
+  not read. No data file, script or editor string says what consumes it or what a creep does on noticing, so it
+  is left alone rather than guessed.
+
+Look the values up with
+`build/bin/mpqtool -data "<Warcraft III folder>" cat 'Units\MiscGame.txt'`; the labels are the
+`WESTRING_MISCVAL_USAR`/`ISAR`/`ASAR`/`NUNR` rows of `UI\WorldEditStrings.txt`, keyed by `Units\MiscMetaData.slk`.
+Tests: `games/warcraft-3/game/tests/t_sale_aggro.c`.
 
 ## JASS and computer AI
 
@@ -72,10 +188,11 @@ repository policy. Existing tests cover lethal assistance, retry bookkeeping,
 anchor independence, enabled/disabled policy, and state round-trips.
 Added integration tests exercise a real return `CAbilityMove`/waypoint through
 `WriteGame`/`ReadGame`, and drive retry recovery through `G_RunEntities`.
+`t_creep_reacquire.c` covers the next target after a kill and after a lost target, and the inverse cases (nobody
+left, an idle enemy beyond the acquisition range, an attacker of another camp).
 
 Known gaps: complete JASS VM dispatch tests for guard natives, inverse tests
-for sleeping/construction/ownership changes, retail camp membership and neutral
-building sale aggression, missed/absorbed hit leash refresh, exact high-level
+for sleeping/construction/ownership changes, retail camp membership, missed/absorbed hit leash refresh, exact high-level
 target scoring, and multiplayer order replay. Passing unit tests will not by
 itself establish retail parity. Build the affected WC3 target and run `make test`
 before committing, per `CONTRIBUTING.md`.

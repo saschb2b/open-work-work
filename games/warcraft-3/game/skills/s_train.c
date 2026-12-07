@@ -76,6 +76,11 @@ static void RefundTrainingCost(edict_t *item) {
     if (!item || !item->data.UnitBalance) return;
     player = G_GetPlayerByNumber(item->s.player);
     if (!player) return;
+    /* A hero bought with a token gives the token back, not the gold and lumber it never cost. */
+    if (G_UnitHasFlag(item, UNIT_FLAG_TRAINING_TOKEN)) {
+        player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS]++;
+        return;
+    }
     balance = item->data.UnitBalance;
     gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] + MAX(0, balance->goldCost);
     lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] + MAX(0, balance->lumberCost);
@@ -392,6 +397,7 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
     unit->s.angle = angle;
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING, false);
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_FOOD_WAIT_NOTIFIED, false);
+    G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_TOKEN, false);
     unit->s.renderfx &= ~RF_HIDDEN;
     /* Food Used was already reserved on this queue entity. Completion only
      * activates Food Made; it must not charge Food Used a second time. */
@@ -758,9 +764,10 @@ bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) {
 
 bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
     gameClient_t *client;
-    edict_t *clent;
+    edict_t *clent, *item;
     player_t *player;
     buildCommandState_t state;
+    bool token;
     char reason[128];
 
     if (!townhall || !class_id) return false;
@@ -773,8 +780,12 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
         return false;
     }
     player = G_GetPlayerByNumber(townhall->s.player);
+    token = G_HeroTokenPays(player, class_id);
     if (player_pay(player, class_id)) {
         unit_build(townhall, class_id);
+        /* unit_build appends, so the queue's tail is the new trainee: remember what paid for it for a cancel. */
+        for (item = townhall->build; ProductionNext(item); item = ProductionNext(item));
+        G_SetUnitFlag(item, UNIT_FLAG_TRAINING_TOKEN, token);
         if (clent) {
             Get_Portrait_f(clent);
             Get_Commands_f(clent);

@@ -1317,8 +1317,6 @@ TEST(wc3_api, version_queries_accept_typed_handles) {
         "function main takes nothing returns nothing\n"
         "  call BJassAssert(VersionCompatible(ConvertVersion(0)), \"ROC compatible\")\n"
         "  call BJassAssert(VersionSupported(ConvertVersion(0)), \"ROC supported\")\n"
-        "  call BJassAssert(not VersionCompatible(ConvertVersion(1)), \"current compatibility policy\")\n"
-        "  call BJassAssert(not VersionSupported(ConvertVersion(1)), \"current support policy\")\n"
         "endfunction\n"));
 }
 

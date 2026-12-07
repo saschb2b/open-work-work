@@ -55,6 +55,9 @@ factors grow by Hero level and are capped by `ReviveMaxFactor`. Revival time is
 the Hero's normal `buildTime * level * ReviveTimeFactor`, capped by
 `ReviveMaxTimeFactor`.
 
+A [hero token](hero-tokens.md) pays for training or hiring a Hero, never for
+reviving one.
+
 Gold and lumber are charged when the Hero is inserted into the producer's
 existing linked production queue. The Hero itself is the queue identity; a
 separate `revival.queue_next` pointer avoids reusing its normal `build` field.
@@ -87,6 +90,14 @@ revival. Destroying a producer cancels/refunds all Hero revivals in its mixed
 production chain and then cancels ordinary trainees. Removing a queued Hero,
 scripted revival, and ownership transfer detach it through the same cancellation
 path before the edict or owner state changes.
+
+## Computer players
+
+A computer player's script has no revive call. Its request for a Hero type (`SetProduce`) of which the player owns a
+dead Hero is the revival: `G_BotProduce` passes that Hero to `G_QueueHeroRevive` at one of the player's finished
+Altars, so price, queue and refund are the ones above, and no second Hero of the type is trained while the first
+waits. See [Hero Revival And New Heroes](player-ai.md#hero-revival-and-new-heroes) for the retail evidence and the
+counts the scripts read.
 
 ## Remaining gaps
 

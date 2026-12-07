@@ -494,6 +494,14 @@ static void CL_LANConnectServer(uint32_t index) {
     CL_Connect(game->address, port);
 }
 
+/* onlineMap_t's verdicts as the menu's menuGameMap_t, whose 0 is "not checked" for LAN rows. */
+static uint8_t const cl_online_maps[] = {
+    [ONLINE_MAP_SAME] = MENU_GAME_MAP_SAME,
+    [ONLINE_MAP_MISSING] = MENU_GAME_MAP_MISSING,
+    [ONLINE_MAP_DIFFERENT] = MENU_GAME_MAP_DIFFERENT,
+    [ONLINE_MAP_UNSAFE] = MENU_GAME_MAP_UNSAFE,
+};
+
 static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     onlineGame_t game;
     if (!out || !Online_Game(index, &game)) return false;
@@ -501,8 +509,11 @@ static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     snprintf(out->address, sizeof(out->address), "%s", game.address);
     snprintf(out->hostname, sizeof(out->hostname), "%s", game.hostname);
     snprintf(out->mapname, sizeof(out->mapname), "%s", game.mapname);
+    snprintf(out->host, sizeof(out->host), "%s", game.host);
     out->players = game.players; out->maxPlayers = game.maxPlayers;
     out->speed = game.speed; out->slots = game.slots;
+    out->created = game.created; out->map = cl_online_maps[game.map];
+    out->game[0] = '\0'; out->rejoin = false;
     return true;
 }
 
