@@ -14,7 +14,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Native game coordinate systems and axis migration | [AXIS.md](https://github.com/saschb2b/open-work-work/blob/dev/AXIS.md) |
 | Server-authored UI payload design, limits, diagnostics, scrollbar postmortem | [docs/architecture/ui-payloads.md](architecture/ui-payloads.md) |
 | Client-managed gameplay windows, focus, z-order, dragging, modal input, text arenas | [docs/architecture/client-windows.md](architecture/client-windows.md) |
-| UI canvas: window geometry, stretch/expand/centered policies, widescreen console chrome, resize settling, `ui_canvas` class command | [docs/architecture/ui-canvas.md](architecture/ui-canvas.md) |
+| UI canvas: window geometry, stretch/expand/centered policies, the world beside the 4:3 console, hidden widescreen tiles, resizing | [docs/architecture/ui-canvas.md](architecture/ui-canvas.md) |
 | Web browser fullscreen and post-layout canvas resize synchronization | [docs/platform/browser-fullscreen.md](platform/browser-fullscreen.md) |
 | Shared GL/ES shader generation, typed submission and lifetime | [docs/architecture/shared-shaders.md](architecture/shared-shaders.md) |
 | Test discipline, build & linking rules, MPQ fixture rules | [CONTRIBUTING.md](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md) |

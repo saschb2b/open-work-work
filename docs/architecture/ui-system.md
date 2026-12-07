@@ -379,7 +379,7 @@ policy that is the authored 0.8 width.
 | `client/menu.h` | UI module boundary: `menuImport_t` / `menuExport_t` |
 | `client/cl_scrn.c` | `SCR_DrawScreenField` — dispatch between menus and in-game HUD |
 | `client/cl_scrn.c` | `SCR_DrawLayout` — server-authored layout rendering |
-| `client/cl_canvas.c` | UI canvas: scene/root resolution, settle-gated `ui_canvas` class commits |
+| `client/cl_canvas.c` | UI canvas: scene/root resolution against the live window |
 | `client/cl_input.c` | Mouse state, input sampling |
 | `common/shared.h` | `CLIENTUISTATE` enum, `UILAYOUTLAYER` enum, `playerState_t` |
 | `games/warcraft-3/common/ui_constants.h` | Game scene dimensions and `UI_PIXEL_ASPECT` |

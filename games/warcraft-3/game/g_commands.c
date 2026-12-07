@@ -3434,18 +3434,6 @@ static void CMD_MusicSnapshot(edict_t *ent, uint32_t argc, cstring_t argv[]) {
                             index, position_ms, played_mask);
 }
 
-/* The client reports the presentation class its window settled on (docs/architecture/ui-canvas.md).  Nothing
- * is authored here: the next resource-bar refresh re-sends LAYER_CONSOLE with or without extension chrome. */
-static void CMD_UICanvas(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    char *end = NULL;
-    long value = argc > 1 && argv[1][0] ? strtol(argv[1], &end, 10) : -1;
-    if (value < 0 || value >= UI_CANVAS_CLASS_COUNT || (end && *end)) {
-        fprintf(stderr, "ui_canvas: rejected class \"%s\"\n", argc > 1 ? argv[1] : "");
-        return;
-    }
-    ent->client->canvas = (UICANVASCLASS)value;
-}
-
 /* MultiboardMinimizeButton's click folds the board the clicker sees to its title strip, or unfolds it, for that player
  * only (the button is local UI); the state is the one MultiboardMinimize sets. With no map board it folds Team
  * Resources. */
@@ -3615,7 +3603,6 @@ clientCommand_t clientCommands[] = {
     { "menu_load_quick", CMD_MenuLoadQuick },
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
-    { "ui_canvas", CMD_UICanvas },
     { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },

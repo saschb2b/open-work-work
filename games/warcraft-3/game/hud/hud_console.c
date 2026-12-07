@@ -238,20 +238,15 @@ static void UI_SetUpkeepTooltip(frameDef_t *frame, resourceTooltipText_t *storag
 }
 
 /* Retail 1.30+ ConsoleUI.fdf hangs ConsoleTexture05/06 tiles 0.256 outside the authored 4:3 root; classic
- * archives author none.  Collect them once so each console write can hide them: the world shows beside the 4:3
- * console instead (docs/architecture/ui-canvas.md). */
-static void UI_CollectConsoleWideChrome(void) {
-    hud.console_wide_count = 0;
+ * archives author none.  They are hidden once at load and never sent: a window wider than 4:3 shows the world
+ * beside the console instead of wall art, so their deferred images are never registered
+ * (docs/architecture/ui-canvas.md). */
+static void UI_HideConsoleWideChrome(void) {
     FOR_LOOP(i, MAX_UI_CLASSES) {
         frameDef_t *it = frames + i;
-        if (!it->inuse || it->Parent != hud.console.ConsoleUI || it->Type != FT_TEXTURE) continue;
-        if (!UI_IsWideChromeKey(UI_ImageKey(it->Texture.Image))) continue;
-        if (hud.console_wide_count == HUD_CONSOLE_WIDE_MAX) {
-            fprintf(stderr, "WC3 HUD: more than %u widescreen console tiles; extra tile stays authored\n",
-                    (unsigned)HUD_CONSOLE_WIDE_MAX);
-            return;
-        }
-        hud.console_wide[hud.console_wide_count++] = it;
+        if (it->inuse && it->Parent == hud.console.ConsoleUI && it->Type == FT_TEXTURE &&
+            UI_IsWideChromeKey(UI_ImageKey(it->Texture.Image)))
+            UI_SetHidden(it, true);
     }
 }
 
@@ -264,7 +259,7 @@ void UI_LoadHudConsole(void) {
     if (!ConsoleUI_Load(&hud.console)) return;
     UI_LoadMinimapButtons();
     UI_SetAllPoints(hud.console.ConsoleUI);
-    UI_CollectConsoleWideChrome();
+    UI_HideConsoleWideChrome();
     ResourceBar_Load(&hud.res);
     UI_SetParent(hud.res.ResourceBarFrame, hud.console.ConsoleUI);
     UI_SetPoint(hud.res.ResourceBarFrame, FRAMEPOINT_TOPRIGHT, hud.console.ConsoleUI, FRAMEPOINT_TOPRIGHT, 0.0f, 0.0f);
@@ -426,9 +421,6 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     UI_SetUpkeepTooltip(hud.res.ResourceBarUpkeepText, &resource_tooltips[3],
                         upkeep_tier, gold_rate);
 
-    /* The extension tiles are never sent: a window wider than 4:3 shows the world beside the console instead of
-     * blocking it with wall art, so their deferred images are never registered (docs/architecture/ui-canvas.md). */
-    FOR_LOOP(i, hud.console_wide_count) UI_SetHidden(hud.console_wide[i], true);
     UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
     UI_WriteTimeOfDayIndicator(client);
     UI_WriteQuestIndicator(client);

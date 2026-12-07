@@ -710,7 +710,7 @@ static void CL_RebuildMenu(cstring_t target) {
     Cvar_Set("map", "");
     CL_SuspendMenu();
     re.RegisterMap(NULL);
-    /* An edition switch changes which archives are visible, and with them the authored widescreen chrome. */
+    /* An edition switch changes which archives are visible, which the game's canvas policy may read. */
     CL_CanvasResolvePolicy();
     CL_ResumeMenu();
 
@@ -2182,7 +2182,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_MapTransferFrame();
     CL_ProcessSessionRequest();
     CL_Input();
-    CL_CanvasFrame(cl_realtime);
+    CL_CanvasWindowChanged();
     CL_MovieUpdate();
     CL_ReadPackets();
     CL_ResendConnect();

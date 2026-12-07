@@ -1,6 +1,6 @@
 /*
- * test_client_canvas.c — client UI canvas: policy resolution, pointer/layout agreement, renderer push,
- * settle-gated class commits and the begin handshake (docs/architecture/ui-canvas.md).
+ * test_client_canvas.c — client UI canvas: policy resolution, pointer/layout agreement, renderer push, and a
+ * window that never reaches the server (docs/architecture/ui-canvas.md).
  */
 #include "test.h"
 #include "../../client/ui_layout.h"
@@ -11,8 +11,6 @@ void test_client_stubs_set_window_size(uint32_t width, uint32_t height);
 void test_client_stubs_set_canvas_policy(UICANVASPOLICY policy);
 rect_t test_client_stubs_ui_scene(void);
 extern char test_forwarded_command[128];
-
-#define SETTLE_MS 250 // milliseconds; mirrors CL_CANVAS_SETTLE_MS so the tests document the contract they pin
 
 static bool rect_eq(rect_t a, rect_t b) {
     return fabsf(a.x - b.x) < 0.0001f && fabsf(a.y - b.y) < 0.0001f &&
@@ -55,21 +53,20 @@ TEST(client_canvas, stretch_policy_keeps_the_authored_scene_at_every_aspect) {
         T_ASSERT(rect_eq(canvas->scene, MAKE(rect_t, 0, 0, 0.8f, 0.6f)));
         T_ASSERT(rect_eq(SCR_LayoutSceneRect(), canvas->scene));
         T_ASSERT(rect_eq(test_client_stubs_ui_scene(), canvas->scene));
-        T_EQ(canvas->chrome, UI_CANVAS_STANDARD);
         T_FEQ(SCR_UICanvasWidth(), 0.8f, 0.0001f);
         T_FEQ(corner.x, 0.8f, 0.0001f); T_FEQ(corner.y, 0.6f, 0.0001f);
     }
 }
 
 TEST(client_canvas, expand_center_widens_the_scene_and_centers_the_hud_root) {
-    struct { size2_t size; float width, root_x; UICANVASCLASS chrome; } cases[] = {
-        { {1024,768}, 0.8f, 0.0f, UI_CANVAS_STANDARD },
-        { {1280,1024}, 0.8f, 0.0f, UI_CANVAS_STANDARD },
-        { {720,1280}, 0.8f, 0.0f, UI_CANVAS_STANDARD },
-        { {1920,1200}, 0.96f, 0.08f, UI_CANVAS_WIDE },
-        { {1280,720}, 1.0666667f, 0.1333333f, UI_CANVAS_WIDE },
-        { {2560,1080}, 1.4222222f, 0.3111111f, UI_CANVAS_WIDE },
-        { {3840,1080}, 2.1333334f, 0.6666667f, UI_CANVAS_WIDE },
+    struct { size2_t size; float width, root_x; } cases[] = {
+        { {1024,768}, 0.8f, 0.0f },
+        { {1280,1024}, 0.8f, 0.0f },
+        { {720,1280}, 0.8f, 0.0f },
+        { {1920,1200}, 0.96f, 0.08f },
+        { {1280,720}, 1.0666667f, 0.1333333f },
+        { {2560,1080}, 1.4222222f, 0.3111111f },
+        { {3840,1080}, 2.1333334f, 0.6666667f },
     };
     test_client_stubs_init();
     test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
@@ -81,7 +78,6 @@ TEST(client_canvas, expand_center_widens_the_scene_and_centers_the_hud_root) {
         T_ASSERT(rect_eq(canvas->root, MAKE(rect_t, cases[i].root_x, 0, 0.8f, 0.6f)));
         T_ASSERT(rect_eq(SCR_LayoutSceneRect(), canvas->root));
         T_ASSERT(rect_eq(test_client_stubs_ui_scene(), canvas->scene));
-        T_EQ(canvas->chrome, cases[i].chrome);
         T_FEQ(middle.x, cases[i].width * 0.5f, 0.0001f); T_FEQ(middle.y, 0.3f, 0.0001f);
     }
 }
@@ -92,7 +88,6 @@ TEST(client_canvas, expand_policy_gives_the_hud_root_the_whole_widened_scene) {
     test_client_stubs_set_window_size(1280, 720);
     T_ASSERT(rect_eq(CL_Canvas()->scene, MAKE(rect_t, 0, 0, 1.0666667f, 0.6f)));
     T_ASSERT(rect_eq(SCR_LayoutSceneRect(), CL_Canvas()->scene));
-    T_EQ(CL_Canvas()->chrome, UI_CANVAS_STANDARD);
 }
 
 TEST(client_canvas, zero_sized_window_keeps_the_last_canvas) {
@@ -105,9 +100,6 @@ TEST(client_canvas, zero_sized_window_keeps_the_last_canvas) {
     T_ASSERT(rect_eq(CL_Canvas()->scene, before.scene));
     T_EQ(CL_Canvas()->window.width, 1280); T_EQ(CL_Canvas()->window.height, 720);
     T_FEQ(SCR_ScreenToUI(1280, 720).x, before.scene.w, 0.0001f);
-    CL_CanvasFrame(SETTLE_MS);
-    CL_CanvasFrame(SETTLE_MS * 2);
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_WIDE);
 }
 
 /* Retail tiles cover 0.8 + 2 * 0.256 = 1.312 scene units, so extension chrome reaches the window edge up to
@@ -184,104 +176,33 @@ TEST(client_canvas, world_projection_matches_the_pointer_canvas) {
     }
 }
 
-/* A drag across the 4:3 boundary re-lays out every frame but tells the server once, after the window holds still. */
-TEST(client_canvas, class_commits_only_after_the_window_settles) {
-    uint32_t now = 0;
+/* A drag across the 4:3 boundary re-lays out every step and never costs a round trip: what the server authors
+ * does not depend on the window, so the client tells it nothing. */
+TEST(client_canvas, resize_across_the_4_3_boundary_stays_on_the_client) {
     test_client_stubs_init();
     test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
-    /* Connected at 4:3: begin reported the standard class, then the world became active. */
     SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
-    CL_CanvasWriteChrome();
     cls.state = ca_active;
-    CL_CanvasFrame(now);
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_STANDARD);
-    T_STREQ(test_forwarded_command, "");
     FOR_LOOP(i, 40) {
-        now += 16;
         test_client_stubs_set_window_size(i & 1 ? 1280 : 1024, i & 1 ? 720 : 768);
-        CL_CanvasFrame(now);
-        T_EQ(CL_Canvas()->chrome, i & 1 ? UI_CANVAS_WIDE : UI_CANVAS_STANDARD);
-        T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_STANDARD);
-        T_STREQ(test_forwarded_command, "");
+        CL_CanvasWindowChanged();
+        T_FEQ(SCR_LayoutSceneRect().x, i & 1 ? 0.1333333f : 0.0f, 0.0001f);
     }
-    /* The last drag step (1280x720) was observed at `now`; it settles exactly SETTLE_MS later. */
-    test_client_stubs_set_window_size(1280, 720);
-    CL_CanvasFrame(now + SETTLE_MS - 1);
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_STANDARD);
     T_STREQ(test_forwarded_command, "");
-    CL_CanvasFrame(now + SETTLE_MS);
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_WIDE);
-    T_STREQ(test_forwarded_command, "ui_canvas 1");
-    test_forwarded_command[0] = '\0';
-    now += SETTLE_MS * 4;
-    CL_CanvasFrame(now);
-    T_STREQ(test_forwarded_command, "");
-    /* 16:10 is still wide: a settled resize inside one class costs no round trip. */
-    test_client_stubs_set_window_size(1920, 1200);
-    CL_CanvasFrame(now);
-    CL_CanvasFrame(now += SETTLE_MS);
-    T_STREQ(test_forwarded_command, "");
-    test_client_stubs_set_window_size(1024, 768);
-    CL_CanvasFrame(now);
-    T_STREQ(test_forwarded_command, "");
-    CL_CanvasFrame(now += SETTLE_MS);
-    T_STREQ(test_forwarded_command, "ui_canvas 0");
+    T_EQ(cls.netchan.message.cursize, 0);
     cls.state = ca_disconnected;
 }
 
-TEST(client_canvas, class_is_sent_when_the_connection_becomes_active) {
-    uint32_t now = 0;
-    test_client_stubs_init();
-    test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
-    cls.state = ca_connected;
-    test_client_stubs_set_window_size(1280, 720);
-    CL_CanvasFrame(now);
-    CL_CanvasFrame(now += SETTLE_MS);
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_WIDE);
-    T_STREQ(test_forwarded_command, "");
-    cls.state = ca_active;
-    CL_CanvasFrame(now + 16);
-    T_STREQ(test_forwarded_command, "ui_canvas 1");
-    cls.state = ca_disconnected;
-}
-
-/* The begin handshake authors the HUD from scratch, so it commits the live window without waiting to settle. */
-TEST(client_canvas, begin_writes_the_live_class_ahead_of_the_begin_command) {
-    test_client_stubs_init();
-    test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
-    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
-    cls.state = ca_connected;
-    test_client_stubs_set_window_size(1280, 720);
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_STANDARD);
-    CL_CanvasWriteChrome();
-    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_WIDE);
-    cls.netchan.message.readcount = 0;
-    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
-    T_STREQ(MSG_ReadString2(&cls.netchan.message), "ui_canvas 1");
-    cls.state = ca_active;
-    CL_CanvasFrame(SETTLE_MS * 4);
-    T_STREQ(test_forwarded_command, "");
-    cls.state = ca_disconnected;
-}
-
-/* An edition switch re-resolves the policy with no window event; layout follows at once, the class after settling. */
+/* An edition switch re-resolves the policy with no window event, and layout follows at once. */
 TEST(client_canvas, policy_change_re_resolves_without_a_window_event) {
     test_client_stubs_init();
-    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
     test_client_stubs_set_canvas_policy(UI_CANVAS_STRETCH);
     test_client_stubs_set_window_size(1280, 720);
-    CL_CanvasWriteChrome();
-    cls.state = ca_active;
-    CL_CanvasFrame(0);
-    T_STREQ(test_forwarded_command, "");
     T_ASSERT(rect_eq(SCR_LayoutSceneRect(), MAKE(rect_t, 0, 0, 0.8f, 0.6f)));
     test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
     T_ASSERT(rect_eq(SCR_LayoutSceneRect(), MAKE(rect_t, 0.1333333f, 0, 0.8f, 0.6f)));
     T_ASSERT(rect_eq(test_client_stubs_ui_scene(), CL_Canvas()->scene));
-    CL_CanvasFrame(SETTLE_MS * 2);
-    T_STREQ(test_forwarded_command, "ui_canvas 1");
     test_client_stubs_set_canvas_policy(UI_CANVAS_STRETCH);
-    CL_CanvasFrame(SETTLE_MS * 4);
-    T_STREQ(test_forwarded_command, "ui_canvas 0");
-    cls.state = ca_disconnected;
+    T_ASSERT(rect_eq(SCR_LayoutSceneRect(), MAKE(rect_t, 0, 0, 0.8f, 0.6f)));
 }
+

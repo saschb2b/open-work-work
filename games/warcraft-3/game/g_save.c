@@ -210,7 +210,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 37: gameClient_t.message is a stack of game messages (native 177). */
 /* Browser version 38: unitState_t.weaps_on, a researched renw attack mask (native 178). */
 /* Browser version 39: artillery_t.damage_loss, a line projectile's loss per unit pierced (native 179). */
-static uint32_t const save_version = 39;
+/* Browser version 40: gameClient_t and its resource-bar cache lose the window class (native 180). */
+static uint32_t const save_version = 40;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -265,7 +266,9 @@ static uint32_t const save_version = 39;
  * Bombs, Corrosive Breath, Impaling Bolt). */
 /* Version 179 adds artillery_t.damage_loss, the share of its damage a line projectile (Storm Hammers, Impaling Bolt)
  * loses per unit pierced, and gives a flying mline missile its artillery component. */
-static uint32_t const save_version = 179;
+/* Version 180 drops gameClient_t.canvas and resourceBarCache_t.canvas, the window class the ui_canvas command
+ * reported; the console no longer depends on it, so the serialized client is shorter. */
+static uint32_t const save_version = 180;
 
 #endif
 
@@ -1367,8 +1370,6 @@ static field_t const client_fields[] = {
     F(client_s, modal_flags, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, quest_dialog_open, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, quest_until, F_IGNORE, 0, FIELD_RUNTIME),
-    /* The window class belongs to the connecting client, which re-reports it before begin. */
-    F(client_s, canvas, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, jass.disabled_abilities, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, jass.disabled_ability_capacity, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, menu, F_STRUCT, 1, client_menu_fields),
