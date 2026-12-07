@@ -135,8 +135,16 @@ RandomUnitModel=Objects\Test\RandomObject.mdl
 ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-X.blp
 ToolBarIcon_Open=ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp
 ToolBarIcon_Save=ReplaceableTextures\WorldEditUI\Editor-Toolbar-SaveMap.blp
+ToolBarIcon_Cut=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Cut.blp
+ToolBarIcon_Copy=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Copy-X.blp
+ToolBarIcon_Paste=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Paste.blp
 ToolBarIcon_Undo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Undo.blp
 ToolBarIcon_Redo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Redo.blp
+ToolBarIcon_Select=ReplaceableTextures\WorldEditUI\TestSelect-X
+ToolBarIcon_Module_Terrain=ReplaceableTextures\WorldEditUI\TestModTerrain-X
+ToolBarIcon_Module_Script=ReplaceableTextures\WorldEditUI\TestModScript-X
+ToolBarIcon_Module_Sound=ReplaceableTextures\WorldEditUI\TestModSound-X
+ToolBarIcon_Module_ObjectEditor=ReplaceableTextures\WorldEditUI\TestModObject-X
 ToolBarIcon_TestMap=ReplaceableTextures\WorldEditUI\Editor-TestMap.blp
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
@@ -168,3 +176,9 @@ path=WESTRING_OE_CAT_PATHING
 stats=WESTRING_OE_CAT_STATS
 tech=WESTRING_OE_CAT_TECHTREE
 text=WESTRING_OE_CAT_TEXT
+
+// The Sound Editor's music (docs/editor/sound-editor.md): The Frozen Throne's file has a row more.
+[MusicFiles]
+00=Sound\Music\Fixture\Dirge.mp3
+01=Sound\Music\Fixture\March.mp3,1
+02=Sound\Music\Fixture\Hymn.mp3

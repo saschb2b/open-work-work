@@ -1,5 +1,7 @@
 /* Exercise the production streaming backend with generated audio, without retail archives. */
+#ifndef BZ_MUSIC_MP3 /* builds without FFmpeg define it already (games/warcraft-3/game.mk) */
 #define BZ_MUSIC_MP3
+#endif
 #include "client/cl_music.c"
 #include "shared/test.h"
 

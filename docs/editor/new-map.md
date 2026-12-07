@@ -28,6 +28,23 @@ OK's files byte for byte, and `war3map.j` beside them ([below](#the-script-comes
 - **Random height field** moves every vertex by up to 256 raw height units and smooths the result three times into
   hills (**TODO:** World Editor's shape is its code's).
 
+## The map the editor starts with
+
+Started without a map (`-editor`, or the launcher's Editor button), the editor opens New Map's map of the dialog's
+first choices without showing the dialog: `DefaultMapSize`, `DefaultTileset` and its first tile, cliff level 2, no
+water, no random heights (`Ed_NewMapStart`). It is untitled and unchanged, so Open, New Map and Exit ask nothing.
+World Editor does the same while its preference "Create a new map on start-up" (`WESTRING_NEWMAPONSTARTUP`) is on,
+which is its default; here the preference is the cvar `ed_new_map_on_start`, 1 in the shipped
+`games/warcraft-3/share/config.cfg` and kept in the user's config (`+set ed_new_map_on_start 0` starts the editor
+empty, as it did before). A map named after `-editor` opens instead. What fails (a tileset without tiles, no user
+folder) is World Editor's error on the status bar, and the editor has no map.
+`editor.starts_with_a_new_map_of_world_editors_defaults` (`test_editor_startmap.c`) covers each edition: the map
+of the fixtures' defaults, a named map, and the cvar at 0. **TODO:** World Editor 1.29.2's own start map (its tile,
+its cliff level) is not compared, as the dialog's defaults are not; its Preferences dialog is not built, so the
+preference has no checkbox yet.
+
+## What OK writes
+
 What OK writes, in World Editor's order behind a 512-byte HM3W header (the map's name, `war3map.w3i`'s flags and
 player count):
 

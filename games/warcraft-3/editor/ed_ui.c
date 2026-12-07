@@ -12,17 +12,30 @@
 #include "ed_escape.h"
 #include "ed_folder.h"
 #include "ed_gamecam.h"
+#include "ed_grid.h"
+#include "ed_tools.h"
+#include "ed_miniwin.h"
 #include "ed_objprops.h"
+#include "ed_openlist.h"
 #include "ed_overwrite.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
 #include "ed_nudge.h"
 #include "ed_object.h"
+#include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_select.h"
+#include "ed_clip.h"
+#include "ed_group.h"
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_filecmd.h"
+#include "ed_import.h"
+#include "ed_sound.h"
+#include "ed_misc.h"
+#include "ed_status.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -31,9 +44,7 @@
 #define ED_PAD 6.0f        // pixels; room per menu row and around a menu's rows, beyond Nuklear's own spacing
 #define ED_POPUP_W 320.0f  // pixels; an open menu's width: the longest item, with the edit Undo names, and its keys
 #define ED_TITLE_PAD 16.0f // pixels; a menu title's room beside its text in the bar
-#define ED_TOOL_W 22.0f    // pixels; a toolbar button: World Editor's 16-pixel icon with 3 pixels around it
 #define ED_ICON 16.0f      // pixels; World Editor's toolbar icons (WorldEditUI) are 16 by 16
-#define ED_TOOL_GAP 8.0f   // pixels; the gap between toolbar groups
 #define ED_LIST_H 300.0f   // pixels; the Open dialog's map list under StringDialog's field: World Editor opens maps
                            // with the system's file dialog, which WorldEditLayout.txt does not place
 #define ED_PAL_PAD 2.0f    // pixels; around a palette icon inside its ButtonSize_Medium button, its push-button frame
@@ -74,7 +85,11 @@ static edItem_t const ed_file_items[] = {
 static edItem_t const ed_edit_items[] = {
     { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
+    { S_MENU_CUT, SDLK_x, Ed_CmdCut, Ed_CanCopy },
+    { S_MENU_COPY, SDLK_c, Ed_CmdCopy, Ed_CanCopy },
+    { S_MENU_PASTE, SDLK_v, Ed_CmdPaste, Ed_CanPaste },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
+    { S_MENU_SELECTALL, SDLK_a, Ed_CmdSelectAll, Ed_CanSelectAll },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
     { S_MENU_VIEWSELECTION, ED_VIEWSEL_KEY, Ed_CmdViewSelection, Ed_HasSelection, NULL, true },
 };
@@ -113,14 +128,20 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_MODTILESET, 0, Ed_CmdModifyTileset, Ed_HasMap },
     { S_MENU_REPLACETILES, 0, Ed_CmdReplaceTiles, Ed_HasMap },
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
+    { S_MENU_GAMECONSTANTS, 0, Ed_CmdGameConstants, Ed_HasMap },
+    { S_MENU_GAMEINTERFACE, 0, Ed_CmdGameInterface, Ed_HasMap },
     { S_MENU_RESETTEXVAR, 0, Ed_CmdResetVariations, Ed_HasMap },
 };
 
-/* TODO: World Editor 1.29.2's F4 for the Trigger Editor and F6 for the Object Editor are its accelerator table's, not
- * in its data. */
+/* World Editor's Module menu in its order (WorldEditStrings.txt's WESTRING_MENU_MODULE_* run), as far as the editor has
+ * the modules: its Terrain Editor is the main window, its Campaign Editor, Object Manager and AI Editor are not built.
+ * TODO: World Editor 1.29.2's F4 for the Trigger Editor, F5 for the Sound Editor, F6 for the Object Editor and F12 for
+ * the Import Manager are its accelerator table's, not in its data. */
 static edItem_t const ed_module_items[] = {
     { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScriptsToggle, Ed_HasMap, NULL, true }, /* a map without a script gets one */
+    { S_MENU_MODULE_SOUND, SDLK_F5, Ed_SoundOpen, Ed_HasMap, NULL, true },
     { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
+    { S_MENU_IMPORTMANAGER, SDLK_F12, Ed_ImportOpen, Ed_HasMap, NULL, true },
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
@@ -134,7 +155,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items), Ed_NudgeMenu, ED_NUDGE_ROWS },
-    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 }, /* and Snap to Game Camera (ed_gamecam.c) */
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 + ED_GRID_ROWS }, /* and Snap to Game Camera (ed_gamecam.c), the grid's */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -151,6 +172,10 @@ static struct {
     { &ed_file_items[0], S_TOOLBAR_NEW, "ToolBarIcon_New" },
     { &ed_file_items[1], S_TOOLBAR_OPEN, "ToolBarIcon_Open" },
     { &ed_file_items[2], S_TOOLBAR_SAVE, "ToolBarIcon_Save" },
+    { NULL },
+    { &ed_edit_items[2], S_TOOLBAR_CUT, "ToolBarIcon_Cut" },
+    { &ed_edit_items[3], S_TOOLBAR_COPY, "ToolBarIcon_Copy" },
+    { &ed_edit_items[4], S_TOOLBAR_PASTE, "ToolBarIcon_Paste" },
     { NULL },
     { &ed_edit_items[0], S_TOOLBAR_UNDO, "ToolBarIcon_Undo" },
     { &ed_edit_items[1], S_TOOLBAR_REDO, "ToolBarIcon_Redo" },
@@ -183,6 +208,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_COUNT] = {
                     [LAYER_REGIONS] = S_UNDO_ADD_REGION, [LAYER_CAMERAS] = S_UNDO_ADD_CAMERA },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_RESIZE] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor has no undo name for it */
+    [CMD_MISC] = { S_MISCDATA, S_SKINDATA }, /* by w3MiscKind_t; TODO: World Editor has no undo name for them */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -217,7 +243,7 @@ typedef struct {
 
 bool Ed_HasMap(void) { return ed.doc.open; }
 static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
-static void Ed_CmdDelete(void) { Ed_Delete(ed.sel.layer, (uint32_t)ed.sel.index); }
+static void Ed_CmdDelete(void) { Ed_SelDelete(); }
 static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
 /* A layer's palette in the palette window; the other palette's tool goes down. */
 static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1; }
@@ -252,6 +278,7 @@ void Ed_UIInit(void) {
             fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [WorldEditArt]\n", ed_tools[i].art);
         ed.icons[i] = icon ? ed.re->GetTextureGLName(ed.re->LoadTexture(icon)) : 0;
     }
+    Ed_ToolsInit(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini), free(text);
     FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count)
         ed.pal[p].rows[i].gl = ed.re->GetTextureGLName(ed.re->LoadTexture(ed.pal[p].rows[i].icon));
@@ -332,10 +359,11 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e)) return;
+    if (Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
-        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
+        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         /* the text takes plain keys that type or edit (the letters, Delete), not a function key (SDL's keycodes
@@ -369,6 +397,10 @@ void Ed_TestPlay(void) {
 /* The name of an edit: a properties edit's dialog title (TODO: World Editor's strings have no undo name for one),
  * else by command and layer. */
 static edString_t Ed_CmdName(edCmd_t const *cmd) {
+    edString_t own;
+    cmd = Ed_GroupNamed(cmd, &own); /* a group's own name, else its first edit's */
+    if (own != S_COUNT) return own;
+    if (cmd->kind == CMD_FILES) return cmd->rec.files->title; /* TODO: as a properties edit, its module's name */
     return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
 }
 
@@ -403,9 +435,10 @@ static void Ed_Menu(edItem_t const *items, uint32_t count) {
 }
 
 static void Ed_ViewMenu(void) {
-    nk_layout_row_dynamic(ed.nk, ED_ITEM_H, 1);
-    FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]);
+    nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f }); /* the toggle, its key */
+    FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]), Ed_ToolsViewKey(i);
     Ed_GameCamMenu();
+    Ed_GridMenu();
 }
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
@@ -422,13 +455,15 @@ static void Ed_MenuBar(void) {
         nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
-            float const h = (ed_menus[m].count + ed_menus[m].rows) * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
+            uint32_t const rows = ed_menus[m].count + ed_menus[m].rows + (m ? 0 : Ed_RecentCount()); /* File: recent */
+            float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
             if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
             Ed_EscapePopup();
             if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
             else Ed_ViewMenu();
             if (ed_menus[m].more) ed_menus[m].more();
+            if (!m) Ed_RecentMenu(ED_ITEM_H);
             nk_menu_end(nk);
         }
         nk_layout_row_end(nk);
@@ -439,26 +474,33 @@ static void Ed_MenuBar(void) {
 }
 
 /* One toolbar button: its icon, its tooltip while the pointer rests on it. While its action cannot run it is only its
- * icon, faded, where the button would draw it. */
-static void Ed_Tool(uint32_t slot, bool modal) {
-    edItem_t const *it = ed_tools[slot].item;
-    struct nk_image const img = nk_image_id((int)ed.icons[slot]);
+ * icon, faded, where the button would draw it. True when it was clicked. */
+bool Ed_ToolButton(uint32_t gl, cstring_t tip, bool can) {
+    struct nk_image const img = nk_image_id((int)gl);
     float const m = ed_tool.padding.x;
     struct nk_rect r;
-    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, Ed_Text(ed_tools[slot].tip));
-    if (!modal && (!it->can || it->can())) {
-        if (nk_button_image_styled(ed.nk, &ed_tool, img)) it->run();
-    } else if (nk_widget(&r, ed.nk)) {
+    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, tip);
+    if (can) return nk_button_image_styled(ed.nk, &ed_tool, img);
+    if (nk_widget(&r, ed.nk)) {
         struct nk_rect const icon = nk_rect(r.x + m, r.y + m, r.w - 2 * m, r.h - 2 * m);
         nk_draw_image(nk_window_get_canvas(ed.nk), icon, &img, nk_rgba(255, 255, 255, ED_TOOL_FADE));
     }
+    return false;
+}
+
+static void Ed_Tool(uint32_t slot, bool modal) {
+    edItem_t const *it = ed_tools[slot].item;
+    if (Ed_ToolButton(ed.icons[slot], Ed_Text(ed_tools[slot].tip), !modal && (!it->can || it->can()))) it->run();
 }
 
 static void Ed_Toolbar(void) {
     struct nk_context *nk = ed.nk;
     if (nk_begin(nk, "toolbar", nk_rect(0, ED_MENU_H, (float)ed.window.width, ED_TOOLBAR_H), Ed_BarFlags())) {
-        nk_layout_row_begin(nk, NK_STATIC, ED_TOOLBAR_H - 2 * nk->style.window.padding.y, ED_TOOLBAR_SLOTS);
+        float const h = ED_TOOLBAR_H - 2 * nk->style.window.padding.y;
+        nk_layout_row_begin(nk, NK_STATIC, h, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE);
         FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
+            /* World Editor's order: the Selection Brush and the modules before the last gap and Test Map */
+            if (i == ED_TOOLBAR_SLOTS - 2) Ed_ToolsMore(ed.dialog != DLG_NONE);
             nk_layout_row_push(nk, ed_tools[i].item ? ED_TOOL_W : ED_TOOL_GAP);
             if (ed_tools[i].item) Ed_Tool(i, ed.dialog != DLG_NONE);
             else nk_spacing(nk, 1);
@@ -601,11 +643,12 @@ static void Ed_Palette(void) {
     nk_end(nk);
 }
 
-/* What went wrong last on the left; the map, whether it changed, its doodads and units and whether it is a melee map
- * (ed_melee.c) on the right. */
+/* On the left the pointer's point, the tool and the selection (ed_status.c) in a fixed share of the bar, then what went
+ * wrong last; the map, whether it changed, its doodads and units and whether it is a melee map (ed_melee.c) on the
+ * right, as wide as its text. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
-    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4];
+    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4], info[6 * ED_MAX_STRING];
     float const y = (float)ed.window.height - ED_STATUS_H;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
@@ -613,8 +656,13 @@ static void Ed_StatusBar(void) {
         snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
     }
     if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
-        nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * nk->style.window.padding.y, 2);
-        nk_label(nk, ed.status, NK_TEXT_LEFT);
+        struct nk_style_window const *s = &nk->style.window;
+        float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
+        float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
+        Ed_StatusInfo(info, sizeof(info));
+        nk_layout_row(nk, NK_STATIC, ED_STATUS_H - 2 * s->padding.y, 3, (float[]){ left, all - left - right, right });
+        nk_label(nk, info, NK_TEXT_LEFT);
+        nk_label(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT);
         nk_label(nk, doc, NK_TEXT_RIGHT);
     }
     nk_end(nk);
@@ -715,26 +763,30 @@ static void Ed_OpenDialog(void) {
     float const top = (float)(s->edit_pos[1] + s->msg_inc + s->edit_size[1]) + gap;
     float const h = (float)(s->dlg[1] + s->msg_inc) + ED_LIST_H + gap;
     char title[ED_MAX_STRING];
+    if (ed.focus) Ed_RecentOrder(ed.maps, ed.num_maps); /* the dialog has just opened: its list as ed_recent.c orders it */
     bool const shown = Ed_DialogBegin("open", Ed_Title(S_MENU_OPEN, title, sizeof(title)), w, h);
     if (shown) {
         Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
         nk_label(nk, Ed_Text(S_FILTER), NK_TEXT_LEFT);
+        Ed_OpenListKeys(ed.name);
         bool open = Ed_NameField((float)s->msg_inc);
         Ed_Put((float)s->edit_pos[0], top, (float)s->edit_size[0], ED_LIST_H);
         if (nk_group_begin(nk, "maps", NK_WINDOW_BORDER)) {
             nk_layout_row_dynamic(nk, (float)ed.lay[LAY_LABEL].height, 1);
             FOR_LOOP(i, ed.num_maps) {
                 if (!Ed_Matches(ed.maps[i], ed.name)) continue;
-                bool const sel = !strcasecmp(ed.maps[i], ed.name);
-                open |= sel && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, nk_widget_bounds(nk));
-                if (nk_select_label(nk, ed.maps[i], NK_TEXT_LEFT, sel) && !sel)
+                bool const exact = !strcasecmp(ed.maps[i], ed.name), sel = Ed_OpenListRow(ed.maps[i], exact);
+                open |= exact && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, nk_widget_bounds(nk));
+                if (nk_select_label(nk, ed.maps[i], NK_TEXT_LEFT, sel) != sel && !exact)
                     snprintf(ed.name, sizeof(ed.name), "%s", ed.maps[i]);
             }
             nk_group_end(nk);
+            Ed_OpenListEnd("maps", ED_LIST_H);
         }
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
+        cstring_t const pick = Ed_OpenListPick(ed.name); /* the chosen row, not the filter's text (ed_openlist.c) */
         if (hit == 1) ed.dialog = DLG_NONE;
-        if ((open || hit == 0) && ed.name[0]) Ed_OpenMap(ed.name);
+        if ((open || hit == 0) && pick[0]) Ed_OpenMap(pick);
     }
     Ed_DialogEnd(shown);
 }
@@ -787,7 +839,9 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_MiniWindow();
     Ed_ObjFrame();
+    Ed_ImportFrame(), Ed_SoundFrame();
     Ed_ScriptFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
@@ -797,9 +851,11 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
     else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
+    else if (ed.dialog == DLG_MISC) Ed_MiscFrame();
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
+    else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
     Ed_EscapeFrame();

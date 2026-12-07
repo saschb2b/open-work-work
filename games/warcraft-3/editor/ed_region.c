@@ -412,12 +412,12 @@ static void Ed_DragRect(float rect[4]) {
 static bool Ed_RegionEvent(SDL_Event const *e) {
     vec3_t hit;
     bool const drag = e->type == SDL_MOUSEMOTION && ed.drag == DRAG_OBJECT;
-    if (drag && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit)) {
+    if (drag && Ed_Trace(e->motion.x, e->motion.y, &hit)) {
         edr.to[0] = hit.x, edr.to[1] = hit.y;
         if (edr.grab != GRAB_NEW) Ed_DragRect(Ed_Region(ed.sel.index)->rect);
     }
     if (e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) return false;
-    if (!ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit)) return true;
+    if (!Ed_Trace(e->button.x, e->button.y, &hit)) return true;
     edr.at[0] = edr.to[0] = hit.x, edr.at[1] = edr.to[1] = hit.y;
     edr.edges = edr.add ? 0 : Ed_Edges(e->button.x, e->button.y);
     if (edr.add) edr.grab = GRAB_NEW, ed.sel.index = -1;

@@ -6,7 +6,7 @@
  * maps are the codec fixtures in build/tests/tests.mpq (tools/wc3fixturegen.py); saved maps go to a scratch home folder.
  * World Editor's strings, layout and data come from build/editor-data, one archive per retail archive that
  * holds them (resources-src/EditorData), mounted as the game mounts them: War3x* only in The Frozen Throne. The hand is
- * shared with test_editor_terrain.c through test_editor.h.
+ * shared with test_editor_terrain.c through test_editor.h; Nuklear's stand-in device is test_editor_gl.c.
  */
 #include <math.h>
 #include <stdio.h>
@@ -18,66 +18,8 @@
 void test_commands_setup(void);
 
 teState_t te;
-struct nk_context te_nk;
-static struct nk_font_atlas te_atlas;
 
 /* ------------------------------------------------------------------------------------------------ stand-ins */
-
-/* ed_gl.c's device: no GL, the frame's commands are kept for the hand to read. */
-struct nk_context *EdGL_Init(struct nk_font_atlas **atlas) {
-    nk_init_default(&te_nk, NULL);
-    nk_font_atlas_init_default(&te_atlas);
-    nk_font_atlas_begin(&te_atlas);
-    *atlas = &te_atlas;
-    return &te_nk;
-}
-
-void EdGL_FontDone(void) {
-    int w, h;
-    struct nk_draw_null_texture null;
-    nk_font_atlas_bake(&te_atlas, &w, &h, NK_FONT_ATLAS_ALPHA8);
-    nk_font_atlas_end(&te_atlas, nk_handle_id(0), &null);
-}
-
-void EdGL_Render(void) {
-    struct nk_command const *cmd;
-    te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.num_tris = 0;
-    te.fills = te.strokes = te.circles = 0;
-    nk_foreach(cmd, &te_nk) {
-        if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
-            struct nk_command_image const *im = (struct nk_command_image const *)cmd;
-            te.images[te.num_images].id = im->img.handle.id, te.images[te.num_images].alpha = im->col.a;
-            memcpy(te.images[te.num_images].region, im->img.region, sizeof(im->img.region));
-            te.images[te.num_images++].rect = nk_rect(im->x, im->y, im->w, im->h);
-        }
-        if (cmd->type == NK_COMMAND_TEXT && te.num_texts < TE_MAX_TEXTS) {
-            struct nk_command_text const *t = (struct nk_command_text const *)cmd;
-            teText_t *out = &te.texts[te.num_texts++];
-            snprintf(out->text, sizeof(out->text), "%.*s", t->length, t->string);
-            out->rect = nk_rect(t->x, t->y, t->w, t->h), out->color = t->foreground;
-        } else if (cmd->type == NK_COMMAND_RECT_FILLED && te.num_squares < TE_MAX_SQUARES) {
-            struct nk_command_rect_filled const *r = (struct nk_command_rect_filled const *)cmd;
-            if (r->w != r->h) continue;
-            te.square_colors[te.num_squares] = r->color;
-            te.squares[te.num_squares++] = nk_rect(r->x, r->y, r->w, r->h);
-        } else if (cmd->type == NK_COMMAND_RECT && te.num_outlines < TE_MAX_OUTLINES) {
-            struct nk_command_rect const *r = (struct nk_command_rect const *)cmd;
-            if (r->w == r->h) te.outlines[te.num_outlines++] = nk_rect(r->x, r->y, r->w, r->h);
-        } else if (cmd->type == NK_COMMAND_POLYGON_FILLED) te.fills++;
-        else if (cmd->type == NK_COMMAND_CIRCLE_FILLED) te.circles++;
-        else if (cmd->type == NK_COMMAND_POLYGON) te.strokes++;
-        else if (cmd->type == NK_COMMAND_TRIANGLE_FILLED && te.num_tris < TE_MAX_TRIS) {
-            struct nk_command_triangle_filled const *t = (struct nk_command_triangle_filled const *)cmd;
-            te.tris[te.num_tris++] = nk_vec2((t->a.x + t->b.x + t->c.x) / 3.0f, (t->a.y + t->b.y + t->c.y) / 3.0f);
-        }
-    }
-    nk_clear(&te_nk);
-}
-
-void EdGL_Shutdown(void) {
-    nk_font_atlas_clear(&te_atlas);
-    nk_free(&te_nk);
-}
 
 static size2_t TE_GetWindowSize(void) { return (size2_t){ TE_WINDOW_W, TE_WINDOW_H }; }
 static void TE_BeginFrame(void) {}
@@ -237,6 +179,9 @@ editorImport_t const te_import = {
     .Argc = Cmd_Argc,
     .Argv = Cmd_Argv,
     .InsertText = Cbuf_InsertText,
+    .FS_FindFiles = CL_EditorFindFiles,
+    .PlaySound = S_PlaySoundFile,
+    .StopSounds = S_StopAllSounds,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
@@ -252,13 +197,6 @@ teText_t const *TE_Find(cstring_t text) {
     for (uint32_t i = te.num_texts; i-- > 0;)
         if (!strcmp(te.texts[i].text, text)) return &te.texts[i];
     return NULL;
-}
-
-cstring_t TE_Tagged(cstring_t text, char tag, char *out, size_t size) {
-    char *at = out;
-    snprintf(out, size, "%s", text);
-    while ((at = strchr(at, '#'))) *at = tag;
-    return out;
 }
 
 bool TE_Drawn(cstring_t part) {
@@ -428,9 +366,12 @@ void TE_Begin(teStep_t step) {
                         .GetTextureSize = TE_GetTextureSize, .LoadModel = TE_LoadModel,
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
-                        .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart };
+                        .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart,
+                        .SetWindowState = TE_SetWindowState };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
-    te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = te.updates = te.parts = 0;
+    te.desktop = 0;
+    te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
+    te.parts = 0;
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0', te.strays = 0;
     free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
     memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
@@ -444,6 +385,7 @@ void TE_Begin(teStep_t step) {
     Cvar_Set("fs_expansion_archive_prefix", "War3x"); /* as games/warcraft-3/share/config.cfg sets it */
     Cvar_Set("data", te.home); /* test-play passes the data folder on */
     Cvar_Set("ed_open_folder", ""), Cvar_Set("ed_save_folder", ""); /* no dialog folder from the test before */
+    Cvar_Set("ed_new_map_on_start", "0"); /* config.cfg's 1, once a test has run it, would give every test a map */
 }
 
 /* The editor through the host's loop until it closes itself; the frame limit closing it fails the test. */
@@ -721,7 +663,7 @@ static void TE_StepLayers(void) {
         if (!ed.doc.open) break;
         T_EQ(TE_ShownCount(LAYER_DOODADS), 3u);
         T_EQ(TE_ShownCount(LAYER_UNITS), 6u);
-        T_EQ(te.fills, 2u);
+        T_EQ(te.fills - Ed_GridDrawn()->shades, 2u); /* the regions; the border's shade apart (ed_grid.c) */
         T_EQ(te.strokes, 2u);
         T_ASSERT(TE_Find("Region 000") && TE_Find("Region 001"));
         T_ASSERT(TE_Click("Ansicht-R"));
@@ -748,7 +690,7 @@ static void TE_StepLayers(void) {
         te.stage++;
         break;
     case 5:
-        T_EQ(te.fills, 0u);
+        T_EQ(te.fills - Ed_GridDrawn()->shades, 0u);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
@@ -913,7 +855,8 @@ edCmd_t const *TE_Stroke(float x, float y) {
  * Editor does; a toolbar button shows its string while the pointer rests on it and runs the menu item's action. */
 static void TE_StepToolbar(void) {
     static cstring_t const icons[] = { "Editor-Toolbar-NewMap-R.blp", "Editor-Toolbar-OpenMap.blp",
-                                       "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp", "Editor-Toolbar-Redo.blp",
+                                       "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Cut.blp", "Editor-Toolbar-Copy-R.blp",
+                                       "Editor-Toolbar-Paste.blp", "Editor-Toolbar-Undo.blp", "Editor-Toolbar-Redo.blp",
                                        "Editor-TestMap.blp" };
     struct nk_vec2 p;
     float x, y;
@@ -925,8 +868,8 @@ static void TE_StepToolbar(void) {
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
          * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; the
          * Region palette's Add; then the Doodad palette's three categories and RegionPropsDialog's RegionIcon */
-        T_EQ(te.num_textures, 6u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
-        T_EQ(te.num_images, 6u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
+        T_EQ(te.num_textures, 9u + 6 + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1); /* the toolbar's nine, ed_tools.c's six */
+        T_EQ(te.num_images, 9u + 6 + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

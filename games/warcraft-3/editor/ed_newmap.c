@@ -243,6 +243,19 @@ static void Ed_NewMapSize(edNewPart_t p, uint32_t *value) {
     if (hit >= 0) *value = ((uint32_t)hit + 1) * ednm.min;
 }
 
+/* The editor started without a map: New Map's map of World Editor's choices without its dialog, as World Editor starts
+ * on one while its preference says so (WESTRING_NEWMAPONSTARTUP, "Create a new map on start-up"); here the cvar
+ * ed_new_map_on_start, which the shipped config.cfg sets. What fails is on the status bar, the editor without a map. */
+void Ed_NewMapStart(void) {
+    edWork_t list;
+    if (!atoi(ed.ei.CvarString("ed_new_map_on_start", "0"))) return;
+    Ed_NewMapDialog();
+    Ed_Standard(ed_nm.set < ed.num_tilesets ? ed.tilesets[ed_nm.set].id : 0, &list);
+    ed.dialog = DLG_NONE;
+    if (list.num_grounds) Ed_NewMapOK(&list);
+    else Ed_Fail(S_ERROR_SYSTEM, "[TileSets]", "the tables give the default tileset no ground tiles");
+}
+
 void Ed_NewMapFrame(void) {
     struct nk_context *nk = ed.nk;
     edRect_t const *d = &ednm.parts[NM_DLG];

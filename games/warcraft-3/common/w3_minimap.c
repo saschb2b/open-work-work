@@ -140,6 +140,21 @@ static void W3_MinimapPixel(w3Frame_t const *f, w3eFile_t const *w3e, float cons
     out[1] = f->pad[1] + (f->y1 - (pos[1] - w3e->center[1]) / TILE_SIZE) * f->k[1];
 }
 
+bool W3_MinimapPoint(w3eFile_t const *w3e, w3iFile_t const *w3i, float const pos[2], float out[2]) {
+    w3Frame_t const f = W3_MinimapFrame(w3e, w3i);
+    if (f.k[0] <= 0 || f.k[1] <= 0) return false;
+    W3_MinimapPixel(&f, w3e, pos, out);
+    return true;
+}
+
+bool W3_MinimapWorld(w3eFile_t const *w3e, w3iFile_t const *w3i, float const pixel[2], float out[2]) {
+    w3Frame_t const f = W3_MinimapFrame(w3e, w3i);
+    if (f.k[0] <= 0 || f.k[1] <= 0) return false;
+    out[0] = w3e->center[0] + (f.x0 + (pixel[0] - f.pad[0]) / f.k[0]) * TILE_SIZE;
+    out[1] = w3e->center[1] + (f.y1 - (pixel[1] - f.pad[1]) / f.k[1]) * TILE_SIZE;
+    return true;
+}
+
 static war3mapVertex_t W3_MmVertex(w3eFile_t const *w3e, int32_t x, int32_t y) {
     war3mapVertex_t v;
     size_t const i = (size_t)MIN(MAX(y, 0), (int32_t)w3e->height - 1) * w3e->width +

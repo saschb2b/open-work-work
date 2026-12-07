@@ -34,7 +34,7 @@ mine (z 382) down to the path, then a click on the boat and Ctrl+Page Up twelve 
 |---|---|
 | `games/warcraft-3/editor/ed_height.c`, `ed_height.h` | `Ed_MovedZ`: a moved record's z; `Ed_HeightShortcut`: the keys, a held key's repeats joining one edit |
 | `games/warcraft-3/editor/ed_doc.c` | `Ed_Move` works the z out and keeps both in the edit; `Ed_Apply` puts it back |
-| `games/warcraft-3/editor/ed_view.c` | A dragged object on the ground under it while it moves |
+| `games/warcraft-3/editor/ed_select.c` | Every object of a dragged selection on the ground under it while it moves (`Ed_SelDragTo`); the drag's one edit carries each record's z before and after (`Ed_SelMoved`), which a group's move commands must set themselves since only `Ed_Move` works it out |
 | `games/warcraft-3/common/w3_placing.c` | `W3_SiteZ`: where a new object stands, shared by `W3_NewPlacement`, the z rule and the editor's moves |
 
 **Check.** `editor.a_doodad_keeps_its_height_and_ctrl_page_keys_change_it` in `make test-commands`
@@ -45,3 +45,5 @@ the lowering and then the whole held key back; moved to the flat it keeps its 32
 water its 32 over the surface (60 in Reign of Chaos's fixture, 28 in The Frozen Throne's); a dragged destructable is
 on the ground under it while the button is down; the keys leave a unit and an empty selection alone, a moved unit
 stands on the ground; the saved map's `war3map.doo`, read back by the game's codec, holds the z and the flag.
+`test_editor_height_set.c` drags a raised doodad and a crate as one selection: both follow the ground while they
+move, the raised one its step over it, and the drag's one Undo puts every z back.
