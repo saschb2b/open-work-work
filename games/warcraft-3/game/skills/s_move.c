@@ -27,6 +27,7 @@
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
 #define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
+#define MOVE_TURN_STEP_MS 30.0f // milliseconds; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030), the time one turnRate of turning takes; converts turnRate to radians per simulation tick
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
 typedef struct {
@@ -873,8 +874,8 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
     return true;
 }
 
-/* Turn the facing vector toward a target heading by at most the unit's turn
- * rate ('umvr', radians/tick; WC3 default 0.5).  Pure 2-D vector math (cross =
+/* Turn the facing vector toward a target heading by at most what the unit's
+ * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the canonical
  * s.angle the renderer/network consume. */
 static void unit_turn_toward(edict_t *self, float target) {
@@ -883,9 +884,15 @@ static void unit_turn_toward(edict_t *self, float target) {
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
     float turn = self->data.UnitData->turnRate;
-    if (turn <= 0.0f) turn = 0.5f;
+    /* turnRate is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2: 0x8b00c0 adds at most the
+     * mover's turn speed to its facing, once per update of the timer started at 0x4ee0c0). It was read as radians
+     * per 100 ms tick, which turned every unit 3.3 times slower than retail.
+     * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
+     * at all in retail was not read. */
+    turn = turn > 0.0f ? turn * FRAMETIME / MOVE_TURN_STEP_MS : 0.5f;
 
-    if (dot >= cosf(turn)) {
+    /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
+    if (turn >= (float)M_PI || dot >= cosf(turn)) {
         self->s.angle = target;  /* within one tick's turn: snap */
     } else {
         float const st = cross >= 0.0f ? sinf(turn) : -sinf(turn);
