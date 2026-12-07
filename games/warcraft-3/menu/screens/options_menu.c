@@ -337,29 +337,25 @@ static void OptionsMenu_InitVideoMenus(void) {
         snprintf(current_resolution, sizeof(current_resolution), "%d%%", scale);
         if (options_menu.ResolutionLabel) UI_SetText(options_menu.ResolutionLabel, "Render scale");
 #else
+        /* "Display:" (the FDF's "Resolution:" menu, relabelled with its colon): a window of each fixed size, then Borderless, fullscreen at
+         * the desktop's size without a frame (menu_video_mode, menu_main.c). Fixed-size rows keep their persisted
+         * vid_mode indices; Borderless is appended so it renumbers no config. */
         FOR_LOOP(i, video_mode_count()) {
             char text[32];
-
-            snprintf(text,
-                     sizeof(text),
-                     "%ux%u",
-                     (unsigned)video_modes[i].width,
-                     (unsigned)video_modes[i].height);
+            snprintf(text, sizeof(text), "%ux%u window", (unsigned)video_modes[i].width, (unsigned)video_modes[i].height);
             UI_MenuAddItem(options_menu.ResolutionPopupMenuMenu, text, (int32_t)i);
         }
-        /* Keep fixed-mode rows aligned with their persisted vid_mode indices.
-         * Native is appended so adding it does not renumber existing configs. */
-        UI_MenuAddItem(options_menu.ResolutionPopupMenuMenu, "Native", (int32_t)video_mode_count());
+        UI_MenuAddItem(options_menu.ResolutionPopupMenuMenu, "Borderless", (int32_t)video_mode_count());
         selected = OptionsMenu_CvarSelection("vid_mode", BZ_VIDEO_MODE_DEFAULT, video_mode_count());
-        if (OptionsMenu_CvarInteger("vid_native", 0)) {
-            snprintf(current_resolution, sizeof(current_resolution), "Native");
-        } else {
-            snprintf(current_resolution,
-                     sizeof(current_resolution),
-                     "%ux%u",
-                     (unsigned)video_modes[selected].width,
-                     (unsigned)video_modes[selected].height);
-        }
+        if (OptionsMenu_CvarInteger("vid_native", 0) && OptionsMenu_CvarInteger("vid_fullscreen", 0))
+            snprintf(current_resolution, sizeof(current_resolution), "Borderless");
+        else if (OptionsMenu_CvarInteger("vid_native", 0)) /* set from the console: a window of the desktop's size */
+            snprintf(current_resolution, sizeof(current_resolution), "Desktop window");
+        else
+            snprintf(current_resolution, sizeof(current_resolution), "%ux%u %s", (unsigned)video_modes[selected].width,
+                     (unsigned)video_modes[selected].height,
+                     OptionsMenu_CvarInteger("vid_fullscreen", 0) ? "fullscreen" : "window");
+        if (options_menu.ResolutionLabel) UI_SetText(options_menu.ResolutionLabel, "Display:");
 #endif
         OptionsMenu_SetPopupTitle(options_menu.ResolutionMenu, current_resolution);
         UI_SetHidden(options_menu.ResolutionPopupMenuMenu, true);

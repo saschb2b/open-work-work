@@ -114,6 +114,11 @@ w3ModelRow_t const *W3_MapModelRow(w3ModelTables_t const *t, w3MapObjects_t cons
     return W3_ModelRow(t, units, id, table);
 }
 
+bool W3_ModelMod(uint32_t field) {
+    FOR_LOOP(i, W3_MODEL_TABLES) if (w3_model_mods[i] == field) return true;
+    return false;
+}
+
 void W3_ModelFile(cstring_t authored, string_t out, size_t size) {
     cstring_t const back = authored ? strrchr(authored, '\\') : NULL, fwd = authored ? strrchr(authored, '/') : NULL;
     cstring_t const slash = back && (!fwd || back > fwd) ? back : fwd, dot = authored ? strrchr(authored, '.') : NULL;

@@ -10,6 +10,8 @@
 #include "ed_models.h"
 #include "ed_clickhelp.h"
 #include "ed_unit.h"
+#include "ed_ghost.h"
+#include "ed_select.h"
 #include <stdlib.h>
 
 #define ED_HASH_ID 0x9E3779B1u    // Fibonacci hashing's multiplier: spreads an id over the slots
@@ -197,7 +199,7 @@ static bool Ed_Room(uint32_t n) {
 /* The frame's entities into the view: the placements of the shown layers that have a model, the selected one with
  * its selection circle, and the chosen object of either palette where a click would place it. An entity's number
  * is its index + 1 (the renderer's picking ignores 0), up to MAX_GAME_ENTITIES; the previews have none. TODO: World
- * Editor 1.29.2's preview is not compared; it is drawn as the placement would be, untinted. */
+ * Editor 1.29.2's preview is not compared; it is drawn as the placement would be, red where it is refused. */
 void Ed_DrawModels(void) {
     edList_t const *doo = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
     uint32_t const nd = doo ? ARRAY_COUNT(doo->recs) : 0, nu = units ? ARRAY_COUNT(units->recs) : 0;
@@ -216,23 +218,26 @@ void Ed_DrawModels(void) {
         dooUnit_t const *u = layer == LAYER_UNITS ? &((dooUnit_t const *)units->recs)[index] : NULL;
         edm.ents[n] = Ed_Entity(m, d, u, neutral);
         edm.ents[n].number = n + 1;
-        if (ed.sel.layer == layer && ed.sel.index == (int32_t)index) edm.ents[n].flags |= RF_SELECTED;
+        if (Ed_Selected(layer, index)) edm.ents[n].flags |= RF_SELECTED;
         edm.picks[n++] = (edPick_t){ layer, (int32_t)index };
         /* its click helper picks the same placement */
         if (m->helper && n < MAX_GAME_ENTITIES - 1 && Ed_ClickHelper(&edm.ents[n - 1], &edm.ents[n]))
             edm.ents[n].number = n + 1, edm.picks[n] = edm.picks[n - 1], n++;
     }
+    uint32_t const placed = n;
     edModel_t const *m = Ed_Placing(&preview) ? Ed_ModelOf(LAYER_DOODADS, preview.id, preview.variation) : NULL;
     if (m && m->model) edm.ents[n++] = Ed_Entity(m, &preview, NULL, neutral);
     m = Ed_UnitPlacing(&unit) ? Ed_ModelOf(LAYER_UNITS, unit.id, 0) : NULL;
     if (m && m->model) edm.ents[n++] = Ed_Entity(m, NULL, &unit, neutral);
+    if (n > placed) Ed_GhostTint(&edm.ents[n - 1]); /* red where the pathing refuses it (ed_ghost.c) */
     ed.view.entities = edm.ents, ed.view.num_entities = n;
 }
 
 /* The placement whose model is under the pointer in the last frame, nearest the camera. */
 bool Ed_PickModel(float x, float y, edPick_t *pick) {
     uint32_t number;
-    if (!ed.view.num_entities || !ed.re->TraceEntity(&ed.view, x, y, &number) || !number) return false;
+    if (!ed.view.num_entities || !ed.re->TraceEntity(&ed.view, x * ed.scale, y * ed.scale, &number) || !number)
+        return false;
     if (number > ed.view.num_entities) return false;
     *pick = edm.picks[number - 1];
     return true;

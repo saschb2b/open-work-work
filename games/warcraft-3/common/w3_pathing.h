@@ -115,6 +115,11 @@ void W3_PathingTiles(w3PathTables_t *t, w3Pathing_t *in, cstring_t map);
 pathTex_t *W3_ReadPathTex(uint8_t const *mem, size_t size, handle_t (*alloc)(long));
 /* A pathing texture's TGA bytes as a footprint, malloc'ed; NULL for a format the game does not read. */
 w3Footprint_t *W3_ReadFootprint(uint8_t const *mem, size_t size);
+/* The cells a footprint covers at pos, turned by turns quarter turns (W3_FootTurns): its turned rectangle's centre is
+ * pos, rounded down to a cell. */
+w3CellRect_t W3_FootRect(w3eFile_t const *w3e, w3Footprint_t const *foot, float const pos[2], uint32_t turns);
+/* A turned footprint's flags at (x, y) of that rectangle. */
+uint8_t W3_FootCell(w3Footprint_t const *foot, uint32_t turns, int32_t x, int32_t y);
 /* The cells a placed doodad's footprint covers; false when it stamps nothing. */
 bool W3_StampRect(w3Pathing_t const *in, dooDoodad_t const *doodad, w3CellRect_t *out);
 /* The cells the vertices of a w3e rectangle decide: the tiles they are corners of and the cells nearest them. */

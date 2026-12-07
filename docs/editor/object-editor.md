@@ -28,7 +28,7 @@ tab's objects as a tree on the left and the chosen object's fields on the right.
   base's modifications is the game's rule (`g_metadata.c`); World Editor's colour for a modified value is not compared.
 - **Editing.** Enter, a double click or Modify Field opens the value dialog: a check box for a `bool`, a drop-down for
   a type with choices, a check box per choice for a type ending in `List` or `Flags`, else a text field (a number
-  clamped to `minVal` and `maxVal`). A `stringExt` field (names, tooltips) goes into its `war3map.wts` entry, a new
+  clamped to `minVal` and `maxVal`; [a typed value](object-value.md) has the dialog's part in it). A `stringExt` field (names, tooltips) goes into its `war3map.wts` entry, a new
   one when it has none, as the Map Properties texts do. OK sets the value only when it changed. Reset Field removes
   the modification; Reset Object every one of the object's. New makes a custom object of the chosen base, named in
   the dialog; Ctrl+C and Ctrl+V copy an object into a new custom one with its modifications (a copied text gets its

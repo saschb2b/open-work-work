@@ -42,6 +42,7 @@ void Ed_LoadNewMap(stbIniCache_t const *strings);
 void Ed_CmdNewMap(void);
 void Ed_NewMapDialog(void);
 void Ed_NewMapFrame(void);
+void Ed_NewMapStart(void); /* ed_main.c: the editor started without a map */
 /* ed_tileset.c: a tile's palette button, its texture loaded the first time a dialog shows it; NULL when
  * TerrainArt\Terrain.slk lacks the tile */
 edButton_t *Ed_TileButton(uint32_t id);

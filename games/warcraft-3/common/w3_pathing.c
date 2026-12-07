@@ -165,19 +165,26 @@ static bool W3_Place(w3Pathing_t const *in, dooDoodad_t const *d, w3Place_t *out
     out->st = in->stamp(d->id, in->user);
     if (!out->st.foot) return false;
     out->turns = W3_FootTurns(d->angle);
-    out->at.w = (int32_t)(out->turns & 1 ? out->st.foot->height : out->st.foot->width);
-    out->at.h = (int32_t)(out->turns & 1 ? out->st.foot->width : out->st.foot->height);
-    out->at.x = (int32_t)floorf((d->pos[0] - in->w3e->center[0]) / W3_PATH_CELL - out->at.w * 0.5f);
-    out->at.y = (int32_t)floorf((d->pos[1] - in->w3e->center[1]) / W3_PATH_CELL - out->at.h * 0.5f);
+    out->at = W3_FootRect(in->w3e, out->st.foot, d->pos, out->turns);
     return true;
 }
 
-/* The footprint's flags at (x, y) of its turned rectangle. */
-static uint8_t W3_PlaceCell(w3Place_t const *p, int32_t x, int32_t y) {
-    int32_t const w = (int32_t)p->st.foot->width, h = (int32_t)p->st.foot->height;
-    int32_t const sx[4] = { x, y, w - 1 - x, w - 1 - y }, sy[4] = { y, h - 1 - x, h - 1 - y, x };
-    return p->st.foot->cells[sy[p->turns] * w + sx[p->turns]];
+w3CellRect_t W3_FootRect(w3eFile_t const *w3e, w3Footprint_t const *foot, float const pos[2], uint32_t turns) {
+    w3CellRect_t at = { .w = (int32_t)(turns & 1 ? foot->height : foot->width) };
+    at.h = (int32_t)(turns & 1 ? foot->width : foot->height);
+    at.x = (int32_t)floorf((pos[0] - w3e->center[0]) / W3_PATH_CELL - at.w * 0.5f);
+    at.y = (int32_t)floorf((pos[1] - w3e->center[1]) / W3_PATH_CELL - at.h * 0.5f);
+    return at;
 }
+
+uint8_t W3_FootCell(w3Footprint_t const *foot, uint32_t turns, int32_t x, int32_t y) {
+    int32_t const w = (int32_t)foot->width, h = (int32_t)foot->height;
+    int32_t const sx[4] = { x, y, w - 1 - x, w - 1 - y }, sy[4] = { y, h - 1 - x, h - 1 - y, x };
+    return foot->cells[sy[turns] * w + sx[turns]];
+}
+
+/* The footprint's flags at (x, y) of its turned rectangle. */
+static uint8_t W3_PlaceCell(w3Place_t const *p, int32_t x, int32_t y) { return W3_FootCell(p->st.foot, p->turns, x, y); }
 
 bool W3_StampRect(w3Pathing_t const *in, dooDoodad_t const *doodad, w3CellRect_t *out) {
     w3Place_t p;
