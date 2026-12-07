@@ -467,7 +467,14 @@ classic game data. This is a game/server setting and should be the same for
 all players in a match. Changing it midway through a match is unsupported.
 
 Normal damage reflection triggers only for a successfully resolved enemy
-`WPN_NORMAL` or `WPN_INSTANT` attack. The attack resolver uses the *selected*
+*melee* attack, by the engine's one definition of melee,
+`S_AttackProfileIsMelee`: a `WPN_NORMAL` weapon, or a `WPN_INSTANT` weapon with
+a range of at most 128. Retail 1.29.2 gives the Rifleman (`hrif`, range 400)
+and the Flying Machine (`hgyr`, range 500) an `instant` weapon in
+`Units\UnitWeapons.slk`, so the weapon type alone does not say melee; the
+`AEah`, `AUts` and `Rosp` tooltips all promise the return to melee attackers
+only. The same gate serves Thorns Aura, Spiked Carapace and Spiked Barricades
+(`t_thorns_melee.c`). The attack resolver uses the *selected*
 weapon profile, including Attack 2, not merely the attacker's first weapon.
 Retaliation uses independent Thorns, Carapace and Barricades events. The
 Barricades event follows the existing `S_SpellDamage` mitigation path, which
