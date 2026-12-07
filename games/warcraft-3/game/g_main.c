@@ -2600,6 +2600,8 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
 static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
+    /* The map's ambience is one entity off screen: it must outrank scenery when a snapshot is full. */
+    if (ent->s.flags & EF_SOUND_EVERYWHERE) return true;
     state = ent->s;
     if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
         !S_UnitIsInvisibleToPlayer(ent, player))

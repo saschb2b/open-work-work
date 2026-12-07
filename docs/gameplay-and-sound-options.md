@@ -35,6 +35,44 @@ Game Port keep their code in `options_menu.c`.
   Death sounds and the Ready sound of a trained unit carry no request and still play. The flag travels in the existing
   16-bit policy flags of the sound message, so the wire format is unchanged; an older client ignores the bit.
 
+## Ambient and movement sounds
+
+The game authors every loop as an entity's `s.sound` (the client loops it while the entity is in the snapshot) and
+every one-shot's bus as a policy flag; nothing here changes the wire format.
+
+- **Day and night ambience.** Retail plays it from `Blizzard.j`, not the engine: World Editor's `main` calls
+  `SetAmbientDaySound`/`SetAmbientNightSound` with the tileset's labels from `UI\WorldEditData.txt`
+  (`[DayAmbience]`/`[NightAmbience]`, e.g. `L=LordaeronSummerDay`), which create `CreateMIDISound(label, 20, 20)` and
+  start the one for the time of day; `InitDNCSounds`' `GAME_STATE_TIME_OF_DAY` triggers swap them at 6:00 and 18:00.
+  A map whose script never calls them is silent; the game has no tileset fallback. The labels are rows of
+  `UI\SoundInfo\AmbientMusic.slk` (`FileNames`, `DirectoryBase` without a trailing backslash, `Volume` 5), whose
+  `.wav` files 1.29 ships; `MIDISounds.slk` names `.mid` files that are not in the archives. `CreateMIDISound`
+  (`api_sound.h`) marks its handle `gsound_t.ambient`; `StartSound` and `StopSound` of such a handle call
+  `G_SetAmbientLoop` (`g_sound.c`): one model-less entity, found by its flags, with `EF_SOUND_AMBIENT |
+  EF_SOUND_EVERYWHERE`. Stopping a sound that is not the one playing leaves the loop alone. `G_SnapshotCanSeeEntity`
+  (`g_minimap_markers.c`) sends it to every player through fog and `G_IsSnapshotPriorityEntity` (`g_main.c`) keeps
+  it in a full snapshot. A `StartSound` inside a `GetLocalPlayer` block still reaches every player (one entity).
+- **Doodad loops.** `Doodads.slk`'s `soundLoop` (30 doodads: braziers, torches, `LWw0` WaterfallLoop, `YOfn`
+  FountainLoop; labels in `AmbienceSounds.slk`, the fires' `HumanFireMedium` in `AbilitySounds.slk`) becomes the
+  doodad's own `s.sound` with `EF_SOUND_AMBIENT` in `SP_SpawnDoodad` (`g_spawn.c`). Doodads are already entities, so
+  the loop costs no entity and follows the doodad's visibility (static scenery: sent once explored).
+  `DestructableData.slk` has no loop column, only `deathSnd`.
+- **Movement loops.** `UnitUI`'s `MovementSoundLabel` (`umsl`; `HumanKnightMovement`, `CatapultMovement`,
+  `HumanSteamTankMovement`, ... in `AmbienceSounds.slk`, channel 9) is resolved at spawn into
+  `unitSounds_t.movement` (`G_RegisterUnitSounds`, `g_monster.c`). `G_SetUnitAnimation` (`g_model.c`) calls
+  `G_SetMovementLoopSound` on every pose: Walk, which `s_move.c` gives only to a step taken, sets the loop if
+  `s.sound` is free; any other pose clears it only if it is still the movement loop, so a construction loop keeps its
+  slot. It plays on the effects bus.
+- **Voice and interface.** A sound row's catalog picks its bus (`G_SoundRowBus` in `G_SoundRowPolicy`):
+  `DialogSounds.slk` rows (campaign transmissions and cinematics) carry `SOUND_VOICE`, `UISounds.slk` rows (clicks,
+  errors, "Not enough gold", quest and alert sounds, channel 8) `SOUND_INTERFACE`. Rows registered through the
+  game's UI helpers and `CreateSoundFromLabel` get it directly; World Editor writes campaign lines as `CreateSound`
+  of the file plus `SetSoundParamsFromLabel(label)`, so that native (and `CreateSoundFilenameWithLabel`) gives the
+  file's sound index its row's policy (`G_SoundIndexTakeLabel`). A custom map's imported speech without a
+  DialogSounds label stays on the effects bus.
+- **Volume.** A loop is sent without a volume: the authored `Volume` of the loop's row (AmbientMusic's 5,
+  HumanKnightMovement's 55) is in `G_SoundIndexVolume` but the client plays loops at 1.0.
+
 ## Removed retail rows
 
 Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with

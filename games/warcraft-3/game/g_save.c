@@ -212,7 +212,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 39: artillery_t.damage_loss, a line projectile's loss per unit pierced (native 179). */
 /* Browser version 40: gameClient_t and its resource-bar cache lose the window class (native 180). */
 /* Browser version 41: unitInfo_t.TurnSpeed is the unit's live turn speed (native 181). */
-static uint32_t const save_version = 41;
+/* Browser version 42: gsound_t.ambient and unitSounds_t.movement, the ambience and movement loops (native 182). */
+static uint32_t const save_version = 42;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -271,7 +272,9 @@ static uint32_t const save_version = 41;
  * reported; the console no longer depends on it, so the serialized client is shorter. */
 /* Version 181 gives unitInfo_t.TurnSpeed a meaning: the turn speed the unit turns at, set from UnitData turnRate at
  * spawn and by SetUnitTurnSpeed. Older saves hold 0 there, which would turn every unit at the rowless fallback. */
-static uint32_t const save_version = 181;
+/* Version 182 adds gsound_t.ambient (a CreateMIDISound handle drives the map's ambient loop entity) to the JASS
+ * snapshot's sound handles and unitSounds_t.movement (the MovementSoundLabel loop) to the unit sound pool. */
+static uint32_t const save_version = 182;
 
 #endif
 
