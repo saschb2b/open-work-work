@@ -32,6 +32,8 @@ void EdGL_Render(void) {
     te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.num_tris = 0;
     te.fills = te.strokes = te.circles = 0;
     nk_foreach(cmd, &te_nk) {
+        /* A full list fails the test: a dropped image's icon test failed with nothing said why. */
+        if (cmd->type == NK_COMMAND_IMAGE && te.num_images == TE_MAX_IMAGES) T_ASSERT(te.num_images < TE_MAX_IMAGES);
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
             te.images[te.num_images].id = im->img.handle.id, te.images[te.num_images].alpha = im->col.a;

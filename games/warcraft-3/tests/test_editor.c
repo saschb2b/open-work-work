@@ -111,12 +111,17 @@ static char te_texture_block[TE_MAX_TEXTURES + 1];
 static texture_t *TE_LoadTexture(cstring_t name) {
     uint32_t i = 0;
     while (i < te.num_textures && strcmp(te.textures[i], name)) i++;
-    if (i == te.num_textures && i < TE_MAX_TEXTURES) snprintf(te.textures[te.num_textures++], sizeof(PATHSTR), "%s", name);
+    /* A full table fails the test: a dropped texture drew nothing, and a test of its icon failed far from here. */
+    if (i == TE_MAX_TEXTURES) {
+        T_ASSERT(i < TE_MAX_TEXTURES);
+        return NULL;
+    }
+    if (i == te.num_textures) snprintf(te.textures[te.num_textures++], sizeof(PATHSTR), "%s", name);
     return (texture_t *)(te_texture_block + i + 1);
 }
 
 static uint32_t TE_GetTextureGLName(texture_t const *texture) {
-    return (uint32_t)((char const *)texture - te_texture_block);
+    return texture ? (uint32_t)((char const *)texture - te_texture_block) : 0;
 }
 
 /* A terrain texture is TE_ATLAS_W by TE_ATLAS_H, Blight's TE_ATLAS_H square, a toolbar or palette icon TE_ICON. */
