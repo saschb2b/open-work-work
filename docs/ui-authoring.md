@@ -64,6 +64,11 @@ layout.
 - Avoid excessive pointer null-check noise in screen controllers. Prefer one scene-level readiness gate (early return) over repeated per-widget checks.
 - If a required root frame is missing, fail fast for that screen and skip further scene setup/update work.
 - Keep frame names data-driven by FDF; avoid hardcoded lookup strings when macro-based lookup can use the frame identifier directly.
+- A screen that clones frames once and keeps the pointers in a static struct (the map browser, the Internet game
+  list) must check its clone is still alive before using it: `CL_SuspendMenu` runs `M_Shutdown` when a game starts,
+  and `UI_ClearTemplates` zeroes every frame. Build again when the clone's root no longer holds the name it was given,
+  clearing the stale pointers and restoring what the player chose (popup entries); a test opens the screen, runs
+  `M_Shutdown` and `M_Init`, and opens it again.
 
 ## Game-Authored HUD
 
