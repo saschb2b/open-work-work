@@ -3977,6 +3977,18 @@ void G_EffectThink(edict_t *);
 void G_EffectValidateTarget(edict_t *);
 
 // hud/hud_resource_text.c
+/* One floating text of UI\MiscData.txt's "<name>Text*" family (Gold, Lumber, Bounty, Miss), as its owner hands it to
+ * G_MiscFloatingText: the Misc key prefix, the words, and the unit it rises from. The fallbacks stand in only for a
+ * key the data omits; a lifetime of 0 there means no text without the data. */
+typedef struct {
+    cstring_t name, text;
+    edict_t const *source;
+    color32_t fallback_color;
+    float fallback_lifetime, fallback_fade_start; /* seconds */
+    float fallback_height;                         /* WC3 UI units */
+} miscText_t;
+void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
+void G_AttackMissEvent(edict_t const *attacker); // hud/hud_miss_text.c
 void G_ResourceGainEvent(edict_t *source, uint32_t recipient, uint32_t resource_state, int32_t amount);
 void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_state, int32_t amount);
 

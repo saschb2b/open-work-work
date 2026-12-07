@@ -153,8 +153,8 @@ Open Work Work still uses the process C `rand()` stream. It does not yet have Wa
 
 ### Hit resolution order
 
-`S_ResolveAttackHit` runs Evasion first, then Curse miss, the [high-ground miss](#high-ground-miss), damage
-bonuses, and Bash. Evasion (`S_EvasionRoll`) and Bash resolve the owned alias plus rank
+`S_ResolveAttackHit` runs Evasion first, then Curse miss, the [high-ground miss](#high-ground-miss) (each showing
+the [miss text](#miss-text)), damage bonuses, and Bash. Evasion (`S_EvasionRoll`) and Bash resolve the owned alias plus rank
 through `S_ResolveAbilityAlias` (native `abilList`, runtime-added honoring
 removals, ranked hero slots, authored `code=` mapping) and read chance/bonus
 from the alias row — so creep `ACes`/`ACev` (100% evade) and `ACbh` work
@@ -198,12 +198,48 @@ Open Work Work's own choices, not retail evidence:
 - A missed area attack reduces only the hit on the unit it was aimed at. The rings around it take the whole splash
   (`resolve_splash_point_hit` damages them without the resolver), and Attack Ground, which has no aimed unit, never
   rolls.
-- No miss is shown. `UI\MiscData.txt` has the retail text tag (`MissTextColor`, `MissTextVelocity`,
-  `MissTextLifetime`, `MissTextFadeStart`), and Evasion, Drunken Haze and Curse misses show none either.
 
 `wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
 Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
 target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
+
+### Miss text
+
+Every miss the hit resolver has shows a floating "miss" over the attacker: the target's Evasion and Drunken Brawler
+(`S_EvasionRoll`), Drunken Haze on the attacker (`S_BrewmasterHazeMiss`), Curse and the
+[high-ground miss](#high-ground-miss) (`attack_misses`). `attack_hit_misses` (`s_attack.c`) is the one place the
+resolver asks, and it calls `G_AttackMissEvent` (`hud/hud_miss_text.c`); an area weapon whose shell lands at the miss
+factor calls it from `attack_misses`, because that hit is not cancelled.
+
+| Part | Source |
+|---|---|
+| The word, `MISS "miss"` | Data: `UI\FrameDef\GlobalStrings.fdf`, read with `UI_GetString("MISS")`, so a localized install shows its own word |
+| The color, `MissTextColor=255,255,0,0` (alpha, red, green, blue: opaque red) | Data: `UI\MiscData.txt`, "missile 'miss' text tag data" |
+| The lifetime and the fade, `MissTextLifetime=3`, `MissTextFadeStart=1` (seconds) | Data: `UI\MiscData.txt` |
+| The text is over the unit that attacked, not over the unit it missed | Established behavior, not data: Warsmash's `CUnitAttack.runPreDamageListeners` spawns the tag on the attacker |
+| Every player who sees the attacker sees the text, its owner or not | Established behavior, not data |
+| An area weapon that lands at the damage factor shows it too | Established behavior: Blizzard's combat guide says splash units that "get a Miss" deal half damage |
+
+Nothing here is new on the wire: the text is the `TE_FLOATING_TEXT` of
+[resource-gain text](resource-gain-text.md), written by the same `G_MiscFloatingText` (`hud/hud_resource_text.c`)
+with the `Miss` key prefix. A data set without `MissTextColor`, `MissTextLifetime` or `MissTextFadeStart` shows no
+text; no stock value stands in. A string table without `MISS` shows the key, as every `UI_GetString` lookup does.
+
+Open Work Work's own choices, not retail evidence:
+
+- "Sees the attacker" is `G_FowPlayerCanSeeEntity` when the hit resolves, for each connected player; the text is
+  sent to those players only, so a player in the fog is not told where the unit stands. Observers see every one.
+- The rise is the gold text's 60 pixels a second and the size its 0.024 UI units: `MissTextVelocity=0,0.03,100` is
+  the same triple as `GoldTextVelocity`, which the shared writer does not read either, and the data has no
+  `MissTextHeight`.
+- The text stays where the attacker stood, like the gold text; it does not follow the unit.
+- Evasion, Drunken Haze and Curse cancel an area weapon's hit outright here. Blizzard's guide gives such a hit half
+  damage, as the high-ground miss already does.
+
+`wc3_miss_text.*` (`games/warcraft-3/game/tests/t_miss_text.c`) captures the network writes around the real resolver,
+with a Misc table and a `MISS` string of its own and then the stock block: each of the five sources and the artillery
+case send one message to each of two players at the attacker's place; a landed hit, a table without the keys, a player
+who cannot see the attacker under fog and a disconnected player get none.
 
 ## Gameplay Constants
 
@@ -535,8 +571,10 @@ stock values and with non-stock Misc values, in ROC and TFT.
 The current implementation intentionally does not invent the larger Warsmash combat-listener architecture. Remaining work includes:
 
 - attacker pre-damage listeners (critical strike, bash, Wind Walk, attack replacement/orbs);
-- the "miss" text tag of `UI\MiscData.txt` for any miss, and the missed-attack damage factor on the rings of a missed
-  area attack ([High-ground miss](#high-ground-miss));
+- the missed-attack damage factor on the rings of a missed area attack ([High-ground miss](#high-ground-miss)), and
+  on an area weapon's hit that Evasion, Drunken Haze or Curse cancels ([Miss text](#miss-text));
+- the other text tags of `UI\MiscData.txt` (`CriticalStrike`, `ShadowStrike`, `ManaBurn`, `Bash`): only `Miss`,
+  `Gold`, `Lumber` and `Bounty` are shown;
 - target damage-taken and final-damage listeners;
 - generic distinction between attack type and damage type / numeric-armor bypass for abilities (script damage has it; see above);
 - `MSPLASH` and `MBOUNCE` damage behavior; `ARTILLERY` has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay, and `MLINE`/`ALINE` their band behind the target ([Line weapons](#line-weapons)), whose geometry is not measured against retail;

@@ -915,7 +915,18 @@ static bool attack_misses(edict_t const *attacker, edict_t const *target, int *d
     if (!attack_high_ground_miss(attacker, target, atk)) return false;
     if (atk->weapon != WPN_ARTILLERY && atk->weapon != WPN_ALINE && atk->weapon != WPN_MSPLASH) return true;
     *damage = (int)((float)*damage * game.constants.missFactor);
+    G_AttackMissEvent(attacker); /* the shell lands, so attack_hit_misses hears no miss: say it here */
     return false;
+}
+
+/* Every miss of a hit, the target's (Evasion, Drunken Haze) before the attacker's, with retail's floating "miss"
+ * over the attacker (hud/hud_miss_text.c). No miss showed anything before. A function of its own because the
+ * resolver is at lint's size limit. */
+static bool attack_hit_misses(edict_t *attacker, edict_t *target, int *damage) {
+    if (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, damage))
+        return false;
+    G_AttackMissEvent(attacker);
+    return true;
 }
 
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
@@ -925,7 +936,7 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
      * Such a hit must not produce a second Dark Minion. */
     if (!attacker || !target || M_IsDead(target) ||
         !S_AttackHitAllowed(attacker, target, target)) return;
-    if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker) || attack_misses(attacker, target, &damage)) return;
+    if (attack_hit_misses(attacker, target, &damage)) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     damage = S_CriticalStrikeDamage(attacker, damage);
