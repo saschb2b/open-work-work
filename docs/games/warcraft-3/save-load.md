@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 179 (browser 39) adds `artillery_t.damage_loss`, the share of its damage a line projectile (Storm Hammers,
+Impaling Bolt) loses per unit pierced; a flying `mline` missile with a spill distance now carries an artillery
+component ([line weapons](attack-damage.md#line-weapons)).
+
 Version 178 (browser 38) adds `unitState_t.weaps_on`, the attack mask a researched `renw` upgrade (Flying Machine
 Bombs, Corrosive Breath, Impaling Bolt) gives a unit in place of its type's `weapsOn`
 ([enabled attacks](research-and-upgrades.md#renw-enabled-attacks)).

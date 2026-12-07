@@ -1974,9 +1974,10 @@ typedef struct artillery_s {
     component_t component;
     uint32_t attack_type, area_targets, targets_allowed;
     float area_full, area_medium, area_small, factor_medium, factor_small;
-    /* Snapshotted Aline follow-through (not Attack Ground). A zero distance
-     * disables piercing even if player technology later changes in flight. */
-    float spill_distance, spill_radius;
+    /* Snapshotted line-weapon follow-through (aline, mline; not Attack Ground). A zero distance
+     * disables piercing even if player technology later changes in flight. damage_loss is the
+     * share of the damage each unit pierced takes off for the next (UnitWeapons damageLossN). */
+    float spill_distance, spill_radius, damage_loss;
     vec2_t line_origin;
     bool tree_attack_allowed;
 } artillery_t;
@@ -4036,6 +4037,7 @@ bool G_SpikedBarricadesModernEnabled(void);
 int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid);
 float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect);
 #define ID_UPGRADE_EFFECT_MAX_MANA MAKEFOURCC('r', 'm', 'n', 'x')
+#define ID_UPGRADE_EFFECT_SPILL_DISTANCE MAKEFOURCC('r', 'a', 's', 'd') // fourcc; "Attack Spill Distance", world units
 int32_t G_GetPlayerTechInProgress(gameClient_t *client, uint32_t techid);
 void G_AddPlayerTechInProgress(gameClient_t *client, uint32_t techid, int32_t levels);
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid);
