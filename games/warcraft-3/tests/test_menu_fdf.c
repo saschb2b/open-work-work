@@ -6141,6 +6141,39 @@ TEST(menu_fdf, only_a_lan_lobby_ends_its_session_when_left) {
     mi = saved;
 }
 
+/* Without the Internet service the room shows its status over the game list and disables Create Game. It used to do
+ * that on the LAN list's own frames, which kept both: one visit to Battle.net showed its error on the LAN list and
+ * left Create Game dead until a restart. The room now has frames of its own (OnlineBrowser, a clone). */
+TEST(menu_fdf, lan_list_keeps_its_label_and_create_after_the_internet_room) {
+    menuImport_t saved = mi;
+    frameDef_t *online, *lan;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Online_Status = NULL, mi.Online_Ready = NULL; /* no service */
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &onlineBrowserScreen);
+    online = UI_FindFrame("OnlineBrowser");
+    T_NOT_NULL(online);
+    if (!online) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(online, "GameListLabel")->Text, "Internet play is not available.");
+    T_ASSERT(UI_FindChildFrame(online, "CreateButton")->disabled);
+
+    Cmd_ExecuteString("menu_multiplayer");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    lan = UI_FindFrame("LocalMultiplayerJoin");
+    T_ASSERT(lan && lan != online);
+    if (!lan) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(lan, "GameListLabel")->Text, UI_GetString("COLON_GAMES"));
+    T_ASSERT(!UI_FindChildFrame(lan, "CreateButton")->disabled);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* A LAN guest whose lobby closes under it (the host left, or can no longer be reached: the client runs
  * menu_disconnected) is dropped to the game list, as the original drops a leaving host's guests, with a box that says
  * so; it blocks the list until OK shows the list afresh. It used to land on the main menu. A host still gets the main
