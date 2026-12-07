@@ -2150,6 +2150,8 @@ static float unit_effective_speed(edict_t *ent) {
     return unit_clamp_speed(ent, speed);
 }
 
+float S_UnitMoveSpeed(edict_t *unit) { return unit_effective_speed(unit); }
+
 /* Slowest move speed across a group, so the whole group travels at it. */
 static float move_group_speed(edict_t *const *units, uint32_t count) {
     float slowest = 0;

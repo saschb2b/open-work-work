@@ -1284,9 +1284,11 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     }
 
     SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", InfoPanelArmorType(ent), armor_upgrade != 0);
+    /* The Move Speed word is the speed the unit moves at; it read unitinfo.MoveSpeed, the base, so a Slowed Footman
+     * walking at 150 still read "Average" and Boots of Speed never changed it. */
     SetArmorTooltip(hud.simple.InfoPanelIconBackdrop_2, ent,
                     ent->unit_state->defense_type, G_UnitArmorValue(ent),
-                    ent->unitinfo.MoveSpeed, armor_upgrade);
+                    S_UnitMoveSpeed(ent), armor_upgrade);
     if (S_UnitInvulnerable(ent)) UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", "|cffff0000Invulnerable|r");
     else {
         FormatArmorValue(value, sizeof(value), ent);
