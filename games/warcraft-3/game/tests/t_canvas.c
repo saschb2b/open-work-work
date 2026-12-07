@@ -236,7 +236,9 @@ TEST(wc3_canvas, cinematic_layer_restores_previous_skin_context) {
     canvas_teardown();
 }
 
-TEST(wc3_canvas, console_write_authors_extension_tiles_for_wide_clients_only) {
+/* The world shows beside the console on a wide window, so neither class receives the extension tiles and their
+ * deferred art is never registered. */
+TEST(wc3_canvas, console_write_never_sends_extension_tiles) {
     edict_t *ent = &g_edicts[0];
     gameClient_t *client = ent->client;
     canvas_setup();
@@ -253,17 +255,8 @@ TEST(wc3_canvas, console_write_authors_extension_tiles_for_wide_clients_only) {
     canvas_reset_counts();
     client->canvas = UI_CANVAS_WIDE;
     write_console(ent);
-    T_EQ(cap.tiles, 13); T_EQ(cap.wide_tiles, 4);
-    /* Resolved for the recipient's race at write time, never through the parse-time Default section. */
-    T_ASSERT(canvas_registered("orc-tile05") && canvas_registered("orc-tile06"));
-    T_ASSERT(!canvas_registered("human-tile05"));
-
-    /* Back to standard: the frames leave the layout; CS_IMAGES slots stay occupied until the next level. */
-    canvas_reset_counts();
-    client->canvas = UI_CANVAS_STANDARD;
-    write_console(ent);
     T_EQ(cap.tiles, 9); T_EQ(cap.wide_tiles, 0);
-    T_ASSERT(canvas_registered("orc-tile05"));
+    T_ASSERT(!canvas_registered("tile05") && !canvas_registered("tile06"));
     canvas_teardown();
 }
 
@@ -300,7 +293,7 @@ TEST(wc3_canvas, ui_canvas_command_validates_class_and_resends_console_through_r
     G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", "1" });
     canvas_reset_counts();
     globals.RunFrame();
-    T_EQ(cap.console_layouts, 1); T_EQ(cap.wide_tiles, 4);
+    T_EQ(cap.console_layouts, 1); T_EQ(cap.wide_tiles, 0);
     canvas_reset_counts();
     globals.RunFrame();
     T_EQ(cap.console_layouts, 0);

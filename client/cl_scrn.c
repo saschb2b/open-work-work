@@ -13,7 +13,6 @@ static void SCR_GamepadDrawOverlay(void);
 #define SCR_FPS_BOTTOM_MARGIN 4
 #define SCR_ALERT_PULSE_HALF_MS 250 // milliseconds; triangle-wave half period for transient command-button alert tint
 #define SCR_ALERT_PULSE_MIN_GB 80 // color channel value; preserves portrait detail at the red peak of a transient alert
-#define UI_REPEAT_EPSILON 0.0001f // UI scene units; float slack so a rect of whole periods draws no sliver copy
 
 float SCR_UICanvasWidth(void) { return CL_Canvas()->scene.w; }
 
@@ -217,6 +216,17 @@ void SCR_SetupViewBlend(viewDef_t *view, player_t const *ps, texture_t const *co
     }
 }
 
+/* A RDF_FILL_SCISSOR world covers the whole window so the map shows beside a centred HUD root, but inside the root
+ * only the camera image shows, as before: the bands above and below it stay black, so the console's transparent
+ * holes never show terrain.  At 4:3 the root is the whole scene and the window looks as it always did. */
+void SCR_DrawWorldMask(void) {
+    rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
+    float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
+    if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR)) return;
+    re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
+    re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
+}
+
 void SCR_DrawScreenField(uint32_t msec) {
     SCR_GamepadBeginUIFrame();
     re.BeginFrame();
@@ -252,6 +262,7 @@ void SCR_DrawScreenField(uint32_t msec) {
             CL_WindowDraw();
         } else {
             V_RenderView();
+            SCR_DrawWorldMask();
             if (Cvar_Integer("r_hud", 1)) SCR_DrawLayout();
 #ifndef BZ_TESTS
             /* Games without an authored editor layout retain the generic fallback. */
@@ -903,26 +914,6 @@ void SCR_LayoutDrawStatusbar(uiFrame_t const *frame, rect_t const *screen) {
     }
 }
 
-/* UIFLAG_REPEAT_WIDESCREEN_X: copies of the authored image, `period` wide each, laid from the inner edge out to the
- * widened rect's outer edge.  Only the outermost copy is cut, and it keeps the part next to its inner neighbour,
- * so seamless art continues without being stretched. */
-static void SCR_DrawRepeatedOutward(drawImage_t const *image, float period) {
-    rect_t const full = image->screen;
-    bool const left = SCR_LayoutRepeatsLeft(&full);
-    if (period <= 0.0f) {
-        re.DrawImageEx(image);
-        return;
-    }
-    for (float done = 0.0f; done < full.w - UI_REPEAT_EPSILON; done += period) {
-        drawImage_t copy = *image;
-        copy.screen.w = MIN(period, full.w - done);
-        copy.screen.x = left ? full.x + full.w - done - copy.screen.w : full.x + done;
-        copy.uv.w = image->uv.w * copy.screen.w / period;
-        copy.uv.x += left ? image->uv.w - copy.uv.w : 0.0f;
-        re.DrawImageEx(&copy);
-    }
-}
-
 void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
     float value = 0;
     bool const has = SCR_LayoutContextValue(frame->stat, &value);
@@ -938,23 +929,21 @@ void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
         texture_t const *dyn = SCR_LayoutGetDynamicTexture(resource);
         if (dyn) tex = dyn;
     }
-    bool const ex = frame->buffer.data && frame->buffer.size >= sizeof(uiTextureUV_t);
-    drawImage_t image = { .texture = tex, .shader = SHADER_UI, .screen = *screen, .color = frame->color };
-    if (ex) {
+    if (frame->buffer.data && frame->buffer.size >= sizeof(uiTextureUV_t)) {
         uiTextureUV_t const *uv = frame->buffer.data;
-        image.color = uv->color.a ? uv->color : frame->color;
-        image.alphamode = uv->alphamode;
-        image.uv = MAKE(rect_t, uv->l, uv->t, uv->r - uv->l, uv->b - uv->t);
+        color32_t color = uv->color.a ? uv->color : frame->color;
+        re.DrawImageEx(&MAKE(drawImage_t,
+                             .texture = tex,
+                             .shader = SHADER_UI,
+                             .alphamode = uv->alphamode,
+                             .screen = *screen,
+                             .uv = MAKE(rect_t, uv->l, uv->t, uv->r - uv->l, uv->b - uv->t),
+                             .color = color));
     } else {
         rect_t const uv = get_uvrect(frame->tex.coord);
-        image.uv = Rect_div(&uv, 0xff);
+        rect_t const suv = Rect_div(&uv, 0xff);
+        re.DrawImage(tex, screen, &suv, frame->color);
     }
-    if (frame->flagsvalue & UIFLAG_REPEAT_WIDESCREEN_X)
-        SCR_DrawRepeatedOutward(&image, frame->size.width);
-    else if (ex)
-        re.DrawImageEx(&image);
-    else
-        re.DrawImage(tex, screen, &image.uv, frame->color);
 }
 
 static void SCR_LayoutDrawHighlightData(uiHighlight_t const *h, rect_t const *screen) {
@@ -2798,8 +2787,10 @@ static bool SCR_RangesOverlap(float a0, float a1, float b0, float b1) {
  * the world, so constrain its moving corner against visible bottom-console
  * frames before the renderer sees the marquee.  This keeps selection geometry
  * and selection hit-testing out of authored HUD regions instead of relying on
- * transparent console art to hide the line.  Full-screen world games have a
- * scissor bottom at UI_BASE_HEIGHT, making this a no-op. */
+ * transparent console art to hide the line.  The camera image's bottom (the
+ * viewport, not the scissor RDF_FILL_SCISSOR widens) is the line; full-screen
+ * world games have it at UI_BASE_HEIGHT, making this a no-op.  Only frames in
+ * the marquee's columns clamp, so beside a centred console it runs freely. */
 void SCR_LayoutClampSelectionRect(rect_t *rect) {
     vec2_t start, finish, clamped;
     float world_bottom;
@@ -2810,14 +2801,14 @@ void SCR_LayoutClampSelectionRect(rect_t *rect) {
         return;
     }
     window = re.GetWindowSize();
-    if (window.width <= 0 || window.height <= 0 || cl.viewDef.scissor.y <= 0.0f) {
+    if (window.width <= 0 || window.height <= 0 || cl.viewDef.viewport.y <= 0.0f) {
         return;
     }
 
     start = SCR_ScreenToUI((int)rect->x, (int)rect->y);
     finish = SCR_ScreenToUI((int)(rect->x + rect->w), (int)(rect->y + rect->h));
     clamped = finish;
-    world_bottom = (1.0f - cl.viewDef.scissor.y) * UI_BASE_HEIGHT;
+    world_bottom = (1.0f - cl.viewDef.viewport.y) * UI_BASE_HEIGHT;
     xmin = MIN(start.x, finish.x);
     xmax = MAX(start.x, finish.x);
 

@@ -1,172 +1,103 @@
 /*
- * test_client_canvas_ultrawide.c — UIFLAG_REPEAT_WIDESCREEN_X: side tiles beside the centred HUD root repeat out to
- * the window edges at their authored width, so the console reaches any aspect without a gap and without stretching
- * (docs/architecture/ui-canvas.md).
+ * test_client_canvas_ultrawide.c — a window wider than the HUD root shows the world beside the centred console:
+ * the world view fills the window (RDF_FILL_SCISSOR), only the root's bands outside the camera image stay black,
+ * and a selection marquee beside the console is not clamped by it (docs/architecture/ui-canvas.md).
  */
 #include "test.h"
 #include "../../client/ui_layout.h"
 
 void CL_ParseLayout(sizeBuf_t *msg);
-void SCR_DrawLayout(void);
 void test_client_stubs_init(void);
 void test_client_stubs_set_window_size(uint32_t width, uint32_t height);
 void test_client_stubs_set_canvas_policy(UICANVASPOLICY policy);
 
-#define TILE_W 0.256f // UI scene units; retail ConsoleTexture05/06 width, hung this far outside the 4:3 root
-#define SIDE_PIC 2 // cl.pics slot; the side tiles' image, so their draws can be told from the 4:3 tiles'
+#define IMAGE_Y 0.22f // window fraction; V_RenderView's camera image starts this far above the window bottom
+#define IMAGE_H 0.76f // window fraction; V_RenderView's camera image height
 
-static struct { rect_t screen, uv; } side_draws[64]; // a 0.032-wide classic pillar needs 21 copies per side at 32:9
-static uint32_t side_count;
-static int fake_pics[3]; // stand-ins for texture_t: only their addresses are compared
+static rect_t fills[4];
+static uint32_t fill_count;
 
-static void capture_draw(drawImage_t const *image) {
-    if (image->texture != cl.pics[SIDE_PIC] || side_count == sizeof(side_draws) / sizeof(*side_draws)) return;
-    side_draws[side_count].screen = image->screen;
-    side_draws[side_count++].uv = image->uv;
+static void capture_fill(rect_t const *rect, color32_t color) {
+    T_EQ(color.a, 255); T_EQ(color.r, 0);
+    if (fill_count < sizeof(fills) / sizeof(*fills)) fills[fill_count] = *rect;
+    fill_count++;
 }
 
-/* The unflagged 4:3 tiles draw through re.DrawImage; they are not what these tests measure. */
-static void ignore_draw(texture_t const *texture, rect_t const *screen, rect_t const *uv, color32_t color) {
-    (void)texture; (void)screen; (void)uv; (void)color;
-}
-
-static void write_tile(sizeBuf_t *msg, uint32_t number, int edge, float offset, uint32_t pic, uint32_t flags) {
-    uiFrame_t empty = {0};
-    uiFrame_t frame = { .number = number, .flags.type = FT_TEXTURE, .size = {TILE_W, 0.176f},
-                        .tex = { .index = pic, .coord = {0, 0xff, 0, 0xff} } };
-    frame.flagsvalue |= flags;
-    frame.points.x[edge] = MAKE(uiFramePoint_t, .used = 1, .targetPos = edge, .offset = (int16_t)(offset * UI_FRAMEPOINT_SCALE));
-    frame.points.y[FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MAX);
-    MSG_WriteDeltaUIFrame(msg, &empty, &frame, true);
-    MSG_WriteByte(msg, 0);
-}
-
-/* Retail 1.29+ console as the game writes it for a wide client: 4:3 tiles on the root edges and the seamless side
- * tiles hanging TILE_W outside them, flagged to repeat. */
-static void parse_console(void) {
-    uint8_t packet[1024]; sizeBuf_t msg;
-    SZ_Init(&msg, packet, sizeof(packet));
-    MSG_WriteByte(&msg, LAYER_CONSOLE);
-    write_tile(&msg, 1, FPP_MIN, 0.0f, 1, 0);
-    write_tile(&msg, 2, FPP_MAX, 0.0f, 1, 0);
-    write_tile(&msg, 3, FPP_MIN, -TILE_W, SIDE_PIC, UIFLAG_REPEAT_WIDESCREEN_X);
-    write_tile(&msg, 4, FPP_MAX, TILE_W, SIDE_PIC, UIFLAG_REPEAT_WIDESCREEN_X);
-    MSG_WriteLong(&msg, 0); MSG_WriteShort(&msg, 0);
-    CL_ParseLayout(&msg);
-}
-
-static void draw_console(uint32_t width, uint32_t height) {
+/* The world view V_RenderView hands the renderer while a map plays. */
+static void world_view(uint32_t width, uint32_t height) {
     test_client_stubs_init();
-    re.DrawImageEx = capture_draw;
-    re.DrawImage = ignore_draw;
-    FOR_LOOP(i, 3) cl.pics[i] = (texture_t const *)&fake_pics[i];
-    cl.playerstate.uiflags = 0;
-    test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
+    test_client_stubs_set_canvas_policy(UI_CANVAS_POLICY);
     test_client_stubs_set_window_size(width, height);
-    parse_console();
-    side_count = 0;
-    SCR_DrawLayout();
+    cl.viewDef.viewport = MAKE(rect_t, 0, IMAGE_Y, 1, IMAGE_H);
+    cl.viewDef.scissor = MAKE(rect_t, 0, 0, 1, 1);
+    cl.viewDef.rdflags = RDF_FILL_SCISSOR;
+    re.DrawFill = capture_fill;
+    fill_count = 0;
 }
 
-/* Total side-tile width drawn on one side of the root, after checking that no copy is stretched: each copy shows
- * exactly its own share of the image (uv width over screen width is one image per TILE_W). */
-static float side_extent(bool left, float *outer) {
-    float root_mid = SCR_LayoutSceneRect().x + 0.4f, total = 0.0f;
-    *outer = left ? 1e9f : -1e9f;
-    FOR_LOOP(i, side_count) {
-        rect_t const s = side_draws[i].screen;
-        if ((s.x < root_mid) != left) continue;
-        T_FEQ(side_draws[i].uv.w / s.w, 1.0f / TILE_W, 0.001f);
-        total += s.w;
-        *outer = left ? MIN(*outer, s.x) : MAX(*outer, s.x + s.w);
-    }
-    return total;
-}
-
-TEST(client_canvas_ultrawide, side_tiles_repeat_to_the_edges_of_a_32_9_window) {
-    float outer;
-    draw_console(3840, 1080);
+/* WC3's policy centres the 4:3 root; at 32:9 the mask covers the root's columns only, above and below the camera
+ * image, and leaves the sides to the world. */
+TEST(client_canvas_ultrawide, world_mask_covers_only_the_hud_roots_bands) {
+    world_view(3840, 1080);
     rect_t const root = SCR_LayoutSceneRect();
-    float const scene = CL_Canvas()->scene.w;
-    T_FEQ(root.x, (scene - 0.8f) * 0.5f, 0.0001f);
-    T_FEQ(side_extent(true, &outer), root.x, 0.0001f);
-    T_FEQ(outer, 0.0f, 0.0001f);
-    T_FEQ(side_extent(false, &outer), root.x, 0.0001f);
-    T_FEQ(outer, scene, 0.0001f);
-    /* 0.667 units per side: two whole copies and a cut one, the cut one at the window edge. */
-    T_EQ(side_count, 6);
-    T_ASSERT(SCR_LayoutHitTest(1, 1079) && SCR_LayoutHitTest(3839, 1079));
-    SCR_ClearLayoutLayer(LAYER_CONSOLE);
-}
-
-/* The cut copy at the outer edge keeps the half that continues its inner neighbour: the image's right part on the
- * left side, its left part on the right side. */
-TEST(client_canvas_ultrawide, the_outermost_copy_keeps_the_part_next_to_its_neighbour) {
-    draw_console(3840, 1080);
-    FOR_LOOP(i, side_count) {
-        rect_t const s = side_draws[i].screen, uv = side_draws[i].uv;
-        if (s.w > TILE_W - 0.0001f) {
-            T_FEQ(uv.x, 0.0f, 0.0001f); T_FEQ(uv.w, 1.0f, 0.0001f);
-        } else if (s.x < 0.0001f) {
-            T_FEQ(uv.x + uv.w, 1.0f, 0.0001f);
-        } else {
-            T_FEQ(uv.x, 0.0f, 0.0001f);
-        }
-    }
-    SCR_ClearLayoutLayer(LAYER_CONSOLE);
-}
-
-/* Classic data takes the same policy as retail (the game's default): the 4:3 root stays undistorted at 32:9, and
- * the game's mirrored right side tile (TexCoord running right to left) repeats with every copy mirrored the same
- * way, the cut one keeping the part next to its neighbour. */
-TEST(client_canvas_ultrawide, default_policy_centres_the_root_and_repeats_mirrored_tiles) {
-    uint8_t packet[1024]; sizeBuf_t msg;
-    uiFrame_t empty = {0};
-    uiFrame_t side = { .number = 1, .flags.type = FT_TEXTURE, .size = {0.032f, 0.176f},
-                       .tex = { .index = SIDE_PIC, .coord = {209, 177, 79, 0xff} } };
-    test_client_stubs_init();
-    re.DrawImageEx = capture_draw;
-    FOR_LOOP(i, 3) cl.pics[i] = (texture_t const *)&fake_pics[i];
-    cl.playerstate.uiflags = 0;
-    test_client_stubs_set_window_size(3840, 1080);
-    T_EQ(CL_Canvas()->policy, UI_CANVAS_POLICY);
     T_EQ(UI_CANVAS_POLICY, UI_CANVAS_EXPAND_CENTER);
-    T_FEQ(SCR_LayoutSceneRect().w, 0.8f, 0.0001f);
-    side.flagsvalue |= UIFLAG_REPEAT_WIDESCREEN_X;
-    side.points.x[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MAX);
-    side.points.y[FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MAX);
+    T_FEQ(root.w, 0.8f, 0.0001f);
+    T_ASSERT(root.x > 0.6f);
+    SCR_DrawWorldMask();
+    T_EQ(fill_count, 2);
+    FOR_LOOP(i, 2) {
+        T_FEQ(fills[i].x, root.x, 0.0001f);
+        T_FEQ(fills[i].w, 0.8f, 0.0001f);
+    }
+    T_FEQ(fills[0].y, 0.0f, 0.0001f);
+    T_FEQ(fills[0].h, (1.0f - IMAGE_Y - IMAGE_H) * UI_BASE_HEIGHT, 0.0001f);
+    T_FEQ(fills[1].y, (1.0f - IMAGE_Y) * UI_BASE_HEIGHT, 0.0001f);
+    T_FEQ(fills[1].y + fills[1].h, UI_BASE_HEIGHT, 0.0001f);
+}
+
+/* At 4:3 the root is the whole scene: the mask is the full-width black the world never drew there before. */
+TEST(client_canvas_ultrawide, world_mask_spans_a_four_by_three_window) {
+    world_view(1024, 768);
+    SCR_DrawWorldMask();
+    T_EQ(fill_count, 2);
+    T_FEQ(fills[1].x, 0.0f, 0.0001f);
+    T_FEQ(fills[1].w, 0.8f, 0.0001f);
+}
+
+/* Views that do not fill their scissor (the menu background, a world not yet loaded) get no mask. */
+TEST(client_canvas_ultrawide, world_mask_waits_for_a_filled_world_view) {
+    world_view(3840, 1080);
+    cl.viewDef.rdflags = 0;
+    SCR_DrawWorldMask();
+    T_EQ(fill_count, 0);
+}
+
+/* A 4:3 console tile at the root's left edge, as ConsoleUI.fdf authors ConsoleTexture01. */
+static void parse_console_tile(void) {
+    uint8_t packet[256]; sizeBuf_t msg;
+    uiFrame_t empty = {0}, tile = { .number = 1, .flags.type = FT_TEXTURE, .size = {0.256f, 0.176f} };
+    tile.points.x[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MIN);
+    tile.points.y[FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MAX);
     SZ_Init(&msg, packet, sizeof(packet));
     MSG_WriteByte(&msg, LAYER_CONSOLE);
-    MSG_WriteDeltaUIFrame(&msg, &empty, &side, true);
+    MSG_WriteDeltaUIFrame(&msg, &empty, &tile, true);
     MSG_WriteByte(&msg, 0);
     MSG_WriteLong(&msg, 0); MSG_WriteShort(&msg, 0);
     CL_ParseLayout(&msg);
-    side_count = 0;
-    SCR_DrawLayout();
-    float const start = 209.0f / 255.0f, span = (177.0f - 209.0f) / 255.0f, root_x = SCR_LayoutSceneRect().x;
-    float drawn = 0.0f;
-    T_ASSERT(side_count > 2);
-    FOR_LOOP(i, side_count) {
-        T_FEQ(side_draws[i].uv.x, start, 0.0001f);
-        T_FEQ(side_draws[i].uv.w / side_draws[i].screen.w, span / 0.032f, 0.001f);
-        drawn += side_draws[i].screen.w;
-    }
-    T_FEQ(drawn, CL_Canvas()->scene.w - root_x - 0.8f, 0.0001f);
-    SCR_ClearLayoutLayer(LAYER_CONSOLE);
 }
 
-/* Up to about 2.19:1 the authored tiles already reach the edges: each side draws one tile at its authored rect. */
-TEST(client_canvas_ultrawide, side_tiles_keep_their_authored_rect_up_to_their_reach) {
-    size2_t sizes[] = { {1920,1080}, {2560,1200} };
-    FOR_LOOP(n, sizeof(sizes) / sizeof(*sizes)) {
-        float outer;
-        draw_console(sizes[n].width, sizes[n].height);
-        rect_t const root = SCR_LayoutSceneRect();
-        T_EQ(side_count, 2);
-        T_FEQ(side_extent(true, &outer), TILE_W, 0.0001f);
-        T_FEQ(outer, root.x - TILE_W, 0.0001f);
-        T_FEQ(side_extent(false, &outer), TILE_W, 0.0001f);
-        T_FEQ(outer, root.x + 0.8f + TILE_W, 0.0001f);
-        SCR_ClearLayoutLayer(LAYER_CONSOLE);
-    }
+/* A marquee dragged down beside the console runs to the window bottom over the world; the same drag over the
+ * console's columns still stops at the tile's top. */
+TEST(client_canvas_ultrawide, selection_beside_the_console_is_not_clamped) {
+    world_view(3840, 1080);
+    cl.playerstate.uiflags = 0;
+    parse_console_tile();
+    float const scale = 3840.0f / CL_Canvas()->scene.w, tile_top = UI_BASE_HEIGHT - 0.176f;
+    float const inside = (SCR_LayoutSceneRect().x + 0.1f) * scale;
+    rect_t beside = { 100.0f, 300.0f, 50.0f, 770.0f }, over = { inside, 300.0f, 50.0f, 770.0f };
+    SCR_LayoutClampSelectionRect(&beside);
+    SCR_LayoutClampSelectionRect(&over);
+    T_FEQ(beside.h, 770.0f, 0.01f);
+    T_FEQ(over.y + over.h, tile_top / UI_BASE_HEIGHT * 1080.0f, 1.0f);
+    SCR_ClearLayoutLayer(LAYER_CONSOLE);
 }

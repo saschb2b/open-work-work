@@ -357,9 +357,9 @@ must not apply the factor a second time.
 The client UI canvas (`client/cl_canvas.c`, [ui-canvas.md](ui-canvas.md)) owns
 how the authored scene maps onto the window. WC3 widens the authored 0.8 × 0.6
 scene to the window's aspect and centres the authored 4:3 HUD root in it, with
-every data version: the console's side tiles (retail `ConsoleTexture05`/`06`, or
-sides built from `ConsoleTexture01` for classic data) repeat out to the window
-edges. The
+every data version, and the world view fills the window beside it
+(`RDF_FILL_SCISSOR`); the retail `ConsoleTexture05`/`06` side tiles are never
+sent. The
 renderer projects the scene the client pushes, pointer mapping and the layout
 root read the same canvas, and WC3 glue frames and sprite layers anchor to the
 renderer scene; none of them derive geometry from the window on their own.

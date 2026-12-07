@@ -295,7 +295,6 @@ uiFrame_t const *SCR_ClearWindow(handle_t data);
 uint32_t SCR_NumFrames(void);
 uiFrame_t *SCR_Frame(uint32_t number);
 rect_t const *SCR_LayoutRect(uiFrame_t const *frame);
-bool SCR_LayoutRepeatsLeft(rect_t const *rect);
 void CL_LayoutDrawMinimap(uiFrame_t const *frame, rect_t const *screen);
 void CL_ClearMinimap(void);
 void CL_ParseMinimapPing(sizeBuf_t *msg);

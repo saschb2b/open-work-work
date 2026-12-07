@@ -1,4 +1,4 @@
-# UI Canvas: Window Geometry, Widescreen Chrome, and Resizing
+# UI Canvas: Window Geometry, Widescreen, and Resizing
 
 ## Contract
 
@@ -22,47 +22,38 @@ to `UI_BASE_HEIGHT * aspect` (`EXPAND`, `EXPAND_CENTER`). Types live in `common/
 
 Retail 1.29.2 (Legacy) and later `UI\FrameDef\UI\ConsoleUI.fdf` author `ConsoleTexture05`/`ConsoleTexture06` tiles anchored
 `TOPLEFT,-0.256,0` / `TOPRIGHT,0.256,0` (and the same at the bottom): they hang 0.256 outside the 4:3 root on each
-side. Classic archives (1.2x) author none of them. Widening the canvas with classic data used to leave black margins
-beside the console (the complaint behind PR #497), so classic data was stretched instead, which distorted the whole
-4:3 HUD. Now the game fills the sides for classic data too (below), so `CL_GameCanvasPolicy()` in
+side and reach about 2.19:1. Classic archives (1.2x) author none of them. Classic data used to be stretched to avoid
+black margins beside the console (the complaint behind PR #497), which distorted the whole 4:3 HUD. Now the world
+fills the space beside the console for every data version (below), so `CL_GameCanvasPolicy()` in
 `games/warcraft-3/common/world_w3.c` returns `EXPAND_CENTER` without reading any file: the HUD is never stretched.
 `CL_CanvasResolvePolicy` still runs at `CL_CanvasInit` and in `CL_RebuildMenu` (`menu_restart`) for games whose
 policy depends on the mounted data.
 
-### Classic data gets sides from its own art
+### The world shows beside the console
 
-The 1.2x console art has no seamless wall: `ConsoleTexture01` is the minimap frame, a button column and then one
-pillar (stone, wood, a tree trunk, bone) before the arch; tiles 02 to 04 are holes for the portrait, info panel and
-command card. When `UI_CollectConsoleWideChrome` finds no 05/06 tile, `UI_SpawnClassicConsoleSides`
-(`games/warcraft-3/game/hud/hud_console.c`) spawns four `FT_TEXTURE` children of `ConsoleUI` from the
-`classic_sides[]` table, all showing the parsed `ConsoleTexture01` image (so the recipient's race still picks the art):
+Owner decision (2026-12-07): on a window wider than 4:3, the map shows beside the centred console, down to the
+window bottom, instead of wall art. Repeating the retail side tiles (and, for classic data, a pillar of
+`ConsoleTexture01`) out to the window edges was built and rejected: it blocks the view with texture.
 
-| Side | Texels of `ConsoleTexture01` | Size | Anchor |
-|------|------------------------------|------|--------|
-| top | one resource-bar slot, u 0..1/3, v 0..0.125 | 0.0853 x 0.032 | `TOPRIGHT` to the root's `TOPLEFT`, mirrored `TOPLEFT` to `TOPRIGHT` |
-| bottom | the pillar, u 356/512..420/512, v 0.3125..1 | 0.032 x 0.176 | `BOTTOMRIGHT` to `BOTTOMLEFT`, mirrored `BOTTOMLEFT` to `BOTTOMRIGHT` |
+- **The game never sends the extension tiles.** `UI_CollectConsoleWideChrome` still collects the 05/06 children
+  of `ConsoleUI` into `hud.console_wide[]`, and `UI_WriteConsoleBackdrop` hides them for every client, so their
+  deferred images are never registered. The top resource bar therefore ends with the 4:3 HUD as well.
+- **The world view fills the window with the camera image's framing.** `V_RenderView` (`client/cl_view.c`) keeps
+  the camera image `viewport = {0, 0.22, 1, 0.76}` (the area above the console), sets `scissor` to the whole window
+  and adds `RDF_FILL_SCISSOR`. The renderer (`R_FillScissor` in `renderer/r_view.c`) premultiplies the projection
+  with the clip-space remap from the viewport's NDC to the scissor's and draws into the scissor, so every world point
+  lands on the pixel the plain view gave it. The client keeps the (viewport, projection) pair for picking, hover
+  projection and the selection marquee; inside the renderer `tr.viewDef` holds the widened pair, which traces the
+  same rays. `tr.view_image` keeps the camera image for the minimap's camera outline.
+- **The HUD root keeps its black bands.** `SCR_DrawWorldMask` (`client/cl_scrn.c`), between the world and the HUD,
+  fills the root's columns above and below the camera image black, so the console's transparent holes show no
+  terrain. At 4:3 the root is the whole scene and the frame looks as it always did.
+- **The marquee clamps only over the console.** `SCR_LayoutClampSelectionRect` takes the camera image's bottom
+  (`viewport.y`) as the line and clamps against console frames in the marquee's columns, so beside the console a
+  drag runs to the window bottom.
 
-They join `hud.console_wide[]` with `UIFLAG_REPEAT_WIDESCREEN_X`, so they are class-gated like the retail tiles and
-repeat to the window edges. Mirroring is a `TexCoord` whose `min.x` exceeds `max.x`; the client keeps the negative
-uv width through the repeat. The pillar repeats every 0.032, which reads as a colonnade; the Orc pillar is a tusk.
-Retail 1.29+ data never takes this path.
-
-### Side tiles repeat to any aspect
-
-The retail tiles stop at about 2.19:1; a 21:9 or 32:9 window would show the world (black below its scissor) beyond
-them. Their art is seamless (each race's `UITile05`/`06` is a wall whose left edge continues its own right edge), so
-the game writes them with `UIFLAG_REPEAT_WIDESCREEN_X` (`UI_CollectConsoleWideChrome`), and the client, for any
-`FT_TEXTURE` carrying that flag:
-
-- widens the laid-out rect from its inner edge (the one facing the HUD root's centre, `SCR_LayoutRepeatsLeft`) to
-  the scene edge it faces (`SCR_LayoutRepeatOutward` in `client/cl_layout.c`); a rect that already reaches that edge
-  keeps its authored size, so up to 2.19:1 nothing changes;
-- draws copies of the authored image, each its authored width, from the inner edge outward, and cuts only the
-  outermost copy, keeping the part next to its neighbour (`SCR_DrawRepeatedOutward` in `client/cl_scrn.c`). Nothing
-  is stretched: every copy shows one image per authored width.
-
-The widened rect also takes input, so the console edges stop clicks at the window edges at every aspect. The flag
-names no game: any game can mark seamless side chrome with it.
+`ui_canvas` and the `UI_CANVAS_WIDE` class still reach the game and still re-author the console on a class change,
+but nothing in the WC3 console depends on the class any more.
 
 ### Glue screens are pillarboxed
 
@@ -111,19 +102,14 @@ The begin handshake is the exception: `CL_CanvasWriteChrome` commits the live wi
 reliable channel immediately before `begin`, so `ClientBegin` authors the console for the window the client actually
 has and a fullscreen transition still settling at startup does not cost a second authoring.
 
-### Class-gated chrome and memory
+### Hidden chrome and memory
 
 `UI_LoadHudConsole` collects the `ConsoleUI` texture children whose skin key is `ConsoleTexture05`/`06` into
-`hud.console_wide[]`. Each `UI_WriteConsoleBackdrop` hides them unless the recipient's `client_s.canvas` is wide, so a
-standard client never receives those frames. Their skin keys are also the only keys `UI_LoadTexture` registers lazily:
-parsing the FDF stores the key behind a handle `>= HUD_DEFERRED_IMAGE_BASE` (`hud.deferred_key[]`) and `UI_LiveImage`
-resolves it through `UI_ThemeImagePath` and `gi.ImageIndex` the first time a wide client's console is written. Without
-this, parsing `ConsoleUI.fdf` would put the tiles into `CS_IMAGES` for every session and every client would precache
-them. `UI_ImageKey` returns the key for either handle range.
-
-Once a wide client has written the console, the `CS_IMAGES` slots stay occupied until the next level (see
-[hud-media.md](../games/warcraft-3/hud-media.md)); switching back to a standard window removes the frames but not the
-registrations, and in multiplayer every client precaches art registered for any client.
+`hud.console_wide[]`, and every `UI_WriteConsoleBackdrop` hides them. Their skin keys are also the only keys
+`UI_LoadTexture` registers lazily: parsing the FDF stores the key behind a handle `>= HUD_DEFERRED_IMAGE_BASE`
+(`hud.deferred_key[]`) and `UI_LiveImage` would resolve it through `UI_ThemeImagePath` and `gi.ImageIndex` only when
+such a frame is written. Since none is, the tiles never enter `CS_IMAGES` and no client precaches them.
+`UI_ImageKey` returns the key for either handle range.
 
 ## Schema
 
@@ -135,7 +121,7 @@ reports it again before `begin`. `client_s.resourcebar.canvas` caches the class 
 ## Diagnostic Workflow
 
 ```sh
-# Widescreen data: HUD centered with extension tiles; drag the window across 4:3 and back.
+# HUD centred, the world beside it; drag the window across 4:3 and back.
 build/bin/openwarcraft3 +set vid_native 1 +set vid_fullscreen 1 +map Maps\Campaign\Orc03.w3m
 # 32:9 without such a monitor: a visible window on a virtual 3840x1080 screen (vid_native is ignored while hidden).
 env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 3840x1080x24" \
@@ -148,8 +134,7 @@ tools/oww.py shot Maps/ClassicBootyBay.w3m --size 2560x1440 --home home
 ```
 
 Evidence: `Video: drawable size changed` lines from the renderer, one `ui_canvas` command per settled class change
-(`+set ui_layout_debug 1` shows the replaced `LAYER_CONSOLE` payload), and 05/06 tile configstrings appearing only after
-the first wide console write.
+(`+set ui_layout_debug 1` shows the replaced `LAYER_CONSOLE` payload), and no 05/06 tile configstring at any size.
 
 ## Known Pitfalls
 
@@ -188,15 +173,15 @@ separately rather than changing UI art filtering.
 - `tests/test_ui_canvas.c`: resolver matrix for all policies and aspects; renderer keeps the pushed scene and rejects empty rects.
 - `games/warcraft-3/tests/test_client_canvas.c`: pointer/layout/renderer agreement under every policy, retail console edge
   capture, world projection, settle-gated commits, activation, begin ordering, policy re-resolution, zero-sized windows.
-- `games/warcraft-3/tests/test_client_canvas_ultrawide.c`: side tiles repeat to both edges at 32:9 with every copy
-  unstretched, the cut copy keeps the part next to its neighbour, tiles keep their authored rect up to 2.19:1, and
-  the default policy centres the root and repeats a mirrored classic tile.
-- `games/warcraft-3/game/tests/t_canvas_ultrawide.c`: the retail side tiles are written flagged for wide clients only;
-  a classic `ConsoleUI.fdf` (served through `gi.AccessAsset`) gets four side tiles from `ConsoleTexture01`.
+- `games/warcraft-3/tests/test_client_canvas_ultrawide.c`: the world mask covers only the HUD root's bands at 32:9 and
+  the full width at 4:3, waits for a `RDF_FILL_SCISSOR` view, and a marquee beside the console is not clamped.
+- `tests/test_renderer_fill_scissor.c`: a `RDF_FILL_SCISSOR` view lands every world point on the client's pixel and
+  keeps `tr.view_image`; a plain view is drawn as given.
 - `games/warcraft-3/tests/test_menu_fdf.c::glue_is_pillarboxed_to_four_by_three`: glue background viewport, sprite layers, layout root and black side bands under both WC3 policies.
 - `tests/test_net.c` cinematic fade and `UIFLAG_EXTEND_WIDESCREEN_X` under the centered policy.
-- `games/warcraft-3/game/tests/t_canvas.c`: deferred tile registration, per-class console authoring against the fixture
-  `TestUI/FrameDef/UI/ConsoleUI.fdf` (retail 1.30 layout) with per-race skin tiles, `ui_canvas` validation, and the
+- `games/warcraft-3/game/tests/t_canvas.c`: deferred tile registration, console authoring that never sends the
+  extension tiles to either class against the fixture `TestUI/FrameDef/UI/ConsoleUI.fdf` (retail 1.30 layout) with
+  per-race skin tiles, `ui_canvas` validation, and the
   re-send through `globals.RunFrame()`. `t_game.c` save round-trip proves the class is runtime-only.
 - Gap: the actual on-screen drag behaviour on X11/Wayland compositors is a platform property; a bounded launch as above
   is the only way to see the intermediate frames of a live drag.

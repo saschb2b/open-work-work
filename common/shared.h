@@ -273,6 +273,9 @@ enum {
     FLAG(RDF_USE_ENTITY_CAMERA, 5),
     FLAG(RDF_ISOLATED_PARTICLES, 6),
     FLAG(RDF_UI_SPRITE, 7), /* screen-space UI model: events keyed by instance_id, sounds non-positional */
+    /* The view draws across its whole scissor rect, framed as the viewport frames it: viewport and projection stay
+     * the camera image's (so client picking keeps its math), and the renderer extends the image to the scissor. */
+    FLAG(RDF_FILL_SCISSOR, 8),
 };
 
 #define MAX_COMMANDS 12
@@ -1042,10 +1045,6 @@ typedef enum {
 #define UIFLAG_GAMEPAD_QUEUE_ITEM (1u << 28) // clickable queue entry is included in gamepad queue navigation
 #define UIFLAG_GAMEPAD_HUD_SHORTCUT (1u << 29) // clickable persistent HUD shortcut stays visible during radial menus
 #define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; the text of this frame's FT_TEXT/FT_STRING children is cut to its rect
-/* FT_TEXTURE beside the HUD root: the client widens the frame from its inner edge (the one facing the root's
- * centre) to the scene edge and repeats the art at its authored width, so seamless side tiles reach any window
- * aspect without being stretched (docs/architecture/ui-canvas.md). */
-#define UIFLAG_REPEAT_WIDESCREEN_X (1u << 31)
 /* Shared uiFrame_t.flagsvalue bits; low bits overlap the frame type/alpha-mode
  * union. Distinct bits add up to exactly their bitwise union, so any overlap fails the build. */
 #define UIFLAG_SHARED_BITS(op) \
@@ -1055,7 +1054,7 @@ typedef enum {
      UIFLAG_ORDER_QUEUEABLE op UIFLAG_TEXTURE_OVERLAY op UIFLAG_TEXT_OVERLAY op \
      UIFLAG_TEXT_RANK_MASK op UIFLAG_ENTITY_STATUSBAR op UIFLAG_HEALTH_GRADIENT op \
      UIFRAME_DISABLED op UIFLAG_GAMEPAD_RADIAL_ORDERED op UIFLAG_GAMEPAD_STATUS_ICON op \
-     UIFLAG_GAMEPAD_QUEUE_ITEM op UIFLAG_GAMEPAD_HUD_SHORTCUT op UIFLAG_CLIP_CHILDREN op UIFLAG_REPEAT_WIDESCREEN_X)
+     UIFLAG_GAMEPAD_QUEUE_ITEM op UIFLAG_GAMEPAD_HUD_SHORTCUT op UIFLAG_CLIP_CHILDREN)
 _Static_assert(UIFLAG_SHARED_BITS(+) == UIFLAG_SHARED_BITS(|), "UIFLAG_* bits overlap");
 _Static_assert((UIFLAG_SHARED_BITS(|) & ((1 << 9) - 1)) == 0, "UIFLAG_* bits collide with FDF state bits 0..8");
 

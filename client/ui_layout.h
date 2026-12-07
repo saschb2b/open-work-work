@@ -48,6 +48,7 @@ void SCR_LayoutDrawFrame(uiFrame_t const *frame);
 uint32_t SCR_LayoutEditCaretAt(uiFrame_t const *edit_frame, cstring_t value, float x);
 bool SCR_LayoutModalActive(void);
 void SCR_LayoutClampSelectionRect(rect_t *rect);
+void SCR_DrawWorldMask(void);
 void SCR_DrawLayout(void);
 void SCR_DrawLoadingLayout(void);
 bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *event);
