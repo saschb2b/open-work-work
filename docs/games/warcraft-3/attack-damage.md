@@ -153,8 +153,8 @@ Open Work Work still uses the process C `rand()` stream. It does not yet have Wa
 
 ### Hit resolution order
 
-`S_ResolveAttackHit` runs Evasion first, then Curse miss, damage bonuses, and
-Bash. Evasion (`S_EvasionRoll`) and Bash resolve the owned alias plus rank
+`S_ResolveAttackHit` runs Evasion first, then Curse miss, the [high-ground miss](#high-ground-miss), damage
+bonuses, and Bash. Evasion (`S_EvasionRoll`) and Bash resolve the owned alias plus rank
 through `S_ResolveAbilityAlias` (native `abilList`, runtime-added honoring
 removals, ranked hero slots, authored `code=` mapping) and read chance/bonus
 from the alias row — so creep `ACes`/`ACev` (100% evade) and `ACbh` work
@@ -169,6 +169,41 @@ so calling `G_AttackDamage` again would apply armor/type scaling twice. Keep the
 direct/scripted damage. Artillery splash already resolves each victim through `attack_damage_type` with its snapshotted attack type.
 `wc3_spell.ethereal_secondary_targets_reject_physical_attacks` covers all three secondary paths, status removal restoring physical
 damage, and a magic primary weapon accepting Ethereal victims. It runs with both Classic and TFT fixtures.
+
+### High-ground miss
+
+After Evasion, Drunken Haze and Curse (each an independent roll that cancels the hit), `S_ResolveAttackHitWithArrow`
+rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the game's seeded `G_Rand`.
+
+| Part | Source |
+|---|---|
+| The chance, `ChanceToMiss=0.25` | Data: `Units\MiscData.txt`, commented "missile chance to miss if target is moving or on high ground"; World Editor's "Combat - Chance to Miss (moving or high ground)" |
+| The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
+| Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
+| High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
+| Only ranged weapons roll: anything `S_AttackProfileIsMelee` does not call melee, so missiles and the Rifleman's ranged `instant` | Established retail behavior |
+| A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
+| A miss deals nothing; an area weapon (`artillery`, `aline`, `msplash`) lands anyway and deals the factor's share | Established retail behavior |
+
+`G_InitMissConstants` (`g_main.c`) loads both keys into `game.constants.missChance` and `missFactor`, held to 0..1,
+and a map's `war3mapMisc.txt` overrides them. A data set without `ChanceToMiss` has no miss; no stock value stands in.
+The roll is made only when the conditions hold, so level ground draws no random number.
+
+Open Work Work's own choices, not retail evidence:
+
+- Both positions are read when the hit resolves. A missile's attacker may have moved since the launch.
+- Buildings and destructables on higher ground are missed like units.
+- Only the hit the resolver is called for rolls. Moon Glaive bounces, Cleave and Human weapon splash follow a landed
+  hit inside the resolver, so a missed hit has none of them.
+- A missed area attack reduces only the hit on the unit it was aimed at. The rings around it take the whole splash
+  (`resolve_splash_point_hit` damages them without the resolver), and Attack Ground, which has no aimed unit, never
+  rolls.
+- No miss is shown. `UI\MiscData.txt` has the retail text tag (`MissTextColor`, `MissTextVelocity`,
+  `MissTextLifetime`, `MissTextFadeStart`), and Evasion, Drunken Haze and Curse misses show none either.
+
+`wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
+Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
+target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
 
 ## Gameplay Constants
 
@@ -192,6 +227,8 @@ Relevant fields:
 - `EtherealDamageBonusAlly` (stock 0: an ally's damage to an ethereal unit skips that multiplier)
 - `MagicImmunesResistDamage` (stock 1: script damage types pick what spell immunity blocks, and a Magic weapon does
   nothing to a spell-immune unit; see below)
+- `ChanceToMiss` and `MissDamageReduction` (stock 0.25 and 0.5; loaded by `G_InitMissConstants`, see
+  [High-ground miss](#high-ground-miss))
 
 The defense-column order is:
 
@@ -447,7 +484,8 @@ stock values and with non-stock Misc values, in ROC and TFT.
 The current implementation intentionally does not invent the larger Warsmash combat-listener architecture. Remaining work includes:
 
 - attacker pre-damage listeners (critical strike, bash, Wind Walk, attack replacement/orbs);
-- low-ground miss and target evasion;
+- the "miss" text tag of `UI\MiscData.txt` for any miss, and the missed-attack damage factor on the rings of a missed
+  area attack ([High-ground miss](#high-ground-miss));
 - target damage-taken and final-damage listeners;
 - generic distinction between attack type and damage type / numeric-armor bypass for abilities (script damage has it; see above);
 - `MSPLASH`, `MBOUNCE`, `MLINE`/`ALINE` damage behavior; `ARTILLERY` now has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay. `ALINE` still needs its distinct line-damage implementation before sharing the Attack Ground command;

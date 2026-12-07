@@ -864,6 +864,33 @@ static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
     return result;
 }
 
+/* The high-ground miss. Units\MiscData.txt's ChanceToMiss ("missile chance to miss if target is moving or on high
+ * ground", 0.25 in 1.29.2) is the data; the rest is retail's established behavior: only the high-ground half is
+ * active, the ground is the terrain's cliff level, melee weapons never roll, and a flying unit on either side counts
+ * as level ground. Both places are read when the hit resolves, a missile's on its arrival. */
+static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
+    vec2_t const *from = &attacker->s.origin2, *to = &target->s.origin2;
+    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || S_AttackProfileIsMelee(atk)) return false;
+    if (G_UnitTargetType(attacker) == TARG_AIR || G_UnitTargetType(target) == TARG_AIR) return false;
+    if (CM_GetCliffLevelAtPoint(to->x, to->y) <= CM_GetCliffLevelAtPoint(from->x, from->y)) return false;
+    return (float)(G_Rand() % 10000) / 10000.0f < game.constants.missChance;
+}
+
+/* The misses on the attacker's side of a hit, after the target's Evasion and Drunken Haze: Curse, then the high
+ * ground, each a roll of its own. True cancels the hit. A ranged hit up a cliff always landed before; now a miss
+ * deals nothing, except that an area weapon's shell lands anyway and keeps Misc.MissDamageReduction's share of
+ * *damage. A function of its own because the resolver is at lint's size limit.
+ * TODO: only the unit the shell was aimed at passes here, so the rings around it still take the whole splash. */
+static bool attack_misses(edict_t const *attacker, edict_t const *target, int *damage) {
+    unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
+    float const curse = S_CurseMissChance(attacker);
+    if (curse > 0.0f && (float)(G_Rand() % 100) < curse * 100.0f) return true;
+    if (!attack_high_ground_miss(attacker, target, atk)) return false;
+    if (atk->weapon != WPN_ARTILLERY && atk->weapon != WPN_ALINE && atk->weapon != WPN_MSPLASH) return true;
+    *damage = (int)((float)*damage * game.constants.missFactor);
+    return false;
+}
+
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
     float const initial_health = target ? target->health.value : 0.0f;
@@ -871,8 +898,7 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
      * Such a hit must not produce a second Dark Minion. */
     if (!attacker || !target || M_IsDead(target) ||
         !S_AttackHitAllowed(attacker, target, target)) return;
-    if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker)) return;
-    { float const miss = S_CurseMissChance(attacker); if (miss > 0.0f && (float)(G_Rand() % 100) < miss * 100.0f) return; }
+    if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker) || attack_misses(attacker, target, &damage)) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     damage = S_CriticalStrikeDamage(attacker, damage);
