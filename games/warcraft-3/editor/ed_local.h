@@ -197,7 +197,7 @@ typedef struct {
     edCmdKind_t kind;
     edLayer_t layer;
     uint32_t index;
-    float from[2], to[2]; /* CMD_MOVE: x and y before and after */
+    float from[2], to[2], z[2]; /* CMD_MOVE: x and y before and after, and z (ed_height.c) */
     /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or Scenario's
      * files (ed_props.h); CMD_OBJECTS (ed_object.h); CMD_RESIZE (ed_resize.h); CMD_MISC (ed_misc.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
@@ -386,6 +386,7 @@ void Ed_DialogEnd(bool shown);
 void Ed_Put(float x, float y, float w, float h);
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count);
 bool Ed_PalButton(edButton_t const *b, bool chosen);
+bool Ed_MenuRow(cstring_t label, cstring_t keys, bool can);
 float Ed_TextWidth(cstring_t text);
 cstring_t Ed_Title(edString_t s, char *out, size_t size);
 
