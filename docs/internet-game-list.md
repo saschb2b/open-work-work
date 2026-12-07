@@ -14,9 +14,9 @@ The main menu's Battle.net button (`menu_online`) opens a screen of its own for 
 | Open Games / All Games | Rooms with a free slot only (the default), or full rooms too. The service filters this, so a change is a new search. |
 | Any Map / Maps I Have | Hides games whose map this player lacks or has in another version. Local. |
 | Players, Game, Host, Age | The list's columns. A click on a title sorts by it; a second click reverses it. The sorted title is white with `+` (ascending) or `-`. Ties fall back to the newest room, then its address, so refreshes do not reorder equal rows. |
-| Row colours | Grey: the map is missing. Orange: the map is another version (same path, other CRC). Red player count: the room is full. |
-| Details | The selected game's map preview, suggested players, size, tileset and description from the player's own copy of the map (the W3I, read once per selection), then Game Creator (the host), Game Speed, Players (`3 of 10, 7 open`), Created (`12 min ago`) and Your Map (Yes, Another version, Missing). A missing map says so instead of a description. |
-| Join Game | On only for a game whose map this player has in the host's version and that has a free slot. Double click and Return join too. |
+| Row colours | Blue: the map is not installed and downloads from the host on joining. Orange: no Join for the map: another version is installed (same path, other CRC), or its path is one the download would not store. Red player count: the room is full. These are `Online_CheckMap`'s verdicts ([Maps](architecture/epic-online-services.md#maps)). |
+| Details | The selected game's map preview, suggested players, size, tileset and description from the player's own copy of the map (the W3I, read once per selection), then Game Creator (the host), Game Speed, Players (`3 of 10, 7 open`), Created (`12 min ago`) and Your Map (Yes, Downloads on join, Another version, Cannot download). Without a copy the description says the map downloads on joining, or why it cannot. |
+| Join Game | On for a game with a free slot whose map is installed in the host's version or downloads on joining (`OnlineList_Joinable`, Online_Join's rule). Double click and Return join too. |
 | Refresh | A new search that also reads the listed maps from disk again (a map added while the screen was open). |
 | Status | The label above the list shows the service's state (signing in, searching, no games, an error) until games are listed, then `Games: 5 of 8`. The line under Internet Game Setup always shows the service's status. In the lobby, a guest's status line says how it reaches the host: `Connected to the host (direct connection).` or `(relayed connection)`. |
 
@@ -73,9 +73,12 @@ The search asks the service for the bucket and, unless All Games is chosen, `EOS
 parameters are joined with AND and compare one attribute each, case-sensitively, so they cannot express a search
 over the game's name, the map and the host at once.
 
-Whether the player has each listed map (`onlineGame_t.map`) is decided by the adapter (`Online_MapState`): the file
-at the host's path and its CRC. Each path is read once per visit (`Online_Begin`) or Refresh, not on every
-automatic search, which would read every listed map, megabytes each, every 15 seconds.
+What joining each listed game would do about its map (`onlineGame_t.map`) is decided by the adapter
+(`Online_MapState`) with the join's own rule, `Online_MapVerdict` in `common/online_map.c`, on the file at the
+host's path and its CRC. Each path is read once per visit (`Online_Begin`) or Refresh, not on every automatic
+search, which would read every listed map, megabytes each, every 15 seconds; joining reads it again
+(`Online_CheckMap`). `client/cl_main.c` turns `onlineMap_t` into the menu's `menuGameMap_t`, whose 0 is "not
+checked" for LAN rows.
 
 ## Testing
 
@@ -88,7 +91,7 @@ automatic search, which would read every listed map, megabytes each, every 15 se
 
 The list with canned rooms, without an Epic deployment: an EOS build registers `online_fixture` when
 `OWW_UI_TEST=1` (as `click` and `type`; `tests/online_fixture.inc`). Its rooms use retail TFT maps, so the player's
-install decides which are "same"; one is flipped to another version and two are missing. A separate tree keeps the
+install decides which are "same"; one is flipped to another version and two are not installed (they download on joining). A separate tree keeps the
 debug build as it is:
 
 ```sh

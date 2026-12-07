@@ -212,3 +212,22 @@ TEST(online_service, server_and_client_admit_only_their_lobby_peers) {
     online.lobby[0] = 0; T_NULL(Online_Peer(owner, NS_SERVER));
     memcpy(&online, saved, sizeof(online)); free(saved);
 }
+
+/* Online_Join refuses a guest whose installed copy of the lobby map differs from the host's, and a map path the
+ * download would not store, before it asks EOS for anything (docs/architecture/epic-online-services.md, "Maps"). */
+TEST(online_service, join_refuses_a_different_installed_map_and_an_unsafe_path) {
+    void *saved = malloc(sizeof(online));
+    uint32_t crc = 0;
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
+    T_ASSERT(Online_MapCrc("Maps/Transport.w3m", &crc));
+    online.enabled = online.ready = true; online.num_games = 1;
+    snprintf(online.games[0].game.mapname, sizeof(online.games[0].game.mapname), "Maps/Transport.w3m");
+    online.games[0].game.crc = crc ^ 1;
+    Online_Join(0);
+    T_ASSERT(!online.operation_pending); T_STREQ(online.status, "The installed map differs from the host's map.");
+    snprintf(online.games[0].game.mapname, sizeof(online.games[0].game.mapname), "Scripts\\Absent.w3x");
+    Online_Join(0);
+    T_ASSERT(!online.operation_pending); T_STREQ(online.status, "The host's map cannot be downloaded.");
+    memcpy(&online, saved, sizeof(online)); free(saved);
+}

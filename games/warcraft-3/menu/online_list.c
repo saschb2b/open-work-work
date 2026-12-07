@@ -9,8 +9,8 @@
 
 #include "online_list.h"
 
-#define ONLINE_LIST_GREY "|cff808080"   // a game whose map this player lacks: listed, but Join stays off
-#define ONLINE_LIST_ORANGE "|cffffa040" // the player's copy of the map is another version than the host's
+#define ONLINE_LIST_BLUE "|cff99ccff"   // the map is not installed: joining downloads it from the host
+#define ONLINE_LIST_ORANGE "|cffffa040" // another version is installed, or the map cannot be downloaded: no Join
 #define ONLINE_LIST_RED "|cffff6060"    // a room without a free slot
 #define ONLINE_LIST_WHITE "|cffffffff"  // the column the list is sorted by, in the header
 
@@ -35,7 +35,7 @@ bool OnlineList_Matches(onlineListView_t const *view, menuLanGame_t const *game)
     cstring_t const slash = strrchr(game->mapname, '\\'), file = slash ? slash + 1 : game->mapname;
     char words[sizeof(view->query)];
     if (view->open_only && game->slots && game->players >= game->slots) return false;
-    if (view->have_map && (game->map == MENU_GAME_MAP_MISSING || game->map == MENU_GAME_MAP_DIFFERENT)) return false;
+    if (view->have_map && game->map != MENU_GAME_MAP_SAME && game->map != MENU_GAME_MAP_UNKNOWN) return false;
     snprintf(words, sizeof(words), "%s", view->query);
     for (char *word = strtok(words, " "); word; word = strtok(NULL, " "))
         if (!OnlineList_Contains(game->hostname, word) && !OnlineList_Contains(file, word) &&
@@ -86,13 +86,20 @@ void OnlineList_Age(uint32_t created, uint32_t now, string_t out, size_t size) {
     else snprintf(out, size, "%u d", age / 86400);
 }
 
+/* Whether Join can take this game: its map is installed in the host's version or downloads after joining
+ * (Online_Join's rule), and it has a free slot. */
+bool OnlineList_Joinable(menuLanGame_t const *game) {
+    return (game->map == MENU_GAME_MAP_SAME || game->map == MENU_GAME_MAP_MISSING) && (!game->slots || game->players < game->slots);
+}
+
 /* One row of the list: players, game, host and age, separated by tabs for the list's columns. A game whose map
- * this player lacks is grey, another version orange, and a full room's player count red. The name and host are
- * cut to what their columns show, so the whole row fits uiMapListItem_t.name with every cell's colour. */
+ * downloads on joining is blue, one that cannot be joined for its map orange, and a full room's player count red.
+ * The name and host are cut to what their columns show, so the whole row fits uiMapListItem_t.name with every
+ * cell's colour. */
 void OnlineList_Row(menuLanGame_t const *game, uint32_t now, string_t out, size_t size) {
     char age[16];
-    cstring_t const tint = game->map == MENU_GAME_MAP_MISSING ? ONLINE_LIST_GREY
-                         : game->map == MENU_GAME_MAP_DIFFERENT ? ONLINE_LIST_ORANGE : "";
+    cstring_t const tint = game->map == MENU_GAME_MAP_MISSING ? ONLINE_LIST_BLUE
+                         : game->map == MENU_GAME_MAP_DIFFERENT || game->map == MENU_GAME_MAP_UNSAFE ? ONLINE_LIST_ORANGE : "";
     bool const full = game->slots && game->players >= game->slots;
     OnlineList_Age(game->created, now, age, sizeof(age));
     snprintf(out, size, "%s%u/%u\t%s%.48s\t%s%.20s\t%s%s", full ? ONLINE_LIST_RED : tint, game->players, game->slots, tint,

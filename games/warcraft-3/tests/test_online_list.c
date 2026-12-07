@@ -124,7 +124,7 @@ TEST(online_list, row_cells_say_players_game_host_age_and_map_state) {
     OnlineList_Row(&g, ONLINE_TEST_NOW, row, sizeof(row));
     T_STREQ(row, "|cffff60604/4\tTwisted Meadows\tGrubby\tnew"); /* full: the count is red */
     OnlineList_Row(&online_test_games[1], ONLINE_TEST_NOW, row, sizeof(row));
-    T_STREQ(row, "|cff8080803/10\t|cff808080DotA Allstars (FFA)\t|cff808080moon\t|cff80808010 min");
+    T_STREQ(row, "|cff99ccff3/10\t|cff99ccffDotA Allstars (FFA)\t|cff99ccffmoon\t|cff99ccff10 min"); /* downloads */
     memset(g.hostname, 'N', sizeof(g.hostname) - 1);
     memset(g.host, 'H', sizeof(g.host) - 1);
     g.map = MENU_GAME_MAP_DIFFERENT;
@@ -144,4 +144,24 @@ TEST(online_list, header_marks_the_sorted_column_and_its_direction) {
     view = (onlineListView_t){ .sort = ONLINE_SORT_PLAYERS, .descending = true };
     OnlineList_Header(&view, header, sizeof(header));
     T_STREQ(header, "|cffffffffPlayers -\tGame\tHost\tAge");
+}
+
+/* Join takes a game whose map is installed in the host's version or downloads after joining (Online_Join's rule),
+ * with a free slot; another version, a map that cannot download and a full room keep it off. */
+TEST(online_list, join_takes_installed_and_downloadable_maps_with_a_free_slot) {
+    menuLanGame_t g = { .players = 1, .slots = 2, .map = MENU_GAME_MAP_SAME };
+    T_ASSERT(OnlineList_Joinable(&g));
+    g.map = MENU_GAME_MAP_MISSING;
+    T_ASSERT(OnlineList_Joinable(&g));
+    g.map = MENU_GAME_MAP_DIFFERENT;
+    T_ASSERT(!OnlineList_Joinable(&g));
+    g.map = MENU_GAME_MAP_UNSAFE;
+    T_ASSERT(!OnlineList_Joinable(&g));
+    g.map = MENU_GAME_MAP_SAME, g.players = 2;
+    T_ASSERT(!OnlineList_Joinable(&g));
+    onlineListView_t view = { .have_map = true };
+    g.players = 1, g.map = MENU_GAME_MAP_UNSAFE;
+    T_ASSERT(!OnlineList_Matches(&view, &g)); /* Maps I Have shows only the host's version */
+    g.map = MENU_GAME_MAP_SAME;
+    T_ASSERT(OnlineList_Matches(&view, &g));
 }

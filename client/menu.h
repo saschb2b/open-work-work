@@ -49,12 +49,13 @@ typedef struct {
     uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
 } menuLanGame_t;
 
-/* Whether this player's copy of a listed game's map is the host's (onlineMap_t in common/online.h, same values). */
+/* What joining a listed game does about its map (onlineMap_t in common/online.h, copied by client/cl_main.c). */
 typedef enum {
-    MENU_GAME_MAP_UNKNOWN,
-    MENU_GAME_MAP_MISSING,
-    MENU_GAME_MAP_DIFFERENT,
+    MENU_GAME_MAP_UNKNOWN,   /* not checked: LAN rows */
+    MENU_GAME_MAP_MISSING,   /* not installed: it downloads from the host after joining */
+    MENU_GAME_MAP_DIFFERENT, /* another version is installed: joining is refused */
     MENU_GAME_MAP_SAME,
+    MENU_GAME_MAP_UNSAFE,    /* not installed, at a path the download would not store: joining is refused */
 } menuGameMap_t;
 
 /* One map of the map browser's list (client/cl_mapsite.c, docs/map-browser.md): the site's row, its own page once

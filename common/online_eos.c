@@ -5,7 +5,6 @@
 #include "online_packet.h"
 #include <stdlib.h>
 #include <time.h>
-#include <zlib.h>
 #include <eos_sdk.h>
 #include <eos_lobby.h>
 #include <eos_p2p.h>
@@ -465,18 +464,9 @@ static bool Online_ReadAttribute(EOS_HLobbyDetails details, onlineAttribute_t co
     return valid || !row->required;
 }
 
-/* The CRC of the map file at a lobby's path, as joining and hosting compare it. The caller says what failed. */
-static bool Online_MapCRC(cstring_t map, uint32_t *crc) {
-    void *bytes = NULL; int size = FS_ReadFileQ3(map, &bytes);
-    if (size <= 0 || !bytes) {
-        if (bytes) FS_FreeFile(bytes);
-        fprintf(stderr, "EOS cannot read map '%s'\n", map); return false;
-    }
-    *crc = (uint32_t)crc32(0, bytes, (uInt)size); FS_FreeFile(bytes); return true;
-}
-
-/* Whether this player has the listed game's map. Each path is read once per visit (Online_Begin) or rescan
- * (Online_Refresh): the automatic refresh would otherwise read every listed map, megabytes each, every time. */
+/* What Online_Join will do about the listed game's map (Online_CheckMap's verdict), for the game list. Each path is
+ * read once per visit (Online_Begin) or rescan (Online_Refresh): the automatic refresh would otherwise read every
+ * listed map, megabytes each, every time. Joining reads the map again (Online_CheckMap). */
 static onlineMap_t Online_MapState(cstring_t map, uint32_t crc) {
     onlineMapCRC_t *entry = NULL;
     for (uint32_t i = 0; i < online.num_crcs && !entry; i++)
@@ -486,9 +476,9 @@ static onlineMap_t Online_MapState(cstring_t map, uint32_t crc) {
         if (online.num_crcs >= ONLINE_MAX_GAMES) online.num_crcs = 0;
         entry = &online.crcs[online.num_crcs++];
         snprintf(entry->path, sizeof(entry->path), "%s", map);
-        entry->present = FS_FileExists(map) && Online_MapCRC(map, &entry->crc);
+        entry->present = Online_MapCrc(map, &entry->crc);
     }
-    return !entry->present ? ONLINE_MAP_MISSING : entry->crc == crc ? ONLINE_MAP_SAME : ONLINE_MAP_DIFFERENT;
+    return Online_MapVerdict(map, entry->present, entry->crc, crc);
 }
 
 static void EOS_CALL Online_Found(EOS_LobbySearch_FindCallbackInfo const *info) {
@@ -573,18 +563,18 @@ static void EOS_CALL Online_Joined(EOS_Lobby_JoinLobbyCallbackInfo const *info) 
 }
 
 void Online_Join(uint32_t index) {
-    /* a room without a lobby handle (online_fixture's) cannot be joined */
-    if (!online.ready || online.operation_pending || online.leave_pending || online.lobby[0] || index >= online.num_games ||
-        !online.games[index].details) return;
-    onlineResult_t *game = &online.games[index]; uint32_t crc;
-    if (!Online_MapCRC(game->game.mapname, &crc)) {
-        snprintf(online.status, sizeof(online.status), "You do not have this game's map (%s).", game->game.mapname);
-        return;
+    if (!online.ready || online.operation_pending || online.leave_pending || online.lobby[0] || index >= online.num_games) return;
+    onlineResult_t *game = &online.games[index];
+    /* A guest without the map joins and downloads it from the host (cl_mapxfer.c), as on LAN; the host's Start waits
+     * for its "mapready". A missing map used to refuse the join ("The game map is not installed."). */
+    onlineMap_t const map = Online_CheckMap(game->game.mapname, game->game.crc);
+    if (map == ONLINE_MAP_DIFFERENT || map == ONLINE_MAP_UNSAFE) {
+        snprintf(online.status, sizeof(online.status), map == ONLINE_MAP_DIFFERENT ?
+                 "The installed map differs from the host's map." : "The host's map cannot be downloaded.");
+        fprintf(stderr, "EOS %s (%s)\n", online.status, game->game.mapname); return;
     }
-    if (crc != game->game.crc) {
-        snprintf(online.status, sizeof(online.status), "The installed map differs from the host's map.");
-        fprintf(stderr, "%s\n", online.status); return;
-    }
+    if (!game->details) return; /* online_fixture's rooms have no lobby handle to join */
+    if (map == ONLINE_MAP_MISSING) fprintf(stderr, "EOS joining without %s; it downloads from the host\n", game->game.mapname);
     EOS_LobbyDetails_Info *info = NULL;
     EOS_LobbyDetails_CopyInfoOptions copy = { .ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST };
     if (!Online_Result("read host", EOS_LobbyDetails_CopyInfo(game->details, &copy, &info))) return;
@@ -663,9 +653,10 @@ void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots
     if (!online.hosting) {
         uint32_t crc;
         if (online.lobby[0]) return;
-        if (!Online_MapCRC(map, &crc)) {
+        /* the lobby's "crc", read as the guest's check and mapready read it */
+        if (!Online_MapCrc(map, &crc)) {
             snprintf(online.status, sizeof(online.status), "The game map is not installed.");
-            online.update_retry = 5000; return;
+            fprintf(stderr, "EOS cannot read map '%s'\n", map); online.update_retry = 5000; return;
         }
         online.hosting = true; online.admission_closed = false;
         online.hosted = (onlineGame_t){ .crc = crc }; /* a new room: its creation time comes with Online_Created */

@@ -32,6 +32,7 @@ typedef struct {
 bool OnlineList_Matches(onlineListView_t const *view, menuLanGame_t const *game);
 uint32_t OnlineList_Order(onlineListView_t const *view, menuLanGame_t const *games, uint32_t count, uint32_t *order);
 void OnlineList_Age(uint32_t created, uint32_t now, string_t out, size_t size);
+bool OnlineList_Joinable(menuLanGame_t const *game);
 void OnlineList_Row(menuLanGame_t const *game, uint32_t now, string_t out, size_t size);
 void OnlineList_Header(onlineListView_t const *view, string_t out, size_t size);
 

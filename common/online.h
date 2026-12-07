@@ -1,14 +1,14 @@
 #ifndef BZ_ONLINE_H
 #define BZ_ONLINE_H
 
-/* Whether this player's copy of a listed game's map is the host's: same path and CRC. Mirrors menuGameMap_t
- * (client/menu.h), which the browser reads. */
-typedef enum {
-    ONLINE_MAP_UNKNOWN,   /* not checked (LAN rows; an Internet row before its search finished) */
-    ONLINE_MAP_MISSING,   /* no file at the host's path */
-    ONLINE_MAP_DIFFERENT, /* a file there, with another CRC: joining is refused */
-    ONLINE_MAP_SAME,
-} onlineMap_t;
+/* A guest's installed copy of an Internet lobby's map (common/online_map.c), decided by Online_Join before it joins:
+ * the same CRC plays; a missing (or unreadable) map downloads from the host after joining, as on LAN; a different
+ * copy, or a path the map transfer would not store (FS_UserMapPathValid), is refused. The game list shows it for
+ * every listed game (onlineGame_t.map, menuGameMap_t). */
+typedef enum { ONLINE_MAP_SAME, ONLINE_MAP_MISSING, ONLINE_MAP_DIFFERENT, ONLINE_MAP_UNSAFE } onlineMap_t;
+bool Online_MapCrc(cstring_t path, uint32_t *crc);
+onlineMap_t Online_CheckMap(cstring_t path, uint32_t host_crc);
+onlineMap_t Online_MapVerdict(cstring_t path, bool read, uint32_t crc, uint32_t host_crc);
 
 /* One advertised Internet game, read from its lobby's attributes (online_attributes) by the adapter and copied to
  * the menu's menuLanGame_t by client/cl_main.c. hostname is the game's name, which the host's server sets to the

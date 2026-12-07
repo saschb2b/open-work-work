@@ -254,7 +254,7 @@ static uiMapListItem_t const *OnlineBrowser_Map(menuLanGame_t const *g) {
         ob.map_state = g->map;
         memset(&ob.map, 0, sizeof(ob.map));
         snprintf(ob.map.path, sizeof(ob.map.path), "%s", g->mapname);
-        ob.have_map = g->map != MENU_GAME_MAP_MISSING && LAN_ParseMapInfo(&ob.map);
+        ob.have_map = (g->map == MENU_GAME_MAP_SAME || g->map == MENU_GAME_MAP_DIFFERENT) && LAN_ParseMapInfo(&ob.map);
         ob.preview[0] = '\0';
         if (ob.have_map) UI_FindMapPreviewTexture(ob.map.path, ob.preview, sizeof(ob.preview));
     }
@@ -282,14 +282,16 @@ static void OnlineBrowser_ShowGame(void) {
     OnlineBrowser_Text(ob.pane.SuggestedPlayersValue, "%s", map ? map->suggestedPlayers : g ? "?" : "");
     OnlineBrowser_Text(ob.pane.MapSizeValue, "%s", map ? map->mapSize : g ? "?" : "");
     OnlineBrowser_Text(ob.pane.MapTilesetValue, "%s", map ? map->tileset : g ? "?" : "");
-    OnlineBrowser_Text(ob.desc, "%s", map ? map->description : !g ? "" :
-                       "You do not have this map. Put it in your Maps folder to join this game.");
+    OnlineBrowser_Text(ob.desc, "%s", map ? map->description : !g ? "" : g->map == MENU_GAME_MAP_UNSAFE ?
+                       "This game's map cannot be downloaded: its path is outside the Maps folder." :
+                       "You do not have this map. It downloads from the host when you join.");
     OnlineBrowser_Text(ob.f.GameCreatorValue, "%s", g ? (g->host[0] ? g->host : "?") : "");
     OnlineBrowser_Text(ob.f.GameSpeedValue, "%s", g ? UI_GetString(g->speed == 0 ? "SLOW" : g->speed == 1 ? "NORMAL" : "FAST") : "");
     OnlineBrowser_Text(ob.value[0], "%s", players);
     OnlineBrowser_Text(ob.value[1], "%s", created);
     OnlineBrowser_Text(ob.value[2], "%s", !g ? "" : g->map == MENU_GAME_MAP_SAME ? OB_GREEN "Yes|r" :
-                       g->map == MENU_GAME_MAP_DIFFERENT ? "|cffffa040Another version|r" : "|cff808080Missing|r");
+                       g->map == MENU_GAME_MAP_DIFFERENT ? "|cffffa040Another version|r" :
+                       g->map == MENU_GAME_MAP_UNSAFE ? "|cffffa040Cannot download|r" : "|cff99ccffDownloads on join|r");
 }
 
 /* The service's rows through the player's search, filters and sort into the list, keeping the selected game
@@ -340,7 +342,7 @@ static void OnlineBrowser_UpdateControls(void) {
     else if (ob.list.count == ob.num_games) OnlineBrowser_Text(ob.f.GameListLabel, "Games: %u", ob.num_games);
     else OnlineBrowser_Text(ob.f.GameListLabel, "Games: %u of %u", ob.list.count, ob.num_games);
     OnlineBrowser_Text(ob.f.CustomCreateInfo, "%s", status);
-    UI_SetEnabled(ob.f.JoinButton, online && g && g->map == MENU_GAME_MAP_SAME && (!g->slots || g->players < g->slots));
+    UI_SetEnabled(ob.f.JoinButton, online && g && OnlineList_Joinable(g));
     UI_SetEnabled(ob.f.CreateButton, online);
     UI_SetEnabled(ob.f.LoadButton, online);
 }
@@ -439,7 +441,8 @@ void OnlineBrowser_SetMaps(uint32_t index) {
 void OnlineBrowser_RefreshNow(void) { OnlineBrowser_Search(true); }
 
 /* Join the selected game: the name first, as the host's lobby shows it. Join stays off for a game this player
- * cannot join (its map missing or another version, or the room full); the service refuses those too. */
+ * cannot join (OnlineList_Joinable: another version of its map, a map that cannot download, a full room); the
+ * service refuses those too. A missing map downloads from the host after joining. */
 void OnlineBrowser_Join(void) {
     menuLanGame_t const *g = OnlineBrowser_Selected();
     if (!g || !OnlineBrowser_Online()) return;

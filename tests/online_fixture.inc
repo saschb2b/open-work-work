@@ -43,7 +43,7 @@ void Online_Fixture_f(void) {
         snprintf(game->hostname, sizeof(game->hostname), "%s", room->name);
         snprintf(game->mapname, sizeof(game->mapname), "%s", room->map);
         snprintf(game->host, sizeof(game->host), "%s", room->host);
-        if (FS_FileExists(room->map)) Online_MapCRC(room->map, &crc);
+        Online_MapCrc(room->map, &crc); /* a room whose map is not installed keeps 0: it lists as missing */
         game->crc = room->same ? crc : crc ^ 1;
         game->map = Online_MapState(game->mapname, game->crc);
     }

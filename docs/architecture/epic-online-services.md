@@ -334,9 +334,11 @@ are disabled.
 
 A host first creates an unadvertised lobby, then publishes map path/CRC,
 name, speed, human slot capacity, its player's name and the lobby's creation
-time ([the attribute table](../internet-game-list.md#what-each-lobby-publishes)). Search uses game module, engine protocol
-and edition as the EOS bucket. Joining requires byte-identical installed map
-content. There is no map or retail archive download. Hosting rejects map paths
+time ([the attribute table](../internet-game-list.md#what-each-lobby-publishes)).
+Search uses game module, engine protocol and edition as the EOS bucket. A guest
+without the map joins and downloads it from the host; a guest whose installed
+copy differs is refused ([Maps](#maps)). There is no retail archive download.
+Hosting rejects map paths
 that exceed the browser's 80-byte map field with a diagnostic. The Start button
 waits for publication; launching makes the lobby private, and the engine rejects
 new EOS clients after the map transition even while the service update is pending.
@@ -385,6 +387,57 @@ Departure callbacks retain any failure across the pending cleanup batch. An
 `EOS_NotFound` departure is logged as an already-absent lobby, which can happen
 when closure and local leave race; other failures remain errors. The live
 acceptance command waits for departure callbacks and rejects failed cleanup.
+
+## Maps
+
+An Internet game handles a missing map as a LAN game does
+([LAN map transfer](network.md#lan-map-transfer-protocol-27)): the guest joins,
+downloads the map from the host, and the host's Start waits until every player
+has confirmed it.
+
+1. **Join check.** `Online_Join` calls `Online_CheckMap` (`common/online_map.c`,
+   SDK-free) with the lobby's `map` and `crc` attributes. The guest's own copy
+   with the host's CRC plays (`ONLINE_MAP_SAME`). A missing or unreadable map
+   joins and downloads (`ONLINE_MAP_MISSING`). An installed copy with another
+   CRC is refused with "The installed map differs from the host's map."
+   (`ONLINE_MAP_DIFFERENT`), and a path `FS_UserMapPathValid` would not store
+   is refused with "The host's map cannot be downloaded." (`ONLINE_MAP_UNSAFE`).
+   Until December 2026 every guest without the map was refused ("The game map
+   is not installed."). The CRC on both sides is `Online_MapCrc`, which reads
+   the map in pieces through `FS_CrcStream`, the same CRC `mapready` carries.
+2. **Transfer.** After sign-on, `CL_MapTransferLobby` asks with the connectionless
+   `getmap` and the host answers with `mapdata`, both carried by `Online_Send`
+   like every other engine datagram. The host and the guest take their pacing
+   from the guest's address type (`NET_MapXferPace` in `common/net.h`): over
+   `NA_EOS` each piece is `BZ_MAPXFER_CHUNK_EOS` (1132) bytes, so the datagram
+   (4-byte out-of-band marker, 22-byte header, piece) is 1158 bytes and fits one
+   1170-byte P2P packet after `online_packet.c`'s 12-byte header (a static assert
+   in `online_map.c` holds it). LAN's 1200-byte pieces took two P2P packets each.
+   A request asks for `BZ_MAPXFER_WINDOW_EOS` (128 pieces, about 142 KiB) where
+   UDP asks for 32 pieces, and the guest asks again only after
+   `BZ_MAPXFER_RETRY_EOS` (3 s) without a new piece where UDP waits 250 ms:
+   P2P packets are reliable and ordered, so a quiet link is a slow relay, not a
+   loss, and each re-ask makes the host queue the window a second time.
+3. **Progress and Start.** The guest reports `mapprogress` and the host announces
+   it in the lobby chat in 25% steps; `mapready` is checked against the host's
+   CRC. `SV_LobbyMapsReady` and `sv_lobby_waiting` count every non-loopback
+   client, so an Internet guest without the map keeps Start disabled.
+
+Map data shares P2P channel 1 with the host's lobby messages, which are queued
+behind at most one window. The protocol and the `getmap`/`mapdata` layout did not
+change; both sides must use the same pacing, which builds of one protocol do.
+Throughput over a relay has not been measured: one window per round trip gives
+about 1.4 MB/s at a 100 ms round trip, if the relay carries that much.
+
+Tests: `server_net.eos_map_transfer_sends_the_map_one_p2p_packet_per_piece`
+(`make test-server-net`) runs host and guest in one process with `NA_EOS`
+addresses, carries every datagram through `Online_WriteFragment` and
+`Online_ReadFragment`, and checks one P2P packet per datagram, one request per
+window, the copy byte for byte, the host taking `mapready`, and Start waiting for
+it. `online_map.a_guest_downloads_a_missing_map_and_refuses_a_different_copy`
+(`make test-core`) covers the four join outcomes, and
+`online_service.join_refuses_a_different_installed_map_and_an_unsafe_path`
+(`make EOS=1 test-eos-service`) drives the real `Online_Join` to both refusals.
 
 ## Credentials and open source
 
