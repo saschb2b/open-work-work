@@ -86,7 +86,8 @@ its actual Player 1 death event when the Soul Gem was not used.
 
 The finish event is published after the Hero is alive and positioned. An active
 revival exposes the existing command-card Cancel action; cancellation refunds
-the exact gold/lumber charged, clears `reviving`, and leaves the Hero awaiting
+`Misc.ReviveRefundRate` (1.0 in 1.29.2, so all of it) of the gold/lumber charged, rounded down per resource
+([Cancel refund rates](building-construction.md#cancel-refund-rates)), clears `reviving`, and leaves the Hero awaiting
 revival. Destroying a producer cancels/refunds all Hero revivals in its mixed
 production chain and then cancels ordinary trainees. Removing a queued Hero,
 scripted revival, and ownership transfer detach it through the same cancellation
@@ -103,7 +104,7 @@ building the shop card serves that carries `Aawa` offers it.
 | --- | --- | --- |
 | Command button | `revive:<entity>`, the Hero's `Revivetip` | `awaken:<entity>`, the Hero's `Awakentip` |
 | Price factors | `ReviveBaseFactor`, `ReviveLevelFactor`, `ReviveBaseLumberFactor`, `ReviveLumberLevelFactor`, `ReviveMaxFactor` | `AwakenBaseFactor`, `AwakenLevelFactor`, `AwakenBaseLumberFactor`, `AwakenLumberLevelFactor`, `AwakenMaxFactor` |
-| Price caps | none read (see Remaining gaps) | `HeroMaxAwakenCostGold`, `HeroMaxAwakenCostLumber` |
+| Price caps | `HeroMaxReviveCostGold`, `HeroMaxReviveCostLumber`, `HeroMaxReviveTime` | `HeroMaxAwakenCostGold`, `HeroMaxAwakenCostLumber` |
 | Time | `ReviveTimeFactor`, `ReviveMaxTimeFactor` | none: alive in the same frame |
 | Returning life and mana | `HeroReviveLifeFactor`, `HeroReviveManaFactor`, `HeroReviveManaStart` | `HeroAwakenLifeFactor`, `HeroAwakenManaFactor`, `HeroAwakenManaStart` |
 
@@ -116,6 +117,19 @@ asks `425 * 0.8 = 340` gold and no lumber. A missing Awaken key is logged (`Hero
 the Hero is not offered. `G_ReviveHeroAs(hero, x, y, kind)` restores the same edict as `G_ReviveHero` with the
 life and mana keys of its kind: 1.29.2's `HeroAwakenLifeFactor=0.5`, `HeroAwakenManaStart=0` and
 `HeroAwakenManaFactor=0.0` give half life and no mana.
+
+The Altar's price and time are then held at its absolute caps, "// Max revival cost of a hero" in
+`Units\MiscGame.txt` (World Editor: "Hero Maximum Revive Cost - Gold / Lumber / Time"): `HeroMaxReviveCostGold=700`,
+`HeroMaxReviveCostLumber=0`, `HeroMaxReviveTime=150` seconds. No stock Hero reaches them (a level 10 Paladin costs
+552 gold and takes 110 seconds), but a map's dearer or slower Hero does: one of 900 gold and 100 seconds at level 10
+is charged 700 instead of 1170 and revives in 150 seconds instead of 200. Unlike the Awaken caps, data without these
+keys gets the 1.29.2 values (`HeroReviveCap`), not an unpriced Hero. Choices the data does not settle:
+
+- **The lumber cap is literal**, as the Awaken caps are: 1.29.2's 0 holds a revival's lumber at none, which its zero
+  lumber factors give anyway. A map that raises `ReviveBaseLumberFactor` must raise `HeroMaxReviveCostLumber` too.
+- **The time cap applies before the owner's handicap** (`SetPlayerHandicapReviveTime`), as `ReviveMaxTimeFactor` does.
+
+Tests: `wc3_refund_rates.*` (`t_refund_rates.c`).
 
 `G_GetAwakenButtons` adds one button per offered Hero to the shop card, after the merchandise
 (`G_GetShopButtons`); the client's `button awaken:<entity>` reaches `G_AwakenHero` before the control gate in
@@ -134,7 +148,8 @@ Choices the data does not settle:
   (`G_FindUnitShopPatron`). Without one the button is greyed with "No eligible purchaser is nearby." Whether retail
   asks for one is not in the data; the Tavern's whole card is a neutral-building card, so it follows the card's rule.
 - **A Hero an Altar is reviving is not offered.** Queueing at an Altar already takes the Hero off every other
-  Altar's card; the Tavern follows that rule. Cancel the Altar's revival (full refund) to awaken instead.
+  Altar's card; the Tavern follows that rule. Cancel the Altar's revival (a full refund at the stock
+  `ReviveRefundRate`) to awaken instead.
 - **Events:** `EVENT_PLAYER_HERO_REVIVE_START` and `..._FINISH` (and the unit forms) are both published, the
   Tavern as source, with the Hero already alive, so a script that counts revivals in progress stays balanced. No
   sale event is published: no unit is sold.
@@ -161,6 +176,3 @@ counts the scripts read.
 - `gameCommandButton_t` has no cost fields: the tooltip's gold and lumber are formatted from the button's command
   (`G_HeroReturnCommandCost`), as for every other command button.
 - Altar Rally is applied after revive-finish events through the shared producer `G_ApplyRallyOrder`; see [rally-points.md](rally-points.md).
-- The Altar's absolute caps `HeroMaxReviveCostGold=700`, `HeroMaxReviveCostLumber=0` and `HeroMaxReviveTime=150`
-  (`Units\MiscGame.txt`) are not read. No stock Hero reaches them (a level 10 Paladin costs 552 gold and takes 110
-  seconds), so only a map with dearer or slower Heroes differs.

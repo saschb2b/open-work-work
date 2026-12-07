@@ -4030,6 +4030,7 @@ bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id);
 bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id);
 bool G_CancelBuildingUpgrade(edict_t *building);
 void G_StopBuildingUpgrade(edict_t *building, bool refund);
+int32_t G_CancelRefund(cstring_t key, double stock, int32_t paid); /* paid * Misc rate key (stock if absent), rounded down */
 void G_RunBuildingUpgradeFrame(edict_t *building);
 void G_UpdateBuildingUpgradeAnimation(edict_t *building);
 void G_ApplyPlayerUpgradesToUnit(edict_t *unit);

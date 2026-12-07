@@ -62,7 +62,7 @@ UnitProfile.Trains
 ```
 
 Only the queue head owns a food reservation; later linked queue entries remain unreserved until they advance. See [Warcraft III Food, Supply, And Upkeep](food-and-upkeep.md) for the food ownership and upkeep lifecycle.
-Queue insertion reserves food immediately when the new item is the head. A later head that cannot reserve food remains paid and queued, reports the shortage once, and retries without progress. Queue icons issue `canceltrain <slot>`; cancellation refunds that item's gold/lumber and releases only a reservation actually owned by that hidden queue edict.
+Queue insertion reserves food immediately when the new item is the head. A later head that cannot reserve food remains paid and queued, reports the shortage once, and retries without progress. Queue icons issue `canceltrain <slot>`; cancellation refunds `Misc.TrainRefundRate` of a unit's gold/lumber (`ResearchRefundRate` of a research's) and releases only a reservation actually owned by that hidden queue edict. See [Cancel refund rates](#cancel-refund-rates).
 
 ## In-place structure upgrades (`uupt`)
 
@@ -102,9 +102,23 @@ The upgrade state is owned by the **existing building edict**, not a hidden trai
 
 While upgrading, the command card exposes only `CmdCancelBuild`, ordinary target/point/immediate orders and idle auto-acquisition are rejected, and the normal build-queue panel shows the target icon with the `UPGRADING` progress label. The source structure remains attackable and retains its current health rather than receiving construction health gain. The source footprint remains authoritative until completion.
 
-Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds `Misc.UpgradeRefundRate` of the gold and of the lumber charged (`G_UpgradeCancelRefund`). 1.29.2's `Units\MiscGame.txt` sets `UpgradeRefundRate=0.75 // for a cancelled structure upgrade`, so cancelling Town Hall -> Keep (320 gold, 210 lumber) returns 240 and 157; a map's `war3mapMisc.txt` overrides the key, and data without it gets 0.75. Each resource is rounded down, as the construction refund is; retail's rounding of a fractional refund (157.5 here) is not measured. `UpgradeDamageRefundPenalty=0` in the same file says damage to the building does not lower this refund, which is what the engine does; the key is not read. Ownership transfer first cancels the upgrade with the same refund while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. Tests: `wc3_upgrade_refund.*` (`t_upgrade_refund.c`). This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
+Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds `Misc.UpgradeRefundRate` of the gold and of the lumber charged (`G_UpgradeCancelRefund`, through `G_CancelRefund`; see [Cancel refund rates](#cancel-refund-rates)). 1.29.2's `Units\MiscGame.txt` sets `UpgradeRefundRate=0.75 // for a cancelled structure upgrade`, so cancelling Town Hall -> Keep (320 gold, 210 lumber) returns 240 and 157; a map's `war3mapMisc.txt` overrides the key, and data without it gets 0.75. Each resource is rounded down, as the construction refund is; retail's rounding of a fractional refund (157.5 here) is not measured. `UpgradeDamageRefundPenalty=0` in the same file says damage to the building does not lower this refund, which is what the engine does; the key is not read. Ownership transfer first cancels the upgrade with the same refund while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. Tests: `wc3_upgrade_refund.*` (`t_upgrade_refund.c`). This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
 
-The other refund rates of that file are not read either and match what the engine hardcodes for stock data: `ConstructionRefundRate=0.75` (`WC3_BUILD_CANCEL_REFUND_PERCENT`), and `TrainRefundRate`, `ResearchRefundRate` and `ReviveRefundRate` at 1.0 (`skills/s_train.c` returns the whole charge). A map that overrides one of those four is not honored yet.
+### Cancel refund rates
+
+Every player cancel refunds through one function, `G_CancelRefund(key, stock, paid)` in `g_building.c`: the Misc rate named by `key` times what was charged, rounded down per resource (a 0.0001 epsilon keeps a decimal rate such as 0.29 from losing one resource to binary rounding). A map's `war3mapMisc.txt` lands in the same `[Misc]` table, so it overrides each key; data without the key gets the stock rate (`BZ_HARDCODED_DATA_FALLBACK`). The keys are 1.29.2's `Units\MiscGame.txt` "// refund rates" block; their World Editor labels are `WESTRING_MISCVAL_RR*`, "Cancel Refund Factor - ...":
+
+| Key | 1.29.2 | Comment in the file | Applied in |
+| --- | --- | --- | --- |
+| `ConstructionRefundRate` | 0.75 | for cancelled construction | `G_CancelStructureConstruction` |
+| `TrainRefundRate` | 1.0 | currently applied regardless of location in queue | `RefundTrainingCost` (`skills/s_train.c`), every queue slot |
+| `ResearchRefundRate` | 1.0 | for cancelled research of spells or unit improvements | `RefundResearchCost` |
+| `ReviveRefundRate` | 1.0 | for cancelled hero revival | `RefundHeroRevive` |
+| `UpgradeRefundRate` | 0.75 | for a cancelled structure upgrade | `G_StopBuildingUpgrade` |
+
+A hero bought with a hero token gives the token back, not a share of it. Before these were read, the engine used constants equal to the stock rates, so only a map that changes one played differently. Tests: `wc3_refund_rates.*` (`t_refund_rates.c`).
+
+`ConstructionDamageRefundPenalty=1` is not modeled: it is a `bool` (`Units\MiscMetaData.slk`) labelled "Gameplay - Construction Damage Refund Penalty", with no comment in `MiscGame.txt` and no neighbouring key that gives the penalty's size, so the data does not say by how much a damaged site refunds less. A damaged building under construction refunds as an undamaged one until retail is observed.
 
 Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to same-family building->building morphs. Cross-family unit<->building transforms remain rejected. For buildings the helper releases the old pathing texture, binds and spawns the target unit data on the same edict, preserves health/mana ratios and temporary combat modifiers, reapplies food, links the entity, and rebuilds static obstacles so the target footprint becomes authoritative. After the transform, mobile units overlapped by the new footprint are moved to distinct legal exits in entity order, using the same sequential placement policy as construction start/completion. Selection/JASS references keep the same edict identity; no destroy-and-respawn substitution is used.
 
@@ -352,7 +366,7 @@ The authoritative lifecycle is:
 validate live controlled construction
     -> publish EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL
     -> publish EVENT_UNIT_CONSTRUCT_CANCEL
-    -> refund 75% of the recorded base gold/lumber payment
+    -> refund Misc.ConstructionRefundRate (0.75) of the recorded base gold/lumber payment
     -> unit_die()
        -> release Human Repair/power-build workers or the race-owned construction worker
        -> clear construction/self-linked queue state
@@ -362,7 +376,7 @@ validate live controlled construction
        -> rebake static pathing without the dead building footprint
 ```
 
-The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()` so integer-rounding parity can be refined independently if retail observation shows a different edge case.
+The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()`, which reads `ConstructionRefundRate` through `G_CancelRefund` ([Cancel refund rates](#cancel-refund-rates)).
 
 `G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.
 
@@ -473,7 +487,7 @@ Construction and Repair now share the behavior described above. The following cl
 - training still uses the legacy `player_pay()` gold/lumber payment path, while food reservation is owned by the active queue edict; queued unit icons can now cancel/refund their exact hidden queue edict, and producer death/removal cancels/refunds all queued unit entries;
 - the client does not yet draw a per-cell green/red pathing splat or mirror live-unit obstruction into that splat;
 - placement supports the currently decoded walk/build/blight flags, not every Warcraft compound placement type; unsupported tokens are reported to `stderr` instead of being silently discarded;
-- spawned construction cancellation records the base payment for each implemented race strategy and has the base 75% gold/lumber refund, worker release/consumption teardown, cancel/death events, command/UI wiring, and footprint teardown; retail damage-adjusted cancellation refund behavior is not yet modeled because the exact damage/repair interaction still needs observation;
+- spawned construction cancellation records the base payment for each implemented race strategy and has the `ConstructionRefundRate` (75%) gold/lumber refund, worker release/consumption teardown, cancel/death events, command/UI wiring, and footprint teardown; retail damage-adjusted cancellation refund behavior (`ConstructionDamageRefundPenalty`) is not yet modeled because the data gives no formula and the exact damage/repair interaction still needs observation;
 - Orc worker-inside, Night Elf worker/Ancient consumption, and Undead summon/release construction strategies are implemented; Haunted/Entangled Mine overlays, authoritative Blight placement, Blight presentation/client sync, Wisp direct lumber harvesting, and Moon Well automatic/night presentation behavior are implemented, while full Ancient Root/Uproot remains tracked in [Race Mechanics](race-mechanics.md) and [Blight](blight.md);
 - `IssueBuildOrder` (by UnitUI name), `IssueBuildOrderById` and building rawcodes passed to the numeric point-order natives reuse `G_IssueBuildOrder()`; canonical movement/spell numeric IDs continue through the existing order table;
 - Repair implements the stock high-confidence `structure` / `mechanical`, ground/air, Friend, Ancient/Non-Ancient subset, but complete generic target-mask semantics and destructible Repair remain; destructibles need their own repair-time/cost data path rather than being treated as `UnitBalance` targets;
