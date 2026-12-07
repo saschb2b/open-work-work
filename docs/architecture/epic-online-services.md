@@ -140,19 +140,21 @@ owner's Epic or GitHub account. Steps 1 to 4 were done on 2026-12-07.
    `sha256sum EOS-SDK-58105819-Release-v1.19.2.1.zip` must print
    `56a3bd80...b582fb` (the full hash is below). If the portal no longer offers
    that version, an [SDK upgrade](#sdk-upgrades) comes first.
-6. Create a private repository, e.g. `saschb2b/open-work-work-eos-sdk`, with
-   one zip at its root. The official zip works as it is if it is under GitHub's
-   100 MB file limit. Otherwise commit the compact archive and pin its hash in
-   `SDK_RELEASE_SHA256` of `prepare_release.py` through a pull request (the
-   pinned value is upstream's archive, which this fork cannot read):
+6. Create the private repository `saschb2b/open-work-work-eos-sdk` with one
+   zip at its root. The official zip (587,617,718 bytes) is over GitHub's
+   100 MB file limit, so the mirror holds the compact archive (37,635,901
+   bytes, 87 files), whose hash `SDK_RELEASE_SHA256` in `prepare_release.py`
+   pins. The recipe is reproducible (fixed times, sorted names), so a rebuild
+   from the same official zip gives the same hash:
 
     ```sh
-    unzip -q EOS-SDK-58105819-Release-v1.19.2.1.zip 'SDK/Include/*' \
+    mkdir compact && cd compact
+    unzip -q ../EOS-SDK-58105819-Release-v1.19.2.1.zip 'SDK/Include/*' \
         SDK/Bin/libEOSSDK-Linux-Shipping.so SDK/Bin/EOSSDK-Win64-Shipping.dll \
-        SDK/Bin/libEOSSDK-Mac-Shipping.dylib \
-        ThirdPartyNotices/ThirdPartySoftwareNotice.txt -d compact
-    (cd compact && zip -qrX ../EOS-SDK-1.19.2.1-CL58105819-runtime.zip SDK ThirdPartyNotices)
-    sha256sum EOS-SDK-1.19.2.1-CL58105819-runtime.zip
+        SDK/Bin/libEOSSDK-Mac-Shipping.dylib ThirdPartyNotices/ThirdPartySoftwareNotice.txt
+    find . -exec touch -h -d '2020-01-01 00:00:00 UTC' {} +
+    find SDK ThirdPartyNotices -type f | LC_ALL=C sort | TZ=UTC zip -qX -@ ../EOS-SDK-1.19.2.1-CL58105819-runtime.zip
+    sha256sum ../EOS-SDK-1.19.2.1-CL58105819-runtime.zip
     ```
 
 7. Make a deploy key, `ssh-keygen -t ed25519 -N '' -C oww-release -f eos-sdk-deploy`,
@@ -229,8 +231,8 @@ Actions.
 ```text
 # Official C SDK 1.19.2.1-CL58105819
 56a3bd805df426606946d74ba662f25223ffe24159e7884a625225ba80b582fb
-# Upstream OpenRealm's compact archive EOS-SDK-1.19.2.1-CL58105819-runtime.zip
-7fdb37c88c9dbb0dc321306cd1475e94f542d623259f7099dc85ebd6f29bb342
+# Compact archive EOS-SDK-1.19.2.1-CL58105819-runtime.zip in saschb2b/open-work-work-eos-sdk
+758586059c3ff9694cc80f1c504a368b4c2c46aa60d4b297d672b29330bb7595
 ```
 
 Tools and samples are excluded. Missing configuration, invalid ZIP contents,
