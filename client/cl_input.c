@@ -3052,6 +3052,18 @@ static void CL_TestMarqueeRelease(uint32_t hits, uint32_t num_selected, uint32_t
 }
 static bool CL_TestCameraUsesTerrainHeight(void) { return false; }
 static size2_t CL_TestWindowSize(void) { return (size2_t){ 1024, 768 }; }
+static void CL_TestInputScene(rect_t const *scene) { (void)scene; }
+/* The canvas and the command buffer outlive a test, and a test that feeds SDL events reads both. Pixels reach the
+ * layout through the canvas: a 16:9 window (wc3_multiboard_layout.*) or the menu's policy
+ * (client_session.menu_rebuild_*) left by an earlier test moved every hit test, so this resolves the 1024x768 test
+ * window's canvas; the caller restores re. Bindings run through the command buffer: a disconnect's queued
+ * "menu_disconnected" (client_session.rejoin_*, client_session.udp_connect_*) or a rebuild's "menu_main" ran inside
+ * the first key event and went to the server, so this drops what an earlier test left queued. */
+static void CL_TestInputStart(void) {
+    re.GetWindowSize = CL_TestWindowSize; re.SetUIScene = CL_TestInputScene;
+    CL_CanvasInit();
+    Cbuf_CopyToDefer(); Cbuf_ClearDefer();
+}
 
 static int smart_trace_order;
 static bool CL_TestSmartEntityOrder(viewDef_t const *view, float x, float y, uint32_t *number) {
@@ -3920,7 +3932,7 @@ TEST(client_input, minimap_sdl_click_drag_release_over_hud) {
     Cvar_Set("cl_camera_edge_scroll", "0"); Cvar_Set("cl_context_cursor", "0");
     memset(&cl, 0, sizeof(cl)); input = (__typeof__(input)){ .focus = true };
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
-    re.TraceMinimap = CL_TestMinimap; re.GetWindowSize = CL_TestWindowSize;
+    re.TraceMinimap = CL_TestMinimap; CL_TestInputStart();
     re.CameraUsesTerrainHeight = CL_TestCameraUsesTerrainHeight;
     FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i);
     SZ_Init(&msg, packet, sizeof(packet));
@@ -4124,7 +4136,7 @@ TEST(client_input, two_finger_touch_pans_camera) {
     memset(&cl, 0, sizeof(cl)); input = (__typeof__(input)){ .focus = true };
     memset(&touch_pan, 0, sizeof(touch_pan)); touch_is_direct = CL_TestTouchDirect;
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
-    re.TraceMinimap = CL_TestNoMinimap; re.GetWindowSize = CL_TestWindowSize;
+    re.TraceMinimap = CL_TestNoMinimap; CL_TestInputStart();
     re.CameraUsesTerrainHeight = CL_TestCameraUsesTerrainHeight;
     re.TraceLocation = CL_TestScreenGround; re.TraceEntity = CL_TestSelectEntity;
     FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i);
@@ -4261,7 +4273,7 @@ TEST(client_input, two_finger_tap_sends_right_click) {
     memset(&touch_pan, 0, sizeof(touch_pan)); touch_is_direct = CL_TestTouchDirect;
     cls.state = ca_active; cls.key_dest = key_game;
     cl.playerstate.client_ui_state = CLIENT_UI_GAME;
-    re.GetWindowSize = CL_TestWindowSize;
+    CL_TestInputStart();
     re.TraceMinimap = CL_TestNoMinimap;
     re.TraceEntity = CL_TestSelectEntity;
     re.TraceLocation = CL_TestScreenGround;
@@ -4680,6 +4692,9 @@ TEST(client_input, modal_releases_movement_and_drags) {
     input.buttons = input.sent = BZ_MOVE_FORWARD;
     input.select = input.look = camera_drag.active = smart_click_active = true;
     cl.selection.in_progress = true; cam_west = true;
+    /* Gameplay owned input last frame: an earlier test whose frame was not ready left the one-shot reset spent, and
+     * this frame skipped the release it checks. */
+    gamepad_unready_reset = false;
     CL_InputFrame();
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_input);
     T_ASSERT(MSG_ReadInput(&cls.netchan.message, &cmd));

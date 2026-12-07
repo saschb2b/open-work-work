@@ -9,6 +9,7 @@
 
 #include "../g_local.h"
 #include "../g_minimap_markers.h"
+#include "../hud/hud_local.h"
 #include "jass/jass.h"
 
 extern jassModule_t jass_funcs[];
@@ -170,12 +171,23 @@ static void reset_test_state(void) {
     G_TestResetScoreTransition();
     G_ResetDeferredFrees();
     UI_TestResetInfoPanelIconCache();
+    /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
+     * built a frame without UI_WriteStart crashed when it ran alone and could match another test's dead pointer. */
+    UI_ResetFrameWriteList();
+    /* The game's animation cache keeps a filename per model index. A test that installs game_test_media.ModelIndex
+     * hands out its own indices, so the cache kept names the server never registered there, and a later test's
+     * model at that index got another model's sequences (wc3_doodad.spawn_enters_nonzero_stand_*, the
+     * *_aura_custom_art_is_removed_* tests). Each test reloads what it registers, as G_SpawnEntities does per map. */
+    G_FreeModels();
     G_ResetSelectionSoundState();
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
+    /* GetLocalPlayer's player: a test that set it made every later script run as that player's machine, so a
+     * GetLocalPlayer() block ran for the wrong player (wc3_custom_maps.*local_player*, wc3_dialog.click_visibility*). */
+    currentplayer = NULL;
     G_FowShutdown();
     G_BlightShutdown();
     globals.max_edicts = MAX_ENTITIES;
@@ -233,6 +245,9 @@ static void reset_test_state(void) {
     gi.GetTime = test_get_time;
     gi.SetPaused = test_set_paused;
     gi.StoragePath = test_save_path_storage;
+    /* No pathing map, as the process starts: a test's small map (wc3_pathfinding's 10x10) walled in every unit a
+     * later test moved outside it. */
+    CM_SetupTestPathmap(0, 0, NULL);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {0, 0}, .max = {512, 384}));
     gi.ClearWorld();
 }
