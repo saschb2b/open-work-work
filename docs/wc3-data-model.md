@@ -193,7 +193,7 @@ as gameplay instead of returning to `sheetRow_t`. Add fields to the owning row a
 | Macro | Code | Notes |
 |---|---|---|
 | `UNIT_SPEED` | `umvs` | movement speed |
-| `UNIT_TURN_RATE` | `umvr` | radians/sec turn rate |
+| `UNIT_TURN_RATE` | `umvr` | turn rate in radians per 0.03 s, retail's movement update ([turn speed](games/warcraft-3/group-attack-chase-gaps.md#turn-speed)) |
 | `UNIT_COLLISION` | `ucol` | collision radius for unit-vs-unit separation (e.g. Peasant=16). TFT stores it in `UnitBalance.slk`; ROC stores it in `UnitData.slk`. Buildings use pathing texture footprint instead (their collisionSize is ~0) |
 | `UNIT_MOVE_TYPE_NAME` | `umvt` | **string** enum: `"foot"/"fly"/"hover"/"float"/"amph"/"horse"` — use `_NAME` variant |
 | `UNIT_MOVE_HEIGHT` | `umvh` | authored default fly/model-origin height above the selected support surface; copied to mutable `unitinfo.FlyHeight` at spawn |
