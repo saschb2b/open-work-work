@@ -107,6 +107,8 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
 #define ID_UPGRADE_EFFECT_MANA_REGEN    MAKEFOURCC('r', 'm', 'n', 'r') // fourcc; mana-regeneration upgrade effect
 #define ID_UPGRADE_EFFECT_ENABLE_WEAPONS MAKEFOURCC('r', 'e', 'n', 'w') // fourcc; "Enable Weapons", a weapsOn mask
+#define ID_UPGRADE_EFFECT_ARMOR_TYPE MAKEFOURCC('r', 'a', 'r', 't') // fourcc; "Armor Type", steps up the defType order
+#define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
 
 static uint8_t G_PlacementFlags(cstring_t list) {
     uint8_t flags = 0;
@@ -641,6 +643,21 @@ static void G_SetResearchedWeapons(edict_t *unit, float base, int32_t level) {
     unit->unit_state->weaps_on = level > 0 ? WC3_WEAPS_ON_SET | ((uint32_t)(int32_t)base & 3u) : 0;
 }
 
+/* rart ("Armor Type") was not read at all: Reinforced Defenses (Rorb) completed and Burrows and Watch Towers stayed
+ * Heavy, so Siege dealt 1.00 instead of 1.50 and Piercing 1.00 instead of 0.35. The value has a Base and no Mod
+ * (defenseTypeInt) and is added to the unit's defense index: Rorb stores 1, its three users are all `large` (2) and
+ * its tooltip says Fortified (3). The World Editor's own list reads that 1 as "Medium", which no stock row agrees
+ * with. Returns whether the type changed.
+ * TODO: only large + 1 is confirmed by retail data; what 1.29.2 does with a sum past either end of the order has not
+ * been measured, so it is held to the order here and said. */
+static bool G_StepDefenseType(edict_t *unit, int32_t steps) {
+    int32_t const def = (int32_t)unit->unit_state->defense_type + steps;
+    if (def < 0 || def >= WC3_DEFENSE_TYPES)
+        fprintf(stderr, "rart: %.4s defense type %d held to the order\n", (char const *)&unit->class_id, def);
+    unit->unit_state->defense_type = (uint32_t)MAX(0, MIN(WC3_DEFENSE_TYPES - 1, def));
+    return steps != 0;
+}
+
 static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade,
                                      int32_t old_level, int32_t new_level) {
     bool changed = false;
@@ -757,7 +774,8 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
         } else if (effect == ID_UPGRADE_EFFECT_ENABLE_WEAPONS) {
             G_SetResearchedWeapons(unit, upgrade->effectBase[i], new_level);
             changed = true;
-        }
+        } else if (effect == ID_UPGRADE_EFFECT_ARMOR_TYPE)
+            changed |= G_StepDefenseType(unit, (int32_t)upgrade->effectBase[i] * ((new_level > 0) - (old_level > 0)));
     }
     if (changed) G_InvalidateUnitInfoPanel(unit);
 }

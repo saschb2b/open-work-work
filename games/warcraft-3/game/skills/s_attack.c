@@ -1687,6 +1687,9 @@ static float attack_speed_divisor(edict_t *self) {
                       unit_status_modifier_total(self, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT)
                       - S_DefendAttackReduction(self) - S_CreepAttackSpeedReduction(self) - S_SlowAuraAttackReduction(self);
     total_bonus += S_EnduranceAttackBonus(self);
+    /* Researched rats ("Attack Speed") was not read at all: Ghoul Frenzy (Rugf, 0.25) gave Ghouls its movement speed
+     * and no attack rate. It is one more term of the same sum, asked from the owner's research at each swing. */
+    total_bonus += G_UnitUpgradeEffectBonus(self, ID_UPGRADE_EFFECT_ATTACK_SPEED);
     /* Warsmash clamps total attack-speed bonus to [-90%, +400%]. Open Work Work
      * combines authored buffs/debuffs with Agility before applying the same
      * timing bounds. */

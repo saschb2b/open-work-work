@@ -137,8 +137,9 @@ up, with `old > new`:
 - every effect in [Runtime stat effects](#runtime-stat-effects) on each owned unit listing the upgrade under
   Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpo`/`rhpr` hit points and
   regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0), `renw`
-  enabled attacks (back to the type's `weapsOn` at level 0); `rasd` spill distance is read from the live level at
-  each launch and needs no delta;
+  enabled attacks (back to the type's `weapsOn` at level 0), `rart` armor type (back to the type's `defType`);
+  `rasd` spill distance and `rats` attack speed are read from the live level at each launch or swing and need no
+  delta;
 - the Backpack inventory refresh and the Magic Sentry presentation, which follow the player's tech;
 - requirements: per-level `Requires`, ability research gates and unit/building requirements all read the live
   level, and `G_InvalidateCommands` rebuilds the command card, so a research or ability the level had unlocked is
@@ -201,6 +202,9 @@ supported by the verified Warsmash effect implementations. Effects remain driven
 `UpgradeData.slk` plus each unit type's `Upgrades Used` list; Human Barracks
 research such as Long Rifles and Animal War Training does not use unit-rawcode
 special cases.
+
+`rats` (attack speed, Ghoul Frenzy) and `rart` (armor type, Reinforced Defenses) are on a page of their own with the
+table of every effect code: [Research effects](research-effect-coverage.md).
 
 ### `ratx` — flat attack damage
 
@@ -359,7 +363,7 @@ against a maximum another bonus had already raised.
 ### `renw` enabled attacks
 
 `renw` is "Enable Weapons" in `Units\UpgradeEffectMetaData.slk`: type `attackBits`, 0 to 3, the type of
-`UnitWeapons.weapsOn`, and the one effect with a Base row and no Mod row. The value is a `weapsOn` mask (1 = attack 1,
+`UnitWeapons.weapsOn`, with a Base row and no Mod row (as `rart`, `rroo`, `ruro` and `rtma` have). The value is a `weapsOn` mask (1 = attack 1,
 2 = attack 2, 3 = both) that **replaces** the unit type's own while the upgrade is researched; it is not added to it
 and does not grow with the level. 1.29.2 has three users, the same rows in Reign of Chaos and The Frozen Throne:
 
@@ -623,9 +627,10 @@ standard one, and standard ones the map changes.
 
 ## Intentionally unresolved
 
-The flat and percentage movement-speed codes (`rmvx`, `rmov`) are now handled.
-Other effect families, including attack speed and hit-point regeneration,
-remain unresolved and must not mutate units without an authoritative contract.
+[Research effects](research-effect-coverage.md#every-effect-code-of-1292) lists every effect code of 1.29.2's
+`UpgradeData.slk` and whether it is applied. Three stock researches still complete and change nothing: Upgraded War
+Drums (`raud`), Glyph of Ultravision (`rauv`) and Improved Lumber Harvesting (`rlum`). An effect is added only from
+its retail row and tooltip, never guessed.
 
 The following compatibility work also remains:
 
