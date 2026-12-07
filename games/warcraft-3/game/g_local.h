@@ -2760,6 +2760,8 @@ struct game_locals {
         bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
         bool magicImmuneResist;       /* Misc.MagicImmunesResistDamage: damage-type masks pick what immunity blocks */
         bool defendDeflection; /* Misc.DefendDeflection: permits Defend/Elune projectile returns */
+        float missChance; /* Misc.ChanceToMiss, 0..1: a ranged hit on a target on higher ground misses this often */
+        float missFactor; /* Misc.MissDamageReduction, 0..1: the share of its damage a missed area attack still deals */
         bool combatConstantsLoaded;
         int32_t foodCeiling;
         uint32_t upkeepUsageCount;
@@ -3747,6 +3749,7 @@ bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, 
 bool player_pay(player_t *, uint32_t);
 
 void G_InitFoodConstants(void); // g_main.c
+void G_InitMissConstants(void); // g_main.c
 void G_InitSpeedConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
