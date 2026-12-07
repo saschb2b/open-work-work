@@ -41,17 +41,22 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       # Not .github/actions/linux-deps: its cache restores files without registering their packages, and
-      # bundle_media.py asks dpkg for each FFmpeg library's package to ship its copyright notice.
+      # bundle_media.py asks dpkg for each bundled distribution library's package (SDL2 in the AppImage) to ship its
+      # copyright notice.
       - name: Install build dependencies
         run: |
           sudo apt-get update
           grep -v '^#' tools/ci/apt-packages.txt | xargs sudo env DEBIAN_FRONTEND=noninteractive \
             apt-get install -y --no-install-recommends
+      # The distribution's FFmpeg is a GPL build; the release ships an LGPL one built from the pinned source
+      # (docs/releasing.md#ffmpeg). Each make names it in PKG_CONFIG_PATH on its own command line.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (Linux)
         # FFmpeg also decodes background music; without it a release is silent.
         # No WERROR here: CI already gates warnings on the same runner images, and a release should not
         # fail because a runner's compiler was updated between the last CI run and the tag.
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
       - name: The build reports the release's version
         run: test "$(build/bin/openwarcraft3 -version)" = "$VERSION"
       - name: Package
@@ -60,12 +65,16 @@ jobs:
       - name: The AppImage starts and reports the release's version
         # The runner has no FUSE: the AppImage unpacks itself and runs.
         run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-x86_64.AppImage -version)" = "$VERSION"
+      - name: FFmpeg's source
+        # The LGPL's offer of the exact source, from the same place as the binaries: an asset of the release.
+        run: cp build/ffmpeg-src/ffmpeg-*.tar.xz dist/
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
             dist/Open-Work-Work-x86_64.AppImage
             dist/open-work-work-linux-x86_64.tar.gz
+            dist/ffmpeg-*.tar.xz
           if-no-files-found: error
 
   windows:
@@ -87,7 +96,6 @@ jobs:
             mingw-w64-x86_64-SDL2
             mingw-w64-x86_64-libepoxy
             mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-ffmpeg
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
             mingw-w64-x86_64-nsis
@@ -99,8 +107,11 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      # Not MSYS2's mingw-w64-x86_64-ffmpeg, a GPL build: the same LGPL FFmpeg as the linux job.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (Windows)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
       - name: The build carries the release's version
         # A GUI-subsystem exe prints nothing here; its updater's User-Agent holds the version as one string.
         run: grep -a -q "OpenWorkWork/$VERSION" build/bin/openwarcraft3.exe
@@ -136,7 +147,8 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          sha256sum Open-Work-Work-x86_64.AppImage Open-Work-Work-Setup.exe open-work-work-linux-x86_64.tar.gz             open-work-work-windows-x64.zip update.json > SHA256SUMS.txt
+          sha256sum Open-Work-Work-x86_64.AppImage Open-Work-Work-Setup.exe open-work-work-linux-x86_64.tar.gz \
+            open-work-work-windows-x64.zip ffmpeg-*.tar.xz update.json > SHA256SUMS.txt
       # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
       - name: Release notes
