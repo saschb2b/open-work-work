@@ -1,0 +1,21 @@
+function main takes nothing returns nothing
+    // The dead Paladin is no unit the build loop has: StartUnit asks for it, as for one never trained.
+    if GetUnitCount('Hpal') != 0 or GetUnitCountDone('Hpal') != 0 then
+        call MissingAIAction()
+    endif
+    if not SetProduce(1, 'Hpal', -1) then
+        call MissingAIAction()
+    endif
+    // In the altar's queue it is a unit in production: TownCount has it, so the next pass asks for nothing.
+    if GetUnitCount('Hpal') != 1 or GetUnitCountDone('Hpal') != 0 then
+        call MissingAIAction()
+    endif
+    // Asked again in the same pass, there is no dead Paladin left to queue and none is trained.
+    if SetProduce(1, 'Hpal', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('Hpal') != 1 then
+        call MissingAIAction()
+    endif
+    call Sleep(10)
+endfunction

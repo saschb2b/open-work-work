@@ -199,7 +199,7 @@ Use explicit diagnostics for every unresolved native or unsupported semantic. A 
 
 Exit: `CampaignAI` starts both periodic threads, defender requests persist, attack requests fill through ordinary production queues, and the first assault completes through script control flow.
 
-Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include live queued/constructing units because `common.ai` compares them against desired totals; `GetUnitCountDone` excludes training and active construction. All three exclude dead entities. `GetUnitGoldCost`, `GetUnitWoodCost`, and `GetUnitBuildTime` read typed `UnitBalance.slk`; `GetUpgradeLevel` and `UnitAlive` read authoritative tech and entity lifecycle state. `GetHeroId` and `GetHeroLevelAI` expose the temporary Hero rawcode/level context while a `SetHeroLevels` callback executes. The callback is evaluated synchronously in an isolated JASS scratch state and its returned ability rawcode is passed through ordinary `G_HeroLearnSkill`, so candidate-skill, required-level, max-rank, and skill-point rules remain shared with human Heroes. Newly trained and immediately JASS-created AI Heroes receive the callback when ready, and each subsequent level transition invokes it after the new skill point is awarded. `SetPeonsRepair` is reconciled for existing owned units when its policy changes, for units that finish training, and for immediately usable units created through JASS `CreateUnit`. `UpgradeData.slk` provides authoritative base/increment research costs and times. `GetUpgradeGoldCost`/`GetUpgradeWoodCost` expose the next researched level, and `SetUpgrade` now selects a legal owned producer and enters the normal `G_QueueResearch` path, so requirements, payment, queueing, in-progress locking, events, cancellation, and completion stay shared with human research. Expansion planning remains unresolved.
+Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include live queued/constructing units because `common.ai` compares them against desired totals; `GetUnitCountDone` excludes training and active construction. All three exclude dead entities, except that a Hero in an Altar's revive queue counts as a unit in production ([Hero Revival And New Heroes](#hero-revival-and-new-heroes)). `GetUnitGoldCost`, `GetUnitWoodCost`, and `GetUnitBuildTime` read typed `UnitBalance.slk`; `GetUpgradeLevel` and `UnitAlive` read authoritative tech and entity lifecycle state. `GetHeroId` and `GetHeroLevelAI` expose the temporary Hero rawcode/level context while a `SetHeroLevels` callback executes. The callback is evaluated synchronously in an isolated JASS scratch state and its returned ability rawcode is passed through ordinary `G_HeroLearnSkill`, so candidate-skill, required-level, max-rank, and skill-point rules remain shared with human Heroes. Newly trained and immediately JASS-created AI Heroes receive the callback when ready, and each subsequent level transition invokes it after the new skill point is awarded. `SetPeonsRepair` is reconciled for existing owned units when its policy changes, for units that finish training, and for immediately usable units created through JASS `CreateUnit`. `UpgradeData.slk` provides authoritative base/increment research costs and times. `GetUpgradeGoldCost`/`GetUpgradeWoodCost` expose the next researched level, and `SetUpgrade` now selects a legal owned producer and enters the normal `G_QueueResearch` path, so requirements, payment, queueing, in-progress locking, events, cancellation, and completion stay shared with human research. Expansion planning remains unresolved.
 
 `StopGathering` stops only the invoking bot's units whose active movement belongs to lumber, gold, or wisp harvesting. It releases workers hidden inside gold mines through the ordinary mine-membership lifecycle, preserves carried resources, and leaves unrelated orders and other players untouched. A bounded ROC Human02 run now passes this call and reports `CreateCaptains` as the next unresolved native.
 
@@ -552,6 +552,54 @@ tries an upgrade before it looks for a worker.
   The hall stays an AI town throughout (`G_BotTown` goes by the classification, not the id).
 - **Tests.** `wc3_bot_building_upgrade.*` (`games/warcraft-3/game/tests/t_bot_building_upgrade.c`, script
   `Scripts/test_building_upgrade.ai`): `python3 tools/oww.py test wc3-engine 'wc3_bot_building_upgrade.*'`.
+
+### Hero Revival And New Heroes
+
+A computer player revives a dead Hero through the same `SetProduce` that trained it; `SetNewHeroes(false)` leaves
+revival as the only thing a Hero request does.
+
+- **Evidence (1.29.2).** `common.ai` declares no revive native (the word does not occur in the file). The melee
+  scripts ask for a Hero only with `SetBuildUnit( 1, hero_id )` (`human.ai`, `orc.ai`, `undead.ai`, `elf.ai`), which
+  the build loop repeats on every pass and which ends in `StartUnit` and `SetProduce(qty, id, town)`; `Blizzard.j`
+  limits each type to one (`ReducePlayerTechMaxAllowed(Player(index), 'Hpal', bj_MELEE_HERO_TYPE_LIMIT)`), so after
+  the Hero died that request can only mean its revival. `n03_purple.ai` says so: its `rebuild_town` has the comment
+  `// revive Tichondrius as first priority` above `if GetUnitCountDone(UNDEAD_ALTAR)>0 then call SetBuildUnit( 1,
+  TICHONDRIUS )`, and no Altar trains `Utic` (`Units\UndeadUnitFunc.txt`, `[uaod] Trains=Udea,Ulic,Udre,Ucrl`,
+  `Revive=1`). What the retail engine does inside the native is not visible; that it revives is read from these
+  scripts.
+- **`SetNewHeroes`.** Its only caller is `CampaignAI` (`call SetNewHeroes(false)`); `StandardAI` never calls it and
+  every melee script trains Heroes, so the state is on until a script turns it off. Every campaign script in use
+  that asks for a Hero has that Hero placed by its map for that player and asks for an Altar first: `h05_green.ai`
+  and `h05_purple.ai` (`SetBuildUnit( 1, LICH )`, started for players 6 and 3 of `Maps\Campaign\Human05.w3m`, each
+  with a placed `Ulic`), `n03_purple.ai` (player 3 of `NightElf03.w3m`, a placed `Utic`). So with new Heroes off a
+  request trains no Hero the player does not own, and still revives one it does. `orc03blue.ai`, `orc03teal.ai` and
+  `orc03warsong.ai` are not evidence: no map starts them and they call `CampaignAI` with one argument.
+- **What the engine does.** The non-building branch of `G_BotProduce` (`games/warcraft-3/game/g_bot.c`) asks
+  `G_BotHeroRequest` before it looks for a producer (`BOT_HERO_TRAIN`, `BOT_HERO_REVIVED` or `BOT_HERO_REFUSED`).
+  `G_BotDeadHero` looks for a dead Hero of the requested type owned by the player. If there is one, the request is
+  its revival: `G_BotReviveHero` offers it to each finished, living Altar at the requested town through
+  `G_QueueHeroRevive`, the player's own command ([hero revival](hero-revival.md)), which checks that the Hero has
+  dissipated and is in no queue, the revival price, and the queue's free slot, and charges. A hero token pays for no
+  revival. While no Altar takes it (none built, corpse still dissipating, price missing, queue full) the request
+  fails and nothing is trained instead, with or without the type limit. With no dead Hero of the type, a Hero type is
+  trained only while `BOT_NEW_HEROES` is set; `G_BotStart` sets it.
+- **Counts.** A Hero in a revive queue is `GetUnitCount == 1` and `GetUnitCountDone == 0` (`BotUnitCount` in
+  `games/warcraft-3/game/api/api_ai.h`), as a queued trainee is: `StartUnit` computes `have_qty` from `TownCount`,
+  which is `GetUnitCount`, and would ask again on every pass otherwise; the melee scripts' `c_hero1_done =
+  GetUnitCountDone(hero_id)` stays 0 until the Hero is back. A dead Hero in no queue counts as nothing, which is what
+  makes the script ask. `GetTownUnitCount` does not see a reviving Hero; no script asks for a Hero by town.
+- **Open.** `StartUnit` holds a Hero request back until the player has `GetUnitGoldCost(hero)`, the training price
+  (425), although a revival costs `goldCost * (ReviveBaseFactor + ReviveLevelFactor * (level - 1))`, less than that
+  up to level 6. What retail's `GetUnitGoldCost` answers for a dead Hero is not measured, so a low-level Hero is
+  revived a little later than it could be. Revival also needs no free food here; whether retail's does is not
+  measured either.
+- **Reading the evidence.** `build/bin/mpqtool -data "<data>" cat 'Scripts\n03_purple.ai'`; a campaign map comes
+  out of the archives with `cat 'Maps\Campaign\Human05.w3m' > build/x.w3m` (through `-data`, not `-mpq War3.mpq`),
+  then `build/bin/mpqtool -mpq build/x.w3m cat war3map.j` shows the `StartCampaignAI` calls and
+  `cat war3mapUnits.doo` holds the placed units (the owner is the `uint32` 37 bytes after a unit's id).
+- **Tests.** `wc3_bot_hero_revive.*` (`games/warcraft-3/game/tests/t_bot_hero_revive.c`, scripts
+  `Scripts/test_hero_revive.ai`, `test_hero_revive_idle.ai` and `test_hero_revive_campaign.ai`):
+  `python3 tools/oww.py test wc3-engine 'wc3_bot_hero_revive.*'`.
 
 ### Enemy Base Discovery
 

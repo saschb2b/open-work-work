@@ -80,6 +80,9 @@ static int32_t BotUnitCount(player_t *player, uint32_t unitid, bool done) {
     FILTER_EDICTS(ent, ent->inuse) {
         if ((ent->svflags & SVF_MONSTER) && ent->s.player == owner && !(ent->svflags & SVF_DEADMONSTER) &&
             G_BotUnitCountsAs(ent, unitid, done)) count++;
+        /* Fix: a Hero in an Altar's revive queue is a dead edict and was not counted, so common.ai's StartUnit
+         * (have_qty = TownCount) asked for it again on every pass. It is a unit in production, as a trainee is. */
+        if (!done && ent->s.player == owner && ent->class_id == unitid && G_HeroIsReviving(ent)) count++;
         if (!done && G_BotUnitAlive(ent) && ent->s.player == owner &&
             (ent->orders ? ent->orders->build_project : 0) == unitid) count++;
     }
