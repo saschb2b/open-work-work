@@ -70,8 +70,9 @@ static bool abolish_hurts(edict_t *caster, uint32_t code, edict_t *target) {
 /* Autocast's reason to cast: the unit is an ally or an enemy and the cast would do something to it. The Ubertip
  * names the three effects ("Dispels positive buffs from enemy units, and negative buffs from friendly units.
  * Deals <Aadm,DataB1> damage to summoned units."). BZ_COMPAT_GUESS: retail does not say which of several such
- * units goes first; the nearest does, as for the other autocast spells. */
-static bool abolish_sense(edict_t *caster, uint32_t code, edict_t *target) {
+ * units goes first; the nearest does, as for the other autocast spells. The computer's and the creeps' Dispel Magic
+ * (s_ai_cast.c) asks the same question of each unit its area would reach. */
+bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target) {
     bool const friendly = S_SpellIsFriend(caster, target);
     if (!friendly && !S_SpellIsEnemy(caster, target)) return false;
     if (abolish_hurts(caster, code, target)) return true;
@@ -113,7 +114,7 @@ BZ_ABILITY_PROC(CAbilityAbolishMagic) {
         return true;
     }
     if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
-        return S_AutocastAcquireSensed(ent, call->item->code, abolish_sense);
+        return S_AutocastAcquireSensed(ent, call->item->code, S_DispelSense);
     return CAbilityModalSpell(ent, msg, call);
 }
 cstring_t const submerge_orders[] = { "submerge", "unsubmerge", NULL };
