@@ -233,8 +233,6 @@ Known rough edges of the channels and wards:
 - Blizzard, Rain of Fire, Death and Decay and Volcano hurt the caster's own units too, and the caster's side is not
   counted: an Archmage puts his Blizzard on a melee fight, himself included when he fights in melee.
 - A channel is not broken off when its area empties: the caster keeps channelling over nobody until the spell ends.
-- In this engine a Blizzard wave lands 0.8 s after its shards and the next falls a full `Cast` later (`blizzard_think`,
-  `s_area_spell.c`), so six waves take about 12 s where the rows suggest 6.
 - Serpent Ward and Stasis Trap are placed one at a time; a retail Shadow Hunter keeps several wards up.
 
 Known rough edges of the area class:
@@ -335,7 +333,7 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 `games/warcraft-3/game/tests/t_ai_cast_channel.c` covers channels, wards, the side-less class and the opening cast
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_channel.*'`):
 
-- a computer's Archmage channels Blizzard over the Footman he fights and holds it for all six waves (about 12 s here)
+- a computer's Archmage channels Blizzard over the Footman he fights and holds it for all six waves (6 s, [wave spell timing](wave-spell-timing.md))
   while both Footmen hit him and his computer's `AttackMoveKill` is refreshed: he neither strikes back nor moves, the
   second Footman takes every wave, and after the storm he attacks again;
 - the same Blizzard on a Neutral Hostile caster keeps its guard in `CREEP_GUARD_COMBAT` through the channel;
