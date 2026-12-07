@@ -5,7 +5,7 @@
  * field's value as the map, the base object or the tables give it, and every change as one CMD_OBJECTS edit of the
  * kind's object file and war3map.wts. ed_object_ui.c draws the window.
  */
-#include "ed_object.h"
+#include "ed_object_limits.h"
 #include "ed_models.h"
 #include <stdlib.h>
 #include "ed_object_newid.h"
@@ -239,6 +239,7 @@ void Ed_LoadObjEditor(stbIniCache_t const *strings) {
     FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) FOR_EACH_ARRAY(w3ObjChoice_t, c, t->choices)
         if (edoe.choices) Ed_Resolve(strings, c->key, edoe.choices[edoe.num_choices++]);
     Stb_IniCacheFree(&data), free(text);
+    Ed_ObjLimitsLoad();
     edoe.loaded = true;
 }
 
@@ -764,20 +765,40 @@ static bool Ed_ObjOpDelete(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
  * is no number (logged). TODO: whether World Editor 1.29.2 clamps or refuses a number past a limit is not compared;
  * the editor clamps. */
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text) {
+    return Ed_ObjSet(o, f, level, text, false);
+}
+
+/* A number field's limits as the metadata writes them, lim[0] its minVal and lim[1] its maxVal (an upgrade effect's
+ * value: the effect's own), NULL for one that is empty or no number. False for a text field and for a number without
+ * either. */
+bool Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]) {
+    w3ObjEffect_t const *e = Ed_ObjEffectOf(edoe.tab, o, f);
+    cstring_t const raw[2] = { e ? e->minv : f->minv, e ? e->maxv : f->maxv };
+    FOR_LOOP(i, 2) {
+        char *end = NULL;
+        if (raw[i] && *raw[i]) strtod(raw[i], &end);
+        lim[i] = f->store != OBJ_STRING && end && !*end ? raw[i] : NULL;
+    }
+    return lim[0] || lim[1];
+}
+
+/* Ed_ObjSetField, or with free the unbounded edit World Editor makes with Shift held: the number as typed, past the
+ * limits and below zero. TODO: World Editor 1.29.2 takes a negative real only with its Preferences' "Allow negative
+ * real values in the Object Editor" set; the editor has no Preferences dialog yet, and its unbounded edit takes one. */
+bool Ed_ObjSet(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text, bool free) {
     char num[64];
     w3ObjValue_t v;
-    w3ObjEffect_t const *e = Ed_ObjEffectOf(edoe.tab, o, f);
-    cstring_t const minv = e ? e->minv : f->minv, maxv = e ? e->maxv : f->maxv;
+    cstring_t lim[2];
     edObjOp_t op = { .o = o, .f = f, .level = level, .text = text };
     if (f->store != OBJ_STRING) {
-        char *end;
         if (!W3_ObjParse(f->store, text, &v)) {
             fprintf(stderr, "editor: %.4s takes a number, not %s\n", (char const *)&f->id, text);
             return false;
         }
-        double x = f->store == OBJ_INT ? v.v.i : (double)v.v.f, lim;
-        if (minv && (lim = strtod(minv, &end), *minv && !*end)) x = MAX(x, lim);
-        if (maxv && (lim = strtod(maxv, &end), *maxv && !*end)) x = MIN(x, lim);
+        double x = f->store == OBJ_INT ? v.v.i : (double)v.v.f;
+        Ed_ObjLimits(o, f, lim);
+        if (!free && lim[0]) x = MAX(x, strtod(lim[0], NULL));
+        if (!free && lim[1]) x = MIN(x, strtod(lim[1], NULL));
         if (f->store == OBJ_INT) snprintf(num, sizeof(num), "%d", (int32_t)x);
         else snprintf(num, sizeof(num), "%.9g", x);
         op.text = num;
