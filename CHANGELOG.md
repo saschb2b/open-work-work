@@ -130,12 +130,23 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **Editor: tooltips stay inside the window and Map Properties' tabs show their whole names.** The tooltip of a
   palette button at the window's right edge showed one letter, and "Größe und Kameragrenzen" was cut and ran into
   the next tab ([texts that fit](docs/editor/fit.md)).
+- **The map editor has a Trigger Editor.** F4 shows a map's categories and triggers as a tree, each trigger's events,
+  conditions and actions in words, the variables, the custom script code and custom-text triggers with their JASS.
+  Triggers and categories can be made, renamed, moved, deleted and switched on and off, all undoable, and a map's own
+  code written into the custom script section or a custom-text trigger is in `war3map.j` after a save. Changing a
+  trigger's events, conditions and actions comes next (docs/editor/triggers.md).
 - **The map editor's toolbar has the Selection Brush and the module buttons.** The Trigger Editor, Sound Editor,
   Object Editor and Import Manager open from the toolbar, the Selection Brush puts the brush down, the button of
   what is in use is marked, and P switches the pathing view ([toolbar](docs/editor/toolbar.md)).
 - **The Object Editor's value dialog replaces the old value as you type and shows a number's limits.** The old
   value is selected when the dialog opens, the allowed range stands beside "Enter Number", and a number past it is
   corrected in the field before OK takes it instead of being cut without a sign (docs/editor/object-value.md).
+- **Return and Tab work in the editor's dialogs.** Return presses OK from anywhere in a dialog (in a field of
+  several lines it breaks the line), and Tab or Shift+Tab moves to the next or previous field with its text selected,
+  so a new value is typed over the old one without the mouse (docs/editor/dialog-keys.md).
+- **The map editor shows World Editor's click helpers.** Bird flocks, flowers, fires and circles of power get the
+  small translucent box that makes them clickable, and View > Click Helpers hides the boxes
+  ([Click helpers](docs/editor/click-helpers.md)).
 - **The first hero of a melee game is free.** The game gave every player a hero token and never spent it, so the
   first hero cost 425 gold and 100 lumber, most of the starting gold, for you and for every computer player. A hero
   trained at an altar or hired at a Tavern now takes the token instead, its tooltip shows no price, and cancelling it
@@ -193,6 +204,15 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   shelled by a Mortar Team, used to fight back alone while the units beside it stood idle. Idle units of the same
   player within 600 (the game's Call For Help Range) now attack the attacker and return to their Stop position
   afterwards; units on Hold Position, under orders or at work are left alone. Computer players' units do the same.
+- **Blizzard and Rain of Fire drop one wave per second.** A level 1 Blizzard now channels its six waves over six
+  seconds instead of about twelve, so it deals its damage twice as fast, and the Pit Lord's Rain of Fire no longer
+  rushes its waves out every half second; computers' and creeps' casts follow the same timing
+  ([wave spell timing](docs/games/warcraft-3/wave-spell-timing.md)).
+- **Death and Decay hurts everything in its area.** Like the original, it now damages your own and neutral units
+  too, not only enemies; it pulses once a second whatever its building reduction, and buildings take the reduced
+  damage.
+- **Starfall and Tranquility no longer pulse once more as they end.** Tranquility heals 15 times in its 15 seconds
+  and Starfall drops 20 waves in 30 seconds, one fewer than before.
 - **Splash damage hits who Warcraft III says it hits.** Mortar Teams, Demolishers, Meat Wagons and Cannon Towers now
   damage a building beside the impact, a Chimaera's splash no longer hurts neighbouring buildings, a Frost Wyrm's
   breath reaches air units next to its ground target, and a dragon's flame also burns its owner's units standing beside
@@ -255,6 +275,9 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   Hippogryph, Pick up Archer or Dismount, with its own unit types, can be used from the command card.
 - **The Upgrade line of the damage and armor tooltips names the upgrade once.** A Footman's armor tooltip reads
   "Upgrade: Iron Plating - Level 0" instead of listing all three plating names.
+- **The Move Speed word in a unit's armor tooltip shows how fast it moves now.** A Footman under Slow reads "Very
+  Slow" and one under Endurance Aura "Fast", as in the original game; the tooltip used to show the unit's speed
+  without its buffs, auras and items, so it said "Average" in both cases.
 - **Upkeep and the food limit work with the retail game files.** Above 50 food your gold income drops to 70%
   (Low Upkeep) and above 80 to 40% (High Upkeep), and farms no longer raise the food limit past 100; Reign of Chaos
   uses its own 40 and 70 food levels and a limit of 90. Before, an army of any size kept its full income and the
@@ -269,6 +292,8 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   Anti-aliasing, Texture Filtering and Sharpening, each applied at once; the retail Model Detail, Animation Quality,
   Texture Quality, Lights and Occlusion rows, which changed nothing, are gone. The main menu's Frame Rate Limit row is
   now called FPS Limit.
+- **The in-game Options sliders have their track again.** Esc, Options: the Gamma slider on Video and the Sound
+  Effects and Music volume sliders on Sound now draw their bordered track instead of a black bar.
 - **Workers no longer get stuck returning gold to a hall walled in on one side.** When Farms stood in a row against a
   Town Hall, miners could walk in place beside them with their gold for the rest of the game; they now walk round to
   an open side of the hall. This stopped a Human computer player's gold income on Plunder Isle.
