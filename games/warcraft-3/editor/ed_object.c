@@ -8,6 +8,7 @@
 #include "ed_object.h"
 #include "ed_models.h"
 #include <stdlib.h>
+#include "ed_object_newid.h"
 
 #define ED_OBJ_NAME "Name"            /* the metadata field that names an object (unam, inam, bnam, dnam, gnam, anam) */
 #define ED_OBJ_NAMES 2                // fields that can name an object of one kind: a buff's EditorName, else its Bufftip
@@ -138,7 +139,7 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
 edObjects_t edoe;
 
 /* An edit's arguments: the object and field it changes, the text a field takes or a new object's name, the base of a
- * new object, the object a paste copies; id: the new object's id, set by the edit. */
+ * new object, the object a paste copies; id: the new object's id, the dialog's or (0) set by the edit. */
 typedef struct {
     edObj_t const *o;
     w3ObjField_t const *f;
@@ -636,11 +637,18 @@ static void Ed_ObjTake(cstring_t name, w3FileKind_t kind, void *work) {
         Ed_Fail(S_ERROR_SYSTEM, name, "out of memory for a new file"), W3_FreeFile(kind, work);
 }
 
-/* After the object data changed: the models resolve again, the Unit palette lists the custom objects, the tree too. */
-static void Ed_ObjChanged(void) {
-    Ed_ModelsClose();
+/* After the object data changed: the models resolve again, the Unit palette lists the custom objects, the tree too.
+ * f: the one field whose value was set or reset (NULL: anything, an undo or redo, a new or deleted object). Only the
+ * kind's model field changes a model (W3_MapModelRow) and only the name and suffix fields the tree's rows, so any
+ * other field keeps both: measured on Twisted Meadows and a map with 400 custom units (debug build), every edit took
+ * 20 to 37 ms for the list and then one frame of 70 to 127 ms loading the viewport's models again, a hitch at each
+ * value changed (docs/editor/object-edit-cost.md). */
+static void Ed_ObjChanged(w3ObjField_t const *f) {
+    bool named = !f || Ed_ObjNamed(edoe.tab, ED_OBJ_SUFFIX) == f;
+    FOR_LOOP(i, ED_OBJ_NAMES) named |= ed_obj_names[edoe.tab][i] && Ed_ObjNamed(edoe.tab, ed_obj_names[edoe.tab][i]) == f;
+    if (!f || W3_ModelMod(f->id)) Ed_ModelsClose();
     Ed_UnitCustoms();
-    Ed_ObjList();
+    if (named) Ed_ObjList();
 }
 
 /* One edit of the tab's object file and war3map.wts: fn changes copies of them, decoded from their bytes; when the
@@ -674,7 +682,7 @@ static bool Ed_ObjEdit(edObjFn_t fn, edObjOp_t *op) {
     if (work[1]) Ed_ObjTake("war3map.wts", W3F_WTS, work[1]);
     Ed_ObjTake(k->file, k->codec, work[0]);
     Ed_Push(&(edCmd_t){ .kind = CMD_OBJECTS, .rec.objs = c });
-    Ed_ObjChanged();
+    Ed_ObjChanged(op->f);
     return true;
 }
 
@@ -689,7 +697,7 @@ void Ed_ObjApply(struct edObjCmd const *c, bool forward) {
         if (IS_ARRAY_EMPTY(b->bytes) && doc && !i) W3Map_Remove(&ed.doc.map, doc);
         else if (!IS_ARRAY_EMPTY(b->bytes) && (file = Ed_ObjDecode(kind, b))) Ed_ObjTake(name, kind, file);
     }
-    Ed_ObjChanged();
+    Ed_ObjChanged(NULL);
 }
 
 void Ed_ObjFree(struct edObjCmd *c) {
@@ -719,7 +727,11 @@ static bool Ed_ObjOpNew(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
     objFile_t const *doc = Ed_ObjFile(edoe.tab);
     objRecord_t const *from = op->from && doc ? W3_ObjRecord(doc, op->from) : NULL;
     w3ObjField_t const *name = Ed_ObjNamed(edoe.tab, ed_obj_names[edoe.tab][0]);
-    if (!(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
+    cstring_t why;
+    /* An id the dialog chose (op->id set) is checked against the file the edit works on; else World Editor's next. */
+    if (op->id && !Ed_ObjNewIdFree(file, op->base, op->id, &why))
+        return Ed_Fail(S_ERROR_SYSTEM, "", "%.4s: %s", (char const *)&op->id, why), false;
+    if (!op->id && !(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
     if (!W3_ObjAdd(file, op->base, op->id, from)) return false;
     objRecord_t *r = W3_ObjRecord(file, op->id);
     FOR_LOOP(i, from ? ARRAY_COUNT(r->sets[0].mods) : 0) {
@@ -801,8 +813,8 @@ static bool Ed_ObjChoose(uint32_t id) {
     return true;
 }
 
-bool Ed_ObjNew(uint32_t base, cstring_t name) {
-    edObjOp_t op = { .base = base, .text = name };
+bool Ed_ObjNew(uint32_t base, cstring_t name, uint32_t id) {
+    edObjOp_t op = { .base = base, .text = name, .id = id };
     return Ed_ObjEdit(Ed_ObjOpNew, &op) && Ed_ObjChoose(op.id);
 }
 

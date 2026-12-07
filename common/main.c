@@ -753,7 +753,9 @@ int main(int argc, string_t argv[]) {
 #endif
 #if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
     /* The launcher (docs/first-run-setup.md): the install, the edition, Play, updates and news, at every start that
-     * does not go straight into the game. It sets data and fs_expansion; a dedicated server never shows it. */
+     * does not go straight into the game. Its Play and Editor start this program again past it (-play, -editor) in
+     * processes of their own, so a start that shows it ends when its window closes. A start past it sets data and
+     * fs_expansion here; a dedicated server never shows it. */
     switch (CL_Launcher(argc, (cstring_t *)argv)) {
     case LAUNCH_PLAY:
         break;
@@ -787,9 +789,6 @@ int main(int argc, string_t argv[]) {
     }
     /* After the data folders: <home>/Maps holds the user's own maps and those received from LAN hosts. */
     FS_AddUserMapsDirectory();
-#if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
-    CL_LauncherMounted();
-#endif
 
     if (!data) {
         printf(USAGE);

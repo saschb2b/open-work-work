@@ -4,14 +4,24 @@
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
 #include "ed_doodad.h"
+#include "ed_height.h"
+#include "ed_props.h"
 #include "ed_resize.h"
+#include "ed_misc.h"
 #include "ed_object.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
 #include "ed_models.h"
 #include "ed_mapscript.h"
 #include "ed_melee.h"
+#include "ed_filecmd.h"
+#include "ed_import.h"
+#include "ed_sound.h"
+#include "ed_group.h"
+#include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_backup.h"
+#include "ed_recent.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -44,11 +54,14 @@ static void *Ed_Decoded(cstring_t name) {
 /* A command leaves the history. A delete that is done, a placement that is undone and a modify hold a record, which
  * goes with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
  * its files, the Object Editor its object file and war3map.wts, and any edit the pathing cells it rebuilt. */
-static void Ed_Drop(edCmd_t *cmd, bool done) {
+void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
-    if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
+    if (cmd->kind == CMD_GROUP) Ed_GroupFree(cmd, done);
+    else if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
+    else if (cmd->kind == CMD_FILES) Ed_FilesFree(cmd->rec.files);
     else if (cmd->kind == CMD_RESIZE) Ed_ResizeFree(cmd->rec.resize);
+    else if (cmd->kind == CMD_MISC) Ed_MiscFree(cmd->rec.misc);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
     else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
@@ -59,15 +72,17 @@ void Ed_Close(void) {
     edDoc_t *doc = &ed.doc;
     if (!doc->open) return;
     FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
+    Ed_ClipClose(); /* its records are of this map's file versions */
     W3Map_Free(&doc->map);
     free(doc->orig);
     free(ed.brush.before);
     Ed_TerrainClose();
-    Ed_ScriptReset(), Ed_MapScriptReset();
+    Ed_ScriptReset(), Ed_MapScriptReset(), Ed_FilesSaved(), Ed_ImportReset(), Ed_SoundReset();
     Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edoe.copied = 0;
+    Ed_SelStale();
     Ed_ObjList();
 }
 
@@ -138,7 +153,7 @@ bool Ed_Open(cstring_t path) {
     uint8_t *orig = malloc((size_t)size);
     if (orig) memcpy(orig, buf, (size_t)size);
     ed.ei.FS_FreeFile(buf);
-    return Ed_OpenArchive(path, orig, (uint32_t)size);
+    return Ed_OpenArchive(path, orig, (uint32_t)size) && Ed_RecentAdd(path);
 }
 
 bool Ed_OpenFile(cstring_t path, cstring_t disk) {
@@ -148,8 +163,12 @@ bool Ed_OpenFile(cstring_t path, cstring_t disk) {
     return Ed_OpenArchive(path, orig, size);
 }
 
-/* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
+/* Every decoded file writes the bytes it was read (or last written) as, and none was taken out (Gameplay Constants
+ * without its custom data takes war3mapMisc.txt out, ed_misc.c): orig still holds the document. */
 static bool Ed_Unchanged(void) {
+    w3MapDoc_t const *map = &ed.doc.map;
+    if (ARRAY_COUNT(map->files) + map->dropped + ed.doc.unnamed < map->held) return false;
+    if (Ed_FilesTouched()) return false; /* a file joined or left the archive, or a raw one changed (ed_filecmd.c) */
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) if (W3Map_Changed(file)) return false;
     return true;
 }
@@ -161,7 +180,7 @@ static bool Ed_Rebase(cstring_t disk) {
     uint8_t *data = Ed_ReadDisk(disk, &size);
     if (!data) return Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
     free(ed.doc.orig);
-    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = size;
+    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = size, Ed_FilesSaved();
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
         uint8_t *out;
         uint32_t len;
@@ -170,6 +189,7 @@ static bool Ed_Rebase(cstring_t disk) {
         free(file->bytes);
         file->bytes = out, ARRAY_COUNT(file->bytes) = len;
     }
+    ed.doc.map.held = ARRAY_COUNT(ed.doc.map.files) + ed.doc.map.dropped + ed.doc.unnamed; /* what orig holds now */
     return true;
 }
 
@@ -213,7 +233,7 @@ bool Ed_SaveAs(cstring_t path) {
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
     ed.doc.saved = (int32_t)ed.doc.done;
-    return true;
+    return Ed_RecentAdd(ed.doc.path);
 }
 
 /* The document as a test copy at a map path in the user's folder; the document keeps its own path. */
@@ -255,11 +275,14 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
  * tileset, Map Properties or Object Editor edit leaves the selection as it is. A delete takes its record out forward,
  * a placement back; a modify swaps the list's record with its own either way. False when a record could not be put
  * in. */
-static bool Ed_Apply(edCmd_t *cmd, bool forward) {
+bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
+    if (cmd->kind == CMD_GROUP) return Ed_GroupApply(cmd, forward);
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
+    if (cmd->kind == CMD_FILES) return Ed_FilesApply(cmd->rec.files, forward), Ed_ImportReset(), Ed_SoundReset(), true;
     if (cmd->kind == CMD_RESIZE) return Ed_ResizeApply(cmd->rec.resize, forward), true;
+    if (cmd->kind == CMD_MISC) return Ed_MiscApply(cmd->rec.misc, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;
@@ -270,11 +293,15 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     size_t const size = ed_places[cmd->layer].size;
     uint8_t swap[sizeof(cmd->rec)];
     uint8_t *at = cmd->kind == CMD_MODIFY ? Ed_List(cmd->layer)->recs + cmd->index * size : NULL;
-    if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    if (cmd->kind == CMD_MOVE) {
+        float *pos = Ed_Pos(cmd->layer, cmd->index);
+        memcpy(pos, forward ? cmd->to : cmd->from, sizeof(cmd->to)), pos[2] = cmd->z[forward];
+    }
     else if (at) memcpy(swap, at, size), memcpy(at, &cmd->rec, size), memcpy(&cmd->rec, swap, size);
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
     ed.sel = (edPick_t){ cmd->layer, !kept && (out || !ok) ? -1 : (int32_t)cmd->index };
+    Ed_SelStale(); /* the set of several (ed_select.c) names records by index: it is this record alone again */
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }
@@ -314,10 +341,13 @@ void Ed_Redo(void) {
 }
 
 /* A drag ended: the record is at to already; the history learns where it came from. The pathing under a doodad's
- * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. */
+ * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. The record
+ * still has the z it had at from: at to it stands on the ground there, as high over it as it was (ed_height.c). It
+ * kept its z before, so one dragged up a hill sank into it. */
 void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]) {
+    float const z = Ed_Pos(layer, index)[2];
     edCmd_t cmd = { .kind = CMD_MOVE, .layer = layer, .index = index, .from = { from[0], from[1] },
-                    .to = { to[0], to[1] } };
+                    .to = { to[0], to[1] }, .z = { z, Ed_MovedZ(layer, index, (float[]){ from[0], from[1], z }, to) } };
     Ed_PathPlace(&cmd);
     Ed_Apply(&cmd, true);
     Ed_PathEnd(&cmd);

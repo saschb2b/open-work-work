@@ -15,6 +15,7 @@
 #define ID_UTCO MAKEFOURCC('u', 't', 'c', 'o') // war3map.w3u's field: a unit type's team colour
 #define W3_WAV_HEAD 12       // bytes; RIFF, the size and WAVE before the first chunk
 #define W3_WAV_RATE 8        // bytes into the fmt chunk; where its bytes per second stand
+#define W3_WAV_FMT 16        // bytes; a PCM fmt chunk: format, channels, samples and bytes per second, align, bits
 #define W3_ID3_HEAD 10       // bytes; an ID3v2 tag's header, its size in the last four as 7-bit bytes
 #define W3_MS 1000u          // milliseconds per second
 
@@ -34,6 +35,8 @@ static slkField_t const w3_sound_schema[] = {
     { "", offsetof(w3SoundRow_t, label), STB_SLK_STR }, /* the key column, SoundName */
     { "FileNames", offsetof(w3SoundRow_t, files), STB_SLK_STR },
     { "DirectoryBase", offsetof(w3SoundRow_t, dir), STB_SLK_STR },
+    { "Flags", offsetof(w3SoundRow_t, flags), STB_SLK_STR },
+    { "EAXFlags", offsetof(w3SoundRow_t, eax), STB_SLK_STR },
     { NULL, 0, 0 },
 };
 
@@ -42,6 +45,9 @@ static uint16_t const w3_mp3_kbps[2][16] = {
     { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0 },
     { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 },
 };
+
+/* MPEG 1's samples per second by the header's rate index; MPEG 2 has half of each, MPEG 2.5 a quarter. */
+static uint32_t const w3_mp3_rate[3] = { 44100, 48000, 32000 };
 
 /* A file's bytes with a 0 after them, for the text parsers; NULL without the file. */
 static char *W3J_Text(w3JassData_t const *d, cstring_t name) {
@@ -132,27 +138,51 @@ static uint32_t W3J_WavLength(uint8_t const *data, uint32_t size) {
     return 0;
 }
 
+/* Where an MP3's first layer III frame begins, past an ID3v2 tag, and what its header says; size without one. */
+static uint32_t W3J_Mp3Frame(uint8_t const *data, uint32_t size, w3SoundFormat_t *out) {
+    uint32_t p = 0;
+    if (size > W3_ID3_HEAD && !memcmp(data, "ID3", 3))
+        p = W3_ID3_HEAD + ((data[6] & 0x7Fu) << 21 | (data[7] & 0x7Fu) << 14 | (data[8] & 0x7Fu) << 7 | (data[9] & 0x7Fu));
+    for (; p + 4 <= size; p++) {
+        uint8_t const *h = data + p;
+        uint32_t const ver = (h[1] >> 3) & 3, kbps = w3_mp3_kbps[ver == 3 ? 0 : 1][h[2] >> 4], rate = (h[2] >> 2) & 3;
+        if (h[0] != 0xFF || (h[1] & 0xE0) != 0xE0 || ((h[1] >> 1) & 3) != 1 || !kbps || rate == 3) continue;
+        *out = (w3SoundFormat_t){ .mp3 = true, .rate = w3_mp3_rate[rate] >> (ver == 3 ? 0 : ver == 2 ? 1 : 2), .bits = kbps,
+                                  .channels = h[3] >> 6 == 3 ? 1 : 2, .version = ver == 3 ? 1 : 2, .layer = 3 };
+        return p;
+    }
+    return size;
+}
+
 /* An MP3's length as World Editor takes it: the file's bits from its first frame on over that frame's bit rate, to
  * the nearest millisecond, an ID3v1 tag at the end counted in (Sound/Music/mp3Music/Comradeship.mp3: 1,748,973 bytes
  * at 112 kbit/s are the 124927 its maps' scripts hold, where its 4,782 frames play 124917). Layer III only, as the
  * game's files; 0 without a frame. TODO: a file of changing bit rate is not measured as World Editor does (Tension.mp3
  * is 19487 here and 19540 there). */
 static uint32_t W3J_Mp3Length(uint8_t const *data, uint32_t size) {
-    uint32_t p = 0;
-    if (size > W3_ID3_HEAD && !memcmp(data, "ID3", 3))
-        p = W3_ID3_HEAD + ((data[6] & 0x7Fu) << 21 | (data[7] & 0x7Fu) << 14 | (data[8] & 0x7Fu) << 7 | (data[9] & 0x7Fu));
-    for (; p + 4 <= size; p++) {
-        uint8_t const *h = data + p;
-        uint32_t const ver = (h[1] >> 3) & 3, kbps = w3_mp3_kbps[ver == 3 ? 0 : 1][h[2] >> 4];
-        if (h[0] == 0xFF && (h[1] & 0xE0) == 0xE0 && ((h[1] >> 1) & 3) == 1 && kbps && ((h[2] >> 2) & 3) != 3)
-            return (uint32_t)(((uint64_t)(size - p) * 8 + kbps / 2) / kbps);
-    }
-    return 0;
+    w3SoundFormat_t f;
+    uint32_t const p = W3J_Mp3Frame(data, size, &f);
+    return p < size ? (uint32_t)(((uint64_t)(size - p) * 8 + f.bits / 2) / f.bits) : 0;
+}
+
+static bool W3J_IsWav(uint8_t const *data, uint32_t size) {
+    return size > W3_WAV_HEAD && W3J_U32(data) == ID_RIFF && W3J_U32(data + 8) == ID_WAVE;
 }
 
 uint32_t W3_SoundLength(uint8_t const *data, uint32_t size) {
-    if (size > W3_WAV_HEAD && W3J_U32(data) == ID_RIFF && W3J_U32(data + 8) == ID_WAVE) return W3J_WavLength(data, size);
-    return W3J_Mp3Length(data, size);
+    return W3J_IsWav(data, size) ? W3J_WavLength(data, size) : W3J_Mp3Length(data, size);
+}
+
+bool W3_SoundFormat(uint8_t const *data, uint32_t size, w3SoundFormat_t *out) {
+    *out = (w3SoundFormat_t){ 0 };
+    if (!W3J_IsWav(data, size)) return W3J_Mp3Frame(data, size, out) < size;
+    for (uint32_t p = W3_WAV_HEAD; p + 8 <= size; p += 8 + W3J_U32(data + p + 4) + (W3J_U32(data + p + 4) & 1)) {
+        uint8_t const *fmt = data + p + 8;
+        if (W3J_U32(data + p) != ID_FMT || p + 8 + W3_WAV_FMT > size) continue;
+        *out = (w3SoundFormat_t){ .rate = W3J_U32(fmt + 4), .bits = fmt[14] | fmt[15] << 8, .channels = fmt[2] | fmt[3] << 8 };
+        return true;
+    }
+    return false;
 }
 
 /* Whether a table's row lists a path: its folder (the tables end it with a backslash; one is put between when
@@ -170,14 +200,18 @@ static bool W3J_Lists(w3SoundRow_t const *r, cstring_t path) {
     return false;
 }
 
+w3SoundRow_t const *W3_SoundRow(w3JassData_t *d, cstring_t path) {
+    W3_LoadJassData(d);
+    FOR_LOOP(i, W3_SOUND_TABLES) FOR_LOOP(k, d->counts[i])
+        if (d->rows[i][k].label && W3J_Lists(&d->rows[i][k], path)) return &d->rows[i][k];
+    return NULL;
+}
+
 bool W3_JassSound(w3JassData_t *d, cstring_t path, w3JassSound_t *out) {
     void *buf = NULL;
+    w3SoundRow_t const *row = W3_SoundRow(d, path);
     *out = (w3JassSound_t){ 0 };
-    W3_LoadJassData(d);
-    FOR_LOOP(i, W3_SOUND_TABLES) FOR_LOOP(k, d->counts[i]) {
-        if (out->label || !d->rows[i][k].label || !W3J_Lists(&d->rows[i][k], path)) continue;
-        snprintf(d->label, sizeof(d->label), "%s", d->rows[i][k].label), out->label = d->label;
-    }
+    if (row) snprintf(d->label, sizeof(d->label), "%s", row->label), out->label = d->label;
     int const size = d->read(path, &buf);
     if (size < 0) return false;
     out->duration = W3_SoundLength(buf, (uint32_t)size);

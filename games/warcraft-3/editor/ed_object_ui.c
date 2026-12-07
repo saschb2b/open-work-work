@@ -7,7 +7,9 @@
  */
 #include "ed_object_find.h"
 #include "ed_escape.h"
+#include "ed_object_tip.h"
 #include <limits.h>
+#include "ed_object_newid.h"
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
  * the field list, the colour of a changed value and its keys are not in its data, and these are not compared. */
@@ -18,8 +20,6 @@
 #define ED_OBJ_MAX_ROWS 4096   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
                                // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels; an
                                // ability of 100 levels has 14 leveled fields of every ability and up to 9 of its own
-#define ED_OBJ_CHANGED_R 192   // a changed value's colour, red
-#define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 #define ED_OBJ_MAX_CHOICES 256 // choices a value dialog offers: 1.29.2's longest type, upgradeEffect, has 33
 
 /* An item of the Object Editor's menus: its string (a tab's when kind, else shared), its key and the modifiers held
@@ -142,6 +142,7 @@ static void Ed_ObjCmdNew(void) {
     edoe.choice = o && !o->custom ? edoe.sel : 0;
     snprintf(edoe.value, sizeof(edoe.value), "%s", edoe.objs[edoe.choice].name);
     edoe.dialog = OD_NEW, ed.dialog = DLG_OBJECT, edoe.focus = true;
+    Ed_ObjNewIdOpen();
 }
 
 /* A field's value as its dialog edits it: a text as the list shows it (a war3map.wts reference's text, a WESTRING_
@@ -549,12 +550,14 @@ static void Ed_ObjNewDialog(void) {
             }
             nk_group_end(nk);
         }
+        uint32_t const base = edoe.choice >= 0 ? edoe.objs[edoe.choice].base : 0;
+        bool enter_id = false;
+        uint32_t const id = base ? Ed_ObjNewIdField(base, &enter_id) : 0;
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
-        if ((hit == 0 || enter) && edoe.choice >= 0) {
-            uint32_t const base = edoe.objs[edoe.choice].base;
+        if ((hit == 0 || enter || enter_id) && base && id) {
             Ed_ObjClose();
-            Ed_ObjNew(base, edoe.value);
-        } else if (hit == 1) Ed_ObjClose();
+            Ed_ObjNew(base, edoe.value, id);
+        } else if (hit == 1) Ed_ObjClose(); /* OK on an id that cannot be used: the dialog stays and says why */
     }
     Ed_DialogEnd(shown);
 }
@@ -564,4 +567,5 @@ void Ed_ObjDialogFrame(void) {
     else if (edoe.dialog == OD_NEW && ARRAY_COUNT(edoe.objs)) Ed_ObjNewDialog();
     else if (edoe.dialog == OD_FIND) Ed_ObjFindDialog();
     else Ed_ObjClose();
+    Ed_ObjTipFrame();
 }

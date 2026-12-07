@@ -1,7 +1,7 @@
 /*
  * test_editor_pan.c - panning the viewport by dragging (games/warcraft-3/editor/ed_pan.c, docs/editor/viewport-pan.md)
  * with test_editor.h's hand, in each edition: the ground point a button went down on is under the pointer when the
- * drag ends, at the opening view, zoomed out in a view turned and tilted by a camera, with several pointer moves in
+ * right or middle drag ends, at the opening view, zoomed out in a view turned and tilted by a camera, with several pointer moves in
  * one frame, and on ground that lies above zero. The pathing maps Maps\Editor\Pathing.w3m and .w3x are 1024 units
  * wide; the stand-in ground is a level plane that goes on past them.
  */
@@ -57,7 +57,8 @@ static void TP_Held(float x, float y) {
 }
 
 /* A right drag at the opening view; a camera's view, turned 30 degrees, steeper and 3000 units away, dragged with the
- * middle button over two pointer moves in one frame; a left drag on bare ground. */
+ * middle button over two pointer moves in one frame; a left drag on bare ground draws the selection rectangle
+ * (docs/editor/selection.md) and leaves the camera where it is. */
 static void TP_Step(void) {
     static w3cCamera_t const turned = { .target = { 64, -32 }, .rotation = 30, .aoa = 300, .distance = 3000, .fov = 70 };
     switch (te.stage) {
@@ -78,9 +79,9 @@ static void TP_Step(void) {
         TE_Up(), te.stage++;
         break;
     case 6: TP_Grab(300, 600, SDL_BUTTON_LEFT), te.stage++; break; /* off the map's 1024 units: nothing to pick */
-    case 7: T_EQ(ed.drag, DRAG_PAN); TE_Move(360, 520), te.stage++; break;
+    case 7: T_EQ(ed.drag, DRAG_SELECT); TE_Move(360, 520), te.stage++; break;
     case 8:
-        TP_Held(360, 520);
+        T_ASSERT(ed.cam.pos.x == tp_cam.x && ed.cam.pos.y == tp_cam.y);
         TE_Up(), TE_Close(), te.stage++;
         break;
     }

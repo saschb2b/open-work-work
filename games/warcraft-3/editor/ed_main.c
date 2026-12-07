@@ -5,8 +5,12 @@
 #include "ed_local.h"
 #include "ed_control.h"
 #include "ed_escape.h"
+#include "ed_height.h"
 #include "ed_keypan.h"
+#include "ed_recent.h"
 #include "ed_minimap.h"
+#include "ed_scale.h"
+#include "ed_newmap.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -172,7 +176,8 @@ static bool Ed_OverUI(void) {
     return false;
 }
 
-static void Ed_Event(SDL_Event const *e) {
+static void Ed_Event(SDL_Event const *in) {
+    SDL_Event const scaled = Ed_Scaled(in), *e = &scaled;
     if (!ed.input) nk_input_begin(ed.nk), ed.input = true;
     Ed_NuklearInput(e);
     Ed_KeyPanEvent(e);
@@ -182,7 +187,7 @@ static void Ed_Event(SDL_Event const *e) {
     }
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
     if (ed.dialog != DLG_NONE) return;
-    if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
+    if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
     else if (ed.drag != DRAG_NONE || !(Ed_OverUI() || Ed_DropDownTakes(e))) Ed_ViewEvent(e);
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
@@ -192,7 +197,8 @@ static bool Ed_Frame(uint32_t msec) {
     if (!ed.input) nk_input_begin(ed.nk);
     nk_input_end(ed.nk);
     ed.input = false;
-    ed.window = ed.re->GetWindowSize();
+    size2_t const px = ed.re->GetWindowSize();
+    ed.window = (size2_t){ (uint32_t)(px.width / ed.scale), (uint32_t)(px.height / ed.scale) };
     Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
     Ed_UIFrame();
@@ -232,24 +238,27 @@ static void Ed_ClipCopy(nk_handle user, char const *text, int len) {
     (void)user;
 }
 
-/* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. */
+/* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. Its
+ * glyphs are baked at the window's pixels and laid out at ED_FONT_SIZE editor pixels, so text stays sharp at 200%. */
 static struct nk_font *Ed_Font(struct nk_font_atlas *atlas) {
     void *ttf;
-    struct nk_font_config cfg = nk_font_config(ED_FONT_SIZE);
+    float const px = ED_FONT_SIZE * ed.scale;
+    struct nk_font_config cfg = nk_font_config(px);
     int const size = ed.ei.FS_ReadFile("fonts/NotoSans-Regular.ttf", &ttf);
     cfg.range = ed_glyphs;
-    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, ED_FONT_SIZE, &cfg) : NULL;
+    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, px, &cfg) : NULL;
     if (size > 0) ed.ei.FS_FreeFile(ttf);
-    if (font) return font;
-    fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
-    return nk_font_atlas_add_default(atlas, ED_FONT_SIZE, NULL);
+    if (!font) fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
+    return font ? font : nk_font_atlas_add_default(atlas, px, NULL);
 }
 
 static bool Ed_Init(cstring_t map) {
     struct nk_font_atlas *atlas;
+    ed.scale = Ed_Scale();
     ed.nk = EdGL_Init(&atlas);
     struct nk_font *font = Ed_Font(atlas);
     EdGL_FontDone();
+    font->handle.height = ED_FONT_SIZE; /* after the bake, which sets the baked height; glyphs scale by the ratio */
     nk_style_from_table(ed.nk, ed_colors);
     nk_style_set_font(ed.nk, &font->handle);
     ed.nk->clip = (struct nk_clipboard){ .paste = Ed_ClipPaste, .copy = Ed_ClipCopy };
@@ -261,7 +270,9 @@ static bool Ed_Init(cstring_t map) {
     Ed_LoadWorldEdit();
     Ed_UIInit();
     Ed_ControlInit();
+    Ed_RecentLoad();
     if (map) Ed_Open(map);
+    else Ed_NewMapStart();
     return true;
 }
 

@@ -51,9 +51,11 @@ static void TW_Step(void) {
     case 4:
         if (edu.owner != 1 || !Ed_Project(-250, -300, 0, &p)) break;
         T_EQ(TW_Chosen(), FS_SLKKey("hXbl")); /* the owner menu kept it */
+        SDL_SetModState(KMOD_LSHIFT); /* the spot is on the barrel XBar, which refuses a building (ed_ghost.c) */
         TE_Down(p.x, p.y), te.release = true, te.stage++;
         break;
     case 5: {
+        SDL_SetModState(KMOD_NONE);
         T_EQ(TW_Units(), tw_count + 1);
         dooUnit_t const *u = &((dooUnit_t const *)Ed_List(LAYER_UNITS)->recs)[tw_count];
         T_ASSERT(u->id == FS_SLKKey("hXbl") && u->player == 2);

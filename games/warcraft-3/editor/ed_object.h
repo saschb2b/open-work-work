@@ -21,6 +21,8 @@
 #define ED_OBJ_MAX_OPEN 256 // tree nodes open at once; opening one more closes the oldest (logged)
 #define ED_OBJ_LABEL (2 * ED_MAX_STRING + 4) // bytes; a field's "Category - Name", both World Editor strings
 #define ED_OBJ_NUM 64       // bytes; a number field's value as text: "%.9g" of a float is 16 at most, kept wide
+#define ED_OBJ_CHANGED_R 192   // a changed value's colour, red; Gameplay Constants' list marks with it too
+#define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 
 /* What a number field makes of a typed text (Ed_ObjWithin, ed_object.c; the value dialog acts on it): no number, a
  * number within the field's limits, or one a limit cut. */
@@ -126,7 +128,7 @@ void Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]);
 edObjFit_t Ed_ObjWithin(edObj_t const *o, w3ObjField_t const *f, cstring_t text, char out[ED_OBJ_NUM]);
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text);
 bool Ed_ObjResetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
-bool Ed_ObjNew(uint32_t base, cstring_t name);
+bool Ed_ObjNew(uint32_t base, cstring_t name, uint32_t id); /* id 0: World Editor's next free one */
 bool Ed_ObjPaste(void);
 bool Ed_ObjDelete(void);
 bool Ed_ObjResetObject(void);
