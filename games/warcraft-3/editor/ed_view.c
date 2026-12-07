@@ -102,12 +102,9 @@ static void Ed_BuildView(uint32_t msec) {
     quaternion_t const quat = Quaternion_fromEuler(&ed.cam.angles, ROTATE_ZYX);
     mat4_t proj, look;
     /* RDF_NOFOG: the editor shows the whole map, as the World Editor does. Without it the renderer reads its own fog
-     * of war, which no server ever filled, and the map draws black. waterBaseColor: the neutral tint the client gives
-     * a game that publishes none; the terrain shader multiplies water by it, and the zero this view used to carry
-     * drew every water tile with alpha 0, so the editor showed the sea floor where the minimap showed water. */
+     * of war, which no server ever filled, and the map draws black. */
     ed.view = (viewDef_t){ .target = target, .viewport = { 0, 0, 1, 1 }, .scissor = { 0, 0, 1, 1 }, .time = ed.time,
-                           .deltaTime = msec, .rdflags = RDF_NOFOG, .terrain_mask = ed.doc.blight,
-                           .waterBaseColor = { 1.0f, 1.0f, 1.0f, 1.0f } };
+                           .deltaTime = msec, .rdflags = RDF_NOFOG, .terrain_mask = ed.doc.blight };
     Matrix4_perspective(&proj, ed.cam.fov, aspect, ED_CAM_NEAR, Ed_FarPlane());
     Matrix4_fromViewQuat(&target, &quat, ed.cam.dist, &look);
     Matrix4_multiply(&proj, &look, &ed.view.viewProjectionMatrix);

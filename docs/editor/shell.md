@@ -92,11 +92,7 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **The viewport.** `tools/maptool.c`'s camera: 34 degrees down, 1650 units away, a 50 degree field of view. A drag on
   the map pans ([panning by dragging](viewport-pan.md)), the wheel zooms from 400 to 4000 units. The renderer draws the map's ground as the game does
   (`re.RegisterMap`, `re.RenderFrame`): terrain, cliffs, water. The view sets `RDF_NOFOG`: the renderer's fog of war
-  is filled by the game's server, which the editor never runs, and the map draws black without it. It also sets
-  `waterBaseColor` to white, the neutral tint the client gives a game that publishes no `CS_SCENE_WATER_COLOR`: the
-  terrain shader multiplies water by it, and a view left at zero drew every water tile with alpha 0, so the editor
-  showed the sea floor and its shipwrecks where the minimap showed water (`test_editor_water.c`). The view hands no
-  environment light, so `r_lighting 1` changes little in the editor. The overlays are
+  is filled by the game's server, which the editor never runs, and the map draws black without it. The overlays are
   Nuklear shapes on a background canvas drawn after it, from the document: doodads (green) and units (orange) as
   markers, the selected one larger and white; pathing (`war3map.wpm`: unwalkable red, unbuildable blue, blight purple)
   as tinted runs on the ground; regions (`war3map.w3r`) outlined in their colour with their names, and since M3 the
