@@ -3558,7 +3558,7 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
 
         double factor = 1.0;
         double creepFactor = 1.0;
-        double handicap = 1.0;
+        double handicap = 1.0, tierBonus = 0.0;
         /* HeroFactorXP is the neutral-creep reduction table indexed by the
          * receiving Hero's level. Enemy player-controlled units and Heroes do
          * not use this reduction, so level-5+ Heroes can keep progressing. */
@@ -3577,6 +3577,11 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
              * to this scale before calling SetPlayerHandicapXP. */
             handicap = (double)MAX(0.0f, game.clients[h->s.player].jass.handicap_xp);
             factor *= handicap;
+            /* Retail multiplies every kill's experience, a creep's or a player's, by 1 + the bonus its owner's
+             * hall tier gives a player with few heroes (ItemFunc.txt XPFactor); nothing read it, so a lone hero
+             * gained no more beside a Castle than beside a Town Hall. */
+            tierBonus = (double)G_HeroTierXPBonus(&game.clients[h->s.player], h->class_id);
+            factor *= 1.0 + tierBonus;
         }
 
         double awardValue = ((double)baseXP / (double)receivers) * factor + 0.5;
@@ -3588,10 +3593,10 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
         if (awardValue < 0.0) awardValue = 0.0;
         uint32_t const award = (uint32_t)awardValue;
         if (debug) fprintf(stderr,
-            "WC3 kill XP: award hero=%u code=%08x owner=%u level=%u xp-before=%u victim=%u receivers=%u base=%u creep-factor=%.3f handicap-multiplier=%.3f total-factor=%.3f award=%u\n",
+            "WC3 kill XP: award hero=%u code=%08x owner=%u level=%u xp-before=%u victim=%u receivers=%u base=%u creep-factor=%.3f handicap-multiplier=%.3f tier-bonus=%.3f total-factor=%.3f award=%u\n",
             i, h->data.UnitBalance->id, h->s.player, h->unit_state->hero.level, h->unit_state->hero.xp,
             (unsigned)(victim - globals.edicts), receivers, baseXP,
-            creepFactor, handicap, factor,
+            creepFactor, handicap, tierBonus, factor,
             award);
         if (award > 0 && UINT32_MAX - h->unit_state->hero.xp >= award) {
             G_HeroSetXP(h, h->unit_state->hero.xp + award);

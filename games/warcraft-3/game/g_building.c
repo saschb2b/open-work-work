@@ -9,6 +9,7 @@
 #define WC3_BUILD_DISPLACE_MARGIN_CELLS 4.0f /* retail clears the four-cell construction approach lane */
 #define WC3_BUILD_SITE_INDICATOR_ALPHA 128
 #define WC3_PLAYER_HERO_LIMIT 3 // heroes; standard melee limit shared by Altar and Tavern recruitment
+#define WC3_HALL_TIERS 9 // tiers; Warcraft III.exe 1.29.2 reads XPFactor from TWN1..TWN9; bounds the hero bonus walk
 
 static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_unit);
 
@@ -1287,6 +1288,38 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, stri
     if (!profile->requiresLevel[tier - 1] || !*profile->requiresLevel[tier - 1]) return true;
     return G_RequirementsListSatisfied(client, type_id, profile->requiresLevel[tier - 1], NULL,
                                        reason, reason_size);
+}
+
+/* The extra share of experience a kill gives one of `client`'s heroes of type `hero_id` while the player has few
+ * heroes: ItemFunc.txt's [TWN1]..[TWN9] XPFactor lists, 0.15,0 for a tier 2 hall and 0.30,0 for a tier 3 hall in
+ * 1.29.2. As Warcraft III.exe 1.29.2 does it (0xb3e0c0): walk the hero type's own requirement tiers (Requires,
+ * Requires1, ...) for as long as the player meets them, a tier past the last one the type uses repeating that last
+ * one, and let each tier that has a list replace the bonus with the entry for the player's hero count, the last
+ * entry serving every larger count. So a type with no requirement tiers gets the highest tier's bonus. */
+float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id) {
+    UnitProfile_t const *profile = G_UnitProfile(hero_id);
+    uint32_t const heroes = G_PlayerHeroCount(client);
+    uint32_t last = 0;
+    float bonus = 0.0f;
+    char section[] = "TWN1", entry[32];
+
+    if (!profile || !heroes) return 0.0f;
+    if (profile->requiresCount)
+        last = MIN(sizeof(profile->requiresLevel) / sizeof(profile->requiresLevel[0]), (uint32_t)MAX(1, atoi(profile->requiresCount)) - 1);
+    FOR_LOOP(tier, WC3_HALL_TIERS) {
+        uint32_t const from = MIN(tier, last);
+        cstring_t const needs = from ? profile->requiresLevel[from - 1] : profile->requires;
+        cstring_t list;
+
+        if (!G_RequirementsListSatisfied(client, hero_id, needs, from ? NULL : profile->requiresAmount, NULL, 0)) break;
+        section[3] = (char)('1' + tier);
+        list = FindConfigValue(section, "XPFactor");
+        for (uint32_t i = 0; i < heroes && G_CsvToken(list, i, entry, sizeof(entry)); i++) {
+            if (sscanf(entry, "%f", &bonus) != 1)
+                fprintf(stderr, "G_HeroTierXPBonus: invalid %s XPFactor entry '%s'\n", section, entry);
+        }
+    }
+    return bonus;
 }
 
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size) {
