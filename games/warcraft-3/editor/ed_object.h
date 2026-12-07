@@ -21,12 +21,12 @@
 #define ED_OBJ_MAX_OPEN 256 // tree nodes open at once; opening one more closes the oldest (logged)
 #define ED_OBJ_LABEL (2 * ED_MAX_STRING + 4) // bytes; a field's "Category - Name", both World Editor strings
 #define ED_OBJ_NUM 64       // bytes; a number field's value as text: "%.9g" of a float is 16 at most, kept wide
+#define ED_OBJ_CHANGED_R 192   // a changed value's colour, red; Gameplay Constants' list marks with it too
+#define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 
 /* What a number field makes of a typed text (Ed_ObjWithin, ed_object.c; the value dialog acts on it): no number, a
  * number within the field's limits, or one a limit cut. */
 typedef enum { FIT_NAN, FIT_OK, FIT_CUT } edObjFit_t;
-#define ED_OBJ_CHANGED_R 192   // a changed value's colour, red; Gameplay Constants' list marks with it too
-#define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 
 /* The strings each tab shows, a key per kind (ed_obj_kind_keys): the tab, the roots, the new object dialog's title
  * and base list, the text dialog's message, the list's column heads, the value dialog's title ("%s" the field), the

@@ -444,6 +444,8 @@ static struct {
     { W3F_W3Q, "w3q", "war3map.w3q", "war3mapSkin.w3q", obj_file, sizeof(objFile_t), W3_ExtHint },
     { W3F_IMP, "imp", "war3map.imp", NULL, imp_file, sizeof(impFile_t) },
     { W3F_MMP, "mmp", "war3map.mmp", NULL, mmp_file, sizeof(mmpFile_t) },
+    { W3F_WTG, "wtg", "war3map.wtg", NULL, blob_file, sizeof(blobFile_t) },
+    { W3F_WCT, "wct", "war3map.wct", NULL, blob_file, sizeof(blobFile_t) },
     { W3F_MISC, "misc", "war3mapMisc.txt", NULL, blob_file, sizeof(blobFile_t) },
     { W3F_SKIN, "skin", "war3mapSkin.txt", NULL, blob_file, sizeof(blobFile_t) },
 };

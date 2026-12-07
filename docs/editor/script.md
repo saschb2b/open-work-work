@@ -2,13 +2,17 @@
 
 Part of the [map editor](../editor.md), milestone M5: the map script (built).
 
+A map whose triggers read and whose script World Editor wrote opens in [the Trigger Editor](triggers.md) instead;
+this window is for a script of another form (written by hand, pasted, optimised) and for a map whose trigger files
+do not read.
+
 The Module menu (`WESTRING_MENU_MODULE`, after Advanced) shows the map's `war3map.j` (or `scripts\war3map.j`) in the
 Trigger Editor's window: Trigger Editor (`WESTRING_MENU_MODULE_SCRIPTS`, F4) opens it between the toolbar and the
 status bar, titled `WESTRING_MODULE_SCRIPTS`, with the label `WESTRING_CUSTOMSCRIPT_TEXT` over the text and the line
 numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box shut it, and closing the map does too.
-A map without a script, as [New Map](new-map.md) makes it before its first save, gets an empty `war3map.j` when the
-window opens; the map stays unchanged until something is typed or pasted in, and a save writes
-[the generated script](map-script.md) into a script still empty.
+A map without a script whose triggers do not read gets an empty `war3map.j` when the window opens; the map stays
+unchanged until something is typed or pasted in, and a save writes [the generated script](map-script.md) into a
+script still empty. [New Map](new-map.md)'s map, whose triggers read, opens in the Trigger Editor.
 While the caret is in the text, the plain keys that type or edit (Delete, the layers' letters) are the text's; Ctrl
 shortcuts stay the editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
 
@@ -23,8 +27,9 @@ frame it is typed. Escape keeps its order: a menu or drop-down first, then a dia
 
 **TODO, what this window stands in for:** World Editor 1.29.2 never shows `war3map.j`. Its Trigger Editor lists the GUI
 triggers of `war3map.wtg` and the custom script code of `war3map.wct`, and writes `war3map.j` from them at every save.
-The editor writes the generated parts of the script from the map's files ([M6](map-script.md)); until it reads and
-writes GUI triggers, this window edits the script itself; the label is the one World Editor puts
+The editor writes the generated parts of the script from the map's files ([M6](map-script.md)) and shows the
+triggers of a map with World Editor's script in [the Trigger Editor](triggers.md); for any other map this window
+edits the script itself; the label is the one World Editor puts
 over the map's custom script code.
 
 - **The bytes as they are.** The text is `war3map.j`'s bytes, unchanged. World Editor ends many lines with CR LF
@@ -133,7 +138,7 @@ build/bin/maptool -script Launch-direct.w3m -data War3.mpq -j edited.j -save Lau
   `process_map_launch.script_edited_map_runs_its_trigger` (`make test-wc3-map-launch`) plays
   `Launch-script.w3m`, which `maptool -script -j -save` makes at fixture time from the same edit
   (`tools/wc3fixturegen.py script`): half a second in, its timer trigger gives player 1 3,217 gold.
-- **Not yet.** The GUI Trigger Editor (M6), which this window stands in for. The check covers the declarations and the
+- **Not yet.** Editing GUI functions in [the Trigger Editor](triggers.md), which this window stands in for. The check covers the declarations and the
   parser's errors; World Editor also checks types (`ARG_TYPE`, `TYPE_MISMATCH`, `RETURN_TYPE`, `NEED_RETURN`,
   `SET_CONST`, `NOT_ARRAY` and more of its 52 codes), so a script it refuses for a type error passes here (**TODO**).
   The script view in the dialog shows one error's lines; find and replace, word wrap and syntax colouring are not

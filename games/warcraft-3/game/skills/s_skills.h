@@ -728,6 +728,8 @@ bool S_UnitIsEnsnared(edict_t const *unit);
 bool S_UnitIsEntanglingRooted(edict_t const *unit);
 bool S_UnitIsDisarmed(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
+/* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
+float S_UnitMoveSpeed(edict_t *unit);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);

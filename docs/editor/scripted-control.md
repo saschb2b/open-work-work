@@ -56,6 +56,10 @@ kept; `status` the status bar's error. The Object Editor's keys come last and on
 the tab, `oe_raw` the raw data view, `oe_object` and `oe_field` the chosen object's and field's ids, `oe_value` the
 field's stored value ([raw data, Find and ed_state](object-find.md)). A line holds 2304 bytes.
 
+While the Trigger Editor is up the line ends in ` te= te_categories= te_triggers= te_variables= te_name="..."`: the
+chosen row (`map`, `category` or `trigger`), the counts and the row's name
+([the Trigger Editor](triggers.md#scripted-control)).
+
 **Pacing.** Each input command takes its events in one frame and inserts a `wait`, so the next line runs after that
 frame has drawn: `ed_state` after a click sees what the click did. A click and a key take two frames (Nuklear needs
 the press and the release in frames of their own), a stroke one frame a pointer move. `wait N` holds the rest of the

@@ -112,6 +112,26 @@ w3JassResult_t W3_JassRewrite(w3JassIn_t const *in, char const *script, uint32_t
 /* The whole script of a map that has none, as World Editor writes it (w3_jassgen_whole.c): the header comment, the
  * globals, every part in its section and the Triggers section from w's triggers. Appended to out. */
 void W3_JassWhole(w3JassIn_t const *in, w3JassWhole_t const *w, cstring_t eol, w3Text_t *out);
+/* What World Editor writes from war3map.wtg and war3map.wct (w3_jassgen_trig.c, docs/editor/triggers.md), a piece
+ * each; JT_REFS is no text of the script's but the gg_trg_ globals a whole script's generated globals hold. */
+typedef enum {
+    JT_VARS,        /* the globals block's "// User-defined" lines: the variables */
+    JT_INITGLOBALS, /* function InitGlobals: the variables' values */
+    JT_CODE,        /* the Custom Script Code section: the map's own code */
+    JT_INIT,        /* function InitCustomTriggers */
+    JT_RUNINIT,     /* function RunInitializationTriggers, when a trigger runs at map initialization */
+    JT_REFS,
+    JT_COUNT
+} w3JassTrig_t;
+
+/* One piece appended to out; of JT_REFS, whether a trigger runs at map initialization. */
+bool W3_JassTrigPart(w3JassWhole_t const *w, w3JassTrig_t part, cstring_t eol, w3Text_t *out);
+/* One trigger's section: a custom-text trigger's text as it stands, else its functions. Nothing for a comment or a
+ * disabled trigger, which World Editor leaves out of the script. */
+void W3_JassTrigger(w3JassWhole_t const *w, wtgTrigger_t const *g, cstring_t eol, w3Text_t *out);
+/* Whether the generator has a form for every trigger of t; false with the first thing it has none for in why: such a
+ * map gets no whole script. */
+bool W3_JassTriggersFit(w3Triggers_t const *t, stbIniCache_t const *trigdata, char *why, size_t size);
 void W3_TextFree(w3Text_t *t);
 
 #endif

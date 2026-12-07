@@ -1,0 +1,21 @@
+// Test fixture for the map editor's Trigger Editor (docs/editor/triggers.md): UI/TriggerStrings.txt as Reign of Chaos's War3Local.mpq
+// holds it, cut to the functions the tests' triggers name: each function's name, then its words under the same key.
+// DoNothing has no words: the editor shows its name. No text here is retail's.
+[TriggerEventStrings]
+MapInitializationEvent="Kartenstart"
+MapInitializationEvent="Beim Kartenstart-R"
+MapInitializationEventHint=
+TriggerRegisterTimerEventSingle="Zeit"
+TriggerRegisterTimerEventSingle="Nach ",~Time," Sekunden-R"
+
+[TriggerConditionStrings]
+OperatorCompareBoolean="Vergleich"
+OperatorCompareBoolean=~Value," ",~Operator," ",~Value
+
+[TriggerActionStrings]
+MeleeStartingAI="KI"
+MeleeStartingAI="Computergegner starten-R"
+TestVictory="Sieg"
+TestVictory="Siegbedingungen pruefen-R"
+DisplayTextToForce="Text"
+DisplayTextToForce="Zeige ",~Force," den Text ",~Text,"-R"

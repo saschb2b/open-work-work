@@ -12,6 +12,7 @@
  * war3map.w3i format 25 and later, which holds them.
  */
 #include "ed_scen.h"
+#include "ed_dialogkeys.h"
 #include "ed_resize.h"
 #include "ed_mapscript.h"
 #include "ed_fit.h"
@@ -392,11 +393,14 @@ static void Ed_MPColor(edPropPart_t button, edPropPart_t image, edPropString_t t
 
 /* A text field of war3map.w3i: its label and its field, read-only when it is fixed. */
 static void Ed_MPField(w3PropText_t t) {
-    nk_flags flags = ed_mp_fields[t].box ? NK_EDIT_BOX : NK_EDIT_FIELD;
+    /* A box takes no Tab: Tab leaves it for the next field (ed_dialogkeys.c); it typed four spaces. */
+    nk_flags flags = ed_mp_fields[t].box ? NK_EDIT_BOX & ~(nk_flags)NK_EDIT_ALLOW_TAB : NK_EDIT_FIELD;
     flags |= ed_mp.fixed[t] ? NK_EDIT_READ_ONLY : 0;
     Ed_MPLabel(ed_mp_fields[t].label, edp.text[ed_mp_fields[t].text]);
     Ed_PutRect(Ed_MP(ed_mp_fields[t].edit));
     nk_edit_string_zero_terminated(ed.nk, flags, ed_mp.text[t], ED_PROPS_TEXT, NULL);
+    if (ed_mp_fields[t].box) Ed_FieldMark(FIELD_LINES);
+    if (ed_mp.fixed[t]) Ed_FieldMark(FIELD_READONLY);
 }
 
 static void Ed_MPFields(edPropPage_t page) {

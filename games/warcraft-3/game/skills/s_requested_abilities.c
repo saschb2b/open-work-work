@@ -2,6 +2,7 @@
 
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
+#define EARTHQUAKE_PULSE_MS 1000u // milliseconds; AOeq names no interval, its DataB is "Damage per Second to Buildings"
 /* HACK: retail Earthquake's ground shake has not been traced, so these are visual guesses chosen only to make
  * the deformation path observable in game. Replace them once the retail effect is measured. */
 #define EARTHQUAKE_DEFORM_DURATION_MS 1000 // ms; one pulse spans the 1 s damage tick so pulses join without a gap
@@ -149,7 +150,7 @@ void earthquake_think(edict_t *ent) {
     }
     FILTER_EDICTS(target, earthquake_hits_destructable(target, targets, radius, &ent->s.origin2))
         G_DestructableApplyDamage(target, ent->owner, damage);
-    ent->freetime = now + 1000;
+    ent->freetime = now + EARTHQUAKE_PULSE_MS;
 }
 
 void far_sight_think(edict_t *thinker) {
