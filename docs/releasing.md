@@ -85,9 +85,11 @@ PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig make -j BUILD=release FFMPEG=1 b
 - **Size:** the Linux tarball fell from 69 MB (0.3.0, Ubuntu's FFmpeg and its codec closure) to 5.6 MB, the
   AppImage from 69 MB to 15 MB.
 
-On MSYS2 the install prefix is a `C:/...` path (which the native gcc reads in the `.pc` files), but
-`PKG_CONFIG_PATH` must stay in `/c/...` form: MSYS2 splits a `C:/...` value at its colon when it passes the
-variable to the native `pkgconf`, which then finds nothing ("FFMPEG=1 requires pkg-config packages").
+Each workflow puts `PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"` on the `make` command line itself. Through
+`GITHUB_ENV` it never reached the Windows jobs: they run MSYS2's login shell, whose `/etc/profile` resets
+`PKG_CONFIG_PATH` to `/mingw64`'s, so make stopped with "FFMPEG=1 requires pkg-config packages" although FFmpeg had
+built. On MSYS2 the install prefix is a `C:/...` path, which the native gcc reads in the `.pc` files; the
+`PKG_CONFIG_PATH` itself stays in `/c/...` form, as MSYS2 converts such lists for native programs.
 
 Raising the version means a new tarball and hash in `build.sh`; a format the game starts to play means its demuxer
 or decoder in the script's list. CI's `build and test (Linux)` job keeps the distribution's FFmpeg: it ships nothing.

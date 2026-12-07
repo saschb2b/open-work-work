@@ -130,7 +130,7 @@ jobs:
       - name: LGPL FFmpeg
         run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (BUILD=release; -O2 adds warnings the debug build lacks)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
       - name: Package the AppImage and the tarball, as a release does
         run: bash dist-scripts/linux/package.sh dev dist
       - name: The AppImage starts
@@ -178,7 +178,7 @@ jobs:
       - name: LGPL FFmpeg
         run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (BUILD=release, MinGW warns where Linux GCC doesn't)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
       - name: Package the installer and the zip, as a release does
         run: bash dist-scripts/windows/package.sh dev dist
       - name: Upload Windows build
@@ -191,7 +191,7 @@ jobs:
           if-no-files-found: error
       # After the bundle, so nothing a test builds lands in the artifact. The same flags reuse the release libraries.
       - name: Test (make test-windows, the suites that pass on Windows; docs/windows-build.md)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 test-windows
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 test-windows
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
