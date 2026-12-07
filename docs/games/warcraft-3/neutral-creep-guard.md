@@ -139,6 +139,40 @@ The range limits only what an idle creep picks by itself. Retaliation (`T_Damage
 started construction and Monster Lure do not go through acquisition, so a creep hit from 300 away answers although
 it acquires at 200.
 
+## Neutral building sales
+
+A sale at a neutral building (Mercenary Camp, Goblin Laboratory, Tavern) provokes the creeps guarding it.
+`G_CreepGuardSale(shop, buyer, kind)` in `g_ai.c` is called by `G_ShopPurchaseUnit` and `G_ShopPurchaseItem`
+(`g_stock.c`) after a completed sale, so a refused purchase (no gold, out of stock, no customer) provokes nobody.
+
+| Kind | `[Misc]` key in `Units\MiscGame.txt` | 1.29.2 | World Editor label |
+|---|---|---|---|
+| `CREEP_SALE_UNIT` | `UnitSaleAggroRange` | 600 | Gameplay - Unit Sale Creep Aggro Range |
+| `CREEP_SALE_ITEM` | `ItemSaleAggroRange` | 0 | Gameplay - Item Sale Creep Aggro Range |
+| `CREEP_SALE_ABILITY` | `AbilSaleAggroRange` | 0 | Gameplay - Abil Sale Creep Aggro Range |
+
+A range of 0 provokes nobody, so with stock data only a hired unit does; a map's `war3mapMisc.txt` can give the
+other kinds a range. The stock values are also the fallbacks when the key is missing. Eligibility is the same as
+for a started construction: an idle or naturally sleeping guard with an attack that can reach the target, no queued
+or scripted order, not returning, not immobile. A sleeper is woken before its abilities are asked, because natural
+sleep itself answers `A_NO_ACQUIRE`.
+
+Not established by data, chosen here:
+
+- **Whom the guards attack.** The buyer (the customer the shop served), not the unit that was sold. For a shop its
+  owner buys from without a customer, the buyer is the shop itself.
+- **Where the range is measured.** From the shop, to both the creep's guard anchor and its current position, as the
+  construction notice does.
+- **Ability sales.** The engine has no sale path for an ability yet, so nothing passes `CREEP_SALE_ABILITY`.
+- **`NeutralUseNotifyRadius`** (`Units\MiscData.txt`, 900, "Creeps - Radius to Notice Neutral Building Use") is
+  not read. No data file, script or editor string says what consumes it or what a creep does on noticing, so it
+  is left alone rather than guessed.
+
+Look the values up with
+`build/bin/mpqtool -data "<Warcraft III folder>" cat 'Units\MiscGame.txt'`; the labels are the
+`WESTRING_MISCVAL_USAR`/`ISAR`/`ASAR`/`NUNR` rows of `UI\WorldEditStrings.txt`, keyed by `Units\MiscMetaData.slk`.
+Tests: `games/warcraft-3/game/tests/t_sale_aggro.c`.
+
 ## JASS and computer AI
 
 `SetUnitCreepGuard` controls the Neutral Hostile guard policy.
@@ -158,8 +192,7 @@ Added integration tests exercise a real return `CAbilityMove`/waypoint through
 left, an idle enemy beyond the acquisition range, an attacker of another camp).
 
 Known gaps: complete JASS VM dispatch tests for guard natives, inverse tests
-for sleeping/construction/ownership changes, retail camp membership and neutral
-building sale aggression, missed/absorbed hit leash refresh, exact high-level
+for sleeping/construction/ownership changes, retail camp membership, missed/absorbed hit leash refresh, exact high-level
 target scoring, and multiplayer order replay. Passing unit tests will not by
 itself establish retail parity. Build the affected WC3 target and run `make test`
 before committing, per `CONTRIBUTING.md`.
