@@ -364,6 +364,12 @@ static bool G_BotCreepCandidate(edict_t *unit) {
         (unit->svflags & SVF_MONSTER) && !G_UnitIsBuilding(unit->class_id);
 }
 
+/* CreepsOnMap: demo.ai only sends its creep assault while the map has a creep left for GetCreepCamp to find. */
+bool G_BotCreepsOnMap(void) {
+    FILTER_EDICTS(unit, G_BotCreepCandidate(unit)) return true;
+    return false;
+}
+
 static edict_t *G_BotCreepSearchOrigin(player_t *player) {
     edict_t *town = G_BotTown(player, 0);
     if (town) return town;
@@ -1726,7 +1732,14 @@ static bool G_BotIsHostile(player_t *player, edict_t *ent) {
 typedef struct {
     edict_t **entities;
     uint32_t count, capacity;
+    bool units_only; /* SuicidePlayerUnits: buildings are not targets of this wave */
 } botAssaultTargets_t;
+
+/* How G_BotSuicideWave launches the attack captain; set by the SuicidePlayer and SuicidePlayerUnits natives. */
+enum {
+    BOT_SUICIDE_FULL = 1 << 0, /* hold the wave until the roster has its requested size */
+    BOT_SUICIDE_UNITS = 1 << 1, /* send it at the target player's units only */
+};
 
 /* A single SuicideUnit batch issues several orders synchronously. Target
  * ownership, hostility and viewer visibility do not change between those
@@ -1740,6 +1753,7 @@ static void G_BotCollectAssaultTargets(player_t *player, int32_t target,
     FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
         ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
         (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
+        !(targets->units_only && G_UnitIsStructure(ent)) &&
         !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
         if (targets->count == targets->capacity) {
             uint32_t const capacity = MIN(globals.num_edicts, MAX(64u, targets->capacity * 2u));
@@ -1776,6 +1790,7 @@ static edict_t *G_BotAssaultTarget(player_t *player, edict_t *self, int32_t targ
         FILTER_EDICTS(ent, ent != self && ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
             ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
             (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
+            !(targets->units_only && G_UnitIsStructure(ent)) &&
             !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
             float dist = Vector2_distance(&self->s.origin2, &ent->s.origin2);
             if (!best || dist < best_dist) { best = ent; best_dist = dist; }
@@ -1927,18 +1942,20 @@ bool G_BotSuicideUnits(player_t *player, int32_t qty, uint32_t class_id, int32_t
 /* SuicidePlayer launches the formed assault captain at the named player and
  * reports whether the wave left. check_full holds the wave until the roster
  * reaches its requested size; without it an under-strength captain still
- * attacks so campaign scripts never stall on a missing full house. */
-bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
+ * attacks so campaign scripts never stall on a missing full house.
+ * SuicidePlayerUnits is the same launch for common.ai's SuicideOnUnits: CommonSuicideOnPlayer's bldgs argument
+ * picks between the two natives, so its wave is sent at the player's units and takes no building as a target. */
+static bool G_BotSuicideWave(player_t *player, uint32_t target, uint32_t flags) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     botCaptain_t *captain;
-    botAssaultTargets_t assault_targets = {0};
+    botAssaultTargets_t assault_targets = { .units_only = flags & BOT_SUICIDE_UNITS };
     bool any = false;
     if (!bot) return false;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
     if (captain->state == BOT_CAPTAIN_RETREATING) return false;
     FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) { any = true; break; }
     if (!any) return false;
-    if (check_full && !G_BotCaptainIsFull(player)) return false;
+    if ((flags & BOT_SUICIDE_FULL) && !G_BotCaptainIsFull(player)) return false;
     G_BotAssaultTargetsInit(&assault_targets);
     if (assault_targets.entities)
         G_BotCollectAssaultTargets(player, (int32_t)target, &assault_targets);
@@ -1949,6 +1966,14 @@ bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
     captain->state = BOT_CAPTAIN_ACTIVE;
     if (bot->stage_valid) captain->goal = bot->stage;
     return true;
+}
+
+bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
+    return G_BotSuicideWave(player, target, check_full ? BOT_SUICIDE_FULL : 0);
+}
+
+bool G_BotSuicidePlayerUnits(player_t *player, uint32_t target, bool check_full) {
+    return G_BotSuicideWave(player, target, BOT_SUICIDE_UNITS | (check_full ? BOT_SUICIDE_FULL : 0));
 }
 
 /* BZ_COMPAT_GUESS: VsUnits targets enemy units only; VsPlayer also
