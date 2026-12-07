@@ -4,6 +4,8 @@
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
 #include "ed_doodad.h"
+#include "ed_height.h"
+#include "ed_props.h"
 #include "ed_resize.h"
 #include "ed_misc.h"
 #include "ed_object.h"
@@ -291,7 +293,10 @@ bool Ed_Apply(edCmd_t *cmd, bool forward) {
     size_t const size = ed_places[cmd->layer].size;
     uint8_t swap[sizeof(cmd->rec)];
     uint8_t *at = cmd->kind == CMD_MODIFY ? Ed_List(cmd->layer)->recs + cmd->index * size : NULL;
-    if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    if (cmd->kind == CMD_MOVE) {
+        float *pos = Ed_Pos(cmd->layer, cmd->index);
+        memcpy(pos, forward ? cmd->to : cmd->from, sizeof(cmd->to)), pos[2] = cmd->z[forward];
+    }
     else if (at) memcpy(swap, at, size), memcpy(at, &cmd->rec, size), memcpy(&cmd->rec, swap, size);
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
@@ -336,10 +341,13 @@ void Ed_Redo(void) {
 }
 
 /* A drag ended: the record is at to already; the history learns where it came from. The pathing under a doodad's
- * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. */
+ * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. The record
+ * still has the z it had at from: at to it stands on the ground there, as high over it as it was (ed_height.c). It
+ * kept its z before, so one dragged up a hill sank into it. */
 void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]) {
+    float const z = Ed_Pos(layer, index)[2];
     edCmd_t cmd = { .kind = CMD_MOVE, .layer = layer, .index = index, .from = { from[0], from[1] },
-                    .to = { to[0], to[1] } };
+                    .to = { to[0], to[1] }, .z = { z, Ed_MovedZ(layer, index, (float[]){ from[0], from[1], z }, to) } };
     Ed_PathPlace(&cmd);
     Ed_Apply(&cmd, true);
     Ed_PathEnd(&cmd);

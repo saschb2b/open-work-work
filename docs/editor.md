@@ -176,9 +176,11 @@ at the same place conflict.
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
 | [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
+| [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |
 | [UI scale](editor/ui-scale.md) | The shell on a high-density screen: editor pixels at the desktop's scale (`Xft.dpi`, `ed_scale`), sharp text, pointer and picking |
 | [Panning by dragging](editor/viewport-pan.md) | A drag keeps the grabbed ground under the pointer at any zoom, window size and view angle |
 | [Escape, pop-ups and the overwrite question](editor/escape.md) | Escape closes a menu and cancels a dialog, a press outside a drop-down, Save As asking before it replaces a file |
+| [Moving a dialog](editor/dialogs.md) | Every dialog dragged by its title bar and kept within the window |
 | [Open Map by keyboard](editor/open-list.md) | The Open dialog's list: one row is chosen, Up and Down move it, Return and OK open it |
 | [A backup on every save](editor/backup.md) | Save and Save As keep the file they replace as `<name>.bak`; `ed_backup` |
 | [Recent maps](editor/recent-maps.md) | The last eight maps below the File menu's items and first in Open's list, then the user's own folder; `ed_recent_0` to `_7` |
@@ -198,9 +200,11 @@ at the same place conflict.
 | [Cut, copy and paste](editor/clipboard.md) | Edit > Cut, Copy and Paste of placed doodads and units, the toolbar's three buttons, a paste put down at the pointer as one edit; what of it is World Editor's data |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
+| [Nudge Selection](editor/nudge.md) | Edit > Nudge Selection: the number pad moves, turns and scales the selected doodad or unit a step, each one edit |
 | [The placement ghost](editor/placement-ghost.md) | The chosen object red where the pathing refuses it, its footprint on the ground, Shift to place all the same |
 | [Choosing by id and placing with a facing](editor/choose-by-id.md) | A script's `ed_choose id [owner]`, which leaves the Unit or Doodad palette as the clicks on that object would, and `ed_place x y facing` |
 | [Models in the viewport](editor/models.md) | Every placement drawn as its model through the game's renderer |
+| [A doodad's height](editor/doodad-height.md) | The z a doodad or unit takes when it moves; Ctrl+Page Up and Ctrl+Page Down raise and lower a doodad, which keeps that height |
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
 | [The minimap window](editor/minimap-window.md) | The minimap in a corner window with the view's outline; a press or a drag on it moves the camera |
 | [Snap to Game Camera](editor/game-camera.md) | The View menu's command: the game's camera from `Blizzard.j` on the spot the view looks at |
@@ -210,14 +214,18 @@ at the same place conflict.
 | [Map size](editor/map-size.md) | Modify Map Bounds: the map resized with every file after it, what World Editor's data and the retail maps say about it; `maptool -props -resize` |
 | [Gameplay Constants and Game Interface](editor/gameplay-constants.md) | The Advanced menu's two dialogs over `war3mapMisc.txt` and `war3mapSkin.txt`: the metadata's fields, standard values, what retail maps hold; `maptool -misc` |
 | [M4: Scenario](editor/scenario.md) | The Scenario dialog's players, forces, techtree, abilities, upgrades and ally priorities; `war3map.j`'s World Editor parts rewritten on OK |
+| [Dragging a player into a force](editor/force-drag.md) | The Scenario dialog's Forces page: a player's row dragged onto a force, beside the two clicks |
 | [Object Editor](editor/object-editor.md) | The Module menu's Object Editor: units, items, destructables and doodads over `w3u`, `w3t`, `w3b`, `w3d`; `maptool -objects` |
 | [Object Editor: what a changed field costs](editor/object-edit-cost.md) | The pause after a value changed, measured, and what an edit builds again: models, the tree, the Unit palette |
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
+| [Object Editor: limits and the edit without them](editor/object-limits.md) | A number field's `minVal` and `maxVal` named in the value dialog; Shift+Enter and Modify Field Without Limits; the editor's own strings file |
 | [Upgrades](editor/upgrades.md) | The Object Editor's Upgrades tab over `w3q`: a value per level, effects, what a retail `w3q` holds |
+| [Object Editor: a new object's id](editor/object-new-id.md) | The new object dialog shows the id World Editor's rule gives and takes a typed one |
 | [Abilities and Buffs/Effects](editor/abilities.md) | The Object Editor's Abilities and Buffs/Effects tabs over `w3a` and `w3h`: each ability's own Data fields, levels and data pointers, what the retail files hold |
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
+| [Test Map options (not built)](editor/test-map-options.md) | What World Editor's Preferences offer for a test run and what the game lacks for speed, fog, victory and player presets |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |

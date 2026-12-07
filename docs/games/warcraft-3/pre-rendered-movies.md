@@ -38,6 +38,11 @@ software pixel conversion, and audio resampling. This covers classic DivX/BLZ0 c
 Nox VQA3 and hardware video acceleration are outside this build. The generated libraries are bundled with the port and
 their runtime closure is checked during packaging.
 
+The Linux and Windows releases build the same kind of minimal, LGPL-only FFmpeg from the pinned upstream source
+(`dist-scripts/ffmpeg/build.sh`, [releasing](../../releasing.md#ffmpeg)), which adds the WAV demuxer and the WebP
+and MJPEG decoders of the map browser. `playmovie HumanEd` against 1.29.2 data decoded and drew with it on
+2026-12-07.
+
 `client/cl_movie.c` owns demux/decode, A/V scheduling, Escape-to-skip, archive extraction, and full-screen presentation.
 The renderer exposes a Quake-II-style `DrawCinematicFrame` operation. The client supplies decoded RGBA pixels and the destination rectangle; the renderer owns the persistent upload texture and draws it. Passing `NULL` releases that renderer-owned texture. The sound mixer exposes a generic 44.1-kHz stereo S16 stream slot, following the same ownership split as Quake-style cinematic audio. Movie and music streams are independent; see [music.md](music.md).
 
