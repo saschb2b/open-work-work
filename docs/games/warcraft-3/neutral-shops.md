@@ -106,6 +106,16 @@ checks and player-wide three-Hero limit as Altar recruitment. `DependencyOr` ali
 against the player's completed race buildings. Locked Tavern Heroes remain visible but disabled, and the purchase path rechecks
 eligibility. Failures leave resources and stock unchanged. Hero hires do not increment mercenary-hired score.
 
+## Tavern Awaken
+
+A shop that carries `Aawa` (the Tavern: `Ane2,Avul,Aawa`) also sells a dead Hero's instant return. `G_GetShopButtons`
+appends `G_GetAwakenButtons` after the item and unit merchandise: one `awaken:<entity>` button per dead Hero of the
+viewing player, greyed without a customer or without the price. The click is routed in `CLIENTCOMMAND(Button)` beside
+the merchandise, before the control gate, to `G_AwakenHero` (`skills/s_awaken.c`). It uses the unit shop's customer
+(`G_FindUnitShopPatron`), no stock, no food check and no hero token, and publishes the Hero's revive events instead of
+a sale event. Price, returning life and mana, and the choices retail's data leaves open are in
+[Hero revival](hero-revival.md#tavern-awakening).
+
 ## JASS Stock Overrides
 
 Warcraft campaign scripts can override neutral item and unit stock at runtime. Open Work Work registers `AddItemToStock`,

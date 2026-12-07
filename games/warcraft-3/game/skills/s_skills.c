@@ -1373,11 +1373,16 @@ bool G_TryUnitAutocast(edict_t *ent) {
  * and an army travelling by attack-move never did. Only abilities on the shared cast processor take this turn:
  * they cast from where the unit stands and leave its move and goal alone, so the attack or the attack-move goes on
  * by itself. Repair and Get Corpse answer with an order of their own, which would replace the attack, and keep to
- * the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the unit. */
+ * the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the unit.
+ * The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
+ * (S_TryUnitAICast): they were never cast by anyone. */
 bool G_TryUnitCombatAutocast(edict_t *ent) {
-    if (!ent || !(ent->aiflags & AI_AUTOCAST_ACTIVE) || !G_ShouldAcquireThisFrame(ent)) return false;
-    abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
-    return item.ability && (item.ability->flags & AB_SPELL) && G_TryUnitAutocast(ent);
+    if (!ent || !G_ShouldAcquireThisFrame(ent)) return false;
+    if (ent->aiflags & AI_AUTOCAST_ACTIVE) {
+        abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
+        if (item.ability && (item.ability->flags & AB_SPELL) && G_TryUnitAutocast(ent)) return true;
+    }
+    return S_TryUnitAICast(ent);
 }
 
 uint32_t FindAbilityIndex(cstring_t classname) {

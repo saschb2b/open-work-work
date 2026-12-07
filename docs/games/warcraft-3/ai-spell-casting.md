@@ -1,0 +1,160 @@
+# Warcraft III spells cast by computer players and creeps
+
+## Contract
+
+A unit of a computer player whose AI script runs, or of Neutral Hostile, uses its spells that have no autocast by
+itself while it fights. `games/warcraft-3/game/skills/s_ai_cast.c` owns the decision (`S_TryUnitAICast`); the cast
+itself is the ordinary one (`S_CastUnitTargetSpell`), so range, the row's target list, mana, cooldown, magic
+immunity, Spell Shield and the spell events are those of a player's order.
+
+Why the engine decides: 1.29.2's scripts only teach and build. `Scripts\human.ai` and the other race scripts fill
+skill arrays (Storm Bolt at hero levels 1, 3 and 5), `Scripts\common.ai` and the four race scripts contain no cast
+and no item-use call, and creeps carry their spells and mana pools in `Units\UnitAbilities.slk` and
+`Units\UnitBalance.slk` with no script behind them. In retail an enemy Mountain King still throws Storm Bolt and a
+Granite Golem hurls its boulder.
+
+Not touched, by design:
+
+- units of a human player: the cast is the player's order;
+- units of a computer slot without a running script (`level.bots[player].vm` is null): a campaign's scripted army
+  and a custom map's triggered units stay under their triggers;
+- illusions (`AI_ILLUSION`): a Mirror Image carries its hero's skills and only attacks;
+- the unit's autocast ability: its switch and its scheduler stay as [autocast](autocast.md) describes them.
+
+## When a unit gets its turn
+
+`G_TryUnitCombatAutocast` (`s_skills.c`) is the cast turn of a fighting unit: every 300 ms, staggered by entity,
+between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_attack.c`) and on the attack-move walk.
+It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which acts only when all hold:
+
+1. the owner is Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) or a player with a running bot;
+2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
+   `attack_target_spawn_time` matches. An attack-move walk has a waypoint as goal, so nothing is cast on the way.
+
+The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
+(`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
+
+## Which spells
+
+A spell is usable (`ai_cast_usable`) when its registry row is on the shared cast processor (`AB_SPELL`) and is not
+`AB_AUTOCAST`, `AB_TOGGLE`, `AB_CHANNEL` or `AB_PASSIVE`, the unit owns it at a level and has its research
+(`G_UnitAbilityResearchAvailable`), and `S_SpellCanActivate` passes: cooldown ready, mana for the cost, caster not
+stunned, silenced, polymorphed or cycloned.
+
+Each class of spell is one row of `ai_cast_classes`, a function that says whether the spell is of its class, picks a
+target and casts. Classification reads the registry row and the ability's data, never a rawcode, so a map's own
+ability is cast like the stock one it is made from. There is one class so far.
+
+### One enemy unit (`ai_cast_enemy_unit`)
+
+- The registry row's target type is `SPELL_TARGET_UNIT`.
+- The level's `targs` names `enemy` and none of `friend`, `self`, `player`, `ally`.
+
+In 1.29.2's `Units\AbilityData.slk` that is 53 unit and hero abilities, among them Storm Bolt and Hurl Boulder
+(`AHtb`, `ACtb`, `ACcb`), Firebolt, Chain and Forked Lightning, Frost Nova, Entangling Roots, Mana Burn, Shadow
+Strike, Hex, Polymorph, Sleep, Cripple, Cyclone, Ensnare, Devour, Control Magic, Charm, Possession (`ACps`), Acid
+Bomb, Soul Burn, Drunken Haze and Transmute. The 53 were counted with Parasite's two rows (`ANpa`, `ACpa`); those
+are autocast rows now and belong to the autocast scheduler, on by default for the units that carry them
+([autocast](autocast.md#abolish-magic-frost-armor-parasite-and-frenzy)).
+
+Target, in this order:
+
+1. the unit the caster is attacking;
+2. otherwise the nearest enemy the spell can be used on.
+
+A target is taken only when everything the order checks holds for it (`ai_cast_enemy_valid`): enemy, alive, inside
+the spell's cast range from where the caster stands, `S_SpellAllowsTarget` (the `targs` list, magic immunity,
+invulnerability, visibility) and the ability's own `A_VALIDATE`; and when the cast would not be wasted.
+
+`BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
+is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
+nothing about the choice between two valid targets beyond the order above.
+
+### What counts as wasted
+
+- **The target already carries one of the spell's buffs.** The row's `BuffID` list is compared with the retail buff
+  of each status on the target (`G_UnitStatusBuffCode`, which reports the engine's stun status `Bstu` as `BPSE`). A
+  stunned unit is not stunned again, a hexed one not hexed again.
+- **The ability's own validation.** What the order refuses is never cast: Possession and Devour above their level
+  cap (`DataA`), Control Magic on a unit that is not summoned or costs more mana than the caster has, and Mana
+  Burn on a unit without a mana pool. The last one was missing: 1.29.2 answers that order with `Targetmanauser`,
+  "Must target a unit with mana." (`Units\CommandStrings.txt`), and `mana_burn_validate` (`s_ability_stubs.c`) now
+  refuses it for players too.
+
+## After the cast
+
+Most spells resolve where the caster stands and leave its move and goal alone, so the attack goes on by itself and a
+creep stays in `CREEP_GUARD_COMBAT` (its guard phase only changes when its attack ends).
+
+Thunder Bolt's family (`s_thunderbolt.c`: `AHtb`, `ACtb`, `ACcb`, Firebolt, the campaign Storm Bolt) puts the caster
+into a cast move of its own, `{ "spell", ai_idle, NULL }`, which never ends: after a player's Storm Bolt the hero
+stands in it until its next order. `S_TryUnitAICast` therefore compares the move before and after the cast and,
+when the new one is such a cast pose (thinks `ai_idle`, has no `endfunc`), puts the attack's move and goal back, so
+the cooldown and the target are as they were and the next swing follows. A move that does something, such as
+Devour's walk to its victim, is the spell's own and stays. The
+cast's animation is kept over the cooldown move and repeats until that swing (`/* HACK: */` in the code): a cast
+point and backswing in the cast pipeline would end those moves properly, for a player's cast as well.
+
+A cast can end the caster (Possession) or take the target out of the fight (Cyclone, Devour, Charm); the attack then
+ends through its usual target check and the unit acquires again.
+
+## Left out
+
+For the sessions that add the next classes. Each needs a rule of its own and is listed with why the rule above does
+not cover it.
+
+| What | Stock examples | Why not yet |
+| --- | --- | --- |
+| Area and point spells, and unit-or-point ones | Blizzard, Flame Strike, Carrion Swarm, Shockwave, Dispel Magic | `SPELL_TARGET_POINT` and `SPELL_TARGET_UNIT_OR_POINT`: need a point and a count of units worth it |
+| No-target spells | Thunder Clap, War Stomp, Howl of Terror, summons, Avatar | `SPELL_TARGET_NONE`: need a reason to cast now |
+| Heals and buffs on friends | Holy Light, Death Coil, Healing Wave, Invisibility, Anti-magic Shell, Rejuvenation | `targs` names `friend` or `self`, or `notself` only; the target is a friend in need |
+| Unit spells whose `targs` name no side | Purge (`Aprg`, `Apg2`, `ACpu`), Finger of Death (`ANfd`, `ACfd`), Banish (`AHbn`), Doom (`ANdo`), Unholy Frenzy (`Auhf`), Frost Nova's `ACbf` and `Afrb` | the data does not say whom they are for: the same shape is Anti-magic Shell. The registry row needs a mark for "hostile" |
+| Both sides | Lightning Shield (`Alsh`), Spell Steal | `enemy` and `friend` together |
+| Channelled spells | Aerial Shackles (`Amls`), Possession (`Aps2`), Drain Life (`ACdr`), Siphon Mana | `AB_CHANNEL`: `spell_begin_channel` puts the caster to stand, which ends its attack, and the channel then has to be held and resumed from |
+| Transforms and toggles | Bear Form, Metamorphosis, Immolation, Defend | `AB_TOGGLE` or no unit target |
+| Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
+
+Known rough edges of the first class:
+
+- A unit chasing its target (`ai_attack_walk`) has no turn until its first swing, so a melee hero does not open with
+  its ranged spell on the way in. The same gap is listed for [autocast](autocast.md#in-an-attack-and-on-attack-move).
+- The caster does not walk into cast range; it casts on what is in range from where it fights.
+- Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the data says that a buff
+  breaks on damage.
+- The cast resolves at once: this engine has no cast point for any spell cast, a player's included.
+- Mana is not saved for anything: the first usable spell in the unit's list is cast as soon as it can be.
+
+## Extending
+
+Add a function with the class's rule and one row to `ai_cast_classes`; `ai_cast_usable` (owned, researched, ready,
+affordable) has already passed when it is called. Keep the cast on the ordinary path (`S_CastUnitTargetSpell`,
+`S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `ai_cast_wasted` for buffs. A spell whose execute replaces
+the caster's move is already put back into its attack by `S_TryUnitAICast`. A class for a unit that is not attacking
+(a healer behind the line) needs its own entry point: `ai_stand` (`g_ai.c`) calls `G_TryUnitAutocast` only.
+
+No state is stored on the unit and nothing is saved; the save format is unchanged.
+
+## Verification
+
+`games/warcraft-3/game/tests/t_ai_cast.c`, through the ordinary thinkers (acquisition, the attack loop), never by
+calling the policy:
+
+```bash
+python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
+```
+
+- a computer's Mountain King with Storm Bolt learned stuns the enemy hero it fights, pays the row's cost and lands
+  its next hit on the same target;
+- a Neutral Hostile Granite Golem does the same with Hurl Boulder and stays in `CREEP_GUARD_COMBAT`;
+- the same units of a human player, of a computer slot without a running script, and an illusion only attack;
+- no cast one mana short of the cost, a cast with the cost;
+- no cast on a magic-immune target; another enemy in range is taken instead when there is one;
+- a stunned target is not stunned again until the stun has ended;
+- Mana Burn is refused on a unit without mana and burns one with mana for the row's amount;
+- Invisibility (`friend`) and Anti-magic Shell (no side named) are not cast on the enemy;
+- an ability added at run time is cast, and not after it was removed.
+
+The rows are 1.29.2's shapes (`targs`, `BuffID`, range, cooldown, durations) with costs that are not the stock ones.
+Not covered by a test: the cast animation over the cooldown move, which needs a model with a `spell` sequence.
+
+See also: [autocast](autocast.md), [neutral creep guard](neutral-creep-guard.md), [player AI](player-ai.md).

@@ -268,6 +268,7 @@ TEST(client_canvas, begin_writes_the_live_class_ahead_of_the_begin_command) {
 TEST(client_canvas, policy_change_re_resolves_without_a_window_event) {
     test_client_stubs_init();
     SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    test_client_stubs_set_canvas_policy(UI_CANVAS_STRETCH);
     test_client_stubs_set_window_size(1280, 720);
     CL_CanvasWriteChrome();
     cls.state = ca_active;

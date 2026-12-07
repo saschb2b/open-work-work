@@ -423,10 +423,12 @@ static void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count) {
 
 void R_DrawMinimapCameraRect(rect_t const *screen) {
     size2_t window = R_GetWindowSize();
-    float left = tr.viewDef.viewport.x * window.width;
-    float right = (tr.viewDef.viewport.x + tr.viewDef.viewport.w) * window.width;
-    float top = (1.0f - (tr.viewDef.viewport.y + tr.viewDef.viewport.h)) * window.height;
-    float bottom = (1.0f - tr.viewDef.viewport.y) * window.height;
+    /* The camera image, not the wider rect RDF_FILL_SCISSOR draws: the outline keeps retail's framing. */
+    rect_t const image = tr.view_image;
+    float left = image.x * window.width;
+    float right = (image.x + image.w) * window.width;
+    float top = (1.0f - (image.y + image.h)) * window.height;
+    float bottom = (1.0f - image.y) * window.height;
     vec2_t corners[4];
     rect_t box;
     vertex_t vertices[5];

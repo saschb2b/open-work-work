@@ -113,6 +113,8 @@ void R_ProfileEndFrame(void) { frame_test.ends++; }
 void R_ProfileBeginFrame(void) {}
 void R_InvalidateTextureBindingCache(void) {}
 void R_SetTextureBindingCacheEnabled(bool enabled) { (void)enabled; }
+void R_UpdateAnisotropy(void) {} /* r_texture.c's; the frames here load no texture */
+void R_PostGamma(GLuint drawable, size2_t size) { (void)drawable; (void)size; } /* r_post.c's; no GL here */
 void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32_t *bind_calls, uint32_t *unit_calls) {
     if (requests) *requests = 0;
     if (skipped) *skipped = 0;

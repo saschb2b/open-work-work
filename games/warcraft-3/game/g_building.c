@@ -4,9 +4,12 @@
 #define WC3_BUILD_GRID_SIZE 64.0f
 #define WC3_BUILD_START_LIFE 0.10f
 #define WC3_BUILD_CANCEL_REFUND_PERCENT 75 // percent; base construction-cancel refund
+#define WC3_UPGRADE_REFUND_RATE 0.75 // fraction; MiscGame.txt 1.29.2's UpgradeRefundRate; used when the data has no key
+#define WC3_REFUND_EPSILON 0.0001 // resources; lifts 0.29 * 100 = 28.999... back to 29 before a refund is rounded down
 #define WC3_BUILD_DISPLACE_MARGIN_CELLS 4.0f /* retail clears the four-cell construction approach lane */
 #define WC3_BUILD_SITE_INDICATOR_ALPHA 128
 #define WC3_PLAYER_HERO_LIMIT 3 // heroes; standard melee limit shared by Altar and Tavern recruitment
+#define WC3_HALL_TIERS 9 // tiers; Warcraft III.exe 1.29.2 reads XPFactor from TWN1..TWN9; bounds the hero bonus walk
 
 static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_unit);
 
@@ -1287,6 +1290,38 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, stri
                                        reason, reason_size);
 }
 
+/* The extra share of experience a kill gives one of `client`'s heroes of type `hero_id` while the player has few
+ * heroes: ItemFunc.txt's [TWN1]..[TWN9] XPFactor lists, 0.15,0 for a tier 2 hall and 0.30,0 for a tier 3 hall in
+ * 1.29.2. As Warcraft III.exe 1.29.2 does it (0xb3e0c0): walk the hero type's own requirement tiers (Requires,
+ * Requires1, ...) for as long as the player meets them, a tier past the last one the type uses repeating that last
+ * one, and let each tier that has a list replace the bonus with the entry for the player's hero count, the last
+ * entry serving every larger count. So a type with no requirement tiers gets the highest tier's bonus. */
+float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id) {
+    UnitProfile_t const *profile = G_UnitProfile(hero_id);
+    uint32_t const heroes = G_PlayerHeroCount(client);
+    uint32_t last = 0;
+    float bonus = 0.0f;
+    char section[] = "TWN1", entry[32];
+
+    if (!profile || !heroes) return 0.0f;
+    if (profile->requiresCount)
+        last = MIN(sizeof(profile->requiresLevel) / sizeof(profile->requiresLevel[0]), (uint32_t)MAX(1, atoi(profile->requiresCount)) - 1);
+    FOR_LOOP(tier, WC3_HALL_TIERS) {
+        uint32_t const from = MIN(tier, last);
+        cstring_t const needs = from ? profile->requiresLevel[from - 1] : profile->requires;
+        cstring_t list;
+
+        if (!G_RequirementsListSatisfied(client, hero_id, needs, from ? NULL : profile->requiresAmount, NULL, 0)) break;
+        section[3] = (char)('1' + tier);
+        list = FindConfigValue(section, "XPFactor");
+        for (uint32_t i = 0; i < heroes && G_CsvToken(list, i, entry, sizeof(entry)); i++) {
+            if (sscanf(entry, "%f", &bonus) != 1)
+                fprintf(stderr, "G_HeroTierXPBonus: invalid %s XPFactor entry '%s'\n", section, entry);
+        }
+    }
+    return bonus;
+}
+
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size) {
     if (reason && reason_size) reason[0] = '\0';
     if (!client || !G_UnitTypeIsHero(hero_id)) return false;
@@ -1565,6 +1600,15 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     return true;
 }
 
+/* What a cancelled in-place upgrade gives back of one charged resource: Misc.UpgradeRefundRate of it (0.75 in
+ * 1.29.2; a map's war3mapMisc.txt overrides the key), rounded down like the construction refund. */
+static int32_t G_UpgradeCancelRefund(int32_t paid) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", "UpgradeRefundRate");
+    /* BZ_HARDCODED_DATA_FALLBACK: the stock rate, only when the active data set leaves the key out. */
+    double rate = value && *value ? atof(value) : WC3_UPGRADE_REFUND_RATE;
+    return paid > 0 && rate > 0.0 ? (int32_t)((double)paid * rate + WC3_REFUND_EPSILON) : 0;
+}
+
 void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     research_t *study = G_GetResearch(building);
     gameClient_t *client;
@@ -1575,8 +1619,10 @@ void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number == building->s.player) {
         if (refund) {
-            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, study->gold));
-            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, study->lumber));
+            /* The whole charge came back before, so starting an upgrade banked resources for free; retail keeps
+             * a quarter (Units\MiscGame.txt: "UpgradeRefundRate=0.75 // for a cancelled structure upgrade"). */
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, G_UpgradeCancelRefund(study->gold));
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, G_UpgradeCancelRefund(study->lumber));
         }
         G_AddPlayerTechInProgress(client, unit_id, -1);
     }

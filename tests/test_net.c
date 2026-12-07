@@ -212,6 +212,25 @@ TEST(client_layout, unknown_high_stat_binding_resolves_empty) {
     T_STREQ(SCR_GetStringValue(&frame), "");
 }
 
+/* Options, Sound, Subtitles off blanks the dialogue text only; the speaker's name stays. */
+TEST(client_layout, subtitles_off_blanks_dialogue_text) {
+    uiFrame_t dialog = { .stat = MAX_STATS + PLAYERTEXT_DIALOGUE };
+    uiFrame_t speaker = { .stat = MAX_STATS + PLAYERTEXT_SPEAKER };
+    cstring_t old_dialog = cl.playerstate.texts[PLAYERTEXT_DIALOGUE];
+    cstring_t old_speaker = cl.playerstate.texts[PLAYERTEXT_SPEAKER];
+
+    test_client_stubs_init();
+    cl.playerstate.texts[PLAYERTEXT_DIALOGUE] = "We must flee.";
+    cl.playerstate.texts[PLAYERTEXT_SPEAKER] = "Jaina";
+    Cvar_Set("cl_subtitles", "1");
+    T_STREQ(SCR_GetStringValue(&dialog), "We must flee.");
+    Cvar_Set("cl_subtitles", "0");
+    T_STREQ(SCR_GetStringValue(&dialog), "");
+    T_STREQ(SCR_GetStringValue(&speaker), "Jaina");
+    Cvar_Set("cl_subtitles", "1");
+    cl.playerstate.texts[PLAYERTEXT_DIALOGUE] = old_dialog; cl.playerstate.texts[PLAYERTEXT_SPEAKER] = old_speaker;
+}
+
 TEST(client_layout, tooltip_value_token_uses_live_player_stat) {
     uiFrame_t frame = {
         .stat = PLAYERSTATE_RESOURCE_GOLD,
@@ -4651,7 +4670,9 @@ TEST(client_screen, selection_rect_stops_at_bottom_console_status_panel) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    /* V_RenderView's world: the camera image above the console, drawn across the whole window. */
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_INFOPANEL, FT_SIMPLESTATUSBAR,
                                     0.25f, 0.44f, 0.30f, 0.08f);
 
@@ -4671,7 +4692,8 @@ TEST(client_screen, selection_rect_touching_status_panel_edge_does_not_clamp) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_INFOPANEL, FT_SIMPLESTATUSBAR,
                                     0.0f, 0.44f, 0.25f, 0.08f);
 
@@ -4689,7 +4711,8 @@ TEST(client_screen, selection_rect_stops_at_bottom_console_command_button) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_COMMANDBAR, FT_COMMANDBUTTON,
                                     0.60f, 0.41f, 0.10f, 0.08f);
 

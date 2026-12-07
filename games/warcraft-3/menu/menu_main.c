@@ -109,6 +109,7 @@ static void UI_MenuDisconnected_f(void);
 static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsGameplay_f(void);
 static void UI_MenuOptionsSound_f(void);
+static void UI_MenuOptionsGraphics_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
@@ -158,6 +159,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_realm_select", UI_MenuRealmSelect_f },
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
+    { "menu_options_graphics", UI_MenuOptionsGraphics_f },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
     { "menu_single_player_saved_games", SinglePlayerMenu_ShowSavedGames },
@@ -376,7 +378,7 @@ static void UI_MenuMain_f(void) { M_ShowMainMenu(); }
 static void UI_MenuGame_f(void) { M_ShowSinglePlayerMenu(); }
 
 static void UI_MenuVideo_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 1 }, OptionsMenu_ShowVideo);
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 1, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowVideo);
 }
 
 static void UI_MenuKeys_f(void) { UI_MenuOptionsGameplay_f(); }
@@ -438,7 +440,13 @@ static void UI_MenuOptionsGameplay_f(void) {
 }
 
 static void UI_MenuOptionsSound_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 2 }, OptionsMenu_ShowSound);
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 2, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowSound);
+}
+
+/* Graphics is the options screen's page of image settings (screens/options_graphics.c); page 3 gives it its own glue
+ * transition. */
+static void UI_MenuOptionsGraphics_f(void) {
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 3, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowGraphics);
 }
 
 static void UI_MenuOptionsApply_f(void) {

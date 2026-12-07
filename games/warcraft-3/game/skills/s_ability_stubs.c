@@ -300,7 +300,14 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
 /* Name=Mana Burn
  * Ubertip="Sends a bolt of negative energy that burns a target enemy unit's mana and deals damage proportional to the amount of mana burned."
  */
-BZ_SIMPLE_SPELL_PROC(AbilityManaBurn) {
+/* 1.29.2 refuses the order on a unit that has no mana pool (Units\CommandStrings.txt: Targetmanauser, "Must
+ * target a unit with mana."). The order used to be accepted and the mana spent on nothing. */
+static bool mana_burn_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    (void)caster; (void)spell;
+    return st.entity && st.entity->mana.max_value > 0.0f;
+}
+
+static void mana_burn_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     uint32_t level = S_SpellLevel(caster, spell->code);
     float amount = MIN(target->mana.value, S_SpellData(spell->code, level, 1));
@@ -313,6 +320,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityManaBurn) {
     target->mana.value -= amount;
     if (amount > 0.0f) S_SpellDamage(target, caster, (int)amount);
 }
+
+BZ_VALIDATED_SPELL_PROC(AbilityManaBurn, mana_burn_validate, mana_burn_execute)
 
 /* Name=Dark Ritual
  * Ubertip="Sacrifices a friendly non-Hero unit, converting a percentage of its hit points into mana for the caster."

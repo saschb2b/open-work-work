@@ -273,6 +273,9 @@ enum {
     FLAG(RDF_USE_ENTITY_CAMERA, 5),
     FLAG(RDF_ISOLATED_PARTICLES, 6),
     FLAG(RDF_UI_SPRITE, 7), /* screen-space UI model: events keyed by instance_id, sounds non-positional */
+    /* The view draws across its whole scissor rect, framed as the viewport frames it: viewport and projection stay
+     * the camera image's (so client picking keeps its math), and the renderer extends the image to the scissor. */
+    FLAG(RDF_FILL_SCISSOR, 8),
 };
 
 #define MAX_COMMANDS 12
@@ -424,7 +427,8 @@ enum {
     SOUND_LIST_PREEMPT = 16, SOUND_LIST_OLDEST = 32,
     SOUND_NO_DUPLICATES = 64, SOUND_DUPLICATE_PREEMPT = 128,
     SOUND_NO_DUPLICATE_USERS = 1024, SOUND_USER_PREEMPT = 2048,
-    SOUND_IGNORE_USER = 32768
+    SOUND_IGNORE_USER = 32768,
+    SOUND_RESPONSE = 16384 /* a spoken reply to the player's own input; the client refuses it while s_responses is 0 */
 };
 typedef struct {
     uint32_t priority, user, request;

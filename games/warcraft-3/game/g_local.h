@@ -1974,9 +1974,10 @@ typedef struct artillery_s {
     component_t component;
     uint32_t attack_type, area_targets, targets_allowed;
     float area_full, area_medium, area_small, factor_medium, factor_small;
-    /* Snapshotted Aline follow-through (not Attack Ground). A zero distance
-     * disables piercing even if player technology later changes in flight. */
-    float spill_distance, spill_radius;
+    /* Snapshotted line-weapon follow-through (aline, mline; not Attack Ground). A zero distance
+     * disables piercing even if player technology later changes in flight. damage_loss is the
+     * share of the damage each unit pierced takes off for the next (UnitWeapons damageLossN). */
+    float spill_distance, spill_radius, damage_loss;
     vec2_t line_origin;
     bool tree_attack_allowed;
 } artillery_t;
@@ -2060,6 +2061,11 @@ typedef struct {
     int32_t gold, lumber;
     float progress;
 } revival_t;
+
+/* How a dead Hero comes back: queued at an Altar, priced and restored by Misc's Revive* keys, or bought at once at a
+ * Tavern (Aawa), by its Awaken* keys. Owned by Train's revival helper (s_train.c); read by G_ReviveHeroAs, the
+ * Hero's command button (hud_unit.c) and Awaken (s_awaken.c). Indexes their key tables. */
+typedef enum { HERO_RETURN_REVIVE, HERO_RETURN_AWAKEN, HERO_RETURN_COUNT } heroReturn_t;
 
 /* Hidden sacrifice-result queue record retaining the consumed worker for cancellation.
  * The queue item is the hidden result unit, so generic unit AI stays Pit-free. */
@@ -2760,6 +2766,8 @@ struct game_locals {
         bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
         bool magicImmuneResist;       /* Misc.MagicImmunesResistDamage: damage-type masks pick what immunity blocks */
         bool defendDeflection; /* Misc.DefendDeflection: permits Defend/Elune projectile returns */
+        float missChance; /* Misc.ChanceToMiss, 0..1: a ranged hit on a target on higher ground misses this often */
+        float missFactor; /* Misc.MissDamageReduction, 0..1: the share of its damage a missed area attack still deals */
         bool combatConstantsLoaded;
         int32_t foodCeiling;
         uint32_t upkeepUsageCount;
@@ -2965,6 +2973,16 @@ typedef struct {
     bool build_accepted;
 } botExpansion_t;
 
+/* One AI town of a player (bot_t.towns; g_bot.c and the town natives of api_ai.h). Its index is the town id of
+ * common.ai and never changes. A town is the place a hall stood on first and outlives that hall: the site keeps its
+ * mine, its units and its build centre, so the script can ask for a hall there again. Not saved, as no bot state is:
+ * a loaded game lists the standing halls afresh. */
+typedef struct {
+    vec2_t origin; /* the hall's position, as last seen standing */
+    edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
+    uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+} botTown_t;
+
 /* AI policy switches queried by acquisition, economy and captain decisions. */
 typedef enum {
     BOT_TARGET_HEROES    = 1 << 0,
@@ -3005,6 +3023,7 @@ typedef struct {
     ARRAY(botCommand_t, commands);
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
+    ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3747,6 +3766,7 @@ bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, 
 bool player_pay(player_t *, uint32_t);
 
 void G_InitFoodConstants(void); // g_main.c
+void G_InitMissConstants(void); // g_main.c
 void G_InitSpeedConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
@@ -3823,6 +3843,15 @@ float G_HeroReviveTime(edict_t const *hero);
 bool G_QueueHeroRevive(edict_t *altar, edict_t *hero);
 bool G_CancelHeroRevive(edict_t *altar, edict_t *hero);
 void G_CancelHeroRevives(edict_t *altar);
+bool G_HeroAwakenCost(edict_t const *hero, uint32_t *gold, uint32_t *lumber);
+edict_t *G_HeroReturnCommand(cstring_t command, heroReturn_t *kind);
+bool G_HeroReturnCommandCost(cstring_t command, uint32_t *gold, uint32_t *lumber);
+
+// skills/s_awaken.c
+bool G_UnitCanAwakenHeroes(edict_t const *shop);
+bool G_HeroCanBeAwakenedAt(gameClient_t const *client, edict_t const *shop, edict_t const *hero);
+uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params);
+bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero);
 uint8_t compress_stat(edictStat_t const *);
 uint32_t G_LoadShadowTexture(cstring_t, bool);
 
@@ -3954,6 +3983,7 @@ void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_st
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
 #define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
 #define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
@@ -3972,6 +4002,7 @@ buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
 bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
+float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id);
 bool G_UnitTypeIsHero(uint32_t type_id);
 buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *producer, uint32_t upgrade_id, int32_t *next_level, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetBuildingUpgradeCommandState(buildingUpgradeCommandParams_t const *params);
@@ -4036,6 +4067,7 @@ bool G_SpikedBarricadesModernEnabled(void);
 int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid);
 float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect);
 #define ID_UPGRADE_EFFECT_MAX_MANA MAKEFOURCC('r', 'm', 'n', 'x')
+#define ID_UPGRADE_EFFECT_SPILL_DISTANCE MAKEFOURCC('r', 'a', 's', 'd') // fourcc; "Attack Spill Distance", world units
 int32_t G_GetPlayerTechInProgress(gameClient_t *client, uint32_t techid);
 void G_AddPlayerTechInProgress(gameClient_t *client, uint32_t techid, int32_t levels);
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid);
@@ -4533,6 +4565,7 @@ bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);
 bool G_ReviveHero(edict_t *, float x, float y);
+bool G_ReviveHeroAs(edict_t *, float x, float y, heroReturn_t kind);
 bool G_UnitIsRaisableCorpse(edict_t const *);
 bool G_UnitIsRaisableStoredCorpse(edict_t const *);
 int32_t G_CorpseUnitLevel(edict_t const *);
@@ -4784,6 +4817,7 @@ void G_UpdateShopPatronEffect(gameClient_t *client);
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params);
 uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params);
 uint8_t G_GetShopButtons(shopItemButtonsParams_t *params);
+void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason);
 void G_UpdateSelectedShopStock(gameClient_t *client);
 bool G_ShopSellsItem(edict_t *shop, uint32_t item_id);
 bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id);

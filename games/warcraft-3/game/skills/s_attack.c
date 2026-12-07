@@ -273,6 +273,29 @@ bool S_AttackProfileIsMelee(unitAttack_t const *attack) {
 }
 #define ACTIVE_ATTACK(ent) attack_profile((ent), (ent)->goalentity)
 
+static UnitWeapon_t const *attack_weapon_row(edict_t const *ent, unitAttack_t const *atk) {
+    return atk == &ent->unit_state->attack2 ? &ent->data.UnitWeapons->attack2 : &ent->data.UnitWeapons->attack1;
+}
+
+/* How far a line weapon (aline, mline) carries its damage on behind the unit it hit: the row's spillDistN plus the
+ * owner's researched rasd, "Attack Spill Distance". The effect was not read at all: the Gryphon Rider's and the
+ * Glaive Thrower's rows are 0 and Storm Hammers (Rhhb) and Impaling Bolt (Repb) are the whole 200, so neither ever
+ * went through its target. Read from the owner's technology at launch, as rmnx is, so trained, captured and loaded
+ * units need no state of their own. */
+static float attack_spill_distance(edict_t const *ent, unitAttack_t const *atk) {
+    if (!ent->data.UnitWeapons || (atk->weapon != WPN_ALINE && atk->weapon != WPN_MLINE)) return 0.0f;
+    return MAX(0.0f, attack_weapon_row(ent, atk)->spillDistance + G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_SPILL_DISTANCE));
+}
+
+/* A line weapon's follow-through, snapshotted on its projectile at launch: research finishing, a morph or a new
+ * owner cannot change a shot in flight. */
+static void rocket_line_spill(artillery_t *splash, edict_t const *ent, unitAttack_t const *atk) {
+    splash->spill_distance = attack_spill_distance(ent, atk);
+    splash->spill_radius = MAX(0.0f, attack_weapon_row(ent, atk)->spillRadius);
+    splash->damage_loss = MIN(1.0f, MAX(0.0f, atk->damageLoss));
+    splash->line_origin = ent->s.origin2;
+}
+
 /* Spawn a projectile entity aimed at desc->target.
  * The entity is given MOVETYPE_FLYMISSILE so that SV_Physics_Toss() in
  * g_phys.c will move it each frame until it reaches the target. */
@@ -316,16 +339,19 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
             splash->factor_medium = desc->attack->factorMedium;
             splash->factor_small = desc->attack->factorSmall;
             splash->tree_attack_allowed = desc->tree_attack_allowed;
-            if (desc->impaling_line && ent->data.UnitWeapons) {
-                UnitWeapon_t const *weapon = desc->attack == &ent->unit_state->attack2 ?
-                    &ent->data.UnitWeapons->attack2 : &ent->data.UnitWeapons->attack1;
-                splash->spill_distance = MAX(0.0f, weapon->spillDistance);
-                splash->spill_radius = MAX(0.0f, weapon->spillRadius);
-                splash->line_origin = ent->s.origin2;
-            }
+            if (desc->impaling_line) rocket_line_spill(splash, ent, desc->attack);
         }
     } else {
         rocket->goalentity = desc->target;
+        /* A line missile (mline, the Gryphon Rider's hammer) homes on its target as a plain missile does and
+         * carries the same follow-through as aline, with no rings; without a spill distance it is a plain missile. */
+        if (desc->impaling_line) {
+            artillery_t *splash = G_AddArtillery(rocket);
+            splash->attack_type = desc->attack->type;
+            splash->area_targets = desc->area_targets;
+            splash->targets_allowed = desc->attack->targetsAllowed;
+            rocket_line_spill(splash, ent, desc->attack);
+        }
     }
     /* Missile Splash follows a unit instead of the artillery impact point.
      * Both weapons snapshot their splash profile when the projectile launches,
@@ -864,6 +890,33 @@ static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
     return result;
 }
 
+/* The high-ground miss. Units\MiscData.txt's ChanceToMiss ("missile chance to miss if target is moving or on high
+ * ground", 0.25 in 1.29.2) is the data; the rest is retail's established behavior: only the high-ground half is
+ * active, the ground is the terrain's cliff level, melee weapons never roll, and a flying unit on either side counts
+ * as level ground. Both places are read when the hit resolves, a missile's on its arrival. */
+static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
+    vec2_t const *from = &attacker->s.origin2, *to = &target->s.origin2;
+    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || S_AttackProfileIsMelee(atk)) return false;
+    if (G_UnitTargetType(attacker) == TARG_AIR || G_UnitTargetType(target) == TARG_AIR) return false;
+    if (CM_GetCliffLevelAtPoint(to->x, to->y) <= CM_GetCliffLevelAtPoint(from->x, from->y)) return false;
+    return (float)(G_Rand() % 10000) / 10000.0f < game.constants.missChance;
+}
+
+/* The misses on the attacker's side of a hit, after the target's Evasion and Drunken Haze: Curse, then the high
+ * ground, each a roll of its own. True cancels the hit. A ranged hit up a cliff always landed before; now a miss
+ * deals nothing, except that an area weapon's shell lands anyway and keeps Misc.MissDamageReduction's share of
+ * *damage. A function of its own because the resolver is at lint's size limit.
+ * TODO: only the unit the shell was aimed at passes here, so the rings around it still take the whole splash. */
+static bool attack_misses(edict_t const *attacker, edict_t const *target, int *damage) {
+    unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
+    float const curse = S_CurseMissChance(attacker);
+    if (curse > 0.0f && (float)(G_Rand() % 100) < curse * 100.0f) return true;
+    if (!attack_high_ground_miss(attacker, target, atk)) return false;
+    if (atk->weapon != WPN_ARTILLERY && atk->weapon != WPN_ALINE && atk->weapon != WPN_MSPLASH) return true;
+    *damage = (int)((float)*damage * game.constants.missFactor);
+    return false;
+}
+
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
     float const initial_health = target ? target->health.value : 0.0f;
@@ -871,8 +924,7 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
      * Such a hit must not produce a second Dark Minion. */
     if (!attacker || !target || M_IsDead(target) ||
         !S_AttackHitAllowed(attacker, target, target)) return;
-    if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker)) return;
-    { float const miss = S_CurseMissChance(attacker); if (miss > 0.0f && (float)(G_Rand() % 100) < miss * 100.0f) return; }
+    if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker) || attack_misses(attacker, target, &damage)) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     damage = S_CriticalStrikeDamage(attacker, damage);
@@ -1098,7 +1150,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         S_ResolveAttackHitWithArrow(attacker, primary,
             attack_damage_type(attacker, primary, raw_damage, profile->attack_type), arrow_code, arrow_level);
     }
-    /* Impaling Bolt is a separate band extending *behind* the original unit
+    /* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
      * target, along the projectile's captured launch direction. Do not apply
      * splash and penetration twice to the same victim. */
     if (profile->spill_distance > 0.0f && profile->spill_radius > 0.0f &&
@@ -1109,18 +1161,40 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         if (length > 0.001f) {
             float const nx = dx / length, ny = dy / length;
             float const splash = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
-            FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, mask) &&
-                          other != primary && !G_IsDestructable(other)) {
-                float const ox = other->s.origin2.x - impact->x;
-                float const oy = other->s.origin2.y - impact->y;
-                float const along = ox * nx + oy * ny;
-                float const lateral = fabsf(ox * ny - oy * nx);
-                float const collision = MAX(0.0f, other->collision);
-                if (along <= 0.0f || along > profile->spill_distance + collision ||
-                    lateral > profile->spill_radius + collision ||
-                    Vector2_distance(&other->s.origin2, impact) - collision <= splash) continue;
-                T_Damage(other, attacker,
-                    attack_damage_type(attacker, other, raw_damage, profile->attack_type));
+            float dealt = (float)raw_damage, last = 0.0f;
+            uint32_t last_number = 0;
+            /* The victims take the damage in the order the projectile reaches them, each damageLoss less than
+             * the one before: every one took the full damage before. One pass per victim finds the next one
+             * along the line, so a death in between cannot leave a stale list.
+             * TODO: not measured against retail: that the band starts at the target's centre, that the loss
+             * compounds per victim (as the same column does per Moon Glaive bounce) and that a victim the damage
+             * does nothing to (spell immune against Magic) costs the projectile nothing. */
+            while (attacker->inuse) {
+                edict_t *next = NULL;
+                float best = 0.0f;
+                int damage;
+                FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, mask) &&
+                              other != primary && !G_IsDestructable(other)) {
+                    float const ox = other->s.origin2.x - impact->x;
+                    float const oy = other->s.origin2.y - impact->y;
+                    float const along = ox * nx + oy * ny;
+                    float const lateral = fabsf(ox * ny - oy * nx);
+                    float const collision = MAX(0.0f, other->collision);
+                    if (along <= 0.0f || along > profile->spill_distance + collision ||
+                        lateral > profile->spill_radius + collision ||
+                        Vector2_distance(&other->s.origin2, impact) - collision <= splash) continue;
+                    if (along < last || (along == last && other->s.number <= last_number)) continue;
+                    if (next && (along > best || (along == best && other->s.number > next->s.number))) continue;
+                    next = other;
+                    best = along;
+                }
+                if (!next || dealt * (1.0f - profile->damage_loss) < 1.0f) break;
+                last = best;
+                last_number = next->s.number;
+                damage = attack_damage_type(attacker, next, (int)(dealt * (1.0f - profile->damage_loss)), profile->attack_type);
+                if (damage <= 0) continue;
+                dealt *= 1.0f - profile->damage_loss;
+                T_Damage(next, attacker, damage);
             }
         }
     }
@@ -1248,8 +1322,7 @@ static void throw_missile(edict_t *ent) {
         .damage = damage,
         .attack_type = atk->type,
         .attack = atk,
-        .impaling_line = atk->weapon == WPN_ALINE && G_ImpalingBoltResearchLevel(ent) > 0 &&
-                         !G_IsDestructable(other),
+        .impaling_line = attack_spill_distance(ent, atk) > 0.0f && !G_IsDestructable(other),
         .tree_attack_allowed = atk->weapon == WPN_ALINE &&
                                G_ImpalingBoltResearchLevel(ent) > 0 && G_IsDestructable(other),
         .area_targets = ent->data.UnitWeapons ? (atk == &ent->unit_state->attack2 ? ent->data.UnitWeapons->attack2.areaTargets : ent->data.UnitWeapons->attack1.areaTargets) : 0,
@@ -1510,15 +1583,17 @@ static void ai_attack_walk(edict_t *ent) {
             ent->wait = MAX(ent->wait, attack_cooldown_remaining(ent));
             if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
                 ACTIVE_ATTACK(ent)->weapon == WPN_MSPLASH || ACTIVE_ATTACK(ent)->weapon == WPN_MBOUNCE ||
-                ACTIVE_ATTACK(ent)->weapon == WPN_ALINE)
+                ACTIVE_ATTACK(ent)->weapon == WPN_ALINE || ACTIVE_ATTACK(ent)->weapon == WPN_MLINE)
                 unit_setmove(ent, &attack_move_ranged_cooldown);
             else
                 unit_setmove(ent, &attack_move_melee_cooldown);
             return;
         }
+        /* mline was missing here: the Gryphon Rider's hammer was a melee swing that hit from 450 away at the damage
+         * point, with no projectile. */
         if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
             ACTIVE_ATTACK(ent)->weapon == WPN_MSPLASH || ACTIVE_ATTACK(ent)->weapon == WPN_MBOUNCE ||
-            ACTIVE_ATTACK(ent)->weapon == WPN_ALINE)
+            ACTIVE_ATTACK(ent)->weapon == WPN_ALINE || ACTIVE_ATTACK(ent)->weapon == WPN_MLINE)
             attack_ranged(ent);
         else
             attack_melee(ent);

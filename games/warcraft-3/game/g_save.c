@@ -209,7 +209,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 36: playerState_t.stats is 32-bit, gold and lumber up to 9999999 (native 176). */
 /* Browser version 37: gameClient_t.message is a stack of game messages (native 177). */
 /* Browser version 38: unitState_t.weaps_on, a researched renw attack mask (native 178). */
-static uint32_t const save_version = 38;
+/* Browser version 39: artillery_t.damage_loss, a line projectile's loss per unit pierced (native 179). */
+static uint32_t const save_version = 39;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -262,7 +263,9 @@ static uint32_t const save_version = 38;
 /* Version 177 turns gameClient_t.message into a stack of WC3_MESSAGE_LINES game messages, each with its own end. */
 /* Version 178 adds unitState_t.weaps_on, the attack mask a researched renw upgrade gives a unit (Flying Machine
  * Bombs, Corrosive Breath, Impaling Bolt). */
-static uint32_t const save_version = 178;
+/* Version 179 adds artillery_t.damage_loss, the share of its damage a line projectile (Storm Hammers, Impaling Bolt)
+ * loses per unit pierced, and gives a flying mline missile its artillery component. */
+static uint32_t const save_version = 179;
 
 #endif
 
@@ -796,6 +799,7 @@ static field_t const artillery_fields[] = {
     TF(artillery_t, area_small, F_FLOAT), TF(artillery_t, factor_medium, F_FLOAT),
     TF(artillery_t, factor_small, F_FLOAT),
     TF(artillery_t, spill_distance, F_FLOAT), TF(artillery_t, spill_radius, F_FLOAT),
+    TF(artillery_t, damage_loss, F_FLOAT),
     TF(artillery_t, line_origin, F_VECTOR),
     TF(artillery_t, tree_attack_allowed, F_INT), { NULL, 0, 0, 0, 0, 0 }
 };
@@ -2920,11 +2924,11 @@ static void RebindEntityModels(edict_t *ent) {
     if (!ent->unit_state) return;
     if (ent->unit_state->attack1.weapon == WPN_MISSILE || ent->unit_state->attack1.weapon == WPN_ARTILLERY ||
         ent->unit_state->attack1.weapon == WPN_MSPLASH || ent->unit_state->attack1.weapon == WPN_MBOUNCE ||
-        ent->unit_state->attack1.weapon == WPN_ALINE)
+        ent->unit_state->attack1.weapon == WPN_ALINE || ent->unit_state->attack1.weapon == WPN_MLINE)
         ent->unit_state->attack1.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[0].art);
     if (ent->unit_state->attack2.weapon == WPN_MISSILE || ent->unit_state->attack2.weapon == WPN_ARTILLERY ||
         ent->unit_state->attack2.weapon == WPN_MSPLASH || ent->unit_state->attack2.weapon == WPN_MBOUNCE ||
-        ent->unit_state->attack2.weapon == WPN_ALINE)
+        ent->unit_state->attack2.weapon == WPN_ALINE || ent->unit_state->attack2.weapon == WPN_MLINE)
         ent->unit_state->attack2.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[1].art);
 }
 

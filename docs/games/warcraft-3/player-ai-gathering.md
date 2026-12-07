@@ -31,7 +31,8 @@ The units, from `Units\UnitAbilities.slk`:
 ## Towns And Mines
 
 - **A mine belongs to the nearest building of the player that takes returned gold or is a town**
-  (`G_BotMineOwner`, `g_bot.c`). A town is a completed TownHall-classified unit, as in `G_BotTown`. Only gold
+  (`G_BotMineOwner`, `g_bot.c`). A town is the site of a completed TownHall-classified unit and keeps its mine
+  when that hall is lost ([Towns Outlive Their Halls](player-ai.md#towns-outlive-their-halls)). Only gold
   drop-offs owned mines before, so a Necropolis or a Tree of Life had none.
 - **What counts as a mine is `S_GoldMineGoldFor(player, unit) > 0`** (`s_goldmine.c`): a free Gold Mine with gold
   left, or a Haunted or Entangled mine the player owns whose Gold Mine has gold left. It answers 0 for another
