@@ -16,6 +16,11 @@ stays fast with thousands of units on screen.
 Open Work Work ships no game data: it reads the archives of a Warcraft III you own. It is not affiliated with
 Blizzard Entertainment. It started as a fork of [OpenRealm](https://github.com/corepunch/open-realm).
 
+<p align="center"><sub>
+Free, and it stays free. If you like it, a ★ on this repository helps other Warcraft III players find it,
+and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work on it.
+</sub></p>
+
 ## Start playing
 
 1. **Have Warcraft III.** The reference is the 1.29.2 Legacy version from Battle.net; the original CDs work too.
@@ -151,3 +156,15 @@ commands and a map of the documentation.
 
 MIT, see [LICENSE](LICENSE). Vendored libraries keep their own licenses
 ([docs/vendored-dependencies.md](docs/vendored-dependencies.md)).
+
+<p align="center">
+<a href="https://github.com/saschb2b/open-work-work/releases/latest">Download</a>
+&nbsp;·&nbsp;
+<a href="CHANGELOG.md">Changelog</a>
+&nbsp;·&nbsp;
+<a href="https://github.com/saschb2b/open-work-work/issues/new/choose">Report a bug</a>
+&nbsp;·&nbsp;
+<a href="AGENTS.md">For developers</a>
+&nbsp;·&nbsp;
+<a href="https://buymeacoffee.com/saschb2b">Buy me a coffee</a>
+</p>
