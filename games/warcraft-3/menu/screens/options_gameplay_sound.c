@@ -3,7 +3,7 @@
  * (docs/gameplay-and-sound-options.md).
  *
  * Each live control sets one archived cvar the client reads every frame, so it applies at once. Retail rows that set
- * nothing the engine has are hidden, and the rows below them take their FDF slots (OptionsMenu_TakePlace), so the
+ * nothing the engine has are hidden, and the rows below them take their FDF slots (UI_TakePlace), so the
  * pages close up with the FDF's own spacing. The Sound and Music rows and the Game Port box stay in options_menu.c.
  */
 #include <stddef.h>
@@ -95,10 +95,10 @@ static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *r
 /* The rows below a hidden one take its slot: Health Bars goes where Enhanced Tooltips was, Game Port follows it;
  * Subtitles goes where Ambient Sounds was, with Unit Responses beside it as in the FDF. */
 static void OptionsPage_CloseGaps(OptionsMenu_t const *m) {
-    OptionsMenu_TakePlace(m->HealthBarsCheckBox, m->TooltipsCheckBox, NULL, NULL);
-    OptionsMenu_TakePlace(m->GamePortLabel, m->GamePortLabel, m->AutosaveReplayCheckBox, m->HealthBarsCheckBox);
-    OptionsMenu_TakePlace(m->SubtitlesCheckBox, m->AmbientCheckBox, NULL, NULL);
-    OptionsMenu_TakePlace(m->UnitCheckBox, m->UnitCheckBox, m->AmbientCheckBox, m->SubtitlesCheckBox);
+    UI_TakePlace(m->HealthBarsCheckBox, m->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(m->GamePortLabel, m->GamePortLabel, m->AutosaveReplayCheckBox, m->HealthBarsCheckBox);
+    UI_TakePlace(m->SubtitlesCheckBox, m->AmbientCheckBox, NULL, NULL);
+    UI_TakePlace(m->UnitCheckBox, m->UnitCheckBox, m->AmbientCheckBox, m->SubtitlesCheckBox);
 }
 
 /* Each live control shows its cvar; dead rows are hidden. Placing again on a later visit changes nothing. */

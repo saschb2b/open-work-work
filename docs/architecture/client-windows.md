@@ -129,7 +129,7 @@ Options-style pages are authored by the game module but edit preferences that li
 | Piece | Owner | Role |
 |-------|-------|------|
 | `CVAR_UI` flag | the subsystem that registers the cvar | Declares "server-authored UI may edit this". Set at `Cvar_Get` time, e.g. `s_sound`/`s_volume` in `common/cvar.c`, `s_music`/`s_musicvolume` in `CL_MusicInit`. |
-| Control table | the authoring game module | One `{ control, cvar, checkbox\|slider }` row per control. WC3 Sound page: `options_cvar_controls[]` in `games/warcraft-3/game/hud/hud_menu.c`. Each row becomes the control's `onclick`. The Video page's Shadows popup is set up by `MenuConfigureVideoPage` in the same file. |
+| Control table | the authoring game module | One `{ control, cvar, checkbox\|slider }` row per control. WC3 Sound page: `options_cvar_controls[]` in `games/warcraft-3/game/hud/hud_menu.c`. Each row becomes the control's `onclick`. The Video and Graphics pages' gamma slider and popups are set up by `games/warcraft-3/game/hud/hud_menu_video.c` from the rows both Options screens share (`games/warcraft-3/common/video_options.h`). |
 | Binding + transaction | `client/cl_window.c` | Decodes the action, checks the flag, applies the edit live, and logs previous values for Cancel. |
 
 **Actions** (all defined in `common/shared.h`, all consumed locally):
@@ -137,8 +137,8 @@ Options-style pages are authored by the game module but edit preferences that li
 | Action | Effect |
 |--------|--------|
 | `local_cvar_checkbox <cvar>` | Click toggles the cvar between `0` and `1`. |
-| `local_cvar_slider <cvar>` | Click/drag on an `FT_SLIDER` stores the normalized `0..1` position as `%.3f`. |
-| `local_cvar_popup <cvar>` | On an `FT_POPUPMENU`: a click opens its `FT_MENU` child, a click on a row stores the row index (`%d`) and closes it. |
+| `local_cvar_slider <cvar>[ <pos>:<value>...]` | Click/drag on an `FT_SLIDER` stores the `0..1` position as `%.3f`; with stops, the value piecewise-linear between them (`r_gamma 0:0.5 0.217:1 1:2.2`). |
+| `local_cvar_popup <cvar>[ <value>...]` | On an `FT_POPUPMENU`: a click opens its `FT_MENU` child, a click on a row stores that row's value (`%g`; the row index when no values are given) and closes it. |
 | `local_cvar_begin_command <cmd>` | Opens an edit transaction, then forwards `<cmd>` to the server. |
 | `local_cvar_accept_command <cmd>` | Ends the transaction keeping the edits, then forwards `<cmd>`. |
 | `local_cvar_cancel_command <cmd>` | Restores every cvar edited since Begin, ends the transaction, then forwards `<cmd>`. |
@@ -150,7 +150,12 @@ command. To expose a new preference, add `CVAR_UI` where the cvar is registered 
 change to `cl_window.c` is needed.
 
 **Display.** On every window prepare the client overwrites the `value` of each bound frame from the current cvar, so the
-control always shows the live client value regardless of what the server serialized.
+control always shows the live client value regardless of what the server serialized. A slider with stops shows the
+position whose value the cvar holds (`CL_WindowCvarPosOf`, the inverse of `CL_WindowCvarValueAt`).
+
+**Values.** The values travel in the action string, so the wire format is unchanged: up to `MAX_WINDOW_CVAR_STOPS` (8)
+stops in the 80-byte `onclick`, the game logging any that do not fit. A stop is `<value>` (the next row's) or
+`<position>:<value>`. The client evaluates no rule: it maps a control position to a number the game wrote.
 
 **Popup menus.** The game writes the popup's `FT_MENU` child like a list box: a `uiListBox_t` payload (backdrop, font,
 `MenuBorder`, `MenuItemHeight`) and the item texts joined by `\n` as the frame text (`UI_BuildFrameForWrite` in
@@ -158,7 +163,8 @@ control always shows the live client value regardless of what the server seriali
 unanchored; `UI_PlacePopupParts` (`games/warcraft-3/common/stb_fdf.h`, shared with the menu library's
 `UI_PositionPopupParts`) sets those points: title up to the arrow, arrow `PopupButtonInset` inside the right edge, menu
 under the popup, and the title text filling its button with the button's font. On each prepare the client
-(`CL_WindowApplyPopups`) selects the row equal to the cvar, writes that row's text into the title's text frame, and gives
+(`CL_WindowApplyPopups`) selects the row holding the cvar's value (a value between two rows' rounds to the nearer, one
+outside them to the nearer end), writes that row's text into the title's text frame, and gives
 the menu no area unless that popup is open (one open popup per window, `clientWindow_t.open_popup`). The open menu is
 drawn again after the window so it covers the controls below it. While a popup is open, the next press in that window
 picks a row or only closes the popup; it never reaches the control under the pointer. Edits join the Options
@@ -179,9 +185,9 @@ transaction like checkboxes, so Cancel and Escape restore them.
 - A full `CL_WindowClear()` ends an unfinished transaction without restoring it, preventing an old log from crossing a
   client-state/session reset.
 
-**Known limits.** Sliders only store the normalized `0..1` fraction (no authored min/max/step), checkboxes only store
-`0`/`1`, popup rows store their index (row *n* is value *n*; no authored item values, no scrolling past the rows the menu
-shows, no keyboard navigation), an edit past the 32-entry log is applied but not restorable, and logged values are truncated to 31 characters.
+**Known limits.** Sliders have no authored step, checkboxes only store `0`/`1`, popups have at most eight authored
+values, no scrolling past the rows the menu shows and no keyboard navigation, an edit past the 32-entry log is applied
+but not restorable, and logged values are truncated to 31 characters.
 
 ### Client-owned button actions
 
@@ -225,8 +231,9 @@ select the offset-aware codec. `wc3_game.hud_authored_window_frame_uses_offset_c
 
 The standalone net tests cover text offsets, a text arena above 255 bytes, screen-pass drawing, unique-class replacement,
 linked-list raise order, keyboard focus, non-modal/modal edit-box arrow ownership, and malformed packets without a frame terminator.
-The `window_cvar_*` tests cover cvar controls: live checkbox/slider edits, rejection of unflagged and unknown cvars,
-Accept/Cancel, Escape-as-Cancel, repeated Begin, and transaction reset on `CL_WindowClear()`.
+The `window_cvar_*` tests cover cvar controls: live checkbox/slider edits, authored popup values and slider stops,
+rejection of unflagged and unknown cvars, Accept/Cancel, Escape-as-Cancel, repeated Begin, and transaction reset on
+`CL_WindowClear()`.
 
 ### Standalone scrollbar callbacks
 

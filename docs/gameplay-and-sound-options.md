@@ -38,7 +38,7 @@ Game Port keep their code in `options_menu.c`.
 ## Removed retail rows
 
 Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with
-`OptionsMenu_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Always show Health Bars
+`UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Always show Health Bars
 takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it; Subtitles takes Ambient Sounds' slot
 below Music, with Unit Responses beside it as the FDF places it.
 

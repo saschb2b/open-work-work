@@ -2577,8 +2577,8 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
         mi = saved;
         return;
     }
-    /* Video: Frame Rate Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
-    T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "Frame Rate Limit:");
+    /* Video: FPS Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
+    T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
     T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);

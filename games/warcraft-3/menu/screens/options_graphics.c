@@ -13,115 +13,16 @@
 #include "options_local.h"
 
 #define OPTIONS_COPY "Graphics" // frame-name prefix; the Graphics page's copies of retail frames are Graphics<name>
-#define OPTIONS_GAMMA_DARK 0.5f // r_gamma at the slider's Dark end; the renderer's lowest (R_POST_GAMMA_MIN)
-#define OPTIONS_GAMMA_BRIGHT 2.2f // r_gamma at the Bright end; lifts night maps' shadows without washing out the sky
-
-/* One row: what it says and the cvar it sets. Each cvar applies at once (the renderer and the main loop read it every
- * frame), as the retail popups' cvars do. */
-typedef struct {
-    cstring_t label;
-    cstring_t cvar;
-    optionsMenuItem_t const *items;
-    uint32_t count;
-    uint32_t fallback;              /* item shown when the cvar holds none of the values */
-} optionsRow_t;
 
 /* VideoPanel's popup rows from the top; row N of a page goes into slot N. */
 static cstring_t const opt_slots[] = {
     "ModelDetail", "AnimQuality", "TextureQuality", "Particles", "Lights", "Shadows", "Occlusion",
 };
 
-static optionsMenuItem_t const opt_fps[] = {
-    { "30", 30 },
-    { "60", 60 },
-    { "64", 64 },
-    { "120", 120 },
-    { "144", 144 },
-    { "165", 165 },
-    { "240", 240 },
-    { "Unlimited", 0 },
-};
-static optionsMenuItem_t const opt_toggle[] = {
-    { "OFF", 0 },
-    { "ON", 1 },
-};
-static optionsMenuItem_t const opt_scale[] = {
-    { "100%", 100 },
-    { "90%", 90 },
-    { "80%", 80 },
-    { "75%", 75 },
-    { "67%", 67 },
-    { "50%", 50 },
-};
-static optionsMenuItem_t const opt_upscale[] = {
-    { "Bilinear", 0 },
-    { "FSR 1", 1 },
-};
-static optionsMenuItem_t const opt_quality[] = {
-    { "LOW", 0 },
-    { "MEDIUM", 1 },
-    { "HIGH", 2 },
-};
-static optionsMenuItem_t const opt_shadows[] = { /* r_unit_shadows, as the in-game Options page offers it */
-    { "OFF", 0 },
-    { "Classic", 1 },
-    { "Real-time", 2 },
-};
-static optionsMenuItem_t const opt_aa[] = {
-    { "OFF", 0 },
-    { "FXAA", 1 },
-};
-static optionsMenuItem_t const opt_aniso[] = {
-    { "OFF", 1 },
-    { "2x", 2 },
-    { "4x", 4 },
-    { "8x", 8 },
-    { "16x", 16 },
-};
-static optionsMenuItem_t const opt_sharpen[] = {
-    { "OFF", 0 },
-    { "LOW", 25 },
-    { "MEDIUM", 50 },
-    { "HIGH", 100 },
-};
-
-#define OPT_ROW(LABEL, CVAR, ITEMS, FALLBACK) { LABEL, CVAR, ITEMS, sizeof(ITEMS) / sizeof(*ITEMS), FALLBACK }
-
-static optionsRow_t const video_rows[] = {
-    OPT_ROW("Frame Rate Limit:", "com_maxfps", opt_fps, 2),
-    OPT_ROW("Vertical Sync:", "r_vsync", opt_toggle, 0),
-#ifndef __ANDROID__ /* Android's Display row is its render scale (options_menu.c) */
-    OPT_ROW("Render Scale:", "r_render_scale", opt_scale, 0),
-#endif
-    OPT_ROW("Upscaling:", "r_upscale", opt_upscale, 0),
-};
-static optionsRow_t const graphics_rows[] = {
-    OPT_ROW("Particles:", "r_particles", opt_quality, 2),
-    OPT_ROW("Unit Shadows:", "r_unit_shadows", opt_shadows, 1),
-    OPT_ROW("Anti-aliasing:", "r_fxaa", opt_aa, 0),
-    OPT_ROW("Texture Filtering:", "r_anisotropy", opt_aniso, 0),
-    OPT_ROW("Sharpening:", "r_sharpen", opt_sharpen, 0),
-};
-
 #define OPT_SLOTS (sizeof(opt_slots) / sizeof(*opt_slots))
 
-_Static_assert(sizeof(video_rows) / sizeof(*video_rows) <= OPT_SLOTS, "the Video page has seven popup rows");
-_Static_assert(sizeof(graphics_rows) / sizeof(*graphics_rows) <= OPT_SLOTS, "the Graphics page has seven rows");
-
-/* A row takes the place `slot` has in the FDF: its anchors, with those on `from` moved to `to`. A column then
- * closes up where rows were removed and keeps the FDF's spacing. */
-void OptionsMenu_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to) {
-    if (!row || !slot) {
-        mi.Printf("Options: no %s to place %s in\n", slot ? "row" : "slot", row ? row->Name : slot->Name);
-        return;
-    }
-    row->Points = slot->Points;
-    row->AnyPointsSet = true;
-    FOR_LOOP(i, FPP_COUNT) {
-        if (row->Points.x[i].relativeTo == from) row->Points.x[i].relativeTo = to;
-        if (row->Points.y[i].relativeTo == from) row->Points.y[i].relativeTo = to;
-    }
-}
+_Static_assert(VIDEO_ROW_COUNT <= OPT_SLOTS, "the Video page has seven popup rows");
+_Static_assert(GRAPHICS_ROW_COUNT <= OPT_SLOTS, "the Graphics page has seven rows");
 
 /* Graphics<name> in place: the copy's name for a retail frame name. */
 static void OptionsGfx_Prefix(char *name, size_t size) {
@@ -195,8 +96,8 @@ static void OptionsGfx_PlaceRows(frameDef_t *panel) {
     FOR_LOOP(i, OPT_SLOTS) {
         label[i] = OptionsGfx_Find(panel, OPTIONS_COPY, opt_slots[i], "Label");
         back[i] = OptionsGfx_Find(panel, OPTIONS_COPY, opt_slots[i], "Backdrop");
-        OptionsMenu_TakePlace(label[i], i ? step_label : res_label, i ? top_label : NULL, i ? label[i - 1] : NULL);
-        OptionsMenu_TakePlace(back[i], i ? step_back : res_back, i ? top_back : NULL, i ? back[i - 1] : NULL);
+        UI_TakePlace(label[i], i ? step_label : res_label, i ? top_label : NULL, i ? label[i - 1] : NULL);
+        UI_TakePlace(back[i], i ? step_back : res_back, i ? top_back : NULL, i ? back[i - 1] : NULL);
     }
 }
 
@@ -205,8 +106,8 @@ static frameDef_t *OptionsGfx_BuildTab(OptionsMenu_t const *m) {
     frameDef_t *tab = UI_CloneFrameTree(m->SoundBackdrop, (frameDef_t *)m->SoundBackdrop->Parent), *button, *text;
     if (!tab) return NULL;
     snprintf(tab->Name, sizeof(tab->Name), "GraphicsBackdrop");
-    OptionsMenu_TakePlace(tab, m->SoundBackdrop, NULL, NULL);
-    OptionsMenu_TakePlace(m->SoundBackdrop, m->SoundBackdrop, m->VideoBackdrop, tab);
+    UI_TakePlace(tab, m->SoundBackdrop, NULL, NULL);
+    UI_TakePlace(m->SoundBackdrop, m->SoundBackdrop, m->VideoBackdrop, tab);
     if ((button = UI_FindChildFrame(tab, "SoundButton"))) {
         snprintf(button->Name, sizeof(button->Name), "GraphicsButton");
         snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "R");
@@ -245,12 +146,7 @@ static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m) {
     return panel;
 }
 
-/* Where the slider's "1.0" notch sits, as a share of its travel: the FDF hangs GammaNotch that far along it. */
-static float OptionsGfx_GammaNotch(OptionsMenu_t const *m) {
-    framePoint_t const *at = m->GammaNotch ? &m->GammaNotch->Points.x[FPP_MIN] : NULL;
-    float const share = at && at->used && m->GammaSlider && m->GammaSlider->Width > 0 ? at->offset / m->GammaSlider->Width : 0;
-    return share > 0 && share < 1 ? share : 0.5f;
-}
+static float OptionsGfx_GammaNotch(OptionsMenu_t const *m) { return OptionsGammaNotch(m->GammaNotch, m->GammaSlider); }
 
 /* Slider position (0..1) and r_gamma, both ways: the notch is 1.0, the ends OPTIONS_GAMMA_DARK and _BRIGHT. */
 static float OptionsGfx_GammaOf(float pos, float notch) {
@@ -288,7 +184,7 @@ void OptionsMenu_RefreshGamma(OptionsMenu_t const *m) {
 void OptionsMenu_InitRows(OptionsMenu_t const *m) {
     frameDef_t *panel;
     OptionsGfx_InitGamma(m);
-    OptionsGfx_FillRows(m->VideoPanel, "", video_rows, sizeof(video_rows) / sizeof(*video_rows));
+    OptionsGfx_FillRows(m->VideoPanel, "", video_rows, VIDEO_ROW_COUNT);
     if ((panel = OptionsGfx_Build(m)))
-        OptionsGfx_FillRows(panel, OPTIONS_COPY, graphics_rows, sizeof(graphics_rows) / sizeof(*graphics_rows));
+        OptionsGfx_FillRows(panel, OPTIONS_COPY, graphics_rows, GRAPHICS_ROW_COUNT);
 }
