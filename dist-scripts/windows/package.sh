@@ -23,6 +23,8 @@ for dll in build/lib/*.dll; do
 done
 [[ -f "$tree/libeditor.dll" ]] || { echo "package.sh: build/lib/libeditor.dll is missing" >&2; exit 1; }
 cp -r build/share "$tree/"
+# Internet play when the build had EOS=1: game.mk puts the SDK runtime in build/bin, and it goes beside the exe.
+bash "$here/../eos/bundle.sh" "$tree" build/bin/EOSSDK-Win64-Shipping.dll "$tree"
 # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.
 bash "$here/bundle_mingw_dlls.sh" "$tree" build/bin/openwarcraft3.exe build/lib/*.dll
 ls "$tree"/avcodec-*.dll "$tree"/avformat-*.dll >/dev/null # a release plays movies and music (FFMPEG=1)

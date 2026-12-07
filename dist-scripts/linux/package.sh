@@ -28,6 +28,8 @@ for so in build/lib/*.so; do
 done
 [[ -f "$tree/lib/libeditor.so" ]] || { echo "package.sh: build/lib/libeditor.so is missing" >&2; exit 1; }
 cp -r build/share "$tree/"
+# Internet play when the build had EOS=1: the SDK runtime beside the modules, its notices in licenses/EOS.
+bash "$here/../eos/bundle.sh" "$tree" build/lib/libEOSSDK-Linux-Shipping.so "$tree/lib"
 python3 "$here/bundle_media.py" build/bin/openwarcraft3 "$tree/lib"
 # The executable's ../lib and ../share stay as they are. ustar: the game's own updater unpacks it.
 tar --format=ustar --owner=0 --group=0 -czf "$out/open-work-work-linux-x86_64.tar.gz" -C "$tree" .

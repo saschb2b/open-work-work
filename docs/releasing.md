@@ -44,7 +44,7 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | --- | --- |
 | `Open-Work-Work-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
-| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/`, `share/`, the bundled FFmpeg media libraries and their notices in `licenses/`. ustar format, which the game's updater unpacks |
+| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/`, `share/`, the bundled FFmpeg media libraries and their notices in `licenses/`, and with [internet play](#internet-play) the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
 | `open-work-work-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
 | `update.json` | The version, tag, network protocol, each update file's name, size and SHA-256, and the launcher's What's New from the notes page ([format](updates.md#the-releases-updatejson)) |
 | `SHA256SUMS.txt` | `sha256sum` lines for the four files above and `update.json`, for `sha256sum -c` |
@@ -60,9 +60,30 @@ and `mingw-w64-x86_64-nsis`. They copy every module in `build/lib` except the te
 refuses, so the next release built the old way could not have updated any Windows copy.
 
 Only platforms CI really builds are released. The Flatpak (`dist-scripts/flathub/`), the PortMaster port
-(`dist-scripts/portmaster/`), macOS, Android, iPad and EOS-enabled builds have no CI job; see
-[Flatpak packaging](flatpak-steam-deck.md) and [EOS packaging](architecture/epic-online-services.md#github-release-builds).
+(`dist-scripts/portmaster/`), macOS, Android and iPad have no CI job; see [Flatpak packaging](flatpak-steam-deck.md).
 Retail game assets must never be packaged.
+
+## Internet play
+
+The main menu's Battle.net button plays over Epic Online Services (EOS) only in a build linked against Epic's
+proprietary C SDK (`EOS=1`). Both release jobs build with it when the repository has the EOS inputs, and without it
+otherwise:
+
+- **Not set up** (no `EOS_SDK_REPOSITORY` variable): the jobs build `EOS=0`, the run shows the warning "No internet
+  play", and the release's Battle.net button says "Internet play requires an EOS-enabled build."
+- **Set up**: each job checks out the private SDK mirror with a read-only deploy key, runs
+  `dist-scripts/eos/prepare_release.py`, which accepts only the pinned SDK archive and writes the player config
+  `data/eos/eos.cfg` from the five `OWW_EOS_*` secrets, and builds with `EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg`.
+  `package.sh` calls `dist-scripts/eos/bundle.sh`, which adds the SDK runtime (`lib/libEOSSDK-Linux-Shipping.so`,
+  `EOSSDK-Win64-Shipping.dll` beside the exe), `share/warcraft-3/eos.cfg` and Epic's notices in `licenses/EOS/` to
+  every archive, the AppImage and the installer, and fails if one of them is missing. All of them are entries the
+  updater accepts, so existing copies get internet play with their next update. A missing secret, a wrong archive
+  or a mirror that cannot be read fails the job; it never quietly releases without EOS.
+
+What the owner sets up once, and the names of the variables and secrets, are in
+[EOS packaging](architecture/epic-online-services.md#github-release-builds). `bundle.sh` also refuses an `EOS=0`
+package whose `build/` still holds a runtime or `eos.cfg` from an earlier EOS build, so a developer's credentials
+never ship by accident.
 
 The Linux job installs its packages with `apt-get` rather than `.github/actions/linux-deps`: that action's cache
 restores files without registering their packages, and `dist-scripts/linux/bundle_media.py` asks dpkg for each
