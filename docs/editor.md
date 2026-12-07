@@ -207,6 +207,7 @@ at the same place conflict.
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |
 | [Map size](editor/map-size.md) | Modify Map Bounds: the map resized with every file after it, what World Editor's data and the retail maps say about it; `maptool -props -resize` |
 | [M4: Scenario](editor/scenario.md) | The Scenario dialog's players, forces, techtree, abilities, upgrades and ally priorities; `war3map.j`'s World Editor parts rewritten on OK |
+| [Dragging a player into a force](editor/force-drag.md) | The Scenario dialog's Forces page: a player's row dragged onto a force, beside the two clicks |
 | [Object Editor](editor/object-editor.md) | The Module menu's Object Editor: units, items, destructables and doodads over `w3u`, `w3t`, `w3b`, `w3d`; `maptool -objects` |
 | [Object Editor: what a changed field costs](editor/object-edit-cost.md) | The pause after a value changed, measured, and what an edit builds again: models, the tree, the Unit palette |
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
