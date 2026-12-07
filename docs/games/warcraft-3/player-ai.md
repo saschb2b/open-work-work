@@ -404,6 +404,10 @@ is not declared in `common.ai`.
 The same 72 `common.ai` native names are reachable for each race. The race libraries vary their calls to common helper
 functions, but their reachable native surface is the same. All 72 names are registered in Open Work Work's JASS module.
 
+Campaign scripts reach natives outside this set (`SuicidePlayerUnits`, `AttackMoveXY`, `GetBuilding`, `Unsummon`,
+`CreepsOnMap`). Those, the debug natives and the two that stay unregistered (`LoadZepWave`, `GetEnemyPower`) are in
+[the natives beyond the melee set](player-ai-campaign-natives.md).
+
 ### Alliance Assault Target
 
 Stock `common.ai` uses `SetAllianceTarget(unit)` and `GetAllianceTarget()` to coordinate one shared assault target among
