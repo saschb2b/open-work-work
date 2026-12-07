@@ -7,6 +7,221 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-07)
+
+Internet play, computer opponents that use their spells and their whole economy, and fights that turn, miss and
+call for help as in Warcraft III. Saves from 0.3.0 no longer load.
+
+- **Internet play in the released game.** The Linux and Windows downloads carry Epic Online Services, so the main
+  menu's Battle.net button lists, hosts and joins internet games instead of saying that internet play needs an
+  EOS-enabled build. No Epic account is needed ([docs/releasing.md](docs/releasing.md#internet-play)).
+- **A better Internet game list.** Battle.net opens a list of its own with Players, Game, Host and Age columns that
+  a click on a title sorts, a search box for the game, map or host, Open Games and Maps I Have filters, and the
+  selected game's map, description, players, age and whether you have its map. Games whose map downloads when you
+  join are blue, games you cannot join for their map are orange, the list refreshes itself, and a guest's lobby says
+  whether the connection to the host is direct or relayed ([docs/internet-game-list.md](docs/internet-game-list.md)).
+- **Internet games download a missing map from the host.** Joining an internet game no longer needs the map
+  installed: as in a LAN game, the map downloads from the host while the lobby shows the progress, and the host can
+  start once every player has it. A different version of the same map is still refused.
+- **Much smaller downloads.** The Linux and Windows releases bring their own minimal FFmpeg, built only for the
+  game's movies, music and map previews, instead of the distribution's full one: the Linux download shrinks from
+  69 MB to 15 MB. It is LGPL-licensed, and each release carries its source ([docs/releasing.md](docs/releasing.md#ffmpeg)).
+- **An end-user license.** Every download now includes `licenses/EULA.txt`, which covers the game data, Epic Online
+  Services and what internet play sends to Epic; the Windows installer shows it before installing.
+- **Computer players upgrade their buildings.** The AI now turns its Town Hall into a Keep and a Castle (Stronghold
+  and Fortress, Halls of the Dead and Black Citadel, Tree of Ages and Eternity) and its Watch Towers and Ziggurats
+  into their upgraded towers, as in Warcraft III; before, it stayed on tier 1 for the whole game.
+- **Computer players and creeps cast their area spells.** A Centaur Khan stomps, creeps clap and breathe fire, an
+  enemy Tauren Chieftain sends Shockwave and War Stomp, a Dreadlord his Carrion Swarm and a Blood Mage Flame Strike,
+  once two enemies or one hero are in reach; ground spells are not spent on flyers. Channelled spells such as
+  Blizzard and wards are not cast yet
+  ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps cast their single-target spells.** An enemy Mountain King throws Storm Bolt, Raiders
+  ensnare, golems hurl boulders and creep casters hex, burn mana and entangle the unit they are fighting, where they
+  used to only attack; a stunned unit is not stunned again and the caster keeps its target. Area spells, heals and
+  summons are not cast yet ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps heal, buff and summon.** In a fight an enemy Paladin now heals a wounded friend with
+  Holy Light, an Archmage summons his Water Elemental, a Far Seer his wolves and a Blademaster his Mirror Images;
+  creep shamans rejuvenate their camp, Priests and creeps dispel buffs, and heroes raise Divine Shield or Wind Walk
+  when their life runs low. Channelled spells, wards and transforms are not cast yet
+  ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Undead and Night Elf computer players gather gold and lumber.** Their Acolytes now work the Haunted Gold Mine,
+  Ghouls outside the attack wave chop wood, and Wisps enter the Entangled Gold Mine and attach to trees; before,
+  these computers played on their starting resources.
+- **Computer heroes use their potions and Town Portal scrolls.** A computer player's hero now drinks its healing
+  potion when it is badly hurt and its mana potion when it runs dry, and a hero that flees far from home reads its
+  Scroll of Town Portal instead of walking back through the enemy; before, it picked up and bought items and died
+  with them unused. A hero with six items also still picks up tomes.
+- **Computer players revive their heroes.** When a computer player's hero dies, it is now revived at the altar for
+  the revival price, as in Warcraft III; before, the hero was gone for the rest of a melee game, and a campaign
+  enemy trained a new level 1 hero in its place.
+- **Computer Night Elves field Hippogryph Riders.** The AI now mounts its Archers on its Hippogryphs when a script asks
+  for riders, as in Warcraft III, so the rider waves of the orc campaign's Night Elf bases (The Hunter of Shadows and
+  the chapter before it) arrive with riders. Before, no rider was ever made and those waves left without them.
+- **Campaign computer players no longer stop at an AI command the engine did not know.** The Fel Orc bases of
+  "Lord of Outland", Illidan's base in the Undead finale of The Frozen Throne and the Undead base of the Night Elf
+  mission "Twilight of the Gods" called `SuicidePlayerUnits`, `AttackMoveXY`, `GetBuilding` or `Unsummon`, and their
+  whole AI stopped there: no more production, defence or attack waves. These and `CreepsOnMap` now work, and the
+  debug natives of `common.ai` are accepted (docs/games/warcraft-3/player-ai-campaign-natives.md).
+- **Computer players rebuild a destroyed town hall.** A computer that lost its hall now puts a new one up at the
+  same place and goes on building, training and gathering there; before, it kept its workers and gold and built
+  nothing for the rest of the game.
+- **Computer players no longer stall their build order on one thing that has to wait.** When a hero waited for its
+  altar, a hall was busy or a second building had to wait for the first to be placed, the computer skipped
+  everything further down its build order until that one thing could start. It now keeps training and building
+  the rest with the money left over, as Warcraft III's own scripts expect.
+- **Units turn to face a target before they attack it.** A unit ordered onto, or noticing, an enemy behind it swung
+  or fired at once while its model was still turning. Now it turns first and attacks once it faces the target within
+  the game files' `AttackHalfAngle` (0.5 radians), as in Warcraft III, which is what makes running past or around a
+  unit cost it time. Towers and wards never turn and still attack in every direction.
+- **Creep casters start with their autocast spell switched on.** Kobold Geomancers slow, Ogre Magi bloodlust, troll
+  priests heal and 44 other units cast their default spell by themselves again; a Shaman trained before Shaman Master
+  Training gets Bloodlust autocast when the research completes, and an illusion no longer autocasts
+  ([autocast](docs/games/warcraft-3/autocast.md#default-active-ability)).
+- **Necromancers raise skeletons and Moon Wells replenish by themselves.** Raise Dead and the Moon Well's Replenish
+  Mana and Life start with autocast switched on, as in Warcraft III, so a computer player's Necromancers and wells
+  use them too; right-click the button to switch it off
+  ([autocast](docs/games/warcraft-3/autocast.md#on-without-an-auto-cell)).
+- **Casters use their autocast spell in the middle of a fight and on attack-move.** Priests heal, Sorceresses slow,
+  Shamans bloodlust and creep casters cast between their attacks instead of only while standing idle, so computer
+  armies and creep camps use their spells too; a caster keeps its target and its attack-move through the cast
+  ([autocast](docs/games/warcraft-3/autocast.md#in-an-attack-and-on-attack-move)).
+- **Abolish Magic, Frost Armor and Parasite can be set to autocast, and Quilbeasts frenzy themselves.** Dryads dispel
+  by themselves again (a debuff off an ally, a buff off an enemy, damage to an enemy summon), the Lich's Frost Armor
+  (Autocast) and the creep casters armor their side, Naga Sirens, Summoners and Eredar Diabolists infect enemies, and each of
+  these units starts with it switched on as in Warcraft III. Abolish Magic is cast on one unit instead of a point,
+  and Frenzy can only be cast on the Quilbeast itself
+  ([autocast](docs/games/warcraft-3/autocast.md#abolish-magic-frost-armor-parasite-and-frenzy)).
+- **Creep camps attack from 200, as in Warcraft III.** A melee map sets each of its creeps to the camp range of 200,
+  but that was ignored and camps attacked from 500 or 600: walking past at a distance pulled them. A camp now leaves
+  you alone until you come close, and still answers when it is attacked from further away.
+- **Creeps keep fighting after a kill.** A creep that killed one of your units, or lost it to invisibility or a
+  transport, walked back to its camp and ignored everything hitting it on the way. It now turns on the next enemy
+  near it or still attacking its camp, and goes home only when nobody is left or the fight has led it too far.
+- **A creep leaves a target it cannot reach for one it can, as in Warcraft III.** A creep chased the first unit it
+  attacked for as long as its camp leash allowed, so pulling one hurt unit back held it while the rest of your army hit
+  it unanswered. Now it turns on a unit attacking it, or a clearly closer enemy, when its target runs out of reach.
+- **In the map editor, the Doodad palette opens on Trees/Destructibles and offers every tileset's doodads.** The
+  category shown first is the one World Editor's data names instead of Props, and a new drop-down above it lists
+  the tilesets, the map's own chosen: pick another to place its trees, rocks and props in your map
+  ([the Doodad palette's first category and its tileset list](docs/editor/doodad-palette.md)).
+- **Editor: tooltips stay inside the window and Map Properties' tabs show their whole names.** The tooltip of a
+  palette button at the window's right edge showed one letter, and "Größe und Kameragrenzen" was cut and ran into
+  the next tab ([texts that fit](docs/editor/fit.md)).
+- **The map editor's toolbar has the Selection Brush and the module buttons.** The Trigger Editor, Sound Editor,
+  Object Editor and Import Manager open from the toolbar, the Selection Brush puts the brush down, the button of
+  what is in use is marked, and P switches the pathing view ([toolbar](docs/editor/toolbar.md)).
+- **The first hero of a melee game is free.** The game gave every player a hero token and never spent it, so the
+  first hero cost 425 gold and 100 lumber, most of the starting gold, for you and for every computer player. A hero
+  trained at an altar or hired at a Tavern now takes the token instead, its tooltip shows no price, and cancelling it
+  gives the token back ([docs/games/warcraft-3/hero-tokens.md](docs/games/warcraft-3/hero-tokens.md)).
+- **Options' Gameplay and Sound pages keep only settings that work.** Mouse Scroll and Keyboard Scroll now set
+  separate camera speeds, Disable Mouse Scroll turns off edge scrolling, Subtitles hides cinematic dialogue text and
+  Unit Responses mutes units' spoken replies. Rows that changed nothing (Enhanced Tooltips, Subgroup order, Formation
+  toggle, Custom Keyboard Shortcuts, Save Replays, Chat Support, Ambient and Movement sounds, Sound Provider,
+  Environmental Effects, 3D Positional Audio) are gone and the pages close up
+  ([gameplay and sound options](docs/gameplay-and-sound-options.md)).
+- **Ranged attacks up a cliff miss a quarter of the time.** An Archer, a Rifleman or a tower shooting at a unit on
+  higher ground misses 25% of its shots, and a Mortar Team's shell that misses still lands for half damage on the
+  unit it was aimed at, as in Warcraft III 1.29.2. Melee and flying units are not affected, and a map's gameplay
+  constants can change both numbers.
+- **Wide screens show more of the map, and the console is never stretched.** On 16:9, 21:9 and 32:9 windows the
+  4:3 console stays in the middle and the map shows beside it down to the bottom of the screen, instead of wall art
+  or black bars. With older (1.2x) game files the console no longer stretches on a wide screen either.
+- **The unit info panel shows the attacks research enables.** A selected Flying Machine shows its bombs as a second
+  damage block after Flying Machine Bombs, and a Chimaera shows only its breath until Corrosive Breath adds the siege
+  attack, as in Warcraft III; before, the panel kept the unit type's original attacks.
+- **Selling an item to a shop works from twice as far, and a Hero that is too far away walks over.** Right-clicking
+  an inventory item onto a shop sells it from 300 away, as in Warcraft III, where it used to need 150 and did nothing
+  from farther off; now the Hero walks into range and sells. An item ordered dropped at a point is released from 100
+  away instead of 150.
+- **Map scripts can change how fast a unit turns.** `SetUnitTurnSpeed` had no effect and the turn speed getters
+  returned 0, so cinematics that slow or speed up a unit's turning played at the normal speed and maps that tell
+  buildings apart by their default turn speed (Skibi's Castle TD) never matched. `GetUnitDefaultMoveSpeed` now
+  returns the unit type's speed instead of a speed a script had set.
+- **Melee games follow the edition being played.** In The Frozen Throne the computer now also trains the Blood Mage,
+  Shadow Hunter, Warden and Crypt Lord; in Reign of Chaos a melee game starts with 750 gold and 200 lumber instead of
+  The Frozen Throne's 500 and 150, and a random hero is one of the edition's three.
+- **Gryphon Riders throw their hammers, and Storm Hammers and Impaling Bolt pierce.** A Gryphon Rider's attack is a
+  hammer that flies to its target instead of an instant hit from range. After Storm Hammers it goes on through the
+  enemies up to 200 behind the target, and a Glaive Thrower's bolt does the same after Impaling Bolt, each unit
+  pierced taking 20% less than the one before; both researches finished and changed nothing before.
+- **Magic attacks no longer hurt spell-immune units.** Priests, Sorceresses, Necromancers, Banshees, Gryphon Riders,
+  Chimaeras and Destroyers deal no damage to Dryads, Spell Breakers, Faerie Dragons, Destroyers or a unit under
+  Avatar or Anti-magic Shell, and no longer pick them as targets, as in Warcraft III.
+- **A missed attack says "miss".** When an attack misses through Evasion, Drunken Brawler, Drunken Haze, Curse or
+  the high ground, the red "miss" of Warcraft III rises over the attacker for every player who can see it, in the
+  color and for the time the game's own data gives it.
+- **Monster Lure draws creeps from 1750, five seconds after it is placed, as in Warcraft III.** The lure only reached
+  camps within 600 and pulled them the moment it landed, and a creep that had further to walk turned around on the
+  way. It now uses the item's own area and activation delay, and lured creeps stay at the ward until it is gone.
+- **Your units come to each other's help.** A unit hit from beyond its neighbours' sight, such as a Footman
+  shelled by a Mortar Team, used to fight back alone while the units beside it stood idle. Idle units of the same
+  player within 600 (the game's Call For Help Range) now attack the attacker and return to their Stop position
+  afterwards; units on Hold Position, under orders or at work are left alone. Computer players' units do the same.
+- **Splash damage hits who Warcraft III says it hits.** Mortar Teams, Demolishers, Meat Wagons and Cannon Towers now
+  damage a building beside the impact, a Chimaera's splash no longer hurts neighbouring buildings, a Frost Wyrm's
+  breath reaches air units next to its ground target, and a dragon's flame also burns its owner's units standing beside
+  the target. Each weapon's splash target list was ignored before.
+- **Cancelling a structure upgrade returns 75% of its cost.** Stopping a Town Hall's upgrade to a Keep gives back
+  240 gold and 157 lumber of the 320 and 210 it cost, as the game files set it. Before, the whole cost came back,
+  so starting an upgrade was a free way to hide resources. A map's gameplay constants change the rate.
+- **The Tavern revives dead heroes at once.** With a unit at a Tavern, each of your dead heroes is on its card: for
+  twice an Altar's gold, and lumber on top (680 gold and 160 lumber for a level 5 Paladin), the hero is back
+  immediately with half its life and no mana, as in Warcraft III; before, only an Altar could revive. The Altar's and
+  the Tavern's revive buttons now show their price in the tooltip.
+- **Thorns Aura, Spiked Carapace and Spiked Barricades hurt melee attackers only.** Riflemen and Flying Machines
+  no longer lose life on every shot at a unit under a Keeper's Thorns Aura, a Crypt Lord with Spiked Carapace or
+  an Orc building with Spiked Barricades, as in Warcraft III 1.29.2.
+- **A lone hero levels faster once you have a Keep or a Castle.** As in Warcraft III since patch 1.13, a player
+  with a single hero gains 15% more experience per kill with a tier 2 hall and 30% more with a tier 3 hall; the
+  bonus ends with the second hero. Before, the hall made no difference.
+- **Units turn as fast as in Warcraft III.** Every unit turned about three times too slowly: a Footman needed 0.6
+  seconds to turn around instead of 0.2, a dragon or a battleship over three seconds instead of one. That made units
+  slow to face a new direction when ordered to move and, since they turn before they attack, slow to hit anything
+  behind them.
+- **Buildings keep the space round a Town Hall clear, as in Warcraft III.** A Farm or any other building can no longer
+  be placed flush against a Town Hall or a Gold Mine: the strip round them that units walk through stays unbuildable,
+  so players and computer opponents always leave the workers a way round the hall
+  ([placement](docs/games/warcraft-3/building-construction.md#unbuildable-footprint-texels)).
+- **Hiring from a guarded neutral building provokes its guards.** Mercenaries, Goblin Laboratory units and Tavern
+  heroes could be bought beside a sleeping or idle camp with no reaction. The creeps within 600 of the building now
+  wake and attack the unit that bought, as the game's own data asks; buying an item still disturbs nobody
+  ([docs/games/warcraft-3/neutral-creep-guard.md](docs/games/warcraft-3/neutral-creep-guard.md#neutral-building-sales)).
+- **Movement speed stops at the limits of the game files.** A slowed unit no longer drops below 150 (a Footman under
+  Slow walked at 108) and no unit runs faster than 400 (a Blademaster with Endurance Aura and Boots of Speed ran at
+  494). Uprooted Ancients, critters and the Naga Sea Witch keep their own limits, a map's gameplay constants change
+  them, and maps in the Reign of Chaos format keep the old minimum of 25.
+- **Ghoul Frenzy speeds up Ghouls' attacks, and Reinforced Defenses makes Burrows and Watch Towers Fortified.**
+  Ghoul Frenzy gave Ghouls its movement speed but not the 25% attack rate, and Reinforced Defenses finished and left
+  the buildings Heavy, so siege weapons dealt 1.00 times their damage instead of 1.50 and piercing attacks 1.00
+  instead of 0.35. The armor icon in the info panel now shows the armor the unit has.
+- **Flying Machine Bombs, Corrosive Breath and Impaling Bolt switch on the attack they research.** Flying Machines
+  bomb ground units and buildings after Flying Machine Bombs, and Chimaeras use their siege attack on buildings after
+  Corrosive Breath; before, both researches finished and changed nothing.
+- **Upkeep and the food limit work with the retail game files.** Above 50 food your gold income drops to 70%
+  (Low Upkeep) and above 80 to 40% (High Upkeep), and farms no longer raise the food limit past 100; Reign of Chaos
+  uses its own 40 and 70 food levels and a limit of 90. Before, an army of any size kept its full income and the
+  limit grew with every farm.
+- **Options has a Graphics page, and every video setting now does something.** Video offers a frame-rate limit,
+  vertical sync, render scale and AMD FSR 1 upscaling beside Display, and the Gamma slider works; Graphics offers
+  particle quality, unit shadows, FXAA anti-aliasing, anisotropic texture filtering and FSR 1 sharpening. Retail's
+  Model Detail, Animation Quality, Texture Quality, Lights and Occlusion, which changed nothing, are gone
+  ([video and graphics options](docs/video-and-graphics-options.md)).
+- **A Night Elf start entangles its Gold Mine at every start location.** At Lost Temple's north start the Tree of
+  Life was moved away from the mine at game start, the mine stayed a plain Gold Mine and a Night Elf computer there
+  gathered lumber only; the tree now stands beside the mine as placed and the mine starts entangled.
+- **Mana Burn cannot be ordered on a unit without mana.** The order is refused as in 1.29.2 instead of spending the
+  caster's mana on nothing.
+- **Local Area Network works again after a visit to Battle.net.** Opening Battle.net in a build without internet play
+  left its "Internet play requires an EOS-enabled build." message on the LAN game list and kept Create Game disabled
+  until the game was restarted. The LAN list now shows its own games label and Create Game every time.
+- **Online Maps works after a game.** Opening the map browser again after playing a game no longer crashes the game,
+  and its Sort and Players popups keep the choices made before.
+- **The game quits when the system asks it to.** Logging out, shutting down or `kill` ended the launcher and the
+  editor but left the game running, on the main menu as in a game, until the system forced it closed. It now quits as
+  its close button does, and a LAN guest leaves the host's game properly.
+
 ## 0.3.0 (2026-12-07)
 
 - **The launcher looks and sounds like Warcraft III.** It has its own title bar you can drag, with minimise, maximise

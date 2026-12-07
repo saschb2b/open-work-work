@@ -17,6 +17,8 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
   ([Reforged maps](reforged-maps.md)).
 - LAN games between Linux, Windows and the Steam Deck, with map download in the lobby and
   [rejoin after a crash](../../architecture/network.md#lan-rejoin-protocol-29).
+- Internet games through [Epic Online Services](../../architecture/epic-online-services.md), with the
+  [internet game list](../../internet-game-list.md) and map download from the host; no Epic account is needed.
 - Single-player save and load, cinematics, music, unit voices and the score screen.
 
 ## Differences from 1.29.2
@@ -93,8 +95,6 @@ The [ability coverage](architecture/ability-coverage.md) table lists every abili
 
 ### Not included
 
-- Internet play. The releases are LAN-only. An [Epic Online Services](../../architecture/epic-online-services.md)
-  build exists in the source (`EOS=1`), but it is not released and CI does not test it.
 - Replays: games cannot be recorded or watched.
 - Custom campaigns (`.w3n`).
 - `CustomKeys.txt`. Ability hotkeys come from the game data; the shortcut keys (F1 to F12, idle worker) can be

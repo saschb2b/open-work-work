@@ -32,7 +32,7 @@ The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Wo
 | A player's game crashes | That player is out | The host holds the slot for 10 minutes; the player restarts and rejoins into their own slot with units, gold and buildings ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)) |
 | Long spawn maps (Footmen Frenzy, Line Tower Wars) | Slow down over the game as leaks and units pile up | The limits that stopped long games (record pools, timers, triggers, leaked effects) are gone; thousands of units stay playable ([long spawn games](docs/games/warcraft-3/long-spawn-games.md)) |
 | CPU use | One core | The host runs the simulation and the drawing on separate cores ([threads](docs/architecture/threads.md)) |
-| Internet play | Battle.net | Not in the releases; LAN only |
+| Internet play | Battle.net | Epic Online Services: list, host and join internet games, no Epic account needed; maps download from the host ([the game list](docs/internet-game-list.md)) |
 | Updates | Battle.net patcher | The launcher offers new releases and checks them against their SHA-256 ([updates](docs/updates.md)) |
 | Map editor | World Editor | A preview of its own, from the launcher's Editor button: open, edit and save maps, test-play them ([the editor](docs/editor.md)); maps made with Blizzard's World Editor play too |
 
