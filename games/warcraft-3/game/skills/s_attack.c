@@ -800,6 +800,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     /* Notify the camp while the victim is still alive: killing blows must
      * alert surviving allies too. This is a single non-recursive fan-out. */
     G_CreepGuardCallForHelp(target, attacker);
+    G_UnitCallForHelp(target, attacker);
     if (target->health.value <= damage) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);

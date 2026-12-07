@@ -421,6 +421,38 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
     }
 }
 
+/* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
+ * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
+ * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
+ * that player's idle units within the radius the attack their own idle scan would give them, Stop guard return
+ * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
+ * gathering or building worker all have another move and are left alone, and so is a unit whose acquisition range
+ * is 0 (a script's SetUnitAcquireRange), which never attacks by itself. One fan-out per hit, never recursive.
+ * The data gives only the radius; that allies' units do not answer is this engine's limit, not established retail
+ * behavior (docs/games/warcraft-3/guard-position.md). */
+void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
+    float radius;
+    if (!victim || !attacker || !attacker->inuse || M_IsDead(attacker) || M_IsDead(victim) ||
+        !(victim->svflags & SVF_MONSTER) || victim->s.player >= MAX_PLAYERS ||
+        level.mapinfo->players[victim->s.player].playerType == kPlayerTypeNeutral ||
+        !S_SpellIsEnemy(victim, attacker)) return;
+    radius = creep_guard_misc("CallForHelp", 600.0f);
+    if (radius <= 0.0f) return;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ally = g_edicts + i;
+        if (ally == victim || !ally->inuse || ally->s.player != victim->s.player || !ally->currentmove ||
+            ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) ||
+            (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
+            G_AcquisitionRange(ally) <= 0.0f || Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
+            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE)) continue;
+        /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
+        ai_current_entity = ally;
+        if (!filter_sight(attacker)) continue;
+        S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
+        order_attack(ally, attacker);
+    }
+}
+
 /* A sale at a neutral building provokes the creeps guarding it: Units\MiscGame.txt gives one radius per kind of sale
  * ("Gameplay - Unit Sale Creep Aggro Range"), measured here from the shop to the creep's anchor and position. The
  * fallbacks are 1.29.2's stock values, so only a unit sale provokes unless the map says otherwise. The data does not

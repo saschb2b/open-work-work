@@ -1,0 +1,256 @@
+#ifdef BZ_TESTS
+/*
+ * t_player_call_for_help.c — a player's idle units answer a hit on one of their own.
+ *
+ * Units\MiscGame.txt has two radii: CreepCallForHelp ("Combat - Call For Help Range, Creeps") and CallForHelp
+ * ("Combat - Call For Help Range"), both 600 in 1.29.2. The engine read only the first, so a Footman shot from
+ * beyond his neighbours' acquisition range fought alone while they stood beside him. Covered: an idle unit of the
+ * victim's player inside the radius attacks the attacker and walks back to its Stop point afterwards; a unit beyond
+ * the radius, on Hold Position, under an explicit order, already fighting, unable to hit the attacker, or owned by
+ * an ally stays as it is; a gathering worker keeps gathering; the radius is the Misc value, which a map can change.
+ */
+#include "test.h"
+#include "../skills/s_skills.h"
+
+edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+void reset_entities(void);
+void setup_test_world(void);
+slkTestData_t *parse_slk_string(char const *text);
+void free_slk_rows(slkTestData_t *rows);
+
+#define CH_ACQUIRE 500.0f // world units; the Footman's acquire cell in UnitWeapons.slk
+#define CH_VICTIM 100.0f // world x; the Footman that is hit
+#define CH_NEAR 400.0f // world x; 300 from the victim, inside [Misc] CallForHelp (600)
+#define CH_ENEMY 1100.0f // world x; 1000 from the victim and 700 from CH_NEAR, beyond CH_ACQUIRE of both
+#define CH_REACH 1150.0f // world units; the Mortar Team's range, enough to hit the victim from CH_ENEMY
+#define CH_OWNER 0u // player slot; the Footmen's owner
+#define CH_FOE 1u // player slot; the attacker's owner, at war with CH_OWNER
+#define CH_ALLY 2u // player slot; allied with CH_OWNER both ways
+
+/* A unit for `owner` at x on the y=0 line with one ground weapon of `range`, standing idle under the scheduler. */
+static edict_t *ch_unit(float x, uint32_t owner, float range) {
+    edict_t *ent = alloc_test_unit(MAKEFOURCC('h','f','o','o'), x, 0);
+    ent->s.player = owner;
+    ent->svflags |= SVF_MONSTER;
+    ent->movetype = MOVETYPE_STEP;
+    ent->stand = unit_stand;
+    ent->die = unit_die;
+    ent->think = monster_think;
+    ent->unitinfo.MoveSpeed = 300;
+    ent->health.value = ent->health.max_value = 500;
+    ent->unit_state->attack1.type = ATK_NORMAL;
+    ent->unit_state->attack1.range = range;
+    ent->unit_state->attack1.cooldown = 1;
+    ent->unit_state->attack1.damageBase = 10;
+    ent->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
+    ent->targtype = TARG_GROUND;
+    ent->runtime.acquisition_range = CH_ACQUIRE;
+    unit_stand(ent);
+    gi.LinkEntity(ent);
+    return ent;
+}
+
+/* The victim, and the ranged enemy that hits it from outside everyone's acquisition range. */
+typedef struct { edict_t *victim, *enemy; stbIniCache_t misc; } helpFix_t;
+
+static void ch_setup(helpFix_t *fix, cstring_t misc) {
+    reset_entities(); setup_test_world(); level.time = 1000;
+    memset(level.alliances, 0, sizeof(level.alliances));
+    FOR_LOOP(i, 3)
+        ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
+    level.alliances[CH_OWNER][CH_ALLY] = level.alliances[CH_ALLY][CH_OWNER] = 1u << ALLIANCE_PASSIVE;
+    fix->misc = game.config.misc;
+    game.config.misc = (stbIniCache_t){ 0 };
+    if (misc) Stb_IniCacheLoadBuffer(&game.config.misc, misc);
+    fix->victim = ch_unit(CH_VICTIM, CH_OWNER, 30.0f);
+    fix->enemy = ch_unit(CH_ENEMY, CH_FOE, CH_REACH);
+}
+
+static void ch_done(helpFix_t *fix) {
+    Stb_IniCacheFree(&game.config.misc);
+    game.config.misc = fix->misc;
+    reset_entities(); setup_test_world();
+}
+
+static void ch_run(uint32_t ms) {
+    FOR_LOOP(i, ms / FRAMETIME) {
+        level.time += FRAMETIME;
+        G_RunEntities();
+    }
+}
+
+static bool ch_attacks(edict_t const *unit, edict_t const *target) {
+    return unit->goalentity == target && unit->currentmove && unit->currentmove->proc == CAbilityAttack;
+}
+
+/* The production hit: the enemy's shot lands on the victim, who survives it. */
+static void ch_hit(helpFix_t *fix) { T_Damage(fix->victim, fix->enemy, 10); }
+
+TEST(wc3_player_call_for_help, idle_neighbor_attacks_the_attacker_and_returns) {
+    helpFix_t fix;
+    edict_t *mate;
+    ch_setup(&fix, NULL);
+    mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    order_stop(mate);
+    /* A second of idle scans: the enemy is beyond the acquisition range, so nobody moves by himself. */
+    ch_run(1000);
+    T_ASSERT(!ch_attacks(mate, fix.enemy));
+    T_FEQ(mate->s.origin2.x, CH_NEAR, 0.001f);
+    ch_hit(&fix);
+    T_ASSERT(ch_attacks(mate, fix.enemy));
+    T_EQ(mate->orders->guard_state, GUARD_COMBAT);
+    /* He closes in through the scheduler; once the enemy is dead he walks back to where Stop left him. */
+    ch_run(1000);
+    T_ASSERT(mate->s.origin2.x > CH_NEAR + 100.0f);
+    T_ASSERT(ch_attacks(mate, fix.enemy));
+    T_Damage(fix.enemy, mate, (int)fix.enemy->health.value + 100);
+    T_ASSERT(M_IsDead(fix.enemy));
+    T_EQ(mate->orders->guard_state, GUARD_RETURNING);
+    ch_run(4000);
+    T_EQ(mate->orders->guard_state, GUARD_IDLE);
+    T_FEQ(mate->s.origin2.x, CH_NEAR, 32.0f);
+    ch_done(&fix);
+}
+
+/* The call is one fan-out per hit: a helper is not a victim, so units beyond the radius are not chained in. */
+TEST(wc3_player_call_for_help, unit_beyond_the_radius_stays) {
+    helpFix_t fix;
+    edict_t *far;
+    ch_setup(&fix, NULL);
+    far = ch_unit(CH_VICTIM - 700.0f, CH_OWNER, 30.0f);
+    ch_hit(&fix);
+    T_ASSERT(!ch_attacks(far, fix.enemy));
+    T_ASSERT(far->currentmove->think == ai_stand);
+    ch_done(&fix);
+}
+
+TEST(wc3_player_call_for_help, hold_position_is_not_overridden) {
+    helpFix_t fix;
+    edict_t *mate;
+    ch_setup(&fix, NULL);
+    mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    T_ASSERT(S_HoldPosition(mate));
+    ch_hit(&fix);
+    ch_run(1000);
+    T_ASSERT(!ch_attacks(mate, fix.enemy));
+    T_ASSERT(mate->orders->holding_position);
+    T_FEQ(mate->s.origin2.x, CH_NEAR, 0.001f);
+    ch_done(&fix);
+}
+
+/* A unit walking under an order and a unit fighting somebody else keep what they are doing. */
+TEST(wc3_player_call_for_help, explicit_order_and_running_fight_are_kept) {
+    helpFix_t fix;
+    edict_t *walker, *fighter, *other;
+    ch_setup(&fix, NULL);
+    walker = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    fighter = ch_unit(CH_VICTIM + 100.0f, CH_OWNER, 30.0f);
+    other = ch_unit(CH_VICTIM + 150.0f, CH_FOE, 30.0f);
+    order_move(walker, Waypoint_add(&MAKE(vec2_t, CH_VICTIM - 400.0f, 0)));
+    order_attack(fighter, other);
+    T_ASSERT(walker->currentmove->proc == CAbilityMove);
+    T_ASSERT(ch_attacks(fighter, other));
+    ch_hit(&fix);
+    T_ASSERT(walker->currentmove->proc == CAbilityMove);
+    T_ASSERT(ch_attacks(fighter, other));
+    ch_done(&fix);
+}
+
+/* The same checks automatic acquisition makes: a ground weapon does not answer an attacker in the air, and an
+ * unarmed unit or one whose acquisition range a script set to 0 answers nobody. */
+TEST(wc3_player_call_for_help, unit_that_cannot_hit_the_attacker_stays) {
+    helpFix_t fix;
+    edict_t *mate, *unarmed, *passive;
+    ch_setup(&fix, NULL);
+    mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    unarmed = ch_unit(CH_NEAR - 100.0f, CH_OWNER, 30.0f);
+    unarmed->unit_state->attack1 = (unitAttack_t){ 0 };
+    passive = ch_unit(CH_NEAR - 200.0f, CH_OWNER, 30.0f);
+    passive->runtime.acquisition_range = 0.0f;
+    fix.enemy->targtype = TARG_AIR;
+    ch_hit(&fix);
+    T_ASSERT(!ch_attacks(mate, fix.enemy));
+    T_ASSERT(!ch_attacks(unarmed, fix.enemy));
+    fix.enemy->targtype = TARG_GROUND;
+    ch_hit(&fix);
+    T_ASSERT(ch_attacks(mate, fix.enemy));
+    T_ASSERT(!ch_attacks(unarmed, fix.enemy));
+    T_ASSERT(!ch_attacks(passive, fix.enemy));
+    ch_done(&fix);
+}
+
+/* Only the victim's own player answers; what retail does for allies is not established. Friendly damage calls
+ * nobody. */
+TEST(wc3_player_call_for_help, only_the_victims_own_units_answer_an_enemy) {
+    helpFix_t fix;
+    edict_t *mate, *ally;
+    ch_setup(&fix, NULL);
+    mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    ally = ch_unit(CH_NEAR - 100.0f, CH_ALLY, 30.0f);
+    T_Damage(fix.victim, ally, 10);
+    T_ASSERT(!ch_attacks(mate, ally));
+    ch_hit(&fix);
+    T_ASSERT(ch_attacks(mate, fix.enemy));
+    T_ASSERT(!ch_attacks(ally, fix.enemy));
+    ch_done(&fix);
+}
+
+/* The radius is [Misc] CallForHelp, so a map's war3mapMisc.txt changes it; 0 turns the call off. */
+TEST(wc3_player_call_for_help, radius_is_the_misc_value) {
+    helpFix_t fix;
+    edict_t *mate;
+    ch_setup(&fix, "[Misc]\nCallForHelp=250\nCreepCallForHelp=900\n");
+    mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    ch_hit(&fix);
+    T_ASSERT(!ch_attacks(mate, fix.enemy));
+    ch_done(&fix);
+
+    ch_setup(&fix, "[Misc]\nCallForHelp=0\n");
+    mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    ch_hit(&fix);
+    T_ASSERT(!ch_attacks(mate, fix.enemy));
+    ch_done(&fix);
+
+    ch_setup(&fix, "[Misc]\nCallForHelp=850\n");
+    mate = ch_unit(CH_VICTIM - 800.0f, CH_OWNER, 30.0f);
+    ch_hit(&fix);
+    T_ASSERT(ch_attacks(mate, fix.enemy));
+    ch_done(&fix);
+}
+
+/* A Peasant on his way into the mine is under the Harvest order, armed or not. */
+TEST(wc3_player_call_for_help, gathering_worker_keeps_gathering) {
+    static char const mine_data[] =
+        "ID;PWXL;N;E\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"Data11\"\nC;Y1;X4;K\"Data12\"\nC;Y1;X5;K\"Data13\"\n"
+        "C;Y2;X1;K\"Agld\"\nC;Y2;X2;K\"Agld\"\nC;Y2;X3;K12500\nC;Y2;X4;K1\nC;Y2;X5;K1\nE\n";
+    static UnitAbilities_t const mine_abilities = { .abilList = "Agld" }, worker_abilities = { .abilList = "Ahar" };
+    helpFix_t fix;
+    edict_t *worker, *idle, *mine;
+    slkTestData_t *rows = parse_slk_string(mine_data), *old;
+    umove_t const *gather;
+    ch_setup(&fix, NULL);
+    old = G_SetSLKRows("AbilityData", rows);
+    worker = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    idle = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
+    idle->s.origin2.y = idle->s.origin.y = 100.0f;
+    gi.LinkEntity(idle);
+    worker->data.UnitAbilities = idle->data.UnitAbilities = &worker_abilities;
+    mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), CH_NEAR, -400.0f);
+    mine->data.UnitAbilities = &mine_abilities;
+    mine->resources = 1000;
+    mine->health.value = mine->health.max_value = 1000.0f;
+    T_ASSERT(G_IssueUnitTargetOrder(worker, "harvest", mine, false, 0));
+    gather = worker->currentmove;
+    T_ASSERT(gather && gather->think != ai_stand);
+    ch_hit(&fix);
+    T_ASSERT(!ch_attacks(worker, fix.enemy));
+    T_ASSERT(worker->currentmove == gather);
+    /* The same worker type with nothing to do is an idle armed unit like any other. */
+    T_ASSERT(ch_attacks(idle, fix.enemy));
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+    ch_done(&fix);
+}
+
+#endif
