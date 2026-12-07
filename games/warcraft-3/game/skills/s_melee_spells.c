@@ -103,7 +103,7 @@ static bool bloodlust_autocast_acquire(edict_t *caster, uint32_t code) {
         if (!target->currentmove || target->currentmove->proc != CAbilityAttack ||
             !enemy || !enemy->inuse || !S_SpellIsAliveTarget(enemy) ||
             !S_SpellIsEnemy(target, enemy) || !S_SpellIsFriend(caster, target) ||
-            S_UnitHasStatus(target, MAKEFOURCC('B','b','l','o')) ||
+            S_SpellTargetHasOwnBuff(target, code) || /* was Bblo only: a map's Bloodlust buff went on again */
             !S_SpellAllowsTarget(code, caster, target)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
         if (distance > range || distance >= best_distance) continue;

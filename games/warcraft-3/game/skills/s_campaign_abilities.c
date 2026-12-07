@@ -504,11 +504,10 @@ BZ_ABILITY_PROC(CAbilityWeb) {
         return target && target != ent && target->targtype == TARG_AIR &&
             S_SpellIsAliveTarget(target) && S_SpellIsEnemy(ent, target);
     }
-    if (msg == A_AUTOCAST_ACQUIRE && call && call->item) {
-        FILTER_EDICTS(target, target->targtype == TARG_AIR && S_SpellIsEnemy(ent, target))
-            if (S_CastUnitTargetSpell(ent, call->item->code, target)) return true;
-        return false;
-    }
+    /* The shared acquisition: the nearest enemy flyer A_VALIDATE accepts that is not webbed yet. This took the
+     * first enemy flyer in entity order, webbed or not. */
+    if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
+        return S_AutocastAcquireUnit(ent, call->item->code, false, false, G_AcquisitionRange(ent));
     return CAbilityEnsnare(ent, msg, call);
 }
 
@@ -518,10 +517,12 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostArmorCampaign) { campaign_status_execute(caster
  * UnitID minion for the original caster. The victim's status keeps the source
  * generation, level and tick deadline, including across save/load. */
 #define PARASITE_TICK_MS 1000u
-/* Autocast's reason to cast (`auto=ANpa` on the Naga Sirens and, as ACpa, the Eredar Diabolist): an enemy that
- * does not carry the parasite yet. BZ_COMPAT_GUESS: retail does not say which enemy goes first; the nearest does. */
+/* Autocast's reason to cast (`auto=ANpa` on the Naga Sirens and, as ACpa, the Eredar Diabolist): an enemy. The
+ * shared acquisition passes over one that carries the parasite already (S_SpellTargetHasOwnBuff).
+ * BZ_COMPAT_GUESS: retail does not say which enemy goes first; the nearest does. */
 static bool parasite_sense(edict_t *caster, uint32_t code, edict_t *target) {
-    return S_SpellIsEnemy(caster, target) && S_SpellStatusIsNew(target, S_SpellBuffId(code, S_SpellLevel(caster, code)));
+    (void)code;
+    return S_SpellIsEnemy(caster, target);
 }
 
 BZ_ABILITY_PROC(CAbilityParasiteCampaign) {

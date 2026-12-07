@@ -206,8 +206,8 @@ TEST(wc3_autocast_combat, sorceress_slows_on_attack_move_and_goes_on) {
     T_EQ(sorc->orders->attackmove_waypoint, goal);
     T_EQ(sorc->goalentity, goal);
 
-    /* The flyer leaves. Left in range it would be slowed again every cooldown, since the nearest-enemy pick does
-     * not pass over a unit that already carries the buff; that is the picker's defect and not this test's subject. */
+    /* The flyer leaves, so the walker is the only enemy she meets next (a slowed flyer left in range is passed
+     * over: t_autocast_no_rebuff.c). */
     flyer->s.origin2.y = AC_GOAL;
     gi.LinkEntity(flyer);
     FOR_LOOP(i, 120) {

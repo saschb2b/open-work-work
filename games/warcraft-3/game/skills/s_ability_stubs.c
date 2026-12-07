@@ -383,10 +383,12 @@ static cstring_t frost_armor_buff(uint32_t code, uint32_t level) {
 }
 
 /* Autocast's reason to cast (`auto=AUfu`: the Lich's autocast variant and the creeps carrying ACf2, ACfu): a
- * friendly unit, the caster included as the list names `self`, that has no Frost Armor.
+ * friendly unit, the caster included as the list names `self`. The shared acquisition passes over one that has
+ * Frost Armor already (S_SpellTargetHasOwnBuff, the row's first BuffID token: BUfa, not the attackers' Bfro).
  * BZ_COMPAT_GUESS: neither the row nor the tooltip prefers a hero or a unit under attack; the nearest goes first. */
 static bool frost_armor_sense(edict_t *caster, uint32_t code, edict_t *target) {
-    return S_SpellIsFriend(caster, target) && S_SpellStatusIsNew(target, frost_armor_buff(code, S_SpellLevel(caster, code)));
+    (void)code;
+    return S_SpellIsFriend(caster, target);
 }
 
 BZ_ABILITY_PROC(CAbilityFrostArmor) {
