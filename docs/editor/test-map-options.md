@@ -26,7 +26,7 @@ Map Properties' and the AI Editor's. Those four would go beyond World Editor 1.2
 ## What is missing
 
 - **The editor has no Preferences dialog.** The page above needs it first; it is also where "Allow negative real
-  values in the Object Editor" lives ([limits](object-limits.md)).
+  values in the Object Editor" lives (`WESTRING_PREFS_NEGATIVEVALUES`).
 - **The game has no switch a test run could be started with.** `sv_game_speed` is only the lobby's label,
   `r_fogofwar` only the renderer's overlay (units stay hidden by the game's own visibility), there is no cvar that
   holds back victory and defeat, none for the random seed, and no way to give slots a race, a team or a computer
