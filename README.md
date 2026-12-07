@@ -1,7 +1,8 @@
 # Open Work Work
 
 Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows and the
-Steam Deck and plays the campaigns, skirmish, custom maps, LAN and internet games from your own copy of the game.
+Steam Deck, plays the campaigns, skirmish, custom maps, LAN and internet games from your own copy of the game, and
+stays fast with thousands of units on screen.
 
 [![CI](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/saschb2b/open-work-work)](https://github.com/saschb2b/open-work-work/releases/latest)
