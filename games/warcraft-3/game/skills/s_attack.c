@@ -208,6 +208,15 @@ bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
     return (enabled & (1u << slot)) != 0;
 }
 
+/* Whether spell immunity stops a weapon of this attack type. Misc.MagicImmunesResistDamage (stock 1) makes attack
+ * type Magic magical damage, which does nothing to a spell-immune unit, lasting or timed (1.29.2's damage method, as
+ * G_ScriptDamageAmount reads it); at 0 a weapon's DAMAGE_TYPE_NORMAL passes immunity whatever the attack type. Checked
+ * per weapon slot: before this fix Priests and Sorceresses hurt Dryads and Spell Breakers and picked them as targets. */
+static bool attack_type_immune(uint32_t atk, edict_t const *target) {
+    return atk == ATK_MAGIC && (!game.constants.combatConstantsLoaded || game.constants.magicImmuneResist) &&
+           S_UnitSpellImmune(target);
+}
+
 /* Attack 1/2 remain the authored runtime copies. Select the compatible slot
  * from the target whenever attack behavior reads a profile. */
 static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const *target) {
@@ -226,10 +235,13 @@ static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const
             (S_UnitAttackSlotEnabled(attacker, 1) || (retaliation & 2u))) return &attacker->unit_state->attack2;
         return &attacker->unit_state->attack1; /* Callers reject unqualified targets. */
     }
+    /* A Magic slot is no weapon against a spell-immune target: the other slot is used when it qualifies. */
     if (attacker && flag && attacker->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(attacker, 0) &&
-        (attacker->unit_state->attack1.targetsAllowed & flag)) return &attacker->unit_state->attack1;
+        (attacker->unit_state->attack1.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack1.type, target)) return &attacker->unit_state->attack1;
     if (attacker && flag && attacker->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(attacker, 1) &&
-        (attacker->unit_state->attack2.targetsAllowed & flag)) return &attacker->unit_state->attack2;
+        (attacker->unit_state->attack2.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack2.type, target)) return &attacker->unit_state->attack2;
     if (attacker && flag == WC3_TARGET_FLAG_AIR && S_UnitAttackSlotEnabled(attacker, 0)) {
         unitAttack_t const *venom = venom_air_attack(attacker);
         if (venom) return venom;
@@ -240,9 +252,11 @@ static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const
      * authored mask disables player-issued attacks; explicit orders are still
      * validated by S_AttackCanTarget before this profile is selected. */
     if (attacker && flag && retaliation && attacker->unit_state->attack1.type != ATK_NONE && (retaliation & 1u) &&
-        (attacker->unit_state->attack1.targetsAllowed & flag)) return &attacker->unit_state->attack1;
+        (attacker->unit_state->attack1.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack1.type, target)) return &attacker->unit_state->attack1;
     if (attacker && flag && retaliation && attacker->unit_state->attack2.type != ATK_NONE && (retaliation & 2u) &&
-        (attacker->unit_state->attack2.targetsAllowed & flag)) return &attacker->unit_state->attack2;
+        (attacker->unit_state->attack2.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack2.type, target)) return &attacker->unit_state->attack2;
     return attacker ? &attacker->unit_state->attack1 : NULL;
 }
 
@@ -457,8 +471,11 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
     if (G_GetDestructable(target)) return G_DestructableCanBeAttackedBy(attacker, target);
     if (M_IsDead((edict_t *)target)) return false;
     flag = G_TargetFlagForType(G_UnitTargetType(target));
-    return flag && (((mask & 1u) && attacker->unit_state->attack1.type != ATK_NONE && (attacker->unit_state->attack1.targetsAllowed & flag)) ||
-                    ((mask & 2u) && attacker->unit_state->attack2.type != ATK_NONE && (attacker->unit_state->attack2.targetsAllowed & flag)) ||
+    /* A slot whose Magic attack the target's spell immunity stops does not make the target legal. */
+    return flag && (((mask & 1u) && attacker->unit_state->attack1.type != ATK_NONE && (attacker->unit_state->attack1.targetsAllowed & flag) &&
+                     !attack_type_immune(attacker->unit_state->attack1.type, target)) ||
+                    ((mask & 2u) && attacker->unit_state->attack2.type != ATK_NONE && (attacker->unit_state->attack2.targetsAllowed & flag) &&
+                     !attack_type_immune(attacker->unit_state->attack2.type, target)) ||
                     (flag == WC3_TARGET_FLAG_AIR && (mask & 1u) &&
                      (venom_air_attack(attacker) || slow_orb_air_attack(attacker))));
 }
@@ -622,6 +639,8 @@ static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint
     if (!attacker || !target || base <= 0) return base;
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
     float dmg = (float)base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
+    /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
+    if (attack_type_immune(atk, target)) return 0;
     /* Ethereal receivers reject physical attack damage, and multiply magic attacks by Misc.EtherealDamageBonus. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) {
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
@@ -813,10 +832,12 @@ void T_Damage(edict_t *target, edict_t *attacker, int damage) {
 }
 
 /* Secondary hits carry the primary weapon's type, not a different weapon selected for the victim.
- * Previously only the primary hit rejected physical damage against Ethereal. */
+ * Previously only the primary hit rejected physical damage against Ethereal. A Magic weapon's secondary hit
+ * (Storm Hammers passing through, splash, bounce) does nothing to a spell-immune victim either. */
 bool S_AttackHitAllowed(edict_t const *attacker, edict_t const *primary, edict_t const *target) {
-    return !unit_hasstatusstate(attacker, WC3_STATUS_STATE_ETHEREAL) &&
-           (!unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) || attack_profile(attacker, primary)->type == ATK_MAGIC);
+    uint32_t const atk = attacker && attacker->unit_state ? attack_profile(attacker, primary)->type : ATK_NONE;
+    return !unit_hasstatusstate(attacker, WC3_STATUS_STATE_ETHEREAL) && !attack_type_immune(atk, target) &&
+           (!unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) || atk == ATK_MAGIC);
 }
 
 static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
