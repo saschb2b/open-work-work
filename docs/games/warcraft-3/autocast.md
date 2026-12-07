@@ -211,7 +211,8 @@ After the autocast, the same turn goes to `S_TryUnitAICast`: a computer player's
 Not covered yet:
 
 - A unit chasing its target (`ai_attack_walk`) has no turn until its first swing.
-- The nearest-target pick of `S_AutocastAcquireUnit` does not pass over a unit that already carries the buff: Slow, Inner Fire, Faerie Fire and the other spells whose validation accepts a refresh are cast on the same nearest unit again after every cooldown while it stays in range. Bloodlust and Barkskin exclude buffed units in their own acquisition, and Frost Armor and Parasite through their sense ([below](#the-shared-acquisition)). With casts happening in fights this spends a Sorceress's mana on one enemy.
+
+A buff is not cast again on a unit that carries it ([Not on a unit that has the buff](#not-on-a-unit-that-has-the-buff)), so a Sorceress in a fight slows each enemy once and moves on.
 
 ## The shared acquisition
 
@@ -219,10 +220,28 @@ Not covered yet:
 
 | Entry | Which units | Used by |
 | --- | --- | --- |
-| `S_AutocastAcquireUnit(caster, code, friendly, wounded, fallback)` | one side, optionally only wounded units | Heal, Inner Fire, Slow, Spell Steal, Faerie Fire, Curse, Frenzy, Replenish |
+| `S_AutocastAcquireUnit(caster, code, friendly, wounded, fallback)` | one side, optionally only wounded units | Heal, Inner Fire, Slow, Spell Steal, Faerie Fire, Curse, Frenzy, Replenish, Web |
 | `S_AutocastAcquireSensed(caster, code, sense)` | the units the ability's `sense(caster, code, target)` accepts | Abolish Magic, Frost Armor, Parasite |
 
-A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a unit without the buff". A player's cast is not held to it and may still refresh a buff. `S_SpellStatusIsNew(target, buff)` is the "without the buff" half: true when the buff would be a new status on the unit and not a refresh.
+A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
+
+### Not on a unit that has the buff
+
+In retail an autocast buff is not cast on a unit that already has it: a Sorceress slows each attacker once and turns to the next unslowed one, Priests do not stack Inner Fire, Banshees do not re-Curse. Both entries pass over such a unit before the ability's own validation, which accepts it because a player's cast may refresh a buff. Without this the nearest unit was cast on again after every cooldown while it stayed in range: a Sorceress on attack-move slowed one flyer ten times and reached the next enemy with no mana.
+
+"Has it" comes from the data: `S_SpellTargetHasOwnBuff(target, code)` is true when the unit carries the first `BuffID` token of any level of the ability's `AbilityData.slk` row. So a creep alias (`ACsw`, `ACcs`, `ACff`, `ACif`, `ACf2`, `ACpa`, `ACwb`) and a map's own alias with a buff of its own work without a table, and a caster at level 1 passes over a unit carrying level 2's buff.
+
+- Only the first token counts. Later ones name what lands on other units: Frost Armor's `BUfa,Bfro` slows the attacker with `Bfro`, Parasite's `BNpa,BNpm` marks the minion, Web's `Bwea,Bweb` is the air and the ground bind and Web only reaches flyers. A friend slowed by an enemy's Frost Armor still gets Frost Armor.
+- Only the ability's own buff counts: a map's Slow that applies its own buff still goes on a unit slowed by a stock Sorceress.
+- A row without `BuffID` has nothing to ask. In 1.29.2 every autocast buff row has one in both the Reign of Chaos and The Frozen Throne tables (checked with `mpqtool cat 'Units\AbilityData.slk'`); the per-file fallbacks for older data where it is blank (`human_buff`, `melee_buff`, `frost_armor_buff`) are not consulted here.
+- Heal's row names `Bhea`, but Heal applies no status, so it keeps going on a wounded unit; the `wounded` filter keeps it off a unit at full life.
+- A buff about to run out is never refreshed by autocast. Retail may refresh one shortly before it expires; when is not known (`BZ_COMPAT_GUESS` at the check in `autocast_acquire`).
+
+The abilities with their own acquisition follow the same rule: Bloodlust asks `S_SpellTargetHasOwnBuff` among its attacking friends (it knew only the stock `Bblo` before), Barkskin still checks `Bbar` itself. Web used its own pick of the first enemy flyer in entity order, webbed or not, and now goes through `S_AutocastAcquireUnit`. Frost Armor's and Parasite's senses asked the same question through `S_SpellStatusIsNew`, which is gone; they keep only the side.
+
+Unholy Frenzy, Cripple and Rejuvenation have no autocast in 1.29.2 (no `AB_AUTOCAST` row, no `Orderon`), so the rule does not concern them.
+
+The computer players' spell policy ([spells cast by computer players and creeps](ai-spell-casting.md)) keeps its own `ai_cast_wasted`: it asks every BuffID token of the current level, which is right for its stuns and area spells. Its friendly buffs (Anti-magic Shell) are spells without autocast; an autocast buff is left to the scheduler and this rule.
 
 ### `self` in a target list
 
@@ -349,6 +368,12 @@ Sorceress's Slow off an ally and not casting again; an enemy's buff and an enemy
 point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, once each; a Lich with two points
 in `AUfu`; Parasite on each enemy once; and a Quilbeast's Frenzy on itself, which a player cannot put on its
 neighbour.
+
+`games/warcraft-3/game/tests/t_autocast_no_rebuff.c` covers the buff rule with stock-shaped rows, one case per
+autocast buff class and its creep alias (Slow, Inner Fire, Curse, Faerie Fire, Web, Frost Armor, Parasite and a
+map's Slow): the nearer of two targets carrying the buff, the farther one gets it and the nearer one's buff is not
+refreshed; every target carrying it, nothing is cast. It also covers a map's own buff id against a stock one, the
+buff of another level, a frenzied Quilbeast, Heal passing over a unit at full life and a map's Bloodlust.
 
 ## Mixed selected-subgroup state
 
