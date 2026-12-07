@@ -127,6 +127,7 @@ void Cbuf_AddText(cstring_t text) { (void)text; }
 void Cbuf_Execute(void) {}
 bool Com_RunCommandFile(void) { return false; } /* cmd.c's since scripted control; the frames here read no file */
 void Com_Quit(void) {}
+bool Com_ParentGone(uint32_t now) { (void)now; return false; } /* sys_parent.c's; these frames have no parent */
 bool SV_NeedsFrame(void) { return true; }
 bool SV_HasExternalControl(void) { return frame_test.external_control; }
 bool SV_LocalClientReadyForWorker(void) { return frame_test.server_client_ready; }

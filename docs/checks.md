@@ -20,6 +20,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
 | Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
+| Process lifetime: `com_exit_with_parent`, how tools start and stop the game | `make test-exit-with-parent test-lan-pair` | no `openwarcraft3` of yours left running ([runtime](architecture/runtime.md#runs-that-end-with-their-parent)) |
 | Build flags, Makefile, new files | `tools/oww.py build` (after `make clean` when a flag changed: make does not notice one), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`; `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |

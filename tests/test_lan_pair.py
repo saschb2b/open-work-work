@@ -15,8 +15,8 @@ import lan_pair  # noqa: E402
 import oww  # noqa: E402
 
 
-def instance(run_dir: Path) -> lan_pair.Instance:
-    return lan_pair.Instance("Host", "native", run_dir, argparse.Namespace(slow_guest=0))
+def instance(run_dir: Path, keep: bool = False) -> lan_pair.Instance:
+    return lan_pair.Instance("Host", "native", run_dir, argparse.Namespace(slow_guest=0, keep=keep))
 
 
 class CommandFile(unittest.TestCase):
@@ -59,6 +59,18 @@ class NativeStart(unittest.TestCase):
             self.assertIn(str(ROOT / "build" / "lib"), env["PATH"].split(os.pathsep))
             self.assertEqual(env["OWW_UI_TEST"], "1")
             popen.call_args.kwargs["stdout"].close()
+
+    def test_games_end_with_the_run_unless_kept(self):
+        """A run that died (SIGKILL, a closed session) left its visible games running with no one to stop them."""
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(lan_pair.subprocess, "Popen") as popen, \
+                mock.patch.object(oww, "data_dir", return_value=Path(tmp)):
+            for keep, wanted in ((False, "1"), (True, None)):
+                instance(Path(tmp), keep).start()
+                cmd = popen.call_args.args[0]
+                popen.call_args.kwargs["stdout"].close()
+                found = cmd[cmd.index("com_exit_with_parent") + 1] if "com_exit_with_parent" in cmd else None
+                self.assertEqual(found, wanted)
 
 
 if __name__ == "__main__":

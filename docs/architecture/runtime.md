@@ -232,6 +232,7 @@ All cvars registered in `Cvar_Init()`:
 | `scr_showfps` | `"1"` | CVAR_ARCHIVE | Show FPS counter |
 | `skip_cutscene` | `"0"` | 0 | Skip cutscenes |
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |
+| `vid_hidden` | `"0"` | 0 | Create the window hidden, for scripted captures; registered here so `+vid_hidden 1` is applied before `R_Init` (unregistered, it ran as a late command after the window opened and was refused) |
 | `vid_native` | `"0"` | CVAR_ARCHIVE | Use the current SDL desktop resolution instead of `vid_mode` |
 | `vid_fullscreen` | `"0"` | CVAR_ARCHIVE | Fullscreen policy; native + fullscreen uses fullscreen-desktop |
 | `r_particles` | `"2"` | CVAR_ARCHIVE | Rate emitters keep a quarter (`0` low), half (`1` medium) or all (`2` high) of their particles; burst (squirt) emitters always fire whole |
@@ -261,6 +262,38 @@ launcher's in `CL_Launcher` ([the launcher](../first-run-setup.md)):
 | `cl_launcher_expansion` | `"1"` | CVAR_ARCHIVE | The launcher's edition: `1` The Frozen Throne when the install has it, `0` Reign of Chaos; sets `fs_expansion` for starts without `-tft`, `-roc` or `-data` |
 
 For Warcraft III gameplay data, `fs_expansion` supplies the `V0`/`V1` half of the map-selected sheet overlay. After W3I is parsed, `gameDataSet` (with the `melee_map` fallback) selects `Custom_V<edition>` or `Melee_V<edition>`; missing prefixed files fall back to the ordinary path in the already-filtered archive view. See [WC3 Data Model](../wc3-data-model.md#roctft-edition-and-w3i-game-data-sets).
+
+## Runs that end with their parent
+
+`com_exit_with_parent` (`common/sys_parent.c`) makes a run nobody watches quit when the process that started it is
+gone: a capture script that crashed, a killed `timeout`, a closed terminal or agent session. Before it, such a run
+went on until its `com_frame_limit`, or forever; nine hidden instances once ran for half an hour at most of a core
+each.
+
+| cvar | Default | Flags | Description |
+|------|---------|-------|-------------|
+| `com_exit_with_parent` | `"1"` in a hidden run (`vid_hidden 1`) and in `openwarcraft3-tests`, else `"0"` | 0 | `1` quits through `Com_Quit` (the normal shutdown) within about a second of the parent's end, logging `com_exit_with_parent: the process that started this one has ended; quitting`; `0` lets the run outlive its parent |
+
+- **Default.** `Com_ParentWatchInit` registers the cvar right after `Com_Init`, so the default reads `vid_hidden` as the
+  command line's `+set vid_hidden 1` or `+vid_hidden 1` left it, and an explicit `+set com_exit_with_parent 0|1` wins either way. A game
+  someone plays is never ended by it: the launcher's Play starts the game as a process of its own and may close
+  first. A tool that detaches a hidden run on purpose sets it to `0`; `tools/lan_pair.py` sets it to `1` for its
+  visible native instances (not with `--keep`).
+- **Where it is asked.** On the main thread only, once a second (`Com_ParentGone`): in `Main_Frame` (then
+  `Com_Quit`), in the editor's frame loop and the launcher's (each then closes as its Exit does), and between two
+  tests of a `+test` run (`Test_SetStop`; the run ends there with a failure). A long single test or a long map load
+  is not interrupted; the check comes at the next boundary.
+- **How the parent is known.** `Sys_ParentRemember` is the first line of `main`. POSIX: it keeps `getppid()`, and the
+  parent is gone once `getppid()` returns something else (the run was handed to init or a subreaper such as
+  `systemd --user`). This polling avoids both traps of `prctl(PR_SET_PDEATHSIG)`: a parent that died before the call
+  is missed, and the signal fires when the parent *thread* that started the process ends. Windows: the parent's id
+  comes from a toolhelp snapshot (MinGW has no `getppid`), a handle to it is opened at once and tested with a
+  zero-timeout `WaitForSingleObject`; a process with that id created after this one is a reused id, not the parent.
+  A parent that cannot be opened is logged once (`the parent process cannot be watched`) when the cvar is on.
+- **Limit.** A parent that died before `main` started is not noticed on either system: nothing says who it was.
+- **Test.** `make test-exit-with-parent` (`tests/test_exit_with_parent.py`): a helper starts the game, is killed or
+  ends, and the game must be gone with the log line; with the cvar at `0` it must still run. The scripts' side of
+  the same contract is in [Running the game from a script](../running-the-game.md#a-script-owns-the-games-it-starts).
 
 ## Module Boundary
 

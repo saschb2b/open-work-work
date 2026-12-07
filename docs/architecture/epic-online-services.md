@@ -21,10 +21,11 @@ Downloaded and built against C SDK **1.19.2.1-CL58105819** on macOS arm64.
 The SDK lives under ignored `data/eos/SDK`; its headers, binaries and archive
 are not committed to the game repository. The Epic product, player client,
 Live deployment, private SDK mirror and live CI acceptance described below were
-upstream OpenRealm's and do not carry over to this fork: on 2026-12-07
-`saschb2b/open-work-work` had no Actions secrets or variables. The release
-workflow ships EOS once the owner has set up the inputs in
-[GitHub release builds](#github-release-builds).
+upstream OpenRealm's and do not carry over to this fork. The owner set this
+fork's inputs of [GitHub release builds](#github-release-builds) (the variables
+`EOS_SDK_REPOSITORY` and `EOS_SDK_REF`, the secrets `EOS_SDK_DEPLOY_KEY` and
+`OWW_EOS_*`) on 2026-12-07, after v0.3.0 was tagged: 0.3.0 and earlier are
+LAN-only, and the release workflow builds every later release with EOS.
 
 Internet play supports guest login, public discovery and server-authored gameplay. `online_force_relay=1` now selects EOS's forced-relay policy before the
 platform is first created; connection notifications report the actual direct

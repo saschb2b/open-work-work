@@ -23,6 +23,13 @@ is in [tools/README.md](../../tools/README.md).
   - no `/tmp`, no `~` in paths handed to programs; use `tempfile` and `Path`;
   - read and write text with `encoding="utf-8"`, and write with `newline="\n"` (the repository is LF everywhere);
   - print only what the console can encode, or the script dies on a Windows console (`→` is not in cp1252).
+- **A script that starts the game owns its lifetime.** It ends every game, editor and test program it started on
+  every way out: a normal end, an exception, Ctrl-C, SIGTERM, SIGHUP. Prefer `tools/oww.py shot`; otherwise call
+  `oww.stop_on_signals()` and start the child with `oww.run_owned(cmd, timeout=...)` (it stops the child's whole
+  process group on each of those). Every run is bounded twice: `+com_frame_limit N` and a wall-clock timeout. Never
+  leave a game in the background. The engine backs this up: a hidden run and the test program quit when their parent
+  is gone (`com_exit_with_parent`); set it to `0` only for a run meant to outlive the script. The pattern is in
+  [docs/running-the-game.md](../../docs/running-the-game.md#a-script-owns-the-games-it-starts).
 - **Standard library only**, so a tool runs where the build runs. Pillow is optional where a picture is shrunk.
 - **Retail data never comes from a default path.** Take it from `oww.data_dir()` (`$WC3DATA`, `.wc3data`, the main
   checkout's `.wc3data`) or an argument, and never write into it.

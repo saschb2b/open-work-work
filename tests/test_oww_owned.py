@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""tools/oww.py run_owned: a child the tool starts, and what that child starts (make's test programs, a game), is
+stopped on every way out of the tool: a timeout, an exception, SIGTERM. make test-exit-with-parent runs this."""
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import oww  # noqa: E402
+
+# A child that starts a grandchild (as make starts a test program), writes the grandchild's pid, and waits.
+FAMILY = """
+import subprocess, sys, time
+grandchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+open(sys.argv[1], "w").write(str(grandchild.pid))
+time.sleep(600)
+"""
+
+# A tool: installs oww's signal handling and runs the family through run_owned until a signal stops it.
+TOOL = """
+import sys
+sys.path.insert(0, sys.argv[2])
+import oww
+oww.stop_on_signals()
+try:
+    oww.run_owned([sys.executable, "-c", sys.argv[3], sys.argv[1]])
+except oww.Stopped:
+    sys.exit(3)
+"""
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    stat = Path(f"/proc/{pid}/stat")  # a zombie not reaped yet has ended
+    return not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+
+
+def wait_for(condition, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not condition():
+        time.sleep(0.05)
+    return condition()
+
+
+@unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX; on Windows stop_child uses taskkill /T")
+class RunOwnedTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.pidfile = Path(self.tmp.name) / "grandchild"
+        self.pids: list[int] = []
+        self.addCleanup(lambda: [os.kill(pid, signal.SIGKILL) for pid in self.pids if alive(pid)])
+
+    def grandchild(self) -> int:
+        self.assertTrue(wait_for(lambda: self.pidfile.exists() and self.pidfile.read_text(), 30))
+        self.pids.append(int(self.pidfile.read_text()))
+        return self.pids[-1]
+
+    def test_timeout_stops_the_whole_family(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            oww.run_owned([sys.executable, "-c", FAMILY, str(self.pidfile)], timeout=3)
+        self.assertTrue(wait_for(lambda: not alive(self.grandchild()), 10), "the grandchild outlived the timeout")
+
+    def test_sigterm_to_the_tool_stops_the_whole_family(self):
+        tool = subprocess.Popen([sys.executable, "-c", TOOL, str(self.pidfile), str(oww.ROOT / "tools"), FAMILY])
+        self.addCleanup(lambda: tool.poll() is None and tool.kill())
+        grandchild = self.grandchild()
+        tool.send_signal(signal.SIGTERM)
+        self.assertEqual(tool.wait(timeout=30), 3, "the tool did not unwind through Stopped")
+        self.assertTrue(wait_for(lambda: not alive(grandchild), 10), "the grandchild outlived the tool")
+
+    def test_output_and_exit_code_as_subprocess_run(self):
+        done = oww.run_owned([sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); "
+                              "sys.exit(4)"])
+        self.assertEqual((done.returncode, done.stdout.strip(), done.stderr.strip()), (4, "out", "err"))
+
+
+if __name__ == "__main__":
+    unittest.main()

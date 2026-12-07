@@ -205,6 +205,11 @@ BOMStatus PF_TextRemoveBom(string_t buffer);
 
 void Com_Quit(void);
 void Sys_Quit(void);
+/* com_exit_with_parent (common/sys_parent.c): remember the parent first thing in main, register the cvar after
+ * Com_Init, then ask once a frame from the main thread; true means the parent has gone and the run should end. */
+void Sys_ParentRemember(void);
+void Com_ParentWatchInit(void);
+bool Com_ParentGone(uint32_t now);
 void Sys_OpenURL(cstring_t url);
 #ifdef __EMSCRIPTEN__
 void Sys_UpdateLoadingPresentation(bool active, float progress, bool loading_screen_submitted);

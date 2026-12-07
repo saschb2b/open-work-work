@@ -810,6 +810,7 @@ static void CL_LauncherFrame(void) {
     ln.chooser = state == SETUP_OPEN;
     if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
     if (state == SETUP_QUIT) CL_LauncherFinish();
+    if (Com_ParentGone(SDL_GetTicks())) CL_LauncherFinish(); /* a hidden run that stopped here (sys_parent.c) */
     CL_LauncherCursor();
     CL_SkinFrame(!ln.idle && !ln.hidden); /* the start sound, the music behind the game it started or not */
     if (!ln.hidden) {
