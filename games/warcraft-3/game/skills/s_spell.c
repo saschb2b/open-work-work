@@ -25,6 +25,16 @@ typedef struct {
     edict_t *source_item;
 } spellPointValidateParams_t;
 
+/* What one autocast acquisition looks for. Built by S_AutocastAcquireUnit and S_AutocastAcquireSensed and read
+ * only by autocast_acquire below. */
+typedef struct {
+    edict_t *caster;
+    uint32_t code;
+    float fallback; /* world units; the search radius of a spell without a range */
+    autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
+    bool friendly, wounded; /* the side filter: which side, and only units below full life */
+} autocastPick_t;
+
 /* ---- Unified Spell Pipeline ----
 
  * All hero/unit spells route through a single cmd entry point (spell_cmd) that
@@ -524,6 +534,12 @@ bool S_SpellShieldImpactDeferred(uint32_t code) {
                        ability->proc == CAbilityAcidBomb || ability->proc == CAbilityTransmute);
 }
 
+/* Whether a target list names a side other than `self`. */
+static bool spell_targets_side(cstring_t targets) {
+    return strstr(targets, "friend") || strstr(targets, "player") || strstr(targets, "ally") ||
+        strstr(targets, "enemy") || strstr(targets, "neutral");
+}
+
 /* The authored targs mask without the unit-target visibility rule: area effects reach
  * units the caster cannot see. */
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -582,6 +598,12 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     /* organic/mechanical are targtype tokens, not air/ground; TFT Cyclone authors organic. */
     if (strstr(targets, "organic") && target->targtype == TARG_MECHANICAL) return false;
     if (strstr(targets, "mechanical") && target->targtype != TARG_MECHANICAL) return false;
+    /* `self` is a side of its own. It was read nowhere, so a list naming it and no other side (Frenzy's
+     * `air,ground,self`) fell through to "no side named" and reached every unit instead of the caster alone. */
+    if (S_SpellTargetHasToken(targets, "self", NULL)) {
+        if (target == caster) return true;
+        if (!spell_targets_side(targets)) return false;
+    }
     if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) {
         return true;
     }
@@ -600,8 +622,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
         level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) {
         return true;
     }
-    return !strstr(targets, "friend") && !strstr(targets, "player") && !strstr(targets, "ally") &&
-        !strstr(targets, "enemy") && !strstr(targets, "neutral");
+    return !spell_targets_side(targets);
 }
 
 static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *target, bool stored) {
@@ -1620,25 +1641,42 @@ edict_t *S_SpellStatusSource(heroabilitystatus_t const *slot) {
     return source->spawn_time == slot->source_spawn_time ? source : NULL;
 }
 
+/* True when `buff` would be a new status on `target` and not a refresh of one it carries: what a buffing autocast
+ * asks, so it is not cast again on the same unit after every cooldown. A player's own cast may still refresh. */
+bool S_SpellStatusIsNew(edict_t const *target, cstring_t buff) {
+    status_application_t const app = { .buff = buff, .level = 1 };
+    return unit_status_checkapplication(target, &app) == WC3_STATUS_APPLY_FREE_SLOT;
+}
+
 /* Shared nearest-unit acquisition for ordinary unit-target autocast abilities.
  * Ability-specific procedures still own relation and wounded-only policy; this
  * helper centralizes authored range, target masks, nearest-target selection and
  * the normal cast path. */
-bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
-    edict_t *best = NULL;
+static bool autocast_acquire(autocastPick_t const *pick) {
+    edict_t *caster = pick->caster, *best = NULL;
+    uint32_t const code = pick->code;
     float best_distance = FLT_MAX;
     float range;
     abilityitem_t item;
+    cstring_t targs;
+    bool self;
 
     if (!caster || !code) return false;
     item = S_AbilityItem(code);
     if (!item.ability) return false;
     range = S_SpellRange(code, S_SpellLevel(caster, code));
-    if (range <= 0.0f) range = fallback_range;
-    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target)) {
+    if (range <= 0.0f) range = pick->fallback;
+    targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
+    /* The caster used to be skipped whatever the list said, so Frenzy (`air,ground,self`) went on a neighbour and
+     * never on its Quilbeast. A list naming `self` alone reaches only the caster; one naming it beside other sides
+     * may pick the caster where the ability brings its own sense. The side filter keeps skipping it there, as
+     * Heal and Inner Fire did before. */
+    self = targs && S_SpellTargetHasToken(targs, "self", NULL) && (pick->sense || !spell_targets_side(targs));
+    FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
         float distance;
-        if (friendly != S_SpellIsFriend(caster, target)) continue;
-        if (wounded && target->health.value >= target->health.max_value) continue;
+        if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
+            continue;
+        if (pick->wounded && target->health.value >= target->health.max_value) continue;
         if (!S_SpellAllowsTarget(code, caster, target)) continue;
         /* Filter through the ability's ordinary validation before choosing
          * the nearest candidate. A nearer unit may already carry this buff or
@@ -1653,6 +1691,18 @@ bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool w
         }
     }
     return best && S_CastUnitTargetSpell(caster, code, best);
+}
+
+bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
+    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded));
+}
+
+/* The same acquisition for an ability whose reason to cast is not one side: `sense` says, for autocast only, which
+ * units it is for (a unit without the buff, a unit with something to dispel). The target list, range, mana,
+ * cooldown and the ability's own validation are the player's cast's. A spell without a range looks as far as the
+ * caster notices units. */
+bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense) {
+    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = caster ? G_AcquisitionRange(caster) : 0.0f, .sense = sense));
 }
 
 /* Common homing spell-missile launch contract.  The ability owns payload and

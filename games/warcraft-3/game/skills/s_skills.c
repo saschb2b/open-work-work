@@ -52,14 +52,14 @@ static ability_t abilitylist[] = {
     { "ACs8", CAbilitySpiritBeast, AB_SPELL },  /* Spirit Beast */
     { "ANr2", CAbilityReincarnationCampaign, AB_SPELL },  /* Reincarnation */
     { "Afbb", CAbilityFeedbackCampaign, AB_SPELL | AB_TOGGLE },  /* Feedback (campaign toggle) */
-    { "Andm", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic */
+    { "Andm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Asb1", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "Asb2", CAbilitySubmergeRoyalGuard, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "Asb3", CAbilitySubmergeSnapDragon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "ANha", CAbilityHarvest, AB_COMMAND },  /* Harvest */
     { "ANen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare */
-    { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
-    { "ANpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Parasite */
+    { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor */
+    { "ANpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite */
     { "Acny", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Cyclone (naga; code=Acyc) */
     { "Ahnl", CAbilitySummoningRitual, AB_SPELL },  /* Summoning Ritual */
     { "ANcl", CAbilityChannel, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT_OR_POINT },  /* Channel: DataB picks the target */
@@ -316,7 +316,7 @@ static ability_t abilitylist[] = {
     { "AUav", CAbilityCreepAura, AB_PASSIVE },  /* Vampiric Aura */
     { "AUfn", CAbilityFrostNova, AB_SPELL, SPELL_TARGET_UNIT },  /* Frost Nova */
     { "AUfa", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
-    { "AUfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
+    { "AUfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor (Autocast) */
     { "AUdr", CAbilityDarkRitual, AB_SPELL, SPELL_TARGET_UNIT },  /* Dark Ritual */
     { "AUdd", CAbilityDeathAndDecay, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Death And Decay */
     { "Arst", CAbilityRepairGeneric, AB_COMMAND | AB_AUTOCAST },  /* Restore */
@@ -504,7 +504,7 @@ static ability_t abilitylist[] = {
     { "Adtn", CAbilityDetonate, AB_SPELL, SPELL_TARGET_POINT },  /* Detonate */
     { "Abrf", CAbilityMetamorphosis, AB_SPELL },  /* Bear Form */
 
-    { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Abolish Magic */
+    { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Amim", CAbilityPassive, AB_PASSIVE },  /* Spell Immunity */
     { "Ault", CAbilityPassive, AB_PASSIVE },  /* Ultravision */
     { "Acoa", CAbilityCoupleArcher, AB_SPELL, SPELL_TARGET_UNIT },  /* Mount Hippogryph */
@@ -619,10 +619,10 @@ static ability_t abilitylist[] = {
     { "ACcs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse (creep) */
     { "ACct", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike (creep) */
     { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows (creep) */
-    { "ACd2", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic (Creep, 1,2 pos) */
+    { "ACd2", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep, 1,2 pos) */
     { "ACdc", CAbilityDeathCoil, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Coil (creep) */
     { "ACde", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic (creep) */
-    { "ACdm", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic (Creep) */
+    { "ACdm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep) */
     { "ACdr", CAbilityDrainNeutral, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Drain Life (Creep) */
     { "ACds", CAbilityDivineShield, AB_SPELL },  /* Divine Shield (creep) */
     { "ACen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare (Creep) */
@@ -650,7 +650,7 @@ static ability_t abilitylist[] = {
     { "ACmo", CAbilityMonsoon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Monsoon (creep) */
     { "ACmp", CAbilityImpale, AB_SPELL, SPELL_TARGET_POINT },  /* Impale (Creep) */
     { "ACnr", CAbilityAuraRegenLife, AB_PASSIVE },  /* Neutral Regen (health only) */
-    { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
+    { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
     { "ACpu", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Purge (Creep) */
     { "ACpv", CAbilityPulverize, AB_PASSIVE },  /* Pulverize (Sea Giant) */
     { "ACr1", CAbilityRoar, AB_SPELL },  /* Roar (Skeletal Orc) */

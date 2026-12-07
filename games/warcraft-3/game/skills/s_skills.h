@@ -684,6 +684,10 @@ bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
 void S_CoupleInstantApproachThink(edict_t *thinker);
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
+/* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
+typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
+bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);
+bool S_SpellStatusIsNew(edict_t const *target, cstring_t buff);
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
