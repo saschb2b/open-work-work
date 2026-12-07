@@ -126,8 +126,9 @@ are its own. Each step needs the owner's Epic or GitHub account.
 1. Sign in at the [Epic Developer Portal](https://dev.epicgames.com/portal)
    and accept the EOS Developer Agreement (EOS is free). The organization
    `saschb2b` exists and had no product on 2026-12-07.
-2. Settle the FFmpeg question in [Licensing of an EOS release](#licensing-of-an-eos-release)
-   before the first EOS release.
+2. Write the end-user license section 3.1(c) asks for
+   ([Licensing of an EOS release](#licensing-of-an-eos-release)) before the
+   first EOS release.
 3. Create a product, "Open Work Work". Product Settings, SDK Download &
    Credentials gives the product ID, the sandbox ID and the Live deployment ID.
 4. Product Settings, Clients: add a client policy (Custom, user required,
@@ -200,13 +201,13 @@ From the [EOS Developer Agreement](https://onlineservices.epicgames.com/services
   `ThirdPartyNotices` folder. `ThirdPartySoftwareNotice.txt` ships in
   `licenses/EOS/`.
 
-**Open question for the owner, blocking the first EOS release:** the releases
-bundle the distribution's FFmpeg, which is built with `--enable-gpl` (on Ubuntu
-`avcodec_license()` returns "GPL version 2 or later"; MSYS2's FFmpeg package is
-configured with `--enable-gpl` too). One executable linking GPL FFmpeg and the
-EOS SDK breaks both the GPL and section 4.1(c). Ways out: an LGPL-only FFmpeg
-for releases (built without `--enable-gpl`; the game needs only decoders), or
-`FFMPEG=0` in EOS releases (music then plays through minimp3, movies do not).
+**FFmpeg:** Ubuntu's and MSYS2's FFmpeg packages are GPL builds
+(`--enable-gpl`; `avcodec_license()` "GPL version 2 or later"), and one
+executable linking GPL FFmpeg and the EOS SDK breaks both the GPL and section
+4.1(c). The owner chose an LGPL-only FFmpeg for releases on 2026-12-07:
+`dist-scripts/ffmpeg/build.sh` ([FFmpeg](../releasing.md#ffmpeg)), whose
+packages refuse any FFmpeg library that does not report LGPL. An EOS release
+needs a tag that already has it.
 
 ### How the inputs are checked
 
