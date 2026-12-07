@@ -16,8 +16,11 @@ function main takes nothing returns nothing
     if GetTownUnitCount('htow', 0, false) != 0 or not TownHasHall(0) then
         call MissingAIAction()
     endif
-    // The only hall is busy and no worker builds a Keep.
-    if SetProduce(1, 'hkee', -1) then
+    // The only hall is busy and no worker builds a Keep: the request is accepted and waits, and no second Keep starts.
+    if not SetProduce(1, 'hkee', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('hkee') != 1 or GetUnitCountDone('hkee') != 0 then
         call MissingAIAction()
     endif
     if not SetProduce(1, 'hgtw', -1) then
@@ -26,8 +29,11 @@ function main takes nothing returns nothing
     if GetUnitCount('hgtw') != 1 or GetUnitCountDone('hgtw') != 0 or GetUnitCount('hwtw') != 0 then
         call MissingAIAction()
     endif
-    // The only tower is becoming a Guard Tower, so nothing can become a Cannon Tower.
-    if SetProduce(1, 'hctw', -1) then
+    // The only tower is becoming a Guard Tower, so nothing can become a Cannon Tower: accepted, and none starts.
+    if not SetProduce(1, 'hctw', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('hctw') != 0 or GetUnitCount('hgtw') != 1 then
         call MissingAIAction()
     endif
     call Sleep(10)

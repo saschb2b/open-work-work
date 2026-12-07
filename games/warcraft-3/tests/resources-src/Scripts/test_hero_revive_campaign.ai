@@ -1,8 +1,9 @@
 function main takes nothing returns nothing
     // common.ai's CampaignAI: the player's heroes are the ones the map placed.
     call SetNewHeroes(false)
-    // h05_green.ai's SetBuildUnit(1, LICH) for a player without one: the altar could train it and must not.
-    if SetProduce(1, 'Hpal', -1) then
+    // h05_green.ai's SetBuildUnit(1, LICH) for a player without one: the altar could train it and must not. The
+    // request is still accepted, so the entries behind it in the build order are not skipped.
+    if not SetProduce(1, 'Hpal', -1) then
         call MissingAIAction()
     endif
     if GetUnitCount('Hpal') != 0 then
