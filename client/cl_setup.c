@@ -22,6 +22,7 @@
 #endif
 
 #define SETUP_MAX_ROWS 5
+#define SETUP_SHADE_BANDS 24 // bands; a shade over the art drawn as horizontal strips, enough that its steps hide
 
 enum { BUTTON_PLAY, BUTTON_BROWSE, BUTTON_RESCAN, BUTTON_QUIT, NUM_BUTTONS };
 
@@ -43,47 +44,37 @@ static struct {
 launcherLook_t look;
 
 /* ------------------------------------------------------------------------------------------------ look */
-/* The launcher wears Warcraft III's own glue-screen art whenever an install can lend it: the animated main-menu scene
- * behind, the Battle.net dialog box, the list-box frame, the glue buttons and their highlights, and Friz Quadrata,
- * all read from the player's MPQs (mounted for the launcher only, then closed again). With nothing found there is no
- * art to borrow, so the same layout is drawn in plain dark-and-yellow shapes with the bundled Noto Sans. Sizes are FDF
- * units (screen height 0.6), as in the game's own menus. */
+/* The launcher draws in the manner of a modern game launcher, after Blizzard's own (owner decision 2026-12-06): a dark
+ * charcoal app with its own title bar, the game's art and logo in a full-height column on the left, Play as a large
+ * blue button with its settings attached, pill buttons for the other actions and plain cards for the news. The art is
+ * the edition's own main-menu scene, which an install lends (its MPQs are mounted for the launcher only, then closed
+ * again), and its Friz Quadrata draws the game's name; the interface is Noto Sans. No Blizzard logo or name. Sizes are
+ * FDF units (screen height 0.6); SETUP_PX gives the 720-pixel-high reference layout's pixels in them
+ * (docs/first-run-setup.md, "The look"). */
 
-static struct {
-    cstring_t background, edge;
-    float corner, tile, inset;
-} const setup_panel_art[NUM_PANELS] = {
-    /* DialogWar3.fdf "DialogBackdrop" */
-    { "UI\\Widgets\\BattleNet\\bnet-dialoguebox-background.blp", "UI\\Widgets\\BattleNet\\bnet-dialoguebox-border.blp",
-      0.064f, 0.128f, 0.01f },
-    /* ListBoxWar3.fdf: StandardEditBoxBackdropTemplate */
-    { "UI\\Widgets\\BattleNet\\bnet-inputbox-back.blp", "UI\\Widgets\\BattleNet\\bnet-inputbox-border.blp", 0.032f,
-      0.064f, 0.004f },
-    /* StandardButtonBackdropTemplate and its disabled and pushed variants */
-    { "UI\\Widgets\\Glues\\GlueScreen-Button1-BackdropBackground.blp",
-      "UI\\Widgets\\Glues\\GlueScreen-Button1-BackdropBorder.blp", 0.016f, 0.032f, 0.004f },
-    { "UI\\Widgets\\Glues\\GlueScreen-Button1-BackdropBackground-Disabled.blp",
-      "UI\\Widgets\\Glues\\GlueScreen-Button1-BackdropBorder-Disabled.blp", 0.016f, 0.032f, 0.004f },
-    { "UI\\Widgets\\Glues\\GlueScreen-Button1-BackdropBackground.blp",
-      "UI\\Widgets\\Glues\\GlueScreen-Button1-BackdropBorder-Down.blp", 0.016f, 0.032f, 0.004f },
-};
+/* The palette: text, secondary text, disabled text, attention (an update, a problem worth a look) and errors. */
+color32_t const SETUP_YELLOW = { 255, 198, 64, 255 }, SETUP_WHITE = { 242, 244, 247, 255 };
+color32_t const SETUP_GREY = { 139, 144, 153, 255 }, SETUP_OFF = { 90, 95, 104, 255 };
+color32_t const SETUP_RED = { 255, 102, 86, 255 };
+/* The surfaces: the title bar and the art column's shade, the page, a card, a dialog's border, a raised control (the
+ * pills) with its hover and its text, a row of a choice and the chosen row. */
+color32_t const SETUP_BAR = { 14, 15, 18, 255 }, SETUP_PAGE = { 22, 23, 27, 255 };
+static color32_t const UI_CARD = { 30, 32, 38, 252 }, UI_WELL = { 20, 22, 27, 235 }, UI_BORDER = { 52, 57, 68, 255 };
+static color32_t const UI_RAISED = { 42, 45, 52, 255 }, UI_RAISED_HOVER = { 52, 56, 67, 255 };
+static color32_t const UI_PILL_TEXT = { 208, 212, 218, 255 }, UI_GHOST_HOVER = { 255, 255, 255, 20 };
+static color32_t const UI_ROW = { 28, 30, 35, 230 }, UI_ROW_HOVER = { 34, 37, 43, 240 };
+static color32_t const UI_ROW_ON = { 48, 53, 64, 255 }; /* the chosen row, a clear step over the others */
+/* The focus ring. The primary action, the part attached to it and a chosen row's bar take the edition's accent
+ * (CL_SkinAccent): its hover and its attached part are lighter by these steps. */
+static color32_t const UI_FOCUS = { 191, 220, 255, 255 };
+#define UI_HOVER_STEP 18 // colour levels; Play under the mouse, a step lighter than the accent
+#define UI_PART_STEP 34  // colour levels; the part attached to Play (its settings), lighter again, as a split button's
 
-static struct {
-    bool wc3;                          /* the art below came from an install */
-    bool tft;                          /* that install has The Frozen Throne */
-    handle_t archives[3];              /* War3.mpq, War3x.mpq, War3Patch.mpq mounted for the launcher */
-    texture_t *background[NUM_PANELS], *edge[NUM_PANELS];
-    texture_t *focus, *hover;          /* StandardButtonFocusHighlightTemplate, ...MouseOverHighlightTemplate */
-    model_t *menu;                     /* the main menu's 3D scene (GlueSpriteLayerBackground) */
-    uint32_t menu_time;
-    char expansion[8];                 /* fs_expansion before the launcher: The Frozen Throne art needs it on */
-} skin;
-
-/* StandardTemplates.fdf text colours */
-color32_t const SETUP_YELLOW = { 252, 211, 18, 255 }, SETUP_WHITE = { 255, 255, 255, 255 };
-color32_t const SETUP_GREY = { 178, 178, 178, 255 }, SETUP_OFF = { 128, 128, 128, 255 };
-color32_t const SETUP_RED = { 255, 84, 64, 255 };
-static color32_t const SETUP_SHADOW = { 0, 0, 0, 230 };
+/* A colour lighter by step levels in each channel, its alpha kept. */
+static color32_t CL_SetupLighter(color32_t c, int step) {
+    for (int i = 0; i < 3; i++) (&c.r)[i] = (uint8_t)MIN(255, (&c.r)[i] + step);
+    return c;
+}
 
 #ifndef _WIN32
 static bool CL_BrowseDraw(float W);
@@ -97,55 +88,9 @@ void CL_SceneFDF(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf, 0.6f }); }
 static void CL_SceneText(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf * look.k, 0.6f * look.k }); }
 static float CL_FX(float fdf) { return look.ox + fdf; } /* x on the centred 0.8 x 0.6 canvas */
 
-/* The menu art of an install: its archives are opened for the launcher only. The first install that lends it keeps
- * it until the launcher ends; source is the install in use, or the best one found. */
-void CL_SkinLoad(wc3Data_t const *source) {
-    static cstring_t const names[3] = { "War3.mpq", "War3x.mpq", "War3Patch.mpq" };
-
-    if (skin.wc3 || !source || !source->roc) return;
-    for (int i = 0; i < 3; i++) {
-        PATHSTR path;
-        if ((i == 1 && !source->tft) || (i == 2 && !source->old_patch)) continue;
-        if (FS_IsArchiveMounted(names[i])) continue; /* already the game's; not ours to close */
-        if (WC3Data_ArchivePath(source->path, names[i], path, sizeof(path))) skin.archives[i] = FS_AddArchive(path);
-    }
-    if (!skin.archives[0] && !FS_IsArchiveMounted("War3.mpq")) return;
-    /* The file system hides War3x.mpq content unless The Frozen Throne is the active edition. */
-    snprintf(skin.expansion, sizeof(skin.expansion), "%s", Cvar_String("fs_expansion", "0"));
-    skin.tft = source->tft;
-    if (source->tft) Cvar_Set("fs_expansion", "1");
-    for (int p = 0; p < NUM_PANELS; p++) {
-        skin.background[p] = re.LoadTexture(setup_panel_art[p].background);
-        skin.edge[p] = re.LoadTexture(setup_panel_art[p].edge);
-    }
-    skin.focus = re.LoadTexture("UI\\Widgets\\Glues\\GlueScreen-Button-KeyboardHighlight.blp");
-    skin.hover = re.LoadTexture("UI\\Widgets\\BattleNet\\bnet-button01-highlight-mouse.blp");
-    skin.wc3 = true;
-    CL_SkinEdition(source->tft);
-    look.font_height = 0; /* reload the fonts as Friz Quadrata */
-}
-
-/* The edition's own main-menu scene behind the launcher, as the game shows it: MainMenu3D_exp for The Frozen Throne,
- * MainMenu3D for Reign of Chaos. fs_expansion follows, since War3x.mpq hides the Reign of Chaos scene's files. */
-void CL_SkinEdition(bool tft) {
-    if (!skin.wc3) return;
-    tft = tft && skin.tft;
-    Cvar_Set("fs_expansion", tft ? "1" : "0");
-    skin.menu = re.LoadModel(tft ? "UI\\Glues\\MainMenu\\MainMenu3D_exp\\MainMenu3D_exp.mdx"
-                                 : "UI\\Glues\\MainMenu\\MainMenu3D\\MainMenu3D.mdx");
-    skin.menu_time = 0;
-}
-
-void CL_SkinUnload(void) {
-    for (int i = 0; i < 3; i++) FS_RemoveArchive(skin.archives[i]);
-    if (skin.wc3) Cvar_Set("fs_expansion", skin.expansion);
-    memset(&skin, 0, sizeof(skin));
-}
-
-static font_t *CL_SetupFont(cstring_t noto, float fdf_size, uint32_t window_height) {
+static font_t *CL_SetupFont(cstring_t file, float fdf_size, uint32_t window_height) {
     /* A font size is half its height in window pixels (glyphs bake at 2 px per font unit). */
-    uint32_t const size = (uint32_t)MAX(8.0f, fdf_size / 0.6f * window_height / 2);
-    return re.LoadFont(skin.wc3 ? "Fonts\\FRIZQT__.TTF" : noto, size);
+    return re.LoadFont(file, (uint32_t)MAX(8.0f, fdf_size / 0.6f * window_height / 2));
 }
 
 /* The window's measures for this frame, and fonts made for its height; false while it has no size. */
@@ -158,11 +103,13 @@ bool CL_SetupLayout(size2_t window) {
     look.ox = (look.wf - 0.8f) / 2;
     if (look.font_height != h || !look.body) {
         look.font_height = h;
-        look.big = CL_SetupFont("fonts/NotoSans-Bold.ttf", 0.028f, h);
-        look.title = CL_SetupFont("fonts/NotoSans-Bold.ttf", 0.019f, h);
-        look.heading = CL_SetupFont("fonts/NotoSans-Bold.ttf", 0.0135f, h);
-        look.body = CL_SetupFont("fonts/NotoSans-Regular.ttf", 0.0125f, h);
-        look.small = CL_SetupFont("fonts/NotoSans-Regular.ttf", 0.0108f, h);
+        cstring_t const face = CL_SkinFont(); /* the game's own (Friz Quadrata) for the display type, else Noto Sans */
+        look.big = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(40), h);
+        look.title = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(20), h);
+        look.heading = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(15), h);
+        look.body = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(14), h);
+        look.small = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(13), h);
+        look.label = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(12), h);
     }
     CL_SceneFDF();
     return true;
@@ -175,23 +122,17 @@ static drawText_t CL_SetupDrawText(setupText_t const *t) {
                          .flags = t->wrap ? DRAW_WORD_WRAP : 0 };
 }
 
-/* Text with the glue screens' drop shadow; returns its height. */
+/* Text; returns its height. Flat, as the cards it sits on: the wash behind keeps the scene from showing through. */
 float CL_SetupText(setupText_t const *t) {
-    float const k = look.k;
     drawText_t draw = CL_SetupDrawText(t);
     vec2_t size;
     if (!t->font || !t->text) return 0;
     CL_SceneText();
     size = re.GetTextSize(&draw);
-    draw.rect = (rect_t){ (t->x + 0.001f) * k, (t->y + 0.001f) * k, t->w * k, size.y };
-    draw.color = SETUP_SHADOW;
-    re.DrawText(&draw);
-    draw.rect.x = t->x * k;
-    draw.rect.y = t->y * k;
-    draw.color = t->color;
+    draw.rect.h = size.y;
     re.DrawText(&draw);
     CL_SceneFDF();
-    return size.y / k;
+    return size.y / look.k;
 }
 
 /* The height a wrapped paragraph would take, without drawing it: the news list stops before the panel's end. */
@@ -203,6 +144,12 @@ float CL_SetupMeasure(font_t const *font, cstring_t text, float w) {
     height = re.GetTextSize(&draw).y / look.k;
     CL_SceneFDF();
     return height;
+}
+
+/* The width of one line of text, without drawing it: the pills fit their labels. */
+float CL_SetupWidth(font_t const *font, cstring_t text) {
+    drawText_t const draw = { .font = font, .text = text, .textWidth = 1e6f, .rect = { 0, 0, 1e6f, 1 } };
+    return font && text ? re.GetTextSize(&draw).x / look.k : 0;
 }
 
 /* Shorten a path from the middle ("/home/me/.../Warcraft III") until it fits `w`; the ends say the most. */
@@ -223,87 +170,71 @@ void CL_SetupFill(float x, float y, float w, float h, color32_t color) {
     re.DrawFill(&(rect_t){ x, y, w, h }, color);
 }
 
-static void CL_SetupFrame(rect_t const *r, float t, color32_t color) {
+void CL_SetupFrame(rect_t const *r, float t, color32_t color) {
     CL_SetupFill(r->x, r->y, r->w, t, color);
     CL_SetupFill(r->x, r->y + r->h - t, r->w, t, color);
     CL_SetupFill(r->x, r->y, t, r->h, color);
     CL_SetupFill(r->x + r->w - t, r->y, t, r->h, color);
 }
 
-/* One of the glue panels: the game's own 9-slice backdrop, or a dark-and-yellow stand-in without art. */
+/* A dialog (a card with a one-pixel border, over the dimmed page), a well inside one (lists), or a plain card on the
+ * page (the news): flat, as the page around it. */
 void CL_SetupPanel(rect_t const *r, int panel) {
-    float const px = look.px;
-    if (skin.wc3) {
-        float const inset = setup_panel_art[panel].inset;
-        re.DrawBackdrop(&(drawBackdrop_t){ .screen = *r, .bg = { skin.background[panel], SETUP_WHITE },
-                                           .edge = { skin.edge[panel], SETUP_WHITE },
-                                           .backgroundSize = setup_panel_art[panel].tile,
-                                           .corner = { 0x1ff, setup_panel_art[panel].corner },
-                                           .insets = { inset, inset, inset, inset }, .flags = DRAW_TILE });
-        return;
-    }
-    switch (panel) {
-    case PANEL_DIALOG: {
-        rect_t inner = { r->x + 3 * px, r->y + 3 * px, r->w - 6 * px, r->h - 6 * px };
-        CL_SetupFill(r->x, r->y, r->w, r->h, (color32_t){ 10, 9, 8, 240 });
-        CL_SetupFrame(r, 3 * px, (color32_t){ 70, 54, 26, 255 });
-        CL_SetupFrame(&inner, px, (color32_t){ 196, 152, 62, 255 });
-        break;
-    }
-    case PANEL_BOX:
-        CL_SetupFill(r->x, r->y, r->w, r->h, (color32_t){ 0, 0, 0, 190 });
-        CL_SetupFrame(r, px, (color32_t){ 104, 86, 48, 255 });
-        break;
-    default: {
-        bool const off = panel == PANEL_BUTTON_OFF, down = panel == PANEL_BUTTON_DOWN;
-        CL_SetupFill(r->x, r->y, r->w, r->h * 0.5f, off ? (color32_t){ 34, 34, 34, 255 } : (color32_t){ 52, 38, 22, 255 });
-        CL_SetupFill(r->x, r->y + r->h * 0.5f, r->w, r->h * 0.5f,
-                     off ? (color32_t){ 24, 24, 24, 255 } : (color32_t){ 30, 22, 12, 255 });
-        CL_SetupFrame(r, 2 * px, off ? (color32_t){ 80, 80, 80, 255 } : down ? SETUP_YELLOW : (color32_t){ 172, 134, 58, 255 });
-        break;
-    }
+    CL_SetupFill(r->x, r->y, r->w, r->h, panel == PANEL_BOX ? UI_WELL : UI_CARD);
+    if (panel != PANEL_CARD) CL_SetupFrame(r, look.px, UI_BORDER);
+}
+
+/* A shade over the art, from alpha a0 at the top of r to a1 at its foot, in bands that meet on whole window pixels:
+ * overlapping by one, as they first did, doubled the alpha there and striped the art. */
+void CL_SetupShade(rect_t const *r, color32_t color, float a0, float a1) {
+    for (int i = 0; i < SETUP_SHADE_BANDS; i++) {
+        float const t = (i + 0.5f) / SETUP_SHADE_BANDS, px = look.px;
+        float const y0 = roundf((r->y + r->h * i / SETUP_SHADE_BANDS) / px) * px;
+        float const y1 = roundf((r->y + r->h * (i + 1) / SETUP_SHADE_BANDS) / px) * px;
+        color.a = (uint8_t)(255 * (a0 + (a1 - a0) * t));
+        CL_SetupFill(r->x, y0, r->w, y1 - y0, color);
     }
 }
 
-/* Keyboard/controller focus (the glue screens' keyboard highlight) and mouse-over glow, drawn additively. */
+/* The keyboard and controller focus: a two-pixel ring just inside the control, in light blue, so it never runs into
+ * the control beside it (Play's settings). */
+static void CL_SetupRing(rect_t const *r) {
+    float const o = SETUP_PX(2);
+    CL_SetupFrame(&(rect_t){ r->x + o, r->y + o, r->w - 2 * o, r->h - 2 * o }, SETUP_PX(2), UI_FOCUS);
+}
+
+/* A list row's focus (lit, with the ring's colour as its border) or mouse-over. */
 void CL_SetupHighlight(rect_t const *r, bool focus) {
-    texture_t const *texture = focus ? skin.focus : skin.hover;
-    if (skin.wc3 && texture) {
-        re.DrawImageEx(&(drawImage_t){ .texture = texture, .shader = SHADER_UI, .alphamode = BLEND_MODE_ADD,
-                                       .screen = *r, .uv = { 0, 0, 1, 1 }, .color = SETUP_WHITE });
-        return;
-    }
-    CL_SetupFill(r->x, r->y, r->w, r->h, focus ? (color32_t){ 255, 200, 60, 46 } : (color32_t){ 255, 255, 255, 22 });
-    if (focus) CL_SetupFrame(r, look.px, SETUP_YELLOW);
+    CL_SetupFill(r->x, r->y, r->w, r->h, focus ? (color32_t){ 26, 115, 232, 40 } : UI_GHOST_HOVER);
+    if (focus) CL_SetupFrame(r, look.px, UI_FOCUS);
 }
 
-/* A glue button in one of its states (SB_*). The chosen edition is the pushed button, framed in yellow. */
+/* A control in one of its tiers and states (SB_*): SB_BIG the primary (Play, blue; with SB_DARK the lighter part
+ * attached to it), SB_GHOST text only, SB_SEGMENT a row of a one-of choice (SB_DOWN the chosen row, lit, with a blue
+ * bar on its left and its label left-aligned), else a pill. Disabled controls keep their place and take the disabled
+ * text. The focus ring shows even on a disabled control, so the controller never loses its place. */
 void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state) {
-    bool const on = state & SB_ON, lit = state & (SB_FOCUS | SB_HOVER | SB_DOWN);
-    font_t const *font = state & SB_BIG ? look.big : look.heading;
-    float const fh = state & SB_BIG ? 0.028f : 0.0135f;
-    CL_SetupPanel(r, !on ? PANEL_BUTTON_OFF : state & SB_DOWN ? PANEL_BUTTON_DOWN : PANEL_BUTTON);
-    if (on && state & SB_DOWN) CL_SetupFrame(r, look.px * 2, SETUP_YELLOW);
-    if (on && state & SB_HOVER) CL_SetupHighlight(r, false);
-    if (state & SB_FOCUS) CL_SetupHighlight(r, true); /* even when disabled, so the controller never loses its place */
-    CL_SetupText(&(setupText_t){ font, label, r->x, r->y + (r->h - fh) / 2 - 0.001f, r->w,
-                                 !on ? SETUP_OFF : lit ? SETUP_WHITE : SETUP_YELLOW, FONT_JUSTIFYCENTER });
-}
-
-/* The main menu's animated 3D scene behind everything, as menu_glue_scene.c draws it; black without art. */
-void CL_SetupBackground(float W, float H) {
-    uint32_t const now = SDL_GetTicks();
-    renderEntity_t entity = { .model = skin.menu, .scale = 1.0f, .number = MAX_GAME_ENTITIES - 2,
-                              .instance_id = (uintptr_t)&skin,
-                              .flags = RF_NO_SHADOW | RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING };
-    CL_SetupFill(0, 0, W, H, (color32_t){ 0, 0, 0, 255 });
-    if (!skin.wc3 || !skin.menu || !re.SetEntityAnimFrame(skin.menu, "Stand", &entity)) return;
-    re.RenderFrame(&(viewDef_t){ .viewport = { 0, 0, 1, 1 }, .num_entities = 1, .entities = &entity, .time = now,
-                                 .deltaTime = skin.menu_time && now >= skin.menu_time ? now - skin.menu_time : 0,
-                                 .rdflags = RDF_NOWORLDMODEL | RDF_NOFRUSTUMCULL | RDF_USE_ENTITY_CAMERA |
-                                            RDF_ISOLATED_PARTICLES });
-    skin.menu_time = now;
-    CL_SceneFDF();
+    bool const on = state & SB_ON, hover = on && (state & SB_HOVER), big = state & SB_BIG, row = state & SB_SEGMENT;
+    float const fh = big ? SETUP_PX(20) : SETUP_PX(14), inset = row ? SETUP_PX(16) : 0;
+    float const ty = r->y + (r->h - fh) / 2 - SETUP_PX(2);
+    color32_t text = on ? SETUP_WHITE : SETUP_OFF;
+    if (big)
+        CL_SetupFill(r->x, r->y, r->w, r->h, !on ? UI_RAISED : CL_SetupLighter(CL_SkinAccent(), hover ? UI_HOVER_STEP
+                                                                                     : state & SB_DARK ? UI_PART_STEP : 0));
+    else if (row) {
+        CL_SetupFill(r->x, r->y, r->w, r->h, state & SB_DOWN ? UI_ROW_ON : hover ? UI_ROW_HOVER : UI_ROW);
+        if (state & SB_DOWN) CL_SetupFill(r->x, r->y, SETUP_PX(3), r->h, on ? CL_SkinAccent() : SETUP_OFF);
+        if (on && !(state & SB_DOWN) && !hover) text = SETUP_GREY;
+    } else if (state & SB_GHOST) {
+        if (hover) CL_SetupFill(r->x, r->y, r->w, r->h, UI_GHOST_HOVER);
+        if (on && !hover) text = SETUP_GREY;
+    } else {
+        CL_SetupFill(r->x, r->y, r->w, r->h, hover ? UI_RAISED_HOVER : UI_RAISED);
+        if (on) text = hover ? SETUP_WHITE : UI_PILL_TEXT;
+    }
+    if (state & SB_FOCUS) CL_SetupRing(r);
+    CL_SetupText(&(setupText_t){ big ? look.title : row ? look.body : look.heading, label, r->x + inset, ty,
+                                 r->w - inset, text, row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER });
 }
 
 bool CL_SetupInside(rect_t const *r, float x, float y) {
@@ -323,17 +254,12 @@ static rect_t CL_SetupDialog(cstring_t title, cstring_t subtitle, color32_t subt
     rect_t const dialog = { CL_FX(0.07f), 0.03f, 0.66f, 0.515f };
     CL_SetupPanel(&dialog, PANEL_DIALOG);
     *y = dialog.y + 0.042f;
-    *y += CL_SetupText(&(setupText_t){ look.title, title, dialog.x, *y, dialog.w, SETUP_YELLOW, FONT_JUSTIFYCENTER });
+    *y += CL_SetupText(&(setupText_t){ look.title, title, dialog.x, *y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER });
     *y += 0.008f;
     *y += CL_SetupText(&(setupText_t){ look.small, subtitle, dialog.x + 0.04f, *y, dialog.w - 0.08f, subtitle_color,
                                        FONT_JUSTIFYCENTER });
     *y += 0.012f;
     return dialog;
-}
-
-void CL_SetupFooter(float W, cstring_t controller, cstring_t keyboard) {
-    CL_SetupText(&(setupText_t){ look.small, look.have_controller ? controller : keyboard, 0, 0.558f, W, SETUP_GREY,
-                                 FONT_JUSTIFYCENTER });
 }
 
 /* The found installs, one row each: what it is, where, and whether it plays. */
@@ -379,7 +305,7 @@ static void CL_SetupDrawEmpty(rect_t const *box) {
                                        "adds The Frozen Throne.", tx, ty, tw, SETUP_WHITE, FONT_JUSTIFYLEFT, true });
     ty += 0.014f;
     for (size_t i = 0; i < sizeof(steps) / sizeof(*steps); i++) {
-        CL_SetupText(&(setupText_t){ look.heading, steps[i][0], tx, ty, label_w, SETUP_YELLOW, FONT_JUSTIFYLEFT });
+        CL_SetupText(&(setupText_t){ look.heading, steps[i][0], tx, ty, label_w, SETUP_WHITE, FONT_JUSTIFYLEFT });
         ty += CL_SetupText(&(setupText_t){ look.body, steps[i][1], tx + label_w, ty, tw - label_w, SETUP_WHITE,
                                            FONT_JUSTIFYLEFT, true });
         ty += 0.01f;
@@ -430,9 +356,6 @@ bool CL_SetupDrawPage(float W) {
                        (setup.focus == CL_SetupRows() + b ? SB_FOCUS : 0) |
                        (setup.hover == CL_SetupRows() + b ? SB_HOVER : 0));
     }
-    CL_SetupFooter(W, setup.can_back ? "(A) Select     (X) Choose Folder     (Y) Search Again     (B) Back"
-                                     : "(A) Select     (X) Choose Folder     (Y) Search Again     (B) Quit",
-                   "Enter  Select     Arrows  Move     Drop a folder on this window to use it");
     return true;
 }
 
@@ -760,8 +683,6 @@ static bool CL_BrowseDraw(float W) {
                                                     (browse.focus == buttons + b ? SB_FOCUS : 0));
         }
     }
-    CL_SetupFooter(W, "(A) Open     (B) Up One Folder     (Y) Use This Folder     (X) Back",
-                   "Enter  Open     Backspace  Up one folder     Escape  Back");
     return true;
 }
 

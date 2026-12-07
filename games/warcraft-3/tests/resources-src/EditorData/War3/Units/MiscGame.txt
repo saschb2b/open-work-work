@@ -2,3 +2,6 @@
 // Properties dialog's "of %d" beside the level, 12, not retail's 10.
 [Misc]
 MaxHeroLevel=12
+// Gameplay Constants' standard values (docs/editor/gameplay-constants.md), none of them retail's
+DecayTime=77 // seconds; a comment after the value, as retail's file has them
+CanDeactivateAvatar=1

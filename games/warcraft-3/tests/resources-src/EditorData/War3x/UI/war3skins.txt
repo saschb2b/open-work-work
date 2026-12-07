@@ -1,0 +1,5 @@
+// Test fixture for the map editor (docs/editor/gameplay-constants.md): Game Interface's standard icons, the
+// [CustomSkin] fields of UI\SkinMetaData.slk read from [Default].
+[Default]
+GoldIcon=UI\Feedback\Resources\TestGold-X.blp
+CommandMove=ReplaceableTextures\CommandButtons\BTNTestMove-X.blp

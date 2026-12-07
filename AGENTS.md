@@ -221,7 +221,11 @@ forward, never silence a warning with a flag.
   updates live in the launcher only; the editor is a module (`libeditor`) built with **Nuklear** and ships from
   its version 1.
 - 2026-12-06: The editor **ships as a preview**: releases carry `libeditor`, and the launcher shows it as a small
-  Editor button beside Settings while Play keeps its row ([docs/editor.md](docs/editor.md), decision 4).
+  Editor pill beside Change Folder while Play keeps its place ([docs/editor.md](docs/editor.md), decision 4).
+- 2026-12-06: The launcher follows **Blizzard's launcher design** (its own title bar and window controls, the game's
+  art column, a blue Play with attached settings, pills, plain cards), with no Blizzard logo or name
+  ([docs/first-run-setup.md](docs/first-run-setup.md#how-it-looks)). It is a program of its own: Play and Editor
+  start the game and the editor as separate processes and windows, and the launcher stays open.
 - 2026-12-03: The editor **reimplements World Editor 1.29.2 from its own data**, as the engine does the game: windows
   from `WorldEditLayout.txt`, texts from `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object
   Editor fields from the `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`; no geometry or UI text

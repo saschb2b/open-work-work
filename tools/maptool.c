@@ -9,9 +9,10 @@
  * war3map.w3r's regions and war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks
  * war3map.j as World Editor does before it saves, and can put another script in the map; -newmap (maptool_newmap.inc)
  * compares a map with the one New Map makes, or writes one; -objects (maptool_objects.inc) reads the object data with
- * the metadata and edits it; -jassgen (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from
- * war3map.w3i, and -scenario prints and edits its players and forces; -imports (maptool_imports.inc) lists
- * war3map.imp's files and imports one, with its sound. The usage text is maptool_usage.inc. */
+ * the metadata and edits it; -misc (maptool_misc.inc) reads war3mapMisc.txt and war3mapSkin.txt; -jassgen
+ * (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from war3map.w3i, and -scenario prints and
+ * edits its players and forces; -imports (maptool_imports.inc) lists war3map.imp's files and imports one, with its
+ * sound. The usage text is maptool_usage.inc. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -759,6 +760,7 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 #include "tools/maptool_mapscript.inc"
 #include "tools/maptool_melee.inc"
 #include "tools/maptool_imports.inc"
+#include "tools/maptool_misc.inc"
 
 int main(int argc, char **argv) {
     char const *mpq = NULL, *mapPath = NULL, *save = NULL, *script = NULL, *data[8];
@@ -766,7 +768,7 @@ int main(int argc, char **argv) {
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
     bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
     bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
-    bool newmap = false, objects = false, melee = false, imports = false;
+    bool newmap = false, objects = false, melee = false, imports = false, misc = false;
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
     mapToolScen_t sc = { 0 };
@@ -779,7 +781,8 @@ int main(int argc, char **argv) {
         { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
         { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
         { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-newmap", &newmap },
-        { "-objects", &objects }, { "-melee", &melee }, { "-imports", &imports }, { "-v", &verbose },
+        { "-objects", &objects }, { "-melee", &melee }, { "-imports", &imports }, { "-misc", &misc },
+        { "-v", &verbose },
     };
 
     for (int i = 1; i < argc; i++) {
@@ -837,7 +840,7 @@ int main(int argc, char **argv) {
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
-           scenario || objects || melee || props) && mapPath) || making) && (num_data || scenario)) {
+           scenario || objects || melee || misc || props) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -849,6 +852,7 @@ int main(int argc, char **argv) {
         jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
         int const status = making ? MapTool_NewMapSave(save) : objects ? MapTool_Objects(&o) :
                            melee ? MapTool_Melee(mpq, mapPath, verbose) :
+                           misc ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Misc(&p, verbose)) :
                            check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
@@ -863,7 +867,8 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || regions || cameras || add || check || jassgen || scenario || newmap || objects || melee || imports) {
+        models || regions || cameras || add || check || jassgen || scenario || newmap || objects || melee || imports ||
+        misc) {
         usage();
         return 1;
     }
