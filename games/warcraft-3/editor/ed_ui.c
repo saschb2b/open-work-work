@@ -8,14 +8,17 @@
  */
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_folder.h"
 #include "ed_gamecam.h"
 #include "ed_grid.h"
+#include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_openlist.h"
 #include "ed_overwrite.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
 #include "ed_object.h"
+#include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_select.h"
@@ -27,6 +30,7 @@
 #include "ed_filecmd.h"
 #include "ed_import.h"
 #include "ed_sound.h"
+#include "ed_misc.h"
 #include "ed_status.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -122,6 +126,8 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_MODTILESET, 0, Ed_CmdModifyTileset, Ed_HasMap },
     { S_MENU_REPLACETILES, 0, Ed_CmdReplaceTiles, Ed_HasMap },
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
+    { S_MENU_GAMECONSTANTS, 0, Ed_CmdGameConstants, Ed_HasMap },
+    { S_MENU_GAMEINTERFACE, 0, Ed_CmdGameInterface, Ed_HasMap },
     { S_MENU_RESETTEXVAR, 0, Ed_CmdResetVariations, Ed_HasMap },
 };
 
@@ -198,6 +204,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_COUNT] = {
                     [LAYER_REGIONS] = S_UNDO_ADD_REGION, [LAYER_CAMERAS] = S_UNDO_ADD_CAMERA },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_RESIZE] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor has no undo name for it */
+    [CMD_MISC] = { S_MISCDATA, S_SKINDATA }, /* by w3MiscKind_t; TODO: World Editor has no undo name for them */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -311,17 +318,17 @@ static void Ed_CmdOpen(void) {
     }
     ed.num_maps = 0;
     ed.ei.FS_ListMaps(Ed_ListMap, NULL);
-    ed.name[0] = '\0';
+    Ed_FolderName(ED_FOLDER_OPEN, "", "", ed.name, sizeof(ed.name)); /* the folder last opened from, as a filter */
     ed.dialog = DLG_OPEN, ed.focus = true;
 }
 
-/* Save As suggests the map's own name below Maps, where a map inside an archive is saved as a copy. */
+/* Save As suggests the map's own path; for a map inside an archive, which is saved as a copy, its name in the folder
+ * last saved to (ed_folder.c), below Maps the first time. */
 static void Ed_CmdSaveAs(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
-    int const len = ed.doc.disk[0] ? snprintf(ed.name, sizeof(ed.name), "%s", ed.doc.path)
-                                   : snprintf(ed.name, sizeof(ed.name), "Maps\\%s", base);
-    if (len >= (int)sizeof(ed.name)) ed.name[0] = '\0'; /* no suggestion rather than a cut one */
+    if (!ed.doc.disk[0]) Ed_FolderName(ED_FOLDER_SAVE, "Maps", base, ed.name, sizeof(ed.name));
+    else if (snprintf(ed.name, sizeof(ed.name), "%s", ed.doc.path) >= (int)sizeof(ed.name)) ed.name[0] = '\0';
     ed.dialog = DLG_SAVE_AS, ed.focus = true;
 }
 
@@ -438,12 +445,14 @@ static void Ed_MenuBar(void) {
         nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
-            float const h = ed_menus[m].count * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
+            uint32_t const rows = ed_menus[m].count + (m ? 0 : Ed_RecentCount()); /* File ends with the recent maps */
+            float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
             if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
             Ed_EscapePopup();
             if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
             else Ed_ViewMenu();
+            if (!m) Ed_RecentMenu(ED_ITEM_H);
             nk_menu_end(nk);
         }
         nk_layout_row_end(nk);
@@ -695,7 +704,14 @@ int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
 bool Ed_NameField(float y) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
-    if (ed.focus && !(left->clicked && left->down)) nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
+    if (ed.focus && !(left->clicked && left->down)) {
+        /* The cursor starts after what the field suggests, so typing goes on after Open's folder (ed_folder.c):
+         * nk_edit_focus makes the field active before it is drawn, which Nuklear's NK_EDIT_GOTO_END_ON_ACTIVATE
+         * does not take for an activation, and the cursor stayed at 0. */
+        struct nk_edit_state *e = &ed.nk->current->edit;
+        nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
+        e->cursor = e->sel_start = e->sel_end = nk_utf_len(ed.name, (int)strlen(ed.name));
+    }
     Ed_Put((float)s->edit_pos[0], (float)s->edit_pos[1] + y, (float)s->edit_size[0], (float)s->edit_size[1]);
     return nk_edit_string_zero_terminated(ed.nk, NK_EDIT_FIELD | NK_EDIT_SIG_ENTER, ed.name, sizeof(ed.name), NULL) &
            NK_EDIT_COMMITED;
@@ -712,6 +728,7 @@ static bool Ed_Matches(cstring_t path, cstring_t filter) {
 
 static void Ed_OpenMap(cstring_t path) {
     snprintf(ed.pending, sizeof(ed.pending), "%s", path);
+    Ed_FolderRemember(ED_FOLDER_OPEN, path);
     ed.dialog = DLG_NONE;
     Ed_Ask(AFTER_OPEN);
 }
@@ -725,6 +742,7 @@ static void Ed_OpenDialog(void) {
     float const top = (float)(s->edit_pos[1] + s->msg_inc + s->edit_size[1]) + gap;
     float const h = (float)(s->dlg[1] + s->msg_inc) + ED_LIST_H + gap;
     char title[ED_MAX_STRING];
+    if (ed.focus) Ed_RecentOrder(ed.maps, ed.num_maps); /* the dialog has just opened: its list as ed_recent.c orders it */
     bool const shown = Ed_DialogBegin("open", Ed_Title(S_MENU_OPEN, title, sizeof(title)), w, h);
     if (shown) {
         Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
@@ -754,6 +772,7 @@ static void Ed_OpenDialog(void) {
 
 void Ed_SaveAsNow(void) {
     if (!Ed_SaveAs(ed.name)) return;
+    Ed_FolderRemember(ED_FOLDER_SAVE, ed.name);
     ed.dialog = DLG_NONE;
     if (ed.after != AFTER_NONE) Ed_Finish();
 }
@@ -798,6 +817,7 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_MiniWindow();
     Ed_ObjFrame();
     Ed_ImportFrame(), Ed_SoundFrame();
     Ed_ScriptFrame();
@@ -809,6 +829,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
     else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
+    else if (ed.dialog == DLG_MISC) Ed_MiscFrame();
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();

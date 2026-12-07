@@ -90,6 +90,11 @@ static char const maptool_help[] =
     "that path, written whole), -set sound=1 makes its sound in war3map.w3s as the Sound Editor's Use As Sound,\n"
     "-set region=N gives region N that sound, and -save writes the map. It exits 0 when every listed file is in\n"
     "the archive and every -set worked.\n"
+    "-misc reads the map's war3mapMisc.txt (Gameplay Constants) and war3mapSkin.txt (Game Interface) with the -data\n"
+    "archives' Units\\MiscMetaData.slk and UI\\SkinMetaData.slk: the keys, the ones no field names or whose value the\n"
+    "field does not take (-v names them), the war3map.wts references and the unresolved ones, and the keys the\n"
+    "editor's text edit does not find again. -set SECTION.KEY=VALUE sets a key as the dialogs do, -set SECTION.KEY\n"
+    "takes it out, and -save writes the map. It exits 0 when every key is found again and every reference resolves.\n"
     "\n";
 
 static void usage(void) {
@@ -123,6 +128,8 @@ static void usage(void) {
         "  maptool -melee <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -imports <file.w3m> [-mpq <archive.mpq>] [-set file=DISKFILE] [-set path=PATH] [-set sound=1]\n"
         "                  [-set region=N] [-save <out.w3m>]\n"
+        "  maptool -misc <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-set SECTION.KEY[=VALUE]]...\n"
+        "                  [-save <out.w3m>] [-v]\n"
         "\n"
         "%s"
         "Examples:\n"

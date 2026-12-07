@@ -1,28 +1,15 @@
 /*
  * cl_editor.c - the editor host (docs/editor.md): it hands the editor module the window's renderer and the file system
- * and runs its frames in the window the launcher or -editor brought up, until the editor closes. Test-play starts this
- * program again as a process of its own. Finding and loading the module is cl_editor_lib.c, scripted input
- * cl_editor_input.c. Engine code: it names no game rule.
+ * and runs its frames in the window -editor brought up (the launcher's Editor starts this program with it), until the
+ * editor closes. Test-play starts this program again as a process of its own (cl_process.c). Finding and loading the
+ * module is cl_editor_lib.c, scripted input cl_editor_input.c. Engine code: it names no game rule.
  */
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
-#define EDITOR_NO_PROCESSES /* phones, tablets and the browser start no second process; their launcher has no editor */
-#elif defined(_WIN32)
-#include <winsock2.h> /* CreateProcessW; winsock2.h before windows.h, as everywhere in this unity build */
-#else
-#include <spawn.h>
-#include <sys/wait.h>
-extern char **environ;
-#endif
-
 #include "client.h"
 #include "client/cl_editor.h"
+#include "client/cl_process.h"
 #include "sound/s_local.h"
 
 #define EDITOR_FRAME_MS 16 // milliseconds; the editor's frame pacing, about 60 frames a second as the launcher
-#define EDITOR_MAX_ARGS 32 // arguments test-play may pass; the editor uses five
 #define EDITOR_FIND_ROOM 1024u // paths; what FS_FindFiles' list starts with and doubles from: 1.29.2 has about
                                // 13,000 sound files
 
@@ -61,53 +48,6 @@ bool CL_EditorCommandLine(cstring_t const *argv, uint32_t count, string_t out, s
     }
 #undef EDITOR_PUT
     out[n] = '\0';
-    return true;
-}
-
-/* This program: the executable's folder and the name it was started by. */
-static bool CL_EditorExecutable(string_t out, size_t size) {
-    char *base = SDL_GetBasePath();
-    cstring_t name = COM_Argv(0), slash = name ? strrchr(name, '/') : NULL, back = name ? strrchr(name, '\\') : NULL;
-    if (back > slash) slash = back;
-    bool const ok = base && name && *name && snprintf(out, size, "%s%s", base, slash ? slash + 1 : name) < (int)size;
-    SDL_free(base);
-    return ok;
-}
-
-/* editorImport_t.StartGame: this program again with args, not waited for (test-play). */
-static bool CL_EditorStartGame(cstring_t const *args, uint32_t count) {
-    PATHSTR exe;
-    cstring_t argv[EDITOR_MAX_ARGS + 2] = { exe };
-    if (count > EDITOR_MAX_ARGS || !CL_EditorExecutable(exe, sizeof(exe))) {
-        fprintf(stderr, "editor: cannot start the game: %s\n", count > EDITOR_MAX_ARGS ? "too many arguments" :
-                "this program's own path is unknown");
-        return false;
-    }
-    memcpy(argv + 1, args, count * sizeof(*args));
-#if defined(EDITOR_NO_PROCESSES)
-    fprintf(stderr, "editor: this platform starts no second process\n");
-    return false;
-#elif defined(_WIN32)
-    static char line[MAX_PATHLEN * 8];
-    static wchar_t wide[MAX_PATHLEN * 8];
-    STARTUPINFOW si = { .cb = sizeof(si) };
-    PROCESS_INFORMATION pi;
-    if (!CL_EditorCommandLine(argv, count + 1, line, sizeof(line)) ||
-        !MultiByteToWideChar(CP_UTF8, 0, line, -1, wide, sizeof(wide) / sizeof(*wide)) ||
-        !CreateProcessW(NULL, wide, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
-        fprintf(stderr, "editor: cannot start %s (error %lu)\n", exe, GetLastError());
-        return false;
-    }
-    CloseHandle(pi.hThread), CloseHandle(pi.hProcess);
-#else
-    pid_t pid;
-    int const err = posix_spawn(&pid, exe, NULL, NULL, (char *const *)argv, environ);
-    if (err) {
-        fprintf(stderr, "editor: cannot start %s: %s\n", exe, strerror(err));
-        return false;
-    }
-#endif
-    fprintf(stderr, "editor: started %s\n", exe);
     return true;
 }
 
@@ -162,7 +102,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .FS_LoosePath = FS_ResolveLoosePath,
         .FS_UserMapPath = FS_UserMapDiskPath,
         .CvarString = Cvar_String,
-        .StartGame = CL_EditorStartGame,
+        .StartGame = CL_StartSelf,
         .AddCommand = Cmd_AddCommand,
         .RemoveCommand = Cmd_RemoveCommand,
         .Argc = Cmd_Argc,
@@ -174,8 +114,8 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();
-    CL_InitRenderer(); /* already up when the launcher showed */
-    re.MaximizeWindow(); /* the launcher's window had the game's video mode: 1280x720 left the editor a small window */
+    CL_InitRendererWindowed(); /* a desktop program's window, not the game's borderless one */
+    re.SetWindowState(WINDOW_MAXIMIZED); /* it comes up at the game's window size: a desktop tool fills the screen */
     SDL_StartTextInput(); /* the editor's fields read typed text (SDL_TEXTINPUT), which SDL sends only while on */
     editorExport_t const ed = get(&import);
     if (ed.version != EDITOR_API_VERSION) {
@@ -208,12 +148,11 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         last = now;
         int const limit = Cvar_Integer("com_frame_limit", 0);
         if (limit > 0 && ++frames >= (uint32_t)limit) open = false;
-#if !defined(_WIN32) && !defined(EDITOR_NO_PROCESSES)
-        while (waitpid(-1, NULL, WNOHANG) > 0) {} /* a test-play game that ended */
-#endif
+        CL_ReapProcesses(); /* a test-play game that ended */
         uint32_t const spent = SDL_GetTicks() - now;
         if (open && spent < EDITOR_FRAME_MS) SDL_Delay(EDITOR_FRAME_MS - spent);
     }
+    Cbuf_Execute(); /* what the last frame queued, such as the folder a save on Exit went to (the user's config) */
     ed.Shutdown();
     S_Shutdown();
     return 0;

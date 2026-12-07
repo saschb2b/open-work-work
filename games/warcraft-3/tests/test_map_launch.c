@@ -21,6 +21,7 @@ uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name);
+void G_TestGameplayConstants(cstring_t key, float *decay, cstring_t *skin);
 bool G_TestAbility(uint32_t id, uint32_t at, int32_t *levels, float *data_a, float *cost, uint32_t *code);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 bool G_TestLaunchedRace(uint32_t number, uint32_t *race, uint32_t *shown, bool *random);
@@ -205,6 +206,28 @@ TEST(process_map_launch, scenario_map_plays_its_new_player_forces_and_techtree) 
     expect_launched_player(0, LAUNCH_USER, false);
     expect_launched_player(1, LAUNCH_USER, false);
     expect_launched_player(2, LAUNCH_COMPUTER, true);
+}
+
+/* Launch-misc is Launch-direct given a decay time and a gold icon of its own as the editor's Gameplay Constants and
+ * Game Interface dialogs give them (maptool -misc -set -save at fixture time with the editor data's metadata,
+ * docs/editor/gameplay-constants.md): the game runs with the map's war3mapMisc.txt value, not the fixture table's,
+ * holds the map's war3mapSkin.txt, and the map plays as the original. */
+TEST(process_map_launch, misc_map_plays_with_its_gameplay_constants_and_interface) {
+    float decay = 0;
+    cstring_t icon = NULL;
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map("Maps/Launch-direct.w3m");
+    T_EQ(sv.state, ss_game);
+    G_TestGameplayConstants("GoldIcon", &decay, &icon);
+    T_ASSERT(decay != 123.5f && !icon);
+
+    SV_Map("Maps/Launch-misc.w3m");
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    G_TestGameplayConstants("GoldIcon", &decay, &icon);
+    T_ASSERT(decay == 123.5f);
+    T_STREQ(icon ? icon : "", "UI\\Test\\Gold.blp");
 }
 
 /* Launch-objects is Launch-direct with object data the editor's Object Editor writes and two units the Unit palette

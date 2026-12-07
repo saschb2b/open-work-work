@@ -98,7 +98,7 @@ typedef enum {
     S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED,
     S_MENU_OBJECTEDITOR, S_WARNING_OVERWRITEFILE, S_MENU_MODULE_SOUND, S_MENU_IMPORTMANAGER, S_MENU_SELECTALL,
     S_MENU_CUT, S_MENU_COPY, S_MENU_PASTE, S_TOOLBAR_CUT, S_TOOLBAR_COPY, S_TOOLBAR_PASTE, S_UNDO_PASTE_DOODAD,
-    S_UNDO_PASTE_UNIT, S_PASTEMODE, S_COUNT
+    S_UNDO_PASTE_UNIT, S_PASTEMODE, S_MENU_GAMECONSTANTS, S_MENU_GAMEINTERFACE, S_MISCDATA, S_SKINDATA, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -162,7 +162,7 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
  * (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
     CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_FILES, CMD_GROUP, CMD_RESIZE,
-    CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
+    CMD_MISC, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
@@ -198,11 +198,11 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
-     * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h); CMD_RESIZE (ed_resize.h) */
+    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or Scenario's
+     * files (ed_props.h); CMD_OBJECTS (ed_object.h); CMD_RESIZE (ed_resize.h); CMD_MISC (ed_misc.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
             struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; struct edFiles *files;
-            struct edCmdGroup *group; struct edResize *resize; } rec;
+            struct edCmdGroup *group; struct edResize *resize; struct edMiscCmd *misc; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
     bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
 } edCmd_t;
@@ -249,7 +249,7 @@ typedef struct {
 } edBrushState_t;
 
 typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_OVERWRITE, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_REGION,
+    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_OVERWRITE, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_MISC, DLG_REGION,
     DLG_CAMERA, DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
     DLG_MODULE, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI /* DLG_MODULE: the Import Manager's and Sound Editor's */
 } edDialog_t;
