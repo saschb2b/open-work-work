@@ -37,11 +37,40 @@ place.
 
 ### Attack facing gate and turn animation
 
-The shared movement step now switches to a stable Stand pose when propulsion is
-blocked by the facing window. The separate attack-facing tolerance is still a
-gap: melee and ranged windup callbacks advance without an attack-facing gate.
-Do not reuse `propWin` for that rule; establish the authoritative attack-facing
-tolerance before adding the gate and cover both melee and ranged transitions.
+The shared movement step switches to a stable Stand pose when propulsion is
+blocked by the facing window. A swing has its own gate, separate from
+`propWin`: `Units\MiscData.txt` `AttackHalfAngle` ("half angle in radians that a
+unit must meet to be facing his target", 0.5 in 1.29.2, a map's
+`war3mapMisc.txt` can change it). `attack_faces_target()` in `s_attack.c` reads
+it wherever a swing starts:
+
+- **In range, not facing.** `ai_attack_walk` turns the unit one step
+  (`unit_facegoal`, the turning code movement uses, at UnitData `turnRate`) and
+  parks it in the recovery move ("stand ready"), whose thinker keeps turning
+  and starts the swing on the tick the facing comes inside the half angle. A
+  unit already inside it swings on the same think as before.
+- **Between swings.** The recovery thinkers turn toward the target every tick,
+  so a target circling its attacker is followed during the cooldown, and the
+  next swing waits for the facing as the first did. The weapon cooldown is a
+  simulation-time deadline and runs out during a turn.
+- **A started swing is committed.** The windup keeps turning toward the target
+  but is not gated: a target that steps behind the attacker is still hit at the
+  damage point, if it is in range.
+- **Units that do not turn attack in any direction.** A structure
+  (`AI_IMMOBILE`; a rooted Ancient unless Root's turning flag is set,
+  `unit_canface()`) and a row without `turnRate` in `UnitData.slk`. In 1.29.2
+  those rows are every structure and the wards (Serpent Wards, Sentry and
+  Healing Wards and the like); no mobile fighter lacks one.
+- **Attack Ground** turns to its point the same way before the first shot.
+
+Spells have no such gate yet (cast point and facing are a separate item of the
+[progress report](progress-report.md)).
+
+Not compared with retail: how fast the turn itself is. `unit_turn_toward()`
+turns `turnRate` radians per 100 ms tick, so a Footman (0.6) with its back to a
+target swings four ticks later than one facing it. If retail turns faster than
+that, the wait before a swing is longer here than there; the gate uses whatever
+the shared turning code does.
 
 ### Target distance uses collision geometry
 
@@ -111,6 +140,7 @@ Relevant code and tests:
   and `unitOrder_t`)
 - `games/warcraft-3/game/g_save.c` (`edict_fields` and order queue persistence)
 - `games/warcraft-3/game/tests/t_combat.c`
+- `games/warcraft-3/game/tests/t_attack_facing.c`
 - `games/warcraft-3/game/tests/t_movement.c`
 - `games/warcraft-3/game/tests/t_order_lifecycle.c`
 
@@ -118,6 +148,7 @@ Run focused Warcraft III tests in both data variants with:
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_combat.*'
+make test-wc3-engine WC3_PATTERN='wc3_attack_facing.*'
 make test-wc3-engine WC3_PATTERN='wc3_movement.*'
 make test-wc3-engine WC3_PATTERN='wc3_order_lifecycle.*'
 ```

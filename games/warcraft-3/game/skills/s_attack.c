@@ -1495,6 +1495,18 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     return true;
 }
 
+/* Units\MiscData.txt AttackHalfAngle ("half angle in radians that a unit must meet to be facing his target", 0.5 in
+ * 1.29.2) gates the start of a swing. The key was loaded and never read, so a unit hit or shot a target behind it
+ * on its first think while its model still turned. A structure, and a row without UnitData turnRate (towers, wards),
+ * never turns and attacks in any direction, as in retail. */
+static bool attack_faces_target(edict_t const *ent) {
+    edict_t const *target = ent->goalentity;
+    if (!target || !unit_canface(ent) || ent->data.UnitData->turnRate <= 0.0f) return true;
+    vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
+    float const half = MIN(game.constants.attackHalfAngle, (float)M_PI);
+    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - ent->s.angle) >= cosf(half);
+}
+
 /* Weapon cooldown advances independently of the owning think callback; recovery remains move-local. */
 static bool attack_cooldown_elapsed(edict_t *ent) {
     float const step = FRAMETIME / 1000.0f;
@@ -1511,9 +1523,10 @@ static void ai_melee_cooldown(edict_t *ent) {
     /* Between two swings the attacker has its autocast turn; it used to get none until the target died. */
     if (G_TryUnitCombatAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
+    unit_facegoal(ent); /* follow the target between swings; the next one waits for the turn (attack_faces_target) */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
         attack_walk(ent);
-    } else if (ready) {
+    } else if (ready && attack_faces_target(ent)) {
         /* RngBuff disappears exactly when the weapon becomes ready.  Recheck
          * true range before starting the next swing so the buffer cannot turn
          * into extra firing range. */
@@ -1533,9 +1546,10 @@ static void ai_ranged_cooldown(edict_t *ent) {
     /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
     if (G_TryUnitCombatAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
+    unit_facegoal(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
         attack_walk(ent);
-    } else if (ready) {
+    } else if (ready && attack_faces_target(ent)) {
         if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
             attack_walk(ent);
         else
@@ -1591,7 +1605,10 @@ static void ai_attack_walk(edict_t *ent) {
         if (!S_UnitCanTranslate(ent)) return;
         attack_retreat_from_target(ent);
     } else {
-        if (!cooldown_ready) {
+        /* In range: turn on the spot, and wait in the recovery move (a standing pose, where the turn continues)
+         * until the weapon is ready and the unit faces its target. Before, only the cooldown was waited for. */
+        unit_facegoal(ent);
+        if (!cooldown_ready || !attack_faces_target(ent)) {
             ent->wait = MAX(ent->wait, attack_cooldown_remaining(ent));
             if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
                 ACTIVE_ATTACK(ent)->weapon == WPN_MSPLASH || ACTIVE_ATTACK(ent)->weapon == WPN_MBOUNCE ||
@@ -1724,7 +1741,7 @@ void attack_melee_cooldown(edict_t *self) {
     /* The next swing must satisfy both authored gates: weapon cooldown from
      * swing start and backswing after damage point.  If both have already
      * elapsed, transition explicitly instead of parking on wait==0. */
-    if (self->wait <= 0.0f) attack_melee(self);
+    if (self->wait <= 0.0f && attack_faces_target(self)) attack_melee(self); /* else ai_melee_cooldown turns first */
 }
 
 /* A swing starting is what JASS calls "attacked"; GetAttacker() reads the event source. */
@@ -1758,7 +1775,7 @@ void attack_ranged_cooldown(edict_t *self) {
     }
     unit_setmove(self, &attack_move_ranged_cooldown);
     self->wait = MAX(attack_cooldown_remaining(self), attack_backswing_remaining(self));
-    if (self->wait <= 0.0f) attack_ranged(self);
+    if (self->wait <= 0.0f && attack_faces_target(self)) attack_ranged(self); /* else ai_ranged_cooldown turns first */
 }
 
 void attack_ranged(edict_t *self) {
@@ -1798,6 +1815,7 @@ static bool attack_ground_too_close(edict_t const *ent) {
 static void attack_ground_walk(edict_t *ent);
 static void attack_ground_ranged(edict_t *ent);
 static void attack_ground_cooldown(edict_t *ent);
+static umove_t attack_ground_move_cooldown;
 
 static void attack_ground_stop(edict_t *ent) {
     if (!ent) return;
@@ -1843,7 +1861,8 @@ static void ai_attack_ground_cooldown(edict_t *ent) {
     if (S_UnitIsDisarmed(ent)) return;
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     if (attack_ground_out_of_range(ent) || attack_ground_too_close(ent)) attack_ground_walk(ent);
-    else unit_runwait(ent, attack_ground_ranged);
+    else if (ent->wait > 0.0f) unit_runwait(ent, attack_ground_ranged);
+    else if (unit_facegoal(ent), attack_faces_target(ent)) attack_ground_ranged(ent); /* the turn before the first shot */
 }
 
 static void ai_attack_ground_walk(edict_t *ent) {
@@ -1858,8 +1877,13 @@ static void ai_attack_ground_walk(edict_t *ent) {
         if (ent->aiflags & AI_IMMOBILE) { attack_ground_stop(ent); return; }
         if (!S_UnitCanTranslate(ent)) return;
         attack_retreat_from_target(ent);
-    } else {
+    } else if (unit_facegoal(ent), attack_faces_target(ent)) {
         attack_ground_ranged(ent);
+    } else {
+        /* The point is behind the unit: it turns in the standing recovery move, as for a unit target, and
+         * ai_attack_ground_cooldown fires once it faces the point. Before, it fired backwards at once. */
+        unit_setmove(ent, &attack_ground_move_cooldown);
+        ent->wait = 0.0f;
     }
 }
 
