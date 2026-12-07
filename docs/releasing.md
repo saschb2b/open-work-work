@@ -120,6 +120,13 @@ What the owner sets up once, and the names of the variables and secrets, are in
 package whose `build/` still holds a runtime or `eos.cfg` from an earlier EOS build, so a developer's credentials
 never ship by accident.
 
+On Linux, Epic's `libEOSSDK-Linux-Shipping.so` prints `Shutdown handler: initialize.` to stdout from its own
+initializer, before `main` runs, and `Shutdown handler: cleanup.` at exit, so an EOS build's `openwarcraft3 -version`
+prints three lines with the version in the middle. The release job's version checks therefore look for a line that is
+exactly the version (`grep -qx`) instead of comparing the whole output; v0.4.0, the first EOS release, failed the old
+check. Seen with `gdb -batch -ex 'break printf' -ex run -ex bt --args build/bin/openwarcraft3 -version`: the caller is
+the SDK's init code, called from `_dl_init`.
+
 The Linux job installs its packages with `apt-get` rather than `.github/actions/linux-deps`: that action's cache
 restores files without registering their packages, and `dist-scripts/linux/bundle_media.py` asks dpkg for each
 bundled library's package to copy its copyright notice. A release build has no `WERROR=1`: CI gates warnings on the
