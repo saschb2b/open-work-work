@@ -21,6 +21,58 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiCastClass_t;
 
+#define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS, retail's count is unknown; enemies an area spell must reach
+#define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
+
+/* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
+ * of the cast and which units a cast would reach. */
+typedef enum {
+    AI_AREA_CASTER, /* around the caster, radius Area: a no-target spell (War Stomp, Thunder Clap) */
+    AI_AREA_POINT,  /* around the cast point, radius Area (Flame Strike, Silence) */
+    AI_AREA_LINE,   /* from the caster through the cast point, half-width Area (Shockwave, Carrion Swarm) */
+} aiAreaShape_t;
+
+/* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. AbilityData cannot
+ * say this: War Stomp's target list is `ground`, Blizzard's is empty like Far Sight's, and Flame Strike names
+ * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
+ * map's own included, is cast with it. Channelled classes (Blizzard, Starfall) are not listed: see the doc. */
+typedef struct {
+    abilityProc_t proc;
+    aiAreaShape_t shape;
+} aiAreaClass_t;
+
+/* The area one cast would reach: `from` is the caster for a line and the centre otherwise; `dir` and `len`
+ * describe a line only. */
+typedef struct {
+    aiAreaShape_t shape;
+    vec2_t from, dir;
+    float len, radius;
+} aiArea_t;
+
+static aiAreaClass_t const ai_area_classes[] = {
+    { CAbilityStomp, AI_AREA_CASTER },
+    { CAbilityWarStompCampaign, AI_AREA_CASTER },
+    { CAbilityThunderClap, AI_AREA_CASTER },
+    { CAbilityFanOfKnives, AI_AREA_CASTER },
+    { CAbilityHowlOfTerror, AI_AREA_CASTER },
+    { CAbilityTaunt, AI_AREA_CASTER },
+    { CAbilityLocustSwarm, AI_AREA_CASTER },
+    { CAbilityFlameStrike, AI_AREA_POINT },
+    { CAbilityFlameStrikeNeutral, AI_AREA_POINT },
+    { CAbilitySilence, AI_AREA_POINT },
+    { CAbilityClusterRockets, AI_AREA_POINT },
+    { CAbilityCloudOfFog, AI_AREA_POINT },
+    { CAbilityInferno, AI_AREA_POINT },
+    { CAbilityDreadLordInferno, AI_AREA_POINT },
+    { CAbilityShockwave, AI_AREA_LINE },
+    { CAbilityShockwaveCairne, AI_AREA_LINE },
+    { CAbilityShockwaveCampaign, AI_AREA_LINE },
+    { CAbilityCarrionSwarm, AI_AREA_LINE },
+    { CAbilityBreathOfFire, AI_AREA_LINE },
+    { CAbilityBreathOfFireCampaign, AI_AREA_LINE },
+    { CAbilityImpale, AI_AREA_LINE },
+};
+
 /* The enemy unit `unit` is attacking now, or NULL: an attack-move's waypoint and a stale goal are no target. */
 static edict_t *ai_cast_attack_target(edict_t const *unit) {
     edict_t *goal = unit->goalentity;
@@ -80,9 +132,73 @@ static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint3
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
-/* Add a class as a row: area spells and heals, buffs and summons are not written yet. */
+/* Does `unit` stand inside `area`? A line reaches from the caster `len` along `dir` and `radius` to each side. */
+static bool ai_area_covers(aiArea_t const *area, edict_t const *unit) {
+    vec2_t const off = Vector2_sub(&unit->s.origin2, &area->from);
+    float const along = Vector2_dot(&off, &area->dir);
+    if (area->shape != AI_AREA_LINE) return Vector2_len(&off) <= area->radius;
+    return along >= 0.0f && along <= area->len && fabsf(off.x * area->dir.y - off.y * area->dir.x) <= area->radius;
+}
+
+/* A unit an area spell is cast for: a live enemy the row's target list lets the effect reach (land or air,
+ * structure, magic immunity), that the caster's player can see and that does not carry the spell's buff yet. The
+ * last rule is also what keeps an effect that is still running from being cast again on the same units. */
+static bool ai_area_target(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target) {
+    return target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+        S_SpellAllowsAreaTarget(item->code, caster, target) && !S_UnitIsInvisibleToPlayer(target, caster->s.player) &&
+        !ai_cast_wasted(item->code, level, target);
+}
+
+/* BZ_COMPAT_GUESS: how many units retail wants inside an area before it casts is not known; no data or script
+ * states it. The rule here: AI_CAST_AREA_UNITS targets, or one hero, which is what a creep's War Stomp on a lone
+ * hero shows in play. */
+static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t level, aiArea_t const *area) {
+    uint32_t count = 0;
+    FILTER_EDICTS(target, ai_area_covers(area, target) && ai_area_target(caster, item, level, target))
+        if (G_UnitIsHero(target) || ++count >= AI_CAST_AREA_UNITS) return true;
+    return false;
+}
+
+/* Area spells that harm enemies: the registered procedure is a row of ai_area_classes and the registry row's
+ * target type fits the row's shape (no target for an area around the caster, a point otherwise).
+ *
+ * A spell around the caster is cast where the caster stands. A point spell is cast for the unit the caster is
+ * attacking, when the spell can reach that unit and it stands inside the cast range: a round area on the unit's
+ * position, a line through it to the end of the cast range, as the wave travels on behind its target. Either is
+ * cast only when the area is worth it (ai_area_worth). The caster does not walk to a better point. */
+static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    aiAreaClass_t const *row = NULL;
+    edict_t *goal = ai_cast_attack_target(caster);
+    float const range = S_SpellRange(item->code, level);
+    aiArea_t area = { .from = caster->s.origin2, .radius = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level) };
+    vec2_t point;
+
+    FOR_LOOP(i, sizeof(ai_area_classes) / sizeof(*ai_area_classes))
+        if (ai_area_classes[i].proc == item->ability->proc) row = ai_area_classes + i;
+    if (!row || (row->shape == AI_AREA_CASTER ? SPELL_TARGET_NONE : SPELL_TARGET_POINT) !=
+        S_SpellTargetTypeForCode(item->ability, item->code)) return false;
+    area.shape = row->shape;
+    if (row->shape == AI_AREA_CASTER)
+        return ai_area_worth(caster, item, level, &area) && S_CastNoTargetSpell(caster, item->code);
+    if (!ai_area_target(caster, item, level, goal)) return false;
+    area.dir = Vector2_sub(&goal->s.origin2, &caster->s.origin2);
+    area.len = Vector2_len(&area.dir);
+    if ((range > 0.0f && area.len > range) || (row->shape == AI_AREA_LINE && area.len <= AI_CAST_LINE_INSET))
+        return false;
+    point = area.from = goal->s.origin2;
+    if (row->shape == AI_AREA_LINE) {
+        area.from = caster->s.origin2;
+        area.dir = Vector2_scale(&area.dir, 1.0f / area.len);
+        area.len = MAX(area.len, range);
+        point = Vector2_mad(&area.from, area.len - AI_CAST_LINE_INSET, &area.dir);
+    }
+    return ai_area_worth(caster, item, level, &area) && S_CastPointTargetSpell(caster, item->code, &point);
+}
+
+/* Add a class as a row: heals, buffs and summons are not written yet. */
 static aiCastClass_t const ai_cast_classes[] = {
     { ai_cast_enemy_unit },
+    { ai_cast_enemy_area },
 };
 
 /* Can `unit` use `code` by itself now? A spell on the shared cast processor that it owns at a level, has the
