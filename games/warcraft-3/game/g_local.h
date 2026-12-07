@@ -3870,6 +3870,7 @@ int G_AutocastDebugLevel(void);
 #endif
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code);
 bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
+void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
 
 // g_metadata.c
