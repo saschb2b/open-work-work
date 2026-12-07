@@ -139,7 +139,7 @@ float W3_GroundZ(w3eFile_t const *w3e, uint8_t const *verts, float const pos[2])
 
 /* Where a new object stands: the ground, or for a doodad that floats over water at its nearest vertex the water
  * surface when that is higher. */
-static float W3_PlaceZ(w3Site_t const *site, float const pos[2]) {
+float W3_SiteZ(w3Site_t const *site, float const pos[2]) {
     w3eFile_t const *w3e = site->w3e;
     float const ground = W3_GroundZ(w3e, NULL, pos);
     long const x = lroundf((pos[0] - w3e->center[0]) / TILE_SIZE), y = lroundf((pos[1] - w3e->center[1]) / TILE_SIZE);
@@ -168,11 +168,14 @@ bool W3_OnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, flo
     return fabsf(on[0] - pos[0]) <= W3_PLACE_EPSILON && fabsf(on[1] - pos[1]) <= W3_PLACE_EPSILON;
 }
 
+float W3_Radians(double degrees) { return (float)DEG2RAD(fmod(fmod(degrees, 360) + 360, 360)); }
+
 dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *seed) {
     w3PlaceRow_t const *row = site->row;
     /* The draws in a fixed order, variation, facing, scale, so one seed always places alike. */
     uint32_t const variation = W3_Rand(seed) % MAX(row->numVar, 1u);
-    float const angle = row->fixedRot >= 0 ? (float)DEG2RAD(row->fixedRot) : W3_Fraction(seed, false) * 2 * (float)M_PI;
+    float const drawn = row->fixedRot >= 0 ? (float)DEG2RAD(row->fixedRot) : W3_Fraction(seed, false) * 2 * (float)M_PI;
+    float const angle = site->turn ? *site->turn : drawn; /* drawn all the same: the seed's later draws stay the click's */
     /* TODO: the maps hold 38,826 scales exactly at minScale and 30,299 exactly at maxScale beside about 29,000 in each
      * 0.02 between; whether World Editor clamps a wider draw or the makers typed the bounds, they cannot tell. */
     float const scale = row->randScale ? row->minScale + (row->maxScale - row->minScale) * W3_Fraction(seed, true)
@@ -189,7 +192,7 @@ dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *
         .dropTable = site->version >= 8 ? W3_NO_DROPS : 0,
     };
     if (site->foot) W3_PutOnGrid(site->w3e, site->foot, angle, d.pos);
-    d.pos[2] = W3_PlaceZ(site, d.pos);
+    d.pos[2] = W3_SiteZ(site, d.pos);
     return d;
 }
 
@@ -207,7 +210,7 @@ uint32_t W3_PlaceCheck(w3Site_t const *site, dooDoodad_t const *d) {
                                                s <= row->maxScale + W3_PLACE_EPSILON
                                          : same && fabsf(s - row->defScale) <= W3_PLACE_EPSILON,
         [W3_RULE_GRID] = grid,
-        [W3_RULE_Z] = fabsf(d->pos[2] - W3_PlaceZ(site, d->pos)) <= W3_PLACE_EPSILON,
+        [W3_RULE_Z] = fabsf(d->pos[2] - W3_SiteZ(site, d->pos)) <= W3_PLACE_EPSILON,
         [W3_RULE_FLAGS] = d->flags == W3_PLACE_FLAGS,
         [W3_RULE_LIFE] = d->life == (site->table == W3_PLACE_DESTRUCTS ? W3_PLACE_LIFE : W3_PLACE_NO_LIFE),
         [W3_RULE_DROPS] = site->version < 8 || (d->dropTable == W3_NO_DROPS && IS_ARRAY_EMPTY(d->drops)),

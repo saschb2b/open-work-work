@@ -3,7 +3,6 @@
 
 #define WC3_DEFAULT_MINIMAP_INDICATOR "UI\\Minimap\\Minimap-Ping.mdl"
 #define WC3_DEFAULT_ALERT_PING_DURATION 1.0f
-#define WC3_ATTACK_ADVISOR_AUTOMATIC_DURATION (-1.0f)
 
 /* Serialize transient minimap presentation for one connected client. */
 void G_SendMinimapPing(gameClient_t *client, vec2_t const *position, float duration, color32_t color, uint32_t flags) {
@@ -121,7 +120,7 @@ static void G_AttackAlertShowAdvisor(gameClient_t *recipient, gameClient_t const
      * Reuse the gameplay message overlay's automatic text-duration policy until a
      * direct retail capture supplies dedicated timing. Transient text deliberately
      * stays out of the Message Log. */
-    UI_ShowTransientText(clent, NULL, text, WC3_ATTACK_ADVISOR_AUTOMATIC_DURATION);
+    UI_ShowTransientText(clent, NULL, text, UI_MessageDuration(text));
 }
 
 static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool town) {
@@ -242,4 +241,11 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
                              COLOR32_WHITE, MINIMAP_PING_REMEMBER);
     }
     return true;
+}
+
+/* The ally-colour filter is per-player presentation. Its Ally Color Mode button rides the console layer, so a
+ * change drops the console cache and the next resource-bar pass re-sends the button with the new art. */
+void G_SetMinimapAllyColor(gameClient_t *client, uint32_t mode) {
+    client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = (uint16_t)MIN(mode, WC3_MINIMAP_ALLY_COLOR_WORLD);
+    client->resourcebar.gold = -1;
 }

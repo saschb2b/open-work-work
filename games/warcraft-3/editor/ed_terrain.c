@@ -6,28 +6,32 @@
  * a texture or a cliff brush also wherever the pointer moves; let go, the vertices it changed (with the layers a cliff
  * brush moved around it) become one edit in the history, which also carries the doodads and units standing on them up
  * or down with the ground and rebuilds the pathing around them (ed_path.c). The renderer redraws the terrain from the
- * encoded file (re->UpdateMapFile), changed segments only, and the blight from the document's blight mask.
+ * encoded file and the rectangle of vertices an application or an undo can have changed (re->UpdateMapFilePart), so a
+ * stroke costs what it touches on a map of any size, and the blight from the document's blight mask.
  */
 #include "ed_local.h"
+#include "ed_brushmark.h"
 #include "games/warcraft-3/common/w3_placing.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
 
-#define ED_BRUSH_DOT 3.0f    // pixels; half the side of the mark on each vertex under the brush
 #define ED_GROUND_ZERO 0x2000 // raw height of ground zero, DECODE_HEIGHT's bias: Smooth weighs heights from it
 #define ED_RAW_UNIT 4        // raw height units per world unit: DECODE_HEIGHT's divisor, for a water level from a layer
 #define ED_VARIATION 0x1F    // a vertex's ground variation: five bits of its detail byte, a [TerrainCellRarity] id
 #define ED_OFF_MAP 0xFFFF    // raw height; a brush's ring past the map's edge: above any vertex's 14 bits, never averaged
 #define ED_WATER_LEVEL 0x3FFF // a vertex's water level: the low 14 bits of its second word, the map-edge flag above
 #define ED_LAYER 0x0F        // a vertex's cliff layer: its cliff byte's low four bits, the cliff type the high four
+#define ED_SETTLE_REACH ((ED_MAX_LAYER + ED_LAYER_SPAN - 1) / ED_LAYER_SPAN) // vertices; how far around a cliff brush
+                             // Ed_Settle can move a layer: the layers there are, a span to a vertex
+#define ED_BLIGHT_REACH 2    // vertices; how far from a changed vertex the renderer's blight can change: it keeps
+                             // blight off the corners of a cliff's tiles, which it classifies from the vertices around
 
 _Static_assert(offsetof(w3eVertex_t, height) == 0 && offsetof(w3eVertex12_t, height) == 0,
                "the brushes read a vertex's height as its first two bytes in both versions");
 _Static_assert(offsetof(w3eVertex_t, water) == 2 && offsetof(w3eVertex12_t, water) == 2,
                "the water brushes write a vertex's water level as its second two bytes in both versions");
 
-static struct nk_color const ed_brush_dot = { 255, 255, 255, 220 };
 
 /* Where a vertex keeps its ground tile, its flags, its ground variation (shifted up in its detail byte) and its cliff
  * byte, in war3map.w3e version 11 and in version 12, as war3map_vertices.h's W3E_DecodeVertex reads them. */
@@ -100,6 +104,19 @@ static float Ed_Weight(edFoot_t const *f, int32_t x, int32_t y) {
     float const d = f->square ? MAX(dx, dy) : sqrtf(dx * dx + dy * dy), t = d / (r + 0.5f);
     if (x < 0 || y < 0 || x >= (int32_t)ed.doc.w3e->width || y >= (int32_t)ed.doc.w3e->height) return 0;
     return !f->square && d > r ? 0 : 1 - t * t;
+}
+
+uint32_t Ed_BrushRows(float x, float y, edBrushRow_t rows[ED_MAX_BRUSH]) {
+    edFoot_t const f = Ed_Footprint(x, y);
+    uint32_t n = 0;
+    FOR_LOOP(j, MIN(f.n, ED_MAX_BRUSH)) {
+        int32_t const vy = f.y0 + (int32_t)j;
+        int32_t x0 = INT32_MAX, x1 = INT32_MIN;
+        FOR_LOOP(i, f.n) if (Ed_Weight(&f, f.x0 + (int32_t)i, vy) > 0)
+            x0 = MIN(x0, f.x0 + (int32_t)i), x1 = f.x0 + (int32_t)i;
+        if (x0 <= x1) rows[n++] = (edBrushRow_t){ vy, x0, x1 };
+    }
+    return n;
 }
 
 /* Noise's numbers, -1 to 1, from the brushes' generator (W3_Rand, as the placements'). */
@@ -195,6 +212,24 @@ static bool Ed_Paint(edBrush_t tool, uint32_t x, uint32_t y) {
     return g != was || *detail != dwas;
 }
 
+/* Advanced > Reset Texture Variations (WESTRING_MENU_RESETTEXVAR): every vertex draws its ground variation anew from
+ * [TerrainCellRarity], as a painted one does; its tile, flags and cliff variation stay. One terrain edit, none when
+ * the data has no weights (logged when it was read) or the draw left every vertex as it was.
+ * TODO: World Editor 1.29.2 is not compared for whether it draws by the same weights or leaves some vertices alone. */
+void Ed_CmdResetVariations(void) {
+    uint8_t *before = ed.rarity_sum ? malloc(Ed_VertBytes()) : NULL;
+    size_t const detail = ed_bits[Ed_IsV12()].detail;
+    uint8_t const shift = ed_bits[Ed_IsV12()].shift;
+    if (!before) return;
+    memcpy(before, Ed_Verts(), Ed_VertBytes());
+    FOR_LOOP(y, ed.doc.w3e->height) FOR_LOOP(x, ed.doc.w3e->width) {
+        uint8_t *d = Ed_Vert(Ed_Verts(), x, y) + detail;
+        *d = (uint8_t)((*d & ~(ED_VARIATION << shift)) | Ed_Cell() << shift);
+    }
+    Ed_TerrainPush(&(edCmd_t){ .kind = CMD_TERRAIN }, before);
+    Ed_Redraw();
+}
+
 /* The water level whose surface is the ground of a cliff layer, as the 1.29.2 maps' water levels all are: 0x2000 for
  * layer 2 (ground zero), 0x200 more for each layer up. */
 static uint16_t Ed_LayerWater(int32_t layer) {
@@ -251,7 +286,7 @@ static bool Ed_Ramp(uint32_t x, uint32_t y) {
  * TODO: World Editor 1.29.2 is not compared for whether it moves the vertices around as this does, or stops the
  * brush. */
 static bool Ed_Settle(edFoot_t const *f, int32_t to) {
-    int32_t const reach = (ED_MAX_LAYER + ED_LAYER_SPAN - 1) / ED_LAYER_SPAN;
+    int32_t const reach = ED_SETTLE_REACH;
     bool changed = false;
     for (int32_t y = f->y0 - reach; y < f->y0 + f->n + reach; y++)
         for (int32_t x = f->x0 - reach; x < f->x0 + f->n + reach; x++) {
@@ -342,21 +377,33 @@ bool Ed_BrushTick(edBrush_t tool, float x, float y) {
 }
 
 /* The blight mask from the vertices' flags, one cell per vertex at the map's corner, as the renderer's blight layer
- * reads a terrain mask (r_war3map_ground.c): a cell of TILE_SIZE is one vertex, and a new generation redraws it. */
-static void Ed_BlightMask(void) {
+ * reads a terrain mask (r_war3map_ground.c): a cell of TILE_SIZE is one vertex, and a new generation redraws it. The
+ * cells of part's rectangle (the whole map's for NULL) and ED_BLIGHT_REACH around it are read again; the generation
+ * is new only when blight lies there or went from there. Every edit made a new one before, and the renderer built
+ * the whole map's blight again for each application of a brush that touched none. */
+static void Ed_BlightMask(mapFilePart_t const *part) {
     terrainMask_t *m = &ed.doc.blight;
-    FOR_LOOP(y, m->cells ? m->height : 0) FOR_LOOP(x, m->width) m->cells[y * m->width + x] = Ed_Vertex(x, y).blight;
-    m->generation++;
+    uint32_t const r = ED_BLIGHT_REACH;
+    uint32_t const x0 = part && part->x > r ? part->x - r : 0, y0 = part && part->y > r ? part->y - r : 0;
+    uint32_t const x1 = part ? MIN(part->x + part->w + r, m->width) : m->width;
+    uint32_t const y1 = part ? MIN(part->y + part->h + r, m->height) : m->height;
+    bool blight = false;
+    for (uint32_t y = y0; m->cells && y < y1; y++)
+        for (uint32_t x = x0; x < x1; x++) {
+            uint8_t *cell = &m->cells[y * m->width + x];
+            blight |= *cell, blight |= *cell = Ed_Vertex(x, y).blight;
+        }
+    if (blight) m->generation++;
 }
 
 /* The open map's blight mask; without memory for it the map's blight is not drawn (logged). */
 void Ed_TerrainOpen(void) {
     w3eFile_t const *w3e = ed.doc.w3e;
     ed.doc.blight = (terrainMask_t){ .width = w3e->width, .height = w3e->height, .cell_size = TILE_SIZE,
-                                     .origin = { w3e->center[0], w3e->center[1] },
-                                     .cells = malloc((size_t)w3e->width * w3e->height) };
+                                     .origin = { w3e->center[0], w3e->center[1] }, .generation = 1,
+                                     .cells = calloc((size_t)w3e->width * w3e->height, 1) };
     if (!ed.doc.blight.cells) fprintf(stderr, "editor: out of memory for %s's blight; it is not drawn\n", ed.doc.path);
-    Ed_BlightMask();
+    Ed_BlightMask(NULL);
 }
 
 void Ed_TerrainClose(void) {
@@ -364,19 +411,37 @@ void Ed_TerrainClose(void) {
     ed.doc.blight.cells = NULL;
 }
 
-/* The renderer redraws the terrain from the file as the document has it now, and the blight from the mask. */
-void Ed_Redraw(void) {
+/* The renderer redraws the terrain from the file as the document has it now, and the blight from the mask: all of it
+ * (part NULL), or only what stands on the vertices of part's rectangle, when nothing else changed since the renderer
+ * last had the file. */
+static void Ed_RedrawPart(mapFilePart_t *part) {
     uint8_t *out;
     uint32_t size;
     char err[160] = "";
-    Ed_BlightMask();
+    Ed_BlightMask(part);
     if (!W3_EncodeFile(W3F_W3E, ed.doc.w3e, &out, &size, err, sizeof(err))) {
         Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "war3map.w3e does not encode: %s", err);
         return;
     }
-    if (!ed.re->UpdateMapFile("war3map.w3e", out, size))
+    if (part) part->data = out, part->size = size;
+    if (!(part ? ed.re->UpdateMapFilePart("war3map.w3e", part) : ed.re->UpdateMapFile("war3map.w3e", out, size)))
         Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "the renderer kept the terrain it had; its message says why");
     free(out);
+}
+
+void Ed_Redraw(void) { Ed_RedrawPart(NULL); }
+
+/* One application of the chosen brush at a world point, and the renderer told the rectangle it can have changed: the
+ * footprint, with the vertices beside it for Ramp (the two a foot flags) and ED_SETTLE_REACH around it for a cliff or
+ * water brush (the layers Ed_Settle moves, the shore's ring within them). */
+static void Ed_BrushApply(float x, float y) {
+    edBrush_t const tool = (edBrush_t)ed.brush.tool;
+    edFoot_t const f = Ed_Footprint(x, y);
+    int32_t const reach = tool < BRUSH_DEC_TWO ? 0 : tool < BRUSH_RAMP ? ED_SETTLE_REACH : 1;
+    int32_t const x0 = MAX(0, f.x0 - reach), x1 = MIN(f.x0 + f.n + reach, (int32_t)ed.doc.w3e->width);
+    int32_t const y0 = MAX(0, f.y0 - reach), y1 = MIN(f.y0 + f.n + reach, (int32_t)ed.doc.w3e->height);
+    if (!Ed_BrushTick(tool, x, y) || x0 >= x1 || y0 >= y1) return;
+    Ed_RedrawPart(&(mapFilePart_t){ .x = (uint32_t)x0, .y = (uint32_t)y0, .w = (uint32_t)(x1 - x0), .h = (uint32_t)(y1 - y0) });
 }
 
 /* A press with a brush: the vertices as they are, then the first application. Plateau keeps the height of the vertex
@@ -392,7 +457,7 @@ bool Ed_BrushBegin(float x, float y) {
     ed.brush.rng = (ed.time * 2654435761u) | 1;
     ed.brush.at[0] = x, ed.brush.at[1] = y, ed.brush.next = ed.time + ED_BRUSH_TICK;
     ed.brush.reverse = SDL_GetModState() & KMOD_SHIFT;
-    if (Ed_BrushTick((edBrush_t)ed.brush.tool, x, y)) Ed_Redraw();
+    Ed_BrushApply(x, y);
     return true;
 }
 
@@ -400,14 +465,14 @@ bool Ed_BrushBegin(float x, float y) {
  * where it was changes nothing), the height brushes at their tick. */
 void Ed_BrushMove(float x, float y) {
     ed.brush.at[0] = x, ed.brush.at[1] = y;
-    if (ed.brush.before && ed.brush.tool >= BRUSH_TILE && Ed_BrushTick((edBrush_t)ed.brush.tool, x, y)) Ed_Redraw();
+    if (ed.brush.before && ed.brush.tool >= BRUSH_TILE) Ed_BrushApply(x, y);
 }
 
 /* While the button is down the brush applies once a tick where the pointer is; Shift held makes Smooth's reverse. */
 void Ed_BrushFrame(void) {
     if (ed.drag != DRAG_BRUSH || !ed.brush.before || ed.time < ed.brush.next) return;
     ed.brush.next = ed.time + ED_BRUSH_TICK, ed.brush.reverse = SDL_GetModState() & KMOD_SHIFT;
-    if (Ed_BrushTick((edBrush_t)ed.brush.tool, ed.brush.at[0], ed.brush.at[1])) Ed_Redraw();
+    Ed_BrushApply(ed.brush.at[0], ed.brush.at[1]);
 }
 
 /* Each doodad and unit whose ground moved, its z before and after; counted into lifts when it is NULL. */
@@ -469,7 +534,11 @@ void Ed_TerrainPush(edCmd_t *cmd, uint8_t *before) {
 void Ed_BrushEnd(void) {
     uint8_t *before = ed.brush.before;
     ed.brush.before = NULL;
-    if (before) Ed_TerrainPush(&(edCmd_t){ .kind = CMD_TERRAIN }, before);
+    if (!before) return;
+    /* before the edit joins the history: what that says (a melee map no longer one) goes on a line without the last
+     * stroke's */
+    Ed_StrokeEnded((edBrush_t)ed.brush.tool, memcmp(before, Ed_Verts(), Ed_VertBytes()));
+    Ed_TerrainPush(&(edCmd_t){ .kind = CMD_TERRAIN }, before);
 }
 
 /* Undo puts the tile lists, the rectangle and the lifted z back as they were, redo as the edit left them. */
@@ -479,7 +548,9 @@ void Ed_TerrainApply(edCmd_t const *cmd, bool forward) {
     if (t->sets) Ed_SetTileset(&t->sets[forward]);
     FOR_LOOP(j, t->h) memcpy(Ed_Vert(Ed_Verts(), t->x, t->y + j), t->verts + (forward ? row * t->h : 0) + j * row, row);
     FOR_EACH_ARRAY(edLift_t, l, t->lifts) Ed_Pos(l->layer, l->index)[2] = forward ? l->to : l->from;
-    Ed_Redraw();
+    /* new tile lists redraw the whole map; any other edit changed its rectangle of vertices alone */
+    if (t->sets || !t->w) Ed_Redraw();
+    else Ed_RedrawPart(&(mapFilePart_t){ .x = t->x, .y = t->y, .w = t->w, .h = t->h });
 }
 
 void Ed_TerrainFree(edCmd_t *cmd) {
@@ -487,23 +558,4 @@ void Ed_TerrainFree(edCmd_t *cmd) {
     FOR_LOOP(i, t->sets ? 2 : 0) Ed_FreeTileset(&t->sets[i]);
     free(t->verts), free(t->lifts), free(t->sets);
     t->verts = NULL, t->lifts = NULL, t->sets = NULL;
-}
-
-/* The vertices a height brush would change where the pointer is, a mark on each. */
-void Ed_DrawBrush(struct nk_command_buffer *out) {
-    vec3_t hit;
-    if (ed.brush.tool < 0 || (!ed.over_map && ed.drag != DRAG_BRUSH)) return;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
-    edFoot_t const f = Ed_Footprint(hit.x, hit.y);
-    FOR_LOOP(j, f.n) FOR_LOOP(i, f.n) {
-        int32_t const vx = f.x0 + (int32_t)i, vy = f.y0 + (int32_t)j;
-        struct nk_vec2 p;
-        if (Ed_Weight(&f, vx, vy) <= 0) continue;
-        float const wx = ed.doc.w3e->center[0] + vx * (float)TILE_SIZE;
-        float const wy = ed.doc.w3e->center[1] + vy * (float)TILE_SIZE;
-        float const d = ED_BRUSH_DOT;
-        size_t const at = (size_t)vy * ed.doc.w3e->width + (size_t)vx;
-        if (!Ed_Project(wx, wy, W3_VertexZ(ed.doc.w3e, NULL, at), &p)) continue;
-        nk_fill_circle(out, nk_rect(p.x - d, p.y - d, 2 * d, 2 * d), ed_brush_dot);
-    }
 }

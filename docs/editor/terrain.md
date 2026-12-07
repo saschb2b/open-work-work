@@ -11,7 +11,22 @@ as the widest of `[HeightBrushes]`, `[BrushShapes]` and the size sections has (5
 Apply Cliff's eight brushes take two or more lines. **TODO:** World Editor 1.29.2's order of the sections is in its
 own dialog resource, not in its data; this order is not compared. A brush (a height brush, a ground tile, Blight or a
 cliff brush) stays chosen until it is clicked again or Escape puts it down; while one is chosen, a left press on the
-map paints instead of selecting, and the vertices it would change are marked under the pointer.
+map paints instead of selecting, and the ground it would change is outlined under the pointer.
+
+**The brush's outline and a stroke that changes nothing** (`ed_brushmark.c`). `Ed_BrushRows` (`ed_terrain.c`) gives
+the rows of vertices the chosen shape and size change at the pointer, a row off the map or outside a circle left out;
+`Ed_BrushOutline` makes of them one closed line around the cells of those vertices (half a tile around each), up the
+west side and down the east, and `Ed_DrawBrush` draws it on the ground, a light line over a dark one so it shows on
+grass and on snow. Before, each vertex had a small white dot, lost on light ground. When a stroke ends without a
+change (`Ed_BrushEnd` finds every vertex as the stroke found it), `Ed_StrokeEnded` puts a line on the status bar: for the ramp brush, that a
+ramp needs a cliff one level high under the brush; for any other, that the ground already is what the brush makes it.
+The next stroke that changes the map takes the line away. The two texts are the editor's own
+(`OWWSTRING_STROKE_NORAMP`, `OWWSTRING_STROKE_NOTHING` in `UI\OpenWorkWorkEditStrings.txt`): World Editor 1.29.2 has
+no such message, this is beyond it. **TODO:** World Editor draws its terrain cursor itself; the outline's shape and
+colour are not compared with it. Checks: `editor.brush_is_outlined_and_a_stroke_that_changes_nothing_says_why`
+(`test_editor_brushmark.c`, both editions): one vertex's cell, a square whole and cut at the map's corner, a circle
+smaller than its square, none off the map; two outlined polygons a frame with a brush and none without; the ramp
+brush and Plateau on flat ground leave the history alone and say why, Raise takes the line away.
 
 ![The terrain palette over Echo Isles in a German install: World Editor's five height brushes, the circle and square shapes and five sizes from its WorldEditData.txt, the chosen shape and size under its green SelectedButtonOverlay](../images/editor-m2.jpg)
 
@@ -26,11 +41,13 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
 | Code | What it holds |
 |---|---|
 | `ed_we.c` | `Ed_LoadData`: the palette, the cell rarities, Smooth's weights, `[MiscBrushes]` (`ed_misc`: Blight, Boundary, Remove Boundary and Apply Cliff's water and ramp), `[TileSets]` and Apply Cliff's buttons from `UI\WorldEditData.txt`; `Ed_LoadTiles` and `Ed_LoadCliffs`: every ground tile's and cliff type's name, picture and `convertTo` (the cliff type's `groundTile`) from `TerrainArt\Terrain.slk` and `TerrainArt\CliffTypes.slk`; all read while the strings file is still open, which `UI\WorldEditGameStrings.txt` follows; `Ed_LoadLayout`'s `ed_parts`: the tileset dialogs' parts |
-| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, the boundary, cliff layers and types, water, ramps), a stroke from press to release, `Ed_TerrainPush` (any vertex edit as one undoable command), the terrain edit's undo and redo, the marks under the pointer, the blight mask the view hands the renderer |
+| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, the boundary, cliff layers and types, water, ramps), a stroke from press to release, `Ed_TerrainPush` (any vertex edit as one undoable command), the terrain edit's undo and redo, `Ed_BrushRows` (the rows of vertices under the brush), the blight mask the view hands the renderer |
+| `ed_brushmark.c`, `ed_brushmark.h` | The brush's outline under the pointer, the status bar's line for a stroke that changed nothing |
 | `ed_tileset.c`, `ed_tileset.h` | The Advanced menu's dialogs: Modify Tileset with its revert question, Replace Tiles and Replace Cliff Type, their edits (`CMD_TILESET`, `CMD_REPLACE_TILES`, `CMD_REPLACE_CLIFFS`), `Ed_SetTileset`; the header holds the dialogs' parts (`edPart_t`) and `edTileset_t` |
 | `ed_ui.c` | `Ed_Palette`, the palette window; `Ed_PaletteOpen`, Apply Texture's and Cliff Type's buttons for the map just opened; the Advanced menu; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
-| `client/tr_public.h`, `renderer/r_main.c`, `games/warcraft-3/renderer/r_game.c` | `re.UpdateMapFile(name, data, size)`: a changed file of the drawn map, last in `refExport_t` so the members before it keep their offsets |
-| `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile`: takes `war3map.w3e` only (anything else is refused, logged); `R_W3Retile`, the terrain built again for new tile lists |
+| `client/tr_public.h`, `renderer/r_main.c`, `games/warcraft-3/renderer/r_game.c` | `re.UpdateMapFile(name, data, size)`: a changed file of the drawn map; `re.UpdateMapFilePart(name, part)`: the file with the rectangle of its records that changed (`mapFilePart_t`), what a brush stroke hands over; both last in `refExport_t` so the members before them keep their offsets |
+| `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile` and `_W3M_UpdateMapFilePart`: `war3map.w3e` and `war3map.shd` whole, `war3map.w3e` in parts (anything else is refused, logged); `R_W3ReadVertices`, a rectangle's vertices read again in place; `R_W3Retile`, the terrain built again for new tile lists |
+| `renderer/r_camera_height.c` | `R_UpdateCameraHeightMap`: the camera's blurred heights filtered again only where their kernel reaches changed vertices |
 | `games/warcraft-3/common/w3_pathing.c`, `w3_pathing.h` | [Pathing](pathing.md): `war3map.wpm`'s cells from the terrain, the doodads and the game's tables; the editor and `maptool -pathing` build them; `W3_PathingTiles` takes new tile lists |
 | `games/warcraft-3/common/w3_mapfiles.h` | `W3_InTileset`: a tile or cliff type id of a tileset, as Modify Tileset and `maptool -tileset` make a tileset's own lists |
 | `games/warcraft-3/common/w3_shadow.c`, `w3_shadow.h` | [Shadows](shadows.md): `war3map.shd`'s cells from the terrain, the cliff models and the shadow doodads, the sun and the tables (`W3_LoadShadowTables`); `W3_ReadMesh`, an MDX's triangles without the renderer; the editor and `maptool -shadows` bake them |
@@ -150,18 +167,35 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   bury it otherwise. **TODO:** whether World Editor 1.29.2 moves placed doodads and units with the ground has not been
   checked. A save holds the new heights and z; a stroke undone saves the map as read.
 - **The renderer.** After each application and each undo or redo, the editor encodes `war3map.w3e` and hands it to
-  `re.UpdateMapFile`. The renderer refuses a file whose version, size or corner differs (logged), or a map whose sides
-  are not whole 32-cell segments (every World Editor map size is); new tile lists build the whole terrain again
-  ([Modify Tileset](tileset.md)); otherwise it decodes the vertices, marks ramp midpoints as a map load does,
-  compares each vertex with the one it has and marks the changed ones' segments dirty, so only those rebuild (ground, cliffs, water); the camera height map and the shore waves (from
-  `war3map.w3i`'s flags, read when the map registered) are rebuilt. The comparison takes each vertex's ground as the
+  `re.UpdateMapFilePart` with the rectangle of vertices that can have changed (`Ed_BrushApply`, `Ed_TerrainApply`): a
+  height or texture brush's footprint, the vertices beside it for Ramp, `ED_SETTLE_REACH` (8) vertices around it for a
+  cliff or water brush, whose layers settle that far; an edit's own rectangle for undo and redo. Modify Tileset,
+  Replace Tiles, Replace Cliff Type, Reset Texture Variations and Map Size hand the whole file to `re.UpdateMapFile`.
+  The renderer refuses a file whose version differs, a rectangle off the map (both logged), or a map whose sides
+  are not whole 32-cell segments (every World Editor map size is); new tile lists, another size or another corner
+  build the whole terrain again, whatever rectangle was named ([Modify Tileset](tileset.md),
+  [Map Size](map-size.md)); otherwise it decodes the rectangle's vertices in place (`R_W3ReadVertices`; the
+  whole map's for a whole file), marks ramp midpoints in the rectangle and the ring of vertices around it as a map load
+  does (a ramp's low end follows its neighbours),
+  compares each of those with the one it had and marks the changed ones' segments dirty, so only those rebuild
+  (ground, cliffs, water) at the next frame, once however many applications the frame's events made. The camera
+  height map is filtered again only where its kernel (4 vertices) reaches the rectangle, and the shore waves (from
+  `war3map.w3i`'s flags, read when the map registered) are rebuilt only when a vertex within two of the rectangle is
+  or was water. Nothing in a stroke's path walks the whole map: [Stroke cost](#stroke-cost) has what did and what it
+  cost. A ramp vertex on the map's west or south edge has no neighbour past the edge (the lookup wrapped to the far
+  edge before). The comparison takes each vertex's ground as the
   map has it, not as the cliffs painted it, and a rebuilt segment bakes its cliffs before its ground; a painted ground
   that changes how many tiles a ground layer has there makes that layer's buffer again at its new size
   ([terrain deformation](../games/warcraft-3/terrain-deformation.md)). Before, an Apply Texture stroke changed the map but
   not the picture, and each edit logged a refused ground slice for every cliff segment of the map.
 - **Blight in the viewport.** The renderer draws blight from the view's `terrain_mask`, which a game fills from its
   server's blight; the editor fills it from the vertices' blight flags, one cell of `TILE_SIZE` per vertex from the
-  map's corner (`ed.doc.blight`), with a new generation after every change, so a map's blight shows as it is painted.
+  map's corner (`ed.doc.blight`), so a map's blight shows as it is painted. An edit reads the cells of its rectangle
+  and `ED_BLIGHT_REACH` (2) vertices around it again and gives the mask a new generation only when blight lies there or
+  went from there (the renderer keeps blight off the corners of a cliff's tiles, so a cliff brush beside blight counts
+  too): a new generation makes the renderer build the whole map's blight again, which every application of any brush
+  did before. The renderer asks the mask before it classifies a corner's tiles (`R_BlightTileCacheUpdate`), so that
+  build costs what the map's blight is, not what the map is.
   Before, the editor drew no blight at all. The blight texture is the tileset's, as the renderer loads it for any map.
 - **The pathing.** A stroke rebuilds the `war3map.wpm` cells its vertices decide, as [below](pathing.md).
 - **The shadows.** A stroke bakes the `war3map.shd` cells its vertices can shade, as [below](shadows.md).
@@ -194,6 +228,44 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   `renderer_terrain.map_editor_terrain_update_marks_only_changed_segments` in `make test-renderer-model` (Linux) covers
   the renderer's side: an unchanged file marks nothing, a changed vertex marks its segment, a seam vertex both, a new
   ramp its midpoint, and another size, a short file or another file name is refused.
+  A stroke's rectangle: `editor.a_brush_stroke_hands_the_renderer_only_its_rectangle` (`test_editor_stroke.c`, both
+  editions): each application, undo and redo hands the file with the rectangle above, an application that changes
+  nothing hands nothing, and the mask's generation moves only where blight is; its stand-in renderer counts every
+  vertex that changed outside a part's rectangle (`te.strays`), which `TE_RendererHasDoc` holds at none for every
+  editor test. `renderer_terrain.map_editor_brush_stroke_reads_only_its_rectangle` (`tests/test_renderer_map_part.inc`,
+  in `make test-renderer-model`): a vertex changed outside the rectangle is not read, only the rectangle's segments
+  are marked, a ramp's midpoint follows a neighbour changed beside it, a rectangle off the map is refused.
+  `renderer_view.camera_height_update_filters_only_around_the_change` (`make test-renderer-view`): the samples around
+  a change equal a whole build's, one past the kernel's reach is not touched.
   Boundary: `editor.boundary_brushes_close_the_tiles_they_mark` (`test_editor_tileset.c`, both editions and version
   12): the flag alone changes, a stroke closes the tile it marks (`0xCE`) and opens the one it clears, undo puts every
   byte and cell back.
+
+## Stroke cost
+
+What a brush application costs on a small and a large map, before and after strokes named their rectangle ("The
+renderer" above). Measured on 2026-12-06 with a timer around the editor's loop in `client/cl_editor.c` (events, the
+frame, the swap; the loop then sleeps up to `EDITOR_FRAME_MS`, 16), debug build, hidden 1920x1080 window, German
+1.29.2 data, New Map Lordaeron Summer, camera at 3000, brush size 8: an Apply Texture stroke 3600 units long
+(`ed_stroke -1800 0 1800 0`, about 68 frames, an application a frame) and Raise held 300 frames at the map's middle,
+where four segments meet. Milliseconds a frame, the loop's work in brackets:
+
+| Map | Case | Before | After |
+|---|---|---|---|
+| 256x256 | idle, 300 frames | 23.8 (5.2) | 17.7 (3.5) |
+| 256x256 | Apply Texture stroke | 80.0 (68.3) | 17.4 (8.4) |
+| 256x256 | Raise held | 150.6 (149.8) | 20.9 (8.0) |
+| 64x64 | idle, 300 frames | 22.2 (2.3) | 17.6 (2.0) |
+| 64x64 | Apply Texture stroke | 30.5 (14.7) | 17.8 (5.4) |
+| 64x64 | Raise held | 30.0 (11.7) | 19.3 (4.7) |
+
+The idle rows differ only by what else the machine was doing. Where one application on 256x256 spent its time
+before, by timers in each stage (Raise; milliseconds): the renderer's blight layer built again for the mask's new
+generation 80 (`R_BlightTileCacheUpdate` classified the tiles at every corner of the map), the camera height map 29,
+the dirty segments' rebuild 18 (cliff weld 7, ground 7, segments 3; four segments at that spot), the shore waves 9,
+the editor's blight mask 2, decoding, ramp marks and comparing every vertex 2.6, encoding the file 0.1. So the file
+itself was never the cost; the whole-map passes behind it were. What is left is the segments' rebuild, a frame at
+most. Raise also acts every `ED_BRUSH_TICK` of the clock: at 150 ms a frame it got 6 or 7 applications a second
+instead of 10. **TODO:** letting go still costs one long frame on a large map (130 ms after a held Raise, up to
+860 ms after a long texture stroke on 256x256): `Ed_TerrainPush` compares every vertex with the stroke's copy and
+rebuilds the pathing and the shadows of the stroke's whole rectangle.

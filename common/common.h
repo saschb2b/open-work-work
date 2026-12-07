@@ -298,12 +298,11 @@ void FS_SetSheetHost(sheetHost_t const *host);
 void CL_Init(void);
 /* What the launcher (client/cl_launcher.c, docs/first-run-setup.md) asks common/main.c to do next. */
 typedef enum {
-    LAUNCH_PLAY,   /* mount data (and fs_expansion's edition) and go on into the game */
-    LAUNCH_EDITOR, /* start the editor (docs/editor.md); only offered when its module is present */
-    LAUNCH_QUIT,   /* Quit, the window closed, or the updater's Restart */
+    LAUNCH_PLAY,   /* a start past the launcher (-play, +map, ...): mount data and go on into the game */
+    LAUNCH_EDITOR, /* -editor with its module present: the editor (docs/editor.md) */
+    LAUNCH_QUIT,   /* the launcher's window closed (its Play and Editor start processes of their own), or Restart */
 } launchResult_t;
 launchResult_t CL_Launcher(int argc, cstring_t *argv);
-void CL_LauncherMounted(void); /* after FS_AddDataDirectory */
 bool Com_RunCommandFile(void); /* cmd.c: com_cmdfile's script into the command buffer; true when one came */
 void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);

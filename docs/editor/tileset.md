@@ -3,8 +3,9 @@
 Part of the [map editor](../editor.md), milestone [M2: terrain (begun)](terrain.md).
 
 World Editor's Advanced menu (`WESTRING_MENU_ADVANCED`) holds, as far as the editor has them and in their
-`WorldEditStrings.txt` order, `WESTRING_MENU_MODTILESET`, `WESTRING_MENU_REPLACETILES` and
-`WESTRING_MENU_REPLACECLIFFTYPE`. They change `war3map.w3e`'s tile lists (its base tileset letter, custom flag, ground
+`WorldEditStrings.txt` order, `WESTRING_MENU_MODTILESET`, `WESTRING_MENU_REPLACETILES`,
+`WESTRING_MENU_REPLACECLIFFTYPE`, `WESTRING_MENU_GAMECONSTANTS`, `WESTRING_MENU_GAMEINTERFACE`
+([their page](gameplay-constants.md)) and `WESTRING_MENU_RESETTEXVAR`. The first three change `war3map.w3e`'s tile lists (its base tileset letter, custom flag, ground
 tiles and cliff types) and the vertices that name them; `ed_tileset.c` holds them.
 
 ![Modify Tileset over Twisted Meadows in a German install: the base tileset's menu on Lordaeron Summer, the map's tiles with the cliff tiles outlined red, Use custom tileset on and Northrend's tiles under the additional textures, every part where UI\WorldEditLayout.txt's TilesetDialog puts it](../images/editor-m2-tileset.jpg)
@@ -22,6 +23,18 @@ tiles and cliff types) and the vertices that name them; `ed_tileset.c` holds the
   types whose id's second letter it is, in the tables' order (`W3_InTileset`). `Terrain.slk`'s `convertTo` gives a
   tile's counterparts in the other tilesets (`Ldrt` lists `Fdrt`, `Wdrt` and more; at most `ED_CONVERTS`, 20; 1.29.2's
   longest has 16), `CliffTypes.slk`'s `groundTile` the tile a cliff type lays: a cliff tile.
+- **Reset Texture Variations** (`WESTRING_MENU_RESETTEXVAR`, no dialog; `ed_terrain.c`'s `Ed_CmdResetVariations`)
+  draws every vertex's ground variation anew from `UI\WorldEditData.txt`'s `[TerrainCellRarity]`, as a painted vertex
+  draws its own ([terrain](terrain.md)); tile, flags and cliff variation stay. One terrain edit
+  (`test_editor_texvar.c`). **TODO:** World Editor 1.29.2 is not compared for its weights or for vertices it leaves.
+- **The Advanced menu's other entries.** Reset Height Field (`WESTRING_MENU_RESETHEIGHT`) and Adjust Cliff Levels
+  (`WESTRING_MENU_ADJUSTCLIFFLEVELS`) open dialogs `WorldEditLayout.txt` has no section for (only their titles,
+  `WESTRING_RESETHEIGHT` and `WESTRING_ADJUSTCLIFFLEVELS`, are data), so their fields are not known from the data.
+  Gameplay Constants and Game Interface have [a page of their own](gameplay-constants.md). Replace Doodads and
+  Replace Units (`[ReplaceDoodadsDialog]`, `[ReplaceUnitsDialog]`), Random Groups
+  and Item Tables (`[RandomGroupsDialog]`, `[ItemTablesDialog]`) have layout sections and are not built; View Entire
+  Map, Enforce Water Height Limits, Enforce Camera Bounds and Reset Fixed Object Heights are toggles and a command of
+  the viewport, not built either.
 - **Modify Tileset** (`WESTRING_MODIFYTEXTURES`) is `Dlg_Size` large with Use custom tileset
   (`WESTRING_MODTEX_USECUSTOM`) on and `DlgNoExtra_Size` without the additional textures. Its parts:
   - The base tileset's menu (`WESTRING_MODTEX_BASETILESET`). Picking another tileset makes the lists that tileset's

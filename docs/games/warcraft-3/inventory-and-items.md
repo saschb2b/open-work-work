@@ -359,6 +359,9 @@ that Hero's slots. `inventory <slot>` and `dropitem <slot>` already use the same
 focused-unit lookup, so the displayed inventory and the unit receiving the item
 action stay aligned.
 
+With nothing selected (no focused unit) the whole inventory is covered too, as retail 1.29.2 shows the race
+emblem there; it used to leave the six empty slots bare.
+
 The focused unit authors one of three states:
 
 - no command control: cover the inventory even when the unit has capacity,

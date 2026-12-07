@@ -29,6 +29,7 @@ ButtonSize_Medium=28
 SelectedButtonOverlay=80,0,0,255
 MapSizeDlg_BorderOverlay=100,10,20,30
 MapSizeDlg_CameraBounds=255,200,0,10
+MapSizeDlg_NewTerrain=240,30,190,20
 
 // Lordaeron Summer first, then Northrend, and no Z.
 [TileSets]
@@ -134,6 +135,9 @@ RandomUnitModel=Objects\Test\RandomObject.mdl
 ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-X.blp
 ToolBarIcon_Open=ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp
 ToolBarIcon_Save=ReplaceableTextures\WorldEditUI\Editor-Toolbar-SaveMap.blp
+ToolBarIcon_Cut=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Cut.blp
+ToolBarIcon_Copy=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Copy-X.blp
+ToolBarIcon_Paste=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Paste.blp
 ToolBarIcon_Undo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Undo.blp
 ToolBarIcon_Redo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Redo.blp
 ToolBarIcon_TestMap=ReplaceableTextures\WorldEditUI\Editor-TestMap.blp
@@ -167,3 +171,9 @@ path=WESTRING_OE_CAT_PATHING
 stats=WESTRING_OE_CAT_STATS
 tech=WESTRING_OE_CAT_TECHTREE
 text=WESTRING_OE_CAT_TEXT
+
+// The Sound Editor's music (docs/editor/sound-editor.md): The Frozen Throne's file has a row more.
+[MusicFiles]
+00=Sound\Music\Fixture\Dirge.mp3
+01=Sound\Music\Fixture\March.mp3,1
+02=Sound\Music\Fixture\Hymn.mp3

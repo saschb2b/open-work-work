@@ -306,7 +306,7 @@ def codec_units(m):
 # have level 0, or the level (1 on) for a field with a value per level, and no data pointer, as World Editor writes
 # them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file. last: the base and
 # the modification sets of the second custom one, h001, where a map gives it some (the pathing maps' war3map.w3u).
-def codec_object(m, ext, strings, upgrades=False, last=("hpea", [(0, [])])):
+def codec_object(m, ext, strings, upgrades=False, last=("hpea", [(0, [])]), records=None):
     version = m["obj"]
 
     def mods(entries):
@@ -323,6 +323,9 @@ def codec_object(m, ext, strings, upgrades=False, last=("hpea", [(0, [])])):
             return out + pack("I", len(sets)) + b"".join(pack("I", flag) + mods(s) for flag, s in sets)
         return out + mods(sets[0][1])
 
+    if records:  # the file's changed standard objects and its custom ones, each (base, id, sets)
+        return pack("I", version) + b"".join(pack("I", len(part)) + b"".join(record(*r) for r in part)
+                                             for part in records)
     first = [(0, [("unam", 3, strings[0]), ("uhpm", 0, 500), ("uaen", 1, 1.5)])]
     second = [(0, [("unam", 3, strings[1]), ("ucol", 2, 0.25)])]
     second += [(1, [("unam", 3, "Set 2")])] if version >= 3 else []
@@ -381,6 +384,7 @@ def codec_files(m, name):
         "war3map.wtg": bytes(range(64)),
         "war3map.wct": bytes(range(64, 96)),
         "war3mapMisc.txt": b"[Misc]\r\nGoldMineMaxGold=12500\r\n",
+        "war3mapSkin.txt": b"[FrameDef]\r\nGOLD=TRIGSTR_012\r\n",
     }
     files.update({file: codec_object(m, ext, ("TRIGSTR_012" if file == "war3map.w3q" else "TRIGSTR_010", "Knight"),
                                      file == "war3map.w3q")
@@ -443,8 +447,20 @@ def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
     m, tag = CODEC_MAPS[name], "R" if name == "RoC" else "X"
     files = codec_files(m, "Pathing fixture")
+    del files["war3mapSkin.txt"]  # no game interface of its own: the editor's tests give it one
     guard = [("unam", 3, f"Wache-{tag}"), ("uico", 3, f"ReplaceableTextures\\CommandButtons\\BTNWache-{tag}.blp")]
     files["war3map.w3u"] = codec_object(m, False, ("TRIGSTR_010", "Knight"), last=("hXft", [(0, guard)]))
+    # The Abilities and Buffs/Effects tabs' data (docs/editor/abilities.md), each modification with its level and its
+    # data pointer as World Editor writes them: AXhb's second level costs 33 mana and its first heals 123 (Data A),
+    # the custom A000 of AXhh has five levels and a fifth level's Data A, A001 changes nothing. The Frozen Throne's
+    # map has buffs too: BXhb's tooltip and the custom B000 of it, named.
+    files["war3map.w3a"] = codec_object(m, True, None, records=(
+        [("AXhb", None, [(0, [("amcs", 0, 33, 2, 0), ("Xhb1", 0, 123, 1, 1), ("anam", 3, f"Karten-Heilen-{tag}", 0, 0)])])],
+        [("AXhh", "A000", [(0, [("alev", 0, 5, 0, 0), ("Xhh1", 2, 2.5, 5, 1)])]), ("AXhh", "A001", [(0, [])])]))
+    if "war3map.w3h" in files:
+        files["war3map.w3h"] = codec_object(m, False, None, records=(
+            [("BXhb", None, [(0, [("ftip", 3, f"Karte geheilt-{tag}")])])],
+            [("BXhb", "B000", [(0, [("fnam", 3, f"Karten-Zauber-{tag}")])])]))
     files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(CODEC_MAPS[name]),
                   "war3map.shd": bytes([0x01]) * (cells * cells),
                   "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells),
@@ -539,7 +555,17 @@ def generate_pathtex(directory):
                  "Objects\\Test\\StartLocation", "Objects\\Test\\InvalidObject", "Objects\\Test\\InvalidModel",
                  "Objects\\Test\\RandomObject"):
         files[name + ".mdx"] = mdx_box((-16, -16, 0), (16, 16, 32))
+    # The Sound Editor's sound files (docs/editor/sound-editor.md): half a second and a quarter, in two folders.
+    files["Sound\\Fixture\\Horn.wav"] = fixture_wav(4000)
+    files["Sound\\Fixture\\Deep\\Drum.wav"] = fixture_wav(2000)
     write_files(directory, files)
+
+
+# A WAV of 8-bit mono samples at 8000 a second: a square wave, so the mixer has something to play.
+def fixture_wav(samples):
+    data = bytes(96 if i // 16 % 2 else 160 for i in range(samples))
+    fmt = pack("2H2I2H", 1, 1, 8000, 8000, 1, 8)
+    return b"RIFF" + pack("I", 36 + len(data)) + b"WAVEfmt " + pack("I", len(fmt)) + fmt + b"data" + pack("I", len(data)) + data
 
 
 if __name__ == "__main__":

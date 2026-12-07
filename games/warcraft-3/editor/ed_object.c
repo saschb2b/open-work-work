@@ -5,11 +5,13 @@
  * field's value as the map, the base object or the tables give it, and every change as one CMD_OBJECTS edit of the
  * kind's object file and war3map.wts. ed_object_ui.c draws the window.
  */
-#include "ed_object.h"
+#include "ed_object_limits.h"
 #include "ed_models.h"
 #include <stdlib.h>
+#include "ed_object_newid.h"
 
-#define ED_OBJ_NAME "Name"            /* the metadata field that names an object (unam, inam, bnam, dnam, gnam) */
+#define ED_OBJ_NAME "Name"            /* the metadata field that names an object (unam, inam, bnam, dnam, gnam, anam) */
+#define ED_OBJ_NAMES 2                // fields that can name an object of one kind: a buff's EditorName, else its Bufftip
 #define ED_OBJ_SUFFIX "EditorSuffix"  /* the field shown after the name, as the palettes show it */
 #define ED_OBJ_RACE "race"            /* the field the tree groups a list table's objects by (an upgrade's grac) */
 #define ED_OBJ_EMPTY "_"              /* a table's cell that holds nothing: no suffix, no effect, no class */
@@ -44,13 +46,72 @@ static cstring_t const ed_obj_kind_keys[W3O_KINDS][OK_COUNT] = {
         "WESTRING_MENU_OE_DOOD_DELETE", "WESTRING_MENU_OE_DOOD_COPY", "WESTRING_MENU_OE_DOOD_PASTE",
         "WESTRING_MENU_OE_DOOD_RESETSEL",
     },
+    [W3O_ABILITIES] = {
+        "WESTRING_OE_TYPECAT_ABIL", "WESTRING_AE_STANDARDABILS", "WESTRING_AE_CUSTOMABILS",
+        "WESTRING_AE_CREATECUSTOMABIL", "WESTRING_AE_BASEABIL", "WESTRING_AE_ENTERSTRING", "WESTRING_AE_FIELDNAME",
+        "WESTRING_AE_FIELDVALUE", "WESTRING_AE_DLG_EDITVALUE", "WESTRING_MENU_OE_ABIL_NEW",
+        "WESTRING_MENU_OE_ABIL_DELETE", "WESTRING_MENU_OE_ABIL_COPY", "WESTRING_MENU_OE_ABIL_PASTE",
+        "WESTRING_MENU_OE_ABIL_RESETSEL", "WESTRING_AEVAL_LVL",
+    },
+    [W3O_BUFFS] = {
+        "WESTRING_OE_TYPECAT_BUFF", "WESTRING_FE_STANDARDBUFFS", "WESTRING_FE_CUSTOMBUFFS",
+        "WESTRING_FE_CREATECUSTOMBUFF", "WESTRING_FE_BASEBUFF", "WESTRING_FE_ENTERSTRING", "WESTRING_FE_FIELDNAME",
+        "WESTRING_FE_FIELDVALUE", "WESTRING_FE_DLG_EDITVALUE", "WESTRING_MENU_OE_BUFF_NEW",
+        "WESTRING_MENU_OE_BUFF_DELETE", "WESTRING_MENU_OE_BUFF_COPY", "WESTRING_MENU_OE_BUFF_PASTE",
+        "WESTRING_MENU_OE_BUFF_RESETSEL",
+    },
     [W3O_UPGRADES] = {
         "WESTRING_OE_TYPECAT_UPGR", "WESTRING_GE_STANDARDUPGRS", "WESTRING_GE_CUSTOMUPGRS",
         "WESTRING_GE_CREATECUSTOMUPGR", "WESTRING_GE_BASEUPGR", "WESTRING_GE_ENTERSTRING", "WESTRING_GE_FIELDNAME",
         "WESTRING_GE_FIELDVALUE", "WESTRING_GE_DLG_EDITVALUE", "WESTRING_MENU_OE_UPGR_NEW",
         "WESTRING_MENU_OE_UPGR_DELETE", "WESTRING_MENU_OE_UPGR_COPY", "WESTRING_MENU_OE_UPGR_PASTE",
-        "WESTRING_MENU_OE_UPGR_RESETSEL",
+        "WESTRING_MENU_OE_UPGR_RESETSEL", "WESTRING_GEVAL_LVL",
     },
+};
+
+/* The fields that name an object of a kind, the first with a value: Name, but a buff's EditorName (Blizzard's
+ * "Blizzard (Caster)") and, for one without, its Bufftip. TODO: World Editor 1.29.2's tree names a buff in its code;
+ * EditorName before Bufftip is not compared. */
+static cstring_t const ed_obj_names[W3O_KINDS][ED_OBJ_NAMES] = {
+    [W3O_UNITS] = { ED_OBJ_NAME },
+    [W3O_ITEMS] = { ED_OBJ_NAME },
+    [W3O_DESTS] = { ED_OBJ_NAME },
+    [W3O_DOODADS] = { ED_OBJ_NAME },
+    [W3O_ABILITIES] = { ED_OBJ_NAME },
+    [W3O_BUFFS] = { "EditorName", "Bufftip" },
+    [W3O_UPGRADES] = { ED_OBJ_NAME },
+};
+
+/* The nodes below a race in the tree of a kind whose list table has a sort column (AbilityData.slk's and
+ * AbilityBuffData.slk's: unit, hero or item): an object sits under the node of its row's sort, under the first for any
+ * other; key names the node. TODO: World Editor 1.29.2 builds its tree in its code. Its strings give the abilities
+ * and the buffs an Items node each (WESTRING_AE_ITEMS, WESTRING_FE_ITEMS), which the sort column fits; the Units and
+ * Heroes strings, the order and that it is this column are not compared with it running. */
+typedef struct {
+    cstring_t sort, key;
+} edObjClass_t;
+
+static edObjClass_t const ed_obj_classes[W3O_KINDS][ED_OBJ_CLASSES] = {
+    [W3O_ABILITIES] = {
+        { "unit", "WESTRING_UNITS" },
+        { "hero", "WESTRING_UTYPE_HEROES" },
+        { "item", "WESTRING_AE_ITEMS" },
+    },
+    [W3O_BUFFS] = {
+        { "unit", "WESTRING_UNITS" },
+        { "hero", "WESTRING_UTYPE_HEROES" },
+        { "item", "WESTRING_FE_ITEMS" },
+    },
+};
+
+/* The W3O_USE_* class the metadata picks an ability's fields by: the first whose field (a bool of AbilityData.slk)
+ * its row sets, else a unit's. */
+static struct {
+    cstring_t field;
+    uint8_t use;
+} const ed_obj_uses[] = {
+    { "hero", W3O_USE_HERO },
+    { "item", W3O_USE_ITEM },
 };
 
 /* The strings every tab shares. TODO: WESTRING_NAME labels the new object dialog's name field; World Editor's own
@@ -63,7 +124,6 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
     [OT_TRUE] = "WESTRING_TRUE",
     [OT_FALSE] = "WESTRING_FALSE",
     [OT_DOODVAR] = "WESTRING_OE_TYPECAT_SUFFIX_DOODVAR",
-    [OT_LEVEL] = "WESTRING_GEVAL_LVL",
     [OT_NONE] = "WESTRING_NONE",
     [OT_NAME] = "WESTRING_NAME",
     [OT_RAW] = "WESTRING_MENU_OE_TOGGLERAWDATA",
@@ -79,7 +139,7 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
 edObjects_t edoe;
 
 /* An edit's arguments: the object and field it changes, the text a field takes or a new object's name, the base of a
- * new object, the object a paste copies; id: the new object's id, set by the edit. */
+ * new object, the object a paste copies; id: the new object's id, the dialog's or (0) set by the edit. */
 typedef struct {
     edObj_t const *o;
     w3ObjField_t const *f;
@@ -155,7 +215,14 @@ void Ed_LoadObjEditor(stbIniCache_t const *strings) {
     bool const ok = text && Stb_IniCacheLoadBuffer(&data, text);
     uint32_t n = 0;
     Ed_FreeObjEditor();
-    FOR_LOOP(k, W3O_KINDS) FOR_LOOP(t, OK_COUNT) Ed_Resolve(strings, ed_obj_kind_keys[k][t], edoe.text[k][t]);
+    FOR_LOOP(k, W3O_KINDS) {
+        FOR_LOOP(t, OK_COUNT) {
+            if (ed_obj_kind_keys[k][t]) Ed_Resolve(strings, ed_obj_kind_keys[k][t], edoe.text[k][t]);
+        }
+        FOR_LOOP(c, ED_OBJ_CLASSES) {
+            if (ed_obj_classes[k][c].key) Ed_Resolve(strings, ed_obj_classes[k][c].key, edoe.classes[k][c]);
+        }
+    }
     FOR_LOOP(t, OT_COUNT) Ed_Resolve(strings, ed_obj_keys[t], edoe.shared[t]);
     edoe.enums = (w3ObjEnums_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
     if (!W3_LoadObjEnums(&edoe.enums)) fprintf(stderr, "editor: the Object Editor's fields have no choices\n");
@@ -172,6 +239,7 @@ void Ed_LoadObjEditor(stbIniCache_t const *strings) {
     FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) FOR_EACH_ARRAY(w3ObjChoice_t, c, t->choices)
         if (edoe.choices) Ed_Resolve(strings, c->key, edoe.choices[edoe.num_choices++]);
     Stb_IniCacheFree(&data), free(text);
+    Ed_ObjLimitsLoad();
     edoe.loaded = true;
 }
 
@@ -223,9 +291,10 @@ static bool Ed_ObjValueOf(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const
         return W3_ObjFormat(&v, out, size), true;
     }
     if (!W3_ObjBase(&edoe.data[kind], o->base, f, level, out, size)) return false;
-    char *copy = f->store != OBJ_STRING ? strdup(out) : NULL;
-    if (copy && W3_ObjParse(f->store, copy, &v)) W3_ObjFormat(&v, out, size);
-    free(copy);
+    /* A number's cell that holds no number is none: AbilityData.slk writes "-" for a level's cost an ability does not
+     * have, and the field shows 0. TODO: that World Editor 1.29.2 shows 0 there is not compared. */
+    if (f->store != OBJ_STRING && !W3_ObjParse(f->store, out, &v)) v = (w3ObjValue_t){ f->store };
+    if (f->store != OBJ_STRING) W3_ObjFormat(&v, out, size);
     return true;
 }
 
@@ -297,7 +366,10 @@ bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level) {
  * upgrade effect shows when the object's effect has that value (Ed_ObjEffectOf), which then names it. TODO: that World
  * Editor 1.29.2 hides the others is not compared; its displayName "Effect 1 - %s" has no name to take without one. */
 bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) {
-    return W3_ObjFieldFor(f, o->use) && (!W3_ObjEffectField(&edoe.data[edoe.tab], f) || Ed_ObjEffectOf(edoe.tab, o, f));
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
+    /* An ability's own fields (what its Data A to Data I are) and the fields it alone lacks, by its base. */
+    if (!W3_ObjFieldFor(f, o->use) || !W3_ObjFieldOf(d, f, o->base)) return false;
+    return !W3_ObjEffectField(d, f) || Ed_ObjEffectOf(edoe.tab, o, f);
 }
 
 /* A field of the chosen object as the list names it: its "Category - Name", an effect's value field with the effect's
@@ -313,7 +385,7 @@ void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size) {
     if (e) Ed_Resolve(Ed_Strings(), e->display ? e->display : "", named);
     Ed_ObjFill(label, sizeof(label), e ? edoe.labels[edoe.tab][field] : "%s", e ? named : edoe.labels[edoe.tab][field]);
     if (W3_ObjLeveled(d, f)) {
-        Ed_ObjFill(var, sizeof(var), edoe.shared[OT_LEVEL], num);
+        Ed_ObjFill(var, sizeof(var), edoe.text[edoe.tab][OK_LEVEL], num);
         snprintf(out, size, "%s - %s", var, label);
         return;
     }
@@ -331,10 +403,14 @@ static uint32_t Ed_ObjNameLevel(w3ObjKind_t kind, w3ObjField_t const *f) {
 /* An object's name as the tree and the palettes show it: its Name, a space and its EditorSuffix ("_" is none), each
  * as the map's object data or the tables give it; its id when it has no name, logged. */
 static void Ed_ObjNameOf(w3ObjKind_t kind, edObj_t const *o, char *out, size_t size) {
-    w3ObjField_t const *name = Ed_ObjNamed(kind, ED_OBJ_NAME), *more = Ed_ObjNamed(kind, ED_OBJ_SUFFIX);
+    w3ObjField_t const *more = Ed_ObjNamed(kind, ED_OBJ_SUFFIX);
     char value[W3O_MAX_VALUE], text[ED_MAX_STRING], suffix[ED_MAX_STRING] = "";
-    uint32_t const nl = name ? Ed_ObjNameLevel(kind, name) : 0, ml = more ? Ed_ObjNameLevel(kind, more) : 0;
-    bool const named = name && Ed_ObjValueOf(kind, o, name, nl, value, sizeof(value)) && value[0];
+    uint32_t const ml = more ? Ed_ObjNameLevel(kind, more) : 0;
+    bool named = false;
+    for (uint32_t i = 0; i < ED_OBJ_NAMES && !named; i++) {
+        w3ObjField_t const *name = ed_obj_names[kind][i] ? Ed_ObjNamed(kind, ed_obj_names[kind][i]) : NULL;
+        named = name && Ed_ObjValueOf(kind, o, name, Ed_ObjNameLevel(kind, name), value, sizeof(value)) && value[0];
+    }
     if (named) Ed_ObjText(value, text, sizeof(text));
     else snprintf(text, sizeof(text), "%.4s", (char const *)&o->id),
          fprintf(stderr, "editor: the Object Editor's %.4s has no name\n", text);
@@ -384,22 +460,32 @@ static edObj_t *Ed_ObjPush(uint32_t id, uint32_t base, uint8_t use, uint8_t dept
     return o;
 }
 
-/* The standard objects of a kind no palette lists, the rows of its list table for the open map's edition, each under
- * its race: the choice of the race field's type its row holds (one past the choices for a race the type lacks).
- * TODO: World Editor 1.29.2's upgrade tree is its code's; that it groups by race, in this order, is not compared. */
+/* The standard objects of a kind no palette lists, the rows of its list table for the open map's edition that World
+ * Editor lists (useInEditor), each under its race: the choice of the race field's type its row holds (one past the
+ * choices for a race the type lacks); an ability or a buff then under its class (ed_obj_classes). An ability's
+ * fields are picked by its hero and item columns (ed_obj_uses). TODO: World Editor 1.29.2's upgrade tree is its code's; that it groups by race, in this order, is not
+ * compared. */
 static void Ed_ObjListed(bool tft) {
     w3ObjData_t const *d = &edoe.data[edoe.tab];
     w3ObjField_t const *race = Ed_ObjNamed(edoe.tab, ED_OBJ_RACE);
     uint32_t first = 0, id;
     w3ObjEnum_t const *t = race ? Ed_ObjType(race->type, &first) : NULL;
-    bool x = false;
-    for (uint32_t i = 0; (id = W3_ObjListed(d, i, &x)); i++) {
+    bool x = false, hidden = false;
+    edObjClass_t const *cls = ed_obj_classes[edoe.tab];
+    for (uint32_t i = 0; (id = W3_ObjListed(d, i, &x, &hidden)); i++) {
         char value[W3O_MAX_VALUE] = "";
-        uint8_t at = t ? (uint8_t)ARRAY_COUNT(t->choices) : 0;
-        if (x && !tft) continue;
+        uint8_t at[ED_OBJ_LEVELS] = { t ? (uint8_t)ARRAY_COUNT(t->choices) : 0 };
+        if ((x && !tft) || hidden) continue;
         if (race) W3_ObjBase(d, id, race, 0, value, sizeof(value));
-        FOR_LOOP(c, t ? ARRAY_COUNT(t->choices) : 0) if (!strcmp(t->choices[c].data, value)) at = (uint8_t)c;
-        Ed_ObjPush(id, id, 0, 1, &at);
+        FOR_LOOP(c, t ? ARRAY_COUNT(t->choices) : 0) if (!strcmp(t->choices[c].data, value)) at[0] = (uint8_t)c;
+        cstring_t const sort = W3_ObjSort(d, id);
+        uint8_t use = w3_obj_kinds[edoe.tab].use ? W3O_USE_UNIT : 0;
+        FOR_LOOP(c, ED_OBJ_CLASSES) if (sort && cls[c].sort && !strcasecmp(sort, cls[c].sort)) at[1] = (uint8_t)c;
+        for (uint32_t u = sizeof(ed_obj_uses) / sizeof(*ed_obj_uses); use && u--;) {
+            w3ObjField_t const *f = Ed_ObjNamed(edoe.tab, ed_obj_uses[u].field);
+            if (f && W3_ObjBase(d, id, f, 0, value, sizeof(value)) && atoi(value)) use = ed_obj_uses[u].use;
+        }
+        Ed_ObjPush(id, id, use, cls[0].key ? 2 : 1, at);
     }
 }
 
@@ -433,8 +519,8 @@ void Ed_ObjList(void) {
     objFile_t const *file = ed.doc.open ? Ed_ObjFile(edoe.tab) : NULL;
     uint32_t const keep = edoe.sel >= 0 && edoe.sel < (int32_t)ARRAY_COUNT(edoe.objs) ? edoe.objs[edoe.sel].id : 0;
     uint32_t n = ARRAY_COUNT(edu.objects) + ARRAY_COUNT(edd.objects) + (file ? ARRAY_COUNT(file->custom) : 0);
-    bool tft;
-    for (uint32_t i = 0; W3_ObjListed(&edoe.data[edoe.tab], i, &tft); i++) n++;
+    bool tft, hidden;
+    for (uint32_t i = 0; W3_ObjListed(&edoe.data[edoe.tab], i, &tft, &hidden); i++) n++;
     free(edoe.objs), edoe.objs = n ? malloc(n * sizeof(*edoe.objs)) : NULL, ARRAY_COUNT(edoe.objs) = 0, edoe.sel = -1;
     if (n && !edoe.objs) return (void)fprintf(stderr, "editor: out of memory for the Object Editor's %u objects\n", n);
     if (!ed.doc.open) return;
@@ -463,13 +549,14 @@ uint32_t Ed_ObjKey(edObj_t const *o, uint32_t depth) {
 }
 
 /* A node's name: the root's, a race's, Melee or Campaign, a group's, an item class's, a category's; for a kind with
- * a list table the race field's choice. */
+ * a list table the race field's choice and below it the class's. */
 void Ed_ObjNode(edObj_t const *o, uint32_t depth, char *out, size_t size) {
     uint32_t const at = depth ? o->at[depth - 1] : 0;
     w3ObjField_t const *race = w3_obj_kinds[edoe.tab].list ? Ed_ObjNamed(edoe.tab, ED_OBJ_RACE) : NULL;
     uint32_t first = 0;
     w3ObjEnum_t const *t = race ? Ed_ObjType(race->type, &first) : NULL;
     cstring_t text = !depth ? edoe.text[edoe.tab][o->custom ? OK_CUSTOM : OK_STANDARD]
+                   : w3_obj_kinds[edoe.tab].list && depth > 1 ? edoe.classes[edoe.tab][MIN(at, ED_OBJ_CLASSES - 1)]
                    : w3_obj_kinds[edoe.tab].list ? (t && at < ARRAY_COUNT(t->choices) && first + at < edoe.num_choices
                                                     ? edoe.choices[first + at] : "?")
                    : edoe.tab == W3O_ITEMS ? edu.classes[MIN(at, ED_CLASSES - 1)]
@@ -551,11 +638,18 @@ static void Ed_ObjTake(cstring_t name, w3FileKind_t kind, void *work) {
         Ed_Fail(S_ERROR_SYSTEM, name, "out of memory for a new file"), W3_FreeFile(kind, work);
 }
 
-/* After the object data changed: the models resolve again, the Unit palette lists the custom objects, the tree too. */
-static void Ed_ObjChanged(void) {
-    Ed_ModelsClose();
+/* After the object data changed: the models resolve again, the Unit palette lists the custom objects, the tree too.
+ * f: the one field whose value was set or reset (NULL: anything, an undo or redo, a new or deleted object). Only the
+ * kind's model field changes a model (W3_MapModelRow) and only the name and suffix fields the tree's rows, so any
+ * other field keeps both: measured on Twisted Meadows and a map with 400 custom units (debug build), every edit took
+ * 20 to 37 ms for the list and then one frame of 70 to 127 ms loading the viewport's models again, a hitch at each
+ * value changed (docs/editor/object-edit-cost.md). */
+static void Ed_ObjChanged(w3ObjField_t const *f) {
+    bool named = !f || Ed_ObjNamed(edoe.tab, ED_OBJ_SUFFIX) == f;
+    FOR_LOOP(i, ED_OBJ_NAMES) named |= ed_obj_names[edoe.tab][i] && Ed_ObjNamed(edoe.tab, ed_obj_names[edoe.tab][i]) == f;
+    if (!f || W3_ModelMod(f->id)) Ed_ModelsClose();
     Ed_UnitCustoms();
-    Ed_ObjList();
+    if (named) Ed_ObjList();
 }
 
 /* One edit of the tab's object file and war3map.wts: fn changes copies of them, decoded from their bytes; when the
@@ -589,7 +683,7 @@ static bool Ed_ObjEdit(edObjFn_t fn, edObjOp_t *op) {
     if (work[1]) Ed_ObjTake("war3map.wts", W3F_WTS, work[1]);
     Ed_ObjTake(k->file, k->codec, work[0]);
     Ed_Push(&(edCmd_t){ .kind = CMD_OBJECTS, .rec.objs = c });
-    Ed_ObjChanged();
+    Ed_ObjChanged(op->f);
     return true;
 }
 
@@ -604,7 +698,7 @@ void Ed_ObjApply(struct edObjCmd const *c, bool forward) {
         if (IS_ARRAY_EMPTY(b->bytes) && doc && !i) W3Map_Remove(&ed.doc.map, doc);
         else if (!IS_ARRAY_EMPTY(b->bytes) && (file = Ed_ObjDecode(kind, b))) Ed_ObjTake(name, kind, file);
     }
-    Ed_ObjChanged();
+    Ed_ObjChanged(NULL);
 }
 
 void Ed_ObjFree(struct edObjCmd *c) {
@@ -633,8 +727,12 @@ static bool Ed_ObjOpNew(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
     w3ObjData_t const *d = &edoe.data[edoe.tab];
     objFile_t const *doc = Ed_ObjFile(edoe.tab);
     objRecord_t const *from = op->from && doc ? W3_ObjRecord(doc, op->from) : NULL;
-    w3ObjField_t const *name = Ed_ObjNamed(edoe.tab, ED_OBJ_NAME);
-    if (!(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
+    w3ObjField_t const *name = Ed_ObjNamed(edoe.tab, ed_obj_names[edoe.tab][0]);
+    cstring_t why;
+    /* An id the dialog chose (op->id set) is checked against the file the edit works on; else World Editor's next. */
+    if (op->id && !Ed_ObjNewIdFree(file, op->base, op->id, &why))
+        return Ed_Fail(S_ERROR_SYSTEM, "", "%.4s: %s", (char const *)&op->id, why), false;
+    if (!op->id && !(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
     if (!W3_ObjAdd(file, op->base, op->id, from)) return false;
     objRecord_t *r = W3_ObjRecord(file, op->id);
     FOR_LOOP(i, from ? ARRAY_COUNT(r->sets[0].mods) : 0) {
@@ -667,20 +765,40 @@ static bool Ed_ObjOpDelete(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
  * is no number (logged). TODO: whether World Editor 1.29.2 clamps or refuses a number past a limit is not compared;
  * the editor clamps. */
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text) {
+    return Ed_ObjSet(o, f, level, text, false);
+}
+
+/* A number field's limits as the metadata writes them, lim[0] its minVal and lim[1] its maxVal (an upgrade effect's
+ * value: the effect's own), NULL for one that is empty or no number. False for a text field and for a number without
+ * either. */
+bool Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]) {
+    w3ObjEffect_t const *e = Ed_ObjEffectOf(edoe.tab, o, f);
+    cstring_t const raw[2] = { e ? e->minv : f->minv, e ? e->maxv : f->maxv };
+    FOR_LOOP(i, 2) {
+        char *end = NULL;
+        if (raw[i] && *raw[i]) strtod(raw[i], &end);
+        lim[i] = f->store != OBJ_STRING && end && !*end ? raw[i] : NULL;
+    }
+    return lim[0] || lim[1];
+}
+
+/* Ed_ObjSetField, or with free the unbounded edit World Editor makes with Shift held: the number as typed, past the
+ * limits and below zero. TODO: World Editor 1.29.2 takes a negative real only with its Preferences' "Allow negative
+ * real values in the Object Editor" set; the editor has no Preferences dialog yet, and its unbounded edit takes one. */
+bool Ed_ObjSet(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text, bool free) {
     char num[64];
     w3ObjValue_t v;
-    w3ObjEffect_t const *e = Ed_ObjEffectOf(edoe.tab, o, f);
-    cstring_t const minv = e ? e->minv : f->minv, maxv = e ? e->maxv : f->maxv;
+    cstring_t lim[2];
     edObjOp_t op = { .o = o, .f = f, .level = level, .text = text };
     if (f->store != OBJ_STRING) {
-        char *end;
         if (!W3_ObjParse(f->store, text, &v)) {
             fprintf(stderr, "editor: %.4s takes a number, not %s\n", (char const *)&f->id, text);
             return false;
         }
-        double x = f->store == OBJ_INT ? v.v.i : (double)v.v.f, lim;
-        if (minv && (lim = strtod(minv, &end), *minv && !*end)) x = MAX(x, lim);
-        if (maxv && (lim = strtod(maxv, &end), *maxv && !*end)) x = MIN(x, lim);
+        double x = f->store == OBJ_INT ? v.v.i : (double)v.v.f;
+        Ed_ObjLimits(o, f, lim);
+        if (!free && lim[0]) x = MAX(x, strtod(lim[0], NULL));
+        if (!free && lim[1]) x = MIN(x, strtod(lim[1], NULL));
         if (f->store == OBJ_INT) snprintf(num, sizeof(num), "%d", (int32_t)x);
         else snprintf(num, sizeof(num), "%.9g", x);
         op.text = num;
@@ -699,8 +817,8 @@ static bool Ed_ObjChoose(uint32_t id) {
     return true;
 }
 
-bool Ed_ObjNew(uint32_t base, cstring_t name) {
-    edObjOp_t op = { .base = base, .text = name };
+bool Ed_ObjNew(uint32_t base, cstring_t name, uint32_t id) {
+    edObjOp_t op = { .base = base, .text = name, .id = id };
     return Ed_ObjEdit(Ed_ObjOpNew, &op) && Ed_ObjChoose(op.id);
 }
 

@@ -21,11 +21,12 @@ runtime=build/package/runtime-x86_64
 rm -rf "$tree" "$appdir"
 mkdir -p "$tree/bin" "$tree/lib" "$out"
 cp build/bin/openwarcraft3 "$tree/bin/"
-# Only the modules: build/lib also holds build stamps and the test libraries. The editor module ships from the
-# editor's version 1 (docs/editor.md, decision 4); until then a release shows no Editor button.
+# Only the modules: build/lib also holds build stamps and the test libraries. libeditor is one of them: the editor
+# ships as a preview (docs/editor.md, decision 4), and the launcher shows its Editor button when the module is here.
 for so in build/lib/*.so; do
     [[ $so == *-test.so ]] || cp "$so" "$tree/lib/"
 done
+[[ -f "$tree/lib/libeditor.so" ]] || { echo "package.sh: build/lib/libeditor.so is missing" >&2; exit 1; }
 cp -r build/share "$tree/"
 python3 "$here/bundle_media.py" build/bin/openwarcraft3 "$tree/lib"
 # The executable's ../lib and ../share stay as they are. ustar: the game's own updater unpacks it.

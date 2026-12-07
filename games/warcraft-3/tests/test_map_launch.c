@@ -21,6 +21,8 @@ uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name);
+void G_TestGameplayConstants(cstring_t key, float *decay, cstring_t *skin);
+bool G_TestAbility(uint32_t id, uint32_t at, int32_t *levels, float *data_a, float *cost, uint32_t *code);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 bool G_TestLaunchedRace(uint32_t number, uint32_t *race, uint32_t *shown, bool *random);
 bool G_TestLaunchedColor(uint32_t number, uint32_t *color);
@@ -176,6 +178,20 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
+/* Launch-resized is Launch-direct with 32 tiles more at its left and a left camera margin of 6, as the editor's Map
+ * Size page with Modify Map Bounds resizes it (maptool -props -resize -margins -save at fixture time,
+ * docs/editor/map-size.md): 64 by 32 tiles with its pathing built for them, and the map plays as the original. */
+TEST(process_map_launch, resized_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-resized.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
 /* Launch-scenario is a two-player map given a third, Computer player, one force with allied victory and Footman
  * unavailable to every player as the editor's Scenario dialog gives them (maptool -scenario -player -force
  * -unavailable -save at fixture time, docs/editor/scenario.md), war3map.j's World Editor parts rewritten from
@@ -190,6 +206,28 @@ TEST(process_map_launch, scenario_map_plays_its_new_player_forces_and_techtree) 
     expect_launched_player(0, LAUNCH_USER, false);
     expect_launched_player(1, LAUNCH_USER, false);
     expect_launched_player(2, LAUNCH_COMPUTER, true);
+}
+
+/* Launch-misc is Launch-direct given a decay time and a gold icon of its own as the editor's Gameplay Constants and
+ * Game Interface dialogs give them (maptool -misc -set -save at fixture time with the editor data's metadata,
+ * docs/editor/gameplay-constants.md): the game runs with the map's war3mapMisc.txt value, not the fixture table's,
+ * holds the map's war3mapSkin.txt, and the map plays as the original. */
+TEST(process_map_launch, misc_map_plays_with_its_gameplay_constants_and_interface) {
+    float decay = 0;
+    cstring_t icon = NULL;
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map("Maps/Launch-direct.w3m");
+    T_EQ(sv.state, ss_game);
+    G_TestGameplayConstants("GoldIcon", &decay, &icon);
+    T_ASSERT(decay != 123.5f && !icon);
+
+    SV_Map("Maps/Launch-misc.w3m");
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    G_TestGameplayConstants("GoldIcon", &decay, &icon);
+    T_ASSERT(decay == 123.5f);
+    T_STREQ(icon ? icon : "", "UI\\Test\\Gold.blp");
 }
 
 /* Launch-objects is Launch-direct with object data the editor's Object Editor writes and two units the Unit palette
@@ -222,6 +260,15 @@ TEST(process_map_launch, objects_map_plays_its_custom_units) {
     T_ASSERT(gold == 110);
     T_STREQ(name, "Erste");
     T_ASSERT(G_TestUpgrade(MAKEFOURCC('R', 'h', 'm', 'e'), 2, &levels, &gold, &name) && levels == 3 && gold == 175);
+    /* war3map.w3a: the custom ability A000 of Holy Light has the map's five levels and at the fifth the map's Data A
+     * and mana cost; its second level is AHhb's, which the map changed. */
+    uint32_t const a000 = MAKEFOURCC('A', '0', '0', '0'), ahhb = MAKEFOURCC('A', 'H', 'h', 'b');
+    float heal = 0, mana = 0;
+    uint32_t code = 0;
+    T_ASSERT(G_TestAbility(a000, 5, &levels, &heal, &mana, &code));
+    T_ASSERT(levels == 5 && heal == 777 && mana == 20 && code == ahhb);
+    T_ASSERT(G_TestAbility(a000, 2, &levels, &heal, &mana, &code) && heal == 123);
+    T_ASSERT(G_TestAbility(ahhb, 2, &levels, &heal, &mana, &code) && heal == 123 && levels != 5);
 }
 
 /* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add

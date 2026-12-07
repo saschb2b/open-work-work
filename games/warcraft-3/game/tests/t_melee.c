@@ -133,7 +133,7 @@ TEST(wc3_melee, town_hall_keeps_player_unrevealed_until_lost) {
     T_ASSERT(!jass_rterror_pending(level.vm));
     T_EQ(melee_cripple_dialog(0)->visible_clients, 1u << 0);
     T_EQ(melee_cripple_dialog(1)->visible_clients, 0);
-    T_STREQ(gc->message.text, melee_warning);
+    T_STREQ(gc->message.lines[0].text, melee_warning);
 
     melee_run_ms(MELEE_CRIPPLE_TIMEOUT_MS);
     jass_callbyname(level.vm, "verifyExposed", false);
@@ -143,7 +143,7 @@ TEST(wc3_melee, town_hall_keeps_player_unrevealed_until_lost) {
     T_ASSERT(!(level.exposed[0] & (1u << 0)));
     T_EQ(level.exposed[1], 0);
     /* MeleeGetCrippledRevealedMessage joins prefix + name + postfix; the spaces are inside the FDF quotes. */
-    T_STREQ(game.clients[1].message.text, "Fixture reveals Uther to every enemy.");
+    T_STREQ(game.clients[1].message.lines[0].text, "Fixture reveals Uther to every enemy.");
 
     /* s_build.c publishes EVENT_PLAYER_UNIT_CONSTRUCT_START when a worker places a
      * building; the fixture has no worker, so publish it as placement would. */
@@ -156,7 +156,7 @@ TEST(wc3_melee, town_hall_keeps_player_unrevealed_until_lost) {
     jass_callbyname(level.vm, "verifyRebuilt", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
     T_EQ(level.exposed[0], 0);
-    T_STREQ(gc->message.text, "Fixture: hidden again.");
+    T_STREQ(gc->message.lines[0].text, "Fixture: hidden again.");
 }
 
 /* Blizzard.j names key structures by UnitUI.slk "name": a Keep is a Town Hall

@@ -10,6 +10,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_variation.h"
 #include <stdlib.h>
 
 #define ED_PREVIEW 6.0f   // pixels; half the side of the outline where a click would place the chosen object
@@ -82,28 +83,39 @@ static w3Site_t Ed_Site(edObject_t const *o) {
                        .foot = W3_PathTexture(tables, o->row->id), .version = doo ? doo->version : 0 };
 }
 
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site) {
+    FOR_EACH_ARRAY(edObject_t, o, edd.objects) if (o->row->id == id) return *site = Ed_Site(o), true;
+    return false;
+}
+
 /* The chosen object placed at x, y as one edit: World Editor's defaults, drawn from the palette's generator, and the
  * creation number after the highest war3map.doo holds. TODO: whether World Editor counts on from the highest number
- * or keeps a counter of its own the maps cannot tell; they leave the numbers of deleted objects unused (148 of 187). */
-bool Ed_PlaceAt(float x, float y) {
+ * or keeps a counter of its own the maps cannot tell; they leave the numbers of deleted objects unused (148 of 187).
+ * turn is a script's facing for it (ed_place, radians) over the row's, NULL as a click places. */
+bool Ed_PlaceTurned(float x, float y, float const *turn) {
     edList_t const *list = Ed_List(LAYER_DOODADS);
     if (edd.object < 0 || !list) return false;
-    w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
+    w3Site_t site = Ed_Site(&edd.objects[edd.object]);
+    site.turn = turn;
     dooDoodad_t d = W3_NewPlacement(&site, (float[]){ x, y }, &edd.rng);
+    Ed_VariationApply(site.row, &d);
     dooDoodad_t const *recs = (dooDoodad_t const *)list->recs;
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) d.editorId = MAX(d.editorId, recs[i].editorId + 1);
     return Ed_Place(LAYER_DOODADS, &d);
 }
+
+bool Ed_PlaceAt(float x, float y) { return Ed_PlaceTurned(x, y, NULL); }
 
 /* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
  * off the map. The viewport draws its model there (ed_models.c) and an outline. */
 bool Ed_Placing(dooDoodad_t *d) {
     vec3_t hit;
     if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return false;
+    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
     *d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
+    Ed_VariationApply(site.row, d);
     return true;
 }
 
@@ -127,6 +139,21 @@ static bool Ed_InCategory(edObject_t const *o, edCategory_t const *c) {
     return o->table == c->table && o->row->category && !strcmp(o->row->category, letter);
 }
 
+/* The object of an id chosen, as clicks do it (a script's ed_choose, ed_choose.c): the Layer menu's Doodads, which
+ * puts the terrain brush down (and the Unit palette's object, the caller's to put down: ed_unit.h is above this
+ * file), the category menu on the object's category, the click on its name. False, and nothing changed, when the open
+ * map's palette does not list the id (another tileset's, The Frozen Throne's in a Reign of Chaos map) or no category
+ * shows it. */
+bool Ed_DoodadChoose(uint32_t id) {
+    FOR_EACH_ARRAY(uint32_t, i, edd.listed) FOR_LOOP(c, edd.objects[*i].row->id == id ? edd.num_cats : 0) {
+        if (!Ed_InCategory(&edd.objects[*i], &edd.cats[c])) continue;
+        edd.palette = PALETTE_DOODADS, ed.brush.tool = -1;
+        edd.cat = c, edd.object = (int32_t)*i, ed.sel.index = -1;
+        return true;
+    }
+    return false;
+}
+
 /* The Doodad palette in the palette window's place, at least min_w wide and as wide as the longest name: the category
  * as a drop-down of [DoodadCategories] and [DestructibleCategories] with their icons, under it the open map's objects
  * of that category by name. A click on an object chooses it, on the chosen one (or Escape) puts it down; while one is
@@ -146,7 +173,7 @@ void Ed_DoodadPalette(float min_w) {
     float const inner = edd.width + 2 * (s->group_padding.x + s->group_border) + s->scrollbar_size.x +
                         2 * nk->style.selectable.padding.x;
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
-    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y;
+    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight();
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
@@ -171,6 +198,7 @@ void Ed_DoodadPalette(float min_w) {
             }
             nk_group_end(nk);
         }
+        Ed_VariationRows(edd.object >= 0 ? edd.objects[edd.object].row : NULL);
     }
     nk_end(nk);
 }

@@ -190,15 +190,13 @@ forward, never silence a warning with a flag.
 - **`dev` moving is not an event.** An open pull request is not brought up to date, re-tested or re-reviewed
   because something else merged, and nobody tells working agents that `dev` moved. A branch meets current `dev`
   once, when it merges.
-- **Merging.** When CI is green, the agent that opened the pull request merges it:
-  `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Before that, once:
-  `git fetch origin dev`, then merge `origin/dev` into the branch (never rebase) only if GitHub reports a conflict
-  (`gh pr view N --json mergeable`) or `dev` has since changed a file the branch changes
-  (`git diff --name-only HEAD...origin/dev` against `git diff --name-only origin/dev...HEAD`); push and let CI run
-  on the result. Otherwise merge as it is, however far `dev` has moved. Do not merge onto a red `dev` unless the
-  pull request is its fix; if `dev`'s own CI run goes red after your merge, fix forward at once. Several PRs:
-  merge in dependency order, one at a time ([how](docs/pull-requests.md#merging)). `tools/pr_merge.py N` makes
-  these checks and the merge in one step, and says what is missing: use it instead of typing them.
+- **Merging.** Right after opening the pull request, arm it: `tools/pr_merge.py --arm N` turns on GitHub's
+  auto-merge (a merge commit, never squash), and GitHub merges it once every CI job of its head commit has passed,
+  which `dev`'s ruleset requires. Nobody waits to press merge, and a pull request is never left green and unarmed.
+  One still being worked on is opened as a draft (`gh pr create --draft`, `gh pr ready N` when done).
+  On a conflict, merge `origin/dev` into the branch once (never rebase) and push; it stays armed. A pull request
+  held for a "Decision for the owner" is armed once the owner answers. If `dev`'s own CI run goes red after your
+  merge, fix forward at once ([how](docs/pull-requests.md#merging)).
 - **Releases** follow the release skill: `python3 tools/changelog.py release X.Y.Z` folds `changelog.d/` into
   `CHANGELOG.md` as `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
   `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Linux and Windows
@@ -220,9 +218,14 @@ forward, never silence a warning with a flag.
   requests**, with releases fast-forwarding `main`. The executable keeps its name `openwarcraft3` for now.
 - 2026-12-02: Open Work Work gets **its own map editor** ([docs/editor.md](docs/editor.md)), started from **one
   launcher** that grows out of the first-run setup and shows at every start with Play and Editor side by side;
-  updates live in the launcher only; the editor is a module (`libeditor`) built with **Nuklear**.
-- 2026-12-06: **The editor ships in release 0.3.0**, not held until its version 1: `libeditor` goes into the installer
-  and the AppImage, and the launcher's Editor button shows for everyone.
+  updates live in the launcher only; the editor is a module (`libeditor`) built with **Nuklear** and ships from
+  its version 1.
+- 2026-12-06: The editor **ships as a preview**: releases carry `libeditor`, and the launcher shows it as a small
+  Editor pill beside Change Folder while Play keeps its place ([docs/editor.md](docs/editor.md), decision 4).
+- 2026-12-06: The launcher follows **Blizzard's launcher design** (its own title bar and window controls, the game's
+  art column, a blue Play with attached settings, pills, plain cards), with no Blizzard logo or name
+  ([docs/first-run-setup.md](docs/first-run-setup.md#how-it-looks)). It is a program of its own: Play and Editor
+  start the game and the editor as separate processes and windows, and the launcher stays open.
 - 2026-12-03: The editor **reimplements World Editor 1.29.2 from its own data**, as the engine does the game: windows
   from `WorldEditLayout.txt`, texts from `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object
   Editor fields from the `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`; no geometry or UI text

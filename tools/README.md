@@ -25,10 +25,13 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data.
   - `melee [map ...]`: `maptool -melee` over the same maps; prints the ones whose melee flag World Editor's rule does
     not predict.
+  - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
+    `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
 - `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
-- `pr_merge.py`: `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
+- `pr_merge.py`: `pr_merge.py --arm N` turns on auto-merge for pull request N (GitHub merges it once the CI jobs
+  that `dev`'s ruleset requires pass); `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
   request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and
   passed, `dev` not red, no open question to the owner in the description; `--check N` only reports.
   `make test-pr-merge`.
@@ -332,9 +335,11 @@ or a table cannot be read. See [the editor's models](../docs/editor/models.md).
 the playable area and camera bounds follow the camera margins, and how many of its ten texts are `war3map.wts`
 references, literal, empty or unresolved. `-set FIELD=TEXT` (`name`, `players`, `desc`, `author`, `loadTitle`,
 `loadSub`, `loadText`, `prolTitle`, `prolSub`, `prolText`) and `-margins L,R,B,T` change them as the editor's Map
-Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` this way). It exits 0
-only when the bounds follow the margins and every reference resolves. See
-[the editor's Map Properties](../docs/editor/map-properties.md).
+Properties dialog does, `-resize L,R,B,T` adds tiles at the map's sides (negative: takes them) with every file
+after it as the dialog's Modify Map Bounds does (`w3_resize.c`; `-data` gives the tables the added pathing and shadows
+are built from), and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` and `Maps/Launch-resized.w3m`
+this way). It exits 0 only when the bounds follow the margins and every reference resolves. See
+[the editor's Map Properties](../docs/editor/map-properties.md) and [map size](../docs/editor/map-size.md).
 
 `-regions` checks every region of a map's `war3map.w3r` against what World Editor 1.29.2 gives a new one
 (`games/warcraft-3/common/w3_regions.c`): edges on the 32-unit grid, at least a step wide and high, the colour's end
@@ -382,6 +387,23 @@ map with a unit, a region and a camera added). See [the generated script](../doc
 archives' `UI\TriggerData.txt`) and exits 0 when `war3map.w3i`'s melee flag says the same; `-v` prints the flags, the
 game data set and `war3map.wtg`'s size. See [melee maps](../docs/editor/melee.md).
 
+`-imports` lists `war3map.imp`'s entries with their archive paths, whether the archive holds each file and how many
+of the map's files name it (`games/warcraft-3/common/w3_imports.c`). `-set file=DISKFILE` imports that file below
+`war3mapImported\` as the editor's Import Manager does (`-set path=PATH`: under that path, written whole), `-set
+sound=1` makes its sound in `war3map.w3s` as the Sound Editor's Use As Sound, `-set region=N` gives region N that
+sound, and `-save` writes the map (test-assets makes `Maps/Launch-sound.w3m` and `.w3x` this way, then `-jassgen
+-save`). It exits 0 when every listed file is in the archive and every `-set` worked. See
+[the Import Manager](../docs/editor/import-manager.md) and [the Sound Editor](../docs/editor/sound-editor.md). The
+usage text of every mode is `tools/maptool_usage.inc`.
+
+`-misc` reads a map's `war3mapMisc.txt` and `war3mapSkin.txt` with the `-data` archives' `Units\MiscMetaData.slk`
+and `UI\SkinMetaData.slk` (`games/warcraft-3/common/w3_misc.c`): the keys, the ones no field names or whose value its
+field does not take (`-v` names them), the `war3map.wts` references, and the keys the editor's text edit does not
+find again; it exits 0 when there is none of the last and every reference resolves. `-set SECTION.KEY=VALUE` sets a
+key as the Gameplay Constants and Game Interface dialogs do, `-set SECTION.KEY` takes it out, `-save` writes the map
+(test-assets makes `Maps/Launch-misc.w3m` this way). See
+[Gameplay Constants and Game Interface](../docs/editor/gameplay-constants.md).
+
 `-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
 `-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a
 force's flags (adding forces up to it), `-team N,I` puts a player in a force and `-unavailable ID` takes a unit from
@@ -412,6 +434,7 @@ build/bin/maptool -scenario "<file.w3m>" [-mpq "<archive.mpq>"] [-data "<War3.mp
 build/bin/maptool -newmap "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
 build/bin/maptool -newmap -data "<War3.mpq>" [-data "<War3Local.mpq>"]... -save "<out.w3m|out.w3x>"
 build/bin/maptool -melee "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -imports "<file.w3m>" [-set file=Horn.wav] [-set sound=1] [-set region=0] [-save "<out.w3m>"]
 tools/oww.py roundtrip            # every map of your .wc3data install
 tools/oww.py melee                # the melee rule against every one of them
 ```
