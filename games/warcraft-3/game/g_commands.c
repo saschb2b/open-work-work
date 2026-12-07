@@ -2472,6 +2472,11 @@ CLIENTCOMMAND(MenuOptionsVideo) {
     UI_ShowGameMenuOptionsVideo(clent);
 }
 
+CLIENTCOMMAND(MenuOptionsGraphics) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuOptionsGraphics(clent);
+}
+
 CLIENTCOMMAND(MenuOptionsSound) {
     (void)argc; (void)argv;
     UI_ShowGameMenuOptionsSound(clent);
@@ -3589,6 +3594,7 @@ clientCommand_t clientCommands[] = {
     { "menu", CMD_Menu },
     { "wc3_menu_options", CMD_MenuOptions },
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
+    { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "menu_endgame", CMD_MenuEndGame },
     { "menu_restart", CMD_MenuRestart },

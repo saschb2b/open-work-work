@@ -261,10 +261,14 @@ void UI_ShowMainMenu(edict_t *ent);
 typedef enum {
     MENU_OPTIONS_CATEGORIES,
     MENU_OPTIONS_VIDEO,
+    MENU_OPTIONS_GRAPHICS,
     MENU_OPTIONS_SOUND,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
+void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_video.c: Video and Graphics pages */
+frameDef_t *UI_GameMenuGraphicsPanel(EscMenuOptionsPanel_t *options);
 void UI_ShowGameMenuOptionsVideo(edict_t *ent);
+void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);
 void UI_ShowGameMenuEndGame(edict_t *ent);
 void UI_ShowGameMenuConfirmExit(edict_t *ent);

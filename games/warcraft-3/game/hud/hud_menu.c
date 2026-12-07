@@ -223,40 +223,6 @@ static bool MenuAnySaveExists(void) {
     return false;
 }
 
-/* Video page: Shadows is its one live preference. The rows are r_unit_shadows' values (the renderer's
- * shadowMode_t): retail's popup offers OFF and ON, where ON is the classic look and Real-time is the extra.
- * The client opens the popup and stores the chosen row (cl_window.c); the other controls stay visible but
- * disabled, with their menus hidden so nothing can open them. */
-static cstring_t const options_shadow_rows[] = { "OFF", "Classic", "Real-time" };
-
-static void MenuConfigureVideoPage(void) {
-    frameDef_t *const disabled[] = {
-        hud.options.GammaSlider,
-        hud.options.EscOptionsParticlesMenu,
-        hud.options.EscOptionsLightsMenu,
-        hud.options.EscOptionsOcclusionMenu,
-    };
-    frameDef_t *const closed[] = {
-        hud.options.EscOptionsParticlesPopupMenuMenu,
-        hud.options.EscOptionsLightsPopupMenuMenu,
-        hud.options.EscOptionsOcclusionPopupMenuMenu,
-    };
-    frameDef_t *const popup = hud.options.EscOptionsShadowsMenu;
-    frameDef_t *const menu = hud.options.EscOptionsShadowsPopupMenuMenu;
-    uint32_t const rows = sizeof(options_shadow_rows) / sizeof(*options_shadow_rows);
-    FOR_LOOP(i, sizeof(disabled) / sizeof(*disabled)) {
-        UI_SetEnabled(disabled[i], false);
-        if (disabled[i] && disabled[i]->Type == FT_POPUPMENU) UI_PlacePopupParts(disabled[i], 0.0f);
-    }
-    FOR_LOOP(i, sizeof(closed) / sizeof(*closed)) UI_SetHidden(closed[i], true);
-    if (!popup || !menu) return;
-    UI_MenuClearItems(menu);
-    FOR_LOOP(i, rows) UI_MenuAddItem(menu, UI_GetString(options_shadow_rows[i]), (int32_t)i);
-    UI_SetHidden(menu, false);
-    UI_PlacePopupParts(popup, (float)rows * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
-    UI_SetOnClick(popup, UI_WINDOW_CVAR_POPUP_PREFIX "r_unit_shadows");
-}
-
 static void MenuConfigureMainSaveLoad(void) {
     bool available = MenuSavePanelReady() && G_IsSinglePlayer();
 
@@ -367,7 +333,7 @@ void UI_LoadHudMenu(void) {
         UI_SetOnClick(hud.options.OptionsCancelButton,
                       UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "menu");
 
-        /* Sound and Video are the in-game Options pages with client-owned
+        /* Video, Graphics (hud_menu_video.c) and Sound are the in-game Options pages with client-owned
          * behavior. Keep unsupported pages and controls visible but disabled
          * rather than pretending they change anything. */
         UI_SetEnabled(hud.options.GameplayButton, false);
@@ -382,7 +348,7 @@ void UI_LoadHudMenu(void) {
         UI_SetEnabled(hud.options.SubtitlesCheckBox, false);
         UI_SetEnabled(hud.options.EnviroCheckBox, false);
         UI_SetEnabled(hud.options.PositionalCheckBox, false);
-        MenuConfigureVideoPage();
+        UI_ConfigureGameMenuVideo(&hud.options);
 
         /* DDX-style rows: each control names the client cvar it edits; the client applies it live and
          * Cancel restores the previous values. */
@@ -585,6 +551,7 @@ void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_
     UI_SetHidden(options->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(options->GameplayPanel, true);
     UI_SetHidden(options->VideoPanel, page != MENU_OPTIONS_VIDEO);
+    UI_SetHidden(UI_GameMenuGraphicsPanel(options), page != MENU_OPTIONS_GRAPHICS);
     UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
     UI_SetHidden(options->NetworkPanel, true);
 }
@@ -650,6 +617,10 @@ void UI_ShowGameMenuOptions(edict_t *ent) {
 
 void UI_ShowGameMenuOptionsVideo(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_VIDEO);
+}
+
+void UI_ShowGameMenuOptionsGraphics(edict_t *ent) {
+    MenuWriteOptions(ent, MENU_OPTIONS_GRAPHICS);
 }
 
 void UI_ShowGameMenuOptionsSound(edict_t *ent) {
