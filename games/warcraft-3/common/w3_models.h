@@ -70,6 +70,9 @@ w3ModelRow_t const *W3_ModelRow(w3ModelTables_t const *t, bool units, uint32_t i
  * TODO: the other fields object data can change (variations, scale, team colour, tint) stay the row's. */
 w3ModelRow_t const *W3_MapModelRow(w3ModelTables_t const *t, w3MapObjects_t const *objs, bool units, uint32_t id,
                                    w3ModelTable_t *table, cstring_t *file);
+/* Whether an object data field is one W3_MapModelRow reads (dfil, bfil, umdl, ifil): a change of any other leaves
+ * every placement's model as it is. */
+bool W3_ModelMod(uint32_t field);
 /* A table's model file as a path: .mdx added where it has no extension. */
 void W3_ModelFile(cstring_t authored, string_t out, size_t size);
 /* A doodad's or destructable's model: file when it is a path, else dir\file\file, its extension dropped; then the
