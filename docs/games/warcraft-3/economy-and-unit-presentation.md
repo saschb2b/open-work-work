@@ -483,6 +483,15 @@ icon has no click command and does not synthesize resource costs, remaining dura
 therefore renders the standard Warcraft tooltip only in the same layer that owns the hovered status icon. Timed-bar statuses remain
 excluded from this icon path, so they do not gain a duplicate hover target.
 
+The damage and armor tooltips end with an Upgrade line, `COLON_UPGRADE` and `UPGRADE_TOOLTIP` (`"%s - Level %d"`,
+`InfoPanelStrings.fdf`), filled with the same upgrade and the player's researched level. An upgrade's `Name` holds one
+name per level (`HumanUpgradeStrings.txt` `[Rhar]`: `Iron Plating,Steel Plating,Mithril Plating`). The line takes the
+first one at every level (`InfoPanelUpgradeName`, `hud_infopanel.c`), because that is what the one example in the data
+shows: the FDF comments `UPGRADE_TOOLTIP` with `"Iron Weapons - Level 2"`, a first-level name with level 2. A Footman
+reads "Upgrade: Iron Plating - Level 0" until plating is researched. The line used to print the whole list. The owner
+chose this reading (2026-12-07); a retail capture of the tooltip at level 2 would confirm it.
+`wc3_upgrade_tooltip_name.*` (`t_upgrade_tooltip_name.c`) covers both tooltips and a quoted first name with a comma.
+
 Upgrade-level text is the small `InfoPanelIconLevel` overlay attached to the bottom-right of a damage/armor icon. It is not a buff
 slot. Resolve the selected unit's `UnitBalance.upgrades` rawcodes through `UpgradeData.slk` and show the player's researched level only
 for the matching `melee`/`ranged`/`artillery` weapon class or `armor` class. Hero attribute presentation does not inherit an unrelated
