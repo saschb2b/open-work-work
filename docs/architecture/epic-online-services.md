@@ -123,11 +123,9 @@ it. A missing secret, an unreadable mirror or a checksum mismatch fails the job.
 None of this exists for this fork yet; upstream OpenRealm's product and mirror
 are its own. Each step needs the owner's Epic or GitHub account.
 
-1. Sign in at the [Epic Developer Portal](https://dev.epicgames.com/portal),
-   create an organization and accept the EOS Services Agreement (EOS is free).
-   Read its redistribution terms, the "Epic Materials" disclaimer it requires in
-   end-user terms, and its credential rules: the agreement page needs a sign-in
-   and was not reviewed for this fork.
+1. Sign in at the [Epic Developer Portal](https://dev.epicgames.com/portal)
+   and accept the EOS Developer Agreement (EOS is free). The organization
+   `saschb2b` exists and had no product on 2026-12-07.
 2. Settle the FFmpeg question in [Licensing of an EOS release](#licensing-of-an-eos-release)
    before the first EOS release.
 3. Create a product, "Open Work Work". Product Settings, SDK Download &
@@ -182,18 +180,33 @@ are its own. Each step needs the owner's Epic or GitHub account.
 
 ### Licensing of an EOS release
 
-- The game's MIT license allows shipping Epic's proprietary runtime beside it.
-  Epic's `ThirdPartySoftwareNotice.txt` ships in `licenses/EOS/`.
-- **Open question for the owner:** the releases bundle the distribution's
-  FFmpeg, which is built with `--enable-gpl` (on Ubuntu `avcodec_license()`
-  returns "GPL version 2 or later"; MSYS2's FFmpeg package is configured with
-  `--enable-gpl` too). One distributed executable that links both GPL FFmpeg
-  and the proprietary EOS SDK conflicts with the GPL. Ways out: an LGPL-only
-  FFmpeg for releases (built without `--enable-gpl`; the game needs only
-  decoders), `FFMPEG=0` in EOS releases (music then plays through minimp3,
-  movies do not), or legal advice.
-- The Epic Materials disclaimer the agreement requires in end-user terms has
-  no place yet: the project has no end-user terms.
+From the [EOS Developer Agreement](https://onlineservices.epicgames.com/services/terms/agreements)
+(last updated 15 February 2024; the page needs an Epic sign-in), read on
+2026-12-07:
+
+- **3.1(c):** the SDK's distributable runtime may ship only in object code, as
+  an inseparable part of the game, to end users "subject to an end user license
+  agreement" that explicitly disclaims all representations, warranties,
+  conditions and liabilities related to the Epic Materials. The project has no
+  such end-user license yet; an EOS release needs one (its text is the owner's).
+- **4.1(c):** the SDK may not be combined or distributed with code under a
+  license that would require any part of the SDK to be governed by other terms.
+  The game's MIT license does not; GPL code does.
+- **3.3.2:** credentials may be shared only with Licensed EOS Developers. The
+  player client secret in a shipped `eos.cfg` is readable by anyone, so its
+  client policy must stay harmless when known
+  ([Credentials and open source](#credentials-and-open-source)).
+- **6.3.1, 6.5:** keep Epic's notices; the third-party terms are in the SDK's
+  `ThirdPartyNotices` folder. `ThirdPartySoftwareNotice.txt` ships in
+  `licenses/EOS/`.
+
+**Open question for the owner, blocking the first EOS release:** the releases
+bundle the distribution's FFmpeg, which is built with `--enable-gpl` (on Ubuntu
+`avcodec_license()` returns "GPL version 2 or later"; MSYS2's FFmpeg package is
+configured with `--enable-gpl` too). One executable linking GPL FFmpeg and the
+EOS SDK breaks both the GPL and section 4.1(c). Ways out: an LGPL-only FFmpeg
+for releases (built without `--enable-gpl`; the game needs only decoders), or
+`FFMPEG=0` in EOS releases (music then plays through minimp3, movies do not).
 
 ### How the inputs are checked
 
