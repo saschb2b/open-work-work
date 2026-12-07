@@ -134,9 +134,22 @@ shadow splats (`sd_shadow_splat`, `wc3_shadow_splat`) read it; UI and unshaded l
   flicker when the camera pans. Models get relief everywhere; terrain only where `u_surface` (`surfaceKind_t`, set
   per layer in `R_DrawTerrainSegment`) says cliff, since on ground tiles the taps would read the neighbouring atlas
   tile at cell edges.
-- **Water** (`enh_water`, `u_surface` water). The lit water texture, a Fresnel share of the sky (fog colour or the
-  cool ambient, whichever is brighter; 6 % straight down, about 7 % from the game camera) and a narrow sun glint on
-  the normal rippled by the water texture's own relief. Alpha and the tileset tint stay authored.
+- **Water** (`enh_water`, `BZ_ENHANCED_WATER_GLSL`, `u_surface` water), stylised to read at the RTS camera. A
+  physical version (Fresnel toward the fog colour, a mirror-angle glint) measured only 6 % darker than Classic on
+  Plunder Isle: from 56° down the Fresnel share is ~7 %, the fog is close to the water's colour, and the day/night sun
+  above and behind the camera is never at the mirror angle. Now:
+  - depth from `v_color.a`, the Water.slk depth tint's alpha (0 at the dry rim): shallows lighter, greener toward the
+    tint's brightest channel and clearer; deep water darker, more saturated and more opaque;
+  - a sky from light 0 (cool ambient plus half the sun, as bright as the light, so night stays dark and black-fog
+    maps reflect too), mirrored linearly more as a ripple tilts away: 0.27 on flat water at the game camera;
+  - sparkle on the frame's painted highlights, 30 to 55 % above the frame's mean luma read from its smallest mip
+    (`ENH_WATER_MEAN_BIAS`), so it moves with the animated frames wherever the sun stands;
+  - a foam band along the rim, lit like a white surface. `enh_water` returns the blend alpha too.
+
+  Tuned on Lordaeron's frames; other tilesets' frames may want `ENH_WATER_SPARKLE_LOW`/`HIGH`. A frame without mips
+  has mean == texel, so sparkle and foam flecks vanish while reflection and depth stay. To see it in the game:
+  `+set sv_cheats 1` and a `com_cmdfile` with `cmd give unit hgry -3800 -1500`, `camera move -3700 -1900`,
+  `screenshot` on `Maps/(2)PlunderIsle.w3m`.
 - **Particles** (`enh_particle_light`, `BZ_ENHANCED_PARTICLE_GLSL`). Batches drawn blended, opaque or alpha-keyed
   (smoke, dust, blood, debris) are lit: ambient plus a share of the sun that grows with the sun behind the puff and
   shrinks in its opaque core, never brighter than the texture. Additive and modulated batches (fire, magic) glow as

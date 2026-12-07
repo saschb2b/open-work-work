@@ -331,6 +331,7 @@ const shader_desc_t sd_default = {
     .FragmentBody =
         BZ_ENHANCED_FOG_GLSL
         BZ_ENHANCED_LIGHT_GLSL
+        BZ_ENHANCED_WATER_GLSL
         BZ_SURFACES_GLSL
         /* The fixed light without an environment light: toward the shadow map's light, which the varying v_lightDir
          * once carried from the vertex stage; it depends on uniforms only, and Enhanced needed the varying slot. */
@@ -352,7 +353,8 @@ const shader_desc_t sd_default = {
         "}\n"
         "#endif\n"
         "vec4 frag() {\n"
-        "  vec4 col = texture(u_texture, v_texcoord) * v_color * u_baseColor;\n"
+        "  vec4 texel = texture(u_texture, v_texcoord);\n"
+        "  vec4 col = texel * v_color * u_baseColor;\n"
         "  if (u_lightMode == LIGHTING_ENHANCED && u_lightCount > 0) {\n"
         "    vec3 n = normalize(v_normal), view = normalize(v_worldPos - u_eye), toSun, sunColor;\n"
         "    float shadow = get_shadow();\n"
@@ -362,9 +364,13 @@ const shader_desc_t sd_default = {
         "    float height = enh_height(texture(u_texture, v_texcoord, ENH_RELIEF_BIAS));\n"
         "    vec3 bump = enh_relief(n, v_worldPos, height, relief);\n"
         "    vec3 light = enh_lighting(bump, v_worldPos, shadow);\n"
-        "    col.rgb = u_surface == SURFACE_WATER\n"
-        "      ? enh_water(col.rgb, bump, view, toSun, sunColor, enh_sky(u_fogColor), light, shadow)\n"
-        "      : enh_material(col.rgb, n, view, toSun, sunColor, light, shadow);\n"
+        "    if (u_surface == SURFACE_WATER) {\n"
+        /* v_color.a is the Water.slk depth tint's alpha: 0 at the dry rim, rising with depth. */
+        "      float mean = enh_height(texture(u_texture, v_texcoord, ENH_WATER_MEAN_BIAS));\n"
+        "      col = enh_water(col, texel, mean, v_color.a, n, bump, view, toSun, sunColor, light, shadow);\n"
+        "    } else {\n"
+        "      col.rgb = enh_material(col.rgb, n, view, toSun, sunColor, light, shadow);\n"
+        "    }\n"
         "  } else {\n"
         "    col.rgb *= get_lighting();\n"
         "  }\n"
