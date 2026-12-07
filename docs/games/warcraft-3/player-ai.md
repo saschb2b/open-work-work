@@ -338,6 +338,13 @@ the callback is retained as VM-owned bot policy rather than eagerly called durin
 Hero gains a level, the callback is evaluated synchronously once per crossed level with `GetHeroId()` and
 `GetHeroLevelAI()` set for that Hero/level; its returned ability rawcode enters ordinary `G_HeroLearnSkill` validation.
 
+Which heroes a melee computer trains is `common.ai`'s `PickMeleeHero`: it draws among four heroes per race when
+`VersionCompatible(VERSION_FROZEN_THRONE)` and among the first three otherwise, so the Blood Mage, Shadow Hunter,
+Warden and Crypt Lord appear only in The Frozen Throne. The edition also sets the melee start in `Blizzard.j`
+(`VersionGet() == VERSION_REIGN_OF_CHAOS`: 750 gold and 200 lumber against 500 and 150, the random hero roll, the
+twinked-hero limit). The natives answer from `fs_expansion`
+([the JASS contracts](custom-map-script-contracts.md#jass), `wc3_version.*`).
+
 TFT melee initialization adds `Amic` to each starting town hall and marks it permanent before race AI starts.
 `UnitAddAbility` and `UnitRemoveAbility` therefore maintain per-unit runtime additions and suppressions over immutable
 `UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes.

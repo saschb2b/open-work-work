@@ -2379,20 +2379,24 @@ uint32_t ShowUbersplat(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, 
 uint32_t SetUbersplatRender(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->render = jass_checkboolean(j, 2); return 0; }
 uint32_t SetUbersplatRenderAlways(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->render_always = jass_checkboolean(j, 2); return 0; }
 
+/* The edition being played as common.j's version payload (VERSION_REIGN_OF_CHAOS = 0, VERSION_FROZEN_THRONE = 1):
+ * fs_expansion, which -roc, -tft and the launcher set and the map's data set already follows. The three natives
+ * answered 0 whatever was played, so The Frozen Throne's melee AI never picked a fourth hero (common.ai) and
+ * Blizzard.j's `VersionGet() == VERSION_REIGN_OF_CHAOS` could not tell the editions apart. */
+static uint32_t G_JassVersion(void) { return atoi(gi.CvarString("fs_expansion", "0")) != 0; }
 uint32_t VersionGet(jass_t *j) {
     API_ALLOC(uint32_t, version);
-    *version = 0;
+    *version = G_JassVersion();
     return 1;
 }
-/* Version enums are typed handles from ConvertVersion, not integer arguments. */
+/* Version enums are typed handles from ConvertVersion, not integer arguments. A version at or below the one being
+ * played is compatible. No retail script calls VersionSupported; with War3x's archives hidden in Reign of Chaos the
+ * versions this run can play are the same set, so it answers alike. */
 uint32_t VersionCompatible(jass_t *j) {
     uint32_t *version = jass_checkhandle(j, 1, "version");
-    return jass_pushboolean(j, version && *version == 0);
+    return jass_pushboolean(j, version && *version <= G_JassVersion());
 }
-uint32_t VersionSupported(jass_t *j) {
-    uint32_t *version = jass_checkhandle(j, 1, "version");
-    return jass_pushboolean(j, version && *version == 0);
-}
+uint32_t VersionSupported(jass_t *j) { return VersionCompatible(j); }
 uint32_t ReloadGameCachesFromDisk(jass_t *j) {
     (void)j;
     return jass_pushboolean(j, true);
