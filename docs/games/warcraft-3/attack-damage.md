@@ -41,7 +41,7 @@ Attack 1/2 profile. The transformed unit's own `Missileart`, `Missilespeed`,
 and launch offset select projectile appearance, speed, and origin rather than
 hardcoded Demon Hunter asset names; stock Demon Hunter missile art resolves to
 `Abilities\Weapons\DemonHunterMissile\DemonHunterMissile.mdx`. Secondary
-victims must be enemies and have a matching splash target flag. The primary
+victims are those the weapon's [splash target list](#splash-target-lists) admits. The primary
 victim uses the normal attack-hit pipeline exactly once; if it is excluded from
 the splash enumeration it still takes one ordinary primary hit. Artillery keeps
 its existing fixed-point policy, and only artillery supports Attack Ground.
@@ -51,6 +51,40 @@ and uses straight-line 3D motion: authored `MissileHoming=false` and visual
 variants (bounce, line) remain separate work.
 
 `T_Damage()` ignores targets whose life is already zero, and `unit_die()` is a one-shot transition once `SVF_DEADMONSTER` is set. This matters for simultaneous or near-simultaneous missile impacts: only the first lethal hit may publish WC3 death events, so map-authored death/loot triggers cannot run twice for the same corpse.
+
+### Splash target lists
+
+`UnitWeapons.slk` `splashTargs1`/`splashTargs2` (object data `ua1p`/`ua2p`) say who a weapon's splash reaches. The
+cell is target-list text like `targsN`, not a number, and it differs from `targsN` on most splash weapons:
+
+| Unit | `targsN` | `splashTargsN` | Result |
+|---|---|---|---|
+| Mortar Team, Demolisher, Meat Wagon (`hmtm`, `ocat`, `umtw`) | `ground,debris,tree,wall,item,ward` | `ground,structure,debris,tree,wall` | cannot aim at a building, but the shell hurts the one beside the impact |
+| Cannon Tower (`hctw`) | same | `ground,structure,debris,tree,wall,notself` | as above |
+| Chimaera attack 2 (`echm`) | `ground,item,ward,structure,debris` | `ground,debris` | aims at buildings, splash hurts only ground units |
+| Frost Wyrm (`ufro`) | `ground,structure,debris,item,ward` | `ground,air,structure,debris,enemy` | the ground attack's splash reaches air units, enemies only |
+| Red Dragon (`nrwm`) | `ground,structure,debris,item,ward` | `ground,structure,debris` | names no side: its own units beside the target burn too |
+
+`NormalizeWeaponTargetMasks` (`g_metadata.c`) parses the text into `UnitWeapon_t.areaTargets`: unit types as the
+common.j `WC3_TARGET_FLAG_*` bits, the sides (`enemy`, `neutral`, `friend`, `allies`, `player`) as `WC3_SPLASH_FLAG_*`
+above them. The projectile carries that mask in `artillery_t.area_targets`, and `artillery_splash_target_allowed`
+(`s_attack.c`) is the one filter of both the artillery and the missile-splash ring and of the Impaling Bolt line:
+
+- A victim needs a type the list names. A list with a side token needs one of its sides to fit; a list naming no side
+  reaches every side, the attacker's own included (the siege weapons, the Chimaera, the dragons). Sides are the
+  spell rule's (`S_SpellIsEnemy`, `S_SpellIsFriend`, a `kPlayerTypeNeutral` owner). Destructables have no side.
+- The unit the attack was aimed at needs only a type from `targsN` or the list, whatever its side: a Mortar Team may
+  attack a ward, which its splash list leaves out.
+- The attacker never takes its own splash, so `notself` adds nothing. Whether retail lets a list without `notself`
+  hurt the attacker (a Doom Guard `nbal` splashing at melee distance has `ground,structure,debris,air`) is not
+  established; Warsmash's `CUnitAttackMissileSplash` excludes the source outright.
+- A weapon with rings and no list (`_`: only the Hydra `nehy` among stock rows, and profiles built in code) keeps the
+  earlier rule: its own `targsN` types, and enemies only around a homing missile. What retail does there is not
+  established either.
+
+Until this was parsed the column was read as an integer, every stock row came out 0 and fell into that last rule.
+Tests that set `.areaTargets` numerically could not show it; `t_splash_targs.c` parses stock-shaped rows. To read
+the retail column: `build/bin/mpqtool -data "<Warcraft III folder>" cat 'Units\UnitWeapons.slk'`.
 
 ### Defend projectile reaction
 

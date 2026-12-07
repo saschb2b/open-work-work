@@ -3062,7 +3062,8 @@ TEST(wc3_combat, missile_splash_attack_order_selects_ranged_windup) {
  * uses custom profile values rather than stock Edmm data, so the same route
  * also works for custom units and other Missile Splash attacks. */
 TEST(wc3_combat, missile_splash_launches_homing_projectile_and_snapshots_damage_bands) {
-    UnitWeapons_t weapons = { .attacksEnabled = 1, .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND } };
+    /* Edmm's splashTargs1 names enemy; the side is the list's now, no longer a rule of every homing splash. */
+    UnitWeapons_t weapons = { .attacksEnabled = 1, .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND | WC3_SPLASH_FLAG_ENEMY } };
     edict_t *attacker, *target, *bystander, *ally, *missile = NULL;
 
     setup_test_world(); reset_entities();
@@ -3110,7 +3111,7 @@ TEST(wc3_combat, missile_splash_launches_homing_projectile_and_snapshots_damage_
     T_NOT_NULL(G_GetArtillery(missile));
     if (!G_GetArtillery(missile)) return;
     T_EQ(G_GetArtillery(missile)->attack_type, ATK_CHAOS);
-    T_EQ(G_GetArtillery(missile)->area_targets, WC3_TARGET_FLAG_GROUND);
+    T_EQ(G_GetArtillery(missile)->area_targets, WC3_TARGET_FLAG_GROUND | WC3_SPLASH_FLAG_ENEMY);
     T_FEQ(G_GetArtillery(missile)->area_medium, 100.0f, 0.001f);
     T_FEQ(target->health.value, 500.0f, 0.001f); /* no damage at launch */
 
@@ -5445,7 +5446,7 @@ TEST(wc3_combat, negative_natural_regeneration_from_full_health_is_lethal) {
 TEST(wc3_combat, destroyer_orb_launch_applies_authored_splash_on_plain_missile_weapon) {
     static UnitAbilities_t abilities = { .abilList = "Afak" };
     static UnitWeapons_t weapons = { .attacksEnabled = 1,
-        .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND } };
+        .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND | WC3_SPLASH_FLAG_ENEMY } }; /* ubsp's list names enemy */
     static char const slk[] =
         "ID;PWXL;N;EBB;Y2;X11\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"

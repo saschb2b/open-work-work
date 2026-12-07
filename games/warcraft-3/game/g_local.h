@@ -344,6 +344,19 @@ enum {
     WC3_TARGET_FLAG_BRIDGE     = 1024u,
 };
 
+/* The sides a weapon's splash list (UnitWeapons splashTargsN, ua1p/ua2p) names, kept above the common.j bits in
+ * UnitWeapon_t.areaTargets and artillery_t.area_targets. Parsed in g_metadata.c, read by the splash filter in
+ * s_attack.c. A list naming no side reaches every side. `notself` has no bit: the attacker never takes its own
+ * splash. */
+enum {
+    WC3_SPLASH_FLAG_ENEMY   = 1u << 16,
+    WC3_SPLASH_FLAG_NEUTRAL = 1u << 17,
+    WC3_SPLASH_FLAG_FRIEND  = 1u << 18, /* own and allied units */
+    WC3_SPLASH_FLAG_ALLIES  = 1u << 19, /* allied players' units, not the attacker's own */
+    WC3_SPLASH_FLAG_PLAYER  = 1u << 20, /* the attacker's owner's units */
+    WC3_SPLASH_FLAG_SIDES   = 31u << 16, /* every side bit above */
+};
+
 /* Physics movement mode selecting missile, ground or other simulation integration. */
 typedef enum {
     MOVETYPE_NONE,            // never moves
