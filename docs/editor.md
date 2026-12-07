@@ -216,6 +216,7 @@ at the same place conflict.
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |
 | [Map size](editor/map-size.md) | Modify Map Bounds: the map resized with every file after it, what World Editor's data and the retail maps say about it; `maptool -props -resize` |
+| [Random Groups and Item Tables](editor/random-groups.md) | The Advanced menu's two dialogs over `war3map.w3i`'s random unit tables and item tables: groups, positions, sets, the object chooser, what is not built |
 | [Start locations nobody placed](editor/start-locations.md) | A new map's player 1 and each player the Scenario dialog turns on get a start location on a spot of its own |
 | [Gameplay Constants and Game Interface](editor/gameplay-constants.md) | The Advanced menu's two dialogs over `war3mapMisc.txt` and `war3mapSkin.txt`: the metadata's fields, standard values, what retail maps hold; `maptool -misc` |
 | [M4: Scenario](editor/scenario.md) | The Scenario dialog's players, forces, techtree, abilities, upgrades and ally priorities; `war3map.j`'s World Editor parts rewritten on OK |
