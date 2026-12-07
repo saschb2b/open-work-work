@@ -1574,6 +1574,7 @@ void CL_Init(void) {
         .version = BZ_VERSION,
         .PlaySound = S_PlaySound,
         .PlaySoundByName = S_PlaySoundByName,
+        .AudioDevice = S_DeviceName,
         .PlayMusic = CL_MusicPlayMenu,
         .StopMusic = CL_MusicStopMenu,
         .PlayMovie = CL_PlayMovie,

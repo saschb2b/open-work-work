@@ -6,13 +6,13 @@
  */
 #include "client.h"
 
-/* The mixer's bus volumes from their cvars; s_sound unchecked silences the effects bus as retail's checkbox did. */
+/* The mixer's bus volumes from their cvars. A slider at zero is retail's unchecked Sound or Music box. */
 static void CL_SoundMix(soundMix_t *mix) {
     bool const away = !Cvar_Integer("s_background", 1) && !SDL_GetKeyboardFocus();
     *mix = (soundMix_t){
         .master = away ? 0 : Cvar_Value("s_mastervolume", 1),
         .bus = {
-            [S_BUS_EFFECTS] = Cvar_Integer("s_sound", 1) ? Cvar_Value("s_volume", 1) : 0,
+            [S_BUS_EFFECTS] = Cvar_Value("s_volume", 1),
             [S_BUS_VOICE] = Cvar_Value("s_voicevolume", 1),
             [S_BUS_AMBIENT] = Cvar_Value("s_ambientvolume", 1),
             [S_BUS_INTERFACE] = Cvar_Value("s_uivolume", 1),

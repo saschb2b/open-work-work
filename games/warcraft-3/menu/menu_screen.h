@@ -59,6 +59,7 @@ void OptionsMenu_ShowGameplay(void);
 void OptionsMenu_ShowVideo(void);
 void OptionsMenu_ShowSound(void);
 void OptionsMenu_ShowGraphics(void);
+void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_sound.c) */
 void OptionsMenu_ShowKeys(void);
 void OptionsMenu_Apply(void);
 

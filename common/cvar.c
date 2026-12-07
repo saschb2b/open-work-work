@@ -703,7 +703,6 @@ void Cvar_Init(void) {
     Cvar_GetD("r_fxaa",           "0",                 CVAR_ARCHIVE | CVAR_UI, "FXAA on the 3D view: 0=off, 1=on");
     Cvar_GetD("r_gamma",          "1",                 CVAR_ARCHIVE | CVAR_UI,
               "display gamma over the whole frame: 1=unchanged, above 1 brighter, below darker");
-    Cvar_GetD("s_sound",          "1",                 CVAR_ARCHIVE | CVAR_UI, "enable game sound effects");
     Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");
     Cvar_GetD("s_responses",      "1",                 CVAR_ARCHIVE | CVAR_UI, "play unit responses (spoken replies)");
     Cvar_GetD("s_mastervolume",   "1",                 CVAR_ARCHIVE | CVAR_UI, "volume of everything heard: 0.0..1.0");

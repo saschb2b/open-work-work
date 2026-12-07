@@ -15,28 +15,26 @@
 #define OPTIONS_COPY "Graphics" // frame-name prefix; the Graphics page's copies of retail frames are Graphics<name>
 
 /* VideoPanel's popup rows from the top; row N of a page goes into slot N. */
-static cstring_t const opt_slots[] = {
+cstring_t const opt_slots[OPT_SLOTS] = {
     "ModelDetail", "AnimQuality", "TextureQuality", "Particles", "Lights", "Shadows", "Occlusion",
 };
-
-#define OPT_SLOTS (sizeof(opt_slots) / sizeof(*opt_slots))
 
 _Static_assert(VIDEO_ROW_COUNT <= OPT_SLOTS, "the Video page has seven popup rows");
 _Static_assert(GRAPHICS_ROW_COUNT <= OPT_SLOTS, "the Graphics page has seven rows");
 
-/* Graphics<name> in place: the copy's name for a retail frame name. */
-static void OptionsGfx_Prefix(char *name, size_t size) {
-    size_t const len = strlen(name);
-    if (len + sizeof(OPTIONS_COPY) > size) {
-        mi.Printf("Options: %s is too long for the Graphics page's copy\n", name);
+/* <prefix><name> in place: a copy's name for a retail frame name. */
+static void OptionsGfx_Prefix(char *name, size_t size, cstring_t prefix) {
+    size_t const len = strlen(name), plen = strlen(prefix);
+    if (len + plen >= size) {
+        mi.Printf("Options: %s is too long for the %s page's copy\n", name, prefix);
         return;
     }
-    memmove(name + sizeof(OPTIONS_COPY) - 1, name, len + 1);
-    memcpy(name, OPTIONS_COPY, sizeof(OPTIONS_COPY) - 1);
+    memmove(name + plen, name, len + 1);
+    memcpy(name, prefix, plen);
 }
 
-/* A row's frame, <prefix><slot><part>: the retail frame for Video ("" prefix), its copy for Graphics. */
-static frameDef_t *OptionsGfx_Find(frameDef_t *root, cstring_t prefix, cstring_t slot, cstring_t part) {
+/* A row's frame, <prefix><slot><part>: the retail frame for Video ("" prefix), its copy for Graphics and Sound. */
+frameDef_t *OptionsGfx_Find(frameDef_t *root, cstring_t prefix, cstring_t slot, cstring_t part) {
     char name[sizeof(((frameDef_t *)0)->Name)];
     snprintf(name, sizeof(name), "%s%s%s", prefix, slot, part);
     return root ? UI_FindChildFrame(root, name) : NULL;
@@ -61,10 +59,10 @@ static void OptionsGfx_FillRows(frameDef_t *root, cstring_t prefix, optionsRow_t
     }
 }
 
-/* Every named retail frame of the copy becomes Graphics<name>: UI_FindFrame and UI_FindChildFrame answer with the
+/* Every named retail frame of the copy becomes <prefix><name>: UI_FindFrame and UI_FindChildFrame answer with the
  * first frame of a name, and the map browser and the generated bindings look the Video page's frames up by name.
  * A popup names its menu, so that reference follows. Children named after templates keep their names. */
-static void OptionsGfx_Rename(frameDef_t *panel) {
+static void OptionsGfx_Rename(frameDef_t *panel, cstring_t prefix) {
     static cstring_t const named[] = {
         "VideoOptionsTitle", "GammaLabel", "GammaDarkLabel", "GammaSlider", "GammaNotch", "GammaNotchLabel",
         "GammaBrightLabel", "Resolution",
@@ -75,8 +73,9 @@ static void OptionsGfx_Rename(frameDef_t *panel) {
         FOR_LOOP(j, sizeof(parts) / sizeof(*parts)) {
             frameDef_t *frame = OptionsGfx_Find(panel, "", i < nnamed ? named[i] : opt_slots[i - nnamed], parts[j]);
             if (!frame) continue;
-            OptionsGfx_Prefix(frame->Name, sizeof(frame->Name));
-            if (frame->Type == FT_POPUPMENU) OptionsGfx_Prefix(frame->Popup.MenuFrame, sizeof(frame->Popup.MenuFrame));
+            OptionsGfx_Prefix(frame->Name, sizeof(frame->Name), prefix);
+            if (frame->Type == FT_POPUPMENU)
+                OptionsGfx_Prefix(frame->Popup.MenuFrame, sizeof(frame->Popup.MenuFrame), prefix);
         }
     }
 }
@@ -121,28 +120,40 @@ static frameDef_t *OptionsGfx_BuildTab(OptionsMenu_t const *m) {
     return tab;
 }
 
-/* The Graphics tab and page, made once per load of the options FDF: a copy found by name means this load has them. */
-static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m) {
+/* A copy of VideoPanel under parent, named <prefix>Panel, its retail frames renamed <prefix><name> and its Gamma and
+ * Display rows hidden: the rows a page built from the Video page's popups starts with. */
+frameDef_t *OptionsGfx_CopyVideoPanel(OptionsMenu_t const *m, cstring_t prefix, frameDef_t *parent) {
     static cstring_t const unused[] = {
         "GammaLabel", "GammaDarkLabel", "GammaSlider", "GammaNotch", "GammaBrightLabel", "ResolutionLabel",
         "ResolutionBackdrop",
     };
+    frameDef_t *panel = m->VideoPanel ? UI_CloneFrameTree(m->VideoPanel, parent) : NULL;
+    if (!panel) {
+        mi.Printf("Options: no VideoPanel to make the %s page from\n", prefix);
+        return NULL;
+    }
+    snprintf(panel->Name, sizeof(panel->Name), "%sPanel", prefix);
+    OptionsGfx_Rename(panel, prefix);
+    FOR_LOOP(i, sizeof(unused) / sizeof(*unused)) {
+        frameDef_t *frame = OptionsGfx_Find(panel, prefix, unused[i], "");
+        if (frame) UI_SetHidden(frame, true);
+    }
+    return panel;
+}
+
+/* The Graphics tab and page, made once per load of the options FDF: a copy found by name means this load has them. */
+static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m) {
     frameDef_t *panel = UI_FindFrame("GraphicsPanel"), *title;
 
     if (panel) return panel;
     if (!m->VideoPanel || !m->SoundBackdrop || !m->VideoBackdrop ||
-        !(panel = UI_CloneFrameTree(m->VideoPanel, (frameDef_t *)m->VideoPanel->Parent)) || !OptionsGfx_BuildTab(m)) {
+        !(panel = OptionsGfx_CopyVideoPanel(m, OPTIONS_COPY, (frameDef_t *)m->VideoPanel->Parent)) ||
+        !OptionsGfx_BuildTab(m)) {
         mi.Printf("Options: no VideoPanel and SoundBackdrop to make the Graphics page from\n");
         return NULL;
     }
-    snprintf(panel->Name, sizeof(panel->Name), "GraphicsPanel");
-    OptionsGfx_Rename(panel);
     OptionsGfx_PlaceRows(panel);
     if ((title = OptionsGfx_Find(panel, OPTIONS_COPY, "VideoOptionsTitle", ""))) UI_SetText(title, "Graphics Options");
-    FOR_LOOP(i, sizeof(unused) / sizeof(*unused)) {
-        frameDef_t *frame = OptionsGfx_Find(panel, OPTIONS_COPY, unused[i], "");
-        if (frame) UI_SetHidden(frame, true);
-    }
     return panel;
 }
 
