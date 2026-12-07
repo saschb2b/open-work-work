@@ -455,14 +455,12 @@ void G_CreepGuardConstructionStarted(edict_t *building) {
     }
 }
 
-/* A Monster Lure is an explicit point placement that draws nearby neutral
- * hostile camps into combat with the summoned ward. Keep ordinary script and
- * queued orders authoritative, as with camp assistance. */
-void G_CreepGuardLurePlaced(edict_t *lure) {
-    float radius;
-    if (!lure || !lure->inuse || M_IsDead(lure)) return;
-    radius = creep_guard_misc("CreepLureRadius", 600.0f);
-    if (radius <= 0.0f) return;
+/* A Monster Lure ward that has gone off draws the idle Neutral Hostile guards within `radius` of it into combat
+ * with the ward. The radius is the ability's Area (1750 in the stock AImo row), passed by the ability; it used to
+ * be read from [Misc] CreepLureRadius, a key no Warcraft III archive has, so it was always the 600 fallback. Keep
+ * ordinary script and queued orders authoritative, as with camp assistance. */
+void G_CreepGuardLure(edict_t *lure, float radius) {
+    if (!lure || !lure->inuse || M_IsDead(lure) || radius <= 0.0f) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *creep = g_edicts + i;
         if (!creep->inuse || !creep->orders || !creep->orders->creep_guard_enabled ||
@@ -472,7 +470,6 @@ void G_CreepGuardLurePlaced(edict_t *lure) {
             !creep->currentmove ||
             (creep->currentmove->think != ai_stand && !G_UnitIsSleeping(creep)) ||
             !unit_has_attack(creep) ||
-            Vector2_distance(&creep->orders->creep_guard_origin, &lure->s.origin2) > radius ||
             Vector2_distance(&creep->s.origin2, &lure->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, lure) || !S_AttackCanTarget(creep, lure) ||
             S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
@@ -483,6 +480,14 @@ void G_CreepGuardLurePlaced(edict_t *lure) {
             creep->currentmove->proc == CAbilityAttack)
             G_CreepGuardAutoCombat(creep);
     }
+}
+
+/* True while the unit's attack target is a living Monster Lure ward. The ward is what drew the creep out of its
+ * camp, from up to the ability's Area away, so the camp leash must not undo the pull while the ward stands. */
+static bool creep_guard_lured(edict_t const *unit) {
+    edict_t const *lure = unit->goalentity;
+    ability_t const *made = lure && lure->inuse && !M_IsDead(lure) ? S_AbilityItem(lure->summon_ability).ability : NULL;
+    return made && made->proc == CAbilityMonsterLure;
 }
 
 void G_CreepGuardExplicitOrder(edict_t *unit) {
@@ -640,6 +645,12 @@ void G_CreepGuardTick(edict_t *unit) {
     if (unit->currentmove->proc != CAbilityAttack) return;
     now = level.time;
     if (distance <= game.constants.guardDistance) {
+        unit->orders->creep_guard_outside_ms = 0;
+        return;
+    }
+    /* A lured creep is past MaxGuardDistance before it reaches the ward and nothing hits it on the way: both
+     * leashes below sent it straight home. They wait while the ward is its target. */
+    if (creep_guard_lured(unit)) {
         unit->orders->creep_guard_outside_ms = 0;
         return;
     }
