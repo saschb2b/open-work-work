@@ -724,6 +724,11 @@ static void SetCasterRankTooltip(frameDef_t *icon, UnitProfile_t const *profile,
     icon->Ubertip = body;
 }
 
+/* The damage and armor tooltips' Upgrade line names the upgrade by the first of its per-level Names at every level, as
+ * InfoPanelStrings.fdf's only example of UPGRADE_TOOLTIP shows ("Iron Weapons - Level 2"). It printed the whole list:
+ * "Iron Plating,Steel Plating,Mithril Plating - Level 0". */
+static cstring_t InfoPanelUpgradeName(uint32_t id) { return id ? G_StringForLevel(G_ObjectName(id), 1) : NULL; }
+
 static float InfoPanelThreshold(cstring_t key, float fallback) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "InfoPanel", key);
     return value && *value ? (float)atof(value) : fallback;
@@ -881,7 +886,7 @@ static void SetArmorTooltip(frameDef_t *icon, edict_t *ent, uint32_t armor_type,
     gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
     uint32_t const upgrade_level = upgrade && owner && owner->ps.number == ent->s.player
         ? G_GetPlayerTechResearchedLevel(owner, upgrade) : 0;
-    cstring_t const upgrade_name = upgrade ? G_ObjectName(upgrade) : NULL;
+    cstring_t const upgrade_name = InfoPanelUpgradeName(upgrade);
 
     if (!icon) return;
     if (!ent || !ent->unit_state) {
@@ -989,7 +994,7 @@ static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
     gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
     uint32_t const upgrade_level = upgrade && owner && owner->ps.number == ent->s.player
         ? G_GetPlayerTechResearchedLevel(owner, upgrade) : 0;
-    cstring_t const upgrade_name = upgrade ? G_ObjectName(upgrade) : NULL;
+    cstring_t const upgrade_name = InfoPanelUpgradeName(upgrade);
 
     if (!icon) return;
     if (!ent || !ent->unit_state) {
