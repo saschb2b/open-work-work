@@ -62,7 +62,7 @@
 #define REGION_EVENT_HANDLE_ID_BASE 0x20000000u
 #define MAX_INVENTORY 6
 #define MAX_ITEM_ABILITIES 4 // abilities; UnitMetaData.slk iabi maxVal: World Editor 1.29.2 lists at most 4 per item
-#define ITEM_PICKUP_RANGE 150.0f /* world units; classic contextual-pickup reach */
+#define ITEM_PICKUP_RANGE 150.0f // world units; MiscGame.txt 1.29.2's PickupItemRange; pickup reach when the data has no key
 #ifdef WC3_DEBUG_TIMERDIALOG
 #define WC3_TIMERDIALOG_LOG(...) fprintf(stderr, "WC3_TIMERDIALOG " __VA_ARGS__)
 #else
@@ -84,7 +84,12 @@ typedef struct {
     uint32_t size;
 } wc3MapGameDataPrefixParams_t;
 
-#define ITEM_DROP_RANGE 150.0f   /* world units; point-drop reach before the carrier must move */
+#define ITEM_DROP_RANGE 100.0f // world units; MiscGame.txt 1.29.2's DropItemRange (was a guessed 150); point-drop reach when the data has no key
+#define ITEM_GIVE_RANGE 150.0f // world units; MiscGame.txt 1.29.2's GiveItemRange; unit handoff reach, radii aside, when the data has no key
+#define ITEM_PAWN_RANGE 300.0f // world units; MiscGame.txt 1.29.2's PawnItemRange; shop sale reach, radii aside, when the data has no key
+
+/* The reaches of MiscGame.txt's "Hero Inventory Items" block; indexes g_items.c's key table, read by G_ItemReach. */
+typedef enum { ITEM_REACH_DROP, ITEM_REACH_GIVE, ITEM_REACH_PICKUP, ITEM_REACH_PAWN, ITEM_REACH_COUNT } itemReach_t;
 #define MAX_SHOP_STOCK 24 // entries; exceeds Blizzard.j's default 11 item slots; bounds persisted shop merchandise
 #define MAX_CARGO 8
 #define MAX_HERO_ABILITIES 5 // Three standard skills, ultimate, and the Hero Attribute Bonus ability.
@@ -342,6 +347,19 @@ enum {
     WC3_TARGET_FLAG_DEBRIS     = 256u,
     WC3_TARGET_FLAG_DECORATION = 512u,
     WC3_TARGET_FLAG_BRIDGE     = 1024u,
+};
+
+/* The sides a weapon's splash list (UnitWeapons splashTargsN, ua1p/ua2p) names, kept above the common.j bits in
+ * UnitWeapon_t.areaTargets and artillery_t.area_targets. Parsed in g_metadata.c, read by the splash filter in
+ * s_attack.c. A list naming no side reaches every side. `notself` has no bit: the attacker never takes its own
+ * splash. */
+enum {
+    WC3_SPLASH_FLAG_ENEMY   = 1u << 16,
+    WC3_SPLASH_FLAG_NEUTRAL = 1u << 17,
+    WC3_SPLASH_FLAG_FRIEND  = 1u << 18, /* own and allied units */
+    WC3_SPLASH_FLAG_ALLIES  = 1u << 19, /* allied players' units, not the attacker's own */
+    WC3_SPLASH_FLAG_PLAYER  = 1u << 20, /* the attacker's owner's units */
+    WC3_SPLASH_FLAG_SIDES   = 31u << 16, /* every side bit above */
 };
 
 /* Physics movement mode selecting missile, ground or other simulation integration. */
@@ -744,7 +762,6 @@ typedef struct {
     int32_t gold_rate;
     int32_t lumber_rate;
     uint32_t quest_until;
-    UICANVASCLASS canvas; /* class the console chrome was last authored for */
 } resourceBarCache_t;
 
 /* Game-authored HUD vitals: no world position or fog state crosses this channel.
@@ -805,9 +822,6 @@ struct client_s {
     mapPlayer_t const *mapplayer;
     uint32_t ping;
     bool no_control, no_ui;
-    /* Presentation class the client's window settled on (ui_canvas command); gates widescreen console
-     * chrome. Runtime state: the client reports it again before begin. */
-    UICANVASCLASS canvas;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
     uint32_t modal_flags;
@@ -889,6 +903,14 @@ typedef enum {
     CREEP_GUARD_COMBAT,
     CREEP_GUARD_RETURNING
 } creepGuardPhase_t;
+
+/* What a neutral building sold, for G_CreepGuardSale (g_ai.c): each kind has its own creep aggro range in
+ * Units\MiscGame.txt. g_stock.c reports item and unit sales; the engine has no ability sale yet. */
+typedef enum {
+    CREEP_SALE_ITEM,
+    CREEP_SALE_UNIT,
+    CREEP_SALE_ABILITY
+} creepSale_t;
 
 /* Independent policies consumed by ability command and cast dispatch. */
 #define AB_PASSIVE      (1u << 0)  // bit 0; passive command policy; used in ability flags
@@ -1953,9 +1975,10 @@ typedef struct artillery_s {
     component_t component;
     uint32_t attack_type, area_targets, targets_allowed;
     float area_full, area_medium, area_small, factor_medium, factor_small;
-    /* Snapshotted Aline follow-through (not Attack Ground). A zero distance
-     * disables piercing even if player technology later changes in flight. */
-    float spill_distance, spill_radius;
+    /* Snapshotted line-weapon follow-through (aline, mline; not Attack Ground). A zero distance
+     * disables piercing even if player technology later changes in flight. damage_loss is the
+     * share of the damage each unit pierced takes off for the next (UnitWeapons damageLossN). */
+    float spill_distance, spill_radius, damage_loss;
     vec2_t line_origin;
     bool tree_attack_allowed;
 } artillery_t;
@@ -2039,6 +2062,11 @@ typedef struct {
     int32_t gold, lumber;
     float progress;
 } revival_t;
+
+/* How a dead Hero comes back: queued at an Altar, priced and restored by Misc's Revive* keys, or bought at once at a
+ * Tavern (Aawa), by its Awaken* keys. Owned by Train's revival helper (s_train.c); read by G_ReviveHeroAs, the
+ * Hero's command button (hud_unit.c) and Awaken (s_awaken.c). Indexes their key tables. */
+typedef enum { HERO_RETURN_REVIVE, HERO_RETURN_AWAKEN, HERO_RETURN_COUNT } heroReturn_t;
 
 /* Hidden sacrifice-result queue record retaining the consumed worker for cancellation.
  * The queue item is the hidden result unit, so generic unit AI stays Pit-free. */
@@ -2467,6 +2495,9 @@ typedef struct edictData_s {
     DestructableData_t const *DestructableData;
 } entityData_t;
 
+/* unitState_t.weaps_on while a renw research holds, so a researched mask of 0 (no attacks) is not "not researched". */
+#define WC3_WEAPS_ON_SET 4u // bit; the one above weapsOn's two attack bits; marks weaps_on as a research override
+
 /* Unit combat, progression and ability state; effects and waypoints do not reserve these fixed buffers.
  * Retained after first use so status incarnation IDs and callback slot addresses remain stable. */
 typedef struct {
@@ -2475,6 +2506,7 @@ typedef struct {
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
+    uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */
@@ -2544,6 +2576,7 @@ typedef enum {
     UNIT_FLAG_VERTEX_COLOR_SET = 1u << 10, /* runtime vertex tint has a value */
     UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET = 1u << 11, /* vertex tint was explicitly overridden */
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
+    UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -2695,7 +2728,8 @@ struct game_locals {
     struct {
         float attackHalfAngle;
         float maxCollisionRadius;
-        float maxUnitSpeed;
+        /* The limits unit_effective_speed holds a speed to: a unit's, and a building type's (an uprooted Ancient). */
+        float minUnitSpeed, maxUnitSpeed, minBldgSpeed, maxBldgSpeed;
         float decayTime;
         float boneDecayTime;
         float dissipateTime;
@@ -2733,6 +2767,8 @@ struct game_locals {
         bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
         bool magicImmuneResist;       /* Misc.MagicImmunesResistDamage: damage-type masks pick what immunity blocks */
         bool defendDeflection; /* Misc.DefendDeflection: permits Defend/Elune projectile returns */
+        float missChance; /* Misc.ChanceToMiss, 0..1: a ranged hit on a target on higher ground misses this often */
+        float missFactor; /* Misc.MissDamageReduction, 0..1: the share of its damage a missed area attack still deals */
         bool combatConstantsLoaded;
         int32_t foodCeiling;
         uint32_t upkeepUsageCount;
@@ -2938,6 +2974,16 @@ typedef struct {
     bool build_accepted;
 } botExpansion_t;
 
+/* One AI town of a player (bot_t.towns; g_bot.c and the town natives of api_ai.h). Its index is the town id of
+ * common.ai and never changes. A town is the place a hall stood on first and outlives that hall: the site keeps its
+ * mine, its units and its build centre, so the script can ask for a hall there again. Not saved, as no bot state is:
+ * a loaded game lists the standing halls afresh. */
+typedef struct {
+    vec2_t origin; /* the hall's position, as last seen standing */
+    edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
+    uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+} botTown_t;
+
 /* AI policy switches queried by acquisition, economy and captain decisions. */
 typedef enum {
     BOT_TARGET_HEROES    = 1 << 0,
@@ -2978,6 +3024,7 @@ typedef struct {
     ARRAY(botCommand_t, commands);
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
+    ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3317,6 +3364,7 @@ void G_BotSetAllianceTarget(player_t *, edict_t *);
 edict_t *G_BotGetAllianceTarget(player_t *);
 edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
+bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3377,6 +3425,8 @@ void G_BotSetStagePoint(player_t *, float, float);
 void G_BotShiftTownSpot(player_t *, float, float);
 bool G_BotSuicideUnits(player_t *, int32_t, uint32_t, int32_t);
 bool G_BotSuicidePlayer(player_t *, uint32_t, bool);
+bool G_BotSuicidePlayerUnits(player_t *, uint32_t, bool);
+bool G_BotCreepsOnMap(void);
 bool G_BotMergeUnits(player_t *, int32_t, uint32_t, uint32_t, uint32_t);
 bool G_BotConvertUnits(player_t *, int32_t, uint32_t);
 
@@ -3697,6 +3747,7 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
+bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);
 void unit_setmove(edict_t *, umove_t *);
 void M_MoveFrame(edict_t *);
@@ -3716,6 +3767,9 @@ uint32_t G_ProductionQueueCount(edict_t *);
 bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, float *progress);
 bool player_pay(player_t *, uint32_t);
 
+void G_InitFoodConstants(void); // g_main.c
+void G_InitMissConstants(void); // g_main.c
+void G_InitSpeedConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
 int32_t G_GetEffectiveFoodCap(gameClient_t *client);
@@ -3791,6 +3845,15 @@ float G_HeroReviveTime(edict_t const *hero);
 bool G_QueueHeroRevive(edict_t *altar, edict_t *hero);
 bool G_CancelHeroRevive(edict_t *altar, edict_t *hero);
 void G_CancelHeroRevives(edict_t *altar);
+bool G_HeroAwakenCost(edict_t const *hero, uint32_t *gold, uint32_t *lumber);
+edict_t *G_HeroReturnCommand(cstring_t command, heroReturn_t *kind);
+bool G_HeroReturnCommandCost(cstring_t command, uint32_t *gold, uint32_t *lumber);
+
+// skills/s_awaken.c
+bool G_UnitCanAwakenHeroes(edict_t const *shop);
+bool G_HeroCanBeAwakenedAt(gameClient_t const *client, edict_t const *shop, edict_t const *hero);
+uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params);
+bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero);
 uint8_t compress_stat(edictStat_t const *);
 uint32_t G_LoadShadowTexture(cstring_t, bool);
 
@@ -3869,7 +3932,9 @@ int G_AutocastDebugLevel(void);
 #endif
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code);
 bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
+void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
+bool G_TryUnitCombatAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
@@ -3914,12 +3979,25 @@ void G_EffectThink(edict_t *);
 void G_EffectValidateTarget(edict_t *);
 
 // hud/hud_resource_text.c
+/* One floating text of UI\MiscData.txt's "<name>Text*" family (Gold, Lumber, Bounty, Miss), as its owner hands it to
+ * G_MiscFloatingText: the Misc key prefix, the words, and the unit it rises from. The fallbacks stand in only for a
+ * key the data omits; a lifetime of 0 there means no text without the data. */
+typedef struct {
+    cstring_t name, text;
+    edict_t const *source;
+    color32_t fallback_color;
+    float fallback_lifetime, fallback_fade_start; /* seconds */
+    float fallback_height;                         /* WC3 UI units */
+} miscText_t;
+void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
+void G_AttackMissEvent(edict_t const *attacker); // hud/hud_miss_text.c
 void G_ResourceGainEvent(edict_t *source, uint32_t recipient, uint32_t resource_state, int32_t amount);
 void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_state, int32_t amount);
 
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
 #define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
 #define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
@@ -3937,6 +4015,9 @@ void G_GetBuildingUpgradeCosts(buildingUpgradeCostParams_t const *params);
 buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker, uint32_t building_id, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
+bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
+float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id);
+bool G_UnitTypeIsHero(uint32_t type_id);
 buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *producer, uint32_t upgrade_id, int32_t *next_level, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetBuildingUpgradeCommandState(buildingUpgradeCommandParams_t const *params);
 void G_ShowBuildCommandError(edict_t *clent, buildCommandState_t state, cstring_t reason);
@@ -3999,7 +4080,15 @@ int32_t G_SpikedBarricadesResearchLevel(edict_t const *unit);
 bool G_SpikedBarricadesModernEnabled(void);
 int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid);
 float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect);
+float G_UnitUpgradeAbilityBonus(edict_t const *unit, uint32_t effect, uint32_t ability);
+bool G_UnitHasUpgradeEffect(edict_t const *unit, uint32_t effect);
+#define ID_UPGRADE_EFFECT_AURA_DATA MAKEFOURCC('r', 'a', 'u', 'd') // fourcc; "Aura Data Bonus", added to the named aura's DataA
+#define ID_UPGRADE_EFFECT_ULTRAVISION MAKEFOURCC('r', 'a', 'u', 'v') // fourcc; "Add Ultravision", night sight = day sight
+#define ID_UPGRADE_EFFECT_LUMBER MAKEFOURCC('r', 'l', 'u', 'm') // fourcc; "Lumber Harvest Bonus", lumber per trip
 #define ID_UPGRADE_EFFECT_MAX_MANA MAKEFOURCC('r', 'm', 'n', 'x')
+#define ID_UPGRADE_EFFECT_SPILL_DISTANCE MAKEFOURCC('r', 'a', 's', 'd') // fourcc; "Attack Spill Distance", world units
+#define ID_UPGRADE_EFFECT_ATTACK_SPEED MAKEFOURCC('r', 'a', 't', 's') // fourcc; "Attack Speed", a fraction (0.25 = 25%)
+extern cstring_t defense_type[]; /* g_monster.c: the defType names in unitState_t.defense_type order */
 int32_t G_GetPlayerTechInProgress(gameClient_t *client, uint32_t techid);
 void G_AddPlayerTechInProgress(gameClient_t *client, uint32_t techid, int32_t levels);
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid);
@@ -4069,6 +4158,7 @@ void UI_RenderRoute(edict_t *, cstring_t);
 void UI_ShowMainMenu(edict_t *);
 void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsVideo(edict_t *);
+void UI_ShowGameMenuOptionsGraphics(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
@@ -4497,6 +4587,7 @@ bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);
 bool G_ReviveHero(edict_t *, float x, float y);
+bool G_ReviveHeroAs(edict_t *, float x, float y, heroReturn_t kind);
 bool G_UnitIsRaisableCorpse(edict_t const *);
 bool G_UnitIsRaisableStoredCorpse(edict_t const *);
 int32_t G_CorpseUnitLevel(edict_t const *);
@@ -4523,7 +4614,9 @@ void order_attack(edict_t *, edict_t *);
 bool S_OrderAttack(edict_t *self, edict_t *target);
 bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target);
 bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot);
+uint32_t S_UnitWeaponsOn(edict_t const *attacker);
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target);
+bool S_AttackTargetOutOfRange(edict_t *ent);
 void order_move(edict_t *, edict_t *);
 bool move_is_active_order_walk(edict_t const *);
 void move_start_displacement(edict_t *, vec2_t const *);
@@ -4539,8 +4632,10 @@ void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
 void G_CreepGuardDamaged(edict_t *);
 void G_CreepGuardCallForHelp(edict_t *, edict_t *);
+void G_UnitCallForHelp(edict_t *, edict_t *);
+void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind);
 void G_CreepGuardConstructionStarted(edict_t *);
-void G_CreepGuardLurePlaced(edict_t *);
+void G_CreepGuardLure(edict_t *, float);
 void G_CreepGuardTick(edict_t *);
 bool G_CreepGuardCombatEnd(edict_t *);
 void G_CreepGuardExplicitOrder(edict_t *);
@@ -4728,6 +4823,8 @@ bool G_DropItemAtScripted(edict_t *unit, uint32_t slot, vec2_t const *position);
 bool G_DropItem(edict_t *unit, uint32_t slot);
 bool G_OrderDropItemAt(edict_t *unit, edict_t *item, vec2_t const *position);
 bool G_OrderGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient);
+bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop);
+float G_ItemReach(itemReach_t which);
 void G_RemoveItem(edict_t *item);
 void G_UseItem(edict_t *unit, uint32_t slot);
 void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
@@ -4747,6 +4844,7 @@ void G_UpdateShopPatronEffect(gameClient_t *client);
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params);
 uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params);
 uint8_t G_GetShopButtons(shopItemButtonsParams_t *params);
+void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason);
 void G_UpdateSelectedShopStock(gameClient_t *client);
 bool G_ShopSellsItem(edict_t *shop, uint32_t item_id);
 bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id);
@@ -4755,6 +4853,8 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id);
 bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id); /* a script's sale order, for clent's player */
 cstring_t G_SelectHeroProperName(edict_t const *hero);
 bool G_ShopPawnItem(shopPawnItemParams_t *params);
+bool G_ShopCanPawnItem(shopPawnItemParams_t const *params);
+float G_ShopPawnReach(edict_t const *carrier, edict_t const *shop);
 
 // g_destructable.c
 void G_SetDestructableScriptBinding(bool enabled);

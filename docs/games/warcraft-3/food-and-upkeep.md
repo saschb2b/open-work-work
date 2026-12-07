@@ -83,6 +83,40 @@ Queue icons are cancellation targets. The server receives `canceltrain <slot>`, 
 
 Destroying or explicitly removing a producer runs the same queue-cancellation ownership path for every queued item: all paid gold/lumber is refunded, the active reservation (if any) is released, and hidden queue entities are freed. Producer destruction does not briefly activate later queue items while cancelling the queue.
 
+## Stock Values
+
+No text table of retail 1.29.2 sets `FoodCeiling`, `UpkeepUsage`, `UpkeepGoldTax` or `UpkeepLumberTax`:
+`Units\MiscMetaData.slk` names them (`fcap`, `upku`, `upkg`, `upkw`, section `Misc`) and nothing else in the archives
+has them (`mpqtool -data <dir> grep UpkeepUsage`). The game falls back to values in its executable, by game version, and
+only a map's `war3mapMisc.txt` sets them. `G_InitFoodConstants()` (`games/warcraft-3/game/g_main.c`, called by
+`InitConstants()`) does the same, each key by itself: a key the Misc tables have wins, a missing one takes the stock
+value for `fs_expansion`.
+
+| Constant | Reign of Chaos | The Frozen Throne | In `Warcraft III.exe` 1.29.2 (file offset) |
+|---|---|---|---|
+| `FoodCeiling` | 90 | 100 | `int[2]` at `0xa688e8`, read by the loader at `0x2f4a0`, which clamps a Misc value to 1..999 |
+| `UpkeepUsage` | 40, 70 | 50, 80 | two `int[10]` at `0xa68898` and `0xa688c0`, padded with 10000; loader at `0x30060` |
+| `UpkeepGoldTax` | 0, 0.30, 0.60 | the same | ten reals filled by the static initialiser at `0xf60` as 0, 30, 60, 60, ... over 100; loader at `0x2fe40` |
+| `UpkeepLumberTax` | none | none | ten zeros, filled by the initialiser at `0x1100`; loader at `0x2ff50` |
+
+The tables sit right before the key names in the file (`0xa68974`), and the loaders index them with the game version
+clamped to 1. Open Work Work keeps two levels and three taxes rather than ten of each: food above the last level is the
+last tier and `G_UpkeepRate()` clamps to the last tax, which is what retail's padding does. No lumber list means
+100% lumber income.
+
+What the data corroborates without the executable: `Scripts\common.ai` has `UPKEEP_TIER1 = 50` and
+`UPKEEP_TIER2 = 80`; `GlobalStrings.fdf` has three general labels (`UPKEEP_NONE`, `UPKEEP_LOW`, `UPKEEP_HIGH`) and
+`UI\TipStrings.txt` speaks of three levels; `Patch-TFT.txt` lists as a known issue that the AI Editor shows a food
+limit of 90 "even though 100 (or more) is possible" and names lumber upkeep as something a map turns on through its
+gameplay constants; 19
+retail maps switch upkeep off with `UpkeepUsage=10000,...` ([gameplay constants](../../editor/gameplay-constants.md)).
+The 30% and 60% taxes and the Reign of Chaos values are in no data file, only in the executable.
+
+Before these stock values existed the constants read 0 and empty with retail data: no food limit (farms kept raising
+the cap past 100) and 100% gold income at any army size. The engine tests did not show it because
+`games/warcraft-3/game/tests/t_utils.c` sets 100, 50/80 and 0/0.30/0.60 by hand before every test;
+`t_upkeep_defaults.c` runs `G_InitFoodConstants()` against a Misc cache of its own instead.
+
 ## Food Ceiling And Debug Override
 
 `Misc.FoodCeiling` initializes `PLAYERSTATE_FOOD_CAP_CEILING`. Provider accounting keeps the complete raw `PLAYERSTATE_RESOURCE_FOOD_CAP`; validation and HUD presentation use `G_GetEffectiveFoodCap()`, which clamps that raw value to the positive ceiling. This preserves provider contributions above the ceiling so later provider death can subtract the correct amount.
@@ -97,7 +131,7 @@ With food limits disabled, positive-food production no longer fails because `Foo
 
 ## Upkeep
 
-Upkeep is derived from authoritative Food Used, not Food Cap. `InitConstants()` reads the Warcraft gameplay constants `Misc.UpkeepUsage`, `Misc.UpkeepGoldTax`, and `Misc.UpkeepLumberTax`; `war3mapMisc.txt` can therefore override the base game data through the existing misc-data load order. Tax values are fractions removed from income, so standard `0.00,0.30,0.60` gold tax produces 100%, 70%, and 40% income.
+Upkeep is derived from authoritative Food Used, not Food Cap. `G_InitFoodConstants()` reads the Warcraft gameplay constants `Misc.UpkeepUsage`, `Misc.UpkeepGoldTax`, and `Misc.UpkeepLumberTax`; `war3mapMisc.txt` can therefore override the [stock values](#stock-values) through the existing misc-data load order. Tax values are fractions removed from income, so standard `0.00,0.30,0.60` gold tax produces 100%, 70%, and 40% income.
 
 `G_SetUnitFoodUsed()` recomputes the rates whenever accounted food changes. Direct JASS `SetPlayerState(PLAYER_STATE_RESOURCE_FOOD_USED, ...)` does the same. Fresh player state initializes both upkeep-rate slots to 100 before the first food recomputation.
 
@@ -127,6 +161,7 @@ The JASS rawcode natives `GetFoodMade(unitId)` and `GetFoodUsed(unitId)` read ge
 - Hero altar production/revival still needs its command-specific food validation/reservation and displayed revival cost; direct `G_ReviveHero()` only restores the live unit's accounting.
 - Food-block feedback now resolves `Nofood`/`Maxsupply` through `Units\CommandStrings.txt` and the active race skin, using the dedicated replacing command-error HUD layer without entering Message Log history.
 - `PLAYERSTATE_GOLD_GATHERED` / `PLAYERSTATE_LUMBER_GATHERED` remain storage/API states. This patch does not guess whether their Warcraft-compatible cumulative semantics are gross harvested or net credited.
+- Retail clamps a `FoodCeiling` read from Misc data to 1..999 and reads ten entries of each upkeep list whenever the key exists (missing entries become 0). Open Work Work takes the Misc values as written: a `FoodCeiling=0` still means no limit, and a short list keeps its length.
 - `war3map.w3u` unit-object overrides remain subject to the existing normalized object-data merge limitations documented elsewhere.
 - Classic data sets that embed multiple numeric tier ranges directly inside `RESOURCE_UBERTIP_UPKEEP` remain authored text. Data sets without an embedded table get generated rows from the active upkeep constants, using split `RESOURCE_UBERTIP_UPKEEP_INFO[_WOOD]` strings when available and a compact fallback row format otherwise.
 
@@ -136,6 +171,7 @@ The focused engine tests are:
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_food.*'
+make test-wc3-engine WC3_PATTERN='wc3_upkeep_defaults.*'
 make test-wc3-engine WC3_PATTERN='wc3_building.*'
 make test-wc3-engine WC3_PATTERN='wc3_movement.trained_unit_*'
 make test-wc3-engine WC3_PATTERN='wc3_combat.hero_revive'

@@ -1976,6 +1976,7 @@ static void CL_RegisterCameraControls(void) {
     Cmd_AddCommand("camera", CL_Camera_f);
     Cvar_Get("cl_camera_edge_scroll", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_scroll_speed", "0", CVAR_ARCHIVE);
+    Cvar_Get("cl_camera_mouse_scroll_speed", "1400", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_edge_margin", "6", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_far_edge_margin", "2", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_pan_plane", "0", 0);
@@ -2091,8 +2092,11 @@ static void CL_ScrollFrame(void) {
     }
 
 
+    /* Arrows and the stick scroll at cl_camera_scroll_speed, the screen edge at its own speed (Options, Gameplay). */
     vec2_t edge = CL_MouseScroll();
-    dx += edge.x; dy += edge.y;
+    float const keys = Cvar_Value("cl_camera_scroll_speed", 0);
+    float const mouse = Cvar_Value("cl_camera_mouse_scroll_speed", keys);
+    dx = dx * keys + edge.x * mouse; dy = dy * keys + edge.y * mouse;
 
     if (dx == 0.0f && dy == 0.0f) {
         cl.camera_prediction.scrolling = false;
@@ -2100,7 +2104,7 @@ static void CL_ScrollFrame(void) {
     }
 
     vec2_t position;
-    float step = Cvar_Value("cl_camera_scroll_speed", 0) * dt;
+    float step = dt;
     vec3_t dir = Vector3_rotateAroundAxis(&(vec3_t){dx, dy, 0}, &(vec3_t){0, 0, 1}, DEG2RAD(cl.viewDef.camerastate[0].viewangles.z));
     position.x = cl.viewDef.camerastate[0].origin.x + dir.x * step;
     position.y = cl.viewDef.camerastate[0].origin.y + dir.y * step;
@@ -4104,6 +4108,7 @@ TEST(client_input, two_finger_touch_pans_camera) {
     bool (*old_direct)(SDL_TouchID) = touch_is_direct;
     UINAME select_binding;
     float old_edge = Cvar_Value("cl_camera_edge_scroll", 0), old_speed = Cvar_Value("cl_camera_scroll_speed", 0);
+    float old_pace = Cvar_Value("cl_camera_mouse_scroll_speed", 1400);
     bool add_select_down = !Cmd_Exists("+select"), add_select_up = !Cmd_Exists("-select");
     uint8_t data[512];
     inputCmd_t focus = { 0 };
@@ -4186,6 +4191,12 @@ TEST(client_input, two_finger_touch_pans_camera) {
     T_EQ(SDL_PushEvent(&event), 1);
     CL_Input(); SDL_Delay(5); CL_Input(); Cbuf_Execute();
     T_ASSERT(CL_TestCountFocus(&cls.netchan.message, &focus) > 0);
+    /* The edge has its own speed (Options, Gameplay, Mouse Scroll): at 0 it stays put while the arrows' is 1000. */
+    Cvar_Set("cl_camera_mouse_scroll_speed", "0");
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    CL_Input(); SDL_Delay(5); CL_Input(); Cbuf_Execute();
+    T_EQ(CL_TestCountFocus(&cls.netchan.message, &focus), 0);
+    Cvar_SetValue("cl_camera_mouse_scroll_speed", old_pace);
 
     cl = *old_cl; MemFree(old_cl); cls = old_cls; re = old_re; input = old_input; mouse = old_mouse;
     touch_is_direct = old_direct; memset(&touch_pan, 0, sizeof(touch_pan)); pan_motion.pending = false;

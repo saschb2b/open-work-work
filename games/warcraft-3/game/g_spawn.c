@@ -1309,6 +1309,12 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
     /* A movement-disabled unit (every retail building and scenery row) is legal wherever the script puts it;
      * testing it against walkability nudged authored pedestals off their spot. */
     if (M_UnitMoveDisabled(unit)) return true;
+    /* A rooted Ancient is a structure too, though its row authors `foot` for the uprooted walk. Blizzard.j's
+     * MeleeStartingUnitsNightElf puts the Tree of Life within 3.5 cells of the mine and entangles it from there;
+     * the walking-unit search moved it off that spot (929 units from the mine at Lost Temple's north start), out of
+     * the entangle range, and the mine stayed a plain one. Uproot clears EF_BUILDING, so a walking Ancient is
+     * still nudged. */
+    if (G_UnitIsStructure(unit)) return true;
     if (!CM_PointIsPathableForRadiusFlags(point, unit->collision, M_UnitStaticPathingFlags(unit))) return false;
     radius = MAX(0.0f, unit->collision);
     area = MAKE(box2_t, .min = { point->x - radius, point->y - radius },

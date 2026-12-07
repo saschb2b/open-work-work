@@ -705,6 +705,7 @@ TEST(wc3_wander, frame_scheduler_does_not_override_player_move) {
     wander_setup_frame_world();
     unit = make_scheduled_critter(0, 0);
     attacker = alloc_test_unit(MAKEFOURCC('h', 'f', 'o', 'o'), -100, 0);
+    game.constants.minUnitSpeed = 25.0f; /* a critter's 40 is under the stock 150: t_unit_speed_clamp.c */
     unit->unitinfo.MoveSpeed = 40.0f; /* 4 units per frame: the order lasts well past 10 s */
     goal = Waypoint_add(&destination);
     order_move(unit, goal);

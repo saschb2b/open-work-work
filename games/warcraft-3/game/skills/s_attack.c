@@ -188,24 +188,44 @@ typedef struct {
     bool allow_destroyer_orb;
 }  rocketDesc_t;
 
-bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
+/* The weapsOn mask a unit has now: its type's row, replaced by a researched renw, War Club's Attack 2 or an Ancient's
+ * form. Combat (S_UnitAttackSlotEnabled) and the info panel's damage blocks both read it, so they cannot disagree;
+ * the panel read the type's static row, so a Flying Machine showed one attack after Flying Machine Bombs. */
+uint32_t S_UnitWeaponsOn(edict_t const *attacker) {
     uint32_t enabled;
-    if (!attacker || !attacker->unit_state || slot >= 2) return false;
-    if (G_UnitStatusLevel(attacker, MAKEFOURCC('B','c','l','f'))) return false;
+    if (!attacker || !attacker->unit_state) return 0;
     enabled = attacker->data.UnitWeapons ? attacker->data.UnitWeapons->attacksEnabled : 0;
+    /* A researched renw upgrade (Flying Machine Bombs, Corrosive Breath) replaces the type's weapsOn for this unit;
+     * only the static row was read, so the research changed nothing. */
+    if (attacker->unit_state->weaps_on & WC3_WEAPS_ON_SET)
+        enabled = attacker->unit_state->weaps_on & 3u;
     /* War Club is a per-unit switch, never a mutation of UnitWeapons. The
      * alternate weapon is authored as Attack 2 even when the stock unit enables
      * only Attack 1 in its normal form. */
     if (attacker->unit_state->war_club_attacks_remaining &&
         attacker->unit_state->attack2.type != ATK_NONE)
         enabled = 2u;
-    if (S_AncientHasRootAbility(attacker)) {
-        /* Root/Unroot transitions must not retain an attack order from the
-         * previous form. Stable forms use their authored AbilityData masks. */
-        if (S_AncientIsMorphing(attacker)) return false;
-        enabled = S_AncientAttackMask(attacker);
-    }
-    return (enabled & (1u << slot)) != 0;
+    /* Stable Ancient forms use their authored AbilityData masks. */
+    if (S_AncientHasRootAbility(attacker)) enabled = S_AncientAttackMask(attacker);
+    return enabled;
+}
+
+/* Whether combat may use an attack slot now: the unit's weapsOn, less Cloud and an Ancient's Root/Unroot transition,
+ * which must not retain an attack order from the previous form. */
+bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
+    if (!attacker || !attacker->unit_state || slot >= 2) return false;
+    if (G_UnitStatusLevel(attacker, MAKEFOURCC('B','c','l','f'))) return false;
+    if (S_AncientHasRootAbility(attacker) && S_AncientIsMorphing(attacker)) return false;
+    return S_UnitWeaponsOn(attacker) & (1u << slot);
+}
+
+/* Whether spell immunity stops a weapon of this attack type. Misc.MagicImmunesResistDamage (stock 1) makes attack
+ * type Magic magical damage, which does nothing to a spell-immune unit, lasting or timed (1.29.2's damage method, as
+ * G_ScriptDamageAmount reads it); at 0 a weapon's DAMAGE_TYPE_NORMAL passes immunity whatever the attack type. Checked
+ * per weapon slot: before this fix Priests and Sorceresses hurt Dryads and Spell Breakers and picked them as targets. */
+static bool attack_type_immune(uint32_t atk, edict_t const *target) {
+    return atk == ATK_MAGIC && (!game.constants.combatConstantsLoaded || game.constants.magicImmuneResist) &&
+           S_UnitSpellImmune(target);
 }
 
 /* Attack 1/2 remain the authored runtime copies. Select the compatible slot
@@ -226,10 +246,13 @@ static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const
             (S_UnitAttackSlotEnabled(attacker, 1) || (retaliation & 2u))) return &attacker->unit_state->attack2;
         return &attacker->unit_state->attack1; /* Callers reject unqualified targets. */
     }
+    /* A Magic slot is no weapon against a spell-immune target: the other slot is used when it qualifies. */
     if (attacker && flag && attacker->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(attacker, 0) &&
-        (attacker->unit_state->attack1.targetsAllowed & flag)) return &attacker->unit_state->attack1;
+        (attacker->unit_state->attack1.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack1.type, target)) return &attacker->unit_state->attack1;
     if (attacker && flag && attacker->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(attacker, 1) &&
-        (attacker->unit_state->attack2.targetsAllowed & flag)) return &attacker->unit_state->attack2;
+        (attacker->unit_state->attack2.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack2.type, target)) return &attacker->unit_state->attack2;
     if (attacker && flag == WC3_TARGET_FLAG_AIR && S_UnitAttackSlotEnabled(attacker, 0)) {
         unitAttack_t const *venom = venom_air_attack(attacker);
         if (venom) return venom;
@@ -240,9 +263,11 @@ static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const
      * authored mask disables player-issued attacks; explicit orders are still
      * validated by S_AttackCanTarget before this profile is selected. */
     if (attacker && flag && retaliation && attacker->unit_state->attack1.type != ATK_NONE && (retaliation & 1u) &&
-        (attacker->unit_state->attack1.targetsAllowed & flag)) return &attacker->unit_state->attack1;
+        (attacker->unit_state->attack1.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack1.type, target)) return &attacker->unit_state->attack1;
     if (attacker && flag && retaliation && attacker->unit_state->attack2.type != ATK_NONE && (retaliation & 2u) &&
-        (attacker->unit_state->attack2.targetsAllowed & flag)) return &attacker->unit_state->attack2;
+        (attacker->unit_state->attack2.targetsAllowed & flag) &&
+        !attack_type_immune(attacker->unit_state->attack2.type, target)) return &attacker->unit_state->attack2;
     return attacker ? &attacker->unit_state->attack1 : NULL;
 }
 
@@ -254,6 +279,29 @@ bool S_AttackProfileIsMelee(unitAttack_t const *attack) {
            (attack->weapon == WPN_INSTANT && attack->range <= 128.0f);
 }
 #define ACTIVE_ATTACK(ent) attack_profile((ent), (ent)->goalentity)
+
+static UnitWeapon_t const *attack_weapon_row(edict_t const *ent, unitAttack_t const *atk) {
+    return atk == &ent->unit_state->attack2 ? &ent->data.UnitWeapons->attack2 : &ent->data.UnitWeapons->attack1;
+}
+
+/* How far a line weapon (aline, mline) carries its damage on behind the unit it hit: the row's spillDistN plus the
+ * owner's researched rasd, "Attack Spill Distance". The effect was not read at all: the Gryphon Rider's and the
+ * Glaive Thrower's rows are 0 and Storm Hammers (Rhhb) and Impaling Bolt (Repb) are the whole 200, so neither ever
+ * went through its target. Read from the owner's technology at launch, as rmnx is, so trained, captured and loaded
+ * units need no state of their own. */
+static float attack_spill_distance(edict_t const *ent, unitAttack_t const *atk) {
+    if (!ent->data.UnitWeapons || (atk->weapon != WPN_ALINE && atk->weapon != WPN_MLINE)) return 0.0f;
+    return MAX(0.0f, attack_weapon_row(ent, atk)->spillDistance + G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_SPILL_DISTANCE));
+}
+
+/* A line weapon's follow-through, snapshotted on its projectile at launch: research finishing, a morph or a new
+ * owner cannot change a shot in flight. */
+static void rocket_line_spill(artillery_t *splash, edict_t const *ent, unitAttack_t const *atk) {
+    splash->spill_distance = attack_spill_distance(ent, atk);
+    splash->spill_radius = MAX(0.0f, attack_weapon_row(ent, atk)->spillRadius);
+    splash->damage_loss = MIN(1.0f, MAX(0.0f, atk->damageLoss));
+    splash->line_origin = ent->s.origin2;
+}
 
 /* Spawn a projectile entity aimed at desc->target.
  * The entity is given MOVETYPE_FLYMISSILE so that SV_Physics_Toss() in
@@ -298,16 +346,19 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
             splash->factor_medium = desc->attack->factorMedium;
             splash->factor_small = desc->attack->factorSmall;
             splash->tree_attack_allowed = desc->tree_attack_allowed;
-            if (desc->impaling_line && ent->data.UnitWeapons) {
-                UnitWeapon_t const *weapon = desc->attack == &ent->unit_state->attack2 ?
-                    &ent->data.UnitWeapons->attack2 : &ent->data.UnitWeapons->attack1;
-                splash->spill_distance = MAX(0.0f, weapon->spillDistance);
-                splash->spill_radius = MAX(0.0f, weapon->spillRadius);
-                splash->line_origin = ent->s.origin2;
-            }
+            if (desc->impaling_line) rocket_line_spill(splash, ent, desc->attack);
         }
     } else {
         rocket->goalentity = desc->target;
+        /* A line missile (mline, the Gryphon Rider's hammer) homes on its target as a plain missile does and
+         * carries the same follow-through as aline, with no rings; without a spill distance it is a plain missile. */
+        if (desc->impaling_line) {
+            artillery_t *splash = G_AddArtillery(rocket);
+            splash->attack_type = desc->attack->type;
+            splash->area_targets = desc->area_targets;
+            splash->targets_allowed = desc->attack->targetsAllowed;
+            rocket_line_spill(splash, ent, desc->attack);
+        }
     }
     /* Missile Splash follows a unit instead of the artillery impact point.
      * Both weapons snapshot their splash profile when the projectile launches,
@@ -457,8 +508,11 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
     if (G_GetDestructable(target)) return G_DestructableCanBeAttackedBy(attacker, target);
     if (M_IsDead((edict_t *)target)) return false;
     flag = G_TargetFlagForType(G_UnitTargetType(target));
-    return flag && (((mask & 1u) && attacker->unit_state->attack1.type != ATK_NONE && (attacker->unit_state->attack1.targetsAllowed & flag)) ||
-                    ((mask & 2u) && attacker->unit_state->attack2.type != ATK_NONE && (attacker->unit_state->attack2.targetsAllowed & flag)) ||
+    /* A slot whose Magic attack the target's spell immunity stops does not make the target legal. */
+    return flag && (((mask & 1u) && attacker->unit_state->attack1.type != ATK_NONE && (attacker->unit_state->attack1.targetsAllowed & flag) &&
+                     !attack_type_immune(attacker->unit_state->attack1.type, target)) ||
+                    ((mask & 2u) && attacker->unit_state->attack2.type != ATK_NONE && (attacker->unit_state->attack2.targetsAllowed & flag) &&
+                     !attack_type_immune(attacker->unit_state->attack2.type, target)) ||
                     (flag == WC3_TARGET_FLAG_AIR && (mask & 1u) &&
                      (venom_air_attack(attacker) || slow_orb_air_attack(attacker))));
 }
@@ -622,6 +676,8 @@ static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint
     if (!attacker || !target || base <= 0) return base;
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
     float dmg = (float)base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
+    /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
+    if (attack_type_immune(atk, target)) return 0;
     /* Ethereal receivers reject physical attack damage, and multiply magic attacks by Misc.EtherealDamageBonus. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) {
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
@@ -777,6 +833,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     /* Notify the camp while the victim is still alive: killing blows must
      * alert surviving allies too. This is a single non-recursive fan-out. */
     G_CreepGuardCallForHelp(target, attacker);
+    G_UnitCallForHelp(target, attacker);
     if (target->health.value <= damage) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);
@@ -813,10 +870,12 @@ void T_Damage(edict_t *target, edict_t *attacker, int damage) {
 }
 
 /* Secondary hits carry the primary weapon's type, not a different weapon selected for the victim.
- * Previously only the primary hit rejected physical damage against Ethereal. */
+ * Previously only the primary hit rejected physical damage against Ethereal. A Magic weapon's secondary hit
+ * (Storm Hammers passing through, splash, bounce) does nothing to a spell-immune victim either. */
 bool S_AttackHitAllowed(edict_t const *attacker, edict_t const *primary, edict_t const *target) {
-    return !unit_hasstatusstate(attacker, WC3_STATUS_STATE_ETHEREAL) &&
-           (!unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) || attack_profile(attacker, primary)->type == ATK_MAGIC);
+    uint32_t const atk = attacker && attacker->unit_state ? attack_profile(attacker, primary)->type : ATK_NONE;
+    return !unit_hasstatusstate(attacker, WC3_STATUS_STATE_ETHEREAL) && !attack_type_immune(atk, target) &&
+           (!unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) || atk == ATK_MAGIC);
 }
 
 static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
@@ -839,6 +898,44 @@ static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
     return result;
 }
 
+/* The high-ground miss. Units\MiscData.txt's ChanceToMiss ("missile chance to miss if target is moving or on high
+ * ground", 0.25 in 1.29.2) is the data; the rest is retail's established behavior: only the high-ground half is
+ * active, the ground is the terrain's cliff level, melee weapons never roll, and a flying unit on either side counts
+ * as level ground. Both places are read when the hit resolves, a missile's on its arrival. */
+static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
+    vec2_t const *from = &attacker->s.origin2, *to = &target->s.origin2;
+    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || S_AttackProfileIsMelee(atk)) return false;
+    if (G_UnitTargetType(attacker) == TARG_AIR || G_UnitTargetType(target) == TARG_AIR) return false;
+    if (CM_GetCliffLevelAtPoint(to->x, to->y) <= CM_GetCliffLevelAtPoint(from->x, from->y)) return false;
+    return (float)(G_Rand() % 10000) / 10000.0f < game.constants.missChance;
+}
+
+/* The misses on the attacker's side of a hit, after the target's Evasion and Drunken Haze: Curse, then the high
+ * ground, each a roll of its own. True cancels the hit. A ranged hit up a cliff always landed before; now a miss
+ * deals nothing, except that an area weapon's shell lands anyway and keeps Misc.MissDamageReduction's share of
+ * *damage. A function of its own because the resolver is at lint's size limit.
+ * TODO: only the unit the shell was aimed at passes here, so the rings around it still take the whole splash. */
+static bool attack_misses(edict_t const *attacker, edict_t const *target, int *damage) {
+    unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
+    float const curse = S_CurseMissChance(attacker);
+    if (curse > 0.0f && (float)(G_Rand() % 100) < curse * 100.0f) return true;
+    if (!attack_high_ground_miss(attacker, target, atk)) return false;
+    if (atk->weapon != WPN_ARTILLERY && atk->weapon != WPN_ALINE && atk->weapon != WPN_MSPLASH) return true;
+    *damage = (int)((float)*damage * game.constants.missFactor);
+    G_AttackMissEvent(attacker); /* the shell lands, so attack_hit_misses hears no miss: say it here */
+    return false;
+}
+
+/* Every miss of a hit, the target's (Evasion, Drunken Haze) before the attacker's, with retail's floating "miss"
+ * over the attacker (hud/hud_miss_text.c). No miss showed anything before. A function of its own because the
+ * resolver is at lint's size limit. */
+static bool attack_hit_misses(edict_t *attacker, edict_t *target, int *damage) {
+    if (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, damage))
+        return false;
+    G_AttackMissEvent(attacker);
+    return true;
+}
+
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
     float const initial_health = target ? target->health.value : 0.0f;
@@ -846,8 +943,7 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
      * Such a hit must not produce a second Dark Minion. */
     if (!attacker || !target || M_IsDead(target) ||
         !S_AttackHitAllowed(attacker, target, target)) return;
-    if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker)) return;
-    { float const miss = S_CurseMissChance(attacker); if (miss > 0.0f && (float)(G_Rand() % 100) < miss * 100.0f) return; }
+    if (attack_hit_misses(attacker, target, &damage)) return;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     damage = S_CriticalStrikeDamage(attacker, damage);
@@ -943,11 +1039,11 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
     G_AddHealth(attacker, MAX(0.0f, initial_health - target->health.value) * S_ItemLifeSteal(attacker, target));
     if (target->inuse && attacker->inuse && !M_IsDead(attacker) &&
         S_SpellIsEnemy(target, attacker)) {
-        /* Damage returned by a normal melee attack is a secondary damage
-         * event, never another attack hit. Ranged attacks and spell impacts
-         * cannot trigger it even when they occur at point-blank range. */
-        unitAttack_t const *profile = attack_profile(attacker, target);
-        if (profile && (profile->weapon == WPN_NORMAL || profile->weapon == WPN_INSTANT)) {
+        /* Damage returned by a normal melee attack is a secondary damage event, never another attack hit. Ranged
+         * attacks and spell impacts cannot trigger it even when they occur at point-blank range. Every WPN_INSTANT
+         * weapon used to pass this gate, so Riflemen and Flying Machines (instant, range 400 and 500) were hurt by
+         * each shot; retail returns damage to melee attackers only. */
+        if (S_AttackProfileIsMelee(attack_profile(attacker, target))) {
             float const thorns = S_ThornsMeleeDamageReturn(target, damage);
             float const carapace = S_SpikedCarapaceDamageReturn(target, damage);
             float const barricades = S_SpikedBarricadesDamageReturn(target, damage);
@@ -996,13 +1092,25 @@ float S_LocustAttackHit(edict_t *locust, edict_t *target) {
     return MAX(0.0f, MIN(health_before, health_before - health_after));
 }
 
-static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, uint32_t mask, uint32_t targets_allowed) {
-    uint32_t flag;
+/* Who a splash reaches. `mask` is the weapon's splash list (UnitWeapons splashTargsN): unit types in the common.j
+ * bits and sides in WC3_SPLASH_FLAG_*. A list naming no side reaches every side, the attacker's own included;
+ * destructables have no side. The list was read as a number before, so every stock row fell back to the weapon's
+ * own targs and a homing splash was enemies-only whatever its list said.
+ * TODO: the attacker never takes its own splash, with or without `notself` in its list (the Cannon Tower's has it).
+ * Whether retail lets a list without it hurt the attacker is not established. */
+static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, uint32_t mask) {
+    bool own;
 
     if (!attacker || !target || !target->inuse || target == attacker || M_IsDead(target)) return false;
-    if (!mask) mask = targets_allowed;
-    flag = G_TargetFlagForType(G_UnitTargetType(target));
-    return flag && (mask & flag) != 0;
+    if (!(mask & G_TargetFlagForType(G_UnitTargetType(target)))) return false;
+    if (!(mask & WC3_SPLASH_FLAG_SIDES) || G_IsDestructable(target)) return true;
+    own = target->s.player == attacker->s.player;
+    return ((mask & WC3_SPLASH_FLAG_ENEMY) && S_SpellIsEnemy(attacker, target)) ||
+           ((mask & WC3_SPLASH_FLAG_FRIEND) && S_SpellIsFriend(attacker, target)) ||
+           ((mask & WC3_SPLASH_FLAG_ALLIES) && !own && S_SpellIsFriend(attacker, target)) ||
+           ((mask & WC3_SPLASH_FLAG_PLAYER) && own) ||
+           ((mask & WC3_SPLASH_FLAG_NEUTRAL) && target->s.player < MAX_PLAYERS && level.mapinfo &&
+            level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral);
 }
 
 /* Artillery snapshots an impact point, while Missile Splash resolves around a
@@ -1013,8 +1121,17 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
                                      uint32_t arrow_code, uint32_t arrow_level) {
     float max_radius;
     bool primary_hit = false;
+    uint32_t mask, aimed;
 
     if (!attacker || !impact || raw_damage <= 0 || !profile) return;
+    mask = profile->area_targets;
+    /* TODO: what retail does with rings and no splash list is not established (only the Hydra's row and profiles
+     * built in code have none), so such a weapon keeps the rule from before the lists were read: its own targets,
+     * and enemies only around a homing missile. */
+    if (!mask) mask = profile->targets_allowed | (missile_splash ? WC3_SPLASH_FLAG_ENEMY : 0);
+    /* The unit the attack was aimed at was a legal target of the weapon itself (a Mortar Team's targs1 has ward and
+     * item, its splash list has neither), whatever its side. */
+    aimed = (mask & ~(uint32_t)WC3_SPLASH_FLAG_SIDES) | profile->targets_allowed;
     if (!missile_splash) {
         artillery_spawn_meat_wagon_impact(attacker, impact);
         artillery_spawn_meat_wagon_plague_cloud(attacker, impact);
@@ -1023,8 +1140,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     max_radius = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
     if (max_radius < 0.0f) return;
 
-    FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, profile->area_targets, profile->targets_allowed) &&
-                  (!missile_splash || other == primary || S_SpellIsEnemy(attacker, other))) {
+    FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
         float const distance = MAX(0.0f, Vector2_distance(&other->s.origin2, impact) - MAX(0.0f, other->collision));
         float factor;
         int damage;
@@ -1053,7 +1169,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         S_ResolveAttackHitWithArrow(attacker, primary,
             attack_damage_type(attacker, primary, raw_damage, profile->attack_type), arrow_code, arrow_level);
     }
-    /* Impaling Bolt is a separate band extending *behind* the original unit
+    /* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
      * target, along the projectile's captured launch direction. Do not apply
      * splash and penetration twice to the same victim. */
     if (profile->spill_distance > 0.0f && profile->spill_radius > 0.0f &&
@@ -1064,18 +1180,40 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         if (length > 0.001f) {
             float const nx = dx / length, ny = dy / length;
             float const splash = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
-            FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, profile->area_targets, profile->targets_allowed) &&
-                          other != primary && !G_IsDestructable(other)) {
-                float const ox = other->s.origin2.x - impact->x;
-                float const oy = other->s.origin2.y - impact->y;
-                float const along = ox * nx + oy * ny;
-                float const lateral = fabsf(ox * ny - oy * nx);
-                float const collision = MAX(0.0f, other->collision);
-                if (along <= 0.0f || along > profile->spill_distance + collision ||
-                    lateral > profile->spill_radius + collision ||
-                    Vector2_distance(&other->s.origin2, impact) - collision <= splash) continue;
-                T_Damage(other, attacker,
-                    attack_damage_type(attacker, other, raw_damage, profile->attack_type));
+            float dealt = (float)raw_damage, last = 0.0f;
+            uint32_t last_number = 0;
+            /* The victims take the damage in the order the projectile reaches them, each damageLoss less than
+             * the one before: every one took the full damage before. One pass per victim finds the next one
+             * along the line, so a death in between cannot leave a stale list.
+             * TODO: not measured against retail: that the band starts at the target's centre, that the loss
+             * compounds per victim (as the same column does per Moon Glaive bounce) and that a victim the damage
+             * does nothing to (spell immune against Magic) costs the projectile nothing. */
+            while (attacker->inuse) {
+                edict_t *next = NULL;
+                float best = 0.0f;
+                int damage;
+                FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, mask) &&
+                              other != primary && !G_IsDestructable(other)) {
+                    float const ox = other->s.origin2.x - impact->x;
+                    float const oy = other->s.origin2.y - impact->y;
+                    float const along = ox * nx + oy * ny;
+                    float const lateral = fabsf(ox * ny - oy * nx);
+                    float const collision = MAX(0.0f, other->collision);
+                    if (along <= 0.0f || along > profile->spill_distance + collision ||
+                        lateral > profile->spill_radius + collision ||
+                        Vector2_distance(&other->s.origin2, impact) - collision <= splash) continue;
+                    if (along < last || (along == last && other->s.number <= last_number)) continue;
+                    if (next && (along > best || (along == best && other->s.number > next->s.number))) continue;
+                    next = other;
+                    best = along;
+                }
+                if (!next || dealt * (1.0f - profile->damage_loss) < 1.0f) break;
+                last = best;
+                last_number = next->s.number;
+                damage = attack_damage_type(attacker, next, (int)(dealt * (1.0f - profile->damage_loss)), profile->attack_type);
+                if (damage <= 0) continue;
+                dealt *= 1.0f - profile->damage_loss;
+                T_Damage(next, attacker, damage);
             }
         }
     }
@@ -1203,8 +1341,7 @@ static void throw_missile(edict_t *ent) {
         .damage = damage,
         .attack_type = atk->type,
         .attack = atk,
-        .impaling_line = atk->weapon == WPN_ALINE && G_ImpalingBoltResearchLevel(ent) > 0 &&
-                         !G_IsDestructable(other),
+        .impaling_line = attack_spill_distance(ent, atk) > 0.0f && !G_IsDestructable(other),
         .tree_attack_allowed = atk->weapon == WPN_ALINE &&
                                G_ImpalingBoltResearchLevel(ent) > 0 && G_IsDestructable(other),
         .area_targets = ent->data.UnitWeapons ? (atk == &ent->unit_state->attack2 ? ent->data.UnitWeapons->attack2.areaTargets : ent->data.UnitWeapons->attack1.areaTargets) : 0,
@@ -1365,6 +1502,22 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     return true;
 }
 
+/* Is the attacker's current target beyond its weapon's reach (range buffer included)? Read by the creep guard
+ * (g_ai.c), which lets a creep leave a target it cannot hit for one it can. */
+bool S_AttackTargetOutOfRange(edict_t *ent) { return attack_target_out_of_range(ent); }
+
+/* Units\MiscData.txt AttackHalfAngle ("half angle in radians that a unit must meet to be facing his target", 0.5 in
+ * 1.29.2) gates the start of a swing. The key was loaded and never read, so a unit hit or shot a target behind it
+ * on its first think while its model still turned. A structure, and a row without UnitData turnRate (towers, wards),
+ * never turns and attacks in any direction, as in retail. */
+static bool attack_faces_target(edict_t const *ent) {
+    edict_t const *target = ent->goalentity;
+    if (!target || !unit_canface(ent) || ent->data.UnitData->turnRate <= 0.0f) return true;
+    vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
+    float const half = MIN(game.constants.attackHalfAngle, (float)M_PI);
+    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - ent->s.angle) >= cosf(half);
+}
+
 /* Weapon cooldown advances independently of the owning think callback; recovery remains move-local. */
 static bool attack_cooldown_elapsed(edict_t *ent) {
     float const step = FRAMETIME / 1000.0f;
@@ -1378,10 +1531,13 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    /* Between two swings the attacker has its autocast turn; it used to get none until the target died. */
+    if (G_TryUnitCombatAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
+    unit_facegoal(ent); /* follow the target between swings; the next one waits for the turn (attack_faces_target) */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
         attack_walk(ent);
-    } else if (ready) {
+    } else if (ready && attack_faces_target(ent)) {
         /* RngBuff disappears exactly when the weapon becomes ready.  Recheck
          * true range before starting the next swing so the buffer cannot turn
          * into extra firing range. */
@@ -1398,10 +1554,13 @@ static void ai_ranged_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
+    if (G_TryUnitCombatAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
+    unit_facegoal(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
         attack_walk(ent);
-    } else if (ready) {
+    } else if (ready && attack_faces_target(ent)) {
         if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
             attack_walk(ent);
         else
@@ -1416,6 +1575,10 @@ static void ai_attack_walk(edict_t *ent) {
         return;
     }
     cooldown_ready = attack_cooldown_elapsed(ent);
+    /* Fix: a computer's or a creep's caster had its first cast turn at its first swing, so a Mountain King walked up
+     * to his target before throwing the Storm Bolt he could have thrown from 600 away. On the chase it now gets the
+     * same turn, at the same 300 ms cadence, while the target is beyond its weapon's reach. */
+    if (attack_target_out_of_range(ent) && G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent)) return;
     if (attack_target_out_of_range(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
@@ -1457,19 +1620,24 @@ static void ai_attack_walk(edict_t *ent) {
         if (!S_UnitCanTranslate(ent)) return;
         attack_retreat_from_target(ent);
     } else {
-        if (!cooldown_ready) {
+        /* In range: turn on the spot, and wait in the recovery move (a standing pose, where the turn continues)
+         * until the weapon is ready and the unit faces its target. Before, only the cooldown was waited for. */
+        unit_facegoal(ent);
+        if (!cooldown_ready || !attack_faces_target(ent)) {
             ent->wait = MAX(ent->wait, attack_cooldown_remaining(ent));
             if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
                 ACTIVE_ATTACK(ent)->weapon == WPN_MSPLASH || ACTIVE_ATTACK(ent)->weapon == WPN_MBOUNCE ||
-                ACTIVE_ATTACK(ent)->weapon == WPN_ALINE)
+                ACTIVE_ATTACK(ent)->weapon == WPN_ALINE || ACTIVE_ATTACK(ent)->weapon == WPN_MLINE)
                 unit_setmove(ent, &attack_move_ranged_cooldown);
             else
                 unit_setmove(ent, &attack_move_melee_cooldown);
             return;
         }
+        /* mline was missing here: the Gryphon Rider's hammer was a melee swing that hit from 450 away at the damage
+         * point, with no projectile. */
         if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
             ACTIVE_ATTACK(ent)->weapon == WPN_MSPLASH || ACTIVE_ATTACK(ent)->weapon == WPN_MBOUNCE ||
-            ACTIVE_ATTACK(ent)->weapon == WPN_ALINE)
+            ACTIVE_ATTACK(ent)->weapon == WPN_ALINE || ACTIVE_ATTACK(ent)->weapon == WPN_MLINE)
             attack_ranged(ent);
         else
             attack_melee(ent);
@@ -1492,6 +1660,11 @@ static void order_attack_internal(edict_t *self, edict_t *target, bool retaliati
         !(retaliation ? attack_can_retaliate(self, target) : S_AttackCanTarget(self, target))) {
         return;
     }
+    /* Fix: an automatic attack (retaliation, acquisition, a camp's or a player's call for help, a computer's assault
+     * order) leaves a channel alone. The first hit a channelling unit took made it swing at its attacker under the
+     * live channel, or walk to it and lose the channel. A player's or a script's Attack cancels the channel first
+     * (S_OrderAttack); stun, death and silence end it as before (spell_run_frame). */
+    if (S_SpellIsChanneling(self)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide
@@ -1563,6 +1736,9 @@ static float attack_speed_divisor(edict_t *self) {
                       unit_status_modifier_total(self, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT)
                       - S_DefendAttackReduction(self) - S_CreepAttackSpeedReduction(self) - S_SlowAuraAttackReduction(self);
     total_bonus += S_EnduranceAttackBonus(self);
+    /* Researched rats ("Attack Speed") was not read at all: Ghoul Frenzy (Rugf, 0.25) gave Ghouls its movement speed
+     * and no attack rate. It is one more term of the same sum, asked from the owner's research at each swing. */
+    total_bonus += G_UnitUpgradeEffectBonus(self, ID_UPGRADE_EFFECT_ATTACK_SPEED);
     /* Warsmash clamps total attack-speed bonus to [-90%, +400%]. Open Work Work
      * combines authored buffs/debuffs with Agility before applying the same
      * timing bounds. */
@@ -1588,7 +1764,7 @@ void attack_melee_cooldown(edict_t *self) {
     /* The next swing must satisfy both authored gates: weapon cooldown from
      * swing start and backswing after damage point.  If both have already
      * elapsed, transition explicitly instead of parking on wait==0. */
-    if (self->wait <= 0.0f) attack_melee(self);
+    if (self->wait <= 0.0f && attack_faces_target(self)) attack_melee(self); /* else ai_melee_cooldown turns first */
 }
 
 /* A swing starting is what JASS calls "attacked"; GetAttacker() reads the event source. */
@@ -1622,7 +1798,7 @@ void attack_ranged_cooldown(edict_t *self) {
     }
     unit_setmove(self, &attack_move_ranged_cooldown);
     self->wait = MAX(attack_cooldown_remaining(self), attack_backswing_remaining(self));
-    if (self->wait <= 0.0f) attack_ranged(self);
+    if (self->wait <= 0.0f && attack_faces_target(self)) attack_ranged(self); /* else ai_ranged_cooldown turns first */
 }
 
 void attack_ranged(edict_t *self) {
@@ -1662,6 +1838,7 @@ static bool attack_ground_too_close(edict_t const *ent) {
 static void attack_ground_walk(edict_t *ent);
 static void attack_ground_ranged(edict_t *ent);
 static void attack_ground_cooldown(edict_t *ent);
+static umove_t attack_ground_move_cooldown;
 
 static void attack_ground_stop(edict_t *ent) {
     if (!ent) return;
@@ -1707,7 +1884,8 @@ static void ai_attack_ground_cooldown(edict_t *ent) {
     if (S_UnitIsDisarmed(ent)) return;
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     if (attack_ground_out_of_range(ent) || attack_ground_too_close(ent)) attack_ground_walk(ent);
-    else unit_runwait(ent, attack_ground_ranged);
+    else if (ent->wait > 0.0f) unit_runwait(ent, attack_ground_ranged);
+    else if (unit_facegoal(ent), attack_faces_target(ent)) attack_ground_ranged(ent); /* the turn before the first shot */
 }
 
 static void ai_attack_ground_walk(edict_t *ent) {
@@ -1722,8 +1900,13 @@ static void ai_attack_ground_walk(edict_t *ent) {
         if (ent->aiflags & AI_IMMOBILE) { attack_ground_stop(ent); return; }
         if (!S_UnitCanTranslate(ent)) return;
         attack_retreat_from_target(ent);
-    } else {
+    } else if (unit_facegoal(ent), attack_faces_target(ent)) {
         attack_ground_ranged(ent);
+    } else {
+        /* The point is behind the unit: it turns in the standing recovery move, as for a unit target, and
+         * ai_attack_ground_cooldown fires once it faces the point. Before, it fired backwards at once. */
+        unit_setmove(ent, &attack_ground_move_cooldown);
+        ent->wait = 0.0f;
     }
 }
 
@@ -1796,6 +1979,8 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
 /* Attack-move: walk toward the goal, but each tick prefer engaging the
  * nearest enemy within acquisition range over continuing to walk. */
 static void ai_attackmove_walk(edict_t *ent) {
+    /* As in ai_stand, autocast comes before the enemy scan; an attack-moving caster used to cast nothing. */
+    if (G_TryUnitCombatAutocast(ent)) return;
     if (G_ShouldAcquireThisFrame(ent)) {
         edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
         if (enemy) {

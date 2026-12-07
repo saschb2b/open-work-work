@@ -14,7 +14,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Native game coordinate systems and axis migration | [AXIS.md](https://github.com/saschb2b/open-work-work/blob/dev/AXIS.md) |
 | Server-authored UI payload design, limits, diagnostics, scrollbar postmortem | [docs/architecture/ui-payloads.md](architecture/ui-payloads.md) |
 | Client-managed gameplay windows, focus, z-order, dragging, modal input, text arenas | [docs/architecture/client-windows.md](architecture/client-windows.md) |
-| UI canvas: window geometry, stretch/expand/centered policies, widescreen console chrome, resize settling, `ui_canvas` class command | [docs/architecture/ui-canvas.md](architecture/ui-canvas.md) |
+| UI canvas: window geometry, stretch/expand/centered policies, the world beside the 4:3 console, hidden widescreen tiles, resizing | [docs/architecture/ui-canvas.md](architecture/ui-canvas.md) |
 | Web browser fullscreen and post-layout canvas resize synchronization | [docs/platform/browser-fullscreen.md](platform/browser-fullscreen.md) |
 | Shared GL/ES shader generation, typed submission and lifetime | [docs/architecture/shared-shaders.md](architecture/shared-shaders.md) |
 | Test discipline, build & linking rules, MPQ fixture rules | [CONTRIBUTING.md](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md) |
@@ -30,11 +30,14 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
 | Changelog entries, one file per pull request, and the release's fold into `CHANGELOG.md` | [changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
+| The Internet game list: its search, filters, sortable columns and details, the lobby attributes each game publishes and which are required, the map-state cache, `online_fixture` for pictures | [docs/internet-game-list.md](internet-game-list.md) |
 | The game's own updates: the start's look, the main menu's box, download, SHA-256, staging and the swap at the next start, `cl_update_check`, `OWW_UPDATE_FEED`, `-version` | [docs/updates.md](updates.md) |
 | Agent documentation capture, placement, templates, and indexing | [docs/documentation-guide.md](documentation-guide.md) |
 | Diagnostic tools (mpqtool, mdxtool, ability_audit, profiler) | [docs/diagnostic-tools.md](diagnostic-tools.md) |
 | Vendored third-party code and its licenses | [docs/vendored-dependencies.md](vendored-dependencies.md) |
 | UI screen authoring, FDF conventions, ConsoleUI, stb_fdf.h, `uidump`/`click`/`type` console diagnostics | [docs/ui-authoring.md](ui-authoring.md) |
+| Options Video and Graphics pages (main menu and in-game Esc dialog), their cvars, FSR 1/FXAA/gamma post-processing, anisotropic filtering, particle levels | [docs/video-and-graphics-options.md](video-and-graphics-options.md) |
+| Options Gameplay and Sound pages, their cvars (scroll speeds, subtitles, unit responses), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |
 | Entity sound architecture | [architecture/sound.md](https://github.com/saschb2b/open-work-work/blob/dev/architecture/sound.md) |
@@ -101,7 +104,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Night Elf Hide/Shadow Meld, ambush order, fade/reveal rules, detection integration | [docs/games/warcraft-3/shadowmeld.md](games/warcraft-3/shadowmeld.md) |
 | WC3 invisibility causes, detector integration, Wind Walk/Ghost/item invisibility, Ghost Visible/Burrow compatibility policy | [docs/games/warcraft-3/invisibility.md](games/warcraft-3/invisibility.md) |
 | WC3 natural neutral-creep sleep, `canSleep`, sleep natives, wake rules, and known camp gaps | [docs/games/warcraft-3/creep-sleep.md](games/warcraft-3/creep-sleep.md) |
-| WC3 Stop guard position, automatic-combat return, explicit-order priority, and broader creep/JASS guard follow-up | [docs/games/warcraft-3/guard-position.md](games/warcraft-3/guard-position.md) |
+| WC3 Stop guard position, automatic-combat return, explicit-order priority, the call for help between a player's units (`[Misc] CallForHelp`), and broader creep/JASS guard follow-up | [docs/games/warcraft-3/guard-position.md](games/warcraft-3/guard-position.md) |
 | WC3 Neutral Hostile camp assistance, creep guard leash, scripted guard controls and persistence | [docs/games/warcraft-3/neutral-creep-guard.md](games/warcraft-3/neutral-creep-guard.md) |
 | WC3 regeneration auras and Fountain health/mana alias/data flow | [docs/games/warcraft-3/regeneration-auras.md](games/warcraft-3/regeneration-auras.md) |
 | WC3 aura target masks, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
@@ -144,15 +147,18 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 building menu, placement validation, Human construction and power building | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | WC3 race-specific construction strategies and remaining Human/Orc/Undead/Night Elf mechanic gaps | [docs/games/warcraft-3/race-mechanics.md](games/warcraft-3/race-mechanics.md) |
 | WC3 research queues, player tech state, attack/armor/movement effects, Night Elf Nature’s Blessing | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
+| WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |
 | WC3 Siphon Mana overcharge, decay, Life Drain distinction, persistence and HUD saturation | [docs/games/warcraft-3/drain-channel-pulses.md](games/warcraft-3/drain-channel-pulses.md) |
 | WC3 Human Barracks unit abilities: Defend toggle/animation, Long Rifles range, Animal War Training max life, remaining fidelity gaps | [docs/games/warcraft-3/human-barracks-unit-abilities.md](games/warcraft-3/human-barracks-unit-abilities.md) |
 | WC3 building damage fire thresholds, MDX Sprite attachments, race-specific effect families | [docs/games/warcraft-3/building-damage-rendering.md](games/warcraft-3/building-damage-rendering.md) |
 | WC3 area-based JASS doodad animation, show/hide, looping and non-looping sequence lifecycle | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 Build/Repair blocked-footprint approach routing | [docs/games/warcraft-3/build-repair-routing.md](games/warcraft-3/build-repair-routing.md) |
 | WC3 generic autocast hooks, command-button right click, Auto Repair nearest-valid acquisition | [docs/games/warcraft-3/autocast.md](games/warcraft-3/autocast.md) |
+| WC3 spells without autocast cast by computer players' units and creeps: `S_TryUnitAICast`, spell classes by `targs`, target and waste rules, what is left out | [docs/games/warcraft-3/ai-spell-casting.md](games/warcraft-3/ai-spell-casting.md) |
 | WC3 player-wide ability availability, stock training gates, disable lifecycle, and persistence | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 food/supply ownership, training reservations, provider lifecycle, upkeep income | [docs/games/warcraft-3/food-and-upkeep.md](games/warcraft-3/food-and-upkeep.md) |
-| WC3 Hero death persistence and Altar revival lifecycle | [docs/games/warcraft-3/hero-revival.md](games/warcraft-3/hero-revival.md) |
+| WC3 Hero death persistence, Altar revival lifecycle and the Tavern's instant revival (Awaken) | [docs/games/warcraft-3/hero-revival.md](games/warcraft-3/hero-revival.md) |
+| WC3 hero tokens: the free first hero of a melee game at an altar or Tavern, its cancel and tooltip | [docs/games/warcraft-3/hero-tokens.md](games/warcraft-3/hero-tokens.md) |
 | WC3 Rally producer state, Smart handoff, target lifetime, JASS getters | [docs/games/warcraft-3/rally-points.md](games/warcraft-3/rally-points.md) |
 | WC3 pathfinding, flow fields, collision-sized routing, unreachable lumber targets | [docs/games/warcraft-3/pathfinding.md](games/warcraft-3/pathfinding.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
@@ -208,6 +214,10 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 demo/TFT FOURCC-to-class extraction, registration offsets, generated references | [docs/games/warcraft-3/demo-ability-classes.md](games/warcraft-3/demo-ability-classes.md) |
 | WC3 player AI, Blizzard AI script contract, Human02 implementation plan | [docs/games/warcraft-3/player-ai.md](games/warcraft-3/player-ai.md) |
 | WC3 player AI architecture and implementation postmortem | [docs/games/warcraft-3/player-ai-postmortem.md](games/warcraft-3/player-ai-postmortem.md) |
+| WC3 computer player gathering: `HarvestGold`/`HarvestWood` and town mines for Acolytes, Ghouls, Wisps, Haunted and Entangled mines | [docs/games/warcraft-3/player-ai-gathering.md](games/warcraft-3/player-ai-gathering.md) |
+| What `SetProduce` answers and why Blizzard's build loop needs true for a request that only waits | [docs/games/warcraft-3/player-ai-setproduce.md](games/warcraft-3/player-ai-setproduce.md) |
+| What `GetUnitGoldCost`/`GetUnitWoodCost` answer for a computer's free first Hero and its revivals, the evidence and a measured game | [docs/games/warcraft-3/player-ai-hero-cost.md](games/warcraft-3/player-ai-hero-cost.md) |
+| The `common.ai` natives campaign scripts reach beyond the melee set, how to list unregistered ones | [docs/games/warcraft-3/player-ai-campaign-natives.md](games/warcraft-3/player-ai-campaign-natives.md) |
 | WC3 client UI lifecycle, glue Birth/Stand/Death transitions, single-player campaign/mission/custom-game flow | [docs/games/warcraft-3/architecture/ui-flow.md](games/warcraft-3/architecture/ui-flow.md) |
 | WC3 main-menu transparent layers, MenuZFog, #620/#621 regression history and visual checks | [docs/games/warcraft-3/main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md) |
 | WC3 campaign loading lifecycle, texture references, unused FDF art, cliff transitions | [docs/games/warcraft-3/loading-and-assets.md](games/warcraft-3/loading-and-assets.md) |

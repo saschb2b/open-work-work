@@ -578,6 +578,24 @@ TEST(sound, feedback_follows_admission_delay_rejection_and_preemption) {
     sound_test_reset();
 }
 
+/* Options, Sound, Unit Responses off: a sound marked SOUND_RESPONSE is refused and its sender told so, other policy
+ * sounds still play, and turning responses back on admits them again. */
+TEST(sound, muted_responses_are_rejected_and_other_sounds_play) {
+    soundPolicy_t p = { .user = 4, .request = 1, .max_channel = 3, .max_total = 24, .max_duplicates = 4,
+        .flags = SOUND_RESPONSE };
+    soundEvent_t event;
+    sound_test_reset();
+    S_MuteSounds(SOUND_RESPONSE);
+    T_ASSERT(!play_policy(p, 1)); sound_expect_event(1, SOUND_REJECTED);
+    T_ASSERT(!s.channels[0].active);
+    p.flags = 0; p.request = 2; T_ASSERT(play_policy(p, 1)); sound_expect_event(2, SOUND_ACCEPTED);
+    S_MuteSounds(0);
+    p.flags = SOUND_RESPONSE; p.request = 3;
+    T_ASSERT(play_policy(p, 1)); sound_expect_event(3, SOUND_ACCEPTED);
+    T_ASSERT(!S_PollSoundEvent(&event));
+    sound_test_reset();
+}
+
 TEST(sound, feedback_rejects_missing_audio_and_survives_backpressure_and_stop) {
     soundPolicy_t p = { .user = 4, .request = 1, .max_channel = 3, .max_total = 24,
         .max_duplicates = 4, .flags = SOUND_NO_DUPLICATE_USERS };

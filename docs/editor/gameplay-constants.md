@@ -36,6 +36,8 @@ The standard value of a field is not in the metadata. It is the game's own:
 35 of the 223 constants have a standard value in none of these files in 1.29.2 (`FoodCeiling`, `UpkeepUsage`,
 `UpkeepGoldTax`, `UpkeepLumberTax` and the `DependencyOr`, `XPFactor` and `Name` rows of some sections): World
 Editor's defaults for them are in its executable, and the list shows them empty. **TODO:** not read from the exe.
+The game's own values for the four food constants are in
+[food and upkeep](../games/warcraft-3/food-and-upkeep.md#stock-values).
 
 The types that hold numbers are `bool`, `int`, `real`, `unreal`, and the lists `intList` and `unrealList` (commas);
 `defenseTable` and `attackTable` are lists of reals. Every other type (`string`, `unitList`, `icon`, `model`,

@@ -1,5 +1,6 @@
 /*
- * cl_mapxfer.c - LAN map transfer, joiner side (docs/architecture/network.md, "LAN map transfer").
+ * cl_mapxfer.c - LAN and Internet map transfer, joiner side (docs/architecture/network.md, "LAN map transfer";
+ * over EOS P2P docs/architecture/epic-online-services.md, "Maps"). Pacing follows the host's address type.
  *
  * When the lobby names a map this client does not have, it asks the host for it with connectionless
  * "getmap" requests, collects the bursts in order and writes each piece as it arrives to the map's .part file
@@ -19,7 +20,8 @@ static struct {
     FILE *part;            /* its .part file once the first piece came (FS_CreateUserMap) */
     uint32_t size, crc;    /* as the host states them */
     uint32_t sum;          /* CRC-32 of the bytes written so far */
-    uint32_t received, requested_end, last_request, last_percent;
+    uint32_t received, requested_end, last_percent;
+    uint32_t heard;        /* SDL ticks of the last request or new piece; a re-ask waits for silence since then */
 } cl_mapxfer;
 static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed on this connection */
 
@@ -40,8 +42,8 @@ static void CL_MapXferCommand(cstring_t format, ...) {
 static void CL_MapXferRequest(void) {
     Netchan_OutOfBandPrint(NS_CLIENT, cls.netchan.remote_address, "getmap %d %u", BZ_PROTOCOL_VERSION,
                            (unsigned)cl_mapxfer.received);
-    cl_mapxfer.requested_end = cl_mapxfer.received + BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK;
-    cl_mapxfer.last_request = SDL_GetTicks();
+    cl_mapxfer.requested_end = cl_mapxfer.received + NET_MapXferPace(cls.netchan.remote_address.type).window;
+    cl_mapxfer.heard = SDL_GetTicks();
 }
 
 /* Drop a transfer and the .part file it wrote; the confirmed map stays confirmed. */
@@ -89,10 +91,11 @@ void CL_MapTransferLobby(cstring_t map_path) {
     CL_MapXferRequest();
 }
 
-/* Re-ask after a lost burst or a quiet host. */
+/* Re-ask after a lost piece or a quiet host: once no new piece came for the transport's retry time. It counted from
+ * the request alone, which over a slow EOS relay would ask for a window again while the last one was still coming. */
 void CL_MapTransferFrame(void) {
     if (!cl_mapxfer.active || cls.state < ca_connected) return;
-    if (SDL_GetTicks() - cl_mapxfer.last_request >= 250) CL_MapXferRequest();
+    if (SDL_GetTicks() - cl_mapxfer.heard >= NET_MapXferPace(cls.netchan.remote_address.type).retry) CL_MapXferRequest();
 }
 
 static void CL_MapXferFinish(void) {
@@ -163,6 +166,7 @@ bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg) {
     }
     cl_mapxfer.sum = (uint32_t)crc32(cl_mapxfer.sum, in + 14, length);
     cl_mapxfer.received += length;
+    cl_mapxfer.heard = SDL_GetTicks();
     percent = (uint32_t)((uint64_t)cl_mapxfer.received * 100 / size);
     if (percent / 10 != cl_mapxfer.last_percent / 10) {
         cl_mapxfer.last_percent = percent;

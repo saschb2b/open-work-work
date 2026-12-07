@@ -198,7 +198,9 @@ static uint32_t LAN_CountMapPlayers(mapInfo_t const *info) {
     return count;
 }
 
-static bool LAN_ParseMapInfo(uiMapListItem_t *item) {
+/* A map list row's name, description, suggested players, size, tileset, seal and player count from its W3I; the
+ * Internet browser reads the selected game's map with it too. */
+bool LAN_ParseMapInfo(uiMapListItem_t *item) {
     mapInfo_t info;
     cstring_t tileset;
 
@@ -730,19 +732,19 @@ static bool LAN_Internet(void) {
         !strcmp(mi.Cvar_String("online_mode", "0"), "1");
 }
 
+/* The browser lists LAN games only: Internet games have their own screen (online_browser.c). */
 static bool LAN_Game(uint32_t index, menuLanGame_t *out) {
-    if (LAN_Internet()) return mi.Online_Game && mi.Online_Game(index, out);
     return mi.LAN_Server && mi.LAN_Server(index, out);
 }
 
 static void LAN_LoadGames(void) {
     uint32_t count;
 
-    if (LAN_Internet() ? !mi.Online_NumGames : !mi.LAN_NumServers) {
+    if (!mi.LAN_NumServers) {
         return;
     }
 
-    count = LAN_Internet() ? mi.Online_NumGames() : mi.LAN_NumServers();
+    count = mi.LAN_NumServers();
     if (count > UI_MAX_MAP_LIST_ITEMS) {
         count = UI_MAX_MAP_LIST_ITEMS;
     }
@@ -776,10 +778,6 @@ static void LAN_LoadGames(void) {
 static void LAN_UpdateBrowserControls(void) {
     uiMapListItem_t *item;
 
-    if (LAN_Internet()) {
-        LAN_SetTextIfPresent(lan.join_frames.GameListLabel, "%s", mi.Online_Status ? mi.Online_Status() : "Internet service unavailable.");
-        UI_SetEnabled(lan.join_frames.CreateButton, mi.Online_Ready && mi.Online_Ready());
-    }
     if (lan.join_button) {
         UI_SetEnabled(lan.join_button, lan.games.count > 0);
         if (lan.games.count > 0) {
@@ -833,11 +831,7 @@ static void LAN_UpdateControls(void) {
 }
 
 static void LAN_RequestServerRefresh(void) {
-    if (LAN_Internet()) {
-        if (mi.Online_Refresh) mi.Online_Refresh();
-    } else if (mi.LAN_RefreshServers) {
-        mi.LAN_RefreshServers();
-    }
+    if (mi.LAN_RefreshServers) mi.LAN_RefreshServers();
 }
 
 static bool LAN_BuildBrowserFrames(void) {
@@ -1166,9 +1160,7 @@ void LAN_JoinSelectedGame(void) {
         return;
     }
     LAN_ApplyPlayerName();
-    if (LAN_Internet()) {
-        if (mi.Online_Join) mi.Online_Join(lan.games.items[lan.games.selected].flags);
-    } else if (mi.LAN_ConnectServer) mi.LAN_ConnectServer(lan.games.items[lan.games.selected].flags);
+    if (mi.LAN_ConnectServer) mi.LAN_ConnectServer(lan.games.items[lan.games.selected].flags);
 }
 
 /* Same-screen navigation still changes chrome. With animation ownership in

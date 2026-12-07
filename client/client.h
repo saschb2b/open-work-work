@@ -225,10 +225,7 @@ void CL_RemoveActiveEntity(uint32_t index);
 void CL_CanvasInit(void);
 void CL_CanvasResolvePolicy(void);
 void CL_CanvasWindowChanged(void);
-void CL_CanvasFrame(uint32_t now);
-void CL_CanvasWriteChrome(void);
 uiCanvas_t const *CL_Canvas(void);
-UICANVASCLASS CL_CanvasSettledChrome(void);
 
 // cl_window.c
 void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout);

@@ -57,6 +57,17 @@ Both create the authored `UnitID=ehpr` rider. Keep them distinct from the
 targeted `Acoa`/`Acoh` abilities: the instant rows use `code=Acoi` and retain
 their own `DataA`.
 
+`S_CastCoupleWith(caster, code, partner)` is the same order onto a partner the
+caller names instead of the nearest one, as the `Order=coupletarget` that
+1.29.2 authors for `Aco2` carries its target. The AI's `MergeUnits` uses it to
+form distinct pairs ([Unit Merging](player-ai.md#unit-merging)); research,
+ability availability, cooldown, cost and `Area` are checked as for the button,
+and for `Acoa`/`Acoh` it is the ordinary targeted cast. `S_CoupleApproach(unit)`
+returns the approach a unit is part of, as the walker or as the partner.
+`DataB` ("Move To Partner" in the World Editor: `0` on `Aco2`, `1` on `Aco3`)
+is not read by the button, whose caster always walks; `MergeUnits` reads it to
+choose which of the two units goes.
+
 ## Data Flow
 
 ```text

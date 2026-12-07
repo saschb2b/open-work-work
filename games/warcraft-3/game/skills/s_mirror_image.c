@@ -12,6 +12,13 @@ typedef struct {
     float taken;     /* factor on damage it takes: 2 takes double (stock) */
 } illusionParams_t;
 
+/* MiscGame.txt `IllusionsGetAutocast`: whether an illusion starts with its type's default autocast. 1.29.2 ships 0
+ * in both the Reign of Chaos and The Frozen Throne sections, which is also what a table without the key means. */
+static bool illusions_get_autocast(void) {
+    cstring_t const value = Stb_IniCacheFind(&game.config.misc, "Misc", "IllusionsGetAutocast");
+    return value && atoi(value);
+}
+
 /* The illusion carries the ability's BuffID. Its damage factors live on that status, so they last as long as the
  * illusion, and the status's procedure is the casting ability's, so a dispel ends the illusion (illusion_dispelled).
  * Timed life (BTLF) stays the clock it dies by, as for other summons. An illusion takes no food, gains no
@@ -24,6 +31,8 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
     if (!image) return NULL;
     image->owner = p->caster;
     image->aiflags |= AI_ILLUSION;
+    /* The spawn switched the type's default autocast on, as for any unit; an illusion has none unless Misc says so. */
+    if (!illusions_get_autocast()) G_SetUnitAutocast(image, image->unit_state->autocast, false);
     image->unit_state->hero = p->of->unit_state->hero;
     image->unit_state->hero.suspend_xp = true;
     memcpy(image->unit_state->ranks, p->of->unit_state->ranks, sizeof(image->unit_state->ranks));

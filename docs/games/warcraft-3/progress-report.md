@@ -25,16 +25,36 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 - The AI runs Blizzard's own `.ai` scripts unchanged, so build orders, army size and attack timing are Blizzard's.
   The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
-  which items heroes pick up or buy, and when the AI helps an ally. They are marked `BZ_COMPAT_GUESS` in
-  `games/warcraft-3/game/g_bot.c`.
+  which items heroes pick up or buy, when a hero uses one, and when the AI helps an ally. They are marked
+  `BZ_COMPAT_GUESS` in `games/warcraft-3/game/g_bot.c`.
+- A computer hero drinks its healing potion below half its life and its mana potion below a quarter of its mana, and
+  reads its Scroll of Town Portal when it flees far from home. It uses nothing else it carries: no Healing Salve or
+  Clarity Potion, no area scroll, no wand or other offensive item.
+- Blizzard's scripts never order a spell; the original engine casts for computer players and creeps, and its rules
+  are not known. Here their units cast spells that target one enemy unit (Storm Bolt, Hurl Boulder, Hex, Ensnare,
+  Mana Burn and the like) on the unit they are attacking, as soon as mana and cooldown allow, and area spells (War
+  Stomp, Thunder Clap, Shockwave, Carrion Swarm, Flame Strike and the like) when two enemies or one hero are in
+  reach. While they fight they also heal a friend that has lost a quarter of its life (Holy Light, Death Coil,
+  Healing Wave, Rejuvenation), put Anti-magic Shell, Berserk, Roar and Avatar on themselves or a fighting friend,
+  summon (Water Elemental, Feral Spirit, Mirror Image, Phoenix and the like) when none of those summons is out,
+  dispel where an enemy carries a positive buff or a friend a negative one, and raise Divine Shield or Wind Walk at
+  a quarter of their life; all those thresholds are guesses. They channel Blizzard, Rain of Fire, Death and Decay,
+  Starfall, Earthquake and the like and hold the channel to its end, channel Tranquility when friends around are
+  hurt, place one Healing Ward among the wounded and one Serpent Ward or Stasis Trap at their target, Purge an
+  enemy's positive buff, use Finger of Death, Banish and Drain Life on enemies, and open a fight with a spell from
+  cast range instead of walking up first. They do not yet cast Big Bad Voodoo, Bladestorm, transforms, toggles such
+  as Immolation and Mana Shield, Resurrection, Animate Dead, Cannibalize, Invisibility, Lightning Shield or Unholy
+  Frenzy, and heal nobody while they are not fighting
+  ([spells cast by computer players and creeps](ai-spell-casting.md)).
 - How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
 
 ### Movement and combat
 
 - Pathfinding is Open Work Work's own, because Blizzard's router was never recovered from `Game.dll`. Routes, how a
   group spreads out and how units get around tight corners can differ ([pathfinding](pathfinding.md)).
-- A unit can hit or shoot a target behind it while it is still turning: nothing checks that it faces the target
-  before the swing ([attack and chase gaps](group-attack-chase-gaps.md)).
+- Units turn at the original's speed, but in steps of a tenth of a second where the original uses 0.03 s, so the
+  turn a unit makes before it attacks a target behind it can end up to a tenth of a second later than there
+  ([attack and chase gaps](group-attack-chase-gaps.md#turn-speed)).
 - Spells take effect as soon as the caster is in range. The cast point and backswing in the unit data are read but
   not used, so a spell has no wind-up and the caster can act again at once. Attacks do use their timing.
 

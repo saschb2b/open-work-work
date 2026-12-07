@@ -1347,8 +1347,8 @@ TEST(wc3_building, building_upgrade_uses_relative_unit_costs_and_cancel_restores
     T_ASSERT(!G_BuildingUpgradeActive(building));
     T_ASSERT(!UI_TestUsesBuildingQueuePanel(client, building));
     T_EQ(building->class_id, source_id);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 500);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 500);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 445); /* 280 + 75% of the 220 charged (UpgradeRefundRate) */
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 460); /* 340 + 75% of the 160 charged */
     T_EQ(G_GetFood(building)->used, 2);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 0);
     T_ASSERT(!(building->aiflags & AI_HOLD_FRAME));
@@ -1925,7 +1925,7 @@ TEST(wc3_building, natures_blessing_applies_armor_and_flat_speed_to_existing_and
     uint32_t const blessing = MAKEFOURCC('R','e','n','b');
     gameClient_t *owner = &game.clients[0];
     edict_t *ancient, *protector, *treant, *unaffected, *future;
-    UnitBalance_t ordinary = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 5.0f };
+    UnitBalance_t ordinary = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 5.0f, .isBuilding = true };
     UnitBalance_t protector_data = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 2.0f };
     UnitBalance_t treant_data = { .upgrades = "Renb", .speed = 220.0f, .armorPerUpgrade = 5.0f };
     UnitBalance_t other_data = { .upgrades = "", .speed = 190.0f, .armorPerUpgrade = 1.0f };
