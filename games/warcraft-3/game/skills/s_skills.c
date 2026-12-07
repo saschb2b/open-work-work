@@ -332,7 +332,7 @@ static ability_t abilitylist[] = {
     { "AUin", CAbilityDreadLordInferno, AB_SPELL, SPELL_TARGET_POINT },  /* Inferno */
 
     /* No AbilityStrings source file */
-    { "Acoi", CAbilityCoupleInstant, AB_COMMAND },  /* Couple Instant */
+    { "Acoi", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },  /* Couple Instant */
 
     /* Concrete AbilityData entries without a generated AbilityStrings entry. */
     { "AAns", CAbilityPassive, AB_PASSIVE },  /* AAns */

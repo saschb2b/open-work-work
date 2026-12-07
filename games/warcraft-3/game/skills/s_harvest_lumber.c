@@ -72,7 +72,7 @@ bool S_HarvestCanGold(edict_t const *ent) {
 }
 
 /* Collect per-worker lumber tuning from the resolved ability instead of globals. */
-static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
+static harvestLumberTuning_t harvest_lumber_ability_tuning(edict_t const *ent) {
     harvestLumberTuning_t tuning = {
         .tree_damage = HARVEST_TREE_DAMAGE,
         .lumber_capacity = HARVEST_LUMBER_CAPACITY,
@@ -94,6 +94,15 @@ static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
         tuning.search_range = data->level[0].area;
     else if (base == MAKEFOURCC('A','h','r','l'))
         tuning.search_range = FLT_MAX;
+    return tuning;
+}
+
+/* rlum "Lumber Harvest Bonus" adds the owner's research to what one trip carries: Improved and Advanced Lumber
+ * Harvesting (Rhlh, 10 and +10) make a Peasant's 10 a 20 and a 30. It was not read before and the research changed
+ * nothing. Asked at each chop, so workers that exist and ones trained later both carry it. */
+static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
+    harvestLumberTuning_t tuning = harvest_lumber_ability_tuning(ent);
+    tuning.lumber_capacity += G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_LUMBER);
     return tuning;
 }
 

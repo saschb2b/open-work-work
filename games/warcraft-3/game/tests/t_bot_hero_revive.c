@@ -47,10 +47,11 @@ static const char rev_profile_slk[] =
     "C;X1;Y2;K\"Hpal\"\n"
     "C;X1;Y3;K\"halt\"\nC;X2;K\"Hpal\"\nC;X3;K\"1\"\n"
     "C;X1;Y4;K\"hbar\"\nC;X2;K\"Hpal\"\nE\n";
-/* Not the stock factors (0.4 and 0.1 for gold, 0 for lumber), so the charge proves the revival path paid. */
+/* Not the stock factors (0.4 and 0.1 for gold, 0 for lumber), so the charge proves the revival path paid. The
+ * lumber cap is raised with them: the stock HeroMaxReviveCostLumber=0 would hold the lumber charge at none. */
 static const char rev_misc[] =
     "[Misc]\nReviveBaseFactor=0.5\nReviveLevelFactor=0.1\nReviveBaseLumberFactor=0.1\nReviveLumberLevelFactor=0.1\n"
-    "ReviveMaxFactor=4\nReviveTimeFactor=0.65\nReviveMaxTimeFactor=2\n";
+    "ReviveMaxFactor=4\nReviveTimeFactor=0.65\nReviveMaxTimeFactor=2\nHeroMaxReviveCostLumber=350\n";
 
 /* The swapped-in tables of one test and what they replaced. */
 typedef struct {

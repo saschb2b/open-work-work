@@ -3,7 +3,7 @@
 #define WC3_BUILD_CELL_SIZE 32.0f
 #define WC3_BUILD_GRID_SIZE 64.0f
 #define WC3_BUILD_START_LIFE 0.10f
-#define WC3_BUILD_CANCEL_REFUND_PERCENT 75 // percent; base construction-cancel refund
+#define WC3_CONSTRUCTION_REFUND_RATE 0.75 // fraction; 1.29.2's Misc ConstructionRefundRate; used when the data has no key
 #define WC3_UPGRADE_REFUND_RATE 0.75 // fraction; MiscGame.txt 1.29.2's UpgradeRefundRate; used when the data has no key
 #define WC3_REFUND_EPSILON 0.0001 // resources; lifts 0.29 * 100 = 28.999... back to 29 before a refund is rounded down
 #define WC3_BUILD_DISPLACE_MARGIN_CELLS 4.0f /* retail clears the four-cell construction approach lane */
@@ -387,7 +387,10 @@ static abilityUpgradeRequirement_t G_GetAbilityUpgradeRequirement(
     return result;
 }
 
-float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
+/* The owner's researched value of one effect over the unit's Upgrades Used: Base plus Mod per further level, from any
+ * of the four slots. A nonzero code takes only the slots naming that rawcode (raud's ability); found is set when a
+ * researched slot holds the effect at all, for effects with no number (rauv). */
+static float G_UnitUpgradeEffectSum(edict_t const *unit, uint32_t effect, uint32_t code, bool *found) {
     gameClient_t *owner;
     char token[64];
     float bonus = 0.0f;
@@ -401,10 +404,26 @@ float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
         memcpy(&upgrade_id, token, sizeof(upgrade_id)); upgrade = G_UpgradeData(upgrade_id);
         level = G_GetPlayerTechResearchedLevel(owner, upgrade_id);
         if (!upgrade || upgrade->id != upgrade_id || level <= 0) continue;
-        FOR_LOOP(i, 4) if (upgrade->effect[i] == effect)
+        FOR_LOOP(i, 4) if (upgrade->effect[i] == effect && (!code || upgrade->effectCode[i] == code)) {
             bonus += G_UpgradeEffectValue(upgrade, i, level);
+            if (found) *found = true;
+        }
     }
     return bonus;
+}
+
+float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
+    return G_UnitUpgradeEffectSum(unit, effect, 0, NULL);
+}
+
+float G_UnitUpgradeAbilityBonus(edict_t const *unit, uint32_t effect, uint32_t ability) {
+    return ability ? G_UnitUpgradeEffectSum(unit, effect, ability, NULL) : 0.0f;
+}
+
+bool G_UnitHasUpgradeEffect(edict_t const *unit, uint32_t effect) {
+    bool found = false;
+    G_UnitUpgradeEffectSum(unit, effect, 0, &found);
+    return found;
 }
 
 /* Command abilities such as Footman Defend are authored on the unit before
@@ -1618,14 +1637,17 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     return true;
 }
 
-/* What a cancelled in-place upgrade gives back of one charged resource: Misc.UpgradeRefundRate of it (0.75 in
- * 1.29.2; a map's war3mapMisc.txt overrides the key), rounded down like the construction refund. */
-static int32_t G_UpgradeCancelRefund(int32_t paid) {
-    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", "UpgradeRefundRate");
+/* What a cancel gives back of one charged resource: the Misc refund rate named by key of it (MiscGame.txt's
+ * "// refund rates" block; a map's war3mapMisc.txt overrides each key), rounded down per resource. Construction,
+ * training, research, revival and structure upgrades all refund through here so they round alike. */
+int32_t G_CancelRefund(cstring_t key, double stock, int32_t paid) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
     /* BZ_HARDCODED_DATA_FALLBACK: the stock rate, only when the active data set leaves the key out. */
-    double rate = value && *value ? atof(value) : WC3_UPGRADE_REFUND_RATE;
+    double rate = value && *value ? atof(value) : stock;
     return paid > 0 && rate > 0.0 ? (int32_t)((double)paid * rate + WC3_REFUND_EPSILON) : 0;
 }
+
+static int32_t G_UpgradeCancelRefund(int32_t paid) { return G_CancelRefund("UpgradeRefundRate", WC3_UPGRADE_REFUND_RATE, paid); }
 
 void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     research_t *study = G_GetResearch(building);
@@ -2433,10 +2455,7 @@ void G_StopConstruction(edict_t *building) {
     building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
 }
 
-static int32_t G_ConstructionCancelRefund(int32_t paid) {
-    if (paid <= 0) return 0;
-    return (paid * WC3_BUILD_CANCEL_REFUND_PERCENT) / 100;
-}
+static int32_t G_ConstructionCancelRefund(int32_t paid) { return G_CancelRefund("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE, paid); }
 
 /* A player cancellation is distinct from destruction: publish the Warcraft
  * construct-cancel events and refund only the recorded base construction
@@ -2456,10 +2475,11 @@ bool G_CancelStructureConstruction(edict_t *building) {
             building->health.max_value, site->progress, site->payer);
 #endif
 
-    gold = site->paid
-        ? G_ConstructionCancelRefund(site->gold) : 0;
-    lumber = site->paid
-        ? G_ConstructionCancelRefund(site->lumber) : 0;
+    /* A fixed 75% before, so a map's ConstructionRefundRate (Units\MiscGame.txt: "for cancelled construction")
+     * changed nothing. TODO: ConstructionDamageRefundPenalty=1 is a bool whose label and comment give no formula,
+     * so a damaged site still refunds as an undamaged one (docs/games/warcraft-3/building-construction.md). */
+    gold = site->paid ? G_ConstructionCancelRefund(site->gold) : 0;
+    lumber = site->paid ? G_ConstructionCancelRefund(site->lumber) : 0;
     payer = G_GetPlayerClientByNumber(site->payer);
 
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);

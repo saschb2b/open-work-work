@@ -40,10 +40,13 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
   Healing Wave, Rejuvenation), put Anti-magic Shell, Berserk, Roar and Avatar on themselves or a fighting friend,
   summon (Water Elemental, Feral Spirit, Mirror Image, Phoenix and the like) when none of those summons is out,
   dispel where an enemy carries a positive buff or a friend a negative one, and raise Divine Shield or Wind Walk at
-  a quarter of their life; all those thresholds are guesses. They do not yet cast wards, channelled spells such as
-  Blizzard and Tranquility, transforms, toggles such as Immolation and Mana Shield, Resurrection, Animate Dead,
-  Invisibility, Lightning Shield, Unholy Frenzy, or Purge and Finger of Death, heal nobody while they are not
-  fighting, and heroes do not use spells on the way into a fight
+  a quarter of their life; all those thresholds are guesses. They channel Blizzard, Rain of Fire, Death and Decay,
+  Starfall, Earthquake and the like and hold the channel to its end, channel Tranquility when friends around are
+  hurt, place one Healing Ward among the wounded and one Serpent Ward or Stasis Trap at their target, Purge an
+  enemy's positive buff, use Finger of Death, Banish and Drain Life on enemies, and open a fight with a spell from
+  cast range instead of walking up first. They do not yet cast Big Bad Voodoo, Bladestorm, transforms, toggles such
+  as Immolation and Mana Shield, Resurrection, Animate Dead, Cannibalize, Invisibility, Lightning Shield or Unholy
+  Frenzy, and heal nobody while they are not fighting
   ([spells cast by computer players and creeps](ai-spell-casting.md)).
 - How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
 
@@ -68,8 +71,7 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 - Ghost (Visible) does nothing. Ghost works.
 - Haunted and Entangled Gold Mine income uses Warsmash's formula, which nobody has measured against the original;
   rates may differ slightly.
-- On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options, and Couple
-  Instant accepts only the stock Hippogryph rows (`Aco2`, `Aco3`).
+- On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options.
 
 The [ability coverage](architecture/ability-coverage.md) table lists every ability with its status.
 

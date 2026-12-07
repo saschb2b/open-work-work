@@ -257,6 +257,8 @@ BZ_ABILITY_PROC(CAbilityItemSpeedAoe);
 abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item);
 abilityitem_t S_ItemTypePowerup(edict_t const *unit, uint32_t class_id, ItemData_t const *data);
 bool S_ItemSpeedActive(edict_t const *unit);
+float S_ItemSpeedBonus(edict_t const *unit);
+float S_WindWalkMoveBonus(edict_t *unit);
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);
 BZ_ABILITY_PROC(CAbilitySoulTrapped);
@@ -637,6 +639,7 @@ void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amo
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
+bool S_EntangleGoldMine(edict_t *caster, edict_t *mine);
 
 typedef enum {
 	ABILITY_NUMBER_CAST,
@@ -690,8 +693,9 @@ bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool w
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);
 bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
-bool S_SpellStatusIsNew(edict_t const *target, cstring_t buff);
+bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
+bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);

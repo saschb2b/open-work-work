@@ -21,12 +21,16 @@ static bool couple_validate(edict_t *caster, spellTarget_t st, abilityitem_t con
 /* Couple abilities are command-card actions: execute directly on the nearest
  * valid partner rather than entering target mode. */
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code) {
+	ability_t const *ability = S_SpellAbilityForCode(code);
 	edict_t *best = NULL;
 	float best_distance = FLT_MAX;
 	uint32_t level, partner;
 	float range;
 
-	if (!caster || (code != MAKEFOURCC('A','c','o','h') && code != MAKEFOURCC('A','c','o','a'))) return false;
+	/* Keyed on the base class, so a map's own copy of Acoa/Acoh (its `code`) works; this accepted only the two
+	 * stock rawcodes. */
+	if (!caster || !ability ||
+	    (ability->proc != CAbilityCoupleHippogryph && ability->proc != CAbilityCoupleArcher)) return false;
 	if (!G_UnitAbilityLevel(caster, code) || !G_UnitAbilityResearchAvailable(caster, code)) return false;
 	level = S_SpellLevel(caster, code);
 	partner = S_SpellDataId(code, level, 1);
@@ -114,29 +118,39 @@ static float couple_instant_interaction_range(edict_t const *caster, edict_t con
 	       MAX(0.0f, target ? target->collision : 0.0f);
 }
 
+/* "Move To Partner" (DataB) of the casting row: set, the caster walks to its partner; clear, the partner comes to the
+ * caster. 1.29.2 sets it on the Hippogryph's Aco3 only, so the Hippogryph goes whichever of the pair is ordered. The
+ * caster always walked before, so an Archer's Aco2 sent the Archer. */
+static edict_t *couple_instant_walker(edict_t *caster, edict_t *target, uint32_t code) {
+	return S_SpellData(code, S_SpellLevel(caster, code), 2) ? caster : target;
+}
+
+/* Dispatch reaches this procedure for any row whose `code` is Acoi; it used to accept only the rawcodes Aco2 and
+ * Aco3, so a map's own copy of Couple Instant could not be cast by a player. */
 static bool couple_instant_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-	if (!caster || !spell || st.type != SPELL_TARGET_NONE ||
-	    (spell->code != MAKEFOURCC('A','c','o','2') && spell->code != MAKEFOURCC('A','c','o','3'))) return false;
+	if (!caster || !spell || st.type != SPELL_TARGET_NONE) return false;
 	if (!G_UnitAbilityResearchAvailable(caster, spell->code)) {
 		return false;
 	}
 	return couple_instant_nearest(caster, spell, NULL) != NULL;
 }
 
-/* Couple Instant onto a chosen partner: the two merge at once when they touch, otherwise the caster walks there and
- * S_CoupleInstantApproachThink merges on arrival. False when neither happened. */
+/* Couple Instant onto a chosen partner: the two merge at once when they touch, otherwise the unit "Move To Partner"
+ * names walks to the other and S_CoupleInstantApproachThink merges on arrival. False when neither happened. */
 static bool couple_instant_begin(edict_t *caster, edict_t *target, abilityitem_t const *spell) {
 	spellTarget_t target_call;
 	float distance = Vector2_distance(&caster->s.origin2, &target->s.origin2);
 	if (distance > couple_instant_interaction_range(caster, target)) {
+		edict_t *walker = couple_instant_walker(caster, target, spell->code);
+		edict_t *goal = walker == caster ? target : caster;
 		edict_t *thinker = G_Spawn();
 		if (!thinker) return false;
 		/* Replacing an order cancels any older couple approach first. */
 		FILTER_EDICTS(other, other->inuse && other->think == S_CoupleInstantApproachThink &&
 		              other->owner == caster)
 			G_FreeEdict(other);
-		order_move(caster, target);
-		if (caster->goalentity != target || !move_is_active_order_walk(caster)) {
+		order_move(walker, goal);
+		if (walker->goalentity != goal || !move_is_active_order_walk(walker)) {
 			G_FreeEdict(thinker);
 			return false;
 		}
@@ -191,48 +205,52 @@ void S_CoupleInstantApproachThink(edict_t *thinker) {
 	uint32_t code = thinker ? thinker->class_id : 0;
 	abilityitem_t spell = S_AbilityItem(code);
 	spellTarget_t target_call;
+	edict_t *walker, *goal;
 	float distance;
 
+	/* The unit that walks is the one the casting row's "Move To Partner" names, the caster or its partner. */
+	walker = caster && target ? couple_instant_walker(caster, target, code) : NULL;
+	goal = walker == caster ? target : caster;
 	if (!caster || !target || !spell.ability || spell.ability->proc != CAbilityCoupleInstant ||
 	    !G_UnitAbilityResearchAvailable(caster, code) ||
 	    !S_SpellIsAliveTarget(target) || !S_SpellIsFriend(caster, target) ||
 	    target->class_id != S_SpellDataId(code, S_SpellLevel(caster, code), 1) ||
 	    !S_SpellAllowsTarget(code, caster, target)) {
-		if (caster && caster->goalentity == target) {
-			caster->goalentity = NULL;
-			unit_stand(caster);
+		if (walker && walker->goalentity == goal) {
+			walker->goalentity = NULL;
+			unit_stand(walker);
 		}
 		G_FreeEdict(thinker);
 		return;
 	}
 	if (!G_IsUnitAbilityAvailable(caster, code)) {
-		if (caster->goalentity == target) {
-			caster->goalentity = NULL;
-			unit_stand(caster);
+		if (walker->goalentity == goal) {
+			walker->goalentity = NULL;
+			unit_stand(walker);
 		}
 		G_FreeEdict(thinker);
 		return;
 	}
-	if (caster->goalentity != target) {
+	if (walker->goalentity != goal) {
 		G_FreeEdict(thinker);
 		return;
 	}
 	distance = Vector2_distance(&caster->s.origin2, &target->s.origin2);
 		if (distance > couple_instant_interaction_range(caster, target)) {
-		if (caster->movement && (caster->movement->flow_unreachable || caster->movement->flow_goal_reached)) {
-			caster->goalentity = NULL;
-			unit_stand(caster);
+		if (walker->movement && (walker->movement->flow_unreachable || walker->movement->flow_goal_reached)) {
+			walker->goalentity = NULL;
+			unit_stand(walker);
 			G_FreeEdict(thinker);
 			return;
 		}
-		if (!move_is_active_order_walk(caster)) {
+		if (!move_is_active_order_walk(walker)) {
 			G_FreeEdict(thinker);
 			return;
 		}
 		return;
 	}
-	caster->goalentity = NULL;
-	unit_stand(caster);
+	walker->goalentity = NULL;
+	unit_stand(walker);
 	target_call = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
 	if (S_SpellCanActivate(caster, code, S_SpellLevel(caster, code), false)) {
 		couple_execute(caster, target_call, &spell);

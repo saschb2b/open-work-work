@@ -291,17 +291,18 @@ void ai_stand(edict_t *self) {
 
     /* Idle units auto-engage the nearest enemy within acquisition range — for
      * the player's own units too. Units with no attack (workers/critters) and
-     * units already chasing/attacking stay as they are. */
-    if (!unit_has_attack(self))
+     * units already chasing/attacking stay as they are. With nobody to engage,
+     * a computer's or creep's healer heals its side (S_TryUnitAIIdleCast): the
+     * quiet after a fight, which used to heal nobody. */
+    edict_t *best = unit_has_attack(self) ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
+    if (!best) {
+        S_TryUnitAIIdleCast(self);
         return;
-
-    edict_t *best = G_FindNearestEnemy(self, G_AcquisitionRange(self));
-    if (best) {
-        S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
-        order_attack(self, best);
-        if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(self);
     }
+    S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
+    order_attack(self, best);
+    if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack)
+        G_CreepGuardAutoCombat(self);
 }
 
 void ai_birth(edict_t *self) {
@@ -379,6 +380,20 @@ void G_CreepGuardDamaged(edict_t *unit) {
         unit->orders->creep_guard_last_hit_ms = level.time;
 }
 
+/* One provoked guard, in the order every camp notice shares (call for help, sale, construction): spell sleep keeps it
+ * down, natural sleep is woken before the abilities are asked, because natural sleep itself answers A_NO_ACQUIRE,
+ * then it attacks `target`. Fix: the construction notice asked first, so a camp asleep at night ignored a building
+ * started beside it; and Sleep cast as a spell (BUsl, a disable only damage ends) took the attack order. */
+static void creep_guard_provoke(edict_t *creep, edict_t *target) {
+    if (unit_hasstatusstate(creep, WC3_STATUS_STATE_SLEEPING)) return;
+    if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
+    if (S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) return;
+    S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
+    order_attack(creep, target);
+    if (creep->goalentity == target && creep->currentmove && creep->currentmove->proc == CAbilityAttack)
+        G_CreepGuardAutoCombat(creep);
+}
+
 /* Stage B: assistance is triggered by a concrete surviving unit's damage, not
  * by each AI think. Compare permanent guard anchors so pursuing creeps cannot
  * merge adjacent camps into an unbounded alert chain. The exact retail camp
@@ -408,16 +423,7 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
             !S_SpellIsEnemy(ally, attacker) ||
             !S_AttackCanTarget(ally, attacker)) continue;
-        /* Wake only natural ACsp sleepers. Dreadlord Sleep and other disabling
-         * effects remain governed by their own attack eligibility checks. */
-        if (G_UnitIsSleeping(ally)) G_UnitWakeUp(ally);
-        if (S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
-            S_UnitAbilityEvent(ally, A_NO_ACQUIRE)) continue;
-        S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
-        order_attack(ally, attacker);
-        if (ally->goalentity == attacker && ally->currentmove &&
-            ally->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(ally);
+        creep_guard_provoke(ally, attacker);
     }
 }
 
@@ -479,13 +485,7 @@ void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind) {
             Vector2_distance(&creep->orders->creep_guard_origin, &shop->s.origin2) > radius ||
             Vector2_distance(&creep->s.origin2, &shop->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, buyer) || !S_AttackCanTarget(creep, buyer)) continue;
-        /* Wake before asking the abilities, as the call for help does: natural sleep itself answers A_NO_ACQUIRE. */
-        if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
-        if (S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
-        S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
-        order_attack(creep, buyer);
-        if (creep->goalentity == buyer && creep->currentmove && creep->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(creep);
+        creep_guard_provoke(creep, buyer);
     }
 }
 
@@ -511,15 +511,8 @@ void G_CreepGuardConstructionStarted(edict_t *building) {
             Vector2_distance(&creep->orders->creep_guard_origin, &building->s.origin2) > radius ||
             Vector2_distance(&creep->s.origin2, &building->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, building) ||
-            !S_AttackCanTarget(creep, building) ||
-            S_UnitAbilityEvent(creep, A_NO_RETALIATE) ||
-            S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
-        if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
-        S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
-        order_attack(creep, building);
-        if (creep->goalentity == building && creep->currentmove &&
-            creep->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(creep);
+            !S_AttackCanTarget(creep, building)) continue;
+        creep_guard_provoke(creep, building);
     }
 }
 
@@ -731,7 +724,9 @@ void G_CreepGuardTick(edict_t *unit) {
         if (point) order_move(unit, point);
         return;
     }
-    if (unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT) return;
+    /* A creep channelling its Blizzard stands, but its fight goes on: ending the combat here walked it home and broke
+     * the channel. The leash waits for the channel, which ends by itself. */
+    if (unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT || S_SpellIsChanneling(unit)) return;
     /* An automatically acquired attack can be terminated by an ability or
      * target removal without passing the normal attack-end callback. Recover
      * from an idle transition, but never override another active movement. */

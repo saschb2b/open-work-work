@@ -97,8 +97,22 @@ can attack the assailant. One fan-out per hit prevents recursive chains.
 Naturally sleeping eligible units are woken through the existing sleep API.
 
 Autonomous idle creeps ignore flying scouts and finished structures. A newly
-started construction can provoke eligible nearby creeps using
-`[Misc] BuildingPlacementNotifyRadius` (600 fallback). Level-7+ creeps use
+started construction provokes eligible nearby creeps, by day and by night, using
+`[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
+placed", 600 in 1.29.2 and the fallback), measured from the building to both the creep's anchor and its position.
+
+Every notice (call for help, sale, construction) hands each eligible creep to one helper,
+`creep_guard_provoke` in `g_ai.c`, which keeps one order:
+
+1. A creep under Sleep cast as a spell (`BUsl`, `WC3_STATUS_STATE_SLEEPING`) is left asleep: only damage ends it.
+2. A naturally sleeping creep (`ACsp`) is woken, before its abilities are asked, because natural sleep itself
+   answers `A_NO_ACQUIRE`. The construction notice used to ask first, so a camp asleep at night ignored a building
+   started beside it.
+3. A creep whose abilities answer `A_NO_RETALIATE` or `A_NO_ACQUIRE` stays out; any other attacks the target and
+   enters guard combat.
+
+`t_construction_wake.c` covers a sleeping guard anchored 400 from a started building (woken, attacking), one at
+700 (asleep) and one under the Sleep spell (asleep, no order). Level-7+ creeps use
 an approximate wounded-unit/Hero preference, with distance tie-breaks.
 This scoring is not yet proven retail-equivalent.
 
@@ -176,8 +190,9 @@ A sale at a neutral building (Mercenary Camp, Goblin Laboratory, Tavern) provoke
 A range of 0 provokes nobody, so with stock data only a hired unit does; a map's `war3mapMisc.txt` can give the
 other kinds a range. The stock values are also the fallbacks when the key is missing. Eligibility is the same as
 for a started construction: an idle or naturally sleeping guard with an attack that can reach the target, no queued
-or scripted order, not returning, not immobile. A sleeper is woken before its abilities are asked, because natural
-sleep itself answers `A_NO_ACQUIRE`.
+or scripted order, not returning, not immobile. A natural sleeper is woken before its abilities are asked, because
+natural sleep itself answers `A_NO_ACQUIRE`; a creep under the Sleep spell stays asleep (the order of
+[camp assistance](#camp-assistance-and-target-eligibility)).
 
 Not established by data, chosen here:
 
@@ -216,7 +231,7 @@ creep leaving a fleeing target for the footman attacking it, chasing alone until
 (a player's footman, a creep a script ordered) keeping its target.
 
 Known gaps: complete JASS VM dispatch tests for guard natives, inverse tests
-for sleeping/construction/ownership changes, retail camp membership, missed/absorbed hit leash refresh, exact high-level
+for ownership changes, retail camp membership, missed/absorbed hit leash refresh, exact high-level
 target scoring, and multiplayer order replay. Passing unit tests will not by
 itself establish retail parity. Build the affected WC3 target and run `make test`
 before committing, per `CONTRIBUTING.md`.

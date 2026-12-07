@@ -122,7 +122,7 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
   translate and gets the minimum. Stun, Ensnare, Entangling Roots and a rooted Ancient do not go through the speed
   at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their orders, and their speed stays the nominal one.
-- **Speed scrolls and runes** (`AIsp`, `AIsa`, `APsa`) return `MaxUnitSpeed` before any modifier is read, as before.
+- **Speed items and Wind Walk are percentages like the others.** See [the bonus fields](#which-field-holds-a-movement-speed-bonus).
 - **Earthquake** keeps its own floor of 140 (`EARTHQUAKE_MIN_MOVE_SPEED`) inside the product; under the stock limits
   the unit minimum of 150 is what a player sees, and the 140 only shows on a Reign of Chaos map or for a unit type
   with a lower `minSpd`.
@@ -131,6 +131,56 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
 
 `wc3_unit_speed_clamp.*` (`t_unit_speed_clamp.c`) covers each row of the table, the zero cases and the Misc override.
 No save or wire layout changes: the limits are constants and the speed is derived on every read.
+
+### Which field holds a movement-speed bonus
+
+The `Data` column a bonus lives in is named by its label in `Units\AbilityMetaData.slk` (`field=Data`, `data` 1 to 9
+for A to I, `useSpecific` the rawcodes, `displayName` a `WESTRING_AEVAL_*` key that `UI\WorldEditStrings.txt` turns
+into "Movement Speed Increase (%)", "Movement Speed Factor" and so on). List every movement label with:
+
+```sh
+build/bin/mpqtool -data "$WC3DATA" cat 'Units\AbilityMetaData.slk'   # rows whose displayName text names Move or Speed
+```
+
+Every alias of a class reads its own row: the status keeps the applying rawcode (`status->data` or
+`source_ability`), and the stock rawcode is only the default when none was recorded.
+
+| Ability (aliases with the same `code`) | Field | 1.29.2 value | Read by |
+| --- | --- | --- | --- |
+| Wind Walk `AOwk` (`ANwk`) | DataB "Movement Speed Increase (%)"; DataA is the transition time | 0.1 / 0.4 / 0.7 (`ANwk` 0.1) | `S_WindWalkMoveBonus` |
+| Potion of Speed `AIsp` | DataA "Movement Speed Increase" | 0.6 | `S_ItemSpeedBonus` |
+| Scroll of Speed `AIsa` (Rune of Speed `APsa`) | DataA "Movement Speed Increase" | 2 | `S_ItemSpeedBonus` |
+| Endurance Aura `AOae` (`AIae`, `SCae`, `AOr2`) | DataA, attack DataB | 0.1 / 0.2 / 0.3 | `S_EnduranceMoveBonus` |
+| Unholy Aura `AUau` (`AIau`, `ACua`) | DataA, regeneration DataB | 0.1 / 0.2 / 0.3 | `S_UnholyMoveBonus` |
+| Bloodlust `Ablo` (`ACbl`) | DataB; DataA is attack rate | 0.25 | `Bblo` authored modifier |
+| Frenzy `Afzy` | DataB; DataA is attack rate | 0.25 | `Bfzy` authored modifier |
+| Slow `Aslo` (`ACsw`, `AIos`) | DataA "Movement Speed Factor", attack DataB | 0.6 | `S_HumanMoveFactor` |
+| Cripple `Acri` (`Scri`, `ACcr`) | DataA, attack DataB, damage DataC | 0.75 | `Bcri` authored modifier |
+| Boots of Speed `AIms` | DataA "Movement Speed Bonus", flat | 60 | `CAbilityMoveSpeedBonus` |
+| Engineering Upgrade `ANeg` | DataA "Move Speed Bonus" | 0.1 / 0.2 / 0.3 | `S_TinkerEngineeringMoveBonus` |
+| Thunder Clap `AHtc`, Cold Arrows `AHca`, Slow Poison `Aspo`, Drunken Haze `ANdh`, Shadow Strike `AEsh` | DataC, DataB, DataB, DataC, DataB | | authored modifiers, `shadow_strike` |
+| Defend `Adef`, `Amdf` | DataC "Movement Speed Factor" | 0.3 / 0.33 | `S_HumanMoveFactor` |
+
+Until 2026-12-07 three of these read the wrong data: Wind Walk took the stock row's DataA (0.6) times 0.01 (a 0.6%
+bonus), a speed item set the speed to `MaxUnitSpeed` whatever the unit's other modifiers (a Slowed Footman under a
+Scroll ran at 400, now 270 * 3 * 0.4 = 324), and Frenzy took DataB off the armor. The Scroll's 200% still takes any
+unit of 134 or more to the maximum, which is what its tooltip promises ("to the maximum movement speed"); a Peasant
+(190) with a Potion now runs at 304, a Footman at 400 (432). The metadata's `useSpecific` for Bloodlust's DataB reads
+`ACbl.Afzy` (a dot for a comma), so the World Editor gives Frenzy's DataB no label; Frenzy's tooltip ("movement
+speed by <Afzy,DataB1,%>%") names it.
+
+Left as found (the data or the engine needs more than a field fix):
+
+- **Berserk** (`Absk`) DataA is labelled "Movement Speed Increase" (0.2), but the tooltip names only attack rate and
+  damage taken, and `Bbsk` installs no movement bonus.
+- **Slow Aura** (`Aasl`, the Tornado's) has DataA -0.6 in 1.29.2; `S_SlowAuraMoveReduction` keeps the strongest
+  positive value, so the stock row slows nothing. Which sign retail reads is not in the data.
+- **Slam** (`ACtc`, `ACt2`) applies `BCtc`, which `status_apply_authored_modifiers` has no family for, so its DataC
+  slow (0.25) is not installed.
+- **Banish** halves the speed by a constant where `AHbn` DataA (0.5) has the value.
+
+`wc3_speed_bonus_fields.*` (`t_speed_bonus_fields.c`) covers Wind Walk's levels and an alias, the Potion, the
+Scroll's area with a Slowed ally, the Rune's own row, and Frenzy.
 
 ## Change and test checklist
 

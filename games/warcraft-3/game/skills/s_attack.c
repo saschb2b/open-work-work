@@ -911,39 +911,39 @@ static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *targ
 }
 
 /* The misses on the attacker's side of a hit, after the target's Evasion and Drunken Haze: Curse, then the high
- * ground, each a roll of its own. True cancels the hit. A ranged hit up a cliff always landed before; now a miss
- * deals nothing, except that an area weapon's shell lands anyway and keeps Misc.MissDamageReduction's share of
- * *damage. A function of its own because the resolver is at lint's size limit.
- * TODO: only the unit the shell was aimed at passes here, so the rings around it still take the whole splash. */
-static bool attack_misses(edict_t const *attacker, edict_t const *target, int *damage) {
-    unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
+ * ground, each a roll of its own. */
+static bool attack_misses(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
     float const curse = S_CurseMissChance(attacker);
     if (curse > 0.0f && (float)(G_Rand() % 100) < curse * 100.0f) return true;
-    if (!attack_high_ground_miss(attacker, target, atk)) return false;
-    if (atk->weapon != WPN_ARTILLERY && atk->weapon != WPN_ALINE && atk->weapon != WPN_MSPLASH) return true;
-    *damage = (int)((float)*damage * game.constants.missFactor);
-    G_AttackMissEvent(attacker); /* the shell lands, so attack_hit_misses hears no miss: say it here */
-    return false;
+    return attack_high_ground_miss(attacker, target, atk);
 }
 
-/* Every miss of a hit, the target's (Evasion, Drunken Haze) before the attacker's, with retail's floating "miss"
- * over the attacker (hud/hud_miss_text.c). No miss showed anything before. A function of its own because the
- * resolver is at lint's size limit. */
-static bool attack_hit_misses(edict_t *attacker, edict_t *target, int *damage) {
-    if (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, damage))
-        return false;
+/* Every miss of a hit, the target's (Evasion, Drunken Haze) before the attacker's (Curse, high ground), with retail's
+ * floating "miss" over the attacker (hud/hud_miss_text.c). Answers the share of the damage the attack keeps: all of
+ * it when it lands, none when a single-target weapon misses, and Misc.MissDamageReduction when an area weapon misses,
+ * whose attack lands anyway (Blizzard's combat guide: splash units that miss through Curse, Evasion or Drunken Haze
+ * deal 1/2 damage). `area` is the splash resolver's, which rolls once for the aimed unit and its rings; a direct hit
+ * asks the weapon. Before, Evasion, Drunken Haze and Curse cancelled an area weapon's hit outright, and only the high
+ * ground kept the factor, on the aimed unit alone. */
+static float attack_hit_share(edict_t *attacker, edict_t *target, bool area) {
+    unitAttack_t const *atk = attacker->unit_state ? attack_profile(attacker, target) : NULL;
+    if (!S_EvasionRoll(target) && !S_BrewmasterHazeMiss(attacker) && !attack_misses(attacker, target, atk))
+        return 1.0f;
     G_AttackMissEvent(attacker);
-    return true;
+    area = area || (atk && (atk->weapon == WPN_ARTILLERY || atk->weapon == WPN_ALINE || atk->weapon == WPN_MSPLASH));
+    return area ? game.constants.missFactor : 0.0f;
 }
 
-void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
-                                 uint32_t arrow_code, uint32_t arrow_level) {
-    float const initial_health = target ? target->health.value : 0.0f;
-    /* A missile can reach a corpse after another hit has killed its target.
-     * Such a hit must not produce a second Dark Minion. */
-    if (!attacker || !target || M_IsDead(target) ||
-        !S_AttackHitAllowed(attacker, target, target)) return;
-    if (attack_hit_misses(attacker, target, &damage)) return;
+/* A missile can reach a corpse after another hit has killed its target. Such a hit must not produce a second Dark
+ * Minion. */
+static bool attack_hit_valid(edict_t *attacker, edict_t *target) {
+    return attacker && target && !M_IsDead(target) && S_AttackHitAllowed(attacker, target, target);
+}
+
+/* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made. */
+static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uint32_t arrow_code,
+                             uint32_t arrow_level) {
+    float const initial_health = target->health.value;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     damage = S_CriticalStrikeDamage(attacker, damage);
@@ -1058,6 +1058,14 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
     }
 }
 
+void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
+                                 uint32_t arrow_code, uint32_t arrow_level) {
+    float share;
+    if (!attack_hit_valid(attacker, target)) return;
+    share = attack_hit_share(attacker, target, false);
+    if (share > 0.0f) attack_hit_lands(attacker, target, (int)((float)damage * share), arrow_code, arrow_level);
+}
+
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage) {
     S_ResolveAttackHitWithArrow(attacker, target, damage, 0, 0);
 }
@@ -1119,7 +1127,7 @@ static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, 
 static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                      struct artillery_s const *profile, bool missile_splash,
                                      uint32_t arrow_code, uint32_t arrow_level) {
-    float max_radius;
+    float max_radius, share = 1.0f;
     bool primary_hit = false;
     uint32_t mask, aimed;
 
@@ -1139,6 +1147,14 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     }
     max_radius = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
     if (max_radius < 0.0f) return;
+    /* The attack's one miss roll, against the unit it was aimed at, wherever that unit now stands: a miss (Evasion,
+     * Drunken Haze, Curse, high ground) still lands, and the aimed unit, everyone in the rings and a line's band
+     * behind it all take the same share. Before, only the aimed unit's own hit rolled, so Evasion cancelled it, the
+     * high ground halved it, and the rings took everything either way.
+     * TODO: Attack Ground (no aimed unit) never rolls; ChanceToMiss's comment and label speak of a target only. */
+    if (primary && primary != attacker && attack_hit_valid(attacker, primary))
+        share = attack_hit_share(attacker, primary, true);
+    if (share <= 0.0f) return;
 
     FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
         float const distance = MAX(0.0f, Vector2_distance(&other->s.origin2, impact) - MAX(0.0f, other->collision));
@@ -1151,23 +1167,25 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         else continue;
         if (factor <= 0.0f) continue;
         damage = attack_damage_type(attacker, other, (int)MAX(1.0f, (float)raw_damage * factor), profile->attack_type);
+        damage = (int)((float)damage * share);
         if (other == primary) {
             primary_hit = true;
-            S_ResolveAttackHitWithArrow(attacker, other, damage, arrow_code, arrow_level);
+            if (attack_hit_valid(attacker, other)) attack_hit_lands(attacker, other, damage, arrow_code, arrow_level);
         } else {
             T_Damage(other, attacker, damage);
         }
     }
-    if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker && !M_IsDead(primary)) {
+    if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
+        attack_hit_valid(attacker, primary)) {
         int const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
-        S_ResolveAttackHitWithArrow(attacker, primary, damage, arrow_code, arrow_level);
+        attack_hit_lands(attacker, primary, (int)((float)damage * share), arrow_code, arrow_level);
     }
     /* A direct, researched tree attack is legal even if the weapon's splash
      * target mask omits TREE. Follow-through never damages trees. */
     if (!primary_hit && primary && G_DestructableIsAttackable(primary) &&
-        primary->targtype == TARG_TREE && profile->tree_attack_allowed) {
-        S_ResolveAttackHitWithArrow(attacker, primary,
-            attack_damage_type(attacker, primary, raw_damage, profile->attack_type), arrow_code, arrow_level);
+        primary->targtype == TARG_TREE && profile->tree_attack_allowed && attack_hit_valid(attacker, primary)) {
+        int const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
+        attack_hit_lands(attacker, primary, (int)((float)damage * share), arrow_code, arrow_level);
     }
     /* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
      * target, along the projectile's captured launch direction. Do not apply
@@ -1180,7 +1198,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         if (length > 0.001f) {
             float const nx = dx / length, ny = dy / length;
             float const splash = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
-            float dealt = (float)raw_damage, last = 0.0f;
+            float dealt = (float)raw_damage * share, last = 0.0f;
             uint32_t last_number = 0;
             /* The victims take the damage in the order the projectile reaches them, each damageLoss less than
              * the one before: every one took the full damage before. One pass per victim finds the next one
@@ -1575,6 +1593,10 @@ static void ai_attack_walk(edict_t *ent) {
         return;
     }
     cooldown_ready = attack_cooldown_elapsed(ent);
+    /* Fix: a computer's or a creep's caster had its first cast turn at its first swing, so a Mountain King walked up
+     * to his target before throwing the Storm Bolt he could have thrown from 600 away. On the chase it now gets the
+     * same turn, at the same 300 ms cadence, while the target is beyond its weapon's reach. */
+    if (attack_target_out_of_range(ent) && G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent)) return;
     if (attack_target_out_of_range(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
@@ -1656,6 +1678,11 @@ static void order_attack_internal(edict_t *self, edict_t *target, bool retaliati
         !(retaliation ? attack_can_retaliate(self, target) : S_AttackCanTarget(self, target))) {
         return;
     }
+    /* Fix: an automatic attack (retaliation, acquisition, a camp's or a player's call for help, a computer's assault
+     * order) leaves a channel alone. The first hit a channelling unit took made it swing at its attacker under the
+     * live channel, or walk to it and lose the channel. A player's or a script's Attack cancels the channel first
+     * (S_OrderAttack); stun, death and silence end it as before (spell_run_frame). */
+    if (S_SpellIsChanneling(self)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide

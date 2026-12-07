@@ -1,8 +1,9 @@
-# Research effects: attack speed, armor type and what is still unread
+# Research effects: attack speed, armor type, auras, Ultravision, lumber and what is still unread
 
 The effect codes of `Units\UpgradeData.slk` (`effect1-4`, with `base`, `mod` and `code` per slot) and which of them
 the game applies. The queue, the player's tech state and the other effects are in
-[Research and upgrades](research-and-upgrades.md); this page holds `rats`, `rart` and the coverage table.
+[Research and upgrades](research-and-upgrades.md); this page holds `rats`, `rart`, `raud`, `rauv`, `rlum` and the
+coverage table.
 
 ## `rats` attack speed
 
@@ -91,7 +92,63 @@ uprooted Ancient the icon of the armor it has.
 Not covered: an Ancient's Root sets `defense_type` outright when it roots and uproots
 (`skills/s_utility_abilities.c`) and would drop a researched step. No stock Ancient lists a `rart` upgrade.
 
+## `raud`, `rauv` and `rlum`: War Drums, Ultravision and lumber
+
+The three are read where their value is used, like `rasd` and `rats`: no branch in `G_ApplyUpgradeLevelDelta`, no
+state on the unit, nothing saved, and they hold for units that exist when the research completes, units trained
+later, a change of owner, a morph, a loaded game and `SetPlayerTechResearched` lowering the level. Each reads the
+owner's researched level of every upgrade the unit lists under Upgrades Used, from any of the four slots, through
+one walk in `g_building.c` (`G_UnitUpgradeEffectSum`) with three entries: `G_UnitUpgradeEffectBonus` (the sum of
+Base + Mod per further level), `G_UnitUpgradeAbilityBonus` (the same, only slots whose `code` names a given
+ability) and `G_UnitHasUpgradeEffect` (whether a researched slot holds the effect at all). Before this, all three
+researches completed and changed nothing.
+
+1.29.2 rows (the same in Reign of Chaos and The Frozen Throne):
+
+| Effect | Metadata (`UpgradeEffectMetaData.slk`, `WorldEditStrings.txt`) | Upgrade | Row | Tooltip |
+|---|---|---|---|---|
+| `raud` | `audb`/`audm`, `unreal`, "Aura Data Bonus" (comment "Aura Radius") | Upgraded War Drums `Rwdm` | `effect1=raud base1=0.1 mod1=0.1 code1=Aakb`, one level | "Increases the damage bonus that the War Drums aura on the Kodo Beast gives." |
+| `rauv` | no metadata row; the effect's editor name is "Add Ultravision" | Glyph of Ultravision `Rguv` | `effect1=rauv`, no Base or Mod, one level | none (a Name only, `NeutralUpgradeStrings.txt`) |
+| `rlum` | `lumb`/`lumm`, `int`, "Lumber Harvest Bonus" | Improved and Advanced Lumber Harvesting `Rhlh` | `effect1=rlum base1=10 mod1=10`, two levels | "Increases the amount of lumber that Peasants can carry by 10", then "Further increases ... by 10" |
+
+### `raud` War Drums
+
+`Aakb` has one level, `DataA1=0.1` (the damage bonus), `Area1=900`; the Kodo Beast `okod` lists `Rwdm`. The
+research's number is **added to the aura's DataA** for auras whose source's owner researched it, so War Drums gives
+0.1 + 0.1 = 0.2: the tooltip says the bonus goes up, the ability has no second level to raise, and the row's 0.1
+is the same unit as DataA. `aura_upgrade_bonus` (`skills/s_hero_passives.c`) adds `G_UnitUpgradeAbilityBonus(source,
+raud, alias)` to DataA in both of `hero_aura_bonus`'s paths (friendly auras and Slow Aura), so the bonus belongs to
+the Kodo, not to the unit standing in its aura. The upgrade's `code` must be the aura's own rawcode (an alias of
+`Aakb` with another id needs its own upgrade). Recipients see the change at the aura's next 2 s refresh
+(`AURA_UPDATE_MS`), as with any aura change. DataB and later fields are not raised; no stock row says what `raud`
+does to them. The aura's buff art is unchanged.
+
+### `rauv` Ultravision
+
+Units have day and night sight from `Units\UnitBalance.slk` `sight`/`nsight` (an Archer `earc` 1400 and 800).
+`G_FowEntitySightRadius` (`g_fow.c`) returns the day radius at night for a unit with `G_UnitHasUpgradeEffect(unit,
+rauv)`. `Rguv` is in the Upgrades Used of most stock units of all four races, the Scout, Guard and Cannon Towers (`hwat`,
+`hwt2`, `hwt3`) among them; the effect follows that list, so a listed tower gets it too (the Night Elf research
+`Reuv`, whose row holds no effect and which `g_fow.c` reads by its id, skips buildings). Neither is true sight.
+
+### `rlum` lumber per trip
+
+A worker's lumber per trip is DataB of its harvest ability (`Ahar` 10 for the Peasant `hpea`, which lists `Rhlh`;
+`Ahrl` 20 for the Ghoul). `harvest_lumber_tuning` (`skills/s_harvest_lumber.c`) adds `G_UnitUpgradeEffectBonus(unit,
+rlum)` to that capacity: 10 + 10 = 20 after Improved and 10 + 20 = 30 after Advanced Lumber Harvesting, which is
+level 2 of the same `Rhlh` row (no other stock row uses `rlum`). It is asked at each chop and at the end of each
+swing, so a worker already on a trip fills up to the new capacity. Wisps (`Awha`) have their own tuning, which does not
+read `rlum`; no stock Wisp lists an upgrade with it.
+
 ## Checks
+
+`wc3_upgrade_aura_sight_lumber.*` in `games/warcraft-3/game/tests/t_upgrade_aura_sight_lumber.c`
+(`python3 tools/oww.py test wc3-engine 'wc3_upgrade_aura_sight_lumber.*'`): from stock-shaped rows, a Kodo's War
+Drums bonus to a Grunt before and after `Rwdm` (0.1, 0.2), for the Kodo that stands and one trained later, another
+player's Kodo and the level taken away; an Archer's fog reveal at night 1100 away before and after `Rguv`, the
+Archer trained later and a unit that does not list it; a Peasant's lumber per trip through Harvest's swing and
+cooldown moves at level 0, 1 and 2 of `Rhlh` (10, 20, 30); and a non-stock upgrade with the three effects in slots
+2-4 at two levels, a `raud` naming another ability and another player's research.
 
 `wc3_upgrade_speed_armor.*` in `games/warcraft-3/game/tests/t_upgrade_speed_armor.c` (`python3 tools/oww.py test
 wc3-engine 'wc3_upgrade_speed_armor.*'`): a Ghoul's cooldown and the time between two swings through the real
@@ -121,6 +178,8 @@ build/bin/mpqtool -data "$(cat .wc3data)" cat 'Units\UpgradeEffectMetaData.slk'
 | `rarm` | defense upgrade bonus (no metadata row) | 11: `Rhar`, `Rhac`, `Rhla`, `Roar`, `Ruar`, `Rucr`, `Rema`, `Rerh`, `Renb`, `Rgfo`, `Rnam` | dispatcher: `defUp` per level |
 | `rart` | Armor Type | `Rorb` | dispatcher, [above](#rart-armor-type) |
 | `rasd` | Attack Spill Distance | `Rhhb`, `Repb` | live, at a projectile's launch |
+| `raud` | Aura Data Bonus (with an ability code) | `Rwdm` (0.1, `Aakb`) | live, added to the named aura's DataA, [above](#raud-war-drums) |
+| `rauv` | Add Ultravision (no metadata row) | `Rguv` | live, in the fog's sight radius, [above](#rauv-ultravision) |
 | `ratd` | Attack Dice | 19 (the weapon and caster upgrades) | dispatcher |
 | `ratr` | Attack Range | `Rhri`, `Reib` | dispatcher |
 | `rats` | Attack Speed | `Rugf` | live, [above](#rats-attack-speed) |
@@ -129,6 +188,7 @@ build/bin/mpqtool -data "$(cat .wc3data)" cat 'Units\UpgradeEffectMetaData.slk'
 | `rhpo` | Hit Points % | `Rhac`, `Rgfo` | dispatcher |
 | `rhpr` | Hit Point Regeneration | `Rotr` | dispatcher |
 | `rhpx` | Hit Points | 12 | dispatcher |
+| `rlum` | Lumber Harvest Bonus | `Rhlh` (10, +10) | live, added to the harvest ability's lumber per trip, [above](#rlum-lumber-per-trip) |
 | `rlev` | Spell Level | `Rusm` (`Arai`) | dispatcher; the other ability researches are gated by `stock_ability_requirements` |
 | `rmnr` | Mana Regen | 11 (the caster trainings, `Rews`) | dispatcher |
 | `rmnx` | Mana Points | 11 | dispatcher for units, live for heroes |
@@ -137,9 +197,13 @@ build/bin/mpqtool -data "$(cat .wc3data)" cat 'Units\UpgradeEffectMetaData.slk'
 | `rtma` | Tech Max Allowed (a unit type and +1 or -1) | `Rhrt`, `Robk` | as a pair: the type with +1 is replaced in place by the type with -1 when the level first rises above 0 (`G_ApplyTechLevelToOwnedUnits`) |
 | `ratc` | Attack Target Count | `Remg` (1) | **not as an effect.** Upgraded Moon Glaive works through its upgrade id (`G_MoonGlaiveResearchLevel`, [Moon Glaive](moon-glaive.md)); the row's number is not read, and another upgrade with `ratc` does nothing |
 | `rspi` | Spiked Barricade Damage | `Rosp` (4, +6) | **not as an effect.** Spiked Barricades works through its upgrade id and reads the row's Base and Mod from whichever slot holds positive ones (the Spiked Barricades section of [Research and upgrades](research-and-upgrades.md)) |
-| `raud` | Aura Data Bonus (with an ability code) | `Rwdm` (0.1, `Aakb`) | **no.** Upgraded War Drums completes and the Kodo's aura stays at its own bonus |
-| `rauv` | none (no metadata row) | `Rguv` | **no.** Glyph of Ultravision completes and changes nothing; Night Elf Ultravision is read as the upgrade id `Reuv` in `g_fow.c`, which has no effect in its row |
-| `rlum` | Lumber Harvest Bonus | `Rhlh` (10, +10) | **no.** Improved Lumber Harvesting completes and Peasants carry what they carried |
+
+Making `ratc` and `rspi` effect-driven is left for a change of its own. `ratc` would be one line in
+`S_MoonGlaiveAttack` (`total += G_UnitUpgradeEffectBonus(attacker, ratc)`), but the Moon Glaive tests in
+`t_spell.c` and `t_building.c` research `Remg` against the generated fixture, which has no `UpgradeData.slk`, so they
+pass today only because the id is read; they need a `Remg` row first. `rspi` is tied to `Rosp` in three places: the
+holder check (`G_SpikedBarricadesResearchLevel`), the `rlev` rank of `Aspi` in `G_ApplyUpgradeLevelDelta` and the
+post-1.31 `wc3_spiked_barricades_modern` switch.
 
 Described by the metadata and used by no stock row, so only a map's own upgrade can hold them:
 

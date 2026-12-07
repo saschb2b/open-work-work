@@ -1641,11 +1641,17 @@ edict_t *S_SpellStatusSource(heroabilitystatus_t const *slot) {
     return source->spawn_time == slot->source_spawn_time ? source : NULL;
 }
 
-/* True when `buff` would be a new status on `target` and not a refresh of one it carries: what a buffing autocast
- * asks, so it is not cast again on the same unit after every cooldown. A player's own cast may still refresh. */
-bool S_SpellStatusIsNew(edict_t const *target, cstring_t buff) {
-    status_application_t const app = { .buff = buff, .level = 1 };
-    return unit_status_checkapplication(target, &app) == WC3_STATUS_APPLY_FREE_SLOT;
+/* Does `target` carry the buff `code` puts on its target, at any of the ability's levels? That buff is the first
+ * BuffID token of a level: later tokens name what lands on other units (Frost Armor's `BUfa,Bfro` slows the
+ * attacker with Bfro, Parasite's `BNpa,BNpm` marks the minion). Autocast asks it so a buff is not cast again on a
+ * unit that has it; a player's own cast may still refresh. A row without BuffID has nothing to ask. */
+bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code) {
+    abilityLevel_t const *row, *prev = NULL;
+    /* G_AbilityLevel clamps past the last level, so a repeated row ends the walk. */
+    for (uint32_t level = 1; (row = G_AbilityLevel(code, level)) != prev; level++, prev = row)
+        if (row->buffID && strlen(row->buffID) >= 4 && G_UnitStatusLevel(target, FS_SLKKey(row->buffID)))
+            return true;
+    return false;
 }
 
 /* Shared nearest-unit acquisition for ordinary unit-target autocast abilities.
@@ -1677,6 +1683,11 @@ static bool autocast_acquire(autocastPick_t const *pick) {
         if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
             continue;
         if (pick->wounded && target->health.value >= target->health.max_value) continue;
+        /* The ability's validation accepts a unit whose buff would only be refreshed, which a player's cast may
+         * do, so the nearest such unit used to be cast on again after every cooldown (a Sorceress slowing one
+         * enemy ten times). BZ_COMPAT_GUESS: retail may refresh a buff about to expire; when is not known, so
+         * autocast never refreshes. */
+        if (S_SpellTargetHasOwnBuff(target, code)) continue;
         if (!S_SpellAllowsTarget(code, caster, target)) continue;
         /* Filter through the ability's ordinary validation before choosing
          * the nearest candidate. A nearer unit may already carry this buff or
@@ -1942,9 +1953,11 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','f','z','y'):
+        /* Afzy DataB is movement speed (0.25; the tooltip's "movement speed by <Afzy,DataB1,%>%"); it was taken off
+         * the armor as a flat reduction. */
         ability = MAKEFOURCC('A','f','z','y');
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 1));
-        status_authored_modifier(slot, WC3_STATUS_MOD_ARMOR_FLAT, -S_SpellData(ability, rank, 2));
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','U','h','f'):
     case MAKEFOURCC('B','u','h','f'):

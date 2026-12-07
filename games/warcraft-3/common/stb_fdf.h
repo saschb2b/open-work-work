@@ -534,6 +534,7 @@ void UI_MenuClearItems(frameDef_t *frame);
 frameDef_t *UI_PopupMenuFrame(frameDef_t const *popup);
 frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup);
 void UI_PlacePopupParts(frameDef_t *popup, float menu_height);
+void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to);
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value);
 #endif /* !STB_FDF_IMPLEMENTATION */
 
@@ -1048,6 +1049,21 @@ void UI_PlacePopupParts(frameDef_t *popup, float menu_height) {
     if (!menu->AnyPointsSet) {
         UI_SetPoint(menu, FRAMEPOINT_TOPLEFT, popup, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
         UI_SetPoint(menu, FRAMEPOINT_TOPRIGHT, popup, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    }
+}
+
+/* A row takes the place `slot` has in the FDF: its anchors, with those on `from` moved to `to`. A column of rows then
+ * closes up where rows were removed, or grows by a copied row, and keeps the FDF's spacing (both Options screens). */
+void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to) {
+    if (!row || !slot) {
+        fprintf(stderr, "UI_TakePlace: no %s to place %s in\n", slot ? "row" : "slot", row ? row->Name : slot->Name);
+        return;
+    }
+    row->Points = slot->Points;
+    row->AnyPointsSet = true;
+    FOR_LOOP(i, FPP_COUNT) {
+        if (row->Points.x[i].relativeTo == from) row->Points.x[i].relativeTo = to;
+        if (row->Points.y[i].relativeTo == from) row->Points.y[i].relativeTo = to;
     }
 }
 

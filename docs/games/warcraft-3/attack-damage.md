@@ -185,7 +185,7 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
 | Only ranged weapons roll: anything `S_AttackProfileIsMelee` does not call melee, so missiles and the Rifleman's ranged `instant` | Established retail behavior |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
-| A miss deals nothing; an area weapon (`artillery`, `aline`, `msplash`) lands anyway and deals the factor's share | Established retail behavior |
+| A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
 `G_InitMissConstants` (`g_main.c`) loads both keys into `game.constants.missChance` and `missFactor`, held to 0..1,
 and a map's `war3mapMisc.txt` overrides them. A data set without `ChanceToMiss` has no miss; no stock value stands in.
@@ -197,21 +197,53 @@ Open Work Work's own choices, not retail evidence:
 - Buildings and destructables on higher ground are missed like units.
 - Only the hit the resolver is called for rolls. Moon Glaive bounces, Cleave and Human weapon splash follow a landed
   hit inside the resolver, so a missed hit has none of them.
-- A missed area attack reduces only the hit on the unit it was aimed at. The rings around it take the whole splash
-  (`resolve_splash_point_hit` damages them without the resolver), and Attack Ground, which has no aimed unit, never
-  rolls.
 
 `wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
 Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
 target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
 
+### Missed area attacks
+
+Every miss source, Evasion and Drunken Brawler, Drunken Haze, Curse and the high ground, resolves the same way in
+`attack_hit_share` (`s_attack.c`), which answers the share of the damage the attack keeps: 1 when it lands, 0 when a
+single-target weapon misses, and `game.constants.missFactor` when an area weapon misses, whose attack lands anyway.
+The splash resolver (`resolve_splash_point_hit`: every projectile that carries an `artillery_t`, so `artillery`,
+`aline`, `msplash`, an `mline` with a spill distance such as Storm Hammers, and the Destroyer's Orb of Annihilation
+splash) rolls once,
+against the unit the attack was aimed at, before any victim is damaged, and multiplies every victim's damage by that
+share: the aimed unit, everyone in the rings, and the band behind a line weapon's target. The aimed unit then takes
+the rest of the hit (`attack_hit_lands`: critical strike, bonuses, Bash, on-hit effects) without a second roll. A hit
+on a unit that reaches `S_ResolveAttackHitWithArrow` directly rolls there and counts as an area hit when its weapon is
+`artillery`, `aline` or `msplash`. At a share of 0 (`MissDamageReduction=0` from a map's Misc) the shell lands and
+nobody takes damage or an on-hit effect.
+
+| Part | Source |
+|---|---|
+| The factor, `MissDamageReduction=0.5`, for any missed attack, not only the high ground's | Data: `Units\MiscData.txt`; World Editor's "Combat - Missed Attacks Damage Factor" (`WESTRING_MISCVAL_MDRE`), which names no source of the miss |
+| A single-target weapon that misses deals nothing | Established retail behavior |
+| An area weapon that misses through Evasion, Drunken Brawler, Drunken Haze or Curse lands at the factor | Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml), "Misses": splash units that get a "Miss!" from them "deal 1/2 damage to targets". This guide is the only evidence; the game's strings do not say it |
+| The factor applies to the rings as to the aimed unit | The same guide: the 1/2 is "to targets", plural |
+
+Open Work Work's own choices, not retail evidence:
+
+- The roll is made against the aimed unit wherever it now stands, also when an artillery shell lands at a point it
+  has left and its rings reach only others. A dead aimed unit makes no roll, and the shell lands whole.
+- Attack Ground never rolls. `ChanceToMiss`'s comment ("missile chance to miss if target is moving or on high ground")
+  and its World Editor label ("Combat - Chance to Miss (moving or high ground)") speak of a target only, and nothing
+  establishes a roll at a point without a unit.
+
+`wc3_area_miss.*` (`games/warcraft-3/game/tests/t_area_miss.c`) covers it through the real splash resolver with a
+ring factor of its own: an artillery shell evaded and one fired uphill deal half to the aimed unit and half the ring's
+share to a unit in the medium ring, a missile splash evaded the same, a landed shell everything, an Archer's arrow
+evaded or fired uphill nothing, `MissDamageReduction=0` nothing to anyone, and Attack Ground up the cliff everything.
+
 ### Miss text
 
 Every miss the hit resolver has shows a floating "miss" over the attacker: the target's Evasion and Drunken Brawler
 (`S_EvasionRoll`), Drunken Haze on the attacker (`S_BrewmasterHazeMiss`), Curse and the
-[high-ground miss](#high-ground-miss) (`attack_misses`). `attack_hit_misses` (`s_attack.c`) is the one place the
-resolver asks, and it calls `G_AttackMissEvent` (`hud/hud_miss_text.c`); an area weapon whose shell lands at the miss
-factor calls it from `attack_misses`, because that hit is not cancelled.
+[high-ground miss](#high-ground-miss) (`attack_misses`). `attack_hit_share` (`s_attack.c`) is the one place a hit
+rolls, and it calls `G_AttackMissEvent` (`hud/hud_miss_text.c`) once for each miss, also for an area weapon's attack
+that lands at the miss factor ([Missed area attacks](#missed-area-attacks)).
 
 | Part | Source |
 |---|---|
@@ -220,7 +252,7 @@ factor calls it from `attack_misses`, because that hit is not cancelled.
 | The lifetime and the fade, `MissTextLifetime=3`, `MissTextFadeStart=1` (seconds) | Data: `UI\MiscData.txt` |
 | The text is over the unit that attacked, not over the unit it missed | Established behavior, not data: Warsmash's `CUnitAttack.runPreDamageListeners` spawns the tag on the attacker |
 | Every player who sees the attacker sees the text, its owner or not | Established behavior, not data |
-| An area weapon that lands at the damage factor shows it too | Established behavior: Blizzard's combat guide says splash units that "get a Miss" deal half damage |
+| An area weapon that lands at the damage factor shows it too | Established behavior: Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml) says splash units that get a "Miss!" deal 1/2 damage |
 
 Nothing here is new on the wire: the text is the `TE_FLOATING_TEXT` of
 [resource-gain text](resource-gain-text.md), written by the same `G_MiscFloatingText` (`hud/hud_resource_text.c`)
@@ -235,8 +267,6 @@ Open Work Work's own choices, not retail evidence:
   the same triple as `GoldTextVelocity`, which the shared writer does not read either, and the data has no
   `MissTextHeight`.
 - The text stays where the attacker stood, like the gold text; it does not follow the unit.
-- Evasion, Drunken Haze and Curse cancel an area weapon's hit outright here. Blizzard's guide gives such a hit half
-  damage, as the high-ground miss already does.
 
 `wc3_miss_text.*` (`games/warcraft-3/game/tests/t_miss_text.c`) captures the network writes around the real resolver,
 with a Misc table and a `MISS` string of its own and then the stock block: each of the five sources and the artillery
@@ -573,8 +603,7 @@ stock values and with non-stock Misc values, in ROC and TFT.
 The current implementation intentionally does not invent the larger Warsmash combat-listener architecture. Remaining work includes:
 
 - attacker pre-damage listeners (critical strike, bash, Wind Walk, attack replacement/orbs);
-- the missed-attack damage factor on the rings of a missed area attack ([High-ground miss](#high-ground-miss)), and
-  on an area weapon's hit that Evasion, Drunken Haze or Curse cancels ([Miss text](#miss-text));
+- a miss roll for Attack Ground, which has no aimed unit ([Missed area attacks](#missed-area-attacks));
 - the other text tags of `UI\MiscData.txt` (`CriticalStrike`, `ShadowStrike`, `ManaBurn`, `Bash`): only `Miss`,
   `Gold`, `Lumber` and `Bounty` are shown;
 - target damage-taken and final-damage listeners;
