@@ -2544,6 +2544,7 @@ typedef enum {
     UNIT_FLAG_VERTEX_COLOR_SET = 1u << 10, /* runtime vertex tint has a value */
     UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET = 1u << 11, /* vertex tint was explicitly overridden */
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
+    UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -3317,6 +3318,7 @@ void G_BotSetAllianceTarget(player_t *, edict_t *);
 edict_t *G_BotGetAllianceTarget(player_t *);
 edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
+bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3377,6 +3379,8 @@ void G_BotSetStagePoint(player_t *, float, float);
 void G_BotShiftTownSpot(player_t *, float, float);
 bool G_BotSuicideUnits(player_t *, int32_t, uint32_t, int32_t);
 bool G_BotSuicidePlayer(player_t *, uint32_t, bool);
+bool G_BotSuicidePlayerUnits(player_t *, uint32_t, bool);
+bool G_BotCreepsOnMap(void);
 bool G_BotMergeUnits(player_t *, int32_t, uint32_t, uint32_t, uint32_t);
 bool G_BotConvertUnits(player_t *, int32_t, uint32_t);
 
@@ -3716,6 +3720,7 @@ uint32_t G_ProductionQueueCount(edict_t *);
 bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, float *progress);
 bool player_pay(player_t *, uint32_t);
 
+void G_InitFoodConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
 int32_t G_GetEffectiveFoodCap(gameClient_t *client);
@@ -3869,6 +3874,7 @@ int G_AutocastDebugLevel(void);
 #endif
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code);
 bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
+void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
 
 // g_metadata.c
@@ -3937,6 +3943,7 @@ void G_GetBuildingUpgradeCosts(buildingUpgradeCostParams_t const *params);
 buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker, uint32_t building_id, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
+bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
 buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *producer, uint32_t upgrade_id, int32_t *next_level, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetBuildingUpgradeCommandState(buildingUpgradeCommandParams_t const *params);
 void G_ShowBuildCommandError(edict_t *clent, buildCommandState_t state, cstring_t reason);

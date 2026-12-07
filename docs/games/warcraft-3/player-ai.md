@@ -338,6 +338,13 @@ the callback is retained as VM-owned bot policy rather than eagerly called durin
 Hero gains a level, the callback is evaluated synchronously once per crossed level with `GetHeroId()` and
 `GetHeroLevelAI()` set for that Hero/level; its returned ability rawcode enters ordinary `G_HeroLearnSkill` validation.
 
+Which heroes a melee computer trains is `common.ai`'s `PickMeleeHero`: it draws among four heroes per race when
+`VersionCompatible(VERSION_FROZEN_THRONE)` and among the first three otherwise, so the Blood Mage, Shadow Hunter,
+Warden and Crypt Lord appear only in The Frozen Throne. The edition also sets the melee start in `Blizzard.j`
+(`VersionGet() == VERSION_REIGN_OF_CHAOS`: 750 gold and 200 lumber against 500 and 150, the random hero roll, the
+twinked-hero limit). The natives answer from `fs_expansion`
+([the JASS contracts](custom-map-script-contracts.md#jass), `wc3_version.*`).
+
 TFT melee initialization adds `Amic` to each starting town hall and marks it permanent before race AI starts.
 `UnitAddAbility` and `UnitRemoveAbility` therefore maintain per-unit runtime additions and suppressions over immutable
 `UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes.
@@ -396,6 +403,10 @@ is not declared in `common.ai`.
 
 The same 72 `common.ai` native names are reachable for each race. The race libraries vary their calls to common helper
 functions, but their reachable native surface is the same. All 72 names are registered in Open Work Work's JASS module.
+
+Campaign scripts reach natives outside this set (`SuicidePlayerUnits`, `AttackMoveXY`, `GetBuilding`, `Unsummon`,
+`CreepsOnMap`). Those, the debug natives and the two that stay unregistered (`LoadZepWave`, `GetEnemyPower`) are in
+[the natives beyond the melee set](player-ai-campaign-natives.md).
 
 ### Alliance Assault Target
 
@@ -512,6 +523,36 @@ scripts whose attack loop needs `GetEnemyBase`: the search found nothing and the
 takes a unit out of the towns. A mine belongs to the nearest gold drop-off or town (`G_BotMineOwner`), and a town's
 mine may be its Haunted or Entangled mine ([gathering](player-ai-gathering.md#towns-and-mines)).
 
+### Buildings That Upgrade In Place
+
+`SetProduce` is asked for a Keep with the same call as for a Barracks, and the building branch of `G_BotProduce`
+tries an upgrade before it looks for a worker.
+
+- **Evidence (1.29.2).** `human.ai` calls `SetBuildUnit( 1, KEEP )`, `SetBuildUnit( 1, CASTLE )` and
+  `SetBuildUnit( c_watch_done - c_arcane, GUARD_TOWER )`; `orc.ai` asks for `STRONGHOLD` and `FORTRESS`, `elf.ai` for
+  `TREE_AGES` and `TREE_ETERNITY`, `undead.ai` for `NECROPOLIS_2` and `ZIGGURAT_2`; `common.ai`'s `UpgradeAll` is
+  `SetBuildUnit( TownCountDone(baseid), newid )`. All end in `StartUnit` and `SetProduce(qty, id, town)`.
+  `Units\HumanUnitFunc.txt` has `[htow] Upgrade=hkee`, `[hkee] Upgrade=hcas`, `[hwtw] Upgrade=hgtw,hctw,hatw`, and
+  `[hpea] Builds=` names none of those targets. Read them with
+  `build/bin/mpqtool -data "<data>" cat 'Scripts\human.ai'` and `cat 'Units\HumanUnitFunc.txt'`.
+- **What the engine does.** `G_BotUpgradeBuilding` takes the first owned building at the requested town
+  (`G_BotUnitAtTown`, as training does; `-1` is any) whose `Upgrade` names the id (`G_ProducerCanUpgrade`) and whose
+  `G_GetBuildingUpgradeCommandState` is `BUILD_COMMAND_AVAILABLE`, and calls `G_StartBuildingUpgrade`: the player's
+  own command path, so the relative cost, the requirements, the tech limit and a busy building (under construction,
+  training, researching, already upgrading) refuse it. `qty` upgrades may start in one request, since no footprint
+  is pending; a worker's build stays one per request. With no such building the id goes to a worker as before.
+- **Counts.** A building keeps its `class_id` until the upgrade completes, but the AI's counts see it as an
+  unfinished unit of the target type from the start (`G_BotUnitCountsAs`, used by `GetUnitCount`,
+  `GetUnitCountDone`, `GetPlayerUnitTypeCount` and `GetTownUnitCount`): an upgrading Town Hall is
+  `GetUnitCount('hkee') == 1`, `GetUnitCountDone('hkee') == 0` and no `htow`. The scripts need exactly that:
+  `TownCountEx(TOWN_HALL, only_done)` adds `GetUnitCountEx(KEEP, false)`, so the hall count survives the upgrade;
+  `StartUnit` compares `TownCount(KEEP)` with the asked quantity, so a Keep it could not see would be asked for
+  again and a second hall would upgrade; `undead.ai` upgrades one Ziggurat at a time with
+  `SetBuildNext( Min(c_zig_done, c_spirit_done+1), ZIGGURAT_2 )`, which only holds if the one in progress counts.
+  The hall stays an AI town throughout (`G_BotTown` goes by the classification, not the id).
+- **Tests.** `wc3_bot_building_upgrade.*` (`games/warcraft-3/game/tests/t_bot_building_upgrade.c`, script
+  `Scripts/test_building_upgrade.ai`): `python3 tools/oww.py test wc3-engine 'wc3_bot_building_upgrade.*'`.
+
 ### Enemy Base Discovery
 
 `StartGetEnemyBase()` / `WaitGetEnemyBase()` / `GetEnemyBase()` implement the stock asynchronous enemy-base query
@@ -612,7 +653,8 @@ Rivercross proved the following runtime contracts:
 - Town IDs enumerate completed owned town halls (TownHall classification) in stable edict order. A mine belongs to the
   nearest owned gold drop-off or town, and a town has that mine when that building is the town's hall.
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
-- `SetProduce` uses `SP_TrainUnit` and `G_IssueBuildOrder`. Non-done counts include accepted `build_project` orders and
+- `SetProduce` uses `SP_TrainUnit`, `G_IssueBuildOrder` and, for an id a building upgrades into,
+  `G_StartBuildingUpgrade` ([Buildings That Upgrade In Place](#buildings-that-upgrade-in-place)). Non-done counts include accepted `build_project` orders and
   queued/constructing entities so `common.ai` does not duplicate requests; done counts exclude training and construction.
 - A `ClearHarvestAI` pass must reserve active matching harvesters before assigning idle workers. Restarting a worker's
   `a_goldmine` move while it is hidden inside the mine resets its mining timer and stalls income. Pending builders,

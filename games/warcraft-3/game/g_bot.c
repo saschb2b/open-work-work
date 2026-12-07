@@ -364,6 +364,12 @@ static bool G_BotCreepCandidate(edict_t *unit) {
         (unit->svflags & SVF_MONSTER) && !G_UnitIsBuilding(unit->class_id);
 }
 
+/* CreepsOnMap: demo.ai only sends its creep assault while the map has a creep left for GetCreepCamp to find. */
+bool G_BotCreepsOnMap(void) {
+    FILTER_EDICTS(unit, G_BotCreepCandidate(unit)) return true;
+    return false;
+}
+
 static edict_t *G_BotCreepSearchOrigin(player_t *player) {
     edict_t *town = G_BotTown(player, 0);
     if (town) return town;
@@ -654,15 +660,23 @@ edict_t *G_BotTown(player_t *player, int32_t town) {
 
 static bool G_BotUnitAtTown(player_t *, edict_t *, int32_t);
 
+/* Whether the AI's unit counts see this unit as a class_id. A building upgrading in place is an unfinished unit of
+ * its target type from the moment the upgrade starts, as in 1.29.2: common.ai's TownCountEx adds the unfinished
+ * Keeps to the finished Town Halls, StartUnit would ask again for a Keep it could not see, and undead.ai upgrades
+ * one Ziggurat at a time by asking for one Spirit Tower more than are finished. */
+bool G_BotUnitCountsAs(edict_t const *ent, uint32_t class_id, bool done) {
+    bool const morph = G_BuildingUpgradeActive(ent);
+    return (morph ? G_GetResearch(ent)->upgrade : ent->class_id) == class_id &&
+        (!done || (!morph && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)));
+}
+
 int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id, bool done) {
     edict_t *town = G_BotTown(player, town_id);
     int32_t count = 0;
     if (!player || !town || !class_id) return 0;
-    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && ent->class_id == class_id &&
+    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && G_BotUnitCountsAs(ent, class_id, done) &&
                          ent->s.player == PLAYER_NUM(player) && !(ent->svflags & SVF_DEADMONSTER) &&
-                         G_BotUnitAtTown(player, ent, town_id)) {
-        if (!done || (!G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING))) count++;
-    }
+                         G_BotUnitAtTown(player, ent, town_id)) count++;
     if (!done) FILTER_EDICTS(builder, G_BotUnitAlive(builder) && builder->s.player == PLAYER_NUM(player) &&
                                       (builder->orders ? builder->orders->build_project : 0) == class_id && G_BotUnitAtTown(player, builder, town_id)) count++;
     return count;
@@ -917,6 +931,19 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     return false;
 }
 
+/* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
+ * owns, and 1.29.2's scripts ask for it with the same SetProduce as a Barracks. The command state is the player's
+ * own, so the cost, the requirements and a busy building (training, researching, upgrading) refuse it. */
+static bool G_BotUpgradeBuilding(player_t *player, uint32_t class_id, int32_t town_id) {
+    gameClient_t *client = G_GetPlayerClientByNumber(PLAYER_NUM(player));
+    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
+        G_ProducerCanUpgrade(ent, class_id) && G_BotUnitAtTown(player, ent, town_id) &&
+        G_GetBuildingUpgradeCommandState(&(buildingUpgradeCommandParams_t){
+            .client = client, .producer = ent, .unit_id = class_id }) == BUILD_COMMAND_AVAILABLE)
+        return G_StartBuildingUpgrade(ent, class_id);
+    return false;
+}
+
 /* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment. */
 bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town_id) {
     int32_t requested = qty;
@@ -929,6 +956,13 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
 #endif
     while (qty-- > 0) {
         if (G_UnitIsBuilding(class_id)) {
+            /* Fix: every building id went to a worker, so an upgrade-only id (hkee, hgtw, ostr, unp1, etoa) was
+             * refused all game and the computer stayed on tier 1. An owned building that upgrades into it does so
+             * in place; each owns its footprint, so qty of them may start in one request. */
+            if (G_BotUpgradeBuilding(player, class_id, town_id)) {
+                made++;
+                continue;
+            }
             if (!G_BotBuildNearTown(player, class_id, town_id)) {
                 stop_reason = "no_worker_or_build_site";
                 break;
@@ -1748,7 +1782,14 @@ static bool G_BotIsHostile(player_t *player, edict_t *ent) {
 typedef struct {
     edict_t **entities;
     uint32_t count, capacity;
+    bool units_only; /* SuicidePlayerUnits: buildings are not targets of this wave */
 } botAssaultTargets_t;
+
+/* How G_BotSuicideWave launches the attack captain; set by the SuicidePlayer and SuicidePlayerUnits natives. */
+enum {
+    BOT_SUICIDE_FULL = 1 << 0, /* hold the wave until the roster has its requested size */
+    BOT_SUICIDE_UNITS = 1 << 1, /* send it at the target player's units only */
+};
 
 /* A single SuicideUnit batch issues several orders synchronously. Target
  * ownership, hostility and viewer visibility do not change between those
@@ -1762,6 +1803,7 @@ static void G_BotCollectAssaultTargets(player_t *player, int32_t target,
     FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
         ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
         (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
+        !(targets->units_only && G_UnitIsStructure(ent)) &&
         !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
         if (targets->count == targets->capacity) {
             uint32_t const capacity = MIN(globals.num_edicts, MAX(64u, targets->capacity * 2u));
@@ -1798,6 +1840,7 @@ static edict_t *G_BotAssaultTarget(player_t *player, edict_t *self, int32_t targ
         FILTER_EDICTS(ent, ent != self && ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
             ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
             (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
+            !(targets->units_only && G_UnitIsStructure(ent)) &&
             !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
             float dist = Vector2_distance(&self->s.origin2, &ent->s.origin2);
             if (!best || dist < best_dist) { best = ent; best_dist = dist; }
@@ -1949,18 +1992,20 @@ bool G_BotSuicideUnits(player_t *player, int32_t qty, uint32_t class_id, int32_t
 /* SuicidePlayer launches the formed assault captain at the named player and
  * reports whether the wave left. check_full holds the wave until the roster
  * reaches its requested size; without it an under-strength captain still
- * attacks so campaign scripts never stall on a missing full house. */
-bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
+ * attacks so campaign scripts never stall on a missing full house.
+ * SuicidePlayerUnits is the same launch for common.ai's SuicideOnUnits: CommonSuicideOnPlayer's bldgs argument
+ * picks between the two natives, so its wave is sent at the player's units and takes no building as a target. */
+static bool G_BotSuicideWave(player_t *player, uint32_t target, uint32_t flags) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     botCaptain_t *captain;
-    botAssaultTargets_t assault_targets = {0};
+    botAssaultTargets_t assault_targets = { .units_only = flags & BOT_SUICIDE_UNITS };
     bool any = false;
     if (!bot) return false;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
     if (captain->state == BOT_CAPTAIN_RETREATING) return false;
     FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) { any = true; break; }
     if (!any) return false;
-    if (check_full && !G_BotCaptainIsFull(player)) return false;
+    if ((flags & BOT_SUICIDE_FULL) && !G_BotCaptainIsFull(player)) return false;
     G_BotAssaultTargetsInit(&assault_targets);
     if (assault_targets.entities)
         G_BotCollectAssaultTargets(player, (int32_t)target, &assault_targets);
@@ -1971,6 +2016,14 @@ bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
     captain->state = BOT_CAPTAIN_ACTIVE;
     if (bot->stage_valid) captain->goal = bot->stage;
     return true;
+}
+
+bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
+    return G_BotSuicideWave(player, target, check_full ? BOT_SUICIDE_FULL : 0);
+}
+
+bool G_BotSuicidePlayerUnits(player_t *player, uint32_t target, bool check_full) {
+    return G_BotSuicideWave(player, target, BOT_SUICIDE_UNITS | (check_full ? BOT_SUICIDE_FULL : 0));
 }
 
 /* BZ_COMPAT_GUESS: VsUnits targets enemy units only; VsPlayer also

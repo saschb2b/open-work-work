@@ -1057,6 +1057,14 @@ static bool G_UnitTypeIsHero(uint32_t type_id) {
     return balance && (balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0);
 }
 
+/* Retail's "free hero" token (Blizzard.j gives each melee player bj_MELEE_STARTING_HERO_TOKENS = 1): while a player
+ * holds one, a hero trained at an altar or hired at a Tavern is paid for with it instead of gold and lumber. The
+ * availability check, the payment, the cancel refund and the tooltip all ask here, so they cannot disagree. Food is
+ * still used, and reviving a hero is never paid with a token. */
+bool G_HeroTokenPays(player_t const *player, uint32_t type_id) {
+    return player && player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] && G_UnitTypeIsHero(type_id);
+}
+
 static bool G_UnitTypeSatisfiesRequirement_r(uint32_t type_id, uint32_t requirement_id,
                                                uint32_t *visited, uint32_t visited_count) {
     UnitProfile_t const *profile;
@@ -1283,13 +1291,16 @@ bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t r
 
 static bool G_ProductionResourcesAvailable(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
     UnitBalance_t const *b = G_UnitBalance(type_id);
+    bool token;
 
     if (!client) return false;
-    if (b->goldCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
+    /* A hero token stands in for the hero's gold and lumber; they were required even with a token in hand. */
+    token = G_HeroTokenPays(&client->ps, type_id);
+    if (!token && b->goldCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
         if (reason && reason_size) snprintf(reason, reason_size, "Nogold");
         return false;
     }
-    if (b->lumberCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
+    if (!token && b->lumberCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
         if (reason && reason_size) snprintf(reason, reason_size, "Nolumber");
         return false;
     }
