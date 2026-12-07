@@ -275,7 +275,7 @@ The rows have `Rng1=500` and no `Area1`, and `DataA` is Mana Loss (0 in every st
 
 Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (300 ms) while a unit qualifies, which is what wears a summon down, and not at all when none does.
 
-What it removes depends on each buff's side, and that is not in `AbilityBuffData.slk`: the producer of a status sets `WC3_STATUS_BUFF_POSITIVE` or `WC3_STATUS_BUFF_NEGATIVE` ([status effects](status-effects.md)). Slow (`Bslo`) and Frost Armor (`BUfa`) are classified with this change. A status whose producer sets neither is left alone by Abolish Magic, by hand or by autocast; those producers are still to be classified one by one.
+What it removes depends on each buff's side, which is not a column of `AbilityBuffData.slk`: a status has the side its producer set, else its buff's side from the target lists of the abilities that apply it ([Buff sides](dispel-magic.md#buff-sides)). A buff with neither, such as the engine's stun `Bstu`, is left alone by Abolish Magic, by hand or by autocast.
 
 ### Not covered
 
