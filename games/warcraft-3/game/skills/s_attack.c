@@ -1575,6 +1575,10 @@ static void ai_attack_walk(edict_t *ent) {
         return;
     }
     cooldown_ready = attack_cooldown_elapsed(ent);
+    /* Fix: a computer's or a creep's caster had its first cast turn at its first swing, so a Mountain King walked up
+     * to his target before throwing the Storm Bolt he could have thrown from 600 away. On the chase it now gets the
+     * same turn, at the same 300 ms cadence, while the target is beyond its weapon's reach. */
+    if (attack_target_out_of_range(ent) && G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent)) return;
     if (attack_target_out_of_range(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
@@ -1656,6 +1660,11 @@ static void order_attack_internal(edict_t *self, edict_t *target, bool retaliati
         !(retaliation ? attack_can_retaliate(self, target) : S_AttackCanTarget(self, target))) {
         return;
     }
+    /* Fix: an automatic attack (retaliation, acquisition, a camp's or a player's call for help, a computer's assault
+     * order) leaves a channel alone. The first hit a channelling unit took made it swing at its attacker under the
+     * live channel, or walk to it and lose the channel. A player's or a script's Attack cancels the channel first
+     * (S_OrderAttack); stun, death and silence end it as before (spell_run_frame). */
+    if (S_SpellIsChanneling(self)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide

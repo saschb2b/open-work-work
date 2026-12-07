@@ -272,6 +272,13 @@ bool G_BotUnitAlive(edict_t *unit) {
     return unit && unit->inuse && unit->health.value > 0 && !(unit->svflags & SVF_DEADMONSTER);
 }
 
+/* The army's attack-move, which a script refreshes every few seconds (AttackMoveKill, SuicideOnPlayer, the defense
+ * of an ally). Fix: order_attackmove cancels a channel, so each refresh broke the Blizzard a member had just begun.
+ * A channelling member keeps its channel and takes the next refresh. A retreat (a move order) still interrupts it. */
+static void G_BotAttackMove(edict_t *unit, edict_t *waypoint) {
+    if (!S_SpellIsChanneling(unit)) order_attackmove(unit, waypoint);
+}
+
 /* common.ai uses TownThreatened as a global "is anything I own under attack?" gate
  * before launching or refreshing an offensive wave. Despite the native name, retail
  * documentation says any owned unit or building qualifies. BZ_COMPAT_GUESS: retail
@@ -1446,7 +1453,7 @@ void G_BotAttackMoveKill(player_t *player, edict_t *target) {
     captain->state = BOT_CAPTAIN_ACTIVE;
     waypoint = Waypoint_add(&captain->goal);
     FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member)) order_attackmove(*member, waypoint);
+        if (G_BotUnitAlive(*member)) G_BotAttackMove(*member, waypoint);
 }
 
 static bool G_BotCaptainHasUnit(bot_t *bot, edict_t *unit) {
@@ -1823,7 +1830,7 @@ void G_BotCaptainAttack(player_t *player, float x, float y) {
         if (!G_BotUnitAlive(member)) continue;
         destination = G_BotCaptainRoutePoint(bot, member, &captain->goal, &partial);
         G_BotCaptainRecordRoute(captain, i, member, destination, partial);
-        order_attackmove(member, Waypoint_add(&destination));
+        G_BotAttackMove(member, Waypoint_add(&destination));
         any = true;
     }
     if (any) captain->state = BOT_CAPTAIN_ACTIVE;
@@ -2058,7 +2065,7 @@ static void G_BotOrderAssaultMember(bot_t *bot, edict_t *unit, int32_t target,
         return;
     }
     if (bot && bot->stage_valid) {
-        order_attackmove(unit, Waypoint_add(&bot->stage));
+        G_BotAttackMove(unit, Waypoint_add(&bot->stage));
 #ifdef WC3_TRACE_AI
         if (trace) {
             trace->unit = unit;
@@ -2700,7 +2707,7 @@ void G_BotUpdateDefendPlayer(player_t *player) {
         bool any = false;
         edict_t *waypoint = Waypoint_add(&threat->s.origin2);
         FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) {
-            any = true; order_attackmove(*member, waypoint);
+            any = true; G_BotAttackMove(*member, waypoint);
         }
         if (any) {
             captain->goal = threat->s.origin2;

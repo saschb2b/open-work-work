@@ -31,13 +31,18 @@ It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, wh
 2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
    `attack_target_spawn_time` matches. An attack-move walk has a waypoint as goal, so nothing is cast on the way.
 
+The chase toward an attack target (`ai_attack_walk` in `s_attack.c`) calls `S_TryUnitAICast` too, on the same
+300 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. That is the opening cast:
+a computer's Mountain King who acquires an enemy hero 500 away throws Storm Bolt (range 600) from there instead of
+walking into hammer range first. A spell that puts the caster into a cast pose returns it to the chase, as below.
+
 The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
 (`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
 
 ## Which spells
 
 A spell is usable (`ai_cast_usable`) when its registry row is on the shared cast processor (`AB_SPELL`) and is not
-`AB_AUTOCAST`, `AB_TOGGLE`, `AB_CHANNEL` or `AB_PASSIVE`, the unit owns it at a level and has its research
+`AB_AUTOCAST`, `AB_TOGGLE` or `AB_PASSIVE`, the unit owns it at a level and has its research
 (`G_UnitAbilityResearchAvailable`), and `S_SpellCanActivate` passes: cooldown ready, mana for the cost, caster not
 stunned, silenced, polymorphed or cycloned.
 
@@ -49,7 +54,19 @@ one enemy unit, an area of enemies, then the spells that support the caster's si
 ### One enemy unit (`ai_cast_enemy_unit`)
 
 - The registry row's target type is `SPELL_TARGET_UNIT`.
-- The level's `targs` names `enemy` and none of `friend`, `self`, `player`, `ally`.
+- The level's `targs` names `enemy` and none of `friend`, `self`, `player`, `ally`; or it names no side at all and
+  the registered procedure is a row of `ai_hostile_classes`.
+
+`ai_hostile_classes` exists because 1.29.2 gives some hostile unit spells no side: Purge
+(`air,ground,ward,vuln,invu,tree`), Finger of Death (`air,ground,nonhero,structure,ancient,nonancient`), Banish
+(`air,ground,nonsapper,organic`), Drain Life (`air,ground,organic`) and Siphon Mana (`air,ground,organic,notself`)
+have the shape of Anti-magic Shell's row. Their procedure says what they do, and that is the class: Finger of Death
+(`CAbilityFingerOfDeath`) and Drain (`CAbilityDrain`, `CAbilityDrainNeutral`) damage, Banish (`CAbilityBanish`)
+leaves its negative buff, and Purge (`CAbilityPurge`) strips an enemy's buffs and slows it. A row may carry a
+further rule for the target: Purge's is `S_DispelSense`, Dispel Magic's question, so it is cast only on an enemy that
+carries a positive dispellable buff. Purge's row (`DataB` 0) deals no summon damage through that rule, so an enemy
+summon without a buff is not purged. Aerial Shackles (`Amls`, `air,enemy,organic`) and the Banshee's channelled
+Possession (`Aps2`) name `enemy` and are cast by the first rule.
 
 In 1.29.2's `Units\AbilityData.slk` that is 53 unit and hero abilities, among them Storm Bolt and Hurl Boulder
 (`AHtb`, `ACtb`, `ACcb`), Firebolt, Chain and Forked Lightning, Frost Nova, Entangling Roots, Mana Burn, Shadow
@@ -83,8 +100,8 @@ must fit the shape.
 
 | Shape | Area | Procedures (stock rows) |
 | --- | --- | --- |
-| `AI_AREA_CASTER`, no target | radius `Area` around the caster | Stomp (`AOws`, `Awrs`, `Awrh`, `Awrg`, `AOw2`), Thunder Clap (`AHtc`, `ACtc`, `ACt2`), Fan of Knives (`AEfk`), Howl of Terror (`ANht`, `Acht`), Taunt (`Atau`, `ANta`), Locust Swarm (`AUls`, `AOls`) |
-| `AI_AREA_POINT`, point target | radius `Area` around the cast point | Flame Strike (`AHfs`, `ANfs`, `ACfs`), Silence (`ANsi`, `ACsi`), Cluster Rockets (`ANcs`), Cloud (`Aclf`), Inferno (`AUin`, `ANin`) |
+| `AI_AREA_CASTER`, no target | radius `Area` around the caster | Stomp (`AOws`, `Awrs`, `Awrh`, `Awrg`, `AOw2`), Thunder Clap (`AHtc`, `ACtc`, `ACt2`), Fan of Knives (`AEfk`), Howl of Terror (`ANht`, `Acht`), Taunt (`Atau`, `ANta`), Locust Swarm (`AUls`, `AOls`), channelled Starfall (`AEsf`) |
+| `AI_AREA_POINT`, point target | radius `Area` around the cast point | Flame Strike (`AHfs`, `ANfs`, `ACfs`), Silence (`ANsi`, `ACsi`), Cluster Rockets (`ANcs`), Cloud (`Aclf`), Inferno (`AUin`, `ANin`); channelled Blizzard (`AHbz`, `ACbz`), Rain of Fire (`ANrf`, `ACrf`, `ACrg`), Death and Decay (`AUdd`), Earthquake (`AOeq`), Monsoon (`ANmo`, `ACmo`), Volcano (`ANvc`) |
 | `AI_AREA_LINE`, point target | from the caster through the cast point, `Area` to each side | Shockwave (`AOsh`, `ACsh`, `ACst`, `AOs2`, `ANsh`), Carrion Swarm and Crushing Wave (`AUcs`, `ACca`, `ACcv`, `ACc2`, `ACc3`), Breath of Fire (`ANbf`, `ACbc`, `ANcf`), Impale (`AUim`, `ACmp`) |
 
 A unit counts for the area (`ai_area_target`) when it is a live enemy, the row's `targs` let an area effect reach it
@@ -110,7 +127,7 @@ What this keeps from being wasted, all through the rows' own data:
 - An effect that is still on its victims is not cast on them again: silenced units do not count for a second
   Silence, units under Howl of Terror not for a second Howl.
 - Earthquake's row is not structure-only in 1.29.2 (`ground,structure,debris,tree`: it slows land units and damages
-  buildings); it is channelled and left out below.
+  buildings), so it is counted like the other point areas: two land units or a hero.
 
 ### Supporting spells (`ai_cast_support`)
 
@@ -129,6 +146,12 @@ registry row has another target type is not cast.
 | `ai_cast_save`, no target | Divine Shield (`AHds`, `ACds`), Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a quarter) of the caster's life |
 | `ai_cast_summon`, no target | Water Elemental and Lava Spawn (`AHwe`, `ACwe`, `ANwm`/`Aslp`, `ANlm`), Feral Spirit (`AOsf`, `ACsf`, `ACs7`, `ACs9`), Spirit Beast (`ACs8`), Summon Bear, Quilbeast, Hawk (`ANsg`, `ANsq`, `ANsw`), Phoenix (`AHpx`), Spirit of Vengeance (`AEsv`), Mirror Image (`AOmi`) | when none of the caster's summons from this ability is out (`ai_summon_of`: `summon_ability` is the code; the Phoenix is the row's `UnitID` with the caster as owner; an illusion carries a status whose `source_ability` is the code) |
 | `ai_cast_dispel`, point | Dispel Magic (`Adis`), Disenchant (`Adcn`), Devour Magic (`Advm`) | centred on the nearest unit in cast range, reachable by the area (`S_SpellAllowsAreaTarget`) and visible, for which `S_DispelSense` holds: a positive dispellable buff on an enemy, a negative one on a friend, or an enemy summon the dispel hurts. That is Abolish Magic's autocast sense (`s_campaign_abilities.c`), shared |
+| `ai_cast_heal_ward`, point | Healing Ward (`Ahwd`, `AChw`) | on the friend in cast range (`Rng`, 500) that has lost `AI_CAST_HEAL_MISSING` of its life and has the least left, while none of the caster's wards from the ability lives (`ai_summon_out`). The row has no cooldown in 1.29.2: only the live ward holds a second one back |
+| `ai_cast_enemy_ward`, point | Serpent Ward (`AOwd`, `Arsw`), Stasis Trap (`Asta`) | on the unit the caster is attacking, when it stands inside cast range, while none of the caster's wards from the ability lives. Stasis Trap has no cooldown and a 150 s ward |
+| `ai_cast_heal_area`, no target | Tranquility (`AEtq`), channelled | when `AI_CAST_AREA_UNITS` (2) units of the caster's side inside `Area`, the caster included, have lost `AI_CAST_HEAL_MISSING` of their life |
+
+A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it as it finds a
+Water Elemental.
 
 The class casts only in a fight: the turn is the attack's, so a healer heals while it attacks and an explicit order
 (move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
@@ -166,6 +189,25 @@ point and backswing in the cast pipeline would end those moves properly, for a p
 A cast can end the caster (Possession) or take the target out of the fight (Cyclone, Devour, Charm); the attack then
 ends through its usual target check and the unit acquires again.
 
+### Holding a channel
+
+A channelled spell (`AB_CHANNEL`) puts its caster to stand (`spell_begin_channel` in `s_spell.c`), which ends the
+attack the cast turn belongs to; `S_TryUnitAICast` leaves that stand alone (it thinks `ai_stand`, not `ai_idle`). The
+channel then lasts until its thinker ends it, or until the unit is stunned, silenced or killed or moves
+(`spell_run_frame`), or is ordered (a player's or a script's order cancels it). Nothing automatic re-tasks it:
+
+| Path | What holds the channel |
+| --- | --- |
+| Acquisition and the cast turn (`ai_stand`) | `G_ShouldAcquireThisFrame` answers no while the unit channels (it did before) |
+| Retaliation to a hit (`T_DamageInternal`), a creep camp's and a player's call for help (`G_CreepGuardCallForHelp`, `G_UnitCallForHelp`), a sale's or a building's aggro, a lure, a creep's re-target | `order_attack_internal` (`s_attack.c`) starts no automatic attack on a channelling unit. `S_OrderAttack`, the player's and the script's Attack, cancels the channel first and is not affected |
+| A creep camp's leash (`G_CreepGuardTick`) | a channelling creep stays in `CREEP_GUARD_COMBAT`; the tick used to see a standing creep, end its combat and walk it home |
+| A computer's army orders (`AttackMoveKill`, `CaptainAttack`, the assault fallback, the defense of an ally in `g_bot.c`) | `G_BotAttackMove` skips a channelling member, which takes the next refresh. A retreat or a flee is a move order and still interrupts it |
+
+Before, the first hit a channelling unit took started a retaliation under the live channel: it swung at its
+attacker, or walked to it and lost the channel at the first step. That reached a human player's channelling hero too,
+and is fixed for every unit. When the channel ends the unit stands; its next acquisition takes up the fight again
+and a creep's guard follows its ordinary combat end.
+
 ## Left out
 
 For the sessions that add the next classes. Each needs a rule of its own and is listed with why the rule above does
@@ -173,31 +215,27 @@ not cover it.
 
 | What | Stock examples | Why not yet |
 | --- | --- | --- |
-| Channelled area spells | Blizzard (`AHbz`, `ACbz`), Rain of Fire (`ANrf`, `ACrf`, `ACrg`), Death and Decay (`AUdd`), Earthquake (`AOeq`), Monsoon (`ANmo`, `ACmo`), Starfall (`AEsf`), Bladestorm (`AOww`), Stampede, Volcano | `AB_CHANNEL`. The channel cannot be held yet, see [Holding a channel](#holding-a-channel) |
-| Channelled support spells | Tranquility (`AEtq`), Big Bad Voodoo (`AOvd`), Cannibalize (`Acan`, `Acn2`) | the same. Cannibalize is also an action after the fight, and the cast turn is the fight's |
-| Wards and other summons at a point | Serpent Ward (`AOwd`, `Arsw`), Stasis Trap (`Asta`), Healing Ward (`Ahwd`, `AChw`), Sentry Ward, Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | a point to choose: Healing Ward among wounded friends, Force of Nature on trees. Stasis Trap has no cooldown and a 150 s ward; the summon rule's "none out" would place one at a time |
-| Corpse spells | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`), Ancestral Spirit (`Aast`) | their validation accepts one corpse; a 180 s ultimate on one corpse is a waste, so they need a count of the corpses worth raising |
+| Channelled spells that move or need a line | Bladestorm (`AOww`), Stampede (`Arsp`, `ANst`), Tornado (`ANto`) | the engine's channel ends when the caster moves, while a retail Blademaster runs with his Bladestorm; Stampede's area is a line ahead of the caster; Tornado is a summon at a point |
+| Channelled support spells | Big Bad Voodoo (`AOvd`), Healing Spray (`ANhs`), Cannibalize (`Acan`, `Acn2`) | Big Bad Voodoo needs a rule for when the army around is about to die, not when it is hurt; Healing Spray a point among the wounded; Cannibalize is an action after the fight, and the cast turn is the fight's |
+| Other summons at a point | Sentry Ward (`Aeye`), Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | Sentry Ward is for scouting, not a fight; Force of Nature needs trees to turn |
+| Corpse spells | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`), Ancestral Spirit (`Aast`) | their validation accepts one corpse; a 180 s ultimate on one corpse is a waste, so they need a count of the corpses worth raising, and no helper counts the raisable corpses in an area yet |
 | Point spells for no one | Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | no enemy and no friend in need |
 | Buffs whose use needs judgement | Invisibility (`Aivs`), Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | Invisibility breaks at the next attack, so it is wasted on a fighter; Spirit Link wants a group; Unholy Frenzy drains its target and its status is negative; Lightning Shield names `enemy` and `friend` and burns friends beside its bearer; Dark Ritual and Death Pact kill their own unit |
-| Unit spells whose `targs` name no side | Purge (`Aprg`, `Apg2`, `ACpu`), Finger of Death (`ANfd`, `ACfd`), Banish (`AHbn`), Doom (`ANdo`), Frost Nova's `ACbf` and `Afrb` | the data does not say whom they are for: the same shape is Anti-magic Shell. The registry row needs a mark for "hostile" |
+| Unit spells whose `targs` name no side, not yet classed | Doom (`ANdo`), Frost Nova's `ACbf` and `Afrb` | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish and Drain are rows now |
+| Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
 | Both sides | Spell Steal | `enemy` and `friend` together |
-| Channelled spells | Aerial Shackles (`Amls`), Possession (`Aps2`), Drain Life (`ACdr`), Siphon Mana (`AHdr`) | `AB_CHANNEL`: `spell_begin_channel` puts the caster to stand, which ends its attack, and the channel then has to be held and resumed from |
 | Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | a morph needs a rule for turning back, and a Gargoyle in Stone Form cannot attack |
 | Toggles | Immolation (`AEim`, `ACim`), Mana Shield (`ANms`, `ACmf`), Defend | `AB_TOGGLE`: nothing would switch them off. Immolation drains mana every second, and a Mana Shield turns the mana the caster's spells need into a second life bar |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
 
-### Holding a channel
+Known rough edges of the channels and wards:
 
-Checked for the area class and not solved. `spell_begin_channel` (`s_spell.c`) puts the caster to stand, which ends
-the attack the cast turn belongs to. A channelling unit then neither acquires nor gets a cast turn
-(`G_ShouldAcquireThisFrame` answers no), so an unharmed caster would keep its Blizzard up. But the first hit it
-takes starts a retaliation (`T_DamageInternal` in `s_attack.c` calls `order_attack_internal`, which does not ask
-`S_SpellIsChanneling`): the unit swings at its attacker with the channel record still live, or walks to it, and
-`spell_run_frame` cancels the channel at the first step. A creep camp's call for help (`G_CreepGuardCallForHelp`,
-`g_ai.c`) and a computer's army orders (`order_attackmove` cancels the channel) redirect a channelling unit the same
-way. The retaliation under a live channel reaches a human player's channelling hero too. Holding a channel needs
-those three paths to leave a channelling unit alone, and then a rule for when the unit goes back to its fight;
-`wc3_ai_cast_area.channelled_blizzard_is_left_alone` holds the current state and is the test to turn around.
+- Blizzard, Rain of Fire, Death and Decay and Volcano hurt the caster's own units too, and the caster's side is not
+  counted: an Archmage puts his Blizzard on a melee fight, himself included when he fights in melee.
+- A channel is not broken off when its area empties: the caster keeps channelling over nobody until the spell ends.
+- In this engine a Blizzard wave lands 0.8 s after its shards and the next falls a full `Cast` later (`blizzard_think`,
+  `s_area_spell.c`), so six waves take about 12 s where the rows suggest 6.
+- Serpent Ward and Stasis Trap are placed one at a time; a retail Shadow Hunter keeps several wards up.
 
 Known rough edges of the area class:
 
@@ -225,9 +263,9 @@ Known rough edges of the supporting class:
 
 Known rough edges of the first class:
 
-- A unit chasing its target (`ai_attack_walk`) has no turn until its first swing, so a melee hero does not open with
-  its ranged spell on the way in. The same gap is listed for [autocast](autocast.md#in-an-attack-and-on-attack-move).
-- The caster does not walk into cast range; it casts on what is in range from where it fights.
+- The opening cast is the policy's only: autocast still has no turn on the chase
+  ([autocast](autocast.md#in-an-attack-and-on-attack-move)).
+- The caster does not walk into cast range; it casts on what is in range from where it fights or chases.
 - Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the data says that a buff
   breaks on damage.
 - The cast resolves at once: this engine has no cast point for any spell cast, a player's included.
@@ -239,7 +277,9 @@ Add a function with the class's rule and one row to `ai_cast_classes`; `ai_cast_
 affordable) has already passed when it is called. Keep the cast on the ordinary path (`S_CastUnitTargetSpell`,
 `S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `ai_cast_wasted` for buffs. A new procedure whose effect is
 an area of enemies is one row of `ai_area_classes`, and a new supporting procedure one row of `ai_support_classes`
-with the rule it follows (a new rule is a function beside `ai_cast_heal`). A spell whose execute replaces
+with the rule it follows (a new rule is a function beside `ai_cast_heal`). A unit spell whose row names no side but
+whose effect is hostile is one row of `ai_hostile_classes`. A channelled spell needs nothing more: its channel is
+held as [Holding a channel](#holding-a-channel) says. A spell whose execute replaces
 the caster's move is already put back into its attack by `S_TryUnitAICast`. A class for a unit that is not attacking
 (a healer behind the line) needs its own entry point: `ai_stand` (`g_ai.c`) calls `G_TryUnitAutocast` only.
 
@@ -277,7 +317,7 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - one ordinary unit is not stomped, one hero is;
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
-- a creep's channelled Blizzard is not begun.
+- a creep's channelled Blizzard is cast and held instead of its attack.
 
 `games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
@@ -291,6 +331,23 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Divine Shield is not raised at 60% life and is at 10%;
 - Dispel Magic is not cast while nothing would be removed, and is once the enemy carries a positive buff;
 - Berserk is cast once and not again while it lasts.
+
+`games/warcraft-3/game/tests/t_ai_cast_channel.c` covers channels, wards, the side-less class and the opening cast
+(`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_channel.*'`):
+
+- a computer's Archmage channels Blizzard over the Footman he fights and holds it for all six waves (about 12 s here)
+  while both Footmen hit him and his computer's `AttackMoveKill` is refreshed: he neither strikes back nor moves, the
+  second Footman takes every wave, and after the storm he attacks again;
+- the same Blizzard on a Neutral Hostile caster keeps its guard in `CREEP_GUARD_COMBAT` through the channel;
+- a computer's Witch Doctor places no Healing Ward while nobody is hurt, one on the ally at half life, and no second
+  one while it lives (the row has no cooldown);
+- a computer's Shaman leaves its ally's positive buff alone and Purges the one on the enemy it fights;
+- a computer's Mountain King throws Storm Bolt at an enemy hero while still more than 300 away, and the chase goes on;
+- a computer's Keeper of the Grove channels Tranquility once two friends around him are at half life, not before;
+- the same Archmage, Witch Doctor, Shaman and Mountain King of a human player cast nothing.
+
+The Blizzard test failed before this change on the retaliation (`order_attack_internal`) and on the army refresh
+(`G_BotAttackMove`), the creep test on the leash (`G_CreepGuardTick`).
 
 `wc3_ai_cast.spells_not_meant_for_an_enemy_are_left_alone` now also asserts that Anti-magic Shell goes on its
 fighting caster and Invisibility on nobody.
