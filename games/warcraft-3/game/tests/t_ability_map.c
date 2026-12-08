@@ -4,7 +4,9 @@
  * a value per level carries its level, a Data field its data pointer (1 for Data A), any other field level 0 and
  * pointer 0. A custom ability of Holy Light with five levels heals and costs at its fifth level what the map says and
  * at a level the map leaves alone what its base does; the standard ability the map changes heals changed; both are
- * gone with the map. The table is the test's own, no retail row's.
+ * gone with the map. A custom ability's icon, tips, hotkey and button position are the map's where it sets them and
+ * its base's elsewhere, so its command button shows (Footmen Frenzy's Summon Skeletons, made from Summon Quilbeast,
+ * was dropped from its Hero's card for want of an icon). The tables and texts are the test's own, no retail row's.
  */
 #ifdef BZ_TESTS
 #include "test.h"
@@ -22,6 +24,9 @@ void free_slk_rows(slkTestData_t *rows);
 #define TM_NEW TM('A', '0', '0', '0')  /* the map's custom ability of it */
 #define TM_HEALTH 5000.0f // hit points; the target's most, above every heal the test makes
 #define TM_MANA 500.0f // mana; the caster's, above every cost the test pays
+#define TM_QUIL TM('A', 'N', 's', 'q') /* Summon Quilbeast, three levels in the test's table */
+#define TM_SKEL TM('A', '0', '1', 'C') /* the map's Summon Skeletons, made from it */
+#define TM_NAME_STRING 1026            // war3map.wts string number of the custom ability's name
 
 static char const tm_abilities[] =
     "ID;PWXL;N;EBB;Y2;X14\n"
@@ -31,6 +36,35 @@ static char const tm_abilities[] =
     "C;Y2;X1;K\"AHhb\"\nC;Y2;X2;K\"AHhb\"\nC;Y2;X3;K\"3\"\nC;Y2;X4;K\"air,ground,friend,self\"\n"
     "C;Y2;X5;K\"air,ground,friend,self\"\nC;Y2;X6;K\"air,ground,friend,self\"\nC;Y2;X7;K\"61\"\nC;Y2;X8;K\"62\"\n"
     "C;Y2;X9;K\"63\"\nC;Y2;X10;K\"600\"\nC;Y2;X11;K\"600\"\nC;Y2;X12;K\"210\"\nC;Y2;X13;K\"420\"\nC;Y2;X14;K\"630\"\nE\n";
+
+static char const tm_quilbeast[] =
+    "ID;PWXL;N;EBB;Y2;X4\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"hero\"\n"
+    "C;Y2;X1;K\"ANsq\"\nC;Y2;X2;K\"ANsq\"\nC;Y2;X3;K\"3\"\nC;Y2;X4;K\"1\"\nE\n";
+
+/* The base's profile texts; Researchart as the stock files spell it, which the game asks as ResearchArt. */
+static cstring_t const tm_quilbeast_texts =
+    "[ANsq]\nName=Summon Quilbeast\nArt=Quilbeast.blp\nResearchart=LearnQuilbeast.blp\nButtonpos=0,2\n"
+    "Researchbuttonpos=0,0\nTip=Quilbeast One,Quilbeast Two,Quilbeast Three\n"
+    "Ubertip=\"Summons, once\",\"Twice\",\"Thrice\"\nHotkey=Q\n";
+
+/* Summon Skeletons as Footmen Frenzy's w3a has it: its own name (a war3map.wts string), icons, a tip for two of its
+ * three levels, an extended tip for one with a comma in it, a hotkey and a row; Summon Quilbeast moved a column. */
+static unitModification_t tm_skel_mods[] = {
+    { TM('a','n','a','m'), mod_string, 0, 0, "TRIGSTR_1026" },
+    { TM('a','a','r','t'), mod_string, 0, 0, "Skeleton.blp" },
+    { TM('a','r','a','r'), mod_string, 0, 0, "LearnSkeleton.blp" },
+    { TM('a','t','p','1'), mod_string, 1, 0, "Skeletons One" },
+    { TM('a','t','p','1'), mod_string, 3, 0, "Skeletons Three" },
+    { TM('a','u','b','1'), mod_string, 2, 0, "Raises two, quickly" },
+    { TM('a','h','k','y'), mod_string, 0, 0, "S" },
+    { TM('a','b','p','y'), mod_int, 0, 0, &(int32_t){ 1 } },
+};
+static unitModification_t tm_quil_mods[] = {
+    { TM('a','b','p','x'), mod_int, 0, 0, &(int32_t){ 3 } },
+};
+static unitData_t tm_skel = { TM_QUIL, TM_SKEL, sizeof(tm_skel_mods) / sizeof(*tm_skel_mods), tm_skel_mods };
+static unitData_t tm_quil = { TM_QUIL, 0, sizeof(tm_quil_mods) / sizeof(*tm_quil_mods), tm_quil_mods };
 
 /* The map's object data as the game's reader leaves it: the custom ability's record and the changed standard one's. */
 static unitModification_t tm_new_mods[] = {
@@ -110,6 +144,57 @@ TEST(wc3_ability_map, custom_ability_casts_with_the_maps_levels_data_and_cost) {
     T_ASSERT(G_AbilityData(TM_NEW)->id != TM_NEW);
     T_ASSERT(tm_cast(TM_BASE, 2, "AHhb", &healed, &paid));
     T_FEQ(healed, 420.0f, 0.01f);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+}
+
+TEST(wc3_ability_map, custom_ability_shows_the_maps_icon_and_texts_over_its_bases) {
+    mapInfo_t info = { .num_userCreatedAbilities = 1, .userCreatedAbilities = &tm_skel, .num_originalAbilities = 1,
+                       .originalAbilities = &tm_quil };
+    mapTrigStr_t name = { .id = TM_NAME_STRING, .text = "Summon Skeletons" };
+    slkTestData_t *rows = parse_slk_string(tm_quilbeast), *old;
+    gameCommandButton_t button;
+    mapTrigStr_t *strings;
+    edict_t *hero;
+
+    reset_entities(); setup_test_world();
+    old = G_SetSLKRows("AbilityData", rows);
+    T_ASSERT(G_TestPushAbilityConfig(tm_quilbeast_texts));
+    strings = level.mapinfo->strings, ((mapInfo_t *)level.mapinfo)->strings = &name;
+    hero = alloc_test_unit(TM('H','p','a','l'), 0, 0);
+    hero->unit_state->ranks[0] = (heroability_t){ .code = TM_SKEL, .level = 2 };
+    T_ASSERT(!FindConfigValue("A01C", "Art"));
+    T_ASSERT(!G_BuildCommandButton(hero, "A01C", false, 0, &button)); /* no icon: the card leaves it out */
+
+    G_SetMapAbilityOverrides(&info);
+    T_STREQ(FindConfigValue("A01C", "Art"), "Skeleton.blp");
+    T_STREQ(FindConfigValue("A01C", "ResearchArt"), "LearnSkeleton.blp");
+    T_STREQ(FindConfigValue("A01C", "Name"), "Summon Skeletons");
+    T_STREQ(FindConfigValue("A01C", "Hotkey"), "S");
+    /* Each level's own tip, the base's at a level the map leaves alone; an element with a comma keeps its quotes. */
+    T_STREQ(FindConfigValue("A01C", "Tip"), "Skeletons One,Quilbeast Two,Skeletons Three");
+    T_STREQ(FindConfigValue("A01C", "Ubertip"), "\"Summons, once\",\"Raises two, quickly\",Thrice");
+    /* The row is the map's, the column its changed Summon Quilbeast's; the learn button's position the base's. */
+    T_STREQ(FindConfigValue("A01C", "Buttonpos"), "3,1");
+    T_STREQ(FindConfigValue("A01C", "Researchbuttonpos"), "0,0");
+    T_STREQ(FindConfigValue("ANsq", "Buttonpos"), "3,2");
+    T_STREQ(FindConfigValue("ANsq", "Art"), "Quilbeast.blp");
+    T_ASSERT(G_BuildCommandButton(hero, "A01C", false, 0, &button));
+    T_STREQ(button.art, "Skeleton.blp");
+    T_STREQ(button.tooltip, "Quilbeast Two"); /* its second level's */
+    T_EQ(button.hotkey, 'S');
+    T_EQ(button.x, 3);
+    T_EQ(button.y, 1);
+    T_ASSERT(G_BuildCommandButton(hero, "A01C", true, 3, &button));
+    T_STREQ(button.art, "LearnSkeleton.blp");
+    T_EQ(button.x, 0);
+    T_EQ(button.y, 0);
+
+    G_SetMapAbilityOverrides(NULL);
+    T_ASSERT(!FindConfigValue("A01C", "Art"));
+    T_STREQ(FindConfigValue("ANsq", "Buttonpos"), "0,2");
+    ((mapInfo_t *)level.mapinfo)->strings = strings;
+    G_TestPopAbilityConfig();
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }
