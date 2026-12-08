@@ -135,8 +135,29 @@ Egress applies to ordinary Move/Attack/Patrol/Follow steering and to the interac
 
 ### Crowd contact and no-marching
 
-Two behaviours keep packed movers from locking up or standing still while playing the walk cycle:
+Four behaviours keep packed movers from locking up, swaying, or standing still while playing the walk cycle:
 
+- **A blocked walker keeps its side.** `unit_desired_heading()` tries the straight step, then `CM_SlideRoute()`'s
+  15° fan. The fan alone is stateless: it tries +15, -15, +30, ... and takes the first free step. Against a line of
+  standing allies (Footmen Frenzy spawns attack-moving past their own army) the left fan was blocked up to +90 while
+  -90, back and to the right, was free, and from that spot the left was free again, so the walker stepped left,
+  right, left and its facing swung by 150° every tick. Because it kept moving, `move_is_blocked()` never counted a
+  stall, so the stationary-body detour above never started either. Now, when the facing is turned more than half a
+  slide step (`MOVE_SIDE_DEADZONE`) off the goal line, that side (`routeSlide_t.side`) is searched first, up to
+  165° (11 rings). The other side is searched only when that half is boxed in, and the facing then follows the new
+  side. Straight back (180°) is left to the two-sided search: that step only undoes the last one, the straight
+  step is free again from there, and a walker whose facing lagged the 180° swings rocked back and forth for good.
+  A walker still on its line (first contact, head-on traffic) keeps the two-sided ring order, and a faster walker
+  yielding to a slower one keeps its narrow 2-ring search on both passes.
+- **A deflection eases back one ring a tick.** The search on the kept side starts one 15° ring nearer the goal than
+  the facing, not at +15. Taking the smallest free deflection each tick swung a walker along a staggered column of
+  Footmen between about 60° and 120° every tick (75, 105, 60, 120, 105 in a scene trace), since each step took it
+  away from the bodies and the next one back; with the eased search the same walk reads 75, 105, 90, 90, 120, 105,
+  90, 75. The straight step is still tried first and wins the moment it is free; when no ring from the eased start
+  onward is free, the two-sided search from +15 runs as before. The facing is the only state these two rules use,
+  so the save layout does not change. `wc3_ally_avoidance` asserts one side around a line of allies through
+  `G_RunFrame`, the switch to the free side when the kept side is boxed in, the eased ring, and no straight-back
+  step on the kept side.
 - **Contact grazing.** A unit resting exactly on another unit's collision boundary has no 15° slide candidate that clears the circle — every chord cuts inside it. `move_is_valid_policy()` therefore accepts a step whose swept path never comes closer than `rr - MOVE_CONTACT_GRAZE` when the mover already sits within `rr + MOVE_CONTACT_GRAZE`. The step can shave at most the sub-unit tolerance and lets packed units slide along each other instead of freezing. It can never deepen penetration beyond the tolerance.
 - **Blocked movers stand, they do not march.** `unit_moveindirection_policy()` asks for Walk only once the heading is inside the propulsion window, and when both the facing-lagged and the resolved-heading steps are rejected it switches the presentation back to Stand for that tick. Every move behaviour (Move, Attack, Harvest, Repair, Patrol, resource legs) inherits this: a unit that cannot advance stops the walk clip instead of restarting it in place forever.
 
@@ -528,9 +549,10 @@ Radius-0 point fields remain available to callers whose interaction contract spe
 
 WC3 includes the shared `server/sv_routing.c` in its server world.
 `CM_AccelerateRoute` retains the mover-owned waypoint; `CM_SlideRoute` is WC3's
-bounded generic left/right deflection loop extracted from `unit_desired_heading`.
-WC3 retains its speed-priority ring limit, resource-worker policy, collision
-callbacks, and turn-rate handling.
+bounded generic left/right deflection loop extracted from `unit_desired_heading`;
+its `side` field limits one search to one side. WC3 retains its speed-priority
+ring limit, the choice of side, resource-worker policy, collision callbacks,
+and turn-rate handling.
 
 ## Stable formation Move legs (PF-04)
 
