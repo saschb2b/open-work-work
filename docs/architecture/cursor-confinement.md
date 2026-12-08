@@ -123,6 +123,15 @@ whole virtual screen (`GetSystemMetrics` 76 to 79) with the game menu open or th
 game's own window (`PostMessageW`, `WM_KEYDOWN` with the scan code in bits 16 to 23) without touching other windows.
 A window started by a background process takes focus only once nobody has used the machine for
 `ForegroundLockTimeout` (`HKCU\Control Panel\Desktop`, 200 s by default); without focus SDL does not clip.
+Activating it from the script (`AttachThreadInput` to the foreground window's thread, then `SetForegroundWindow`)
+works without that wait and injects no input.
+
+Checked so on 2026-12-08 (Windows 11, a 2560x1440 monitor beside a second one, Borderless, Lost Temple): in the game
+world the clip was the game's client area and a pointer sent to the other monitor stopped at x 2559; with the game
+menu open the clip was the whole desktop and the pointer crossed; after Escape the clip was the game's client area
+again. Minimizing the window from the script (`ShowWindow(SW_MINIMIZE)`) left the clip on for the 5 s measured; SDL
+frees it when another window takes the foreground, and whether that minimize moved the foreground was not recorded.
+Alt+Tab was not checked by hand.
 
 See also: [shared input](shared-input.md) (edge scrolling), [client windows](client-windows.md) (window flags),
 [video modes](../build-and-renderer-platforms.md).
