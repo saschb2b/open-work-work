@@ -667,6 +667,7 @@ static int Com_TestParentGone(void) { return Com_ParentGone(SDL_GetTicks()); }
 int main(int argc, string_t argv[]) {
     bool data = 0, editor = false; /* the launcher chose the editor (docs/editor.md) */
     Sys_ParentRemember(); /* first, so the parent has had the least time to end (common/sys_parent.c) */
+    Sys_LogBuffer(); /* before the first line: MinGW wrote unbuffered stderr a character at a time (common/sys_log.c) */
 #ifdef __ANDROID__
     /* Native stdio is otherwise invisible after SDLActivity starts its thread; retain startup failures in app storage. */
     PATHSTR android_log;

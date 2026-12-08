@@ -172,12 +172,36 @@ never needs a restart, and `detach` leaves it playing.
 - Run either with `/c/msys64/mingw64/bin/gdb.exe -batch -nx -p <pid> -x script.gdb`, where the script sets
   `pagination off`, `confirm off`, sources the Python, and ends with `detach` and `quit`.
 
-Found this way (2026-12-08, Footmen Frenzy with eight computer players): each line written to stderr costs about
-9 ms on Windows, because MinGW's printf writes an unbuffered stream one character per `WriteFile`. A log line per
-tick is itself a stutter. `PF_Unicast: recipient unavailable` in the log means the game authored a message for a
-player without a connection; computer players' spell cooldowns did that through `G_RefreshInventoryLayer`. The
-second largest share was `jass_evaluateboolexpr` allocating a whole `jass_t` per unit a `GroupEnumUnitsInRect`
-filter tests.
+Found this way (2026-12-08, Footmen Frenzy with eight computer players): each line written to stderr cost about
+9 ms on Windows, because MinGW's printf (`__USE_MINGW_ANSI_STDIO`, on for C99 and later) hands a stream one
+character at a time and the CRT starts stderr unbuffered, so every character was a `WriteFile` of its own. A log
+line per tick was itself a stutter. `PF_Unicast: recipient unavailable` in the log means the game authored a
+message for a player without a connection; computer players' spell cooldowns did that through
+`G_RefreshInventoryLayer`. The second largest share was `jass_evaluateboolexpr` allocating a whole `jass_t` per unit
+a `GroupEnumUnitsInRect` filter tests.
+
+**stderr has a buffer on Windows** (`common/sys_log.c`), so a log line no longer costs the thread that writes it:
+
+| 55-character lines into a file | Unbuffered (before) | 4 KB buffer (now) |
+|---|---|---|
+| 5000 lines | 550 ms, 0.11 ms a line | 5 ms, 0.001 ms a line |
+
+- **Where it is set:** `Sys_LogBuffer`, the second line of `main` (after `Sys_ParentRemember`), before anything is
+  written to stderr: `setvbuf(stderr, NULL, _IOFBF, 4096)`. MSVCRT has no line buffering (`_IOLBF` is full
+  buffering), so the flushes below are what keeps the file current.
+- **Where it is flushed:** a timer-queue timer every 100 ms (`SYS_LOG_FLUSH_MS`) from a thread of its own, which
+  keeps the file at most a tenth of a second behind the game, the launcher, the editor, a loading map and `+test`
+  runs alike, none of which share a loop. Every way the process ends by itself (`exit`, `_exit`, `abort`,
+  `ExitProcess`) unloads msvcrt.dll, whose detach writes the buffer. A crash ends the process without that, so an
+  unhandled-exception filter (`Sys_LogCrash`) flushes first and then hands the fault to MinGW's filter before it. A
+  kill from outside (Task Manager, `TerminateProcess`, a harness's timeout) loses at most the last 100 ms.
+- **Threads:** stdio locks the stream for each `fprintf` call, so the server thread's and the main thread's lines
+  stay whole; two threads writing 20 000 lines each into the buffered stream while a third flushed every
+  millisecond gave no broken line.
+- **Tests:** `tests/test_sys_log.c` (`tools/oww.py test commands 'sys_log.*'`) starts the test program again as a
+  child that buffers stderr into a file, checks its line is still in the buffer, and then crashes, aborts, or waits
+  and ends with `_exit` after the timer ran; the parent finds the line in the file each time.
+- Linux and macOS keep stderr unbuffered: glibc's and Apple's printf write one call to an unbuffered stream at once.
 
 ## Time Profiler (macOS)
 
