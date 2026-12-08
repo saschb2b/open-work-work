@@ -29,9 +29,9 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
    The folder needs `War3.mpq` and `War3Local.mpq`, and `War3x.mpq` and `War3xLocal.mpq` for The Frozen
    Throne.
 2. **Download Open Work Work** from the [latest release](https://github.com/saschb2b/open-work-work/releases/latest).
-   - **Windows:** `Open-Work-Work-Setup.exe` installs for your user without an administrator prompt and adds Start
+   - **Windows:** `Open-Work-Work-X.Y.Z-Setup.exe` installs for your user without an administrator prompt and adds Start
      menu and desktop shortcuts. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
-   - **Linux and Steam Deck:** `Open-Work-Work-x86_64.AppImage`. Make it executable (Properties > Permissions, or
+   - **Linux and Steam Deck:** `Open-Work-Work-X.Y.Z-x86_64.AppImage`. Make it executable (Properties > Permissions, or
      `chmod +x`) and start it. On the Deck, add it to Steam as a non-Steam game to play in Game Mode.
 3. **Start it and press Play.** The launcher finds your Warcraft III folder by itself, also in Wine and Proton
    prefixes and on SD cards. If it does not, press **Change Folder** and pick it. Choose Reign of Chaos or The Frozen

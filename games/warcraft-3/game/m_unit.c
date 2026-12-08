@@ -3322,7 +3322,7 @@ static uint32_t G_KillXPForLevel(cstring_t tableKey, cstring_t formulaAKey,
                                  float formulaCFallback) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", tableKey);
     uint32_t count = 0;
-    double current;
+    double current = 0.0; /* set on every path that reads it; GCC 11 cannot see that (-Wmaybe-uninitialized) */
     double requested = 0.0;
     bool hasRequested = false;
 

@@ -70,14 +70,15 @@ Pages.
 - `gh run watch ID --exit-status` (in the background) on the Release workflow (`.github/workflows/release.yml`):
   the Linux and Windows jobs (each builds with `OWW_VERSION=X.Y.Z` and checks the build carries it), then
   `publish`, which writes `update.json` and `SHA256SUMS.txt` and takes the notes from `tools/release_notes.py`.
-- `gh release view vX.Y.Z` lists `Open-Work-Work-x86_64.AppImage`, `Open-Work-Work-Setup.exe`,
-  `open-work-work-linux-x86_64.tar.gz`, `open-work-work-windows-x64.zip`, `update.json` and `SHA256SUMS.txt`, and
+- `gh release view vX.Y.Z` lists `Open-Work-Work-X.Y.Z-x86_64.AppImage`, `Open-Work-Work-X.Y.Z-Setup.exe`,
+  `open-work-work-X.Y.Z-linux-x86_64.tar.gz`, `open-work-work-X.Y.Z-windows-x64.zip`,
+  `ffmpeg-A.B.C-source.tar.xz`, `update.json` and `SHA256SUMS.txt`, and
   its page shows the notes with their pictures. `gh release download
   vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and `releases/latest/download/update.json` names X.Y.Z
   (docs/releasing.md, Verification).
-- Check `./Open-Work-Work-x86_64.AppImage -version` prints X.Y.Z, and start it once against your data
-  (`./Open-Work-Work-x86_64.AppImage -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`) with its own
-  `XDG_DATA_HOME`. On Windows, install `Open-Work-Work-Setup.exe` and start it from the Start menu.
+- Check `./Open-Work-Work-X.Y.Z-x86_64.AppImage -version` prints X.Y.Z, and start it once against your data
+  (`./Open-Work-Work-X.Y.Z-x86_64.AppImage -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`) with its
+  own `XDG_DATA_HOME`. On Windows, install `Open-Work-Work-X.Y.Z-Setup.exe` and start it from the Start menu.
 - Every copy of the previous release now offers X.Y.Z at its start (docs/updates.md).
 - Issues fixed since vPREV get "In vX.Y.Z." once on main.
 - Sweep merged branches and worktrees: keep `main`, `dev` and `pr-media`.

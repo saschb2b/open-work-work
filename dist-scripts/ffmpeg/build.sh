@@ -77,7 +77,7 @@ cat > "$prefix/licenses/ffmpeg/SOURCE.txt" <<EOF
 FFmpeg $version, licensed under the GNU Lesser General Public License version 2.1 or later (COPYING.LGPLv2.1).
 Open Work Work ships FFmpeg's unmodified libraries as separate files; replace them with your own build if you like.
 
-Source: $tarball (SHA-256 $sha256), attached to this Open Work Work release on GitHub and published at $url
+Source: ${tarball%.tar.xz}-source.tar.xz (SHA-256 $sha256), attached to this Open Work Work release on GitHub and published at $url
 Configured with: --enable-shared --disable-static --enable-pic ${features[*]}
 EOF
 # The caller puts PKG_CONFIG_PATH on make's command line (game.mk asks pkg-config for FFMPEG=1). Not through

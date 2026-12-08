@@ -5075,6 +5075,36 @@ TEST(menu_fdf, map_list_browses_folders) {
     mi = saved;
 }
 
+/* A map whose path does not fit the list's PATHSTR, and Alpha. */
+static int test_menu_map_list_long(cstring_t path, cstring_t ext, string_t out, int size) {
+    char longest[sizeof(PATHSTR) + 32];
+
+    (void)path;
+    if (strcmp(ext, ".w3m"))
+        return 0;
+    memset(longest, 'x', sizeof(longest) - 1);
+    longest[sizeof(longest) - 1] = '\0';
+    memcpy(longest, "Maps\\", 5);
+    memcpy(longest + sizeof(longest) - 5, ".w3m", 4);
+    return snprintf(out, size, "%s%c%s", longest, '\0', "Maps\\Alpha.w3m") > 0 ? 2 : 0;
+}
+
+/* A path too long for the map list is left out (and logged), never cut into a path that names no map. */
+TEST(menu_fdf, map_list_leaves_out_a_path_too_long_for_it) {
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_long;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_EQ(LAN_MapListState()->count, 1u);
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* menu_lan_pick opens a map's folder and selects it by path, so a script does not depend on which folders sort
  * ahead of it (an install's Maps may hold a "compat" folder before "Download"). */
 TEST(menu_fdf, map_list_picks_a_map_by_path) {

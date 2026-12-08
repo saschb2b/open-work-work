@@ -43,6 +43,11 @@ or older from updating. `UPD_SafeEntry` now accepts a top-level `recomplauncher.
 release after the one that ships that rule (owner decision, 2026-12-08). Until then a Windows install from
 RecompLauncher has no file of its own.
 
+The launcher picks a release file by the system and processor words in its name: `open-work-work-X.Y.Z-windows-x64.zip`
+on Windows, the AppImage on Linux. The installer, `Open-Work-Work-X.Y.Z-Setup.exe`, has neither word on purpose, and
+the FFmpeg source has `source` in its name, which the launcher skips. `system.linux.glibc` is 2.35 because the Linux
+files are built in `ubuntu:22.04` ([the Linux build](releasing.md#the-linux-build)); it changes with that image.
+
 ## Checking it
 
 ```sh
@@ -62,10 +67,4 @@ local build.
 
 ## Not done
 
-- **Release file names** carry no version (`open-work-work-windows-x64.zip`): the game's updater builds each download's
-  address from these fixed names ([update.json](updates.md#the-releases-updatejson)), so they stay.
-- **The Windows installer** (`Open-Work-Work-Setup.exe`) sits beside the zip; RecompLauncher never runs installers
-  and picks the `windows-x64` zip.
-- **`system.linux.glibc` is 2.39**, the glibc of the `ubuntu-24.04` runner `release.yml` builds on. RecompLauncher
-  asks for a build on an older system (`ubuntu:22.04` or the Steam Runtime's `sniper`) so it runs on more PCs.
 - **No log file:** the game logs to stderr only, so a RecompLauncher crash report has no `.log` to attach.

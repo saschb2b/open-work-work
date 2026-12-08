@@ -266,7 +266,13 @@ static void LAN_AddMap(cstring_t path) {
 
     item = &lan.all_maps.items[lan.all_maps.count++];
     memset(item, 0, sizeof(*item));
-    snprintf(item->path, sizeof(item->path), "%s", path);
+    /* A cut path would name another map, or none: it is left out and logged instead (GCC 11 warned the result was
+     * unchecked). */
+    if (snprintf(item->path, sizeof(item->path), "%s", path) >= (int)sizeof(item->path)) {
+        fprintf(stderr, "LAN_AddMap: %s is too long for the map list, left out\n", path);
+        lan.all_maps.count--;
+        return;
+    }
     for (char *p = item->path; *p; p++) {
         if (*p == '/') {
             *p = '\\';

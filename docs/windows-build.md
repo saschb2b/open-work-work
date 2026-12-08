@@ -163,16 +163,18 @@ with `zip`, `unzip` and `mingw-w64-x86_64-nsis` installed, makes both Windows fi
 `release.yml` run it. It copies the exe, the engine DLLs (only `*.dll`: `build/lib` also holds build stamps), the
 `share` tree and the MinGW closure into `build/package/windows`, then:
 
-- zips it as `open-work-work-windows-x64.zip`, the file every Windows copy updates from
+- zips it as `open-work-work-<version>-windows-x64.zip`, the file every Windows copy updates from
   ([updates](updates.md)), and checks each entry against the updater's rule (`UPD_SafeEntry`: under `bin/`, `lib/`,
   `share/`, `licenses/`, or a top-level `.exe`/`.dll`). The 0.1.0 zip had `.wc3-sc2api-build-config` at its top
   level; a 0.1.0 copy refuses such a zip ("holds .wc3-sc2api-build-config, which no release has"), and accepts the
   new one;
-- builds `Open-Work-Work-Setup.exe`, the download, from `dist-scripts/windows/installer.nsi`.
+- builds `Open-Work-Work-<version>-Setup.exe`, the download, from `dist-scripts/windows/installer.nsi`. Its name
+  leaves out `windows-x64` on purpose, so a launcher that picks a release file by system and processor
+  ([RecompLauncher](recomplauncher.md)) takes the zip and never the installer.
 
 ### Installer
 
-`Open-Work-Work-Setup.exe` (NSIS 3, LZMA, about 45 MB):
+`Open-Work-Work-<version>-Setup.exe` (NSIS 3, LZMA, about 45 MB):
 
 - installs for the current user into `%LOCALAPPDATA%\Programs\Open Work Work`, with no administrator prompt, so the
   game's own updater can replace its files there;

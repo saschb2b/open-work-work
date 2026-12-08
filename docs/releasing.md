@@ -42,16 +42,22 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 
 | Asset | Contents |
 | --- | --- |
-| `Open-Work-Work-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
-| `Open-Work-Work-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
-| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
-| `open-work-work-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
-| `ffmpeg-X.Y.Z.tar.xz` | The exact FFmpeg source the bundled libraries were built from, as the LGPL asks ([FFmpeg](#ffmpeg)) |
+| `Open-Work-Work-X.Y.Z-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
+| `Open-Work-Work-X.Y.Z-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
+| `open-work-work-X.Y.Z-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
+| `open-work-work-X.Y.Z-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
+| `ffmpeg-A.B.C-source.tar.xz` | The exact FFmpeg source the bundled libraries were built from, as the LGPL asks ([FFmpeg](#ffmpeg)) |
 | `update.json` | The version, tag, network protocol, each update file's name, size and SHA-256, and the launcher's What's New from the notes page ([format](updates.md#the-releases-updatejson)) |
 | `SHA256SUMS.txt` | `sha256sum` lines for the five files above and `update.json`, for `sha256sum -c` |
 
-The archives' names follow Cyberworld Endless's `<project>-<os>-<arch>` scheme; the downloads are named for players.
-The executable inside keeps its name `openwarcraft3`.
+Every file names its version (since 0.4.2): the archives `<project>-<version>-<os>-<arch>`, the downloads
+`Open-Work-Work-<version>-…` for players. Launchers that install from GitHub releases, such as
+[RecompLauncher](recomplauncher.md), pick each system's file by the words `linux`/`windows` and `x86_64`/`x64`, so the
+installer's name has neither and is never taken for the Windows build, and the FFmpeg source says `source`, which they
+skip. `tools/update_manifest.py` (`FILES`, `{version}`) and both `package.sh` name them the same, and
+`tests/test_update_manifest.py` checks that against `release.yml`. The game's updater reads each name from
+`update.json`, so copies from before 0.4.2 find the new names. The executable inside keeps its name `openwarcraft3`.
+CI's packages say `dev` where a release says its version.
 
 `dist-scripts/linux/package.sh <version> <out>` and `dist-scripts/windows/package.sh <version> <out>` make them from a
 `BUILD=release FFMPEG=1` build against [the release's FFmpeg](#ffmpeg), on Ubuntu with `tools/ci/apt-packages.txt` and in MSYS2 MINGW64 with `zip`, `unzip`
@@ -132,6 +138,27 @@ restores files without registering their packages, and `dist-scripts/linux/bundl
 bundled library's package to copy its copyright notice. A release build has no `WERROR=1`: CI gates warnings on the
 same runner images, and a tag should not fail because a runner's compiler changed since the last CI run.
 
+## The Linux build
+
+A Linux program needs the glibc it was built against or a newer one, so the Linux files are built on an old system:
+`release.yml`'s `linux` job runs in the `ubuntu:22.04` container (glibc 2.35; the runner's own Ubuntu 24.04 has 2.39),
+and CI's `release build (Linux)` job builds and packages in the same image on every push. Both install
+`tools/ci/apt-packages.txt` with plain `apt-get` (the container starts bare and as root, without `sudo` or the
+`linux-deps` cache); the release job first installs `git` and `openssh-client` for its checkouts. The AppImage
+bundles that image's SDL2 (2.0.20). The other CI jobs and `tools/ci/Dockerfile` stay on Ubuntu 24.04.
+
+The same build in Docker, as the job runs it:
+
+```sh
+docker run --rm -v "$PWD:/src:ro" ubuntu:22.04 bash -c 'apt-get update && \
+  grep -v "^#" /src/tools/ci/apt-packages.txt | xargs env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends && \
+  cp -r /src /work && cd /work && rm -rf build && bash dist-scripts/ffmpeg/build.sh && \
+  PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build && \
+  bash dist-scripts/linux/package.sh dev dist'
+```
+
+`recomplauncher.json`'s `system.linux.glibc` says 2.35, the image's glibc; it changes with the image.
+
 ## Verification
 
 ```sh
@@ -143,8 +170,8 @@ curl -sL https://github.com/saschb2b/open-work-work/releases/latest/download/upd
 ```
 
 Check that all seven assets are listed with nonzero sizes and their checksums pass, and that the latest `update.json`
-names the new version. Check `./Open-Work-Work-x86_64.AppImage -version`, and start it once against your own data
-with a bounded `+com_frame_limit` run; install `Open-Work-Work-Setup.exe` on Windows and start it from the Start
+names the new version. Check `./Open-Work-Work-X.Y.Z-x86_64.AppImage -version`, and start it once against your own data
+with a bounded `+com_frame_limit` run; install `Open-Work-Work-X.Y.Z-Setup.exe` on Windows and start it from the Start
 menu. A copy of the previous release started without
 `+com_frame_limit` offers the update in its main menu.
 

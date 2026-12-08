@@ -2,9 +2,10 @@ name: Release
 
 # An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds Linux (also the Steam
 # Deck's) and Windows with that version baked in, and publishes the GitHub release: what players download
-# (Open-Work-Work-x86_64.AppImage, Open-Work-Work-Setup.exe), the archives copies update from, update.json (what the
-# game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's CHANGELOG section as its
-# notes. docs/releasing.md has the whole procedure; docs/updates.md the updater.
+# (Open-Work-Work-X.Y.Z-x86_64.AppImage, Open-Work-Work-X.Y.Z-Setup.exe), the archives copies update from, update.json
+# (what the game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's CHANGELOG
+# section as its notes. Every file names its version. docs/releasing.md has the whole procedure; docs/updates.md the
+# updater.
 on:
   push:
     tags: ["v*"]
@@ -30,8 +31,16 @@ env:
 
 jobs:
   linux:
+    # Built in Ubuntu 22.04, so the Linux files need glibc 2.35 or newer instead of the runner's 2.39 and start on more
+    # systems (docs/releasing.md#the-linux-build). CI's "release build (Linux)" job builds in the same image.
     runs-on: ubuntu-24.04
+    container: ubuntu:22.04
     steps:
+      # The container starts bare, as root: git for the checkouts (the EOS mirror's over SSH), then the build list.
+      - name: Checkout tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates openssh-client
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -45,8 +54,7 @@ jobs:
       # copyright notice.
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          grep -v '^#' tools/ci/apt-packages.txt | xargs sudo env DEBIAN_FRONTEND=noninteractive \
+          grep -v '^#' tools/ci/apt-packages.txt | xargs env DEBIAN_FRONTEND=noninteractive \
             apt-get install -y --no-install-recommends
       # Internet play (docs/releasing.md#internet-play): the licensed EOS SDK from the owner's private mirror and
       # the restricted player config from Actions secrets. Without the EOS_SDK_REPOSITORY variable the release has
@@ -99,17 +107,18 @@ jobs:
         run: bash dist-scripts/linux/package.sh "$VERSION" dist
       - name: The AppImage starts and reports the release's version
         # The runner has no FUSE: the AppImage unpacks itself and runs. One line is the version, as above.
-        run: APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-x86_64.AppImage -version | grep -qx -- "$VERSION"
+        run: APPIMAGE_EXTRACT_AND_RUN=1 "dist/Open-Work-Work-$VERSION-x86_64.AppImage" -version | grep -qx -- "$VERSION"
       - name: FFmpeg's source
-        # The LGPL's offer of the exact source, from the same place as the binaries: an asset of the release.
-        run: cp build/ffmpeg-src/ffmpeg-*.tar.xz dist/
+        # The LGPL's offer of the exact source, from the same place as the binaries: an asset of the release. "source"
+        # in its name, the name build.sh's SOURCE.txt gives, so launchers never take it for the game's Linux build.
+        run: for f in build/ffmpeg-src/ffmpeg-*.tar.xz; do cp "$f" "dist/$(basename "$f" .tar.xz)-source.tar.xz"; done
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
-            dist/Open-Work-Work-x86_64.AppImage
-            dist/open-work-work-linux-x86_64.tar.gz
-            dist/ffmpeg-*.tar.xz
+            dist/Open-Work-Work-${{ env.VERSION }}-x86_64.AppImage
+            dist/open-work-work-${{ env.VERSION }}-linux-x86_64.tar.gz
+            dist/ffmpeg-*-source.tar.xz
           if-no-files-found: error
 
   windows:
@@ -183,8 +192,8 @@ jobs:
         with:
           name: windows
           path: |
-            dist/Open-Work-Work-Setup.exe
-            dist/open-work-work-windows-x64.zip
+            dist/Open-Work-Work-${{ env.VERSION }}-Setup.exe
+            dist/open-work-work-${{ env.VERSION }}-windows-x64.zip
           if-no-files-found: error
 
   publish:
@@ -208,8 +217,10 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          sha256sum Open-Work-Work-x86_64.AppImage Open-Work-Work-Setup.exe open-work-work-linux-x86_64.tar.gz \
-            open-work-work-windows-x64.zip ffmpeg-*.tar.xz update.json > SHA256SUMS.txt
+          v=${TAG#v}
+          sha256sum "Open-Work-Work-$v-x86_64.AppImage" "Open-Work-Work-$v-Setup.exe" \
+            "open-work-work-$v-linux-x86_64.tar.gz" "open-work-work-$v-windows-x64.zip" ffmpeg-*-source.tar.xz \
+            update.json > SHA256SUMS.txt
       # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
       - name: Release notes
