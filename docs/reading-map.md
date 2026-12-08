@@ -8,6 +8,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Game/client boundary: universal client, where logic goes, parameters vs results, camera-noise worked example | [docs/architecture/game-client-boundary.md](architecture/game-client-boundary.md) |
 | Client camera samples, Euler snapshot, quat slerp | [docs/architecture/client.md](architecture/client.md) |
 | SDL2 direct touch, mouse and keyboard coexistence, browser canvas gestures | [docs/architecture/touch-input.md](architecture/touch-input.md) |
+| Cursor confinement: retail 1.29.2's `ClipCursor` rules, `UI_WINDOW_FREE_CURSOR`, `cl_confine_cursor`, two monitors | [docs/architecture/cursor-confinement.md](architecture/cursor-confinement.md) |
 | Browser Gamepad API normalization and shared SDL2 controller input bridge | [docs/platform/browser-gamepad.md](platform/browser-gamepad.md) |
 | Server-selected presentation effects and generic effect contracts | [docs/architecture/server-selected-effects.md](architecture/server-selected-effects.md) |
 | Environment lighting samples, day-phase stat, per-game fill hook | [docs/architecture/environment-lighting.md](architecture/environment-lighting.md) |

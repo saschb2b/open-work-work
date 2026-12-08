@@ -185,10 +185,12 @@ void UI_ShowGameResult(edict_t *ent, uint32_t result) {
         (unsigned)ent->client->connected, (unsigned)victory, (unsigned)single_player,
         (unsigned)ent->client->ps.uiflags);
     UI_SetCurrentClient(ent->client);
+    /* Retail frees the pointer when the local player's game ends (docs/architecture/cursor-confinement.md). */
     UI_WriteWindow(ent, hud.result.GameResultDialog, &MAKE(uiWindowDef_t,
         .id = BZ_WC3_WINDOW_RESULT,
         .class_id = BZ_WC3_WINDOW_RESULT,
-        .flags = UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE));
+        .flags = UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE |
+                 UI_WINDOW_FREE_CURSOR));
     UI_SetCurrentClient(NULL);
     BZ_WC3_SCORE_LOG("hud show write complete window=%08x ent=%u",
         (unsigned)BZ_WC3_WINDOW_RESULT, (unsigned)ent->s.number);

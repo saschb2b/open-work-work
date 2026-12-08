@@ -248,6 +248,7 @@ void CL_SetTransientTextInput(bool enabled);
 bool CL_WindowModalActive(void);
 bool CL_WindowGamepadNavigate(int direction, vec2_t from, vec2_t *to);
 bool CL_WindowPresentationActive(void);
+bool CL_WindowFreesCursor(void);
 
 void CON_DrawConsole(void);
 void CON_printf(cstring_t fmt, ...);

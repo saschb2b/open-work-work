@@ -2495,6 +2495,8 @@ void CL_Input(void) {
     CL_InputEvents(SDL_PollEvent);
 }
 
+bool CL_InputFocused(void) { return input.focus; }
+
 static char chat_text[200];
 
 bool CL_ChatActive(void) { return cls.key_dest == key_message; }

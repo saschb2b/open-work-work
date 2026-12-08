@@ -1188,13 +1188,19 @@ bool CL_WindowGamepadNavigate(int direction, vec2_t from, vec2_t *to) {
     return SCR_GamepadNavigate(direction, from, to);
 }
 
-/* A presentation window owns the entire gameplay surface until it is closed.
- * No WC3-specific window IDs or rendering policy belong in the generic client. */
-bool CL_WindowPresentationActive(void) {
+/* Whether any open window carries one of the server-authored UI_WINDOW_* flags. */
+static bool CL_WindowWithFlag(uint32_t flag) {
     for (clientWindow_t const *window = cl_windows.last; window; window = window->prev)
-        if (window->flags & UI_WINDOW_PRESENTATION) return true;
+        if (window->flags & flag) return true;
     return false;
 }
+
+/* A presentation window owns the entire gameplay surface until it is closed.
+ * No WC3-specific window IDs or rendering policy belong in the generic client. */
+bool CL_WindowPresentationActive(void) { return CL_WindowWithFlag(UI_WINDOW_PRESENTATION); }
+
+/* The game says which of its windows let the pointer leave the game window (client/cl_cursor.c). */
+bool CL_WindowFreesCursor(void) { return CL_WindowWithFlag(UI_WINDOW_FREE_CURSOR); }
 
 /* SDL text input is owned by a focused transient edit box while gameplay
  * remains key_game. Player snapshots repeatedly reaffirm gameplay input, so

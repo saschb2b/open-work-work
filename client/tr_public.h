@@ -330,6 +330,9 @@ typedef struct {
     windowState_t (*GetWindowState)(void);
     /* Without the system's frame, with the title bar's drag areas and resize edges; NULL: the system's frame again. */
     void (*SetWindowChrome)(windowChrome_t const *chrome);
+    /* Confine the pointer to the window's client area (true) or let it leave (false); SDL applies it only while the
+     * window has input focus. The client asks every frame (client/cl_cursor.c). */
+    void (*SetMouseGrab)(bool grab);
     void (*WindowChanged)(void);
     size2_t (*GetTextureSize)(texture_t const *texture);
     void (*ReleaseTexture)(texture_t *texture);

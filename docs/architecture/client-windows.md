@@ -51,6 +51,10 @@ explicit action. Unique means only one instance of that class may exist. Invento
 being modal; confirmation-style windows are normally modal pause owners, while the WC3 Allies and game-result windows are modal
 plus `NO_PAUSE` for their respective gameplay/script-owned timing semantics.
 
+`UI_WINDOW_FREE_CURSOR` lets the pointer leave the game window while the window is open; without it the client keeps
+the pointer confined in the game world. WC3 sets it on the game menu, the victory/defeat dialog and the score screen,
+as retail does, and not on script dialogs ([cursor confinement](cursor-confinement.md)).
+
 ## Wire Format
 
 ```text

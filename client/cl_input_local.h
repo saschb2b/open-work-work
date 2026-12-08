@@ -10,6 +10,8 @@
 
 bool CL_MouseOverGameplayUI(void);
 bool CL_GameplayInputReady(void);
+bool CL_InputFocused(void);
+void CL_UpdateCursorGrab(void);
 void CL_SetCameraPosition(vec2_t position);
 
 void CL_ResetInput(void);
