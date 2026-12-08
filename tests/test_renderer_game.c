@@ -1275,7 +1275,7 @@ TEST(renderer_cursor, signal_locks_targetselect_and_restores_target) {
 }
 
 TEST(renderer_cursor, resolves_all_retail_modes) {
-    struct { int interaction, hover, owned, hostile, x, y, mode; } const cases[] = {
+    struct { int interaction, hover, friendly, hostile, x, y, mode; } const cases[] = {
         {0,0,0,0, 0,0, 0}, {0,1,0,0, 0,0, 1}, {0,1,0,1, 0,0, 2}, {0,1,1,0, 0,0, 3},
         {1,0,0,0, 0,0, 4}, {1,1,0,0, 0,0, 5}, {1,1,0,1, 0,0, 6}, {1,1,1,0, 0,0, 7},
         {3,1,1,1, 1,1, 8}, {2,1,1,1, 0,0, 9},
@@ -1294,7 +1294,7 @@ TEST(renderer_cursor, resolves_all_retail_modes) {
     cursor_active_model = NULL;
     FOR_LOOP(i, 18) {
         drawCursor_t cursor = { .model = &model, .skin = &color, .interaction = cases[i].interaction,
-            .hover = cases[i].hover, .owned = cases[i].owned, .hostile = cases[i].hostile,
+            .hover = cases[i].hover, .friendly = cases[i].friendly, .hostile = cases[i].hostile,
             .scroll = {cases[i].x, cases[i].y}, .time = 100 + i * 7 };
         T_EQ(R_ResolveCursorMode(&cursor), cases[i].mode);
         T_ASSERT(R_DrawCursor(&cursor)); T_STREQ(cursor_drawn.anim, names[i]);
@@ -1982,4 +1982,31 @@ TEST(renderer_game, entity_pass_finishes_with_deferred_game_draws) {
     R_DrawEntities();
     T_EQ(test_instance_flushes, flushes + 1);
     tr = saved;
+}
+
+/* The selected and hover rings take [SelectionCircle]'s colours (A,R,G,B in the file) by the relation the game
+ * authored; the ring under the pointer keeps the colour at alpha 0x80, as 1.29.2's 0x665000 does. Before, both were
+ * pastel constants in r_ents.c. */
+TEST(renderer_rings, colours_come_from_selection_circle_data) {
+    __typeof__(tr.ring_color) saved;
+    char text[] = "[SelectionCircle]\nColorFriend=200,1,2,3\nColorNeutral=201,4,5,6\nColorEnemy=202,7,8,9\n";
+    stbIniCache_t misc = {0}, none = {0};
+    renderEntity_t own = {0}, ally = { .flags = RF_NEUTRAL }, enemy = { .flags = RF_HOSTILE };
+    color32_t c;
+
+    memcpy(saved, tr.ring_color, sizeof(saved));
+    T_ASSERT(Stb_IniCacheLoadBuffer(&misc, text));
+    R_W3SetRingColors(&misc);
+    c = R_RingColor(&own, RING_SELECTED); T_EQ(c.r, 1); T_EQ(c.g, 2); T_EQ(c.b, 3); T_EQ(c.a, 200);
+    c = R_RingColor(&ally, RING_SELECTED); T_EQ(c.r, 4); T_EQ(c.g, 5); T_EQ(c.b, 6); T_EQ(c.a, 201);
+    c = R_RingColor(&enemy, RING_SELECTED); T_EQ(c.r, 7); T_EQ(c.g, 8); T_EQ(c.b, 9); T_EQ(c.a, 202);
+    c = R_RingColor(&enemy, RING_HOVER); T_EQ(c.r, 7); T_EQ(c.g, 8); T_EQ(c.b, 9); T_EQ(c.a, 0x80);
+    c = R_RingColor(&own, RING_HOVER); T_EQ(c.r, 1); T_EQ(c.a, 0x80);
+
+    /* Data without the section logs and takes 1.29.2's stock colours. */
+    R_W3SetRingColors(&none);
+    c = R_RingColor(&own, RING_SELECTED); T_EQ(c.r, 0); T_EQ(c.g, 255); T_EQ(c.b, 0); T_EQ(c.a, 255);
+    c = R_RingColor(&ally, RING_HOVER); T_EQ(c.r, 255); T_EQ(c.g, 255); T_EQ(c.b, 0); T_EQ(c.a, 0x80);
+    Stb_IniCacheFree(&misc);
+    memcpy(tr.ring_color, saved, sizeof(saved));
 }

@@ -1,36 +1,22 @@
 #include "g_local.h"
+#include "games/warcraft-3/common/selection_circle.h"
 
 #define WC3_SMART_UNIT_INDICATOR_ALPHA 240 // 0..255; 1.29.2 overwrites the unit ring's alpha byte with 0xF0
 
-/* UI\MiscData.txt stores colours as A,R,G,B. */
-static color32_t G_MiscColor(cstring_t section, cstring_t key, color32_t stock) {
-    cstring_t const value = Stb_IniCacheFind(&game.config.misc, section, key);
-    unsigned a, r, g, b;
-    if (value && sscanf(value, "%u,%u,%u,%u", &a, &r, &g, &b) == 4 && a <= 255 && r <= 255 && g <= 255 && b <= 255)
-        return MAKE(color32_t, r, g, b, a);
-    /* HACK: stock WC3 1.29 values cover minimal/test data that lacks the
-     * authoritative UI\MiscData.txt section; keep the missing data visible. */
-    fprintf(stderr, "WC3: invalid or missing %s.%s; using stock color\n", section, key);
-    return stock;
-}
+_Static_assert(SELECT_RELATION_NEUTRAL == (int)WC3_RING_NEUTRAL && SELECT_RELATION_ENEMY == (int)WC3_RING_ENEMY,
+               "the ring palette is indexed by selectionRelation_t");
 
 /* Retail Smart-click acknowledgement uses the selection-circle palette. The
  * 1.29.2 widget indicator (Warcraft III.exe 0x60d5d0) colours a unit target by
  * the issuing player's relationship and forces its alpha to 0xF0; every other
  * widget (destructable or item) takes ColorNeutral unchanged, whoever owns it. */
 color32_t G_SmartTargetIndicatorColor(uint32_t viewer, edict_t const *widget) {
-    static cstring_t const keys[] = { "ColorFriend", "ColorNeutral", "ColorEnemy" };
-    static color32_t const stock[] = {
-        MAKE(color32_t, .r = 0, .g = 255, .b = 0, .a = 255),
-        MAKE(color32_t, .r = 255, .g = 255, .b = 0, .a = 255),
-        MAKE(color32_t, .r = 255, .g = 0, .b = 0, .a = 255),
-    };
     bool const unit = widget && (widget->svflags & SVF_MONSTER);
     selectionRelation_t relation = unit ? G_SelectionRelation(viewer, widget) : SELECT_RELATION_NEUTRAL;
     color32_t color;
 
-    if ((uint32_t)relation >= sizeof(keys) / sizeof(keys[0])) relation = SELECT_RELATION_ENEMY;
-    color = G_MiscColor("SelectionCircle", keys[relation], stock[relation]);
+    if ((uint32_t)relation >= WC3_RING_RELATIONS) relation = SELECT_RELATION_ENEMY;
+    color = WC3_RingColor(&game.config.misc, (wc3RingRelation_t)relation);
     if (unit) color.a = WC3_SMART_UNIT_INDICATOR_ALPHA;
     return color;
 }
@@ -55,7 +41,7 @@ bool G_TargetTintColor(edict_t const *client_ent, edict_t const *ent, color32_t 
         uint32_t const age = G_Time() - tint->start;
         if (tint->entity != ent->s.number || age >= ENTITY_INDICATOR_LIFETIME ||
             age % ENTITY_INDICATOR_PERIOD >= ENTITY_INDICATOR_ON_TIME || !G_IsDestructable(ent)) continue;
-        *out = G_MiscColor("TargetingColors", "SelTargetColor", MAKE(color32_t, .r = 240, .g = 200, .b = 0));
+        *out = WC3_MiscColor(&game.config.misc, "TargetingColors", "SelTargetColor", MAKE(color32_t, .r = 240, .g = 200, .b = 0));
         out->a = 255;
         return true;
     }

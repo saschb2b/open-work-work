@@ -9,6 +9,7 @@
 #include "common/stb_slk.h"
 #include "games/warcraft-3/common/minimap_render.h"
 #include "games/warcraft-3/common/player_colors.h"
+#include "games/warcraft-3/common/selection_circle.h"
 #include "common/map_load_debug.h"
 #include <ctype.h>
 #include <limits.h>
@@ -146,7 +147,7 @@ static wc3CursorMode_t R_ResolveCursorMode(drawCursor_t const *cursor) {
     bool const target = cursor->interaction == WC3_POINTER_TARGETING;
     if (!cursor->hover) return target ? WC3_CURSOR_TARGET : WC3_CURSOR_NORMAL;
     wc3CursorMode_t const selection = cursor->hostile ? WC3_CURSOR_SELECT_RED :
-        cursor->owned ? WC3_CURSOR_SELECT_GREEN : WC3_CURSOR_SELECT_YELLOW;
+        cursor->friendly ? WC3_CURSOR_SELECT_GREEN : WC3_CURSOR_SELECT_YELLOW;
     return (wc3CursorMode_t)(selection + (target ? WC3_CURSOR_TARGET : 0));
 }
 static cstring_t cursor_anim;
@@ -375,6 +376,10 @@ static bool R_W3EventWarningShouldLog(cstring_t kind, cstring_t name);
 static void R_W3ClearEventWarnings(void);
 static void R_W3ClearCameraSpawns(model_t const *source_model, uintptr_t source_instance_id);
 static void R_W3ClearCameraEventStates(void);
+static void R_W3LoadRingColors(void);
+
+_Static_assert(RING_NEUTRAL == (int)WC3_RING_NEUTRAL && RING_HOSTILE == (int)WC3_RING_ENEMY,
+               "the renderer's ring palette follows [SelectionCircle]'s relation order");
 
 /* WorldEditData is the authoritative tileset-to-Blight-art mapping.  Keep the
  * lookup data-driven because custom/expansion tilesets can add rows there. */
@@ -913,6 +918,7 @@ void R_LoadAssets(void) {
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         tr.texture[TEX_SELECTION_CIRCLE+i] = R_LoadTexture(selCirclesNames[i]);
     }
+    R_W3LoadRingColors();
     FOR_LOOP(team, MAX_TEAMS) {
         PATHSTR glowFilename, colorFilename;
         snprintf(glowFilename, sizeof(glowFilename), "ReplaceableTextures\\TeamGlow\\TeamGlow%02d.blp", team);
@@ -1103,6 +1109,23 @@ static wc3IniLoadResult_t R_LoadIniCache(stbIniCache_t *cache, cstring_t path) {
         if (result != WC3_INI_MISSING) return result;
     }
     return R_LoadIniCachePath(cache, path);
+}
+
+/* The selected and hover rings' colours by relation, from UI\MiscData.txt [SelectionCircle]; retail draws the ring
+ * under the pointer in the same colour with alpha 0x80 (0x665000), the selected one as the data says (0x6654d0). */
+static void R_W3SetRingColors(stbIniCache_t const *misc) {
+    FOR_LOOP(i, RING_RELATIONS) {
+        tr.ring_color[RING_SELECTED][i] = tr.ring_color[RING_HOVER][i] = WC3_RingColor(misc, (wc3RingRelation_t)i);
+        tr.ring_color[RING_HOVER][i].a = WC3_HOVER_RING_ALPHA;
+    }
+}
+
+static void R_W3LoadRingColors(void) {
+    stbIniCache_t misc = {0};
+    if (R_LoadIniCache(&misc, "UI\\MiscData.txt") != WC3_INI_LOADED)
+        fprintf(stderr, "WC3: UI\\MiscData.txt unreadable; selection rings take the stock colours\n");
+    R_W3SetRingColors(&misc);
+    Stb_IniCacheFree(&misc);
 }
 
 static void R_ClearMinimapSpecialAssets(void) {
