@@ -209,7 +209,14 @@ it overflowed). The rest of this section applies to `NA_IP`.
   rate-limited client skips game frames), and sends a full snapshot (`-1`) when the base is more than `UPDATE_BACKUP - 3`
   snapshots old or its entities have left the ring. The client keeps its last `UPDATE_BACKUP` applied snapshots (entity table and
   player state) and, when the named base is not the one it just applied, rebuilds that base before applying the delta
-  (`CL_RestoreDeltaBase`); a full snapshot clears the entity table first. "Entity table" means every entity the snapshot
+  (`CL_RestoreDeltaBase`); every full snapshot, the first one included, clears the entity table first, so the client
+  draws only what the snapshot names. Signon baselines are delta references: `CL_ParseBaseline` puts each on the table
+  before the first frame, and that frame removes every one it leaves out. For this the server lists each entity new to
+  a snapshot even when nothing changed since its baseline (`SV_EmitPacketEntities` forces it, as Quake II does). Before
+  protocol 37 it wrote nothing for such an entity and the first full snapshot kept the baselines, so a unit the server
+  never sends a player (Footmen Frenzy's four invisible Spirit Hawks) hung frozen over the map all game
+  (`client_frames.first_full_snapshot_drops_baselines_it_does_not_carry`,
+  `server_net.new_snapshot_entity_unchanged_since_its_baseline_is_still_listed`). "Entity table" means every entity the snapshot
   carried: `SV_BuildClientFrame` also sends entities with only a looping sound or an event, which the client lists in
   `cl.modelless_entities` beside the model ones in `cl.active_entities`, and a delta for an entity already in the
   snapshot decodes from its current state, not its baseline, whether or not it has a model

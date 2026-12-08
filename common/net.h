@@ -12,9 +12,13 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 36 // v36: entityState_t.sound_damp carries a looping sound's authored volume, so day/night
-                               // ambience and doodad loops play at their row's level instead of full scale
-                               // (v35: uiLabel_t carries a line advance and a text shadow, and UIFLAG_CLIP_CHILDREN
+#define BZ_PROTOCOL_VERSION 37 // v37: a snapshot lists every entity new to it, even one unchanged since its baseline,
+                               // and the client starts every full snapshot empty, so a unit the server never sends a
+                               // player (invisible to it) is no longer drawn from its baseline; a v37 client would drop
+                               // the unchanged entities a v36 server leaves unlisted
+                               // (v36: entityState_t.sound_damp carries a looping sound's authored volume, so day/night
+                               // ambience and doodad loops play at their row's level instead of full scale;
+                               // v35: uiLabel_t carries a line advance and a text shadow, and UIFLAG_CLIP_CHILDREN
                                // cuts child text, so game messages stack, fade and shade as retail's;
                                // v34: the game's minimap contact variant 2 is a creep camp, no longer a building;
                                // v33: player stats are 32-bit on the wire, so resource counters pass 65535;
