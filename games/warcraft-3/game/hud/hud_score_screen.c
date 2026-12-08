@@ -493,7 +493,7 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
     UI_WriteWindow(ent, score->ScoreScreenFrame, &MAKE(uiWindowDef_t,
         .id = BZ_WC3_WINDOW_SCORE, .class_id = BZ_WC3_WINDOW_SCORE,
         .flags = UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_NO_ESCAPE |
-                 UI_WINDOW_PRESENTATION));
+                 UI_WINDOW_PRESENTATION | UI_WINDOW_FREE_CURSOR)); /* retail's score screen is a front-end screen */
     UI_SetCurrentClient(NULL);
     return true;
 }

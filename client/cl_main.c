@@ -2193,6 +2193,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_CanvasWindowChanged();
     CL_MovieUpdate();
     CL_ReadPackets();
+    CL_UpdateCursorGrab(); /* after the input poll and the server's windows of this frame */
     CL_ResendConnect();
     CL_MusicUpdate();
     CL_SoundFrame();
