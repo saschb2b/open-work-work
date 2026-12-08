@@ -157,6 +157,28 @@ keeps them all. To start as the single-player Custom Game screen does, run its l
 	- `build/bin/openwarcraft3 -data data/Warcraft\ III +menu_main +com_frame_limit 1`
 	- `build/bin/openwarcraft3 -data data/Warcraft\ III +menu_single_player_campaign +screenshot 5 +com_frame_limit 10``
 
+## Stutter in a running game (Windows, gdb)
+
+Units that hitch every second or so while the FPS line stays high and the music plays on mean long game ticks on the
+`server-frame` thread: a tick over 100 ms makes the next snapshot late. Attach MSYS2's gdb to the running game; it
+never needs a restart, and `detach` leaves it playing.
+
+- **Tick times:** a non-stopping breakpoint at the end of the server worker's frame in `common/main.c` (after
+  `SV_FrameWorker`) whose Python `stop()` reads `server_worker.last_ms`, writes the values over 2 ms and returns
+  `False`. Most calls take under 1 ms; the 10 Hz game tick is the spike.
+- **Where the time goes:** a Python loop that arms `threading.Timer(0.12, lambda: gdb.post_event(lambda:
+  gdb.execute("interrupt")))`, runs `continue`, then switches to the thread named `server-frame` and writes
+  `gdb.newest_frame()`'s chain. A few hundred samples are enough; count the deepest game function per sample.
+- Run either with `/c/msys64/mingw64/bin/gdb.exe -batch -nx -p <pid> -x script.gdb`, where the script sets
+  `pagination off`, `confirm off`, sources the Python, and ends with `detach` and `quit`.
+
+Found this way (2026-12-08, Footmen Frenzy with eight computer players): each line written to stderr costs about
+9 ms on Windows, because MinGW's printf writes an unbuffered stream one character per `WriteFile`. A log line per
+tick is itself a stutter. `PF_Unicast: recipient unavailable` in the log means the game authored a message for a
+player without a connection; computer players' spell cooldowns did that through `G_RefreshInventoryLayer`. The
+second largest share was `jass_evaluateboolexpr` allocating a whole `jass_t` per unit a `GroupEnumUnitsInRect`
+filter tests.
+
 ## Time Profiler (macOS)
 
 For Linux WC3 entity-rendering profiles and CPU-sample interpretation, see

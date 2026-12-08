@@ -82,6 +82,11 @@ static uint32_t _hero_menu_click_count;
 static uint32_t _hero_menu_command_button_count;
 static bool _attack_ground_splat_seen;
 static float _attack_ground_splat_radius;
+static uint32_t _cooldown_unicasts; /* messages a cooldown sent; spell_cooldown_* tests */
+static edict_t *_cooldown_recipient;
+
+static void cooldown_capture_write(pfWriteType_t type, void const *value) { (void)type; (void)value; }
+static void cooldown_capture_unicast(edict_t *ent) { _cooldown_unicasts++; _cooldown_recipient = ent; }
 
 static int attack_ground_test_image_index(cstring_t path) {
     (void)path;
@@ -4357,6 +4362,40 @@ TEST(wc3_combat, spell_mana_and_cooldown) {
     /* Ready again -> no shade. */
     T_FEQ(S_SpellCooldownFraction(caster, thunder, 1), 0.0f, 0.01f);
 
+    G_SetSLKRows("AbilityData", old_abilities);
+    free_slk_rows(rows);
+}
+
+/* A cooldown resends the owner's inventory layer, whose buttons draw it, only to a player who has a connection to
+ * read it. Computer players' casts used to author it for nobody, and the server logged each undeliverable message;
+ * in an 8-AI Footmen Frenzy that stretched game ticks to 200 ms. */
+TEST(wc3_combat, spell_cooldown_refreshes_inventory_only_for_connected_players) {
+    slkTestData_t *rows = parse_slk_string(slk_ability_helpers);
+    slkTestData_t *old_abilities = G_SetSLKRows("AbilityData", rows);
+    uint32_t thunder = MAKEFOURCC('A', 'H', 't', 'b');
+    edict_t *caster = make_combat_unit(MAKEFOURCC('h','p','e','a'), 250.0f, 0.0f, 0.0f);
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+
+    gi.Write = cooldown_capture_write;
+    gi.unicast = cooldown_capture_unicast;
+    _cooldown_unicasts = 0; _cooldown_recipient = NULL;
+    level.time = 1000;
+    caster->s.player = 1; /* a computer player: its client slot never completed ClientBegin */
+    T_ASSERT(!game.clients[1].connected);
+    S_SpellStartCooldown(caster, thunder, 1);
+    T_ASSERT(!S_SpellCooldownReady(caster, thunder));
+    T_ASSERT(game.clients[1].commands_dirty);
+    T_EQ(_cooldown_unicasts, 0);
+
+    caster->s.player = 0; /* the inverse: a connected player gets the layer on its own player edict */
+    game.clients[0].connected = true;
+    S_SpellStartCooldown(caster, thunder, 1);
+    T_EQ(_cooldown_unicasts, 1);
+    T_ASSERT(_cooldown_recipient == g_edicts);
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+    game.clients[0].connected = false;
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);
 }
