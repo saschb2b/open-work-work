@@ -2294,6 +2294,8 @@ bool CM_AccelerateRoute(routePath_t *path, pathAccelParams_t const *params, vec2
 float CM_SlideRoute(routeSlide_t const *slide) {
     for (int ring = 1; ring <= slide->rings; ring++) {
         for (int sign = 1; sign >= -1; sign -= 2) {
+            if (slide->side && sign != slide->side)
+                continue;
             float angle = slide->angle + sign * ring * BZ_ROUTE_SLIDE_STEP;
             while (angle > (float)M_PI) angle -= 2.0f * (float)M_PI;
             while (angle < -(float)M_PI) angle += 2.0f * (float)M_PI;

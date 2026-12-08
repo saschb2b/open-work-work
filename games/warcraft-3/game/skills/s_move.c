@@ -38,6 +38,7 @@ typedef struct {
 #define MOVE_SLIDE_STEP BZ_ROUTE_SLIDE_STEP
 #define MOVE_SLIDE_RINGS BZ_ROUTE_SLIDE_RINGS
 #define MOVE_SLIDE_RINGS_YIELD 2                               /* +/- 30 deg: faster unit holds its line */
+#define MOVE_SIDE_DEADZONE (MOVE_SLIDE_STEP * 0.5f) // radians; a facing this near the goal took no side
 #define MOVE_WORKER_QUEUE_TICKS 4                              /* same-stream blocker: queue before passing */
 #define MOVE_WORKER_ESCAPE_TICKS 8                             /* widen bounded escape corridor after this */
 #define MOVE_WORKER_CORRIDOR_RESET (30.0f * (float)M_PI / 180.0f)
@@ -1071,22 +1072,48 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         unit_current_speed(self) > unit_current_speed(b)) {
         max_rings = MOVE_SLIDE_RINGS_YIELD;
     }
-    routeSlide_t slide = { .ent = self, .angle = goal_angle, .dist = dist, .rings = max_rings,
+    int const wide = max_rings == MOVE_SLIDE_RINGS ? MOVE_SLIDE_RINGS * 2 : max_rings;
+    float const turned = angle_wrap(self->s.angle - goal_angle);
+    routeSlide_t slide = { .ent = self, .angle = goal_angle, .dist = dist, .rings = wide,
+        .side = fabsf(turned) < MOVE_SIDE_DEADZONE ? 0 : turned > 0.0f ? 1 : -1,
         .valid = collision_policy == MOVE_IGNORE_UNITS ? move_static_is_valid : move_is_valid };
-    {
-        float angle = CM_SlideRoute(&slide);
-        /* No forward or side step clears the crowd/contact ring: try the
-         * bounded backward detour (up to 180 degrees) so a wedged unit can
-         * leave the pocket instead of standing in the walk cycle.  A faster
-         * unit holding its line against a slower one keeps the narrow yield
-         * search: swinging wide there would break the speed-priority give-way
-         * contract, so it waits instead. */
-        if (angle == goal_angle && max_rings == MOVE_SLIDE_RINGS) {
-            slide.rings = MOVE_SLIDE_RINGS * 2;
-            angle = CM_SlideRoute(&slide);
-        }
-        return angle;
+    /* Keep the side the unit is already turned to. The search used to start over each tick with +15, -15,
+     * +30, ...: against a line of standing allies the left fan was blocked to +90 while -90 (back and to
+     * the right) was free, and from there the left was free again, so the walker stepped left, right, left
+     * instead of going round, and its constant motion kept the stall counter (and the detour round idle
+     * bodies) from ever starting. Its facing is where the last tick's avoidance sent it, so search that
+     * side through the whole half turn first and change sides only when that half is boxed in.
+     * The search on that side starts one ring nearer the goal than the facing: taking the smallest free
+     * deflection each tick swung a walker along a staggered column between 60 and 120 degrees every tick,
+     * as each step took it away from the bodies and the next one back. Easing back a ring a tick follows
+     * the column instead; the straight step above still wins the moment it is free. The side stops one
+     * ring short of straight back: that step only undoes the last one, the straight step is free again
+     * from there, and a walker whose facing lagged the 180-degree swings rocked back and forth on its side
+     * for good; straight back is left to the search on both sides below. */
+    if (slide.side) {
+        int const last = MIN(wide, MOVE_SLIDE_RINGS * 2 - 1);
+        int const held = MIN(MAX((int)(fabsf(turned) / MOVE_SLIDE_STEP + 0.5f) - 2, 0), last - 1);
+        slide.angle = goal_angle + slide.side * held * MOVE_SLIDE_STEP;
+        slide.rings = last - held;
+        float const angle = CM_SlideRoute(&slide);
+        if (angle != slide.angle)
+            return angle;
+        slide.angle = goal_angle;
+        slide.side = 0;
     }
+    slide.rings = max_rings;
+    float angle = CM_SlideRoute(&slide);
+    /* No forward or side step clears the crowd/contact ring: try the
+     * bounded backward detour (up to 180 degrees) so a wedged unit can
+     * leave the pocket instead of standing in the walk cycle.  A faster
+     * unit holding its line against a slower one keeps the narrow yield
+     * search: swinging wide there would break the speed-priority give-way
+     * contract, so it waits instead. */
+    if (angle == goal_angle && wide != max_rings) {
+        slide.rings = wide;
+        angle = CM_SlideRoute(&slide);
+    }
+    return angle;
 }
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {

@@ -14,10 +14,13 @@ typedef struct {
 
 
 
+/* One local deflection search for CM_SlideRoute. side 0 tries both sides ring by ring (+ first); +1 or -1
+ * searches only that side (+ is counter-clockwise of angle), so a caller can keep a mover on the side it has
+ * already chosen before it considers the other one. */
 typedef struct {
     edict_t *ent;
     float angle, dist;
-    int rings;
+    int rings, side;
     bool (*valid)(edict_t *ent, vec2_t const *point);
 } routeSlide_t;
 
