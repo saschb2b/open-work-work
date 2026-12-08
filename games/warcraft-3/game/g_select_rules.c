@@ -21,15 +21,16 @@ static uint32_t G_SelectRuleBase(gameClient_t *client, bool structure, edict_t *
 }
 
 /* Fills out (G_SelectionLimit() entries at most) with the membership a click or box leaves. cand holds the
- * selectable units the client hit, n > 0 of them; add is Shift. One candidate is a click (0x5fff10): it selects any
- * unit for inspection, and with Shift takes a selected unit out or adds a controllable one. More are a box (0x5fa130):
- * it keeps the controllable units, the player's own before shared-control ones (the order of the candidate builder
- * 0x601410), structures only when it holds no controllable unit, and the first candidate alone when it holds nothing
- * the player controls, even with Shift. */
-uint32_t G_SelectRules(gameClient_t *client, edict_t *const *cand, uint32_t n, bool add, edict_t **out) {
+ * selectable units the client hit, n > 0 of them; flags are selectFlags_t. One candidate is a click (0x5fff10): it
+ * selects any unit for inspection, and with Shift takes a selected unit out or adds a controllable one. More are a
+ * box (0x5fa130): it keeps the controllable units, the player's own before shared-control ones (the order of the
+ * candidate builder 0x601410), structures only when it holds no controllable unit, and the first candidate alone when
+ * it holds nothing the player controls, even with Shift. */
+uint32_t G_SelectRules(gameClient_t *client, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out) {
+    bool const add = flags & SELECT_ADD;
     edict_t *first = NULL;
     bool units = false;
-    uint32_t count = 0;
+    uint32_t count = 0, type = 0;
 
     if (n == 1) {
         if (add && G_IsEntitySelected(client, cand[0])) {
@@ -50,12 +51,13 @@ uint32_t G_SelectRules(gameClient_t *client, edict_t *const *cand, uint32_t n, b
         return 1;
     }
     if (add) count = G_SelectRuleBase(client, !units, out);
-    /* TODO: a box over structures alone keeps only those of the first one's type on retail. The client recalls a
-     * control group through this same command, so narrowing here would split a group of mixed buildings; it needs
-     * the box told apart from a recall first. */
+    /* A box of structures alone keeps one type (unit +0x34 in 0x5fa130): that of the main unit when Shift keeps the
+     * selection, else the first candidate's. Only the box commit asks for this (0x5fa130's seventh argument is 0);
+     * a control-group recall keeps a mixed set and sends no "box". Before, a box kept every structure. */
+    if (!units && (flags & SELECT_BOX)) type = (count ? G_GetMainSelectedUnit(client) : first)->class_id;
     FOR_LOOP(pass, 2) FOR_LOOP(i, n) {
         edict_t *ent = cand[i];
-        if (G_UnitCanControl(client, ent) && G_UnitIsStructure(ent) != units &&
+        if (G_UnitCanControl(client, ent) && G_UnitIsStructure(ent) != units && (!type || ent->class_id == type) &&
             (ent->s.player == client->ps.number) == (pass == 0))
             G_SelectRuleAdd(out, &count, ent);
     }

@@ -86,6 +86,9 @@ When `group N` runs:
 2. `CL_ApplySelection` writes a `select` command to the netchan and updates the local selection cache.
 3. The server's Warcraft III `CMD_Select` path filters/reconciles the selected set and updates the game-authored HUD through `svc_layout`.
 
+A recall's `select` carries no `box` word, so the game keeps a group of mixed buildings whole; a drag box over the
+same buildings keeps only one type ([Click And Box Selection Rules](selection-rules.md)).
+
 ### Camera Focus
 
 Recall always selects immediately. A second deliberate press of the same group within `BZ_GROUP_TAP_MS` (500 ms) centers the camera on the average position of live, modeled, selectable members. SDL key-repeat is ignored for gameplay `Key_Event` so holding a number cannot count as the second tap.
