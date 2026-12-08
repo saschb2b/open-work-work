@@ -343,6 +343,11 @@ enum {
     MODEL_COUNT,
 };
 
+/* Selection rings (r_ents.c): the ring of a selected entity and the fainter one under the pointer, each coloured by
+ * the relation the game authored for this viewer: neither flag, RF_NEUTRAL or RF_HOSTILE. */
+enum { RING_SELECTED, RING_HOVER, RING_KINDS };
+enum { RING_FRIEND, RING_NEUTRAL, RING_HOSTILE, RING_RELATIONS };
+
 struct render_globals {
     viewDef_t viewDef;
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
@@ -354,6 +359,7 @@ struct render_globals {
                                      * widened it): the minimap outlines this, not the whole drawn rect */
     war3map_t const *world;
     texture_t *texture[TEX_COUNT];
+    color32_t ring_color[RING_KINDS][RING_RELATIONS]; /* the game renderer's data, loaded with TEX_SELECTION_CIRCLE */
     spriteProg_t  shader_ui;
     spriteProg_t  shader_splat;
     spriteProg_t  shader_shadowSplat;

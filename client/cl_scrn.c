@@ -135,7 +135,8 @@ static color32_t SCR_CursorTint(void) {
             if (state->flags & EF_HOSTILE) {
                 return MAKE(color32_t, 255, 0, 0, 255);
             }
-            if ((state->flags & EF_NEUTRAL) || state->player != cl.playerstate.number) {
+            /* The game's relation decides; an owner check here made shared-control allies yellow. */
+            if (state->flags & EF_NEUTRAL) {
                 return MAKE(color32_t, 255, 255, 0, 255);
             }
             return MAKE(color32_t, 0, 255, 0, 255);
@@ -160,7 +161,7 @@ static void SCR_DrawCursor(void) {
         cursor.hover = cl.hover_entity && cl.hover_entity < MAX_CLIENT_ENTITIES &&
             CL_EntityAllowsWorldHover(&cl.ents[cl.hover_entity].current);
         cursor.hostile = cursor.hover && (cl.ents[cl.hover_entity].current.flags & EF_HOSTILE);
-        cursor.owned = cursor.hover && cl.ents[cl.hover_entity].current.player == cl.playerstate.number;
+        cursor.friendly = cursor.hover && !(cl.ents[cl.hover_entity].current.flags & (EF_HOSTILE | EF_NEUTRAL));
         cursor.game = cls.state == ca_active;
         uint16_t const model = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL];
         uint16_t const image = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_IMAGE];

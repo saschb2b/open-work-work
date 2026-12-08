@@ -424,18 +424,17 @@ static void R_DrawEntityShadows(bool shad) {
     R_EndSplatBatch();
 }
 
+/* The game authored the relation per viewer; its renderer loaded the colours from the game's data. */
+static color32_t R_RingColor(renderEntity_t const *entity, int kind) {
+    int const rel = entity->flags & RF_HOSTILE ? RING_HOSTILE : entity->flags & RF_NEUTRAL ? RING_NEUTRAL : RING_FRIEND;
+    return tr.ring_color[kind][rel];
+}
+
 static void R_RenderSelectedCircle(renderEntity_t const *entity, vec2_t const *origin, bool supported_pass) {
     if (entity->flags & RF_SELECTED) {
         bool const supported_overlay = R_EntityNeedsSupportedOverlay(entity);
         if (supported_overlay != supported_pass) return;
-        color32_t color;
-        if (entity->flags & RF_HOSTILE) {
-            color = MAKE(color32_t, 255, 80, 80, 255);
-        } else if (entity->flags & RF_NEUTRAL) {
-            color = MAKE(color32_t, 255, 220, 80, 255);
-        } else {
-            color = MAKE(color32_t, 80, 200, 80, 255);
-        }
+        color32_t const color = R_RingColor(entity, RING_SELECTED);
         float radius = R_SelectionRadius(entity);
         FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
             if ((radius * 2) > selCircles[i])
@@ -491,14 +490,7 @@ static void R_RenderHoverHighlight(renderEntity_t const *entity, bool supported_
     }
     bool const supported_overlay = R_EntityNeedsSupportedOverlay(entity);
     if (supported_overlay != supported_pass) return;
-    color32_t color;
-    if (entity->flags & RF_HOSTILE) {
-        color = MAKE(color32_t, 255, 80, 80, 128);   /* enemy: faint red */
-    } else if (entity->flags & RF_NEUTRAL) {
-        color = MAKE(color32_t, 255, 220, 80, 128);  /* neutral/passive ally: faint yellow */
-    } else {
-        color = MAKE(color32_t, 80, 200, 80, 128);   /* own/shared-control: faint green */
-    }
+    color32_t const color = R_RingColor(entity, RING_HOVER);
     float radius = R_SelectionRadius(entity);
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         if ((radius * 2) > selCircles[i])

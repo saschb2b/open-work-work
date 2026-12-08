@@ -536,8 +536,14 @@ The server publishes a **pointer interaction**, not a retail cursor mode:
 single `cursor_modes` table supplies the animation and fixed tint. The table
 above is the retail mapping; the two enums are deliberately different types.
 
-Owned hover selects green (3/7), hostile hover red (2/6), and allied or neutral
-hover yellow (1/5). Ground targeting uses white Target (4). Held items resolve
+The hover relation is the game's per-recipient entity flags, not an owner
+comparison in the client: `drawCursor_t.friendly` (neither `EF_HOSTILE` nor
+`EF_NEUTRAL`: the viewer's own unit or a shared-control ally's) selects green
+(3/7), `hostile` selects red (2/6), and anything else (`EF_NEUTRAL`: a passive
+ally without shared control, Neutral Passive) yellow (1/5). 1.29.2 does the
+same: a unit the viewer may command shows green. Until December 2026 the
+client compared the unit's owner with the local player and drew a
+shared-control ally's units yellow. Ground targeting uses white Target (4). Held items resolve
 to 9; all eight edge directions resolve to 10–17. Signaling resolves to 8 and
 locks out both hover and scroll substitutions. Command acceptance remains
 subject to the existing server ability validators; hover highlighting does

@@ -268,7 +268,7 @@ typedef struct {
     texture_t const *skin;
     uint16_t interaction; /* Opaque game-owned interaction state, resolved by its renderer. */
     bool hostile; /* Recipient-relative hostility of the hovered entity. */
-    bool owned; /* Hovered entity belongs to the local player. */
+    bool friendly; /* The game authored neither EF_HOSTILE nor EF_NEUTRAL: the viewer's own or shared-control unit. */
     bool game; /* Active world presentation requires a server-selected model. */
     vec2_t origin, scroll; /* UI hotspot; scroll components are -1/0/1, positive Y up. */
     color32_t tint;
