@@ -1426,6 +1426,31 @@ TEST(server_net, snapshot_delta_handles_entity_numbers_above_9999) {
     SV_Shutdown();
 }
 
+/* An entity new to a client's snapshot is listed even when nothing changed since its signon baseline, as Quake II
+ * forces it: the client starts a full snapshot from an empty table, so an unlisted entity is one it must not draw. */
+TEST(server_net, new_snapshot_entity_unchanged_since_its_baseline_is_still_listed) {
+    static uint8_t buffer[1024];
+    clientFrame_t const to = { .first_entity = 0, .num_entities = 1 };
+    sizeBuf_t msg;
+    uint32_t bits = 1;
+
+    reset_server_state(1);
+    SV_InitGame();
+    test_edicts[5].s = (entityState_t){ .number = 5, .model = 3, .origin = { 64, 0, 0 } };
+    test_ge.num_edicts = 6;
+    SV_CreateBaseline();
+    svs.client_entities[0] = test_edicts[5].s;
+    SZ_Init(&msg, buffer, sizeof(buffer));
+    SV_EmitPacketEntities(NULL, &to, &msg);
+    msg.readcount = 0;
+    T_EQ(MSG_ReadByte(&msg), svc_packetentities);
+    T_EQ(MSG_ReadEntityBits(&msg, &bits), 5);
+    T_EQ(bits, 0);
+    T_EQ(MSG_ReadEntityBits(&msg, &bits), 0); /* the end of the list */
+    T_EQ(bits, 0);
+    SV_Shutdown();
+}
+
 TEST(server_net, snapshot_overflow_retains_game_prioritized_minimap_contact) {
     static struct client_s game_client;
     client_t *client;
