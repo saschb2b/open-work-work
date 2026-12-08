@@ -9,7 +9,11 @@ once for a higher price ([Tavern awakening](#tavern-awakening)).
 Revival capability is data-driven from the unit profile `Revive` (`urev`)
 field. Any building whose normalized profile has a non-zero `Revive` value can
 offer eligible dead Heroes owned by the same player. No Altar rawcode is
-special-cased.
+special-cased. A map can make any building a revive building: World Editor stores
+the bool as an int (`urev=1` in `war3map.w3u`), which `ApplyMapObjectTypedField`
+(`g_metadata.c`) turns into the text `"1"` the txt files hold
+([object data the game skips](custom-map-compatibility.md#object-data-the-game-skips)).
+Footmen Frenzy 9.0 AI does this to its Barracks and their upgrades.
 
 ## Hero death state
 
@@ -36,6 +40,14 @@ uses the Hero unit's art and carries a `revive:<entity-number>` server command,
 so multiple Heroes of the same type remain distinct. Queueing one Hero sets its
 `reviving` flag immediately, which removes it from every other eligible
 building's command card.
+
+The art is the Hero's profile `Art` (`G_BuildHeroReturnButton`, `hud_unit.c`), the
+field its train button reads, so a map's custom Hero gets the art it copied from its
+base unit; a Hero with no Art gets no button, and stderr says so. The revive buttons
+come last on the card and stop when it holds 12 commands. Footmen Frenzy 9.0 AI's
+Barracks (`hbar`, `h00B`, `h00G`, `h00O`, `h00C`) hold 10 or 11 over 1.29.2's data,
+so the revive button fits; its three Barracks abilities (`Adts`, `ACnr`, `ACav`)
+show no icon here, and with them the card would hold 13 or 14.
 
 ## Cost and time
 

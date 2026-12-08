@@ -1513,8 +1513,13 @@ static bool UnitModificationString(unitModification_t const *mod) {
     }
 }
 
+/* Applies one object-data edit to the field the metadata table names, converting the file's stored type to the
+ * field's. An edit that cannot be converted keeps the base value and is logged. */
 static void ApplyMapObjectTypedField(void *row, size_t row_offset, unitModification_t const *mod) {
     unitMeta_t const *metadata = G_FindMetaData(UnitsMetaData, mod->modID);
+    bool const integral = mod->type == mod_int, byte = mod->type == mod_bool || mod->type == mod_char;
+    bool applied = true;
+    char text[12]; // the longest int32 in decimal, "-2147483648", and its terminator
     uint8_t *dest;
 
     if (!metadata || metadata->row_offset != row_offset || !mod->data)
@@ -1525,34 +1530,54 @@ static void ApplyMapObjectTypedField(void *row, size_t row_offset, unitModificat
     case BZ_FIELD_CSTR:
         if (UnitModificationString(mod))
             *(cstring_t *)dest = (cstring_t)mod->data;
+        /* UnitMetaData.slk types urev (Revive), uspe (special), urqc (Requirescount) and ulfi/ulfo (the looping
+         * sound fades), and DestructableMetaData.slk btxi (texID), as int or bool, which the file stores as an
+         * integer; the tables keep them as the text their txt and SLK files hold ("Revive=1"). Those edits used to
+         * be dropped, so a map's Barracks marked as a revive building never offered Revive Hero. */
+        else if (integral || byte) {
+            snprintf(text, sizeof(text), "%d", integral ? *(int32_t const *)mod->data : *(uint8_t const *)mod->data);
+            *(cstring_t *)dest = G_InternAnimationName(text);
+        } else
+            applied = false;
         break;
     case BZ_FIELD_FLOAT:
         if (mod->type == mod_real || mod->type == mod_unreal)
             *(float *)dest = *(float const *)mod->data;
-        else if (mod->type == mod_int)
+        else if (integral)
             /* Warcraft object data stores many integral-valued real fields
              * (for example UnitBalance uhpm) as W3U integer modifications. */
             *(float *)dest = (float)*(int32_t const *)mod->data;
+        else
+            applied = false;
         break;
     case BZ_FIELD_BOOL:
-        if (mod->type == mod_int)
+        if (integral)
             *(bool *)dest = *(uint32_t const *)mod->data != 0;
-        else if (mod->type == mod_bool || mod->type == mod_char)
+        else if (byte)
             *(bool *)dest = *(uint8_t const *)mod->data != 0;
+        else
+            applied = false;
         break;
     case BZ_FIELD_U32:
-        if (mod->type == mod_int)
+        if (integral)
             *(uint32_t *)dest = *(uint32_t const *)mod->data;
-        else if (mod->type == mod_bool || mod->type == mod_char)
+        else if (byte)
             *(uint32_t *)dest = *(uint8_t const *)mod->data;
+        else
+            applied = false;
         break;
     case BZ_FIELD_FOURCC:
-        if (mod->type == mod_int)
+        if (integral)
             *(uint32_t *)dest = *(uint32_t const *)mod->data;
+        else
+            applied = false;
         break;
     default:
+        applied = false;
         break;
     }
+    if (!applied)
+        fprintf(stderr, "Map object data: %.4s edit stored as type %d does not fit its field, base value kept\n", (char const *)&mod->modID, (int)mod->type);
 }
 
 static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
