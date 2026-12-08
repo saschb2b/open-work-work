@@ -41,7 +41,8 @@ void CL_ApplySelection(uint32_t const *ids, uint32_t n) {
     CL_ApplySelectionCandidates(ids, n);
 }
 
-static void CL_SendSelectCandidates(uint32_t const *ids, uint32_t n, bool add) {
+/* Sends "select N N ..." followed by tail, the optional words (" box queue"). */
+static void CL_SendSelectCandidates(uint32_t const *ids, uint32_t n, cstring_t tail) {
     char buffer[1024];
     strlcpy(buffer, n ? "select" : "select 0", sizeof(buffer));
     FOR_LOOP(i, n) {
@@ -49,25 +50,31 @@ static void CL_SendSelectCandidates(uint32_t const *ids, uint32_t n, bool add) {
         snprintf(buffer + used, sizeof(buffer) - used, " %d", ids[i]);
     }
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    SZ_Printf(&cls.netchan.message, add ? "%s queue" : "%s", buffer);
+    SZ_Printf(&cls.netchan.message, "%s%s", buffer, tail);
 }
 
-/* Marquee hits are only candidates: the server still has to reject trees,
- * structures, foreign units, and other entities the client cannot classify.
- * Send the wider query result, then keep the local prediction within the
- * configured simultaneous-selection limit until the server reconciles it. */
+/* Keeps the local prediction within the configured simultaneous-selection limit until the server reconciles it. */
+static void CL_PredictSelection(uint32_t const *ids, uint32_t n) {
+    cl.selection.num_selected = MIN(n, CL_SelectionLimit());
+    memcpy(cl.selection.entity_nums, ids, sizeof(uint32_t) * cl.selection.num_selected);
+}
+
+/* A whole membership (a control-group recall, a gamepad pick) is still only candidates: the server rejects what
+ * the player may not select. */
 void CL_ApplySelectionCandidates(uint32_t const *ids, uint32_t n) {
     n = MIN(n, CL_SELECTION_CANDIDATE_LIMIT);
-    uint32_t const local_count = MIN(n, CL_SelectionLimit());
-    CL_SendSelectCandidates(ids, n, false);
-    cl.selection.num_selected = local_count;
-    memcpy(cl.selection.entity_nums, ids, sizeof(uint32_t) * local_count);
+    CL_SendSelectCandidates(ids, n, "");
+    CL_PredictSelection(ids, n);
 }
 
-/* Shift+drag sends only the box's hits, marked "queue": the game decides what joins the current selection (a box
- * of foreign units replaces it), so the local cache waits for svc_set_selection. "queue" takes one parser token. */
-void CL_AddSelectionCandidates(uint32_t const *ids, uint32_t n) {
-    CL_SendSelectCandidates(ids, MIN(n, CL_SELECTION_CANDIDATE_LIMIT - 1), true);
+/* A drag box sends its hits ending in "box", so the game applies the box rule (structures alone narrow to one type),
+ * which a recall through the same command must not. Shift adds "queue": the game decides what joins the current
+ * selection (a box of foreign units replaces it), so the local cache waits for svc_set_selection. Each word takes one
+ * of the parser's tokens. */
+void CL_SelectBox(uint32_t const *ids, uint32_t n, bool add) {
+    n = MIN(n, CL_SELECTION_CANDIDATE_LIMIT - (add ? 2 : 1));
+    CL_SendSelectCandidates(ids, n, add ? " box queue" : " box");
+    if (!add) CL_PredictSelection(ids, n);
 }
 
 static void CL_GroupAssign(uint32_t g) {

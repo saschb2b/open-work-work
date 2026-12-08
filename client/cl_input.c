@@ -2735,10 +2735,7 @@ void IN_SelectUp(void) {
             return;
         /* Shift+drag asks the game to add the box to the selection. The client used to merge the two itself, so a
          * box of foreign units could never replace the selection the way the game's box rule says. */
-        if (SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT))
-            CL_AddSelectionCandidates(selected, num);
-        else
-            CL_ApplySelectionCandidates(selected, num);
+        CL_SelectBox(selected, num, SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT));
     }
 }
 
@@ -3012,6 +3009,13 @@ static uint32_t CL_TestSelectCandidates(cstring_t command, uint32_t *out, uint32
     T_EQ(*cursor, '\0');
     return count;
 }
+/* Checks that command ends in the optional words tail (" box queue") and cuts them off for CL_TestSelectCandidates. */
+static bool CL_TestCutTail(char *command, cstring_t tail) {
+    size_t const len = strlen(command), n = strlen(tail);
+    if (len < n || strcmp(command + len - n, tail)) return false;
+    command[len - n] = '\0';
+    return true;
+}
 static void CL_TestMarqueeRelease(uint32_t hits, uint32_t num_selected, uint32_t const *selected, SDL_Keymod mods,
                                   char *command) {
     static uint8_t data[1024];
@@ -3073,19 +3077,22 @@ TEST(client_input, marquee_submits_candidates_beyond_local_selection_limit) {
 
     Cvar_Set("cl_selection_limit", "24");
 
-    /* 30 eligible hits: the local cache keeps 24, the server receives all 30. */
+    /* 30 eligible hits: the local cache keeps 24, the server receives all 30, marked as a box so the game narrows a
+     * box of structures to one type (a control-group recall sends no "box"). */
     CL_TestMarqueeRelease(30, 0, NULL, KMOD_NONE, command);
     T_EQ(cl.selection.num_selected, 24);
+    T_ASSERT(CL_TestCutTail(command, " box"));
     T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), 30);
     T_EQ(candidates[0], 1);
     T_EQ(candidates[29], 30);
 
-    /* 70 hits: the command parser has 64 tokens, so the marquee asks the
-     * renderer for 63 and never emits a 64th candidate. */
+    /* 70 hits: the command parser has 64 tokens and "box" takes one, so the marquee asks the renderer for 63 and
+     * sends 62. */
     CL_TestMarqueeRelease(70, 0, NULL, KMOD_NONE, command);
     T_EQ(cl.selection.num_selected, 24);
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT);
-    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 1], CL_SELECTION_CANDIDATE_LIMIT);
+    T_ASSERT(CL_TestCutTail(command, " box"));
+    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT - 1);
+    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 2], CL_SELECTION_CANDIDATE_LIMIT - 1);
 
     input = old_input;
     cl.selection = old_sel;
@@ -3114,21 +3121,19 @@ TEST(client_input, shift_marquee_sends_box_hits_with_queue_for_the_game_to_add) 
 
     Cvar_Set("cl_selection_limit", "24");
 
-    /* Shift+drag sends only the box's hits, ending in "queue", and leaves the
-     * current selection to the game's answer. "queue" takes one of the
-     * parser's 64 tokens, so 70 hits send 62. */
+    /* Shift+drag sends only the box's hits, ending in "box queue", and leaves the current selection to the game's
+     * answer. Each word takes one of the parser's 64 tokens, so 70 hits send 61. */
     CL_TestMarqueeRelease(70, 10, existing, KMOD_LSHIFT, command);
     T_EQ(cl.selection.num_selected, 10);
     FOR_LOOP(i, 10) T_EQ(cl.selection.entity_nums[i], existing[i]);
-    T_ASSERT(strlen(command) > 6 && !strcmp(command + strlen(command) - 6, " queue"));
-    command[strlen(command) - 6] = '\0';
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT - 1);
+    T_ASSERT(CL_TestCutTail(command, " box queue"));
+    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT - 2);
     T_EQ(candidates[0], 1);
-    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 2], CL_SELECTION_CANDIDATE_LIMIT - 1);
+    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 3], CL_SELECTION_CANDIDATE_LIMIT - 2);
 
     /* A small box sends every hit. */
     CL_TestMarqueeRelease(5, 10, existing, KMOD_LSHIFT, command);
-    T_STREQ(command, "select 1 2 3 4 5 queue");
+    T_STREQ(command, "select 1 2 3 4 5 box queue");
 
     input = old_input;
     cl.selection = old_sel;
