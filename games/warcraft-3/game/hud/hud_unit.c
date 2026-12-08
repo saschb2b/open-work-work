@@ -959,11 +959,18 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
 
     if (!hero || !button) return false;
     code = GetClassName(hero->class_id);
-    art = FindConfigValue(code, STR_ART);
+    /* A map's custom Hero (Footmen Frenzy's U005, a Crypt Lord) has no txt section of its own; its profile row holds
+     * the Art it copied from its base unit, which its train button reads too. Reading only the txt section built no
+     * revive button for it. */
+    art = hero->data.UnitProfile && hero->data.UnitProfile->art && *hero->data.UnitProfile->art ?
+        hero->data.UnitProfile->art : FindConfigValue(code, STR_ART);
     tip = hero->data.UnitProfile ? hero->data.UnitProfile->reviveTip : NULL;
     if (awaken) tip = hero->data.UnitProfile ? hero->data.UnitProfile->awakenTip : NULL;
     ubertip = hero->data.UnitProfile ? hero->data.UnitProfile->uberTip : NULL;
-    if (!art || !*art) return false;
+    if (!art || !*art) {
+        fprintf(stderr, "G_BuildHeroReturnButton: %s has no Art, no %s button\n", code, awaken ? "awaken" : "revive");
+        return false;
+    }
 
     memset(button, 0, sizeof(*button));
     UI_CopyString(button->art, sizeof(button->art), G_UIArtPath(art));
