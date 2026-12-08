@@ -2604,6 +2604,10 @@ struct edict_s {
     uint32_t status_effect_code; /* presentation-only ownership identity; saved so removal can find effects after load */
     auraEffectRole_t aura_effect_role; /* stable source/recipient identity; independent of alias and current art */
     uint32_t spawn_time;
+    /* This slot's lifetime: G_InitEdict draws it from level.edict_serial, G_FreeEdict leaves it on the freed slot.
+     * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
+     * (jassref_t.serial) and stops naming the slot once it changed. */
+    uint32_t serial;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -3141,6 +3145,7 @@ struct level_locals {
     targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
     uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
+    uint32_t edict_serial; /* last edict_t.serial given out; saved, so a reused slot never repeats a loaded handle's */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;
     PATHSTR map_path;
@@ -3546,6 +3551,7 @@ bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
 int32_t G_JassHandleId(handle_t value);
+uint32_t G_JassHandleSerial(handle_t value); /* jassHost_t.HandleSerial: an edict's serial, 0 for other handles */
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
@@ -3767,6 +3773,8 @@ void SP_SpawnUnit(edict_t *);
 uint32_t unit_spawn_aiflags(uint32_t);
 bool SP_TrainUnit(edict_t *, uint32_t);
 uint32_t G_ProductionQueueCount(edict_t *);
+bool G_ProductionQueueOverrun(edict_t const *producer, uint32_t steps); /* a walk past MAX_BUILD_QUEUE: logged */
+bool G_CancelQueuedEntry(edict_t *entry); /* a training or research entry freed outside its queue's paths */
 bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, float *progress);
 bool player_pay(player_t *, uint32_t);
 

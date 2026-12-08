@@ -154,14 +154,14 @@ void G_ClearUnitFood(edict_t *unit) {
     G_SetUnitFoodUsed(unit, 0);
 }
 
+/* Bounded like every queue walk: Footmen Frenzy left a research linked after itself and this loop held the server
+ * thread forever. */
 void G_ClearTrainingQueueFood(edict_t *producer) {
-    edict_t *queued;
-
+    uint32_t steps = 0;
     if (!producer) return;
-    queued = producer->build;
-    while (queued && G_UnitHasFlag(queued, UNIT_FLAG_TRAINING)) {
+    for (edict_t *queued = producer->build; queued && G_UnitHasFlag(queued, UNIT_FLAG_TRAINING); queued = queued->build) {
+        if (G_ProductionQueueOverrun(producer, ++steps)) return;
         G_SetUnitFoodUsed(queued, 0);
-        queued = queued->build;
     }
 }
 

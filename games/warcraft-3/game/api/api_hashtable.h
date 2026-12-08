@@ -153,8 +153,11 @@ uint32_t InitHashtable(jass_t *j) {
 
 int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(value); }
 
+uint32_t G_JassHandleSerial(handle_t value) { return hashtable_is_edict(value, NULL) ? ((edict_t *)value)->serial : 0; }
+
+/* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. */
 uint32_t GetHandleId(jass_t *j) {
-    return jass_pushinteger(j, (int32_t)hashtable_handle_id(jass_checkhandle(j, 1, "handle")));
+    return jass_pushinteger(j, (int32_t)hashtable_handle_id(jass_checkidentity(j, 1, "handle")));
 }
 
 uint32_t StringHash(jass_t *j) {

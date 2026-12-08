@@ -213,7 +213,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 40: gameClient_t and its resource-bar cache lose the window class (native 180). */
 /* Browser version 41: unitInfo_t.TurnSpeed is the unit's live turn speed (native 181). */
 /* Browser version 42: gsound_t.ambient and unitSounds_t.movement, the ambience and movement loops (native 182). */
-static uint32_t const save_version = 42;
+/* Browser version 43: edict_t.serial and level.edict_serial, each edict lifetime's serial (native 183). */
+static uint32_t const save_version = 43;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -274,7 +275,9 @@ static uint32_t const save_version = 42;
  * spawn and by SetUnitTurnSpeed. Older saves hold 0 there, which would turn every unit at the rowless fallback. */
 /* Version 182 adds gsound_t.ambient (a CreateMIDISound handle drives the map's ambient loop entity) to the JASS
  * snapshot's sound handles and unitSounds_t.movement (the MovementSoundLabel loop) to the unit sound pool. */
-static uint32_t const save_version = 182;
+/* Version 183 adds edict_t.serial, the slot's lifetime serial a JASS handle records, and level.edict_serial, the counter
+ * it is drawn from: a removed unit's handle stopped naming the unit that took its slot. */
+static uint32_t const save_version = 183;
 
 #endif
 
@@ -725,6 +728,7 @@ static field_t const level_fields[] = {
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),
     F(level_locals, next_group_move_id, F_INT),
+    F(level_locals, edict_serial, F_INT),
     F(level_locals, stock.item_slots, F_INT),
     F(level_locals, stock.unit_slots, F_INT),
     F(level_locals, timeofday.elapsed, F_FLOAT),

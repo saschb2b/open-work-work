@@ -153,6 +153,7 @@ void G_InitJassHost(void) {
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
         .HandleId = G_JassHandleId,
+        .HandleSerial = G_JassHandleSerial,
         .CoroutineTrace = G_JassCoroutineTrace,
         .FunctionTrace = G_JassFunctionTrace,
         .VariableChanged = G_JassVariableChanged,
@@ -381,6 +382,7 @@ static void G_InitEdict(edict_t *e) {
     e->s.scale = 1;
     e->animation_speed = 1.0f;
     e->s.number = (int)(e - g_edicts);
+    e->serial = ++level.edict_serial; /* a new lifetime: JASS handles to the slot's last occupant stop naming it */
     /*Issued-order state is kept outside edict_t for JASS/current-order
      *compatibility. Clear it whenever an edict slot begins a new lifetime so
      *recycled slots cannot inherit an old raw/JASS order. */

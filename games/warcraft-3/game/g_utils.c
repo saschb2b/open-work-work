@@ -75,7 +75,12 @@ void G_FreeEdict(edict_t *ent) {
     cargo_t *hold = G_GetCargo(ent);
     mineOverlay_t *ovl = G_GetMineOverlay(ent);
     bool static_footprint;
+    uint32_t const serial = ent ? ent->serial : 0;
     if (!ent) return;
+    /* A training or research entry still in its producer's queue leaves it through the cancel, which frees it. It was
+     * freed in place: the producer named a freed slot, the next entry spawned there was linked after itself, and the
+     * queue walks never ended (Footmen Frenzy froze). */
+    if (G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_CancelQueuedEntry(ent)) return;
     static_footprint = ent->inuse && !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));
@@ -132,6 +137,7 @@ void G_FreeEdict(edict_t *ent) {
     G_PoolsReleaseEdict(ent);
     memset(ent, 0, sizeof(*ent));
     ent->freetime = level.time;
+    ent->serial = serial; /* a handle pushed for the freed slot still records the ended lifetime, not 0 (no lifetime) */
     /* Direct removal must not leave a footprint on pathmap.original. The
      * deferred path already published on hide, so it does not rebake here. */
     if (static_footprint) CM_BakeStaticObstacles();
