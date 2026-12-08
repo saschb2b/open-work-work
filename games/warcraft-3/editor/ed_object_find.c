@@ -8,6 +8,9 @@
  * dialog section, one set of menu strings): its field list has no search of its own, and neither has this one.
  * ed_state names the tab, the chosen object and field and the field's value, so a script reads ids instead of rows.
  */
+/* strcasestr is a GNU extension that glibc declares only under _GNU_SOURCE. Ubuntu 22.04's left it undeclared, and
+ * the implicit int declaration cut the pointer it returns; common/shared.h supplies it on Windows. */
+#define _GNU_SOURCE
 #include "ed_object_find.h"
 
 #define ED_OBJ_STATE_KEY 32 // bytes; one of ed_state's keys with a number or an id after it (" oe_level=4294967295")
