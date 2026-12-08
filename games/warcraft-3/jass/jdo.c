@@ -219,6 +219,18 @@ static uint32_t jass_gettime(void) {
     return jass_host.GetTime ? jass_host.GetTime() : 0;
 }
 
+static uint32_t jass_hostserial(handle_t value) {
+    return value && jass_host.HandleSerial ? jass_host.HandleSerial(value) : 0;
+}
+
+/* A handle whose host object ended: its storage holds another lifetime now (a removed unit's edict given to the next
+ * unit). 1.29.2 keeps such a handle naming the removed object, on which natives do nothing; the raw pointer alone
+ * named the newcomer, and Footmen Frenzy's periodic RemoveUnit of a defeated team's shops removed whatever took
+ * their slots. */
+static bool jass_handleended(jassVar_t const *var) {
+    return var->ref && var->ref->serial && jass_hostserial(var->value) != var->ref->serial;
+}
+
 static player_t *jass_getplayerbyindex(uint32_t number) {
     return jass_host.GetPlayerByNumber ? jass_host.GetPlayerByNumber(number) : NULL;
 }
@@ -340,7 +352,8 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
         case jasstype_code: return !memcmp(a->value, b->value, sizeof(handle_t));
         case jasstype_cfunction: return !memcmp(a->value, b->value, sizeof(handle_t));
         case jasstype_handle:
-            if (a->value == b->value) return true;
+            /* One edict, two lifetimes: a removed unit is not the unit that took its slot. */
+            if (a->value == b->value) return (a->ref ? a->ref->serial : 0) == (b->ref ? b->ref->serial : 0);
             /* GetTriggerEventId() returns eventid; the constants it is compared with are its subtypes. */
             if (a->type && b->type && jass_eventid_family(a->type->name) && jass_eventid_family(b->type->name))
                 return !memcmp(a->value, b->value, sizeof(uint32_t));
@@ -1776,7 +1789,7 @@ uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type) {
     var->type = find_type(j, type);
     var->value = value;
     var->ref = jass_alloc(sizeof(*var->ref));
-    *var->ref = (jassref_t){ .refs = 1, .type = var->type };
+    *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value), .type = var->type };
     return 1;
 }
 
@@ -1975,7 +1988,7 @@ void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type) {
 
 handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
     jassVar_t const *var = jass_stackvalue(j, index);
-    if (!var->value || (var->ref && var->ref->invalid)) {
+    if (!var->value || (var->ref && var->ref->invalid) || jass_handleended(var)) {
         return NULL;
     }
     /* Skip the type check for undeclared types (type == NULL). */
@@ -1986,6 +1999,11 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
         }
     }
     return var->value;
+}
+
+handle_t jass_checkidentity(jass_t *j, int index, cstring_t type) {
+    jassVar_t const *var = jass_stackvalue(j, index);
+    return jass_handleended(var) ? var->value : jass_checkhandle(j, index, type);
 }
 
 bool jass_popboolean(jass_t *j) {
@@ -2985,8 +3003,10 @@ static bool jass_snapshot_writehandle(jass_t *j, jassSnapshot_t *snapshot, jassV
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding));
     }
     /* Removed VM-owned handles are serialized as null, not as an owned
-     * record with an invalid ID. Enum/value handles are independent. */
-    if (var->ref && var->ref->invalid) {
+     * record with an invalid ID. Enum/value handles are independent. A host
+     * object whose lifetime ended is null too: SaveHandle would find the object
+     * now in its slot and the load would hand the handle that one. */
+    if ((var->ref && var->ref->invalid) || jass_handleended(var)) {
         encoding = JASS_SNAPSHOT_HANDLE_NULL;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding));
     }
@@ -3046,7 +3066,8 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         }
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
-        var->value = value; *var->ref = (jassref_t){ .refs = 1, .type = var->type };
+        var->value = value;
+        *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value), .type = var->type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_FUNCTION) {

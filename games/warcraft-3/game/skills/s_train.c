@@ -89,6 +89,22 @@ static void ProductionSetNext(edict_t *item, edict_t *next) {
     else item->build = next;
 }
 
+/* A queue holds at most MAX_BUILD_QUEUE entries, so a walk taking more steps is on a corrupt chain, such as an entry
+ * linked after itself: it is logged and the walk stops. Footmen Frenzy's server thread spun forever on one. */
+bool G_ProductionQueueOverrun(edict_t const *producer, uint32_t steps) {
+    if (steps <= MAX_BUILD_QUEUE) return false;
+    fprintf(stderr, "WC3: queue of entity %ld runs past %d entries: its chain is corrupt\n", (long)(producer - g_edicts), MAX_BUILD_QUEUE);
+    return true;
+}
+
+/* The last entry of producer's queue, NULL when it is empty; a corrupt chain ends where the walk stopped. */
+static edict_t *ProductionLast(edict_t *producer) {
+    edict_t *last = producer->build;
+    for (uint32_t steps = 1; ProductionNext(last) && !G_ProductionQueueOverrun(producer, steps); steps++)
+        last = ProductionNext(last);
+    return last;
+}
+
 /* Queue lifecycle ownership dispatch. Special queue types validate, complete
  * and cancel through their owning ability procedure; Train keeps allocation,
  * progress, ordering, placement and resource mechanisms. */
@@ -232,6 +248,10 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
     if (!G_UnitHasFlag(item, UNIT_FLAG_TRAINING)) return false;
 
     next = ProductionNext(item);
+    if (next == item) { /* linked after itself: the producer would keep naming it once it is freed */
+        fprintf(stderr, "WC3: queue entry %ld at entity %ld is linked after itself\n", (long)(item - g_edicts), (long)(producer - g_edicts));
+        next = NULL;
+    }
     if (prev) ProductionSetNext(prev, next);
     else producer->build = next;
     ProductionSetNext(item, NULL);
@@ -279,6 +299,21 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
 
 bool G_CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refund) {
     return CancelTrainingQueueItem(producer, index, refund, true);
+}
+
+/* An entry freed outside the queue's own paths (once, RemoveUnit on a JASS handle that outlived the unit) is cancelled
+ * without refund, as a forced removal ends a structure upgrade: the cancel unlinks it, takes back its research in
+ * progress and its food, and frees it. Entries do not record their producer (a revival does), so the producers'
+ * queues are searched; completion and cancel unlink an entry before they free it and find nothing here. */
+bool G_CancelQueuedEntry(edict_t *entry) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *producer = g_edicts + i;
+        uint32_t index = 0;
+        if (!producer->inuse || producer == entry || G_UnitHasFlag(producer, UNIT_FLAG_TRAINING)) continue;
+        for (edict_t *item = producer->build; item && index < MAX_BUILD_QUEUE; item = ProductionNext(item), index++)
+            if (item == entry) return CancelTrainingQueueItem(producer, index, false, true);
+    }
+    return false;
 }
 
 void G_CancelTrainingQueue(edict_t *producer, bool refund) {
@@ -688,18 +723,16 @@ void TrainSetBuildMove(edict_t *producer) {
 void G_RefreshTrainingQueue(edict_t *producer) { RefreshTrainingQueue(producer); }
 
 void unit_add_build_queue(edict_t *self, edict_t *item) {
-    edict_t *last;
+    edict_t *last = ProductionLast(self);
 
     /* Queued units must not run stand/birth callbacks, which clear build and used to sever the queue behind them. */
     item->currentmove = NULL;
     item->animation = NULL;
-    if (!self->build) {
-        self->build = item;
-    } else {
-        last = self->build;
-        while (ProductionNext(last)) last = ProductionNext(last);
-        ProductionSetNext(last, item);
-    }
+    /* The queue may already end in item's slot (it kept naming a freed entry): linking it there again made it its own
+     * successor. */
+    if (!last) self->build = item;
+    else if (last != item) ProductionSetNext(last, item);
+    else fprintf(stderr, "WC3: entity %ld is already queued at %ld\n", (long)(item - g_edicts), (long)(self - g_edicts));
 }
 
 bool G_QueueHeroRevive(edict_t *altar, edict_t *hero) {
@@ -733,11 +766,11 @@ bool G_CancelHeroRevive(edict_t *altar, edict_t *hero) {
     edict_t *item;
     edict_t *next;
     revival_t *revival = G_GetRevival(hero);
+    uint32_t steps = 0;
 
     if (!altar || !revival || !revival->reviving || revival->producer != altar) return false;
-    for (item = altar->build; item; prev = item, item = ProductionNext(item)) {
-        if (item == hero) break;
-    }
+    for (item = altar->build; item && item != hero; prev = item, item = ProductionNext(item))
+        if (G_ProductionQueueOverrun(altar, ++steps)) return false;
     if (!item) return false;
     next = ProductionNext(item);
     if (prev) ProductionSetNext(prev, next);
@@ -895,7 +928,7 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
     if (player_pay(player, class_id)) {
         unit_build(townhall, class_id);
         /* unit_build appends, so the queue's tail is the new trainee: remember what paid for it for a cancel. */
-        for (item = townhall->build; ProductionNext(item); item = ProductionNext(item));
+        item = ProductionLast(townhall);
         G_SetUnitFlag(item, UNIT_FLAG_TRAINING_TOKEN, token);
         if (clent) {
             Get_Portrait_f(clent);

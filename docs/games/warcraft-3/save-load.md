@@ -69,6 +69,13 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 183 (browser 43) adds `edict_t.serial`, the edict's lifetime serial, and `level.edict_serial`, the counter
+`G_InitEdict` draws it from. A JASS handle records the serial when it is pushed and stops naming the slot once it
+changed, so a removed unit's handle never reaches the unit that took its edict
+([the contract](custom-map-script-contracts.md#jass)). The edict record grows by the field; the counter is saved so a
+reused slot never repeats a serial a loaded handle holds. A handle whose lifetime ended is written as null, like one
+whose slot is still free; the JASS snapshot format is unchanged.
+
 Version 182 (browser 42) adds `gsound_t.ambient` to the JASS snapshot's sound handles, so a `CreateMIDISound`
 handle still drives the map's ambient loop after a load, and `unitSounds_t.movement`, the unit's
 `MovementSoundLabel` loop. The ambient loop's entity is an ordinary edict found by its flags; it needs no reference
@@ -476,6 +483,7 @@ Do not replace JASS VM `HANDLE` / `LPCJASSFUNC` / `LPEDICT` fields with integers
 
 - Host-owned natives (`unit`, `widget`, `item`, `player`, `quest`, `trigger`, `group`, `timer`, `timerdialog`, `event`, `weathereffect`) snapshot as stable ordinals through `G_SaveJassHandle` / `G_LoadJassHandle`.
 - Stale host-owned handles are normalized to null at the save boundary, including handles retained by yielded coroutine/event contexts. Removed units can outlive their edict only as stale JASS pointers; they must not make an otherwise valid save fail. A missing host codec or snapshot I/O failure remains fatal.
+- A pointer alone cannot tell a removed unit from the unit `G_Spawn` later put in its slot. `jassref_t.serial` holds the edict's `serial` from when the handle was pushed; a handle whose serial no longer matches its slot is stale, `jass_checkhandle` gives null for it and the snapshot writes it as null, even though `G_SaveJassHandle` would find a live edict there.
 - VM-owned payloads (sounds, rects, locations, forces, game caches) snapshot identity plus bytes.
 - `code` / trigger actions snapshot as function names, the analog of Q2 `F_FUNCTION` without a relocated code segment.
 

@@ -64,6 +64,11 @@ typedef struct {
     handle_t (*LoadHandle)(cstring_t type, uint32_t id);
     /* The id GetHandleId gives; the return bug turns a handle returned from an integer function into it. */
     int32_t (*HandleId)(handle_t value);
+    /* Which lifetime of a host object `value` points at: a serial that changes when its storage is given to another
+     * object (an edict slot to the next unit), 0 for an object without lifetimes. The VM records it when the host
+     * pushes a light handle; jass_checkhandle gives NULL once it changed, so a removed unit's handle never reaches
+     * the unit that took its slot. */
+    uint32_t (*HandleSerial)(handle_t value);
     /* Optional host-side diagnostics for coroutine wake/resume. The VM passes
      * borrowed VM/coroutine handles and the host-owned trigger context. */
     void (*CoroutineTrace)(jass_t *vm, handle_t coroutine, handle_t trigger,
@@ -157,6 +162,9 @@ float  jass_checknumber(jass_t *j, int index);
 bool   jass_checkboolean(jass_t *j, int index);
 cstring_t jass_checkstring(jass_t *j, int index);
 handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);
+/* The object a handle names even after its lifetime ended (a removed unit): its identity, which retail keeps, for
+ * GetHandleId. Every native that acts on the object uses jass_checkhandle, which gives NULL then. */
+handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
 /* Mark a VM-owned, correctly typed handle unusable across all aliases. */
 void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
 uint32_t  jass_pushnull(jass_t *j);
