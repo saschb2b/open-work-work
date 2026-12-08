@@ -1,0 +1,44 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Open Work Work",
+  "repo": "saschb2b/open-work-work",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Warcraft III folder, the one with War3.mpq (1.29.2 Legacy or older, not Reforged)",
+      "help": "The Frozen Throne also needs War3x.mpq and War3xLocal.mpq in it. A Battle.net, CD or Steam Deck copy works.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "War3.mpq" }
+    }
+  ],
+  "start": {
+    "program": ["openwarcraft3.exe", "Open-Work-Work-x86_64.AppImage", "bin/openwarcraft3"],
+    "args": ["-data", "{input:game}"]
+  },
+  "settings": [
+    {
+      "id": "edition",
+      "label": "Edition",
+      "in": "args",
+      "help": "The Frozen Throne needs War3x.mpq in your Warcraft III folder; without it, pick Reign of Chaos.",
+      "choices": [
+        { "label": "The Frozen Throne", "args": ["-tft"] },
+        { "label": "Reign of Chaos", "args": ["-roc"] }
+      ]
+    }
+  ],
+  "saves": ["{data}/saves", "{data}/profiles.txt", "{data}/config.cfg"],
+  "folders": {
+    "saves": [{ "path": "{data}/saves" }],
+    "maps": [{ "path": "{data}/Maps" }]
+  },
+  "actions": [
+    { "id": "maps", "label": "Open Maps Folder", "help": "Custom maps you put here, and the ones the map browser downloads.", "open": "maps" },
+    { "id": "saves", "label": "Open Saves Folder", "open": "saves" }
+  ],
+  "system": {
+    "windows": { "graphics": { "opengl": "3.1" } },
+    "linux": { "glibc": "2.39", "graphics": { "opengl": "3.1" } }
+  }
+}
