@@ -47,6 +47,15 @@ typedef struct {
     bool timer_pending;
 } jassTriggerContextParams_t;
 
+/* One code function the engine evaluates on its caller's state (jass_evaluatecode): a trigger condition, a unit or
+ * force filter, an AI callback. What it runs with, and what it answered. */
+typedef struct {
+    jassContext_t context; /* its event context: the caller's, with the evaluation's trigger, unit or player */
+    edict_t *unit;         /* currentunit while it runs */
+    JASSTYPEID type;       /* jasstype_boolean (any value, read for its truth) or jasstype_integer */
+    int32_t value;         /* what it returned, when jass_evaluatecode says it returned a `type` */
+} jassEvaluation_t;
+
 /* One `set` (or a declaration's initializer): where the value goes and whether a player's context writes only
  * that player's lane (jass_assign). name is set for globals, for the VariableChanged hook. */
 typedef struct {
@@ -818,8 +827,8 @@ static jmp_buf *jass_errorboundary(jass_t *root) {
     return co && co->rterror_jmp_set ? &co->rterror_jmp : root->sync_rterror_jmp_set ? &root->sync_rterror_jmp : NULL;
 }
 
-/* Put back what a boolexpr changed on its caller's state: the stack above the caller's frame (already empty unless an
- * error skipped the pops), the context and the current unit. */
+/* Put back what an evaluation (jass_evaluatecode) changed on its caller's state: the stack above the caller's frame
+ * (already empty unless an error skipped the pops), the context and the current unit. */
 static void jass_leavefilter(jassfilterframe_t const *f) {
     jass_discard(f->state, f->state->num_stack - f->num_stack);
     f->state->stack_pointer = f->stack_pointer, f->state->context = f->context, currentunit = f->unit;
@@ -832,8 +841,8 @@ void jass_rterror(jass_t *j, cstring_t message) {
     root->calling_native = NULL, root->calling_function = NULL; /* the longjmp below skips the calls' own restore */
     /* No active coroutine boundary — abort process (parser-path fallback). */
     if (!(boundary = jass_errorboundary(root))) abort();
-    /* It skips the boolexprs' own restore too: put their callers' states back, innermost first, so each state ends as
-     * the outermost of them found it. One whose own jass_call is the boundary restores itself after the catch. */
+    /* It skips the evaluations' own restore too: put their callers' states back, innermost first, so each state ends
+     * as the outermost of them found it. One whose own jass_call is the boundary restores itself after the catch. */
     for (; root->filters && root->filters->boundary == boundary; root->filters = root->filters->prev)
         jass_leavefilter(root->filters);
     longjmp(*boundary, 1);
@@ -1219,48 +1228,46 @@ void jass_runevents(jass_t *j) {
  * Trigger evaluation / execution
  * ========================================================================= */
 
-/* Trigger conditions, force filters and AI integer callbacks run in a scratch copy of the VM. Scratch VMs are heap
- * allocated: the two 4096-slot hash tables and value stack make a full jass_t too large for the browser engine thread
- * stack. Unit filters run on their caller's state instead (jass_evaluateboolexpr). */
+/* Run the zero-argument code function `code` on j's own state, as ForGroup runs its callback, with e's context and
+ * current unit, and put the caller's context, stack and current unit back: when it returns, or from jass_rterror when
+ * an error unwinds past it (the frame). Every trigger condition, unit and force filter and AI callback the engine
+ * evaluates runs here. Each used to copy the whole VM (both 4096-bucket hash tables and the stack, about 80 KB) into a
+ * fresh allocation, so the per-tick enumerations and events of eight computer players stuttered in malloc and memcpy;
+ * an error that unwound past a copy leaked it and, from a synchronous call, left currentunit at the evaluation's unit.
+ * Returns whether it returned a value of e->type, stored in e->value. */
+static bool jass_evaluatecode(jass_t *j, jassFunc_t const *code, jassEvaluation_t *e) {
+    jass_t *root = jass_root(j);
+    jassfilterframe_t frame = { .prev = root->filters, .state = j, .boundary = jass_errorboundary(root),
+        .context = j->context, .stack_pointer = j->stack_pointer, .num_stack = j->num_stack, .unit = currentunit };
+    root->filters = &frame;
+    j->context = e->context, currentunit = e->unit;
+    jass_pushfunction(j, code);
+    bool const returned = jass_call(j, 0) == 1 && (e->type == jasstype_boolean || jass_gettype(j, -1) == e->type);
+    if (returned) e->value = e->type == jasstype_boolean ? jass_toboolean(j, -1) : jass_checkinteger(j, -1);
+    jass_leavefilter(&frame);
+    root->filters = frame.prev;
+    return returned;
+}
+
+/* A trigger's conditions in order until one fails: for each event the trigger receives, TriggerEvaluate and the check
+ * before an event queues the trigger's actions. Each sees the event's trigger, unit and player over its caller's
+ * context. */
 static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t const *params) {
-    if (!params->trigger) {
-        /* Retail treats a null trigger as a no-op; maps with optional systems rely on it. */
-        return false;
-    }
-    player_t *player = params->event_player ? params->event_player : jass_eventplayer(params->unit);
-    jass_t *tmp_state = jass_alloc(sizeof(*tmp_state));
-    if (!tmp_state) return false;
-    FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions) {
-        memcpy(tmp_state, j, sizeof(struct jass_s));
-        memset(tmp_state->stack, 0, sizeof(tmp_state->stack));
-        tmp_state->num_stack = 0;
-        tmp_state->context.trigger = params->trigger;
-        tmp_state->context.unit = params->unit;
-        tmp_state->context.source = params->source;
-        tmp_state->context.soldUnit = params->sold_unit;
-        tmp_state->context.soldUnitSpawnTime = params->sold_unit_spawn_time;
-        tmp_state->context.eventValue = params->value;
-        tmp_state->context.eventType = params->event_type;
-        tmp_state->context.dialog_id = params->dialog_id;
-        tmp_state->context.dialog_button_id = params->dialog_button_id;
-        tmp_state->context.point = params->point ? *params->point : (vec2_t){ 0.0f, 0.0f };
-        tmp_state->context.hasPoint = params->has_point;
-        tmp_state->context.playerState = player;
-        tmp_state->context.localPlayerState = currentplayer;
-        tmp_state->context.timer = currenttimer;
-        tmp_state->context.region = params->region ? params->region : jass_getcontext(j)->region;
-        if (!cond->expr) continue; /* a null condition passes, as in retail */
-        jass_pushfunction(tmp_state, cond->expr);
-        edict_t *previous_unit = currentunit;
-        currentunit = params->unit;
-        uint32_t result_count = jass_call(tmp_state, 0);
-        currentunit = previous_unit;
-        if (result_count != 1 || !jass_popboolean(tmp_state)) {
-            jass_free(tmp_state);
-            return false;
-        }
-    }
-    jass_free(tmp_state);
+    /* Retail treats a null trigger as a no-op; maps with optional systems rely on it. */
+    if (!params->trigger) return false;
+    jassEvaluation_t e = { .context = j->context, .unit = params->unit, .type = jasstype_boolean };
+    jassContext_t *ctx = &e.context;
+    ctx->trigger = params->trigger, ctx->unit = params->unit, ctx->source = params->source;
+    ctx->soldUnit = params->sold_unit, ctx->soldUnitSpawnTime = params->sold_unit_spawn_time;
+    ctx->eventValue = params->value, ctx->eventType = params->event_type;
+    ctx->dialog_id = params->dialog_id, ctx->dialog_button_id = params->dialog_button_id;
+    ctx->point = params->point ? *params->point : (vec2_t){ 0.0f, 0.0f }, ctx->hasPoint = params->has_point;
+    ctx->playerState = params->event_player ? params->event_player : jass_eventplayer(params->unit);
+    ctx->localPlayerState = currentplayer, ctx->timer = currenttimer;
+    if (params->region) ctx->region = params->region;
+    /* A null condition passes, as in retail. */
+    FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions)
+        if (cond->expr && (!jass_evaluatecode(j, cond->expr, &e) || !e.value)) return false;
     return true;
 }
 
@@ -1305,70 +1312,36 @@ jassFunc_t const *jass_makeboolexpr(char op, jassFunc_t const *a, jassFunc_t con
 }
 
 /* Evaluate a single boolexpr (a Condition()/Filter() code) against a candidate unit: every GroupEnum native calls
- * this once per candidate. It runs on the caller's own state, as ForGroup runs its callback, with the unit bound as
- * the filter unit and the current unit so GetFilterUnit() inside resolves to it; the frame puts the caller's context,
- * stack and current unit back. Each call used to copy the whole VM (both 4096-bucket hash tables and the stack, about
- * 80 KB) into a fresh allocation, which made the per-tick enumerations of eight computer players stutter. Returns the
- * filter's boolean result; a null filter passes (matches "no filter"). */
+ * this once per candidate, with the unit bound as the filter unit and the current unit so GetFilterUnit() inside
+ * resolves to it. Returns the filter's boolean result; a null filter passes (matches "no filter"). */
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     if (!expr) return true;
-    jass_t *root = jass_root(j);
-    jassfilterframe_t frame = { .prev = root->filters, .state = j, .boundary = jass_errorboundary(root),
-        .context = j->context, .stack_pointer = j->stack_pointer, .num_stack = j->num_stack, .unit = currentunit };
-    root->filters = &frame;
+    jassEvaluation_t e = { .context = j->context, .unit = unit, .type = jasstype_boolean };
     /* A filter inside a trigger action still sees that trigger's unit from
      * GetTriggerUnit, so GetFilterUnit() != GetTriggerUnit() can exclude it. */
-    j->context.filter_unit = unit;
-    if (!j->context.unit) j->context.unit = unit;
-    currentunit = unit;
-    jass_pushfunction(j, expr);
-    bool const accepted = jass_call(j, 0) == 1 && jass_popboolean(j);
-    jass_leavefilter(&frame);
-    root->filters = frame.prev;
-    return accepted;
+    e.context.filter_unit = unit;
+    if (!e.context.unit) e.context.unit = unit;
+    return jass_evaluatecode(j, expr, &e) && e.value;
 }
 
-/* Force filters bind players through the same scratch-state context used by
- * trigger callbacks, keeping GetFilterPlayer isolated across nested calls. */
+/* Force filters bind each candidate as GetFilterPlayer() over the caller's context. */
 bool jass_evaluateplayerexpr(jass_t *j, jassFunc_t const *expr, player_t *player) {
     if (!expr) return true;
-    jass_t *tmp_state = jass_alloc(sizeof(*tmp_state));
-    if (!tmp_state) return false;
-    memcpy(tmp_state, j, sizeof(*tmp_state));
-    memset(tmp_state->stack, 0, sizeof(tmp_state->stack));
-    tmp_state->num_stack = 0;
-    tmp_state->context.playerState = player;
-    jass_pushfunction(tmp_state, expr);
-    uint32_t result_count = jass_call(tmp_state, 0);
-    bool accepted = result_count == 1 && jass_popboolean(tmp_state);
-    jass_free(tmp_state);
-    return accepted;
+    jassEvaluation_t e = { .context = j->context, .unit = currentunit, .type = jasstype_boolean };
+    e.context.playerState = player;
+    return jass_evaluatecode(j, expr, &e) && e.value;
 }
 
-/* AI hero-level callbacks are ordinary zero-argument code functions that return
- * an ability rawcode. Evaluate them in an isolated scratch state so their
- * player context does not disturb a sleeping common.ai coroutine. */
+/* AI hero-level callbacks are ordinary zero-argument code functions that return an ability rawcode, in the AI
+ * player's context. It is the AI root state's for the call alone: a sleeping common.ai thread has a state of its own. */
 bool jass_evaluateplayerinteger(jass_t *j, jassFunc_t const *expr, player_t *player, int32_t *result) {
-    uint32_t result_count;
     if (result) *result = 0;
     if (!j || !expr) return false;
-    jass_t *tmp_state = jass_alloc(sizeof(*tmp_state));
-    if (!tmp_state) return false;
-    memcpy(tmp_state, j, sizeof(*tmp_state));
-    memset(tmp_state->stack, 0, sizeof(tmp_state->stack));
-    tmp_state->num_stack = 0;
-    tmp_state->context.playerState = player;
-    jass_pushfunction(tmp_state, expr);
-    result_count = jass_call(tmp_state, 0);
-    if (result_count != 1 || jass_gettype(tmp_state, -1) != jasstype_integer) {
-        if (result_count) jass_pop(tmp_state, result_count);
-        jass_free(tmp_state);
-        return false;
-    }
-    if (result) *result = jass_checkinteger(tmp_state, -1);
-    jass_pop(tmp_state, 1);
-    jass_free(tmp_state);
-    return true;
+    jassEvaluation_t e = { .context = j->context, .unit = currentunit, .type = jasstype_integer };
+    e.context.playerState = player;
+    bool const returned = jass_evaluatecode(j, expr, &e);
+    if (returned && result) *result = e.value;
+    return returned;
 }
 
 static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t const *params, bool immediate) {

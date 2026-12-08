@@ -132,9 +132,9 @@ struct jass_program {
 #define MAX_JASS_STACK 256
 #define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
 
-/* A boolexpr running on its caller's state (jass_evaluateboolexpr, once per GroupEnum candidate) and what it puts back
- * there: when the filter returns, and from jass_rterror when a runtime error unwinds past it. Lives on the
- * evaluation's C stack; the root chains the live ones, innermost first. */
+/* A code function the engine evaluates on its caller's state (jass_evaluatecode: a trigger condition, a unit or force
+ * filter, an AI callback) and what it puts back there: when the function returns, and from jass_rterror when a
+ * runtime error unwinds past it. Lives on the evaluation's C stack; the root chains the live ones, innermost first. */
 struct jass_filterframe {
     jassfilterframe_t *prev;
     jass_t *state;
@@ -170,7 +170,7 @@ struct jass_s {
     jassFunc_t const *calling_function; /* innermost synchronous JASS call, for the same messages */
     jmp_buf sync_rterror_jmp;
     bool sync_rterror_jmp_set;
-    jassfilterframe_t *filters; /* root only: the boolexprs evaluating now, innermost first; never saved */
+    jassfilterframe_t *filters; /* root only: the evaluations running now, innermost first; never saved */
     uint32_t next_handle_id;
     /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
