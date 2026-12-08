@@ -362,12 +362,15 @@ investigating mouse hit-testing.
 
 ### JASS callback stack usage
 
-JASS filter, player-filter, AI integer callback, and trigger-condition evaluation
-copy a full VM state to isolate callback context. These scratch VMs live on the
-engine heap, not its limited WebAssembly pthread stack. In particular,
-`GroupEnumUnitsOfPlayer` may evaluate many filtered units during campaign map
-initialization. Allocation failures reject the corresponding filter or condition
-without modifying the parent VM state.
+Player-filter, AI integer callback, and trigger-condition evaluation copy a full
+VM state to isolate callback context. These scratch VMs live on the engine heap,
+not its limited WebAssembly pthread stack. Allocation failures reject the
+corresponding filter or condition without modifying the parent VM state.
+
+Unit filters (`jass_evaluateboolexpr`, once per candidate of every `GroupEnum`
+native) copy nothing: they run on the caller's own VM state, as `ForGroup` runs
+its callback, and keep only a small frame on the C stack with what they put back
+([boolexpr filters](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/jass-native-coverage.md#boolexpr-filters)).
 
 ### Browser audio (AudioWorklet)
 

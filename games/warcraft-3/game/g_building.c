@@ -10,6 +10,7 @@
 #define WC3_BUILD_SITE_INDICATOR_ALPHA 128
 #define WC3_PLAYER_HERO_LIMIT 3 // heroes; standard melee limit shared by Altar and Tavern recruitment
 #define WC3_HALL_TIERS 9 // tiers; Warcraft III.exe 1.29.2 reads XPFactor from TWN1..TWN9; bounds the hero bonus walk
+#define WC3_REQUIREMENT_TYPES 256 // unit types; a requirement and all it upgrades into; Footmen Frenzy's switcher is 20
 
 static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_unit);
 
@@ -1117,39 +1118,39 @@ bool G_HeroTokenPays(player_t const *player, uint32_t type_id) {
     return player && player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] && G_UnitTypeIsHero(type_id);
 }
 
-static bool G_UnitTypeSatisfiesRequirement_r(uint32_t type_id, uint32_t requirement_id,
-                                               uint32_t *visited, uint32_t visited_count) {
-    UnitProfile_t const *profile;
-    char token[64];
-
-    if (!type_id || !requirement_id) return false;
-    if (type_id == requirement_id) return true;
-    if (visited_count >= 32) return false;
-    for (uint32_t i = 0; i < visited_count; i++) {
-        if (visited[i] == requirement_id) return false;
-    }
-    visited[visited_count++] = requirement_id;
-
-    profile = G_UnitProfile(requirement_id);
-    if (!profile || !profile->upgrade || !*profile->upgrade) return false;
-    for (uint32_t i = 0; G_CsvToken(profile->upgrade, i, token, sizeof(token)); i++) {
-        uint32_t upgrade_id;
-
-        if (strlen(token) != 4) continue;
-        memcpy(&upgrade_id, token, sizeof(upgrade_id));
-        if (G_UnitTypeSatisfiesRequirement_r(type_id, upgrade_id, visited, visited_count)) return true;
-    }
+static bool G_TypeListed(uint32_t const *types, uint32_t count, uint32_t id) {
+    FOR_LOOP(i, count) if (types[i] == id) return true;
     return false;
 }
 
-/* Warcraft prerequisite checks treat an in-place upgraded structure as also
- * satisfying requirements on its predecessor. For example, a Keep satisfies
- * a Town Hall requirement, and a Castle satisfies both Keep and Town Hall.
- * Follow UnitProfile.Upgrade (uupt) transitively rather than teaching each
- * production command about race-specific town-hall tiers. */
-static bool G_UnitTypeSatisfiesRequirement(uint32_t type_id, uint32_t requirement_id) {
-    uint32_t visited[32];
-    return G_UnitTypeSatisfiesRequirement_r(type_id, requirement_id, visited, 0);
+/* Warcraft prerequisite checks treat an in-place upgraded structure as also satisfying requirements on its
+ * predecessor: a Keep satisfies a Town Hall requirement, a Castle both. The types that satisfy techid are techid and
+ * every type it upgrades into through UnitProfile.Upgrade (uupt), transitively, each expanded once. The search used to
+ * run once per unit the player owned and stop only at types already on its current path, so it followed every path
+ * through a cycle: Footmen Frenzy's Barracks, Towers, Keep and Castle all upgrade into one another, some 2.6 million
+ * paths per unit, and buying a Hero there froze the game while the Tavern checked the next Hero's Keep requirement. */
+static uint32_t G_RequirementTypes(uint32_t techid, uint32_t *types) {
+    static bool warned;
+    char token[64];
+    uint32_t count = 1;
+
+    types[0] = techid;
+    for (uint32_t i = 0; i < count; i++) {
+        UnitProfile_t const *profile = G_UnitProfile(types[i]);
+        for (uint32_t k = 0; profile && G_CsvToken(profile->upgrade, k, token, sizeof(token)); k++) {
+            uint32_t id;
+            if (strlen(token) != 4) continue;
+            memcpy(&id, token, sizeof(id));
+            if (G_TypeListed(types, count, id)) continue;
+            if (count == WC3_REQUIREMENT_TYPES) {
+                if (!warned) fprintf(stderr, "G_RequirementTypes: %.4s upgrades into over %u types; %s on do not satisfy it\n", (cstring_t)&techid, WC3_REQUIREMENT_TYPES, token);
+                warned = true;
+                return count;
+            }
+            types[count++] = id;
+        }
+    }
+    return count;
 }
 
 static bool G_PlayerRequirementSatisfied(gameClient_t *client, uint32_t requirement_id) {
@@ -1208,15 +1209,16 @@ static cstring_t G_RequirementDisplayName(gameClient_t const *client, uint32_t r
 }
 
 int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid) {
+    uint32_t types[WC3_REQUIREMENT_TYPES], ntypes, player;
     int32_t count;
-    uint32_t player;
 
     if (!client || !techid) return 0;
     count = G_GetPlayerTechResearchedLevel(client, techid);
     player = client->ps.number;
+    ntypes = G_RequirementTypes(techid, types); /* once, not once per unit the player owns */
     FILTER_EDICTS(ent, ent->inuse && ent->s.player == player &&
                          !(ent->svflags & SVF_DEADMONSTER) && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-                         G_UnitTypeSatisfiesRequirement(ent->class_id, techid)) {
+                         G_TypeListed(types, ntypes, ent->class_id)) {
         count++;
     }
     return count;

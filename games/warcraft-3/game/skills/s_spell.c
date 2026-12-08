@@ -200,10 +200,13 @@ static void S_SpellInvalidateCooldownUI(edict_t *caster) {
     if (!caster) return;
     client = G_GetPlayerClientByNumber(caster->s.player);
     if (!client || client->ps.number != caster->s.player) return;
-    G_InvalidateCommands(client);
+    G_InvalidateCommands(client); /* also marks shared-control viewers, so it runs for computer players too */
     /* Inventory command buttons carry their own radial cooldown payload. The
      * command-card dirty bit does not resend LAYER_INVENTORY, so refresh that
-     * layer whenever an ability cooldown starts, changes, or ends. */
+     * layer whenever an ability cooldown starts, changes, or ends. Only a player with a connection reads it, as
+     * g_items.c's refreshes assume: computer players' casts used to author it for nobody, and the server logged each
+     * message it could not deliver (wc3_combat.spell_cooldown_refreshes_inventory_only_for_connected_players). */
+    if (!client->connected) return;
     player = G_GetPlayerEntityByNumber(caster->s.player);
     if (player && player->client == client) G_RefreshInventoryLayer(player);
 }

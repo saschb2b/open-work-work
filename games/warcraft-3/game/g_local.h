@@ -4428,6 +4428,7 @@ bool G_CycleSelectionSubgroupBackward(gameClient_t *);
 void G_ResetSelectionFocus(gameClient_t *);
 bool G_UnitCanBeSelected(gameClient_t *, edict_t const *);
 bool G_UnitCanControl(gameClient_t *, edict_t const *);
+uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, bool add, edict_t **out); // g_select_rules.c
 bool G_UnitCanSpendResources(gameClient_t *, edict_t const *);
 bool G_CanViewTeamResources(uint32_t viewer, uint32_t owner);
 selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent);

@@ -816,6 +816,36 @@ The VM also unwinds unknown (undeclared) calls through its protected boundary, v
 with runtime errors instead of process assertions, and protects global-initializer evaluation. Unique missing function names remain
 queryable until VM close via `jass_missingcount`/`jass_missingname`. This does not change WC3 quest state ownership or native IDs.
 
+### Boolexpr filters
+
+`jass_evaluateboolexpr` (`jdo.c`) runs a `Condition()`/`Filter()` boolexpr for one candidate: once per unit in every
+`GroupEnumUnits*` native (`group_enum`, `api_group.h`), in `EnumItemsInRect`, and for each unit a region enter or leave
+event's filter is asked about (`G_TouchTriggers`, on the root state). It runs on the caller's own state, as
+`ForGroup` runs its callback: it pushes the function above the caller's frame, binds the candidate as
+`context.filter_unit` (and `context.unit` when there is none, so `GetTriggerUnit()` outside a trigger is the candidate)
+and as `currentunit`, and puts all three back when the filter returns. A `jassfilterframe_t` on the C stack holds what
+it puts back; the root chains the live frames (`jass_t.filters`, innermost first, never saved).
+
+- **Runtime errors.** `jass_rterror` unwinds to the running thread's resume, else the outermost synchronous call, as
+  before. Before its `longjmp` it restores, innermost first, every frame created under that same boundary
+  (`jassfilterframe_t.boundary`), so a state the error does not end (the root, after a region filter fails inside a
+  thread) keeps no filter unit, trigger unit, stack slot or `currentunit` of the failed filter. A filter whose own
+  `jass_call` is the boundary (a region filter run from `G_RunEntities`) catches the error there and restores itself.
+- **Why not a copy.** Until December 2026 each call allocated a scratch `jass_t` and copied the whole VM into it (two
+  4096-bucket hash tables and the 256-slot stack, about 80 KB) so the filter could not disturb its caller. Computer
+  players' scripts enumerate groups every tick, so Footmen Frenzy with eight of them spent much of a 50 to 220 ms game
+  tick in `malloc` and `memcpy` there. An error that unwound past the copy also leaked it and left `currentunit` at
+  the filter's candidate. Measured with the release libraries on Windows: a call costs 0.07 µs instead of 2.1 µs
+  (`wc3_perf.boolexpr_evaluation_overhead`), and 300 units through a one-line filter take 0.86 ms instead of 1.32 ms
+  (`wc3_perf.boolexpr_filter_enumeration`); what remains is interpreting the filter itself.
+- **Stack.** Filters now share the caller's 256-slot stack (`MAX_JASS_STACK`), as `ForGroup` callbacks always did.
+- Trigger conditions, force filters and AI integer callbacks still evaluate on a copy (`jass_evaluatetriggercontext`,
+  `jass_evaluateplayerexpr`, `jass_evaluateplayerinteger`).
+
+Tests: `wc3_boolexpr.*` (`games/warcraft-3/game/tests/t_boolexpr_state.c`: nested enumerations, `GetEnumUnit()` across
+nested `ForGroup`s, errors in a thread, in a synchronous call and in a region filter); the per-candidate cost is
+`wc3_perf.boolexpr_filter_enumeration`.
+
 ### `and` / `or`
 
 `parse_logic_chain` (`jparser.c`) parses an `and`/`or` chain as `TT_LOGIC` tokens, apart from the argument list

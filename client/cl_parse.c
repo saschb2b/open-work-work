@@ -437,8 +437,11 @@ void CL_ParseFrame(sizeBuf_t *msg) {
     cl.time = cl.frame.servertime;
     cl_frame_discard = false;
     /* The server deltas against the newest frame it saw acknowledged. If packets were lost that is older than the last
-     * frame applied here, so rebuild that frame's state first. A first frame or a full snapshot (-1) starts empty. */
-    if ((cl.frame.oldclientframe == -1 ? had_frame : (!had_frame || cl.frame.oldclientframe != previous_frame)) &&
+     * frame applied here, so rebuild that frame's state first. Every full snapshot (-1) starts empty, the first one too:
+     * it used to keep the signon baselines, which put every entity placed at map start on the table, so one the server
+     * never sends this player (a unit invisible to it) stayed drawn, frozen, all game. The server lists each entity a
+     * snapshot carries, even one unchanged since its baseline (SV_EmitPacketEntities). */
+    if ((cl.frame.oldclientframe == -1 || !had_frame || cl.frame.oldclientframe != previous_frame) &&
         !CL_RestoreDeltaBase(cl.frame.oldclientframe)) {
         fprintf(stderr, "CL_ParseFrame: delta base frame %d is not held (last applied %d)\n", cl.frame.oldclientframe, previous_frame);
         /* Lossless transports keep no history; their base is always the frame just applied. Over UDP the frame is
@@ -1613,6 +1616,50 @@ TEST(client_frames, delta_against_missing_frame_is_discarded_and_requests_full_f
     test_apply_frame(&msg);
     T_ASSERT(test_entity_is(5, 51));
     T_EQ(cl.frame.serverframe, 6);
+
+    CL_ResetFrameHistory();
+    cls = saved_cls;
+    memcpy(&cl, saved, sizeof(cl));
+    free(saved);
+}
+
+/* Signon baselines describe every entity placed at map start, including ones this client must not see: a unit
+ * invisible to it, another player's private entity. The first snapshot carries only what it may see, and the
+ * client must draw nothing else. Footmen Frenzy's four invisible Spirit Hawks used to hang frozen over the center
+ * all game, drawn from their baselines, because no later frame removes what the server never sent. */
+TEST(client_frames, first_full_snapshot_drops_baselines_it_does_not_carry) {
+    struct client_state *saved = malloc(sizeof(cl));
+    struct client_static saved_cls = cls;
+    uint8_t data[512];
+    sizeBuf_t msg;
+    entityState_t const empty = { 0 }, seen = { .number = 5, .model = 1, .origin = { 10, 0, 0 } },
+                        hidden = { .number = 6, .model = 2, .origin = { 20, 0, 0 } };
+
+    T_NOT_NULL(saved);
+    if (!saved) return;
+    memcpy(saved, &cl, sizeof(cl));
+    memset(&cl, 0, sizeof(cl));
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    CL_ResetFrameHistory();
+
+    SZ_Init(&msg, data, sizeof(data)); /* signon: baselines for both, as svc_spawnbaseline writes them */
+    MSG_WriteDeltaEntity(&msg, &empty, &seen, true); MSG_WriteDeltaEntity(&msg, &empty, &hidden, true);
+    msg.readcount = 0;
+    CL_ParseBaseline(&msg); CL_ParseBaseline(&msg);
+
+    SZ_Init(&msg, data, sizeof(data)); /* frame 1 (-1): entity 5 unchanged since its baseline, entity 6 left out */
+    test_frame_header(&msg, 1, -1);
+    MSG_WriteDeltaEntity(&msg, &seen, &seen, true);
+    test_apply_frame(&msg);
+    T_EQ(cl.num_active, 1);
+    T_ASSERT(test_entity_is(5, 10)); T_ASSERT(!cl.ents[6].current.model);
+
+    SZ_Init(&msg, data, sizeof(data)); /* frame 2 (base 1): entity 6 becomes visible and is sent against its baseline */
+    test_frame_header(&msg, 2, 1);
+    MSG_WriteDeltaEntity(&msg, &hidden, &hidden, true);
+    test_apply_frame(&msg);
+    T_EQ(cl.num_active, 2);
+    T_ASSERT(test_entity_is(5, 10)); T_EQ(cl.ents[6].current.model, 2);
 
     CL_ResetFrameHistory();
     cls = saved_cls;

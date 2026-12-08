@@ -45,7 +45,6 @@ games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, acolyte_builds_zigg
 games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, caster_training_gates_sorceress_and_priest_spell_tiers) over 120 lines
 games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_edict_and_player_state) over 120 lines
 games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_jass_globals) over 120 lines
-games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) over 120 lines
 games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, point_target_item_walks_into_range_then_places_at_clicked_point) over 120 lines
 games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, soul_gem_target_capture_keeps_live_hero_until_carrier_death) over 120 lines
 games/warcraft-3/game/tests/t_neutral_creep_contract_extended_impl.inc: contract_extended() over 120 lines

@@ -45,7 +45,9 @@ natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name
   rect (`InRect*`), a null location (`InRangeOfLoc*`), a null player (`OfPlayer`, `Selected`), or a unit name no
   row has (`OfType*` looks it up with `0x4770C0` before the group). `Selected` clears once its player resolves, so
   a player with nothing selected gets an empty group.
-- The filter is evaluated with each candidate as `GetFilterUnit()`; a null boolexpr accepts every candidate.
+- The filter is evaluated with each candidate as `GetFilterUnit()`; a null boolexpr accepts every candidate. It runs on
+  the calling thread's own VM state, without a copy of the VM per candidate
+  ([boolexpr filters](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/jass-native-coverage.md#boolexpr-filters)).
 
 No stock script relied on appending: Blizzard.j enumerates into fresh groups or calls `GroupClear` before reusing
 one (`PauseAllUnitsBJ`, `GetUnitsOfTypeIdAll`). `wc3_group_enum.*` in `games/warcraft-3/game/tests/t_group_enum.c`

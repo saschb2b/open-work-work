@@ -87,6 +87,12 @@ and `make run` find `libshared.dll` and the other engine DLLs without copying
 them. A test binary started by hand needs the same:
 `PATH="$PWD/build/lib:$PATH" build/bin/test_commands.exe`.
 
+A release-tree binary needs its own folder first: `PATH="$PWD/build/release/lib:$PATH"
+build/release/bin/openwarcraft3-tests.exe ...`. `tools/oww.py`'s environment puts the debug `build/lib` on `PATH`,
+so `build/release/bin/openwarcraft3-tests.exe` started from it silently loads the debug `libgame-wc3-test.dll` and
+`libjass.dll`; `[BENCH]` numbers taken that way measure the debug libraries (and an old one, if only the release
+tree was rebuilt).
+
 Tests run in source order, as on Linux. MinGW calls a module's constructors in
 reverse, so `Test_Register` (`shared/test.c`) undoes that per module; see
 [Test Framework](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md#test-framework).

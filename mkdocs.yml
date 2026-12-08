@@ -56,6 +56,7 @@ nav:
       - Implementation:
         - Economy And Unit Presentation: games/warcraft-3/economy-and-unit-presentation.md
         - Unit Selection And Control: games/warcraft-3/selection-and-control.md
+        - Click And Box Selection Rules: games/warcraft-3/selection-rules.md
         - Pathfinding And Harvest Reachability: games/warcraft-3/pathfinding.md
         - Long Spawn Games: games/warcraft-3/long-spawn-games.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md

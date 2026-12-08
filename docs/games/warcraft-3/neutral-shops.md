@@ -105,7 +105,9 @@ then has food activated. Tavern Heroes receive normal level-one Hero progression
 spawn/placement succeeds. Before spawn, Tavern Hero admission uses the same authored `Requires`, `Requires1`/`Requires2` hall-tier
 checks and player-wide three-Hero limit as Altar recruitment. `DependencyOr` aliases such as `TALT`, `TWN2`, and `TWN3` resolve
 against the player's completed race buildings. Locked Tavern Heroes remain visible but disabled, and the purchase path rechecks
-eligibility. Failures leave resources and stock unchanged. Hero hires do not increment mercenary-hired score.
+eligibility. Failures leave resources and stock unchanged. Hero hires do not increment mercenary-hired score. Each rebuild of
+the Tavern's buttons runs these tier checks against every unit the player owns. A map whose buildings upgrade into one another
+must not make that slow; see [requirement counting](building-construction.md) for how cyclic `Upgrade` lists are handled.
 
 ## Tavern Awaken
 

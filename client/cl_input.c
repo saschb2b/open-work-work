@@ -2731,28 +2731,12 @@ void IN_SelectUp(void) {
                                          CL_SELECTION_CANDIDATE_LIMIT, selected);
         if (num == 0)
             return;
-        num = MIN(num, CL_SELECTION_CANDIDATE_LIMIT);
-        /* Shift+drag adds to the existing selection (deduped) instead of
-         * replacing it, matching WC3. The merge stops at the same candidate
-         * cap the command can carry, so no entry is gathered only to be
-         * dropped by CL_ApplySelectionCandidates. */
-        if (SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT)) {
-            uint32_t merged[CL_SELECTION_CANDIDATE_LIMIT];
-            uint32_t mn = 0;
-            FOR_LOOP(i, cl.selection.num_selected) {
-                if (mn < CL_SELECTION_CANDIDATE_LIMIT)
-                    merged[mn++] = cl.selection.entity_nums[i];
-            }
-            FOR_LOOP(i, num) {
-                bool dup = false;
-                FOR_LOOP(j, mn) if (merged[j] == selected[i]) { dup = true; break; }
-                if (!dup && mn < CL_SELECTION_CANDIDATE_LIMIT)
-                    merged[mn++] = selected[i];
-            }
-            num = mn;
-            memcpy(selected, merged, sizeof(uint32_t) * mn);
-        }
-        CL_ApplySelectionCandidates(selected, num);
+        /* Shift+drag asks the game to add the box to the selection. The client used to merge the two itself, so a
+         * box of foreign units could never replace the selection the way the game's box rule says. */
+        if (SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT))
+            CL_AddSelectionCandidates(selected, num);
+        else
+            CL_ApplySelectionCandidates(selected, num);
     }
 }
 
@@ -3113,7 +3097,7 @@ TEST(client_input, marquee_submits_candidates_beyond_local_selection_limit) {
     SDL_SetModState(old_mod);
 }
 
-TEST(client_input, shift_marquee_merges_existing_selection_within_candidate_cap) {
+TEST(client_input, shift_marquee_sends_box_hits_with_queue_for_the_game_to_add) {
     __typeof__(input) old_input = input;
     __typeof__(cl.selection) old_sel = cl.selection;
     sizeBuf_t old_msg = cls.netchan.message;
@@ -3128,24 +3112,21 @@ TEST(client_input, shift_marquee_merges_existing_selection_within_candidate_cap)
 
     Cvar_Set("cl_selection_limit", "24");
 
-    /* Shift+drag keeps the current selection first, appends the new hits
-     * without duplicates (3 is already selected), and stops at the same 63
-     * candidate cap as a plain marquee rather than merging a 64th entry. */
-    CL_TestMarqueeRelease(60, 10, existing, KMOD_LSHIFT, command);
-    T_EQ(cl.selection.num_selected, 24);
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT);
-    FOR_LOOP(i, 10) T_EQ(candidates[i], existing[i]);
-    T_EQ(candidates[10], 1);
-    T_EQ(candidates[11], 2);
-    T_EQ(candidates[12], 4);
-    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 1], 54);
-    FOR_LOOP(i, 24) T_EQ(cl.selection.entity_nums[i], candidates[i]);
+    /* Shift+drag sends only the box's hits, ending in "queue", and leaves the
+     * current selection to the game's answer. "queue" takes one of the
+     * parser's 64 tokens, so 70 hits send 62. */
+    CL_TestMarqueeRelease(70, 10, existing, KMOD_LSHIFT, command);
+    T_EQ(cl.selection.num_selected, 10);
+    FOR_LOOP(i, 10) T_EQ(cl.selection.entity_nums[i], existing[i]);
+    T_ASSERT(strlen(command) > 6 && !strcmp(command + strlen(command) - 6, " queue"));
+    command[strlen(command) - 6] = '\0';
+    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT - 1);
+    T_EQ(candidates[0], 1);
+    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 2], CL_SELECTION_CANDIDATE_LIMIT - 1);
 
-    /* A small merge below the cap sends every unique member. */
+    /* A small box sends every hit. */
     CL_TestMarqueeRelease(5, 10, existing, KMOD_LSHIFT, command);
-    T_EQ(cl.selection.num_selected, 14);
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), 14);
-    T_EQ(candidates[13], 5);
+    T_STREQ(command, "select 1 2 3 4 5 queue");
 
     input = old_input;
     cl.selection = old_sel;
