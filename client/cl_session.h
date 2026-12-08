@@ -5,11 +5,9 @@
 
 /* Getting a player into a game before the menus: the launcher, LAN map transfer and LAN rejoin. */
 
-/* The renderer and its window; CL_Init calls it, and it does nothing the second time. The launcher and the editor
- * bring it up in a plain window instead (CL_InitRendererWindowed, cl_launcher.c), whatever the game's display
- * settings say. */
-void CL_InitRenderer(void);
-void CL_InitRendererWindowed(void);
+/* The renderer and its window, with the display flags given (videoFlag_t); it does nothing the second time. CL_Init
+ * brings it up with the game's display, the launcher and the editor with VID_WINDOWED, whatever the game's is. */
+void CL_InitRenderer(uint32_t flags);
 
 /* LAN map transfer, joiner side (cl_mapxfer.c; docs/architecture/network.md). */
 void CL_MapTransferLobby(cstring_t map_path);

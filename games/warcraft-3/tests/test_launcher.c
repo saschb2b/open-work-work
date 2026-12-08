@@ -52,9 +52,10 @@ static struct {
     uint32_t frames;         /* launcher frames so far */
     uint32_t stage;          /* the step's progress */
     uint32_t renderer_inits; /* CL_InitRenderer calls: the launcher showed */
-    int init_fullscreen;     /* vid_fullscreen as the last CL_InitRenderer found it */
+    uint32_t init_flags;     /* the display the last CL_InitRenderer asked for (videoFlag_t) */
     uint32_t window_sets;
     size2_t window;          /* the last re.SetWindowSize */
+    uint32_t window_flags;   /* its display (videoFlag_t): 0, a plain window */
     windowChrome_t chrome;   /* the last re.SetWindowChrome's title bar */
     bool framed;             /* the window has the system's frame: re.SetWindowChrome(NULL), or none yet */
     windowState_t state;     /* re.SetWindowState's last, which re.GetWindowState answers */
@@ -98,7 +99,9 @@ static void LT_EndFrame(void) {
 }
 static void LT_Screenshot(void) {}
 static void LT_WindowChanged(void) {}
-static void LT_SetWindowSize(uint32_t w, uint32_t h) { lt.window = (size2_t){ w, h }, lt.window_sets++; }
+static void LT_SetWindowSize(uint32_t w, uint32_t h, uint32_t flags) {
+    lt.window = (size2_t){ w, h }, lt.window_flags = flags, lt.window_sets++;
+}
 static bool LT_DrawCursor(drawCursor_t const *cursor) { return (void)cursor, false; }
 static void LT_DrawSprite(drawSprite_t const *sprite) { (void)sprite; }
 static size2_t LT_GetTextureSize(texture_t const *texture) { return (void)texture, (size2_t){ 0, 0 }; }
@@ -123,11 +126,9 @@ static void LT_DrawText(drawText_t const *d) {
     t->color = d->color;
 }
 
-/* client/cl_main.c's renderer start: counted, with the display it would open (the editor's tests read it too). */
-int test_init_fullscreen = -1;
-void CL_InitRenderer(void) {
-    lt.renderer_inits++, lt.init_fullscreen = test_init_fullscreen = Cvar_Integer("vid_fullscreen", 0);
-}
+/* client/cl_main.c's renderer start: counted, with the display it asks for (the editor's tests read it too). */
+uint32_t test_init_flags = ~0u;
+void CL_InitRenderer(uint32_t flags) { lt.renderer_inits++, lt.init_flags = test_init_flags = flags; }
 /* client/cl_process.c's start: recorded, not started. A test that plays has the launcher's window closed after it,
  * as the player would; the launcher itself stays open (launcher.play_starts_the_game_and_stays_open). */
 bool CL_StartSelf(cstring_t const *args, uint32_t count) {
@@ -574,7 +575,7 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     Cvar_Set("vid_fullscreen", "1"); /* the game's borderless default */
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 5u);
-    T_EQ(lt.init_fullscreen, 0); /* the launcher's window came up plain */
+    T_EQ(lt.init_flags, (uint32_t)VID_WINDOWED); /* the launcher's window came up plain */
     T_STREQ(Cvar_String("vid_fullscreen", ""), "1"); /* and the game's setting is as it was */
     T_STREQ(Cvar_String("vid_native", ""), "1");
     if ((f = fopen(config, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
@@ -726,6 +727,55 @@ static void LT_StepTitleBar(void) {
     case 1: if (lt.state == WINDOW_MAXIMIZED) LT_ClickAt(max, y), lt.stage++; break;
     case 2: if (lt.state == WINDOW_NORMAL) LT_ClickAt(min, y), lt.stage++; break;
     case 3: if (lt.state == WINDOW_MINIMIZED) LT_ClickAt(close, y), lt.stage++; break;
+    }
+}
+
+static void LT_StepQuit(void) {
+    if (LT_Find("Play")) LT_Pad(SDL_CONTROLLER_BUTTON_B);
+}
+
+/* The launcher's own window: a plain one of a launcher's size, whatever the game's display says. With the game's
+ * Borderless (the default config) the launcher's resize took the whole screen. SDL's dummy display (1024 by 768)
+ * stands in for the screen. */
+TEST(launcher, window_is_plain_whatever_the_game_display) {
+    PATHSTR dir;
+    SDL_Rect area;
+    LT_Begin(LT_StepQuit);
+    LT_Install("launcher-window", true, dir);
+    Cvar_Set("data", dir);
+    Cvar_Set("vid_native", "1");
+    Cvar_Set("vid_fullscreen", "1"); /* the game's borderless default */
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy"); /* the display's size is the video subsystem's */
+    T_ASSERT(!SDL_InitSubSystem(SDL_INIT_VIDEO));
+    T_ASSERT(!SDL_GetDisplayUsableBounds(0, &area));
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    size2_t const want = CL_LauncherWindowSize((size2_t){ (uint32_t)area.w, (uint32_t)area.h }, false);
+    T_EQ(lt.init_flags, (uint32_t)VID_WINDOWED);
+    T_EQ(lt.window_sets, 1u);
+    T_EQ(lt.window_flags, (uint32_t)VID_WINDOWED); /* a plain window, not the game's borderless one */
+    T_EQ(lt.window.width, want.width);
+    T_EQ(lt.window.height, want.height);
+    T_STREQ(Cvar_String("vid_fullscreen", ""), "1"); /* and the game's setting is as it was */
+    Cvar_Set("vid_native", "0");
+    Cvar_Set("vid_fullscreen", "0");
+}
+
+/* The window's size on screens from a small laptop's to an unscaled 4K one: 1280 by 720 where it fits, half the
+ * height on a very tall screen, within nine tenths of the free area; Game Mode's whole screen. */
+TEST(launcher, window_size_suits_the_screen) {
+    static struct { size2_t area; bool fill; size2_t want; } const cases[] = {
+        { { 2560, 1392 }, false, { 1280, 720 } }, /* 1440p less its taskbar: a quarter of the screen */
+        { { 1920, 1040 }, false, { 1280, 720 } }, /* 1080p */
+        { { 3840, 2112 }, false, { 1877, 1056 } }, /* 4K at 100%: half its height */
+        { { 1366, 728 }, false, { 1164, 655 } }, /* a small laptop: nine tenths of its height */
+        { { 1080, 1872 }, false, { 972, 546 } }, /* a portrait screen: nine tenths of its width */
+        { { 1280, 800 }, true, { 1280, 800 } }, /* Steam Deck Game Mode: the screen */
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        size2_t const got = CL_LauncherWindowSize(cases[i].area, cases[i].fill);
+        T_EQ(got.width, cases[i].want.width);
+        T_EQ(got.height, cases[i].want.height);
     }
 }
 

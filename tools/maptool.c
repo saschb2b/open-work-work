@@ -614,7 +614,7 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
     });
 
     fprintf(stderr, "maptool: renderer init\n");
-    re.Init(VIEWER_WINDOW_WIDTH, VIEWER_WINDOW_HEIGHT);
+    re.Init(VIEWER_WINDOW_WIDTH, VIEWER_WINDOW_HEIGHT, VID_WINDOWED);
     fprintf(stderr, "maptool: renderer ready\n");
 
     fprintf(stderr, "maptool: registering map %s\n", mapPath);

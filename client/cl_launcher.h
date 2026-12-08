@@ -108,6 +108,11 @@ void CL_SetupRescan(void);
 /* cl_launcher.c */
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
 bool CL_LauncherDirectArg(cstring_t arg);
+/* The launcher's window for the screen's free area (less the taskbar), in screen points: a window beside the others,
+ * not the screen. 16:9 at the page's own 720-pixel grid, or half the area's height on a screen so large (4K at 100%)
+ * that 720 would be small, within nine tenths of the area each way. fill (Steam Deck Game Mode): the whole area, since
+ * gamescope scales the one window it shows to the screen. */
+size2_t CL_LauncherWindowSize(size2_t area, bool fill);
 void CL_LauncherEvent(SDL_Event const *event); /* one event of its window, as CL_LauncherFrame polls them */
 
 #endif

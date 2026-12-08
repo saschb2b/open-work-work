@@ -506,7 +506,7 @@ void R_SetMapAssetScope(cstring_t scope);
 void R_ShutdownModels(void);
 
 size2_t R_GetWindowSize(void);
-void R_SetWindowSize(uint32_t width, uint32_t height);
+void R_SetWindowSize(uint32_t width, uint32_t height, uint32_t flags);
 size2_t R_GetTextureSize(texture_t const *texture);
 
 // r_buffer.c

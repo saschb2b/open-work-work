@@ -614,13 +614,10 @@ static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height) {
     return SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
 }
 
-static bool R_VideoNative(void) {
-    return R_CvarEnabled("vid_native", "0") && !R_VideoHidden();
-}
-
-static bool R_VideoFullscreen(void) {
-    return R_CvarEnabled("vid_fullscreen", "0") && !R_VideoHidden();
-}
+/* The window's display as the client asks it (videoFlag_t); a hidden window is always a plain one of the size asked,
+ * so scripted shots stay the size they ask for. */
+static bool R_VideoNative(uint32_t flags) { return (flags & VID_NATIVE) && !R_VideoHidden(); }
+static bool R_VideoFullscreen(uint32_t flags) { return (flags & VID_FULLSCREEN) && !R_VideoHidden(); }
 
 static bool R_GetDesktopMode(SDL_DisplayMode *mode) {
     if (!mode) {
@@ -634,10 +631,10 @@ static bool R_GetDesktopMode(SDL_DisplayMode *mode) {
     return true;
 }
 
-static void R_ResolveInitialWindowSize(uint32_t *width, uint32_t *height) {
+static void R_ResolveInitialWindowSize(uint32_t *width, uint32_t *height, uint32_t flags) {
     SDL_DisplayMode desktop;
 
-    if (!width || !height || !R_VideoNative()) {
+    if (!width || !height || !R_VideoNative(flags)) {
         return;
     }
     if (!R_GetDesktopMode(&desktop)) {
@@ -746,9 +743,9 @@ static bool R_RefreshDrawableSize(cstring_t reason) {
     return true;
 }
 
-static void R_ApplyVideoMode(uint32_t width, uint32_t height) {
-    bool native = R_VideoNative();
-    bool fullscreen = R_VideoFullscreen();
+static void R_ApplyVideoMode(uint32_t width, uint32_t height, uint32_t flags) {
+    bool native = R_VideoNative(flags);
+    bool fullscreen = R_VideoFullscreen(flags);
     Uint32 fullscreen_flag = 0;
     int actual_width = 0;
     int actual_height = 0;
@@ -822,7 +819,7 @@ static void R_UpdateSwapInterval(void) {
 #endif
 }
 
-void R_InitRenderer(uint32_t width, uint32_t height) {
+void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     renderer_shutdown = false;
     R_ResetShaderBinding(true);
     r_swapinterval = -999;
@@ -879,7 +876,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     fprintf(stderr, "SDL video driver is \"%s\".\n", SDL_GetCurrentVideoDriver());
     /* The full SDL mode list is diagnostic output, previously printed on every startup. */
     if (atoi(ri.CvarString("vid_modes", "0"))) R_PrintDisplayModes();
-    R_ResolveInitialWindowSize(&width, &height);
+    R_ResolveInitialWindowSize(&width, &height, flags);
     fprintf(stderr, "Video initialized.\n\n");
     
     fprintf(stderr, "Refresher initialization.\n");
@@ -937,7 +934,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     }
 #endif /* __EMSCRIPTEN__ */
 
-    R_ApplyVideoMode(width, height);
+    R_ApplyVideoMode(width, height, flags);
     R_RefreshDrawableSize("initial");
     fprintf(stderr, "Refresh: OpenWarcraft3 OpenGL Refresher\n");
     fprintf(stderr, "Client: OpenWarcraft3\n\n");
@@ -1282,11 +1279,11 @@ size2_t R_GetWindowSize(void) {
  * the next frame boundary, after the client has finished pumping events. */
 static void R_WindowChanged(void) { drawable_dirty = true; }
 
-void R_SetWindowSize(uint32_t width, uint32_t height) {
+void R_SetWindowSize(uint32_t width, uint32_t height, uint32_t flags) {
     if (!window || width == 0 || height == 0) {
         return;
     }
-    R_ApplyVideoMode(width, height);
+    R_ApplyVideoMode(width, height, flags);
     R_RefreshDrawableSize("vid_apply");
     R_Call(glViewport, 0, 0, tr.drawableSize.width, tr.drawableSize.height);
     R_Call(glScissor, 0, 0, tr.drawableSize.width, tr.drawableSize.height);
