@@ -28,6 +28,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.4.1](v0.4.1.md): Footmen Frenzy runs smoothly, and selection works as in Warcraft III.
 - [Open Work Work 0.4.0](v0.4.0.md): Internet play, computer opponents that fight back, and battles as in Warcraft III.
 - [Open Work Work 0.3.0](v0.3.0.md): A map editor to try, a new launcher, and custom maps that play.
 - [Open Work Work 0.2.0](v0.2.0.md): One file to start, on Windows, Linux and the Steam Deck.

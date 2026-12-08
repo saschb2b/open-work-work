@@ -7,6 +7,68 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.4.1 (2026-12-08)
+
+Footmen Frenzy with a full house of computer players runs smoothly, and selecting, boxing and sharing units works
+as in Warcraft III. Every player in a LAN game needs this same release.
+
+- **The mouse stays in the game window while you play.** As in Warcraft III, the pointer can no longer slip onto a
+  second monitor during a game, so pushing it against the screen edge always scrolls the camera. The game menu (F10),
+  the victory or defeat dialog, the console and switching away with Alt+Tab let it go.
+- **A drag box no longer selects units you don't control.** A box over allied, enemy or neutral units selects one of
+  them to look at, as in Warcraft III, instead of the whole group; Shift-click adds your own units to the selection
+  or takes them out, and an enemy or ally never joins your group. See docs/games/warcraft-3/selection-rules.md.
+- **A drag box over buildings selects one type of building, as in Warcraft III.** A box over a Barracks and a Farm
+  selects the Barracks (the first one hit); Shift-dragging adds buildings of the selected building's type. Recalling
+  a control group of mixed buildings still selects all of them.
+- **Selection and hover rings take Warcraft III's own green, yellow and red.** The circle under the pointer and around
+  selected units now uses the game's selection colours, the hover ring at half strength, and the cursor turns green
+  over a shared-control ally's units, which you can command, instead of yellow.
+- **Shared control works the right way round.** When a player shares units with an ally (Share Units in the Allies
+  dialog, or a map's trigger), the ally can now command and group-select them and sees them in green; before, the
+  sharing player got control of the ally's units instead. Team Resources and spending an ally's gold under full
+  shared control follow the same rule.
+- **Units walk around friendly units instead of wiggling.** A unit blocked by standing allies picks one side and
+  goes round them, turning smoothly along the group; before, it stepped left and right in front of them and its
+  facing jerked back and forth every step, as attack-moving spawns did in Footmen Frenzy.
+- **A map's own abilities show with their own icons and tooltips.** A custom ability, such as Footmen Frenzy's
+  Summon Skeletons, had no icon and was missing from its Hero's command card; it now shows with the name, tooltips,
+  hotkey and button the map gives it, and its base ability's wherever the map leaves them alone.
+- **A building a map marks as a revive building revives Heroes.** Footmen Frenzy's Barracks offers Revive Hero
+  again: a map's number and yes/no edits to text fields of its units (Revive, Requirements count, looping sound
+  fades, special) and destructables (texture) used to be dropped while the map loaded.
+- **Footmen Frenzy's Barracks takes a rally point.** A right-click on the ground with it selected places the rally
+  flag, and the units the map spawns walk there. The Barracks has its rally point because it revives Heroes, and the
+  map's Revive flag used to be dropped while the map loaded.
+  Some spawns still stay at the house now and then ([#318](https://github.com/saschb2b/open-work-work/issues/318)).
+- **Units you cannot see no longer hang frozen on the map.** A unit the map placed that was invisible to you from the
+  start, such as Footmen Frenzy's Spirit Hawks over the center, was drawn standing still in mid-air all game.
+- **Games with many computer players stutter less.** Every spell a computer player cast made the game build an
+  interface update for nobody and log that it could not be delivered, about 9 ms each on Windows. With eight computer
+  heroes in Footmen Frenzy, units hitched every second while the frame rate and the music carried on.
+- **The game no longer hitches on Windows when it writes to its log.** Every line in the log cost the game a pause
+  while it was written, one character at a time; a warning repeated every game tick made units stutter. The log is
+  now written in blocks, at most a tenth of a second behind, and what the game wrote before a crash still reaches
+  the file.
+- **Maps whose computer players search for units all the time stutter less.** Footmen Frenzy with eight computer
+  players is one; a script error inside such a search no longer leaks memory.
+- **Maps that react to many events stutter less.** Footmen Frenzy with eight computer players is one. A script error
+  in a trigger condition is now reported instead of lost, and a script thread a condition starts no longer goes
+  missing.
+- **Footmen Frenzy no longer freezes or loses buildings' research after a team is defeated.** A map script that keeps
+  removing a unit it already removed, as Footmen Frenzy does with a defeated team's shops every five seconds, now
+  leaves alone whatever took that unit's place: other players' units, items and queued research stay, and the game no
+  longer hangs when the next research is queued.
+- **Buying a Hero no longer freezes maps whose buildings upgrade into one another.** In Footmen Frenzy, the game hung
+  after the first Hero purchase while the Tavern checked whether you had a Keep for the next Hero. That check is now
+  instant, however many units you own.
+- **A map script that keeps a removed unit in a hashtable no longer reaches the unit that took its place.** Loading
+  a removed unit, item or destructable back from a hashtable gives the removed object, as in Warcraft III 1.29.2, so
+  removing or moving it again leaves alone the unit created after it, also after a save is loaded.
+- **The launcher opens as a window, not over the whole screen.** With the game's display on Borderless (the
+  default), the launcher filled the screen; it now opens at 1280 by 720 in the middle of it (smaller on a small
+  screen) whatever the game's display is, and its maximise button still fills the screen.
+
 ## 0.4.0 (2026-12-08)
 
 Internet play, computer opponents that use their spells and their whole economy, fights that turn, miss and call
