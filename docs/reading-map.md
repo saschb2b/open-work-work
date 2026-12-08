@@ -33,6 +33,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
 | The Internet game list: its search, filters, sortable columns and details, the lobby attributes each game publishes and which are required, the map-state cache, `online_fixture` for pictures | [docs/internet-game-list.md](internet-game-list.md) |
 | The game's own updates: the start's look, the main menu's box, download, SHA-256, staging and the swap at the next start, `cl_update_check`, `OWW_UPDATE_FEED`, `-version` | [docs/updates.md](updates.md) |
+| RecompLauncher: `recomplauncher.json`, `RECOMPLAUNCHER_DATA` as the home, the updater off under `RECOMPLAUNCHER=1`, where the file ships | [docs/recomplauncher.md](recomplauncher.md) |
 | Agent documentation capture, placement, templates, and indexing | [docs/documentation-guide.md](documentation-guide.md) |
 | Diagnostic tools (mpqtool, mdxtool, ability_audit, profiler) | [docs/diagnostic-tools.md](diagnostic-tools.md) |
 | Vendored third-party code and its licenses | [docs/vendored-dependencies.md](vendored-dependencies.md) |
