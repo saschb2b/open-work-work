@@ -47,7 +47,7 @@ The WC3 renderer returns the actual world-space ray intersection and `R_TraceMod
 
 A Prologue02 investigation showed the Orc Great Hall (`ogre`) had no collision shapes and a fallback model radius over 1100 units; the cursor repeatedly hit a distant Great Hall geoset while moving toward the nearby Gold Mine. The mine itself had no collision shapes either. This established that the oversized hover was client MDX fallback geometry, not the mine pathing texture or simulation collision radius.
 
-For rectangle selection, a controllable non-building unit has the existing WC3-style mobile-unit preference. If one is present, buildings and non-controllable foreign entries are dropped from that selection. If no controllable mobile unit is present, all selectable entries may be selected, including enemy and neutral units. The authoritative server selection is capped at 12 entries even though the generic client-side cache remains sized by `MAX_SELECTED_ENTITIES`.
+What a click, a Shift-click and a drag box keep follows retail 1.29.2's rules, in [Click And Box Selection Rules](selection-rules.md): a box keeps only controllable units (own before shared-control ones, structures only when it holds no controllable unit), a box over nothing the player controls selects its first unit alone, and a unit the player does not control is only ever selected alone, to inspect it. The authoritative server selection is capped at the [selection limit](selection-limit.md) even though the generic client-side cache remains sized by `MAX_SELECTED_ENTITIES`.
 
 Persistent Hero and idle-worker HUD shortcuts reuse this authority boundary but have a separate retained HUD/cycling lifecycle; see [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md). Shortcut-driven server selections are mirrored back into the client selection cache with the existing `GameCommand` transport.
 
@@ -76,8 +76,8 @@ maps park their heroes for a neutral slot (X Hero Siege: Player 9) and register
 `wc3_api.client_selection_publishes_selection_events_once_per_delta`.
 
 Do not publish events while `CMD_Select` temporarily clears and rebuilds the
-selection list. The client sends complete membership, so doing so would create
-false deselect/select pairs for units that remain selected. This event path is
+selection list. Doing so would create false deselect/select pairs for units
+that remain selected. This event path is
 required by campaign tutorial triggers such as Prologue02's `G1_SelectPeon`
 sequence before later Peon-training stages can become active.
 
@@ -202,10 +202,10 @@ The client deliberately does not treat render models or snapshot `class_id` as
 authoritative gameplay state. While a target command is armed, the existing
 `select` target path consumes only the clicked anchor; extra `sametype` tokens
 and candidates cannot turn a spell target click into a selection change. Same-
-type expansion is currently unshifted only because Shift-click selection toggle
-semantics remain a known gap; Shift-modified target clicks retain the existing
-queue path. A drag, ground click, minimap click, or gameplay-UI click breaks the
-double-click chain.
+type expansion is unshifted: a Shift-click adds or removes one unit instead
+([the rules](selection-rules.md)), and Shift-modified target clicks retain the
+existing queue path. A drag, ground click, minimap click, or gameplay-UI click
+breaks the double-click chain.
 
 ## Relationship Presentation
 
@@ -284,12 +284,11 @@ Death has a stronger immediate path in `unit_die`: it snapshots which players ha
 
 ## Known Gaps
 
-Numbered group assignment, Shift+number append, recall, and double-tap camera focus are documented separately in [Control Groups](control-groups.md). Shift order queuing is documented in [Shift Order Queue](order-queue.md); the remaining Shift-click item below is selection toggling, not command queuing.
+Numbered group assignment, Shift+number append, recall, and double-tap camera focus are documented separately in [Control Groups](control-groups.md). Shift order queuing is documented in [Shift Order Queue](order-queue.md); Shift-click and Shift-drag selection in [Click And Box Selection Rules](selection-rules.md), with its remaining differences from retail.
 
 The following are deliberately not inferred by the current implementation:
 
 - Ghost/Ghost Visible still need full invisibility/selectability integration; Shadow Meld, `Apiv`, Sorceress Invisibility, Wind Walk, and ward true-sight use the player-aware visibility path, including owner/shared-vision access and hostile detector-gated selection;
-- Shift-click toggle semantics (Shift-drag addition exists separately);
 - exact Warsmash within-identical-type insertion ordering (selection membership currently retains only per-player bits, so stable ties use edict scan order);
 - exact neutral-shop `Aneu` patron-selection button/indicator and persistent per-player patron state; the current deterministic nearby-patron purchase flow is documented in [Neutral Shops And Mercenary Camps](neutral-shops.md);
 - data-driven `SelectionCircle` relationship colours;
