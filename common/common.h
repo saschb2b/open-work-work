@@ -211,6 +211,9 @@ void Sys_ParentRemember(void);
 void Com_ParentWatchInit(void);
 bool Com_ParentGone(uint32_t now);
 void Sys_OpenURL(cstring_t url);
+/* stderr gets a buffer on Windows and is flushed by a timer, exit, a crash and abort (common/sys_log.c); main calls it
+ * once, before anything is written there. */
+void Sys_LogBuffer(void);
 #ifdef __EMSCRIPTEN__
 void Sys_UpdateLoadingPresentation(bool active, float progress, bool loading_screen_submitted);
 #else
