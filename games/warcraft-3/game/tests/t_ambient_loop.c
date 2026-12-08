@@ -170,7 +170,9 @@ TEST(wc3_ambient_loop, dusk_trigger_swaps_day_for_night_through_the_clock) {
 
 /* The loop is an ordinary edict: a save keeps it, and the restored sound handles still drive it. */
 TEST(wc3_ambient_loop, loop_and_midi_handles_survive_a_save) {
-    char const *filename = "build/tests/ambient_loop.sav";
+    /* A per-process scratch path: build/tests/ is shared by the TFT and ROC shards, whose concurrent writes of one
+     * fixed file failed WriteGame on Windows. */
+    cstring_t filename = Test_TempPath("wc3-ambient-loop.sav");
     ambientFix_t fix;
     uint32_t count;
     edict_t *ent;

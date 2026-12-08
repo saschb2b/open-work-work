@@ -108,7 +108,8 @@ TEST(wc3_movement_sound, death_ends_the_loop) {
 
 /* unitSounds_t.movement is saved with the unit's sounds: a loaded walking unit still ends its loop when it stops. */
 TEST(wc3_movement_sound, loop_survives_a_save) {
-    char const *filename = "build/tests/movement_sound.sav";
+    /* A per-process scratch path: build/tests/ is shared by the TFT and ROC shards, which run this test at once. */
+    cstring_t filename = Test_TempPath("wc3-movement-sound.sav");
     moveFix_t fix;
     uint32_t index;
 
