@@ -928,7 +928,7 @@ TEST(wc3_items, gold_powerup_uses_authored_grant_without_inventory_slot) {
     gameClient_t *saved_ally_entity_client = g_edicts[1].client;
     bool const saved_ally_connected = ally->connected;
     uint32_t const saved_ally_number = ally->ps.number;
-    uint16_t saved_ally_alliance;
+    uint16_t saved_ally_alliance, saved_owner_grant;
 
     setup_test_world();
     ((mapInfo_t *)level.mapinfo)->fileFormat = 24;
@@ -959,8 +959,10 @@ TEST(wc3_items, gold_powerup_uses_authored_grant_without_inventory_slot) {
     T_FEQ(S_SpellData(MAKEFOURCC('A','I','g','o'), 1, 1), 237.0f, 0.01f);
     memset(&pickup_text_capture, 0, sizeof(pickup_text_capture));
     saved_ally_alliance = level.alliances[1][0];
-    level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
+    saved_owner_grant = level.alliances[0][1];
+    /* Ally 1 allies owner 0, and 0 grants 1 advanced control: 1 sees 0's income. */
+    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     ally->ps.number = 1;
     ally->connected = true;
     g_edicts[1].client = ally;
@@ -988,6 +990,7 @@ TEST(wc3_items, gold_powerup_uses_authored_grant_without_inventory_slot) {
     ally->connected = saved_ally_connected;
     ally->ps.number = saved_ally_number;
     level.alliances[1][0] = saved_ally_alliance;
+    level.alliances[0][1] = saved_owner_grant;
     T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 337);
     T_ASSERT(G_GetItem(item)->pending_use_removal);
     T_EQ(G_GetItem(item)->charges, 0);
@@ -1053,7 +1056,7 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     gameClient_t *saved_ally_entity_client = g_edicts[1].client;
     bool const saved_ally_connected = ally->connected;
     uint32_t const saved_ally_number = ally->ps.number;
-    uint16_t saved_ally_alliance;
+    uint16_t saved_ally_alliance, saved_owner_grant;
 
     setup_test_world();
     ((mapInfo_t *)level.mapinfo)->fileFormat = 24;
@@ -1082,8 +1085,10 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     T_FEQ(S_SpellData(MAKEFOURCC('A','I','l','u'), 1, 1), 237.0f, 0.01f);
     memset(&pickup_text_capture, 0, sizeof(pickup_text_capture));
     saved_ally_alliance = level.alliances[1][0];
-    level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
+    saved_owner_grant = level.alliances[0][1];
+    /* Ally 1 allies owner 0, and 0 grants 1 advanced control: 1 sees 0's income. */
+    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     ally->ps.number = 1;
     ally->connected = true;
     g_edicts[1].client = ally;
@@ -1127,6 +1132,7 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     ally->connected = saved_ally_connected;
     ally->ps.number = saved_ally_number;
     level.alliances[1][0] = saved_ally_alliance;
+    level.alliances[0][1] = saved_owner_grant;
     T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     G_SetSLKRows("AbilityData", old);

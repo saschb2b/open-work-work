@@ -117,11 +117,12 @@ static mbCaptureSaved_t mb_install_capture(void) {
 
 static void mb_restore_capture(mbCaptureSaved_t saved) { gi.Write = saved.write; gi.unicast = saved.unicast; }
 
-/* viewer -> owner advanced sharing, the only alliance edge Team Resources reads. */
+/* The viewer allies the owner, and the owner shares control (advanced or not) with the viewer: the edges Team
+ * Resources reads. */
 static void mb_grant_advanced(gameClient_t *viewer, gameClient_t *owner, bool advanced) {
     G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_CONTROL, true);
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, advanced);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, advanced);
 }
 
 TEST(wc3_multiboard, team_resources_layer_is_distinct_from_command_error_layer) {
@@ -212,7 +213,7 @@ TEST(wc3_multiboard, team_resources_panel_follows_advanced_control) {
     T_EQ(mb_last_multiboard_frames(), 0);
 
     /* Revoking advanced control clears the panel again. */
-    G_SetPlayerAlliance(&viewer->client->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(&owner->ps, &viewer->client->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     mb_reset_capture();
     UI_WriteMultiboard(viewer);
     T_EQ(mb_layouts_on(WC3_LAYER_MULTIBOARD), 1);

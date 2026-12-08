@@ -13,6 +13,7 @@ visible/selectable -> relationship presentation -> control authority
 - `G_UnitCanBeSelected(client, ent)` accepts a live `SVF_MONSTER` that is in use, not hidden, not `EF_NOT_SELECTABLE`, and actively visible through `G_FowPlayerCanHoverEntity`.
 - `G_SelectionRelation(viewer, ent)` returns friend, neutral, or enemy independently of command authority.
 - `G_UnitCanControl(client, ent)` is a pure authority check: it accepts locally owned units and passive allies that grant basic or advanced shared control, independent of fog/hover/selectability state. Active selection/order paths separately reject dead, hidden, and unselectable entities. Reserved neutral owners use the same alliance table; their default state simply does not grant shared control.
+- Shared control is the **owner's** grant: `SetPlayerAlliance(owner, viewer, ALLIANCE_SHARED_CONTROL, true)` (Share Units in the owner's Allies dialog) lets the viewer command the owner's units, so `G_UnitCanControl`, `G_SelectionRelation`, `G_UnitCanSpendResources` and `G_CanViewTeamResources` read `level.alliances[owner][viewer]`, as 1.29.2's control test does (`Warcraft III.exe` 0x47f9f0, called as `(owner, viewer)` by the box filter 0x5fa130; [the addresses](selection-rules.md#where-retail-does-it)). The passive test stays on the viewer's side, `G_PlayerTreatsPlayerAsAlly(viewer, owner)`. Until December 2026 the control checks read the viewer's row, so a one-way grant gave the granting player control of the grantee's units; `t_shared_control_direction.c` grants one way only so the two readings differ.
 - `G_UnitCanSpendResources` additionally requires advanced sharing for allied production, research, upgrades, construction, revival and their cancellation. See [Team Resources and Advanced Control](team-resources.md) for the covered command paths and known UI gaps.
 - Alliance state is directional, matching the JASS `SetPlayerAlliance(source, other, type, value)` contract. `G_SetPlayerAlliance` changes only `level.alliances[source][other]`; callers that want mutual alliance must set both directions. Friend/enemy tests use `ALLIANCE_PASSIVE` specifically—shared vision, shared XP, or shared-control bits by themselves do not make a hostile unit friendly.
 
@@ -213,8 +214,8 @@ breaks the double-click chain.
 
 | Relationship | Snapshot flag | Ring family |
 |---|---|---|
-| friend / own / shared control | neither | green |
-| passive ally without shared control | `EF_NEUTRAL` | yellow |
+| friend: own, or the owner shares control with the recipient | neither | green |
+| passive ally that does not share control with the recipient | `EF_NEUTRAL` | yellow |
 | non-passive relationship | `EF_HOSTILE` | red |
 
 The commonly visible reserved neutral player slots are

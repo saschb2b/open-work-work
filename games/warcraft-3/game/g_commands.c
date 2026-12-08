@@ -384,7 +384,9 @@ selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent) {
     if (viewer >= MAX_PLAYERS || owner >= MAX_PLAYERS) {
         return SELECT_RELATION_ENEMY;
     }
-    alliances = level.alliances[viewer][owner];
+    /* Friend is the owner's grant to the viewer, as G_UnitCanControl reads it; this read the viewer's own grant and
+     * turned an owner's units green for a player who only shared control with that owner. */
+    alliances = level.alliances[owner][viewer];
     if (!G_PlayerTreatsPlayerAsAlly(viewer, owner)) {
         return SELECT_RELATION_ENEMY;
     }
@@ -431,7 +433,10 @@ bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
     if (owner >= MAX_PLAYERS || client->ps.number >= MAX_PLAYERS) {
         return false;
     }
-    alliances = level.alliances[client->ps.number][owner];
+    /* SetPlayerAlliance(owner, viewer, ALLIANCE_SHARED_CONTROL) hands the owner's units to the viewer: 1.29.2's
+     * control test (Warcraft III.exe 0x47f9f0, called as (owner, viewer) by the box filter 0x5fa130) reads the
+     * owner's row. This read the viewer's row, so a one-way grant gave control to the granting player instead. */
+    alliances = level.alliances[owner][client->ps.number];
     return G_PlayerTreatsPlayerAsAlly(client->ps.number, owner) &&
            (alliances & ((1u << ALLIANCE_SHARED_CONTROL) |
                          (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0;
@@ -441,16 +446,17 @@ bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
  * upgrades and research. Orders to an allied army require only basic control.
  * Resource charges themselves remain owned by the producing unit's player. */
 /* Team Resources exposes the economy of an allied player who granted the
- * viewer advanced control.  Read the directional viewer -> owner permissions,
- * never the reverse edge.  A disconnected owner remains eligible when its
- * existing advanced permission is retained; disconnects do not manufacture
- * alliances and ordinary shared control does not reveal resources. */
+ * viewer advanced control: the owner's row, owner -> viewer, as in
+ * G_UnitCanControl (this read the viewer's own grant before).  A disconnected
+ * owner remains eligible when its existing advanced permission is retained;
+ * disconnects do not manufacture alliances and ordinary shared control does
+ * not reveal resources. */
 bool G_CanViewTeamResources(uint32_t viewer, uint32_t owner) {
     if (viewer >= MAX_PLAYERS || owner >= PLAYER_NEUTRAL_AGGRESSIVE ||
         viewer == owner)
         return false;
     return G_PlayerTreatsPlayerAsAlly(viewer, owner) &&
-           (level.alliances[viewer][owner] &
+           (level.alliances[owner][viewer] &
             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL)) != 0;
 }
 
@@ -460,8 +466,9 @@ bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
     if (!G_UnitCanControl(client, ent)) return false;
     owner = ent->s.player;
     if (owner == client->ps.number) return true;
+    /* The owner's advanced grant to the viewer, the same row G_UnitCanControl reads. */
     return owner < MAX_PLAYERS &&
-           (level.alliances[client->ps.number][owner] &
+           (level.alliances[owner][client->ps.number] &
             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL)) != 0;
 }
 

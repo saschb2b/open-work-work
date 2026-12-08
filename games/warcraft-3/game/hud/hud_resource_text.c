@@ -118,8 +118,8 @@ static void resource_gain_text(edict_t *source, uint32_t resource_state, int32_t
     if (recipient >= MAX_PLAYERS) return;
 
     /* Resolve every connected audience member before serializing anything.
-     * Basic control/vision alone never exposes income coordinates, and the
-     * viewer->owner permission direction matches the Team Resources HUD.
+     * Basic control/vision alone never exposes income coordinates; the owner's
+     * advanced grant to the viewer decides, as for the Team Resources HUD.
      * Bounty remains recipient-only, even with advanced shared control.
      * A disconnected/computer owner may still have an authorised ally. */
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {

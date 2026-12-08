@@ -3336,7 +3336,7 @@ TEST(wc3_save, scripted_alliances_round_trip) {
         "function main takes nothing returns nothing\n"
         "  call SetPlayerAlliance(Player(0), Player(1), ConvertAllianceType(5), true)\n"
         "  call SetPlayerAlliance(Player(2), Player(0), ALLIANCE_PASSIVE, true)\n"
-        "  call SetPlayerAlliance(Player(2), Player(0), ConvertAllianceType(7), true)\n"
+        "  call SetPlayerAlliance(Player(0), Player(2), ConvertAllianceType(7), true)\n"
         "  call SetPlayerAlliance(Player(0), Player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE, false)\n"
         "endfunction\n"));
     T_ASSERT(G_CanViewTeamResources(2, 0));

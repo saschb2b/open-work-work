@@ -33,7 +33,7 @@ static edict_t *sel_unit(uint32_t owner, bool structure) {
     return ent;
 }
 
-/* Both directions: OWW reads shared control from the viewer's row, retail from the owner's (a follow-up). */
+/* Both directions, so each player commands the other's units; t_shared_control_direction.c covers a one-way grant. */
 static void sel_share_control(uint32_t a, uint32_t b) {
     G_SetPlayerAlliance(&game.clients[a].ps, &game.clients[b].ps, ALLIANCE_SHARED_CONTROL, true);
     G_SetPlayerAlliance(&game.clients[b].ps, &game.clients[a].ps, ALLIANCE_SHARED_CONTROL, true);

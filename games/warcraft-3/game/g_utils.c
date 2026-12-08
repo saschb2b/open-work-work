@@ -834,22 +834,23 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
     else level.alliances[p1->number][p2->number] &= ~flag;
 
     /* Warcraft alliance state is directional: SetPlayerAlliance(source, other, ...)
-     * changes only source -> other. Consumers such as fog and shared command
-     * authority already read the matrix in that direction. */
+     * changes only source -> other. Passive is read as the source treating the
+     * other as an ally, so it changes what the source may command and see; shared
+     * control is the source handing its units to the other (G_UnitCanControl), so
+     * it changes the other player's. Only the source was rebuilt here while
+     * control was read the other way round. */
     if ((type == ALLIANCE_PASSIVE || type == ALLIANCE_SHARED_CONTROL ||
          type == ALLIANCE_SHARED_ADVANCED_CONTROL) &&
         before != level.alliances[p1->number][p2->number]) {
-        gameClient_t *viewer = G_GetPlayerClientByNumber(p1->number);
-        /* Advanced sharing controls automatic Team Resources eligibility. */
-        FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS))
-            if (game.clients[i].ps.number == p1->number)
-                level.multiboard_dirty_clients |= 1u << i;
+        uint32_t const viewer = type == ALLIANCE_PASSIVE ? p1->number : p2->number;
         G_InvalidateAllUnitShortcuts();
-        /* The source player may already be selecting the target's producer.
-         * Rebuild that command card on both grants and revocations, including
-         * advanced-only changes that do not alter basic selection authority. */
-        if (viewer && viewer->ps.number == p1->number)
-            G_InvalidateCommands(viewer);
+        /* The viewer may already be selecting the owner's producer: rebuild its card
+         * and Team Resources on grants and revocations, advanced-only changes included. */
+        FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
+            if (game.clients[i].ps.number != viewer) continue;
+            level.multiboard_dirty_clients |= 1u << i;
+            G_InvalidateCommands(game.clients + i);
+        }
     }
 }
 

@@ -138,8 +138,8 @@ and the runtime vital cache is discarded and rebuilt after loading.
 passive-only, control-without-passive, basic shared control, advanced shared
 control, and revoked-control recipients. It checks both cached-roster sends and
 `globals.CanSeeEntity`: granting HUD vitals must leave hidden world entities
-excluded. Authorization follows the existing directional
-`level.alliances[viewer][owner]` selection/control contract.
+excluded. Authorization follows `G_UnitCanControl`: passive from the viewer's
+side, shared control from the owner's grant (`level.alliances[owner][viewer]`).
 
 `hud_shortcuts.c` emits *both* passive `FT_SIMPLESTATUSBAR` frames for each Hero. Art uses the multiselect status panel's `SimpleHpBarConsole` and `SimpleManaBarConsole`. Health fill uses the shared continuous red-to-yellow-to-green life gradient, whereas mana remains cyan. The client hides mana bars for Heroes without a mana pool, including when max mana changes to zero, without resending the layout. Portrait commands retain selection, tooltips, skill-point badges, and damage alerts. The native-frame geometry uses inline normalized UI coordinates and stays entirely in the WC3 game module.
 

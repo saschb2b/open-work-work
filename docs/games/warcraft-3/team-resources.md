@@ -3,11 +3,15 @@
 ## Contract
 
 Warcraft III has directional passive alliances, basic shared control, and advanced
-shared control. The viewer is the first index of `level.alliances[viewer][owner]`.
+shared control. Passive is the viewer's own setting, `level.alliances[viewer][owner]`;
+shared control is the owner's grant to the viewer, `level.alliances[owner][viewer]`
+(`SetPlayerAlliance(owner, viewer, ...)`, as 1.29.2 reads it; see
+[Unit Selection And Control](selection-and-control.md)).
 `G_UnitCanControl` allows ordinary orders when the viewer treats the unit owner
-as a passive ally and either control flag is set. `G_UnitCanSpendResources`
-requires advanced control for an allied unit, while the owning player can always
-use their own active unit. Neither helper transfers resource ownership.
+as a passive ally and the owner grants either control flag. `G_UnitCanSpendResources`
+and `G_CanViewTeamResources` require the owner's advanced grant for an allied unit,
+while the owning player can always use their own active unit. Neither helper
+transfers resource ownership.
 
 A controller of another player's Barracks must spend the *owner's* gold and lumber,
 not the controller's. Resource costs are charged by the producer/research/revival
@@ -24,7 +28,7 @@ must not convert a hostile player into a friendly controllable army.
 | Worker construction placement menu and click | `s_build.c` advanced gate |
 | Production queue cancellation and cancel command | `G_UnitCanSpendResources` |
 | Production command-card display | `Get_Commands_f` disables spending buttons, including the Build submenu entry, without advanced sharing; `UI_WriteBuildQueue` offers queue cancel hit targets only to viewers who may cancel |
-| Alliance changes | `G_SetPlayerAlliance` invalidates shortcuts and source player's command card |
+| Alliance changes | `G_SetPlayerAlliance` invalidates shortcuts and the affected viewer's command card and Team Resources panel: the source's for a passive change, the other player's for a control grant |
 
 The permission checks apply to *player-initiated* orders; internal AI, map script
 and simulation calls such as `SP_TrainUnit` deliberately do not require a local

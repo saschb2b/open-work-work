@@ -7,8 +7,10 @@ the 12/24 limit is in [Selection Limit](selection-limit.md).
 
 ## The rules
 
-"Controllable" means the player owns the unit, or its owner shares control with the player. "Main unit" is the
-focused unit of the current selection. A unit and a structure are different kinds.
+"Controllable" means the player owns the unit, or its owner shares control with the player: the owner called
+`SetPlayerAlliance(owner, player, ALLIANCE_SHARED_CONTROL, true)` (or checked Share Units for that player in the
+Allies dialog). The player's own grant to the owner does not count. "Main unit" is the focused unit of the current
+selection. A unit and a structure are different kinds.
 
 | The player | Retail 1.29.2 selects |
 |---|---|
@@ -30,7 +32,9 @@ own. A box that hits only one unit is a click.
 
 Blizzard's early team-play page said a box over the player's and an ally's units selects only the player's, and
 holding Alt selects both. 1.29.2 has no Alt test in this path: shared-control units join after the player's own.
-Footmen Frenzy grants no shared control, so a box over allies there selects one of them to inspect.
+Footmen Frenzy's script grants alliance and vision only, so a box over allies there selects one of them to inspect,
+until an ally ticks Share Units for the player in the Allies dialog (`hud_allies.c`, which calls
+`G_SetPlayerAlliance(ally, player, ...)`).
 
 ## How the client asks
 
@@ -74,8 +78,9 @@ selected both.
   the base of a group) and anchors on the first candidate then.
 - Without Shift, 0x5fa130 has two more cases for units whose unit flag word (+0x20) carries 0x4000; that flag is not
   identified yet.
-- Retail asks whether the unit's owner shares control with the viewer. `G_UnitCanControl` reads the viewer's row of
-  the alliance table (`level.alliances[viewer][owner]`), so a one-sided grant works the wrong way round.
+- 0x47f9f0 reads the owner's shared-control bit alone, and the box filter calls it with no other alliance test.
+  `G_UnitCanControl` also asks that the viewer treat the owner as a passive ally, and takes the advanced-control bit
+  without the basic one. Whether retail's other callers add either test is not checked yet.
 
 ## Tests
 
@@ -83,9 +88,12 @@ selected both.
 enemy and neutral passive units: boxes, clicks, Shift-clicks and Shift-boxes.
 `games/warcraft-3/game/tests/t_selection_box_structures.c` covers boxes of structures against a recall of mixed
 buildings. `client_input.marquee_submits_*` and `client_input.shift_marquee_*` check the commands a drag and a
-Shift-drag send.
+Shift-drag send. `t_shared_control_direction.c` grants shared control one way only and checks that the grantee
+commands, box-selects, sees green and (with advanced control) spends and sees Team Resources, and that the granting
+owner gets none of that over the grantee's units.
 
 ```bash
 tools/oww.py test wc3-engine 'wc3_selection_*'
 tools/oww.py test wc3-engine 'wc3_selection_*' --roc
+tools/oww.py test wc3-engine 'wc3_shared_control_direction.*'
 ```

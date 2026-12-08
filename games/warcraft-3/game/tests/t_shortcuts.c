@@ -556,11 +556,12 @@ TEST(wc3_shortcuts, controlled_hero_vitals_are_delta_sent_without_vision_and_fol
     int (*old_image)(cstring_t) = game_test_media.ImageIndex;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
     UnitProfile_t profile = { .art = "TestUI\\Textures\\solid_white.blp" };
-    uint32_t saved_alliance;
+    uint32_t saved_alliance, saved_grant;
 
     reset_entities(); setup_test_world();
     saved_alliance = level.alliances[0][1];
-    level.alliances[0][1] = 0;
+    saved_grant = level.alliances[1][0];
+    level.alliances[0][1] = level.alliances[1][0] = 0;
     client->ps.number = 0;
     game.clients[1].ps.number = 1;
     client->connected = true;
@@ -574,8 +575,8 @@ TEST(wc3_shortcuts, controlled_hero_vitals_are_delta_sent_without_vision_and_fol
     hero->mana.max_value = 100.0f;
     hero->mana.value = 0.0f;
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_SHARED_CONTROL, true);
-    T_ASSERT(!G_GetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_SHARED_VISION));
+    G_SetPlayerAlliance(&game.clients[1].ps, &game.clients[0].ps, ALLIANCE_SHARED_CONTROL, true);
+    T_ASSERT(!G_GetPlayerAlliance(&game.clients[1].ps, &game.clients[0].ps, ALLIANCE_SHARED_VISION));
     T_ASSERT(G_UnitShowsHeroShortcut(client, hero));
 
     gi.Write = shortcut_test_write; gi.unicast = shortcut_test_unicast;
@@ -630,7 +631,7 @@ TEST(wc3_shortcuts, controlled_hero_vitals_are_delta_sent_without_vision_and_fol
      * roster rather than continuing to stream that ally's health. */
     hero->spawn_time--;
     client->shortcuts.dirty = false;
-    level.alliances[0][1] &= ~(1u << ALLIANCE_SHARED_CONTROL);
+    level.alliances[1][0] &= ~(1u << ALLIANCE_SHARED_CONTROL);
     G_SendUnitShortcutVitals(clent, false);
     T_ASSERT(client->shortcuts.dirty);
     T_EQ(shortcut_wire_packets, 6);
@@ -639,6 +640,7 @@ TEST(wc3_shortcuts, controlled_hero_vitals_are_delta_sent_without_vision_and_fol
     T_EQ(shortcut_wire[33], 0);
 
     level.alliances[0][1] = saved_alliance;
+    level.alliances[1][0] = saved_grant;
     G_SetClientConnected(clent, false);
     T_ASSERT(client->shortcuts.vitals == NULL);
     T_EQ(client->shortcuts.vital_count, 0);
@@ -661,7 +663,7 @@ TEST(wc3_shortcuts, vital_authorization_matrix_preserves_world_fog) {
     };
 
     reset_entities(); setup_test_world();
-    uint32_t const saved = level.alliances[0][1];
+    uint32_t const saved = level.alliances[0][1], saved_grant = level.alliances[1][0];
     client->ps.number = 0;
     client->connected = true;
     g_edicts[0].client = client;
@@ -672,7 +674,9 @@ TEST(wc3_shortcuts, vital_authorization_matrix_preserves_world_fog) {
     gi.Write = shortcut_vital_write;
     gi.unicast = shortcut_vital_unicast;
     FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
-        level.alliances[0][1] = cases[i].flags;
+        /* Passive is viewer 0's own setting; the control bits are owner 1's grant to 0. */
+        level.alliances[0][1] = cases[i].flags & passive;
+        level.alliances[1][0] = cases[i].flags & ~passive;
         G_FowUpdate();
         T_EQ(G_UnitShowsHeroShortcut(client, hero), cases[i].allowed);
         T_ASSERT(!globals.CanSeeEntity(0, hero));
@@ -691,6 +695,7 @@ TEST(wc3_shortcuts, vital_authorization_matrix_preserves_world_fog) {
     }
     G_ClearUnitShortcutVitals(client);
     level.alliances[0][1] = saved;
+    level.alliances[1][0] = saved_grant;
     G_FowShutdown();
     G_SetClientConnected(g_edicts, false);
     gi.Write = old_write;

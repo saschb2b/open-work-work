@@ -427,9 +427,8 @@ TEST(wc3_food, income_text_uses_directional_advanced_control_only) {
         uint32_t number;
         bool connected;
         gameClient_t *entity_client;
-        uint16_t toward_owner;
+        uint16_t toward_owner, from_owner;
     } saved[4];
-    uint16_t const saved_reverse = level.alliances[0][3];
     void (*saved_write)(pfWriteType_t, void const *) = gi.Write;
     void (*saved_unicast)(edict_t *) = gi.unicast;
     void (*saved_multicast)(vec3_t const *, multicast_t) = gi.multicast;
@@ -440,20 +439,22 @@ TEST(wc3_food, income_text_uses_directional_advanced_control_only) {
         saved[i].connected = game.clients[i].connected;
         saved[i].entity_client = g_edicts[i].client;
         saved[i].toward_owner = level.alliances[i][0];
+        saved[i].from_owner = level.alliances[0][i];
         game.clients[i].ps.number = i;
         game.clients[i].connected = true;
         g_edicts[i].client = &game.clients[i];
-        level.alliances[i][0] = 0;
+        level.alliances[i][0] = level.alliances[0][i] = 0;
     }
-    level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
-    level.alliances[2][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_CONTROL) |
+    /* Each viewer allies owner 0; what 0 shares with it is 0's own row. */
+    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[2][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][2] = (1u << ALLIANCE_SHARED_CONTROL) |
                              (1u << ALLIANCE_SHARED_VISION);
-    /* Advanced grant in the wrong direction does not authorise player 3. */
-    level.alliances[0][3] = (1u << ALLIANCE_PASSIVE) |
+    /* Advanced grant in the wrong direction (3 shares with the owner) does not authorise player 3. */
+    level.alliances[3][0] = (1u << ALLIANCE_PASSIVE) |
                              (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
-    level.alliances[3][0] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[0][3] = 1u << ALLIANCE_PASSIVE;
     source->s.player = 3; /* Source ownership is deliberately unrelated. */
     owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 100;
     owner->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
@@ -515,8 +516,8 @@ TEST(wc3_food, income_text_uses_directional_advanced_control_only) {
         game.clients[i].connected = saved[i].connected;
         g_edicts[i].client = saved[i].entity_client;
         level.alliances[i][0] = saved[i].toward_owner;
+        level.alliances[0][i] = saved[i].from_owner;
     }
-    level.alliances[0][3] = saved_reverse;
 }
 
 /* Mirrors the server contract behind gi.Write: every field lands in one shared
