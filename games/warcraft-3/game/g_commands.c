@@ -894,15 +894,12 @@ CLIENTCOMMAND(Select) {
              * terrain placement is handled by Point and intentionally stays armed. */
             G_CancelBuildPlacement(clent);
         }
-        bool cleared = false;
-        bool hasunits = false;
         bool const same_type = argc >= 3 && !strcmp(argv[2], "sametype");
         edict_t *same_type_anchor = NULL;
         edict_t *voice = NULL;
         edict_t *old_selection[WC3_SELECTION_MAX] = { 0 };
-        uint32_t old_count = 0;
-        uint32_t selected_count = 0;
-        uint32_t const limit = G_SelectionLimit();
+        edict_t *cand[MAX_SELECTED_ENTITIES], *next[WC3_SELECTION_MAX];
+        uint32_t old_count = 0, ncand = 0, nnext;
 
         FOR_SELECTED_UNITS(client, selected) {
             if (old_count >= WC3_SELECTION_MAX) break;
@@ -914,40 +911,19 @@ CLIENTCOMMAND(Select) {
             same_type_anchor = &globals.edicts[anchor_number];
             if (!G_UnitCanBeSelected(client, same_type_anchor)) return;
         }
-        for (uint32_t i = 1; i < argc; i++) {
+        for (uint32_t i = 1; i < argc && ncand < MAX_SELECTED_ENTITIES; i++) {
             uint32_t number;
             if (!G_ParseEntityNumber(argv[i], &number)) continue;
             edict_t *e = &globals.edicts[number];
             if (same_type && e->class_id != same_type_anchor->class_id) continue;
-            if (G_UnitCanBeSelected(client, e) && G_UnitCanControl(client, e) &&
-                !G_UnitIsStructure(e)) {
-                hasunits = true;
-            }
+            if (G_UnitCanBeSelected(client, e)) cand[ncand++] = e;
         }
-        for (uint32_t i = 1; i < argc; i++) {
-            uint32_t number;
-            if (!G_ParseEntityNumber(argv[i], &number)) continue;
-            edict_t *e = &globals.edicts[number];
-            if (same_type && e->class_id != same_type_anchor->class_id) continue;
-            if (G_UnitCanBeSelected(client, e)) {
-                if (hasunits && (!G_UnitCanControl(client, e) || G_UnitIsStructure(e)))
-                    continue;
-                if (!cleared) {
-                    FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
-                    cleared = true;
-                }
-                if (G_IsEntitySelected(client, e)) {
-                    continue;
-                }
-                if (selected_count >= limit) {
-                    break;
-                }
-                G_SelectEntity(client, e);
-                selected_count++;
-                if (!voice) voice = e;
-            }
-        }
-        if (cleared) {
+        /* A click or box that hit nothing selectable leaves the selection alone. Otherwise retail's rules decide
+         * the new membership: before, a box over units the player does not control selected all of them. */
+        if (ncand) {
+            nnext = G_SelectRules(client, cand, ncand, G_CommandQueueRequested(argc, argv, 2), next);
+            FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
+            FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
             edict_t *ordered[1];
 
             /* Warsmash chooses the first unit after its priority/level/rawcode
@@ -967,10 +943,9 @@ CLIENTCOMMAND(Select) {
                  * Passive critter response rules remain a separate gap. */
                 G_PlayUISoundForPlayer(clent, "InterfaceClick");
             }
-            /* The client sends complete selection membership. Publish JASS
-             * selection events from the final authoritative delta instead of
-             * while the list is temporarily cleared/rebuilt, which would emit
-             * false deselect/select pairs for unchanged members. */
+            /* Publish JASS selection events from the final authoritative delta
+             * instead of while the list is temporarily cleared/rebuilt, which
+             * would emit false deselect/select pairs for unchanged members. */
             G_PublishSelectionDelta(client, old_selection, old_count);
             /* A click on a unit that was already selected selects it again on retail: X Hero Siege's "Double click
              * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing. */

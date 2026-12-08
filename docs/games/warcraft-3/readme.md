@@ -109,6 +109,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
+- [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
