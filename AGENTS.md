@@ -210,6 +210,8 @@ forward, never silence a warning with a flag.
 - When creating issues, assign appropriate labels (e.g. `enhancement`, `bug`, `renderer`, `ui`).
 - If a needed label doesn't exist, create it first with `gh label create`.
 - Keep issue titles at most 80 characters.
+- Track open work as GitHub issues, never in a `TODO.md` or another list file in the repository; a follow-up found
+  while working gets an issue (or goes into the PR description), not a line in a file.
 
 ## Owner decisions
 
