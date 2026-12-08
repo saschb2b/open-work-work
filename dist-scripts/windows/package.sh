@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Package a Windows build into the release's Windows files (docs/windows-build.md#release-files):
-#   Open-Work-Work-Setup.exe        the download: a per-user installer (installer.nsi)
-#   open-work-work-windows-x64.zip  what the game's own updater unpacks over a copy (docs/updates.md)
+#   Open-Work-Work-<version>-Setup.exe        the download: a per-user installer (installer.nsi)
+#   open-work-work-<version>-windows-x64.zip  what the game's own updater unpacks over a copy (docs/updates.md)
 # Run from the checkout after `make BUILD=release FFMPEG=1 build`, in MSYS2 MINGW64 with zip, unzip and NSIS:
 #   bash dist-scripts/windows/package.sh <version> <out dir>
+# The version names the files (tools/update_manifest.py names them the same). The installer's name has no "windows-x64":
+# launchers that pick a release's file by its system and processor (RecompLauncher) take the zip, never the installer.
 set -euo pipefail
 
 version=$1
@@ -36,7 +38,8 @@ mkdir -p "$tree/licenses"
 cp -r build/ffmpeg/licenses/. "$tree/licenses/"
 python3 "$here/../ffmpeg/check_license.py" "$tree"
 
-zip="$(cd "$out" && pwd)/open-work-work-windows-x64.zip"
+zip="$(cd "$out" && pwd)/open-work-work-$version-windows-x64.zip"
+setup="$out/Open-Work-Work-$version-Setup.exe"
 rm -f "$zip"
 (cd "$tree" && zip -qr "$zip" .)
 # The updater's rule for entries (UPD_SafeEntry, common/update_apply.c): under bin/ lib/ share/ licenses/, or a
@@ -52,5 +55,5 @@ nums=0.0.0.0
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && nums=$version.0
 # makensis works in the script's folder: every path it gets is absolute.
 makensis -V2 -WX -DVERSION="$version" -DVERSION_NUMS="$nums" -DSOURCE="$(cygpath -wa "$tree")" \
-    -DOUTFILE="$(cygpath -wa "$out/Open-Work-Work-Setup.exe")" "$(cygpath -wa "$here/installer.nsi")"
-ls -l "$zip" "$out/Open-Work-Work-Setup.exe"
+    -DOUTFILE="$(cygpath -wa "$setup")" "$(cygpath -wa "$here/installer.nsi")"
+ls -l "$zip" "$setup"

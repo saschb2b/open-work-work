@@ -1,4 +1,4 @@
-; installer.nsi - Open-Work-Work-Setup.exe, the Windows download (docs/windows-build.md#installer).
+; installer.nsi - Open-Work-Work-<version>-Setup.exe, the Windows download (docs/windows-build.md#installer).
 ;
 ; Installs for the current user without an administrator prompt into %LOCALAPPDATA%\Programs\Open Work Work, where the
 ; game's own updater can replace its files (docs/updates.md); adds Start menu and desktop shortcuts and an entry in

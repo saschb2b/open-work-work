@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Package a Linux build into the release's Linux files (docs/releasing.md#what-a-release-holds):
-#   Open-Work-Work-x86_64.AppImage      the download: one file that starts on any desktop and on the Steam Deck
-#   open-work-work-linux-x86_64.tar.gz  what copies unpacked from a tarball update from (docs/updates.md)
+#   Open-Work-Work-<version>-x86_64.AppImage      the download: one file that starts on any desktop and the Steam Deck
+#   open-work-work-<version>-linux-x86_64.tar.gz  what copies unpacked from a tarball update from (docs/updates.md)
 # Run from the checkout after `make BUILD=release FFMPEG=1 build`, with tools/ci/apt-packages.txt installed:
 #   bash dist-scripts/linux/package.sh <version> <out dir>
-# The version only names this run in its last line: the executable already carries it (OWW_VERSION).
+# The version names the files (tools/update_manifest.py names them the same); the executable already carries it
+# (OWW_VERSION).
 set -euo pipefail
 
 version=$1
 out=$2
 here=$(cd "$(dirname "$0")" && pwd)
+tarball="$out/open-work-work-$version-linux-x86_64.tar.gz"
+appimage="$out/Open-Work-Work-$version-x86_64.AppImage"
 # The AppImage runtime, the small program at the head of every AppImage that mounts the rest: a dated release of
 # AppImage/type2-runtime (no FUSE library needed on the host), pinned by its SHA-256.
 runtime_url=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
@@ -39,7 +42,7 @@ mkdir -p "$tree/licenses"
 cp -r build/ffmpeg/licenses/. "$tree/licenses/"
 python3 "$here/../ffmpeg/check_license.py" "$tree/lib"
 # The executable's ../lib and ../share stay as they are. ustar: the game's own updater unpacks it.
-tar --format=ustar --owner=0 --group=0 -czf "$out/open-work-work-linux-x86_64.tar.gz" -C "$tree" .
+tar --format=ustar --owner=0 --group=0 -czf "$tarball" -C "$tree" .
 
 # The AppImage: the same files plus SDL2, which a desktop may lack, the entry, the menu entry and the icon.
 cp -a "$tree" "$appdir"
@@ -55,7 +58,7 @@ cp recomplauncher.json "$appdir/"
 echo "$runtime_sha256  $runtime" | sha256sum -c --quiet
 rm -f build/package/AppDir.squashfs
 mksquashfs "$appdir" build/package/AppDir.squashfs -root-owned -noappend -comp zstd -quiet
-cat "$runtime" build/package/AppDir.squashfs > "$out/Open-Work-Work-x86_64.AppImage"
-chmod 755 "$out/Open-Work-Work-x86_64.AppImage"
+cat "$runtime" build/package/AppDir.squashfs > "$appimage"
+chmod 755 "$appimage"
 echo "package.sh: $version"
-ls -l "$out/open-work-work-linux-x86_64.tar.gz" "$out/Open-Work-Work-x86_64.AppImage"
+ls -l "$tarball" "$appimage"
