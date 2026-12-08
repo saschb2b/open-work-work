@@ -18,6 +18,7 @@ KNOWN_AS(jass_coroutine_frame, jassCoroutineframe_t);
 KNOWN_AS(jass_program, jassprogram_t);
 KNOWN_AS(jass_ref, jassref_t);
 KNOWN_AS(jass_missing, jassmissing_t);
+KNOWN_AS(jass_filterframe, jassfilterframe_t);
 
 struct jass_missing { jassmissing_t *next; char name[]; };
 
@@ -128,6 +129,19 @@ struct jass_program {
 #define MAX_JASS_STACK 256
 #define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
 
+/* A boolexpr running on its caller's state (jass_evaluateboolexpr, once per GroupEnum candidate) and what it puts back
+ * there: when the filter returns, and from jass_rterror when a runtime error unwinds past it. Lives on the
+ * evaluation's C stack; the root chains the live ones, innermost first. */
+struct jass_filterframe {
+    jassfilterframe_t *prev;
+    jass_t *state;
+    jmp_buf *boundary;        /* where an error raised inside it unwinds to; NULL when its own jass_call is that */
+    jassContext_t context;    /* the caller's */
+    jassVar_t *stack_pointer; /* the caller's frame */
+    uint32_t num_stack;
+    edict_t *unit;            /* currentunit */
+};
+
 struct jass_s {
     jassdict_t *globals;
     jassdict_t *global_hash[BZ_JASS_HASH_SIZE];
@@ -153,6 +167,7 @@ struct jass_s {
     jassFunc_t const *calling_function; /* innermost synchronous JASS call, for the same messages */
     jmp_buf sync_rterror_jmp;
     bool sync_rterror_jmp_set;
+    jassfilterframe_t *filters; /* root only: the boolexprs evaluating now, innermost first; never saved */
     uint32_t next_handle_id;
     /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */

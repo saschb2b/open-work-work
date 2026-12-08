@@ -798,18 +798,32 @@ cstring_t jass_missingname(jass_t *j, uint32_t index) {
     return item ? item->name : NULL;
 }
 
+/* Where a runtime error raised now unwinds to: the running thread's resume, else the outermost synchronous call;
+ * NULL outside both. */
+static jmp_buf *jass_errorboundary(jass_t *root) {
+    jasscoroutine_t *co = root->current_coroutine;
+    return co && co->rterror_jmp_set ? &co->rterror_jmp : root->sync_rterror_jmp_set ? &root->sync_rterror_jmp : NULL;
+}
+
+/* Put back what a boolexpr changed on its caller's state: the stack above the caller's frame (already empty unless an
+ * error skipped the pops), the context and the current unit. */
+static void jass_leavefilter(jassfilterframe_t const *f) {
+    jass_discard(f->state, f->state->num_stack - f->num_stack);
+    f->state->stack_pointer = f->stack_pointer, f->state->context = f->context, currentunit = f->unit;
+}
+
 void jass_rterror(jass_t *j, cstring_t message) {
     jass_t *root = jass_root(j);
+    jmp_buf *boundary;
     jass_setruntimeerror(root, message);
     root->calling_native = NULL, root->calling_function = NULL; /* the longjmp below skips the calls' own restore */
-
-    jasscoroutine_t *co = root->current_coroutine;
-    if (co && co->rterror_jmp_set) {
-        longjmp(co->rterror_jmp, 1);
-    }
-    if (root->sync_rterror_jmp_set) longjmp(root->sync_rterror_jmp, 1);
     /* No active coroutine boundary — abort process (parser-path fallback). */
-    abort();
+    if (!(boundary = jass_errorboundary(root))) abort();
+    /* It skips the boolexprs' own restore too: put their callers' states back, innermost first, so each state ends as
+     * the outermost of them found it. One whose own jass_call is the boundary restores itself after the catch. */
+    for (; root->filters && root->filters->boundary == boundary; root->filters = root->filters->prev)
+        jass_leavefilter(root->filters);
+    longjmp(*boundary, 1);
 }
 
 bool jass_rterror_pending(jass_t *j) {
@@ -1192,6 +1206,9 @@ void jass_runevents(jass_t *j) {
  * Trigger evaluation / execution
  * ========================================================================= */
 
+/* Trigger conditions, force filters and AI integer callbacks run in a scratch copy of the VM. Scratch VMs are heap
+ * allocated: the two 4096-slot hash tables and value stack make a full jass_t too large for the browser engine thread
+ * stack. Unit filters run on their caller's state instead (jass_evaluateboolexpr). */
 static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t const *params) {
     if (!params->trigger) {
         /* Retail treats a null trigger as a no-op; maps with optional systems rely on it. */
@@ -1238,14 +1255,8 @@ bool jass_evaluatetrigger(jass_t *j, trigger_t *trigger, edict_t *unit) {
     return jass_evaluatetriggercontext(j, &(jassTriggerContextParams_t){ .trigger = trigger, .unit = unit });
 }
 
-/* Scratch VMs are heap allocated: the two 4096-slot hash tables and value
- * stack make a full jass_t too large for the browser engine thread stack.
- * Allocate per evaluation so nested filters remain independent. */
-/* Evaluate a single boolexpr (a Condition()/Filter() code) against a candidate
- * unit, the way jass_evaluatetrigger evaluates a trigger condition: run the
- * function in a scratch state with the unit bound as the context/current unit
- * so GetFilterUnit()/GetEnumUnit() inside the filter resolve to it.  Returns
- * the filter's boolean result; a null filter passes (matches "no filter"). */
+/* An And/Or/Not boolexpr (jass_makeboolexpr): a native function object evaluating its operands for the candidate
+ * of the filter that runs it. */
 typedef struct {
     jassFunc_t func; /* first: the VM calls composites through this header */
     char op;
@@ -1280,24 +1291,27 @@ jassFunc_t const *jass_makeboolexpr(char op, jassFunc_t const *a, jassFunc_t con
     return &expr->func;
 }
 
+/* Evaluate a single boolexpr (a Condition()/Filter() code) against a candidate unit: every GroupEnum native calls
+ * this once per candidate. It runs on the caller's own state, as ForGroup runs its callback, with the unit bound as
+ * the filter unit and the current unit so GetFilterUnit() inside resolves to it; the frame puts the caller's context,
+ * stack and current unit back. Each call used to copy the whole VM (both 4096-bucket hash tables and the stack, about
+ * 80 KB) into a fresh allocation, which made the per-tick enumerations of eight computer players stutter. Returns the
+ * filter's boolean result; a null filter passes (matches "no filter"). */
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     if (!expr) return true;
-    jass_t *tmp_state = jass_alloc(sizeof(*tmp_state));
-    if (!tmp_state) return false;
-    memcpy(tmp_state, j, sizeof(*tmp_state));
-    memset(tmp_state->stack, 0, sizeof(tmp_state->stack));
-    tmp_state->num_stack = 0;
+    jass_t *root = jass_root(j);
+    jassfilterframe_t frame = { .prev = root->filters, .state = j, .boundary = jass_errorboundary(root),
+        .context = j->context, .stack_pointer = j->stack_pointer, .num_stack = j->num_stack, .unit = currentunit };
+    root->filters = &frame;
     /* A filter inside a trigger action still sees that trigger's unit from
      * GetTriggerUnit, so GetFilterUnit() != GetTriggerUnit() can exclude it. */
-    tmp_state->context.filter_unit = unit;
-    if (!tmp_state->context.unit) tmp_state->context.unit = unit;
-    jass_pushfunction(tmp_state, expr);
-    edict_t *previous_unit = currentunit;
+    j->context.filter_unit = unit;
+    if (!j->context.unit) j->context.unit = unit;
     currentunit = unit;
-    uint32_t result_count = jass_call(tmp_state, 0);
-    currentunit = previous_unit;
-    bool accepted = result_count == 1 && jass_popboolean(tmp_state);
-    jass_free(tmp_state);
+    jass_pushfunction(j, expr);
+    bool const accepted = jass_call(j, 0) == 1 && jass_popboolean(j);
+    jass_leavefilter(&frame);
+    root->filters = frame.prev;
     return accepted;
 }
 
