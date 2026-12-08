@@ -2,7 +2,9 @@
 
 ## Contract
 
-Rally is producer-owned metadata. A unit whose `UnitProfile.trains` is non-empty or whose normalized `Revive` field is non-zero exposes `CmdRally`. The producer stores one current target independently of its production queue; queue entries do not snapshot the rally destination.
+Rally is producer-owned metadata. A unit whose `UnitProfile.trains` is non-empty or whose normalized `Revive` field is non-zero exposes `CmdRally`, and so does a unit that lists the Rally ability `ARal` (Pocket Factory). The producer stores one current target independently of its production queue; queue entries do not snapshot the rally destination.
+
+1.29.2's own data shows that Rally comes from training and reviving, not from the ability list: `UnitAbilities.slk` gives the Barracks (`hbar`) and the Altar of Kings (`halt`) only `Abds`, no `ARal`, yet both have a rally point, while the Blacksmith (`hbla`, `Abds`, researches only) has none. Footmen Frenzy 9.0 AI relies on the revive half: its Barracks and their upgrades train nothing (`utra=''`, `uabi='Adts,ACnr,ACav'`) but are marked `urev=1`, and a right-click with one selected places the rally flag on retail. Before 2026-12-08 the game dropped that `urev` edit ([object data the game skips](custom-map-compatibility.md#object-data-the-game-skips)), so the Barracks had neither Revive Hero nor Rally.
 
 Zero-initialized `edict.rally.type == RALLY_TARGET_SELF` is the default state. It means the producer itself is the rally widget for the marker and JASS getters, without allocating a separate target object during spawn. When a unit finishes training with this untouched default, retail leaves the new unit without an order; Open Work Work does not Smart-interact with the producer. This matters for Peasants: a damaged Town Hall must not trigger Repair when Auto Repair is off.
 
@@ -53,6 +55,8 @@ The untouched self target remains visible as the default rally state but is not 
 The existing Smart resolver remains authoritative for what the produced unit does. Current supported downstream cases include point movement, worker Gold Mine harvesting, worker tree harvesting, resource return, worker repair, item pickup, destructable attack, and enemy attack. Rally does not contain special cases for those actions.
 
 Changing Rally while a unit is queued therefore affects that unit if the change occurs before completion. The queue contains no rally copy.
+
+Only training, Hero revival and the Pocket Factory's goblins (`s_pocket_factory.c`) call the handoff. A unit a script creates (`CreateUnit`, `unit_create`) gets no rally order, as on retail; maps that spawn their army from triggers read the rally themselves. Footmen Frenzy's "Units Move to Rally Point" is the common shape: on each unit entering the map it orders `attack` to `GetUnitRallyPoint` of its owner's town hall, once `GetUnitRallyUnit(hall) != hall` (see [Footmen Frenzy](custom-map-compatibility.md)).
 
 ## Target lifetime
 
@@ -105,6 +109,10 @@ Focused in-engine tests live in `games/warcraft-3/game/tests/t_rally.c` and cove
 - dead-unit and freed-edict invalidation;
 - point Smart handoff;
 - reading the latest Rally target at training completion.
+
+`games/warcraft-3/game/tests/t_map_rally_building.c` drives Footmen Frenzy 9.0's case end to end: the map's
+`war3map.w3u` edits of `hbar` (no Trains, no `ARal`, `urev=1`), a right-click through the `smartpoint` command, the
+flag, and the map's enter-region trigger sending a spawned footman to the flag; an untouched rally leaves it standing.
 
 Manual presentation validation should additionally check:
 
