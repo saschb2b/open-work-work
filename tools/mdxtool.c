@@ -1460,7 +1460,7 @@ int main(int argc, char **argv) {
     });
 
     fprintf(stderr, "mdxtool: renderer init\n");
-    re.Init(g_window_size.width, g_window_size.height);
+    re.Init(g_window_size.width, g_window_size.height, VID_WINDOWED);
     fprintf(stderr, "mdxtool: renderer ready\n");
 
     g_model_path = modelPath;

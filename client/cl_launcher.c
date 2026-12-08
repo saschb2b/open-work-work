@@ -101,6 +101,7 @@ static bool launcher_active;   /* the launcher loop runs: its commands answer */
 #define LN_START_SHOW 8000 // milliseconds; how long Play and the status line say the game or the editor is starting
 #define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
 #define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
+#define LN_WINDOW_H 720    // screen points; the window's least height: the page's own 720-pixel grid (SETUP_PX)
 
 /* ------------------------------------------------------------------------------------------------ choices */
 
@@ -740,25 +741,26 @@ static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
     }
 }
 
-/* The renderer up in a plain window, whatever the game's display settings say (borderless at the desktop's size by
- * default): the launcher and the editor are desktop programs. The settings are the game's and are put back at once. */
-void CL_InitRendererWindowed(void) {
-    static cstring_t const vars[] = { "vid_fullscreen", "vid_native" };
-    char saved[2][16];
-    for (int i = 0; i < 2; i++)
-        snprintf(saved[i], sizeof(saved[i]), "%s", Cvar_String(vars[i], "0")), Cvar_Set(vars[i], "0");
-    CL_InitRenderer();
-    for (int i = 0; i < 2; i++) Cvar_Set(vars[i], saved[i]);
+size2_t CL_LauncherWindowSize(size2_t area, bool fill) {
+    uint32_t h = MAX(LN_WINDOW_H, area.height / 2), w = h * 16 / 9;
+    if (fill) return area;
+    if (w * 10 > area.width * 9) w = area.width * 9 / 10, h = w * 9 / 16;
+    if (h * 10 > area.height * 9) h = area.height * 9 / 10, w = h * 16 / 9;
+    return (size2_t){ w, h };
 }
 
-/* The launcher's own window: windowed, 16:9 at three quarters of the desktop's height. */
+/* The launcher's own window: a plain one (VID_WINDOWED), whatever the game's display is (borderless at the desktop's
+ * size by default), sized for the screen's free area by CL_LauncherWindowSize. Before 2026-12-08 the resize applied
+ * the game's display, so with Borderless the launcher took the whole screen. */
 static void CL_LauncherWindow(void) {
-    SDL_DisplayMode desk;
-    CL_InitRendererWindowed();
-    if (SDL_GetDesktopDisplayMode(0, &desk)) return;
-    int h = desk.h * 3 / 4, w = h * 16 / 9;
-    if (w > desk.w * 9 / 10) w = desk.w * 9 / 10, h = w * 9 / 16;
-    re.SetWindowSize((uint32_t)w, (uint32_t)h);
+    SDL_Rect area;
+    CL_InitRenderer(VID_WINDOWED);
+    if (SDL_GetDisplayUsableBounds(0, &area)) {
+        fprintf(stderr, "CL_Launcher: the screen's size is unknown (%s): the window keeps vid_mode's\n", SDL_GetError());
+        return;
+    }
+    size2_t const size = CL_LauncherWindowSize((size2_t){ (uint32_t)area.w, (uint32_t)area.h }, CL_SetupGameMode());
+    re.SetWindowSize(size.width, size.height, VID_WINDOWED);
 }
 
 /* The window, the renderer, the controllers and the updater's look come up; then the install in use, or the chooser

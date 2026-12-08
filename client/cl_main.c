@@ -692,11 +692,17 @@ void CL_UIMenuCommand(cstring_t command) {
 
 static videoMode_t CL_VideoMode(void) { return *video_mode_get(Cvar_Integer("vid_mode", BZ_VIDEO_MODE_DEFAULT)); }
 
+/* The game's display (Options, Video, Display) as the renderer's window flags: the renderer reads no display cvar, so
+ * the launcher and the editor can ask for a plain window without touching the game's setting. */
+static uint32_t CL_VideoFlags(void) {
+    return (Cvar_Integer("vid_native", 0) ? VID_NATIVE : 0) | (Cvar_Integer("vid_fullscreen", 0) ? VID_FULLSCREEN : 0);
+}
+
 static void CL_VideoApply_f(void) {
     videoMode_t mode = CL_VideoMode();
 
     if (re.SetWindowSize) {
-        re.SetWindowSize(mode.width, mode.height);
+        re.SetWindowSize(mode.width, mode.height, CL_VideoFlags());
     }
     /* Mode changes resize the window without waiting for the SDL event to be polled. */
     CL_CanvasWindowChanged();
@@ -1481,9 +1487,10 @@ static void CL_RendererPlaySoundAt(cstring_t path, vec3_t const *origin, float v
     S_PlaySoundPacket(path, origin, origin != NULL, CHAN_AUTO, volume, 1.0f, 0.0f);
 }
 
-/* The renderer comes up once: by the launcher (cl_launcher.c) when it shows, otherwise here from CL_Init. */
+/* The renderer comes up once, in a window of vid_mode's size and the display flags given (videoFlag_t): the game's
+ * from CL_Init, VID_WINDOWED from the launcher (cl_launcher.c) and the editor (cl_editor.c). */
 static bool cl_renderer_ready;
-void CL_InitRenderer(void) {
+void CL_InitRenderer(uint32_t flags) {
     videoMode_t mode;
     if (cl_renderer_ready) return;
     re = R_GetAPI((refImport_t) {
@@ -1500,7 +1507,7 @@ void CL_InitRenderer(void) {
         .error = CON_printf,
     });
     mode = CL_VideoMode();
-    re.Init(mode.width, mode.height);
+    re.Init(mode.width, mode.height, flags);
     cl_renderer_ready = true;
 }
 
@@ -1517,7 +1524,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("vid_apply", CL_VideoApply_f);
     (void)mode;
-    CL_InitRenderer();
+    CL_InitRenderer(CL_VideoFlags()); /* the game's own display; the launcher is a process of its own */
     CL_CanvasInit();
     
     S_Init();

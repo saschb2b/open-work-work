@@ -90,9 +90,14 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 
 The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
-The launcher and the editor are desktop programs and come up in a plain window whatever it says
-(`CL_InitRendererWindowed`): the launcher 16:9 at three quarters of the desktop's height (`CL_LauncherWindow`), the
-editor maximised.
+The launcher and the editor are desktop programs and come up in a plain window whatever it says: they ask the
+renderer for `VID_WINDOWED` (`CL_InitRenderer`, `re.SetWindowSize`), which reads no display cvar of its own. The
+launcher is a window beside the others, not the screen (`CL_LauncherWindow`, `CL_LauncherWindowSize`): 1280 by 720,
+its page's own 720-pixel grid, centred on the first screen; half the screen's height where that is more (an unscaled
+4K screen), and within nine tenths of the screen's free area (less the taskbar) each way, so 1164 by 655 on a
+1366 by 768 laptop. Steam Deck Game Mode gives it the whole screen, since gamescope scales the one window it shows.
+The maximise button still fills the screen. The editor maximises its window. Until 2026-12-08 the launcher's resize
+applied the game's display, so with the default **Borderless** the launcher took the whole screen.
 
 Input: mouse (hover and click, the hand over a control, a tooltip naming the square beside Play); keyboard (arrows,
 Tab, Enter or Space; Escape backs out of a dialog and leaves the page as it is); controller (D-pad, A select, Start
@@ -234,15 +239,17 @@ renderer is a stand-in that records each frame's texts and where they were drawn
 (`test_wc3data_install`) and `update.json` comes from a local feed (`OWW_UPDATE_FEED`). A test waits for the chooser
 by either title, since its search also looks at the machine's own folders. Dropped folders are handed to
 `CL_LauncherEvent` directly: sdl2-compat (SDL2 2.32.50 and later on SDL3, MSYS2's SDL2) crashed in `SDL_PollEvent`
-on an `SDL_DROPFILE` that `SDL_PushEvent` queued. The same suite covers the detector (`wc3data.*`: letter case,
+on an `SDL_DROPFILE` that `SDL_PushEvent` queued. `launcher.window_is_plain_whatever_the_game_display` brings up
+SDL's dummy video driver (one 1024 by 768 screen), so the launcher's resize goes through its real path with the
+game's Borderless set; `launcher.window_size_suits_the_screen` checks the size rule on screens from a laptop's to an
+unscaled 4K one. The same suite covers the detector (`wc3data.*`: letter case,
 versions, Reforged, empty folders, damaged and incomplete archives, half-present The Frozen Throne).
 
 To see it, give each run its own user folder, so the player's real config isn't touched, and drive it through
 `com_cmdfile`:
 
 ```bash
-XDG_DATA_HOME=/tmp/oww-launcher build/bin/openwarcraft3 +set vid_native 0 +set vid_fullscreen 0 \
-  +set com_cmdfile /tmp/oww-launcher/cmd
+XDG_DATA_HOME=/tmp/oww-launcher build/bin/openwarcraft3 +set com_cmdfile /tmp/oww-launcher/cmd
 echo screenshot > /tmp/oww-launcher/cmd                                 # capture the page (or the chooser)
 echo 'launcher_pick /path/to/Warcraft III' > /tmp/oww-launcher/cmd      # as if chosen or dropped
 echo 'launcher_button y' > /tmp/oww-launcher/cmd                        # a controller button: a b x y start up down left right

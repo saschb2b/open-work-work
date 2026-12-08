@@ -276,6 +276,15 @@ typedef struct {
     bool hover; /* A live, selectable world target is under the pointer. */
 } drawCursor_t;
 
+/* How the window sits on the screen (refExport_t.Init, SetWindowSize). The client says it: the game's display from
+ * vid_native and vid_fullscreen (Options, Video, Display; client/cl_main.c), VID_WINDOWED for the launcher and the
+ * editor, which are desktop programs whatever the game's display is. A hidden window (vid_hidden) is always plain. */
+typedef enum {
+    VID_WINDOWED = 0,        /* a plain window of the size asked */
+    VID_NATIVE = 1 << 0,     /* the desktop's own size; the size asked only when the desktop's cannot be read */
+    VID_FULLSCREEN = 1 << 1, /* fullscreen: borderless at the desktop's size with VID_NATIVE, else that display mode */
+} videoFlag_t;
+
 /* The window's state, as the editor (maximised on start) and the launcher's own window controls set it
  * (refExport_t.SetWindowState, GetWindowState). */
 typedef enum { WINDOW_NORMAL, WINDOW_MAXIMIZED, WINDOW_MINIMIZED } windowState_t;
@@ -299,7 +308,7 @@ typedef struct {
 } mapFilePart_t;
 
 typedef struct {
-    void (*Init)(uint32_t width, uint32_t height);
+    void (*Init)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     void (*Shutdown)(void);
     void (*RegisterMap)(cstring_t mapFileName);
     void (*SetAssetScope)(cstring_t scope);
@@ -314,7 +323,7 @@ typedef struct {
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */
     void (*SetUIScene)(rect_t const *scene);
     uint32_t (*GetDrawCalls)(void);
-    void (*SetWindowSize)(uint32_t width, uint32_t height);
+    void (*SetWindowSize)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     /* Minimise, maximise (out of fullscreen first) or restore the window; a hidden window (vid_hidden) keeps its
      * size and state, so scripted shots stay the size they ask for. */
     void (*SetWindowState)(windowState_t state);
