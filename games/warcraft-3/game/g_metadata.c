@@ -1488,7 +1488,8 @@ static Doodads_t const *FindMapDoodadOverride(uint32_t id) {
     return NULL;
 }
 
-static bool UnitModificationString(unitModification_t const *mod) {
+/* A modification the map reader keeps as text (common/world.c CM_ReadObjectModification): a string or a list. */
+bool UnitModificationString(unitModification_t const *mod) {
     switch (mod->type) {
     case mod_string:
     case mod_unitList:
@@ -2121,6 +2122,7 @@ void G_SetMapAbilityOverrides(mapInfo_t const *mapinfo) {
 
     FreeMapAbilityOverrides();
     ability_data_generation++;
+    G_SetMapAbilityTexts(mapinfo);
     if (!mapinfo) return;
 
     capacity = mapinfo->num_originalAbilities + mapinfo->num_userCreatedAbilities;
@@ -2919,6 +2921,7 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
 
     if ((value = G_MapItemText(category, field))) return value;
     if ((value = G_MapUpgradeText(category, field))) return value;
+    if ((value = G_MapAbilityText(category, field))) return value;
     if ((value = MapBuffText(category, field, &buff_parent))) return value;
     if (buff_parent) {
         char parent[5] = { 0 };

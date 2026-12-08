@@ -4,13 +4,14 @@
  * them. CM reads the file into mapInfo_t (originalUpgrades, userCreatedUpgrades) and owns the records while the map is
  * loaded; here each gets a stable UpgradeData_t row, its base's with the map's numbers on it, which G_UpgradeData
  * returns before the table's, and its profile texts (Name, Tip, Art ... one value per level), which FindConfigValue
- * returns before the profile files'. A field the map leaves alone is the base's.
+ * returns before the profile files'. A field the map leaves alone is the base's. The list and position composers
+ * (G_MapLevelList, G_MapPosText) serve the map's abilities too (g_ability_map.c).
  */
 #include "g_local.h"
 #include "g_unitrow.h"
 
-#define UPGRADE_LIST_MAX 8192 // bytes; one text's levels as a comma list: UpgradeMetaData's 100 levels of an icon
-                              // path of about 70 bytes; a longer list is cut (logged)
+#define MAP_LIST_MAX 8192     // bytes; one text's levels as a comma list: UpgradeMetaData's 100 levels of an icon
+                              // path of about 70 bytes; a longer list is cut (logged); abilities' lists too
 #define UPGRADE_POS_MAX 24    // bytes; "x,y" of two integers
 #define UPGRADE_LIST_KEYS 6   // upgrade_texts rows that are lists: each keeps its composed text
 #define G(a, b, c, d) MAKEFOURCC(a, b, c, d)
@@ -100,10 +101,11 @@ UpgradeData_t const *G_MapUpgradeData(uint32_t id) {
     return u ? &u->row : NULL;
 }
 
-static unitModification_t const *UpgradeMod(unitData_t const *record, uint32_t id, uint32_t lvl) {
+/* A record's modification of one field at one level, at any level for lvl -1; upgrades and abilities alike. */
+unitModification_t const *G_MapObjectMod(unitData_t const *record, uint32_t id, int32_t lvl) {
     FOR_LOOP(i, record->numbeOfModifications) {
         unitModification_t const *m = &record->modifications[i];
-        if (m->modID == id && m->level == lvl && m->data) return m;
+        if (m->modID == id && (lvl < 0 || m->level == (uint32_t)lvl) && m->data) return m;
     }
     return NULL;
 }
@@ -197,7 +199,7 @@ static cstring_t UpgradeBaseText(mapUpgrade_t const *u, cstring_t key) {
 
 /* The nth element (1 on) of a comma list, the last when it has fewer, without the quotes around it; a comma inside
  * quotes is the element's own, as in Ubertip="Improves ..., ...","Further improves ...". */
-static void UpgradeListItem(cstring_t list, uint32_t n, char *out, size_t size) {
+static void MapListItem(cstring_t list, uint32_t n, char *out, size_t size) {
     cstring_t v = list, end;
     for (;; v = end + 1) {
         bool quoted = false;
@@ -209,48 +211,61 @@ static void UpgradeListItem(cstring_t list, uint32_t n, char *out, size_t size) 
     snprintf(out, size, "%.*s", (int)len, v);
 }
 
-/* A list key's value for the upgrade's levels: each level's own modification (a war3map.wts reference as its text),
- * else the base's element of that level; an element with a comma in quotes. NULL when the map sets no level. */
-static cstring_t UpgradeList(mapUpgrade_t *u, uint32_t t) {
-    upgradeText_t const *text = &upgrade_texts[t];
-    char list[UPGRADE_LIST_MAX], item[UPGRADE_LIST_MAX];
-    cstring_t base;
+/* A list key's value over an object's levels: each level's own modification (a war3map.wts reference as its text),
+ * else the base's element of that level; an element with a comma in quotes. Composed into *cache, kept until the map
+ * goes; the caller has checked the map sets a level. */
+cstring_t G_MapLevelList(mapText_t const *text, char **cache) {
+    char list[MAP_LIST_MAX], item[MAP_LIST_MAX];
     size_t at = 0;
-    bool any = false;
-    if (u->lists[t]) return u->lists[t];
-    FOR_LOOP(i, u->record->numbeOfModifications) any |= u->record->modifications[i].modID == text->mod;
-    if (!any) return NULL;
-    base = UpgradeBaseText(u, text->key);
-    for (int32_t lvl = 1; lvl <= MAX(1, u->row.maxLevel); lvl++) {
-        unitModification_t const *mod = UpgradeMod(u->record, text->mod, (uint32_t)lvl);
+    for (uint32_t lvl = 1; lvl <= MAX(1, text->levels); lvl++) {
+        unitModification_t const *mod = G_MapObjectMod(text->record, text->mod[0], (int32_t)lvl);
         if (mod && mod->type == mod_string) snprintf(item, sizeof(item), "%s", G_LevelString((cstring_t)mod->data));
-        else UpgradeListItem(base ? base : "", (uint32_t)lvl, item, sizeof(item));
+        else MapListItem(text->base ? text->base : "", lvl, item, sizeof(item));
         cstring_t const quote = strchr(item, ',') ? "\"" : "";
         int const wrote = snprintf(list + at, sizeof(list) - at, "%s%s%s%s", at ? "," : "", quote, item, quote);
         if (wrote < 0 || (size_t)wrote >= sizeof(list) - at) {
-            fprintf(stderr, "G_MapUpgradeText: %.4s's %s is cut at level %d of %d\n", (char const *)&u->row.id,
-                    text->key, (int)lvl, (int)u->row.maxLevel);
+            fprintf(stderr, "G_MapLevelList: %.4s's %s is cut at level %u of %u\n", (char const *)&text->id, text->key, (unsigned)lvl, (unsigned)text->levels);
             list[at] = '\0';
             break;
         }
         at += (size_t)wrote;
     }
-    if (!(u->lists[t] = strdup(list)))
-        fprintf(stderr, "G_MapUpgradeText: out of memory for %.4s's %s\n", (char const *)&u->row.id, text->key);
-    return u->lists[t];
+    if (!(*cache = strdup(list)))
+        fprintf(stderr, "G_MapLevelList: out of memory for %.4s's %s\n", (char const *)&text->id, text->key);
+    return *cache;
 }
 
-/* Buttonpos as "x,y": the map's gbpx and gbpy, the one it leaves alone from the base. NULL when it sets neither. */
-static cstring_t UpgradePos(mapUpgrade_t *u) {
-    unitModification_t const *mods[2] = { UpgradeMod(u->record, upgrade_pos_mods[0], 0),
-                                          UpgradeMod(u->record, upgrade_pos_mods[1], 0) };
+/* A list key's value for the upgrade's levels. NULL when the map sets no level. */
+static cstring_t UpgradeList(mapUpgrade_t *u, uint32_t t) {
+    upgradeText_t const *text = &upgrade_texts[t];
+    if (u->lists[t]) return u->lists[t];
+    if (!G_MapObjectMod(u->record, text->mod, -1)) return NULL;
+    mapText_t const list = { .record = u->record, .id = u->row.id, .mod = { text->mod },
+                             .levels = (uint32_t)MAX(1, u->row.maxLevel), .key = text->key,
+                             .base = UpgradeBaseText(u, text->key) };
+    return G_MapLevelList(&list, &u->lists[t]);
+}
+
+/* "x,y" of two modifications at level 0 (Buttonpos: gbpx and gbpy, abpx and abpy), the one the map leaves alone from
+ * the base's "x,y". */
+void G_MapPosText(mapText_t const *text, char *out, size_t size) {
     int32_t pos[2] = { 0, 0 };
-    cstring_t base;
-    if (!mods[0] && !mods[1]) return NULL;
-    if ((base = UpgradeBaseText(u, upgrade_pos_key)) && sscanf(base, "%d,%d", &pos[0], &pos[1]) < 1)
-        fprintf(stderr, "G_MapUpgradeText: %.4s's base Buttonpos %s is not x,y\n", (char const *)&u->row.id, base);
-    FOR_LOOP(i, 2) if (mods[i] && mods[i]->type == mod_int) pos[i] = *(int32_t const *)mods[i]->data;
-    snprintf(u->pos, sizeof(u->pos), "%d,%d", (int)pos[0], (int)pos[1]);
+    if (text->base && sscanf(text->base, "%d,%d", &pos[0], &pos[1]) < 1)
+        fprintf(stderr, "G_MapPosText: %.4s's base %s %s is not x,y\n", (char const *)&text->id, text->key, text->base);
+    FOR_LOOP(i, 2) {
+        unitModification_t const *mod = G_MapObjectMod(text->record, text->mod[i], 0);
+        if (mod && mod->type == mod_int) pos[i] = *(int32_t const *)mod->data;
+    }
+    snprintf(out, size, "%d,%d", (int)pos[0], (int)pos[1]);
+}
+
+/* Buttonpos as "x,y". NULL when the map sets neither gbpx nor gbpy. */
+static cstring_t UpgradePos(mapUpgrade_t *u) {
+    if (!G_MapObjectMod(u->record, upgrade_pos_mods[0], 0) && !G_MapObjectMod(u->record, upgrade_pos_mods[1], 0))
+        return NULL;
+    mapText_t const pos = { .record = u->record, .id = u->row.id, .mod = { upgrade_pos_mods[0], upgrade_pos_mods[1] },
+                            .key = upgrade_pos_key, .base = UpgradeBaseText(u, upgrade_pos_key) };
+    G_MapPosText(&pos, u->pos, sizeof(u->pos));
     return u->pos;
 }
 
@@ -272,7 +287,7 @@ cstring_t G_MapUpgradeText(cstring_t category, cstring_t field) {
         if (text->list || strncmp(field, text->key, len)) continue;
         /* Requires is level 1's key, Requires1 level 2's: the number after the name is the level less one. */
         uint32_t const lvl = (uint32_t)strtoul(field + len, &end, 10) + 1;
-        unitModification_t const *mod = *end ? NULL : UpgradeMod(u->record, text->mod, lvl);
+        unitModification_t const *mod = *end ? NULL : G_MapObjectMod(u->record, text->mod, (int32_t)lvl);
         if (mod && mod->type == mod_string) value = (cstring_t)mod->data;
     }
     if (value || u->base == id) return value;

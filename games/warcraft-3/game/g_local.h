@@ -4289,6 +4289,20 @@ void G_SetMapUnitOverrides(mapInfo_t const *);
 void G_SetMapAbilityOverrides(mapInfo_t const *);
 void G_SetMapUpgradeOverrides(mapInfo_t const *);
 cstring_t G_MapUpgradeText(cstring_t category, cstring_t field);
+/* One profile key of a map's object (an upgrade's, an ability's) as g_upgrade_map.c composes it from war3map.w3q or
+ * w3a: the map's record, the object's id and the key (for the log), its modification (two for an "x,y"), its levels
+ * and the base's text of the key. */
+typedef struct {
+    unitData_t const *record;
+    uint32_t id, mod[2], levels;
+    cstring_t key, base;
+} mapText_t;
+bool UnitModificationString(unitModification_t const *mod);
+unitModification_t const *G_MapObjectMod(unitData_t const *record, uint32_t id, int32_t lvl);
+cstring_t G_MapLevelList(mapText_t const *text, char **cache);
+void G_MapPosText(mapText_t const *text, char *out, size_t size);
+void G_SetMapAbilityTexts(mapInfo_t const *);
+cstring_t G_MapAbilityText(cstring_t category, cstring_t field);
 bool G_IsReignOfChaosMap(mapInfo_t const *);
 uint32_t G_MapGameDataSet(mapInfo_t const *);
 void G_MapGameDataPrefix(wc3MapGameDataPrefixParams_t const *params);

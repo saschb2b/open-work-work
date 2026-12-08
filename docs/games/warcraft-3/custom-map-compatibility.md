@@ -178,9 +178,11 @@ maps:
   among them `dmas`/`dmis` (scale), `dvr1`/`dvg1`/`dvb1` (tint), `dptx` (pathing texture), `dwlk` (walkable) and
   `dshd` (shadow).
 - **Abilities (`war3map.w3a`).** `alev`, `arlv`, `alsk`, `apri`, `atar`, `amcs`, `acas`, `adur`, `ahdu`, `acdn`,
-  `aare`, `aran`, the `UnitID` fields and numeric `DataA`-`DataI` apply. Not applied: `abuf` (buffs), `aeff`
-  (effects), `aher`, `aite`, `arac`, `achd`, text `Data` fields (order strings, unit lists), and all 50 profile
-  fields: names, tooltips, icons, art, missile and lightning art, hotkeys, button positions and requirements.
+  `aare`, `aran`, the `UnitID` fields and numeric `DataA`-`DataI` apply. The 50 profile fields (AbilityMetaData's
+  `slk` Profile rows: names, tooltips, icons, art, missile and lightning art, attachment points, hotkeys, button
+  positions, requirements, orders, sounds) are read by `G_MapAbilityText` (`g_ability_map.c`), and a custom
+  ability's field the map leaves alone is its base's. Not applied: `abuf` (buffs), `aeff` (effects), `aher`,
+  `aite`, `arac`, `achd` and text `Data` fields (order strings, unit lists).
 - **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
   `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
   the editor-only `fnam`/`fnsf`.

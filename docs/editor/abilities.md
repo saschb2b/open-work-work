@@ -35,7 +35,12 @@ dialogs, edits and undo are the Object Editor's own code, and the per-level rows
   custom ability has its base's mechanics, `alev` levels, and at each level the map's Data fields (by data pointer),
   mana cost, cooldown and the like; a level the map leaves alone is its base's, and the base is the map's own
   changed standard ability when it changed one. A map's buffs are read there too (`war3map.w3h`, the custom buffs
-  with their base's fields).
+  with their base's fields). The ability's profile fields (name, tips, icons, hotkeys, button positions, art,
+  orders) are `G_MapAbilityText`'s (`games/warcraft-3/game/g_ability_map.c`), which `FindConfigValue` asks before the
+  profile files: a field the map sets is the map's (a `TRIGSTR_` through `war3map.wts`), a tip for each level makes
+  the key's comma list with the base's element at a level the map leaves alone, `abpx`/`abpy` make `Buttonpos`
+  "x,y", and any key of a custom ability the map leaves alone is its base's. Without it a custom ability had no icon
+  and its command button was left out (`wc3_ability_map.custom_ability_shows_the_maps_icon_and_texts_over_its_bases`).
 
 ```bash
 # A custom Holy Light of five levels on a copy of a map (never a map inside the install):
