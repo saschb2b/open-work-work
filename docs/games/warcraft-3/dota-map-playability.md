@@ -214,8 +214,9 @@ Each `HT_HANDLE` entry stores the JASS type string (`unit`, `item`, `player`,
 `G_LoadJassHandle`. Scalars persist by value. Nested types without a host
 domain (`location`, `lightning`, `image`, `ubersplat`, and other VM-owned
 payloads) log once to stderr and restore as null rather than writing a raw
-address. Stale/removed units become null, matching the group/unit handle
-rule. Save format version **31** introduced the registry `inuse` bits to the level
+address. An entry also records the edict's lifetime serial (`hashtableEntry_t.serial`): in a running game a removed
+unit's entry loads as the removed unit, never as what took its slot, and a save writes it as null, as it writes a
+variable holding it ([the contract](custom-map-script-contracts.md#jass)). Save format version **31** introduced the registry `inuse` bits to the level
 field stream plus a per-slot entry payload **after edicts**, so nested unit/item
 handles resolve against restored `inuse` bits (production `SV_Map` runs `main()`
 before `ReadGame`). See [Save/Load](save-load.md).

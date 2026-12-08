@@ -2352,7 +2352,9 @@ static bool WriteHashtableEntry(FILE *f, hashtableEntry_t const *e) {
     case HT_STRING: return SaveBytes(f, e->value.string, sizeof(e->value.string));
     case HT_HANDLE:
         if (!SaveBytes(f, e->handle_type, sizeof(e->handle_type))) return false;
-        if (e->value.handle && e->handle_type[0]) {
+        /* A removed unit's entry is null like a variable holding it: its slot's next occupant would have been written
+         * as the entry's id and handed to the entry after the load. */
+        if (e->value.handle && e->handle_type[0] && G_JassHandleSerial(e->value.handle) == e->serial) {
             uint32_t id = 0;
             if (G_SaveJassHandle(e->handle_type, e->value.handle, &id)) handle_id = (int)id;
             /* Stale or unsupported nested handles become null; keep the type string. */
@@ -2388,6 +2390,7 @@ static bool ReadHashtableEntry(FILE *f, hashtableEntry_t *e) {
             return true;
         }
         e->value.handle = G_LoadJassHandle(e->handle_type, (uint32_t)handle_id);
+        e->serial = G_JassHandleSerial(e->value.handle); /* the restored edict's lifetime, saved with it */
         return true;
     }
     default:

@@ -175,6 +175,10 @@ uint32_t  jass_pushboolean(jass_t *j, bool value);
 uint32_t  jass_pushstring(jass_t *j, cstring_t value);
 uint32_t  jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len);
 uint32_t  jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
+/* A host object's handle as it was at lifetime `serial` (jassHost_t.HandleSerial when the host stored it, as a
+ * hashtable entry does): once the object's storage holds another lifetime it names the removed object, like a
+ * handle held in a variable since then. jass_pushlighthandle is this with the object's current serial. */
+uint32_t  jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
 bool   jass_callcoroutinebyname(jass_t *j, cstring_t name);
