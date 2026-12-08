@@ -67,7 +67,8 @@ static bool upd_join(string_t out, cstring_t a, cstring_t b) {
 static bool upd_exists(cstring_t path) { struct stat st; return !stat(path, &st); }
 
 /* A release archive's entry as a path inside the install: '/' separated, no '.', '..', drive or absolute part,
- * under one of upd_dirs or a top-level .exe/.dll. False refuses the entry and with it the archive. */
+ * under one of upd_dirs, a top-level .exe/.dll, or the top-level recomplauncher.json RecompLauncher reads beside the
+ * program (docs/recomplauncher.md). False refuses the entry and with it the archive. */
 bool UPD_SafeEntry(cstring_t name, string_t out, size_t size) {
     char part[MAX_PATHLEN], first[MAX_PATHLEN] = "";
     size_t len = 0, n;
@@ -88,7 +89,8 @@ bool UPD_SafeEntry(cstring_t name, string_t out, size_t size) {
     }
     if (parts == 1) {
         n = strlen(first);
-        return n > 4 && (!strcasecmp(first + n - 4, ".exe") || !strcasecmp(first + n - 4, ".dll"));
+        return (n > 4 && (!strcasecmp(first + n - 4, ".exe") || !strcasecmp(first + n - 4, ".dll"))) ||
+               !strcmp(first, "recomplauncher.json");
     }
     FOR_LOOP(i, sizeof(upd_dirs) / sizeof(*upd_dirs))
         if (parts && !strcmp(first, upd_dirs[i])) return true;

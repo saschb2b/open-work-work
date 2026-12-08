@@ -92,6 +92,7 @@ cstring_t UPD_PlatformKey(cstring_t appimage);
 void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size);
 bool UPD_ParseNews(char const *json, size_t len, updNews_t *out);
 void UPD_NotesUrl(cstring_t tag, string_t out, size_t size);
+bool UPD_LauncherManaged(void);
 void UPD_Sha256Init(updSha256_t *s);
 void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size);
 void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]);

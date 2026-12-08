@@ -119,7 +119,8 @@ static void CL_UpdateCheckInstall(void) {
     struct stat st;
     string_t slash;
     upd.why_not[0] = '\0';
-    if (!stat("/.flatpak-info", &st) || getenv("FLATPAK_ID")) strlcpy(upd.why_not, "Flatpak updates it", sizeof(upd.why_not));
+    if (UPD_LauncherManaged()) strlcpy(upd.why_not, "RecompLauncher updates it", sizeof(upd.why_not));
+    else if (!stat("/.flatpak-info", &st) || getenv("FLATPAK_ID")) strlcpy(upd.why_not, "Flatpak updates it", sizeof(upd.why_not));
     else if (!FS_HomePath()[0]) strlcpy(upd.why_not, "it keeps its settings beside the game", sizeof(upd.why_not));
     else if (upd_launch.appimage[0]) {
         /* the new AppImage is downloaded beside the old one, to take its place with one rename */
@@ -296,6 +297,7 @@ static bool CL_UpdateStart(SDL_ThreadFunction fn, cstring_t name, void *data) {
 /* Why the start-up look is skipped, or NULL to look. A player's update_check skips only the hard limits. A dev build
  * looks only at a local feed: it has no version to compare, but the launcher shows the feed's news. */
 static cstring_t CL_UpdateSkipReason(bool asked) {
+    if (UPD_LauncherManaged()) return "a copy RecompLauncher keeps up to date"; /* not even a player's update_check */
     if (!upd.release && !upd.feed[0]) return "a dev build";
 #ifndef UPD_PLATFORM
     return "no release file for this platform";
@@ -456,8 +458,9 @@ void CL_UpdateStartup(string_t *argv) {
     upd_launch.argv = argv;
     CL_UpdateAppImage(upd_launch.appimage, sizeof(upd_launch.appimage));
     if (!CL_UpdateRoot(upd_launch.root, sizeof(upd_launch.root))) upd_launch.root[0] = '\0';
-    /* an AppImage stages nothing: its update already replaced the file this start runs from */
-    if (!UPD_ParseVersion(BZ_VERSION, &v) || !upd_launch.root[0] || upd_launch.appimage[0]) return;
+    /* an AppImage stages nothing: its update already replaced the file this start runs from. Under RecompLauncher a
+     * release staged before is left alone: the launcher owns the install's files. */
+    if (!UPD_ParseVersion(BZ_VERSION, &v) || !upd_launch.root[0] || upd_launch.appimage[0] || UPD_LauncherManaged()) return;
     if (CL_UpdatePath(old, upd_launch.root, UPD_DIR "/old")) UPD_RemoveTree(old); /* the last update's replaced files */
     switch (UPD_ApplyStaged(upd_launch.root, BZ_VERSION, err, sizeof(err))) {
     case UPD_APPLY_DONE:
