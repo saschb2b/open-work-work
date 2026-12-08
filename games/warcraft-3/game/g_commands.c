@@ -146,11 +146,16 @@ static bool G_TargetModeActive(gameClient_t *client) {
     return client && (client->menu.on_entity_selected || client->menu.on_location_selected);
 }
 
-static bool G_CommandQueueRequested(uint32_t argc, cstring_t argv[], uint32_t first_optional) {
+/* Whether an optional word ("queue", "box") follows the command's fixed arguments. */
+static bool G_CommandHasToken(uint32_t argc, cstring_t argv[], uint32_t first_optional, cstring_t token) {
     for (uint32_t i = first_optional; i < argc; i++) {
-        if (!strcmp(argv[i], "queue")) return true;
+        if (!strcmp(argv[i], token)) return true;
     }
     return false;
+}
+
+static bool G_CommandQueueRequested(uint32_t argc, cstring_t argv[], uint32_t first_optional) {
+    return G_CommandHasToken(argc, argv, first_optional, "queue");
 }
 
 static bool G_SelectionListContains(edict_t *const *selection, uint32_t count, edict_t const *ent) {
@@ -902,6 +907,8 @@ CLIENTCOMMAND(Select) {
             G_CancelBuildPlacement(clent);
         }
         bool const same_type = argc >= 3 && !strcmp(argv[2], "sametype");
+        /* The client's marquee ends in "box" (a control-group recall does not); G_SelectRules narrows structures. */
+        bool const box = G_CommandHasToken(argc, argv, 2, "box");
         edict_t *same_type_anchor = NULL;
         edict_t *voice = NULL;
         edict_t *old_selection[WC3_SELECTION_MAX] = { 0 };
@@ -928,7 +935,8 @@ CLIENTCOMMAND(Select) {
         /* A click or box that hit nothing selectable leaves the selection alone. Otherwise retail's rules decide
          * the new membership: before, a box over units the player does not control selected all of them. */
         if (ncand) {
-            nnext = G_SelectRules(client, cand, ncand, G_CommandQueueRequested(argc, argv, 2), next);
+            uint32_t const flags = (G_CommandQueueRequested(argc, argv, 2) ? SELECT_ADD : 0) | (box ? SELECT_BOX : 0);
+            nnext = G_SelectRules(client, cand, ncand, flags, next);
             FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
             FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
             edict_t *ordered[1];
@@ -955,10 +963,11 @@ CLIENTCOMMAND(Select) {
              * would emit false deselect/select pairs for unchanged members. */
             G_PublishSelectionDelta(client, old_selection, old_count);
             /* A click on a unit that was already selected selects it again on retail: X Hero Siege's "Double click
-             * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing. */
+             * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing; a
+             * drag over one unit is a click (0x5f9b40 hands one candidate to the click rule), "box" or not. */
             uint32_t number;
             edict_t *clicked = same_type ? same_type_anchor
-                : argc == 2 && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
+                : argc == 2u + box && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
             if (clicked && G_IsEntitySelected(client, clicked) &&
                 G_SelectionListContains(old_selection, old_count, clicked))
                 G_PublishSelectionEvent(client, clicked, true);

@@ -83,6 +83,7 @@ extern uint32_t test_fow_upload_calls;
 extern uint32_t test_cursor_draw_calls;
 extern uint32_t test_client_realtime, test_cursor_time;
 extern color32_t test_cursor_tint;
+extern drawCursor_t test_cursor_presented;
 extern char test_forwarded_command[128];
 extern uint32_t test_menu_return_requests;
 extern char test_console_message[MAX_CONSOLE_MESSAGE_LEN];
@@ -753,6 +754,39 @@ TEST(client_screen, cursor_tint_follows_wc3_hover_relationship) {
     T_EQ(test_cursor_tint.g, 255);
     T_EQ(test_cursor_tint.b, 255);
     T_EQ(test_cursor_tint.a, 255);
+    scr_initialized = false;
+}
+
+/* The game publishes no relation flag for a unit the viewer controls, its own or a shared-control ally's, and 1.29.2
+ * draws the select cursor green over both. The client used to make another player's unit yellow by its own owner
+ * check. */
+TEST(client_screen, cursor_is_green_over_a_shared_control_ally) {
+    test_client_stubs_init(); test_client_stubs_clear_cvars();
+    cls.state = ca_active; cls.key_dest = key_game; scr_initialized = true;
+    test_client_stubs_set_cvar("r_hud", "0");
+    test_client_stubs_set_cvar("scr_showfps", "0");
+    test_client_stubs_set_cvar("r_cursor", "1");
+    re.BeginFrame = capture_begin_frame; re.EndFrame = capture_end_frame;
+
+    cl.playerstate.number = 0;
+    cl.hover_entity = 7;
+    cl.ents[7].current = (entityState_t){
+        .model = 1, .name = 1, .player = 3, .flags = EF_HOVER_HEALTH, .stats = { [ENT_HEALTH] = 255 },
+    };
+    SCR_UpdateScreen(16);
+    T_EQ(test_cursor_tint.r, 0); T_EQ(test_cursor_tint.g, 255); T_EQ(test_cursor_tint.b, 0);
+    T_ASSERT(test_cursor_presented.friendly && !test_cursor_presented.hostile);
+
+    /* A passive ally without shared control carries EF_NEUTRAL: yellow, not friendly. */
+    cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_NEUTRAL;
+    SCR_UpdateScreen(16);
+    T_EQ(test_cursor_tint.r, 255); T_EQ(test_cursor_tint.g, 255); T_EQ(test_cursor_tint.b, 0);
+    T_ASSERT(!test_cursor_presented.friendly && !test_cursor_presented.hostile);
+
+    cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_HOSTILE;
+    SCR_UpdateScreen(16);
+    T_ASSERT(!test_cursor_presented.friendly && test_cursor_presented.hostile);
+    cl.hover_entity = 0;
     scr_initialized = false;
 }
 
@@ -5517,7 +5551,6 @@ TEST(net, loading_minimap_dispatches_static_map_after_delta_decode) {
     re.DrawMinimap = old_draw;
 }
 
-extern drawCursor_t test_cursor_presented;
 extern bool test_mouse_captured;
 TEST(client_screen, authored_cursor_assets_modal_restore_and_delta_clear) {
     uint8_t bytes[256];

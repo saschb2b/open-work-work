@@ -73,6 +73,7 @@ nav:
         - Sounds: https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md
   - Architecture:
     - Client: architecture/client.md
+    - Cursor Confinement: architecture/cursor-confinement.md
     - Server: architecture/server.md
     - Network: architecture/network.md
     - Runtime Modules and Cvars: architecture/runtime.md

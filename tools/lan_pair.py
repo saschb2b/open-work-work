@@ -44,7 +44,7 @@ import oww  # noqa: E402
 
 ROOT = oww.ROOT
 WINDOW = ["+set", "vid_mode", "4", "+set", "vid_native", "0", "+set", "vid_fullscreen", "0",
-          "+set", "com_maxfps", "30", "+set", "cl_camera_edge_scroll", "0"]
+          "+set", "com_maxfps", "30", "+set", "cl_camera_edge_scroll", "0", "+set", "cl_confine_cursor", "0"]
 
 
 def default_wine() -> str:

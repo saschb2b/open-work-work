@@ -643,15 +643,17 @@ here; they continue through ordinary relationship handling until their presentat
 passive-alliance and shared-control flags: passive allies without shared control are `EF_NEUTRAL`, enemies are `EF_HOSTILE`, and
 own/shared-control units carry neither relationship flag. Human02 runtime evidence identified `ngol` (Gold Mine) and `nshe` (Sheep) as
 owner 15 and neutral-hostile creeps as owner 12, the classic map's own slots for the engine's 27 and 24
-([player slots](reforged-maps.md#player-slots)), matching the authored player-slot semantics. The renderer maps those states to faint
-red, yellow, and green rings respectively, using the normal selection-circle size/texture choice and half-alpha hover presentation.
+([player slots](reforged-maps.md#player-slots)), matching the authored player-slot semantics. The renderer maps those states to the
+`[SelectionCircle]` red, yellow and green of `UI\MiscData.txt` with the hover ring's alpha at `0x80`, using the normal selection-circle
+size/texture choice ([relationship presentation](selection-and-control.md#relationship-presentation)).
 Selection remains a separate state and suppresses the hover preview while the full selected-unit circle is visible.
 
 Authoritative click/box selection, command authority, and fog/death deselection are documented separately in
 [selection-and-control.md](selection-and-control.md). Do not infer command rights from these hover relationship flags.
 
 The authored WC3 cursor reuses that recipient-relative hover state without changing cursor assets. `client/cl_scrn.c` submits red for
-`EF_HOSTILE`, the same yellow family used by the neutral hover ring for `EF_NEUTRAL`, and white for friendly/no hover. This keeps Sheep,
+`EF_HOSTILE`, yellow for `EF_NEUTRAL`, green for a hovered unit with neither flag (own or shared control) and white with no hover; it
+reads only those flags, never the unit's owner, so a shared-control ally's unit is green as in 1.29.2. This keeps Sheep,
 Gold Mines, and other Neutral Passive targets visually neutral while Neutral Hostile creeps remain hostile. `MDLX_DrawSpriteTinted`
 stores the tint on the transient cursor render entity, and the MDX renderer folds it into the existing geoset-color shader value so
 texture alpha and authored geoset/material colour remain independent.

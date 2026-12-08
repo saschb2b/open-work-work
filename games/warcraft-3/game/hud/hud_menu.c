@@ -398,8 +398,11 @@ static bool MenuReturnLocked(edict_t const *ent) {
     return G_IsSinglePlayer() && ent->client->jass.removed;
 }
 
+/* The game menu frees the pointer from the game window, as retail's CEscMenu does while it is shown
+ * (docs/architecture/cursor-confinement.md). */
 static uint32_t MenuWindowFlags(edict_t const *ent) {
-    return UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0);
+    return UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_FREE_CURSOR |
+           (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0);
 }
 
 static void MenuWrite(edict_t *ent, menuPanel_t panel) {

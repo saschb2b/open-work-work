@@ -4428,7 +4428,13 @@ bool G_CycleSelectionSubgroupBackward(gameClient_t *);
 void G_ResetSelectionFocus(gameClient_t *);
 bool G_UnitCanBeSelected(gameClient_t *, edict_t const *);
 bool G_UnitCanControl(gameClient_t *, edict_t const *);
-uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, bool add, edict_t **out); // g_select_rules.c
+/* How a "select" command was made, parsed from its tokens by CLIENTCOMMAND(Select) for G_SelectRules. A drag box
+ * narrows structures to one type; a control-group recall sends the same command without "box" and keeps them all. */
+typedef enum {
+    SELECT_ADD = 1 << 0, // Shift: "queue"
+    SELECT_BOX = 1 << 1, // a drag box: "box"
+} selectFlags_t;
+uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out); // g_select_rules.c
 bool G_UnitCanSpendResources(gameClient_t *, edict_t const *);
 bool G_CanViewTeamResources(uint32_t viewer, uint32_t owner);
 selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent);

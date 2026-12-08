@@ -268,7 +268,7 @@ typedef struct {
     texture_t const *skin;
     uint16_t interaction; /* Opaque game-owned interaction state, resolved by its renderer. */
     bool hostile; /* Recipient-relative hostility of the hovered entity. */
-    bool owned; /* Hovered entity belongs to the local player. */
+    bool friendly; /* The game authored neither EF_HOSTILE nor EF_NEUTRAL: the viewer's own or shared-control unit. */
     bool game; /* Active world presentation requires a server-selected model. */
     vec2_t origin, scroll; /* UI hotspot; scroll components are -1/0/1, positive Y up. */
     color32_t tint;
@@ -330,6 +330,9 @@ typedef struct {
     windowState_t (*GetWindowState)(void);
     /* Without the system's frame, with the title bar's drag areas and resize edges; NULL: the system's frame again. */
     void (*SetWindowChrome)(windowChrome_t const *chrome);
+    /* Confine the pointer to the window's client area (true) or let it leave (false); SDL applies it only while the
+     * window has input focus. The client asks every frame (client/cl_cursor.c). */
+    void (*SetMouseGrab)(bool grab);
     void (*WindowChanged)(void);
     size2_t (*GetTextureSize)(texture_t const *texture);
     void (*ReleaseTexture)(texture_t *texture);

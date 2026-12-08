@@ -1342,6 +1342,12 @@ static void R_SetWindowChrome(windowChrome_t const *chrome) {
         fprintf(stderr, "Video: no hit test for the window's own title bar: %s\n", SDL_GetError());
 }
 
+/* refExport_t.SetMouseGrab: SDL clips the pointer to the client area while the window has input focus, in every
+ * display mode, and returns at once when the state is unchanged, so the client's per-frame call costs nothing. */
+static void R_SetMouseGrab(bool grab) {
+    if (window) SDL_SetWindowGrab(window, grab ? SDL_TRUE : SDL_FALSE);
+}
+
 static uint32_t R_GetTextureGLName(texture_t const *texture) { return texture->texid; }
 
 size2_t R_GetTextureSize(texture_t const *texture) {
@@ -1410,6 +1416,7 @@ refExport_t R_GetAPI(refImport_t imp) {
         .SetWindowState = R_SetWindowState,
         .GetWindowState = R_GetWindowState,
         .SetWindowChrome = R_SetWindowChrome,
+        .SetMouseGrab = R_SetMouseGrab,
         .WindowChanged = R_WindowChanged,
         .GetTextureSize = R_GetTextureSize,
         .DrawSprite = R_DrawSprite,
