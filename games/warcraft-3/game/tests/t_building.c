@@ -4339,7 +4339,7 @@ TEST(wc3_building, shared_controller_command_card_invalidates_with_owner_state) 
     producer->s.player = owner->ps.number;
     producer->selected |= 1 << viewer->ps.number;
     G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_CONTROL, true);
     owner->commands_dirty = viewer->commands_dirty = false;
 
     G_InvalidateCommands(owner);
@@ -4351,24 +4351,27 @@ TEST(wc3_building, advanced_control_grant_and_revoke_dirty_viewer_card) {
     gameClient_t *owner = &game.clients[0];
     gameClient_t *viewer = &game.clients[1];
     uint32_t const original = level.alliances[viewer->ps.number][owner->ps.number];
+    uint32_t const granted = level.alliances[owner->ps.number][viewer->ps.number];
     bool const was_connected = viewer->connected;
     bool const was_dirty = viewer->commands_dirty;
 
+    /* The owner grants; the grantee's card is the one whose buttons change. */
     viewer->connected = true;
-    level.alliances[viewer->ps.number][owner->ps.number] = (1u << ALLIANCE_PASSIVE) |
-        (1u << ALLIANCE_SHARED_CONTROL);
+    level.alliances[viewer->ps.number][owner->ps.number] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[owner->ps.number][viewer->ps.number] = 1u << ALLIANCE_SHARED_CONTROL;
     viewer->commands_dirty = false;
 
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(viewer->commands_dirty);
     viewer->commands_dirty = false;
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     T_ASSERT(viewer->commands_dirty);
     viewer->commands_dirty = false;
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     T_ASSERT(!viewer->commands_dirty);
 
     level.alliances[viewer->ps.number][owner->ps.number] = original;
+    level.alliances[owner->ps.number][viewer->ps.number] = granted;
     viewer->connected = was_connected;
     viewer->commands_dirty = was_dirty;
 }
@@ -4453,8 +4456,8 @@ static sharedControlFixture_t shared_control_fixture(bool advanced) {
     f.owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 10000;
     f.owner->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
     G_SetPlayerAlliance(&f.viewer->ps, &f.owner->ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&f.viewer->ps, &f.owner->ps, ALLIANCE_SHARED_CONTROL, true);
-    G_SetPlayerAlliance(&f.viewer->ps, &f.owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, advanced);
+    G_SetPlayerAlliance(&f.owner->ps, &f.viewer->ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&f.owner->ps, &f.viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, advanced);
     return f;
 }
 

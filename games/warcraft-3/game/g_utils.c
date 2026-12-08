@@ -835,18 +835,19 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
 
     /* Warcraft alliance state is directional: SetPlayerAlliance(source, other, ...)
      * changes only source -> other. Passive is read as the source treating the
-     * other as an ally; shared control as the source handing its units to the
-     * other (G_UnitCanControl), so a grant changes what the other player may
-     * command. Only the source's card was rebuilt here while control was read
-     * the other way round; rebuild both players' cards and Team Resources. */
+     * other as an ally, so it changes what the source may command and see; shared
+     * control is the source handing its units to the other (G_UnitCanControl), so
+     * it changes the other player's. Only the source was rebuilt here while
+     * control was read the other way round. */
     if ((type == ALLIANCE_PASSIVE || type == ALLIANCE_SHARED_CONTROL ||
          type == ALLIANCE_SHARED_ADVANCED_CONTROL) &&
         before != level.alliances[p1->number][p2->number]) {
+        uint32_t const viewer = type == ALLIANCE_PASSIVE ? p1->number : p2->number;
         G_InvalidateAllUnitShortcuts();
-        /* Either player may already be selecting the other's producer: rebuild on
-         * grants and revocations, advanced-only changes included. */
+        /* The viewer may already be selecting the owner's producer: rebuild its card
+         * and Team Resources on grants and revocations, advanced-only changes included. */
         FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
-            if (game.clients[i].ps.number != p1->number && game.clients[i].ps.number != p2->number) continue;
+            if (game.clients[i].ps.number != viewer) continue;
             level.multiboard_dirty_clients |= 1u << i;
             G_InvalidateCommands(game.clients + i);
         }

@@ -28,7 +28,7 @@ must not convert a hostile player into a friendly controllable army.
 | Worker construction placement menu and click | `s_build.c` advanced gate |
 | Production queue cancellation and cancel command | `G_UnitCanSpendResources` |
 | Production command-card display | `Get_Commands_f` disables spending buttons, including the Build submenu entry, without advanced sharing; `UI_WriteBuildQueue` offers queue cancel hit targets only to viewers who may cancel |
-| Alliance changes | `G_SetPlayerAlliance` invalidates shortcuts, and both players' command cards and Team Resources panels |
+| Alliance changes | `G_SetPlayerAlliance` invalidates shortcuts and the affected viewer's command card and Team Resources panel: the source's for a passive change, the other player's for a control grant |
 
 The permission checks apply to *player-initiated* orders; internal AI, map script
 and simulation calls such as `SP_TrainUnit` deliberately do not require a local

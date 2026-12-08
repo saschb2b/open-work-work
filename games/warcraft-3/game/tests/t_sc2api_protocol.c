@@ -305,7 +305,7 @@ TEST(wc3_sc2api_protocol, allied_production_requires_advanced_control_and_spends
     sc2_test_begin();
     gameClient_t *viewer = &game.clients[0], *owner = &game.clients[1];
     G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_CONTROL, true);
     edict_t *producer = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0, 0);
     producer->s.player = 1; producer->svflags |= SVF_MONSTER;
     producer->data.UnitProfile = &profile; producer->stand = unit_stand;
@@ -319,7 +319,7 @@ TEST(wc3_sc2api_protocol, allied_production_requires_advanced_control_and_spends
     T_EQ(WC3_SC2API_IssueRawUnitCommand(0, &command), WC3_SC2_ACTION_CANT_CONTROL_UNIT);
     T_EQ(G_ProductionQueueCount(producer), 0);
     T_ASSERT(!sc2_query_button_available(producer, &button, true));
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(sc2_query_button_available(producer, &button, false));
     T_EQ(WC3_SC2API_IssueRawUnitCommand(0, &command), WC3_SC2_ACTION_SUCCESS);
     T_EQ(G_ProductionQueueCount(producer), 1);

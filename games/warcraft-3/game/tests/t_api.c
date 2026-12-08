@@ -6160,7 +6160,7 @@ TEST(wc3_api, customize_entity_honors_runtime_neutral_aggressive_alliance) {
 
     T_EQ(PLAYER_NEUTRAL_AGGRESSIVE, 24); T_ASSERT(PLAYER_NEUTRAL_AGGRESSIVE < MAX_PLAYERS);
     G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(PLAYER_NEUTRAL_AGGRESSIVE), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     globals.CustomizeEntity(0, &ent, &state);
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
     T_ASSERT(!(state.flags & EF_HOSTILE));
@@ -6182,7 +6182,7 @@ TEST(wc3_api, customize_entity_marks_shared_control_hover_relation_friendly) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = 1 } };
     ent.health.value = 100.0f;
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
 
     globals.CustomizeEntity(0, &ent, &state);
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
@@ -6221,7 +6221,7 @@ TEST(wc3_api, selection_relation_matches_enemy_neutral_and_shared_control) {
 
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_NEUTRAL);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_FRIEND);
 }
 
@@ -6701,10 +6701,10 @@ TEST(wc3_api, control_is_separate_from_selection_and_honors_shared_control) {
     T_ASSERT(!G_UnitCanControl(client, &neutral));
 
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &enemy));
 
-    G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(PLAYER_NEUTRAL_PASSIVE), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &neutral));
 }
 
@@ -6715,50 +6715,51 @@ TEST(wc3_api, advanced_shared_control_limits_resource_spending) {
     edict_t enemy = { .inuse = true, .svflags = SVF_MONSTER, .s = { .player = 2 } };
     uint32_t saved_forward = level.alliances[0][1];
     uint32_t saved_reverse = level.alliances[1][0];
-    uint32_t saved_enemy = level.alliances[0][2];
+    uint32_t saved_enemy = level.alliances[2][0];
     uint32_t saved_client_number = client->ps.number;
     own.health.value = ally.health.value = enemy.health.value = 100.0f;
     client->ps.number = 0;
 
-    /* Explicitly establish the fixture, regardless of earlier test state. */
+    /* Explicitly establish the fixture, regardless of earlier test state. Player 0 treats 1 as an ally; the control
+     * grants are 1's, to 0 (G_UnitCanControl reads the owner's row). */
     level.alliances[0][1] = 0;
     level.alliances[1][0] = 0;
-    level.alliances[0][2] = 0;
+    level.alliances[2][0] = 0;
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, false);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     T_ASSERT(G_UnitCanSpendResources(client, &own));
     T_ASSERT(!G_UnitCanControl(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &enemy));
 
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &ally));
 
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &ally));
     T_ASSERT(G_UnitCanSpendResources(client, &ally));
 
     /* Advanced permission also grants ordinary orders on its own. */
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, false);
     T_ASSERT(G_UnitCanControl(client, &ally));
     T_ASSERT(G_UnitCanSpendResources(client, &ally));
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_FRIEND);
 
-    /* Sharing is directional; never accept the reverse grant. */
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
-    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    /* Sharing is directional; the viewer's own grant to the owner hands it nothing. */
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(!G_UnitCanControl(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &ally));
-    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     /* A hostile owner stays unauthorized even with an advanced sharing bit. */
-    G_SetPlayerAlliance(test_player(0), test_player(2), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(2), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(!G_UnitCanSpendResources(client, &enemy));
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, false);
     level.alliances[0][1] = saved_forward;
     level.alliances[1][0] = saved_reverse;
-    level.alliances[0][2] = saved_enemy;
+    level.alliances[2][0] = saved_enemy;
     client->ps.number = saved_client_number;
     G_InvalidateAllUnitShortcuts();
 }
@@ -6769,12 +6770,12 @@ TEST(wc3_api, advanced_shared_control_limits_resource_spending) {
 TEST(wc3_api, team_resources_eligibility_requires_advanced_ally) {
     uint32_t const forward = level.alliances[0][1];
     uint32_t const reverse = level.alliances[1][0];
-    uint32_t const hostile = level.alliances[0][2];
+    uint32_t const hostile = level.alliances[2][0];
     uint32_t const neutral = level.alliances[0][PLAYER_NEUTRAL_AGGRESSIVE];
 
     level.alliances[0][1] = 0;
     level.alliances[1][0] = 0;
-    level.alliances[0][2] = 0;
+    level.alliances[2][0] = 0;
     level.alliances[0][PLAYER_NEUTRAL_AGGRESSIVE] = 0;
     T_ASSERT(!G_CanViewTeamResources(0, 0));
     T_ASSERT(!G_CanViewTeamResources(0, 1));
@@ -6782,21 +6783,22 @@ TEST(wc3_api, team_resources_eligibility_requires_advanced_ally) {
     T_ASSERT(!G_CanViewTeamResources(0, MAX_PLAYERS));
     T_ASSERT(!G_CanViewTeamResources(0, PLAYER_NEUTRAL_AGGRESSIVE));
 
-    level.alliances[0][1] = (1u << ALLIANCE_PASSIVE) |
-                            (1u << ALLIANCE_SHARED_CONTROL);
+    /* Viewer 0 treats owner 1 as an ally; the control grants are the owner's, 1 -> 0. */
+    level.alliances[0][1] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[1][0] = 1u << ALLIANCE_SHARED_CONTROL;
     T_ASSERT(!G_CanViewTeamResources(0, 1));
-    level.alliances[0][1] |= 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[1][0] |= 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     T_ASSERT(G_CanViewTeamResources(0, 1));
     T_ASSERT(!G_CanViewTeamResources(1, 0));
     /* An advanced control grant alone cannot turn a hostile owner into an ally. */
-    level.alliances[0][2] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[2][0] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     T_ASSERT(!G_CanViewTeamResources(0, 2));
     level.alliances[0][1] &= ~(1u << ALLIANCE_PASSIVE);
     T_ASSERT(!G_CanViewTeamResources(0, 1));
 
     level.alliances[0][1] = forward;
     level.alliances[1][0] = reverse;
-    level.alliances[0][2] = hostile;
+    level.alliances[2][0] = hostile;
     level.alliances[0][PLAYER_NEUTRAL_AGGRESSIVE] = neutral;
 }
 
