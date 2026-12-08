@@ -276,8 +276,8 @@ static void Sys_ResolveShareDirectory(void) {
     FS_SetShareDirectory("share");
 }
 
-/* Resolve writable per-user game data: XDG_DATA_HOME (or ~/.local/share)
- * on Unix, APPDATA on Windows. Only adopted if creatable and writable. */
+/* Resolve writable per-user game data: RECOMPLAUNCHER_DATA when RecompLauncher started the game, else XDG_DATA_HOME
+ * (or ~/.local/share) on Unix, APPDATA on Windows. Only adopted if creatable and writable. */
 static void Sys_ResolveHomeDirectory(void) {
 #ifdef __ANDROID__
     PATHSTR android_home;
@@ -299,6 +299,14 @@ static void Sys_ResolveHomeDirectory(void) {
         return;
     }
 #endif
+    /* RecompLauncher (docs/recomplauncher.md) passes the game's own data folder, which it moves, backs up and keeps
+     * through updates: config.cfg, saves, profiles and downloaded maps all go there instead of the per-user home. */
+    cstring_t launcher = getenv("RECOMPLAUNCHER_DATA");
+    if (launcher && *launcher) {
+        FS_SetHomeDirectory(launcher);
+        if (!FS_HomePath()[0]) fprintf(stderr, "RECOMPLAUNCHER_DATA %s cannot be written: settings stay beside the game\n", launcher);
+        return;
+    }
 #ifdef _WIN32
     cstring_t home = getenv("APPDATA");
     if (!home || !*home) {

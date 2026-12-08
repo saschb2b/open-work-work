@@ -47,6 +47,10 @@ python3 "$here/bundle_media.py" --with libSDL2-2.0 build/bin/openwarcraft3 "$app
 install -m 755 "$here/AppRun" "$appdir/AppRun"
 cp "$here/open-work-work.desktop" "$here/open-work-work.png" "$appdir/"
 ln -s open-work-work.png "$appdir/.DirIcon"
+# RecompLauncher reads /recomplauncher.json inside the AppImage (docs/recomplauncher.md). Not in the tarball yet: the
+# updater of copies at 0.4.1 and older refuses an archive with that top-level file, so the archives get it a release
+# after the one whose updater accepts it.
+cp recomplauncher.json "$appdir/"
 [[ -f $runtime ]] || curl -fsSL -o "$runtime" "$runtime_url"
 echo "$runtime_sha256  $runtime" | sha256sum -c --quiet
 rm -f build/package/AppDir.squashfs

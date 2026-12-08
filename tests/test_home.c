@@ -33,10 +33,14 @@ __attribute__((constructor)) static void Test_PrivateHome(void) {
     else if (!was || was[0] != '/') was = NULL;
 #endif
     if (was && *was) snprintf(test_player_home, sizeof(test_player_home), "%s/%s", was, BZ_GAME);
+    /* RECOMPLAUNCHER_DATA wins over the user root in common/main.c: a test started from a RecompLauncher shell would
+     * hand a program it starts the player's game folder */
 #ifdef _WIN32
     _putenv_s(TEST_USER_ROOT, root);
+    _putenv_s("RECOMPLAUNCHER_DATA", "");
 #else
     setenv(TEST_USER_ROOT, root, 1);
+    unsetenv("RECOMPLAUNCHER_DATA");
 #endif
     snprintf(home, sizeof(home), "%s/%s", root, BZ_GAME);
     FS_SetHomeDirectory(home);

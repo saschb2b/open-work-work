@@ -43,7 +43,9 @@ the log has one `update:` line.
 **Turning it off:** `seta cl_update_check 0` in the console or in `config.cfg` (default `1`). The launcher then
 says "No update check: cl_update_check is 0." and **Check Now** still looks once.
 
-**When nothing looks:** a dev build (version `dev`) without `OWW_UPDATE_FEED`, a dedicated server,
+**When nothing looks:** a copy RecompLauncher started (`RECOMPLAUNCHER=1`: the launcher installs every release, so
+not even `update_check` looks and a staged release is left in `.oww-update`, [RecompLauncher](recomplauncher.md)),
+a dev build (version `dev`) without `OWW_UPDATE_FEED`, a dedicated server,
 `cl_update_check 0`, a scripted run (`com_frame_limit` above zero, unless `OWW_UPDATE_FEED` is set), a Linux system
 without libcurl, a platform the release has no file for. A dev build has no release version to compare, so with a
 feed it reads only the news and says "A development build: it does not update itself."

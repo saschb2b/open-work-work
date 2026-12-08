@@ -8,6 +8,8 @@ stays fast with thousands of units on screen.
 [![Latest release](https://img.shields.io/github/v/release/saschb2b/open-work-work)](https://github.com/saschb2b/open-work-work/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 <p align="center">
   <img src="docs/images/oww-tft-main-menu.jpg" width="49%" alt="The Frozen Throne's main menu" />
   <img src="docs/images/v0.4.0/pr-215-roc-melee-start-after.jpg" width="49%" alt="A Human melee start with a Town Hall, five Peasants and a Gold Mine" />

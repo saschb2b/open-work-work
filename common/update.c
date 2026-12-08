@@ -201,6 +201,10 @@ void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size) {
 /* The release's notes page, from its tag as the download's address is: update.json's "notes" is not followed. */
 void UPD_NotesUrl(cstring_t tag, string_t out, size_t size) { snprintf(out, size, UPD_RELEASES "/tag/%s", tag); }
 
+/* RecompLauncher sets RECOMPLAUNCHER=1 in every game it starts and installs each release itself; an update of our
+ * own would replace files under it and break its version tracking (docs/recomplauncher.md). */
+bool UPD_LauncherManaged(void) { cstring_t v = getenv("RECOMPLAUNCHER"); return v && !strcmp(v, "1"); }
+
 /* Four hex digits at p, or -1. */
 static long upd_hex4(char const *p, char const *e) {
     char text[5] = "";
