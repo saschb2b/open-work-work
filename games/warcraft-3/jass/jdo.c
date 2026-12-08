@@ -1798,12 +1798,16 @@ handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type) {
 }
 
 uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type) {
+    return jass_pushlifetimehandle(j, value, type, jass_hostserial(value));
+}
+
+uint32_t jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial) {
     JASS_ADD_STACK(j, var, jasstype_handle);
     jass_setnull(var);
     var->type = find_type(j, type);
     var->value = value;
     var->ref = jass_alloc(sizeof(*var->ref));
-    *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value), .type = var->type };
+    *var->ref = (jassref_t){ .refs = 1, .serial = serial, .type = var->type };
     return 1;
 }
 

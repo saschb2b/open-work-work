@@ -1508,6 +1508,10 @@ typedef struct {
     int32_t parent, child;
     hashtableSlotType_t type;
     char handle_type[MAX_HASHTABLE_TYPE]; /* HT_HANDLE only; SaveUnitHandle vs SaveItemHandle */
+    /* HT_HANDLE only: G_JassHandleSerial of the value when it was saved (an edict's lifetime, 0 for other handles).
+     * Load*Handle pushes it with the pointer, so a removed unit's entry names the removed unit, not its slot's next
+     * occupant. Runtime only: the save writes such an entry as null and a load takes the restored edict's serial. */
+    uint32_t serial;
     union {
         int32_t integer;
         float real;
@@ -3551,7 +3555,7 @@ bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
 int32_t G_JassHandleId(handle_t value);
-uint32_t G_JassHandleSerial(handle_t value); /* jassHost_t.HandleSerial: an edict's serial, 0 for other handles */
+uint32_t G_JassHandleSerial(handle_t value); /* jassHost_t.HandleSerial: an edict's serial (~ once freed), else 0 */
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
