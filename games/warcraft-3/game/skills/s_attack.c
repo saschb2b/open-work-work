@@ -528,6 +528,20 @@ static bool attack_can_retaliate(edict_t const *attacker, edict_t const *target)
         attack_can_target_mask(attacker, target, attack_retaliation_mask(attacker));
 }
 
+/* Keep attack-move anchored to its authored point across waypoint ring recycling.
+ * Wrapping the 1024-slot ring used to overwrite the shared waypoint in place and
+ * pull waiting or combat-resuming units to whichever order reused that slot. */
+static edict_t *attackmove_ensure_waypoint(edict_t *ent) {
+    edict_t *wp = ent->orders->attackmove_waypoint;
+    if (!wp) return NULL;
+    if (wp->inuse && move_goal_generation(wp) == ent->orders->attackmove_generation) return wp;
+    wp = Waypoint_addShared(&ent->orders->attackmove_origin);
+    if (!wp) return NULL;
+    ent->orders->attackmove_waypoint = wp;
+    ent->orders->attackmove_generation = move_goal_generation(wp);
+    return wp;
+}
+
 /* Delayed damage can outlive its attack order; only that order may complete or resume its parent behavior. */
 static void attack_finish_after_combat(edict_t *attacker, edict_t const *target, cstring_t reason) {
     if (!attacker || M_IsDead(attacker) || !attacker->currentmove ||
@@ -565,7 +579,9 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     if (attacker->orders->patrol_a) {
         order_patrol_resume(attacker);
     } else if (attacker->orders->attackmove_waypoint) {
-        order_attackmove(attacker, attacker->orders->attackmove_waypoint);
+        edict_t *wp = attackmove_ensure_waypoint(attacker);
+        if (wp) order_attackmove(attacker, wp);
+        else if (attacker->stand) attacker->stand(attacker);
     } else if (attacker->orders->follow_target) {
         order_follow_resume(attacker);
     } else if (G_CreepGuardCombatEnd(attacker)) {
@@ -2002,6 +2018,13 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
 /* Attack-move: walk toward the goal, but each tick prefer engaging the
  * nearest enemy within acquisition range over continuing to walk. */
 static void ai_attackmove_walk(edict_t *ent) {
+    edict_t *wp = attackmove_ensure_waypoint(ent);
+    if (!wp) {
+        ent->orders->attackmove_waypoint = NULL;
+        ent->stand(ent);
+        return;
+    }
+    if (ent->goalentity != wp) ent->goalentity = wp;
     /* As in ai_stand, autocast comes before the enemy scan; an attack-moving caster used to cast nothing. */
     if (G_TryUnitCombatAutocast(ent)) return;
     if (G_ShouldAcquireThisFrame(ent)) {
@@ -2031,8 +2054,13 @@ static void ai_attackmove_walk(edict_t *ent) {
     } else {
         move_is_blocked(ent, distance, move_distance); /* feed dynamic recovery */
         unit_changeangle(ent);
-        if (!ent->movement->flow_unreachable)
-            unit_moveindirection(ent);
+        if (ent->movement->flow_unreachable) return;
+        if (!ent->movement->flow_direct && !ent->movement->path.valid && !ent->movement->flow_generation &&
+            !ent->movement->route_resume_active) {
+            if (!G_AnimationHasPrimary(ent->animation, "stand")) unit_setanimation(ent, "stand");
+            return; /* resumable route field is still being built; do not walk on stale facing */
+        }
+        unit_moveindirection(ent);
     }
 }
 
@@ -2040,10 +2068,12 @@ static umove_t attackmove_move_walk = { "walk", ai_attackmove_walk, NULL, CAbili
 
 /* Begin (or resume, after a kill) attack-moving toward a waypoint. */
 void order_attackmove(edict_t *self, edict_t *waypoint) {
-    if (S_GoldMineWorkerIsInside(self))
+    if (S_GoldMineWorkerIsInside(self) || !waypoint)
         return;
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = waypoint;
+    self->orders->attackmove_origin = waypoint->s.origin2;
+    self->orders->attackmove_generation = move_goal_generation(waypoint);
     self->orders->patrol_a = NULL;
     self->orders->patrol_b = NULL;
     self->orders->patrol_target = NULL;

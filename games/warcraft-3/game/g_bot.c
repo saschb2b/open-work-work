@@ -1417,7 +1417,7 @@ static void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
             (*member)->goalentity && (*member)->goalentity->inuse &&
             Vector2_distance(&(*member)->goalentity->s.origin2, &captain->home) <= 1.0f;
         if (already_returning) continue;
-        if (!waypoint) waypoint = Waypoint_add(&captain->home);
+        if (!waypoint) waypoint = Waypoint_addShared(&captain->home);
         order_move(*member, waypoint);
     }
 }
@@ -1438,7 +1438,7 @@ static void G_BotCaptainUpdateRetreat(botCaptain_t *captain) {
             !unit->goalentity || !unit->goalentity->inuse ||
             Vector2_distance(&unit->goalentity->s.origin2, &captain->home) > 1.0f) {
             unit_leavecombat(unit);
-            if (!waypoint) waypoint = Waypoint_add(&captain->home);
+            if (!waypoint) waypoint = Waypoint_addShared(&captain->home);
             order_move(unit, waypoint);
         }
     }
@@ -1516,7 +1516,7 @@ void G_BotAttackMoveKill(player_t *player, edict_t *target) {
 
     captain->goal = target->s.origin2;
     captain->state = BOT_CAPTAIN_ACTIVE;
-    waypoint = Waypoint_add(&captain->goal);
+    waypoint = Waypoint_addShared(&captain->goal);
     FOR_EACH_ARRAY(edict_t *, member, captain->units)
         if (G_BotUnitAlive(*member)) G_BotAttackMove(*member, waypoint);
 }
@@ -1645,7 +1645,7 @@ void G_BotRemoveInjuries(player_t *player) {
              * captain-home point. Until that selector exists, return to the main
              * town, falling back to the captain home when no town exists. */
             if (town || captain->home.x != 0.0f || captain->home.y != 0.0f)
-                order_move(unit, Waypoint_add(town ? &town->s.origin2 : &captain->home));
+                order_move(unit, Waypoint_addShared(town ? &town->s.origin2 : &captain->home));
             continue;
         }
         captain->units[write++] = unit;
@@ -1798,7 +1798,7 @@ void G_BotReturnGuardPosts(player_t *player) {
         /* Retail trains Hero guard replacements but does not send Heroes back to the authored guard point. */
         if (G_UnitIsHero(post->unit)) continue;
         if (!unit_affectingcombat(post->unit) && Vector2_distance(&post->unit->s.origin2, &post->origin) > BOT_GUARD_RETURN_RANGE)
-            order_move(post->unit, Waypoint_add(&post->origin));
+            order_move(post->unit, Waypoint_addShared(&post->origin));
     }
 }
 
@@ -1895,7 +1895,7 @@ void G_BotCaptainAttack(player_t *player, float x, float y) {
         if (!G_BotUnitAlive(member)) continue;
         destination = G_BotCaptainRoutePoint(bot, member, &captain->goal, &partial);
         G_BotCaptainRecordRoute(captain, i, member, destination, partial);
-        G_BotAttackMove(member, Waypoint_add(&destination));
+        G_BotAttackMove(member, Waypoint_addShared(&destination));
         any = true;
     }
     if (any) captain->state = BOT_CAPTAIN_ACTIVE;
@@ -1916,7 +1916,7 @@ void G_BotCaptainGoHome(player_t *player) {
         if (!G_BotUnitAlive(member)) continue;
         destination = G_BotCaptainRoutePoint(bot, member, &captain->home, &partial);
         G_BotCaptainRecordRoute(captain, i, member, destination, partial);
-        order_move(member, Waypoint_add(&destination));
+        order_move(member, Waypoint_addShared(&destination));
     }
     captain->state = BOT_CAPTAIN_ACTIVE;
 }
@@ -2130,7 +2130,7 @@ static void G_BotOrderAssaultMember(bot_t *bot, edict_t *unit, int32_t target,
         return;
     }
     if (bot && bot->stage_valid) {
-        G_BotAttackMove(unit, Waypoint_add(&bot->stage));
+        G_BotAttackMove(unit, Waypoint_addShared(&bot->stage));
 #ifdef WC3_TRACE_AI
         if (trace) {
             trace->unit = unit;
@@ -2589,7 +2589,7 @@ void G_BotUpdateIndividualFlee(player_t *player) {
          * and the walk order no longer breaks a cast already begun. */
         if (G_BotReadingPortal(unit) || (G_UnitIsHero(unit) && G_BotReadPortal(unit, home))) continue;
         unit_leavecombat(unit);
-        order_move(unit, Waypoint_add(&home->s.origin2));
+        order_move(unit, Waypoint_addShared(&home->s.origin2));
     }
 }
 
@@ -2786,7 +2786,7 @@ void G_BotUpdateDefendPlayer(player_t *player) {
     threat = (bot->flags & BOT_DEFEND_PLAYER) ? G_BotAlliedThreat(player) : NULL;
     if (threat) {
         bool any = false;
-        edict_t *waypoint = Waypoint_add(&threat->s.origin2);
+        edict_t *waypoint = Waypoint_addShared(&threat->s.origin2);
         FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) {
             any = true; G_BotAttackMove(*member, waypoint);
         }
@@ -2798,7 +2798,7 @@ void G_BotUpdateDefendPlayer(player_t *player) {
         return;
     }
     if (bot->defend_player_active) {
-        edict_t *waypoint = Waypoint_add(&captain->home);
+        edict_t *waypoint = Waypoint_addShared(&captain->home);
         FOR_EACH_ARRAY(edict_t *, member, captain->units)
             if (G_BotUnitAlive(*member)) { unit_leavecombat(*member); order_move(*member, waypoint); }
         captain->goal = captain->home;

@@ -2469,7 +2469,7 @@ static bool move_arrival_turn_pending(edict_t *ent, vec2_t const *endpoint) {
         ent->unitinfo.PropWindow;
 }
 
-static uint32_t move_goal_generation(edict_t const *goal) {
+uint32_t move_goal_generation(edict_t const *goal) {
     if (goal->route && goal->s.number >= level.waypoints.base &&
         goal->s.number - level.waypoints.base < level.waypoints.count)
         return goal->route->serial;
