@@ -1,0 +1,1 @@
+- **Attack-move units stay on their rally point in long multi-player games.** When many players issue movement orders in spawn maps such as Footmen Frenzy, attack-moving units waiting at a rally flag, walking to it, or resuming after a fight no longer wander off to another player's destination when the shared waypoint pool wraps.

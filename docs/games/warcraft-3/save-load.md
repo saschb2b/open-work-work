@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 184 (browser 44) adds `unitOrders_t.attackmove_origin` and `attackmove_generation`, so an active attack-move
+order keeps its authored destination and refreshes its shared waypoint if the 1024-slot waypoint ring wraps during
+walking, waiting at an occupied rally flag, or a combat detour. `wc3_attackmove_recycle.save_load_preserves_authored_attackmove_point`
+covers a ring wrap and combat resume after loading.
+
 Version 183 (browser 43) adds `edict_t.serial`, the edict's lifetime serial, and `level.edict_serial`, the counter
 `G_InitEdict` draws it from. A JASS handle records the serial when it is pushed and stops naming the slot once it
 changed, so a removed unit's handle never reaches the unit that took its edict

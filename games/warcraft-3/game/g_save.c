@@ -214,7 +214,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 41: unitInfo_t.TurnSpeed is the unit's live turn speed (native 181). */
 /* Browser version 42: gsound_t.ambient and unitSounds_t.movement, the ambience and movement loops (native 182). */
 /* Browser version 43: edict_t.serial and level.edict_serial, each edict lifetime's serial (native 183). */
-static uint32_t const save_version = 43;
+/* Browser version 44: unitOrders_t.attackmove_origin and attackmove_generation keep attack-move across waypoint recycling (native 184). */
+static uint32_t const save_version = 44;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -277,7 +278,9 @@ static uint32_t const save_version = 43;
  * snapshot's sound handles and unitSounds_t.movement (the MovementSoundLabel loop) to the unit sound pool. */
 /* Version 183 adds edict_t.serial, the slot's lifetime serial a JASS handle records, and level.edict_serial, the counter
  * it is drawn from: a removed unit's handle stopped naming the unit that took its slot. */
-static uint32_t const save_version = 183;
+/* Version 184 adds unitOrders_t.attackmove_origin and attackmove_generation so an attack-move order refreshes its
+ * waypoint after the 1024-slot ring wraps instead of following whichever order reused the slot. */
+static uint32_t const save_version = 184;
 
 #endif
 
@@ -1007,6 +1010,8 @@ static field_t const order_fields[] = {
     TF(unitOrders_t, waygate_target, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, waygate_goal, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, attackmove_waypoint, F_EDICT, 0, FIELD_NONE),
+    TF(unitOrders_t, attackmove_origin, F_VECTOR),
+    TF(unitOrders_t, attackmove_generation, F_INT),
     TF(unitOrders_t, patrol_a, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, patrol_b, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, patrol_target, F_EDICT, 0, FIELD_NONE),

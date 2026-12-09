@@ -2415,6 +2415,8 @@ typedef struct {
     vec2_t wisp_egress_target;   /* nearest local point clear of the harvested tree footprint */
     bool wisp_egress_active, wisp_egress_target_valid;
     edict_t *attackmove_waypoint;  // resume attack-move after a combat detour
+    vec2_t attackmove_origin;      // authored attack-move destination; survives waypoint ring recycling
+    uint32_t attackmove_generation; // waypoint route->serial bound to attackmove_waypoint
     edict_t *patrol_a, *patrol_b, *patrol_target;
     /* One deferred Patrol owner after its leg hands off to user Shift orders.
      * World points survive queued Move/Attack resetting ordinary patrol fields.
@@ -4797,6 +4799,7 @@ void possession_two_think(edict_t *);
 void lsh_think(edict_t *);
 bool move_selectlocation(edict_t *, vec2_t const *);
 bool move_should_arrive(edict_t *, float);
+uint32_t move_goal_generation(edict_t const *);
 float move_settle_distance(edict_t *);
 bool move_is_blocked(edict_t *, float, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
