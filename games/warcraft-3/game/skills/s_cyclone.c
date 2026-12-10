@@ -53,7 +53,10 @@ bool S_UnitIsCycloned(edict_t const *unit) {
 bool S_StatusIsUndispellable(heroabilitystatus_t const *status) {
     abilityitem_t item;
     if (!status || !status->level) return false;
-    if (status->code == BZ_TIMED_LIFE_BUFF || status->code == MAKEFOURCC('B','O','w','k')) return true;
+    /* Timed life, Wind Walk, and invulnerability buffs (Divine Shield BHds,
+     * Potion of Invulnerability Bvul, Big Bad Voodoo BOvd) are undispellable in retail. */
+    if (status->code == BZ_TIMED_LIFE_BUFF || status->code == MAKEFOURCC('B','O','w','k') ||
+        (status->state_mask & WC3_STATUS_STATE_INVULNERABLE)) return true;
     if (!status->data) return false;
     item = S_AbilityItem(status->data);
     if (!item.ability || item.ability->proc != CAbilityCyclone) return false;

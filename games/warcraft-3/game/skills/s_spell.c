@@ -545,6 +545,16 @@ static bool spell_targets_side(cstring_t targets) {
 
 /* The authored targs mask without the unit-target visibility rule: area effects reach
  * units the caster cannot see. */
+static bool spell_misc_flag(cstring_t key) {
+    cstring_t val = FindConfigValue("Misc", key);
+    return val && atof(val) != 0.0;
+}
+
+static float spell_misc_float(cstring_t key, float fallback) {
+    cstring_t val = FindConfigValue("Misc", key);
+    return val && *val ? (float)atof(val) : fallback;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     cstring_t targets;
     uint32_t ability_level;
@@ -562,9 +572,13 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
           abilityitem_t item = S_AbilityItem(code);
           ability = item.ability;
       }
-      /* Non-magical abilities (Devour, Taunt, Cleaving Attack) and Level 6 Hero Ultimates
-       * bypass Magic Immunity (retail 1.29.2 MagicImmunesResistUltimates=0). */
-      if ((!ability || (ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
+      /* Non-magical abilities (Devour, Taunt, Cleaving Attack, Ensnare/Web when
+       * EnsnareIsMagic/WebIsMagic=0) and Level 6 Hero Ultimates bypass Magic Immunity
+       * (retail 1.29.2 MiscGame.txt). */
+      bool const ensnare_pierces = ability && ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic");
+      bool const web_pierces = ability && ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic");
+      if ((!ability || (!ensnare_pierces && !web_pierces &&
+                        ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
                         ability->proc != CAbilityCleavingAttack &&
                         ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
                         ability->proc != CAbilityEarthquake && ability->proc != CAbilityLocustSwarm &&
@@ -1681,11 +1695,11 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     range = S_SpellRange(code, S_SpellLevel(caster, code));
     if (range <= 0.0f) range = pick->fallback;
     targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
-    /* The caster used to be skipped whatever the list said, so Frenzy (`air,ground,self`) went on a neighbour and
-     * never on its Quilbeast. A list naming `self` alone reaches only the caster; one naming it beside other sides
-     * may pick the caster where the ability brings its own sense. The side filter keeps skipping it there, as
-     * Heal and Inner Fire did before. */
-    self = targs && S_SpellTargetHasToken(targs, "self", NULL) && (pick->sense || !spell_targets_side(targs));
+    /* A list naming `self` allows the caster to autocast on itself when the
+     * ability is self-only (Frenzy), sensed (Frost Armor), or friendly (Heal,
+     * Inner Fire), matching retail 1.29.2 Priest self-autocast. */
+    self = targs && S_SpellTargetHasToken(targs, "self", NULL) &&
+           (pick->sense || pick->friendly || !spell_targets_side(targs));
     FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
         float distance;
         if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
@@ -1933,7 +1947,8 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
     case MAKEFOURCC('B','u','h','f'): case MAKEFOURCC('B','s','p','o'):
     case MAKEFOURCC('B','i','n','f'): case MAKEFOURCC('B','f','a','e'):
     case MAKEFOURCC('B','U','f','a'):
-    case MAKEFOURCC('B','H','t','c'): case MAKEFOURCC('B','N','d','h'): case MAKEFOURCC('B','N','h','t'):
+    case MAKEFOURCC('B','H','t','c'): case MAKEFOURCC('B','C','t','c'):
+    case MAKEFOURCC('B','N','d','h'): case MAKEFOURCC('B','N','h','t'):
         break;
     default: return;
     }
@@ -1951,7 +1966,9 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','b','s','k'):
-        ability = MAKEFOURCC('A','b','s','k');
+        if (!ability) ability = MAKEFOURCC('A','b','s','k');
+        /* Retail Absk DataA is Movement Speed Increase (+20%), DataB attack rate, DataC damage taken. */
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 1));
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         status_authored_modifier(slot, WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT, S_SpellData(ability, rank, 3));
         break;
@@ -1963,17 +1980,17 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
     case MAKEFOURCC('B','f','z','y'):
         /* Afzy DataB is movement speed (0.25; the tooltip's "movement speed by <Afzy,DataB1,%>%"); it was taken off
          * the armor as a flat reduction. */
-        ability = MAKEFOURCC('A','f','z','y');
+        if (!ability) ability = MAKEFOURCC('A','f','z','y');
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 1));
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','U','h','f'):
     case MAKEFOURCC('B','u','h','f'):
-        ability = MAKEFOURCC('A','u','h','f');
+        if (!ability) ability = MAKEFOURCC('A','u','h','f');
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 1));
         break;
     case MAKEFOURCC('B','s','p','o'):
-        ability = MAKEFOURCC('A','s','p','o');
+        if (!ability) ability = MAKEFOURCC('A','s','p','o');
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -S_SpellData(ability, rank, 2));
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 3));
         break;
@@ -1985,10 +2002,9 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 3));
         break;
     case MAKEFOURCC('B','f','r','o'):
-        /* TFT Frost Attack (Afra) uses Bfro and authors duration, but the
-         * classic slow magnitudes are intrinsic to this buff. */
-        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -0.5f);
-        status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -0.25f);
+        /* Retail MiscGame.txt FrostMoveSpeedDecrease (0.5) and FrostAttackSpeedDecrease (0.25). */
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -spell_misc_float("FrostMoveSpeedDecrease", 0.5f));
+        status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -spell_misc_float("FrostAttackSpeedDecrease", 0.25f));
         break;
     case MAKEFOURCC('B','U','f','a'):
         /* Frost Armor stores its armor bonus in DataB; DataA is not armor. */
@@ -2002,11 +2018,14 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT, S_SpellData(ability, rank, 1));
         break;
     case MAKEFOURCC('B','f','a','e'):
-        ability = MAKEFOURCC('A','f','a','e');
+        if (!ability) ability = MAKEFOURCC('A','f','a','e');
         status_authored_modifier(slot, WC3_STATUS_MOD_ARMOR_FLAT, -S_SpellData(ability, rank, 1));
         break;
     case MAKEFOURCC('B','H','t','c'):
-        if (!ability) ability = MAKEFOURCC('A','H','t','c');
+    case MAKEFOURCC('B','C','t','c'):
+        /* Creep Slam (ACtc/ACt2 -> BCtc) uses the same DataC/DataD slow fields as Thunder Clap. */
+        if (!ability) ability = slot->code == MAKEFOURCC('B','C','t','c')
+            ? MAKEFOURCC('A','C','t','c') : MAKEFOURCC('A','H','t','c');
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -S_SpellData(ability, rank, 3));
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 4));
         break;

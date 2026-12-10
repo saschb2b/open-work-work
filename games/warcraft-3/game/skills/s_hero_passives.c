@@ -1496,7 +1496,8 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
     cstring_t buff_list, buff;
 
     if (!attacker || !target || !attacker->unit_state ||
-        attacker->unit_state->attack1.weapon != WPN_MISSILE) return damage;
+        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
+         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return damage;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t *status = attacker->unit_state->statuses + i;
         uint32_t const source = status->source_ability ? status->source_ability : status->code;
@@ -1508,13 +1509,14 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
         level = status->rank ? status->rank : status->level;
         break;
     }
-    /* TFT Frost Tower owns Afra as a passive attack ability. Unlike the Sea
-     * Witch's Frost Arrows, it has no selected autocast state. */
+    /* TFT Frost Tower (Afra) and Frost Wyrm / Blue Dragon (Afrb) own passive
+     * on-hit cold attacks with no selected autocast state. */
     if (!level) {
-        uint32_t const frost_level = G_UnitAbilityLevel(attacker, ID_FROST_ATTACK);
-        if (frost_level) {
-            code = ID_FROST_ATTACK;
-            level = frost_level;
+        uint32_t const frost_code = G_UnitAbilityLevel(attacker, ID_FROST_ATTACK) ? ID_FROST_ATTACK
+            : (G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','r','b')) ? MAKEFOURCC('A','f','r','b') : 0);
+        if (frost_code) {
+            code = frost_code;
+            level = G_UnitAbilityLevel(attacker, frost_code);
         }
     }
     if (!level && attacker->unit_state->autocast &&
@@ -1524,7 +1526,8 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
         level = G_UnitAbilityLevel(attacker, code);
     }
     if (!code || !level) return damage;
-    if (G_AbilityCode(code) != ID_FROST_ATTACK) {
+    bool const passive_frost = G_AbilityCode(code) == ID_FROST_ATTACK || G_AbilityCode(code) == MAKEFOURCC('A','f','r','b');
+    if (!passive_frost) {
         if (S_UnitIsSilenced(attacker) || !S_SpellAllowsTarget(code, attacker, target)) {
             if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
             return damage;
@@ -1536,12 +1539,12 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
     }
     if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
     buff_list = S_SpellBuffId(code, level);
-    /* Afra authors only Bfro. Cold Arrows rows list their buffs by role:
+    /* Afra/Afrb author only Bfro. Cold Arrows rows list their buffs by role:
      * non-stacking, stacking slow (Bcsd), stacking info. Stock 1.29.2 AHca and
      * ACcw author "BHca,Bcsd,Bcsi" and ANfa "BHca,Bcsd", so index 1 is the slow
      * Bcsd whose modifiers status_apply_authored_modifiers owns. */
-    buff = S_SpellBuffToken(buff_list, G_AbilityCode(code) == ID_FROST_ATTACK ? 0 : 1);
-    if (!buff) buff = "Bcsd";
+    buff = S_SpellBuffToken(buff_list, passive_frost ? 0 : 1);
+    if (!buff) buff = passive_frost ? "Bfro" : "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,
         S_SpellResistantDuration(code, level, target));
     return damage + (int)S_SpellData(code, level, 1);
