@@ -4223,8 +4223,8 @@ TEST(wc3_combat, blight_growth_uses_authored_expansion_and_availability) {
         "C;Y2;X1;K\"Abl1\"\n"
         "C;Y2;X2;K\"Abli\"\n"
         "C;Y2;X3;K0.2\n"
-        "C;Y2;X4;K1\n"
-        "C;Y2;X5;K73\n"
+        "C;Y2;X4;K73\n"
+        "C;Y2;X5;K1\n"
         "C;Y2;X6;K219\n"
         "E\n";
     uint32_t const code = MAKEFOURCC('A','b','l','1');
@@ -4271,8 +4271,8 @@ TEST(wc3_combat, blight_growth_reads_roc_data_columns) {
         "C;Y2;X2;K\"Abli\"\n"
         "C;Y2;X3;K0.2\n"
         "C;Y2;X4;K219\n"
-        "C;Y2;X5;K1\n"
-        "C;Y2;X6;K73\n"
+        "C;Y2;X5;K73\n"
+        "C;Y2;X6;K1\n"
         "E\n";
     uint32_t const code = MAKEFOURCC('A','b','l','1');
     vec2_t first_ring = { 48.0f, 0.0f };
