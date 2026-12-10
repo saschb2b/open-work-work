@@ -1394,6 +1394,87 @@ TEST(process_client_session, host_lobby_leave_unlists_the_game) {
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }
 
+/* End-to-end LAN discovery over the real NA_BROADCAST path (issue #309): hosts a UDP lobby, calls the real
+ * CL_LANRefreshServers(), and checks the discovered entry's map, players and speed. Logs an explicit SKIP if the
+ * runner's network refuses or drops UDP broadcast while unicast 127.0.0.1 reaches the same lobby. */
+TEST(process_client_session, lan_broadcast_discovers_udp_lobby) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from, bcast = { .type = NA_BROADCAST };
+    menuLanGame_t const *found = NULL;
+    char port_text[16];
+    unsigned short port = 0;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    NET_Config(false);
+    for (unsigned short p = 28250; p < 28270 && !port; p++) {
+        snprintf(port_text, sizeof(port_text), "%u", (unsigned)p);
+        Cvar_Set("game_port", port_text);
+        NET_ConfigSource(NS_SERVER, true);
+        if (NET_IsConfigured(NS_SERVER)) port = p;
+    }
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    T_ASSERT(NET_IsConfigured(NS_CLIENT));
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_prepare Maps/Transport.w3m");
+    Cmd_ExecuteString("lobby_config 1 2 BroadcastHost"); /* non-default speed 1 and 2 slots to verify reply fields */
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_connected;
+
+    bcast.port = htons(port);
+    if (!NET_SendPacket(NS_CLIENT, 4, "\xff\xff\xff\xff", bcast)) {
+        fprintf(stderr, "SKIP [process_client_session.lan_broadcast_discovers_udp_lobby]: "
+                "network refused UDP broadcast sendto on port %u\n", (unsigned)port);
+        goto cleanup;
+    }
+    /* Drain the raw broadcast probe before running the real CL_LANRefreshServers() path. */
+    if (SV_NeedsFrame()) SV_Frame(1);
+    while (NET_GetPacket(NS_CLIENT, &from, &packet)) {}
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+
+    CL_LANRefreshServers();
+    FOR_LOOP(i, 200) {
+        if (SV_NeedsFrame()) SV_Frame(1);
+        while (NET_GetPacket(NS_CLIENT, &from, &packet)) CL_ConnectionlessPacket(&from, &packet);
+        FOR_LOOP(s, cl_num_lan_servers)
+            if (!strcmp(cl_lan_servers[s].hostname, "BroadcastHost")) { found = &cl_lan_servers[s]; break; }
+        if (found) break;
+        SDL_Delay(1);
+    }
+    if (!found && CL_TestQueryLANHost(port) > 0) {
+        fprintf(stderr, "SKIP [process_client_session.lan_broadcast_discovers_udp_lobby]: "
+                "network dropped UDP broadcast to 255.255.255.255:%u (unicast 127.0.0.1 succeeded)\n", (unsigned)port);
+        goto cleanup;
+    }
+    T_NOT_NULL(found);
+    if (found) {
+        T_ASSERT(strstr(found->mapname, "Transport.w3m") != NULL);
+        T_EQ(found->players, 1u);
+        T_EQ(found->speed, 1u);
+        T_EQ(found->slots, 2u);
+    }
+
+cleanup:
+    CL_Disconnect_f();
+    NET_Config(false);
+    Cvar_Set("game_port", ""); Cvar_Set("map", "");
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
 static uint32_t cl_test_menu_shutdown_count;
 static uint32_t cl_test_menu_init_count;
 static uint32_t cl_test_register_map_count;
