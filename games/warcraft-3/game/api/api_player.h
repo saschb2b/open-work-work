@@ -631,14 +631,13 @@ uint32_t IsFogEnabled(jass_t *j) {
     return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOG));
 }
 static fogModifier_t *G_NewFogModifier(jass_t *j, player_t *player, uint32_t *state, bool useShared) {
-    API_ALLOC(fogModifier_t, fogmodifier);
+    fogModifier_t *fogmodifier = G_FogModifierCreate(player ? PLAYER_NUM(player) : 0,
+                                                     state ? *state : 0, useShared);
     if (!fogmodifier) {
+        jass_pushnullhandle(j, "fogmodifier");
         return NULL;
     }
-    memset(fogmodifier, 0, sizeof(*fogmodifier));
-    fogmodifier->player = player ? PLAYER_NUM(player) : 0;
-    fogmodifier->state = state ? *state : 0;
-    fogmodifier->use_shared_vision = useShared;
+    jass_pushlighthandle(j, fogmodifier, "fogmodifier");
     return fogmodifier;
 }
 uint32_t CreateFogModifierRect(jass_t *j) {
@@ -688,7 +687,7 @@ uint32_t CreateFogModifierRadiusLoc(jass_t *j) {
 }
 uint32_t DestroyFogModifier(jass_t *j) {
     fogModifier_t *whichFogModifier = jass_checkhandle(j, 1, "fogmodifier");
-    G_FogModifierStop(whichFogModifier);
+    G_FogModifierDestroy(whichFogModifier);
     return 0;
 }
 uint32_t FogModifierStart(jass_t *j) {
