@@ -22,7 +22,6 @@
 #endif
 
 #define SETUP_MAX_ROWS 5
-#define SETUP_SHADE_BANDS 24 // bands; a shade over the art drawn as horizontal strips, enough that its steps hide
 
 enum { BUTTON_PLAY, BUTTON_BROWSE, BUTTON_RESCAN, BUTTON_QUIT, NUM_BUTTONS };
 
@@ -52,29 +51,7 @@ launcherLook_t look;
  * FDF units (screen height 0.6); SETUP_PX gives the 720-pixel-high reference layout's pixels in them
  * (docs/first-run-setup.md, "The look"). */
 
-/* The palette: text, secondary text, disabled text, attention (an update, a problem worth a look) and errors. */
-color32_t const SETUP_YELLOW = { 255, 198, 64, 255 }, SETUP_WHITE = { 242, 244, 247, 255 };
-color32_t const SETUP_GREY = { 139, 144, 153, 255 }, SETUP_OFF = { 90, 95, 104, 255 };
-color32_t const SETUP_RED = { 255, 102, 86, 255 };
-/* The surfaces: the title bar and the art column's shade, the page, a card, a dialog's border, a raised control (the
- * pills) with its hover and its text, a row of a choice and the chosen row. */
-color32_t const SETUP_BAR = { 14, 15, 18, 255 }, SETUP_PAGE = { 22, 23, 27, 255 };
-static color32_t const UI_CARD = { 30, 32, 38, 252 }, UI_WELL = { 20, 22, 27, 235 }, UI_BORDER = { 52, 57, 68, 255 };
-static color32_t const UI_RAISED = { 42, 45, 52, 255 }, UI_RAISED_HOVER = { 52, 56, 67, 255 };
-static color32_t const UI_PILL_TEXT = { 208, 212, 218, 255 }, UI_GHOST_HOVER = { 255, 255, 255, 20 };
-static color32_t const UI_ROW = { 28, 30, 35, 230 }, UI_ROW_HOVER = { 34, 37, 43, 240 };
-static color32_t const UI_ROW_ON = { 48, 53, 64, 255 }; /* the chosen row, a clear step over the others */
-/* The focus ring. The primary action, the part attached to it and a chosen row's bar take the edition's accent
- * (CL_SkinAccent): its hover and its attached part are lighter by these steps. */
-static color32_t const UI_FOCUS = { 191, 220, 255, 255 };
-#define UI_HOVER_STEP 18 // colour levels; Play under the mouse, a step lighter than the accent
-#define UI_PART_STEP 34  // colour levels; the part attached to Play (its settings), lighter again, as a split button's
-
-/* A colour lighter by step levels in each channel, its alpha kept. */
-static color32_t CL_SetupLighter(color32_t c, int step) {
-    for (int i = 0; i < 3; i++) (&c.r)[i] = (uint8_t)MIN(255, (&c.r)[i] + step);
-    return c;
-}
+/* Layout and text helpers shared with the launcher; surface and button shapes live in cl_launcher_draw.c. */
 
 #ifndef _WIN32
 static bool CL_BrowseDraw(float W);
@@ -116,10 +93,11 @@ bool CL_SetupLayout(size2_t window) {
 }
 
 static drawText_t CL_SetupDrawText(setupText_t const *t) {
-    float const k = look.k;
+    float const k = look.k, so = t->shadow ? 1.5f * look.px * k : 0;
     return (drawText_t){ .font = t->font, .text = t->text, .rect = { t->x * k, t->y * k, t->w * k, 1.0f },
                          .color = t->color, .textWidth = t->w * k, .halign = t->align, .valign = FONT_JUSTIFYTOP,
-                         .flags = t->wrap ? DRAW_WORD_WRAP : 0 };
+                         .flags = t->wrap ? DRAW_WORD_WRAP : 0, .shadowOffset = { 0, so },
+                         .shadowColor = t->shadow ? (color32_t){ 0, 0, 0, 175 } : (color32_t){ 0 } };
 }
 
 /* Text; returns its height. Flat, as the cards it sits on: the wash behind keeps the scene from showing through. */
@@ -166,77 +144,6 @@ cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out,
     }
 }
 
-void CL_SetupFill(float x, float y, float w, float h, color32_t color) {
-    re.DrawFill(&(rect_t){ x, y, w, h }, color);
-}
-
-void CL_SetupFrame(rect_t const *r, float t, color32_t color) {
-    CL_SetupFill(r->x, r->y, r->w, t, color);
-    CL_SetupFill(r->x, r->y + r->h - t, r->w, t, color);
-    CL_SetupFill(r->x, r->y, t, r->h, color);
-    CL_SetupFill(r->x + r->w - t, r->y, t, r->h, color);
-}
-
-/* A dialog (a card with a one-pixel border, over the dimmed page), a well inside one (lists), or a plain card on the
- * page (the news): flat, as the page around it. */
-void CL_SetupPanel(rect_t const *r, int panel) {
-    CL_SetupFill(r->x, r->y, r->w, r->h, panel == PANEL_BOX ? UI_WELL : UI_CARD);
-    if (panel != PANEL_CARD) CL_SetupFrame(r, look.px, UI_BORDER);
-}
-
-/* A shade over the art, from alpha a0 at the top of r to a1 at its foot, in bands that meet on whole window pixels:
- * overlapping by one, as they first did, doubled the alpha there and striped the art. */
-void CL_SetupShade(rect_t const *r, color32_t color, float a0, float a1) {
-    for (int i = 0; i < SETUP_SHADE_BANDS; i++) {
-        float const t = (i + 0.5f) / SETUP_SHADE_BANDS, px = look.px;
-        float const y0 = roundf((r->y + r->h * i / SETUP_SHADE_BANDS) / px) * px;
-        float const y1 = roundf((r->y + r->h * (i + 1) / SETUP_SHADE_BANDS) / px) * px;
-        color.a = (uint8_t)(255 * (a0 + (a1 - a0) * t));
-        CL_SetupFill(r->x, y0, r->w, y1 - y0, color);
-    }
-}
-
-/* The keyboard and controller focus: a two-pixel ring just inside the control, in light blue, so it never runs into
- * the control beside it (Play's settings). */
-static void CL_SetupRing(rect_t const *r) {
-    float const o = SETUP_PX(2);
-    CL_SetupFrame(&(rect_t){ r->x + o, r->y + o, r->w - 2 * o, r->h - 2 * o }, SETUP_PX(2), UI_FOCUS);
-}
-
-/* A list row's focus (lit, with the ring's colour as its border) or mouse-over. */
-void CL_SetupHighlight(rect_t const *r, bool focus) {
-    CL_SetupFill(r->x, r->y, r->w, r->h, focus ? (color32_t){ 26, 115, 232, 40 } : UI_GHOST_HOVER);
-    if (focus) CL_SetupFrame(r, look.px, UI_FOCUS);
-}
-
-/* A control in one of its tiers and states (SB_*): SB_BIG the primary (Play, blue; with SB_DARK the lighter part
- * attached to it), SB_GHOST text only, SB_SEGMENT a row of a one-of choice (SB_DOWN the chosen row, lit, with a blue
- * bar on its left and its label left-aligned), else a pill. Disabled controls keep their place and take the disabled
- * text. The focus ring shows even on a disabled control, so the controller never loses its place. */
-void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state) {
-    bool const on = state & SB_ON, hover = on && (state & SB_HOVER), big = state & SB_BIG, row = state & SB_SEGMENT;
-    float const fh = big ? SETUP_PX(20) : SETUP_PX(14), inset = row ? SETUP_PX(16) : 0;
-    float const ty = r->y + (r->h - fh) / 2 - SETUP_PX(2);
-    color32_t text = on ? SETUP_WHITE : SETUP_OFF;
-    if (big)
-        CL_SetupFill(r->x, r->y, r->w, r->h, !on ? UI_RAISED : CL_SetupLighter(CL_SkinAccent(), hover ? UI_HOVER_STEP
-                                                                                     : state & SB_DARK ? UI_PART_STEP : 0));
-    else if (row) {
-        CL_SetupFill(r->x, r->y, r->w, r->h, state & SB_DOWN ? UI_ROW_ON : hover ? UI_ROW_HOVER : UI_ROW);
-        if (state & SB_DOWN) CL_SetupFill(r->x, r->y, SETUP_PX(3), r->h, on ? CL_SkinAccent() : SETUP_OFF);
-        if (on && !(state & SB_DOWN) && !hover) text = SETUP_GREY;
-    } else if (state & SB_GHOST) {
-        if (hover) CL_SetupFill(r->x, r->y, r->w, r->h, UI_GHOST_HOVER);
-        if (on && !hover) text = SETUP_GREY;
-    } else {
-        CL_SetupFill(r->x, r->y, r->w, r->h, hover ? UI_RAISED_HOVER : UI_RAISED);
-        if (on) text = hover ? SETUP_WHITE : UI_PILL_TEXT;
-    }
-    if (state & SB_FOCUS) CL_SetupRing(r);
-    CL_SetupText(&(setupText_t){ big ? look.title : row ? look.body : look.heading, label, r->x + inset, ty,
-                                 r->w - inset, text, row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER });
-}
-
 bool CL_SetupInside(rect_t const *r, float x, float y) {
     return x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h;
 }
@@ -254,7 +161,7 @@ static rect_t CL_SetupDialog(cstring_t title, cstring_t subtitle, color32_t subt
     rect_t const dialog = { CL_FX(0.07f), 0.03f, 0.66f, 0.515f };
     CL_SetupPanel(&dialog, PANEL_DIALOG);
     *y = dialog.y + 0.042f;
-    *y += CL_SetupText(&(setupText_t){ look.title, title, dialog.x, *y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER });
+    *y += CL_SetupText(&(setupText_t){ look.title, title, dialog.x, *y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER, false, true });
     *y += 0.008f;
     *y += CL_SetupText(&(setupText_t){ look.small, subtitle, dialog.x + 0.04f, *y, dialog.w - 0.08f, subtitle_color,
                                        FONT_JUSTIFYCENTER });
@@ -271,15 +178,19 @@ static void CL_SetupDrawRows(rect_t const *box) {
         rect_t const rect = { box->x + 0.008f, box->y + 0.01f + i * row_h, box->w - 0.016f, row_h - 0.004f };
         bool const bad = !data->roc, warn = data->roc && data->problem[0];
         setup.row_rects[i] = rect;
-        if (setup.row == i) CL_SetupFill(rect.x, rect.y, rect.w, rect.h, (color32_t){ 252, 211, 18, 26 });
+        if (setup.row == i) {
+            color32_t const acc = CL_SkinLiveAccent();
+            CL_SetupRoundFill(&rect, SETUP_PX(5), (color32_t){ acc.r, acc.g, acc.b, 32 });
+            CL_SetupFill(rect.x, rect.y + SETUP_PX(4), SETUP_PX(3), rect.h - SETUP_PX(8), acc);
+        }
         if (setup.hover == i) CL_SetupHighlight(&rect, false);
         if (setup.focus == i) CL_SetupHighlight(&rect, true);
         WC3Data_Describe(data, line, sizeof(line));
-        CL_SetupText(&(setupText_t){ look.body, line, rect.x + 0.012f, rect.y + 0.007f, rect.w - 0.15f,
+        CL_SetupText(&(setupText_t){ look.body, line, rect.x + 0.016f, rect.y + 0.007f, rect.w - 0.15f,
                                      bad ? SETUP_OFF : setup.row == i ? SETUP_YELLOW : SETUP_WHITE, FONT_JUSTIFYLEFT });
-        CL_SetupText(&(setupText_t){ look.small, CL_SetupFit(look.small, data->path, rect.w - 0.024f, line,
+        CL_SetupText(&(setupText_t){ look.small, CL_SetupFit(look.small, data->path, rect.w - 0.028f, line,
                                                               sizeof(line)),
-                                     rect.x + 0.012f, rect.y + 0.027f, rect.w - 0.024f, SETUP_GREY, FONT_JUSTIFYLEFT });
+                                     rect.x + 0.016f, rect.y + 0.027f, rect.w - 0.028f, SETUP_GREY, FONT_JUSTIFYLEFT });
         /* Where it was found; yellow "check": it plays, but something is missing; red: it cannot play. */
         CL_SetupText(&(setupText_t){ look.small, bad ? "cannot play" : warn ? "check" : data->where, rect.x,
                                      rect.y + 0.008f, rect.w - 0.012f, bad ? SETUP_RED : warn ? SETUP_YELLOW : SETUP_GREY,
@@ -352,7 +263,7 @@ bool CL_SetupDrawPage(float W) {
         rect_t const rect = { box.x + b * (bw + gap), by, bw, bh };
         setup.button_rects[b] = rect;
         CL_SetupButton(&rect, b == BUTTON_QUIT && setup.can_back ? "Back" : labels[b],
-                       (b != BUTTON_PLAY || CL_SetupCanPlay() ? SB_ON : 0) |
+                       (b != BUTTON_PLAY || CL_SetupCanPlay() ? SB_ON : 0) | (b == BUTTON_PLAY ? SB_ACCENT : 0) |
                        (setup.focus == CL_SetupRows() + b ? SB_FOCUS : 0) |
                        (setup.hover == CL_SetupRows() + b ? SB_HOVER : 0));
     }
@@ -680,6 +591,7 @@ static bool CL_BrowseDraw(float W) {
             rect_t const rect = { box.x + b * (bw + gap), by, bw, bh };
             browse.buttons[b] = rect;
             CL_SetupButton(&rect, browse_labels[b], (b != BROWSE_USE || browse.here_ok ? SB_ON : 0) |
+                                                    (b == BROWSE_USE ? SB_ACCENT : 0) |
                                                     (browse.focus == buttons + b ? SB_FOCUS : 0));
         }
     }

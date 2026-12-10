@@ -439,7 +439,7 @@ static texture_t *R_LoadTexturePath(cstring_t textureFilename, bool *found) {
         default:
             if (R_IsTexturePCX(buffer, fileSize) || R_PathHasExtension(load_path, ".pcx")) {
                 texture = R_LoadTexturePCX(buffer, fileSize);
-            } else if (R_PathHasExtension(load_path, ".tga")) {
+            } else if (R_PathHasExtension(load_path, ".tga") || R_PathHasExtension(load_path, ".png")) {
                 texture = R_LoadTextureSTB(buffer, fileSize);
             }
             if (!texture) {
@@ -607,11 +607,34 @@ static bool R_VideoHidden(void) {
     return R_CvarEnabled("vid_hidden", "0");
 }
 
+/* Desktop non-Windows builds get the window and taskbar icon from the shipped PNG (Windows embeds the ICO resource). */
+static void R_ApplyWindowIcon(SDL_Window *win) {
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__IPHONEOS__)
+    void *data = NULL;
+    if (!win) return;
+    int const size = ri.FS_ReadFile("open-work-work-icon.png", &data);
+    if (!data || size <= 0) return;
+    int w = 0, h = 0;
+    uint8_t *rgba = stbi_load_from_memory((stbi_uc const *)data, size, &w, &h, NULL, STBI_rgb_alpha);
+    ri.FS_FreeFile(data);
+    if (!rgba) return;
+    if (w > 0 && h > 0) {
+        SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormatFrom(rgba, w, h, 32, w * 4, SDL_PIXELFORMAT_RGBA32);
+        if (surf) SDL_SetWindowIcon(win, surf), SDL_FreeSurface(surf);
+    }
+    stbi_image_free(rgba);
+#else
+    (void)win;
+#endif
+}
+
 /* The game window, made once and again when an MSAA context is refused. Its title names the game in the taskbar,
  * Alt+Tab and window lists; it used to be empty. */
 static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height) {
     Uint32 const vis = R_VideoHidden() ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
-    return SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+    SDL_Window *win = SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+    R_ApplyWindowIcon(win);
+    return win;
 }
 
 /* The window's display as the client asks it (videoFlag_t); a hidden window is always a plain one of the size asked,
