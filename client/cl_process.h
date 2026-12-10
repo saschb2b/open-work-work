@@ -14,5 +14,9 @@
 bool CL_StartSelf(cstring_t const *args, uint32_t count);
 /* Collect the started processes that ended, so none is left as a zombie; nothing where the system does it. */
 void CL_ReapProcesses(void);
+/* Number of currently running child processes started by CL_StartSelf (editor=true for -editor, false for the game). */
+uint32_t CL_ProcessRunning(bool editor);
+/* Consume the latest non-zero child exit reported by CL_ReapProcesses; false when none failed since the last call. */
+bool CL_ProcessTakeFailure(bool *editor, int *code);
 
 #endif

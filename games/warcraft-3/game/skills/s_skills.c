@@ -250,7 +250,7 @@ static ability_t abilitylist[] = {
     { "ANfb", CAbilityFireBolt, AB_SPELL, SPELL_TARGET_UNIT },  /* Firebolt */
     { "Agld", CAbilityGoldMine, 0 },  /* Gold Mine ability */
     { "Artn", CAbilityReturn, AB_COMMAND },  /* Return */
-    { "Avul", CAbilityPassive, AB_PASSIVE },  /* Invulnerable */
+    { "Avul", CAbilityInvulnerable, AB_PASSIVE },  /* Invulnerable */
     { "Abli", CAbilityBlightGrowth, AB_PASSIVE | AB_UPDATE | AB_INNATE },  /* Blight */
     { "ANfl", CAbilityForkedLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Forked Lightning */
 
@@ -394,7 +394,7 @@ static ability_t abilitylist[] = {
     // TODO: AIri a_item_speed  /* Random Item */
     { "Ablp", CAbilityItemBlight, AB_SPELL, SPELL_TARGET_POINT }, /* Sacrificial Skull / Blight Placement */
     // TODO: Aste a_figurine_rock_golem  /* Steal */
-    // TODO: AIpv a_item_mana_restore_aoe  /* Vampiric Potion */
+    { "AIpv", CAbilityItemVampirism, AB_SPELL | AB_ITEM },  /* Vampiric Potion */
     { "AIsr", CAbilityPassive, 0 },  /* Item Spell Damage Reduction */
     { "AIbl", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Castle */
     { "AIbg", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Great Hall */
@@ -417,7 +417,7 @@ static ability_t abilitylist[] = {
     { "AIsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Scroll of Haste / Speed AOE */
     { "AItb", CAbilityItemDetectByBuff, AB_ITEM },  /* Dust of Appearance */
     // TODO: AIsb CAbilityItemHeal  /* Orb of Slow */
-    // TODO: ANbs a_spell  /* Orb of Darkness */
+    { "ANbs", CAbilityBlackArrowPassive, AB_PASSIVE },  /* Orb of Darkness */
     { "AIrb", CAbilityItemRebirth, AB_ITEM | AB_POWERUP }, /* Rune of Rebirth */
     { "AUds", CAbilityDarkSummoning, AB_SPELL, SPELL_TARGET_POINT },  /* Diamond of Summoning */
     // TODO: AIdd CAbilityItemHeal  /* Defend */

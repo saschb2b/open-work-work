@@ -651,3 +651,36 @@ TEST(sound, uisounds_slk_rows_become_named_kits_without_soundentries_dbc) {
     FS_SLKFreeRows(sound_test_slk_schema, s.slk_rows, s.slk_row_count, sizeof(soundTestSlkRow_t));
     sound_test_reset();
 }
+
+/* Reforged maps save stock audio paths with .flac while 1.29.2 archives hold .wav or .mp3. */
+TEST(sound, flac_path_falls_back_to_wav_or_mp3) {
+    sfxcache_t *cache;
+    uint32_t before;
+
+    sound_test_reset();
+    S_RegisterSound("stereo.flac");
+    T_EQ(SOUND_TEST_SFX_COUNT, 1);
+    cache = s.known_sfx[0].cache;
+    T_NOT_NULL(cache);
+    if (cache) {
+        T_EQ(cache->length, 2);
+        T_EQ(cache->data[0], 16256);
+    }
+
+    S_RegisterSound("dialogue.FLAC");
+    T_EQ(SOUND_TEST_SFX_COUNT, 2);
+    cache = s.known_sfx[1].cache;
+    T_NOT_NULL(cache);
+    if (cache) T_ASSERT(cache->length > 16000);
+
+    S_RegisterSound("missing.flac");
+    T_NULL(s.known_sfx[2].cache);
+    before = sound_test_reads;
+    S_RegisterSound("missing.flac");
+    T_EQ(sound_test_reads, before);
+
+    before = sound_test_reads;
+    S_RegisterSound("missing.wav");
+    T_EQ(sound_test_reads, before + 1);
+    sound_test_reset();
+}

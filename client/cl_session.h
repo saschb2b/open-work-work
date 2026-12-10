@@ -8,6 +8,9 @@
 /* The renderer and its window, with the display flags given (videoFlag_t); it does nothing the second time. CL_Init
  * brings it up with the game's display, the launcher and the editor with VID_WINDOWED, whatever the game's is. */
 void CL_InitRenderer(uint32_t flags);
+void CL_InitRendererSized(uint32_t width, uint32_t height, uint32_t flags);
+/* Usable display bounds for display 0 (initialising SDL video if needed), so the launcher opens at its final size. */
+bool CL_QueryDisplayBounds(size2_t *out);
 
 /* LAN map transfer, joiner side (cl_mapxfer.c; docs/architecture/network.md). */
 void CL_MapTransferLobby(cstring_t map_path);

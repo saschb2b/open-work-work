@@ -16,11 +16,11 @@ tools/lan_pair.py --guest native --map ~/Downloads/Footmen_Frenzy_Solo_v1.7-4.w3
 
 | File | Reforged change | Reader | Test |
 |---|---|---|---|
-| `war3map.w3i` | Format 31 adds supported modes, game data version and enemy priorities; 32 the default/maximum zoom; 33 the minimum zoom | `CM_ReadInfoInto` (`common/world.c`), `UI_ReadInfoInto` (menu) | `client_world.reads_w3i_format_33_with_24_player_slots` |
-| `war3map.doo`, `war3mapUnits.doo` | 1.32+ adds a skin rawcode after the scale but keeps version 8 / subversion 11; the w3i game version decides ([doo](file-docs/doo.md)) | `CM_ReadPlacementHeader` (`header.skins`) | `client_world.reads_v8_placements_with_skins_only_for_1_32_maps` |
+| `war3map.w3i` | Format 31 adds supported modes, game data version and enemy priorities; 32 the default/maximum zoom; 33 the minimum zoom; 39 (Reforged 3.0.1) adds loading-screen, secondary fog, settings, and per-player fields. All table counts are bounded against remaining bytes so newer or corrupt files never loop into OOM | `CM_ReadInfoInto` (`common/world.c`), `UI_ReadInfoInto` (menu) | `client_world.reads_w3i_format_33_with_24_player_slots`, `wc3_w3i_v39.*` |
+| `war3map.doo`, `war3mapUnits.doo` | 1.32+ adds a skin rawcode after the scale (version 8 / subversion 11); 3.0+ bumps to version 13, and format-39 maps add a 4-byte tint and 12-byte tail to `war3mapUnits.doo` placements ([doo](file-docs/doo.md)) | `CM_ReadPlacementHeader` (`header.skins`), `CM_ReadDoodads`, `CM_ReadUnit` | `client_world.reads_v8_placements_with_skins_only_for_1_32_maps`, `wc3_w3i_v39.*` |
 | `war3map.w3u/w3t/w3a/w3b/w3d/w3h/w3q` | Object data version 3: after the two ids, a set count, then per set a flag word and its own modification count | `CM_ReadObjectOverrides` | `wc3_slk.object_overrides_use_the_archive_version_for_w3u_and_w3a` (two sets) |
 | `war3map.w3e` | Version 12: 16-bit ground/flags word, shifted variation and cliff bits | `W3E_DecodeVertex` (already supported) | `wc3_terrain.w3e_v12_decodes_expanded_texture_and_flag_bits` |
-| `war3mapSkin.w3u` | Skin overrides for HD/SD art | not read | |
+| `war3mapSkin.w3u/w3t/w3a/w3b/w3d/w3h/w3q` | Reforged 1.32+ splits names, models, icons, tooltips, and button positions into skin override files using the same binary layout | `CM_ReadObjectDataWithSkin` (`common/world.c`) | `wc3_war3map_skin.merges_skin_modifications_into_matching_and_skin_only_objects` |
 
 Every object seen so far has one set with flag 0. A set with another flag is applied with the rest and logged once
 (`CM_ReadObjectData: ... has flag`), because what other flags select is unknown.
@@ -104,7 +104,7 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
 | Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetAbilityRealLevelField` | implemented (read the shared ability data) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
-| Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzGetAbilityIcon`, `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect[ById]`, `SetTextTagAge`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
+| Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzGetAbilityIcon`, `BlzChangeMinimapTerrainTex`, `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect[ById]`, `SetTextTagAge`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
 | Damage events | `EVENT_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGED`, `BlzSetEventDamage`, `BlzGetEventIsAttack`, `BlzGetEventDamageTarget` | implemented (`g_events.c`, `s_attack.c`, `api_misc.h`); dispatched synchronously with nested-damage stack (`wc3_blz_damage_event.*`) |
 | Frame UI | `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzFrameSet*`, `BlzLoadTOCFile`, `BlzTriggerRegisterFrameEvent`, ... | placeholders (`api_frame.h`): null frames, setters do nothing, TOC loads fail, events never fire; one log line |
 | Sync and keys | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix`, `BlzTriggerRegisterPlayerKeyEvent` | placeholders: registrations never fire, sends fail |

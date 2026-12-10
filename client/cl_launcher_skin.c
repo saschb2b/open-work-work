@@ -30,6 +30,7 @@ static struct {
     bool wc3;                          /* an install lent its archives */
     bool tft;                          /* that install has The Frozen Throne */
     bool shown_tft;                    /* the edition the skin shows */
+    PATHSTR path;                      /* install folder whose archives are currently mounted */
     handle_t archives[3];              /* War3.mpq, War3x.mpq, War3Patch.mpq mounted for the launcher */
     stbIniCache_t theme;               /* the game's theme file, for the "@Key" values */
     model_t *menu, *logo;              /* the edition's main-menu scene and logo */
@@ -44,6 +45,7 @@ static struct {
     char font[MAX_PATHLEN];            /* the game's display font; empty: Noto Sans */
     char expansion[8];                 /* fs_expansion before the launcher: The Frozen Throne art needs it on */
     bool sound;                        /* the sound device opened */
+    bool sound_pending;                /* defer S_Init/CL_MusicInit until after frame 1 presents */
     uint32_t start_at;                 /* SDL_GetTicks when the start sound is due; 0: played or none */
     bool music;                        /* the edition's music is playing */
 } skin;
@@ -115,13 +117,20 @@ static void CL_SkinMusicFollow(bool focused) {
 }
 
 /* The menu art of an install: its archives are opened for the launcher only, with the sound device for its music,
- * click and start sound. The first install that lends it keeps it until the launcher ends; source is the install in
- * use, or the best one found. */
-void CL_SkinLoad(wc3Data_t const *source) {
+ * click and start sound. Switching to another folder unloads the old archives and mounts the new install so moving
+ * from a RoC-only folder to RoC+TFT immediately unlocks expansion art, logo, music and icons. Loading the caller's
+ * edition directly avoids mounting and discarding the other edition's 3D scene and art at startup. */
+void CL_SkinLoadEdition(wc3Data_t const *source, bool tft) {
     static cstring_t const names[3] = { "War3.mpq", "War3x.mpq", "War3Patch.mpq" };
     char path[SKIN_PATH_MAX];
 
-    if (skin.wc3 || !source || !source->roc) return;
+    if (!source || !source->roc) return;
+    if (skin.wc3 && !strcmp(skin.path, source->path) && skin.tft == source->tft) {
+        CL_SkinEdition(tft);
+        return;
+    }
+    bool const reload = skin.wc3;
+    if (reload) CL_SkinUnload();
     for (int i = 0; i < 3; i++) {
         PATHSTR file;
         if ((i == 1 && !source->tft) || (i == 2 && !source->old_patch)) continue;
@@ -131,6 +140,7 @@ void CL_SkinLoad(wc3Data_t const *source) {
     if (!skin.archives[0] && !FS_IsArchiveMounted("War3.mpq")) return;
     /* The file system hides War3x.mpq content unless The Frozen Throne is the active edition. */
     snprintf(skin.expansion, sizeof(skin.expansion), "%s", Cvar_String("fs_expansion", "0"));
+    snprintf(skin.path, sizeof(skin.path), "%s", source->path);
     skin.tft = source->tft;
     if (source->tft) Cvar_Set("fs_expansion", "1");
     skin.wc3 = true;
@@ -141,12 +151,23 @@ void CL_SkinLoad(wc3Data_t const *source) {
     for (int e = 0; e < 2; e++)
         if (*CL_SkinAssetFor("icon", e, path, sizeof(path))) skin.edition_icon[e] = re.LoadTexture(path);
     if (*CL_SkinAssetFor("app_icon", 0, path, sizeof(path))) skin.app_icon = re.LoadTexture(path);
+    /* Defer audio device opening until after the first frame presents so PipeWire/ALSA init never delays frame 1. */
+    skin.sound_pending = true;
+    /* Only play the start greeting on first load, not again when the player switches folders mid-session. */
+    skin.start_at = !reload && *CL_SkinAsset("start_sound", path, sizeof(path)) ? SDL_GetTicks() + SKIN_START_GAP : 0;
+    CL_SkinEdition(tft);
+}
+
+/* Open the audio device and music player after frame 1 presents (or immediately on the first click). */
+void CL_SkinInitAudio(void) {
+    if (!skin.wc3 || !skin.sound_pending) return;
+    skin.sound_pending = false;
     skin.sound = S_Init(); /* after the archives: the game's sound tables are in them */
     if (!skin.sound) fprintf(stderr, "launcher: no sound device; the launcher stays silent\n");
     CL_MusicInit();
-    skin.start_at = *CL_SkinAsset("start_sound", path, sizeof(path)) ? SDL_GetTicks() + SKIN_START_GAP : 0;
-    CL_SkinEdition(source->tft);
 }
+
+void CL_SkinLoad(wc3Data_t const *source) { CL_SkinLoadEdition(source, source && source->tft); }
 
 /* The edition's own look: its main-menu scene and logo, the painting over the news, the accent, the display font and
  * its music. fs_expansion follows, since War3x.mpq hides the Reign of Chaos scene's files. */
@@ -155,7 +176,8 @@ void CL_SkinEdition(bool tft) {
     unsigned r, g, b;
     if (!skin.wc3) return;
     bool const next_tft = tft && skin.tft;
-    if (skin.edition_ready && next_tft != skin.shown_tft)
+    if (skin.edition_ready && next_tft == skin.shown_tft) return;
+    if (skin.edition_ready)
         skin.prev_accent = CL_SkinLiveAccent(), skin.switch_at = SDL_GetTicks(), skin.switching = true;
     skin.shown_tft = next_tft;
     skin.edition_ready = true;
@@ -184,12 +206,12 @@ void CL_SkinUnload(void) {
     memset(&skin, 0, sizeof(skin));
 }
 
-/* Once a frame: the start sound when it is due, the music following the window's focus, the music's decoder. */
+/* Once a frame: the start sound when it is due (skipped if the window already lost focus), music following focus. */
 void CL_SkinFrame(bool focused) {
     char path[SKIN_PATH_MAX];
     if (skin.start_at && SDL_GetTicks() >= skin.start_at) {
         skin.start_at = 0;
-        if (skin.sound) S_PlaySoundFile(CL_SkinAsset("start_sound", path, sizeof(path)));
+        if (focused && skin.sound) S_PlaySoundFile(CL_SkinAsset("start_sound", path, sizeof(path)));
     }
     CL_SkinMusicFollow(focused);
     if (skin.sound) CL_MusicUpdate();
@@ -198,6 +220,7 @@ void CL_SkinFrame(bool focused) {
 /* A press of a control: the game's own click. */
 void CL_SkinClick(void) {
     char name[96];
+    if (skin.sound_pending) CL_SkinInitAudio();
     if (skin.sound && *CL_SkinAsset("click", name, sizeof(name))) S_PlaySoundByName(name);
 }
 

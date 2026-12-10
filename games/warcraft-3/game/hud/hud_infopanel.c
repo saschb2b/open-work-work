@@ -248,6 +248,7 @@ static void FormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
                  (long)min_damage, (long)max_damage, (int)(percent * 100.0f + 0.5f));
         return;
     }
+    temporary_bonus += unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     FormatAttackDamageValue(buffer, buffer_size, min_damage, max_damage, temporary_bonus);
 }
 

@@ -40,7 +40,10 @@
 #include "../client/menu_text_input.h"
 
 static cstring_t minimap_map;
-static void capture_minimap(rect_t const *screen, cstring_t map) { (void)screen; minimap_map = map; }
+static texture_t const *minimap_terrain;
+static void capture_minimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
+    (void)screen; minimap_map = map; minimap_terrain = terrain;
+}
 
 static sizeBuf_t make_msg_buf(uint8_t *buf, uint32_t bufsz);
 

@@ -36,7 +36,7 @@ static struct {
     bool can_back;        /* the launcher has an install to go back to: Back instead of Quit */
     setupState_t done;    /* SETUP_CHOSEN or SETUP_QUIT once the player decided */
     wc3Data_t chosen;
-    rect_t row_rects[SETUP_MAX_ROWS], button_rects[NUM_BUTTONS];
+    rect_t dialog, row_rects[SETUP_MAX_ROWS], button_rects[NUM_BUTTONS];
     int hover;
 } setup;
 
@@ -234,8 +234,8 @@ bool CL_SetupDrawPage(float W) {
 #ifndef _WIN32
     if (CL_BrowseDraw(W)) return true;
 #endif
-    dialog = CL_SetupDialog(setup.count ? "Select Warcraft III" : "Warcraft III Not Found",
-                            "Open Work Work plays your own copy of Warcraft III.", SETUP_GREY, &y);
+    dialog = setup.dialog = CL_SetupDialog(setup.count ? "Select Warcraft III" : "Warcraft III Not Found",
+                                           "Open Work Work plays your own copy of Warcraft III.", SETUP_GREY, &y);
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.05f - y };
     CL_SetupPanel(&box, PANEL_BOX);
@@ -441,7 +441,8 @@ static struct {
     int scroll;
     bool here_ok;
     int visible; /* rows that fit, set when drawn */
-    rect_t rows[BROWSE_ROWS], buttons[NUM_BROWSE_BUTTONS];
+    int hover;   /* hovered row (0..visible-1) or button (visible+b); -1: none */
+    rect_t dialog, rows[BROWSE_ROWS], buttons[NUM_BROWSE_BUTTONS];
 } browse;
 
 static int CL_BrowseCompare(void const *a, void const *b) {
@@ -479,6 +480,7 @@ static void CL_BrowseOpen(cstring_t dir) {
     browse.here_ok = WC3Data_Probe(browse.dir, &probe);
     browse.focus = browse.here_ok ? (int)browse.count + 1 + BROWSE_USE : (browse.count ? 1 : 0);
     browse.scroll = 0;
+    browse.hover = -1;
     browse.active = true;
 }
 
@@ -551,8 +553,9 @@ static bool CL_BrowseDraw(float W) {
     char shown[MAX_PATHLEN];
 
     if (!browse.active) return false;
-    dialog = CL_SetupDialog("Choose Warcraft III Folder", CL_SetupFit(look.small, browse.dir, 0.58f, shown, sizeof(shown)),
-                            browse.here_ok ? SETUP_YELLOW : SETUP_GREY, &y);
+    dialog = browse.dialog = CL_SetupDialog("Choose Warcraft III Folder",
+                                            CL_SetupFit(look.small, browse.dir, 0.58f, shown, sizeof(shown)),
+                                            browse.here_ok ? SETUP_YELLOW : SETUP_GREY, &y);
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.04f - y };
     CL_SetupPanel(&box, PANEL_BOX);
@@ -570,6 +573,7 @@ static bool CL_BrowseDraw(float W) {
             continue;
         }
         browse.rows[i] = rect;
+        if (browse.hover == i) CL_SetupHighlight(&rect, false);
         if (browse.focus == item) CL_SetupHighlight(&rect, true);
         CL_SetupText(&(setupText_t){ look.body, item == 0 ? "..  (up one folder)" : browse.names[item - 1],
                                      rect.x + 0.012f, rect.y + 0.006f, rect.w - 0.16f,
@@ -592,22 +596,35 @@ static bool CL_BrowseDraw(float W) {
             browse.buttons[b] = rect;
             CL_SetupButton(&rect, browse_labels[b], (b != BROWSE_USE || browse.here_ok ? SB_ON : 0) |
                                                     (b == BROWSE_USE ? SB_ACCENT : 0) |
-                                                    (browse.focus == buttons + b ? SB_FOCUS : 0));
+                                                    (browse.focus == buttons + b ? SB_FOCUS : 0) |
+                                                    (browse.hover == browse.visible + b ? SB_HOVER : 0));
         }
     }
     return true;
+}
+
+static int CL_BrowseHit(float x, float y) {
+    for (int i = 0; i < browse.visible; i++)
+        if (browse.rows[i].w > 0 && CL_SetupInside(&browse.rows[i], x, y)) return i;
+    for (int b = 0; b < NUM_BROWSE_BUTTONS; b++)
+        if (CL_SetupInside(&browse.buttons[b], x, y)) return browse.visible + b;
+    return -1;
 }
 
 static bool CL_BrowseEvent(SDL_Event const *event) {
     int const buttons = (int)browse.count + 1;
     if (!browse.active) return false;
     switch (event->type) {
+    case SDL_MOUSEMOTION:
+        browse.hover = CL_BrowseHit(event->motion.x * look.px, event->motion.y * look.px);
+        return true;
     case SDL_KEYDOWN:
         switch (event->key.keysym.sym) {
         case SDLK_UP: CL_BrowseMove(0, -1); break;
         case SDLK_DOWN: CL_BrowseMove(0, 1); break;
         case SDLK_LEFT: CL_BrowseMove(-1, 0); break;
-        case SDLK_RIGHT: case SDLK_TAB: CL_BrowseMove(1, 0); break;
+        case SDLK_RIGHT: CL_BrowseMove(1, 0); break;
+        case SDLK_TAB: CL_BrowseMove(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1, 0); break;
         case SDLK_RETURN: case SDLK_KP_ENTER: CL_BrowseActivate(browse.focus); break;
         case SDLK_BACKSPACE: CL_BrowseUp(); break;
         case SDLK_ESCAPE: browse.active = false; break;
@@ -632,11 +649,12 @@ static bool CL_BrowseEvent(SDL_Event const *event) {
         browse.focus = MAX(0, MIN(buttons - 1, MIN(browse.focus, buttons - 1) - event->wheel.y));
         return true;
     case SDL_MOUSEBUTTONDOWN: {
+        if (event->button.button != SDL_BUTTON_LEFT) return true;
         float const x = event->button.x * look.px, y = event->button.y * look.px;
-        for (int i = 0; i < BROWSE_ROWS; i++)
-            if (browse.rows[i].w > 0 && CL_SetupInside(&browse.rows[i], x, y)) CL_BrowseActivate(browse.scroll + i);
-        for (int b = 0; b < NUM_BROWSE_BUTTONS; b++)
-            if (CL_SetupInside(&browse.buttons[b], x, y)) CL_BrowseActivate(buttons + b);
+        if (y >= SETUP_PX(40) && !CL_SetupInside(&browse.dialog, x, y)) { browse.active = false; return true; }
+        int const hit = CL_BrowseHit(x, y);
+        if (hit >= 0 && hit < browse.visible) CL_BrowseActivate(browse.scroll + hit);
+        else if (hit >= browse.visible) CL_BrowseActivate(buttons + (hit - browse.visible));
         return true;
     }
     default:
@@ -706,6 +724,23 @@ static int CL_SetupHit(float x, float y) {
     return -1;
 }
 
+/* True when the pointer is over an enabled row or button in the open chooser or folder browser. */
+bool CL_SetupHovering(void) {
+    if (!setup.active) return false;
+#ifndef _WIN32
+    if (browse.active)
+        return browse.hover >= 0 && (browse.hover != browse.visible + BROWSE_USE || browse.here_ok);
+#endif
+    return setup.hover >= 0 && (setup.hover != CL_SetupRows() + BUTTON_PLAY || CL_SetupCanPlay());
+}
+
+void CL_SetupClearHover(void) {
+    setup.hover = -1;
+#ifndef _WIN32
+    browse.hover = -1;
+#endif
+}
+
 /* The chooser's share of the window's events while it is open; false when it is closed. The launcher handles
  * quitting, drops and new controllers for both pages. */
 bool CL_SetupEvent(SDL_Event const *event) {
@@ -717,13 +752,15 @@ bool CL_SetupEvent(SDL_Event const *event) {
     case SDL_MOUSEMOTION:
         setup.hover = CL_SetupHit(event->motion.x * look.px, event->motion.y * look.px);
         break;
+    case SDL_MOUSEWHEEL:
+        if (CL_SetupRows() > 0) CL_SetupMove(0, -event->wheel.y);
+        break;
     case SDL_MOUSEBUTTONDOWN:
         if (event->button.button == SDL_BUTTON_LEFT) {
-            int hit = CL_SetupHit(event->button.x * look.px, event->button.y * look.px);
-            if (hit >= 0) {
-                setup.focus = hit;
-                CL_SetupActivate(hit);
-            }
+            float const x = event->button.x * look.px, y = event->button.y * look.px;
+            int const hit = CL_SetupHit(x, y);
+            if (hit >= 0) setup.focus = hit, CL_SetupActivate(hit);
+            else if (setup.can_back && y >= SETUP_PX(40) && !CL_SetupInside(&setup.dialog, x, y)) CL_SetupBack();
         }
         break;
     case SDL_KEYDOWN:
@@ -731,7 +768,9 @@ bool CL_SetupEvent(SDL_Event const *event) {
         case SDLK_UP: CL_SetupMove(0, -1); break;
         case SDLK_DOWN: CL_SetupMove(0, 1); break;
         case SDLK_LEFT: CL_SetupMove(-1, 0); break;
-        case SDLK_RIGHT: case SDLK_TAB: CL_SetupMove(1, 0); break;
+        case SDLK_RIGHT: CL_SetupMove(1, 0); break;
+        case SDLK_TAB: CL_SetupMove(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1, 0); break;
+        case SDLK_F5: CL_SetupRescan(); break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_SetupActivate(setup.focus); break;
         case SDLK_ESCAPE: CL_SetupBack(); break;
         default: break;
