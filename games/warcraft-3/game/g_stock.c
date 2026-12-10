@@ -202,13 +202,54 @@ bool G_IsUnitShop(edict_t const *shop) {
     return (units && *units) || (wares && wares->units_initialized && wares->unit_count);
 }
 
+static bool G_ShopHasAlliedSharing(edict_t const *shop) {
+    cstring_t abilities = shop && shop->data.UnitAbilities ? shop->data.UnitAbilities->abilList : NULL;
+    if (!abilities) return false;
+    PARSE_LIST(abilities, ability, parse_segment) {
+        if (strlen(ability) == 4 && G_AbilityCodeName(ability) == MAKEFOURCC('A','a','l','l'))
+            return true;
+    }
+    return false;
+}
+
+static bool G_ShopShowsPatronIndicator(edict_t const *shop) {
+    cstring_t abilities = shop && shop->data.UnitAbilities ? shop->data.UnitAbilities->abilList : NULL;
+    if (!abilities) return true;
+    PARSE_LIST(abilities, ability, parse_segment) {
+        uint32_t code;
+        if (strlen(ability) != 4) continue;
+        code = G_AbilityCodeName(ability);
+        if (code != MAKEFOURCC('A','n','e','u') && code != MAKEFOURCC('A','a','l','l')) continue;
+        /* Retail Aneu/Aall DataD1 is Show Unit Indicator (1 on Aneu/Aall, 0 on Ane2). */
+        return S_SpellData(FS_SLKKey(ability), 1, 4) != 0.0f;
+    }
+    return true;
+}
+
+static gameClient_t *G_ShopRequirementsOwner(gameClient_t *buyer, edict_t const *shop) {
+    if (shop && shop->s.player != PLAYER_NEUTRAL_PASSIVE) {
+        gameClient_t *owner = G_GetPlayerClientByNumber(shop->s.player);
+        if (owner) return owner;
+    }
+    return buyer;
+}
+
 static bool G_CanUseShop(gameClient_t *client, edict_t const *shop) {
     if (!client || !shop || (!G_IsItemShop(shop) && !G_IsUnitShop(shop))) return false;
-    /* Neutral Passive shops are public. Owned/racial shops remain usable by
-     * players with normal command authority. Aall/allied shop-sharing is a
-     * separate relationship policy and is intentionally not inferred here. */
-    return shop->s.player == PLAYER_NEUTRAL_PASSIVE ||
-           G_UnitCanControl(client, (edict_t *)shop);
+    /* Retail disables shops while under construction or while an Ancient of Wonders is uprooted. */
+    if (G_GetConstruction(shop)) return false;
+    if (S_AncientHasRootAbility(shop) && !S_AncientIsRooted(shop)) return false;
+    if (shop->s.player == PLAYER_NEUTRAL_PASSIVE || G_UnitCanControl(client, (edict_t *)shop))
+        return true;
+    /* Aall (Shop Sharing) allows allied players to buy from and pawn to racial shops. */
+    if (G_ShopHasAlliedSharing(shop)) {
+        player_t const *owner = G_GetPlayerByNumber(shop->s.player);
+        player_t const *buyer = G_GetPlayerByNumber(client->ps.number);
+        return owner && buyer &&
+               G_GetPlayerAlliance(owner, buyer, ALLIANCE_PASSIVE) &&
+               G_GetPlayerAlliance(buyer, owner, ALLIANCE_PASSIVE);
+    }
+    return false;
 }
 
 /* Applies the neutral/public versus owned/control-authority policy for shop access. */
@@ -392,11 +433,13 @@ void G_UpdateShopPatronEffect(gameClient_t *client) {
     client_entity = G_GetPlayerEntityByNumber(client->ps.number);
     if (!client_entity || client_entity->client != client) return;
     shop = G_GetMainSelectedUnit(client);
-    if (G_CanUseItemShop(client, shop))
-        patron = G_FindShopPatron(client, shop);
-    else if (G_CanUseUnitShop(client, shop)) {
-        patron = G_FindUnitShopPatron(client, shop);
-        if (patron == shop) patron = NULL; /* no customer to mark */
+    if (shop && G_ShopShowsPatronIndicator(shop)) {
+        if (G_CanUseItemShop(client, shop))
+            patron = G_FindShopPatron(client, shop);
+        else if (G_CanUseUnitShop(client, shop)) {
+            patron = G_FindUnitShopPatron(client, shop);
+            if (patron == shop) patron = NULL; /* no customer to mark */
+        }
     }
 
     FILTER_EDICTS(effect, effect->inuse && effect->status_effect_code == WC3_EFFECT_SHOP_PATRON_ARROW &&
@@ -432,27 +475,12 @@ static uint32_t G_StockDelayMs(int32_t seconds) {
     return (uint32_t)seconds * 1000u;
 }
 
-static void G_InitItemStock(edict_t *shop) {
-    stock_t *wares = G_GetStock(shop);
-    cstring_t items;
-    uint32_t limit;
-
-    if (!shop) return;
-    if (!wares) { G_SetStockSlots(shop, true, level.stock.item_slots); wares = G_GetStock(shop); }
-    assert(wares);
-    if (wares->items_initialized) return;
-    wares->items_initialized = true;
-    wares->item_count = 0;
-    memset(wares->items, 0, sizeof(wares->items));
-    if (!G_IsItemShop(shop) || !wares->item_slots) return;
-
-    items = G_GetShopItemList(shop);
-    limit = MIN(wares->item_slots, (uint32_t)MAX_SHOP_STOCK);
+static void G_AddShopItemList(edict_t const *shop, stock_t *wares, cstring_t items,
+                              uint32_t limit, bool apply_start_delay) {
+    if (!items || !*items) return;
     PARSE_LIST(items, item_name, parse_segment) {
-        uint32_t item_id;
+        uint32_t item_id, index, start_delay;
         ItemData_t const *item;
-        uint32_t index;
-        uint32_t start_delay;
 
         if (wares->item_count >= limit) break;
         if (strlen(item_name) != 4) {
@@ -474,7 +502,9 @@ static void G_InitItemStock(edict_t *shop) {
         wares->items[index].id = item_id;
         wares->items[index].maximum = MAX(0, item->stockMax);
         if (wares->items[index].maximum <= 0) continue;
-        start_delay = G_StockDelayMs(item->stockStart);
+        /* Retail Makeitems (racial shops) start at stockMax on completion; only
+         * Sellitems (neutral shops) wait for ItemData.stockStart (e.g. 440s). */
+        start_delay = apply_start_delay ? G_StockDelayMs(item->stockStart) : 0;
         if (!start_delay) {
             wares->items[index].current = wares->items[index].maximum;
         } else {
@@ -482,6 +512,26 @@ static void G_InitItemStock(edict_t *shop) {
             wares->items[index].delay_start = shop->spawn_time;
             wares->items[index].delay_end = shop->spawn_time + start_delay;
         }
+    }
+}
+
+static void G_InitItemStock(edict_t *shop) {
+    stock_t *wares = G_GetStock(shop);
+    uint32_t limit;
+
+    if (!shop) return;
+    if (!wares) { G_SetStockSlots(shop, true, level.stock.item_slots); wares = G_GetStock(shop); }
+    assert(wares);
+    if (wares->items_initialized) return;
+    wares->items_initialized = true;
+    wares->item_count = 0;
+    memset(wares->items, 0, sizeof(wares->items));
+    if (!G_IsItemShop(shop) || !wares->item_slots) return;
+
+    limit = MIN(wares->item_slots, (uint32_t)MAX_SHOP_STOCK);
+    if (shop->data.UnitProfile) {
+        G_AddShopItemList(shop, wares, shop->data.UnitProfile->sellItems, limit, true);
+        G_AddShopItemList(shop, wares, shop->data.UnitProfile->makeItems, limit, false);
     }
 }
 
@@ -888,7 +938,7 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
         item = G_ItemData(wares->items[i].id);
         if (wares->items[i].maximum > 0) button->number = (uint32_t)MAX(0, wares->items[i].current);
 
-        if (!G_ShopItemRequirementsSatisfied(client, wares->items[i].id,
+        if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), wares->items[i].id,
                                               requirement_reason, sizeof(requirement_reason))) {
             G_DisableShopButton(button, requirement_reason);
         } else if (!patron) {
@@ -1046,7 +1096,7 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     if (!item || !item->file) return false;
     {
         char reason[128] = {0};
-        if (!G_ShopItemRequirementsSatisfied(client, item_id, reason, sizeof(reason))) {
+        if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), item_id, reason, sizeof(reason))) {
             G_ShowCommandErrorText(clent, reason);
             return false;
         }
@@ -1312,6 +1362,12 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
     data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
 
     rate = G_ShopPawnRate();
+    /* Retail scales pawn refund proportionally to remaining charges on charged items. */
+    if (data->uses > 0) {
+        item_t const *rec = G_ItemState(item);
+        int32_t const charges = rec ? MAX(0, rec->charges) : 0;
+        rate *= (float)charges / (float)data->uses;
+    }
     gold = (uint32_t)ceilf((float)MAX(0, data->goldcost) * rate);
     lumber = (uint32_t)ceilf((float)MAX(0, data->lumbercost) * rate);
     G_RemoveItem(item);
