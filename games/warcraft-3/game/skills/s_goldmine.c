@@ -589,7 +589,12 @@ void harvestgold_walkback(edict_t *ent) {
     }
 
     if (goldmine_membership_valid(ent, mine) && !M_IsDead(mine) && S_GoldMineIsMine(mine)) {
-        carry_capacity = HARVEST_GOLD_CAPACITY > 0 ? (uint32_t)HARVEST_GOLD_CAPACITY : 0;
+        /* Read per-worker Ahar DataC1 (Gold Capacity) when authored, falling back
+         * to the global stock capacity for sparse test/custom rows. */
+        uint32_t const har = goldmine_actor_ability_alias(ent, MAKEFOURCC('A','h','a','r'));
+        float const authored = har ? G_AbilityLevel(har, 1)->data[2].number : 0.0f;
+        carry_capacity = authored > 0.0f ? (uint32_t)authored
+            : (HARVEST_GOLD_CAPACITY > 0 ? (uint32_t)HARVEST_GOLD_CAPACITY : 0);
         amount = MIN(mine->resources, carry_capacity);
         mine->resources -= amount;
     }
@@ -915,6 +920,9 @@ void S_MineOverlayRelease(edict_t *overlay) {
     G_InvalidateUnitShortcutsForUnit(parent);
     if (parent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(parent);
+    /* When the overlay collapsed because the reservoir hit 0 gold, collapse the
+     * underlying Gold Mine too rather than leaving a 0-gold mine behind. */
+    if (parent->resources == 0) goldmine_deplete(parent);
 #ifdef WC3_DEBUG_MINING
     fprintf(stderr, "WC3_MINING restored parent=%ld id=%.4s hidden=%d paused=%d noclient=%d "
             "model=%d dead=%d gold=%u\n", (long)(parent - globals.edicts), (cstring_t)&parent->class_id,
@@ -1200,10 +1208,11 @@ bool S_AcolyteHarvestAutoStart(edict_t *worker) {
 
 void blight_mine_think(edict_t *mine) {
     mineOverlay_t *ovl = G_GetMineOverlay(mine);
-    uint32_t alias, maximum, active, multiplier, interval_ms, now;
+    uint32_t alias, maximum, active, interval_ms, now;
     int32_t gold_per_interval, gold;
     edict_t *parent;
     player_t *player;
+    float base_ms;
 
     monster_think(mine);
     if (!mine || !mine->inuse || M_IsDead(mine)) return;
@@ -1214,17 +1223,20 @@ void blight_mine_think(edict_t *mine) {
     haunted_mine_ensure_effects(mine);
     if (G_GetConstruction(mine) || !(alias = haunted_mine_alias(mine))) return;
     parent = mineoverlay_parent(mine);
+    if (!parent) return;
+    if (parent->resources == 0) { unit_die(mine, NULL); return; }
     player = G_GetPlayerByNumber(mine->s.player);
     maximum = haunted_mine_max_miners(mine);
     active = haunted_active_miners(mine);
-    if (!parent || !player || !maximum || !active || parent->resources == 0) return;
+    if (!player || !maximum || !active) return;
 
-    /* Match Warsmash's Java integer division here: 5/4 and 5/3 both produce
-     * multiplier 1, 5/2 produces 2, and one Acolyte produces 5. */
+    /* Retail 1.29.2 Haunted Gold Mine scales linearly with active Acolytes
+     * (2/4/6/8/10 g/s for 1-5 Acolytes): interval = DataB * (max / active).
+     * Previously integer division (maximum / active) made 3 and 4 Acolytes mine
+     * at the full 5-Acolyte rate. */
     active = MIN(active, maximum);
-    multiplier = MAX(1u, maximum / active);
-    interval_ms = (uint32_t)(MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f);
-    interval_ms = MAX(1u, interval_ms * multiplier);
+    base_ms = MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f;
+    interval_ms = MAX(1u, (uint32_t)lroundf(base_ms * ((float)maximum / (float)active)));
     now = G_Time();
     if (now < ovl->income_time + interval_ms) return;
 
@@ -1234,6 +1246,8 @@ void blight_mine_think(edict_t *mine) {
     if (gold <= 0) return;
     parent->resources -= (uint32_t)gold;
     G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
+    if (parent->resources == 0 && mine->inuse && !M_IsDead(mine))
+        unit_die(mine, NULL);
 }
 
 BZ_ABILITY_PROC(CAbilityBlightedGoldMine) {
