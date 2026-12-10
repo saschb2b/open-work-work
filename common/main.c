@@ -693,6 +693,13 @@ int main(int argc, string_t argv[]) {
 
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "-version")) return printf("%s\n", BZ_VERSION), 0;
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    /* Set before any SDL_InitSubSystem(SDL_INIT_VIDEO) (e.g. CL_QueryDisplayBounds) so X11/Wayland docks match
+     * open-work-work.desktop (or the Flatpak ID when sandboxed) and show the app icon. */
+    cstring_t const flatpak_id = SDL_getenv("FLATPAK_ID");
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
+#endif
+    SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
     fprintf(stderr,
             "\nOpen Work Work %s\n"
             "Platform: %s\n"
