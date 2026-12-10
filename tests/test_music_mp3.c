@@ -41,6 +41,7 @@ handle_t FS_ReadFile(cstring_t path, uint32_t *size) {
     return data;
 }
 void FS_FreeFile(void *data) { free(data); }
+uint8_t *S_ReadAudioFile(cstring_t path, uint32_t *size) { return FS_ReadFile(path, size); }
 
 TEST(music_mp3, stereo_stream_seek_pause_and_eof) {
     uint32_t full_length, offset;

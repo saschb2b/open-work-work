@@ -239,7 +239,7 @@ static void CL_MusicCloseDecoder(void) {
     cl_music.decoder_active = false;
 }
 
-static bool CL_MusicResolveDiskPath(cstring_t path) {
+static bool CL_MusicResolveDiskCandidate(cstring_t path) {
     if (FS_ResolveLoosePath(path, cl_music.disk_path, sizeof(cl_music.disk_path))) return true;
 
     FS_UserPath("oww-music.tmp", cl_music.disk_path, sizeof(cl_music.disk_path));
@@ -250,6 +250,18 @@ static bool CL_MusicResolveDiskPath(cstring_t path) {
     }
     cl_music.extracted = true;
     return true;
+}
+
+static bool CL_MusicResolveDiskPath(cstring_t path) {
+    static cstring_t const fallbacks[] = { ".mp3", ".wav" };
+    if (CL_MusicResolveDiskCandidate(path)) return true;
+    FOR_LOOP(i, sizeof(fallbacks) / sizeof(fallbacks[0])) {
+        char alt[512];
+        if (S_AudioFallbackPath(path, fallbacks[i], alt, sizeof(alt)) &&
+            CL_MusicResolveDiskCandidate(alt))
+            return true;
+    }
+    return false;
 }
 
 static bool CL_MusicOpenCodec(void) {
@@ -512,7 +524,7 @@ static bool CL_MusicSeekDecoder(int32_t millisecs) {
 static bool CL_MusicOpenTrack(cstring_t path, int32_t start_ms) {
     CL_MusicCloseDecoder();
     if (!path || !*path) return false;
-    cl_music.mp3_data = FS_ReadFile(path, &cl_music.mp3_size);
+    cl_music.mp3_data = S_ReadAudioFile(path, &cl_music.mp3_size);
     if (!cl_music.mp3_data || cl_music.mp3_size < 4 || cl_music.mp3_size > INT_MAX) {
         CL_MusicCloseDecoder();
         return false;

@@ -265,6 +265,32 @@ static sfxcache_t *S_LoadWav(cstring_t path, uint8_t const *file, uint32_t size)
     return sc;
 }
 
+/* Replace a trailing .flac extension with ext (Reforged maps save stock audio
+ * paths as .flac while 1.29.2 archives ship the same paths as .wav or .mp3). */
+bool S_AudioFallbackPath(cstring_t path, cstring_t ext, char *out, size_t out_size) {
+    size_t len, ext_len;
+    if (!path || !ext || !out) return false;
+    len = strlen(path);
+    ext_len = strlen(ext);
+    if (len < 5 || strcasecmp(path + len - 5, ".flac") || len - 5 + ext_len >= out_size) return false;
+    memcpy(out, path, len - 5);
+    memcpy(out + len - 5, ext, ext_len + 1);
+    return true;
+}
+
+uint8_t *S_ReadAudioFile(cstring_t path, uint32_t *size) {
+    static cstring_t const fallbacks[] = { ".wav", ".mp3" };
+    uint8_t *data = FS_ReadFile(path, size);
+    if (data || !path) return data;
+    FOR_LOOP(i, sizeof(fallbacks) / sizeof(fallbacks[0])) {
+        char alt[512];
+        if (S_AudioFallbackPath(path, fallbacks[i], alt, sizeof(alt)) &&
+            (data = FS_ReadFile(alt, size)))
+            return data;
+    }
+    return NULL;
+}
+
 /* Decode one audio file into the one-shot cache. The codec comes from the content, never the name: map importers
  * keep whatever their encoder wrote, so MP3 frames arrive named .wav and RIFF/WAVE files named .mp3, and the
  * original audio backends read the header the same way. A RIFF/WAVE header selects S_LoadWav; anything else goes to
@@ -277,7 +303,7 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
 #ifdef DEBUG_MAP_LOAD
     double phase_start = MAP_LOAD_NOW();
 #endif
-    uint8_t *file_data = FS_ReadFile(path, &file_size);
+    uint8_t *file_data = S_ReadAudioFile(path, &file_size);
 #ifdef DEBUG_MAP_LOAD
     if (s_map_load_sound_stats.active) {
         s_map_load_sound_stats.file_read_ms += MAP_LOAD_NOW() - phase_start;
