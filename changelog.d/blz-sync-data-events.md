@@ -1,0 +1,1 @@
+- **Implemented Reforged player sync events (`BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncPrefix`, `BlzGetTriggerSyncData`).** Maps that synchronize per-player settings or custom UI state via `BlzSendSyncData` now fire matching triggers with shared game state.
