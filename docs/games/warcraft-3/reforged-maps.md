@@ -107,7 +107,8 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzGetAbilityIcon`, `BlzChangeMinimapTerrainTex`, `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect[ById]`, `SetTextTagAge`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
 | Damage events | `EVENT_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGED`, `BlzSetEventDamage`, `BlzGetEventIsAttack`, `BlzGetEventDamageTarget`, `BlzGet/SetEventAttackType`, `DamageType`, `WeaponType` | implemented (`g_events.c`, `s_attack.c`, `api_misc.h`); dispatched synchronously with nested-damage stack (`wc3_blz_damage_event.*`, `wc3_blz_event_types.*`) |
 | Frame UI | `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzFrameSet*`, `BlzFrameClick`, `BlzFrameGetWidth/Height`, `BlzLoadTOCFile`, `BlzTriggerRegisterFrameEvent`, ... | placeholders (`api_frame.h`): null frames, setters do nothing, TOC loads fail, events never fire; one log line |
-| Sync and keys | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix`, `BlzTriggerRegisterPlayerKeyEvent` | placeholders: registrations never fire, sends fail |
+| Sync events | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix` | implemented (`g_events.c`, `api_trigger.h`): per-player lanes sync into shared trigger state with nested-sync stack (`wc3_blz_sync_data.*`) |
+| OS keys | `BlzTriggerRegisterPlayerKeyEvent` | placeholder: registrations never fire |
 | Not yet | `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzUnitHideAbility`, `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
 
 Unit fields (field rawcodes; `JassUnit*Field` in `api_unitfield.h`):

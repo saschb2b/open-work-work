@@ -703,6 +703,51 @@ float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation) {
     return ev->damage;
 }
 
+typedef struct {
+    char prefix[256];
+    char data[1024];
+} jassSyncEvent_t;
+
+#define MAX_SYNC_EVENT_DEPTH 8
+static jassSyncEvent_t g_sync_stack[MAX_SYNC_EVENT_DEPTH];
+static uint32_t g_sync_depth;
+
+cstring_t G_CurrentSyncPrefix(void) {
+    return g_sync_depth ? g_sync_stack[g_sync_depth - 1].prefix : "";
+}
+
+cstring_t G_CurrentSyncData(void) {
+    return g_sync_depth ? g_sync_stack[g_sync_depth - 1].data : "";
+}
+
+/* Reforged BlzSendSyncData delivers a player's local string into the shared
+ * game state so every machine observes identical mutations inside matching
+ * EVENT_PLAYER_SYNC_DATA triggers. Run triggers with currentplayer cleared so
+ * writes update shared globals rather than a single player's local lane. */
+void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server) {
+    extern player_t *currentplayer;
+    player_t *saved_player;
+    jassSyncEvent_t *frame;
+
+    if (!level.vm || !prefix || !*prefix || player >= MAX_PLAYERS || g_sync_depth >= MAX_SYNC_EVENT_DEPTH) return;
+    frame = &g_sync_stack[g_sync_depth++];
+    strlcpy(frame->prefix, prefix, sizeof(frame->prefix));
+    strlcpy(frame->data, data ? data : "", sizeof(frame->data));
+    saved_player = currentplayer;
+    currentplayer = NULL;
+    for (uint32_t i = 0; i < G_EventRegistryHighWater(); ++i) {
+        event_t *evt = &level.events.handlers[i];
+        if (!evt->inuse || evt->type != EVENT_PLAYER_SYNC_DATA || !evt->trigger) continue;
+        if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != player) continue;
+        if (!evt->variable || strcmp(evt->variable, frame->prefix)) continue;
+        if (evt->state && !from_server) continue;
+        jass_calltriggerevent_now(level.vm, evt->trigger,
+            &(gameEvent_t){ .type = EVENT_PLAYER_SYNC_DATA, .player = player + 1 });
+    }
+    currentplayer = saved_player;
+    g_sync_depth--;
+}
+
 /* Warcraft's stock CustomVictoryDialogBJ/CustomDefeatDialogBJ pauses a
  * single-player game after RemovePlayer().  If RemovePlayer ran from a JASS
  * action queued by this frame's first event pass, its result event was
