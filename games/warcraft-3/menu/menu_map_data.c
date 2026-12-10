@@ -60,6 +60,35 @@ static void UI_SFileReadString(handle_t file, string_t *lppString) {
     SFileReadFile(file, *lppString, stringLength, NULL, NULL);
 }
 
+static uint32_t UI_SFileBytesRemaining(handle_t file) {
+    uint32_t position = SFileSetFilePointer(file, 0, 0, FILE_CURRENT);
+    uint32_t size = SFileGetFileSize(file, NULL);
+    return position < size ? size - position : 0;
+}
+
+static bool UI_SFileSkipBytes(handle_t file, uint32_t count) {
+    uint8_t buf[64];
+    while (count > 0) {
+        uint32_t chunk = count < sizeof(buf) ? count : (uint32_t)sizeof(buf);
+        uint32_t actual = 0;
+        if (!SFileReadFile(file, buf, chunk, &actual, NULL) || actual != chunk) return false;
+        count -= chunk;
+    }
+    return true;
+}
+
+static bool UI_ReadBoundedCount(handle_t file, uint32_t elem_size, uint32_t *count) {
+    uint32_t actual = 0, remaining;
+    *count = 0;
+    if (!SFileReadFile(file, count, sizeof(*count), &actual, NULL) || actual != sizeof(*count)) return false;
+    remaining = UI_SFileBytesRemaining(file);
+    if (elem_size && *count > remaining / elem_size) {
+        *count = 0;
+        return false;
+    }
+    return true;
+}
+
 static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
     handle_t file;
 
@@ -85,6 +114,7 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
     SFileReadFile(file, &info->flags, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &info->mainGroundType, sizeof(char), NULL, NULL);
     SFileReadFile(file, &info->campaignBackgroundNumber, sizeof(uint32_t), NULL, NULL);
+    if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 4)) goto invalid;
     if (info->fileFormat >= 25)
         UI_SFileReadString(file, &info->loadingScreenModel);
     UI_SFileReadString(file, &info->loadingScreenText);
@@ -106,6 +136,7 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
         SFileReadFile(file, &info->fogDensity, sizeof(float), NULL, NULL);
         SFileReadFile(file, &info->fogColor, sizeof(color32_t), NULL, NULL);
         SFileReadFile(file, &info->weatherID, sizeof(uint32_t), NULL, NULL);
+        if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 24)) goto invalid;
         UI_SFileReadString(file, &info->soundEnvironment);
         SFileReadFile(file, &info->lightEnvironmentTileset, sizeof(uint8_t), NULL, NULL);
         SFileReadFile(file, &info->waterColor, sizeof(color32_t), NULL, NULL);
@@ -122,9 +153,11 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
     }
     if (info->fileFormat >= 33)
         SFileReadFile(file, &info->minimumZoomOverride, sizeof(uint32_t), NULL, NULL);
+    if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 40)) goto invalid;
 
     uint32_t num_players = 0;
-    SFileReadFile(file, &num_players, sizeof(uint32_t), NULL, NULL);
+    uint32_t const min_player = info->fileFormat >= 39 ? 45 : (info->fileFormat >= 31 ? 41 : 33);
+    if (!UI_ReadBoundedCount(file, min_player, &num_players)) goto invalid;
     FOR_LOOP(i, num_players) {
         uint32_t playerNumber = 0;
         mapPlayer_t scratch = { 0 };
@@ -137,6 +170,10 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
         SFileReadFile(file, &player->playerRace, sizeof(playerRace_t), NULL, NULL);
         SFileReadFile(file, &player->flags, sizeof(uint32_t), NULL, NULL);
         UI_SFileReadString(file, &player->playerName);
+        if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 4)) {
+            if (scratch.playerName) mi.MemFree(scratch.playerName);
+            goto invalid;
+        }
         SFileReadFile(file, &player->startingPosition, sizeof(vec2_t), NULL, NULL);
         SFileReadFile(file, &player->allyLowPrioritiesFlags, sizeof(uint32_t), NULL, NULL);
         SFileReadFile(file, &player->allyHighPrioritiesFlags, sizeof(uint32_t), NULL, NULL);
@@ -148,8 +185,8 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
             mi.MemFree(scratch.playerName);
     }
 
-    SFileReadFile(file, &info->num_teams, sizeof(uint32_t), NULL, NULL);
-    info->teams = mi.MemAlloc(sizeof(mapTeam_t) * info->num_teams);
+    if (!UI_ReadBoundedCount(file, 9, &info->num_teams)) goto invalid;
+    if (info->num_teams > 0) info->teams = mi.MemAlloc(sizeof(mapTeam_t) * info->num_teams);
     FOR_LOOP(i, info->num_teams) {
         mapTeam_t *force = &info->teams[i];
         SFileReadFile(file, &force->flags, sizeof(uint32_t), NULL, NULL);
@@ -159,6 +196,9 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
 
     SFileCloseFile(file);
     return true;
+invalid:
+    SFileCloseFile(file);
+    return false;
 }
 
 static void UI_AppendTrigStringText(mapTrigStr_t *entry, cstring_t text) {
