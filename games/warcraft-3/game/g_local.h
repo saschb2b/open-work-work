@@ -543,8 +543,10 @@ typedef enum {
     /* The ownership-change payload carries previous owner + 1 (zero stays
      * reserved), while the event type matches the retail common.j value above. */
 
-    /* Player-unit damaged mirrors EVENT_UNIT_DAMAGED (52) at retail id 308. */
+    /* Player-unit damaged mirrors EVENT_UNIT_DAMAGED (52) at retail id 308; 1.31 damaging ids 314/315. */
     EVENT_PLAYER_UNIT_DAMAGED = 308,
+    EVENT_UNIT_DAMAGING = 314,
+    EVENT_PLAYER_UNIT_DAMAGING = 315,
 
     EVENT_UNIT_IN_RANGE = 92,
 } EVENTTYPE;
@@ -1217,6 +1219,7 @@ typedef struct gameevent_s {
     int32_t value; /* scalar JASS callback payload (for example spell/research rawcode) */
     vec2_t point;
     bool has_point;
+    bool is_attack;
     event_t *responseTo;
     uint32_t dialog_id, button_id;
     uint32_t player; /* one-based triggering player when it is not the subject's owner (dialog click, chat,
@@ -4537,7 +4540,17 @@ void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
 void G_UnitEnteredWorld(edict_t *ent);
+typedef struct {
+    edict_t *target;
+    edict_t *source;
+    float damage;
+    bool is_attack;
+} jassDamageEvent_t;
+
 void G_RunDamagedHandlersNow(edict_t *target);
+float G_DispatchDamageEvent(edict_t *target, edict_t *attacker, float damage, bool is_attack, bool pre_mitigation);
+jassDamageEvent_t *G_CurrentDamageEvent(void);
+void T_DamageEx(edict_t *target, edict_t *attacker, int damage, bool is_attack);
 cstring_t G_MapItemText(cstring_t category, cstring_t field);
 bool G_MapItemHasInstantRestock(uint32_t id);
 extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event renumbering */

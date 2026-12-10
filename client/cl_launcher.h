@@ -28,13 +28,24 @@ typedef struct {
  * (32-pixel margins) and scales with the window. */
 #define SETUP_PX(n) ((n) * (0.6f / 720.0f)) // FDF units; the reference layout's pixel at a 720-pixel-high window
 
-/* The surfaces CL_SetupPanel draws: a dialog, a well inside one (lists), a plain card on the page (the news). */
+/* The surfaces CL_SetupPanel draws: a dialog, a well inside one (lists), a glass card on the page (the news). */
 enum { PANEL_DIALOG, PANEL_BOX, PANEL_CARD };
 /* CL_SetupButton's tier and state: SB_ON enabled, SB_FOCUS keyboard/controller focus, SB_HOVER mouse-over, SB_DOWN
- * chosen (an edition); SB_BIG the primary button (Play; SB_DARK: the lighter part attached to it), SB_GHOST a text-only
- * button, SB_SEGMENT a row of a one-of choice (the edition); none of the three: a secondary pill. */
+ * chosen (an edition); SB_BIG the primary button (Play; SB_DARK: the attached settings half), SB_GHOST a text-only
+ * button, SB_SEGMENT a row of a one-of choice (the edition), SB_ACCENT a secondary pill highlighted with the accent
+ * (urgent update actions, modal confirm); none of the four: a raised glass pill. */
 enum { SB_ON = 1 << 0, SB_FOCUS = 1 << 1, SB_HOVER = 1 << 2, SB_DOWN = 1 << 3, SB_BIG = 1 << 4, SB_GHOST = 1 << 5,
-       SB_SEGMENT = 1 << 6, SB_DARK = 1 << 7 };
+       SB_SEGMENT = 1 << 6, SB_DARK = 1 << 7, SB_ACCENT = 1 << 8, SB_JOIN_R = 1 << 9, SB_JOIN_L = 1 << 10 };
+
+/* Crisp geometric icons drawn by CL_SetupIcon in cl_launcher_draw.c. */
+typedef enum {
+    LUI_ICON_PLAY,
+    LUI_ICON_SLIDERS,
+    LUI_ICON_EDITOR,
+    LUI_ICON_FOLDER,
+    LUI_ICON_LINK,
+    LUI_ICON_PIP,
+} launcherIcon_t;
 
 /* What the install chooser has to say to the launcher (CL_SetupState). */
 typedef enum {
@@ -61,6 +72,7 @@ typedef struct {
     color32_t color;
     uiFontJustificationH_t align;
     bool wrap;
+    bool shadow; /* subtle 1px drop shadow for headlines, primary buttons and text over art */
 } setupText_t;
 
 extern launcherLook_t look;
@@ -78,6 +90,11 @@ void CL_SkinFrame(bool focused);
 void CL_SkinClick(void);
 cstring_t CL_SkinFont(void);
 color32_t CL_SkinAccent(void);
+color32_t CL_SkinLiveAccent(void);
+float CL_SkinTransition(void);
+bool CL_SkinHasScene(void);
+texture_t const *CL_SkinEditionIcon(bool tft);
+texture_t const *CL_SkinAppIcon(void);
 bool CL_SkinLogo(float x, float y);
 bool CL_SkinHasArt(void);
 bool CL_SkinArt(rect_t const *r);
@@ -86,12 +103,28 @@ float CL_SetupText(setupText_t const *text);
 float CL_SetupMeasure(font_t const *font, cstring_t text, float w);
 float CL_SetupWidth(font_t const *font, cstring_t text);
 cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out, size_t out_size);
+color32_t CL_SetupMix(color32_t a, color32_t b, float t);
+color32_t CL_SetupScale(color32_t c, float factor, uint8_t alpha);
 void CL_SetupFill(float x, float y, float w, float h, color32_t color);
+void CL_SetupRoundFill(rect_t const *r, float radius, color32_t color);
+void CL_SetupRoundFrame(rect_t const *r, float radius, float t, color32_t color);
+void CL_SetupGradFill(rect_t const *r, float radius, color32_t top, color32_t bot);
+void CL_SetupShadow(rect_t const *r, float radius, float spread, uint8_t alpha);
+void CL_SetupToggle(float x, float y, bool on, color32_t accent);
+void CL_SetupProgressBar(rect_t const *r, float progress, color32_t accent, uint32_t time_ms);
+void CL_SetupIcon(launcherIcon_t icon, float cx, float cy, float size, color32_t color);
+void CL_SetupTip(rect_t const *r, cstring_t text, bool above);
+float CL_SetupBadge(cstring_t text, float x, float y, bool draw);
+void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color);
+void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
+void CL_SetupCardArt(rect_t const *card, float art_h);
 void CL_SetupPanel(rect_t const *r, int panel);
 void CL_SetupHighlight(rect_t const *r, bool focus);
 void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state);
+void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float hover, float press);
 bool CL_SetupInside(rect_t const *r, float x, float y);
 void CL_SetupShade(rect_t const *r, color32_t color, float a0, float a1);
+void CL_SetupShadeH(rect_t const *r, color32_t color, float a0, float a1);
 void CL_SetupFrame(rect_t const *r, float t, color32_t color);
 bool CL_SetupGameMode(void);
 

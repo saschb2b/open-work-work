@@ -82,6 +82,9 @@ static void LT_SetUIScene(rect_t const *scene) { (void)scene; }
 static void LT_DrawFill(rect_t const *rect, color32_t color) { (void)rect, (void)color; }
 static void LT_DrawImageEx(drawImage_t const *image) { (void)image; }
 static void LT_DrawBackdrop(drawBackdrop_t const *backdrop) { (void)backdrop; }
+static void LT_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color) {
+    (void)rect, (void)time, (void)color;
+}
 static void LT_RenderFrame(viewDef_t const *view) { (void)view; }
 static bool LT_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEntity_t *entity) {
     return (void)model, (void)anim, (void)entity, false;
@@ -250,6 +253,7 @@ static void LT_Begin(ltStep_t step) {
     re = (refExport_t){ .LoadFont = LT_LoadFont, .LoadTexture = LT_LoadTexture, .LoadModel = LT_LoadModel,
                         .GetWindowSize = LT_GetWindowSize, .SetUIScene = LT_SetUIScene, .DrawFill = LT_DrawFill,
                         .DrawImageEx = LT_DrawImageEx, .DrawBackdrop = LT_DrawBackdrop,
+                        .DrawLoadingIndicator = LT_DrawLoadingIndicator,
                         .RenderFrame = LT_RenderFrame, .SetEntityAnimFrame = LT_SetEntityAnimFrame,
                         .BeginFrame = LT_BeginFrame, .EndFrame = LT_EndFrame, .Screenshot = LT_Screenshot,
                         .WindowChanged = LT_WindowChanged, .SetWindowSize = LT_SetWindowSize,
@@ -259,7 +263,7 @@ static void LT_Begin(ltStep_t step) {
                         .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = 0;
     lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
-    lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true;
+    lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");
@@ -884,4 +888,55 @@ TEST(launcher, update_row_follows_the_updater) {
     T_EQ(v.action, LU_CHECK);
     CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true }, &v);
     T_STREQ(v.text, "The newest release could not be read.");
+}
+
+/* Skin polish: empty cl_launcher_theme must not crash (FS_ReadLooseFile("") opened the directory), edition/app icons
+ * load from config cvars and clear on unload, and switching editions triggers the smooth accent/scene transition. */
+TEST(launcher, skin_icons_empty_theme_and_transition) {
+    PATHSTR dir;
+    wc3Data_t data = { 0 };
+    LT_Begin(NULL);
+    LT_Install("launcher-skin-icons", true, dir);
+    T_ASSERT(WC3Data_Probe(dir, &data));
+    Cvar_Set("cl_launcher_theme", "");
+    Cvar_Set("cl_launcher_skin_icon_v0", "Fixture\\RocIcon.blp");
+    Cvar_Set("cl_launcher_skin_icon_v1", "Fixture\\TftIcon.blp");
+    Cvar_Set("cl_launcher_skin_app_icon", "Fixture\\AppIcon.blp");
+    Cvar_Set("cl_launcher_skin_accent_v0", "168 112 32");
+    Cvar_Set("cl_launcher_skin_accent_v1", "36 110 176");
+
+    CL_SkinLoad(&data);
+    T_ASSERT(CL_SkinEditionIcon(false) != NULL);
+    T_ASSERT(CL_SkinEditionIcon(true) != NULL);
+    T_ASSERT(CL_SkinAppIcon() != NULL);
+    T_FEQ(CL_SkinTransition(), 0.0f, 0.001f);
+    color32_t const tft_acc = CL_SkinLiveAccent();
+    T_EQ(tft_acc.r, 36u);
+    T_EQ(tft_acc.g, 110u);
+    T_EQ(tft_acc.b, 176u);
+
+    CL_SkinEdition(false);
+    T_ASSERT(CL_SkinTransition() > 0.0f);
+    color32_t const roc_acc = CL_SkinAccent();
+    T_EQ(roc_acc.r, 168u);
+    T_EQ(roc_acc.g, 112u);
+    T_EQ(roc_acc.b, 32u);
+
+    CL_SkinUnload();
+    T_ASSERT(CL_SkinEditionIcon(false) == NULL && CL_SkinEditionIcon(true) == NULL && CL_SkinAppIcon() == NULL);
+    color32_t const mix = CL_SetupMix((color32_t){ 0, 100, 200, 255 }, (color32_t){ 100, 200, 0, 255 }, 0.5f);
+    T_EQ(mix.r, 50u);
+    T_EQ(mix.g, 150u);
+    T_EQ(mix.b, 100u);
+    color32_t const scl = CL_SetupScale((color32_t){ 200, 100, 50, 255 }, 1.5f, 128);
+    T_EQ(scl.r, 255u);
+    T_EQ(scl.g, 150u);
+    T_EQ(scl.b, 75u);
+    T_EQ(scl.a, 128u);
+
+    Cvar_Set("cl_launcher_skin_icon_v0", "");
+    Cvar_Set("cl_launcher_skin_icon_v1", "");
+    Cvar_Set("cl_launcher_skin_app_icon", "");
+    Cvar_Set("cl_launcher_skin_accent_v0", "");
+    Cvar_Set("cl_launcher_skin_accent_v1", "");
 }

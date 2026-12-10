@@ -211,11 +211,12 @@ link pipes C from stdin with `-x c`, so the object follows `-x none`). It holds:
 
 The window title, "Open Work Work", is set by `R_CreateWindow` in `renderer/r_main.c`.
 
-The icon is the castle emblem of `docs/images/openrealm.png`, white on the web icon's navy, 16 to 256 pixels.
-After the logo changes, make it again (needs Pillow) and commit the result:
+The icon is generated from `docs/images/open-work-work-icon.png` (a forged gold pickaxe and war-hammer crest with an
+icy-blue arcane gem on brushed obsidian, 16 to 256 pixels). After the master art changes, regenerate the Windows `.ico`,
+Linux `.png`, and shipped `share/open-work-work-icon.png` (needs Pillow) and commit the results:
 
 ```sh
-python3 tools/make_app_icon.py --png /tmp/icon.png   # writes dist-scripts/windows/open-work-work.ico
+python3 tools/make_app_icon.py
 ```
 
 ## Graphics and networking
