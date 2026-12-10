@@ -160,6 +160,7 @@ static const shader_desc_t sd_particle = {
         UNIFORM(alphaCutoff,    UT_FLOAT,      PRECISION_LOW),
         UNIFORM(lit,            UT_BOOL,       PRECISION_LOW),
         UNIFORM_AT(scene.mode,     lightMode, UT_INT,        PRECISION_LOW),
+        UNIFORM_AT(scene.fogMask,  fogMask,   UT_INT,        PRECISION_LOW),
         UNIFORM_AT(scene.toSun,    toSun,     UT_FLOAT_VEC3, PRECISION_LOW),
         UNIFORM_AT(scene.sunColor, sunColor,  UT_FLOAT_VEC3, PRECISION_LOW),
         UNIFORM_AT(scene.ambient,  ambient,   UT_FLOAT_VEC3, PRECISION_LOW),
@@ -208,6 +209,7 @@ static const shader_desc_t sd_particle = {
     /* Waterfalls are PRE2-only models; the old unfogged particle pass exposed the whole effect through black FOW. */
     .FragmentBody =
         BZ_ENHANCED_PARTICLE_GLSL
+        BZ_FOW_OBJECT_GLSL
         "vec4 frag() {\n"
         "  vec4 col;\n"
         "  if (v_texcoord.z < 0.5) col = texture(u_texture[0], v_texcoord.xy);\n"
@@ -220,7 +222,7 @@ static const shader_desc_t sd_particle = {
         "    col.rgb = enh_particle_light(col.rgb, normalize(v_worldPos - u_eye), u_toSun, u_sunColor, u_ambient,\n"
         "                                 col.a, 1.0);\n"
         "#ifdef USE_FOGOFWAR\n"
-        "  col.rgb *= texture(u_fogOfWar, v_texcoord2).r;\n"
+        "  col.rgb = apply_fow_object(col.rgb, texture(u_fogOfWar, v_texcoord2).r);\n"
         "#endif\n"
         "  if (u_alphaKey) {\n"
         "#ifndef BZ_USE_MSAA\n"

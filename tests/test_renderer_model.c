@@ -3586,8 +3586,8 @@ TEST(renderer_shader, model_fog_masks_unshaded_fragments) {
     T_NOT_NULL(fog_sample);
     if (!unshaded || !fog_sample) return;
     T_ASSERT(unshaded < fog_sample);
-    T_NOT_NULL(strstr(shader_src, "if (fog <= 0.0) discard;"));
-    T_NOT_NULL(strstr(shader_src, "col.rgb *= fog;"));
+    T_NOT_NULL(strstr(shader_src, "if (fog <= 0.0 && u_fogMask != 0) discard;"));
+    T_NOT_NULL(strstr(shader_src, "col.rgb = apply_fow_object(col.rgb, fog);"));
 }
 
 /* gs_load assigns sampler units in declaration order (texture, shadowmap, fogOfWar);
@@ -3646,7 +3646,7 @@ TEST(renderer_shader, world_particles_sample_fog_of_war) {
         if (strstr(line, "UNIFORM(textureMatrix,")) matrix = true;
         if (strstr(line, "UNIFORM(fogOfWar,")) sampler = true;
         if (strstr(line, "v_texcoord2 = (u_textureMatrix * vec4(pos, 1.0)).xy")) coord = true;
-        if (strstr(line, "col.rgb *= texture(u_fogOfWar, v_texcoord2).r")) shade = true;
+        if (strstr(line, "apply_fow_object(col.rgb, texture(u_fogOfWar, v_texcoord2).r)")) shade = true;
         if (strstr(line, "#define USE_FOGOFWAR 1\\n")) define = true;
     }
     if (file) fclose(file);

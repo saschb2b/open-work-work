@@ -99,8 +99,11 @@ static void R_SetSceneLight(void) {
     int const mode = ri.CvarString ? atoi(ri.CvarString("r_lighting", "0")) : LIGHTING_CLASSIC;
     int const water = ri.CvarString ? atoi(ri.CvarString("r_water", "0")) : WATER_CLASSIC;
     mat4_t inv;
-    tr.scene = (sceneLight_t){ .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
-        .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC };
+    tr.scene = (sceneLight_t){
+        .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
+        .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC,
+        .fogMask = (tr.viewDef.rdflags & RDF_NOFOGMASK) ? 0 : 1,
+    };
     Matrix4_inverse(&tr.viewDef.viewProjectionMatrix, &inv);
     if (fabsf(inv.v[11]) > 1e-6f)
         tr.scene.eye = (vec3_t){ inv.v[8] / inv.v[11], inv.v[9] / inv.v[11], inv.v[10] / inv.v[11] };
@@ -109,7 +112,7 @@ static void R_SetSceneLight(void) {
         tr.scene.toSun = sun->dir, Vector3_normalize(&tr.scene.toSun);
         tr.scene.sunColor = Vector3_scale(&sun->color, sun->intensity);
     }
-    tr.shader_default.state.scene = tr.shader_shadowSplat.state.scene = tr.scene;
+    tr.shader_default.state.scene = tr.shader_shadowSplat.state.scene = tr.shader_minimapFog.state.scene = tr.scene;
 }
 
 /* UI scenes borrow the renderer view; retaining a portrait hid the later minimap camera outline. */

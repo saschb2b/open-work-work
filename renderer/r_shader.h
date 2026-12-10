@@ -7,6 +7,7 @@
 /* sceneLight_t's uniforms (r_local.h), for a program whose state has a `scene` member. */
 #define BZ_SCENE_UNIFORMS \
     UNIFORM_AT(scene.mode, lightMode, UT_INT, PRECISION_LOW), \
+    UNIFORM_AT(scene.fogMask, fogMask, UT_INT, PRECISION_LOW), \
     UNIFORM_AT(scene.eye, eye, UT_FLOAT_VEC3, PRECISION_HIGH), \
     UNIFORM_AT(scene.toSun, toSun, UT_FLOAT_VEC3, PRECISION_LOW), \
     UNIFORM_AT(scene.sunColor, sunColor, UT_FLOAT_VEC3, PRECISION_LOW)
@@ -42,6 +43,28 @@
     "    }\n" \
     "    col.rgb = mix(haze, col.rgb, fogFactor);\n" \
     "  }\n"
+
+/* Three-state fog-of-war shading shared by terrain and objects. The R8 mask encodes 0 unexplored,
+ * 0.5 explored and 1 visible; u_fogMask toggles opaque black mask vs translucent dark mask. */
+#define BZ_FOW_TERRAIN_GLSL \
+    "#ifdef USE_FOGOFWAR\n" \
+    "vec3 apply_fow_terrain(vec3 rgb, float fog) {\n" \
+    "  float f = clamp(fog, 0.0, 1.0);\n" \
+    "  vec3 explored = mix(rgb, vec3(16.0, 16.0, 32.0) / 255.0, 170.0 / 255.0);\n" \
+    "  vec3 masked = u_fogMask != 0 ? vec3(0.0) : rgb * (25.0 / 255.0);\n" \
+    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
+    "}\n" \
+    "#endif\n"
+
+#define BZ_FOW_OBJECT_GLSL \
+    "#ifdef USE_FOGOFWAR\n" \
+    "vec3 apply_fow_object(vec3 rgb, float fog) {\n" \
+    "  float f = clamp(fog, 0.0, 1.0);\n" \
+    "  vec3 explored = rgb * (vec3(64.0, 64.0, 96.0) / 255.0);\n" \
+    "  vec3 masked = u_fogMask != 0 ? vec3(0.0) : rgb * (vec3(32.0, 32.0, 48.0) / 255.0);\n" \
+    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
+    "}\n" \
+    "#endif\n"
 
 /* Built-in renderer programs (descriptors live in r_shader.c). */
 extern const shader_desc_t sd_unlit;        /* UI / unlit sprite */

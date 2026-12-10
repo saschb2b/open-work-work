@@ -188,6 +188,7 @@ typedef enum {
 typedef struct {
     int mode;        /* lightingMode_t */
     int water;       /* waterMode_t; read by the default program only */
+    int fogMask;     /* 1 = opaque unexplored mask, 0 = translucent dark shroud (RDF_NOFOGMASK) */
     vec3_t eye;      /* world camera position: the fog's view direction */
     vec3_t toSun;    /* unit vector toward the scene's directional light; zero without one */
     vec3_t sunColor; /* its colour times intensity; zero without one */
@@ -590,6 +591,8 @@ void R_RenderFogOfWar(void);
 void R_UpdateFogOfWarData(void);
 uint32_t R_GetFogOfWarTexture(void);
 uint32_t R_GetMinimapFogOfWarTexture(void);
+bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step);
+void R_FogBlurTent(uint8_t const *src, uint8_t *tmp, uint8_t *dst, uint32_t width, uint32_t height);
 
 // r_particles.c
 typedef struct {

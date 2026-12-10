@@ -1,11 +1,13 @@
 #include "g_local.h"
 
-#define FOW_INVALID_CELL 0xffffffffu
-#define FOW_PATHING_PIXEL_SIZE 32.0f
-#define FOW_TREE_DILATION_CELLS 1
-#define FOW_BLOCKER_LIGHT_MARGIN_CELLS 1
-#define FOW_REVEAL_CACHE_ENTRIES 256
-#define FOW_REVEAL_CACHE_CELL_BUDGET 262144
+#define FOW_INVALID_CELL 0xffffffffu // sentinel; returned when a world point has no initialized FOW grid
+#define FOW_PATHING_PIXEL_SIZE 32.0f // world units; size of one pathTex pixel
+#define FOW_TREE_DILATION_CELLS 1 // FOW cells; canopy halo dilated around tree/occluder footprints
+#define FOW_BLOCKER_LIGHT_MARGIN_CELLS 1 // FOW cells; rim margin revealing front-facing blockers
+#define FOW_REVEAL_CACHE_SLOTS 512 // entries; power-of-two open-addressed table for O(1) span lookup
+#define FOW_REVEAL_CACHE_PROBE 8 // slots; bounded linear probe window before LRU eviction
+#define FOW_REVEAL_CACHE_SPAN_BUDGET 131072 // spans; ~1 MB ceiling across cached visibility shapes
+#define FOW_MAX_FAR_SIGHT_THINKERS 64 // thinkers; stack batch collected during the main edict scan
 #define G_FOW_CELL_INDEX(x, y) ((y) * level.fow.width + (x))
 #define G_FOW_SET_VISIBLE_CELL(grid, x, y) do { \
     uint32_t fow_index_ = G_FOW_CELL_INDEX((uint32_t)(x), (uint32_t)(y)); \
@@ -29,18 +31,30 @@ static uint32_t g_fow_blocker_count;
 static bool g_fow_blockers_valid;
 static bool g_fow_blockers_dirty = true;
 static uint32_t g_fow_blocker_generation;
+/* Contiguous inclusive horizontal span [x0, x1] on row y of a cached occluded reveal. */
+typedef struct {
+    uint16_t y, x0, x1;
+} fowSpan_t;
+/* Cached shadowcast + blocker-rim visibility shape keyed by (cell, radius, cliff level, blocker gen). */
 typedef struct {
     uint32_t cx, cy, radius, blocker_generation;
+    uint8_t viewer_level;
     uint32_t count;
     uint64_t last_used;
-    uint32_t *cells;
+    fowSpan_t *spans;
 } fowRevealCacheEntry_t;
-static fowRevealCacheEntry_t g_fow_reveal_cache[FOW_REVEAL_CACHE_ENTRIES];
-static uint32_t g_fow_reveal_cache_cell_count;
+static fowRevealCacheEntry_t g_fow_reveal_cache[FOW_REVEAL_CACHE_SLOTS];
+static uint32_t g_fow_reveal_cache_span_count;
 static uint64_t g_fow_reveal_cache_clock, g_fow_reveal_cache_hits, g_fow_reveal_cache_misses;
-static uint32_t *g_fow_capture_cells, *g_fow_capture_stamps;
-static uint32_t g_fow_capture_count, g_fow_capture_generation;
-static bool g_fow_capture_active, g_fow_reveal_cache_enabled = true;
+#define FOW_CAPTURE_STACK_BYTES 8192 // bytes; L1-resident padded uint8 scratch covering sight radii up to 43 cells
+static fowSpan_t *g_fow_capture_spans;
+static uint8_t *g_fow_capture_scratch;
+static size_t g_fow_capture_scratch_cap;
+static uint32_t g_fow_capture_span_cap;
+static bool g_fow_reveal_cache_enabled = true;
+/* Static terrain cliff level per FOW cell (from CM_GetCliffLevelAtPoint); skips cliff checks on flat maps. */
+static uint8_t *g_fow_cliff_levels, *g_fow_row_max_cliff;
+static bool g_fow_has_cliffs;
 /* Optional counters aggregate fog workload into five-second windows. */
 static bool g_fow_perf_enabled;
 static uint32_t g_fow_perf_start, g_fow_perf_frames;
@@ -97,11 +111,11 @@ void G_FowTestSetRevealCacheEnabled(bool enabled) {
 }
 
 void G_FowTestResetRevealCache(void) {
-    FOR_LOOP(i, FOW_REVEAL_CACHE_ENTRIES) {
-        SAFE_DELETE(g_fow_reveal_cache[i].cells, gi.MemFree);
+    FOR_LOOP(i, FOW_REVEAL_CACHE_SLOTS) {
+        SAFE_DELETE(g_fow_reveal_cache[i].spans, gi.MemFree);
         memset(g_fow_reveal_cache + i, 0, sizeof(g_fow_reveal_cache[i]));
     }
-    g_fow_reveal_cache_cell_count = 0;
+    g_fow_reveal_cache_span_count = 0;
     g_fow_reveal_cache_clock = 0;
     g_fow_reveal_cache_hits = g_fow_reveal_cache_misses = 0;
 }
@@ -123,49 +137,31 @@ static uint32_t G_FowCellIndex(uint32_t x, uint32_t y) {
 }
 
 static void G_FowRevealCacheReset(void) {
-    FOR_LOOP(i, FOW_REVEAL_CACHE_ENTRIES) {
-        SAFE_DELETE(g_fow_reveal_cache[i].cells, gi.MemFree);
+    FOR_LOOP(i, FOW_REVEAL_CACHE_SLOTS) {
+        SAFE_DELETE(g_fow_reveal_cache[i].spans, gi.MemFree);
         memset(g_fow_reveal_cache + i, 0, sizeof(g_fow_reveal_cache[i]));
     }
-    g_fow_reveal_cache_cell_count = 0;
+    g_fow_reveal_cache_span_count = 0;
     g_fow_reveal_cache_clock = 0;
     g_fow_reveal_cache_hits = g_fow_reveal_cache_misses = 0;
     g_fow_reveal_cache_enabled = true;
-    SAFE_DELETE(g_fow_capture_cells, gi.MemFree);
-    SAFE_DELETE(g_fow_capture_stamps, gi.MemFree);
-    g_fow_capture_count = g_fow_capture_generation = 0;
-    g_fow_capture_active = false;
+    SAFE_DELETE(g_fow_capture_spans, gi.MemFree);
+    SAFE_DELETE(g_fow_capture_scratch, gi.MemFree);
+    g_fow_capture_span_cap = 0;
+    g_fow_capture_scratch_cap = 0;
 }
 
-static inline void G_FowCaptureCell(uint32_t index) {
-    if (!g_fow_capture_active || !g_fow_capture_stamps || !g_fow_capture_cells ||
-        index >= G_FowCellCount() || g_fow_capture_stamps[index] == g_fow_capture_generation)
-        return;
-    g_fow_capture_stamps[index] = g_fow_capture_generation;
-    if (g_fow_capture_count < G_FowCellCount())
-        g_fow_capture_cells[g_fow_capture_count++] = index;
+static uint32_t G_FowRevealCacheHash(uint32_t cx, uint32_t cy, uint32_t radius, uint8_t viewer_level) {
+    uint32_t const h = cx * 73856093u ^ cy * 19349663u ^ radius * 83492791u ^ ((uint32_t)viewer_level * 2654435761u);
+    return (h ^ (h >> 16)) & (FOW_REVEAL_CACHE_SLOTS - 1);
 }
 
-static void G_FowCaptureBegin(void) {
-    g_fow_capture_count = 0;
-    if (!g_fow_capture_cells || !g_fow_capture_stamps) return;
-    if (++g_fow_capture_generation == 0) {
-        memset(g_fow_capture_stamps, 0, G_FowCellCount() * sizeof(*g_fow_capture_stamps));
-        g_fow_capture_generation = 1;
-    }
-    g_fow_capture_count = 0;
-    g_fow_capture_active = true;
-}
-
-static void G_FowCaptureEnd(void) {
-    g_fow_capture_active = false;
-}
-
-static fowRevealCacheEntry_t *G_FowRevealCacheFind(uint32_t cx, uint32_t cy, uint32_t radius) {
-    FOR_LOOP(i, FOW_REVEAL_CACHE_ENTRIES) {
-        fowRevealCacheEntry_t *const entry = g_fow_reveal_cache + i;
-        if (!entry->cells || entry->cx != cx || entry->cy != cy || entry->radius != radius ||
-            entry->blocker_generation != g_fow_blocker_generation)
+static fowRevealCacheEntry_t *G_FowRevealCacheFind(uint32_t cx, uint32_t cy, uint32_t radius, uint8_t viewer_level) {
+    uint32_t const base = G_FowRevealCacheHash(cx, cy, radius, viewer_level);
+    FOR_LOOP(probe, FOW_REVEAL_CACHE_PROBE) {
+        fowRevealCacheEntry_t *const entry = g_fow_reveal_cache + ((base + probe) & (FOW_REVEAL_CACHE_SLOTS - 1));
+        if (!entry->spans || entry->cx != cx || entry->cy != cy || entry->radius != radius ||
+            entry->viewer_level != viewer_level || entry->blocker_generation != g_fow_blocker_generation)
             continue;
         entry->last_used = ++g_fow_reveal_cache_clock;
         if (g_fow_perf_enabled
@@ -185,17 +181,17 @@ static fowRevealCacheEntry_t *G_FowRevealCacheFind(uint32_t cx, uint32_t cy, uin
 
 static void G_FowRevealCacheEvict(uint32_t slot) {
     fowRevealCacheEntry_t *const entry = g_fow_reveal_cache + slot;
-    if (entry->cells) {
-        g_fow_reveal_cache_cell_count -= entry->count;
-        gi.MemFree(entry->cells);
+    if (entry->spans) {
+        g_fow_reveal_cache_span_count -= entry->count;
+        gi.MemFree(entry->spans);
     }
     memset(entry, 0, sizeof(*entry));
 }
 
 static uint32_t G_FowRevealCacheLeastRecent(uint32_t exclude) {
     uint32_t oldest = UINT32_MAX;
-    FOR_LOOP(i, FOW_REVEAL_CACHE_ENTRIES) {
-        if (i == exclude || !g_fow_reveal_cache[i].cells) continue;
+    FOR_LOOP(i, FOW_REVEAL_CACHE_SLOTS) {
+        if (i == exclude || !g_fow_reveal_cache[i].spans) continue;
         if (oldest == UINT32_MAX ||
             g_fow_reveal_cache[i].last_used < g_fow_reveal_cache[oldest].last_used)
             oldest = i;
@@ -203,54 +199,51 @@ static uint32_t G_FowRevealCacheLeastRecent(uint32_t exclude) {
     return oldest;
 }
 
-static void G_FowRevealCacheStore(uint32_t cx, uint32_t cy, uint32_t radius) {
+static void G_FowRevealCacheStore(uint32_t cx, uint32_t cy, uint32_t radius, uint8_t viewer_level,
+                                  fowSpan_t const *src, uint32_t count) {
+    uint32_t const base = G_FowRevealCacheHash(cx, cy, radius, viewer_level);
     uint32_t slot = UINT32_MAX;
-    uint32_t *cells;
-    if (!g_fow_capture_count || g_fow_capture_count > FOW_REVEAL_CACHE_CELL_BUDGET)
-        return;
-    FOR_LOOP(i, FOW_REVEAL_CACHE_ENTRIES) {
-        if (!g_fow_reveal_cache[i].cells) { slot = i; break; }
+    fowSpan_t *spans;
+    if (!count || count > FOW_REVEAL_CACHE_SPAN_BUDGET) return;
+    FOR_LOOP(probe, FOW_REVEAL_CACHE_PROBE) {
+        uint32_t const idx = (base + probe) & (FOW_REVEAL_CACHE_SLOTS - 1);
+        fowRevealCacheEntry_t const *e = g_fow_reveal_cache + idx;
+        if (!e->spans || e->blocker_generation != g_fow_blocker_generation) { slot = idx; break; }
+        if (slot == UINT32_MAX || e->last_used < g_fow_reveal_cache[slot].last_used) slot = idx;
     }
-    if (slot == UINT32_MAX) slot = G_FowRevealCacheLeastRecent(UINT32_MAX);
     if (slot == UINT32_MAX) return;
-    cells = gi.MemAlloc(g_fow_capture_count * sizeof(*cells));
-    if (!cells) return;
-    memcpy(cells, g_fow_capture_cells, g_fow_capture_count * sizeof(*cells));
+    spans = gi.MemAlloc(count * sizeof(*spans));
+    if (!spans) return;
+    memcpy(spans, src, count * sizeof(*spans));
     G_FowRevealCacheEvict(slot);
-    while (g_fow_reveal_cache_cell_count + g_fow_capture_count > FOW_REVEAL_CACHE_CELL_BUDGET) {
+    while (g_fow_reveal_cache_span_count + count > FOW_REVEAL_CACHE_SPAN_BUDGET) {
         uint32_t const oldest = G_FowRevealCacheLeastRecent(slot);
-        if (oldest == UINT32_MAX) {
-            gi.MemFree(cells);
-            return;
-        }
+        if (oldest == UINT32_MAX) { gi.MemFree(spans); return; }
         G_FowRevealCacheEvict(oldest);
     }
     g_fow_reveal_cache[slot] = (fowRevealCacheEntry_t){
-        .cx = cx,
-        .cy = cy,
-        .radius = radius,
-        .blocker_generation = g_fow_blocker_generation,
-        .count = g_fow_capture_count,
-        .last_used = ++g_fow_reveal_cache_clock,
-        .cells = cells,
+        .cx = cx, .cy = cy, .radius = radius, .blocker_generation = g_fow_blocker_generation,
+        .viewer_level = viewer_level, .count = count, .last_used = ++g_fow_reveal_cache_clock, .spans = spans,
     };
-    g_fow_reveal_cache_cell_count += g_fow_capture_count;
+    g_fow_reveal_cache_span_count += count;
 }
 
-static void G_FowRevealCacheApply(fowPlayerGrid_t *grid, fowRevealCacheEntry_t const *entry) {
-    FOR_LOOP(i, entry->count) {
-        uint32_t const index = entry->cells[i];
-        uint32_t const y = index / level.fow.width;
-        if (!grid->visible[index]) {
-            grid->visible[index] = 1;
-            grid->visible_rows[y] = 1;
-            if (grid->dirty_visible_rows) grid->dirty_visible_rows[y] = 1;
-        }
-        if (!grid->explored[index]) {
-            grid->explored[index] = 1;
-            if (grid->dirty_explored_rows) grid->dirty_explored_rows[y] = 1;
-        }
+/* Mark one inclusive horizontal span [x0, x1] visible and explored without per-cell division. */
+static inline void G_FowMarkVisibleSpan(fowPlayerGrid_t *grid, uint32_t y, uint32_t x0, uint32_t x1) {
+    uint32_t const off = y * level.fow.width + x0, len = x1 - x0 + 1;
+    memset(grid->visible + off, 1, len);
+    grid->visible_rows[y] = 1;
+    if (grid->dirty_visible_rows) grid->dirty_visible_rows[y] = 1;
+    if (!grid->dirty_explored_rows || grid->dirty_explored_rows[y]) {
+        memset(grid->explored + off, 1, len);
+    } else if (memchr(grid->explored + off, 0, len)) {
+        memset(grid->explored + off, 1, len);
+        grid->dirty_explored_rows[y] = 1;
     }
+}
+
+static void G_FowApplySpans(fowPlayerGrid_t *grid, fowSpan_t const *spans, uint32_t count) {
+    FOR_LOOP(i, count) G_FowMarkVisibleSpan(grid, spans[i].y, spans[i].x0, spans[i].x1);
 }
 
 /* Shadowcast slopes depend only on integer distance and delta_x. Cache the
@@ -363,15 +356,6 @@ uint32_t G_FowWorldToCellY(float y) {
     return (uint32_t)cell;
 }
 
-static void G_FowSetVisible(fowPlayerGrid_t *grid, uint32_t x, uint32_t y) {
-    if (!grid || !grid->visible || !grid->explored ||
-        x >= level.fow.width || y >= level.fow.height) {
-        return;
-    }
-
-    G_FOW_SET_VISIBLE_CELL(grid, x, y);
-}
-
 static bool G_FowStateValid(uint32_t state) { return state && state <= WC3_FOG_STATE_VISIBLE && !(state & (state - 1)); }
 
 typedef struct {
@@ -453,7 +437,7 @@ static void G_FowSetBlockedDilated(uint32_t x, uint32_t y, int dilation) {
 }
 
 static void G_FowClearVisible(fowPlayerGrid_t *grid) {
-    if (!grid || !grid->visible || !grid->visible_rows || !grid->dirty_visible_rows) {
+    if (!grid || !grid->visible || !grid->visible_rows) {
         return;
     }
     FOR_LOOP(y, level.fow.height) {
@@ -464,27 +448,47 @@ static void G_FowClearVisible(fowPlayerGrid_t *grid) {
         memset(grid->packed_visible + y * grid->packed_stride, 0, grid->packed_stride * sizeof(*grid->packed_visible));
 #endif
         grid->visible_rows[y] = 0;
-        grid->dirty_visible_rows[y] = 1;
+        if (grid->dirty_visible_rows) grid->dirty_visible_rows[y] = 1;
     }
 }
 
 static bool G_FowAnyBlockedInBox(int minx, int miny, int maxx, int maxy) {
-    if (!level.fow.blocked || !level.fow.num_blocked) {
-        return false;
-    }
-
+    if (!level.fow.blocked || !level.fow.num_blocked) return false;
     minx = MAX(minx, 0);
     miny = MAX(miny, 0);
     maxx = MIN(maxx, (int)level.fow.width - 1);
     maxy = MIN(maxy, (int)level.fow.height - 1);
+    if (minx > maxx || miny > maxy) return false;
+    if (g_fow_blocker_words) {
+        uint32_t const first = (uint32_t)minx >> 5, last = (uint32_t)maxx >> 5;
+        uint32_t const lo_mask = 0xffffffffu << (minx & 31);
+        uint32_t const hi_mask = 0xffffffffu >> (31 - (maxx & 31));
+        for (int y = miny; y <= maxy; y++) {
+            uint32_t const *words = g_fow_blocker_words + (size_t)y * g_fow_blocker_word_stride;
+            if (first == last) {
+                if (words[first] & lo_mask & hi_mask) return true;
+                continue;
+            }
+            if ((words[first] & lo_mask) || (words[last] & hi_mask)) return true;
+            for (uint32_t w = first + 1; w < last; w++)
+                if (words[w]) return true;
+        }
+        return false;
+    }
     for (int y = miny; y <= maxy; y++) {
         uint8_t const *row = level.fow.blocked + y * level.fow.width;
-        for (int x = minx; x <= maxx; x++) {
-            if (row[x]) {
-                return true;
-            }
-        }
+        for (int x = minx; x <= maxx; x++)
+            if (row[x]) return true;
     }
+    return false;
+}
+
+static bool G_FowAnyHigherCliffInBox(int miny, int maxy, uint8_t viewer_level) {
+    if (!g_fow_has_cliffs || !g_fow_row_max_cliff) return false;
+    miny = MAX(miny, 0);
+    maxy = MIN(maxy, (int)level.fow.height - 1);
+    for (int y = miny; y <= maxy; y++)
+        if (g_fow_row_max_cliff[y] > viewer_level) return true;
     return false;
 }
 
@@ -509,22 +513,27 @@ static uint32_t G_FowPerfTypeSlot(uint32_t code, uint8_t kind) {
 
 /* Circular trigger/modifier state writes reuse the ordinary fog-grid rasterization. */
 static void G_FowSetDiskState(fowPlayerGrid_t *grid, fogDisk_t const *disk) {
-    int radius_sq = disk->cells * disk->cells;
+    int const radius_sq = disk->cells * disk->cells;
+    int const min_y = MAX(0, (int)disk->y - disk->cells);
+    int const max_y = MIN((int)level.fow.height - 1, (int)disk->y + disk->cells);
+    bool const fast_vis = disk->state == WC3_FOG_STATE_VISIBLE
+#ifdef WC3_FOW_PACKED_MASK
+        && !g_fow_fast
+#endif
+        ;
 
-    for (int dy = -disk->cells; dy <= disk->cells; dy++) {
-        int y = (int)disk->y + dy;
-        int max_dx;
-        if (y < 0 || y >= (int)level.fow.height) {
+    for (int y = min_y; y <= max_y; y++) {
+        int const dy = y - (int)disk->y;
+        int const max_dx = (int)sqrtf((float)(radius_sq - dy * dy));
+        uint32_t const x0 = (uint32_t)MAX(0, (int)disk->x - max_dx);
+        uint32_t const x1 = (uint32_t)MIN((int)level.fow.width - 1, (int)disk->x + max_dx);
+        if (x0 > x1) continue;
+        if (fast_vis) {
+            G_FowMarkVisibleSpan(grid, (uint32_t)y, x0, x1);
             continue;
         }
-        max_dx = (int)sqrtf((float)(radius_sq - dy * dy));
-        for (int dx = -max_dx; dx <= max_dx; dx++) {
-            int x = (int)disk->x + dx;
-            if (x < 0 || x >= (int)level.fow.width) {
-                continue;
-            }
-            G_FowSetCellState(grid, G_FowCellIndex((uint32_t)x, (uint32_t)y), disk->state);
-        }
+        for (uint32_t x = x0; x <= x1; x++)
+            G_FowSetCellState(grid, G_FowCellIndex(x, (uint32_t)y), disk->state);
     }
 }
 static void G_FowRevealDisk(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy, int radius_cells) {
@@ -561,7 +570,7 @@ static void G_FowRevealPacked(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy, i
             grid->packed_visible[word + y * grid->packed_stride] |= mask;
             grid->packed_explored[word + y * grid->packed_stride] |= mask;
             grid->visible_rows[y] = 1;
-            grid->dirty_visible_rows[y] = 1;
+            if (grid->dirty_visible_rows) grid->dirty_visible_rows[y] = 1;
             grid->dirty_explored_rows[y] = 1;
             x = (word + 1) << 4;
         }
@@ -580,7 +589,8 @@ static void G_FowRevealPackedBox(fowPlayerGrid_t *grid, uint32_t x0, uint32_t y0
             for (uint32_t bit_index = first; bit_index <= last; bit_index++) mask |= (uint16_t)(1u << bit_index);
             grid->packed_visible[word + row * grid->packed_stride] |= mask;
             grid->packed_explored[word + row * grid->packed_stride] |= mask;
-            grid->visible_rows[row] = grid->dirty_visible_rows[row] = 1;
+            grid->visible_rows[row] = 1;
+            if (grid->dirty_visible_rows) grid->dirty_visible_rows[row] = 1;
             grid->dirty_explored_rows[row] = 1;
             x = (word + 1) << 4;
         }
@@ -592,129 +602,163 @@ static bool G_FowPackedAt(uint16_t const *plane, fowPlayerGrid_t const *grid, ui
 }
 #endif
 
-static void G_FowCastLight(fowPlayerGrid_t *grid,
-                           int cx,
-                           int cy,
-                           int row,
-                           float start,
-                           float end,
-                           int radius,
-                           int xx,
-                           int xy,
-                           int yx,
-                           int yy)
-{
-    int radius_sq = radius * radius;
+typedef struct {
+    uint8_t *buf;
+    int min_x, max_x, min_y, max_y, stride;
+} fowScratch_t;
+
+typedef struct {
+    int cx, cy, radius, xx, xy, yx, yy;
+    uint8_t viewer_level;
+    fowScratch_t const *scratch;
+} fowCast_t;
+
+/* Shadowcast into an L1-resident padded uint8 scratch buffer so blocker rim and span compression
+ * run once per unique source without map-wide stride misses. Higher cliff levels block ground
+ * vision and stay unrevealed (retail 1.29.2), while same/lower blockers stay visible themselves. */
+static void G_FowCastLightCapture(fowCast_t const *c, int row, float start, float end) {
+    int const radius_sq = c->radius * c->radius;
+    fowScratch_t const *const sc = c->scratch;
+
     if (g_fow_perf_enabled) {
         g_fow_perf_casts++;
-        if (g_fow_perf_active_type < FOW_PERF_TYPES)
-            g_fow_perf_types[g_fow_perf_active_type].casts++;
+        if (g_fow_perf_active_type < FOW_PERF_TYPES) g_fow_perf_types[g_fow_perf_active_type].casts++;
     }
+    if (start < end) return;
 
-    if (start < end) {
-        return;
-    }
-
-    for (int distance = row; distance <= radius; distance++) {
+    for (int distance = row; distance <= c->radius; distance++) {
         bool blocked = false;
         float next_start = start;
         int const delta_y = -distance;
-        /* Each octant's row origin is fixed for every delta_x in that row.
-         * Compute it once, and do not calculate a cell position until the
-         * unchanged shadow-slope tests admit that cell. */
-        int const row_x = cx + delta_y * xy;
-        int const row_y = cy + delta_y * yy;
+        int const row_x = c->cx + delta_y * c->xy;
+        int const row_y = c->cy + delta_y * c->yy;
 
         for (int delta_x = -distance; delta_x <= 0; delta_x++) {
             float const right_slope = ((float)delta_x + 0.5f) / ((float)delta_y - 0.5f);
             float left_slope;
             int x, y;
-            bool in_bounds;
-            bool cell_blocked;
+            bool in_bounds, higher_cliff, cell_blocked;
+            uint32_t idx;
 
-            if (start < right_slope) {
-                continue;
-            }
+            if (start < right_slope) continue;
             left_slope = ((float)delta_x - 0.5f) / ((float)delta_y + 0.5f);
-            if (end > left_slope) {
-                break;
-            }
+            if (end > left_slope) break;
 
-            x = row_x + delta_x * xx;
-            y = row_y + delta_x * yx;
+            x = row_x + delta_x * c->xx;
+            y = row_y + delta_x * c->yx;
             if (g_fow_perf_enabled) {
                 g_fow_perf_cells++;
-                if (g_fow_perf_active_type < FOW_PERF_TYPES)
-                    g_fow_perf_types[g_fow_perf_active_type].cells++;
+                if (g_fow_perf_active_type < FOW_PERF_TYPES) g_fow_perf_types[g_fow_perf_active_type].cells++;
             }
-            in_bounds = x >= 0 && y >= 0 &&
-                        x < (int)level.fow.width && y < (int)level.fow.height;
-            cell_blocked = in_bounds &&
-                           level.fow.blocked[G_FOW_CELL_INDEX((uint32_t)x, (uint32_t)y)] != 0;
-            if (in_bounds && delta_x * delta_x + delta_y * delta_y <= radius_sq)
-            {
-                G_FowCaptureCell(G_FOW_CELL_INDEX((uint32_t)x, (uint32_t)y));
-                G_FOW_SET_VISIBLE_CELL(grid, x, y);
-            }
+            in_bounds = x >= 0 && y >= 0 && x < (int)level.fow.width && y < (int)level.fow.height;
+            idx = in_bounds ? G_FOW_CELL_INDEX((uint32_t)x, (uint32_t)y) : 0;
+            higher_cliff = in_bounds && g_fow_has_cliffs && g_fow_cliff_levels[idx] > c->viewer_level;
+            cell_blocked = in_bounds && (higher_cliff || level.fow.blocked[idx] != 0);
+            if (in_bounds && !higher_cliff && delta_x * delta_x + delta_y * delta_y <= radius_sq)
+                sc->buf[(size_t)(y - sc->min_y + 1) * (size_t)sc->stride + (size_t)(x - sc->min_x + 1)] = 1;
 
             if (blocked) {
-                if (cell_blocked) {
-                    next_start = right_slope;
-                    continue;
-                }
+                if (cell_blocked) { next_start = right_slope; continue; }
                 blocked = false;
                 start = next_start;
-            } else if (cell_blocked && distance < radius) {
+            } else if (cell_blocked && distance < c->radius) {
                 blocked = true;
-                G_FowCastLight(grid,
-                               cx,
-                               cy,
-                               distance + 1,
-                               start,
-                               left_slope,
-                               radius,
-                               xx,
-                               xy,
-                               yx,
-                               yy);
+                G_FowCastLightCapture(c, distance + 1, start, left_slope);
                 next_start = right_slope;
             }
         }
-        if (blocked) {
-            break;
+        if (blocked) break;
+    }
+}
+
+static void G_FowCaptureShadowcast(uint32_t cx, uint32_t cy, int radius_cells, uint8_t viewer_level,
+                                   fowScratch_t const *sc) {
+    static int const mult[8][4] = {
+        { 1,  0,  0,  1 }, { 0,  1,  1,  0 }, { 0, -1,  1,  0 }, { -1, 0,  0,  1 },
+        { -1, 0,  0, -1 }, { 0, -1, -1,  0 }, { 0,  1, -1,  0 }, { 1,  0,  0, -1 },
+    };
+    sc->buf[(size_t)((int)cy - sc->min_y + 1) * (size_t)sc->stride + (size_t)((int)cx - sc->min_x + 1)] = 1;
+    FOR_LOOP(octant, 8) {
+        fowCast_t const c = {
+            (int)cx, (int)cy, radius_cells,
+            mult[octant][0], mult[octant][1], mult[octant][2], mult[octant][3],
+            viewer_level, sc,
+        };
+        G_FowCastLightCapture(&c, 1, 1.0f, 0.0f);
+    }
+}
+
+/* Reveal front-facing blockers on same/lower cliff levels into the padded scratch buffer so cached
+ * spans include the rim and cache hits pay zero blocker-rim cost. The 1-cell zero border removes
+ * all neighbor bounds checks. */
+static void G_FowCaptureBlockerRim(uint32_t cx, uint32_t cy, int radius_cells, uint8_t viewer_level,
+                                   fowScratch_t const *sc) {
+    int const max_r = radius_cells + FOW_BLOCKER_LIGHT_MARGIN_CELLS;
+    int const max_r_sq = max_r * max_r;
+    int const stride = sc->stride;
+    if (!level.fow.num_blocked) return;
+
+    for (int y = sc->min_y; y <= sc->max_y; y++) {
+        int const dy = y - (int)cy;
+        uint32_t const row = (uint32_t)y * level.fow.width;
+        uint8_t *const lrow = sc->buf + (size_t)(y - sc->min_y + 1) * (size_t)stride + 1;
+        if (g_fow_blocker_words) {
+            uint32_t const first_w = (uint32_t)sc->min_x >> 5, last_w = (uint32_t)sc->max_x >> 5;
+            uint32_t const *words = g_fow_blocker_words + (size_t)y * g_fow_blocker_word_stride;
+            for (uint32_t word = first_w; word <= last_w; word++) {
+                uint32_t bits = words[word];
+                if (word == first_w) bits &= 0xffffffffu << (sc->min_x & 31);
+                if (word == last_w) bits &= 0xffffffffu >> (31 - (sc->max_x & 31));
+                while (bits) {
+                    int const x = (int)(word * 32 + (uint32_t)__builtin_ctz(bits));
+                    int const lx = x - sc->min_x;
+                    int const dx = x - (int)cx;
+                    bits &= bits - 1;
+                    if (dx * dx + dy * dy > max_r_sq || lrow[lx]) continue;
+                    if (g_fow_has_cliffs && g_fow_cliff_levels[row + (uint32_t)x] > viewer_level) continue;
+                    if (lrow[lx - 1] | lrow[lx + 1] | lrow[lx - stride] | lrow[lx + stride])
+                        lrow[lx] = 1;
+                }
+            }
+        } else {
+            for (int x = sc->min_x; x <= sc->max_x; x++) {
+                int const lx = x - sc->min_x;
+                int const dx = x - (int)cx;
+                uint32_t const idx = row + (uint32_t)x;
+                if (!level.fow.blocked[idx] || dx * dx + dy * dy > max_r_sq || lrow[lx]) continue;
+                if (g_fow_has_cliffs && g_fow_cliff_levels[idx] > viewer_level) continue;
+                if (lrow[lx - 1] | lrow[lx + 1] | lrow[lx - stride] | lrow[lx + stride])
+                    lrow[lx] = 1;
+            }
         }
     }
 }
 
-static void G_FowRevealShadowcast(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy, int radius_cells) {
-    static int const mult[8][4] = {
-        { 1,  0,  0,  1 },
-        { 0,  1,  1,  0 },
-        { 0, -1,  1,  0 },
-        { -1, 0,  0,  1 },
-        { -1, 0,  0, -1 },
-        { 0, -1, -1,  0 },
-        { 0,  1, -1,  0 },
-        { 1,  0,  0, -1 },
-    };
+/* Compress stamped cells inside the reveal disk into contiguous horizontal spans. */
+static uint32_t G_FowExtractSpans(uint32_t cx, uint32_t cy, int max_r, fowScratch_t const *sc) {
+    int const max_r_sq = max_r * max_r;
+    uint32_t count = 0;
 
-    G_FowCaptureCell(G_FOW_CELL_INDEX(cx, cy));
-    G_FowSetVisible(grid, cx, cy);
-    FOR_LOOP(octant, 8) {
-        G_FowCastLight(grid,
-                       (int)cx,
-                       (int)cy,
-                       1,
-                       1.0f,
-                       0.0f,
-                       radius_cells,
-                       mult[octant][0],
-                       mult[octant][1],
-                       mult[octant][2],
-                       mult[octant][3]);
+    for (int y = sc->min_y; y <= sc->max_y; y++) {
+        int const dy = y - (int)cy;
+        int const max_dx = (int)sqrtf((float)(max_r_sq - dy * dy));
+        int const rx0 = MAX(sc->min_x, (int)cx - max_dx);
+        int const rx1 = MIN(sc->max_x, (int)cx + max_dx);
+        uint8_t const *const lrow = sc->buf + (size_t)(y - sc->min_y + 1) * (size_t)sc->stride + 1;
+        int lx = rx0 - sc->min_x, end = rx1 - sc->min_x;
+        while (lx <= end) {
+            while (lx <= end && !lrow[lx]) lx++;
+            if (lx > end) break;
+            int const x0 = sc->min_x + lx;
+            while (lx <= end && lrow[lx]) lx++;
+            if (count < g_fow_capture_span_cap)
+                g_fow_capture_spans[count++] = (fowSpan_t){ (uint16_t)y, (uint16_t)x0, (uint16_t)(sc->min_x + lx - 1) };
+        }
     }
+    return count;
 }
 
+#ifdef BZ_TESTS
 /* The authored light margin is one cell. Its disk consists of the center
  * and four orthogonal neighbours (not the diagonals). The rim caller has
  * already established that the center is invisible. Keep accepting the
@@ -799,11 +843,6 @@ static void G_FowRevealBlockerRimWithMode(fowPlayerGrid_t *grid, uint32_t cx,
     G_FowCommitRimCells(grid, rim_count);
 }
 
-static void G_FowRevealBlockerRim(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy, int radius_cells) {
-    G_FowRevealBlockerRimWithMode(grid, cx, cy, radius_cells, true);
-}
-
-#ifdef BZ_TESTS
 /* Tests author blocker patterns directly. Reindex them through the same bit
  * layout that the live blocker writer updates during a terrain rebuild. */
 bool G_FowTestReindexBlockers(void) {
@@ -827,91 +866,77 @@ void G_FowTestRevealBlockerRim(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy,
 }
 #endif
 
-static void G_FowRevealCircle(uint32_t player, edict_t const *ent, float radius) {
-    fowPlayerGrid_t *grid;
-    fowRevealCacheEntry_t *cache_entry;
-    uint32_t cx, cy;
-    int radius_cells;
+/* Compute or fetch cached visibility spans once and apply them across all consuming viewers. */
+static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int radius_cells,
+                                         uint8_t viewer_level, bool any_blocked, uint32_t viewers) {
+    fowRevealCacheEntry_t *entry = g_fow_reveal_cache_enabled
+        ? G_FowRevealCacheFind(cx, cy, (uint32_t)radius_cells, viewer_level) : NULL;
+    fowSpan_t const *spans;
+    uint32_t span_count;
 
-    if (player >= MAX_PLAYERS || !ent || radius <= 0.0f || !G_FowReady()) {
-        return;
-    }
-
-    grid = &level.fow.players[player];
-    cx = G_FowWorldToCellX(ent->s.origin.x);
-    cy = G_FowWorldToCellY(ent->s.origin.y);
-    if (cx == FOW_INVALID_CELL || cy == FOW_INVALID_CELL) {
-        return;
-    }
-
-    radius_cells = G_FowRadiusCells(radius);
-#ifdef WC3_FOW_PACKED_MASK
-    /* This removable experiment mirrors retail's packed-word mask shape but
-     * intentionally trades blocker precision for bounded reveal work. */
-    if (g_fow_fast) {
-        G_FowRevealPacked(grid, cx, cy, radius_cells);
-        return;
-    }
-#endif
-#ifdef BZ_TESTS
-    double const blocked_check_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
-#endif
-    bool const any_blocked = G_FowAnyBlockedInBox((int)cx - radius_cells,
-                             (int)cy - radius_cells,
-                             (int)cx + radius_cells,
-                             (int)cy + radius_cells);
-#ifdef BZ_TESTS
-    if (g_fow_test_perf_enabled)
-        g_fow_test_perf_blocked_check_ms += gi.MonotonicMilliseconds() - blocked_check_start;
-#endif
-    if (any_blocked) {
-        cache_entry = g_fow_reveal_cache_enabled
-            ? G_FowRevealCacheFind(cx, cy, (uint32_t)radius_cells) : NULL;
-        if (cache_entry) {
-#ifdef BZ_TESTS
-            double const cache_apply_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
-#endif
-            G_FowRevealCacheApply(grid, cache_entry);
-#ifdef BZ_TESTS
-            if (g_fow_test_perf_enabled)
-                g_fow_test_perf_cache_apply_ms += gi.MonotonicMilliseconds() - cache_apply_start;
-#endif
+    if (entry) {
+        spans = entry->spans;
+        span_count = entry->count;
+    } else {
+        uint8_t stack_buf[FOW_CAPTURE_STACK_BYTES];
+        int const max_r = radius_cells + (any_blocked ? FOW_BLOCKER_LIGHT_MARGIN_CELLS : 0);
+        fowScratch_t sc = {
+            .min_x = MAX(0, (int)cx - max_r),
+            .max_x = MIN((int)level.fow.width - 1, (int)cx + max_r),
+            .min_y = MAX(0, (int)cy - max_r),
+            .max_y = MIN((int)level.fow.height - 1, (int)cy + max_r),
+        };
+        sc.stride = sc.max_x - sc.min_x + 3;
+        size_t const need = (size_t)sc.stride * (size_t)(sc.max_y - sc.min_y + 3);
+        if (need <= sizeof(stack_buf)) {
+            sc.buf = stack_buf;
         } else {
-            bool const capture = g_fow_reveal_cache_enabled &&
-                                 g_fow_capture_cells && g_fow_capture_stamps;
-            if (capture) G_FowCaptureBegin();
-#ifdef BZ_TESTS
-            double const shadowcast_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
-#endif
-            G_FowRevealShadowcast(grid, cx, cy, radius_cells);
-            if (capture) {
-                G_FowCaptureEnd();
-                G_FowRevealCacheStore(cx, cy, (uint32_t)radius_cells);
+            if (need > g_fow_capture_scratch_cap) {
+                uint8_t *grown = gi.MemAlloc(need);
+                if (!grown) {
+                    FOR_LOOP(viewer, MAX_PLAYERS)
+                        if (viewers & (1u << viewer))
+                            G_FowRevealDisk(&level.fow.players[viewer], cx, cy, radius_cells);
+                    return;
+                }
+                SAFE_DELETE(g_fow_capture_scratch, gi.MemFree);
+                g_fow_capture_scratch = grown;
+                g_fow_capture_scratch_cap = need;
             }
-#ifdef BZ_TESTS
-            if (g_fow_test_perf_enabled) {
-                g_fow_test_perf_shadowcast_ms += gi.MonotonicMilliseconds() - shadowcast_start;
-            }
-#endif
+            sc.buf = g_fow_capture_scratch;
         }
+        memset(sc.buf, 0, need);
 #ifdef BZ_TESTS
+        double const shadowcast_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
+#endif
+        G_FowCaptureShadowcast(cx, cy, radius_cells, viewer_level, &sc);
+#ifdef BZ_TESTS
+        if (g_fow_test_perf_enabled)
+            g_fow_test_perf_shadowcast_ms += gi.MonotonicMilliseconds() - shadowcast_start;
         double const blocker_rim_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 #endif
-        G_FowRevealBlockerRim(grid, cx, cy, radius_cells);
+        if (any_blocked) G_FowCaptureBlockerRim(cx, cy, radius_cells, viewer_level, &sc);
 #ifdef BZ_TESTS
         if (g_fow_test_perf_enabled)
             g_fow_test_perf_blocker_rim_ms += gi.MonotonicMilliseconds() - blocker_rim_start;
 #endif
-    } else {
-#ifdef BZ_TESTS
-        double const disk_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
-#endif
-        G_FowRevealDisk(grid, cx, cy, radius_cells);
-#ifdef BZ_TESTS
-        if (g_fow_test_perf_enabled)
-            g_fow_test_perf_disk_ms += gi.MonotonicMilliseconds() - disk_start;
-#endif
+        span_count = G_FowExtractSpans(cx, cy, max_r, &sc);
+        spans = g_fow_capture_spans;
+        if (g_fow_reveal_cache_enabled)
+            G_FowRevealCacheStore(cx, cy, (uint32_t)radius_cells, viewer_level, spans, span_count);
     }
+
+#ifdef BZ_TESTS
+    double const apply_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
+#endif
+    FOR_LOOP(viewer, MAX_PLAYERS) {
+        if (!(viewers & (1u << viewer))) continue;
+        G_FowApplySpans(&level.fow.players[viewer], spans, span_count);
+    }
+#ifdef BZ_TESTS
+    if (g_fow_test_perf_enabled && entry)
+        g_fow_test_perf_cache_apply_ms += gi.MonotonicMilliseconds() - apply_start;
+#endif
 }
 
 /* MiscData owns the dawn/dusk thresholds. The same authoritative simulation
@@ -1158,36 +1183,74 @@ static void G_FowRebuildBlockers(void) {
     }
 }
 
-/* Reveal directly into connected viewer grids; source-owner grids are irrelevant when nobody consumes them. */
+/* Reveal directly into connected viewer grids; occluded sources shadowcast once across all viewers. */
 static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t viewers) {
     uint32_t perf_type = UINT32_MAX;
-    uint32_t radius_cells = (uint32_t)G_FowRadiusCells(radius);
+    uint32_t cx, cy;
+    int radius_cells;
+    bool unobstructed;
+
+    if (!ent || !G_FowReady() || radius <= 0.0f) return;
+    cx = G_FowWorldToCellX(ent->s.origin.x);
+    cy = G_FowWorldToCellY(ent->s.origin.y);
+    if (cx == FOW_INVALID_CELL || cy == FOW_INVALID_CELL) return;
+    radius_cells = G_FowRadiusCells(radius);
+
     if (g_fow_perf_enabled) {
         fowPerfType_t *stats;
         perf_type = G_FowPerfTypeSlot(ent->class_id, g_fow_perf_kind);
         stats = &g_fow_perf_types[perf_type];
         g_fow_perf_reveals++;
         stats->sources++;
-        stats->radius_sum += radius_cells;
-        stats->radius_max = MAX(stats->radius_max, radius_cells);
+        stats->radius_sum += (uint32_t)radius_cells;
+        stats->radius_max = MAX(stats->radius_max, (uint32_t)radius_cells);
+        g_fow_perf_active_type = perf_type;
     }
-    FOR_LOOP(viewer, MAX_PLAYERS) {
-        if (!(viewers & (1u << viewer))) continue;
-        if (g_fow_perf_enabled) g_fow_perf_active_type = perf_type;
-        /* Sentinel's hovering owl provides an authored remote sight disk. Its
-         * perch is attached to a tree, but that tree must not occlude the
-         * owl's own sight around the source point. */
-        if (ent->summon_ability == MAKEFOURCC('A', 'e', 's', 'n')) {
-            fowPlayerGrid_t *grid = &level.fow.players[viewer];
-            uint32_t cx = G_FowWorldToCellX(ent->s.origin.x);
-            uint32_t cy = G_FowWorldToCellY(ent->s.origin.y);
-            if (cx != FOW_INVALID_CELL && cy != FOW_INVALID_CELL)
-                G_FowRevealDisk(grid, cx, cy, G_FowRadiusCells(radius));
-        } else {
-            G_FowRevealCircle(viewer, ent, radius);
-        }
+
+#ifdef WC3_FOW_PACKED_MASK
+    if (g_fow_fast) {
+        FOR_LOOP(viewer, MAX_PLAYERS)
+            if (viewers & (1u << viewer))
+                G_FowRevealPacked(&level.fow.players[viewer], cx, cy, radius_cells);
         if (g_fow_perf_enabled) g_fow_perf_active_type = UINT32_MAX;
+        return;
     }
+#endif
+
+    /* Flying units and Sentinel's perched owl ignore terrain blockers and higher cliffs (retail 1.29.2). */
+    unobstructed = (ent->aiflags & AI_FLYING) != 0 ||
+                   ent->summon_ability == MAKEFOURCC('A', 'e', 's', 'n');
+    if (!unobstructed) {
+        uint8_t const viewer_level = g_fow_cliff_levels ? g_fow_cliff_levels[G_FOW_CELL_INDEX(cx, cy)] : 0;
+#ifdef BZ_TESTS
+        double const check_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
+#endif
+        bool const any_blocked = G_FowAnyBlockedInBox((int)cx - radius_cells, (int)cy - radius_cells,
+                                                      (int)cx + radius_cells, (int)cy + radius_cells);
+        bool const any_cliff = G_FowAnyHigherCliffInBox((int)cy - radius_cells, (int)cy + radius_cells,
+                                                        viewer_level);
+#ifdef BZ_TESTS
+        if (g_fow_test_perf_enabled)
+            g_fow_test_perf_blocked_check_ms += gi.MonotonicMilliseconds() - check_start;
+#endif
+        if ((any_blocked || any_cliff) && g_fow_capture_spans) {
+            G_FowRevealOccludedToViewers(cx, cy, radius_cells, viewer_level, any_blocked, viewers);
+            if (g_fow_perf_enabled) g_fow_perf_active_type = UINT32_MAX;
+            return;
+        }
+    }
+
+#ifdef BZ_TESTS
+    double const disk_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
+#endif
+    FOR_LOOP(viewer, MAX_PLAYERS)
+        if (viewers & (1u << viewer))
+            G_FowRevealDisk(&level.fow.players[viewer], cx, cy, radius_cells);
+#ifdef BZ_TESTS
+    if (g_fow_test_perf_enabled)
+        g_fow_test_perf_disk_ms += gi.MonotonicMilliseconds() - disk_start;
+#endif
+    if (g_fow_perf_enabled) g_fow_perf_active_type = UINT32_MAX;
 }
 
 /* --- Fog modifiers ------------------------------------------------------- *
@@ -1264,7 +1327,16 @@ static void G_FowSetBoxState(fowPlayerGrid_t *grid, box2_t const *box, uint32_t 
         return;
     }
 #endif
+    bool const fast_vis = state == WC3_FOG_STATE_VISIBLE
+#ifdef WC3_FOW_PACKED_MASK
+        && !g_fow_fast
+#endif
+        ;
     for (uint32_t y = y0; y <= y1; y++) {
+        if (fast_vis) {
+            G_FowMarkVisibleSpan(grid, y, x0, x1);
+            continue;
+        }
         for (uint32_t x = x0; x <= x1; x++) G_FowSetCellState(grid, G_FowCellIndex(x, y), state);
     }
 }
@@ -1334,13 +1406,44 @@ static void G_FowApplyModifiers(uint32_t viewers) {
     }
 }
 
+static void G_FowInitCliffs(void) {
+    uint32_t const cells = G_FowCellCount();
+    uint8_t min_level = UINT8_MAX, max_level = 0;
+
+    g_fow_cliff_levels = gi.MemAlloc(cells);
+    g_fow_row_max_cliff = gi.MemAlloc(level.fow.height);
+    g_fow_has_cliffs = false;
+    if (!g_fow_cliff_levels || !g_fow_row_max_cliff) {
+        SAFE_DELETE(g_fow_cliff_levels, gi.MemFree);
+        SAFE_DELETE(g_fow_row_max_cliff, gi.MemFree);
+        return;
+    }
+    FOR_LOOP(y, level.fow.height) {
+        float const sy = level.fow.bounds.min.y + ((float)y + 0.5f) * (float)FOW_CELL_SIZE;
+        uint8_t row_max = 0;
+        FOR_LOOP(x, level.fow.width) {
+            float const sx = level.fow.bounds.min.x + ((float)x + 0.5f) * (float)FOW_CELL_SIZE;
+            int32_t const raw = CM_GetCliffLevelAtPoint(sx, sy);
+            uint8_t const lvl = (uint8_t)MIN(MAX(raw, 0), UINT8_MAX);
+            g_fow_cliff_levels[G_FOW_CELL_INDEX(x, y)] = lvl;
+            if (lvl > row_max) row_max = lvl;
+            if (lvl < min_level) min_level = lvl;
+            if (lvl > max_level) max_level = lvl;
+        }
+        g_fow_row_max_cliff[y] = row_max;
+    }
+    g_fow_has_cliffs = max_level > min_level;
+}
+
 void G_FowShutdown(void) {
     G_FowRevealCacheReset();
     FOR_LOOP(player, MAX_PLAYERS) {
         fowPlayerGrid_t *grid = &level.fow.players[player];
         SAFE_DELETE(grid->visible, gi.MemFree);
+        SAFE_DELETE(grid->prev_visible, gi.MemFree);
         SAFE_DELETE(grid->explored, gi.MemFree);
         SAFE_DELETE(grid->visible_rows, gi.MemFree);
+        SAFE_DELETE(grid->prev_visible_rows, gi.MemFree);
         SAFE_DELETE(grid->dirty_visible_rows, gi.MemFree);
         SAFE_DELETE(grid->dirty_explored_rows, gi.MemFree);
 #ifdef WC3_FOW_PACKED_MASK
@@ -1352,6 +1455,9 @@ void G_FowShutdown(void) {
     SAFE_DELETE(level.fow.blocked, gi.MemFree);
     SAFE_DELETE(level.fow.rim_cells, gi.MemFree);
     SAFE_DELETE(g_fow_blocker_words, gi.MemFree);
+    SAFE_DELETE(g_fow_cliff_levels, gi.MemFree);
+    SAFE_DELETE(g_fow_row_max_cliff, gi.MemFree);
+    g_fow_has_cliffs = false;
     g_fow_blocker_word_stride = 0;
     memset(&level.fow, 0, sizeof(level.fow));
     memset(g_fog_modifiers, 0, sizeof(g_fog_modifiers));
@@ -1383,14 +1489,8 @@ void G_FowInit(void) {
         G_FowShutdown();
         return;
     }
-    g_fow_capture_cells = gi.MemAlloc((size_t)cells * sizeof(*g_fow_capture_cells));
-    g_fow_capture_stamps = gi.MemAlloc((size_t)cells * sizeof(*g_fow_capture_stamps));
-    if (g_fow_capture_cells && g_fow_capture_stamps) {
-        memset(g_fow_capture_stamps, 0, (size_t)cells * sizeof(*g_fow_capture_stamps));
-    } else {
-        SAFE_DELETE(g_fow_capture_cells, gi.MemFree);
-        SAFE_DELETE(g_fow_capture_stamps, gi.MemFree);
-    }
+    g_fow_capture_spans = gi.MemAlloc((size_t)cells * sizeof(*g_fow_capture_spans));
+    g_fow_capture_span_cap = g_fow_capture_spans ? cells : 0;
     memset(level.fow.blocked, 0, cells);
     g_fow_blocker_word_stride = (level.fow.width + 31) >> 5;
     g_fow_blocker_words = gi.MemAlloc((size_t)g_fow_blocker_word_stride *
@@ -1400,12 +1500,15 @@ void G_FowInit(void) {
         memset(g_fow_blocker_words, 0,
                (size_t)g_fow_blocker_word_stride * level.fow.height * sizeof(uint32_t));
     }
+    G_FowInitCliffs();
 
     FOR_LOOP(player, MAX_PLAYERS) {
         fowPlayerGrid_t *grid = &level.fow.players[player];
         grid->visible = gi.MemAlloc(cells);
+        grid->prev_visible = gi.MemAlloc(cells);
         grid->explored = gi.MemAlloc(cells);
         grid->visible_rows = gi.MemAlloc(level.fow.height);
+        grid->prev_visible_rows = gi.MemAlloc(level.fow.height);
 #ifdef WC3_FOW_PACKED_MASK
         grid->packed_stride = (level.fow.width + 15) >> 4;
         grid->packed_visible = gi.MemAlloc(grid->packed_stride * level.fow.height * sizeof(*grid->packed_visible));
@@ -1413,7 +1516,8 @@ void G_FowInit(void) {
 #endif
         grid->dirty_visible_rows = gi.MemAlloc(level.fow.height);
         grid->dirty_explored_rows = gi.MemAlloc(level.fow.height);
-        if (!grid->visible || !grid->explored || !grid->visible_rows ||
+        if (!grid->visible || !grid->prev_visible || !grid->explored ||
+            !grid->visible_rows || !grid->prev_visible_rows ||
 #ifdef WC3_FOW_PACKED_MASK
             !grid->packed_visible ||
             !grid->packed_explored ||
@@ -1423,12 +1527,14 @@ void G_FowInit(void) {
             return;
         }
         memset(grid->visible, 0, cells);
+        memset(grid->prev_visible, 0, cells);
         memset(grid->explored, 0, cells);
 #ifdef WC3_FOW_PACKED_MASK
         memset(grid->packed_visible, 0, grid->packed_stride * level.fow.height * sizeof(*grid->packed_visible));
         memset(grid->packed_explored, 0, grid->packed_stride * level.fow.height * sizeof(*grid->packed_explored));
 #endif
         memset(grid->visible_rows, 0, level.fow.height);
+        memset(grid->prev_visible_rows, 0, level.fow.height);
         memset(grid->dirty_visible_rows, 1, level.fow.height);
         memset(grid->dirty_explored_rows, 1, level.fow.height);
     }
@@ -1473,10 +1579,133 @@ static void G_FowPerfPrintTypes(void) {
     }
 }
 
+#define FOW_MAX_FAR_SIGHT_THINKERS 64 // stack slots; avoids a second full edict scan in common games
+
+/* Compare rebuilt visible plane against previous frame so unchanged rows send no delta packets. */
+static void G_FowDiffVisibleRows(fowPlayerGrid_t *grid) {
+    uint32_t const w = level.fow.width;
+    FOR_LOOP(y, level.fow.height) {
+        if (grid->dirty_visible_rows[y]) continue;
+        if (grid->visible_rows[y] != grid->prev_visible_rows[y]) {
+            grid->dirty_visible_rows[y] = 1;
+        } else if (grid->visible_rows[y] &&
+                   memcmp(grid->visible + (size_t)y * w, grid->prev_visible + (size_t)y * w, w) != 0) {
+            grid->dirty_visible_rows[y] = 1;
+        }
+    }
+}
+
+/* Scan all edicts once for unit sight, Faerie Fire vision sharing, and active Far Sight thinkers. */
+static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_PLAYERS], bool is_night,
+                             edict_t const **far_sights, uint32_t *num_far_sights) {
+    bool overflow = false;
+    *num_far_sights = 0;
+
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *ent = &g_edicts[i];
+        if (!ent->inuse) continue;
+        if (ent->think == far_sight_think && ent->s.player < MAX_PLAYERS &&
+            G_Time() < ent->spawn_time && ent->collision > 0.0f) {
+            if (*num_far_sights < FOW_MAX_FAR_SIGHT_THINKERS) far_sights[(*num_far_sights)++] = ent;
+            else overflow = true;
+        }
+        bool const live_candidate = !(ent->svflags & SVF_NOCLIENT) &&
+                                    (ent->s.player < MAX_PLAYERS || ent->unit_state);
+        if (!live_candidate || M_IsDead((edict_t *)ent)) continue;
+        bool const owner_revealer = G_FowEntityCanRevealToOwner(ent);
+        bool const faerie_candidate = ent->unit_state != NULL;
+        float const radius = owner_revealer || faerie_candidate ? G_FowEntitySightRadius(ent, is_night) : 0.0f;
+        if (radius <= 0.0f) continue;
+
+        if (owner_revealer) {
+            uint32_t const unit_viewers = owner_viewers[ent->s.player] |
+                                          (ent->vision ? ent->vision->shared & viewers : 0);
+            if (unit_viewers) {
+                g_fow_perf_kind = FOW_PERF_SIGHT;
+                G_FowRevealForViewers(ent, radius, unit_viewers);
+            }
+        }
+        if (!faerie_candidate) continue;
+
+        /* Faerie Fire temporarily lends the marked unit's ordinary sight to its caster without
+         * altering ownership, alliance, or the target's own vision sharing. */
+        uint32_t occupied = unit_status_occupied_mask(ent->unit_state);
+        while (occupied) {
+            uint32_t const status_index = (uint32_t)__builtin_ctz(occupied);
+            occupied &= occupied - 1;
+            heroabilitystatus_t const *status = ent->unit_state->statuses + status_index;
+            uint32_t faerie_viewers = 0;
+            if (!status->level || (status->code != MAKEFOURCC('B','f','a','e') &&
+                                   status->code != MAKEFOURCC('B','s','h','s')) ||
+                (status->timestamp && status->timestamp <= G_Time()) ||
+                status->data <= 0 || status->data > MAX_PLAYERS) {
+                continue;
+            }
+            FOR_LOOP(viewer, MAX_PLAYERS)
+                if ((viewers & (1u << viewer)) && G_FowPlayersShareVision(viewer, status->data - 1))
+                    faerie_viewers |= 1u << viewer;
+            if (faerie_viewers) {
+                g_fow_perf_kind = FOW_PERF_FAERIE;
+                G_FowRevealForViewers(ent, radius, faerie_viewers);
+            }
+        }
+    }
+    return overflow;
+}
+
+static void G_FowApplySpecialReveals(uint32_t viewers, edict_t const *const *far_sights,
+                                     uint32_t num_far_sights, bool overflow) {
+    /* Far Sight ignores terrain line-of-sight blockers and applies after unit sight, before script modifiers. */
+    if (overflow) {
+        FOR_LOOP(i, globals.num_edicts) {
+            edict_t const *ent = &g_edicts[i];
+            if (!ent->inuse || ent->think != far_sight_think || ent->s.player >= MAX_PLAYERS ||
+                G_Time() >= ent->spawn_time || ent->collision <= 0.0f) continue;
+            G_FowSetStateRadius(&(fogWrite_t){ ent->s.player, WC3_FOG_STATE_VISIBLE, true },
+                                &ent->s.origin2, ent->collision);
+        }
+    } else {
+        FOR_LOOP(i, num_far_sights)
+            G_FowSetStateRadius(&(fogWrite_t){ far_sights[i]->s.player, WC3_FOG_STATE_VISIBLE, true },
+                                &far_sights[i]->s.origin2, far_sights[i]->collision);
+    }
+    /* Glyph vision is bounded in simulation time and does not leak to other players. */
+    FOR_LOOP(player, MAX_PLAYERS) {
+        if (level.fow.omniscience_until[player] > G_Time() && (viewers & (1u << player)))
+            G_FowSetStateRect(&(fogWrite_t){ player, WC3_FOG_STATE_VISIBLE, false }, &level.fow.bounds);
+    }
+}
+
+static void G_FowPerfRecordUpdate(uint32_t viewers, double perf_update_start) {
+    double const update_ms = gi.MonotonicMilliseconds() - perf_update_start;
+    g_fow_perf_update_ms += update_ms;
+    g_fow_perf_update_max_ms = MAX(g_fow_perf_update_max_ms, update_ms);
+    if (!g_fow_perf_start) g_fow_perf_start = level.time;
+    g_fow_perf_frames++;
+    if ((uint32_t)(level.time - g_fow_perf_start) < 5000) return;
+    fprintf(stderr, "[WC3 PERF] fow frames=%u viewers=%u reveal_sources=%llu cast_calls=%llu candidate_cells=%llu blockers=%u cache_hits=%llu cache_misses=%llu time_ms=%u\n",
+            g_fow_perf_frames, (unsigned)__builtin_popcount(viewers),
+            (unsigned long long)g_fow_perf_reveals, (unsigned long long)g_fow_perf_casts,
+            (unsigned long long)g_fow_perf_cells, g_fow_blocker_count,
+            (unsigned long long)g_fow_reveal_cache_hits,
+            (unsigned long long)g_fow_reveal_cache_misses, level.time - g_fow_perf_start);
+    fprintf(stderr, "[WC3 PERF] fow_update_ms_avg=%.3f fow_update_ms_max=%.3f window_ms=%.3f\n",
+            g_fow_perf_frames ? g_fow_perf_update_ms / g_fow_perf_frames : 0.0,
+            g_fow_perf_update_max_ms, g_fow_perf_update_ms);
+    G_FowPerfPrintTypes();
+    g_fow_perf_start = level.time;
+    g_fow_perf_frames = 0;
+    g_fow_perf_reveals = g_fow_perf_casts = g_fow_perf_cells = 0;
+    g_fow_reveal_cache_hits = g_fow_reveal_cache_misses = 0;
+    g_fow_perf_update_ms = g_fow_perf_update_max_ms = 0.0;
+}
+
 void G_FowUpdate(void) {
     uint32_t owner_viewers[MAX_PLAYERS] = { 0 };
-    uint32_t viewers = 0;
-    bool is_night;
+    uint8_t *saved_dirty[MAX_PLAYERS] = { 0 };
+    edict_t const *far_sights[FOW_MAX_FAR_SIGHT_THINKERS];
+    uint32_t viewers = 0, num_far_sights = 0;
+    bool far_sight_overflow;
 
     g_fow_perf_enabled = gi.CvarString && atoi(gi.CvarString("wc3_perf_log", "0"));
     if (!g_fow_perf_enabled) {
@@ -1486,23 +1715,16 @@ void G_FowUpdate(void) {
         g_fow_perf_active_type = UINT32_MAX;
         g_fow_perf_update_ms = g_fow_perf_update_max_ms = 0.0;
     }
-
-    if (!G_FowReady()) {
-        return;
-    }
+    if (!G_FowReady()) return;
     double const perf_update_start = g_fow_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 
     FOR_LOOP(player, MAX_PLAYERS)
-        if (level.fow.players[player].client_connected)
-            viewers |= 1u << player;
-    if (!viewers)
-        return;
-    is_night = G_IsNight();
+        if (level.fow.players[player].client_connected) viewers |= 1u << player;
+    if (!viewers) return;
 #ifdef WC3_FOW_PACKED_MASK
     g_fow_fast = atoi(gi.CvarString("wc3_fow_fast", "0"));
 #endif
-    /* A melee player exposed by CripplePlayer lends its enemies its units' sight and nothing more; unlike shared
-     * vision, its fog modifiers and invisible units stay hidden from them. */
+    /* A melee player exposed by CripplePlayer lends enemies its units' sight without sharing modifiers or invisibility. */
     FOR_LOOP(owner, MAX_PLAYERS) {
         owner_viewers[owner] = level.exposed[owner] & viewers;
         FOR_LOOP(viewer, MAX_PLAYERS)
@@ -1511,8 +1733,7 @@ void G_FowUpdate(void) {
     }
 
 #ifdef BZ_TESTS
-    double test_phase_start = 0.0;
-    if (g_fow_test_perf_enabled) test_phase_start = gi.MonotonicMilliseconds();
+    double test_phase_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 #endif
     if (G_FowBlockersChanged()) {
         if (++g_fow_blocker_generation == 0) g_fow_blocker_generation = 1;
@@ -1524,10 +1745,20 @@ void G_FowUpdate(void) {
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
+    bool const diff_dirty =
+#ifdef WC3_FOW_PACKED_MASK
+        !g_fow_fast;
+#else
+        true;
+#endif
     FOR_LOOP(player, MAX_PLAYERS) {
         fowPlayerGrid_t *grid = &level.fow.players[player];
-        if (!(viewers & (1u << player))) {
-            continue;
+        if (!(viewers & (1u << player))) continue;
+        if (diff_dirty && grid->prev_visible && grid->prev_visible_rows) {
+            uint8_t *tmp = grid->visible; grid->visible = grid->prev_visible; grid->prev_visible = tmp;
+            tmp = grid->visible_rows; grid->visible_rows = grid->prev_visible_rows; grid->prev_visible_rows = tmp;
+            saved_dirty[player] = grid->dirty_visible_rows;
+            grid->dirty_visible_rows = NULL;
         }
         G_FowClearVisible(grid);
     }
@@ -1537,84 +1768,14 @@ void G_FowUpdate(void) {
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
-
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t const *ent = &g_edicts[i];
-        bool const live_candidate = ent->inuse && !(ent->svflags & SVF_NOCLIENT) &&
-                                    (ent->s.player < MAX_PLAYERS || ent->unit_state);
-        bool const live_for_fog = live_candidate && !M_IsDead((edict_t *)ent);
-        bool const owner_revealer = live_for_fog && G_FowEntityCanRevealToOwner(ent);
-        bool const faerie_candidate = live_for_fog && ent->unit_state;
-        float radius = owner_revealer || faerie_candidate
-            ? G_FowEntitySightRadius(ent, is_night) : 0.0f;
-        uint32_t unit_viewers;
-
-        if (owner_revealer && radius > 0.0f) {
-            unit_viewers = owner_viewers[ent->s.player] | (ent->vision ? ent->vision->shared & viewers : 0);
-            if (unit_viewers) {
-                g_fow_perf_kind = FOW_PERF_SIGHT;
-                G_FowRevealForViewers(ent, radius, unit_viewers);
-            }
-        }
-
-        /* Faerie Fire temporarily lends the marked unit's ordinary sight to
-         * the player who cast it, as if the target belonged to that player.
-         * Keep this separate from target ownership so it does not change
-         * alliance, control, or the target's own vision sharing. */
-        if (!faerie_candidate) continue;
-        if (radius <= 0.0f) continue;
-        uint32_t occupied = unit_status_occupied_mask(ent->unit_state);
-        while (occupied) {
-            uint32_t const status_index = (uint32_t)__builtin_ctz(occupied);
-            occupied &= occupied - 1;
-            heroabilitystatus_t const *status = ent->unit_state->statuses + status_index;
-            uint32_t caster;
-            uint32_t faerie_viewers = 0;
-            if (!status->level || (status->code != MAKEFOURCC('B','f','a','e') &&
-                                  status->code != MAKEFOURCC('B','s','h','s')) ||
-                (status->timestamp && status->timestamp <= G_Time()) ||
-                status->data <= 0 || status->data > MAX_PLAYERS) {
-                continue;
-            }
-            caster = status->data - 1;
-            FOR_LOOP(viewer, MAX_PLAYERS) {
-                if ((viewers & (1u << viewer)) && G_FowPlayersShareVision(viewer, caster))
-                    faerie_viewers |= 1u << viewer;
-            }
-            if (faerie_viewers) {
-                g_fow_perf_kind = FOW_PERF_FAERIE;
-                G_FowRevealForViewers(ent, radius, faerie_viewers);
-            }
-        }
-    }
+    far_sight_overflow = G_FowScanSources(viewers, owner_viewers, G_IsNight(), far_sights, &num_far_sights);
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled) {
         g_fow_test_perf_sources_ms += gi.MonotonicMilliseconds() - test_phase_start;
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
-
-    /* Timed spell reveals are not ordinary sight sources: Far Sight ignores
-     * terrain line-of-sight blockers and must survive this frame's visible-grid
-     * rebuild. Its save-safe thinker owns only lifetime/state; apply the disk
-     * here, after unit sight and before script fog modifiers. */
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t const *ent = &g_edicts[i];
-        if (!ent->inuse || ent->think != far_sight_think || ent->s.player >= MAX_PLAYERS ||
-            G_Time() >= ent->spawn_time || ent->collision <= 0.0f) {
-            continue;
-        }
-        G_FowSetStateRadius(&(fogWrite_t){ ent->s.player, WC3_FOG_STATE_VISIBLE, true },
-                            &ent->s.origin2, ent->collision);
-    }
-
-    /* Glyph vision is bounded in simulation time and does not leak to other
-     * players. Apply after the per-frame visibility grid has been rebuilt. */
-    FOR_LOOP(player, MAX_PLAYERS) {
-        if (level.fow.omniscience_until[player] > G_Time() && (viewers & (1u << player)))
-            G_FowSetStateRect(&(fogWrite_t){ player, WC3_FOG_STATE_VISIBLE, false },
-                              &level.fow.bounds);
-    }
+    G_FowApplySpecialReveals(viewers, far_sights, num_far_sights, far_sight_overflow);
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled) {
         g_fow_test_perf_other_reveals_ms += gi.MonotonicMilliseconds() - test_phase_start;
@@ -1622,38 +1783,19 @@ void G_FowUpdate(void) {
     }
 #endif
     G_FowApplyModifiers(viewers);
+    FOR_LOOP(player, MAX_PLAYERS) {
+        if (!saved_dirty[player]) continue;
+        fowPlayerGrid_t *grid = &level.fow.players[player];
+        grid->dirty_visible_rows = saved_dirty[player];
+        G_FowDiffVisibleRows(grid);
+    }
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled) {
         g_fow_test_perf_modifiers_ms += gi.MonotonicMilliseconds() - test_phase_start;
         g_fow_test_perf_frames++;
     }
 #endif
-    if (g_fow_perf_enabled) {
-        double const update_ms = gi.MonotonicMilliseconds() - perf_update_start;
-        g_fow_perf_update_ms += update_ms;
-        g_fow_perf_update_max_ms = MAX(g_fow_perf_update_max_ms, update_ms);
-        if (!g_fow_perf_start) g_fow_perf_start = level.time;
-        g_fow_perf_frames++;
-        if ((uint32_t)(level.time - g_fow_perf_start) >= 5000) {
-            fprintf(stderr, "[WC3 PERF] fow frames=%u viewers=%u reveal_sources=%llu cast_calls=%llu candidate_cells=%llu blockers=%u cache_hits=%llu cache_misses=%llu time_ms=%u\n",
-                    g_fow_perf_frames, (unsigned)__builtin_popcount(viewers),
-                    (unsigned long long)g_fow_perf_reveals,
-                    (unsigned long long)g_fow_perf_casts,
-                    (unsigned long long)g_fow_perf_cells, g_fow_blocker_count,
-                    (unsigned long long)g_fow_reveal_cache_hits,
-                    (unsigned long long)g_fow_reveal_cache_misses,
-                    level.time - g_fow_perf_start);
-            fprintf(stderr, "[WC3 PERF] fow_update_ms_avg=%.3f fow_update_ms_max=%.3f window_ms=%.3f\n",
-                    g_fow_perf_frames ? g_fow_perf_update_ms / g_fow_perf_frames : 0.0,
-                    g_fow_perf_update_max_ms, g_fow_perf_update_ms);
-            G_FowPerfPrintTypes();
-            g_fow_perf_start = level.time;
-            g_fow_perf_frames = 0;
-            g_fow_perf_reveals = g_fow_perf_casts = g_fow_perf_cells = 0;
-            g_fow_reveal_cache_hits = g_fow_reveal_cache_misses = 0;
-            g_fow_perf_update_ms = g_fow_perf_update_max_ms = 0.0;
-        }
-    }
+    if (g_fow_perf_enabled) G_FowPerfRecordUpdate(viewers, perf_update_start);
 }
 
 /* FogEnable(false) reveals the whole map for this player, ordinary units

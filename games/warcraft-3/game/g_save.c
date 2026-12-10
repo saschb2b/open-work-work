@@ -2654,11 +2654,14 @@ static bool ReadFow(FILE *f) {
     FOR_LOOP(player, MAX_PLAYERS) {
         fowPlayerGrid_t *grid = &level.fow.players[player];
         uint32_t const cells = width * height;
-        if (!grid->explored || !grid->visible || !grid->visible_rows ||
+        if (!grid->explored || !grid->visible || !grid->prev_visible ||
+            !grid->visible_rows || !grid->prev_visible_rows ||
             !grid->dirty_visible_rows || !grid->dirty_explored_rows ||
             !LoadBytes(f, grid->explored, cells)) return false;
         memset(grid->visible, 0, cells);
+        memset(grid->prev_visible, 0, cells);
         memset(grid->visible_rows, 0, height);
+        memset(grid->prev_visible_rows, 0, height);
         memset(grid->dirty_visible_rows, 1, height);
         memset(grid->dirty_explored_rows, 1, height);
 #ifdef WC3_FOW_PACKED_MASK

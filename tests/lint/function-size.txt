@@ -21,7 +21,6 @@ games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
 games/warcraft-3/game/g_events.c: G_ExecuteEvent() over 120 lines
-games/warcraft-3/game/g_fow.c: G_FowUpdate() over 120 lines
 games/warcraft-3/game/g_main.c: G_CustomizeEntity() over 120 lines
 games/warcraft-3/game/g_monster.c: SP_SpawnUnit() over 120 lines
 games/warcraft-3/game/g_save.c: ReadGame() over 120 lines
@@ -60,7 +59,6 @@ games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, main_menu_quit_dialog_com
 games/warcraft-3/tests/test_menu_fdf.c: test_single_player_campaign_profile() over 120 lines
 games/warcraft-3/tests/test_mpq_compat.c: main() over 120 lines
 renderer/r_dds.c: R_LoadTextureDDS() over 120 lines
-renderer/r_fogofwar.c: R_RenderFogOfWar() over 120 lines
 renderer/r_main.c: R_InitRenderer() over 120 lines
 server/sv_routing.c: find_approach_point_to_footprint_for_radius() over 120 lines
 tests/test_renderer_game.c: TEST(renderer_model, production_spn_dispatch_retains_spawn_after_parent_update) over 120 lines

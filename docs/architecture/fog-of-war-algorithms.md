@@ -248,6 +248,46 @@ currently cost more than the existing path on the 256×256/160-revealer benchmar
 release build). The next optimization is to make the packed history plane authoritative for queries and wire packing,
 then unpack only when a client publication actually requires bytes.
 
+## Retail 1.29.2 Alignment and Optimizations
+
+The authoritative grid in `games/warcraft-3/game/g_fow.c` and presentation layer in `renderer/r_fogofwar.c`,
+`renderer/r_shader.h`, `renderer/r_shader.c`, and `renderer/r_particles.c` align with Warcraft III 1.29.2:
+
+- **Flying and cliff vision rules**:
+  - Units with `AI_FLYING` (and Sentinel's perched owl `Aesn`) stamp unobstructed sight disks over trees, sight
+    blockers, and higher cliffs.
+  - `G_FowInitCliffs` caches each FOW cell's W3E cliff level via `CM_GetCliffLevelAtPoint` along with a per-row
+    maximum (`g_fow_row_max_cliff`) so flat maps skip cliff work entirely. Ground units on a lower cliff level
+    cannot see onto or past higher cliff levels—including trees standing on high ground—while units on higher cliffs
+    see downhill freely.
+- **Span-cached shadowcast + blocker rim**:
+  - Occluded ground sources compute shadowcast and front-facing blocker rim once into an L1-resident padded `uint8_t`
+    scratch buffer, compress the result into contiguous horizontal `fowSpan_t` runs, and cache them in a 512-slot
+    open-addressed hash table keyed by `(cx, cy, radius, viewer_level, blocker_generation)`.
+  - Every connected viewer sharing that source receives the spans via `memset` + `memchr` (`G_FowMarkVisibleSpan`),
+    eliminating repeated shadowcasting across allied viewers and cutting cache-hit `blocker_rim` cost to zero.
+  - `G_FowAnyBlockedInBox` tests the 32-bit-packed blocker bitmask (`g_fow_blocker_words`) instead of scanning bytes.
+  - On the `wc3_perf.synthetic_fow_repeated_spatial_workload` benchmark (50 frames, 1024 blockers, 128 revealers,
+    debug build), cached FOW dropped from `10.7–12.0 ms` to `2.0–2.2 ms` (~5.4× faster), with `blocker_rim` falling
+    from `7.5–8.7 ms` to `0.000 ms` on cache hits.
+- **Steady-state delta suppression and single edict scan**:
+  - Each `fowPlayerGrid_t` keeps a runtime-only `prev_visible` / `prev_visible_rows` pair (not persisted in saves).
+    `G_FowUpdate` swaps buffers, rebuilds visibility without dirtying rows, and diffs rows against the previous frame
+    (`G_FowDiffVisibleRows`), so stationary units send zero `svc_fogofwar` deltas.
+  - Active `far_sight_think` entities are collected during the single `globals.num_edicts` source scan instead of a
+    second full pass.
+- **Retail three-state shading, smooth edges, and lazy VRAM**:
+  - Terrain (`sd_default`), models (`sd_model`), particles (`sd_particle`), and minimap fog (`sd_minimap_fog`) apply
+    retail 1.29.2 `UI\MiscData.txt` `[FogOfWar]` constants: explored terrain mixes toward `(16,16,32)/255` at alpha
+    `170/255`, explored objects/particles multiply by `(64,64,96)/255`, and `RDF_NOFOGMASK` (`FogMaskEnable(false)`)
+    switches unexplored areas from opaque black/discard to dark translucent shading (`25/255` terrain, `(32,32,48)/255`
+    objects, `230/255` minimap alpha) via `sceneLight_t.fogMask`.
+  - `R_UpdateFogOfWarData` smoothly fades displayed fog toward authoritative updates (`R_FogFadeStep`) and runs a
+    separable `[1,2,1]/4` tent filter (`R_FogBlurTent`) that preserves uniform `0`/`128`/`255` regions while
+    eliminating blocky 64-unit stair-step edges, skipping GL uploads completely once converged.
+  - Legacy GPU raycast FBOs (`FOW_RT_IMMEDIATE/HISTORY/RESULT`), shader, and caster VBO are now lazily allocated only
+    if the non-network fallback runs, saving 12–48 MB of unused VRAM on every normal map load.
+
 ## Sources
 
 - Blizzard, [StarCraft II Game Guide: Map Elements](https://news.blizzard.com/en-us/article/4546768/game-guide-map-elements)
