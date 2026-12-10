@@ -177,43 +177,6 @@ static void CL_LauncherUseFolder(cstring_t path) {
     else if (CL_SetupProbeFolder(path, &data, ln.notice, sizeof(ln.notice))) CL_LauncherSetInstall(&data);
 }
 
-/* The update row for one updater state: its line, its button and what the button does. */
-void CL_LauncherUpdateView(updateStatus_t const *s, launcherUpdateView_t *out) {
-    updVersion_t v;
-    *out = (launcherUpdateView_t){ .button = "Check Now", .action = s->can_look ? LU_CHECK : LU_NONE, .progress = -1 };
-    switch (s->state) {
-    case UPDATE_AVAILABLE:
-        if (s->can_install)
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out%s.", s->version,
-                     s->lan_differs ? ": LAN games need it" : "");
-        else
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out. This copy cannot update itself (%s).",
-                     s->version, s->why_not);
-        out->button = s->can_install ? "Update" : "Releases", out->action = s->can_install ? LU_INSTALL : LU_RELEASES;
-        break;
-    case UPDATE_DOWNLOADING:
-        snprintf(out->text, sizeof(out->text), "Downloading Open Work Work %s: %u%%", s->version, s->percent);
-        out->button = "Update", out->action = LU_NONE, out->progress = s->percent / 100.0f;
-        break;
-    case UPDATE_READY:
-        snprintf(out->text, sizeof(out->text), "Open Work Work %s is ready: restart to finish the update.", s->version);
-        out->button = "Restart", out->action = LU_RESTART;
-        break;
-    case UPDATE_FAILED:
-        snprintf(out->text, sizeof(out->text), "The update failed: %s.", s->error);
-        out->button = s->can_retry ? "Try Again" : "Releases", out->action = s->can_retry ? LU_INSTALL : LU_RELEASES;
-        break;
-    case UPDATE_NONE:
-        if (s->looking) snprintf(out->text, sizeof(out->text), "Looking for a newer release..."), out->action = LU_NONE;
-        else if (s->answered && UPD_ParseVersion(s->current, &v))
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is the newest release.", s->current);
-        else if (s->answered) snprintf(out->text, sizeof(out->text), "A development build: it does not update itself.");
-        else if (s->skipped[0]) snprintf(out->text, sizeof(out->text), "No update check: %s.", s->skipped);
-        else snprintf(out->text, sizeof(out->text), "The newest release could not be read.");
-        break;
-    }
-}
-
 static void CL_LauncherUpdateAction(void) {
     updateStatus_t status;
     launcherUpdateView_t view;
@@ -838,17 +801,29 @@ static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
     }
 }
 
-size2_t CL_LauncherWindowSize(size2_t area, bool fill) {
-    uint32_t h = MAX(LN_WINDOW_H, area.height / 2), w = h * 16 / 9;
+size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill) {
+    float const s = MAX(1.0f, MIN(4.0f, scale));
+    uint32_t const base_h = (uint32_t)roundf(LN_WINDOW_H * s);
+    uint32_t h = MAX(base_h, area.height / 2), w = h * 16 / 9;
     if (fill) return area;
     if (w * 10 > area.width * 9) w = area.width * 9 / 10, h = w * 9 / 16;
     if (h * 10 > area.height * 9) h = area.height * 9 / 10, w = h * 16 / 9;
     return (size2_t){ w, h };
 }
 
+size2_t CL_LauncherWindowSize(size2_t area, bool fill) {
+    return CL_LauncherWindowSizeScaled(area, 1.0f, fill);
+}
+
+static float CL_LauncherScale(void) {
+    float const set = (float)atof(Cvar_String("cl_launcher_scale", "0"));
+    float const raw = set > 0 ? set : CL_DisplayScale();
+    return MAX(1.0f, MIN(4.0f, raw));
+}
+
 /* The launcher's own window: a plain one (VID_WINDOWED), whatever the game's display is (borderless at the desktop's
- * size by default), sized for the screen's free area by CL_LauncherWindowSize before the window is created so SDL
- * opens directly at the final size with no initial 640x480 resize flash. */
+ * size by default), sized for the screen's free area and desktop UI scale before creation so SDL opens directly at the
+ * final readable size with no initial 640x480 resize flash. */
 static void CL_LauncherWindow(void) {
     size2_t area;
     if (!CL_QueryDisplayBounds(&area)) {
@@ -856,7 +831,9 @@ static void CL_LauncherWindow(void) {
         CL_InitRenderer(VID_WINDOWED);
         return;
     }
-    size2_t const size = CL_LauncherWindowSize(area, CL_SetupGameMode());
+    float const scale = CL_LauncherScale();
+    size2_t const size = CL_LauncherWindowSizeScaled(area, scale, CL_SetupGameMode());
+    if (scale > 1.01f) fprintf(stderr, "CL_Launcher: UI scale %.2g (%ux%u)\n", scale, size.width, size.height);
     CL_InitRendererSized(size.width, size.height, VID_WINDOWED);
 }
 
@@ -971,6 +948,7 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
     Cvar_GetD("cl_launcher_expansion", "1", CVAR_ARCHIVE, "the launcher's edition: 1=The Frozen Throne when the "
                                                           "install has it, 0=Reign of Chaos");
     Cvar_GetD("cl_launcher_music", "1", CVAR_ARCHIVE, "the launcher's music (the edition's main-menu theme): 1=on, 0=off");
+    Cvar_GetD("cl_launcher_scale", "0", CVAR_ARCHIVE, "the launcher's UI scale (0=desktop scale, 1..4=override)");
     if (Cvar_Integer("dedicated", 0)) return LAUNCH_PLAY; /* a dedicated server never shows UI */
     CL_LauncherArgs(argc, argv, &args);
     usable = dir && *dir && WC3Data_Probe(dir, &probe);

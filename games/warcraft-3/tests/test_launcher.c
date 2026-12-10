@@ -97,6 +97,7 @@ bool CL_QueryDisplayBounds(size2_t *out) {
     *out = (size2_t){ (uint32_t)area.w, (uint32_t)area.h };
     return true;
 }
+float CL_DisplayScale(void) { return lt.display_scale > 0.0f ? lt.display_scale : 1.0f; }
 /* client/cl_process.c's start: recorded, not started. A test that plays has the launcher's window closed after it,
  * as the player would; the launcher itself stays open (launcher.play_starts_the_game_and_stays_open). */
 bool CL_StartSelf(cstring_t const *args, uint32_t count) {
@@ -238,11 +239,12 @@ void LT_Begin(ltStep_t step) {
     lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
     lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
-    lt.sound_plays = 0;
+    lt.sound_plays = 0, lt.display_scale = 1.0f;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");
     Cvar_Set("cl_launcher_music", "1");
+    Cvar_Set("cl_launcher_scale", "0");
     Cvar_Set("dedicated", "0");
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("data", "");
