@@ -2859,8 +2859,10 @@ typedef struct {
 /* One player's current/explored visibility cells and dirty delivery state. */
 typedef struct {
     uint8_t *visible;
+    uint8_t *prev_visible;
     uint8_t *explored;
     uint8_t *visible_rows;
+    uint8_t *prev_visible_rows;
     uint8_t *dirty_visible_rows;
     uint8_t *dirty_explored_rows;
 #ifdef WC3_FOW_PACKED_MASK
