@@ -30,6 +30,7 @@ static struct {
     bool wc3;                          /* an install lent its archives */
     bool tft;                          /* that install has The Frozen Throne */
     bool shown_tft;                    /* the edition the skin shows */
+    PATHSTR path;                      /* install folder whose archives are currently mounted */
     handle_t archives[3];              /* War3.mpq, War3x.mpq, War3Patch.mpq mounted for the launcher */
     stbIniCache_t theme;               /* the game's theme file, for the "@Key" values */
     model_t *menu, *logo;              /* the edition's main-menu scene and logo */
@@ -115,13 +116,16 @@ static void CL_SkinMusicFollow(bool focused) {
 }
 
 /* The menu art of an install: its archives are opened for the launcher only, with the sound device for its music,
- * click and start sound. The first install that lends it keeps it until the launcher ends; source is the install in
- * use, or the best one found. */
+ * click and start sound. Switching to another folder unloads the old archives and mounts the new install so moving
+ * from a RoC-only folder to RoC+TFT immediately unlocks expansion art, logo, music and icons. */
 void CL_SkinLoad(wc3Data_t const *source) {
     static cstring_t const names[3] = { "War3.mpq", "War3x.mpq", "War3Patch.mpq" };
     char path[SKIN_PATH_MAX];
 
-    if (skin.wc3 || !source || !source->roc) return;
+    if (!source || !source->roc) return;
+    if (skin.wc3 && !strcmp(skin.path, source->path) && skin.tft == source->tft) return;
+    bool const reload = skin.wc3;
+    if (reload) CL_SkinUnload();
     for (int i = 0; i < 3; i++) {
         PATHSTR file;
         if ((i == 1 && !source->tft) || (i == 2 && !source->old_patch)) continue;
@@ -131,6 +135,7 @@ void CL_SkinLoad(wc3Data_t const *source) {
     if (!skin.archives[0] && !FS_IsArchiveMounted("War3.mpq")) return;
     /* The file system hides War3x.mpq content unless The Frozen Throne is the active edition. */
     snprintf(skin.expansion, sizeof(skin.expansion), "%s", Cvar_String("fs_expansion", "0"));
+    snprintf(skin.path, sizeof(skin.path), "%s", source->path);
     skin.tft = source->tft;
     if (source->tft) Cvar_Set("fs_expansion", "1");
     skin.wc3 = true;
@@ -144,7 +149,8 @@ void CL_SkinLoad(wc3Data_t const *source) {
     skin.sound = S_Init(); /* after the archives: the game's sound tables are in them */
     if (!skin.sound) fprintf(stderr, "launcher: no sound device; the launcher stays silent\n");
     CL_MusicInit();
-    skin.start_at = *CL_SkinAsset("start_sound", path, sizeof(path)) ? SDL_GetTicks() + SKIN_START_GAP : 0;
+    /* Only play the start greeting on first load, not again when the player switches folders mid-session. */
+    skin.start_at = !reload && *CL_SkinAsset("start_sound", path, sizeof(path)) ? SDL_GetTicks() + SKIN_START_GAP : 0;
     CL_SkinEdition(source->tft);
 }
 
@@ -184,12 +190,12 @@ void CL_SkinUnload(void) {
     memset(&skin, 0, sizeof(skin));
 }
 
-/* Once a frame: the start sound when it is due, the music following the window's focus, the music's decoder. */
+/* Once a frame: the start sound when it is due (skipped if the window already lost focus), music following focus. */
 void CL_SkinFrame(bool focused) {
     char path[SKIN_PATH_MAX];
     if (skin.start_at && SDL_GetTicks() >= skin.start_at) {
         skin.start_at = 0;
-        if (skin.sound) S_PlaySoundFile(CL_SkinAsset("start_sound", path, sizeof(path)));
+        if (focused && skin.sound) S_PlaySoundFile(CL_SkinAsset("start_sound", path, sizeof(path)));
     }
     CL_SkinMusicFollow(focused);
     if (skin.sound) CL_MusicUpdate();

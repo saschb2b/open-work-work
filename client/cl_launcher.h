@@ -75,6 +75,39 @@ typedef struct {
     bool shadow; /* subtle 1px drop shadow for headlines, primary buttons and text over art */
 } setupText_t;
 
+/* Title-bar parameters for CL_SetupTitleBar (cl_launcher_draw.c). */
+typedef struct {
+    float w, bar_h, art_w, wc_w;
+    texture_t const *emblem;
+    float const *wanim;
+    int whover;
+    rect_t *wrects;
+} launcherTitleBar_t;
+
+/* Settings dialog parameters for CL_SetupSettingsModal (cl_launcher_draw.c). */
+typedef struct {
+    float w;
+    int num_rows;
+    cstring_t const *names;
+    cstring_t const *values;
+    bool const *on;
+    float const *anim;
+    int focus, hover;
+    cstring_t done_label;
+    cstring_t hint;
+    rect_t *dialog;
+    rect_t *rects;
+} launcherSettingsDraw_t;
+
+/* Edition tile parameters for CL_SetupEditionTile (cl_launcher_draw.c). */
+typedef struct {
+    rect_t const *rect;
+    cstring_t label;
+    texture_t const *icon;
+    uint32_t state;
+    float hover, press;
+} launcherEditionTile_t;
+
 extern launcherLook_t look;
 extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED, SETUP_BAR, SETUP_PAGE;
 
@@ -116,6 +149,9 @@ void CL_SetupIcon(launcherIcon_t icon, float cx, float cy, float size, color32_t
 void CL_SetupTip(rect_t const *r, cstring_t text, bool above);
 float CL_SetupBadge(cstring_t text, float x, float y, bool draw);
 void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color);
+void CL_SetupTitleBar(launcherTitleBar_t const *tb);
+void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd);
+void CL_SetupEditionTile(launcherEditionTile_t const *tile);
 void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
 void CL_SetupCardArt(rect_t const *card, float art_h);
 void CL_SetupPanel(rect_t const *r, int panel);
@@ -137,6 +173,8 @@ setupState_t CL_SetupState(wc3Data_t *chosen);
 bool CL_SetupProbeFolder(cstring_t path, wc3Data_t *out, string_t notice, size_t size);
 void CL_SetupUseFolder(cstring_t path);
 void CL_SetupRescan(void);
+bool CL_SetupHovering(void);
+void CL_SetupClearHover(void);
 
 /* cl_launcher.c */
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
