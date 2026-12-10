@@ -102,20 +102,20 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`) |
 | 1.29 names, research | `BlzSetUnitName`, `BlzSetHeroProperName`, `BlzDecPlayerTechResearched` | implemented: per-unit names ([coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#unit-and-hero-names)), [lowering research](research-and-upgrades.md#lowering-research) |
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
-| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetAbilityRealLevelField` | implemented (read the shared ability data) |
+| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetItemAbility`, `BlzGetAbilityIntegerLevelField`, `BlzGetAbilityRealLevelField`, `BlzGetAbilityPosX/Y`, `BlzGetAbilityExtendedTooltip`, `BlzGetItemExtendedTooltip` | implemented (read the shared ability/item data) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
 | Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzChangeMinimapTerrainTex`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
 | Damage events | `EVENT_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGED`, `BlzSetEventDamage`, `BlzGetEventIsAttack`, `BlzGetEventDamageTarget`, `BlzGet/SetEventAttackType`, `DamageType`, `WeaponType` | implemented (`g_events.c`, `s_attack.c`, `api_misc.h`); dispatched synchronously with nested-damage stack (`wc3_blz_damage_event.*`, `wc3_blz_event_types.*`) |
-| Frame UI | `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzFrameSet*`, `BlzLoadTOCFile`, `BlzTriggerRegisterFrameEvent`, ... | placeholders (`api_frame.h`): null frames, setters do nothing, TOC loads fail, events never fire; one log line |
+| Frame UI | `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzFrameSet*`, `BlzFrameClick`, `BlzFrameGetWidth/Height`, `BlzLoadTOCFile`, `BlzTriggerRegisterFrameEvent`, ... | placeholders (`api_frame.h`): null frames, setters do nothing, TOC loads fail, events never fire; one log line |
 | Sync and keys | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix`, `BlzTriggerRegisterPlayerKeyEvent` | placeholders: registrations never fire, sends fail |
-| Not yet | `BlzSetAbilityRealLevelField`, `BlzUnitDisableAbility`, `BlzSetAbilityTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
+| Not yet | `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
 
 Unit fields (field rawcodes; `JassUnit*Field` in `api_unitfield.h`):
 
 - integer: `ubba`, `ubdi`, `ubsi` (gold bounty), `ulba`, `ulbd`, `ulbs` (lumber bounty), `ulev`, `udty`, `ustc`,
   `uagc`, `uinc`, `uclr`, `uclg`, `uclb`
 - real: `uhpc` (current life), `umpc`, `uhpr`, `usca`, `usir`, `umvr`, `uacq`, `ustp`, `uagp`, `uinp`; `ussc` read only
-- weapon: `ua1b`, `ua1d`, `ua1s`, `ua1t`, `utc1`, `ua1c`, `ua1r`, `udp1`, `ubs1`
+- weapon: `ua1b`, `ua1d`, `ua1s`, `ua1t`, `utc1`, `ua1c`, `ua1r`, `udp1`, `ubs1`, `ua1z`
 
 An unknown field returns false and logs once per rawcode. Bounty, level and Hero attribute gains are copied from
 `UnitBalance` into `edict_t.runtime` on the first write (`G_RestatUnit`, `UNIT_BALANCE_RESTATED`); until then every

@@ -19,6 +19,7 @@
 #include "api_cinefilter.h"
 #include "api_hashtable.h"
 #include "api_unitfield.h"
+#include "api_abilityfield.h"
 #include "api_reforged_helpers.h"
 #include "api_frame.h"
 #include "api_rawcode.h"
@@ -1361,6 +1362,12 @@ jassModule_t jass_funcs[] = {
     { "BlzSetUnitSkin", BlzSetUnitSkin },
     { "BlzSetAbilityTooltip", BlzSetAbilityTooltip },
     { "BlzGetAbilityTooltip", BlzGetAbilityTooltip },
+    { "BlzSetAbilityExtendedTooltip", BlzSetAbilityExtendedTooltip },
+    { "BlzGetAbilityExtendedTooltip", BlzGetAbilityExtendedTooltip },
+    { "BlzGetAbilityPosX", BlzGetAbilityPosX },
+    { "BlzGetAbilityPosY", BlzGetAbilityPosY },
+    { "BlzSetItemExtendedTooltip", BlzSetItemExtendedTooltip },
+    { "BlzGetItemExtendedTooltip", BlzGetItemExtendedTooltip },
     { "BlzChangeMinimapTerrainTex", BlzChangeMinimapTerrainTex },
     { "GetTerrainCliffLevel", GetTerrainCliffLevel },
     { "IsItemIdSellable", IsItemIdSellable },
@@ -1401,8 +1408,13 @@ jassModule_t jass_funcs[] = {
     { "BlzGetUnitAbilityCooldown", BlzGetUnitAbilityCooldown },
     { "BlzGetUnitAbilityManaCost", BlzGetUnitAbilityManaCost },
     { "BlzGetUnitAbility", BlzGetUnitAbility },
+    { "BlzGetItemAbility", BlzGetItemAbility },
+    { "BlzGetAbilityIntegerLevelField", BlzGetAbilityIntegerLevelField },
     { "BlzGetAbilityRealLevelField", BlzGetAbilityRealLevelField },
+    { "BlzSetAbilityIntegerLevelField", BlzSetAbilityIntegerLevelField },
     { "BlzSetAbilityRealLevelField", BlzSetAbilityRealLevelField },
+    { "BlzSetAbilityBooleanLevelField", BlzSetAbilityBooleanLevelField },
+    { "BlzSetAbilityStringLevelField", BlzSetAbilityStringLevelField },
     { "BlzUnitDisableAbility", BlzUnitDisableAbility },
     { "UnitSetUpgradeProgress", UnitSetUpgradeProgress },
     { "UnitSetConstructionProgress", UnitSetConstructionProgress },
@@ -1456,8 +1468,11 @@ jassModule_t jass_funcs[] = {
     { "BlzGetTriggerFrameValue", BlzGetTriggerFrameValue },
     { "BlzGetTriggerFrameText", BlzGetTriggerFrameText },
     { "BlzFrameGetValue", BlzFrameGetValue },
+    { "BlzFrameGetWidth", BlzFrameGetWidth },
+    { "BlzFrameGetHeight", BlzFrameGetHeight },
     { "BlzFrameGetText", BlzFrameGetText },
     { "BlzFrameIsVisible", BlzFrameIsVisible },
+    { "BlzFrameClick", BlzFrameClick },
     { "BlzDestroyFrame", BlzDestroyFrame },
     { "BlzFrameClearAllPoints", BlzFrameClearAllPoints },
     { "BlzFrameSetAbsPoint", BlzFrameSetAbsPoint },

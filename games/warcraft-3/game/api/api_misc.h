@@ -2202,6 +2202,44 @@ uint32_t BlzGetAbilityTooltip(jass_t *j) {
     cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_TIP), (uint32_t)MAX(0, level) + 1);
     return jass_pushstring(j, tip ? tip : "");
 }
+uint32_t BlzSetAbilityExtendedTooltip(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetAbilityExtendedTooltip is not implemented; ignoring\n"); }
+    return 0;
+}
+uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    int32_t const level = jass_checkinteger(j, 2);
+    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_UBERTIP), (uint32_t)MAX(0, level) + 1);
+    return jass_pushstring(j, tip ? tip : "");
+}
+static void JassAbilityButtonPos(uint32_t code, int *x, int *y) {
+    cstring_t const pos = FindConfigValue(GetClassName(code), STR_BUTTONPOS);
+    *x = 0, *y = 0;
+    if (pos) sscanf(pos, "%d,%d", x, y);
+}
+uint32_t BlzGetAbilityPosX(jass_t *j) {
+    int x, y;
+    JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
+    return jass_pushinteger(j, x);
+}
+uint32_t BlzGetAbilityPosY(jass_t *j) {
+    int x, y;
+    JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
+    return jass_pushinteger(j, y);
+}
+uint32_t BlzSetItemExtendedTooltip(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetItemExtendedTooltip is not implemented; ignoring\n"); }
+    return 0;
+}
+uint32_t BlzGetItemExtendedTooltip(jass_t *j) {
+    edict_t *item = jass_checkhandle(j, 1, "item");
+    cstring_t const tip = item && G_IsItem(item) ? FindConfigValue(GetClassName(item->class_id), STR_UBERTIP) : NULL;
+    return jass_pushstring(j, tip ? tip : "");
+}
 uint32_t GetTerrainCliffLevel(jass_t *j) {
     return jass_pushinteger(j, CM_GetCliffLevelAtPoint(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
