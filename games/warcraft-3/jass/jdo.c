@@ -343,11 +343,16 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
     switch ((a->value == NULL) + (b->value == NULL)) {
         case 2: return true;
         case 1: {
-            /* false == null: optimized maps wrap conditions as `return (cond) != null`, and always
-             * answering "not equal" turned each of those conditions into true. */
+            /* Unwritten primitive array slots and uninitialized primitive globals default to 0 / 0.0 / false
+             * on retail, and optimized maps also emit `(cond) != null` / `0 == null`. */
             jassVar_t const *set = a->value ? a : b;
-            if (set->type && jass_getvarbasetype(set) == jasstype_boolean) return !*(bool const *)set->value;
-            return false;
+            if (!set->type) return false;
+            switch (jass_getvarbasetype(set)) {
+                case jasstype_boolean: return !*(bool const *)set->value;
+                case jasstype_integer: return *(int32_t const *)set->value == 0;
+                case jasstype_real: return *(float const *)set->value == 0.0f;
+                default: return false;
+            }
         }
     }
     if (jass_getvarbasetype(a) != jass_getvarbasetype(b)) {
@@ -2322,8 +2327,16 @@ uint32_t VM_EvalArrayAccess(jass_t *j, token_t const *token) {
         item = item ? find_array_value((jassVar_t *)item, nested_index) : NULL;
         token = token->body;
     }
-    jass_pushvalue(j, item ? item : &null_value);
-    return 1;
+    if (item) {
+        jass_pushvalue(j, item);
+        return 1;
+    }
+    switch (jass_getvarbasetype(&null_value)) {
+        case jasstype_integer: return jass_pushinteger(j, 0);
+        case jasstype_real: return jass_pushnumber(j, 0.0f);
+        case jasstype_boolean: return jass_pushboolean(j, false);
+        default: jass_pushvalue(j, &null_value); return 1;
+    }
 }
 
 /* Scripts hold rawcodes big-endian ('hfoo' == 0x68666F6F); the engine packs the
