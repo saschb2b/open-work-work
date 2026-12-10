@@ -173,6 +173,7 @@ static bool JassUnitWeaponRealField(edict_t *unit, uint32_t field, int32_t index
         case MAKEFOURCC('u','a','1','r'): slot = &attack->range; break;
         case MAKEFOURCC('u','d','p','1'): slot = &attack->damagePoint; break;
         case MAKEFOURCC('u','b','s','1'): slot = &attack->backswingPoint; break;
+        case MAKEFOURCC('u','a','1','z'): slot = &attack->projectile.speed; break;
         default:
             return false;
     }
