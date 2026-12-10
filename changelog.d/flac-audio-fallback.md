@@ -1,0 +1,1 @@
+- **Reforged `.flac` audio paths fall back to `.wav` and `.mp3` on 1.29.2 archives.** Sound effects and music referenced with Reforged `.flac` extensions in modern custom maps now resolve their matching 1.29.2 `.wav`/`.mp3` tracks instead of failing to load.

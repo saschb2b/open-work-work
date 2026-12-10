@@ -135,6 +135,8 @@ typedef struct {
 extern sState_t s;
 
 /* s_sound.c */
+bool S_AudioFallbackPath(cstring_t path, cstring_t ext, char *out, size_t out_size);
+uint8_t *S_ReadAudioFile(cstring_t path, uint32_t *size);
 sfxcache_t *s_mp3_decode(uint8_t const *data, uint32_t size);
 void S_LoadSoundEntries(void);
 void S_BeginRegistration(void);

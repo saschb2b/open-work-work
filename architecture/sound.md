@@ -23,6 +23,8 @@ bits)`; content with neither a RIFF header nor MPEG frames logs `neither a RIFF/
 failed decode is remembered for the current sound registration sequence, so each failing file is read and reported
 once per map, not every frame. The RIFF walk is bounded by the file: a `data` chunk that claims more than the file
 holds plays the bytes that are there. The first `cue ` point's sample offset is the loop start, as in Quake 2.
+When a Reforged-era map asks for a `.flac` path that is absent from 1.29.2 archives, `S_ReadAudioFile` and
+`CL_MusicResolveDiskPath` fall back to the same stem with `.wav` or `.mp3` (`sound.flac_path_falls_back_to_wav_or_mp3`).
 
 What the 2026-12 sweep found in practice: retail War3.mpq/War3x.mpq WAVs are all 16-bit PCM, mono or stereo; custom
 maps add 8-bit PCM and MP3-in-RIFF files (Castle Fight's `alarm4.wav`, Run Kitty Run's `intheend.mp3`). See
