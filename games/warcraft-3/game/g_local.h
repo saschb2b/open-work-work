@@ -2764,6 +2764,9 @@ struct game_locals {
         /* Automatic attack alarms use stock MiscGame tuning; map Misc overrides win. */
         float attackNotifyDelay;
         float attackNotifyRange;
+        /* Ally resource trading step sizes from Units\MiscGame.txt / war3mapMisc.txt (0 disables). */
+        float tradingIncSmall;
+        float tradingIncLarge;
         /* Neutral Hostile leash, read once per map instead of per creep tick. */
         float guardDistance;
         float maxGuardDistance;
@@ -4283,6 +4286,7 @@ void UI_HideQuests(edict_t *);
 void UI_ShowAllies(edict_t *);
 void UI_AlliesToggle(edict_t *, uint32_t, PLAYERALLIANCE);
 void UI_AlliesToggleVictory(edict_t *);
+void UI_AlliesTrade(edict_t *, uint32_t, bool, bool);
 void UI_AlliesAccept(edict_t *);
 void UI_AlliesCancel(edict_t *);
 void UI_ShowLog(edict_t *);
