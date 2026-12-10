@@ -36,8 +36,8 @@ The shared `pathmap.terrain`, `pathmap.original`, and `pathmap.data` stay untouc
 
 `Abli` is passive and has no command-card cursor. `CAbilityBlightGrowth` resolves the concrete authored alias and uses:
 
-- `DataA`: non-zero creates Blight; zero removes Blight;
-- `DataB`: radius added each expansion step;
+- `DataA` (`Bli1`): radius added each expansion step (64 in stock rows);
+- `DataB` (`Bli2`): non-zero creates Blight (`Abgs`/`Abgl`); zero removes Blight (`Abds`/`Abdl`);
 - `Area`: maximum radius;
 - `Duration`: seconds between expansion steps.
 

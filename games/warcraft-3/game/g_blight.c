@@ -213,7 +213,8 @@ void G_DispelBlightRadius(vec2_t const *point, float radius) {
                 blightGrowth_t const *growth = G_GetBlightGrowth(source);
                 if (!growth || !growth->ability || growth->radius <= 0.0f ||
                     !G_IsUnitAbilityAvailable(source, growth->ability) ||
-                    S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 1) == 0.0f)
+                    /* Retail Bli2 (DataB) selects Creates Blight; Abds/Abdl (DataB=0) must not protect corners. */
+                    S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 2) == 0.0f)
                     continue;
                 dx = x - source->s.origin2.x; dy = y - source->s.origin2.y;
                 /* Corner rasterisation can extend up to two pathing cells
