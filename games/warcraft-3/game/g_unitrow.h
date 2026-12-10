@@ -100,6 +100,7 @@ typedef struct {
     cstring_t race;
     int32_t   flag;
     bool   used;
+    bool   global;
     int32_t   maxLevel;
     bool   inherit;
     int32_t   goldBase, goldMod;

@@ -52,6 +52,7 @@ static upgradeField_t const upgrade_fields[] = {
     { G('g','t','i','b'), offsetof(UpgradeData_t, timeBase), BZ_FIELD_U32 },
     { G('g','t','i','m'), offsetof(UpgradeData_t, timeMod), BZ_FIELD_U32 },
     { G('g','i','n','h'), offsetof(UpgradeData_t, inherit), BZ_FIELD_BOOL },
+    { G('g','l','o','b'), offsetof(UpgradeData_t, global), BZ_FIELD_BOOL },
     { G('g','c','l','s'), offsetof(UpgradeData_t, upgradeClass), BZ_FIELD_CSTR },
     { G('g','r','a','c'), offsetof(UpgradeData_t, race), BZ_FIELD_CSTR },
     { G('g','e','f','1'), offsetof(UpgradeData_t, effect[0]), BZ_FIELD_FOURCC },
@@ -112,7 +113,7 @@ unitModification_t const *G_MapObjectMod(unitData_t const *record, uint32_t id, 
 
 /* One modification onto the row; false when it is no field of upgrade_fields. A value stored as another type than
  * the field's is logged and left out. */
-static bool ApplyUpgradeField(UpgradeData_t *row, unitModification_t const *mod) {
+static bool ApplyUpgradeField(UpgradeData_t *row, mapInfo_t const *info, unitModification_t const *mod) {
     FOR_LOOP(i, sizeof(upgrade_fields) / sizeof(*upgrade_fields)) {
         upgradeField_t const *f = &upgrade_fields[i];
         uint8_t *dest = (uint8_t *)row + f->offset;
@@ -128,11 +129,13 @@ static bool ApplyUpgradeField(UpgradeData_t *row, unitModification_t const *mod)
         else if (f->type == BZ_FIELD_BOOL) *(bool *)dest = *(int32_t const *)mod->data != 0;
         else if (f->type == BZ_FIELD_FLOAT)
             *(float *)dest = mod->type == mod_int ? (float)*(int32_t const *)mod->data : *(float const *)mod->data;
-        else if (f->type == BZ_FIELD_CSTR) *(cstring_t *)dest = (cstring_t)mod->data;
+        else if (f->type == BZ_FIELD_CSTR) *(cstring_t *)dest = G_MapString(info, (cstring_t)mod->data);
         else {
-            /* A rawcode: four characters, or nothing (World Editor's None) */
+            /* A rawcode: four characters, or nothing (World Editor's None). World Editor may store
+             * war3map.w3q strings indirectly as TRIGSTR_NNN references into war3map.wts. */
+            cstring_t const text = G_MapString(info, (cstring_t)mod->data);
             uint32_t code = 0;
-            if (strlen((cstring_t)mod->data) == sizeof(code)) memcpy(&code, mod->data, sizeof(code));
+            if (text && strlen(text) == sizeof(code)) memcpy(&code, text, sizeof(code));
             *(uint32_t *)dest = code;
         }
         return true;
@@ -147,7 +150,7 @@ static bool UpgradeTextMod(uint32_t id) {
 
 /* One upgrade of the map: base's row with the record's numbers on it. A modification that is neither a number nor a
  * text the game reads is logged. */
-static void AddMapUpgrade(unitData_t const *record, uint32_t id, uint32_t base_id) {
+static void AddMapUpgrade(mapInfo_t const *info, unitData_t const *record, uint32_t id, uint32_t base_id) {
     UpgradeData_t const *base = G_MapUpgradeData(base_id);
     if (!base) base = G_StandardUpgradeData(base_id);
     if (!base) {
@@ -160,7 +163,7 @@ static void AddMapUpgrade(unitData_t const *record, uint32_t id, uint32_t base_i
     u->row.id = id;
     FOR_LOOP(i, record->numbeOfModifications) {
         unitModification_t const *mod = &record->modifications[i];
-        if (!ApplyUpgradeField(&u->row, mod) && !UpgradeTextMod(mod->modID))
+        if (!ApplyUpgradeField(&u->row, info, mod) && !UpgradeTextMod(mod->modID))
             fprintf(stderr, "G_SetMapUpgradeOverrides: %.4s's %.4s is no upgrade field the game reads\n",
                     (char const *)&id, (char const *)&mod->modID);
     }
@@ -178,10 +181,10 @@ void G_SetMapUpgradeOverrides(mapInfo_t const *info) {
         return;
     }
     FOR_LOOP(i, info->num_originalUpgrades)
-        AddMapUpgrade(&info->originalUpgrades[i], info->originalUpgrades[i].originalUnitID,
+        AddMapUpgrade(info, &info->originalUpgrades[i], info->originalUpgrades[i].originalUnitID,
                       info->originalUpgrades[i].originalUnitID);
     FOR_LOOP(i, info->num_userCreatedUpgrades)
-        AddMapUpgrade(&info->userCreatedUpgrades[i], info->userCreatedUpgrades[i].newUnitID,
+        AddMapUpgrade(info, &info->userCreatedUpgrades[i], info->userCreatedUpgrades[i].newUnitID,
                       info->userCreatedUpgrades[i].originalUnitID);
 }
 

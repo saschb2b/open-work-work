@@ -618,11 +618,11 @@ standard one, and standard ones the map changes.
 | Step | Where |
 |---|---|
 | Read | `CM_ReadUpgrades` (`common/world.c`, the `upgrades` reader in `games/warcraft-3/common/world_w3.c`) reads the file in the extended layout (a level and a data-pointer word in every modification, in every version) into `mapInfo_t.originalUpgrades` and `userCreatedUpgrades`; CM owns the records while the map is loaded |
-| Rows | `G_SetMapUpgradeOverrides` (`g_upgrade_map.c`, called beside the unit and ability overrides in `g_main.c`) gives each a row of its own: its base's `UpgradeData_t` with the map's numbers on it, through one field table (`glvl`, `gglb`, `gglm`, `glmb`, `glmm`, `gtib`, `gtim`, `ginh`, `gcls`, `grac`, `gef1-4`, `gba1-4`, `gmo1-4`, `gco1-4`). The changed standard upgrades come first, so a custom upgrade starts from its base as the map changed it |
+| Rows | `G_SetMapUpgradeOverrides` (`g_upgrade_map.c`, called beside the unit and ability overrides in `g_main.c`) gives each a row of its own: its base's `UpgradeData_t` with the map's numbers on it, through one field table (`glvl`, `gglb`, `gglm`, `glmb`, `glmm`, `gtib`, `gtim`, `ginh`, `glob`, `gcls`, `grac`, `gef1-4`, `gba1-4`, `gmo1-4`, `gco1-4`). The changed standard upgrades come first, so a custom upgrade starts from its base as the map changed it |
 | Lookup | `G_UpgradeData(id)` returns the map's row before the table's, so cost, time, levels and effects of every caller follow; `G_StandardUpgradeData` is the table alone |
 | Texts | `FindConfigValue` asks `G_MapUpgradeText` first. `Name`, `Tip`, `Ubertip`, `Hotkey`, `Art` and `EditorSuffix` hold one value per level as a comma list: each level's is the map's modification at that level (a `TRIGSTR_` reference resolved), else the base's element of that level, the base's last past its levels; an element with a comma is quoted. `Requires`, `Requires1` ... and `Requiresamount` ... are a key per level (the number is the level less one). `Buttonpos` is `gbpx`,`gbpy`, the one the map leaves alone from the base. A key the map does not touch is the base's |
 
-- An effect or class is a string in the file; an empty effect (World Editor's None) is effect 0.
+- An effect or class is a string in the file (resolved through `G_MapString` when stored as a `TRIGSTR_` reference); an empty effect (World Editor's None) is effect 0.
 - A modification that is neither of these fields nor texts, one stored in another type than its field's, and a
   custom upgrade whose base no table has are each logged by name (`G_SetMapUpgradeOverrides: ...`).
 - Nothing is saved: the rows are rebuilt from the map when it loads, as the unit and ability overrides are.
@@ -641,8 +641,7 @@ own upgrade with either effect does nothing. An effect is added only from its re
 
 The following compatibility work also remains:
 
-- of a map's `war3map.w3q`, `glob` (global) is not read, and whether every effect
-  family reads a map's effect values is covered only as far as the effects above are;
+- whether every effect family reads a map's effect values is covered only as far as the effects above are;
 - W3I upgrade-availability records are parsed but are not yet applied to the
   research state;
 - Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, and combat

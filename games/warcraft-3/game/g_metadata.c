@@ -787,6 +787,7 @@ static slkField_t const upgrade_schema[] = {
     { "race",      offsetof(UpgradeData_t, race),         STB_SLK_STR    },
     { "flag",      offsetof(UpgradeData_t, flag),         STB_SLK_INT    },
     { "used",      offsetof(UpgradeData_t, used),          STB_SLK_BOOL   },
+    { "global",    offsetof(UpgradeData_t, global),        STB_SLK_BOOL   },
     { "maxlevel",  offsetof(UpgradeData_t, maxLevel),      STB_SLK_INT    },
     { "inherit",   offsetof(UpgradeData_t, inherit),       STB_SLK_BOOL   },
     { "goldbase",  offsetof(UpgradeData_t, goldBase),      STB_SLK_INT    },
