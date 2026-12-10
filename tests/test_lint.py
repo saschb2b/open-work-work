@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""tools/lint.py: agent-rules checks keep .claude/ rules and skills synced with .agents/ for Antigravity."""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import lint  # noqa: E402
+
+
+class AgentRulesLintTest(unittest.TestCase):
+    def check(self, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel, text in files.items():
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text, encoding="utf-8", newline="\n")
+            old_root = lint.ROOT
+            lint.ROOT = root
+            lint.read_text.cache_clear()
+            try:
+                return sorted(lint.check_agent_rules(sorted(files)))
+            finally:
+                lint.ROOT = old_root
+                lint.read_text.cache_clear()
+
+    def base_repo(self):
+        return {
+            "AGENTS.md": "# Guide\n- [foo](.claude/rules/foo.md)\n",
+            "src/a.c": "int x;\n",
+            ".claude/rules/foo.md": '---\npaths:\n  - "src/**"\n  - "**/*.c"\n---\n\n# Foo\n',
+            ".agents/rules/foo.md": (
+                '---\ntrigger: glob\nglobs: "**/src/**, **/*.c"\n---\n\n'
+                "@[foo](../../.claude/rules/foo.md)\n"
+            ),
+            ".claude/skills/rel/SKILL.md": "---\nname: rel\ndescription: Cut a release.\n---\n\n# Rel\n",
+            ".agents/skills.json": '{\n  "entries": [\n    { "path": ".claude/skills" }\n  ]\n}\n',
+        }
+
+    def test_valid_rules_and_skills_pass(self):
+        self.assertEqual(self.check(self.base_repo()), [])
+
+    def test_missing_wrapper_is_reported(self):
+        repo = self.base_repo()
+        del repo[".agents/rules/foo.md"]
+        self.assertEqual(self.check(repo), [".agents/rules/foo.md: missing Antigravity wrapper for .claude/rules/foo.md"])
+
+    def test_mismatched_globs_and_missing_include_are_reported(self):
+        repo = self.base_repo()
+        repo[".agents/rules/foo.md"] = '---\ntrigger: glob\nglobs: "src/**"\n---\n\nCopied text.\n'
+        self.assertEqual(self.check(repo), [
+            ".agents/rules/foo.md: `globs:` is 'src/**', expected '**/src/**, **/*.c'",
+            ".agents/rules/foo.md: missing `@[label](../../.claude/rules/foo.md)` include",
+        ])
+
+    def test_orphan_antigravity_wrapper_is_reported(self):
+        repo = self.base_repo()
+        repo[".agents/rules/stale.md"] = '---\ntrigger: glob\nglobs: "**/src/**"\n---\n'
+        self.assertEqual(self.check(repo), [".agents/rules/stale.md: no matching .claude/rules/stale.md"])
+
+    def test_missing_or_broken_skills_json_is_reported(self):
+        repo = self.base_repo()
+        del repo[".agents/skills.json"]
+        self.assertEqual(self.check(repo), [".agents/skills.json: missing Antigravity skills registry for .claude/skills/"])
+        repo[".agents/skills.json"] = '{"entries": []}\n'
+        self.assertEqual(self.check(repo), [".agents/skills.json: entries must include `.claude/skills`"])
+
+    def test_skill_frontmatter_requires_matching_name_and_description(self):
+        repo = self.base_repo()
+        repo[".claude/skills/rel/SKILL.md"] = "---\nname: other\ndescription: >-\n---\n\n# Rel\n"
+        self.assertEqual(self.check(repo), [
+            ".claude/skills/rel/SKILL.md: frontmatter `description` must be non-empty",
+            ".claude/skills/rel/SKILL.md: frontmatter `name` must match folder `rel`",
+        ])
+
+    def test_multiline_folded_skill_description_passes(self):
+        repo = self.base_repo()
+        repo[".claude/skills/rel/SKILL.md"] = "---\nname: rel\ndescription: >-\n  Cut a release.\n---\n\n# Rel\n"
+        self.assertEqual(self.check(repo), [])
+
+    def test_oversized_rule_is_reported(self):
+        repo = self.base_repo()
+        repo[".claude/rules/foo.md"] += "x" * lint.AGENTS_MAX_BYTES
+        findings = self.check(repo)
+        self.assertEqual(len(findings), 1)
+        self.assertIn(".claude/rules/foo.md:", findings[0])
+        self.assertIn(f"over {lint.AGENTS_MAX_BYTES}", findings[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

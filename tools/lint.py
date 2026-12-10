@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import json
 import os
 import re
 import shutil
@@ -56,9 +57,14 @@ TEXT_SUFFIXES = {
     ".c", ".h", ".inc", ".py", ".sh", ".md", ".txt", ".yml", ".yaml", ".json", ".mk",
     ".cfg", ".fdf", ".html", ".js", ".css", ".java", ".xml", ".ini", ".toml",
 }
-AGENTS_MAX_BYTES = 24 << 10  # bytes; 20 KB when it became an index (2026-12), 71 KB before; every session pays for it
+AGENTS_MAX_BYTES = 24_000  # bytes; Antigravity caps each rule file at 24,000 bytes (20 KB when AGENTS.md became an index)
 RULES_DIR = ".claude/rules/"
+AGY_RULES_DIR = ".agents/rules/"
+SKILLS_DIR = ".claude/skills/"
+AGY_SKILLS_JSON = ".agents/skills.json"
 RULE_PATHS = re.compile(r'\A---\npaths:\n((?:  - "[^"\n]+"\n)+)---\n')
+AGY_RULE_HEAD = re.compile(r'\A---\ntrigger: glob\nglobs: "([^"\n]+)"\n---\n')
+SKILL_HEAD = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 DOC_REF = re.compile(r"(?<![\w./-])((?:docs|architecture|games|tools|tests)/[A-Za-z0-9_./+-]*[A-Za-z0-9_/])")
 MD_LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 
@@ -298,26 +304,87 @@ def glob_regex(pattern: str) -> re.Pattern:
     return re.compile(out + r"\Z")
 
 
+def agy_glob(pattern: str) -> str:
+    # Antigravity evaluates globs against absolute paths, so workspace-relative patterns need a leading `**/`.
+    return pattern if pattern.startswith("**/") else f"**/{pattern}"
+
+
 def check_agent_rules(files):
     """AGENTS.md is loaded into every agent session, so it stays an index; the rules for one part of the tree live in
-    .claude/rules/, each loaded only when a file its `paths:` name is opened. A rules file whose paths match nothing
-    never loads, and one AGENTS.md does not link is invisible to agents that read no `paths:`."""
+    .claude/rules/, each loaded only when a file its `paths:` name is opened. Matching .agents/rules/ wrappers and
+    .agents/skills.json expose the same rules and skills to Antigravity without duplicating their text."""
+    file_set = set(files)
     agents = read_text("AGENTS.md") or ""
     size = len(agents.encode("utf-8"))
     if size > AGENTS_MAX_BYTES:
         yield f"AGENTS.md: {size} bytes, over {AGENTS_MAX_BYTES}"
+    claude_names = set()
     for path in files:
         if not (path.startswith(RULES_DIR) and path.endswith(".md")):
             continue
-        m = RULE_PATHS.match(read_text(path) or "")
+        name = path[len(RULES_DIR):]
+        claude_names.add(name)
+        text = read_text(path) or ""
+        rsize = len(text.encode("utf-8"))
+        if rsize > AGENTS_MAX_BYTES:
+            yield f"{path}: {rsize} bytes, over {AGENTS_MAX_BYTES}"
+        m = RULE_PATHS.match(text)
         if not m:
             yield f"{path}: no `paths:` list at its top (without one it loads into every session)"
             continue
-        for pattern in re.findall(r'"([^"\n]+)"', m.group(1)):
+        patterns = re.findall(r'"([^"\n]+)"', m.group(1))
+        for pattern in patterns:
             if not any(glob_regex(pattern).match(f) for f in files):
                 yield f"{path}: `paths:` entry matches no file: {pattern}"
         if f"({path})" not in agents:
             yield f"{path}: not linked from AGENTS.md (Rules by path)"
+        agy_path = f"{AGY_RULES_DIR}{name}"
+        if agy_path not in file_set:
+            yield f"{agy_path}: missing Antigravity wrapper for {path}"
+            continue
+        agy_text = read_text(agy_path) or ""
+        am = AGY_RULE_HEAD.match(agy_text)
+        expected_globs = ", ".join(agy_glob(p) for p in patterns)
+        if not am:
+            yield f"{agy_path}: expected `trigger: glob` and `globs: \"{expected_globs}\"` frontmatter"
+        elif am.group(1) != expected_globs:
+            yield f"{agy_path}: `globs:` is {am.group(1)!r}, expected {expected_globs!r}"
+        if not re.search(rf"@\[[^\]\n]+\]\(\.\./\.\./{re.escape(path)}\)", agy_text):
+            yield f"{agy_path}: missing `@[label](../../{path})` include"
+    for path in files:
+        if path.startswith(AGY_RULES_DIR) and path.endswith(".md"):
+            name = path[len(AGY_RULES_DIR):]
+            if name not in claude_names:
+                yield f"{path}: no matching {RULES_DIR}{name}"
+    skills = [p for p in files if p.startswith(SKILLS_DIR) and p.endswith("/SKILL.md")]
+    if skills:
+        if AGY_SKILLS_JSON not in file_set:
+            yield f"{AGY_SKILLS_JSON}: missing Antigravity skills registry for {SKILLS_DIR}"
+        else:
+            try:
+                cfg = json.loads(read_text(AGY_SKILLS_JSON) or "")
+            except json.JSONDecodeError as exc:
+                yield f"{AGY_SKILLS_JSON}: invalid JSON ({exc.msg})"
+            else:
+                entries = cfg.get("entries") if isinstance(cfg, dict) else None
+                want = SKILLS_DIR.rstrip("/")
+                if not isinstance(entries, list) or not any(
+                        isinstance(e, dict) and str(e.get("path", "")).rstrip("/") == want for e in entries):
+                    yield f"{AGY_SKILLS_JSON}: entries must include `{want}`"
+        for sp in skills:
+            folder = Path(sp).parent.name
+            sm = SKILL_HEAD.match(read_text(sp) or "")
+            if not sm:
+                yield f"{sp}: missing YAML frontmatter (`name` and `description` required by Antigravity)"
+                continue
+            head = sm.group(1)
+            nm = re.search(r"^name:\s*(.+?)\s*$", head, re.MULTILINE)
+            if not nm or nm.group(1).strip("\"'") != folder:
+                yield f"{sp}: frontmatter `name` must match folder `{folder}`"
+            dm = re.search(r"^description:\s*(.+?)\s*$", head, re.MULTILINE)
+            if not dm or dm.group(1) in (">-", ">", "|", "|-") and not re.search(
+                    r"^description:\s*[>|]-?\n(?:  .*\S.*\n?)+", head, re.MULTILINE):
+                yield f"{sp}: frontmatter `description` must be non-empty"
 
 
 def check_changelog_entries(files):
@@ -353,7 +420,9 @@ HINTS = {
                   "(https://github.com/saschb2b/open-work-work/blob/dev/<path>), as mkdocs --strict requires.",
     "agent-rules": "AGENTS.md is read at the start of every session: move the rule into the .claude/rules/ file for "
                    "its paths, or into a doc, and leave one line. A rules file starts with `---`, `paths:`, one "
-                   "`  - \"glob\"` per line, `---`, and is linked from AGENTS.md's Rules by path.",
+                   "`  - \"glob\"` per line, `---`, is linked from AGENTS.md's Rules by path, and has a matching "
+                   ".agents/rules/ wrapper (`trigger: glob`, `globs:`, `@[label](../../.claude/rules/<name>.md)`). "
+                   "Skills under .claude/skills/ need frontmatter `name`/`description` and .agents/skills.json.",
     "large-files": "keep tracked files under 1 MiB: shrink the picture (JPEG, 1280 px wide) or generate the data.",
     "doc-paths": "fix the path or link; a path that is only an example needs a <placeholder> in it.",
     "file-size": "put the new code in a new file beside this one (a new test file, a new ed_<feature>.c/.h); sources "

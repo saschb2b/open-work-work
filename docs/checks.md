@@ -49,8 +49,9 @@ ratchet down: a new finding fails, and a fixed one fails until `make lint-update
 
 Don't add to a baseline to get a change through. Split the function, include what the header uses, fix the link.
 
-Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; a `.claude/rules/` file whose `paths:` match no file; and `AGENTS.md`
-over its size budget. A finding prints what to do about it. For `file-size` and `function-size` that is never
+Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; `.claude/rules/` files (their
+`paths:`, size budget, link in `AGENTS.md`, and matching `.agents/rules/` glob wrappers for Antigravity); `.claude/skills/`
+frontmatter and `.agents/skills.json`; and `AGENTS.md` over its size budget. A finding prints what to do about it. For `file-size` and `function-size` that is never
 packing lines: put the new code in a new file, or split the function.
 
 ## CI is the gate
