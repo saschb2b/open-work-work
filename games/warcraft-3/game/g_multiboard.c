@@ -261,8 +261,9 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
                                      (uint32_t)MAX(1.0f, tag->height * 500.0f + 0.5f));
     if (!remove && (font <= 0 || font >= MAX_FONTSTYLES)) return;
 
-    lifetime = MAX(0.0f, tag->lifespan);
-    fadepoint = MAX(0.0f, MIN(tag->fadepoint, lifetime));
+    float const age = MAX(0.0f, tag->age);
+    lifetime = MAX(0.0f, tag->lifespan - age);
+    fadepoint = MAX(0.0f, MIN(tag->fadepoint - age, lifetime));
     lifetime_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
     fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
     gi.Write(PF_BYTE, &(int32_t){ svc_temp_entity });

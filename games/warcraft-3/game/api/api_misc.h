@@ -2169,6 +2169,23 @@ uint32_t BlzGetAbilityTooltip(jass_t *j) {
     cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_TIP), (uint32_t)MAX(0, level) + 1);
     return jass_pushstring(j, tip ? tip : "");
 }
+/* Retail 1.31+ BlzGetAbilityIcon returns Art for abilities as well as unit, item, and upgrade rawcodes. */
+uint32_t BlzGetAbilityIcon(jass_t *j) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    cstring_t art = code ? G_StringForLevel(FindConfigValue(GetClassName(code), "Art"), 1) : NULL;
+    if ((!art || !*art) && code) {
+        UnitProfile_t const *profile = G_UnitProfile(code);
+        if (profile && profile->art && *profile->art) art = G_StringForLevel(profile->art, 1);
+    }
+    return jass_pushstring(j, art ? art : "");
+}
+/* TODO: per-unit command-card ability hiding (Reforged's BlzUnitHideAbility) has no state yet; matches BlzUnitDisableAbility. */
+uint32_t BlzUnitHideAbility(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzUnitHideAbility is not implemented; ignoring\n"); }
+    return 0;
+}
 uint32_t GetTerrainCliffLevel(jass_t *j) {
     return jass_pushinteger(j, CM_GetCliffLevelAtPoint(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }

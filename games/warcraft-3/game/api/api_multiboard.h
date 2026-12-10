@@ -359,6 +359,16 @@ uint32_t SetTextTagPermanent(jass_t *j) {
     return 0;
 }
 
+uint32_t SetTextTagAge(jass_t *j) {
+    texttag_t *tag = jass_checkhandle(j, 1, "texttag");
+    float age = jass_checknumber(j, 2);
+    if (tag && tag->inuse) {
+        tag->age = age;
+        G_TextTagPresentation(tag, false);
+    }
+    return 0;
+}
+
 uint32_t SetTextTagLifespan(jass_t *j) {
     texttag_t *tag = jass_checkhandle(j, 1, "texttag");
     float lifespan = jass_checknumber(j, 2);

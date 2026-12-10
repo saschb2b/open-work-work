@@ -20,6 +20,50 @@ uint32_t CreateDestructableZ(jass_t *j) {
     edict_t *d = G_CreateDestructable(objectid, x, y, z, DEG2RAD(face), scale, variation);
     return jass_pushlighthandle(j, d, "destructable");
 }
+uint32_t BlzCreateDestructableWithSkin(jass_t *j) {
+    int32_t objectid = jass_checkinteger(j, 1);
+    float x = jass_checknumber(j, 2);
+    float y = jass_checknumber(j, 3);
+    float face = jass_checknumber(j, 4);
+    float scale = jass_checknumber(j, 5);
+    int32_t variation = jass_checkinteger(j, 6);
+    edict_t *d = G_CreateDestructable(objectid, x, y, CM_GetHeightAtPoint(x, y),
+                                     DEG2RAD(face), scale, variation);
+    return jass_pushlighthandle(j, d, "destructable");
+}
+uint32_t BlzCreateDestructableZWithSkin(jass_t *j) {
+    int32_t objectid = jass_checkinteger(j, 1);
+    float x = jass_checknumber(j, 2);
+    float y = jass_checknumber(j, 3);
+    float z = jass_checknumber(j, 4);
+    float face = jass_checknumber(j, 5);
+    float scale = jass_checknumber(j, 6);
+    int32_t variation = jass_checkinteger(j, 7);
+    edict_t *d = G_CreateDestructable(objectid, x, y, z, DEG2RAD(face), scale, variation);
+    return jass_pushlighthandle(j, d, "destructable");
+}
+uint32_t BlzCreateDeadDestructableWithSkin(jass_t *j) {
+    int32_t objectid = jass_checkinteger(j, 1);
+    float x = jass_checknumber(j, 2);
+    float y = jass_checknumber(j, 3);
+    float face = jass_checknumber(j, 4);
+    float scale = jass_checknumber(j, 5);
+    int32_t variation = jass_checkinteger(j, 6);
+    edict_t *d = G_CreateDeadDestructable(objectid, x, y, CM_GetHeightAtPoint(x, y),
+                                         DEG2RAD(face), scale, variation);
+    return jass_pushlighthandle(j, d, "destructable");
+}
+uint32_t BlzCreateDeadDestructableZWithSkin(jass_t *j) {
+    int32_t objectid = jass_checkinteger(j, 1);
+    float x = jass_checknumber(j, 2);
+    float y = jass_checknumber(j, 3);
+    float z = jass_checknumber(j, 4);
+    float face = jass_checknumber(j, 5);
+    float scale = jass_checknumber(j, 6);
+    int32_t variation = jass_checkinteger(j, 7);
+    edict_t *d = G_CreateDeadDestructable(objectid, x, y, z, DEG2RAD(face), scale, variation);
+    return jass_pushlighthandle(j, d, "destructable");
+}
 /* Reforged map helper used by generated placement code. The dedicated
  * extraction host keeps the authored identity, position, facing, scale and
  * variation; pitch/roll/color are presentation-only and skin aliases are not

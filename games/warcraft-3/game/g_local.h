@@ -3996,6 +3996,7 @@ bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *val
 
 // g_effects.c
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);
+cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, int32_t index);
 cstring_t G_AbilityBuffArt(uint32_t buff_id);
 uint32_t G_AbilityEffectCode(uint32_t ability_id, uint32_t level);
 uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation);
