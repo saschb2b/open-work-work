@@ -1,0 +1,1 @@
+- **Implement `BlzGet/SetEventAttackType`, `BlzGet/SetEventDamageType`, and `BlzGet/SetEventWeaponType`.** Tracks attack, damage, and weapon types across `UnitDamageTarget`, `UnitDamagePoint`, and combat hits so custom damage engines (such as Direct Strike) can inspect and update damage types during `DAMAGING`/`DAMAGED` triggers.

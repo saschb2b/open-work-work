@@ -627,17 +627,18 @@ jassDamageEvent_t *G_CurrentDamageEvent(void) {
 /* Retail runs EVENT_UNIT_DAMAGING / EVENT_PLAYER_UNIT_DAMAGING (pre-mitigation)
  * and EVENT_PLAYER_UNIT_DAMAGED (post-mitigation) synchronously before HP is
  * reduced so BlzSetEventDamage can scale or block the hit in flight. */
-float G_DispatchDamageEvent(edict_t *target, edict_t *attacker, float damage,
-                            bool is_attack, bool pre_mitigation) {
+float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation) {
     EVENTTYPE const unit_ev = pre_mitigation ? EVENT_UNIT_DAMAGING : EVENT_UNIT_DAMAGED;
     EVENTTYPE const player_ev = pre_mitigation ? EVENT_PLAYER_UNIT_DAMAGING : EVENT_PLAYER_UNIT_DAMAGED;
+    edict_t *target = ev ? ev->target : NULL;
+    edict_t *attacker = ev ? ev->source : NULL;
     edict_t *owner_ent;
     jassDamageEvent_t *frame;
-    float result;
-    if (!level.vm || !target || !target->inuse || g_damage_depth >= MAX_DAMAGE_EVENT_DEPTH) return damage;
+    if (!ev || !level.vm || !target || !target->inuse || g_damage_depth >= MAX_DAMAGE_EVENT_DEPTH)
+        return ev ? ev->damage : 0.0f;
     owner_ent = G_GetPlayerEntityByNumber(target->s.player);
     frame = &g_damage_stack[g_damage_depth++];
-    *frame = (jassDamageEvent_t){ .target = target, .source = attacker, .damage = damage, .is_attack = is_attack };
+    *frame = *ev;
     for (uint32_t i = 0; i < G_EventRegistryHighWater(); ++i) {
         event_t *e = &level.events.handlers[i];
         bool match;
@@ -651,14 +652,14 @@ float G_DispatchDamageEvent(edict_t *target, edict_t *attacker, float damage,
             .edict = target,
             .source = attacker && attacker->inuse ? attacker : NULL,
             .value = (int32_t)frame->damage,
-            .is_attack = is_attack,
+            .is_attack = frame->is_attack,
         };
         jass_calltriggerevent_now(level.vm, e->trigger, &evt);
         if (!target->inuse || M_IsDead(target)) break;
     }
-    result = frame->damage;
+    *ev = *frame;
     g_damage_depth--;
-    return result;
+    return ev->damage;
 }
 
 /* Warcraft's stock CustomVictoryDialogBJ/CustomDefeatDialogBJ pauses a

@@ -842,6 +842,39 @@ uint32_t BlzGetEventDamageTarget(jass_t *j) {
     jassDamageEvent_t const *ev = G_CurrentDamageEvent();
     return jass_pushlighthandle(j, ev ? ev->target : jass_getcontext(j)->unit, "unit");
 }
+uint32_t BlzGetEventAttackType(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return JassPushEnumHandle(j, "attacktype", ev ? (int32_t)ev->attack_type : 0);
+}
+uint32_t BlzGetEventDamageType(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return JassPushEnumHandle(j, "damagetype", ev ? (int32_t)ev->damage_type : 0);
+}
+uint32_t BlzGetEventWeaponType(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return JassPushEnumHandle(j, "weapontype", ev ? (int32_t)ev->weapon_type : 0);
+}
+uint32_t BlzSetEventAttackType(jass_t *j) {
+    uint32_t const *val = jass_checkhandle(j, 1, "attacktype");
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (!ev || !val) return jass_pushboolean(j, false);
+    ev->attack_type = *val;
+    return jass_pushboolean(j, true);
+}
+uint32_t BlzSetEventDamageType(jass_t *j) {
+    uint32_t const *val = jass_checkhandle(j, 1, "damagetype");
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (!ev || !val) return jass_pushboolean(j, false);
+    ev->damage_type = *val;
+    return jass_pushboolean(j, true);
+}
+uint32_t BlzSetEventWeaponType(jass_t *j) {
+    uint32_t const *val = jass_checkhandle(j, 1, "weapontype");
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (!ev || !val) return jass_pushboolean(j, false);
+    ev->weapon_type = *val;
+    return jass_pushboolean(j, true);
+}
 uint32_t GetObjectName(jass_t *j) {
     int32_t objectId = jass_checkinteger(j, 1);
     return jass_pushstring(j, G_ObjectName((uint32_t)objectId));
