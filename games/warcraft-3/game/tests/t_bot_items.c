@@ -34,16 +34,16 @@ enum {
 /* 1.29.2's shape of the rows: a potion's alias (AIh1, AIm1) is not its class (AIhe, AIma), the potions name no
  * targets, and Town Portal is a 99999 range unit spell on structures. The restored amounts are not the stock ones. */
 static const char bi_ability_slk[] =
-    "ID;PWXL;N;EBB;Y6;X12\n"
+    "ID;PWXL;N;EBB;Y6;X13\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"Cool1\"\n"
     "C;Y1;X6;K\"Rng1\"\nC;Y1;X7;K\"Area1\"\nC;Y1;X8;K\"DataA1\"\nC;Y1;X9;K\"DataB1\"\nC;Y1;X10;K\"DataC1\"\n"
-    "C;Y1;X11;K\"DataD1\"\nC;Y1;X12;K\"DataE1\"\n"
+    "C;Y1;X11;K\"DataD1\"\nC;Y1;X12;K\"DataE1\"\nC;Y1;X13;K\"Cast1\"\n"
     "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K1\nC;Y2;X4;K\"_\"\nC;Y2;X8;K6\nC;Y2;X9;K0\nC;Y2;X10;K1\n"
     "C;Y2;X11;K1\nC;Y2;X12;K1\n"
     "C;Y3;X1;K\"AIh1\"\nC;Y3;X2;K\"AIhe\"\nC;Y3;X3;K1\nC;Y3;X4;K\"_\"\nC;Y3;X5;K20\nC;Y3;X6;K100\nC;Y3;X8;K180\n"
     "C;Y4;X1;K\"AIm1\"\nC;Y4;X2;K\"AIma\"\nC;Y4;X3;K1\nC;Y4;X4;K\"_\"\nC;Y4;X5;K20\nC;Y4;X6;K100\nC;Y4;X8;K90\n"
     "C;Y5;X1;K\"AItp\"\nC;Y5;X2;K\"AItp\"\nC;Y5;X3;K1\nC;Y5;X4;K\"structure,vuln,invu\"\nC;Y5;X6;K99999\n"
-    "C;Y5;X7;K1100\nC;Y5;X8;K90\nC;Y5;X9;K1\n"
+    "C;Y5;X7;K1100\nC;Y5;X8;K90\nC;Y5;X9;K1\nC;Y5;X13;K5\n"
     "C;Y6;X1;K\"AIsm\"\nC;Y6;X2;K\"AIsm\"\nC;Y6;X3;K1\nC;Y6;X4;K\"_\"\nC;Y6;X8;K0\nC;Y6;X9;K0\nC;Y6;X10;K1\nE\n";
 /* Town Portal accepts only a structure whose UnitData.buffType is townhall. */
 static const char bi_units_slk[] =

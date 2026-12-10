@@ -172,7 +172,7 @@ static void orb_apply(edict_t *attacker, edict_t *target, uint32_t orb, uint32_t
     if (!buff) return;
     level = MAX(1, G_UnitAbilityLevel(attacker, orb));
     seen[(*count)++] = orb;
-    S_SpellApplyTimedStatus(target, buff, level, S_SpellHeroDuration(orb, level, target));
+    S_SpellApplyTimedTargetStatus(target, orb, level, buff, S_SpellHeroDuration(orb, level, target));
 }
 
 static bool item_has_ability(edict_t const *unit, uint32_t ability) {
@@ -189,34 +189,42 @@ static bool item_has_ability(edict_t const *unit, uint32_t ability) {
     return false;
 }
 
-/* The TFT Orb of Lightning stores its on-hit spell in UnitID1 (AIpg). DataB
- * is the proc chance on AIll; the nested item Purge row owns its slow and
- * summoned-unit damage values. Invoke that passive spell effect directly so
- * the item proc does not require a command-card ability or mana check. */
+/* Retail AIsb/AIll/AIdf proc chances: DataB (units), DataC (heroes), DataD (summons). */
+static float orb_proc_chance(uint32_t orb, edict_t const *target) {
+    if (G_UnitIsHero(target)) return S_SpellData(orb, 1, 3);
+    if (target && target->owner) return S_SpellData(orb, 1, 4);
+    return S_SpellData(orb, 1, 2);
+}
+
+/* The TFT Orb of Lightning stores its on-hit spell in UnitID1 (AIpg). DataB/C/D
+ * are the unit/hero/summon proc chances on AIll; invoke the nested spell directly. */
 static void orb_lightning_on_hit(edict_t *attacker, edict_t *target) {
+    uint32_t proc_id;
     abilityitem_t purge;
     spellTarget_t spell_target;
     if (!attacker || !target ||
         !(G_UnitAbilityLevel(attacker, ID_ORB_LIGHTNING_TFT) || item_has_ability(attacker, ID_ORB_LIGHTNING_TFT)) ||
-        (float)(G_Rand() % 100) >= S_SpellData(ID_ORB_LIGHTNING_TFT, 1, 2)) return;
-    purge = S_AbilityItem(ID_ORB_LIGHTNING_PROC);
+        (float)(G_Rand() % 100) >= orb_proc_chance(ID_ORB_LIGHTNING_TFT, target)) return;
+    proc_id = G_AbilityLevel(ID_ORB_LIGHTNING_TFT, 1)->unitID;
+    purge = S_AbilityItem(proc_id ? proc_id : ID_ORB_LIGHTNING_PROC);
     if (!purge.ability || purge.ability->proc != CAbilityPurge) return;
     spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     (void)purge.ability->proc(attacker, A_EXECUTE,
         &(abilityCall_t){ .item = &purge, .target = &spell_target });
 }
 
-/* Retail Oslo carries AIsb (DataA attack bonus, DataB proc chance,
- * UnitID=AIos). Use AIos's registered Slow ability for target validation,
- * resistance-scaled duration and the shared Bslo modifiers. */
+/* Retail oslo carries AIsb (DataA attack bonus, DataB/C/D proc chances,
+ * UnitID=AIos). Use the authored UnitID ability for target validation and effects. */
 static void orb_slow_on_hit(edict_t *attacker, edict_t *target) {
+    uint32_t proc_id;
     abilityitem_t slow;
     spellTarget_t spell_target;
     abilityCall_t call;
     if (!attacker || !target ||
         !(G_UnitAbilityLevel(attacker, ID_ORB_SLOW) || item_has_ability(attacker, ID_ORB_SLOW)) ||
-        (float)(G_Rand() % 100) >= S_SpellData(ID_ORB_SLOW, 1, 2)) return;
-    slow = S_AbilityItem(ID_ORB_SLOW_PROC);
+        (float)(G_Rand() % 100) >= orb_proc_chance(ID_ORB_SLOW, target)) return;
+    proc_id = G_AbilityLevel(ID_ORB_SLOW, 1)->unitID;
+    slow = S_AbilityItem(proc_id ? proc_id : ID_ORB_SLOW_PROC);
     if (!slow.ability || slow.ability->proc != CAbilitySlow) return;
     spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     call = MAKE(abilityCall_t, .item = &slow, .target = &spell_target);

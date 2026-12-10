@@ -1201,11 +1201,13 @@ void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage) {
     }
     if (fire_orb) {
         float const fire_radius = S_SpellNumber(MAKEFOURCC('A','I','f','b'), ABILITY_NUMBER_AREA, fire_orb);
-        if (fire_radius <= 0.0f) return;
+        /* Retail Orb of Fire (AIfb) splashes only its DataA bonus fire damage (5), not full hero damage. */
+        float const fire_dmg = S_SpellData(MAKEFOURCC('A','I','f','b'), fire_orb, 1);
+        if (fire_radius <= 0.0f || fire_dmg <= 0.0f) return;
         FILTER_EDICTS(other, other != target && S_SpellIsAliveTarget(other) && S_SpellIsEnemy(attacker, other) &&
                       S_AttackHitAllowed(attacker, target, other) &&
                       Vector2_distance(&other->s.origin2, &target->s.origin2) <= fire_radius) {
-            T_Damage(other, attacker, damage);
+            T_Damage(other, attacker, (int)MAX(1.0f, fire_dmg));
         }
     }
 }
