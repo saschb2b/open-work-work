@@ -254,6 +254,7 @@ void UI_ShowLog(edict_t *ent);
 void UI_ShowAllies(edict_t *ent);
 void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type);
 void UI_AlliesToggleVictory(edict_t *ent);
+void UI_AlliesTrade(edict_t *ent, uint32_t target, bool is_lumber, bool large);
 void UI_AlliesAccept(edict_t *ent);
 void UI_AlliesCancel(edict_t *ent);
 void UI_ShowMainMenu(edict_t *ent);

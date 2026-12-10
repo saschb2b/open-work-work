@@ -939,6 +939,8 @@ static void InitConstants(void) {
     /* Stock WC3 Units\MiscData.txt values. war3mapMisc.txt remains authoritative. */
     InitMiscValueDefault("AttackNotifyDelay", &game.constants.attackNotifyDelay, 30.0f);
     InitMiscValueDefault("AttackNotifyRange", &game.constants.attackNotifyRange, 1250.0f);
+    InitMiscValueDefault("TradingIncSmall", &game.constants.tradingIncSmall, 100.0f);
+    InitMiscValueDefault("TradingIncLarge", &game.constants.tradingIncLarge, 200.0f);
     /* BZ_HARDCODED_DATA_FALLBACK: stock WC3 creep leash. Seconds become the
      * uint32 simulation clock, so clamp malformed or extreme map values first. */
     InitMiscValueDefault("GuardDistance", &game.constants.guardDistance, 600.0f);

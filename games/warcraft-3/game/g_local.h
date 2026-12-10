@@ -444,6 +444,7 @@ typedef enum {
     EVENT_PLAYER_LEAVE = 15,
     EVENT_PLAYER_CHAT = 16,
     EVENT_PLAYER_END_CINEMATIC = 17,
+    EVENT_PLAYER_SYNC_DATA = 309,
     EVENT_PLAYER_UNIT_ATTACKED = 18,
     EVENT_PLAYER_UNIT_RESCUED = 19,
     EVENT_PLAYER_UNIT_DEATH = 20,
@@ -2763,6 +2764,9 @@ struct game_locals {
         /* Automatic attack alarms use stock MiscGame tuning; map Misc overrides win. */
         float attackNotifyDelay;
         float attackNotifyRange;
+        /* Ally resource trading step sizes from Units\MiscGame.txt / war3mapMisc.txt (0 disables). */
+        float tradingIncSmall;
+        float tradingIncLarge;
         /* Neutral Hostile leash, read once per map instead of per creep tick. */
         float guardDistance;
         float maxGuardDistance;
@@ -4283,6 +4287,7 @@ void UI_HideQuests(edict_t *);
 void UI_ShowAllies(edict_t *);
 void UI_AlliesToggle(edict_t *, uint32_t, PLAYERALLIANCE);
 void UI_AlliesToggleVictory(edict_t *);
+void UI_AlliesTrade(edict_t *, uint32_t, bool, bool);
 void UI_AlliesAccept(edict_t *);
 void UI_AlliesCancel(edict_t *);
 void UI_ShowLog(edict_t *);
@@ -4564,6 +4569,9 @@ bool G_MapItemHasInstantRestock(uint32_t id);
 extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event renumbering */
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
 void G_PlayerChat(edict_t *ent, cstring_t text);
+void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
+cstring_t G_CurrentSyncPrefix(void);
+cstring_t G_CurrentSyncData(void);
 bool G_EventSubjectIsCurrent(event_t *);
 void G_UnitPositionChanged(edict_t *, vec2_t const *);
 void G_JassVariableChanged(cstring_t, float, float);
