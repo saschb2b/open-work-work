@@ -925,6 +925,8 @@ void R_LoadAssets(void) {
         snprintf(colorFilename, sizeof(colorFilename), "ReplaceableTextures\\TeamColor\\TeamColor%02d.blp", team);
         tr.texture[TEX_TEAM_GLOW + team] = R_LoadTexture(glowFilename);
         tr.texture[TEX_TEAM_COLOR + team] = R_LoadTexture(colorFilename);
+        /* No game archives mounted yet (e.g. launcher startup): stop instead of probing 54 more missing files. */
+        if (team == 0 && !tr.texture[TEX_TEAM_GLOW] && !tr.texture[TEX_TEAM_COLOR]) break;
     }
 }
 
@@ -1336,7 +1338,7 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain
     draw_minimap_image(tex, screen);
     tr.minimapRect = content;
 
-    if (tr.world && tr.shader_minimapFog.prog.progid) {
+    if (tr.world && R_SpriteShader(SHADER_MINIMAP_FOG)->prog.progid) {
         uint32_t const fow_texid = R_GetMinimapFogOfWarTexture();
         if (fow_texid && (!tr.texture[TEX_WHITE] || fow_texid != tr.texture[TEX_WHITE]->texid)) {
             texture_t fog_texture = {

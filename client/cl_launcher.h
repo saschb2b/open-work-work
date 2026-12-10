@@ -108,6 +108,17 @@ typedef struct {
     float hover, press;
 } launcherEditionTile_t;
 
+/* Glass action pill parameters for CL_SetupPillIcon (cl_launcher_draw.c). */
+typedef struct {
+    cstring_t label;
+    float x, y;
+    uint32_t state;
+    bool has_icon, icon_right;
+    launcherIcon_t icon;
+    float hover, press;
+    rect_t *out_rect;
+} launcherPill_t;
+
 extern launcherLook_t look;
 extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED, SETUP_BAR, SETUP_PAGE;
 
@@ -117,6 +128,8 @@ void CL_SceneFDF(void);
 void CL_SetupBackground(float W, float H);
 /* cl_launcher_skin.c: the look and sound an install lends */
 void CL_SkinLoad(wc3Data_t const *source);
+void CL_SkinLoadEdition(wc3Data_t const *source, bool tft);
+void CL_SkinInitAudio(void);
 void CL_SkinEdition(bool tft);
 void CL_SkinUnload(void);
 void CL_SkinFrame(bool focused);
@@ -152,6 +165,7 @@ void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color);
 void CL_SetupTitleBar(launcherTitleBar_t const *tb);
 void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd);
 void CL_SetupEditionTile(launcherEditionTile_t const *tile);
+float CL_SetupPillIcon(launcherPill_t const *pill);
 void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
 void CL_SetupCardArt(rect_t const *card, float art_h);
 void CL_SetupPanel(rect_t const *r, int panel);

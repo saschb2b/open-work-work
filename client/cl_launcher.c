@@ -93,6 +93,7 @@ static struct {
     float mx, my;           /* the pointer in FDF units, for the game's own cursor (CL_SkinCursor) */
     bool inside;            /* the pointer is over the window */
     bool over;              /* the pointer is over a control: the hand is up */
+    bool post_init;         /* game controller and audio init ran after frame 1 presented */
     float anim[NUM_LN];     /* smooth hover blend (0..1) per page control */
     float press[NUM_LN];    /* brief tactile press pulse (1..0) per page control */
     float wanim[NUM_WC];    /* smooth hover blend (0..1) per title-bar window control */
@@ -147,14 +148,17 @@ static bool CL_LauncherEnabled(int item) {
     }
 }
 
-/* The install in use: its art, and the edition the launcher remembers when it has The Frozen Throne. */
-static void CL_LauncherSetInstall(wc3Data_t const *data) {
+/* The install in use: its art, and the edition chosen here (remembered or overridden by -roc/-tft). */
+static void CL_LauncherApplyInstall(wc3Data_t const *data, bool tft) {
     ln.install = *data;
-    ln.tft = data->tft && Cvar_Integer("cl_launcher_expansion", 1);
+    ln.tft = data->tft && tft;
     ln.notice[0] = '\0';
     ln.focus = LN_PLAY;
-    CL_SkinLoad(data);
-    CL_SkinEdition(ln.tft);
+    CL_SkinLoadEdition(data, ln.tft);
+}
+
+static void CL_LauncherSetInstall(wc3Data_t const *data) {
+    CL_LauncherApplyInstall(data, Cvar_Integer("cl_launcher_expansion", 1) != 0);
 }
 
 static void CL_LauncherEdition(bool tft) {
@@ -460,23 +464,15 @@ static void CL_LauncherDrawGame(void) {
     CL_LauncherDrawUpdate(x, upd, w);
 }
 
-/* A glass action pill with an optional leading geometric icon; returns its right edge. */
+/* A glass action pill with an optional leading or trailing geometric icon; returns its right edge. */
 static float CL_LauncherPillIcon(int item, cstring_t label, float x, float y, uint32_t state, bool has_icon,
                                  launcherIcon_t icon, bool icon_right) {
-    float const pad = SETUP_PX(16), iw = has_icon ? SETUP_PX(20) : 0;
-    float const lw = CL_SetupWidth(look.heading, label), w = lw + 2 * pad + iw, h = SETUP_PX(36);
-    ln.rects[item] = (rect_t){ x, y, w, h };
-    CL_LauncherButton(item, "", state);
-    bool const on = state & SB_ON;
-    color32_t const tc = !on ? SETUP_OFF : CL_SetupMix((color32_t){ 220, 225, 234, 255 }, SETUP_WHITE, ln.anim[item]);
-    float const ty = y + (h - SETUP_PX(14)) * 0.5f - SETUP_PX(1) + ln.press[item] * SETUP_PX(1);
-    float const tx = has_icon && !icon_right ? x + pad + iw : x + pad;
-    CL_SetupText(&(setupText_t){ look.heading, label, tx, ty, lw + SETUP_PX(4), tc, FONT_JUSTIFYLEFT });
-    if (has_icon) {
-        float const icx = icon_right ? x + w - pad - SETUP_PX(5) : x + pad + SETUP_PX(6);
-        CL_SetupIcon(icon, icx, y + h * 0.5f + ln.press[item] * SETUP_PX(1), SETUP_PX(12), tc);
-    }
-    return x + w;
+    if (ln.page && ln.focus == item && (ln.keys || look.have_controller)) state |= SB_FOCUS;
+    if (ln.page && ln.hover == item) state |= SB_HOVER;
+    return CL_SetupPillIcon(&(launcherPill_t){
+        .label = label, .x = x, .y = y, .state = state, .has_icon = has_icon, .icon_right = icon_right,
+        .icon = icon, .hover = ln.anim[item], .press = ln.press[item], .out_rect = &ln.rects[item],
+    });
 }
 
 /* The right stage over the live 3D scene: atmospheric vignette scrims, a sleek translucent top bar with Editor and
@@ -851,17 +847,17 @@ size2_t CL_LauncherWindowSize(size2_t area, bool fill) {
 }
 
 /* The launcher's own window: a plain one (VID_WINDOWED), whatever the game's display is (borderless at the desktop's
- * size by default), sized for the screen's free area by CL_LauncherWindowSize. Before 2026-12-08 the resize applied
- * the game's display, so with Borderless the launcher took the whole screen. */
+ * size by default), sized for the screen's free area by CL_LauncherWindowSize before the window is created so SDL
+ * opens directly at the final size with no initial 640x480 resize flash. */
 static void CL_LauncherWindow(void) {
-    SDL_Rect area;
-    CL_InitRenderer(VID_WINDOWED);
-    if (SDL_GetDisplayUsableBounds(0, &area)) {
+    size2_t area;
+    if (!CL_QueryDisplayBounds(&area)) {
         fprintf(stderr, "CL_Launcher: the screen's size is unknown (%s): the window keeps vid_mode's\n", SDL_GetError());
+        CL_InitRenderer(VID_WINDOWED);
         return;
     }
-    size2_t const size = CL_LauncherWindowSize((size2_t){ (uint32_t)area.w, (uint32_t)area.h }, CL_SetupGameMode());
-    re.SetWindowSize(size.width, size.height, VID_WINDOWED);
+    size2_t const size = CL_LauncherWindowSize(area, CL_SetupGameMode());
+    CL_InitRendererSized(size.width, size.height, VID_WINDOWED);
 }
 
 /* The window, the renderer, the controllers and the updater's look come up; then the install in use, or the chooser
@@ -880,13 +876,11 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
     CL_LauncherWindow();
     ln.app_icon = re.LoadTexture("open-work-work-icon.png");
-    SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    for (int i = 0; i < SDL_NumJoysticks(); i++)
-        if (SDL_IsGameController(i) && SDL_GameControllerOpen(i)) look.have_controller = true;
     CL_UpdateInit(); /* the start's look runs while the player reads the page */
-    if (install) CL_LauncherSetInstall(install);
-    if (install && args->edition) ln.tft = install->tft && Cvar_Integer("fs_expansion", 0), CL_SkinEdition(ln.tft);
+    if (install)
+        CL_LauncherApplyInstall(install, args->edition ? Cvar_Integer("fs_expansion", 0) != 0
+                                                       : Cvar_Integer("cl_launcher_expansion", 1) != 0);
     if (!install || args->setup) CL_SetupOpen(problem, install != NULL), ln.chooser = true;
     if (args->editor && !ln.editor)
         snprintf(ln.notice, sizeof(ln.notice), "This copy has no editor: its module (libeditor) is not beside the "
@@ -933,6 +927,16 @@ static void CL_LauncherFrame(void) {
         CL_LauncherDraw();
         if (CL_ScreenshotReady()) re.Screenshot();
         re.EndFrame();
+    }
+    /* Run game-controller enumeration and audio device opening after frame 1 presents so they never delay first paint. */
+    if (!ln.post_init && !ln.done) {
+        ln.post_init = true;
+        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+        for (int i = 0; i < SDL_NumJoysticks(); i++)
+            if (SDL_IsGameController(i) && SDL_GameControllerOpen(i)) look.have_controller = true;
+        CL_SkinInitAudio();
+    } else if (ln.post_init && !ln.done) {
+        CL_SkinInitAudio(); /* a folder picked mid-session after frame 1 opens audio right away */
     }
     /* Sleep only the remaining frame budget so vsynced windows run at native 60 fps instead of halving to 30 fps. */
     uint32_t const target = ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS;
