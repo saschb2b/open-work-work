@@ -358,6 +358,7 @@ void UI_WriteMinimapFrame(void) {
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_MINIMAP;
     frame.color = COLOR32_WHITE;
+    frame.tex.index = level.minimap_terrain_image;
     frame.tex.coord[1] = 0xff;
     frame.tex.coord[3] = 0xff;
     UI_SetFrameRect(&frame, 0.0070f, 0.4525f, 0.1395f, 0.1395f);

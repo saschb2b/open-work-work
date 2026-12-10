@@ -1,0 +1,1 @@
+- **`BlzChangeMinimapTerrainTex` swaps the live minimap background texture.** Maps that place lobby artwork in `war3mapMap.blp` and switch to a terrain minimap at game start (such as Tower Survivors v3.3) now display the swapped minimap image under fog of war, unit markers, and the camera box instead of aborting initialization.

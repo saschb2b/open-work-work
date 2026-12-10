@@ -1338,6 +1338,7 @@ jassModule_t jass_funcs[] = {
     { "BlzGroupUnitAt", BlzGroupUnitAt },
     { "BlzSetAbilityTooltip", BlzSetAbilityTooltip },
     { "BlzGetAbilityTooltip", BlzGetAbilityTooltip },
+    { "BlzChangeMinimapTerrainTex", BlzChangeMinimapTerrainTex },
     { "GetTerrainCliffLevel", GetTerrainCliffLevel },
     { "IsItemIdSellable", IsItemIdSellable },
     { "SetPlayerHandicapReviveTime", SetPlayerHandicapReviveTime },

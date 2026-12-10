@@ -421,7 +421,8 @@ static void test_draw_fill(rect_t const *rect, color32_t color) {
 }
 static char captured_minimap[256];
 static rect_t captured_minimap_rect;
-static void test_draw_minimap(rect_t const *screen, cstring_t map) {
+static void test_draw_minimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
+    (void)terrain;
     captured_minimap_rect = *screen;
     snprintf(captured_minimap, sizeof(captured_minimap), "%s", map ? map : "(live)");
 }

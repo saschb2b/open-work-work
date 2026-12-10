@@ -1325,9 +1325,9 @@ static void R_DrawMinimapEntityMarkers(void) {
     R_FlushMinimapMarkerBatch();
 }
 
-void R_DrawMinimap(rect_t const *screen, cstring_t map) {
+void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     if (map) { draw_preview(screen, map); return; }
-    texture_t const *tex = tr.minimap ? tr.minimap : tr.texture[TEX_WHITE];
+    texture_t const *tex = terrain ? terrain : (tr.minimap ? tr.minimap : tr.texture[TEX_WHITE]);
     vec2_t const map_size = R_WorldSize();
     rect_t const content = WC3_MinimapContentRect(screen, &map_size);
 
