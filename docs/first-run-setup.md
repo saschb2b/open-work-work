@@ -166,6 +166,8 @@ launcher's own: the title bar says "Open Work Work".
 | `accent` | `168 112 32` (Lordaeron's gold), `36 110 176` (Northrend's ice) | Play, its settings, the chosen edition's bar, the column's edge and the band's trim |
 | `click` | `GlueScreenClick` (`UISounds.slk`) | Every press |
 | `start_sound` | `Units\Orc\Peon\PeonYes3.wav` | Played once, 0.4 s after the launcher opens: "Work, work." |
+| `icon` | `GlueScreen-ROC-EditionButton-up.blp`, `GlueScreen-TFT-EditionButton-up.blp` | Framed 26 px edition crests in the left column's edition tiles |
+| `app_icon` | `ReplaceableTextures\CommandButtons\BTNPeon.blp` | Framed 20 px emblem beside "Open Work Work" in the title bar |
 
 The menu cursor is the renderer's own (`re.DrawCursor`, the theme's `Cursor`), drawn over everything; the system's
 pointer shows where it has none. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and
@@ -176,14 +178,15 @@ the accent blue, and nothing plays.
 
 | Part | Look |
 |---|---|
-| Title bar | 40 px, `#0E0F12`; "Open Work Work" in the display font, grey; window controls 46 x 40, close red under the mouse |
-| Art column | 320 px; the scene, clear at its head, shaded into `#0E0F12` from y 240 (0%) to 400 (70%) and 470 (94%), solid dark under the controls; a one-pixel trim of the accent along its edge |
-| Edition | Two 40 px rows, `#1C1E23`, the chosen one lighter with a 3 px bar of the accent |
-| Play | 56 px in the accent (lighter under the mouse), 20 px display font; settings a 56 px square joined to it, lighter again |
-| Pills | 36 px, `#2A2D34` (hover `#343843`), the display font |
-| Page and card | Page `#16171B`; news card `#1E2026`, no border, the painting's 150 px band at its head over a 2 px trim, as tall as its content |
-| Text | White `#F2F4F7`, secondary `#8B9099`, labels in 12 px capitals |
-| Focus | A 2 px `#BFDCFF` ring just inside the control, once a key or a controller moves the focus |
+| Title bar | 40 px translucent `#0A0C10` with a bottom hairline and accent fade; app emblem, "Open Work Work" and a version badge; window controls 46 x 40 with animated hover |
+| Art column | 320 px; the live 3D scene clear behind the logo and shaded into `#0B0D11` at its foot, edged by a 1 px glass hairline with an accent glow centred on Play |
+| Edition | Two rounded 44 px glass tiles with 26 px edition crests; the active tile adds a horizontal accent wash, 3 px accent bar and status pip |
+| Play | Seamless rounded 56 px split button in a vertical accent gradient with ambient glow, specular top highlight, hover sheen and play triangle / spinner; attached 56 px settings half with a sliders icon |
+| Pills | Rounded 36 px dark-glass pills with leading/trailing geometric icons, top highlight and animated accent border glow on hover |
+| Stage and card | Full-bleed live 3D scene behind sculpted dark atmospheric scrims, a 68 px translucent top utility bar with install status pip, and a rounded obsidian glass news card with drop shadow, framed artwork dissolved into the card, accent tag badge and accent bullet pips |
+| Dialogs | Rounded elevated obsidian modals (`cl_launcher_draw.c`) with soft multi-layer drop shadow, 2 px accent top crown, pill toggle switches in Settings and an accent primary action button |
+| Text | White `#F4F6FA` with subtle drop shadows on display headings and primary buttons, secondary `#949BA8`, labels in 12 px capitals |
+| Focus | A 2 px rounded `#C4E0FF` ring just inside the control, once a key or a controller moves the focus |
 
 ![Nothing found](images/first-run-setup-empty.jpg)
 
