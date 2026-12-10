@@ -6210,6 +6210,85 @@ TEST(menu_fdf, lan_list_keeps_its_label_and_create_after_the_internet_room) {
     mi = saved;
 }
 
+static struct {
+    menuLanGame_t games[4];
+    uint32_t count;
+    uint32_t refreshes;
+    uint32_t drop_on_refresh;
+    bool drop_all_after;
+} test_lan_live;
+
+static void test_lan_live_refresh(void) {
+    test_lan_live.refreshes++;
+    if (test_lan_live.drop_on_refresh && test_lan_live.refreshes >= test_lan_live.drop_on_refresh && test_lan_live.count > 1) {
+        test_lan_live.games[0] = test_lan_live.games[1];
+        test_lan_live.count = 1;
+    }
+    if (test_lan_live.drop_all_after && test_lan_live.refreshes >= test_lan_live.drop_on_refresh + 1)
+        test_lan_live.count = 0;
+}
+static uint32_t test_lan_live_count(void) { return test_lan_live.count; }
+static bool test_lan_live_server(uint32_t index, menuLanGame_t *out) {
+    if (index >= test_lan_live.count) return false;
+    *out = test_lan_live.games[index];
+    return true;
+}
+
+/* An open LAN game list re-queries on a fixed interval, preserves the selected game by address when another game
+ * drops, and empties when the last host cancels without reopening the list (issue #307). */
+TEST(menu_fdf, lan_browser_refreshes_periodically_keeps_selection_and_drops_cancelled_game) {
+    menuImport_t saved = mi;
+    frameDef_t *creator;
+    frameDef_t *join;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.LAN_RefreshServers = test_lan_live_refresh;
+    mi.LAN_NumServers = test_lan_live_count;
+    mi.LAN_Server = test_lan_live_server;
+    mi.LAN_ConnectServer = test_lan_connect;
+    menu_test_connected = UINT32_MAX;
+    test_lan_live = (typeof(test_lan_live)){
+        .games = {
+            { .address = "192.0.2.10:27910", .hostname = "Alpha", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 2 },
+            { .address = "192.0.2.20:27910", .hostname = "Beta", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 4 },
+        },
+        .count = 2,
+    };
+
+    M_Init();
+    test_skip_menu_transitions = true;
+    Cmd_ExecuteString("menu_joinserver");
+    test_glue_tick(500);
+    uint32_t const initial = test_lan_live.refreshes;
+    T_ASSERT(initial >= 1u);
+    test_lan_live.drop_on_refresh = initial + 1;
+    Cmd_ExecuteString("menu_lan_select 1"); /* select Beta */
+    creator = UI_FindFrame("GameCreatorValue");
+    join = UI_FindFrame("JoinButton");
+    T_NOT_NULL(creator);
+    T_NOT_NULL(join);
+    if (creator) T_STREQ(creator->Text, "Beta");
+
+    /* Stay on the open LAN list: periodic refresh fires without reopening, Alpha drops, Beta stays selected. */
+    FOR_LOOP(i, 4) test_glue_tick(600);
+    T_ASSERT(test_lan_live.refreshes >= initial + 1u);
+    if (creator) T_STREQ(creator->Text, "Beta");
+    Cmd_ExecuteString("menu_lan_join");
+    T_EQ(menu_test_connected, 0u); /* Beta shifted to slot 0 and stayed selected */
+
+    /* Beta cancels too: the next automatic refresh drops it and disables Join without reopening the list. */
+    test_lan_live.drop_all_after = true;
+    FOR_LOOP(i, 4) test_glue_tick(600);
+    T_ASSERT(test_lan_live.refreshes >= initial + 2u);
+    T_EQ(test_lan_live.count, 0u);
+    if (join) T_ASSERT(join->ui_flags & UIFLAG_DISABLED);
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* A LAN guest whose lobby closes under it (the host left, or can no longer be reached: the client runs
  * menu_disconnected) is dropped to the game list, as the original drops a leaving host's guests, with a box that says
  * so; it blocks the list until OK shows the list afresh. It used to land on the main menu. A host still gets the main

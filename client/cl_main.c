@@ -407,10 +407,30 @@ static refExport_t *CL_UIGetRenderer(void) {
     return &re;
 }
 
-#define CL_MAX_LAN_SERVERS 64
+#define CL_MAX_LAN_SERVERS 64 // servers; maximum LAN hosts tracked in the browser list
+#define CL_LAN_MAX_MISSED 3 // probes; drop a LAN game after this many consecutive refreshes without an info reply
 
 static menuLanGame_t cl_lan_servers[CL_MAX_LAN_SERVERS];
+static uint8_t cl_lan_missed[CL_MAX_LAN_SERVERS];
 static uint32_t cl_num_lan_servers;
+
+static void CL_LANRemoveServer(uint32_t index) {
+    if (index >= cl_num_lan_servers) return;
+    uint32_t const tail = cl_num_lan_servers - index - 1;
+    if (tail) {
+        memmove(&cl_lan_servers[index], &cl_lan_servers[index + 1], tail * sizeof(cl_lan_servers[0]));
+        memmove(&cl_lan_missed[index], &cl_lan_missed[index + 1], tail * sizeof(cl_lan_missed[0]));
+    }
+    cl_num_lan_servers--;
+}
+
+/* Age listed LAN servers before a new probe; drop any that missed CL_LAN_MAX_MISSED replies in a row. */
+static void CL_LANExpireServers(void) {
+    for (uint32_t i = 0; i < cl_num_lan_servers; ) {
+        if (cl_lan_missed[i] >= CL_LAN_MAX_MISSED) CL_LANRemoveServer(i);
+        else cl_lan_missed[i]++, i++;
+    }
+}
 
 static void CL_InfoValue(cstring_t info, cstring_t key, string_t out, uint32_t out_size) {
     char needle[64];
@@ -447,8 +467,6 @@ static void CL_LANRefreshServers(void) {
     unsigned short port = (unsigned short)Cvar_Integer("game_port", PORT_SERVER);
     bool const open_client_socket = !NET_IsConfigured(NS_CLIENT);
 
-    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
-    cl_num_lan_servers = 0;
     if (open_client_socket) {
         fprintf(stderr, "CL_LANRefreshServers: opening client UDP socket for LAN queries\n");
     }
@@ -457,6 +475,8 @@ static void CL_LANRefreshServers(void) {
         fprintf(stderr, "CL_LANRefreshServers: client UDP socket is closed, cannot query LAN servers\n");
         return;
     }
+    /* Keep answering games listed across periodic refreshes instead of wiping the list on every probe. */
+    CL_LANExpireServers();
 
     memset(&adr, 0, sizeof(adr));
     adr.type = NA_BROADCAST;
@@ -545,10 +565,10 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
         if (!strcmp(cl_lan_servers[i].address, address)) {
             game = &cl_lan_servers[i];
             if (running && !rejoin) { /* its lobby started without us: it leaves the list */
-                memmove(game, game + 1, (cl_num_lan_servers - i - 1) * sizeof(*game));
-                cl_num_lan_servers--;
+                CL_LANRemoveServer(i);
                 return;
             }
+            cl_lan_missed[i] = 0;
             goto update;
         }
     }
@@ -559,6 +579,7 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
         fprintf(stderr, "CL_AddLANServer: ignoring %s, LAN server list is full\n", address);
         return;
     }
+    cl_lan_missed[cl_num_lan_servers] = 0;
     game = &cl_lan_servers[cl_num_lan_servers++];
     memset(game, 0, sizeof(*game));
     snprintf(game->address, sizeof(game->address), "%s", address);
@@ -1387,6 +1408,60 @@ TEST(process_client_session, host_lobby_leave_unlists_the_game) {
     NET_Config(false);
     Cvar_Set("game_port", ""); Cvar_Set("map", "");
     memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    memset(cl_lan_missed, 0, sizeof(cl_lan_missed));
+    cl_num_lan_servers = 0;
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+/* An open LAN list that refreshes periodically drops a host once its lobby cancels, without reopening or clearing
+ * the list first (issue #307). Runs in its own process under `make test-wc3-map-launch`. */
+TEST(process_client_session, lan_expiry_drops_cancelled_host_from_open_list) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from;
+    char port_text[16];
+    unsigned short port = 0;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    NET_Config(false);
+    for (unsigned short p = 28230; p < 28250 && !port; p++) {
+        snprintf(port_text, sizeof(port_text), "%u", (unsigned)p);
+        Cvar_Set("game_port", port_text);
+        NET_ConfigSource(NS_SERVER, true);
+        if (NET_IsConfigured(NS_SERVER)) port = p;
+    }
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_prepare Maps/Transport.w3m");
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_connected;
+    T_EQ(CL_TestQueryLANHost(port), 1);
+
+    CL_Disconnect_f(); /* host cancels the lobby while another player's list stays open */
+    T_ASSERT(!SV_IsActive());
+    T_EQ(cl_num_lan_servers, 1); /* still listed until periodic probes time it out */
+    FOR_LOOP(probe, CL_LAN_MAX_MISSED + 1) {
+        CL_LANRefreshServers();
+        if (SV_NeedsFrame()) SV_Frame(1);
+        while (NET_GetPacket(NS_CLIENT, &from, &packet)) CL_ConnectionlessPacket(&from, &packet);
+    }
+    T_EQ(cl_num_lan_servers, 0); /* dropped without reopening or clearing the list */
+
+    NET_Config(false);
+    Cvar_Set("game_port", ""); Cvar_Set("map", "");
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    memset(cl_lan_missed, 0, sizeof(cl_lan_missed));
     cl_num_lan_servers = 0;
     while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
     while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
@@ -1836,6 +1911,52 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     FS_SetHomeDirectory(old_home);
     cls = old_cls; cl_num_lan_servers = old_count;
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* Periodic LAN refreshes keep answering hosts, tolerate up to CL_LAN_MAX_MISSED missed replies (packet loss),
+ * reset the miss counter when a host replies again, and drop a silent host once it misses too many in a row. */
+TEST(client_session, lan_refresh_expires_silent_hosts_after_missed_probes) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    uint8_t saved_missed[CL_MAX_LAN_SERVERS];
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28110) }, b = a;
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    memcpy(saved_missed, cl_lan_missed, sizeof(saved_missed));
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    memset(cl_lan_missed, 0, sizeof(cl_lan_missed));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    b.port = htons(28111);
+
+    CL_TestLanInfo(&a, "info\n\\hostname\\Steady\\mapname\\Test.w3m");
+    CL_TestLanInfo(&b, "info\n\\hostname\\Flaky\\mapname\\Test.w3m");
+    T_EQ(cl_num_lan_servers, 2u);
+
+    /* Two missed probes do not drop Flaky, and a reply on the next probe resets its counter. */
+    FOR_LOOP(i, CL_LAN_MAX_MISSED - 1) {
+        CL_LANExpireServers();
+        CL_TestLanInfo(&a, "info\n\\hostname\\Steady\\mapname\\Test.w3m");
+    }
+    T_EQ(cl_num_lan_servers, 2u);
+    CL_TestLanInfo(&b, "info\n\\hostname\\Flaky\\mapname\\Test.w3m");
+    T_EQ(cl_lan_missed[1], 0u);
+
+    /* Now Flaky goes silent: it survives CL_LAN_MAX_MISSED probes, then drops on the next refresh while Steady stays. */
+    FOR_LOOP(i, CL_LAN_MAX_MISSED) {
+        CL_LANExpireServers();
+        CL_TestLanInfo(&a, "info\n\\hostname\\Steady\\mapname\\Test.w3m");
+        T_EQ(cl_num_lan_servers, 2u);
+    }
+    CL_LANExpireServers();
+    T_EQ(cl_num_lan_servers, 1u);
+    T_STREQ(cl_lan_servers[0].hostname, "Steady");
+
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers));
+    memcpy(cl_lan_missed, saved_missed, sizeof(cl_lan_missed));
+    free(saved);
 }
 
 /* A refused rejoin ends the connect at once and keeps the host's reason for the menu; a reject for another attempt,
