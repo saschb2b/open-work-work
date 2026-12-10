@@ -80,7 +80,8 @@ void healing_spray_think(edict_t *ent) {
     if (ent->freetime && now < ent->freetime) return;
     healing_spray_bottles(ent);
     if (maxheal > 0.0f) {
-        FILTER_EDICTS(target, healing_spray_hits(caster, ent->class_id, target, ent->collision, &ent->s.origin2))
+        FILTER_EDICTS(target, healing_spray_hits(caster, ent->class_id, target, ent->collision, &ent->s.origin2) &&
+                      target->health.value < target->health.max_value)
             ntargets++;
         if (ntargets && heal * (float)ntargets > maxheal)
             heal = maxheal / (float)ntargets;
@@ -142,7 +143,7 @@ void acid_bomb_think(edict_t *thinker) {
 
 static void acid_bomb_apply(edict_t *caster, uint32_t code, uint32_t rank,
                             edict_t *target, bool primary) {
-    float const duration = S_SpellHeroDuration(code, rank, target);
+    float const duration = S_SpellResistantDuration(code, rank, target);
     cstring_t const buff = S_SpellBuffId(code, rank);
     heroabilitystatus_t *status;
     edict_t *thinker;
@@ -184,9 +185,9 @@ static void acid_bomb_hit(edict_t *missile) {
     edict_t *caster = S_SpellProjectileOwner(missile);
     edict_t *primary = S_SpellProjectileTarget(missile);
     uint32_t rank = missile->resources;
-    if (caster && primary && S_SpellIsAliveTarget(primary) &&
-        !S_TryBlockSpellShield(caster, missile->class_id, primary)) {
-        vec2_t const point = primary->s.origin2;
+    if (caster && (!primary || !S_TryBlockSpellShield(caster, missile->class_id, primary))) {
+        vec2_t const point = (primary && S_SpellIsAliveTarget(primary))
+            ? primary->s.origin2 : missile->s.origin2;
         float const area = S_SpellNumber(missile->class_id, ABILITY_NUMBER_AREA, rank);
         FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) &&
                       Vector2_distance(&unit->s.origin2, &point) <= area &&
@@ -230,7 +231,7 @@ static bool transmute_validate(edict_t *caster, spellTarget_t st, abilityitem_t 
 
     if (!target || !target->data.UnitBalance) return false;
     bal = target->data.UnitBalance;
-    if (S_UnitIsResistant(target)) return false;
+    if (S_UnitIsResistant(target) || target->summon_ability) return false;
     if (!S_SpellIsEnemy(caster, target) && !transmute_is_neutral(target)) return false;
     if (max_level && (uint32_t)bal->level > max_level) return false;
     return true;
@@ -244,15 +245,17 @@ static void transmute_resolve(edict_t *caster, edict_t *target, uint32_t code, u
     float const gold_factor = S_SpellData(code, rank, 1);
     float const lumber_factor = S_SpellData(code, rank, 2);
     int32_t gold, lumber;
-    if (client) {
+    if (client && !(target->aiflags & AI_ILLUSION)) {
         gold = (int32_t)(MAX(0, bal->goldCost) * gold_factor);
         lumber = (int32_t)(MAX(0, bal->lumberCost) * lumber_factor);
         if (gold > 0) G_CreditResourceIncome(&client->ps, target, PLAYERSTATE_RESOURCE_GOLD, gold);
         if (lumber > 0) G_CreditResourceIncome(&client->ps, target, PLAYERSTATE_RESOURCE_LUMBER, lumber);
     }
     G_SpawnAbilityEffectAtPoint(FS_SLKKey("BNtm"), WC3_EFFECT_SPECIAL, 0, &target->s.origin2, true);
-    /* Custom DataD=0 suppresses ordinary death bounty while retaining the
+    /* Transmute turns the target to gold, leaving no raisable corpse.
+     * Custom DataD=0 suppresses ordinary death bounty while retaining the
      * separate transmuted-gold income and all native death/XP events. */
+    target->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
     if (S_SpellData(code, rank, 4) <= 0.0f) target->aiflags |= AI_TRANSMUTE_NO_BOUNTY;
     G_SetHealth(target, 0);
     if (target->die) target->die(target, caster);

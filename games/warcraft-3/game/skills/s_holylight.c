@@ -18,11 +18,9 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
 
         if (!st || target == ent) return false;
         if (!S_SpellIsAliveTarget(target)) return false;
-        if (S_SpellIsEnemy(ent, target)) {
-            cstring_t race = target->data.UnitData->race;
-            return race && !strcmp(race, STR_UNDEAD);
-        }
-        return S_SpellIsFriend(ent, target) && target->health.value < target->health.max_value;
+        if (S_SpellIsEnemy(ent, target)) return G_UnitIsUndead(target);
+        return S_SpellIsFriend(ent, target) && !G_UnitIsUndead(target) &&
+               target->health.value < target->health.max_value;
     }
     case A_EXECUTE: {
         abilityitem_t const *spell = call ? call->item : NULL;

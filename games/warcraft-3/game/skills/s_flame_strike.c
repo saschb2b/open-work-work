@@ -80,7 +80,7 @@ void flame_strike_tick(edict_t *ent) {
             fprintf(stderr, "WC3 Flame Strike: damage interval became zero for %.4s\n", (cstring_t)&code);
             G_DestroyOwnedEffects(ent); G_FreeEdict(ent); return;
         }
-#define BZ_FLAME_HITS(t) (S_SpellAllowsTarget(code, ent->owner, t) && \
+#define BZ_FLAME_HITS(t) (S_SpellAllowsAreaTarget(code, ent->owner, t) && \
     Vector2_distance(&(t)->s.origin2, &ent->s.origin2) <= ent->collision)
         FILTER_EDICTS(target, BZ_FLAME_HITS(target))
             total += damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
@@ -96,6 +96,12 @@ void flame_strike_tick(edict_t *ent) {
             }
         }
 #undef BZ_FLAME_HITS
+        /* Flame Strike also burns trees and debris inside its fire radius. */
+        FILTER_EDICTS(target, target->inuse && (target->targtype == TARG_TREE || target->targtype == TARG_DEBRIS) &&
+                      G_IsDestructable(target) && !G_GetDestructable(target)->dead &&
+                      !G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) &&
+                      Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision)
+            G_DestructableApplyDamage(target, ent->owner, damage);
         ent->freetime += step;
         if (full && (ent->freetime - ent->spawn_time) / 1000.0f - delay > S_SpellDuration(code, rank, true))
             ent->freetime = ent->spawn_time + (uint32_t)((delay + S_SpellDuration(code, rank, true) + S_SpellData(code, rank, 4)) * 1000.0f);

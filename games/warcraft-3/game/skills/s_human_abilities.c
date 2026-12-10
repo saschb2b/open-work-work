@@ -114,13 +114,32 @@ bool S_UnitSpellImmune(edict_t const *unit) {
 }
 
 /* Spell impacts recheck immunity because a missile may have launched before Avatar was cast.
- * Bam2 absorption is not targeting immunity: leftover damage after the shell breaks still applies. */
+ * Retail 1.29.2 applies DamageBonusSpells (0.70x vs DEF_HERO), item spell resistance (Runed Bracers),
+ * Ethereal 1.66x, and Anti-Magic Shell absorption before T_Damage. */
 bool S_SpellDamage(edict_t *target, edict_t *caster, int damage) {
     if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return false;
+    { uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
+      damage = (int)((float)damage * G_AttackTypeDamageMultiplier(ATK_SPELLS, def)); }
     damage = (int)((float)damage * (1.0f - S_ItemSpellDamageReduction(target)));
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL))
         damage = (int)((float)damage * 1.66f);
     damage = S_AntiMagicShellAbsorb(target, damage);
+    if (damage <= 0) return false;
+    T_Damage(target, caster, damage); return true;
+}
+
+/* Level 6 Hero Ultimate damage pierces Magic Immunity (Bladestorm, Doom, Death and Decay).
+ * Pure mode (Death and Decay 4% max HP/sec) also bypasses Hero resistance, Runed Bracers, Ethereal, and AMS. */
+bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, int damage, bool pure) {
+    if (!target || S_UnitInvulnerable(target)) return false;
+    if (!pure) {
+        uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
+        damage = (int)((float)damage * G_AttackTypeDamageMultiplier(ATK_SPELLS, def));
+        damage = (int)((float)damage * (1.0f - S_ItemSpellDamageReduction(target)));
+        if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL))
+            damage = (int)((float)damage * 1.66f);
+        damage = S_AntiMagicShellAbsorb(target, damage);
+    }
     if (damage <= 0) return false;
     T_Damage(target, caster, damage); return true;
 }
@@ -162,6 +181,8 @@ static void avatar_execute(edict_t *caster, spellTarget_t target, abilityitem_t 
     (void)target;
     avatar_t *avatar = G_GetAvatar(caster);
     if (avatar && avatar->level) return;
+    /* Retail 1.29.2: activating Avatar dispels existing dispellable magical buffs/debuffs before granting BHav. */
+    S_DispelUnitMagic(caster);
     if (!S_SpellApplyTimedStatus(caster, "BHav", rank, S_SpellDuration(spell->code, rank, false))) {
         fprintf(stderr, "WC3 Avatar: failed to allocate BHav status\n"); return;
     }
@@ -296,7 +317,7 @@ static bool inner_fire_validate(edict_t *caster, spellTarget_t st, abilityitem_t
 
 static bool heal_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     (void)spell;
-    return st.entity && st.entity->targtype != TARG_MECHANICAL && S_SpellIsFriend(caster, st.entity) &&
+    return st.entity && !G_UnitIsMechanical(st.entity) && S_SpellIsFriend(caster, st.entity) &&
            st.entity->health.value < st.entity->health.max_value;
 }
 
@@ -401,16 +422,17 @@ static bool polymorph_validate(edict_t *caster, spellTarget_t st, abilityitem_t 
     UnitBalance_t const *balance;
     wc3_status_apply_check_t check;
 
-    if (!st.entity || !S_SpellIsEnemy(caster, st.entity) || S_UnitIsResistant(st.entity) ||
-        st.entity->summon_ability || (st.entity->aiflags & AI_ILLUSION) ||
-        st.entity->targtype == TARG_MECHANICAL) return false;
-    if (S_SpellAbilityForCode(spell->code)->proc == CAbilityHex &&
-        !S_SpellAllowsTarget(spell->code, caster, st.entity)) return false;
+    bool const is_hex = S_SpellAbilityForCode(spell->code)->proc == CAbilityHex;
+
+    if (!st.entity || !S_SpellIsEnemy(caster, st.entity) || G_UnitIsMechanical(st.entity)) return false;
+    if (!is_hex && (S_UnitIsResistant(st.entity) || st.entity->summon_ability ||
+                    (st.entity->aiflags & AI_ILLUSION))) return false;
+    if (is_hex && !S_SpellAllowsTarget(spell->code, caster, st.entity)) return false;
     level = S_SpellLevel(caster, spell->code);
     max_creep_level = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1)); /* Ply1 */
     balance = st.entity->data.UnitBalance;
-    if (st.entity->s.player == PLAYER_NEUTRAL_AGGRESSIVE && max_creep_level && balance &&
-        balance->level > (int32_t)max_creep_level) return false;
+    if (st.entity->s.player == PLAYER_NEUTRAL_AGGRESSIVE && !G_UnitIsHero(st.entity) &&
+        max_creep_level && balance && balance->level > (int32_t)max_creep_level) return false;
     form_type = polymorph_form_type(st.entity, level, spell->code);
     if (!form_type) {
         fprintf(stderr, "WC3 Polymorph: no authored morph form for target %08x\n", st.entity->class_id);
@@ -462,6 +484,13 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
     float duration;
 
     if (!st.entity) return;
+    bool const is_hex = S_SpellAbilityForCode(spell->code)->proc == CAbilityHex;
+    /* Retail Hex instantly destroys enemy illusions instead of transforming them. */
+    if (is_hex && (st.entity->aiflags & AI_ILLUSION)) {
+        if (st.entity->die) st.entity->die(st.entity, caster);
+        else unit_die(st.entity, caster);
+        return;
+    }
     level = S_SpellLevel(caster, spell->code);
     form_type = polymorph_form_type(st.entity, level, spell->code);
     buff = human_buff(spell, level);
@@ -488,7 +517,8 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
         return;
     }
 
-    duration = S_SpellDuration(spell->code, level, false);
+    duration = is_hex ? S_SpellResistantDuration(spell->code, level, st.entity)
+                      : S_SpellDuration(spell->code, level, false);
     if (!S_SpellApplyTimedStatus(st.entity, buff, level, duration)) {
         fprintf(stderr, "WC3 Polymorph: failed to apply buff %08x to target %08x\n",
                 buff_code, st.entity->class_id);

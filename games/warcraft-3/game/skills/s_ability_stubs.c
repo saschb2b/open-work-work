@@ -170,11 +170,13 @@ BZ_ABILITY_PROC(CAbilityItemImmolation) {
 BZ_ABILITY_PROC(CAbilityImmolation) {
     heroabilitystatus_t *status;
     uint32_t code;
+    if (msg == A_NATURAL_MANA_REGEN_BLOCKED)
+        return ent && unit_findstatus(ent, ID_IMMOLATION_STATUS) != NULL;
     if (msg == A_TOGGLE_ON)
         return ent && unit_findstatus(ent, ID_IMMOLATION_STATUS) != NULL;
     if (msg == A_UPDATE) {
         if (immolation_update_passive(ent)) return true;
-        if (!ent || !ent->unit_state) return true;
+        if (!ent || !ent->unit_state || !S_AuraUnitActive(ent)) return true;
         status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
         if (!status || !status->level || !status->data) return true;
         if (!status->next_tick) status->next_tick = G_Time() + (IMMOLATION_TICK_MS + IMMOLATION_MANA_RATE - 1) / IMMOLATION_MANA_RATE;
@@ -191,6 +193,7 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
             if (damage > 0.0f && area > 0.0f && (status->duration_ms + 1) % IMMOLATION_MANA_RATE == 0) {
                 FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                               S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                              !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
                     S_SpellDamage(target, ent, (int)damage);
                 }
@@ -280,14 +283,15 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     uint32_t damage = (uint32_t)S_SpellData(spell->code, level, 1);
-    float duration = S_SpellDuration(spell->code, level, false);
 
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 
 #define WAR_STOMP_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsAliveTarget(t) && \
                            S_SpellIsEnemy(caster, t) && G_UnitTargetType(t) == TARG_GROUND && \
+                           !G_UnitIsStructure(t) && !G_UnitIsMechanical(t) && \
                            Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= radius)
     FILTER_EDICTS(target, WAR_STOMP_HITS(target)) {
+        float const duration = S_SpellResistantDuration(spell->code, level, target);
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && duration > 0.0f)
             S_SpellApplyStun(target, duration);
     }
@@ -318,7 +322,12 @@ static void mana_burn_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
     });
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     target->mana.value -= amount;
-    if (amount > 0.0f) S_SpellDamage(target, caster, (int)amount);
+    if (amount > 0.0f) {
+        char buf[24];
+        snprintf(buf, sizeof(buf), "-%d", (int)amount);
+        G_CombatFloatingText(target, "ManaBurn", buf);
+        S_SpellDamage(target, caster, (int)amount);
+    }
 }
 
 BZ_VALIDATED_SPELL_PROC(AbilityManaBurn, mana_burn_validate, mana_burn_execute)
@@ -333,16 +342,26 @@ static void dark_ritual_cast_done(edict_t *caster) {
 
 static umove_t dark_ritual_cast_move = { "spell", ai_idle, dark_ritual_cast_done, CAbilityDarkRitual };
 
+static bool dark_ritual_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    (void)spell;
+    return caster && st.entity && st.entity != caster && S_SpellIsAliveTarget(st.entity) &&
+           S_SpellIsFriend(caster, st.entity) && !G_UnitIsHero(st.entity) &&
+           !G_UnitIsStructure(st.entity) && caster->mana.value < caster->mana.max_value;
+}
+
 static void AbilityDarkRitual_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     uint32_t level = S_SpellLevel(caster, spell->code);
-    float mana = target->health.max_value * S_SpellData(spell->code, level, 1);
+    /* Retail Dark Ritual converts a percentage of the sacrificed unit's current HP. */
+    float mana = target->health.value * S_SpellData(spell->code, level, 1);
 
     unit_setmove(caster, &dark_ritual_cast_move);
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     caster->mana.value = MIN(caster->mana.max_value, caster->mana.value + mana);
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
-    T_Damage(target, caster, (uint32_t)MAX(1.0f, target->health.value));
+    target->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
+    if (target->die) target->die(target, caster);
+    else unit_die(target, caster);
 }
 
 BZ_ABILITY_PROC(CAbilityDarkRitual) {
@@ -354,6 +373,9 @@ BZ_ABILITY_PROC(CAbilityDarkRitual) {
             G_ShowCommandErrorKey(clent, "Manamaxed", NULL);
             return true;
         }
+    } else if (msg == A_VALIDATE) {
+        spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+        return dark_ritual_validate(ent, target, spell);
     } else if (msg == A_EXECUTE) {
         spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
         AbilityDarkRitual_Execute(ent, target, spell);

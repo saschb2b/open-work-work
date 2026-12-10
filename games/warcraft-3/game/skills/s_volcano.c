@@ -115,7 +115,7 @@ void volcano_think(edict_t *ent) {
         float dmg = volcano_wave_damage(ent, Vector2_distance(&target->s.origin2, &origin));
         if (G_UnitIsStructure(target)) dmg *= factor;
         T_Damage(target, caster, (int)dmg);
-        if (!M_IsDead(target))
+        if (!M_IsDead(target) && !G_UnitIsStructure(target))
             S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
     }
     FILTER_EDICTS(target, volcano_hits_destructable(volcano_owned_doodad(ent), target, ent->collision, &origin))

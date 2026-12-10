@@ -2167,8 +2167,15 @@ static float unit_effective_speed(edict_t *ent) {
     speed = unit_apply_earthquake_speed(ent, speed);
     speed *= 1.0f - S_PurgeMoveReduction(ent);
     /* Slow Poison is included in the shared modifier total above. */
-    /* Retail Banish slows movement by 50%; other ethereal sources need not. */
-    if (S_UnitHasStatus(ent, MAKEFOURCC('B','H','b','n'))) speed *= 0.5f;
+    /* Retail Banish slows movement by authored DataA (stock 50%); other ethereal sources need not. */
+    {
+        heroabilitystatus_t const *banish = unit_findstatus(ent, MAKEFOURCC('B','H','b','n'));
+        if (banish && (!banish->timestamp || banish->timestamp > G_Time())) {
+            uint32_t const code = banish->source_ability ? banish->source_ability : MAKEFOURCC('A','H','b','n');
+            float const slow = S_SpellData(code, banish->level ? banish->level : 1, 1);
+            speed *= 1.0f - (slow > 0.0f ? MIN(1.0f, slow) : 0.5f);
+        }
+    }
     speed *= 1.0f + S_EnduranceMoveBonus(ent);
     /* The product used to be returned as it came: a Slowed Footman walked at 108 and a Blademaster under Endurance
      * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a

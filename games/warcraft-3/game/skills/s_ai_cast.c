@@ -240,8 +240,13 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
 
     FOR_LOOP(i, sizeof(ai_area_classes) / sizeof(*ai_area_classes))
         if (ai_area_classes[i].proc == item->ability->proc) row = ai_area_classes + i;
-    if (!row || (row->shape == AI_AREA_CASTER ? SPELL_TARGET_NONE : SPELL_TARGET_POINT) !=
-        S_SpellTargetTypeForCode(item->ability, item->code)) return false;
+    {
+        spellTargetType_t const ttype = S_SpellTargetTypeForCode(item->ability, item->code);
+        bool const valid_target = row && (row->shape == AI_AREA_CASTER
+            ? ttype == SPELL_TARGET_NONE
+            : (ttype == SPELL_TARGET_POINT || ttype == SPELL_TARGET_UNIT_OR_POINT));
+        if (!valid_target) return false;
+    }
     area.shape = row->shape;
     if (row->shape == AI_AREA_CASTER)
         return ai_area_worth(caster, item, level, &area) && S_CastNoTargetSpell(caster, item->code);
