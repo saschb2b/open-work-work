@@ -30,9 +30,10 @@ TEST(wc3_reforged, declarations_add_only_what_the_data_set_lacks) {
         "function main takes nothing returns nothing\n"
         "  local framehandle frame = BlzGetOriginFrame(ORIGIN_FRAME_GAME_UI, 0)\n"
         "  call BJassAssert(EVENT_PLAYER_UNIT_SELL == ConvertPlayerUnitEvent(272), \"data set constant was redefined\")\n"
-        "  call BJassAssert(frame == null, \"frame UI is a null placeholder\")\n"
-        "  call BJassAssert(not BlzLoadTOCFile(\"war3mapImported\\\\templates.toc\"), \"TOC files do not load\")\n"
-        "  call BlzFrameSetText(frame, \"ignored\")\n"
+        "  call BJassAssert(frame != null, \"ORIGIN_FRAME_GAME_UI resolves\")\n"
+        "  call BJassAssert(not BlzLoadTOCFile(\"war3mapImported\\\\templates.toc\"), \"missing TOC returns false\")\n"
+        "  call BlzFrameSetText(frame, \"ok\")\n"
+        "  call BJassAssert(BlzFrameGetText(frame) == \"ok\", \"frame text round-trips\")\n"
         "  call BJassAssert(CAMERA_FIELD_LOCAL_PITCH != null, \"Reforged camera field constant missing\")\n"
         "endfunction\n"));
 }

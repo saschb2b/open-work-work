@@ -231,6 +231,7 @@ static void reset_test_state(void) {
         g_edicts[i].client = &game.clients[i];
     }
     G_ClearJassGroupRegistry();
+    G_ClearJassFrames();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
     G_ClearTerrainPathEdits();
