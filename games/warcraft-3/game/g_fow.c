@@ -1258,8 +1258,39 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
  * contract. Modifiers are applied after unit sight so their state persists. */
 #define MAX_FOG_MODIFIERS 256 // handles; bounded active map-script fog modifiers
 
+static fogModifier_t g_fog_modifier_pool[MAX_FOG_MODIFIERS];
+static bool g_fog_modifier_used[MAX_FOG_MODIFIERS];
 static fogModifier_t *g_fog_modifiers[MAX_FOG_MODIFIERS];
 static uint32_t g_num_fog_modifiers;
+
+/* JASS fog modifiers outlive any local or bj_lastCreatedFogModifier variable
+ * that held them, until DestroyFogModifier or map shutdown frees them. */
+fogModifier_t *G_FogModifierCreate(uint32_t player, uint32_t state, bool use_shared_vision) {
+    FOR_LOOP(i, MAX_FOG_MODIFIERS) {
+        if (!g_fog_modifier_used[i]) {
+            fogModifier_t *mod = &g_fog_modifier_pool[i];
+            g_fog_modifier_used[i] = true;
+            *mod = (fogModifier_t){
+                .player = player,
+                .state = state,
+                .use_shared_vision = use_shared_vision,
+            };
+            return mod;
+        }
+    }
+    fprintf(stderr, "G_FogModifierCreate: pool full (%u modifiers)\n", (unsigned)MAX_FOG_MODIFIERS);
+    return NULL;
+}
+
+void G_FogModifierDestroy(fogModifier_t *mod) {
+    if (!mod) return;
+    G_FogModifierStop(mod);
+    if (mod >= g_fog_modifier_pool && mod < g_fog_modifier_pool + MAX_FOG_MODIFIERS) {
+        size_t const idx = (size_t)(mod - g_fog_modifier_pool);
+        memset(mod, 0, sizeof(*mod));
+        g_fog_modifier_used[idx] = false;
+    }
+}
 
 static void G_FowApplyModifierForPlayer(uint32_t player, fogModifier_t const *mod);
 
@@ -1460,6 +1491,8 @@ void G_FowShutdown(void) {
     g_fow_has_cliffs = false;
     g_fow_blocker_word_stride = 0;
     memset(&level.fow, 0, sizeof(level.fow));
+    memset(g_fog_modifier_pool, 0, sizeof(g_fog_modifier_pool));
+    memset(g_fog_modifier_used, 0, sizeof(g_fog_modifier_used));
     memset(g_fog_modifiers, 0, sizeof(g_fog_modifiers));
     g_num_fog_modifiers = 0;
     g_fow_blocker_hash = 0;
