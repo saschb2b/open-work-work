@@ -332,3 +332,21 @@ TEST(launcher, skin_load_edition_avoids_redundant_switch) {
     Cvar_Set("cl_launcher_skin_accent_v0", "");
     Cvar_Set("cl_launcher_skin_accent_v1", "");
 }
+
+/* HiDPI desktop scaling (e.g. 2880x1920 at 200% / Xft.dpi 192): scales the 720p base height by the desktop UI scale
+ * so fonts and controls match native desktop size instead of shrinking to half size, while clamping to 90% of area. */
+TEST(launcher, hidpi_desktop_scale_sizes_window_for_readability) {
+    static struct { size2_t area; float scale; bool fill; size2_t want; } const cases[] = {
+        { { 2880, 1856 }, 2.0f, false, { 2560, 1440 } }, /* 2880x1920 laptop at 200%: 1280x720 logical */
+        { { 3840, 2112 }, 2.0f, false, { 2560, 1440 } }, /* 4K at 200%: 1280x720 logical */
+        { { 2560, 1400 }, 1.5f, false, { 1920, 1080 } }, /* 1440p at 150%: 1280x720 logical */
+        { { 1920, 1040 }, 2.0f, false, { 1664, 936 } },  /* 1080p at 200%: clamped to 90% height */
+        { { 2880, 1856 }, 0.5f, false, { 1649, 928 } },  /* below 1.0 clamps to 1.0 */
+        { { 1280, 800 }, 2.0f, true, { 1280, 800 } },    /* Game Mode fills screen regardless */
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        size2_t const got = CL_LauncherWindowSizeScaled(cases[i].area, cases[i].scale, cases[i].fill);
+        T_EQ(got.width, cases[i].want.width);
+        T_EQ(got.height, cases[i].want.height);
+    }
+}

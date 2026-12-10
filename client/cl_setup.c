@@ -67,7 +67,7 @@ static float CL_FX(float fdf) { return look.ox + fdf; } /* x on the centred 0.8 
 
 static font_t *CL_SetupFont(cstring_t file, float fdf_size, uint32_t window_height) {
     /* A font size is half its height in window pixels (glyphs bake at 2 px per font unit). */
-    return re.LoadFont(file, (uint32_t)MAX(8.0f, fdf_size / 0.6f * window_height / 2));
+    return re.LoadFont(file, (uint32_t)MAX(8.0f, roundf(fdf_size / 0.6f * window_height / 2.0f)));
 }
 
 /* The window's measures for this frame, and fonts made for its height; false while it has no size. */

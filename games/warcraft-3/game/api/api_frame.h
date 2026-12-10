@@ -54,5 +54,17 @@ JASS_FRAME_STUB(BlzFrameSetValue, 0)
 JASS_FRAME_STUB(BlzFrameSetVisible, 0)
 JASS_FRAME_STUB(BlzFrameSetAlpha, 0)
 JASS_FRAME_STUB(BlzFrameSetTooltip, 0)
+JASS_FRAME_STUB(BlzEnableUIAutoPosition, 0)
+JASS_FRAME_STUB(BlzFrameGetParent, jass_pushnullhandle(j, "framehandle"))
+JASS_FRAME_STUB(BlzFrameSetModel, 0)
+JASS_FRAME_STUB(BlzFrameSetSpriteAnimate, 0)
+JASS_FRAME_STUB(BlzGetTriggerFrameEvent, jass_pushnullhandle(j, "frameeventtype"))
+JASS_FRAME_STUB(BlzGetTriggerPlayerKey, jass_pushnullhandle(j, "oskeytype"))
+JASS_FRAME_STUB(BlzGetTriggerPlayerMetaKey, jass_pushinteger(j, 0))
+JASS_FRAME_STUB(BlzGetTriggerPlayerIsKeyDown, jass_pushboolean(j, false))
+JASS_FRAME_STUB(BlzGetTriggerPlayerMouseButton, jass_pushnullhandle(j, "mousebuttontype"))
+/* Non-zero 16:9 fallback dimensions so aspect-ratio math (width / height) never divides by zero. */
+JASS_FRAME_STUB(BlzGetLocalClientWidth, jass_pushinteger(j, 1920))
+JASS_FRAME_STUB(BlzGetLocalClientHeight, jass_pushinteger(j, 1080))
 
 #endif
