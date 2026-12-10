@@ -324,7 +324,10 @@ static bool jass_valuehandle(cstring_t type) {
         "dialogevent", "unitevent", "limitop", "unittype", "gamespeed", "placement", "startlocprio",
         "gamedifficulty", "aidifficulty", "gametype", "mapflag", "mapvisibility", "mapsetting", "mapdensity", "mapcontrol",
         "playercolor", "playerslotstate", "volumegroup", "camerafield", "blendmode", "raritycontrol",
-        "texmapflags", "fogstate", "effecttype", "itemtype", "version"
+        "texmapflags", "fogstate", "effecttype", "itemtype", "version",
+        "attacktype", "damagetype", "weapontype", "soundtype", "pathingtype",
+        "mousebuttontype", "playerscore", "oskeytype", "frameeventtype",
+        "framepointtype", "originframetype", "textaligntype"
     };
     FOR_LOOP(i, sizeof(value_handles) / sizeof(value_handles[0])) if (!strcmp(type, value_handles[i])) return true;
     return false;
