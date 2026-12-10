@@ -82,7 +82,8 @@ the same commands as tools and returns pictures inline.
 ## Rules by path
 
 The rules for each part of the tree are files in `.claude/rules/`. Claude Code loads a file by itself when it opens
-a path the file's `paths:` name; any other agent reads the file before changing those paths.
+a path the file's `paths:` name, Antigravity loads the same file through its glob wrapper in `.agents/rules/` (and
+skills through `.agents/skills.json`), and any other agent reads the file before changing those paths.
 [c-style](.claude/rules/c-style.md) holds for every `.c` and `.h`.
 
 | Path | What lives there | Rules | Doc |
@@ -109,7 +110,8 @@ a path the file's `paths:` name; any other agent reads the file before changing 
 | `docs/` | The knowledge base | [docs](.claude/rules/docs.md) | [docs/reading-map.md](docs/reading-map.md) |
 
 A new top-level directory or subsystem gets a row here and a doc; a new set of rules for one part of the tree gets
-a file in `.claude/rules/` with its `paths:` and a link in this table.
+a file in `.claude/rules/` with its `paths:`, a matching `.agents/rules/` wrapper (`make lint` checks sync), and a
+link in this table.
 
 ## The knowledge base
 
@@ -180,13 +182,11 @@ forward, never silence a warning with a flag.
 - **Each pull request** adds its entry as its own file, `changelog.d/<topic>.md`
   ([changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
   into `CHANGELOG.md`: one shared file put every open pull request into conflict at every merge.
-- **Description** is short and shows the change ([docs/pull-requests.md](docs/pull-requests.md) has the template):
-  a line or two on what a player sees change, with `Fixes #N` once per issue; **See it**, a Before | After table of
-  whole frames from the same scripted run (a Retail 1.29.2 column when matching retail is the point, a GIF for
-  motion), the pictures on the orphan branch `pr-media` under `pr-N/` and embedded by raw URL pinned to its commit;
-  a ticked **Checked** list; one line of **Network and saves**; follow-ups if any. The mechanism (root cause, design,
-  file by file) stays in the commits and docs. Describe the problem and the behavior now; don't justify a change by
-  comparison with other engines.
+- **Description** follows the `pr-description` skill ([docs/pull-requests.md](docs/pull-requests.md); checked with
+  `.claude/skills/pr-description/scripts/check_pr_description.py`): a 1–2 sentence upfront TL;DR (<= 50 words) with
+  `Fixes #N` repeated per issue; scannable `## What changed` bullets; `## Proof` (Before | After | Retail 1.29.2
+  whole-frame shots on `pr-media` pinned by SHA, GIF for motion, or a Before | After | Delta perf table); `## Checked`
+  list; `**Network and saves:**`; <= 300 prose words total. The mechanism stays in the commits and docs.
 - **`dev` moving is not an event.** An open pull request is not brought up to date, re-tested or re-reviewed
   because something else merged, and nobody tells working agents that `dev` moved. A branch meets current `dev`
   once, when it merges.

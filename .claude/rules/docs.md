@@ -24,8 +24,9 @@ the recommended shape and the completion checklist.
 - Follow [docs/documentation-guide.md](../../docs/documentation-guide.md) for what to capture, where to put it, and the completion checklist.
 - **Docs move with code; plans do not survive.** Fold durable plan content (target model, constraints) into the subsystem doc, delete the plan file, fix its links, and grep for other references. Update coverage docs to list only what the subsystem doc still calls remaining, and check adjacent docs (construction, race mechanics, save/load, JASS) for stale statements.
 - **AGENTS.md is loaded into every session of every agent**, so `make lint` holds its size down. A rule for one
-  part of the tree goes into the file in `.claude/rules/` whose `paths:` cover it (loaded only when a matching file
-  is opened); a workflow or a reference goes into a doc. AGENTS.md gets one line that points there.
+  part of the tree goes into the file in `.claude/rules/` whose `paths:` cover it (loaded by Claude Code and, via its
+  `.agents/rules/` wrapper, by Antigravity when a matching file is opened); a workflow or a reference goes into a doc.
+  AGENTS.md gets one line that points there.
 - **A growing page gets split before it is slow to read.** Past about 40 KB, turn the page into a short index and
   move each section to a page of its own in a folder beside it; a new feature then adds a page, not a section to a
   file every other pull request also edits.

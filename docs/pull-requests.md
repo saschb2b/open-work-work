@@ -1,15 +1,28 @@
 # Pull request descriptions
 
-A pull request's description lets a reader grasp the change and its value in a minute, mostly from the pictures. It
-is short. The mechanism (root cause, design, file by file) belongs in the commits and the docs; the description links
-the doc section instead of retelling it.
+A pull request's description lets a human reader grasp the problem, the change and its proof in under a minute. Follow
+the `pr-description` skill ([.claude/skills/pr-description/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/pr-description/SKILL.md))
+and check drafts with `python3 .claude/skills/pr-description/scripts/check_pr_description.py --title "<title>" <draft.md>`.
+The mechanism (root cause, design, file by file) belongs in the commits and `docs/`; link the doc section instead of
+retelling it.
+
+**Word budget (prose only, excluding URLs, images and code blocks):** 10–50 words for the upfront TL;DR before the
+first `##` heading; 80–220 words target total (300-word hard cap); keep paragraphs under 60 words.
 
 ## Template
 
 ```markdown
-<One or two plain lines: what a player sees change, before and now.> Fixes #41, fixes #42.
+<1-2 plain sentences: what was broken or missing, and what a player/user sees now.> Fixes #41, fixes #42.
 
-**See it**: <the run: map or screen, edition, resolution, frame>.
+## What changed
+
+- **<Player- or user-facing change>:** <one crisp line; link to `docs/...` for detail>.
+- **<Second logical change>:** <one crisp line>.
+
+## Proof
+
+<!-- Visual change (whole frames on pr-media): -->
+<map or screen>, <ROC/TFT>, <resolution>, frame <N>:
 
 | Before | After | Retail 1.29.2 |
 | --- | --- | --- |
@@ -17,23 +30,31 @@ the doc section instead of retelling it.
 
 <One line on what to look at, if it is not obvious.>
 
-**Checked**
+<!-- Performance optimization (measured Before / After / Delta table): -->
+| Metric | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| Frame time (p95) | 18.4 ms | 11.2 ms | -39% |
+
+## Checked
+
 - [x] `<reproducer test>` failed before the fix, passes now
 - [x] `make test-<suite>`: N/N
-- [x] The shots above, ROC and TFT
-- [x] CI
+- [x] `make lint`
+- [x] The shots or benchmarks above, ROC and TFT
 
 **Network and saves:** <unchanged | what changed, the version bumped>.
-
 **Follow-ups:** <if any>.
 ```
 
 - **Title:** the change in a player's words, under 80 characters.
 - **Closing issues:** GitHub closes only a number that follows its own keyword: `Fixes #41, fixes #42`. "Fixes #41
   and #42" closes #41 alone.
-- **One idea per row:** each picture row shows one change. Several changes get several rows, each with its caption.
-- **Nothing visible changed** (a tool, a refactor, a test): skip **See it** and say in the first lines what it makes
-  possible.
+- **One idea per row:** each picture row or bullet shows one change. Several changes get several rows, each with its
+  short caption.
+- **Proof by change type:** visual/UI/gameplay changes get whole-frame Before | After (| Retail 1.29.2) shots on
+  `pr-media`; performance/memory work gets a measured Before | After | Delta table with the exact run command; backend
+  or tool changes get a compact Before/After behavior table or command snippet. Only trivial doc/chore PRs omit
+  `## Proof` (`--no-proof`).
 - **Changelog:** a change a player sees adds one new file, `changelog.d/<topic>.md`, holding its entry (a bold lead
   sentence, then a line or two; the folder's `README.md` has the format). Never edit `CHANGELOG.md`: a list every
   pull request appends to conflicts with every other open pull request, and a file of one's own never does.

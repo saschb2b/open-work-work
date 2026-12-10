@@ -6,8 +6,9 @@ paths:
 
 # C code: style and structure
 
-For every C source and header in the repository. Claude Code loads this file by itself when it opens one; any other
-agent reads it before changing C. The other rule files are listed in [AGENTS.md](../../AGENTS.md#rules-by-path).
+For every C source and header in the repository. Claude Code and Antigravity (via `.agents/rules/c-style.md`) load this
+file by themselves when opening one; any other agent reads it before changing C. The other rule files are listed in
+[AGENTS.md](../../AGENTS.md#rules-by-path).
 
 ## Style
 
