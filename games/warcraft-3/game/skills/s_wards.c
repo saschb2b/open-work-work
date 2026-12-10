@@ -509,6 +509,9 @@ bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player) {
 		    status->data <= MAX_PLAYERS &&
 		    (!status->timestamp || G_Time() < status->timestamp) &&
 		    G_FowPlayersShareVision(player, status->data - 1)) return true;
+		/* Retail Entangling Roots (BEer) reveals rooted invisible units. */
+		if (status->level && status->code == MAKEFOURCC('B', 'E', 'e', 'r') &&
+		    (!status->timestamp || G_Time() < status->timestamp)) return true;
 	}
 
 	/* Far Sight owns an independent timed thinker after the caster is gone. */

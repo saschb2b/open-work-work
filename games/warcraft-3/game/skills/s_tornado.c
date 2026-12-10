@@ -79,7 +79,7 @@ static void tornado_damage_buildings(edict_t *tornado) {
         if (dist > outer || !S_SpellAllowsAreaTarget(ability.alias, tornado, target)) continue;
         dps = inner > 0.0f && dist <= inner ? inner_dps :
               medium > 0.0f && dist <= medium ? medium_dps : outer_dps;
-        if (dps > 0.0f) S_SpellDamage(target, tornado, (int)(dps + 0.5f));
+        if (dps > 0.0f) S_SpellDamageUltimate(target, tornado, (int)(dps + 0.5f), false);
     }
 }
 

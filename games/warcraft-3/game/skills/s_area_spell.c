@@ -63,7 +63,7 @@ void carrion_wave_think(edict_t *wave);
 static bool blizzard_hits(edict_t *ent, edict_t *target) {
     edict_t *caster = ent->owner;
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-           S_SpellAllowsTarget(ent->class_id, caster, target) &&
+           S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
            (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR || G_UnitIsStructure(target)) &&
            Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision;
 }
@@ -162,7 +162,8 @@ static bool shockwave_hits(edict_t *target, shockwaveContext_t const *ctx) {
     offset = Vector2_sub(&target->s.origin2, &ctx->caster->s.origin2);
     along = Vector2_dot(&offset, &ctx->direction);
     across = offset.x * ctx->direction.y - offset.y * ctx->direction.x;
-    return along >= 0.0f && along <= ctx->length && fabsf(across) <= ctx->width;
+    return along >= 0.0f && along <= ctx->length &&
+           fabsf(across) <= ctx->width + MAX(0.0f, target->collision);
 }
 
 /* Return the distance along *this frame's finite sweep*. A target outside
@@ -176,7 +177,8 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
 
     if (!S_SpellIsAliveTarget(target) || target == caster ||
         !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
-        !S_SpellIsEnemy(caster, target) || G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
+        !S_SpellIsEnemy(caster, target) || G_UnitIsMechanical(target) ||
+        G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         (!visited_cached && carrion_wave_visited(wave, target))) return false;
 
     offset = Vector2_sub(&target->s.origin2, start);
@@ -640,7 +642,11 @@ void starfall_think(edict_t *ent) {
                   (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR ||
                    G_UnitIsStructure(target)) &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
-        S_SpellDamage(target, caster, ent->damage);
+        float const building_scale = S_SpellData(ent->class_id, level, 3);
+        uint32_t const dmg = G_UnitIsStructure(target) && building_scale > 0.0f
+            ? (uint32_t)MAX(1.0f, (float)ent->damage * building_scale)
+            : ent->damage;
+        S_SpellDamage(target, caster, dmg);
         if (target_art_code && strlen(target_art_code) >= 4)
             G_SpawnAbilityEffectTarget(FS_SLKKey(target_art_code), WC3_EFFECT_TARGET, 0,
                                        target, "origin", true);
@@ -696,8 +702,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
  * selected point. */
 BZ_SIMPLE_SPELL_PROC(AbilityCarrionSwarm) {
     uint32_t level = S_SpellLevel(caster, spell->code);
+    vec2_t const target_point = st.type == SPELL_TARGET_UNIT && st.entity
+        ? st.entity->s.origin2 : st.point;
 
-    carrion_swarm_spawn_missile(caster, spell->code, level, &st.point);
+    carrion_swarm_spawn_missile(caster, spell->code, level, &target_point);
 }
 
 /* Name=Shockwave
@@ -708,8 +716,11 @@ BZ_SIMPLE_SPELL_PROC(AbilityCarrionSwarm) {
 void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code), ntargets = 0;
     shockwaveContext_t ctx = { .caster = caster, .code = spell->code };
-    vec2_t offset = Vector2_sub(&st.point, &caster->s.origin2);
-    float distance = Vector2_distance(&caster->s.origin2, &st.point);
+    vec2_t const target_point = st.type == SPELL_TARGET_UNIT && st.entity
+        ? st.entity->s.origin2 : st.point;
+    vec2_t offset = Vector2_sub(&target_point, &caster->s.origin2);
+    float distance = Vector2_distance(&caster->s.origin2, &target_point);
+    float travel = S_SpellData(spell->code, level, 3);
     float damage = MAX(1.0f, S_SpellData(spell->code, level, 1));
     float maxtotal = S_SpellData(spell->code, level, 2);
     uint32_t base_code = G_AbilityCode(spell->code);
@@ -718,7 +729,9 @@ void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *
 
     if (distance <= 0.0f) return;
     ctx.direction = Vector2_scale(&offset, 1.0f / distance);
-    ctx.length = MIN(distance, S_SpellData(spell->code, level, 3));
+    /* Retail Shockwave always travels its full authored DataC distance along
+     * the cast direction even when clicked closer to the Tauren Chieftain. */
+    ctx.length = travel > 0.0f ? travel : distance;
     ctx.width = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     shockwave_spawn_missile(caster, spell->code, &ctx.direction, ctx.length, speed);
     FILTER_EDICTS(target, shockwave_hits(target, &ctx)) ntargets++;
@@ -843,10 +856,11 @@ void death_and_decay_think(edict_t *ent) {
      * target list names no side: allies and neutrals too, the caster spared as
      * by Blizzard. Only enemies were hit before. */
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-                  S_SpellAllowsTarget(ent->class_id, caster, target) &&
+                  S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
         float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
-        S_SpellDamage(target, caster, (uint32_t)MAX(1.0f, target->health.max_value * ent->wait * scale));
+        S_SpellDamageUltimate(target, caster,
+                              (int)MAX(1.0f, target->health.max_value * ent->wait * scale), true);
     }
     FILTER_EDICTS(target, death_and_decay_hits_tree(target, &ent->s.origin2, ent->collision))
         G_DestructableApplyDamage(target, caster, MAX(1.0f, target->health.max_value * ent->wait));
@@ -894,7 +908,8 @@ static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilit
 #endif
 
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsEnemy(caster, target) &&
+                  S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                  !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius) {
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && buff && strlen(buff) >= 4 && duration > 0.0f)
             S_SpellApplyTimedStatusFromAbility(target, spell->code, level, buff,
@@ -931,7 +946,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
         if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target)) {
             if (buff && strlen(buff) >= 4) {
                 heroabilitystatus_t *status = S_SpellApplyTimedStatus(
-                    target, buff, rank, S_SpellHeroDuration(spell->code, rank, target));
+                    target, buff, rank, S_SpellResistantDuration(spell->code, rank, target));
                 if (status) unit_status_enabletargetart(target, status, "origin");
             }
         }
@@ -958,6 +973,7 @@ void tranquility_think(edict_t *ent) {
     if (ent->freetime && now < ent->freetime) return;
     FILTER_EDICTS(target, target->inuse && S_SpellIsAliveTarget(target) &&
                   S_SpellIsFriend(caster, target) &&
+                  !G_UnitIsStructure(target) && target->targtype != TARG_WARD &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
         edict_t *effect;
         S_SpellHeal(target, ent->damage);
@@ -980,7 +996,19 @@ BZ_SIMPLE_SPELL_PROC(AbilityTranquility) {
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     thinker->velocity = MAX(0.1f, S_SpellData(spell->code, level, 2));
-    thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, S_SpellDuration(spell->code, level, true)) * 1000.0f);
+    {
+        float const dur = S_SpellDuration(spell->code, level, false);
+        float const invuln = S_SpellData(spell->code, level, 4);
+        thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, dur > 0.0f ? dur : S_SpellDuration(spell->code, level, true)) * 1000.0f);
+        /* Retail Tranquility grants initial invulnerability (DataD = 3.0s) on cast. */
+        if (invuln > 0.0f) {
+            heroabilitystatus_t *status = S_SpellApplyTimedStatus(caster, "BEtq", level, invuln);
+            if (status) {
+                status->state_mask |= WC3_STATUS_STATE_INVULNERABLE;
+                status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
+            }
+        }
+    }
     S_SpellBeginAreaPresentation(thinker, spell->code, level, &thinker->s.origin2);
     thinker->think = tranquility_think;
     tranquility_think(thinker);
@@ -998,7 +1026,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityStarfall) {
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     thinker->velocity = MAX(1.0f, S_SpellData(spell->code, level, 2));
-    thinker->spawn_time = G_Time() + (uint32_t)(MAX(1.0f, S_SpellDuration(spell->code, level, true)) * 1000.0f);
+    {
+        float const dur = S_SpellDuration(spell->code, level, false);
+        thinker->spawn_time = G_Time() + (uint32_t)(MAX(1.0f, dur > 0.0f ? dur : S_SpellDuration(spell->code, level, true)) * 1000.0f);
+    }
     S_SpellBeginAreaPresentation(thinker, spell->code, level, &thinker->s.origin2);
     thinker->think = starfall_think;
     starfall_think(thinker);

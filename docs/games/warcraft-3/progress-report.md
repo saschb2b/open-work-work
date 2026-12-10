@@ -65,16 +65,11 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 - Spells take effect as soon as the caster is in range. The cast point and backswing in the unit data are read but
   not used, and the caster does not turn to its target first, so a spell has no wind-up and the caster can act again
   at once. Attacks do use their timing.
-- After Storm Bolt, Thunder Bolt or Firebolt the hero stays in its cast pose until it gets its next order
-  ([after the cast](ai-spell-casting.md#after-the-cast)).
-- Bladestorm ends when the Blademaster moves; in the original he runs while he spins
-  ([left out](ai-spell-casting.md#left-out)).
-- Shockwave hurts everything in its path the moment it is cast and stops at the point you clicked instead of running
-  its full length. Thunder Clap also hits flying units
+- Shockwave hurts everything in its path the moment it is cast instead of travelling with its missile
   ([area spells](ai-spell-casting.md#an-area-of-enemies-ai_cast_enemy_area)).
 - Attack Ground never misses, not even up a cliff ([missed area attacks](attack-damage.md#missed-area-attacks)).
-- The only floating combat text is "miss", and it stays where the attacker stood. Critical Strike, Bash, Shadow
-  Strike and Mana Burn show no number ([miss text](attack-damage.md#miss-text)).
+- Floating combat text for "miss", Critical Strike, Shadow Strike and Mana Burn stays at the spot it spawned instead
+  of drifting upward; Bash shows no bonus-damage number ([miss text](attack-damage.md#miss-text)).
 - When one of your units is hit, your idle units nearby come to help, idle workers included, but your allies' units
   do not; the original's rule for both is not established
   ([call for help](guard-position.md#call-for-help-between-a-players-units)).
@@ -83,10 +78,6 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 ### Abilities and items
 
-- Mirror Image: the real hero always stays in the middle instead of taking a random place among its images
-  ([illusions](illusions.md#not-modelled)).
-- Strength, Agility and Intelligence set by a map script (`SetHeroStr` and its siblings) or added by the Tinker's
-  Robo-Goblin form are lost at the hero's next level-up. Tomes keep theirs.
 - Shop Sharing does nothing: allies cannot buy from your Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of
   Wonders.
 - Ghost (Visible) does nothing. Ghost works.
@@ -95,7 +86,7 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 - On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options.
 - Monster Lure draws the creeps around it once, when it wakes, and leaves sleeping creeps where they are
   ([Monster Lure](neutral-creep-guard.md#monster-lure)).
-- The Tornado's Slow Aura and the creeps' Slam slow nobody
+- The creeps' Slam slows nobody
   ([movement speed](unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)).
 - Abolish Magic leaves buffs whose side the data does not give, such as Berserk and Banish
   ([buff sides](dispel-magic.md#buff-sides)).

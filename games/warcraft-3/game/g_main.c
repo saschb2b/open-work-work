@@ -905,6 +905,7 @@ static void InitConstants(void) {
         { ATK_NORMAL, "DamageBonusNormal" },
         { ATK_PIERCE, "DamageBonusPierce" },
         { ATK_SIEGE,  "DamageBonusSiege"  },
+        { ATK_SPELLS, "DamageBonusSpells" },
         { ATK_CHAOS,  "DamageBonusChaos"  },
         { ATK_MAGIC,  "DamageBonusMagic"  },
         { ATK_HERO,   "DamageBonusHero"   },
@@ -952,12 +953,6 @@ static void InitConstants(void) {
         uint32_t const row = damage_rows[i].type;
         InitMiscList(damage_rows[i].key, game.constants.damageBonus[row], 8);
     }
-    /* Warsmash falls SPELLS back to the active Magic row when a dedicated
-     * DamageBonusSpells field is absent. */
-    if (!InitMiscList("DamageBonusSpells", game.constants.damageBonus[ATK_SPELLS], 8)) {
-        memcpy(game.constants.damageBonus[ATK_SPELLS], game.constants.damageBonus[ATK_MAGIC],
-               sizeof(game.constants.damageBonus[ATK_SPELLS]));
-    }
     memcpy(game.constants.etherealDamageBonus, g_stock_ethereal_bonus, sizeof(g_stock_ethereal_bonus));
     FOR_LOOP(i, eth_count) ethereal[i] = g_stock_ethereal_bonus[eth_cols[i]];
     InitMiscList("EtherealDamageBonus", ethereal, eth_count);
@@ -973,7 +968,10 @@ static void InitConstants(void) {
     InitMiscValueDefault("AgiDefenseBase", &game.constants.agiDefenseBase, -2.0f);
     InitMiscValueDefault("StrHitPointBonus", &game.constants.strHitPointBonus, 25.0f);
     InitMiscValueDefault("IntManaBonus", &game.constants.intManaBonus, 15.0f);
+    InitMiscValueDefault("StrRegenBonus", &game.constants.strRegenBonus, 0.05f);
+    InitMiscValueDefault("IntRegenBonus", &game.constants.intRegenBonus, 0.05f);
     InitMiscValueDefault("AgiAttackSpeedBonus", &game.constants.agiAttackSpeedBonus, 0.02f);
+    InitMiscValueDefault("AgiMoveBonus", &game.constants.agiMoveBonus, 0.0f);
     InitMiscValueDefault("DefendDeflection", &defend_deflection, 1.0f);
     game.constants.defendDeflection = defend_deflection != 0.0f;
     game.constants.combatConstantsLoaded = true;

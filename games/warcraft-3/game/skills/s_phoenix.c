@@ -147,8 +147,10 @@ static void phoenix_fire_impact(edict_t *missile) {
 static bool phoenix_fire_shoot(edict_t *ent, uint32_t alias, uint32_t level, uint32_t *next_ms) {
     abilityLevel_t const *row = G_AbilityLevel(alias, level);
     uint32_t const now = G_Time();
-    edict_t *best = NULL, *missile;
-    float best_dist = 0.0f;
+    edict_t *best = NULL, *best_unburned = NULL, *missile;
+    float best_dist = 0.0f, best_unburned_dist = 0.0f;
+    cstring_t const buff = S_SpellBuffId(alias, level);
+    uint32_t const burn_code = buff && strlen(buff) >= 4 ? FS_SLKKey(buff) : MAKEFOURCC('B','p','x','f');
     if (!row || row->area <= 0.0f) return false;
     if (*next_ms && (int32_t)(now - *next_ms) < 0) return true;
     FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(ent, target)) {
@@ -157,8 +159,14 @@ static bool phoenix_fire_shoot(edict_t *ent, uint32_t alias, uint32_t level, uin
         if (fabsf(dx) > row->area || fabsf(dy) > row->area) continue;
         dist = dx * dx + dy * dy;
         if (dist > row->area * row->area || !S_SpellAllowsTarget(alias, ent, target)) continue;
+        if (!unit_findstatussource(target, burn_code, ent) &&
+            (!best_unburned || dist < best_unburned_dist)) {
+            best_unburned = target;
+            best_unburned_dist = dist;
+        }
         if (!best || dist < best_dist) { best = target; best_dist = dist; }
     }
+    if (best_unburned) best = best_unburned;
     if (!best) return true;
     *next_ms = now + (uint32_t)(MAX(0.05f, row->cool) * 1000.0f);
     /* Apxf has a separate feather missile rather than consuming the Phoenix's

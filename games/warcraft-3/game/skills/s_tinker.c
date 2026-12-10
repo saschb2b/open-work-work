@@ -68,27 +68,27 @@ float S_TinkerRoboArmor(edict_t const *unit) {
         tinker_form_stat(S_TinkerEngineeringRank(unit), 6) : 0.0f;
 }
 
+int32_t S_TinkerRoboStrBonus(edict_t const *unit) {
+    return unit && unit->class_id == TINKER_ROBOT ?
+        (int32_t)tinker_form_stat(S_TinkerEngineeringRank(unit), 5) : 0;
+}
+
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target) {
     uint32_t code;
     if (!attacker || !target || attacker->class_id != TINKER_ROBOT ||
-        !G_UnitIsStructure(target) || !G_UnitAbilityLevel(attacker, TINKER_DEMOLISH)) return 1.0f;
+        !G_UnitIsStructure(target) || S_SpellIsFriend((edict_t *)attacker, (edict_t *)target) ||
+        !G_UnitAbilityLevel(attacker, TINKER_DEMOLISH)) return 1.0f;
     code = S_TinkerVariant(attacker, TINKER_DEMOLISH);
     return MAX(1.0f, S_SpellData(code, 1, 2));
 }
 
-/* Ranks live in hero.ranks and survive save/load and morphing unchanged. Do
- * not append per-rank bonuses to temporary ledgers: rebuilding Hero stats
- * from current ability data prevents duplicate stacking after level changes. */
+/* Ranks live in hero.ranks and survive save/load and morphing unchanged. Rebuilding
+ * Hero stats via G_HeroApplyLevel keeps Robo-Goblin's STR bonus synced across
+ * Engineering Upgrade ranks and level-ups without mutating raw hero.str. */
 void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank) {
     uint32_t const rank = S_TinkerEngineeringRank(unit);
     if (!unit || !unit->unit_state || rank == previous_rank) return;
-    if (unit->class_id == TINKER_ROBOT) {
-        float const before = tinker_form_stat(previous_rank, 5);
-        float const after = tinker_form_stat(rank, 5);
-        unit->unit_state->hero.str = (uint32_t)MAX(0.0f,
-            (float)unit->unit_state->hero.str + after - before);
-    }
-    G_RecomputeHeroStats(unit);
+    G_HeroApplyLevel(unit, unit->unit_state->hero.level);
     G_InvalidateUnitInfoPanel(unit);
     G_InvalidateUnitShortcutsForUnit(unit);
     { gameClient_t *owner = G_GetPlayerClientByNumber(unit->s.player);
@@ -107,44 +107,59 @@ static umove_t tinker_normal_morph = {
     "morph alternate", NULL, tinker_robo_morph_finished, CAbilityRoboGoblin
 };
 
+static bool tinker_robo_toggle(edict_t *ent) {
+    uint32_t const target = ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL;
+    bool const entering = target == TINKER_ROBOT;
+    if (!G_TransformUnitType(ent, target)) return false;
+    G_HeroApplyLevel(ent, ent->unit_state->hero.level);
+    ent->goalentity = NULL;
+    if (ent->orders) ent->orders->resource_goal = NULL;
+    move_reset_progress(ent);
+    /* The forward Morph clip is untagged; reverse Morph Alternate uses
+     * the alternate tag. Keep the selected transition clip when switching
+     * to the destination form's normal idle property. */
+    G_AddUnitAnimationProperties(ent, "alternate", !entering);
+    unit_setmove(ent, entering ? &tinker_robo_morph : &tinker_normal_morph);
+    { animation_t const *animation = ent->animation;
+      G_AddUnitAnimationProperties(ent, "alternate", entering);
+      if (animation) {
+          ent->animation = animation;
+          ent->s.frame = animation->interval[0];
+      } else tinker_robo_morph_finished(ent);
+    }
+    G_PlayAbilityEffectSound(TINKER_ROBO_FORM, &ent->s.origin2);
+    return true;
+}
+
 BZ_ABILITY_PROC(CAbilityRoboGoblin) {
     switch (msg) {
+    case A_COMMAND:
+        if (ent && ent->class_id == TINKER_ROBOT) {
+            /* Reverting from Robo-Goblin costs 0 mana and is never blocked by cooldown (retail 1.29.2). */
+            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsCycloned(ent) ||
+                S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
+            return tinker_robo_toggle(ent);
+        }
+        return CAbilitySimpleSpell(ent, msg, call);
     case A_ORDER:
         if (!ent || !call || !call->order) return false;
-        if (!strcmp(call->order, "robogoblin") && ent->class_id != TINKER_NORMAL) return false;
-        if (!strcmp(call->order, "unrobogoblin") && ent->class_id != TINKER_ROBOT) return false;
-        if (strcmp(call->order, "robogoblin") && strcmp(call->order, "unrobogoblin")) return false;
-        return S_CastNoTargetSpell(ent, TINKER_ROBO_FORM);
+        if (!strcmp(call->order, "robogoblin")) {
+            if (ent->class_id != TINKER_NORMAL) return false;
+            return S_CastNoTargetSpell(ent, TINKER_ROBO_FORM);
+        }
+        if (!strcmp(call->order, "unrobogoblin")) {
+            if (ent->class_id != TINKER_ROBOT) return false;
+            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsCycloned(ent) ||
+                S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
+            return tinker_robo_toggle(ent);
+        }
+        return false;
     case A_TOGGLE_ON: return ent && ent->class_id == TINKER_ROBOT;
     case A_VALIDATE:
         return ent && (ent->class_id == TINKER_NORMAL || ent->class_id == TINKER_ROBOT) &&
             G_UnitUI(ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL)->modelFile != NULL;
-    case A_EXECUTE: {
-        uint32_t const target = ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL;
-        bool const entering = target == TINKER_ROBOT;
-        float const str = tinker_form_stat(S_TinkerEngineeringRank(ent), 5);
-        if (!G_TransformUnitType(ent, target)) return false;
-        ent->unit_state->hero.str = (uint32_t)MAX(0.0f,
-            (float)ent->unit_state->hero.str + (entering ? str : -str));
-        G_RecomputeHeroStats(ent);
-        ent->goalentity = NULL;
-        if (ent->orders) ent->orders->resource_goal = NULL;
-        move_reset_progress(ent);
-        /* The forward Morph clip is untagged; reverse Morph Alternate uses
-         * the alternate tag. Keep the selected transition clip when switching
-         * to the destination form's normal idle property. */
-        G_AddUnitAnimationProperties(ent, "alternate", !entering);
-        unit_setmove(ent, entering ? &tinker_robo_morph : &tinker_normal_morph);
-        { animation_t const *animation = ent->animation;
-          G_AddUnitAnimationProperties(ent, "alternate", entering);
-          if (animation) {
-              ent->animation = animation;
-              ent->s.frame = animation->interval[0];
-          } else tinker_robo_morph_finished(ent);
-        }
-        G_PlayAbilityEffectSound(TINKER_ROBO_FORM, &ent->s.origin2);
-        return true;
-    }
+    case A_EXECUTE:
+        return tinker_robo_toggle(ent);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
@@ -245,12 +260,12 @@ void tinker_rockets_think(edict_t *pulse) {
                   S_SpellDamage(target, caster, (int)hit);
                   budget -= hit;
               }
-              if (!M_IsDead(target) && G_UnitTargetType(target) != TARG_AIR) {
+              if (!M_IsDead(target) && !G_UnitIsStructure(target)) {
                   cstring_t buff = S_SpellBuffId(code, level);
                   if (!buff || strlen(buff) < 4) buff = "BNcs";
                   unit_applystatus(target, &(status_application_t){
                       .buff = buff, .level = level,
-                      .duration = S_SpellHeroDuration(code, level, target),
+                      .duration = S_SpellResistantDuration(code, level, target),
                       .source_ability = code, .state_mask = WC3_STATUS_STATE_STUNNED
                   });
               }
@@ -286,7 +301,7 @@ static void tinker_rockets_execute(edict_t *caster, spellTarget_t target, abilit
                                   CM_GetHeightAtPoint(target.point.x, target.point.y) };
     thinker->resources = MIN(pulses, 1024u);
     thinker->damage = rank;
-    thinker->collision = S_SpellNumber(code, ABILITY_NUMBER_AREA, 1);
+    thinker->collision = S_SpellNumber(code, ABILITY_NUMBER_AREA, rank);
     thinker->wait = MAX(1.0f, interval * 1000.0f);
     thinker->freetime = G_Time() + (uint32_t)thinker->wait;
     thinker->variation = (uint32_t)(caster->s.number * 2654435761u) ^ G_Time();

@@ -544,6 +544,8 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_FOOD_WAIT_NOTIFIED, false);
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_TOKEN, false);
     unit->s.renderfx &= ~RF_HIDDEN;
+    /* Freshly trained Heroes spawn with full mana (retail 1.29.2); mana0=100 applies only to Altar revival. */
+    if (G_UnitIsHero(unit) && unit->mana.max_value > 0.0f) unit->mana.value = unit->mana.max_value;
     /* Food Used was already reserved on this queue entity. Completion only
      * activates Food Made; it must not charge Food Used a second time. */
     G_SetUnitFoodMade(unit, unit->data.UnitBalance->foodMade);

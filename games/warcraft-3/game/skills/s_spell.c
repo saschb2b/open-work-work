@@ -562,11 +562,16 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
           abilityitem_t item = S_AbilityItem(code);
           ability = item.ability;
       }
-      /* Taunt changes the target's attack order rather than applying a
-       * hostile magical effect. Spell immunity alone does not make a unit
-       * ineligible for its authored enemy target mask. */
+      /* Non-magical abilities (Devour, Taunt, Cleaving Attack) and Level 6 Hero Ultimates
+       * bypass Magic Immunity (retail 1.29.2 MagicImmunesResistUltimates=0). */
       if ((!ability || (ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
-                        ability->proc != CAbilityCleavingAttack)) &&
+                        ability->proc != CAbilityCleavingAttack &&
+                        ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
+                        ability->proc != CAbilityEarthquake && ability->proc != CAbilityLocustSwarm &&
+                        ability->proc != CAbilityMassTeleport && ability->proc != CAbilityWhirlwind &&
+                        ability->proc != CAbilityDreadLordInferno && ability->proc != CAbilityInferno &&
+                        ability->proc != CAbilityTornado && ability->proc != CAbilityTornadoSpin &&
+                        ability->proc != CAbilityTornadoDamage)) &&
           S_UnitSpellImmune(target)) return false; }
     ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
@@ -599,8 +604,8 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
         return false;
     }
     /* organic/mechanical are targtype tokens, not air/ground; TFT Cyclone authors organic. */
-    if (strstr(targets, "organic") && target->targtype == TARG_MECHANICAL) return false;
-    if (strstr(targets, "mechanical") && target->targtype != TARG_MECHANICAL) return false;
+    if (strstr(targets, "organic") && G_UnitIsMechanical(target)) return false;
+    if (strstr(targets, "mechanical") && !G_UnitIsMechanical(target)) return false;
     /* `self` is a side of its own. It was read nowhere, so a list naming it and no other side (Frenzy's
      * `air,ground,self`) fell through to "no side named" and reached every unit instead of the caster alone. */
     if (S_SpellTargetHasToken(targets, "self", NULL)) {
@@ -644,8 +649,8 @@ static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *
         !(strstr(targets, "air") && G_UnitTargetType(target) == TARG_AIR) &&
         !(strstr(targets, "ground") && G_UnitTargetType(target) == TARG_GROUND) &&
         !(strstr(targets, "structure") && structure)) return false;
-    if (strstr(targets, "organic") && target->targtype == TARG_MECHANICAL) return false;
-    if (strstr(targets, "mechanical") && target->targtype != TARG_MECHANICAL) return false;
+    if (strstr(targets, "organic") && G_UnitIsMechanical(target)) return false;
+    if (strstr(targets, "mechanical") && !G_UnitIsMechanical(target)) return false;
 
     if (strstr(targets, "player") && target->s.player == caster->s.player) return true;
     if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) return true;

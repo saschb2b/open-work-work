@@ -174,7 +174,7 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
     }
     S_SpellDamage(target, caster, (int)state->damage);
     if (!target->inuse || target->spawn_time != target_spawn_time || M_IsDead(target)) return true;
-    stun_duration = S_SpellHeroDuration(state->ability, state->level, target);
+    stun_duration = S_SpellResistantDuration(state->ability, state->level, target);
     /* The shared timed-status API uses zero duration for permanent status.
      * An authored zero stun must never create an indefinite BUim lock. */
     if (isfinite(stun_duration) && stun_duration > 0.0f) {

@@ -961,18 +961,53 @@ static bool attack_hit_valid(edict_t *attacker, edict_t *target) {
     return attacker && target && !M_IsDead(target) && S_AttackHitAllowed(attacker, target, target);
 }
 
+/* Cleaving Attack (ANca/ACce) splashes a fraction of pre-armor melee damage. */
+static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_damage) {
+    uint32_t const cleave_code = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','N','c','a')) ?
+        MAKEFOURCC('A','N','c','a') : MAKEFOURCC('A','C','c','e');
+    uint32_t const cleave_level = G_UnitAbilityLevel(attacker, cleave_code);
+    if (!cleave_level || S_UnitPolymorphed(attacker) ||
+        !S_AttackProfileIsMelee(attack_profile(attacker, target))) return;
+    float const radius = S_SpellNumber(cleave_code, ABILITY_NUMBER_AREA, cleave_level);
+    float const fraction = S_SpellData(cleave_code, cleave_level, 1);
+    char name[5];
+    cstring_t attachment;
+    uint32_t const base = G_AbilityCode(cleave_code);
+    memcpy(name, &cleave_code, 4); name[4] = '\0';
+    attachment = FindConfigValue(name, "Specialattach");
+    if ((!attachment || !*attachment) && base != cleave_code) {
+        memcpy(name, &base, 4); name[4] = '\0';
+        attachment = FindConfigValue(name, "Specialattach");
+    }
+    /* Stock ANca/ACce use chest; custom rows can override this socket. */
+    if (!attachment || !*attachment) attachment = "chest";
+    FILTER_EDICTS(other, other != target && other != attacker && S_SpellIsAliveTarget(other) &&
+                  S_AttackHitAllowed(attacker, target, other) &&
+                  S_SpellAllowsAreaTarget(cleave_code, attacker, other) &&
+                  Vector2_distance(&other->s.origin2, &target->s.origin2) <= radius) {
+        G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
+        T_Damage(other, attacker, (int)MAX(1.0f, (float)pre_armor_damage * fraction));
+    }
+}
+
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made. */
 static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uint32_t arrow_code,
                              uint32_t arrow_level) {
     float const initial_health = target->health.value;
+    bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
+    int pre_armor_damage;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
-    damage = S_CriticalStrikeDamage(attacker, damage);
+    if (non_struct_enemy && target->targtype != TARG_WARD)
+        damage = S_CriticalStrikeDamage(attacker, damage);
     damage = S_BlackArrowDamageForShot(arrow_code, arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
      * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
-    if (!arrow_code)
-        damage = S_ColdArrowsDamage(attacker, target, S_SearingArrowDamage(attacker, damage));
+    if (!arrow_code) {
+        int const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
+            ? S_SearingArrowDamage(attacker, damage) : damage;
+        damage = S_ColdArrowsDamage(attacker, target, after_searing);
+    }
     /* ANak is independent of the mana-paid Afak missile modifier: only the
      * former belongs in this generic on-hit path. */
     damage = S_OrbAnnihilationDamage(attacker, damage);
@@ -982,15 +1017,23 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
                                          - S_SoulBurnDamageReduction(attacker)));
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0) return;
-    { abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
-    if (!bash.alias) bash = item_bash_ability(attacker);
-    if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
-        damage += (int)S_SpellData(bash.alias, bash.level, 3);
-        S_SpellApplyStun(target, S_SpellDuration(bash.alias, bash.level, false));
-    } }
-    damage += (int)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
+    if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
+        abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
+        if (!bash.alias) bash = item_bash_ability(attacker);
+        if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
+            damage += (int)S_SpellData(bash.alias, bash.level, 3);
+            S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
+        }
+    }
+    if (non_struct_enemy)
+        damage += (int)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
     S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, NULL);
     damage = S_PossessionDamageTaken(target, damage);
+    {
+        float const armor = G_UnitArmorValue(target);
+        float const armor_factor = armor > 0.0f ? attack_armor_factor(target) : 1.0f;
+        pre_armor_damage = armor_factor > 0.01f ? (int)lroundf((float)damage / armor_factor) : damage;
+    }
     damage = S_HardenedSkinDamage(target, damage);
     if (damage <= 0) return;
     G_WC3_AttackAlert(target, attacker);
@@ -998,7 +1041,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
     if (!T_DamageInternal(target, attacker, damage, true, arrow_code, arrow_level)) return;
     attack_lightning_effect(attacker, target);
-    if (attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
+    if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attacker->inuse || !target->inuse) return;
     if (target->inuse && G_UnitIsStructure(target) && S_SpellIsEnemy(attacker, target) &&
         target->health.value < initial_health) {
@@ -1018,55 +1061,28 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
     S_CreepAttackOnHit(attacker, target);
     S_PulverizeAttack(attacker, target);
     S_HumanAttackSplash(attacker, target, damage);
-    { uint32_t cleave_code = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','N','c','a')) ?
-            MAKEFOURCC('A','N','c','a') : MAKEFOURCC('A','C','c','e');
-    uint32_t cleave_level = G_UnitAbilityLevel(attacker, cleave_code);
-    /* Cleave is a melee physical attack modifier. Its authored target mask
-     * (ground/enemy/neutral) also applies to secondary splash victims. */
-    if (cleave_level && S_AttackProfileIsMelee(attack_profile(attacker, target))) {
-        float radius = S_SpellNumber(cleave_code, ABILITY_NUMBER_AREA, cleave_level);
-        float fraction = S_SpellData(cleave_code, cleave_level, 1);
-        char name[5];
-        cstring_t attachment;
-        uint32_t base = G_AbilityCode(cleave_code);
-        memcpy(name, &cleave_code, 4); name[4] = '\0';
-        attachment = FindConfigValue(name, "Specialattach");
-        if ((!attachment || !*attachment) && base != cleave_code) {
-            memcpy(name, &base, 4); name[4] = '\0';
-            attachment = FindConfigValue(name, "Specialattach");
-        }
-        /* Stock ANca/ACce use chest; custom rows can override this socket. */
-        if (!attachment || !*attachment) attachment = "chest";
-        FILTER_EDICTS(other, other != target && other != attacker && S_SpellIsAliveTarget(other) &&
-                      S_AttackHitAllowed(attacker, target, other) &&
-                      S_SpellAllowsAreaTarget(cleave_code, attacker, other) &&
-                      Vector2_distance(&other->s.origin2, &target->s.origin2) <= radius) {
-            G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
-            T_Damage(other, attacker, (int)MAX(1.0f, damage * fraction));
-        }
-    } }
+    attack_hit_cleave(attacker, target, pre_armor_damage);
     S_MoonGlaiveAttack(attacker, target, damage);
     S_SlowPoisonOnHit(attacker, target);
     S_OrbOnHit(attacker, target);
     S_PoisonOnHit(attacker, target);
     {
         unitAttack_t const *profile = attack_profile(attacker, target);
+        float const dealt_hp = MAX(0.0f, initial_health - target->health.value);
         if (S_AttackProfileIsMelee(profile)) {
-            G_AddHealth(attacker, damage * S_VampiricLifeSteal(attacker));
+            if (non_struct_enemy && !G_UnitIsMechanical(target) && target->targtype != TARG_WARD)
+                G_AddHealth(attacker, dealt_hp * S_VampiricLifeSteal(attacker));
             S_UnitStatusAbilityEvent(target, A_MELEE_ATTACKED, &MAKE(abilityCall_t, .entity = attacker));
         }
+        /* A held life steal (Mask of Death) works for ranged attacks too and heals by the damage the hit really did. */
+        G_AddHealth(attacker, dealt_hp * S_ItemLifeSteal(attacker, target));
     }
-    /* A held life steal (Mask of Death) works for ranged attacks too and heals by the damage the hit really did. */
-    G_AddHealth(attacker, MAX(0.0f, initial_health - target->health.value) * S_ItemLifeSteal(attacker, target));
     if (target->inuse && attacker->inuse && !M_IsDead(attacker) &&
         S_SpellIsEnemy(target, attacker)) {
-        /* Damage returned by a normal melee attack is a secondary damage event, never another attack hit. Ranged
-         * attacks and spell impacts cannot trigger it even when they occur at point-blank range. Every WPN_INSTANT
-         * weapon used to pass this gate, so Riflemen and Flying Machines (instant, range 400 and 500) were hurt by
-         * each shot; retail returns damage to melee attackers only. */
+        /* Damage returned by Thorns Aura / Spiked Carapace scales off pre-armor melee attack damage (retail 1.29.2). */
         if (S_AttackProfileIsMelee(attack_profile(attacker, target))) {
-            float const thorns = S_ThornsMeleeDamageReturn(target, damage);
-            float const carapace = S_SpikedCarapaceDamageReturn(target, damage);
+            float const thorns = S_ThornsMeleeDamageReturn(target, (float)pre_armor_damage);
+            float const carapace = S_SpikedCarapaceDamageReturn(target, (float)pre_armor_damage);
             float const barricades = S_SpikedBarricadesDamageReturn(target, damage);
             if (thorns > 0.0f) T_Damage(attacker, target, (int)thorns);
             if (carapace > 0.0f && attacker->inuse && !M_IsDead(attacker))
@@ -1778,10 +1794,8 @@ static float attack_speed_divisor(edict_t *self) {
     /* Researched rats ("Attack Speed") was not read at all: Ghoul Frenzy (Rugf, 0.25) gave Ghouls its movement speed
      * and no attack rate. It is one more term of the same sum, asked from the owner's research at each swing. */
     total_bonus += G_UnitUpgradeEffectBonus(self, ID_UPGRADE_EFFECT_ATTACK_SPEED);
-    /* Warsmash clamps total attack-speed bonus to [-90%, +400%]. Open Work Work
-     * combines authored buffs/debuffs with Agility before applying the same
-     * timing bounds. */
-    total_bonus = MAX(-0.9f, MIN(4.0f, total_bonus));
+    /* Retail 1.29.2 clamps total attack-speed bonus to [-80%, +400%]. */
+    total_bonus = MAX(-0.8f, MIN(4.0f, total_bonus));
     return 1.0f + total_bonus;
 }
 

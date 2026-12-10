@@ -36,6 +36,8 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
     image->unit_state->hero = p->of->unit_state->hero;
     image->unit_state->hero.suspend_xp = true;
     memcpy(image->unit_state->ranks, p->of->unit_state->ranks, sizeof(image->unit_state->ranks));
+    /* Derive the illusion's armor and base attack from the copied hero level/attributes before copying vitals. */
+    if (G_UnitIsHero(image)) G_RecomputeHeroStats(image);
     S_AuraProviderOwnershipChanged(image);
     image->health = p->of->health;
     image->mana = p->of->mana;
@@ -68,24 +70,65 @@ static bool illusion_dispelled(edict_t *ent, abilityCall_t const *call) {
     return true;
 }
 
-static void mirror_image_spawn(edict_t *caster, abilityitem_t const *spell, uint32_t index, uint32_t count) {
-    uint32_t const level = S_SpellLevel(caster, spell->code);
-    float angle = count ? (2.0f * (float)M_PI * (float)index) / (float)count : 0.0f;
-    float const reach = MAX(64.0f, caster->collision + 32.0f);
-    vec2_t loc = { caster->s.origin2.x + cosf(angle) * reach, caster->s.origin2.y + sinf(angle) * reach };
-    SP_FindEmptySpaceAround(caster, caster->class_id, &loc, &angle);
-    /* AOmi: DataB is the images' damage dealt and DataC their damage taken. */
-    illusion_spawn(&MAKE(illusionParams_t, .of = caster, .caster = caster, .code = spell->code, .level = level, .loc = loc, .dealt = S_SpellData(spell->code, level, 2), .taken = S_SpellData(spell->code, level, 3)));
+/* Remove earlier Mirror Images cast by the same hero before spawning a fresh set (retail 1.29.2). */
+static void mirror_image_kill_previous(edict_t const *caster, uint32_t code) {
+    uint32_t const base = G_AbilityCode(code);
+    FILTER_EDICTS(u, u->inuse && !M_IsDead(u) && (u->aiflags & AI_ILLUSION) && u->owner == caster &&
+                  u->unit_state) {
+        FOR_LOOP(i, MAX_UNIT_STATUSES) {
+            heroabilitystatus_t const *st = u->unit_state->statuses + i;
+            if (st->level && G_AbilityCode(st->source_ability) == base) {
+                heroabilitystatus_t *life = unit_findstatus(u, MAKEFOURCC('B','T','L','F'));
+                if (life) {
+                    life->timestamp = MAX(1u, G_Time());
+                    life->data = 0;
+                    unit_status_invalidate_update_mask(u);
+                } else if (u->die) {
+                    u->die(u, NULL);
+                }
+                break;
+            }
+        }
+    }
 }
 
 BZ_ABILITY_PROC(CAbilityMirrorImage) {
-    uint32_t level, count;
+    uint32_t level, count, total, caster_slot;
+    vec2_t slots[16];
+    float const reach = ent ? MAX(64.0f, ent->collision + 32.0f) : 64.0f;
     if (msg == A_STATUS_REMOVE && illusion_dispelled(ent, call)) return true;
     if (msg != A_EXECUTE || !call || !call->item) return CAbilitySimpleSpell(ent, msg, call);
     level = S_SpellLevel(ent, call->item->code);
-    count = MAX(1u, (uint32_t)MAX(0.0f, S_SpellData(call->item->code, level, 1)));
-    FOR_LOOP(i, count)
-        mirror_image_spawn(ent, call->item, i, count);
+    count = MIN(15u, MAX(1u, (uint32_t)MAX(0.0f, S_SpellData(call->item->code, level, 1))));
+    /* Retail 1.29.2: Mirror Image dispels dispellable buffs/debuffs, replaces previous images,
+     * and shuffles the real hero randomly among the spawn ring positions. */
+    S_DispelUnitMagic(ent);
+    mirror_image_kill_previous(ent, call->item->code);
+    total = count + 1u;
+    slots[0] = ent->s.origin2;
+    FOR_LOOP(i, count) {
+        float angle = (2.0f * (float)M_PI * (float)i) / (float)count;
+        vec2_t loc = { ent->s.origin2.x + cosf(angle) * reach, ent->s.origin2.y + sinf(angle) * reach };
+        SP_FindEmptySpaceAround(ent, ent->class_id, &loc, &angle);
+        slots[i + 1u] = loc;
+    }
+    caster_slot = (uint32_t)(G_Rand() % total);
+    if (caster_slot != 0) {
+        vec2_t const tmp = slots[0];
+        slots[0] = slots[caster_slot];
+        slots[caster_slot] = tmp;
+        ent->s.origin2 = slots[0];
+        ent->s.origin.x = slots[0].x;
+        ent->s.origin.y = slots[0].y;
+        ent->s.origin.z = CM_GetHeightAtPoint(slots[0].x, slots[0].y);
+        gi.LinkEntity(ent);
+    }
+    FOR_LOOP(i, count) {
+        illusion_spawn(&MAKE(illusionParams_t, .of = ent, .caster = ent, .code = call->item->code,
+            .level = level, .loc = slots[i + 1u],
+            .dealt = S_SpellData(call->item->code, level, 2),
+            .taken = S_SpellData(call->item->code, level, 3)));
+    }
     return true;
 }
 

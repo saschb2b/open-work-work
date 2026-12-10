@@ -384,6 +384,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(brewmaster_split_think),
     SAVE_CFUNCTION(S_ChannelThink),
     SAVE_CFUNCTION(damage_point_think),
+    SAVE_CFUNCTION(voodoo_think),
 };
 
 static int SaveCFunctionIndex(void *func) {

@@ -287,18 +287,18 @@ static ability_t abilitylist[] = {
     /* OrcAbilityStrings.txt */
     { "AOhw", CAbilityHealingWave, AB_SPELL, SPELL_TARGET_UNIT },  /* Healing Wave */
     { "AOhx", CAbilityHex, AB_SPELL, SPELL_TARGET_UNIT },  /* Hex */
-    { "AOvd", CAbilityVoodoo, AB_SPELL },  /* Big Bad Voodoo */
+    { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
     { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
     { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
     { "AOwk", CAbilityWindWalk, AB_SPELL | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
-    { "AOww", CAbilityWhirlwind, AB_SPELL | AB_CHANNEL },  /* Bladestorm */
+    { "AOww", CAbilityWhirlwind, AB_SPELL },  /* Bladestorm */
     { "AOcl", CAbilityChainLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Chain Lightning */
     { "AOfs", CAbilityFarSight, AB_SPELL, SPELL_TARGET_POINT },  /* Far Sight */
     { "AOsf", CAbilitySpiritWolf, AB_SPELL },  /* Feral Spirit */
     { "AOeq", CAbilityEarthquake, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Earthquake */
-    { "AOsh", CAbilityShockwave, AB_SPELL, SPELL_TARGET_POINT },  /* Shockwave */
+    { "AOsh", CAbilityShockwave, AB_SPELL, SPELL_TARGET_UNIT_OR_POINT },  /* Shockwave */
     { "AOae", CAbilityPassive, AB_PASSIVE },  /* Endurance Aura */
     { "AOre", CAbilityReincarnation, AB_PASSIVE },  /* Reincarnation */
     { "AOws", CAbilityStomp, AB_SPELL },  /* War Stomp */
@@ -315,7 +315,7 @@ static ability_t abilitylist[] = {
     { "AUdp", CAbilityDeathPact, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Pact */
     { "AUan", CAbilityAnimateDead, AB_SPELL },  /* Animate Dead */
     { "AUa2", CAbilityAnimateDead, AB_SPELL },  /* Animate Dead (2.0.3 ability-preserving variant) */
-    { "AUcs", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Carrion Swarm */
+    { "AUcs", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_UNIT_OR_POINT },  /* Carrion Swarm */
     { "ACca", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Carrion Swarm (creep) */
     { "ACcv", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Crushing Wave */
     { "ACc2", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Crushing Wave (Dragon Turtle) */

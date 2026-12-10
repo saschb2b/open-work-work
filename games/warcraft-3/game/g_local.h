@@ -2772,7 +2772,10 @@ struct game_locals {
         float agiDefenseBase;
         float strHitPointBonus;
         float intManaBonus;
+        float strRegenBonus;
+        float intRegenBonus;
         float agiAttackSpeedBonus;
+        float agiMoveBonus;
         float damageBonus[8][8];
         float etherealDamageBonus[8]; /* Misc.EtherealDamageBonus by attackType_t: ethereal targets' multiplier */
         bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
@@ -3928,6 +3931,19 @@ uint32_t S_AncientRetaliationAttackMask(edict_t const *);
 bool S_AncientIsMorphing(edict_t const *);
 bool G_UnitIsStructure(edict_t const *);
 bool G_UnitHasClassification(edict_t const *, uint32_t type); /* UNIT_TYPE_* word, after UnitAdd/RemoveType */
+static inline bool G_UnitIsMechanical(edict_t const *unit) {
+    if (!unit) return false;
+    if (unit->script_unit_types_removed & (1u << 15)) return false;
+    return unit->targtype == TARG_MECHANICAL || G_UnitHasClassification(unit, 15);
+}
+static inline bool G_UnitIsUndead(edict_t const *unit) {
+    if (!unit) return false;
+    if (unit->script_unit_types & (1u << 14)) return true;
+    if (unit->script_unit_types_removed & (1u << 14)) return false;
+    if (G_UnitHasClassification(unit, 14)) return true;
+    return unit->data.UnitData && unit->data.UnitData->race &&
+           !strcasecmp(unit->data.UnitData->race, "undead");
+}
 TARGTYPE G_UnitTargetType(edict_t const *);
 bool G_UnitHasBuildMenu(edict_t const *);
 void S_ReleaseEntangledMineForTree(edict_t *);
@@ -4009,7 +4025,8 @@ typedef struct {
     float fallback_height;                         /* WC3 UI units */
 } miscText_t;
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
-void G_AttackMissEvent(edict_t const *attacker); // hud/hud_miss_text.c
+void G_AttackMissEvent(edict_t const *attacker);
+void G_CombatFloatingText(edict_t const *unit, cstring_t name, cstring_t text); // hud/hud_miss_text.c
 void G_ResourceGainEvent(edict_t *source, uint32_t recipient, uint32_t resource_state, int32_t amount);
 void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_state, int32_t amount);
 
@@ -4604,6 +4621,7 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
 bool G_HeroLearnSkill(edict_t *ent, uint32_t abilcode);
 bool G_HeroModifySkillPoints(edict_t *ent, int32_t delta);
 bool G_HeroRetrainSkills(edict_t *ent);
+void G_HeroSetBaseAttribute(edict_t *ent, uint32_t attr_index, int32_t new_val, bool permanent);
 
 void G_GameCacheInit(gameCache_t *cache, cstring_t campaign);
 bool G_GameCacheSave(gameCache_t *cache);
@@ -4780,6 +4798,7 @@ void far_sight_think(edict_t *);
 void chain_lightning_think(edict_t *);
 void unsummon_think(edict_t *);
 void whirlwind_think(edict_t *);
+void voodoo_think(edict_t *);
 void stampede_channel_think(edict_t *);
 void stampede_beast_prethink(edict_t *);
 void stampede_blast_think(edict_t *);

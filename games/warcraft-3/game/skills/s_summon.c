@@ -101,10 +101,10 @@ void lava_spawn_split_think(edict_t *marker) {
     if (child) {
         (void)lava_extend_timed_life(parent, bonus);
         cstring_t buff = S_SpellBuffId(code, rank);
-        /* DataD restores health, without reducing either unit's maximum HP. */
+        /* DataD restores parent health; child spawns with parent's current HP. */
         G_AddHealth(parent, MIN(parent->health.max_value - parent->health.value,
                                 parent->health.max_value * factor));
-        G_SetHealth(child, MIN(child->health.max_value, child->health.max_value * factor));
+        G_SetHealth(child, MIN(child->health.max_value, MAX(1.0f, parent->health.value)));
         if (buff && strlen(buff) >= 4) unit_addstatus(child, buff, rank);
         (void)lava_attach(child, caster, code, rank, marker->resources + 1);
         G_SetUnitAnimation(child, "birth");
@@ -349,7 +349,7 @@ static void inferno_impact(edict_t *caster, uint32_t code, uint32_t level, vec2_
     uint32_t unit_id = S_SpellUnitId(code, level);
 
     FILTER_EDICTS(target, inferno_hits(caster, target, area, point)) {
-        S_SpellDamage(target, caster, damage);
+        S_SpellDamageUltimate(target, caster, damage, false);
         if (!M_IsDead(target))
             S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
     }
@@ -672,7 +672,17 @@ BZ_ABILITY_PROC(CAbilityForceOfNature) {
 /* Name=Summon Bear
  * Ubertip="Summons Misha, a powerful bear, to attack your enemies."
  */
-BZ_SIMPLE_SPELL_PROC(AbilitySummonGrizzly) { summon_execute(caster, st, spell); }
+/* Retail Summon Bear replaces the Beastmaster's previous Bear on recast (1-bear cap). */
+BZ_SIMPLE_SPELL_PROC(AbilitySummonGrizzly) {
+    if (caster && spell) {
+        FILTER_EDICTS(unit, unit->inuse && unit->owner == caster &&
+                      unit->summon_ability == spell->code && !M_IsDead(unit)) {
+            if (unit->die) unit->die(unit, caster);
+            else unit_die(unit, caster);
+        }
+    }
+    summon_execute(caster, st, spell);
+}
 /* Name=Summon Quilbeast
  * Ubertip="Summons an angry quilbeast to fling spines at your enemies."
  */
