@@ -99,6 +99,7 @@ static struct {
     float sanim[NUM_LS];    /* smooth hover blend (0..1) per settings row */
     float modal_a;          /* modal scrim fade-in (0..1) while a dialog is open */
     uint32_t anim_ms;       /* SDL_GetTicks of the previous frame for smooth animation dt */
+    texture_t *app_icon;    /* shipped Open Work Work icon for the title bar before any install is mounted */
 } ln;
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
@@ -330,20 +331,19 @@ static float CL_LauncherLabel(cstring_t text, float x, float y, float w) {
 
 /* The title bar: sleek obsidian chrome with the app emblem, build badge, drag handle and crisp window controls. */
 static void CL_LauncherDrawBar(float W) {
-    float const k = 1.0f / look.px, icon_s = SETUP_PX(20);
+    float const k = 1.0f / look.px, icon_s = SETUP_PX(24);
     color32_t const accent = CL_SkinLiveAccent();
     CL_SetupFill(0, 0, W, LN_BAR_H, (color32_t){ 10, 12, 16, 244 });
     CL_SetupFill(0, LN_BAR_H - look.px, W, look.px, (color32_t){ 255, 255, 255, 18 });
     CL_SetupShadeH(&(rect_t){ 0, LN_BAR_H - look.px, LN_ART_W * 1.35f, look.px }, accent, 0.72f, 0.0f);
 
-    float tx = SETUP_PX(14);
-    texture_t const *emblem = CL_SkinAppIcon();
+    float tx = SETUP_PX(12);
+    texture_t const *emblem = CL_SkinAppIcon() ? CL_SkinAppIcon() : ln.app_icon;
     if (emblem) {
         rect_t const er = { tx, (LN_BAR_H - icon_s) * 0.5f, icon_s, icon_s };
         re.DrawImageEx(&(drawImage_t){ .texture = emblem, .shader = SHADER_UI, .screen = er, .uv = { 0, 0, 1, 1 },
                                        .color = { 255, 255, 255, 255 } });
-        CL_SetupFrame(&er, look.px, (color32_t){ 255, 255, 255, 48 });
-        tx += icon_s + SETUP_PX(10);
+        tx += icon_s + SETUP_PX(9);
     } else {
         CL_SetupIcon(LUI_ICON_PIP, tx + SETUP_PX(5), LN_BAR_H * 0.5f, SETUP_PX(6), accent);
         tx += SETUP_PX(18);
@@ -891,6 +891,7 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     launcher_active = true;
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
     CL_LauncherWindow();
+    ln.app_icon = re.LoadTexture("open-work-work-icon.png");
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks(); i++)

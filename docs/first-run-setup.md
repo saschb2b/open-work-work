@@ -167,7 +167,7 @@ launcher's own: the title bar says "Open Work Work".
 | `click` | `GlueScreenClick` (`UISounds.slk`) | Every press |
 | `start_sound` | `Units\Orc\Peon\PeonYes3.wav` | Played once, 0.4 s after the launcher opens: "Work, work." |
 | `icon` | `GlueScreen-ROC-EditionButton-up.blp`, `GlueScreen-TFT-EditionButton-up.blp` | Framed 26 px edition crests in the left column's edition tiles |
-| `app_icon` | `ReplaceableTextures\CommandButtons\BTNPeon.blp` | Framed 20 px emblem beside "Open Work Work" in the title bar |
+| `app_icon` | `open-work-work-icon.png` | Rounded 24 px Open Work Work crest beside "Open Work Work" in the title bar |
 
 The menu cursor is the renderer's own (`re.DrawCursor`, the theme's `Cursor`), drawn over everything; the system's
 pointer shows where it has none. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and

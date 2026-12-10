@@ -47,8 +47,9 @@ Warcraft III assets and game data, plus the repository's own checks.
   (browser join, map download, Start gate, spawn) with a screenshot from every player.
 - `make_stress_map.py`: a Footmen Frenzy-style stress map from your own install, or with `--bench N` a fixed
   render scene of N units ([long spawn games](../docs/games/warcraft-3/long-spawn-games.md#measuring-it)).
-- `make_app_icon.py`: the Windows exe icon `dist-scripts/windows/open-work-work.ico` from the logo's castle emblem
-  (Pillow; run by hand, the result is committed; [icon and program name](../docs/windows-build.md#icon-and-program-name)).
+- `make_app_icon.py`: generates `dist-scripts/windows/open-work-work.ico`, `dist-scripts/linux/open-work-work.png`, and
+  `share/open-work-work-icon.png` from `docs/images/open-work-work-icon.png`
+  (Pillow; run by hand, the results are committed; [icon and program name](../docs/windows-build.md#icon-and-program-name)).
 - `ci/`: the Ubuntu package list CI installs and a Dockerfile with the same environment.
 
 See [AGENTS.md](../AGENTS.md#build-and-verify).

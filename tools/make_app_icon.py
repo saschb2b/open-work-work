@@ -1,51 +1,61 @@
 #!/usr/bin/env python3
-"""Make the application icon from the project logo: the castle emblem of docs/images/openrealm.png, white on the
-web icon's navy (port/web/site/icons), in a rounded square.
+"""Make the application icons from docs/images/open-work-work-icon.png, masked to a crisp rounded square with a subtle
+inner bevel rim.
 
-Writes dist-scripts/windows/open-work-work.ico, which windres embeds in openwarcraft3.exe (SDL2 takes the window
-and taskbar icon from it), and dist-scripts/linux/open-work-work.png, the AppImage's icon. Run by hand after the logo
-changes and commit both; needs Pillow (pip install pillow).
+Writes:
+  - dist-scripts/windows/open-work-work.ico  embedded in openwarcraft3.exe and the NSIS installer (16..256 px)
+  - dist-scripts/linux/open-work-work.png    AppImage and desktop icon (256 px)
+  - share/open-work-work-icon.png            in-app launcher title-bar and SDL window icon (128 px)
+
+Run by hand after updating the master artwork and commit the outputs; needs Pillow (pip install pillow).
 
     python3 tools/make_app_icon.py
 """
 import argparse
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGO = ROOT / "docs/images/openrealm.png"
+SRC = ROOT / "docs/images/open-work-work-icon.png"
 ICO = ROOT / "dist-scripts/windows/open-work-work.ico"
 PNG = ROOT / "dist-scripts/linux/open-work-work.png"
-NAVY, WHITE = (11, 18, 32), (255, 255, 255)
-EMBLEM = (386, 8, 1146, 628)  # logo pixels: compass points left/right/top, down to the top of the lettering
-CANVAS = 800                  # square the emblem sits in before scaling; leaves a small navy margin
+SHARE = ROOT / "share/open-work-work-icon.png"
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+SS = 4  # supersampling factor for anti-aliased rounded corners
 
 
-def make_icon():
-    src = Image.open(LOGO).convert("L")
-    # The white page around the logo becomes navy; white inside the black outlines stays white.
-    mask = src.point(lambda v: 255 if v > 128 else 0)
-    ImageDraw.floodfill(mask, (0, 0), 128)
-    lum = ImageChops.subtract(src, mask.point(lambda v: 255 if v == 128 else 0))
-    logo = Image.merge("RGB", [lum.point(lambda v, a=a, b=b: a + (b - a) * v // 255) for a, b in zip(NAVY, WHITE)])
-    emblem = logo.crop(EMBLEM)
-    icon = Image.new("RGB", (CANVAS, CANVAS), NAVY)
-    icon.paste(emblem, ((CANVAS - emblem.width) // 2, (CANVAS - emblem.height) // 2 + 10))
-    corners = Image.new("L", icon.size, 0)
-    ImageDraw.Draw(corners).rounded_rectangle((0, 0, CANVAS - 1, CANVAS - 1), radius=CANVAS // 6, fill=255)
-    icon = icon.convert("RGBA")
-    icon.putalpha(corners)
-    return icon.resize((256, 256), Image.LANCZOS)
+def make_rounded(src: Image.Image, size: int) -> Image.Image:
+    big = size * SS
+    radius = int(round(big * 0.19))
+    img = src.convert("RGBA").resize((big, big), Image.LANCZOS)
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, big - 1, big - 1), radius=radius, fill=255)
+    # Subtle 1px-equivalent metallic rim highlight along the rounded contour.
+    rim = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).rounded_rectangle(
+        (SS // 2, SS // 2, big - 1 - SS // 2, big - 1 - SS // 2),
+        radius=max(1, radius - SS // 2),
+        outline=(216, 178, 108, 110),
+        width=max(2, SS),
+    )
+    img = Image.alpha_composite(img, rim)
+    img.putalpha(mask)
+    out = img.resize((size, size), Image.LANCZOS)
+    if size <= 48:
+        out = out.filter(ImageFilter.UnsharpMask(radius=0.6, percent=90, threshold=2))
+    return out
 
 
 def main():
     argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
-    icon = make_icon()
-    icon.save(ICO, sizes=[(s, s) for s in SIZES])
-    icon.save(PNG, optimize=True)
-    print(f"wrote {ICO.relative_to(ROOT)} and {PNG.relative_to(ROOT)}")
+    src = Image.open(SRC).convert("RGBA")
+    frames = [make_rounded(src, s) for s in SIZES]
+    # Save largest frame first with explicit pre-rendered mip sizes so small icons stay crisp.
+    frames[-1].save(ICO, format="ICO", sizes=[(s, s) for s in SIZES], append_images=frames[:-1])
+    frames[-1].save(PNG, optimize=True)
+    make_rounded(src, 128).save(SHARE, optimize=True)
+    print(f"wrote {ICO.relative_to(ROOT)}, {PNG.relative_to(ROOT)} and {SHARE.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
