@@ -57,32 +57,35 @@ static char const *utf8_to_codepoint(char const *p, unsigned *dst) {
     return p + 1;
 }
 
+/* Estimate the smallest power-of-two square atlas that holds 256 baked glyphs at px_height, avoiding wasted
+ * 128 -> 256 -> 512 -> 1024 -> 2048 retry passes in stbtt_BakeFontBitmap; the retry loop still catches wide faces. */
+static int R_GlyphAtlasSide(float px_height) {
+    float const area = px_height * px_height * 165.0f;
+    int side = 128;
+    while (side < 4096 && (float)side * side < area) side *= 2;
+    return side;
+}
+
 static glyphSet_t* R_LoadGlyphSet(font_t *font, int idx) {
     glyphSet_t *set = ri.MemAlloc(sizeof(glyphSet_t));
-    
-    /* init image */
-    int width = 128;
-    int height = 128;
+    float const s = stbtt_ScaleForMappingEmToPixels(&font->stbfont, 1) /
+                    stbtt_ScaleForPixelHeight(&font->stbfont, 1);
+    float const px_height = font->size * s;
+    int width = R_GlyphAtlasSide(px_height);
+    int height = width;
     uint8_t *fontimage;
-    float s;
     int res;
-    
+
 retry:
     fontimage = ri.MemAlloc(width * height);
-    /* load glyphs */
-    s = stbtt_ScaleForMappingEmToPixels(&font->stbfont, 1) /
-    stbtt_ScaleForPixelHeight(&font->stbfont, 1);
-    res = stbtt_BakeFontBitmap(font->data, 0, font->size * s, fontimage,
-                               width, height, idx * 256, 256, set->glyphs);
-    
-    /* retry with a larger image buffer if the buffer wasn't large enough */
+    res = stbtt_BakeFontBitmap(font->data, 0, px_height, fontimage, width, height, idx * 256, 256, set->glyphs);
     if (res < 0) {
         width *= 2;
         height *= 2;
         ri.MemFree(fontimage);
         goto retry;
     }
-    
+
     /* adjust glyph yoffsets and xadvance */
     int ascent, descent, linegap;
     stbtt_GetFontVMetrics(&font->stbfont, &ascent, &descent, &linegap);
@@ -92,7 +95,12 @@ retry:
         set->glyphs[i].yoff += scaled_ascent;
         set->glyphs[i].xadvance = floor(set->glyphs[i].xadvance);
     }
-    
+    if (idx == 0) {
+        /* make tab and newline glyphs invisible */
+        set->glyphs['\t'].x1 = set->glyphs['\t'].x0;
+        set->glyphs['\n'].x1 = set->glyphs['\n'].x0;
+    }
+
     color32_t *pixels = ri.MemAlloc(sizeof(color32_t) * width * height);
     /* convert 8bit data to 32bit */
     for (int i = 0; i < width * height; i++) {
@@ -156,11 +164,7 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
     float scale = stbtt_ScaleForMappingEmToPixels(&font->stbfont, size);
     font->height = (ascent - descent + linegap) * scale + 0.5;
     
-    /* make tab and newline glyphs invisible */
-    stbtt_bakedchar *g = R_GetGlyphSet(font, '\n')->glyphs;
-    g['\t'].x1 = g['\t'].x0;
-    g['\n'].x1 = g['\n'].x0;
-    
+    /* Glyph pages bake lazily in R_GetGlyphSet on first measure/draw, so unused fonts cost zero rasterization. */
     font->next = r_fonts;
     r_fonts = font;
     r_num_fonts++;

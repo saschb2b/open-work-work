@@ -352,7 +352,7 @@ typedef struct {
     void (*DrawImage)(texture_t const *texture, rect_t const *screen, rect_t const *uv, color32_t color);
     void (*DrawImageEx)(drawImage_t const *drawImage);
     void (*DrawBackdrop)(drawBackdrop_t const *drawBackdrop);
-    void (*DrawMinimap)(rect_t const *screen, cstring_t map);
+    void (*DrawMinimap)(rect_t const *screen, cstring_t map, texture_t const *terrain);
     void (*DrawLoadingIndicator)(rect_t const *rect, uint32_t time, color32_t color);
     void (*DrawSprite)(drawSprite_t const *sprite);
     bool (*DrawCursor)(drawCursor_t const *cursor);

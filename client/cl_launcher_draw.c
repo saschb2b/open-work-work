@@ -393,6 +393,127 @@ void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color) {
         }
 }
 
+/* The title bar: sleek obsidian chrome with app emblem, build badge, drag handle and animated window controls. */
+void CL_SetupTitleBar(launcherTitleBar_t const *tb) {
+    float const W = tb->w, bar_h = tb->bar_h, art_w = tb->art_w, wc_w = tb->wc_w;
+    float const k = 1.0f / look.px, icon_s = SETUP_PX(24);
+    color32_t const accent = CL_SkinLiveAccent();
+    CL_SetupFill(0, 0, W, bar_h, (color32_t){ 10, 12, 16, 244 });
+    CL_SetupFill(0, bar_h - look.px, W, look.px, (color32_t){ 255, 255, 255, 18 });
+    CL_SetupShadeH(&(rect_t){ 0, bar_h - look.px, art_w * 1.35f, look.px }, accent, 0.72f, 0.0f);
+
+    float tx = SETUP_PX(12);
+    if (tb->emblem) {
+        rect_t const er = { tx, (bar_h - icon_s) * 0.5f, icon_s, icon_s };
+        re.DrawImageEx(&(drawImage_t){ .texture = tb->emblem, .shader = SHADER_UI, .screen = er, .uv = { 0, 0, 1, 1 },
+                                       .color = { 255, 255, 255, 255 } });
+        tx += icon_s + SETUP_PX(9);
+    } else {
+        CL_SetupIcon(LUI_ICON_PIP, tx + SETUP_PX(5), bar_h * 0.5f, SETUP_PX(6), accent);
+        tx += SETUP_PX(18);
+    }
+    CL_SetupText(&(setupText_t){ look.heading, "Open Work Work", tx, SETUP_PX(10), SETUP_PX(220),
+                                 (color32_t){ 214, 220, 232, 255 }, FONT_JUSTIFYLEFT, false, true });
+    char badge[40];
+    bool const dev = !strcmp(BZ_VERSION, "dev");
+    snprintf(badge, sizeof(badge), "%s%s", dev ? "" : "v", dev ? "DEV" : BZ_VERSION);
+    float const bx = tx + CL_SetupWidth(look.heading, "Open Work Work") + SETUP_PX(10);
+    float const bw = CL_SetupWidth(look.label, badge) + SETUP_PX(14), bh = SETUP_PX(19);
+    rect_t const br = { bx, (bar_h - bh) * 0.5f, bw, bh };
+    CL_SetupRoundFill(&br, SETUP_PX(4), (color32_t){ 255, 255, 255, 16 });
+    CL_SetupRoundFrame(&br, SETUP_PX(4), look.px, (color32_t){ 255, 255, 255, 28 });
+    CL_SetupText(&(setupText_t){ look.label, badge, br.x, br.y + SETUP_PX(3.5f), br.w, SETUP_GREY, FONT_JUSTIFYCENTER });
+
+    for (int wc = 0; wc < 3; wc++) {
+        rect_t const r = tb->wrects[wc] = (rect_t){ W - (wc + 1) * wc_w, 0, wc_w, bar_h };
+        float const h = tb->wanim[wc];
+        if (h > 0.01f)
+            CL_SetupFill(r.x, r.y, r.w, r.h, wc == 0 ? (color32_t){ 220, 38, 38, (uint8_t)(240 * h) }
+                                                     : (color32_t){ 255, 255, 255, (uint8_t)(28 * h) });
+        CL_SetupWindowMark(wc, &r, CL_SetupMix(SETUP_GREY, SETUP_WHITE, h));
+    }
+    if (tb->whover >= 0)
+        CL_SetupTip(&tb->wrects[tb->whover], tb->whover == 0 ? "Close" : tb->whover == 2 ? "Minimize"
+                    : re.GetWindowState() == WINDOW_MAXIMIZED ? "Restore" : "Maximize", false);
+    re.SetWindowChrome(&(windowChrome_t){ .drag = { { 0, 0, (W - 3 * wc_w) * k, bar_h * k } }, .num_drag = 1,
+                                          .border = 6 });
+}
+
+/* One edition tile in the left column: sculpted card surface, edition crest icon, label and active indicator pip. */
+void CL_SetupEditionTile(launcherEditionTile_t const *tile) {
+    rect_t const *r = tile->rect;
+    bool const enabled = (tile->state & SB_ON) != 0, chosen = (tile->state & SB_DOWN) != 0;
+    CL_SetupButtonEx(r, "", tile->state, tile->hover, tile->press);
+    float const ix = r->x + SETUP_PX(12), is = SETUP_PX(26), iy = r->y + (r->h - is) * 0.5f;
+    float const tx = tile->icon ? ix + is + SETUP_PX(10) : r->x + SETUP_PX(16);
+    if (tile->icon) {
+        uint8_t const a = enabled ? (chosen ? 255 : (uint8_t)(175 + 80 * tile->hover)) : 85;
+        re.DrawImageEx(&(drawImage_t){ .texture = tile->icon, .shader = SHADER_UI, .screen = { ix, iy, is, is },
+                                       .uv = { 0, 0, 1, 1 }, .color = { 255, 255, 255, a } });
+        CL_SetupFrame(&(rect_t){ ix, iy, is, is }, look.px,
+                      chosen ? CL_SetupScale(CL_SkinLiveAccent(), 1.3f, 190) : (color32_t){ 255, 255, 255, 36 });
+    }
+    color32_t const tcol = !enabled ? SETUP_OFF : chosen ? SETUP_WHITE
+                         : CL_SetupMix(SETUP_GREY, SETUP_WHITE, tile->hover);
+    float const ty = r->y + (r->h - SETUP_PX(14)) * 0.5f - SETUP_PX(2) + tile->press * SETUP_PX(1);
+    CL_SetupText(&(setupText_t){ look.body, tile->label, tx, ty, r->x + r->w - tx - SETUP_PX(22), tcol,
+                                 FONT_JUSTIFYLEFT, false, chosen });
+    if (chosen && enabled)
+        CL_SetupIcon(LUI_ICON_PIP, r->x + r->w - SETUP_PX(14), r->y + r->h * 0.5f, SETUP_PX(5), CL_SkinLiveAccent());
+}
+
+/* A glass action pill with an optional leading or trailing geometric icon; writes out_rect and returns its right edge. */
+float CL_SetupPillIcon(launcherPill_t const *pill) {
+    float const pad = SETUP_PX(16), iw = pill->has_icon ? SETUP_PX(20) : 0;
+    float const lw = CL_SetupWidth(look.heading, pill->label), w = lw + 2 * pad + iw, h = SETUP_PX(36);
+    rect_t const r = *pill->out_rect = (rect_t){ pill->x, pill->y, w, h };
+    CL_SetupButtonEx(&r, "", pill->state, pill->hover, pill->press);
+    bool const on = (pill->state & SB_ON) != 0;
+    color32_t const tc = !on ? SETUP_OFF : CL_SetupMix((color32_t){ 220, 225, 234, 255 }, SETUP_WHITE, pill->hover);
+    float const ty = pill->y + (h - SETUP_PX(14)) * 0.5f - SETUP_PX(1) + pill->press * SETUP_PX(1);
+    float const tx = pill->has_icon && !pill->icon_right ? pill->x + pad + iw : pill->x + pad;
+    CL_SetupText(&(setupText_t){ look.heading, pill->label, tx, ty, lw + SETUP_PX(4), tc, FONT_JUSTIFYLEFT });
+    if (pill->has_icon) {
+        float const icx = pill->icon_right ? pill->x + w - pad - SETUP_PX(5) : pill->x + pad + SETUP_PX(6);
+        CL_SetupIcon(pill->icon, icx, pill->y + h * 0.5f + pill->press * SETUP_PX(1), SETUP_PX(12), tc);
+    }
+    return pill->x + w;
+}
+
+/* The Settings modal dialog: toggle rows with pill switches, explanatory note and accent Done button. */
+void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd) {
+    rect_t const dialog = *sd->dialog = (rect_t){ sd->w / 2 - 0.24f, 0.13f, 0.48f, 0.32f };
+    float const x = dialog.x + 0.036f, w = dialog.w - 0.072f, row_h = 0.040f;
+    float y = dialog.y + 0.036f;
+    color32_t const accent = CL_SkinLiveAccent();
+
+    CL_SetupPanel(&dialog, PANEL_DIALOG);
+    y += CL_SetupText(&(setupText_t){ look.title, "Settings", dialog.x, y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER,
+                                      false, true }) + 0.016f;
+    CL_SetupFill(x, y - 0.006f, w, look.px, (color32_t){ 255, 255, 255, 18 });
+    for (int r = 0; r < sd->num_rows; r++) {
+        rect_t const rect = sd->rects[r] = (rect_t){ x, y + r * row_h, w, row_h - 0.006f };
+        CL_SetupRoundFill(&rect, SETUP_PX(5),
+                          CL_SetupMix((color32_t){ 22, 25, 33, 185 }, (color32_t){ 34, 39, 51, 225 }, sd->anim[r]));
+        if (sd->focus == r) CL_SetupHighlight(&rect, true);
+        else CL_SetupRoundFrame(&rect, SETUP_PX(5), look.px, (color32_t){ 255, 255, 255, (uint8_t)(16 + 24 * sd->anim[r]) });
+        CL_SetupText(&(setupText_t){ look.body, sd->names[r], rect.x + SETUP_PX(14),
+                                     rect.y + (rect.h - SETUP_PX(14)) * 0.5f, rect.w * 0.58f,
+                                     sd->focus == r || sd->hover == r ? SETUP_WHITE : (color32_t){ 214, 220, 232, 255 },
+                                     FONT_JUSTIFYLEFT });
+        CL_SetupText(&(setupText_t){ look.small, sd->values[r], rect.x, rect.y + (rect.h - SETUP_PX(13)) * 0.5f,
+                                     rect.w - SETUP_PX(58), sd->on[r] ? SETUP_WHITE : SETUP_GREY, FONT_JUSTIFYRIGHT });
+        CL_SetupToggle(rect.x + rect.w - SETUP_PX(48), rect.y + (rect.h - SETUP_PX(20)) * 0.5f, sd->on[r], accent);
+    }
+    CL_SetupText(&(setupText_t){ look.small, sd->hint, x, y + sd->num_rows * row_h + 0.012f, w, SETUP_GREY,
+                                 FONT_JUSTIFYLEFT, true });
+    int const done = sd->num_rows;
+    sd->rects[done] = (rect_t){ dialog.x + (dialog.w - 0.14f) / 2, dialog.y + dialog.h - 0.062f, 0.14f, 0.032f };
+    CL_SetupButtonEx(&sd->rects[done], sd->done_label,
+                     SB_ON | SB_ACCENT | (sd->focus == done ? SB_FOCUS : 0) | (sd->hover == done ? SB_HOVER : 0),
+                     sd->anim[done], 0.0f);
+}
+
 /* Sculpted atmospheric scrim over the live 3D scene on the right stage, plus its translucent top utility bar. */
 void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W) {
     float const rw = W - art_w;

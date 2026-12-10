@@ -264,6 +264,12 @@ static bool black_arrow_ability(uint32_t code) {
     return item.ability && item.ability->proc == CAbilityBlackArrow;
 }
 
+static bool black_arrow_mark_ability(uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    return item.ability && (item.ability->proc == CAbilityBlackArrow ||
+                            item.ability->proc == CAbilityBlackArrowPassive);
+}
+
 bool S_BlackArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
     heroabilitystatus_t *status;
     uint32_t level;
@@ -348,7 +354,7 @@ void S_BlackArrowMarkHit(edict_t *attacker, edict_t *victim,
     float duration;
     heroabilitystatus_t *mark;
     if (!attacker || !attacker->inuse || !victim || M_IsDead(victim) ||
-        !ability || !level || !black_arrow_ability(ability) ||
+        !ability || !level || !black_arrow_mark_ability(ability) ||
         !black_arrow_corpse_eligible(victim)) return;
     buff = S_SpellBuffId(ability, level);
     /* RoC/custom aliases can omit a BuffID. Use the stock Black Arrow marker
@@ -389,13 +395,13 @@ static bool black_arrow_summon_on_death(edict_t *victim, heroabilitystatus_t *ma
         heroabilitystatus_t const *other = victim->unit_state->statuses + i;
         if (other != mark && other->level && other->instance_id > mark->instance_id &&
             (!other->timestamp || other->timestamp > G_Time()) &&
-            black_arrow_ability(other->source_ability)) {
+            black_arrow_mark_ability(other->source_ability)) {
             unit_removestatus_deferred(victim, mark, STATUS_REMOVE_DEATH);
             return true;
         }
     }
     unit_removestatus_deferred(victim, mark, STATUS_REMOVE_DEATH);
-    if (!source || !black_arrow_ability(ability) || !black_arrow_corpse_eligible(victim)) return true;
+    if (!source || !black_arrow_mark_ability(ability) || !black_arrow_corpse_eligible(victim)) return true;
     unit_id = S_SpellUnitId(ability, rank);
     duration = S_SpellData(ability, rank, 3);
     /* Some creep/custom aliases omit their UnitID/lifetime and inherit the
@@ -412,6 +418,50 @@ static bool black_arrow_summon_on_death(edict_t *victim, heroabilitystatus_t *ma
         victim->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
     }
     return true;
+}
+
+/* Resolve an ANbs passive Black Arrow proc from either a direct ANbs ability or
+ * an Orb of Darkness (AIdf / AIsb alias whose UnitID1 points to ANbs). */
+static uint32_t black_arrow_orb_proc(edict_t *attacker, edict_t *target, uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    if (item.ability && item.ability->proc == CAbilityBlackArrowPassive) return code;
+    if (G_AbilityCode(code) == MAKEFOURCC('A','I','s','b')) {
+        uint32_t const proc_id = G_AbilityLevel(code, 1)->unitID;
+        abilityitem_t const proc = proc_id ? S_AbilityItem(proc_id) : MAKE(abilityitem_t, 0);
+        if (proc.ability && proc.ability->proc == CAbilityBlackArrowPassive) {
+            float const chance = G_UnitIsHero(target) ? S_SpellData(code, 1, 3)
+                               : target->owner        ? S_SpellData(code, 1, 4)
+                                                      : S_SpellData(code, 1, 2);
+            if ((float)(G_Rand() % 100) < chance) return proc_id;
+        }
+    }
+    return 0;
+}
+
+void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target) {
+    uint32_t proc_code = 0, level = 1;
+    abilityAliasRef_t ref;
+    if (!attacker || !target || !S_SpellIsEnemy(attacker, target) || (attacker->aiflags & AI_ILLUSION)) return;
+    ref = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A','N','b','s'));
+    if (ref.alias && ref.level) { proc_code = ref.alias; level = ref.level; }
+    if (!proc_code) {
+        ref = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A','I','s','b'));
+        if (ref.alias && ref.level) proc_code = black_arrow_orb_proc(attacker, target, ref.alias);
+    }
+    if (!proc_code && G_InventoryCanUseItems(attacker)) {
+        FOR_LOOP(slot, G_InventoryCapacity(attacker)) {
+            edict_t *item = G_InventoryItem(attacker, slot);
+            cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;
+            if (!abilities) continue;
+            PARSE_LIST(abilities, name, parse_segment) {
+                uint32_t const code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
+                if (code && (proc_code = black_arrow_orb_proc(attacker, target, code))) break;
+            }
+            if (proc_code) break;
+        }
+    }
+    if (proc_code && S_SpellAllowsAreaTarget(proc_code, attacker, target))
+        S_BlackArrowMarkHit(attacker, target, proc_code, level);
 }
 
 static void death_coil_projectile_hit(edict_t *missile);
@@ -1062,6 +1112,12 @@ BZ_ABILITY_PROC(CAbilityBlackArrow) {
         return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
+}
+
+BZ_ABILITY_PROC(CAbilityBlackArrowPassive) {
+    if (msg == A_STATUS_DEATH)
+        return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
+    return CAbilityPassive(ent, msg, call);
 }
 /* Name=Poison Arrows
  * Ubertip="Adds <AHfa,DataA1> bonus fire damage to an attack against enemies, but drains mana with each shot fired."

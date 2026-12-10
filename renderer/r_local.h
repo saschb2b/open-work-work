@@ -552,7 +552,7 @@ typedef struct {
 } drawImageBatchParams_t;
 void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode, float uActiveGlow, float uRadialShade, bool hasClip, rect_t const *clip, vertex_t const *vertices, uint32_t num_vertices, bool repeat);
 void R_DrawImageBatchEx(drawImageBatchParams_t const *params);
-void R_DrawMinimapScene(rect_t const *screen, cstring_t map);
+void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *terrain);
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld);
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *outScreen);
 void R_DrawMinimapCameraRect(rect_t const *screen);

@@ -3160,6 +3160,7 @@ struct level_locals {
     uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
     uint32_t edict_serial; /* last edict_t.serial given out; saved, so a reused slot never repeats a loaded handle's */
+    uint32_t minimap_terrain_image; /* BlzChangeMinimapTerrainTex: image configstring index overriding war3mapMap */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;
     PATHSTR map_path;
@@ -4539,6 +4540,7 @@ void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
 void G_UnitEnteredWorld(edict_t *ent);
+void G_UnitEnteredWorldNow(edict_t *ent);
 typedef struct {
     edict_t *target;
     edict_t *source;

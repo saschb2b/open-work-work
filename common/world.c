@@ -77,6 +77,30 @@ static uint32_t SFileBytesRemaining(handle_t file) {
     return size - position;
 }
 
+static bool CM_SkipBytes(handle_t file, uint32_t count) {
+    uint8_t buf[64];
+    while (count > 0) {
+        uint32_t chunk = MIN(count, (uint32_t)sizeof(buf));
+        if (!CM_ReadExact(file, buf, chunk)) return false;
+        count -= chunk;
+    }
+    return true;
+}
+
+static bool CM_ReadBoundedCount(handle_t file, uint32_t elem_size, uint32_t *count, cstring_t what) {
+    uint32_t remaining;
+    *count = 0;
+    if (!CM_ReadExact(file, count, sizeof(*count))) return false;
+    remaining = SFileBytesRemaining(file);
+    if (elem_size && *count > remaining / elem_size) {
+        fprintf(stderr, "CM_ReadInfoInto: invalid %s count %u (remaining=%u elem=%u)\n",
+                what, (unsigned)*count, (unsigned)remaining, (unsigned)elem_size);
+        *count = 0;
+        return false;
+    }
+    return true;
+}
+
 static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) {
     handle_t file;
 
@@ -104,6 +128,7 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
     SFileReadFile(file, &info->flags, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &info->mainGroundType, sizeof(char), NULL, NULL);
     SFileReadFile(file, &info->campaignBackgroundNumber, sizeof(uint32_t), NULL, NULL);
+    if (info->fileFormat >= 39 && !CM_SkipBytes(file, 4)) goto invalid;
     if (info->fileFormat >= 25) {
         SFileReadString(file, &info->loadingScreenModel);
     }
@@ -128,6 +153,7 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
         SFileReadFile(file, &info->fogDensity, sizeof(float), NULL, NULL);
         SFileReadFile(file, &info->fogColor, sizeof(color32_t), NULL, NULL);
         SFileReadFile(file, &info->weatherID, sizeof(uint32_t), NULL, NULL);
+        if (info->fileFormat >= 39 && !CM_SkipBytes(file, 24)) goto invalid;
         SFileReadString(file, &info->soundEnvironment);
         SFileReadFile(file, &info->lightEnvironmentTileset, sizeof(uint8_t), NULL, NULL);
         SFileReadFile(file, &info->waterColor, sizeof(color32_t), NULL, NULL);
@@ -146,21 +172,27 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
     if (info->fileFormat >= 33) {
         SFileReadFile(file, &info->minimumZoomOverride, sizeof(uint32_t), NULL, NULL);
     }
+    if (info->fileFormat >= 39 && !CM_SkipBytes(file, 40)) goto invalid;
 
     uint32_t num_players = 0;
-    SFileReadFile(file, &num_players, sizeof(uint32_t), NULL, NULL);
+    uint32_t const min_player = info->fileFormat >= 39 ? 45 : (info->fileFormat >= 31 ? 41 : 33);
+    if (!CM_ReadBoundedCount(file, min_player, &num_players, "players")) goto invalid;
     FOR_LOOP(i, num_players) {
         uint32_t playerNumber = 0;
         mapPlayer_t scratch = { 0 };
         mapPlayer_t *player;
 
-        SFileReadFile(file, &playerNumber, sizeof(uint32_t), NULL, NULL);
+        if (!CM_ReadExact(file, &playerNumber, sizeof(uint32_t))) goto invalid;
         player = MapInfo_W3IPlayer(info, playerNumber, &scratch);
         player->used = true;
         SFileReadFile(file, &player->playerType, sizeof(playerType_t), NULL, NULL);
         SFileReadFile(file, &player->playerRace, sizeof(playerRace_t), NULL, NULL);
         SFileReadFile(file, &player->flags, sizeof(uint32_t), NULL, NULL);
         SFileReadString(file, &player->playerName);
+        if (info->fileFormat >= 39 && !CM_SkipBytes(file, 4)) {
+            SAFE_DELETE(scratch.playerName, MemFree);
+            goto invalid;
+        }
         SFileReadFile(file, &player->startingPosition, sizeof(vec2_t), NULL, NULL);
         SFileReadFile(file, &player->allyLowPrioritiesFlags, sizeof(uint32_t), NULL, NULL);
         SFileReadFile(file, &player->allyHighPrioritiesFlags, sizeof(uint32_t), NULL, NULL);
@@ -171,8 +203,8 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
         SAFE_DELETE(scratch.playerName, MemFree);
     }
 
-    SFileReadFile(file, &info->num_teams, sizeof(uint32_t), NULL, NULL);
-    info->teams = MemAlloc(sizeof(mapTeam_t) * info->num_teams);
+    if (!CM_ReadBoundedCount(file, 9, &info->num_teams, "teams")) goto invalid;
+    if (info->num_teams > 0) info->teams = MemAlloc(sizeof(mapTeam_t) * info->num_teams);
     FOR_LOOP(i, info->num_teams) {
         mapTeam_t *force = &info->teams[i];
         SFileReadFile(file, &force->flags, sizeof(uint32_t), NULL, NULL);
@@ -184,8 +216,9 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
         SFileCloseFile(file);
         return true;
     }
-    SFileReadFile(file, &info->num_upgradeAvailabilities, sizeof(uint32_t), NULL, NULL);
-    info->upgradeAvailabilities = MemAlloc(sizeof(mapUpgradeAvailability_t) * info->num_upgradeAvailabilities);
+    if (!CM_ReadBoundedCount(file, 16, &info->num_upgradeAvailabilities, "upgrades")) goto invalid;
+    if (info->num_upgradeAvailabilities > 0)
+        info->upgradeAvailabilities = MemAlloc(sizeof(mapUpgradeAvailability_t) * info->num_upgradeAvailabilities);
     FOR_LOOP(i, info->num_upgradeAvailabilities) {
         mapUpgradeAvailability_t *upgrade = &info->upgradeAvailabilities[i];
         SFileReadFile(file, &upgrade->playerFlags, sizeof(uint32_t), NULL, NULL);
@@ -198,8 +231,9 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
         SFileCloseFile(file);
         return true;
     }
-    SFileReadFile(file, &info->num_techAvailabilities, sizeof(uint32_t), NULL, NULL);
-    info->techAvailabilities = MemAlloc(sizeof(mapTechAvailability_t) * info->num_techAvailabilities);
+    if (!CM_ReadBoundedCount(file, 8, &info->num_techAvailabilities, "techs")) goto invalid;
+    if (info->num_techAvailabilities > 0)
+        info->techAvailabilities = MemAlloc(sizeof(mapTechAvailability_t) * info->num_techAvailabilities);
     FOR_LOOP(i, info->num_techAvailabilities) {
         mapTechAvailability_t *tech = &info->techAvailabilities[i];
         SFileReadFile(file, &tech->playerFlags, sizeof(uint32_t), NULL, NULL);
@@ -210,13 +244,14 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
         SFileCloseFile(file);
         return true;
     }
-    SFileReadFile(file, &info->num_randomUnits, sizeof(uint32_t), NULL, NULL);
-    info->randomUnits = MemAlloc(sizeof(mapRandomUnitTable_t) * info->num_randomUnits);
+    if (!CM_ReadBoundedCount(file, 13, &info->num_randomUnits, "randomUnits")) goto invalid;
+    if (info->num_randomUnits > 0)
+        info->randomUnits = MemAlloc(sizeof(mapRandomUnitTable_t) * info->num_randomUnits);
     FOR_LOOP(i, info->num_randomUnits) {
         mapRandomUnitTable_t *table = &info->randomUnits[i];
         SFileReadFile(file, &table->tableNumber, sizeof(uint32_t), NULL, NULL);
         SFileReadString(file, &table->tableName);
-        SFileReadFile(file, &table->num_positions, sizeof(uint32_t), NULL, NULL);
+        if (!CM_ReadBoundedCount(file, 4, &table->num_positions, "randomUnitPositions")) goto invalid;
         if (table->num_positions > 0) {
             table->positionTypes = MemAlloc(sizeof(mapRandomGroupPositionType_t) * table->num_positions);
             SFileReadFile(file,
@@ -225,7 +260,8 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
                           NULL,
                           NULL);
         }
-        SFileReadFile(file, &table->num_units, sizeof(uint32_t), NULL, NULL);
+        if (!CM_ReadBoundedCount(file, 4 + table->num_positions * 4, &table->num_units, "randomUnitsEntries"))
+            goto invalid;
         if (table->num_units > 0) {
             table->units = MemAlloc(sizeof(mapRandomUnit_t) * table->num_units);
         }
@@ -240,19 +276,20 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
     }
 
     if (info->fileFormat >= 25 && SFileBytesRemaining(file) > 1) {
-        SFileReadFile(file, &info->num_randomItems, sizeof(uint32_t), NULL, NULL);
-        info->randomItems = MemAlloc(sizeof(mapRandomItemTable_t) * info->num_randomItems);
+        if (!CM_ReadBoundedCount(file, 9, &info->num_randomItems, "randomItems")) goto invalid;
+        if (info->num_randomItems > 0)
+            info->randomItems = MemAlloc(sizeof(mapRandomItemTable_t) * info->num_randomItems);
         FOR_LOOP(i, info->num_randomItems) {
             mapRandomItemTable_t *table = &info->randomItems[i];
             SFileReadFile(file, &table->tableNumber, sizeof(uint32_t), NULL, NULL);
             SFileReadString(file, &table->tableName);
-            SFileReadFile(file, &table->num_sets, sizeof(uint32_t), NULL, NULL);
+            if (!CM_ReadBoundedCount(file, 4, &table->num_sets, "randomItemSets")) goto invalid;
             if (table->num_sets > 0) {
                 table->sets = MemAlloc(sizeof(mapRandomItemSet_t) * table->num_sets);
             }
             FOR_LOOP(j, table->num_sets) {
                 mapRandomItemSet_t *set = &table->sets[j];
-                SFileReadFile(file, &set->num_items, sizeof(uint32_t), NULL, NULL);
+                if (!CM_ReadBoundedCount(file, 8, &set->num_items, "randomItemEntries")) goto invalid;
                 if (set->num_items > 0) {
                     set->items = MemAlloc(sizeof(mapRandomItem_t) * set->num_items);
                     SFileReadFile(file, set->items, sizeof(mapRandomItem_t) * set->num_items, NULL, NULL);
@@ -263,6 +300,9 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
 
     SFileCloseFile(file);
     return true;
+invalid:
+    SFileCloseFile(file);
+    return false;
 }
 
 static void __attribute__((unused)) CM_ReadInfo(handle_t archive) {
@@ -675,6 +715,10 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
         uint32_t skin_id;
         SFileReadFile(file, &skin_id, sizeof(skin_id), NULL, NULL);
     }
+    if (header->version >= 13 && world.info.fileFormat >= 39) {
+        uint32_t tint;
+        if (!CM_ReadExact(file, &tint, sizeof(tint))) return false;
+    }
     SFileReadFile(file, &unit->flags, sizeof(uint8_t), NULL, NULL);
     SFileReadFile(file, &unit->player, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &unit->unknown1, sizeof(uint8_t), NULL, NULL);
@@ -736,7 +780,9 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
     }
     SFileReadFile(file, &unit->color, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &unit->waygate, sizeof(uint32_t), NULL, NULL);
-    return CM_ReadExact(file, &unit->unitID, sizeof(unit->unitID));
+    if (!CM_ReadExact(file, &unit->unitID, sizeof(unit->unitID))) return false;
+    if (header->version >= 13 && world.info.fileFormat >= 39 && !CM_SkipBytes(file, 12)) return false;
+    return true;
 }
 
 static void __attribute__((unused)) CM_ReadUnitDoodads(handle_t archive) {
@@ -921,48 +967,113 @@ static void CM_ReadObjectData(handle_t archive, cstring_t filename, cmObjectLayo
     SFileCloseFile(file);
 }
 
+static void CM_AppendObjectModifications(unitData_t *dst, unitData_t *src) {
+    uint32_t total;
+    unitModification_t *merged;
+    if (!src->numbeOfModifications) return;
+    total = dst->numbeOfModifications + src->numbeOfModifications;
+    merged = MemAlloc(total * sizeof(*merged));
+    if (dst->numbeOfModifications)
+        memcpy(merged, dst->modifications, dst->numbeOfModifications * sizeof(*merged));
+    memcpy(merged + dst->numbeOfModifications, src->modifications, src->numbeOfModifications * sizeof(*merged));
+    MemFree(dst->modifications);
+    MemFree(src->modifications);
+    dst->modifications = merged;
+    dst->numbeOfModifications = total;
+    src->modifications = NULL;
+    src->numbeOfModifications = 0;
+}
+
+static void CM_MergeObjectOverrides(uint32_t *num_dst, unitData_t **dst,
+                                    uint32_t num_src, unitData_t *src) {
+    uint32_t extra = 0;
+    if (!num_src || !src) return;
+    FOR_LOOP(i, num_src) {
+        unitData_t *found = NULL;
+        FOR_LOOP(j, *num_dst) {
+            if ((*dst)[j].originalUnitID == src[i].originalUnitID &&
+                (*dst)[j].newUnitID == src[i].newUnitID) {
+                found = &(*dst)[j];
+                break;
+            }
+        }
+        if (found) {
+            CM_AppendObjectModifications(found, &src[i]);
+            src[i].originalUnitID = src[i].newUnitID = 0;
+        } else {
+            extra++;
+        }
+    }
+    if (extra) {
+        uint32_t const base = *num_dst;
+        unitData_t *grown = MemAlloc((base + extra) * sizeof(*grown));
+        uint32_t out = base;
+        if (base) memcpy(grown, *dst, base * sizeof(*grown));
+        FOR_LOOP(i, num_src) {
+            if (!src[i].originalUnitID && !src[i].newUnitID && !src[i].numbeOfModifications) continue;
+            grown[out++] = src[i];
+        }
+        MemFree(*dst);
+        *dst = grown;
+        *num_dst = out;
+    }
+    MemFree(src);
+}
+
+static void CM_ReadObjectDataWithSkin(handle_t archive, cstring_t filename, cstring_t skin_filename,
+                                      cmObjectLayout_t layout,
+                                      uint32_t *num_original, unitData_t **original,
+                                      uint32_t *num_custom, unitData_t **custom) {
+    uint32_t skin_orig_count = 0, skin_custom_count = 0;
+    unitData_t *skin_orig = NULL, *skin_custom = NULL;
+    CM_ReadObjectData(archive, filename, layout, num_original, original, num_custom, custom);
+    CM_ReadObjectData(archive, skin_filename, layout, &skin_orig_count, &skin_orig, &skin_custom_count, &skin_custom);
+    CM_MergeObjectOverrides(num_original, original, skin_orig_count, skin_orig);
+    CM_MergeObjectOverrides(num_custom, custom, skin_custom_count, skin_custom);
+}
+
 void CM_ReadUnits(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3u", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalUnits, &world.info.originalUnits,
-                      &world.info.num_userCreatedUnits, &world.info.userCreatedUnits);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3u", "war3mapSkin.w3u", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalUnits, &world.info.originalUnits,
+                              &world.info.num_userCreatedUnits, &world.info.userCreatedUnits);
 }
 
 void CM_ReadItems(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3t", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalItems, &world.info.originalItems,
-                      &world.info.num_userCreatedItems, &world.info.userCreatedItems);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3t", "war3mapSkin.w3t", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalItems, &world.info.originalItems,
+                              &world.info.num_userCreatedItems, &world.info.userCreatedItems);
 }
 
 void CM_ReadAbilities(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3a", CM_OBJECT_EXTENDED,
-                      &world.info.num_originalAbilities, &world.info.originalAbilities,
-                      &world.info.num_userCreatedAbilities, &world.info.userCreatedAbilities);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3a", "war3mapSkin.w3a", CM_OBJECT_EXTENDED,
+                              &world.info.num_originalAbilities, &world.info.originalAbilities,
+                              &world.info.num_userCreatedAbilities, &world.info.userCreatedAbilities);
 }
 
 void CM_ReadBuffs(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3h", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalBuffs, &world.info.originalBuffs,
-                      &world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3h", "war3mapSkin.w3h", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalBuffs, &world.info.originalBuffs,
+                              &world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
 }
 
 /* war3map.w3q carries level and data-pointer words in every version, as war3map.w3a does. */
 void CM_ReadUpgrades(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3q", CM_OBJECT_EXTENDED,
-                      &world.info.num_originalUpgrades, &world.info.originalUpgrades,
-                      &world.info.num_userCreatedUpgrades, &world.info.userCreatedUpgrades);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3q", "war3mapSkin.w3q", CM_OBJECT_EXTENDED,
+                              &world.info.num_originalUpgrades, &world.info.originalUpgrades,
+                              &world.info.num_userCreatedUpgrades, &world.info.userCreatedUpgrades);
 }
 
 void CM_ReadDestructables(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3b", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalDestructables, &world.info.originalDestructables,
-                      &world.info.num_userCreatedDestructables, &world.info.userCreatedDestructables);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3b", "war3mapSkin.w3b", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalDestructables, &world.info.originalDestructables,
+                              &world.info.num_userCreatedDestructables, &world.info.userCreatedDestructables);
 }
 
 /* W3D version 1 uses the simple layout. Version 2 and later add level and data-pointer words. */
 void CM_ReadDoodadOverrides(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3d", CM_OBJECT_DOODAD,
-                      &world.info.num_originalDoodads, &world.info.originalDoodads,
-                      &world.info.num_userCreatedDoodads, &world.info.userCreatedDoodads);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3d", "war3mapSkin.w3d", CM_OBJECT_DOODAD,
+                              &world.info.num_originalDoodads, &world.info.originalDoodads,
+                              &world.info.num_userCreatedDoodads, &world.info.userCreatedDoodads);
 }
 
 string_t FS_ReadArchiveFileIntoString(handle_t archive, cstring_t filename) {

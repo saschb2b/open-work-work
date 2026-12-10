@@ -975,3 +975,20 @@ Gem of True Seeing (`gemt`) carries detector ability `Adt1`; its authored
 `Rng=1100` true-sight radius now applies to the carrier. The regression
 `retail_item_effect.gem_of_true_sight_detects_enemies_from_carrier` checks
 detection inside range, outside range, and after dropping the gem.
+
+Vampiric Potion (`pvam` / `AIpv`) and custom unit/hero spell aliases of `AIpv`
+apply timed `BuffID` (stock `BIpv`) with `WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT`
+(`DataA`) and `WC3_STATUS_MOD_LIFE_STEAL_PERCENT` (`DataB`) gated by the
+ability's `targs` (`S_ItemLifeSteal`).
+
+Orb of Darkness (`odef` / `AIdf`, base `AIsb` with `UnitID1=ANbs`) and direct
+`ANbs` abilities mark enemy targets before lethal primary attack damage via
+`S_BlackArrowOrbOnHit`, reusing `CAbilityBlackArrow`'s `A_STATUS_DEATH`
+summoning path so killing blows and deaths within `Dur1` raise the authored
+`UnitID1` minion (`CAbilityBlackArrowPassive`).
+
+Invulnerable (`Avul`, `CAbilityInvulnerable`) reacts to `A_ITEM_ADD`,
+`A_ITEM_REMOVE`, `A_ENABLE`, and `A_DISABLE`, toggling `UNIT_FLAG_INVULNERABLE`
+for carried items and runtime `UnitAddAbility`/`UnitRemoveAbility` while
+keeping invulnerability intact as long as another `Avul` source remains
+(`wc3_aipv_anbs_avul.*`).

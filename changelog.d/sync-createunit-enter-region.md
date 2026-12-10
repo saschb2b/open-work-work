@@ -1,0 +1,1 @@
+- **Evaluate `TriggerRegisterEnterRegion` filters and triggers synchronously during `CreateUnit`.** Matches retail Warcraft III so `UnitIndexer`-based custom maps (such as Direct Strike) assign `SetUnitUserData` before `CreateUnit` returns instead of leaving newly created units at index `0`.

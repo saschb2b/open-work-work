@@ -46,9 +46,13 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 - **Play** (the large blue button; the lighter square attached to it opens **Settings**) starts the game:
   `openwarcraft3 -play -data <install> -tft|-roc`, in a process and window of its own. The launcher stays open. For
   8 seconds (`LN_START_SHOW`) Play reads **Starting...** and the line under it says the game is starting in its own
-  window, since the game takes a moment to show; a second press within 1.5 seconds (`LN_START_HOLD`, a double click)
-  starts nothing, a later one a second game (two players on one machine for LAN). Editor does the same for the
-  editor. Settings that changed are written at once (`writeconfig`), so a crash in the first game does not lose them.
+  window, since the game takes a moment to show; launcher music pauses immediately on Play so it never overlaps the
+  game's audio; a second press within 1.5 seconds (`LN_START_HOLD`, a double click) starts nothing, a later one a
+  second game (two players on one machine for LAN). Editor does the same for the editor. `client/cl_process.c` tracks
+  launched children (`CL_ProcessRunning`, `CL_ProcessTakeFailure`): once started, the status line reflects live
+  running instances ("Warcraft III is running.", "The editor is running."), and an early non-zero exit clears
+  **Starting...** immediately and reports the exit code. Settings that changed are written at once (`writeconfig`),
+  so a crash in the first game does not lose them.
 - **Update**: one line under Play, and a button beside it only while the updater has something to do, from the
   updater's state (`CL_UpdateStatus`, [updates.md](updates.md)); a dead button read as a broken one.
 
@@ -75,10 +79,12 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
   module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is right of Reign of Chaos; without it,
   right from Reign of Chaos goes on to Change Folder.
 - **The title bar** is the launcher's own: the window has no system frame (`re.SetWindowChrome`), the bar left of
-  the controls moves the window, its edges resize it, and minimise, maximise (restore) and close sit at its right
-  (`re.SetWindowState`), each named by a tooltip under the mouse. Close quits, as the controller's B does; the game
-  and the editor it started keep running. The renderer keeps the frame off after every video-mode change (`R_ApplyVideoMode`): SDL ignores the
-  change while the window is fullscreen, and leaving fullscreen brought the system's frame back, two title bars.
+  the controls moves the window (double-clicking it toggles maximise/restore), its edges resize it down to an 800 by
+  450 minimum, and minimise, maximise (restore) and close sit at its right (`re.SetWindowState`), each named by a
+  tooltip under the mouse. Close quits, as `Ctrl+Q` / `Cmd+Q` and the controller's B do; the game and the editor it
+  started keep running. The renderer keeps the frame off after every video-mode change (`R_ApplyVideoMode`): SDL
+  ignores the change while the window is fullscreen, and leaving fullscreen brought the system's frame back, two
+  title bars.
 
 ![The settings dialog](images/launcher-settings.jpg)
 
@@ -87,27 +93,38 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 | Row | Cvar | Values |
 |---|---|---|
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
+| Music | `cl_launcher_music` | On (`1`): plays the edition's main-menu music while the launcher is focused |
 
 The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
 The launcher and the editor are desktop programs and come up in a plain window whatever it says: they ask the
-renderer for `VID_WINDOWED` (`CL_InitRenderer`, `re.SetWindowSize`), which reads no display cvar of its own. The
-launcher is a window beside the others, not the screen (`CL_LauncherWindow`, `CL_LauncherWindowSize`): 1280 by 720,
-its page's own 720-pixel grid, centred on the first screen; half the screen's height where that is more (an unscaled
-4K screen), and within nine tenths of the screen's free area (less the taskbar) each way, so 1164 by 655 on a
-1366 by 768 laptop. Steam Deck Game Mode gives it the whole screen, since gamescope scales the one window it shows.
-The maximise button still fills the screen. The editor maximises its window. Until 2026-12-08 the launcher's resize
-applied the game's display, so with the default **Borderless** the launcher took the whole screen.
+renderer for `VID_WINDOWED` (`CL_InitRendererSized`, `CL_InitRenderer`), which reads no display cvar of its own. The
+launcher computes its window size from the display's usable bounds before creating the window (`CL_QueryDisplayBounds`,
+`CL_LauncherWindow`, `CL_LauncherWindowSize`) so SDL opens directly at the final size with no initial 640 by 480
+resize flash: 1280 by 720, its page's own 720-pixel grid, centred on the first screen; half the screen's height where
+that is more (an unscaled 4K screen), and within nine tenths of the screen's free area (less the taskbar) each way,
+so 1164 by 655 on a 1366 by 768 laptop. Steam Deck Game Mode gives it the whole screen, since gamescope scales the
+one window it shows. The maximise button still fills the screen. The editor maximises its window. Until 2026-12-08
+the launcher's resize applied the game's display, so with the default **Borderless** the launcher took the whole screen.
 
-Input: mouse (hover and click, the hand over a control, a tooltip naming the square beside Play); keyboard (arrows,
-Tab, Enter or Space; Escape backs out of a dialog and leaves the page as it is); controller (D-pad, A select, Start
-plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). The focus ring shows once a key or a
-controller moves the focus, not for the mouse, which a ring on Play only confused. Keys and focus follow the page: up and down along the art column's foot (the editions, Play, the updater's button), right to the page's pills
-and the news's button; a move onto a control that is not there goes one step further, or stays. There are no input
-hints on the page. Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
+Input: mouse (hover and click, the hand cursor over enabled controls only, a tooltip naming the square beside Play,
+clicking the dimmed backdrop outside Settings, the folder browser or the chooser when an install is chosen dismisses
+that dialog, and clicking disabled or already-selected controls stays silent); keyboard (arrows, `Tab` / `Shift+Tab`,
+Enter or Space, `F5` to check for updates or rescan in the chooser, `Ctrl+Q` / `Cmd+Q` to close; Escape backs out of
+a dialog and leaves the page as it is); controller (D-pad, A select, Start plays, X Change Folder, Y Settings, B
+quits; in Settings A changes and B closes). Leaving the window or losing focus clears stale hover highlights and
+tooltips immediately. The focus ring shows once a key or a controller moves the focus, not for the mouse, which a
+ring on Play only confused. Keys and focus follow the page: up and down along the art column's foot (the editions,
+Play, the updater's button), right to the page's pills and the news's button; a move onto a control that is not there
+goes one step further, or stays. There are no input hints on the page. Steam Input on the Deck presents a game
+controller, so Game Mode needs no keyboard.
 
-While another window has the focus (the game it started) the launcher draws 10 frames a second instead of 60
-(`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game.
+Active frames sleep only the remaining budget after rendering so vsynced windows run at native 60 frames a second
+instead of halving to 30; while another window has the focus (the game it started) the launcher draws 10 frames a
+second (`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game. To keep startup fast, game
+controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, unused
+in-game shaders compile lazily on first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at their
+estimated power-of-two size (`renderer/r_font.c`).
 
 ## The chooser
 
@@ -172,9 +189,11 @@ launcher's own: the title bar says "Open Work Work".
 The menu cursor is the renderer's own (`re.DrawCursor`, the theme's `Cursor`), drawn over everything; the system's
 pointer shows where it has none. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and
 `War3x.mpq` and `War3Patch.mpq` when present), the sound device with them (`S_Init`); `fs_expansion` follows the
-page's edition, because the file system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed
-again and `fs_expansion` is set as it was. Without an install the column is plain dark, the name written in Noto Sans,
-the accent blue, and nothing plays.
+page's edition, because the file system hides `War3x.mpq` otherwise. Switching to a different Warcraft III folder
+mid-session unloads and remounts the new install's archives (without replaying the start greeting), and the start
+greeting is skipped if the window already lost focus before its 0.4 s delay elapses. When the launcher ends, the
+archives are closed again and `fs_expansion` is set as it was. Without an install the column is plain dark, the name
+written in Noto Sans, the accent blue, and nothing plays.
 
 | Part | Look |
 |---|---|
@@ -237,7 +256,8 @@ clients list it as "Warcraft III (Archiv)"). Battle.net writes no `InstallPath`;
 ## Testing it
 
 `make test-commands` runs the launcher through its real entry point `CL_Launcher` (`launcher.*` in
-`games/warcraft-3/tests/test_launcher.c`): clicks, keys and controller buttons go through SDL's event queue, the
+`games/warcraft-3/tests/test_launcher.c` and `games/warcraft-3/tests/test_launcher_behavior.c`): clicks, keys and
+controller buttons go through SDL's event queue, the
 renderer is a stand-in that records each frame's texts and where they were drawn, the installs are made-up folders
 (`test_wc3data_install`) and `update.json` comes from a local feed (`OWW_UPDATE_FEED`). A test waits for the chooser
 by either title, since its search also looks at the machine's own folders. Dropped folders are handed to

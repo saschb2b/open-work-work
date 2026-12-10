@@ -690,7 +690,10 @@ void R_LoadShaderState(shaderLoad_t const *load) {
     if (!gs_load(load->prog, load->desc, load->state, load->state_size, &options)) Sys_Exit(EXIT_FAILURE);
 }
 void R_DeleteShader(shaderProg_t *prog) { gs_delete(prog); }
+static void R_EnsureBuiltinShader(shaderProg_t *prog);
+
 void R_UploadShader(shaderProg_t *prog, void const *state) {
+    R_EnsureBuiltinShader(prog);
     if (!gs_apply(prog, state)) Sys_Exit(EXIT_FAILURE);
 }
 
@@ -765,20 +768,7 @@ void R_ShutdownModelShader(void) {
     model_shader_loaded = instanced_shader_loaded = false;
 }
 
-/* Map the public SHADERTYPE selector to the matching sprite program. */
-spriteProg_t *R_SpriteShader(SHADERTYPE type) {
-    switch (type) {
-        case SHADER_SPLAT:         return &tr.shader_splat;
-        case SHADER_SHADOWSPLAT:   return &tr.shader_shadowSplat;
-        case SHADER_COMMANDBUTTON: return &tr.shader_commandButton;
-        case SHADER_MINIMAP:       return &tr.shader_minimap;
-        case SHADER_MINIMAP_FOG:   return &tr.shader_minimapFog;
-        case SHADER_UNLIT:         return &tr.shader_unlit;
-        default:                   return &tr.shader_ui;
-    }
-}
-
-/* Builtin lifetime is renderer-owned; this table is shared by load and shutdown. */
+/* Builtin lifetime is renderer-owned; this table is shared by load, lazy ensure and shutdown. */
 static struct { shader_desc_t const *desc; spriteProg_t *shader; } builtin_shaders[] = {
     { &sd_unlit, &tr.shader_ui }, { &sd_splat, &tr.shader_splat },
     { &sd_shadow_splat, &tr.shader_shadowSplat }, { &sd_commandbutton, &tr.shader_commandButton },
@@ -786,14 +776,44 @@ static struct { shader_desc_t const *desc; spriteProg_t *shader; } builtin_shade
     { &sd_unlit, &tr.shader_unlit },
 };
 
-void R_LoadBuiltinShaders(void) {
-    FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders)) {
-        spriteProg_t *shader = builtin_shaders[i].shader;
-        memset(shader, 0, sizeof(*shader));
-        R_LoadShader(builtin_shaders[i].desc, R_ShaderDefines(false), shader);
+/* Compile a builtin program on first use so UI-only starts (the launcher) skip terrain, water, splat and minimap
+ * shader compilation altogether. gs_load populates only sampler units, leaving caller-filled state intact. */
+static void R_EnsureBuiltinShader(shaderProg_t *prog) {
+    if (!prog || prog->progid) return;
+    if (prog == &tr.shader_default.prog) {
+        R_LoadShader(&sd_default, R_ShaderDefines(false), &tr.shader_default);
+        return;
     }
+    FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders)) {
+        if (prog == &builtin_shaders[i].shader->prog) {
+            R_LoadShader(builtin_shaders[i].desc, R_ShaderDefines(false), builtin_shaders[i].shader);
+            return;
+        }
+    }
+}
+
+/* Map the public SHADERTYPE selector to the matching sprite program, compiling it on first use. */
+spriteProg_t *R_SpriteShader(SHADERTYPE type) {
+    spriteProg_t *shader;
+    switch (type) {
+        case SHADER_SPLAT:         shader = &tr.shader_splat; break;
+        case SHADER_SHADOWSPLAT:   shader = &tr.shader_shadowSplat; break;
+        case SHADER_COMMANDBUTTON: shader = &tr.shader_commandButton; break;
+        case SHADER_MINIMAP:       shader = &tr.shader_minimap; break;
+        case SHADER_MINIMAP_FOG:   shader = &tr.shader_minimapFog; break;
+        case SHADER_UNLIT:         shader = &tr.shader_unlit; break;
+        default:                   shader = &tr.shader_ui; break;
+    }
+    R_EnsureBuiltinShader(&shader->prog);
+    return shader;
+}
+
+void R_LoadBuiltinShaders(void) {
+    FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders))
+        memset(builtin_shaders[i].shader, 0, sizeof(*builtin_shaders[i].shader));
     memset(&tr.shader_default, 0, sizeof(tr.shader_default));
-    R_LoadShader(&sd_default, R_ShaderDefines(false), &tr.shader_default);
+    /* Only the UI shader is compiled eagerly; every other builtin compiles lazily on first draw. */
+    R_LoadShader(&sd_unlit, R_ShaderDefines(false), &tr.shader_ui);
 }
 
 void R_ShutdownBuiltinShaders(void) {

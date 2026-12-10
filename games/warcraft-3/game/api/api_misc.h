@@ -2459,3 +2459,16 @@ uint32_t ReloadGameCachesFromDisk(jass_t *j) {
     (void)j;
     return jass_pushboolean(j, true);
 }
+/* BlzChangeMinimapTerrainTex: swap the gameplay minimap background image
+ * (e.g. maps that hold lobby artwork in war3mapMap.blp and switch to the real
+ * terrain minimap at game start). Marks connected consoles dirty so FT_MINIMAP
+ * resends with the new image configstring index. */
+uint32_t BlzChangeMinimapTerrainTex(jass_t *j) {
+    cstring_t path = jass_checkstring(j, 1);
+    uint32_t const img = path && *path ? GI_ImageIndex(&gi, path) : 0;
+    if (!path || !*path || !img) return jass_pushboolean(j, false);
+    level.minimap_terrain_image = img;
+    FOR_LOOP(i, game.max_clients)
+        if (game.clients[i].connected) game.clients[i].resourcebar.gold = -1;
+    return jass_pushboolean(j, true);
+}

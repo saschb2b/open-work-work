@@ -220,6 +220,8 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration);
 BZ_ABILITY_PROC(CAbilityItemBlight);
 BZ_ABILITY_PROC(CAbilityItemInvis);
 BZ_ABILITY_PROC(CAbilityItemInvul);
+BZ_ABILITY_PROC(CAbilityItemVampirism);
+BZ_ABILITY_PROC(CAbilityInvulnerable);
 BZ_ABILITY_PROC(CAbilityItemImmolation);
 BZ_ABILITY_PROC(CAbilityItemChainDispel);
 BZ_ABILITY_PROC(CAbilityMechanicalCritter);
@@ -301,6 +303,7 @@ unitAttack_t const *S_LocustAttackWeapon(edict_t const *locust, edict_t const *t
 float S_LocustAttackHit(edict_t *locust, edict_t *target);
 void locust_member_think(edict_t *member);
 BZ_ABILITY_PROC(CAbilityBlackArrow);
+BZ_ABILITY_PROC(CAbilityBlackArrowPassive);
 BZ_ABILITY_PROC(CAbilitySilence);
 BZ_ABILITY_PROC(CAbilityAnimateDead);
 BZ_ABILITY_PROC(CAbilityDeathCoil);
@@ -556,6 +559,7 @@ bool S_BlackArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability
 bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target, uint32_t *ability, uint32_t *rank);
 int S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, int damage);
 void S_BlackArrowMarkHit(edict_t *attacker, edict_t *target, uint32_t ability, uint32_t level);
+void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target);
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage);
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
                                  uint32_t arrow_code, uint32_t arrow_level);

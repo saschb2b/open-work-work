@@ -510,7 +510,7 @@ bool R_TraceMinimap(float x, float y, vec2_t *outWorld) {
     return true;
 }
 
-void R_DrawMinimapScene(rect_t const *screen, cstring_t map) {
+void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     if (!screen) {
         return;
     }
@@ -518,7 +518,7 @@ void R_DrawMinimapScene(rect_t const *screen, cstring_t map) {
     if (!map) { tr.minimapRect = *screen; tr.hasMinimap = true; }
 
     /* Each game owns its minimap content and authoritative texture source. */
-    R_DrawMinimap(screen, map);
+    R_DrawMinimap(screen, map, terrain);
 }
 
 void R_DrawPic(texture_t const *texture, float x, float y) {

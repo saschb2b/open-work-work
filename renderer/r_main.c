@@ -1353,7 +1353,7 @@ static SDL_HitTestResult R_WindowHit(SDL_Window *win, SDL_Point const *p, void *
 }
 
 /* refExport_t.SetWindowChrome: the frame goes and SDL asks R_WindowHit where a press lands; NULL brings the frame
- * back. The frame and the hit test change only when the window goes from one to the other. */
+ * back. The frame, minimum size and hit test change only when the window goes from one to the other. */
 static void R_SetWindowChrome(windowChrome_t const *chrome) {
     if (!window) return;
     r_chrome = chrome ? *chrome : (windowChrome_t){ 0 };
@@ -1361,6 +1361,12 @@ static void R_SetWindowChrome(windowChrome_t const *chrome) {
     if (!chrome == r_framed) return;
     r_framed = !chrome;
     SDL_SetWindowBordered(window, r_framed ? SDL_TRUE : SDL_FALSE);
+    if (r_framed) SDL_SetWindowMinimumSize(window, 320, 200);
+    else {
+        SDL_Rect area = { 0, 0, 800, 450 };
+        SDL_GetDisplayUsableBounds(0, &area);
+        SDL_SetWindowMinimumSize(window, MIN(800, area.w), MIN(450, area.h));
+    }
     if (SDL_SetWindowHitTest(window, r_framed ? NULL : R_WindowHit, NULL))
         fprintf(stderr, "Video: no hit test for the window's own title bar: %s\n", SDL_GetError());
 }
