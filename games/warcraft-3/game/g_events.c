@@ -616,6 +616,51 @@ void G_RunDamagedHandlersNow(edict_t *target) {
     if (direct) G_RunEvents();
 }
 
+#define MAX_DAMAGE_EVENT_DEPTH 16
+static jassDamageEvent_t g_damage_stack[MAX_DAMAGE_EVENT_DEPTH];
+static uint32_t g_damage_depth;
+
+jassDamageEvent_t *G_CurrentDamageEvent(void) {
+    return g_damage_depth ? &g_damage_stack[g_damage_depth - 1] : NULL;
+}
+
+/* Retail runs EVENT_UNIT_DAMAGING / EVENT_PLAYER_UNIT_DAMAGING (pre-mitigation)
+ * and EVENT_PLAYER_UNIT_DAMAGED (post-mitigation) synchronously before HP is
+ * reduced so BlzSetEventDamage can scale or block the hit in flight. */
+float G_DispatchDamageEvent(edict_t *target, edict_t *attacker, float damage,
+                            bool is_attack, bool pre_mitigation) {
+    EVENTTYPE const unit_ev = pre_mitigation ? EVENT_UNIT_DAMAGING : EVENT_UNIT_DAMAGED;
+    EVENTTYPE const player_ev = pre_mitigation ? EVENT_PLAYER_UNIT_DAMAGING : EVENT_PLAYER_UNIT_DAMAGED;
+    edict_t *owner_ent;
+    jassDamageEvent_t *frame;
+    float result;
+    if (!level.vm || !target || !target->inuse || g_damage_depth >= MAX_DAMAGE_EVENT_DEPTH) return damage;
+    owner_ent = G_GetPlayerEntityByNumber(target->s.player);
+    frame = &g_damage_stack[g_damage_depth++];
+    *frame = (jassDamageEvent_t){ .target = target, .source = attacker, .damage = damage, .is_attack = is_attack };
+    for (uint32_t i = 0; i < G_EventRegistryHighWater(); ++i) {
+        event_t *e = &level.events.handlers[i];
+        bool match;
+        if (!e->inuse || !G_EventSubjectIsCurrent(e)) continue;
+        if (e->type == player_ev) match = (e->subject == owner_ent);
+        else if (pre_mitigation && e->type == unit_ev) match = (e->subject == target);
+        else continue;
+        if (!match) continue;
+        gameEvent_t evt = {
+            .type = e->type,
+            .edict = target,
+            .source = attacker && attacker->inuse ? attacker : NULL,
+            .value = (int32_t)frame->damage,
+            .is_attack = is_attack,
+        };
+        jass_calltriggerevent_now(level.vm, e->trigger, &evt);
+        if (!target->inuse || M_IsDead(target)) break;
+    }
+    result = frame->damage;
+    g_damage_depth--;
+    return result;
+}
+
 /* Warcraft's stock CustomVictoryDialogBJ/CustomDefeatDialogBJ pauses a
  * single-player game after RemovePlayer().  If RemovePlayer ran from a JASS
  * action queued by this frame's first event pass, its result event was
