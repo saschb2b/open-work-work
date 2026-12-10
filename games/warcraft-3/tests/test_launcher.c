@@ -19,55 +19,10 @@
 #define lt_setenv(name, value) setenv(name, value, 1)
 #endif
 
-#include "client.h"
-#include "client/cl_http.h"
-#include "client/cl_editor.h"
-#include "client/cl_launcher.h"
-#include "test.h"
+#include "client/cl_process.h"
+#include "test_launcher.h"
 
-#define LT_WINDOW_W 1280 // pixels; the stand-in's window, 16:9 like most screens
-#define LT_WINDOW_H 720 // pixels
-#define LT_MAX_FRAMES 900 // launcher frames (16 ms each) before a test closes the window itself: a stuck step fails
-#define LT_MAX_TEXTS 192 // texts the stand-in keeps from one frame; the page draws about 70 with their shadows
-#define LT_CHAR_W 0.0062f // FDF units per character in the stand-in's measure, about the launcher's body font
-#define LT_LINE_H 0.015f // FDF units per line in the stand-in's measure
-
-void test_commands_setup(void);
-void test_wc3data_install(cstring_t dir, bool tft);
-
-/* One text of the last frame, in FDF units (the launcher's own coordinates). */
-typedef struct {
-    char text[192];
-    rect_t rect;
-    color32_t color;
-} ltText_t;
-
-/* A test's script: called after each launcher frame is drawn, so it sees that frame; its input lands in the next. */
-typedef void (*ltStep_t)(void);
-
-/* What the stand-ins saw during one test. */
-static struct {
-    ltText_t texts[LT_MAX_TEXTS];
-    uint32_t num_texts;
-    uint32_t frames;         /* launcher frames so far */
-    uint32_t stage;          /* the step's progress */
-    uint32_t renderer_inits; /* CL_InitRenderer calls: the launcher showed */
-    uint32_t init_flags;     /* the display the last CL_InitRenderer asked for (videoFlag_t) */
-    uint32_t window_sets;
-    size2_t window;          /* the last re.SetWindowSize */
-    uint32_t window_flags;   /* its display (videoFlag_t): 0, a plain window */
-    windowChrome_t chrome;   /* the last re.SetWindowChrome's title bar */
-    bool framed;             /* the window has the system's frame: re.SetWindowChrome(NULL), or none yet */
-    windowState_t state;     /* re.SetWindowState's last, which re.GetWindowState answers */
-    uint32_t starts;         /* CL_StartSelf calls: the launcher's Play and Editor */
-    char args[512];          /* the last start's arguments, joined by spaces */
-    bool close_on_start;     /* the window closes after a start, so a test that plays ends there (LT_Begin: on) */
-    bool timed_out;
-    bool editor;             /* CL_EditorPresent's answer: a libeditor module is beside the program */
-    ltStep_t step;
-    char url[256];           /* the last page Sys_OpenURL opened */
-    char feed[MAX_PATHLEN];
-} lt;
+ltState_t lt;
 
 static char lt_font, lt_texture;
 refExport_t re; /* client/cl_main.c's in the game; here the stand-in below */
@@ -144,6 +99,14 @@ bool CL_StartSelf(cstring_t const *args, uint32_t count) {
     return true;
 }
 void CL_ReapProcesses(void) {}
+uint32_t CL_ProcessRunning(bool editor) { return editor ? lt.running_editor : lt.running_game; }
+bool CL_ProcessTakeFailure(bool *editor, int *code) {
+    if (!lt.fail_pending) return false;
+    lt.fail_pending = false;
+    if (editor) *editor = lt.fail_editor;
+    if (code) *code = lt.fail_code;
+    return true;
+}
 
 /* The sound and music the launcher's skin plays (cl_launcher_skin.c): recorded. test_commands links no mixer; the
  * file player's stand-in is test_editor_sound.c's. */
@@ -151,7 +114,7 @@ extern PATHSTR test_sound_played;
 static PATHSTR lt_sound_named, lt_music;
 static uint32_t lt_music_stops;
 static int32_t lt_music_volume = -1;
-void S_PlaySoundByName(cstring_t name) { snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name); }
+void S_PlaySoundByName(cstring_t name) { lt.sound_plays++, snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name); }
 void CL_MusicInit(void) {}
 void CL_MusicShutdown(void) {}
 void CL_MusicUpdate(void) {}
@@ -169,13 +132,13 @@ void Sys_OpenURL(cstring_t url) { snprintf(lt.url, sizeof(lt.url), "%s", url); }
 
 /* ------------------------------------------------------------------------------------------------ the hand */
 
-static ltText_t const *LT_Find(cstring_t text) {
+ltText_t const *LT_Find(cstring_t text) {
     for (uint32_t i = lt.num_texts; i-- > 0;)
         if (!strcmp(lt.texts[i].text, text)) return &lt.texts[i];
     return NULL;
 }
 
-static bool LT_DrawnPart(cstring_t part) {
+bool LT_DrawnPart(cstring_t part) {
     for (uint32_t i = 0; i < lt.num_texts; i++)
         if (strstr(lt.texts[i].text, part)) return true;
     return false;
@@ -183,20 +146,20 @@ static bool LT_DrawnPart(cstring_t part) {
 
 /* The chooser is open: its title is "Select Warcraft III", or "Warcraft III Not Found" on a machine without an
  * install (CI's), since its search also looks at the machine's own folders. */
-static bool LT_Chooser(void) { return LT_DrawnPart("Select Warcraft III") || LT_DrawnPart("Warcraft III Not Found"); }
+bool LT_Chooser(void) { return LT_DrawnPart("Select Warcraft III") || LT_DrawnPart("Warcraft III Not Found"); }
 
-static bool LT_Off(cstring_t label) {
+bool LT_Off(cstring_t label) {
     ltText_t const *t = LT_Find(label);
     return t && !memcmp(&t->color, &SETUP_OFF, sizeof(color32_t));
 }
 
 /* The pointer to a window pixel, through SDL's queue. */
-static void LT_Move(int x, int y) {
+void LT_Move(int x, int y) {
     SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } });
 }
 
 /* A left click on the middle of the control whose label is text, through SDL's queue in window pixels. */
-static bool LT_Click(cstring_t label) {
+bool LT_Click(cstring_t label) {
     ltText_t const *t = LT_Find(label);
     if (!t) return false;
     int const x = (int)((t->rect.x + t->rect.w / 2) / look.px), y = (int)((t->rect.y + LT_LINE_H / 2) / look.px);
@@ -206,11 +169,11 @@ static bool LT_Click(cstring_t label) {
     return true;
 }
 
-static void LT_Key(SDL_Keycode sym) {
+void LT_Key(SDL_Keycode sym) {
     SDL_PushEvent(&(SDL_Event){ .key = { .type = SDL_KEYDOWN, .state = SDL_PRESSED, .keysym = { .sym = sym } } });
 }
 
-static void LT_Pad(SDL_GameControllerButton button) {
+void LT_Pad(SDL_GameControllerButton button) {
     SDL_PushEvent(&(SDL_Event){ .cbutton = { .type = SDL_CONTROLLERBUTTONDOWN, .button = (uint8_t)button,
                                              .state = SDL_PRESSED } });
 }
@@ -218,7 +181,7 @@ static void LT_Pad(SDL_GameControllerButton button) {
 /* A folder dropped on the window, handed to the launcher's event handler as SDL_PollEvent hands it one. Not through
  * SDL's queue: sdl2-compat (SDL2 2.32.50 and later on SDL3, MSYS2's SDL2) crashed in SDL_PollEvent on an
  * SDL_DROPFILE that SDL_PushEvent queued; drops the system makes are not affected. */
-static void LT_Drop(cstring_t path) {
+void LT_Drop(cstring_t path) {
     CL_LauncherEvent(&(SDL_Event){ .drop = { .type = SDL_DROPFILE, .file = SDL_strdup(path) } });
 }
 
@@ -233,13 +196,13 @@ static void LT_Feed(cstring_t tag, cstring_t title) {
     fclose(f);
 }
 
-static void LT_Install(cstring_t name, bool tft, string_t out) {
+void LT_Install(cstring_t name, bool tft, string_t out) {
     snprintf(out, MAX_PATHLEN, "%s", Test_TempPath(name));
     test_wc3data_install(out, tft);
 }
 
 /* A fresh launcher test: the stand-in renderer, the feed the updater reads at its first start, and the defaults. */
-static void LT_Begin(ltStep_t step) {
+void LT_Begin(ltStep_t step) {
     static bool started;
     test_commands_setup();
     if (!started) {
@@ -264,6 +227,8 @@ static void LT_Begin(ltStep_t step) {
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = 0;
     lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
+    lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
+    lt.sound_plays = 0;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");
@@ -273,14 +238,14 @@ static void LT_Begin(ltStep_t step) {
     Cvar_Set("data", "");
 }
 
-static launchResult_t LT_Run(int argc, cstring_t *argv) {
+launchResult_t LT_Run(int argc, cstring_t *argv) {
     launchResult_t const result = CL_Launcher(argc, argv);
     T_ASSERT(!lt.timed_out);
     lt.step = NULL;
     return result;
 }
 
-static cstring_t const lt_plain[] = { "openwarcraft3" };
+cstring_t const lt_plain[] = { "openwarcraft3" };
 
 /* ------------------------------------------------------------------------------------------------ tests */
 
