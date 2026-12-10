@@ -1,1 +1,0 @@
-- **Custom map units keep their edited default autocast ability (`udaa`) and armor sound material (`uarm`).** World Editor stores both as strings in `war3map.w3u`; they now bind cleanly instead of being dropped back to the base unit's values.

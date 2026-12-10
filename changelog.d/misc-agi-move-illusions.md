@@ -1,1 +1,0 @@
-- **Heroes and illusions honor `AgiMoveBonus` and `IllusionsGet*Bonus` gameplay constants.** Custom maps that grant movement speed per point of Agility (such as Footmen Frenzy) now speed up heroes within the map's speed clamps, and illusions inherit held attack, defense, attack-speed, and move-speed bonuses whenever `MiscGame.txt` or `war3mapMisc.txt` enables those flags.

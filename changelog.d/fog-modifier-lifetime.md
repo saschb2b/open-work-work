@@ -1,1 +1,0 @@
-- **Scripted fog-of-war reveals stay visible across the whole match.** Maps that create fog modifiers in a loop (such as Footmen Frenzy revealing the center arena for every player) no longer lose visibility on the next tick when `bj_lastCreatedFogModifier` is overwritten.

@@ -1,1 +1,0 @@
-- **Raised the concurrent fog modifier pool from 256 to 2048.** Custom maps such as Direct Strike that create hundreds of per-player vision modifiers at startup no longer exhaust the pool.

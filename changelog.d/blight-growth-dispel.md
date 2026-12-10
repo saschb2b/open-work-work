@@ -1,1 +1,0 @@
-- **Undead Blight Growth spreads at retail speed and non-Undead buildings dispel Blight.** Fixed swapped `DataA`/`DataB` columns in `Abli`, which previously prevented Human, Orc, and Night Elf buildings from dispelling Blight (`Abds`/`Abdl`) and slowed Undead Blight Growth (`Abgs`/`Abgl`) by 64x.

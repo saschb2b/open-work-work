@@ -1,1 +1,0 @@
-- **Fixed a crash on map unload or exit when a map contains unsupported Reforged MDLX models.** Models rejected by `R_LoadModelMDLX` no longer leave a null `ID_MDLX` entry that dereferences null in `MDLX_Release`.

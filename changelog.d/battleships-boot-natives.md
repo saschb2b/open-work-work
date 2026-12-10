@@ -1,1 +1,0 @@
-- **Implemented destructable-with-skin, ability-effect, ability-icon, and text-tag age JASS natives.** Adds `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect`, `GetAbilityEffectById`, `SetTextTagAge`, `BlzGetAbilityIcon`, and `BlzUnitHideAbility` so maps such as Battleships Crossfire initialize and run their custom weapon effects and floating text tags without aborting.

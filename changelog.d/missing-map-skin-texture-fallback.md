@@ -1,1 +1,0 @@
-- **Missing `war3mapSkin.txt` HUD textures now fall back to the stock race skin.** Custom and Reforged maps that reference unavailable HUD override art show the player's normal console skin instead of magenta missing-texture tiles.
