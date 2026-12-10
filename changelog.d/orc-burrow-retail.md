@@ -1,0 +1,1 @@
+- **Orc Burrow Battle Stations summons working Peons and attack speed matches retail 1.29.2.** Fixed `Abtl` reading `DataB` (`Summon Busy Units`) instead of `DataA`, aligned Burrow cooldown scaling to `cool / (1 + N)` (2.00s / 1.33s / 1.00s / 0.80s for 1–4 Peons instead of `cool / 2^N`), and dispatched Battle Stations and Stand Down to all selected Burrows.
