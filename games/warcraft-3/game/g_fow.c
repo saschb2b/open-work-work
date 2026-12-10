@@ -1256,7 +1256,7 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
 /* --- Fog modifiers ------------------------------------------------------- *
  * Direct state writes and started modifiers use the same three-state cell
  * contract. Modifiers are applied after unit sight so their state persists. */
-#define MAX_FOG_MODIFIERS 256 // handles; bounded active map-script fog modifiers
+#define MAX_FOG_MODIFIERS 2048 // handles; bounded active map-script fog modifiers (custom maps can allocate >256)
 
 static fogModifier_t g_fog_modifier_pool[MAX_FOG_MODIFIERS];
 static bool g_fog_modifier_used[MAX_FOG_MODIFIERS];
