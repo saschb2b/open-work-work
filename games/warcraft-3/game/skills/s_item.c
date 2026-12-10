@@ -468,6 +468,44 @@ BZ_ABILITY_PROC(CAbilityItemInvul) {
     return true;
 }
 
+/* Vampiric Potion (AIpv) and custom unit/hero aliases (e.g. aite=0): DataA adds
+ * flat attack damage and DataB grants life steal against authored targs (stock
+ * organic enemies) for Dur/HeroDur seconds under BuffID (stock BIpv). */
+static bool item_vampirism_apply(edict_t *unit, uint32_t code, uint32_t level) {
+    cstring_t buff;
+    float duration, damage_bonus, life_steal;
+    heroabilitystatus_t *status;
+    uint32_t slot = 0;
+    if (!S_SpellIsAliveTarget(unit)) return false;
+    buff = S_SpellBuffId(code, level);
+    if (!buff || strlen(buff) < 4) buff = "BIpv";
+    duration = S_SpellHeroDuration(code, level, unit);
+    if (duration <= 0.0f) return true;
+    status = S_SpellApplyTimedStatusFromAbility(unit, code, level, buff, duration);
+    if (!status) return false;
+    damage_bonus = S_SpellData(code, level, 1);
+    life_steal = S_SpellData(code, level, 2);
+    if (damage_bonus != 0.0f)
+        unit_status_setmodifier(status, slot++, &MAKE(wc3_status_modifier_t,
+            .type = WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT, .policy = WC3_STATUS_MOD_ADD,
+            .value = damage_bonus, .owner = WC3_STATUS_MOD_OWNER_AUTHORED));
+    if (life_steal > 0.0f)
+        unit_status_setmodifier(status, slot++, &MAKE(wc3_status_modifier_t,
+            .type = WC3_STATUS_MOD_LIFE_STEAL_PERCENT, .family = G_AbilityCode(code),
+            .policy = WC3_STATUS_MOD_STRONGEST_POSITIVE,
+            .value = life_steal, .owner = WC3_STATUS_MOD_OWNER_AUTHORED));
+    G_InvalidateUnitInfoPanel(unit);
+    return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemVampirism) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_vampirism_apply(item_use_caster(ent, call), call->item->code, 1);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_vampirism_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 BZ_ITEM_PROC(AbilityItemManaRestore) {
     edict_t *target = G_GetMainSelectedUnit(clent->client);
     uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_MANA);

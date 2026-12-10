@@ -88,15 +88,58 @@ BZ_ITEM_PASSIVE_PROC(AbilityVampireBonus, WC3_STATUS_MOD_LIFE_STEAL_PERCENT, WC3
 BZ_ITEM_PASSIVE_PROC(AbilitySightBonus, WC3_STATUS_MOD_SIGHT_RANGE_FLAT, WC3_STATUS_MOD_ADD)
 BZ_ITEM_PASSIVE_PROC(AbilityItemRegenMana, WC3_STATUS_MOD_MANA_REGEN_PERCENT, WC3_STATUS_MOD_ADD)
 
-/* AIva's targs (air,ground,enemy) leave buildings out: only a held alias whose targs allow this target steals. */
+/* AIva/AIpv targs leave buildings out: only a held passive or active status whose targs allow this target steals. */
 float S_ItemLifeSteal(edict_t const *attacker, edict_t *target) {
     float best = 0.0f;
-    FOR_LOOP(i, attacker && attacker->unit_state ? attacker->unit_state->passive_count : 0) {
-        unitPassiveModifier_t const *held = attacker->unit_state->passive + i;
+    uint32_t const now = G_Time();
+    unitState_t const *state = attacker ? attacker->unit_state : NULL;
+    FOR_LOOP(i, state ? state->passive_count : 0) {
+        unitPassiveModifier_t const *held = state->passive + i;
         if (held->mod.type == WC3_STATUS_MOD_LIFE_STEAL_PERCENT && held->mod.value > best &&
             S_SpellAllowsTarget(held->code, (edict_t *)attacker, target)) best = held->mod.value;
     }
+    FOR_LOOP(i, state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t const *st = state->statuses + i;
+        uint32_t const code = st->source_ability ? st->source_ability : st->data;
+        if (!st->level || !st->modifier_count || (st->timestamp && st->timestamp <= now)) continue;
+        FOR_LOOP(j, MIN(st->modifier_count, WC3_STATUS_MAX_MODIFIERS))
+            if (st->modifiers[j].type == WC3_STATUS_MOD_LIFE_STEAL_PERCENT && st->modifiers[j].value > best &&
+                (!code || S_SpellAllowsTarget(code, (edict_t *)attacker, target)))
+                best = st->modifiers[j].value;
+    }
     return best;
+}
+
+static bool unit_has_other_avul(edict_t const *unit, edict_t const *exclude_item) {
+    if (!unit) return false;
+    if (G_ActorHasSkill(unit, "Avul") || S_ResolveAbilityAlias((edict_t *)unit, MAKEFOURCC('A','v','u','l')).alias)
+        return true;
+    if (!G_InventoryCanUseItems((edict_t *)unit)) return false;
+    FOR_LOOP(slot, G_InventoryCapacity(unit)) {
+        edict_t *item = G_InventoryItem((edict_t *)unit, slot);
+        cstring_t abilities = item && item != exclude_item ? G_ItemAbilityList(item) : NULL;
+        if (!abilities) continue;
+        PARSE_LIST(abilities, name, parse_segment) {
+            uint32_t const code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
+            if (code == MAKEFOURCC('A','v','u','l') || (code && G_AbilityCode(code) == MAKEFOURCC('A','v','u','l')))
+                return true;
+        }
+    }
+    return false;
+}
+
+/* Avul on carried items (e.g. Ring of J33Bus) or added/removed at runtime via UnitAddAbility/UnitRemoveAbility. */
+BZ_ABILITY_PROC(CAbilityInvulnerable) {
+    if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);
+    if (!ent) return false;
+    if (msg == A_ITEM_ADD || msg == A_ENABLE) {
+        G_SetUnitFlag(ent, UNIT_FLAG_INVULNERABLE, true);
+    } else {
+        edict_t const *exclude = msg == A_ITEM_REMOVE && call ? call->source_item : NULL;
+        G_SetUnitFlag(ent, UNIT_FLAG_INVULNERABLE, unit_has_other_avul(ent, exclude));
+    }
+    G_InvalidateUnitInfoPanel(ent);
+    return true;
 }
 
 /* Read every attribute from the same alias on acquisition and removal. */
