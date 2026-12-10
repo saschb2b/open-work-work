@@ -22,11 +22,13 @@ hiding Attack is presentation, not authority.
 its authored capacity. Standard Burrow data yields four slots, but UI slot count
 must follow the ability data rather than hard-coding four.
 
-For `N > 0` loaded Peons, the current Warsmash-parity rule is:
+For `N > 0` loaded Peons, retail 1.29.2 scales the authored cooldown linearly:
 
 ```text
-runtime cooldown = authored cooldown / 2^N
+runtime cooldown = authored cooldown / (1 + N)
 ```
+
+For stock `otrb` (`cool1=4.0`), that yields 2.00 s, 1.33 s, 1.00 s, and 0.80 s for 1–4 Peons, and restores 4.00 s when emptied.
 
 If that scaled cooldown is less than or equal to the weapon damage point there
 is no post-shot recovery. The attack state must begin the next swing/shot
