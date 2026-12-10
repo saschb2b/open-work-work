@@ -4,8 +4,8 @@
 
 Open Work Work's neutral-shop path is data-driven from unit/item tables rather than shop-specific rawcodes. A live unit with a non-empty
 `UnitProfile.sellItems` (`Sellitems` / `usei`) or `UnitProfile.makeItems` (`Makeitems` / `umki`) is an item shop; a live unit with a non-empty `UnitProfile.sellUnits` (`Sellunits` /
-`useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority. Enemy
-shops are not made usable merely because they carry merchandise, and allied `Aall` sharing remains explicit future policy. A Neutral
+`useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority or mutual `ALLIANCE_PASSIVE` on a shop carrying `Aall` (Shop Sharing), with item tech requirements evaluated against the shop owner's tech tree. Shops under construction and uprooted Ancients of Wonders are unusable until completed and rooted. Enemy
+shops are not made usable merely because they carry merchandise. A Neutral
 Passive shop remains a neutral world selection: this does **not** grant the selecting player ordinary `G_UnitCanControl()` authority
 over the building.
 
@@ -52,8 +52,7 @@ there first.
 | Pawn range | `Misc.PawnItemRange` (300 in 1.29.2) plus both collision radii |
 | Neutral-shop activation range | Aneu/Aall `DataA`; 450 world-unit fallback for minimal/custom data |
 
-A zero `stockStart` begins at `stockMax`. A positive start delay begins at zero stock; the first copy becomes available when the delay
-expires, and further copies replenish every `stockRegen` until `stockMax`. Item and unit runtime stock are separate arrays on the shop
+A zero `stockStart` begins at `stockMax`. For `Sellitems`, a positive start delay begins at zero stock; the first copy becomes available when the delay expires, and further copies replenish every `stockRegen` until `stockMax`. Racial `Makeitems` merchandise skips `stockStart` and starts at `stockMax` upon completion so newly built racial shops immediately stock Town Portals and potions. Item and unit runtime stock are separate arrays on the shop
 edict and are shared between players, so one player's purchase changes what every player sees.
 
 Unit merchandise balance values resolve through the map-local `war3map.w3u` `UnitBalance` overlay before stock is initialized. This
@@ -150,12 +149,11 @@ on the tick it enters the reach, so it stops 300 from the shop's edge instead of
 replaces the sale; an item that stopped being pawnable, a shop that died or a blocked path ends it with the item kept. A
 carrier that cannot move (`AI_IMMOBILE`) sells only from where it stands. The gold goes to the carrier's owner.
 
-The refund is `ceil(authored cost * PawnItemRate)` independently for gold and lumber, matching the Warsmash behavior. The removed item
+The refund is `ceil(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber. The removed item
 is not inserted into the shop's authored merchandise or stock.
 
 ## Known Gaps
 
-- `Aall` shop-sharing/allied-building policy is not implemented.
 - Open Work Work bounds patron reacquisition to the selected-shop refresh (every 150 ms), rather than running independent
   Aneu acquisition on all neutral shops when the UI is closed.
 - A sale is not a Shift-queued order, and a sale made from within range does not interrupt what the carrier was doing; retail's
