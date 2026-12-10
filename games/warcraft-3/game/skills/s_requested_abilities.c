@@ -761,6 +761,15 @@ static void mass_teleport_cleanup(edict_t *thinker) {
         }
         if (!newer_pause_owner) G_SetUnitFlag(target, UNIT_FLAG_PAUSED, false);
     }
+    /* Release Scroll of Town Portal channel invulnerability owned by this cast. */
+    if (thinker->owner && thinker->owner->inuse && thinker->owner->unit_state &&
+        G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','I','t','p')) {
+        FOR_LOOP(i, MAX_UNIT_STATUSES) {
+            heroabilitystatus_t *st = thinker->owner->unit_state->statuses + i;
+            if (st->level && st->code == MAKEFOURCC('B','v','u','l') && st->source_ability == thinker->class_id)
+                unit_expirestatus(thinker->owner, st);
+        }
+    }
     /* Owned effects are keyed to the thinker and may be retired repeatedly. */
     G_DestroyOwnedEffects(thinker);
 }
@@ -809,7 +818,10 @@ void mass_teleport_think(edict_t *thinker) {
     level = thinker->variation ? thinker->variation : 1;
     area = S_SpellNumber(thinker->class_id, ABILITY_NUMBER_AREA, level);
     limit = (uint32_t)S_SpellData(thinker->class_id, level, 1);
-    cluster = S_SpellData(thinker->class_id, level, 3) != 0.0f;
+    /* Retail AItp puts Use Teleport Clustering in DataB (slot 2); AHmt puts it in DataC (slot 3). */
+    cluster = G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','I','t','p')
+        ? S_SpellData(thinker->class_id, level, 2) != 0.0f
+        : S_SpellData(thinker->class_id, level, 3) != 0.0f;
     src = caster->s.origin2;
     dst = target->s.origin2;
 
@@ -872,12 +884,21 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
 
         if (!spell || !target) return false;
         level = S_SpellLevel(ent, spell->code);
-        delay = MAX(0.0f, S_SpellData(spell->code, level, 2));
+        bool const is_tp = G_AbilityCode(spell->code) == MAKEFOURCC('A','I','t','p');
+        /* Retail AItp channels for Cast1 (5s) and grants invulnerability during the channel;
+         * AHmt Mass Teleport channels for DataB (3s) without invulnerability. */
+        delay = MAX(0.0f, is_tp ? G_AbilityLevel(spell->code, level)->cast : S_SpellData(spell->code, level, 2));
         thinker = S_SpellChannelTargetThinker(ent, spell->code, target);
         thinker->variation = level;
         thinker->wait = G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? 1.0f : 0.0f;
         thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
         thinker->think = mass_teleport_think;
+        if (is_tp && delay > 0.0f) {
+            unit_applystatus(ent, &(status_application_t){
+                .buff = "Bvul", .level = 1, .duration = delay + 0.5f,
+                .source_ability = spell->code, .state_mask = WC3_STATUS_STATE_INVULNERABLE
+            });
+        }
 
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &ent->s.origin2);
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &target->s.origin2);

@@ -195,9 +195,10 @@ TEST(retail_item_effect, ocor_applies_timed_corruption_status) {
     T_FEQ(f.hero->unit_state->attack1.temporaryDamageBonus, 5, 0.001f);
     S_ResolveAttackHit(f.hero, f.enemy, 20);
     T_ASSERT(S_UnitHasStatus(f.enemy, FS_SLKKey("BIcb")));
-    T_FEQ(G_UnitArmorValue(f.enemy), before, 0.001f);
+    /* Retail BIcb reduces armor by DataB1 (5) while active, then restores on expiry. */
+    T_FEQ(G_UnitArmorValue(f.enemy), before - 5.0f, 0.001f);
     re_run_frame_at(f.enemy, level.time + 4999);
-    T_FEQ(G_UnitArmorValue(f.enemy), before, 0.001f);
+    T_FEQ(G_UnitArmorValue(f.enemy), before - 5.0f, 0.001f);
     re_run_frame_at(f.enemy, level.time + 1);
     T_ASSERT(!S_UnitHasStatus(f.enemy, FS_SLKKey("BIcb")));
     T_FEQ(G_UnitArmorValue(f.enemy), before, 0.001f);
@@ -399,7 +400,7 @@ TEST(retail_item_effect, orb_of_slow_grants_air_attack_and_authored_slow_proc) {
         "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K\"6\"\n"
         "C;Y2;X5;K\"1\"\nC;Y2;X6;K\"1\"\nC;Y2;X7;K\"1\"\nC;Y2;X12;K\"1\"\n"
         "C;Y3;X1;K\"AIsb\"\nC;Y3;X2;K\"AIsb\"\nC;Y3;X3;K\"13\"\n"
-        "C;Y3;X4;K\"100\"\nC;Y3;X8;K\"AIos\"\nC;Y3;X12;K\"1\"\n"
+        "C;Y3;X4;K\"100\"\nC;Y3;X5;K\"100\"\nC;Y3;X8;K\"AIos\"\nC;Y3;X12;K\"1\"\n"
         "C;Y4;X1;K\"AIos\"\nC;Y4;X2;K\"Aslo\"\nC;Y4;X3;K\"0.4\"\n"
         "C;Y4;X4;K\"0.3\"\nC;Y4;X9;K\"7\"\nC;Y4;X10;K\"3\"\n"
         "C;Y4;X11;K\"Bslo\"\nC;Y4;X12;K\"1\"\nE\n";
@@ -481,13 +482,14 @@ TEST(retail_item_effect, orb_of_fire_splashes_full_attack_damage_to_nearby_enemi
     T_ASSERT(S_SpellIsAliveTarget(nearby));
     T_ASSERT(S_SpellIsEnemy(f.hero, nearby));
     T_ASSERT(S_AttackHitAllowed(f.hero, f.enemy, nearby));
+    /* Retail Orb of Fire (AIfb) splashes only DataA (11 here), not full primary damage (100). */
     S_ResolveAttackHit(f.hero, f.enemy, 100);
-    T_FEQ(nearby->health.value, 400, 0.001f);
+    T_FEQ(nearby->health.value, 489, 0.001f);
     T_FEQ(outside->health.value, 500, 0.001f);
     T_FEQ(ally->health.value, 500, 0.001f);
     f.hero->unit_state->attack1.weapon = WPN_MISSILE;
     S_ResolveAttackHit(f.hero, outside, 100);
-    T_FEQ(ranged_nearby->health.value, 400, 0.001f);
+    T_FEQ(ranged_nearby->health.value, 489, 0.001f);
     re_done(&f);
 }
 
@@ -888,7 +890,8 @@ TEST(retail_item_effect, ocor_nonstock_data_keeps_status_without_armor_consumer)
     re_equip(&f, "ocor", 0);
     S_ResolveAttackHit(f.hero, f.enemy, 20);
     T_ASSERT(S_UnitHasStatus(f.enemy, FS_SLKKey("BIcb")));
-    T_FEQ(G_UnitArmorValue(f.enemy), base, 0.001f);
+    /* Retail BIcb reduces armor by authored AIcb DataB1 (7 here) until expiry. */
+    T_FEQ(G_UnitArmorValue(f.enemy), base - 7.0f, 0.001f);
     re_run_frame_at(f.enemy, level.time + 3000);
     T_FEQ(G_UnitArmorValue(f.enemy), base, 0.001f);
     re_done(&f);
@@ -905,7 +908,7 @@ TEST(retail_item_effect, oli2_AIll_applies_authored_attack_bonus_and_purge_proc)
         "C;Y1;X11;K\"BuffID1\"\nC;Y1;X12;K\"levels\"\n"
         "C;Y2;X1;K\"AIll\"\nC;Y2;X2;K\"AIsb\"\n"
         "C;Y2;X3;K\"5\"\nC;Y2;X4;K\"100\"\n"
-        "C;Y2;X5;K\"10\"\nC;Y2;X6;K\"35\"\n"
+        "C;Y2;X5;K\"10\"\nC;Y2;X6;K\"100\"\n"
         "C;Y2;X7;K\"2\"\nC;Y2;X8;K\"AIpg\"\nC;Y2;X12;K\"1\"\n"
         "C;Y3;X1;K\"AIpg\"\nC;Y3;X2;K\"Aprg\"\n"
         "C;Y3;X3;K\"5\"\nC;Y3;X5;K\"150\"\nC;Y3;X6;K\"3\"\n"
@@ -944,7 +947,7 @@ TEST(retail_item_effect, oli2_AIll_damages_enemy_summon_with_nested_ai_pg_value)
         "C;Y1;X11;K\"BuffID1\"\nC;Y1;X12;K\"levels\"\n"
         "C;Y2;X1;K\"AIll\"\nC;Y2;X2;K\"AIsb\"\n"
         "C;Y2;X3;K\"5\"\nC;Y2;X4;K\"100\"\n"
-        "C;Y2;X5;K\"10\"\nC;Y2;X6;K\"35\"\n"
+        "C;Y2;X5;K\"10\"\nC;Y2;X6;K\"100\"\n"
         "C;Y2;X7;K\"2\"\nC;Y2;X8;K\"AIpg\"\nC;Y2;X12;K\"1\"\n"
         "C;Y3;X1;K\"AIpg\"\nC;Y3;X2;K\"Aprg\"\n"
         "C;Y3;X3;K\"5\"\nC;Y3;X5;K\"150\"\nC;Y3;X6;K\"3\"\n"

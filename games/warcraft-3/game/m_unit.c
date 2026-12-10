@@ -1899,8 +1899,13 @@ float G_UnitArmorValue(edict_t const *ent) {
      * both combat and HUD calculations without adding save-state fields. */
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = ent->unit_state->statuses + i;
-        if (status->level && status->code == MAKEFOURCC('B', 'd', 'e', 'f')) {
+        if (!status->level) continue;
+        if (status->code == MAKEFOURCC('B', 'd', 'e', 'f')) {
             armor += G_AbilityLevel(MAKEFOURCC('A', 'I', 'd', 'a'), status->level)->data[0].number;
+        } else if (status->code == MAKEFOURCC('B', 'I', 'c', 'b')) {
+            /* Retail Orb of Corruption (AIcb -> BIcb) lowers armor by DataB1 (5). */
+            uint32_t const ab = status->source_ability ? status->source_ability : MAKEFOURCC('A', 'I', 'c', 'b');
+            armor -= S_SpellData(ab, status->level, 2);
         }
     }
     return armor + unit_status_modifier_total(ent, WC3_STATUS_MOD_ARMOR_FLAT) +

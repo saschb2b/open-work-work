@@ -49,25 +49,35 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
 
-/* Orb of Venom grants a unit without an authored air weapon a temporary
- * poison projectile attack. The profile is derived from Attack 1 so its
- * damage, cadence, and range remain unit-specific; it is never persisted. */
-static bool has_orb_of_venom(edict_t const *unit) {
-    if (!unit || !G_InventoryCanUseItems(unit)) return false;
-    FOR_LOOP(i, MAX_INVENTORY) {
-        edict_t *item = G_InventoryItem(unit, i);
-        if (item && item->class_id == ID_ORB_OF_VENOM) return true;
-    }
-    return false;
-}
-
-static bool has_orb_of_slow(edict_t const *unit) {
-    if (!unit || !G_InventoryCanUseItems((edict_t *)unit)) return false;
+/* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
+ * retail Iob5 on AIfb/AIcb/AIll/AIob/AIpb/AIzb/AIsb/AIdf) or legacy oven/oslo
+ * grants a melee-only carrier a ranged air attack derived from Attack 1. */
+static uint32_t carried_air_orb_ability(edict_t const *unit, uint32_t *item_id_out) {
+    if (!unit || !G_InventoryCanUseItems((edict_t *)unit)) return 0;
     FOR_LOOP(i, MAX_INVENTORY) {
         edict_t *item = G_InventoryItem((edict_t *)unit, i);
-        if (item && item->class_id == ID_ORB_OF_SLOW) return true;
+        cstring_t abilities;
+        if (!item) continue;
+        abilities = G_ItemAbilityList(item);
+        if (abilities) {
+            PARSE_LIST(abilities, name, parse_segment) {
+                uint32_t const code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
+                if (code && (int)S_SpellData(code, 1, 5) == 2) {
+                    if (item_id_out) *item_id_out = item->class_id;
+                    return code;
+                }
+            }
+        }
+        if (item->class_id == ID_ORB_OF_VENOM) {
+            if (item_id_out) *item_id_out = item->class_id;
+            return ID_POISON_ORB_ABILITY;
+        }
+        if (item->class_id == ID_ORB_OF_SLOW) {
+            if (item_id_out) *item_id_out = item->class_id;
+            return ID_ORB_SLOW_ABILITY;
+        }
     }
-    return false;
+    return 0;
 }
 
 static bool authored_attack_can_hit_air(edict_t const *unit) {
@@ -78,34 +88,25 @@ static bool authored_attack_can_hit_air(edict_t const *unit) {
             (unit->unit_state->attack2.targetsAllowed & WC3_TARGET_FLAG_AIR));
 }
 
-static unitAttack_t const *venom_air_attack(edict_t const *unit) {
+static unitAttack_t const *orb_air_attack(edict_t const *unit) {
     static unitAttack_t profile;
+    uint32_t item_id = 0, orb_code;
     cstring_t missile_art;
-    if (!unit || !unit->unit_state || authored_attack_can_hit_air(unit) || !has_orb_of_venom((edict_t *)unit) ||
-        unit->unit_state->attack1.type == ATK_NONE) return NULL;
-    profile = unit->unit_state->attack1;
-    profile.weapon = WPN_MISSILE;
-    profile.targetsAllowed = WC3_TARGET_FLAG_AIR;
-    missile_art = G_AbilityEffectArt(ID_POISON_ORB_ABILITY, WC3_EFFECT_MISSILE, 0);
-    if (!missile_art || !*missile_art)
-        missile_art = "Abilities\\Spells\\Items\\OrbVenom\\OrbVenomMissile.mdl";
-    profile.projectile.model = G_RegisterModel(missile_art);
-    profile.projectile.arc = 0.0f;
-    if (profile.projectile.speed <= 0.0f) profile.projectile.speed = 900.0f;
-    return &profile;
-}
 
-/* Orb of Slow adds the same temporary air-target weapon capability as other
- * attack orbs for melee-only carriers. Keep the profile inventory-derived so
- * dropping or transferring the item immediately removes the attack option. */
-static unitAttack_t const *slow_orb_air_attack(edict_t const *unit) {
-    static unitAttack_t profile;
-    if (!unit || !unit->unit_state || authored_attack_can_hit_air(unit) || !has_orb_of_slow(unit) ||
+    if (!unit || !unit->unit_state || authored_attack_can_hit_air(unit) ||
         unit->unit_state->attack1.type == ATK_NONE) return NULL;
+    orb_code = carried_air_orb_ability(unit, &item_id);
+    if (!orb_code) return NULL;
     profile = unit->unit_state->attack1;
     profile.weapon = WPN_MISSILE;
     profile.targetsAllowed = WC3_TARGET_FLAG_AIR;
-    profile.projectile.model = G_RegisterModel("Abilities\\Weapons\\ZigguratFrostMissile\\ZigguratFrostMissile.mdx");
+    missile_art = G_AbilityEffectArt(orb_code, WC3_EFFECT_MISSILE, 0);
+    if (!missile_art || !*missile_art) {
+        missile_art = item_id == ID_ORB_OF_VENOM
+            ? "Abilities\\Spells\\Items\\OrbVenom\\OrbVenomMissile.mdl"
+            : "Abilities\\Weapons\\ZigguratFrostMissile\\ZigguratFrostMissile.mdx";
+    }
+    profile.projectile.model = G_RegisterModel(missile_art);
     profile.projectile.arc = 0.0f;
     if (profile.projectile.speed <= 0.0f) profile.projectile.speed = 900.0f;
     return &profile;
@@ -254,10 +255,8 @@ static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const
         (attacker->unit_state->attack2.targetsAllowed & flag) &&
         !attack_type_immune(attacker->unit_state->attack2.type, target)) return &attacker->unit_state->attack2;
     if (attacker && flag == WC3_TARGET_FLAG_AIR && S_UnitAttackSlotEnabled(attacker, 0)) {
-        unitAttack_t const *venom = venom_air_attack(attacker);
-        if (venom) return venom;
-        unitAttack_t const *slow_orb = slow_orb_air_attack(attacker);
-        if (slow_orb) return slow_orb;
+        unitAttack_t const *orb = orb_air_attack(attacker);
+        if (orb) return orb;
     }
     /* Rooted Ancients may retaliate with their weapon profile even when Root's
      * authored mask disables player-issued attacks; explicit orders are still
@@ -477,7 +476,7 @@ static uint32_t attack_retaliation_mask(edict_t const *ent) {
 
 static bool attack_mask_has_weapon(edict_t const *ent, uint32_t mask) {
     return ((mask & 1u) && ent->unit_state->attack1.type != ATK_NONE) || ((mask & 2u) && ent->unit_state->attack2.type != ATK_NONE) ||
-           ((mask & 1u) && (venom_air_attack(ent) || slow_orb_air_attack(ent)));
+           ((mask & 1u) && orb_air_attack(ent) != NULL);
 }
 
 static bool can_attack(edict_t const *ent) {
@@ -514,7 +513,7 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
                     ((mask & 2u) && attacker->unit_state->attack2.type != ATK_NONE && (attacker->unit_state->attack2.targetsAllowed & flag) &&
                      !attack_type_immune(attacker->unit_state->attack2.type, target)) ||
                     (flag == WC3_TARGET_FLAG_AIR && (mask & 1u) &&
-                     (venom_air_attack(attacker) || slow_orb_air_attack(attacker))));
+                     orb_air_attack(attacker) != NULL));
 }
 
 bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target) {
