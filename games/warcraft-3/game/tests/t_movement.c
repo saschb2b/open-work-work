@@ -5795,9 +5795,9 @@ TEST(wc3_movement, haunted_mine_uses_acolyte_ring_slots_and_parent_gold) {
     T_ASSERT(!(second->s.renderfx & RF_HIDDEN));
     T_STREQ(first->currentmove->animation, "stand work");
 
-    /* Five authored slots with two active Acolytes use integer multiplier 2. */
+    /* Five authored slots with two active Acolytes scale linearly: 1000 * 5 / 2 = 2500ms (4 g/s). */
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
-    level.time = 1999;
+    level.time = 2499;
     blight_mine_think(haunted);
     T_EQ(count_haunted_ring_effects(haunted), 5);
     FOR_LOOP(slot, 5) {
@@ -5807,7 +5807,7 @@ TEST(wc3_movement, haunted_mine_uses_acolyte_ring_slots_and_parent_gold) {
         T_FEQ(effect->s.angle, angle, 0.001f);
     }
     T_EQ(parent->resources, 100);
-    level.time = 2000;
+    level.time = 2500;
     blight_mine_think(haunted);
     T_EQ(parent->resources, 90);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10);
