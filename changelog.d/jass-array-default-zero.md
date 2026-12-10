@@ -1,0 +1,1 @@
+- **Unwritten JASS primitive array elements now read as 0 / 0.0 / false.** Custom maps using linked lists in integer arrays (such as MoveSpeedX in Direct Strike) no longer spin to the op limit when reading empty slots.
