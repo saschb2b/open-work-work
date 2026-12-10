@@ -30,9 +30,10 @@ BZ_ABILITY_PROC(CAbilityDetonate) {
         FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                       Vector2_distance(&target->s.origin2, &origin) <= radius &&
                       S_SpellAllowsAreaTarget(code, ent, target)) {
+            bool const invul = S_UnitInvulnerable(target);
             bool affected = S_DispelUnitMagic(target) != 0;
-            /* Invulnerable units still lose magical buffs, but not mana or HP. */
-            if (!G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE)) {
+            /* Permanent and timed invulnerable units (Divine Shield BHds, Bvul) lose buffs, not mana or HP. */
+            if (!invul) {
                 if (mana_loss > 0.0f && target->mana.value > 0.0f) {
                     target->mana.value = MAX(0.0f, target->mana.value - mana_loss);
                     G_InvalidateUnitInfoPanel(target);

@@ -179,15 +179,7 @@ unit of 134 or more to the maximum, which is what its tooltip promises ("to the 
 `ACbl.Afzy` (a dot for a comma), so the World Editor gives Frenzy's DataB no label; Frenzy's tooltip ("movement
 speed by <Afzy,DataB1,%>%") names it.
 
-Left as found (the data or the engine needs more than a field fix):
-
-- **Berserk** (`Absk`) DataA is labelled "Movement Speed Increase" (0.2), but the tooltip names only attack rate and
-  damage taken, and `Bbsk` installs no movement bonus.
-- **Slow Aura** (`Aasl`, the Tornado's) has DataA -0.6 in 1.29.2; `S_SlowAuraMoveReduction` keeps the strongest
-  positive value, so the stock row slows nothing. Which sign retail reads is not in the data.
-- **Slam** (`ACtc`, `ACt2`) applies `BCtc`, which `status_apply_authored_modifiers` has no family for, so its DataC
-  slow (0.25) is not installed.
-- **Banish** halves the speed by a constant where `AHbn` DataA (0.5) has the value.
+All remaining stock movement-speed fields (`Absk` Berserk `DataA`, `Aasl` Slow Aura `DataA`, `ACtc`/`ACt2` Slam `DataC` via `BCtc`, `AHbn` Banish `DataA`, and `Bfro` via `MiscGame.txt` `FrostMoveSpeedDecrease`/`FrostAttackSpeedDecrease`) are now read from authored data.
 
 `wc3_speed_bonus_fields.*` (`t_speed_bonus_fields.c`) covers Wind Walk's levels and an alias, the Potion, the
 Scroll's area with a Slowed ally, the Rune's own row, and Frenzy.
