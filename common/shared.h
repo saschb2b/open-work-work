@@ -58,6 +58,8 @@ static inline size_t bz_strlcat(char *destination, char const *source, size_t si
 #define MAX_SELECTED_ENTITIES 64
 #define TOKEN_LEN 1024
 #define FRAMETIME 100
+#define BZ_TICK_MSEC_MIN 20u // ms; fastest real-time tick interval CS_TICK_MSEC may select (50 Hz cap)
+#define BZ_TICK_MSEC_MAX 1000u // ms; slowest real-time tick interval CS_TICK_MSEC may select (1 Hz floor)
 #define MAX_LAYOUT_OBJECTS 1024
 #define MAX_LIST_FETCH_TEXT 2048
 #define MAX_LIST_FETCH_ROWS 32
@@ -315,6 +317,8 @@ enum {
     CS_SCENE_WATER_COLOR = 14,
     /* Loading progress of every player in a multiplayer start: "player:percent" pairs, e.g. "0:100 1:45". */
     CS_LOADING_PROGRESS = 15,
+    /* Real-time milliseconds between simulation ticks; empty or out-of-range defaults to FRAMETIME. */
+    CS_TICK_MSEC = 16,
     CS_MAXCLIENTS = 30,
     CS_MAPCHECKSUM = 31,        // for catching cheater maps
     CS_MODELS = 32,
@@ -326,6 +330,14 @@ enum {
     CS_GENERAL = (CS_PLAYERSKINS+MAX_CLIENTS),
     MAX_CONFIGSTRINGS = (CS_GENERAL+MAX_GENERAL),
 };
+
+/* Parse CS_TICK_MSEC (real-time milliseconds per simulation tick), defaulting to FRAMETIME when unset or invalid. */
+static inline uint32_t Com_ParseTickMsec(char const *value) {
+    unsigned parsed = 0;
+    if (!value || !*value || sscanf(value, "%u", &parsed) != 1 || parsed < BZ_TICK_MSEC_MIN || parsed > BZ_TICK_MSEC_MAX)
+        return FRAMETIME;
+    return (uint32_t)parsed;
+}
 
 #define ID_MDLX MAKEFOURCC('M','D','L','X')
 #define ID_43DM MAKEFOURCC('4','3','D','M')

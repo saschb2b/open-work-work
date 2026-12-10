@@ -157,11 +157,15 @@ extern struct server {
  * work that should later be replayed at render-loop speed. Preserve normal
  * sub-tick lateness, but rebase a deadline that is more than one fixed step
  * overdue before running the next game frame. */
-static inline uint32_t SV_ClampSimulationDeadline(uint32_t realtime, uint32_t deadline) {
-    if (realtime >= deadline && realtime - deadline > FRAMETIME) {
+static inline uint32_t SV_ClampSimulationDeadlineStep(uint32_t realtime, uint32_t deadline, uint32_t step) {
+    if (realtime >= deadline && realtime - deadline > step) {
         return realtime;
     }
     return deadline;
+}
+
+static inline uint32_t SV_ClampSimulationDeadline(uint32_t realtime, uint32_t deadline) {
+    return SV_ClampSimulationDeadlineStep(realtime, deadline, FRAMETIME);
 }
 
 extern struct game_export *ge;

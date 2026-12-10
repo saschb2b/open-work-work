@@ -137,6 +137,52 @@ TEST(server_net, scheduler_clamps_multi_tick_wall_clock_backlog) {
     T_EQ(SV_ClampSimulationDeadline(180, 100), 100);
 }
 
+static uint32_t test_speed_frames;
+static void test_speed_run_frame(void) { test_speed_frames++; }
+
+/* SV_Frame paces simulation ticks by CS_TICK_MSEC (167 ms Slow, 125 ms Normal, 100 ms Fast), and SV_LobbySetConfig
+ * updates sv_game_speed so the lobby's speed reaches game startup (issue #308). */
+TEST(server_net, tick_msec_configstring_scales_server_frame_rate_and_lobby_speed) {
+    struct game_export speed_ge = { .RunFrame = test_speed_run_frame };
+    struct game_export *saved_ge = ge;
+
+    test_client_stubs_clear_cvars();
+    memset(&sv, 0, sizeof(sv)); memset(&svs, 0, sizeof(svs));
+    svs.initialized = true;
+    sv.state = ss_game;
+    ge = &speed_ge;
+
+    /* Normal (0.8x = 125 ms/tick): 1000 real ms advances 8 ticks (800 ms of game time). */
+    snprintf(sv.configstrings[CS_TICK_MSEC], sizeof(sv.configstrings[CS_TICK_MSEC]), "125");
+    test_speed_frames = 0; sv.framenum = 0; sv.time = 0; svs.realtime = 0; sv.next_frame_msec = 125;
+    FOR_LOOP(i, 40) SV_Frame(25);
+    T_EQ(test_speed_frames, 8u);
+    T_EQ(sv.time, 800u);
+
+    /* Fast (1.0x = 100 ms/tick): 1000 real ms advances 10 ticks (1000 ms of game time). */
+    snprintf(sv.configstrings[CS_TICK_MSEC], sizeof(sv.configstrings[CS_TICK_MSEC]), "100");
+    test_speed_frames = 0; sv.framenum = 0; sv.time = 0; svs.realtime = 0; sv.next_frame_msec = 100;
+    FOR_LOOP(i, 40) SV_Frame(25);
+    T_EQ(test_speed_frames, 10u);
+    T_EQ(sv.time, 1000u);
+
+    /* Slow (0.6x = 167 ms/tick): 1002 real ms advances 6 ticks (600 ms of game time). */
+    snprintf(sv.configstrings[CS_TICK_MSEC], sizeof(sv.configstrings[CS_TICK_MSEC]), "167");
+    test_speed_frames = 0; sv.framenum = 0; sv.time = 0; svs.realtime = 0; sv.next_frame_msec = 167;
+    FOR_LOOP(i, 1002) SV_Frame(1);
+    T_EQ(test_speed_frames, 6u);
+    T_EQ(sv.time, 600u);
+
+    /* SV_LobbySetConfig propagates the lobby's chosen speed into sv_game_speed for G_GameSpeedInitMap. */
+    svs.lobby.active = true;
+    SV_LobbySetConfig(1, 2, "SpeedMap");
+    T_EQ(svs.lobby.game_speed, 1u);
+    T_EQ(Cvar_Integer("sv_game_speed", 2), 1);
+
+    test_client_stubs_clear_cvars();
+    ge = saved_ge;
+}
+
 void SV_HandleUnitUIRequest(client_t *client, sizeBuf_t *msg) { (void)client; (void)msg; }
 
 static struct game_export test_ge;

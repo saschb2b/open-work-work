@@ -3320,6 +3320,18 @@ TEST(net, image_configstring_skips_identical_reload) {
     T_EQ(test_tex_loads, 2); T_EQ(test_tex_releases, 1); T_NE(cl.pics[4], first);
 }
 
+TEST(net, tick_msec_parser_handles_defaults_bounds_and_valid_values) {
+    T_EQ(Com_ParseTickMsec(NULL), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec(""), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("0"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("19"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("1001"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("fast"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("100"), 100u);
+    T_EQ(Com_ParseTickMsec("125"), 125u);
+    T_EQ(Com_ParseTickMsec("167"), 167u);
+}
+
 TEST(client_layout, sprite_numeric_stat_drives_normalized_animation_phase) {
     uint32_t const phase_stat = PLAYERSTATE_LUMBER_GATHERED + 1;
     uiFrame_t frame = { .flags = { .type = FT_SPRITE }, .tex = { .index = 1 }, .stat = phase_stat, .text = "#0" };

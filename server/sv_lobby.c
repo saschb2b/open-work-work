@@ -375,7 +375,10 @@ void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name) {
     if (slots > MAX_PLAYERS) {
         slots = MAX_PLAYERS;
     }
+    char speed_text[16];
     svs.lobby.game_speed = speed;
+    snprintf(speed_text, sizeof(speed_text), "%u", (unsigned)speed);
+    Cvar_Set("sv_game_speed", speed_text);
     svs.lobby.slot_count = slots;
     SV_LobbySanitizeText(map_name && map_name[0] ? map_name : SV_LobbyBaseName(svs.lobby.map_path),
                          svs.lobby.map_name,

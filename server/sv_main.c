@@ -445,6 +445,9 @@ int SV_FontIndex(cstring_t name, uint32_t fontSize) {
     return SV_FindIndex(fontspec, CS_FONTS, MAX_FONTSTYLES, true);
 }
 
+/* Real-time milliseconds between simulation ticks, published by the game module via CS_TICK_MSEC. */
+static uint32_t SV_TickMsec(void) { return Com_ParseTickMsec(sv.configstrings[CS_TICK_MSEC]); }
+
 /* Advance the simulation by one frame: increment the frame counter and game
  * clock, then invoke the game library's RunFrame callback. */
 void SV_RunGameFrame(void) {
@@ -553,9 +556,10 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
         return;
     }
 
-    sv.next_frame_msec = SV_ClampSimulationDeadline(svs.realtime, sv.next_frame_msec);
+    sv.next_frame_msec = SV_ClampSimulationDeadlineStep(svs.realtime, sv.next_frame_msec, SV_TickMsec());
     SV_RunGameFrame();
-    sv.next_frame_msec += FRAMETIME;
+    /* Re-read CS_TICK_MSEC after RunFrame so mid-game speed changes take effect on the very next tick. */
+    sv.next_frame_msec += SV_TickMsec();
     SV_SendClientMessages();
 }
 

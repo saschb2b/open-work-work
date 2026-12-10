@@ -933,7 +933,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     level.setup.teams = mapinfo ? mapinfo->num_teams : 0;
     if (mapinfo) FOR_LOOP(i, MAX_PLAYERS) level.setup.players += mapinfo->players[i].used;
     level.setup.game_type = 4;
-    level.setup.speed = 2;
+    G_GameSpeedInitMap();
     if (!G_TakeDifficultyTransition(map_path, &difficulty, &original_default)) {
         difficulty = WC3_InitialGameDifficulty(map_path,
             WC3_IsCampaignMap(map_path) && gi.CvarString

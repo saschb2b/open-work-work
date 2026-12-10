@@ -796,7 +796,7 @@ void V_RenderView(void) {
     /* Local presentation state can change while simulation snapshots are paused. */
     cl.viewDef.game_variant = cl.playerstate.stats[UI_PLAYERSTAT_GAME_VARIANT];
     if (rebuild) {
-        cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / FRAMETIME;
+        cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / (float)Com_ParseTickMsec(cl.configstrings[CS_TICK_MSEC]);
         cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
         /* Warcraft III's 3D world occupies the area above the command console.
          * Use that rectangle as the real projection viewport rather than drawing a
