@@ -672,8 +672,7 @@ uint32_t UnitDamageTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *target = jass_checkhandle(j, 2, "widget");
     float amount = jass_checknumber(j, 3);
-    /* TODO: attack/ranged (the attack flag and the ranged bit) and the weapon type (its impact sound) are not used. */
-    (void)jass_checkboolean(j, 4);
+    bool const attack = jass_checkboolean(j, 4);
     (void)jass_checkboolean(j, 5);
     uint32_t const *atk = jass_checkhandle(j, 6, "attacktype"), *dtype = jass_checkhandle(j, 7, "damagetype");
     (void)jass_checkhandle(j, 8, "weapontype");
@@ -681,7 +680,7 @@ uint32_t UnitDamageTarget(jass_t *j) {
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
                                  .dtype = dtype ? *dtype : 0 };
-    T_Damage(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg));
+    T_DamageEx(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg), attack);
     return jass_pushboolean(j, 1);
 }
 /* 1.29.2 (0x4aeea0) checks the attack type (7 at most) and the weapon type (24 at most), then hits the units at the
