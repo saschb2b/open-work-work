@@ -575,7 +575,7 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
 
         if (!attachments[i].path[0]) continue;
         model = R_W3AttachmentModel(attachments[i].path);
-        if (!model) continue;
+        if (!model || !model->mdx) continue;
         child.model = model;
         child.effect_model = NULL;
         child.frame = R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->frame);
@@ -1865,9 +1865,12 @@ model_t *R_LoadModel(cstring_t modelFilename) {
         return NULL;
     }
     if (*(uint32_t *)buffer == ID_MDLX) {
-        model = ri.MemAlloc(sizeof(model_t));
-        model->mdx = R_LoadModelMDLX(buffer, fileSize);
-        model->modeltype = ID_MDLX;
+        mdxModel_t *mdx = R_LoadModelMDLX(buffer, fileSize);
+        if (mdx) {
+            model = ri.MemAlloc(sizeof(model_t));
+            model->mdx = mdx;
+            model->modeltype = ID_MDLX;
+        }
     } else if (R_W3PathHasExtension(modelFilename, ".mdl")) {
         /* Same case-insensitive issue: use stem length, not strstr. */
         PATHSTR tempFileName = { 0 };
@@ -1888,7 +1891,8 @@ model_t *R_LoadModel(cstring_t modelFilename) {
 }
 
 void R_ReleaseModel(model_t *model) {
-    if (model->modeltype == ID_MDLX) {
+    if (!model) return;
+    if (model->modeltype == ID_MDLX && model->mdx) {
         MDLX_Release(model->mdx);
     }
     ri.MemFree(model);

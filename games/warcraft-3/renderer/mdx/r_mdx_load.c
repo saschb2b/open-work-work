@@ -1051,6 +1051,7 @@ void MDX_ReleaseBuffers(mdxModel_t *model) {
 }
 
 void MDLX_Release(mdxModel_t *model) {
+    if (!model) return;
     MDLX_ReleaseSprites(model);
     MDLX_ForgetRibbonModel(model); /* drop registry entry and entity-less orphans before their model dies */
     SAFE_DELETE(model->ribbon_states, MDLX_ReleaseRibbonStates);

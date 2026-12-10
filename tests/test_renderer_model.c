@@ -7450,3 +7450,16 @@ TEST(renderer_perf, synthetic_mdx_pose_capture_scene_cache) {
             MDLX_TestKeyframeSpanHits(), MDLX_TestKeyframeBracketHits());
     FOR_LOOP(i, initialized) mdx_captured_pose_benchmark_destroy(models + i);
 }
+
+/* Reforged maps carry MDLX v1000-v1200 files that R_LoadModelMDLX rejects with NULL;
+ * releasing that failed load during map change or shutdown must be a safe no-op. */
+TEST(renderer_model, mdlx_release_ignores_null_model) {
+    uint8_t unsupported[] = {
+        'M', 'D', 'L', 'X',
+        'V', 'E', 'R', 'S', 4, 0, 0, 0, 0x0F, 0x27, 0, 0,
+    };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free; ri.error = test_error;
+    mdxModel_t *mdx = R_LoadModelMDLX(unsupported, sizeof(unsupported));
+    T_NULL(mdx);
+    MDLX_Release(mdx);
+}
