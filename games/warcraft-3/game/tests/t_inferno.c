@@ -172,6 +172,9 @@ TEST(wc3_spell, point_spell_order_approach_round_trips_save) {
         T_ASSERT(frame < 200);
         T_ASSERT(!approach->inuse);
         T_FEQ(fix.caster->s.origin2.x, point.x - S_SpellRange(code, 1), 100.0f);
+        T_NOT_NULL(inferno_thinker(fix.caster));
+        level.time += (uint32_t)(BZ_DELAY * 1000.0f);
+        G_RunEntities();
         summon = inferno_summon(fix.caster);
         T_NOT_NULL(summon);
         if (summon) T_FEQ(summon->s.origin2.x, point.x, 0.001f);

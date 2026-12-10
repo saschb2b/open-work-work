@@ -1155,7 +1155,8 @@ TEST(wc3_spell, hero_passives_use_authored_data_and_runtime_consumers) {
 	T_EQ(S_CriticalStrikeDamage(target, 10), 20);
 	T_ASSERT(S_EvasionRoll(target));
 	T_FEQ(G_UnitArmorValue(target), 5.0f, 0.001f);
-	T_FEQ(S_SpikedDamageReturn(target, 2.0f), 1.0f, 0.001f);
+	/* AUts DataA=0.15 is Returned Damage Factor (DataB=1.0 is Received Damage Factor, not a flat floor). */
+	T_FEQ(S_SpikedDamageReturn(target, 2.0f), 0.3f, 0.001f);
 	T_FEQ(S_SpikedDamageReturn(target, 20.0f), 3.0f, 0.001f);
 	memset(target->unit_state->ranks, 0, sizeof(target->unit_state->ranks));
 	T_EQ(S_CriticalStrikeDamage(target, 10), 10);
