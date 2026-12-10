@@ -1933,7 +1933,7 @@ TEST(renderer_game, minimap_draws_war3mapmap_opaque_in_preview_and_game) {
     ri.FS_ReadFile = test_preview_read; ri.FS_FreeFile = test_preview_free;
     R_TestSetTextureLoadResult(&image);
     test_minimap_blended = test_minimap_opaque = 0;
-    R_DrawMinimap(&frame, "Maps\\PreviewOpaque.w3m");
+    R_DrawMinimap(&frame, "Maps\\PreviewOpaque.w3m", NULL);
     T_EQ(test_minimap_opaque, 1u); T_EQ(test_minimap_blended, 0u);
     T_ASSERT(test_minimap_texture == &image);
     T_FEQ(test_minimap_quad[0].position.x, frame.x, 0.0001f);
@@ -1943,9 +1943,18 @@ TEST(renderer_game, minimap_draws_war3mapmap_opaque_in_preview_and_game) {
     /* The live minimap draws the same authored texture under its fog and markers. */
     tr.world = NULL; tr.minimap = &image; tr.viewDef.entities = NULL; tr.viewDef.num_entities = 0;
     test_minimap_opaque = 0; test_minimap_texture = NULL;
-    R_DrawMinimap(&frame, NULL);
+    R_DrawMinimap(&frame, NULL, NULL);
     T_EQ(test_minimap_opaque, 1u);
     T_ASSERT(test_minimap_texture == &image);
+
+    /* BlzChangeMinimapTerrainTex supplies an override texture drawn in place of tr.minimap. */
+    {
+        static texture_t swapped = { .texid = 92, .width = 256, .height = 256 };
+        test_minimap_opaque = 0; test_minimap_texture = NULL;
+        R_DrawMinimap(&frame, NULL, &swapped);
+        T_EQ(test_minimap_opaque, 1u);
+        T_ASSERT(test_minimap_texture == &swapped);
+    }
     R_TestSetTextureLoadResult(NULL);
     ri.FS_ReadFile = read; ri.FS_FreeFile = release;
     tr = saved;

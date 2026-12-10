@@ -104,7 +104,7 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
 | Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetAbilityRealLevelField` | implemented (read the shared ability data) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
-| Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
+| Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzChangeMinimapTerrainTex`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
 | Frame UI | `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzFrameSet*`, `BlzLoadTOCFile`, `BlzTriggerRegisterFrameEvent`, ... | placeholders (`api_frame.h`): null frames, setters do nothing, TOC loads fail, events never fire; one log line |
 | Sync and keys | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix`, `BlzTriggerRegisterPlayerKeyEvent` | placeholders: registrations never fire, sends fail |
 | Not yet | `BlzSetAbilityRealLevelField`, `BlzUnitDisableAbility`, `BlzSetAbilityTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |

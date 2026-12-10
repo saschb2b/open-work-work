@@ -32,7 +32,7 @@ void R_Shutdown(void);
 void R_SetupTextureMatrix(void);
 
 /* Draw the game's minimap into the given UI-space rect. Each game owns its content. */
-void R_DrawMinimap(rect_t const *screen, cstring_t map);
+void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain);
 
 void R_RegisterMap(cstring_t mapFileName);
 /* A file of the registered map changed (the map editor's edit): the game's renderer redraws what it built from it.

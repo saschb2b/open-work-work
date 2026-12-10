@@ -949,7 +949,7 @@ static void UI_DrawSprite(frameDef_t const *frame, rect_t const *rect) {
     /* A map preview without a custom image (UI_ShowMapPreview) is the renderer's static minimap: war3mapMap with
      * the map's war3map.mmp icons, as on the loading screen. */
     if (renderer && (frame->ui_flags & UIFLAG_MINIMAP_PREVIEW)) {
-        renderer->DrawMinimap(rect, frame->Text);
+        renderer->DrawMinimap(rect, frame->Text, NULL);
         return;
     }
     if (frame->Texture.Image) {
