@@ -35,6 +35,10 @@ jobs:
     # systems (docs/releasing.md#the-linux-build). CI's "release build (Linux)" job builds in the same image.
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
+    # Container jobs default to sh (dash on Ubuntu), where bash's [[ ... ]] in "Release tag" fails.
+    defaults:
+      run:
+        shell: bash
     steps:
       # The container starts bare, as root: git for the checkouts (the EOS mirror's over SSH), then the build list.
       - name: Checkout tools
