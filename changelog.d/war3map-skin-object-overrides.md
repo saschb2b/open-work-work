@@ -1,1 +1,0 @@
-- **Reforged `war3mapSkin.w3*` object overrides are now loaded and merged.** Reforged-era maps (1.32+) store custom unit names, models, icons, ability tooltips, hotkeys, and button positions in `war3mapSkin.w3u/w3a/w3t/w3h/w3q/w3b/w3d`; merging them with `war3map.w3*` restores custom unit art, portraits, names, and command-card layouts.

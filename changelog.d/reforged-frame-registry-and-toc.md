@@ -1,1 +1,0 @@
-- **Implemented `BlzLoadTOCFile` and the server-side Reforged `framehandle` registry.** Custom maps can now load `.toc`/`.fdf` templates and create, query, configure, and destroy `BlzCreateFrame*` / `BlzGetOriginFrame` hierarchies with real geometry and property state.

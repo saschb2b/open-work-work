@@ -1,1 +1,0 @@
-- **Parse Reforged 3.0.1 (`w3i` format 39 and `war3mapUnits.doo` v13) maps and bound all `war3map.w3i` table counts.** Prevents misaligned or newer `war3map.w3i` files from looping into unbounded allocations and lets Reforged 3.0.1 maps such as Direct Strike 6.5.13f load their map info, players, teams, and unit placements cleanly.

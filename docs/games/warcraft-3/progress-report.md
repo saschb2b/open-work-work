@@ -3,7 +3,7 @@
 Open Work Work plays Reign of Chaos and The Frozen Throne from the 1.29.2 Legacy data or the original CDs. It is a
 rewrite, not a decompilation of Blizzard's executable, so anything nobody has measured against the original can
 behave differently. This page lists the differences that are known. Each one was checked against the code on
-7 December 2026.
+10 December 2026.
 
 When you find another difference, open an [issue](https://github.com/saschb2b/open-work-work/issues). Name the
 campaign and mission or the map, your Warcraft III data version and your Open Work Work version.
@@ -78,20 +78,13 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 ### Abilities and items
 
-- Shop Sharing does nothing: allies cannot buy from your Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of
-  Wonders.
 - Ghost (Visible) does nothing. Ghost works.
-- Haunted and Entangled Gold Mine income uses Warsmash's formula, which nobody has measured against the original;
-  rates may differ slightly.
 - On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options.
 - Monster Lure draws the creeps around it once, when it wakes, and leaves sleeping creeps where they are
   ([Monster Lure](neutral-creep-guard.md#monster-lure)).
-- The creeps' Slam slows nobody
-  ([movement speed](unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)).
 - Abolish Magic leaves buffs whose side the data does not give, such as Berserk and Banish
   ([buff sides](dispel-magic.md#buff-sides)).
-- Heal and Inner Fire on autocast never pick the caster itself ([autocast](autocast.md#self-in-a-target-list)).
-  Necromancers on autocast raise corpses within 600 of themselves, not the 900 their data gives
+- Necromancers on autocast raise corpses within 600 of themselves, not the 900 their data gives
   ([autocast defaults](autocast.md#on-without-an-auto-cell)).
 - Reviving a hero does not check for free food; whether the original does has not been measured
   ([known gaps](food-and-upkeep.md#known-gaps)).

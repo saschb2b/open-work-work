@@ -1,1 +1,0 @@
-- **Wired ally resource trading in the F11 Allies dialog (`TradingIncSmall` / `TradingIncLarge`).** Players can stage and send gold or lumber to mutually allied players on Accept, and maps setting `TradingIncSmall=0` in `war3mapMisc.txt` disable trading.
