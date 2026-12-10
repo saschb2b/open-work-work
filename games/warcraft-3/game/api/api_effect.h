@@ -104,6 +104,21 @@ uint32_t AddSpellEffectTargetById(jass_t *j) {
     if (!abilityId || !targetWidget || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
     return JassPushEffect(j, G_SpawnAbilityEffectTarget(abilityId, type, 0, targetWidget, attachPoint, false));
 }
+uint32_t GetAbilityEffect(jass_t *j) {
+    cstring_t abilityString = jass_checkstring(j, 1);
+    wc3EffectType_t type;
+    int32_t index = jass_checkinteger(j, 3);
+    uint32_t abilityId = JassAbilityStringId(abilityString);
+    if (!abilityId || !JassEffectType(j, 2, &type)) return jass_pushstring(j, "");
+    return jass_pushstring(j, G_AbilityEffectString(abilityId, type, index));
+}
+uint32_t GetAbilityEffectById(jass_t *j) {
+    uint32_t abilityId = (uint32_t)jass_checkinteger(j, 1);
+    wc3EffectType_t type;
+    int32_t index = jass_checkinteger(j, 3);
+    if (!abilityId || !JassEffectType(j, 2, &type)) return jass_pushstring(j, "");
+    return jass_pushstring(j, G_AbilityEffectString(abilityId, type, index));
+}
 /* Reforged special-effect transforms act on the effect edict a point effect created; an effect attached to a widget
  * keeps following it. Z is absolute world height, as Reforged's position natives define it. */
 static edict_t *JassCheckEffect(jass_t *j) {
