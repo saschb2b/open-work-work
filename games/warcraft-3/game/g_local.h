@@ -3589,6 +3589,7 @@ bool G_QuestValid(quest_t const *quest);
 bool G_QuestItemValid(questItem_t const *item);
 void G_FreeJassGroup(ggroup_t *group);
 void G_ClearJassGroupRegistry(void);
+void G_ClearJassFrames(void);
 void G_ClearRegionRegistry(void);
 void G_RegionAddArea(region_t *region, box2_t const *box, bool clear);
 void G_FreeRegionAreas(region_t *region);
