@@ -865,6 +865,12 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
             2L /* NSApplicationActivationPolicyProhibited */);
     }
 #endif
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    /* Match open-work-work.desktop (or the Flatpak app ID when sandboxed) so GNOME/KDE docks show the app icon. */
+    cstring_t const flatpak_id = SDL_getenv("FLATPAK_ID");
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
+#endif
+    SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
     SDL_Init(SDL_INIT_VIDEO);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);

@@ -46,6 +46,7 @@ jassRawcode_t jass_rawcodes[] = {
     { "BlzGetAbilityResearchExtendedTooltip", JASS_RAWCODE_ARG(1), 0 },
     { "BlzGetAbilityResearchTooltip", JASS_RAWCODE_ARG(1), 0 },
     { "BlzGetAbilityTooltip", JASS_RAWCODE_ARG(1), 0 },
+    { "BlzGetItemAbility", JASS_RAWCODE_ARG(2), 0 },
     { "BlzGetUnitAbility", JASS_RAWCODE_ARG(2), 0 },
     { "BlzGetUnitAbilityCooldown", JASS_RAWCODE_ARG(2), 0 },
     { "BlzGetUnitAbilityCooldownRemaining", JASS_RAWCODE_ARG(2), 0 },

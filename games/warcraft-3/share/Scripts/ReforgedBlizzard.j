@@ -41,3 +41,19 @@ endfunction
 function SetPlayerHandicapReviveTimeBJ takes player whichPlayer, real handicapPercent returns nothing
     call SetPlayerHandicapReviveTime(whichPlayer, handicapPercent * 0.01)
 endfunction
+
+function BlzSetAbilityIntegerLevelFieldBJ takes ability whichAbility, abilityintegerlevelfield whichField, integer level, integer value returns boolean
+    return BlzSetAbilityIntegerLevelField(whichAbility, whichField, level, value)
+endfunction
+
+function BlzSetAbilityRealLevelFieldBJ takes ability whichAbility, abilityreallevelfield whichField, integer level, real value returns boolean
+    return BlzSetAbilityRealLevelField(whichAbility, whichField, level, value)
+endfunction
+
+function BlzSetAbilityBooleanLevelFieldBJ takes ability whichAbility, abilitybooleanlevelfield whichField, integer level, boolean value returns boolean
+    return BlzSetAbilityBooleanLevelField(whichAbility, whichField, level, value)
+endfunction
+
+function BlzSetAbilityStringLevelFieldBJ takes ability whichAbility, abilitystringlevelfield whichField, integer level, string value returns boolean
+    return BlzSetAbilityStringLevelField(whichAbility, whichField, level, value)
+endfunction
