@@ -99,13 +99,15 @@ The display is the game's, not the launcher's (owner decision, 2026-12-07): the 
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
 The launcher and the editor are desktop programs and come up in a plain window whatever it says: they ask the
 renderer for `VID_WINDOWED` (`CL_InitRendererSized`, `CL_InitRenderer`), which reads no display cvar of its own. The
-launcher computes its window size from the display's usable bounds before creating the window (`CL_QueryDisplayBounds`,
-`CL_LauncherWindow`, `CL_LauncherWindowSize`) so SDL opens directly at the final size with no initial 640 by 480
-resize flash: 1280 by 720, its page's own 720-pixel grid, centred on the first screen; half the screen's height where
-that is more (an unscaled 4K screen), and within nine tenths of the screen's free area (less the taskbar) each way,
-so 1164 by 655 on a 1366 by 768 laptop. Steam Deck Game Mode gives it the whole screen, since gamescope scales the
-one window it shows. The maximise button still fills the screen. The editor maximises its window. Until 2026-12-08
-the launcher's resize applied the game's display, so with the default **Borderless** the launcher took the whole screen.
+launcher computes its window size from the display's usable bounds and the desktop UI scale (`CL_QueryDisplayBounds`,
+`CL_DisplayScale`, `CL_LauncherWindowSizeScaled`) before creating the window so SDL opens directly at a readable size
+with no initial 640 by 480 resize flash: 1280 by 720 logical points (scaled by `Xft.dpi / 96` on X11/XWayland, matching
+the editor's [UI scale](editor/ui-scale.md), or overridden with `cl_launcher_scale`), so 2560 by 1440 physical pixels
+on a 2880 by 1920 200% laptop; half the screen's height where that is more (an unscaled 4K screen); and clamped to nine
+tenths of the screen's free area (less the taskbar) each way, so 1164 by 655 on a 1366 by 768 laptop. Steam Deck Game
+Mode gives it the whole screen, since gamescope scales the one window it shows. The maximise button still fills the
+screen. The editor maximises its window. Until 2026-12-08 the launcher's resize applied the game's display, so with the
+default **Borderless** the launcher took the whole screen.
 
 Input: mouse (hover and click, the hand cursor over enabled controls only, a tooltip naming the square beside Play,
 clicking the dimmed backdrop outside Settings, the folder browser or the chooser when an install is chosen dismisses

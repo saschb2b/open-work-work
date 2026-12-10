@@ -1681,6 +1681,26 @@ bool CL_QueryDisplayBounds(size2_t *out) {
     return true;
 }
 
+/* Desktop UI scale for desktop apps (the launcher): X11/XWayland reports physical pixels and writes the user's scale
+ * into Xft.dpi (e.g. 192 at 200% on a 2880x1920 laptop); matches games/warcraft-3/editor/ed_gl.c's EdGL_Scale.
+ * Native Wayland, macOS and Windows scale logical points themselves, so they stay 1. */
+float CL_DisplayScale(void) {
+    float dpi = 0;
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    cstring_t const drv = SDL_GetCurrentVideoDriver();
+    void *x11 = drv && !strcmp(drv, "x11") ? SDL_LoadObject("libX11.so.6") : NULL;
+    void *(*xopen)(char const *) = x11 ? (void *(*)(char const *))SDL_LoadFunction(x11, "XOpenDisplay") : NULL;
+    char *(*xres)(void *) = x11 ? (char *(*)(void *))SDL_LoadFunction(x11, "XResourceManagerString") : NULL;
+    int (*xclose)(void *) = x11 ? (int (*)(void *))SDL_LoadFunction(x11, "XCloseDisplay") : NULL;
+    void *dpy = xopen && xres && xclose ? xopen(NULL) : NULL;
+    char const *db = dpy ? xres(dpy) : NULL, *at = db ? strstr(db, "Xft.dpi:") : NULL;
+    if (at) sscanf(at, "Xft.dpi: %f", &dpi);
+    if (dpy) xclose(dpy);
+    if (x11) SDL_UnloadObject(x11);
+#endif
+    return dpi > 96.0f ? MIN(4.0f, dpi / 96.0f) : 1.0f;
+}
+
 /* "continue_loading": the key press that leaves a finished loading screen (cl_loading_wait), for scripted runs. */
 static void CL_ContinueLoading_f(void) {
     if (!CL_ContinueLoading(SDL_GetTicks())) fprintf(stderr, "continue_loading: the loading screen is not waiting\n");

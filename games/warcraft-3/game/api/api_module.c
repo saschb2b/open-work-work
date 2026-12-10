@@ -19,6 +19,7 @@
 #include "api_cinefilter.h"
 #include "api_hashtable.h"
 #include "api_unitfield.h"
+#include "api_reforged_helpers.h"
 #include "api_frame.h"
 #include "api_rawcode.h"
 
@@ -1267,6 +1268,12 @@ jassModule_t jass_funcs[] = {
     { "BlzSetEventDamage", BlzSetEventDamage },
     { "BlzGetEventIsAttack", BlzGetEventIsAttack },
     { "BlzGetEventDamageTarget", BlzGetEventDamageTarget },
+    { "BlzGetEventAttackType", BlzGetEventAttackType },
+    { "BlzGetEventDamageType", BlzGetEventDamageType },
+    { "BlzGetEventWeaponType", BlzGetEventWeaponType },
+    { "BlzSetEventAttackType", BlzSetEventAttackType },
+    { "BlzSetEventDamageType", BlzSetEventDamageType },
+    { "BlzSetEventWeaponType", BlzSetEventWeaponType },
     { "SetUnitAbilityLevel", SetUnitAbilityLevel },
     { "IncUnitAbilityLevel", IncUnitAbilityLevel },
     { "UnitDamageTarget", UnitDamageTarget },
@@ -1343,6 +1350,22 @@ jassModule_t jass_funcs[] = {
     { "BlzPlaySpecialEffect", BlzPlaySpecialEffect },
     { "BlzGroupGetSize", BlzGroupGetSize },
     { "BlzGroupUnitAt", BlzGroupUnitAt },
+    { "BlzGroupAddGroupFast", BlzGroupAddGroupFast },
+    { "BlzGroupRemoveGroupFast", BlzGroupRemoveGroupFast },
+    { "BlzConvertColor", BlzConvertColor },
+    { "BlzBitOr", BlzBitOr },
+    { "BlzBitAnd", BlzBitAnd },
+    { "BlzBitXor", BlzBitXor },
+    { "BlzGetAbilityManaCost", BlzGetAbilityManaCost },
+    { "BlzGetAbilityResearchTooltip", BlzGetAbilityResearchTooltip },
+    { "BlzGetAbilityResearchExtendedTooltip", BlzGetAbilityResearchExtendedTooltip },
+    { "BlzGetAbilityIntegerField", BlzGetAbilityIntegerField },
+    { "BlzGetAbilityBooleanField", BlzGetAbilityBooleanField },
+    { "BlzQueueImmediateOrderById", BlzQueueImmediateOrderById },
+    { "BlzQueuePointOrderById", BlzQueuePointOrderById },
+    { "BlzQueueTargetOrderById", BlzQueueTargetOrderById },
+    { "BlzSetItemName", BlzSetItemName },
+    { "BlzSetUnitSkin", BlzSetUnitSkin },
     { "BlzSetAbilityTooltip", BlzSetAbilityTooltip },
     { "BlzGetAbilityTooltip", BlzGetAbilityTooltip },
     { "BlzGetAbilityIcon", BlzGetAbilityIcon },
@@ -1463,5 +1486,16 @@ jassModule_t jass_funcs[] = {
     { "BlzFrameSetVisible", BlzFrameSetVisible },
     { "BlzFrameSetAlpha", BlzFrameSetAlpha },
     { "BlzFrameSetTooltip", BlzFrameSetTooltip },
+    { "BlzEnableUIAutoPosition", BlzEnableUIAutoPosition },
+    { "BlzFrameGetParent", BlzFrameGetParent },
+    { "BlzFrameSetModel", BlzFrameSetModel },
+    { "BlzFrameSetSpriteAnimate", BlzFrameSetSpriteAnimate },
+    { "BlzGetTriggerFrameEvent", BlzGetTriggerFrameEvent },
+    { "BlzGetTriggerPlayerKey", BlzGetTriggerPlayerKey },
+    { "BlzGetTriggerPlayerMetaKey", BlzGetTriggerPlayerMetaKey },
+    { "BlzGetTriggerPlayerIsKeyDown", BlzGetTriggerPlayerIsKeyDown },
+    { "BlzGetTriggerPlayerMouseButton", BlzGetTriggerPlayerMouseButton },
+    { "BlzGetLocalClientWidth", BlzGetLocalClientWidth },
+    { "BlzGetLocalClientHeight", BlzGetLocalClientHeight },
     { NULL },
 };
