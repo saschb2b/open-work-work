@@ -1165,6 +1165,8 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     unit_ent->s.origin.y = exit_origin.y;
     unit_ent->s.origin.z = CM_GetHeightAtPoint(exit_origin.x, exit_origin.y);
     unit_ent->s.angle = exit_angle;
+    /* Freshly hired Tavern Heroes enter play with full mana (retail 1.29.2). */
+    if (G_UnitIsHero(unit_ent) && unit_ent->mana.max_value > 0.0f) unit_ent->mana.value = unit_ent->mana.max_value;
     G_ActivateUnitFood(unit_ent);
     if (unit_ent->stand) unit_ent->stand(unit_ent);
     gi.LinkEntity(unit_ent);

@@ -466,22 +466,22 @@ uint32_t SetUnitRescueRange(jass_t *j) {
 uint32_t SetHeroStr(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newStr = jass_checkinteger(j, 2);
-//    bool permanent = jass_checkboolean(j, 3);
-    if (whichHero) { G_InitUnitState(whichHero); whichHero->unit_state->hero.str = (uint32_t)MAX(0, newStr); G_RecomputeHeroStats(whichHero); }
+    bool permanent = jass_checkboolean(j, 3);
+    G_HeroSetBaseAttribute(whichHero, 0, newStr, permanent);
     return 0;
 }
 uint32_t SetHeroAgi(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newAgi = jass_checkinteger(j, 2);
-//    bool permanent = jass_checkboolean(j, 3);
-    if (whichHero) { G_InitUnitState(whichHero); whichHero->unit_state->hero.agi = (uint32_t)MAX(0, newAgi); G_RecomputeHeroStats(whichHero); }
+    bool permanent = jass_checkboolean(j, 3);
+    G_HeroSetBaseAttribute(whichHero, 1, newAgi, permanent);
     return 0;
 }
 uint32_t SetHeroInt(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newInt = jass_checkinteger(j, 2);
-//    bool permanent = jass_checkboolean(j, 3);
-    if (whichHero) { G_InitUnitState(whichHero); whichHero->unit_state->hero.intel = (uint32_t)MAX(0, newInt); G_RecomputeHeroStats(whichHero); }
+    bool permanent = jass_checkboolean(j, 3);
+    G_HeroSetBaseAttribute(whichHero, 2, newInt, permanent);
     return 0;
 }
 uint32_t GetHeroXP(jass_t *j) {

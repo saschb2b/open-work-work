@@ -542,6 +542,8 @@ bool S_AuraUnitActive(edict_t const *unit) {
     return unit && unit->inuse && !M_IsDead(unit) &&
            !(unit->svflags & SVF_STATIC_SCENERY) &&
            !(unit->s.renderfx & RF_HIDDEN) &&
+           !(unit->aiflags & AI_ILLUSION) &&
+           !S_UnitPolymorphed(unit) && !S_UnitIsCycloned(unit) &&
            !S_PermanentInvisibilityActive(unit) && !S_GhostActive(unit) && !S_ShadowMeldActive(unit);
 }
 
@@ -592,8 +594,8 @@ static bool aura_allows_target(edict_t *source, edict_t *target, cstring_t targe
     /* "player": only units owned by the aura source's player. */
     if (aura_target_has_token(targets, "player", "play") && target->s.player != source->s.player) return false;
     if (aura_target_has_token(targets, "nonhero", "nonh") && G_UnitIsHero(target)) return false;
-    if (aura_target_has_token(targets, "mechanical", "mech") && target->targtype != TARG_MECHANICAL) return false;
-    if (aura_target_has_token(targets, "organic", "orga") && target->targtype == TARG_MECHANICAL) return false;
+    if (aura_target_has_token(targets, "mechanical", "mech") && !G_UnitIsMechanical(target)) return false;
+    if (aura_target_has_token(targets, "organic", "orga") && G_UnitIsMechanical(target)) return false;
     if (aura_target_has_token(targets, "structure", "stru") && !G_UnitIsStructure(target)) return false;
     /* WC3 target lists may name both vulnerability classes; that means either
      * class is accepted, not that both conditions must hold. */
@@ -1102,7 +1104,9 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
             row = G_AbilityLevel(ability.alias, ability.level);
             if (Vector2_distance(&aura->s.origin2, &unit->s.origin2) > row->area ||
                 !aura_allows_target(aura, unit, row->targs)) continue;
-            result = MAX(result, row->data[data - 1].number + aura_upgrade_bonus(aura, ability.alias, data));
+            /* Retail Aasl (Tornado Slow Aura) stores negative DataA1 (-0.60); take magnitude. */
+            float const raw_val = row->data[data - 1].number + aura_upgrade_bonus(aura, ability.alias, data);
+            result = MAX(result, fabsf(raw_val));
         }
         return result;
     }
@@ -1520,6 +1524,12 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
         level = G_UnitAbilityLevel(attacker, code);
     }
     if (!code || !level) return damage;
+    if (G_AbilityCode(code) != ID_FROST_ATTACK) {
+        if (S_UnitIsSilenced(attacker) || !S_SpellAllowsTarget(code, attacker, target)) {
+            if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
+            return damage;
+        }
+    }
     if (!S_SpellSpendMana(attacker, code, level)) {
         if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
         return damage;
@@ -1586,6 +1596,7 @@ static void mana_shield_apply(edict_t *unit, uint32_t code, uint32_t level, uint
     if (!status) return;
     status->source_ability = code;
     status->rank = level;
+    status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
     unit_status_enabletargetart(unit, status, "origin");
 }
 
@@ -1603,6 +1614,15 @@ BZ_ABILITY_PROC(CAbilityManaShield) {
     active = buff && G_UnitStatusLevel(ent, buff);
     switch (msg) {
     case A_TOGGLE_ON: return active;
+    case A_COMMAND:
+        /* Turning Mana Shield OFF costs 0 mana and is never blocked by cooldown (retail 1.29.2). */
+        if (active) {
+            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) ||
+                S_UnitIsCycloned(ent) || S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
+            mana_shield_remove(ent, buff);
+            return true;
+        }
+        return CAbilitySimpleSpell(ent, msg, call);
     case A_EXECUTE:
         if (active) mana_shield_remove(ent, buff);
         else mana_shield_apply(ent, code, level, buff);
@@ -1661,10 +1681,13 @@ float S_ThornsDamageReturn(edict_t const *target, edict_t const *attacker, float
 }
 
 bool S_EvasionRoll(edict_t *target) {
-    abilityAliasRef_t ev = S_ResolveAbilityAlias(target, ID_EVASION);
+    abilityAliasRef_t ev;
     uint32_t level;
-    float chance = ev.alias && ev.level ? S_SpellData(ev.alias, ev.level, 1) : 0.0f;
-    if (target && G_InventoryCanUseItems(target)) {
+    float chance;
+    if (!target || S_UnitPolymorphed(target)) return false;
+    ev = S_ResolveAbilityAlias(target, ID_EVASION);
+    chance = ev.alias && ev.level ? S_SpellData(ev.alias, ev.level, 1) : 0.0f;
+    if (G_InventoryCanUseItems(target)) {
         FOR_LOOP(slot, G_InventoryCapacity(target)) {
             edict_t *item = G_InventoryItem(target, slot);
             cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;
@@ -1678,11 +1701,12 @@ bool S_EvasionRoll(edict_t *target) {
             }
         }
     }
-    if (chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance) return true;
+    /* Retail 1.29.2: Evasion sources do not stack; highest single evasion chance wins. */
     level = G_UnitAbilityLevel(target, ID_DRUNKEN_BRAWLER);
-    uint32_t code = ID_DRUNKEN_BRAWLER;
-    if (!level) { code = ID_DRUNKEN_BRAWLER_CAMPAIGN; level = G_UnitAbilityLevel(target, code); }
-    return level && (float)(G_Rand() % 10000) / 10000.0f < S_SpellData(code, level, 4);
+    { uint32_t code = ID_DRUNKEN_BRAWLER;
+      if (!level) { code = ID_DRUNKEN_BRAWLER_CAMPAIGN; level = G_UnitAbilityLevel(target, code); }
+      if (level) chance = MAX(chance, S_SpellData(code, level, 4)); }
+    return chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance;
 }
 
 int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
@@ -1692,11 +1716,18 @@ int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
         ID_CRITICAL_STRIKE, ID_CREEP_CRITICAL_STRIKE,
         ID_DRUNKEN_BRAWLER, ID_DRUNKEN_BRAWLER_CAMPAIGN
     };
+    if (!attacker || S_UnitPolymorphed(attacker)) return damage;
     FOR_LOOP(i, sizeof(bases) / sizeof(bases[0])) {
         abilityAliasRef_t const own = S_ResolveAbilityAlias(attacker, bases[i]);
         if (!own.level) continue;
         if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
-        return (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
+        {
+            int const crit = (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
+            char text[24];
+            snprintf(text, sizeof(text), "%d!", crit);
+            G_CombatFloatingText(attacker, "CriticalStrike", text);
+            return crit;
+        }
     }
     return damage;
 }
@@ -1708,8 +1739,8 @@ float S_SpikedArmorBonus(edict_t const *unit) {
 
 float S_SpikedCarapaceDamageReturn(edict_t const *unit, float damage) {
     abilityAliasRef_t const own = S_ResolveAbilityAlias((edict_t *)unit, ID_SPIKED_CARAPACE);
-    if (!own.level || damage <= 0.0f) return 0.0f;
-    return MAX(S_SpellData(own.alias, own.level, 2), damage * S_SpellData(own.alias, own.level, 1));
+    if (!own.level || damage <= 0.0f || S_UnitPolymorphed(unit)) return 0.0f;
+    return damage * S_SpellData(own.alias, own.level, 1);
 }
 
 float S_SpikedBarricadesDamageReturn(edict_t const *unit, float damage) {

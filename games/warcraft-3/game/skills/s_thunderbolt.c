@@ -8,16 +8,21 @@ static float firebolt_missile_speed;
 static float ConfigNumber(cstring_t classname, cstring_t field) { cstring_t value = FindConfigValue(classname, field); return value ? atof(value) : 0; }
 
 static void thunderbolt_projectile_hit(edict_t *missile);
+static void thunderbolt_cast_done(edict_t *caster) { if (caster && caster->stand) caster->stand(caster); }
 
 static umove_t thunderbolt_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityThunderBolt };
 static umove_t firebolt_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityFireBolt };
 static umove_t stormbolt_campaign_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityStormBoltCampaign };
-static umove_t spell_cast_move = { "spell", ai_idle, NULL, CAbilityThunderBolt };
-static umove_t stormbolt_campaign_cast_move = { "spell", ai_idle, NULL, CAbilityStormBoltCampaign };
+static umove_t spell_cast_move = { "spell", ai_idle, thunderbolt_cast_done, CAbilityThunderBolt };
+static umove_t stormbolt_campaign_cast_move = { "spell", ai_idle, thunderbolt_cast_done, CAbilityStormBoltCampaign };
 
 static float bolt_missile_speed(uint32_t code) {
-    float speed = code == ID_FIRE_BOLT ? firebolt_missile_speed : thunderbolt_missile_speed;
-    return speed > 0 ? speed : 1000;
+    char classname[5] = { 0 };
+    float speed;
+    S_SpellCodeString(code, classname);
+    speed = ConfigNumber(classname, "Missilespeed");
+    if (speed <= 0.0f) speed = code == ID_FIRE_BOLT ? firebolt_missile_speed : thunderbolt_missile_speed;
+    return speed > 0.0f ? speed : 1000.0f;
 }
 
 static void thunderbolt_projectile_hit(edict_t *missile) {

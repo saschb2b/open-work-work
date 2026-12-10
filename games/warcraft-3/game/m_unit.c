@@ -610,12 +610,20 @@ void unit_die(edict_t *self, edict_t *attacker) {
      * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
      * death and made a ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
-    if (!S_UnitWillReincarnate(self)) {
+    bool const will_reincarnate = S_UnitWillReincarnate(self);
+    if (!will_reincarnate) {
         G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
         G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
     }
     self->svflags |= SVF_DEADMONSTER;
     S_UnitAbilityEvent(self, A_DEATH);
+    /* When an Avatar of Vengeance dies, its raised Spirits of Vengeance die with it. */
+    FILTER_EDICTS(spirit, spirit->inuse && !M_IsDead(spirit) && spirit->owner == self &&
+                  spirit->summon_ability &&
+                  G_AbilityCode(spirit->summon_ability) == MAKEFOURCC('A','v','n','g')) {
+        if (spirit->die) spirit->die(spirit, attacker);
+        else unit_die(spirit, attacker);
+    }
     S_ReincarnationOnDeath(self);
     /* Static building footprints are baked into pathmap.original. Rebuild after
      * the death flag becomes authoritative so destroyed/cancelled structures
@@ -626,11 +634,11 @@ void unit_die(edict_t *self, edict_t *attacker) {
      * Hero's reviving flag and refunds what this Altar charged. */
     G_CancelHeroRevives(self);
     if (self->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
-    /* Bounty is credited to the killer owner, independently of nearby Hero XP. */
-    if (!(self->aiflags & AI_TRANSMUTE_NO_BOUNTY)) G_AwardKillBounty(self, attacker);
-    /* Award experience to the killer's nearby heroes (enemy kills only). */
-    if (attacker && attacker != self && attacker->s.player != self->s.player) {
-        G_GrantKillXP(self, attacker);
+    /* Bounty and Hero XP are not awarded when a unit reincarnates via AOre/Ankh. */
+    if (!will_reincarnate) {
+        if (!(self->aiflags & AI_TRANSMUTE_NO_BOUNTY)) G_AwardKillBounty(self, attacker);
+        if (attacker && attacker != self && attacker->s.player != self->s.player)
+            G_GrantKillXP(self, attacker);
     }
     /* Corpses stop being selection members immediately. Mirror that server
      * mutation to each connected client that had this unit selected; otherwise
@@ -1992,9 +2000,12 @@ static uint32_t unit_builtin_status_states(uint32_t code) {
     case MAKEFOURCC('B','H','b','n'):
         return WC3_STATUS_STATE_ETHEREAL;
     case MAKEFOURCC('B','H','d','s'):
+    case MAKEFOURCC('B','O','v','d'): /* Big Bad Voodoo invulnerability */
+    case MAKEFOURCC('B','U','s','t'): /* Sleep initial invulnerability grace */
     case MAKEFOURCC('B','v','u','l'): /* Item Invulnerability */
         return WC3_STATUS_STATE_INVULNERABLE;
     case MAKEFOURCC('B','H','a','v'):
+    case MAKEFOURCC('B','O','w','w'): /* Bladestorm spell immunity */
     case MAKEFOURCC('B','a','m','s'):
     case MAKEFOURCC('B','u','n','s'):
         return WC3_STATUS_STATE_MAGIC_IMMUNE;
@@ -2606,6 +2617,11 @@ static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
     if (!ent || !abilcode) {
         return 0;
     }
+    /* Match exact rawcode first so two custom hero skills sharing one base code (e.g. ANcl) never collide. */
+    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
+        heroability_t const *ha = ent->unit_state->ranks + i;
+        if (ha->level && ha->code == abilcode) return ha->level;
+    }
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         if (ha->level && G_AbilityCode(ha->code) == base_code) {
@@ -2676,9 +2692,13 @@ bool G_HeroRetrainSkills(edict_t *ent) {
         if (rank->level && G_HeroHasCandidateSkill(ent, rank->code)) refund += rank->level;
     }
     if (!refund || refund > INT32_MAX || !G_HeroModifySkillPoints(ent, (int32_t)refund)) return false;
+    bool recompute_stats = false;
     for (uint32_t i = 0; i < MAX_HERO_ABILITIES; i++) {
         heroability_t *rank = ent->unit_state->ranks + i;
         if (!rank->level || !G_HeroHasCandidateSkill(ent, rank->code)) continue;
+        uint32_t const base = G_AbilityCode(rank->code);
+        if (base == MAKEFOURCC('A','a','m','k') || base == MAKEFOURCC('A','N','e','g'))
+            recompute_stats = true;
         /* Retire the ability's active state while its learned rank is still
          * available to its inverse. Do not install a permanent removal override. */
         S_DisableAbility(ent, rank->code);
@@ -2686,6 +2706,8 @@ bool G_HeroRetrainSkills(edict_t *ent) {
         rank->code = 0;
     }
     G_ResetHeroPassiveCaches();
+    if (recompute_stats) G_HeroApplyLevel(ent, ent->unit_state->hero.level);
+    G_InvalidateUnitInfoPanel(ent);
     gameClient_t *owner = G_GetPlayerClientByNumber(ent->s.player);
     if (owner && owner->ps.number == ent->s.player) G_InvalidateCommands(owner);
     return true;
@@ -2822,6 +2844,9 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
 
     if (next_level) *next_level = 0;
     if (required_level) *required_level = 0;
+    if (!ent || (ent->aiflags & AI_ILLUSION) || M_IsDead(ent)) {
+        return HERO_SKILL_ABSENT;
+    }
     if (!G_HeroHasCandidateSkill(ent, abilcode)) {
         return HERO_SKILL_ABSENT;
     }
@@ -2865,6 +2890,9 @@ bool G_HeroLearnSkill(edict_t *ent, uint32_t abilcode) {
     }
     if (G_AbilityCode(abilcode) == MAKEFOURCC('A','N','e','g'))
         S_TinkerOnEngineeringLearned(ent, old_level);
+    else if (G_AbilityCode(abilcode) == MAKEFOURCC('A','a','m','k'))
+        G_HeroApplyLevel(ent, ent->unit_state->hero.level);
+    G_InvalidateUnitInfoPanel(ent);
     /* GetLearnedSkill() reads the value; maps set up skill behaviour from these two events. */
     G_PublishEventWithValue(ent, EVENT_PLAYER_HERO_SKILL, NULL, (int32_t)abilcode);
     G_PublishEventWithValue(ent, EVENT_UNIT_HERO_SKILL, NULL, (int32_t)abilcode);
@@ -2908,19 +2936,22 @@ void G_RecomputeHeroStats(edict_t *ent) {
     float const newArmor = armorBase + ((int32_t)ent->unit_state->hero.agi - baseAgi) * agiDefenseBonus + S_TinkerRoboArmor(ent);
 
     bool const alive = ent->health.value > 0.0f;
-    float const dHP = newMaxHP - ent->health.max_value;
+    float const oldMaxHP = ent->health.max_value;
+    float const hpRatio = oldMaxHP > 0.0f ? ent->health.value / oldMaxHP : 1.0f;
     ent->health.max_value = MAX(1.0f, newMaxHP);
-    G_AddHealth(ent, dHP);
-    if (alive && ent->health.value < 1.0f) {
-        G_SetHealth(ent, 1.0f);
-    }
+    if (alive) G_SetHealth(ent, MAX(1.0f, MIN(ent->health.max_value, ent->health.max_value * hpRatio)));
 
     float const oldMaxMana = ent->mana.max_value;
-    float const dMana = newMaxMana - oldMaxMana;
     ent->mana.max_value = MAX(0.0f, newMaxMana);
-    /* Attribute/level changes must not erase Siphon Mana's temporary excess. */
-    float const manaCap = ent->mana.value > oldMaxMana ? WC3_MANA_OVERCHARGE_LIMIT * ent->mana.max_value : ent->mana.max_value;
-    ent->mana.value = MAX(0.0f, MIN(manaCap, ent->mana.value + dMana));
+    /* Preserve current/max mana percentage (retail 1.29.2), while keeping Siphon Mana overcharge intact. */
+    if (oldMaxMana > 0.0f) {
+        float const manaCap = ent->mana.value > oldMaxMana
+            ? WC3_MANA_OVERCHARGE_LIMIT * ent->mana.max_value : ent->mana.max_value;
+        float const manaRatio = ent->mana.value / oldMaxMana;
+        ent->mana.value = MAX(0.0f, MIN(manaCap, ent->mana.max_value * manaRatio));
+    } else {
+        ent->mana.value = MIN(ent->mana.max_value, ent->mana.value);
+    }
 
     ent->unit_state->armor_value = newArmor + ent->unit_state->permanent_armor_bonus + ent->unit_state->temporary_armor_bonus;
 
@@ -3060,11 +3091,51 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
                             restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel,
                             restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel };
     doodadHero_t *hero = &ent->unit_state->hero;
-    /* perm_* keeps tome gains: without it a level-up rebuilt the attributes from base and items only and lost them. */
-    hero->str = (uint32_t)MAX(0, hero->bonus_str + hero->perm_str + baseStr + (int32_t)(steps * gain[0]));
-    hero->agi = (uint32_t)MAX(0, hero->bonus_agi + hero->perm_agi + baseAgi + (int32_t)(steps * gain[1]));
-    hero->intel = (uint32_t)MAX(0, hero->bonus_intel + hero->perm_intel + baseInt + (int32_t)(steps * gain[2]));
+    int32_t ab_agi = 0, ab_int = 0, ab_str = 0;
+    S_AttributeBonusStats(ent, &ab_agi, &ab_int, &ab_str);
+    /* perm_* keeps tome/SetHeroStr gains; Aamk and Robo-Goblin STR derive live so level-ups never lose them. */
+    hero->str = (uint32_t)MAX(0, hero->bonus_str + hero->perm_str + ab_str +
+                              S_TinkerRoboStrBonus(ent) + baseStr + (int32_t)(steps * gain[0]));
+    hero->agi = (uint32_t)MAX(0, hero->bonus_agi + hero->perm_agi + ab_agi + baseAgi + (int32_t)(steps * gain[1]));
+    hero->intel = (uint32_t)MAX(0, hero->bonus_intel + hero->perm_intel + ab_int + baseInt + (int32_t)(steps * gain[2]));
     G_RecomputeHeroStats(ent);
+}
+
+/* SetHeroStr/Agi/Int: permanent updates perm_* relative to the level-derived base so future level-ups keep it
+ * without clobbering green item bonuses (bonus_*). */
+void G_HeroSetBaseAttribute(edict_t *ent, uint32_t attr_index, int32_t new_val, bool permanent) {
+    UnitBalance_t const *balance;
+    doodadHero_t *hero;
+    bool restated;
+    float steps;
+    int32_t clamped = MAX(0, new_val);
+    int32_t ab[3] = { 0, 0, 0 };
+    if (!ent || attr_index >= 3) return;
+    G_InitUnitState(ent);
+    balance = ent->data.UnitBalance;
+    hero = &ent->unit_state->hero;
+    if (!balance || (balance->strength <= 0 && balance->agility <= 0 && balance->intelligence <= 0)) {
+        uint32_t *fields[3] = { &hero->str, &hero->agi, &hero->intel };
+        *fields[attr_index] = (uint32_t)clamped;
+        return;
+    }
+    restated = (ent->runtime.flags & UNIT_BALANCE_RESTATED) != 0;
+    steps = (float)(MAX(1u, hero->level) - 1u);
+    S_AttributeBonusStats(ent, &ab[1], &ab[2], &ab[0]);
+    if (permanent) {
+        int32_t const base[3] = { balance->strength, balance->agility, balance->intelligence };
+        float const gain[3] = { restated ? ent->runtime.attribute_gain[0] : balance->strengthPerLevel,
+                                restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel,
+                                restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel };
+        int32_t *perm[3] = { &hero->perm_str, &hero->perm_agi, &hero->perm_intel };
+        *perm[attr_index] = clamped - (base[attr_index] + (int32_t)(steps * gain[attr_index]) + ab[attr_index]);
+        G_HeroApplyLevel(ent, MAX(1u, hero->level));
+    } else {
+        int32_t const bonus[3] = { hero->bonus_str + S_TinkerRoboStrBonus(ent), hero->bonus_agi, hero->bonus_intel };
+        uint32_t *fields[3] = { &hero->str, &hero->agi, &hero->intel };
+        *fields[attr_index] = (uint32_t)MAX(0, clamped + bonus[attr_index]);
+        G_RecomputeHeroStats(ent);
+    }
 }
 
 /* Update a hero's accumulated XP, leveling it up if a threshold was crossed, or to `level` when a script set it
@@ -3157,13 +3228,16 @@ bool G_HeroStripLevels(edict_t *ent, uint32_t levels) {
     ent->unit_state->hero.xp = MIN(ent->unit_state->hero.xp, G_HeroXPForLevel(new_level));
 
     /* Preserve scripted/tome attribute modifications: subtract only the
-     * level-derived difference, rather than rebuilding from UnitBalance. */
-    ent->unit_state->hero.str = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.str, balance->strengthPerLevel,
-                                                  old_steps, new_steps);
-    ent->unit_state->hero.agi = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.agi, balance->agilityPerLevel,
-                                                  old_steps, new_steps);
-    ent->unit_state->hero.intel = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.intel, balance->intelligencePerLevel,
-                                                    old_steps, new_steps);
+     * level-derived difference, using restated gains when present. */
+    {
+        bool const restated = (ent->runtime.flags & UNIT_BALANCE_RESTATED) != 0;
+        float const str_gain = restated ? ent->runtime.attribute_gain[0] : balance->strengthPerLevel;
+        float const agi_gain = restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel;
+        float const int_gain = restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel;
+        ent->unit_state->hero.str = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.str, str_gain, old_steps, new_steps);
+        ent->unit_state->hero.agi = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.agi, agi_gain, old_steps, new_steps);
+        ent->unit_state->hero.intel = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.intel, int_gain, old_steps, new_steps);
+    }
     ent->unit_state->hero.level = new_level;
     G_RecomputeHeroStats(ent);
 
@@ -3204,6 +3278,8 @@ bool G_HeroStripLevels(edict_t *ent, uint32_t levels) {
         if (!ha->level) ha->code = 0;
     }
 
+    G_RecomputeHeroStats(ent);
+    G_InvalidateUnitInfoPanel(ent);
     owner = G_GetPlayerClientByNumber(ent->s.player);
     if (owner && owner->ps.number == ent->s.player) G_InvalidateCommands(owner);
     G_InvalidateUnitShortcutsForUnit(ent);
@@ -3624,11 +3700,11 @@ bool G_ReviveHeroAs(edict_t *ent, float x, float y, heroReturn_t kind) {
     float mana;
 
     if (!ent || !ent->inuse || !G_UnitIsHero(ent) || !M_IsDead(ent) ||
-        (ent->aiflags & AI_SOUL_TRAPPED)) return false;
+        (ent->aiflags & (AI_SOUL_TRAPPED | AI_ILLUSION))) return false;
     if (G_HeroIsReviving(ent)) G_CancelHeroRevive(G_GetRevival(ent)->producer, ent);
-    float const lifeFactor = G_MiscNum(keys[kind][0], 1.0f);
+    float const lifeFactor = G_MiscNum(keys[kind][0], kind == HERO_RETURN_AWAKEN ? 0.5f : 1.0f);
     float const manaFactor = G_MiscNum(keys[kind][1], 0.0f);
-    float const manaStart = G_MiscNum(keys[kind][2], 0.0f);
+    float const manaStart = G_MiscNum(keys[kind][2], kind == HERO_RETURN_REVIVE ? 1.0f : 0.0f);
     ent->svflags &= ~SVF_DEADMONSTER;
     ent->s.flags &= ~EF_NOT_SELECTABLE;
     ent->aiflags &= ~AI_HOLD_FRAME;

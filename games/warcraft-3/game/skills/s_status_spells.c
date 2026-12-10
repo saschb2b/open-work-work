@@ -33,8 +33,15 @@ static void status_execute(edict_t *caster, spellTarget_t st, abilityitem_t cons
                               WC3_STATUS_BUFF_TARGET_ART;
         unit_status_enabletargetart(st.entity, status, "origin");
     }
-    else if (status && status->code == MAKEFOURCC('B','N','s','o'))
+    else if (status && status->code == MAKEFOURCC('B','N','s','o')) {
+        float const raw_period = S_SpellData(spell->code, level, 2);
+        uint32_t const interval_ms = raw_period > 0.0f
+            ? MAX(FRAMETIME, (uint32_t)lroundf(raw_period * 1000.0f)) : 1000u;
         status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
+        status->source = caster;
+        status->source_spawn_time = caster ? caster->spawn_time : 0;
+        status->data = (int32_t)(G_Time() + interval_ms);
+    }
 }
 
 /* ---- Cripple (Acri) -------------------------------------------------------
@@ -85,13 +92,38 @@ BZ_VALIDATED_SPELL_PROC(AbilitySoulBurn, soul_burn_validate, status_execute)
 
 /* DataA = damage per second; DataC = attack damage reduction fraction. */
 float S_SoulBurnDamageRate(edict_t const *unit) {
-    uint32_t level = G_UnitStatusLevel(unit, BZ_SOUL_BURN_BUFF);
-    return level ? S_SpellData(MAKEFOURCC('A', 'N', 's', 'o'), level, 1) : 0.0f;
+    heroabilitystatus_t const *slot = unit ? unit_findstatus((edict_t *)unit, BZ_SOUL_BURN_BUFF) : NULL;
+    uint32_t const code = slot && slot->source_ability ? slot->source_ability : MAKEFOURCC('A', 'N', 's', 'o');
+    return slot && slot->level ? S_SpellData(code, slot->level, 1) : 0.0f;
 }
 
 float S_SoulBurnDamageReduction(edict_t const *unit) {
-    uint32_t level = G_UnitStatusLevel(unit, BZ_SOUL_BURN_BUFF);
-    return level ? S_SpellData(MAKEFOURCC('A', 'N', 's', 'o'), level, 3) : 0.0f;
+    heroabilitystatus_t const *slot = unit ? unit_findstatus((edict_t *)unit, BZ_SOUL_BURN_BUFF) : NULL;
+    uint32_t const code = slot && slot->source_ability ? slot->source_ability : MAKEFOURCC('A', 'N', 's', 'o');
+    return slot && slot->level ? S_SpellData(code, slot->level, 3) : 0.0f;
+}
+
+/* Deal Soul Burn's periodic spell damage through S_SpellDamage so it is lethal, credits kills/XP,
+ * and respects Invulnerability, Spell Immunity, Ethereal, Mana Shield, Spirit Link, and AMS. */
+void S_SoulBurnTick(edict_t *unit) {
+    heroabilitystatus_t *slot = unit ? unit_findstatus(unit, BZ_SOUL_BURN_BUFF) : NULL;
+    uint32_t code, interval_ms;
+    float rate;
+    int damage;
+    if (!slot || !slot->level) return;
+    code = slot->source_ability ? slot->source_ability : MAKEFOURCC('A', 'N', 's', 'o');
+    rate = S_SpellData(code, slot->level, 1);
+    if (rate <= 0.0f) return;
+    { float const raw_period = S_SpellData(code, slot->level, 2);
+      interval_ms = raw_period > 0.0f ? MAX(FRAMETIME, (uint32_t)lroundf(raw_period * 1000.0f)) : 1000u; }
+    if (!slot->data) {
+        slot->data = (int32_t)(G_Time() + interval_ms);
+        return;
+    }
+    if ((int32_t)(G_Time() - (uint32_t)slot->data) < 0) return;
+    slot->data = (int32_t)(G_Time() + interval_ms);
+    damage = (int)lroundf(rate * ((float)interval_ms / 1000.0f));
+    if (damage > 0) S_SpellDamage(unit, S_SpellStatusSource(slot), damage);
 }
 
 /* ---- Taunt (Atau/ANta) ------------------------------------------------------

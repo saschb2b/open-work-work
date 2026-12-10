@@ -287,16 +287,18 @@ void UI_TestFormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
 
 static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *ent) {
     float const temporary_bonus = ent->unit_state ? ent->unit_state->temporary_armor_bonus : 0.0f;
-    float const status_bonus = unit_status_modifier_total(ent, WC3_STATUS_MOD_ARMOR_FLAT);
-    int32_t const base = (int32_t)roundf(G_UnitArmorValue(ent) - temporary_bonus - status_bonus);
-    int32_t const bonus = (int32_t)(temporary_bonus + status_bonus);
+    float const total = G_UnitArmorValue(ent);
+    float const base_raw = (ent->unit_state ? ent->unit_state->armor_value : 0.0f) - temporary_bonus;
+    /* Retail 1.29.2 truncates fractional armor toward zero and displays aura/buff/item armor as green +N. */
+    int32_t const base = (int32_t)base_raw;
+    int32_t const bonus = (int32_t)lroundf(total - base_raw);
 
     if (bonus > 0) {
         snprintf(buffer, buffer_size, "%ld |cff00ff00+%ld|r", (long)base, (long)bonus);
     } else if (bonus < 0) {
         snprintf(buffer, buffer_size, "%ld |cffff0000%ld|r", (long)base, (long)bonus);
     } else {
-        snprintf(buffer, buffer_size, "%ld", (long)(base + bonus));
+        snprintf(buffer, buffer_size, "%ld", (long)base);
     }
 }
 

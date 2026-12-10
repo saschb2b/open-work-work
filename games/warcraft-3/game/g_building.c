@@ -995,15 +995,31 @@ float G_UpgradeResearchTime(uint32_t upgrade_id, int32_t level_value) {
     return (float)MAX(0, upgrade->timeBase + upgrade->timeMod * (level_value - 1));
 }
 
+/* Map morphed hero unit forms back to their base hero type so 1-per-type caps still hold while morphed. */
+static uint32_t G_HeroCanonicalType(uint32_t class_id) {
+    switch (class_id) {
+    case MAKEFOURCC('E','d','m','m'): return MAKEFOURCC('E','d','e','m');
+    case MAKEFOURCC('N','r','o','b'): return MAKEFOURCC('N','t','i','n');
+    case MAKEFOURCC('N','a','l','m'):
+    case MAKEFOURCC('N','a','l','2'):
+    case MAKEFOURCC('N','a','l','3'): return MAKEFOURCC('N','a','l','c');
+    default: return class_id;
+    }
+}
+
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid) {
     int32_t count = G_GetPlayerTechResearchedLevel(client, techid);
     uint32_t player;
 
     if (!client || !techid) return 0;
     player = client->ps.number;
-    /* A dead Hero still consumes its techtree/hero-limit slot.  Revival
-     * restores the same object and must not make a second unlock available. */
-    FILTER_EDICTS(ent, ent->inuse && ent->class_id == techid && ent->s.player == player &&
+    /* A dead Hero still consumes its techtree/hero-limit slot. Revival restores
+     * the same object and must not make a second unlock available. Illusions
+     * never count toward techtree/hero-type limits; morphed hero forms count as
+     * their base hero type. */
+    FILTER_EDICTS(ent, ent->inuse && !(ent->aiflags & AI_ILLUSION) &&
+                         (ent->class_id == techid || G_HeroCanonicalType(ent->class_id) == techid) &&
+                         ent->s.player == player &&
                          (!(ent->svflags & SVF_DEADMONSTER) || G_UnitIsHero(ent))) {
         count++;
     }
@@ -1307,16 +1323,29 @@ static bool G_RequirementsListSatisfied(gameClient_t *client, uint32_t type_id, 
     return true;
 }
 
+/* Count the owner's heroes currently queued/training so Altar queues cannot bypass tier or hero caps. */
+static uint32_t G_PlayerTrainingHeroCount(gameClient_t *client) {
+    uint32_t count = 0;
+    if (!client) return 0;
+    FILTER_EDICTS(ent, ent->inuse && ent->data.UnitBalance && ent->s.player == client->ps.number &&
+                         G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_UnitIsHero(ent) &&
+                         !(ent->aiflags & AI_ILLUSION)) count++;
+    return count;
+}
+
 static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
     UnitProfile_t const *profile = G_UnitProfile(type_id);
-    uint32_t hero_count, tier_count, tier;
+    uint32_t hero_count, tier_count, tier, hero_limit;
+    int32_t max_allowed;
 
     if (!G_RequirementsListSatisfied(client, type_id, profile->requires, profile->requiresAmount,
                                      reason, reason_size)) return false;
     if (!G_UnitTypeIsHero(type_id)) return true;
-    hero_count = G_PlayerHeroCount(client);
-    if (hero_count >= WC3_PLAYER_HERO_LIMIT) {
-        if (reason && reason_size) snprintf(reason, reason_size, "Maximum of %u Heroes reached.", WC3_PLAYER_HERO_LIMIT);
+    hero_count = G_PlayerHeroCount(client) + G_PlayerTrainingHeroCount(client);
+    max_allowed = G_GetPlayerTechMaxAllowed(client, MAKEFOURCC('H','E','R','O'));
+    hero_limit = max_allowed >= 0 ? (uint32_t)max_allowed : WC3_PLAYER_HERO_LIMIT;
+    if (hero_count >= hero_limit) {
+        if (reason && reason_size) snprintf(reason, reason_size, "Maximum of %u Heroes reached.", hero_limit);
         return false;
     }
     if (!profile->requiresCount) return true;

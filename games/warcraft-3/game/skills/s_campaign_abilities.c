@@ -16,7 +16,33 @@ static void campaign_toggle_execute(edict_t *caster, spellTarget_t st, abilityit
     S_ToggleUnitAbilityStatus(caster, spell->code, S_SpellLevel(caster, spell->code));
 }
 
-BZ_SIMPLE_SPELL_PROC(AbilityAttributeModSkill) { campaign_toggle_execute(caster, st, spell); }
+/* Attribute Bonus (Aamk): passive hero skill granting DataA AGI, DataB INT, DataC STR per rank. */
+void S_AttributeBonusStats(edict_t const *unit, int32_t *agi, int32_t *intel, int32_t *str) {
+    int32_t a = 0, n = 0, s = 0;
+    if (unit && unit->unit_state) {
+        FOR_LOOP(i, MAX_HERO_ABILITIES) {
+            heroability_t const *ha = &unit->unit_state->ranks[i];
+            if (!ha->level || G_AbilityCode(ha->code) != MAKEFOURCC('A','a','m','k')) continue;
+            a += (int32_t)S_SpellData(ha->code, ha->level, 1);
+            n += (int32_t)S_SpellData(ha->code, ha->level, 2);
+            s += (int32_t)S_SpellData(ha->code, ha->level, 3);
+        }
+    }
+    if (agi) *agi = a;
+    if (intel) *intel = n;
+    if (str) *str = s;
+}
+
+BZ_ABILITY_PROC(CAbilityAttributeModSkill) {
+    (void)call;
+    if (!ent || !G_UnitIsHero(ent)) return false;
+    if (msg == A_ENABLE || msg == A_DISABLE || msg == A_LEVEL_CHANGED) {
+        G_HeroApplyLevel(ent, ent->unit_state ? ent->unit_state->hero.level : 1);
+        G_InvalidateUnitInfoPanel(ent);
+        return true;
+    }
+    return false;
+}
 BZ_SIMPLE_SPELL_PROC(AbilitySpawnTentacle) { S_SummonAbilityUnits(caster, spell->code, &st); }
 BZ_SIMPLE_SPELL_PROC(AbilityAvatarCampaign) {
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level);
