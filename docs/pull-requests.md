@@ -108,6 +108,8 @@ the first and settle the second once per pull request.
   ([changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md)).
 - **`dev` moving is not an event.** Do not update, re-test or re-review an open branch because another pull request
   merged, and do not tell working agents that `dev` moved. A red `X` on someone else's merge is not yours either.
+- **Ship automatically when done:** once a task is verified, always commit, push, open the pull request against `dev`,
+  and arm auto-merge without waiting to be asked, unless blocked or holding for a "Decision for the owner".
 - **Arm the pull request as soon as it is open:** `python3 tools/pr_merge.py --arm N`. It turns on GitHub's
   auto-merge with a merge commit, and GitHub merges once the checks of the head commit pass. The repository ruleset
   "dev: CI must pass" requires all seven CI jobs (changes, scripts, lint, docs, the Linux build and test, the Linux
