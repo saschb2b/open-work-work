@@ -98,13 +98,14 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
 The launcher and the editor are desktop programs and come up in a plain window whatever it says: they ask the
-renderer for `VID_WINDOWED` (`CL_InitRenderer`, `re.SetWindowSize`), which reads no display cvar of its own. The
-launcher is a window beside the others, not the screen (`CL_LauncherWindow`, `CL_LauncherWindowSize`): 1280 by 720,
-its page's own 720-pixel grid, centred on the first screen; half the screen's height where that is more (an unscaled
-4K screen), and within nine tenths of the screen's free area (less the taskbar) each way, so 1164 by 655 on a
-1366 by 768 laptop. Steam Deck Game Mode gives it the whole screen, since gamescope scales the one window it shows.
-The maximise button still fills the screen. The editor maximises its window. Until 2026-12-08 the launcher's resize
-applied the game's display, so with the default **Borderless** the launcher took the whole screen.
+renderer for `VID_WINDOWED` (`CL_InitRendererSized`, `CL_InitRenderer`), which reads no display cvar of its own. The
+launcher computes its window size from the display's usable bounds before creating the window (`CL_QueryDisplayBounds`,
+`CL_LauncherWindow`, `CL_LauncherWindowSize`) so SDL opens directly at the final size with no initial 640 by 480
+resize flash: 1280 by 720, its page's own 720-pixel grid, centred on the first screen; half the screen's height where
+that is more (an unscaled 4K screen), and within nine tenths of the screen's free area (less the taskbar) each way,
+so 1164 by 655 on a 1366 by 768 laptop. Steam Deck Game Mode gives it the whole screen, since gamescope scales the
+one window it shows. The maximise button still fills the screen. The editor maximises its window. Until 2026-12-08
+the launcher's resize applied the game's display, so with the default **Borderless** the launcher took the whole screen.
 
 Input: mouse (hover and click, the hand cursor over enabled controls only, a tooltip naming the square beside Play,
 clicking the dimmed backdrop outside Settings, the folder browser or the chooser when an install is chosen dismisses
@@ -120,7 +121,10 @@ controller, so Game Mode needs no keyboard.
 
 Active frames sleep only the remaining budget after rendering so vsynced windows run at native 60 frames a second
 instead of halving to 30; while another window has the focus (the game it started) the launcher draws 10 frames a
-second (`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game.
+second (`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game. To keep startup fast, game
+controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, unused
+in-game shaders compile lazily on first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at their
+estimated power-of-two size (`renderer/r_font.c`).
 
 ## The chooser
 

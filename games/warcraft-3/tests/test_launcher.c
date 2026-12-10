@@ -87,6 +87,16 @@ static void LT_DrawText(drawText_t const *d) {
 /* client/cl_main.c's renderer start: counted, with the display it asks for (the editor's tests read it too). */
 uint32_t test_init_flags = ~0u;
 void CL_InitRenderer(uint32_t flags) { lt.renderer_inits++, lt.init_flags = test_init_flags = flags; }
+void CL_InitRendererSized(uint32_t width, uint32_t height, uint32_t flags) {
+    CL_InitRenderer(flags);
+    if (width && height) LT_SetWindowSize(width, height, flags);
+}
+bool CL_QueryDisplayBounds(size2_t *out) {
+    SDL_Rect area;
+    if (SDL_GetDisplayUsableBounds(0, &area) || area.w <= 0 || area.h <= 0) return false;
+    *out = (size2_t){ (uint32_t)area.w, (uint32_t)area.h };
+    return true;
+}
 /* client/cl_process.c's start: recorded, not started. A test that plays has the launcher's window closed after it,
  * as the player would; the launcher itself stays open (launcher.play_starts_the_game_and_stays_open). */
 bool CL_StartSelf(cstring_t const *args, uint32_t count) {

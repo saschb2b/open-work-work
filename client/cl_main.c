@@ -1643,11 +1643,10 @@ static void CL_RendererPlaySoundAt(cstring_t path, vec3_t const *origin, float v
     S_PlaySoundPacket(path, origin, origin != NULL, CHAN_AUTO, volume, 1.0f, 0.0f);
 }
 
-/* The renderer comes up once, in a window of vid_mode's size and the display flags given (videoFlag_t): the game's
- * from CL_Init, VID_WINDOWED from the launcher (cl_launcher.c) and the editor (cl_editor.c). */
+/* The renderer comes up once, in a window of the given size (or vid_mode's when 0) and display flags (videoFlag_t):
+ * the game's from CL_Init, VID_WINDOWED from the launcher (cl_launcher.c) and the editor (cl_editor.c). */
 static bool cl_renderer_ready;
-void CL_InitRenderer(uint32_t flags) {
-    videoMode_t mode;
+void CL_InitRendererSized(uint32_t width, uint32_t height, uint32_t flags) {
     if (cl_renderer_ready) return;
     re = R_GetAPI((refImport_t) {
         .MemAlloc = MemAlloc,
@@ -1662,9 +1661,24 @@ void CL_InitRenderer(uint32_t flags) {
         .PlaySoundAt = CL_RendererPlaySoundAt,
         .error = CON_printf,
     });
-    mode = CL_VideoMode();
-    re.Init(mode.width, mode.height, flags);
+    if (!width || !height) {
+        videoMode_t const mode = CL_VideoMode();
+        width = mode.width, height = mode.height;
+    }
+    re.Init(width, height, flags);
     cl_renderer_ready = true;
+}
+
+void CL_InitRenderer(uint32_t flags) {
+    CL_InitRendererSized(0, 0, flags);
+}
+
+bool CL_QueryDisplayBounds(size2_t *out) {
+    SDL_Rect area;
+    if (!SDL_WasInit(SDL_INIT_VIDEO) && SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
+    if (SDL_GetDisplayUsableBounds(0, &area) || area.w <= 0 || area.h <= 0) return false;
+    *out = (size2_t){ (uint32_t)area.w, (uint32_t)area.h };
+    return true;
 }
 
 /* "continue_loading": the key press that leaves a finished loading screen (cl_loading_wait), for scripted runs. */

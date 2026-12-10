@@ -297,3 +297,38 @@ TEST(launcher, folder_switch_reloads_skin_and_tft_archives) {
     Cvar_Set("cl_launcher_skin_accent_v0", "");
     Cvar_Set("cl_launcher_skin_accent_v1", "");
 }
+
+/* Loading a RoC+TFT install directly into RoC skips loading TFT first, and repeating the active edition is a no-op. */
+TEST(launcher, skin_load_edition_avoids_redundant_switch) {
+    PATHSTR dir;
+    wc3Data_t data = { 0 };
+    LT_Begin(NULL);
+    LT_Install("launcher-direct-roc", true, dir);
+    T_ASSERT(WC3Data_Probe(dir, &data) && data.tft);
+    Cvar_Set("cl_launcher_theme", "");
+    Cvar_Set("cl_launcher_skin_accent_v0", "168 112 32");
+    Cvar_Set("cl_launcher_skin_accent_v1", "36 110 176");
+
+    CL_SkinLoadEdition(&data, false);
+    color32_t const roc_acc = CL_SkinAccent();
+    T_EQ(roc_acc.r, 168u);
+    T_EQ(roc_acc.g, 112u);
+    T_EQ(roc_acc.b, 32u);
+    T_FEQ(CL_SkinTransition(), 0.0f, 0.001f);
+
+    /* Calling CL_SkinEdition with the already-shown edition must not restart the transition veil. */
+    CL_SkinEdition(false);
+    T_FEQ(CL_SkinTransition(), 0.0f, 0.001f);
+
+    /* Switching to TFT triggers the transition and updates the accent. */
+    CL_SkinEdition(true);
+    T_ASSERT(CL_SkinTransition() > 0.0f);
+    color32_t const tft_acc = CL_SkinAccent();
+    T_EQ(tft_acc.r, 36u);
+    T_EQ(tft_acc.g, 110u);
+    T_EQ(tft_acc.b, 176u);
+
+    CL_SkinUnload();
+    Cvar_Set("cl_launcher_skin_accent_v0", "");
+    Cvar_Set("cl_launcher_skin_accent_v1", "");
+}

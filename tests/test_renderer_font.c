@@ -74,3 +74,12 @@ TEST(renderer_font, authored_line_advance_sets_every_line_height) {
     T_FEQ(R_GetTextSize(&text).y, own, 0.00001f);
     T_FEQ(own, 2 * R_GetFontHeight(&font) * 1.33f + R_GetFontHeight(&font), 0.00001f);
 }
+
+TEST(renderer_font, glyph_atlas_side_scales_directly_to_power_of_two) {
+    T_EQ(R_GlyphAtlasSide(8.0f), 128);
+    T_EQ(R_GlyphAtlasSide(18.0f), 256);
+    T_EQ(R_GlyphAtlasSide(32.0f), 512);
+    T_EQ(R_GlyphAtlasSide(64.0f), 1024);
+    T_EQ(R_GlyphAtlasSide(102.0f), 2048);
+    T_EQ(R_GlyphAtlasSide(400.0f), 4096);
+}

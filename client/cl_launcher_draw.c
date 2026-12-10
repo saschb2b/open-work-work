@@ -462,6 +462,24 @@ void CL_SetupEditionTile(launcherEditionTile_t const *tile) {
         CL_SetupIcon(LUI_ICON_PIP, r->x + r->w - SETUP_PX(14), r->y + r->h * 0.5f, SETUP_PX(5), CL_SkinLiveAccent());
 }
 
+/* A glass action pill with an optional leading or trailing geometric icon; writes out_rect and returns its right edge. */
+float CL_SetupPillIcon(launcherPill_t const *pill) {
+    float const pad = SETUP_PX(16), iw = pill->has_icon ? SETUP_PX(20) : 0;
+    float const lw = CL_SetupWidth(look.heading, pill->label), w = lw + 2 * pad + iw, h = SETUP_PX(36);
+    rect_t const r = *pill->out_rect = (rect_t){ pill->x, pill->y, w, h };
+    CL_SetupButtonEx(&r, "", pill->state, pill->hover, pill->press);
+    bool const on = (pill->state & SB_ON) != 0;
+    color32_t const tc = !on ? SETUP_OFF : CL_SetupMix((color32_t){ 220, 225, 234, 255 }, SETUP_WHITE, pill->hover);
+    float const ty = pill->y + (h - SETUP_PX(14)) * 0.5f - SETUP_PX(1) + pill->press * SETUP_PX(1);
+    float const tx = pill->has_icon && !pill->icon_right ? pill->x + pad + iw : pill->x + pad;
+    CL_SetupText(&(setupText_t){ look.heading, pill->label, tx, ty, lw + SETUP_PX(4), tc, FONT_JUSTIFYLEFT });
+    if (pill->has_icon) {
+        float const icx = pill->icon_right ? pill->x + w - pad - SETUP_PX(5) : pill->x + pad + SETUP_PX(6);
+        CL_SetupIcon(pill->icon, icx, pill->y + h * 0.5f + pill->press * SETUP_PX(1), SETUP_PX(12), tc);
+    }
+    return pill->x + w;
+}
+
 /* The Settings modal dialog: toggle rows with pill switches, explanatory note and accent Done button. */
 void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd) {
     rect_t const dialog = *sd->dialog = (rect_t){ sd->w / 2 - 0.24f, 0.13f, 0.48f, 0.32f };
