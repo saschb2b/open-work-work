@@ -1610,7 +1610,8 @@ static void SinglePlayer_BindCampaignMenu(void) {
         UI_MenuAddItem(DifficultyMenu, UI_GetString("EASY"), 0);
         UI_MenuAddItem(DifficultyMenu, UI_GetString("NORMAL"), 1);
         UI_MenuAddItem(DifficultyMenu, UI_GetString("HARD"), 2);
-        UI_SetOnClick(DifficultyMenu, "menu_single_player_difficulty %u");
+        /* Escape %%u so UI_SetOnClick keeps the "%u" placeholder for UI_PopupSelectItem instead of reading varargs. */
+        UI_SetOnClick(DifficultyMenu, "menu_single_player_difficulty %%u");
         UI_SetHidden(DifficultyMenu, true);
     }
     difficulty_value = mi.Cvar_String

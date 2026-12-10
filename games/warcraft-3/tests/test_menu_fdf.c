@@ -7109,3 +7109,75 @@ TEST(menu_fdf, map_browser_is_made_again_after_a_game_cleared_the_frames) {
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
+
+/* Clicking a popup whose OnClick holds "%u" (Online Maps Sort/Players, Options video/sound cvars, campaign
+ * difficulty) substitutes the chosen item's value instead of appending the index behind literal "%u" (issue #317). */
+static void test_pick_popup_on_root(cstring_t root_name, cstring_t popup_name, cstring_t menu_name, uint32_t item,
+                                    char *queued, size_t queued_size) {
+    frameDef_t *root = UI_FindFrame(root_name);
+    frameDef_t *popup = root ? UI_FindChildFrame(root, popup_name) : NULL;
+    frameDef_t *menu = popup ? UI_FindChildFrame(popup, menu_name) : NULL;
+
+    T_NOT_NULL(menu);
+    if (!menu) return;
+    T_ASSERT(item < menu->Menu.ItemCount);
+    UI_TogglePopup(popup);
+    popup_row_text = menu->Menu.Items[item].text;
+    popup_row_rect = (rect_t){0};
+    UI_DrawFrame(root);
+    T_ASSERT(popup_row_rect.h > 0);
+    captured_command[0] = 0;
+    UI_PopupSelectItem(popup_row_rect.x + popup_row_rect.w / 2, popup_row_rect.y + popup_row_rect.h / 2);
+    popup_row_text = NULL;
+    snprintf(queued, queued_size, "%s", captured_command);
+    Cbuf_AddText(queued);
+    Cbuf_AddText("\n");
+    captured_command[0] = 0;
+    Cbuf_Execute();
+}
+
+TEST(menu_fdf, map_browser_filter_popups_apply_sort_and_players) {
+    menuImport_t saved = mi;
+    char queued[160];
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    M_Init();
+    test_skip_menu_transitions = true;
+    /* Open from Create Local Game (LAN create), matching the reported local-mode path. */
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(667);
+    Cmd_ExecuteString("menu_map_browser");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &mapBrowserScreen);
+    Cmd_ExecuteString("menu_mapsite_sort 0");
+    Cmd_ExecuteString("menu_mapsite_players 0");
+
+    test_pick_popup_on_root("MapBrowser", "MapBrowserSortMenu", "MapBrowserSortPopupMenuMenu", 1, queued, sizeof(queued));
+    T_STREQ(queued, "menu_mapsite_sort 1");
+    T_STREQ(captured_command, "mapsite_search -sort downloads -players 0 \n");
+
+    test_pick_popup_on_root("MapBrowser", "MapBrowserPlayersMenu", "MapBrowserPlayersPopupMenuMenu", 2, queued, sizeof(queued));
+    T_STREQ(queued, "menu_mapsite_players 2");
+    T_STREQ(captured_command, "mapsite_search -sort downloads -players 4 \n");
+    Cmd_ExecuteString("menu_mapsite_sort 0");
+    Cmd_ExecuteString("menu_mapsite_players 0");
+
+    /* Options popups with non-sequential item values (com_maxfps: row 3 = 120) must substitute item.value, not row index. */
+    Cmd_ExecuteString("menu_video");
+    test_glue_tick(667);
+    test_pick_popup_on_root("OptionsMenu", "ModelDetailMenu", "ModelDetailPopupMenuMenu", 3, queued, sizeof(queued));
+    T_STREQ(queued, "seta com_maxfps 120");
+
+    /* OnlineBrowser filter popups also embed "%u" and must substitute the chosen index. */
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_pick_popup_on_root("OnlineBrowser", "OnlineBrowserMapsMenu", "OnlineBrowserMapsPopupMenuMenu", 1, queued, sizeof(queued));
+    T_STREQ(queued, "menu_online_maps 1");
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}

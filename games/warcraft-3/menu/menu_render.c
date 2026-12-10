@@ -1362,10 +1362,7 @@ void UI_PopupMenuScroll(bool scroll_up) {
         return;
     }
     float content_height = MAX(0.0f, rect->h - border * 2.0f);
-    uint32_t visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (visible_rows > menu->Menu.ItemCount) {
-        visible_rows = menu->Menu.ItemCount;
-    }
+    uint32_t visible_rows = UI_PopupVisibleRows(menu, content_height, row_height);
     uint32_t max_scroll = menu->Menu.ItemCount > visible_rows ? menu->Menu.ItemCount - visible_rows : 0;
     if (scroll_up) {
         active_popup_scroll = active_popup_scroll > 0 ? active_popup_scroll - 1 : 0;
@@ -1387,10 +1384,7 @@ void UI_PopupMenuHover(float fdf_x, float fdf_y) {
         return;
     }
     float content_height = MAX(0.0f, rect->h - border * 2.0f);
-    uint32_t visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (visible_rows > menu->Menu.ItemCount) {
-        visible_rows = menu->Menu.ItemCount;
-    }
+    uint32_t visible_rows = UI_PopupVisibleRows(menu, content_height, row_height);
     FOR_LOOP(row_index, visible_rows) {
         uint32_t i = active_popup_scroll + row_index;
         rect_t row = { rect->x + border, rect->y + border + row_height * (float)row_index,
@@ -1421,10 +1415,7 @@ void UI_PopupSelectItem(float fdf_x, float fdf_y) {
         return;
     }
     float content_height = MAX(0.0f, rect->h - border * 2.0f);
-    uint32_t visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (visible_rows > menu->Menu.ItemCount) {
-        visible_rows = menu->Menu.ItemCount;
-    }
+    uint32_t visible_rows = UI_PopupVisibleRows(menu, content_height, row_height);
     FOR_LOOP(row_index, visible_rows) {
         uint32_t i = active_popup_scroll + row_index;
         rect_t row = { rect->x + border, rect->y + border + row_height * (float)row_index,
@@ -1441,7 +1432,11 @@ void UI_PopupSelectItem(float fdf_x, float fdf_y) {
                 UI_SetText(title, "%s", menu->Menu.Items[i].text);
             }
             if (menu->OnClick[0]) {
-                snprintf(command, sizeof(command), "%s %u", menu->OnClick, (unsigned)i);
+                cstring_t const slot = strstr(menu->OnClick, "%u");
+                /* Callers with "%u" in OnClick (MapBrowser, OnlineBrowser, Options) expect the item's value
+                 * substituted in place; previously this always appended the row index behind literal "%u". */
+                if (slot) snprintf(command, sizeof(command), "%.*s%d%s", (int)(slot - menu->OnClick), menu->OnClick, (int)menu->Menu.Items[i].value, slot + 2);
+                else snprintf(command, sizeof(command), "%s %u", menu->OnClick, (unsigned)i);
                 UI_QueueCommand(command);
             }
             active_popup = NULL;
