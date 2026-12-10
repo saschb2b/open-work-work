@@ -1354,6 +1354,36 @@ uint32_t IssueTargetOrderById(jass_t *j) {
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
+uint32_t BlzQueueImmediateOrderById(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    cstring_t name;
+    if (!whichUnit || M_IsDead(whichUnit)) return jass_pushboolean(j, false);
+    if (!G_UnitHasActiveOrder(whichUnit)) return jass_pushboolean(j, G_IssueImmediateOrderById(whichUnit, order));
+    name = G_OrderId2String(order);
+    return jass_pushboolean(j, name && G_QueueUnitOrder(whichUnit, name, UNIT_ORDER_TARGET_NONE,
+                                                        NULL, NULL, whichUnit->s.player, 0.0f, 0));
+}
+uint32_t BlzQueuePointOrderById(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    vec2_t point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    cstring_t name;
+    if (!whichUnit || M_IsDead(whichUnit)) return jass_pushboolean(j, false);
+    if (!G_UnitHasActiveOrder(whichUnit)) return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, &point));
+    name = G_OrderId2String(order);
+    return jass_pushboolean(j, name && G_IssueUnitPointOrder(whichUnit, name, &point, true, whichUnit->s.player, 0.0f));
+}
+uint32_t BlzQueueTargetOrderById(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    edict_t *target = jass_checkhandle(j, 3, "widget");
+    cstring_t name;
+    if (!whichUnit || M_IsDead(whichUnit)) return jass_pushboolean(j, false);
+    if (!G_UnitHasActiveOrder(whichUnit)) return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, target));
+    name = G_OrderId2String(order);
+    return jass_pushboolean(j, name && G_IssueUnitTargetOrder(whichUnit, name, target, true, whichUnit->s.player));
+}
 uint32_t IssueInstantTargetOrder(jass_t *j) {
     //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     //cstring_t order = jass_checkstring(j, 2);

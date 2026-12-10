@@ -82,6 +82,33 @@ uint32_t GroupClear(jass_t *j) {
     if (G_JassGroupValid(whichGroup)) whichGroup->num_units = 0;
     return 0;
 }
+uint32_t BlzGroupAddGroupFast(jass_t *j) {
+    ggroup_t *dst = jass_checkhandle(j, 1, "group");
+    ggroup_t *src = jass_checkhandle(j, 2, "group");
+    int32_t added = 0;
+    if (!G_JassGroupValid(dst) || !G_JassGroupValid(src)) return jass_pushinteger(j, 0);
+    FOR_LOOP(i, src->num_units) {
+        if (group_add_entity(dst, src->units[i])) added++;
+    }
+    return jass_pushinteger(j, added);
+}
+uint32_t BlzGroupRemoveGroupFast(jass_t *j) {
+    ggroup_t *dst = jass_checkhandle(j, 1, "group");
+    ggroup_t *src = jass_checkhandle(j, 2, "group");
+    int32_t removed = 0;
+    if (!G_JassGroupValid(dst) || !G_JassGroupValid(src)) return jass_pushinteger(j, 0);
+    FOR_LOOP(s, src->num_units) {
+        edict_t *unit = src->units[s];
+        FOR_LOOP(i, dst->num_units) {
+            if (dst->units[i] != unit) continue;
+            for (uint32_t k = i; k + 1 < dst->num_units; k++) dst->units[k] = dst->units[k + 1];
+            dst->num_units--;
+            removed++;
+            break;
+        }
+    }
+    return jass_pushinteger(j, removed);
+}
 /* Whether ent is a live unit the query names, before the filter decides. */
 static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
     if (!IS_UNIT(ent) || G_IsDeferredFree(ent)) return false;
