@@ -35,6 +35,7 @@
 #define LAN_FILELIST_SIZE 32768
 #define LAN_PLAYER_NAME_DEFAULT "Player"
 #define LAN_PLAYER_NAME_MAX_CHARS 20
+#define LAN_REFRESH_MSEC 2000 // milliseconds; how often an open LAN game list re-queries the network
 
 typedef enum {
     LAN_MODE_BROWSER,
@@ -68,6 +69,8 @@ typedef struct lan_join_state_s {
     MapInfoPane_t create_map_info_pane;
     frameDef_t *game_speed_slider;
     frameDef_t *game_speed_value;
+    uint32_t refresh_msec;      /* milliseconds until the next automatic LAN info query */
+    char selected_game[64];     /* address of the selected LAN game, kept across refreshes */
 } lan_join_state_t;
 
 static cstring_t const lan_left[] = {
@@ -669,13 +672,6 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
     LAN_SetTextIfPresent(pane->MapDescValue, "%s", item->description);
 }
 
-static void LAN_ClearGames(void) {
-    uint32_t const generation = lan.games.generation + 1;
-
-    memset(&lan.games, 0, sizeof(lan.games));
-    lan.games.generation = generation;
-}
-
 static void LAN_CopyGameMapInfo(uiMapListItem_t *item, menuLanGame_t const *game) {
     uiMapListItem_t map_item;
 
@@ -744,41 +740,55 @@ static bool LAN_Game(uint32_t index, menuLanGame_t *out) {
 }
 
 static void LAN_LoadGames(void) {
-    uint32_t count;
+    uint32_t count, selected = 0;
+    bool changed, kept = false;
 
     if (!mi.LAN_NumServers) {
         return;
     }
 
-    count = mi.LAN_NumServers();
-    if (count > UI_MAX_MAP_LIST_ITEMS) {
-        count = UI_MAX_MAP_LIST_ITEMS;
-    }
+    count = MIN(mi.LAN_NumServers(), UI_MAX_MAP_LIST_ITEMS);
+    changed = lan.games.count != count;
     FOR_LOOP(i, count) {
         menuLanGame_t game;
         uiMapListItem_t *item;
+        char prev_name[sizeof(item->name)];
+        PATHSTR prev_path;
+        uint32_t prev_flags;
 
-        if (!LAN_Game(i, &game)) {
-            continue;
-        }
+        if (!LAN_Game(i, &game)) continue;
         if (i >= lan.games.count) {
             item = &lan.games.items[lan.games.count++];
             memset(item, 0, sizeof(*item));
+            changed = true;
         } else {
             item = &lan.games.items[i];
         }
+        snprintf(prev_name, sizeof(prev_name), "%s", item->name);
+        snprintf(prev_path, sizeof(prev_path), "%s", item->path);
+        prev_flags = item->flags;
         LAN_CopyGame(item, &game, i);
+        changed |= strcmp(prev_name, item->name) != 0 || strcmp(prev_path, item->path) != 0 || prev_flags != item->flags;
+        /* Keep the player's selection on the same host across refreshes even if earlier rows drop. */
+        if (!kept && lan.selected_game[0] && !strcmp(game.address, lan.selected_game)) selected = i, kept = true;
     }
     if (lan.games.count > count) {
         memset(&lan.games.items[count], 0, sizeof(lan.games.items[0]) * (lan.games.count - count));
         lan.games.count = count;
     }
-    if (lan.games.selected >= lan.games.count) {
-        lan.games.selected = lan.games.count ? lan.games.count - 1 : 0;
+    lan.games.generation += changed;
+    if (kept) lan.games.selected = selected;
+    else if (lan.games.selected >= lan.games.count) lan.games.selected = lan.games.count ? lan.games.count - 1 : 0;
+    if (lan.games.count) {
+        menuLanGame_t game;
+        snprintf(lan.selected_game, sizeof(lan.selected_game), "%s",
+                 LAN_Game(lan.games.items[lan.games.selected].flags, &game) ? game.address : "");
+    } else {
+        lan.selected_game[0] = '\0';
     }
-    if (lan.games.scroll > lan.games.selected) {
-        lan.games.scroll = lan.games.selected;
-    }
+    if (lan.games.scroll > lan.games.selected) lan.games.scroll = lan.games.selected;
+    if (lan.games.selected >= lan.games.scroll + LAN_VISIBLE_GAMES)
+        lan.games.scroll = lan.games.selected - LAN_VISIBLE_GAMES + 1;
 }
 
 static void LAN_UpdateBrowserControls(void) {
@@ -837,6 +847,7 @@ static void LAN_UpdateControls(void) {
 }
 
 static void LAN_RequestServerRefresh(void) {
+    lan.refresh_msec = LAN_REFRESH_MSEC;
     if (mi.LAN_RefreshServers) mi.LAN_RefreshServers();
 }
 
@@ -925,7 +936,6 @@ static void LANJoin_Init(void) {
         return;
     }
     if (lan.mode == LAN_MODE_BROWSER) {
-        LAN_ClearGames();
         LAN_RequestServerRefresh();
         LAN_LoadGames();
     } else {
@@ -949,6 +959,10 @@ static void LANJoin_Refresh(int msec) {
 
     list = lan.mode == LAN_MODE_BROWSER ? &lan.games : &lan.maps;
     if (lan.mode == LAN_MODE_BROWSER) {
+        if (msec > 0) {
+            lan.refresh_msec = lan.refresh_msec > (uint32_t)msec ? lan.refresh_msec - (uint32_t)msec : 0;
+            if (!lan.refresh_msec) LAN_RequestServerRefresh();
+        }
         LAN_LoadGames();
     }
     LAN_UpdateControls();
@@ -1147,6 +1161,10 @@ void LAN_SelectMapIndex(uint32_t index) {
         return;
     }
     list->selected = index;
+    if (lan.mode == LAN_MODE_BROWSER) {
+        menuLanGame_t game;
+        snprintf(lan.selected_game, sizeof(lan.selected_game), "%s", LAN_Game(list->items[index].flags, &game) ? game.address : "");
+    }
     if (list->selected < list->scroll) {
         list->scroll = list->selected;
     }
@@ -1218,7 +1236,6 @@ void LAN_RefreshMaps(void) {
         return;
     }
     if (lan.mode == LAN_MODE_BROWSER) {
-        LAN_ClearGames();
         LAN_RequestServerRefresh();
         LAN_LoadGames();
     } else {

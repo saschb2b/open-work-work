@@ -487,14 +487,23 @@ lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main me
 The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`), and single-player Custom Game
 (`lobby_start_local`, loopback only) keeps its lobby when Escape returns to the single-player menu.
 
-Known gaps: the LAN list asks for games only when it opens (or on `menu_lan_refresh`), so a list that is already open
-keeps a cancelled game until it is reopened, and joining it then times out. `SV_Shutdown` sends `svc_disconnect` once.
+An open LAN game list (`LANJoin_Refresh`, `games/warcraft-3/menu/screens/lan_join.c`) re-queries every
+`LAN_REFRESH_MSEC` (2 s). `CL_LANRefreshServers` (`client/cl_main.c`) ages listed hosts instead of wiping the list on
+each probe and drops any host that misses `CL_LAN_MAX_MISSED` (3) consecutive replies, so answering games do not
+flicker and cancelled games leave an open list without reopening it. `LAN_LoadGames` keeps the player's selection by
+host address across refreshes while that host remains listed.
+
+Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
 
 Tests: `menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations`,
-`menu_fdf.only_a_lan_lobby_ends_its_session_when_left` and `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`
-(`make test-menu`) drive the real buttons, keys and commands; `process_client_session.host_lobby_leave_unlists_the_game`
-(`make test-wc3-map-launch`) hosts a UDP lobby, lists it with a real `info` query, runs the host's `disconnect` and
-checks that the server is gone and the query gets no answer.
+`menu_fdf.only_a_lan_lobby_ends_its_session_when_left`, `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`
+and `menu_fdf.lan_browser_refreshes_periodically_keeps_selection_and_drops_cancelled_game` (`make test-menu`) drive the
+real buttons, keys, timers and commands; `client_session.lan_refresh_expires_silent_hosts_after_missed_probes`
+(`make test-wc3-engine`) checks consecutive missed-probe expiry and recovery;
+`process_client_session.host_lobby_leave_unlists_the_game` and
+`process_client_session.lan_expiry_drops_cancelled_host_from_open_list` (`make test-wc3-map-launch`) host a UDP lobby,
+list it with a real `info` query, run the host's `disconnect` and check that the server stops answering and leaves an
+open list on periodic refresh.
 
 A slot is published as `lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <difficulty>
 <handicap> <name>`. `difficulty` is the game's AI level (Warcraft III's `aidifficulty`: 0 Easy, 1 Normal, 2
