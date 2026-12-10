@@ -3521,6 +3521,12 @@ void G_WaterBaseColorInitMap(void);
 void G_WaterBaseColorSet(int32_t red, int32_t green, int32_t blue, int32_t alpha);
 void G_WaterBaseColorPublish(void);
 
+// g_game_speed.c
+uint32_t G_GameSpeedTickMsec(uint32_t speed);
+void G_GameSpeedPublish(void);
+void G_SetGameSpeed(uint32_t speed, bool respect_lock);
+void G_GameSpeedInitMap(void);
+
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
 bool G_UnitIsSleeping(edict_t const *);

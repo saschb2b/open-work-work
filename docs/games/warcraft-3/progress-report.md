@@ -115,7 +115,6 @@ The [ability coverage](architecture/ability-coverage.md) tables give the status 
   the map's visibility is the default.
 - Handicap lowers the hit points of the player's units, but item, upgrade and ability bonuses stay whole; whether the
   original scales them too has not been measured.
-- The game speed setting has no effect: every game runs at the same speed.
 - LAN games cannot be paused or saved. A map's own script can still pause everyone.
 - In-game chat goes to every player; there is no chat to allies only.
 - Minimap pings are white and last one second; their colour and length have not been compared with the original.
