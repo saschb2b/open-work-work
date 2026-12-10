@@ -4540,6 +4540,7 @@ void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
 void G_UnitEnteredWorld(edict_t *ent);
+void G_UnitEnteredWorldNow(edict_t *ent);
 typedef struct {
     edict_t *target;
     edict_t *source;
