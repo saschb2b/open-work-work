@@ -1787,9 +1787,9 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
     G_ActivateUnitFood(unit);
     G_PlayerScoreUnitTrained(unit); /* immediately entered play, not queued */
     G_BotUnitReady(unit);
-    /* Maps send heroes from -ar/-st to their base with "enters playable area" triggers. Units made by
-     * the map's own start-up code stay out, like the preload dummies it removes right away. */
-    if (level.started) G_UnitEnteredWorld(unit);
+    /* Maps send heroes from -ar/-st to their base and run UnitIndexer filters with "enters playable area"
+     * triggers. Retail evaluates those synchronously inside CreateUnit so GetUnitUserData is populated immediately. */
+    if (level.started) G_UnitEnteredWorldNow(unit);
     return unit;
 }
 

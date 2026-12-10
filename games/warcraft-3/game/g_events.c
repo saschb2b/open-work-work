@@ -536,6 +536,47 @@ void G_UnitEnteredWorld(edict_t *ent) {
     if (ent && ent->inuse) ent->enter_world_pending = true;
 }
 
+/* Retail CreateUnit evaluates matching EVENT_GAME_ENTER_REGION filters and triggers
+ * synchronously before returning so UnitIndexer-style scripts set GetUnitUserData(u)
+ * immediately. Setting old_origin here prevents G_RunEntities from replaying the crossing. */
+void G_UnitEnteredWorldNow(edict_t *ent) {
+    uint32_t registry_high_water, spawn_time;
+    if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return;
+    ent->old_origin = ent->s.origin2;
+    ent->enter_world_pending = false;
+    if (!level.vm) return;
+    registry_high_water = G_EventRegistryHighWater();
+    spawn_time = ent->spawn_time;
+    for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
+        uint64_t touch_events = level.events.touch_trigger_mask[word];
+        while (touch_events) {
+            uint32_t const event_index = word * 64 + (uint32_t)__builtin_ctzll(touch_events);
+            event_t *evt = &level.events.handlers[event_index];
+            handle_t event_handle, region_handle;
+            region_t *region;
+            touch_events &= touch_events - 1;
+            if (!evt->inuse || evt->type != EVENT_GAME_ENTER_REGION) continue;
+            event_handle = G_EventHandle(evt);
+            region_handle = evt->region;
+            region = G_RegionFromHandle(evt->region);
+            if (region && G_RegionContains(region, &ent->s.origin2) &&
+                jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
+                ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
+                G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
+            {
+                gameEvent_t ev = MAKE(gameEvent_t,
+                    .type = EVENT_GAME_ENTER_REGION,
+                    .edict = ent,
+                    .edict_spawn_time = spawn_time,
+                    .edict_spawn_tracked = true,
+                    .responseTo = evt);
+                jass_calltriggerevent_now(level.vm, evt->trigger, &ev);
+                if (!ent->inuse || ent->spawn_time != spawn_time || G_IsDeferredFree(ent)) return;
+            }
+        }
+    }
+}
+
 void G_RunEntities(void) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
