@@ -436,7 +436,7 @@ void CL_SetupTitleBar(launcherTitleBar_t const *tb) {
         CL_SetupTip(&tb->wrects[tb->whover], tb->whover == 0 ? "Close" : tb->whover == 2 ? "Minimize"
                     : re.GetWindowState() == WINDOW_MAXIMIZED ? "Restore" : "Maximize", false);
     re.SetWindowChrome(&(windowChrome_t){ .drag = { { 0, 0, (W - 3 * wc_w) * k, bar_h * k } }, .num_drag = 1,
-                                          .border = 6 });
+                                          .border = (uint32_t)MAX(6.0f, roundf(SETUP_PX(6) * k)) });
 }
 
 /* One edition tile in the left column: sculpted card surface, edition crest icon, label and active indicator pip. */
@@ -548,4 +548,41 @@ void CL_SetupCardArt(rect_t const *card, float art_h) {
         CL_SetupShadeH(&(rect_t){ band.x, band.y + band.h - SETUP_PX(2), band.w, SETUP_PX(2) }, accent, 0.85f, 0.0f);
     }
     CL_SetupFill(card->x + LD_R_CARD, card->y, card->w - 2 * LD_R_CARD, SETUP_PX(2), accent);
+}
+
+/* The update row for one updater state: its line, its button and what the button does. */
+void CL_LauncherUpdateView(updateStatus_t const *s, launcherUpdateView_t *out) {
+    updVersion_t v;
+    *out = (launcherUpdateView_t){ .button = "Check Now", .action = s->can_look ? LU_CHECK : LU_NONE, .progress = -1 };
+    switch (s->state) {
+    case UPDATE_AVAILABLE:
+        if (s->can_install)
+            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out%s.", s->version,
+                     s->lan_differs ? ": LAN games need it" : "");
+        else
+            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out. This copy cannot update itself (%s).",
+                     s->version, s->why_not);
+        out->button = s->can_install ? "Update" : "Releases", out->action = s->can_install ? LU_INSTALL : LU_RELEASES;
+        break;
+    case UPDATE_DOWNLOADING:
+        snprintf(out->text, sizeof(out->text), "Downloading Open Work Work %s: %u%%", s->version, s->percent);
+        out->button = "Update", out->action = LU_NONE, out->progress = s->percent / 100.0f;
+        break;
+    case UPDATE_READY:
+        snprintf(out->text, sizeof(out->text), "Open Work Work %s is ready: restart to finish the update.", s->version);
+        out->button = "Restart", out->action = LU_RESTART;
+        break;
+    case UPDATE_FAILED:
+        snprintf(out->text, sizeof(out->text), "The update failed: %s.", s->error);
+        out->button = s->can_retry ? "Try Again" : "Releases", out->action = s->can_retry ? LU_INSTALL : LU_RELEASES;
+        break;
+    case UPDATE_NONE:
+        if (s->looking) snprintf(out->text, sizeof(out->text), "Looking for a newer release..."), out->action = LU_NONE;
+        else if (s->answered && UPD_ParseVersion(s->current, &v))
+            snprintf(out->text, sizeof(out->text), "Open Work Work %s is the newest release.", s->current);
+        else if (s->answered) snprintf(out->text, sizeof(out->text), "A development build: it does not update itself.");
+        else if (s->skipped[0]) snprintf(out->text, sizeof(out->text), "No update check: %s.", s->skipped);
+        else snprintf(out->text, sizeof(out->text), "The newest release could not be read.");
+        break;
+    }
 }
