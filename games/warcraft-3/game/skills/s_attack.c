@@ -842,6 +842,8 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
      * misses and secondary/spell damage cannot apply the marker. */
     if (primary_attack && arrow_code && arrow_level)
         S_BlackArrowMarkHit(attacker, target, arrow_code, arrow_level);
+    else if (primary_attack && attacker && !arrow_code)
+        S_BlackArrowOrbOnHit(attacker, target);
     unit_entercombat(attacker, target);
     unit_entercombat(target, attacker);
 
@@ -1015,6 +1017,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
                                          + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
                                          - S_SoulBurnDamageReduction(attacker)));
     damage = S_HumanAttackDamage(attacker, target, damage);
+    damage += (int)unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     if (damage <= 0) return;
     if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
