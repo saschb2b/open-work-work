@@ -1344,6 +1344,7 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map) {
                 .width = (tr.world->width - 1) * 4,
                 .height = (tr.world->height - 1) * 4,
             };
+            tr.shader_minimapFog.state.scene.fogMask = (tr.viewDef.rdflags & RDF_NOFOGMASK) ? 0 : 1;
             R_DrawImageEx(&MAKE(drawImage_t,
                                 .texture = &fog_texture,
                                 .screen = content,

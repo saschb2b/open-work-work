@@ -93,3 +93,18 @@ TEST(renderer_scene_light, water_is_set_apart_from_lighting) {
     T_EQ(tr.scene.water, WATER_CLASSIC);
     ri.CvarString = saved;
 }
+
+/* RDF_NOFOGMASK clears u_fogMask across the world and minimap fog shaders. */
+TEST(renderer_scene_light, fog_mask_flag_propagates_to_scene_and_minimap_fog) {
+    viewDef_t view = scene_light_view((vec3_t){ 0.0f, 0.0f, 1000.0f }, (environLight_t){ 0 });
+    R_RenderFrame(&view);
+    T_EQ(tr.scene.fogMask, 1);
+    T_EQ(tr.shader_default.state.scene.fogMask, 1);
+    T_EQ(tr.shader_minimapFog.state.scene.fogMask, 1);
+
+    view.rdflags |= RDF_NOFOGMASK;
+    R_RenderFrame(&view);
+    T_EQ(tr.scene.fogMask, 0);
+    T_EQ(tr.shader_default.state.scene.fogMask, 0);
+    T_EQ(tr.shader_minimapFog.state.scene.fogMask, 0);
+}

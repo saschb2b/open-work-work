@@ -213,6 +213,7 @@ const shader_desc_t sd_minimap_fog = {
         UNIFORM(viewProjection, UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(model,          UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(texture,        UT_SAMPLER_2D, PRECISION_LOW),
+        UNIFORM_AT(scene.fogMask, fogMask, UT_INT, PRECISION_LOW),
     },
     .Attributes = {
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3),
@@ -231,11 +232,12 @@ const shader_desc_t sd_minimap_fog = {
         "}\n",
     .FragmentBody =
         "vec4 frag() {\n"
-        /* The mask holds 0 unexplored, 0.5 explored and 1 visible (CL_UpdateFogTextureRows). Unexplored is opaque;
-         * the colour's alpha is the cover over explored ground, fading to none where visible. Scaling all three by
-         * the alpha left unexplored terrain showing through and explored ground brighter than the caller asked. */
+        /* The mask holds 0 unexplored, 0.5 explored and 1 visible (CL_UpdateFogTextureRows). Unexplored is opaque
+         * when u_fogMask is set (or translucent dark shroud when cleared); the colour's alpha is the cover over
+         * explored ground, fading to none where visible. */
         "  float visibility = clamp(texture(u_texture, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).r, 0.0, 1.0);\n"
-        "  float alpha = visibility < 0.5 ? mix(1.0, v_color.a, visibility * 2.0)\n"
+        "  float unexp = u_fogMask != 0 ? 1.0 : 230.0 / 255.0;\n"
+        "  float alpha = visibility < 0.5 ? mix(unexp, v_color.a, visibility * 2.0)\n"
         "                                 : mix(v_color.a, 0.0, visibility * 2.0 - 1.0);\n"
         "  return vec4(v_color.rgb, alpha);\n"
         "}\n",
@@ -353,6 +355,7 @@ const shader_desc_t sd_default = {
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
         "}\n"
         "#endif\n"
+        BZ_FOW_TERRAIN_GLSL
         "vec4 frag() {\n"
         "  vec4 texel = texture(u_texture, v_texcoord);\n"
         "  vec4 col = texel * v_color * u_baseColor;\n"
@@ -378,11 +381,11 @@ const shader_desc_t sd_default = {
         "  } else {\n"
         "    col.rgb *= get_lighting();\n"
         "  }\n"
-        "#ifdef USE_FOGOFWAR\n"
-        "  col.rgb *= get_fogofwar();\n"
-        "#endif\n"
-        /* Baked map texels cover the whole map like the fog-of-war texture; their alpha is the shadow's opacity. */
+        /* Baked map texels cover the whole map like the fog-of-war texture; apply before fog shading. */
         "  if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;\n"
+        "#ifdef USE_FOGOFWAR\n"
+        "  col.rgb = apply_fow_terrain(col.rgb, get_fogofwar());\n"
+        "#endif\n"
         BZ_SCENE_FOG_GLSL
         "  return col;\n"
         "}\n",
@@ -549,6 +552,7 @@ const shader_desc_t sd_model = {
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
         "}\n"
         "#endif\n"
+        BZ_FOW_OBJECT_GLSL
         BZ_SHADOW_GLSL
         BZ_ENHANCED_FOG_GLSL
         BZ_ENHANCED_LIGHT_GLSL
@@ -580,8 +584,8 @@ const shader_desc_t sd_model = {
         "  col *= u_layerAlpha;\n"
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
-        "  if (fog <= 0.0) discard;\n"
-        "  col.rgb *= fog;\n"
+        "  if (fog <= 0.0 && u_fogMask != 0) discard;\n"
+        "  col.rgb = apply_fow_object(col.rgb, fog);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
         "  if (u_alphaKey) {\n"
