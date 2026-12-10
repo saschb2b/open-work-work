@@ -6918,13 +6918,13 @@ TEST(wc3_building, completed_repair_uses_repair_time_ratios_and_fractional_costs
 
     saved_client = g_edicts[0].client;
     g_edicts[0].client = NULL;
-    FOR_LOOP(i, 20) worker->currentmove->think(worker);
+    FOR_LOOP(i, 80) worker->currentmove->think(worker);
     g_edicts[0].client = saved_client;
 
-    /* Aren fixture: DataA=1, DataB=2, reptm=10. Over two seconds the
-     * building gains 400 HP. Costs accumulate at 1 gold/sec and 0.6
-     * lumber/sec, proving sub-unit tick costs are retained. buildTime=100
-     * also proves reptm wins as the completed-repair duration source. */
+    /* Aren fixture: DataA=1, DataB=2, reptm=10 -> total repair duration 20s.
+     * Over eight seconds the building gains 400 HP. Costs accumulate at 0.25
+     * gold/sec and 0.15 lumber/sec, proving sub-unit tick costs are retained.
+     * buildTime=100 also proves reptm wins as the completed-repair duration source. */
     T_FEQ(building->health.value, 900.0f, 0.001f);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 98);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 99);

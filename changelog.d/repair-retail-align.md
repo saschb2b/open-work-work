@@ -1,0 +1,1 @@
+- **Building and mechanical unit repair speed matches retail 1.29.2, and stopping a primary Human builder promotes a helper.** Repair Time Ratio (`DataB=1.5`) now scales total repair duration instead of speed (previously 2.25x too fast), and a remaining power-building Peasant takes over the free 1.0x primary slot when the initial builder leaves.
