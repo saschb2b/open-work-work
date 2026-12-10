@@ -451,13 +451,14 @@ Completion clears paused/constructing state, releases the held birth animation, 
 
 `Arep`, `Aren`, and `Arst` all have a real entity-target Repair command. The exact ability rawcode is retained on the worker's Repair state so custom aliases and the three base Repair definitions read their own `AbilityData` row; Repair data is not kept in shared globals.
 
-For completed Repair targets (structures and authored mechanical units), the current implementation uses:
+For completed Repair targets (structures and authored mechanical units), total repair duration scales by `DataB` (`Repair Time Ratio`, 1.5 in stock rows):
 
 ```text
-HP/sec = max_life / repair_time * DataB
+total_time = repair_time * DataB
+HP/sec = max_life / total_time
 
-gold/sec = goldRep / repair_time * DataA * DataB
-lumber/sec = lumberRep / repair_time * DataA * DataB
+gold/sec = (goldRep * DataA) / total_time
+lumber/sec = (lumberRep * DataA) / total_time
 ```
 
 `repair_time` is `UnitBalance.reptm` when populated. Current ROC/test rows can leave that field at zero, so the implementation has a documented compatibility TODO that retains the previous `buildTime` duration for those rows until normalized unit-data import always exposes authoritative repair time.
