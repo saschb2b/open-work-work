@@ -780,7 +780,7 @@ void damage_point_think(edict_t *ent) {
  * attacker returns to its stand (idle) state.  Otherwise, if the target is
  * able to attack back it issues an automatic counter-attack order. */
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, bool primary_attack,
-                             uint32_t arrow_code, uint32_t arrow_level) {
+                             bool is_attack, uint32_t arrow_code, uint32_t arrow_level) {
     bool instant_kill;
 
     if (!G_UnitIsWorldActive(target) || G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
@@ -799,6 +799,13 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     if (attacker && !instant_kill)
         damage = (int)((float)damage * MAX(0.0f, 1.0f + unit_status_modifier_total(attacker, WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT)));
     if (damage <= 0) return false;
+    if (!G_IsDestructable(target)) {
+        float const pre = G_DispatchDamageEvent(target, attacker, (float)damage, is_attack, true);
+        if (!target->inuse || M_IsDead(target)) return true;
+        if (attacker && !attacker->inuse) attacker = NULL;
+        damage = (int)lroundf(MAX(0.0f, pre));
+        if (damage <= 0) return false;
+    }
     damage = S_ManaShieldDamage(target, damage);
     if (instant_kill) damage = MAX(damage, (int)ceilf(target->health.value));
     if (damage <= 0) return false;
@@ -823,9 +830,18 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
      * have already been resolved. Award before death can free this edict. */
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, (float)damage));
-    /* GetEventDamage / GetEventDamageSource read value/source from these events. */
-    G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, damage);
-    G_PublishEventWithValue(target, EVENT_PLAYER_UNIT_DAMAGED, attacker, damage);
+    /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget. */
+    {
+        float const post = G_DispatchDamageEvent(target, attacker, (float)damage, is_attack, false);
+        if (!target->inuse || M_IsDead(target)) return true;
+        if (attacker && !attacker->inuse) attacker = NULL;
+        damage = (int)lroundf(MAX(0.0f, post));
+        if (damage <= 0) return false;
+    }
+    {
+        gameEvent_t *ev = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, damage);
+        if (ev) ev->is_attack = is_attack;
+    }
     if (target->health.value <= damage) {
         G_RunDamagedHandlersNow(target);
         if (!target->inuse || M_IsDead(target)) return true;
@@ -885,8 +901,12 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     return true;
 }
 
+void T_DamageEx(edict_t *target, edict_t *attacker, int damage, bool is_attack) {
+    T_DamageInternal(target, attacker, damage, false, is_attack, 0, 0);
+}
+
 void T_Damage(edict_t *target, edict_t *attacker, int damage) {
-    T_DamageInternal(target, attacker, damage, false, 0, 0);
+    T_DamageInternal(target, attacker, damage, false, false, 0, 0);
 }
 
 /* Secondary hits carry the primary weapon's type, not a different weapon selected for the victim.
@@ -1038,7 +1058,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
     G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
-    if (!T_DamageInternal(target, attacker, damage, true, arrow_code, arrow_level)) return;
+    if (!T_DamageInternal(target, attacker, damage, true, true, arrow_code, arrow_level)) return;
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attacker->inuse || !target->inuse) return;

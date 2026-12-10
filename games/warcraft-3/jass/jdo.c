@@ -42,6 +42,7 @@ typedef struct {
     player_t *event_player;
     vec2_t const *point;
     bool has_point;
+    bool is_attack;
     handle_t timer;
     handle_t region;
     bool timer_pending;
@@ -1262,6 +1263,7 @@ static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t co
     ctx->eventValue = params->value, ctx->eventType = params->event_type;
     ctx->dialog_id = params->dialog_id, ctx->dialog_button_id = params->dialog_button_id;
     ctx->point = params->point ? *params->point : (vec2_t){ 0.0f, 0.0f }, ctx->hasPoint = params->has_point;
+    ctx->eventIsAttack = params->is_attack ? 1 : 0;
     ctx->playerState = params->event_player ? params->event_player : jass_eventplayer(params->unit);
     ctx->localPlayerState = currentplayer, ctx->timer = currenttimer;
     if (params->region) ctx->region = params->region;
@@ -1364,6 +1366,7 @@ static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t con
                                   .dialog_button_id = params->dialog_button_id,
                                   .point = params->point ? *params->point : (vec2_t){ 0.0f, 0.0f },
                                   .hasPoint = params->has_point,
+                                  .eventIsAttack = params->is_attack ? 1 : 0,
                                   .playerState = player,
                                   .localPlayerState = currentplayer,
                                   .timer = params->timer,
@@ -1399,7 +1402,7 @@ void jass_executetrigger(jass_t *j, trigger_t *trigger, edict_t *unit) {
     jass_executetriggercontext(j, &(jassTriggerContextParams_t){ .trigger = trigger, .unit = unit }, true);
 }
 
-static bool jass_calltriggercontext(jass_t *j, jassTriggerContextParams_t const *params) {
+static bool jass_calltriggercontext_ex(jass_t *j, jassTriggerContextParams_t const *params, bool immediate) {
     /* Disabled triggers do not respond to registered events. Explicit JASS
      * evaluation/execution is separate: Blizzard.j queue helpers evaluate a
      * trigger before executing it, and maps can intentionally queue disabled
@@ -1408,8 +1411,12 @@ static bool jass_calltriggercontext(jass_t *j, jassTriggerContextParams_t const 
         return false;
     if (!jass_evaluatetriggercontext(j, params))
         return false;
-    jass_executetriggercontext(j, params, false);
+    jass_executetriggercontext(j, params, immediate);
     return true;
+}
+
+static bool jass_calltriggercontext(jass_t *j, jassTriggerContextParams_t const *params) {
+    return jass_calltriggercontext_ex(j, params, false);
 }
 
 bool jass_calltriggerwithvalue(jass_t *j,
@@ -1421,18 +1428,27 @@ bool jass_calltriggerwithvalue(jass_t *j,
         .trigger = trigger, .unit = unit, .source = source, .value = eventValue });
 }
 
-bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event) {
+static bool jass_calltriggerevent_ex(jass_t *j, trigger_t *trigger, gameEvent_t const *event, bool immediate) {
     if (!event) return false;
-    return jass_calltriggercontext(j, &(jassTriggerContextParams_t){
+    return jass_calltriggercontext_ex(j, &(jassTriggerContextParams_t){
         .trigger = trigger, .unit = event->edict, .source = event->source, .value = event->value,
         .event_type = (int32_t)event->type,
         .dialog_id = event->dialog_id, .dialog_button_id = event->button_id,
         .event_player = event->player
             ? jass_getplayerbyindex(event->player - 1) : NULL,
         .point = event->has_point ? &event->point : NULL, .has_point = event->has_point,
+        .is_attack = event->is_attack,
         .sold_unit = event->sold_unit, .sold_unit_spawn_time = event->sold_unit_spawn_time,
         .region = event->responseTo && (event->type == EVENT_GAME_ENTER_REGION || event->type == EVENT_GAME_LEAVE_REGION)
-            ? event->responseTo->region : NULL });
+            ? event->responseTo->region : NULL }, immediate);
+}
+
+bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event) {
+    return jass_calltriggerevent_ex(j, trigger, event, false);
+}
+
+bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const *event) {
+    return jass_calltriggerevent_ex(j, trigger, event, true);
 }
 
 bool jass_calltriggerwithtimer(jass_t *j, trigger_t *trigger, handle_t timer) {

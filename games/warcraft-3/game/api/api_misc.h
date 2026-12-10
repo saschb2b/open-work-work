@@ -821,10 +821,26 @@ uint32_t GetEventUnitState(jass_t *j) {
     return jass_pushnullhandle(j, "unitstate");
 }
 uint32_t GetEventDamage(jass_t *j) {
-    return jass_pushnumber(j, (float)jass_getcontext(j)->eventValue);
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushnumber(j, ev ? ev->damage : (float)jass_getcontext(j)->eventValue);
 }
 uint32_t GetEventDamageSource(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushlighthandle(j, ev ? ev->source : jass_getcontext(j)->source, "unit");
+}
+uint32_t BlzSetEventDamage(jass_t *j) {
+    float const amount = jass_checknumber(j, 1);
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (ev) ev->damage = amount;
+    return 0;
+}
+uint32_t BlzGetEventIsAttack(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushboolean(j, ev ? ev->is_attack : jass_getcontext(j)->eventIsAttack != 0);
+}
+uint32_t BlzGetEventDamageTarget(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushlighthandle(j, ev ? ev->target : jass_getcontext(j)->unit, "unit");
 }
 uint32_t GetObjectName(jass_t *j) {
     int32_t objectId = jass_checkinteger(j, 1);

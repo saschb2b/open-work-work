@@ -1258,6 +1258,9 @@ jassModule_t jass_funcs[] = {
     /* DotA #436: shop, hero, combat, item, string, and presentation natives */
     { "GetObjectName", GetObjectName },
     { "GetEventDamageSource", GetEventDamageSource },
+    { "BlzSetEventDamage", BlzSetEventDamage },
+    { "BlzGetEventIsAttack", BlzGetEventIsAttack },
+    { "BlzGetEventDamageTarget", BlzGetEventDamageTarget },
     { "SetUnitAbilityLevel", SetUnitAbilityLevel },
     { "IncUnitAbilityLevel", IncUnitAbilityLevel },
     { "UnitDamageTarget", UnitDamageTarget },

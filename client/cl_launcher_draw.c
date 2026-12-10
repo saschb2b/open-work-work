@@ -1,0 +1,430 @@
+/*
+ * cl_launcher_draw.c - sculpted dark-glass surfaces, pixel-snapped rounded geometry, gradients, elevation shadows,
+ * toggles, progress bars and crisp UI icons shared by the launcher (cl_launcher.c) and install chooser (cl_setup.c).
+ * Engine code: it names no game rule or asset path.
+ */
+#include "client.h"
+#include "client/cl_launcher.h"
+
+#define LD_SHADE_BANDS 24   // bands; vertical/horizontal fades drawn as pixel-snapped strips so steps never stripe
+#define LD_GRAD_BANDS 10    // bands; interior vertical gradient strips for sculpted buttons and elevated panels
+#define LD_SHADOW_LAYERS 4  // layers; concentric soft drop-shadow passes under cards, dialogs and primary buttons
+#define LD_R_BTN SETUP_PX(5)  // FDF units; corner radius of pills, edition tiles and primary buttons
+#define LD_R_CARD SETUP_PX(6) // FDF units; corner radius of glass cards and modal dialogs (nests hero art cleanly)
+
+/* The palette: text, secondary text, disabled text, attention (an update, a problem worth a look) and errors. */
+color32_t const SETUP_YELLOW = { 255, 206, 74, 255 }, SETUP_WHITE = { 244, 246, 250, 255 };
+color32_t const SETUP_GREY = { 148, 155, 168, 255 }, SETUP_OFF = { 90, 95, 104, 255 };
+color32_t const SETUP_RED = { 255, 106, 92, 255 };
+/* The surfaces: title bar, obsidian glass cards, recessed wells, subtle glass borders, pills and edition tiles. */
+color32_t const SETUP_BAR = { 11, 13, 17, 255 }, SETUP_PAGE = { 18, 20, 26, 255 };
+static color32_t const LD_CARD_TOP = { 22, 25, 34, 224 }, LD_CARD_BOT = { 13, 15, 22, 236 };
+static color32_t const LD_DLG_TOP = { 25, 29, 39, 248 }, LD_DLG_BOT = { 16, 18, 25, 252 };
+static color32_t const LD_WELL = { 12, 14, 20, 236 }, LD_BORDER = { 62, 69, 86, 220 };
+static color32_t const LD_RAISED_TOP = { 42, 47, 59, 230 }, LD_RAISED_BOT = { 30, 34, 44, 236 };
+static color32_t const LD_RAISED_HOV = { 56, 63, 78, 244 }, LD_PILL_TEXT = { 220, 225, 234, 255 };
+static color32_t const LD_GHOST_HOVER = { 255, 255, 255, 22 };
+static color32_t const LD_ROW = { 18, 21, 28, 204 }, LD_ROW_HOVER = { 31, 35, 46, 228 };
+static color32_t const LD_ROW_TOP = { 41, 47, 61, 238 }, LD_ROW_BOT = { 29, 34, 45, 244 };
+static color32_t const LD_FOCUS = { 196, 224, 255, 255 };
+
+/* Linear RGBA interpolation between a and b at t in [0, 1]. */
+color32_t CL_SetupMix(color32_t a, color32_t b, float t) {
+    t = MAX(0.0f, MIN(1.0f, t));
+    color32_t out;
+    for (int i = 0; i < 4; i++) (&out.r)[i] = (uint8_t)roundf((&a.r)[i] + ((&b.r)[i] - (&a.r)[i]) * t);
+    return out;
+}
+
+/* Scale RGB channels by factor (lighting/bevel shading) and assign alpha. */
+color32_t CL_SetupScale(color32_t c, float factor, uint8_t alpha) {
+    for (int i = 0; i < 3; i++) (&c.r)[i] = (uint8_t)MIN(255.0f, MAX(0.0f, roundf((&c.r)[i] * factor)));
+    return c.a = alpha, c;
+}
+
+void CL_SetupFill(float x, float y, float w, float h, color32_t color) {
+    re.DrawFill(&(rect_t){ x, y, w, h }, color);
+}
+
+void CL_SetupFrame(rect_t const *r, float t, color32_t color) {
+    CL_SetupFill(r->x, r->y, r->w, t, color);
+    CL_SetupFill(r->x, r->y + r->h - t, r->w, t, color);
+    CL_SetupFill(r->x, r->y, t, r->h, color);
+    CL_SetupFill(r->x + r->w - t, r->y, t, r->h, color);
+}
+
+/* Horizontal inset of a circle arc of radius n pixels at scanline i (0 at outer edge). */
+static float LD_RoundInset(int n, int i) {
+    float const dy = n - i - 0.5f;
+    return (float)n - sqrtf(MAX(0.0f, (float)(n * n) - dy * dy));
+}
+
+/* Rounded filled rectangle with optional square left/right join edges (for split buttons like Play + Settings). */
+static void LD_RoundFillJoin(rect_t const *r, float radius, color32_t color, bool join_l, bool join_r) {
+    float const px = look.px > 0 ? look.px : SETUP_PX(1);
+    int const n = (int)roundf(MIN(radius, MIN(r->w, r->h) * 0.5f) / px);
+    if (n <= 1 || !color.a) { CL_SetupFill(r->x, r->y, r->w, r->h, color); return; }
+    float const y0 = roundf(r->y / px) * px, y1 = roundf((r->y + r->h) / px) * px, mid = y1 - y0 - 2 * n * px;
+    if (mid > 0) CL_SetupFill(r->x, y0 + n * px, r->w, mid, color);
+    for (int i = 0; i < n; i++) {
+        float const ins = LD_RoundInset(n, i) * px, il = join_l ? 0 : ins, ir = join_r ? 0 : ins;
+        CL_SetupFill(r->x + il, y0 + i * px, r->w - il - ir, px, color);
+        CL_SetupFill(r->x + il, y1 - (i + 1) * px, r->w - il - ir, px, color);
+    }
+}
+
+void CL_SetupRoundFill(rect_t const *r, float radius, color32_t color) {
+    LD_RoundFillJoin(r, radius, color, false, false);
+}
+
+/* Rounded outline of thickness t; straight edges stop at the corner arcs, which follow the circle scanlines. */
+void CL_SetupRoundFrame(rect_t const *r, float radius, float t, color32_t color) {
+    float const px = look.px > 0 ? look.px : SETUP_PX(1);
+    int const n = (int)roundf(MIN(radius, MIN(r->w, r->h) * 0.5f) / px);
+    if (n <= 1 || !color.a) { CL_SetupFrame(r, t, color); return; }
+    float const y0 = roundf(r->y / px) * px, y1 = roundf((r->y + r->h) / px) * px, rad = n * px;
+    CL_SetupFill(r->x + rad, y0, r->w - 2 * rad, t, color);
+    CL_SetupFill(r->x + rad, y1 - t, r->w - 2 * rad, t, color);
+    CL_SetupFill(r->x, y0 + rad, t, y1 - y0 - 2 * rad, color);
+    CL_SetupFill(r->x + r->w - t, y0 + rad, t, y1 - y0 - 2 * rad, color);
+    for (int i = 0; i < n; i++) {
+        float const ins = LD_RoundInset(n, i) * px;
+        float const nxt = i + 1 < n ? LD_RoundInset(n, i + 1) * px : 0;
+        float const sw = MAX(t, ins - nxt + px * 0.5f);
+        CL_SetupFill(r->x + ins, y0 + i * px, sw, px, color);
+        CL_SetupFill(r->x + r->w - ins - sw, y0 + i * px, sw, px, color);
+        CL_SetupFill(r->x + ins, y1 - (i + 1) * px, sw, px, color);
+        CL_SetupFill(r->x + r->w - ins - sw, y1 - (i + 1) * px, sw, px, color);
+    }
+}
+
+/* Rounded vertical gradient with optional square join edges so Play and Settings form one seamless split button. */
+static void LD_GradFillJoin(rect_t const *r, float radius, color32_t top, color32_t bot, bool join_l, bool join_r) {
+    float const px = look.px > 0 ? look.px : SETUP_PX(1);
+    int const n = (int)roundf(MIN(radius, MIN(r->w, r->h) * 0.5f) / px);
+    float const y0 = roundf(r->y / px) * px, y1 = roundf((r->y + r->h) / px) * px, h = MAX(px, y1 - y0);
+    float const my0 = y0 + n * px, my1 = y1 - n * px;
+    for (int i = 0; i < n; i++) {
+        float const ins = LD_RoundInset(n, i) * px, il = join_l ? 0 : ins, ir = join_r ? 0 : ins;
+        float const ty = (i + 0.5f) * px / h;
+        CL_SetupFill(r->x + il, y0 + i * px, r->w - il - ir, px, CL_SetupMix(top, bot, ty));
+        CL_SetupFill(r->x + il, y1 - (i + 1) * px, r->w - il - ir, px, CL_SetupMix(top, bot, 1.0f - ty));
+    }
+    if (my1 <= my0) return;
+    for (int b = 0; b < LD_GRAD_BANDS; b++) {
+        float const s0 = roundf((my0 + (my1 - my0) * b / LD_GRAD_BANDS) / px) * px;
+        float const s1 = roundf((my0 + (my1 - my0) * (b + 1) / LD_GRAD_BANDS) / px) * px;
+        if (s1 > s0) CL_SetupFill(r->x, s0, r->w, s1 - s0, CL_SetupMix(top, bot, ((s0 + s1) * 0.5f - y0) / h));
+    }
+}
+
+void CL_SetupGradFill(rect_t const *r, float radius, color32_t top, color32_t bot) {
+    LD_GradFillJoin(r, radius, top, bot, false, false);
+}
+
+/* Soft multi-layer ambient drop shadow offset slightly downward beneath an elevated card, dialog or primary button. */
+void CL_SetupShadow(rect_t const *r, float radius, float spread, uint8_t alpha) {
+    for (int i = LD_SHADOW_LAYERS - 1; i >= 0; i--) {
+        float const f = (float)(i + 1) / LD_SHADOW_LAYERS, ex = spread * f, oy = spread * 0.32f * f;
+        uint8_t const a = (uint8_t)roundf(alpha * (1.0f - 0.72f * f) / LD_SHADOW_LAYERS);
+        CL_SetupRoundFill(&(rect_t){ r->x - ex, r->y - ex * 0.45f + oy, r->w + 2 * ex, r->h + 1.45f * ex },
+                          radius + ex * 0.5f, (color32_t){ 0, 0, 0, a });
+    }
+}
+
+/* Pill toggle switch (36 by 20 reference pixels) drawn beside a boolean setting's value text. */
+void CL_SetupToggle(float x, float y, bool on, color32_t accent) {
+    float const w = SETUP_PX(36), h = SETUP_PX(20), pad = SETUP_PX(3), knob = h - 2 * pad;
+    rect_t const track = { x, y, w, h };
+    if (on) CL_SetupGradFill(&track, h * 0.5f, CL_SetupScale(accent, 1.14f, 255), CL_SetupScale(accent, 0.82f, 255));
+    else CL_SetupRoundFill(&track, h * 0.5f, (color32_t){ 36, 40, 50, 255 });
+    CL_SetupRoundFrame(&track, h * 0.5f, look.px, on ? CL_SetupScale(accent, 1.35f, 185) : LD_BORDER);
+    rect_t const thumb = { on ? x + w - pad - knob : x + pad, y + pad, knob, knob };
+    CL_SetupRoundFill(&(rect_t){ thumb.x, thumb.y + look.px, thumb.w, thumb.h }, knob * 0.5f, (color32_t){ 0, 0, 0, 80 });
+    CL_SetupRoundFill(&thumb, knob * 0.5f, on ? SETUP_WHITE : (color32_t){ 176, 183, 196, 255 });
+}
+
+/* Rounded progress bar with an animated light sheen across the completed portion. */
+void CL_SetupProgressBar(rect_t const *r, float progress, color32_t accent, uint32_t time_ms) {
+    float const rad = r->h * 0.5f, fill_w = r->w * MAX(0.0f, MIN(1.0f, progress));
+    CL_SetupRoundFill(r, rad, (color32_t){ 28, 32, 42, 240 });
+    CL_SetupRoundFrame(r, rad, look.px, (color32_t){ 255, 255, 255, 20 });
+    if (fill_w < r->h * 0.5f) return;
+    rect_t const bar = { r->x, r->y, fill_w, r->h };
+    CL_SetupGradFill(&bar, rad, CL_SetupScale(accent, 1.25f, 255), CL_SetupScale(accent, 0.85f, 255));
+    float const phase = (float)(time_ms % 1400) / 1400.0f, sw = MIN(fill_w * 0.45f, SETUP_PX(48));
+    float const sx = r->x + (fill_w - sw) * phase;
+    CL_SetupShadeH(&(rect_t){ sx, r->y + look.px, sw * 0.5f, r->h - 2 * look.px }, SETUP_WHITE, 0.0f, 0.32f);
+    CL_SetupShadeH(&(rect_t){ sx + sw * 0.5f, r->y + look.px, sw * 0.5f, r->h - 2 * look.px }, SETUP_WHITE, 0.32f, 0.0f);
+}
+
+/* Crisp geometric icons drawn in FDF coordinates so pills, Play and status indicators read at a glance. */
+void CL_SetupIcon(launcherIcon_t icon, float cx, float cy, float size, color32_t color) {
+    float const t = MAX(look.px, SETUP_PX(1.4f)), h = size * 0.5f;
+    switch (icon) {
+    case LUI_ICON_PLAY: {
+        int const cols = MAX(5, (int)roundf(size * 0.85f / MAX(look.px, SETUP_PX(1))));
+        float const x0 = cx - size * 0.36f, w = size * 0.82f;
+        for (int i = 0; i < cols; i++) {
+            float const f = (i + 0.5f) / cols, sh = size * (1.0f - f);
+            CL_SetupFill(x0 + w * i / cols, cy - sh * 0.5f, w / cols + look.px * 0.35f, sh, color);
+        }
+        break;
+    }
+    case LUI_ICON_SLIDERS: {
+        static float const kx[3] = { -0.18f, 0.22f, -0.06f };
+        for (int i = -1; i <= 1; i++) {
+            float const y = cy + i * size * 0.34f;
+            CL_SetupFill(cx - h, y - t * 0.5f, size, t, (color32_t){ color.r, color.g, color.b, (uint8_t)(color.a * 0.65f) });
+            CL_SetupRoundFill(&(rect_t){ cx + kx[i + 1] * size - SETUP_PX(2.2f), y - SETUP_PX(2.2f), SETUP_PX(4.4f),
+                                         SETUP_PX(4.4f) }, SETUP_PX(2.2f), color);
+        }
+        break;
+    }
+    case LUI_ICON_EDITOR: {
+        float const g = SETUP_PX(2), cell = (size - g) * 0.5f;
+        for (int i = 0; i < 4; i++)
+            CL_SetupRoundFill(&(rect_t){ cx - h + (i & 1) * (cell + g), cy - h + (i >> 1) * (cell + g), cell, cell },
+                              SETUP_PX(1.2f), i == 3 ? CL_SkinLiveAccent() : color);
+        break;
+    }
+    case LUI_ICON_FOLDER:
+        CL_SetupRoundFill(&(rect_t){ cx - h, cy - h * 0.72f, size * 0.46f, size * 0.28f }, SETUP_PX(1.2f), color);
+        CL_SetupRoundFill(&(rect_t){ cx - h, cy - h * 0.44f, size, size * 0.76f }, SETUP_PX(1.8f), color);
+        CL_SetupFill(cx - h + t, cy - h * 0.14f, size - 2 * t, size * 0.38f, (color32_t){ 18, 21, 28, 130 });
+        break;
+    case LUI_ICON_LINK:
+        CL_SetupFill(cx - h, cy - h * 0.35f, t, size * 0.85f, color);
+        CL_SetupFill(cx - h, cy + h - t, size * 0.85f, t, color);
+        CL_SetupFill(cx - h, cy - h * 0.35f, size * 0.35f, t, color);
+        CL_SetupFill(cx + h * 0.85f - t, cy + h * 0.15f, t, h * 0.85f, color);
+        CL_SetupFill(cx + h * 0.15f, cy - h, h * 0.85f, t, color);
+        CL_SetupFill(cx + h - t, cy - h, t, h * 0.85f, color);
+        for (int i = 0; i < 6; i++) {
+            float const f = (float)i / 5.0f;
+            CL_SetupFill(cx - h * 0.1f + f * h * 0.9f, cy + h * 0.1f - f * h * 0.9f, t, t, color);
+        }
+        break;
+    case LUI_ICON_PIP:
+        CL_SetupRoundFill(&(rect_t){ cx - size, cy - size, size * 2, size * 2 }, size,
+                          (color32_t){ color.r, color.g, color.b, (uint8_t)(color.a * 0.28f) });
+        CL_SetupRoundFill(&(rect_t){ cx - h, cy - h, size, size }, h, color);
+        break;
+    }
+}
+
+/* Elevated surfaces: a modal dialog with a glowing accent crown, a translucent obsidian glass card, or a recessed well. */
+void CL_SetupPanel(rect_t const *r, int panel) {
+    if (panel == PANEL_BOX) {
+        CL_SetupRoundFill(r, SETUP_PX(6), LD_WELL);
+        CL_SetupShade(&(rect_t){ r->x + look.px, r->y + look.px, r->w - 2 * look.px, SETUP_PX(10) },
+                      (color32_t){ 0, 0, 0, 255 }, 0.35f, 0.0f);
+        CL_SetupRoundFrame(r, SETUP_PX(6), look.px, (color32_t){ 48, 54, 66, 220 });
+        return;
+    }
+    bool const dlg = panel == PANEL_DIALOG;
+    color32_t const accent = CL_SkinLiveAccent();
+    CL_SetupShadow(r, LD_R_CARD, SETUP_PX(dlg ? 24 : 18), dlg ? 155 : 125);
+    CL_SetupGradFill(r, LD_R_CARD, dlg ? LD_DLG_TOP : LD_CARD_TOP, dlg ? LD_DLG_BOT : LD_CARD_BOT);
+    CL_SetupRoundFrame(r, LD_R_CARD, look.px, dlg ? LD_BORDER : (color32_t){ 255, 255, 255, 26 });
+    CL_SetupFill(r->x + LD_R_CARD, r->y + look.px, r->w - 2 * LD_R_CARD, look.px, (color32_t){ 255, 255, 255, 34 });
+    if (dlg) {
+        CL_SetupFill(r->x + LD_R_CARD, r->y, r->w - 2 * LD_R_CARD, SETUP_PX(2), accent);
+        CL_SetupShade(&(rect_t){ r->x + look.px, r->y + SETUP_PX(2), r->w - 2 * look.px, SETUP_PX(36) }, accent, 0.14f, 0.0f);
+    }
+}
+
+/* A vertical shade over r, from alpha a0 at the top to a1 at its foot, in pixel-snapped bands so strips never stripe. */
+void CL_SetupShade(rect_t const *r, color32_t color, float a0, float a1) {
+    float const px = look.px > 0 ? look.px : SETUP_PX(1);
+    for (int i = 0; i < LD_SHADE_BANDS; i++) {
+        float const t = (i + 0.5f) / LD_SHADE_BANDS;
+        float const y0 = roundf((r->y + r->h * i / LD_SHADE_BANDS) / px) * px;
+        float const y1 = roundf((r->y + r->h * (i + 1) / LD_SHADE_BANDS) / px) * px;
+        color.a = (uint8_t)roundf(255 * (a0 + (a1 - a0) * t));
+        if (y1 > y0) CL_SetupFill(r->x, y0, r->w, y1 - y0, color);
+    }
+}
+
+/* A horizontal shade over r, from alpha a0 at the left edge to a1 at the right, in pixel-snapped columns. */
+void CL_SetupShadeH(rect_t const *r, color32_t color, float a0, float a1) {
+    float const px = look.px > 0 ? look.px : SETUP_PX(1);
+    for (int i = 0; i < LD_SHADE_BANDS; i++) {
+        float const t = (i + 0.5f) / LD_SHADE_BANDS;
+        float const x0 = roundf((r->x + r->w * i / LD_SHADE_BANDS) / px) * px;
+        float const x1 = roundf((r->x + r->w * (i + 1) / LD_SHADE_BANDS) / px) * px;
+        color.a = (uint8_t)roundf(255 * (a0 + (a1 - a0) * t));
+        if (x1 > x0) CL_SetupFill(x0, r->y, x1 - x0, r->h, color);
+    }
+}
+
+/* The keyboard and controller focus: a two-pixel rounded ring just inside the control, in light blue. */
+static void LD_FocusRing(rect_t const *r) {
+    float const o = SETUP_PX(2);
+    CL_SetupRoundFrame(&(rect_t){ r->x + o, r->y + o, r->w - 2 * o, r->h - 2 * o }, SETUP_PX(4), SETUP_PX(2), LD_FOCUS);
+}
+
+/* A list row's focus (lit with an accent wash and border) or mouse-over. */
+void CL_SetupHighlight(rect_t const *r, bool focus) {
+    color32_t const accent = CL_SkinLiveAccent();
+    CL_SetupRoundFill(r, SETUP_PX(5), focus ? (color32_t){ accent.r, accent.g, accent.b, 46 } : LD_GHOST_HOVER);
+    if (focus) CL_SetupRoundFrame(r, SETUP_PX(5), look.px, CL_SetupMix(accent, LD_FOCUS, 0.55f));
+}
+
+/* A sculpted control with continuous hover (0..1) and press (0..1) animation values. Disabled controls keep SETUP_OFF
+ * text and still draw the keyboard/controller focus ring so navigation never loses its place. */
+void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float hover, float press) {
+    bool const on = state & SB_ON, big = state & SB_BIG, row = state & SB_SEGMENT, acc = state & SB_ACCENT;
+    bool const jl = (state & SB_JOIN_L) != 0, jr = (state & SB_JOIN_R) != 0;
+    float const h = on ? MAX(0.0f, MIN(1.0f, hover)) : 0.0f, p = on ? MAX(0.0f, MIN(1.0f, press)) : 0.0f;
+    float const fh = big ? SETUP_PX(20) : SETUP_PX(14), inset = row ? SETUP_PX(16) : 0;
+    float const ty = r->y + (r->h - fh) * 0.5f - (big ? SETUP_PX(3) : SETUP_PX(1)) + p * SETUP_PX(1);
+    color32_t const accent = CL_SkinLiveAccent();
+    color32_t text = on ? SETUP_WHITE : SETUP_OFF;
+
+    if (big || acc) {
+        float const hl = jl ? 0 : LD_R_BTN, hr = jr ? 0 : LD_R_BTN;
+        if (!on) {
+            LD_RoundFillJoin(r, LD_R_BTN, LD_RAISED_BOT, jl, jr);
+            CL_SetupRoundFrame(r, LD_R_BTN, look.px, (color32_t){ 255, 255, 255, 16 });
+        } else {
+            bool const dark = (state & SB_DARK) != 0;
+            float const lift = (dark ? 0.88f : 1.0f) + 0.16f * h - 0.12f * p;
+            if (big && !dark) {
+                for (int i = 0; i < 3; i++) {
+                    float const ex = SETUP_PX(3 + 4 * i);
+                    uint8_t const ga = (uint8_t)roundf((26 + 32 * h) * (1.0f - i * 0.3f));
+                    CL_SetupRoundFill(&(rect_t){ r->x - ex, r->y - ex * 0.5f + SETUP_PX(3), r->w + 2 * ex,
+                                                 r->h + ex * 1.3f }, LD_R_BTN + ex * 0.5f,
+                                      (color32_t){ accent.r, accent.g, accent.b, ga });
+                }
+            }
+            LD_GradFillJoin(r, LD_R_BTN, CL_SetupScale(accent, 1.20f * lift, 255),
+                            CL_SetupScale(accent, 0.78f * lift, 255), jl, jr);
+            if (big && !dark && h > 0.02f) {
+                float const sw = r->w * 0.42f, sx = r->x + (r->w - sw) * (0.15f + 0.7f * h);
+                CL_SetupShadeH(&(rect_t){ sx, r->y + look.px, sw * 0.5f, r->h - 2 * look.px }, SETUP_WHITE, 0.0f, 0.14f * h);
+                CL_SetupShadeH(&(rect_t){ sx + sw * 0.5f, r->y + look.px, sw * 0.5f, r->h - 2 * look.px }, SETUP_WHITE, 0.14f * h, 0.0f);
+            }
+            CL_SetupFill(r->x + hl, r->y + look.px, r->w - hl - hr, look.px,
+                         (color32_t){ 255, 255, 255, (uint8_t)(72 + 46 * h) });
+            CL_SetupFill(r->x + hl, r->y + r->h - look.px, r->w - hl - hr, look.px, (color32_t){ 0, 0, 0, 95 });
+            if (dark) {
+                CL_SetupFill(r->x, r->y + SETUP_PX(6), look.px, r->h - SETUP_PX(12), (color32_t){ 0, 0, 0, 110 });
+                CL_SetupFill(r->x + look.px, r->y + SETUP_PX(6), look.px, r->h - SETUP_PX(12),
+                             (color32_t){ 255, 255, 255, 30 });
+            }
+        }
+    } else if (row) {
+        if (state & SB_DOWN) {
+            CL_SetupGradFill(r, LD_R_BTN, LD_ROW_TOP, LD_ROW_BOT);
+            CL_SetupShadeH(&(rect_t){ r->x + SETUP_PX(3), r->y + look.px, r->w * 0.55f, r->h - 2 * look.px }, accent,
+                           0.24f + 0.08f * h, 0.0f);
+            CL_SetupRoundFrame(r, LD_R_BTN, look.px, CL_SetupScale(accent, 1.18f, 130));
+            CL_SetupFill(r->x, r->y + SETUP_PX(4), SETUP_PX(3), r->h - SETUP_PX(8), on ? accent : SETUP_OFF);
+        } else {
+            CL_SetupRoundFill(r, LD_R_BTN, CL_SetupMix(LD_ROW, LD_ROW_HOVER, h));
+            if (h > 0.01f) CL_SetupRoundFrame(r, LD_R_BTN, look.px, (color32_t){ 255, 255, 255, (uint8_t)(38 * h) });
+            if (on) text = CL_SetupMix(SETUP_GREY, SETUP_WHITE, h);
+        }
+    } else if (state & SB_GHOST) {
+        if (h > 0.01f) CL_SetupRoundFill(r, LD_R_BTN, (color32_t){ 255, 255, 255, (uint8_t)(22 * h) });
+        if (on) text = CL_SetupMix(SETUP_GREY, SETUP_WHITE, h);
+    } else {
+        CL_SetupGradFill(r, LD_R_BTN, CL_SetupMix(LD_RAISED_TOP, LD_RAISED_HOV, h),
+                         CL_SetupMix(LD_RAISED_BOT, LD_RAISED_TOP, h));
+        CL_SetupRoundFrame(r, LD_R_BTN, look.px,
+                           CL_SetupMix((color32_t){ 255, 255, 255, 26 }, CL_SetupScale(accent, 1.32f, 170), h * 0.75f));
+        CL_SetupFill(r->x + LD_R_BTN, r->y + look.px, r->w - 2 * LD_R_BTN, look.px,
+                     (color32_t){ 255, 255, 255, (uint8_t)(30 + 28 * h) });
+        if (on) text = CL_SetupMix(LD_PILL_TEXT, SETUP_WHITE, h);
+    }
+    if (state & SB_FOCUS) LD_FocusRing(r);
+    if (label && *label)
+        CL_SetupText(&(setupText_t){ big ? look.title : row ? look.body : look.heading, label, r->x + inset, ty,
+                                     r->w - inset, text, row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER, false,
+                                     big || acc });
+}
+
+void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state) {
+    CL_SetupButtonEx(r, label, state, (state & SB_HOVER) ? 1.0f : 0.0f, 0.0f);
+}
+
+/* A floating rounded tooltip naming an icon-only control (Play's settings, window controls), kept inside the window. */
+void CL_SetupTip(rect_t const *r, cstring_t text, bool above) {
+    float const w = CL_SetupWidth(look.small, text) + SETUP_PX(18), h = SETUP_PX(26);
+    float const x = MAX(SETUP_PX(6), MIN(look.wf - w - SETUP_PX(6), r->x + (r->w - w) / 2));
+    float const y = above ? r->y - h - SETUP_PX(8) : r->y + r->h + SETUP_PX(6);
+    rect_t const box = { x, y, w, h };
+    CL_SetupShadow(&box, SETUP_PX(4), SETUP_PX(8), 115);
+    CL_SetupRoundFill(&box, SETUP_PX(4), (color32_t){ 17, 20, 28, 248 });
+    CL_SetupRoundFrame(&box, SETUP_PX(4), look.px, (color32_t){ 74, 82, 98, 220 });
+    CL_SetupText(&(setupText_t){ look.small, text, x, y + SETUP_PX(5), w, SETUP_WHITE, FONT_JUSTIFYCENTER });
+}
+
+/* An accent-tinted capsule eyebrow tag ("OPEN WORK WORK 0.4.1" or "WHAT'S NEW"); returns the y under it. */
+float CL_SetupBadge(cstring_t text, float x, float y, bool draw) {
+    float const h = SETUP_PX(22), w = CL_SetupWidth(look.label, text) + SETUP_PX(18);
+    if (draw) {
+        color32_t const acc = CL_SkinLiveAccent();
+        rect_t const r = { x, y, w, h };
+        CL_SetupRoundFill(&r, SETUP_PX(4), (color32_t){ acc.r, acc.g, acc.b, 46 });
+        CL_SetupRoundFrame(&r, SETUP_PX(4), look.px, CL_SetupScale(acc, 1.35f, 165));
+        CL_SetupText(&(setupText_t){ look.label, text, x, y + SETUP_PX(4), w, CL_SetupMix(acc, SETUP_WHITE, 0.65f),
+                                     FONT_JUSTIFYCENTER });
+    }
+    return y + h + SETUP_PX(12);
+}
+
+/* One title-bar window control's mark (0=close, 1=maximize/restore, 2=minimize). */
+void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color) {
+    float const s = SETUP_PX(10), t = MAX(look.px, SETUP_PX(1.1f)), cx = r->x + r->w / 2, cy = r->y + r->h / 2;
+    if (wc == 2) CL_SetupFill(cx - s / 2, cy, s, t, color);
+    else if (wc == 1 && re.GetWindowState() == WINDOW_MAXIMIZED) {
+        CL_SetupFill(cx - s / 2 + 2 * t, cy - s / 2 - 2 * t, s - 2 * t, t, color);
+        CL_SetupFill(cx + s / 2, cy - s / 2 - 2 * t, t, s - 2 * t, color);
+        CL_SetupFrame(&(rect_t){ cx - s / 2, cy - s / 2 + t, s - 2 * t, s - 2 * t }, t, color);
+    } else if (wc == 1) CL_SetupFrame(&(rect_t){ cx - s / 2, cy - s / 2, s, s }, t, color);
+    else
+        for (int i = 0; i < 20; i++) {
+            float const d = s * i / 19.0f - s / 2;
+            CL_SetupFill(cx + d - t * 0.55f, cy + d - t * 0.55f, t * 1.1f, t * 1.1f, color);
+            CL_SetupFill(cx - d - t * 0.55f, cy + d - t * 0.55f, t * 1.1f, t * 1.1f, color);
+        }
+}
+
+/* Sculpted atmospheric scrim over the live 3D scene on the right stage, plus its translucent top utility bar. */
+void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W) {
+    float const rw = W - art_w;
+    color32_t const accent = CL_SkinLiveAccent();
+    if (!CL_SkinHasScene()) {
+        CL_SetupGradFill(&(rect_t){ art_w, bar_h, rw, 0.6f - bar_h }, 0,
+                         (color32_t){ 20, 23, 31, 255 }, (color32_t){ 12, 14, 19, 255 });
+    } else {
+        CL_SetupShadeH(&(rect_t){ art_w, bar_h, MIN(rw, SETUP_PX(260)), 0.6f - bar_h }, SETUP_BAR, 0.84f, 0.40f);
+        if (rw > SETUP_PX(260))
+            CL_SetupShadeH(&(rect_t){ art_w + SETUP_PX(260), bar_h, rw - SETUP_PX(260), 0.6f - bar_h },
+                           SETUP_BAR, 0.40f, 0.62f);
+        CL_SetupShade(&(rect_t){ art_w, bar_h, rw, SETUP_PX(140) }, SETUP_BAR, 0.44f, 0.04f);
+        CL_SetupShade(&(rect_t){ art_w, 0.6f - SETUP_PX(290), rw, SETUP_PX(290) }, SETUP_BAR, 0.04f, 0.72f);
+    }
+    CL_SetupShadeH(&(rect_t){ art_w, bar_h, MIN(rw, SETUP_PX(340)), SETUP_PX(180) }, accent, 0.11f, 0.0f);
+    CL_SetupFill(art_w, bar_h, rw, header_h, (color32_t){ 12, 14, 20, 145 });
+    CL_SetupFill(art_w, bar_h + header_h - look.px, rw, look.px, (color32_t){ 255, 255, 255, 16 });
+}
+
+/* Framed hero artwork nested cleanly inside a rounded glass card with vignette, bottom dissolve and glowing accent crown. */
+void CL_SetupCardArt(rect_t const *card, float art_h) {
+    color32_t const accent = CL_SkinLiveAccent();
+    float const inset = SETUP_PX(8);
+    rect_t const band = { card->x + inset, card->y + inset, card->w - 2 * inset, art_h };
+    if (CL_SkinHasArt() && CL_SkinArt(&band)) {
+        CL_SetupShade(&(rect_t){ band.x, band.y, band.w, SETUP_PX(28) }, (color32_t){ 12, 14, 20, 255 }, 0.36f, 0.0f);
+        CL_SetupShadeH(&(rect_t){ band.x, band.y, band.w * 0.34f, band.h }, (color32_t){ 14, 16, 22, 255 }, 0.44f, 0.0f);
+        CL_SetupShade(&(rect_t){ band.x, band.y + band.h * 0.28f, band.w, band.h * 0.72f },
+                      (color32_t){ 17, 20, 28, 255 }, 0.0f, 0.98f);
+        CL_SetupFrame(&band, look.px, (color32_t){ 255, 255, 255, 26 });
+        CL_SetupShadeH(&(rect_t){ band.x, band.y + band.h - SETUP_PX(2), band.w, SETUP_PX(2) }, accent, 0.85f, 0.0f);
+    }
+    CL_SetupFill(card->x + LD_R_CARD, card->y, card->w - 2 * LD_R_CARD, SETUP_PX(2), accent);
+}

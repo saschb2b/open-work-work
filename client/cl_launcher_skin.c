@@ -14,6 +14,7 @@
 
 #define SKIN_PATH_MAX 1024 // bytes; one asset value: a path, or a playlist of paths the theme lists with ';'
 #define SKIN_START_GAP 400 // milliseconds; the start sound waits this long, so it does not clip on the device's opening
+#define SKIN_SWITCH_MS 260 // milliseconds; edition switch accent blend and scene veil fade duration
 
 /* Where each of the painting's four tiles lies in the whole picture, in the order the skin lists them: top left, top
  * right, bottom left, bottom right, as the game cuts its loading screens. */
@@ -34,7 +35,12 @@ static struct {
     model_t *menu, *logo;              /* the edition's main-menu scene and logo */
     uint32_t menu_time, logo_time;
     texture_t *art[SKIN_TILES];        /* the painting over the news; NULL tiles when the skin names none */
-    color32_t accent;
+    texture_t *edition_icon[2];        /* optional per-edition crest icons (cl_launcher_skin_icon_v0/_v1) */
+    texture_t *app_icon;               /* optional title-bar emblem (cl_launcher_skin_app_icon) */
+    color32_t accent, prev_accent;     /* current target accent and previous edition's accent for smooth transition */
+    uint32_t switch_at;                /* SDL_GetTicks when the current edition switch began */
+    bool switching;                    /* true while an edition switch transition is in flight */
+    bool edition_ready;                /* CL_SkinEdition has run once: later calls animate the transition */
     char font[MAX_PATHLEN];            /* the game's display font; empty: Noto Sans */
     char expansion[8];                 /* fs_expansion before the launcher: The Frozen Throne art needs it on */
     bool sound;                        /* the sound device opened */
@@ -42,15 +48,15 @@ static struct {
     bool music;                        /* the edition's music is playing */
 } skin;
 
-/* An asset of the launcher for the edition shown, into out ("" when the skin names none). */
-static string_t CL_SkinAsset(cstring_t name, string_t out, size_t size) {
+/* An asset of the launcher for a specific edition (0 or 1), into out ("" when the skin names none). */
+static string_t CL_SkinAssetFor(cstring_t name, int edition, string_t out, size_t size) {
     char var[64], key[96];
-    snprintf(var, sizeof(var), "cl_launcher_skin_%s_v%d", name, skin.shown_tft);
+    snprintf(var, sizeof(var), "cl_launcher_skin_%s_v%d", name, edition);
     cstring_t value = Cvar_String(var, "");
     if (!*value) snprintf(var, sizeof(var), "cl_launcher_skin_%s", name), value = Cvar_String(var, "");
     if (*value != '@') return snprintf(out, size, "%s", value), out;
     cstring_t const section = Cvar_String("cl_launcher_theme_section", "");
-    snprintf(key, sizeof(key), "%s_V%d", value + 1, skin.shown_tft);
+    snprintf(key, sizeof(key), "%s_V%d", value + 1, edition);
     cstring_t found = Stb_IniCacheFind(&skin.theme, section, key);
     if (!found) found = Stb_IniCacheFind(&skin.theme, section, value + 1);
     if (!found) fprintf(stderr, "launcher: the theme names no %s for %s\n", value + 1, name);
@@ -58,8 +64,34 @@ static string_t CL_SkinAsset(cstring_t name, string_t out, size_t size) {
     return out;
 }
 
+static string_t CL_SkinAsset(cstring_t name, string_t out, size_t size) {
+    return CL_SkinAssetFor(name, skin.shown_tft, out, size);
+}
+
 cstring_t CL_SkinFont(void) { return skin.font[0] ? skin.font : NULL; }
 color32_t CL_SkinAccent(void) { return skin.accent.a ? skin.accent : (color32_t){ 22, 102, 216, 255 }; }
+bool CL_SkinHasScene(void) { return skin.wc3 && skin.menu != NULL; }
+texture_t const *CL_SkinEditionIcon(bool tft) { return skin.wc3 ? skin.edition_icon[tft ? 1 : 0] : NULL; }
+texture_t const *CL_SkinAppIcon(void) { return skin.wc3 ? skin.app_icon : NULL; }
+
+/* Progress of the edition switch animation (0..1): 1 once finished or before any switch. */
+static float CL_SkinSwitchT(void) {
+    if (!skin.switching) return 1.0f;
+    uint32_t const elapsed = SDL_GetTicks() - skin.switch_at;
+    if (elapsed >= SKIN_SWITCH_MS) return skin.switching = false, 1.0f;
+    float const t = (float)elapsed / SKIN_SWITCH_MS;
+    return 1.0f - (1.0f - t) * (1.0f - t); /* ease-out quadratic */
+}
+
+/* Smoothly blended display accent across edition switches; matches CL_SkinAccent once settled. */
+color32_t CL_SkinLiveAccent(void) {
+    color32_t const target = CL_SkinAccent();
+    float const t = CL_SkinSwitchT();
+    return t >= 1.0f || !skin.prev_accent.a ? target : CL_SetupMix(skin.prev_accent, target, t);
+}
+
+/* Fading veil strength (1 -> 0) right after an edition switch so the 3D scene crossfades softly. */
+float CL_SkinTransition(void) { return 1.0f - CL_SkinSwitchT(); }
 
 /* The edition's music when the window has the focus and the player wants it (Settings, cl_launcher_music); behind the
  * game it started, or turned off, none. */
@@ -103,8 +135,12 @@ void CL_SkinLoad(wc3Data_t const *source) {
     if (source->tft) Cvar_Set("fs_expansion", "1");
     skin.wc3 = true;
     cstring_t const theme = Cvar_String("cl_launcher_theme", "");
-    if (!Stb_IniCacheLoad(&skin.theme, theme))
+    /* Skip empty theme paths: FS_ReadLooseFile("") opens the directory itself and overflows MemAlloc. */
+    if (*theme && !Stb_IniCacheLoad(&skin.theme, theme))
         fprintf(stderr, "launcher: no theme file %s; its keys stay empty\n", theme);
+    for (int e = 0; e < 2; e++)
+        if (*CL_SkinAssetFor("icon", e, path, sizeof(path))) skin.edition_icon[e] = re.LoadTexture(path);
+    if (*CL_SkinAssetFor("app_icon", 0, path, sizeof(path))) skin.app_icon = re.LoadTexture(path);
     skin.sound = S_Init(); /* after the archives: the game's sound tables are in them */
     if (!skin.sound) fprintf(stderr, "launcher: no sound device; the launcher stays silent\n");
     CL_MusicInit();
@@ -118,7 +154,11 @@ void CL_SkinEdition(bool tft) {
     char path[SKIN_PATH_MAX];
     unsigned r, g, b;
     if (!skin.wc3) return;
-    skin.shown_tft = tft && skin.tft;
+    bool const next_tft = tft && skin.tft;
+    if (skin.edition_ready && next_tft != skin.shown_tft)
+        skin.prev_accent = CL_SkinLiveAccent(), skin.switch_at = SDL_GetTicks(), skin.switching = true;
+    skin.shown_tft = next_tft;
+    skin.edition_ready = true;
     Cvar_Set("fs_expansion", skin.shown_tft ? "1" : "0");
     skin.menu = *CL_SkinAsset("scene", path, sizeof(path)) ? re.LoadModel(path) : NULL;
     skin.logo = *CL_SkinAsset("logo", path, sizeof(path)) ? re.LoadModel(path) : NULL;
