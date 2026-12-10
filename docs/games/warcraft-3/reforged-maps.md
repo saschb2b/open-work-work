@@ -20,7 +20,7 @@ tools/lan_pair.py --guest native --map ~/Downloads/Footmen_Frenzy_Solo_v1.7-4.w3
 | `war3map.doo`, `war3mapUnits.doo` | 1.32+ adds a skin rawcode after the scale but keeps version 8 / subversion 11; the w3i game version decides ([doo](file-docs/doo.md)) | `CM_ReadPlacementHeader` (`header.skins`) | `client_world.reads_v8_placements_with_skins_only_for_1_32_maps` |
 | `war3map.w3u/w3t/w3a/w3b/w3d/w3h/w3q` | Object data version 3: after the two ids, a set count, then per set a flag word and its own modification count | `CM_ReadObjectOverrides` | `wc3_slk.object_overrides_use_the_archive_version_for_w3u_and_w3a` (two sets) |
 | `war3map.w3e` | Version 12: 16-bit ground/flags word, shifted variation and cliff bits | `W3E_DecodeVertex` (already supported) | `wc3_terrain.w3e_v12_decodes_expanded_texture_and_flag_bits` |
-| `war3mapSkin.w3u` | Skin overrides for HD/SD art | not read | |
+| `war3mapSkin.w3u/w3t/w3a/w3b/w3d/w3h/w3q` | Reforged 1.32+ splits names, models, icons, tooltips, and button positions into skin override files using the same binary layout | `CM_ReadObjectDataWithSkin` (`common/world.c`) | `wc3_war3map_skin.merges_skin_modifications_into_matching_and_skin_only_objects` |
 
 Every object seen so far has one set with flag 0. A set with another flag is applied with the rest and logged once
 (`CM_ReadObjectData: ... has flag`), because what other flags select is unknown.

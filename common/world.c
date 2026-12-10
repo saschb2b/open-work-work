@@ -921,48 +921,113 @@ static void CM_ReadObjectData(handle_t archive, cstring_t filename, cmObjectLayo
     SFileCloseFile(file);
 }
 
+static void CM_AppendObjectModifications(unitData_t *dst, unitData_t *src) {
+    uint32_t total;
+    unitModification_t *merged;
+    if (!src->numbeOfModifications) return;
+    total = dst->numbeOfModifications + src->numbeOfModifications;
+    merged = MemAlloc(total * sizeof(*merged));
+    if (dst->numbeOfModifications)
+        memcpy(merged, dst->modifications, dst->numbeOfModifications * sizeof(*merged));
+    memcpy(merged + dst->numbeOfModifications, src->modifications, src->numbeOfModifications * sizeof(*merged));
+    MemFree(dst->modifications);
+    MemFree(src->modifications);
+    dst->modifications = merged;
+    dst->numbeOfModifications = total;
+    src->modifications = NULL;
+    src->numbeOfModifications = 0;
+}
+
+static void CM_MergeObjectOverrides(uint32_t *num_dst, unitData_t **dst,
+                                    uint32_t num_src, unitData_t *src) {
+    uint32_t extra = 0;
+    if (!num_src || !src) return;
+    FOR_LOOP(i, num_src) {
+        unitData_t *found = NULL;
+        FOR_LOOP(j, *num_dst) {
+            if ((*dst)[j].originalUnitID == src[i].originalUnitID &&
+                (*dst)[j].newUnitID == src[i].newUnitID) {
+                found = &(*dst)[j];
+                break;
+            }
+        }
+        if (found) {
+            CM_AppendObjectModifications(found, &src[i]);
+            src[i].originalUnitID = src[i].newUnitID = 0;
+        } else {
+            extra++;
+        }
+    }
+    if (extra) {
+        uint32_t const base = *num_dst;
+        unitData_t *grown = MemAlloc((base + extra) * sizeof(*grown));
+        uint32_t out = base;
+        if (base) memcpy(grown, *dst, base * sizeof(*grown));
+        FOR_LOOP(i, num_src) {
+            if (!src[i].originalUnitID && !src[i].newUnitID && !src[i].numbeOfModifications) continue;
+            grown[out++] = src[i];
+        }
+        MemFree(*dst);
+        *dst = grown;
+        *num_dst = out;
+    }
+    MemFree(src);
+}
+
+static void CM_ReadObjectDataWithSkin(handle_t archive, cstring_t filename, cstring_t skin_filename,
+                                      cmObjectLayout_t layout,
+                                      uint32_t *num_original, unitData_t **original,
+                                      uint32_t *num_custom, unitData_t **custom) {
+    uint32_t skin_orig_count = 0, skin_custom_count = 0;
+    unitData_t *skin_orig = NULL, *skin_custom = NULL;
+    CM_ReadObjectData(archive, filename, layout, num_original, original, num_custom, custom);
+    CM_ReadObjectData(archive, skin_filename, layout, &skin_orig_count, &skin_orig, &skin_custom_count, &skin_custom);
+    CM_MergeObjectOverrides(num_original, original, skin_orig_count, skin_orig);
+    CM_MergeObjectOverrides(num_custom, custom, skin_custom_count, skin_custom);
+}
+
 void CM_ReadUnits(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3u", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalUnits, &world.info.originalUnits,
-                      &world.info.num_userCreatedUnits, &world.info.userCreatedUnits);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3u", "war3mapSkin.w3u", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalUnits, &world.info.originalUnits,
+                              &world.info.num_userCreatedUnits, &world.info.userCreatedUnits);
 }
 
 void CM_ReadItems(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3t", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalItems, &world.info.originalItems,
-                      &world.info.num_userCreatedItems, &world.info.userCreatedItems);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3t", "war3mapSkin.w3t", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalItems, &world.info.originalItems,
+                              &world.info.num_userCreatedItems, &world.info.userCreatedItems);
 }
 
 void CM_ReadAbilities(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3a", CM_OBJECT_EXTENDED,
-                      &world.info.num_originalAbilities, &world.info.originalAbilities,
-                      &world.info.num_userCreatedAbilities, &world.info.userCreatedAbilities);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3a", "war3mapSkin.w3a", CM_OBJECT_EXTENDED,
+                              &world.info.num_originalAbilities, &world.info.originalAbilities,
+                              &world.info.num_userCreatedAbilities, &world.info.userCreatedAbilities);
 }
 
 void CM_ReadBuffs(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3h", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalBuffs, &world.info.originalBuffs,
-                      &world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3h", "war3mapSkin.w3h", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalBuffs, &world.info.originalBuffs,
+                              &world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
 }
 
 /* war3map.w3q carries level and data-pointer words in every version, as war3map.w3a does. */
 void CM_ReadUpgrades(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3q", CM_OBJECT_EXTENDED,
-                      &world.info.num_originalUpgrades, &world.info.originalUpgrades,
-                      &world.info.num_userCreatedUpgrades, &world.info.userCreatedUpgrades);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3q", "war3mapSkin.w3q", CM_OBJECT_EXTENDED,
+                              &world.info.num_originalUpgrades, &world.info.originalUpgrades,
+                              &world.info.num_userCreatedUpgrades, &world.info.userCreatedUpgrades);
 }
 
 void CM_ReadDestructables(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3b", CM_OBJECT_SIMPLE,
-                      &world.info.num_originalDestructables, &world.info.originalDestructables,
-                      &world.info.num_userCreatedDestructables, &world.info.userCreatedDestructables);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3b", "war3mapSkin.w3b", CM_OBJECT_SIMPLE,
+                              &world.info.num_originalDestructables, &world.info.originalDestructables,
+                              &world.info.num_userCreatedDestructables, &world.info.userCreatedDestructables);
 }
 
 /* W3D version 1 uses the simple layout. Version 2 and later add level and data-pointer words. */
 void CM_ReadDoodadOverrides(handle_t archive) {
-    CM_ReadObjectData(archive, "war3map.w3d", CM_OBJECT_DOODAD,
-                      &world.info.num_originalDoodads, &world.info.originalDoodads,
-                      &world.info.num_userCreatedDoodads, &world.info.userCreatedDoodads);
+    CM_ReadObjectDataWithSkin(archive, "war3map.w3d", "war3mapSkin.w3d", CM_OBJECT_DOODAD,
+                              &world.info.num_originalDoodads, &world.info.originalDoodads,
+                              &world.info.num_userCreatedDoodads, &world.info.userCreatedDoodads);
 }
 
 string_t FS_ReadArchiveFileIntoString(handle_t archive, cstring_t filename) {
