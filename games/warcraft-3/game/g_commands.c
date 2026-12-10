@@ -2608,6 +2608,15 @@ CLIENTCOMMAND(AlliesToggleVictory) {
     UI_AlliesToggleVictory(clent);
 }
 
+CLIENTCOMMAND(AlliesTrade) {
+    bool is_lumber, large;
+    if (argc < 3 || !G_DebugIsNumber(argv[1])) return;
+    is_lumber = !strcasecmp(argv[2], "lumber");
+    if (!is_lumber && strcasecmp(argv[2], "gold")) return;
+    large = argc >= 4 && !strcasecmp(argv[3], "large");
+    UI_AlliesTrade(clent, (uint32_t)atoi(argv[1]), is_lumber, large);
+}
+
 CLIENTCOMMAND(AlliesAccept) {
     (void)argc; (void)argv;
     UI_AlliesAccept(clent);
@@ -3604,6 +3613,7 @@ clientCommand_t clientCommands[] = {
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },
     { "allies_toggle_victory", CMD_AlliesToggleVictory },
+    { "allies_trade", CMD_AlliesTrade },
     { "allies_accept", CMD_AlliesAccept },
     { "allies_cancel", CMD_AlliesCancel },
     { NULL }

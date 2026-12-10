@@ -10,6 +10,8 @@
 typedef struct {
     bool active;
     uint16_t alliances[MAX_PLAYERS];
+    int32_t trade_gold[MAX_PLAYERS];
+    int32_t trade_lumber[MAX_PLAYERS];
     bool allied_victory;
 } alliesDraft_t;
 
@@ -236,11 +238,45 @@ static void AlliesSetCheckBox(frameDef_t *frame, bool checked, bool enabled, cst
     else UI_SetOnClick(frame, "");
 }
 
-static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t target,
+static int32_t AlliesTradeStep(bool large) {
+    int32_t const small_inc = (int32_t)game.constants.tradingIncSmall;
+    int32_t const large_inc = (int32_t)game.constants.tradingIncLarge;
+    if (small_inc <= 0) return 0;
+    return large && large_inc > 0 ? large_inc : small_inc;
+}
+
+static bool AlliesCanTradeWith(uint32_t player, uint32_t target, alliesDraft_t const *draft) {
+    if (AlliesTradeStep(false) <= 0 || !draft || player >= MAX_PLAYERS || target >= PLAYER_NEUTRAL_AGGRESSIVE)
+        return false;
+    return (draft->alliances[target] & (1u << ALLIANCE_PASSIVE)) != 0 &&
+           (level.alliances[target][player] & (1u << ALLIANCE_PASSIVE)) != 0;
+}
+
+static int32_t AlliesStagedTotal(int32_t const amounts[MAX_PLAYERS]) {
+    int32_t total = 0;
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE) total += MAX(0, amounts[i]);
+    return total;
+}
+
+static void AlliesSetTradeControl(frameDef_t *backdrop, frameDef_t *text, int32_t staged,
+                                  bool can_trade, uint32_t target, cstring_t resource) {
+    char command[64];
+    UI_SetHidden(backdrop, !can_trade);
+    if (text) UI_SetText(text, staged > 0 ? "%d" : "", (int)staged);
+    if (can_trade) {
+        snprintf(command, sizeof(command), "allies_trade %u %s", (unsigned)target, resource);
+        UI_SetOnClick(backdrop, "%s", command);
+    } else {
+        UI_SetOnClick(backdrop, "");
+    }
+}
+
+static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t viewer, uint32_t target,
                                alliesDraft_t const *draft, bool controls_visible,
                                bool controls_enabled) {
     gameClient_t *target_client = AlliesTargetClient(target);
     uint32_t const mask = draft->alliances[target];
+    bool const can_trade = AlliesCanTradeWith(viewer, target, draft);
     char color_art[MAX_PATHLEN];
     char command[64];
     cstring_t name = target_client && target_client->jass.name[0]
@@ -273,10 +309,10 @@ static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t target,
                                                       (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0,
                       controls_enabled, command);
 
-    /* Resource trading remains intentionally inert until Open Work Work has an
-     * authoritative transfer command and Warcraft-compatible validation. */
-    UI_SetOnClick(slot->GoldBackdrop, "");
-    UI_SetOnClick(slot->LumberBackdrop, "");
+    AlliesSetTradeControl(slot->GoldBackdrop, slot->GoldText, draft->trade_gold[target],
+                          can_trade, target, "gold");
+    AlliesSetTradeControl(slot->LumberBackdrop, slot->LumberText, draft->trade_lumber[target],
+                          can_trade, target, "lumber");
 }
 
 static void AlliesWriteDraft(edict_t *ent) {
@@ -284,6 +320,7 @@ static void AlliesWriteDraft(edict_t *ent) {
     uint32_t const player = ent->client->ps.number;
     bool const hidden = (level.setup.map_flags & WC3_MAP_ALLIANCE_CHANGES_HIDDEN) != 0;
     bool const locked = (level.setup.map_flags & WC3_MAP_LOCK_ALLIANCE_CHANGES) != 0;
+    bool const trading_enabled = AlliesTradeStep(false) > 0;
     uint32_t row = 0;
 
     if (!draft || !draft->active || !AlliesEnsureLoaded()) return;
@@ -291,6 +328,9 @@ static void AlliesWriteDraft(edict_t *ent) {
     UI_SetHidden(hud.allies.AllyHeader, hidden);
     UI_SetHidden(hud.allies.VisionHeader, hidden);
     UI_SetHidden(hud.allies.UnitsHeader, hidden);
+    UI_SetHidden(hud.allies.ResourceTradingTitle, !trading_enabled);
+    UI_SetHidden(hud.allies.GoldHeader, !trading_enabled);
+    UI_SetHidden(hud.allies.LumberHeader, !trading_enabled);
     UI_SetHidden(hud.allies.AlliedVictoryCheckBox, hidden);
     UI_SetHidden(hud.allies.AlliedVictoryLabel, hidden);
     AlliesSetCheckBox(hud.allies.AlliedVictoryCheckBox, draft->allied_victory,
@@ -300,7 +340,7 @@ static void AlliesWriteDraft(edict_t *ent) {
     FOR_LOOP(target, PLAYER_NEUTRAL_AGGRESSIVE) {
         if (!AlliesTargetAvailable(player, target) || row >= ALLIES_MAX_TARGETS) continue;
         AlliesSetSlotPosition(&alliance_slots[row], row);
-        AlliesPopulateSlot(&alliance_slots[row], target, draft, !hidden, !hidden && !locked);
+        AlliesPopulateSlot(&alliance_slots[row], player, target, draft, !hidden, !hidden && !locked);
         row++;
     }
 
@@ -323,10 +363,10 @@ static void AlliesWriteDraft(edict_t *ent) {
 
 void UI_ShowAllies(edict_t *ent) {
     if (!ent || !ent->client || !ent->client->connected) return;
+    AlliesBeginDraft(ent);
     UI_SetCurrentClient(ent->client);
     if (!AlliesEnsureLoaded()) { UI_SetCurrentClient(NULL); return; }
     UI_SetCurrentClient(NULL);
-    AlliesBeginDraft(ent);
     AlliesWriteDraft(ent);
 }
 
@@ -340,7 +380,42 @@ void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type) {
     if (type != ALLIANCE_PASSIVE && type != ALLIANCE_SHARED_VISION && type != ALLIANCE_SHARED_CONTROL) return;
 
     draft->alliances[target] = AlliesToggleDraftAlliance(draft->alliances[target], type);
+    if (!(draft->alliances[target] & (1u << ALLIANCE_PASSIVE))) {
+        draft->trade_gold[target] = 0;
+        draft->trade_lumber[target] = 0;
+    }
     AlliesWriteDraft(ent);
+}
+
+void UI_AlliesTrade(edict_t *ent, uint32_t target, bool is_lumber, bool large) {
+    alliesDraft_t *draft = AlliesDraft(ent);
+    uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
+    int32_t const step = AlliesTradeStep(large);
+    int32_t *amounts;
+    int32_t balance, available, add;
+
+    if (!draft || !draft->active || step <= 0 || player >= MAX_PLAYERS ||
+        !AlliesTargetAvailable(player, target) || !AlliesCanTradeWith(player, target, draft)) return;
+    amounts = is_lumber ? draft->trade_lumber : draft->trade_gold;
+    balance = (int32_t)ent->client->ps.stats[is_lumber ? PLAYERSTATE_RESOURCE_LUMBER : PLAYERSTATE_RESOURCE_GOLD];
+    available = MAX(0, balance - AlliesStagedTotal(amounts));
+    add = MIN(step, available);
+    if (add <= 0) return;
+    amounts[target] += add;
+    AlliesWriteDraft(ent);
+}
+
+static void AlliesCommitTradeResource(edict_t *sender_ent, gameClient_t *target_client,
+                                      uint32_t resource_state, int32_t staged) {
+    int32_t const balance = (int32_t)sender_ent->client->ps.stats[resource_state];
+    int32_t const transfer = MIN(staged, MAX(0, balance));
+    if (transfer <= 0) return;
+    G_AddResource(&sender_ent->client->ps, resource_state, -transfer);
+    G_AddResource(&target_client->ps, resource_state, transfer);
+    G_MarkMultiboardPlayerDirty(sender_ent->client->ps.number);
+    G_MarkMultiboardPlayerDirty(target_client->ps.number);
+    G_RefreshResourceBar(sender_ent);
+    G_RefreshResourceBar(G_GetPlayerEntityByNumber(target_client->ps.number));
 }
 
 void UI_AlliesToggleVictory(edict_t *ent) {
@@ -374,6 +449,19 @@ void UI_AlliesAccept(edict_t *ent) {
             }
         }
         ent->client->ps.stats[PLAYERSTATE_ALLIED_VICTORY] = draft->allied_victory ? 1 : 0;
+    }
+    if (AlliesTradeStep(false) > 0) {
+        FOR_LOOP(target, PLAYER_NEUTRAL_AGGRESSIVE) {
+            gameClient_t *target_client;
+            if (draft->trade_gold[target] <= 0 && draft->trade_lumber[target] <= 0) continue;
+            if (!AlliesTargetAvailable(player, target)) continue;
+            target_client = AlliesTargetClient(target);
+            if (!target_client) continue;
+            if (!G_GetPlayerAlliance(&ent->client->ps, &target_client->ps, ALLIANCE_PASSIVE) ||
+                !G_GetPlayerAlliance(&target_client->ps, &ent->client->ps, ALLIANCE_PASSIVE)) continue;
+            AlliesCommitTradeResource(ent, target_client, PLAYERSTATE_RESOURCE_GOLD, draft->trade_gold[target]);
+            AlliesCommitTradeResource(ent, target_client, PLAYERSTATE_RESOURCE_LUMBER, draft->trade_lumber[target]);
+        }
     }
     draft->active = false;
 }
