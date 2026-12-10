@@ -12,11 +12,39 @@ typedef struct {
     float taken;     /* factor on damage it takes: 2 takes double (stock) */
 } illusionParams_t;
 
-/* MiscGame.txt `IllusionsGetAutocast`: whether an illusion starts with its type's default autocast. 1.29.2 ships 0
- * in both the Reign of Chaos and The Frozen Throne sections, which is also what a table without the key means. */
-static bool illusions_get_autocast(void) {
-    cstring_t const value = Stb_IniCacheFind(&game.config.misc, "Misc", "IllusionsGetAutocast");
-    return value && atoi(value);
+/* Read a boolean MiscGame.txt flag (0/absent -> false, non-zero -> true). */
+static bool illusion_misc_flag(cstring_t key) {
+    cstring_t const value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
+    return value && atoi(value) != 0;
+}
+
+/* Copy held passive modifiers of one channel from the mirrored unit to the illusion. */
+static void illusion_copy_passives(edict_t *image, edict_t const *of, wc3_status_modifier_type_t type) {
+    FOR_LOOP(i, of && of->unit_state ? of->unit_state->passive_count : 0)
+        if (of->unit_state->passive[i].mod.type == (uint32_t)type)
+            unit_addpassivemodifier(image, of->unit_state->passive + i);
+}
+
+/* MiscGame.txt `IllusionsGet*Bonus`: whether an illusion copies held attack, defense, attack-speed and move-speed
+ * bonuses from the unit it mirrors (1 in retail melee MiscGame.txt, 0 in Custom_V1, overridable by war3mapMisc.txt). */
+static void illusion_copy_bonuses(edict_t *image, edict_t const *of) {
+    if (!image || !image->unit_state || !of || !of->unit_state) return;
+    if (illusion_misc_flag("IllusionsGetAttackBonus")) {
+        image->unit_state->attack1.temporaryDamageBonus = of->unit_state->attack1.temporaryDamageBonus;
+        image->unit_state->attack2.temporaryDamageBonus = of->unit_state->attack2.temporaryDamageBonus;
+        illusion_copy_passives(image, of, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
+        illusion_copy_passives(image, of, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
+    }
+    if (illusion_misc_flag("IllusionsGetDefenseBonus")) {
+        G_ApplyTemporaryArmorBonus(image, of->unit_state->temporary_armor_bonus);
+        illusion_copy_passives(image, of, WC3_STATUS_MOD_ARMOR_FLAT);
+    }
+    if (illusion_misc_flag("IllusionsGetAttackSpeedBonus"))
+        illusion_copy_passives(image, of, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT);
+    if (illusion_misc_flag("IllusionsGetMoveSpeedBonus")) {
+        illusion_copy_passives(image, of, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
+        illusion_copy_passives(image, of, WC3_STATUS_MOD_MOVE_SPEED_PERCENT);
+    }
 }
 
 /* The illusion carries the ability's BuffID. Its damage factors live on that status, so they last as long as the
@@ -32,12 +60,13 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
     image->owner = p->caster;
     image->aiflags |= AI_ILLUSION;
     /* The spawn switched the type's default autocast on, as for any unit; an illusion has none unless Misc says so. */
-    if (!illusions_get_autocast()) G_SetUnitAutocast(image, image->unit_state->autocast, false);
+    if (!illusion_misc_flag("IllusionsGetAutocast")) G_SetUnitAutocast(image, image->unit_state->autocast, false);
     image->unit_state->hero = p->of->unit_state->hero;
     image->unit_state->hero.suspend_xp = true;
     memcpy(image->unit_state->ranks, p->of->unit_state->ranks, sizeof(image->unit_state->ranks));
     /* Derive the illusion's armor and base attack from the copied hero level/attributes before copying vitals. */
     if (G_UnitIsHero(image)) G_RecomputeHeroStats(image);
+    illusion_copy_bonuses(image, p->of);
     S_AuraProviderOwnershipChanged(image);
     image->health = p->of->health;
     image->mana = p->of->mana;

@@ -2153,6 +2153,9 @@ static float unit_clamp_speed(edict_t const *ent, float speed) {
 static float unit_effective_speed(edict_t *ent) {
     float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
     float speed = base;
+    /* MiscGame.txt `AgiMoveBonus`: flat movement speed per point of Hero Agility (stock 0; custom maps set >0). */
+    if (G_UnitIsHero(ent) && ent->unit_state && game.constants.agiMoveBonus != 0.0f)
+        speed += (float)ent->unit_state->hero.agi * game.constants.agiMoveBonus;
     /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
     speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
     /* Wind Walk's DataB and a speed item's DataA are percentages: Wind Walk read DataA (a time) times 0.01, and a speed
