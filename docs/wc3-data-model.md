@@ -97,7 +97,10 @@ through `areabounds` must remain aligned with `server.h`.
 a custom unit then inherits the already-overridden base rows and applies its own registered modifications. `G_UnitBalance(id)`,
 `G_UnitProfile(id)`, `G_UnitUI(id)`, `G_UnitAbil(id)`, `G_UnitData(id)` and `G_UnitWeapons(id)` check these exact-ID rows before
 falling back to the base-SLK/custom-ID remap. Weapon target lists (`ua1g`/`ua2g`) are text in the W3U, as `targs1`/`targs2`
-are in the SLK; they land in `targetsAllowedText` and the override row gets the same `targetsAllowed` mask.
+are in the SLK; they land in `targetsAllowedText` and the override row gets the same `targetsAllowed` mask. Armor sound edits
+(`uarm`, e.g. `"Metal"`, `"Flesh"`, `"Wood"`) land in `UnitUI.armorSoundType` and re-normalize `UnitUI.armorType` through
+`G_NormalizeArmorType`, while string-typed FourCC edits such as `udaa` (`defaultActiveAbility`) decode a 4-character rawcode
+or clear the field on empty/`"_"` (`wc3_w3u_udaa_uarm.*`).
 
 Ability object edits from `war3map.w3a` land in `MAPINFO.originalAbilities` / `userCreatedAbilities` (w3a modifications include
 the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows. `G_AbilityData` checks

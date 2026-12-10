@@ -1304,7 +1304,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("upaw",UnitData,requireWaterRadius,BZ_FIELD_FLOAT),
     M("utar",UnitData,targetType,BZ_FIELD_CSTR),
     M("umvr",UnitData,turnRate,BZ_FIELD_FLOAT),
-    M("uarm",UnitUI,armorType,BZ_FIELD_U32),
+    M("uarm",UnitUI,armorSoundType,BZ_FIELD_CSTR),
     M("uble",UnitUI,blend,BZ_FIELD_FLOAT),
     M("uclb",UnitUI,tintBlue,BZ_FIELD_U32),
     M("ushb",UnitUI,buildingShadowTexture,BZ_FIELD_CSTR),
@@ -1570,7 +1570,15 @@ static void ApplyMapObjectTypedField(void *row, size_t row_offset, unitModificat
     case BZ_FIELD_FOURCC:
         if (integral)
             *(uint32_t *)dest = *(uint32_t const *)mod->data;
-        else
+        else if (UnitModificationString(mod)) {
+            cstring_t const str = (cstring_t)mod->data;
+            if (!*str || !strcmp(str, "_"))
+                *(uint32_t *)dest = 0;
+            else if (strlen(str) == sizeof(uint32_t))
+                memcpy(dest, str, sizeof(uint32_t));
+            else
+                applied = false;
+        } else
             applied = false;
         break;
     default:
@@ -1637,6 +1645,7 @@ static void AddMapUnitUIOverride(unitData_t const *unit, uint32_t target_id, uin
 
     FOR_LOOP(i, unit->numbeOfModifications)
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitUI), unit->modifications + i);
+    override->row.armorType = G_NormalizeArmorType(override->row.armorSoundType, override->row.armorType);
 }
 
 static void AddMapUnitAbilitiesOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
