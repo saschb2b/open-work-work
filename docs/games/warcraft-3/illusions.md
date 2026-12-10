@@ -10,6 +10,7 @@ wand copies its target unit beside that unit, for the caster's player.
 |---|---|
 | `AI_ILLUSION` in `aiflags`; `owner` is the caster | `illusion_spawn` |
 | Copies the class, Hero level and skills, life, mana, colour and facing of the unit it copies; holds no items | `illusion_spawn` |
+| Copies held attack, defense, attack-speed and move-speed bonuses when `MiscGame.txt` / `war3mapMisc.txt` sets `IllusionsGetAttackBonus`, `IllusionsGetDefenseBonus`, `IllusionsGetAttackSpeedBonus` or `IllusionsGetMoveSpeedBonus` (1 in retail melee `MiscGame.txt`, 0 in `Custom_V1`) | `illusion_copy_bonuses` |
 | No food, experience or bounty, no Hero revival | `m_unit.c` reads `AI_ILLUSION` (`unit_award_bounty`, `G_GrantKillXP`, `hero_become_revivable`) |
 | Dies when its timed life (`BTLF`, the row's `Dur`) runs out | the BTLF expiry in `unit_updatestatuses` |
 | Carries the row's `BuffID` (stock `BOmi`, `BIil`) for as long as `Dur`, with `source_ability` set to the casting rawcode | `S_SpellApplyTimedStatusFromAbility` |
@@ -58,3 +59,4 @@ Hostile dispels also deal their summoned damage (Dispel Magic DataB) to illusion
 
 `games/warcraft-3/game/tests/t_illusion.c`: stock `AIil` (0 dealt, 2 taken), a non-stock `AIil` alias (0.5 and 3,
 5 s timer), a non-stock `AOmi` alias (2 images, 0.25 and 1.5), dispel against the copied unit, and bounty.
+`games/warcraft-3/game/tests/t_misc_agi_illusions.c`: `IllusionsGet*Bonus` flags and hero `AgiMoveBonus`.
