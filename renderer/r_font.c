@@ -244,6 +244,11 @@ bool will_word_fit(cstring_t text, float width, font_t const *font) {
 static vec2_t get_position(drawText_t const *arg) {
     vec2_t pos = { 0 };
     vec2_t size = R_GetTextSize(arg);
+    /* Middle alignment centers the painted glyph span (last line is a full font height even when lineAdvance is
+     * tighter) and lets overflowing multi-line button labels spill symmetrically instead of pinning to rect.y. */
+    float const painted_h = arg->lineAdvance > 0
+        ? size.y - arg->lineAdvance + R_GetFontHeight((font_t *)arg->font)
+        : size.y;
     switch (arg->halign) {
         case FONT_JUSTIFYRIGHT: pos.x = arg->rect.x + arg->rect.w - size.x; break;
         case FONT_JUSTIFYCENTER: pos.x = arg->rect.x + (arg->rect.w - size.x) / 2; break;
@@ -251,10 +256,10 @@ static vec2_t get_position(drawText_t const *arg) {
     }
     switch (arg->valign) {
         case FONT_JUSTIFYBOTTOM: pos.y = arg->rect.y + arg->rect.h - size.y; break;
-        case FONT_JUSTIFYMIDDLE: pos.y = arg->rect.y + (arg->rect.h - size.y) / 2; break;
+        case FONT_JUSTIFYMIDDLE: pos.y = arg->rect.y + (arg->rect.h - painted_h) / 2; break;
         case FONT_JUSTIFYTOP: pos.y = arg->rect.y; break;
     }
-    if (pos.y < arg->rect.y) pos.y = arg->rect.y;
+    if (arg->valign == FONT_JUSTIFYBOTTOM && pos.y < arg->rect.y) pos.y = arg->rect.y;
     return pos;
 }
 
@@ -373,18 +378,67 @@ static cstring_t process_text_tag(cstring_t p,
     return end + 1;
 }
 
+/* Measure one line starting at p using the same tag, escape, and wrap rules as process_text, so centered and
+ * right-aligned multi-line text aligns each line individually instead of left-aligning to the widest line. */
+static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t linesize) {
+    bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
+    bool word_fits = false;
+    float w = 0.0f;
+    while (*p && *p != '\n' && strncmp(p, "|n", 2) && strncmp(p, "|N", 2)) {
+        if (*p == '<') {
+            cstring_t end = strchr(p + 1, '>');
+            if (!end) break;
+            if (*(uint32_t const *)(p + 1) == MAKEFOURCC('I', 'c', 'o', 'n')) w += linesize.x;
+            word_fits = false;
+            p = end + 1;
+            continue;
+        }
+        if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_fits = false; p += 2; continue; }
+        if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
+            word_fits = false;
+            for (int i = 0; i < 10 && *p; i++) p++;
+            continue;
+        }
+        if (word_wrap) {
+            bool const sep = isspace((unsigned char)*p) || *p == '|';
+            if (sep) word_fits = false;
+            if (!word_fits && w > 0.0f) {
+                if (will_word_fit(p, arg->textWidth - w, arg->font)) {
+                    if (!sep) word_fits = true;
+                } else {
+                    break;
+                }
+            }
+        }
+        unsigned codepoint;
+        p = utf8_to_codepoint(p, &codepoint);
+        glyphSet_t *set = R_GetGlyphSet((font_t *)arg->font, codepoint);
+        w += INV_SCALE_X(set->glyphs[codepoint & 0xff].xadvance);
+    }
+    return w;
+}
+
+static float line_start_x(drawText_t const *arg, cstring_t p, vec2_t linesize, bool snap) {
+    float const w = measure_line_width(arg, p, linesize);
+    float const x = arg->halign == FONT_JUSTIFYRIGHT
+        ? arg->rect.x + arg->rect.w - w
+        : arg->rect.x + (arg->rect.w - w) * 0.5f;
+    return snap ? R_SnapTextAnchor(MAKE(vec2_t, x, 0.0f)).x : x;
+}
+
 /* Lay out (and with draw, paint) arg's text; shadow paints its shadow copy instead, as a pass under the text. */
 static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t const *fixed_pos) {
     if (!arg->font) {
         return MAKE(vec2_t, 0, 0);
     }
+    bool const snap = draw && R_LowResSharpFonts();
+    bool const align_lines = draw && arg->halign != FONT_JUSTIFYLEFT;
     vec2_t pos = draw ? (fixed_pos ? *fixed_pos : get_position(arg)) : MAKE(vec2_t, 0, 0);
-    if (draw && !fixed_pos && R_LowResSharpFonts()) {
-        pos = R_SnapTextAnchor(pos);
-    }
+    if (snap && !fixed_pos) pos = R_SnapTextAnchor(pos);
     color32_t color = arg->color;
-    vec2_t cursor = pos;
     vec2_t linesize = MAKE(vec2_t, 0.5f * arg->font->size / UI_FONT_COORD_SCALE, 0.5f * arg->font->size / UI_FONT_COORD_SCALE * UI_PIXEL_ASPECT);
+    float line_x = align_lines ? line_start_x(arg, arg->text, linesize, snap) : pos.x;
+    vec2_t cursor = MAKE(vec2_t, line_x, pos.y);
     float line_height = R_GetFontHeight((font_t *)arg->font);
     /* An authored advance (retail's message frames step one font height per line) replaces the font's own. */
     float line_advance = arg->lineAdvance > 0 ? arg->lineAdvance
@@ -403,21 +457,13 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
      * avoids O(word_length^2) re-scanning inside will_word_fit. */
     bool word_fits = false;
     for (cstring_t p = arg->text; *p;) {
-        if (*p == '\n') {
-            cursor.x = pos.x;
+        if (*p == '\n' || !strncmp(p, "|n", 2) || !strncmp(p, "|N", 2)) {
+            p += (*p == '\n') ? 1 : 2;
             cursor.y += line_advance;
             max_cursor_y = MAX(max_cursor_y, cursor.y);
+            line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
+            cursor.x = line_x;
             word_fits = false;
-            p++;
-            continue;
-        }
-        if (!strncmp(p, "|n", 2) || !strncmp(p, "|N", 2)) {
-        // next_line:
-            cursor.x = pos.x;
-            cursor.y += line_advance;
-            max_cursor_y = MAX(max_cursor_y, cursor.y);
-            word_fits = false;
-            p += 2;
             continue;
         }
         if (*p == '<') {
@@ -450,13 +496,14 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
             if (sep) word_fits = false;
-            if (!word_fits && cursor.x > pos.x) {
-                if (will_word_fit(p, arg->textWidth - (cursor.x - pos.x), arg->font)) {
+            if (!word_fits && cursor.x > line_x) {
+                if (will_word_fit(p, arg->textWidth - (cursor.x - line_x), arg->font)) {
                     if (!sep) word_fits = true;
                 } else {
-                    cursor.x = pos.x;
                     cursor.y += line_advance;
                     max_cursor_y = MAX(max_cursor_y, cursor.y);
+                    line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
+                    cursor.x = line_x;
                 }
             }
         }

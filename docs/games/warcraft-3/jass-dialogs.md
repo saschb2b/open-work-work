@@ -52,10 +52,33 @@ The title is measured by the client, the only side with font metrics:
 Both frames carry `UIFLAG_SIZE_TO_CONTENT` (see
 [client-measured sizes](../../architecture/ui-payloads.md#client-measured-structural-widths)).
 A one-line title keeps exactly the geometry it had; an older client draws
-that geometry for every title. The lines of a longer title start at one left
-edge and the block is centred, as the FDF's `JUSTIFYLEFT` title in a box as wide
-as its text draws them: the renderer's `JUSTIFYCENTER` centres a block by its
-widest line (`renderer/r_font.c` `get_position`), not each line.
+that geometry for every title.
+
+### Button text alignment (retail 1.29.2)
+
+Verified against a 1920x1080 retail 1.29.2 capture of 1-, 2-, and 3-line
+`ScriptDialogButton` labels (`EscMenuButtonTextTemplate`, `FrameFont` 0.013,
+`FontJustificationH JUSTIFYCENTER`, `FontJustificationV JUSTIFYMIDDLE`,
+`FontJustificationOffset 0.0 -0.002`):
+
+- **Per-line horizontal alignment:** `renderer/r_font.c` aligns each line of
+  `FONT_JUSTIFYCENTER` and `FONT_JUSTIFYRIGHT` text independently within the
+  frame rect (`measure_line_width` / `line_start_x`) instead of left-aligning
+  shorter lines to the widest line's edge.
+- **Authored line advance:** `MakeLabel` (`games/warcraft-3/game/hud/hud.c`)
+  sends `FrameFont.Size` in `uiLabel_t.lineheight` when `Font.LineHeight` is
+  not explicitly set, matching glue `menu_render.c`'s `UI_FontLineScale` and
+  retail's 23 px step at 1080p for a 0.013 font (instead of `1.33x` the
+  TrueType line box, ~38 px, which pushed line 1 over the top border).
+- **Vertical middle centering:** `get_position` (`renderer/r_font.c`) centers
+  the actual painted glyph span `(N - 1) * lineAdvance + R_GetFontHeight(font)`
+  under `FONT_JUSTIFYMIDDLE` and does not clamp overflowing multi-line buttons
+  to `rect.y`, so 3-line buttons spill symmetrically across top and bottom
+  borders as in retail.
+- **FDF Y-up justification offset:** `SCR_LayoutDrawString` (`client/cl_scrn.c`)
+  and `UI_DrawTextAligned` (`games/warcraft-3/menu/menu_render.c`) negate
+  `FontJustificationOffset.y` into Y-down screen coordinates so negative FDF
+  offsets such as `-0.002` nudge button text downward as authored.
 
 Previously the game guessed the line count from `'\n'` and a character
 count, and the frame writer gave any text without a `'\n'` a one-line box, so a
