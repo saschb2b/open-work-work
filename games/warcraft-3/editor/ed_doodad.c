@@ -10,6 +10,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_doodadset.h"
+#include "ed_workspace.h"
 #include "ed_escape.h"
 #include "ed_variation.h"
 #include <stdlib.h>
@@ -179,7 +180,7 @@ void Ed_DoodadPalette(float min_w) {
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight() +
                     Ed_DoodadSetHeight();
-    struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
+    struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
         struct nk_vec2 const drop = nk_vec2(w - 2 * s->padding.x, edd.num_cats * (b + s->spacing.y) + 2 * s->padding.y);

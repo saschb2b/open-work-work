@@ -24,9 +24,10 @@ walks an agent through the same steps.
    This needs no checkout of `main`. If `origin/main` is not an ancestor of `origin/dev`, `main` has commits `dev`
    lacks; stop and resolve that instead of forcing.
 3. The tag triggers [release.yml](https://github.com/saschb2b/open-work-work/blob/main/.github/workflows/release.yml).
-   Its `linux` and `windows` jobs build with `OWW_VERSION=X.Y.Z` (the version the game reports and its updater
+   Its `linux`, `windows` and `macos` jobs build with `OWW_VERSION=X.Y.Z` (the version the game reports and its updater
    compares, [The game's own updates](updates.md)), check that the build carries it, and package it with
-   `dist-scripts/linux/package.sh` and `dist-scripts/windows/package.sh` (the same scripts CI runs on every push).
+   `dist-scripts/linux/package.sh`, `dist-scripts/windows/package.sh` and `dist-scripts/macos/package.sh` (the same
+   scripts CI runs on every push).
    The `publish` job then writes `update.json` (`tools/update_manifest.py`) and `SHA256SUMS.txt` and publishes
    the release as GitHub's latest. Its notes are the players' page `docs/releases/<tag>.md` with its pictures at
    the tag, else the `## X.Y.Z` section of `CHANGELOG.md` (`tools/release_notes.py`). It fails if there is
@@ -44,11 +45,13 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | --- | --- |
 | `Open-Work-Work-X.Y.Z-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-X.Y.Z-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
+| `Open-Work-Work-X.Y.Z-macos-arm64.dmg` | **macOS (Apple Silicon) download.** Drag-to-Applications disk image holding the ad-hoc signed `Open Work Work.app` bundle (bundled SDL2, LGPL FFmpeg, map editor preview and optional EOS; [macOS build](macos-build.md)) |
 | `open-work-work-X.Y.Z-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
 | `open-work-work-X.Y.Z-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
+| `open-work-work-X.Y.Z-macos-arm64.zip` | `Open Work Work.app` and `recomplauncher.json` side by side at the top level, for [RecompLauncher](recomplauncher.md) and portable Apple Silicon installs |
 | `ffmpeg-A.B.C-source.tar.xz` | The exact FFmpeg source the bundled libraries were built from, as the LGPL asks ([FFmpeg](#ffmpeg)) |
 | `update.json` | The version, tag, network protocol, each update file's name, size and SHA-256, and the launcher's What's New from the notes page ([format](updates.md#the-releases-updatejson)) |
-| `SHA256SUMS.txt` | `sha256sum` lines for the five files above and `update.json`, for `sha256sum -c` |
+| `SHA256SUMS.txt` | `sha256sum` lines for the release files above and `update.json`, for `sha256sum -c` |
 
 Every file names its version (since 0.4.2): the archives `<project>-<version>-<os>-<arch>`, the downloads
 `Open-Work-Work-<version>-…` for players. Launchers that install from GitHub releases, such as
@@ -101,7 +104,7 @@ Raising the version means a new tarball and hash in `build.sh`; a format the gam
 or decoder in the script's list. CI's `build and test (Linux)` job keeps the distribution's FFmpeg: it ships nothing.
 
 Only platforms CI really builds are released. The Flatpak (`dist-scripts/flathub/`), the PortMaster port
-(`dist-scripts/portmaster/`), macOS, Android and iPad have no CI job; see [Flatpak packaging](flatpak-steam-deck.md).
+(`dist-scripts/portmaster/`), Android and iPad have no CI job; see [Flatpak packaging](flatpak-steam-deck.md).
 Retail game assets must never be packaged.
 
 ## Internet play

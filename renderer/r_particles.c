@@ -237,31 +237,39 @@ static const shader_desc_t sd_particle = {
 };
 #undef SHADER_TYPE
 
-/* Emit one billboard or ribbon quad from a shared vertex-order table. */
-static particleVertex_t *R_AddParticleQuad(particleVertex_t *buffer,
-                                           particleQuad_t const *quad, PARTICLEUVORDER order) {
+/* Emit one billboard or ribbon quad from a shared vertex-order table, stamping its batch texture slot. */
+static particleVertex_t *R_AddParticleQuadSlot(particleVertex_t *buffer, particleQuad_t const *quad,
+                                               PARTICLEUVORDER order, float tex_slot) {
     static uint8_t const axis[NUM_PARTICLE_VERTICES][2] = {{0,0}, {255,0}, {255,255}, {255,255}, {0,255}, {0,0}};
     static uint8_t const uv_index[2][NUM_PARTICLE_VERTICES][2] = {
         {{0,1}, {2,1}, {2,3}, {2,3}, {0,3}, {0,1}},
         {{0,3}, {0,1}, {2,1}, {2,1}, {2,3}, {0,3}},
     };
     float const uv[4] = {quad->u0, quad->v0, quad->u1, quad->v1};
-    vec3_t const tail = quad->tail ? *quad->tail : (vec3_t){0};
+    particleVertex_t base = {
+        .position = *quad->point,
+        .color = quad->color,
+        .size = quad->size,
+        .tail = quad->tail ? *quad->tail : (vec3_t){0},
+        .quadRight = quad->quad_right ? *quad->quad_right : (vec3_t){0},
+        .quadUp = quad->quad_up ? *quad->quad_up : (vec3_t){0},
+        .uv = { 0.0f, 0.0f, tex_slot },
+    };
+    uint8_t const (*uv_ord)[2] = uv_index[order];
 
     FOR_LOOP(i, NUM_PARTICLE_VERTICES) {
-        particleVertex_t const vertex = {
-            .position = *quad->point,
-            .color = quad->color,
-            .size = quad->size,
-            .tail = tail,
-            .quadRight = quad->quad_right ? *quad->quad_right : (vec3_t){0},
-            .quadUp = quad->quad_up ? *quad->quad_up : (vec3_t){0},
-            .uv = {uv[uv_index[order][i][0]], uv[uv_index[order][i][1]]},
-            .axis = {axis[i][0], axis[i][1]},
-        };
-        *buffer++ = vertex;
+        base.uv[0] = uv[uv_ord[i][0]];
+        base.uv[1] = uv[uv_ord[i][1]];
+        base.axis[0] = axis[i][0];
+        base.axis[1] = axis[i][1];
+        *buffer++ = base;
     }
     return buffer;
+}
+
+static particleVertex_t *R_AddParticleQuad(particleVertex_t *buffer,
+                                           particleQuad_t const *quad, PARTICLEUVORDER order) {
+    return R_AddParticleQuadSlot(buffer, quad, order, 0.0f);
 }
 
 particleVertex_t *R_AddParticle(particleVertex_t *buffer,
@@ -308,20 +316,24 @@ void R_UpdateParticles(void) {
     active_particles = active;
 }
 
+static inline float R_ParticleLerp(float a, float b, float t) {
+    return a * (1.0f - t) + b * t;
+}
+
 color32_t FX_LerpColor(color32_t a, color32_t b, float t) {
     return (color32_t) {
-        .r = LerpNumber(a.r, b.r, t),
-        .g = LerpNumber(a.g, b.g, t),
-        .b = LerpNumber(a.b, b.b, t),
-        .a = LerpNumber(a.a, b.a, t),
+        .r = (uint8_t)R_ParticleLerp(a.r, b.r, t),
+        .g = (uint8_t)R_ParticleLerp(a.g, b.g, t),
+        .b = (uint8_t)R_ParticleLerp(a.b, b.b, t),
+        .a = (uint8_t)R_ParticleLerp(a.a, b.a, t),
     };
 }
 
 float FX_BlendFloat(uint8_t const *values, float k, float midtime) {
     if (k > midtime) {
-        return LerpNumber(values[1], values[2], (k - midtime) / (1 - midtime));
+        return R_ParticleLerp(values[1], values[2], (k - midtime) / (1.0f - midtime));
     } else {
-        return LerpNumber(values[0], values[1], k / midtime);
+        return R_ParticleLerp(values[0], values[1], k / midtime);
     }
 }
 
@@ -445,9 +457,9 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
         float mid = BYTE2FLOAT(p->midtime);
         float value;
         if (k > mid)
-            value = LerpNumber(p->uv_mid, p->uv_end, (k - mid) / MAX(1.0f - mid, 0.0001f));
+            value = R_ParticleLerp(p->uv_mid, p->uv_end, (k - mid) / MAX(1.0f - mid, 0.0001f));
         else
-            value = LerpNumber(p->uv_start, p->uv_mid, k / MAX(mid, 0.0001f));
+            value = R_ParticleLerp(p->uv_start, p->uv_mid, k / MAX(mid, 0.0001f));
         frame = (uint32_t)MAX(value, 0.0f);
     } else {
         /* Default sprite-sheet animation advances over each particle's lifetime,
@@ -468,10 +480,13 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
     };
 }
 
+static particleBatch_t particle_batches[MAX_PARTICLES];
+
 void R_DrawParticles(void) {
     mat4_t matrix;
     particleVertex_t *pv = particles_resources.vertices;
     particlePerf_t stats = {0};
+    uint32_t num_batches = 0;
 
     if (!active_particles) return;
     R_UpdateParticles();
@@ -481,44 +496,62 @@ void R_DrawParticles(void) {
     FOR_EACH_LIST(cparticle_t const, p, active_particles) {
         uint32_t slot = R_ParticleTextureSlot(&batch, p);
         if (slot == BZ_PARTICLE_TEXTURES) {
-            batch = (particleBatch_t){0};
+            stats.blends += batch.blend_mode != p->blend_mode;
+            stats.texfull += batch.blend_mode == p->blend_mode;
+            stats.batches++; stats.texsum += batch.texcount;
+            particle_batches[num_batches++] = batch;
+            batch = (particleBatch_t){ .first = batch.first + batch.count };
             slot = R_ParticleTextureSlot(&batch, p);
         }
         /* Kinematics: org = org0 + vel0*t + 1/2*accel*t^2. The original engine
          * integrates gravity per-frame (semi-implicit Euler), which over a
          * particle's life is the 1/2*a*t^2 closed form below; applying the full
          * a*t^2 made gravity-driven particles fall ~2x too fast. */
-        vec3_t halfAccelT = Vector3_scale(&p->accel, 0.5f * p->time);
-        vec3_t vel = Vector3_add(&p->vel, &halfAccelT);
-        vec3_t org = Vector3_mad(&p->org, p->time, &vel);
-        vec3_t tail = p->tail;
-        vec3_t quad_right = p->quad_right, quad_up = p->quad_up;
-        color32_t col = FX_BlendColor(p);
-        float size = p->size_value_scale * FX_BlendFloat(p->size, p->time * p->size_time_scale,
-                                                         BYTE2FLOAT(p->midtime));
-        pv = R_AddParticle(pv, &org, &tail, &quad_right, &quad_up, FX_GetFrame(p), col, size);
-        FOR_LOOP(i, NUM_PARTICLE_VERTICES) (pv - NUM_PARTICLE_VERTICES)[i].uv[2] = slot;
-        batch.count += NUM_PARTICLE_VERTICES;
-    }
-    R_UploadParticles(pv);
-    texture_t const *bound[BZ_PARTICLE_TEXTURES] = {0};
-    GLboolean const cull_enabled = R_BeginParticleDraws(&matrix);
-    batch = (particleBatch_t){0};
-    FOR_EACH_LIST(cparticle_t const, p, active_particles) {
-        if (R_ParticleTextureSlot(&batch, p) == BZ_PARTICLE_TEXTURES) {
-            stats.blends += batch.blend_mode != p->blend_mode;
-            stats.texfull += batch.blend_mode == p->blend_mode;
-            stats.batches++; stats.texsum += batch.texcount;
-            R_DrawParticleBatch(&batch, bound);
-            batch = (particleBatch_t){ .first = batch.first + batch.count };
-            R_ParticleTextureSlot(&batch, p);
+        float const t = p->time;
+        float const half_t2 = 0.5f * t * t;
+        vec3_t const org = {
+            p->org.x + p->vel.x * t + p->accel.x * half_t2,
+            p->org.y + p->vel.y * t + p->accel.y * half_t2,
+            p->org.z + p->vel.z * t + p->accel.z * half_t2,
+        };
+        color32_t const col = FX_BlendColor(p);
+        float const size = p->size_value_scale * FX_BlendFloat(p->size, t * p->size_time_scale,
+                                                               BYTE2FLOAT(p->midtime));
+        color32_t const uvr = FX_GetFrame(p);
+        uint8_t const *uv = (uint8_t const *)&uvr;
+        float const u0 = BYTE2FLOAT(uv[0]), v0 = BYTE2FLOAT(uv[1]);
+        float const u1 = BYTE2FLOAT(uv[2]), v1 = BYTE2FLOAT(uv[3]);
+        float const fslot = (float)slot;
+        vec3_t const tail = p->tail, qr = p->quad_right, qu = p->quad_up;
+        static uint8_t const ax[6][2] = {{0,0}, {255,0}, {255,255}, {255,255}, {0,255}, {0,0}};
+        float const us[6] = { u0, u1, u1, u1, u0, u0 };
+        float const vs[6] = { v0, v0, v1, v1, v1, v0 };
+        /* Write directly to each output vertex to avoid stack store-to-load forwarding stalls. */
+        FOR_LOOP(k, NUM_PARTICLE_VERTICES) {
+            particleVertex_t *d = pv + k;
+            d->position = org;
+            d->color = col;
+            d->size = size;
+            d->tail = tail;
+            d->quadRight = qr;
+            d->quadUp = qu;
+            d->uv[0] = us[k];
+            d->uv[1] = vs[k];
+            d->uv[2] = fslot;
+            d->axis[0] = ax[k][0];
+            d->axis[1] = ax[k][1];
         }
+        pv += NUM_PARTICLE_VERTICES;
         batch.count += NUM_PARTICLE_VERTICES;
         stats.alive++;
     }
-    R_DrawParticleBatch(&batch, bound);
-    if (cull_enabled) R_Call(glEnable, GL_CULL_FACE);
+    particle_batches[num_batches++] = batch;
     stats.batches++; stats.texsum += batch.texcount;
+    R_UploadParticles(pv);
+    texture_t const *bound[BZ_PARTICLE_TEXTURES] = {0};
+    GLboolean const cull_enabled = R_BeginParticleDraws(&matrix);
+    FOR_LOOP(i, num_batches) R_DrawParticleBatch(&particle_batches[i], bound);
+    if (cull_enabled) R_Call(glEnable, GL_CULL_FACE);
     stats.bytes = (uint64_t)stats.alive * NUM_PARTICLE_VERTICES * sizeof(particleVertex_t);
     R_ProfileParticles(&stats);
     R_SetAlphaKeyState(false);

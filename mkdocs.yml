@@ -1,6 +1,6 @@
 site_name: Open Work Work
 site_url: https://saschb2b.github.io/open-work-work/
-site_description: Open-source reimplementation of the Warcraft III engine in C, for Linux, Windows, the Steam Deck and other handhelds. A Warcraft III–only fork of OpenRealm.
+site_description: Open-source reimplementation of the Warcraft III engine in C, for Linux, Windows, macOS, the Steam Deck and other handhelds. A Warcraft III–only fork of OpenRealm.
 site_author: Open Work Work contributors
 repo_url: https://github.com/saschb2b/open-work-work
 repo_name: saschb2b/open-work-work
@@ -88,6 +88,9 @@ nav:
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.7.1: releases/v0.7.1.md
+      - Open Work Work 0.7.0: releases/v0.7.0.md
+      - Open Work Work 0.6.0: releases/v0.6.0.md
       - Open Work Work 0.5.0: releases/v0.5.0.md
       - Open Work Work 0.4.1: releases/v0.4.1.md
       - Open Work Work 0.4.0: releases/v0.4.0.md
@@ -96,6 +99,7 @@ nav:
       - Open Work Work 0.1.0: releases/v0.1.0.md
     - The Game's Own Updates: updates.md
     - RecompLauncher: recomplauncher.md
+    - macOS Build and Packaging: macos-build.md
     - Flatpak And Steam Deck: flatpak-steam-deck.md
   - Renderer Backend: renderer-backend.md
 

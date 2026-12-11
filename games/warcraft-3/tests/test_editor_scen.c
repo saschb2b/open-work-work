@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "test_editor.h"
+#include "editor/edp_theme.h"
 #include "games/warcraft-3/editor/ed_scen.h"
 #include "games/warcraft-3/common/w3_jassgen.h"
 #include "games/warcraft-3/common/w3_scenario.h"
@@ -92,7 +93,8 @@ static bool TS_Tab(cstring_t label) {
 
 static bool TS_GreyPart(cstring_t label) {
     teText_t const *t = TS_Part(label);
-    return t && t->color.r == 109 && t->color.g == 109 && t->color.b == 109;
+    struct nk_color const g = Edp_Theme()->text_disabled;
+    return t && t->color.r == g.r && t->color.g == g.g && t->color.b == g.b;
 }
 
 static w3iPlayer_t const *TS_Player(w3iFile_t const *w, uint32_t number) {

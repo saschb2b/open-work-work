@@ -133,6 +133,59 @@ bool MDLX_EventWorldTransform(mdxModel_t const *model, mdxEvent_t const *event,
     return true;
 }
 
+static inline uint32_t R_KeyDataSize(MODELKEYTRACKDATATYPE dt) {
+    switch (dt) {
+        case TDATA_INT1:
+        case TDATA_FLOAT1: return 4;
+        case TDATA_FLOAT3: return 12;
+        case TDATA_FLOAT4: return 16;
+        default: return 0;
+    }
+}
+
+static inline uint32_t R_KeyFrameStride(MODELKEYTRACKDATATYPE dt, MODELKEYTRACKTYPE lt) {
+    uint32_t const mult = (lt == TRACK_HERMITE || lt == TRACK_BEZIER) ? 3u : 1u;
+    return 4u + R_KeyDataSize(dt) * mult;
+}
+
+static inline void R_CopyKeyData(handle_t out, void const *src, MODELKEYTRACKDATATYPE dt) {
+    switch (dt) {
+        case TDATA_INT1: *(int *)out = *(int const *)src; return;
+        case TDATA_FLOAT1: *(float *)out = *(float const *)src; return;
+        case TDATA_FLOAT3: *(vec3_t *)out = *(vec3_t const *)src; return;
+        case TDATA_FLOAT4: *(quaternion_t *)out = *(quaternion_t const *)src; return;
+        default: return;
+    }
+}
+
+/* Inline the common constant/linear keyframe interpolation paths directly inside the hot anim TU,
+ * delegating only Hermite/Bezier splines to r_mdx_interpolation.c. */
+static inline void R_EvalKeyFast(void const *left, void const *right, float t,
+                                 MODELKEYTRACKDATATYPE dt, MODELKEYTRACKTYPE lt, handle_t out) {
+    if (lt == TRACK_NO_INTERP) { R_CopyKeyData(out, left, dt); return; }
+    if (lt == TRACK_LINEAR) {
+        float const omt = 1.0f - t;
+        switch (dt) {
+            case TDATA_INT1:
+                *(int *)out = (int)(*(int const *)left * omt + *(int const *)right * t);
+                return;
+            case TDATA_FLOAT1:
+                *(float *)out = *(float const *)left * omt + *(float const *)right * t;
+                return;
+            case TDATA_FLOAT3: {
+                vec3_t const *a = left, *b = right;
+                *(vec3_t *)out = (vec3_t){ a->x * omt + b->x * t, a->y * omt + b->y * t, a->z * omt + b->z * t };
+                return;
+            }
+            case TDATA_FLOAT4:
+                *(quaternion_t *)out = Quaternion_slerp(left, right, t);
+                return;
+            default: return;
+        }
+    }
+    R_EvalKeyframeValue(left, right, t, dt, lt, out);
+}
+
 static mdxKeyFrame_t *R_KeyFrameAt(mdxKeyTrack_t const *track, uint32_t stride, uint32_t index) {
     return (mdxKeyFrame_t *)((string_t)track->values + stride * index);
 }
@@ -241,6 +294,12 @@ void MDLX_TestResetLocalPoseCacheHits(void) { test_local_pose_cache_hits = 0; }
 uint32_t MDLX_TestLocalPoseCacheHits(void) { return test_local_pose_cache_hits; }
 #endif
 
+static struct {
+    mdxPoseSample_t const *sample;
+    mdxPose_t pose;
+    mat4_t transform;
+} deferred_pose_sample;
+
 static void MDLX_KeySpanBegin(void);
 
 void MDLX_ViewPoseBegin(void) {
@@ -265,6 +324,7 @@ void MDLX_ViewPoseBegin(void) {
     }
     pose_samples.used = pose_samples.hits = pose_samples.misses = 0;
     pose_samples.last = NULL;
+    deferred_pose_sample.sample = NULL;
     if (local_pose_cache.enabled)
         memset(local_pose_cache.entries, 0, sizeof(local_pose_cache.entries));
 }
@@ -614,7 +674,7 @@ static void MDLX_GetModelKeytrackValueResolved(mdxModel_t const *model, mdxKeyTr
 
     if (!model || !keytrack || !output || !keytrack->keyframeCount)
         return;
-    stride = GetModelKeyFrameSize(keytrack->datatype, keytrack->linetype);
+    stride = R_KeyFrameStride(keytrack->datatype, keytrack->linetype);
     if (keytrack->globalSeqId != (uint32_t)-1) {
         mdxKeyFrame_t *first_authored;
 
@@ -629,7 +689,7 @@ static void MDLX_GetModelKeytrackValueResolved(mdxModel_t const *model, mdxKeyTr
          * a zero-duration global sequence points at a later quaternion key. */
         first_authored = R_KeyFrameAt(keytrack, stride, 0);
         if (first_authored->time >= 0 && (uint32_t)first_authored->time > interval[1]) {
-            memcpy(output, first_authored->data, GetModelKeyTrackDataTypeSize(keytrack->datatype));
+            R_CopyKeyData(output, first_authored->data, keytrack->datatype);
             return;
         }
 
@@ -654,7 +714,7 @@ static void MDLX_GetModelKeytrackValueResolved(mdxModel_t const *model, mdxKeyTr
         mdxKeyFrame_t const *key = R_KeyFrameAt(keytrack, stride, 0);
         int32_t const key_time = key->time;
         if (key_time >= (int32_t)interval[0] && key_time <= (int32_t)interval[1])
-            memcpy(output, key->data, GetModelKeyTrackDataTypeSize(keytrack->datatype));
+            R_CopyKeyData(output, key->data, keytrack->datatype);
         return;
     }
 
@@ -697,9 +757,9 @@ static void MDLX_GetModelKeytrackValueResolved(mdxModel_t const *model, mdxKeyTr
         uint32_t span = (interval[1] - last->time) + (first->time - interval[0]);
         if (first != last && span && time < interval[1]) {
             float t = (float)(time - last->time) / (float)span;
-            R_EvalKeyframeValue(last->data, first->data, t, keytrack->datatype, keytrack->linetype, output);
+            R_EvalKeyFast(last->data, first->data, t, keytrack->datatype, keytrack->linetype, output);
         } else {
-            memcpy(output, last->data, GetModelKeyTrackDataTypeSize(keytrack->datatype));
+            R_CopyKeyData(output, last->data, keytrack->datatype);
         }
         return;
     }
@@ -707,7 +767,7 @@ static void MDLX_GetModelKeytrackValueResolved(mdxModel_t const *model, mdxKeyTr
      * keys the right bracket is known without searching. Larger tracks search
      * only the sequence's occupied subrange. */
     if ((int32_t)time <= first->time) {
-        memcpy(output, first->data, GetModelKeyTrackDataTypeSize(keytrack->datatype));
+        R_CopyKeyData(output, first->data, keytrack->datatype);
         return;
     }
     uint32_t right_index;
@@ -756,10 +816,17 @@ static void MDLX_GetModelKeytrackValueResolved(mdxModel_t const *model, mdxKeyTr
         }
     }
     mdxKeyFrame_t *right = R_KeyFrameAt(keytrack, stride, right_index);
-    if (right->time == time)
-        memcpy(output, right->data, GetModelKeyTrackDataTypeSize(keytrack->datatype));
-    else
-        R_GetKeyframeValue(R_KeyFrameAt(keytrack, stride, right_index - 1), right, keytrack, time, output);
+    if (right->time == (int32_t)time) {
+        R_CopyKeyData(output, right->data, keytrack->datatype);
+    } else {
+        mdxKeyFrame_t *left = R_KeyFrameAt(keytrack, stride, right_index - 1);
+        if (right->time == left->time) {
+            R_CopyKeyData(output, left->data, keytrack->datatype);
+        } else {
+            float const t = (float)(time - left->time) / (float)(right->time - left->time);
+            R_EvalKeyFast(left->data, right->data, t, keytrack->datatype, keytrack->linetype, output);
+        }
+    }
 }
 
 /* General consumers remain stateless and reselect their sequence every call.
@@ -770,6 +837,16 @@ void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *ke
     if (!model || !keytrack || !output || !keytrack->keyframeCount) return;
     if (keytrack->globalSeqId == UINT32_MAX) sequence = R_FindSequenceAtTime(model, time);
     MDLX_GetModelKeytrackValueResolved(model, keytrack, time, sequence, false, output);
+}
+
+/* Render-view geoset/layer tracks reuse the per-view key-span cache when a view is active;
+ * outside an active view it behaves identically to MDLX_GetModelKeytrackValue. */
+void MDLX_GetViewKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *keytrack,
+                               uint32_t time, handle_t output) {
+    mdxSequence_t const *sequence = NULL;
+    if (!model || !keytrack || !output || !keytrack->keyframeCount) return;
+    if (keytrack->globalSeqId == UINT32_MAX) sequence = R_FindSequenceAtTime(model, time);
+    MDLX_GetModelKeytrackValueResolved(model, keytrack, time, sequence, view_pose_cache.active, output);
 }
 
 /* This cache is a stack local owned by one MDLX_BindBoneMatrices invocation.
@@ -962,20 +1039,28 @@ mat4_t const *R_GetNodeGlobalMatrix(mdxModel_t const *model, mat4_t const *model
             }
             
             /* Projection rows retain camera right/up even for authored cameras and camera roll.
-             * MDX billboard quads lie in YZ, with their normal along +X. */
+             * MDX billboard quads lie in YZ, with their normal along +X. Cache the basis for the
+             * current viewProjectionMatrix so crowds of billboarded nodes skip repeated normalizes. */
+            static mat4_t cached_bb_vp;
+            static mat4_t cached_bb_basis;
+            static bool cached_bb_valid;
             mat4_t const *vp = &tr.viewDef.viewProjectionMatrix;
-            vec3_t right = {vp->v[0], vp->v[4], vp->v[8]};
-            vec3_t up = {vp->v[1], vp->v[5], vp->v[9]};
-            Vector3_normalize(&right);
-            Vector3_normalize(&up);
-            vec3_t front = Vector3_cross(&right, &up);
-            Matrix4_identity(&tmp1);
-            FOR_LOOP(i, 3) {
-                tmp1.m[i][0] = ((float *)&front)[i];
-                tmp1.m[i][1] = ((float *)&right)[i];
-                tmp1.m[i][2] = ((float *)&up)[i];
+            if (!cached_bb_valid || memcmp(&cached_bb_vp, vp, sizeof(*vp))) {
+                vec3_t right = {vp->v[0], vp->v[4], vp->v[8]};
+                vec3_t up = {vp->v[1], vp->v[5], vp->v[9]};
+                Vector3_normalize(&right);
+                Vector3_normalize(&up);
+                vec3_t front = Vector3_cross(&right, &up);
+                Matrix4_identity(&cached_bb_basis);
+                FOR_LOOP(i, 3) {
+                    cached_bb_basis.m[i][0] = ((float *)&front)[i];
+                    cached_bb_basis.m[i][1] = ((float *)&right)[i];
+                    cached_bb_basis.m[i][2] = ((float *)&up)[i];
+                }
+                cached_bb_vp = *vp;
+                cached_bb_valid = true;
             }
-            Matrix4_multiply(&tmp1, model_matrix, &tmp2);
+            Matrix4_multiply(&cached_bb_basis, model_matrix, &tmp2);
             FOR_LOOP(i, 3) Vector3_normalize((vec3_t *)tmp2.m[i]);
 
             quaternion_t viewrot = Quaternion_fromMatrix(&tmp2);
@@ -995,11 +1080,106 @@ void AddSkin(vec3_t *pos, mat4_t const *mat, vec3_t const *org, float weight) {
     *pos = Vector3_add(pos, &val);
 }
 
-void MDLX_BindBoneMatrices(mdxModel_t const *model, mat4_t const *model_matrix, uint32_t frame1, uint32_t frame0) {
+/* Cross-frame cache of evaluated (T, R, S) endpoints per (model, frame) for nodes without global sequences.
+ * Server snapshots tick at 10 Hz while rendering runs at 300-1200 FPS, so the two snapshot frame endpoints
+ * (frame0, frame1) stay identical for 30-120 consecutive frames; caching them eliminates repeated keytrack
+ * searches and inner slerps across every frame of a tick. Invalidated when a model is released or rebuilt. */
+#define MDLX_TRS_CACHE_SLOTS 2048u // slots; open-addressed (model, frame) TRS table (power of two)
+#define MDLX_TRS_CACHE_PROBES 4u // slots; linear probe length before evicting the oldest probe
+#define MDLX_TRS_CACHE_NODES (64u * 1024u) // nodes; ~2.5 MB slab for ~2,000 animated model frames
+
+typedef struct {
+    vec3_t t;
+    quaternion_t r;
+    vec3_t s;
+} mdxNodeTrs_t;
+
+typedef struct {
+    mdxModel_t const *model;
+    uint32_t frame, start, last_used;
+    uint16_t count;
+} mdxTrsCacheEntry_t;
+
+static struct {
+    mdxTrsCacheEntry_t slots[MDLX_TRS_CACHE_SLOTS];
+    mdxNodeTrs_t *nodes;
+    uint32_t used, clock, resets;
+} trs_cache;
+
+void MDLX_ForgetTrsModel(mdxModel_t const *model) {
+    if (!model || !trs_cache.nodes) return;
+    FOR_LOOP(i, MDLX_TRS_CACHE_SLOTS) {
+        if (trs_cache.slots[i].model == model) trs_cache.slots[i].model = NULL;
+    }
+}
+
+static mdxNodeTrs_t const *MDLX_GetFrameTrs(mdxModel_t const *model, uint32_t frame) {
+    uint32_t const count = model->num_trs_nodes;
+    if (!count || count > MDLX_TRS_CACHE_NODES) return NULL;
+    uintptr_t const addr = (uintptr_t)model;
+    uint32_t hash = (uint32_t)(addr >> 4) ^ (uint32_t)(addr >> 19) ^ (frame * 2654435761u);
+    hash ^= hash >> 15;
+    uint32_t const base = (hash * 2246822519u) >> 21; /* top 11 bits: MDLX_TRS_CACHE_SLOTS */
+    mdxTrsCacheEntry_t *victim = NULL;
+    FOR_LOOP(probe, MDLX_TRS_CACHE_PROBES) {
+        mdxTrsCacheEntry_t *slot = &trs_cache.slots[(base + probe) & (MDLX_TRS_CACHE_SLOTS - 1u)];
+        if (slot->model == model && slot->frame == frame && slot->count == count) {
+            slot->last_used = ++trs_cache.clock;
+            return trs_cache.nodes + slot->start;
+        }
+        if (!slot->model) { victim = slot; break; }
+        if (!victim || slot->last_used < victim->last_used) victim = slot;
+    }
+    if (!trs_cache.nodes) {
+        trs_cache.nodes = ri.MemAlloc((long)(MDLX_TRS_CACHE_NODES * sizeof(*trs_cache.nodes)));
+        if (!trs_cache.nodes) return NULL;
+    }
+    if (count > MDLX_TRS_CACHE_NODES - trs_cache.used) {
+        memset(trs_cache.slots, 0, sizeof(trs_cache.slots));
+        trs_cache.used = 0;
+        trs_cache.resets++;
+        victim = &trs_cache.slots[base & (MDLX_TRS_CACHE_SLOTS - 1u)];
+    }
+    uint32_t const start = trs_cache.used;
+    mdxNodeTrs_t *out = trs_cache.nodes + start;
+    mdxSequence_t const *seq = R_FindSequenceAtTime(model, frame);
+    FOR_LOOP(k, count) {
+        mdxNode_t const *node = model->node_list[model->trs_node_list[k]];
+        out[k].t = (vec3_t){ 0, 0, 0 };
+        out[k].r = (quaternion_t){ 0, 0, 0, 1 };
+        out[k].s = (vec3_t){ 1, 1, 1 };
+        if (node->translation) MDLX_GetModelKeytrackValueResolved(model, node->translation, frame, seq, true, &out[k].t);
+        if (node->rotation) MDLX_GetModelKeytrackValueResolved(model, node->rotation, frame, seq, true, &out[k].r);
+        if (node->scale) MDLX_GetModelKeytrackValueResolved(model, node->scale, frame, seq, true, &out[k].s);
+    }
+    trs_cache.used += count;
+    *victim = (mdxTrsCacheEntry_t){
+        .model = model, .frame = frame, .start = start, .last_used = ++trs_cache.clock, .count = (uint16_t)count,
+    };
+    return out;
+}
+
+static inline void R_BuildNodeLocalMatrix(mdxModel_t const *model, mdxNode_t const *node,
+                                          vec3_t const *vTranslation, quaternion_t const *vRotation,
+                                          vec3_t const *vScale, mat4_t *matrix) {
+    vec3_t const zero_pivot = { 0, 0, 0 };
+    vec3_t const *pivot = node->node_id < (uint32_t)model->num_pivots ?
+        (vec3_t const *)&model->pivots[node->node_id] : &zero_pivot;
+    if (node->translation && !node->rotation && !node->scale) {
+        Matrix4_from_translation(matrix, vTranslation);
+    } else if (!node->translation && node->rotation && !node->scale) {
+        Matrix4_from_rotation_origin(matrix, vRotation, pivot);
+    } else {
+        Matrix4_from_rotation_translation_scale_origin(matrix, vRotation, vTranslation, vScale, pivot);
+    }
+}
+
+static void MDLX_BindBoneMatricesEx(mdxModel_t const *model, mat4_t const *model_matrix,
+                                    uint32_t frame1, uint32_t frame0, bool use_local_cache) {
     mdxPoseSequencePair_t sequences = { 0 };
     mdxLocalPoseEntry_t *cached_pose = NULL;
     uint32_t pose_slot = 0, lerp_bits = 0;
-    bool const can_cache_pose = local_pose_cache.enabled && entity_global_time_valid;
+    bool const can_cache_pose = use_local_cache && local_pose_cache.enabled && entity_global_time_valid;
     if (can_cache_pose) {
         memcpy(&lerp_bits, &tr.viewDef.lerpfrac, sizeof(lerp_bits));
         local_pose_cache.lookups++;
@@ -1016,15 +1196,60 @@ void MDLX_BindBoneMatrices(mdxModel_t const *model, mat4_t const *model_matrix, 
      * recomputed.  The old path memset the full 64KB node_matrices array and
      * scanned all MDX_MAX_NODES slots twice; models have tens of nodes, so the
      * compact node_list built at load time is orders of magnitude smaller. */
-    if (cached_pose)
+    if (cached_pose) {
         MDLX_LocalPoseRestore(model, cached_pose);
-    else
+    } else if (model->flags_baked && view_pose_cache.active && model->num_trs_nodes > 0) {
+        mdxNodeTrs_t const *trs1 = MDLX_GetFrameTrs(model, frame1);
+        uint32_t const resets_before = trs_cache.resets;
+        mdxNodeTrs_t const *trs0 = (frame0 != frame1 && trs1) ? MDLX_GetFrameTrs(model, frame0) : trs1;
+        if (trs0 && trs_cache.resets != resets_before) trs1 = MDLX_GetFrameTrs(model, frame1);
+        if (trs1 && trs0) {
+            float const frac = tr.viewDef.lerpfrac;
+            uint32_t tk = 0;
+            FOR_LOOP(i, model->num_nodes) {
+                mdxNode_t *node = model->node_list[i];
+                if (node->flags & MDLXNODE_CachedTrs) {
+                    mdxNodeTrs_t const *a = &trs0[tk], *b = &trs1[tk];
+                    tk++;
+                    if (frame0 == frame1) {
+                        R_BuildNodeLocalMatrix(model, node, &b->t, &b->r, &b->s, &local_matrices[node->node_id]);
+                    } else {
+                        vec3_t t = b->t;
+                        quaternion_t r = b->r;
+                        vec3_t s = b->s;
+                        if (node->translation && (a->t.x != b->t.x || a->t.y != b->t.y || a->t.z != b->t.z))
+                            t = (vec3_t){ a->t.x + (b->t.x - a->t.x) * frac,
+                                          a->t.y + (b->t.y - a->t.y) * frac,
+                                          a->t.z + (b->t.z - a->t.z) * frac };
+                        if (node->rotation && (a->r.x != b->r.x || a->r.y != b->r.y ||
+                                               a->r.z != b->r.z || a->r.w != b->r.w))
+                            r = Quaternion_slerp(&a->r, &b->r, frac);
+                        if (node->scale && (a->s.x != b->s.x || a->s.y != b->s.y || a->s.z != b->s.z))
+                            s = (vec3_t){ a->s.x + (b->s.x - a->s.x) * frac,
+                                          a->s.y + (b->s.y - a->s.y) * frac,
+                                          a->s.z + (b->s.z - a->s.z) * frac };
+                        R_BuildNodeLocalMatrix(model, node, &t, &r, &s, &local_matrices[node->node_id]);
+                    }
+                } else if (!node->translation && !node->rotation && !node->scale) {
+                    Matrix4_identity(&local_matrices[node->node_id]);
+                } else {
+                    R_CalculateNodeMatrix(model, node, frame1, frame0, &sequences, &local_matrices[node->node_id]);
+                }
+            }
+        } else {
+            FOR_LOOP(i, model->num_nodes) {
+                mdxNode_t *node = model->node_list[i];
+                R_CalculateNodeMatrix(model, node, frame1, frame0, &sequences, &local_matrices[node->node_id]);
+            }
+        }
+    } else {
         FOR_LOOP(i, model->num_nodes) {
             mdxNode_t *node = model->node_list[i];
             R_CalculateNodeMatrix(model, node, frame1, frame0, &sequences, &local_matrices[node->node_id]);
         }
+    }
     FOR_LOOP(i, model->num_nodes)
-        memset(&node_matrices[model->node_list[i]->node_id], 0, sizeof(mat4_t)); /* reset computed flag */
+        node_matrices[model->node_list[i]->node_id].v[15] = 0.0f; /* reset computed flag */
     if (can_cache_pose && !cached_pose)
         MDLX_LocalPoseStore(model, frame1, frame0, entity_global_time, lerp_bits, pose_slot);
     FOR_LOOP(i, model->num_nodes)
@@ -1036,6 +1261,25 @@ void MDLX_BindBoneMatrices(mdxModel_t const *model, mat4_t const *model_matrix, 
     bound_bone_pose.transform = *model_matrix;
     bound_bone_pose.frame = frame1;
     bound_bone_pose.oldframe = frame0;
+}
+
+void MDLX_BindBoneMatrices(mdxModel_t const *model, mat4_t const *model_matrix, uint32_t frame1, uint32_t frame0) {
+    MDLX_BindBoneMatricesEx(model, model_matrix, frame1, frame0, true);
+}
+
+void MDLX_EnsurePoseSampleRestored(void) {
+    if (!deferred_pose_sample.sample) return;
+    mdxPoseSample_t const *sample = deferred_pose_sample.sample;
+    deferred_pose_sample.sample = NULL;
+    mdxModel_t const *model = deferred_pose_sample.pose.model;
+    mat4_t const *snapshot = pose_samples.matrices + sample->start;
+    FOR_LOOP(i, model->num_nodes)
+        node_matrices[model->node_list[i]->node_id] = snapshot[i];
+    if (!++bound_bone_pose.generation) bound_bone_pose.generation++;
+    bound_bone_pose.model = model;
+    bound_bone_pose.transform = deferred_pose_sample.transform;
+    bound_bone_pose.frame = deferred_pose_sample.pose.frame;
+    bound_bone_pose.oldframe = deferred_pose_sample.pose.oldframe;
 }
 
 /* World matrices of a few nodes, for an event or attachment position: evaluate those nodes and their
@@ -1056,7 +1300,7 @@ void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, u
             stamp[node->node_id] = epoch;
             R_CalculateNodeMatrix(model, (mdxNode_t *)node, pose->frame, pose->oldframe, &sequences,
                                   &local_matrices[node->node_id]);
-            memset(&node_matrices[node->node_id], 0, sizeof(mat4_t)); /* reset computed flag */
+            node_matrices[node->node_id].v[15] = 0.0f; /* reset computed flag */
             node = node->parent_id < MDX_MAX_NODES ? model->nodes[node->parent_id] : NULL;
         }
     }
@@ -1064,9 +1308,11 @@ void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, u
         R_GetNodeGlobalMatrix(model, pose->transform, nodes[i]);
     if (!++bound_bone_pose.generation) bound_bone_pose.generation++;
     bound_bone_pose.model = NULL; /* partial: never reusable as a model's full pose */
+    deferred_pose_sample.sample = NULL;
 }
 
 static void MDLX_MarkBoundPose(mdxPose_t const *pose) {
+    deferred_pose_sample.sample = NULL;
     if (!++bound_bone_pose.generation) bound_bone_pose.generation++;
     bound_bone_pose.model = pose->model;
     bound_bone_pose.transform = *pose->transform;
@@ -1081,15 +1327,25 @@ static void MDLX_RestorePoseSample(mdxPose_t const *pose, mdxPoseSample_t const 
     FOR_LOOP(i, model->num_nodes)
         node_matrices[model->node_list[i]->node_id] = snapshot[i];
     if (view_nodes) {
-        FOR_LOOP(i, model->num_nodes) {
-            mdxNode_t const *node = model->node_list[i];
-            if (!(node->flags & MDLXNODE_ViewDependent)) continue;
-            local_matrices[node->node_id] = snapshot[locals++];
-            memset(&node_matrices[node->node_id], 0, sizeof(mat4_t)); /* recompute with this transform */
+        if (model->flags_baked) {
+            FOR_LOOP(vi, model->num_view_nodes) {
+                mdxNode_t const *node = model->node_list[model->view_node_list[vi]];
+                local_matrices[node->node_id] = snapshot[locals++];
+                node_matrices[node->node_id].v[15] = 0.0f; /* recompute with this transform */
+            }
+            FOR_LOOP(vi, model->num_view_nodes)
+                R_GetNodeGlobalMatrix(model, pose->transform, model->node_list[model->view_node_list[vi]]);
+        } else {
+            FOR_LOOP(i, model->num_nodes) {
+                mdxNode_t const *node = model->node_list[i];
+                if (!(node->flags & MDLXNODE_ViewDependent)) continue;
+                local_matrices[node->node_id] = snapshot[locals++];
+                node_matrices[node->node_id].v[15] = 0.0f; /* recompute with this transform */
+            }
+            FOR_LOOP(i, model->num_nodes)
+                if (model->node_list[i]->flags & MDLXNODE_ViewDependent)
+                    R_GetNodeGlobalMatrix(model, pose->transform, model->node_list[i]);
         }
-        FOR_LOOP(i, model->num_nodes)
-            if (model->node_list[i]->flags & MDLXNODE_ViewDependent)
-                R_GetNodeGlobalMatrix(model, pose->transform, model->node_list[i]);
     }
     MDLX_MarkBoundPose(pose);
 }
@@ -1103,6 +1359,7 @@ mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette) {
     uint32_t slot, need;
     mdxPoseSample_t *sample = NULL, *empty = NULL;
     pose_samples.last = NULL;
+    deferred_pose_sample.sample = NULL;
     if (!view_pose_cache.active || !entity_global_time_valid || !tr.viewDef.time || model->num_nodes <= 0) {
         MDLX_BindBoneMatrices(model, pose->transform, pose->frame, pose->oldframe);
         return MDLX_SAMPLE_BOUND;
@@ -1126,14 +1383,19 @@ mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette) {
         pose_samples.hits++;
         if (!model->view_palette && sample->palette != UINT32_MAX) {
             *palette = sample->palette;
-            if (model->emitters || model->emitters1) MDLX_RestorePoseSample(pose, sample, false);
+            if (model->emitters || model->emitters1) {
+                deferred_pose_sample.sample = sample;
+                deferred_pose_sample.pose = *pose;
+                deferred_pose_sample.transform = *pose->transform;
+            }
             return MDLX_SAMPLE_SHARED;
         }
         MDLX_RestorePoseSample(pose, sample, true);
         return MDLX_SAMPLE_BOUND;
     }
     pose_samples.misses++;
-    MDLX_BindBoneMatrices(model, pose->transform, pose->frame, pose->oldframe);
+    /* pose_samples already deduplicates (model, frame, oldframe, global_time); skip local_pose_cache stores. */
+    MDLX_BindBoneMatricesEx(model, pose->transform, pose->frame, pose->oldframe, false);
     need = (uint32_t)model->num_nodes + model->num_view_nodes;
     if (!empty || need > MDLX_POSE_SAMPLE_MATRICES - pose_samples.used) return MDLX_SAMPLE_BOUND;
     if (pose_samples.used + need > pose_samples.capacity) {
@@ -1174,10 +1436,13 @@ void MDLX_SetPoseSamplePalette(uint32_t palette) {
 uint32_t MDLX_PoseSampleHits(void) { return pose_samples.hits; }
 
 void MDLX_ReleasePoseSamples(void) {
+    deferred_pose_sample.sample = NULL;
     if (pose_samples.matrices) ri.MemFree(pose_samples.matrices);
     pose_samples.matrices = NULL;
     pose_samples.used = pose_samples.capacity = 0;
     pose_samples.last = NULL;
+    if (trs_cache.nodes) ri.MemFree(trs_cache.nodes);
+    memset(&trs_cache, 0, sizeof(trs_cache));
 }
 
 /* Resolve authored attachment pivots from the same interpolated node pose used
@@ -1280,7 +1545,12 @@ uint32_t MDLX_CollectRenderAttachmentPositionsWithPose(mdxModel_t const *model,
                                       mat4_t const *model_matrix, uint32_t frame,
                                       uint32_t oldframe, mdxAttachmentPosition_t *positions,
                                       uint32_t max_positions, uint64_t pose_generation) {
-    if (!model || !model_matrix || !positions || !max_positions) return 0;
+    if (!model || !model_matrix || !positions || !max_positions || !model->attachments) return 0;
+    if (model->flags_baked) {
+        if (!model->has_render_attachments) return 0;
+        return MDLX_CollectAttachmentPositionsWithPose(model, model_matrix,
+            frame, oldframe, NULL, positions, max_positions, pose_generation);
+    }
     FOR_EACH_LIST(mdxAttachment_t, attachment, model->attachments) {
         if (attachment->path[0]) {
             return MDLX_CollectAttachmentPositionsWithPose(model, model_matrix,

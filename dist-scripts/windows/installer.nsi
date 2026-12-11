@@ -69,6 +69,7 @@ VIAddVersionKey "LegalCopyright" "MIT License"
     RMDir /r "$INSTDIR\.oww-update"
     Delete "$INSTDIR\*.dll"
     Delete "$INSTDIR\${EXE}"
+    Delete "$INSTDIR\recomplauncher.json"
 !macroend
 
 Section

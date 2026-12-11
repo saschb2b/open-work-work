@@ -2,6 +2,7 @@
  * ed_module.c - the parts the Import Manager's and the Sound Editor's windows share (ed_module.h).
  */
 #include "ed_module.h"
+#include "ed_workspace.h"
 
 void Ed_ModLong(stbIniCache_t const *ini, cstring_t key, char *out, size_t size) {
     cstring_t value = ini ? Stb_IniCacheFind(ini, "WorldEditStrings", key) : NULL;
@@ -38,8 +39,7 @@ void Ed_ModSay(cstring_t text, cstring_t detail) {
 }
 
 bool Ed_ModBegin(cstring_t id, cstring_t title, bool *front) {
-    float const y = ED_MENU_H + ED_TOOLBAR_H;
-    struct nk_rect const r = nk_rect(0, y, (float)ed.window.width, (float)ed.window.height - y - ED_STATUS_H);
+    struct nk_rect const r = Ed_WorkspaceCenterRect();
     /* before nk_begin, as the script window's: a window that takes the front inside its own nk_begin is read-only
      * for that frame; a window not made yet is in front when it is made */
     if (*front && nk_window_find(ed.nk, id)) nk_window_set_focus(ed.nk, id);

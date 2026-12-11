@@ -478,16 +478,22 @@ bool FS_CreateDirectoryPath(cstring_t dir) {
     }
     snprintf(path, sizeof(path), "%s", dir);
     for (p = path + 1; *p; p++) {
+#ifdef _WIN32
+        if (*p != '/' && *p != '\\') {
+            continue;
+        }
+        char const sep = *p;
+        *p = '\0';
+        _mkdir(path);
+        *p = sep;
+#else
         if (*p != '/') {
             continue;
         }
         *p = '\0';
-#ifdef _WIN32
-        _mkdir(path);
-#else
         mkdir(path, 0755);
-#endif
         *p = '/';
+#endif
     }
 #ifdef _WIN32
     _mkdir(path);

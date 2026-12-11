@@ -239,6 +239,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Launching UI/model scenes and maps from the command line; `make run` and `make run-map` shortcuts | [docs/rendering-scene-workflow.md](rendering-scene-workflow.md) |
 | Release/debug builds, MSAA, GL/GLES backends, GLSL version (`GLSL=120/140/150`), shader dialect tokens, bone palette, video modes | [docs/build-and-renderer-platforms.md](build-and-renderer-platforms.md) |
 | Flatpak/Steam Deck packaging, portal-selected Warcraft data, XDG writable state, Steam shortcut integration | [docs/flatpak-steam-deck.md](flatpak-steam-deck.md) |
+| macOS (Apple Silicon) build, pinned shared SDL2, LGPL FFmpeg, `.app`/`.dmg`/RecompLauncher `.zip` packaging, OpenGL 3.2 Core | [docs/macos-build.md](macos-build.md) |
 | iPad packaging without Xcode project, Makefile-driven SDL2/GLES3 build, bundle/sign/deploy, Documents data import | [packaging/ipad/README.md](https://github.com/saschb2b/open-work-work/blob/dev/packaging/ipad/README.md) |
 | Android SDK/emulator, GLES3 shader probe, full WC3 APK, MPQ importer and on-device startup tests | [docs/android.md](android.md) |
 | Shared model shader lighting and packed grass uniform contracts | [docs/architecture/model-shader.md](architecture/model-shader.md) |

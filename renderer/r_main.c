@@ -882,6 +882,11 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
 #ifdef BZ_GL_ES3
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#elif defined(__APPLE__) && !TARGET_OS_IPHONE && !TARGET_IPHONE_SIMULATOR
+    /* macOS offers only OpenGL 2.1 legacy or 3.2/4.1 forward-compatible Core (paired with GLSL 150). */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -1069,6 +1074,7 @@ void R_ShutdownRenderer(void) {
     R_ShutdownShadows();
     R_ShutdownParticles();
     R_DrawCinematicFrame(NULL);
+    R_ShutdownDrawBuffers();
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
     R_ShutdownTextureCache();
     R_ResetShaderBinding(true);
@@ -1171,7 +1177,6 @@ void R_RenderView(void) {
 
 void R_DrawBuffer(buffer_t const *buffer, uint32_t num_vertices) {
     R_Call(glBindVertexArray, buffer->vao);
-    R_Call(glBindBuffer, GL_ARRAY_BUFFER, buffer->vbo);
     R_StatsDraw(GL_TRIANGLES, num_vertices, 1);
     R_Call(glDrawArrays, GL_TRIANGLES, 0, num_vertices);
 }

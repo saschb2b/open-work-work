@@ -98,7 +98,8 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
     if (ui_next_frame_number + icon + text > MAX_LAYOUT_OBJECTS) return false;
     if (icon) {
         float const size = row - 2.0f * BZ_WC3_MB_ICON_INSET;
-        uiFrame_t frame = { .flags.type = FT_TEXTURE, .flagsvalue = UIFLAG_TEXTURE_OVERLAY, .parent = list };
+        uiFrame_t frame = { .flags.type = FT_TEXTURE, .parent = list };
+        frame.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
         frame.tex.index = cell->icon[0] ? GI_ImageIndex(&gi, cell->icon)
                                         : UI_LoadTexture("MultiboardDefaultIcon", true);
         UI_SetFrameRect(&frame, x, y + BZ_WC3_MB_ICON_INSET, size, size);
@@ -325,7 +326,8 @@ static uiBackdrop_t MessageBackdrop(void) {
 /* The client edits text locally; the game owns its position, prompt and art. */
 void UI_WriteMessageInputLayout(edict_t *ent) {
     frameDef_t const *style = hud.leaderboard.LeaderboardBackdrop, *font = hud.leaderboard.LeaderboardTitle;
-    uiFrame_t root = { .flags.type = FT_SIMPLEFRAME, .flagsvalue = UIFLAG_EXTEND_WIDESCREEN_X };
+    uiFrame_t root = { .flags.type = FT_SIMPLEFRAME };
+    root.flagsvalue |= UIFLAG_EXTEND_WIDESCREEN_X;
     uiFrame_t panel = { .flags.type = FT_BACKDROP }, frame = { .flags.type = FT_STRING };
     uiBackdrop_t backdrop = MessageBackdrop();
     uiLabel_t label = { .textalignx = FONT_JUSTIFYLEFT, .textaligny = FONT_JUSTIFYMIDDLE };

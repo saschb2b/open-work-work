@@ -198,10 +198,12 @@ $(GAME_LIB): $(WC3_SC2API_BUILD_CONFIG)
 MENU_LIB       := $(LIB_DIR)/libmenu$(LIB_EXT)
 # The map editor (docs/editor.md): its own sources, Nuklear, and the map-file codecs libgame and libmenu also compile.
 # It draws with desktop GL calls GLES lacks (glMapBuffer), so a GL_BACKEND=gles3 build has no editor.
-EDITOR_LIB     := $(LIB_DIR)/libeditor$(LIB_EXT)
-WC3_EDITOR_DIR := $(WC3_DIR)/editor
-EDITOR_SRCS    := $(call CSRC,$(WC3_EDITOR_DIR))
-EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
+EDITOR_LIB      := $(LIB_DIR)/libeditor$(LIB_EXT)
+EDITOR_PLAT_DIR := editor
+EDITOR_PLAT_SRCS := $(call CSRC,$(EDITOR_PLAT_DIR))
+WC3_EDITOR_DIR  := $(WC3_DIR)/editor
+EDITOR_SRCS     := $(EDITOR_PLAT_SRCS) $(call CSRC,$(WC3_EDITOR_DIR))
+EDITOR_DEPS     := $(EDITOR_SRCS) $(wildcard $(EDITOR_PLAT_DIR)/*.h) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
@@ -329,6 +331,10 @@ test-mkdocs-editor-nav:
 .PHONY: test-windows-bundle
 test-windows-bundle:
 	python3 tests/test_windows_bundle.py
+
+.PHONY: test-macos-packaging
+test-macos-packaging:
+	python3 tests/test_macos_packaging.py
 
 # Golden-image render regression test (deterministic MDX renders vs committed
 # references). Requires a display/GL, so it is opt-in and NOT part of `make test`
@@ -488,7 +494,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -498,12 +504,17 @@ TEST_BROWSER_SUITE := # test-browser
 .PHONY: test-windows
 test-windows: test-core test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow
 
+# The suites that build with CI's macOS flags (BUILD=release WERROR=1, Apple Clang) and pass there; the macos job in
+# ci.yml runs this. Add a suite once it is green.
+.PHONY: test-macos
+test-macos: test-core test-update test-mapsite test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow test-macos-packaging
+
 # Lossy 33.6 kbps modem simulation; kept off the default `make test` critical path (the `stress_` suites skip a `*` run).
 .PHONY: test-stress
 test-stress: $(BIN_DIR)/test_server_net$(EXE_EXT) test-assets | $(TEST_JUNIT_DIR)
 	@TEST_JUNIT="$(TEST_JUNIT_DIR)/test-stress.xml" TEST_JUNIT_SUITE="test-stress" $(BIN_DIR)/test_server_net 'stress_net.*'
 
-$(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_openwarcraft3$(EXE_EXT),tests/test_runner.c tests/test_compat.c tests/test_net.c tests/test_net_loop_volume.c tests/test_net_traffic.c tests/test_online_game.c tests/test_online_map.c tests/test_online_packet.c tests/test_rect.c tests/test_tool_common.c $(WC3_TEST_DIR)/test_client_stubs.c $(WC3_TEST_DIR)/test_control_groups.c $(WC3_TEST_DIR)/test_client_canvas.c $(WC3_TEST_DIR)/test_client_canvas_ultrawide.c $(WC3_TEST_DIR)/test_keys.c common/net.c common/msg.c common/online_game.c common/online_map.c common/online_packet.c client/cl_mapxfer.c client/keys.c client/cl_control_groups.c client/cl_parse.c client/cl_configstrings.c client/cl_scrn.c client/cl_minimap.c client/cl_layout.c client/cl_window.c client/cl_canvas.c,-lsheet -lshared -lm -lz $(NET_LIBS),))
+$(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_openwarcraft3$(EXE_EXT),tests/test_runner.c tests/test_compat.c tests/test_net.c tests/test_net_broadcast.c tests/test_net_loop_volume.c tests/test_net_traffic.c tests/test_online_game.c tests/test_online_map.c tests/test_online_packet.c tests/test_rect.c tests/test_tool_common.c $(WC3_TEST_DIR)/test_client_stubs.c $(WC3_TEST_DIR)/test_control_groups.c $(WC3_TEST_DIR)/test_client_canvas.c $(WC3_TEST_DIR)/test_client_canvas_ultrawide.c $(WC3_TEST_DIR)/test_keys.c common/net.c common/msg.c common/online_game.c common/online_map.c common/online_packet.c client/cl_mapxfer.c client/keys.c client/cl_control_groups.c client/cl_parse.c client/cl_configstrings.c client/cl_scrn.c client/cl_minimap.c client/cl_layout.c client/cl_window.c client/cl_canvas.c,-lsheet -lshared -lm -lz $(NET_LIBS),))
 # The updater's pure parts: versions, update.json, SHA-256, the archive readers and a staged release put in place.
 $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/update.h client/cl_http.h client/cl_mapsite.h $(wildcard tests/resources/mapsite/*.html),$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS,$(BIN_DIR)/test_mapsite$(EXE_EXT),tests/test_runner.c tests/test_mapsite.c common/mapsite.c common/update.c client/cl_mapsite.c,-lshared $(LIBS) -lm,))
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c tests/test_update_recomplauncher.c common/update.c common/update_apply.c,-lshared -lm -lz,))
@@ -513,7 +524,7 @@ $(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMP
 # a test must not lean on what a test in another file left behind.
 TEST_EDITOR_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_editor*.c))
 TEST_LAUNCHER_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_launcher*.c))
-$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c tests/test_sys_log.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(TEST_LAUNCHER_SRCS) $(TEST_EDITOR_SRCS) $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c client/cl_editor_bridge.c common/sys_parent.c common/sys_log.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
+$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c tests/test_sys_log.c tests/test_wc3prepare.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(TEST_LAUNCHER_SRCS) $(TEST_EDITOR_SRCS) $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c common/wc3prepare.c client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_pad.c client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c client/cl_editor_bridge.c common/sys_parent.c common/sys_log.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
 $(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c tests/test_sound_mix.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))

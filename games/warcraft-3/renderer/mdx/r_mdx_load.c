@@ -821,40 +821,70 @@ mdxMaterial_t *MDLX_MaterialAt(mdxModel_t const *model, uint32_t id) {
 void MDLX_PrepareInstancing(mdxModel_t *model) {
     uint32_t ofs = 0, index = 0;
     bool ok = model->geosets && !model->lights && !model->ribbons;
+    MDLX_ForgetTrsModel(model);
     /* Billboarded nodes face the camera through each instance's own transform; so do their descendants. */
     model->num_view_nodes = 0;
+    model->num_trs_nodes = 0;
     FOR_LOOP(i, model->num_nodes) {
         mdxNode_t *node = model->node_list[i];
-        node->flags &= ~MDLXNODE_ViewDependent;
+        node->flags &= ~(MDLXNODE_ViewDependent | MDLXNODE_CachedTrs);
         mdxNode_t const *up = node;
         for (uint32_t steps = 0; up && steps < MDX_MAX_NODES; steps++) { /* bounded: a parent cycle ends it */
             if (up->flags & MDLXNODE_Billboarded) { node->flags |= MDLXNODE_ViewDependent; break; }
             up = up->parent_id < MDX_MAX_NODES ? model->nodes[up->parent_id] : NULL;
         }
-        if (node->flags & MDLXNODE_ViewDependent) model->num_view_nodes++;
+        if (node->flags & MDLXNODE_ViewDependent) model->view_node_list[model->num_view_nodes++] = (uint16_t)i;
+        if ((node->translation || node->rotation || node->scale) &&
+            (!node->translation || node->translation->globalSeqId == UINT32_MAX) &&
+            (!node->rotation || node->rotation->globalSeqId == UINT32_MAX) &&
+            (!node->scale || node->scale->globalSeqId == UINT32_MAX)) {
+            node->flags |= MDLXNODE_CachedTrs;
+            model->trs_node_list[model->num_trs_nodes++] = (uint16_t)i;
+        }
     }
     model->view_palette = false;
+    uint32_t total_layers = 0;
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
         geoset->index = index++;
         geoset->palette_ofs = ofs;
         /* MDLX_BindGeosetMatrixPalette binds MIN(count, BZ_BONE_PALETTE_MAX); keep one entry for a
          * geoset without a palette so its skin index 0 still reads an (identity) matrix. */
         ofs += MAX(1u, MIN((uint32_t)MAX(geoset->num_matrixPalette, 0), (uint32_t)BZ_BONE_PALETTE_MAX));
+        mdxMaterial_t const *material = geoset->material ? geoset->material : MDLX_MaterialAt(model, (uint32_t)geoset->materialID);
+        if (material) total_layers += (uint32_t)material->num_layers;
         FOR_LOOP(i, MAX(geoset->num_matrixPalette, 0)) {
             int const id = geoset->matrixPalette[i];
             if (id >= 0 && id < MDX_MAX_NODES && model->nodes[id] && (model->nodes[id]->flags & MDLXNODE_ViewDependent))
                 model->view_palette = true;
         }
     }
+    bool has_alpha = false;
     FOR_EACH_LIST(mdxMaterial_t, material, model->materials) {
         FOR_LOOP(i, material->num_layers) {
             mdxMaterialLayer_t const *layer = &material->layers[i];
+            if (layer->blendMode >= BLEND_MODE_BLEND) has_alpha = true;
             if (layer->transformId != UINT32_MAX || layer->flipbook ||
                 layer->textureId >= (uint32_t)model->num_textures)
                 ok = false;
         }
     }
+    model->has_alpha_material = has_alpha;
+    model->has_render_attachments = false;
+    FOR_EACH_LIST(mdxAttachment_t, attachment, model->attachments) {
+        if (attachment->path[0]) { model->has_render_attachments = true; break; }
+    }
+    model->has_global_events = false;
+    FOR_EACH_LIST(mdxEvent_t, event, model->events) {
+        if (event->globalSeqId != UINT32_MAX) { model->has_global_events = true; break; }
+    }
+    model->has_replaceable_11 = false;
+    if (model->textures) FOR_LOOP(i, model->num_textures) {
+        if (model->textures[i].replaceableID == 11) { model->has_replaceable_11 = true; break; }
+    }
+    model->flags_baked = true;
     model->palette_size = ofs;
+    model->instance_worst_texels = MDX_INSTANCE_MATRIX_TEXELS * (1 + ofs) +
+        MDX_INSTANCE_RECORD_TEXELS * total_layers;
     model->instanced = ok;
 }
 
@@ -892,6 +922,7 @@ mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
         }
         tex->texid = R_RegisterTextureFile(tex->path);
         texture_t const *loaded = R_FindTextureByID(tex->texid);
+        tex->resolved = loaded;
         R_SetTextureWrap(loaded, tex->nWrapping & 0x1, tex->nWrapping & 0x2);
     }
     FOR_EACH_LIST(mdxGeosetAnim_t, geosetAnim, model->geosetAnims) {
@@ -1054,6 +1085,7 @@ void MDLX_Release(mdxModel_t *model) {
     if (!model) return;
     MDLX_ReleaseSprites(model);
     MDLX_ForgetRibbonModel(model); /* drop registry entry and entity-less orphans before their model dies */
+    MDLX_ForgetTrsModel(model);
     SAFE_DELETE(model->ribbon_states, MDLX_ReleaseRibbonStates);
     SAFE_DELETE(model->ribbons, MDLX_ReleaseModelRibbon);
     SAFE_DELETE(model->emitters1, MDLX_ReleaseModelParticleEmitter1);

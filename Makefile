@@ -11,7 +11,11 @@ COMPAT_WORKAROUNDS ?= 1
 MSAA    ?= 0
 GL_BACKEND ?= gl
 WC3_REFORGED_COLORS ?= 1
-GLSL      ?= 140
+ifneq ($(OS),Windows_NT)
+	UNAME_S := $(shell uname -s)
+endif
+# macOS OpenGL 3.2 Core requires GLSL 150; Linux/Windows stay on GLSL 140.
+GLSL      ?= $(if $(filter Darwin,$(UNAME_S)),150,140)
 
 ifeq ($(BUILD),release)
 	CFLAGS += -O2
@@ -115,13 +119,16 @@ ifeq ($(OS),Windows_NT)
         export PATH := $(abspath $(LIB_DIR)):$(PATH)
     endif
 else
-    UNAME_S := $(shell uname -s)
     EXE_EXT :=
     ifeq ($(UNAME_S),Darwin)
 		ifeq ($(GL_BACKEND),gles3)
 			$(error GL_BACKEND=gles3 is currently supported on Linux only)
 		endif
 		ARCH ?= arm64
+		MACOS_MIN ?= 13.0
+		# Optional self-contained dependency prefix (dist-scripts/macos/deps.sh). When set, skip Homebrew so release
+		# builds never link unbundled /opt/homebrew or /usr/local libraries.
+		MACOS_DEPS ?=
 		ifeq ($(ARCH),arm64)
             HOMEBREW_PREFIX := /opt/homebrew
         else
@@ -134,8 +141,15 @@ else
         INSTALL_NAME = -Wl,-install_name,@rpath/$(notdir $@)
         RPATH     := -Wl,-rpath,@executable_path/../lib
         LIB_RPATH := -Wl,-rpath,@loader_path
-		CFLAGS    += -DGL_SILENCE_DEPRECATION -I$(HOMEBREW_PREFIX)/include -arch $(ARCH)
-		LDFLAGS   := -L$(LIB_DIR) -L$(HOMEBREW_PREFIX)/lib -arch $(ARCH)
+		CFLAGS    += -DGL_SILENCE_DEPRECATION -arch $(ARCH) -mmacosx-version-min=$(MACOS_MIN)
+		LDFLAGS   := -L$(LIB_DIR) -arch $(ARCH) -mmacosx-version-min=$(MACOS_MIN)
+		ifneq ($(MACOS_DEPS),)
+			CFLAGS  += -I$(MACOS_DEPS)/include
+			LDFLAGS += -L$(MACOS_DEPS)/lib
+		else
+			CFLAGS  += -I$(HOMEBREW_PREFIX)/include
+			LDFLAGS += -L$(HOMEBREW_PREFIX)/lib
+		endif
 		LIBS      := -lSDL2 -framework AppKit -framework OpenGL
 		NET_LIBS  :=
     else ifeq ($(UNAME_S),Linux)

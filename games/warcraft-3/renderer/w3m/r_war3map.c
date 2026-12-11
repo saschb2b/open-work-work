@@ -37,6 +37,7 @@ static bool w3_terrain_rebuild_pending;
 static uint32_t w3_map_flags; /* war3map.w3i's flags of the drawn map: which shores show waves */
 static int w3_deform_x0, w3_deform_y0, w3_deform_x1, w3_deform_y1;
 static bool w3_deform_bounds_valid;
+bool w3_terrain_offsets_active;
 static bool w3_warn_deform_unavailable, w3_warn_deform_type, w3_warn_deform_pool;
 static float r_w3_camera_grid_height(void const *data, uint32_t x, uint32_t y);
 static void R_W3RebuildCameraHeightMap(void);
@@ -353,6 +354,7 @@ static void R_W3ClearTerrainDeformations(void) {
     w3_deform_last_update = 0;
     w3_terrain_rebuild_pending = false;
     w3_deform_bounds_valid = false;
+    w3_terrain_offsets_active = false;
     memset(w3_deformations, 0, sizeof(w3_deformations));
 }
 
@@ -363,6 +365,7 @@ static void R_W3ResetTerrainDeformations(void) {
     if (w3_terrain_dirty_segments) memset(w3_terrain_dirty_segments, 1, w3_terrain_segment_count);
     w3_deform_last_update = 0;
     w3_deform_bounds_valid = false;
+    w3_terrain_offsets_active = false;
     w3_terrain_rebuild_pending = true;
 }
 
@@ -510,7 +513,11 @@ void R_W3UpdateTerrainDeformations(void) {
         w3_deform_bounds_valid = current_bounds_valid;
         w3_deform_x0 = current_x0; w3_deform_y0 = current_y0;
         w3_deform_x1 = current_x1; w3_deform_y1 = current_y1;
-    } else w3_deform_bounds_valid = false;
+        w3_terrain_offsets_active = true;
+    } else {
+        w3_deform_bounds_valid = false;
+        w3_terrain_offsets_active = false;
+    }
     if (changed) {
         R_InvalidateSplatGeometryCache(); /* Height offsets changed before mesh rebake. */
         w3_terrain_rebuild_pending = true;
@@ -1190,9 +1197,12 @@ void _W3M_DrawWorld(void) {
     FOR_EACH_LIST(maplayer_t, layer, g_groundLayers) {
         if (layer == g_groundLayers) {
             R_Call(glDisable, GL_BLEND);
+            R_Call(glDepthMask, GL_TRUE);
         } else {
+            /* Blended transition layers are coplanar with base layer 0; skip redundant depth writes. */
             R_Call(glEnable, GL_BLEND);
             R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            R_Call(glDepthMask, GL_FALSE);
         }
         R_BindTexture(layer->texture, 0);
         R_ApplyShader(&tr.shader_default);
@@ -1206,6 +1216,7 @@ void _W3M_DrawWorld(void) {
     R_Call(glEnable, GL_BLEND);
     R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     R_DrawBlightLayer();
+    R_Call(glDepthMask, GL_TRUE);
 
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
         R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_CLIFF));
@@ -1219,6 +1230,18 @@ void _W3M_DrawAlphaSurfaces(void) {
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL)
         return;
 
+    /* Cull water segments once; skip both depth and color passes when no water is in view. */
+    mapsegment_t *visible[256];
+    uint32_t nvisible = 0;
+    bool overflow = false;
+    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
+        if (segment->layer_mask && !(segment->layer_mask & (1u << MAPLAYERTYPE_WATER))) continue;
+        if (!Frustum_ContainsAABox(&tr.viewDef.frustum, &segment->bbox)) continue;
+        if (nvisible < 256) visible[nvisible++] = segment;
+        else { overflow = true; break; }
+    }
+    if (!nvisible && !overflow) return;
+
     /* Establish the translucent water plane in depth before drawing alpha
      * unit geosets. That lets fragments above water pass and fragments below
      * water remain occluded, while the following color pass still blends. */
@@ -1228,8 +1251,12 @@ void _W3M_DrawAlphaSurfaces(void) {
     R_Call(glColorMask, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     R_Call(glDisable, GL_BLEND);
     R_SetAlphaKeyState(false);
-    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
-        R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_WATER));
+    if (!overflow) {
+        FOR_LOOP(i, nvisible) R_DrawTerrainSegment(visible[i], (1 << MAPLAYERTYPE_WATER));
+    } else {
+        FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
+            R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_WATER));
+    }
     R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
     R_Call(glEnable, GL_BLEND);
@@ -1238,10 +1265,18 @@ void _W3M_DrawAlphaSurfaces(void) {
     _W3M_SetSceneFog();
 
     texture_t const *water_frame = R_WaterFrame(R_WaterStyle(), tr.viewDef.time);
-    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
-        FOR_EACH_LIST(maplayer_t, layer, segment->layers)
-            if (layer->type == MAPLAYERTYPE_WATER) layer->texture = water_frame;
-        R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_WATER));
+    if (!overflow) {
+        FOR_LOOP(i, nvisible) {
+            FOR_EACH_LIST(maplayer_t, layer, visible[i]->layers)
+                if (layer->type == MAPLAYERTYPE_WATER) layer->texture = water_frame;
+            R_DrawTerrainSegment(visible[i], (1 << MAPLAYERTYPE_WATER));
+        }
+    } else {
+        FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
+            FOR_EACH_LIST(maplayer_t, layer, segment->layers)
+                if (layer->type == MAPLAYERTYPE_WATER) layer->texture = water_frame;
+            R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_WATER));
+        }
     }
     R_Call(glDepthMask, GL_TRUE);
 }

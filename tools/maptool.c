@@ -280,7 +280,7 @@ static int MapTool_Tileset(cstring_t mpq, cstring_t map, bool verbose) {
         { "ground tiles", tiles, nt, W3_TILESET_TILE, w3e->tileset, w3e->grounds, ARRAY_COUNT(w3e->grounds) },
         { "cliff types", cliffs, nc, W3_TILESET_CLIFF, w3e->tileset, w3e->cliffs, ARRAY_COUNT(w3e->cliffs) },
     };
-    bool const own = MapTool_OwnList(&lists[0], verbose) & MapTool_OwnList(&lists[1], verbose);
+    bool const own0 = MapTool_OwnList(&lists[0], verbose), own = MapTool_OwnList(&lists[1], verbose) && own0;
     FOR_EACH_ARRAY(uint32_t, id, w3e->cliffs) {
         uint32_t ground = 0;
         bool listed = false;

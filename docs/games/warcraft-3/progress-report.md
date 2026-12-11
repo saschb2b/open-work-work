@@ -3,7 +3,7 @@
 Open Work Work plays Reign of Chaos and The Frozen Throne from the 1.29.2 Legacy data or the original CDs. It is a
 rewrite, not a decompilation of Blizzard's executable, so anything nobody has measured against the original can
 behave differently. This page lists the differences that are known. Each one was checked against the code on
-10 December 2026.
+11 December 2026.
 
 When you find another difference, open an [issue](https://github.com/saschb2b/open-work-work/issues). Name the
 campaign and mission or the map, your Warcraft III data version and your Open Work Work version.
@@ -15,7 +15,7 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 - Skirmish against computer players, with all four races.
 - Custom maps, including maps saved by the Reforged World Editor, played on 1.29.2 data
   ([Reforged maps](reforged-maps.md)).
-- LAN games between Linux, Windows and the Steam Deck, with map download in the lobby and
+- LAN games between Linux, Windows, macOS and the Steam Deck, with map download in the lobby and
   [rejoin after a crash](../../architecture/network.md#lan-rejoin-protocol-29).
 - Internet games through [Epic Online Services](../../architecture/epic-online-services.md), with the
   [internet game list](../../internet-game-list.md) and map download from the host; no Epic account is needed.

@@ -61,5 +61,6 @@ void Ed_MeleeSync(void) {
 
 void Ed_MeleeStatus(char *out, size_t size) {
     w3iFile_t const *w = ed.doc.w3i;
-    snprintf(out, size, w ? "%s: %s" : "", edm.text[M_STAT], edm.text[w && w->flags & melee_map ? M_YES : M_NO]);
+    if (!w) { if (size) out[0] = '\0'; return; }
+    snprintf(out, size, "%s: %s", edm.text[M_STAT], edm.text[w->flags & melee_map ? M_YES : M_NO]);
 }

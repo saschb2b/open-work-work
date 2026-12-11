@@ -17,6 +17,7 @@
  */
 #include "ed_local.h"
 #include "ed_melee.h"
+#include "ed_workspace.h"
 #include "games/warcraft-3/jass/jass_api.h"
 #include <math.h>
 
@@ -411,8 +412,8 @@ void Ed_ScriptFrame(void) {
     struct nk_context *nk = ed.nk;
     blobFile_t *blob = Ed_ScriptBlob();
     Ed_TrigFrame();
-    float const y = ED_MENU_H + ED_TOOLBAR_H, lab = (float)ed.lay[LAY_LABEL].height;
-    struct nk_rect const r = nk_rect(0, y, (float)ed.window.width, (float)ed.window.height - y - ED_STATUS_H);
+    float const lab = (float)ed.lay[LAY_LABEL].height;
+    struct nk_rect const r = Ed_WorkspaceCenterRect();
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_CLOSABLE | Ed_BarFlags();
     if (!ed_scr.shown || !blob) return;
     if (!ed_scr.loaded) Ed_ScriptLoad(blob);

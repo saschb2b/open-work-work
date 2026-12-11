@@ -1,48 +1,191 @@
 /*
- * ed_gl.c - Nuklear's SDL2 + OpenGL 3 backend (vendor/nuklear/demo/sdl_opengl3) in the window's GL context, after the
- * renderer has drawn the map: the editor's draw lists reach the screen here and nowhere else. The test build puts a
- * stand-in in its place (games/warcraft-3/tests/test_editor.c) that bakes the same font without a GL context and
- * keeps each frame's texts and shapes.
+ * ed_gl.c - modern OpenGL 3.1+ Nuklear device for the editor platform: 32-bit draw indices (NK_UINT_DRAW_INDEX ->
+ * GL_UNSIGNED_INT), anti-aliased UI shapes/lines (NK_ANTI_ALIASING_ON) and dynamically grown CPU-side staging buffers
+ * uploaded with glBufferData so dense overlays and high-DPI rounded panels never hit a 65k vertex cap.
+ * The test build substitutes test_editor_gl.c without a GL context.
  */
 #include "ed_local.h"
 
-/* The GL headers the renderer uses (renderer/r_local.h); the editor is not built for GLES
- * (games/warcraft-3/game.mk). */
 #if defined(__APPLE__)
 #include <OpenGL/gl3.h>
+#define SDL_opengl_h_ /* gl3.h declares OpenGL 3.2 Core; SDL_opengl.h pulls in legacy gl.h and redefines GLAPI */
+#define ED_GLSL_VER "#version 150\n"
 #elif defined(_WIN32)
 #include <epoxy/gl.h>
+#define ED_GLSL_VER "#version 140\n"
 #else
 #define GL_GLEXT_PROTOTYPES 1
 #include <GL/gl.h>
 #include <GL/glext.h>
+#define ED_GLSL_VER "#version 140\n"
 #endif
-#define NO_SDL_GLEXT /* the headers above declare the extensions; SDL's copy would declare them twice */
-#ifndef __APPLE__
-#define NK_SHADER_VERSION "#version 140\n" /* the renderer's GL 3.1 core context (renderer/r_main.c) */
-#endif
-/* Nuklear lays out in editor pixels (ed.window, ed_main.c); the backend maps them onto the whole drawable. */
-#define NK_SDL_WINDOW_SIZE(win, w, h) (*(w) = (int)ed.window.width, *(h) = (int)ed.window.height)
-#define NK_SDL_GL3_IMPLEMENTATION
-#include "vendor/nuklear/demo/sdl_opengl3/nuklear_sdl_gl3.h"
 
-#define ED_GL_VERTICES 65536 // vertices; the most the backend's 16-bit indices reach (ED_MAX_* budgets stay under it)
-#define ED_GL_INDICES (ED_GL_VERTICES * 3) // indices; room for every vertex in three triangles
+#define ED_GL_SEGMENTS 24 // polygon segments for anti-aliased rounded corners and circles
+
+typedef struct {
+    float pos[2], uv[2];
+    nk_byte col[4];
+} edGlVert_t;
+
+static struct {
+    SDL_Window *win;
+    struct nk_context ctx;
+    struct nk_font_atlas atlas;
+    struct nk_draw_null_texture null_tex;
+    struct nk_buffer cmds, vbuf, ebuf;
+    GLuint prog, vs, fs, vao, vbo, ebo, font_tex;
+    GLint u_tex, u_proj;
+    uint64_t last_ms;
+} gl;
+
+static GLuint EdGL_Compile(GLenum stage, cstring_t src) {
+    GLuint const s = glCreateShader(stage);
+    GLint ok = 0;
+    glShaderSource(s, 1, &src, NULL), glCompileShader(s), glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) fprintf(stderr, "editor: GL shader stage 0x%x failed to compile\n", (unsigned)stage);
+    return s;
+}
+
+static void EdGL_CreateDevice(void) {
+    static cstring_t const vert_src =
+        ED_GLSL_VER
+        "uniform mat4 ProjMtx;\n"
+        "in vec2 Position;\n"
+        "in vec2 TexCoord;\n"
+        "in vec4 Color;\n"
+        "out vec2 Frag_UV;\n"
+        "out vec4 Frag_Color;\n"
+        "void main() { Frag_UV = TexCoord; Frag_Color = Color; gl_Position = ProjMtx * vec4(Position, 0.0, 1.0); }\n";
+    static cstring_t const frag_src =
+        ED_GLSL_VER
+        "uniform sampler2D Texture;\n"
+        "in vec2 Frag_UV;\n"
+        "in vec4 Frag_Color;\n"
+        "out vec4 Out_Color;\n"
+        "void main() { Out_Color = Frag_Color * texture(Texture, Frag_UV); }\n";
+    nk_buffer_init_default(&gl.cmds);
+    nk_buffer_init_default(&gl.vbuf);
+    nk_buffer_init_default(&gl.ebuf);
+    gl.prog = glCreateProgram();
+    gl.vs = EdGL_Compile(GL_VERTEX_SHADER, vert_src);
+    gl.fs = EdGL_Compile(GL_FRAGMENT_SHADER, frag_src);
+    glAttachShader(gl.prog, gl.vs), glAttachShader(gl.prog, gl.fs), glLinkProgram(gl.prog);
+    GLint linked = 0;
+    glGetProgramiv(gl.prog, GL_LINK_STATUS, &linked);
+    if (!linked) fprintf(stderr, "editor: GL program failed to link\n");
+    gl.u_tex = glGetUniformLocation(gl.prog, "Texture");
+    gl.u_proj = glGetUniformLocation(gl.prog, "ProjMtx");
+    GLint const a_pos = glGetAttribLocation(gl.prog, "Position");
+    GLint const a_uv = glGetAttribLocation(gl.prog, "TexCoord");
+    GLint const a_col = glGetAttribLocation(gl.prog, "Color");
+    glGenVertexArrays(1, &gl.vao), glGenBuffers(1, &gl.vbo), glGenBuffers(1, &gl.ebo);
+    glBindVertexArray(gl.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, gl.vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl.ebo);
+    GLsizei const stride = (GLsizei)sizeof(edGlVert_t);
+    glEnableVertexAttribArray((GLuint)a_pos);
+    glEnableVertexAttribArray((GLuint)a_uv);
+    glEnableVertexAttribArray((GLuint)a_col);
+    glVertexAttribPointer((GLuint)a_pos, 2, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(edGlVert_t, pos));
+    glVertexAttribPointer((GLuint)a_uv, 2, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(edGlVert_t, uv));
+    glVertexAttribPointer((GLuint)a_col, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void *)offsetof(edGlVert_t, col));
+    glBindVertexArray(0), glBindBuffer(GL_ARRAY_BUFFER, 0), glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+}
 
 struct nk_context *EdGL_Init(struct nk_font_atlas **atlas) {
-    struct nk_context *ctx = nk_sdl_init(SDL_GL_GetCurrentWindow());
-    nk_sdl_font_stash_begin(atlas);
-    return ctx;
+    memset(&gl, 0, sizeof(gl));
+    gl.win = SDL_GL_GetCurrentWindow();
+    gl.last_ms = SDL_GetTicks64();
+    nk_init_default(&gl.ctx, NULL);
+    EdGL_CreateDevice();
+    nk_font_atlas_init_default(&gl.atlas);
+    nk_font_atlas_begin(&gl.atlas);
+    *atlas = &gl.atlas;
+    return &gl.ctx;
 }
 
-void EdGL_FontDone(void) { nk_sdl_font_stash_end(); }
+void EdGL_FontDone(void) {
+    int w = 0, h = 0;
+    void const *img = nk_font_atlas_bake(&gl.atlas, &w, &h, NK_FONT_ATLAS_RGBA32);
+    glGenTextures(1, &gl.font_tex);
+    glBindTexture(GL_TEXTURE_2D, gl.font_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    nk_font_atlas_end(&gl.atlas, nk_handle_id((int)gl.font_tex), &gl.null_tex);
+}
 
-/* Shapes without anti-aliasing: an AA fringe doubles every overlay's vertices, and the editor draws thousands. */
 void EdGL_Render(void) {
-    nk_sdl_render(NK_ANTI_ALIASING_OFF, ED_GL_VERTICES * sizeof(struct nk_sdl_vertex), ED_GL_INDICES * sizeof(nk_draw_index));
+    static struct nk_draw_vertex_layout_element const layout[] = {
+        { NK_VERTEX_POSITION, NK_FORMAT_FLOAT, NK_OFFSETOF(edGlVert_t, pos) },
+        { NK_VERTEX_TEXCOORD, NK_FORMAT_FLOAT, NK_OFFSETOF(edGlVert_t, uv) },
+        { NK_VERTEX_COLOR, NK_FORMAT_R8G8B8A8, NK_OFFSETOF(edGlVert_t, col) },
+        { NK_VERTEX_LAYOUT_END }
+    };
+    uint64_t const now = SDL_GetTicks64();
+    gl.ctx.delta_time_seconds = (float)(now - gl.last_ms) / 1000.0f, gl.last_ms = now;
+    int const w = MAX(1, (int)ed.window.width), h = MAX(1, (int)ed.window.height);
+    int dw = w, dh = h;
+    if (gl.win) SDL_GL_GetDrawableSize(gl.win, &dw, &dh);
+    float const sx = (float)dw / (float)w, sy = (float)dh / (float)h;
+    GLfloat const ortho[16] = {
+        2.0f / (GLfloat)w, 0.0f, 0.0f, 0.0f,
+        0.0f, -2.0f / (GLfloat)h, 0.0f, 0.0f,
+        0.0f, 0.0f, -1.0f, 0.0f,
+        -1.0f, 1.0f, 0.0f, 1.0f,
+    };
+    struct nk_convert_config cfg = {
+        .vertex_layout = layout,
+        .vertex_size = sizeof(edGlVert_t),
+        .vertex_alignment = NK_ALIGNOF(edGlVert_t),
+        .tex_null = gl.null_tex,
+        .circle_segment_count = ED_GL_SEGMENTS,
+        .curve_segment_count = ED_GL_SEGMENTS,
+        .arc_segment_count = ED_GL_SEGMENTS,
+        .global_alpha = 1.0f,
+        .shape_AA = NK_ANTI_ALIASING_ON,
+        .line_AA = NK_ANTI_ALIASING_ON,
+    };
+    nk_buffer_clear(&gl.cmds), nk_buffer_clear(&gl.vbuf), nk_buffer_clear(&gl.ebuf);
+    nk_convert(&gl.ctx, &gl.cmds, &gl.vbuf, &gl.ebuf, &cfg);
+    glViewport(0, 0, dw, dh);
+    glEnable(GL_BLEND), glBlendEquation(GL_FUNC_ADD), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_CULL_FACE), glDisable(GL_DEPTH_TEST), glEnable(GL_SCISSOR_TEST);
+    glActiveTexture(GL_TEXTURE0);
+    glUseProgram(gl.prog);
+    glUniform1i(gl.u_tex, 0);
+    glUniformMatrix4fv(gl.u_proj, 1, GL_FALSE, ortho);
+    glBindVertexArray(gl.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, gl.vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)gl.vbuf.needed, gl.vbuf.memory.ptr, GL_STREAM_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl.ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)gl.ebuf.needed, gl.ebuf.memory.ptr, GL_STREAM_DRAW);
+    struct nk_draw_command const *cmd;
+    nk_draw_index const *off = NULL;
+    nk_draw_foreach(cmd, &gl.ctx, &gl.cmds) {
+        if (!cmd->elem_count) continue;
+        glBindTexture(GL_TEXTURE_2D, (GLuint)cmd->texture.id);
+        glScissor((GLint)(cmd->clip_rect.x * sx), (GLint)((h - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * sy),
+                  (GLint)(cmd->clip_rect.w * sx), (GLint)(cmd->clip_rect.h * sy));
+        glDrawElements(GL_TRIANGLES, (GLsizei)cmd->elem_count, GL_UNSIGNED_INT, off);
+        off += cmd->elem_count;
+    }
+    nk_clear(&gl.ctx);
+    glUseProgram(0), glBindVertexArray(0), glBindBuffer(GL_ARRAY_BUFFER, 0), glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glDisable(GL_SCISSOR_TEST), glDisable(GL_BLEND);
 }
 
-void EdGL_Shutdown(void) { nk_sdl_shutdown(); }
+void EdGL_Shutdown(void) {
+    nk_font_atlas_clear(&gl.atlas);
+    nk_free(&gl.ctx);
+    glDetachShader(gl.prog, gl.vs), glDetachShader(gl.prog, gl.fs);
+    glDeleteShader(gl.vs), glDeleteShader(gl.fs), glDeleteProgram(gl.prog);
+    glDeleteTextures(1, &gl.font_tex);
+    glDeleteBuffers(1, &gl.vbo), glDeleteBuffers(1, &gl.ebo), glDeleteVertexArrays(1, &gl.vao);
+    nk_buffer_free(&gl.cmds), nk_buffer_free(&gl.vbuf), nk_buffer_free(&gl.ebuf);
+    memset(&gl, 0, sizeof(gl));
+}
 
 uint32_t EdGL_Picture(uint32_t id, uint8_t const *rgba, uint32_t width, uint32_t height) {
     GLuint tex = id;
@@ -57,11 +200,6 @@ uint32_t EdGL_Picture(uint32_t id, uint8_t const *rgba, uint32_t width, uint32_t
     return tex;
 }
 
-/* The desktop's UI scale. X11 leaves scaling to each program and names the desktop's choice in the Xft.dpi resource
- * (GNOME and KDE write 192 at 200%, also for X programs under Wayland); SDL2's display DPI is the panel's physical one
- * instead (261 on a 2880x1920 13-inch panel at 200%). libX11 is the one SDL itself loaded, looked up by name so the
- * module links no X library. Wayland and macOS hand a larger drawable and Windows stretches a program that does not
- * declare its DPI: 1 there, and 1 (logged) when X11 names no Xft.dpi. */
 float EdGL_Scale(void) {
     float dpi = 0;
 #if !defined(_WIN32) && !defined(__APPLE__)

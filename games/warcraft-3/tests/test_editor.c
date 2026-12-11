@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "test_editor.h"
+#include "editor/edp_theme.h"
 
 void test_commands_setup(void);
 
@@ -210,10 +211,11 @@ bool TE_Drawn(cstring_t part) {
     return false;
 }
 
-/* Whether a text is drawn in Windows' grey for what cannot be used, rather than black. */
+/* Whether a text is drawn in the active theme's disabled text color. */
 bool TE_Grey(cstring_t text) {
     teText_t const *t = TE_Find(text);
-    return t && t->color.r == 109 && t->color.g == 109 && t->color.b == 109;
+    struct nk_color const g = Edp_Theme()->text_disabled;
+    return t && t->color.r == g.r && t->color.g == g.g && t->color.b == g.b;
 }
 
 void TE_Move(float x, float y) {
