@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 import tempfile
 import unittest
 
@@ -57,6 +58,29 @@ class MacOSPackagingTests(unittest.TestCase):
         self.assertIn("open-work-work-${{ env.VERSION }}-macos-arm64.zip", release)
         self.assertIn("Open-Work-Work-dev-macos-arm64.dmg", ci)
         self.assertIn("open-work-work-dev-macos-arm64.zip", ci)
+
+    def test_otool_parser_skips_universal_binary_headers(self):
+        package = (ROOT / "dist-scripts/macos/package.sh").read_text(encoding="utf-8")
+        self.assertIn("awk '/^[[:space:]]+/ {print $1}'", package)
+        self.assertNotIn("otool -L \"$bin\" | tail -n +2", package)
+        sample = (
+            "build/package/macos/app/Open Work Work.app/Contents/lib/libEOSSDK-Mac-Shipping.dylib (architecture x86_64):\n"
+            "\t@rpath/libEOSSDK-Mac-Shipping.dylib (compatibility version 1.0.0, current version 1.19.2)\n"
+            "\t/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0)\n"
+            "build/package/macos/app/Open Work Work.app/Contents/lib/libEOSSDK-Mac-Shipping.dylib (architecture arm64):\n"
+            "\t@rpath/libEOSSDK-Mac-Shipping.dylib (compatibility version 1.0.0, current version 1.19.2)\n"
+            "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1311.0.0)\n"
+        )
+        out = subprocess.run(
+            ["awk", "/^[[:space:]]+/ {print $1}"],
+            input=sample, text=True, capture_output=True, check=True,
+        ).stdout.splitlines()
+        self.assertEqual(out, [
+            "@rpath/libEOSSDK-Mac-Shipping.dylib",
+            "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+            "@rpath/libEOSSDK-Mac-Shipping.dylib",
+            "/usr/lib/libSystem.B.dylib",
+        ])
 
 
 if __name__ == "__main__":

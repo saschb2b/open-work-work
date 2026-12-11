@@ -102,7 +102,7 @@ elif [[ $(uname -s) == Darwin ]]; then
                     install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$dylib"
                     ;;
             esac
-        done < <(otool -L "$dylib" | tail -n +2 | awk '{print $1}')
+        done < <(otool -L "$dylib" | awk '/^[[:space:]]+/ {print $1}')
         codesign --force --sign - "$dylib"
     done
     # Point the link-time copies in $prefix/lib at @rpath too so `make` embeds @rpath/lib*.dylib in openwarcraft3.
