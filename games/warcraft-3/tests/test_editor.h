@@ -25,13 +25,13 @@
 #define TE_WINDOW_W 1280   // pixels; the stand-in's window, as the launcher tests'
 #define TE_WINDOW_H 720    // pixels
 #define TE_MAX_FRAMES 400  // editor frames before com_frame_limit closes the editor: a stuck step fails
-#define TE_MAX_TEXTS 256   // texts kept from one frame; the Open dialog's frame draws about 60
+#define TE_MAX_TEXTS 1024  // texts kept from one frame; modern dock workspace + outliner + tabs draw more labels
 #define TE_MAX_SQUARES 64  // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
 #define TE_MAX_OUTLINES 32 // square outlines kept from one frame: the Doodad palette's placing preview and a few
 #define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
 #define TE_TYPE_CHUNK 15   // bytes TE_TypeLines types a step: Nuklear keeps NK_INPUT_MAX (16) less its terminator
-#define TE_MAX_IMAGES 128  // images kept from one frame: the toolbars', a palette's and the Trigger Editor's, about 60
+#define TE_MAX_IMAGES 256  // images kept from one frame: the toolbars', a palette's and the Trigger Editor's
 #define TE_MAX_TEXTURES 128 // textures the stand-in renderer loads: the same icons and the tiles, about 60
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture

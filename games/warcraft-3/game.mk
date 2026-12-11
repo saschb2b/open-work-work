@@ -198,10 +198,12 @@ $(GAME_LIB): $(WC3_SC2API_BUILD_CONFIG)
 MENU_LIB       := $(LIB_DIR)/libmenu$(LIB_EXT)
 # The map editor (docs/editor.md): its own sources, Nuklear, and the map-file codecs libgame and libmenu also compile.
 # It draws with desktop GL calls GLES lacks (glMapBuffer), so a GL_BACKEND=gles3 build has no editor.
-EDITOR_LIB     := $(LIB_DIR)/libeditor$(LIB_EXT)
-WC3_EDITOR_DIR := $(WC3_DIR)/editor
-EDITOR_SRCS    := $(call CSRC,$(WC3_EDITOR_DIR))
-EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
+EDITOR_LIB      := $(LIB_DIR)/libeditor$(LIB_EXT)
+EDITOR_PLAT_DIR := editor
+EDITOR_PLAT_SRCS := $(call CSRC,$(EDITOR_PLAT_DIR))
+WC3_EDITOR_DIR  := $(WC3_DIR)/editor
+EDITOR_SRCS     := $(EDITOR_PLAT_SRCS) $(call CSRC,$(WC3_EDITOR_DIR))
+EDITOR_DEPS     := $(EDITOR_SRCS) $(wildcard $(EDITOR_PLAT_DIR)/*.h) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \

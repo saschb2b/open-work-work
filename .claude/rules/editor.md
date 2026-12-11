@@ -1,5 +1,6 @@
 ---
 paths:
+  - "editor/**"
   - "games/warcraft-3/editor/**"
   - "games/warcraft-3/tests/test_editor*"
   - "docs/editor.md"
@@ -14,10 +15,13 @@ them); open only the page of the feature at hand.
 
 ## What the owner decided
 
-- **World Editor 1.29.2, from its own data** (2026-12-03). Windows come from `WorldEditLayout.txt`, texts from
-  `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object Editor fields from the
-  `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`. No geometry and no UI text in C. Nuklear
-  only draws. `World Editor.exe` is not recompiled.
+- **Generalized modern platform in pure C** (2026-12-11, evolving 2026-12-03): the reusable editor platform lives in
+  `editor/` (game-neutral: themes, dockable workspace & presets, command registry & `Ctrl+K` Command Palette,
+  polymorphic undo history, multi-tab documents, Inspector widgets, toasts, responsive modals). Warcraft III domain
+  modules live in `games/warcraft-3/editor/` and register panels/commands on top. World Editor's data
+  (`WorldEditStrings.txt`, `WorldEditData.txt`, `*MetaData.slk`, `TriggerData.txt`, `WorldEditUI`) drives localization,
+  schemas, brushes and icons; modern UI layout is no longer constrained to `WorldEditLayout.txt` fixed-pixel dialogs.
+  `editor/` must never reference Warcraft III types, MPQs or `WESTRING_*` keys ([docs/editor/platform.md](../../docs/editor/platform.md)).
 - **One launcher, one executable** (2026-12-02): the editor is a module the game loads. Since 2026-12-06 releases
   carry it as a preview, behind the launcher's Editor pill (docs/editor.md, decision 4).
 - **The editor saves in place, as World Editor does** (2026-12-06): no refusal and no prompt over an install map.

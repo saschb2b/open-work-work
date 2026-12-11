@@ -10,6 +10,7 @@
  */
 #include "ed_trigger_local.h"
 #include "ed_object.h"
+#include "ed_workspace.h"
 
 #define ED_TUI_TREE 0.28f   // of the window's width: the tree; World Editor's splitter starts near a quarter
 #define ED_TUI_ICON 16.0f   // pixels; World Editor's tree and toolbar icons (WorldEditUI) are 16 by 16
@@ -340,8 +341,7 @@ bool Ed_TrigShortcut(SDL_Event const *e) {
 /* The window between the toolbar and the status bar, where the script window stands for a map without triggers. */
 void Ed_TrigFrame(void) {
     struct nk_context *nk = ed.nk;
-    float const y = ED_MENU_H + ED_TOOLBAR_H;
-    struct nk_rect const r = nk_rect(0, y, (float)ed.window.width, (float)ed.window.height - y - ED_STATUS_H);
+    struct nk_rect const r = Ed_WorkspaceCenterRect();
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_CLOSABLE | NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags();
     if (!Ed_TrigShown()) return;
     if (!tui.art || !edt.icons[TI_TRIGGER]) Ed_TuiArt();
