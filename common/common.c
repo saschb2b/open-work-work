@@ -1549,6 +1549,192 @@ static bool FS_UserMapFiles(cstring_t path, string_t file, string_t part) {
            snprintf(part, MAX_PATHLEN, "%s.part", file) < MAX_PATHLEN;
 }
 
+/* Normalize an optional subfolder relative to Maps (stripping leading "Maps/" and edge slashes); false on traversal or invalid chars. */
+static bool FS_CleanMapsSubdir(cstring_t subdir, string_t out, uint32_t out_size) {
+    PATHSTR tmp;
+    string_t s = tmp;
+    if (!out || !out_size) return false;
+    out[0] = '\0';
+    if (!subdir || !subdir[0]) return true;
+    if (snprintf(tmp, sizeof(tmp), "%s", subdir) >= (int)sizeof(tmp)) return false;
+    for (string_t p = tmp; *p; p++)
+        if (*p == '\\') *p = '/';
+    while (*s == '/') s++;
+    if (!strncasecmp(s, "Maps", 4) && (s[4] == '/' || s[4] == '\0')) {
+        s += 4;
+        while (*s == '/') s++;
+    }
+    size_t len = strlen(s);
+    while (len && s[len - 1] == '/') s[--len] = '\0';
+    if (!len) return true;
+    if (strstr(s, "..")) return false;
+    for (cstring_t p = s; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c < 32 || strchr(":*?\"<>|", c)) return false;
+    }
+    return snprintf(out, out_size, "%s", s) < (int)out_size;
+}
+
+bool FS_UserMapsFolder(cstring_t subdir, string_t out, uint32_t out_size) {
+    PATHSTR clean;
+    if (!fs_home_dir[0] || !out || !out_size || !FS_CleanMapsSubdir(subdir, clean, sizeof(clean))) return false;
+    int const n = clean[0]
+        ? snprintf(out, out_size, "%s/Maps/%s", fs_home_dir, clean)
+        : snprintf(out, out_size, "%s/Maps", fs_home_dir);
+    return n > 0 && n < (int)out_size && FS_CreateDirectoryPath(out);
+}
+
+bool FS_PathToFileURL(cstring_t path, string_t out, uint32_t out_size) {
+    static char const hex[] = "0123456789ABCDEF";
+    if (!path || !path[0] || !out || out_size < 9) return false;
+    uint32_t n = (uint32_t)snprintf(out, out_size, "file://");
+    if (path[0] != '/' && path[0] != '\\') {
+        if (n + 1 >= out_size) return false;
+        out[n++] = '/';
+    }
+    for (size_t i = 0; path[i]; i++) {
+        unsigned char c = (unsigned char)(path[i] == '\\' ? '/' : path[i]);
+        bool const drive = i == 1 && c == ':' && isalpha((unsigned char)path[0]);
+        bool const plain = isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~' || c == '/' || drive;
+        if (plain) {
+            if (n + 1 >= out_size) return false;
+            out[n++] = (char)c;
+        } else {
+            if (n + 3 >= out_size) return false;
+            out[n++] = '%', out[n++] = hex[c >> 4], out[n++] = hex[c & 15];
+        }
+    }
+    out[n] = '\0';
+    return true;
+}
+
+bool FS_IsMapHeader(cstring_t disk_path) {
+    uint32_t magic = 0;
+    FILE *f = disk_path ? fopen(disk_path, "rb") : NULL;
+    if (!f) return false;
+    bool const ok = fread(&magic, 1, sizeof(magic), f) == sizeof(magic);
+    fclose(f);
+    return ok && (magic == (uint32_t)MAKEFOURCC('H', 'M', '3', 'W') || magic == (uint32_t)MAKEFOURCC('M', 'P', 'Q', 0x1a));
+}
+
+/* Streaming byte-for-byte comparison for map deduplication without loading large maps into RAM. */
+static bool FS_FilesEqual(cstring_t a, cstring_t b) {
+    enum { FS_EQ_CHUNK = 16384 };
+    struct stat sa, sb;
+    if (stat(a, &sa) || stat(b, &sb) || !S_ISREG(sa.st_mode) || !S_ISREG(sb.st_mode) || sa.st_size != sb.st_size) return false;
+    FILE *fa = fopen(a, "rb"), *fb = fa ? fopen(b, "rb") : NULL;
+    if (!fa || !fb) {
+        if (fa) fclose(fa);
+        if (fb) fclose(fb);
+        return false;
+    }
+    uint8_t ba[FS_EQ_CHUNK], bb[FS_EQ_CHUNK];
+    bool eq = true;
+    for (size_t na, nb; (na = fread(ba, 1, sizeof(ba), fa)) > 0;) {
+        nb = fread(bb, 1, sizeof(bb), fb);
+        if (na != nb || memcmp(ba, bb, na)) {
+            eq = false;
+            break;
+        }
+    }
+    eq = eq && !ferror(fa) && !ferror(fb) && fread(bb, 1, 1, fb) == 0;
+    fclose(fa), fclose(fb);
+    return eq;
+}
+
+/* Recognize when a dropped disk path already resides inside one of the active game Maps directories. */
+static bool FS_MatchExistingMapPath(cstring_t src_disk_path, string_t out_rel, uint32_t out_size) {
+    PATHSTR norm_src;
+    if (snprintf(norm_src, sizeof(norm_src), "%s", src_disk_path) >= (int)sizeof(norm_src)) return false;
+    for (string_t p = norm_src; *p; p++)
+        if (*p == '\\') *p = '/';
+    FOR_LOOP(i, MAX_GAME_DIRS) {
+        PATHSTR prefix;
+        if (!gameDirs[i][0] || snprintf(prefix, sizeof(prefix), "%s/Maps/", gameDirs[i]) >= (int)sizeof(prefix)) continue;
+        for (string_t p = prefix; *p; p++)
+            if (*p == '\\') *p = '/';
+        size_t const plen = strlen(prefix);
+#ifdef _WIN32
+        bool const match = !strncasecmp(norm_src, prefix, plen);
+#else
+        bool const match = !strncmp(norm_src, prefix, plen);
+#endif
+        if (!match) continue;
+        PATHSTR rel;
+        if (snprintf(rel, sizeof(rel), "Maps\\%s", norm_src + plen) >= (int)sizeof(rel)) continue;
+        for (string_t p = rel; *p; p++)
+            if (*p == '/') *p = '\\';
+        if (FS_UserMapPathValid(rel) && snprintf(out_rel, out_size, "%s", rel) < (int)out_size) return true;
+    }
+    return false;
+}
+
+/* Sanitize a filename to a valid stem + .w3m/.w3x extension accepted by FS_UserMapPathValid. */
+static bool FS_CleanMapBaseName(cstring_t base, string_t stem, uint32_t stem_size, string_t ext, uint32_t ext_size) {
+    cstring_t const dot = base ? strrchr(base, '.') : NULL;
+    if (!dot || (strcasecmp(dot, ".w3m") && strcasecmp(dot, ".w3x"))) return false;
+    if (snprintf(ext, ext_size, "%s", dot) >= (int)ext_size) return false;
+    uint32_t n = 0;
+    for (cstring_t p = base; p < dot && n + 1 < stem_size; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c < 32 || strchr("\\/:*?\"<>|", c)) continue;
+        stem[n++] = (char)c;
+    }
+    while (n && (stem[n - 1] == ' ' || stem[n - 1] == '.')) n--;
+    stem[n] = '\0';
+    if (!n || strstr(stem, "..")) return false;
+    return true;
+}
+
+bool FS_ImportUserMap(cstring_t src_disk_path, cstring_t subdir, string_t out_rel_path, uint32_t out_size) {
+    enum { FS_IMPORT_CHUNK = 16384, FS_IMPORT_MAX_SUFFIX = 99 };
+    struct stat st;
+    PATHSTR clean_sub, stem, rel, disk;
+    char ext[8];
+    if (!src_disk_path || !src_disk_path[0] || !out_rel_path || !out_size) return false;
+    if (!FS_IsMapPath(src_disk_path) || stat(src_disk_path, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0) return false;
+    if (!FS_IsMapHeader(src_disk_path)) return false;
+    if (FS_MatchExistingMapPath(src_disk_path, out_rel_path, out_size)) return true;
+    if (!fs_home_dir[0] || !FS_CleanMapsSubdir(subdir, clean_sub, sizeof(clean_sub))) return false;
+    for (string_t p = clean_sub; *p; p++)
+        if (*p == '/') *p = '\\';
+    if (!FS_CleanMapBaseName(FS_BaseName(src_disk_path), stem, sizeof(stem), ext, sizeof(ext))) return false;
+    bool chosen = false;
+    for (int suffix = 1; suffix <= FS_IMPORT_MAX_SUFFIX; suffix++) {
+        int const n = suffix == 1
+            ? (clean_sub[0] ? snprintf(rel, sizeof(rel), "Maps\\%s\\%s%s", clean_sub, stem, ext)
+                            : snprintf(rel, sizeof(rel), "Maps\\%s%s", stem, ext))
+            : (clean_sub[0] ? snprintf(rel, sizeof(rel), "Maps\\%s\\%s (%d)%s", clean_sub, stem, suffix, ext)
+                            : snprintf(rel, sizeof(rel), "Maps\\%s (%d)%s", stem, suffix, ext));
+        if (n <= 0 || n >= (int)sizeof(rel) || !FS_UserMapPathValid(rel)) return false;
+        PATHSTR part;
+        if (!FS_UserMapFiles(rel, disk, part)) return false;
+        struct stat dst;
+        if (stat(disk, &dst) != 0) {
+            chosen = true;
+            break;
+        }
+        if (FS_FilesEqual(src_disk_path, disk)) return snprintf(out_rel_path, out_size, "%s", rel) < (int)out_size;
+    }
+    if (!chosen) return false;
+    FILE *in = fopen(src_disk_path, "rb"), *out = in ? FS_CreateUserMap(rel) : NULL;
+    if (!in || !out) {
+        if (in) fclose(in);
+        if (out) FS_CloseUserMap(rel, out, false);
+        return false;
+    }
+    uint8_t buf[FS_IMPORT_CHUNK];
+    bool ok = true;
+    for (size_t got; (got = fread(buf, 1, sizeof(buf), in)) > 0;)
+        if (fwrite(buf, 1, got, out) != got) {
+            ok = false;
+            break;
+        }
+    ok = ok && !ferror(in);
+    fclose(in);
+    return FS_CloseUserMap(rel, out, ok) && snprintf(out_rel_path, out_size, "%s", rel) < (int)out_size;
+}
+
 /* <home>/<path> for a user map path, with its folders created: where the editor saves a map (docs/editor.md). */
 bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size) {
     PATHSTR file, part;

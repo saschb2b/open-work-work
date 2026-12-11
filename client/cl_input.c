@@ -2163,6 +2163,8 @@ static bool CL_WindowEvent(SDL_WindowEvent const *event) {
     switch (event->event) {
         case SDL_WINDOWEVENT_FOCUS_GAINED:
             input.focus = true;
+            /* Rescan local maps when returning to a menu so pasted files appear without leaving the screen. */
+            if (CL_MenuActive() && Cmd_Exists("menu_maps_refresh")) Cbuf_AddText("menu_maps_refresh\n");
             break;
         case SDL_WINDOWEVENT_FOCUS_LOST:
             /* SDL may not deliver key-up events for held keys after focus is
@@ -2467,6 +2469,12 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                         CL_InputKeyEvent(wheelkey, CL_BindMods(SDL_GetModState()), true, event.wheel.timestamp);
                         CL_InputKeyEvent(wheelkey, CL_BindMods(SDL_GetModState()), false, event.wheel.timestamp);
                     }
+                }
+                break;
+            case SDL_DROPFILE:
+                if (event.drop.file) {
+                    if (CL_MenuActive()) CL_ImportDroppedMap(event.drop.file);
+                    SDL_free(event.drop.file);
                 }
                 break;
             case SDL_WINDOWEVENT:
@@ -2835,6 +2843,7 @@ void CL_InitInput(void) {
      * otherwise races real pointer input on hybrid laptops and browsers. */
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     fprintf(stderr, "Input initialization.\n");
     Cvar_Get("cl_gamepad", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_nintendo", "0", CVAR_ARCHIVE);
@@ -3740,6 +3749,79 @@ TEST(client_input, menu_sdl_input_is_exclusive_with_world_presentation) {
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
     Key_SetBinding(K_MOUSE1, 0, click_bind); Key_SetBinding(K_F12, 0, key_bind); mouse = old_mouse;
     memcpy(&cl, old, sizeof(cl)); MemFree(old); cls = old_cls; menu = old_menu; re = old_re; input = old_input;
+}
+
+static uint32_t test_maps_refresh_calls;
+static PATHSTR test_map_imported_arg;
+static SDL_Event test_drop_events[2];
+static int test_drop_cursor, test_drop_count;
+static void CL_TestMapsRefresh_f(void) { test_maps_refresh_calls++; }
+static void CL_TestMapImported_f(void) { snprintf(test_map_imported_arg, sizeof(test_map_imported_arg), "%s", Cmd_Argv(1)); }
+static int CL_TestPollDropEvents(SDL_Event *event) {
+    if (test_drop_cursor >= test_drop_count) return 0;
+    *event = test_drop_events[test_drop_cursor++];
+    return 1;
+}
+
+TEST(client_input, focus_gained_refreshes_maps_and_dropfile_imports_only_in_menu) {
+    struct client_state *old = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    refExport_t old_re = re;
+    __typeof__(input) old_input = input;
+    char old_home[MAX_PATHLEN], home[MAX_PATHLEN], src_dir[MAX_PATHLEN], src_file[MAX_PATHLEN + 32], dst_file[MAX_PATHLEN + 32];
+    bool const had_refresh = Cmd_Exists("menu_maps_refresh"), had_import = Cmd_Exists("menu_map_imported");
+
+    memcpy(old, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    input = (__typeof__(input)){0};
+    cls.key_dest = key_menu;
+    re.GetWindowSize = CL_TestWindowSize;
+    snprintf(old_home, sizeof(old_home), "%s", FS_HomePath());
+    snprintf(home, sizeof(home), "%s", Test_TempPath("cl-drop-home"));
+    snprintf(src_dir, sizeof(src_dir), "%s", Test_TempPath("cl-drop-src"));
+    FS_SetHomeDirectory(src_dir);
+    FS_SetHomeDirectory(home);
+    snprintf(src_file, sizeof(src_file), "%s/Dropped.w3x", src_dir);
+    {
+        FILE *f = fopen(src_file, "wb");
+        T_NOT_NULL(f);
+        if (f) {
+            T_EQ(fwrite("HM3Wdrop-test", 1, 13, f), 13);
+            fclose(f);
+        }
+    }
+    if (!had_refresh) Cmd_AddCommand("menu_maps_refresh", CL_TestMapsRefresh_f);
+    if (!had_import) Cmd_AddCommand("menu_map_imported", CL_TestMapImported_f);
+    test_maps_refresh_calls = 0;
+    test_map_imported_arg[0] = '\0';
+
+    /* Active gameplay ignores both focus-refresh and dropped map files. */
+    cls.state = ca_active;
+    cl.playerstate.client_ui_state = CLIENT_UI_GAME;
+    test_drop_events[0] = (SDL_Event){ .window = { .type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_FOCUS_GAINED } };
+    test_drop_events[1] = (SDL_Event){ .drop = { .type = SDL_DROPFILE, .file = SDL_strdup(src_file) } };
+    test_drop_cursor = 0; test_drop_count = 2;
+    CL_InputEvents(CL_TestPollDropEvents);
+    Cbuf_Execute();
+    T_EQ(test_maps_refresh_calls, 0u);
+    T_STREQ(test_map_imported_arg, "");
+
+    /* Menu state triggers focus-refresh and imports dropped maps. */
+    cls.state = ca_disconnected;
+    test_drop_events[0] = (SDL_Event){ .window = { .type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_FOCUS_GAINED } };
+    test_drop_events[1] = (SDL_Event){ .drop = { .type = SDL_DROPFILE, .file = SDL_strdup(src_file) } };
+    test_drop_cursor = 0; test_drop_count = 2;
+    CL_InputEvents(CL_TestPollDropEvents);
+    Cbuf_Execute();
+    if (!had_refresh) T_EQ(test_maps_refresh_calls, 1u);
+    if (!had_import) T_STREQ(test_map_imported_arg, "Maps\\Dropped.w3x");
+
+    snprintf(dst_file, sizeof(dst_file), "%s/Maps/Dropped.w3x", home);
+    remove(dst_file);
+    remove(src_file);
+    if (!had_refresh) Cmd_RemoveCommand("menu_maps_refresh");
+    if (!had_import) Cmd_RemoveCommand("menu_map_imported");
+    FS_SetHomeDirectory(old_home);
+    memcpy(&cl, old, sizeof(cl)); MemFree(old); cls = old_cls; re = old_re; input = old_input;
 }
 
 TEST(client_input, gamepad_dpad_moves_pointer_through_start_menu_controls) {

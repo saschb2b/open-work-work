@@ -43,6 +43,7 @@ static void M_ShowSinglePlayerSkirmishMenu(void);
 static void M_ShowOnlineBrowserMenu(void);
 static void M_ShowMapBrowser(void);
 static void UI_MenuMapSiteSelect_f(void);
+static void UI_MenuMapImported_f(void);
 static void UI_MenuMapSiteSort_f(void);
 static void UI_MenuMapSitePlayers_f(void);
 
@@ -159,6 +160,9 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_save_delete", SinglePlayerMenu_DeleteSelectedSave },
     { "menu_single_player_skirmish", M_ShowSinglePlayerSkirmishMenu },
     { "menu_lan_refresh", LAN_RefreshMaps },
+    { "menu_maps_refresh", LAN_RefreshLocalMaps },
+    { "menu_open_maps_folder", LAN_OpenMapsFolder },
+    { "menu_map_imported", UI_MenuMapImported_f },
     { "menu_lan_open", LAN_OpenSelectedFolder },
     { "menu_lan_activate", LAN_ActivateSelectedMap },
     { "menu_lan_start", LAN_StartSelectedMap },
@@ -762,6 +766,12 @@ static void UI_MenuCampaignNightElf_f(void) {
 }
 static void UI_MenuCampaignNightElfSelect(void) { SinglePlayerMenu_LaunchCampaign("NightElf"); }
 static void UI_MenuCampaignTutorial_f(void) { SinglePlayerMenu_LaunchCampaign("tutorial"); }
+
+static void UI_MenuMapImported_f(void) {
+    if (mi.Cmd_Argc() < 2 || !*mi.Cmd_Argv(1)) return;
+    LAN_PickMap(mi.Cmd_Argv(1));
+    LAN_RefreshLocalMaps();
+}
 
 /* A quoted map path is one console argument, including spaces and archive separators. */
 static void UI_MenuSetupMap_f(void) {

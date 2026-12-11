@@ -60,6 +60,7 @@ typedef struct {
     MapListBox_t list_box;
     frameDef_t *settings_label;
     frameDef_t *browse_button; /* Online Maps (screens/map_browser.c), below Game Settings */
+    frameDef_t *folder_button; /* Maps Folder (screens/lan_join.c), below Online Maps */
     bool skirmish; /* single-player custom game: map list on top, slots below */
     bool ready;
     PATHSTR map_path;
@@ -939,7 +940,9 @@ static void GameSetup_EnsureSkirmishFrames(void) {
         }
     }
     if (!setup.browse_button && (setup.browse_button = MapBrowser_OpenButton(setup.root)))
-        UI_SetPoint(setup.browse_button, FRAMEPOINT_TOPLEFT, setup.root, FRAMEPOINT_TOPLEFT, 0.015f, -0.115f);
+        UI_SetPoint(setup.browse_button, FRAMEPOINT_TOPLEFT, setup.root, FRAMEPOINT_TOPLEFT, 0.015f, -0.078f);
+    if (!setup.folder_button && (setup.folder_button = LAN_MapsFolderButton(setup.root)))
+        UI_SetPoint(setup.folder_button, FRAMEPOINT_TOPLEFT, setup.root, FRAMEPOINT_TOPLEFT, 0.015f, -0.115f);
     if (!setup.settings_label) {
         setup.settings_label = UI_Spawn(FT_TEXT, setup.root);
         if (setup.settings_label) {
@@ -994,12 +997,15 @@ static void GameSetup_ApplyLayout(void) {
     UI_SetHidden(setup.list_box.MapListBox, !skirmish);
     UI_SetHidden(setup.settings_label, !skirmish);
     UI_SetHidden(setup.browse_button, !skirmish);
+    UI_SetHidden(setup.folder_button, !skirmish);
     UI_SetHidden(setup.frames.ChatTextArea, skirmish);
     UI_SetHidden(setup.frames.ChatEditBox, skirmish);
     UI_SetHidden(setup.frames.ChatScrollBar, skirmish);
     UI_SetHidden(setup.frames.GameNameLabel, skirmish);
     UI_SetHidden(setup.frames.GameNameValue, skirmish);
 }
+
+bool GameSetup_IsSkirmish(void) { return setup.ready && setup.skirmish; }
 
 /* The map list selection moved: reload the map, its slots and its info. */
 void GameSetup_MapSelectionChanged(void) {

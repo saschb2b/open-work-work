@@ -710,6 +710,43 @@ static void CL_RebuildMenu(cstring_t target) {
     CL_MenuCommand(CL_RebuildMenuTarget(target));
 }
 
+/* Open the writable user Maps folder (or an optional relative subfolder) in the OS file manager. */
+static void CL_OpenMapsFolder_f(void) {
+    PATHSTR dir;
+    cstring_t const sub = Cmd_Argc() > 1 ? Cmd_ArgsFrom(1) : "";
+    if (!FS_UserMapsFolder(sub, dir, sizeof(dir))) {
+        fprintf(stderr, "open_maps_folder: cannot resolve user Maps folder%s%s\n", sub[0] ? " for " : "", sub);
+        return;
+    }
+    CON_printf("Maps folder: %s", dir);
+    fprintf(stderr, "open_maps_folder: %s\n", dir);
+    Sys_OpenFolder(dir);
+}
+
+/* Import a dropped or external map into the user Maps folder and notify the active menu. */
+bool CL_ImportDroppedMap(cstring_t disk_path) {
+    PATHSTR rel;
+    if (!FS_ImportUserMap(disk_path, "", rel, sizeof(rel))) {
+        fprintf(stderr, "import_map: skipped %s (not a valid map)\n", disk_path ? disk_path : "");
+        return false;
+    }
+    fprintf(stderr, "import_map: %s -> %s\n", disk_path, rel);
+    CON_printf("Imported map: %s", rel);
+    if (CL_MenuActive() && Cmd_Exists("menu_map_imported")) {
+        char cmd[MAX_PATHLEN + 32];
+        if (snprintf(cmd, sizeof(cmd), "menu_map_imported \"%s\"\n", rel) < (int)sizeof(cmd)) Cbuf_AddText(cmd);
+    }
+    return true;
+}
+
+static void CL_ImportMap_f(void) {
+    if (Cmd_Argc() < 2) {
+        fprintf(stderr, "usage: import_map <path-to-map>\n");
+        return;
+    }
+    CL_ImportDroppedMap(Cmd_ArgsFrom(1));
+}
+
 static void CL_MenuRestart_f(void) {
     if (cls.state != ca_disconnected) {
         return;
@@ -1502,6 +1539,8 @@ void CL_Init(void) {
     Cmd_AddCommand("continue_loading", CL_ContinueLoading_f);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     Cmd_AddCommand("menu_restart", CL_MenuRestart_f);
+    Cmd_AddCommand("open_maps_folder", CL_OpenMapsFolder_f);
+    Cmd_AddCommand("import_map", CL_ImportMap_f);
 
     CON_Init();
     Cvar_Get("ui_skip_transitions", "0", CVAR_ARCHIVE);

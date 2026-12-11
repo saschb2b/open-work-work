@@ -206,6 +206,7 @@ BOMStatus PF_TextRemoveBom(string_t buffer);
 void Com_Quit(void);
 void Sys_Quit(void);
 void Sys_OpenURL(cstring_t url);
+bool Sys_OpenFolder(cstring_t path);
 #ifdef __EMSCRIPTEN__
 void Sys_UpdateLoadingPresentation(bool active, float progress, bool loading_screen_submitted);
 #else
@@ -259,6 +260,14 @@ uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
+/* Resolve and create <home>/Maps (or <home>/Maps/<subdir>) on disk for opening in the OS file manager. */
+bool FS_UserMapsFolder(cstring_t subdir, string_t out, uint32_t out_size);
+/* Percent-encoded file:// URI for a local filesystem path (for SDL_OpenURL on POSIX/macOS). */
+bool FS_PathToFileURL(cstring_t path, string_t out, uint32_t out_size);
+/* True when the file on disk begins with an HM3W map header or raw MPQ archive header. */
+bool FS_IsMapHeader(cstring_t disk_path);
+/* Validate and copy an external map file into <home>/Maps[/<subdir>], deduplicating identical files; returns its Maps\... path. */
+bool FS_ImportUserMap(cstring_t src_disk_path, cstring_t subdir, string_t out_rel_path, uint32_t out_size);
 /* <home>/<path> for a path FS_UserMapPathValid accepts, its folders created (the editor's Save As). */
 bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size);
 /* A received map is written to <home>/<path>.part as it arrives and renamed into place only once complete, so a

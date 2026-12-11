@@ -78,6 +78,9 @@ void LAN_ShowCreate(void);
 void LAN_ShowSinglePlayerCreate(void);
 void LAN_ShowBrowser(void);
 void LAN_RefreshMaps(void);
+void LAN_RefreshLocalMaps(void);
+void LAN_OpenMapsFolder(void);
+frameDef_t *LAN_MapsFolderButton(frameDef_t *parent);
 void LAN_SelectMapIndex(uint32_t index);
 void LAN_OpenSelectedFolder(void);
 void LAN_ActivateSelectedMap(void);
@@ -103,6 +106,7 @@ void MapBrowser_Get(void);
 frameDef_t *MapBrowser_OpenButton(frameDef_t *parent);
 
 bool GameSetup_StartGame(void);
+bool GameSetup_IsSkirmish(void);
 void GameSetup_MapSelectionChanged(void);
 void GameSetup_LoadMap(cstring_t map_path);
 void GameSetup_UpdateLobbySetup(lobbyState_t const *state);

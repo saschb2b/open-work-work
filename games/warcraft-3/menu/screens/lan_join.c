@@ -55,6 +55,7 @@ typedef struct lan_join_state_s {
     PATHSTR preview;
     PATHSTR pick;               /* a map to open the next list at (the map browser's Use Map), then cleared */
     frameDef_t *browse_button;  /* Online Maps, above the LAN create list */
+    frameDef_t *folder_button;  /* Maps Folder, below the LAN create list */
     bool ready;
     frameDef_t *root;
     frameDef_t *join_button;
@@ -468,16 +469,19 @@ static void LAN_LoadMapsWithExtension(cstring_t extension) {
     }
 }
 
-static void LAN_LoadMaps(void) {
+static void LAN_LoadMapsSelecting(cstring_t keep) {
     memset(&lan.all_maps, 0, sizeof(lan.all_maps));
     lan.preview_map[0] = '\0'; /* a map may have changed on disk */
     LAN_LoadMapsWithExtension(".w3m");
     LAN_LoadMapsWithExtension(".w3x");
     if (lan.pick[0]) LAN_ParentDir(lan.pick, lan.dir, sizeof(lan.dir));
-    LAN_BuildMapView(lan.pick[0] ? lan.pick : lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL);
+    cstring_t const target = lan.pick[0] ? lan.pick : keep && keep[0] ? keep : lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL;
+    LAN_BuildMapView(target);
     if (lan.pick[0]) lan.pick[0] = '\0', LAN_RememberSelection();
     mi.Printf("LAN_LoadMaps: %d maps\n", (int)lan.all_maps.count);
 }
+
+static void LAN_LoadMaps(void) { LAN_LoadMapsSelecting(NULL); }
 
 static void LAN_SetTextIfPresent(frameDef_t *frame, cstring_t format, ...) {
     va_list argptr;
@@ -885,8 +889,12 @@ static bool LAN_BuildCreateFrames(void) {
                            &lan.maps,
                            LAN_VISIBLE_MAPS);
     LAN_BindMapInfoPane(lan.create_frames.MapInfoPaneContainer, &lan.create_map_info_pane);
+    if (!UI_FindChildFrame(lan.create_frames.GameSettingsPanel, "MapBrowserOpenButton")) lan.browse_button = NULL;
     if (!lan.browse_button && (lan.browse_button = MapBrowser_OpenButton(lan.create_frames.GameSettingsPanel)))
         UI_SetPoint(lan.browse_button, FRAMEPOINT_BOTTOMRIGHT, lan.create_frames.MapListContainer, FRAMEPOINT_TOPRIGHT, 0.0f, 0.003f);
+    if (!UI_FindChildFrame(lan.create_frames.GameSettingsPanel, "MapsFolderButton")) lan.folder_button = NULL;
+    if (!lan.folder_button && (lan.folder_button = LAN_MapsFolderButton(lan.create_frames.GameSettingsPanel)))
+        UI_SetPoint(lan.folder_button, FRAMEPOINT_TOPRIGHT, lan.create_frames.MapListContainer, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.006f);
 
     UI_SetHidden(lan.create_frames.MapInfoPanel, false);
     UI_SetHidden(lan.create_frames.AdvancedOptionsPanel, true);
@@ -1201,6 +1209,51 @@ void LAN_RefreshMaps(void) {
         LAN_LoadMaps();
     }
     LAN_UpdateControls();
+}
+
+/* Rescan local maps without disturbing LAN server queries, keeping the browsed folder and selection. */
+void LAN_RefreshLocalMaps(void) {
+    uiScreen_t const *screen = UI_GetCurrentScreen();
+    bool const skirmish = screen == &gameSetupScreen && GameSetup_IsSkirmish();
+    bool const create = screen == &lanJoinScreen && lan.ready && lan.mode != LAN_MODE_BROWSER;
+    PATHSTR keep = "";
+    if (!skirmish && !create) return;
+    if (lan.maps.selected < lan.maps.count) snprintf(keep, sizeof(keep), "%s", lan.maps.items[lan.maps.selected].path);
+    LAN_LoadMapsSelecting(keep);
+    if (create) LAN_UpdateControls();
+    if (skirmish) GameSetup_MapSelectionChanged();
+}
+
+/* Open the writable user Maps folder (following the active map list's subfolder when browsing one). */
+void LAN_OpenMapsFolder(void) {
+    uiScreen_t const *screen = UI_GetCurrentScreen();
+    bool const on_list = (screen == &gameSetupScreen && GameSetup_IsSkirmish()) ||
+                         (screen == &lanJoinScreen && lan.ready && lan.mode != LAN_MODE_BROWSER);
+    char cmd[MAX_PATHLEN + 32];
+    if (on_list && lan.dir[0] && snprintf(cmd, sizeof(cmd), "open_maps_folder \"%s\"\n", lan.dir) < (int)sizeof(cmd))
+        mi.Cmd_ExecuteText(cmd);
+    else mi.Cmd_ExecuteText("open_maps_folder\n");
+}
+
+/* A Warcraft III glue button that opens the user Maps folder in the system file manager. */
+frameDef_t *LAN_MapsFolderButton(frameDef_t *parent) {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+    (void)parent;
+    return NULL;
+#else
+    frameDef_t const *button_template = UI_FindFrame("StandardButtonTemplate");
+    frameDef_t const *text_template = UI_FindFrame("StandardButtonTextTemplate");
+    frameDef_t *button = button_template ? UI_CloneFrameTree(button_template, parent) : NULL;
+    frameDef_t *text = button && text_template ? UI_CloneFrameTree(text_template, button) : NULL;
+    if (!text) return mi.Printf("LAN: no StandardButtonTemplate for the Maps Folder button\n"), button;
+    snprintf(button->Name, sizeof(button->Name), "MapsFolderButton");
+    snprintf(text->Name, sizeof(text->Name), "MapsFolderButtonText");
+    button->Text = text->Name;
+    UI_SetSize(button, 0.14f, 0.031f);
+    UI_SetText(text, "Maps Folder");
+    UI_SetOnClick(button, "menu_open_maps_folder");
+    return button;
+#endif
 }
 
 uiScreen_t lanJoinScreen = {
