@@ -42,5 +42,10 @@ bool Ed_TrigTyping(void);
 void Ed_TrigFrame(void);
 void Ed_TrigDialog(void);
 bool Ed_TrigShortcut(SDL_Event const *e);
+/* Programmatic trigger access for ed_ai_obj.c (keeps ed_trigger_local.h private). */
+bool Ed_TrigEnsure(void);
+void Ed_TrigDump(void (*emit)(cstring_t line));
+int32_t Ed_TrigAddNamed(cstring_t name, uint32_t cat_idx, bool custom);
+bool Ed_TrigSetCustomCode(uint32_t trig_idx, cstring_t code);
 
 #endif

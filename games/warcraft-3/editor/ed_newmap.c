@@ -260,6 +260,22 @@ void Ed_NewMapStart(void) {
     else Ed_Fail(S_ERROR_SYSTEM, "[TileSets]", "the tables give the default tileset no ground tiles");
 }
 
+/* Programmatic new map creation (ed_ai_terrain.c's ed_newmap): validates bounds and tileset, then runs Ed_NewMapOK. */
+bool Ed_NewMapCreate(uint32_t w, uint32_t h, uint8_t tileset, uint32_t layer, w3Water_t water) {
+    edWork_t list;
+    if (!ednm.min || w < ednm.min || w > ednm.max || h < ednm.min || h > ednm.max || w % ednm.min || h % ednm.min)
+        return false;
+    uint32_t row = ed.num_tilesets;
+    FOR_LOOP(i, ed.num_tilesets) if (ed.tilesets[i].id == tileset) row = i;
+    if (row >= ed.num_tilesets || layer > ED_MAX_LAYER || water >= W3_WATER_COUNT) return false;
+    Ed_Standard(tileset, &list);
+    if (!list.num_grounds) return false;
+    ed_nm.w = w, ed_nm.h = h, ed_nm.set = row, ed_nm.tile = 0, ed_nm.layer = layer, ed_nm.water = water;
+    ed_nm.random = false;
+    Ed_NewMapOK(&list);
+    return ed.doc.open;
+}
+
 void Ed_NewMapFrame(void) {
     struct nk_context *nk = ed.nk;
     edRect_t const *d = &ednm.parts[NM_DLG];

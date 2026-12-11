@@ -38,6 +38,7 @@ void Ed_CmdCloseModule(void);
 void Ed_CmdScriptsToggle(void);
 bool Ed_ScriptEscape(void);
 void Ed_CmdValidate(void);
+uint32_t Ed_ScriptValidate(uint32_t *line, char *msg, size_t msgsz);
 bool Ed_ScriptReady(bool test);
 void Ed_ScriptApply(edScriptCmd_t const *cmd, bool forward);
 void Ed_ScriptFree(edScriptCmd_t *cmd);

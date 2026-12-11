@@ -320,6 +320,15 @@ bool Ed_ScriptReady(bool test) {
     return false;
 }
 
+/* Validate war3map.j without opening ScriptErrorDialog (ed_ai_obj.c's ed_validate); returns error count and first error. */
+uint32_t Ed_ScriptValidate(uint32_t *line, char *msg, size_t msgsz) {
+    if (!Ed_HasScript()) return 0;
+    uint32_t const n = Ed_ScriptCheck();
+    if (n && line) *line = ed_scr.errors[0].line;
+    if (n && msg && msgsz) snprintf(msg, msgsz, "%s", ed_scr.messages[ed_scr.errors[0].code]);
+    return n;
+}
+
 /* Module > Trigger Editor. A map without a script (New Map makes none, w3_newmap.c) gets an empty war3map.j to type or
  * paste one into: as long as it stays empty the map is unchanged, and a save without other changes writes the archive
  * as read, without it. */

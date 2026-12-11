@@ -111,9 +111,11 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .FS_FindFiles = CL_EditorFindFiles,
         .PlaySound = S_PlaySoundFile,
         .StopSounds = S_StopAllSounds,
+        .Reply = CL_EditorBridgeReply,
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();
+    CL_EditorBridgeInit();
     CL_InitRenderer(VID_WINDOWED); /* a desktop program's window, not the game's borderless one */
     re.SetWindowState(WINDOW_MAXIMIZED); /* it comes up at the game's window size: a desktop tool fills the screen */
     SDL_StartTextInput(); /* the editor's fields read typed text (SDL_TEXTINPUT), which SDL sends only while on */
@@ -138,6 +140,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         /* The buffer runs once a frame, so a script's wait holds it to the next frame: a command file that came runs
          * itself (it used to run a second time here, and its first wait went by in the same frame). Then what the
          * commands queued (cl_editor_input.c), so this frame draws it and the line after the input's wait sees it. */
+        CL_EditorBridgePoll();
         if (!Com_RunCommandFile()) Cbuf_Execute();
         CL_EditorInputFrame(ed.Event);
         uint32_t const now = SDL_GetTicks();
@@ -145,6 +148,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         open = ed.Frame(now - last);
         if (CL_ScreenshotReady()) re.Screenshot();
         re.EndFrame();
+        CL_EditorBridgeFrame();
         last = now;
         int const limit = Cvar_Integer("com_frame_limit", 0);
         if (limit > 0 && ++frames >= (uint32_t)limit) open = false;
@@ -154,6 +158,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         if (open && spent < EDITOR_FRAME_MS) SDL_Delay(EDITOR_FRAME_MS - spent);
     }
     Cbuf_Execute(); /* what the last frame queued, such as the folder a save on Exit went to (the user's config) */
+    CL_EditorBridgeShutdown();
     ed.Shutdown();
     S_Shutdown();
     return 0;
