@@ -134,9 +134,11 @@ controller, so Game Mode needs no keyboard.
 Active frames sleep only the remaining budget after rendering so vsynced windows run at native 60 frames a second
 instead of halving to 30; while another window has the focus (the game it started) the launcher draws 10 frames a
 second (`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game. To keep startup fast, game
-controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, unused
-in-game shaders compile lazily on first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at their
-estimated power-of-two size (`renderer/r_font.c`).
+controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, the
+automatic update check (`CL_UpdateStartPending`) starts on the next frame after controller and audio setup finish (so
+WinHTTP/TLS DLL loads never contend with startup on the Windows loader lock), unused in-game shaders compile lazily on
+first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at their estimated power-of-two size
+(`renderer/r_font.c`).
 
 ## The chooser
 

@@ -58,6 +58,8 @@ typedef struct {
     char why_not[96];          /* why this copy cannot update itself; empty when it can */
     char feed[MAX_PATHLEN];    /* OWW_UPDATE_FEED */
     bool release;              /* BZ_VERSION is a release's X.Y.Z */
+    bool auto_pending;         /* launcher deferred the start-up check until after frame 1 and post-init */
+    bool install_checked;      /* CL_UpdateCheckInstall ran (on the worker thread, off the main thread) */
 } clUpdate_t;
 
 /* The command line and the install's root, kept for a start again, and whether the player asked for one. The root
@@ -113,32 +115,50 @@ static void CL_UpdateAppImage(string_t out, size_t size) {
     SDL_free(base);
 }
 
-/* Whether this copy may replace its own files; why_not says why not. */
+/* Whether this copy may replace its own files; why_not says why not. Runs on the worker thread so directory
+ * creation and writability probes never stall the launcher's main thread on Windows AV/disk hooks. */
 static void CL_UpdateCheckInstall(void) {
-    PATHSTR dir;
-    struct stat st;
+    PATHSTR dir, root = "";
+    char why[sizeof(upd.why_not)] = "";
     string_t slash;
-    upd.why_not[0] = '\0';
-    if (UPD_LauncherManaged()) strlcpy(upd.why_not, "RecompLauncher updates it", sizeof(upd.why_not));
-    else if (!stat("/.flatpak-info", &st) || getenv("FLATPAK_ID")) strlcpy(upd.why_not, "Flatpak updates it", sizeof(upd.why_not));
-    else if (!FS_HomePath()[0]) strlcpy(upd.why_not, "it keeps its settings beside the game", sizeof(upd.why_not));
+    if (UPD_LauncherManaged()) strlcpy(why, "RecompLauncher updates it", sizeof(why));
+#ifndef _WIN32
+    else if (!stat("/.flatpak-info", &(struct stat){ 0 }) || getenv("FLATPAK_ID")) strlcpy(why, "Flatpak updates it", sizeof(why));
+#endif
+    else if (!FS_HomePath()[0]) strlcpy(why, "it keeps its settings beside the game", sizeof(why));
     else if (upd_launch.appimage[0]) {
         /* the new AppImage is downloaded beside the old one, to take its place with one rename */
         strlcpy(dir, upd_launch.appimage, sizeof(dir));
         if ((slash = strrchr(dir, '/'))) slash[slash == dir] = '\0'; /* its folder; "/" keeps its slash */
-        if (!upd_writable(slash ? dir : "."))
-            strlcpy(upd.why_not, "its AppImage's folder is read-only", sizeof(upd.why_not));
+        if (!upd_writable(slash ? dir : ".")) strlcpy(why, "its AppImage's folder is read-only", sizeof(why));
     }
-    else if (!CL_UpdateRoot(upd.root, sizeof(upd.root))) strlcpy(upd.why_not, "its folders are not a release's", sizeof(upd.why_not));
-    else if (snprintf(dir, sizeof(dir), "%s/" UPD_DIR, upd.root) >= (int)sizeof(dir)) strlcpy(upd.why_not, "its folder's path is too long", sizeof(upd.why_not));
+    else if (upd_launch.root[0] ? (strlcpy(root, upd_launch.root, sizeof(root)), false) : !CL_UpdateRoot(root, sizeof(root)))
+        strlcpy(why, "its folders are not a release's", sizeof(why));
+    else if (snprintf(dir, sizeof(dir), "%s/" UPD_DIR, root) >= (int)sizeof(dir))
+        strlcpy(why, "its folder's path is too long", sizeof(why));
     else {
 #ifdef _WIN32
         _mkdir(dir);
 #else
         mkdir(dir, 0755);
 #endif
-        if (!upd_writable(dir)) strlcpy(upd.why_not, "its folder is read-only", sizeof(upd.why_not));
+        if (!upd_writable(dir)) strlcpy(why, "its folder is read-only", sizeof(why));
     }
+    SDL_LockMutex(upd.lock);
+    strlcpy(upd.root, root, sizeof(upd.root));
+    strlcpy(upd.why_not, why, sizeof(upd.why_not));
+    upd.install_checked = true;
+    SDL_UnlockMutex(upd.lock);
+    if (why[0] && upd.release) fprintf(stderr, "update: this copy cannot update itself: %s\n", why);
+}
+
+/* Probe install writability once before touching the cache or installing (no-op for dev builds). */
+static void CL_UpdateEnsureInstallChecked(void) {
+    bool checked;
+    SDL_LockMutex(upd.lock);
+    checked = upd.install_checked;
+    SDL_UnlockMutex(upd.lock);
+    if (!checked && upd.release) CL_UpdateCheckInstall();
 }
 
 /* dir/name into a path; false when it does not fit. */
@@ -188,6 +208,7 @@ static int SDLCALL CL_UpdateCheckThread(void *data) {
     updManifest_t m;
     updVersion_t have;
     bool const asked = data != NULL;
+    CL_UpdateEnsureInstallChecked();
     bool const fetched = CL_UpdateFetchManifest(json, sizeof(json), &len, asked, err, sizeof(err));
     bool const ok = fetched && UPD_ParseManifest(json, len, UPD_PlatformKey(upd_launch.appimage), &m, err, sizeof(err));
     bool const has_news = fetched && UPD_ParseNews(json, len, &news);
@@ -285,6 +306,10 @@ static int SDLCALL CL_UpdateInstallThread(void *data) {
 static bool CL_UpdateStart(SDL_ThreadFunction fn, cstring_t name, void *data) {
     SDL_Thread *thread;
     if (!SDL_AtomicCAS(&upd.busy, 0, 1)) return false;
+    SDL_AtomicSet(&upd.cancel, 0);
+    SDL_LockMutex(upd.lock);
+    upd.auto_pending = false;
+    SDL_UnlockMutex(upd.lock);
     if (!(thread = SDL_CreateThread(fn, name, data))) {
         fprintf(stderr, "update: cannot start a thread: %s\n", SDL_GetError());
         SDL_AtomicSet(&upd.busy, 0);
@@ -319,11 +344,14 @@ static void CL_UpdateCheck_f(void) {
 
 static void CL_UpdateInstall_f(void) {
     bool known;
+    char why[sizeof(upd.why_not)];
+    CL_UpdateEnsureInstallChecked();
     SDL_LockMutex(upd.lock);
     known = upd.known;
+    strlcpy(why, upd.why_not, sizeof(why));
     SDL_UnlockMutex(upd.lock);
     if (!known) UPD_SAY("update: no newer release known (update_check looks)");
-    else if (upd.why_not[0]) UPD_SAY("update: this copy cannot update itself: %s", upd.why_not);
+    else if (why[0]) UPD_SAY("update: this copy cannot update itself: %s", why);
     else if (!CL_UpdateStart(CL_UpdateInstallThread, "update-install", NULL)) UPD_SAY("update: busy");
     else {
         SDL_LockMutex(upd.lock);
@@ -347,7 +375,7 @@ static void CL_UpdateStatus_f(void) {
     static cstring_t const names[] = { "none", "available", "downloading", "ready", "failed" };
     CL_UpdateStatus(&s);
     UPD_SAY("update: %s, this %s, release %s, %u%%%s%s%s%s", names[s.state], s.current, s.version[0] ? s.version : "-",
-               s.percent, s.error[0] ? ", " : "", s.error, s.can_install ? "" : ", cannot install: ", upd.why_not);
+               s.percent, s.error[0] ? ", " : "", s.error, s.can_install ? "" : ", cannot install: ", s.why_not);
 }
 
 /* The launcher's view (client/cl_launcher.c). */
@@ -361,14 +389,14 @@ void CL_UpdateStatus(updateStatus_t *out) {
     out->percent = upd.percent;
     out->can_install = !upd.why_not[0];
     out->can_retry = upd.known && !upd.why_not[0];
-    out->looking = SDL_AtomicGet(&upd.busy) && upd.state != UPDATE_DOWNLOADING;
+    out->looking = (SDL_AtomicGet(&upd.busy) || upd.auto_pending) && upd.state != UPDATE_DOWNLOADING;
     out->answered = upd.answered;
     out->lan_differs = upd.known && upd.manifest.protocol != BZ_PROTOCOL_VERSION;
     if (upd.known) strlcpy(out->version, upd.manifest.tag + 1, sizeof(out->version));
     strlcpy(out->error, upd.error, sizeof(out->error));
     strlcpy(out->skipped, upd.skipped, sizeof(out->skipped));
-    SDL_UnlockMutex(upd.lock);
     strlcpy(out->why_not, upd.why_not, sizeof(out->why_not));
+    SDL_UnlockMutex(upd.lock);
 }
 
 /* Shipped notes for the installed build (<base>/<game>/release-notes.json): What's New shows them immediately,
@@ -397,9 +425,10 @@ bool CL_UpdateNews(updNews_t *out) {
     return has;
 }
 
-/* Once per process: the launcher starts it before the game data is mounted, CL_Init calls it again when the launcher
- * was skipped. */
-void CL_UpdateInit(void) {
+/* Once per process: the launcher registers cvars/commands and reads bundled notes immediately (defer=true), then
+ * starts the check thread after frame 1 and post-init so WinHTTP/TLS DLL loads never contend with startup on the
+ * Windows loader lock. CL_Init calls CL_UpdateInit (defer=false) when the launcher was skipped. */
+static void CL_UpdateInitInternal(bool defer) {
     updVersion_t v;
     updNews_t bundled;
     cstring_t feed = getenv("OWW_UPDATE_FEED"), why;
@@ -414,19 +443,35 @@ void CL_UpdateInit(void) {
     upd.lock = SDL_CreateMutex();
     if (CL_UpdateReadBundledNews(FS_BasePath(), &bundled)) upd.news = bundled, upd.has_news = true;
     if (feed && *feed) strlcpy(upd.feed, feed, sizeof(upd.feed)), fprintf(stderr, "update: reading releases from %s\n", feed);
-    if (upd.release) CL_UpdateCheckInstall(); /* a dev build has nothing to install, so no .oww-update in its tree */
-    else strlcpy(upd.why_not, "a dev build", sizeof(upd.why_not));
-    if (upd.why_not[0] && upd.release) fprintf(stderr, "update: this copy cannot update itself: %s\n", upd.why_not);
+    if (upd.release) upd.why_not[0] = '\0'; /* install writability is probed on the worker thread */
+    else strlcpy(upd.why_not, "a dev build", sizeof(upd.why_not)), upd.install_checked = true;
     if (upd_startup_error[0]) CL_UpdateSet(UPDATE_FAILED, upd_startup_error);
     if ((why = CL_UpdateSkipReason(false))) {
         strlcpy(upd.skipped, why, sizeof(upd.skipped));
         fprintf(stderr, "update: no update check in %s\n", why);
+    } else if (defer) {
+        upd.auto_pending = true;
+    } else {
+        CL_UpdateStart(CL_UpdateCheckThread, "update-check", NULL);
     }
-    else CL_UpdateStart(CL_UpdateCheckThread, "update-check", NULL);
+}
+
+void CL_UpdateInit(void) { CL_UpdateInitInternal(false); }
+void CL_UpdateInitDeferred(void) { CL_UpdateInitInternal(true); }
+
+/* Launch the deferred startup check once the launcher has finished its post-init (controllers and audio). */
+void CL_UpdateStartPending(void) {
+    bool start = false;
+    if (!upd.lock) return;
+    SDL_LockMutex(upd.lock);
+    if (upd.auto_pending) upd.auto_pending = false, start = true;
+    SDL_UnlockMutex(upd.lock);
+    if (start) CL_UpdateStart(CL_UpdateCheckThread, "update-check", NULL);
 }
 
 /* At exit: stop a running request (libcurl checks every second), waiting at most UPD_SHUTDOWN_WAIT_MS. */
 void CL_UpdateShutdown(void) {
+    if (upd.lock) SDL_LockMutex(upd.lock), upd.auto_pending = false, SDL_UnlockMutex(upd.lock);
     SDL_AtomicSet(&upd.cancel, 1);
     for (uint32_t waited = 0; SDL_AtomicGet(&upd.busy) && waited < UPD_SHUTDOWN_WAIT_MS; waited += 10) SDL_Delay(10);
 }
