@@ -95,6 +95,14 @@ static void test_glue_tick(uint32_t msec);
 
 static void test_play_music(cstring_t playlist) { (void)playlist; }
 static void test_stop_music(void) {}
+static bool test_text_input_active;
+static uint32_t test_text_input_calls;
+static rect_t test_text_input_rect;
+static void test_set_text_input(bool active, rect_t const *rect) {
+    test_text_input_active = active;
+    test_text_input_calls++;
+    test_text_input_rect = rect ? *rect : MAKE(rect_t, 0, 0, 0, 0);
+}
 
 /* Host boundaries only: tests link the real command buffer, tokenizer, registration, and cvars. */
 void Key_Init(void) {}
@@ -134,6 +142,7 @@ static void test_command_imports(void) {
     mi.FS_FileTime = test_fs_file_time;
     mi.FontIndex = test_font_index;
     mi.AudioDevice = test_audio_device;
+    mi.SetTextInput = test_set_text_input;
     mi.version = "test";
 }
 
@@ -879,7 +888,11 @@ static void reset_ui_state(void) {
     memset(captured_text_rects, 0, sizeof(captured_text_rects));
     fake_text_size = MAKE(vec2_t, 0.050f, 0.016f);
     test_mouse_pos = MAKE(vec2_t, 0, 0);
+    mi.SetTextInput = test_set_text_input;
     UI_ClearEditFocus();
+    test_text_input_active = false;
+    test_text_input_calls = 0;
+    test_text_input_rect = MAKE(rect_t, 0, 0, 0, 0);
     mi.MemAlloc = test_ui_mem_alloc;
     mi.MemFree = test_ui_mem_free;
     mi.ImageIndex = fake_image_index;
@@ -7360,6 +7373,47 @@ TEST(menu_fdf, map_browser_filter_popups_apply_sort_and_players) {
     test_glue_tick(667);
     test_pick_popup_on_root("OnlineBrowser", "OnlineBrowserMapsMenu", "OnlineBrowserMapsPopupMenuMenu", 1, queued, sizeof(queued));
     T_STREQ(queued, "menu_online_maps 1");
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+TEST(menu_fdf, edit_focus_updates_client_text_input_rect) {
+    menuImport_t saved = mi;
+    menuExport_t api;
+    frameDef_t *edit;
+    rect_t r, scene;
+    size2_t win;
+    int px, py;
+
+    test_glue_setup();
+    api = M_GetAPI(mi);
+    M_Init();
+    Cmd_ExecuteString("menu_joinserver");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    T_ASSERT(!test_text_input_active);
+
+    edit = UI_FindFrame("PlayerNameEditBox");
+    if (!require_not_null(edit)) { M_Shutdown(); mi = saved; return; }
+    T_ASSERT(UI_FrameLaidOutRect(edit, &r) && r.w > 0.0f && r.h > 0.0f);
+    win = mi.GetRenderer()->GetWindowSize();
+    scene = UI_GetSceneRect();
+    px = (int)((r.x + r.w * 0.5f - scene.x) * (float)win.width / scene.w);
+    py = (int)((r.y + r.h * 0.5f - scene.y) * (float)win.height / scene.h);
+
+    /* Focusing the edit box enables text input with its window-pixel rect so SteamOS docks the OSK clear of it. */
+    M_MouseEvent(MENU_MOUSE_DOWN, px, py, 1, 0);
+    M_MouseEvent(MENU_MOUSE_UP, px, py, 1, 0);
+    T_ASSERT(test_text_input_active);
+    T_ASSERT(test_text_input_rect.w > 10.0f && test_text_input_rect.h > 5.0f);
+    T_ASSERT(test_text_input_rect.x >= 0.0f && test_text_input_rect.y >= 0.0f);
+
+    /* Clearing focus via Escape turns text input back off. */
+    api.KeyEvent(27, 0, true, M_Time());
+    T_ASSERT(!test_text_input_active);
 
     M_Shutdown();
     Cmd_ExecuteString("menu_ingame");
