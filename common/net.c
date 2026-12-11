@@ -549,27 +549,40 @@ void Netchan_Reset(struct netchan *netchan) {
     if (netchan->reliable.data) SZ_Clear(&netchan->reliable);
 }
 
-/* Stateless raw-deflate compression of a sequenced packet's payload. Returns compressed length when smaller,
- * or 0 to send raw (tiny or incompressible data never expands on the wire). */
+/* Stateless raw-deflate compression shared by sequenced UDP (NA_IP) and EOS P2P (NA_EOS) payloads.
+ * Returns compressed bytes when strictly smaller than length and within capacity, or 0 to send raw. */
+uint32_t Net_DeflatePayload(uint8_t const *src, uint32_t length, uint8_t *dst, uint32_t capacity) {
+    if (!src || !dst || length < NETCHAN_COMPRESS_MIN || !capacity) return 0;
+    uint32_t const limit = MIN(capacity, length - 1);
+    z_stream zs = { 0 };
+    if (deflateInit2(&zs, Z_BEST_SPEED, Z_DEFLATED, -15, 7, Z_DEFAULT_STRATEGY) != Z_OK) return 0;
+    zs.next_in = (Bytef *)src; zs.avail_in = length;
+    zs.next_out = dst; zs.avail_out = limit;
+    int const ret = deflate(&zs, Z_FINISH);
+    uint32_t const out_len = limit - zs.avail_out;
+    deflateEnd(&zs);
+    return ret == Z_STREAM_END && out_len ? out_len : 0;
+}
+
+/* Stateless raw-inflate shared by NA_IP and NA_EOS; returns inflated bytes (>= 0) or -1 on malformed/oversized data. */
+int Net_InflatePayload(uint8_t const *src, uint32_t comp_len, uint8_t *dst, uint32_t capacity) {
+    if (!src || !dst || !comp_len || !capacity) return -1;
+    z_stream zs = { 0 };
+    if (inflateInit2(&zs, -15) != Z_OK) return -1;
+    zs.next_in = (Bytef *)src; zs.avail_in = comp_len;
+    zs.next_out = dst; zs.avail_out = capacity;
+    int const ret = inflate(&zs, Z_FINISH);
+    uint32_t const out_len = capacity - zs.avail_out, left = zs.avail_in;
+    inflateEnd(&zs);
+    return ret == Z_STREAM_END && !left ? (int)out_len : -1;
+}
+
 static uint32_t Netchan_CompressPayload(uint8_t *payload, uint32_t length) {
     if (length < NETCHAN_COMPRESS_MIN) return 0;
     uint8_t *tmp = malloc(length);
     if (!tmp) return 0;
-    z_stream zs = { 0 };
-    if (deflateInit2(&zs, Z_BEST_SPEED, Z_DEFLATED, -15, 7, Z_DEFAULT_STRATEGY) != Z_OK) {
-        free(tmp);
-        return 0;
-    }
-    zs.next_in = payload; zs.avail_in = length;
-    zs.next_out = tmp; zs.avail_out = length - 1;
-    int const ret = deflate(&zs, Z_FINISH);
-    uint32_t const out_len = (length - 1) - zs.avail_out;
-    deflateEnd(&zs);
-    if (ret != Z_STREAM_END || !out_len) {
-        free(tmp);
-        return 0;
-    }
-    memcpy(payload, tmp, out_len);
+    uint32_t const out_len = Net_DeflatePayload(payload, length, tmp, length - 1);
+    if (out_len) memcpy(payload, tmp, out_len);
     free(tmp);
     return out_len;
 }
@@ -580,24 +593,15 @@ static bool Netchan_DecompressPayload(sizeBuf_t *msg) {
     if (!comp_len || comp_len > cap) return false;
     uint8_t *tmp = malloc(cap);
     if (!tmp) return false;
-    z_stream zs = { 0 };
-    if (inflateInit2(&zs, -15) != Z_OK) {
-        free(tmp);
-        return false;
-    }
-    zs.next_in = msg->data + NETCHAN_HEADER_SIZE; zs.avail_in = comp_len;
-    zs.next_out = tmp; zs.avail_out = cap;
-    int const ret = inflate(&zs, Z_FINISH);
-    uint32_t const out_len = cap - zs.avail_out, left = zs.avail_in;
-    inflateEnd(&zs);
-    if (ret != Z_STREAM_END || left) {
+    int const out_len = Net_InflatePayload(msg->data + NETCHAN_HEADER_SIZE, comp_len, tmp, cap);
+    if (out_len < 0) {
         free(tmp);
         fprintf(stderr, "Netchan_Process: malformed compressed packet\n");
         return false;
     }
-    memcpy(msg->data + NETCHAN_HEADER_SIZE, tmp, out_len);
+    memcpy(msg->data + NETCHAN_HEADER_SIZE, tmp, (size_t)out_len);
     free(tmp);
-    msg->cursize = NETCHAN_HEADER_SIZE + out_len;
+    msg->cursize = NETCHAN_HEADER_SIZE + (uint32_t)out_len;
     msg->readcount = NETCHAN_HEADER_SIZE;
     return true;
 }

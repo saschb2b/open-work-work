@@ -12,9 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 38 // v38: sequenced (NA_IP) netchan payloads use raw-deflate compression when smaller
-                               // (NETCHAN_COMPRESSED_BIT), and entityState_t deltas encode origin, angle and frame as
-                               // compact bit-exact field deltas, cutting LAN traffic by over half
+#define BZ_PROTOCOL_VERSION 38 // v38: sequenced UDP (NA_IP) and online P2P (NA_EOS) payloads use raw-deflate
+                               // compression when smaller (NETCHAN_COMPRESSED_BIT / ONLINE_SIZE_COMPRESSED_BIT), and
+                               // entityState_t deltas encode origin, angle and frame as compact bit-exact field
+                               // deltas, cutting LAN and online traffic by over half
                                // (v37: a snapshot lists every entity new to it, even one unchanged since its baseline,
                                // and the client starts every full snapshot empty, so a unit the server never sends a
                                // player (invisible to it) is no longer drawn from its baseline; a v37 client would drop
@@ -131,6 +132,8 @@ uint32_t Netchan_Transmit(NETSOURCE netsrc, struct netchan *netchan); // bytes s
 // Tests divert every outgoing packet (any address type) into a simulated link; NULL restores real routing.
 void NET_SetPacketHook(void (*hook)(NETSOURCE netsrc, int length, void const *data, netadr_t to));
 uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out_size);
+uint32_t Net_DeflatePayload(uint8_t const *src, uint32_t length, uint8_t *dst, uint32_t capacity);
+int Net_InflatePayload(uint8_t const *src, uint32_t comp_len, uint8_t *dst, uint32_t capacity);
 sizeBuf_t *Netchan_Reliable(struct netchan *netchan);
 bool Netchan_IsSequenced(struct netchan const *netchan);
 void Netchan_Reset(struct netchan *netchan);

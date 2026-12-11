@@ -298,18 +298,23 @@ The `stress_net` modem link now drops single fragments, so a big snapshot arrive
 in 90 s instead of 23. The old figure let a snapshot larger than the MTU be lost or kept as one piece; a real IP path
 splits it too, and drops it when any piece is lost.
 
-## LAN traffic optimizations (protocol 38)
+## Network traffic optimizations (protocol 38)
 
-Protocol 38 cuts LAN (`NA_IP`) wire traffic by over 50% across both signon and live gameplay without changing game
-rules or save formats:
+Protocol 38 cuts LAN (`NA_IP`) and online (`NA_EOS`) wire traffic by over 50% across both signon and live gameplay
+without changing game rules or save formats:
 
-- **Stateless netchan payload compression.** `Netchan_BuildPacket` compresses sequenced (`NA_IP`) payloads of at least
-  `NETCHAN_COMPRESS_MIN` (64) bytes with raw deflate (`windowBits = -15`, `Z_BEST_SPEED`) before `Netchan_SendDatagrams`
-  fragments them. When the compressed output is strictly smaller than the raw payload, bit 29 (`NETCHAN_COMPRESSED_BIT`)
-  is set in the sequence word and sequence counters use the lower 29 bits (`NETCHAN_SEQUENCE_MASK`). Tiny or
-  incompressible payloads go raw with bit 29 clear, so packets never expand. `Netchan_Process` inflates the payload
-  after fragment reassembly and before advancing `incoming_sequence`, rejecting corrupt, truncated, or oversized
-  streams.
+- **Stateless payload compression (LAN and EOS).** `Net_DeflatePayload` / `Net_InflatePayload` (`common/net.c`)
+  provide shared stateless raw deflate (`windowBits = -15`, `Z_BEST_SPEED`) for both transports on payloads of at
+  least `NETCHAN_COMPRESS_MIN` (64) bytes; tiny or incompressible payloads go raw so packets never expand.
+  - **LAN (`NA_IP`):** `Netchan_BuildPacket` compresses sequenced payloads before `Netchan_SendDatagrams` fragments
+    them, setting bit 29 (`NETCHAN_COMPRESSED_BIT`) in the sequence word while sequence counters use the lower 29 bits
+    (`NETCHAN_SEQUENCE_MASK`). `Netchan_Process` inflates after fragment reassembly and before advancing
+    `incoming_sequence`, rejecting corrupt, truncated, or oversized streams.
+  - **Online (`NA_EOS`):** `Online_Send` calls `Online_PreparePayload` before `Online_WriteFragment` splits the
+    message into `ONLINE_FRAGMENT_DATA` chunks, setting bit 31 (`ONLINE_SIZE_COMPRESSED_BIT`) in the fragment header's
+    `size` word (lower 31 bits `ONLINE_SIZE_MASK` carry the wire length). `Online_ReadFragment` checks that all
+    fragments agree on the full `size` word and inflates after reassembly, rejecting corrupt, empty, or oversized
+    streams.
 - **Bit-exact compact entity deltas.** `common/msg.c` encodes the three highest-churn `entityState_t` fields as
   bit-exact deltas relative to the baseline/previous state: `origin` (`NFT_DELTA_VEC3`: 1-byte changed-axis and
   raw/delta mode mask followed by only changed axes as zigzag-varint order-preserving float32 deltas or raw 4-byte
@@ -332,8 +337,10 @@ Measured on `(4)LostTemple.w3m` (4-player melee, Host ↔ UDP Guest + 2 AI): sig
 `stress_net`, 256 unit names complete in 6,520 ms instead of 14,800 ms (-55.9%) and the 900-unit mass-spawn test
 delivers 154 snapshots instead of 9.
 
-Tests: `tests/test_net_traffic.c` (`net.entity_delta_*`, `netchan.compresses_compressible_payload_and_skips_tiny_or_incompressible`)
-and `games/warcraft-3/tests/test_server_net_traffic.c` (`netchan.compressed_large_packet_uses_fewer_fragments_and_reassembles_exact`,
+Tests: `tests/test_net_traffic.c` (`net.entity_delta_*`, `netchan.compresses_compressible_payload_and_skips_tiny_or_incompressible`),
+`tests/test_online_packet.c` (`online_packet.compresses_*`, `online_packet.skips_compression_*`,
+`online_packet.rejects_corrupt_mismatched_empty_and_oversized_compressed_packets`), and
+`games/warcraft-3/tests/test_server_net_traffic.c` (`netchan.compressed_large_packet_uses_fewer_fragments_and_reassembles_exact`,
 `server_net.unicast_coalesces_during_frame_and_begin`, `server_net.offscreen_static_scenery_freezes_animation_frame`,
 `server_net.baselines_pack_densely_and_compress_within_signon_budget`).
 
