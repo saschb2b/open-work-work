@@ -7,6 +7,48 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.6.0 (2026-12-11)
+
+An opt-in Modern full-width HUD layout for widescreen monitors, 52–120% higher default-settings frame rates, over 50%
+lower LAN and online bandwidth, a Maps Folder shortcut with drag-and-drop import, refined launcher release notes and
+update controls, and custom-map and UI fixes. Every player in a LAN or online game needs 0.6.0.
+
+- **Opt-in Modern full-width HUD layout in Gameplay options.** Players on widescreen monitors can switch **HUD Layout**
+  between **Classic** (the default 4:3 console) and **Modern** in both the main menu and in-game
+  **Options -> Gameplay**, docking the top bars, minimap, and command card to the screen edges while keeping the unit
+  sheet and clock centered with live battlefield visible between the islands.
+- **52–120% higher uncapped frame rate at default graphics settings.** Specialized Classic-mode shaders, fixed
+  stationary shadow splat cache hashing, cached MDX animation poses and client scene entities between server ticks, and
+  reduced per-frame GL and CPU overhead ([performance notes](docs/games/warcraft-3/performance.md)).
+- **LAN and online network traffic cut by over 50%.** Sequenced UDP and online (EOS) packets now use fast stateless
+  deflate compression before fragmentation, entity deltas pack position, facing, and animation-frame steps more
+  tightly, and per-tick HUD and fog updates coalesce with each snapshot — reducing bandwidth by ~60% in gameplay and
+  ~57% at map join.
+- **Open your Maps folder or drag maps straight into the game.** Single-player Custom Game and LAN Create Game now have
+  a **Maps Folder** button that opens your writable `Maps` folder (matching the subfolder you are browsing) in the
+  system file manager, and the map list refreshes automatically when you switch back to the game. You can also drop
+  `.w3m` or `.w3x` files directly onto the menu window to copy them into your `Maps` folder and select them immediately.
+- **The launcher always shows What's New and refines its version and update UX.** Each build now ships its own bundled
+  release notes so freshly installed releases, offline starts, and copies with automatic update checks off display the
+  full changelog immediately instead of an empty notice, with an accurate remaining-entry count. The title bar drops the
+  dominant version pill in favor of a quiet single-line build and status footer below Play, actionable updates elevate
+  to a full-width contextual banner above What's New, and Settings adds a **Check for updates** toggle
+  ([the launcher](docs/first-run-setup.md)).
+- **Group right-click move alignment.** Right-clicking the ground with multiple units selected now places the green
+  move confirmation marker on the clicked spot rather than on the first unit's offset slot, and centers the group's
+  formation on that click oriented along the travel direction with frontline ranks ahead of backline ranks.
+- **Multiboard borders and cell margins now align cleanly.** Cell text clears the gold frame border on every edge,
+  blank separator rows no longer widen narrow boards, and compact bordered frames such as the multiboard title strip
+  and minimize button clamp oversized corners instead of pinching their edges.
+- **Neutral shop and tavern shared vision.** Neutral Passive buildings with `Aneu`, `Ane2`, or `Aall` now share their
+  sight radius with players who have an eligible patron inside activation range, revealing hero-selection taverns in
+  custom maps such as Footmen Frenzy where selector wisps have zero sight.
+- **Heroes now gain experience as expected in Footmen Frenzy and other Reforged custom maps.** Each region-enter
+  filter and trigger condition dispatched synchronously by `CreateUnit` runs in its own error boundary like retail
+  Warcraft III so an error in one trigger no longer skips later Hero-tracking triggers or aborts `CreateUnit`;
+  `BlzGetAbilityStringLevelField`, `GetSpellAbility`, and `BlzGetUnitZ` are now implemented, trained units notify
+  region-enter triggers on exit, and kill XP looks up each Hero owner's client by player number.
+
 ## 0.5.0 (2026-12-10)
 
 A redesigned launcher with a custom icon and faster HiDPI startup, broad Warcraft III 1.29.2 gameplay and Fog of War
