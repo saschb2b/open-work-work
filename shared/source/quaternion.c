@@ -12,7 +12,7 @@ quaternion_t Quaternion_slerp(quaternion_t const *a, quaternion_t const *b, floa
         bz = -bz;
         bw = -bw;
     }
-    if (1.0f - cosom > EPSILON) {
+    if (1.0f - cosom > 0.0001f) {
         omega = acosf(cosom);
         sinom = sinf(omega);
         scale0 = sinf((1.0f - t) * omega) / sinom;
@@ -40,7 +40,7 @@ float Quaternion_dotProduct(quaternion_t const *left, quaternion_t const *right)
 }
 
 float Quaternion_length(quaternion_t const *param) {
-    return sqrt(Quaternion_dotProduct(param, param));
+    return sqrtf(Quaternion_dotProduct(param, param));
 }
 
 quaternion_t Quaternion_unm(quaternion_t const *param) {
@@ -73,9 +73,9 @@ quaternion_t Quaternion_fromMatrix(mat4_t const *mat) {
     float fTrace = mat->m[0][0] + mat->m[1][1] + mat->m[2][2];
     float fRoot;
 
-    if (fTrace > 0.0) {
+    if (fTrace > 0.0f) {
         // |w| > 1/2, may as well choose w > 1/2
-        fRoot = sqrt(fTrace + 1.0f);  // 2w
+        fRoot = sqrtf(fTrace + 1.0f);  // 2w
         r.w = 0.5f * fRoot;
         fRoot = 0.5f / fRoot;  // 1/(4w)
         r.x = (mat->m[1][2] - mat->m[2][1]) * fRoot;
@@ -91,7 +91,7 @@ quaternion_t Quaternion_fromMatrix(mat4_t const *mat) {
             i = 2;
         int j = s_iNext[i];
         int k = s_iNext[j];
-        fRoot = sqrt(mat->m[i][i] - mat->m[j][j] - mat->m[k][k] + 1.0f);
+        fRoot = sqrtf(mat->m[i][i] - mat->m[j][j] - mat->m[k][k] + 1.0f);
         float* apkQuat[3] = { &r.x, &r.y, &r.z };
         *apkQuat[i] = 0.5f*fRoot;
         fRoot = 0.5f/fRoot;

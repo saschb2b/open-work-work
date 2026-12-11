@@ -1069,6 +1069,7 @@ void R_ShutdownRenderer(void) {
     R_ShutdownShadows();
     R_ShutdownParticles();
     R_DrawCinematicFrame(NULL);
+    R_ShutdownDrawBuffers();
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
     R_ShutdownTextureCache();
     R_ResetShaderBinding(true);
@@ -1171,7 +1172,6 @@ void R_RenderView(void) {
 
 void R_DrawBuffer(buffer_t const *buffer, uint32_t num_vertices) {
     R_Call(glBindVertexArray, buffer->vao);
-    R_Call(glBindBuffer, GL_ARRAY_BUFFER, buffer->vbo);
     R_StatsDraw(GL_TRIANGLES, num_vertices, 1);
     R_Call(glDrawArrays, GL_TRIANGLES, 0, num_vertices);
 }
