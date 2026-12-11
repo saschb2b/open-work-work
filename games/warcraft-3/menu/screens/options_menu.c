@@ -244,8 +244,22 @@ static void OptionsMenu_InitVideoMenus(void) {
     OptionsMenu_InitRows(&options_menu);
 }
 
+/* Repurpose the unused retail Chat Support popup row below Game Port for HUD Layout (Classic / Modern). */
+static void OptionsMenu_InitHudModeMenu(void) {
+    static optionsMenuItem_t const hud_mode_items[] = {
+        { "Classic", 0 },
+        { "Modern", 1 },
+    };
+    if (options_menu.ChatSupportLabel) UI_SetText(options_menu.ChatSupportLabel, "HUD Layout:");
+    OptionsMenu_SetPopupItems(options_menu.ChatSupportMenu, options_menu.ChatSupportPopupMenuMenu,
+                              hud_mode_items, OPTIONS_ARRAY_COUNT(hud_mode_items),
+                              OptionsMenu_CvarSelection("ui_hud_mode", 0, OPTIONS_ARRAY_COUNT(hud_mode_items)));
+    OptionsMenu_SetPopupCvar(options_menu.ChatSupportPopupMenuMenu, "ui_hud_mode");
+}
+
 static void OptionsMenu_InitPopupMenus(void) {
     OptionsMenu_InitGamePortEditBox();
+    OptionsMenu_InitHudModeMenu();
     OptionsMenu_InitVideoMenus();
     OptionsMenu_InitPages(&options_menu);
     OptionsMenu_InitSound(&options_menu);

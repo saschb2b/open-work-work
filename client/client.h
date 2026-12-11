@@ -226,6 +226,7 @@ void CL_RemoveActiveEntity(uint32_t index);
 void CL_CanvasInit(void);
 void CL_CanvasResolvePolicy(void);
 void CL_CanvasWindowChanged(void);
+void CL_CanvasWriteHud(void);
 uiCanvas_t const *CL_Canvas(void);
 
 // cl_window.c

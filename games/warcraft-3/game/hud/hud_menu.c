@@ -214,6 +214,46 @@ static bool MenuAnySaveExists(void) {
     return false;
 }
 
+static cstring_t const options_hud_mode_rows[] = { "Classic", "Modern" };
+
+/* Gameplay page: HUD Layout is its live client preference (ui_hud_mode 0=Classic, 1=Modern).
+ * Clones EscOptionsShadowsMenu before UI_ConfigureGameMenuVideo places it, keeping race-themed art. */
+static void MenuConfigureGameplayPage(void) {
+    frameDef_t *const disabled[] = {
+        hud.options.GameSpeedSlider,
+        hud.options.MouseScrollSlider,
+        hud.options.MouseScrollDisable,
+        hud.options.KeyScrollSlider,
+        hud.options.TooltipsCheckBox,
+        hud.options.SubgroupCheckBox,
+        hud.options.FormationToggleCheckBox,
+        hud.options.HealthBarsCheckBox,
+    };
+    uint32_t const rows = sizeof(options_hud_mode_rows) / sizeof(*options_hud_mode_rows);
+    FOR_LOOP(i, sizeof(disabled) / sizeof(*disabled)) UI_SetEnabled(disabled[i], false);
+    if (!hud.options.GameplayPanel || !hud.options.DifficultyLabel || !hud.options.EscOptionsShadowsMenu) return;
+    hud.options_hud_label = UI_CloneFrameTree(hud.options.DifficultyLabel, hud.options.GameplayPanel);
+    hud.options_hud_menu = UI_CloneFrameTree(hud.options.EscOptionsShadowsMenu, hud.options.GameplayPanel);
+    if (!hud.options_hud_label || !hud.options_hud_menu) return;
+    snprintf(hud.options_hud_label->Name, sizeof(hud.options_hud_label->Name), "EscOptionsHudLayoutLabel");
+    memset(&hud.options_hud_label->Points, 0, sizeof(hud.options_hud_label->Points));
+    UI_SetPoint(hud.options_hud_label, FRAMEPOINT_TOPLEFT, hud.options.DifficultyLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
+    UI_SetText(hud.options_hud_label, "HUD Layout:");
+
+    snprintf(hud.options_hud_menu->Name, sizeof(hud.options_hud_menu->Name), "EscOptionsHudLayoutMenu");
+    memset(&hud.options_hud_menu->Points, 0, sizeof(hud.options_hud_menu->Points));
+    UI_SetPoint(hud.options_hud_menu, FRAMEPOINT_LEFT, hud.options_hud_label, FRAMEPOINT_LEFT, 0.0785f, 0.0f);
+    hud.options_hud_popup = UI_PopupMenuFrame(hud.options_hud_menu);
+    if (!hud.options_hud_popup) return;
+    UI_MenuClearItems(hud.options_hud_popup);
+    FOR_LOOP(i, rows) UI_MenuAddItem(hud.options_hud_popup, options_hud_mode_rows[i], (int32_t)i);
+    UI_SetHidden(hud.options_hud_popup, false);
+    UI_SetEnabled(hud.options_hud_menu, true);
+    UI_PlacePopupParts(hud.options_hud_menu,
+                       (float)rows * hud.options_hud_popup->Menu.Item.Height + hud.options_hud_popup->Menu.Border * 2.0f);
+    UI_SetOnClick(hud.options_hud_menu, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
+}
+
 static void MenuConfigureMainSaveLoad(void) {
     bool available = MenuSavePanelReady() && G_IsSinglePlayer();
 
@@ -324,10 +364,12 @@ void UI_LoadHudMenu(void) {
         UI_SetOnClick(hud.options.OptionsCancelButton,
                       UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "menu");
 
-        /* Video, Graphics (hud_menu_video.c) and Sound are the in-game Options pages with client-owned
+        /* Gameplay, Video, Graphics (hud_menu_video.c) and Sound are the in-game Options pages with client-owned
          * behavior. Keep unsupported pages and controls visible but disabled
          * rather than pretending they change anything. */
-        UI_SetEnabled(hud.options.GameplayButton, false);
+        MenuConfigureGameplayPage();
+        UI_SetEnabled(hud.options.GameplayButton, hud.options_hud_menu != NULL);
+        UI_SetOnClick(hud.options.GameplayButton, "wc3_menu_options_gameplay");
         UI_SetEnabled(hud.options.VideoButton, true);
         UI_SetOnClick(hud.options.VideoButton, "wc3_menu_options_video");
         UI_SetEnabled(hud.options.SoundButton, true);
@@ -502,7 +544,7 @@ void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_
     if (!options) return;
     UI_SetHidden(options->OptionsPanel, page != MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(options->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
-    UI_SetHidden(options->GameplayPanel, true);
+    UI_SetHidden(options->GameplayPanel, page != MENU_OPTIONS_GAMEPLAY);
     UI_SetHidden(options->VideoPanel, page != MENU_OPTIONS_VIDEO);
     UI_SetHidden(UI_GameMenuGraphicsPanel(options), page != MENU_OPTIONS_GRAPHICS);
     UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
@@ -521,10 +563,16 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
     UI_SetHidden(hud.options.EscMenuOptionsPanel, false);
     UI_SetGameMenuOptionsPage(&hud.options, panel); /* the client shows each control's cvar (cl_window.c) */
 
-    if (hud.options.OptionsPanel && hud.options.OptionsPanel->Width > 0.0f &&
-        hud.options.OptionsPanel->Height > 0.0f) {
-        UI_SetSize(hud.menu.EscMenuMainPanel, hud.options.OptionsPanel->Width, hud.options.OptionsPanel->Height);
-        UI_SetSize(hud.menu.EscMenuBackdrop, hud.options.OptionsPanel->Width, hud.options.OptionsPanel->Height);
+    {
+        float width = hud.options.OptionsPanel && hud.options.OptionsPanel->Width > 0.0f
+            ? hud.options.OptionsPanel->Width
+            : (hud.menu.MainPanel ? hud.menu.MainPanel->Width : 0.288f);
+        float height = hud.options.OptionsPanel && hud.options.OptionsPanel->Height > 0.0f
+            ? hud.options.OptionsPanel->Height
+            : (hud.menu.MainPanel ? hud.menu.MainPanel->Height : 0.384f);
+        if (panel == MENU_OPTIONS_GAMEPLAY && hud.options_hud_menu) height += 0.048f;
+        UI_SetSize(hud.menu.EscMenuMainPanel, width, height);
+        UI_SetSize(hud.menu.EscMenuBackdrop, width, height);
     }
     UI_CenterFrame(hud.menu.EscMenuMainPanel);
     UI_CenterFrame(hud.menu.EscMenuBackdrop);
@@ -563,6 +611,10 @@ void UI_ShowGameMenuOptions(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_CATEGORIES);
 }
 
+void UI_ShowGameMenuOptionsGameplay(edict_t *ent) {
+    MenuWriteOptions(ent, MENU_OPTIONS_GAMEPLAY);
+}
+
 void UI_ShowGameMenuOptionsVideo(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_VIDEO);
 }
@@ -593,5 +645,19 @@ TEST(wc3_menu, save_names_with_spaces_are_valid) {
     T_ASSERT(MenuSaveNameSafe("Night Elf 04 custom save"));
     T_ASSERT(MenuSaveNameSafe("NightElf04_2026-09-20_21-30-30"));
     T_ASSERT(!MenuSaveNameSafe("../outside"));
+}
+
+TEST(wc3_menu, options_page_switcher_reveals_gameplay_panel_only_for_gameplay) {
+    FRAMEDEF opts = {0}, bottom = {0}, gameplay = {0}, video = {0}, sound = {0}, network = {0};
+    EscMenuOptionsPanel_t panel = {
+        .OptionsPanel = &opts, .BottomButtonPanel = &bottom, .GameplayPanel = &gameplay,
+        .VideoPanel = &video, .SoundPanel = &sound, .NetworkPanel = &network,
+    };
+    UI_SetGameMenuOptionsPage(&panel, MENU_OPTIONS_GAMEPLAY);
+    T_ASSERT(opts.hidden && !bottom.hidden && !gameplay.hidden && video.hidden && sound.hidden && network.hidden);
+    UI_SetGameMenuOptionsPage(&panel, MENU_OPTIONS_VIDEO);
+    T_ASSERT(opts.hidden && !bottom.hidden && gameplay.hidden && !video.hidden && sound.hidden && network.hidden);
+    UI_SetGameMenuOptionsPage(&panel, MENU_OPTIONS_CATEGORIES);
+    T_ASSERT(!opts.hidden && bottom.hidden && gameplay.hidden && video.hidden && sound.hidden && network.hidden);
 }
 #endif

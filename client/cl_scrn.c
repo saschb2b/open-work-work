@@ -223,7 +223,7 @@ void SCR_SetupViewBlend(viewDef_t *view, player_t const *ps, texture_t const *co
 void SCR_DrawWorldMask(void) {
     rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
     float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
-    if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR)) return;
+    if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || CL_Canvas()->full_width) return;
     re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
     re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
 }

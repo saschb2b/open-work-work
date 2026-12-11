@@ -910,8 +910,9 @@ typedef enum {
 typedef struct {
     rect_t scene;            // full UI scene in authored units; the renderer maps it onto the whole drawable
     rect_t root;             // server-authored HUD root inside the scene; centered under UI_CANVAS_EXPAND_CENTER
-    size2_t window;        // logical window size the canvas was resolved from
-    UICANVASPOLICY policy; // resolved once per mounted data by the game's client hook
+    size2_t window;          // logical window size the canvas was resolved from
+    UICANVASPOLICY policy;   // resolved once per mounted data by the game's client hook
+    bool full_width;         // true when ui_hud_mode=1 and the scene is wide enough for edge-docked HUD islands
 } uiCanvas_t;
 
 /* TE_ENTITY_INDICATOR blink: lit for ON_TIME at the start of each PERIOD until LIFETIME. The client times the ring;

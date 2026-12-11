@@ -11,6 +11,18 @@ The UI canvas is the engine layer between SDL window geometry and everything dra
 | `UICANVAS.root` | Server-authored HUD root (`SCR_LayoutSceneRect`). Equal to the scene except under `UI_CANVAS_EXPAND_CENTER`, where it is the authored 4:3 area centered in the scene. | client canvas |
 | `UICANVAS.window` | Logical window size the canvas was resolved from; `SCR_ScreenToUI` maps pointer pixels through it so a frame never mixes an old scene with a new window. | client canvas |
 | `UICANVAS.policy` | `UI_CANVAS_STRETCH`, `UI_CANVAS_EXPAND` or `UI_CANVAS_EXPAND_CENTER`; resolved by `CL_GameCanvasPolicy()` (WC3: always `EXPAND_CENTER`). | per-game client hook |
+| `UICANVAS.full_width` | `true` when `ui_hud_mode=1` and the widened scene reaches `UI_CANVAS_FULL_WIDTH_MIN_W` (`0.83`), enabling edge-docked HUD islands and skipping `SCR_DrawWorldMask`. Reported to the game via `ui_hud 0|1` only when active or changed. | client canvas, runtime-only in `hud_t` |
+
+## Modern Full-Width HUD (`ui_hud_mode`)
+
+`ui_hud_mode` (`CVAR_ARCHIVE | CVAR_UI`, default `0` = Classic, `1` = Modern) switches between the retail centered 4:3 console and a full-width, edge-anchored three-island layout (exposed under **Options → Gameplay → HUD Layout** in both the main menu and the in-game `F10` pause menu).
+
+- **Canvas resolution (`common/ui_canvas.h::UI_ResolveCanvasMode`)**: when `ui_hud_mode == 1` and the widened scene width reaches `UI_CANVAS_FULL_WIDTH_MIN_W` (`0.83`), any base policy upgrades to `UI_CANVAS_EXPAND_CENTER` and sets `canvas.full_width = true`. Narrower aspects (≤4:3) fall back cleanly to `full_width = false`. Classic mode stays client-only and forwards nothing on connect or resize.
+- **Open battlefield gaps (`client/cl_scrn.c::SCR_DrawWorldMask`)**: `RDF_FILL_SCISSOR` already renders the live 3D world across the full window with exact classic framing; under `canvas.full_width`, `SCR_DrawWorldMask` returns early so the battlefield fills the gaps between the HUD islands.
+- **Server-authored split chrome (`games/warcraft-3/game/hud/`)**:
+  - **Top row**: `UpperButtonBar` + `ConsoleTexture01`/`02` pin to physical top-left; `TimeOfDayIndicator` stays centered on the 4:3 root; `ResourceBar` + `ConsoleTexture02`/`03`/`04` pin to physical top-right.
+  - **Bottom row**: Minimap, the 5 minimap buttons (`hud_minimap_buttons.c`), and `ConsoleTexture01` (`u = 0..0.8125`) pin to physical bottom-left; Portrait + Info Panel + Inventory + `ConsoleTexture01..03` slices stay centered on the 4:3 root; Command Card + `ConsoleTexture03`/`04` (`u = 0.3242..1`) and tooltips pin to physical bottom-right. Dark `Black32.blp` backings paint behind each island's inner wells before the `ALPHAKEY` console art.
+  - `CMD_UIHud` stores the per-client flag runtime-only in `hud.client_modern[]` (reset on `G_ClientDisconnect`, leaving `gameClient_t` and the save format unchanged) and dirties `LAYER_CONSOLE`, `LAYER_COMMANDBAR`, `LAYER_PORTRAIT`, `LAYER_INFOPANEL`, and `LAYER_INVENTORY`.
 
 The canvas never leaves the client: the server authors the same HUD for every window, and the client lays it out
 against its own canvas.

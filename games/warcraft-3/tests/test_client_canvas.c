@@ -206,3 +206,71 @@ TEST(client_canvas, policy_change_re_resolves_without_a_window_event) {
     T_ASSERT(rect_eq(SCR_LayoutSceneRect(), MAKE(rect_t, 0, 0, 0.8f, 0.6f)));
 }
 
+/* Toggling ui_hud_mode reports ui_hud immediately when active and reverts cleanly to Classic. */
+TEST(client_canvas, hud_mode_cvar_syncs_ui_hud_immediately_and_falls_back_at_4_3) {
+    test_client_stubs_init();
+    Cvar_Set("ui_hud_mode", "0");
+    test_client_stubs_set_canvas_policy(UI_CANVAS_STRETCH);
+    test_client_stubs_set_window_size(1280, 720);
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_CanvasWriteHud();
+    T_EQ(cls.netchan.message.cursize, 0); /* Classic sends nothing ahead of begin */
+    cls.state = ca_active;
+    T_ASSERT(!CL_Canvas()->full_width);
+    T_STREQ(test_forwarded_command, "");
+
+    Cvar_Set("ui_hud_mode", "1");
+    CL_CanvasWindowChanged();
+    T_ASSERT(CL_Canvas()->full_width);
+    T_FEQ(CL_Canvas()->scene.w, 1.0666667f, 0.0001f);
+    T_STREQ(test_forwarded_command, "ui_hud 1");
+    test_forwarded_command[0] = '\0';
+
+    /* Narrowing to 4:3 in Modern mode falls back cleanly to standard 4:3. */
+    test_client_stubs_set_window_size(1024, 768);
+    CL_CanvasWindowChanged();
+    T_ASSERT(!CL_Canvas()->full_width);
+    T_STREQ(test_forwarded_command, "ui_hud 0");
+    test_forwarded_command[0] = '\0';
+
+    /* Widening again restores Modern; toggling back to Classic reverts immediately. */
+    test_client_stubs_set_window_size(1280, 720);
+    CL_CanvasWindowChanged();
+    T_ASSERT(CL_Canvas()->full_width);
+    T_STREQ(test_forwarded_command, "ui_hud 1");
+    test_forwarded_command[0] = '\0';
+    Cvar_Set("ui_hud_mode", "0");
+    CL_CanvasWindowChanged();
+    T_ASSERT(!CL_Canvas()->full_width);
+    T_FEQ(CL_Canvas()->scene.w, 0.8f, 0.0001f);
+    T_STREQ(test_forwarded_command, "ui_hud 0");
+    cls.state = ca_disconnected;
+}
+
+/* Dedicated/headless begin paths have no renderer export; CL_CanvasWriteHud must not dereference NULL hooks. */
+TEST(client_canvas, write_hud_handles_missing_renderer_hooks_and_writes_modern_before_begin) {
+    test_client_stubs_init();
+    Cvar_Set("ui_hud_mode", "1");
+    test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
+    test_client_stubs_set_window_size(1280, 720);
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_CanvasWriteHud();
+    T_ASSERT(CL_Canvas()->full_width);
+    T_ASSERT(cls.netchan.message.cursize > 1);
+    T_EQ(cls.netchan.message.data[0], clc_stringcmd);
+    T_STREQ((cstring_t)(cls.netchan.message.data + 1), "ui_hud 1");
+
+    size2_t (*saved_win)(void) = re.GetWindowSize;
+    void (*saved_scene)(rect_t const *) = re.SetUIScene;
+    re.GetWindowSize = NULL;
+    re.SetUIScene = NULL;
+    Cvar_Set("ui_hud_mode", "0");
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_CanvasWriteHud();
+    T_ASSERT(!CL_Canvas()->full_width);
+    T_EQ(cls.netchan.message.cursize, 0);
+    CL_CanvasWindowChanged();
+    re.GetWindowSize = saved_win;
+    re.SetUIScene = saved_scene;
+}
+

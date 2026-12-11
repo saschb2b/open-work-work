@@ -74,8 +74,14 @@ static void UI_WriteMinimapButton(gameClient_t *client, uint32_t slot, minimapBu
         .disabled = { .texture = UI_MinimapButtonImage(client, art->stem, "Disabled"), .texcoord = { 0, 0xff, 0, 0xff } },
     };
     uiFrame_t frame = { .flags.type = FT_SIMPLEBUTTON, .onclick = art->command };
+    uint32_t wide_root = UI_WideRootNumber();
     frame.tooltip = minimap_tooltips[slot][0] ? minimap_tooltips[slot] : NULL;
     UI_SetFrameRect(&frame, 0.1548f, minimap_button_top[slot], 0.0225f, 0.0204f);
+    if (wide_root) {
+        frame.parent = wide_root;
+        frame.points.x[FPP_MIN].relativeTo = UI_PARENT;
+        frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
+    }
     UI_WriteProxyFrame(&frame, &data, sizeof(data));
 }
 

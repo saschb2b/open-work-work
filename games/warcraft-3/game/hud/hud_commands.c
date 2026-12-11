@@ -130,24 +130,28 @@ static void UI_FormatCommandTooltip(gameCommandButton_t const *button, string_t 
                           button->building_upgrade != 0, out, out_size);
 }
 
-static void UI_WriteCommandButtonNumber(float x, float y, float w, float h, uint32_t number) {
+static void UI_WriteCommandButtonNumber(uint32_t parent, float w, float h, uint32_t number) {
     uiFrame_t frame;
     uiLabel_t label;
     char text[16];
 
-    if (!number) {
+    if (!number || !parent) {
         return;
     }
     memset(&frame, 0, sizeof(frame));
     memset(&label, 0, sizeof(label));
     snprintf(text, sizeof(text), "%u", (unsigned)number);
     frame.flags.type = FT_STRING;
+    frame.parent = parent;
     frame.text = text;
     frame.color = COLOR32_WHITE;
     label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
     label.textalignx = FONT_JUSTIFYRIGHT;
     label.textaligny = FONT_JUSTIFYBOTTOM;
-    UI_SetFrameRect(&frame, x + 0.001f, y + 0.001f, w - 0.002f, h - 0.002f);
+    frame.size.width = w - 0.002f;
+    frame.size.height = h - 0.002f;
+    UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, false);
+    UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, true);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
@@ -195,6 +199,18 @@ static uint32_t UI_CommandButtonImage(gameCommandButton_t const *button) {
 static bool ui_gamepad_build_menu;
 void UI_SetGamepadBuildMenu(bool active) { ui_gamepad_build_menu = active; }
 
+static void UI_SetCommandButtonPosition(uiFrame_t *frame, float x, float y, float w, float h) {
+    if (UI_IsModernHud()) {
+        frame->parent = UI_EnsureWideRoot();
+        frame->size.width = w;
+        frame->size.height = h;
+        UI_SetFramePoint(&frame->points.x[FPP_MAX], FPP_MAX, UI_PARENT, (x + w) - UI_BASE_WIDTH, false);
+        UI_SetFramePoint(&frame->points.y[FPP_MIN], FPP_MIN, UI_PARENT, y, true);
+    } else {
+        UI_SetFrameRect(frame, x, y, w, h);
+    }
+}
+
 void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     uiFrame_t frame;
     uiCommandButton_t state;
@@ -217,7 +233,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     if (button->indicator) {
         UI_FormatCommandTooltip(button, tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
-        UI_SetFrameRect(&frame, x, y, 0.039f, 0.039f);
+        UI_SetCommandButtonPosition(&frame, x, y, 0.039f, 0.039f);
         UI_WriteProxyFrame(&frame, NULL, 0);
         return;
     }
@@ -237,10 +253,10 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
              button->command);
     frame.onclick = button->disabled ? NULL : onclick;
     frame.text = button->disabled || !button->alternate[0] ? NULL : button->alternate;
-    UI_SetFrameRect(&frame, x, y, 0.039f, 0.039f);
+    UI_SetCommandButtonPosition(&frame, x, y, 0.039f, 0.039f);
     UI_WriteProxyFrame(&frame, &state, sizeof(state));
     UI_WriteAutocastIndicator(button, frame.number);
-    UI_WriteCommandButtonNumber(x, y, 0.039f, 0.039f, button->number);
+    UI_WriteCommandButtonNumber(frame.number, 0.039f, 0.039f, button->number);
 }
 
 void UI_WriteCommandButton(cstring_t code, bool research, uint32_t level) {

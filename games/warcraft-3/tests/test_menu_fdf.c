@@ -2619,7 +2619,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     };
     static cstring_t const dead[] = {
         "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
-        "AutosaveReplayCheckBox", "ChatSupportLabel", "ChatSupportBackdrop", "AmbientCheckBox", "MovementCheckBox",
+        "AutosaveReplayCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
@@ -2666,6 +2666,20 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
     T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
+    /* Chat Support's row below Game Port is repurposed as HUD Layout (Classic / Modern). */
+    {
+        frameDef_t const *hud_label = UI_FindFrame("ChatSupportLabel");
+        frameDef_t const *hud_backdrop = UI_FindFrame("ChatSupportBackdrop");
+        frameDef_t const *hud_menu = UI_FindFrame("ChatSupportPopupMenuMenu");
+        T_ASSERT(hud_label && !hud_label->hidden && hud_backdrop && !hud_backdrop->hidden);
+        T_ASSERT(test_hangs_below(hud_label, UI_FindFrame("GamePortLabel")));
+        if (require_not_null(hud_menu)) {
+            T_EQ(hud_menu->Menu.ItemCount, 2);
+            T_STREQ(hud_menu->Menu.Items[0].text, "Classic");
+            T_STREQ(hud_menu->Menu.Items[1].text, "Modern");
+            T_STREQ(hud_menu->OnClick, "seta ui_hud_mode %u");
+        }
+    }
     /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */
     T_FEQ(UI_FindFrame("MouseScrollSlider")->Slider.InitialValue, 50.0f, 0.01f);
     T_ASSERT(!(UI_FindFrame("MouseScrollDisableCheckBox")->ui_flags & UIFLAG_CHECKED));

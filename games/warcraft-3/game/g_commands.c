@@ -2458,6 +2458,11 @@ CLIENTCOMMAND(MenuOptions) {
     UI_ShowGameMenuOptions(clent);
 }
 
+CLIENTCOMMAND(MenuOptionsGameplay) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuOptionsGameplay(clent);
+}
+
 CLIENTCOMMAND(MenuOptionsVideo) {
     (void)argc; (void)argv;
     UI_ShowGameMenuOptionsVideo(clent);
@@ -3439,6 +3444,25 @@ static void CMD_MusicSnapshot(edict_t *ent, uint32_t argc, cstring_t argv[]) {
                             index, position_ms, played_mask);
 }
 
+/* Modern full-width HUD toggle reported by the client (docs/architecture/ui-canvas.md).
+ * Runtime-only in hud_t so the serialized gameClient_t and save version remain unchanged. */
+static void CMD_UIHud(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    char *end = NULL;
+    long value = argc > 1 && argv[1][0] ? strtol(argv[1], &end, 10) : -1;
+    if ((value != 0 && value != 1) || (end && *end)) {
+        fprintf(stderr, "ui_hud: rejected mode \"%s\"\n", argc > 1 ? argv[1] : "");
+        return;
+    }
+    if (UI_SetClientModernHud(ent->client, value != 0)) {
+        ent->client->resourcebar.gold = -1;
+        ent->client->commands_dirty = true;
+        ent->client->presentation_dirty = true;
+        ent->client->infopanel.entity = UINT32_MAX;
+        ent->client->infopanel.count = -2;
+        if (ent->client->connected) G_RefreshInventoryLayer(ent);
+    }
+}
+
 /* MultiboardMinimizeButton's click folds the board the clicker sees to its title strip, or unfolds it, for that player
  * only (the button is local UI); the state is the one MultiboardMinimize sets. With no map board it folds Team
  * Resources. */
@@ -3593,6 +3617,7 @@ clientCommand_t clientCommands[] = {
     { "camera", CMD_Camera },
     { "menu", CMD_Menu },
     { "wc3_menu_options", CMD_MenuOptions },
+    { "wc3_menu_options_gameplay", CMD_MenuOptionsGameplay },
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
     { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
@@ -3609,6 +3634,7 @@ clientCommand_t clientCommands[] = {
     { "menu_load_quick", CMD_MenuLoadQuick },
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
+    { "ui_hud", CMD_UIHud },
     { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },

@@ -13,9 +13,38 @@
 
 uint32_t ui_next_frame_number;
 gameClient_t *ui_current_client;
+static uint32_t ui_wide_root_number;
 static uint8_t ui_window_text[MAX_MSGLEN];
 static uint32_t ui_window_text_size;
 bool ui_window_writing;
+
+bool UI_ClientModernHud(gameClient_t const *client) {
+    return client && client->ps.number < MAX_CLIENTS && hud.client_modern[client->ps.number];
+}
+
+bool UI_SetClientModernHud(gameClient_t const *client, bool modern) {
+    if (!client || client->ps.number >= MAX_CLIENTS) return false;
+    bool changed = hud.client_modern[client->ps.number] != modern;
+    hud.client_modern[client->ps.number] = modern;
+    return changed;
+}
+
+bool UI_IsModernHud(void) { return UI_ClientModernHud(ui_current_client); }
+
+uint32_t UI_WideRootNumber(void) { return ui_wide_root_number; }
+void UI_SetWideRootNumber(uint32_t number) { ui_wide_root_number = number; }
+
+/* Emit one full-width anchor frame per layout layer so Modern HUD panels can
+ * pin to physical screen edges without changing classic 4:3 coordinates. */
+uint32_t UI_EnsureWideRoot(void) {
+    if (!ui_wide_root_number) {
+        uiFrame_t root = { .flags.type = FT_SIMPLEFRAME, .flagsvalue = UIFLAG_EXTEND_WIDESCREEN_X };
+        UI_SetFrameRect(&root, 0.0f, 0.0f, UI_BASE_WIDTH, UI_BASE_HEIGHT);
+        UI_WriteProxyFrame(&root, NULL, 0);
+        ui_wide_root_number = root.number;
+    }
+    return ui_wide_root_number;
+}
 
 cstring_t UI_LevelStringSafe(cstring_t text) {
     if (!text || !*text) {
@@ -227,7 +256,15 @@ void UI_WriteTooltipFrame(void) {
     tooltip.text.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
     tooltip.text.textalignx = FONT_JUSTIFYLEFT;
     tooltip.text.textaligny = FONT_JUSTIFYTOP;
-    UI_SetFrameRect(&frame, 0.580f, 0.340f, 0.220f, 0.100f);
+    if (UI_IsModernHud()) {
+        frame.parent = UI_EnsureWideRoot();
+        frame.size.width = 0.220f;
+        frame.size.height = 0.100f;
+        UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0.0f, false);
+        UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.340f, true);
+    } else {
+        UI_SetFrameRect(&frame, 0.580f, 0.340f, 0.220f, 0.100f);
+    }
     UI_WriteProxyFrame(&frame, &tooltip, sizeof(tooltip));
 }
 
@@ -603,6 +640,7 @@ BZ_HOST_HIDDEN float Theme_Float(cstring_t key, cstring_t def) {
 
 void UI_WriteStart(uint32_t layer) {
     UI_ResetFrameWriteList();
+    ui_wide_root_number = 0;
     gi.Write(PF_BYTE, &(int32_t){svc_layout});
     gi.Write(PF_BYTE, &(int32_t){layer});
     ui_next_frame_number = 1;

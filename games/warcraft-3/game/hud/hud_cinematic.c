@@ -166,6 +166,7 @@ static void WriteGameplayTransmissionPortrait(edict_t *ent) {
     client = ent->client;
 
     UI_WriteStart(LAYER_PORTRAIT);
+    UI_WriteModernPortraitBacking(client);
     if (client->ps.cinematic_portrait) {
         memset(&frame, 0, sizeof(frame));
         frame.flags.type = FT_PORTRAIT;

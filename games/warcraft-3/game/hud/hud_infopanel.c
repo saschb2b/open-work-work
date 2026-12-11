@@ -1668,6 +1668,8 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
 }
 
 void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
+    gameClient_t *previous_ui_client = ui_current_client;
+    UI_SetCurrentClient(ent ? ent->client : NULL);
     UI_WriteStart(LAYER_INFOPANEL);
     if (count == 1) {
         bool const queue_panel = UI_UsesBuildingQueuePanel(ent->client, selected[0]);
@@ -1685,6 +1687,7 @@ void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
         UI_WriteMultiselect(selected, count, ent->client);
     }
     UI_WriteEnd(ent);
+    UI_SetCurrentClient(previous_ui_client);
     UI_SeedInfoPanelCache(ent, selected, count);
 }
 
@@ -1878,6 +1881,7 @@ void UI_WriteSelectedPortraitLayer(edict_t *ent) {
     if (!focused && count) focused = selected[0];
 
     UI_WriteStart(LAYER_PORTRAIT);
+    UI_WriteModernPortraitBacking(ent->client);
     if (focused) {
         WritePortraitFrame(focused);
         WritePortraitStats(focused);
@@ -2012,12 +2016,15 @@ static void UI_SendInventoryLayer(edict_t *ent, edict_t * *selected, uint32_t co
         focused = G_FindShopPatron(ent->client, focused);
         can_control = focused && G_UnitCanControl(ent->client, focused);
     }
+    gameClient_t *previous_ui_client = ui_current_client;
+    UI_SetCurrentClient(ent ? ent->client : NULL);
     UI_WriteStart(LAYER_INVENTORY);
     /* 1.29.2 covers the inventory, lion emblem and all, when nothing is selected too; an empty layer here left
      * the console's bare item slots showing at the start of every game. */
     if (focused && (can_control || shop_mode)) WriteInventory(ent, focused, shop_mode);
     else WriteInventoryCover(ent);
     UI_WriteEnd(ent);
+    UI_SetCurrentClient(previous_ui_client);
 }
 
 void G_RefreshInventoryLayer(edict_t *ent) {

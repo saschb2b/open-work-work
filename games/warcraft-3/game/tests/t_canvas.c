@@ -11,6 +11,7 @@ bool run_test_jass(cstring_t src);
 typedef struct {
     PATHSTR images[MAX_IMAGES];
     uint32_t tiles, wide_tiles, console_layouts, unicasts;
+    uint32_t wide_roots, command_right_anchored, command_left_anchored;
     char cinematic_texture_path[PATH_MAX];
     int32_t layer;
     bool layer_pending, in_console;
@@ -62,8 +63,15 @@ static void canvas_write(pfWriteType_t type, void const *value) {
         } else if (byte == svc_layout) cap.layer_pending = true;
         return;
     }
-    if (type != PF_UIFRAME || (!cap.in_console && cap.layer != LAYER_CINEMATIC)) return;
+    if (type != PF_UIFRAME) return;
     uiFrame_t const *frame = value;
+    if (frame->flagsvalue & UIFLAG_EXTEND_WIDESCREEN_X) cap.wide_roots++;
+    if (cap.layer == LAYER_COMMANDBAR && frame->flags.type == FT_COMMANDBUTTON) {
+        if (frame->points.x[FPP_MAX].used) cap.command_right_anchored++;
+        if (frame->points.x[FPP_MIN].used) cap.command_left_anchored++;
+        return;
+    }
+    if (!cap.in_console && cap.layer != LAYER_CINEMATIC) return;
     if (!cap.in_console && frame->flags.type == FT_TEXTURE && frame->tex.index < MAX_IMAGES) {
         snprintf(cap.cinematic_texture_path, sizeof(cap.cinematic_texture_path), "%s", cap.images[frame->tex.index]);
         return;
@@ -78,6 +86,7 @@ static void canvas_unicast(edict_t *ent) { (void)ent; cap.unicasts++; cap.in_con
 
 static void canvas_reset_counts(void) {
     cap.tiles = cap.wide_tiles = cap.console_layouts = cap.unicasts = 0;
+    cap.wide_roots = cap.command_right_anchored = cap.command_left_anchored = 0;
     cap.in_console = false;
     cap.layer_pending = false;
     cap.cinematic_texture_path[0] = '\0';
@@ -279,6 +288,60 @@ TEST(wc3_canvas, removed_ui_canvas_command_changes_nothing_through_run_frame) {
     canvas_reset_counts();
     globals.RunFrame();
     T_EQ(cap.console_layouts, 0); T_EQ(cap.wide_tiles, 0);
+    canvas_teardown();
+}
+
+/* Modern HUD (ui_hud 1) splits ConsoleTexture01..04 without registering extension tiles and right-anchors commands. */
+TEST(wc3_canvas, modern_hud_command_writes_split_chrome_and_anchors_commands) {
+    edict_t *ent = &g_edicts[0];
+    gameClient_t *client = ent->client;
+    gameCommandButton_t button = { .x = 0, .y = 0, .command = "move", .art = "Textures\\Black32.blp" };
+    cstring_t rejected[] = { "2", "-1", "x", "1x", "" };
+    canvas_setup();
+    client->connected = true;
+    client->ps.race = kPlayerRaceOrc;
+
+    FOR_LOOP(i, sizeof(rejected) / sizeof(rejected[0])) {
+        G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", rejected[i] });
+        T_ASSERT(!UI_ClientModernHud(client));
+    }
+    client->presentation_dirty = false;
+    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", "1" });
+    T_ASSERT(UI_ClientModernHud(client));
+    T_ASSERT(client->commands_dirty);
+    T_ASSERT(client->presentation_dirty);
+
+    canvas_reset_counts();
+    write_console(ent);
+    T_EQ(cap.layer, LAYER_CONSOLE); T_EQ(cap.unicasts, 1);
+    T_EQ(cap.tiles, 11); T_EQ(cap.wide_tiles, 0);
+    T_ASSERT(cap.wide_roots >= 1);
+    T_ASSERT(!canvas_registered("tile05") && !canvas_registered("tile06"));
+
+    canvas_reset_counts();
+    UI_SetCurrentClient(client);
+    UI_WriteStart(LAYER_COMMANDBAR);
+    UI_WriteCommandButtonFrame(&button);
+    UI_WriteEnd(ent);
+    T_EQ(cap.wide_roots, 1);
+    T_EQ(cap.command_right_anchored, 1);
+    T_EQ(cap.command_left_anchored, 0);
+
+    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", "0" });
+    T_ASSERT(!UI_ClientModernHud(client));
+    canvas_reset_counts();
+    UI_WriteStart(LAYER_COMMANDBAR);
+    UI_WriteCommandButtonFrame(&button);
+    UI_WriteEnd(ent);
+    UI_SetCurrentClient(NULL);
+    T_EQ(cap.wide_roots, 0);
+    T_EQ(cap.command_right_anchored, 0);
+    T_EQ(cap.command_left_anchored, 1);
+
+    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", "1" });
+    T_ASSERT(UI_ClientModernHud(client));
+    globals.ClientDisconnect(ent);
+    T_ASSERT(!UI_ClientModernHud(client));
     canvas_teardown();
 }
 #endif
