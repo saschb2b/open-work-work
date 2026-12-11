@@ -168,8 +168,7 @@ struct jass_s {
     char rterror_message[512];
     cstring_t calling_native; /* native running now, for argument errors; NULL between calls, never saved */
     jassFunc_t const *calling_function; /* innermost synchronous JASS call, for the same messages */
-    jmp_buf sync_rterror_jmp;
-    bool sync_rterror_jmp_set;
+    jmp_buf *sync_rterror_jmp; /* active synchronous error boundary on C stack; NULL outside synchronous calls */
     jassfilterframe_t *filters; /* root only: the evaluations running now, innermost first; never saved */
     uint32_t next_handle_id;
     /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.

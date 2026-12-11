@@ -3999,6 +3999,7 @@ uint32_t G_UnitIdByName(cstring_t name); /* UnitUI.slk "name" ("townhall", "cust
 cstring_t G_UnitIdName(uint32_t id); /* the name G_UnitIdByName reads back; NULL for an unknown id or an unnamed row */
 cstring_t G_StringForLevel(cstring_t text, uint32_t level);
 bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *value); /* Reforged ability level field */ /* 1-based entry of a per-level profile list; 0: all */
+bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstring_t *value); /* Reforged ability string level field */
 
 // g_effects.c
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);

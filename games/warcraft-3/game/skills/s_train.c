@@ -551,6 +551,8 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
     G_SetUnitFoodMade(unit, unit->data.UnitBalance->foodMade);
     unit->stand(unit);
     G_InvalidateUnitShortcutsForUnit(unit);
+    /* Trained units enter the world here (leaving the hidden queue), so region-enter triggers see them as in retail. */
+    G_UnitEnteredWorld(unit);
     return true;
 }
 

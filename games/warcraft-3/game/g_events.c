@@ -3,6 +3,7 @@
 
 bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
  * operation, not a physical filesystem path or a script-selectable scope. */
@@ -428,7 +429,7 @@ static void G_TouchTriggers(edict_t *ent) {
                 region = G_RegionFromHandle(evt->region);
                 spawn_time = ent->spawn_time;
                 if (region && G_RegionContains(region, &ent->s.origin2) &&
-                    !G_RegionContains(region, &ent->old_origin) && jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
+                    !G_RegionContains(region, &ent->old_origin) && jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
                     ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                     G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
                 {
@@ -442,7 +443,7 @@ static void G_TouchTriggers(edict_t *ent) {
                 uint32_t spawn_time = ent->spawn_time;
                 if (!(ent->svflags & SVF_MONSTER)) break; /* Region leave events carry units, not items, destructables, or map entities. */
                 if (region && !G_RegionContains(region, &ent->s.origin2) &&
-                    G_RegionContains(region, &ent->old_origin) && jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
+                    G_RegionContains(region, &ent->old_origin) && jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
                     ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                     G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
                 {
@@ -560,7 +561,7 @@ void G_UnitEnteredWorldNow(edict_t *ent) {
             region_handle = evt->region;
             region = G_RegionFromHandle(evt->region);
             if (region && G_RegionContains(region, &ent->s.origin2) &&
-                jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
+                jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
                 ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                 G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
             {

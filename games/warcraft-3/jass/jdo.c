@@ -813,7 +813,7 @@ static void jass_missingcall(jass_t *j, cstring_t name, bool native) {
                    !strcmp(name, "CommandsWaiting") || !strcmp(name, "GetLastCommand")))
         fprintf(stderr, "WC3_JASS_TRACE missing_native=%s\n", name);
 #endif
-    if (root->current_coroutine || root->sync_rterror_jmp_set) jass_rterror(j, message);
+    if (root->current_coroutine || root->sync_rterror_jmp) jass_rterror(j, message);
     else jass_setruntimeerror(j, message);
 }
 
@@ -833,7 +833,7 @@ cstring_t jass_missingname(jass_t *j, uint32_t index) {
  * NULL outside both. */
 static jmp_buf *jass_errorboundary(jass_t *root) {
     jasscoroutine_t *co = root->current_coroutine;
-    return co && co->rterror_jmp_set ? &co->rterror_jmp : root->sync_rterror_jmp_set ? &root->sync_rterror_jmp : NULL;
+    return co && co->rterror_jmp_set ? &co->rterror_jmp : root->sync_rterror_jmp;
 }
 
 /* Put back what an evaluation (jass_evaluatecode) changed on its caller's state: the stack above the caller's frame
@@ -1121,6 +1121,8 @@ bool jass_coroutinedone(jasscoroutine_t const *co) {
 bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     jass_t *root = jass_root(j);
     jasscoroutine_t *previous_coroutine = root->current_coroutine;
+    cstring_t previous_native = root->calling_native;
+    jassFunc_t const *previous_function = root->calling_function;
     uint32_t now = jass_gettime();
     player_t *previous_player;
     edict_t *previous_unit, *previous_enumunit;
@@ -1198,6 +1200,8 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     currentenumunit = previous_enumunit;
     currentplayer = previous_player;
     root->current_coroutine = previous_coroutine;
+    root->calling_native = previous_native;
+    root->calling_function = previous_function;
     if (restore_loop_index) {
         jass_pushinteger(root, previous_loop_index);
         jass_copy(root, loop_index, jass_topvalue(root));
@@ -1258,10 +1262,26 @@ static bool jass_evaluatecode(jass_t *j, jassFunc_t const *code, jassEvaluation_
     return returned;
 }
 
+/* Run an engine event filter or condition in its own error boundary so a runtime error in one trigger ends only
+ * that evaluation without skipping sibling triggers or unwinding a synchronous caller (CreateUnit, UnitDamageTarget). */
+static bool jass_evaluatecode_event(jass_t *j, jassFunc_t const *code, jassEvaluation_t *e) {
+    jass_t *root = jass_root(j);
+    jasscoroutine_t *saved_co = root->current_coroutine;
+    jmp_buf *saved_jmp = root->sync_rterror_jmp;
+    cstring_t saved_native = root->calling_native;
+    jassFunc_t const *saved_fn = root->calling_function;
+    bool ok;
+    root->current_coroutine = NULL, root->sync_rterror_jmp = NULL;
+    ok = jass_evaluatecode(j, code, e);
+    root->current_coroutine = saved_co, root->sync_rterror_jmp = saved_jmp;
+    root->calling_native = saved_native, root->calling_function = saved_fn;
+    return ok;
+}
+
 /* A trigger's conditions in order until one fails: for each event the trigger receives, TriggerEvaluate and the check
  * before an event queues the trigger's actions. Each sees the event's trigger, unit and player over its caller's
- * context. */
-static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t const *params) {
+ * context. Engine event dispatch isolates each condition; direct TriggerEvaluate shares the caller's thread. */
+static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t const *params, bool isolate) {
     /* Retail treats a null trigger as a no-op; maps with optional systems rely on it. */
     if (!params->trigger) return false;
     jassEvaluation_t e = { .context = j->context, .unit = params->unit, .type = jasstype_boolean };
@@ -1277,12 +1297,13 @@ static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t co
     if (params->region) ctx->region = params->region;
     /* A null condition passes, as in retail. */
     FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions)
-        if (cond->expr && (!jass_evaluatecode(j, cond->expr, &e) || !e.value)) return false;
+        if (cond->expr && (!(isolate ? jass_evaluatecode_event(j, cond->expr, &e) : jass_evaluatecode(j, cond->expr, &e)) || !e.value))
+            return false;
     return true;
 }
 
 bool jass_evaluatetrigger(jass_t *j, trigger_t *trigger, edict_t *unit) {
-    return jass_evaluatetriggercontext(j, &(jassTriggerContextParams_t){ .trigger = trigger, .unit = unit });
+    return jass_evaluatetriggercontext(j, &(jassTriggerContextParams_t){ .trigger = trigger, .unit = unit }, false);
 }
 
 /* An And/Or/Not boolexpr (jass_makeboolexpr): a native function object evaluating its operands for the candidate
@@ -1332,6 +1353,16 @@ bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     e.context.filter_unit = unit;
     if (!e.context.unit) e.context.unit = unit;
     return jass_evaluatecode(j, expr, &e) && e.value;
+}
+
+/* Engine region-enter/leave event filter: isolated like a trigger condition so a failing filter on one
+ * registration never aborts later registrations or a synchronous CreateUnit caller. */
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
+    if (!expr) return true;
+    jassEvaluation_t e = { .context = j->context, .unit = unit, .type = jasstype_boolean };
+    e.context.filter_unit = unit;
+    if (!e.context.unit) e.context.unit = unit;
+    return jass_evaluatecode_event(j, expr, &e) && e.value;
 }
 
 /* Force filters bind each candidate as GetFilterPlayer() over the caller's context. */
@@ -1417,7 +1448,7 @@ static bool jass_calltriggercontext_ex(jass_t *j, jassTriggerContextParams_t con
      * triggers for later scripted execution. */
     if (!params->trigger || params->trigger->disabled)
         return false;
-    if (!jass_evaluatetriggercontext(j, params))
+    if (!jass_evaluatetriggercontext(j, params, true))
         return false;
     jass_executetriggercontext(j, params, immediate);
     return true;
@@ -2837,11 +2868,12 @@ static void jass_evalprogram(jass_t *j, token_t const *program) {
     jass_t *root = jass_root(j);
     uint32_t base = j->num_stack;
     jassVar_t *saved = j->stack_pointer;
-    if (root->current_coroutine || root->sync_rterror_jmp_set) { eval_TOKENS(j, program); return; }
-    root->sync_rterror_jmp_set = true;
-    if (!setjmp(root->sync_rterror_jmp)) eval_TOKENS(j, program);
+    jmp_buf jmp;
+    if (root->current_coroutine || root->sync_rterror_jmp) { eval_TOKENS(j, program); return; }
+    root->sync_rterror_jmp = &jmp;
+    if (!setjmp(jmp)) eval_TOKENS(j, program);
     else { jass_discard(j, j->num_stack - base); j->stack_pointer = saved; }
-    root->sync_rterror_jmp_set = false;
+    root->sync_rterror_jmp = NULL;
 }
 
 /* Unlink the top-level declarations this VM already has. A newer API description (Reforged's common.j) then adds
@@ -3438,7 +3470,7 @@ bool jass_writesnapshot(jass_t *j, jassSnapshot_t *snapshot) {
         jass_snapshot_magic, BZ_JASS_SNAPSHOT_VERSION, jass_snapshot_identity(root), jass_snapshot_globalcount(root),
         jass_snapshot_coroutinecount(root)
     };
-    if (root->current_coroutine || root->sync_rterror_jmp_set) {
+    if (root->current_coroutine || root->sync_rterror_jmp) {
         fprintf(stderr, "JASS snapshot: save requested inside an active VM frame\n"); return false;
     }
     if (!jass_snapshot_io(snapshot, &header, sizeof(header))) return false;
@@ -3466,7 +3498,7 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
     jassVar_t *handle_ids = NULL;
     uint32_t buckets = 0;
     bool ok = false;
-    if (root->current_coroutine || root->sync_rterror_jmp_set || !jass_snapshot_io(snapshot, &header, sizeof(header)) ||
+    if (root->current_coroutine || root->sync_rterror_jmp || !jass_snapshot_io(snapshot, &header, sizeof(header)) ||
         header.magic != jass_snapshot_magic || header.version != BZ_JASS_SNAPSHOT_VERSION ||
         header.identity != jass_snapshot_identity(root) || header.globals != jass_snapshot_globalcount(root) ||
         header.globals > BZ_JASS_SNAPSHOT_MAX_COUNT || header.coroutines > BZ_JASS_SNAPSHOT_MAX_COUNT) return false;
@@ -3661,17 +3693,18 @@ uint32_t jass_call(jass_t *j, uint32_t args) {
     jassVar_t *stack_pointer = j->stack_pointer;
     uint32_t stack_base = j->num_stack - args - 1;
     uint32_t ret;
+    jmp_buf jmp;
 
-    if (root->current_coroutine || root->sync_rterror_jmp_set) return jass_call_impl(j, args);
-    root->sync_rterror_jmp_set = true;
-    if (setjmp(root->sync_rterror_jmp) != 0) {
-        root->sync_rterror_jmp_set = false;
+    if (root->current_coroutine || root->sync_rterror_jmp) return jass_call_impl(j, args);
+    root->sync_rterror_jmp = &jmp;
+    if (setjmp(jmp) != 0) {
+        root->sync_rterror_jmp = NULL;
         jass_discard(j, j->num_stack - stack_base);
         j->stack_pointer = stack_pointer;
         return 0;
     }
     ret = jass_call_impl(j, args);
-    root->sync_rterror_jmp_set = false;
+    root->sync_rterror_jmp = NULL;
     return ret;
 }
 
