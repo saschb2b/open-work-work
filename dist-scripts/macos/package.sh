@@ -87,7 +87,7 @@ for bin in "$contents/MacOS/openwarcraft3" "$contents/lib/"*.dylib; do
         if [[ -f "$contents/lib/$dep_base" && $dep != "@rpath/$dep_base" ]]; then
             install_name_tool -change "$dep" "@rpath/$dep_base" "$bin"
         fi
-    done < <(otool -L "$bin" | tail -n +2 | awk '{print $1}')
+    done < <(otool -L "$bin" | awk '/^[[:space:]]+/ {print $1}')
 done
 
 # Build Contents/Resources/icon.icns from the shared PNG icon so no binary .icns lives in git.
@@ -123,7 +123,7 @@ codesign --verify --deep --strict "$app"
 # Refuse non-LGPL FFmpeg and any link to Homebrew or build paths outside macOS system libraries and @rpath.
 python3 "$here/../ffmpeg/check_license.py" "$contents/lib"
 for bin in "$contents/MacOS/openwarcraft3" "$contents/lib/"*.dylib; do
-    bad=$(otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/System/Library/|/usr/lib/|@rpath/)' || true)
+    bad=$(otool -L "$bin" | awk '/^[[:space:]]+/ {print $1}' | grep -Ev '^(/System/Library/|/usr/lib/|@rpath/)' || true)
     if [[ -n $bad ]]; then
         echo "package.sh: $bin references non-system libraries:" >&2
         echo "$bad" >&2
