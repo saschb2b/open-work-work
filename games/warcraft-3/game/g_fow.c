@@ -1629,7 +1629,8 @@ static void G_FowDiffVisibleRows(fowPlayerGrid_t *grid) {
 }
 
 /* Scan all edicts once for unit sight, Faerie Fire vision sharing, and active Far Sight thinkers. */
-static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_PLAYERS], bool is_night,
+static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_PLAYERS],
+                             uint32_t const shared_viewers[MAX_PLAYERS], bool is_night,
                              edict_t const **far_sights, uint32_t *num_far_sights) {
     bool overflow = false;
     *num_far_sights = 0;
@@ -1651,8 +1652,10 @@ static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_
         if (radius <= 0.0f) continue;
 
         if (owner_revealer) {
-            uint32_t const unit_viewers = owner_viewers[ent->s.player] |
-                                          (ent->vision ? ent->vision->shared & viewers : 0);
+            uint32_t unit_viewers = owner_viewers[ent->s.player] |
+                                    (ent->vision ? ent->vision->shared & viewers : 0);
+            if (ent->s.player == PLAYER_NEUTRAL_PASSIVE)
+                unit_viewers |= G_ShopVisionViewers(ent, viewers & ~unit_viewers, shared_viewers);
             if (unit_viewers) {
                 g_fow_perf_kind = FOW_PERF_SIGHT;
                 G_FowRevealForViewers(ent, radius, unit_viewers);
@@ -1735,6 +1738,7 @@ static void G_FowPerfRecordUpdate(uint32_t viewers, double perf_update_start) {
 
 void G_FowUpdate(void) {
     uint32_t owner_viewers[MAX_PLAYERS] = { 0 };
+    uint32_t shared_viewers[MAX_PLAYERS] = { 0 };
     uint8_t *saved_dirty[MAX_PLAYERS] = { 0 };
     edict_t const *far_sights[FOW_MAX_FAR_SIGHT_THINKERS];
     uint32_t viewers = 0, num_far_sights = 0;
@@ -1762,7 +1766,8 @@ void G_FowUpdate(void) {
         owner_viewers[owner] = level.exposed[owner] & viewers;
         FOR_LOOP(viewer, MAX_PLAYERS)
             if ((viewers & (1u << viewer)) && G_FowPlayersShareVision(viewer, owner))
-                owner_viewers[owner] |= 1u << viewer;
+                shared_viewers[owner] |= 1u << viewer;
+        owner_viewers[owner] |= shared_viewers[owner];
     }
 
 #ifdef BZ_TESTS
@@ -1801,7 +1806,7 @@ void G_FowUpdate(void) {
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
-    far_sight_overflow = G_FowScanSources(viewers, owner_viewers, G_IsNight(), far_sights, &num_far_sights);
+    far_sight_overflow = G_FowScanSources(viewers, owner_viewers, shared_viewers, G_IsNight(), far_sights, &num_far_sights);
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled) {
         g_fow_test_perf_sources_ms += gi.MonotonicMilliseconds() - test_phase_start;

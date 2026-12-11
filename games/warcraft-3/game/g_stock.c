@@ -261,6 +261,10 @@ bool G_CanUseUnitShop(gameClient_t *client, edict_t const *shop) {
     return G_IsUnitShop(shop) && G_CanUseShop(client, shop);
 }
 
+static bool G_AbilityIsNeutralBuilding(uint32_t code) {
+    return code == MAKEFOURCC('A','n','e','u') || code == MAKEFOURCC('A','n','e','2') || code == MAKEFOURCC('A','a','l','l');
+}
+
 /* Aneu/Aall DataA is the neutral-building activation radius in Warcraft and
  * Warsmash.  Keep a retail-compatible 450 fallback for custom/minimal data
  * that declares Sellitems without carrying the neutral-building ability. */
@@ -278,12 +282,9 @@ float G_ShopActivationRadius(edict_t const *shop) {
     abilities = shop->data.UnitAbilities->abilList;
     if (abilities) {
         PARSE_LIST(abilities, ability, parse_segment) {
-            uint32_t code;
             float radius;
 
-            if (strlen(ability) != 4) continue;
-            code = G_AbilityCodeName(ability);
-            if (code != MAKEFOURCC('A','n','e','u') && code != MAKEFOURCC('A','a','l','l')) continue;
+            if (strlen(ability) != 4 || !G_AbilityIsNeutralBuilding(G_AbilityCodeName(ability))) continue;
             radius = S_SpellData(FS_SLKKey(ability), 1, 1);
             if (radius > 0.0f) return radius;
         }
@@ -296,14 +297,15 @@ float G_ShopActivationRadius(edict_t const *shop) {
     return SHOP_DEFAULT_ACTIVATION_RADIUS;
 }
 
-static bool G_ShopPatronInRange(edict_t const *shop, edict_t const *unit) {
-    float reach;
-    float distance;
+static bool G_ShopPatronInRangeRadius(edict_t const *shop, edict_t const *unit, float activation_radius) {
+    float const reach = activation_radius + MAX(0.0f, shop->collision) + MAX(0.0f, unit->collision);
+    float const dx = shop->s.origin2.x - unit->s.origin2.x;
+    float const dy = shop->s.origin2.y - unit->s.origin2.y;
+    return dx * dx + dy * dy <= reach * reach;
+}
 
-    if (!shop || !unit) return false;
-    reach = G_ShopActivationRadius(shop) + MAX(0.0f, shop->collision) + MAX(0.0f, unit->collision);
-    distance = Vector2_distance(&shop->s.origin2, &unit->s.origin2);
-    return distance <= reach;
+static bool G_ShopPatronInRange(edict_t const *shop, edict_t const *unit) {
+    return shop && unit && G_ShopPatronInRangeRadius(shop, unit, G_ShopActivationRadius(shop));
 }
 
 enum {
@@ -320,12 +322,9 @@ static int32_t G_ShopInteractionType(edict_t const *shop) {
     abilities = shop->data.UnitAbilities->abilList;
     if (!abilities) return 0;
     PARSE_LIST(abilities, ability, parse_segment) {
-        uint32_t code;
         int32_t type;
 
-        if (strlen(ability) != 4) continue;
-        code = G_AbilityCodeName(ability);
-        if (code != MAKEFOURCC('A','n','e','u') && code != MAKEFOURCC('A','a','l','l')) continue;
+        if (strlen(ability) != 4 || !G_AbilityIsNeutralBuilding(G_AbilityCodeName(ability))) continue;
         /* S_SpellData takes (level, Data-slot); neutral interaction is DataB1. */
         type = (int32_t)S_SpellData(FS_SLKKey(ability), 1, 2);
         if (type > 0) return type;
@@ -333,11 +332,10 @@ static int32_t G_ShopInteractionType(edict_t const *shop) {
     return 0;
 }
 
-static bool G_ShopPatronEligible(edict_t const *shop, edict_t const *unit, bool require_inventory) {
-    int32_t const interaction = G_ShopInteractionType(shop);
+static bool G_ShopPatronMatchesInteraction(int32_t interaction, edict_t const *unit, bool require_inventory) {
     bool const is_unit = unit && ((unit->svflags & SVF_MONSTER) || G_UnitIsStructure(unit));
 
-    if (!shop || !unit || M_IsDead((edict_t *)unit) || !G_ShopPatronInRange(shop, unit)) return false;
+    if (!unit || M_IsDead((edict_t *)unit)) return false;
     /* Hidden and Locust units cannot be customers: maps keep invisible helper units with an inventory,
      * and being nearest they silently received every purchase instead of the hero. */
     if ((unit->s.flags & EF_NOT_SELECTABLE) || (unit->s.renderfx & RF_HIDDEN)) return false;
@@ -365,6 +363,11 @@ static bool G_ShopPatronEligible(edict_t const *shop, edict_t const *unit, bool 
         return require_inventory && G_UnitHasInventory((edict_t *)unit);
     }
     return !require_inventory || G_UnitHasInventory((edict_t *)unit);
+}
+
+static bool G_ShopPatronEligible(edict_t const *shop, edict_t const *unit, bool require_inventory) {
+    if (!shop || !unit || !G_ShopPatronInRange(shop, unit)) return false;
+    return G_ShopPatronMatchesInteraction(G_ShopInteractionType(shop), unit, require_inventory);
 }
 
 /* Warsmash's CAbilityNeutralBuilding stores one eligible unit per player and
@@ -406,13 +409,42 @@ static bool G_ShopServesCustomers(edict_t const *shop) {
     cstring_t abilities = shop && shop->data.UnitAbilities ? shop->data.UnitAbilities->abilList : NULL;
     if (!abilities) return false;
     PARSE_LIST(abilities, ability, parse_segment) {
-        uint32_t code;
-        if (strlen(ability) != 4) continue;
-        code = G_AbilityCodeName(ability);
-        if (code == MAKEFOURCC('A','n','e','u') || code == MAKEFOURCC('A','n','e','2') ||
-            code == MAKEFOURCC('A','a','l','l')) return true;
+        if (strlen(ability) == 4 && G_AbilityIsNeutralBuilding(G_AbilityCodeName(ability))) return true;
     }
     return false;
+}
+
+/* Neutral Passive buildings with CAbilityNeutral (Aneu/Ane2/Aall) share their
+ * own sight radius with any player who has an eligible patron within DataA.
+ * Hero-selection pens with blind selector wisps rely on this to see taverns. */
+uint32_t G_ShopVisionViewers(edict_t const *shop, uint32_t viewers, uint32_t const shared_viewers[MAX_PLAYERS]) {
+    float radius;
+    int32_t interaction;
+    uint32_t result = 0;
+
+    if (!shop || shop->s.player != PLAYER_NEUTRAL_PASSIVE || !viewers || !G_ShopServesCustomers(shop)) return 0;
+    interaction = G_ShopInteractionType(shop);
+    if (interaction <= 0) return 0;
+    radius = G_ShopActivationRadius(shop);
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *unit = &g_edicts[i];
+        uint32_t unit_viewers, remaining;
+        if (!unit->inuse || unit == shop || unit->s.player >= MAX_PLAYERS ||
+            unit->s.player == PLAYER_NEUTRAL_PASSIVE ||
+            !G_ShopPatronInRangeRadius(shop, unit, radius) ||
+            !G_ShopPatronMatchesInteraction(interaction, unit, false)) continue;
+        unit_viewers = shared_viewers[unit->s.player] & viewers;
+        remaining = viewers & ~result & ~unit_viewers;
+        while (remaining) {
+            uint32_t const v = (uint32_t)__builtin_ctz(remaining);
+            gameClient_t *client = G_GetPlayerClientByNumber(v);
+            remaining &= remaining - 1;
+            if (client && G_UnitCanControl(client, unit)) unit_viewers |= 1u << v;
+        }
+        result |= unit_viewers;
+        if (result == viewers) break;
+    }
+    return result;
 }
 
 edict_t *G_FindUnitShopPatron(gameClient_t *client, edict_t *shop) {

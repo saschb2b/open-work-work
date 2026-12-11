@@ -2889,6 +2889,129 @@ TEST(wc3_items, tavern_second_hero_tier_settles_cyclic_upgrade_switcher) {
     tavern_rows_pop(&rows);
 }
 
+/* Neutral Passive shops/taverns with CAbilityNeutral (Aneu/Ane2/Aall) share their
+ * own sight radius with any player that has an eligible patron within DataA.
+ * Custom maps like Footmen Frenzy rely on this with blind hero-selector wisps
+ * (usid=0) standing near dynamically-spawned Pick Taverns (usid=100, Ane2 clone). */
+TEST(wc3_items, neutral_tavern_shares_vision_with_blind_patron_in_activation_range) {
+    static char const ability_slk[] =
+        "ID;PWXL;N;EBB;Y3;X5\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
+        "C;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"levels\"\n"
+        "C;Y2;X1;K\"Ane2\"\nC;Y2;X2;K\"Aneu\"\nC;Y2;X3;K800\nC;Y2;X4;K16\nC;Y2;X5;K1\n"
+        "C;Y3;X1;K\"A0KY\"\nC;Y3;X2;K\"Aneu\"\nC;Y3;X3;K2000\nC;Y3;X4;K16\nC;Y3;X5;K1\nE\n";
+    static UnitAbilities_t const tavern_abilities = { .abilList = "A0KY,Avul,Asud" };
+    edict_t *wisp, *tavern;
+    slkTestData_t *ability_rows, *old_ability;
+
+    setup_test_world();
+    ability_rows = parse_slk_string(ability_slk);
+    old_ability = G_SetSLKRows("AbilityData", ability_rows);
+    G_FowInit();
+    G_FowConnectPlayer(0);
+    G_FowConnectPlayer(1);
+    G_FowConnectPlayer(2);
+    level.alliances[0][2] |= 1u << ALLIANCE_SHARED_VISION;
+
+    wisp = alloc_test_unit(MAKEFOURCC('e','w','s','p'), 512.0f, 512.0f);
+    wisp->s.player = 0;
+    wisp->svflags |= SVF_MONSTER;
+    wisp->runtime.sight_radius.day = 0.0f;
+    wisp->runtime.sight_radius.night = 0.0f;
+    wisp->health.value = wisp->health.max_value = 120.0f;
+
+    tavern = alloc_test_unit(MAKEFOURCC('n','0','2','Z'), 1280.0f, 512.0f);
+    tavern->s.player = PLAYER_NEUTRAL_PASSIVE;
+    tavern->svflags |= SVF_MONSTER;
+    tavern->runtime.flags |= UNIT_BALANCE_BUILDING;
+    tavern->runtime.sight_radius.day = 100.0f;
+    tavern->runtime.sight_radius.night = 100.0f;
+    tavern->health.value = tavern->health.max_value = 1000.0f;
+    tavern->data.UnitAbilities = &tavern_abilities;
+    tavern->collision = 32.0f;
+
+    G_FowUpdate();
+    T_ASSERT(G_FowPlayerCanSeeEntity(0, tavern));
+    T_ASSERT(G_FowPlayerCanHoverEntity(0, tavern));
+    T_ASSERT(G_UnitCanBeSelected(&game.clients[0], tavern));
+    T_ASSERT(!G_FowPlayerCanSeeEntity(1, tavern));
+    T_ASSERT(!G_FowPlayerCanHoverEntity(1, tavern));
+    T_ASSERT(G_FowPlayerCanSeeEntity(2, tavern));
+    T_ASSERT(G_FowPlayerCanHoverEntity(2, tavern));
+
+    /* Hidden taverns (e.g. ShowUnit(orig, false)) do not leak vision. */
+    tavern->s.renderfx |= RF_HIDDEN;
+    G_FowUpdate();
+    T_ASSERT(!G_FowPlayerCanHoverEntity(0, tavern));
+    tavern->s.renderfx &= ~RF_HIDDEN;
+
+    /* Moving the patron outside DataA (2000) drops active vision while keeping explored building memory. */
+    wisp->s.origin.x = wisp->s.origin2.x = 4000.0f;
+    G_FowUpdate();
+    T_ASSERT(!G_FowPlayerCanHoverEntity(0, tavern));
+    T_ASSERT(!G_UnitCanBeSelected(&game.clients[0], tavern));
+    T_ASSERT(G_FowPlayerCanSeeEntity(0, tavern));
+
+    G_FowShutdown();
+    G_SetSLKRows("AbilityData", old_ability); free_slk_rows(ability_rows);
+}
+
+TEST(wc3_items, neutral_item_shop_vision_respects_aneu_inventory_interaction) {
+    static char const ability_slk[] =
+        "ID;PWXL;N;EBB;Y3;X5\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
+        "C;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"levels\"\n"
+        "C;Y2;X1;K\"Aneu\"\nC;Y2;X2;K\"Aneu\"\nC;Y2;X3;K450\nC;Y2;X4;K1\nC;Y2;X5;K1\n"
+        "C;Y3;X1;K\"AInv\"\nC;Y3;X2;K\"AInv\"\nC;Y3;X3;K6\nC;Y3;X4;K0\nC;Y3;X5;K1\nE\n";
+    static UnitAbilities_t const shop_abilities = { .abilList = "Aneu,Avul,Apit" };
+    static UnitAbilities_t const hero_abilities = { .abilList = "AInv" };
+    edict_t *peasant, *hero, *shop;
+    slkTestData_t *ability_rows, *old_ability;
+
+    setup_test_world();
+    ability_rows = parse_slk_string(ability_slk);
+    old_ability = G_SetSLKRows("AbilityData", ability_rows);
+    G_FowInit();
+    G_FowConnectPlayer(0);
+
+    peasant = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 512.0f, 512.0f);
+    peasant->s.player = 0;
+    peasant->svflags |= SVF_MONSTER;
+    peasant->runtime.sight_radius.day = 0.0f;
+    peasant->runtime.sight_radius.night = 0.0f;
+    peasant->health.value = peasant->health.max_value = 220.0f;
+
+    shop = alloc_test_unit(MAKEFOURCC('n','g','m','e'), 700.0f, 512.0f);
+    shop->s.player = PLAYER_NEUTRAL_PASSIVE;
+    shop->svflags |= SVF_MONSTER;
+    shop->runtime.flags |= UNIT_BALANCE_BUILDING;
+    shop->runtime.sight_radius.day = 500.0f;
+    shop->runtime.sight_radius.night = 500.0f;
+    shop->health.value = shop->health.max_value = 1000.0f;
+    shop->data.UnitAbilities = &shop_abilities;
+    shop->collision = 32.0f;
+
+    /* DataB=1 requires an inventory carrier; a blind peasant cannot activate Aneu vision. */
+    G_FowUpdate();
+    T_ASSERT(!G_FowPlayerCanSeeEntity(0, shop));
+    T_ASSERT(!G_FowPlayerCanHoverEntity(0, shop));
+
+    hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 512.0f, 512.0f);
+    hero->s.player = 0;
+    hero->svflags |= SVF_MONSTER;
+    hero->runtime.sight_radius.day = 0.0f;
+    hero->runtime.sight_radius.night = 0.0f;
+    hero->health.value = hero->health.max_value = 600.0f;
+    hero->data.UnitAbilities = &hero_abilities;
+
+    G_FowUpdate();
+    T_ASSERT(G_FowPlayerCanSeeEntity(0, shop));
+    T_ASSERT(G_FowPlayerCanHoverEntity(0, shop));
+
+    G_FowShutdown();
+    G_SetSLKRows("AbilityData", old_ability); free_slk_rows(ability_rows);
+}
+
 TEST(wc3_items, map_custom_reward_stock_uses_base_item_art_in_shop_buttons) {
     static UnitAbilities_t const sell_items = { .abilList = "Asid", .heroAbilList = "" };
     static uint32_t const stock_ids[] = {
