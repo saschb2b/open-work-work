@@ -698,6 +698,7 @@ void Cvar_Init(void) {
     Cvar_GetD("r_fogofwar",       "1",                 0,            "render fog-of-war overlay");
     Cvar_GetD("r_render_scale",   "100",               CVAR_ARCHIVE, "3D render scale percentage; UI remains at native resolution");
     Cvar_GetD("ui_chat_support",  "0",                 CVAR_ARCHIVE, "enable in-game chat UI panel");
+    Cvar_GetD("ui_hud_mode",      "0",                 CVAR_ARCHIVE | CVAR_UI, "HUD layout: 0=classic, 1=modern (full-width edge-anchored)");
     Cvar_GetD("s_sound",          "1",                 CVAR_ARCHIVE | CVAR_UI, "enable game sound effects");
     Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");
     Cvar_GetD("s_provider",       "1",                 CVAR_ARCHIVE, "sound backend: 0=none, 1=OpenAL");

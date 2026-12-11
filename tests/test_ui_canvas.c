@@ -48,3 +48,30 @@ TEST(ui_canvas, renderer_projects_the_pushed_scene_and_rejects_empty_ones) {
     T_FEQ(R_UISceneRect().w, 0.8f, 0.0001f);
     tr.uiScene = saved;
 }
+
+/* Modern full-width HUD widens any base policy above the cluster-separation threshold and falls back at <=4:3. */
+TEST(ui_canvas, full_width_mode_widens_any_policy_above_threshold_and_falls_back_at_4_3) {
+    struct {
+        size2_t window; UICANVASPOLICY base, expected_policy;
+        float width, root_x; UICANVASCLASS chrome;
+    } cases[] = {
+        { {1024,768},  UI_CANVAS_STRETCH,       UI_CANVAS_STRETCH,       0.8f,       0.0f,       UI_CANVAS_STANDARD },
+        { {720,1280},  UI_CANVAS_EXPAND_CENTER, UI_CANVAS_EXPAND_CENTER, 0.8f,       0.0f,       UI_CANVAS_STANDARD },
+        { {810,600},   UI_CANVAS_STRETCH,       UI_CANVAS_STRETCH,       0.8f,       0.0f,       UI_CANVAS_STANDARD },
+        { {810,600},   UI_CANVAS_EXPAND_CENTER, UI_CANVAS_EXPAND_CENTER, 0.81f,      0.005f,     UI_CANVAS_WIDE },
+        { {1920,1200}, UI_CANVAS_STRETCH,       UI_CANVAS_EXPAND_CENTER, 0.96f,      0.08f,      UI_CANVAS_FULL_WIDTH },
+        { {1920,1080}, UI_CANVAS_STRETCH,       UI_CANVAS_EXPAND_CENTER, 1.0666667f, 0.1333333f, UI_CANVAS_FULL_WIDTH },
+        { {3440,1440}, UI_CANVAS_EXPAND_CENTER, UI_CANVAS_EXPAND_CENTER, 1.4333334f, 0.3166667f, UI_CANVAS_FULL_WIDTH },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
+        uiCanvas_t canvas = UI_ResolveCanvasMode(cases[i].window, cases[i].base, true);
+        T_EQ(canvas.policy, cases[i].expected_policy);
+        T_FEQ(canvas.scene.w, cases[i].width, 0.0001f);
+        T_FEQ(canvas.root.x, cases[i].root_x, 0.0001f);
+        T_FEQ(canvas.root.w, 0.8f, 0.0001f);
+        T_EQ(canvas.chrome, cases[i].chrome);
+    }
+    /* Classic default (full_width=false) never reports UI_CANVAS_FULL_WIDTH. */
+    T_EQ(UI_ResolveCanvasMode(MAKE(size2_t, 1920, 1080), UI_CANVAS_STRETCH, false).chrome, UI_CANVAS_STANDARD);
+    T_EQ(UI_ResolveCanvasMode(MAKE(size2_t, 1920, 1080), UI_CANVAS_EXPAND_CENTER, false).chrome, UI_CANVAS_WIDE);
+}

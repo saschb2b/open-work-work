@@ -262,6 +262,10 @@ void Matrix4_getCameraMatrix(mat4_t *output) {
     float aspect = viewport_height > 0.0f
         ? viewport_width / viewport_height
         : (float)windowSize.width / (float)windowSize.height;
+    /* Full-width HUD uncovers the vertical strip normally hidden by the classic console;
+     * scale vertical FOV so horizontal scale and unit size stay identical to classic. */
+    if (CL_Canvas()->chrome == UI_CANVAS_FULL_WIDTH && cl.viewDef.viewport.h > 0.76f)
+        fov = (float)(2.0 * atan(tan((double)fov * (M_PI / 360.0)) * ((double)cl.viewDef.viewport.h / 0.76)) * (180.0 / M_PI));
     float znear = LerpNumber(a->znear, b->znear, cl.viewDef.lerpfrac);
     float zfar = LerpNumber(a->zfar, b->zfar, cl.viewDef.lerpfrac);
     
@@ -798,10 +802,10 @@ void V_RenderView(void) {
     if (rebuild) {
         cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / FRAMETIME;
         cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
-        /* Warcraft III's 3D world occupies the area above the command console.
-         * Use that rectangle as the real projection viewport rather than drawing a
-         * full-window camera and merely clipping it afterwards. */
-        cl.viewDef.viewport = (rect_t) { 0, 0.22, 1, 0.76 };
+        /* Classic HUD reserves the bottom console band; full-width HUD renders edge-to-edge so
+         * the live 3D battlefield fills the open gaps between the edge-docked HUD islands. */
+        cl.viewDef.viewport = CL_Canvas()->chrome == UI_CANVAS_FULL_WIDTH
+            ? (rect_t) { 0, 0, 1, 1 } : (rect_t) { 0, 0.22, 1, 0.76 };
         cl.viewDef.scissor = cl.viewDef.viewport;
         cl.viewDef.rdflags = cl.playerstate.rdflags;
         cl.viewDef.player = cl.playerstate.number;

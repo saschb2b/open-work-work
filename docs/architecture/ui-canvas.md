@@ -11,7 +11,7 @@ The UI canvas is the engine layer between SDL window geometry and everything dra
 | `UICANVAS.root` | Server-authored HUD root (`SCR_LayoutSceneRect`). Equal to the scene except under `UI_CANVAS_EXPAND_CENTER`, where it is the authored 4:3 area centered in the scene. | client canvas |
 | `UICANVAS.window` | Logical window size the canvas was resolved from; `SCR_ScreenToUI` maps pointer pixels through it so a frame never mixes an old scene with a new window. | client canvas |
 | `UICANVAS.policy` | `UI_CANVAS_STRETCH`, `UI_CANVAS_EXPAND` or `UI_CANVAS_EXPAND_CENTER`; resolved by `CL_GameCanvasPolicy()` from the mounted data. | per-game client hook |
-| `UICANVAS.chrome` | `UI_CANVAS_STANDARD` or `UI_CANVAS_WIDE`: wide exactly when scene area exists beside the root. Reported to the game with the `ui_canvas` client command. | client canvas, mirrored in `client_s.canvas` |
+| `UICANVAS.chrome` | `UI_CANVAS_STANDARD`, `UI_CANVAS_WIDE`, or `UI_CANVAS_FULL_WIDTH`: reported to the game with the `ui_canvas` client command. | client canvas, mirrored in `client_s.canvas` |
 
 `common/ui_canvas.h::UI_ResolveCanvas(window, policy)` is the single resolver. Aspects at or below `UI_MIN_ASPECT`
 keep the authored scene (narrower windows squash it, as retail does). Wider windows stretch it (`STRETCH`) or widen it
@@ -73,6 +73,17 @@ them. `UI_ImageKey` returns the key for either handle range.
 Once a wide client has written the console, the `CS_IMAGES` slots stay occupied until the next level (see
 [hud-media.md](../games/warcraft-3/hud-media.md)); switching back to a standard window removes the frames but not the
 registrations, and in multiplayer every client precaches art registered for any client.
+
+## Modern Full-Width HUD (`ui_hud_mode`)
+
+`ui_hud_mode` (`CVAR_ARCHIVE | CVAR_UI`, default `0` = Classic, `1` = Modern) switches between the retail centered/stretched 4:3 console and a full-width, edge-anchored three-island layout (exposed under **Options → Gameplay → HUD Layout** in both the main menu and the in-game `F10` pause menu).
+
+- **Canvas resolution (`common/ui_canvas.h::UI_ResolveCanvasMode`)**: when `ui_hud_mode == 1` and the widened scene width reaches `UI_CANVAS_FULL_WIDTH_MIN_W` (`0.83`), any base policy (including classic 1.2x `UI_CANVAS_STRETCH` archives without `ConsoleTexture05`/`06`) upgrades to `UI_CANVAS_EXPAND_CENTER` and reports `UI_CANVAS_FULL_WIDTH`. Narrower aspects (≤4:3) fall back cleanly to `UI_CANVAS_STANDARD`. Toggling `ui_hud_mode` commits immediately in `CL_CanvasFrame` without waiting for the 250 ms drag-settle timer.
+- **Full-screen 3D viewport (`client/cl_view.c`)**: under `UI_CANVAS_FULL_WIDTH`, `cl.viewDef.viewport` and `scissor` expand from `{0, 0.22, 1, 0.76}` to `{0, 0, 1, 1}` so the live 3D battlefield fills the open gaps between the top and bottom HUD islands; vertical FOV scales by `1 / 0.76` to preserve exact classic horizontal scale and unit size.
+- **Server-authored split chrome (`games/warcraft-3/game/hud/`)**:
+  - **Top row**: `UpperButtonBar` + `ConsoleTexture01`/`02` pin to physical top-left; `TimeOfDayIndicator` stays centered on the 4:3 root; `ResourceBar` + `ConsoleTexture02`/`03`/`04` pin to physical top-right.
+  - **Bottom row**: Minimap + `ConsoleTexture01` (`u = 0..0.8125`) pin to physical bottom-left; Portrait + Info Panel + Inventory + `ConsoleTexture01..03` slices stay centered on the 4:3 root; Command Card + `ConsoleTexture03`/`04` (`u = 0.3242..1`) and tooltips pin to physical bottom-right. Dark `Black32.blp` backings paint behind each island's inner wells before the `ALPHAKEY` console art, and `ConsoleTexture05`/`06` stay hidden.
+  - `CMD_UICanvas` dirties `LAYER_CONSOLE`, `LAYER_COMMANDBAR`, `LAYER_INFOPANEL`, and `LAYER_INVENTORY` on transitions to/from `UI_CANVAS_FULL_WIDTH`.
 
 ## Schema
 

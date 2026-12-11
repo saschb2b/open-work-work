@@ -41,6 +41,10 @@ static cstring_t const opts_lft[] = {
 
 static OptionsMenu_t options_menu;
 static optionsPanel_t current_panel = OPTIONS_PANEL_GAMEPLAY;
+static frameDef_t *hud_mode_label;
+static frameDef_t *hud_mode_backdrop;
+static frameDef_t *hud_mode_menu;
+static frameDef_t *hud_mode_popup_menu;
 static bool sound_controls_initialized;
 static bool sound_enabled_value;
 static int sound_volume_percent;
@@ -49,6 +53,7 @@ static bool music_enabled_value;
 static int music_volume_percent;
 
 static bool OptionsMenu_LoadScreen(void) {
+    hud_mode_label = hud_mode_backdrop = hud_mode_menu = hud_mode_popup_menu = NULL;
     return OptionsMenu_Load(&options_menu);
 }
 
@@ -414,7 +419,53 @@ static void OptionsMenu_InitVideoMenus(void) {
     OptionsMenu_SetPopupCvar(options_menu.OcclusionPopupMenuMenu, "r_occlusion");
 }
 
+static void OptionsMenu_EnsureHudModeControl(void) {
+    frameDef_t *existing;
+    if (!options_menu.GameplayPanel || !options_menu.ChatSupportLabel || !options_menu.ChatSupportBackdrop) return;
+    if ((existing = UI_FindChildFrame(options_menu.GameplayPanel, "HudModeLabel")) != NULL) {
+        hud_mode_label = existing;
+        hud_mode_backdrop = UI_FindChildFrame(options_menu.GameplayPanel, "HudModeBackdrop");
+        hud_mode_menu = hud_mode_backdrop ? UI_FindChildFrame(hud_mode_backdrop, "HudModeMenu") : NULL;
+        hud_mode_popup_menu = hud_mode_menu ? UI_PopupMenuFrame(hud_mode_menu) : NULL;
+        return;
+    }
+    hud_mode_label = UI_CloneFrameTree(options_menu.ChatSupportLabel, options_menu.GameplayPanel);
+    hud_mode_backdrop = UI_CloneFrameTree(options_menu.ChatSupportBackdrop, options_menu.GameplayPanel);
+    if (!hud_mode_label || !hud_mode_backdrop) return;
+    /* Tighten the bottom Gameplay rows slightly so HUD Layout fits inside the panel border. */
+    if (options_menu.GamePortLabel && options_menu.AutosaveReplayCheckBox) {
+        memset(&options_menu.GamePortLabel->Points, 0, sizeof(options_menu.GamePortLabel->Points));
+        UI_SetPoint(options_menu.GamePortLabel, FRAMEPOINT_TOPLEFT, options_menu.AutosaveReplayCheckBox,
+                    FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    }
+    if (options_menu.ChatSupportLabel && options_menu.GamePortLabel) {
+        memset(&options_menu.ChatSupportLabel->Points, 0, sizeof(options_menu.ChatSupportLabel->Points));
+        UI_SetPoint(options_menu.ChatSupportLabel, FRAMEPOINT_TOPLEFT, options_menu.GamePortLabel,
+                    FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.024f);
+    }
+    snprintf(hud_mode_label->Name, sizeof(hud_mode_label->Name), "HudModeLabel");
+    memset(&hud_mode_label->Points, 0, sizeof(hud_mode_label->Points));
+    UI_SetPoint(hud_mode_label, FRAMEPOINT_TOPLEFT, options_menu.ChatSupportLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.025f);
+    UI_SetText(hud_mode_label, "HUD Layout:");
+
+    snprintf(hud_mode_backdrop->Name, sizeof(hud_mode_backdrop->Name), "HudModeBackdrop");
+    memset(&hud_mode_backdrop->Points, 0, sizeof(hud_mode_backdrop->Points));
+    UI_SetPoint(hud_mode_backdrop, FRAMEPOINT_TOPLEFT, options_menu.ChatSupportBackdrop, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.015f);
+    hud_mode_menu = UI_FindChildFrame(hud_mode_backdrop, "ChatSupportMenu");
+    if (!hud_mode_menu) return;
+    snprintf(hud_mode_menu->Name, sizeof(hud_mode_menu->Name), "HudModeMenu");
+    hud_mode_popup_menu = UI_PopupMenuFrame(hud_mode_menu);
+    if (hud_mode_popup_menu) {
+        snprintf(hud_mode_popup_menu->Name, sizeof(hud_mode_popup_menu->Name), "HudModePopupMenuMenu");
+        snprintf(hud_mode_menu->Popup.MenuFrame, sizeof(hud_mode_menu->Popup.MenuFrame), "HudModePopupMenuMenu");
+    }
+}
+
 static void OptionsMenu_InitGameplayMenus(void) {
+    static optionsMenuItem_t const hud_mode_items[] = {
+        { "Classic", 0 },
+        { "Modern", 1 },
+    };
     static optionsMenuItem_t const chat_support_items[] = {
         { "Default", 0 },
         { "English", 1 },
@@ -439,6 +490,13 @@ static void OptionsMenu_InitGameplayMenus(void) {
                               OPTIONS_ARRAY_COUNT(chat_support_items),
                               OptionsMenu_CvarSelection("ui_chat_support", 0, OPTIONS_ARRAY_COUNT(chat_support_items)));
     OptionsMenu_SetPopupCvar(options_menu.ChatSupportPopupMenuMenu, "ui_chat_support");
+    OptionsMenu_EnsureHudModeControl();
+    OptionsMenu_SetPopupItems(hud_mode_menu,
+                              hud_mode_popup_menu,
+                              hud_mode_items,
+                              OPTIONS_ARRAY_COUNT(hud_mode_items),
+                              OptionsMenu_CvarSelection("ui_hud_mode", 0, OPTIONS_ARRAY_COUNT(hud_mode_items)));
+    OptionsMenu_SetPopupCvar(hud_mode_popup_menu, "ui_hud_mode");
 }
 
 static void OptionsMenu_InitSoundMenus(void) {

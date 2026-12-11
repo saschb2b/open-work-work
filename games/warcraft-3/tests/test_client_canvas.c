@@ -284,3 +284,47 @@ TEST(client_canvas, policy_change_re_resolves_without_a_window_event) {
     T_STREQ(test_forwarded_command, "ui_canvas 0");
     cls.state = ca_disconnected;
 }
+
+/* Toggling ui_hud_mode commits immediately so in-game Options preview updates live without a drag settle delay. */
+TEST(client_canvas, hud_mode_cvar_commits_full_width_immediately_and_reverts_to_classic) {
+    uint32_t now = 0;
+    test_client_stubs_init();
+    Cvar_Set("ui_hud_mode", "0");
+    test_client_stubs_set_canvas_policy(UI_CANVAS_STRETCH);
+    test_client_stubs_set_window_size(1280, 720);
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_CanvasWriteChrome();
+    cls.state = ca_active;
+    CL_CanvasFrame(now);
+    T_EQ(CL_Canvas()->chrome, UI_CANVAS_STANDARD);
+    T_STREQ(test_forwarded_command, "");
+
+    Cvar_Set("ui_hud_mode", "1");
+    CL_CanvasFrame(now += 16);
+    T_EQ(CL_Canvas()->chrome, UI_CANVAS_FULL_WIDTH);
+    T_EQ(CL_CanvasSettledChrome(), UI_CANVAS_FULL_WIDTH);
+    T_FEQ(CL_Canvas()->scene.w, 1.0666667f, 0.0001f);
+    T_STREQ(test_forwarded_command, "ui_canvas 2");
+    test_forwarded_command[0] = '\0';
+
+    /* Narrowing to 4:3 in Modern mode falls back cleanly to standard 4:3 after settle. */
+    test_client_stubs_set_window_size(1024, 768);
+    CL_CanvasFrame(now += 16);
+    T_EQ(CL_Canvas()->chrome, UI_CANVAS_STANDARD);
+    CL_CanvasFrame(now += SETTLE_MS);
+    T_STREQ(test_forwarded_command, "ui_canvas 0");
+    test_forwarded_command[0] = '\0';
+
+    /* Restoring classic mode on widescreen immediately returns to the base stretched policy. */
+    test_client_stubs_set_window_size(1280, 720);
+    CL_CanvasFrame(now += 16);
+    CL_CanvasFrame(now += SETTLE_MS);
+    T_STREQ(test_forwarded_command, "ui_canvas 2");
+    test_forwarded_command[0] = '\0';
+    Cvar_Set("ui_hud_mode", "0");
+    CL_CanvasFrame(now += 16);
+    T_EQ(CL_Canvas()->chrome, UI_CANVAS_STANDARD);
+    T_FEQ(CL_Canvas()->scene.w, 0.8f, 0.0001f);
+    T_STREQ(test_forwarded_command, "ui_canvas 0");
+    cls.state = ca_disconnected;
+}

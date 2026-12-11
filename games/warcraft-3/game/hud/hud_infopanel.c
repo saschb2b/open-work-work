@@ -1658,6 +1658,8 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
 }
 
 void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
+    gameClient_t *previous_ui_client = ui_current_client;
+    UI_SetCurrentClient(ent ? ent->client : NULL);
     UI_WriteStart(LAYER_INFOPANEL);
     if (count == 1) {
         bool const queue_panel = UI_UsesBuildingQueuePanel(ent->client, selected[0]);
@@ -1675,6 +1677,7 @@ void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
         UI_WriteMultiselect(selected, count, ent->client);
     }
     UI_WriteEnd(ent);
+    UI_SetCurrentClient(previous_ui_client);
     UI_SeedInfoPanelCache(ent, selected, count);
 }
 
@@ -1997,12 +2000,15 @@ static void UI_SendInventoryLayer(edict_t *ent, edict_t * *selected, uint32_t co
         focused = G_FindShopPatron(ent->client, focused);
         can_control = focused && G_UnitCanControl(ent->client, focused);
     }
+    gameClient_t *previous_ui_client = ui_current_client;
+    UI_SetCurrentClient(ent ? ent->client : NULL);
     UI_WriteStart(LAYER_INVENTORY);
     if (focused) {
         if (can_control || shop_mode) WriteInventory(ent, focused, shop_mode);
         else WriteInventoryCover(ent);
     }
     UI_WriteEnd(ent);
+    UI_SetCurrentClient(previous_ui_client);
 }
 
 void G_RefreshInventoryLayer(edict_t *ent) {

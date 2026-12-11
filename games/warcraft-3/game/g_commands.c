@@ -2412,6 +2412,11 @@ CLIENTCOMMAND(MenuOptions) {
     UI_ShowGameMenuOptions(clent);
 }
 
+CLIENTCOMMAND(MenuOptionsGameplay) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuOptionsGameplay(clent);
+}
+
 CLIENTCOMMAND(MenuOptionsVideo) {
     (void)argc; (void)argv;
     UI_ShowGameMenuOptionsVideo(clent);
@@ -3388,7 +3393,17 @@ static void CMD_UICanvas(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         fprintf(stderr, "ui_canvas: rejected class \"%s\"\n", argc > 1 ? argv[1] : "");
         return;
     }
-    ent->client->canvas = (UICANVASCLASS)value;
+    if (ent->client->canvas != (UICANVASCLASS)value) {
+        bool const layout_changed = ent->client->canvas == UI_CANVAS_FULL_WIDTH ||
+                                    (UICANVASCLASS)value == UI_CANVAS_FULL_WIDTH;
+        ent->client->canvas = (UICANVASCLASS)value;
+        if (layout_changed) {
+            ent->client->commands_dirty = true;
+            ent->client->infopanel.entity = UINT32_MAX;
+            ent->client->infopanel.count = -2;
+            if (ent->client->connected) G_RefreshInventoryLayer(ent);
+        }
+    }
 }
 
 static void CMD_TeamResourcesToggle(edict_t *ent, uint32_t argc, cstring_t argv[]) {
@@ -3534,6 +3549,7 @@ clientCommand_t clientCommands[] = {
     { "camera", CMD_Camera },
     { "menu", CMD_Menu },
     { "wc3_menu_options", CMD_MenuOptions },
+    { "wc3_menu_options_gameplay", CMD_MenuOptionsGameplay },
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "menu_endgame", CMD_MenuEndGame },

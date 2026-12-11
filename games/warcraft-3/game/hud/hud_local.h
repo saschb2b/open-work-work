@@ -96,6 +96,9 @@ typedef struct {
     char log_text[WC3_MESSAGE_LOG_TEXT_SIZE];
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
+    frameDef_t *options_hud_label;
+    frameDef_t *options_hud_menu;
+    frameDef_t *options_hud_popup;
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;
@@ -139,6 +142,10 @@ extern gameClient_t *ui_current_client;
 extern bool ui_window_writing;
 
 void UI_SetCurrentClient(gameClient_t *client);
+bool UI_IsModernHud(void);
+uint32_t UI_WideRootNumber(void);
+void UI_SetWideRootNumber(uint32_t number);
+uint32_t UI_EnsureWideRoot(void);
 void UI_SetFramePoint(uiFramePoint_t *point, uiFramePointPos_t target, uint32_t relative, float offset, bool y_axis);
 void UI_SetFrameRect(uiFrame_t *frame, float x, float y, float w, float h);
 void UI_WriteProxyFrame(uiFrame_t *frame, handle_t data, uint32_t data_size);
@@ -249,10 +256,12 @@ void UI_ShowMainMenu(edict_t *ent);
 /* In-game Options pages: the category list, then the pages it opens. */
 typedef enum {
     MENU_OPTIONS_CATEGORIES,
+    MENU_OPTIONS_GAMEPLAY,
     MENU_OPTIONS_VIDEO,
     MENU_OPTIONS_SOUND,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
+void UI_ShowGameMenuOptionsGameplay(edict_t *ent);
 void UI_ShowGameMenuOptionsVideo(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);
 void UI_ShowGameMenuEndGame(edict_t *ent);

@@ -881,6 +881,7 @@ typedef enum {
 typedef enum {
     UI_CANVAS_STANDARD,    // no scene area beside the HUD root; the game authors its 4:3 chrome only
     UI_CANVAS_WIDE,        // scene area exists beside the HUD root; the game also authors extension chrome for it
+    UI_CANVAS_FULL_WIDTH,  // full-width HUD layout: clusters anchor across the widened scene with open world gaps
     UI_CANVAS_CLASS_COUNT,
 } UICANVASCLASS;
 

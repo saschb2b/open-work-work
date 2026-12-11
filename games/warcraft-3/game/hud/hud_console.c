@@ -288,16 +288,14 @@ void UI_LoadHudConsole(void) {
     hud.res.ResourceBarSupplyText->Stat = PLAYERSTATE_RESOURCE_FOOD_USED;
 }
 
-static void UI_WriteTimeOfDayIndicator(gameClient_t *client) {
+static void UI_WriteTimeOfDayIndicator(gameClient_t *client, uint32_t parent) {
     uiFrame_t frame;
     uiFrame_t listener;
     cstring_t model;
-    uint32_t parent;
 
-    if (!client || !gi.RegisterMedia) return;
+    if (!client || !gi.RegisterMedia || !parent) return;
     model = Theme_PlayerString(client, "TimeOfDayIndicator", NULL);
-    parent = UI_GetWrittenFrameNumber(hud.console.ConsoleUI);
-    if (!model || !*model || !parent) return;
+    if (!model || !*model) return;
 
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_SPRITE;
@@ -356,14 +354,100 @@ static void UI_WriteQuestIndicator(gameClient_t *client) {
     UI_WriteProxyFrameToParent(&frame, NULL, 0, parent);
 }
 
+/* Modern full-width HUD geometry: splits ConsoleTexture01..04 along the retail
+ * pillar/endcap seams into left/center/right islands so open 3D world fills the gaps. */
+typedef struct {
+    cstring_t key;
+    float w, h, x_off;
+    float u0, u1, v0, v1;
+    uiFramePointPos_t x_edge, y_edge;
+    bool full_width;
+} modernConsoleTile_t;
+
+static modernConsoleTile_t const modern_console_backings[] = {
+    { "Textures\\Black32.blp", 0.342f, 0.0215f,  0.000f, 0, 1, 0, 1, FPP_MIN, FPP_MIN, true  },
+    { "Textures\\Black32.blp", 0.340f, 0.0215f,  0.000f, 0, 1, 0, 1, FPP_MAX, FPP_MIN, true  },
+    { "Textures\\Black32.blp", 0.198f, 0.1560f,  0.004f, 0, 1, 0, 1, FPP_MIN, FPP_MAX, true  },
+    { "Textures\\Black32.blp", 0.395f, 0.1280f,  0.205f, 0, 1, 0, 1, FPP_MIN, FPP_MAX, false },
+    { "Textures\\Black32.blp", 0.196f, 0.1470f, -0.004f, 0, 1, 0, 1, FPP_MAX, FPP_MAX, true  },
+};
+
+static modernConsoleTile_t const modern_console_tiles[] = {
+    { "ConsoleTexture01", 0.256f, 0.032f,  0.000f, 0.0f,        1.0f,        0.0f,       0.125f, FPP_MIN, FPP_MIN, true  },
+    { "ConsoleTexture02", 0.087f, 0.032f,  0.256f, 0.0f,        0.33984375f, 0.0f,       0.125f, FPP_MIN, FPP_MIN, true  },
+    { "ConsoleTexture02", 0.053f, 0.032f, -0.288f, 0.79296875f, 1.0f,        0.0f,       0.125f, FPP_MAX, FPP_MIN, true  },
+    { "ConsoleTexture03", 0.256f, 0.032f, -0.032f, 0.0f,        1.0f,        0.0f,       0.125f, FPP_MAX, FPP_MIN, true  },
+    { "ConsoleTexture04", 0.032f, 0.032f,  0.000f, 0.0f,        1.0f,        0.0f,       0.125f, FPP_MAX, FPP_MIN, true  },
+    { "ConsoleTexture01", 0.208f, 0.176f,  0.000f, 0.0f,        0.8125f,     0.3125f,    1.0f,   FPP_MIN, FPP_MAX, true  },
+    { "ConsoleTexture01", 0.053f, 0.150f,  0.203f, 0.79296875f, 1.0f,        0.4140625f, 1.0f,   FPP_MIN, FPP_MAX, false },
+    { "ConsoleTexture02", 0.256f, 0.150f,  0.256f, 0.0f,        1.0f,        0.4140625f, 1.0f,   FPP_MIN, FPP_MAX, false },
+    { "ConsoleTexture03", 0.088f, 0.150f,  0.512f, 0.0f,        0.34375f,    0.4140625f, 1.0f,   FPP_MIN, FPP_MAX, false },
+    { "ConsoleTexture03", 0.173f, 0.176f, -0.032f, 0.32421875f, 1.0f,        0.3125f,    1.0f,   FPP_MAX, FPP_MAX, true  },
+    { "ConsoleTexture04", 0.032f, 0.176f,  0.000f, 0.0f,        1.0f,        0.3125f,    1.0f,   FPP_MAX, FPP_MAX, true  },
+};
+
+static void UI_WriteModernConsoleTile(frameDef_t *frame, modernConsoleTile_t const *tile,
+                                      frameDef_t const *wide_root, color32_t color, uint8_t alpha_mode) {
+    frameDef_t const *rel = tile->full_width ? wide_root : NULL;
+    UI_InitFrame(frame, FT_TEXTURE);
+    frame->Parent = rel;
+    frame->AlphaMode = alpha_mode;
+    frame->Color = color;
+    frame->Width = tile->w;
+    frame->Height = tile->h;
+    frame->Texture.Image = GI_ImageIndex(&gi, UI_ThemeImagePath(tile->key));
+    frame->Texture.TexCoord = (box2_t){ { tile->u0, tile->v0 }, { tile->u1, tile->v1 } };
+    frame->Points.x[tile->x_edge] = (framePoint_t){ .used = true, .relativeTo = rel, .targetPos = tile->x_edge, .offset = tile->x_off };
+    frame->Points.y[tile->y_edge] = (framePoint_t){ .used = true, .relativeTo = rel, .targetPos = tile->y_edge, .offset = 0.0f };
+    frame->AnyPointsSet = true;
+    UI_WriteFrame(frame);
+}
+
+static void UI_WriteModernConsole(gameClient_t *client) {
+    static FRAMEDEF wide_root, center_root;
+    static FRAMEDEF backing_frames[sizeof(modern_console_backings) / sizeof(*modern_console_backings)];
+    static FRAMEDEF tile_frames[sizeof(modern_console_tiles) / sizeof(*modern_console_tiles)];
+    uint32_t wide_num, center_num;
+
+    UI_InitFrame(&wide_root, FT_SIMPLEFRAME);
+    wide_root.ui_flags = UIFLAG_EXTEND_WIDESCREEN_X;
+    UI_SetAllPoints(&wide_root);
+    UI_WriteFrame(&wide_root);
+    wide_num = UI_GetWrittenFrameNumber(&wide_root);
+    UI_SetWideRootNumber(wide_num);
+
+    UI_InitFrame(&center_root, FT_SIMPLEFRAME);
+    UI_SetAllPoints(&center_root);
+    UI_WriteFrame(&center_root);
+    center_num = UI_GetWrittenFrameNumber(&center_root);
+
+    FOR_LOOP(i, sizeof(modern_console_backings) / sizeof(*modern_console_backings))
+        UI_WriteModernConsoleTile(backing_frames + i, modern_console_backings + i, &wide_root,
+                                  MAKE(color32_t, 0, 0, 0, 235), BLEND_MODE_BLEND);
+    FOR_LOOP(i, sizeof(modern_console_tiles) / sizeof(*modern_console_tiles))
+        UI_WriteModernConsoleTile(tile_frames + i, modern_console_tiles + i, &wide_root,
+                                  COLOR32_WHITE, BLEND_MODE_ALPHAKEY);
+
+    if (hud.upper.UpperButtonBarFrame) UI_WriteFrameWithChildren(hud.upper.UpperButtonBarFrame, &wide_root);
+    if (hud.res.ResourceBarFrame) UI_WriteFrameWithChildren(hud.res.ResourceBarFrame, &wide_root);
+    UI_WriteTimeOfDayIndicator(client, center_num);
+    UI_WriteQuestIndicator(client);
+}
+
 void UI_WriteMinimapFrame(void) {
     uiFrame_t frame;
+    uint32_t wide_root = UI_WideRootNumber();
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_MINIMAP;
     frame.color = COLOR32_WHITE;
     frame.tex.coord[1] = 0xff;
     frame.tex.coord[3] = 0xff;
     UI_SetFrameRect(&frame, 0.0070f, 0.4525f, 0.1395f, 0.1395f);
+    if (wide_root) {
+        frame.parent = wide_root;
+        frame.points.x[FPP_MIN].relativeTo = UI_PARENT;
+        frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
+    }
     UI_WriteProxyFrame(&frame, NULL, 0);
 }
 
@@ -416,12 +500,16 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     UI_SetUpkeepTooltip(hud.res.ResourceBarUpkeepText, &resource_tooltips[3],
                         upkeep_tier, gold_rate);
 
-    /* Class-gated chrome: a standard client never receives the extension tiles, so their configstrings are
-     * only ever registered by a wide client's write (docs/architecture/ui-canvas.md). */
-    FOR_LOOP(i, hud.console_wide_count) UI_SetHidden(hud.console_wide[i], client->canvas != UI_CANVAS_WIDE);
-    UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
-    UI_WriteTimeOfDayIndicator(client);
-    UI_WriteQuestIndicator(client);
+    if (client->canvas == UI_CANVAS_FULL_WIDTH) {
+        UI_WriteModernConsole(client);
+    } else {
+        /* Class-gated chrome: a standard client never receives the extension tiles, so their configstrings are
+         * only ever registered by a wide client's write (docs/architecture/ui-canvas.md). */
+        FOR_LOOP(i, hud.console_wide_count) UI_SetHidden(hud.console_wide[i], client->canvas != UI_CANVAS_WIDE);
+        UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
+        UI_WriteTimeOfDayIndicator(client, UI_GetWrittenFrameNumber(hud.console.ConsoleUI));
+        UI_WriteQuestIndicator(client);
+    }
     /* Resource-bar fields are present even with no unit selected, so the
      * console layer must carry its own standard tooltip presentation frame. */
     UI_WriteTooltipFrame();
