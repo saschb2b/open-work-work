@@ -482,6 +482,7 @@ TEST(update, zip_unpacks_stored_and_deflated_entries) {
     T_ASSERT(!UPD_Extract(TEST_UPDATE_DIR "/junk.zip", TEST_UPDATE_DIR "/junk", err, sizeof(err)));
 }
 
+#ifdef UPD_EXE_REL
 /* A made-up install: the release's own files plus Warcraft III's, a downloaded map and the user's config. */
 static void make_install(cstring_t root) {
     char path[MAX_PATHLEN];
@@ -512,7 +513,6 @@ static void make_release(cstring_t archive, cstring_t extra) {
 
 #define TEST_ROOT TEST_UPDATE_DIR "/install"
 
-#ifdef UPD_EXE_REL
 TEST(update, staged_release_replaces_only_the_releases_files) {
     char err[256] = "";
     make_install(TEST_ROOT);
