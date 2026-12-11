@@ -1,8 +1,8 @@
 # Open Work Work
 
-Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows and the
-Steam Deck, plays the campaigns, skirmish, custom maps, LAN and internet games from your own copy of the game, and
-stays fast with thousands of units on screen.
+Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows, macOS
+(Apple Silicon) and the Steam Deck, plays the campaigns, skirmish, custom maps, LAN and internet games from your own
+copy of the game, and stays fast with thousands of units on screen.
 
 [![CI](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/saschb2b/open-work-work)](https://github.com/saschb2b/open-work-work/releases/latest)
@@ -33,6 +33,9 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
      menu and desktop shortcuts. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
    - **Linux and Steam Deck:** `Open-Work-Work-X.Y.Z-x86_64.AppImage`. Make it executable (Properties > Permissions, or
      `chmod +x`) and start it. On the Deck, add it to Steam as a non-Steam game to play in Game Mode.
+   - **macOS (Apple Silicon, macOS 13+):** `Open-Work-Work-X.Y.Z-macos-arm64.dmg`. Drag **Open Work Work.app** into
+     **Applications**. If macOS warns that the app is not notarized, allow it under **System Settings > Privacy &
+     Security > Open Anyway** (or install via [RecompLauncher](docs/recomplauncher.md), which uses the `.zip`).
 3. **Start it and press Play.** The launcher finds your Warcraft III folder by itself, also in Wine and Proton
    prefixes and on SD cards. If it does not, press **Change Folder** and pick it. Choose Reign of Chaos or The Frozen
    Throne, then **Play**.
@@ -42,7 +45,8 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
 </p>
 
 The launcher also offers each new release when it is out and checks the download against its SHA-256. Everyone in a
-LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or OpenGL ES 3.0 on Linux handhelds.
+LAN game needs the same network protocol. You need OpenGL 3.1 on Linux/Windows, OpenGL 3.2 on macOS, or OpenGL ES 3.0
+on Linux handhelds.
 
 ## Add custom maps
 

@@ -7,6 +7,26 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.7.0 (2026-12-11)
+
+Native macOS (Apple Silicon) releases with a drag-to-Applications `.dmg` and RecompLauncher `.zip`, RecompLauncher
+Easy Setup archive verification before first Play, and Steam Deck LAN party polish for multi-interface discovery, Game
+Mode battery life, controller menu scrolling, and on-screen keyboard focus. Compatible with 0.6.0 in LAN and online
+games.
+
+- **macOS (Apple Silicon) releases and RecompLauncher support.** Releases now ship a drag-to-Applications `.dmg`
+  (`Open-Work-Work-0.7.0-macos-arm64.dmg`) and a RecompLauncher-ready `.zip` (`open-work-work-0.7.0-macos-arm64.zip`)
+  with bundled SDL2, FFmpeg movies and music, the map editor preview, OpenGL 3.2 Core rendering, native `.app`
+  launcher Play/Editor launching, and the in-game Online Maps browser.
+- **RecompLauncher Easy Setup verifies your Warcraft III archives before first Play.** Setup now checks every classic
+  MPQ archive end-to-end before launching, catches Reforged, truncated, missing-locale, or corrupt folders directly in
+  the folder picker with a plain reason, pre-creates the `Maps` and `saves` folders, and ships `recomplauncher.json`
+  across Windows, Linux, and macOS release archives.
+- **Steam Deck & LAN party polish.** LAN discovery now broadcasts to every active network subnet (fixing empty game
+  lists on docked Ethernet + Wi-Fi or VPNs), the launcher pauses background 3D rendering behind a running game in Steam
+  Deck Game Mode and navigates with the Left Stick, the Right Stick scrolls menu lists and lobby chat at the cursor,
+  and focusing text boxes or in-game chat raises and positions the SteamOS virtual keyboard cleanly.
+
 ## 0.6.0 (2026-12-11)
 
 An opt-in Modern full-width HUD layout for widescreen monitors, 52–120% higher default-settings frame rates, over 50%
