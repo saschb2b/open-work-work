@@ -49,10 +49,10 @@ LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or 
 - **Download them in the game.** Single Player > Custom Game (below Game Settings) and Local Area Network > Create
   Game (above the map list) have an **Online Maps** button. It searches [epicwar.com](https://www.epicwar.com/),
   downloads a map with one click and selects it for your game ([the map browser](docs/map-browser.md)).
-- **Copy the file yourself.** Put the `.w3x` or `.w3m` file into the `Maps` folder of your Open Work Work folder:
-  `~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on Windows. Create the
-  folder if it is not there; subfolders show as folders in the map list. Maps in your Warcraft III folder's `Maps`
-  are listed too.
+- **Copy or drag the file yourself.** Press **Maps Folder** in Custom Game or LAN Create Game to open your writable
+  `Maps` folder (`~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on
+  Windows), or drag `.w3x` / `.w3m` files directly onto the menu window to import and select them. Subfolders show as
+  folders in the map list, and maps in your Warcraft III folder's `Maps` are listed too.
 - **Join a game that uses it.** In LAN and internet games a map you do not have downloads from the host before the
   game starts.
 
@@ -91,8 +91,8 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/v0.4.0/pr-235-orc03-16x9-after.jpg" alt="A 16:9 screen with the 4:3 console in the middle and the map beside it" /><br>
-      <b>Wide screens.</b> On 16:9, 21:9 and 32:9 the map fills the screen beside the console, which is never
-      stretched.
+      <b>Wide screens.</b> On 16:9, 21:9 and 32:9 the map fills the screen beside the 4:3 console without stretching,
+      or switch to the optional Modern full-width HUD layout in Options → Gameplay.
     </td>
   </tr>
   <tr>
