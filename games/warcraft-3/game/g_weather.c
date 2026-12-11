@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "games/warcraft-3/common/weather.h"
 #include "skills/s_skills.h"
 
@@ -118,7 +119,8 @@ static bool G_ClientVertexColor(edict_t *client_ent, edict_t const *unit, color3
     return true;
 }
 
-/* Serialize authoritative weather and vertex-colour state so dropped frames converge without widening entityState_t. */
+/* Serialize authoritative weather and vertex-colour state, plus this recipient's Smart destructable tints, so dropped
+ * frames converge without widening entityState_t. */
 uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
     uint32_t weather_count = 0, lightning_count = 0, tint_count = 0, terrain_mask_size = 0;
     uint32_t const tint_wire_size = sizeof(uint16_t) + sizeof(color32_t);
@@ -166,7 +168,10 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t const *unit = &g_edicts[i];
         color32_t color;
-        if (!G_ClientVertexColor(ent, unit, &color)) continue;
+        /* A creep camp marker's colour is its difficulty, sent to the players whose snapshot holds it. */
+        bool const marker = G_MinimapMarkerTint(unit, &color);
+        if (marker && !(ent && ent->client && G_SnapshotCanSeeEntity(ent->client->ps.number, unit))) continue;
+        if (!marker && !G_TargetTintColor(ent, unit, &color) && !G_ClientVertexColor(ent, unit, &color)) continue;
         if (tint_count < tint_capacity) {
             uint16_t number = (uint16_t)unit->s.number;
             uint32_t offset = tint_offset + sizeof(uint16_t) + tint_count * tint_wire_size;

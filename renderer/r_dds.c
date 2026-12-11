@@ -99,6 +99,7 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
             w=MAX(1,w/2); h=MAX(1,h/2);
         }
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipMapCount - 1);
+        R_SetBoundAnisotropy();
     } else if (isRGB || (flags & 0x20000)) { /* RGB or luminance */
         GLint internalFormat;
         GLenum format;

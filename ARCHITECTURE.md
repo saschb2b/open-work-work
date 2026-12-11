@@ -139,6 +139,7 @@ For in-depth details on specific engine subsystems, consult the following dedica
 | Topic | Document |
 |---|---|
 | Shared input, orbit camera, config compatibility, and target groups | [docs/architecture/shared-input.md](docs/architecture/shared-input.md) |
+| Cursor confinement to the game window, and when menus and focus loss release it | [docs/architecture/cursor-confinement.md](docs/architecture/cursor-confinement.md) |
 | Server-Authored UI Payloads & Limits | [docs/architecture/ui-payloads.md](docs/architecture/ui-payloads.md) |
 | UI System Architecture & Screen Flow | [docs/architecture/ui-system.md](docs/architecture/ui-system.md) |
 | Server Architecture & Snapshot Delta Compression | [docs/architecture/server.md](docs/architecture/server.md) |

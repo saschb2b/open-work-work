@@ -36,9 +36,27 @@
 
 static char test_temp_dir[TEST_TEMP_PATH_SIZE];
 
-/* Tests may create nested directories (e.g. a scratch home with saves/), so removal recurses. */
-static void Test_RemoveTree(const char *root) {
-#ifndef _WIN32
+/* Tests create nested directories (a scratch home with saves/ and Maps/), so removal recurses on every platform. On
+ * Windows it used to remove only an empty folder: every run left its tree in %TEMP%, and a later run that Windows gave
+ * the same pid took it over, stale maps and archives included (user_maps.* and
+ * commands.fixture_maps_are_listed_from_mpq failed at random while several worktrees ran test-commands). */
+void Test_RemoveTree(const char *root) {
+#ifdef _WIN32
+    char pattern[TEST_TEMP_PATH_SIZE * 2];
+    WIN32_FIND_DATAA entry;
+    HANDLE find = snprintf(pattern, sizeof(pattern), "%s/*", root) < (int)sizeof(pattern) ?
+                  FindFirstFileA(pattern, &entry) : INVALID_HANDLE_VALUE;
+    for (BOOL more = find != INVALID_HANDLE_VALUE; more; more = FindNextFileA(find, &entry)) {
+        char path[TEST_TEMP_PATH_SIZE * 2];
+        DWORD const attr = entry.dwFileAttributes;
+        if (!strcmp(entry.cFileName, ".") || !strcmp(entry.cFileName, "..")) continue;
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry.cFileName) >= (int)sizeof(path)) continue;
+        if ((attr & FILE_ATTRIBUTE_DIRECTORY) && !(attr & FILE_ATTRIBUTE_REPARSE_POINT)) Test_RemoveTree(path);
+        else if (attr & FILE_ATTRIBUTE_DIRECTORY) RemoveDirectoryA(path); /* a junction: its target is not ours */
+        else remove(path);
+    }
+    if (find != INVALID_HANDLE_VALUE) FindClose(find);
+#else
     DIR *dir = opendir(root);
     struct dirent *entry;
     while (dir && (entry = readdir(dir))) {
@@ -52,6 +70,14 @@ static void Test_RemoveTree(const char *root) {
     if (dir) closedir(dir);
 #endif
     test_rmdir(root);
+}
+
+/* An empty folder at dir, whatever was there before; its parent must exist. */
+int Test_FreshDir(const char *dir) {
+    Test_RemoveTree(dir);
+    if (test_mkdir(dir) == 0) return 0;
+    fprintf(stderr, "Test_FreshDir: cannot create %s: %s\n", dir, strerror(errno));
+    return -1;
 }
 
 static void Test_RemoveTempDir(void) {
@@ -72,8 +98,9 @@ static const char *Test_TempDir(void) {
     len = strlen(base);
     while (len > 1 && (base[len - 1] == '/' || base[len - 1] == '\\')) len--;
     snprintf(test_temp_dir, sizeof(test_temp_dir), "%.*s/openwarcraft3-tests-%ld", (int)len, base, (long)test_getpid());
-    if (test_mkdir(test_temp_dir) != 0 && errno != EEXIST)
-        fprintf(stderr, "Test_TempPath: cannot create %s: %s\n", test_temp_dir, strerror(errno));
+    /* A folder of this name is an earlier process's (killed, crashed, or a pid handed out again): no live process but
+     * this one has the pid, so it starts empty instead of being taken over with what that run left. */
+    Test_FreshDir(test_temp_dir);
     atexit(Test_RemoveTempDir);
     return test_temp_dir;
 }
@@ -96,11 +123,13 @@ int test_failures = 0;
 
 static test_t *test_head = NULL;
 static void (*test_before_each)(void);
+static int (*test_stop)(void);
 static const char *test_current_name = NULL;
 static FILE *test_junit_body = NULL;
 
 /* Modules with stateful in-engine tests register one reset hook for their binary. */
 void Test_SetBeforeEach(void (*fn)(void)) { test_before_each = fn; }
+void Test_SetStop(int (*fn)(void)) { test_stop = fn; }
 
 /* Tests run in source order on every platform: tests of one suite share engine state, and one that leaves a cvar or
  * an archive behind must not run before a test that reads the pristine value. ELF calls a module's constructors in
@@ -251,13 +280,64 @@ static double Test_NowMs(void) {
 #endif
 }
 
+/* TEST_ORDER runs the selected tests in another order, so a test that passes only because an earlier one left state
+ * behind fails (docs/unit-testing-cookbook.md#order-independent-tests): "reverse"; "shuffle[:seed]", where a shuffle
+ * without a seed takes the clock's and prints it, so a failing order can be run again; "list:FILE", only the selected
+ * tests FILE names (one per line), in its order, to bisect which earlier test a failure needs. Returns 0 when the value
+ * is unknown or FILE cannot be read. */
+static int Test_Reorder(test_t **tests, int *count, const char *order) {
+    unsigned long seed;
+
+    if (!order || !order[0] || !strcmp(order, "source")) return 1;
+    if (!strncmp(order, "list:", 5)) {
+        FILE *list = fopen(order + 5, "r");
+        char line[256]; // bytes; longer than any suite.name
+        int n = 0;
+        while (list && fgets(line, sizeof(line), list)) {
+            line[strcspn(line, "\r\n")] = '\0';
+            for (int i = n; i < *count; i++) {
+                test_t *t = tests[i];
+                if (strcmp(t->name, line)) continue;
+                tests[i] = tests[n], tests[n++] = t; // the listed ones gather at the front, in the list's order
+                break;
+            }
+        }
+        if (!list) return 0;
+        fclose(list);
+        fprintf(stderr, "=== test order: %s, %d of %d test(s) ===\n", order, n, *count);
+        *count = n;
+        return 1;
+    }
+    if (!strcmp(order, "reverse")) {
+        for (int i = 0, j = *count - 1; i < j; i++, j--) {
+            test_t *t = tests[i];
+            tests[i] = tests[j], tests[j] = t;
+        }
+        fprintf(stderr, "=== test order: reverse ===\n");
+        return 1;
+    }
+    if (strncmp(order, "shuffle", 7) || (order[7] && order[7] != ':')) return 0;
+    seed = order[7] ? strtoul(order + 8, NULL, 10) : (unsigned long)time(NULL);
+    fprintf(stderr, "=== test order: TEST_ORDER=shuffle:%lu ===\n", seed);
+    for (int i = *count - 1; i > 0; i--) {
+        /* xorshift: the same seed gives the same order on every platform, unlike rand(). */
+        seed ^= seed << 13, seed &= 0xffffffffUL, seed ^= seed >> 17, seed ^= seed << 5, seed &= 0xffffffffUL;
+        int const j = (int)(seed % (unsigned long)(i + 1));
+        test_t *t = tests[i];
+        tests[i] = tests[j], tests[j] = t;
+    }
+    return 1;
+}
+
 int Test_Run(const char *pattern) {
     const char *junit_path = getenv("TEST_JUNIT");
     const char *slow_env = getenv("TEST_SLOW_MS");
     double slow_ms = slow_env && slow_env[0] ? atof(slow_env) : -1.0; // report tests at or above this wall time
     double run_start = Test_NowMs();
     const char *shard_env = getenv("TEST_SHARD"); // "index/count": run every count-th matching test, for parallel processes
-    int shard_index = 0, shard_count = 1, matched = 0;
+    int shard_index = 0, shard_count = 1, matched = 0, count = 0;
+    const char *order = getenv("TEST_ORDER"); // reverse, shuffle[:seed] or list:FILE; unset runs source order
+    test_t **tests;
     const char *junit_suite = getenv("TEST_JUNIT_SUITE");
     FILE *junit_body = NULL;
     int total_failures = 0;
@@ -265,6 +345,9 @@ int Test_Run(const char *pattern) {
     int failed_tests = 0;
     int ran = 0;
 
+    for (test_t *t = test_head; t; t = t->next) count++;
+    tests = malloc(sizeof(*tests) * (size_t)(count ? count : 1));
+    if (!tests) return fprintf(stderr, "Test_Run: out of memory for %d tests\n", count), 1;
     if (junit_path && junit_path[0]) {
         junit_body = tmpfile();
         if (!junit_body)
@@ -280,12 +363,23 @@ int Test_Run(const char *pattern) {
     }
 
     fprintf(stderr, "=== running tests: %s ===\n", pattern ? pattern : "*");
-    for (test_t *t = test_head; t; t = t->next) {
+    /* The shard picks its tests in source order first, so TEST_ORDER reorders a shard without moving tests between
+     * shards. */
+    count = 0;
+    for (test_t *t = test_head; t; t = t->next)
+        if (Test_NameMatches(t->name, pattern) && matched++ % shard_count == shard_index) tests[count++] = t;
+    if (!Test_Reorder(tests, &count, order))
+        fprintf(stderr, "warning: ignoring TEST_ORDER=%s (expected reverse, shuffle[:seed] or a readable list:FILE)\n", order);
+    for (int k = 0; k < count; k++) {
+        test_t *t = tests[k];
         int before;
         double start, elapsed;
 
-        if (!Test_NameMatches(t->name, pattern)) continue;
-        if (matched++ % shard_count != shard_index) continue;
+        if (test_stop && test_stop()) {
+            fprintf(stderr, "=== run stopped before %s ===\n", t->name);
+            total_failures++;
+            break;
+        }
         test_failures = 0;
         test_asserts = 0;
         before = total_failures;
@@ -305,6 +399,7 @@ int Test_Run(const char *pattern) {
         if (total_failures != before)
             fprintf(stderr, "  %-52s FAIL\n", t->name);
     }
+    free(tests);
     test_junit_body = NULL;
     fprintf(stderr, "=== %d/%d assertions passed in %d test(s)",
             total_asserts - total_failures, total_asserts, ran);

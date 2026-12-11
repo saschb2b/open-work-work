@@ -15,6 +15,16 @@ enum {
     WC3_CAMPAIGN_DIFFICULTY_HARD = 2,
 };
 
+/* A computer player's AI level: common.j's aidifficulty (AI_DIFFICULTY_NEWBIE/NORMAL/INSANE), which the Custom Game
+ * and LAN name popups choose (GlobalStrings COMPUTER_NEWBIE/NORMAL/INSANE), lobbySlot_t.difficulty carries and the
+ * game hands to GetAIDifficulty; common.ai's MeleeDifficulty() counts the same levels from 1 (MELEE_NEWBIE). */
+typedef enum {
+    WC3_AI_DIFFICULTY_NEWBIE,
+    WC3_AI_DIFFICULTY_NORMAL,
+    WC3_AI_DIFFICULTY_INSANE,
+    WC3_AI_DIFFICULTY_COUNT,
+} wc3AiDifficulty_t;
+
 /* The campaign selector has three choices; Insane (3) remains valid as a
  * gamedifficulty handle, but is not an archived campaign-menu preference. */
 static inline bool WC3_ParseCampaignDifficulty(cstring_t text, uint32_t *out) {

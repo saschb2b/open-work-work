@@ -184,11 +184,14 @@ for configured games. Columns repeat the FDF container width and row height. Tea
 and synchronized per-player ready highlights are still separate presentation work; no ready state is fabricated.
 
 `FT_MINIMAP` plus `UIFLAG_MINIMAP_PREVIEW` uses frame text as the destination archive reference. The game renderer
-loads `war3mapMap.blp` (or an authored TGA) and `war3map.mmp` directly, before terrain registration. This static path
+loads `war3mapMap.blp` (or an authored TGA) and `war3map.mmp` directly, before terrain registration, and draws the
+image opaque as retail does: its letterbox band is ~1 despite the BLP's `alphaBits` 0 ([map-info preview](../../ui-authoring.md#native-map-info-preview-placement)). This static path
 never samples fog, draws the camera outline or live pings, or registers a clickable gameplay minimap. W3I's
 `hide_minimap_in_preview_screens` flag is respected. MMP v0 consists of two 32-bit header words and 16-byte records
 (type, X, Y, BGRA). Coordinates refer to the full 256-pixel thumbnail, including letterboxing. Types 0/1/2 use the
-stock gold, neutral-building, and Circle of Power textures. Start-marker colors are the authored MMP colors,
+`UI\Minimap\MiniMapIcon\MinimapIconGold.blp`, `MinimapIconNeutralBuilding.blp` and `MinimapIconStartLoc.blp`
+(the white X retail tints with the MMP color; Circle of Power stood in for it before, against retail captures).
+Start-marker colors are the authored MMP colors,
 not lobby-remapped colors or final randomized spawn positions. Missing/corrupt assets are logged. This preview-only
 MMP path is separate from the live automatic contacts documented in [minimap markers](minimap-markers.md). Live Hero,
 Gold Mine, racial-mine, and neutral-building marker paths come from `war3skins.txt` Game Interface fields with
@@ -310,6 +313,56 @@ map import cannot continue overriding menu assets after disconnect.
 Standalone renderer regression coverage exercises both a present scoped model/cache hit and a missing scoped
 model that falls back to the base path, including scope clearing at a registration boundary.
 
+### Map-imported loading screens and map pictures
+
+**Loading screen.** `UI_WriteLoadingLayout` (`game/hud/hud_loading.c`) takes the W3I's custom model path first (TFT
+format 25+), else the campaign background number's `[LoadingScreens]` row of `UI\WorldEditData.txt` (`NN=expansion,
+WESTRING key,sequence,model`; ROC and TFT ship the same 98 rows), else `LoadingMeleeBackground`. The custom path is
+relative to the map: popular maps write a bare `LoadingScreen.mdx` (Pyramid Escape, DotA, Element TD, Tower
+Survival) or `war3mapImported\LoadingScreen.mdx`. The model and every texture it names resolve through the map asset
+scope above (map, tileset, game archives), and a `.tga` name that is not there falls back to the `.blp` of the same
+name (`R_ReadTextureFile`). Retail's archive priority is the same, so a map's imports win over stock files of the
+same name. A `.mdl` name is read as binary MDLX when the bytes are MDLX, else retried as `.mdx`
+(`games/warcraft-3/renderer/r_game.c`); the engine has no reader for text MDL.
+
+The 2026-12 sweep captured the loading screens of the fifteen maps with a custom loading model. Thirteen models load
+from their maps. Pyramid Escape's `LoadingScreenTL/TR/BL/BR.tga` and GREEN TD MegaPro's `FullScreen.blp` are in
+neither the map nor the game archives, so retail cannot draw them either, and the renderer shows its placeholder
+(logged once per name, as for any missing texture). Troll and Elves' `war3mapImported\wallpaper-...blp.mdl` is in
+the map, but as text MDL (a War3 Model Editor 1.08 export), so it loads as an empty model (an open gap in
+[custom-map compatibility](custom-map-compatibility.md#open-gaps)). Uther Party has no custom model; its background
+number 60 is `LoadingScreens[60]`, `LordaeronExpansionBackground.mdl` sequence 10. Before calling a texture lost,
+prove the map lacks it:
+
+```
+mpqtool -mpq "<map>.w3x" cat LoadingScreen.mdx | strings -n 6 | grep -i -E 'blp|tga'   # what the model names
+mpqtool -mpq "<map>.w3x" cat LoadingScreenTL.tga | wc -c                                # 0: not in the map
+mpqtool -data "$WC3DATA" cat LoadingScreenTL.tga | wc -c                                # 0: not in the game either
+```
+
+Maps protected without a `(listfile)` cannot be listed; compare the hash-table entry count (`(attributes)` holds
+one CRC and one time per file) with the names you can open. Pyramid Escape has 23 entries, all of them named.
+
+To see a loading screen, hold it with `cl_loading_wait 1` and ask for the picture through `com_cmdfile` once the
+log says `Loading: ready, waiting for acknowledgement` (a `+screenshot` after `+map` is deferred until loading ends,
+which `cl_loading_wait` never lets happen); the plaque repaints twice a second while it waits:
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft +set vid_hidden 1 +set cl_loading_wait 1 \
+  +set com_cmdfile "$PWD/cmd.txt" +com_frame_limit 20000 +map 'Maps/Download/compat/<map>.w3x'
+echo screenshot > cmd.txt; sleep 3; echo quit > cmd.txt          # after the "waiting for acknowledgement" line
+```
+
+**Map pictures.** One list, `wc3_map_pictures` in `games/warcraft-3/common/minimap_render.h`: `war3mapPreview.tga`
+(World Editor's custom preview), `war3mapMap.blp` (the minimap it generates), `war3mapMap.tga`. The map-info
+screens (Custom Game, LAN, map browser) all call `UI_FindMapPreviewTexture`, which shows none when the W3I sets
+`hide_minimap_in_preview_screens` and otherwise the first of the three; the loading screen's melee preview
+(`load_preview` in `renderer/r_game.c`) and the game's minimap (`R_LoadMapMinimap`) take the last two only. A member
+that opens but holds no bytes is no picture: `wc3_map_picture` logs `<map>: war3mapMap.blp is empty, so it is no
+picture` and tries the next name. Uther Party ships exactly that, an empty `war3mapMap.blp` next to a real
+`war3mapPreview.tga`; taking the empty member drew the placeholder as its minimap. With no minimap image the game's
+minimap draws `TEX_WHITE` under the fog, as for a map without the file.
+
 This is intentionally narrower than a full Warsmash-style data-source stack. The current transition still does
 **not** rebuild all WC3 SLK/TXT data from scratch for every unrelated reason, merge all `war3map.w3t/.w3b/.w3d/.w3q` object modifications,
 load assets through JASS `Preload`/`Preloader` or preload-file generation (the `PreloadRefresh` and `PreloadEndEx`
@@ -353,6 +406,8 @@ first usable server frame promotes the client to `ca_active` and `SCR_EndLoading
 
 | Source | Meaning / resolution |
 | --- | --- |
+| Any model, art, shadow, texture or pathing texture field | Retail writes "no asset" as an empty cell, `_`, `-` or `none` (`Doodads.slk` pathTex 61x `none`, `DestructableData.slk` shadow 142x `none`, `_` in most other asset columns). Maps add an extension or a space: unit models `.mdl`, `" .mdl"`, `none.mdl`, missile art `_.mdl`, `AddSpecialEffect("", ...)`. One rule, `W3_AssetPath` in `games/warcraft-3/common/asset_names.h`: the name before its extension, spaces trimmed, against that table; a directory makes it a real path. The game applies it where it reads the field (pathing textures, shadows, ability/buff art, `texFile`, the map previews' pathing). Unit, item and doodad models keep their registered name, because a unit without a model index is not sent to clients; the WC3 renderer's `R_GameNamesNoAsset` turns such a name into a cached empty model without a `not found` line. A persistent script effect with such a model is a live effect without a model until `DestroyEffect`. A building's construction-loop `buildingSoundLabel` uses the same rule. Do not add another `strcmp(x, "_")` list. One exception: `G_AbilitySoundAlias` in `g_sound.c` keeps its own `-`/`_` test, because there an unset `Effectsound` means "use the base ability's or buff's sound". `W3_AssetPath` would also pass over `none`, so a custom ability with `Effectsound=none` would play its base ability's sound instead of none. |
+| Pathing textures named `.blp` | War3.mpq and War3x.mpq hold every `PathTextures\*` file as `.tga`, and retail reads a missing `.blp` name from its `.tga`: its own `UI/WorldEditData.txt` names `StartLocPathingTexture=PathTextures\16x16Simple.blp`, and maps saved by the editor author `upat` `PathTextures\4x4SimpleSolid.blp`. `W3_PathTextureTga` gives the `.tga` name; `M_LoadPathTex` and `W3_PathFoot` read it when the `.blp` is missing. `M_LoadPathTex` reports a missing file once, not at every spawn. |
 | `Units/DestructableData.slk`, `texFile` | `_` (or empty/absent) means no replacement image. Preserve an authored extension; do not append `.blp` in the spawn code. Human01 `LT05` uses `ReplaceableTextures\Cliff\Cliff0.tga`; crates/gates use `_`. |
 | Texture references ending in `.tga` | The exact file wins. If absent, `R_ReadTextureFile` tries the same stem with `.blp`, then normal renderer diagnostics/placeholders apply. This handles converted source names without overriding real custom TGA files. |
 | `ReplaceableTextures\CameraMasks\White_mask.tga` | Human01's cinematic script requests this; the local ROC archive contains `White_mask.blp` (1422 bytes), not TGA. The cliff BLP is 90592 bytes. |
@@ -364,8 +419,46 @@ changes; an unchanged theme does not reload. Parsing or inheriting a template al
 ## Cliff-transition classification
 
 Terrain vertices are ordered NE, NW, SE, SW by `GetTileVertices`; model configuration letters use
-SW, NW, NE, SE. A transition requires exactly two **adjacent ramp corners one cliff level apart**.
-Two same-height flagged corners belong to an adjoining ordinary cliff, not a sloped transition.
+NW, NE, SE, SW (`r_cliff_corners`; Warsmash's top-left, top-right, bottom-right, bottom-left). One rule,
+`W3E_ClassifyCell` in `games/warcraft-3/common/war3map_vertices.h`, says how 1.29.2 draws a cell: ground, an ordinary
+cliff (`Doodads\Terrain\Cliffs`), a ramp transition (`Doodads\Terrain\CliffTrans`) or the second cell a neighbour's
+transition covers. The renderer's cliff bake (`R_MakeCliff`) and ground bake (`R_TileHasGround`, also read by splats,
+Blight and cliff joins) call it through `R_ClassifyCell`, and the shadow baker (`W3S_CliffTile`, shared by the game's
+`maptool -shadows` and the editor) through `W3E_ClassifyGridCell`. The editor draws its terrain with the game's
+renderer, so it follows the same rule. It reads the cell's 4x4 vertex window (`w3eWindow_t`).
+
+It is ported from `Warcraft III.exe` 1.29.2 (image base 0x400000; World Editor.exe has the same table):
+
+| Address | What it does |
+| --- | --- |
+| 0x792b60 | A vertex is **high** when it is on the highest layer among the ramp-flagged corners of the cells around it, and they differ. |
+| 0x792790 | A corner's letter: a plain vertex `A`, or `B` when high; a ramp vertex `H` when high, else by 0x792960. |
+| 0x792960 | A ramp vertex's 3x3 neighbourhood: `R` when the ramp neighbours on one axis (left/right or below/above) are on two layers, `S` on both axes or in a flat field of ramp, `L` otherwise, `!` when the ramp layers there span more than one or the layers around span more than one on a stepped axis. |
+| 0x792d80 | The cell has a ramp's middle corner: one of its letters is `R` or `S`. |
+| 0xeb66d8 | 16 records of 24 bytes: the cell's letters (NW, NE, SE, SW), the second cell's letters, the model's offset in cells, the second cell's offset. |
+| 0x7911e0 | A cell with a middle corner whose letters are a record's first: the model `CliffTrans<letters with R as L>0`, at the cell's south-west vertex plus the offset, on the cell's lowest layer (0x793100), turned -90 degrees. |
+| 0x77f840 | The cell loop: a middle corner goes to 0x7911e0, otherwise a cell whose layers differ is an ordinary cliff (0x77e540: letters `A` + layer over the lowest, clamped to `C`). |
+| 0x782bc0 | No ground on a transition's cell or its second cell (0x792ed0), nor on an ordinary cliff; a cell with a middle corner that no record names (a ramp's own surface) has ground. The ground mesh counts its cells through it (0x743cc0). |
+
+The 16 records are `HRAA`, `RHAA`, `AARH`, `AAHR`, `AHRA`, `ARHA`, `HAAR`, `RAAH` and the same with the side corner
+beside the top `B`. So 1.29.2 loads only the 16 `L`/`H`/`A`/`B` transitions; the `X` and `C` ones in War3.mpq (`AAHX`,
+`AHXC`, ...) are never named by either executable, whose only ramp-name format is `%s\%s%c%c%c%c%d%s` at 0xeb6858 fed
+by these letters. To re-read: `objdump -d --no-show-raw-insn -M intel "Warcraft III.exe"` and the bytes at file
+offset 0xab54d8 (World Editor.exe 0x4b18d8).
+
+BattleShips Allstars 2.90F (epicwar 944) cell (41,16) at (-1408,-6144) has layers NW 2, NE 2 (ramp), SE 3 (ramp),
+SW 4. Its ramp corner (42,17) has layers 2 to 4 in its neighbourhood, so it is `!`, the cell has no middle corner and
+1.29.2 draws `CliffsAABC0.mdx` with ground on the cell below. The old rule named transitions from each ramp corner's
+layer over the lowest (`L`/`H`/`X`) and asked for `CliffTransALHC0.mdx`, which retail lacks; nothing was drawn and the
+ground bake left the cell below to it too, a two-cell black hole beside a player's ship. That map also asked for
+`HBBL`, `LHBB`, `LBBH`, `BLHB` and `HCCL`.
+
+To count missing cliff models over a set of maps, run `maptool -shadows <map> -data War3.mpq [-data War3x.mpq]`: it
+prints `shadows: Doodads\Terrain\... is not in the game data` for each, through the same rule. The tests are
+`renderer_terrain.straight_ramps_reach_every_1_29_2_transition`,
+`renderer_terrain.every_ramp_cell_names_a_retail_cliff_or_transition_model`,
+`renderer_terrain.battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff` and
+`shadows.ramp_tiles_ask_for_the_models_1_29_2_names`.
 
 Human01 cell `(64,31)` yielded model-order levels `[1,0,1,1]` and ramp flags `[1,0,0,1]`.
 The former `GetTileRamps(tile) > 1` test built nonexistent `CliffTransHABH0.mdx` and omitted its geometry.

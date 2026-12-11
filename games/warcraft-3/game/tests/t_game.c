@@ -27,6 +27,8 @@ void setup_test_world(void);
 void G_ResetTestSelectionChecks(void);
 uint32_t G_GetTestSelectionChecks(void);
 bool run_test_jass(cstring_t src);
+slkTestData_t *parse_slk_string(char const *slk_text);
+void free_slk_rows(slkTestData_t *rows);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
 void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t body_size,
                                 attackType_t type, int32_t min_damage, int32_t max_damage,
@@ -91,19 +93,26 @@ TEST(wc3_game, target_type_known_value_is_preserved) {
     T_EQ(G_GetTargetType("ground"), TARG_GROUND);
 }
 
-TEST(wc3_game, event_queue_rejects_overflow_without_overwriting_pending_events) {
+/* A burst past the queue's capacity grows it: the pending events keep their order and nothing is dropped. The read
+ * ordinal starts mid-ring so the copy into the larger ring has to unwrap it. */
+TEST(wc3_game, event_queue_grows_without_overwriting_pending_events) {
+    uint32_t const start = EVENT_QUEUE_MIN - 10;
     uint32_t i;
 
-    memset(&level.events, 0, sizeof(level.events));
-    for (i = 0; i < MAX_EVENT_QUEUE; i++)
+    G_FreeEventQueue();
+    level.events.read = level.events.write = start;
+    for (i = 0; i < EVENT_QUEUE_MIN; i++)
         T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_VICTORY, NULL, (int32_t)i));
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 999));
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[MAX_EVENT_QUEUE - 1].value, (int32_t)MAX_EVENT_QUEUE - 1);
+    T_EQ(level.events.capacity, (uint32_t)EVENT_QUEUE_MIN);
+    T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 999));
+    T_EQ(level.events.write - level.events.read, (uint32_t)EVENT_QUEUE_MIN + 1);
+    T_EQ(level.events.capacity, (uint32_t)EVENT_QUEUE_MIN * 2);
+    T_EQ(G_QueuedEvent(start)->value, 0);
+    T_EQ(G_QueuedEvent(start + EVENT_QUEUE_MIN - 1)->value, (int32_t)EVENT_QUEUE_MIN - 1);
+    T_EQ(G_QueuedEvent(start + EVENT_QUEUE_MIN)->value, 999);
     G_RunEvents();
-    T_EQ(level.events.read, (uint32_t)MAX_EVENT_QUEUE);
+    T_EQ(level.events.read, level.events.write);
+    G_FreeEventQueue();
 }
 
 /* =========================================================================
@@ -127,6 +136,8 @@ static cstring_t give_resources_cheat_cvar(cstring_t name, cstring_t fallback) {
     return !strcmp(name, "sv_cheats") ? "1" : fallback;
 }
 
+/* The event registry is about 2 MB: a copy on the stack overflows the 1 MB Windows main-thread stack. */
+static levelEvents_t old_events;
 static uint32_t multiselect_capture_count;
 static uint16_t multiselect_capture_flags[MAX_SELECTED_ENTITIES];
 static uint32_t multiselect_capture_images[MAX_SELECTED_ENTITIES];
@@ -336,6 +347,102 @@ TEST(wc3_game, unit_enemy_transfers_selected_unit_and_unit_sleep_applies_long_st
     gi.CvarString = old_cvar;
 }
 
+static char units_cheat_text[2048];
+
+static void units_cheat_capture_write(pfWriteType_t type, void const *value) {
+    if (type != PF_STRING || !value) return;
+    strlcat(units_cheat_text, (cstring_t)value, sizeof(units_cheat_text));
+    strlcat(units_cheat_text, "\n", sizeof(units_cheat_text));
+}
+
+static void units_cheat_capture_unicast(edict_t *ent) { (void)ent; }
+
+/* Scripted runs (com_cmdfile) find a unit's number with `units`, then select and order it by number. */
+TEST(wc3_game, units_cheat_lists_living_units_by_rawcode) {
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    cstring_t all[] = { "units" }, ships[] = { "units", "Hpal" }, bad[] = { "units", "toolong" };
+    edict_t *ship, *dead, *other;
+    char line[128];
+
+    reset_entities(); setup_test_world();
+    game.clients[0].connected = true;
+    ship = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 100.0f, -200.0f);
+    dead = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0.0f, 0.0f);
+    other = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0.0f, 0.0f);
+    ship->s.player = 3;
+    ship->health.value = 150.0f; ship->health.max_value = 200.0f;
+    other->health.value = other->health.max_value = 420.0f;
+    dead->health.value = 0.0f; dead->health.max_value = 200.0f;
+    gi.Write = units_cheat_capture_write;
+    gi.unicast = units_cheat_capture_unicast;
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, ships); /* cheats off: nothing listed */
+    T_ASSERT(!strstr(units_cheat_text, "UNIT "));
+
+    gi.CvarString = give_resources_cheat_cvar;
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, ships);
+    snprintf(line, sizeof(line), "UNIT %u Hpal player=3 x=100 y=-200 hp=150/200\n", (unsigned)ship->s.number);
+    T_ASSERT(strstr(units_cheat_text, line) != NULL);
+    snprintf(line, sizeof(line), "UNIT %u ", (unsigned)dead->s.number);
+    T_ASSERT(!strstr(units_cheat_text, line)); /* the dead are not listed */
+    T_ASSERT(!strstr(units_cheat_text, " hfoo "));
+    T_ASSERT(strstr(units_cheat_text, "UNITS 1\n") != NULL);
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, all);
+    T_ASSERT(strstr(units_cheat_text, " hfoo player=") != NULL);
+    T_ASSERT(strstr(units_cheat_text, "UNITS 2\n") != NULL);
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, bad);
+    T_ASSERT(strstr(units_cheat_text, "usage: units") != NULL);
+
+    game.clients[0].connected = false;
+    gi.CvarString = old_cvar; gi.Write = old_write; gi.unicast = old_unicast;
+}
+
+/* Scripted tower defense runs read bounty, costs and refunds from `players`; a player without a map slot is not
+ * listed, and without sv_cheats nothing is. */
+TEST(wc3_game, players_cheat_lists_each_map_players_resources) {
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    cstring_t players[] = { "players" };
+    mapPlayer_t const mine = { 0 }, *slots[2] = { game.clients[0].mapplayer, game.clients[1].mapplayer };
+    char line[96];
+
+    reset_entities(); setup_test_world();
+    game.clients[0].connected = true;
+    game.clients[0].mapplayer = &mine;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 1234;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 56;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 7;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 30;
+    game.clients[1].mapplayer = NULL;
+    gi.Write = units_cheat_capture_write;
+    gi.unicast = units_cheat_capture_unicast;
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, players);
+    T_ASSERT(!strstr(units_cheat_text, "PLAYER "));
+
+    gi.CvarString = give_resources_cheat_cvar;
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, players);
+    T_ASSERT(strstr(units_cheat_text, "PLAYER 0 gold=1234 lumber=56 food=7/30\n") != NULL);
+    snprintf(line, sizeof(line), "PLAYER %u ", (unsigned)game.clients[1].ps.number);
+    T_ASSERT(!strstr(units_cheat_text, line));
+
+    game.clients[0].mapplayer = slots[0], game.clients[1].mapplayer = slots[1];
+    game.clients[0].connected = false;
+    gi.CvarString = old_cvar; gi.Write = old_write; gi.unicast = old_unicast;
+    reset_entities(); setup_test_world();
+}
+
 TEST(wc3_game, give_resource_cheats_target_issuing_player_without_selection) {
     cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
     gameClient_t *client = &game.clients[0];
@@ -362,11 +469,11 @@ TEST(wc3_game, give_resource_cheats_target_issuing_player_without_selection) {
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10100);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 10200);
 
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 65000;
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 64000;
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9996000;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 9995000;
     G_ClientCommand(clent, 3, give_res);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], USHRT_MAX);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], USHRT_MAX);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999); /* retail's cap, RESOURCE_MAX */
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     gi.CvarString = old_cvar;
 }
@@ -812,8 +919,8 @@ TEST(wc3_game, starting_resource_cheat_waits_for_playable_human_state) {
     game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
     game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 750;
     game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 200;
-    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 65000;
-    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 64000;
+    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9996000;
+    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 9995000;
 
     gi.CvarString = allowed_starting_resources_cvar;
     G_ResetStartingResourceCheat();
@@ -823,8 +930,8 @@ TEST(wc3_game, starting_resource_cheat_waits_for_playable_human_state) {
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
     T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 750);
     T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 200);
-    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD], USHRT_MAX);
-    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], USHRT_MAX);
+    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999); /* retail's cap, RESOURCE_MAX */
+    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     /* Human02-style late starting-resource assignment after the intro. */
     game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 300;
@@ -1094,8 +1201,8 @@ TEST(wc3_game, attack_alert_shows_advisor_text_without_message_log_entry) {
 
     G_WC3_AttackAlert(victim, attacker);
 
-    T_STREQ(owner->message.text, "The battle has been joined.");
-    T_ASSERT(owner->message.end_time > level.time);
+    T_STREQ(owner->message.lines[0].text, "The battle has been joined.");
+    T_ASSERT(owner->message.lines[0].end_time > level.time);
     T_EQ(owner->message_log.count, 0);
     T_EQ(alert_ping_count, 1);
 
@@ -1132,7 +1239,7 @@ TEST(wc3_game, allied_attack_alert_formats_attacked_player_name) {
 
     G_WC3_AttackAlert(victim, attacker);
 
-    T_STREQ(ally->message.text, "Jaina is under attack.");
+    T_STREQ(ally->message.lines[0].text, "Jaina is under attack.");
     T_EQ(ally->message_log.count, 0);
     T_EQ(alert_ping_count, 1);
     T_EQ(alert_ping_target, &g_edicts[2]);
@@ -1955,17 +2062,85 @@ TEST(wc3_game, hud_second_attack_requires_enabled_slot_and_showui) {
     weapons.attack2.damageDice = 2;
     weapons.attack2.showUI = true;
     weapons.attacksEnabled = 1;
-    T_ASSERT(!UI_HasSecondAttack(&weapons));
+    T_ASSERT(!UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 
     weapons.attacksEnabled = 3;
     weapons.attack2.showUI = false;
-    T_ASSERT(!UI_HasSecondAttack(&weapons));
+    T_ASSERT(!UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 
     weapons.attack2.showUI = true;
-    T_ASSERT(UI_HasSecondAttack(&weapons));
+    T_ASSERT(UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 
     weapons.attack2.damageDice = 0;
-    T_ASSERT(!UI_HasSecondAttack(&weapons));
+    T_ASSERT(!UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
+}
+
+/* Retail 1.29.2 shows a selected Peasant's damage once although its row enables the tree chop (weapsOn 3, showUI2 1).
+ * The rows go through UnitWeapons.slk's schema and target parser. hpea, hmtm and hgry are 1.29.2's rows; hfoo, hkni
+ * and hrif carry non-stock cells that each break one condition: a chop that also hits ground, a chop of another
+ * attack type, and a structure attack with more damage than attack 1. */
+TEST(wc3_game, hud_second_attack_hides_attack1_reaching_trees_or_structures) {
+    static char const slk[] =
+        "ID;PWXL;N;EBB;Y7;X14\n"
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
+        "C;Y1;X5;K\"dice1\"\nC;Y1;X6;K\"sides1\"\nC;Y1;X7;K\"dmgplus1\"\nC;Y1;X8;K\"showUI1\"\n"
+        "C;Y1;X9;K\"targs2\"\nC;Y1;X10;K\"atkType2\"\nC;Y1;X11;K\"dice2\"\nC;Y1;X12;K\"sides2\"\n"
+        "C;Y1;X13;K\"dmgplus2\"\nC;Y1;X14;K\"showUI2\"\n"
+        "C;Y2;X1;K\"hpea\"\nC;Y2;X2;K3\nC;Y2;X3;K\"ground,structure,debris,item,ward\"\nC;Y2;X4;K\"normal\"\n"
+        "C;Y2;X5;K1\nC;Y2;X6;K2\nC;Y2;X7;K4\nC;Y2;X8;K1\nC;Y2;X9;K\"tree\"\nC;Y2;X10;K\"normal\"\n"
+        "C;Y2;X11;K1\nC;Y2;X12;K1\nC;Y2;X13;K0\nC;Y2;X14;K1\n"
+        "C;Y3;X1;K\"hmtm\"\nC;Y3;X2;K3\nC;Y3;X3;K\"ground,debris,tree,wall,item,ward\"\nC;Y3;X4;K\"siege\"\n"
+        "C;Y3;X5;K1\nC;Y3;X6;K13\nC;Y3;X7;K51\nC;Y3;X8;K1\nC;Y3;X9;K\"structure\"\nC;Y3;X10;K\"siege\"\n"
+        "C;Y3;X11;K1\nC;Y3;X12;K13\nC;Y3;X13;K51\nC;Y3;X14;K1\n"
+        "C;Y4;X1;K\"hgry\"\nC;Y4;X2;K3\nC;Y4;X3;K\"ground,structure,debris,item,ward\"\nC;Y4;X4;K\"magic\"\n"
+        "C;Y4;X5;K1\nC;Y4;X6;K11\nC;Y4;X7;K44\nC;Y4;X8;K1\nC;Y4;X9;K\"air\"\nC;Y4;X10;K\"magic\"\n"
+        "C;Y4;X11;K1\nC;Y4;X12;K11\nC;Y4;X13;K44\nC;Y4;X14;K1\n"
+        "C;Y5;X1;K\"hfoo\"\nC;Y5;X2;K3\nC;Y5;X3;K\"ground,structure,debris,item,ward\"\nC;Y5;X4;K\"normal\"\n"
+        "C;Y5;X5;K1\nC;Y5;X6;K2\nC;Y5;X7;K11\nC;Y5;X8;K1\nC;Y5;X9;K\"tree,ground\"\nC;Y5;X10;K\"normal\"\n"
+        "C;Y5;X11;K1\nC;Y5;X12;K3\nC;Y5;X13;K7\nC;Y5;X14;K1\n"
+        "C;Y6;X1;K\"hkni\"\nC;Y6;X2;K3\nC;Y6;X3;K\"ground,structure,debris,item,ward\"\nC;Y6;X4;K\"normal\"\n"
+        "C;Y6;X5;K2\nC;Y6;X6;K4\nC;Y6;X7;K30\nC;Y6;X8;K1\nC;Y6;X9;K\"tree\"\nC;Y6;X10;K\"pierce\"\n"
+        "C;Y6;X11;K1\nC;Y6;X12;K2\nC;Y6;X13;K5\nC;Y6;X14;K1\n"
+        "C;Y7;X1;K\"hrif\"\nC;Y7;X2;K3\nC;Y7;X3;K\"ground,debris,tree,wall,item,ward\"\nC;Y7;X4;K\"siege\"\n"
+        "C;Y7;X5;K1\nC;Y7;X6;K13\nC;Y7;X7;K51\nC;Y7;X8;K1\nC;Y7;X9;K\"structure\"\nC;Y7;X10;K\"siege\"\n"
+        "C;Y7;X11;K1\nC;Y7;X12;K13\nC;Y7;X13;K60\nC;Y7;X14;K1\nE\n";
+    struct { uint32_t id; bool shown; } const rows[] = {
+        { MAKEFOURCC('h','p','e','a'), false },
+        { MAKEFOURCC('h','m','t','m'), false },
+        { MAKEFOURCC('h','g','r','y'), true },
+        { MAKEFOURCC('h','f','o','o'), true },
+        { MAKEFOURCC('h','k','n','i'), true },
+        { MAKEFOURCC('h','r','i','f'), true },
+    };
+    slkTestData_t *parsed = parse_slk_string(slk), *old = G_SetSLKRows("UnitWeapons", parsed), *cur;
+    edict_t *peasant = NULL, *gryphon = NULL;
+
+    T_ASSERT(old != NULL);
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        UnitWeapons_t const *weapons = G_UnitWeapons(rows[i].id);
+        T_ASSERT(weapons != NULL);
+        if (weapons) T_EQ(UI_HasSecondAttack(weapons, weapons->attacksEnabled), rows[i].shown);
+    }
+    /* The selected-unit panel reads the row a spawned unit is bound to, beside its live attack-2 dice. */
+    reset_entities(); setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    call CreateUnit(Player(0), 'hpea', 0.0, 0.0, 270.0)\n"
+        "    call CreateUnit(Player(0), 'hgry', 200.0, 0.0, 270.0)\n"
+        "endfunction\n"));
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','p','e','a')) peasant = ent;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','g','r','y')) gryphon = ent;
+    T_ASSERT(peasant && gryphon);
+    if (peasant && gryphon) {
+        T_EQ(peasant->unit_state->attack2.numberOfDice, 1);
+        T_EQ(peasant->unit_state->attack2.targetsAllowed, WC3_TARGET_FLAG_TREE);
+        T_ASSERT(!UI_HasSecondAttack(peasant->data.UnitWeapons, S_UnitWeaponsOn(peasant)));
+        T_EQ(gryphon->unit_state->attack2.numberOfDice, 1);
+        T_ASSERT(UI_HasSecondAttack(gryphon->data.UnitWeapons, S_UnitWeaponsOn(gryphon)));
+    }
+    cur = G_SetSLKRows("UnitWeapons", old);
+    free_slk_rows(cur); free_slk_rows(parsed); free_slk_rows(old);
+    reset_entities(); setup_test_world();
 }
 TEST(wc3_game, player_zero_food_ignores_free_edicts) {
     static UnitBalance_t const owned_balance = { .foodMade = 6, .foodUsed = 1 };
@@ -2736,6 +2911,13 @@ TEST(wc3_game, hud_multiline_fdf_text_keeps_renderer_auto_height) {
     T_ASSERT(UI_BuildFrameForWrite(&frame, &wire, typedata, sizeof(typedata),
                                    textbuf, sizeof(textbuf)));
     T_FEQ(wire.size.height, 0.0f, 0.0001f);
+    /* WC3 text breaks lines with |n (either case); a one-line box drew the second line over the frame below. */
+    FOR_LOOP(i, 2) {
+        frame.Text = i ? "Line one|NLine two" : "Line one|nLine two";
+        UI_ResetFrameWriteList();
+        T_ASSERT(UI_BuildFrameForWrite(&frame, &wire, typedata, sizeof(typedata), textbuf, sizeof(textbuf)));
+        T_FEQ(wire.size.height, 0.0f, 0.0001f);
+    }
 }
 
 TEST(wc3_game, hud_editbox_serializes_control_identity_and_limit) {
@@ -3028,24 +3210,17 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     FRAMEDEF title = { .Type = FT_STRING, .Parent = &root };
     FRAMEDEF container = { .Type = FT_SIMPLEFRAME, .Parent = &root };
     LeaderBoard_t old_binding = hud.leaderboard;
-    leaderboard_t old_board;
-    int32_t old_player_board;
-    uint32_t old_dirty;
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
+    leaderboard_t *board;
 
     setup_test_world();
-    old_board = level.leaderboards[0];
-    old_player_board = level.player_leaderboards[0];
-    old_dirty = level.leaderboard_dirty_clients;
-    memset(&level.leaderboards[0], 0, sizeof(level.leaderboards[0]));
-    level.leaderboards[0].inuse = true;
-    level.leaderboards[0].displayed_clients = 1u;
-    level.leaderboards[0].show_label = true;
-    strlcpy(level.leaderboards[0].label, "A Runner is on its way!",
-            sizeof(level.leaderboards[0].label));
-    level.player_leaderboards[0] = 0;
+    T_NOT_NULL(board = G_AllocLeaderboard());
+    board->show_names = board->show_values = board->show_icons = false;
+    board->displayed_clients = 1u;
+    strlcpy(board->label, "A Runner is on its way!", sizeof(board->label));
+    G_SetPlayerLeaderboard(0, board);
     title.Font.Size = 0.02f;
     hud.leaderboard = (LeaderBoard_t){
         .Leaderboard = &root, .LeaderboardBackdrop = &backdrop,
@@ -3063,9 +3238,7 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     gi.unicast = old_unicast;
     game_test_media.FontIndex = old_font;
     hud.leaderboard = old_binding;
-    level.leaderboards[0] = old_board;
-    level.player_leaderboards[0] = old_player_board;
-    level.leaderboard_dirty_clients = old_dirty;
+    G_FreeLeaderboard(board);
     T_ASSERT(leaderboard_size_capture);
     T_STREQ(leaderboard_measure_capture_text, "A Runner is on its way!");
     T_ASSERT(container.hidden);
@@ -3078,21 +3251,14 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     FRAMEDEF title = { .Type = FT_STRING, .Parent = &root };
     FRAMEDEF container = { .Type = FT_SIMPLEFRAME, .Parent = &root };
     LeaderBoard_t old_binding = hud.leaderboard;
-    leaderboard_t old_board;
-    int32_t old_player_board;
-    uint32_t old_dirty;
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
     leaderboard_t *board;
 
     setup_test_world();
-    old_board = level.leaderboards[0];
-    old_player_board = level.player_leaderboards[0];
-    old_dirty = level.leaderboard_dirty_clients;
-    memset(&level.leaderboards[0], 0, sizeof(level.leaderboards[0]));
-    board = &level.leaderboards[0];
-    board->inuse = true;
+    T_NOT_NULL(board = G_AllocLeaderboard());
+    board->show_icons = false;
     board->displayed_clients = 1u;
     board->show_label = false;
     board->show_names = true;
@@ -3117,7 +3283,7 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     };
     strlcpy(board->items[3].label, "High Scores", sizeof(board->items[3].label));
     game.clients[0].ps.name = "Player";
-    level.player_leaderboards[0] = 0;
+    G_SetPlayerLeaderboard(0, board);
     title.Font.Size = 0.0f;
     hud.leaderboard = (LeaderBoard_t){
         .Leaderboard = &root, .LeaderboardBackdrop = &backdrop,
@@ -3135,9 +3301,7 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     gi.unicast = old_unicast;
     game_test_media.FontIndex = old_font;
     hud.leaderboard = old_binding;
-    level.leaderboards[0] = old_board;
-    level.player_leaderboards[0] = old_player_board;
-    level.leaderboard_dirty_clients = old_dirty;
+    G_FreeLeaderboard(board);
     T_ASSERT(leaderboard_size_capture);
     T_ASSERT(strstr(leaderboard_measure_capture_text, "Portal Life %") != NULL);
     T_ASSERT(strstr(leaderboard_measure_capture_text, "Player - Portal Life %") == NULL);
@@ -3605,35 +3769,48 @@ TEST(wc3_game, hud_quest_rows_show_undiscovered_and_completed_state) {
 
 TEST(wc3_game, hud_message_overlay_loads_authored_geometry) {
     memset(&hud.msg_root, 0, sizeof(hud.msg_root));
+    memset(&hud.msg_box, 0, sizeof(hud.msg_box));
     memset(&hud.msg_text, 0, sizeof(hud.msg_text));
     UI_LoadHudMessage();
     T_ASSERT(hud.msg_text.Name[0]);
-    T_FEQ(hud.msg_text.Width, 0.30f, 0.001f);
-    T_FEQ(hud.msg_text.Height, 0.145f, 0.001f);
-    T_FEQ(hud.msg_text.Font.Size, 0.010f, 0.001f);
-    T_FEQ(hud.msg_text.Points.x[FPP_MIN].offset, 0.05f, 0.001f);
-    T_FEQ(hud.msg_text.Points.y[FPP_MIN].offset, -0.30f, 0.001f);
+    /* Retail's UnitMessage frame (Warcraft III.exe 0x5e85ad): 0.5 wide, BOTTOM on the error line's top. Its 0.25 holds
+     * trunc(0.25 / 0.017) = 14 whole lines of the fixture's font, and the box clips to them. */
+    T_FEQ(hud.msg_box.Width, 0.5f, 0.0001f);
+    T_FEQ(hud.msg_box.Height, 14 * 0.017f, 0.0001f);
+    T_ASSERT(hud.msg_box.ui_flags & UIFLAG_CLIP_CHILDREN);
+    T_FEQ(hud.msg_box.Points.x[FPP_MID].offset, -0.098125f, 0.0001f);
+    T_FEQ(hud.msg_box.Points.y[FPP_MAX].offset, 0.2305f, 0.0001f);
+    /* One message is one line high and grows to its wrapped text; MiscUI.txt's 0.017, not the stock 0.015. */
+    T_FEQ(hud.msg_text.Height, 0.017f, 0.0001f);
+    T_ASSERT(hud.msg_text.ui_flags & UIFLAG_SIZE_TO_CONTENT);
+    T_FEQ(hud.msg_text.Font.Size, 0.017f, 0.0001f);
+    T_FEQ(hud.msg_text.Font.LineHeight, 0.017f, 0.0001f);
+    T_EQ(hud.msg_text.Font.Justification.Vertical, FONT_JUSTIFYTOP);
+    /* Retail's black shadow one thousandth right and down (0x5e8650). */
+    T_EQ(hud.msg_text.Font.ShadowColor.a, 255);
+    T_EQ(hud.msg_text.Font.ShadowColor.r, 0);
+    T_FEQ(hud.msg_text.Font.ShadowOffset.x, 0.001f, 0.00001f);
+    T_FEQ(hud.msg_text.Font.ShadowOffset.y, -0.001f, 0.00001f);
 }
 
 TEST(wc3_game, hud_message_overlay_position_is_runtime_data) {
     vec2_t pos = { 0.20f, 0.10f };
     UI_LoadHudMessage(); // geometry comes from the authored template, not from an earlier test
-    FRAMEDEF frame = MessageFrame(&pos, "Runtime message");
-    T_FEQ(frame.Width, 0.30f, 0.001f);
-    T_FEQ(frame.Height, 0.145f, 0.001f);
-    T_FEQ(frame.Points.x[FPP_MIN].offset, 0.20f, 0.001f);
-    /* Formula: -(0.30 - pos.y); JASS y=0 anchors at 0.30 from screen top,
-     * positive JASS y shifts the text upward (toward screen top, less negative offset). */
-    T_FEQ(frame.Points.y[FPP_MIN].offset, -(0.30f - 0.10f), 0.001f);
-    T_STREQ(frame.Text, "Runtime message");
+    FRAMEDEF box = MessageBox(&pos);
+    /* Retail (0x5f4860) moves the box's BOTTOM from its stock point toward (0.8, 0.452) by x and y:
+     * x 0.301875 + 0.498125 * 0.2 = 0.4015, y 0.2305 + 0.2215 * 0.1 = 0.25265. */
+    T_FEQ(box.Points.x[FPP_MID].offset, 0.4015f - 0.4f, 0.0001f);
+    T_FEQ(box.Points.y[FPP_MAX].offset, 0.25265f, 0.0001f);
+    T_FEQ(box.Width, 0.5f, 0.0001f);
 }
 
-TEST(wc3_game, hud_message_overlay_invalid_position_keeps_fdf_anchor) {
-    vec2_t pos = { -1.0f, UI_BASE_HEIGHT + 1.0f };
-    UI_LoadHudMessage(); // the fallback anchor is the authored template, not state from an earlier test
-    FRAMEDEF frame = MessageFrame(&pos, "Authored position");
-    T_FEQ(frame.Points.x[FPP_MIN].offset, 0.05f, 0.001f);
-    T_FEQ(frame.Points.y[FPP_MIN].offset, -0.30f, 0.001f);
+TEST(wc3_game, hud_message_overlay_clamps_negative_position_at_zero_only) {
+    vec2_t pos = { -1.0f, 1.5f };
+    UI_LoadHudMessage(); // the stock anchor is the authored template, not state from an earlier test
+    FRAMEDEF box = MessageBox(&pos);
+    /* Negative x stays at the stock point; retail has no upper clamp, so y 1.5 goes past (.., 0.452). */
+    T_FEQ(box.Points.x[FPP_MID].offset, -0.098125f, 0.0001f);
+    T_FEQ(box.Points.y[FPP_MAX].offset, 0.2305f + 0.2215f * 1.5f, 0.0001f);
 }
 
 TEST(wc3_game, overhead_bar_fill_keeps_warsmash_three_pixel_inset) {
@@ -3745,46 +3922,40 @@ TEST(wc3_game, hero_xp_bar_serializes_current_level_progress_tooltip) {
  * ========================================================================= */
 
 TEST(wc3_game, region_contains_empty_region_false) {
-    region_t r = { .num_rects = 0 };
+    region_t r = { 0 };
     vec2_t p = { 5.0f, 5.0f };
     T_ASSERT(!G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_point_inside) {
-    region_t r = {
-        .rects[0] = { { 0.0f, 0.0f }, { 100.0f, 100.0f } },
-        .num_rects = 1
-    };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 50.0f, 50.0f };
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_point_outside) {
-    region_t r = {
-        .rects[0] = { { 0.0f, 0.0f }, { 100.0f, 100.0f } },
-        .num_rects = 1
-    };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 200.0f, 200.0f };
     T_ASSERT(!G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_multirect_hits_second) {
     /* Two non-overlapping rects; the point is in the second one. */
-    region_t r = {
-        .rects[0] = { {   0.0f,   0.0f }, {  50.0f,  50.0f } },
-        .rects[1] = { { 200.0f, 200.0f }, { 300.0f, 300.0f } },
-        .num_rects = 2
+    regionArea_t areas[] = {
+        { .box = { {   0.0f,   0.0f }, {  50.0f,  50.0f } } },
+        { .box = { { 200.0f, 200.0f }, { 300.0f, 300.0f } } },
     };
+    region_t r = { .areas = areas, .areas_count = 2 };
     vec2_t p = { 250.0f, 250.0f };
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_max_boundary_exclusive) {
     /* Box2_containsPoint uses x < max.x (exclusive upper bound). */
-    region_t r = {
-        .rects[0] = { { 0.0f, 0.0f }, { 100.0f, 100.0f } },
-        .num_rects = 1
-    };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 100.0f, 50.0f };   /* exactly at max.x */
     T_ASSERT(!G_RegionContains(&r, &p));
 }
@@ -4956,7 +5127,8 @@ TEST(wc3_perf, acquisition_ranges_1900) {
 }
 
 /* Scripted CreateUnit near a crowded point must retain collision semantics
- * without walking the entire edict array for every spiral candidate. */
+ * without walking the entire edict array for every ring candidate. The peasants fill x 0..1568, y 0..1184 every
+ * 32 units, so the first clear cell is the 18th ring's first, (31,30): x -16 and y -48, below the crowd. */
 TEST(wc3_perf, crowded_unstuck_search) {
     vec2_t const point = {512.0f, 512.0f};
     vec2_t out;
@@ -4972,8 +5144,8 @@ TEST(wc3_perf, crowded_unstuck_search) {
     mover->s.model = 1; mover->collision = 16.0f; gi.LinkEntity(mover);
     T_BENCH("G_FindUnitUnstuckPosition (1900 linked units, crowded point)", 20,
             G_FindUnitUnstuckPosition(mover, &point, &out));
-    T_FEQ(out.x, 0.0f, 0.001f);
-    T_FEQ(out.y, -64.0f, 0.001f);
+    T_FEQ(out.x, -16.0f, 0.001f);
+    T_FEQ(out.y, -48.0f, 0.001f);
 }
 
 TEST(wc3_save, legacy_campaign_menu_race_round_trip) {
@@ -5123,7 +5295,6 @@ TEST(wc3_save, round_trip_edict_and_player_state) {
     game.clients[0].camera.noise[CAMERA_NOISE_SOURCE].vert_only = true;
     game.clients[0].modal_flags = WC3_MODAL_CLIENT | WC3_MODAL_QUEST;
     game.clients[0].quest_dialog_open = true;
-    game.clients[0].canvas = UI_CANVAS_WIDE;
     T_ASSERT(WriteGame(filename));
     level.multiboard_suppressed_clients = 0;
     level.team_resources_collapsed_clients = 0;
@@ -5277,8 +5448,6 @@ TEST(wc3_save, round_trip_edict_and_player_state) {
     T_FEQ(game.clients[0].camera.noise[CAMERA_NOISE_TARGET].magnitude, 0.0f, 0.001f);
     T_EQ(game.clients[0].modal_flags, 0);
     T_ASSERT(!game.clients[0].quest_dialog_open);
-    /* The window class belongs to the reconnecting client, which reports it again before begin. */
-    T_EQ(game.clients[0].canvas, UI_CANVAS_STANDARD);
     T_ASSERT(game.clients[0].rally_indicator == &g_edicts[indicator - g_edicts]);
     T_ASSERT(game.clients[0].ps.name == game.clients[0].jass.name);
     T_STREQ(game.clients[0].ps.name, "Jaina");
@@ -7010,7 +7179,7 @@ TEST(wc3_save, rejects_unknown_c_callback) {
 
 TEST(wc3_save, round_trip_region_event_filter_function) {
     cstring_t filename = Test_TempPath("wc3-region-filter-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t *registration = NULL;
     handle_t expected_region, restored_region;
     region_t *restored_data;
@@ -7067,9 +7236,9 @@ TEST(wc3_save, round_trip_region_event_filter_function) {
     T_ASSERT(registration && registration->region == restored_region);
     restored_data = G_RegionFromHandle(restored_region);
     T_NOT_NULL(restored_data);
-    T_EQ(restored_data->num_rects, 1);
-    T_FEQ(restored_data->rects[0].min.x, 10.0f, 0.001f);
-    T_FEQ(restored_data->rects[0].max.y, 40.0f, 0.001f);
+    T_EQ(ARRAY_COUNT(restored_data->areas), 1);
+    T_FEQ(restored_data->areas[0].box.min.x, 10.0f, 0.001f);
+    T_FEQ(restored_data->areas[0].box.max.y, 40.0f, 0.001f);
     T_ASSERT(ReadGame(filename));
     T_ASSERT(G_RegionFromHandle(restored_region) == restored_data);
     level.events = old_events;
@@ -7078,7 +7247,7 @@ TEST(wc3_save, round_trip_region_event_filter_function) {
 
 TEST(wc3_save, removed_region_event_survives_map_registry_recreation) {
     cstring_t filename = Test_TempPath("wc3-removed-region-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     uint32_t active_events = 0;
 
     reset_entities(); setup_test_world();
@@ -7122,7 +7291,7 @@ TEST(wc3_save, removed_region_event_survives_map_registry_recreation) {
 
 TEST(wc3_save, queued_event_reference_round_trips_after_region_slot_retirement) {
     cstring_t filename = Test_TempPath("wc3-region-event-slot-hole-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
 
     reset_entities(); setup_test_world();
     T_ASSERT(run_test_jass(
@@ -7161,7 +7330,7 @@ TEST(wc3_save, queued_event_reference_round_trips_after_region_slot_retirement) 
 
 TEST(wc3_save, round_trip_game_state_event_condition) {
     cstring_t filename = Test_TempPath("wc3-game-state-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t handler = {
         .type = EVENT_GAME_STATE_LIMIT,
         .state = WC3_GAME_STATE_TIME_OF_DAY,
@@ -7185,7 +7354,7 @@ TEST(wc3_save, round_trip_game_state_event_condition) {
 
 TEST(wc3_save, round_trip_variable_event_condition) {
     cstring_t filename = Test_TempPath("wc3-variable-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t handler = {
         .type = EVENT_GAME_VARIABLE_LIMIT,
         .limitop = WC3_LIMITOP_EQUAL,
@@ -7207,7 +7376,7 @@ TEST(wc3_save, round_trip_variable_event_condition) {
 
 TEST(wc3_save, round_trip_unread_event_queue) {
     cstring_t filename = Test_TempPath("wc3-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t handler = { .type = EVENT_UNIT_IN_RANGE };
     edict_t *subject, *source;
     vec2_t point = { 11.0f, 22.0f };
@@ -7224,7 +7393,7 @@ TEST(wc3_save, round_trip_unread_event_queue) {
         .value = (int32_t)MAKEFOURCC('R','h','m','e'), .point = &point });
     queued->responseTo = saved_handler;
     T_ASSERT(WriteGame(filename));
-    level.events.read = level.events.write; memset(level.events.queue, 0, sizeof(level.events.queue));
+    level.events.read = level.events.write; G_FreeEventQueue();
     T_ASSERT(ReadGame(filename));
     T_EQ(level.events.read, 0); T_EQ(level.events.write, 1);
     T_EQ(level.events.queue[0].type, EVENT_UNIT_IN_RANGE);
@@ -7247,7 +7416,7 @@ TEST(wc3_save, round_trip_unread_event_queue) {
 /* A queued unit sale retains the sold unit and its incarnation through a save. */
 TEST(wc3_save, pending_unit_sale_carries_sold_unit_across_save_load) {
     cstring_t filename = Test_TempPath("wc3-sale-event-save.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     edict_t *shop, *patron, *sold;
     gameEvent_t *queued;
 
@@ -7543,10 +7712,10 @@ TEST(wc3_save, round_trip_leaderboard_state_and_handle) {
     T_ASSERT(ReadGame(filename));
     jass_callbyname(level.vm, "verify", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_STREQ(level.leaderboards[0].label, "Grunts Trained");
-    T_EQ(level.leaderboards[0].items[0].value, 4);
-    T_EQ(level.leaderboards[0].items[0].value_color.r, 10);
-    T_EQ(level.leaderboards[0].items[0].value_color.a, 40);
+    T_STREQ(level.leaderboards[0]->label, "Grunts Trained");
+    T_EQ(level.leaderboards[0]->items[0].value, 4);
+    T_EQ(level.leaderboards[0]->items[0].value_color.r, 10);
+    T_EQ(level.leaderboards[0]->items[0].value_color.a, 40);
     remove(filename);
     currentplayer = saved_currentplayer;
 }

@@ -1,0 +1,27 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (Reign of Chaos).
+// Abilities and buffs for the Object Editor's tabs (docs/editor/abilities.md): AXhb has a tooltip for each level,
+// its Ubertip quoted with a comma of its own, its Tip one value short of its levels; a buff is named by its
+// EditorName, one without by its Bufftip.
+[AXhb]
+Name=Heilen-R
+Tip=Heilen [Stufe 1]-R,Heilen [Stufe 2]-R
+Ubertip="Heilt, ein wenig-R","Heilt mehr-R","Heilt am meisten-R"
+Hotkey=E
+[AXhh]
+Name=Heiliges Licht-R
+Researchtip=Heiliges Licht erlernen-R
+Tip=Licht 1-R,Licht 2-R,Licht 3-R
+[AXhx]
+Name=Versteckt-R
+[AHhb]
+Name=Heiliges Licht des Spiels-R
+[BXhb]
+Bufftip=Geheilt-R
+Buffubertip="Diese Einheit wird geheilt, langsam-R"
+[BXhh]
+EditorName=Licht (Zaubernder)-R
+Bufftip=Licht-R
+[XXhb]
+EditorName=Heilen (Effekt)-R
+[BXhx]
+Bufftip=Versteckt-R

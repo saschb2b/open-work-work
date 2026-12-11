@@ -40,11 +40,17 @@ authoritative for altered maps; no retail damage numbers are in C.
   `hpxe`, despite the separate `PhoenixEgg.mdx` asset. Unit spawn corrects this
   path only for stock `hpxe` rows; map/custom Egg model overrides are retained.
 - `skills/s_phoenix.c`: `Apxf` uses the common homing spell missile, owns its
-  cooldown per Phoenix, reads target flags and visibility policy, and applies
+  cooldown per instance, reads target flags and visibility policy, and applies
   independent per-source timed burns via the shared status scheduler. Refresh
   does not restart the next one-second tick. Expiry and target death remove the
   burn; if the Phoenix disappears before its burn expires, ticks continue with
   an unattributed source rather than claiming a recycled edict.
+- Items carry Phoenix Fire too: naval maps (BattleShips) build every ship weapon
+  as an item whose `abilList` names custom `Apxf` aliases, sometimes one alias two
+  to four times. Each entry is its own instance with its own clock,
+  `item_t.phoenix_fire_next_ms[i]` by the entry's place in the list (save
+  version 165). The unit's own `Apxf` uses `edict_t.phoenix_fire_next_ms`; a
+  second innate alias on the same unit shares it (TODO in `CAbilityPhoenixFire`).
 - `g_save.c`: saves fire cooldown, hatch deadline, and caster incarnation;
   version 129 bumps the save format, following the no-migration policy. In-flight spell missiles use the
   existing `F_MMOVE` offset contract.

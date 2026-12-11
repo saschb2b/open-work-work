@@ -127,20 +127,27 @@ static bool gold_route_pending(edict_t const *worker) {
            worker->movement->flow_generation == 0;
 }
 
-/* Warsmash-style return movement still needs a concrete static endpoint for a
- * blocked drop-off building.  Pick the innermost collision-safe pathing-cell
- * ring around the authored footprint, then choose the point on that ring
- * closest to this worker.  Unlike centre-rooted flow routing, this preserves
- * the worker's approach side (mine on the left -> left edge of the Town Hall). */
-static bool gold_find_nearest_footprint_approach(edict_t *worker, edict_t *target,
-                                                  vec2_t *out) {
-    float const route_band = worker ?
-        worker->collision + CM_PathCellWorldSize() * 1.41421356237f : 0.0f;
+/* What gold_walk_to_footprint did this tick. */
+typedef enum { FOOTPRINT_LEG_NONE, FOOTPRINT_LEG_WALKING, FOOTPRINT_LEG_ARRIVED } footprintLeg_t;
 
-    if (!worker || !target || !target->pathtex || !out)
-        return false;
-    return CM_FindInnerApproachPointToFootprintForRadius(
-        target, &worker->s.origin2, route_band, worker->collision, out);
+/* The last leg to a Gold Mine or a drop-off ends at a concrete static endpoint, not at the blocked centre: the point
+ * of the innermost collision-safe pathing-cell ring around the authored footprint closest to this worker, which keeps
+ * the worker's approach side (mine on the left -> left edge of the Town Hall). The rasterized ring may lie just
+ * outside the continuous collision + step threshold, so reaching it is the hand-off. NONE leaves the tick to the
+ * shared collision-sized route (farther than the bounded accelerator, or no footprint). */
+static footprintLeg_t gold_walk_to_footprint(edict_t *worker, edict_t *target) {
+    float const band = worker->collision + CM_PathCellWorldSize() * 1.41421356237f;
+    vec2_t at;
+
+    if (!target->pathtex || !CM_FindInnerApproachPointToFootprintForRadius(target, &worker->s.origin2, band,
+                                                                         worker->collision, &at))
+        return FOOTPRINT_LEG_NONE;
+    if (unit_snap_to_point_ignore_units(worker, &at))
+        return FOOTPRINT_LEG_ARRIVED;
+    if (!unit_changeangle_towards_point_ignore_units(worker, &at))
+        return FOOTPRINT_LEG_NONE;
+    unit_moveindirection_ignore_units(worker);
+    return FOOTPRINT_LEG_WALKING;
 }
 
 /* Resolve an authored or runtime ability alias while preserving race-specific aliases. */
@@ -356,6 +363,19 @@ static void ai_walkmine(edict_t *ent) {
         }
         harvestgold_minegold(ent);
     } else {
+        /* Mine entry ends at the footprint ring as the return leg does. It used to follow the centre-rooted route
+         * only, which ends one cell out: on (2)Booty Bay a Peasant beside that cell's edge, 36.7 units from the
+         * footprint, stepped up and down across it for good, the blended route direction pointing back each time. */
+        footprintLeg_t const leg = gold_walk_to_footprint(ent, mine);
+        if (leg == FOOTPRINT_LEG_ARRIVED) {
+            if (debug >= 1)
+                fprintf(stderr, "WC3_GOLD_PATH enter_range worker=%d mine=%d footprint=%.1f via=ring\n",
+                        ent->s.number, mine->s.number, CM_DistanceToPathingFootprint(mine, &ent->s.origin2));
+            harvestgold_minegold(ent);
+            return;
+        }
+        if (leg == FOOTPRINT_LEG_WALKING)
+            return;
         /* Warsmash's CBehaviorHarvest disables live-unit collision when its
          * target is a unit. Gold Mines are units, so retain authored/static
          * pathing while allowing miners to share the same approach space. */
@@ -363,8 +383,6 @@ static void ai_walkmine(edict_t *ent) {
         goldmine_debug_log_approach(ent, mine, dist, footprint_dist, contact, step);
         if (gold_route_pending(ent))
             return;
-        /* The collision-sized route ends outside the mine footprint. The
-         * behavior-owned range check above remains authoritative for entry. */
         unit_moveindirection_ignore_units(ent);
     }
 }
@@ -459,21 +477,13 @@ static void ai_goldmine_walkback(edict_t *ent) {
                     (ent->harvest ? ent->harvest->gold : 0));
         goldmine_finish_deposit(ent, dropoff, debug);
     } else {
-        vec2_t approach;
-
         /* Return Resources targets the building interaction boundary, not an
-         * arbitrary legal cell around its blocked centre. Pick the innermost
-         * collision-safe ring and then the worker's current side. */
-        if (gold_find_nearest_footprint_approach(ent, dropoff, &approach)) {
-            if (unit_snap_to_point_ignore_units(ent, &approach)) {
-                goldmine_finish_deposit(ent, dropoff, debug);
-                return;
-            }
-            if (unit_changeangle_towards_point_ignore_units(ent, &approach)) {
-                unit_moveindirection_ignore_units(ent);
-                return;
-            }
-        }
+         * arbitrary legal cell around its blocked centre. */
+        footprintLeg_t const leg = gold_walk_to_footprint(ent, dropoff);
+        if (leg == FOOTPRINT_LEG_ARRIVED)
+            goldmine_finish_deposit(ent, dropoff, debug);
+        if (leg != FOOTPRINT_LEG_NONE)
+            return;
 
         /* Longer detours retain the shared collision-sized fallback while
          * live units remain non-blocking on resource-return legs. */
@@ -579,7 +589,12 @@ void harvestgold_walkback(edict_t *ent) {
     }
 
     if (goldmine_membership_valid(ent, mine) && !M_IsDead(mine) && S_GoldMineIsMine(mine)) {
-        carry_capacity = HARVEST_GOLD_CAPACITY > 0 ? (uint32_t)HARVEST_GOLD_CAPACITY : 0;
+        /* Read per-worker Ahar DataC1 (Gold Capacity) when authored, falling back
+         * to the global stock capacity for sparse test/custom rows. */
+        uint32_t const har = goldmine_actor_ability_alias(ent, MAKEFOURCC('A','h','a','r'));
+        float const authored = har ? G_AbilityLevel(har, 1)->data[2].number : 0.0f;
+        carry_capacity = authored > 0.0f ? (uint32_t)authored
+            : (HARVEST_GOLD_CAPACITY > 0 ? (uint32_t)HARVEST_GOLD_CAPACITY : 0);
         amount = MIN(mine->resources, carry_capacity);
         mine->resources -= amount;
     }
@@ -831,6 +846,18 @@ void S_GoldMineSetResourceAmount(edict_t *mine, uint32_t amount) {
     else if (mine) mine->resources = amount;
 }
 
+/* The gold a player can gather at this unit, which is how the computer player's town and harvest natives see mines:
+ * a free Gold Mine's own gold, and for a Haunted or Entangled mine the player owns the gold of the mine under it.
+ * Zero for another player's overlay and for the Gold Mine hidden under any overlay, which S_GoldMineCanHarvest
+ * passes because it still holds the gold. */
+uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) {
+    edict_t *parent;
+    if (!mine || !mine->inuse || M_IsDead(mine)) return 0;
+    if (!goldmine_is_overlay_type(mine))
+        return S_GoldMineCanHarvest(mine) && !mineoverlay_parent_in_use(mine, NULL) ? mine->resources : 0;
+    return mine->s.player == player && (parent = mineoverlay_parent(mine)) ? parent->resources : 0;
+}
+
 bool S_AcolyteHarvestIsActive(edict_t const *worker) {
     acolyteMine_t *amine = G_GetAcolyteMine(worker);
     edict_t const *mine;
@@ -893,6 +920,9 @@ void S_MineOverlayRelease(edict_t *overlay) {
     G_InvalidateUnitShortcutsForUnit(parent);
     if (parent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(parent);
+    /* When the overlay collapsed because the reservoir hit 0 gold, collapse the
+     * underlying Gold Mine too rather than leaving a 0-gold mine behind. */
+    if (parent->resources == 0) goldmine_deplete(parent);
 #ifdef WC3_DEBUG_MINING
     fprintf(stderr, "WC3_MINING restored parent=%ld id=%.4s hidden=%d paused=%d noclient=%d "
             "model=%d dead=%d gold=%u\n", (long)(parent - globals.edicts), (cstring_t)&parent->class_id,
@@ -1178,10 +1208,11 @@ bool S_AcolyteHarvestAutoStart(edict_t *worker) {
 
 void blight_mine_think(edict_t *mine) {
     mineOverlay_t *ovl = G_GetMineOverlay(mine);
-    uint32_t alias, maximum, active, multiplier, interval_ms, now;
+    uint32_t alias, maximum, active, interval_ms, now;
     int32_t gold_per_interval, gold;
     edict_t *parent;
     player_t *player;
+    float base_ms;
 
     monster_think(mine);
     if (!mine || !mine->inuse || M_IsDead(mine)) return;
@@ -1192,17 +1223,20 @@ void blight_mine_think(edict_t *mine) {
     haunted_mine_ensure_effects(mine);
     if (G_GetConstruction(mine) || !(alias = haunted_mine_alias(mine))) return;
     parent = mineoverlay_parent(mine);
+    if (!parent) return;
+    if (parent->resources == 0) { unit_die(mine, NULL); return; }
     player = G_GetPlayerByNumber(mine->s.player);
     maximum = haunted_mine_max_miners(mine);
     active = haunted_active_miners(mine);
-    if (!parent || !player || !maximum || !active || parent->resources == 0) return;
+    if (!player || !maximum || !active) return;
 
-    /* Match Warsmash's Java integer division here: 5/4 and 5/3 both produce
-     * multiplier 1, 5/2 produces 2, and one Acolyte produces 5. */
+    /* Retail 1.29.2 Haunted Gold Mine scales linearly with active Acolytes
+     * (2/4/6/8/10 g/s for 1-5 Acolytes): interval = DataB * (max / active).
+     * Previously integer division (maximum / active) made 3 and 4 Acolytes mine
+     * at the full 5-Acolyte rate. */
     active = MIN(active, maximum);
-    multiplier = MAX(1u, maximum / active);
-    interval_ms = (uint32_t)(MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f);
-    interval_ms = MAX(1u, interval_ms * multiplier);
+    base_ms = MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f;
+    interval_ms = MAX(1u, (uint32_t)lroundf(base_ms * ((float)maximum / (float)active)));
     now = G_Time();
     if (now < ovl->income_time + interval_ms) return;
 
@@ -1212,6 +1246,8 @@ void blight_mine_think(edict_t *mine) {
     if (gold <= 0) return;
     parent->resources -= (uint32_t)gold;
     G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
+    if (parent->resources == 0 && mine->inuse && !M_IsDead(mine))
+        unit_die(mine, NULL);
 }
 
 BZ_ABILITY_PROC(CAbilityBlightedGoldMine) {
@@ -1408,7 +1444,9 @@ static bool entangle_goldmine_start(edict_t *caster, edict_t *target, bool insta
         entangle_error(clent, "Mustbeclosertomine", "Must be closer to the Gold Mine.");
         return false;
     }
-    entangled = SP_SpawnAtLocation(resulting_type, caster->s.player, &target->s.origin2);
+    /* entangleinstant (the melee start) has no construction, so its mine is finished at once: spawning it with Birth
+     * played egol's 60 s Birth, the plain Gold Mine growing its roots, and the start's mine looked unentangled. */
+    entangled = (instant ? SP_SpawnAtLocationNoBirth : SP_SpawnAtLocation)(resulting_type, caster->s.player, &target->s.origin2);
     if (!entangled) return false;
     bound = S_MineOverlayBind(entangled, target);
     started = bound && (instant || G_StartNightElfOverlayConstruction(caster, entangled));
@@ -1458,6 +1496,11 @@ static void entangle_goldmine_command(edict_t *clent) {
     UI_AddCancelButton(clent);
     clent->client->menu.on_entity_selected = entangle_goldmine_selecttarget;
 }
+
+/* A computer's Tree of Life entangles its town's Gold Mine (G_BotHarvest): elf.ai expands with SetExpansion(peon,
+ * TREE_LIFE) and gathers there with HarvestGold, and asks for no Entangled Gold Mine. The checks are the player's
+ * order's (rooted, in range, one mine per tree); false and silent for a hall without Entangle. */
+bool S_EntangleGoldMine(edict_t *caster, edict_t *mine) { return entangle_goldmine_start(caster, mine, false, NULL); }
 
 bool S_AutoEntangleNearby(edict_t *caster, bool instant) {
     edict_t *best = NULL;

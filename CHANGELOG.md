@@ -1,51 +1,935 @@
 # Changelog
 
 Open Work Work's releases, newest first. Bugs and ideas go to
-[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry under
-`## Unreleased`; a release renames that heading to `## X.Y.Z (YYYY-MM-DD)`.
+[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry as its own
+file in [changelog.d/](changelog.d/README.md); a release folds those files, and what is still under `## Unreleased`,
+into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
-- **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on
-  (the Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's
-  shadow began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs.
-  Shadows lie on that ground now.
-- **Ideas have their own issue form.** Opening an issue now offers *Feature idea* next to *Bug report*. It asks what
-  you want to do, how it would work, and how Warcraft III 1.29.2 does it, if it does. The page also links to the list
-  of what is known to be missing, and its link to the download and build instructions works again.
-- **Roundabout's start locations and gold mines appear.** The melee map (4)Roundabout placed only the first 2 of its
-  144 units: its gold mines, start locations and the rest were missing. Every unit is placed now, as in any map that
-  marks its units the same way.
-- **A launcher opens every start.** It shows your Warcraft III files with **Change** to pick another folder, Reign of
-  Chaos or The Frozen Throne (remembered), a large **Play**, the update with **Update** and **Restart**, and What's
-  New from the newest release with a link to its notes, in the game's own menu look with mouse, keyboard or
-  controller. Settings has the resolution, fullscreen and **Start the game directly**; `-play` skips the page once
-  and `-launcher` brings it back. Updates now live here only: the main menu no longer shows an update box. A folder
-  dropped on the window that is not a Warcraft III folder is now refused instead of taking the folder around it.
-- **The map editor opens maps, saves them and starts them in the game.** In a development build, the launcher's
-  **Editor** button or `openwarcraft3 -editor [map]` opens Open Work Work's own editor in the same window. Its menus,
-  toolbar icons, dialogs and messages are World Editor's, read from your Warcraft III files in your install's
-  language. Open a map and see its terrain with markers for its doodads and units, its pathing and its regions; drag
-  or delete placements with undo and redo; save it (a map saved without changes stays the same byte for byte) and
-  start it in the game with Ctrl+F9. Releases leave the editor out until its version 1.
-- **The map editor raises and lowers the ground.** World Editor's terrain palette is in the editor, its brushes,
-  shapes, sizes and icons read from your Warcraft III files: Raise, Lower, Plateau, Noise and Smooth paint the map's
-  heights while the mouse button is held, and the terrain redraws as you paint. A stroke is one step of undo, doodads
-  and units move up and down with the ground under them, and a saved map keeps the new heights. The minimap is not
-  recomputed yet.
-- **The map editor keeps a map's pathing up to date.** Where you raise or lower the ground, move a doodad or delete
-  one, the editor rebuilds the map's pathing (where units walk, build and swim) the way World Editor 1.29.2 does,
-  from the terrain, the doodads and your Warcraft III files' tables. Undo puts the old pathing back, and the pathing
-  view shows the change. Doodads changed in a map's own object data still block what the standard ones block.
-- **The map editor paints ground tiles and blight.** The terrain palette's Apply Texture shows the map's own tiles,
-  each with its texture's picture and name, and Blight. Painting a tile varies its look the way World Editor does,
-  painting blight shows it on the ground at once, and the pathing follows both. The editor now draws a map's blight,
-  which it did not show before. Smooth evens the ground with the weights from World Editor's data, and with Shift
-  held it uses that data's reverse weights.
-- **The map editor builds cliffs, ramps and water.** The terrain palette's Apply Cliff raises and lowers the ground
-  by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
-  the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
-  surface and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
+## 0.5.0 (2026-12-10)
+
+A redesigned launcher with a custom icon and faster HiDPI startup, broad Warcraft III 1.29.2 gameplay and Fog of War
+parity, ally resource trading, and Reforged-era custom map support. Saves from 0.4.1 no longer load.
+
+- **A studio-grade launcher redesign and custom application icon.** The launcher now lets the live 3D Warcraft III scene
+  breathe across the full window behind translucent obsidian glass cards, adds authentic Reign of Chaos and The Frozen
+  Throne edition crests, a custom forged Open Work Work icon (title bar, taskbar, AppImage, Windows exe/installer, and
+  Flatpak), a seamless glowing Play/Settings split button, sculpted rounded controls with smooth hover/press/edition
+  animations, pill toggle switches in Settings, and framed news artwork that dissolves cleanly into the card
+  ([the launcher](docs/first-run-setup.md)).
+- **Faster launcher startup.** Opens the launcher window directly at its final size with no initial resize flash,
+  loads only the active edition's skin assets once, defers game controller and audio device initialization until after
+  the first frame presents, compiles unused in-game shaders lazily, and bakes TrueType glyph atlases lazily at their
+  estimated size on the first pass.
+- **HiDPI desktop scaling for the launcher.** Respects the desktop UI scale on high-DPI displays (matching the map
+  editor) when sizing the launcher window, resize borders, minimum size, and rounded font sizes so text and controls
+  stay crisp and readable instead of shrinking to half size.
+- **Desktop launcher behavior polish.** Double-clicking the title bar toggles maximize/restore, the window enforces an
+  800x450 minimum size, vsynced launcher windows run at native 60 fps instead of 30 fps, clicking outside Settings or
+  Change Folder closes the dialog, `Shift+Tab`, `F5` and `Ctrl+Q` work across the launcher, hover highlights clear on
+  pointer leave and focus loss, switching Warcraft III folders reloads the new install's skin archives live, and the
+  status line tracks running game/editor instances and reports early launch errors immediately.
+- **Linux desktop dock and taskbar icon.** Sets the window class and desktop-entry metadata on Linux and Flatpak so
+  GNOME and KDE docks match the running window and display the Open Work Work icon instead of a generic gear.
+- **Open Work Work works with RecompLauncher.** Pick your Warcraft III folder once and press Play; the edition is a
+  setting on the game's page, saves are backed up, and settings and saves stay in the launcher's own folder for the
+  game. Under RecompLauncher the game no longer updates itself: the launcher installs each release
+  ([docs/recomplauncher.md](docs/recomplauncher.md)).
+- **Release files name their version, and the Linux build runs on older systems.** Downloads are now called
+  `Open-Work-Work-X.Y.Z-Setup.exe`, `Open-Work-Work-X.Y.Z-x86_64.AppImage` and so on, so you can tell which one you
+  have; older copies still find and install them. The Linux files are built on Ubuntu 22.04 and start on any
+  distribution with glibc 2.35 or newer ([docs/releasing.md](docs/releasing.md#the-linux-build)).
+- **Fog of War matches Warcraft III 1.29.2 visuals, cliffs, and flying vision, and runs faster.** Flying units now see
+  over trees and cliffs, ground units can no longer see uphill onto higher cliffs, explored fog uses Warcraft III's
+  cool slate shading with `FogMaskEnable(false)` dark-mask support, and vision borders fade and smooth cleanly without
+  blocky 64-unit edges. Cached occluded reveals and delta updates cut CPU, network, and VRAM overhead.
+- **Game speed scales the simulation as in Warcraft III 1.29.2.** Slow (0.6x), Normal (0.8x), and Fast (1.0x)
+  from the lobby slider and map scripts (`SetGameSpeed`, honoring `MAP_LOCK_SPEED`) now pace simulation ticks and
+  client interpolation immediately.
+- **Ally resource trading works in the F11 Allies dialog.** Players can stage and send gold or lumber to mutually
+  allied players on Accept using the map's small and large trading increments, and maps that set `TradingIncSmall=0`
+  in `war3mapMisc.txt` disable trading.
+- **Heroes, passives, auras, and hero spells match Warcraft III 1.29.2.** Heroes take 70% damage from normal spells,
+  keep Strength and aura regeneration by day and off Blight, preserve health/mana ratios when attributes change, retain
+  `SetHeroStr`/`Agi`/`Int` and Robo-Goblin bonuses across level-ups, and spawn with full mana from Altars and Taverns.
+  Bladestorm lets the Blademaster move while spinning and grants spell immunity, Big Bad Voodoo channels dynamically in
+  its radius, Hex targets Heroes and kills illusions, Level 6 ultimates pierce Spell Immunity, Critical Strike, Shadow
+  Strike, and Mana Burn show floating combat text, and passives, auras, and spells across all 24 race and tavern heroes
+  match retail targeting, durations, and caps.
+- **Unit abilities, status modifiers, and dispels match Warcraft III 1.29.2.** Creep Slam now applies its slow, Troll
+  Berserk grants +20% movement speed, Frost Breath slows on attack, frost slow values read the game data's move and
+  attack speed decreases, Ensnare and Web pierce Magic Immunity, Purge uses hero duration on heroes and spares friendly
+  summons, Wisp Detonate spares timed-invulnerable units, and Priest Heal and Inner Fire autocast can target the caster.
+- **Item orbs and Scroll of Town Portal match Warcraft III 1.29.2.** Orb of Corruption reduces target armor by 5, Orb
+  of Fire splashes only its bonus fire damage (+5), melee heroes carrying orbs gain a ranged air attack, Orb of
+  Lightning and Orb of Slow use separate unit, hero, and summon proc chances, and Scroll of Town Portal channels for
+  5 seconds with channel invulnerability and retail arrival clustering.
+- **Allies can use shared racial shops, racial shops stock immediately on completion, and charged items pawn proportionally.**
+  Arcane Vaults, Voodoo Lounges, Tombs of Relics, and rooted Ancients of Wonders now share purchases and pawning with
+  allies using the shop owner's tech tier, stay closed while under construction or uprooted, stock immediately on
+  completion, respect hidden shop indicators, and scale pawn refunds by remaining charges.
+- **Haunted and Entangled Gold Mines match retail 1.29.2 income scaling and collapse cleanly when depleted.** Haunted
+  Gold Mine income now scales linearly with active Acolytes (2/4/6/8/10 gold per second), depleted Haunted and
+  Entangled Gold Mines collapse along with their underlying Gold Mine, and gold-mining workers read their own harvest
+  carry capacity.
+- **Orc Burrow Battle Stations summons working Peons and attack speed matches retail 1.29.2.** Battle Stations calls
+  working Peons as well as idle ones, Burrow attack cooldown scales as `cool / (1 + N)` (2.00s / 1.33s / 1.00s / 0.80s
+  for 1–4 Peons), and Battle Stations and Stand Down dispatch to all selected Burrows.
+- **Building and mechanical unit repair speed matches retail 1.29.2, and stopping a primary Human builder promotes a helper.**
+  Repair time scaling now matches retail (fixing repairs that ran 2.25x too fast), and a remaining power-building
+  Peasant takes over the free primary build slot when the initial builder leaves.
+- **Undead Blight Growth spreads at retail speed and non-Undead buildings dispel Blight.** Fixed swapped Blight radius
+  and interval fields that previously prevented Human, Orc, and Night Elf buildings from dispelling Blight and slowed
+  Undead Blight Growth by 64x.
+- **Vampiric Potion, Orb of Darkness, and carried or scripted Invulnerable work like retail.** Vampiric Potion and
+  custom aliases grant timed bonus damage and life steal, Orb of Darkness marks targets before lethal blows and raises
+  its authored minion on death, and Invulnerable toggles cleanly when picked up, dropped, or added and removed by
+  script.
+- **The LAN game list refreshes while open and drops cancelled games.** Open LAN lobbies re-query every two seconds,
+  keep the selected game across refreshes, and drop hosts that stop answering after three missed replies so cancelled
+  games disappear without reopening the list.
+- **Online Maps and menu filter popups apply the chosen option.** Picking Sort or Players in Online Maps, Slots or
+  Maps in Internet Games, or a Video, Graphics, Sound, or campaign difficulty popup now applies the chosen value
+  instead of passing a literal `%u`, and the last row of a two-option popup is clickable.
+- **Reforged 3.0.1 maps load their map info, players, teams, and unit placements cleanly.** Supports newer `war3map.w3i`
+  (format 39) and `war3mapUnits.doo` (v13) files and bounds table counts so Reforged 3.0.1 maps such as Direct Strike
+  6.5.13f load without runaway allocations.
+- **Reforged `war3mapSkin` object overrides load custom unit art, names, and command-card layouts.** Reforged-era maps
+  (1.32+) store custom unit names, models, icons, ability tooltips, hotkeys, and button positions in
+  `war3mapSkin.w3u/w3a/w3t/w3h/w3q/w3b/w3d`; merging them with `war3map.w3*` restores custom unit art, portraits,
+  names, and command-card layouts.
+- **Missing custom HUD skin textures fall back to the stock race skin.** Custom and Reforged maps that reference
+  unavailable `war3mapSkin.txt` HUD override art show the player's normal console skin instead of magenta
+  missing-texture tiles.
+- **Reforged `.flac` audio paths fall back to `.wav` and `.mp3` on 1.29.2 archives.** Sound effects and music
+  referenced with Reforged `.flac` extensions in modern custom maps now resolve their matching 1.29.2 `.wav` and
+  `.mp3` tracks instead of failing to load.
+- **Custom maps can load `.toc`/`.fdf` UI templates and manage Reforged frame hierarchies.** Adds `BlzLoadTOCFile` and
+  a server-side Reforged `framehandle` registry so custom maps can create, query, configure, and destroy
+  `BlzCreateFrame*` and `BlzGetOriginFrame` hierarchies with real geometry and property state.
+- **Maps can swap the live minimap background texture with `BlzChangeMinimapTerrainTex`.** Maps that place lobby
+  artwork in `war3mapMap.blp` and switch to a terrain minimap at game start (such as Tower Survivors v3.3) now display
+  the swapped minimap image under fog of war, unit markers, and the camera box instead of aborting initialization.
+- **Synchronous damage events and `BlzSetEventDamage` work like retail.** Pre-mitigation (`EVENT_UNIT_DAMAGING`,
+  `EVENT_PLAYER_UNIT_DAMAGING`) and post-mitigation (`EVENT_PLAYER_UNIT_DAMAGED`) triggers run synchronously before HP
+  is deducted, allowing custom damage engines (such as Tower Survivors v3.3) to scale, redirect, or block incoming hits
+  and distinguish attacks from spell damage.
+- **Custom damage engines can read and change event attack, damage, and weapon types.** Implements
+  `BlzGet/SetEventAttackType`, `BlzGet/SetEventDamageType`, and `BlzGet/SetEventWeaponType` across `UnitDamageTarget`,
+  `UnitDamagePoint`, and combat hits so custom damage engines (such as Direct Strike) can inspect and update damage
+  types during damage triggers.
+- **Reforged player sync events (`BlzSendSyncData`) synchronize per-player state across triggers.** Implements
+  `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncPrefix`, and `BlzGetTriggerSyncData` so
+  maps that synchronize per-player settings or custom UI state fire matching triggers with shared game state.
+- **Reforged ability, item, projectile-speed, and frame natives keep maps such as Tower Survivors running.** Adds
+  projectile speed (`UNIT_WEAPON_RF_ATTACK_PROJECTILE_SPEED`), `BlzGetAbilityPosX/Y`, `BlzGetAbilityExtendedTooltip`,
+  `BlzGetAbilityIntegerLevelField`, `BlzGetItemAbility`, `BlzGetItemExtendedTooltip`, their setter and frame
+  companions (`BlzSetAbility*LevelField`, `BlzSetAbilityExtendedTooltip`, `BlzSetItemExtendedTooltip`, `BlzFrameClick`,
+  `BlzFrameGetWidth/Height`), and `BlzSetAbility*LevelFieldBJ` wrappers so Reforged-era maps run without
+  unimplemented-native aborts.
+- **Reforged bit, color, ability-field, group, and queued-order natives support maps such as Direct Strike.** Adds
+  `BlzConvertColor`, `BlzBitAnd/Or/Xor`, `BlzGetAbilityManaCost`, `BlzGetAbilityResearch[Extended]Tooltip`,
+  `BlzGetAbilityInteger/BooleanField`, `BlzGroupAdd/RemoveGroupFast`, `BlzQueue{Immediate,Point,Target}OrderById`, and
+  `BlzSetItemName`/`BlzSetUnitSkin` for maps such as Direct Strike 6.5.13f.
+- **Reforged client-dimension, frame, and input natives let maps such as Direct Strike initialize cleanly.** Registers
+  `BlzGetLocalClientWidth/Height`, `BlzEnableUIAutoPosition`, `BlzFrameGetParent`, `BlzFrameSetModel`,
+  `BlzFrameSetSpriteAnimate`, `BlzGetTriggerFrameEvent`, `BlzGetTriggerPlayerKey/MetaKey/IsKeyDown`, and
+  `BlzGetTriggerPlayerMouseButton` so maps like Direct Strike 6.5.13f initialize without aborting.
+- **Destructable-with-skin, ability-effect, ability-icon, and text-tag age natives support maps such as Battleships Crossfire.**
+  Adds `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect`, `GetAbilityEffectById`, `SetTextTagAge`,
+  `BlzGetAbilityIcon`, and `BlzUnitHideAbility` so maps such as Battleships Crossfire initialize and run their custom
+  weapon effects and floating text tags without aborting.
+- **Heroes and illusions honor Agility move-speed and illusion bonus constants.** Custom maps that grant
+  movement speed per point of Agility (such as Footmen Frenzy) now speed up heroes within the map's speed clamps, and
+  illusions inherit held attack, defense, attack-speed, and move-speed bonuses whenever `MiscGame.txt` or
+  `war3mapMisc.txt` enables `AgiMoveBonus` or the `IllusionsGet*Bonus` flags.
+- **Custom map upgrades resolve string-table effect codes and classes.** Maps such as Footmen Frenzy whose `war3map.w3q`
+  stores upgrade effect codes or classes indirectly as `TRIGSTR_*` references in `war3map.wts` now apply every authored
+  upgrade effect instead of silently dropping them, and global upgrade flags parse cleanly without load warnings.
+- **Custom map units keep their edited default autocast ability and armor sound material.** World Editor stores both
+  `udaa` and `uarm` as strings in `war3map.w3u`; they now bind cleanly instead of falling back to the base unit's
+  values.
+- **Attack-move units stay on their rally point in long multi-player games.** When many players issue movement orders
+  in spawn maps such as Footmen Frenzy, attack-moving units waiting at a rally flag, walking to it, or resuming after a
+  fight no longer wander off to another player's destination when the shared waypoint pool wraps.
+- **Scripted fog-of-war reveals stay visible across the whole match.** Maps that create fog modifiers in a loop (such
+  as Footmen Frenzy revealing the center arena for every player) no longer lose visibility on the next tick when
+  `bj_lastCreatedFogModifier` is overwritten.
+- **Maps that create hundreds of fog modifiers at startup no longer run out of slots.** Raised the concurrent fog
+  modifier limit from 256 to 2048 so custom maps such as Direct Strike keep every per-player vision modifier active.
+- **Enter-region triggers run synchronously during `CreateUnit`.** Matches retail Warcraft III so `UnitIndexer`-based
+  custom maps (such as Direct Strike) assign `SetUnitUserData` before `CreateUnit` returns instead of leaving newly
+  created units at index `0`.
+- **Unwritten JASS primitive array elements read as zero or false.** Custom maps using linked lists in integer arrays
+  (such as MoveSpeedX in Direct Strike) no longer spin to the op limit when reading empty slots.
+- **Maps with unsupported Reforged models no longer crash on map unload or exit.** Rejected Reforged models are cleaned
+  up safely instead of leaving an empty slot that crashed when leaving a match or quitting the game.
+
+## 0.4.1 (2026-12-08)
+
+Footmen Frenzy with a full house of computer players runs smoothly, and selecting, boxing and sharing units works
+as in Warcraft III. Every player in a LAN game needs this same release.
+
+- **The mouse stays in the game window while you play.** As in Warcraft III, the pointer can no longer slip onto a
+  second monitor during a game, so pushing it against the screen edge always scrolls the camera. The game menu (F10),
+  the victory or defeat dialog, the console and switching away with Alt+Tab let it go.
+- **A drag box no longer selects units you don't control.** A box over allied, enemy or neutral units selects one of
+  them to look at, as in Warcraft III, instead of the whole group; Shift-click adds your own units to the selection
+  or takes them out, and an enemy or ally never joins your group. See docs/games/warcraft-3/selection-rules.md.
+- **A drag box over buildings selects one type of building, as in Warcraft III.** A box over a Barracks and a Farm
+  selects the Barracks (the first one hit); Shift-dragging adds buildings of the selected building's type. Recalling
+  a control group of mixed buildings still selects all of them.
+- **Selection and hover rings take Warcraft III's own green, yellow and red.** The circle under the pointer and around
+  selected units now uses the game's selection colours, the hover ring at half strength, and the cursor turns green
+  over a shared-control ally's units, which you can command, instead of yellow.
+- **Shared control works the right way round.** When a player shares units with an ally (Share Units in the Allies
+  dialog, or a map's trigger), the ally can now command and group-select them and sees them in green; before, the
+  sharing player got control of the ally's units instead. Team Resources and spending an ally's gold under full
+  shared control follow the same rule.
+- **Units walk around friendly units instead of wiggling.** A unit blocked by standing allies picks one side and
+  goes round them, turning smoothly along the group; before, it stepped left and right in front of them and its
+  facing jerked back and forth every step, as attack-moving spawns did in Footmen Frenzy.
+- **A map's own abilities show with their own icons and tooltips.** A custom ability, such as Footmen Frenzy's
+  Summon Skeletons, had no icon and was missing from its Hero's command card; it now shows with the name, tooltips,
+  hotkey and button the map gives it, and its base ability's wherever the map leaves them alone.
+- **A building a map marks as a revive building revives Heroes.** Footmen Frenzy's Barracks offers Revive Hero
+  again: a map's number and yes/no edits to text fields of its units (Revive, Requirements count, looping sound
+  fades, special) and destructables (texture) used to be dropped while the map loaded.
+- **Footmen Frenzy's Barracks takes a rally point.** A right-click on the ground with it selected places the rally
+  flag, and the units the map spawns walk there. The Barracks has its rally point because it revives Heroes, and the
+  map's Revive flag used to be dropped while the map loaded.
+  Some spawns still stay at the house now and then ([#318](https://github.com/saschb2b/open-work-work/issues/318)).
+- **Units you cannot see no longer hang frozen on the map.** A unit the map placed that was invisible to you from the
+  start, such as Footmen Frenzy's Spirit Hawks over the center, was drawn standing still in mid-air all game.
+- **Games with many computer players stutter less.** Every spell a computer player cast made the game build an
+  interface update for nobody and log that it could not be delivered, about 9 ms each on Windows. With eight computer
+  heroes in Footmen Frenzy, units hitched every second while the frame rate and the music carried on.
+- **The game no longer hitches on Windows when it writes to its log.** Every line in the log cost the game a pause
+  while it was written, one character at a time; a warning repeated every game tick made units stutter. The log is
+  now written in blocks, at most a tenth of a second behind, and what the game wrote before a crash still reaches
+  the file.
+- **Maps whose computer players search for units all the time stutter less.** Footmen Frenzy with eight computer
+  players is one; a script error inside such a search no longer leaks memory.
+- **Maps that react to many events stutter less.** Footmen Frenzy with eight computer players is one. A script error
+  in a trigger condition is now reported instead of lost, and a script thread a condition starts no longer goes
+  missing.
+- **Footmen Frenzy no longer freezes or loses buildings' research after a team is defeated.** A map script that keeps
+  removing a unit it already removed, as Footmen Frenzy does with a defeated team's shops every five seconds, now
+  leaves alone whatever took that unit's place: other players' units, items and queued research stay, and the game no
+  longer hangs when the next research is queued.
+- **Buying a Hero no longer freezes maps whose buildings upgrade into one another.** In Footmen Frenzy, the game hung
+  after the first Hero purchase while the Tavern checked whether you had a Keep for the next Hero. That check is now
+  instant, however many units you own.
+- **A map script that keeps a removed unit in a hashtable no longer reaches the unit that took its place.** Loading
+  a removed unit, item or destructable back from a hashtable gives the removed object, as in Warcraft III 1.29.2, so
+  removing or moving it again leaves alone the unit created after it, also after a save is loaded.
+- **The launcher opens as a window, not over the whole screen.** With the game's display on Borderless (the
+  default), the launcher filled the screen; it now opens at 1280 by 720 in the middle of it (smaller on a small
+  screen) whatever the game's display is, and its maximise button still fills the screen.
+
+## 0.4.0 (2026-12-08)
+
+Internet play, computer opponents that use their spells and their whole economy, fights that turn, miss and call
+for help as in Warcraft III, and enhanced lighting, water and sound. Every player in a LAN game needs this same
+release, and saves from 0.3.0 no longer load.
+
+- **Internet play in the released game.** The Linux and Windows downloads carry Epic Online Services, so the main
+  menu's Battle.net button lists, hosts and joins internet games instead of saying that internet play needs an
+  EOS-enabled build. No Epic account is needed ([docs/releasing.md](docs/releasing.md#internet-play)).
+- **A better Internet game list.** Battle.net opens a list of its own with Players, Game, Host and Age columns that
+  a click on a title sorts, a search box for the game, map or host, Open Games and Maps I Have filters, and the
+  selected game's map, description, players, age and whether you have its map. Games whose map downloads when you
+  join are blue, games you cannot join for their map are orange, the list refreshes itself, and a guest's lobby says
+  whether the connection to the host is direct or relayed ([docs/internet-game-list.md](docs/internet-game-list.md)).
+- **Internet games download a missing map from the host.** Joining an internet game no longer needs the map
+  installed: as in a LAN game, the map downloads from the host while the lobby shows the progress, and the host can
+  start once every player has it. A different version of the same map is still refused.
+- **Much smaller downloads.** The Linux and Windows releases bring their own minimal FFmpeg, built only for the
+  game's movies, music and map previews, instead of the distribution's full one: the Linux download shrinks from
+  69 MB to 15 MB. It is LGPL-licensed, and each release carries its source ([docs/releasing.md](docs/releasing.md#ffmpeg)).
+- **An end-user license.** Every download now includes `licenses/EULA.txt`, which covers the game data, Epic Online
+  Services and what internet play sends to Epic; the Windows installer shows it before installing.
+- **Computer players upgrade their buildings.** The AI now turns its Town Hall into a Keep and a Castle (Stronghold
+  and Fortress, Halls of the Dead and Black Citadel, Tree of Ages and Eternity) and its Watch Towers and Ziggurats
+  into their upgraded towers, as in Warcraft III; before, it stayed on tier 1 for the whole game.
+- **Computer players and creeps cast their area spells.** A Centaur Khan stomps, creeps clap and breathe fire, an
+  enemy Tauren Chieftain sends Shockwave and War Stomp, a Dreadlord his Carrion Swarm and a Blood Mage Flame Strike,
+  once two enemies or one hero are in reach; ground spells are not spent on flyers. Channelled spells such as
+  Blizzard and wards are not cast yet
+  ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps cast their single-target spells.** An enemy Mountain King throws Storm Bolt, Raiders
+  ensnare, golems hurl boulders and creep casters hex, burn mana and entangle the unit they are fighting, where they
+  used to only attack; a stunned unit is not stunned again and the caster keeps its target. Area spells, heals and
+  summons are not cast yet ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps heal, buff and summon.** In a fight an enemy Paladin now heals a wounded friend with
+  Holy Light, an Archmage summons his Water Elemental, a Far Seer his wolves and a Blademaster his Mirror Images;
+  creep shamans rejuvenate their camp, Priests and creeps dispel buffs, and heroes raise Divine Shield or Wind Walk
+  when their life runs low. Channelled spells, wards and transforms are not cast yet
+  ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps channel their storms, place wards and open with a spell.** An enemy Archmage now
+  calls down Blizzard and keeps it up while he is hit, a Lich his Death and Decay, a Priestess of the Moon her
+  Starfall, a Keeper of the Grove Tranquility when his army is hurt; Witch Doctors drop a Healing Ward among the
+  wounded and a Stasis Trap at their target, Shadow Hunters a Serpent Ward, Shamans Purge an enemy's buffs, Blood
+  Mages Banish and creeps use Finger of Death and Drain Life. A Mountain King throws his Storm Bolt from cast range instead of walking up first.
+  Any channelling unit, a player's hero included, no longer strikes back at the first hit and loses its channel
+  ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps heal up between fights.** After a battle a computer's Paladin, Shadow Hunter and
+  Keeper heal their wounded army and a creep camp's healer rejuvenates its camp, where before they stood beside the
+  wounded until the next fight. Computer heroes also use their Healing Salves, Clarity Potions, Replenishment potions
+  and scrolls once no enemy is near, and read a Scroll of Healing or Mana over a wounded group.
+- **Undead and Night Elf computer players gather gold and lumber.** Their Acolytes now work the Haunted Gold Mine,
+  Ghouls outside the attack wave chop wood, and Wisps enter the Entangled Gold Mine and attach to trees; before,
+  these computers played on their starting resources.
+- **Computer players take a second gold mine.** An Undead computer now haunts a free mine with an Acolyte and builds
+  a Necropolis beside it, a Night Elf computer plants a Tree of Life by one and entangles it, and both send their
+  workers there. Before, no computer player expanded at all, the Human and Orc ones included.
+- **Computer heroes use their potions and Town Portal scrolls.** A computer player's hero now drinks its healing
+  potion when it is badly hurt and its mana potion when it runs dry, and a hero that flees far from home reads its
+  Scroll of Town Portal instead of walking back through the enemy; before, it picked up and bought items and died
+  with them unused. A hero with six items also still picks up tomes.
+- **Computer players revive their heroes.** When a computer player's hero dies, it is now revived at the altar for
+  the revival price, as in Warcraft III; before, the hero was gone for the rest of a melee game, and a campaign
+  enemy trained a new level 1 hero in its place.
+- **Computer Night Elves field Hippogryph Riders.** The AI now mounts its Archers on its Hippogryphs when a script asks
+  for riders, as in Warcraft III, so the rider waves of the orc campaign's Night Elf bases (The Hunter of Shadows and
+  the chapter before it) arrive with riders. Before, no rider was ever made and those waves left without them.
+- **Campaign computer players no longer stop at an AI command the engine did not know.** The Fel Orc bases of
+  "Lord of Outland", Illidan's base in the Undead finale of The Frozen Throne and the Undead base of the Night Elf
+  mission "Twilight of the Gods" called `SuicidePlayerUnits`, `AttackMoveXY`, `GetBuilding` or `Unsummon`, and their
+  whole AI stopped there: no more production, defence or attack waves. These and `CreepsOnMap` now work, and the
+  debug natives of `common.ai` are accepted (docs/games/warcraft-3/player-ai-campaign-natives.md).
+- **Computer players rebuild a destroyed town hall.** A computer that lost its hall now puts a new one up at the
+  same place and goes on building, training and gathering there; before, it kept its workers and gold and built
+  nothing for the rest of the game.
+- **Computer players no longer stall their build order on one thing that has to wait.** When a hero waited for its
+  altar, a hall was busy or a second building had to wait for the first to be placed, the computer skipped
+  everything further down its build order until that one thing could start. It now keeps training and building
+  the rest with the money left over, as Warcraft III's own scripts expect.
+- **Units turn to face a target before they attack it.** A unit ordered onto, or noticing, an enemy behind it swung
+  or fired at once while its model was still turning. Now it turns first and attacks once it faces the target within
+  the game files' `AttackHalfAngle` (0.5 radians), as in Warcraft III, which is what makes running past or around a
+  unit cost it time. Towers and wards never turn and still attack in every direction.
+- **Creep casters start with their autocast spell switched on.** Kobold Geomancers slow, Ogre Magi bloodlust, troll
+  priests heal and 44 other units cast their default spell by themselves again; a Shaman trained before Shaman Master
+  Training gets Bloodlust autocast when the research completes, and an illusion no longer autocasts
+  ([autocast](docs/games/warcraft-3/autocast.md#default-active-ability)).
+- **Necromancers raise skeletons and Moon Wells replenish by themselves.** Raise Dead and the Moon Well's Replenish
+  Mana and Life start with autocast switched on, as in Warcraft III, so a computer player's Necromancers and wells
+  use them too; right-click the button to switch it off
+  ([autocast](docs/games/warcraft-3/autocast.md#on-without-an-auto-cell)).
+- **Casters use their autocast spell in the middle of a fight and on attack-move.** Priests heal, Sorceresses slow,
+  Shamans bloodlust and creep casters cast between their attacks instead of only while standing idle, so computer
+  armies and creep camps use their spells too; a caster keeps its target and its attack-move through the cast
+  ([autocast](docs/games/warcraft-3/autocast.md#in-an-attack-and-on-attack-move)).
+- **Abolish Magic, Frost Armor and Parasite can be set to autocast, and Quilbeasts frenzy themselves.** Dryads dispel
+  by themselves again (a debuff off an ally, a buff off an enemy, damage to an enemy summon), the Lich's Frost Armor
+  (Autocast) and the creep casters armor their side, Naga Sirens, Summoners and Eredar Diabolists infect enemies, and each of
+  these units starts with it switched on as in Warcraft III. Abolish Magic is cast on one unit instead of a point,
+  and Frenzy can only be cast on the Quilbeast itself
+  ([autocast](docs/games/warcraft-3/autocast.md#abolish-magic-frost-armor-parasite-and-frenzy)).
+- **Autocast no longer casts a buff again on a unit that already has it.** A Sorceress slows each enemy once and
+  moves on to the next one instead of spending her mana on the nearest; Inner Fire, Curse, Faerie Fire, Web,
+  Frenzy and the creep versions do the same, and so do a map's own abilities with a buff of their own
+  ([autocast](docs/games/warcraft-3/autocast.md#not-on-a-unit-that-has-the-buff)).
+- **Abolish Magic dispels every buff of the wrong side, not only the few that were classified.** A Dryad, by hand or
+  by autocast, now takes Entangling Roots, Sleep, Drunken Haze and the other debuffs off your units and Frenzy,
+  Invisibility and the other buffs off the enemy; before, most buffs stayed on. Each buff's side comes from the
+  target lists of the abilities that apply it (`docs/games/warcraft-3/dispel-magic.md`).
+- **Creep camps attack from 200, as in Warcraft III.** A melee map sets each of its creeps to the camp range of 200,
+  but that was ignored and camps attacked from 500 or 600: walking past at a distance pulled them. A camp now leaves
+  you alone until you come close, and still answers when it is attacked from further away.
+- **Creeps keep fighting after a kill.** A creep that killed one of your units, or lost it to invisibility or a
+  transport, walked back to its camp and ignored everything hitting it on the way. It now turns on the next enemy
+  near it or still attacking its camp, and goes home only when nobody is left or the fight has led it too far.
+- **Hitting a creep on its way back to camp turns it around, as in Warcraft III.** A creep that gave up a chase
+  ignored every attack until it was home, so each leash gave you free hits for the whole walk back. Now an attack
+  inside its 1000 leash brings it back into the fight, with its camp; beyond that it still goes home.
+- **A creep leaves a target it cannot reach for one it can, as in Warcraft III.** A creep chased the first unit it
+  attacked for as long as its camp leash allowed, so pulling one hurt unit back held it while the rest of your army hit
+  it unanswered. Now it turns on a unit attacking it, or a clearly closer enemy, when its target runs out of reach.
+- **In the map editor, the Doodad palette opens on Trees/Destructibles and offers every tileset's doodads.** The
+  category shown first is the one World Editor's data names instead of Props, and a new drop-down above it lists
+  the tilesets, the map's own chosen: pick another to place its trees, rocks and props in your map
+  ([the Doodad palette's first category and its tileset list](docs/editor/doodad-palette.md)).
+- **Editor: tooltips stay inside the window and Map Properties' tabs show their whole names.** The tooltip of a
+  palette button at the window's right edge showed one letter, and "Größe und Kameragrenzen" was cut and ran into
+  the next tab ([texts that fit](docs/editor/fit.md)).
+- **The map editor has a Trigger Editor.** F4 shows a map's categories and triggers as a tree, each trigger's events,
+  conditions and actions in words, the variables, the custom script code and custom-text triggers with their JASS.
+  Triggers and categories can be made, renamed, moved, deleted and switched on and off, all undoable, and a map's own
+  code written into the custom script section or a custom-text trigger is in `war3map.j` after a save. Changing a
+  trigger's events, conditions and actions comes next (docs/editor/triggers.md).
+- **The map editor has Random Groups and Item Tables in its Advanced menu.** Build the groups that placed "random"
+  units come from, with their positions, sets and chances, and the item tables that units and destructibles drop
+  from; the map's script is rewritten with them on OK, and one undo takes the whole change back
+  ([Random Groups and Item Tables](docs/editor/random-groups.md)).
+- **The map editor shows water.** Lakes, rivers and the sea were invisible in the editor, which showed the sea floor
+  and its shipwrecks where the minimap showed water; they now draw as in the game.
+- **Editor: every player's start location stands on a spot of its own.** A new map shows player 1's start location,
+  and a player turned on in Player Properties gets one beside the others instead of on top of player 1's, where a
+  test of the map built the town halls into one another ([start locations](docs/editor/start-locations.md)).
+- **The map editor's toolbar has the Selection Brush and the module buttons.** The Trigger Editor, Sound Editor,
+  Object Editor and Import Manager open from the toolbar, the Selection Brush puts the brush down, the button of
+  what is in use is marked, and P switches the pathing view ([toolbar](docs/editor/toolbar.md)).
+- **The Object Editor's value dialog replaces the old value as you type and shows a number's limits.** The old
+  value is selected when the dialog opens, the allowed range stands beside "Enter Number", and a number past it is
+  corrected in the field before OK takes it instead of being cut without a sign (docs/editor/object-value.md).
+- **Return and Tab work in the editor's dialogs.** Return presses OK from anywhere in a dialog (in a field of
+  several lines it breaks the line), and Tab or Shift+Tab moves to the next or previous field with its text selected,
+  so a new value is typed over the old one without the mouse (docs/editor/dialog-keys.md).
+- **The map editor shows World Editor's click helpers.** Bird flocks, flowers, fires and circles of power get the
+  small translucent box that makes them clickable, and View > Click Helpers hides the boxes
+  ([Click helpers](docs/editor/click-helpers.md)).
+- **The first hero of a melee game is free.** The game gave every player a hero token and never spent it, so the
+  first hero cost 425 gold and 100 lumber, most of the starting gold, for you and for every computer player. A hero
+  trained at an altar or hired at a Tavern now takes the token instead, its tooltip shows no price, and cancelling it
+  gives the token back ([docs/games/warcraft-3/hero-tokens.md](docs/games/warcraft-3/hero-tokens.md)).
+- **Options' Gameplay and Sound pages keep only settings that work.** Mouse Scroll and Keyboard Scroll now set
+  separate camera speeds, Disable Mouse Scroll turns off edge scrolling, Subtitles hides cinematic dialogue text and
+  Unit Responses mutes units' spoken replies. Rows that changed nothing (Enhanced Tooltips, Subgroup order, Formation
+  toggle, Custom Keyboard Shortcuts, Save Replays, Chat Support, Ambient and Movement sounds, Sound Provider,
+  Environmental Effects, 3D Positional Audio) are gone and the pages close up
+  ([gameplay and sound options](docs/gameplay-and-sound-options.md)).
+- **Modern Sound options.** Separate Master, Music, Sound Effects, Voice, Ambience and Interface volumes, an Audio Mode
+  for quiet listening (Night), a choice of output device, Mono Audio and Sound in Background replace retail's switches
+  for EAX, hardware 3D audio and the sound driver; loud moments bend instead of clipping harshly.
+- **Ambient, doodad and movement sounds play.** Maps play their day and night ambience, fires and waterfalls their
+  loops, and mounted and mechanical units their movement sounds.
+- **Ranged attacks up a cliff miss a quarter of the time.** An Archer, a Rifleman or a tower shooting at a unit on
+  higher ground misses 25% of its shots, and a Mortar Team's shell that misses still lands for half damage on the
+  unit it was aimed at, as in Warcraft III 1.29.2. Melee and flying units are not affected, and a map's gameplay
+  constants can change both numbers.
+- **Wide screens show more of the map, and the console is never stretched.** On 16:9, 21:9 and 32:9 windows the
+  4:3 console stays in the middle and the map shows beside it down to the bottom of the screen, instead of wall art
+  or black bars. With older (1.2x) game files the console no longer stretches on a wide screen either.
+- **The unit info panel shows the attacks research enables.** A selected Flying Machine shows its bombs as a second
+  damage block after Flying Machine Bombs, and a Chimaera shows only its breath until Corrosive Breath adds the siege
+  attack, as in Warcraft III; before, the panel kept the unit type's original attacks.
+- **Selling an item to a shop works from twice as far, and a Hero that is too far away walks over.** Right-clicking
+  an inventory item onto a shop sells it from 300 away, as in Warcraft III, where it used to need 150 and did nothing
+  from farther off; now the Hero walks into range and sells. An item ordered dropped at a point is released from 100
+  away instead of 150.
+- **Map scripts can change how fast a unit turns.** `SetUnitTurnSpeed` had no effect and the turn speed getters
+  returned 0, so cinematics that slow or speed up a unit's turning played at the normal speed and maps that tell
+  buildings apart by their default turn speed (Skibi's Castle TD) never matched. `GetUnitDefaultMoveSpeed` now
+  returns the unit type's speed instead of a speed a script had set.
+- **Map scripts can make units use their items.** `UnitUseItem`, `UnitUseItemPoint` and `UnitUseItemTarget` now use
+  the item as a click on its slot would, walking into range when needed; they did nothing before, so Monolith's
+  computer ally never used its shard and the paladins of the Undead expansion's first mission never read their Town
+  Portal scrolls.
+- **Class-less random item drops use the old item levels.** A map script's `ChooseRandomItem` now picks by the
+  item's unclassified (Reign of Chaos) level, so WarChasers' level 1 drops are the +1 tomes again and levels 9 and 10
+  drop items instead of nothing ([random item natives](docs/games/warcraft-3/random-item-natives.md)).
+- **Melee games follow the edition being played.** In The Frozen Throne the computer now also trains the Blood Mage,
+  Shadow Hunter, Warden and Crypt Lord; in Reign of Chaos a melee game starts with 750 gold and 200 lumber instead of
+  The Frozen Throne's 500 and 150, and a random hero is one of the edition's three.
+- **Gryphon Riders throw their hammers, and Storm Hammers and Impaling Bolt pierce.** A Gryphon Rider's attack is a
+  hammer that flies to its target instead of an instant hit from range. After Storm Hammers it goes on through the
+  enemies up to 200 behind the target, and a Glaive Thrower's bolt does the same after Impaling Bolt, each unit
+  pierced taking 20% less than the one before; both researches finished and changed nothing before.
+- **Magic attacks no longer hurt spell-immune units.** Priests, Sorceresses, Necromancers, Banshees, Gryphon Riders,
+  Chimaeras and Destroyers deal no damage to Dryads, Spell Breakers, Faerie Dragons, Destroyers or a unit under
+  Avatar or Anti-magic Shell, and no longer pick them as targets, as in Warcraft III.
+- **A missed attack says "miss".** When an attack misses through Evasion, Drunken Brawler, Drunken Haze, Curse or
+  the high ground, the red "miss" of Warcraft III rises over the attacker for every player who can see it, in the
+  color and for the time the game's own data gives it.
+- **A missed splash attack lands at half damage on everyone it hits.** A Mortar Team, Glaive Thrower, splash missile
+  or Storm Hammers shot that misses through Evasion, Drunken Haze, Curse or high ground now deals half
+  damage to the unit it was aimed at and to every unit around it, as in Warcraft III; before, Evasion, Drunken Haze
+  and Curse cancelled the whole shot, and a high-ground miss halved only the aimed unit while the units around it took
+  everything. A map's `MissDamageReduction` sets the share.
+- **Monster Lure draws creeps from 1750, five seconds after it is placed, as in Warcraft III.** The lure only reached
+  camps within 600 and pulled them the moment it landed, and a creep that had further to walk turned around on the
+  way. It now uses the item's own area and activation delay, and lured creeps stay at the ward until it is gone.
+- **Your units come to each other's help.** A unit hit from beyond its neighbours' sight, such as a Footman
+  shelled by a Mortar Team, used to fight back alone while the units beside it stood idle. Idle units of the same
+  player within 600 (the game's Call For Help Range) now attack the attacker and return to their Stop position
+  afterwards; units on Hold Position, under orders or at work are left alone. Computer players' units do the same.
+- **Blizzard and Rain of Fire drop one wave per second.** A level 1 Blizzard now channels its six waves over six
+  seconds instead of about twelve, so it deals its damage twice as fast, and the Pit Lord's Rain of Fire no longer
+  rushes its waves out every half second; computers' and creeps' casts follow the same timing
+  ([wave spell timing](docs/games/warcraft-3/wave-spell-timing.md)).
+- **Death and Decay hurts everything in its area.** Like the original, it now damages your own and neutral units
+  too, not only enemies; it pulses once a second whatever its building reduction, and buildings take the reduced
+  damage.
+- **Starfall and Tranquility no longer pulse once more as they end.** Tranquility heals 15 times in its 15 seconds
+  and Starfall drops 20 waves in 30 seconds, one fewer than before.
+- **Splash damage hits who Warcraft III says it hits.** Mortar Teams, Demolishers, Meat Wagons and Cannon Towers now
+  damage a building beside the impact, a Chimaera's splash no longer hurts neighbouring buildings, a Frost Wyrm's
+  breath reaches air units next to its ground target, and a dragon's flame also burns its owner's units standing beside
+  the target. Each weapon's splash target list was ignored before.
+- **Cancelling a structure upgrade returns 75% of its cost.** Stopping a Town Hall's upgrade to a Keep gives back
+  240 gold and 157 lumber of the 320 and 210 it cost, as the game files set it. Before, the whole cost came back,
+  so starting an upgrade was a free way to hide resources. A map's gameplay constants change the rate.
+- **A map's cancel refund rates and Altar revival caps now apply.** Cancelling a building under construction, a unit
+  in training, a research or a hero's revival gives back the share the map's gameplay constants set, and an Altar
+  charges and takes no more than the map's maximum revive gold, lumber and time. Stock games refund as before: 75%
+  of a construction, all of the rest; a map's expensive hero now revives for at most 700 gold in 150 seconds.
+- **The Tavern revives dead heroes at once.** With a unit at a Tavern, each of your dead heroes is on its card: for
+  twice an Altar's gold, and lumber on top (680 gold and 160 lumber for a level 5 Paladin), the hero is back
+  immediately with half its life and no mana, as in Warcraft III; before, only an Altar could revive. The Altar's and
+  the Tavern's revive buttons now show their price in the tooltip.
+- **Thorns Aura, Spiked Carapace and Spiked Barricades hurt melee attackers only.** Riflemen and Flying Machines
+  no longer lose life on every shot at a unit under a Keeper's Thorns Aura, a Crypt Lord with Spiked Carapace or
+  an Orc building with Spiked Barricades, as in Warcraft III 1.29.2.
+- **A lone hero levels faster once you have a Keep or a Castle.** As in Warcraft III since patch 1.13, a player
+  with a single hero gains 15% more experience per kill with a tier 2 hall and 30% more with a tier 3 hall; the
+  bonus ends with the second hero. Before, the hall made no difference.
+- **Units turn as fast as in Warcraft III.** Every unit turned about three times too slowly: a Footman needed 0.6
+  seconds to turn around instead of 0.2, a dragon or a battleship over three seconds instead of one. That made units
+  slow to face a new direction when ordered to move and, since they turn before they attack, slow to hit anything
+  behind them.
+- **Buildings keep the space round a Town Hall clear, as in Warcraft III.** A Farm or any other building can no longer
+  be placed flush against a Town Hall or a Gold Mine: the strip round them that units walk through stays unbuildable,
+  so players and computer opponents always leave the workers a way round the hall
+  ([placement](docs/games/warcraft-3/building-construction.md#unbuildable-footprint-texels)).
+- **Hiring from a guarded neutral building provokes its guards.** Mercenaries, Goblin Laboratory units and Tavern
+  heroes could be bought beside a sleeping or idle camp with no reaction. The creeps within 600 of the building now
+  wake and attack the unit that bought, as the game's own data asks; buying an item still disturbs nobody
+  ([docs/games/warcraft-3/neutral-creep-guard.md](docs/games/warcraft-3/neutral-creep-guard.md#neutral-building-sales)).
+- **Building beside a sleeping creep camp wakes it.** A camp asleep at night slept on while a building went up
+  next to it. The creeps within 600 of a newly started building now wake and attack it, by day or by night, while a
+  creep put to sleep by the Dreadlord's Sleep stays asleep
+  ([docs/games/warcraft-3/neutral-creep-guard.md](docs/games/warcraft-3/neutral-creep-guard.md#camp-assistance-and-target-eligibility)).
+- **Movement speed stops at the limits of the game files.** A slowed unit no longer drops below 150 (a Footman under
+  Slow walked at 108) and no unit runs faster than 400 (a Blademaster with Endurance Aura and Boots of Speed ran at
+  494). Uprooted Ancients, critters and the Naga Sea Witch keep their own limits, a map's gameplay constants change
+  them, and maps in the Reign of Chaos format keep the old minimum of 25.
+- **Wind Walk, Potion and Scroll of Speed, and Frenzy give the speed the game files give.** A Blademaster in Wind
+  Walk moves 10, 40 or 70% faster by level instead of 0.6%; a Potion of Speed adds 60% (a Peasant runs at 304) and a
+  Scroll or Rune of Speed 200%, both stopping at the maximum speed, where they used to set the maximum outright
+  even on a Slowed unit; Frenzy speeds a unit up by 25% instead of taking armor away
+  ([movement speed bonuses](docs/games/warcraft-3/unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)).
+- **Ghoul Frenzy speeds up Ghouls' attacks, and Reinforced Defenses makes Burrows and Watch Towers Fortified.**
+  Ghoul Frenzy gave Ghouls its movement speed but not the 25% attack rate, and Reinforced Defenses finished and left
+  the buildings Heavy, so siege weapons dealt 1.00 times their damage instead of 1.50 and piercing attacks 1.00
+  instead of 0.35. The armor icon in the info panel now shows the armor the unit has.
+- **Flying Machine Bombs, Corrosive Breath and Impaling Bolt switch on the attack they research.** Flying Machines
+  bomb ground units and buildings after Flying Machine Bombs, and Chimaeras use their siege attack on buildings after
+  Corrosive Breath; before, both researches finished and changed nothing.
+- **Upgraded War Drums, Glyph of Ultravision and Lumber Harvesting now do what they say.** Before, all three finished
+  and changed nothing. Now a Kodo Beast's War Drums gives +20% damage instead of +10% after the upgrade, units listed
+  for the Glyph see as far at night as by day, and Peasants carry 20 lumber per trip after Improved Lumber
+  Harvesting and 30 after Advanced, up from 10.
+- **The Hippogryph comes to the Archer, and custom maps' Mount Hippogryph copies work.** An Archer's Mount Hippogryph
+  now calls its Hippogryph over, as in Warcraft III, instead of walking to it; and a map's own copy of Mount
+  Hippogryph, Pick up Archer or Dismount, with its own unit types, can be used from the command card.
+- **The Upgrade line of the damage and armor tooltips names the upgrade once.** A Footman's armor tooltip reads
+  "Upgrade: Iron Plating - Level 0" instead of listing all three plating names.
+- **The Move Speed word in a unit's armor tooltip shows how fast it moves now.** A Footman under Slow reads "Very
+  Slow" and one under Endurance Aura "Fast", as in the original game; the tooltip used to show the unit's speed
+  without its buffs, auras and items, so it said "Average" in both cases.
+- **Upkeep and the food limit work with the retail game files.** Above 50 food your gold income drops to 70%
+  (Low Upkeep) and above 80 to 40% (High Upkeep), and farms no longer raise the food limit past 100; Reign of Chaos
+  uses its own 40 and 70 food levels and a limit of 90. Before, an army of any size kept its full income and the
+  limit grew with every farm.
+- **Enhanced lighting and water.** Options, Graphics has a Lighting row and a Water row; Classic keeps Warcraft III's
+  look. Enhanced lighting lights every pixel, with cool blue-grey shade, sun-facing roofs and slopes brighter and the
+  far sides of trees, buildings and units darker, so the scene reads as solid; sunlit grass loses its neon edge, pale
+  stone and metal catch a soft sheen, rock shows its painted relief, smoke, dust and blood take the time of day instead
+  of glowing at night, and distant fog turns into a smooth haze. Enhanced water mirrors the sky, sparkles in the sun,
+  turns turquoise in the shallows and foams at the shore. The in-game Graphics page no longer crowds its first row
+  against the title, and Texture Filter no longer runs into its menu.
+- **Options has a Graphics page, and every video setting now does something.** Video offers a frame-rate limit,
+  vertical sync, render scale and AMD FSR 1 upscaling beside Display, and the Gamma slider works; Graphics offers
+  particle quality, unit shadows, FXAA anti-aliasing, anisotropic texture filtering and FSR 1 sharpening. Retail's
+  Model Detail, Animation Quality, Texture Quality, Lights and Occlusion, which changed nothing, are gone
+  ([video and graphics options](docs/video-and-graphics-options.md)).
+- **The in-game Options dialog has the main menu's Video and Graphics settings.** Esc, Options now offers Gamma, FPS
+  Limit, Vertical Sync, Render Scale and Upscaling on Video and a new Graphics page with Particles, Unit Shadows,
+  Anti-aliasing, Texture Filtering and Sharpening, each applied at once; the retail Model Detail, Animation Quality,
+  Texture Quality, Lights and Occlusion rows, which changed nothing, are gone. The main menu's Frame Rate Limit row is
+  now called FPS Limit.
+- **The in-game Options sliders have their track again.** Esc, Options: the Gamma slider on Video and the Sound
+  Effects and Music volume sliders on Sound now draw their bordered track instead of a black bar.
+- **Workers no longer get stuck returning gold to a hall walled in on one side.** When Farms stood in a row against a
+  Town Hall, miners could walk in place beside them with their gold for the rest of the game; they now walk round to
+  an open side of the hall. This stopped a Human computer player's gold income on Plunder Isle.
+- **A Night Elf's starting Gold Mine looks entangled.** The Tree of Life's mine shows its roots from the first second
+  of a melee game; before, it looked like a plain Gold Mine for the first minute while the roots slowly grew in.
+- **A Night Elf start entangles its Gold Mine at every start location.** At Lost Temple's north start the Tree of
+  Life was moved away from the mine at game start, the mine stayed a plain Gold Mine and a Night Elf computer there
+  gathered lumber only; the tree now stands beside the mine as placed and the mine starts entangled.
+- **Mana Burn cannot be ordered on a unit without mana.** The order is refused as in 1.29.2 instead of spending the
+  caster's mana on nothing.
+- **Local Area Network works again after a visit to Battle.net.** Opening Battle.net in a build without internet play
+  left its "Internet play requires an EOS-enabled build." message on the LAN game list and kept Create Game disabled
+  until the game was restarted. The LAN list now shows its own games label and Create Game every time.
+- **Online Maps works after a game.** Opening the map browser again after playing a game no longer crashes the game,
+  and its Sort and Players popups keep the choices made before.
+- **The game quits when the system asks it to.** Logging out, shutting down or `kill` ended the launcher and the
+  editor but left the game running, on the main menu as in a game, until the system forced it closed. It now quits as
+  its close button does, and a LAN guest leaves the host's game properly.
+
+## 0.3.0 (2026-12-07)
+
+- **The launcher looks and sounds like Warcraft III.** It has its own title bar you can drag, with minimise, maximise
+  and close, and a column of Warcraft III's art with the edition's animated logo, Reign of Chaos or The Frozen Throne
+  (remembered) and a large blue Play with its settings attached. The news card shows What's New from the newest release
+  over a loading-screen painting, in Friz Quadrata and the edition's gold or ice; the main-menu music plays quietly,
+  every button clicks, and the peon greets you with "Work, work." Play reads Starting... while the game opens in its own
+  window, and the launcher waits in the background. It works with mouse, keyboard or controller; **Start the game
+  directly** in its settings, or `-play` once, skips it, and `-launcher` brings it back. Updates live here only, and a
+  folder dropped on the window that is not a Warcraft III folder is refused.
+- **The map editor comes with the game as a preview.** The launcher's **Editor** button, or `openwarcraft3 -editor
+  [map]`, opens Open Work Work's own map editor in a window of its own, maximised and at your desktop's scale. Its
+  menus, toolbar icons, dialogs and messages are World Editor's, read from your Warcraft III files in your install's
+  language. It starts with a new map of World Editor's default size and tileset; open a map, edit it with undo and redo,
+  save it (a map saved without changes stays the same byte for byte) and start it in the game with Ctrl+F9. Steam Deck
+  Game Mode shows no Editor.
+- **24 players, as in Warcraft III 1.29.** Maps made for 1.29 and later can fill all 24 player slots: the lobby scrolls
+  through them with the mouse wheel and offers 24 colours, and players 13 to 24 own units, join teams and ally like
+  everyone else. Older 12-player maps play as before, and their hostile creeps now wear the neutral colour instead of
+  maroon.
+- **The lobby lists players under their force names and scrolls with a scrollbar.** A map with its own forces (West
+  against East, Players against Spawns) shows each force's name over its slots instead of one long list in which every
+  row names its team, and a list longer than the screen gets the game's own scrollbar beside it: drag the knob, click
+  the arrows or use the mouse wheel. Melee maps keep the plain list where each player picks a team.
+- **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
+  lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in 1.29.2.
+  The computer then plays at that level, and a handicapped player's units have that share of their hit points.
+- **A player left at Random race plays a real race.** In LAN and Custom Games the default race, Random, gave a player
+  twelve sheep and no base on melee maps; it now becomes Human, Orc, Undead or Night Elf at the start, while the loading
+  screen still shows Random.
+- **Single Player has its profiles.** As in 1.29.2, Single Player first asks for a profile name when none is chosen;
+  profiles can be created, selected and deleted, the chosen name shows at the top right, and clicking it opens the
+  profile list again. Campaign progress and saved games are not kept per profile yet.
+- **Blizzard's own maps carry the Blizzard seal, and only they do.** Custom Game and the LAN screens show the seal right
+  of the map's name for the maps that came with the game. As in Warcraft III 1.29.2 it checks the map's signature
+  against Blizzard's key, so a changed, renamed or forged copy of a Blizzard map shows none. The map size uses 1.29.2's
+  nine sizes, so (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
+- **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with the
+  handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player slots start
+  as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels come from the
+  game's own strings, so they follow its language.
+- **Custom Game has its Advanced Options button.** Under the map description, between the panel's arrow ornaments, as in
+  1.29.2; it shows the advanced options (lock teams, teams together, shared unit control, random races and hero,
+  observers, visibility) in place of the map information, and Map Info brings that back. The options cannot be changed
+  yet.
+- **Custom Game's map information sits on its panel.** The right panel now turns to the map frame as in 1.29.2, and the
+  map's name, preview, players, size, tileset and description line up inside it; the description wraps instead of
+  running off the panel.
+- **The display is set in the game.** Options, Video, Display offers a window of each size or Borderless; the launcher's
+  settings no longer do. The launcher and the editor always open as normal windows.
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
+- **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World Editor's
+  Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by level and
+  class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player as World
+  Editor 1.29.2 would, buildings on their grid, one start location per player; Ctrl+Z takes it back.
+- **The map editor places doodads and destructables.** The Layer menu switches the palette to World Editor's Doodad
+  palette: pick a category such as Trees/Destructibles, then an object from the map's tileset by name, and click the map
+  to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats on water and
+  blocks the pathing under it; Place Random Variation and Random Scale under the list let you choose the variation
+  yourself or keep the default size. Undo takes it back.
+- **The map editor shows trees, doodads and units as their models.** Every placed tree, rock, building and unit stands
+  on the map as it does in the game, with its variation, facing, size and team colour, and start locations look as they
+  do in World Editor. You click a model to select it and drag it to move it. The object you're about to place shows
+  under the pointer, and shadows change on screen as you edit.
+- **The map editor shows where an object cannot be placed.** A building held into trees, a cliff or water, a unit on a
+  wall or a doodad's wall on another wall turns red with its footprint on the ground and the blocked cells red, and a
+  line reads "Cannot be placed here. Hold Shift to place it anyway." A click there places nothing; Shift-click places it
+  all the same, as in World Editor. Choosing another player in the Unit palette keeps the chosen unit.
+- **The map editor selects, moves, copies and nudges what is placed.** Drag a rectangle from bare ground, Shift-click to
+  add or take out an object, or Edit > Select All (Ctrl+A); a white box stands over every selected object. Dragging one
+  of them moves them all onto the ground at their new place, and Delete removes them all. Cut, Copy and Paste (Ctrl+X,
+  Ctrl+C, Ctrl+V) make the pointer carry copies that every click puts down until Escape. The number pad nudges, turns
+  and scales the selection as World Editor's Nudge Selection does, and Ctrl+Page Up and Ctrl+Page Down raise and lower a
+  doodad. Each step is one Undo; pan with the right or middle button.
+- **The map editor edits what is placed.** Double-click a unit, building, item, doodad or destructable, or use Edit >
+  Edit Properties, and World Editor's Unit or Doodad Properties opens with its owner, facing, hit points, mana, hero
+  level and attributes, gold, waygate, colour, variation and scale, laid out and worded from your Warcraft III files. OK
+  is one edit Ctrl+Z takes back; Cancel changes nothing.
+- **The map editor's view moves as World Editor's does, with a minimap and a grid.** The arrow keys pan (with Shift
+  three times as fast), and dragging keeps the ground under the pointer at any zoom and angle. A minimap in the lower
+  left shows what the view sees and moves the camera where you click. View > Grid draws lines every 512, 128 or 32
+  units, the tiles outside the playable area are shaded and Camera Bounds outlines the camera's rectangle. Home (View
+  Selection) brings the selection to the middle of the view, Ctrl+Shift+C (Snap to Game Camera) gives the view a game's
+  starting camera, and zoomed all the way out the whole map is drawn.
+- **The map editor raises and lowers the ground.** World Editor's terrain palette is in the editor, its brushes, shapes,
+  sizes and icons read from your Warcraft III files: Raise, Lower, Plateau, Noise and Smooth paint the map's heights
+  while the mouse button is held, and the terrain redraws as you paint, as smoothly on a 256x256 map as on a small one.
+  One line outlines the ground a brush will change, and the status bar names the point under the pointer, its cliff
+  level and the brush, and says why a stroke changes nothing. A stroke is one step of undo, doodads and units move up
+  and down with the ground under them, and a saved map keeps the new heights.
+- **The map editor paints ground tiles and blight.** The terrain palette's Apply Texture shows the map's own tiles, each
+  with its texture's picture and name, and Blight. Painting a tile varies its look the way World Editor does, painting
+  blight shows it on the ground at once, and the pathing follows both. Smooth evens the ground with the weights from
+  World Editor's data, and with Shift held it uses that data's reverse weights. Raising land beside a cliff keeps the
+  cliff's grass or dirt on its edge, and Advanced > Reset Texture Variations draws every tile's variation anew.
+- **The map editor builds cliffs, ramps and water.** The terrain palette's Apply Cliff raises and lowers the ground by
+  one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of the
+  map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's surface
+  and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
+- **The map editor changes a map's tileset.** The Advanced menu has World Editor's Modify Tileset: pick another tileset
+  and the map's ground turns into that tileset's matching tiles and cliffs, or turn on a custom tileset to add, remove,
+  reorder and swap in tiles from any tileset, up to 16. Replace Tiles and Replace Cliff Type move everything on one tile
+  or cliff type to another. The viewport redraws the map with the new textures, the pathing follows, and undo takes it
+  all back. Apply Texture also has Boundary and Remove Boundary, which close the ground to every unit.
+- **The map editor resizes a map.** Scenario > Map Size and Camera Bounds with Modify Map Bounds checked adds or takes
+  tiles at each side of the map: the terrain, pathing, shadows and camera bounds follow, everything placed stays where
+  it is in the world, and what stands on ground the map loses goes with it. It is one step to undo.
+- **The map editor keeps a map's pathing, shadows and minimap up to date.** Where you raise or lower the ground, build a
+  cliff, or place, move or delete a doodad, the editor rebuilds the map's pathing (where units walk, build and swim) and
+  bakes the shadows on the ground again the way World Editor 1.29.2 does, from the terrain, the models and your Warcraft
+  III files' tables; Undo puts the old ones back. Saving a changed map draws its preview again with the icons for gold
+  mines, neutral buildings and start locations, so Custom Game and the LAN screens show the new picture. A map you only
+  open and save keeps its pathing, shadows and preview exactly.
+- **The map editor makes new maps.** File > New Map (Ctrl+N) or the toolbar's first button opens World Editor's Create
+  New Map dialog, laid out and worded from your Warcraft III files: width and height, tileset and tile, cliff level,
+  water and a random height field. OK opens an untitled map with the Melee Initialization trigger that Save puts into
+  your own Maps folder.
+- **The map editor writes the map script from what you place.** Units, items, regions, cameras and sounds put into a map
+  are in `war3map.j` after a save, as World Editor writes them, so a new map plays without a script of its own.
+- **The map editor edits the map's script and checks it before saving.** Module > Trigger Editor (F4) shows the map's
+  JASS with line numbers; Validate Map Triggers, Save and Test Map check it against your Warcraft III's `common.j` and
+  `Blizzard.j`, list each error at its line in World Editor's Script Errors dialog, and save nothing until it compiles.
+  A name Warcraft III reserves, such as `code` or `handle`, used for a variable or function is an error too, since such
+  a map would not start there. Escape or F4 closes the window.
+- **The editor decides whether a map is a melee map, as World Editor does.** A map that gets custom forces, custom units
+  or object data, players' units, a script of its own or any other of World Editor's reasons is saved as a custom map,
+  so the game takes its forces and its own game data; the status bar says "Melee Map: Yes" or "No" and names the reason
+  when an edit ends it, and Undo brings it back.
+- **The map editor has World Editor's Object Editor.** Module > Object Editor (F6) opens the Units, Items,
+  Destructables, Doodads, Abilities, Buffs/Effects and Upgrades tabs with every field World Editor's data lists, by its
+  World Editor name: change or reset a field, make, copy and delete custom objects, each undoable. Abilities and
+  upgrades get their levels, and every level its own costs, cooldown, values, name, tooltip and icon (how much Holy
+  Light heals at level 5). Custom units, abilities and upgrades made there play in the game, and a map's own upgrades
+  now do in maps made with World Editor too.
+- **The Object Editor shows raw data and finds objects.** View > Display Values As Raw Data (Ctrl+D) shows every object
+  and field with its id and every value as the map stores it; Edit > Find (Ctrl+F) with Find Next and Find Previous
+  jumps to the objects whose name, or in raw data id, holds a text. The Unit palette shows a map's custom unit or item
+  with its own name and icon instead of its base's.
+- **The Object Editor's dialogs say more.** A tooltip, name or description with colour codes shows under the dialog as
+  the game draws it while you type. A number's dialog names the field's limits, such as (1 to 90000), and Shift+Enter or
+  Edit > Modify Field Without Limits takes any number, as World Editor's Shift does. A new custom object's dialog shows
+  the id it will get, such as h002, and takes another, refusing one that is taken. Changing a value no longer stutters,
+  and every dialog moves by its title bar.
+- **The editor sets up a map's players, forces and tech tree.** The Scenario menu's Player Properties, Force Properties,
+  Techtree, Ability and Upgrade Properties and Ally Priorities open World Editor's Scenario dialog: give a slot a
+  computer player, drag players into teams with allied victory and shared vision, take units, abilities or upgrade
+  levels away, and set ally priorities. The map's script follows on OK, so the saved map plays as set up, and each OK is
+  one step to undo.
+- **The map editor edits a map's properties.** The Scenario menu opens World Editor's Map Properties dialog on its
+  description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author, texts,
+  map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK makes it
+  one change that Undo takes back. The texts go into the map's string file as World Editor keeps them, so a saved map
+  shows them in the game.
+- **The map editor has World Editor's Gameplay Constants and Game Interface.** Advanced > Gameplay Constants lists every
+  constant of the game by World Editor's name with its standard value; with "use custom gameplay constants" ticked a
+  value is edited or reset, and the map keeps them. Advanced > Game Interface does the same for the interface's texts,
+  icons, models and sounds. Each OK is one step that Undo takes back.
+- **The map editor has World Editor's Import Manager and Sound Editor.** Module > Import Manager (F12) puts your own
+  files into a map, changes their path, exports and removes them; Module > Sound Editor (F5) browses the game's sounds
+  and music, plays them, and makes the map's sounds with their properties, which regions and triggers then play. Every
+  step can be undone.
+- **The map editor draws and edits regions and cameras.** Layer > Regions (R) and Cameras (C) open World Editor's Region
+  and Camera palettes: drag out a region, move it, pull its sides, give it a name, colour, weather and ambient sound;
+  make a camera from the view, drag it, or set its values with a live preview. A double click opens a region's or
+  camera's properties. Each change is one Ctrl+Z, and new ones are named and coloured as World Editor 1.29.2 makes them.
+- **The map editor keeps your maps safe and close at hand.** Before Save or Save As replaces a map, the file as it was
+  is kept beside it as `<name>.bak`. The File menu lists the last eight maps, and Open lists them first, then your own
+  maps, before the install's; it starts in the folder you last used, and typing part of a name and pressing Return opens
+  the first match. Save As suggests the folder the last map went to. Escape closes an open menu and cancels a dialog,
+  and Save As asks before it replaces a file.
+- **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
+  leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
+  joined are sent back to the LAN game list with a message that the game was canceled.
+- **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships could
+  not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the same
+  Phoenix Fire in one item, as in BattleShips Crossfire) fires twice.
+- **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
+  Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where before
+  no wave ever came.
+- **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and the
+  computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home. Map
+  triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see Undead
+  and Night Elf bases.
+- **Tower defense builders show their towers.** A custom map's builder (Wintermaul, GREEN TD, Legion TD) had an empty
+  command card, so no tower could be built; its towers and trained units now show with the map's icons, in the places
+  the map puts them, and towers that would share a place move to a free one, as in Warcraft III.
+- **Element TD's host gets a builder.** A map that asks whether a player is allied with itself now gets yes, as in
+  Warcraft III; Element TD gave the first player no builder and declared them defeated as soon as the vote ended.
+- **Legion TD no longer crashes three minutes in.** A unit a map removed that died or expired in the same moment could
+  crash the game; Legion TD Mega hit it during its first level.
+- **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order mark,
+  Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for `IsUnitIdType`,
+  multiboard titles, construction progress or trigger sync get an answer instead of an error.
+- **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or group
+  into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times faster.
+- **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in Warcraft III;
+  before, the click did nothing because the heroes belong to another player. Map triggers that wait for a player to
+  select a unit now see who clicked, and a second click on a selected unit counts.
+- **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
+  its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
+  custom units kept the armor of the unit they were copied from.
+- **A hero that reincarnates does not die for the map's triggers.** When Reincarnation or an Ankh brings a unit back,
+  the map's death triggers stay silent, as in Warcraft III: BattleShips no longer counts a death and makes the ship
+  invulnerable when its Ankh saves it. A death the unit does not come back from fires them as before.
+- **Gold and lumber go up to 9,999,999, as in Warcraft III.** They used to stop at 65,535, so a hero siege's 50,000-gold
+  reward was cut short and long games ran into the ceiling; mined gold at the top now stops there instead of wrapping
+  round.
+- **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
+  (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover name
+  and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`) takes its
+  bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
+- **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control and
+  pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does so on
+  every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker appeared. Camera
+  and display queries in such code answer each player for their own screen.
+- **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
+  research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
+  instead of hiding the second line behind the first button.
+- **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon) no
+  longer stop their script there.
+- **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard fill
+  every cell instead of stopping at 24 rows and 12 columns.
+- **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every rescue;
+  after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
+- **Custom maps' weapon edits apply.** A map that gives a unit an attack, takes it away or changes its damage, range,
+  cooldown or targets now gets that unit. Line Tower Wars 7's towers, built from the Farm, fire at the creeps, and its
+  creeps, whose attacks the map turns off, walk the maze instead of breaking it.
+- **Line Tower Wars sells towers.** Selling a tower in Line Tower War 25.1 removes the tower and refunds its price,
+  instead of removing only the Sell button's unit. Maps that react when a building finishes training a unit now see the
+  building as the unit that triggered it, as in Warcraft III.
+- **Line Tower Wars: walling a lane off is checked.** The map's referee stops at a wall that closes a lane, breaks the
+  towers and walks on, as the map's anti-wall trigger expects; two players over LAN see the same sends, income and
+  lives.
+- **Units whose attack names no target type fight again.** A map that lets a unit attack "enemies" without saying ground
+  or air (Legion TD's King and its wave creeps) now has it attack every enemy, as on retail; before, leaked creeps stood
+  next to the King and neither side struck.
+- **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege and
+  BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones, armor
+  reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage but extra
+  magic damage. Before, every hit dealt its full amount.
+- **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
+  Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
+  their delay. Before, the call did nothing.
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when carried
+  twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the damage a hit
+  does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same way, and books of
+  permanent damage add to a hero's damage. Before, all of them did nothing.
+- **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
+  (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay with
+  the life and mana the item gives, used up at that death.
+- **Sobi Mask works.** Carrying one makes a hero's mana come back half again as fast, and a second mask adds as much
+  again. Maps' own versions of the mask (Burbenog TD sells one) work the same way. Before, it did nothing.
+- **Wand of Illusion works, and illusions fight as weakly as in Warcraft III.** The wand makes an illusion of a friendly
+  unit. Its illusions and the Blademaster's Mirror Images now deal no damage and take double, as their ability data
+  says, and a dispel destroys them. Before, the wand did nothing and Mirror Images hit as hard as the hero.
+- **A map's own items show their base item's icon and texts where the map leaves them unset.** BattleShips' Spyglass and
+  Ankh showed a white button in the inventory; they now show the Goblin Night Scope's and the Ankh's icons.
+- **Imbued Masonry and Glyph of Fortification raise buildings' hit points.** Their percent life bonus was ignored, so
+  buildings kept their base life; X Hero Siege's castle now has the 19000 hit points its upgrades give it instead of
+  10000.
+- **Maps can stop a unit from using food and retune one unit's cooldown.** X Hero Siege 3.45's `-nofood` command frees
+  the food a unit takes, and maps that give one unit its own cooldown for an ability (X Hero Siege F-Day's golems) see
+  it on the next cast. Before, both stopped the script that called them.
+- **Map scripts can buy from shops.** A map that sends creeps or buys items for a player by script, through the player's
+  own shop or a neutral one with a unit of theirs in range, now gets them, as from the shop's button.
+- **Maps see a cancelled unit.** When a player cancels a unit in a building's queue, map triggers waiting for that now
+  run, with the building as the unit that triggered them and the cancelled unit's type, as in Warcraft III.
+- **A Human builder without Repair places a foundation but does not build it, as in Warcraft III.** A custom builder of
+  the Human race whose abilities hold Human Build but not Repair now leaves the foundation at its start and stands idle,
+  so a map that builds here builds in retail too.
+- **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
+  defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
+- **Footmen Frenzy 9.0 gives Victory only to its winners.** In maps that drop players who left from their list of
+  players, as Footmen Frenzy 9.0 does, the winning team stays in the game after its victory, so a player whose base fell
+  no longer gets "Victory!" ten seconds later.
+- **"All players" holds the players in the game.** Footmen Frenzy no longer gives barracks to empty slots and the
+  neutral players, and Footmen Frenzy 9.0 keeps its hero taverns. Maps that loop over all players now reach the players
+  who joined, and also those who have since left, as in Warcraft III.
+- **Crowded spawns land where Warcraft III puts them.** When a map creates or moves a unit onto a taken spot, the unit
+  now goes to the same free spot as in Warcraft III, searched up to about 1000 units away instead of about 540, so waves
+  in a full Footmen Frenzy base spread out as they do there.
+- **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its Heroes
+  keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once all reach
+  their triggers instead of being dropped.
+- **Scripts that remember the local player show each player their own messages.** Vampirism Fire's tips, vote messages
+  and timed notices, and DotA's per-player colours, now reach the right player, and a local-player check with an `else`
+  sends everyone else down the other branch.
+- **Maps can wall off and open ground by script.** Castle Fight builds the walls along its lanes again, and maps that
+  ask whether a point can be walked on (DotA) get the answer Warcraft III gives. The walls stay after loading a save.
+- **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a map
+  names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in Warcraft III.
+  Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in the log, and a
+  script's invisible effect stays until the map destroys it.
+- **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV files
+  holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with hundreds
+  of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
+- **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256), the game
+  now shows the Blight and no longer drops the unit updates that arrived along with it.
+- **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image next
+  to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the map
+  browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.
+- **Roundabout's start locations and gold mines appear.** The melee map (4)Roundabout placed only the first 2 of its 144
+  units: its gold mines, start locations and the rest were missing. Every unit is placed now, as in any map that marks
+  its units the same way.
+- **Game messages stack and fade as in Warcraft III.** A new message joins the bottom of the list and pushes the older
+  ones up, and each line fades out over three seconds when its own time runs out; one line used to replace the last, so
+  "*Player* has been defeated!" vanished when "Game Victory in 60 seconds!" followed it. The lines sit where Warcraft
+  III puts them, at its size and spacing with its black shadow, up to 16 lines, and last as long as there.
+- **The minimap, its buttons and the console look like Warcraft III's own.** The minimap's camera outline is a rectangle
+  with no grey frame around the map, unexplored ground is black and explored ground stays dimly visible under the fog.
+  The buttons beside it are drawn in your race's art with their tooltips: Signal starts a minimap signal, Ally Color
+  Mode (Alt-A) cycles the ally colours and Creep Display (Alt-R) hides or shows the creep camps; Terrain and Formation
+  Movement show their state greyed. The idle-worker button sits above the console with its count in a small box, the
+  inventory shows the race emblem with nothing selected, and Quests and Allies are greyed out where they have nothing to
+  show.
+- **The minimap shows every gold mine, neutral building and creep camp from the start.** Mines and neutral buildings
+  show across the whole map before you explore it, as in Warcraft III, and each creep camp is one circle coloured by its
+  difficulty (green, orange or red) that goes away once the camp is cleared.
+- **Ramps meet cliffs as in 1.29.2.** The terrain picks each ramp's side piece by Warcraft III's own rule, so a ramp
+  that runs beside a deeper drop draws a cliff instead of a black hole: BattleShips Allstars had one next to a player's
+  ship. The stock maps' ramps look as before.
+- **A tree you send a worker to blinks, as in Warcraft III.** Right-clicking a tree now darkens it twice towards
+  Warcraft III's target gold and flashes its circle, and a right-clicked item flashes its circle, like a right-clicked
+  unit. The flash takes Warcraft III's own timing, a little longer than before.
+- **Multiboards sit in the top-right corner, with retail's title bar and minimize button.** A map's scoreboard (as in
+  BattleShips) now hangs from the screen's top-right corner under the resource bar on 4:3 and widescreen alike, with the
+  stock title strip, backdrop and arrow button; the button folds the board to its title and back, and columns follow the
+  map's widths. Team Resources uses the same board.
+- **A worker's tree chop is no longer shown as a second attack.** A selected Peasant, Peon, Ghoul or other worker showed
+  a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
+  now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
+  keep both.
+- **The console's centre sits level again.** With a unit without inventory selected, the lion head and emblem between
+  the info panel and the command card stood higher than the wall around them, with a step at the info panel's arch; they
+  now line up with the wall as in Warcraft III, and the console covers no more of the battlefield there.
+- **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in Warcraft III
+  1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains stretching to the
+  edges of the screen. The game itself still uses the whole width.
+- **Map previews fill their frame.** The bars above and below a wide map's preview are black, as in Warcraft III 1.29.2,
+  instead of showing the panel through them, and on Custom Game the preview sits where 1.29.2 puts it. The LAN screens,
+  the loading screen and the minimap in game show the black bars too.
+- **Map previews show gold mines, neutral buildings and start locations.** Custom Game, the LAN screens and the map
+  browser draw them on the map's preview as 1.29.2 does, with each start location as an X in its player's colour; the
+  loading screen draws the same X instead of a Circle of Power.
+- **The title screen's sea reaches the bottom of the screen.** On The Frozen Throne's main menu a strip of the waves
+  left the bottom edge uncovered at some resolutions, such as 2560x1440. Menu backgrounds, campaign backdrops and unit
+  portraits now frame their cameras as Warcraft III 1.29.2 does.
+- **Shallow water along cliffs no longer shows dark squares.** The ground under shallow water beside a cliff darkened in
+  hard-edged, tile-sized blocks, plainest in the fog of war; it now darkens smoothly with depth like the ground around
+  it.
+- **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on (the
+  Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's shadow
+  began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs. Shadows lie
+  on that ground now.
+- **Workers enter a Gold Mine from whichever side they reach it.** A worker that came to the mine past its side could
+  stop just short of it and walk to and fro there for good; on Booty Bay, Adrenaline, Dragon Mountain, Drywater Gulch,
+  Gnoll Wood and Deathrose one of the five starting Peasants of a base never mined.
+- **Workers ordered somewhere they cannot reach walk to the nearest point they can.** A Peasant clicked onto a place
+  closed off by trees or cliffs far from it, such as the ramp above the north-west base of Tranquil Paths, stood still
+  for good; it now walks to the edge, as in Warcraft III.
+- **A file in an archive is read whole when one of its uncompressed sectors looks compressed.** A map packed inside an
+  archive could come back a few kilobytes short and fail to load.
+- **Saving over a save slot on Windows keeps the new control groups.** Loading a game saved a second time to the same
+  slot brought back the control groups of the first save.
+- **Ideas have their own issue form.** Opening an issue now offers *Feature idea* next to *Bug report*. It asks what you
+  want to do, how it would work, and how Warcraft III 1.29.2 does it, if it does. The page also links to the list of
+  what is known to be missing, and its link to the download and build instructions works again.
 
 ## 0.2.0 (2026-12-02)
 

@@ -122,6 +122,7 @@ BZ_ABILITY_PROC(CAbilityDiseaseCloud);
 BZ_ABILITY_PROC(CAbilityResistantSkin);
 BZ_ABILITY_PROC(CAbilityCreepAura);
 BZ_ABILITY_PROC(CAbilityReincarnation);
+BZ_ABILITY_PROC(CAbilityItemReincarnation);
 BZ_ABILITY_PROC(CAbilityOrbAnnihilation);
 BZ_ABILITY_PROC(CAbilityTrueSight);
 BZ_ABILITY_PROC(CAbilityAbsorb);
@@ -136,6 +137,8 @@ uint32_t S_TinkerVariant(edict_t const *unit, uint32_t code);
 float S_TinkerEngineeringMoveBonus(edict_t const *unit);
 float S_TinkerEngineeringDamageBonus(edict_t const *unit);
 float S_TinkerRoboArmor(edict_t const *unit);
+int32_t S_TinkerRoboStrBonus(edict_t const *unit);
+void S_AttributeBonusStats(edict_t const *unit, int32_t *agi, int32_t *intel, int32_t *str);
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target);
 void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank);
 void tinker_rockets_think(edict_t *pulse);
@@ -166,6 +169,7 @@ BZ_ABILITY_PROC(CAbilitySellItem);
 BZ_ABILITY_PROC(CAbilitySellUnit);
 BZ_ABILITY_PROC(CAbilityUnstableConcoction);
 BZ_ABILITY_PROC(CAbilityMirrorImage);
+BZ_ABILITY_PROC(CAbilityItemIllusion);
 BZ_ABILITY_PROC(CAbilityBlizzard);
 BZ_ABILITY_PROC(CAbilityStarfall);
 BZ_ABILITY_PROC(CAbilityCarrionSwarm);
@@ -216,6 +220,8 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration);
 BZ_ABILITY_PROC(CAbilityItemBlight);
 BZ_ABILITY_PROC(CAbilityItemInvis);
 BZ_ABILITY_PROC(CAbilityItemInvul);
+BZ_ABILITY_PROC(CAbilityItemVampirism);
+BZ_ABILITY_PROC(CAbilityInvulnerable);
 BZ_ABILITY_PROC(CAbilityItemImmolation);
 BZ_ABILITY_PROC(CAbilityItemChainDispel);
 BZ_ABILITY_PROC(CAbilityMechanicalCritter);
@@ -225,6 +231,12 @@ BZ_ABILITY_PROC(CAbilityItemDetectByBuff);
 BZ_ABILITY_PROC(CAbilityItemDetectAoe);
 BZ_ABILITY_PROC(CAbilityAttackBonus);
 BZ_ABILITY_PROC(CAbilityLifeRegenBonus);
+BZ_ABILITY_PROC(CAbilityAttackSpeedBonus);
+BZ_ABILITY_PROC(CAbilityMoveSpeedBonus);
+BZ_ABILITY_PROC(CAbilitySightBonus);
+BZ_ABILITY_PROC(CAbilityVampireBonus);
+BZ_ABILITY_PROC(CAbilityItemRegenMana);
+BZ_ABILITY_PROC(CAbilityAttackMod);
 BZ_ABILITY_PROC(CAbilityAttributeBonus);
 BZ_ABILITY_PROC(CAbilityStrengthMod);
 BZ_ABILITY_PROC(CAbilityDefenseBonus);
@@ -249,6 +261,8 @@ BZ_ABILITY_PROC(CAbilityItemSpeedAoe);
 abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item);
 abilityitem_t S_ItemTypePowerup(edict_t const *unit, uint32_t class_id, ItemData_t const *data);
 bool S_ItemSpeedActive(edict_t const *unit);
+float S_ItemSpeedBonus(edict_t const *unit);
+float S_WindWalkMoveBonus(edict_t *unit);
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);
 BZ_ABILITY_PROC(CAbilitySoulTrapped);
@@ -289,6 +303,7 @@ unitAttack_t const *S_LocustAttackWeapon(edict_t const *locust, edict_t const *t
 float S_LocustAttackHit(edict_t *locust, edict_t *target);
 void locust_member_think(edict_t *member);
 BZ_ABILITY_PROC(CAbilityBlackArrow);
+BZ_ABILITY_PROC(CAbilityBlackArrowPassive);
 BZ_ABILITY_PROC(CAbilitySilence);
 BZ_ABILITY_PROC(CAbilityAnimateDead);
 BZ_ABILITY_PROC(CAbilityDeathCoil);
@@ -490,6 +505,7 @@ float S_UnholyMoveBonus(edict_t *unit);
 float S_EnduranceMoveBonus(edict_t *unit);
 float S_EnduranceAttackBonus(edict_t *unit);
 float S_VampiricLifeSteal(edict_t *unit);
+float S_ItemLifeSteal(edict_t const *attacker, edict_t *target);
 float S_TrueshotAttackBonus(edict_t *unit);
 int S_SearingArrowDamage(edict_t *attacker, int damage);
 bool S_DestroyerOrbCommitAttack(edict_t *attacker, edict_t *target,
@@ -543,6 +559,7 @@ bool S_BlackArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability
 bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target, uint32_t *ability, uint32_t *rank);
 int S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, int damage);
 void S_BlackArrowMarkHit(edict_t *attacker, edict_t *target, uint32_t ability, uint32_t level);
+void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target);
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage);
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
                                  uint32_t arrow_code, uint32_t arrow_level);
@@ -561,6 +578,7 @@ void S_ResolveArtilleryPointHitWithArrow(edict_t *attacker, edict_t *primary, ve
                                          struct artillery_s const *profile, uint32_t arrow_code, uint32_t arrow_level);
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
 void S_ReincarnationOnDeath(edict_t *unit);
+bool S_UnitWillReincarnate(edict_t const *unit);
 void S_SpawnReincarnationReturnEffect(edict_t *unit, uint32_t ability_id, wc3EffectType_t effect_type);
 bool S_HumanCanAttack(edict_t const *unit);
 float S_HumanMoveFactor(edict_t const *unit);
@@ -582,6 +600,7 @@ int S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, int damage);
 bool S_PossessionSpellImmune(edict_t const *unit);
 int S_PossessionDamageTaken(edict_t *target, int damage);
 bool S_SpellDamage(edict_t *target, edict_t *caster, int damage);
+bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, int damage, bool pure);
 void S_AvatarExpire(edict_t *unit);
 float S_BloodlustAttackBonus(edict_t const *unit);
 float S_BloodlustMoveBonus(edict_t const *unit);
@@ -599,6 +618,7 @@ float S_CrippleAttackReduction(edict_t const *unit);
 float S_CrippleDamageReduction(edict_t const *unit);
 float S_SoulBurnDamageRate(edict_t const *unit);
 float S_SoulBurnDamageReduction(edict_t const *unit);
+void S_SoulBurnTick(edict_t *unit);
 float S_PurgeMoveReduction(edict_t const *unit);
 bool S_PurgeIsImmobilized(edict_t const *unit);
 void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, int damage);
@@ -624,6 +644,10 @@ typedef enum {
 bool S_CanReturnResourceAt(edict_t *unit, edict_t *building, returnResource_t resource);
 edict_t *S_FindNearestResourceDropoff(edict_t *unit, returnResource_t resource);
 void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amount);
+bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
+bool S_HarvestGather(edict_t *worker, edict_t *target);
+uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
+bool S_EntangleGoldMine(edict_t *caster, edict_t *mine);
 
 typedef enum {
 	ABILITY_NUMBER_CAST,
@@ -670,7 +694,16 @@ bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point)
 bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
 void S_CoupleInstantApproachThink(edict_t *thinker);
+bool S_CastCoupleWith(edict_t *caster, uint32_t code, edict_t *partner);
+edict_t *S_CoupleApproach(edict_t const *unit);
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
+/* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
+typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
+bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);
+bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
+bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
+bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
+bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
@@ -703,6 +736,8 @@ bool S_UnitIsEnsnared(edict_t const *unit);
 bool S_UnitIsEntanglingRooted(edict_t const *unit);
 bool S_UnitIsDisarmed(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
+/* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
+float S_UnitMoveSpeed(edict_t *unit);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);

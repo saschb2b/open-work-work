@@ -4,15 +4,6 @@
 #include <time.h>
 #include <stddef.h>
 
-/* Sound page schema: { control member, client cvar, checkbox|slider }. */
-typedef struct { size_t offset; cstring_t cvar; bool slider; } optionsCvarControl_t;
-static optionsCvarControl_t const options_cvar_controls[] = {
-    { offsetof(EscMenuOptionsPanel_t, SoundCheckBox),     "s_sound",       false },
-    { offsetof(EscMenuOptionsPanel_t, SoundVolumeSlider), "s_volume",      true },
-    { offsetof(EscMenuOptionsPanel_t, MusicCheckBox),     "s_music",       false },
-    { offsetof(EscMenuOptionsPanel_t, MusicVolumeSlider), "s_musicvolume", true },
-};
-
 #define MENU_SAVE_LIST_TEXT 2048 // bytes; bounded transient list payload; used for serialized save rows
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
 
@@ -223,15 +214,10 @@ static bool MenuAnySaveExists(void) {
     return false;
 }
 
-/* Video page: Shadows is its one live preference. The rows are r_unit_shadows' values (the renderer's
- * shadowMode_t): retail's popup offers OFF and ON, where ON is the classic look and Real-time is the extra.
- * The client opens the popup and stores the chosen row (cl_window.c); the other controls stay visible but
- * disabled, with their menus hidden so nothing can open them. */
-static cstring_t const options_shadow_rows[] = { "OFF", "Classic", "Real-time" };
 static cstring_t const options_hud_mode_rows[] = { "Classic", "Modern" };
 
 /* Gameplay page: HUD Layout is its live client preference (ui_hud_mode 0=Classic, 1=Modern).
- * Clone the retail EscOptions popup so it shares exact race-themed art and client cvar transaction support. */
+ * Clones EscOptionsShadowsMenu before UI_ConfigureGameMenuVideo places it, keeping race-themed art. */
 static void MenuConfigureGameplayPage(void) {
     frameDef_t *const disabled[] = {
         hud.options.GameSpeedSlider,
@@ -262,37 +248,10 @@ static void MenuConfigureGameplayPage(void) {
     UI_MenuClearItems(hud.options_hud_popup);
     FOR_LOOP(i, rows) UI_MenuAddItem(hud.options_hud_popup, options_hud_mode_rows[i], (int32_t)i);
     UI_SetHidden(hud.options_hud_popup, false);
+    UI_SetEnabled(hud.options_hud_menu, true);
     UI_PlacePopupParts(hud.options_hud_menu,
                        (float)rows * hud.options_hud_popup->Menu.Item.Height + hud.options_hud_popup->Menu.Border * 2.0f);
-    UI_SetOnClick(hud.options_hud_menu, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode");
-}
-
-static void MenuConfigureVideoPage(void) {
-    frameDef_t *const disabled[] = {
-        hud.options.GammaSlider,
-        hud.options.EscOptionsParticlesMenu,
-        hud.options.EscOptionsLightsMenu,
-        hud.options.EscOptionsOcclusionMenu,
-    };
-    frameDef_t *const closed[] = {
-        hud.options.EscOptionsParticlesPopupMenuMenu,
-        hud.options.EscOptionsLightsPopupMenuMenu,
-        hud.options.EscOptionsOcclusionPopupMenuMenu,
-    };
-    frameDef_t *const popup = hud.options.EscOptionsShadowsMenu;
-    frameDef_t *const menu = hud.options.EscOptionsShadowsPopupMenuMenu;
-    uint32_t const rows = sizeof(options_shadow_rows) / sizeof(*options_shadow_rows);
-    FOR_LOOP(i, sizeof(disabled) / sizeof(*disabled)) {
-        UI_SetEnabled(disabled[i], false);
-        if (disabled[i] && disabled[i]->Type == FT_POPUPMENU) UI_PlacePopupParts(disabled[i], 0.0f);
-    }
-    FOR_LOOP(i, sizeof(closed) / sizeof(*closed)) UI_SetHidden(closed[i], true);
-    if (!popup || !menu) return;
-    UI_MenuClearItems(menu);
-    FOR_LOOP(i, rows) UI_MenuAddItem(menu, UI_GetString(options_shadow_rows[i]), (int32_t)i);
-    UI_SetHidden(menu, false);
-    UI_PlacePopupParts(popup, (float)rows * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
-    UI_SetOnClick(popup, UI_WINDOW_CVAR_POPUP_PREFIX "r_unit_shadows");
+    UI_SetOnClick(hud.options_hud_menu, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
 }
 
 static void MenuConfigureMainSaveLoad(void) {
@@ -405,9 +364,9 @@ void UI_LoadHudMenu(void) {
         UI_SetOnClick(hud.options.OptionsCancelButton,
                       UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "menu");
 
-        /* Gameplay, Video and Sound are the in-game Options pages with live
-         * client-owned preferences. Keep unsupported pages and controls visible
-         * but disabled rather than pretending they change anything. */
+        /* Gameplay, Video, Graphics (hud_menu_video.c) and Sound are the in-game Options pages with client-owned
+         * behavior. Keep unsupported pages and controls visible but disabled
+         * rather than pretending they change anything. */
         MenuConfigureGameplayPage();
         UI_SetEnabled(hud.options.GameplayButton, hud.options_hud_menu != NULL);
         UI_SetOnClick(hud.options.GameplayButton, "wc3_menu_options_gameplay");
@@ -416,22 +375,8 @@ void UI_LoadHudMenu(void) {
         UI_SetEnabled(hud.options.SoundButton, true);
         UI_SetEnabled(hud.options.NetworkButton, false);
         UI_SetOnClick(hud.options.SoundButton, "wc3_menu_options_sound");
-        UI_SetEnabled(hud.options.AmbientCheckBox, false);
-        UI_SetEnabled(hud.options.MovementCheckBox, false);
-        UI_SetEnabled(hud.options.UnitCheckBox, false);
-        UI_SetEnabled(hud.options.SubtitlesCheckBox, false);
-        UI_SetEnabled(hud.options.EnviroCheckBox, false);
-        UI_SetEnabled(hud.options.PositionalCheckBox, false);
-        MenuConfigureVideoPage();
-
-        /* DDX-style rows: each control names the client cvar it edits; the client applies it live and
-         * Cancel restores the previous values. */
-        FOR_LOOP(i, sizeof(options_cvar_controls) / sizeof(*options_cvar_controls)) {
-            optionsCvarControl_t const *row = options_cvar_controls + i;
-            UI_SetOnClick(*(frameDef_t **)((char *)&hud.options + row->offset), "%s%s",
-                          row->slider ? UI_WINDOW_CVAR_SLIDER_PREFIX : UI_WINDOW_CVAR_CHECKBOX_PREFIX,
-                          row->cvar);
-        }
+        UI_ConfigureGameMenuVideo(&hud.options);
+        UI_ConfigureGameMenuSound(&hud.options); /* each control names the client cvar it edits (hud_menu_sound.c) */
     }
 
     UI_SetText(hud.menu.PauseButtonText, HudMenuString("KEY_RESUME_GAME", "Resume Game"));
@@ -495,8 +440,11 @@ static bool MenuReturnLocked(edict_t const *ent) {
     return G_IsSinglePlayer() && ent->client->jass.removed;
 }
 
+/* The game menu frees the pointer from the game window, as retail's CEscMenu does while it is shown
+ * (docs/architecture/cursor-confinement.md). */
 static uint32_t MenuWindowFlags(edict_t const *ent) {
-    return UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0);
+    return UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_FREE_CURSOR |
+           (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0);
 }
 
 static void MenuWrite(edict_t *ent, menuPanel_t panel) {
@@ -592,39 +540,13 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
     return true;
 }
 
-static void MenuSetOptionCheckBox(frameDef_t *frame, cstring_t cvar, bool fallback) {
-    cstring_t value;
-    bool checked;
-
-    if (!frame) return;
-    value = gi.CvarString ? gi.CvarString(cvar, fallback ? "1" : "0") : NULL;
-    checked = value ? atoi(value) != 0 : fallback;
-    frame->CheckBox.Checked = checked;
-    if (checked) frame->ui_flags |= UIFLAG_CHECKED;
-    else frame->ui_flags &= ~UIFLAG_CHECKED;
-}
-
-static void MenuSetOptionSlider(frameDef_t *frame, cstring_t cvar, float fallback) {
-    cstring_t value;
-    float fraction, min_value, max_value;
-
-    if (!frame) return;
-    value = gi.CvarString ? gi.CvarString(cvar, NULL) : NULL;
-    fraction = value && *value ? (float)atof(value) : fallback;
-    fraction = MAX(0.0f, MIN(fraction, 1.0f));
-    min_value = frame->Slider.MinValue;
-    max_value = frame->Slider.MaxValue;
-    frame->Slider.InitialValue = max_value > min_value
-        ? min_value + fraction * (max_value - min_value)
-        : min_value;
-}
-
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page) {
     if (!options) return;
     UI_SetHidden(options->OptionsPanel, page != MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(options->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(options->GameplayPanel, page != MENU_OPTIONS_GAMEPLAY);
     UI_SetHidden(options->VideoPanel, page != MENU_OPTIONS_VIDEO);
+    UI_SetHidden(UI_GameMenuGraphicsPanel(options), page != MENU_OPTIONS_GRAPHICS);
     UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
     UI_SetHidden(options->NetworkPanel, true);
 }
@@ -639,12 +561,7 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
     UI_SetHidden(hud.menu.TipsPanel, true);
     UI_SetHidden(hud.save_menu.EscMenuSaveGamePanel, true);
     UI_SetHidden(hud.options.EscMenuOptionsPanel, false);
-    UI_SetGameMenuOptionsPage(&hud.options, panel);
-
-    MenuSetOptionCheckBox(hud.options.SoundCheckBox, "s_sound", true);
-    MenuSetOptionSlider(hud.options.SoundVolumeSlider, "s_volume", 1.0f);
-    MenuSetOptionCheckBox(hud.options.MusicCheckBox, "s_music", true);
-    MenuSetOptionSlider(hud.options.MusicVolumeSlider, "s_musicvolume", 1.0f);
+    UI_SetGameMenuOptionsPage(&hud.options, panel); /* the client shows each control's cvar (cl_window.c) */
 
     {
         float width = hud.options.OptionsPanel && hud.options.OptionsPanel->Width > 0.0f
@@ -700,6 +617,10 @@ void UI_ShowGameMenuOptionsGameplay(edict_t *ent) {
 
 void UI_ShowGameMenuOptionsVideo(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_VIDEO);
+}
+
+void UI_ShowGameMenuOptionsGraphics(edict_t *ent) {
+    MenuWriteOptions(ent, MENU_OPTIONS_GRAPHICS);
 }
 
 void UI_ShowGameMenuOptionsSound(edict_t *ent) {

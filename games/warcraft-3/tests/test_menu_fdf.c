@@ -8,6 +8,7 @@
 
 #include "common/ui_canvas.h"
 #include "common/common.h"
+#include "mpq_test_key.h"
 /* The focused menu harness links common.c without the engine frame loop. */
 void Com_ServerWorkerShutdown(void) {}
 void Com_ServerWorkerJoin(void) {}
@@ -22,8 +23,11 @@ bool Com_ServerWorkerBusy(void) { return false; }
 #include "../../../common/mpq.h"
 #include "../../../common/video_modes.h"
 
+/* The last image and model names the renderer stubs saw, copied: the FDF parsers pass their own stack buffers. */
 static char const *captured_image_path;
 static char const *captured_model_path;
+static PATHSTR captured_image_buf, captured_model_buf;
+#define CAPTURE_PATH(var, buf, name) ((var) = (name) ? (snprintf((buf), sizeof(buf), "%s", (name)), (buf)) : NULL)
 static char captured_command[8192];
 static char captured_movie_path[MAX_PATHLEN];
 static char captured_cvar_name[64];
@@ -53,6 +57,11 @@ static rect_t captured_text_rects[8], popup_row_rect;
 static drawBackdrop_t captured_backdrop;
 static cstring_t popup_row_text;
 static vec2_t fake_text_size;
+/* Width the fake measure reports for this text laid out without wrapping, when set; it lets a test tell a label that
+ * fits its Width from wrapped info text. */
+static cstring_t fake_wide_text;
+static cstring_t captured_line_height_text; /* the text whose drawText_t.lineHeight test_draw_text records */
+static float captured_line_height;
 static handle_t test_mpq_archive;
 static bool hide_expansion_campaign_file;
 static bool test_fs_expansion;
@@ -68,12 +77,15 @@ static bool test_background_birth_available = true;
 static int test_vid_native = -1;
 static cstring_t test_campaign_visibility;
 #define test_campaign_progress_path Test_TempPath("campaign-progress-menu-test.orcp")
+#define test_profile_path Test_TempPath("profiles-menu-test.txt")
+static char test_player_name[64] = "Player"; // the `name` cvar: the chosen single-player profile
 static vec2_t test_mouse_pos;
 static cstring_t test_map = "";
 static uint32_t map_reads, texture_releases;
 static char forwarded_command[1024];
 
 static void test_glue_setup(void);
+static void test_write_profiles(cstring_t text);
 static void test_register_archive_map_source(cstring_t archive, cstring_t manifest,
                                              cstring_t virtual_prefix, cstring_t archive_prefix);
 static int test_installer_fs_read(cstring_t file_name, void **buf);
@@ -99,6 +111,16 @@ bool SV_LoadGame(cstring_t name, cstring_t map) { (void)name; (void)map; return 
 void SV_Shutdown(void) {}
 void Sys_Quit(void) {}
 
+/* Test files are not on disk, so nothing keys a per-map cache: the map pane verifies each read anew. */
+static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_name, (void)mtime; return false; }
+
+static int test_font_index(cstring_t name, uint32_t size) { (void)name; (void)size; return 1; }
+
+/* Two output devices, as a machine with speakers and a headset has. */
+static cstring_t test_audio_device(uint32_t index) { return index < 2 ? (index ? "Headset" : "Speakers") : NULL; }
+
+/* Imports every menu test needs after zeroing mi. FontIndex is mandatory: any FDF that UI_EnsureFDF parses for the
+ * first time inside a test (EscMenuTemplates.fdf from MainMenu_Load, say) resolves its FrameFont through it. */
 static void test_command_imports(void) {
     static bool ready;
     if (!ready) { Cbuf_Init(); Cvar_Init(); ready = true; }
@@ -109,10 +131,14 @@ static void test_command_imports(void) {
     mi.PlayMusic = test_play_music;
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
+    mi.FS_FileTime = test_fs_file_time;
+    mi.FontIndex = test_font_index;
+    mi.AudioDevice = test_audio_device;
+    mi.version = "test";
 }
 
 static int fake_image_index(cstring_t name) {
-    captured_model_path = name;
+    CAPTURE_PATH(captured_model_path, captured_model_buf, name);
     return (name && *name) ? 456 : 0;
 }
 
@@ -284,7 +310,7 @@ static int test_image_index(cstring_t name) {
 static texture_t *test_load_texture(cstring_t name) {
     texture_t *texture = (texture_t *)(uintptr_t)(++fake_texture_id);
 
-    captured_image_path = name;
+    CAPTURE_PATH(captured_image_path, captured_image_buf, name);
     if (name && strstr(name, "Hover.blp")) {
         hover_texture = texture;
     }
@@ -292,7 +318,7 @@ static texture_t *test_load_texture(cstring_t name) {
 }
 
 static model_t *test_load_model(cstring_t name) {
-    captured_model_path = name;
+    CAPTURE_PATH(captured_model_path, captured_model_buf, name);
     return (model_t *)1;
 }
 
@@ -303,7 +329,9 @@ static font_t *test_load_font(cstring_t name, uint32_t size) {
 }
 
 static vec2_t test_get_text_size(drawText_t const *draw_text) {
-    (void)draw_text;
+    if (fake_wide_text && draw_text && draw_text->text && !strcmp(draw_text->text, fake_wide_text) &&
+        !(draw_text->flags & DRAW_WORD_WRAP))
+        return MAKE(vec2_t, 0.5f, fake_text_size.y);
     return fake_text_size;
 }
 
@@ -314,6 +342,8 @@ static vec2_t test_get_text_size(drawText_t const *draw_text) {
 
 static void test_draw_text(drawText_t const *draw_text) {
     if (draw_text && popup_row_text == draw_text->text) popup_row_rect = draw_text->rect;
+    if (draw_text && captured_line_height_text && draw_text->text == captured_line_height_text)
+        captured_line_height = draw_text->lineHeight;
     if (captured_text_draws < sizeof(captured_text_rects) / sizeof(captured_text_rects[0]) &&
         draw_text) {
         captured_text_rects[captured_text_draws] = draw_text->rect;
@@ -382,6 +412,20 @@ static bool test_animation_duration(model_t const *model, cstring_t anim, uint32
     *duration = 1000;
     return true;
 }
+static rect_t captured_fills[4];
+static uint32_t captured_fill_count;
+static void test_draw_fill(rect_t const *rect, color32_t color) {
+    (void)color;
+    if (captured_fill_count < 4) captured_fills[captured_fill_count] = *rect;
+    captured_fill_count++;
+}
+static char captured_minimap[256];
+static rect_t captured_minimap_rect;
+static void test_draw_minimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
+    (void)terrain;
+    captured_minimap_rect = *screen;
+    snprintf(captured_minimap, sizeof(captured_minimap), "%s", map ? map : "(live)");
+}
 static void test_render_frame(viewDef_t const *view) {
     captured_glue_view = *view;
     captured_glue_views++;
@@ -403,15 +447,12 @@ static refExport_t *test_get_renderer(void) {
         .GetModelAnimationDuration = test_animation_duration,
         .RenderFrame = test_render_frame,
         .GetTextSize = test_get_text_size,
+        .DrawFill = test_draw_fill,
+        .DrawMinimap = test_draw_minimap,
     };
     return &renderer;
 }
 
-static int test_font_index(cstring_t name, uint32_t size) {
-    (void)name;
-    (void)size;
-    return 1;
-}
 
 static handle_t test_ui_mem_alloc(long size) {
     void *ptr = calloc(1u, (size_t)size);
@@ -441,10 +482,13 @@ static bool test_play_movie(cstring_t path) {
 }
 
 static char test_connect_target[64];
+static bool test_online_mode; /* "online_mode" 1: the Internet room */
 
 static cstring_t test_cvar_string(cstring_t name, cstring_t fallback) {
     if (!strcmp(name, "map")) return test_map;
+    if (!strcmp(name, "name")) return test_player_name;
     if (!strcmp(name, "connect") && test_connect_target[0]) return test_connect_target;
+    if (!strcmp(name, "online_mode") && test_online_mode) return "1";
     if (name && !strcmp(name, "ui_skip_transitions")) return test_skip_menu_transitions ? "1" : "0";
     if (name && !strcmp(name, "fs_expansion")) {
         return test_fs_expansion ? "1" : "0";
@@ -452,8 +496,8 @@ static cstring_t test_cvar_string(cstring_t name, cstring_t fallback) {
     if (name && !strcmp(name, "game_port")) {
         return "27910";
     }
-    if (name && !strcmp(name, "vid_native") && test_vid_native >= 0) {
-        return test_vid_native ? "1" : "0";
+    if (name && (!strcmp(name, "vid_native") || !strcmp(name, "vid_fullscreen")) && test_vid_native >= 0) {
+        return test_vid_native ? "1" : "0"; /* native and fullscreen together: borderless, as the default config */
     }
     if (name && !strcmp(name, "wc3_campaign_visibility") && test_campaign_visibility) {
         return test_campaign_visibility;
@@ -477,6 +521,8 @@ static void test_cvar_set(cstring_t name, cstring_t value) {
     snprintf(captured_cvar_value, sizeof(captured_cvar_value), "%s", value ? value : "");
     if (name && !strcmp(name, "fs_expansion")) test_fs_expansion = value && atoi(value) != 0;
     if (name && !strcmp(name, "connect")) snprintf(test_connect_target, sizeof(test_connect_target), "%s", value ? value : "");
+    if (name && !strcmp(name, "online_mode")) test_online_mode = value && atoi(value) != 0;
+    if (name && !strcmp(name, "name")) snprintf(test_player_name, sizeof(test_player_name), "%s", value ? value : "");
 }
 
 static uint32_t test_list_saved_games(string_t out, uint32_t out_size) {
@@ -625,10 +671,159 @@ TEST(menu_fdf, saved_game_browser_filters_loads_and_deletes_through_menu_callbac
     mi = saved;
 }
 
+static void test_read_profiles(string_t out, size_t size) {
+    FILE *file = fopen(test_profile_path, "r");
+    size_t used = file ? fread(out, 1, size - 1, file) : 0;
+    out[used] = '\0';
+    if (file) fclose(file);
+}
+
+static bool test_frame_shown(cstring_t name) {
+    frameDef_t const *frame = UI_FindFrame(name);
+    return frame && !frame->hidden;
+}
+
+static bool test_frame_enabled(cstring_t name) {
+    frameDef_t const *frame = UI_FindFrame(name);
+    return frame && !frame->disabled;
+}
+
+/* Retail 1.29.2 Single Player asks for a profile first: with none, ProfilePanel hangs on RealmSelection's left frame
+ * beside the cancel panel alone (MainCancelPanel). Creating one chooses it and brings the main panel back through
+ * SinglePlayer Birth Alternate, the profile panel still open; Select closes it and Delete of the chosen one returns
+ * to the cancel panel through SinglePlayer Death Alternate. */
+TEST(menu_fdf, single_player_profile_panel_creates_chooses_and_deletes_profiles) {
+    menuImport_t saved = mi;
+    char text[256];
+    frameDef_t *edit, *list;
+
+    test_glue_setup();
+    remove(test_profile_path);
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    M_Init();
+    Cmd_ExecuteString("menu_main");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    T_STREQ(captured_sprite_anim[0], "RealmSelection Birth@0.0000");
+    T_STREQ(captured_sprite_anim[1], "MainCancelPanel Birth@0.0000");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &singlePlayerMenuScreen);
+    T_STREQ(captured_sprite_anim[0], "RealmSelection Stand");
+    T_STREQ(captured_sprite_anim[1], "MainCancelPanel Stand");
+    T_ASSERT(test_frame_shown("ProfilePanel"));
+    T_ASSERT(!test_frame_shown("MainPanel"));
+    T_ASSERT(test_frame_shown("CancelPanel"));
+    T_ASSERT(test_frame_enabled("AddProfileButton"));
+    T_ASSERT(!test_frame_enabled("DeleteProfileButton"));
+    T_ASSERT(!test_frame_enabled("SelectProfileButton"));
+    edit = UI_FindFrame("NewProfileEditBox");
+    list = UI_FindFrame("ProfileList");
+    if (!require_not_null(edit) || !require_not_null(list) || !require_not_null(list->MapListControl.State)) {
+        mi = saved;
+        return;
+    }
+    T_ASSERT(list->Parent == UI_FindFrame("ProfileListContainer"));
+
+    UI_SetEditValue(edit, "ref");
+    Cmd_ExecuteString("menu_single_player_profile_create");
+    T_STREQ(test_player_name, "ref");
+    test_read_profiles(text, sizeof(text));
+    T_STREQ(text, "# Open Work Work single-player profiles, one name per line\nref\n");
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[0], "RealmSelection Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayer Birth Alternate@0.0000");
+    test_glue_tick(667);
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_ASSERT(!M_IsTransitioning());
+    T_ASSERT(test_frame_shown("ProfilePanel"));
+    T_ASSERT(test_frame_shown("MainPanel"));
+    T_ASSERT(!test_frame_enabled("AddProfileButton"));
+    T_ASSERT(test_frame_enabled("DeleteProfileButton"));
+    T_EQ(list->MapListControl.State->count, 1);
+    T_STREQ(list->MapListControl.State->items[0].name, "ref");
+    T_EQ(list->MapListControl.State->items[0].kind, UI_MAP_ITEM_TEXT);
+    T_STREQ(UI_FindFrame("ProfileNameText")->Text, "ref");
+
+    Cmd_ExecuteString("menu_single_player_profile_choose");
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[0], "RealmSelection Death@0.0000");
+    test_glue_tick(667);
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[0], "SinglePlayer Stand");
+    T_ASSERT(!test_frame_shown("ProfilePanel"));
+    T_ASSERT(test_frame_shown("MainPanel"));
+
+    Cmd_ExecuteString("menu_single_player_profile");
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[0], "RealmSelection Birth@0.0000");
+    test_glue_tick(1000);
+    T_ASSERT(test_frame_shown("ProfilePanel"));
+
+    Cmd_ExecuteString("menu_single_player_profile_delete_confirm");
+    T_ASSERT(test_frame_shown("SavedGameDeleteModal"));
+    Cmd_ExecuteString("menu_single_player_profile_delete");
+    test_read_profiles(text, sizeof(text));
+    T_STREQ(text, "# Open Work Work single-player profiles, one name per line\n");
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[0], "RealmSelection Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayer Death Alternate@0.0000");
+    test_glue_tick(1000);
+    test_glue_tick(0);
+    T_STREQ(captured_sprite_anim[1], "MainCancelPanel Stand");
+    T_ASSERT(!test_frame_shown("MainPanel"));
+    T_ASSERT(!test_frame_shown("SavedGameDeleteModal"));
+    T_EQ(list->MapListControl.State->count, 0);
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    UI_ResetGlueSceneModels();
+    mi = saved;
+}
+
+/* A hand-edited list is read back in order; names a profile could not be created with are reported and skipped. */
+TEST(menu_fdf, single_player_profile_list_reads_the_user_file) {
+    menuImport_t saved = mi;
+    frameDef_t *list;
+
+    test_glue_setup();
+    test_write_profiles("# comment\n  Thrall  \nbad/name\n\nJaina\n");
+    snprintf(test_player_name, sizeof(test_player_name), "Jaina");
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    M_Init();
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_STREQ(captured_sprite_anim[0], "SinglePlayer Stand");
+    T_ASSERT(!test_frame_shown("ProfilePanel"));
+    list = UI_FindFrame("ProfileList");
+    if (!require_not_null(list) || !require_not_null(list->MapListControl.State)) {
+        mi = saved;
+        return;
+    }
+    T_EQ(list->MapListControl.State->count, 2);
+    T_STREQ(list->MapListControl.State->items[0].name, "Thrall");
+    T_STREQ(list->MapListControl.State->items[1].name, "Jaina");
+    T_EQ(list->MapListControl.State->selected, 1);
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    UI_ResetGlueSceneModels();
+    mi = saved;
+}
+
 static void test_user_path(cstring_t rel, string_t out, uint32_t out_size) {
-    (void)rel;
     if (!out || !out_size) return;
-    snprintf(out, out_size, "%s", test_campaign_progress_path);
+    snprintf(out, out_size, "%s", rel && !strcmp(rel, "profiles.txt") ? test_profile_path : test_campaign_progress_path);
+}
+
+/* Glue tests start with the default `name` already a profile, so Single Player opens on its main panel. */
+static void test_write_profiles(cstring_t text) {
+    FILE *file = fopen(test_profile_path, "w");
+    if (file) fputs(text, file), fclose(file);
 }
 
 static void load_ui_files(cstring_t const *file_names, size_t count) {
@@ -1007,6 +1202,40 @@ TEST(menu_fdf, comment_markers_inside_quoted_strings_are_preserved) {
     if (!require_not_null(more_text)) return;
     T_STREQ(text->Text, "literal // text and /* block marker */ text");
     T_STREQ(more_text->Text, "more /* marker */ and // marker text");
+}
+
+/* A MenuItem row is named by its string key, not by the value after it, and a clone or an INHERITS copy of the menu
+ * keeps its rows (PlayerSlot's race and handicap popups read "-2", then showed no rows at all). */
+TEST(menu_fdf, menu_item_rows_keep_their_labels_through_clone_and_inherit) {
+    frameDef_t *menu, *copy, *heir;
+
+    reset_ui_state();
+    parse_fdf("menu_items.fdf",
+              "StringList {\n"
+              "    ROW_A \"Fixture row A\",\n"
+              "    ROW_B \"Fixture row B\",\n"
+              "}\n"
+              "Frame \"MENU\" \"RowsMenu\" {\n"
+              "    MenuItem \"ROW_A\", -2,\n"
+              "    MenuItem \"ROW_B\", 7,\n"
+              "}\n"
+              "Frame \"MENU\" \"RowsHeir\" INHERITS \"RowsMenu\" {\n"
+              "}\n");
+    menu = UI_FindFrame("RowsMenu");
+    heir = UI_FindFrame("RowsHeir");
+    if (!require_not_null(menu) || !require_not_null(heir)) return;
+    T_EQ(menu->Menu.ItemCount, 2);
+    T_STREQ(menu->Menu.Items[0].text, "Fixture row A");
+    T_EQ(menu->Menu.Items[0].value, -2);
+    T_STREQ(menu->Menu.Items[1].text, "Fixture row B");
+    T_EQ(menu->Menu.Items[1].value, 7);
+    T_EQ(heir->Menu.ItemCount, 2);
+    T_STREQ(heir->Menu.Items[1].text, "Fixture row B");
+    copy = UI_CloneFrameTree(menu, NULL);
+    if (!require_not_null(copy)) return;
+    T_EQ(copy->Menu.ItemCount, 2);
+    T_ASSERT(copy->Menu.Items != menu->Menu.Items);
+    T_STREQ(copy->Menu.Items[0].text, "Fixture row A");
 }
 
 TEST(menu_fdf, global_stringlist_keys_resolve_and_clear_with_templates) {
@@ -1669,6 +1898,41 @@ TEST(menu_fdf, setallpoints_with_relative_frame_propagates_to_both_anchors) {
     T_FEQ(child->Points.y[FPP_MAX].offset, 0.0f, 0.01f);
 }
 
+/* MultiBoard.fdf (ROC and TFT) anchors MultiboardTitleBackdrop's right edge to the minimize button and then says
+ * SetAllPoints, the only retail frame that does both.  SetAllPoints fills the anchors the frame left open; it used to
+ * overwrite the right edge with the parent's, so the title strip covered the button instead of hugging it. */
+TEST(menu_fdf, setallpoints_keeps_the_frames_own_setpoints) {
+    frameDef_t *button, *title;
+
+    reset_ui_state();
+    parse_fdf("setallpoints_after_setpoint.fdf",
+              "Frame \"FRAME\" \"Board\" { Height 0.024, Width 0.024,"
+              " Frame \"FRAME\" \"Button\" { SetAllPoints, }"
+              " Frame \"BACKDROP\" \"Strip\" { Width 0.2f,"
+              "  SetPoint TOPRIGHT, \"Button\", TOPLEFT, 0.0057, 0.0,"
+              "  SetPoint BOTTOMRIGHT, \"Button\", BOTTOMLEFT, 0.0057, 0.0,"
+              "  UseActiveContext, SetAllPoints, }"
+              "}");
+
+    button = UI_FindFrame("Button");
+    title = UI_FindFrame("Strip");
+    if (!require_not_null(button) || !require_not_null(title)) return;
+    T_EQ(title->Points.x[FPP_MAX].used, 1);
+    T_ASSERT(title->Points.x[FPP_MAX].relativeTo == button);
+    T_EQ(title->Points.x[FPP_MAX].targetPos, FPP_MIN);
+    T_FEQ(title->Points.x[FPP_MAX].offset, 0.0057f, 0.0001f);
+    T_ASSERT(title->Points.y[FPP_MIN].relativeTo == button);
+    T_ASSERT(title->Points.y[FPP_MAX].relativeTo == button);
+    /* The left edge the SetPoints left open comes from SetAllPoints: the parent's left. */
+    T_EQ(title->Points.x[FPP_MIN].used, 1);
+    T_NULL(title->Points.x[FPP_MIN].relativeTo);
+    T_EQ(title->Points.x[FPP_MIN].targetPos, FPP_MIN);
+    /* A frame with no SetPoint of its own still fills its parent. */
+    T_EQ(button->Points.x[FPP_MIN].used, 1);
+    T_EQ(button->Points.x[FPP_MAX].used, 1);
+    T_NULL(button->Points.x[FPP_MAX].relativeTo);
+}
+
 TEST(menu_fdf, text_uses_key_when_no_stringlist_entry_exists) {
     frameDef_t *text;
 
@@ -1735,6 +1999,7 @@ TEST(menu_fdf, single_line_text_auto_height_uses_fdf_font_size) {
 
     reset_ui_state();
     fake_text_size = MAKE(vec2_t, 0.050f, 0.016f);
+    fake_wide_text = "GAMEPORT_INFO";
     parse_fdf("text-height.fdf",
               "Frame \"FRAME\" \"Root\" {"
               " Width 0.8, Height 0.6,"
@@ -1749,16 +2014,26 @@ TEST(menu_fdf, single_line_text_auto_height_uses_fdf_font_size) {
               "  FrameFont \"MasterFont\", 0.013, \"\","
               "  Text \"GAMEPORT_INFO\","
               " }"
+              " Frame \"TEXT\" \"WidthLabel\" {"
+              "  Width 0.275,"
+              "  SetPoint TOPLEFT, \"WrappedInfo\", BOTTOMLEFT, 0.0, -0.03,"
+              "  FrameFont \"MasterFont\", 0.013, \"\","
+              "  Text \"PROFILE_LIST\","
+              " }"
               "}");
 
     root = UI_FindFrame("Root");
     if (!require_not_null(root)) return;
 
     UI_DrawFrame(root);
+    fake_wide_text = NULL;
 
-    T_EQ(captured_text_draws, 2);
+    T_EQ(captured_text_draws, 3);
     T_FEQ(captured_text_rects[0].h, 0.013f, 0.0001f);
     T_FEQ(captured_text_rects[1].h, 0.016f, 0.0001f);
+    /* SinglePlayerMenu's "Profil-Liste:" has a Width and no Height; one line of it is one font size tall, as in retail,
+     * not the taller TrueType line box that dropped the profile list 0.007 below the 1.29.2 capture. */
+    T_FEQ(captured_text_rects[2].h, 0.013f, 0.0001f);
 }
 
 TEST(menu_fdf, campaign_difficulty_rejects_invalid_preference_and_isolates_melee_maps) {
@@ -2124,8 +2399,8 @@ TEST(menu_fdf, options_video_mode_command_selects_fixed_or_native_mode) {
     T_STREQ(captured_command, "seta r_render_scale 75\n");
 
     captured_command[0] = '\0';
-    Cmd_ExecuteString("menu_video_mode 5");
-    T_STREQ(captured_command, "seta vid_native 0\nseta vid_mode 5\n");
+    Cmd_ExecuteString("menu_video_mode 5"); /* a window of fixed size 5: out of fullscreen too */
+    T_STREQ(captured_command, "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode 5\n");
 
     captured_command[0] = '\0';
     snprintf(command, sizeof(command), "menu_video_mode %u", (unsigned)video_mode_count());
@@ -2140,6 +2415,8 @@ TEST(menu_fdf, options_video_mode_command_selects_fixed_or_native_mode) {
     mi = saved;
 }
 
+/* Options, Video, Display: a window of each fixed size, then Borderless (borderless fullscreen at the desktop's size),
+ * which the title names when it is set. */
 TEST(menu_fdf, options_resolution_popup_appends_and_selects_native_mode) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",
@@ -2180,9 +2457,10 @@ TEST(menu_fdf, options_resolution_popup_appends_and_selects_native_mode) {
     }
 
     T_EQ(menu->Menu.ItemCount, video_mode_count() + 1);
-    T_STREQ(menu->Menu.Items[video_mode_count()].text, "Native");
+    T_STREQ(menu->Menu.Items[video_mode_count()].text, "Borderless");
+    T_ASSERT(strstr(menu->Menu.Items[0].text, " window") != NULL);
     if (require_not_null(title)) {
-        T_STREQ(title->Text, "Native");
+        T_STREQ(title->Text, "Borderless");
     }
 
     test_vid_native = -1;
@@ -2195,11 +2473,16 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
         "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
+    static struct { cstring_t label, cvar; } const volumes[] = {
+        { NULL, "s_mastervolume" },
+        { "SoundRowsModelDetailLabel", "s_musicvolume" },
+        { "SoundRowsAnimQualityLabel", "s_volume" },
+        { "SoundRowsTextureQualityLabel", "s_voicevolume" },
+        { "SoundRowsParticlesLabel", "s_ambientvolume" },
+        { "SoundRowsLightsLabel", "s_uivolume" },
+    };
     menuImport_t saved = mi;
-    frameDef_t *checkbox;
-    frameDef_t *slider;
-    frameDef_t *sound_checkbox;
-    frameDef_t *sound_slider;
+    frameDef_t *slider, *label, *menu;
 
     load_ui_files(files, sizeof(files) / sizeof(files[0]));
     memset(&mi, 0, sizeof(mi));
@@ -2214,50 +2497,191 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
 
     T_ASSERT(optionsMenuScreen.load());
     optionsMenuScreen.init();
-    sound_checkbox = UI_FindFrame("SoundCheckBox");
-    sound_slider = UI_FindFrame("SoundVolumeSlider");
-    checkbox = UI_FindFrame("MusicCheckBox");
-    slider = UI_FindFrame("MusicVolumeSlider");
-    if (!require_not_null(sound_checkbox) || !require_not_null(sound_slider) ||
-        !require_not_null(checkbox) || !require_not_null(slider)) {
+    /* Six sliders in the rows' popup column, top down, each at full volume while its cvar is unset; a slider at 40%
+     * of its FDF range (0..10 in steps of 0.5) sets 0.40. */
+    FOR_LOOP(i, sizeof(volumes) / sizeof(*volumes)) {
+        char name[32];
+        snprintf(name, sizeof(name), "SoundRowsSlider%u", (unsigned)i);
+        slider = UI_FindFrame(name);
+        label = UI_FindFrame(i ? volumes[i].label : "SoundRowsResolutionLabel");
+        if (!require_not_null(slider) || !require_not_null(label)) break;
+        T_ASSERT(!slider->hidden && !label->hidden);
+        if (!i) T_STREQ(label->Text, "Master:");
+        T_FEQ(slider->Slider.MaxValue, 10.0f, 0.001f);
+        T_FEQ(slider->Slider.InitialValue, slider->Slider.MaxValue, 0.001f);
+        captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+        slider->Slider.InitialValue = slider->Slider.MinValue + 0.4f * (slider->Slider.MaxValue - slider->Slider.MinValue);
+        optionsMenuScreen.refresh(0);
+        T_STREQ(captured_cvar_name, volumes[i].cvar);
+        T_STREQ(captured_cvar_value, "0.40");
+    }
+    /* Output Device lists the system's default and each device; a pick names the device in s_device. */
+    menu = UI_FindFrame("SoundRowsShadowsPopupMenuMenu");
+    if (require_not_null(menu)) {
+        T_EQ(menu->Menu.ItemCount, 3);
+        T_STREQ(menu->Menu.Items[2].text, "Headset");
+        T_STREQ(menu->OnClick, "menu_sound_device %u");
+    }
+    OptionsMenu_SoundDevice(2);
+    T_STREQ(captured_cvar_name, "s_device");
+    T_STREQ(captured_cvar_value, "Headset");
+    OptionsMenu_SoundDevice(0);
+    T_STREQ(captured_cvar_value, "");
+    /* Audio Mode's three ranges set s_dynamics. */
+    menu = UI_FindFrame("SoundRowsOcclusionPopupMenuMenu");
+    if (require_not_null(menu)) {
+        T_EQ(menu->Menu.ItemCount, 3);
+        T_STREQ(menu->OnClick, "seta s_dynamics %u");
+    }
+
+    mi = saved;
+}
+
+/* True when a vertical anchor of `frame` is on `above`. */
+static bool test_hangs_below(frameDef_t const *frame, frameDef_t const *above) {
+    FOR_LOOP(i, FPP_COUNT) if (frame->Points.y[i].used && frame->Points.y[i].relativeTo == above) return true;
+    return false;
+}
+
+/* Options, Video's rows below Display carry the display settings and the Graphics page (a copy of the Video panel
+ * behind a fourth tab between Video and Sound) the image settings; retail's dead rows are gone, the copy's frames
+ * have names of their own, and the gamma slider's notch is r_gamma 1. */
+TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
+    };
+    menuImport_t saved = mi;
+    frameDef_t *frame_menu, *particles, *panel, *gamma, *sound, *tab;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.Cvar_String = test_cvar_string;
+    mi.Cvar_Set = test_cvar_set;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+
+    T_ASSERT(optionsMenuScreen.load());
+    optionsMenuScreen.init();
+    frame_menu = UI_FindChildFrame(UI_FindFrame("VideoPanel"), "ModelDetailPopupMenuMenu");
+    particles = UI_FindFrame("GraphicsModelDetailPopupMenuMenu");
+    panel = UI_FindFrame("GraphicsPanel");
+    gamma = UI_FindFrame("GammaSlider");
+    sound = UI_FindFrame("SoundBackdrop");
+    tab = UI_FindFrame("GraphicsBackdrop");
+    if (!require_not_null(frame_menu) || !require_not_null(particles) || !require_not_null(panel) ||
+        !require_not_null(gamma) || !require_not_null(sound) || !require_not_null(tab)) {
         mi = saved;
         return;
     }
-    T_ASSERT((sound_checkbox->ui_flags & UIFLAG_CHECKED) != 0);
-    T_FEQ(sound_slider->Slider.InitialValue, sound_slider->Slider.MaxValue, 0.001f);
-
+    /* Video: FPS Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
+    T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
+    T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
+    T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
+    T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);
+    /* Graphics: Particles in its first slot, Lighting the third, Water the fourth, Sharpening the last of all seven. */
+    T_STREQ(particles->OnClick, "seta r_particles %u");
+    T_EQ(particles->Menu.ItemCount, 3);
+    T_STREQ(UI_FindFrame("GraphicsTextureQualityPopupMenuMenu")->OnClick, "seta r_lighting %u");
+    T_STREQ(UI_FindFrame("GraphicsParticlesPopupMenuMenu")->OnClick, "seta r_water %u");
+    T_STREQ(UI_FindFrame("GraphicsOcclusionPopupMenuMenu")->OnClick, "seta r_sharpen %u");
+    T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && !UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
+    T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
+    /* The tab sits where Sound was; Sound hangs one step below it. */
+    T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));
+    T_ASSERT(test_hangs_below(sound, tab));
+    T_STREQ(UI_FindFrame("GraphicsButton")->OnClick, "menu_options_graphics");
+    OptionsMenu_ShowGraphics();
+    T_ASSERT(!panel->hidden && UI_FindFrame("VideoPanel")->hidden);
+    /* Gamma: r_gamma 1 puts the thumb on the notch, a fifth of the way; the Bright end is 2.2. */
+    T_FEQ(gamma->Slider.InitialValue, 100.0f * 0.06f / 0.287f, 0.01f);
     captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    sound_checkbox->ui_flags &= ~UIFLAG_CHECKED;
-    sound_checkbox->CheckBox.Checked = false;
+    gamma->Slider.InitialValue = gamma->Slider.MaxValue;
     optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_sound");
-    T_STREQ(captured_cvar_value, "0");
+    T_STREQ(captured_cvar_name, "r_gamma");
+    T_STREQ(captured_cvar_value, "2.20");
 
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    sound_slider->Slider.InitialValue = sound_slider->Slider.MinValue +
-        0.4f * (sound_slider->Slider.MaxValue - sound_slider->Slider.MinValue);
+    mi = saved;
+}
+
+/* Options, Gameplay and Sound: each row left sets its cvar, the dead retail rows are hidden, and the rows below them
+ * take their FDF slots (docs/gameplay-and-sound-options.md). */
+TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
+    };
+    static cstring_t const dead[] = {
+        "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
+        "AutosaveReplayCheckBox", "ChatSupportLabel", "ChatSupportBackdrop", "AmbientCheckBox", "MovementCheckBox",
+        "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
+    };
+    static struct { cstring_t frame, cvar, value; } const live[] = {
+        { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
+        { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
+        { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
+        { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
+        { "SubtitlesCheckBox", "cl_subtitles", "0" },
+        { "UnitCheckBox", "s_responses", "0" },
+        { "EnviroCheckBox", "s_mono", "1" },
+        { "PositionalCheckBox", "s_background", "0" },
+    };
+    menuImport_t saved = mi;
+    frameDef_t *health, *subs;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.Cvar_String = test_cvar_string;
+    mi.Cvar_Set = test_cvar_set;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+
+    T_ASSERT(optionsMenuScreen.load());
+    optionsMenuScreen.init();
+    health = UI_FindFrame("HealthBarsCheckBox");
+    subs = UI_FindFrame("SubtitlesCheckBox");
+    if (!require_not_null(health) || !require_not_null(subs)) {
+        mi = saved;
+        return;
+    }
+    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) {
+        frameDef_t const *frame = UI_FindFrame(dead[i]);
+        T_ASSERT(frame && frame->hidden);
+    }
+    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it. On the Sound page
+     * Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
+    T_ASSERT(test_hangs_below(health, UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), health));
+    T_ASSERT(test_hangs_below(UI_FindFrame("EnviroCheckBox"), UI_FindFrame("SoundRowsOcclusionLabel")));
+    T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
+    T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
+    /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */
+    T_FEQ(UI_FindFrame("MouseScrollSlider")->Slider.InitialValue, 50.0f, 0.01f);
+    T_ASSERT(!(UI_FindFrame("MouseScrollDisableCheckBox")->ui_flags & UIFLAG_CHECKED));
+    T_ASSERT(UI_FindFrame("UnitCheckBox")->ui_flags & UIFLAG_CHECKED);
+    FOR_LOOP(i, sizeof(live) / sizeof(*live)) {
+        frameDef_t *frame = UI_FindFrame(live[i].frame);
+        captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+        if (frame->Type == FT_SLIDER) frame->Slider.InitialValue = frame->Slider.MaxValue;
+        else frame->ui_flags ^= UIFLAG_CHECKED;
+        optionsMenuScreen.refresh(0);
+        T_STREQ(captured_cvar_name, live[i].cvar);
+        T_STREQ(captured_cvar_value, live[i].value);
+    }
+    captured_cvar_name[0] = '\0';
     optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_volume");
-    T_STREQ(captured_cvar_value, "0.40");
-
-    T_ASSERT((checkbox->ui_flags & UIFLAG_CHECKED) != 0);
-    T_FEQ(slider->Slider.MinValue, 0.0f, 0.001f);
-    T_FEQ(slider->Slider.MaxValue, 10.0f, 0.001f);
-    T_FEQ(slider->Slider.StepSize, 0.5f, 0.001f);
-    T_FEQ(slider->Slider.InitialValue, 10.0f, 0.001f);
-
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    checkbox->ui_flags &= ~UIFLAG_CHECKED;
-    checkbox->CheckBox.Checked = false;
-    optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_music");
-    T_STREQ(captured_cvar_value, "0");
-
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    slider->Slider.InitialValue = 3.5f;
-    optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_musicvolume");
-    T_STREQ(captured_cvar_value, "0.35");
+    T_STREQ(captured_cvar_name, "");
 
     mi = saved;
 }
@@ -2632,6 +3056,53 @@ TEST(menu_fdf, main_menu_quit_dialog_commands_quit) {
     mi = saved;
 }
 
+/* Retail prints its build in the menu's bottom-right corner from no FDF frame; ours prints the executable's version
+ * there in StandardTitleTextTemplate's font (the fixture's is a non-stock 0.02, so a hardcoded size cannot pass). */
+TEST(menu_fdf, main_menu_prints_version_in_bottom_right_corner) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\MainMenu.fdf",
+        "UI\\FrameDef\\Glue\\DialogWar3.fdf",
+    };
+    frameDef_t *root, *version;
+    menuImport_t saved = mi;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+    mi.FS_ReadFile = test_fs_read_file;
+    mi.FS_FreeFile = test_fs_free_file;
+    mi.Cvar_String = test_cvar_string;
+    mi.version = "9.8.7-test";
+
+    T_ASSERT(mainMenuScreen.load());
+    mainMenuScreen.init();
+    root = UI_FindFrame("MainMenuFrame");
+    version = root ? UI_FindChildFrame(root, "OpenWorkWorkVersionText") : NULL;
+    if (!require_not_null(version)) { mainMenuScreen.shutdown(); UI_ResetGlueSceneModels(); mi = saved; return; }
+    T_EQ(version->Type, FT_TEXT);
+    T_ASSERT(!version->hidden);
+    T_STREQ(version->Text, "9.8.7-test");
+    T_STREQ(version->Font.Name, "MasterFont");
+    T_FEQ(version->Font.Size, 0.02f, 0.0001f);
+    T_EQ(version->Font.Justification.Horizontal, FONT_JUSTIFYRIGHT);
+    T_EQ(version->Font.Justification.Vertical, FONT_JUSTIFYBOTTOM);
+    T_ASSERT(version->Points.x[FPP_MAX].relativeTo == root);
+    T_ASSERT(version->Points.y[FPP_MAX].relativeTo == root);
+    T_FEQ(version->Points.x[FPP_MAX].offset, -0.01f, 0.0001f);
+    T_FEQ(version->Points.y[FPP_MAX].offset, -0.0007f, 0.0001f);
+    mainMenuScreen.shutdown();
+    T_ASSERT(UI_FindChildFrame(root, "OpenWorkWorkVersionText") == NULL);
+    UI_ResetGlueSceneModels();
+    mi = saved;
+}
+
 TEST(menu_fdf, main_menu_realm_select_uses_realm_panel_anim) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",
@@ -2674,9 +3145,9 @@ TEST(menu_fdf, main_menu_realm_select_uses_realm_panel_anim) {
     mi = saved;
 }
 
-TEST(menu_fdf, glue_sprite_layers_follow_widescreen_edges) {
+TEST(menu_fdf, glue_is_pillarboxed_to_four_by_three) {
     menuImport_t saved = mi;
-    rect_t centered;
+    rect_t centered, frame_rect;
 
     reset_ui_state();
     load_ui_files((cstring_t[]){
@@ -2697,30 +3168,52 @@ TEST(menu_fdf, glue_sprite_layers_follow_widescreen_edges) {
     memset(captured_sprite_x, 0, sizeof(captured_sprite_x));
 
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_MAIN_MENU }, NULL, NULL);
-    /* Classic archives stretch the authored scene: both sprite layers stay at their 4:3 origins. */
+    /* Classic archives stretch the authored scene: the 4:3 box is the whole scene, so nothing is blacked out. */
     UI_DrawGlueScene();
     T_EQ(captured_sprite_calls, 2);
     T_FEQ(captured_sprite_x[0], 0.0f, 0.0001f);
     T_FEQ(captured_sprite_x[1], 0.0f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.x, 0.0f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.w, 1.0f, 0.0001f);
     UI_DrawFrames((frameDef_t const *[]){ UI_FindFrame("MainMenuFrame") }, 1);
     T_FEQ(UI_GetSceneRect().x, 0.0f, 0.0001f);
     T_FEQ(UI_GetSceneRect().w, 0.8f, 0.0001f);
     centered = UI_GetCenteredSceneRect();
     T_FEQ(centered.x, 0.0f, 0.0001f);
     T_FEQ(centered.w, 0.8f, 0.0001f);
-    /* Widescreen archives widen the engine canvas: the right layer follows the extra width, glue frames the scene. */
+    captured_fill_count = 0;
+    UI_DrawPillarbox();
+    T_EQ(captured_fill_count, 0);
+    /* Widescreen archives widen the engine canvas, but retail 1.29.2 pillarboxes its glue: the background camera,
+     * both sprite layers and the frames fill the centred 4:3 box, and the canvas beside it is black. Pointer
+     * mapping keeps the whole scene. */
     test_canvas_policy = UI_CANVAS_EXPAND_CENTER;
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
     T_EQ(captured_sprite_calls, 2);
-    T_FEQ(captured_sprite_x[0], 0.0f, 0.0001f);
-    T_FEQ(captured_sprite_x[1], 0.266666f, 0.0001f);
+    T_FEQ(captured_sprite_x[0], 0.133333f, 0.0001f);
+    T_FEQ(captured_sprite_x[1], 0.133333f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.x, 0.125f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.w, 0.75f, 0.0001f);
+    T_FEQ(captured_glue_view.scissor.x, 0.125f, 0.0001f);
+    T_FEQ(captured_glue_view.scissor.w, 0.75f, 0.0001f);
     UI_DrawFrames((frameDef_t const *[]){ UI_FindFrame("MainMenuFrame") }, 1);
     T_FEQ(UI_GetSceneRect().x, 0.0f, 0.0001f);
     T_FEQ(UI_GetSceneRect().w, 1.066666f, 0.0001f);
     centered = UI_GetCenteredSceneRect();
     T_FEQ(centered.x, 0.133333f, 0.0001f);
     T_FEQ(centered.w, 0.8f, 0.0001f);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("MainMenuFrame"), &frame_rect));
+    T_FEQ(frame_rect.x, 0.133333f, 0.0001f);
+    T_FEQ(frame_rect.w, 0.8f, 0.0001f);
+    captured_fill_count = 0;
+    UI_DrawPillarbox();
+    T_EQ(captured_fill_count, 2);
+    T_FEQ(captured_fills[0].x, 0.0f, 0.0001f);
+    T_FEQ(captured_fills[0].w, 0.133333f, 0.0001f);
+    T_FEQ(captured_fills[1].x, 0.933333f, 0.0001f);
+    T_FEQ(captured_fills[1].w, 0.133333f, 0.0001f);
+    T_FEQ(captured_fills[1].h, 0.6f, 0.0001f);
     test_canvas_policy = UI_CANVAS_STRETCH;
     test_window_size = MAKE(size2_t, 1000, 750);
 
@@ -2801,27 +3294,31 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
     M_SetActive(true);
     M_Refresh(M_Time() + 1000);  /* let Birth finish */
 
-    /* Switch to tab 1 (SinglePlayerSkirmish) while IDLE. */
+    /* Switch to tab 1 (SinglePlayerSkirmish) while IDLE. Retail 1.29.2 morphs both panels: the right one draws the
+     * Custom Game map-info frame behind MapInfoPane (issue #42). */
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 }, NULL, NULL);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
-    /* Left plays SinglePlayerSkirmish Morph, right stays at SinglePlayer Stand. */
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Morph@0.0000");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Morph@0.0000");
 
     /* Advance past Morph duration (1000 ms). */
     M_Refresh(M_Time() + 1000);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
 
-    /* Switch back to tab 0. */
+    /* Switch back to tab 0: both play SinglePlayerSkirmish Morph Alternate (667 ms), then the base Stand. */
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER }, NULL, NULL);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
-    /* Left plays SinglePlayerSkirmish Morph Alternate (667 ms), right stays at Stand. */
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Morph Alternate@0.0000");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Morph Alternate@0.0000");
+    M_Refresh(M_Time() + 1000);
+    captured_sprite_calls = 0;
+    UI_DrawGlueScene();
+    T_STREQ(captured_sprite_anim[0], "SinglePlayer Stand");
     T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
 
     UI_ResetGlueSceneModels();
@@ -2832,6 +3329,7 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
 static void test_glue_setup(void) {
     LAN_ResetMapMemory();
     test_connect_target[0] = '\0';
+    test_online_mode = false;
     mi.Printf = test_ui_printf;
     test_command_imports();
     Cmd_ExecuteString("menu_ingame");
@@ -2841,6 +3339,8 @@ static void test_glue_setup(void) {
     mi.Cvar_String = test_cvar_string;
     mi.Cmd_ExecuteText = test_cmd_execute_text;
     mi.UserPath = test_user_path;
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
+    test_write_profiles("Player\n");
     UI_ResetGlueSceneModels();
 }
 
@@ -3115,7 +3615,7 @@ TEST(menu_fdf, console_commands_reject_malformed_numeric_arguments) {
         T_STREQ(forwarded_command, "");
     }
     Cmd_ExecuteString(" \tmenu_video_mode \"5\"  // console comment");
-    T_STREQ(captured_command, "seta vid_native 0\nseta vid_mode 5\n");
+    T_STREQ(captured_command, "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode 5\n");
     UI_ResetGlueSceneModels();
     mi = saved;
 }
@@ -3268,7 +3768,7 @@ TEST(menu_fdf, glue_options_tabs_keep_right_controls_and_defer_left_content) {
     Cmd_ExecuteString("menu_video");
     test_glue_tick(0);
     T_STREQ(captured_sprite_anim[0], "Options Morph Alternate@0.0000");
-    T_STREQ(captured_sprite_anim[1], "Options Stand");
+    T_STREQ(captured_sprite_anim[1], "MainMenu Stand"); /* the right box tall enough for four page buttons */
     T_ASSERT(!old->hidden && next->hidden); // Selection still belongs to the outgoing tab.
     T_FEQ(UI_ScreenFrameOffset(old), 0, 0.00001f);
     T_FEQ(UI_ScreenFrameOffset(edit), UI_ScreenFrameOffset(old), 0.00001f);
@@ -3526,7 +4026,7 @@ static void test_glue_sequence_exists(cstring_t anim) {
     int size = test_fs_read_file("UI\\Glues\\SpriteLayers\\TopLeftPanel.mdx", &data);
     char name[80];
     bool found = false;
-    snprintf(name, sizeof(name), "%s", anim);
+    snprintf(name, sizeof(name), "%.79s", anim); /* name[80]: SEQS names are 80 bytes */
     char *ratio = strchr(name, '@');
     if (ratio) *ratio = 0;
     T_ASSERT(size >= 12);
@@ -4456,18 +4956,28 @@ static char const test_world_edit_strings[] =
     "\xEF\xBB\xBF[WorldEditStrings]\r\nWESTRING_MAPSIZE_TINY=Bardzo ma\xC5\x82""a\r\n"
     "WESTRING_MAPSIZE_LARGE=Du\xC5\xBC""a\r\nWESTRING_LOCALE_LORDAERON_WINTER=Zima Lordaeronu\r\n";
 
+static char const test_world_edit_data[] =
+    "[MapSizes]\r\nNumSizes=3\r\nSize00=5000,WESTRING_MAPSIZE_TINY\r\nSize01=9000,WESTRING_MAPSIZE_SMALL\r\n"
+    "Size02=999999,WESTRING_MAPSIZE_LARGE\r\n";
+static char const test_world_edit_data_stock[] =
+    "[MapSizes]\r\nNumSizes=9\r\nSize00=6600,WESTRING_MAPSIZE_TINY\r\nSize01=12800,WESTRING_MAPSIZE_EXTRASMALL\r\n"
+    "Size02=21000,WESTRING_MAPSIZE_SMALL\r\nSize03=31000,WESTRING_MAPSIZE_MEDIUM\r\n"
+    "Size04=43500,WESTRING_MAPSIZE_LARGE\r\nSize05=74000,WESTRING_MAPSIZE_EXTRALARGE\r\n"
+    "Size06=135000,WESTRING_MAPSIZE_HUGE\r\nSize07=215000,WESTRING_MAPSIZE_EPIC\r\n"
+    "Size08=999999,WESTRING_MAPSIZE_LEGENDARY\r\n";
+static char const *test_world_edit_sizes = test_world_edit_data;
+
 static int test_world_edit_read(cstring_t path, void **out) {
-    if (strcmp(path, "UI\\WorldEditGameStrings.txt")) {
-        *out = NULL;
-        return -1;
-    }
-    *out = (void *)test_world_edit_strings;
-    return (int)sizeof(test_world_edit_strings) - 1;
+    cstring_t const text = !strcmp(path, "UI\\WorldEditGameStrings.txt") ? test_world_edit_strings
+                         : !strcmp(path, "UI\\WorldEditData.txt") ? test_world_edit_sizes : NULL;
+    *out = (void *)text;
+    return text ? (int)strlen(text) : -1;
 }
 
 static void test_world_edit_free(handle_t data) { (void)data; }
 
-/* Size and tileset labels come from the localized string table; missing keys fall back to English. */
+/* Size labels follow UI\WorldEditData.txt's [MapSizes] bands (the largest area, in cells, of each) and name them from
+ * the localized string table; a key the table lacks shows as the key. Tileset labels fall back to English. */
 TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     menuImport_t saved = mi;
 
@@ -4475,16 +4985,22 @@ TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     mi.MemAlloc = test_ui_mem_alloc;
     mi.MemFree = test_ui_mem_free;
     UI_ClearWorldEditStrings();
-    T_STREQ(UI_MapSizeName(96, 96), "Small"); /* no table loaded yet: English fallback */
-    UI_ClearWorldEditStrings();
-
+    test_world_edit_sizes = test_world_edit_data;
     mi.FS_ReadFile = test_world_edit_read;
     mi.FS_FreeFile = test_world_edit_free;
+    /* A non-stock table: three bands at 5000, 9000 and the rest. */
+    T_STREQ(UI_MapSizeName(64, 64), "Bardzo ma\xC5\x82""a"); /* 4096 */
+    T_STREQ(UI_MapSizeName(80, 100), "WESTRING_MAPSIZE_SMALL"); /* 8000: key absent from the string table */
+    T_STREQ(UI_MapSizeName(96, 96), "Du\xC5\xBC""a"); /* 9216, past the second band */
+    T_STREQ(UI_MapSizeName(480, 480), "Du\xC5\xBC""a");
+    /* Retail's nine bands: a 96 x 96 map is Extra Small, 200 x 200 Large, 256 x 256 Extra Large. */
+    UI_ClearWorldEditStrings();
+    test_world_edit_sizes = test_world_edit_data_stock;
     T_STREQ(UI_MapSizeName(64, 64), "Bardzo ma\xC5\x82""a");
-    T_STREQ(UI_MapSizeName(96, 96), "Small"); /* key absent from the table */
-    T_STREQ(UI_MapSizeName(160, 160), "Du\xC5\xBC""a");
-    T_STREQ(UI_MapSizeName(192, 192), "Huge");
-    T_STREQ(UI_MapSizeName(256, 256), "Epic");
+    T_STREQ(UI_MapSizeName(96, 96), "WESTRING_MAPSIZE_EXTRASMALL");
+    T_STREQ(UI_MapSizeName(160, 160), "WESTRING_MAPSIZE_MEDIUM");
+    T_STREQ(UI_MapSizeName(200, 200), "Du\xC5\xBC""a");
+    T_STREQ(UI_MapSizeName(256, 256), "WESTRING_MAPSIZE_EXTRALARGE");
     T_STREQ(UI_MapTilesetName('W'), "Zima Lordaeronu");
     T_STREQ(UI_MapTilesetName('J'), "Dalaran Ruins");
     T_NULL(UI_MapTilesetName('?'));
@@ -4560,6 +5076,60 @@ TEST(menu_fdf, map_list_browses_folders) {
     mi = saved;
 }
 
+/* A map whose path does not fit the list's PATHSTR, and Alpha. */
+static int test_menu_map_list_long(cstring_t path, cstring_t ext, string_t out, int size) {
+    char longest[sizeof(PATHSTR) + 32];
+
+    (void)path;
+    if (strcmp(ext, ".w3m"))
+        return 0;
+    memset(longest, 'x', sizeof(longest) - 1);
+    longest[sizeof(longest) - 1] = '\0';
+    memcpy(longest, "Maps\\", 5);
+    memcpy(longest + sizeof(longest) - 5, ".w3m", 4);
+    return snprintf(out, size, "%s%c%s", longest, '\0', "Maps\\Alpha.w3m") > 0 ? 2 : 0;
+}
+
+/* A path too long for the map list is left out (and logged), never cut into a path that names no map. */
+TEST(menu_fdf, map_list_leaves_out_a_path_too_long_for_it) {
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_long;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_EQ(LAN_MapListState()->count, 1u);
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* menu_lan_pick opens a map's folder and selects it by path, so a script does not depend on which folders sort
+ * ahead of it (an install's Maps may hold a "compat" folder before "Download"). */
+TEST(menu_fdf, map_list_picks_a_map_by_path) {
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_pick Maps\\Download\\Deep\\Leaf.w3m");
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Deep\\Leaf.w3m");
+    Cmd_ExecuteString("menu_lan_select 0"); /* "[..]": the list shows the map's own folder */
+    Cmd_ExecuteString("menu_lan_open");
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    /* The pick is used once: the next refresh keeps the current selection. */
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* The single-player custom game is one screen: picking a map in the list stays local, nothing is published. */
 TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
     menuImport_t saved = mi;
@@ -4620,6 +5190,85 @@ TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
     mi = saved;
 }
 
+/* Skirmish.fdf's button under the map description swaps the map info for AdvancedOptionsPane.fdf in place and back,
+ * at the place the FDF authors, without moving the glue panels; the options are shown but cannot be applied yet. */
+TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
+    menuImport_t saved = mi;
+    frameDef_t *skirmish, *map_panel, *adv_panel, *map_button, *adv_button, *pane, *container;
+    rect_t rect, root;
+    char result[256];
+
+    test_glue_setup();
+    mi.GetRenderer = test_get_renderer;
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    test_glue_tick(0);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    skirmish = UI_FindFrame("Skirmish");
+    if (!require_not_null(skirmish)) { mi = saved; return; }
+    map_panel = UI_FindChildFrame(skirmish, "MapInfoPanel");
+    adv_panel = UI_FindChildFrame(skirmish, "AdvancedOptionsPanel");
+    map_button = UI_FindChildFrame(skirmish, "MapInfoButton");
+    adv_button = UI_FindChildFrame(skirmish, "AdvancedOptionsButton");
+    container = UI_FindChildFrame(skirmish, "AdvancedOptionsPaneContainer");
+    pane = UI_FindFrame("AdvancedOptionsPane");
+    T_NOT_NULL(map_panel); T_NOT_NULL(adv_panel); T_NOT_NULL(map_button); T_NOT_NULL(adv_button); T_NOT_NULL(pane);
+    if (!map_panel || !adv_panel || !map_button || !adv_button || !pane) { mi = saved; return; }
+    /* The map info shows first; its button reads KEY_ADVANCED_OPTIONS and sits where Skirmish.fdf puts it. */
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    T_STREQ(UI_FindChildFrame(map_button, "MapInfoButtonText")->Text, "Fixture Advanced Options");
+    T_ASSERT(UI_FrameLaidOutRect(map_button, &rect));
+    /* The undrawn Skirmish root fills the screen like the drawn GameChatroom root. */
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("GameChatroom"), &root));
+    T_ASSERT(fabsf((root.x + root.w - 0.015f - 0.032f) - (rect.x + rect.w)) < 0.0005f);
+    T_ASSERT(fabsf((root.y + 0.36f + 0.015625f) - rect.y) < 0.0005f);
+    /* A real click opens the advanced options in place of the map info, with the glue panels at rest. */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("MapInfoButton", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_game_setup_advanced 1");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(0);
+    T_ASSERT(map_panel->hidden);
+    T_ASSERT(!adv_panel->hidden);
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
+    T_ASSERT(pane->Parent == container);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindChildFrame(pane, "LockTeamsCheckBox"), &rect));
+    T_STREQ(UI_FindChildFrame(adv_button, "AdvancedOptionsButtonText")->Text, "Fixture Map Info");
+    T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
+    /* Nothing can apply the options yet: the controls are disabled and show what the game plays. */
+    T_ASSERT(UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "ObserversMenu"))->Text, "Fixture No Observers");
+    T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "MapVisibilityMenu"))->Text, "Fixture Default Visibility");
+    /* The other button brings the map info back. */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("AdvancedOptionsButton", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_game_setup_advanced 0");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(0);
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
+    /* Leaving with the options open and coming back opens on the map info again. */
+    Cmd_ExecuteString("menu_game_setup_advanced 1");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 static int test_menu_map_list_transport(cstring_t path, cstring_t ext, string_t out, int size) {
     (void)path;
     if (strcmp(ext, ".w3m")) {
@@ -4674,7 +5323,7 @@ TEST(menu_fdf, skirmish_keeps_slot_edits_over_reselect_and_lobby_echo) {
     Cmd_ExecuteString("menu_single_player_skirmish");
     test_glue_tick(1000);
     T_STREQ(LAN_SelectedMapPath(), "Maps\\Transport.w3m");
-    GameSetup_SetSlotType(1, LOBBY_SLOT_COMPUTER);
+    GameSetup_SetSlotType(1, 3); /* the name popup row Computer (Normal) */
     Cmd_ExecuteString("menu_lan_select 0"); /* the row of the map that is already loaded */
     GameSetup_UpdateLobbySetup(&echo);     /* a stale echo of the same map */
     captured_command[0] = '\0';
@@ -4684,6 +5333,469 @@ TEST(menu_fdf, skirmish_keeps_slot_edits_over_reselect_and_lobby_echo) {
                 &slot, &visible, &player, &type, &race, &team, &color), 7);
     T_EQ(type, LOBBY_SLOT_COMPUTER);
     T_ASSERT(race != 3 && team != 4 && color != 7);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static cstring_t test_slot_popup_text(cstring_t row_name, cstring_t popup_name) {
+    frameDef_t *popup = UI_FindChildFrame(UI_FindFrame(row_name), popup_name);
+    frameDef_t *text = popup ? UI_PopupTitleTextFrame(popup) : NULL;
+    return text && text->Text ? text->Text : "";
+}
+
+static void test_start_slot(uint32_t index, unsigned *type, unsigned *race) {
+    char prefix[32];
+    cstring_t line;
+    unsigned slot, visible, player, team, color;
+
+    snprintf(prefix, sizeof(prefix), "lobby_slot %u ", (unsigned)index);
+    line = strstr(captured_command, prefix);
+    T_NOT_NULL(line);
+    if (line) T_EQ(sscanf(line, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, type, race, &team, &color), 7);
+}
+
+/* PlayerSlot.fdf lays out a Custom Game row (DownloadValue, then name, race, team, colour and handicap at their FDF
+ * widths), its texts are GlobalStrings.fdf's, the profile's own slot is a plain name field, the map's other User slot
+ * is a Computer (Normal), and races start at Random unless the W3I fixes the player settings. */
+TEST(menu_fdf, skirmish_slots_follow_player_slot_fdf_strings_and_w3i) {
+    menuImport_t saved = mi;
+    struct { cstring_t name; float width; } const columns[] = {
+        { "NameMenu", 0.178125f }, { "RaceMenu", 0.09f }, { "TeamButton", 0.09f },
+        { "ColorButton", 0.04f }, { "HandicapMenu", 0.055f },
+    };
+    rect_t container, rect;
+    frameDef_t *own, *other, *arrow;
+    unsigned type, race;
+    float x;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_player_name, sizeof(test_player_name), "ref");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Transport.w3m");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    /* The name popup starts DownloadValue's 0.0225 plus 0.0035 in; each column follows the last at its FDF width. */
+    x = container.x + 0.026f;
+    FOR_LOOP(i, sizeof(columns) / sizeof(columns[0])) {
+        T_ASSERT(UI_FrameLaidOutRect(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), columns[i].name), &rect));
+        T_FEQ(rect.x, x, 0.0001f);
+        T_FEQ(rect.w, columns[i].width, 0.0001f);
+        x += columns[i].width;
+    }
+    own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
+    other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
+    T_NOT_NULL(own);
+    T_NOT_NULL(other);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "ref");
+    T_ASSERT(own->disabled);
+    arrow = UI_FindChildFrame(own, own->Popup.ArrowFrame);
+    T_ASSERT(arrow && arrow->hidden);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Normal)");
+    T_ASSERT(!other->disabled);
+    arrow = UI_FindChildFrame(other, other->Popup.ArrowFrame);
+    T_ASSERT(arrow && !arrow->hidden);
+    FOR_LOOP(i, 2) {
+        cstring_t row = i ? "CreateGamePlayerSlot1" : "CreateGamePlayerSlot0";
+        frameDef_t *team = UI_FindChildFrame(UI_FindChildFrame(UI_FindFrame(row), "TeamButton"), "TeamButtonTitle");
+        /* The W3I says Human for both, but without Fixed Player Settings the race is the player's choice. */
+        T_STREQ(test_slot_popup_text(row, "RaceMenu"), "Fixture Random");
+        T_STREQ(test_slot_popup_text(row, "HandicapMenu"), "Fixture 100%");
+        T_NOT_NULL(team);
+        T_STREQ(team ? team->Text : "", "Fixture Team 1"); /* the fixture's one custom force holds both players */
+    }
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(type, LOBBY_SLOT_HUMAN);
+    T_EQ(race, kPlayerRaceNone);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    T_EQ(race, kPlayerRaceNone);
+    T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 1 100 \"ref\"") != NULL); /* Normal, 100% */
+    T_ASSERT(strstr(captured_command, "\"Fixture Computer (Normal)\"") != NULL);
+
+    /* Fixed Player Settings: the W3I's Orc and Night Elf hold and cannot be changed. */
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\FixedSettings.w3m\"");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "RaceMenu"), "Fixture Orc");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Night Elf");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "RaceMenu")->disabled);
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(race, kPlayerRaceOrc);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    T_EQ(race, kPlayerRaceNightElf);
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* Opens a slot row's popup, draws it and clicks the row as a player would, then runs the command the click queued. */
+static void test_pick_slot_popup_row(cstring_t row_name, cstring_t popup_name, cstring_t menu_name, uint32_t item) {
+    frameDef_t *popup = UI_FindChildFrame(UI_FindFrame(row_name), popup_name);
+    frameDef_t *menu = popup ? UI_FindChildFrame(popup, menu_name) : NULL;
+
+    T_NOT_NULL(menu);
+    if (!menu) return;
+    T_ASSERT(item < menu->Menu.ItemCount);
+    UI_TogglePopup(popup);
+    popup_row_text = menu->Menu.Items[item].text;
+    popup_row_rect = (rect_t){0};
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(popup_row_rect.h > 0);
+    captured_command[0] = 0;
+    UI_PopupSelectItem(popup_row_rect.x + popup_row_rect.w / 2, popup_row_rect.y + popup_row_rect.h / 2);
+    popup_row_text = NULL;
+    Cbuf_AddText(captured_command);
+    Cbuf_AddText("\n");
+    captured_command[0] = 0;
+    Cbuf_Execute();
+}
+
+/* Custom Game's name popup offers retail's Open, Closed and a computer per AI level (GlobalStrings COMPUTER_NEWBIE,
+ * _NORMAL, _INSANE), and the handicap popup PlayerSlot.fdf's PERCENT_100 ... PERCENT_50 rows; it used to offer only
+ * Computer (Normal) and no handicap at all. Picking Computer (Insane) and 70% reaches Start's lobby_slot line, which
+ * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. */
+TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
+    menuImport_t saved = mi;
+    cstring_t const names[] = {
+        "Fixture Open", "Fixture Closed", "Fixture Computer (Easy)", "Fixture Computer (Normal)",
+        "Fixture Computer (Insane)",
+    };
+    unsigned f[9];
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_player_name, sizeof(test_player_name), "ref");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    FOR_LOOP(edition, 2) {
+        frameDef_t *row, *name_menu, *handicap_menu;
+
+        test_fs_expansion = edition;
+        Cmd_ExecuteString("menu_single_player_skirmish");
+        test_glue_tick(1000);
+        Cmd_ExecuteString("menu_game_setup_map \"Maps\\Transport.w3m\""); /* fresh slots from the map */
+        row = UI_FindFrame("CreateGamePlayerSlot1");
+        name_menu = UI_FindChildFrame(UI_FindChildFrame(row, "NameMenu"), "NamePopupMenuMenu");
+        handicap_menu = UI_FindChildFrame(UI_FindChildFrame(row, "HandicapMenu"), "HandicapPopupMenuMenu");
+        T_NOT_NULL(name_menu);
+        T_NOT_NULL(handicap_menu);
+        if (!name_menu || !handicap_menu) break;
+        T_EQ(name_menu->Menu.ItemCount, sizeof(names) / sizeof(names[0]));
+        FOR_LOOP(i, MIN(name_menu->Menu.ItemCount, sizeof(names) / sizeof(names[0])))
+            T_STREQ(name_menu->Menu.Items[i].text, names[i]);
+        T_EQ(handicap_menu->Menu.ItemCount, 6);
+        T_STREQ(handicap_menu->Menu.Items[3].text, "Fixture 70%");
+        T_ASSERT(!UI_FindChildFrame(row, "HandicapMenu")->disabled);
+
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 4);
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "HandicapMenu", "HandicapPopupMenuMenu", 3);
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Insane)");
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "HandicapMenu"), "Fixture 70%");
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "HandicapMenu"), "Fixture 100%");
+        captured_command[0] = '\0';
+        T_ASSERT(GameSetup_StartGame());
+        T_NOT_NULL(strstr(captured_command, "lobby_slot 1 "));
+        if (!strstr(captured_command, "lobby_slot 1 ")) break;
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 1 "), "lobby_slot %u %u %u %u %u %u %u %u %u",
+                    &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]), 9);
+        T_EQ(f[3], LOBBY_SLOT_COMPUTER);
+        T_EQ(f[7], WC3_AI_DIFFICULTY_INSANE);
+        T_EQ(f[8], 70);
+        T_ASSERT(strstr(captured_command, "\"Fixture Computer (Insane)\"") != NULL); /* the game's player name */
+        T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 1 100 \"ref\"") != NULL);
+
+        /* Easy, then back to Open: an Open slot keeps the W3I name and Normal. */
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 2);
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Easy)");
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 0);
+        captured_command[0] = '\0';
+        T_ASSERT(GameSetup_StartGame());
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 1 "), "lobby_slot %u %u %u %u %u %u %u %u %u",
+                    &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]), 9);
+        T_EQ(f[3], LOBBY_SLOT_OPEN);
+        T_EQ(f[7], WC3_AI_DIFFICULTY_NORMAL);
+        T_EQ(f[8], 70);
+    }
+    test_fs_expansion = false;
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A LAN guest's screen shows what the host chose: the lobby echo's AI level names the computer and its handicap
+ * titles the handicap popup. */
+TEST(menu_fdf, lan_lobby_echo_shows_ai_difficulty_and_handicap) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = {
+        .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 0,
+        .slots = {
+            { .visible = true, .occupied = true, .type = LOBBY_SLOT_HUMAN, .map_player = 0, .name = "guest",
+              .difficulty = WC3_AI_DIFFICULTY_NORMAL, .handicap = 50 },
+            { .visible = true, .type = LOBBY_SLOT_COMPUTER, .map_player = 1, .team = 1, .color = 1,
+              .difficulty = WC3_AI_DIFFICULTY_NEWBIE, .handicap = 80 },
+        },
+    };
+    menuExport_t api;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    api = M_GetAPI(mi);
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    api.UpdateLobbySetup(&echo);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Easy)");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "HandicapMenu"), "Fixture 80%");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "HandicapMenu"), "Fixture 50%");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The LAN host lobby shares the rows: its own slot is the plain name field, the map's other User slot stays Open for
+ * a player to join, and a guest's echo marks the guest's own slot instead. */
+TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = {
+        .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 1,
+        .slots = {
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 0, .name = "host" },
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 1, .name = "guest", .team = 1, .color = 1 },
+        },
+    };
+    frameDef_t *own, *other;
+    unsigned type, race;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    /* After Create, which applies the LAN name box (left from an earlier test's screen) to `name`. */
+    snprintf(test_player_name, sizeof(test_player_name), "host");
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
+    other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
+    T_NOT_NULL(own);
+    T_NOT_NULL(other);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "host");
+    T_ASSERT(own->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Open");
+    T_ASSERT(!other->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Random");
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_OPEN);
+    /* A lobby echo names the recipient's own slot. */
+    GameSetup_UpdateLobbySetup(&echo);
+    T_ASSERT(!own->disabled);
+    T_ASSERT(other->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "guest");
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static bool test_slot_row_hidden(uint32_t row) {
+    char name[32];
+    frameDef_t const *frame;
+
+    snprintf(name, sizeof(name), "CreateGamePlayerSlot%u", (unsigned)row);
+    frame = UI_FindFrame(name);
+    T_NOT_NULL(frame);
+    return !frame || frame->hidden;
+}
+
+/* A press and release on a frame at a point, as the mouse delivers them. */
+static void test_press_frame_at(frameDef_t *frame, float x, float y) {
+    T_NOT_NULL(frame);
+    T_NOT_NULL(frame ? frame->event_handler : NULL);
+    if (!frame || !frame->event_handler) return;
+    frame->event_handler(frame, MENU_MOUSE_DOWN, x, y, 1);
+    frame->event_handler(frame, MENU_MOUSE_UP, x, y, 1);
+}
+
+static cstring_t test_slot_team_title(cstring_t row) {
+    frameDef_t const *title = UI_FindChildFrame(UI_FindChildFrame(UI_FindFrame(row), "TeamButton"), "TeamButtonTitle");
+    T_NOT_NULL(title);
+    return title ? title->Text : "";
+}
+
+/* A map with custom forces lists its slots under each force's name (the W3I's), in the forces' order, one line each
+ * at a slot row's height; the team is the force's, so the team button shows its number and cannot be stepped. A map
+ * without forces is a plain list whose host steps a slot's team. Neither outgrows the container: no scrollbar. */
+TEST(menu_fdf, lobby_lists_slots_under_their_force_names) {
+    menuImport_t saved = mi;
+    struct { cstring_t frame, text; } const lines[] = {
+        { "CreateGameForce0", "Defenders" }, { "CreateGamePlayerSlot0", NULL }, { "CreateGamePlayerSlot1", NULL },
+        { "CreateGameForce1", "Spawns" }, { "CreateGamePlayerSlot2", NULL }, { "CreateGamePlayerSlot3", NULL },
+    };
+    rect_t container, rect;
+    frameDef_t *bar;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\SlotList-forces.w3m\"");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    FOR_LOOP(i, sizeof(lines) / sizeof(lines[0])) {
+        frameDef_t const *frame = UI_FindFrame(lines[i].frame);
+
+        T_NOT_NULL(frame);
+        T_ASSERT(frame && !frame->hidden);
+        T_ASSERT(UI_FrameLaidOutRect(frame, &rect));
+        T_FEQ(rect.y, container.y + (float)i * 0.025f, 0.0001f);
+        T_FEQ(rect.x, container.x, 0.0001f);
+        if (lines[i].text) T_STREQ(frame ? frame->Text : "", lines[i].text);
+    }
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 1");
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot2", "NameMenu"), "Fixture Computer (Normal)");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot2"), "TeamButton")->disabled);
+    GameSetup_CycleSlotTeam(2);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
+    bar = UI_FindFrame("TeamSetupScrollBar");
+    T_NOT_NULL(bar);
+    T_FEQ(bar ? bar->Slider.MaxValue : -1.0f, 0.0f, 0.0001f);
+
+    /* No custom forces: the two slots start the list, no name shows, and the host steps slot 1 to the other team. */
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\SlotList-plain.w3m\"");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FindFrame("CreateGameForce0")->hidden && UI_FindFrame("CreateGameForce1")->hidden);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot0"), &rect));
+    T_FEQ(rect.y, container.y, 0.0001f);
+    T_ASSERT(test_slot_row_hidden(2));
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "TeamButton")->disabled);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 2");
+    GameSetup_CycleSlotTeam(1);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 1");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A 1.29 map's 24 players need more lines than TeamSetupContainer holds (15 of PlayerSlot's 0.025 in its 0.39):
+ * TeamSetup.fdf's scrollbar shows at the container's right edge and its buttons and thumb move the list, the wheel
+ * over the list scrolls it a line at a time, the first shown line sits at the container's top, and a slot's colour
+ * steps through all 24 player colours (TeamColor00-23) before it wraps. */
+TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 24 };
+    rect_t container, rect, bar_rect;
+    unsigned slot, visible, player, type, race, team, color;
+    frameDef_t *bar, *header;
+    float cx, cy, bx;
+
+    FOR_LOOP(i, 24) {
+        echo.slots[i] = MAKE(lobbySlot_t, .visible = true, .type = LOBBY_SLOT_OPEN, .map_player = i, .team = i, .color = i);
+    }
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    snprintf(test_player_name, sizeof(test_player_name), "host");
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    GameSetup_UpdateLobbySetup(&echo);
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    /* 25 lines: the fixture's force "Team 1" over its players 0 and 1, then the echo's 22 slots of no force. */
+    header = UI_FindFrame("CreateGameForce0");
+    T_NOT_NULL(header);
+    T_STREQ(header ? header->Text : "", "Team 1");
+    T_ASSERT(UI_FrameLaidOutRect(header, &rect));
+    T_FEQ(rect.y, container.y, 0.0001f);
+    T_ASSERT(!test_slot_row_hidden(0) && !test_slot_row_hidden(13));
+    T_ASSERT(test_slot_row_hidden(14) && test_slot_row_hidden(23));
+    /* The scrollbar hangs from the container's top right corner and stands at the top of its ten further lines. */
+    bar = UI_FindFrame("TeamSetupScrollBar");
+    T_NOT_NULL(bar);
+    T_ASSERT(UI_FrameLaidOutRect(bar, &bar_rect));
+    T_FEQ(bar_rect.x + bar_rect.w, container.x + container.w, 0.0001f);
+    T_FEQ(bar_rect.y, container.y, 0.0001f);
+    T_FEQ(bar_rect.h, 0.38f, 0.0001f);
+    T_FEQ(bar->Slider.MaxValue, 10.0f, 0.0001f);
+    T_FEQ(bar->Slider.InitialValue, 10.0f, 0.0001f);
+
+    /* Off the list the wheel is not the lobby's; over it, it stops once the last line is shown (slots 9-23). */
+    cx = container.x + container.w * 0.5f, cy = container.y + container.h * 0.5f;
+    T_ASSERT(!gameSetupScreen.scroll(container.x + container.w + 0.01f, cy, -1));
+    T_ASSERT(!test_slot_row_hidden(0));
+    FOR_LOOP(i, 12) T_ASSERT(gameSetupScreen.scroll(cx, cy, -1));
+    T_ASSERT(test_slot_row_hidden(8));
+    T_ASSERT(!test_slot_row_hidden(9) && !test_slot_row_hidden(23));
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot9"), &rect));
+    T_FEQ(rect.y, container.y, 0.0001f);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot23"), &rect));
+    T_FEQ(rect.y, container.y + 14.0f * rect.h, 0.0001f);
+    T_ASSERT(rect.y + rect.h <= container.y + container.h + 0.0001f);
+    T_ASSERT(header->hidden);
+    T_FEQ(bar->Slider.InitialValue, 0.0f, 0.0001f);
+    T_ASSERT(gameSetupScreen.scroll(cx, cy, 1));
+    T_ASSERT(!test_slot_row_hidden(8) && test_slot_row_hidden(23));
+    T_FEQ(bar->Slider.InitialValue, 1.0f, 0.0001f);
+
+    /* The scrollbar's bottom button steps a line down and its top button a line up (the screen follows the bar's
+     * value on its next refresh); a press at either end of the track between them takes the list to that end. */
+    bx = bar_rect.x + bar_rect.w * 0.5f;
+    test_press_frame_at(bar, bx, bar_rect.y + bar_rect.h - 0.005f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(test_slot_row_hidden(8) && !test_slot_row_hidden(23));
+    test_press_frame_at(bar, bx, bar_rect.y + 0.005f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(!test_slot_row_hidden(8) && test_slot_row_hidden(23));
+    test_press_frame_at(bar, bx, bar_rect.y + 0.017f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(!header->hidden && !test_slot_row_hidden(0) && test_slot_row_hidden(14));
+    test_press_frame_at(bar, bx, bar_rect.y + bar_rect.h - 0.017f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(header->hidden && test_slot_row_hidden(8) && !test_slot_row_hidden(23));
+
+    /* Colour 15 steps on to 16 (no longer back to red), the last player colour wraps to the first. */
+    captured_command[0] = '\0';
+    GameSetup_CycleSlotColor(15);
+    T_NOT_NULL(strstr(captured_command, "lobby_slot 15 "));
+    if (strstr(captured_command, "lobby_slot 15 ")) {
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 15 "), "lobby_slot %u %u %u %u %u %u %u",
+                    &slot, &visible, &player, &type, &race, &team, &color), 7);
+        T_EQ(color, 16);
+    }
+    captured_command[0] = '\0';
+    GameSetup_CycleSlotColor(23);
+    T_NOT_NULL(strstr(captured_command, "lobby_slot 23 "));
+    if (strstr(captured_command, "lobby_slot 23 ")) {
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 23 "), "lobby_slot %u %u %u %u %u %u %u",
+                    &slot, &visible, &player, &type, &race, &team, &color), 7);
+        T_EQ(color, 0);
+    }
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -4968,26 +6080,260 @@ TEST(menu_fdf, lan_guest_lobby_exits_disconnect_and_open_the_game_list) {
     }
 }
 
-/* The host's own lobby exits are unchanged: no disconnect, Cancel to the create screen, Escape to the list. */
-TEST(menu_fdf, host_lobby_exits_keep_their_destinations) {
-    menuImport_t saved = mi;
+/* Opens the lobby screen as the LAN host (no connect target) or as a guest of 192.0.2.1, as the lobby echo does. */
+static menuExport_t test_open_lan_lobby(bool guest) {
     lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m" };
-    frameDef_t *cancel;
+    menuExport_t api;
 
     test_glue_setup();
     mi.Cvar_Set = test_cvar_set;
-    Cmd_ExecuteString("menu_host_lobby");
-    menuExport_t api = M_GetAPI(mi);
+    if (guest) {
+        Cmd_ExecuteString("menu_joinserver");
+        test_glue_tick(1000);
+        snprintf(test_connect_target, sizeof(test_connect_target), "192.0.2.1");
+    } else {
+        Cmd_ExecuteString("menu_host_lobby");
+    }
+    api = M_GetAPI(mi);
     api.UpdateLobbySetup(&echo);
     test_glue_tick(667);
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
-    cancel = UI_FindChildFrame(UI_FindFrame("GameChatroom"), "CancelButton");
-    T_NOT_NULL(cancel);
-    T_STREQ(cancel->OnClick, "menu_startserver");
+    return api;
+}
+
+/* The frame named name inside root was drawn in the last frame. */
+static bool test_frame_drawn(cstring_t root, cstring_t name) {
+    rect_t rect;
+    frameDef_t const *frame = UI_FindChildFrame(UI_FindFrame(root), name);
+    return frame && UI_FrameLaidOutRect(frame, &rect);
+}
+
+/* A LAN host's Cancel and Escape end its game, as the original cancels a game its creator leaves: leaving the lobby
+ * screen runs "disconnect", which ends the host's server (process_client_session.host_lobby_leave_unlists_the_game),
+ * and they land where they always led, Cancel on the create screen and Escape on the game list. Neither ended anything
+ * before: the game stayed listed with nobody hosting it. */
+TEST(menu_fdf, lan_host_lobby_exits_end_the_game_and_keep_their_destinations) {
+    menuImport_t saved = mi;
+    char result[256];
+
+    FOR_LOOP(escape, 2) {
+        menuExport_t api = test_open_lan_lobby(false);
+        captured_command[0] = '\0';
+        if (escape)
+            api.KeyEvent(27, 0, true, M_Time());
+        else
+            T_ASSERT(UI_ClickFrame("CancelButton", 1, result, sizeof(result)));
+        T_STREQ(captured_command, escape ? "menu_multiplayer\n" : "menu_startserver");
+        Cmd_ExecuteString(escape ? "menu_multiplayer" : "menu_startserver");
+        T_STREQ(captured_command, "disconnect\n");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+        T_EQ(test_frame_drawn("LocalMultiplayerJoin", "JoinButton"), (bool)escape);
+        T_EQ(test_frame_drawn("LocalMultiplayerCreate", "PlayButton"), !escape);
+        Cmd_ExecuteString("menu_ingame");
+        mi = saved;
+    }
+}
+
+/* Every route off a LAN lobby screen ends its session, a menu command typed into the console too: the host's server
+ * must not outlive its lobby, and a guest must not keep its slot. The single-player custom game has no session before
+ * Start and the Internet room is left through Online_Leave, so their exits run no "disconnect". */
+TEST(menu_fdf, only_a_lan_lobby_ends_its_session_when_left) {
+    menuImport_t saved = mi;
+
+    FOR_LOOP(guest, 2) {
+        test_open_lan_lobby(guest);
+        captured_command[0] = '\0';
+        Cmd_ExecuteString("menu_main");
+        T_STREQ(captured_command, "disconnect\n");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen);
+        Cmd_ExecuteString("menu_ingame");
+        mi = saved;
+    }
+    FOR_LOOP(escape, 2) { /* the Internet host's Cancel (menu_startserver) and Escape (menu_online) */
+        test_open_lan_lobby(false);
+        test_online_mode = true;
+        captured_command[0] = '\0';
+        Cmd_ExecuteString(escape ? "menu_online" : "menu_startserver");
+        T_ASSERT(!strstr(captured_command, "disconnect"));
+        Cmd_ExecuteString("menu_ingame");
+        mi = saved;
+    }
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     captured_command[0] = '\0';
-    api.KeyEvent(27, 0, true, M_Time());
-    T_STREQ(captured_command, "menu_multiplayer\n");
+    M_GetAPI(mi).KeyEvent(27, 0, true, M_Time());
+    T_STREQ(captured_command, "menu_game\n");
+    Cmd_ExecuteString("menu_game");
+    T_ASSERT(!strstr(captured_command, "disconnect"));
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* Without the Internet service the room shows its status over the game list and disables Create Game. It used to do
+ * that on the LAN list's own frames, which kept both: one visit to Battle.net showed its error on the LAN list and
+ * left Create Game dead until a restart. The room now has frames of its own (OnlineBrowser, a clone). */
+TEST(menu_fdf, lan_list_keeps_its_label_and_create_after_the_internet_room) {
+    menuImport_t saved = mi;
+    frameDef_t *online, *lan;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Online_Status = NULL, mi.Online_Ready = NULL; /* no service */
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &onlineBrowserScreen);
+    online = UI_FindFrame("OnlineBrowser");
+    T_NOT_NULL(online);
+    if (!online) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(online, "GameListLabel")->Text, "Internet play is not available.");
+    T_ASSERT(UI_FindChildFrame(online, "CreateButton")->disabled);
+
+    Cmd_ExecuteString("menu_multiplayer");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    lan = UI_FindFrame("LocalMultiplayerJoin");
+    T_ASSERT(lan && lan != online);
+    if (!lan) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(lan, "GameListLabel")->Text, UI_GetString("COLON_GAMES"));
+    T_ASSERT(!UI_FindChildFrame(lan, "CreateButton")->disabled);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static struct {
+    menuLanGame_t games[4];
+    uint32_t count;
+    uint32_t refreshes;
+    uint32_t drop_on_refresh;
+    bool drop_all_after;
+} test_lan_live;
+
+static void test_lan_live_refresh(void) {
+    test_lan_live.refreshes++;
+    if (test_lan_live.drop_on_refresh && test_lan_live.refreshes >= test_lan_live.drop_on_refresh && test_lan_live.count > 1) {
+        test_lan_live.games[0] = test_lan_live.games[1];
+        test_lan_live.count = 1;
+    }
+    if (test_lan_live.drop_all_after && test_lan_live.refreshes >= test_lan_live.drop_on_refresh + 1)
+        test_lan_live.count = 0;
+}
+static uint32_t test_lan_live_count(void) { return test_lan_live.count; }
+static bool test_lan_live_server(uint32_t index, menuLanGame_t *out) {
+    if (index >= test_lan_live.count) return false;
+    *out = test_lan_live.games[index];
+    return true;
+}
+
+/* An open LAN game list re-queries on a fixed interval, preserves the selected game by address when another game
+ * drops, and empties when the last host cancels without reopening the list (issue #307). */
+TEST(menu_fdf, lan_browser_refreshes_periodically_keeps_selection_and_drops_cancelled_game) {
+    menuImport_t saved = mi;
+    frameDef_t *creator;
+    frameDef_t *join;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.LAN_RefreshServers = test_lan_live_refresh;
+    mi.LAN_NumServers = test_lan_live_count;
+    mi.LAN_Server = test_lan_live_server;
+    mi.LAN_ConnectServer = test_lan_connect;
+    menu_test_connected = UINT32_MAX;
+    test_lan_live = (typeof(test_lan_live)){
+        .games = {
+            { .address = "192.0.2.10:27910", .hostname = "Alpha", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 2 },
+            { .address = "192.0.2.20:27910", .hostname = "Beta", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 4 },
+        },
+        .count = 2,
+    };
+
+    M_Init();
+    test_skip_menu_transitions = true;
+    Cmd_ExecuteString("menu_joinserver");
+    test_glue_tick(500);
+    uint32_t const initial = test_lan_live.refreshes;
+    T_ASSERT(initial >= 1u);
+    test_lan_live.drop_on_refresh = initial + 1;
+    Cmd_ExecuteString("menu_lan_select 1"); /* select Beta */
+    creator = UI_FindFrame("GameCreatorValue");
+    join = UI_FindFrame("JoinButton");
+    T_NOT_NULL(creator);
+    T_NOT_NULL(join);
+    if (creator) T_STREQ(creator->Text, "Beta");
+
+    /* Stay on the open LAN list: periodic refresh fires without reopening, Alpha drops, Beta stays selected. */
+    FOR_LOOP(i, 4) test_glue_tick(600);
+    T_ASSERT(test_lan_live.refreshes >= initial + 1u);
+    if (creator) T_STREQ(creator->Text, "Beta");
+    Cmd_ExecuteString("menu_lan_join");
+    T_EQ(menu_test_connected, 0u); /* Beta shifted to slot 0 and stayed selected */
+
+    /* Beta cancels too: the next automatic refresh drops it and disables Join without reopening the list. */
+    test_lan_live.drop_all_after = true;
+    FOR_LOOP(i, 4) test_glue_tick(600);
+    T_ASSERT(test_lan_live.refreshes >= initial + 2u);
+    T_EQ(test_lan_live.count, 0u);
+    if (join) T_ASSERT(join->ui_flags & UIFLAG_DISABLED);
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A LAN guest whose lobby closes under it (the host left, or can no longer be reached: the client runs
+ * menu_disconnected) is dropped to the game list, as the original drops a leaving host's guests, with a box that says
+ * so; it blocks the list until OK shows the list afresh. It used to land on the main menu. A host still gets the main
+ * menu's box. */
+TEST(menu_fdf, lan_guest_whose_lobby_closed_lands_on_the_game_list) {
+    menuImport_t saved = mi;
+    frameDef_t *modal, *dialog;
+    char result[256];
+
+    test_open_lan_lobby(true);
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_disconnected");
+    T_STREQ(captured_command, "disconnect\n"); /* already disconnected: the client ignores it */
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    T_ASSERT(test_frame_drawn("LocalMultiplayerJoin", "JoinButton"));
+    T_EQ(test_connect_target[0], '\0');
+    modal = UI_FindFrame("LanLobbyClosedModal");
+    dialog = UI_FindFrame("DialogWar3");
+    T_ASSERT(modal && !modal->hidden && dialog && !dialog->hidden && dialog->Parent == modal);
+    if (!modal || !dialog) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(dialog, "DialogText")->Text,
+            "The game creator has canceled the game, or the connection to it was lost.");
+    T_ASSERT(test_frame_drawn("DialogWar3", "DialogText"));
+    T_ASSERT(!UI_ClickFrame("CancelButton", 1, result, sizeof(result))); /* the box is modal */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("DialogButtonOK", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_multiplayer");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    T_ASSERT(modal->hidden);
+    T_ASSERT(UI_ClickFrame("CancelButton", 1, result, sizeof(result))); /* the list takes clicks again */
+    T_STREQ(captured_command, "menu_main");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+
+    test_open_lan_lobby(false);
+    Cmd_ExecuteString("menu_disconnected");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -5127,29 +6473,291 @@ TEST(menu_fdf, lan_create_list_remembers_folder_and_map) {
     mi = saved;
 }
 
-/* Native preview placement must fit the entire authored border above the compact metadata rows. */
+/* Native preview placement must fit the entire authored border above the compact metadata rows. The full pane
+ * follows retail 1.29.2's Custom Game capture (issue #42): authored preview, rows spanning both pane edges. */
 TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     menuImport_t saved = mi;
     test_glue_setup();
     T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
     frameDef_t *source = UI_FindFrame("MapInfoPane");
     T_NOT_NULL(source);
-    float heights[] = { 0.223125f, 0.36f };
+    float const authored = UI_FindChildFrame(source, "MinimapImage")->Width;
+    frameDef_t *root = UI_CloneFrameTree(source, NULL);
+    frameDef_t *preview = UI_FindChildFrame(root, "MinimapImage");
+    frameDef_t *border = UI_FindChildFrame(root, "MinimapImageBackdrop");
+    frameDef_t *label = UI_FindChildFrame(root, "SuggestedPlayersLabel");
+    frameDef_t *value = UI_FindChildFrame(root, "SuggestedPlayersValue");
+    frameDef_t *desc = UI_FindChildFrame(root, "MapDescValue");
+    frameDef_t *name = UI_FindChildFrame(root, "MapNameValue");
+    /* Game Setup lays the pane out at the lobby's compact height first, then at the custom-game height. */
+    UI_SetSize(root, 0.234375f, 0.223125f);
+    UI_LayoutMapInfoPane(root);
+    float bottom = -preview->Points.y[FPP_MIN].offset + (preview->Height + border->Height) * 0.5f;
+    T_ASSERT(bottom <= -label->Points.y[FPP_MIN].offset);
+    T_FEQ(preview->Width / preview->Height, 1.0f, 0.0001f);
+    float const compact = preview->Width;
+    UI_LayoutMapInfoPane(root);
+    T_FEQ(preview->Width, compact, 0.0001f);
+    T_ASSERT(compact < authored);
+    T_ASSERT(desc->hidden);
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_LayoutMapInfoPane(root);
+    T_FEQ(preview->Width, authored, 0.0001f);
+    /* Measured on retail's Custom Game capture from (2)BootyBay's war3map.mmp gold mines: 0.03125 drew it 3.5 px high. */
+    T_FEQ(-preview->Points.y[FPP_MIN].offset, 0.0327f, 0.0001f);
+    T_FEQ(-label->Points.y[FPP_MIN].offset, 0.174f, 0.0001f);
+    /* The description label is as tall as its font, as retail sizes a lone line, so the text starts 0.002 below it. */
+    T_FEQ(UI_FindChildFrame(root, "MapDescLabel")->Height, UI_FindChildFrame(root, "MapDescLabel")->Font.Size, 0.0001f);
+    /* Labels and values reach both pane edges; the description fills the pane below its label. */
+    T_ASSERT(label->Points.x[FPP_MIN].used && label->Points.x[FPP_MAX].used);
+    T_ASSERT(label->Points.x[FPP_MIN].relativeTo == root && label->Points.x[FPP_MAX].relativeTo == root);
+    T_FEQ(label->Points.x[FPP_MIN].offset + label->Points.x[FPP_MAX].offset, 0.0f, 0.0001f);
+    T_ASSERT(value->Points.x[FPP_MAX].used && value->Points.x[FPP_MAX].relativeTo == label);
+    T_ASSERT(!desc->hidden);
+    /* Menu text wraps at an explicit width only: an anchored right edge left the description one clipped line. */
+    T_FEQ(desc->Width, 0.234375f, 0.0001f);
+    T_ASSERT(desc->Points.x[FPP_MIN].relativeTo == root && desc->Points.y[FPP_MAX].relativeTo == root);
+    T_FEQ(desc->Points.x[FPP_MIN].offset, 0.0f, 0.0001f);
+    /* The name is centred on the pane, sized to its text, with the player icon hanging off its left. */
+    T_ASSERT(name->Points.x[FPP_MID].used && name->Points.x[FPP_MID].relativeTo == root);
+    T_FEQ(name->Width, 0.0f, 0.0001f);
+    T_ASSERT(UI_FindChildFrame(root, "MaxPlayersIcon")->Points.x[FPP_MAX].relativeTo == name);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static uint8_t *test_w3i_maps[2]; /* [1] carries a strong-signature footer of noise, until the test signs it */
+static int test_w3i_map_sizes[2];
+static int64_t test_w3i_map_time; /* Maps\Alpha.w3m's modification time, as the engine reports it */
+
+/* Two map archives, each with a minimal format-18 war3map.w3i (name, description, suggested players, a 96x96 playable
+ * area): [0] "Unsigned", and [1] "Sealed", which ends in a 260-byte strong-signature footer as every map Blizzard
+ * shipped does, here 'NGIS' and noise: a forged signature. */
+static void test_build_w3i_maps(void) {
+    static char const *const names[] = { "Unsigned", "Sealed" };
+    cstring_t const path = Test_TempPath("w3i-map.w3m");
+
     FOR_LOOP(i, 2) {
-        frameDef_t *root = UI_CloneFrameTree(source, NULL);
-        UI_SetSize(root, 0.271875f, heights[i]);
-        UI_LayoutMapInfoPane(root);
-        frameDef_t *preview = UI_FindChildFrame(root, "MinimapImage");
-        frameDef_t *border = UI_FindChildFrame(root, "MinimapImageBackdrop");
-        frameDef_t *label = UI_FindChildFrame(root, "SuggestedPlayersLabel");
-        float bottom = -preview->Points.y[FPP_MIN].offset + (preview->Height + border->Height) * 0.5f;
-        T_ASSERT(bottom <= -label->Points.y[FPP_MIN].offset);
-        T_FEQ(preview->Width / preview->Height, 1.0f, 0.0001f);
-        float width = preview->Width;
-        UI_LayoutMapInfoPane(root);
-        T_FEQ(preview->Width, width, 0.0001f);
-        if (i == 1) T_FEQ(preview->Width, UI_FindChildFrame(source, "MinimapImage")->Width, 0.0001f);
+        uint8_t w3i[256] = { 18 }, *p = w3i + 12;
+        handle_t archive = NULL;
+        FILE *file;
+        long size;
+        p += sprintf((char *)p, "%s", names[i]) + 2; /* the name, then an empty author */
+        p += sprintf((char *)p, "%s", "Pirates once anchored here.") + 1;
+        p += sprintf((char *)p, "%s", "1v1") + 1 + sizeof(mapCameraBounds_t);
+        memcpy(p, &(size2_t){ 96, 96 }, sizeof(size2_t));
+        p[sizeof(size2_t) + 4] = 'L';
+        T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", w3i, sizeof(w3i)));
+        T_ASSERT(SFileCloseArchive(archive));
+        file = fopen(path, "rb");
+        T_NOT_NULL(file);
+        T_EQ(fseek(file, 0, SEEK_END), 0);
+        size = ftell(file);
+        rewind(file);
+        free(test_w3i_maps[i]);
+        test_w3i_maps[i] = calloc(1, (size_t)size + 260);
+        T_EQ(fread(test_w3i_maps[i], 1, (size_t)size, file), (size_t)size);
+        fclose(file);
+        test_w3i_map_sizes[i] = (int)size + (i ? 260 : 0);
+        if (i)
+            memcpy(test_w3i_maps[i] + size, "NGIS", 4), memset(test_w3i_maps[i] + size + 4, 0x5a, 256);
     }
+}
+
+static bool test_w3i_map_file_time(cstring_t name, int64_t *mtime) {
+    *mtime = test_w3i_map_time;
+    return !strcmp(name, "Maps\\Alpha.w3m");
+}
+
+/* Maps\Alpha.w3m is the signed copy and Maps\Zeta.w3m the unsigned one; everything else comes from tests.mpq. */
+static int test_w3i_map_read(cstring_t name, void **buf) {
+    int const i = !strcmp(name, "Maps\\Alpha.w3m") ? 1 : !strcmp(name, "Maps\\Zeta.w3m") ? 0 : -1;
+    if (i < 0)
+        return test_fs_read_file(name, buf);
+    *buf = malloc((size_t)test_w3i_map_sizes[i]);
+    memcpy(*buf, test_w3i_maps[i], (size_t)test_w3i_map_sizes[i]);
+    return test_w3i_map_sizes[i];
+}
+
+/* Retail 1.29.2 shows the Blizzard seal (Icon-Map-Blizzard.blp, the logo on a scroll) right of the name of a map whose
+ * strong signature verifies against Blizzard's War3 map key, and centres the player icon, name and seal as one group;
+ * a map without one, or with a forged one ('NGIS' and noise), shows no seal and the icon and name are centred alone.
+ * A test key stands in for Blizzard's. The answer is kept while the file's size and modification time stand: the
+ * pane does not hash a map on every selection. Driven through the Custom Game screen. */
+TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
+    menuImport_t saved = mi;
+    frameDef_t *pane, *auth, *name, *icon;
+
+    test_glue_setup();
+    UI_ClearWorldEditStrings();
+    test_build_w3i_maps();
+    Mpq_TestSetStrongKey(mpq_test_key_n, mpq_test_key_d);
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.FS_ReadFile = test_w3i_map_read;
+    mi.FS_FileTime = test_w3i_map_file_time;
+    mi.Cvar_Set = test_cvar_set;
+    test_w3i_map_time = 1;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    pane = UI_FindChildFrame(UI_FindFrame("MapInfoPaneContainer"), "MapInfoPane");
+    T_NOT_NULL(pane);
+    auth = UI_FindChildFrame(pane, "AuthIcon"), name = UI_FindChildFrame(pane, "MapNameValue");
+    icon = UI_FindChildFrame(pane, "MaxPlayersIcon");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
+    T_STREQ(name->Text, "Sealed");
+    T_ASSERT(auth->hidden); /* the forged footer */
+    T_ASSERT(Mpq_TestSignStrong(test_w3i_maps[1], (uint32_t)test_w3i_map_sizes[1], "Maps\\Alpha.w3m"));
+    test_w3i_map_time = 2;
+    Cmd_ExecuteString("menu_lan_select 2");
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
+    /* 96 x 96 = 9216 cells: the second [MapSizes] band of tests.mpq's WorldEditData.txt (up to 12800). */
+    T_STREQ(UI_FindChildFrame(pane, "MapSizeValue")->Text, "Extra Small");
+    T_ASSERT(!auth->hidden);
+    T_STREQ(UI_TextureName(auth->Backdrop.Background), "UI\\Widgets\\Glues\\Icon-Map-Blizzard.blp");
+    T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width - auth->Width) * 0.5f, 0.0001f);
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Zeta.w3m");
+    T_ASSERT(auth->hidden);
+    T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width + 0.0025f) * 0.5f, 0.0001f);
+    /* Forged again behind the same size and time, the kept answer stands; a new time verifies the map anew. */
+    memset(test_w3i_maps[1] + test_w3i_map_sizes[1] - 256, 0x5a, 256);
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_ASSERT(!auth->hidden);
+    test_w3i_map_time = 3;
+    Cmd_ExecuteString("menu_lan_select 2");
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_ASSERT(auth->hidden);
+    /* A folder row shows no map, so no seal either. */
+    Cmd_ExecuteString("menu_lan_select 0");
+    T_ASSERT(auth->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    FOR_LOOP(i, 2) free(test_w3i_maps[i]), test_w3i_maps[i] = NULL;
+    Mpq_TestSetStrongKey(NULL, NULL);
+    mi = saved;
+}
+
+/* One map archive served as "Maps\Pictures.w3x": a format-18 war3map.w3i with `flags`, a 4-byte war3mapPreview.tga
+ * unless `preview` is -1 (0 makes it empty), and the same for war3mapMap.blp with `minimap`. */
+static void *test_picture_map;
+static int test_picture_map_size;
+static void test_build_picture_map(uint32_t flags, int preview, int minimap) {
+    uint8_t w3i[128] = { 18 }, *p = w3i + 12;
+    cstring_t const path = Test_TempPath("pictures.w3x");
+    handle_t archive = NULL;
+    FILE *file;
+    p += sprintf((char *)p, "%s", "Pictures") + 2;
+    p += 2 + sizeof(mapCameraBounds_t);
+    memcpy(p + sizeof(size2_t), &flags, sizeof(flags));
+    T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+    T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", w3i, sizeof(w3i)));
+    if (preview >= 0) T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapPreview.tga", "TGA!", (uint32_t)preview));
+    if (minimap >= 0) T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapMap.blp", "BLP1", (uint32_t)minimap));
+    T_ASSERT(SFileCloseArchive(archive));
+    file = fopen(path, "rb");
+    T_NOT_NULL(file);
+    fseek(file, 0, SEEK_END);
+    test_picture_map_size = (int)ftell(file);
+    rewind(file);
+    free(test_picture_map);
+    test_picture_map = malloc((size_t)test_picture_map_size);
+    T_EQ(fread(test_picture_map, 1, (size_t)test_picture_map_size, file), (size_t)test_picture_map_size);
+    fclose(file);
+}
+static int test_picture_map_read(cstring_t name, void **buf) {
+    if (strcmp(name, "Maps\\Pictures.w3x")) return test_fs_read_file(name, buf);
+    *buf = malloc((size_t)test_picture_map_size);
+    memcpy(*buf, test_picture_map, (size_t)test_picture_map_size);
+    return test_picture_map_size;
+}
+
+/* Every map-info screen (Custom Game, LAN, map browser) shows the picture UI_FindMapPreviewTexture names. Uther Party
+ * ships a zero-byte war3mapMap.blp: an empty member is no picture, so the next one is taken, and a map whose only
+ * picture is empty has none. A W3I that hides the minimap in preview screens has none either; the map browser used to
+ * show it, as only the Custom Game and LAN screens checked the flag. */
+TEST(menu_fdf, map_preview_skips_empty_pictures_and_honours_the_hide_flag) {
+    static const struct { uint32_t flags; int preview, minimap; cstring_t expect; } cases[] = {
+        { 0, 4, 0, "Maps\\Pictures.w3x\\war3mapPreview.tga" },     /* Uther Party: custom preview, empty minimap */
+        { 0, 0, 4, "Maps\\Pictures.w3x\\war3mapMap.blp" },         /* an empty custom preview gives way */
+        { 0, -1, 4, "Maps\\Pictures.w3x\\war3mapMap.blp" },
+        { 0, -1, 0, "" },                                          /* nothing but an empty minimap */
+        { hide_minimap_in_preview_screens, 4, 4, "" },
+    };
+    menuImport_t saved = mi;
+    PATHSTR preview;
+    test_glue_setup();
+    mi.FS_ReadFile = test_picture_map_read;
+    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
+        test_build_picture_map(cases[i].flags, cases[i].preview, cases[i].minimap);
+        T_EQ(UI_FindMapPreviewTexture("Maps\\Pictures.w3x", preview, sizeof(preview)), cases[i].expect[0] != '\0');
+        T_STREQ(preview, cases[i].expect);
+    }
+    free(test_picture_map); test_picture_map = NULL;
+    mi = saved;
+}
+
+/* Retail steps wrapped FDF text one font height per line (the German description's 0.010 font, 24 px apart at 1440);
+ * the renderer's own line box is the TrueType ascent + descent, 1.215 font heights for FRIZQT__. */
+TEST(menu_fdf, wrapped_text_steps_one_font_height_per_line) {
+    menuImport_t saved = mi;
+    test_glue_setup();
+    T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
+    frameDef_t *root = UI_CloneFrameTree(UI_FindFrame("MapInfoPane"), NULL);
+    frameDef_t *desc = UI_FindChildFrame(root, "MapDescValue");
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_SetPoint(root, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.1f, -0.05f);
+    UI_LayoutMapInfoPane(root);
+    UI_SetText(desc, "%s", "Pirates once anchored their ships in these quiet bays.");
+    T_ASSERT(desc->Font.Size > 0.0f);
+    fake_text_size = MAKE(vec2_t, 0.050f, desc->Font.Size * 1.215f);
+    captured_line_height_text = desc->Text, captured_line_height = 0.0f;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_FEQ(captured_line_height * fake_text_size.y, desc->Font.Size, 0.00001f);
+    captured_line_height_text = NULL;
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* Retail 1.29.2 previews draw war3map.mmp's gold mines, neutral buildings and start locations on the generated
+ * war3mapMap, so that image goes through the renderer's static minimap; a custom or site picture stays a texture. */
+TEST(menu_fdf, map_preview_draws_generated_minimap_with_its_icons) {
+    menuImport_t saved = mi;
+    test_glue_setup();
+    mi.GetRenderer = test_get_renderer;
+    T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
+    frameDef_t *root = UI_CloneFrameTree(UI_FindFrame("MapInfoPane"), NULL);
+    frameDef_t *image = UI_FindChildFrame(root, "MinimapImage");
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_SetPoint(root, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.1f, -0.05f);
+    UI_LayoutMapInfoPane(root);
+
+    UI_ShowMapPreview(image, "Maps\\FrozenThrone\\(2)Bootybay.w3m\\war3mapMap.blp");
+    T_ASSERT(!image->hidden);
+    T_ASSERT(image->ui_flags & UIFLAG_MINIMAP_PREVIEW);
+    T_EQ(image->Texture.Image, 0);
+    captured_minimap[0] = 0;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_STREQ(captured_minimap, "Maps\\FrozenThrone\\(2)Bootybay.w3m");
+    T_FEQ(captured_minimap_rect.w, 0.13125f, 0.0001f);
+
+    /* A custom preview replaces the minimap and draws as authored, without the flag of the previous map. */
+    UI_ShowMapPreview(image, "Maps\\Custom.w3x\\war3mapPreview.tga");
+    T_ASSERT(!(image->ui_flags & UIFLAG_MINIMAP_PREVIEW));
+    T_ASSERT(image->Texture.Image != 0);
+    captured_minimap[0] = 0;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_STREQ(captured_minimap, "");
+
+    /* No preview, or a map whose W3I hides it: the frame is hidden and neither path draws. */
+    UI_ShowMapPreview(image, "");
+    T_ASSERT(image->hidden);
+    T_ASSERT(!(image->ui_flags & UIFLAG_MINIMAP_PREVIEW));
+    T_EQ(image->Texture.Image, 0);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -5190,6 +6798,11 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         .slots = { { .visible = true, .type = LOBBY_SLOT_HUMAN }, { .visible = true, .type = LOBBY_SLOT_COMPUTER } },
     };
     GameSetup_UpdateLobbySetup(&state);
+    /* The LAN lobby has none of Skirmish.fdf's panels: the advanced-options command leaves its map info alone. */
+    Cmd_ExecuteString("menu_game_setup_advanced 1");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "MapInfoPanel")->hidden);
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "AdvancedOptionsPanel")->hidden);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
     char const *commands[] = {
         "menu_game_setup_slot_type 0 1", "menu_game_setup_slot_race 0 1",
         "menu_game_setup_slot_team_next 0", "menu_game_setup_slot_color_next 0",
@@ -5200,7 +6813,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         unsigned slot, visible, player, type, race, team, color;
         T_EQ(sscanf(captured_command, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, &type, &race, &team, &color), 7);
         T_EQ(slot, 0);
-        if (i == 0) T_EQ(type, 1);
+        if (i == 0) T_EQ(type, LOBBY_SLOT_CLOSED); /* name popup row 1: Open, Closed, Computer (Easy) ... */
         if (i == 1) T_EQ(race, 1);
         if (i == 2) T_EQ(team, 1);
         if (i == 3) T_EQ(color, 1);
@@ -5232,22 +6845,22 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     test_glue_tick(0);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     Cmd_ExecuteString("menu_game_setup_map \"Maps\\Transport.w3m\"");
     test_glue_tick(0);
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     chat_api.LobbyChat("Delayed multiplayer chat in solo setup", false);
     T_ASSERT(strstr(chat->Text, "Delayed multiplayer chat in solo setup") == NULL);
     /* Select real popup rows: a visible title change alone must not conceal a rejected command. */
-    struct { cstring_t popup, menu; uint32_t value; } const picks[] = {
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_COMPUTER },
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_CLOSED },
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_OPEN },
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_COMPUTER },
-        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceOrc },
-        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceNone },
-        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceHuman },
+    struct { cstring_t popup, menu; uint32_t value, expect; } const picks[] = {
+        { "NameMenu", "NamePopupMenuMenu", 3, LOBBY_SLOT_COMPUTER },
+        { "NameMenu", "NamePopupMenuMenu", 1, LOBBY_SLOT_CLOSED },
+        { "NameMenu", "NamePopupMenuMenu", 0, LOBBY_SLOT_OPEN },
+        { "NameMenu", "NamePopupMenuMenu", 3, LOBBY_SLOT_COMPUTER },
+        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceOrc, kPlayerRaceOrc },
+        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceNone, kPlayerRaceNone },
+        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceHuman, kPlayerRaceHuman },
     };
     FOR_LOOP(edition, 2) {
         test_fs_expansion = edition;
@@ -5280,8 +6893,8 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
             T_EQ(sscanf(slot_line, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, &type, &race, &team, &color), 7);
             T_EQ(slot, 1);
             T_EQ(player, 1);
-            if (i < 4) T_EQ(type, picks[i].value);
-            else { T_EQ(type, LOBBY_SLOT_COMPUTER); T_EQ(race, picks[i].value); }
+            if (i < 4) T_EQ(type, picks[i].expect);
+            else { T_EQ(type, LOBBY_SLOT_COMPUTER); T_EQ(race, picks[i].expect); }
         }
         captured_command[0] = 0;
         T_ASSERT(GameSetup_StartGame());
@@ -5466,4 +7079,275 @@ TEST(menu_fdf, click_command_is_enabled_only_by_the_exact_environment_value) {
     T_ASSERT(!UI_ClickEnabledByEnvironment("0"));
     T_ASSERT(!UI_ClickEnabledByEnvironment("true"));
     T_ASSERT(!UI_ClickEnabledByEnvironment("11"));
+}
+
+static bool test_menu_extra_map_present;
+static int test_menu_map_list_dynamic(cstring_t path, cstring_t ext, string_t out, int size) {
+    int used = 0, count = 0;
+    cstring_t const maps[] = {
+        "Maps\\Alpha.w3m",
+        "Maps\\Zeta.w3m",
+        "Maps\\Download\\Inner.w3m",
+        "Maps\\Download\\Pasted.w3m",
+    };
+    uint32_t const n = test_menu_extra_map_present ? 4 : 3;
+    (void)path;
+    if (strcmp(ext, ".w3m")) return 0;
+    FOR_LOOP(i, n) {
+        int len = (int)strlen(maps[i]) + 1;
+        if (used + len >= size) break;
+        memcpy(out + used, maps[i], (size_t)len);
+        used += len, count++;
+    }
+    if (used < size) out[used] = '\0';
+    return count;
+}
+
+TEST(menu_fdf, maps_folder_shortcut_refresh_and_import_work_across_map_screens) {
+    menuImport_t saved = mi;
+    frameDef_t *btn;
+
+    test_glue_setup();
+    test_menu_extra_map_present = false;
+    mi.Cvar_Register = test_cvar_register;
+    mi.FS_RegisterArchiveMapSource = test_capture_map_archive_source;
+    mi.FS_GetFileList = test_menu_map_list_dynamic;
+    mi.Cvar_Set = test_cvar_set;
+    mi.LAN_RefreshServers = test_lan_refresh;
+    M_Init();
+
+    /* Single-player Custom Game: Maps Folder button exists and tracks the active subfolder. */
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    btn = UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapsFolderButton");
+    T_NOT_NULL(btn);
+    if (btn) {
+        T_ASSERT(!btn->hidden);
+        T_STREQ(btn->OnClick, "menu_open_maps_folder");
+    }
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_open_maps_folder");
+    T_STREQ(captured_command, "open_maps_folder\n");
+
+    /* Select Zeta, paste a new map on disk, and refresh: Zeta stays selected and new maps appear. */
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Zeta.w3m");
+    Cmd_ExecuteString("menu_lan_select 0");
+    Cmd_ExecuteString("menu_lan_open");
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_open_maps_folder");
+    T_STREQ(captured_command, "open_maps_folder \"Download\"\n");
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    test_menu_extra_map_present = true;
+    Cmd_ExecuteString("menu_maps_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    T_EQ(LAN_MapListState()->count, 3u); /* [..], Inner, Pasted */
+
+    /* Drag-and-drop import jumps to and selects the imported map immediately. */
+    Cmd_ExecuteString("menu_map_imported \"Maps\\Download\\Pasted.w3m\"");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Pasted.w3m");
+
+    /* LAN Create Game also exposes the Maps Folder button. */
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    btn = UI_FindChildFrame(UI_FindFrame("GameSettingsPanel"), "MapsFolderButton");
+    T_NOT_NULL(btn);
+    if (btn) T_STREQ(btn->OnClick, "menu_open_maps_folder");
+
+    /* LAN Browser: menu_maps_refresh must not trigger a LAN server broadcast refresh. */
+    Cmd_ExecuteString("menu_joinserver");
+    test_glue_tick(1000);
+    menu_test_refreshes = 0;
+    Cmd_ExecuteString("menu_maps_refresh");
+    T_EQ(menu_test_refreshes, 0);
+
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The Internet game list (screens/online_browser.c) through its real commands: the service's rooms from fake
+ * mi.Online_* imports, the open-slot and map filters, a column click, the search box, the refresh timer and Join. */
+static menuLanGame_t const test_online_rooms[] = {
+    { .address = "eos:a", .hostname = "Twisted Meadows", .mapname = "Maps\\Melee\\TwinRivers.w3m", .host = "Grubby",
+      .players = 4, .slots = 4, .map = MENU_GAME_MAP_SAME },
+    { .address = "eos:b", .hostname = "DotA Allstars", .mapname = "Maps\\Download\\DotA.w3x", .host = "moon",
+      .players = 3, .slots = 10, .map = MENU_GAME_MAP_MISSING },
+    { .address = "eos:c", .hostname = "Footmen Frenzy", .mapname = "Maps\\Melee\\TwinRivers.w3m", .host = "Ashley",
+      .players = 1, .slots = 8, .map = MENU_GAME_MAP_SAME },
+};
+static uint32_t test_online_refreshes, test_online_joined;
+static bool test_online_full;
+static bool test_online_true(void) { return true; }
+static void test_online_void(void) {}
+static cstring_t test_online_status(void) { return "3 Internet games found."; }
+static void test_online_refresh(bool full, bool rescan) { (void)rescan; test_online_refreshes++, test_online_full = full; }
+static uint32_t test_online_count(void) { return sizeof(test_online_rooms) / sizeof(test_online_rooms[0]); }
+static void test_online_join(uint32_t index) { test_online_joined = index; }
+static bool test_online_game(uint32_t index, menuLanGame_t *out) {
+    if (index >= test_online_count()) return false;
+    *out = test_online_rooms[index];
+    return true;
+}
+
+/* Row 0 joined: which of the service's rooms it is (its index), UINT32_MAX for an empty list. */
+static uint32_t test_online_first_row(void) {
+    test_online_joined = UINT32_MAX;
+    Cmd_ExecuteString("menu_online_select 0");
+    Cmd_ExecuteString("menu_online_join");
+    return test_online_joined;
+}
+
+TEST(menu_fdf, internet_list_filters_sorts_searches_and_joins_by_service_index) {
+    menuImport_t saved = mi;
+    frameDef_t *root, *search;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Online_Begin = test_online_true, mi.Online_Ready = test_online_true, mi.Online_Leave = test_online_void;
+    mi.Online_Status = test_online_status, mi.Online_Refresh = test_online_refresh, mi.Online_Join = test_online_join;
+    mi.Online_NumGames = test_online_count, mi.Online_Game = test_online_game;
+    test_online_refreshes = 0;
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &onlineBrowserScreen);
+    T_ASSERT(test_online_refreshes >= 1); /* signed in: the first search, for open rooms */
+    T_ASSERT(!test_online_full);
+    test_online_refreshes = 0;
+    T_EQ(test_online_first_row(), 1u); /* most players first; the full room is hidden */
+    Cmd_ExecuteString("menu_online_sort 1"); /* Game, A to Z */
+    T_EQ(test_online_first_row(), 1u);
+    Cmd_ExecuteString("menu_online_sort 1"); /* again: Z to A */
+    T_EQ(test_online_first_row(), 2u);
+    Cmd_ExecuteString("menu_online_slots 1"); /* All Games: a new search that lists full rooms */
+    T_EQ(test_online_refreshes, 1u);
+    T_ASSERT(test_online_full);
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 0u); /* Twisted Meadows, now listed */
+    Cmd_ExecuteString("menu_online_maps 1"); /* Maps I Have */
+    Cmd_ExecuteString("menu_online_sort 2"); /* Host, A to Z: Ashley before Grubby, moon's game hidden */
+    T_EQ(test_online_first_row(), 2u);
+    root = UI_FindFrame("OnlineBrowser");
+    search = root ? UI_FindChildFrame(root, "PlayerNameEditBox") : NULL;
+    T_NOT_NULL(search);
+    if (search) UI_SetEditValue(search, "TWISTED");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 0u);
+    if (search) UI_SetEditValue(search, "nothing like it");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), UINT32_MAX);
+    test_online_refreshes = 0;
+    test_glue_tick(15000); /* the list searches again by itself */
+    T_EQ(test_online_refreshes, 1u);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The map browser (screens/map_browser.c) clones LocalMultiplayerJoin once, but the menu clears every frame when a game
+ * starts (CL_SuspendMenu: M_Shutdown, UI_ClearTemplates): back from the game (M_Init), the browser must be made again,
+ * its list bound and its popups keeping the order and player count chosen before. It kept the cleared frames. */
+TEST(menu_fdf, map_browser_is_made_again_after_a_game_cleared_the_frames) {
+    menuImport_t saved = mi;
+    frameDef_t *list;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    FOR_LOOP(visit, 2) {
+        M_Init();
+        test_skip_menu_transitions = true;
+        Cmd_ExecuteString("menu_map_browser");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &mapBrowserScreen);
+        list = UI_FindChildFrame(UI_FindFrame("MapBrowser"), "MapListBox");
+        T_NOT_NULL(list);
+        T_ASSERT(list && list->MapListControl.State);
+        T_ASSERT(test_frame_drawn("MapBrowser", "LoadButton"));
+        T_NOT_NULL(UI_FindFrame("MapBrowserSortMenu"));
+        if (!visit) Cmd_ExecuteString("menu_mapsite_sort 1"), Cmd_ExecuteString("menu_mapsite_players 2");
+        Cmd_ExecuteString("menu_mapsite_search");
+        T_STREQ(captured_command, "mapsite_search -sort downloads -players 4 \n");
+        M_Shutdown(); /* a game starts */
+    }
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* Clicking a popup whose OnClick holds "%u" (Online Maps Sort/Players, Options video/sound cvars, campaign
+ * difficulty) substitutes the chosen item's value instead of appending the index behind literal "%u" (issue #317). */
+static void test_pick_popup_on_root(cstring_t root_name, cstring_t popup_name, cstring_t menu_name, uint32_t item,
+                                    char *queued, size_t queued_size) {
+    frameDef_t *root = UI_FindFrame(root_name);
+    frameDef_t *popup = root ? UI_FindChildFrame(root, popup_name) : NULL;
+    frameDef_t *menu = popup ? UI_FindChildFrame(popup, menu_name) : NULL;
+
+    T_NOT_NULL(menu);
+    if (!menu) return;
+    T_ASSERT(item < menu->Menu.ItemCount);
+    UI_TogglePopup(popup);
+    popup_row_text = menu->Menu.Items[item].text;
+    popup_row_rect = (rect_t){0};
+    UI_DrawFrame(root);
+    T_ASSERT(popup_row_rect.h > 0);
+    captured_command[0] = 0;
+    UI_PopupSelectItem(popup_row_rect.x + popup_row_rect.w / 2, popup_row_rect.y + popup_row_rect.h / 2);
+    popup_row_text = NULL;
+    snprintf(queued, queued_size, "%s", captured_command);
+    Cbuf_AddText(queued);
+    Cbuf_AddText("\n");
+    captured_command[0] = 0;
+    Cbuf_Execute();
+}
+
+TEST(menu_fdf, map_browser_filter_popups_apply_sort_and_players) {
+    menuImport_t saved = mi;
+    char queued[160];
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    M_Init();
+    test_skip_menu_transitions = true;
+    /* Open from Create Local Game (LAN create), matching the reported local-mode path. */
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(667);
+    Cmd_ExecuteString("menu_map_browser");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &mapBrowserScreen);
+    Cmd_ExecuteString("menu_mapsite_sort 0");
+    Cmd_ExecuteString("menu_mapsite_players 0");
+
+    test_pick_popup_on_root("MapBrowser", "MapBrowserSortMenu", "MapBrowserSortPopupMenuMenu", 1, queued, sizeof(queued));
+    T_STREQ(queued, "menu_mapsite_sort 1");
+    T_STREQ(captured_command, "mapsite_search -sort downloads -players 0 \n");
+
+    test_pick_popup_on_root("MapBrowser", "MapBrowserPlayersMenu", "MapBrowserPlayersPopupMenuMenu", 2, queued, sizeof(queued));
+    T_STREQ(queued, "menu_mapsite_players 2");
+    T_STREQ(captured_command, "mapsite_search -sort downloads -players 4 \n");
+    Cmd_ExecuteString("menu_mapsite_sort 0");
+    Cmd_ExecuteString("menu_mapsite_players 0");
+
+    /* Options popups with non-sequential item values (com_maxfps: row 3 = 120) must substitute item.value, not row index. */
+    Cmd_ExecuteString("menu_video");
+    test_glue_tick(667);
+    test_pick_popup_on_root("OptionsMenu", "ModelDetailMenu", "ModelDetailPopupMenuMenu", 3, queued, sizeof(queued));
+    T_STREQ(queued, "seta com_maxfps 120");
+
+    /* OnlineBrowser filter popups also embed "%u" and must substitute the chosen index. */
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_pick_popup_on_root("OnlineBrowser", "OnlineBrowserMapsMenu", "OnlineBrowserMapsPopupMenuMenu", 1, queued, sizeof(queued));
+    T_STREQ(queued, "menu_online_maps 1");
+
+    M_Shutdown();
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
 }

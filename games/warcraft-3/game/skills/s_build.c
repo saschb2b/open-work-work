@@ -299,7 +299,7 @@ static void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
     cstring_t model_filename = ui->modelFile;
     if (!model_filename)
         return;
-    G_NormalizeModelFilename(model_filename, buffer, sizeof(buffer));
+    W3_ModelFile(model_filename, buffer, sizeof(buffer));
     memset(ent, 0, sizeof(entityState_t));
     ent->class_id = unit_id;
     ent->model = G_RegisterModel(buffer);
@@ -492,9 +492,13 @@ void build_build(edict_t *ent) {
      * keep the worker-inside Naga lifecycle without requiring race=naga. */
     if (build_actor_has_base_ability(ent, BZ_NAGA_BUILD)) {
         construction_started = G_StartNagaConstruction(ent, building);
-    } else if (race == RACE_HUMAN && G_UnitHasHumanRepair(ent)) {
-        /* Repair is shared by worker data, but only Human construction uses the
-         * external Repair clock; Orc Peons must enter the hidden worker-owned path. */
+    } else if (race == RACE_HUMAN) {
+        /* The race, not the build ability, picks the style: an Orc Peon with
+         * AHbu still enters its site. A Human foundation rises only under
+         * Repair; repair_build_primary() leaves a builder without it idle and
+         * the site at its start life, as Warcraft III 1.29.2 does with uabi
+         * "AHbu" alone. This branch used to require Repair, so such a builder
+         * fell through to the legacy path below and built anyway. */
         construction_started = G_StartHumanConstruction(ent, building);
     } else {
         switch (race) {
@@ -679,34 +683,50 @@ void build_menu_selectlocation(edict_t *ent, uint32_t building_id) {
     ent->client->menu.build_project = building_id;
 }
 
-void ui_builds(gameClient_t *client) {
-    edict_t *ent = G_GetMainSelectedUnit(client);
-    gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
-    cstring_t builds = ent ? G_UnitProfile(ent->class_id)->builds : NULL;
-    if (!G_UnitCanSpendResources(client, ent) || !owner ||
-        owner->ps.number != ent->s.player || !builds)
-        return;
-    UI_SetGamepadBuildMenu(true);
-    PARSE_LIST(builds, build, parse_segment) {
+/* A builder's build menu: a button for each structure in its Builds list that is not absent or hidden, a disabled one
+ * carrying its reason. Buttons that share a cell are spread as the card spreads trained units, and Cancel's cell,
+ * which the menu adds after them, is never given away. */
+uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons) {
+    gameCommandButton_t cancel;
+    uint32_t taken = 0;
+    uint8_t count = 0;
+
+    PARSE_LIST(G_UnitProfile(ent->class_id)->builds, build, parse_segment) {
         uint32_t building_id = 0;
-        gameCommandButton_t button;
         buildCommandState_t state;
         char reason[128];
         size_t used;
 
-        if (strlen(build) != 4) continue;
+        if (strlen(build) != 4 || count >= max_buttons) continue;
         memcpy(&building_id, build, sizeof(building_id));
         state = G_GetBuildCommandState(owner, ent, building_id, reason, sizeof(reason));
         if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
-        if (!G_BuildCommandButton(ent, build, false, 0, &button)) continue;
+        if (!G_BuildCommandButton(ent, build, false, 0, &buttons[count])) continue;
         if (state == BUILD_COMMAND_DISABLED) {
-            button.disabled = 1;
-            used = strlen(button.ubertip);
-            snprintf(button.ubertip + used, sizeof(button.ubertip) - used,
+            buttons[count].disabled = 1;
+            used = strlen(buttons[count].ubertip);
+            snprintf(buttons[count].ubertip + used, sizeof(buttons[count].ubertip) - used,
                      "%s|cffffcc00%s|r", used ? "|n" : "", reason);
         }
-        UI_WriteCommandButtonFrame(&button);
+        count++;
     }
+    if (G_BuildCommandButton(ent, STR_CmdCancel, false, 0, &cancel)) taken = G_CommandButtonCellBit(&cancel);
+    G_ResolveCommandButtonCollisions(buttons, count, taken);
+    return count;
+}
+
+void ui_builds(gameClient_t *client) {
+    edict_t *ent = G_GetMainSelectedUnit(client);
+    gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
+    gameCommandButton_t buttons[COMMAND_CARD_CELLS];
+    uint8_t count;
+
+    if (!G_UnitCanSpendResources(client, ent) || !owner ||
+        owner->ps.number != ent->s.player || !G_UnitProfile(ent->class_id)->builds)
+        return;
+    count = G_BuildMenuButtons(owner, ent, buttons, COMMAND_CARD_CELLS);
+    UI_SetGamepadBuildMenu(true);
+    FOR_LOOP(i, count) UI_WriteCommandButtonFrame(&buttons[i]);
     UI_SetGamepadBuildMenu(false);
     UI_AddCommandButton(STR_CmdCancel);
     UI_WriteTooltipFrame();

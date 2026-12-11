@@ -6,7 +6,8 @@
 #define MAX_WINDOW_SCROLL_VALUES 32 // entries; bounds retained scroll state; used per transient window
 #define MAX_WINDOW_EDIT_VALUES 8 // entries; bounds retained edit state; used per transient window
 #define MAX_WINDOW_LIST_VALUES 16 // entries; bounds retained list state; used per transient window
-#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Video page has four
+#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Video and Graphics pages have nine
+#define MAX_WINDOW_CVAR_STOPS 8 // authored values per cvar control; the Esc FPS Limit popup has eight rows
 
 typedef struct {
     uint32_t frame;
@@ -97,25 +98,68 @@ static bool CL_WindowDebugEnabled(void) {
 
 /* How a control edits its cvar, chosen by its action prefix (common/shared.h). */
 typedef enum { WINDOW_CVAR_CHECKBOX, WINDOW_CVAR_SLIDER, WINDOW_CVAR_POPUP } windowCvarKind_t;
-typedef struct { cstring_t name; windowCvarKind_t kind; } windowCvar_t;
+/* A decoded binding. stops map a control position to the cvar's value: (row, value) for a popup, (0..1 travel, value)
+ * for a slider, piecewise-linear between them. With none the position is the value (row n is n, the slider 0..1). */
+typedef struct {
+    char name[64];
+    windowCvarKind_t kind;
+    uint32_t count;
+    vec2_t stops[MAX_WINDOW_CVAR_STOPS];
+} windowCvar_t;
 static struct { cstring_t prefix; windowCvarKind_t kind; } const window_cvar_prefixes[] = {
     { UI_WINDOW_CVAR_CHECKBOX_PREFIX, WINDOW_CVAR_CHECKBOX },
     { UI_WINDOW_CVAR_SLIDER_PREFIX, WINDOW_CVAR_SLIDER },
     { UI_WINDOW_CVAR_POPUP_PREFIX, WINDOW_CVAR_POPUP },
 };
 
-/* Decode "<prefix><cvar>" from a control's action. The client knows no preference names, but it only binds
- * cvars that their owning subsystem registered with CVAR_UI: a server cannot edit or create any other cvar. */
+/* Decode "<prefix><cvar>[ <stop>...]" from a control's action; a stop is "<value>" (the next row's) or
+ * "<position>:<value>". The client knows no preference names, but it only binds cvars that their owning subsystem
+ * registered with CVAR_UI: a server cannot edit or create any other cvar. */
 static bool CL_WindowCvarBinding(uiFrame_t const *frame, windowCvar_t *out) {
     cstring_t const action = frame ? frame->onclick : NULL;
     uint32_t i = 0, count = sizeof(window_cvar_prefixes) / sizeof(*window_cvar_prefixes);
+    cstring_t rest;
+    size_t len;
+    int used;
 
     if (!action || !out) return false;
     while (i < count && strncmp(action, window_cvar_prefixes[i].prefix, strlen(window_cvar_prefixes[i].prefix))) i++;
     if (i == count) return false;
-    *out = (windowCvar_t){ action + strlen(window_cvar_prefixes[i].prefix), window_cvar_prefixes[i].kind };
-    if (out->name[0] == '\0' || strlen(out->name) >= sizeof(cl_cvar_transaction.saved[0].name)) return false;
+    *out = (windowCvar_t){ .kind = window_cvar_prefixes[i].kind };
+    rest = action + strlen(window_cvar_prefixes[i].prefix);
+    len = strcspn(rest, " ");
+    if (len == 0 || len >= sizeof(out->name) || len >= sizeof(cl_cvar_transaction.saved[0].name)) return false;
+    memcpy(out->name, rest, len);
+    for (rest += len; out->count < MAX_WINDOW_CVAR_STOPS; rest += used, out->count++) {
+        vec2_t *stop = &out->stops[out->count];
+        used = 0;
+        if (sscanf(rest, " %f:%f%n", &stop->x, &stop->y, &used) == 2) continue;
+        if (sscanf(rest, " %f%n", &stop->y, &used) != 1) break;
+        stop->x = (float)out->count;
+    }
     return (Cvar_Flags(out->name) & CVAR_UI) != 0;
+}
+
+/* The cvar value at a control position (a popup row, a slider's 0..1 travel), through the authored stops. */
+static float CL_WindowCvarValueAt(windowCvar_t const *binding, float pos) {
+    vec2_t const *stop = binding->stops;
+    if (!binding->count) return pos;
+    if (pos <= stop[0].x) return stop[0].y;
+    FOR_LOOP(i, binding->count - 1)
+        if (pos <= stop[i + 1].x)
+            return stop[i].y + (stop[i + 1].y - stop[i].y) * (pos - stop[i].x) / MAX(stop[i + 1].x - stop[i].x, 1e-6f);
+    return stop[binding->count - 1].y;
+}
+
+/* The control position that shows a cvar value: the first stretch between stops holding it, else the nearer end.
+ * A value between two popup rows' lands between them and rounds to one. */
+static float CL_WindowCvarPosOf(windowCvar_t const *binding, float value) {
+    vec2_t const *stop = binding->stops, *last = stop + binding->count - 1;
+    if (!binding->count) return value;
+    FOR_LOOP(i, binding->count - 1)
+        if ((value - stop[i].y) * (value - stop[i + 1].y) <= 0.0f && stop[i].y != stop[i + 1].y)
+            return stop[i].x + (stop[i + 1].x - stop[i].x) * (value - stop[i].y) / (stop[i + 1].y - stop[i].y);
+    return fabsf(value - stop->y) <= fabsf(value - last->y) ? stop->x : last->x;
 }
 
 /* Any action the client consumes as a cvar edit or transaction step, whether or not the binding is permitted. */
@@ -159,9 +203,9 @@ static void CL_WindowSetCvar(windowCvar_t const *binding, float value) {
     if (binding->kind == WINDOW_CVAR_CHECKBOX)
         snprintf(text, sizeof(text), "%u", value >= 0.5f ? 1u : 0u);
     else if (binding->kind == WINDOW_CVAR_POPUP)
-        snprintf(text, sizeof(text), "%d", (int)value);
+        snprintf(text, sizeof(text), "%g", (double)CL_WindowCvarValueAt(binding, (float)(int)value));
     else
-        snprintf(text, sizeof(text), "%.3f", (double)MIN(1.0f, MAX(0.0f, value)));
+        snprintf(text, sizeof(text), "%.3f", (double)CL_WindowCvarValueAt(binding, MIN(1.0f, MAX(0.0f, value))));
     Cvar_Set(binding->name, text);
 }
 
@@ -175,7 +219,7 @@ static void CL_WindowApplyCvarBindings(void) {
         if (binding.kind == WINDOW_CVAR_CHECKBOX)
             frame->value = Cvar_Integer(binding.name, 0) != 0 ? 1.0f : 0.0f;
         else if (binding.kind == WINDOW_CVAR_SLIDER)
-            frame->value = MIN(1.0f, MAX(0.0f, Cvar_Value(binding.name, 0.0f)));
+            frame->value = MIN(1.0f, MAX(0.0f, CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f))));
     }
 }
 
@@ -708,7 +752,7 @@ static uiFrame_t *CL_WindowPopupTitle(uiFrame_t const *popup, uiFrame_t const *m
     return button;
 }
 
-/* Popup controls bound to a cvar: the cvar is the chosen row and the title shows that row. The menu keeps its
+/* Popup controls bound to a cvar: the cvar is the chosen row's value and the title shows that row. The menu keeps its
  * authored place (UI_PlacePopupParts hangs it under the popup) while open and has no area while closed. */
 static void CL_WindowApplyPopups(clientWindow_t const *window) {
     static UINAME titles[MAX_WINDOW_POPUPS];
@@ -719,11 +763,13 @@ static void CL_WindowApplyPopups(clientWindow_t const *window) {
         rect_t const *at;
         windowCvar_t binding;
         uint32_t rows;
+        int row;
         if (!CL_WindowCvarBinding(popup, &binding) || binding.kind != WINDOW_CVAR_POPUP) continue;
         if (count >= MAX_WINDOW_POPUPS || !(menu = CL_WindowPopupMenu(popup))) continue;
         list = menu->buffer.data;
         rows = CL_WindowMenuRows(menu);
-        list->selectedIndex = (int16_t)MIN(MAX(Cvar_Integer(binding.name, 0), 0), (int)rows - 1);
+        row = (int)roundf(CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f)));
+        list->selectedIndex = (int16_t)MIN(MAX(row, 0), (int)rows - 1);
         title = CL_WindowPopupTitle(popup, menu);
         if (title) {
             windowTextOut_t out = { .data = titles[count], .size = sizeof(*titles) };
@@ -1142,13 +1188,19 @@ bool CL_WindowGamepadNavigate(int direction, vec2_t from, vec2_t *to) {
     return SCR_GamepadNavigate(direction, from, to);
 }
 
-/* A presentation window owns the entire gameplay surface until it is closed.
- * No WC3-specific window IDs or rendering policy belong in the generic client. */
-bool CL_WindowPresentationActive(void) {
+/* Whether any open window carries one of the server-authored UI_WINDOW_* flags. */
+static bool CL_WindowWithFlag(uint32_t flag) {
     for (clientWindow_t const *window = cl_windows.last; window; window = window->prev)
-        if (window->flags & UI_WINDOW_PRESENTATION) return true;
+        if (window->flags & flag) return true;
     return false;
 }
+
+/* A presentation window owns the entire gameplay surface until it is closed.
+ * No WC3-specific window IDs or rendering policy belong in the generic client. */
+bool CL_WindowPresentationActive(void) { return CL_WindowWithFlag(UI_WINDOW_PRESENTATION); }
+
+/* The game says which of its windows let the pointer leave the game window (client/cl_cursor.c). */
+bool CL_WindowFreesCursor(void) { return CL_WindowWithFlag(UI_WINDOW_FREE_CURSOR); }
 
 /* SDL text input is owned by a focused transient edit box while gameplay
  * remains key_game. Player snapshots repeatedly reaffirm gameplay input, so

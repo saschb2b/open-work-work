@@ -1,0 +1,64 @@
+// Test fixture for the map editor (docs/editor/map-script.md, docs/editor/melee.md): UI/TriggerData.txt as The Frozen
+// Throne's War3x.mpq holds it (the file replaces War3.mpq's whole), cut to the functions the tests' triggers name.
+// The default triggers are not retail's one trigger of eight melee actions, so a test cannot pass on a list copied
+// into C: two categories, and two triggers, the first with the map initialization event and three actions in
+// another order than Reign of Chaos's, the second with one action and no event. TestVictory is called by another
+// name in the script, as retail's actions with a _ScriptName are.
+[TriggerEvents]
+MapInitializationEvent=0,nothing
+TriggerRegisterTimerEventSingle=0,real
+
+[TriggerConditions]
+OperatorCompareBoolean=0,boolexpr,EqualNotEqualOperator,boolexpr
+
+[TriggerActions]
+MeleeStartingAI=0,nothing
+_MeleeStartingAI_Category=TC_TEST
+TestVictory=0,nothing
+_TestVictory_ScriptName=MeleeInitVictoryDefeat
+DoNothing=0,nothing
+DisplayTextToForce=0,force,StringExt
+
+[DefaultTriggerCategories]
+NumCategories=2
+Category01=WESTRING_INITIALIZATION
+Category02=WESTRING_INITIALIZATION
+
+[DefaultTriggers]
+NumTriggers=2
+Trigger01Name=WESTRING_MELEEINITIALIZATION
+Trigger01Comment=WESTRING_MELEEINITIALIZATION_COMMENT
+Trigger01Category=1
+Trigger01Events=1
+Trigger01Event01=MapInitializationEvent
+Trigger01Conditions=0
+Trigger01Actions=3
+Trigger01Action01=TestVictory
+Trigger01Action02=DoNothing
+Trigger01Action03=MeleeStartingAI
+Trigger02Name=WESTRING_INITIALIZATION
+Trigger02Comment=WESTRING_MELEEINITIALIZATION_COMMENT
+Trigger02Category=2
+Trigger02Events=0
+Trigger02Conditions=0
+Trigger02Actions=1
+Trigger02Action01=DoNothing
+
+// The Trigger Editor (docs/editor/triggers.md): a function category with its icon, variable types, their defaults
+// (retail's integer starts at 0, not 7) and a preset, with values no retail file has.
+[TriggerCategories]
+TC_TEST=WESTRING_TRIGCAT_TEST,ReplaceableTextures\WorldEditUI\Test-Actions-X
+
+[TriggerTypes]
+integer=0,1,1,WESTRING_TRIGTYPE_integer
+timer=0,1,0,WESTRING_TRIGTYPE_timer
+unitcode=0,1,1,WESTRING_TRIGTYPE_unitcode,integer
+string=0,1,1,WESTRING_TRIGTYPE_string
+player=0,1,1,WESTRING_TRIGTYPE_player
+
+[TriggerTypeDefaults]
+integer=7
+timer=CreateTimer(),WESTRING_TRIGDEFAULT_TIMER
+
+[TriggerParams]
+PlayerTest=0,player,Player(3),WESTRING_PLAYER_TEST

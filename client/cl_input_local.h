@@ -10,12 +10,15 @@
 
 bool CL_MouseOverGameplayUI(void);
 bool CL_GameplayInputReady(void);
+bool CL_InputFocused(void);
+void CL_UpdateCursorGrab(void);
 void CL_SetCameraPosition(vec2_t position);
 
 void CL_ResetInput(void);
 uint32_t CL_SelectionLimit(void);
 void CL_ApplySelection(uint32_t const *ids, uint32_t n);
 void CL_ApplySelectionCandidates(uint32_t const *ids, uint32_t n);
+void CL_SelectBox(uint32_t const *ids, uint32_t n, bool add);
 
 /* Minimap click-to-move-camera. Returns true if the click was on the minimap
  * (and the camera was recentered). No-op / false without a minimap. */

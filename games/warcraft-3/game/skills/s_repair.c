@@ -158,17 +158,34 @@ static bool repair_primary_active(edict_t *building) {
            worker->currentmove && worker->currentmove->proc == CAbilityRepair;
 }
 
+static void repair_promote_primary(edict_t *building, edict_t const *exclude) {
+    construction_t *site = G_GetConstruction(building);
+    if (!building || !site || !site->paused) return;
+    FILTER_EDICTS(other, other != exclude && other->inuse && !(other->svflags & SVF_DEADMONSTER) &&
+                  other->build == building && other->currentmove && other->currentmove->proc == CAbilityRepair) {
+        buildwork_t *other_work = G_GetBuildwork(other);
+        if (!other_work) continue;
+        other_work->primary = true;
+        site->primary_builder = other;
+        return;
+    }
+}
+
 static void repair_release(edict_t *ent) {
     edict_t *building;
+    bool was_primary;
     buildwork_t *work = G_GetBuildwork(ent);
     if (!work) return;
     building = ent->build;
+    was_primary = work->primary;
     construction_t *site = G_GetConstruction(building);
-    if (work->primary && building && site && site->primary_builder == ent) {
+    if (was_primary && building && site && site->primary_builder == ent) {
         site->primary_builder = NULL;
     }
     if (ent->build == building) ent->build = NULL;
     *work = (buildwork_t){ .component = work->component };
+    if (was_primary && building && site && !site->primary_builder)
+        repair_promote_primary(building, ent);
 }
 
 void S_CancelRepair(edict_t *ent) {
@@ -272,8 +289,10 @@ static bool repair_charge(edict_t *ent, float gold_rate, float lumber_rate) {
     buildwork_t *work = G_GetBuildwork(ent);
     work->gold_accum += MAX(0.0f, gold_rate) * seconds;
     work->lumber_accum += MAX(0.0f, lumber_rate) * seconds;
-    gold_due = (int32_t)floorf(work->gold_accum);
-    lumber_due = (int32_t)floorf(work->lumber_accum);
+    /* A small epsilon prevents binary rounding (e.g. 40 * 0.025f = 0.99999994f)
+     * from deferring an exact whole resource deduction by an extra tick. */
+    gold_due = (int32_t)floorf(work->gold_accum + 1e-4f);
+    lumber_due = (int32_t)floorf(work->lumber_accum + 1e-4f);
 
     if (gold_due > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] ||
         lumber_due > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
@@ -281,11 +300,11 @@ static bool repair_charge(edict_t *ent, float gold_rate, float lumber_rate) {
     }
     if (gold_due > 0) {
         client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold_due;
-        work->gold_accum -= gold_due;
+        work->gold_accum = MAX(0.0f, work->gold_accum - (float)gold_due);
     }
     if (lumber_due > 0) {
         client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber_due;
-        work->lumber_accum -= lumber_due;
+        work->lumber_accum = MAX(0.0f, work->lumber_accum - (float)lumber_due);
     }
     if (gold_due || lumber_due) {
         G_RefreshResourceBar(G_GetPlayerEntityByNumber(ent->s.player));
@@ -571,7 +590,11 @@ static void ai_repair(edict_t *ent) {
             repair_stop_reason(ent, "construction_not_paused_or_no_data");
             return;
         }
-        if (work->primary) {
+        if (!work->primary && !repair_primary_active(building)) {
+            G_GetBuildwork(ent)->primary = true;
+            site->primary_builder = ent;
+        }
+        if (G_GetBuildwork(ent)->primary) {
             if (site->primary_builder != ent) {
                 repair_stop_reason(ent, "lost_primary_builder");
                 return;
@@ -621,10 +644,14 @@ static void ai_repair(edict_t *ent) {
             repair_stop_reason(ent, "invalid_repair_rates");
             return;
         }
-        hp_rate = (hp->max_value / duration) * time_ratio;
+        /* Retail Rep2 (DataB, Repair Time Ratio) scales total repair duration
+         * (reptm * time_ratio), not repair speed. Previously multiplied by
+         * time_ratio, making stock 1.5x repairs 2.25x faster than retail. */
+        float total_time = duration * time_ratio;
+        hp_rate = hp->max_value / total_time;
         if (!repair_charge(ent,
-                ((float)balance->goldRep / duration) * cost_ratio * time_ratio,
-                ((float)balance->lumberRep / duration) * cost_ratio * time_ratio)) {
+                ((float)balance->goldRep * cost_ratio) / total_time,
+                ((float)balance->lumberRep * cost_ratio) / total_time)) {
             repair_stop_reason(ent, "repair_unaffordable");
             return;
         }
@@ -754,8 +781,11 @@ void repair_build_primary(edict_t *ent, edict_t *building) {
     construction_t *site = G_GetConstruction(building);
     uint32_t code = repair_find_code(ent, CAbilityRepair, 0);
     if (!code || !repair_begin(ent, building, code, true)) {
+        /* A builder without Repair places the foundation and stands idle beside
+         * it (order 0 in retail); the site waits for a Repair worker. */
         if (building && site && site->primary_builder == ent)
             site->primary_builder = NULL;
+        ent->stand(ent);
     }
 }
 

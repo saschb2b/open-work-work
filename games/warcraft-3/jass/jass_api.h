@@ -57,10 +57,18 @@ typedef struct {
     handle_t (*ReadFile)(cstring_t filename, uint32_t *size);
     jassModule_t const *natives;
     jassRawcode_t const *rawcodes; /* terminated by a NULL name */
+    /* Lane `number`'s player; NULL for a number the map has no player for, whose lane then runs nothing. */
     struct playerState_s *(*GetPlayerByNumber)(uint32_t number);
     void (*RuntimeError)(cstring_t message);
     bool (*SaveHandle)(cstring_t type, handle_t value, uint32_t *id);
     handle_t (*LoadHandle)(cstring_t type, uint32_t id);
+    /* The id GetHandleId gives; the return bug turns a handle returned from an integer function into it. */
+    int32_t (*HandleId)(handle_t value);
+    /* Which lifetime of a host object `value` points at: a serial that changes when its storage is given to another
+     * object (an edict slot to the next unit), 0 for an object without lifetimes. The VM records it when the host
+     * pushes a light handle; jass_checkhandle gives NULL once it changed, so a removed unit's handle never reaches
+     * the unit that took its slot. */
+    uint32_t (*HandleSerial)(handle_t value);
     /* Optional host-side diagnostics for coroutine wake/resume. The VM passes
      * borrowed VM/coroutine handles and the host-owned trigger context. */
     void (*CoroutineTrace)(jass_t *vm, handle_t coroutine, handle_t trigger,
@@ -70,6 +78,50 @@ typedef struct {
     void (*VariableChanged)(cstring_t name, float before, float after);
     jassFunctionTrace_t FunctionTrace;
 } jassHost_t;
+
+/* jass_check (jcheck.c): a script checked as World Editor checks it before it saves, against the declarations of the
+ * scripts before it (common.j, Blizzard.j), without running it. Each code is one of World Editor's compile errors, its
+ * text WESTRING_SCRIPTERR_<name> in UI\WorldEditGameStrings.txt; the map editor's ScriptErrorDialog shows them and
+ * maptool -script checks the retail maps with it (docs/editor/script.md). */
+typedef enum {
+    JASS_ERR_SYNTAX,        /* SYNTAX: no other code fits, such as a top-level line that is no declaration */
+    JASS_ERR_EXP_THEN,      /* EXP_THEN */
+    JASS_ERR_EXP_ENDIF,     /* EXP_ENDIF: the function or the script ends inside an if */
+    JASS_ERR_EXP_ENDLOOP,   /* EXP_ENDLOOP */
+    JASS_ERR_EXP_EXTENDS,   /* EXP_EXTENDS: a type without its parent */
+    JASS_ERR_EXP_FUNCTION,  /* EXP_FUNCTION: constant before something other than native or function */
+    JASS_ERR_EXP_STATEMENT, /* EXP_STATEMENT: a line in a function that is no statement */
+    JASS_ERR_EXP_VAR_NAME,  /* EXP_VAR_NAME: a declaration or set without its variable's name */
+    JASS_ERR_EXP_FUNC_NAME, /* EXP_FUNC_NAME: a function or native without its name */
+    JASS_ERR_EXP_TYPE,      /* EXP_TYPE: a type no declaration names */
+    JASS_ERR_UNDECLARED,    /* UNDECLARED_IDENTIFIER: a name used before (or without) its declaration */
+    JASS_ERR_REDEFINITION,  /* REDEFINITION: a type, global or function declared twice */
+    JASS_ERR_ARG_COUNT,     /* ARG_COUNT: a call with more or fewer arguments than the function takes */
+    JASS_ERR_UNKNOWN,       /* UNKNOWN: the check could not run (out of memory); never a pass */
+    JASS_ERR_COUNT
+} jassCheckCode_t;
+
+#define JASS_CHECK_NAME 64 // bytes; the name an error is about, cut to this for the log and maptool's report
+
+/* One error: its code, which of the checked scripts and which line of it (from 1), and the name it is about. */
+typedef struct {
+    jassCheckCode_t code;
+    uint32_t source, line;
+    char name[JASS_CHECK_NAME];
+} jassCheckError_t;
+
+/* A script as bytes, not necessarily terminated. */
+typedef struct {
+    cstring_t text;
+    uint32_t size;
+} jassSource_t;
+
+/* Checks every source in order, each against the declarations of those before it and its own up to that point, and
+ * keeps the first max errors; returns how many it found. A source that does not parse stops at its first error and
+ * declares nothing. Needs jass_sethost's MemAlloc and MemFree; not thread-safe (the parser keeps static state). */
+uint32_t jass_check(jassSource_t const *sources, uint32_t count, jassCheckError_t *errors, uint32_t max);
+/* A code's World Editor name, the part after WESTRING_SCRIPTERR_ ("EXP_THEN"); NULL past JASS_ERR_COUNT. */
+cstring_t jass_checkname(jassCheckCode_t code);
 
 /* VM lifecycle */
 void   jass_sethost(jassHost_t const *host);
@@ -110,6 +162,9 @@ float  jass_checknumber(jass_t *j, int index);
 bool   jass_checkboolean(jass_t *j, int index);
 cstring_t jass_checkstring(jass_t *j, int index);
 handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);
+/* The object a handle names even after its lifetime ended (a removed unit): its identity, which retail keeps, for
+ * GetHandleId. Every native that acts on the object uses jass_checkhandle, which gives NULL then. */
+handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
 /* Mark a VM-owned, correctly typed handle unusable across all aliases. */
 void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
 uint32_t  jass_pushnull(jass_t *j);
@@ -120,6 +175,10 @@ uint32_t  jass_pushboolean(jass_t *j, bool value);
 uint32_t  jass_pushstring(jass_t *j, cstring_t value);
 uint32_t  jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len);
 uint32_t  jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
+/* A host object's handle as it was at lifetime `serial` (jassHost_t.HandleSerial when the host stored it, as a
+ * hashtable entry does): once the object's storage holds another lifetime it names the removed object, like a
+ * handle held in a variable since then. jass_pushlighthandle is this with the object's current serial. */
+uint32_t  jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
 bool   jass_callcoroutinebyname(jass_t *j, cstring_t name);

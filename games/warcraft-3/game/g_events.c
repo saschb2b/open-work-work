@@ -113,6 +113,34 @@ void G_JassVariableChanged(cstring_t name, float before, float after) {
     }
 }
 
+/* GetPlayerState's value: the replicated player stat. */
+float G_PlayerStateValue(uint32_t player, uint32_t state) {
+    gameClient_t const *client = G_GetPlayerClientByNumber(player);
+    return state < MAX_STATS && client->ps.number == player ? (float)client->ps.stats[state] : 0.0f;
+}
+
+/* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so
+ * G_RunFrame compares each subscription's state with what the previous frame saw, before the frame's events run. A
+ * change that is undone within the same frame is not seen; retail's order inside a frame has not been measured. */
+void G_CheckPlayerStateEvents(void) {
+    uint32_t const high_water = G_EventRegistryHighWater();
+    for (uint32_t word = 0; word < (high_water + 63) / 64; ++word) {
+        for (uint64_t events = level.events.player_state_event_mask[word]; events; events &= events - 1) {
+            event_t *evt = &level.events.handlers[word * 64 + (uint32_t)__builtin_ctzll(events)];
+            edict_t const *pent = evt->subject;
+            uint32_t const player = pent && pent->client ? pent->client->ps.number : MAX_PLAYERS;
+            float const before = evt->limit_seen, after = G_PlayerStateValue(player, evt->state);
+            gameEvent_t *published;
+            evt->limit_seen = after;
+            if (!evt->inuse || player >= MAX_PLAYERS || G_LimitMatches(evt->limitop, before, evt->limitval) ||
+                !G_LimitMatches(evt->limitop, after, evt->limitval))
+                continue;
+            if ((published = G_PublishEventWithValue(NULL, EVENT_PLAYER_STATE_LIMIT, NULL, (int32_t)evt->state)))
+                published->responseTo = evt, published->player = player + 1;
+        }
+    }
+}
+
 /* One authoritative terminal-result transition shared by JASS RemovePlayer
  * and developer cheats.  Keep campaign/result presentation downstream of the
  * normal EVENT_PLAYER_VICTORY / EVENT_PLAYER_DEFEAT pipeline. */
@@ -241,6 +269,7 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
             case EVENT_GAME_VARIABLE_LIMIT:
                 if (evt->responseTo == e) jass_calltriggerevent(level.vm, e->trigger, evt);
                 break;
+            case EVENT_PLAYER_STATE_LIMIT:
             case EVENT_GAME_STATE_LIMIT:
                 if (evt->responseTo == e) {
                     jass_calltriggerevent(level.vm, e->trigger, evt);
@@ -279,13 +308,15 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
                  *    TriggerRegisterPlayerUnitEvent with subject = the player's
                  *    edict; they fire for ANY of that player's units, so match
                  *    the dying/triggering unit's owner against the handler's
-                 *    player.  Either way the triggering unit is passed as the
-                 *    context unit so GetTriggerUnit()/GetDyingUnit() resolve to
-                 *    it (e.g. Naga_Victory_Check counts the dying naga). */
+                 *    player, or the event's own player when it has one (a
+                 *    selection: gameEvent_t.player).  Either way the
+                 *    triggering unit is passed as the context unit so
+                 *    GetTriggerUnit()/GetDyingUnit() resolve to it (e.g.
+                 *    Naga_Victory_Check counts the dying naga). */
                 if (e->type == evt->type) {
                     bool direct = subject && e->subject == subject;
                     bool owner_match = subject &&
-                        e->subject == G_GetPlayerEntityByNumber(subject->s.player);
+                        e->subject == G_GetPlayerEntityByNumber(evt->player ? evt->player - 1 : subject->s.player);
                     int32_t quest_trigger_ordinal = e->trigger
                         ? (int32_t)(e->trigger - level.triggers) : -1L;
                     if (misha_summon_event) {
@@ -505,6 +536,47 @@ void G_UnitEnteredWorld(edict_t *ent) {
     if (ent && ent->inuse) ent->enter_world_pending = true;
 }
 
+/* Retail CreateUnit evaluates matching EVENT_GAME_ENTER_REGION filters and triggers
+ * synchronously before returning so UnitIndexer-style scripts set GetUnitUserData(u)
+ * immediately. Setting old_origin here prevents G_RunEntities from replaying the crossing. */
+void G_UnitEnteredWorldNow(edict_t *ent) {
+    uint32_t registry_high_water, spawn_time;
+    if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return;
+    ent->old_origin = ent->s.origin2;
+    ent->enter_world_pending = false;
+    if (!level.vm) return;
+    registry_high_water = G_EventRegistryHighWater();
+    spawn_time = ent->spawn_time;
+    for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
+        uint64_t touch_events = level.events.touch_trigger_mask[word];
+        while (touch_events) {
+            uint32_t const event_index = word * 64 + (uint32_t)__builtin_ctzll(touch_events);
+            event_t *evt = &level.events.handlers[event_index];
+            handle_t event_handle, region_handle;
+            region_t *region;
+            touch_events &= touch_events - 1;
+            if (!evt->inuse || evt->type != EVENT_GAME_ENTER_REGION) continue;
+            event_handle = G_EventHandle(evt);
+            region_handle = evt->region;
+            region = G_RegionFromHandle(evt->region);
+            if (region && G_RegionContains(region, &ent->s.origin2) &&
+                jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
+                ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
+                G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
+            {
+                gameEvent_t ev = MAKE(gameEvent_t,
+                    .type = EVENT_GAME_ENTER_REGION,
+                    .edict = ent,
+                    .edict_spawn_time = spawn_time,
+                    .edict_spawn_tracked = true,
+                    .responseTo = evt);
+                jass_calltriggerevent_now(level.vm, evt->trigger, &ev);
+                if (!ent->inuse || ent->spawn_time != spawn_time || G_IsDeferredFree(ent)) return;
+            }
+        }
+    }
+}
+
 void G_RunEntities(void) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
@@ -551,7 +623,7 @@ void G_RunEntities(void) {
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */
 bool G_HasPendingDeathEvent(edict_t const *ent) {
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *evt = G_QueuedEvent(i);
         if (G_IsDeathEvent(evt->type) && evt->edict == ent &&
             (!evt->edict_spawn_tracked || evt->edict_spawn_time == ent->spawn_time)) return true;
     }
@@ -564,8 +636,11 @@ void G_RunEvents(void) {
     if (events_running) return; /* a handler's damage stays queued for this same pass */
     events_running = true;
     for (levelEvents_t *e = &level.events; e->read < e->write; e->read++) {
-        gameEvent_t *evt = &e->queue[e->read % MAX_EVENT_QUEUE];
-        G_ExecuteEvent(evt);
+        /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
+         * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
+        gameEvent_t evt = *G_QueuedEvent(e->read);
+        G_ExecuteEvent(&evt);
+        *G_QueuedEvent(e->read) = evt;
     }
     events_running = false;
 }
@@ -580,6 +655,97 @@ void G_RunDamagedHandlersNow(edict_t *target) {
         if (evt->type == EVENT_UNIT_DAMAGED && evt->subject == target) { direct = true; break; }
     }
     if (direct) G_RunEvents();
+}
+
+#define MAX_DAMAGE_EVENT_DEPTH 16
+static jassDamageEvent_t g_damage_stack[MAX_DAMAGE_EVENT_DEPTH];
+static uint32_t g_damage_depth;
+
+jassDamageEvent_t *G_CurrentDamageEvent(void) {
+    return g_damage_depth ? &g_damage_stack[g_damage_depth - 1] : NULL;
+}
+
+/* Retail runs EVENT_UNIT_DAMAGING / EVENT_PLAYER_UNIT_DAMAGING (pre-mitigation)
+ * and EVENT_PLAYER_UNIT_DAMAGED (post-mitigation) synchronously before HP is
+ * reduced so BlzSetEventDamage can scale or block the hit in flight. */
+float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation) {
+    EVENTTYPE const unit_ev = pre_mitigation ? EVENT_UNIT_DAMAGING : EVENT_UNIT_DAMAGED;
+    EVENTTYPE const player_ev = pre_mitigation ? EVENT_PLAYER_UNIT_DAMAGING : EVENT_PLAYER_UNIT_DAMAGED;
+    edict_t *target = ev ? ev->target : NULL;
+    edict_t *attacker = ev ? ev->source : NULL;
+    edict_t *owner_ent;
+    jassDamageEvent_t *frame;
+    if (!ev || !level.vm || !target || !target->inuse || g_damage_depth >= MAX_DAMAGE_EVENT_DEPTH)
+        return ev ? ev->damage : 0.0f;
+    owner_ent = G_GetPlayerEntityByNumber(target->s.player);
+    frame = &g_damage_stack[g_damage_depth++];
+    *frame = *ev;
+    for (uint32_t i = 0; i < G_EventRegistryHighWater(); ++i) {
+        event_t *e = &level.events.handlers[i];
+        bool match;
+        if (!e->inuse || !G_EventSubjectIsCurrent(e)) continue;
+        if (e->type == player_ev) match = (e->subject == owner_ent);
+        else if (pre_mitigation && e->type == unit_ev) match = (e->subject == target);
+        else continue;
+        if (!match) continue;
+        gameEvent_t evt = {
+            .type = e->type,
+            .edict = target,
+            .source = attacker && attacker->inuse ? attacker : NULL,
+            .value = (int32_t)frame->damage,
+            .is_attack = frame->is_attack,
+        };
+        jass_calltriggerevent_now(level.vm, e->trigger, &evt);
+        if (!target->inuse || M_IsDead(target)) break;
+    }
+    *ev = *frame;
+    g_damage_depth--;
+    return ev->damage;
+}
+
+typedef struct {
+    char prefix[256];
+    char data[1024];
+} jassSyncEvent_t;
+
+#define MAX_SYNC_EVENT_DEPTH 8
+static jassSyncEvent_t g_sync_stack[MAX_SYNC_EVENT_DEPTH];
+static uint32_t g_sync_depth;
+
+cstring_t G_CurrentSyncPrefix(void) {
+    return g_sync_depth ? g_sync_stack[g_sync_depth - 1].prefix : "";
+}
+
+cstring_t G_CurrentSyncData(void) {
+    return g_sync_depth ? g_sync_stack[g_sync_depth - 1].data : "";
+}
+
+/* Reforged BlzSendSyncData delivers a player's local string into the shared
+ * game state so every machine observes identical mutations inside matching
+ * EVENT_PLAYER_SYNC_DATA triggers. Run triggers with currentplayer cleared so
+ * writes update shared globals rather than a single player's local lane. */
+void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server) {
+    extern player_t *currentplayer;
+    player_t *saved_player;
+    jassSyncEvent_t *frame;
+
+    if (!level.vm || !prefix || !*prefix || player >= MAX_PLAYERS || g_sync_depth >= MAX_SYNC_EVENT_DEPTH) return;
+    frame = &g_sync_stack[g_sync_depth++];
+    strlcpy(frame->prefix, prefix, sizeof(frame->prefix));
+    strlcpy(frame->data, data ? data : "", sizeof(frame->data));
+    saved_player = currentplayer;
+    currentplayer = NULL;
+    for (uint32_t i = 0; i < G_EventRegistryHighWater(); ++i) {
+        event_t *evt = &level.events.handlers[i];
+        if (!evt->inuse || evt->type != EVENT_PLAYER_SYNC_DATA || !evt->trigger) continue;
+        if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != player) continue;
+        if (!evt->variable || strcmp(evt->variable, frame->prefix)) continue;
+        if (evt->state && !from_server) continue;
+        jass_calltriggerevent_now(level.vm, evt->trigger,
+            &(gameEvent_t){ .type = EVENT_PLAYER_SYNC_DATA, .player = player + 1 });
+    }
+    currentplayer = saved_player;
+    g_sync_depth--;
 }
 
 /* Warcraft's stock CustomVictoryDialogBJ/CustomDefeatDialogBJ pauses a

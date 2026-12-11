@@ -46,10 +46,11 @@ void R_SetMapAssetScope(cstring_t scope) {
     if (scope && *scope) snprintf(r_map_asset_scope, sizeof(r_map_asset_scope), "%s", scope);
 }
 
-/* Missing files remain valid cached handles, matching Quake II registration semantics. */
+/* Missing files remain valid cached handles, matching Quake II registration semantics. A NULL reason is a name the
+ * game spells "no asset" with (R_GameNamesNoAsset): nothing is missing, so nothing is reported. */
 static model_t *R_LoadEmptyModel(cstring_t modelFilename, cstring_t reason) {
     model_t *model;
-    fprintf(stderr, "R_LoadModel: %s: %s, using empty model\n", reason, modelFilename);
+    if (reason) fprintf(stderr, "R_LoadModel: %s: %s, using empty model\n", reason, modelFilename);
     model = ri.MemAlloc(sizeof(*model));
     memset(model, 0, sizeof(*model));
     return model;
@@ -73,7 +74,7 @@ static model_t *R_LoadRegisteredModelPath(cstring_t modelFilename, bool cache_mi
     }
     model = R_LoadModel(modelFilename);
     if (!model && !cache_missing) return NULL;
-    if (!model) model = R_LoadEmptyModel(modelFilename, "not found");
+    if (!model) model = R_LoadEmptyModel(modelFilename, R_GameNamesNoAsset(modelFilename) ? NULL : "not found");
     snprintf(entry->name, sizeof(entry->name), "%s", modelFilename);
     entry->model = model;
     entry->references = 1;

@@ -1,109 +1,72 @@
 /*
  * cl_canvas.c — UI canvas: the layer between SDL window geometry and everything drawn in authored UI units.
  *
- * Owns the scene the renderer projects, the HUD root the layout solver anchors to, the pointer mapping, and
- * the presentation class the game authors chrome for (docs/architecture/ui-canvas.md).  Window changes
- * re-resolve the live canvas immediately, so every frame lays out against the current window and nothing is
- * remounted during an interactive resize.  Only the class the server authors for waits until the window has
- * held still for CL_CANVAS_SETTLE_MS, so a drag across the 4:3 boundary costs one chrome re-author, not one
- * per mouse step.
+ * Owns the scene the renderer projects, the HUD root the layout solver anchors to and the pointer mapping
+ * (docs/architecture/ui-canvas.md).  Window changes re-resolve the canvas immediately, so every frame lays out
+ * against the current window and nothing is remounted during an interactive resize.  The server is never told:
+ * what it authors does not depend on the window.
  */
 #include "client.h"
 #include "common/ui_canvas.h"
 
-/* Longer than any interactive drag step, shorter than a noticeable delay before extension chrome appears. */
-#define CL_CANVAS_SETTLE_MS 250 // milliseconds; a window size must hold this long before the class is committed
-
-static struct {
-    uiCanvas_t live;          // canvas for the current window; drives layout, projection and input every frame
-    UICANVASPOLICY base;      // data-driven policy from CL_GameCanvasPolicy before full-width HUD override
-    bool full_width;          // last observed ui_hud_mode toggle; changes commit immediately without drag settle
-    size2_t stable;           // window size seen at the last frame boundary; a difference restarts the settle timer
-    UICANVASCLASS settled;    // class committed after the window settled; what the server should author for
-    UICANVASCLASS sent;       // class last written to the current connection; UI_CANVAS_CLASS_COUNT before begin
-    uint32_t changed;         // frame time at which the current window size was first observed; settle timer origin
-} canvas;
+static uiCanvas_t canvas;        // canvas for the current window; drives layout, projection and input every frame
+static UICANVASPOLICY base_policy; // data-driven policy from CL_GameCanvasPolicy before full-width HUD override
+static bool sent_full_width;     // last full-width HUD flag reported to the server (classic=false by default)
 
 static cstring_t const canvas_policy_names[] = { "stretch", "expand", "expand-center" };
 
 static bool CL_CanvasFullWidthMode(void) { return Cvar_Integer("ui_hud_mode", 0) != 0; }
 
-static void CL_CanvasPush(void) { re.SetUIScene(&canvas.live.scene); }
+static void CL_CanvasPush(void) { re.SetUIScene(&canvas.scene); }
 
-/* Re-resolve against a window size and hand the scene to the renderer.  A zero-sized (minimized or not yet
- * mapped) window keeps the last canvas so layout, input and the settle timer never see a degenerate scene. */
-static void CL_CanvasResolve(size2_t window) {
-    if (!window.width || !window.height) return;
-    canvas.live = UI_ResolveCanvasMode(window, canvas.base, CL_CanvasFullWidthMode());
-    CL_CanvasPush();
+static void CL_CanvasSyncHud(void) {
+    if (cls.state != ca_active || canvas.full_width == sent_full_width) return;
+    sent_full_width = canvas.full_width;
+    Cmd_ForwardToServer(sent_full_width ? "ui_hud 1" : "ui_hud 0");
 }
 
-/* The mounted archives decide the policy (widescreen console chrome authored or not); an edition switch
- * changes which archives are visible, so CL_RebuildMenu resolves again. */
+/* The mounted archives decide the policy; an edition switch changes which archives are visible, so
+ * CL_RebuildMenu resolves again. */
 void CL_CanvasResolvePolicy(void) {
     UICANVASPOLICY policy = CL_GameCanvasPolicy();
-    if (policy != canvas.base) fprintf(stderr, "UI canvas: %s policy\n", canvas_policy_names[policy]);
-    canvas.base = policy;
-    canvas.full_width = CL_CanvasFullWidthMode();
-    canvas.live = UI_ResolveCanvasMode(canvas.live.window, canvas.base, canvas.full_width);
+    if (policy != base_policy) fprintf(stderr, "UI canvas: %s policy\n", canvas_policy_names[policy]);
+    base_policy = policy;
+    canvas = UI_ResolveCanvasMode(canvas.window, base_policy, CL_CanvasFullWidthMode());
     CL_CanvasPush();
 }
 
 void CL_CanvasInit(void) {
-    memset(&canvas, 0, sizeof(canvas));
-    canvas.sent = UI_CANVAS_CLASS_COUNT;
-    canvas.base = CL_GameCanvasPolicy();
-    canvas.full_width = CL_CanvasFullWidthMode();
-    canvas.live = UI_ResolveCanvasMode(re.GetWindowSize(), canvas.base, canvas.full_width);
-    canvas.stable = canvas.live.window;
-    canvas.settled = canvas.live.chrome;
-    fprintf(stderr, "UI canvas: %s policy\n", canvas_policy_names[canvas.live.policy]);
+    base_policy = CL_GameCanvasPolicy();
+    sent_full_width = false;
+    canvas = UI_ResolveCanvasMode(re.GetWindowSize(), base_policy, CL_CanvasFullWidthMode());
+    fprintf(stderr, "UI canvas: %s policy\n", canvas_policy_names[canvas.policy]);
     CL_CanvasPush();
 }
 
-/* SDL window events arrive inside CL_Input, before the same poll pass delivers the mouse events that hit-test
- * against the canvas, so the resolve happens at once rather than at the frame boundary. */
-void CL_CanvasWindowChanged(void) { CL_CanvasResolve(re.GetWindowSize()); }
+/* Re-resolve against the current window and hand the scene to the renderer.  SDL window events call it inside
+ * CL_Input, before the same poll pass delivers the mouse events that hit-test against the canvas; the client
+ * frame calls it too, for sizes that change without an event (vid_apply, platforms that resize silently) and
+ * for live ui_hud_mode toggles.  Classic mode stays client-only and forwards nothing across 4:3 resizes. */
+void CL_CanvasWindowChanged(void) {
+    size2_t window = re.GetWindowSize();
+    if (!window.width || !window.height) return;
+    canvas = UI_ResolveCanvasMode(window, base_policy, CL_CanvasFullWidthMode());
+    CL_CanvasPush();
+    CL_CanvasSyncHud();
+}
 
-/* Once per client frame: catch size changes that arrived without an event (vid_apply, platforms that resize
- * silently), advance the settle timer, and tell the live server when the settled class differs from the one
- * it authored for.  Explicit ui_hud_mode changes commit at once so in-game Options preview updates live. */
-void CL_CanvasFrame(uint32_t now) {
-    char command[32];
-    bool full_width = CL_CanvasFullWidthMode();
-    bool mode_changed = full_width != canvas.full_width;
-    canvas.full_width = full_width;
-    CL_CanvasResolve(re.GetWindowSize());
-    if (mode_changed) {
-        canvas.stable = canvas.live.window;
-        canvas.settled = canvas.live.chrome;
-    } else {
-        if (canvas.live.window.width != canvas.stable.width || canvas.live.window.height != canvas.stable.height) {
-            canvas.stable = canvas.live.window;
-            canvas.changed = now;
-        }
-        if (canvas.settled != canvas.live.chrome && now - canvas.changed >= CL_CANVAS_SETTLE_MS)
-            canvas.settled = canvas.live.chrome;
+/* Begin authors the HUD from scratch; report full-width mode ahead of begin when active so the first console
+ * write already uses the Modern layout (classic clients default to 0 and send nothing). */
+void CL_CanvasWriteHud(void) {
+    size2_t window = re.GetWindowSize();
+    if (window.width && window.height) {
+        canvas = UI_ResolveCanvasMode(window, base_policy, CL_CanvasFullWidthMode());
+        CL_CanvasPush();
     }
-    if (cls.state != ca_active || canvas.sent == canvas.settled) return;
-    canvas.sent = canvas.settled;
-    snprintf(command, sizeof(command), "ui_canvas %u", (unsigned)canvas.sent);
-    Cmd_ForwardToServer(command);
-}
-
-/* Begin authors the whole HUD from scratch, so the live window is committed immediately instead of waiting for
- * a settle that may still be running from a fullscreen transition at startup. */
-void CL_CanvasWriteChrome(void) {
-    char command[32];
-    canvas.full_width = CL_CanvasFullWidthMode();
-    CL_CanvasResolve(re.GetWindowSize());
-    canvas.settled = canvas.sent = canvas.live.chrome;
-    snprintf(command, sizeof(command), "ui_canvas %u", (unsigned)canvas.sent);
+    sent_full_width = canvas.full_width;
+    if (!sent_full_width) return;
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    MSG_WriteString(&cls.netchan.message, command);
+    MSG_WriteString(&cls.netchan.message, "ui_hud 1");
 }
 
-uiCanvas_t const *CL_Canvas(void) { return &canvas.live; }
-
-/* Presentation class the server should currently author for; tests and diagnostics read it, gameplay never does. */
-UICANVASCLASS CL_CanvasSettledChrome(void) { return canvas.settled; }
+uiCanvas_t const *CL_Canvas(void) { return &canvas; }

@@ -111,9 +111,9 @@ No `entityState_t` or `playerState_t` network fields are added.
 `games/warcraft-3/game/hud/hud_shortcuts.c` owns the shortcut frame geometry.
 
 - Hero buttons start at the top-left edge of the rendered world immediately below the upper menu and stack vertically.
-- The idle-worker button keeps its authored vertical position immediately above the minimap on 4:3, but on widescreen its horizontal offset is measured from the physical left edge rather than from the centered 4:3 HUD safe area.
-- The idle-worker count is a bottom-right text overlay on the worker icon.
-- A Hero with unspent skill points uses the same bottom-right number overlay, showing the current `hero.skillpoints` value and omitting the number at zero.
+- The idle-worker button sits at `WC3_HUD_IDLE_WORKER_X/Y`, `0.0375` square, wholly above the console's top edge: retail 1.29.2 at 2560x1440 draws its outer edge at x 12..102 px and y 942..1031 px (2400 px per UI unit). It used to be `0.04` square at y `0.4165` and overlapped the console art. On widescreen its horizontal offset is measured from the physical left edge rather than from the centered 4:3 HUD safe area.
+- The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count). It used to be bare text on the icon.
+- A Hero with unspent skill points uses the same number box, showing the current `hero.skillpoints` value and omitting it at zero.
 - Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a cyan mana bar when the Hero has a mana pool. The vertical slot spacing accommodates both without overlapping the next portrait. Dead Heroes keep their icon and display an empty health fill.
 - During an active unit-target command, a Hero icon can be clicked as a target even when that Hero is not in the current selection. The server validates it through the active game target callback; rejected targets leave targeting active. A target click does not count toward Hero select/double-click camera activation.
 - Real damage to an owned Hero refreshes a transient red pulse on that Hero shortcut. The server rebuilds the shortcut once with an absolute expiry timestamp; the client animates the tint locally until expiry, so there is no per-frame shortcut serialization.
@@ -138,8 +138,8 @@ and the runtime vital cache is discarded and rebuilt after loading.
 passive-only, control-without-passive, basic shared control, advanced shared
 control, and revoked-control recipients. It checks both cached-roster sends and
 `globals.CanSeeEntity`: granting HUD vitals must leave hidden world entities
-excluded. Authorization follows the existing directional
-`level.alliances[viewer][owner]` selection/control contract.
+excluded. Authorization follows `G_UnitCanControl`: passive from the viewer's
+side, shared control from the owner's grant (`level.alliances[owner][viewer]`).
 
 `hud_shortcuts.c` emits *both* passive `FT_SIMPLESTATUSBAR` frames for each Hero. Art uses the multiselect status panel's `SimpleHpBarConsole` and `SimpleManaBarConsole`. Health fill uses the shared continuous red-to-yellow-to-green life gradient, whereas mana remains cyan. The client hides mana bars for Heroes without a mana pool, including when max mana changes to zero, without resending the layout. Portrait commands retain selection, tooltips, skill-point badges, and damage alerts. The native-frame geometry uses inline normalized UI coordinates and stays entirely in the WC3 game module.
 

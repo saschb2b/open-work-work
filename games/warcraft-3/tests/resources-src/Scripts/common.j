@@ -48,6 +48,7 @@ type camerafield     extends handle
 type gamestate        extends handle
 type fgamestate       extends gamestate
 type limitop          extends handle
+type pathingtype      extends handle
 type fogstate         extends handle
 type unittype        extends handle
 type attacktype      extends handle
@@ -89,6 +90,10 @@ native TriggerRegisterGameEvent    takes trigger whichTrigger, gameevent whichGa
 native TriggerRegisterPlayerUnitEvent takes trigger whichTrigger, player whichPlayer, playerunitevent whichPlayerUnitEvent, boolexpr filter returns event
 native TriggerRegisterUnitEvent   takes trigger whichTrigger, unit whichUnit, unitevent whichEvent returns event
 native TriggerAddAction           takes trigger whichTrigger, code actionFunc returns triggeraction
+native TriggerEvaluate            takes trigger whichTrigger returns boolean
+native TriggerExecute             takes trigger whichTrigger returns nothing
+// The map script the editor tests type in (Maps/Launch-script.w3m) gives a player gold from a timer trigger.
+native TriggerRegisterTimerEvent  takes trigger whichTrigger, real timeout, boolean periodic returns event
 native GetLocalPlayer             takes nothing returns player
 native GetSaveBasicFilename        takes nothing returns string
 native ShowInterface              takes boolean flag, real fadeDuration returns nothing
@@ -130,6 +135,9 @@ native ConvertPlayerSlotState takes integer i returns playerslotstate
 native ConvertPlayerColor    takes integer i returns playercolor
 native ConvertCameraField    takes integer i returns camerafield
 native ConvertFGameState     takes integer i returns fgamestate
+native ConvertPathingType   takes integer i returns pathingtype
+native IsTerrainPathable    takes real x, real y, pathingtype t returns boolean
+native SetTerrainPathable   takes real x, real y, pathingtype t, boolean flag returns nothing
 native ConvertLimitOp        takes integer i returns limitop
 native ConvertFogState       takes integer i returns fogstate
 native ConvertUnitType       takes integer i returns unittype
@@ -192,6 +200,7 @@ native GetPlayerTechCount      takes player whichPlayer, integer techid, boolean
 native SetPlayerOnScoreScreen takes player whichPlayer, boolean flag returns nothing
 native GetPlayerScore        takes player whichPlayer, playerscore whichPlayerScore returns integer
 native GetPlayerState         takes player whichPlayer, playerstate whichPlayerState returns integer
+native SetPlayerState         takes player whichPlayer, playerstate whichPlayerState, integer value returns nothing
 native GetPlayerSlotState     takes player whichPlayer returns playerslotstate
 native StartMeleeAI            takes player num, string script returns nothing
 native Rect                   takes real minx, real miny, real maxx, real maxy returns rect
@@ -360,6 +369,7 @@ native UnitInventorySize             takes unit whichUnit returns integer
 native UnitAddType                   takes unit whichUnit, unittype whichUnitType returns boolean
 native UnitRemoveType                takes unit whichUnit, unittype whichUnitType returns boolean
 native UnitDamageTarget              takes unit whichUnit, widget target, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
+native UnitDamagePoint               takes unit whichUnit, real delay, real radius, real x, real y, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native GetUnitCurrentOrder           takes unit whichUnit returns integer
 native AddUnitToStock                takes unit whichUnit, integer unitId, integer currentStock, integer stockMax returns nothing
 native RemoveUnitFromStock           takes unit whichUnit, integer unitId returns nothing
@@ -412,6 +422,7 @@ globals
     constant playerevent     EVENT_PLAYER_DEFEAT        = ConvertPlayerEvent(13)
     constant playerevent     EVENT_PLAYER_LEAVE         = ConvertPlayerEvent(15)
     constant playerevent     EVENT_PLAYER_END_CINEMATIC = ConvertPlayerEvent(17)
+    constant playerunitevent EVENT_PLAYER_UNIT_ATTACKED = ConvertPlayerUnitEvent(18)
     constant playerunitevent EVENT_PLAYER_UNIT_DEATH   = ConvertPlayerUnitEvent(20)
     constant playerunitevent EVENT_PLAYER_UNIT_SELECTED = ConvertPlayerUnitEvent(24)
     constant playerunitevent EVENT_PLAYER_UNIT_DESELECTED = ConvertPlayerUnitEvent(25)
@@ -442,9 +453,12 @@ globals
     constant unitevent EVENT_UNIT_DAMAGED = ConvertUnitEvent(52)
     constant unitevent EVENT_UNIT_DEATH = ConvertUnitEvent(53)
     constant unitevent EVENT_UNIT_IN_RANGE = ConvertUnitEvent(61)
+    constant unitevent EVENT_UNIT_ATTACKED = ConvertUnitEvent(62)
     constant unitevent EVENT_UNIT_CONSTRUCT_CANCEL = ConvertUnitEvent(64)
     constant unitevent EVENT_UNIT_CONSTRUCT_FINISH = ConvertUnitEvent(65)
+    constant unitevent EVENT_UNIT_TRAIN_START = ConvertUnitEvent(69)
     constant unitevent EVENT_UNIT_TRAIN_CANCEL = ConvertUnitEvent(70)
+    constant unitevent EVENT_UNIT_TRAIN_FINISH = ConvertUnitEvent(71)
     constant unitevent EVENT_UNIT_RESEARCH_START = ConvertUnitEvent(72)
     constant unitevent EVENT_UNIT_RESEARCH_CANCEL = ConvertUnitEvent(73)
     constant unitevent EVENT_UNIT_RESEARCH_FINISH = ConvertUnitEvent(74)
@@ -459,6 +473,10 @@ globals
     constant playergameresult PLAYER_GAME_RESULT_TIE     = ConvertPlayerGameResult(2)
     constant playergameresult PLAYER_GAME_RESULT_NEUTRAL = ConvertPlayerGameResult(3)
     constant alliancetype ALLIANCE_PASSIVE = ConvertAllianceType(0)
+    constant alliancetype ALLIANCE_HELP_REQUEST = ConvertAllianceType(1)
+    constant alliancetype ALLIANCE_HELP_RESPONSE = ConvertAllianceType(2)
+    constant alliancetype ALLIANCE_SHARED_XP = ConvertAllianceType(3)
+    constant alliancetype ALLIANCE_SHARED_SPELLS = ConvertAllianceType(4)
     constant race RACE_HUMAN = ConvertRace(1)
     constant race RACE_ORC = ConvertRace(2)
     constant race RACE_UNDEAD = ConvertRace(3)
@@ -476,7 +494,9 @@ globals
     constant gametype GAME_TYPE_FFA = ConvertGameType(2)
     constant mapflag MAP_FOG_HIDE_TERRAIN = ConvertMapFlag(1)
     constant mapflag MAP_FOG_MAP_EXPLORED = ConvertMapFlag(2)
+    constant mapflag MAP_LOCK_SPEED = ConvertMapFlag(16384)
     constant placement MAP_PLACEMENT_FIXED = ConvertPlacement(1)
+    constant placement MAP_PLACEMENT_TEAMS_TOGETHER = ConvertPlacement(3)
     constant startlocprio MAP_LOC_PRIO_HIGH = ConvertStartLocPrio(1)
     constant startlocprio MAP_LOC_PRIO_NOT = ConvertStartLocPrio(2)
     constant mapdensity MAP_DENSITY_LIGHT = ConvertMapDensity(1)
@@ -484,11 +504,29 @@ globals
     constant gamedifficulty MAP_DIFFICULTY_EASY = ConvertGameDifficulty(0)
     constant gamedifficulty MAP_DIFFICULTY_NORMAL = ConvertGameDifficulty(1)
     constant gamedifficulty MAP_DIFFICULTY_HARD = ConvertGameDifficulty(2)
+    constant aidifficulty AI_DIFFICULTY_NEWBIE = ConvertAIDifficulty(0)
     constant aidifficulty AI_DIFFICULTY_NORMAL = ConvertAIDifficulty(1)
+    constant aidifficulty AI_DIFFICULTY_INSANE = ConvertAIDifficulty(2)
+    constant gamespeed MAP_SPEED_SLOWEST = ConvertGameSpeed(0)
+    constant gamespeed MAP_SPEED_SLOW = ConvertGameSpeed(1)
+    constant gamespeed MAP_SPEED_NORMAL = ConvertGameSpeed(2)
     constant gamespeed MAP_SPEED_FAST = ConvertGameSpeed(3)
+    constant gamespeed MAP_SPEED_FASTEST = ConvertGameSpeed(4)
+    constant pathingtype PATHING_TYPE_ANY = ConvertPathingType(0)
+    constant pathingtype PATHING_TYPE_WALKABILITY = ConvertPathingType(1)
+    constant pathingtype PATHING_TYPE_FLYABILITY = ConvertPathingType(2)
+    constant pathingtype PATHING_TYPE_BUILDABILITY = ConvertPathingType(3)
+    constant pathingtype PATHING_TYPE_PEONHARVESTPATHING = ConvertPathingType(4)
+    constant pathingtype PATHING_TYPE_BLIGHTPATHING = ConvertPathingType(5)
+    constant pathingtype PATHING_TYPE_FLOATABILITY = ConvertPathingType(6)
+    constant pathingtype PATHING_TYPE_AMPHIBIOUSPATHING = ConvertPathingType(7)
     constant playerstate PLAYER_STATE_GAME_RESULT = ConvertPlayerState(0)
     constant playerstate PLAYER_STATE_RESOURCE_GOLD = ConvertPlayerState(1)
     constant playerstate PLAYER_STATE_RESOURCE_LUMBER = ConvertPlayerState(2)
+    constant playerstate PLAYER_STATE_RESOURCE_HERO_TOKENS = ConvertPlayerState(3)
+    constant playerstate PLAYER_STATE_RESOURCE_FOOD_CAP = ConvertPlayerState(4)
+    constant playerstate PLAYER_STATE_RESOURCE_FOOD_USED = ConvertPlayerState(5)
+    constant playerstate PLAYER_STATE_ALLIED_VICTORY = ConvertPlayerState(8)
     constant playerstate PLAYER_STATE_GOLD_GATHERED = ConvertPlayerState(15)
     constant playerstate PLAYER_STATE_LUMBER_GATHERED = ConvertPlayerState(16)
     constant playerscore PLAYER_SCORE_UNITS_TRAINED = ConvertPlayerScore(0)
@@ -561,5 +599,29 @@ globals
     constant unittype UNIT_TYPE_STRUCTURE = ConvertUnitType(2)
     constant unittype UNIT_TYPE_FLYING = ConvertUnitType(3)
     constant unittype UNIT_TYPE_GROUND = ConvertUnitType(4)
+    constant unittype UNIT_TYPE_HERO = ConvertUnitType(0)
+    constant unittype UNIT_TYPE_DEAD = ConvertUnitType(1)
+    constant unittype UNIT_TYPE_ATTACKS_FLYING = ConvertUnitType(5)
+    constant unittype UNIT_TYPE_ATTACKS_GROUND = ConvertUnitType(6)
+    constant unittype UNIT_TYPE_MELEE_ATTACKER = ConvertUnitType(7)
+    constant unittype UNIT_TYPE_RANGED_ATTACKER = ConvertUnitType(8)
+    constant unittype UNIT_TYPE_GIANT = ConvertUnitType(9)
+    constant unittype UNIT_TYPE_SUMMONED = ConvertUnitType(10)
+    constant unittype UNIT_TYPE_STUNNED = ConvertUnitType(11)
+    constant unittype UNIT_TYPE_PLAGUED = ConvertUnitType(12)
+    constant unittype UNIT_TYPE_SNARED = ConvertUnitType(13)
+    constant unittype UNIT_TYPE_UNDEAD = ConvertUnitType(14)
+    constant unittype UNIT_TYPE_MECHANICAL = ConvertUnitType(15)
+    constant unittype UNIT_TYPE_PEON = ConvertUnitType(16)
+    constant unittype UNIT_TYPE_SAPPER = ConvertUnitType(17)
+    constant unittype UNIT_TYPE_TOWNHALL = ConvertUnitType(18)
+    constant unittype UNIT_TYPE_ANCIENT = ConvertUnitType(19)
+    constant unittype UNIT_TYPE_TAUREN = ConvertUnitType(20)
+    constant unittype UNIT_TYPE_POISONED = ConvertUnitType(21)
+    constant unittype UNIT_TYPE_POLYMORPHED = ConvertUnitType(22)
+    constant unittype UNIT_TYPE_SLEEPING = ConvertUnitType(23)
+    constant unittype UNIT_TYPE_RESISTANT = ConvertUnitType(24)
+    constant unittype UNIT_TYPE_ETHEREAL = ConvertUnitType(25)
+    constant unittype UNIT_TYPE_MAGIC_IMMUNE = ConvertUnitType(26)
     constant effecttype EFFECT_TYPE_TARGET = ConvertEffectType(1)
 endglobals

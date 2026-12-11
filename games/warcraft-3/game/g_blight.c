@@ -111,7 +111,10 @@ void G_BlightInit(void) {
     level.blight.bounds = CM_GetWorldBounds();
     level.blight.width = MAX(1u, (uint32_t)ceilf((level.blight.bounds.max.x - level.blight.bounds.min.x) / WC3_BLIGHT_PATH_CELL));
     level.blight.height = MAX(1u, (uint32_t)ceilf((level.blight.bounds.max.y - level.blight.bounds.min.y) / WC3_BLIGHT_PATH_CELL));
-    if (level.blight.width > USHRT_MAX || level.blight.height > USHRT_MAX) {
+    /* The client refuses grids past TERRAIN_MASK_MAX_CELLS; refuse them here too rather than send chunks it drops.
+     * The product is only taken once both sides are at most USHRT_MAX, so it cannot overflow. */
+    if (level.blight.width > USHRT_MAX || level.blight.height > USHRT_MAX ||
+        level.blight.width * level.blight.height > TERRAIN_MASK_MAX_CELLS) {
         fprintf(stderr, "G_BlightInit: Blight grid %ux%u exceeds datagram dimensions\n",
                 (unsigned)level.blight.width, (unsigned)level.blight.height);
         G_BlightShutdown(); return;
@@ -210,7 +213,8 @@ void G_DispelBlightRadius(vec2_t const *point, float radius) {
                 blightGrowth_t const *growth = G_GetBlightGrowth(source);
                 if (!growth || !growth->ability || growth->radius <= 0.0f ||
                     !G_IsUnitAbilityAvailable(source, growth->ability) ||
-                    S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 1) == 0.0f)
+                    /* Retail Bli2 (DataB) selects Creates Blight; Abds/Abdl (DataB=0) must not protect corners. */
+                    S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 2) == 0.0f)
                     continue;
                 dx = x - source->s.origin2.x; dy = y - source->s.origin2.y;
                 /* Corner rasterisation can extend up to two pathing cells

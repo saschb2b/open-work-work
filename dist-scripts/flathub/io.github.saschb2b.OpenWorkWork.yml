@@ -38,11 +38,11 @@ modules:
     buildsystem: simple
     build-commands:
       - make clean
-      - make -j${FLATPAK_BUILDER_N_JOBS} BUILD=release GL_BACKEND=gl MSAA=0 EOS=${EOS:-0} EOS_CONFIG_FILE="${EOS_CONFIG_FILE:-}" openwarcraft3
+      - make -j${FLATPAK_BUILDER_N_JOBS} BUILD=release GL_BACKEND=gl MSAA=0 EOS=${EOS:-0} EOS_CONFIG_FILE="${EOS_CONFIG_FILE:-}" openwarcraft3 editor
 
       - install -d /app/bin /app/lib /app/share/open-work-work
       - install -Dm755 build/bin/openwarcraft3 /app/bin/openwarcraft3
-      - install -m755 build/lib/libshared.so build/lib/libjass.so build/lib/libsheet.so build/lib/librenderer.so build/lib/libgame.so build/lib/libmenu.so /app/lib/
+      - install -m755 build/lib/libshared.so build/lib/libjass.so build/lib/libsheet.so build/lib/librenderer.so build/lib/libgame.so build/lib/libmenu.so build/lib/libeditor.so /app/lib/
       - cp -a build/share/. /app/share/
       # Local/Flathub builds stay SDK-free. The release manifest explicitly sets EOS=1.
       - |
@@ -55,13 +55,10 @@ modules:
       - install -Dm755 dist-scripts/flathub/steam_shortcut.py /app/bin/steam_shortcut.py
       - SDL2_PC=sdl2-compat; pkg-config --exists "$SDL2_PC" || SDL2_PC=sdl2; cc -O2 -Wall -Wextra -o /app/bin/open-work-work-flatpak-helper dist-scripts/flathub/open-work-work-flatpak-helper.c $(pkg-config --cflags --libs gio-2.0 "$SDL2_PC")
 
-      # Reuse the repository's OpenRealm logo artwork. Steam crops these source
-      # images to its grid/hero slots; no retail Warcraft artwork is packaged.
+      # Steam grid/hero slots keep the wide banner; the desktop/Flatpak app icon uses the 512x512 Open Work Work crest.
       - install -Dm644 docs/images/openrealm.png /app/share/open-work-work/steam-grid.png
       - install -Dm644 docs/images/openrealm.png /app/share/open-work-work/steam-hero.png
-      - |
-        cc -O2 -I. -o /tmp/open-work-work-square-icon dist-scripts/flathub/make-square-icon.c -lm
-        /tmp/open-work-work-square-icon docs/images/openrealm.png /app/share/open-work-work/${FLATPAK_ID}.png
+      - install -Dm644 docs/images/open-work-work-icon.png /app/share/open-work-work/${FLATPAK_ID}.png
 
       - install -d /app/share/icons/hicolor/512x512/apps
       - install -Dm644 /app/share/open-work-work/${FLATPAK_ID}.png /app/share/icons/hicolor/512x512/apps/${FLATPAK_ID}.png

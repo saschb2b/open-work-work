@@ -17,6 +17,14 @@ bool G_UnitIsHero(edict_t const *ent);
  * after the death animation, then the corpse is removed (MiscData.txt). */
 #define UNIT_DEATH_TYPE_RAISE (1 << 0)
 #define UNIT_DEATH_TYPE_DECAY (1 << 1)
+#define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
+
+/* One strongest-only family while unit_status_modifier_total resolves a channel. */
+typedef struct {
+    uint32_t family, policy;
+    float value;
+    bool used;
+} modifierFamily_t;
 
 void ai_birth2(edict_t *self) {
     unit_runwait(self, unit_stand);
@@ -274,6 +282,28 @@ static void unit_apply_health_cap_delta(edict_t *ent, float amount, float *ledge
     G_InvalidateUnitInfoPanel(ent);
 }
 
+/* The owner's handicap multiplier on a unit type's own hit points (GlobalStrings HANDICAP_TIP: "Units for this player
+ * will have their maximum hit points adjusted by this percentage"). Neutral and unowned units have none.
+ * TODO: item, upgrade and ability bonuses stay whole; whether retail scales them too has not been measured. */
+float G_UnitHandicap(edict_t const *ent) {
+    return ent->s.player < game.max_clients ? game.clients[ent->s.player].jass.handicap : 1.0f;
+}
+
+/* SetPlayerHandicap: the player's living units take the new share of their type's hit points at once and keep their
+ * life fraction; units spawned later get it from SP_SpawnUnit, Heroes from G_RecomputeHeroStats. */
+void G_SetPlayerHandicap(gameClient_t *client, float value) {
+    float const old = client->jass.handicap;
+    float scaled = 0.0f; /* unit_apply_health_cap_delta's ledger; the handicap share is not a bonus */
+    client->jass.handicap = value;
+    if (value == old)
+        return;
+    FILTER_EDICTS(ent, ent->inuse && ent->s.player == client->ps.number && (ent->svflags & SVF_MONSTER) &&
+                       ent->data.UnitBalance && ent->health.value > 0.0f) {
+        if (G_UnitIsHero(ent)) G_RecomputeHeroStats(ent);
+        else unit_apply_health_cap_delta(ent, ent->data.UnitBalance->maxHealth * (value - old), &scaled);
+    }
+}
+
 void G_ApplyPermanentMaxHealthBonus(edict_t *ent, float amount) {
     if (ent) unit_apply_health_cap_delta(ent, amount, &ent->unit_state->permanent_health_bonus);
 }
@@ -422,10 +452,10 @@ void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
 
     /* Retail upkeep only taxes gold returned from mines. A kill bounty is a
      * direct resource change like Bundle of Gold, so credit the rolled amount
-     * in full and clamp it only to the 16-bit resource cap; it used to pass
+     * in full and clamp it only to the resource cap (RESOURCE_MAX); it used to pass
      * through G_ApplyResourceIncome and lose up to 60% under High Upkeep. */
     if (gold > 0) {
-        int32_t available = USHRT_MAX - recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
+        int32_t available = RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
         int32_t credited = MIN(gold, available);
         if (credited > 0) {
             recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += credited;
@@ -440,7 +470,7 @@ void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
         }
     }
     if (lumber > 0) {
-        int32_t available = USHRT_MAX - recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
+        int32_t available = RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
         int32_t credited = MIN(lumber, available);
         if (credited > 0) {
             recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += credited;
@@ -576,12 +606,24 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* EVENT_UNIT_DEATH matches widget-specific death triggers
      * (TriggerRegisterDeathEvent/UnitEvent); EVENT_PLAYER_UNIT_DEATH fires the
      * owner's player-unit-death triggers (TriggerRegisterPlayerUnitEvent), e.g.
-     * the mission win check that counts the player's dying naga. */
+     * the mission win check that counts the player's dying naga. A unit that will reincarnate (Reincarnation or a
+     * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
+     * death and made a ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
-    G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
-    G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    bool const will_reincarnate = S_UnitWillReincarnate(self);
+    if (!will_reincarnate) {
+        G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
+        G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    }
     self->svflags |= SVF_DEADMONSTER;
     S_UnitAbilityEvent(self, A_DEATH);
+    /* When an Avatar of Vengeance dies, its raised Spirits of Vengeance die with it. */
+    FILTER_EDICTS(spirit, spirit->inuse && !M_IsDead(spirit) && spirit->owner == self &&
+                  spirit->summon_ability &&
+                  G_AbilityCode(spirit->summon_ability) == MAKEFOURCC('A','v','n','g')) {
+        if (spirit->die) spirit->die(spirit, attacker);
+        else unit_die(spirit, attacker);
+    }
     S_ReincarnationOnDeath(self);
     /* Static building footprints are baked into pathmap.original. Rebuild after
      * the death flag becomes authoritative so destroyed/cancelled structures
@@ -592,11 +634,11 @@ void unit_die(edict_t *self, edict_t *attacker) {
      * Hero's reviving flag and refunds what this Altar charged. */
     G_CancelHeroRevives(self);
     if (self->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
-    /* Bounty is credited to the killer owner, independently of nearby Hero XP. */
-    if (!(self->aiflags & AI_TRANSMUTE_NO_BOUNTY)) G_AwardKillBounty(self, attacker);
-    /* Award experience to the killer's nearby heroes (enemy kills only). */
-    if (attacker && attacker != self && attacker->s.player != self->s.player) {
-        G_GrantKillXP(self, attacker);
+    /* Bounty and Hero XP are not awarded when a unit reincarnates via AOre/Ankh. */
+    if (!will_reincarnate) {
+        if (!(self->aiflags & AI_TRANSMUTE_NO_BOUNTY)) G_AwardKillBounty(self, attacker);
+        if (attacker && attacker != self && attacker->s.player != self->s.player)
+            G_GrantKillXP(self, attacker);
     }
     /* Corpses stop being selection members immediately. Mirror that server
      * mutation to each connected client that had this unit selected; otherwise
@@ -1499,6 +1541,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     memset(&unit->unit_state->attack2, 0, sizeof(unit->unit_state->attack2));
     unit->unit_state->permanent_armor_bonus = 0.0f;
     unit->unit_state->permanent_health_bonus = 0.0f;
+    unit->unit_state->weaps_on = 0; /* the source type's renw research; SP_SpawnUnit applies the target's */
     unit->unit_state->temporary_armor_bonus = 0.0f;
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;
@@ -1669,7 +1712,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 
 /* The ById order natives, and through G_StringOrderId the string ones. An order-table id runs its named order; any
  * other id is a production order carrying the produced type's rawcode, as on retail's train, upgrade and research
- * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. */
+ * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. On a shop it is the sale of that rawcode
+ * to the shop's owner, as its button sells (Line Tower Wars' send shops); it was refused before. */
 bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     cstring_t const order = G_OrderId2String(id);
     bool accepted;
@@ -1678,7 +1722,8 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     if (!self || M_IsDead(self)) return false;
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
-        G_ProducerCanResearch(self, id) && G_QueueResearch(self, id);
+        G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
+        G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id);
     if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
     return accepted;
 }
@@ -1716,8 +1761,10 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->health.value = unit->health.max_value;
         unit->mana.value = unit->mana.max_value;
     }
-    /* Warsmash CreateUnit delegates to createUnitSimple, which checks the
-     * spawned unit against static pathing and nudges it to a legal point. */
+    /* CreateUnit checks the spawned unit against pathing and nudges it to a legal point. When the search finds no
+     * free spot, 1.29.2 (0x6be040) keeps the requested point and creates the unit overlapping, without a report. This
+     * used to log every such spawn, one line per footman in Footmen Frenzy's crowded bases; log the first per map so
+     * the gap stays visible. */
     vec2_t position;
     if (G_FindUnitUnstuckPosition(unit, location, &position)) {
         unit->s.origin2 = position;
@@ -1725,9 +1772,10 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->s.origin.y = position.y;
         M_CheckGround(unit);
         gi.LinkEntity(unit);
-    } else fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); retaining requested position\n",
-                   unitid & 255, (unitid >> 8) & 255, (unitid >> 16) & 255, (unitid >> 24) & 255,
-                   player, location->x, location->y);
+    } else if (++level.spawn_overlaps == 1)
+        fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); placed overlapping "
+                "as retail does, later ones on this map are not logged\n", unitid & 255, (unitid >> 8) & 255,
+                (unitid >> 16) & 255, (unitid >> 24) & 255, player, location->x, location->y);
     /* SP_SpawnUnit captured the requested location before the unstuck search.
      * Guard the actual final spawn point, not an obstructed requested point. */
     if (unit->orders->creep_guard_enabled)
@@ -1739,9 +1787,9 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
     G_ActivateUnitFood(unit);
     G_PlayerScoreUnitTrained(unit); /* immediately entered play, not queued */
     G_BotUnitReady(unit);
-    /* Maps send heroes from -ar/-st to their base with "enters playable area" triggers. Units made by
-     * the map's own start-up code stay out, like the preload dummies it removes right away. */
-    if (level.started) G_UnitEnteredWorld(unit);
+    /* Maps send heroes from -ar/-st to their base and run UnitIndexer filters with "enters playable area"
+     * triggers. Retail evaluates those synchronously inside CreateUnit so GetUnitUserData is populated immediately. */
+    if (level.started) G_UnitEnteredWorldNow(unit);
     return unit;
 }
 
@@ -1851,8 +1899,13 @@ float G_UnitArmorValue(edict_t const *ent) {
      * both combat and HUD calculations without adding save-state fields. */
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = ent->unit_state->statuses + i;
-        if (status->level && status->code == MAKEFOURCC('B', 'd', 'e', 'f')) {
+        if (!status->level) continue;
+        if (status->code == MAKEFOURCC('B', 'd', 'e', 'f')) {
             armor += G_AbilityLevel(MAKEFOURCC('A', 'I', 'd', 'a'), status->level)->data[0].number;
+        } else if (status->code == MAKEFOURCC('B', 'I', 'c', 'b')) {
+            /* Retail Orb of Corruption (AIcb -> BIcb) lowers armor by DataB1 (5). */
+            uint32_t const ab = status->source_ability ? status->source_ability : MAKEFOURCC('A', 'I', 'c', 'b');
+            armor -= S_SpellData(ab, status->level, 2);
         }
     }
     return armor + unit_status_modifier_total(ent, WC3_STATUS_MOD_ARMOR_FLAT) +
@@ -1952,9 +2005,12 @@ static uint32_t unit_builtin_status_states(uint32_t code) {
     case MAKEFOURCC('B','H','b','n'):
         return WC3_STATUS_STATE_ETHEREAL;
     case MAKEFOURCC('B','H','d','s'):
+    case MAKEFOURCC('B','O','v','d'): /* Big Bad Voodoo invulnerability */
+    case MAKEFOURCC('B','U','s','t'): /* Sleep initial invulnerability grace */
     case MAKEFOURCC('B','v','u','l'): /* Item Invulnerability */
         return WC3_STATUS_STATE_INVULNERABLE;
     case MAKEFOURCC('B','H','a','v'):
+    case MAKEFOURCC('B','O','w','w'): /* Bladestorm spell immunity */
     case MAKEFOURCC('B','a','m','s'):
     case MAKEFOURCC('B','u','n','s'):
         return WC3_STATUS_STATE_MAGIC_IMMUNE;
@@ -2004,66 +2060,87 @@ bool unit_hasstatusstate(edict_t const *ent, wc3_status_state_t state) {
  * removal/expiry/replace cannot leave a stale numeric contribution behind.
  * A nonzero family must use one consistent policy for a given modifier type.
  */
+/* A descriptor the resolver can combine: a known channel and policy, a family for strongest-only, a finite value. */
+static bool modifier_valid(wc3_status_modifier_t const *mod) {
+    return mod && mod->type < WC3_STATUS_MOD_COUNT && mod->policy <= WC3_STATUS_MOD_STRONGEST_NEGATIVE &&
+        (mod->policy == WC3_STATUS_MOD_ADD || mod->family) && isfinite(mod->value);
+}
+
 bool unit_status_setmodifier(heroabilitystatus_t *status, uint32_t index,
                              wc3_status_modifier_t const *modifier) {
-    if (!status || !status->level || !modifier || index >= WC3_STATUS_MAX_MODIFIERS ||
-        modifier->type > WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT ||
-        modifier->policy > WC3_STATUS_MOD_STRONGEST_NEGATIVE ||
-        (modifier->policy != WC3_STATUS_MOD_ADD && !modifier->family) || !isfinite(modifier->value)) return false;
+    if (!status || !status->level || index >= WC3_STATUS_MAX_MODIFIERS || !modifier_valid(modifier)) return false;
     status->modifiers[index] = *modifier;
     if (status->modifier_count <= index) status->modifier_count = index + 1;
     return true;
 }
 
-float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t type) {
-    typedef struct {
-        uint32_t family;
-        uint32_t policy;
-        float value;
-        bool used;
-    } modifierFamily_t;
-    /* Most units have no strongest-wins modifiers. Do not zero this
-     * table until the first applicable strongest-wins contribution. */
-    modifierFamily_t families[MAX_UNIT_STATUSES * WC3_STATUS_MAX_MODIFIERS];
-    bool have_families = false;
-    float result = 0.0f;
-    if (!unit || type > WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT) return 0.0f;
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
-        if (!status->level || !status->modifier_count ||
-            (status->timestamp && status->timestamp <= G_Time())) continue;
-        FOR_LOOP(j, MIN(status->modifier_count, WC3_STATUS_MAX_MODIFIERS)) {
-            wc3_status_modifier_t const *mod = status->modifiers + j;
-            uint32_t key;
-            uint32_t probe;
-            if (mod->type != (uint32_t)type) continue;
-            if (mod->policy == WC3_STATUS_MOD_ADD || !mod->family) {
-                result += mod->value;
-                continue;
-            }
-            if (!have_families) {
-                memset(families, 0, sizeof(families));
-                have_families = true;
-            }
-            key = (mod->family * 2654435761u ^ (uint32_t)type * 17u ^ mod->policy) & 63u;
-            for (probe = 0; probe < sizeof(families) / sizeof(families[0]); probe++) {
-                modifierFamily_t *family = families + ((key + probe) & 63u);
-                if (!family->used) {
-                    family->used = true; family->family = mod->family;
-                    family->policy = mod->policy; family->value = mod->value;
-                    break;
-                }
-                if (family->family != mod->family || family->policy != mod->policy) continue;
-                if ((mod->policy == WC3_STATUS_MOD_STRONGEST_POSITIVE && mod->value > family->value) ||
-                    (mod->policy == WC3_STATUS_MOD_STRONGEST_NEGATIVE && mod->value < family->value))
-                    family->value = mod->value;
-                break;
-            }
-        }
+/* Held item and added-ability bonuses enter here on A_ITEM_ADD/A_ENABLE. A full list is an error the log names:
+ * dropping the bonus silently would leave the item doing nothing. */
+bool unit_addpassivemodifier(edict_t *unit, unitPassiveModifier_t const *entry) {
+    if (!unit || !unit->unit_state || !entry || !modifier_valid(&entry->mod)) return false;
+    if (unit->unit_state->passive_count >= MAX_UNIT_PASSIVE_MODIFIERS) {
+        fprintf(stderr, "unit_addpassivemodifier: %.4s has %d passive modifiers, %.4s gives nothing\n",
+                (cstring_t)&unit->class_id, MAX_UNIT_PASSIVE_MODIFIERS, (cstring_t)&entry->code);
+        return false;
     }
-    if (have_families)
-        FOR_LOOP(i, sizeof(families) / sizeof(families[0]))
-            if (families[i].used) result += families[i].value;
+    unit->unit_state->passive[unit->unit_state->passive_count++] = *entry;
+    return true;
+}
+
+/* A_ITEM_REMOVE/A_DISABLE take back one entry equal to the one they added: two copies of an item add two. */
+bool unit_removepassivemodifier(edict_t *unit, unitPassiveModifier_t const *entry) {
+    unitState_t *state = unit ? unit->unit_state : NULL;
+    FOR_LOOP(i, state && entry ? state->passive_count : 0) {
+        if (memcmp(state->passive + i, entry, sizeof(*entry))) continue;
+        state->passive[i] = state->passive[--state->passive_count];
+        memset(state->passive + state->passive_count, 0, sizeof(*entry));
+        return true;
+    }
+    return false;
+}
+
+/* Folds one live modifier into a channel total: additions sum, a strongest-only family keeps its extreme value. */
+static void modifier_fold(wc3_status_modifier_t const *mod, modifierFamily_t *families, bool *have, float *result) {
+    uint32_t key;
+    if (mod->policy == WC3_STATUS_MOD_ADD || !mod->family) {
+        *result += mod->value;
+        return;
+    }
+    /* Most units have no strongest-wins modifiers. Do not zero the table until the first one. */
+    if (!*have) memset(families, 0, sizeof(modifierFamily_t) * MODIFIER_FAMILY_SLOTS), *have = true;
+    key = mod->family * 2654435761u ^ mod->type * 17u ^ mod->policy;
+    FOR_LOOP(probe, MODIFIER_FAMILY_SLOTS) {
+        modifierFamily_t *family = families + ((key + probe) & (MODIFIER_FAMILY_SLOTS - 1));
+        if (!family->used) {
+            *family = (modifierFamily_t){ .family = mod->family, .policy = mod->policy, .value = mod->value, .used = true };
+            return;
+        }
+        if (family->family != mod->family || family->policy != mod->policy) continue;
+        if ((mod->policy == WC3_STATUS_MOD_STRONGEST_POSITIVE && mod->value > family->value) ||
+            (mod->policy == WC3_STATUS_MOD_STRONGEST_NEGATIVE && mod->value < family->value))
+            family->value = mod->value;
+        return;
+    }
+}
+
+/* Live status slots and held passive bonuses share one resolver, so an item's strongest-only family competes with
+ * a buff's of the same family and removal/expiry cannot leave a stale contribution behind. */
+float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t type) {
+    modifierFamily_t families[MODIFIER_FAMILY_SLOTS];
+    bool have = false;
+    float result = 0.0f;
+    unitState_t const *state = unit ? unit->unit_state : NULL;
+    if (!state || type >= WC3_STATUS_MOD_COUNT) return 0.0f;
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t const *status = state->statuses + i;
+        if (!status->level || !status->modifier_count || (status->timestamp && status->timestamp <= G_Time())) continue;
+        FOR_LOOP(j, MIN(status->modifier_count, WC3_STATUS_MAX_MODIFIERS))
+            if (status->modifiers[j].type == (uint32_t)type) modifier_fold(status->modifiers + j, families, &have, &result);
+    }
+    FOR_LOOP(i, state->passive_count)
+        if (state->passive[i].mod.type == (uint32_t)type) modifier_fold(&state->passive[i].mod, families, &have, &result);
+    FOR_LOOP(i, have ? MODIFIER_FAMILY_SLOTS : 0)
+        if (families[i].used) result += families[i].value;
     return result;
 }
 
@@ -2545,6 +2622,11 @@ static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
     if (!ent || !abilcode) {
         return 0;
     }
+    /* Match exact rawcode first so two custom hero skills sharing one base code (e.g. ANcl) never collide. */
+    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
+        heroability_t const *ha = ent->unit_state->ranks + i;
+        if (ha->level && ha->code == abilcode) return ha->level;
+    }
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         if (ha->level && G_AbilityCode(ha->code) == base_code) {
@@ -2615,9 +2697,13 @@ bool G_HeroRetrainSkills(edict_t *ent) {
         if (rank->level && G_HeroHasCandidateSkill(ent, rank->code)) refund += rank->level;
     }
     if (!refund || refund > INT32_MAX || !G_HeroModifySkillPoints(ent, (int32_t)refund)) return false;
+    bool recompute_stats = false;
     for (uint32_t i = 0; i < MAX_HERO_ABILITIES; i++) {
         heroability_t *rank = ent->unit_state->ranks + i;
         if (!rank->level || !G_HeroHasCandidateSkill(ent, rank->code)) continue;
+        uint32_t const base = G_AbilityCode(rank->code);
+        if (base == MAKEFOURCC('A','a','m','k') || base == MAKEFOURCC('A','N','e','g'))
+            recompute_stats = true;
         /* Retire the ability's active state while its learned rank is still
          * available to its inverse. Do not install a permanent removal override. */
         S_DisableAbility(ent, rank->code);
@@ -2625,6 +2711,8 @@ bool G_HeroRetrainSkills(edict_t *ent) {
         rank->code = 0;
     }
     G_ResetHeroPassiveCaches();
+    if (recompute_stats) G_HeroApplyLevel(ent, ent->unit_state->hero.level);
+    G_InvalidateUnitInfoPanel(ent);
     gameClient_t *owner = G_GetPlayerClientByNumber(ent->s.player);
     if (owner && owner->ps.number == ent->s.player) G_InvalidateCommands(owner);
     return true;
@@ -2761,6 +2849,9 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
 
     if (next_level) *next_level = 0;
     if (required_level) *required_level = 0;
+    if (!ent || (ent->aiflags & AI_ILLUSION) || M_IsDead(ent)) {
+        return HERO_SKILL_ABSENT;
+    }
     if (!G_HeroHasCandidateSkill(ent, abilcode)) {
         return HERO_SKILL_ABSENT;
     }
@@ -2804,6 +2895,9 @@ bool G_HeroLearnSkill(edict_t *ent, uint32_t abilcode) {
     }
     if (G_AbilityCode(abilcode) == MAKEFOURCC('A','N','e','g'))
         S_TinkerOnEngineeringLearned(ent, old_level);
+    else if (G_AbilityCode(abilcode) == MAKEFOURCC('A','a','m','k'))
+        G_HeroApplyLevel(ent, ent->unit_state->hero.level);
+    G_InvalidateUnitInfoPanel(ent);
     /* GetLearnedSkill() reads the value; maps set up skill behaviour from these two events. */
     G_PublishEventWithValue(ent, EVENT_PLAYER_HERO_SKILL, NULL, (int32_t)abilcode);
     G_PublishEventWithValue(ent, EVENT_UNIT_HERO_SKILL, NULL, (int32_t)abilcode);
@@ -2839,7 +2933,7 @@ void G_RecomputeHeroStats(edict_t *ent) {
     float const manaBase = base_columns ? balance->baseMana + baseInt * manaPerInt : balance->maxMana;
     float const armorBase = base_columns ? balance->baseArmor + baseAgi * agiDefenseBonus + agiDefenseBase
                                          : balance->armor;
-    float const newMaxHP = hpBase + ((int32_t)ent->unit_state->hero.str - baseStr) * hpPerStr +
+    float const newMaxHP = (hpBase + ((int32_t)ent->unit_state->hero.str - baseStr) * hpPerStr) * G_UnitHandicap(ent) +
                            ent->unit_state->permanent_health_bonus + ent->unit_state->temporary_health_bonus;
     float const newMaxMana = manaBase + ((int32_t)ent->unit_state->hero.intel - baseInt) * manaPerInt +
                              G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_MAX_MANA) +
@@ -2847,19 +2941,22 @@ void G_RecomputeHeroStats(edict_t *ent) {
     float const newArmor = armorBase + ((int32_t)ent->unit_state->hero.agi - baseAgi) * agiDefenseBonus + S_TinkerRoboArmor(ent);
 
     bool const alive = ent->health.value > 0.0f;
-    float const dHP = newMaxHP - ent->health.max_value;
+    float const oldMaxHP = ent->health.max_value;
+    float const hpRatio = oldMaxHP > 0.0f ? ent->health.value / oldMaxHP : 1.0f;
     ent->health.max_value = MAX(1.0f, newMaxHP);
-    G_AddHealth(ent, dHP);
-    if (alive && ent->health.value < 1.0f) {
-        G_SetHealth(ent, 1.0f);
-    }
+    if (alive) G_SetHealth(ent, MAX(1.0f, MIN(ent->health.max_value, ent->health.max_value * hpRatio)));
 
     float const oldMaxMana = ent->mana.max_value;
-    float const dMana = newMaxMana - oldMaxMana;
     ent->mana.max_value = MAX(0.0f, newMaxMana);
-    /* Attribute/level changes must not erase Siphon Mana's temporary excess. */
-    float const manaCap = ent->mana.value > oldMaxMana ? WC3_MANA_OVERCHARGE_LIMIT * ent->mana.max_value : ent->mana.max_value;
-    ent->mana.value = MAX(0.0f, MIN(manaCap, ent->mana.value + dMana));
+    /* Preserve current/max mana percentage (retail 1.29.2), while keeping Siphon Mana overcharge intact. */
+    if (oldMaxMana > 0.0f) {
+        float const manaCap = ent->mana.value > oldMaxMana
+            ? WC3_MANA_OVERCHARGE_LIMIT * ent->mana.max_value : ent->mana.max_value;
+        float const manaRatio = ent->mana.value / oldMaxMana;
+        ent->mana.value = MAX(0.0f, MIN(manaCap, ent->mana.max_value * manaRatio));
+    } else {
+        ent->mana.value = MIN(ent->mana.max_value, ent->mana.value);
+    }
 
     ent->unit_state->armor_value = newArmor + ent->unit_state->permanent_armor_bonus + ent->unit_state->temporary_armor_bonus;
 
@@ -2912,94 +3009,72 @@ uint32_t G_MaxHeroLevel(void) {
 /* Warcraft stores NeedHeroXP as the XP required for each next level, not as
  * cumulative XP.  When the authored list runs out, MiscGame extends it with
  * f(i) = A*f(i-1) + B*i + C, where i is the zero-based table index used by
- * Warsmash's CGameplayConstants parser. */
-static uint32_t G_HeroXPRequirement(uint32_t index) {
-    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXP");
-    uint32_t current = 0;
-    uint32_t count = 0;
-
+ * Warsmash's CGameplayConstants parser.
+ *
+ * Walk the levels once, reading the authored list as it goes and stepping the
+ * recurrence one index per level. Stops at `level`, or below the first level
+ * whose cumulative XP exceeds `xp`; *total gets the cumulative XP of the level
+ * returned (saturating at UINT32_MAX). Fix: the old lookup re-read the list and
+ * replayed the recurrence from its end for every index, and the level search
+ * repeated that sum for every level, cubic in the level: Legend of the Dragon's
+ * SetHeroLevel 2900 ran for minutes. */
+static uint32_t G_HeroWalkXP(uint32_t level, uint32_t xp, uint32_t *total) {
+    cstring_t list = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXP");
+    cstring_t aText = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXPFormulaA");
+    cstring_t bText = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXPFormulaB");
+    cstring_t cText = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXPFormulaC");
+    double const a = (aText && *aText) ? atof(aText) :
+        1.0; /* BZ_HARDCODED_DATA_FALLBACK: stock NeedHeroXP formula A. */
+    double const b = (bText && *bText) ? atof(bText) :
+        100.0; /* BZ_HARDCODED_DATA_FALLBACK: stock NeedHeroXP formula B. */
+    double const c = (cText && *cText) ? atof(cText) :
+        0.0; /* BZ_HARDCODED_DATA_FALLBACK: stock NeedHeroXP formula C. */
     /* When Misc data is unavailable, use the stock per-level sequence directly:
      * 200, 300, 400, ... .  Do not feed a synthetic single 200 entry through
      * the extension recurrence; doing that with A=1/B=100 produces
      * 200,300,500,... and breaks the canonical cumulative thresholds. */
-    if (!value || !*value) {
-        unsigned long long const stock = (unsigned long long)200 + (unsigned long long)100 * index;
-        return stock > (unsigned long long)UINT32_MAX ? UINT32_MAX : (uint32_t)stock;
-    }
-
-    while (*value) {
+    bool stock = !list || !*list;
+    uint32_t reached = 1, count = 0, current = 0, sum = 0;
+    for (uint32_t i = 0; reached < level; i++) {
         char *end = NULL;
-        double parsed;
-        while (*value == ' ' || *value == '\t') value++;
-        parsed = strtod(value, &end);
-        if (!end || end == value) break;
-        if (parsed < 0.0) parsed = 0.0;
-        if (parsed > (double)UINT32_MAX) parsed = (double)UINT32_MAX;
-        current = (uint32_t)parsed;
-        if (count++ == index) return current;
-        value = end;
-        while (*value == ' ' || *value == '\t') value++;
-        if (*value == ',') value++;
-        else if (*value) break;
-    }
-    if (!count) {
-        unsigned long long const stock = (unsigned long long)200 + (unsigned long long)100 * index;
-        return stock > (unsigned long long)UINT32_MAX ? UINT32_MAX : (uint32_t)stock;
-    }
-    if (index < count) return current;
-
-    {
-        cstring_t aText = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXPFormulaA");
-        cstring_t bText = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXPFormulaB");
-        cstring_t cText = Stb_IniCacheFind(&game.config.misc, "Misc", "NeedHeroXPFormulaC");
-        double const a = (aText && *aText) ? atof(aText) :
-            1.0; /* BZ_HARDCODED_DATA_FALLBACK: stock NeedHeroXP formula A. */
-        double const b = (bText && *bText) ? atof(bText) :
-            100.0; /* BZ_HARDCODED_DATA_FALLBACK: stock NeedHeroXP formula B. */
-        double const c = (cText && *cText) ? atof(cText) :
-            0.0; /* BZ_HARDCODED_DATA_FALLBACK: stock NeedHeroXP formula C. */
-
-        /* Retail 1.29's stock MiscGame data authors only NeedHeroXP=200,
-         * while the measured level requirements are 200,300,400,... . The
-         * formula fields describe that stock linear progression; applying
-         * B*the absolute table index recursively instead produces
-         * 200,300,500,... and makes scripted level-4 heroes carry 1000 XP.
-         * Keep custom formula tables on the general recurrence below. */
-        if (count == 1 && current == 200 && a == 1.0 && b == 100.0 && c == 0.0) {
-            unsigned long long const stock = 200ull + 100ull * index;
-            return stock > (unsigned long long)UINT32_MAX ? UINT32_MAX : (uint32_t)stock;
+        double const value = stock || !list ? 0.0 : strtod(list, &end);
+        bool const authored = end && end != list;
+        uint32_t goal;
+        if (authored) {
+            current = (uint32_t)MAX(0.0, MIN(value, (double)UINT32_MAX)), count++;
+            for (list = end; *list == ' ' || *list == '\t'; list++);
+            list = *list == ',' ? list + 1 : list + strlen(list); /* text after an entry ends the list */
+        } else if (!stock && list) {
+            /* The authored list ran out. Retail 1.29's stock MiscGame data
+             * authors only NeedHeroXP=200, while the measured level
+             * requirements are 200,300,400,... . The formula fields describe
+             * that stock linear progression; applying B*the absolute table
+             * index recursively instead produces 200,300,500,... and makes
+             * scripted level-4 heroes carry 1000 XP. Keep custom formula
+             * tables on the general recurrence. */
+            list = NULL;
+            stock = !count || (count == 1 && current == 200 && a == 1.0 && b == 100.0 && c == 0.0);
         }
-
-        for (uint32_t i = count; i <= index; i++) {
-            double next = a * (double)current + b * (double)i + c;
-            if (next < 0.0) next = 0.0;
-            if (next > (double)UINT32_MAX) next = (double)UINT32_MAX;
-            current = (uint32_t)next;
-        }
+        if (stock)
+            current = (uint32_t)MIN(200ull + 100ull * i, (unsigned long long)UINT32_MAX);
+        else if (!authored)
+            current = (uint32_t)MAX(0.0, MIN(a * (double)current + b * (double)i + c, (double)UINT32_MAX));
+        goal = current > UINT32_MAX - sum ? UINT32_MAX : sum + current;
+        if (xp < goal)
+            break;
+        sum = goal, reached++;
     }
-    return current;
+    if (total) *total = sum;
+    return reached;
 }
 
 uint32_t G_HeroXPForLevel(uint32_t level) {
-    uint32_t total = 0;
-    if (level <= 1) return 0;
-
-    for (uint32_t i = 0; i < level - 1; i++) {
-        uint32_t const need = G_HeroXPRequirement(i);
-        if (UINT32_MAX - total < need) return UINT32_MAX;
-        total += need;
-    }
+    uint32_t total;
+    G_HeroWalkXP(level, UINT32_MAX, &total);
     return total;
 }
 
-uint32_t G_HeroLevelForXP(uint32_t xp) {
-    uint32_t const maxLevel = G_MaxHeroLevel();
-    uint32_t level = 1;
-    while (level < maxLevel && xp >= G_HeroXPForLevel(level + 1)) {
-        level++;
-    }
-    return level;
-}
+uint32_t G_HeroLevelForXP(uint32_t xp) { return G_HeroWalkXP(G_MaxHeroLevel(), xp, NULL); }
 
 /* Set a hero's level and derive its attributes + HP/mana/armor for that level. */
 void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
@@ -3021,31 +3096,75 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
                             restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel,
                             restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel };
     doodadHero_t *hero = &ent->unit_state->hero;
-    /* perm_* keeps tome gains: without it a level-up rebuilt the attributes from base and items only and lost them. */
-    hero->str = (uint32_t)MAX(0, hero->bonus_str + hero->perm_str + baseStr + (int32_t)(steps * gain[0]));
-    hero->agi = (uint32_t)MAX(0, hero->bonus_agi + hero->perm_agi + baseAgi + (int32_t)(steps * gain[1]));
-    hero->intel = (uint32_t)MAX(0, hero->bonus_intel + hero->perm_intel + baseInt + (int32_t)(steps * gain[2]));
+    int32_t ab_agi = 0, ab_int = 0, ab_str = 0;
+    S_AttributeBonusStats(ent, &ab_agi, &ab_int, &ab_str);
+    /* perm_* keeps tome/SetHeroStr gains; Aamk and Robo-Goblin STR derive live so level-ups never lose them. */
+    hero->str = (uint32_t)MAX(0, hero->bonus_str + hero->perm_str + ab_str +
+                              S_TinkerRoboStrBonus(ent) + baseStr + (int32_t)(steps * gain[0]));
+    hero->agi = (uint32_t)MAX(0, hero->bonus_agi + hero->perm_agi + ab_agi + baseAgi + (int32_t)(steps * gain[1]));
+    hero->intel = (uint32_t)MAX(0, hero->bonus_intel + hero->perm_intel + ab_int + baseInt + (int32_t)(steps * gain[2]));
     G_RecomputeHeroStats(ent);
 }
 
-/* Update a hero's accumulated XP, leveling it up if a threshold was crossed. */
-static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score) {
+/* SetHeroStr/Agi/Int: permanent updates perm_* relative to the level-derived base so future level-ups keep it
+ * without clobbering green item bonuses (bonus_*). */
+void G_HeroSetBaseAttribute(edict_t *ent, uint32_t attr_index, int32_t new_val, bool permanent) {
+    UnitBalance_t const *balance;
+    doodadHero_t *hero;
+    bool restated;
+    float steps;
+    int32_t clamped = MAX(0, new_val);
+    int32_t ab[3] = { 0, 0, 0 };
+    if (!ent || attr_index >= 3) return;
+    G_InitUnitState(ent);
+    balance = ent->data.UnitBalance;
+    hero = &ent->unit_state->hero;
+    if (!balance || (balance->strength <= 0 && balance->agility <= 0 && balance->intelligence <= 0)) {
+        uint32_t *fields[3] = { &hero->str, &hero->agi, &hero->intel };
+        *fields[attr_index] = (uint32_t)clamped;
+        return;
+    }
+    restated = (ent->runtime.flags & UNIT_BALANCE_RESTATED) != 0;
+    steps = (float)(MAX(1u, hero->level) - 1u);
+    S_AttributeBonusStats(ent, &ab[1], &ab[2], &ab[0]);
+    if (permanent) {
+        int32_t const base[3] = { balance->strength, balance->agility, balance->intelligence };
+        float const gain[3] = { restated ? ent->runtime.attribute_gain[0] : balance->strengthPerLevel,
+                                restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel,
+                                restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel };
+        int32_t *perm[3] = { &hero->perm_str, &hero->perm_agi, &hero->perm_intel };
+        *perm[attr_index] = clamped - (base[attr_index] + (int32_t)(steps * gain[attr_index]) + ab[attr_index]);
+        G_HeroApplyLevel(ent, MAX(1u, hero->level));
+    } else {
+        int32_t const bonus[3] = { hero->bonus_str + S_TinkerRoboStrBonus(ent), hero->bonus_agi, hero->bonus_intel };
+        uint32_t *fields[3] = { &hero->str, &hero->agi, &hero->intel };
+        *fields[attr_index] = (uint32_t)MAX(0, clamped + bonus[attr_index]);
+        G_RecomputeHeroStats(ent);
+    }
+}
+
+/* Update a hero's accumulated XP, leveling it up if a threshold was crossed, or to `level` when a script set it
+ * (0: the level the XP reaches). */
+static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score, uint32_t level) {
     uint32_t const oldLevel = ent->unit_state->hero.level;
     uint32_t newLevel;
 
     /* Retail/Warsmash SetHeroXP is raise-only: a lower requested XP value does
      * not reduce either XP or level.  Keeping that rule in the shared mutation
-     * path also prevents internally inconsistent high-level/low-XP states. */
-    if (xp <= ent->unit_state->hero.xp) {
+     * path also prevents internally inconsistent high-level/low-XP states. A
+     * set level still rises when the XP is already saturated. */
+    if (xp <= ent->unit_state->hero.xp && level <= oldLevel) {
         return;
     }
-    BZ_WC3_SCORE_LOG("score hero xp transition owner=%u rawcode=%08x entity=%u old=%u new=%u level=%u credited=%u",
-        ent->s.player, ent->class_id, ent->s.number, ent->unit_state->hero.xp, xp,
-        ent->unit_state->hero.level, (unsigned)count_score);
-    if (count_score) G_PlayerScoreExperienceGained(ent, xp - ent->unit_state->hero.xp);
-    else ent->unit_state->score_level_xp = (uint32_t)MIN((uint64_t)ent->unit_state->score_level_xp + xp - ent->unit_state->hero.xp, (uint64_t)INT32_MAX);
-    ent->unit_state->hero.xp = xp;
-    newLevel = G_HeroLevelForXP(xp);
+    if (xp > ent->unit_state->hero.xp) {
+        BZ_WC3_SCORE_LOG("score hero xp transition owner=%u rawcode=%08x entity=%u old=%u new=%u level=%u credited=%u",
+            ent->s.player, ent->class_id, ent->s.number, ent->unit_state->hero.xp, xp,
+            ent->unit_state->hero.level, (unsigned)count_score);
+        if (count_score) G_PlayerScoreExperienceGained(ent, xp - ent->unit_state->hero.xp);
+        else ent->unit_state->score_level_xp = (uint32_t)MIN((uint64_t)ent->unit_state->score_level_xp + xp - ent->unit_state->hero.xp, (uint64_t)INT32_MAX);
+        ent->unit_state->hero.xp = xp;
+    }
+    newLevel = level ? level : G_HeroLevelForXP(xp);
     if (newLevel > oldLevel) {
         /* WC3 exposes both player-unit and unit-specific Hero level events.
          * Queue both once for every crossed level; GetLevelingUnit resolves to
@@ -3061,14 +3180,19 @@ static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score) {
 }
 
 void G_HeroSetXP(edict_t *ent, uint32_t xp) {
-    G_HeroSetXPInternal(ent, xp, true);
+    G_HeroSetXPInternal(ent, xp, true, 0);
 }
 
 /* SetHeroLevel is a scripted level assignment, not experience earned in play.
  * Keep identical hero-level events and skill updates, but do not score the XP
- * automatically introduced to reach the requested level. */
-void G_HeroSetXPForLevel(edict_t *ent, uint32_t xp) {
-    G_HeroSetXPInternal(ent, xp, false);
+ * automatically introduced to reach the requested level. The Hero gets that
+ * level (up to MaxHeroLevel), not the one its XP reads back: fix, Legend of the
+ * Dragon's NeedHeroXP passes UINT32_MAX near level 630, every later level then
+ * needs the same saturated XP, and SetHeroLevel 2000 gave MaxHeroLevel 9000. */
+void G_HeroSetLevel(edict_t *ent, uint32_t level) {
+    level = MIN(level, G_MaxHeroLevel());
+    if (level > ent->unit_state->hero.level)
+        G_HeroSetXPInternal(ent, MAX(ent->unit_state->hero.xp, G_HeroXPForLevel(level)), false, level);
 }
 
 /* Adjust only the level-derived fraction of an attribute. The remaining
@@ -3109,13 +3233,16 @@ bool G_HeroStripLevels(edict_t *ent, uint32_t levels) {
     ent->unit_state->hero.xp = MIN(ent->unit_state->hero.xp, G_HeroXPForLevel(new_level));
 
     /* Preserve scripted/tome attribute modifications: subtract only the
-     * level-derived difference, rather than rebuilding from UnitBalance. */
-    ent->unit_state->hero.str = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.str, balance->strengthPerLevel,
-                                                  old_steps, new_steps);
-    ent->unit_state->hero.agi = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.agi, balance->agilityPerLevel,
-                                                  old_steps, new_steps);
-    ent->unit_state->hero.intel = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.intel, balance->intelligencePerLevel,
-                                                    old_steps, new_steps);
+     * level-derived difference, using restated gains when present. */
+    {
+        bool const restated = (ent->runtime.flags & UNIT_BALANCE_RESTATED) != 0;
+        float const str_gain = restated ? ent->runtime.attribute_gain[0] : balance->strengthPerLevel;
+        float const agi_gain = restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel;
+        float const int_gain = restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel;
+        ent->unit_state->hero.str = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.str, str_gain, old_steps, new_steps);
+        ent->unit_state->hero.agi = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.agi, agi_gain, old_steps, new_steps);
+        ent->unit_state->hero.intel = G_HeroLevelAdjustedAttribute(ent->unit_state->hero.intel, int_gain, old_steps, new_steps);
+    }
     ent->unit_state->hero.level = new_level;
     G_RecomputeHeroStats(ent);
 
@@ -3156,6 +3283,8 @@ bool G_HeroStripLevels(edict_t *ent, uint32_t levels) {
         if (!ha->level) ha->code = 0;
     }
 
+    G_RecomputeHeroStats(ent);
+    G_InvalidateUnitInfoPanel(ent);
     owner = G_GetPlayerClientByNumber(ent->s.player);
     if (owner && owner->ps.number == ent->s.player) G_InvalidateCommands(owner);
     G_InvalidateUnitShortcutsForUnit(ent);
@@ -3274,7 +3403,7 @@ static uint32_t G_KillXPForLevel(cstring_t tableKey, cstring_t formulaAKey,
                                  float formulaCFallback) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", tableKey);
     uint32_t count = 0;
-    double current;
+    double current = 0.0; /* set on every path that reads it; GCC 11 cannot see that (-Wmaybe-uninitialized) */
     double requested = 0.0;
     bool hasRequested = false;
 
@@ -3510,7 +3639,7 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
 
         double factor = 1.0;
         double creepFactor = 1.0;
-        double handicap = 1.0;
+        double handicap = 1.0, tierBonus = 0.0;
         /* HeroFactorXP is the neutral-creep reduction table indexed by the
          * receiving Hero's level. Enemy player-controlled units and Heroes do
          * not use this reduction, so level-5+ Heroes can keep progressing. */
@@ -3529,6 +3658,11 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
              * to this scale before calling SetPlayerHandicapXP. */
             handicap = (double)MAX(0.0f, game.clients[h->s.player].jass.handicap_xp);
             factor *= handicap;
+            /* Retail multiplies every kill's experience, a creep's or a player's, by 1 + the bonus its owner's
+             * hall tier gives a player with few heroes (ItemFunc.txt XPFactor); nothing read it, so a lone hero
+             * gained no more beside a Castle than beside a Town Hall. */
+            tierBonus = (double)G_HeroTierXPBonus(&game.clients[h->s.player], h->class_id);
+            factor *= 1.0 + tierBonus;
         }
 
         double awardValue = ((double)baseXP / (double)receivers) * factor + 0.5;
@@ -3540,10 +3674,10 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
         if (awardValue < 0.0) awardValue = 0.0;
         uint32_t const award = (uint32_t)awardValue;
         if (debug) fprintf(stderr,
-            "WC3 kill XP: award hero=%u code=%08x owner=%u level=%u xp-before=%u victim=%u receivers=%u base=%u creep-factor=%.3f handicap-multiplier=%.3f total-factor=%.3f award=%u\n",
+            "WC3 kill XP: award hero=%u code=%08x owner=%u level=%u xp-before=%u victim=%u receivers=%u base=%u creep-factor=%.3f handicap-multiplier=%.3f tier-bonus=%.3f total-factor=%.3f award=%u\n",
             i, h->data.UnitBalance->id, h->s.player, h->unit_state->hero.level, h->unit_state->hero.xp,
             (unsigned)(victim - globals.edicts), receivers, baseXP,
-            creepFactor, handicap, factor,
+            creepFactor, handicap, tierBonus, factor,
             award);
         if (award > 0 && UINT32_MAX - h->unit_state->hero.xp >= award) {
             G_HeroSetXP(h, h->unit_state->hero.xp + award);
@@ -3558,15 +3692,24 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
 /* Scripted hero revival (ReviveHero native): bring a dead hero back to life at
  * (x,y) with HP/mana set from the MiscGame revive factors (defaults: full life,
  * no mana).  Dead heroes persist (unit_decay_think) so the edict is still valid. */
-bool G_ReviveHero(edict_t *ent, float x, float y) {
+bool G_ReviveHero(edict_t *ent, float x, float y) { return G_ReviveHeroAs(ent, x, y, HERO_RETURN_REVIVE); }
+
+/* The same return with the life and mana of its kind: MiscGame.txt has HeroRevive* for an Altar and a script, and
+ * HeroAwaken* for a Tavern (half life and no mana in 1.29.2). Only the Revive keys were read, so there was no
+ * way to bring a hero back the Tavern's way. */
+bool G_ReviveHeroAs(edict_t *ent, float x, float y, heroReturn_t kind) {
+    static cstring_t const keys[HERO_RETURN_COUNT][3] = {
+        [HERO_RETURN_REVIVE] = { "HeroReviveLifeFactor", "HeroReviveManaFactor", "HeroReviveManaStart" },
+        [HERO_RETURN_AWAKEN] = { "HeroAwakenLifeFactor", "HeroAwakenManaFactor", "HeroAwakenManaStart" },
+    };
     float mana;
 
     if (!ent || !ent->inuse || !G_UnitIsHero(ent) || !M_IsDead(ent) ||
-        (ent->aiflags & AI_SOUL_TRAPPED)) return false;
+        (ent->aiflags & (AI_SOUL_TRAPPED | AI_ILLUSION))) return false;
     if (G_HeroIsReviving(ent)) G_CancelHeroRevive(G_GetRevival(ent)->producer, ent);
-    float const lifeFactor = G_MiscNum("HeroReviveLifeFactor", 1.0f);
-    float const manaFactor = G_MiscNum("HeroReviveManaFactor", 0.0f);
-    float const manaStart = G_MiscNum("HeroReviveManaStart", 0.0f);
+    float const lifeFactor = G_MiscNum(keys[kind][0], kind == HERO_RETURN_AWAKEN ? 0.5f : 1.0f);
+    float const manaFactor = G_MiscNum(keys[kind][1], 0.0f);
+    float const manaStart = G_MiscNum(keys[kind][2], kind == HERO_RETURN_REVIVE ? 1.0f : 0.0f);
     ent->svflags &= ~SVF_DEADMONSTER;
     ent->s.flags &= ~EF_NOT_SELECTABLE;
     ent->aiflags &= ~AI_HOLD_FRAME;

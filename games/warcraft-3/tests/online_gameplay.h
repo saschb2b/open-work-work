@@ -34,7 +34,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     /* Main-menu initialization intentionally leaves Internet play. Complete
      * that phase before enabling the online lobby, as the normal UI does. */
     Cvar_Set("online_mode", "0");
-    Cvar_Set("vid_hidden", "1"); Cvar_Set("s_sound", "0");
+    Cvar_Set("vid_hidden", "1"); Cvar_Set("s_mastervolume", "0");
     Cvar_Set("ui_skip_transitions", "1");
     Cvar_Set("cl_camera_edge_scroll", "0");
     Cvar_Set("name", host ? "Acceptance host" : "Acceptance guest");
@@ -52,7 +52,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
         SV_StartLobby("Maps/Transport.w3m");
         SV_LobbySetConfig(2, 2, room);
         for (uint32_t i = 0; i < 2; i++) {
-            lobbySlot_t slot = { .visible = true, .type = i ? LOBBY_SLOT_OPEN : LOBBY_SLOT_HUMAN,
+            lobbySlot_t slot = { .visible = true, .handicap = 100, .type = i ? LOBBY_SLOT_OPEN : LOBBY_SLOT_HUMAN,
                 .map_player = i, .race = 1, .team = 0, .color = i };
             SV_LobbySetSlot(i, &slot);
         }
@@ -74,11 +74,11 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
             EOS_ProductUserId_FromString(owner.peer) == online.user) return false;
         /* Exercise the production admission check against a mismatching CRC
          * before restoring the actual public map metadata and joining. */
-        online.games[index].crc ^= 1;
+        online.games[index].game.crc ^= 1;
         Online_Join(index);
         bool rejected = !online.operation_pending && !online.lobby[0] &&
             !strcmp(Online_Status(), "The installed map differs from the host's map.");
-        online.games[index].crc ^= 1;
+        online.games[index].game.crc ^= 1;
         if (!rejected) return false;
         fprintf(stderr, "EOS gameplay: incompatible discovery bucket and mismatching map CRC rejected\n");
         Online_Join(index);

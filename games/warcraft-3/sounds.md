@@ -98,9 +98,10 @@ UI\SoundInfo\AbilitySounds.slk
 UI\SoundInfo\AmbienceSounds.slk
 UI\SoundInfo\AnimSounds.slk
 UI\SoundInfo\DialogSounds.slk
+UI\SoundInfo\AmbientMusic.slk
 ```
 
-All seven use `UnitAckSounds_t` because they share the `FileNames` /
+All eight use `UnitAckSounds_t` because they share the `FileNames` /
 `DirectoryBase` sound-row schema. Typed access remains available for each
 catalog. `G_KeyedSound` first preserves the Warsmash-style Ability -> Ambience
 -> UI precedence, then falls back through Anim, Dialog, UnitAck, and
@@ -336,7 +337,9 @@ The client mixer currently decodes WAV PCM only. Campaign dialogue and thematic 
 The following remain separate follow-up work:
 
 - `{label}Warcry`;
-- movement sound-label playback (`MovementSoundLabel`) and exact construction loop fade/volume semantics;
+- exact construction and movement loop fade/volume semantics (`MovementSoundLabel`, doodad `soundLoop` and the
+  `CreateMIDISound` day/night ambience play as entity loops: docs/gameplay-and-sound-options.md, "Ambient and
+  movement sounds");
 - broader ability/buff `EffectSoundLooped` ownership beyond the existing owned area/channel-effect lifecycle (one-shot `EffectSound` is implemented and current owned effects clear their snapshot loop on destruction);
 - remaining JASS sound-handle controls such as stop/fade, pitch, channel, cone, and distance parameters;
 - volume-group mixing and music/thematic-music natives;

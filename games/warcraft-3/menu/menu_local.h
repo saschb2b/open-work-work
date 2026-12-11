@@ -46,7 +46,16 @@ typedef enum {
     UI_GLUE_PANEL_COUNT,
 } uiGluePanel_t;
 
-typedef struct { uiGluePanel_t panel; int tab, page; } glueDest_t;
+/* One glue pose request. `right` names the TopRightPanel tab when it is nonzero; otherwise the right layer takes the
+ * left tab's own right family (or the base pose). Single Player needs it because the profile panel's left pose is the
+ * same with and without a chosen profile while the right swaps between the main panel and the cancel panel alone. */
+typedef struct { uiGluePanel_t panel; int tab, page, right; } glueDest_t;
+
+/* Single Player glue tabs past Custom Game (tab 1). ProfilePanel sits on RealmSelection's left frame (retail 1.29.2
+ * shows the same chained panel there); with no profile chosen the right shows MainCancelPanel, the cancel panel only. */
+enum { UI_GLUE_SP_PROFILE = 2, UI_GLUE_SP_CANCEL_ONLY = 3 };
+/* Options' right side: MainMenu's taller box, which holds the four page buttons (Options' own holds three). */
+enum { UI_GLUE_OPTIONS_TALL = 2 };
 
 
 
@@ -94,8 +103,17 @@ frameDef_t const *UI_HitTest(float fdf_x, float fdf_y);
 bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to);
 rect_t UI_GetSceneRect(void);
 rect_t UI_GetCenteredSceneRect(void);
+/* Retail 1.29.2 pillarboxes every glue screen: the authored 4:3 scene centred in a wider canvas, black beside it.
+ * Narrower windows squash the authored scene, so it is returned unchanged. Glue layout, the background camera and
+ * the sprite layers all use this box; pointer mapping keeps the whole scene. */
+static inline rect_t UI_PillarboxRect(rect_t scene) {
+    if (scene.w > UI_BASE_WIDTH)
+        scene.x += (scene.w - UI_BASE_WIDTH) * 0.5f, scene.w = UI_BASE_WIDTH;
+    return scene;
+}
 void UI_DrawFrameInScene(frameDef_t const *frame, rect_t const *scene);
 void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, rect_t const *scene);
+void UI_DrawPillarbox(void);
 void UI_TogglePopup(frameDef_t const *frame);
 void UI_SliderBeginDrag(frameDef_t const *frame, float fdf_x, float fdf_y);
 void UI_SliderUpdateDrag(frameDef_t const *frame, float fdf_x, float fdf_y);
@@ -156,9 +174,12 @@ void UI_BindMapList(frameDef_t *frame,
                     uint32_t visible_rows,
                     cstring_t select_command);
 void UI_LayoutMapInfoPane(frameDef_t *frame);
+struct MapInfoPane_s;
+void UI_ShowMapInfoAuth(struct MapInfoPane_s const *pane, bool shown);
 bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info);
 void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info);
 bool UI_FindMapPreviewTexture(cstring_t mapFilename, string_t out, uint32_t out_size);
+void UI_ShowMapPreview(frameDef_t *image, cstring_t preview);
 void UI_FreeMapInfo(mapInfo_t *info);
 void UI_DefaultMapName(cstring_t path, string_t out, uint32_t out_size);
 void UI_ResolveMapInfoString(mapInfo_t const *info, cstring_t text, string_t out, uint32_t out_size);

@@ -42,8 +42,10 @@ uint32_t CreateSoundFilenameWithLabel(jass_t *j) {
     sound->fadeOutRate = fadeOutRate;
     sound->soundIndex = GI_SoundIndex(&gi, fileName);
     G_JassSoundRuntimeInit(sound);
-    if (G_SoundLabelDescriptor(SLKEntryName, NULL, 0, NULL, &volume))
+    if (G_SoundLabelDescriptor(SLKEntryName, NULL, 0, NULL, &volume)) {
         G_JassSoundSetVolume(sound, volume);
+        G_SoundIndexTakeLabel(sound->soundIndex, SLKEntryName);
+    }
     return 1;
 }
 uint32_t CreateSoundFromLabel(jass_t *j) {
@@ -70,11 +72,19 @@ uint32_t CreateSoundFromLabel(jass_t *j) {
     G_JassSoundSetVolume(sound, volume);
     return 1;
 }
+/* Blizzard.j's map ambience: SetAmbientDaySound/SetAmbientNightSound create these from AmbientMusic.slk labels and
+ * start and stop them by time of day. The sound is the looping, non-positional ambient loop (G_SetAmbientLoop). An
+ * unknown label still makes a handle, which plays nothing. */
 uint32_t CreateMIDISound(jass_t *j) {
-    //cstring_t soundLabel = jass_checkstring(j, 1);
-    //int32_t fadeInRate = jass_checkinteger(j, 2);
-    //int32_t fadeOutRate = jass_checkinteger(j, 3);
-    return jass_pushnullhandle(j, "sound");
+    cstring_t soundLabel = jass_checkstring(j, 1);
+    API_ALLOC(gsound_t, sound);
+    sound->looping = true;
+    sound->ambient = true;
+    sound->fadeInRate = jass_checkinteger(j, 2);
+    sound->fadeOutRate = jass_checkinteger(j, 3);
+    sound->soundIndex = G_AmbientMusicIndex(soundLabel);
+    G_JassSoundRuntimeInit(sound);
+    return 1;
 }
 uint32_t SetSoundParamsFromLabel(jass_t *j) {
     gsound_t *sound = jass_checkhandle(j, 1, "sound");
@@ -83,9 +93,12 @@ uint32_t SetSoundParamsFromLabel(jass_t *j) {
 
     /* This native changes the label-authored playback parameters, not the
      * filename chosen when the handle was created. Open Work Work currently
-     * transports authored volume; pitch/channel/distance remain mixer gaps. */
-    if (sound && G_SoundLabelDescriptor(soundLabel, NULL, 0, NULL, &volume))
+     * transports authored volume and the row's rules and bus (a DialogSounds
+     * label is speech); pitch/channel/distance remain mixer gaps. */
+    if (sound && G_SoundLabelDescriptor(soundLabel, NULL, 0, NULL, &volume)) {
         G_JassSoundSetVolume(sound, volume);
+        G_SoundIndexTakeLabel(sound->soundIndex, soundLabel);
+    }
     return 0;
 }
 uint32_t SetSoundDistanceCutoff(jass_t *j) {
@@ -159,6 +172,14 @@ uint32_t StartSound(jass_t *j) {
     float attenuation;
 
     if (!sound || !sound->soundIndex) return 0;
+    if (sound->ambient) {
+        /* TODO: one ambient entity serves every player, so a GetLocalPlayer block's StartSound reaches them all;
+         * Blizzard.j starts and stops ambience for everyone. A per-player loop needs a per-player entity. */
+        if (currentplayer) fprintf(stderr, "WC3 sound: a player-local ambient sound plays for every player\n");
+        G_SetAmbientLoop(sound->soundIndex, true);
+        G_JassSoundMarkStarted(sound);
+        return 0;
+    }
     G_JassSoundPlayback(sound, &playback);
     attenuation = sound->is3D ? 1.0f : 0.0f;
 
@@ -183,10 +204,13 @@ uint32_t StartSound(jass_t *j) {
     G_JassSoundMarkStarted(sound);
     return 0;
 }
+/* Only the ambient loop has a lifetime the game owns; a one-shot already sent plays out (killWhenDone and the fade
+ * remain mixer gaps). */
 uint32_t StopSound(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
+    gsound_t *sound = jass_checkhandle(j, 1, "sound");
     //bool killWhenDone = jass_checkboolean(j, 2);
     //bool fadeOut = jass_checkboolean(j, 3);
+    if (sound && sound->ambient) G_SetAmbientLoop(sound->soundIndex, false);
     return 0;
 }
 uint32_t KillSoundWhenDone(jass_t *j) {
@@ -255,12 +279,12 @@ uint32_t ResumeMusic(jass_t *j) {
 }
 uint32_t SetSoundDuration(jass_t *j) {
     gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
-    soundHandle->duration = jass_checkinteger(j, 2);
+    if (soundHandle) soundHandle->duration = jass_checkinteger(j, 2);
     return 0;
 }
 uint32_t GetSoundDuration(jass_t *j) {
     gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
-    return jass_pushinteger(j, soundHandle->duration);
+    return jass_pushinteger(j, soundHandle ? soundHandle->duration : 0);
 }
 uint32_t GetSoundFileDuration(jass_t *j) {
     return jass_pushinteger(j, G_SoundFileDuration(jass_checkstring(j, 1)));

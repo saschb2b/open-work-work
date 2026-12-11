@@ -82,7 +82,7 @@ view-dependent costs without changing asset loading or simulation:
 |---|---:|---|
 | `r_entities` | 1 | Snapshot entities |
 | `r_mdx_instancing` | 1 | Instanced unit batches (`0` draws every unit one layer at a time, for comparisons) |
-| `r_particles` | 2 | Particle batches (`0` disables) |
+| `r_particles` | 2 | Rate emitters' share: `0` a quarter, `1` half, `2` all ([options](video-and-graphics-options.md#texture-filtering-and-particles)) |
 | `r_fogofwar` | 1 | Fog-of-war passes |
 | `r_vsync` | 0 | SDL/OpenGL presentation interval (`0` uncapped request, `1` display synchronized) |
 
@@ -173,13 +173,18 @@ blend/depth bits) waits until draws are no longer immediate.
   artifacts dispatches calls through the wrong function-table slots. New members go at the end.
 - `GetTextureGLName(texture)` returns a loaded texture's GL name for a caller that draws in the renderer's context
   with its own GL code: the map editor's Nuklear backend draws World Editor's toolbar and palette icons with it
-  ([editor.md](editor.md#m1-the-editor-shell-built)). Nothing in the game or the client uses it.
-- `UpdateMapFile(name, data, size)` (the last member) hands the renderer a changed file of the map it draws, so it
+  ([editor.md](editor/shell.md)). Nothing in the game or the client uses it.
+- `UpdateMapFile(name, data, size)` hands the renderer a changed file of the map it draws, so it
   redraws without registering the map again. The WC3 renderer takes `war3map.w3e` only: it compares the new vertices
   with its own and rebuilds just the changed segments through the terrain deformation's dirty-segment path
   ([terrain deformation](games/warcraft-3/terrain-deformation.md)); a different header, a map without whole 32-cell
-  segments or any other file is refused and logged. The map editor's height brushes use it
-  ([editor.md](editor.md#m2-terrain-begun)); the game never does.
+  segments or any other file is refused and logged. The map editor's Advanced menu uses it
+  ([editor.md](editor/terrain.md)); the game never does.
+- `UpdateMapFilePart(name, part)` (after it, the last member) is the same for a file that is a grid of records when
+  only a rectangle of them changed: `mapFilePart_t` holds the whole file and the rectangle. The WC3 renderer takes
+  `war3map.w3e` so: it reads the rectangle's vertices in place and redoes only what stands on them (segments, camera
+  heights around them, shore waves when water is near), so a brush stroke on a 256 by 256 map costs what a stroke on
+  a 64 by 64 one does ([stroke cost](editor/terrain.md#stroke-cost)). A rectangle off the map is refused and logged.
 - Pipeline/root types live in the renderer (`r_backend.h` via `r_local.h`).
 - Callers never reference `progid` or uniform locations. `shader_desc_t` remains the GLSL grammar until
   the root-struct push replaces per-field `glUniform*`.

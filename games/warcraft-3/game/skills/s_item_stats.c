@@ -65,6 +65,83 @@ BZ_ITEM_BONUS_PROC(AbilityMaxLifeBonus, apply_life)
 BZ_ITEM_BONUS_PROC(AbilityMaxManaBonus, apply_mana)
 BZ_ITEM_BONUS_PROC(AbilityLifeRegenBonus, apply_life_regen)
 
+/* Held bonuses that a resolver combines rather than a ledger adds: DataA of the actual alias becomes a passive
+ * modifier on the holder, in the family of the implementation code so a map's custom Boots compete with stock
+ * ones. AIas (Gloves of Haste) attack-speed fractions add up; AIms (Boots of Speed) flat movement and AIva (Mask of
+ * Death) life steal take only the strongest held copy. AIrm (Sobi Mask) adds its fraction of the holder's normal
+ * mana regeneration, and copies add up like Gloves. The entry leaves with the item or the removed ability. */
+#define BZ_ITEM_PASSIVE_PROC(NAME, TYPE, POLICY) \
+    BZ_ABILITY_PROC(C##NAME) { \
+        if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call); \
+        if (!ent || !call || !call->item) return false; \
+        unitPassiveModifier_t const entry = MAKE(unitPassiveModifier_t, .code = call->item->code, .mod = { \
+            .type = TYPE, .family = G_AbilityCode(call->item->code), .policy = POLICY, \
+            .value = S_SpellData(call->item->code, 1, 1), .owner = WC3_STATUS_MOD_OWNER_AUTHORED }); \
+        return msg == A_ITEM_ADD || msg == A_ENABLE ? unit_addpassivemodifier(ent, &entry) \
+                                                    : unit_removepassivemodifier(ent, &entry); \
+    }
+
+BZ_ITEM_PASSIVE_PROC(AbilityAttackSpeedBonus, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, WC3_STATUS_MOD_ADD)
+BZ_ITEM_PASSIVE_PROC(AbilityMoveSpeedBonus, WC3_STATUS_MOD_MOVE_SPEED_FLAT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
+BZ_ITEM_PASSIVE_PROC(AbilityVampireBonus, WC3_STATUS_MOD_LIFE_STEAL_PERCENT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
+/* AIsi DataA is a sight distance; held copies add up like the other APbo bonus, Gloves of Haste. */
+BZ_ITEM_PASSIVE_PROC(AbilitySightBonus, WC3_STATUS_MOD_SIGHT_RANGE_FLAT, WC3_STATUS_MOD_ADD)
+BZ_ITEM_PASSIVE_PROC(AbilityItemRegenMana, WC3_STATUS_MOD_MANA_REGEN_PERCENT, WC3_STATUS_MOD_ADD)
+
+/* AIva/AIpv targs leave buildings out: only a held passive or active status whose targs allow this target steals. */
+float S_ItemLifeSteal(edict_t const *attacker, edict_t *target) {
+    float best = 0.0f;
+    uint32_t const now = G_Time();
+    unitState_t const *state = attacker ? attacker->unit_state : NULL;
+    FOR_LOOP(i, state ? state->passive_count : 0) {
+        unitPassiveModifier_t const *held = state->passive + i;
+        if (held->mod.type == WC3_STATUS_MOD_LIFE_STEAL_PERCENT && held->mod.value > best &&
+            S_SpellAllowsTarget(held->code, (edict_t *)attacker, target)) best = held->mod.value;
+    }
+    FOR_LOOP(i, state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t const *st = state->statuses + i;
+        uint32_t const code = st->source_ability ? st->source_ability : st->data;
+        if (!st->level || !st->modifier_count || (st->timestamp && st->timestamp <= now)) continue;
+        FOR_LOOP(j, MIN(st->modifier_count, WC3_STATUS_MAX_MODIFIERS))
+            if (st->modifiers[j].type == WC3_STATUS_MOD_LIFE_STEAL_PERCENT && st->modifiers[j].value > best &&
+                (!code || S_SpellAllowsTarget(code, (edict_t *)attacker, target)))
+                best = st->modifiers[j].value;
+    }
+    return best;
+}
+
+static bool unit_has_other_avul(edict_t const *unit, edict_t const *exclude_item) {
+    if (!unit) return false;
+    if (G_ActorHasSkill(unit, "Avul") || S_ResolveAbilityAlias((edict_t *)unit, MAKEFOURCC('A','v','u','l')).alias)
+        return true;
+    if (!G_InventoryCanUseItems((edict_t *)unit)) return false;
+    FOR_LOOP(slot, G_InventoryCapacity(unit)) {
+        edict_t *item = G_InventoryItem((edict_t *)unit, slot);
+        cstring_t abilities = item && item != exclude_item ? G_ItemAbilityList(item) : NULL;
+        if (!abilities) continue;
+        PARSE_LIST(abilities, name, parse_segment) {
+            uint32_t const code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
+            if (code == MAKEFOURCC('A','v','u','l') || (code && G_AbilityCode(code) == MAKEFOURCC('A','v','u','l')))
+                return true;
+        }
+    }
+    return false;
+}
+
+/* Avul on carried items (e.g. Ring of J33Bus) or added/removed at runtime via UnitAddAbility/UnitRemoveAbility. */
+BZ_ABILITY_PROC(CAbilityInvulnerable) {
+    if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);
+    if (!ent) return false;
+    if (msg == A_ITEM_ADD || msg == A_ENABLE) {
+        G_SetUnitFlag(ent, UNIT_FLAG_INVULNERABLE, true);
+    } else {
+        edict_t const *exclude = msg == A_ITEM_REMOVE && call ? call->source_item : NULL;
+        G_SetUnitFlag(ent, UNIT_FLAG_INVULNERABLE, unit_has_other_avul(ent, exclude));
+    }
+    G_InvalidateUnitInfoPanel(ent);
+    return true;
+}
+
 /* Read every attribute from the same alias on acquisition and removal. */
 BZ_ABILITY_PROC(CAbilityAttributeBonus) {
     if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);
@@ -138,7 +215,7 @@ static void orb_apply(edict_t *attacker, edict_t *target, uint32_t orb, uint32_t
     if (!buff) return;
     level = MAX(1, G_UnitAbilityLevel(attacker, orb));
     seen[(*count)++] = orb;
-    S_SpellApplyTimedStatus(target, buff, level, S_SpellHeroDuration(orb, level, target));
+    S_SpellApplyTimedTargetStatus(target, orb, level, buff, S_SpellHeroDuration(orb, level, target));
 }
 
 static bool item_has_ability(edict_t const *unit, uint32_t ability) {
@@ -155,34 +232,42 @@ static bool item_has_ability(edict_t const *unit, uint32_t ability) {
     return false;
 }
 
-/* The TFT Orb of Lightning stores its on-hit spell in UnitID1 (AIpg). DataB
- * is the proc chance on AIll; the nested item Purge row owns its slow and
- * summoned-unit damage values. Invoke that passive spell effect directly so
- * the item proc does not require a command-card ability or mana check. */
+/* Retail AIsb/AIll/AIdf proc chances: DataB (units), DataC (heroes), DataD (summons). */
+static float orb_proc_chance(uint32_t orb, edict_t const *target) {
+    if (G_UnitIsHero(target)) return S_SpellData(orb, 1, 3);
+    if (target && target->owner) return S_SpellData(orb, 1, 4);
+    return S_SpellData(orb, 1, 2);
+}
+
+/* The TFT Orb of Lightning stores its on-hit spell in UnitID1 (AIpg). DataB/C/D
+ * are the unit/hero/summon proc chances on AIll; invoke the nested spell directly. */
 static void orb_lightning_on_hit(edict_t *attacker, edict_t *target) {
+    uint32_t proc_id;
     abilityitem_t purge;
     spellTarget_t spell_target;
     if (!attacker || !target ||
         !(G_UnitAbilityLevel(attacker, ID_ORB_LIGHTNING_TFT) || item_has_ability(attacker, ID_ORB_LIGHTNING_TFT)) ||
-        (float)(G_Rand() % 100) >= S_SpellData(ID_ORB_LIGHTNING_TFT, 1, 2)) return;
-    purge = S_AbilityItem(ID_ORB_LIGHTNING_PROC);
+        (float)(G_Rand() % 100) >= orb_proc_chance(ID_ORB_LIGHTNING_TFT, target)) return;
+    proc_id = G_AbilityLevel(ID_ORB_LIGHTNING_TFT, 1)->unitID;
+    purge = S_AbilityItem(proc_id ? proc_id : ID_ORB_LIGHTNING_PROC);
     if (!purge.ability || purge.ability->proc != CAbilityPurge) return;
     spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     (void)purge.ability->proc(attacker, A_EXECUTE,
         &(abilityCall_t){ .item = &purge, .target = &spell_target });
 }
 
-/* Retail Oslo carries AIsb (DataA attack bonus, DataB proc chance,
- * UnitID=AIos). Use AIos's registered Slow ability for target validation,
- * resistance-scaled duration and the shared Bslo modifiers. */
+/* Retail oslo carries AIsb (DataA attack bonus, DataB/C/D proc chances,
+ * UnitID=AIos). Use the authored UnitID ability for target validation and effects. */
 static void orb_slow_on_hit(edict_t *attacker, edict_t *target) {
+    uint32_t proc_id;
     abilityitem_t slow;
     spellTarget_t spell_target;
     abilityCall_t call;
     if (!attacker || !target ||
         !(G_UnitAbilityLevel(attacker, ID_ORB_SLOW) || item_has_ability(attacker, ID_ORB_SLOW)) ||
-        (float)(G_Rand() % 100) >= S_SpellData(ID_ORB_SLOW, 1, 2)) return;
-    slow = S_AbilityItem(ID_ORB_SLOW_PROC);
+        (float)(G_Rand() % 100) >= orb_proc_chance(ID_ORB_SLOW, target)) return;
+    proc_id = G_AbilityLevel(ID_ORB_SLOW, 1)->unitID;
+    slow = S_AbilityItem(proc_id ? proc_id : ID_ORB_SLOW_PROC);
     if (!slow.ability || slow.ability->proc != CAbilitySlow) return;
     spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     call = MAKE(abilityCall_t, .item = &slow, .target = &spell_target);

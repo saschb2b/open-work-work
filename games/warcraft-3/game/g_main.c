@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -269,8 +270,10 @@ static void G_EnterScorePresentation(void) {
 
 #ifdef BZ_TESTS
 bool G_ScoreTransitionPending(void) { return score_transition.pending; }
-/* Test harness resets transient state between independent test cases. */
-void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); }
+/* Test harness resets transient state between independent test cases: the score transition and the level change a
+ * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
+static void G_ResetDifficultyTransition(void);
+void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
 #endif
 
 void G_FlushScoreTransition(void) {
@@ -610,7 +613,7 @@ void G_ApplyStartingResourceCheat(void) {
         gameClient_t *client = game.clients + i;
         uint32_t const bit = 1u << i;
         int32_t gold, lumber;
-        uint16_t old_gold, old_lumber;
+        uint32_t old_gold, old_lumber;
 
         if (starting_resource_cheat_applied_mask & bit) continue;
         if (!client->mapplayer || !client->mapplayer->used || client->mapplayer->playerType != kPlayerTypeHuman) {
@@ -623,8 +626,8 @@ void G_ApplyStartingResourceCheat(void) {
         old_lumber = client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
         gold = (int32_t)old_gold + WC3_CHEAT_STARTING_RESOURCE_BONUS;
         lumber = (int32_t)old_lumber + WC3_CHEAT_STARTING_RESOURCE_BONUS;
-        client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-        client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+        client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
+        client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
         starting_resource_cheat_applied_mask |= bit;
     }
 }
@@ -782,6 +785,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
         GAME_MAP_LOAD_REPORT(mapFilename, "CM_LoadMap-failed", stage_start);
         G_SetMapUnitOverrides(NULL);
         G_SetMapAbilityOverrides(NULL);
+        G_SetMapUpgradeOverrides(NULL);
         return false;
     }
     GAME_MAP_LOAD_REPORT(mapFilename, "CM_LoadMap", stage_start);
@@ -810,8 +814,11 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     yield();
     G_MusicResetState();
     G_ResetAttackAlerts();
+    G_MinimapMarkersReset();
+    G_SetCreepCampMarkersShown(-1, true); /* each map starts with the creep camps shown, as retail's does */
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
+    G_SetMapUpgradeOverrides(CM_GetMapInfo());
     /* SV_Map already wiped CS_IMAGES/CS_FONTS. Bind every panel once so write
      * paths do not parse FDF on first use. */
     UI_LoadHud();
@@ -898,16 +905,21 @@ static void InitConstants(void) {
         { ATK_NORMAL, "DamageBonusNormal" },
         { ATK_PIERCE, "DamageBonusPierce" },
         { ATK_SIEGE,  "DamageBonusSiege"  },
+        { ATK_SPELLS, "DamageBonusSpells" },
         { ATK_CHAOS,  "DamageBonusChaos"  },
         { ATK_MAGIC,  "DamageBonusMagic"  },
         { ATK_HERO,   "DamageBonusHero"   },
     };
-    float food_ceiling, defend_deflection, guard_return_seconds;
+    /* MiscGame's EtherealDamageBonus column order; the damage tables' rows use the same names. */
+    static uint32_t const eth_cols[] = {
+        ATK_NORMAL, ATK_PIERCE, ATK_SIEGE, ATK_MAGIC, ATK_CHAOS, ATK_SPELLS, ATK_HERO
+    };
+    uint32_t const eth_count = sizeof(eth_cols) / sizeof(*eth_cols);
+    float defend_deflection, guard_return_seconds, ethereal_ally, immune_resist, ethereal[8];
     Stb_IniCacheLoadFiles(&game.config.misc, miscdata_files);
     InitMiscValue("AttackHalfAngle", &game.constants.attackHalfAngle);
     InitMiscValue("MaxCollisionRadius", &game.constants.maxCollisionRadius);
-    /* BZ_HARDCODED_DATA_FALLBACK: stock WC3 maximum movement speed. */
-    InitMiscValueDefault("MaxUnitSpeed", &game.constants.maxUnitSpeed, 400.0f);
+    G_InitSpeedConstants();
     InitMiscValue("DecayTime", &game.constants.decayTime);
     InitMiscValue("BoneDecayTime", &game.constants.boneDecayTime);
     InitMiscValue("DissipateTime", &game.constants.dissipateTime);
@@ -927,6 +939,8 @@ static void InitConstants(void) {
     /* Stock WC3 Units\MiscData.txt values. war3mapMisc.txt remains authoritative. */
     InitMiscValueDefault("AttackNotifyDelay", &game.constants.attackNotifyDelay, 30.0f);
     InitMiscValueDefault("AttackNotifyRange", &game.constants.attackNotifyRange, 1250.0f);
+    InitMiscValueDefault("TradingIncSmall", &game.constants.tradingIncSmall, 100.0f);
+    InitMiscValueDefault("TradingIncLarge", &game.constants.tradingIncLarge, 200.0f);
     /* BZ_HARDCODED_DATA_FALLBACK: stock WC3 creep leash. Seconds become the
      * uint32 simulation clock, so clamp malformed or extreme map values first. */
     InitMiscValueDefault("GuardDistance", &game.constants.guardDistance, 600.0f);
@@ -941,12 +955,14 @@ static void InitConstants(void) {
         uint32_t const row = damage_rows[i].type;
         InitMiscList(damage_rows[i].key, game.constants.damageBonus[row], 8);
     }
-    /* Warsmash falls SPELLS back to the active Magic row when a dedicated
-     * DamageBonusSpells field is absent. */
-    if (!InitMiscList("DamageBonusSpells", game.constants.damageBonus[ATK_SPELLS], 8)) {
-        memcpy(game.constants.damageBonus[ATK_SPELLS], game.constants.damageBonus[ATK_MAGIC],
-               sizeof(game.constants.damageBonus[ATK_SPELLS]));
-    }
+    memcpy(game.constants.etherealDamageBonus, g_stock_ethereal_bonus, sizeof(g_stock_ethereal_bonus));
+    FOR_LOOP(i, eth_count) ethereal[i] = g_stock_ethereal_bonus[eth_cols[i]];
+    InitMiscList("EtherealDamageBonus", ethereal, eth_count);
+    FOR_LOOP(i, eth_count) game.constants.etherealDamageBonus[eth_cols[i]] = ethereal[i];
+    InitMiscValueDefault("EtherealDamageBonusAlly", &ethereal_ally, 0.0f);
+    InitMiscValueDefault("MagicImmunesResistDamage", &immune_resist, 1.0f);
+    game.constants.etherealBonusAlly = ethereal_ally != 0.0f;
+    game.constants.magicImmuneResist = immune_resist != 0.0f;
     InitMiscValueDefault("DefenseArmor", &game.constants.defenseArmor, 0.06f);
     InitMiscValueDefault("StrAttackBonus", &game.constants.strAttackBonus, 1.0f);
     InitMiscValueDefault("AgiDefenseBonus", &game.constants.agiDefenseBonus, 0.3f);
@@ -954,16 +970,67 @@ static void InitConstants(void) {
     InitMiscValueDefault("AgiDefenseBase", &game.constants.agiDefenseBase, -2.0f);
     InitMiscValueDefault("StrHitPointBonus", &game.constants.strHitPointBonus, 25.0f);
     InitMiscValueDefault("IntManaBonus", &game.constants.intManaBonus, 15.0f);
+    InitMiscValueDefault("StrRegenBonus", &game.constants.strRegenBonus, 0.05f);
+    InitMiscValueDefault("IntRegenBonus", &game.constants.intRegenBonus, 0.05f);
     InitMiscValueDefault("AgiAttackSpeedBonus", &game.constants.agiAttackSpeedBonus, 0.02f);
+    InitMiscValueDefault("AgiMoveBonus", &game.constants.agiMoveBonus, 0.0f);
     InitMiscValueDefault("DefendDeflection", &defend_deflection, 1.0f);
     game.constants.defendDeflection = defend_deflection != 0.0f;
     game.constants.combatConstantsLoaded = true;
 
-    InitMiscValue("FoodCeiling", &food_ceiling);
+    G_InitFoodConstants();
+    G_InitMissConstants();
+}
+
+/* The high-ground miss (S_ResolveAttackHitWithArrow), from the Misc data InitConstants loaded: Units\MiscData.txt
+ * 1.29.2 has ChanceToMiss=0.25 and MissDamageReduction=0.5, and a map's war3mapMisc.txt may set either. A function of
+ * its own so a test can run it against a Misc cache it made. Neither key was read before. No stock value stands in
+ * for a data set without them: no chance is no miss. */
+void G_InitMissConstants(void) {
+    InitMiscValue("ChanceToMiss", &game.constants.missChance);
+    InitMiscValue("MissDamageReduction", &game.constants.missFactor);
+    game.constants.missChance = MIN(MAX(game.constants.missChance, 0.0f), 1.0f);
+    game.constants.missFactor = MIN(MAX(game.constants.missFactor, 0.0f), 1.0f);
+}
+
+/* The limits a unit's movement speed is held to (unit_effective_speed), from the Misc data InitConstants loaded. A
+ * function of its own so a test can run it against a Misc cache it made. */
+void G_InitSpeedConstants(void) {
+    /* BZ_HARDCODED_DATA_FALLBACK: Units\MiscGame.txt 1.29.2's values, for a data set that leaves the keys out. */
+    InitMiscValueDefault("MinUnitSpeed", &game.constants.minUnitSpeed, 150.0f);
+    InitMiscValueDefault("MaxUnitSpeed", &game.constants.maxUnitSpeed, 400.0f);
+    InitMiscValueDefault("MinBldgSpeed", &game.constants.minBldgSpeed, 25.0f);
+    InitMiscValueDefault("MaxBldgSpeed", &game.constants.maxBldgSpeed, 400.0f);
+}
+
+/* The food limit and the upkeep levels, from the Misc data InitConstants loaded. A function of its own so a test can
+ * run it against a Misc cache it made.
+ * No retail 1.29.2 text table sets these four keys (Units\MiscMetaData.slk only names them): the game falls back to
+ * values in its executable, by game version, and only a map's war3mapMisc.txt sets them. They read 0 and empty here
+ * before, so retail data played with no food limit and no upkeep. */
+void G_InitFoodConstants(void) {
+    /* BZ_HARDCODED_DATA_FALLBACK: Warcraft III.exe 1.29.2's own tables, Reign of Chaos then The Frozen Throne (food
+     * limit at file offset 0xa688e8, upkeep levels at 0xa68898; the gold taxes are filled in by the static
+     * initialiser at 0xf60). It pads the levels with 10000 and the taxes with 0.60 to ten entries; G_UpkeepRate's
+     * clamp to the last tax is the same thing. Its lumber taxes are all 0, which an empty list already means. */
+    static struct { float ceiling, usage[2]; } const stock[2] = { { 90.0f, { 40.0f, 70.0f } }, { 100.0f, { 50.0f, 80.0f } } };
+    static float const gold_tax[3] = { 0.00f, 0.30f, 0.60f };
+    uint32_t const version = atoi(gi.CvarString("fs_expansion", "0")) != 0;
+    float food_ceiling;
+
+    InitMiscValueDefault("FoodCeiling", &food_ceiling, stock[version].ceiling);
     game.constants.foodCeiling = MAX(0, (int32_t)food_ceiling);
     game.constants.upkeepUsageCount = InitMiscList("UpkeepUsage", game.constants.upkeepUsage, MAX_UPKEEP_TIERS);
     game.constants.upkeepGoldTaxCount = InitMiscList("UpkeepGoldTax", game.constants.upkeepGoldTax, MAX_UPKEEP_TIERS);
     game.constants.upkeepLumberTaxCount = InitMiscList("UpkeepLumberTax", game.constants.upkeepLumberTax, MAX_UPKEEP_TIERS);
+    if (!game.constants.upkeepUsageCount) {
+        memcpy(game.constants.upkeepUsage, stock[version].usage, sizeof(stock[version].usage));
+        game.constants.upkeepUsageCount = sizeof(stock[version].usage) / sizeof(float);
+    }
+    if (!game.constants.upkeepGoldTaxCount) {
+        memcpy(game.constants.upkeepGoldTax, gold_tax, sizeof(gold_tax));
+        game.constants.upkeepGoldTaxCount = sizeof(gold_tax) / sizeof(*gold_tax);
+    }
 }
 
 /* -------------------------------------------------------------------------
@@ -1027,8 +1094,10 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .ReadFile = Game_ReadFile,
         .natives            = jass_funcs,
         .rawcodes           = jass_rawcodes,
-        .GetPlayerByNumber  = G_GetPlayerByNumber,
+        .GetPlayerByNumber  = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
+        .HandleId           = G_JassHandleId,
+        .HandleSerial       = G_JassHandleSerial,
     ));
 
     /* No map or entity yet, but the unit tables: UnitId and UnitId2String read UnitUI.slk names. */
@@ -1128,9 +1197,14 @@ static void G_ShutdownGame(void) {
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();
+    G_ClearJassFrames();
+    G_FreeEventQueue();
     G_ClearRegionRegistry();
+    G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_FowShutdown();
     G_BlightShutdown();
+    G_ClearTerrainPathEdits();
     G_FreeModels();
     G_FreeAnimationNames();
     if (game.clients) FOR_LOOP(i, game.max_clients) {
@@ -1536,10 +1610,7 @@ static void G_RunClients(void) {
             client->cinematic_voice_end_time = 0;
             client->presentation_dirty = true;
         }
-        if (client->message.end_time && G_Time() >= client->message.end_time) {
-            memset(&client->message, 0, sizeof(client->message));
-            client->presentation_dirty = true;
-        }
+        if (UI_FadeTextMessages(client)) client->presentation_dirty = true;
         if (client_ent) G_UpdateCommandError(client_ent);
         if (client->connected && client->presentation_dirty && client_ent) {
             UI_WriteDialoguePresentation(client_ent);
@@ -1858,6 +1929,7 @@ static void G_RunFrame(void) {
     G_PerfBeginFrame();
     G_StartScripts();
     G_UpdateTimeOfDay();
+    G_CheckPlayerStateEvents();
     G_RunTimers();
     G_RunEvents();
     jass_runevents(level.vm);
@@ -1876,6 +1948,7 @@ static void G_RunFrame(void) {
 
     G_PerfMark(G_PERF_ENTITIES);
     G_RunEntities();
+    G_UpdateLoopVolumes();
 
     /* The client needs only this recipient-safe activity bit for the gamepad
      * bulk-select filter; do not replicate a unit's target or order details. */
@@ -1927,6 +2000,7 @@ static void G_RunFrame(void) {
     G_PerfMark(G_PERF_FREES);
     G_RunDeferredFrees();
     G_RunConsumedItemFrees();
+    G_RunMinimapMarkers();
     G_PerfMark(G_PERF_FOW);
     G_FowUpdate();
     G_PerfMark(G_PERF_SELECT);
@@ -1970,19 +2044,27 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
-/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine has 12 playable
- * slots and the neutrals at 12-15. Placement owners 24-27 are the neutrals in either layout. Slots 12-23 of a
- * 24-slot map have no engine player: false. */
+/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine numbers them as 1.29
+ * does, 24 players and the neutrals at 24-27. Placement owners 24-27 are the neutrals in either layout. Slots 16-23 of
+ * a classic map have no player: false. */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
-    uint32_t const base = slot >= MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS : MapInfo_NeutralSlot(level.mapinfo);
-    *number = slot < PLAYER_NEUTRAL_AGGRESSIVE ? slot : slot - base + PLAYER_NEUTRAL_AGGRESSIVE;
-    return slot < PLAYER_NEUTRAL_AGGRESSIVE || (slot >= base && slot < base + MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE);
+    return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
 
 uint32_t G_PlayerMapSlot(uint32_t number) {
     return number < PLAYER_NEUTRAL_AGGRESSIVE ? number
                                               : number - PLAYER_NEUTRAL_AGGRESSIVE + MapInfo_NeutralSlot(level.mapinfo);
 }
+
+/* Whether a player is one of the map's own. A classic map has no players 12-23 (its 12-15 are the neutrals, here at
+ * 24-27), so enumerations skip them and a script never meets a number its own slots would read as a neutral. */
+bool G_PlayerInMap(uint32_t number) {
+    return number < MapInfo_NeutralSlot(level.mapinfo) || (number >= PLAYER_NEUTRAL_AGGRESSIVE && number < MAX_PLAYERS);
+}
+
+/* The player of the script's lane `number`, NULL when the map has none: a classic map's players 12-23 have no machine,
+ * so per-player code never runs for them and GetLocalPlayer() never answers them. */
+player_t *G_GetLanePlayer(uint32_t number) { return G_PlayerInMap(number) ? G_GetPlayerByNumber(number) : NULL; }
 
 player_t *G_GetPlayerByNumber(uint32_t number) {
     FOR_LOOP(i, game.max_clients) {
@@ -1996,14 +2078,15 @@ player_t *G_GetPlayerByNumber(uint32_t number) {
 
 gameEvent_t *G_PublishEventWithValue(edict_t *edict, EVENTTYPE type, edict_t *source, int32_t value) {
     uint32_t index;
-    if (level.events.write - level.events.read >= MAX_EVENT_QUEUE) {
-        fprintf(stderr, "WC3 event queue overflow: dropping type=%u read=%u write=%u capacity=%u\n",
-                (unsigned)type, (unsigned)level.events.read, (unsigned)level.events.write,
-                (unsigned)MAX_EVENT_QUEUE);
+    /* The queue grows: 4096 entries were too few for Legend of the Dragon's init, Dark Deeds' 4400 units made in
+     * one frame and JDay's stacked circles, and the surplus events were dropped. */
+    if (!G_ReserveEventQueue(level.events.write - level.events.read + 1)) {
+        fprintf(stderr, "WC3 event queue: out of memory, dropping type=%u pending=%u\n",
+                (unsigned)type, (unsigned)(level.events.write - level.events.read));
         return NULL;
     }
     index = level.events.write++;
-    gameEvent_t *evt = &level.events.queue[index % MAX_EVENT_QUEUE];
+    gameEvent_t *evt = G_QueuedEvent(index);
 
     memset(evt, 0, sizeof(*evt));
     evt->type = type;
@@ -2137,6 +2220,28 @@ cstring_t G_UnitName(uint32_t id) {
     UnitProfile_t const *profile = G_UnitProfile(id);
     cstring_t name = profile->name && *profile->name ? profile->name : GetClassName(id);
     return G_LevelString(name);
+}
+
+/* BlzSetUnitName names one unit; every other unit of the type keeps the type's Name. */
+cstring_t G_UnitDisplayName(edict_t const *ent) {
+    cstring_t name = ent->unit_state ? ent->unit_state->name : NULL;
+    return name && *name ? name : G_UnitName(ent->class_id);
+}
+
+/* A Hero's title: its own proper name (Propernames pick or BlzSetHeroProperName), else the type's list, else the
+ * unit's name. Info panel, world hover and Hero bar read it here so they cannot disagree. */
+cstring_t G_HeroDisplayName(edict_t const *ent) {
+    cstring_t name = ent->unit_state ? ent->unit_state->proper_name : NULL;
+    if (!name || !*name) name = G_LevelString(G_UnitProfile(ent->class_id)->properNames);
+    return name && *name ? name : G_UnitDisplayName(ent);
+}
+
+/* Script renames store interned text (saves write it back as text). The world hover reads the name every
+ * snapshot; the selected info panels and the Hero bar are cached and rebuild on invalidation. */
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name) {
+    *field = G_InternAnimationName(name);
+    G_InvalidateUnitInfoPanel(ent);
+    G_InvalidateUnitShortcutsForUnit(ent);
 }
 
 static void G_RefreshPauseState(void) {
@@ -2282,7 +2387,7 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
     }
     FOR_LOOP(i, game.max_clients) {
         gameClient_t const *other = game.clients + i;
-        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, -1.0f);
+        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
 }
 
@@ -2463,7 +2568,10 @@ static uint32_t G_HoverResourceValue(edict_t const *ent) {
  * while uhom can suppress that fallback. */
 wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState_t const *state) {
     UnitUI_t const *ui;
+    wc3MinimapContact_t const marker = G_MinimapMarkerContact(ent);
 
+    /* A mine, neutral building or camp marker is a contact and nothing else; it is hidden from the world. */
+    if (marker != WC3_MINIMAP_CONTACT_NONE) return marker;
     if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
         (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
         (state->renderfx & RF_HIDDEN)) {
@@ -2490,14 +2598,15 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     if (ui && ui->neutralBuildingMinimapIcon)
         return WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING;
 
-    if (G_UnitIsStructure(ent) || (state->flags & EF_BUILDING))
-        return WC3_MINIMAP_CONTACT_BUILDING;
+    /* A structure is an ordinary contact too: its snapshot's EF_BUILDING gives the renderer the building size. */
     return WC3_MINIMAP_CONTACT_UNIT;
 }
 
 static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
+    /* The map's ambience is one entity off screen: it must outrank scenery when a snapshot is full. */
+    if (ent->s.flags & EF_SOUND_EVERYWHERE) return true;
     state = ent->s;
     if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
         !S_UnitIsInvisibleToPlayer(ent, player))
@@ -2624,15 +2733,12 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         }
         /* The client has no MAPINFO WTS table; the old path published raw TRIGSTR_* tokens in CS_GENERAL. */
         /* Name remains the hover gate for invulnerable units with no mana bar. */
-            state->name = G_NameConfigstring(G_UnitName(ent->s.class_id));
+        state->name = G_NameConfigstring(G_UnitDisplayName(ent));
         state->hover_value = G_HoverResourceValue(ent);
         /* Retail names a Hero by its proper name with a "Level N" line, and
          * the world hover shows only the health bar, never mana. */
         if (G_UnitIsHero(ent) && ent->unit_state) {
-            cstring_t proper = ent->unit_state->proper_name && *ent->unit_state->proper_name
-                ? ent->unit_state->proper_name
-                : G_LevelString(G_UnitProfile(ent->class_id)->properNames);
-            if (proper && *proper) state->name = G_NameConfigstring(proper);
+            state->name = G_NameConfigstring(G_HeroDisplayName(ent));
             state->hover_value = ENT_HOVER_LABELED_VALUE | MAX(1u, ent->unit_state->hero.level);
         }
         if (!S_UnitInvulnerable(ent)) state->flags |= EF_HOVER_HEALTH;
@@ -3622,7 +3728,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;
     globals.PlayerConnection = G_PlayerConnection;
-    globals.CanSeeEntity = G_FowPlayerCanSeeEntity;
+    globals.CanSeeEntity = G_SnapshotCanSeeEntity;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;

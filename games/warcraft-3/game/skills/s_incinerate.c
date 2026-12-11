@@ -10,7 +10,7 @@ void incinerate_explode_think(edict_t *ent) {
     float full = S_SpellData(code, rank, 3), outer = S_SpellData(code, rank, 5);
     if (G_Time() < ent->freetime) return;
     if (source) {
-        FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsTarget(code, source, target)) {
+        FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(code, source, target)) {
             float dist = Vector2_distance(&target->s.origin2, &ent->s.origin2);
             float damage = dist <= full ? S_SpellData(code, rank, 2) :
                            dist <= outer ? S_SpellData(code, rank, 4) : 0.0f;
@@ -30,7 +30,8 @@ void S_IncinerateOnHit(edict_t *attacker, edict_t *target) {
     /* The mana-paid arrow is optional. If owned but disabled/without mana,
      * attacks remain ordinary: never silently fall back to passive ANic. */
     if (ability.alias && ability.level) {
-        if (!G_UnitAutocastIsOn(attacker, ability.alias) ||
+        if (S_UnitIsSilenced(attacker) ||
+            !G_UnitAutocastIsOn(attacker, ability.alias) ||
             !target || !S_SpellAllowsTarget(ability.alias, attacker, target) ||
             !S_SpellSpendMana(attacker, ability.alias, ability.level)) return;
     } else ability = S_ResolveAbilityAlias(attacker, ID_INCINERATE);

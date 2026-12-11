@@ -24,9 +24,9 @@ Do not route background music through `svc_sound`, `S_PlaySoundFile`, unit chann
 
 ## Build Modes
 
-The default build keeps FFmpeg optional. Without FFmpeg or the opt-in `BZ_MUSIC_MP3`
-backend, music commands and state still exist but compressed playback remains silent.
-Android enables `BZ_MUSIC_MP3`: the vendored minimp3 decoder retains compressed VFS bytes,
+The default build keeps FFmpeg optional. A build without FFmpeg (`FFMPEG=0`, the default on Linux, and the Flatpak)
+defines `BZ_MUSIC_MP3` (`games/warcraft-3/game.mk`), as Android does, so the menus' and the launcher's MP3 music
+plays either way; only other compressed formats and movies need FFmpeg. With `BZ_MUSIC_MP3` the vendored minimp3 decoder retains compressed VFS bytes,
 decodes one frame at a time and resamples stereo PCM into the existing 44.1-kHz music ring.
 It supports mono/stereo MP3, seek by decoding/discarding from the start, pause, fades and
 playlist EOF handling. Other compressed formats still require FFmpeg. It does not enable
@@ -132,16 +132,14 @@ The standalone Warcraft glue UI uses the same generic client music stream withou
 - the game-setup/chat screen uses `ChatMusic`, falling back to `GlueMusic` if the chat field is absent;
 - clearing the menu screen stops only the client `CL_MUSIC_SOURCE_MENU` session.
 
-`client/cl_music.c` owns two archived user preferences:
+`client/cl_music.c` owns one archived user preference, `s_musicvolume` (0.0..1.0, default 1.0); at 0 the music
+pauses, as retail's Music checkbox did (the checkbox and its cvar `s_music` are gone,
+[Gameplay and Sound options](../../gameplay-and-sound-options.md)). The master volume `s_mastervolume` scales it in
+the mixer.
 
-```text
-s_music        0/1, default 1
-s_musicvolume  0.0..1.0, default 1.0
-```
+The Music slider of both Options screens updates it immediately. The slider uses the min/max/step authored by its FDF instead of replacing them with a code-defined range, then maps that authored range to the archived `0.0..1.0` preference. The user gain multiplies, rather than replaces, Warcraft's JASS music/thematic `0..127` volumes. Music at zero pauses the long-form stream and its fade clock so raising it resumes the same decoder/playlist position instead of silently advancing the soundtrack.
 
-The main-menu Options/Sound `MusicCheckBox` and `MusicVolumeSlider` update those cvars immediately. The slider uses the min/max/step authored by its FDF instead of replacing them with a code-defined range, then maps that authored range to the archived `0.0..1.0` preference. The user gain multiplies, rather than replaces, Warcraft's JASS music/thematic `0..127` volumes. Disabling music pauses the long-form stream and its fade clock so re-enabling it resumes the same decoder/playlist position instead of silently advancing the soundtrack.
-
-The in-game F10 Options button opens the stock `EscMenuOptionsPanel` category page; the Sound button switches to a standalone Sound page by hiding the category/navigation frame and showing its sibling `SoundPanel`. The shared `BottomButtonPanel` is hidden on the category page and shown with Sound, keeping OK/Cancel on the Sound page. Opening Options snapshots the four local sound/music enable and volume preferences. Slider and checkbox edits preview live; OK accepts them and Cancel restores the entry values. This transaction spans ordinary options-window changes and ends on a full client-state clear without applying a stale snapshot. Sound controls use fixed client-owned transient-window audio actions rather than arbitrary CVar commands, so a multiplayer server cannot select or overwrite unrelated local preferences. The Sound checkbox/slider similarly use `s_sound` / `s_volume` for ordinary one-shot effects. Gameplay, Video, and Network page bodies remain hidden, and unsupported category buttons and mixer controls remain disabled. `NetworkPanel` is a separate direct child of `EscMenuOptionsPanel`, so it must be explicitly hidden alongside the Gameplay/Video/Sound siblings; `game/generated/esc_menu_options_panel.h` must be generated from the retail `War3x.mpq` FDF so that this panel is bound.
+The in-game F10 Options button opens the stock `EscMenuOptionsPanel` category page; the Sound button switches to the Sound page (`hud_menu_sound.c`, [In-game Options](../../gameplay-and-sound-options.md#in-game-options)) by hiding the category/navigation frame. The shared `BottomButtonPanel` is hidden on the category page and shown with Sound, keeping OK/Cancel on the Sound page. Slider and checkbox edits preview live; OK accepts them and Cancel restores the entry values (a transaction over every cvar the window edits). This transaction spans ordinary options-window changes and ends on a full client-state clear without applying a stale snapshot. Sound controls edit only cvars registered `CVAR_UI`, so a multiplayer server cannot select or overwrite unrelated local preferences. `NetworkPanel` is a separate direct child of `EscMenuOptionsPanel`, so it must be explicitly hidden alongside the Gameplay/Video/Sound siblings; `game/generated/esc_menu_options_panel.h` must be generated from the retail `War3x.mpq` FDF so that this panel is bound.
 
 ## JASS Semantics Implemented
 
@@ -347,7 +345,7 @@ The remaining unresolved areas are:
 - codec seeking is millisecond/stream-time based rather than sample-exact; the consumed-frame snapshot identifies what the mixer heard, but FFmpeg may decode from an earlier seek boundary.
 - the continuously advancing ordinary playback head is reported when tracks are selected and when thematic music snapshots it, not every frame; a save taken during ordinary music can therefore resume from the last reported start/seek rather than the exact current millisecond. A synchronous save-time client query would require an explicit prepare/acknowledge phase and is intentionally not faked.
 - the in-game F10 Options Sound page now reuses the archived local music/SFX preferences; Ambient/Movement/Unit/Subtitles/environment/positional category controls remain disabled until their underlying routing is implemented.
-- builds without `FFMPEG=1` or `BZ_MUSIC_MP3` have no compressed **playback** decoder. `GetSoundFileDuration` does not share that limitation because it reads metadata in the game module.
+- builds play MP3 music through FFmpeg or, without it, minimp3 (`BZ_MUSIC_MP3`); other compressed formats need FFmpeg. `GetSoundFileDuration` does not share that limitation because it reads metadata in the game module.
 
 ## Verification
 
@@ -373,6 +371,6 @@ Useful behavioral cases:
 10. Call `StopMusic(true)` during steady playback and during a `PlayMusicEx` fade-in; volume should ramp smoothly to silence over approximately two seconds, then `ResumeMusic()` should continue the same track without a playlist advance.
 11. Call `GetSoundFileDuration` for representative retail WAV and MP3 assets and compare the returned milliseconds with an external media-info tool; malformed/missing files should return `0`.
 12. Enter the main menu/options/game-setup screens: `GlueMusic` should persist across ordinary glue navigation, `ChatMusic` should replace it in game setup when authored, and starting gameplay should clear menu music before map music takes ownership.
-13. In Options -> Sound, disable Music and move the Music Volume slider; `s_music` / `s_musicvolume` should update immediately, disabling should pause rather than advance the current menu/game track, and re-enabling should resume it.
+13. In Options -> Sound, move the Music slider; `s_musicvolume` should update immediately, zero should pause rather than advance the current menu/game track, and raising it should resume it.
 14. Play a pre-rendered movie while music is active; movie audio should play alone and music should resume afterward.
 15. Build without `FFMPEG=1`; maps should still run without a music-decoder/link dependency, and `GetSoundFileDuration` metadata queries should still work even though compressed playback is silent.

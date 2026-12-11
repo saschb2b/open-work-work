@@ -2,9 +2,6 @@
 #include <ctype.h>
 #include <stdlib.h>
 
-#define W3E_MAGIC MAKEFOURCC('W', '3', 'E', '!')
-#define DOO_MAGIC MAKEFOURCC('W', '3', 'd', 'o')
-#define WPM_MAGIC MAKEFOURCC('M', 'P', '3', 'W')
 #define W3_SKIN_GAME 132  // major*100+minor; 1.32 added a skin rawcode to every placement (see common/world.c)
 #define W3_LOCAL_GAME 131 // major*100+minor; 1.31 added local pitch, yaw and roll to cameras
 
@@ -340,6 +337,16 @@ static mcField_t const blob_file[] = {
     MC_ENDROW,
 };
 
+/* The byte order marks a war3map.wts may start with: UTF-8's own, and its three bytes re-encoded as UTF-8 through a
+ * Windows code page, as localized Blizzard maps carry them (CP1252 in 76 of the 187 German 1.29.2 maps, CP1250 in the
+ * Polish ones; menu_map_data.c's UI_MapRemoveBom). The STRING line after the mark is an entry: the maps' war3map.w3i
+ * refer to it (RagingStream.w3x's name is TRIGSTR_001). */
+static struct { uint8_t len; char const *bytes; } const wts_boms[] = {
+    { 3, "\xEF\xBB\xBF" },
+    { 6, "\xC3\xAF\xC2\xBB\xC2\xBF" },
+    { 6, "\xC4\x8F\xC2\xBB\xC5\xBC" },
+};
+
 static mcField_t const wts_file[] = {
     { .name = "strings", .type = MC_CALL, .call = WTS_Strings, .release = WTS_Free },
     MC_ENDROW,
@@ -437,6 +444,10 @@ static struct {
     { W3F_W3Q, "w3q", "war3map.w3q", "war3mapSkin.w3q", obj_file, sizeof(objFile_t), W3_ExtHint },
     { W3F_IMP, "imp", "war3map.imp", NULL, imp_file, sizeof(impFile_t) },
     { W3F_MMP, "mmp", "war3map.mmp", NULL, mmp_file, sizeof(mmpFile_t) },
+    { W3F_WTG, "wtg", "war3map.wtg", NULL, blob_file, sizeof(blobFile_t) },
+    { W3F_WCT, "wct", "war3map.wct", NULL, blob_file, sizeof(blobFile_t) },
+    { W3F_MISC, "misc", "war3mapMisc.txt", NULL, blob_file, sizeof(blobFile_t) },
+    { W3F_SKIN, "skin", "war3mapSkin.txt", NULL, blob_file, sizeof(blobFile_t) },
 };
 
 #define W3_NUM_CODECS (sizeof(w3_codecs) / sizeof(w3_codecs[0]))
@@ -534,12 +545,82 @@ void W3_FreeFile(w3FileKind_t kind, void *file) {
     free(file);
 }
 
-/* One placement record freed as its file's release would free it: the editor's undo history holds deleted ones. */
+/* The files whose records the editor's history holds, and each record's grammar. */
+static struct {
+    w3FileKind_t kind;
+    mcField_t const *rows;
+} const w3_records[] = {
+    { W3F_DOO, doo_doodad },
+    { W3F_UNITS, doo_unit },
+    { W3F_W3R, w3r_region },
+    { W3F_W3C, w3c_camera },
+};
+
+/* One record freed as its file's release would free it: the editor's undo history holds deleted and replaced ones
+ * (placements, regions, cameras). */
 void W3_ReleaseRecord(w3FileKind_t kind, void *rec) {
-    mcField_t const *rows = kind == W3F_DOO ? doo_doodad : kind == W3F_UNITS ? doo_unit : NULL;
-    if (rows) MC_Release(rows, rec);
-    else fprintf(stderr, "W3_ReleaseRecord: %s has no placement records\n", W3_FileKindName(kind));
+    FOR_LOOP(i, sizeof(w3_records) / sizeof(*w3_records)) if (w3_records[i].kind == kind) {
+        MC_Release(w3_records[i].rows, rec);
+        return;
+    }
+    fprintf(stderr, "W3_ReleaseRecord: %s has no records the editor holds\n", W3_FileKindName(kind));
 }
+
+/* A placement file holding only rec, its header as file's: the record schemas read the root's version, subversion
+ * and layout, so one record is encoded and decoded through such a file. The list is the caller's record, not owned. */
+static int W3_OneRecord(w3FileKind_t kind, void const *file, void const *rec, uint8_t *root) {
+    int const c = kind == W3F_DOO || kind == W3F_UNITS ? W3_CodecIndex(kind) : -1;
+    if (c < 0) return fprintf(stderr, "W3 records: %s has no placement records\n", W3_FileKindName(kind)), -1;
+    memcpy(root, file, w3_codecs[c].size);
+    ((w3FileHead_t *)root)->tail = NULL, ARRAY_COUNT(((w3FileHead_t *)root)->tail) = 0;
+    if (kind == W3F_DOO) {
+        dooFile_t *d = (dooFile_t *)root;
+        d->doodads = (dooDoodad_t *)rec, ARRAY_COUNT(d->doodads) = 1, d->hasSpecial = false;
+        d->specials = NULL, ARRAY_COUNT(d->specials) = 0;
+    } else {
+        unitsFile_t *u = (unitsFile_t *)root;
+        u->units = (dooUnit_t *)rec, ARRAY_COUNT(u->units) = 1;
+    }
+    return c;
+}
+
+static bool W3_RecordBytes(w3FileKind_t kind, void const *file, void const *rec, uint8_t **out, uint32_t *size) {
+    union { dooFile_t doo; unitsFile_t units; } root;
+    char err[160];
+    int const c = W3_OneRecord(kind, file, rec, (uint8_t *)&root);
+    if (c < 0) return false;
+    if (W3_EncodeFile(kind, &root, out, size, err, sizeof(err))) return true;
+    return fprintf(stderr, "W3 records: a %s record does not encode: %s\n", w3_codecs[c].name, err), false;
+}
+
+/* A deep copy of a placement record of file (W3F_DOO: dooDoodad_t, W3F_UNITS: dooUnit_t) into copy, made by writing
+ * and reading it through its schema; W3_ReleaseRecord frees it. False, logged, when memory runs out. */
+bool W3_CopyRecord(w3FileKind_t kind, void const *file, void const *rec, void *copy) {
+    uint8_t *bytes;
+    uint32_t size;
+    char err[160];
+    if (!W3_RecordBytes(kind, file, rec, &bytes, &size)) return false;
+    int const c = W3_CodecIndex(kind);
+    w3FileHead_t *one = W3_DecodeLayout(c, bytes, size, ((w3FileHead_t const *)file)->layout, err, sizeof(err));
+    free(bytes);
+    if (!one) return fprintf(stderr, "W3 records: a %s record does not read back: %s\n", w3_codecs[c].name, err), false;
+    if (kind == W3F_DOO)
+        *(dooDoodad_t *)copy = ((dooFile_t *)one)->doodads[0], ARRAY_COUNT(((dooFile_t *)one)->doodads) = 0;
+    else *(dooUnit_t *)copy = ((unitsFile_t *)one)->units[0], ARRAY_COUNT(((unitsFile_t *)one)->units) = 0;
+    W3_FreeFile(kind, one);
+    return true;
+}
+
+/* Whether two placement records of file write the same bytes. */
+bool W3_SameRecord(w3FileKind_t kind, void const *file, void const *a, void const *b) {
+    uint8_t *x = NULL, *y = NULL;
+    uint32_t xs = 0, ys = 0;
+    bool const same = W3_RecordBytes(kind, file, a, &x, &xs) && W3_RecordBytes(kind, file, b, &y, &ys) && xs == ys &&
+                      !memcmp(x, y, xs);
+    free(x), free(y);
+    return same;
+}
+
 
 /* An object modification's value: a 4-byte integer or real, or a string, as its type word says. */
 static bool OBJ_Value(mcIO_t *io, void *rec) {
@@ -606,7 +687,12 @@ static bool WTS_Read(mcIO_t *io, wtsFile_t *wts) {
         while (end < size && s[end] != '\n' && s[end] != '\r') end++;
         next = end + (end < size && s[end] == '\r');
         next += next < size && s[next] == '\n';
-        if (line == 0 && size >= 3 && !memcmp(s, "\xEF\xBB\xBF", 3)) t = 3;
+        /* Skips any of wts_boms, not only UTF-8's: a re-encoded one hid the first STRING line, and that entry was read
+         * as the lead of the next, which lost the next entry's number (RagingStream.w3x's TRIGSTR_002 resolved to
+         * nothing). The mark stays in the first entry's lead, so the file still writes back byte for byte. */
+        for (uint32_t b = 0; line == io->pos && b < sizeof(wts_boms) / sizeof(wts_boms[0]); b++)
+            if (end - line >= wts_boms[b].len && !memcmp(s + line, wts_boms[b].bytes, wts_boms[b].len))
+                t = line + wts_boms[b].len;
         while (t < end && (s[t] == ' ' || s[t] == '\t')) t++;
         if (state == WTS_SEEK && end - t >= 6 && !memcmp(s + t, "STRING", 6)) state = WTS_HEAD;
         else if (state == WTS_HEAD && t < end && s[t] == '{') state = WTS_TEXT, text = next;

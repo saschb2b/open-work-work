@@ -8,19 +8,27 @@
 
 static bool blink_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
-    float maxrange = S_SpellData(spell->code, level, 1);
     float minrange = S_SpellData(spell->code, level, 2);
     float dist = Vector2_distance(&caster->s.origin2, &st.point);
 
-    if (maxrange > 0 && dist > maxrange) return false;
+    /* Retail Blink accepts target points beyond maxrange and clamps the
+     * teleport destination along the direction vector to maxrange. */
     if (minrange > 0 && dist < minrange) return false;
     return true;
 }
 
 static void blink_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    uint32_t const level = S_SpellLevel(caster, spell->code);
+    float const maxrange = S_SpellData(spell->code, level, 1);
+    vec2_t requested = st.point;
+    float const dist = Vector2_distance(&caster->s.origin2, &st.point);
+    if (maxrange > 0.0f && dist > maxrange) {
+        vec2_t const dir = Vector2_sub(&st.point, &caster->s.origin2);
+        requested = Vector2_mad(&caster->s.origin2, maxrange / dist, &dir);
+    }
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, caster, NULL, true);
-    vec2_t dest = st.point;
-    CM_ClosestPathablePointForRadiusFlags(&st.point, caster->collision, M_UnitStaticPathingFlags(caster), &dest);
+    vec2_t dest = requested;
+    CM_ClosestPathablePointForRadiusFlags(&requested, caster->collision, M_UnitStaticPathingFlags(caster), &dest);
     S_SpellCommitRelocation(caster, &dest);
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_AREA_EFFECT, 0, caster, NULL, true);
 }
@@ -139,6 +147,18 @@ static void fan_of_knives_play_visuals(edict_t *caster, uint32_t code,
     G_PlayAbilityEffectSound(code, &origin);
 }
 
+typedef struct {
+    edict_t *unit;
+    float dist_sq;
+} fokCandidate_t;
+
+static int fok_candidate_compare(void const *a, void const *b) {
+    fokCandidate_t const *left = a, *right = b;
+    if (left->dist_sq < right->dist_sq) return -1;
+    if (left->dist_sq > right->dist_sq) return 1;
+    return (left->unit > right->unit) - (left->unit < right->unit);
+}
+
 BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
     if (!caster) return;
     uint32_t const level = S_SpellLevel(caster, spell->code);
@@ -154,16 +174,26 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
 
     /* Maximum damage is a budget for full-strength victims, NOT an amount to
      * distribute over every unit inside the area. DataB <= 0 is uncapped.
-     * Traverse stable edict order for deterministic casts; exact retail victim
-     * selection among >cap candidates still needs a controlled comparison. */
+     * Sort candidates by ascending distance so closest enemies are struck first. */
 #define FOK_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsEnemy(caster, t) && \
                      S_SpellAllowsTarget(spell->code, caster, t) &&               \
                      fan_of_knives_can_damage(t) &&                              \
                      Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= radius)
 
+    fokCandidate_t candidates[256];
+    uint32_t count = 0;
     FILTER_EDICTS(target, FOK_HITS(target)) {
+        if (count < 256) {
+            float const dx = target->s.origin2.x - caster->s.origin2.x;
+            float const dy = target->s.origin2.y - caster->s.origin2.y;
+            candidates[count++] = (fokCandidate_t){ target, dx * dx + dy * dy };
+        }
+    }
+    qsort(candidates, count, sizeof(*candidates), fok_candidate_compare);
+    FOR_LOOP(i, count) {
         if (maxtotal > 0.0f && remaining < per_target) break;
-        fan_of_knives_damage(target, caster, damage);
+        if (!candidates[i].unit->inuse || M_IsDead(candidates[i].unit)) continue;
+        fan_of_knives_damage(candidates[i].unit, caster, damage);
         if (maxtotal > 0.0f) remaining -= per_target;
     }
 #undef FOK_HITS
@@ -171,17 +201,35 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
 
 /* ---- Shadow Strike (AEsh/ACss): impact, timed poison and slow ------------ */
 
-#define SHADOW_STRIKE_TICK_MS 1000u
+#define SHADOW_STRIKE_TICK_FALLBACK_MS 1000u // ms; fallback when minimal test row omits Cast
+
+static uint32_t shadow_strike_tick_ms(uint32_t code, uint32_t rank) {
+    /* Retail AEsh/ACss store the poison tick interval in Cast (3.0s). */
+    float const interval = S_SpellNumber(code, ABILITY_NUMBER_CAST, rank);
+    return interval > 0.0f ? (uint32_t)MAX((float)FRAMETIME, interval * 1000.0f)
+                           : SHADOW_STRIKE_TICK_FALLBACK_MS;
+}
+
+static void shadow_strike_emit_text(edict_t *victim, int dealt, bool initial) {
+    char buf[24];
+    if (dealt <= 0) return;
+    snprintf(buf, sizeof(buf), initial ? "%d!" : "%d", dealt);
+    G_CombatFloatingText(victim, "ShadowStrike", buf);
+}
 
 static void shadow_strike_tick(edict_t *victim, heroabilitystatus_t *slot) {
     edict_t *caster = S_SpellStatusSource(slot);
     uint32_t const code = slot->source_ability, rank = slot->rank;
-    if (!caster || !code || !rank) { unit_expirestatus(victim, slot); return; }
-    while (unit_status_take_due_tick(slot, SHADOW_STRIKE_TICK_MS, G_Time())) {
+    uint32_t interval_ms;
+    if (!code || !rank) { unit_expirestatus(victim, slot); return; }
+    interval_ms = shadow_strike_tick_ms(code, rank);
+    while (unit_status_take_due_tick(slot, interval_ms, G_Time())) {
         float const damage = MAX(0.0f, S_SpellData(code, rank, 1));
+        float const before = victim->health.value;
         /* The shared scheduler advances the deadline before recursive damage
          * or death notifications can redispatch this status. */
-        if (damage > 0.0f) S_SpellDamage(victim, caster, (int)damage);
+        if (damage > 0.0f && S_SpellDamage(victim, caster, (int)damage))
+            shadow_strike_emit_text(victim, (int)(before - victim->health.value + 0.5f), false);
         if (M_IsDead(victim)) break;
     }
 }
@@ -200,7 +248,7 @@ static void shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code)
     slot->rank = rank;
     slot->source = caster;
     slot->source_spawn_time = caster->spawn_time;
-    slot->next_tick = G_Time() + SHADOW_STRIKE_TICK_MS;
+    slot->next_tick = G_Time() + shadow_strike_tick_ms(code, rank);
     slot->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
     slow = MAKE(wc3_status_modifier_t,
         .type = WC3_STATUS_MOD_MOVE_SPEED_PERCENT,
@@ -216,7 +264,9 @@ static void shadow_strike_projectile_hit(edict_t *missile) {
     if (caster && S_SpellIsAliveTarget(target) &&
         S_SpellAllowsTarget(missile->class_id, caster, target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target)) {
-        S_SpellDamage(target, caster, missile->damage);
+        float const before = target->health.value;
+        if (S_SpellDamage(target, caster, missile->damage))
+            shadow_strike_emit_text(target, (int)(before - target->health.value + 0.5f), true);
         if (!M_IsDead(target)) shadow_strike_apply(caster, target, missile->class_id);
     }
     G_FreeEdict(missile);
@@ -246,8 +296,9 @@ BZ_ABILITY_PROC(CAbilityShadowStrike) {
             missile->damage = (uint32_t)MAX(1.0f, S_SpellData(call->item->code, level, 5)); /* DataE */
         else {
             edict_t *target = call->target->entity;
-            S_SpellDamage(target, ent,
-                (int)MAX(1.0f, S_SpellData(call->item->code, level, 5)));
+            float const before = target->health.value;
+            if (S_SpellDamage(target, ent, (int)MAX(1.0f, S_SpellData(call->item->code, level, 5))))
+                shadow_strike_emit_text(target, (int)(before - target->health.value + 0.5f), true);
             if (!M_IsDead(target)) shadow_strike_apply(ent, target, call->item->code);
         }
         return true;

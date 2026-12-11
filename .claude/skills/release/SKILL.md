@@ -14,7 +14,8 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
 - `git fetch origin && git log --merges --first-parent vPREV..origin/dev` lists every pull request since the last
   tag (`git describe --tags --abbrev=0 origin/main` finds vPREV; the first release has none). Open pull requests
   the owner wants in are merged first.
-- `## Unreleased` in CHANGELOG.md has an entry for every player-facing change, in its voice: a bold lead sentence,
+- `python3 tools/changelog.py` prints the release's entries: the pull requests' files in `changelog.d/` and what is
+  still under `## Unreleased` in CHANGELOG.md. There is an entry for every player-facing change, in its voice: a bold lead sentence,
   then a few lines for players who know Warcraft III, never explaining the original's own mechanics. Developer-only
   work (CI, lint, agent tools, file renames) stays out. Order the entries by what matters to players, not by merge
   order: new ways to play first, fixes last.
@@ -41,8 +42,10 @@ into player-facing sections. The GitHub release opens with this page (`tools/rel
 
 ## 3. The release commit on dev
 
-On a branch from `origin/dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` (today's date), open a fresh
-empty `## Unreleased` above it, and add the notes page and its pictures. Run `make lint` and
+On a branch from `origin/dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds the `changelog.d/` files
+and `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)` (today's date), opens a fresh empty `## Unreleased` above it and
+deletes the files (`git add -A CHANGELOG.md changelog.d`). Put the entries into the order step 1 names, and add the
+notes page and its pictures. Run `make lint` and
 `mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
 (`gh pr merge N --merge --match-head-commit <sha>`).
 
@@ -67,14 +70,15 @@ Pages.
 - `gh run watch ID --exit-status` (in the background) on the Release workflow (`.github/workflows/release.yml`):
   the Linux and Windows jobs (each builds with `OWW_VERSION=X.Y.Z` and checks the build carries it), then
   `publish`, which writes `update.json` and `SHA256SUMS.txt` and takes the notes from `tools/release_notes.py`.
-- `gh release view vX.Y.Z` lists `Open-Work-Work-x86_64.AppImage`, `Open-Work-Work-Setup.exe`,
-  `open-work-work-linux-x86_64.tar.gz`, `open-work-work-windows-x64.zip`, `update.json` and `SHA256SUMS.txt`, and
+- `gh release view vX.Y.Z` lists `Open-Work-Work-X.Y.Z-x86_64.AppImage`, `Open-Work-Work-X.Y.Z-Setup.exe`,
+  `open-work-work-X.Y.Z-linux-x86_64.tar.gz`, `open-work-work-X.Y.Z-windows-x64.zip`,
+  `ffmpeg-A.B.C-source.tar.xz`, `update.json` and `SHA256SUMS.txt`, and
   its page shows the notes with their pictures. `gh release download
   vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and `releases/latest/download/update.json` names X.Y.Z
   (docs/releasing.md, Verification).
-- Check `./Open-Work-Work-x86_64.AppImage -version` prints X.Y.Z, and start it once against your data
-  (`./Open-Work-Work-x86_64.AppImage -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`) with its own
-  `XDG_DATA_HOME`. On Windows, install `Open-Work-Work-Setup.exe` and start it from the Start menu.
+- Check `./Open-Work-Work-X.Y.Z-x86_64.AppImage -version` prints X.Y.Z, and start it once against your data
+  (`./Open-Work-Work-X.Y.Z-x86_64.AppImage -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`) with its
+  own `XDG_DATA_HOME`. On Windows, install `Open-Work-Work-X.Y.Z-Setup.exe` and start it from the Start menu.
 - Every copy of the previous release now offers X.Y.Z at its start (docs/updates.md).
 - Issues fixed since vPREV get "In vX.Y.Z." once on main.
 - Sweep merged branches and worktrees: keep `main`, `dev` and `pr-media`.

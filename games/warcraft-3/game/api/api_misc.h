@@ -1,4 +1,5 @@
 #include "games/warcraft-3/common/minimap.h"
+#include "g_minimap_markers.h"
 
 extern player_t *currentplayer;
 
@@ -298,7 +299,7 @@ uint32_t SetGamePlacement(jass_t *j) {
 }
 uint32_t SetGameSpeed(jass_t *j) {
     uint32_t *value = jass_checkhandle(j, 1, "gamespeed");
-    if (value) level.setup.speed = *value;
+    if (value) G_SetGameSpeed(*value, true);
     return 0;
 }
 uint32_t SetGameDifficulty(jass_t *j) {
@@ -441,6 +442,23 @@ uint32_t DestroyForce(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
+/* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: a slot plays when the map or the lobby gave it a human or a computer.
+ * 1.29.2's RemovePlayer (0x4bfe20) makes the slot LEFT only for a result other than PLAYER_GAME_RESULT_VICTORY (0):
+ * a winner plays on. Every removal said LEFT before, so Footmen Frenzy 9.0's leave check took the winners out of
+ * GetPlayersAll() and then declared every team, the defeated ones too, the winner. */
+static int32_t G_PlayerSlotState(gameClient_t const *client) {
+    if (client && ((client->jass.removed && client->ps.stats[PLAYERSTATE_GAME_RESULT]) || client->jass.left)) return 2;
+    return client && client->mapplayer && (client->mapplayer->playerType == kPlayerTypeHuman ||
+                                           client->mapplayer->playerType == kPlayerTypeComputer);
+}
+/* 1.29.2 ForceEnumPlayers (0x490840 -> 0x5019d0) walks players 0-23, never the neutrals, and skips a player whose slot
+ * state (the player's +0x2d0, which GetPlayerSlotState at 0x494980 returns) is EMPTY; a player who left stays in.
+ * GetPlayersAll() is that force. It took all sixteen players before, so Footmen Frenzy 5.4 gave the empty slots and
+ * the neutrals spawning barracks, and 9.0's leave check killed Neutral Passive's taverns every five seconds. The walk
+ * ends at the map's own players: a classic map's are 0-11, and its engine players 12-23 are no slot of it. */
+static bool G_ForcePlayerExists(gameClient_t const *client) {
+    return client->ps.number < MapInfo_NeutralSlot(level.mapinfo) && G_PlayerSlotState(client);
+}
 /* Force filters bind each candidate as GetFilterPlayer(); limits count accepted
  * players, matching group enumeration rather than limiting candidates tested. */
 uint32_t ForceEnumPlayers(jass_t *j) {
@@ -448,7 +466,8 @@ uint32_t ForceEnumPlayers(jass_t *j) {
     jassFunc_t const *filter = jass_checkhandle(j, 2, "boolexpr");
     if (!whichForce) return 0;
     FOR_LOOP(i, game.max_clients)
-        if (jass_evaluateplayerexpr(j, filter, &game.clients[i].ps)) *whichForce |= 1 << game.clients[i].ps.number;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, &game.clients[i].ps))
+            *whichForce |= 1u << game.clients[i].ps.number;
     return 0;
 }
 uint32_t ForceEnumPlayersCounted(jass_t *j) {
@@ -458,7 +477,8 @@ uint32_t ForceEnumPlayersCounted(jass_t *j) {
     if (!whichForce || countLimit <= 0) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (jass_evaluateplayerexpr(j, filter, player)) *whichForce |= 1 << player->number, countLimit--;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number, countLimit--;
         if (!countLimit) break;
     }
     return 0;
@@ -470,8 +490,9 @@ uint32_t ForceEnumAllies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -482,8 +503,9 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (!G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && !G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -673,10 +695,11 @@ uint32_t GetResearchingUnit(jass_t *j) {
 uint32_t GetResearched(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
 }
+/* Train start and finish carry the trainee as the event source; a cancel has freed its trainee and carries the
+ * rawcode as the event value (s_train.c). The triggering unit is the producer, never the trained type. */
 uint32_t GetTrainedUnitType(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
-    edict_t *trained = context->source ? context->source : context->unit;
-    return jass_pushinteger(j, trained ? (int32_t)trained->class_id : 0);
+    return jass_pushinteger(j, context->source ? (int32_t)context->source->class_id : context->eventValue);
 }
 uint32_t GetTrainedUnit(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
@@ -784,7 +807,9 @@ uint32_t GetSpellTargetLoc(jass_t *j) {
     return 1;
 }
 uint32_t GetEventPlayerState(jass_t *j) {
-    return jass_pushnullhandle(j, "playerstate");
+    jassContext_t const *ctx = jass_getcontext(j);
+    return ctx->eventType == EVENT_PLAYER_STATE_LIMIT ? JassPushPlayerStateHandle(j, ctx->eventValue)
+                                                      : jass_pushnullhandle(j, "playerstate");
 }
 uint32_t GetEventPlayerChatString(jass_t *j) {
     return jass_pushstring(j, g_chat_text);
@@ -796,10 +821,59 @@ uint32_t GetEventUnitState(jass_t *j) {
     return jass_pushnullhandle(j, "unitstate");
 }
 uint32_t GetEventDamage(jass_t *j) {
-    return jass_pushnumber(j, (float)jass_getcontext(j)->eventValue);
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushnumber(j, ev ? ev->damage : (float)jass_getcontext(j)->eventValue);
 }
 uint32_t GetEventDamageSource(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushlighthandle(j, ev ? ev->source : jass_getcontext(j)->source, "unit");
+}
+uint32_t BlzSetEventDamage(jass_t *j) {
+    float const amount = jass_checknumber(j, 1);
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (ev) ev->damage = amount;
+    return 0;
+}
+uint32_t BlzGetEventIsAttack(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushboolean(j, ev ? ev->is_attack : jass_getcontext(j)->eventIsAttack != 0);
+}
+uint32_t BlzGetEventDamageTarget(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return jass_pushlighthandle(j, ev ? ev->target : jass_getcontext(j)->unit, "unit");
+}
+uint32_t BlzGetEventAttackType(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return JassPushEnumHandle(j, "attacktype", ev ? (int32_t)ev->attack_type : 0);
+}
+uint32_t BlzGetEventDamageType(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return JassPushEnumHandle(j, "damagetype", ev ? (int32_t)ev->damage_type : 0);
+}
+uint32_t BlzGetEventWeaponType(jass_t *j) {
+    jassDamageEvent_t const *ev = G_CurrentDamageEvent();
+    return JassPushEnumHandle(j, "weapontype", ev ? (int32_t)ev->weapon_type : 0);
+}
+uint32_t BlzSetEventAttackType(jass_t *j) {
+    uint32_t const *val = jass_checkhandle(j, 1, "attacktype");
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (!ev || !val) return jass_pushboolean(j, false);
+    ev->attack_type = *val;
+    return jass_pushboolean(j, true);
+}
+uint32_t BlzSetEventDamageType(jass_t *j) {
+    uint32_t const *val = jass_checkhandle(j, 1, "damagetype");
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (!ev || !val) return jass_pushboolean(j, false);
+    ev->damage_type = *val;
+    return jass_pushboolean(j, true);
+}
+uint32_t BlzSetEventWeaponType(jass_t *j) {
+    uint32_t const *val = jass_checkhandle(j, 1, "weapontype");
+    jassDamageEvent_t *ev = G_CurrentDamageEvent();
+    if (!ev || !val) return jass_pushboolean(j, false);
+    ev->weapon_type = *val;
+    return jass_pushboolean(j, true);
 }
 uint32_t GetObjectName(jass_t *j) {
     int32_t objectId = jass_checkinteger(j, 1);
@@ -925,22 +999,17 @@ uint32_t SetCampaignMenuRace(jass_t *j) {
     if (race && value >= 1 && value <= 4) level.campaign_menu_race = value;
     return 0;
 }
-static bool creep_camp_filter_state = true;
-
 static void set_minimap_ally_color_state(uint16_t value) {
     if (currentplayer) {
-        currentplayer->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = value;
+        G_SetMinimapAllyColor(PLAYER_CLIENT(currentplayer), value);
         return;
     }
-    FOR_LOOP(i, game.max_clients)
-        game.clients[i].ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = value;
+    FOR_LOOP(i, game.max_clients) G_SetMinimapAllyColor(&game.clients[i], value);
 }
 
 uint32_t GetAllyColorFilterState(jass_t *j) {
-    int32_t const state = currentplayer ? currentplayer->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR]
-                                     : game.max_clients ? game.clients[0].ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR]
-                                                        : WC3_MINIMAP_ALLY_COLOR_PLAYERS;
-    return jass_pushinteger(j, state);
+    API_EACH_PLAYER(GetAllyColorFilterState);
+    return jass_pushinteger(j, currentplayer->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR]);
 }
 uint32_t SetAllyColorFilterState(jass_t *j) {
     int32_t state = jass_checkinteger(j, 1);
@@ -948,8 +1017,17 @@ uint32_t SetAllyColorFilterState(jass_t *j) {
     set_minimap_ally_color_state((uint16_t)state);
     return 0;
 }
-uint32_t GetCreepCampFilterState(jass_t *j) { (void)j; return jass_pushboolean(j, creep_camp_filter_state); }
-uint32_t SetCreepCampFilterState(jass_t *j) { creep_camp_filter_state = jass_checkboolean(j, 1); return 0; }
+/* The minimap's creep-camp display, like the ally-colour filter, is each player's own: a currentplayer call sets
+ * that player's, any other call every player's. */
+uint32_t GetCreepCampFilterState(jass_t *j) {
+    API_EACH_PLAYER(GetCreepCampFilterState);
+    return jass_pushboolean(j, G_CreepCampMarkersShown(PLAYER_NUM(currentplayer)));
+}
+uint32_t SetCreepCampFilterState(jass_t *j) {
+    bool const shown = jass_checkboolean(j, 1);
+    G_SetCreepCampMarkersShown(currentplayer ? (int32_t)PLAYER_NUM(currentplayer) : -1, shown);
+    return 0;
+}
 uint32_t EnableMinimapFilterButtons(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
 uint32_t EnableDragSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
 uint32_t EnablePreSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
@@ -982,13 +1060,39 @@ uint32_t IsPointBlighted(jass_t *j) {
     vec2_t point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     return jass_pushboolean(j, G_IsPointBlighted(&point));
 }
-uint32_t IsTerrainPathable(jass_t *j) {
-    (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); (void)jass_checkhandle(j, 3, "pathingtype");
-    return jass_pushboolean(j, true);
+/* PATHING_TYPE_* (common.j) to the war3map.wpm bit that forbids it, or 0 when there is none. ANY, PEONHARVESTPATHING,
+ * BLIGHTPATHING and AMPHIBIOUSPATHING have no single bit; what retail reads for them has not been measured, so each is
+ * reported once and answers "pathable" without changing anything. */
+static uint8_t TerrainPathingBit(jass_t *j, int index) {
+    static uint8_t const bits[] = { [1] = WC3_PATH_UNWALKABLE, [2] = WC3_PATH_UNFLYABLE, [3] = WC3_PATH_UNBUILDABLE,
+                                    [6] = WC3_PATH_UNSWIMMABLE, [7] = 0 };
+    static uint32_t reported;
+    uint32_t const *type = jass_checkhandle(j, index, "pathingtype");
+    if (!type) return 0;
+    if (*type < sizeof(bits) && bits[*type]) return bits[*type];
+    if (*type < 32 && !(reported & (1u << *type))) {
+        reported |= 1u << *type;
+        fprintf(stderr, "WC3 terrain pathing: pathing type %u is not supported\n", (unsigned)*type);
+    }
+    return 0;
 }
+/* Retail answers true where the type may NOT pass: DotA 6.78c's walkability helper returns the negation. The answer
+ * reads the map's terrain pathing (war3map.wpm, its doodads, and the script's own edits), not units, buildings or
+ * destructables. Nothing stands off the map. */
+uint32_t IsTerrainPathable(jass_t *j) {
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    uint8_t const bit = TerrainPathingBit(j, 3);
+    uint8_t flags;
+    if (!CM_GetTerrainPathingFlagsAt(&at, &flags)) return jass_pushboolean(j, true);
+    return jass_pushboolean(j, flags & bit);
+}
+/* false blocks the type in the 32-unit pathing cell at (x, y) and true opens it; Castle Fight walls its lanes so. */
 uint32_t SetTerrainPathable(jass_t *j) {
-    (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); (void)jass_checkhandle(j, 3, "pathingtype");
-    (void)jass_checkboolean(j, 4);
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    uint8_t const bit = TerrainPathingBit(j, 3);
+    bool const open = jass_checkboolean(j, 4);
+    if (bit && !G_SetTerrainPathable(&at, bit, !open))
+        fprintf(stderr, "WC3 SetTerrainPathable: (%.0f, %.0f) is off the map\n", at.x, at.y);
     return 0;
 }
 static uint32_t TerrainDeformEmit(jass_t *j, terrainDeform_t *deformation) {
@@ -1053,6 +1157,10 @@ uint32_t ForceCampaignSelectScreen(jass_t *j) {
 uint32_t SyncSelections(jass_t *j) {
     return 0;
 }
+/* TriggerSyncStart / TriggerSyncReady wait until every player's game reached the same point, before game-cache data
+ * is synced. One authoritative script has nothing to wait for. */
+uint32_t TriggerSyncStart(jass_t *j) { (void)j; return 0; }
+uint32_t TriggerSyncReady(jass_t *j) { (void)j; return 0; }
 uint32_t SetFloatGameState(jass_t *j) {
     uint32_t *whichFloatGameState = jass_checkhandle(j, 1, "fgamestate");
     float value = jass_checknumber(j, 2);
@@ -1495,12 +1603,16 @@ uint32_t RemoveUnitFromAllStock(jass_t *j) {
     return 0;
 }
 
-static bool JassRandomItemEligible(ItemData_t const *row, int32_t level, uint32_t type) {
-    if (!row->pickRandom || row->level != level) return false;
+/* `old` is ChooseRandomItem, the Reign of Chaos native: any class, matched on oldLevel ("Level (Unclassified)"), the
+ * levels 0 to 10 The Frozen Throne kept when it reclassified Level to 0 to 8; ChooseRandomItemEx matches Level and
+ * class. Fix: ChooseRandomItem matched Level like the Ex native, so level 1 also drew the Level 1 permanents (clsd,
+ * rag1, rin1, rst1) beside the four oldLevel 1 tomes, and levels 9 and 10 drew nothing. */
+static bool JassRandomItemEligible(ItemData_t const *row, int32_t level, uint32_t type, bool old) {
+    if (!row->pickRandom || (old ? row->oldLevel : row->level) != level) return false;
     return type == 8 || G_ItemTypeFromClass(row->itemClass) == type;
 }
 
-static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested_type) {
+static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested_type, bool old) {
     uint32_t item_count, count = 0;
     ItemData_t const *items = G_ItemDataRows(&item_count);
     uint32_t selected_index;
@@ -1515,7 +1627,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
      * values so SetRandomSeed() remains predictable.
      */
     FOR_LOOP(i, item_count)
-        if (JassRandomItemEligible(items + i, requested_level, requested_type)) count++;
+        if (JassRandomItemEligible(items + i, requested_level, requested_type, old)) count++;
 
     if (!count) return 0;
 
@@ -1525,7 +1637,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
      * Second pass returns the selected candidate.
      */
     FOR_LOOP(i, item_count) {
-        if (!JassRandomItemEligible(items + i, requested_level, requested_type)) continue;
+        if (!JassRandomItemEligible(items + i, requested_level, requested_type, old)) continue;
         if (selected_index--) continue;
         return items[i].id;
     }
@@ -1536,7 +1648,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
 
 uint32_t ChooseRandomItem(jass_t *j) {
     int32_t level = jass_checkinteger(j, 1);
-    uint32_t item_id = JassChooseRandomItem(level, 8);
+    uint32_t item_id = JassChooseRandomItem(level, 8, true);
 
     return jass_pushinteger(j, (int32_t)item_id);
 }
@@ -1545,7 +1657,7 @@ uint32_t ChooseRandomItemEx(jass_t *j) {
     uint32_t *whichType = jass_checkhandle(j, 1, "itemtype");
     int32_t level = jass_checkinteger(j, 2);
     uint32_t type = whichType ? *whichType : 8;
-    uint32_t item_id = JassChooseRandomItem(level, type);
+    uint32_t item_id = JassChooseRandomItem(level, type, false);
 
     return jass_pushinteger(j, (int32_t)item_id);
 }
@@ -1645,20 +1757,18 @@ uint32_t SetSkyModel(jass_t *j) {
     return 0;
 }
 uint32_t EnableUserControl(jass_t *j) {
-    bool b = jass_checkboolean(j, 1);
+    API_EACH_PLAYER(EnableUserControl);
     /* Fast-forwarding must preserve the script's input lock; early edge scrolling overwrote its final camera snap. */
-    if (currentplayer) {
-        PLAYER_CLIENT(currentplayer)->no_control = !b;
-    }
+    PLAYER_CLIENT(currentplayer)->no_control = !jass_checkboolean(j, 1);
     return 0;
 }
 uint32_t EnableUserUI(jass_t *j) {
-    bool enabled = jass_checkboolean(j, 1);
+    API_EACH_PLAYER(EnableUserUI);
     /* Warcraft keeps this separate from EnableUserControl: it suppresses UI
      * affordances such as hover/tooltips, but does not make world selection or
      * gameplay orders inert.  Keep the state for the client presentation path;
      * command authorization must not key off it. */
-    if (currentplayer) PLAYER_CLIENT(currentplayer)->no_ui = !enabled;
+    PLAYER_CLIENT(currentplayer)->no_ui = !jass_checkboolean(j, 1);
     return 0;
 }
 uint32_t SuspendTimeOfDay(jass_t *j) {
@@ -1680,12 +1790,9 @@ uint32_t GetTimeOfDayScale(jass_t *j) {
     return jass_pushnumber(j, 0);
 }
 uint32_t ShowInterface(jass_t *j) {
-    bool flag = jass_checkboolean(j, 1);
-    float fadeDuration = jass_checknumber(j, 2);
-    player_t *player = currentplayer;
+    API_EACH_PLAYER(ShowInterface);
     /* Fast-forwarding compresses time, but the script still owns the cinematic-to-game UI transition. */
-    if (player)
-        UI_ShowInterface(PLAYER_ENT(player), flag, fadeDuration);
+    UI_ShowInterface(PLAYER_ENT(currentplayer), jass_checkboolean(j, 1), jass_checknumber(j, 2));
     return 0;
 }
 uint32_t PauseGame(jass_t *j) {
@@ -1868,10 +1975,12 @@ uint32_t TimerDialogDisplay(jass_t *j) {
     return 0;
 }
 uint32_t IsTimerDialogDisplayed(jass_t *j) {
+    API_EACH_PLAYER(IsTimerDialogDisplayed);
     timerdialog_t *dialog = jass_checkhandle(j, 1, "timerdialog");
     return jass_pushboolean(j, G_IsTimerDialogVisible(dialog, currentplayer));
 }
 uint32_t SetCinematicScene(jass_t *j) {
+    API_EACH_PLAYER(SetCinematicScene);
     int32_t portraitUnitId = jass_checkinteger(j, 1);
     uint32_t *color = jass_checkhandle(j, 2, "playercolor");
     cstring_t speakerTitle = jass_checkstring(j, 3);
@@ -1889,72 +1998,67 @@ uint32_t SetCinematicScene(jass_t *j) {
                 "WC3_TUTORIAL_TEXT t=%02u:%02u:%02u.%03u native=SetCinematicScene trigger=%ld caller=\"%s\" player=%d portrait=%.4s scene=%.3f voice=%.3f speaker_raw=\"%s\" speaker=\"%s\" text_raw=\"%s\" text=\"%s\"\n",
                 (unsigned)(now / 3600000u), (unsigned)((now / 60000u) % 60u),
                 (unsigned)((now / 1000u) % 60u), (unsigned)(now % 1000u),
-                (long)trigger_ordinal, caller ? caller : "(native/root)",
-                currentplayer ? (int)PLAYER_NUM(currentplayer) : -1,
+                (long)trigger_ordinal, caller ? caller : "(native/root)", (int)PLAYER_NUM(currentplayer),
                 portraitUnitId ? (cstring_t)&portraitUnitId : "----", sceneDuration, voiceoverDuration,
                 speakerTitle ? speakerTitle : "", resolved_speaker ? resolved_speaker : "",
                 text ? text : "", resolved_text ? resolved_text : "");
     }
     if (G_SkipCutscene()) return 0;
-    if (currentplayer) {
-        gameClient_t *gc = PLAYER_CLIENT(currentplayer);
-        uint32_t now = G_Time();
-        G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, G_LevelString(speakerTitle));
-        G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, G_LevelString(text));
-        /* Only gameplay transmissions are tutorial prompts; cutscene dialogue
-         * belongs to the cinematic presentation and must not enter F12 history. */
-        if (gc && gc->ps.client_ui_state == CLIENT_UI_GAME)
-            UI_RecordTransmissionMessage(PLAYER_ENT(currentplayer));
-        currentplayer->cinematic_portrait = 0;
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-        /* The renderer currently owns 16 replaceable team-color textures.
-         * Keep unsupported extended player colors deterministic instead of
-         * allowing the renderer's bit mask to wrap them onto another color. */
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] =
-            color && *color < MAX_PLAYERS ? *color : 0;
-        if (portraitUnitId) {
-            cstring_t model = G_UnitUI((uint32_t)portraitUnitId)->modelFile;
-            if (model && *model) {
-                PATHSTR mf;
-                G_NormalizeModelFilename(model, mf, sizeof(mf));
-                int const model_index = G_RegisterModel(mf);
-                if (model_index > 0 && model_index < MAX_MODELS) {
-                    currentplayer->cinematic_portrait = 1;
-                    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = (uint16_t)model_index;
-                }
+    gameClient_t *gc = PLAYER_CLIENT(currentplayer);
+    uint32_t now = G_Time();
+    G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, G_LevelString(speakerTitle));
+    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, G_LevelString(text));
+    /* Only gameplay transmissions are tutorial prompts; cutscene dialogue
+     * belongs to the cinematic presentation and must not enter F12 history. */
+    if (gc && gc->ps.client_ui_state == CLIENT_UI_GAME)
+        UI_RecordTransmissionMessage(PLAYER_ENT(currentplayer));
+    currentplayer->cinematic_portrait = 0;
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
+    /* The renderer currently owns 16 replaceable team-color textures.
+     * Keep unsupported extended player colors deterministic instead of
+     * allowing the renderer's bit mask to wrap them onto another color. */
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] =
+        color && *color < MAX_PLAYERS ? *color : 0;
+    if (portraitUnitId) {
+        cstring_t model = G_UnitUI((uint32_t)portraitUnitId)->modelFile;
+        if (model && *model) {
+            PATHSTR mf;
+            W3_ModelFile(model, mf, sizeof(mf));
+            int const model_index = G_RegisterModel(mf);
+            if (model_index > 0 && model_index < MAX_MODELS) {
+                currentplayer->cinematic_portrait = 1;
+                currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = (uint16_t)model_index;
             }
         }
-        if (gc) {
-            gc->cinematic_end_time = sceneDuration > 0 ? now + (uint32_t)(sceneDuration * 1000.0f) : 0;
-            gc->cinematic_voice_end_time = voiceoverDuration > 0 ? now + (uint32_t)(voiceoverDuration * 1000.0f) : 0;
-        }
-        UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     }
+    if (gc) {
+        gc->cinematic_end_time = sceneDuration > 0 ? now + (uint32_t)(sceneDuration * 1000.0f) : 0;
+        gc->cinematic_voice_end_time = voiceoverDuration > 0 ? now + (uint32_t)(voiceoverDuration * 1000.0f) : 0;
+    }
+    UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     return 0;
 }
 uint32_t EndCinematicScene(jass_t *j) {
+    API_EACH_PLAYER(EndCinematicScene);
     if (TutorialTextDebugEnabledMisc()) {
         int32_t trigger_ordinal;
         cstring_t caller;
         TutorialTextDebugContextMisc(j, &trigger_ordinal, &caller);
         fprintf(stderr,
                 "WC3_TUTORIAL_TEXT native=EndCinematicScene trigger=%ld caller=\"%s\" player=%d\n",
-                (long)trigger_ordinal, caller ? caller : "(native/root)",
-                currentplayer ? (int)PLAYER_NUM(currentplayer) : -1);
+                (long)trigger_ordinal, caller ? caller : "(native/root)", (int)PLAYER_NUM(currentplayer));
     }
-    if (currentplayer) {
-        gameClient_t *gc = PLAYER_CLIENT(currentplayer);
-        G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, "");
-        G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, "");
-        currentplayer->cinematic_portrait = 0;
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
-        if (gc) {
-            gc->cinematic_end_time = 0;
-            gc->cinematic_voice_end_time = 0;
-        }
-        UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
+    gameClient_t *gc = PLAYER_CLIENT(currentplayer);
+    G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, "");
+    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, "");
+    currentplayer->cinematic_portrait = 0;
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
+    if (gc) {
+        gc->cinematic_end_time = 0;
+        gc->cinematic_voice_end_time = 0;
     }
+    UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     return 0;
 }
 uint32_t ForceCinematicSubtitles(jass_t *j) {
@@ -2098,6 +2202,61 @@ uint32_t BlzGetAbilityTooltip(jass_t *j) {
     cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_TIP), (uint32_t)MAX(0, level) + 1);
     return jass_pushstring(j, tip ? tip : "");
 }
+/* Retail 1.31+ BlzGetAbilityIcon returns Art for abilities as well as unit, item, and upgrade rawcodes. */
+uint32_t BlzGetAbilityIcon(jass_t *j) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    cstring_t art = code ? G_StringForLevel(FindConfigValue(GetClassName(code), "Art"), 1) : NULL;
+    if ((!art || !*art) && code) {
+        UnitProfile_t const *profile = G_UnitProfile(code);
+        if (profile && profile->art && *profile->art) art = G_StringForLevel(profile->art, 1);
+    }
+    return jass_pushstring(j, art ? art : "");
+}
+/* TODO: per-unit command-card ability hiding (Reforged's BlzUnitHideAbility) has no state yet; matches BlzUnitDisableAbility. */
+uint32_t BlzUnitHideAbility(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzUnitHideAbility is not implemented; ignoring\n"); }
+    return 0;
+}
+uint32_t BlzSetAbilityExtendedTooltip(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetAbilityExtendedTooltip is not implemented; ignoring\n"); }
+    return 0;
+}
+uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    int32_t const level = jass_checkinteger(j, 2);
+    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_UBERTIP), (uint32_t)MAX(0, level) + 1);
+    return jass_pushstring(j, tip ? tip : "");
+}
+static void JassAbilityButtonPos(uint32_t code, int *x, int *y) {
+    cstring_t const pos = FindConfigValue(GetClassName(code), STR_BUTTONPOS);
+    *x = 0, *y = 0;
+    if (pos) sscanf(pos, "%d,%d", x, y);
+}
+uint32_t BlzGetAbilityPosX(jass_t *j) {
+    int x, y;
+    JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
+    return jass_pushinteger(j, x);
+}
+uint32_t BlzGetAbilityPosY(jass_t *j) {
+    int x, y;
+    JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
+    return jass_pushinteger(j, y);
+}
+uint32_t BlzSetItemExtendedTooltip(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetItemExtendedTooltip is not implemented; ignoring\n"); }
+    return 0;
+}
+uint32_t BlzGetItemExtendedTooltip(jass_t *j) {
+    edict_t *item = jass_checkhandle(j, 1, "item");
+    cstring_t const tip = item && G_IsItem(item) ? FindConfigValue(GetClassName(item->class_id), STR_UBERTIP) : NULL;
+    return jass_pushstring(j, tip ? tip : "");
+}
 uint32_t GetTerrainCliffLevel(jass_t *j) {
     return jass_pushinteger(j, CM_GetCliffLevelAtPoint(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
@@ -2116,11 +2275,10 @@ uint32_t GetPlayerNeutralPassive(jass_t *j) {
 uint32_t GetPlayerNeutralAggressive(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE));
 }
-/* TODO: a 12-slot map still gets game.max_clients (24) here, so Blizzard.j's player loops reach Player(16-23),
- * which G_GetPlayerByNumber answers with Neutral Passive. Retail gives such maps 12. */
+/* A map's own player count: 24 for a 1.29+ map, 12 for a classic one, whose Blizzard.j loops then stop at its last
+ * player instead of reaching slots 12-23 it does not have. */
 uint32_t GetBJMaxPlayers(jass_t *j) {
-    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS
-                                                                                            : game.max_clients);
+    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo));
 }
 uint32_t GetBJPlayerNeutralVictim(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM));
@@ -2329,21 +2487,38 @@ uint32_t ShowUbersplat(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, 
 uint32_t SetUbersplatRender(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->render = jass_checkboolean(j, 2); return 0; }
 uint32_t SetUbersplatRenderAlways(jass_t *j) { jassUbersplat_t *u = jass_checkhandle(j, 1, "ubersplat"); if (u) u->render_always = jass_checkboolean(j, 2); return 0; }
 
+/* The edition being played as common.j's version payload (VERSION_REIGN_OF_CHAOS = 0, VERSION_FROZEN_THRONE = 1):
+ * fs_expansion, which -roc, -tft and the launcher set and the map's data set already follows. The three natives
+ * answered 0 whatever was played, so The Frozen Throne's melee AI never picked a fourth hero (common.ai) and
+ * Blizzard.j's `VersionGet() == VERSION_REIGN_OF_CHAOS` could not tell the editions apart. */
+static uint32_t G_JassVersion(void) { return atoi(gi.CvarString("fs_expansion", "0")) != 0; }
 uint32_t VersionGet(jass_t *j) {
     API_ALLOC(uint32_t, version);
-    *version = 0;
+    *version = G_JassVersion();
     return 1;
 }
-/* Version enums are typed handles from ConvertVersion, not integer arguments. */
+/* Version enums are typed handles from ConvertVersion, not integer arguments. A version at or below the one being
+ * played is compatible. No retail script calls VersionSupported; with War3x's archives hidden in Reign of Chaos the
+ * versions this run can play are the same set, so it answers alike. */
 uint32_t VersionCompatible(jass_t *j) {
     uint32_t *version = jass_checkhandle(j, 1, "version");
-    return jass_pushboolean(j, version && *version == 0);
+    return jass_pushboolean(j, version && *version <= G_JassVersion());
 }
-uint32_t VersionSupported(jass_t *j) {
-    uint32_t *version = jass_checkhandle(j, 1, "version");
-    return jass_pushboolean(j, version && *version == 0);
-}
+uint32_t VersionSupported(jass_t *j) { return VersionCompatible(j); }
 uint32_t ReloadGameCachesFromDisk(jass_t *j) {
     (void)j;
+    return jass_pushboolean(j, true);
+}
+/* BlzChangeMinimapTerrainTex: swap the gameplay minimap background image
+ * (e.g. maps that hold lobby artwork in war3mapMap.blp and switch to the real
+ * terrain minimap at game start). Marks connected consoles dirty so FT_MINIMAP
+ * resends with the new image configstring index. */
+uint32_t BlzChangeMinimapTerrainTex(jass_t *j) {
+    cstring_t path = jass_checkstring(j, 1);
+    uint32_t const img = path && *path ? GI_ImageIndex(&gi, path) : 0;
+    if (!path || !*path || !img) return jass_pushboolean(j, false);
+    level.minimap_terrain_image = img;
+    FOR_LOOP(i, game.max_clients)
+        if (game.clients[i].connected) game.clients[i].resourcebar.gold = -1;
     return jass_pushboolean(j, true);
 }

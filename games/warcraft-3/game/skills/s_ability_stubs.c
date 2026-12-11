@@ -170,11 +170,13 @@ BZ_ABILITY_PROC(CAbilityItemImmolation) {
 BZ_ABILITY_PROC(CAbilityImmolation) {
     heroabilitystatus_t *status;
     uint32_t code;
+    if (msg == A_NATURAL_MANA_REGEN_BLOCKED)
+        return ent && unit_findstatus(ent, ID_IMMOLATION_STATUS) != NULL;
     if (msg == A_TOGGLE_ON)
         return ent && unit_findstatus(ent, ID_IMMOLATION_STATUS) != NULL;
     if (msg == A_UPDATE) {
         if (immolation_update_passive(ent)) return true;
-        if (!ent || !ent->unit_state) return true;
+        if (!ent || !ent->unit_state || !S_AuraUnitActive(ent)) return true;
         status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
         if (!status || !status->level || !status->data) return true;
         if (!status->next_tick) status->next_tick = G_Time() + (IMMOLATION_TICK_MS + IMMOLATION_MANA_RATE - 1) / IMMOLATION_MANA_RATE;
@@ -191,6 +193,7 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
             if (damage > 0.0f && area > 0.0f && (status->duration_ms + 1) % IMMOLATION_MANA_RATE == 0) {
                 FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                               S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                              !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
                     S_SpellDamage(target, ent, (int)damage);
                 }
@@ -280,14 +283,15 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     uint32_t damage = (uint32_t)S_SpellData(spell->code, level, 1);
-    float duration = S_SpellDuration(spell->code, level, false);
 
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 
 #define WAR_STOMP_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsAliveTarget(t) && \
                            S_SpellIsEnemy(caster, t) && G_UnitTargetType(t) == TARG_GROUND && \
+                           !G_UnitIsStructure(t) && !G_UnitIsMechanical(t) && \
                            Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= radius)
     FILTER_EDICTS(target, WAR_STOMP_HITS(target)) {
+        float const duration = S_SpellResistantDuration(spell->code, level, target);
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && duration > 0.0f)
             S_SpellApplyStun(target, duration);
     }
@@ -300,7 +304,14 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
 /* Name=Mana Burn
  * Ubertip="Sends a bolt of negative energy that burns a target enemy unit's mana and deals damage proportional to the amount of mana burned."
  */
-BZ_SIMPLE_SPELL_PROC(AbilityManaBurn) {
+/* 1.29.2 refuses the order on a unit that has no mana pool (Units\CommandStrings.txt: Targetmanauser, "Must
+ * target a unit with mana."). The order used to be accepted and the mana spent on nothing. */
+static bool mana_burn_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    (void)caster; (void)spell;
+    return st.entity && st.entity->mana.max_value > 0.0f;
+}
+
+static void mana_burn_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     uint32_t level = S_SpellLevel(caster, spell->code);
     float amount = MIN(target->mana.value, S_SpellData(spell->code, level, 1));
@@ -311,8 +322,15 @@ BZ_SIMPLE_SPELL_PROC(AbilityManaBurn) {
     });
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     target->mana.value -= amount;
-    if (amount > 0.0f) S_SpellDamage(target, caster, (int)amount);
+    if (amount > 0.0f) {
+        char buf[24];
+        snprintf(buf, sizeof(buf), "-%d", (int)amount);
+        G_CombatFloatingText(target, "ManaBurn", buf);
+        S_SpellDamage(target, caster, (int)amount);
+    }
 }
+
+BZ_VALIDATED_SPELL_PROC(AbilityManaBurn, mana_burn_validate, mana_burn_execute)
 
 /* Name=Dark Ritual
  * Ubertip="Sacrifices a friendly non-Hero unit, converting a percentage of its hit points into mana for the caster."
@@ -324,16 +342,26 @@ static void dark_ritual_cast_done(edict_t *caster) {
 
 static umove_t dark_ritual_cast_move = { "spell", ai_idle, dark_ritual_cast_done, CAbilityDarkRitual };
 
+static bool dark_ritual_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    (void)spell;
+    return caster && st.entity && st.entity != caster && S_SpellIsAliveTarget(st.entity) &&
+           S_SpellIsFriend(caster, st.entity) && !G_UnitIsHero(st.entity) &&
+           !G_UnitIsStructure(st.entity) && caster->mana.value < caster->mana.max_value;
+}
+
 static void AbilityDarkRitual_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     uint32_t level = S_SpellLevel(caster, spell->code);
-    float mana = target->health.max_value * S_SpellData(spell->code, level, 1);
+    /* Retail Dark Ritual converts a percentage of the sacrificed unit's current HP. */
+    float mana = target->health.value * S_SpellData(spell->code, level, 1);
 
     unit_setmove(caster, &dark_ritual_cast_move);
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     caster->mana.value = MIN(caster->mana.max_value, caster->mana.value + mana);
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
-    T_Damage(target, caster, (uint32_t)MAX(1.0f, target->health.value));
+    target->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
+    if (target->die) target->die(target, caster);
+    else unit_die(target, caster);
 }
 
 BZ_ABILITY_PROC(CAbilityDarkRitual) {
@@ -345,6 +373,9 @@ BZ_ABILITY_PROC(CAbilityDarkRitual) {
             G_ShowCommandErrorKey(clent, "Manamaxed", NULL);
             return true;
         }
+    } else if (msg == A_VALIDATE) {
+        spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+        return dark_ritual_validate(ent, target, spell);
     } else if (msg == A_EXECUTE) {
         spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
         AbilityDarkRitual_Execute(ent, target, spell);
@@ -359,6 +390,29 @@ BZ_ABILITY_PROC(CAbilityDarkRitual) {
  * Unubertip="Right-click to deactivate auto-casting."
  */
 static void AbilityFrostArmor_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
+
+/* The buff a Frost Armor row applies: the first BuffID (the creep rows author `BUfa,Bfro`). */
+static cstring_t frost_armor_buff(uint32_t code, uint32_t level) {
+    cstring_t buff = S_SpellBuffId(code, level);
+#if BZ_COMPAT_WORKAROUNDS
+    /* RoC AbilityData omits BuffID; the stock Frost Armor status is BUfa. */
+    if ((!buff || strlen(buff) < 4) && (G_AbilityCode(code) == MAKEFOURCC('A','U','f','a') ||
+                  G_AbilityCode(code) == MAKEFOURCC('A','U','f','u') ||
+                  G_AbilityCode(code) == MAKEFOURCC('A','C','f','u')))
+        buff = "BUfa";
+#endif
+    return buff;
+}
+
+/* Autocast's reason to cast (`auto=AUfu`: the Lich's autocast variant and the creeps carrying ACf2, ACfu): a
+ * friendly unit, the caster included as the list names `self`. The shared acquisition passes over one that has
+ * Frost Armor already (S_SpellTargetHasOwnBuff, the row's first BuffID token: BUfa, not the attackers' Bfro).
+ * BZ_COMPAT_GUESS: neither the row nor the tooltip prefers a hero or a unit under attack; the nearest goes first. */
+static bool frost_armor_sense(edict_t *caster, uint32_t code, edict_t *target) {
+    (void)code;
+    return S_SpellIsFriend(caster, target);
+}
+
 BZ_ABILITY_PROC(CAbilityFrostArmor) {
     if (msg == A_MELEE_ATTACKED) {
         heroabilitystatus_t const *status = call ? call->status.slot : NULL;
@@ -375,19 +429,16 @@ BZ_ABILITY_PROC(CAbilityFrostArmor) {
         AbilityFrostArmor_Execute(ent, target, call ? call->item : NULL);
         return true;
     }
-    return CAbilitySimpleSpell(ent, msg, call);
+    if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
+        return S_AutocastAcquireSensed(ent, call->item->code, frost_armor_sense);
+    /* The parent answers the autocast selection: this procedure refused it, so ACf2's AB_AUTOCAST row could not
+     * be switched on. AUfa and ACfa have no autocast row and stay manual. */
+    return CAbilityModalSpell(ent, msg, call);
 }
 static void AbilityFrostArmor_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     uint32_t level = S_SpellLevel(caster, spell->code);
-    cstring_t buff = S_SpellBuffId(spell->code, level);
-#if BZ_COMPAT_WORKAROUNDS
-    /* RoC AbilityData omits BuffID; the stock Frost Armor status is BUfa. */
-    if ((!buff || strlen(buff) < 4) && (G_AbilityCode(spell->code) == MAKEFOURCC('A','U','f','a') ||
-                  G_AbilityCode(spell->code) == MAKEFOURCC('A','U','f','u') ||
-                  G_AbilityCode(spell->code) == MAKEFOURCC('A','C','f','u')))
-        buff = "BUfa";
-#endif
+    cstring_t buff = frost_armor_buff(spell->code, level);
 
     if (!target || !buff || strlen(buff) < 4) {
         fprintf(stderr, "WC3: %.4s has no authored BuffID\n", (cstring_t)&spell->code);
@@ -400,6 +451,8 @@ static void AbilityFrostArmor_Execute(edict_t *caster, spellTarget_t st, ability
         if (status) unit_status_enabletargetart(target, status, "chest");
         /* Preserve the source as the status event owner, including map aliases. */
         if (status) status->data = spell->code;
+        /* A positive magical buff: it was unclassified, so an enemy's Abolish Magic left it on. */
+        if (status) status->buff_flags |= WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL;
         if (status) unit_status_setmodifier(status, 0, &(wc3_status_modifier_t){
             .type = WC3_STATUS_MOD_ARMOR_FLAT, .policy = WC3_STATUS_MOD_ADD,
             .value = S_SpellData(spell->code, level, 2) });

@@ -18,9 +18,18 @@ static uint8_t ui_window_text[MAX_MSGLEN];
 static uint32_t ui_window_text_size;
 bool ui_window_writing;
 
-bool UI_IsModernHud(void) {
-    return ui_current_client && ui_current_client->canvas == UI_CANVAS_FULL_WIDTH;
+bool UI_ClientModernHud(gameClient_t const *client) {
+    return client && client->ps.number < MAX_CLIENTS && hud.client_modern[client->ps.number];
 }
+
+bool UI_SetClientModernHud(gameClient_t const *client, bool modern) {
+    if (!client || client->ps.number >= MAX_CLIENTS) return false;
+    bool changed = hud.client_modern[client->ps.number] != modern;
+    hud.client_modern[client->ps.number] = modern;
+    return changed;
+}
+
+bool UI_IsModernHud(void) { return UI_ClientModernHud(ui_current_client); }
 
 uint32_t UI_WideRootNumber(void) { return ui_wide_root_number; }
 void UI_SetWideRootNumber(uint32_t number) { ui_wide_root_number = number; }
@@ -214,13 +223,13 @@ void UI_WriteCommandError(edict_t *ent, cstring_t text) {
         label.textalignx = FONT_JUSTIFYLEFT;
         label.textaligny = FONT_JUSTIFYTOP;
         UI_SetFrameRect(&frame, WC3_HUD_PORTRAIT_X + 0.001f,
-                        WC3_HUD_IDLE_WORKER_Y + 0.001f, 0.62f, 0.035f);
+                        WC3_HUD_COMMAND_ERROR_Y + 0.001f, 0.62f, 0.035f);
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
 
         frame.number = 0;
         frame.color = MAKE(color32_t, 255, 204, 0, 255);
         UI_SetFrameRect(&frame, WC3_HUD_PORTRAIT_X,
-                        WC3_HUD_IDLE_WORKER_Y, 0.62f, 0.035f);
+                        WC3_HUD_COMMAND_ERROR_Y, 0.62f, 0.035f);
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
     }
     UI_WriteEnd(ent);
@@ -323,9 +332,10 @@ cstring_t UI_FormatMessageText(cstring_t text) {
     return out;
 }
 
-/* Widescreen console tiles are written for wide clients only (docs/architecture/ui-canvas.md).  Registering
- * their keys while ConsoleUI.fdf is parsed would put the art in CS_IMAGES for every session, so these keys
- * get a deferred handle instead and reach game_test_media.ImageIndex the first time a wide client's console is written. */
+/* Widescreen console tiles are hidden at load and never written (docs/architecture/ui-canvas.md).  Registering
+ * their keys while ConsoleUI.fdf is parsed would put art nobody sees in CS_IMAGES, so these keys get a deferred
+ * handle instead, which only a write would resolve; the handle also names the frames UI_HideConsoleWideChrome
+ * hides. */
 static cstring_t const hud_wide_chrome_keys[] = { "ConsoleTexture05", "ConsoleTexture06", NULL };
 
 /* The stock Default skin maps EscMenuBackground and EscMenuButtonBackground to the same Human texture.
@@ -497,26 +507,23 @@ static uint32_t Theme_GameVersion(void) {
     return expansion && atoi(expansion) != 0 ? 1 : 0;
 }
 
-/* Resolve a local player's race skin first, then the shared Default section.
- * Warcraft skin data also carries versioned aliases (for example Music_V1),
- * so fall back to the mounted game edition when the unversioned key is absent. */
-static cstring_t Theme_SectionString(cstring_t category, cstring_t key, cstring_t def) {
+static cstring_t Theme_MapSkinString(cstring_t key) {
     cstring_t value;
     char versioned[128];
 
-    if (!key || strstr(key, "\\")) return def;
+    if (!game.config.map_skin.source || !key || strstr(key, "\\")) return NULL;
     snprintf(versioned, sizeof(versioned), "%s_V%u", key, (unsigned)Theme_GameVersion());
+    value = Stb_IniCacheFind(&game.config.map_skin, "CustomSkin", key);
+    if (!value) value = Stb_IniCacheFind(&game.config.map_skin, "CustomSkin", versioned);
+    return value;
+}
 
-    /* war3mapSkin.txt is a map-authored Game Interface override and therefore
-     * wins over the stock race skin, including edition-specific Music_V0/V1
-     * aliases. */
-    if (game.config.map_skin.source) {
-        value = Stb_IniCacheFind(&game.config.map_skin, "CustomSkin", key);
-        if (!value) value = Stb_IniCacheFind(&game.config.map_skin, "CustomSkin", versioned);
-        if (value) return value;
-    }
+static cstring_t Theme_StockSectionString(cstring_t category, cstring_t key, cstring_t def) {
+    cstring_t value;
+    char versioned[128];
 
-    if (!game.config.theme.source) return def;
+    if (!game.config.theme.source || !key || strstr(key, "\\")) return def;
+    snprintf(versioned, sizeof(versioned), "%s_V%u", key, (unsigned)Theme_GameVersion());
     value = Stb_IniCacheFind(&game.config.theme, category, key);
     if (value) return value;
 
@@ -532,6 +539,44 @@ static cstring_t Theme_SectionString(cstring_t category, cstring_t key, cstring_
     }
     value = Stb_IniCacheFind(&game.config.theme, "Default", versioned);
     return value ? value : def;
+}
+
+/* Resolve a local player's race skin first, then the shared Default section.
+ * Warcraft skin data also carries versioned aliases (for example Music_V1),
+ * so fall back to the mounted game edition when the unversioned key is absent. */
+static cstring_t Theme_SectionString(cstring_t category, cstring_t key, cstring_t def) {
+    cstring_t value;
+
+    if (!key || strstr(key, "\\")) return def;
+    /* war3mapSkin.txt is a map-authored Game Interface override and therefore
+     * wins over the stock race skin, including edition-specific Music_V0/V1
+     * aliases. */
+    value = Theme_MapSkinString(key);
+    if (value) return value;
+    return Theme_StockSectionString(category, key, def);
+}
+
+/* Match renderer/r_texture.c's extension probing so a map's war3mapSkin.txt
+ * override pointing to a missing or Reforged-only HUD asset falls back to the
+ * stock race skin instead of rendering magenta missing-texture checkerboards. */
+static bool UI_TextureAssetExists(cstring_t resolved) {
+    static cstring_t const exact[] = { ".blp", ".dds", ".pcx" };
+    PATHSTR probe;
+    cstring_t ext;
+    int len;
+
+    if (!resolved || !*resolved) return false;
+    if (!gi.AccessAsset) return true;
+    if (Game_HasAsset(&gi, resolved)) return true;
+    ext = strrchr(resolved, '.');
+    FOR_LOOP(i, sizeof(exact) / sizeof(exact[0]))
+        if (ext && !strcasecmp(ext, exact[i])) return false;
+    len = ext && (!strcasecmp(ext, ".tga") || !strcasecmp(ext, ".tif"))
+        ? (int)(ext - resolved) : (int)strlen(resolved);
+    snprintf(probe, sizeof(probe), "%.*s.blp", len, resolved);
+    if (Game_HasAsset(&gi, probe)) return true;
+    snprintf(probe, sizeof(probe), "%.*s.dds", len, resolved);
+    return Game_HasAsset(&gi, probe);
 }
 
 cstring_t Theme_PlayerString(gameClient_t *client, cstring_t key, cstring_t def) {
@@ -558,9 +603,16 @@ cstring_t Theme_UnitString(cstring_t unit_race, cstring_t key, cstring_t def) {
 cstring_t UI_ThemeImagePath(cstring_t key) {
     static PATHSTR path;
     cstring_t value, sibling;
+    cstring_t category = Theme_PlayerRaceCategory(ui_current_client ? ui_current_client->ps.race : kPlayerRaceNone);
     char digit = 0, *end, *dot;
     if (!key || !*key || strchr(key, '\\') || strchr(key, '/')) return UI_ResolveTextureAlias(key ? key : "");
-    value = Theme_PlayerString(ui_current_client, key, NULL);
+    value = Theme_MapSkinString(key);
+    if (value) {
+        cstring_t resolved = UI_ResolveTextureAlias(value);
+        if (UI_TextureAssetExists(resolved)) return resolved;
+        fprintf(stderr, "WC3 HUD: war3mapSkin.txt %s=%s not found; falling back to stock skin\n", key, resolved);
+    }
+    value = Theme_StockSectionString(category, key, NULL);
     if (value) return UI_ResolveTextureAlias(value);
     if (!strcmp(key, "ConsoleTexture05")) digit = '5';
     else if (!strcmp(key, "ConsoleTexture06")) digit = '6';

@@ -80,6 +80,8 @@ Mouse sensitivity defaults to `cl_mouse_speed 0.18` degrees/pixel, click thresho
 6 pixels. Existing `zoom_speed`, `camera_min_distance`, and `camera_max_distance` still apply. Server-authored
 snapshot defaults determine initial angles/distance. To enable orbit drag in WC3, for example, bind an unused key
 or mouse button to `+look`; its pan, groups, and edge settings continue working at the same time.
+In the game world the pointer is confined to the game window, so the edge margin is reachable on any monitor layout;
+menus, the console and focus loss free it ([cursor confinement](cursor-confinement.md), `cl_confine_cursor`).
 
 ### Saved-setting compatibility
 

@@ -103,6 +103,22 @@ void R_UpdateVertexArrayObject(buffer_t const *buffer, uint32_t first, vertex_t 
     R_Call(glBufferSubData, GL_ARRAY_BUFFER, first * sizeof(vertex_t), count * sizeof(vertex_t), vertices);
 }
 
+/* Replace one range of a vertex buffer by a range of another length. The buffer is made again at its exact new size,
+ * its head and tail copied across on the GPU (glCopyBufferSubData: GL 3.1, GLES 3.0, WebGL 2) and the new range
+ * written between them; the old buffer is released and the new one returned. A whole-map batch whose slice changed
+ * size keeps one draw call without keeping its vertices in memory or allocating the world's worst case. */
+buffer_t *R_SpliceVertexArrayObject(buffer_t *buffer, vertexSplice_t const *splice) {
+    uint32_t const first = splice->first, count = splice->count, tail = splice->total - first - splice->removed;
+    buffer_t *fresh = R_MakeVertexArrayObject(NULL, 0);
+    R_Call(glBufferData, GL_ARRAY_BUFFER, (first + count + tail) * sizeof(vertex_t), NULL, GL_STATIC_DRAW);
+    R_Call(glBindBuffer, GL_COPY_READ_BUFFER, buffer->vbo);
+    if (first) R_Call(glCopyBufferSubData, GL_COPY_READ_BUFFER, GL_ARRAY_BUFFER, 0, 0, first * sizeof(vertex_t));
+    if (tail) R_Call(glCopyBufferSubData, GL_COPY_READ_BUFFER, GL_ARRAY_BUFFER, (first + splice->removed) * sizeof(vertex_t), (first + count) * sizeof(vertex_t), tail * sizeof(vertex_t));
+    if (count) R_Call(glBufferSubData, GL_ARRAY_BUFFER, first * sizeof(vertex_t), count * sizeof(vertex_t), splice->vertices);
+    R_ReleaseVertexArrayObject(buffer);
+    return fresh;
+}
+
 buffer_t *R_MakeIndexedVertexArrayObject(vertex_t const *vertices, uint32_t num_vertices, uint32_t const *indices, uint32_t num_indices) {
     buffer_t *buf = R_MakeVertexArrayObject(vertices, num_vertices);
 

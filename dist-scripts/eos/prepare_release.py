@@ -16,9 +16,10 @@ from zipfile import BadZipFile, ZipFile
 
 SDK_VERSION = "1.19.2.1-CL58105819"
 SDK_SHA256 = "56a3bd805df426606946d74ba662f25223ffe24159e7884a625225ba80b582fb"
-# SDK-only archive in the private release mirror, derived from the verified
-# official ZIP: C headers, three desktop runtimes and third-party notices.
-SDK_RELEASE_SHA256 = "7fdb37c88c9dbb0dc321306cd1475e94f542d623259f7099dc85ebd6f29bb342"
+# SDK-only archive in the private release mirror (saschb2b/open-work-work-eos-sdk), derived from the verified
+# official ZIP: C headers, three desktop runtimes and third-party notices
+# (docs/architecture/epic-online-services.md, "What the owner sets up").
+SDK_RELEASE_SHA256 = "758586059c3ff9694cc80f1c504a368b4c2c46aa60d4b297d672b29330bb7595"
 NOTICE = "ThirdPartyNotices/ThirdPartySoftwareNotice.txt"
 RUNTIMES = {
     "Linux": "libEOSSDK-Linux-Shipping.so",

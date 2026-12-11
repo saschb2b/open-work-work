@@ -238,19 +238,15 @@ static void UI_SetUpkeepTooltip(frameDef_t *frame, resourceTooltipText_t *storag
 }
 
 /* Retail 1.30+ ConsoleUI.fdf hangs ConsoleTexture05/06 tiles 0.256 outside the authored 4:3 root; classic
- * archives author none.  Collect them once so each console write can gate them on the recipient's class. */
-static void UI_CollectConsoleWideChrome(void) {
-    hud.console_wide_count = 0;
+ * archives author none.  They are hidden once at load and never sent: a window wider than 4:3 shows the world
+ * beside the console instead of wall art, so their deferred images are never registered
+ * (docs/architecture/ui-canvas.md). */
+static void UI_HideConsoleWideChrome(void) {
     FOR_LOOP(i, MAX_UI_CLASSES) {
         frameDef_t *it = frames + i;
-        if (!it->inuse || it->Parent != hud.console.ConsoleUI || it->Type != FT_TEXTURE) continue;
-        if (!UI_IsWideChromeKey(UI_ImageKey(it->Texture.Image))) continue;
-        if (hud.console_wide_count == HUD_CONSOLE_WIDE_MAX) {
-            fprintf(stderr, "WC3 HUD: more than %u widescreen console tiles; extra tile stays authored\n",
-                    (unsigned)HUD_CONSOLE_WIDE_MAX);
-            return;
-        }
-        hud.console_wide[hud.console_wide_count++] = it;
+        if (it->inuse && it->Parent == hud.console.ConsoleUI && it->Type == FT_TEXTURE &&
+            UI_IsWideChromeKey(UI_ImageKey(it->Texture.Image)))
+            UI_SetHidden(it, true);
     }
 }
 
@@ -261,8 +257,9 @@ void UI_LoadHudConsole(void) {
      * have parsed it first. Missing strings degrade to descriptive fallbacks. */
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
     if (!ConsoleUI_Load(&hud.console)) return;
+    UI_LoadMinimapButtons();
     UI_SetAllPoints(hud.console.ConsoleUI);
-    UI_CollectConsoleWideChrome();
+    UI_HideConsoleWideChrome();
     ResourceBar_Load(&hud.res);
     UI_SetParent(hud.res.ResourceBarFrame, hud.console.ConsoleUI);
     UI_SetPoint(hud.res.ResourceBarFrame, FRAMEPOINT_TOPRIGHT, hud.console.ConsoleUI, FRAMEPOINT_TOPRIGHT, 0.0f, 0.0f);
@@ -368,7 +365,7 @@ static modernConsoleTile_t const modern_console_backings[] = {
     { "Textures\\Black32.blp", 0.342f, 0.0215f,  0.000f, 0, 1, 0, 1, FPP_MIN, FPP_MIN, true  },
     { "Textures\\Black32.blp", 0.340f, 0.0215f,  0.000f, 0, 1, 0, 1, FPP_MAX, FPP_MIN, true  },
     { "Textures\\Black32.blp", 0.198f, 0.1560f,  0.004f, 0, 1, 0, 1, FPP_MIN, FPP_MAX, true  },
-    { "Textures\\Black32.blp", 0.395f, 0.1280f,  0.205f, 0, 1, 0, 1, FPP_MIN, FPP_MAX, false },
+    { "Textures\\Black32.blp", 0.305f, 0.1280f,  0.295f, 0, 1, 0, 1, FPP_MIN, FPP_MAX, false },
     { "Textures\\Black32.blp", 0.196f, 0.1470f, -0.004f, 0, 1, 0, 1, FPP_MAX, FPP_MAX, true  },
 };
 
@@ -432,6 +429,20 @@ static void UI_WriteModernConsole(gameClient_t *client) {
     if (hud.res.ResourceBarFrame) UI_WriteFrameWithChildren(hud.res.ResourceBarFrame, &wide_root);
     UI_WriteTimeOfDayIndicator(client, center_num);
     UI_WriteQuestIndicator(client);
+    UI_WriteMinimapButtons(client);
+}
+
+/* Dark well behind the portrait cutout in LAYER_PORTRAIT so the 3D portrait and
+ * HP/MP bars paint above it while an empty selection still masks the 3D world. */
+void UI_WriteModernPortraitBacking(gameClient_t const *client) {
+    uiFrame_t frame = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND,
+                        .color = MAKE(color32_t, 0, 0, 0, 235) };
+    if (!UI_ClientModernHud(client)) return;
+    frame.tex.index = GI_ImageIndex(&gi, "Textures\\Black32.blp");
+    frame.tex.coord[1] = 0xff;
+    frame.tex.coord[3] = 0xff;
+    UI_SetFrameRect(&frame, 0.207f, 0.472f, 0.090f, 0.128f);
+    UI_WriteProxyFrame(&frame, NULL, 0);
 }
 
 void UI_WriteMinimapFrame(void) {
@@ -440,6 +451,7 @@ void UI_WriteMinimapFrame(void) {
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_MINIMAP;
     frame.color = COLOR32_WHITE;
+    frame.tex.index = level.minimap_terrain_image;
     frame.tex.coord[1] = 0xff;
     frame.tex.coord[3] = 0xff;
     UI_SetFrameRect(&frame, 0.0070f, 0.4525f, 0.1395f, 0.1395f);
@@ -472,7 +484,15 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
             hud.upper.UpperButtonBarAlliesButton,
             hud.upper.UpperButtonBarChatButton,
         };
-        FOR_LOOP(i, 4) UI_SetOnClick(buttons[i], "%s", hud.upper_cmds[i]);
+        bool const single = G_IsSinglePlayer();
+        /* 1.29.2 greys Quests while the log is empty and Allies when no other human plays (an empty OnClick
+         * writes the FDF's DisabledText), and alone F12 opens the message log, so it reads KEY_LOG, not KEY_CHAT. */
+        bool const live[4] = { UI_QuestsAvailable(), true, !single, true };
+        FOR_LOOP(i, 4) UI_SetOnClick(buttons[i], "%s", live[i] ? hud.upper_cmds[i] : "");
+        FOR_LOOP(i, 2) {
+            buttonText_t *text = i ? &buttons[3]->Button.HighlightText : &buttons[3]->Button.NormalText;
+            strlcpy(text->text, single ? "KEY_LOG" : "KEY_CHAT", sizeof(text->text));
+        }
     }
 
     gold_rate = (int32_t)client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
@@ -500,15 +520,13 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     UI_SetUpkeepTooltip(hud.res.ResourceBarUpkeepText, &resource_tooltips[3],
                         upkeep_tier, gold_rate);
 
-    if (client->canvas == UI_CANVAS_FULL_WIDTH) {
+    if (UI_ClientModernHud(client)) {
         UI_WriteModernConsole(client);
     } else {
-        /* Class-gated chrome: a standard client never receives the extension tiles, so their configstrings are
-         * only ever registered by a wide client's write (docs/architecture/ui-canvas.md). */
-        FOR_LOOP(i, hud.console_wide_count) UI_SetHidden(hud.console_wide[i], client->canvas != UI_CANVAS_WIDE);
         UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
         UI_WriteTimeOfDayIndicator(client, UI_GetWrittenFrameNumber(hud.console.ConsoleUI));
         UI_WriteQuestIndicator(client);
+        UI_WriteMinimapButtons(client);
     }
     /* Resource-bar fields are present even with no unit selected, so the
      * console layer must carry its own standard tooltip presentation frame. */

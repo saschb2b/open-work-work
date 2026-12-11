@@ -1,0 +1,5 @@
+// u08x02.ai's attack_move: the attack captain's group attack-moves to a point given in whole world units.
+function main takes nothing returns nothing
+    call AttackMoveXY(512, 256)
+    call Sleep(1000.0)
+endfunction

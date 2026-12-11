@@ -32,9 +32,13 @@ TEST(wc3_bot, display_text_formats_only_authoritative_integer_templates) {
     T_STREQ(small, "1234567");
 }
 
+/* The fixture's UnitBalance has no classification column: a hall authors TownHall, which makes it an AI town. */
+static UnitBalance_t const bot_hall_balance = { .type = "TownHall" };
+
 static edict_t *make_bot_harvest_unit(uint32_t class_id, float x, float y, uint32_t player, UnitAbilities_t const *abilities) {
     edict_t *unit = alloc_test_unit(class_id, x, y);
     unit->s.player = player; unit->data.UnitAbilities = abilities;
+    if (abilities == &bot_hall_abilities || abilities == &bot_attack_hall_abilities) unit->data.UnitBalance = &bot_hall_balance;
     unit->health.value = unit->health.max_value = 1000; unit->stand = unit_stand;
     unit->unit_state->attack1.type = ATK_NORMAL;
     unit->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
@@ -249,13 +253,18 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
     uint32_t const hall_id = MAKEFOURCC('h','h','o','u');
     UnitProfile_t worker_profile = { .builds = "hhou" };
     UnitAbilities_t mine_abilities = { .abilList = "Agld" };
-    edict_t *main_hall, *mine, *worker, *foe;
+    edict_t *main_hall, *home, *mine, *worker, *foe;
     vec2_t requested;
     vec2_t position;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
     main_hall = make_bot_harvest_unit(hall_id, 0, 0, 2, &bot_hall_abilities);
+    /* The main hall's own mine is nearer to it than the expansion and is no expansion; it used to be the only mine.
+     * Neutral Passive, as a map's mines are, so it is no foe of the expansion. */
+    home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
+    home->resources = 1000;
+    T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
     mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
@@ -295,11 +304,14 @@ TEST(wc3_bot, expansion_native_sequence_runs_from_common_ai_context) {
     player_t *player = &game.clients[2].ps;
     UnitProfile_t worker_profile = { .builds = "hhou" };
     UnitAbilities_t mine_abilities = { .abilList = "Agld" };
-    edict_t *hall, *mine, *worker;
+    edict_t *hall, *home, *mine, *worker;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
     hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
+    home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
+    home->resources = 1000;
+    T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
     mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
@@ -670,15 +682,22 @@ TEST(wc3_bot, campaign_difficulty_drives_ai_settings_defenders_and_wave_quantiti
     level.setup.difficulty = old;
 }
 
+/* MeleeDifficulty() answers the AI's own player's lobby level on common.ai's MELEE_NEWBIE/NORMAL/INSANE = 1/2/3 scale,
+ * not the aidifficulty handle payload 0/1/2; Normal used to be the only answer. */
 TEST(wc3_bot, melee_difficulty_uses_common_ai_integer_scale) {
-    bot_t *ai;
+    FOR_LOOP(difficulty, WC3_AI_DIFFICULTY_COUNT) {
+        bot_t *ai;
 
-    T_ASSERT(G_BotStart(&game.clients[4].ps, "test_melee_difficulty.ai", BOT_MELEE));
-    G_BotRunFrame();
-    ai = level.bots + 4;
-    T_NOT_NULL(ai->vm);
-    T_EQ(ai->mode, BOT_MELEE);
-    T_EQ(ai->replacement_count, 2); /* MELEE_NORMAL, not AI_DIFFICULTY_NORMAL's handle payload 1. */
+        G_BotStop(4);
+        game.clients[4].jass.ai_difficulty = difficulty;
+        T_ASSERT(G_BotStart(&game.clients[4].ps, "test_melee_difficulty.ai", BOT_MELEE));
+        G_BotRunFrame();
+        ai = level.bots + 4;
+        T_NOT_NULL(ai->vm);
+        T_EQ(ai->mode, BOT_MELEE);
+        T_EQ(ai->replacement_count, (int32_t)difficulty + 1);
+    }
+    G_BotStop(4);
 }
 
 TEST(wc3_bot, melee_settings_cover_inverse_flags_and_clamp_replacements) {
@@ -1683,6 +1702,47 @@ TEST(wc3_bot, enemy_base_discovery_requires_start_waits_then_returns_nearest_hos
     T_ASSERT(!G_BotWaitGetEnemyBase(caller));
     T_ASSERT(G_BotGetEnemyBase(caller) == far);
     (void)home;
+}
+
+/* Footmen Frenzy's bases are a barracks the map marks "mechanical,townhall" with no Return Resources ability, and
+ * its World Editor AI scripts attack GetEnemyBase. Towns were gold drop-offs, so the search found nothing and the
+ * computer players never attacked; a Necropolis (Return Lumber only) was missed the same way. */
+TEST(wc3_bot, enemy_base_is_a_town_hall_without_resource_return) {
+    static UnitAbilities_t const lumber_only = { .abilList = "Arlm" };
+    static UnitBalance_t const barracks_hall = { .type = "mechanical,townhall" };
+    static UnitBalance_t const plain = { .type = "mechanical" };
+    player_t *caller = &game.clients[2].ps;
+    edict_t *home, *barracks, *tower, *necropolis;
+
+    reset_entities();
+    InitUnitData();
+    home = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 0, 0, 2, NULL);
+    barracks = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 4000, 0, 1, NULL);
+    tower = make_bot_harvest_unit(MAKEFOURCC('h','w','t','w'), 1000, 0, 1, NULL);
+    necropolis = make_bot_harvest_unit(MAKEFOURCC('u','n','p','l'), 6000, 0, 3, &lumber_only);
+    home->data.UnitBalance = barracks->data.UnitBalance = &barracks_hall;
+    tower->data.UnitBalance = &plain;
+    necropolis->data.UnitBalance = &bot_hall_balance;
+    T_ASSERT(G_BotTown(caller, 0) == home);
+    T_NULL(G_BotTown(caller, 1));
+    level.time = 1000;
+    G_BotStartGetEnemyBase(caller);
+    level.time = 2000;
+    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
+    T_ASSERT(G_BotGetEnemyBase(caller) == barracks); /* the nearer tower is no town hall */
+
+    barracks->health.value = 0;
+    G_BotStartGetEnemyBase(caller);
+    level.time = 3000;
+    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
+    T_ASSERT(G_BotGetEnemyBase(caller) == necropolis);
+
+    /* UnitRemoveType takes a unit out of the towns. */
+    necropolis->script_unit_types_removed = 1u << WC3_UNIT_TYPE_TOWNHALL;
+    G_BotStartGetEnemyBase(caller);
+    level.time = 4000;
+    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
+    T_NULL(G_BotGetEnemyBase(caller));
 }
 
 TEST(wc3_bot, get_enemy_expansion_returns_nearest_hostile_non_primary_town) {

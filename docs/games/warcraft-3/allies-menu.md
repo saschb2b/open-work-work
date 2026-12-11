@@ -14,7 +14,11 @@ Each visible player row uses the existing directional alliance matrix. The Ally,
 Share Vision, and Share Units checkboxes edit a per-player draft. Share Units
 requires both passive alliance and shared vision. Accept commits changed
 `ALLIANCE_PASSIVE`, `ALLIANCE_SHARED_VISION`, and `ALLIANCE_SHARED_CONTROL`
-values plus the Allied Victory player state; Cancel discards the draft. Map flags
+values plus the Allied Victory player state; Cancel discards the draft. Each row
+is the dialog user's own grant to that player: ticking Share Units for a player
+calls `G_SetPlayerAlliance(user, player, ALLIANCE_SHARED_CONTROL, true)`, which
+lets that player command the user's units, not the other way round
+([Unit Selection And Control](selection-and-control.md)). Map flags
 that lock or hide alliance changes are applied before controls are serialized.
 
 Shared vision and shared control are not reimplemented by the dialog: accepted

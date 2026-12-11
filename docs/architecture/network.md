@@ -209,7 +209,14 @@ it overflowed). The rest of this section applies to `NA_IP`.
   rate-limited client skips game frames), and sends a full snapshot (`-1`) when the base is more than `UPDATE_BACKUP - 3`
   snapshots old or its entities have left the ring. The client keeps its last `UPDATE_BACKUP` applied snapshots (entity table and
   player state) and, when the named base is not the one it just applied, rebuilds that base before applying the delta
-  (`CL_RestoreDeltaBase`); a full snapshot clears the entity table first. "Entity table" means every entity the snapshot
+  (`CL_RestoreDeltaBase`); every full snapshot, the first one included, clears the entity table first, so the client
+  draws only what the snapshot names. Signon baselines are delta references: `CL_ParseBaseline` puts each on the table
+  before the first frame, and that frame removes every one it leaves out. For this the server lists each entity new to
+  a snapshot even when nothing changed since its baseline (`SV_EmitPacketEntities` forces it, as Quake II does). Before
+  protocol 37 it wrote nothing for such an entity and the first full snapshot kept the baselines, so a unit the server
+  never sends a player (Footmen Frenzy's four invisible Spirit Hawks) hung frozen over the map all game
+  (`client_frames.first_full_snapshot_drops_baselines_it_does_not_carry`,
+  `server_net.new_snapshot_entity_unchanged_since_its_baseline_is_still_listed`). "Entity table" means every entity the snapshot
   carried: `SV_BuildClientFrame` also sends entities with only a looping sound or an event, which the client lists in
   `cl.modelless_entities` beside the model ones in `cl.active_entities`, and a delta for an entity already in the
   snapshot decodes from its current state, not its baseline, whether or not it has a model
@@ -354,8 +361,9 @@ rejected by the versioned handshake.
 
 Waiting connections receive pending messages or `svc_nop` at a one-second interval, including the listen
 server's loopback client. `ss_lobby` runs transport without advancing the simulation. Keepalives continue
-for `cs_connected` peers while other players are already running the map; cancelling still uses the normal
-disconnect/shutdown path. The client's ordinary timeout remains enabled for a vanished host.
+for `cs_connected` peers while other players are already running the map; leaving the lobby uses the normal
+disconnect/shutdown path ([leaving a LAN lobby](#leaving-a-lan-lobby)). The client's ordinary timeout remains enabled
+for a vanished host.
 
 Startup follows Quake II's client-requested configstring and baseline pages. Remote startup messages are
 bounded by `BZ_SIGNON_SIZE` (1400 bytes, leaving UDP/IP header room within a 1500-byte LAN MTU); loopback
@@ -458,9 +466,70 @@ The Warcraft III host UI opens explicitly when the operator runs `lobby_start`. 
 `lobby_prepare` to publish its map without requesting another screen transition. Lobby packets can open the
 setup screen for a joining guest. While leaving that screen, packets cannot replace the pending destination.
 
+### Leaving a LAN lobby
+
+A LAN lobby's session lasts as long as its screen, as in the original: a host that leaves cancels the game. When the
+game setup screen of a LAN lobby (`GameSetup_IsLanLobby`: not single-player Custom Game, `online_mode` 0) is left
+for any other screen, `UI_RequestScreen` (`games/warcraft-3/menu/menu_main.c`) runs `disconnect`. Every route out
+goes through it: the host's Cancel (`menu_startserver`, back to the LAN create screen) and Escape
+(`menu_multiplayer`, the LAN list), a guest's Cancel and Escape (`menu_lobby_leave`), and a typed `menu_main`.
+On the host, `CL_Disconnect_f` (`client/cl_main.c`) then calls `SV_Shutdown`, which sends each guest
+`svc_disconnect` and leaves the server dead: `SV_NeedsFrame` is false, so nothing reads the server socket and
+`SV_LanInfo` answers no `info` query. The game is gone from every LAN list the next time that list asks. A host's
+`disconnect` in the lobby does not reset to the main menu; the menu that ran it picks the next screen. Release 0.2.0
+only changed screens, so the server kept running and stayed listed, the host's own list included.
+
+A guest whose host left gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when that one
+unreliable packet is lost, and `menu_disconnected`. From a LAN guest's lobby that opens the LAN list with a
+`DialogWar3` box (`LAN_ShowLobbyClosed`: "The game creator has canceled the game, or the connection to it was
+lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main menu's disconnected box.
+
+The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`), and single-player Custom Game
+(`lobby_start_local`, loopback only) keeps its lobby when Escape returns to the single-player menu.
+
+An open LAN game list (`LANJoin_Refresh`, `games/warcraft-3/menu/screens/lan_join.c`) re-queries every
+`LAN_REFRESH_MSEC` (2 s). `CL_LANRefreshServers` (`client/cl_main.c`) ages listed hosts instead of wiping the list on
+each probe and drops any host that misses `CL_LAN_MAX_MISSED` (3) consecutive replies, so answering games do not
+flicker and cancelled games leave an open list without reopening it. `LAN_LoadGames` keeps the player's selection by
+host address across refreshes while that host remains listed.
+
+Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
+
+Tests: `menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations`,
+`menu_fdf.only_a_lan_lobby_ends_its_session_when_left`, `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`
+and `menu_fdf.lan_browser_refreshes_periodically_keeps_selection_and_drops_cancelled_game` (`make test-menu`) drive the
+real buttons, keys, timers and commands; `client_session.lan_refresh_expires_silent_hosts_after_missed_probes`
+(`make test-wc3-engine`) checks consecutive missed-probe expiry and recovery;
+`process_client_session.host_lobby_leave_unlists_the_game` and
+`process_client_session.lan_expiry_drops_cancelled_host_from_open_list` (`make test-wc3-map-launch`) host a UDP lobby,
+list it with a real `info` query, run the host's `disconnect` and check that the server stops answering and leaves an
+open list on periodic refresh.
+
+A slot is published as `lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <difficulty>
+<handicap> <name>`. `difficulty` is the game's AI level (Warcraft III's `aidifficulty`: 0 Easy, 1 Normal, 2
+Insane) and `handicap` the percent of hit points the player's units get; `SV_LobbySetSlot` refuses a handicap outside
+1..100. `svc_lobby_setup` carries both as one byte each after `color` (protocol 31), and `SV_ApplyLobbySettings`
+copies them into the map player, where the game reads them at spawn (`G_InitMapPlayerSlot`); a player no slot names
+keeps 0, which the game reads as its defaults (100%, Normal).
+
+`race` is `playerRace_t`: 0 Random (the setup screen's default unless the W3I fixes the settings), 1 Human, 2 Orc,
+3 Undead, 4 Night Elf. The map player keeps the slot's race, so the loading screen shows Random and
+`IsPlayerRacePrefSet(RACE_PREF_RANDOM)` holds. A playing slot left at Random plays a race drawn at the start
+(`G_StartRace` in `g_spawn.c` sets `player_t.race`, which `GetPlayerRace` answers). Before that, such a player
+played no race, and melee maps gave it Blizzard.j's `MeleeStartingUnitsUnknownRace`: twelve sheep and no base.
+`process_map_launch.random_race_becomes_a_race_at_start` (`make test-wc3-map-launch`) launches through the lobby
+with a Random human slot and a fixed Orc computer slot.
+
 Single-player Start uses `lobby_start_local` before publishing slot settings and issuing `map`. This starts
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
 the server UDP socket. Ordinary LAN starts still reuse same-map lobbies and carry connected clients into the map.
+
+LAN broadcast discovery is covered end to end by `process_client_session.lan_broadcast_discovers_udp_lobby`
+(`make test-wc3-map-launch`, part of `make test` on Linux CI): it hosts a UDP lobby, calls the real
+`CL_LANRefreshServers` (`NA_BROADCAST`), and verifies the discovered entry's map, players, speed and slots. On a
+runner whose network refuses or drops `255.255.255.255` while unicast `127.0.0.1` reaches the same lobby, the test
+logs an explicit `SKIP` reason rather than failing or passing silently. Windows CI runs `make test-windows`, which
+does not build or run `test-wc3-map-launch`.
 
 For a bounded two-terminal reproduction, write a host script and start the second terminal during its wait:
 
@@ -471,8 +540,8 @@ Path('/tmp/lan-check.cfg').write_text(
     'wait\n' * 10 +
     'lobby_start "Maps/(2)PlunderIsle.w3m"\n'
     'lobby_config 2 2 PlunderIsle\n'
-    'lobby_slot 0 1 0 1 1 0 0 Host\n'
-    'lobby_slot 1 1 1 0 1 1 1 Open\n' +
+    'lobby_slot 0 1 0 1 1 0 0 1 100 Host\n'
+    'lobby_slot 1 1 1 0 1 1 1 1 100 Open\n' +
     'wait\n' * 600 + 'map "Maps/(2)PlunderIsle.w3m"\n')
 PYLAN
 build/bin/openwarcraft3 -data 'data/Warcraft III' -roc +set vid_hidden 1 +com_maxfps 30 +com_frame_limit 1500 +exec /tmp/lan-check.cfg
@@ -501,7 +570,8 @@ and red host at their respective bases with terrain, units, fog, and HUD visible
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the
 host can start only when everyone has it. Both sides live outside the netchan, so a 25 MB map never competes with
-lobby traffic.
+lobby traffic. An Internet game uses the same messages over EOS P2P, with its own piece size, window and re-ask time
+(`NET_MapXferPace`; [Epic Online Services, Maps](epic-online-services.md#maps)); the figures below are UDP's.
 
 1. The client parses every lobby setup (`CL_ParseLobbySetup` → `CL_MapTransferLobby`). If `FS_OpenStream` finds
    the lobby map, the client takes its CRC-32 in 64 KiB pieces (`FS_CrcStream`) and confirms at once with the
@@ -514,7 +584,7 @@ lobby traffic.
    zero size means the host cannot send the map. The host keeps the map open as an `fsStream_t` (a loose file, or
    an archive member such as a Setup.mpq map) and reads each burst from it when it is asked for.
 3. The client keeps only the packet that continues its contiguous `received` offset. It asks again when a burst
-   ends, or after 250 ms of silence, so lost packets cost one round trip. Each piece is written at once to
+   ends, or after `BZ_MAPXFER_RETRY` (250 ms) without a new piece, so lost packets cost one round trip. Each piece is written at once to
    `<home>/<host path>.part` (`FS_CreateUserMap`) and added to a running CRC-32. Progress goes to the host as
    `mapprogress <percent>`, and the host announces it in the lobby chat in 25% steps.
 4. With every byte in, the client compares its CRC-32 with the host's. A damaged copy is deleted and asked for again
@@ -543,13 +613,22 @@ the same bound ([map browser](../map-browser.md)). This changed no wire field, s
 Measured on 2026-12-01: a 25.5 MB map moved between two processes on one laptop in about 25 s, and the copy was
 byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. One request moves one burst
 (about 38 KiB), so the time grows with the map's size and the round trip. `tools/lan_pair.py` runs the whole flow
-with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+with native, Wine and SSH instances (see [Checks by change](../checks.md#checks-by-change)).
 
 Tests in `games/warcraft-3/tests/test_server_net.c` run host and joiner in one process, each with its own folder,
 handing every datagram to the other side's real entry point: `server_net.lan_map_transfer_sends_a_map_larger_than_128_mib`
 (134 MB, byte for byte, then `mapready` for a path with a space through `SV_ParseClientMessage`) and
 `server_net.lan_map_transfer_refuses_a_size_no_map_has`. `user_maps.*` in `test-commands` cover the `.part` file and
 `FS_OpenStream` on a loose file and on an archive member.
+
+## Player numbers (protocol 32)
+
+`MAX_PLAYERS` is 28, 1.29's layout: players 0-23, the neutrals 24-27 (`common/mapinfo.h`). `MAX_CLIENTS` equals it
+(it was 24 beside 16 players), so every player number has a game client. What moved on the wire: `CS_PLAYERSKINS`
+holds 28 entries, so `CS_GENERAL` and every configstring after it start four places later and `MAX_GENERAL` is 56;
+`svc_lobby_setup` can carry 24 slots and colours 0-23; the loading screen's per-player progress rows
+(`UI_STAT_LOADING_PLAYER_PROGRESS`) are 223-246 for players 0-23 (`UI_LOADING_PLAYERS`), where they were 231-246. Map numbering and the classic 12-slot translation are in
+[Reforged-era maps](../games/warcraft-3/reforged-maps.md#player-slots).
 
 ## Entity numbers and entity sounds (protocol 30)
 
@@ -646,12 +725,15 @@ Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 first guest with SIGKILL mid-game, checks that the host holds the slot, restarts the guest with the same user
 folder, rejoins through the LAN menu and checks that the guest controls its own units again.
 
-## Player-stat deltas (protocol 14)
+## Player-stat deltas (protocol 14, 32-bit values since 33)
 
 Player-state fields retain a 32-bit field mask. After those fields, a separate
 32-bit stat mask identifies changed slots in `player_t.stats`; each set bit is
-followed by its unsigned 16-bit value in ascending slot order, including zero
-when clearing a stat. This follows Quake 2's player-stat delta pattern. The
+followed by its unsigned 32-bit value in ascending slot order, including zero
+when clearing a stat. Protocol 33 widened the values from 16 to 32 bits so gold
+and lumber reach Warcraft III's cap of 9999999
+([resource cap](../games/warcraft-3/economy-and-unit-presentation.md#resource-cap));
+only changed slots travel, so a frame with no stat change costs nothing more. This follows Quake 2's player-stat delta pattern. The
 previous selected-pair field list omitted slots 25 and above; the cursor model,
 mode and image regression exposed that omission. Tests cover all 32 slots,
 unchanged values and clears. Protocol 14 rejects older peers at connection time.

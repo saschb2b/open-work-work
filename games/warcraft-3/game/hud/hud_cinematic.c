@@ -11,8 +11,11 @@
 #include "hud_local.h"
 #include "hud_utils.h"
 
-#define WC3_MESSAGE_CHARS_PER_SECOND 6.0f
-#define WC3_MESSAGE_BASE_DURATION 5.0f
+/* DisplayTextToPlayer is DisplayTimedTextToPlayer for StringLength(message) * 0.1 + 3.0 seconds
+ * (lep.duckdns.org/jassbot/doc/DisplayTextToPlayer). It was length / 6 + 5 here, so short notices stayed longer
+ * than on retail and long ones shorter. */
+#define WC3_MESSAGE_SECONDS_PER_CHAR 0.1f // seconds per character of the resolved text; retail's automatic duration
+#define WC3_MESSAGE_BASE_DURATION 3.0f // seconds; retail's automatic duration for an empty message
 
 void UI_LoadHudCinematic(void) {
     if (hud.cinematic.CinematicPanel) return;
@@ -26,33 +29,82 @@ void UI_LoadHudCinematic(void) {
         hud.cinematic.CinematicTopBorder->ui_flags |= UIFLAG_EXTEND_WIDESCREEN_X;
 }
 
+/*
+ * Game messages (DisplayText*) follow retail 1.29.2's UnitMessage frame, read from Warcraft III.exe:
+ * - The frame is built in code at 0x5e85ad ("WorldFrameUnitMessage"), not FDF: 0.5 x 0.25, its BOTTOM on the TOP of
+ *   the error line "WorldFrameMessage" (0.38 x 0.05, BOTTOM 0.18 above the UI root's BOTTOM) moved by
+ *   (-0.098125, +0.0005), so it spans x 0.052..0.552 and 0.2305..0.4805 above the screen bottom, clear of the console
+ *   and the portrait. The font is MessageFont at MiscUI.txt's WorldFrameUnitMessage height (stock 0.015), with a black
+ *   shadow at (0.001, -0.001) (0x5e8650).
+ * - Its lines advance one font height; it holds trunc(0.25 / 0.015) = 16 of them (0x88b9be). A message scrolls the
+ *   stack up by its own (wrapped) line count; lines above the top are gone (0x88b570). An expired line leaves its
+ *   slot empty: nothing moves down until the next message.
+ * - A line stays opaque for its duration, then fades linearly to nothing over 3.0 s (constructor 0x88b3ce, update
+ *   0x88bc30); duration 0 is never removed (0x88b5f9).
+ * - JASS x,y move the BOTTOM of the whole box: from its default toward (0.8, 0.452) by max(x, 0) and max(y, 0)
+ *   (0x5f4860).
+ * Here each message is an FT_TEXT sized to its wrapped text, hung under the next newer one, in a box that clips to its
+ * whole lines (UIFLAG_CLIP_CHILDREN); a faded message stays as an invisible spacer until it scrolls out.
+ */
+#define WC3_MESSAGE_FADE_MS 3000 // ms; retail's message fade after a line's duration (CMessageFrame default 3.0 s)
+
 /* Construct the message overlay frame tree inline; no FDF needed. */
 void UI_LoadHudMessage(void) {
+    cstring_t height = Stb_IniCacheFind(&game.config.misc, "Misc", "WorldFrameUnitMessage"), font;
+    float line;
+
     if (hud.msg_text.Name[0]) return;
     UI_InitFrame(&hud.msg_root, FT_FRAME);
     snprintf(hud.msg_root.Name, sizeof(hud.msg_root.Name), "OpenWarcraftMessageOverlay");
     UI_SetAllPoints(&hud.msg_root);
-    UI_InitFrame(&hud.msg_text, FT_TEXTAREA);
+    /* HACK: a data set without MiscUI.txt's key keeps the stock 0.015, said once, since the frame is built once. */
+    if (!height || !*height) fprintf(stderr, "UI_LoadHudMessage: MiscUI.txt has no WorldFrameUnitMessage, using 0.015\n");
+    line = height && *height ? (float)atof(height) : 0.015f;
+    /* The box is as high as the whole lines retail fits in 0.25, so the clip never shows part of a line. */
+    UI_InitFrame(&hud.msg_box, FT_FRAME);
+    snprintf(hud.msg_box.Name, sizeof(hud.msg_box.Name), "OpenWarcraftMessageBox");
+    UI_SetParent(&hud.msg_box, &hud.msg_root);
+    UI_SetSize(&hud.msg_box, 0.5f, (float)(uint32_t)(0.25f / line) * line);
+    UI_SetPoint(&hud.msg_box, FRAMEPOINT_BOTTOM, &hud.msg_root, FRAMEPOINT_BOTTOM, -0.098125f, 0.18f + 0.05f + 0.0005f);
+    hud.msg_box.ui_flags |= UIFLAG_CLIP_CHILDREN;
+    /* One message: one line high, grown by the client to its wrapped lines (UIFLAG_SIZE_TO_CONTENT). */
+    UI_InitFrame(&hud.msg_text, FT_TEXT);
     snprintf(hud.msg_text.Name, sizeof(hud.msg_text.Name), "OpenWarcraftMessageText");
-    UI_SetParent(&hud.msg_text, &hud.msg_root);
-    UI_SetSize(&hud.msg_text, 0.30f, 0.145f);
-    UI_SetPoint(&hud.msg_text, FRAMEPOINT_TOPLEFT, &hud.msg_root, FRAMEPOINT_TOPLEFT, 0.05f, -0.30f);
-    hud.msg_text.Font.Size = 0.010f;
-    hud.msg_text.Font.Index = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
-    hud.msg_text.TextArea.Inset = 0.0f;
+    UI_SetParent(&hud.msg_text, &hud.msg_box);
+    UI_SetSize(&hud.msg_text, 0.5f, line);
+    UI_SetPoint(&hud.msg_text, FRAMEPOINT_BOTTOM, &hud.msg_box, FRAMEPOINT_BOTTOM, 0.0f, 0.0f);
+    hud.msg_text.ui_flags |= UIFLAG_SIZE_TO_CONTENT;
+    hud.msg_text.Font.Size = line;
+    hud.msg_text.Font.LineHeight = line;
+    /* FDF font sizes become font indices at size * 1000 (stb_fdf.h), so 0.015 is size 15. */
+    font = Theme_String("MessageFont", "Fonts\\FRIZQT__.TTF");
+    hud.msg_text.Font.Index = GI_FontIndex(&gi, font, (uint32_t)(line * 1000.0f + 0.5f));
+    hud.msg_text.Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
+    hud.msg_text.Font.Justification.Vertical = FONT_JUSTIFYTOP;
+    hud.msg_text.Font.Color = COLOR32_WHITE;
+    hud.msg_text.Font.ShadowColor = MAKE(color32_t, 0, 0, 0, 255);
+    hud.msg_text.Font.ShadowOffset = MAKE(vec2_t, 0.001f, -0.001f);
 }
 
-/* Copy the constructed frame so one player's runtime text/position never mutates the shared template. */
-static FRAMEDEF MessageFrame(vec2_t const *pos, cstring_t message) {
-    FRAMEDEF frame = hud.msg_text;
-    frame.Text = (string_t)message;
-    frame.TextLength = strlen(message);
-    /* WC3 DisplayTextToPlayer standard position is center-left (y=0.30 from screen top).
-     * JASS y=0 is the baseline; positive y shifts the text upward.
-     * WarSmash anchors messages at FramePoint.LEFT, y=0 (screen center) regardless of JASS y. */
-    if (pos && pos->x >= 0.0f && pos->x <= UI_BASE_WIDTH && pos->y >= 0.0f && pos->y <= UI_BASE_HEIGHT)
-        UI_SetPoint(&frame, FRAMEPOINT_TOPLEFT, &hud.msg_root, FRAMEPOINT_TOPLEFT, pos->x, -(0.30f - pos->y));
-    return frame;
+/* The box for this player's messages: retail's stock point, its BOTTOM moved toward (0.8, 0.452) by the newest
+ * message's JASS x,y (clamped at 0 only, as retail does). */
+static FRAMEDEF MessageBox(vec2_t const *pos) {
+    FRAMEDEF box = hud.msg_box;
+    float const x = UI_BASE_WIDTH / 2 + hud.msg_box.Points.x[FPP_MID].offset, y = hud.msg_box.Points.y[FPP_MAX].offset;
+    vec2_t const v = pos ? MAKE(vec2_t, MAX(pos->x, 0.0f), MAX(pos->y, 0.0f)) : MAKE(vec2_t, 0.0f, 0.0f);
+    float const dx = x + (UI_BASE_WIDTH - x) * v.x - UI_BASE_WIDTH / 2, dy = y + (0.452f - y) * v.y;
+
+    UI_SetPoint(&box, FRAMEPOINT_BOTTOM, &hud.msg_root, FRAMEPOINT_BOTTOM, dx, dy);
+    return box;
+}
+
+/* Opacity of a message line now: opaque until its end, then a linear fade over retail's 3 s; 0 once faded. */
+static uint8_t MessageAlpha(messageLine_t const *line) {
+    uint32_t const now = G_Time();
+
+    if (line->end_time == WC3_MESSAGE_PERMANENT || now < line->end_time) return 255;
+    if (now >= line->end_time + WC3_MESSAGE_FADE_MS) return 0;
+    return (uint8_t)((line->end_time + WC3_MESSAGE_FADE_MS - now) * 255u / WC3_MESSAGE_FADE_MS);
 }
 
 static bool HasTransmission(gameClient_t *client) {
@@ -70,27 +122,40 @@ static bool TransmissionTalking(gameClient_t *client) {
            G_Time() < client->cinematic_voice_end_time;
 }
 
-static void WriteMessageLayer(edict_t *ent, vec2_t const *pos, cstring_t message) {
-    FRAMEDEF frame;
+/* One message frame of the box: text and fade alpha, its BOTTOM on the box's bottom (the newest) or on the TOP of
+ * the next newer message, so the client stacks them by their wrapped heights. */
+static FRAMEDEF MessageFrame(FRAMEDEF const *box, FRAMEDEF const *newer, cstring_t text, uint8_t alpha) {
+    FRAMEDEF frame = hud.msg_text;
+
+    frame.Parent = (FRAMEDEF *)box;
+    frame.Text = (string_t)text;
+    frame.TextLength = strlen(text);
+    frame.Font.Color.a = alpha;
+    UI_SetPoint(&frame, FRAMEPOINT_BOTTOM, newer ? newer : box, newer ? FRAMEPOINT_TOP : FRAMEPOINT_BOTTOM, 0, 0);
+    return frame;
+}
+
+/* Write the message layer from msg's lines in use, the newest first; none clears the layer. */
+static void WriteMessageLayer(edict_t *ent, playerMessage_t const *msg) {
+    FRAMEDEF box, frames[WC3_MESSAGE_LINES];
 
     if (!ent || !hud.msg_text.Name[0]) return;
     UI_WriteStart(LAYER_MESSAGE);
-    if (message && *message) {
-        frame = MessageFrame(pos, message);
+    if (msg->lines[0].inuse) {
+        box = MessageBox(&msg->position);
         UI_WriteFrame(&hud.msg_root);
-        UI_WriteFrameWithChildren(&frame, &hud.msg_root);
+        UI_WriteFrame(&box);
+        /* Newest first: each older message anchors to a frame already written. */
+        for (uint32_t i = 0; i < WC3_MESSAGE_LINES && msg->lines[i].inuse; i++) {
+            frames[i] = MessageFrame(&box, i ? &frames[i - 1] : NULL, msg->lines[i].text, msg->lines[i].alpha);
+            UI_WriteFrame(&frames[i]);
+        }
     }
     UI_WriteEnd(ent);
 }
 
 static void WriteStoredMessageLayer(edict_t *ent) {
-    gameClient_t *client;
-
-    if (!ent || !ent->client) return;
-    client = ent->client;
-    WriteMessageLayer(ent,
-                      client->message.end_time ? &client->message.position : NULL,
-                      client->message.end_time ? client->message.text : NULL);
+    if (ent && ent->client) WriteMessageLayer(ent, &ent->client->message);
 }
 
 static void WriteGameplayTransmissionPortrait(edict_t *ent) {
@@ -101,6 +166,7 @@ static void WriteGameplayTransmissionPortrait(edict_t *ent) {
     client = ent->client;
 
     UI_WriteStart(LAYER_PORTRAIT);
+    UI_WriteModernPortraitBacking(client);
     if (client->ps.cinematic_portrait) {
         memset(&frame, 0, sizeof(frame));
         frame.flags.type = FT_PORTRAIT;
@@ -143,12 +209,18 @@ void UI_RecordTransmissionMessage(edict_t *ent) {
     if (*message) UI_MessageLogAppend(ent, UI_FormatMessageText(message));
 }
 
+/* The transmission is one opaque message at the box's stock place, shown instead of the stored ones. */
 static void WriteGameplayTransmissionMessage(edict_t *ent) {
+    static playerMessage_t tx; // the game runs on the server thread only; 16 lines are too big for the stack
     char message[1200];
 
     if (!ent || !ent->client) return;
     format_gameplay_transmission_message(ent->client, message, sizeof(message));
-    WriteMessageLayer(ent, NULL, UI_FormatMessageText(message));
+    memset(&tx, 0, sizeof(tx));
+    snprintf(tx.lines[0].text, sizeof(tx.lines[0].text), "%s", UI_FormatMessageText(message));
+    tx.lines[0].inuse = tx.lines[0].text[0] != '\0';
+    tx.lines[0].alpha = 255;
+    WriteMessageLayer(ent, &tx);
 }
 
 void UI_ClearLayer(edict_t *ent, uint32_t layer) {
@@ -223,17 +295,19 @@ static void UI_ShowTextInternal(edict_t *ent, vec2_t const *pos, cstring_t text,
     resolved = UI_LevelStringSafe(text);
     message = UI_FormatMessageText(resolved);
 
-    if (duration < 0.0f)
-        duration = (float)strlen(resolved) / WC3_MESSAGE_CHARS_PER_SECOND + WC3_MESSAGE_BASE_DURATION;
-    if (duration <= 0.0f) {
-        UI_ClearTextMessages(ent);
-        return;
-    }
-
-    client->message.position = pos ? *pos : MAKE(vec2_t, 0.05f, 0.0f);
-    client->message.end_time = G_Time() + MAX(1u, (uint32_t)(duration * 1000.0f));
-    snprintf(client->message.text, sizeof(client->message.text), "%s", message);
-    if (record_in_log) UI_MessageLogAppend(ent, client->message.text);
+    /* The new message joins the stack at the bottom and pushes the older ones up; it used to replace them, so
+     * "X has been defeated!" vanished as soon as the next line ("Game Victory in 60 seconds!") arrived. Duration 0
+     * stays until cleared and a negative one fades at once, as on retail; 0 used to clear every message. */
+    memmove(&client->message.lines[1], &client->message.lines[0], sizeof(messageLine_t) * (WC3_MESSAGE_LINES - 1));
+    client->message.position = pos ? *pos : MAKE(vec2_t, 0.0f, 0.0f);
+    client->message.lines[0] = MAKE(messageLine_t, .inuse = true, .end_time = G_Time());
+    if (duration == 0.0f)
+        client->message.lines[0].end_time = WC3_MESSAGE_PERMANENT;
+    else if (duration > 0.0f)
+        client->message.lines[0].end_time += (uint32_t)(duration * 1000.0f);
+    client->message.lines[0].alpha = MessageAlpha(&client->message.lines[0]);
+    snprintf(client->message.lines[0].text, sizeof(client->message.lines[0].text), "%s", message);
+    if (record_in_log) UI_MessageLogAppend(ent, client->message.lines[0].text);
 
     /* A gameplay transmission owns LAYER_MESSAGE while active.  Preserve an
      * ordinary message started underneath it and reveal that message when the
@@ -248,6 +322,26 @@ void UI_ShowText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration
 
 void UI_ShowTransientText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration) {
     UI_ShowTextInternal(ent, pos, text, duration, false);
+}
+
+/* DisplayTextToPlayer's duration: StringLength(message) * 0.1 + 3.0 seconds of the resolved text. */
+float UI_MessageDuration(cstring_t text) {
+    return (float)strlen(UI_LevelStringSafe(text)) * WC3_MESSAGE_SECONDS_PER_CHAR + WC3_MESSAGE_BASE_DURATION;
+}
+
+/* Fade the messages past their duration; true when an alpha changed, so the layer is written again. A faded
+ * message keeps its place as an invisible spacer, as retail's empty slot does, until newer ones push it out. */
+bool UI_FadeTextMessages(gameClient_t *client) {
+    bool changed = false;
+
+    FOR_LOOP(i, WC3_MESSAGE_LINES) {
+        messageLine_t *line = &client->message.lines[i];
+        uint8_t const alpha = line->inuse ? MessageAlpha(line) : 0;
+
+        changed |= alpha != line->alpha;
+        line->alpha = alpha;
+    }
+    return changed;
 }
 
 void UI_ClearTextMessages(edict_t *ent) {

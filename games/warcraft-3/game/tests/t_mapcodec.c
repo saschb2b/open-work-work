@@ -11,13 +11,20 @@
 
 #define MAPCODEC_HM3W_SIZE 512 // bytes; the HM3W header World Editor writes before a map's MPQ header
 
-/* Every map test-assets generates: the launch and transport maps, the terrain and overlay maps, the map saved through
- * the codecs, the codec maps of each w3i format and the map editor's pathing map. */
+/* Every map test-assets generates: the launch, transport and fixed-settings maps, the terrain and overlay maps, the
+ * map saved through the codecs, the maps the map editor's New Map makes, the codec maps of each w3i format and the map
+ * editor's pathing maps of both editions. */
 static cstring_t const mapcodec_fixtures[] = {
     "Maps\\Transport.w3m",
+    "Maps\\FixedSettings.w3m",
+    "Maps\\SlotList-forces.w3m",
+    "Maps\\SlotList-plain.w3m",
     "Maps\\Launch-lobby.w3m",
     "Maps\\Launch-direct.w3m",
     "Maps\\Launch-saved.w3m",
+    "Maps\\Launch-script.w3m",
+    "Maps\\Launch-newmap.w3m",
+    "Maps\\Launch-newmap.w3x",
     "Maps\\MapOverlay.w3x",
     "Maps\\Campaign\\Human03.w3m",
     "Maps\\FrozenThrone\\Campaign\\NightElfX04.w3x",
@@ -28,6 +35,7 @@ static cstring_t const mapcodec_fixtures[] = {
     "Maps\\Codec\\F32.w3x",
     "Maps\\Codec\\F33.w3x",
     "Maps\\Editor\\Pathing.w3m",
+    "Maps\\Editor\\Pathing.w3x",
 };
 
 static bool mapcodec_open_bytes(w3MapDoc_t *doc, uint8_t const *bytes, uint32_t size, cstring_t name) {
@@ -353,6 +361,33 @@ TEST(wc3_mapcodec, unreadable_files_stay_raw_and_save_unchanged) {
     W3Map_Free(&doc);
 }
 
+/* 76 of the 187 German 1.29.2 maps start war3map.wts with UTF-8's mark re-encoded through CP1252, the Polish ones
+ * through CP1250. The first STRING line after it went unseen, so its entry merged into the next and the next number
+ * was lost: RagingStream.w3x's suggested players, TRIGSTR_002, resolved to nothing. Every mark keeps both entries. */
+TEST(wc3_mapcodec, trigger_strings_after_a_reencoded_byte_order_mark) {
+    static cstring_t const marks[] = { "", "\xEF\xBB\xBF", "\xC3\xAF\xC2\xBB\xC2\xBF", "\xC4\x8F\xC2\xBB\xC5\xBC" };
+    static cstring_t const entries = "STRING 1\r\n{\r\nName\r\n}\r\n\r\nSTRING 2\r\n{\r\n3v3\r\n}\r\n";
+    FOR_LOOP(m, sizeof(marks) / sizeof(*marks)) {
+        char text[160], err[160] = "";
+        uint8_t *out = NULL;
+        uint32_t size = 0;
+        int const n = snprintf(text, sizeof(text), "%s%s", marks[m], entries);
+        wtsFile_t *wts = W3_DecodeFile(W3F_WTS, (uint8_t const *)text, (uint32_t)n, NULL, err, sizeof(err));
+        T_NOT_NULL(wts);
+        if (!wts) continue;
+        T_EQ(ARRAY_COUNT(wts->strings), 2u);
+        if (ARRAY_COUNT(wts->strings) == 2) {
+            T_EQ(wts->strings[0].id, 1u);
+            T_STREQ(wts->strings[0].text, "Name");
+            T_EQ(wts->strings[1].id, 2u);
+            T_STREQ(wts->strings[1].text, "3v3");
+        }
+        T_ASSERT(W3_EncodeFile(W3F_WTS, wts, &out, &size, err, sizeof(err)));
+        T_ASSERT(size == (uint32_t)n && out && !memcmp(out, text, size));
+        free(out), W3_FreeFile(W3F_WTS, wts);
+    }
+}
+
 /* A map with World Editor's 512-byte HM3W header keeps it when saved. */
 TEST(wc3_mapcodec, hm3w_header_is_kept_on_save) {
     uint32_t size = 0;
@@ -400,7 +435,8 @@ TEST(wc3_mapcodec, archive_names_select_codecs) {
     T_EQ(W3_FileKind("WAR3MAPUNITS.DOO"), W3F_UNITS);
     T_EQ(W3_FileKind("scripts/war3map.j"), W3F_J);
     T_EQ(W3_FileKind("war3mapSkin.w3a"), W3F_W3A);
-    T_EQ(W3_FileKind("war3map.wtg"), W3F_RAW);
+    T_EQ(W3_FileKind("war3map.wtg"), W3F_WTG);
+    T_EQ(W3_FileKind("war3mapMap.blp"), W3F_RAW);
     T_STREQ(W3_FileKindName(W3F_RAW), "raw");
     T_STREQ(W3_FileKindName(W3F_MMP), "mmp");
 }

@@ -1,0 +1,55 @@
+/* Fog-of-war presentation helpers (R_FogFadeStep, R_FogBlurTent) and retail three-state shader descriptors. */
+#include "test.h"
+#include "renderer/r_local.h"
+#include "renderer/r_shader.h"
+
+TEST(renderer_fow, fade_step_interpolates_and_converges) {
+    uint8_t cur[4] = { 0, 128, 255, 64 };
+    uint8_t const dst[4] = { 255, 128, 128, 80 };
+
+    T_ASSERT(!R_FogFadeStep(cur, dst, 4, 0));
+    T_ASSERT(R_FogFadeStep(cur, dst, 4, 32));
+    T_EQ(cur[0], 32);
+    T_EQ(cur[1], 128);
+    T_EQ(cur[2], 223);
+    T_EQ(cur[3], 80);
+
+    for (int step = 0; step < 10; step++) R_FogFadeStep(cur, dst, 4, 32);
+    T_EQ(memcmp(cur, dst, sizeof(dst)), 0);
+    T_ASSERT(!R_FogFadeStep(cur, dst, 4, 32));
+}
+
+TEST(renderer_fow, tent_blur_preserves_uniform_states_and_softens_edges) {
+    uint8_t src[16], tmp[16], dst[16];
+    uint8_t const levels[3] = { 0, 128, 255 };
+
+    FOR_LOOP(i, 3) {
+        memset(src, levels[i], sizeof(src));
+        R_FogBlurTent(src, tmp, dst, 4, 4);
+        FOR_LOOP(j, 16) T_EQ(dst[j], levels[i]);
+    }
+
+    /* Single-cell grid must remain intact. */
+    src[0] = 128;
+    R_FogBlurTent(src, tmp, dst, 1, 1);
+    T_EQ(dst[0], 128);
+
+    /* Sharp 0 -> 255 boundary across columns 1..2 becomes a monotonic smooth ramp. */
+    memset(src, 0, sizeof(src));
+    FOR_LOOP(y, 4) { src[y * 4 + 2] = 255; src[y * 4 + 3] = 255; }
+    R_FogBlurTent(src, tmp, dst, 4, 4);
+    T_EQ(dst[0], 0);
+    T_ASSERT(dst[1] > 0 && dst[1] < 128);
+    T_ASSERT(dst[2] > 128 && dst[2] < 255);
+    T_EQ(dst[3], 255);
+    T_EQ(dst[1] + dst[2], 255);
+}
+
+TEST(renderer_fow, shaders_include_three_state_fog_and_mask_toggle) {
+    T_ASSERT(strstr(sd_default.FragmentBody, "apply_fow_terrain") != NULL);
+    T_ASSERT(strstr(sd_default.FragmentBody, "u_fogMask") != NULL);
+    T_ASSERT(strstr(sd_model.FragmentBody, "apply_fow_object") != NULL);
+    T_ASSERT(strstr(sd_model.FragmentBody, "u_fogMask") != NULL);
+    T_ASSERT(strstr(sd_minimap_fog.FragmentBody, "u_fogMask") != NULL);
+    T_ASSERT(strstr(sd_minimap_fog.FragmentBody, "230.0 / 255.0") != NULL);
+}

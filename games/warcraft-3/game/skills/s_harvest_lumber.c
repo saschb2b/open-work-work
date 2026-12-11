@@ -72,7 +72,7 @@ bool S_HarvestCanGold(edict_t const *ent) {
 }
 
 /* Collect per-worker lumber tuning from the resolved ability instead of globals. */
-static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
+static harvestLumberTuning_t harvest_lumber_ability_tuning(edict_t const *ent) {
     harvestLumberTuning_t tuning = {
         .tree_damage = HARVEST_TREE_DAMAGE,
         .lumber_capacity = HARVEST_LUMBER_CAPACITY,
@@ -94,6 +94,15 @@ static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
         tuning.search_range = data->level[0].area;
     else if (base == MAKEFOURCC('A','h','r','l'))
         tuning.search_range = FLT_MAX;
+    return tuning;
+}
+
+/* rlum "Lumber Harvest Bonus" adds the owner's research to what one trip carries: Improved and Advanced Lumber
+ * Harvesting (Rhlh, 10 and +10) make a Peasant's 10 a 20 and a 30. It was not read before and the research changed
+ * nothing. Asked at each chop, so workers that exist and ones trained later both carry it. */
+static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
+    harvestLumberTuning_t tuning = harvest_lumber_ability_tuning(ent);
+    tuning.lumber_capacity += G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_LUMBER);
     return tuning;
 }
 
@@ -588,6 +597,7 @@ bool G_ActorRemoveSkill(edict_t *ent, uint32_t code) {
     index = skill_index(ent->unit_state->overrides.permanent, ARRAY_COUNT(ent->unit_state->overrides.permanent), code);
     if (index >= 0) skill_remove(ent->unit_state->overrides.permanent, &ARRAY_COUNT(ent->unit_state->overrides.permanent), index);
     S_DisableAbility(ent, code);
+    S_SpellForgetUnitCooldowns(ent, code);
     S_AuraProviderOwnershipChanged(ent);
     { gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player); if (client) G_InvalidateCommands(client); }
     return true;
@@ -1295,6 +1305,29 @@ BZ_ABILITY_PROC(CAbilityWispHarvest) {
         return true;
     default: return CAbilityHarvestBase(ent, msg, call);
     }
+}
+
+/* Whether the unit's own abilities gather the resource: Harvest (Ahar, and Ahrl for lumber), the Acolyte's Aaha at a
+ * Haunted Mine, and the Wisp's Awha, which boards an Entangled Mine for gold and attaches to a tree for lumber. It
+ * goes by ability class, so a map's own worker counts; the computer player's harvest natives pick workers by it. */
+bool S_HarvestGathers(edict_t const *unit, returnResource_t resource) {
+    if (resource == RETURN_RESOURCE_LUMBER) return S_HarvestCanLumber(unit) || S_WispHarvestCanLumber(unit);
+    return S_HarvestCanGold(unit) || wisp_harvest_alias(unit) ||
+           harvest_actor_ability_alias(unit, MAKEFOURCC('A','a','h','a'));
+}
+
+/* Send a worker to a tree or a mine the way its own ability gathers there, as the player's Gather order does.
+ * False when no ability of the worker takes the target: an Acolyte at a Gold Mine nobody has haunted yet. */
+bool S_HarvestGather(edict_t *worker, edict_t *target) {
+    if (!worker || !target) return false;
+    if (target->targtype == TARG_TREE) {
+        if (S_WispHarvestCanLumber(worker)) wisp_harvest_start(worker, target);
+        else if (S_HarvestCanLumber(worker)) harvest_start(worker, target);
+        else return false;
+        return true;
+    }
+    if (!S_GoldMineIsOverlay(target)) return S_HarvestCanGold(worker) && harvest_gold_order(worker, target);
+    return S_AcolyteHarvestOrder(worker, target) || (wisp_harvest_alias(worker) && S_CargoOrderBoard(worker, target));
 }
 
 /* ---- Acolyte harvest: target blighted gold mine ------------------------- */

@@ -1,0 +1,1 @@
+// Test fixture for the map editor (docs/editor/units-and-items.md): the Unit palette's names (The Frozen Throne).

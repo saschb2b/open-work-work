@@ -35,6 +35,7 @@ extern uiScreen_t lanCreateScreen;
 extern uiScreen_t gameSetupScreen;
 extern uiScreen_t quitConfirmScreen;
 extern uiScreen_t mapBrowserScreen;
+extern uiScreen_t onlineBrowserScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -57,10 +58,19 @@ void MainMenu_BeginEditionSwitch(void);
 void OptionsMenu_ShowGameplay(void);
 void OptionsMenu_ShowVideo(void);
 void OptionsMenu_ShowSound(void);
+void OptionsMenu_ShowGraphics(void);
+void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_sound.c) */
 void OptionsMenu_ShowKeys(void);
 void OptionsMenu_Apply(void);
 
 void SinglePlayerMenu_ShowMain(void);
+glueDest_t SinglePlayerMenu_Glue(void);
+void SinglePlayerMenu_ToggleProfiles(void);
+void SinglePlayerMenu_SelectProfile(uint32_t index);
+void SinglePlayerMenu_CreateProfile(void);
+void SinglePlayerMenu_ChooseProfile(void);
+void SinglePlayerMenu_ConfirmDeleteProfile(void);
+void SinglePlayerMenu_DeleteProfile(void);
 void SinglePlayerMenu_ShowCampaign(void);
 void SinglePlayerMenu_ShowSavedGames(void);
 void SinglePlayerMenu_SelectSavedGame(uint32_t index);
@@ -77,7 +87,11 @@ void SinglePlayerMenu_SetDifficulty(uint32_t difficulty);
 void LAN_ShowCreate(void);
 void LAN_ShowSinglePlayerCreate(void);
 void LAN_ShowBrowser(void);
+void LAN_ShowLobbyClosed(void);
 void LAN_RefreshMaps(void);
+void LAN_RefreshLocalMaps(void);
+void LAN_OpenMapsFolder(void);
+frameDef_t *LAN_MapsFolderButton(frameDef_t *parent);
 void LAN_SelectMapIndex(uint32_t index);
 void LAN_OpenSelectedFolder(void);
 void LAN_ActivateSelectedMap(void);
@@ -91,6 +105,14 @@ void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
 void LAN_PickMap(cstring_t map_path);
+bool LAN_ParseMapInfo(uiMapListItem_t *item);
+
+void OnlineBrowser_Select(uint32_t index);
+void OnlineBrowser_Sort(uint32_t column);
+void OnlineBrowser_SetSlots(uint32_t index);
+void OnlineBrowser_SetMaps(uint32_t index);
+void OnlineBrowser_RefreshNow(void);
+void OnlineBrowser_Join(void);
 
 void MapBrowser_Prepare(void);
 void MapBrowser_Search(void);
@@ -103,13 +125,18 @@ void MapBrowser_Get(void);
 frameDef_t *MapBrowser_OpenButton(frameDef_t *parent);
 
 bool GameSetup_StartGame(void);
+bool GameSetup_IsSkirmish(void);
+bool GameSetup_IsLanLobby(void);
+bool GameSetup_IsLanGuest(void);
 void GameSetup_MapSelectionChanged(void);
 void GameSetup_LoadMap(cstring_t map_path);
 void GameSetup_UpdateLobbySetup(lobbyState_t const *state);
 void GameSetup_AddChatMessage(cstring_t text, bool own);
-void GameSetup_SetSlotType(uint32_t slot, uint32_t value);
+void GameSetup_SetSlotType(uint32_t slot, uint32_t row);
+void GameSetup_SetSlotHandicap(uint32_t slot, uint32_t row);
 void GameSetup_SetSlotRace(uint32_t slot, uint32_t value);
 void GameSetup_CycleSlotTeam(uint32_t slot);
 void GameSetup_CycleSlotColor(uint32_t slot);
+void GameSetup_ShowAdvancedOptions(uint32_t show);
 
 #endif /* UI_SCREEN_H */

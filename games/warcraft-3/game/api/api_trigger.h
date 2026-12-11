@@ -85,6 +85,7 @@ uint32_t ResetTrigger(jass_t *j) {
 }
 uint32_t EnableTrigger(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return 0;
     if (QuestPeonStageDebugEnabled() && QuestPeonStageTrigger(whichTrigger)) {
         jassContext_t const *ctx = jass_getcontext(j);
         cstring_t caller = ctx ? jass_functionname(ctx->func) : NULL;
@@ -113,6 +114,7 @@ uint32_t EnableTrigger(jass_t *j) {
 }
 uint32_t DisableTrigger(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return 0;
     if (QuestPeonStageDebugEnabled() && QuestPeonStageTrigger(whichTrigger)) {
         jassContext_t const *ctx = jass_getcontext(j);
         cstring_t caller = ctx ? jass_functionname(ctx->func) : NULL;
@@ -141,6 +143,7 @@ uint32_t DisableTrigger(jass_t *j) {
 }
 uint32_t IsTriggerEnabled(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return jass_pushboolean(j, 0);
     bool enabled = !whichTrigger->disabled;
     if (QuestPeonStageDebugEnabled() && TutorialFlowDebugTrigger(whichTrigger)) {
         char chain[256];
@@ -377,13 +380,28 @@ uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
     //handle_t whichAlliance = jass_checkhandle(j, 3, "alliancetype");
     return jass_pushnullhandle(j, "event");
 }
+/* "Player's Property becomes Operator Value" (TriggerStrings.txt): the trigger runs when the state enters the limit.
+ * Tower defenses start each level on the creep player's food used becoming 0. The state at registration is the
+ * baseline, so a limit already met does not fire until the state leaves it and comes back. */
 uint32_t TriggerRegisterPlayerStateEvent(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    //player_t *whichPlayer = jass_checkhandle(j, 2, "player");
-    //handle_t whichState = jass_checkhandle(j, 3, "playerstate");
-    //handle_t opcode = jass_checkhandle(j, 4, "limitop");
-    //float limitval = jass_checknumber(j, 5);
-    return jass_pushnullhandle(j, "event");
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
+    PLAYERSTATE *whichState = jass_checkhandle(j, 3, "playerstate");
+    uint32_t *opcode = jass_checkhandle(j, 4, "limitop");
+    float limitval = jass_checknumber(j, 5);
+    event_t *evt;
+    if (!whichTrigger || !whichPlayer || !whichState || !opcode) return jass_pushnullhandle(j, "event");
+    if (*whichState >= MAX_STATS || *opcode > WC3_LIMITOP_NOT_EQUAL) {
+        fprintf(stderr, "WC3 TriggerRegisterPlayerStateEvent: unsupported state %u or limit operator %u\n",
+                (unsigned)*whichState, (unsigned)*opcode);
+        return jass_pushnullhandle(j, "event");
+    }
+    if (!(evt = G_MakeEvent(EVENT_PLAYER_STATE_LIMIT))) return jass_pushnullhandle(j, "event");
+    G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
+    evt->trigger = whichTrigger; evt->state = *whichState; evt->limitop = *opcode; evt->limitval = limitval;
+    evt->limit_seen = G_PlayerStateValue(PLAYER_NUM(whichPlayer), *whichState);
+    QuestPeonStageLogRegistration(whichTrigger, EVENT_PLAYER_STATE_LIMIT, evt->subject, "player-state");
+    return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterPlayerChatEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -497,6 +515,7 @@ uint32_t TriggerRegisterUnitInRange(jass_t *j) {
 }
 uint32_t TriggerAddCondition(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return jass_pushnullhandle(j, "triggercondition");
     gTriggerCondition_t *condition = gi.MemAlloc(sizeof(gTriggerCondition_t));
     condition->expr = jass_checkhandle(j, 2, "boolexpr");
     ADD_TO_LIST(condition, whichTrigger->conditions);
@@ -526,11 +545,13 @@ uint32_t TriggerAddCondition(jass_t *j) {
 uint32_t TriggerRemoveCondition(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     gTriggerCondition_t *whichCondition = jass_checkhandle(j, 2, "triggercondition");
+    if (!whichTrigger || !whichCondition) return 0;
     REMOVE_FROM_LIST(gTriggerCondition_t, whichCondition, whichTrigger->conditions, gi.MemFree);
     return 0;
 }
 uint32_t TriggerClearConditions(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return 0;
     DELETE_LIST(gTriggerCondition_t, whichTrigger->conditions, gi.MemFree);
     return 0;
 }
@@ -565,12 +586,15 @@ uint32_t TriggerAddAction(jass_t *j) {
 uint32_t TriggerRemoveAction(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     gTriggerAction_t *whichAction = jass_checkhandle(j, 2, "triggeraction");
+    if (!whichTrigger || !whichAction) return 0;
     REMOVE_FROM_LIST(gTriggerAction_t, whichAction, whichTrigger->actions, gi.MemFree);
     return 0;
 }
 uint32_t TriggerClearActions(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    gTriggerAction_t *actions = whichTrigger->actions;
+    gTriggerAction_t *actions;
+    if (!whichTrigger) return 0;
+    actions = whichTrigger->actions;
     whichTrigger->actions = NULL;
     DELETE_LIST(gTriggerAction_t, actions, gi.MemFree);
     return 0;
@@ -699,24 +723,44 @@ uint32_t GetTriggerDestructable(jass_t *j) {
         jass_getcontext(j)->unit,
         "destructable");
 }
-/* TODO: player sync data (BlzSendSyncData) needs a client-to-server message so each player's local values reach
- * every machine, and OS key events need the client to forward raw keys. Until then registrations are accepted but
- * never fire, sends report failure, and the response is empty. Said once per native. */
+/* TODO: OS key events need the client to forward raw keys; registrations stay inert until then. */
 static void JassTriggerUnsupported(cstring_t native, bool *warned) {
     if (!*warned) { *warned = true; fprintf(stderr, "WC3: %s is not implemented; its event never fires\n", native); }
 }
 uint32_t BlzTriggerRegisterPlayerSyncEvent(jass_t *j) {
-    static bool warned;
-    JassTriggerUnsupported("BlzTriggerRegisterPlayerSyncEvent", &warned);
-    return jass_pushnullhandle(j, "event");
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
+    cstring_t prefix = jass_checkstring(j, 3);
+    bool fromServer = jass_checkboolean(j, 4);
+    event_t *evt;
+    if (!whichTrigger || !whichPlayer || !prefix || !*prefix) return jass_pushnullhandle(j, "event");
+    if (!(evt = G_MakeEvent(EVENT_PLAYER_SYNC_DATA))) return jass_pushnullhandle(j, "event");
+    G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
+    evt->trigger = whichTrigger;
+    evt->state = fromServer ? 1u : 0u;
+    {
+        size_t const size = strlen(prefix) + 1;
+        string_t copy = gi.MemAlloc(size);
+        memcpy(copy, prefix, size);
+        evt->variable = copy;
+    }
+    return jass_pushlighthandle(j, G_EventHandle(evt), "event");
 }
 uint32_t BlzSendSyncData(jass_t *j) {
-    static bool warned;
-    JassTriggerUnsupported("BlzSendSyncData", &warned);
-    return jass_pushboolean(j, false);
+    cstring_t prefix;
+    cstring_t data;
+    uint32_t player;
+    API_EACH_PLAYER(BlzSendSyncData);
+    prefix = jass_checkstring(j, 1);
+    data = jass_checkstring(j, 2);
+    if (!currentplayer || !prefix || !*prefix) return jass_pushboolean(j, false);
+    player = PLAYER_NUM(currentplayer);
+    if (!G_PlayerInMap(player)) return jass_pushboolean(j, false);
+    G_PlayerSyncData(player, prefix, data, false);
+    return jass_pushboolean(j, true);
 }
-uint32_t BlzGetTriggerSyncPrefix(jass_t *j) { return jass_pushstring(j, ""); }
-uint32_t BlzGetTriggerSyncData(jass_t *j) { return jass_pushstring(j, ""); }
+uint32_t BlzGetTriggerSyncPrefix(jass_t *j) { return jass_pushstring(j, G_CurrentSyncPrefix()); }
+uint32_t BlzGetTriggerSyncData(jass_t *j) { return jass_pushstring(j, G_CurrentSyncData()); }
 uint32_t BlzTriggerRegisterPlayerKeyEvent(jass_t *j) {
     static bool warned;
     JassTriggerUnsupported("BlzTriggerRegisterPlayerKeyEvent", &warned);

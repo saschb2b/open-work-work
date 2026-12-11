@@ -56,7 +56,7 @@ typedef struct {
 struct {
     uint32_t width;
     uint32_t height;
-    pathMapCell_t *terrain;  /* immutable WPM terrain before entity footprints */
+    pathMapCell_t *terrain;  /* WPM terrain before entity footprints; only script edits change it after load */
     pathMapCell_t *original;
     pathMapCell_t *data;
     routeNode_t *heatmap;
@@ -126,6 +126,14 @@ static uint32_t path_search_stamp = 0;
 /* Changes only when static pathing/cache authority is republished, not when
  * an ordinary moving unit temporarily occupies a cell. Zero is reserved. */
 static uint32_t path_map_revision = 0;
+
+/* The walkable regions of the static pathmap for one mover size (radius_cells), for footprint approach points: a
+ * worker is sent only to a side of a building its own region touches. Owned by the pathmap (CM_SetupPathMap). */
+static struct {
+    uint32_t *label;   /* region per cell, 1-based; 0 = not pathable for radius_cells */
+    uint32_t revision; /* path_map_revision the labels describe; 0 = none yet */
+    int radius_cells;
+} static_components;
 
 uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
@@ -306,6 +314,8 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     SAFE_DELETE(pathmap.nowater_prefix, MemFree);
     SAFE_DELETE(pathmap.walk_water_prefix, MemFree);
     SAFE_DELETE(pathmap.approach_mask, MemFree);
+    SAFE_DELETE(static_components.label, MemFree);
+    static_components.revision = 0;
     SAFE_DELETE(heatmap_pending, MemFree);
     heatmap_pending_count = heatmap_pending_capacity = 0;
     FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
@@ -331,6 +341,7 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     pathmap.nowater_prefix = MemAlloc((width + 1) * (height + 1) * sizeof(uint32_t));
     pathmap.walk_water_prefix = MemAlloc((width + 1) * (height + 1) * sizeof(uint32_t));
     pathmap.approach_mask = MemAlloc(n);
+    static_components.label = MemAlloc(n * sizeof(uint32_t));
 
     if (cells) {
         memcpy(pathmap.terrain, cells, n);
@@ -595,6 +606,10 @@ static void stamp_entity_obstacle(edict_t const *ent, pathMapCell_t *target) {
                         cell->nowater |= blocked;
                     }
                     cell->nofly |= blocks_fly;
+                    /* COLOR32.r is the file's blue channel, the footprint's unbuildable bit. It was never stamped,
+                     * so a walkable, unbuildable ring (two texels round a Town Hall's centre) took a building
+                     * flush against the centre; 1.29.2 refuses that placement (pathfinding.md). */
+                    cell->nobuild |= pt->map[x + y * pt->width].r != 0;
                 }
             }
         }
@@ -647,7 +662,7 @@ static void routing_debug_pathtex(edict_t const *ent, point2_t p, pathTexTransfo
 }
 #endif
 
-/* Rebuild static obstacles from the immutable terrain baseline whenever the
+/* Rebuild static obstacles from the terrain baseline (WPM plus script edits) whenever the
  * game publishes an authoritative footprint change. Ordinary live-unit
  * occupancy is transient and never triggers this shared cache rebuild. */
 void CM_BakeStaticObstacles(void) {
@@ -951,6 +966,49 @@ static bool closest_pathable_node_original_flags(vec2_t const *location, float r
     return found;
 }
 
+/* Label every connected region of cells walkable for one mover size. Four neighbours give the routing flood's own
+ * regions: it takes a diagonal only when both cardinal cells are pathable. pathheap is the queue; bounded A* uses it
+ * only within one synchronous call. */
+static void label_static_components(int radius_cells) {
+    uint32_t const n = pathmap.width * pathmap.height;
+    static point2_t const steps[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    uint32_t next = 0;
+
+    memset(static_components.label, 0, n * sizeof(uint32_t));
+    FOR_LOOP(seed, n) {
+        uint32_t head = 0, tail = 0;
+        if (static_components.label[seed] ||
+            !is_pathable_node_original_for_radius_cells(seed % pathmap.width, seed / pathmap.width, radius_cells))
+            continue;
+        static_components.label[seed] = ++next;
+        pathmap.pathheap[tail++] = seed;
+        while (head < tail) {
+            uint32_t const cell = pathmap.pathheap[head++];
+            FOR_LOOP(i, 4) {
+                int const x = (int)(cell % pathmap.width) + steps[i].x, y = (int)(cell / pathmap.width) + steps[i].y;
+                if (!is_valid_point(x, y) || static_components.label[x + y * pathmap.width] ||
+                    !is_pathable_node_original_for_radius_cells(x, y, radius_cells))
+                    continue;
+                static_components.label[x + y * pathmap.width] = next;
+                pathmap.pathheap[tail++] = x + y * pathmap.width;
+            }
+        }
+    }
+    static_components.revision = path_map_revision;
+    static_components.radius_cells = radius_cells;
+}
+
+/* The walkable region a mover of this size at this point is in (its closest pathable cell's), 0 for none. The labels
+ * are rebuilt on the first query after a static footprint change, not on every query. */
+static uint32_t static_component_of(vec2_t const *location, float radius, int radius_cells) {
+    point2_t cell;
+    if (!static_components.label || !closest_pathable_node_original_flags(location, radius, CM_PATHING_UNWALKABLE, &cell))
+        return 0;
+    if (static_components.revision != path_map_revision || static_components.radius_cells != radius_cells)
+        label_static_components(radius_cells);
+    return static_components.label[cell.x + cell.y * pathmap.width];
+}
+
 
 /* Read-only test: can a unit with the given collision radius stand at this
  * world location without overlapping static terrain or a building footprint?
@@ -991,7 +1049,7 @@ bool CM_GetPathingFlagsAt(vec2_t const *location, uint8_t *flags) {
     return true;
 }
 
-/* Movement-mode classification must use the immutable terrain WPM rather than
+/* Movement-mode classification must use the terrain WPM layer rather than
  * baked/static obstacles: amphibious units swim only where the authored terrain
  * is swimmable and not walkable, matching Warsmash's terrain-pathing check. */
 static pathMapCell_t const *terrain_cell_at(vec2_t const *location) {
@@ -1012,6 +1070,14 @@ bool CM_GetTerrainPathingFlagsAt(vec2_t const *location, uint8_t *flags) {
     if (!cell || !flags) return false;
     memcpy(flags, cell, sizeof(*flags));
     return true;
+}
+
+int32_t CM_SetTerrainPathingFlags(vec2_t const *location, uint8_t mask, bool blocked) {
+    pathMapCell_t const *cell = terrain_cell_at(location);
+    uint8_t *bits = (uint8_t *)cell;
+    if (!cell) return -1;
+    *bits = blocked ? *bits | mask : *bits & ~mask;
+    return (int32_t)(cell - pathmap.terrain);
 }
 
 bool CM_TerrainPointIsWalkable(vec2_t const *location) {
@@ -1575,8 +1641,10 @@ static bool find_approach_point_to_footprint_for_radius(
     vec2_t best_any = { 0, 0 };
     int radius_cells, padding_cells, reach_x, reach_y;
     int min_x, max_x, min_y, max_y;
+    uint32_t from_region;
     bool found_direct = false;
     bool found_any = false;
+    bool best_reach = false;
 
     if (!target || !from || !out || range < 0.0f ||
         !(pt = target->pathtex) || !pathmap.original || !pathmap.approach_mask ||
@@ -1590,6 +1658,7 @@ static bool find_approach_point_to_footprint_for_radius(
     cell_size = MIN(cell_x, cell_y);
     center = LocationToPathMap(&target->s.origin2);
     radius_cells = (int)ceilf(MAX(0.0f, radius) / cell_size);
+    from_region = static_component_of(from, radius, radius_cells);
     padding_cells = (int)ceilf(MAX(0.0f, range) / cell_size) + radius_cells + 1;
     min_x = MAX(0, center.x - (int)pt->width / 2 - padding_cells);
     max_x = MIN((int)pathmap.width - 1,
@@ -1666,10 +1735,16 @@ static bool find_approach_point_to_footprint_for_radius(
             vec2_t candidate;
             float dxw, dyw, dist2;
             uint8_t const inner_rank = pathmap.approach_mask[x + y * pathmap.width];
+            bool reach;
 
             if (!inner_rank ||
                 !is_pathable_node_original_for_radius_cells(x, y, radius_cells))
                 continue;
+            /* Fix: a cell the mover's walkable region does not reach ranks below every cell it does. Return
+             * Resources took the nearest inner-ring cell, which a row of Farms can seal into a pocket by the hall;
+             * the workers walked in place at the end of a partial route and the hall's open faces were never used.
+             * With no reachable cell at all the nearest one is kept, as before. */
+            reach = !from_region || static_components.label[x + y * pathmap.width] == from_region;
             candidate = CM_GetDenormalizedMapPosition((x + 0.5f) / pathmap.width,
                                                        (y + 0.5f) / pathmap.height);
             dxw = candidate.x - from->x;
@@ -1684,8 +1759,9 @@ static bool find_approach_point_to_footprint_for_radius(
              * because it is closer to the worker, and can stop outside the
              * behavior's interaction boundary. */
             if (prefer_inner_edge) {
-                if (!found_any || inner_rank < best_inner_rank ||
-                    (inner_rank == best_inner_rank && dist2 < best_any_dist2)) {
+                if (!found_any || reach > best_reach || (reach == best_reach && (inner_rank < best_inner_rank ||
+                    (inner_rank == best_inner_rank && dist2 < best_any_dist2)))) {
+                    best_reach = reach;
                     best_inner_rank = inner_rank;
                     best_any_dist2 = dist2;
                     best_any = candidate;
@@ -1694,7 +1770,8 @@ static bool find_approach_point_to_footprint_for_radius(
                 continue;
             }
 
-            if (!found_any || dist2 < best_any_dist2) {
+            if (!found_any || reach > best_reach || (reach == best_reach && dist2 < best_any_dist2)) {
+                best_reach = reach;
                 best_any_dist2 = dist2;
                 best_any = candidate;
                 found_any = true;
@@ -1844,18 +1921,18 @@ static point2_t LocationToPathMap(vec2_t const *location) {
  * The 'closed' flag means "currently queued"; since a cell is never queued
  * twice, at most width*height cells are queued at once and the ring buffer of
  * width*height+1 never overflows. */
-static bool resolve_heatmap_request(edict_t *goalentity, float radius, uint8_t blocked_flags,
+static bool resolve_heatmap_request(vec2_t const *location, float radius, uint8_t blocked_flags,
                                     point2_t *target, int *radius_cells) {
     uint32_t const map_cells = pathmap.width * pathmap.height;
 
-    if (!goalentity || !target || !radius_cells || !pathmap.data ||
+    if (!location || !target || !radius_cells || !pathmap.data ||
         !pathmap.original || !pathmap.heatmap || !map_cells)
         return false;
 
     *radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
-    *target = LocationToPathMap(&goalentity->s.origin2);
+    *target = LocationToPathMap(location);
     if (!is_pathable_node_original_for_radius_cells_flags(target->x, target->y, *radius_cells, blocked_flags)) {
-        if (!closest_pathable_node_original_flags(&goalentity->s.origin2, radius, blocked_flags, target))
+        if (!closest_pathable_node_original_flags(location, radius, blocked_flags, target))
             return false;
     }
     return true;
@@ -1885,6 +1962,10 @@ bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *ta
     while (!step_heatmap_build(&job, UINT_MAX)) {
         /* UINT_MAX is already effectively unbounded for WC3 pathmap sizes. */
     }
+    /* This flood used the prices and queue that the frame-budgeted job shares. That job used to resume on them and
+     * publish a field rooted here instead of at its own goal, which sent its movers the wrong way; it now starts
+     * over. */
+    heatmap_job.started = false;
     n = CM_GetNormalizedMapPosition(target->x, target->y);
     tx = n.x * pathmap.width;
     ty = n.y * pathmap.height;
@@ -2062,7 +2143,8 @@ uint32_t CM_BuildHeatmapForRadius(edict_t *goalentity, float radius) {
     int cached;
     heatmapJob_t job = { 0 };
 
-    if (!resolve_heatmap_request(goalentity, radius, CM_PATHING_UNWALKABLE, &target, &radius_cells))
+    if (!goalentity || !resolve_heatmap_request(&goalentity->s.origin2, radius, CM_PATHING_UNWALKABLE, &target,
+                                                &radius_cells))
         return 0;
 
     cached = find_cached_heatmap(target, radius_cells, CM_PATHING_UNWALKABLE);
@@ -2091,14 +2173,14 @@ uint32_t CM_BuildHeatmap(edict_t *goalentity) {
 /* Request a game-routing field without doing a synchronous whole-map flood.
  * Cache misses take a place in the shared FIFO so an earlier entity visited
  * every frame cannot repeatedly claim the single build slot. */
-uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
-                                        float radius, uint8_t blocked_flags) {
+static uint32_t request_heatmap(edict_t *requester, edict_t *goalentity, vec2_t const *location,
+                                float radius, uint8_t blocked_flags) {
     point2_t target;
     int radius_cells;
     int cached;
 
     blocked_flags = normalize_blocked_flags(blocked_flags);
-    if (!resolve_heatmap_request(goalentity, radius, blocked_flags, &target, &radius_cells))
+    if (!resolve_heatmap_request(location, radius, blocked_flags, &target, &radius_cells))
         return 0;
 
     cached = find_cached_heatmap(target, radius_cells, blocked_flags);
@@ -2117,6 +2199,17 @@ uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
     if (!heatmap_job.active)
         (void)heatmap_job_start_next();
     return 0;
+}
+
+uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
+                                        float radius, uint8_t blocked_flags) {
+    return goalentity ? request_heatmap(requester, goalentity, &goalentity->s.origin2, radius, blocked_flags) : 0;
+}
+
+/* A field rooted at a bare point, for a mover's private route end that no entity marks (the closest reachable
+ * point of an unreachable Move); it shares the cache and the FIFO with entity goals. */
+uint32_t CM_RequestHeatmapForPointFlags(edict_t *requester, vec2_t const *point, float radius, uint8_t blocked_flags) {
+    return request_heatmap(requester, NULL, point, radius, blocked_flags);
 }
 
 uint32_t CM_RequestHeatmapForRadiusFlags(edict_t *goalentity, float radius, uint8_t blocked_flags) {
@@ -2201,6 +2294,8 @@ bool CM_AccelerateRoute(routePath_t *path, pathAccelParams_t const *params, vec2
 float CM_SlideRoute(routeSlide_t const *slide) {
     for (int ring = 1; ring <= slide->rings; ring++) {
         for (int sign = 1; sign >= -1; sign -= 2) {
+            if (slide->side && sign != slide->side)
+                continue;
             float angle = slide->angle + sign * ring * BZ_ROUTE_SLIDE_STEP;
             while (angle > (float)M_PI) angle -= 2.0f * (float)M_PI;
             while (angle < -(float)M_PI) angle += 2.0f * (float)M_PI;

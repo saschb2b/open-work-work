@@ -2,7 +2,7 @@
 
 #define BLIZZARD_DAMAGE_PHASE 0x80000000u
 #define BLIZZARD_LEVEL_MASK   0x7fffffffu
-#define BLIZZARD_SHARD_DELAY_MS 800u
+#define BLIZZARD_SHARD_DELAY_MS 800u // milliseconds; shard fall before a wave's damage (Warsmash), inside the Cast interval
 
 static uint32_t blizzard_level(edict_t const *ent) {
     uint32_t const level = ent ? ent->variation & BLIZZARD_LEVEL_MASK : 0;
@@ -63,7 +63,7 @@ void carrion_wave_think(edict_t *wave);
 static bool blizzard_hits(edict_t *ent, edict_t *target) {
     edict_t *caster = ent->owner;
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-           S_SpellAllowsTarget(ent->class_id, caster, target) &&
+           S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
            (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR || G_UnitIsStructure(target)) &&
            Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision;
 }
@@ -119,33 +119,37 @@ static void blizzard_spawn_shards(edict_t *ent) {
     }
 }
 
+/* Warsmash splits each Blizzard wave into presentation and impact: the
+ * authored shards appear first, then their gameplay damage lands 0.8s
+ * later.  Keep the phase on the already-serialized variation field so a
+ * live channel needs no new save-field or callback-table entry.
+ * Wave k's shards fall k x `wait` (the row's Cast) after the channel began and
+ * the channel ends at waves x `wait`: the shard fall is a lead inside the
+ * interval. This used to wait a full Cast after each impact, 1.8 s a wave and
+ * about 12 s for six, where 1.29.2's rows give one wave per second. Absolute
+ * deadlines keep frame jitter from stretching the channel. */
 void blizzard_think(edict_t *ent) {
-    uint32_t now = G_Time();
+    uint32_t const interval = (uint32_t)MAX(FRAMETIME, ent->wait * 1000.0f);
+    uint32_t const fall = MIN(BLIZZARD_SHARD_DELAY_MS, interval);
 
     if (!S_SpellChannelActive(ent)) { S_SpellEndChannel(ent); return; }
-    if (ent->freetime && now < ent->freetime)
-        return;
-
-    /* Warsmash splits each Blizzard wave into presentation and impact: the
-     * authored shards appear first, then their gameplay damage lands 0.8s
-     * later.  Keep the phase on the already-serialized variation field so a
-     * live channel needs no new save-field or callback-table entry. */
-    if (!(ent->variation & BLIZZARD_DAMAGE_PHASE)) {
-        blizzard_spawn_shards(ent);
-        ent->variation |= BLIZZARD_DAMAGE_PHASE;
-        ent->freetime = now + BLIZZARD_SHARD_DELAY_MS;
-        return;
+    while (ent->freetime <= G_Time()) {
+        if (ent->variation & BLIZZARD_DAMAGE_PHASE) {
+            blizzard_wave_damage(ent);
+            ent->variation &= BLIZZARD_LEVEL_MASK;
+            if (ent->resources > 0)
+                ent->resources--;
+            ent->freetime += interval - fall;
+            if (!S_SpellChannelActive(ent)) { S_SpellEndChannel(ent); return; }
+        } else if (!ent->resources) {
+            S_SpellEndChannel(ent);
+            return;
+        } else {
+            blizzard_spawn_shards(ent);
+            ent->variation |= BLIZZARD_DAMAGE_PHASE;
+            ent->freetime += fall;
+        }
     }
-
-    blizzard_wave_damage(ent);
-    ent->variation &= BLIZZARD_LEVEL_MASK;
-    if (ent->resources > 0)
-        ent->resources--;
-    if (ent->resources == 0) {
-        S_SpellEndChannel(ent);
-        return;
-    }
-    ent->freetime = now + (uint32_t)MAX(FRAMETIME, ent->wait * 1000.0f);
 }
 
 static bool shockwave_hits(edict_t *target, shockwaveContext_t const *ctx) {
@@ -158,7 +162,8 @@ static bool shockwave_hits(edict_t *target, shockwaveContext_t const *ctx) {
     offset = Vector2_sub(&target->s.origin2, &ctx->caster->s.origin2);
     along = Vector2_dot(&offset, &ctx->direction);
     across = offset.x * ctx->direction.y - offset.y * ctx->direction.x;
-    return along >= 0.0f && along <= ctx->length && fabsf(across) <= ctx->width;
+    return along >= 0.0f && along <= ctx->length &&
+           fabsf(across) <= ctx->width + MAX(0.0f, target->collision);
 }
 
 /* Return the distance along *this frame's finite sweep*. A target outside
@@ -172,7 +177,8 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
 
     if (!S_SpellIsAliveTarget(target) || target == caster ||
         !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
-        !S_SpellIsEnemy(caster, target) || G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
+        !S_SpellIsEnemy(caster, target) || G_UnitIsMechanical(target) ||
+        G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         (!visited_cached && carrion_wave_visited(wave, target))) return false;
 
     offset = Vector2_sub(&target->s.origin2, start);
@@ -622,6 +628,13 @@ void starfall_think(edict_t *ent) {
         S_SpellEndChannel(ent);
         return;
     }
+    /* The end is checked before the wave, so Dur / DataB waves fall in Dur
+     * seconds; a wave used to fall at the very end too, one more than that. */
+    if (ent->spawn_time && now >= ent->spawn_time) {
+        S_SpellEndAreaPresentation(ent);
+        S_SpellEndChannel(ent);
+        return;
+    }
     if (ent->freetime && now < ent->freetime)
         return;
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
@@ -629,15 +642,14 @@ void starfall_think(edict_t *ent) {
                   (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR ||
                    G_UnitIsStructure(target)) &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
-        S_SpellDamage(target, caster, ent->damage);
+        float const building_scale = S_SpellData(ent->class_id, level, 3);
+        uint32_t const dmg = G_UnitIsStructure(target) && building_scale > 0.0f
+            ? (uint32_t)MAX(1.0f, (float)ent->damage * building_scale)
+            : ent->damage;
+        S_SpellDamage(target, caster, dmg);
         if (target_art_code && strlen(target_art_code) >= 4)
             G_SpawnAbilityEffectTarget(FS_SLKKey(target_art_code), WC3_EFFECT_TARGET, 0,
                                        target, "origin", true);
-    }
-    if (ent->spawn_time && now >= ent->spawn_time) {
-        S_SpellEndAreaPresentation(ent);
-        S_SpellEndChannel(ent);
-        return;
     }
     ent->freetime = now + (uint32_t)MAX(1.0f, ent->velocity * 1000.0f);
 }
@@ -653,14 +665,12 @@ BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
     uint32_t waves = (uint32_t)S_SpellData(spell->code, level, 1);
     uint32_t damage = (uint32_t)S_SpellData(spell->code, level, 2);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    float cast_delay = S_SpellNumber(spell->code, ABILITY_NUMBER_CAST, level);
-    float wave_interval = cast_delay;
+    float wave_interval = S_SpellNumber(spell->code, ABILITY_NUMBER_CAST, level);
     edict_t *thinker;
 
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 AHbz authors its one-second wave interval in Dur and Cast=0.
-     * Later data moved that interval to Cast and set Dur=0. Keep the first
-     * wave immediate, but use the legacy Dur between subsequent waves. */
+     * Later data moved that interval to Cast and set Dur=0. */
     if (spell->code == MAKEFOURCC('A','H','b','z') && wave_interval <= 0.0f) {
         float const legacy_interval = S_SpellDuration(spell->code, level, false);
         if (legacy_interval > 0.0f) wave_interval = legacy_interval;
@@ -678,10 +688,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
     thinker->velocity = S_SpellData(spell->code, level, 6); /* DataF = Max Damage per Wave */
     thinker->wait = wave_interval;
     thinker->think = blizzard_think;
-    /* Cast is Blizzard's authored delay before the first shard wave.  A zero
-     * delay still begins the shard phase immediately, but damage never lands
-     * until the fixed shard-to-impact delay has elapsed. */
-    thinker->freetime = G_Time() + (uint32_t)MAX(0.0f, cast_delay * 1000.0f);
+    /* The first shards fall as the channel begins. Cast is the interval
+     * between waves, not a delay before the first one: delaying it too made a
+     * six-wave Blizzard channel a further second. */
+    thinker->freetime = G_Time();
     blizzard_think(thinker);
 }
 
@@ -692,8 +702,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
  * selected point. */
 BZ_SIMPLE_SPELL_PROC(AbilityCarrionSwarm) {
     uint32_t level = S_SpellLevel(caster, spell->code);
+    vec2_t const target_point = st.type == SPELL_TARGET_UNIT && st.entity
+        ? st.entity->s.origin2 : st.point;
 
-    carrion_swarm_spawn_missile(caster, spell->code, level, &st.point);
+    carrion_swarm_spawn_missile(caster, spell->code, level, &target_point);
 }
 
 /* Name=Shockwave
@@ -704,8 +716,11 @@ BZ_SIMPLE_SPELL_PROC(AbilityCarrionSwarm) {
 void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code), ntargets = 0;
     shockwaveContext_t ctx = { .caster = caster, .code = spell->code };
-    vec2_t offset = Vector2_sub(&st.point, &caster->s.origin2);
-    float distance = Vector2_distance(&caster->s.origin2, &st.point);
+    vec2_t const target_point = st.type == SPELL_TARGET_UNIT && st.entity
+        ? st.entity->s.origin2 : st.point;
+    vec2_t offset = Vector2_sub(&target_point, &caster->s.origin2);
+    float distance = Vector2_distance(&caster->s.origin2, &target_point);
+    float travel = S_SpellData(spell->code, level, 3);
     float damage = MAX(1.0f, S_SpellData(spell->code, level, 1));
     float maxtotal = S_SpellData(spell->code, level, 2);
     uint32_t base_code = G_AbilityCode(spell->code);
@@ -714,7 +729,9 @@ void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *
 
     if (distance <= 0.0f) return;
     ctx.direction = Vector2_scale(&offset, 1.0f / distance);
-    ctx.length = MIN(distance, S_SpellData(spell->code, level, 3));
+    /* Retail Shockwave always travels its full authored DataC distance along
+     * the cast direction even when clicked closer to the Tauren Chieftain. */
+    ctx.length = travel > 0.0f ? travel : distance;
     ctx.width = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     shockwave_spawn_missile(caster, spell->code, &ctx.direction, ctx.length, speed);
     FILTER_EDICTS(target, shockwave_hits(target, &ctx)) ntargets++;
@@ -733,12 +750,14 @@ BZ_SIMPLE_SPELL_PROC(AbilityShockwave) {
 BZ_SIMPLE_SPELL_PROC(AbilityRainOfFire) {
     uint32_t const level = S_SpellLevel(caster, spell->code);
     uint32_t const waves = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
-    float const duration = S_SpellDuration(spell->code, level, false);
     float const cast_interval = S_SpellNumber(spell->code, ABILITY_NUMBER_CAST, level);
-    /* The Pit Lord's three-second Dur spans every wave, not the interval
-     * between waves. Creep aliases may omit Dur and author a Cast interval. */
-    float const interval = duration > 0.0f ? duration / (float)waves :
-        (cast_interval > 0.0f ? cast_interval : 1.0f);
+    /* Cast is the wave interval, as for Blizzard, whose field family (Hbz1..6)
+     * Rain of Fire shares: 1 in every 1.29.2 row. Dur is each wave's burn, as
+     * ANrf's tooltip says ("damage per second for <ANrf,Dur1> seconds"); it was
+     * read as the whole channel here, six waves 0.5 s apart. */
+    /* TODO: a row with no positive Cast keeps the one-second interval every
+     * stock row authors; no data says what retail does with Cast 0. */
+    float const interval = cast_interval > 0.0f ? cast_interval : 1.0f;
     edict_t *thinker = S_SpellChannelThinker(caster, spell->code);
     if (!thinker) return;
     thinker->s.origin2 = st.point;
@@ -765,6 +784,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityRainOfFire) {
 /* Death and Decay deals the authored percentage of each enemy's maximum life
  * on every pulse; unlike Rain of Fire, DataA is not a fixed damage amount. */
 #define DEATH_AND_DECAY_AREA_EFFECT_COUNT 10
+#define DEATH_AND_DECAY_PULSE_MS 1000u // milliseconds; AUdd authors no interval, Udd1 is "Max Life Drained per Second (%)"
 
 static umove_t death_and_decay_area_effect_move = { "stand", NULL, G_FreeEdict, NULL };
 
@@ -815,9 +835,13 @@ static void death_and_decay_spawn_area_effects(edict_t *thinker, uint32_t code,
     }
 }
 
+/* DataB is Building Reduction (Udd2), read at each pulse so the thinker's
+ * saved fields keep their meaning. It used to be read as the pulse interval:
+ * one second only because the stock reduction is 1, and no reduction. */
 void death_and_decay_think(edict_t *ent) {
     uint32_t now = G_Time();
     edict_t *caster = ent->owner;
+    float const reduction = S_SpellData(ent->class_id, S_SpellLevel(caster, ent->class_id), 2);
 
     if (!S_SpellChannelActive(ent)) { S_SpellEndAreaPresentation(ent); S_SpellEndChannel(ent); return; }
     if (ent->spawn_time && now >= ent->spawn_time) {
@@ -828,14 +852,19 @@ void death_and_decay_think(edict_t *ent) {
     if (ent->freetime && now < ent->freetime) return;
     death_and_decay_spawn_area_effects(ent, ent->class_id, S_SpellLevel(caster, ent->class_id),
                                       &ent->s.origin2, ent->collision);
-    FILTER_EDICTS(target, target->inuse && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsEnemy(caster, target) &&
+    /* "Damages everything in its area of effect" (its tooltip), and the row's
+     * target list names no side: allies and neutrals too, the caster spared as
+     * by Blizzard. Only enemies were hit before. */
+    FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
+                  S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
-        S_SpellDamage(target, caster, (uint32_t)MAX(1.0f, target->health.max_value * ent->wait));
+        float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
+        S_SpellDamageUltimate(target, caster,
+                              (int)MAX(1.0f, target->health.max_value * ent->wait * scale), true);
     }
     FILTER_EDICTS(target, death_and_decay_hits_tree(target, &ent->s.origin2, ent->collision))
         G_DestructableApplyDamage(target, caster, MAX(1.0f, target->health.max_value * ent->wait));
-    ent->freetime = now + (uint32_t)(MAX(0.1f, ent->velocity) * 1000.0f);
+    ent->freetime = now + DEATH_AND_DECAY_PULSE_MS;
 }
 
 /* Name=Death and Decay
@@ -849,7 +878,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityDeathAndDecay) {
     thinker->s.origin.y = st.point.y;
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     thinker->wait = S_SpellData(spell->code, level, 1);
-    thinker->velocity = MAX(0.1f, S_SpellData(spell->code, level, 2));
     thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, S_SpellDuration(spell->code, level, true)) * 1000.0f);
     thinker->think = death_and_decay_think;
     {
@@ -880,7 +908,8 @@ static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilit
 #endif
 
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsEnemy(caster, target) &&
+                  S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                  !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius) {
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && buff && strlen(buff) >= 4 && duration > 0.0f)
             S_SpellApplyTimedStatusFromAbility(target, spell->code, level, buff,
@@ -917,7 +946,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
         if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target)) {
             if (buff && strlen(buff) >= 4) {
                 heroabilitystatus_t *status = S_SpellApplyTimedStatus(
-                    target, buff, rank, S_SpellHeroDuration(spell->code, rank, target));
+                    target, buff, rank, S_SpellResistantDuration(spell->code, rank, target));
                 if (status) unit_status_enabletargetart(target, status, "origin");
             }
         }
@@ -934,20 +963,23 @@ void tranquility_think(edict_t *ent) {
         S_SpellEndChannel(ent);
         return;
     }
+    /* As Starfall: Dur / DataB heals in Dur seconds ("<AEtq,DataA1> hit
+     * points per second. Lasts <AEtq,Dur1> seconds"), not one more at the end. */
+    if (ent->spawn_time && now >= ent->spawn_time) {
+        S_SpellEndAreaPresentation(ent);
+        S_SpellEndChannel(ent);
+        return;
+    }
     if (ent->freetime && now < ent->freetime) return;
     FILTER_EDICTS(target, target->inuse && S_SpellIsAliveTarget(target) &&
                   S_SpellIsFriend(caster, target) &&
+                  !G_UnitIsStructure(target) && target->targtype != TARG_WARD &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
         edict_t *effect;
         S_SpellHeal(target, ent->damage);
         effect = G_SpawnAbilityEffectTarget(heal_art_code, WC3_EFFECT_TARGET, 0, target, NULL, true);
         if (!effect)
             G_SpawnAbilityEffectTarget(heal_art_code, WC3_EFFECT_EFFECT, 0, target, NULL, true);
-    }
-    if (ent->spawn_time && now >= ent->spawn_time) {
-        S_SpellEndAreaPresentation(ent);
-        S_SpellEndChannel(ent);
-        return;
     }
     ent->freetime = now + (uint32_t)(MAX(0.1f, ent->velocity) * 1000.0f);
 }
@@ -964,7 +996,19 @@ BZ_SIMPLE_SPELL_PROC(AbilityTranquility) {
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     thinker->velocity = MAX(0.1f, S_SpellData(spell->code, level, 2));
-    thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, S_SpellDuration(spell->code, level, true)) * 1000.0f);
+    {
+        float const dur = S_SpellDuration(spell->code, level, false);
+        float const invuln = S_SpellData(spell->code, level, 4);
+        thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, dur > 0.0f ? dur : S_SpellDuration(spell->code, level, true)) * 1000.0f);
+        /* Retail Tranquility grants initial invulnerability (DataD = 3.0s) on cast. */
+        if (invuln > 0.0f) {
+            heroabilitystatus_t *status = S_SpellApplyTimedStatus(caster, "BEtq", level, invuln);
+            if (status) {
+                status->state_mask |= WC3_STATUS_STATE_INVULNERABLE;
+                status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
+            }
+        }
+    }
     S_SpellBeginAreaPresentation(thinker, spell->code, level, &thinker->s.origin2);
     thinker->think = tranquility_think;
     tranquility_think(thinker);
@@ -982,7 +1026,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityStarfall) {
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     thinker->velocity = MAX(1.0f, S_SpellData(spell->code, level, 2));
-    thinker->spawn_time = G_Time() + (uint32_t)(MAX(1.0f, S_SpellDuration(spell->code, level, true)) * 1000.0f);
+    {
+        float const dur = S_SpellDuration(spell->code, level, false);
+        thinker->spawn_time = G_Time() + (uint32_t)(MAX(1.0f, dur > 0.0f ? dur : S_SpellDuration(spell->code, level, true)) * 1000.0f);
+    }
     S_SpellBeginAreaPresentation(thinker, spell->code, level, &thinker->s.origin2);
     thinker->think = starfall_think;
     starfall_think(thinker);

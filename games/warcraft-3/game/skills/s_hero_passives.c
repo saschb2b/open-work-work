@@ -542,6 +542,8 @@ bool S_AuraUnitActive(edict_t const *unit) {
     return unit && unit->inuse && !M_IsDead(unit) &&
            !(unit->svflags & SVF_STATIC_SCENERY) &&
            !(unit->s.renderfx & RF_HIDDEN) &&
+           !(unit->aiflags & AI_ILLUSION) &&
+           !S_UnitPolymorphed(unit) && !S_UnitIsCycloned(unit) &&
            !S_PermanentInvisibilityActive(unit) && !S_GhostActive(unit) && !S_ShadowMeldActive(unit);
 }
 
@@ -592,8 +594,8 @@ static bool aura_allows_target(edict_t *source, edict_t *target, cstring_t targe
     /* "player": only units owned by the aura source's player. */
     if (aura_target_has_token(targets, "player", "play") && target->s.player != source->s.player) return false;
     if (aura_target_has_token(targets, "nonhero", "nonh") && G_UnitIsHero(target)) return false;
-    if (aura_target_has_token(targets, "mechanical", "mech") && target->targtype != TARG_MECHANICAL) return false;
-    if (aura_target_has_token(targets, "organic", "orga") && target->targtype == TARG_MECHANICAL) return false;
+    if (aura_target_has_token(targets, "mechanical", "mech") && !G_UnitIsMechanical(target)) return false;
+    if (aura_target_has_token(targets, "organic", "orga") && G_UnitIsMechanical(target)) return false;
     if (aura_target_has_token(targets, "structure", "stru") && !G_UnitIsStructure(target)) return false;
     /* WC3 target lists may name both vulnerability classes; that means either
      * class is accepted, not that both conditions must hold. */
@@ -1048,7 +1050,7 @@ static void spiked_barricades_sync_effect(edict_t *unit) {
         return;
     }
     art = G_AbilityEffectArt(ID_SPIKED_BARRICADES, WC3_EFFECT_TARGET, 0);
-    if (!art || !*art || !strcmp(art, "-") || !strcmp(art, "_"))
+    if (!W3_AssetPath(art))
         art = "Abilities\\Spells\\Orc\\SpikeBarrier\\SpikeBarrier.mdx";
     effect = G_SpawnModelEffect(art, NULL, unit, NULL, false);
     if (effect) {
@@ -1070,6 +1072,13 @@ void S_UpdateUnitPassiveEffects(edict_t *unit) {
 }
 
 /* Refresh all combat aura families together so one recipient scan serves every consumer. */
+/* What the source's research adds to one Data field of its aura. raud "Aura Data Bonus" adds the owner's research to
+ * DataA of the ability the upgrade's code names: Upgraded War Drums (Rwdm, 0.1 on Aakb) makes the Kodo's 0.1 a 0.2.
+ * It was not read before, and the research changed nothing. */
+static float aura_upgrade_bonus(edict_t const *source, uint32_t alias, uint32_t data) {
+    return data == 1 ? G_UnitUpgradeAbilityBonus(source, ID_UPGRADE_EFFECT_AURA_DATA, alias) : 0.0f;
+}
+
 static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
     uint32_t slot = sizeof(aura_cache_keys) / sizeof(*aura_cache_keys);
     uint32_t ability_generation;
@@ -1095,7 +1104,9 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
             row = G_AbilityLevel(ability.alias, ability.level);
             if (Vector2_distance(&aura->s.origin2, &unit->s.origin2) > row->area ||
                 !aura_allows_target(aura, unit, row->targs)) continue;
-            result = MAX(result, row->data[data - 1].number);
+            /* Retail Aasl (Tornado Slow Aura) stores negative DataA1 (-0.60); take magnitude. */
+            float const raw_val = row->data[data - 1].number + aura_upgrade_bonus(aura, ability.alias, data);
+            result = MAX(result, fabsf(raw_val));
         }
         return result;
     }
@@ -1135,7 +1146,8 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
                 if (Vector2_distance(&aura->s.origin2, &unit->s.origin2) > row->area ||
                     !aura_allows_target(aura, unit, row->targs)) continue;
                 {
-                    float amount = row->data[aura_cache_keys[j].data - 1].number;
+                    uint32_t const field = aura_cache_keys[j].data;
+                    float amount = row->data[field - 1].number + aura_upgrade_bonus(aura, ability.alias, field);
                     /* ABILITY_BLF_PERCENT_BONUS_UAU3: when enabled, Unholy
                      * Aura's DataB is max-life regeneration per second. DataA
                      * remains the ordinary movement-speed fraction. */
@@ -1484,7 +1496,8 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
     cstring_t buff_list, buff;
 
     if (!attacker || !target || !attacker->unit_state ||
-        attacker->unit_state->attack1.weapon != WPN_MISSILE) return damage;
+        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
+         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return damage;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t *status = attacker->unit_state->statuses + i;
         uint32_t const source = status->source_ability ? status->source_ability : status->code;
@@ -1496,13 +1509,14 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
         level = status->rank ? status->rank : status->level;
         break;
     }
-    /* TFT Frost Tower owns Afra as a passive attack ability. Unlike the Sea
-     * Witch's Frost Arrows, it has no selected autocast state. */
+    /* TFT Frost Tower (Afra) and Frost Wyrm / Blue Dragon (Afrb) own passive
+     * on-hit cold attacks with no selected autocast state. */
     if (!level) {
-        uint32_t const frost_level = G_UnitAbilityLevel(attacker, ID_FROST_ATTACK);
-        if (frost_level) {
-            code = ID_FROST_ATTACK;
-            level = frost_level;
+        uint32_t const frost_code = G_UnitAbilityLevel(attacker, ID_FROST_ATTACK) ? ID_FROST_ATTACK
+            : (G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','r','b')) ? MAKEFOURCC('A','f','r','b') : 0);
+        if (frost_code) {
+            code = frost_code;
+            level = G_UnitAbilityLevel(attacker, frost_code);
         }
     }
     if (!level && attacker->unit_state->autocast &&
@@ -1512,18 +1526,25 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
         level = G_UnitAbilityLevel(attacker, code);
     }
     if (!code || !level) return damage;
+    bool const passive_frost = G_AbilityCode(code) == ID_FROST_ATTACK || G_AbilityCode(code) == MAKEFOURCC('A','f','r','b');
+    if (!passive_frost) {
+        if (S_UnitIsSilenced(attacker) || !S_SpellAllowsTarget(code, attacker, target)) {
+            if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
+            return damage;
+        }
+    }
     if (!S_SpellSpendMana(attacker, code, level)) {
         if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
         return damage;
     }
     if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
     buff_list = S_SpellBuffId(code, level);
-    /* Afra authors only Bfro. Cold Arrows rows list their buffs by role:
+    /* Afra/Afrb author only Bfro. Cold Arrows rows list their buffs by role:
      * non-stacking, stacking slow (Bcsd), stacking info. Stock 1.29.2 AHca and
      * ACcw author "BHca,Bcsd,Bcsi" and ANfa "BHca,Bcsd", so index 1 is the slow
      * Bcsd whose modifiers status_apply_authored_modifiers owns. */
-    buff = S_SpellBuffToken(buff_list, G_AbilityCode(code) == ID_FROST_ATTACK ? 0 : 1);
-    if (!buff) buff = "Bcsd";
+    buff = S_SpellBuffToken(buff_list, passive_frost ? 0 : 1);
+    if (!buff) buff = passive_frost ? "Bfro" : "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,
         S_SpellResistantDuration(code, level, target));
     return damage + (int)S_SpellData(code, level, 1);
@@ -1578,6 +1599,7 @@ static void mana_shield_apply(edict_t *unit, uint32_t code, uint32_t level, uint
     if (!status) return;
     status->source_ability = code;
     status->rank = level;
+    status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
     unit_status_enabletargetart(unit, status, "origin");
 }
 
@@ -1595,6 +1617,15 @@ BZ_ABILITY_PROC(CAbilityManaShield) {
     active = buff && G_UnitStatusLevel(ent, buff);
     switch (msg) {
     case A_TOGGLE_ON: return active;
+    case A_COMMAND:
+        /* Turning Mana Shield OFF costs 0 mana and is never blocked by cooldown (retail 1.29.2). */
+        if (active) {
+            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) ||
+                S_UnitIsCycloned(ent) || S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
+            mana_shield_remove(ent, buff);
+            return true;
+        }
+        return CAbilitySimpleSpell(ent, msg, call);
     case A_EXECUTE:
         if (active) mana_shield_remove(ent, buff);
         else mana_shield_apply(ent, code, level, buff);
@@ -1645,18 +1676,21 @@ float S_ThornsMeleeDamageReturn(edict_t const *target, float damage) {
     return target && damage > 0.0f ? damage * hero_aura_bonus((edict_t *)target, ID_THORNS_AURA, 1) : 0.0f;
 }
 
+/* Melee is the engine's one definition: a ranged instant weapon (Rifleman) used to count and took the return. */
 float S_ThornsDamageReturn(edict_t const *target, edict_t const *attacker, float damage) {
-    if (!target || !attacker || !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_NORMAL && attacker->unit_state->attack1.weapon != WPN_INSTANT))
+    if (!target || !attacker || !attacker->unit_state || !S_AttackProfileIsMelee(&attacker->unit_state->attack1))
         return 0.0f;
     return S_ThornsMeleeDamageReturn(target, damage);
 }
 
 bool S_EvasionRoll(edict_t *target) {
-    abilityAliasRef_t ev = S_ResolveAbilityAlias(target, ID_EVASION);
+    abilityAliasRef_t ev;
     uint32_t level;
-    float chance = ev.alias && ev.level ? S_SpellData(ev.alias, ev.level, 1) : 0.0f;
-    if (target && G_InventoryCanUseItems(target)) {
+    float chance;
+    if (!target || S_UnitPolymorphed(target)) return false;
+    ev = S_ResolveAbilityAlias(target, ID_EVASION);
+    chance = ev.alias && ev.level ? S_SpellData(ev.alias, ev.level, 1) : 0.0f;
+    if (G_InventoryCanUseItems(target)) {
         FOR_LOOP(slot, G_InventoryCapacity(target)) {
             edict_t *item = G_InventoryItem(target, slot);
             cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;
@@ -1670,11 +1704,12 @@ bool S_EvasionRoll(edict_t *target) {
             }
         }
     }
-    if (chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance) return true;
+    /* Retail 1.29.2: Evasion sources do not stack; highest single evasion chance wins. */
     level = G_UnitAbilityLevel(target, ID_DRUNKEN_BRAWLER);
-    uint32_t code = ID_DRUNKEN_BRAWLER;
-    if (!level) { code = ID_DRUNKEN_BRAWLER_CAMPAIGN; level = G_UnitAbilityLevel(target, code); }
-    return level && (float)(G_Rand() % 10000) / 10000.0f < S_SpellData(code, level, 4);
+    { uint32_t code = ID_DRUNKEN_BRAWLER;
+      if (!level) { code = ID_DRUNKEN_BRAWLER_CAMPAIGN; level = G_UnitAbilityLevel(target, code); }
+      if (level) chance = MAX(chance, S_SpellData(code, level, 4)); }
+    return chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance;
 }
 
 int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
@@ -1684,11 +1719,18 @@ int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
         ID_CRITICAL_STRIKE, ID_CREEP_CRITICAL_STRIKE,
         ID_DRUNKEN_BRAWLER, ID_DRUNKEN_BRAWLER_CAMPAIGN
     };
+    if (!attacker || S_UnitPolymorphed(attacker)) return damage;
     FOR_LOOP(i, sizeof(bases) / sizeof(bases[0])) {
         abilityAliasRef_t const own = S_ResolveAbilityAlias(attacker, bases[i]);
         if (!own.level) continue;
         if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
-        return (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
+        {
+            int const crit = (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
+            char text[24];
+            snprintf(text, sizeof(text), "%d!", crit);
+            G_CombatFloatingText(attacker, "CriticalStrike", text);
+            return crit;
+        }
     }
     return damage;
 }
@@ -1700,8 +1742,8 @@ float S_SpikedArmorBonus(edict_t const *unit) {
 
 float S_SpikedCarapaceDamageReturn(edict_t const *unit, float damage) {
     abilityAliasRef_t const own = S_ResolveAbilityAlias((edict_t *)unit, ID_SPIKED_CARAPACE);
-    if (!own.level || damage <= 0.0f) return 0.0f;
-    return MAX(S_SpellData(own.alias, own.level, 2), damage * S_SpellData(own.alias, own.level, 1));
+    if (!own.level || damage <= 0.0f || S_UnitPolymorphed(unit)) return 0.0f;
+    return damage * S_SpellData(own.alias, own.level, 1);
 }
 
 float S_SpikedBarricadesDamageReturn(edict_t const *unit, float damage) {

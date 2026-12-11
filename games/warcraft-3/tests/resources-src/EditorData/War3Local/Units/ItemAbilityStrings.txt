@@ -1,0 +1,6 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (Reign of Chaos).
+// A buff of the Object Editor's Buffs/Effects tab (docs/editor/abilities.md), under Items.
+[AXit]
+Name=Trank-R
+[BXit]
+Bufftip=Trank-Wirkung-R

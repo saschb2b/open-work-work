@@ -43,7 +43,9 @@ the log has one `update:` line.
 **Turning it off:** `seta cl_update_check 0` in the console or in `config.cfg` (default `1`). The launcher then
 says "No update check: cl_update_check is 0." and **Check Now** still looks once.
 
-**When nothing looks:** a dev build (version `dev`) without `OWW_UPDATE_FEED`, a dedicated server,
+**When nothing looks:** a copy RecompLauncher started (`RECOMPLAUNCHER=1`: the launcher installs every release, so
+not even `update_check` looks and a staged release is left in `.oww-update`, [RecompLauncher](recomplauncher.md)),
+a dev build (version `dev`) without `OWW_UPDATE_FEED`, a dedicated server,
 `cl_update_check 0`, a scripted run (`com_frame_limit` above zero, unless `OWW_UPDATE_FEED` is set), a Linux system
 without libcurl, a platform the release has no file for. A dev build has no release version to compare, so with a
 feed it reads only the news and says "A development build: it does not update itself."
@@ -67,16 +69,18 @@ is always the newest release's. That address is GitHub's download redirect, not 
     "Windows finds Battle.net's Warcraft III (Legacy) by itself"
   ],
   "files": {
-    "linux-x86_64": { "name": "open-work-work-linux-x86_64.tar.gz", "size": 61234567, "sha256": "..." },
-    "linux-x86_64-appimage": { "name": "Open-Work-Work-x86_64.AppImage", "size": 65000000, "sha256": "..." },
-    "windows-x64": { "name": "open-work-work-windows-x64.zip", "size": 70000000, "sha256": "..." }
+    "linux-x86_64": { "name": "open-work-work-0.2.0-linux-x86_64.tar.gz", "size": 61234567, "sha256": "..." },
+    "linux-x86_64-appimage": { "name": "Open-Work-Work-0.2.0-x86_64.AppImage", "size": 65000000, "sha256": "..." },
+    "windows-x64": { "name": "open-work-work-0.2.0-windows-x64.zip", "size": 70000000, "sha256": "..." }
   }
 }
 ```
 
 The keys under `files` are `UPD_PLATFORM` and `UPD_PLATFORM_APPIMAGE` in `common/update.h`, picked by
 `UPD_PlatformKey`: a copy run from the AppImage asks for the AppImage, every other copy for its platform's archive (a
-copy installed by `Open-Work-Work-Setup.exe` too: the installer is no update). Old copies ignore keys they do not
+copy installed by `Open-Work-Work-X.Y.Z-Setup.exe` too: the installer is no update). Each `name` carries its
+release's version (since 0.4.2; before, the names were fixed), and a copy downloads whatever name update.json gives,
+so the names may change from one release to the next. Old copies ignore keys they do not
 know, so a new key costs them nothing. `protocol` is
 `BZ_PROTOCOL_VERSION` from `common/net.h` at the tag. update.json holds no address: the game builds
 `https://github.com/saschb2b/open-work-work/releases/download/<tag>/<name>` itself and refuses a name that is more
@@ -138,7 +142,7 @@ or `%APPDATA%\warcraft-3\` are never written. A copy with no writable home keeps
 
 ### An AppImage
 
-Run from `Open-Work-Work-x86_64.AppImage`, the game's root is the AppImage's read-only mount, so it updates the file
+Run from `Open-Work-Work-X.Y.Z-x86_64.AppImage`, the game's root is the AppImage's read-only mount, so it updates the file
 itself. `CL_UpdateAppImage` reads the AppImage runtime's `APPIMAGE` (the file) and `APPDIR` (its mount), and counts
 only when the executable lies in that mount, so a game started from another AppImage's shell is not taken for one.
 Such a copy:
@@ -149,7 +153,8 @@ Such a copy:
   the launcher offers the releases page;
 - downloads to `<AppImage>.part` beside it, checks size and SHA-256, and `UPD_ReplaceFile` makes it executable and
   renames it over the AppImage: one step, so a failure leaves the old file whole. The running game keeps the old
-  file open and goes on;
+  file open and goes on. The file keeps the name it was downloaded with, version and all, so a Steam shortcut or a
+  desktop entry pointing at it still works;
 - stages nothing, so the next start has nothing to apply. **Restart** `execv`s the AppImage again, and the
   runtime mounts the new one.
 
@@ -172,7 +177,8 @@ takes three. Certificates are the system's. The request sends the User-Agent
 The Makefile's `OWW_VERSION` is `X.Y.Z` when `HEAD` is exactly at a tag `vX.Y.Z`, else `dev`; the release workflow
 passes it explicitly. It becomes `BZ_VERSION` in the game executable (a change rebuilds it through
 `build/bin/.version`). `openwarcraft3 -version` prints it and exits; the log's first line and the console's
-greeting show it.
+greeting show it, and the menu library gets it as `mi.version` for the main menu's bottom-right corner, where retail
+prints its build ([main-menu version text](ui-authoring.md#main-menu-version-text)).
 
 ## Testing
 
@@ -195,8 +201,8 @@ folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a w
 make -j FFMPEG=1 OWW_VERSION=0.0.2 build                # the "new release"
 mkdir -p /tmp/oww/feed /tmp/oww/pack/bin /tmp/oww/pack/lib
 cp build/bin/openwarcraft3 /tmp/oww/pack/bin/ && cp -r build/lib/. /tmp/oww/pack/lib/ && cp -r build/share /tmp/oww/pack/
-tar --format=ustar -czf /tmp/oww/feed/open-work-work-linux-x86_64.tar.gz -C /tmp/oww/pack .
-echo placeholder > /tmp/oww/feed/open-work-work-windows-x64.zip
+tar --format=ustar -czf /tmp/oww/feed/open-work-work-0.0.2-linux-x86_64.tar.gz -C /tmp/oww/pack .
+echo placeholder > /tmp/oww/feed/open-work-work-0.0.2-windows-x64.zip
 python3 tools/update_manifest.py v0.0.2 /tmp/oww/feed > /tmp/oww/feed/update.json
 make -j FFMPEG=1 OWW_VERSION=0.0.1 build                # the installed copy: pack it the same way into /tmp/oww/install
 OWW_UPDATE_FEED=/tmp/oww/feed XDG_DATA_HOME=/tmp/oww/home \

@@ -54,10 +54,12 @@ static inline size_t bz_strlcat(char *destination, char const *source, size_t si
 #endif
 
 #define MAX_PATHLEN 256
-#define MAX_PLAYERS 16
+#define MAX_PLAYERS 28 // player numbers; 1.29's layout: 24 players, then the four neutrals at 24-27 (mapinfo.h)
 #define MAX_SELECTED_ENTITIES 64
 #define TOKEN_LEN 1024
 #define FRAMETIME 100
+#define BZ_TICK_MSEC_MIN 20u // ms; fastest real-time tick interval CS_TICK_MSEC may select (50 Hz cap)
+#define BZ_TICK_MSEC_MAX 1000u // ms; slowest real-time tick interval CS_TICK_MSEC may select (1 Hz floor)
 #define MAX_LAYOUT_OBJECTS 1024
 #define MAX_LIST_FETCH_TEXT 2048
 #define MAX_LIST_FETCH_ROWS 32
@@ -237,6 +239,8 @@ enum {
     FLAG(EF_OVERLAY_B, 24), /* game-authored entity overlay category B */
     FLAG(EF_OVERLAY_C, 25), /* game-authored entity overlay category C */
     FLAG(EF_OVERLAY_MANA, 26), /* entity overlay may display the authored mana value */
+    FLAG(EF_SOUND_AMBIENT, 27), /* the entity's looping sound plays on the mixer's ambient bus (s_ambientvolume) */
+    FLAG(EF_SOUND_EVERYWHERE, 28), /* the entity's looping sound is heard at full volume wherever the listener is */
 };
 
 enum {
@@ -273,6 +277,9 @@ enum {
     FLAG(RDF_USE_ENTITY_CAMERA, 5),
     FLAG(RDF_ISOLATED_PARTICLES, 6),
     FLAG(RDF_UI_SPRITE, 7), /* screen-space UI model: events keyed by instance_id, sounds non-positional */
+    /* The view draws across its whole scissor rect, framed as the viewport frames it: viewport and projection stay
+     * the camera image's (so client picking keeps its math), and the renderer extends the image to the scissor. */
+    FLAG(RDF_FILL_SCISSOR, 8),
 };
 
 #define MAX_COMMANDS 12
@@ -283,7 +290,7 @@ enum {
                                 // back as a signed 16-bit short reaches (MSG_ReadEntityBits); unused slots cost no RAM
 #define MAX_PACKET_ENTITIES 2048 // per-frame packet snapshot budget; a full snapshot of this many stays under MAX_MSGLEN
 #define SNAPSHOT_RING_ENTITIES_PER_CLIENT 1024 // server entity ring per client slot and frame; larger frames share it
-#define MAX_CLIENTS 24
+#define MAX_CLIENTS MAX_PLAYERS // game clients; one per player number, neutrals included, so every number has a player
 #define MAX_MODELS 512 // campaign maps can reference more than 255 distinct models
 #define MAX_FONTSTYLES 256
 #define MAX_SOUNDS 1024 // campaign maps can reference more than 512 unit and ambient sounds
@@ -310,6 +317,8 @@ enum {
     CS_SCENE_WATER_COLOR = 14,
     /* Loading progress of every player in a multiplayer start: "player:percent" pairs, e.g. "0:100 1:45". */
     CS_LOADING_PROGRESS = 15,
+    /* Real-time milliseconds between simulation ticks; empty or out-of-range defaults to FRAMETIME. */
+    CS_TICK_MSEC = 16,
     CS_MAXCLIENTS = 30,
     CS_MAPCHECKSUM = 31,        // for catching cheater maps
     CS_MODELS = 32,
@@ -321,6 +330,14 @@ enum {
     CS_GENERAL = (CS_PLAYERSKINS+MAX_CLIENTS),
     MAX_CONFIGSTRINGS = (CS_GENERAL+MAX_GENERAL),
 };
+
+/* Parse CS_TICK_MSEC (real-time milliseconds per simulation tick), defaulting to FRAMETIME when unset or invalid. */
+static inline uint32_t Com_ParseTickMsec(char const *value) {
+    unsigned parsed = 0;
+    if (!value || !*value || sscanf(value, "%u", &parsed) != 1 || parsed < BZ_TICK_MSEC_MIN || parsed > BZ_TICK_MSEC_MAX)
+        return FRAMETIME;
+    return (uint32_t)parsed;
+}
 
 #define ID_MDLX MAKEFOURCC('M','D','L','X')
 #define ID_43DM MAKEFOURCC('4','3','D','M')
@@ -424,7 +441,11 @@ enum {
     SOUND_LIST_PREEMPT = 16, SOUND_LIST_OLDEST = 32,
     SOUND_NO_DUPLICATES = 64, SOUND_DUPLICATE_PREEMPT = 128,
     SOUND_NO_DUPLICATE_USERS = 1024, SOUND_USER_PREEMPT = 2048,
-    SOUND_IGNORE_USER = 32768
+    SOUND_IGNORE_USER = 32768,
+    SOUND_RESPONSE = 16384, /* a spoken reply to the player's own input; the client refuses it while s_responses is 0.
+                             * It plays on the voice bus. */
+    SOUND_VOICE = 4096, /* speech (dialogue, transmissions): plays on the mixer's voice bus (s_voicevolume) */
+    SOUND_INTERFACE = 8192, /* an interface sound (clicks, alerts): plays on the interface bus (s_uivolume) */
 };
 typedef struct {
     uint32_t priority, user, request;
@@ -542,6 +563,7 @@ typedef enum {
 #define UI_WINDOW_NO_PAUSE (1u << 3) // flag bit; modal input capture without acquiring the client-owned simulation pause
 #define UI_WINDOW_NO_ESCAPE (1u << 4) // flag bit; Escape is consumed without dismissing the window; used by mandatory result/decision windows
 #define UI_WINDOW_PRESENTATION (1u << 5) // replaces gameplay world/HUD and other windows while active; client owns generic render isolation
+#define UI_WINDOW_FREE_CURSOR (1u << 6) // flag bit; lets the pointer leave the game window; game menu and result screens
 #define MAX_LAYOUT_LAYERS 18
 _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER needs a client layout slot");
 #define UI_WINDOW_CLOSE_ACTION "close_window" // client action; closes the owning window without a server command
@@ -586,7 +608,7 @@ typedef enum {
     /* uiFrame_t.stat is NFT_BYTE on the wire. Keep generic special bindings
      * inside the reserved high-byte range and below 251 so the established
      * selection/context bindings retain their values. */
-    UI_STAT_LOADING_PLAYER_PROGRESS = 231, /* 231..246: loading progress of player 0..15 (CS_LOADING_PROGRESS) */
+    UI_STAT_LOADING_PLAYER_PROGRESS = 223, /* 223..246: loading progress of player 0..23 (CS_LOADING_PROGRESS) */
     UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor */
     UI_STAT_LOADING_STATUS_TEXT = 248, /* text while busy, tooltip text while awaiting acknowledgement */
     UI_STAT_LOADING_PROGRESS = 249, /* client-local normalized resource registration progress */
@@ -597,6 +619,11 @@ typedef enum {
     UI_STAT_CONTEXT_HEALTH,
     UI_STAT_CONTEXT_MANA,
 } UIFRAMESTAT;
+
+#define UI_LOADING_PLAYERS 24 // players; loading rows a frame can bind (UI_STAT_LOADING_PLAYER_PROGRESS + 0..23): every
+                              // playable player of a 1.29 map, the neutrals load nothing
+_Static_assert(UI_STAT_LOADING_PLAYER_PROGRESS + UI_LOADING_PLAYERS == UI_STAT_CLIENT_MESSAGE_TEXT,
+               "loading rows end where the next special binding starts");
 
 _Static_assert(UI_STAT_CONTEXT_MANA <= UINT8_MAX,
                "uiFrame_t.stat bindings must fit the NFT_BYTE wire field");
@@ -699,7 +726,8 @@ struct playerState_s {
     box2_t cinefilter_uv;              // server-interpolated filter texture UV box (min/max)
     uint32_t cinefilter_texmapflags;   // TEXMAP_FLAGS: which UV axes repeat instead of clamping     // BLEND_MODE applied to the filter texture
     float cinefade;                 // full-screen fade alpha [0,1]; collapsed from Q2's blend[4] since no game here uses tinted overlays
-    uint16_t stats[MAX_STATS];        // fast-update integer stats; uint16_t (vs Q3's int) to halve wire size
+    uint32_t stats[MAX_STATS];        // fast-update integer stats; 32-bit since protocol 33 (a game's resource
+                                      // counters pass 65535); only changed slots go on the wire
     cstring_t texts[PLAYERTEXT_COUNT]; // named player text channels used by server-authored UI
 };
 
@@ -781,6 +809,7 @@ typedef struct entityState_s {
     uint16_t name;        /* packed name/socket: 0=none; see ENT_NAME_SLOT_SIZE/ENT_NAMES_PER_CS */
     uint32_t hover_value;   /* hover detail or named-attachment parent+1 when EF_NAMED_ATTACHMENT is set */
     uint16_t sound;
+    uint8_t sound_damp; /* the looping sound plays at (255 - sound_damp) / 255 of full volume; 0, unset, is full */
     uint32_t frame;
     uint8_t event;
     uint32_t flags;
@@ -871,29 +900,26 @@ typedef struct {
 } size2_t;
 
 /* UI canvas contract: how the authored UI scene maps onto the window (docs/architecture/ui-canvas.md).
- * The client resolves it (common/ui_canvas.h), the renderer projects it, the game authors chrome per class. */
+ * The client resolves it (common/ui_canvas.h) and lays out against it, the renderer projects it. */
 typedef enum {
-    UI_CANVAS_STRETCH,       // authored scene fills the window at any aspect; classic WC3 without widescreen chrome
+    UI_CANVAS_STRETCH,       // authored scene fills the window at any aspect
     UI_CANVAS_EXPAND,        // scene widens with the window aspect and the HUD root is the whole scene
-    UI_CANVAS_EXPAND_CENTER, // scene widens, the authored 4:3 HUD root stays centered, extension chrome fills the sides
+    UI_CANVAS_EXPAND_CENTER, // scene widens, the authored 4:3 HUD root stays centered, the world fills the sides
 } UICANVASPOLICY;
-
-typedef enum {
-    UI_CANVAS_STANDARD,    // no scene area beside the HUD root; the game authors its 4:3 chrome only
-    UI_CANVAS_WIDE,        // scene area exists beside the HUD root; the game also authors extension chrome for it
-    UI_CANVAS_FULL_WIDTH,  // full-width HUD layout: clusters anchor across the widened scene with open world gaps
-    UI_CANVAS_CLASS_COUNT,
-} UICANVASCLASS;
 
 typedef struct {
     rect_t scene;            // full UI scene in authored units; the renderer maps it onto the whole drawable
     rect_t root;             // server-authored HUD root inside the scene; centered under UI_CANVAS_EXPAND_CENTER
-    size2_t window;        // logical window size the canvas was resolved from
-    UICANVASPOLICY policy; // resolved once per mounted data by the game's client hook
-    UICANVASCLASS chrome;  // presentation class reported to the game through the ui_canvas client command
+    size2_t window;          // logical window size the canvas was resolved from
+    UICANVASPOLICY policy;   // resolved once per mounted data by the game's client hook
+    bool full_width;         // true when ui_hud_mode=1 and the scene is wide enough for edge-docked HUD islands
 } uiCanvas_t;
 
-
+/* TE_ENTITY_INDICATOR blink: lit for ON_TIME at the start of each PERIOD until LIFETIME. The client times the ring;
+ * a game that tints the same widget in step (WC3 destructables) evaluates the same phases on its server ticks. */
+#define ENTITY_INDICATOR_LIFETIME 1100 /* ms; WC3 1.29.2 indicator lifetime 1.1 s (float at 0xe8dfd0), was 1000 */
+#define ENTITY_INDICATOR_PERIOD 600    /* ms per on/off cycle; two 1.29.2 blink phases, was 500 */
+#define ENTITY_INDICATOR_ON_TIME 300   /* ms lit at the start of each cycle; 1.29.2 phase 0.3 s (0xe94568), was 250 */
 
 typedef enum {
     TE_GUNSHOT,
@@ -1004,7 +1030,10 @@ typedef enum {
 } FRAMETYPE;
 
 #define UIFLAG_RADIAL_SHADE      (1 << 9) // FT_COMMANDBUTTON: uiCommandButton_t carries a client-clock radial timer
-#define UIFLAG_SIZE_TO_CONTENT   (1 << 10) // flag bit; uiNameTag_t measured size; ignored on a fully min+max-anchored axis
+/* UIFLAG_SIZE_TO_CONTENT: with a uiNameTag_t payload the frame takes its measured text size; on FT_TEXT/FT_STRING
+ * with an authored width and height each further line (|n or wrapped) adds a line advance; on a frame without a
+ * payload it grows to its top-anchored content plus frame.value of bottom padding. Ignored on a min+max-anchored axis. */
+#define UIFLAG_SIZE_TO_CONTENT   (1 << 10) // flag bit; client-measured size, see above
 #define UIFLAG_ALTERNATE_ACTIVE (1 << 11) // flag bit; secondary command state is active (for example an autocast toggle)
 #define UIFLAG_ABILITY_ENGAGED (1 << 17) // FT_COMMANDBUTTON: primary ability state is engaged and should glow
 #define UIFLAG_ORDER_QUEUEABLE (1 << 18) // FT_COMMANDBUTTON: Shift appends queue to this command
@@ -1029,6 +1058,7 @@ typedef enum {
 #define UIFLAG_GAMEPAD_STATUS_ICON (1u << 27) // clickable shortcut is included in gamepad status-panel navigation
 #define UIFLAG_GAMEPAD_QUEUE_ITEM (1u << 28) // clickable queue entry is included in gamepad queue navigation
 #define UIFLAG_GAMEPAD_HUD_SHORTCUT (1u << 29) // clickable persistent HUD shortcut stays visible during radial menus
+#define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; the text of this frame's FT_TEXT/FT_STRING children is cut to its rect
 /* Shared uiFrame_t.flagsvalue bits; low bits overlap the frame type/alpha-mode
  * union. Distinct bits add up to exactly their bitwise union, so any overlap fails the build. */
 #define UIFLAG_SHARED_BITS(op) \
@@ -1038,7 +1068,7 @@ typedef enum {
      UIFLAG_ORDER_QUEUEABLE op UIFLAG_TEXTURE_OVERLAY op UIFLAG_TEXT_OVERLAY op \
      UIFLAG_TEXT_RANK_MASK op UIFLAG_ENTITY_STATUSBAR op UIFLAG_HEALTH_GRADIENT op \
      UIFRAME_DISABLED op UIFLAG_GAMEPAD_RADIAL_ORDERED op UIFLAG_GAMEPAD_STATUS_ICON op \
-     UIFLAG_GAMEPAD_QUEUE_ITEM op UIFLAG_GAMEPAD_HUD_SHORTCUT)
+     UIFLAG_GAMEPAD_QUEUE_ITEM op UIFLAG_GAMEPAD_HUD_SHORTCUT op UIFLAG_CLIP_CHILDREN)
 _Static_assert(UIFLAG_SHARED_BITS(+) == UIFLAG_SHARED_BITS(|), "UIFLAG_* bits overlap");
 _Static_assert((UIFLAG_SHARED_BITS(|) & ((1 << 9) - 1)) == 0, "UIFLAG_* bits collide with FDF state bits 0..8");
 
@@ -1189,12 +1219,17 @@ typedef struct {
     uiMultiselectItem_t items[];
 } uiMultiselect_t;
 
+/* Typed payload of FT_TEXT/FT_STRING (and the text of a uiNameTag_t): how the client draws the frame's text.
+ * Offsets and the line advance are in UI_FRAMEPOINT_SCALE wire units of the UI, like frame points. */
 typedef struct {
     uiFontJustificationH_t textalignx: 4;
     uiFontJustificationV_t textaligny: 4;
     int16_t offsetx;
     int16_t offsety;
     RESOURCE font;
+    uint16_t lineheight; /* distance from one line to the next; 0 = the renderer's own advance for the font */
+    int16_t shadowx, shadowy; /* text shadow offset, positive y up as in FDF FontShadowOffset */
+    color32_t shadow; /* FDF FontShadowColor; alpha 0 draws no shadow */
 } uiLabel_t;
 
 typedef struct {
@@ -1440,6 +1475,8 @@ typedef enum {
     LOBBY_SLOT_CLOSED,
 } lobbySlotType_t;
 
+/* One lobby row: authored by the host's setup screen (lobby_slot), kept by the server (svs.lobby), sent to every
+ * client in svc_lobby_setup and resolved into the map's players by SV_ApplyLobbySettings when the game starts. */
 typedef struct lobbySlot_s {
     bool visible;
     bool occupied;
@@ -1449,6 +1486,8 @@ typedef struct lobbySlot_s {
     playerRace_t race;
     uint32_t team;
     uint32_t color;
+    uint32_t difficulty; /* computer AI level in the game's own numbering (one byte on the wire); the game checks it */
+    uint32_t handicap;   /* percent of their type's hit points this player's units get, 1..100; 100 is none */
     UINAME name;
 } lobbySlot_t;
 

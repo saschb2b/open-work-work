@@ -2,6 +2,7 @@
 
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
+#define EARTHQUAKE_PULSE_MS 1000u // milliseconds; AOeq names no interval, its DataB is "Damage per Second to Buildings"
 /* HACK: retail Earthquake's ground shake has not been traced, so these are visual guesses chosen only to make
  * the deformation path observable in game. Replace them once the retail effect is measured. */
 #define EARTHQUAKE_DEFORM_DURATION_MS 1000 // ms; one pulse spans the 1 s damage tick so pulses join without a gap
@@ -45,7 +46,7 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
     cstring_t buff = spell_buff(spell, level);
     if (!st.entity || !buff) return;
     S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
-                                  S_SpellHeroDuration(spell->code, level, st.entity));
+                                  S_SpellResistantDuration(spell->code, level, st.entity));
 }
 
 static void toggle_status_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
@@ -57,13 +58,16 @@ static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t co
                                  uint32_t data, bool exclude_air) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    cstring_t buff = spell_buff(spell, level);
+    bool const is_whirlwind = spell && S_SpellAbilityForCode(spell->code)->proc == CAbilityWhirlwind;
+    cstring_t buff = is_whirlwind ? NULL : spell_buff(spell, level);
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
                   (!exclude_air || G_UnitTargetType(target) != TARG_AIR) &&
                   Vector2_distance(&target->s.origin2, &point) <= area) {
-        S_SpellDamage(target, caster, (int)MAX(1.0f, S_SpellData(spell->code, level, data)));
+        int const dmg = (int)MAX(1.0f, S_SpellData(spell->code, level, data));
+        if (is_whirlwind) S_SpellDamageUltimate(target, caster, dmg, false);
+        else S_SpellDamage(target, caster, dmg);
         if (buff && !M_IsDead(target))
-            S_SpellApplyTimedStatus(target, buff, level, S_SpellHeroDuration(spell->code, level, target));
+            S_SpellApplyTimedStatus(target, buff, level, S_SpellResistantDuration(spell->code, level, target));
     }
 }
 
@@ -149,7 +153,7 @@ void earthquake_think(edict_t *ent) {
     }
     FILTER_EDICTS(target, earthquake_hits_destructable(target, targets, radius, &ent->s.origin2))
         G_DestructableApplyDamage(target, ent->owner, damage);
-    ent->freetime = now + 1000;
+    ent->freetime = now + EARTHQUAKE_PULSE_MS;
 }
 
 void far_sight_think(edict_t *thinker) {
@@ -162,47 +166,59 @@ void far_sight_think(edict_t *thinker) {
                         &thinker->s.origin2, thinker->collision);
 }
 
-void whirlwind_think(edict_t *ent) {
-    if (!S_SpellChannelActive(ent)) {
-        edict_t *caster = S_SpellChannelOwner(ent);
-        if (caster && !M_IsDead(caster) && ent->class_id == MAKEFOURCC('A','O','w','w') &&
+static void whirlwind_finish(edict_t *ent) {
+    edict_t *caster = S_SpellChannelOwner(ent);
+    if (caster) {
+        heroabilitystatus_t *status = unit_findstatus(caster, MAKEFOURCC('B','O','w','w'));
+        if (status) unit_removestatus(caster, status, STATUS_REMOVE_EXPIRE);
+        if (!M_IsDead(caster) && G_AbilityCode(ent->class_id) == MAKEFOURCC('A','O','w','w') &&
             caster->currentmove == &whirlwind_blade_storm_move && caster->stand)
             caster->stand(caster);
-        S_SpellEndChannel(ent);
-        return;
     }
-    abilityitem_t item = S_AbilityItem(ent->class_id);
-    if (G_Time() >= ent->spawn_time) {
-        edict_t *caster = S_SpellChannelOwner(ent);
-        if (caster && !M_IsDead(caster) && ent->class_id == MAKEFOURCC('A','O','w','w') &&
-            caster->currentmove == &whirlwind_blade_storm_move && caster->stand)
-            caster->stand(caster);
-        S_SpellEndChannel(ent);
+    S_SpellEndChannel(ent);
+}
+
+void whirlwind_think(edict_t *ent) {
+    abilityitem_t const item = S_AbilityItem(ent->class_id);
+    bool const is_bladestorm = item.ability && item.ability->proc == CAbilityWhirlwind;
+    edict_t *caster = S_SpellChannelOwner(ent);
+    /* Retail Bladestorm is non-channeled so the Blademaster moves freely while
+     * spinning; it ends only when its duration expires or the caster dies. */
+    bool const active = is_bladestorm ? (caster && !M_IsDead(caster)) : S_SpellChannelActive(ent);
+    if (!active || G_Time() >= ent->spawn_time) {
+        whirlwind_finish(ent);
         return;
     }
     if (ent->freetime && G_Time() < ent->freetime) return;
-    if (item.ability && item.ability->proc == CAbilityWhirlwind)
-        ent->s.origin2 = ent->owner->s.origin2;
-    radial_damage_status(ent->owner, ent->s.origin2, &item, 1,
-                         item.ability && item.ability->proc == CAbilityWhirlwind);
+    if (is_bladestorm)
+        ent->s.origin2 = caster->s.origin2;
+    radial_damage_status(caster, ent->s.origin2, &item, 1, is_bladestorm);
     ent->freetime = G_Time() + 1000;
 }
 
 static void whirlwind_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
-    edict_t *thinker = S_SpellChannelThinker(caster, spell->code);
+    float duration = S_SpellDuration(spell->code, level, false);
+    edict_t *thinker;
+    (void)st;
+    if (duration <= 0.0f) duration = S_SpellDuration(spell->code, level, true);
+    thinker = S_SpellIdentityThinker(caster, spell->code, NULL);
     if (!thinker) return;
-    thinker->spawn_time = G_Time() + (uint32_t)(S_SpellDuration(spell->code, level, true) * 1000.0f);
-    if (spell->code == MAKEFOURCC('A','O','w','w')) {
+    thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
+    if (G_AbilityCode(spell->code) == MAKEFOURCC('A','O','w','w')) {
+        heroabilitystatus_t *status = S_SpellApplyTimedStatus(caster, "BOww", level, duration);
+        if (status) {
+            status->state_mask |= WC3_STATUS_STATE_MAGIC_IMMUNE;
+            status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
+        }
         animation_t const *spin = G_GetUnitAnimation(caster, "attack walk stand spin");
         if (spin) {
-        /* This is presentation inside the active channel, not a new order:
-         * unit_setmove would dispatch A_MOVE_LEAVE and cancel Bladestorm. */
-        caster->currentmove = &whirlwind_blade_storm_move;
-        G_SetUnitAnimation(caster, "attack walk stand spin");
+            caster->currentmove = &whirlwind_blade_storm_move;
+            G_SetUnitAnimation(caster, "attack walk stand spin");
         }
     }
-    thinker->think = whirlwind_think; whirlwind_think(thinker);
+    thinker->think = whirlwind_think;
+    whirlwind_think(thinker);
 }
 
 /* Chemical Rage uses the same Alchemist model in both forms.  Keep the
@@ -226,11 +242,14 @@ void morph_end(edict_t *thinker) {
     if (owner && G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','E','m','e')) {
         heroabilitystatus_t *status = unit_findstatus(owner, MAKEFOURCC('B','E','m','e'));
         if (status) unit_removestatus(owner, status, STATUS_REMOVE_EXPIRE);
+        G_AddUnitAnimationProperties(owner, "alternate", false);
     }
     if (owner && G_TransformUnitType(owner, thinker->resources) &&
         G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','E','m','e') && thinker->velocity > 0.0f)
         G_ApplyTemporaryMaxHealthBonus(owner, -thinker->velocity);
-    if (owner && thinker->class_id == MAKEFOURCC('A','N','c','r')) {
+    if (owner && G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','N','c','r')) {
+        heroabilitystatus_t *status = unit_findstatus(owner, MAKEFOURCC('B','N','c','r'));
+        if (status) unit_removestatus(owner, status, STATUS_REMOVE_EXPIRE);
         G_AddUnitAnimationProperties(owner, "alternate", false);
         if (!M_IsDead(owner)) unit_setmove(owner, &chemical_rage_leave_move);
     }
@@ -243,6 +262,12 @@ void morph_end(edict_t *thinker) {
 static bool black_arrow_ability(uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
     return item.ability && item.ability->proc == CAbilityBlackArrow;
+}
+
+static bool black_arrow_mark_ability(uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    return item.ability && (item.ability->proc == CAbilityBlackArrow ||
+                            item.ability->proc == CAbilityBlackArrowPassive);
 }
 
 bool S_BlackArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
@@ -291,6 +316,7 @@ bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target,
      * ineligible, mana is empty or the weapon swing was evaded. */
     if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
     if (!code || !level || !G_UnitAbilityLevel(attacker, code) ||
+        S_UnitIsSilenced(attacker) ||
         !S_AttackCanTarget(attacker, target) || !S_SpellIsEnemy(attacker, target) ||
         !S_SpellAllowsAreaTarget(code, attacker, target) ||
         !S_SpellSpendMana(attacker, code, level)) return false;
@@ -311,7 +337,7 @@ int S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, int damage) {
 static bool black_arrow_corpse_eligible(edict_t const *victim) {
     UnitData_t const *data;
     if (!victim || !victim->inuse || !(victim->svflags & SVF_MONSTER) ||
-        G_UnitIsHero(victim) || G_UnitIsStructure(victim) ||
+        G_UnitIsHero(victim) || G_UnitIsStructure(victim) || victim->summon_ability ||
         (victim->aiflags & (AI_CORPSE_UNRAISABLE | AI_SCRIPT_EXPLODED | AI_ILLUSION)))
         return false;
     data = victim->data.UnitData ? victim->data.UnitData : G_UnitData(victim->class_id);
@@ -328,7 +354,7 @@ void S_BlackArrowMarkHit(edict_t *attacker, edict_t *victim,
     float duration;
     heroabilitystatus_t *mark;
     if (!attacker || !attacker->inuse || !victim || M_IsDead(victim) ||
-        !ability || !level || !black_arrow_ability(ability) ||
+        !ability || !level || !black_arrow_mark_ability(ability) ||
         !black_arrow_corpse_eligible(victim)) return;
     buff = S_SpellBuffId(ability, level);
     /* RoC/custom aliases can omit a BuffID. Use the stock Black Arrow marker
@@ -341,7 +367,7 @@ void S_BlackArrowMarkHit(edict_t *attacker, edict_t *victim,
     mark = unit_applystatus(victim, &(status_application_t){
         .buff = buff, .level = level, .duration = duration,
         .source_ability = ability, .rank = level, .source = attacker,
-        .buff_flags = WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL
+        .buff_flags = WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_UNDISPELLABLE
     });
     if (mark) {
         mark->source_ability = ability;
@@ -369,13 +395,13 @@ static bool black_arrow_summon_on_death(edict_t *victim, heroabilitystatus_t *ma
         heroabilitystatus_t const *other = victim->unit_state->statuses + i;
         if (other != mark && other->level && other->instance_id > mark->instance_id &&
             (!other->timestamp || other->timestamp > G_Time()) &&
-            black_arrow_ability(other->source_ability)) {
+            black_arrow_mark_ability(other->source_ability)) {
             unit_removestatus_deferred(victim, mark, STATUS_REMOVE_DEATH);
             return true;
         }
     }
     unit_removestatus_deferred(victim, mark, STATUS_REMOVE_DEATH);
-    if (!source || !black_arrow_ability(ability) || !black_arrow_corpse_eligible(victim)) return true;
+    if (!source || !black_arrow_mark_ability(ability) || !black_arrow_corpse_eligible(victim)) return true;
     unit_id = S_SpellUnitId(ability, rank);
     duration = S_SpellData(ability, rank, 3);
     /* Some creep/custom aliases omit their UnitID/lifetime and inherit the
@@ -394,16 +420,59 @@ static bool black_arrow_summon_on_death(edict_t *victim, heroabilitystatus_t *ma
     return true;
 }
 
+/* Resolve an ANbs passive Black Arrow proc from either a direct ANbs ability or
+ * an Orb of Darkness (AIdf / AIsb alias whose UnitID1 points to ANbs). */
+static uint32_t black_arrow_orb_proc(edict_t *attacker, edict_t *target, uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    if (item.ability && item.ability->proc == CAbilityBlackArrowPassive) return code;
+    if (G_AbilityCode(code) == MAKEFOURCC('A','I','s','b')) {
+        uint32_t const proc_id = G_AbilityLevel(code, 1)->unitID;
+        abilityitem_t const proc = proc_id ? S_AbilityItem(proc_id) : MAKE(abilityitem_t, 0);
+        if (proc.ability && proc.ability->proc == CAbilityBlackArrowPassive) {
+            float const chance = G_UnitIsHero(target) ? S_SpellData(code, 1, 3)
+                               : target->owner        ? S_SpellData(code, 1, 4)
+                                                      : S_SpellData(code, 1, 2);
+            if ((float)(G_Rand() % 100) < chance) return proc_id;
+        }
+    }
+    return 0;
+}
+
+void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target) {
+    uint32_t proc_code = 0, level = 1;
+    abilityAliasRef_t ref;
+    if (!attacker || !target || !S_SpellIsEnemy(attacker, target) || (attacker->aiflags & AI_ILLUSION)) return;
+    ref = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A','N','b','s'));
+    if (ref.alias && ref.level) { proc_code = ref.alias; level = ref.level; }
+    if (!proc_code) {
+        ref = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A','I','s','b'));
+        if (ref.alias && ref.level) proc_code = black_arrow_orb_proc(attacker, target, ref.alias);
+    }
+    if (!proc_code && G_InventoryCanUseItems(attacker)) {
+        FOR_LOOP(slot, G_InventoryCapacity(attacker)) {
+            edict_t *item = G_InventoryItem(attacker, slot);
+            cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;
+            if (!abilities) continue;
+            PARSE_LIST(abilities, name, parse_segment) {
+                uint32_t const code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
+                if (code && (proc_code = black_arrow_orb_proc(attacker, target, code))) break;
+            }
+            if (proc_code) break;
+        }
+    }
+    if (proc_code && S_SpellAllowsAreaTarget(proc_code, attacker, target))
+        S_BlackArrowMarkHit(attacker, target, proc_code, level);
+}
+
 static void death_coil_projectile_hit(edict_t *missile);
 static umove_t death_coil_projectile_move = { "stand", NULL, death_coil_projectile_hit, CAbilityDeathCoil };
 
 static bool death_coil_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    cstring_t race = st.entity && st.entity->data.UnitData ? st.entity->data.UnitData->race : NULL;
     (void)spell;
-    if (!S_SpellIsAliveTarget(st.entity) || st.entity == caster || !race) return false;
-    if (!strcmp(race, STR_UNDEAD) && S_SpellIsFriend(caster, st.entity))
+    if (!S_SpellIsAliveTarget(st.entity) || st.entity == caster) return false;
+    if (G_UnitIsUndead(st.entity) && S_SpellIsFriend(caster, st.entity))
         return st.entity->health.value < st.entity->health.max_value;
-    return strcmp(race, STR_UNDEAD) && S_SpellIsEnemy(caster, st.entity);
+    return !G_UnitIsUndead(st.entity) && S_SpellIsEnemy(caster, st.entity);
 }
 
 static float death_coil_missile_speed(uint32_t code) {
@@ -417,15 +486,14 @@ static float death_coil_missile_speed(uint32_t code) {
 
 static void death_coil_projectile_hit(edict_t *missile) {
     edict_t *target = S_SpellProjectileTarget(missile), *caster = S_SpellProjectileOwner(missile);
-    cstring_t race = target && target->data.UnitData ? target->data.UnitData->race : NULL;
     bool applied = false;
 
-    if (caster && caster->inuse && S_SpellIsAliveTarget(target) && race &&
+    if (caster && caster->inuse && S_SpellIsAliveTarget(target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target)) {
-        if (!strcmp(race, STR_UNDEAD) && S_SpellIsFriend(caster, target)) {
+        if (G_UnitIsUndead(target) && S_SpellIsFriend(caster, target)) {
             S_SpellHeal(target, missile->damage);
             applied = true;
-        } else if (strcmp(race, STR_UNDEAD) && S_SpellIsEnemy(caster, target)) {
+        } else if (!G_UnitIsUndead(target) && S_SpellIsEnemy(caster, target)) {
             applied = S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
         }
         if (applied) G_SpawnAbilityEffectTarget(missile->class_id, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
@@ -625,6 +693,8 @@ void reincarnation_think(edict_t *thinker) {
     if (thinker->goalentity && thinker->goalentity->inuse) G_FreeEdict(thinker->goalentity);
     thinker->goalentity = NULL;
     if (M_IsDead(owner)) {
+        abilityitem_t const item = S_AbilityItem(thinker->class_id);
+        float const mana = owner->mana.value;
         bool revived;
         if (G_UnitIsHero(owner)) {
             revived = G_ReviveHero(owner, thinker->s.origin2.x, thinker->s.origin2.y);
@@ -639,23 +709,76 @@ void reincarnation_think(edict_t *thinker) {
             gi.LinkEntity(owner);
             revived = !M_IsDead(owner);
         }
+        /* An Ankh (AIrc) restores its own DataB life and DataC mana, -1 keeping the mana the unit died with.
+         * Hero Reincarnation (AOre/ACrn/ANrn) restores full HP and full mana in Retail 1.29.2. */
+        if (revived && item.ability && item.ability->proc == CAbilityItemReincarnation) {
+            float const life = S_SpellData(item.code, 1, 2), restored = S_SpellData(item.code, 1, 3);
+            G_SetHealth(owner, MAX(1.0f, MIN(owner->health.max_value, life)));
+            owner->mana.value = MAX(0.0f, MIN(owner->mana.max_value, restored < 0.0f ? mana : restored));
+        } else if (revived && G_UnitIsHero(owner)) {
+            G_SetHealth(owner, owner->health.max_value);
+            owner->mana.value = owner->mana.max_value;
+        }
         if (revived) S_SpawnReincarnationReturnEffect(owner, thinker->class_id, WC3_EFFECT_EFFECT);
     }
     G_FreeEdict(thinker);
 }
 
-void S_ReincarnationOnDeath(edict_t *unit) {
+/* A carried Item Reincarnation (AIrc, the Ankh) whose item cooldown is ready, first in slot order. */
+static edict_t *reincarnation_item(edict_t const *unit, uint32_t *code) {
+    FOR_LOOP(slot, MAX_INVENTORY) {
+        edict_t *item = G_InventoryItem(unit, slot);
+        cstring_t list = G_ItemAbilityList(item);
+        if (!list) continue;
+        PARSE_LIST(list, ability, parse_segment) {
+            abilityitem_t const entry = S_AbilityItem(FS_SLKKey(ability));
+            if (!entry.ability || entry.ability->proc != CAbilityItemReincarnation ||
+                !S_SpellCooldownReady((edict_t *)unit, G_ItemCooldownCode(item, entry.code))) continue;
+            *code = entry.code;
+            return item;
+        }
+    }
+    return NULL;
+}
+
+/* The reincarnation a dying unit has ready: its own Reincarnation first, a carried Ankh only when that is absent or
+ * cooling down. Returns its rawcode, 0 for none, with its level and the Ankh (NULL for the unit's own). Reads only,
+ * so the death path can ask before it publishes the death and act after. */
+static uint32_t reincarnation_pick(edict_t const *unit, uint32_t *level, edict_t **item) {
     static uint32_t const codes[] = { MAKEFOURCC('A','O','r','e'), MAKEFOURCC('A','C','r','n'), MAKEFOURCC('A','N','r','n') };
-    uint32_t code = 0, level = 0;
-    edict_t *thinker;
-    FOR_LOOP(i, sizeof(codes) / sizeof(*codes)) if ((level = G_UnitAbilityLevel(unit, codes[i]))) { code = codes[i]; break; }
-    if (!level || !S_SpellCooldownReady(unit, code)) return;
+    uint32_t code = 0;
+    *level = 0, *item = NULL;
+    if (!unit || (unit->aiflags & AI_ILLUSION)) return 0;
+    FOR_LOOP(i, sizeof(codes) / sizeof(*codes)) if ((*level = G_UnitAbilityLevel(unit, codes[i]))) { code = codes[i]; break; }
+    if (*level && S_SpellCooldownReady((edict_t *)unit, code)) return code;
+    *level = 1;
+    return (*item = reincarnation_item(unit, &code)) ? code : 0;
+}
+
+bool S_UnitWillReincarnate(edict_t const *unit) {
+    uint32_t level;
+    edict_t *item;
+    return reincarnation_pick(unit, &level, &item) != 0;
+}
+
+/* The Ankh's charge is used at death, so a perishable one leaves the inventory before the unit comes back. */
+void S_ReincarnationOnDeath(edict_t *unit) {
+    uint32_t level;
+    edict_t *thinker, *item;
+    uint32_t const code = reincarnation_pick(unit, &level, &item);
+    if (!code) return;
     thinker = G_Spawn(); thinker->owner = unit; thinker->class_id = code; thinker->s.origin2 = unit->s.origin2;
     thinker->goalentity = reincarnation_spawn_tombstone(&unit->s.origin2);
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = unit->spawn_time;
     thinker->spawn_time = G_Time() + (uint32_t)(S_SpellData(code, level, 1) * 1000.0f);
-    thinker->think = reincarnation_think; S_SpellStartCooldown(unit, code, level);
+    thinker->think = reincarnation_think;
+    if (!item) {
+        S_SpellStartCooldown(unit, code, level);
+        return;
+    }
+    G_StartItemCooldown(unit, item, code, level);
+    G_ConsumeItemCharge(item);
 }
 
 /* Mass Teleport keeps its channel-owned area effects on the thinker so cancel,
@@ -687,6 +810,15 @@ static void mass_teleport_cleanup(edict_t *thinker) {
             }
         }
         if (!newer_pause_owner) G_SetUnitFlag(target, UNIT_FLAG_PAUSED, false);
+    }
+    /* Release Scroll of Town Portal channel invulnerability owned by this cast. */
+    if (thinker->owner && thinker->owner->inuse && thinker->owner->unit_state &&
+        G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','I','t','p')) {
+        FOR_LOOP(i, MAX_UNIT_STATUSES) {
+            heroabilitystatus_t *st = thinker->owner->unit_state->statuses + i;
+            if (st->level && st->code == MAKEFOURCC('B','v','u','l') && st->source_ability == thinker->class_id)
+                unit_expirestatus(thinker->owner, st);
+        }
     }
     /* Owned effects are keyed to the thinker and may be retired repeatedly. */
     G_DestroyOwnedEffects(thinker);
@@ -736,7 +868,10 @@ void mass_teleport_think(edict_t *thinker) {
     level = thinker->variation ? thinker->variation : 1;
     area = S_SpellNumber(thinker->class_id, ABILITY_NUMBER_AREA, level);
     limit = (uint32_t)S_SpellData(thinker->class_id, level, 1);
-    cluster = S_SpellData(thinker->class_id, level, 3) != 0.0f;
+    /* Retail AItp puts Use Teleport Clustering in DataB (slot 2); AHmt puts it in DataC (slot 3). */
+    cluster = G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','I','t','p')
+        ? S_SpellData(thinker->class_id, level, 2) != 0.0f
+        : S_SpellData(thinker->class_id, level, 3) != 0.0f;
     src = caster->s.origin2;
     dst = target->s.origin2;
 
@@ -750,6 +885,8 @@ void mass_teleport_think(edict_t *thinker) {
      * relation for the destination is friendly. */
     FILTER_EDICTS(unit, count < limit && unit != caster && S_SpellIsAliveTarget(unit) &&
                   unit->s.player == caster->s.player && !G_UnitIsStructure(unit) &&
+                  unit->targtype != TARG_WARD && !S_UnitIsCycloned(unit) &&
+                  G_UnitIsWorldActive(unit) &&
                   Vector2_distance(&unit->s.origin2, &src) <= area) {
         vec2_t offset = Vector2_sub(&unit->s.origin2, &src);
         vec2_t requested = cluster ? dst : Vector2_add(&dst, &offset);
@@ -797,12 +934,21 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
 
         if (!spell || !target) return false;
         level = S_SpellLevel(ent, spell->code);
-        delay = MAX(0.0f, S_SpellData(spell->code, level, 2));
+        bool const is_tp = G_AbilityCode(spell->code) == MAKEFOURCC('A','I','t','p');
+        /* Retail AItp channels for Cast1 (5s) and grants invulnerability during the channel;
+         * AHmt Mass Teleport channels for DataB (3s) without invulnerability. */
+        delay = MAX(0.0f, is_tp ? G_AbilityLevel(spell->code, level)->cast : S_SpellData(spell->code, level, 2));
         thinker = S_SpellChannelTargetThinker(ent, spell->code, target);
         thinker->variation = level;
         thinker->wait = G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? 1.0f : 0.0f;
         thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
         thinker->think = mass_teleport_think;
+        if (is_tp && delay > 0.0f) {
+            unit_applystatus(ent, &(status_application_t){
+                .buff = "Bvul", .level = 1, .duration = delay + 0.5f,
+                .source_ability = spell->code, .state_mask = WC3_STATUS_STATE_INVULNERABLE
+            });
+        }
 
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &ent->s.origin2);
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &target->s.origin2);
@@ -967,6 +1113,12 @@ BZ_ABILITY_PROC(CAbilityBlackArrow) {
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
+
+BZ_ABILITY_PROC(CAbilityBlackArrowPassive) {
+    if (msg == A_STATUS_DEATH)
+        return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
+    return CAbilityPassive(ent, msg, call);
+}
 /* Name=Poison Arrows
  * Ubertip="Adds <AHfa,DataA1> bonus fire damage to an attack against enemies, but drains mana with each shot fired."
  * Untip="Right-click to activate auto-casting."
@@ -988,7 +1140,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySilence) {
                   S_SpellAllowsAreaTarget(spell->code, caster, target) &&
                   Vector2_distance(&target->s.origin2, &st.point) <= area) {
         heroabilitystatus_t *status = buff ? S_SpellApplyTimedStatusFromAbility(
-            target, spell->code, level, buff, S_SpellHeroDuration(spell->code, level, target)) : NULL;
+            target, spell->code, level, buff, S_SpellResistantDuration(spell->code, level, target)) : NULL;
         if (status) {
             status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
             unit_status_enabletargetart(target, status, "overhead");
@@ -1064,7 +1216,6 @@ BZ_VALIDATED_SPELL_PROC(AbilityDeathCoil, death_coil_validate, death_coil_execut
  */
 static bool death_pact_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
-    cstring_t race = st.entity && st.entity->data.UnitData ? st.entity->data.UnitData->race : NULL;
     float mana_value = S_SpellData(spell->code, level, 1);
     float life_value = S_SpellData(spell->code, level, 2);
     bool mana_as_value = S_SpellData(spell->code, level, 3) != 0.0f;
@@ -1072,7 +1223,7 @@ static bool death_pact_validate(edict_t *caster, spellTarget_t st, abilityitem_t
     bool full_mana = caster->mana.value >= caster->mana.max_value;
     bool full_health = caster->health.value >= caster->health.max_value;
 
-    if (!S_SpellIsAliveTarget(st.entity) || st.entity == caster || !race || strcmp(race, STR_UNDEAD) ||
+    if (!S_SpellIsAliveTarget(st.entity) || st.entity == caster || !G_UnitIsUndead(st.entity) ||
         !S_SpellIsFriend(caster, st.entity) || G_UnitIsHero(st.entity)) return false;
 
     /* Warcraft's DataC value-mode has a deliberately odd target requirement:
@@ -1286,8 +1437,8 @@ static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
     if (!destroyer_form_cost(caster, code, &target, &gold, &lumber, &food)) return false;
     owner = G_GetPlayerClientByNumber(caster->s.player);
     if (!G_TransformUnitType(caster, target)) return false;
-    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= (uint16_t)gold;
-    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= (uint16_t)lumber;
+    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= (uint32_t)gold;
+    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= (uint32_t)lumber;
     caster->mana.value = 0.0f;
     destroyer_form_play_morph(caster);
     G_RefreshResourceBar(G_GetPlayerEntityByNumber(caster->s.player));
@@ -1362,17 +1513,20 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
          * attack/walk sequences are selected by the Required Animation Name. */
         G_AddUnitAnimationProperties(caster, "alternate", true);
     }
-    if (spell->code == MAKEFOURCC('A','N','c','r')) {
+    if (G_AbilityCode(spell->code) == MAKEFOURCC('A','N','c','r')) {
         /* The three authored Nalm/Nal2/Nal3 forms already encode the
          * movement and weapon-rate bonuses.  Do not multiply them again by
          * DataE/DataF.  Alternate model sequences belong to this form. */
+        cstring_t buff = S_SpellBuffId(spell->code, level);
+        if (!buff || strlen(buff) < 4) buff = "BNcr";
+        (void)S_SpellApplyTimedStatus(caster, buff, level, duration);
         G_AddUnitAnimationProperties(caster, "alternate", false);
         unit_setmove(caster, &chemical_rage_enter_move);
     }
     if (bonus_health > 0.0f) G_ApplyTemporaryMaxHealthBonus(caster, bonus_health);
     edict_t *thinker = G_Spawn();
     thinker->owner = caster; thinker->resources = original;
-    if (spell->code == MAKEFOURCC('A','N','c','r')) thinker->class_id = spell->code;
+    if (G_AbilityCode(spell->code) == MAKEFOURCC('A','N','c','r')) thinker->class_id = spell->code;
     if (bonus_health > 0.0f) {
         thinker->class_id = G_AbilityCode(spell->code);
         thinker->velocity = bonus_health;
@@ -1391,6 +1545,11 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
     }
     if (msg == A_TOGGLE_ON && call && call->item && call->item->code == ID_BEAR_FORM_ABILITY)
         return ent && ent->class_id == ID_BEAR_FORM_BEAR;
+    if (msg == A_VALIDATE && call && call->item &&
+        G_AbilityCode(call->item->code) == MAKEFOURCC('A','N','c','r')) {
+        if (unit_findstatus(ent, MAKEFOURCC('B','N','c','r'))) return false;
+        return CAbilitySimpleSpell(ent, msg, call);
+    }
     if (msg == A_VALIDATE && call && call->item && metamorphosis_ability(call->item->code)) {
         uint32_t level = S_SpellLevel(ent, call->item->code);
         cstring_t buff = S_SpellBuffId(call->item->code, level);
@@ -1410,7 +1569,18 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
 /* Name=Sleep
  * Ubertip="Puts a target enemy unit to sleep."
  */
-BZ_SIMPLE_SPELL_PROC(AbilitySleep) { target_status_execute(caster, st, spell); }
+BZ_SIMPLE_SPELL_PROC(AbilitySleep) {
+    uint32_t const level = S_SpellLevel(caster, spell->code);
+    float const duration = S_SpellResistantDuration(spell->code, level, st.entity);
+    float const grace = MIN(duration, S_SpellData(spell->code, level, 1));
+    target_status_execute(caster, st, spell);
+    /* Retail Sleep (AUsl) grants an initial DataA (2s) invulnerability grace
+     * period so the victim is not immediately woken by in-flight attacks. */
+    if (st.entity && !M_IsDead(st.entity) && grace > 0.0f) {
+        heroabilitystatus_t *status = S_SpellApplyTimedStatus(st.entity, "BUst", level, grace);
+        if (status) status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
+    }
+}
 
 /* Neutral direct-damage bolt; unlike Fire Bolt it has no authored stun. */
 BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
@@ -1431,10 +1601,7 @@ BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
  * Ubertip="Calls down an infernal that damages nearby enemy units."
  */
 BZ_SIMPLE_SPELL_PROC(AbilityDreadLordInferno) {
-    uint32_t level = S_SpellLevel(caster, spell->code);
-    radial_damage_status(caster, st.point, spell, 1, false);
-    S_SummonAbilityAt(caster, spell->code, S_SpellUnitId(spell->code, level), &st.point,
-                      S_SpellData(spell->code, level, 2));
+    S_InfernoLand(caster, spell->code, S_SpellLevel(caster, spell->code), &st.point);
 }
 /* Name=Chain Lightning
  * Ubertip="Hurls a bolt of lightning that jumps between enemy units."
@@ -1451,8 +1618,12 @@ BZ_SIMPLE_SPELL_PROC(AbilityForkedLightning) {
     uint32_t const max_hits = MIN(MAX_FORKED_LIGHTNING_TARGETS,
         (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 2)));
     float const range = S_SpellRange(spell->code, level);
-    float const width = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    if (!caster || !st.entity || range <= 0.0f) return;
+    float const authored_dist = S_SpellData(spell->code, level, 3);
+    float const cone_length = authored_dist > range ? authored_dist : range;
+    float const start_radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
+    float const authored_end = S_SpellData(spell->code, level, 4);
+    float const end_radius = authored_end > 0.0f ? authored_end : start_radius;
+    if (!caster || !st.entity || cone_length <= 0.0f) return;
     vec2_t const aim = Vector2_sub(&st.entity->s.origin2, &caster->s.origin2);
     float const aim_length = Vector2_len(&aim);
     if (aim_length <= 0.0f) return;
@@ -1461,23 +1632,30 @@ BZ_SIMPLE_SPELL_PROC(AbilityForkedLightning) {
     float distances[MAX_FORKED_LIGHTNING_TARGETS];
     uint32_t count = 0;
 
-    /* Forked Lightning spreads from the caster toward the selected target.
-     * Every struck unit must independently fit the authored cast range; the
-     * old bounce handler instead allowed each hop to extend that range. */
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
+    /* Retail Forked Lightning always strikes the primary selected target, then
+     * fills remaining forks from the closest eligible units in the cone. */
+    if (S_SpellIsAliveTarget(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
+        S_SpellAllowsTarget(spell->code, caster, st.entity)) {
+        targets[count] = st.entity;
+        distances[count] = 0.0f;
+        count++;
+    }
+
+    FILTER_EDICTS(target, target != st.entity && S_SpellIsAliveTarget(target) &&
                   S_SpellIsEnemy(caster, target) &&
                   S_SpellAllowsTarget(spell->code, caster, target)) {
         vec2_t const offset = Vector2_sub(&target->s.origin2, &caster->s.origin2);
         float const along = Vector2_dot(&offset, &direction);
         float const across = fabsf(offset.x * direction.y - offset.y * direction.x);
         float const distance = Vector2_len(&offset);
-        if (target == caster || along < 0.0f || distance > range ||
-            along > range || across > width * (along / range)) continue;
+        float const cone_w = start_radius + (end_radius - start_radius) *
+            MIN(1.0f, MAX(0.0f, along / cone_length));
+        if (target == caster || along < 0.0f || distance > cone_length ||
+            along > cone_length || across > cone_w) continue;
 
-        /* Keep the closest eligible units in the cone, up to the authored
-         * target count, so edict iteration order does not decide the victims. */
+        /* Keep the closest eligible units in the cone after the primary target. */
         uint32_t insert = count;
-        while (insert > 0 && distances[insert - 1] > distance) {
+        while (insert > 1 && distances[insert - 1] > distance) {
             if (insert < max_hits && insert < MAX_FORKED_LIGHTNING_TARGETS) {
                 distances[insert] = distances[insert - 1];
                 targets[insert] = targets[insert - 1];
@@ -1589,7 +1767,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityHowlOfTerror) {
          * replacement or expiry, and reuse it on refresh/recast. */
         if (buff && strlen(buff) >= 4)
             S_SpellApplyTimedTargetStatus(target, spell->code, level, buff,
-                                          S_SpellHeroDuration(spell->code, level, target));
+                                          S_SpellResistantDuration(spell->code, level, target));
     }
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 }
@@ -1620,7 +1798,8 @@ static bool doom_validate(edict_t *caster, spellTarget_t st, abilityitem_t const
         !S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
         !S_SpellAllowsTarget(spell->code, caster, target) ||
         S_UnitIsResistant(target) || G_UnitIsStructure(target) ||
-        target->targtype == TARG_MECHANICAL || (target->aiflags & AI_ILLUSION)) return false;
+        G_UnitIsMechanical(target) || target->summon_ability ||
+        (target->aiflags & AI_ILLUSION)) return false;
     rank = S_SpellLevel(caster, spell->code);
     max_creep = S_SpellData(spell->code, rank, 4);
     balance = target->data.UnitBalance;
@@ -1668,9 +1847,9 @@ static void doom_tick(edict_t *victim, heroabilitystatus_t *slot) {
     damage = (int)MAX(0.0f, S_SpellData(code, rank, 1));
     while (unit_status_take_due_tick(slot, DOOM_TICK_MS, G_Time())) {
         if (damage > 0) {
-            /* Doom persists if its original caster has died or been removed.
-             * Fall back to ordinary damage without dereferencing stale owner. */
-            if (caster) S_SpellDamage(victim, caster, damage);
+            /* Doom is a Level 6 Ultimate piercing Spell Immunity, and persists
+             * if its original caster has died or been removed. */
+            if (caster) S_SpellDamageUltimate(victim, caster, damage, false);
             else T_Damage(victim, victim, damage);
         }
         if (M_IsDead(victim) || !slot->level) break;
@@ -1687,7 +1866,9 @@ static void doom_death(edict_t *victim, heroabilitystatus_t *slot) {
     cstring_t const buffs = S_SpellBuffId(code, rank);
     cstring_t const death_buff = buffs ? S_SpellBuffToken(buffs, 1) : NULL;
     vec2_t const point = victim->s.origin2;
-    /* Invalidate before invoking spawn events or any other callbacks. */
+    /* Invalidate before invoking spawn events or any other callbacks.
+     * Consumed victims leave no raisable corpse once Doom spawns its guard. */
+    victim->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
     unit_removestatus_deferred(victim, slot, STATUS_REMOVE_DEATH);
     if (death_buff && strlen(death_buff) >= 4)
         G_SpawnAbilityEffectAtPoint(FS_SLKKey(death_buff), WC3_EFFECT_EFFECT, 0, &point, true);
@@ -1743,9 +1924,25 @@ BZ_SIMPLE_SPELL_PROC(AbilityHealingWave) {
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, current, NULL, true);
         S_SpellHeal(current, amount); visited[i] = current; amount *= 1.0f - loss;
         current = NULL;
-        FILTER_EDICTS(target, S_SpellBounceTargetAllowed(caster, spell->code, visited[i], target,
-                                                        S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level), true)) {
-            if (!S_SpellTargetVisited(visited, i + 1, target)) { current = target; break; }
+        {
+            edict_t *best_wounded = NULL, *best_any = NULL;
+            float best_wounded_dist = FLT_MAX, best_any_dist = FLT_MAX;
+            float const bounce_area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
+            FILTER_EDICTS(target, S_SpellBounceTargetAllowed(caster, spell->code, visited[i], target,
+                                                             bounce_area, true)) {
+                float dist;
+                if (S_SpellTargetVisited(visited, i + 1, target)) continue;
+                dist = Vector2_distance(&visited[i]->s.origin2, &target->s.origin2);
+                if (target->health.value < target->health.max_value && dist < best_wounded_dist) {
+                    best_wounded = target;
+                    best_wounded_dist = dist;
+                }
+                if (dist < best_any_dist) {
+                    best_any = target;
+                    best_any_dist = dist;
+                }
+            }
+            current = best_wounded ? best_wounded : best_any;
         }
         source = visited[i];
     }
@@ -1755,12 +1952,25 @@ BZ_SIMPLE_SPELL_PROC(AbilitySpiritOfVengeance) { S_SummonAbilityUnits(caster, sp
 /* Spirit of Vengeance (Avng) raises a temporary invulnerable spirit from a
  * corpse. The Avatar of Vengeance (AEsv) summon enables this spell's autocast
  * on creation, while the same ability remains manually targetable. */
+static uint32_t vengeance_spirit_count(edict_t *caster, uint32_t code) {
+    uint32_t count = 0;
+    if (!caster) return 0;
+    FILTER_EDICTS(spirit, spirit->inuse && !M_IsDead(spirit) && spirit->owner == caster &&
+                  spirit->summon_ability && G_AbilityCode(spirit->summon_ability) == G_AbilityCode(code))
+        count++;
+    return count;
+}
+
 static bool vengeance_corpse_valid(edict_t *caster, edict_t *corpse, abilityitem_t const *spell) {
     float range;
+    uint32_t level, limit;
     if (!caster || !corpse || !spell || !G_UnitIsRaisableCorpse(corpse) ||
         G_UnitIsHero(corpse) || G_UnitIsStructure(corpse) ||
         !S_SpellAllowsCorpseTarget(spell->code, caster, corpse)) return false;
-    range = S_SpellRange(spell->code, S_SpellLevel(caster, spell->code));
+    level = S_SpellLevel(caster, spell->code);
+    limit = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 5)); /* DataE */
+    if (limit && vengeance_spirit_count(caster, spell->code) >= limit) return false;
+    range = S_SpellRange(spell->code, level);
     return range <= 0.0f || Vector2_distance(&corpse->s.origin2, &caster->s.origin2) <= range;
 }
 
@@ -1792,6 +2002,11 @@ static bool vengeance_autocast_acquire(edict_t *caster, uint32_t code) {
     edict_t *nearest = NULL;
     float best = FLT_MAX;
     if (!caster || !spell.ability) return false;
+    {
+        uint32_t const level = S_SpellLevel(caster, code);
+        uint32_t const limit = (uint32_t)MAX(0.0f, S_SpellData(code, level, 5));
+        if (limit && vengeance_spirit_count(caster, code) >= limit) return false;
+    }
     FILTER_EDICTS(corpse, G_UnitIsRaisableCorpse(corpse) && !G_UnitIsHero(corpse) &&
                   !G_UnitIsStructure(corpse)) {
         float distance;
@@ -1818,19 +2033,63 @@ BZ_ABILITY_PROC(CAbilityVengeance) {
     default: return CAbilityModalSpell(ent, msg, call);
     }
 }
-BZ_SIMPLE_SPELL_PROC(AbilityVoodoo) {
-    uint32_t level = S_SpellLevel(caster, spell->code);
-    cstring_t buff = spell_buff(spell, level);
-    float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    if (!buff) return;
-    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target) &&
-                  Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area)
-    {
-        heroabilitystatus_t *status = S_SpellApplyTimedStatus(target, buff, level,
-            S_SpellDuration(spell->code, level, false));
-        if (status && status->code == MAKEFOURCC('B','O','v','d'))
-            status->state_mask |= WC3_STATUS_STATE_INVULNERABLE;
+static void voodoo_clear_allies(edict_t *caster) {
+    if (!caster) return;
+    FILTER_EDICTS(unit, unit->inuse && unit->unit_state) {
+        heroabilitystatus_t *status = unit_findstatus(unit, MAKEFOURCC('B','O','v','d'));
+        if (status && S_SpellStatusSource(status) == caster)
+            unit_removestatus(unit, status, STATUS_REMOVE_EXPIRE);
     }
+}
+
+void voodoo_think(edict_t *ent) {
+    edict_t *caster = S_SpellChannelOwner(ent);
+    uint32_t const now = G_Time();
+    if (!S_SpellChannelActive(ent) || now >= ent->spawn_time) {
+        voodoo_clear_allies(caster);
+        S_SpellEndAreaPresentation(ent);
+        S_SpellEndChannel(ent);
+        return;
+    }
+    uint32_t const level = ent->variation ? ent->variation : 1;
+    abilityitem_t const item = S_AbilityItem(ent->class_id);
+    cstring_t const buff = spell_buff(&item, level);
+    float const remaining = MAX(0.1f, (float)(ent->spawn_time - now) / 1000.0f);
+    if (!buff) return;
+    FILTER_EDICTS(target, target->inuse && target->unit_state) {
+        bool const eligible = target != caster && S_SpellIsAliveTarget(target) &&
+                              S_SpellIsFriend(caster, target) && !G_UnitIsStructure(target) &&
+                              Vector2_distance(&target->s.origin2, &caster->s.origin2) <= ent->collision;
+        heroabilitystatus_t *existing = unit_findstatus(target, MAKEFOURCC('B','O','v','d'));
+        if (eligible) {
+            heroabilitystatus_t *status = S_SpellApplyTimedStatus(target, buff, level, remaining);
+            if (status) {
+                status->source = caster;
+                status->source_spawn_time = caster->spawn_time;
+                status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
+                if (status->code == MAKEFOURCC('B','O','v','d'))
+                    status->state_mask |= WC3_STATUS_STATE_INVULNERABLE;
+            }
+        } else if (existing && S_SpellStatusSource(existing) == caster) {
+            unit_removestatus(target, existing, STATUS_REMOVE_EXPIRE);
+        }
+    }
+}
+
+BZ_SIMPLE_SPELL_PROC(AbilityVoodoo) {
+    uint32_t const level = S_SpellLevel(caster, spell->code);
+    float const duration = S_SpellDuration(spell->code, level, false);
+    float const area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
+    edict_t *thinker;
+    if (!spell_buff(spell, level) || duration <= 0.0f) return;
+    thinker = S_SpellChannelThinker(caster, spell->code);
+    if (!thinker) return;
+    thinker->variation = level;
+    thinker->collision = area;
+    thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
+    S_SpellBeginAreaPresentation(thinker, spell->code, level, &caster->s.origin2);
+    thinker->think = voodoo_think;
+    voodoo_think(thinker);
 }
 BZ_ABILITY_PROC(CAbilityFlamingArrows) {
     uint32_t code = call && call->item ? call->item->code : 0;

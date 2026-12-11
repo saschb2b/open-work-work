@@ -1,0 +1,10 @@
+// The units-only wave of common.ai's SuicideOnUnits; MissingAIAction stops the script when a native answers wrongly.
+function main takes nothing returns nothing
+    if not CreepsOnMap() then
+        call MissingAIAction()
+    endif
+    if not SuicidePlayerUnits(Player(1), false) then
+        call MissingAIAction()
+    endif
+    call Sleep(1000.0)
+endfunction

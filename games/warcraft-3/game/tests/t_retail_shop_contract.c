@@ -158,9 +158,10 @@ static void rs_listing_contract(uint32_t index) {
     T_ASSERT(stock_index>=0);
     if (stock_index>=0) {
         shopStockItem_t *entry=&wares->items[stock_index];
+        bool uses_stock_start = strcmp(shop->field, "Sellitems") == 0 && wanted->start > 0;
         T_EQ(entry->maximum,wanted->max_stock);
-        T_EQ(entry->current,wanted->start ? 0 : wanted->max_stock);
-        if (wanted->start) {
+        T_EQ(entry->current,uses_stock_start ? 0 : wanted->max_stock);
+        if (uses_stock_start) {
             level.time+=wanted->start*1000-1;
             G_UpdateShopItemStock(f.shop);
             T_EQ(entry->current,0);

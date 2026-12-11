@@ -423,11 +423,14 @@ static void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count) {
 
 void R_DrawMinimapCameraRect(rect_t const *screen) {
     size2_t window = R_GetWindowSize();
-    float left = tr.viewDef.viewport.x * window.width;
-    float right = (tr.viewDef.viewport.x + tr.viewDef.viewport.w) * window.width;
-    float top = (1.0f - (tr.viewDef.viewport.y + tr.viewDef.viewport.h)) * window.height;
-    float bottom = (1.0f - tr.viewDef.viewport.y) * window.height;
+    /* The camera image, not the wider rect RDF_FILL_SCISSOR draws: the outline keeps retail's framing. */
+    rect_t const image = tr.view_image;
+    float left = image.x * window.width;
+    float right = (image.x + image.w) * window.width;
+    float top = (1.0f - (image.y + image.h)) * window.height;
+    float bottom = (1.0f - image.y) * window.height;
     vec2_t corners[4];
+    rect_t box;
     vertex_t vertices[5];
     color32_t color = MAKE(color32_t, 255, 255, 255, 220);
     rect_t uv = { 0, 0, 1, 1 };
@@ -439,14 +442,17 @@ void R_DrawMinimapCameraRect(rect_t const *screen) {
         return;
     }
 
-    vec3_t worlds[4];
-    if (!R_TraceViewportCornerToMinimap(left, top, screen, &corners[0], &worlds[0]) ||
-        !R_TraceViewportCornerToMinimap(right, top, screen, &corners[1], &worlds[1]) ||
-        !R_TraceViewportCornerToMinimap(right, bottom, screen, &corners[2], &worlds[2]) ||
-        !R_TraceViewportCornerToMinimap(left, bottom, screen, &corners[3], &worlds[3])) {
+    if (!R_TraceViewportCornerToMinimap(left, top, screen, &corners[0], NULL) ||
+        !R_TraceViewportCornerToMinimap(right, top, screen, &corners[1], NULL) ||
+        !R_TraceViewportCornerToMinimap(right, bottom, screen, &corners[2], NULL) ||
+        !R_TraceViewportCornerToMinimap(left, bottom, screen, &corners[3], NULL)) {
         return;
     }
-
+    /* Retail 1.29.2 outlines the view with an upright rectangle as wide as the far edge, not the perspective
+     * trapezoid of the four ground points this drew before; corners were already clamped to the map. */
+    box = Rect_bounds(corners, 4);
+    corners[0] = (vec2_t){ box.x, box.y }; corners[1] = (vec2_t){ box.x + box.w, box.y };
+    corners[2] = (vec2_t){ box.x + box.w, box.y + box.h }; corners[3] = (vec2_t){ box.x, box.y + box.h };
     FOR_LOOP(i, 5) {
         vec2_t const *corner = &corners[i % 4];
         vertices[i] = (vertex_t){
@@ -455,18 +461,6 @@ void R_DrawMinimapCameraRect(rect_t const *screen) {
             .color = color,
         };
     }
-    R_DrawUILineStrip(vertices, 5);
-}
-
-void R_DrawMinimapBorder(rect_t const *screen, color32_t color) {
-    vertex_t vertices[5];
-
-    if (!screen || screen->w <= 0.0f || screen->h <= 0.0f) return;
-    vertices[0] = (vertex_t){ .position = { screen->x, screen->y, 0 }, .color = color };
-    vertices[1] = (vertex_t){ .position = { screen->x + screen->w, screen->y, 0 }, .color = color };
-    vertices[2] = (vertex_t){ .position = { screen->x + screen->w, screen->y + screen->h, 0 }, .color = color };
-    vertices[3] = (vertex_t){ .position = { screen->x, screen->y + screen->h, 0 }, .color = color };
-    vertices[4] = vertices[0];
     R_DrawUILineStrip(vertices, 5);
 }
 
@@ -516,7 +510,7 @@ bool R_TraceMinimap(float x, float y, vec2_t *outWorld) {
     return true;
 }
 
-void R_DrawMinimapScene(rect_t const *screen, cstring_t map) {
+void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     if (!screen) {
         return;
     }
@@ -524,7 +518,7 @@ void R_DrawMinimapScene(rect_t const *screen, cstring_t map) {
     if (!map) { tr.minimapRect = *screen; tr.hasMinimap = true; }
 
     /* Each game owns its minimap content and authoritative texture source. */
-    R_DrawMinimap(screen, map);
+    R_DrawMinimap(screen, map, terrain);
 }
 
 void R_DrawPic(texture_t const *texture, float x, float y) {

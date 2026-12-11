@@ -5,12 +5,6 @@
 #include "menu_local.h"
 #include "generated/map_info_pane.h"
 
-static void UI_SetSizeIfPresent(frameDef_t *frame, float width, float height) {
-    if (frame) {
-        UI_SetSize(frame, width, height);
-    }
-}
-
 static void UI_SetPointIfPresent(frameDef_t *frame,
                                  UIFRAMEPOINT point,
                                  frameDef_t const *relative,
@@ -29,70 +23,102 @@ static void UI_SetHiddenIfPresent(frameDef_t *frame, bool hidden) {
     }
 }
 
+/* Stretch a text row across the pane `gap` below `above`: the previous row's bottom, or the top of the pane (the
+ * row's parent). One 0.0148 pitch per row, as retail spaces the metadata lines. */
+static void UI_SpanMapInfoRow(frameDef_t *row, frameDef_t const *above, float gap) {
+    bool const top = row && above == row->Parent;
+    if (!row || !above) return;
+    UI_SetSize(row, 0.0f, 0.0148f);
+    UI_SetPoint(row, FRAMEPOINT_TOPLEFT, above, top ? FRAMEPOINT_TOPLEFT : FRAMEPOINT_BOTTOMLEFT, 0.0f, -gap);
+    UI_SetPoint(row, FRAMEPOINT_TOPRIGHT, above, top ? FRAMEPOINT_TOPRIGHT : FRAMEPOINT_BOTTOMRIGHT, 0.0f, -gap);
+}
+
+/* The player icon, the name and, when shown, the Blizzard seal are one row centred 0.0117 below the pane top. The name
+ * frame takes its text's width, so the icons hang off its sides at MapInfoPane.fdf's 0.0025 gaps. */
+static void UI_CentreMapInfoName(MapInfoPane_t const *pane) {
+    float const seal = pane->AuthIcon && !pane->AuthIcon->hidden ? pane->AuthIcon->Width + 0.0025f : 0.0f;
+    float const x = (pane->MaxPlayersIcon->Width + 0.0025f - seal) * 0.5f;
+    UI_SetPoint(pane->MapNameValue, FRAMEPOINT_CENTER, pane->MapInfoPane, FRAMEPOINT_TOP, x, -0.0117f);
+}
+
+/* Retail shows the pane's AuthIcon right of the name for a map that carries Blizzard's strong signature
+ * (mapInfo_t.strongSigned); every screen showing a map sets it, as the FDF leaves it on. The FDF's bnet-blizzard.blp is
+ * only the blue logo: Game.dll draws Icon-Map-Blizzard.blp, the logo on a scroll, one of four map-authentication icons
+ * in War3.mpq's UI\Widgets\Glues that no data file names. */
+void UI_ShowMapInfoAuth(MapInfoPane_t const *pane, bool shown) {
+    if (!pane || !pane->AuthIcon)
+        return;
+    UI_SetHidden(pane->AuthIcon, !shown);
+    if (shown)
+        pane->AuthIcon->Backdrop.Background = UI_LoadTexture("UI\\Widgets\\Glues\\Icon-Map-Blizzard.blp", false);
+    if (pane->MapNameValue && pane->MaxPlayersIcon)
+        UI_CentreMapInfoName(pane);
+}
+
+/* Retail MapInfoPane.fdf leaves these anchors to the native pane. The full pane follows retail 1.29.2's Custom Game
+ * (Skirmish.fdf container, 0.234375 x 0.2875), measured from its 2560x1440 capture: the player icon and the name are
+ * one row centred 0.0117 below the top, the authored 0.13125 preview starts 0.0327 below the top, the metadata rows
+ * start at 0.174 with a 0.0148 pitch and reach both pane edges (labels left, values right), and the description
+ * label, as tall as its 0.013 font as retail sizes a lone text line, sits 0.0075 below them with its text filling the
+ * rest of the pane. Insetting the rows by 0.012 and giving
+ * the description 0.245 of a 0.234375 pane pushed the text over the panel border (issue #42). Compact panes (lobby,
+ * LAN join) have no description; their preview is fitted into the slot above the rows. */
 void UI_LayoutMapInfoPane(frameDef_t *frame) {
-    MapInfoPane_t pane;
-    float height, row_top, map_top = 0.035f;
+    MapInfoPane_t pane, authored;
+    float width, height, row_top, map_top, scale = 1.0f;
     bool compact;
 
-    if (!frame) {
+    if (!frame || !MapInfoPane_Bind(&pane, frame) || !MapInfoPane_Load(&authored)) {
         return;
     }
-    if (!MapInfoPane_Bind(&pane, frame)) {
-        return;
-    }
-    height = frame->Height;
-    if (height <= 0.0f && frame->Parent) {
-        height = frame->Parent->Height;
-    }
+    /* A clone anchored to its container's corners has no size of its own: use the container's. */
+    width = frame->Width > 0.0f || !frame->Parent ? frame->Width : frame->Parent->Width;
+    height = frame->Height > 0.0f || !frame->Parent ? frame->Height : frame->Parent->Height;
     compact = height > 0.0f && height < 0.25f;
-    row_top = compact ? 0.163f : 0.195f;
+    row_top = compact ? 0.163f : 0.174f;
+    /* The gold mines of (2)BootyBay's war3map.mmp sit 3.5 px (0.00145) lower at 2560x1440 in retail than at 0.03125;
+     * compact panes keep their slot and centre the preview in it below. */
+    map_top = compact ? 0.03125f : 0.0327f;
 
-    UI_SetPointIfPresent(pane.MaxPlayersIcon, FRAMEPOINT_TOPLEFT, frame, FRAMEPOINT_TOPLEFT, 0.012f, -0.004f);
-    UI_SetSizeIfPresent(pane.MapNameValue, 0.218f, 0.020f);
-    UI_SetPointIfPresent(pane.MapNameValue, FRAMEPOINT_LEFT, pane.MaxPlayersIcon, FRAMEPOINT_RIGHT, 0.0025f, 0.0f);
-    UI_SetHiddenIfPresent(pane.AuthIcon, true);
+    /* The player icon replaces the FDF chain to hang off the name; the seal keeps its FDF anchor right of it. */
+    if (pane.MapNameValue && pane.MaxPlayersIcon) {
+        pane.MapNameValue->AnyPointsSet = pane.MaxPlayersIcon->AnyPointsSet = false;
+        UI_SetSize(pane.MapNameValue, 0.0f, 0.020f);
+        UI_CentreMapInfoName(&pane);
+        UI_SetPoint(pane.MaxPlayersIcon, FRAMEPOINT_RIGHT, pane.MapNameValue, FRAMEPOINT_LEFT, -0.0025f, 0.0f);
+    }
 
-    /* Retail leaves preview placement to the native pane. Fit its authored image/border
-     * proportions into the compact preview slot; moving only the rows overlapped the border. */
-    if (compact && pane.MinimapImage && pane.MinimapImageBackdrop) {
-        float scale = MIN(1.0f, (row_top - map_top - 0.002f) / pane.MinimapImageBackdrop->Height);
-        UI_SetSize(pane.MinimapImage, pane.MinimapImage->Width * scale, pane.MinimapImage->Height * scale);
-        UI_SetSize(pane.MinimapImageBackdrop, pane.MinimapImageBackdrop->Width * scale, pane.MinimapImageBackdrop->Height * scale);
-        map_top += (pane.MinimapImageBackdrop->Height - pane.MinimapImage->Height) * 0.5f;
+    /* Size the preview from the authored template every time: the setup screen lays a pane out at its compact FDF
+     * height before the custom-game height, and scaling the clone's own size kept that shrink for good. */
+    if (pane.MinimapImage && pane.MinimapImageBackdrop && authored.MinimapImage && authored.MinimapImageBackdrop) {
+        if (compact)
+            scale = MIN(1.0f, (row_top - map_top - 0.002f) / authored.MinimapImageBackdrop->Height);
+        UI_SetSize(pane.MinimapImage, authored.MinimapImage->Width * scale, authored.MinimapImage->Height * scale);
+        UI_SetSize(pane.MinimapImageBackdrop, authored.MinimapImageBackdrop->Width * scale, authored.MinimapImageBackdrop->Height * scale);
+        if (compact)
+            map_top += (pane.MinimapImageBackdrop->Height - pane.MinimapImage->Height) * 0.5f;
     }
     UI_SetPointIfPresent(pane.MinimapImage, FRAMEPOINT_TOP, frame, FRAMEPOINT_TOP, 0.0f, -map_top);
 
-    UI_SetSizeIfPresent(pane.SuggestedPlayersLabel, 0.170f, 0.016f);
-    UI_SetPointIfPresent(pane.SuggestedPlayersLabel,
-                         FRAMEPOINT_TOPLEFT,
-                         frame,
-                         FRAMEPOINT_TOPLEFT,
-                         0.012f,
-                         -row_top);
-    UI_SetSizeIfPresent(pane.SuggestedPlayersValue, 0.126f, 0.016f);
-    UI_SetPointIfPresent(pane.SuggestedPlayersValue,
-                         FRAMEPOINT_TOPRIGHT,
-                         frame,
-                         FRAMEPOINT_TOPRIGHT,
-                         -0.012f,
-                         -row_top);
-
-    UI_SetSizeIfPresent(pane.MapSizeLabel, 0.112f, 0.016f);
-    UI_SetPointIfPresent(pane.MapSizeLabel, FRAMEPOINT_TOPLEFT, pane.SuggestedPlayersLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
-    UI_SetSizeIfPresent(pane.MapSizeValue, 0.126f, 0.016f);
-    UI_SetPointIfPresent(pane.MapSizeValue, FRAMEPOINT_TOPRIGHT, pane.SuggestedPlayersValue, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.002f);
-
-    UI_SetSizeIfPresent(pane.MapTilesetLabel, 0.112f, 0.016f);
-    UI_SetPointIfPresent(pane.MapTilesetLabel, FRAMEPOINT_TOPLEFT, pane.MapSizeLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
-    UI_SetSizeIfPresent(pane.MapTilesetValue, 0.126f, 0.016f);
-    UI_SetPointIfPresent(pane.MapTilesetValue, FRAMEPOINT_TOPRIGHT, pane.MapSizeValue, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.002f);
+    frameDef_t *const labels[] = { pane.SuggestedPlayersLabel, pane.MapSizeLabel, pane.MapTilesetLabel };
+    frameDef_t *const values[] = { pane.SuggestedPlayersValue, pane.MapSizeValue, pane.MapTilesetValue };
+    FOR_LOOP(i, 3) {
+        UI_SpanMapInfoRow(labels[i], i ? labels[i - 1] : frame, i ? 0.0f : row_top);
+        UI_SetPointIfPresent(values[i], FRAMEPOINT_TOPLEFT, labels[i], FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+        UI_SetPointIfPresent(values[i], FRAMEPOINT_BOTTOMRIGHT, labels[i], FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    }
 
     UI_SetHiddenIfPresent(pane.MapDescLabel, compact);
     UI_SetHiddenIfPresent(pane.MapDescValue, compact);
     if (!compact) {
-        UI_SetSizeIfPresent(pane.MapDescLabel, 0.200f, 0.016f);
-        UI_SetPointIfPresent(pane.MapDescLabel, FRAMEPOINT_TOPLEFT, pane.MapTilesetLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.012f);
-        UI_SetSizeIfPresent(pane.MapDescValue, 0.245f, 0.080f);
-        UI_SetPointIfPresent(pane.MapDescValue, FRAMEPOINT_TOPLEFT, pane.MapDescLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
+        UI_SpanMapInfoRow(pane.MapDescLabel, pane.MapTilesetLabel, 0.0075f);
+        UI_SetSize(pane.MapDescLabel, 0.0f, pane.MapDescLabel->Font.Size);
+        /* Menu text wraps only at an explicit width (a 0 width sizes the frame to its text), so the description
+         * takes the pane's width rather than a right anchor, and runs from below its label to the pane bottom. */
+        if (pane.MapDescValue) {
+            UI_SetSize(pane.MapDescValue, width, 0.0f);
+            UI_SetPoint(pane.MapDescValue, FRAMEPOINT_TOPLEFT, pane.MapDescLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
+            UI_SetPoint(pane.MapDescValue, FRAMEPOINT_BOTTOMLEFT, frame, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
+        }
     }
 }

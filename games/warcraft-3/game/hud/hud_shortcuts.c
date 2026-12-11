@@ -23,22 +23,26 @@ static void UI_SetShortcutRect(uiFrame_t *frame, uint32_t parent,
     frame->points.y[FPP_MIN].relativeTo = UI_PARENT;
 }
 
+/* Retail frames a button's count in the skin's CommandButtonNumberOverlay, a 32-texel box drawn 0.0135 square flush
+ * in the button's bottom-right corner (its gold edge 3 texels in), with the digit centred inside. The count used to
+ * be bare text right-aligned on the icon. */
 static void UI_WriteShortcutNumber(uint32_t parent, float x, float y, float w, float h, uint32_t number) {
-    uiFrame_t frame;
-    uiLabel_t label;
+    float const size = 0.0135f;
+    uiFrame_t box = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND, .color = COLOR32_WHITE };
+    uiFrame_t frame = { .flags.type = FT_STRING, .color = COLOR32_WHITE };
+    uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
     char text[16];
 
     if (!number) return;
-    memset(&frame, 0, sizeof(frame));
-    memset(&label, 0, sizeof(label));
+    /* A proxy frame registers a file path: resolve the skin key for this recipient first. */
+    box.tex.index = GI_ImageIndex(&gi, UI_ThemeImagePath("CommandButtonNumberOverlay"));
+    box.tex.coord[1] = box.tex.coord[3] = 0xff;
+    UI_SetShortcutRect(&box, parent, x + w - size, y + h - size, size, size);
+    UI_WriteProxyFrame(&box, NULL, 0);
     snprintf(text, sizeof(text), "%u", (unsigned)number);
-    frame.flags.type = FT_STRING;
     frame.text = text;
-    frame.color = COLOR32_WHITE;
     label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
-    label.textalignx = FONT_JUSTIFYRIGHT;
-    label.textaligny = FONT_JUSTIFYBOTTOM;
-    UI_SetShortcutRect(&frame, parent, x + 0.001f, y + 0.001f, w - 0.002f, h - 0.002f);
+    UI_SetShortcutRect(&frame, parent, x + w - size, y + h - size, size, size);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
@@ -152,8 +156,8 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         float const y = HUD_HERO_SHORTCUT_TOP_Y + hero_slot * 0.0460f;
         float const x = HUD_HERO_SHORTCUT_EDGE_X;
         bool const owned = unit->s.player == client->ps.number;
-        cstring_t name = unit->data.UnitProfile && unit->data.UnitProfile->name
-            ? G_LevelString(unit->data.UnitProfile->name) : "Hero";
+        /* The icon names the Hero as the info panel and world hover do, so a script-given proper name shows here too. */
+        cstring_t name = G_HeroDisplayName(unit);
 
         if (client->shortcuts.vitals)
             client->shortcuts.vitals[hero_slot] = (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };

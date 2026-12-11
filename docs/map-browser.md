@@ -104,6 +104,22 @@ site would plug in, once its operator allows a client like this one.
 
 **Hive Workshop** disallows `/resources/*/download` in its `robots.txt` and is not used.
 
+## Local maps folder and drag-and-drop
+
+To add maps you already have on disk without hunting for the user data folder:
+
+- **Maps Folder** sits below **Online Maps** on the single-player custom game screen and beside **Online Maps** above
+  the map list on the LAN **Create Game** screen (desktop builds). Clicking it opens the writable user `Maps` folder in the system file manager
+  (`%APPDATA%\warcraft-3\Maps` on Windows, `~/.local/share/warcraft-3/Maps` on Linux), following the subfolder currently
+  open in the map list (creating `<home>/Maps/<subfolder>` if needed).
+- **Auto-refresh on focus.** Returning to the game window (`SDL_WINDOWEVENT_FOCUS_GAINED`) while a local map list screen
+  is open rescans disk via `menu_maps_refresh`, keeping the current folder and selection so newly pasted maps appear
+  immediately without restarting or leaving the screen.
+- **Drag-and-drop.** Dropping a `.w3m` or `.w3x` file onto the window while in the menus (`SDL_DROPFILE`) validates its
+  `HM3W`/MPQ header, copies it atomically into `<home>/Maps` (skipping redundant copies of identical files, numbering
+  collisions as `Name (2).w3x`, and reusing files already inside a mounted `Maps` directory), and selects it in the map
+  list via `menu_map_imported`.
+
 ## Console
 
 | Command | Does |
@@ -113,8 +129,11 @@ site would plug in, once its operator allows a client like this one.
 | `mapsite_select <row>` | Reads the row's page and preview once the selection rests |
 | `mapsite_get <row>` | Downloads the row's map, unless it is on disk |
 | `mapsite_status` | Prints the search, the rows and where each is on disk |
+| `open_maps_folder [subdir]` | Opens `<home>/Maps` (or `<home>/Maps/<subdir>`) in the system file manager |
+| `import_map <path>` | Validates and copies an external `.w3m`/`.w3x` file into `<home>/Maps` and selects it |
 
-The screen runs these same commands; `menu_map_browser` opens it.
+The screen runs these same commands; `menu_map_browser` opens the online browser, `menu_open_maps_folder` opens the
+current map list's folder, and `menu_maps_refresh` rescans local maps.
 
 ## Code
 

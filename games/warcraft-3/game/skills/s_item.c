@@ -468,6 +468,44 @@ BZ_ABILITY_PROC(CAbilityItemInvul) {
     return true;
 }
 
+/* Vampiric Potion (AIpv) and custom unit/hero aliases (e.g. aite=0): DataA adds
+ * flat attack damage and DataB grants life steal against authored targs (stock
+ * organic enemies) for Dur/HeroDur seconds under BuffID (stock BIpv). */
+static bool item_vampirism_apply(edict_t *unit, uint32_t code, uint32_t level) {
+    cstring_t buff;
+    float duration, damage_bonus, life_steal;
+    heroabilitystatus_t *status;
+    uint32_t slot = 0;
+    if (!S_SpellIsAliveTarget(unit)) return false;
+    buff = S_SpellBuffId(code, level);
+    if (!buff || strlen(buff) < 4) buff = "BIpv";
+    duration = S_SpellHeroDuration(code, level, unit);
+    if (duration <= 0.0f) return true;
+    status = S_SpellApplyTimedStatusFromAbility(unit, code, level, buff, duration);
+    if (!status) return false;
+    damage_bonus = S_SpellData(code, level, 1);
+    life_steal = S_SpellData(code, level, 2);
+    if (damage_bonus != 0.0f)
+        unit_status_setmodifier(status, slot++, &MAKE(wc3_status_modifier_t,
+            .type = WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT, .policy = WC3_STATUS_MOD_ADD,
+            .value = damage_bonus, .owner = WC3_STATUS_MOD_OWNER_AUTHORED));
+    if (life_steal > 0.0f)
+        unit_status_setmodifier(status, slot++, &MAKE(wc3_status_modifier_t,
+            .type = WC3_STATUS_MOD_LIFE_STEAL_PERCENT, .family = G_AbilityCode(code),
+            .policy = WC3_STATUS_MOD_STRONGEST_POSITIVE,
+            .value = life_steal, .owner = WC3_STATUS_MOD_OWNER_AUTHORED));
+    G_InvalidateUnitInfoPanel(unit);
+    return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemVampirism) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_vampirism_apply(item_use_caster(ent, call), call->item->code, 1);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_vampirism_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 BZ_ITEM_PROC(AbilityItemManaRestore) {
     edict_t *target = G_GetMainSelectedUnit(clent->client);
     uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_MANA);
@@ -641,6 +679,18 @@ BZ_ABILITY_PROC(CAbilityMaxLifeMod) {
     }
     target->health.max_value += amount;
     G_AddHealth(target, amount);
+    G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
+    return true;
+}
+
+/* AIaa: a powerup that adds DataA to the base damage of both weapons for good, the way a tome adds attributes. */
+BZ_ABILITY_PROC(CAbilityAttackMod) {
+    if (msg != A_ITEM_USE) return false;
+    edict_t *target = item_stat_recipient(ent);
+    uint32_t code = call && call->item ? call->item->code : 0;
+    float amount = S_SpellData(code, 1, 1);
+    if (!target || !amount) return false;
+    G_ApplyPermanentAttackDamageBonus(target, amount);
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     return true;
 }
@@ -986,10 +1036,10 @@ BZ_ABILITY_PROC(CAbilityMechanicalCritter) {
 }
 
 /* Item Temporary Speed Bonus / Scroll of Haste / Rune Speed AOE.
- * The authored ability supplies duration, area, target mask and BuffID.  WC3
- * treats the active speed status as maximum movement speed rather than as a
- * normal multiplicative haste bonus.  Like Area Healing, a use with valid data
- * succeeds even when no unit qualifies. */
+ * The authored ability supplies duration, area, target mask and BuffID; DataA is
+ * the percentage bonus S_ItemSpeedBonus reads (the Scroll's 200% is what takes
+ * a unit to the maximum).  Like Area Healing, a use with valid data succeeds
+ * even when no unit qualifies. */
 static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
     abilityLevel_t const *row = G_AbilityLevel(code, 1);
     cstring_t buff = row ? row->buffID : NULL;
@@ -1282,8 +1332,8 @@ BZ_ABILITY_PROC(CAbilityItemGold) {
     amount = S_SpellData(call->item->code, 1, 1); /* DataA / Gold Given */
     if (!isfinite(amount)) return false;
     balance = owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
-    result = (uint32_t)MAX(0.0, MIN((double)USHRT_MAX, (double)balance + (double)amount));
-    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)result;
+    result = (uint32_t)MAX(0.0, MIN((double)RESOURCE_MAX, (double)balance + (double)amount));
+    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = result;
     if (result > balance) G_ResourceGainEvent(caster, owner->ps.number, PLAYERSTATE_RESOURCE_GOLD, (int32_t)(result - balance));
     return true;
 }
@@ -1305,8 +1355,8 @@ BZ_ABILITY_PROC(CAbilityItemLumber) {
     amount = S_SpellData(call->item->code, 1, 1); /* DataA / Lumber Given */
     if (!isfinite(amount)) return false;
     balance = owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
-    result = (uint32_t)MAX(0.0, MIN((double)USHRT_MAX, (double)balance + (double)amount));
-    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)result;
+    result = (uint32_t)MAX(0.0, MIN((double)RESOURCE_MAX, (double)balance + (double)amount));
+    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = result;
     if (result > balance) G_ResourceGainEvent(caster, owner->ps.number, PLAYERSTATE_RESOURCE_LUMBER, (int32_t)(result - balance));
     return true;
 }
@@ -1321,14 +1371,24 @@ BZ_ABILITY_PROC(CAbilityItemSpeedAoe) {
     return item_speed_apply(item_use_caster(ent, call), call->item->code, true);
 }
 
-bool S_ItemSpeedActive(edict_t const *unit) {
-    if (!unit) return false;
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
+/* The status a speed item (AIsp, AIsa, APsa or a map's alias of them) left on the unit; data is the item's rawcode. */
+static heroabilitystatus_t const *item_speed_status(edict_t const *unit) {
+    FOR_LOOP(i, unit && unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = unit->unit_state->statuses + i;
         ability_t const *ability = status->level && status->data ? S_AbilityItem(status->data).ability : NULL;
-        if (ability && (ability->proc == CAbilityItemSpeed || ability->proc == CAbilityItemSpeedAoe)) return true;
+        if (ability && (ability->proc == CAbilityItemSpeed || ability->proc == CAbilityItemSpeedAoe)) return status;
     }
-    return false;
+    return NULL;
+}
+
+bool S_ItemSpeedActive(edict_t const *unit) { return item_speed_status(unit) != NULL; }
+
+/* DataA ("Movement Speed Increase") of the item that applied the status, as a fraction: Potion of Speed 0.6, Scroll
+ * and Rune of Speed 2. unit_effective_speed used to return MaxUnitSpeed outright while the status lasted; the bonus
+ * now goes into the product like any other, so a Peasant with a potion runs at 304 and the limits cap the rest. */
+float S_ItemSpeedBonus(edict_t const *unit) {
+    heroabilitystatus_t const *status = item_speed_status(unit);
+    return status ? S_SpellData(status->data, 1, 1) : 0.0f;
 }
 
 /* Rune of Rebirth does not charm an arbitrary nearby monster.  WC3's

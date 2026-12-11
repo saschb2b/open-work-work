@@ -13,11 +13,8 @@ static struct gmultiboardcell_s *multiboard_item_cell(multiboardItem_t *item) {
 }
 
 static void multiboard_each_cell(multiboard_t *board, void (*fn)(struct gmultiboardcell_s *, void *), void *ud) {
-    uint32_t row, col;
     if (!board || !board->inuse) return;
-    for (row = 0; row < board->rows; row++)
-        for (col = 0; col < board->cols; col++)
-            fn(&board->cells[row * MAX_MULTIBOARD_COLS + col], ud);
+    FOR_LOOP(i, ARRAY_COUNT(board->cells)) fn(&board->cells[i], ud);
 }
 
 static void multiboard_set_style_cell(struct gmultiboardcell_s *cell, void *ud) {
@@ -28,6 +25,19 @@ static void multiboard_set_style_cell(struct gmultiboardcell_s *cell, void *ud) 
 
 static void multiboard_set_width_cell(struct gmultiboardcell_s *cell, void *ud) {
     cell->width = *(float *)ud;
+}
+
+static void multiboard_set_value_cell(struct gmultiboardcell_s *cell, void *ud) {
+    strlcpy(cell->value, ud, sizeof(cell->value));
+}
+
+static void multiboard_set_value_color_cell(struct gmultiboardcell_s *cell, void *ud) {
+    cell->value_color = *(color32_t *)ud;
+    cell->value_color_set = true;
+}
+
+static void multiboard_set_icon_cell(struct gmultiboardcell_s *cell, void *ud) {
+    strlcpy(cell->icon, ud, sizeof(cell->icon));
 }
 
 uint32_t CreateMultiboard(jass_t *j) {
@@ -52,6 +62,7 @@ uint32_t MultiboardDisplay(jass_t *j) {
 }
 
 uint32_t IsMultiboardDisplayed(jass_t *j) {
+    API_EACH_PLAYER(IsMultiboardDisplayed);
     multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
     return jass_pushboolean(j, G_IsMultiboardDisplayed(board, currentplayer));
 }
@@ -69,6 +80,7 @@ uint32_t MultiboardMinimize(jass_t *j) {
 }
 
 uint32_t IsMultiboardMinimized(jass_t *j) {
+    API_EACH_PLAYER(IsMultiboardMinimized);
     multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
     return jass_pushboolean(j, G_IsMultiboardMinimized(board, currentplayer));
 }
@@ -80,6 +92,19 @@ uint32_t MultiboardSetTitleText(jass_t *j) {
         strlcpy(board->title, G_LevelString(label ? label : ""), sizeof(board->title));
         G_MarkMultiboardDirty(board);
     }
+    return 0;
+}
+
+uint32_t MultiboardGetTitleText(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    return jass_pushstring(j, board && board->inuse ? board->title : "");
+}
+
+/* MultiboardClear empties a board to no rows and no columns; scripts then size it again. */
+uint32_t MultiboardClear(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    G_MultiboardSetRowCount(board, 0);
+    G_MultiboardSetColumnCount(board, 0);
     return 0;
 }
 
@@ -208,6 +233,33 @@ uint32_t MultiboardSetItemsWidth(jass_t *j) {
     return 0;
 }
 
+/* The whole-board forms of MultiboardSetItemValue, ...ValueColor and ...Icon: every cell takes the same value
+ * (UltiFootsSE .66b starts its kill board with MultiboardSetItemsValue(m, "0")). */
+uint32_t MultiboardSetItemsValue(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    cstring_t value = jass_checkstring(j, 2);
+    multiboard_each_cell(board, multiboard_set_value_cell, (void *)G_LevelString(value ? value : ""));
+    G_MarkMultiboardDirty(board);
+    return 0;
+}
+
+uint32_t MultiboardSetItemsValueColor(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    color32_t color = multiboard_color(jass_checkinteger(j, 2), jass_checkinteger(j, 3), jass_checkinteger(j, 4),
+                                       jass_checkinteger(j, 5));
+    multiboard_each_cell(board, multiboard_set_value_color_cell, &color);
+    G_MarkMultiboardDirty(board);
+    return 0;
+}
+
+uint32_t MultiboardSetItemsIcon(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    cstring_t icon = jass_checkstring(j, 2);
+    multiboard_each_cell(board, multiboard_set_icon_cell, (void *)G_LevelString(icon ? icon : ""));
+    G_MarkMultiboardDirty(board);
+    return 0;
+}
+
 uint32_t CreateTextTag(jass_t *j) {
     texttag_t *tag = G_AllocTextTag();
     if (!tag) {
@@ -302,6 +354,16 @@ uint32_t SetTextTagPermanent(jass_t *j) {
     bool permanent = jass_checkboolean(j, 2);
     if (tag && tag->inuse) {
         tag->permanent = permanent;
+        G_TextTagPresentation(tag, false);
+    }
+    return 0;
+}
+
+uint32_t SetTextTagAge(jass_t *j) {
+    texttag_t *tag = jass_checkhandle(j, 1, "texttag");
+    float age = jass_checknumber(j, 2);
+    if (tag && tag->inuse) {
+        tag->age = age;
         G_TextTagPresentation(tag, false);
     }
     return 0;

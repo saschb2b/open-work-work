@@ -25,12 +25,13 @@ bool G_UnitIsWorldActive(edict_t const *ent) {
 }
 
 /* Drop a queued removal when another lifecycle path frees the same edict first. */
+/* The count shrinks inside the loop, so the bound is read on every pass: FOR_LOOP kept the old count, and when the
+ * freed unit was the last entry its stale copy past the new end matched again, dropping the other entries until the
+ * count wrapped and the swap read far outside the array (Legion TD crashed in G_FreeEdict). */
 static void G_CancelDeferredFree(edict_t *ent) {
-    FOR_LOOP(i, deferred_free_count) {
-        if (deferred_frees[i].ent != ent) continue;
-        deferred_frees[i] = deferred_frees[--deferred_free_count];
-        i--;
-    }
+    for (uint32_t i = 0; i < deferred_free_count;)
+        if (deferred_frees[i].ent == ent) deferred_frees[i] = deferred_frees[--deferred_free_count];
+        else i++;
 }
 
 /* Identify hidden-but-live edicts whose JASS handles must already behave as null. */
@@ -74,7 +75,12 @@ void G_FreeEdict(edict_t *ent) {
     cargo_t *hold = G_GetCargo(ent);
     mineOverlay_t *ovl = G_GetMineOverlay(ent);
     bool static_footprint;
+    uint32_t const serial = ent ? ent->serial : 0;
     if (!ent) return;
+    /* A training or research entry still in its producer's queue leaves it through the cancel, which frees it. It was
+     * freed in place: the producer named a freed slot, the next entry spawned there was linked after itself, and the
+     * queue walks never ended (Footmen Frenzy froze). */
+    if (G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_CancelQueuedEntry(ent)) return;
     static_footprint = ent->inuse && !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));
@@ -131,6 +137,7 @@ void G_FreeEdict(edict_t *ent) {
     G_PoolsReleaseEdict(ent);
     memset(ent, 0, sizeof(*ent));
     ent->freetime = level.time;
+    ent->serial = serial; /* a handle pushed for the freed slot still records the ended lifetime, not 0 (no lifetime) */
     /* Direct removal must not leave a footprint on pathmap.original. The
      * deferred path already published on hide, so it does not rebake here. */
     if (static_footprint) CM_BakeStaticObstacles();
@@ -187,6 +194,7 @@ static uint64_t *G_EventTypeMask(EVENTTYPE type) {
             return level.events.touch_trigger_mask;
         case EVENT_GAME_STATE_LIMIT: return level.events.game_state_event_mask;
         case EVENT_GAME_VARIABLE_LIMIT: return level.events.variable_event_mask;
+        case EVENT_PLAYER_STATE_LIMIT: return level.events.player_state_event_mask;
         default: return NULL;
     }
 }
@@ -210,7 +218,7 @@ void G_RetireEvent(event_t *event) {
     if (!event || !event->inuse) return;
 
     for (uint32_t n = level.events.read; n < level.events.write; n++) {
-        gameEvent_t *queued = &level.events.queue[n % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(n);
         if (queued->responseTo == event) queued->responseTo = NULL;
     }
     if (event->variable) {
@@ -236,6 +244,32 @@ void G_RetireEvent(event_t *event) {
     }
 }
 
+gameEvent_t *G_QueuedEvent(uint32_t ordinal) { return &level.events.queue[ordinal & (level.events.capacity - 1)]; }
+
+/* Make room for `count` pending events. Doubling keeps the capacity a power of two, and the pending ordinals are
+ * copied to their slots in the new ring so read/write ordinals (and saved games) stay valid. */
+bool G_ReserveEventQueue(uint32_t count) {
+    levelEvents_t *const e = &level.events;
+    uint32_t capacity = e->capacity ? e->capacity : EVENT_QUEUE_MIN;
+    gameEvent_t *queue;
+    if (count <= e->capacity) return true;
+    while (capacity < count) {
+        if (capacity >= EVENT_QUEUE_LOAD_MAX) return false;
+        capacity <<= 1;
+    }
+    if (!(queue = gi.MemAlloc(capacity * sizeof(*queue)))) return false;
+    memset(queue, 0, capacity * sizeof(*queue));
+    for (uint32_t n = e->read; n != e->write; n++) queue[n & (capacity - 1)] = *G_QueuedEvent(n);
+    if (e->queue) gi.MemFree(e->queue);
+    e->queue = queue, e->capacity = capacity;
+    return true;
+}
+
+void G_FreeEventQueue(void) {
+    if (level.events.queue) gi.MemFree(level.events.queue);
+    level.events.queue = NULL, level.events.capacity = 0, level.events.read = level.events.write = 0;
+}
+
 uint32_t G_EventRegistryHighWater(void) {
     return level.events.registry_high_water;
 }
@@ -245,6 +279,7 @@ void G_RebuildEventRegistryCache(void) {
     memset(level.events.touch_trigger_mask, 0, sizeof(level.events.touch_trigger_mask));
     memset(level.events.game_state_event_mask, 0, sizeof(level.events.game_state_event_mask));
     memset(level.events.variable_event_mask, 0, sizeof(level.events.variable_event_mask));
+    memset(level.events.player_state_event_mask, 0, sizeof(level.events.player_state_event_mask));
     while (high_water && !level.events.handlers[high_water - 1].inuse) high_water--;
     level.events.registry_high_water = high_water;
     FOR_LOOP(i, high_water) {
@@ -604,7 +639,27 @@ void G_ClearJassGroupRegistry(void) {
     G_ResetJassGroupDebug();
 }
 
+void G_FreeRegionAreas(region_t *region) {
+    if (region->areas) gi.MemFree(region->areas);
+    region->areas = NULL;
+    ARRAY_COUNT(region->areas) = 0;
+}
+
+/* RegionAddRect/RegionClearRect and the cell natives append an area. The list starts at REGION_AREA_CHUNK and doubles
+ * when a power-of-two count fills it; DotA adds more than the 16 rectangles regions were once limited to. */
+void G_RegionAddArea(region_t *region, box2_t const *box, bool clear) {
+    uint32_t n = ARRAY_COUNT(region->areas);
+    if (!n || (n >= REGION_AREA_CHUNK && !(n & (n - 1)))) {
+        regionArea_t *grown = gi.MemAlloc((long)(sizeof(*grown) * (n ? n * 2 : REGION_AREA_CHUNK)));
+        if (n) memcpy(grown, region->areas, sizeof(*grown) * n);
+        if (region->areas) gi.MemFree(region->areas);
+        region->areas = grown;
+    }
+    region->areas[ARRAY_COUNT(region->areas)++] = MAKE(regionArea_t, .box = *box, .clear = clear);
+}
+
 void G_ClearRegionRegistry(void) {
+    FOR_LOOP(i, level.num_regions) G_FreeRegionAreas(&level.regions[i]);
     memset(level.regions, 0, sizeof(level.regions));
     level.num_regions = 0;
 }
@@ -706,12 +761,10 @@ static void G_RetireSubjectEvents(edict_t const *ent) {
     }
 }
 
+/* The latest area covering the point decides: inside an added area, outside a cleared one. */
 bool G_RegionContains(region_t const *region, vec2_t const *point) {
-    FOR_LOOP(i, region->num_rects) {
-        if (Box2_containsPoint(region->rects+i, point)) {
-            return true;
-        }
-    }
+    for (uint32_t i = ARRAY_COUNT(region->areas); i-- > 0;)
+        if (Box2_containsPoint(&region->areas[i].box, point)) return !region->areas[i].clear;
     return false;
 }
 
@@ -781,22 +834,23 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
     else level.alliances[p1->number][p2->number] &= ~flag;
 
     /* Warcraft alliance state is directional: SetPlayerAlliance(source, other, ...)
-     * changes only source -> other. Consumers such as fog and shared command
-     * authority already read the matrix in that direction. */
+     * changes only source -> other. Passive is read as the source treating the
+     * other as an ally, so it changes what the source may command and see; shared
+     * control is the source handing its units to the other (G_UnitCanControl), so
+     * it changes the other player's. Only the source was rebuilt here while
+     * control was read the other way round. */
     if ((type == ALLIANCE_PASSIVE || type == ALLIANCE_SHARED_CONTROL ||
          type == ALLIANCE_SHARED_ADVANCED_CONTROL) &&
         before != level.alliances[p1->number][p2->number]) {
-        gameClient_t *viewer = G_GetPlayerClientByNumber(p1->number);
-        /* Advanced sharing controls automatic Team Resources eligibility. */
-        FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS))
-            if (game.clients[i].ps.number == p1->number)
-                level.multiboard_dirty_clients |= 1u << i;
+        uint32_t const viewer = type == ALLIANCE_PASSIVE ? p1->number : p2->number;
         G_InvalidateAllUnitShortcuts();
-        /* The source player may already be selecting the target's producer.
-         * Rebuild that command card on both grants and revocations, including
-         * advanced-only changes that do not alter basic selection authority. */
-        if (viewer && viewer->ps.number == p1->number)
-            G_InvalidateCommands(viewer);
+        /* The viewer may already be selecting the owner's producer: rebuild its card
+         * and Team Resources on grants and revocations, advanced-only changes included. */
+        FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
+            if (game.clients[i].ps.number != viewer) continue;
+            level.multiboard_dirty_clients |= 1u << i;
+            G_InvalidateCommands(game.clients + i);
+        }
     }
 }
 

@@ -25,6 +25,16 @@ typedef struct {
     edict_t *source_item;
 } spellPointValidateParams_t;
 
+/* What one autocast acquisition looks for. Built by S_AutocastAcquireUnit and S_AutocastAcquireSensed and read
+ * only by autocast_acquire below. */
+typedef struct {
+    edict_t *caster;
+    uint32_t code;
+    float fallback; /* world units; the search radius of a spell without a range */
+    autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
+    bool friendly, wounded; /* the side filter: which side, and only units below full life */
+} autocastPick_t;
+
 /* ---- Unified Spell Pipeline ----
 
  * All hero/unit spells route through a single cmd entry point (spell_cmd) that
@@ -190,10 +200,13 @@ static void S_SpellInvalidateCooldownUI(edict_t *caster) {
     if (!caster) return;
     client = G_GetPlayerClientByNumber(caster->s.player);
     if (!client || client->ps.number != caster->s.player) return;
-    G_InvalidateCommands(client);
+    G_InvalidateCommands(client); /* also marks shared-control viewers, so it runs for computer players too */
     /* Inventory command buttons carry their own radial cooldown payload. The
      * command-card dirty bit does not resend LAYER_INVENTORY, so refresh that
-     * layer whenever an ability cooldown starts, changes, or ends. */
+     * layer whenever an ability cooldown starts, changes, or ends. Only a player with a connection reads it, as
+     * g_items.c's refreshes assume: computer players' casts used to author it for nobody, and the server logged each
+     * message it could not deliver (wc3_combat.spell_cooldown_refreshes_inventory_only_for_connected_players). */
+    if (!client->connected) return;
     player = G_GetPlayerEntityByNumber(caster->s.player);
     if (player && player->client == client) G_RefreshInventoryLayer(player);
 }
@@ -288,8 +301,42 @@ void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float duration
 }
 
 void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level) {
-    S_SpellStartCooldownDuration(caster, code,
-        S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, level));
+    S_SpellStartCooldownDuration(caster, code, S_SpellUnitCooldown(caster, code, level));
+}
+
+/* The cooldown this unit's rank starts: a script's BlzSetUnitAbilityCooldown, else the authored Cool. */
+float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0) {
+        abilityCooldownSet_t const *set = caster->unit_state->cooldown_sets + i;
+        if (set->code == code && set->level == level) return set->seconds;
+    }
+    return S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, level);
+}
+
+/* Retunes one rank of one unit's ability; a unit past MAX_UNIT_COOLDOWN_SETS keeps the data value, and says so. */
+bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds) {
+    abilityCooldownSet_t *free_set = NULL;
+    if (!caster || !code || !level) return false;
+    G_InitUnitState(caster);
+    FOR_LOOP(i, MAX_UNIT_COOLDOWN_SETS) {
+        abilityCooldownSet_t *set = caster->unit_state->cooldown_sets + i;
+        if (set->code == code && set->level == level) return set->seconds = seconds, true;
+        if (!set->code && !free_set) free_set = set;
+    }
+    if (!free_set) {
+        fprintf(stderr, "S_SpellSetUnitCooldown: %.4s has %d set cooldowns, %.4s level %u keeps its data\n",
+                (cstring_t)&caster->class_id, MAX_UNIT_COOLDOWN_SETS, (cstring_t)&code, level);
+        return false;
+    }
+    *free_set = MAKE(abilityCooldownSet_t, .code = code, .level = level, .seconds = seconds);
+    return true;
+}
+
+/* Every rank's set cooldown leaves with the ability (UnitRemoveAbility). */
+void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0)
+        if (caster->unit_state->cooldown_sets[i].code == code) memset(caster->unit_state->cooldown_sets + i, 0,
+            sizeof(abilityCooldownSet_t));
 }
 
 void S_SpellEndCooldown(edict_t *caster, uint32_t code) {
@@ -490,8 +537,24 @@ bool S_SpellShieldImpactDeferred(uint32_t code) {
                        ability->proc == CAbilityAcidBomb || ability->proc == CAbilityTransmute);
 }
 
+/* Whether a target list names a side other than `self`. */
+static bool spell_targets_side(cstring_t targets) {
+    return strstr(targets, "friend") || strstr(targets, "player") || strstr(targets, "ally") ||
+        strstr(targets, "enemy") || strstr(targets, "neutral");
+}
+
 /* The authored targs mask without the unit-target visibility rule: area effects reach
  * units the caster cannot see. */
+static bool spell_misc_flag(cstring_t key) {
+    cstring_t val = FindConfigValue("Misc", key);
+    return val && atof(val) != 0.0;
+}
+
+static float spell_misc_float(cstring_t key, float fallback) {
+    cstring_t val = FindConfigValue("Misc", key);
+    return val && *val ? (float)atof(val) : fallback;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     cstring_t targets;
     uint32_t ability_level;
@@ -509,11 +572,20 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
           abilityitem_t item = S_AbilityItem(code);
           ability = item.ability;
       }
-      /* Taunt changes the target's attack order rather than applying a
-       * hostile magical effect. Spell immunity alone does not make a unit
-       * ineligible for its authored enemy target mask. */
-      if ((!ability || (ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
-                        ability->proc != CAbilityCleavingAttack)) &&
+      /* Non-magical abilities (Devour, Taunt, Cleaving Attack, Ensnare/Web when
+       * EnsnareIsMagic/WebIsMagic=0) and Level 6 Hero Ultimates bypass Magic Immunity
+       * (retail 1.29.2 MiscGame.txt). */
+      bool const ensnare_pierces = ability && ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic");
+      bool const web_pierces = ability && ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic");
+      if ((!ability || (!ensnare_pierces && !web_pierces &&
+                        ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
+                        ability->proc != CAbilityCleavingAttack &&
+                        ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
+                        ability->proc != CAbilityEarthquake && ability->proc != CAbilityLocustSwarm &&
+                        ability->proc != CAbilityMassTeleport && ability->proc != CAbilityWhirlwind &&
+                        ability->proc != CAbilityDreadLordInferno && ability->proc != CAbilityInferno &&
+                        ability->proc != CAbilityTornado && ability->proc != CAbilityTornadoSpin &&
+                        ability->proc != CAbilityTornadoDamage)) &&
           S_UnitSpellImmune(target)) return false; }
     ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
@@ -546,8 +618,14 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
         return false;
     }
     /* organic/mechanical are targtype tokens, not air/ground; TFT Cyclone authors organic. */
-    if (strstr(targets, "organic") && target->targtype == TARG_MECHANICAL) return false;
-    if (strstr(targets, "mechanical") && target->targtype != TARG_MECHANICAL) return false;
+    if (strstr(targets, "organic") && G_UnitIsMechanical(target)) return false;
+    if (strstr(targets, "mechanical") && !G_UnitIsMechanical(target)) return false;
+    /* `self` is a side of its own. It was read nowhere, so a list naming it and no other side (Frenzy's
+     * `air,ground,self`) fell through to "no side named" and reached every unit instead of the caster alone. */
+    if (S_SpellTargetHasToken(targets, "self", NULL)) {
+        if (target == caster) return true;
+        if (!spell_targets_side(targets)) return false;
+    }
     if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) {
         return true;
     }
@@ -566,8 +644,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
         level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) {
         return true;
     }
-    return !strstr(targets, "friend") && !strstr(targets, "player") && !strstr(targets, "ally") &&
-        !strstr(targets, "enemy") && !strstr(targets, "neutral");
+    return !spell_targets_side(targets);
 }
 
 static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *target, bool stored) {
@@ -586,8 +663,8 @@ static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *
         !(strstr(targets, "air") && G_UnitTargetType(target) == TARG_AIR) &&
         !(strstr(targets, "ground") && G_UnitTargetType(target) == TARG_GROUND) &&
         !(strstr(targets, "structure") && structure)) return false;
-    if (strstr(targets, "organic") && target->targtype == TARG_MECHANICAL) return false;
-    if (strstr(targets, "mechanical") && target->targtype != TARG_MECHANICAL) return false;
+    if (strstr(targets, "organic") && G_UnitIsMechanical(target)) return false;
+    if (strstr(targets, "mechanical") && !G_UnitIsMechanical(target)) return false;
 
     if (strstr(targets, "player") && target->s.player == caster->s.player) return true;
     if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) return true;
@@ -1586,25 +1663,53 @@ edict_t *S_SpellStatusSource(heroabilitystatus_t const *slot) {
     return source->spawn_time == slot->source_spawn_time ? source : NULL;
 }
 
+/* Does `target` carry the buff `code` puts on its target, at any of the ability's levels? That buff is the first
+ * BuffID token of a level: later tokens name what lands on other units (Frost Armor's `BUfa,Bfro` slows the
+ * attacker with Bfro, Parasite's `BNpa,BNpm` marks the minion). Autocast asks it so a buff is not cast again on a
+ * unit that has it; a player's own cast may still refresh. A row without BuffID has nothing to ask. */
+bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code) {
+    abilityLevel_t const *row, *prev = NULL;
+    /* G_AbilityLevel clamps past the last level, so a repeated row ends the walk. */
+    for (uint32_t level = 1; (row = G_AbilityLevel(code, level)) != prev; level++, prev = row)
+        if (row->buffID && strlen(row->buffID) >= 4 && G_UnitStatusLevel(target, FS_SLKKey(row->buffID)))
+            return true;
+    return false;
+}
+
 /* Shared nearest-unit acquisition for ordinary unit-target autocast abilities.
  * Ability-specific procedures still own relation and wounded-only policy; this
  * helper centralizes authored range, target masks, nearest-target selection and
  * the normal cast path. */
-bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
-    edict_t *best = NULL;
+static bool autocast_acquire(autocastPick_t const *pick) {
+    edict_t *caster = pick->caster, *best = NULL;
+    uint32_t const code = pick->code;
     float best_distance = FLT_MAX;
     float range;
     abilityitem_t item;
+    cstring_t targs;
+    bool self;
 
     if (!caster || !code) return false;
     item = S_AbilityItem(code);
     if (!item.ability) return false;
     range = S_SpellRange(code, S_SpellLevel(caster, code));
-    if (range <= 0.0f) range = fallback_range;
-    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target)) {
+    if (range <= 0.0f) range = pick->fallback;
+    targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
+    /* A list naming `self` allows the caster to autocast on itself when the
+     * ability is self-only (Frenzy), sensed (Frost Armor), or friendly (Heal,
+     * Inner Fire), matching retail 1.29.2 Priest self-autocast. */
+    self = targs && S_SpellTargetHasToken(targs, "self", NULL) &&
+           (pick->sense || pick->friendly || !spell_targets_side(targs));
+    FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
         float distance;
-        if (friendly != S_SpellIsFriend(caster, target)) continue;
-        if (wounded && target->health.value >= target->health.max_value) continue;
+        if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
+            continue;
+        if (pick->wounded && target->health.value >= target->health.max_value) continue;
+        /* The ability's validation accepts a unit whose buff would only be refreshed, which a player's cast may
+         * do, so the nearest such unit used to be cast on again after every cooldown (a Sorceress slowing one
+         * enemy ten times). BZ_COMPAT_GUESS: retail may refresh a buff about to expire; when is not known, so
+         * autocast never refreshes. */
+        if (S_SpellTargetHasOwnBuff(target, code)) continue;
         if (!S_SpellAllowsTarget(code, caster, target)) continue;
         /* Filter through the ability's ordinary validation before choosing
          * the nearest candidate. A nearer unit may already carry this buff or
@@ -1619,6 +1724,18 @@ bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool w
         }
     }
     return best && S_CastUnitTargetSpell(caster, code, best);
+}
+
+bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
+    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded));
+}
+
+/* The same acquisition for an ability whose reason to cast is not one side: `sense` says, for autocast only, which
+ * units it is for (a unit without the buff, a unit with something to dispel). The target list, range, mana,
+ * cooldown and the ability's own validation are the player's cast's. A spell without a range looks as far as the
+ * caster notices units. */
+bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense) {
+    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = caster ? G_AcquisitionRange(caster) : 0.0f, .sense = sense));
 }
 
 /* Common homing spell-missile launch contract.  The ability owns payload and
@@ -1830,7 +1947,8 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
     case MAKEFOURCC('B','u','h','f'): case MAKEFOURCC('B','s','p','o'):
     case MAKEFOURCC('B','i','n','f'): case MAKEFOURCC('B','f','a','e'):
     case MAKEFOURCC('B','U','f','a'):
-    case MAKEFOURCC('B','H','t','c'): case MAKEFOURCC('B','N','d','h'): case MAKEFOURCC('B','N','h','t'):
+    case MAKEFOURCC('B','H','t','c'): case MAKEFOURCC('B','C','t','c'):
+    case MAKEFOURCC('B','N','d','h'): case MAKEFOURCC('B','N','h','t'):
         break;
     default: return;
     }
@@ -1848,7 +1966,9 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','b','s','k'):
-        ability = MAKEFOURCC('A','b','s','k');
+        if (!ability) ability = MAKEFOURCC('A','b','s','k');
+        /* Retail Absk DataA is Movement Speed Increase (+20%), DataB attack rate, DataC damage taken. */
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 1));
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         status_authored_modifier(slot, WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT, S_SpellData(ability, rank, 3));
         break;
@@ -1858,17 +1978,19 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','f','z','y'):
-        ability = MAKEFOURCC('A','f','z','y');
+        /* Afzy DataB is movement speed (0.25; the tooltip's "movement speed by <Afzy,DataB1,%>%"); it was taken off
+         * the armor as a flat reduction. */
+        if (!ability) ability = MAKEFOURCC('A','f','z','y');
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 1));
-        status_authored_modifier(slot, WC3_STATUS_MOD_ARMOR_FLAT, -S_SpellData(ability, rank, 2));
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','U','h','f'):
     case MAKEFOURCC('B','u','h','f'):
-        ability = MAKEFOURCC('A','u','h','f');
+        if (!ability) ability = MAKEFOURCC('A','u','h','f');
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 1));
         break;
     case MAKEFOURCC('B','s','p','o'):
-        ability = MAKEFOURCC('A','s','p','o');
+        if (!ability) ability = MAKEFOURCC('A','s','p','o');
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -S_SpellData(ability, rank, 2));
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 3));
         break;
@@ -1880,10 +2002,9 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 3));
         break;
     case MAKEFOURCC('B','f','r','o'):
-        /* TFT Frost Attack (Afra) uses Bfro and authors duration, but the
-         * classic slow magnitudes are intrinsic to this buff. */
-        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -0.5f);
-        status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -0.25f);
+        /* Retail MiscGame.txt FrostMoveSpeedDecrease (0.5) and FrostAttackSpeedDecrease (0.25). */
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -spell_misc_float("FrostMoveSpeedDecrease", 0.5f));
+        status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -spell_misc_float("FrostAttackSpeedDecrease", 0.25f));
         break;
     case MAKEFOURCC('B','U','f','a'):
         /* Frost Armor stores its armor bonus in DataB; DataA is not armor. */
@@ -1897,11 +2018,14 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT, S_SpellData(ability, rank, 1));
         break;
     case MAKEFOURCC('B','f','a','e'):
-        ability = MAKEFOURCC('A','f','a','e');
+        if (!ability) ability = MAKEFOURCC('A','f','a','e');
         status_authored_modifier(slot, WC3_STATUS_MOD_ARMOR_FLAT, -S_SpellData(ability, rank, 1));
         break;
     case MAKEFOURCC('B','H','t','c'):
-        if (!ability) ability = MAKEFOURCC('A','H','t','c');
+    case MAKEFOURCC('B','C','t','c'):
+        /* Creep Slam (ACtc/ACt2 -> BCtc) uses the same DataC/DataD slow fields as Thunder Clap. */
+        if (!ability) ability = slot->code == MAKEFOURCC('B','C','t','c')
+            ? MAKEFOURCC('A','C','t','c') : MAKEFOURCC('A','H','t','c');
         status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, -S_SpellData(ability, rank, 3));
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 4));
         break;

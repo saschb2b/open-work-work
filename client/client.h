@@ -177,6 +177,7 @@ void CL_MusicShutdown(void);
 void CL_MusicPlayMenu(cstring_t playlist);
 void CL_MusicStopMenu(void);
 void CL_MusicUpdate(void);
+void CL_SoundFrame(void); /* cl_sound.c: the s_* cvars into the mixer, every frame */
 void CL_MusicSetMap(cstring_t playlist, bool random, int32_t index, uint32_t session_id);
 void CL_MusicClearMap(void);
 void CL_MusicPlay(cstring_t playlist, bool random, int32_t index, int32_t start_ms, int32_t fade_ms,
@@ -225,10 +226,8 @@ void CL_RemoveActiveEntity(uint32_t index);
 void CL_CanvasInit(void);
 void CL_CanvasResolvePolicy(void);
 void CL_CanvasWindowChanged(void);
-void CL_CanvasFrame(uint32_t now);
-void CL_CanvasWriteChrome(void);
+void CL_CanvasWriteHud(void);
 uiCanvas_t const *CL_Canvas(void);
-UICANVASCLASS CL_CanvasSettledChrome(void);
 
 // cl_window.c
 void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout);
@@ -250,6 +249,7 @@ void CL_SetTransientTextInput(bool enabled);
 bool CL_WindowModalActive(void);
 bool CL_WindowGamepadNavigate(int direction, vec2_t from, vec2_t *to);
 bool CL_WindowPresentationActive(void);
+bool CL_WindowFreesCursor(void);
 
 void CON_DrawConsole(void);
 void CON_printf(cstring_t fmt, ...);
@@ -371,6 +371,7 @@ int CL_ModelIndex(cstring_t modelName);
 int CL_ImageIndex(cstring_t imageName);
 int CL_FontIndex(cstring_t fontName, uint32_t fontSize);
 void CL_UIMenuCommand(cstring_t command);
+bool CL_ImportDroppedMap(cstring_t disk_path);
 
 /* Entity one-shot sound/effect events (cl_fx.c) */
 void CL_EntityEvent(entityState_t const *ent);

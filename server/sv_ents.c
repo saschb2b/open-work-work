@@ -294,7 +294,10 @@ void SV_EmitPacketEntities(clientFrame_t const *from, clientFrame_t const *to, s
                         newent->radius);
                 added++;
             }
-            MSG_WriteDeltaEntity(msg, base, newent, false);
+            /* Forced, as Quake II does: an entity unchanged since its baseline is still listed, because the client
+             * starts a full snapshot empty and draws only what the snapshot names. Unforced, it wrote nothing for such
+             * an entity, so the client had to keep every baseline and never dropped one this player may not see. */
+            MSG_WriteDeltaEntity(msg, base, newent, true);
             newindex++;
             continue;
         }

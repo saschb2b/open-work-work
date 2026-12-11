@@ -1347,8 +1347,8 @@ TEST(wc3_building, building_upgrade_uses_relative_unit_costs_and_cancel_restores
     T_ASSERT(!G_BuildingUpgradeActive(building));
     T_ASSERT(!UI_TestUsesBuildingQueuePanel(client, building));
     T_EQ(building->class_id, source_id);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 500);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 500);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 445); /* 280 + 75% of the 220 charged (UpgradeRefundRate) */
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 460); /* 340 + 75% of the 160 charged */
     T_EQ(G_GetFood(building)->used, 2);
     T_EQ(G_GetPlayerTechInProgress(client, target_id), 0);
     T_ASSERT(!(building->aiflags & AI_HOLD_FRAME));
@@ -1925,7 +1925,7 @@ TEST(wc3_building, natures_blessing_applies_armor_and_flat_speed_to_existing_and
     uint32_t const blessing = MAKEFOURCC('R','e','n','b');
     gameClient_t *owner = &game.clients[0];
     edict_t *ancient, *protector, *treant, *unaffected, *future;
-    UnitBalance_t ordinary = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 5.0f };
+    UnitBalance_t ordinary = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 5.0f, .isBuilding = true };
     UnitBalance_t protector_data = { .upgrades = "Renb", .speed = 60.0f, .armorPerUpgrade = 2.0f };
     UnitBalance_t treant_data = { .upgrades = "Renb", .speed = 220.0f, .armorPerUpgrade = 5.0f };
     UnitBalance_t other_data = { .upgrades = "", .speed = 190.0f, .armorPerUpgrade = 1.0f };
@@ -4339,7 +4339,7 @@ TEST(wc3_building, shared_controller_command_card_invalidates_with_owner_state) 
     producer->s.player = owner->ps.number;
     producer->selected |= 1 << viewer->ps.number;
     G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_CONTROL, true);
     owner->commands_dirty = viewer->commands_dirty = false;
 
     G_InvalidateCommands(owner);
@@ -4351,24 +4351,27 @@ TEST(wc3_building, advanced_control_grant_and_revoke_dirty_viewer_card) {
     gameClient_t *owner = &game.clients[0];
     gameClient_t *viewer = &game.clients[1];
     uint32_t const original = level.alliances[viewer->ps.number][owner->ps.number];
+    uint32_t const granted = level.alliances[owner->ps.number][viewer->ps.number];
     bool const was_connected = viewer->connected;
     bool const was_dirty = viewer->commands_dirty;
 
+    /* The owner grants; the grantee's card is the one whose buttons change. */
     viewer->connected = true;
-    level.alliances[viewer->ps.number][owner->ps.number] = (1u << ALLIANCE_PASSIVE) |
-        (1u << ALLIANCE_SHARED_CONTROL);
+    level.alliances[viewer->ps.number][owner->ps.number] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[owner->ps.number][viewer->ps.number] = 1u << ALLIANCE_SHARED_CONTROL;
     viewer->commands_dirty = false;
 
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(viewer->commands_dirty);
     viewer->commands_dirty = false;
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     T_ASSERT(viewer->commands_dirty);
     viewer->commands_dirty = false;
-    G_SetPlayerAlliance(&viewer->ps, &owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(&owner->ps, &viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     T_ASSERT(!viewer->commands_dirty);
 
     level.alliances[viewer->ps.number][owner->ps.number] = original;
+    level.alliances[owner->ps.number][viewer->ps.number] = granted;
     viewer->connected = was_connected;
     viewer->commands_dirty = was_dirty;
 }
@@ -4453,8 +4456,8 @@ static sharedControlFixture_t shared_control_fixture(bool advanced) {
     f.owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 10000;
     f.owner->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
     G_SetPlayerAlliance(&f.viewer->ps, &f.owner->ps, ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(&f.viewer->ps, &f.owner->ps, ALLIANCE_SHARED_CONTROL, true);
-    G_SetPlayerAlliance(&f.viewer->ps, &f.owner->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, advanced);
+    G_SetPlayerAlliance(&f.owner->ps, &f.viewer->ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&f.owner->ps, &f.viewer->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, advanced);
     return f;
 }
 
@@ -5782,6 +5785,17 @@ TEST(wc3_building, construction_sound_label_drives_snapshot_loop_until_stop) {
     G_StopConstruction(building);
     T_NULL(G_GetConstruction(building));
 
+    /* UnitUI's buildingSoundLabel writes "no sound" as retail's no-asset spellings (W3_AssetPath): no loop, nothing
+     * registered. */
+    FOR_LOOP(i, 4) {
+        profile.buildingSoundLabel = (cstring_t[]){ "_", "-", "None", "" }[i];
+        building_sound_path[0] = '\0';
+        T_ASSERT(G_StartHumanConstruction(builder, building));
+        T_EQ(building->s.sound, 0);
+        T_STREQ(building_sound_path, "");
+        G_StopConstruction(building);
+    }
+
     game_test_media.SoundIndex = old_soundindex; game_test_media.SoundIndexAlias = old_sound_alias;
     G_SetSLKRows("AmbienceSounds", old_rows); free_slk_rows(rows);
 }
@@ -6904,13 +6918,13 @@ TEST(wc3_building, completed_repair_uses_repair_time_ratios_and_fractional_costs
 
     saved_client = g_edicts[0].client;
     g_edicts[0].client = NULL;
-    FOR_LOOP(i, 20) worker->currentmove->think(worker);
+    FOR_LOOP(i, 80) worker->currentmove->think(worker);
     g_edicts[0].client = saved_client;
 
-    /* Aren fixture: DataA=1, DataB=2, reptm=10. Over two seconds the
-     * building gains 400 HP. Costs accumulate at 1 gold/sec and 0.6
-     * lumber/sec, proving sub-unit tick costs are retained. buildTime=100
-     * also proves reptm wins as the completed-repair duration source. */
+    /* Aren fixture: DataA=1, DataB=2, reptm=10 -> total repair duration 20s.
+     * Over eight seconds the building gains 400 HP. Costs accumulate at 0.25
+     * gold/sec and 0.15 lumber/sec, proving sub-unit tick costs are retained.
+     * buildTime=100 also proves reptm wins as the completed-repair duration source. */
     T_FEQ(building->health.value, 900.0f, 0.001f);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 98);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 99);

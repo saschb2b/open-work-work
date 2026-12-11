@@ -1,6 +1,8 @@
 #include "r_war3map.h"
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
+#include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/minimap_render.h"
 #include "../mdx/r_mdx.h"
 #include "renderer/r_shader.h"
 #include <float.h>
@@ -10,6 +12,7 @@
 #endif
 
 #define WC3_CAMERA_HEIGHT_RADIUS 4 // terrain cells; half-width of the client camera blur footprint
+#define R_W3_SHADOW_CELLS 4 // war3map.shd cells along a tile's side: one per 32-unit pathing cell
 mapsegment_t *g_mapSegments = NULL;
 maplayer_t *g_groundLayers = NULL;
 static cameraHeightMap_t w3_camera_height;
@@ -24,6 +27,10 @@ typedef struct {
 } wc3TerrainDeformation_t;
 static wc3TerrainDeformation_t w3_deformations[WC3_TERRAIN_DEFORM_MAX];
 static float *w3_terrain_offsets;
+/* The map's own ground of each vertex. The cliff bake paints a cliff's ground tile onto the corners it covers in the
+ * drawn vertices (R_MakeCliff), where the ground bake reads it; an edit compares against this, and a rebuilt segment
+ * starts from it again so a cliff lowered away leaves no paint behind (R_W3UpdateTerrain, R_W3EmitChangedTerrain). */
+static uint8_t *w3_authored_ground;
 static uint8_t *w3_terrain_dirty_segments;
 static uint32_t w3_terrain_offset_count, w3_deform_last_update, w3_terrain_segment_count;
 static bool w3_terrain_rebuild_pending;
@@ -34,19 +41,26 @@ static bool w3_warn_deform_unavailable, w3_warn_deform_type, w3_warn_deform_pool
 static float r_w3_camera_grid_height(void const *data, uint32_t x, uint32_t y);
 static void R_W3RebuildCameraHeightMap(void);
 static void R_W3ResetTerrainDeformations(void);
+static void R_W3KeepAuthoredGround(war3map_t const *map);
 static mapsegment_t *R_BuildMapSegment(war3map_t const *map, uint32_t sx, uint32_t sy);
 static vec3_t R_GetMapVertexPoint(war3map_t const *map, uint32_t x, uint32_t y);
 static void R_LoadMapSegments(war3map_t const *map);
 static bool R_W3GetGridBounds(war3map_t const *map, wc3TerrainDeformation_t const *deform,
                               int *x0, int *y0, int *x1, int *y1);
 
-static void R_W3RebuildCameraHeightMap(void) {
+/* The camera's blurred heights from the map's vertices: all of them, or, after a map editor's edit, those whose
+ * kernel reaches the vertices of cells (columns [0] to [2], rows [1] to [3]). */
+static void R_W3UpdateCameraHeightMap(uint32_t const *cells) {
     if (!tr.world) return;
-    R_BuildCameraHeightMap(&(cameraHeightBuild_t){ .map = &w3_camera_height, .data = tr.world,
+    cameraHeightBuild_t const build = { .map = &w3_camera_height, .data = tr.world,
         .width = tr.world->width, .height_count = tr.world->height, .radius = WC3_CAMERA_HEIGHT_RADIUS,
         .samples = BZ_BROAD_HEIGHT_SAMPLES, .origin = tr.world->center, .cell_size = TILE_SIZE,
-        .get_height = r_w3_camera_grid_height });
+        .get_height = r_w3_camera_grid_height };
+    if (cells) R_UpdateCameraHeightMap(&build, cells);
+    else R_BuildCameraHeightMap(&build);
 }
+
+static void R_W3RebuildCameraHeightMap(void) { R_W3UpdateCameraHeightMap(NULL); }
 
 static float R_W3SmoothStep(float t) {
     t = MAX(0.0f, MIN(1.0f, t));
@@ -332,6 +346,7 @@ static void R_FreeWar3Map(war3map_t *map) {
 
 static void R_W3ClearTerrainDeformations(void) {
     SAFE_DELETE(w3_terrain_offsets, ri.MemFree);
+    SAFE_DELETE(w3_authored_ground, ri.MemFree);
     SAFE_DELETE(w3_terrain_dirty_segments, ri.MemFree);
     w3_terrain_offset_count = 0;
     w3_terrain_segment_count = 0;
@@ -367,8 +382,9 @@ static void R_W3SetMapTerrainOffsets(war3map_t *map) {
     }
     w3_terrain_segment_count = ((map->width - 1) / SEGMENT_SIZE) * ((map->height - 1) / SEGMENT_SIZE);
     w3_terrain_offsets = ri.MemAlloc((long)(count * sizeof(float)));
+    w3_authored_ground = ri.MemAlloc((long)count);
     w3_terrain_dirty_segments = ri.MemAlloc((long)w3_terrain_segment_count);
-    if (!w3_terrain_offsets || !w3_terrain_dirty_segments) {
+    if (!w3_terrain_offsets || !w3_authored_ground || !w3_terrain_dirty_segments) {
         fprintf(stderr, "WC3 renderer: failed to allocate terrain deformation grid\n");
         R_W3ClearTerrainDeformations();
         return;
@@ -376,14 +392,30 @@ static void R_W3SetMapTerrainOffsets(war3map_t *map) {
     memset(w3_terrain_offsets, 0, count * sizeof(float));
     memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count);
     w3_terrain_offset_count = (uint32_t)count;
+    R_W3KeepAuthoredGround(map);
 }
 
-/* A deformed segment rebuilds its own water and cliff layers and overwrites its slice of each whole-map
- * ground buffer, so the ground stays one draw call per layer while a deformation is running. */
+/* Note each vertex's ground as the map has it, before the cliff bake paints any (registration, Modify Tileset). */
+static void R_W3KeepAuthoredGround(war3map_t const *map) {
+    if (w3_authored_ground && map->vertices && w3_terrain_offset_count == map->width * map->height)
+        FOR_LOOP(i, w3_terrain_offset_count) w3_authored_ground[i] = ((war3mapVertex_t const *)map->vertices)[i].ground;
+}
+
+/* A rebuilt segment's corners start from the map's own ground again; its cliffs and its clean neighbours' paint them
+ * anew before its ground is baked (R_W3EmitChangedTerrain). */
+static void R_W3RestoreAuthoredGround(war3map_t const *map, uint32_t sx, uint32_t sy) {
+    if (!w3_authored_ground) return;
+    for (uint32_t y = sy * SEGMENT_SIZE; y <= (sy + 1) * SEGMENT_SIZE; y++)
+        for (uint32_t x = sx * SEGMENT_SIZE; x <= (sx + 1) * SEGMENT_SIZE; x++)
+            ((war3mapVertex_t *)GetWar3MapVertex(map, x, y))->ground = w3_authored_ground[x + y * map->width];
+}
+
+/* A deformed or edited segment rebuilds its own water and cliff layers; its slice of each whole-map ground buffer
+ * follows once every cliff has painted its corners (R_W3EmitChangedTerrain), so the ground stays one draw call per
+ * layer while a deformation is running. */
 static void R_W3RebuildSegmentGeometry(mapsegment_t *segment) {
     mapsegment_t *fresh;
     if (!tr.world || !segment) return;
-    R_UpdateGroundSegment(tr.world, segment->sx, segment->sy);
     fresh = R_BuildMapSegment(tr.world, segment->sx, segment->sy);
     R_FreeMapLayers(&segment->layers);
     segment->layers = fresh->layers;
@@ -500,6 +532,13 @@ static void R_W3EmitChangedTerrain(void) {
     if (!map || !w3_terrain_dirty_segments) return;
     columns = (map->width - 1) / SEGMENT_SIZE; rows = (map->height - 1) / SEGMENT_SIZE;
     R_BeginTerrainNormalCache(map);
+    /* Cliffs paint their ground tile onto the corners they cover and the ground bake reads it, so as at load every
+     * cliff comes first: the changed segments start from the map's own ground, bake their cliffs, then their clean
+     * neighbours' (which paint the shared border too), and only then their ground. The ground used to be baked first,
+     * from corners an edit had just reset, and its slices came out of another size. */
+    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
+        if (w3_terrain_dirty_segments[segment->sx + segment->sy * columns])
+            R_W3RestoreAuthoredGround(map, segment->sx, segment->sy);
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
         if (!w3_terrain_dirty_segments[segment->sx + segment->sy * columns]) continue;
         if (!rebuilt) R_ResetCliffSplatIndex();
@@ -515,6 +554,9 @@ static void R_W3EmitChangedTerrain(void) {
             R_BakeMapSegmentCliffsForWeld(map, sx, sy, cliff);
         }
     }
+    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
+        if (w3_terrain_dirty_segments[segment->sx + segment->sy * columns])
+            R_UpdateGroundSegment(map, segment->sx, segment->sy);
     if (rebuilt) {
         R_InvalidateSplatGeometryCache();
         R_W3InvalidateSpecialModels();
@@ -583,6 +625,9 @@ bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidat
     return written > 0 && (uint32_t)written < candidate_size;
 }
 
+/* Object data names dummy units' models ".mdl", " .mdl" or "none.mdl"; the server registers them as they are. */
+bool R_GameNamesNoAsset(cstring_t asset) { return asset && !W3_AssetPath(asset); }
+
 /* war3map.w3i sets which shores show waves; without it a map shows none. */
 static uint32_t R_W3ReadMapInfoFlags(handle_t archive) {
     handle_t file;
@@ -629,34 +674,41 @@ void _W3M_ClearMap(void) {
     }
 }
 
+/* war3map.shd's cells as the baked-shadow texture, black with half the cell as alpha: into the map's texture, made at
+ * the first cells. Load reads them from the map, the map editor hands new ones after each edit (_W3M_UpdateMapFile). */
+static void R_W3ShadowCells(uint8_t const *cells, uint32_t w, uint32_t h) {
+    texture_t *shadows = tr.texture[TEX_TERRAIN_SHADOW] ? tr.texture[TEX_TERRAIN_SHADOW] : R_AllocateTexture(w, h);
+    color32_t *pixels = ri.MemAlloc((long)(w * h * sizeof(color32_t)));
+    FOR_LOOP(i, w * h) pixels[i] = (color32_t){ 0, 0, 0, cells[i] / 2 };
+    R_LoadTextureMipLevel(shadows, &(texMip_t){ pixels, w, h, 0, PIXEL_RGBA });
+    ri.MemFree(pixels);
+    tr.texture[TEX_TERRAIN_SHADOW] = shadows;
+}
+
 static void R_FileReadShadowMap(handle_t hMpq, war3map_t *pWorld) {
     handle_t file;
     if (!SFileOpenFileEx(hMpq, "war3map.shd", SFILE_OPEN_FROM_MPQ, &file)) {
         return;
     }
-    int const w = (pWorld->width - 1) * 4;
-    int const h = (pWorld->height - 1) * 4;
-    string_t shadows = ri.MemAlloc(w * h);
-    if (!SFileReadFile(file, shadows, w * h, NULL, NULL)) {
-        ri.MemFree(shadows);
-        SFileCloseFile(file);
-        return;
-    }
-    texture_t *pShadowmap = R_AllocateTexture(w, h);
-    color32_t *pixels = ri.MemAlloc(w * h * sizeof(struct color32));
-    FOR_LOOP(i, w * h) {
-        uint8_t shadow = (uint8_t)shadows[i];
-        pixels[i].r = 0;
-        pixels[i].g = 0;
-        pixels[i].b = 0;
-        pixels[i].a = shadow / 2;
-    }
-    R_LoadTextureMipLevel(pShadowmap, &(texMip_t){ pixels, w, h, 0, PIXEL_RGBA });
+    uint32_t const w = (pWorld->width - 1) * R_W3_SHADOW_CELLS, h = (pWorld->height - 1) * R_W3_SHADOW_CELLS;
+    uint8_t *shadows = ri.MemAlloc((long)(w * h));
+    if (SFileReadFile(file, shadows, w * h, NULL, NULL)) R_W3ShadowCells(shadows, w, h);
     SFileCloseFile(file);
     ri.MemFree(shadows);
-    ri.MemFree(pixels);
+}
 
-    tr.texture[TEX_TERRAIN_SHADOW] = pShadowmap;
+/* The map editor baked new shadow cells (docs/editor/shadows.md): the texture takes them. Cells that are not one per
+ * pathing cell of the drawn map are refused, logged, and the shadows stay as drawn. */
+static bool R_W3UpdateShadows(uint8_t const *cells, uint32_t size) {
+    war3map_t const *map = tr.world;
+    uint32_t const w = map ? (map->width - 1) * R_W3_SHADOW_CELLS : 0;
+    uint32_t const h = map ? (map->height - 1) * R_W3_SHADOW_CELLS : 0;
+    if (!map || size != w * h) {
+        fprintf(stderr, "WC3 renderer: war3map.shd has %u cells, the map drawn %u by %u; shadows stay\n", size, w, h);
+        return false;
+    }
+    R_W3ShadowCells(cells, w, h);
+    return true;
 }
 
 static mapsegment_t *R_BuildMapSegment(war3map_t const *map, uint32_t sx, uint32_t sy) {
@@ -720,42 +772,33 @@ void R_AllocateFogOfWar(war3map_t *map) {
     R_InitFogOfWar((map->width - 1) * 4, (map->height - 1) * 4);
 }
 
+/* The game's minimap draws the map's own minimap image; a map without one (none, or only empty members) keeps
+ * tr.minimap NULL. Any member that opened used to be taken, so an empty war3mapMap.blp drew the placeholder. */
 static void R_LoadMapMinimap(handle_t hMpq, cstring_t mapFilename) {
-    static cstring_t const candidates[] = {
-        "war3mapMap.blp",
-        "war3mapMap.tga",
-        NULL,
-    };
+    cstring_t const image = wc3_map_picture(hMpq, WC3_MAP_MINIMAP_IMAGES, mapFilename);
+    PATHSTR path;
 
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
-
-    FOR_LOOP(i, sizeof(candidates) / sizeof(candidates[0])) {
-        handle_t file;
-        PATHSTR path;
-
-        if (!candidates[i]) {
-            break;
-        }
-        if (!SFileOpenFileEx(hMpq, candidates[i], SFILE_OPEN_FROM_MPQ, &file)) {
-            continue;
-        }
-        SFileCloseFile(file);
-        snprintf(path, sizeof(path), "%s\\%s", mapFilename, candidates[i]);
-        tr.minimap = R_LoadTexture(path);
-        return;
-    }
+    if (!image) return;
+    snprintf(path, sizeof(path), "%s\\%s", mapFilename, image);
+    tr.minimap = R_LoadTexture(path);
 }
 
 /* Ramp vertices reuse cliffVariation to mark the low end of a ramp, which the cliff and ground bakes lift to the
- * midpoint; run after the vertices are decoded, from the file or from the map editor (R_W3UpdateTerrain). */
-static void R_W3MarkRampMidpoints(war3map_t const *map) {
-    FOR_LOOP(y, map->height) FOR_LOOP(x, map->width) {
-        war3mapVertex_t *vert = (war3mapVertex_t *)GetWar3MapVertex(map, x, y);
-        if (!vert->ramp) continue;
-        war3mapVertex_t const *side[4] = { GetWar3MapVertex(map, x-1, y), GetWar3MapVertex(map, x+1, y),
-                                           GetWar3MapVertex(map, x, y-1), GetWar3MapVertex(map, x, y+1) };
-        vert->cliffVariation = W3E_RampMidpoint(vert, side);
-    }
+ * midpoint; run after the vertices are decoded, from the file or from the map editor (R_W3ReadVertices), over
+ * columns box[0] to box[2] and rows box[1] to box[3]. A vertex on the west or south edge has no neighbour past it:
+ * x - 1 wrapped to the vertex on the far edge before, which an edit of one rectangle could not follow. */
+static void R_W3MarkRampMidpoints(war3map_t const *map, uint32_t const box[4]) {
+    for (uint32_t y = box[1]; y <= box[3]; y++)
+        for (uint32_t x = box[0]; x <= box[2]; x++) {
+            war3mapVertex_t *vert = (war3mapVertex_t *)GetWar3MapVertex(map, x, y);
+            if (!vert->ramp) continue;
+            war3mapVertex_t const *side[4] = { x ? GetWar3MapVertex(map, x - 1, y) : NULL,
+                                               GetWar3MapVertex(map, x + 1, y),
+                                               y ? GetWar3MapVertex(map, x, y - 1) : NULL,
+                                               GetWar3MapVertex(map, x, y + 1) };
+            vert->cliffVariation = W3E_RampMidpoint(vert, side);
+        }
 }
 
 war3map_t *FileReadWar3Map(handle_t archive) {
@@ -778,7 +821,7 @@ war3map_t *FileReadWar3Map(handle_t archive) {
         return NULL;
     }
     R_AllocateFogOfWar(map);
-    R_W3MarkRampMidpoints(map);
+    R_W3MarkRampMidpoints(map, (uint32_t const[4]){ 0, 0, map->width - 1, map->height - 1 });
     return map;
 }
 
@@ -795,59 +838,170 @@ static bool R_W3Take(w3Bytes_t *b, void *out, uint32_t n) {
     return true;
 }
 
-/* The next word is a tile list's count and its ids follow: the same list as the one drawn. */
-static bool R_W3SameTiles(w3Bytes_t *b, uint32_t const *ids, uint32_t num) {
-    uint32_t count, id;
-    if (!R_W3Take(b, &count, 4) || count != num) return false;
-    FOR_LOOP(i, count) if (!R_W3Take(b, &id, 4) || id != ids[i]) return false;
-    return true;
+/* The next word is a tile list's count and its ids follow, into ids (the renderer's memory, NULL for none). */
+static bool R_W3TakeTiles(w3Bytes_t *b, uint32_t *num, uint32_t **ids) {
+    if (!R_W3Take(b, num, 4) || *num > b->left / 4) return false;
+    if (*num && !(*ids = ri.MemAlloc((long)(*num * 4)))) return false;
+    return R_W3Take(b, *ids, *num * 4);
 }
 
-/* war3map.w3e again, as the map editor changed it (docs/editor.md). With the size, tileset and tile lists drawn, the
- * vertices are replaced and each one that differs marks its segments, which the next frame rebuilds as it does a
- * deformation's; the camera heights and shore waves follow at once. Anything else needs the map registered again. */
-static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size) {
-    war3map_t *map = (war3map_t *)tr.world;
-    w3Bytes_t b = { data, size };
-    uint32_t magic, version, custom, width, height, changed = 0;
-    uint8_t tileset;
-    vec2_t center;
-    if (!map || !w3_terrain_dirty_segments)
-        return fprintf(stderr, "WC3 renderer: war3map.w3e changed, but no map with whole segments is drawn\n"), false;
-    bool const same = R_W3Take(&b, &magic, 4) && R_W3Take(&b, &version, 4) && R_W3Take(&b, &tileset, 1) &&
-        R_W3Take(&b, &custom, 4) && version == map->version && tileset == map->tileset &&
-        R_W3SameTiles(&b, map->grounds, map->num_grounds) && R_W3SameTiles(&b, map->cliffs, map->num_cliffs) &&
-        R_W3Take(&b, &width, 4) && R_W3Take(&b, &height, 4) && R_W3Take(&b, &center, sizeof(center)) &&
-        width == map->width && height == map->height && center.x == map->center.x && center.y == map->center.y;
-    uint32_t const count = map->width * map->height, stride = version >= 12 ? W3E_VERTEX_FILE_SIZE_V12
-                                                                               : W3E_VERTEX_FILE_SIZE_V11;
-    if (!same || b.left < count * stride) {
-        fprintf(stderr, "WC3 renderer: war3map.w3e changed its size, tileset or tile lists, or is cut short; "
-                "the map must be registered again\n");
-        return false;
-    }
-    war3mapVertex_t *verts = ri.MemAlloc((long)(count * sizeof(*verts)));
-    if (!verts) return fprintf(stderr, "WC3 renderer: no memory for war3map.w3e's %u vertices\n", count), false;
-    FOR_LOOP(i, count) W3E_DecodeVertex(b.p + i * stride, version, &verts[i]);
-    R_W3MarkRampMidpoints(&MAKE(war3map_t, .width = map->width, .height = map->height, .vertices = verts));
-    FOR_LOOP(i, count) {
-        if (!memcmp(&verts[i], (war3mapVertex_t const *)map->vertices + i, sizeof(*verts))) continue;
-        R_W3MarkMapVertex(map, i % map->width, i / map->width);
+static bool R_W3SameIds(uint32_t const *a, uint32_t na, uint32_t const *b, uint32_t nb) {
+    return na == nb && (!na || !memcmp(a, b, na * 4));
+}
+
+/* The drawn map has another size or corner (the map editor resized it): everything that is as large as the terrain
+ * is made again for the vertices the map holds now. The baked shadows go until the editor hands the new cells, which
+ * it does next. TODO: the cutouts under special terrain doodads are read from the map's archive at registration and
+ * are gone until the map is registered again; their ground shows under them. */
+static void R_W3Resized(war3map_t *map) {
+    texture_t *shadow = tr.texture[TEX_TERRAIN_SHADOW];
+    tr.texture[TEX_TERRAIN_SHADOW] = NULL;
+    if (shadow) R_ReleaseTexture(shadow);
+    R_W3ClearSpecialCutouts();
+    R_ResetTerrainNormalCache();
+    R_ShutdownFogOfWar(), R_AllocateFogOfWar(map);
+    R_W3SetMapTerrainOffsets(map);
+}
+
+/* The map editor changed the tileset or its tile lists (Modify Tileset) or the terrain's size (Map Size and Camera
+ * Bounds): the drawn map takes to's, and its terrain is built again whole as at registration, with a new tileset's
+ * archive, Blight texture and water style. */
+static void R_W3Retile(war3map_t *map, war3map_t *to) {
+    bool const tileset = to->tileset != map->tileset;
+    bool const sized = to->width != map->width || to->height != map->height || to->center.x != map->center.x ||
+        to->center.y != map->center.y;
+    SAFE_DELETE(map->grounds, ri.MemFree);
+    SAFE_DELETE(map->cliffs, ri.MemFree);
+    SAFE_DELETE(map->vertices, ri.MemFree);
+    map->tileset = to->tileset, map->custom = to->custom, map->vertices = to->vertices;
+    map->grounds = to->grounds, map->num_grounds = to->num_grounds, map->cliffs = to->cliffs;
+    map->num_cliffs = to->num_cliffs;
+    map->width = to->width, map->height = to->height, map->center = to->center;
+    if (sized) R_W3Resized(map);
+    if (tileset) R_W3OpenTilesetArchive(map->tileset), R_ResetBlightCache();
+    if (tileset) R_LoadBlightTexture(map->tileset), R_LoadWaterStyle(map->tileset);
+    R_ResetCliffSplatIndex(), R_FreeMapSegments(), R_FreeMapLayers(&g_groundLayers);
+    R_ResetGroundTextures(), R_ResetCliffCache(), R_W3InvalidateSpecialModels();
+    R_W3BuildShoreWaves(map, w3_map_flags);
+    R_W3RebuildCameraHeightMap(), R_W3KeepAuthoredGround(map);
+    R_LoadMapSegments(map), R_FinishCliffs(), R_BuildGroundLayers(map), R_InvalidateBlightLayer();
+    /* a resized terrain of incomplete segments has none to mark (R_W3SetMapTerrainOffsets logged it) */
+    if (w3_terrain_dirty_segments) memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count);
+    w3_terrain_rebuild_pending = false;
+}
+
+/* The vertices of columns box[0] to box[2], rows box[1] to box[3] read again from a war3map.w3e's vertex block, as
+ * the map editor changed them. Each one that differs marks its segments, which the next frame rebuilds as it does a
+ * deformation's; a ramp's midpoint follows its neighbours, so the ring of vertices around the box is marked again and
+ * compared with it. The camera heights follow around the box, the shore waves where water is near. Nothing here
+ * walks the whole map for a box that is a brush's: it did, and a stroke on a 256 by 256 map took 40 ms of it. */
+static bool R_W3ReadVertices(war3map_t *map, uint8_t const *block, uint32_t stride, uint32_t const box[4]) {
+    uint32_t const ring[4] = { box[0] ? box[0] - 1 : 0, box[1] ? box[1] - 1 : 0, MIN(box[2] + 1, map->width - 1),
+                               MIN(box[3] + 1, map->height - 1) };
+    uint32_t const rw = ring[2] - ring[0] + 1, rh = ring[3] - ring[1] + 1;
+    war3mapVertex_t *verts = (war3mapVertex_t *)map->vertices, *old = ri.MemAlloc((long)(rw * rh * sizeof(*old)));
+    uint32_t changed = 0;
+    bool water = false;
+    if (!old) return fprintf(stderr, "WC3 renderer: no memory for war3map.w3e's %u changed vertices\n", rw * rh), false;
+    FOR_LOOP(j, rh) memcpy(old + j * rw, verts + (ring[1] + j) * map->width + ring[0], rw * sizeof(*old));
+    for (uint32_t y = box[1]; y <= box[3]; y++)
+        for (uint32_t x = box[0]; x <= box[2]; x++)
+            W3E_DecodeVertex(block + (x + y * map->width) * stride, map->version, &verts[x + y * map->width]);
+    R_W3MarkRampMidpoints(map, ring);
+    /* A drawn vertex holds the ground its cliffs painted; it is compared as the map had it, and one that did not
+     * change keeps that paint. Comparing the drawn ground marked every painted corner of the map on every edit. */
+    FOR_LOOP(j, rh) FOR_LOOP(k, rw) {
+        uint32_t const x = ring[0] + k, y = ring[1] + j, i = x + y * map->width;
+        war3mapVertex_t was = old[k + j * rw];
+        uint8_t const painted = was.ground;
+        if (w3_authored_ground && x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])
+            was.ground = w3_authored_ground[i], w3_authored_ground[i] = verts[i].ground;
+        if (!memcmp(&verts[i], &was, sizeof(was))) {
+            verts[i].ground = painted;
+            continue;
+        }
+        R_W3MarkMapVertex(map, x, y);
+        water |= was.water;
         changed++;
     }
-    ri.MemFree(map->vertices);
-    map->vertices = verts;
+    ri.MemFree(old);
     if (!changed) return true;
     R_InvalidateSplatGeometryCache(); /* splats lie on the old heights */
     w3_terrain_rebuild_pending = true;
-    R_W3RebuildCameraHeightMap();
-    R_W3BuildShoreWaves(map, w3_map_flags);
+    R_W3UpdateCameraHeightMap(ring);
+    /* A tile shows a wave when one of its corners is water: the tiles at a changed vertex have theirs within one
+     * vertex of the ring, so a stroke on dry land leaves the map's waves as they are. */
+    for (uint32_t y = ring[1] ? ring[1] - 1 : 0; !water && y <= MIN(ring[3] + 1, map->height - 1); y++)
+        for (uint32_t x = ring[0] ? ring[0] - 1 : 0; !water && x <= MIN(ring[2] + 1, map->width - 1); x++)
+            water = verts[x + y * map->width].water;
+    if (water) R_W3BuildShoreWaves(map, w3_map_flags);
     return true;
 }
 
+/* war3map.w3e again, as the map editor changed it (docs/editor/terrain.md): whole, or with part naming the rectangle
+ * of vertices that differ from the file last handed over. With the size and tile lists drawn, the rectangle's vertices
+ * are read again (R_W3ReadVertices). Another tileset, other tile lists or another size or corner build the terrain
+ * again whole (R_W3Retile), whatever rectangle was named. Another version needs the map registered again; a rectangle
+ * off the map is refused. */
+static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size, mapFilePart_t const *part) {
+    war3map_t *map = (war3map_t *)tr.world;
+    w3Bytes_t b = { data, size };
+    war3map_t to = { 0 };
+    if (!map || !w3_terrain_dirty_segments)
+        return fprintf(stderr, "WC3 renderer: war3map.w3e changed, but no map with whole segments is drawn\n"), false;
+    mapFilePart_t const whole = { .w = map->width, .h = map->height };
+    if (!part) part = &whole;
+    bool const read = R_W3Take(&b, &to.header, 4) && R_W3Take(&b, &to.version, 4) && R_W3Take(&b, &to.tileset, 1) &&
+        R_W3Take(&b, &to.custom, 4) && R_W3TakeTiles(&b, &to.num_grounds, &to.grounds) &&
+        R_W3TakeTiles(&b, &to.num_cliffs, &to.cliffs) && R_W3Take(&b, &to.width, 4) &&
+        R_W3Take(&b, &to.height, 4) && R_W3Take(&b, &to.center, sizeof(to.center));
+    uint32_t const stride = to.version >= 12 ? W3E_VERTEX_FILE_SIZE_V12 : W3E_VERTEX_FILE_SIZE_V11;
+    bool const sane = read && to.width > 1 && to.height > 1 && to.width <= W3E_MAX_VERTEX_DIMENSION &&
+        to.height <= W3E_MAX_VERTEX_DIMENSION;
+    uint32_t const count = sane ? to.width * to.height : 0;
+    bool const sized = sane && (to.width != map->width || to.height != map->height || to.center.x != map->center.x ||
+                                to.center.y != map->center.y);
+    bool const same = sane && to.version == map->version && b.left >= count * stride;
+    bool const retile = same && (sized || to.tileset != map->tileset || to.custom != map->custom ||
+        !R_W3SameIds(to.grounds, to.num_grounds, map->grounds, map->num_grounds) ||
+        !R_W3SameIds(to.cliffs, to.num_cliffs, map->cliffs, map->num_cliffs));
+    bool const on = retile || (part->w && part->h && part->w <= map->width && part->x <= map->width - part->w &&
+                               part->h <= map->height && part->y <= map->height - part->h);
+    war3mapVertex_t *verts = retile ? ri.MemAlloc((long)(count * sizeof(*verts))) : NULL;
+    if (!same || !on || (retile && !verts)) {
+        if (!same) fprintf(stderr, "WC3 renderer: war3map.w3e changed its version, has no tile or is cut short; it "
+                           "must be registered again\n");
+        else if (!on) fprintf(stderr, "WC3 renderer: war3map.w3e's changed vertices %u,%u %ux%u are not on the %ux%u "
+                              "map; the terrain stays\n", part->x, part->y, part->w, part->h, map->width, map->height);
+        else fprintf(stderr, "WC3 renderer: no memory for war3map.w3e's %u vertices\n", count);
+        if (to.grounds) ri.MemFree(to.grounds);
+        if (to.cliffs) ri.MemFree(to.cliffs);
+        return false;
+    }
+    if (retile) {
+        uint32_t const all[4] = { 0, 0, to.width - 1, to.height - 1 };
+        /* new tile lists or another size come with the whole file: every vertex is read, whatever the rectangle */
+        FOR_LOOP(i, count) W3E_DecodeVertex(b.p + i * stride, to.version, &verts[i]);
+        R_W3MarkRampMidpoints(&MAKE(war3map_t, .width = to.width, .height = to.height, .vertices = verts), all);
+        return to.vertices = verts, R_W3Retile(map, &to), true;
+    }
+    if (to.grounds) ri.MemFree(to.grounds);
+    if (to.cliffs) ri.MemFree(to.cliffs);
+    uint32_t const box[4] = { part->x, part->y, part->x + part->w - 1, part->y + part->h - 1 };
+    return R_W3ReadVertices(map, b.p, stride, box);
+}
+
 bool _W3M_UpdateMapFile(cstring_t name, void const *data, uint32_t size) {
-    if (!strcasecmp(name, "war3map.w3e")) return R_W3UpdateTerrain(data, size);
+    if (!strcasecmp(name, "war3map.w3e")) return R_W3UpdateTerrain(data, size, NULL);
+    if (!strcasecmp(name, "war3map.shd")) return R_W3UpdateShadows(data, size);
     fprintf(stderr, "WC3 renderer: %s cannot change while its map is drawn; register the map again\n", name);
+    return false;
+}
+
+/* A rectangle of a map file's records changed: the terrain's vertices; no other file is taken in parts (logged). */
+bool _W3M_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part) {
+    if (!strcasecmp(name, "war3map.w3e")) return R_W3UpdateTerrain(part->data, part->size, part);
+    fprintf(stderr, "WC3 renderer: %s is not taken in parts; hand the whole file\n", name);
     return false;
 }
 

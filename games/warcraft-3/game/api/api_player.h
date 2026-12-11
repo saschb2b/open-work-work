@@ -134,18 +134,7 @@ uint32_t GetPlayerController(jass_t *j) {
 }
 uint32_t GetPlayerSlotState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    int32_t state = 0;
-
-    if (client && (client->jass.removed || client->jass.left)) {
-        state = 2;
-    } else if (client && client->mapplayer &&
-        (client->mapplayer->playerType == kPlayerTypeHuman ||
-         client->mapplayer->playerType == kPlayerTypeComputer))
-    {
-        state = 1;
-    }
-    return JassPushPlayerSlotStateHandle(j, state);
+    return JassPushPlayerSlotStateHandle(j, G_PlayerSlotState(whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL));
 }
 uint32_t GetPlayerTaxRate(jass_t *j) {
     player_t *source = jass_checkhandle(j, 1, "player"), *other = jass_checkhandle(j, 2, "player");
@@ -159,28 +148,25 @@ uint32_t IsPlayerRacePrefSet(jass_t *j) {
     uint32_t *pref = jass_checkhandle(j, 2, "racepreference");
     return jass_pushboolean(j, player && pref && (PLAYER_CLIENT(player)->jass.race_pref & *pref));
 }
-uint32_t GetPlayerName(jass_t *j) {
-    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    cstring_t name = "";
-    if (client && client->jass.name[0]) {
-        name = client->jass.name;
-    } else if (whichPlayer && whichPlayer->name) {
-        name = whichPlayer->name;
-    }
-    return jass_pushstring(j, name);
+/* GetPlayerName's answer: the name a script or the lobby gave, else the map's slot name. */
+static cstring_t PlayerName(player_t *player) {
+    gameClient_t *client = player ? PLAYER_CLIENT(player) : NULL;
+    if (client && client->jass.name[0]) return client->jass.name;
+    return player && player->name ? player->name : "";
+}
+uint32_t GetPlayerName(jass_t *j) { return jass_pushstring(j, PlayerName(jass_checkhandle(j, 1, "player"))); }
+/* forWhichPlayer buys unitToBuild (a unit or an item) from a neutral shop, through a customer of theirs in the
+ * shop's range, as with the shop's button (G_ShopSell). The point and target forms stay unimplemented below. */
+static bool NeutralSale(jass_t *j, uint32_t id) {
+    player_t *player = jass_checkhandle(j, 1, "player");
+    edict_t *shop = jass_checkhandle(j, 2, "unit");
+    return player && shop && G_ShopSell(PLAYER_ENT(player), shop, id);
 }
 uint32_t IssueNeutralImmediateOrder(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //cstring_t unitToBuild = jass_checkstring(j, 3);
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, NeutralSale(j, G_StringOrderId(jass_checkstring(j, 3))));
 }
 uint32_t IssueNeutralImmediateOrderById(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //int32_t unitId = jass_checkinteger(j, 3);
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, NeutralSale(j, (uint32_t)jass_checkinteger(j, 3)));
 }
 uint32_t IssueNeutralPointOrder(jass_t *j) {
     //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
@@ -212,32 +198,37 @@ uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     //handle_t target = jass_checkhandle(j, 4, "widget");
     return jass_pushboolean(j, 0);
 }
-/* JASS numbers players in the map's own layout (G_MapSlotPlayer). Slots 12-23 of a 1.29+ 24-slot map have no
- * engine player and give null, like an unused slot; they used to alias the neutrals, so the map's observer setup
- * rewired Neutral Hostile and Neutral Passive. */
+/* JASS numbers players in the map's own layout (G_MapSlotPlayer): 0-27 for a 1.29+ map, 0-15 for a classic one. A
+ * number past them gives null, and natives given null do nothing; Player(16-23) of a classic map used to give
+ * Neutral Passive. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
     uint32_t engine;
-    if (G_MapSlotPlayer((uint32_t)number, &engine))
+    if (number >= 0 && G_MapSlotPlayer((uint32_t)number, &engine))
         return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
-    if (MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS) return jass_pushnullhandle(j, "player");
-    /* TODO: a 12-slot map's Player(16-23) still gets G_GetPlayerByNumber's Neutral Passive (see GetBJMaxPlayers). */
-    return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
+    return jass_pushnullhandle(j, "player");
 }
+/* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
+ * in the shared context the answer differs per player and the VM keeps one lane per player. */
 uint32_t GetLocalPlayer(jass_t *j) {
+    if (!currentplayer) return jass_pushlocalplayer(j);
     return jass_pushlighthandle(j, (mapPlayer_t *)currentplayer, "player");
 }
 uint32_t IsPlayerAlly(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     player_t *otherPlayer = jass_checkhandle(j, 2, "player");
     if (!whichPlayer || !otherPlayer) return jass_pushboolean(j, 0);
-    return jass_pushboolean(j, G_GetPlayerAlliance(whichPlayer, otherPlayer, ALLIANCE_PASSIVE));
+    /* A player is its own ally, as G_PlayerTreatsPlayerAsAlly says; the alliance table has no entry for a player and
+     * itself, so Element TD's IsPlayerAlly(p, Player(0)) filter left the host without a builder. */
+    return jass_pushboolean(j, whichPlayer->number == otherPlayer->number ||
+                               G_GetPlayerAlliance(whichPlayer, otherPlayer, ALLIANCE_PASSIVE));
 }
 uint32_t IsPlayerEnemy(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     player_t *otherPlayer = jass_checkhandle(j, 2, "player");
     if (!whichPlayer || !otherPlayer) return jass_pushboolean(j, 0);
-    return jass_pushboolean(j, !G_GetPlayerAlliance(whichPlayer, otherPlayer, ALLIANCE_PASSIVE));
+    return jass_pushboolean(j, whichPlayer->number != otherPlayer->number &&
+                               !G_GetPlayerAlliance(whichPlayer, otherPlayer, ALLIANCE_PASSIVE));
 }
 uint32_t IsPlayerInForce(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
@@ -430,7 +421,8 @@ uint32_t GetPlayerAlliance(jass_t *j) {
 }
 uint32_t GetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
-    return jass_pushnumber(j, player ? PLAYER_CLIENT(player)->jass.handicap : 100.0f);
+    /* A multiplier (GetPlayerHandicapBJ multiplies it by 100); it used to default to 100.0, so the BJ read 10000%. */
+    return jass_pushnumber(j, player ? PLAYER_CLIENT(player)->jass.handicap : 1.0f);
 }
 uint32_t GetPlayerHandicapXP(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
@@ -438,7 +430,7 @@ uint32_t GetPlayerHandicapXP(jass_t *j) {
 }
 uint32_t SetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
-    if (player) PLAYER_CLIENT(player)->jass.handicap = MAX(0, jass_checknumber(j, 2));
+    if (player) G_SetPlayerHandicap(PLAYER_CLIENT(player), MAX(0, jass_checknumber(j, 2)));
     return 0;
 }
 uint32_t SetPlayerHandicapXP(jass_t *j) {
@@ -473,6 +465,15 @@ uint32_t SetPlayerTechResearched(jass_t *j) {
     if (whichPlayer) G_SetPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, setToLevel);
     return 0;
 }
+/* The inverse of AddPlayerTechResearched: the same level change, clamped at 0, takes back the upgrade's unit
+ * effects and offers the next level on the command card again at that level's cost. */
+uint32_t BlzDecPlayerTechResearched(jass_t *j) {
+    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
+    int32_t techid = jass_checkinteger(j, 2);
+    int32_t levels = jass_checkinteger(j, 3);
+    if (whichPlayer) G_AddPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, -levels);
+    return 0;
+}
 uint32_t GetPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);
@@ -504,11 +505,12 @@ uint32_t SetPlayerState(jass_t *j) {
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     int32_t value = jass_checkinteger(j, 3);
     gameClient_t *client;
+    bool resource;
 
     if (!whichPlayer || !whichPlayerState || *whichPlayerState >= MAX_STATS) return 0;
     client = PLAYER_CLIENT(whichPlayer);
-    if ((*whichPlayerState == PLAYERSTATE_RESOURCE_GOLD ||
-         *whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER) &&
+    resource = *whichPlayerState == PLAYERSTATE_RESOURCE_GOLD || *whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER;
+    if (resource &&
         client->mapplayer && client->mapplayer->playerType == kPlayerTypeHuman &&
         gi.CvarString && atoi(gi.CvarString("wc3_cheat_starting_resources", "0"))) {
         fprintf(stderr,
@@ -516,7 +518,9 @@ uint32_t SetPlayerState(jass_t *j) {
             (unsigned)whichPlayer->number, (long)*whichPlayerState,
             (unsigned)client->ps.stats[*whichPlayerState], (long)value);
     }
-    client->ps.stats[*whichPlayerState] = (uint16_t)MIN(MAX(0, value), USHRT_MAX);
+    /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
+     * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
+    client->ps.stats[*whichPlayerState] = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
@@ -528,9 +532,11 @@ uint32_t SetPlayerState(jass_t *j) {
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
         G_RecomputePlayerUpkeep(client);
     }
+    /* A hero token changes what a hero costs, so the card that shows the price is rebuilt with it. */
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP ||
-        *whichPlayerState == PLAYERSTATE_FOOD_CAP_CEILING) {
+        *whichPlayerState == PLAYERSTATE_FOOD_CAP_CEILING ||
+        *whichPlayerState == PLAYERSTATE_RESOURCE_HERO_TOKENS) {
         G_InvalidateCommands(client);
     }
     return 0;
@@ -617,30 +623,21 @@ uint32_t FogEnable(jass_t *j) {
     return 0;
 }
 uint32_t IsFogMaskEnabled(jass_t *j) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        return jass_pushboolean(j, !(client->ps.rdflags & RDF_NOFOGMASK));
-    } else {
-        return jass_pushboolean(j, !(game.clients->ps.rdflags & RDF_NOFOGMASK));
-    }
+    API_EACH_PLAYER(IsFogMaskEnabled);
+    return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOGMASK));
 }
 uint32_t IsFogEnabled(jass_t *j) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        return jass_pushboolean(j, !(client->ps.rdflags & RDF_NOFOG));
-    } else {
-        return jass_pushboolean(j, !(game.clients->ps.rdflags & RDF_NOFOG));
-    }
+    API_EACH_PLAYER(IsFogEnabled);
+    return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOG));
 }
 static fogModifier_t *G_NewFogModifier(jass_t *j, player_t *player, uint32_t *state, bool useShared) {
-    API_ALLOC(fogModifier_t, fogmodifier);
+    fogModifier_t *fogmodifier = G_FogModifierCreate(player ? PLAYER_NUM(player) : 0,
+                                                     state ? *state : 0, useShared);
     if (!fogmodifier) {
+        jass_pushnullhandle(j, "fogmodifier");
         return NULL;
     }
-    memset(fogmodifier, 0, sizeof(*fogmodifier));
-    fogmodifier->player = player ? PLAYER_NUM(player) : 0;
-    fogmodifier->state = state ? *state : 0;
-    fogmodifier->use_shared_vision = useShared;
+    jass_pushlighthandle(j, fogmodifier, "fogmodifier");
     return fogmodifier;
 }
 uint32_t CreateFogModifierRect(jass_t *j) {
@@ -690,7 +687,7 @@ uint32_t CreateFogModifierRadiusLoc(jass_t *j) {
 }
 uint32_t DestroyFogModifier(jass_t *j) {
     fogModifier_t *whichFogModifier = jass_checkhandle(j, 1, "fogmodifier");
-    G_FogModifierStop(whichFogModifier);
+    G_FogModifierDestroy(whichFogModifier);
     return 0;
 }
 uint32_t FogModifierStart(jass_t *j) {
@@ -718,7 +715,7 @@ uint32_t DisplayTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, -1.0f);
+    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, UI_MessageDuration(message));
     return 0;
 }
 uint32_t DisplayTimedTextToPlayer(jass_t *j) {
@@ -737,7 +734,7 @@ uint32_t DisplayTimedTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
     return 0;
 }
 uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
@@ -756,7 +753,22 @@ uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    /* toPlayer names the sender, not the recipient (CustomDefeatBJ's PLAYER_DEFEATED, GameOverDialogBJ's
+     * PLAYER_LEFT_GAME): retail shows the text to every player, or to the one machine of a GetLocalPlayer branch, with
+     * GetPlayerName(toPlayer), uncoloured, for the first %s. A later %s or other formatter prints garbage on retail
+     * and stays as written here. Showing it to toPlayer alone with %s left in was the old behaviour. */
+    if (toPlayer) {
+        char text[sizeof(((messageLine_t *)0)->text)];
+        cstring_t const resolved = G_LevelString(message) ? G_LevelString(message) : "";
+        cstring_t const mark = strstr(resolved, "%s");
+        snprintf(text, sizeof(text), "%.*s%s%s", mark ? (int)(mark - resolved) : (int)strlen(resolved), resolved,
+                 mark ? PlayerName(toPlayer) : "", mark ? mark + 2 : "");
+        FOR_LOOP(i, game.max_clients) {
+            edict_t *ent = G_GetPlayerEntityByNumber(i);
+            if (ent && ent->client && (!currentplayer || PLAYER_ENT(currentplayer) == ent))
+                UI_ShowText(ent, &MAKE(vec2_t, x, y), text, duration);
+        }
+    }
     return 0;
 }
 uint32_t ClearTextMessages(jass_t *j) {

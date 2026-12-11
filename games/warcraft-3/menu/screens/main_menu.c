@@ -34,6 +34,7 @@ static uiDialogWar3_t main_dialog;
 /* State */
 static frameDef_t *edition_button;
 static frameDef_t *expansion_button;
+static frameDef_t *version_text;
 
 static bool MainMenu_LoadScreen(void) {
     return MainMenu_Load(&main_menu);
@@ -58,6 +59,23 @@ static void MainMenu_ShowQuitDialog(void) {
     };
 
     UI_DialogWar3Show(&main_dialog, &config);
+}
+
+/* Retail prints its build number in the bottom-right corner of the 4:3 menu. No FDF defines that text (MainMenu.fdf
+ * and its templates have no such frame; the game draws it itself), so it is built here from the white
+ * StandardTitleTextTemplate of StandardTemplates.fdf and carries Open Work Work's own version. It hangs on
+ * MainMenuFrame, so it sits in the pillarboxed 4:3 box and leaves with the right-hand glue panel. In the retail 1.29.2
+ * captures (1024x768 and 2560x1440) the digits end 0.014 left of the box's right edge with their baseline 0.003 above
+ * its bottom; the offsets below put our glyphs' ink there once the font's side bearing and descent are taken off. */
+static void MainMenu_InitVersionText(void) {
+    if (!(version_text = UI_Spawn(FT_TEXT, main_menu.MainMenuFrame))) return;
+    UI_InheritFrom(version_text, "StandardTitleTextTemplate");
+    strlcpy(version_text->Name, "OpenWorkWorkVersionText", sizeof(version_text->Name));
+    version_text->Font.Justification.Horizontal = FONT_JUSTIFYRIGHT;
+    version_text->Font.Justification.Vertical = FONT_JUSTIFYBOTTOM;
+    UI_SetSize(version_text, 0.2f, 0.02f);
+    UI_SetPoint(version_text, FRAMEPOINT_BOTTOMRIGHT, main_menu.MainMenuFrame, FRAMEPOINT_BOTTOMRIGHT, -0.01f, -0.0007f);
+    UI_SetText(version_text, "%s", mi.version);
 }
 
 static void MainMenu_InitFrames(void) {
@@ -119,6 +137,7 @@ static void MainMenu_InitFrames(void) {
             }
         }
     }
+    MainMenu_InitVersionText();
     MainMenu_InitQuitDialog();
 
     /* Realm select buttons */
@@ -132,13 +151,16 @@ static void MainMenu_Init(void) {
     mi.Printf("MainMenu_Init\n");
     edition_button = NULL;
     expansion_button = NULL;
+    version_text = NULL;
     MainMenu_InitFrames();
     MainMenu_ShowMainPanel();
 }
 
 static void MainMenu_Shutdown(void) {
     if (expansion_button) UI_FreeFrameTree(expansion_button);
+    if (version_text) UI_FreeFrameTree(version_text);
     expansion_button = NULL;
+    version_text = NULL;
     edition_button = NULL;
 }
 

@@ -8,7 +8,7 @@
 #include "common/video_modes.h"
 #include "../menu_local.h"
 #include "../menu_screen.h"
-#include "../generated/options_menu.h"
+#include "options_local.h"
 
 #ifndef SDLK_RETURN
 #define SDLK_RETURN 13
@@ -24,36 +24,22 @@
 typedef enum {
     OPTIONS_PANEL_GAMEPLAY,
     OPTIONS_PANEL_VIDEO,
+    OPTIONS_PANEL_GRAPHICS,
     OPTIONS_PANEL_SOUND,
 } optionsPanel_t;
-
-typedef struct {
-    cstring_t text;
-    int32_t value;
-} optionsMenuItem_t;
 
 static cstring_t const opts_lft[] = {
     "GameplayPanel",
     "VideoPanel",
     "SoundPanel",
+    "GraphicsPanel",
     NULL,
 };
 
 static OptionsMenu_t options_menu;
 static optionsPanel_t current_panel = OPTIONS_PANEL_GAMEPLAY;
-static frameDef_t *hud_mode_label;
-static frameDef_t *hud_mode_backdrop;
-static frameDef_t *hud_mode_menu;
-static frameDef_t *hud_mode_popup_menu;
-static bool sound_controls_initialized;
-static bool sound_enabled_value;
-static int sound_volume_percent;
-static bool music_controls_initialized;
-static bool music_enabled_value;
-static int music_volume_percent;
 
 static bool OptionsMenu_LoadScreen(void) {
-    hud_mode_label = hud_mode_backdrop = hud_mode_menu = hud_mode_popup_menu = NULL;
     return OptionsMenu_Load(&options_menu);
 }
 
@@ -131,11 +117,8 @@ static void OptionsMenu_SetPopupTitle(frameDef_t *popup, cstring_t text) {
     }
 }
 
-static void OptionsMenu_SetPopupItems(frameDef_t *popup,
-                                      frameDef_t *menu,
-                                      optionsMenuItem_t const *items,
-                                      uint32_t count,
-                                      uint32_t selected) {
+void OptionsMenu_SetPopupItems(frameDef_t *popup, frameDef_t *menu, optionsMenuItem_t const *items, uint32_t count,
+                               uint32_t selected) {
     if (!menu || !items || !count) {
         return;
     }
@@ -150,128 +133,17 @@ static void OptionsMenu_SetPopupItems(frameDef_t *popup,
     OptionsMenu_SetPopupTitle(popup, UI_GetString(items[selected].text));
 }
 
-static bool health_bars_value; /* Gameplay > Health Bars <-> cl_entity_overlay_default */
-
 static int OptionsMenu_CvarInteger(cstring_t name, int fallback) {
     cstring_t value = mi.Cvar_String(name, NULL);
 
     return value && *value ? atoi(value) : fallback;
 }
 
-static float OptionsMenu_CvarFloat(cstring_t name, float fallback) {
-    cstring_t value = mi.Cvar_String(name, NULL);
-
-    return value && *value ? (float)atof(value) : fallback;
-}
-
-static void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked) {
+void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked) {
     if (!frame) return;
     frame->CheckBox.Checked = checked;
     if (checked) frame->ui_flags |= UIFLAG_CHECKED;
     else frame->ui_flags &= ~UIFLAG_CHECKED;
-}
-
-static bool OptionsMenu_CheckBoxValue(frameDef_t const *frame, bool fallback) {
-    if (!frame) return fallback;
-    return (frame->ui_flags & UIFLAG_CHECKED) != 0;
-}
-
-static int OptionsMenu_SliderPercent(frameDef_t const *slider, int fallback) {
-    float min_value, max_value, value;
-
-    if (!slider) return fallback;
-    min_value = slider->Slider.MinValue;
-    max_value = slider->Slider.MaxValue;
-    value = slider->Slider.InitialValue;
-    if (max_value <= min_value) return fallback;
-    return MAX(0, MIN(100, (int)floorf((value - min_value) * 100.0f /
-        (max_value - min_value) + 0.5f)));
-}
-
-static void OptionsMenu_InitSoundEffectControls(void) {
-    float slider_value = 100.0f;
-
-    sound_enabled_value = OptionsMenu_CvarInteger("s_sound", 1) != 0;
-    if (options_menu.SoundVolumeSlider &&
-        options_menu.SoundVolumeSlider->Slider.MaxValue > options_menu.SoundVolumeSlider->Slider.MinValue) {
-        float min_value = options_menu.SoundVolumeSlider->Slider.MinValue;
-        float max_value = options_menu.SoundVolumeSlider->Slider.MaxValue;
-        slider_value = min_value + OptionsMenu_CvarFloat("s_volume", 1.0f) * (max_value - min_value);
-        sound_volume_percent = MAX(0, MIN(100, (int)floorf(
-            (slider_value - min_value) * 100.0f / (max_value - min_value) + 0.5f)));
-    } else sound_volume_percent = 100;
-    OptionsMenu_SetCheckBox(options_menu.SoundCheckBox, sound_enabled_value);
-    if (options_menu.SoundVolumeSlider)
-        options_menu.SoundVolumeSlider->Slider.InitialValue = slider_value;
-    sound_controls_initialized = true;
-}
-
-static void OptionsMenu_RefreshSoundEffectControls(void) {
-    bool enabled;
-    int percent;
-    char value[32];
-
-    if (!sound_controls_initialized) return;
-    enabled = OptionsMenu_CheckBoxValue(options_menu.SoundCheckBox, sound_enabled_value);
-    percent = OptionsMenu_SliderPercent(options_menu.SoundVolumeSlider, sound_volume_percent);
-    if (enabled != sound_enabled_value) {
-        sound_enabled_value = enabled;
-        mi.Cvar_Set("s_sound", enabled ? "1" : "0");
-    }
-    if (percent != sound_volume_percent) {
-        sound_volume_percent = percent;
-        snprintf(value, sizeof(value), "%.2f", (double)percent / 100.0);
-        mi.Cvar_Set("s_volume", value);
-    }
-}
-
-static int OptionsMenu_MusicSliderPercent(void) {
-    float min_value, max_value, value;
-
-    if (!options_menu.MusicVolumeSlider) return music_volume_percent;
-    min_value = options_menu.MusicVolumeSlider->Slider.MinValue;
-    max_value = options_menu.MusicVolumeSlider->Slider.MaxValue;
-    value = options_menu.MusicVolumeSlider->Slider.InitialValue;
-    if (max_value <= min_value) return music_volume_percent;
-    return MAX(0, MIN(100, (int)floorf((value - min_value) * 100.0f /
-        (max_value - min_value) + 0.5f)));
-}
-
-static void OptionsMenu_InitMusicControls(void) {
-    float slider_value = 100.0f;
-
-    music_enabled_value = OptionsMenu_CvarInteger("s_music", 1) != 0;
-    if (options_menu.MusicVolumeSlider &&
-        options_menu.MusicVolumeSlider->Slider.MaxValue > options_menu.MusicVolumeSlider->Slider.MinValue) {
-        float min_value = options_menu.MusicVolumeSlider->Slider.MinValue;
-        float max_value = options_menu.MusicVolumeSlider->Slider.MaxValue;
-        slider_value = min_value + OptionsMenu_CvarFloat("s_musicvolume", 1.0f) * (max_value - min_value);
-        music_volume_percent = MAX(0, MIN(100, (int)floorf(
-            (slider_value - min_value) * 100.0f / (max_value - min_value) + 0.5f)));
-    } else music_volume_percent = 100;
-    OptionsMenu_SetCheckBox(options_menu.MusicCheckBox, music_enabled_value);
-    if (options_menu.MusicVolumeSlider)
-        options_menu.MusicVolumeSlider->Slider.InitialValue = slider_value;
-    music_controls_initialized = true;
-}
-
-static void OptionsMenu_RefreshMusicControls(void) {
-    bool enabled;
-    int percent;
-    char value[32];
-
-    if (!music_controls_initialized) return;
-    enabled = OptionsMenu_CheckBoxValue(options_menu.MusicCheckBox, music_enabled_value);
-    percent = OptionsMenu_MusicSliderPercent();
-    if (enabled != music_enabled_value) {
-        music_enabled_value = enabled;
-        mi.Cvar_Set("s_music", enabled ? "1" : "0");
-    }
-    if (percent != music_volume_percent) {
-        music_volume_percent = percent;
-        snprintf(value, sizeof(value), "%.2f", (double)percent / 100.0);
-        mi.Cvar_Set("s_musicvolume", value);
-    }
 }
 
 static uint32_t OptionsMenu_CvarSelection(cstring_t name, uint32_t fallback, uint32_t count) {
@@ -283,7 +155,14 @@ static uint32_t OptionsMenu_CvarSelection(cstring_t name, uint32_t fallback, uin
     return (uint32_t)value;
 }
 
-static void OptionsMenu_SetPopupCvar(frameDef_t *menu, cstring_t name) {
+/* The item whose value the cvar holds; `fallback` when it holds none of them (a value set from the console). */
+uint32_t OptionsMenu_ItemOf(cstring_t name, optionsMenuItem_t const *items, uint32_t count, uint32_t fallback) {
+    int const value = OptionsMenu_CvarInteger(name, items[fallback].value);
+    FOR_LOOP(i, count) if (items[i].value == value) return i;
+    return fallback;
+}
+
+void OptionsMenu_SetPopupCvar(frameDef_t *menu, cstring_t name) {
     if (menu) {
         UI_SetOnClick(menu, "seta %s %%u", name);
     }
@@ -314,15 +193,6 @@ static void OptionsMenu_ApplyGamePort(void) {
 }
 
 static void OptionsMenu_InitVideoMenus(void) {
-    static optionsMenuItem_t const quality_items[] = {
-        { "LOW", 0 },
-        { "MEDIUM", 1 },
-        { "HIGH", 2 },
-    };
-    static optionsMenuItem_t const toggle_items[] = {
-        { "OFF", 0 },
-        { "ON", 1 },
-    };
 #ifndef __ANDROID__
     uint32_t selected;
 #endif
@@ -342,29 +212,25 @@ static void OptionsMenu_InitVideoMenus(void) {
         snprintf(current_resolution, sizeof(current_resolution), "%d%%", scale);
         if (options_menu.ResolutionLabel) UI_SetText(options_menu.ResolutionLabel, "Render scale");
 #else
+        /* "Display:" (the FDF's "Resolution:" menu, relabelled with its colon): a window of each fixed size, then Borderless, fullscreen at
+         * the desktop's size without a frame (menu_video_mode, menu_main.c). Fixed-size rows keep their persisted
+         * vid_mode indices; Borderless is appended so it renumbers no config. */
         FOR_LOOP(i, video_mode_count()) {
             char text[32];
-
-            snprintf(text,
-                     sizeof(text),
-                     "%ux%u",
-                     (unsigned)video_modes[i].width,
-                     (unsigned)video_modes[i].height);
+            snprintf(text, sizeof(text), "%ux%u window", (unsigned)video_modes[i].width, (unsigned)video_modes[i].height);
             UI_MenuAddItem(options_menu.ResolutionPopupMenuMenu, text, (int32_t)i);
         }
-        /* Keep fixed-mode rows aligned with their persisted vid_mode indices.
-         * Native is appended so adding it does not renumber existing configs. */
-        UI_MenuAddItem(options_menu.ResolutionPopupMenuMenu, "Native", (int32_t)video_mode_count());
+        UI_MenuAddItem(options_menu.ResolutionPopupMenuMenu, "Borderless", (int32_t)video_mode_count());
         selected = OptionsMenu_CvarSelection("vid_mode", BZ_VIDEO_MODE_DEFAULT, video_mode_count());
-        if (OptionsMenu_CvarInteger("vid_native", 0)) {
-            snprintf(current_resolution, sizeof(current_resolution), "Native");
-        } else {
-            snprintf(current_resolution,
-                     sizeof(current_resolution),
-                     "%ux%u",
-                     (unsigned)video_modes[selected].width,
-                     (unsigned)video_modes[selected].height);
-        }
+        if (OptionsMenu_CvarInteger("vid_native", 0) && OptionsMenu_CvarInteger("vid_fullscreen", 0))
+            snprintf(current_resolution, sizeof(current_resolution), "Borderless");
+        else if (OptionsMenu_CvarInteger("vid_native", 0)) /* set from the console: a window of the desktop's size */
+            snprintf(current_resolution, sizeof(current_resolution), "Desktop window");
+        else
+            snprintf(current_resolution, sizeof(current_resolution), "%ux%u %s", (unsigned)video_modes[selected].width,
+                     (unsigned)video_modes[selected].height,
+                     OptionsMenu_CvarInteger("vid_fullscreen", 0) ? "fullscreen" : "window");
+        if (options_menu.ResolutionLabel) UI_SetText(options_menu.ResolutionLabel, "Display:");
 #endif
         OptionsMenu_SetPopupTitle(options_menu.ResolutionMenu, current_resolution);
         UI_SetHidden(options_menu.ResolutionPopupMenuMenu, true);
@@ -375,152 +241,28 @@ static void OptionsMenu_InitVideoMenus(void) {
 #endif
     }
 
-    OptionsMenu_SetPopupItems(options_menu.ModelDetailMenu,
-                              options_menu.ModelDetailPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_model_detail", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ModelDetailPopupMenuMenu, "r_model_detail");
-    OptionsMenu_SetPopupItems(options_menu.AnimQualityMenu,
-                              options_menu.AnimQualityPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_anim_quality", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.AnimQualityPopupMenuMenu, "r_anim_quality");
-    OptionsMenu_SetPopupItems(options_menu.TextureQualityMenu,
-                              options_menu.TextureQualityPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_texture_quality", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.TextureQualityPopupMenuMenu, "r_texture_quality");
-    OptionsMenu_SetPopupItems(options_menu.ParticlesMenu,
-                              options_menu.ParticlesPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_particles", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ParticlesPopupMenuMenu, "r_particles");
-    OptionsMenu_SetPopupItems(options_menu.LightsMenu,
-                              options_menu.LightsPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_lights", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.LightsPopupMenuMenu, "r_lights");
-    OptionsMenu_SetPopupItems(options_menu.ShadowsMenu,
-                              options_menu.ShadowsPopupMenuMenu,
-                              toggle_items,
-                              OPTIONS_ARRAY_COUNT(toggle_items),
-                              OptionsMenu_CvarSelection("r_unit_shadows", 1, OPTIONS_ARRAY_COUNT(toggle_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ShadowsPopupMenuMenu, "r_unit_shadows");
-    OptionsMenu_SetPopupItems(options_menu.OcclusionMenu,
-                              options_menu.OcclusionPopupMenuMenu,
-                              toggle_items,
-                              OPTIONS_ARRAY_COUNT(toggle_items),
-                              OptionsMenu_CvarSelection("r_occlusion", 1, OPTIONS_ARRAY_COUNT(toggle_items)));
-    OptionsMenu_SetPopupCvar(options_menu.OcclusionPopupMenuMenu, "r_occlusion");
+    OptionsMenu_InitRows(&options_menu);
 }
 
-static void OptionsMenu_EnsureHudModeControl(void) {
-    frameDef_t *existing;
-    if (!options_menu.GameplayPanel || !options_menu.ChatSupportLabel || !options_menu.ChatSupportBackdrop) return;
-    if ((existing = UI_FindChildFrame(options_menu.GameplayPanel, "HudModeLabel")) != NULL) {
-        hud_mode_label = existing;
-        hud_mode_backdrop = UI_FindChildFrame(options_menu.GameplayPanel, "HudModeBackdrop");
-        hud_mode_menu = hud_mode_backdrop ? UI_FindChildFrame(hud_mode_backdrop, "HudModeMenu") : NULL;
-        hud_mode_popup_menu = hud_mode_menu ? UI_PopupMenuFrame(hud_mode_menu) : NULL;
-        return;
-    }
-    hud_mode_label = UI_CloneFrameTree(options_menu.ChatSupportLabel, options_menu.GameplayPanel);
-    hud_mode_backdrop = UI_CloneFrameTree(options_menu.ChatSupportBackdrop, options_menu.GameplayPanel);
-    if (!hud_mode_label || !hud_mode_backdrop) return;
-    /* Tighten the bottom Gameplay rows slightly so HUD Layout fits inside the panel border. */
-    if (options_menu.GamePortLabel && options_menu.AutosaveReplayCheckBox) {
-        memset(&options_menu.GamePortLabel->Points, 0, sizeof(options_menu.GamePortLabel->Points));
-        UI_SetPoint(options_menu.GamePortLabel, FRAMEPOINT_TOPLEFT, options_menu.AutosaveReplayCheckBox,
-                    FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
-    }
-    if (options_menu.ChatSupportLabel && options_menu.GamePortLabel) {
-        memset(&options_menu.ChatSupportLabel->Points, 0, sizeof(options_menu.ChatSupportLabel->Points));
-        UI_SetPoint(options_menu.ChatSupportLabel, FRAMEPOINT_TOPLEFT, options_menu.GamePortLabel,
-                    FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.024f);
-    }
-    snprintf(hud_mode_label->Name, sizeof(hud_mode_label->Name), "HudModeLabel");
-    memset(&hud_mode_label->Points, 0, sizeof(hud_mode_label->Points));
-    UI_SetPoint(hud_mode_label, FRAMEPOINT_TOPLEFT, options_menu.ChatSupportLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.025f);
-    UI_SetText(hud_mode_label, "HUD Layout:");
-
-    snprintf(hud_mode_backdrop->Name, sizeof(hud_mode_backdrop->Name), "HudModeBackdrop");
-    memset(&hud_mode_backdrop->Points, 0, sizeof(hud_mode_backdrop->Points));
-    UI_SetPoint(hud_mode_backdrop, FRAMEPOINT_TOPLEFT, options_menu.ChatSupportBackdrop, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.015f);
-    hud_mode_menu = UI_FindChildFrame(hud_mode_backdrop, "ChatSupportMenu");
-    if (!hud_mode_menu) return;
-    snprintf(hud_mode_menu->Name, sizeof(hud_mode_menu->Name), "HudModeMenu");
-    hud_mode_popup_menu = UI_PopupMenuFrame(hud_mode_menu);
-    if (hud_mode_popup_menu) {
-        snprintf(hud_mode_popup_menu->Name, sizeof(hud_mode_popup_menu->Name), "HudModePopupMenuMenu");
-        snprintf(hud_mode_menu->Popup.MenuFrame, sizeof(hud_mode_menu->Popup.MenuFrame), "HudModePopupMenuMenu");
-    }
-}
-
-static void OptionsMenu_InitGameplayMenus(void) {
+/* Repurpose the unused retail Chat Support popup row below Game Port for HUD Layout (Classic / Modern). */
+static void OptionsMenu_InitHudModeMenu(void) {
     static optionsMenuItem_t const hud_mode_items[] = {
         { "Classic", 0 },
         { "Modern", 1 },
     };
-    static optionsMenuItem_t const chat_support_items[] = {
-        { "Default", 0 },
-        { "English", 1 },
-        { "German", 2 },
-        { "English UK", 3 },
-        { "Spanish", 4 },
-        { "French", 5 },
-        { "Italian", 6 },
-        { "Korean", 7 },
-        { "Polish", 8 },
-        { "Russian", 9 },
-        { "PRC Chinese", 10 },
-        { "Taiwan Chinese", 11 },
-    };
-
-    OptionsMenu_InitGamePortEditBox();
-    health_bars_value = OptionsMenu_CvarInteger("cl_entity_overlay_default", 0) != 0;
-    OptionsMenu_SetCheckBox(options_menu.HealthBarsCheckBox, health_bars_value);
-    OptionsMenu_SetPopupItems(options_menu.ChatSupportMenu,
-                              options_menu.ChatSupportPopupMenuMenu,
-                              chat_support_items,
-                              OPTIONS_ARRAY_COUNT(chat_support_items),
-                              OptionsMenu_CvarSelection("ui_chat_support", 0, OPTIONS_ARRAY_COUNT(chat_support_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ChatSupportPopupMenuMenu, "ui_chat_support");
-    OptionsMenu_EnsureHudModeControl();
-    OptionsMenu_SetPopupItems(hud_mode_menu,
-                              hud_mode_popup_menu,
-                              hud_mode_items,
-                              OPTIONS_ARRAY_COUNT(hud_mode_items),
+    if (options_menu.ChatSupportLabel) UI_SetText(options_menu.ChatSupportLabel, "HUD Layout:");
+    OptionsMenu_SetPopupItems(options_menu.ChatSupportMenu, options_menu.ChatSupportPopupMenuMenu,
+                              hud_mode_items, OPTIONS_ARRAY_COUNT(hud_mode_items),
                               OptionsMenu_CvarSelection("ui_hud_mode", 0, OPTIONS_ARRAY_COUNT(hud_mode_items)));
-    OptionsMenu_SetPopupCvar(hud_mode_popup_menu, "ui_hud_mode");
-}
-
-static void OptionsMenu_InitSoundMenus(void) {
-    static optionsMenuItem_t const provider_items[] = {
-        { "Miles Fast 2D Positional Audio", 0 },
-        { "Miles Emulated 3D", 1 },
-        { "Creative Labs EAX 2 (tm)", 2 },
-        { "Dolby Surround", 3 },
-    };
-
-    OptionsMenu_SetPopupItems(options_menu.ProviderMenu,
-                              options_menu.ProviderPopupMenuMenu,
-                              provider_items,
-                              OPTIONS_ARRAY_COUNT(provider_items),
-                              OptionsMenu_CvarSelection("s_provider", 1, OPTIONS_ARRAY_COUNT(provider_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ProviderPopupMenuMenu, "s_provider");
-    OptionsMenu_InitSoundEffectControls();
-    OptionsMenu_InitMusicControls();
+    OptionsMenu_SetPopupCvar(options_menu.ChatSupportPopupMenuMenu, "ui_hud_mode");
 }
 
 static void OptionsMenu_InitPopupMenus(void) {
-    OptionsMenu_InitGameplayMenus();
+    OptionsMenu_InitGamePortEditBox();
+    OptionsMenu_InitHudModeMenu();
     OptionsMenu_InitVideoMenus();
-    OptionsMenu_InitSoundMenus();
+    OptionsMenu_InitPages(&options_menu);
+    OptionsMenu_InitSound(&options_menu);
 }
 
 static void OptionsMenu_SetPanel(optionsPanel_t panel) {
@@ -529,13 +271,12 @@ static void OptionsMenu_SetPanel(optionsPanel_t panel) {
     OptionsMenu_SetHidden(options_menu.GameplayPanel, panel != OPTIONS_PANEL_GAMEPLAY);
     OptionsMenu_SetHidden(options_menu.VideoPanel, panel != OPTIONS_PANEL_VIDEO);
     OptionsMenu_SetHidden(options_menu.SoundPanel, panel != OPTIONS_PANEL_SOUND);
+    OptionsMenu_SetHidden(UI_FindFrame("GraphicsPanel"), panel != OPTIONS_PANEL_GRAPHICS);
 }
 
 static void OptionsMenu_Init(void) {
     mi.Printf("OptionsMenu_Init\n");
     current_panel = OPTIONS_PANEL_GAMEPLAY;
-    sound_controls_initialized = false;
-    music_controls_initialized = false;
 
     UI_SetOnClick(options_menu.GameplayButton, "menu_options_gameplay");
     UI_SetOnClick(options_menu.VideoButton, "menu_video");
@@ -553,18 +294,11 @@ static void OptionsMenu_Init(void) {
 static void OptionsMenu_Shutdown(void) {
 }
 
-static void OptionsMenu_RefreshHealthBars(void) {
-    bool const checked = OptionsMenu_CheckBoxValue(options_menu.HealthBarsCheckBox, health_bars_value);
-    if (checked == health_bars_value) return;
-    health_bars_value = checked;
-    mi.Cvar_Set("cl_entity_overlay_default", checked ? "1" : "0");
-}
-
 static void OptionsMenu_Refresh(int msec) {
     (void)msec;
-    OptionsMenu_RefreshHealthBars();
-    OptionsMenu_RefreshSoundEffectControls();
-    OptionsMenu_RefreshMusicControls();
+    OptionsMenu_RefreshPages(&options_menu);
+    OptionsMenu_RefreshSound(&options_menu);
+    OptionsMenu_RefreshGamma(&options_menu);
 }
 
 static void OptionsMenu_Draw(void) {
@@ -596,6 +330,10 @@ void OptionsMenu_ShowSound(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_SOUND);
 }
 
+void OptionsMenu_ShowGraphics(void) {
+    OptionsMenu_SetPanel(OPTIONS_PANEL_GRAPHICS);
+}
+
 void OptionsMenu_ShowKeys(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_GAMEPLAY);
 }
@@ -614,7 +352,7 @@ void OptionsMenu_Apply(void) {
 uiScreen_t optionsMenuScreen = {
     .name = "options",
     .left = opts_lft,
-    .glue = { .panel = UI_GLUE_OPTIONS, .tab = 1 },
+    .glue = { .panel = UI_GLUE_OPTIONS, .tab = 1, .right = UI_GLUE_OPTIONS_TALL },
     .load = OptionsMenu_LoadScreen,
     .init = OptionsMenu_Init,
     .shutdown = OptionsMenu_Shutdown,

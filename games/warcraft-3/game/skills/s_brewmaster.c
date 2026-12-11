@@ -97,7 +97,7 @@ static void brewmaster_ignite(edict_t *caster, edict_t *victim, uint32_t code, u
 #if BZ_COMPAT_WORKAROUNDS
     if ((!buff || strlen(buff) < 4) && G_AbilityCode(code) == MAKEFOURCC('A','N','b','f')) buff = "BNbf";
 #endif
-    float duration = S_SpellHeroDuration(code, rank, victim);
+    float duration = S_SpellResistantDuration(code, rank, victim);
     heroabilitystatus_t *status;
     edict_t *burn;
     channel_t *identity;
@@ -124,7 +124,8 @@ void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t cod
     uint32_t rank = S_SpellLevel(caster, code);
     vec2_t direction, start;
     float length = MAX(0.0f, S_SpellData(code, rank, 3));
-    float width = MAX(0.0f, S_SpellData(code, rank, 4));
+    float start_radius = MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_AREA, rank));
+    float end_radius = MAX(start_radius, MAX(0.0f, S_SpellData(code, rank, 4)));
     float damage = MAX(0.0f, S_SpellData(code, rank, 1));
     float budget = MAX(0.0f, S_SpellData(code, rank, 2));
     float remaining = budget > 0.0f ? budget : FLT_MAX;
@@ -142,8 +143,10 @@ void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t cod
         vec2_t relative = Vector2_sub(&victim->s.origin2, &start);
         float along = relative.x * direction.x + relative.y * direction.y;
         float across = fabsf(relative.x * direction.y - relative.y * direction.x);
+        float const frac = MIN(1.0f, MAX(0.0f, along / length));
+        float const radius = start_radius + (end_radius - start_radius) * frac;
         if (along < 0.0f || along > length + victim->collision ||
-            across > width * 0.5f * MIN(1.0f, MAX(0.0f, along / length)) + victim->collision) continue;
+            across > radius + victim->collision) continue;
         int dealt = (int)MIN(damage, remaining);
         if (dealt <= 0 || !S_SpellDamage(victim, caster, dealt)) continue;
         remaining -= (float)dealt;
@@ -167,14 +170,14 @@ static void brewmaster_haze_hit(edict_t *missile) {
 #if BZ_COMPAT_WORKAROUNDS
     if ((!buff || strlen(buff) < 4) && G_AbilityCode(code) == MAKEFOURCC('A','N','d','h')) buff = "BNdh";
 #endif
-    if (caster && primary && !M_IsDead(primary) && buff) {
-        vec2_t center = primary->s.origin2;
+    if (caster && buff && (!primary || !S_TryBlockSpellShield(caster, code, primary))) {
+        vec2_t center = (primary && S_SpellIsAliveTarget(primary)) ? primary->s.origin2 : missile->s.origin2;
         G_SpawnAbilityEffectAtPoint(code, WC3_EFFECT_SPECIAL, 0, &center, true);
         FILTER_EDICTS(victim, S_SpellIsAliveTarget(victim) && S_SpellIsEnemy(caster, victim) &&
                       S_SpellAllowsAreaTarget(code, caster, victim) &&
                       Vector2_distance(&victim->s.origin2, &center) <= radius) {
             S_SpellApplyTimedTargetStatus(victim, code, rank, buff,
-                                          S_SpellHeroDuration(code, rank, victim));
+                                          S_SpellResistantDuration(code, rank, victim));
         }
     }
     G_FreeEdict(missile);
@@ -248,6 +251,7 @@ static void brewmaster_unhide(edict_t *hero, vec2_t const *point, bool prior_ext
 void brewmaster_split_think(edict_t *controller) {
     edict_t *hero = S_SpellChannelOwner(controller);
     edict_t *survivor = NULL;
+    edict_t *earth = NULL, *storm = NULL, *fire = NULL;
     uint32_t alive = 0;
     if (!hero || M_IsDead(hero)) {
         uint32_t code = controller->class_id;
@@ -258,9 +262,13 @@ void brewmaster_split_think(edict_t *controller) {
     }
     FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, controller->class_id) &&
                   !M_IsDead(unit) && G_UnitIsWorldActive(unit)) {
-        survivor = unit;
+        if (unit->class_id == BREW_EARTH) earth = unit;
+        else if (unit->class_id == BREW_STORM) storm = unit;
+        else fire = unit;
         alive++;
     }
+    /* Retail Storm, Earth, and Fire reforms at Earth -> Storm -> Fire priority. */
+    survivor = earth ? earth : storm ? storm : fire;
     if (alive && G_Time() < controller->freetime) return;
     vec2_t return_point = survivor ? survivor->s.origin2 : controller->s.origin2;
     /* Retire the controller first: simultaneous deaths and save restoration

@@ -4,6 +4,7 @@ Name=Open Work Work
 Comment=Open-source Warcraft III implementation using original game data
 Exec=open-work-work-start
 Icon=io.github.saschb2b.OpenWorkWork
+StartupWMClass=io.github.saschb2b.OpenWorkWork
 Categories=Game;StrategyGame;
 Terminal=false
 Keywords=Warcraft;RTS;Strategy;Open Work Work;

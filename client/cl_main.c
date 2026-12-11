@@ -407,10 +407,30 @@ static refExport_t *CL_UIGetRenderer(void) {
     return &re;
 }
 
-#define CL_MAX_LAN_SERVERS 64
+#define CL_MAX_LAN_SERVERS 64 // servers; maximum LAN hosts tracked in the browser list
+#define CL_LAN_MAX_MISSED 3 // probes; drop a LAN game after this many consecutive refreshes without an info reply
 
 static menuLanGame_t cl_lan_servers[CL_MAX_LAN_SERVERS];
+static uint8_t cl_lan_missed[CL_MAX_LAN_SERVERS];
 static uint32_t cl_num_lan_servers;
+
+static void CL_LANRemoveServer(uint32_t index) {
+    if (index >= cl_num_lan_servers) return;
+    uint32_t const tail = cl_num_lan_servers - index - 1;
+    if (tail) {
+        memmove(&cl_lan_servers[index], &cl_lan_servers[index + 1], tail * sizeof(cl_lan_servers[0]));
+        memmove(&cl_lan_missed[index], &cl_lan_missed[index + 1], tail * sizeof(cl_lan_missed[0]));
+    }
+    cl_num_lan_servers--;
+}
+
+/* Age listed LAN servers before a new probe; drop any that missed CL_LAN_MAX_MISSED replies in a row. */
+static void CL_LANExpireServers(void) {
+    for (uint32_t i = 0; i < cl_num_lan_servers; ) {
+        if (cl_lan_missed[i] >= CL_LAN_MAX_MISSED) CL_LANRemoveServer(i);
+        else cl_lan_missed[i]++, i++;
+    }
+}
 
 static void CL_InfoValue(cstring_t info, cstring_t key, string_t out, uint32_t out_size) {
     char needle[64];
@@ -447,8 +467,6 @@ static void CL_LANRefreshServers(void) {
     unsigned short port = (unsigned short)Cvar_Integer("game_port", PORT_SERVER);
     bool const open_client_socket = !NET_IsConfigured(NS_CLIENT);
 
-    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
-    cl_num_lan_servers = 0;
     if (open_client_socket) {
         fprintf(stderr, "CL_LANRefreshServers: opening client UDP socket for LAN queries\n");
     }
@@ -457,6 +475,8 @@ static void CL_LANRefreshServers(void) {
         fprintf(stderr, "CL_LANRefreshServers: client UDP socket is closed, cannot query LAN servers\n");
         return;
     }
+    /* Keep answering games listed across periodic refreshes instead of wiping the list on every probe. */
+    CL_LANExpireServers();
 
     memset(&adr, 0, sizeof(adr));
     adr.type = NA_BROADCAST;
@@ -494,6 +514,14 @@ static void CL_LANConnectServer(uint32_t index) {
     CL_Connect(game->address, port);
 }
 
+/* onlineMap_t's verdicts as the menu's menuGameMap_t, whose 0 is "not checked" for LAN rows. */
+static uint8_t const cl_online_maps[] = {
+    [ONLINE_MAP_SAME] = MENU_GAME_MAP_SAME,
+    [ONLINE_MAP_MISSING] = MENU_GAME_MAP_MISSING,
+    [ONLINE_MAP_DIFFERENT] = MENU_GAME_MAP_DIFFERENT,
+    [ONLINE_MAP_UNSAFE] = MENU_GAME_MAP_UNSAFE,
+};
+
 static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     onlineGame_t game;
     if (!out || !Online_Game(index, &game)) return false;
@@ -501,8 +529,11 @@ static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     snprintf(out->address, sizeof(out->address), "%s", game.address);
     snprintf(out->hostname, sizeof(out->hostname), "%s", game.hostname);
     snprintf(out->mapname, sizeof(out->mapname), "%s", game.mapname);
+    snprintf(out->host, sizeof(out->host), "%s", game.host);
     out->players = game.players; out->maxPlayers = game.maxPlayers;
     out->speed = game.speed; out->slots = game.slots;
+    out->created = game.created; out->map = cl_online_maps[game.map];
+    out->game[0] = '\0'; out->rejoin = false;
     return true;
 }
 
@@ -534,10 +565,10 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
         if (!strcmp(cl_lan_servers[i].address, address)) {
             game = &cl_lan_servers[i];
             if (running && !rejoin) { /* its lobby started without us: it leaves the list */
-                memmove(game, game + 1, (cl_num_lan_servers - i - 1) * sizeof(*game));
-                cl_num_lan_servers--;
+                CL_LANRemoveServer(i);
                 return;
             }
+            cl_lan_missed[i] = 0;
             goto update;
         }
     }
@@ -548,6 +579,7 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
         fprintf(stderr, "CL_AddLANServer: ignoring %s, LAN server list is full\n", address);
         return;
     }
+    cl_lan_missed[cl_num_lan_servers] = 0;
     game = &cl_lan_servers[cl_num_lan_servers++];
     memset(game, 0, sizeof(*game));
     snprintf(game->address, sizeof(game->address), "%s", address);
@@ -681,11 +713,17 @@ void CL_UIMenuCommand(cstring_t command) {
 
 static videoMode_t CL_VideoMode(void) { return *video_mode_get(Cvar_Integer("vid_mode", BZ_VIDEO_MODE_DEFAULT)); }
 
+/* The game's display (Options, Video, Display) as the renderer's window flags: the renderer reads no display cvar, so
+ * the launcher and the editor can ask for a plain window without touching the game's setting. */
+static uint32_t CL_VideoFlags(void) {
+    return (Cvar_Integer("vid_native", 0) ? VID_NATIVE : 0) | (Cvar_Integer("vid_fullscreen", 0) ? VID_FULLSCREEN : 0);
+}
+
 static void CL_VideoApply_f(void) {
     videoMode_t mode = CL_VideoMode();
 
     if (re.SetWindowSize) {
-        re.SetWindowSize(mode.width, mode.height);
+        re.SetWindowSize(mode.width, mode.height, CL_VideoFlags());
     }
     /* Mode changes resize the window without waiting for the SDL event to be polled. */
     CL_CanvasWindowChanged();
@@ -699,7 +737,7 @@ static void CL_RebuildMenu(cstring_t target) {
     Cvar_Set("map", "");
     CL_SuspendMenu();
     re.RegisterMap(NULL);
-    /* An edition switch changes which archives are visible, and with them the authored widescreen chrome. */
+    /* An edition switch changes which archives are visible, which the game's canvas policy may read. */
     CL_CanvasResolvePolicy();
     CL_ResumeMenu();
 
@@ -708,6 +746,43 @@ static void CL_RebuildMenu(cstring_t target) {
      * menu_main.  Skipping the main-menu command leaves a valid but empty UI
      * after menu_restart (for example when switching RoC/TFT editions). */
     CL_MenuCommand(CL_RebuildMenuTarget(target));
+}
+
+/* Open the writable user Maps folder (or an optional relative subfolder) in the OS file manager. */
+static void CL_OpenMapsFolder_f(void) {
+    PATHSTR dir;
+    cstring_t const sub = Cmd_Argc() > 1 ? Cmd_ArgsFrom(1) : "";
+    if (!FS_UserMapsFolder(sub, dir, sizeof(dir))) {
+        fprintf(stderr, "open_maps_folder: cannot resolve user Maps folder%s%s\n", sub[0] ? " for " : "", sub);
+        return;
+    }
+    CON_printf("Maps folder: %s", dir);
+    fprintf(stderr, "open_maps_folder: %s\n", dir);
+    Sys_OpenFolder(dir);
+}
+
+/* Import a dropped or external map into the user Maps folder and notify the active menu. */
+bool CL_ImportDroppedMap(cstring_t disk_path) {
+    PATHSTR rel;
+    if (!FS_ImportUserMap(disk_path, "", rel, sizeof(rel))) {
+        fprintf(stderr, "import_map: skipped %s (not a valid map)\n", disk_path ? disk_path : "");
+        return false;
+    }
+    fprintf(stderr, "import_map: %s -> %s\n", disk_path, rel);
+    CON_printf("Imported map: %s", rel);
+    if (CL_MenuActive() && Cmd_Exists("menu_map_imported")) {
+        char cmd[MAX_PATHLEN + 32];
+        if (snprintf(cmd, sizeof(cmd), "menu_map_imported \"%s\"\n", rel) < (int)sizeof(cmd)) Cbuf_AddText(cmd);
+    }
+    return true;
+}
+
+static void CL_ImportMap_f(void) {
+    if (Cmd_Argc() < 2) {
+        fprintf(stderr, "usage: import_map <path-to-map>\n");
+        return;
+    }
+    CL_ImportDroppedMap(Cmd_ArgsFrom(1));
 }
 
 static void CL_MenuRestart_f(void) {
@@ -723,10 +798,11 @@ static void CL_Quit_f(void) {
 }
 
 /* "disconnect": leave the current server and tell it so. A LAN guest leaving a lobby used to only switch screens and
- * stayed connected, so the host kept its slot. From the menu the menu picks the next screen; from a world it returns
- * to the main menu like any other disconnect. A host leaving its own local server ends it, as in Quake 2, and returns
- * to the main menu (from a world through the game's own deferred exit); otherwise the server kept running for the
- * guests with nobody hosting. */
+ * stayed connected, so the host kept its slot. From the menu the menu picks the next screen, for a guest and a host
+ * alike; from a world it returns to the main menu like any other disconnect. A host leaving its own local server ends
+ * it, as in Quake 2 (from a world through the game's own deferred exit); otherwise the server kept running for the
+ * guests with nobody hosting. A host's disconnect from the lobby used to reset the menu to the main menu as well,
+ * which overrode the screen the host's own Cancel or Escape had asked for. */
 static void CL_Disconnect_f(void) {
     bool const host = cls.netchan.remote_address.type == NA_LOOPBACK && SV_IsActive();
 
@@ -734,7 +810,7 @@ static void CL_Disconnect_f(void) {
         CL_RequestMenuReturn();
         return;
     }
-    CL_DisconnectInternal("Disconnected.", false, host || !CL_MenuActive());
+    CL_DisconnectInternal("Disconnected.", false, !CL_MenuActive());
     if (host) SV_Shutdown();
 }
 
@@ -1257,8 +1333,9 @@ TEST(client_session, disconnect_from_open_console_keeps_it_open_and_returns_to_m
 }
 
 /* A host that runs "disconnect" ends its own local server instead of leaving it to the guests with nobody hosting:
- * from a world through the deferred exit to the menu, from the lobby at once. It starts a real server, so it runs in
- * its own process (process_ prefix, `make test-wc3-map-launch`). */
+ * from a world through the deferred exit to the menu, from the lobby at once, where the menu picks the next screen
+ * (the host's lobby exits run it, menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations). It starts
+ * a real server, so it runs in its own process (process_ prefix, `make test-wc3-map-launch`). */
 TEST(process_client_session, host_disconnect_command_ends_its_local_server) {
     struct client_state *old_cl = MemAlloc(sizeof(cl));
     struct client_static old_cls = cls;
@@ -1290,9 +1367,220 @@ TEST(process_client_session, host_disconnect_command_ends_its_local_server) {
     CL_Disconnect_f();
     T_EQ(cls.state, ca_disconnected);
     T_ASSERT(!SV_IsActive());
-    T_STREQ(Cvar_String("map", "x"), ""); /* back to the main menu */
+    T_STREQ(Cvar_String("map", "x"), "Maps\\Transport.w3m"); /* the menu-reset branch was not taken */
     T_EQ(cl_pending_session.type, SESSION_NONE);
 
+    Cvar_Set("map", "");
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg);
+
+/* Ask the host at port on this machine for its game as the LAN list does, run the server as the main loop does, and
+ * read the answer into the LAN list. Returns the number of games listed. */
+static uint32_t CL_TestQueryLANHost(unsigned short port) {
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t host, from;
+
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    if (!NET_StringToAdr("127.0.0.1", port, &host)) return 0;
+    Netchan_OutOfBandPrint(NS_CLIENT, host, "info");
+    FOR_LOOP(i, 200) {
+        if (SV_NeedsFrame()) SV_Frame(1); /* as Main_Frame does: a server that ended reads nothing */
+        while (NET_GetPacket(NS_CLIENT, &from, &packet)) CL_ConnectionlessPacket(&from, &packet);
+        if (cl_num_lan_servers) break;
+        SDL_Delay(1);
+    }
+    return cl_num_lan_servers;
+}
+
+/* A LAN host leaving its lobby (Cancel, Escape, or any other route off the lobby screen runs "disconnect":
+ * menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations) ends its server, so the game no longer
+ * answers the LAN list's query and leaves every list, its own included; the menu picks the next screen. Release 0.2.0
+ * kept the server running and listed after the host's Cancel or Escape. Real UDP lobby: own process (process_ prefix,
+ * `make test-wc3-map-launch`). */
+TEST(process_client_session, host_lobby_leave_unlists_the_game) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from;
+    char port_text[16];
+    unsigned short port = 0;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    NET_Config(false);
+    for (unsigned short p = 28210; p < 28230 && !port; p++) { /* clear of udp_connect_request_is_resent's 28190-28209 */
+        snprintf(port_text, sizeof(port_text), "%u", (unsigned)p);
+        Cvar_Set("game_port", port_text);
+        NET_ConfigSource(NS_SERVER, true);
+        if (NET_IsConfigured(NS_SERVER)) port = p;
+    }
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_prepare Maps/Transport.w3m"); /* what the LAN create screen's Play publishes */
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_connected; /* the host's own client, in its lobby */
+    Cvar_Set("map", "Maps\\Transport.w3m");
+    T_EQ(CL_TestQueryLANHost(port), 1);
+    T_ASSERT(strstr(cl_lan_servers[0].mapname, "Transport.w3m") != NULL);
+
+    CL_Disconnect_f(); /* the "disconnect" the menu runs; the headless test binary registers no client commands */
+    T_EQ(cls.state, ca_disconnected);
+    T_ASSERT(!SV_IsActive());
+    T_EQ(CL_TestQueryLANHost(port), 0);
+    T_STREQ(Cvar_String("map", "x"), "Maps\\Transport.w3m"); /* the menu, not the disconnect, picks the next screen */
+
+    NET_Config(false);
+    Cvar_Set("game_port", ""); Cvar_Set("map", "");
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    memset(cl_lan_missed, 0, sizeof(cl_lan_missed));
+    cl_num_lan_servers = 0;
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+/* An open LAN list that refreshes periodically drops a host once its lobby cancels, without reopening or clearing
+ * the list first (issue #307). Runs in its own process under `make test-wc3-map-launch`. */
+TEST(process_client_session, lan_expiry_drops_cancelled_host_from_open_list) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from;
+    char port_text[16];
+    unsigned short port = 0;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    NET_Config(false);
+    for (unsigned short p = 28230; p < 28250 && !port; p++) {
+        snprintf(port_text, sizeof(port_text), "%u", (unsigned)p);
+        Cvar_Set("game_port", port_text);
+        NET_ConfigSource(NS_SERVER, true);
+        if (NET_IsConfigured(NS_SERVER)) port = p;
+    }
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_prepare Maps/Transport.w3m");
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_connected;
+    T_EQ(CL_TestQueryLANHost(port), 1);
+
+    CL_Disconnect_f(); /* host cancels the lobby while another player's list stays open */
+    T_ASSERT(!SV_IsActive());
+    T_EQ(cl_num_lan_servers, 1); /* still listed until periodic probes time it out */
+    FOR_LOOP(probe, CL_LAN_MAX_MISSED + 1) {
+        CL_LANRefreshServers();
+        if (SV_NeedsFrame()) SV_Frame(1);
+        while (NET_GetPacket(NS_CLIENT, &from, &packet)) CL_ConnectionlessPacket(&from, &packet);
+    }
+    T_EQ(cl_num_lan_servers, 0); /* dropped without reopening or clearing the list */
+
+    NET_Config(false);
+    Cvar_Set("game_port", ""); Cvar_Set("map", "");
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    memset(cl_lan_missed, 0, sizeof(cl_lan_missed));
+    cl_num_lan_servers = 0;
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+/* End-to-end LAN discovery over the real NA_BROADCAST path (issue #309): hosts a UDP lobby, calls the real
+ * CL_LANRefreshServers(), and checks the discovered entry's map, players and speed. Logs an explicit SKIP if the
+ * runner's network refuses or drops UDP broadcast while unicast 127.0.0.1 reaches the same lobby. */
+TEST(process_client_session, lan_broadcast_discovers_udp_lobby) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from, bcast = { .type = NA_BROADCAST };
+    menuLanGame_t const *found = NULL;
+    char port_text[16];
+    unsigned short port = 0;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    NET_Config(false);
+    for (unsigned short p = 28250; p < 28270 && !port; p++) {
+        snprintf(port_text, sizeof(port_text), "%u", (unsigned)p);
+        Cvar_Set("game_port", port_text);
+        NET_ConfigSource(NS_SERVER, true);
+        if (NET_IsConfigured(NS_SERVER)) port = p;
+    }
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    T_ASSERT(NET_IsConfigured(NS_CLIENT));
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_prepare Maps/Transport.w3m");
+    Cmd_ExecuteString("lobby_config 1 2 BroadcastHost"); /* non-default speed 1 and 2 slots to verify reply fields */
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_connected;
+
+    bcast.port = htons(port);
+    if (!NET_SendPacket(NS_CLIENT, 4, "\xff\xff\xff\xff", bcast)) {
+        fprintf(stderr, "SKIP [process_client_session.lan_broadcast_discovers_udp_lobby]: "
+                "network refused UDP broadcast sendto on port %u\n", (unsigned)port);
+        goto cleanup;
+    }
+    /* Drain the raw broadcast probe before running the real CL_LANRefreshServers() path. */
+    if (SV_NeedsFrame()) SV_Frame(1);
+    while (NET_GetPacket(NS_CLIENT, &from, &packet)) {}
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+
+    CL_LANRefreshServers();
+    FOR_LOOP(i, 200) {
+        if (SV_NeedsFrame()) SV_Frame(1);
+        while (NET_GetPacket(NS_CLIENT, &from, &packet)) CL_ConnectionlessPacket(&from, &packet);
+        FOR_LOOP(s, cl_num_lan_servers)
+            if (!strcmp(cl_lan_servers[s].hostname, "BroadcastHost")) { found = &cl_lan_servers[s]; break; }
+        if (found) break;
+        SDL_Delay(1);
+    }
+    if (!found && CL_TestQueryLANHost(port) > 0) {
+        fprintf(stderr, "SKIP [process_client_session.lan_broadcast_discovers_udp_lobby]: "
+                "network dropped UDP broadcast to 255.255.255.255:%u (unicast 127.0.0.1 succeeded)\n", (unsigned)port);
+        goto cleanup;
+    }
+    T_NOT_NULL(found);
+    if (found) {
+        T_ASSERT(strstr(found->mapname, "Transport.w3m") != NULL);
+        T_EQ(found->players, 1u);
+        T_EQ(found->speed, 1u);
+        T_EQ(found->slots, 2u);
+    }
+
+cleanup:
+    CL_Disconnect_f();
+    NET_Config(false);
+    Cvar_Set("game_port", ""); Cvar_Set("map", "");
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
     while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
     while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
     re.RegisterMap = old_register_map;
@@ -1392,10 +1680,10 @@ static void CL_RendererPlaySoundAt(cstring_t path, vec3_t const *origin, float v
     S_PlaySoundPacket(path, origin, origin != NULL, CHAN_AUTO, volume, 1.0f, 0.0f);
 }
 
-/* The renderer comes up once: by the launcher (cl_launcher.c) when it shows, otherwise here from CL_Init. */
+/* The renderer comes up once, in a window of the given size (or vid_mode's when 0) and display flags (videoFlag_t):
+ * the game's from CL_Init, VID_WINDOWED from the launcher (cl_launcher.c) and the editor (cl_editor.c). */
 static bool cl_renderer_ready;
-void CL_InitRenderer(void) {
-    videoMode_t mode;
+void CL_InitRendererSized(uint32_t width, uint32_t height, uint32_t flags) {
     if (cl_renderer_ready) return;
     re = R_GetAPI((refImport_t) {
         .MemAlloc = MemAlloc,
@@ -1410,9 +1698,44 @@ void CL_InitRenderer(void) {
         .PlaySoundAt = CL_RendererPlaySoundAt,
         .error = CON_printf,
     });
-    mode = CL_VideoMode();
-    re.Init(mode.width, mode.height);
+    if (!width || !height) {
+        videoMode_t const mode = CL_VideoMode();
+        width = mode.width, height = mode.height;
+    }
+    re.Init(width, height, flags);
     cl_renderer_ready = true;
+}
+
+void CL_InitRenderer(uint32_t flags) {
+    CL_InitRendererSized(0, 0, flags);
+}
+
+bool CL_QueryDisplayBounds(size2_t *out) {
+    SDL_Rect area;
+    if (!SDL_WasInit(SDL_INIT_VIDEO) && SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
+    if (SDL_GetDisplayUsableBounds(0, &area) || area.w <= 0 || area.h <= 0) return false;
+    *out = (size2_t){ (uint32_t)area.w, (uint32_t)area.h };
+    return true;
+}
+
+/* Desktop UI scale for desktop apps (the launcher): X11/XWayland reports physical pixels and writes the user's scale
+ * into Xft.dpi (e.g. 192 at 200% on a 2880x1920 laptop); matches games/warcraft-3/editor/ed_gl.c's EdGL_Scale.
+ * Native Wayland, macOS and Windows scale logical points themselves, so they stay 1. */
+float CL_DisplayScale(void) {
+    float dpi = 0;
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    cstring_t const drv = SDL_GetCurrentVideoDriver();
+    void *x11 = drv && !strcmp(drv, "x11") ? SDL_LoadObject("libX11.so.6") : NULL;
+    void *(*xopen)(char const *) = x11 ? (void *(*)(char const *))SDL_LoadFunction(x11, "XOpenDisplay") : NULL;
+    char *(*xres)(void *) = x11 ? (char *(*)(void *))SDL_LoadFunction(x11, "XResourceManagerString") : NULL;
+    int (*xclose)(void *) = x11 ? (int (*)(void *))SDL_LoadFunction(x11, "XCloseDisplay") : NULL;
+    void *dpy = xopen && xres && xclose ? xopen(NULL) : NULL;
+    char const *db = dpy ? xres(dpy) : NULL, *at = db ? strstr(db, "Xft.dpi:") : NULL;
+    if (at) sscanf(at, "Xft.dpi: %f", &dpi);
+    if (dpy) xclose(dpy);
+    if (x11) SDL_UnloadObject(x11);
+#endif
+    return dpi > 96.0f ? MIN(4.0f, dpi / 96.0f) : 1.0f;
 }
 
 /* "continue_loading": the key press that leaves a finished loading screen (cl_loading_wait), for scripted runs. */
@@ -1428,7 +1751,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("vid_apply", CL_VideoApply_f);
     (void)mode;
-    CL_InitRenderer(); /* already up when the launcher showed */
+    CL_InitRenderer(CL_VideoFlags()); /* the game's own display; the launcher is a process of its own */
     CL_CanvasInit();
     
     S_Init();
@@ -1442,6 +1765,7 @@ void CL_Init(void) {
         .FS_ReadFile = CL_UI_ReadFile,
         .FS_FreeFile = FS_FreeFile,
         .FS_IsArchiveMounted = FS_IsArchiveMounted,
+        .FS_FileTime = FS_LooseFileTime,
         .FS_GetFileList = CL_UI_GetFileList,
         .FS_RegisterArchiveMapSource = FS_RegisterArchiveMapSource,
         .FS_WriteFile = CL_UI_WriteFile,
@@ -1481,8 +1805,10 @@ void CL_Init(void) {
         .Online_Leave = CL_OnlineLeave,
         .GetRenderer = CL_UIGetRenderer,
         .Printf = CON_printf,
+        .version = BZ_VERSION,
         .PlaySound = S_PlaySound,
         .PlaySoundByName = S_PlaySoundByName,
+        .AudioDevice = S_DeviceName,
         .PlayMusic = CL_MusicPlayMenu,
         .StopMusic = CL_MusicStopMenu,
         .PlayMovie = CL_PlayMovie,
@@ -1502,6 +1828,8 @@ void CL_Init(void) {
     Cmd_AddCommand("continue_loading", CL_ContinueLoading_f);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     Cmd_AddCommand("menu_restart", CL_MenuRestart_f);
+    Cmd_AddCommand("open_maps_folder", CL_OpenMapsFolder_f);
+    Cmd_AddCommand("import_map", CL_ImportMap_f);
 
     CON_Init();
     Cvar_Get("ui_skip_transitions", "0", CVAR_ARCHIVE);
@@ -1737,6 +2065,52 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     FS_SetHomeDirectory(old_home);
     cls = old_cls; cl_num_lan_servers = old_count;
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* Periodic LAN refreshes keep answering hosts, tolerate up to CL_LAN_MAX_MISSED missed replies (packet loss),
+ * reset the miss counter when a host replies again, and drop a silent host once it misses too many in a row. */
+TEST(client_session, lan_refresh_expires_silent_hosts_after_missed_probes) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    uint8_t saved_missed[CL_MAX_LAN_SERVERS];
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28110) }, b = a;
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    memcpy(saved_missed, cl_lan_missed, sizeof(saved_missed));
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    memset(cl_lan_missed, 0, sizeof(cl_lan_missed));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    b.port = htons(28111);
+
+    CL_TestLanInfo(&a, "info\n\\hostname\\Steady\\mapname\\Test.w3m");
+    CL_TestLanInfo(&b, "info\n\\hostname\\Flaky\\mapname\\Test.w3m");
+    T_EQ(cl_num_lan_servers, 2u);
+
+    /* Two missed probes do not drop Flaky, and a reply on the next probe resets its counter. */
+    FOR_LOOP(i, CL_LAN_MAX_MISSED - 1) {
+        CL_LANExpireServers();
+        CL_TestLanInfo(&a, "info\n\\hostname\\Steady\\mapname\\Test.w3m");
+    }
+    T_EQ(cl_num_lan_servers, 2u);
+    CL_TestLanInfo(&b, "info\n\\hostname\\Flaky\\mapname\\Test.w3m");
+    T_EQ(cl_lan_missed[1], 0u);
+
+    /* Now Flaky goes silent: it survives CL_LAN_MAX_MISSED probes, then drops on the next refresh while Steady stays. */
+    FOR_LOOP(i, CL_LAN_MAX_MISSED) {
+        CL_LANExpireServers();
+        CL_TestLanInfo(&a, "info\n\\hostname\\Steady\\mapname\\Test.w3m");
+        T_EQ(cl_num_lan_servers, 2u);
+    }
+    CL_LANExpireServers();
+    T_EQ(cl_num_lan_servers, 1u);
+    T_STREQ(cl_lan_servers[0].hostname, "Steady");
+
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers));
+    memcpy(cl_lan_missed, saved_missed, sizeof(cl_lan_missed));
+    free(saved);
 }
 
 /* A refused rejoin ends the connect at once and keeps the host's reason for the menu; a reject for another attempt,
@@ -2091,13 +2465,13 @@ void CL_FramePrepare(uint32_t msec) {
     CL_MapTransferFrame();
     CL_ProcessSessionRequest();
     CL_Input();
-    CL_CanvasFrame(cl_realtime);
+    CL_CanvasWindowChanged();
     CL_MovieUpdate();
     CL_ReadPackets();
+    CL_UpdateCursorGrab(); /* after the input poll and the server's windows of this frame */
     CL_ResendConnect();
     CL_MusicUpdate();
-    S_SetUserVolume(Cvar_Integer("s_sound", 1)
-        ? Cvar_Value("s_volume", 1.0f) : 0.0f);
+    CL_SoundFrame();
     CL_SendSoundEvents();
     CL_CheckTimeout();
     CL_SendCommand();
@@ -2128,7 +2502,10 @@ TEST(client_sound, playback_receipts_are_reliable_ordered_and_wait_for_buffer_sp
     soundPolicy_t policy = { .user = 24, .request = 731, .max_channel = 3, .max_total = 24, .max_duplicates = 4 };
     T_NOT_NULL(saved); if (!saved) return;
     *saved = s; memset(&s, 0, sizeof(s)); S_ClearSoundEvents();
-    s.initialized = true; s.num_sfx = 1;
+    s.initialized = true; s.known_sfx = calloc(1, sizeof(*s.known_sfx)); /* S_FindSfx may grow it: heap only */
+    T_NOT_NULL(s.known_sfx);
+    if (!s.known_sfx) { s = *saved; free(saved); return; }
+    ARRAY_COUNT(s.known_sfx) = s.known_sfx_capacity = 1;
     strcpy(s.known_sfx[0].path, "receipt-test.wav"); s.known_sfx[0].cache = &sample;
     SZ_Init(&cls.netchan.message, bytes, 1); cls.state = ca_active;
     T_ASSERT(S_PlaySoundPolicy("receipt-test.wav", NULL, false, 0, 1, 0, 0, &policy));
@@ -2144,6 +2521,6 @@ TEST(client_sound, playback_receipts_are_reliable_ordered_and_wait_for_buffer_sp
         T_STREQ(actual, expected);
     }
     T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
-    S_ClearSoundEvents(); s = *saved; free(saved); cls.netchan.message = old_message; cls.state = old_state;
+    S_ClearSoundEvents(); free(s.known_sfx); s = *saved; free(saved); cls.netchan.message = old_message; cls.state = old_state;
 }
 #endif

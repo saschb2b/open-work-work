@@ -156,6 +156,36 @@ TEST(wc3_food, owner_change_transfers_accounted_food) {
 }
 
 
+/* SetUnitUseFood (World Editor: "Enable/Disable Supply Usage") holds a unit's food used at zero through a death's
+ * re-activation and a change of owner, and turning it back on charges the authored amount. Food made is not supply
+ * usage and stays. */
+TEST(wc3_food, unit_use_food_off_holds_supply_usage_at_zero_until_turned_on) {
+    gameClient_t *old_client = &game.clients[0];
+    gameClient_t *new_client = &game.clients[1];
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0.0f, 0.0f);
+    UnitBalance_t balance = *unit->data.UnitBalance;
+
+    balance.foodUsed = 3;
+    balance.foodMade = 6;
+    unit->data.UnitBalance = &balance;
+    unit->s.player = old_client->ps.number;
+    G_ActivateUnitFood(unit);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 3);
+    G_SetUnitUseFood(unit, false);
+    G_SetUnitUseFood(unit, false);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP], 6);
+    G_ActivateUnitFood(unit); /* revival and spawn re-activate the authored food */
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+    G_SetUnitPlayer(unit, new_client->ps.number);
+    T_EQ(new_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+    T_EQ(new_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP], 6);
+    G_SetUnitUseFood(unit, true);
+    G_SetUnitUseFood(unit, true);
+    T_EQ(new_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 3);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+}
+
 TEST(wc3_food, food_cap_ceiling_limits_effective_supply_without_losing_raw_cap) {
     gameClient_t *client = &game.clients[0];
 
@@ -397,9 +427,8 @@ TEST(wc3_food, income_text_uses_directional_advanced_control_only) {
         uint32_t number;
         bool connected;
         gameClient_t *entity_client;
-        uint16_t toward_owner;
+        uint16_t toward_owner, from_owner;
     } saved[4];
-    uint16_t const saved_reverse = level.alliances[0][3];
     void (*saved_write)(pfWriteType_t, void const *) = gi.Write;
     void (*saved_unicast)(edict_t *) = gi.unicast;
     void (*saved_multicast)(vec3_t const *, multicast_t) = gi.multicast;
@@ -410,20 +439,22 @@ TEST(wc3_food, income_text_uses_directional_advanced_control_only) {
         saved[i].connected = game.clients[i].connected;
         saved[i].entity_client = g_edicts[i].client;
         saved[i].toward_owner = level.alliances[i][0];
+        saved[i].from_owner = level.alliances[0][i];
         game.clients[i].ps.number = i;
         game.clients[i].connected = true;
         g_edicts[i].client = &game.clients[i];
-        level.alliances[i][0] = 0;
+        level.alliances[i][0] = level.alliances[0][i] = 0;
     }
-    level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
-    level.alliances[2][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_CONTROL) |
+    /* Each viewer allies owner 0; what 0 shares with it is 0's own row. */
+    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[2][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][2] = (1u << ALLIANCE_SHARED_CONTROL) |
                              (1u << ALLIANCE_SHARED_VISION);
-    /* Advanced grant in the wrong direction does not authorise player 3. */
-    level.alliances[0][3] = (1u << ALLIANCE_PASSIVE) |
+    /* Advanced grant in the wrong direction (3 shares with the owner) does not authorise player 3. */
+    level.alliances[3][0] = (1u << ALLIANCE_PASSIVE) |
                              (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
-    level.alliances[3][0] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[0][3] = 1u << ALLIANCE_PASSIVE;
     source->s.player = 3; /* Source ownership is deliberately unrelated. */
     owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 100;
     owner->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
@@ -485,8 +516,8 @@ TEST(wc3_food, income_text_uses_directional_advanced_control_only) {
         game.clients[i].connected = saved[i].connected;
         g_edicts[i].client = saved[i].entity_client;
         level.alliances[i][0] = saved[i].toward_owner;
+        level.alliances[0][i] = saved[i].from_owner;
     }
-    level.alliances[0][3] = saved_reverse;
 }
 
 /* Mirrors the server contract behind gi.Write: every field lands in one shared

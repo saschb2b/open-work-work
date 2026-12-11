@@ -2,9 +2,10 @@ name: Release
 
 # An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds Linux (also the Steam
 # Deck's) and Windows with that version baked in, and publishes the GitHub release: what players download
-# (Open-Work-Work-x86_64.AppImage, Open-Work-Work-Setup.exe), the archives copies update from, update.json (what the
-# game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's CHANGELOG section as its
-# notes. docs/releasing.md has the whole procedure; docs/updates.md the updater.
+# (Open-Work-Work-X.Y.Z-x86_64.AppImage, Open-Work-Work-X.Y.Z-Setup.exe), the archives copies update from, update.json
+# (what the game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's CHANGELOG
+# section as its notes. Every file names its version. docs/releasing.md has the whole procedure; docs/updates.md the
+# updater.
 on:
   push:
     tags: ["v*"]
@@ -30,8 +31,20 @@ env:
 
 jobs:
   linux:
+    # Built in Ubuntu 22.04, so the Linux files need glibc 2.35 or newer instead of the runner's 2.39 and start on more
+    # systems (docs/releasing.md#the-linux-build). CI's "release build (Linux)" job builds in the same image.
     runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    # Container jobs default to sh (dash on Ubuntu), where bash's [[ ... ]] in "Release tag" fails.
+    defaults:
+      run:
+        shell: bash
     steps:
+      # The container starts bare, as root: git for the checkouts (the EOS mirror's over SSH), then the build list.
+      - name: Checkout tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates openssh-client
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -41,31 +54,75 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       # Not .github/actions/linux-deps: its cache restores files without registering their packages, and
-      # bundle_media.py asks dpkg for each FFmpeg library's package to ship its copyright notice.
+      # bundle_media.py asks dpkg for each bundled distribution library's package (SDL2 in the AppImage) to ship its
+      # copyright notice.
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          grep -v '^#' tools/ci/apt-packages.txt | xargs sudo env DEBIAN_FRONTEND=noninteractive \
+          grep -v '^#' tools/ci/apt-packages.txt | xargs env DEBIAN_FRONTEND=noninteractive \
             apt-get install -y --no-install-recommends
+      # Internet play (docs/releasing.md#internet-play): the licensed EOS SDK from the owner's private mirror and
+      # the restricted player config from Actions secrets. Without the EOS_SDK_REPOSITORY variable the release has
+      # no internet play, and the run says so in a warning.
+      - name: No internet play
+        if: vars.EOS_SDK_REPOSITORY == ''
+        run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
+      - name: EOS SDK mirror
+        if: vars.EOS_SDK_REPOSITORY != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.EOS_SDK_REPOSITORY }}
+          ref: ${{ vars.EOS_SDK_REF }}
+          ssh-key: ${{ secrets.EOS_SDK_DEPLOY_KEY }}
+          persist-credentials: false
+          path: build/eos-sdk-mirror
+      - name: EOS SDK and player config
+        if: vars.EOS_SDK_REPOSITORY != ''
+        env:
+          OWW_EOS_PRODUCT_ID: ${{ secrets.OWW_EOS_PRODUCT_ID }}
+          OWW_EOS_SANDBOX_ID: ${{ secrets.OWW_EOS_SANDBOX_ID }}
+          OWW_EOS_DEPLOYMENT_ID: ${{ secrets.OWW_EOS_DEPLOYMENT_ID }}
+          OWW_EOS_CLIENT_ID: ${{ secrets.OWW_EOS_CLIENT_ID }}
+          OWW_EOS_CLIENT_SECRET: ${{ secrets.OWW_EOS_CLIENT_SECRET }}
+        # The mirror holds one SDK zip; prepare_release.py accepts only its pinned SHA-256 and fails on a missing
+        # secret. It writes data/eos/SDK, data/eos/ThirdPartyNotices and data/eos/eos.cfg.
+        run: |
+          python3 dist-scripts/eos/prepare_release.py --platform Linux --archive build/eos-sdk-mirror/*.zip
+          echo "EOS=1" >> "$GITHUB_ENV"
+      # The distribution's FFmpeg is a GPL build; the release ships an LGPL one built from the pinned source
+      # (docs/releasing.md#ffmpeg), which may ship beside the EOS SDK. Each make names it in PKG_CONFIG_PATH on its
+      # own command line.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (Linux)
         # FFmpeg also decodes background music; without it a release is silent.
         # No WERROR here: CI already gates warnings on the same runner images, and a release should not
         # fail because a runner's compiler was updated between the last CI run and the tag.
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
+        # EOS=1 links the SDK and copies eos.cfg into build/share; package.sh then bundles both (dist-scripts/eos).
+        run: >-
+          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
       - name: The build reports the release's version
-        run: test "$(build/bin/openwarcraft3 -version)" = "$VERSION"
+        # One line must be exactly the version. With EOS=1, Epic's libEOSSDK-Linux-Shipping.so prints "Shutdown
+        # handler: initialize." and "... cleanup." to stdout from its own load and unload code, around our line
+        # (docs/releasing.md#internet-play).
+        run: build/bin/openwarcraft3 -version | grep -qx -- "$VERSION"
       - name: Package
         # The AppImage players download and the tarball older copies update from (dist-scripts/linux/package.sh).
         run: bash dist-scripts/linux/package.sh "$VERSION" dist
       - name: The AppImage starts and reports the release's version
-        # The runner has no FUSE: the AppImage unpacks itself and runs.
-        run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-x86_64.AppImage -version)" = "$VERSION"
+        # The runner has no FUSE: the AppImage unpacks itself and runs. One line is the version, as above.
+        run: APPIMAGE_EXTRACT_AND_RUN=1 "dist/Open-Work-Work-$VERSION-x86_64.AppImage" -version | grep -qx -- "$VERSION"
+      - name: FFmpeg's source
+        # The LGPL's offer of the exact source, from the same place as the binaries: an asset of the release. "source"
+        # in its name, the name build.sh's SOURCE.txt gives, so launchers never take it for the game's Linux build.
+        run: for f in build/ffmpeg-src/ffmpeg-*.tar.xz; do cp "$f" "dist/$(basename "$f" .tar.xz)-source.tar.xz"; done
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
-            dist/Open-Work-Work-x86_64.AppImage
-            dist/open-work-work-linux-x86_64.tar.gz
+            dist/Open-Work-Work-${{ env.VERSION }}-x86_64.AppImage
+            dist/open-work-work-${{ env.VERSION }}-linux-x86_64.tar.gz
+            dist/ffmpeg-*-source.tar.xz
           if-no-files-found: error
 
   windows:
@@ -87,7 +144,6 @@ jobs:
             mingw-w64-x86_64-SDL2
             mingw-w64-x86_64-libepoxy
             mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-ffmpeg
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
             mingw-w64-x86_64-nsis
@@ -99,8 +155,37 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      # Internet play, as in the linux job.
+      - name: No internet play
+        if: vars.EOS_SDK_REPOSITORY == ''
+        run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
+      - name: EOS SDK mirror
+        if: vars.EOS_SDK_REPOSITORY != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.EOS_SDK_REPOSITORY }}
+          ref: ${{ vars.EOS_SDK_REF }}
+          ssh-key: ${{ secrets.EOS_SDK_DEPLOY_KEY }}
+          persist-credentials: false
+          path: build/eos-sdk-mirror
+      - name: EOS SDK and player config
+        if: vars.EOS_SDK_REPOSITORY != ''
+        env:
+          OWW_EOS_PRODUCT_ID: ${{ secrets.OWW_EOS_PRODUCT_ID }}
+          OWW_EOS_SANDBOX_ID: ${{ secrets.OWW_EOS_SANDBOX_ID }}
+          OWW_EOS_DEPLOYMENT_ID: ${{ secrets.OWW_EOS_DEPLOYMENT_ID }}
+          OWW_EOS_CLIENT_ID: ${{ secrets.OWW_EOS_CLIENT_ID }}
+          OWW_EOS_CLIENT_SECRET: ${{ secrets.OWW_EOS_CLIENT_SECRET }}
+        run: |
+          python3 dist-scripts/eos/prepare_release.py --platform Windows --archive build/eos-sdk-mirror/*.zip
+          echo "EOS=1" >> "$GITHUB_ENV"
+      # Not MSYS2's mingw-w64-x86_64-ffmpeg, a GPL build: the same LGPL FFmpeg as the linux job.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (Windows)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
+        run: >-
+          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
       - name: The build carries the release's version
         # A GUI-subsystem exe prints nothing here; its updater's User-Agent holds the version as one string.
         run: grep -a -q "OpenWorkWork/$VERSION" build/bin/openwarcraft3.exe
@@ -111,8 +196,8 @@ jobs:
         with:
           name: windows
           path: |
-            dist/Open-Work-Work-Setup.exe
-            dist/open-work-work-windows-x64.zip
+            dist/Open-Work-Work-${{ env.VERSION }}-Setup.exe
+            dist/open-work-work-${{ env.VERSION }}-windows-x64.zip
           if-no-files-found: error
 
   publish:
@@ -136,7 +221,10 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          sha256sum Open-Work-Work-x86_64.AppImage Open-Work-Work-Setup.exe open-work-work-linux-x86_64.tar.gz             open-work-work-windows-x64.zip update.json > SHA256SUMS.txt
+          v=${TAG#v}
+          sha256sum "Open-Work-Work-$v-x86_64.AppImage" "Open-Work-Work-$v-Setup.exe" \
+            "open-work-work-$v-linux-x86_64.tar.gz" "open-work-work-$v-windows-x64.zip" ffmpeg-*-source.tar.xz \
+            update.json > SHA256SUMS.txt
       # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
       - name: Release notes

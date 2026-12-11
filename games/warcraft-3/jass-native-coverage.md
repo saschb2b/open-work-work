@@ -5,12 +5,24 @@ This document tracks the Warcraft III JASS host callbacks registered by
 signature authority. HiveWorkshop references are useful for observable editor
 and map-script behavior, but do not replace the native declarations.
 
-Cooldown control now registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
+Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
-same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown`,
-`BlzSetUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldown` remain unimplemented
-because Open Work Work does not yet have per-unit mutable ability-field overrides. See
+same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
+0-based). `BlzSetUnitAbilityCooldown` sets one rank of one unit's ability: `unitState_t.cooldown_sets` holds up to
+`MAX_UNIT_COOLDOWN_SETS` entries of rawcode, 1-based level and seconds (`S_SpellSetUnitCooldown` in `s_spell.c`).
+The rank's next cooldown (`S_SpellStartCooldown` through `S_SpellUnitCooldown`) and `BlzGetUnitAbilityCooldown`
+read the entry, and `UnitRemoveAbility` forgets the ability's entries, as retail drops the ability object with its
+fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`
+and the 1.31 `BlzSetAbility*Field` natives) are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
+
+`SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `g_food.c`) through revival,
+owner changes and upgrades; `true` charges the authored `fused` again. World Editor names the action "Enable/Disable
+Supply Usage" (`TriggerStrings.txt`), so food the unit provides (`fmade`) is left alone. Tests:
+`wc3_food.unit_use_food_off_holds_supply_usage_at_zero_until_turned_on`,
+`wc3_custom_maps.set_unit_use_food_takes_a_unit_out_of_its_owners_food`,
+`wc3_custom_maps.unit_ability_cooldown_is_set_per_unit_and_level` and
+`wc3_save.unit_cooldown_sets_and_food_switch_round_trip`.
 
 Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (loaded for what the data set's
 `common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in
@@ -60,7 +72,7 @@ unit tables (`InitUnitData`) that `UnitId` and `UnitId2String` read. The in-engi
 
 ## Baseline
 
-The registry currently contains 919 callbacks. The last conservative source
+The registry currently contains 1406 callbacks. The last conservative source
 audit snapshot now classifies 502 as implemented and 334 as clear placeholders
 across 836 callbacks (60.0% overall at that snapshot). Newer registrations,
 including `GetUnitAbilityLevel`, are not folded into the implementation split
@@ -188,6 +200,14 @@ Camera state is client-visible runtime state rather than mutable map metadata: `
 `PLAYER_STATE_GAME_RESULT`, marks the runtime player slot `PLAYER_SLOT_STATE_LEFT`, stops that player's bot, and
 publishes `EVENT_PLAYER_VICTORY` / `EVENT_PLAYER_DEFEAT` for the two corresponding results. Repeated removal is
 idempotent. `TIE` and `NEUTRAL` record the result and slot transition without inventing victory/defeat events.
+
+`DisplayTimedTextFromPlayer(toPlayer, x, y, duration, message)` announces a result to the others: `CustomDefeatBJ`
+and `CustomVictoryBJ` pass `PLAYER_DEFEATED` / `PLAYER_VICTORIOUS` in multiplayer, `MeleeDefeatDialogBJ` and
+`GameOverDialogBJ` pass `PLAYER_LEFT_GAME`. `toPlayer` names the sender ([jassdoc](https://lep.duckdns.org/jassbot/doc/DisplayTimedTextFromPlayer)
+calls it `fromPlayer`): every player is shown the text, or only the machine of a `GetLocalPlayer` branch, with
+`GetPlayerName(toPlayer)`, uncoloured, for the first `%s`. A later `%s` or another formatter prints garbage on retail
+and stays as written here; a text without `%s` is shown unchanged. The message may be a map `TRIGSTR_` in any language.
+Test: `wc3_custom_maps.text_from_player_shows_everyone_the_players_name`.
 
 The native FDF `GameResultDialog` remains a temporary compatibility fallback while the generic ScriptDialog native
 family is incomplete. Result presentation is queued by `RemovePlayer` and normally flushed after JASS result events;
@@ -355,17 +375,17 @@ Automatic melee start assignment using these priorities remains unimplemented.
   A LAN player whose connection is lost stays `PLAYER_SLOT_STATE_PLAYING` while the host holds the slot for a
   rejoin; it becomes `PLAYER_SLOT_STATE_LEFT` (`playerScript_t.left`) and `EVENT_PLAYER_LEAVE` fires only when the
   slot is given up ([LAN rejoin](../../docs/architecture/network.md#lan-rejoin-protocol-29)).
-- `SetPlayerHandicap` and `SetPlayerHandicapXP` are percentages represented by
-  real values; their getters must return the stored values, not normalized
-  fractions unless runtime evidence demonstrates that contract.
-- Tech maximums and researched levels use the keyed `game.clients[].tech` table rather than `ps.stats[]`. `SetPlayerTechMaxAllowed`, `GetPlayerTechMaxAllowed`, `AddPlayerTechResearched`, `SetPlayerTechResearched`, `GetPlayerTechResearched`, and `GetPlayerTechCount` round-trip through that state. `-1` is preserved as the unlimited maximum sentinel; non-negative values are exact maxima. W3I technology-unavailability entries seed a maximum of zero before map scripts may override it. Build and train command availability consume the same state, and mutations invalidate the owning player's command card for deferred refresh after simulation. The table is bounded by `MAX_PLAYER_TECH_STATE` and reports exhaustion rather than silently overwriting state. The bundled `game/common.txt` declares `GetPlayerTechResearched` as `boolean`, so it reports whether the exact rawcode has a researched level above zero; `GetPlayerTechCount` returns the exact-rawcode count/level. Both currently ignore technology-equivalence expansion when `specificonly` is false because equivalence groups are not represented yet. Ability availability remains separate work.
+- `SetPlayerHandicap` and `SetPlayerHandicapXP` take multipliers (1.0 = 100%), as Blizzard.j's `*BJ` wrappers show
+  (`percent * 0.01` in, `* 100` out); the getters return the stored value. `SetPlayerHandicap` also rescales the
+  player's units' hit points ([player handicap](../../docs/games/warcraft-3/game-difficulty.md#player-handicap)).
+- Tech maximums and researched levels use the keyed `game.clients[].tech` table rather than `ps.stats[]`. `SetPlayerTechMaxAllowed`, `GetPlayerTechMaxAllowed`, `AddPlayerTechResearched`, `SetPlayerTechResearched`, `BlzDecPlayerTechResearched`, `GetPlayerTechResearched`, and `GetPlayerTechCount` round-trip through that state. `BlzDecPlayerTechResearched(p, techid, n)` is `G_AddPlayerTechResearched(client, techid, -n)`: the level falls by `n`, never below 0, and the same level change that completion and `AddPlayerTechResearched` apply takes the upgrade's unit effects back ([lowering research](../../docs/games/warcraft-3/research-and-upgrades.md#lowering-research)). `-1` is preserved as the unlimited maximum sentinel; non-negative values are exact maxima. W3I technology-unavailability entries seed a maximum of zero before map scripts may override it. Build and train command availability consume the same state, and mutations invalidate the owning player's command card for deferred refresh after simulation. The table is bounded by `MAX_PLAYER_TECH_STATE` and reports exhaustion rather than silently overwriting state. The bundled `game/common.txt` declares `GetPlayerTechResearched` as `boolean`, so it reports whether the exact rawcode has a researched level above zero; `GetPlayerTechCount` returns the exact-rawcode count/level. Both currently ignore technology-equivalence expansion when `specificonly` is false because equivalence groups are not represented yet. Ability availability remains separate work.
 - Research queue lifecycle now publishes `EVENT_PLAYER_UNIT_RESEARCH_START/CANCEL/FINISH` and the corresponding unit-scoped events. `GetResearchingUnit()` resolves to the producer building and `GetResearched()` resolves to the exact upgrade rawcode. The rawcode is carried as scalar event context rather than inferred from the producer's mutable queue, because cancel/finish may free the queue item before deferred JASS callbacks execute. Prologue02's War Mill upgrade tutorial (`Trig_U2_ClickUpgrade_Done`) relies on the player-unit research-start event.
 - Unit-type structure upgrading (`UnitProfile.Upgrade` / `uupt`, for example Town Hall -> Keep) now publishes `EVENT_PLAYER_UNIT_UPGRADE_START/CANCEL/FINISH` and the corresponding unit-scoped events on the same building edict. Completion performs the in-place type rebind before the finish event is queued, so the lifecycle preserves the original unit handle/edict identity instead of substituting a newly spawned structure. This lifecycle is separate from `UpgradeData.slk` research events. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md#in-place-structure-upgrades-uupt).
 - `GetPlayerStructureCount` scans live owned unit edicts classified by `G_UnitIsBuilding`. `includeIncomplete=false` excludes `construction.active` structures; dead/zero-life structures never count. Campaign defeat conditions may query this native from an ordinary unit-death trigger, so the result is derived from all surviving structures rather than from the triggering unit.
 - `GetPlayerUnitCount` scans live owned non-structure units. Dead/zero-life entities never count, and `includeIncomplete=false` excludes entities still carrying the shared construction-active state.
 - `GetPlayerTypedUnitCount` scans live owned units and structures of one unit type, named as `UnitId` names it (see [Melee Cripple Reveal](#melee-cripple-reveal)). `includeUpgrades` also counts every type the named one upgrades into through UnitFunc `Upgrade` (`uupt`), so `"townhall"` counts a Keep and a Castle. `includeIncomplete` uses the same construction-active state as the other counts. Campaign/tutorial goals use it to re-count a trained type (`"Peon"`), Blizzard.j's melee rules to count key structures.
-- `EVENT_PLAYER_UNIT_TRAIN_START` and `EVENT_UNIT_TRAIN_START` are published when an accepted trainee enters a producer queue. The producer remains `GetTriggerUnit()`, while the hidden queued trainee is carried as callback source so `GetTrainedUnitType` and `GetTrainedUnit` expose the trainee for both train-start and train-finish callbacks.
-- `GetTrainedUnitType` returns the class/rawcode of the current trained unit, using the event source for train-start callbacks and the event subject for train-finish callbacks rather than returning the previous zero stub.
+- `EVENT_PLAYER_UNIT_TRAIN_START`/`FINISH`/`CANCEL` and their `EVENT_UNIT_TRAIN_*` twins are published on the producer, which is `GetTriggerUnit()` (`s_train.c`). Start and finish carry the trainee as callback source, so `GetTrainedUnitType` and `GetTrainedUnit` expose it; a cancel frees its trainee at once and carries the cancelled rawcode as the event value instead, so it has `GetTrainedUnitType` only, as retail's `common.j` lists it (tests: `train_finish_names_the_trainer`, `train_cancel_names_the_trainer_and_the_type`).
+- `GetTrainedUnitType` returns the source's rawcode, else the event value: never the triggering unit's type.
 - Accepted point orders publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. `GetOrderedUnit()` identifies the ordered unit, `GetIssuedOrderId()` exposes the accepted order ID, and `GetOrderPointX/Y/Loc()` expose the event point. Construction placement uses the building rawcode as its issued order ID and publishes at placement acceptance, which is required by Prologue02's Burrow-to-lumber tutorial handoff. See [issued-target-order-events.md](../../docs/games/warcraft-3/issued-target-order-events.md).
 - `OrderId` / `OrderId2String` read retail's complete order table and nothing else; the string-order natives also take unit names, and the `...ById` natives issue train, upgrade, research and build orders by rawcode. See [Order Strings](#order-strings).
 - Polymorph participates in that table as `polymorph = 852074`; owned `Aply` casts use the shared unit-target spell path. `IsUnitType(whichUnit, UNIT_TYPE_POLYMORPHED)` reflects the live reversible Polymorph state rather than a sheep rawcode. See [polymorph.md](../../docs/games/warcraft-3/polymorph.md).
@@ -390,7 +410,8 @@ engine shards.
 | `GroupEnumUnitsOfType`, `...Counted` | Replaces the group with the named type's units, any owner, through the filter ([group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations)) |
 | `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
 | `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
-| `IssueNeutralImmediateOrder`, `...PointOrder`, `...TargetOrder` | Placeholders, see below |
+| `IssueNeutralImmediateOrder` | The string through `G_StringOrderId`, then `IssueNeutralImmediateOrderById`'s purchase |
+| `IssueNeutralPointOrder`, `...TargetOrder` | Placeholders, see below |
 
 - **Names.** A stock unit's name is its row's (`hfoo` is `footman`). A map's object-editor unit is `custom_` and
   its rawcode (`custom_h000`): UnitMetaData.slk has no field for the UnitUI name, so a w3u cannot set one, and the
@@ -414,7 +435,32 @@ Still open:
 
 - `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
   `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
-  order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
+  order on the neutral building. `IssueNeutralImmediateOrder(ById)` buy here: `G_ShopSell` (`g_stock.c`) runs the
+  shop button's purchase for that player, with the shop's stock, a customer of theirs in its range, the cost and
+  the food. The point and target forms are placeholders, so their string forms are too. None of 56 downloaded maps calls an `IssueNeutral*` native, and
+  neither do retail's `common.ai` and `Blizzard.j`.
+
+## Unit and Hero Names
+
+A unit's own name and a Hero's proper name are per-unit state on `unitState_t` (`name`, `proper_name`), interned
+text that saves write as text (save version 170). `G_UnitDisplayName` and `G_HeroDisplayName` in `g_main.c` are the
+one read path for the info panel title and "Level N <type>" line, the world hover name, the building and cargo
+tooltips and the Hero bar tooltip, so a script rename reaches them all; `G_RenameUnit` dirties the selected info
+panels and the owner's Hero bar (the hover reads the name every snapshot). `wc3_unit_rename.*` in
+`games/warcraft-3/game/tests/t_unit_rename.c` covers it in both engine shards.
+
+| Native | Behavior |
+|---|---|
+| `BlzSetUnitName(unit, name)` | Names this one unit; other units of its type keep the type's `Name`. A Hero's unit name is not its proper name |
+| `GetUnitName(unit)` | The unit's own name, else the type's `Name` (map WTS strings resolved) |
+| `BlzSetHeroProperName(hero, name)` | Sets the Hero's proper name (its title); does nothing on a unit that is no Hero |
+| `GetHeroProperName(hero)` | The proper name: the `Propernames` pick made at spawn, or the script's; `""` for a non-Hero |
+
+- **Text.** Names are bytes as the script holds them (UTF-8 in 1.29.2 maps, "Frau Räger die Herzliche"). The world
+  hover pool keeps 31 bytes per name (`ENT_NAME_SLOT_SIZE`), so a longer name is cut there, possibly inside a
+  multi-byte character; the info panel and the natives keep it whole.
+- **Empty.** `""` (and a null string, which `jass_checkstring` reads as `""`) shows the type's name again: an unset
+  name and `""` are the same after a load. TODO: whether retail then shows an empty title is unverified.
 
 ## Order Strings
 
@@ -429,7 +475,7 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 | `OrderId(name)` | The order's id; 0 for anything else, a unit name or a rawcode string included |
 | `OrderId2String(id)` | The order's name; null for anything else, a unit's rawcode included |
 | `IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`, `Group*Order` | The string as an order, else as a UnitUI name, through the `...ById` form; false when it is neither |
-| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches |
+| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches, or a shop sells to its owner |
 | `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
 | `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
 
@@ -447,7 +493,12 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
   command-card buttons. `G_IssueImmediateOrderById` hands such an id to `SP_TrainUnit`, `G_StartBuildingUpgrade` or
   `G_QueueResearch`, whichever of the producer's `Trains`, `Upgrade` and `Researches` lists it, and publishes the
   issued-order event with that rawcode (`GetIssuedOrderId()` is `'hfoo'`). Blizzard.j's `IssueTrainOrderByIdBJ` and
-  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only.
+  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only. On a shop
+  whose `Sellunits` or `Sellitems` lists the id, the order is a sale to the shop's owner (`G_ShopSell`, the
+  button's purchase), as Line Tower Wars' player-owned send shops sell; a Neutral Passive shop sells through
+  `IssueNeutralImmediateOrderById` instead. A test world must call `SetAllUnitTypeSlots` (`InitBlizzard` does,
+  `bj_MAX_STOCK_UNIT_SLOTS`), or a shop has no unit slots and sells nothing
+  (`script_buys_from_owned_and_neutral_shops`).
 - **No four-byte ids.** The order table used to hold only the 84 orders the engine had routed, and any other string
   became an id from its first four bytes (`"harvest"` was `'harv'`, `"footman"` `'foot'`). With retail's full table
   that fallback is gone, and an unknown string gives 0. The SC2 API's available-ability query, which relied on it
@@ -513,6 +564,16 @@ subscription containing the trigger, subject/filter, event kind, and any limit
 condition. Dispatch must install context before evaluating conditions/actions
 and restore the previous context afterward so nested trigger execution works.
 
+`TriggerRegisterPlayerStateEvent` fires when the player's state *becomes* the
+limit (retail `TriggerStrings.txt`: "Player's Property becomes Operator
+Value"), not while it stays there. Each subscription keeps the state it last saw
+(`event_t.limit_seen`, saved), starting from the value at registration;
+`G_CheckPlayerStateEvents` compares it with `GetPlayerState`'s value at the start
+of every `G_RunFrame`, before the frame's events run. A change undone within
+one frame is not seen. `GetTriggerPlayer` and `GetEventPlayerState` name the
+change. Tower defenses start each level on the creep player's food used
+becoming 0 (`wc3_custom_maps.player_state_event_fires_when_the_state_becomes_the_limit`).
+
 The event-response player and the `GetLocalPlayer()` selector are separate VM
 state. `JASSCONTEXT.playerState` carries the event/filter/AI player consumed by
 `GetTriggerPlayer()` and `GetFilterPlayer()`. `JASSCONTEXT.localPlayerState`
@@ -558,6 +619,48 @@ that set, while `IsPointInRegion`, `IsLocationInRegion`, and `IsUnitInRegion`
 query it. Enter/leave events require per-unit previous membership so crossing an
 edge fires once; testing only current containment cannot distinguish entry from
 remaining inside.
+
+## Terrain Pathing
+
+`IsTerrainPathable(x, y, type)` answers **true where the type may not pass**, as retail does: DotA 6.78c's
+walkability helper returns its negation. It reads the map's terrain pathing (`war3map.wpm` with its doodads, plus the
+script's edits) through `CM_GetTerrainPathingFlagsAt`; units, buildings and destructables are not part of it, and a
+point off the map answers true. `SetTerrainPathable(x, y, type, flag)` sets (`false`) or clears (`true`) the type's
+bit in the one 32-unit pathing cell at the point (`CM_SetTerrainPathingFlags`) and rebakes static obstacles at once,
+so the next order already routes around a new wall; Castle Fight v1.12 walls its lanes this way.
+
+| Pathing type | `war3map.wpm` bit |
+| --- | --- |
+| `WALKABILITY` (1) | `WC3_PATH_UNWALKABLE` 0x02 |
+| `FLYABILITY` (2) | `WC3_PATH_UNFLYABLE` 0x04 |
+| `BUILDABILITY` (3) | `WC3_PATH_UNBUILDABLE` 0x08 |
+| `FLOATABILITY` (6) | `WC3_PATH_UNSWIMMABLE` 0x40 |
+
+`ANY`, `PEONHARVESTPATHING`, `BLIGHTPATHING` and `AMPHIBIOUSPATHING` have no single bit and what retail reads for them
+has not been measured: each is reported once on stderr (`pathing type N is not supported`), answers false and changes
+nothing. `g_pathing.c` keeps the edits per cell in `level.terrain_paths`, last call winning per bit; a save stores them
+and a load lays them over the `war3map.wpm` it reads again (save version 168,
+[save/load](../../docs/games/warcraft-3/save-load.md)).
+
+TODO: the client keeps its own copy of the map's pathing for the build cursor (`games/warcraft-3/common/world_w3.c`),
+which script edits do not reach, so the placement preview can show a script wall as free; the server still refuses
+the building. No tower defense map checked calls `SetTerrainPathable` (Castle Fight does), so this is cosmetic there.
+The fix changes the wire format and waits for the owner's approval; its design:
+
+- **What travels.** The edited cells, not the rule: `level.terrain_paths` already holds the result per 32-unit cell.
+  Either a second mask in the game datagram beside the terrain mask (`terrainMask_t` in `common/`, one bit per
+  pathing flag the cursor reads: build, walk, fly) or a typed `svc_*` message with a cell rectangle and its flag
+  bytes. The datagram mask reuses the existing chunking, size budget and client mirror and is the first choice.
+- **Self-healing.** The datagram is unreliable, so dirty rows go first and a per-client background sweep resends one
+  band every `INTERVAL` frames within a `BYTES` budget, wrapping at the last row, with the cursor reset on a full
+  mark (the rules in AGENTS.md, Game Datagram and Client Mirror Discipline). The client mirror accepts several chunks
+  a frame and bumps its generation only when a cell changed; the build cursor ANDs the mirror over `world_w3.c`'s
+  pathing when it tests a footprint.
+- **Versions.** `BZ_PROTOCOL_VERSION` (`common/net.h`) goes up; saves do not change (the server's edits are saved
+  since version 168).
+- **Tests.** A dropped datagram still converges after the sweep; two chunks parsed before a render both land; the
+  cursor refuses a cell a script closed and accepts one it opened, with server and client agreeing at cell edges. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
+`wc3_save.terrain_pathing_edits_round_trip`.
 
 ## Global Pause
 
@@ -698,12 +801,12 @@ allocates that typed handle; it is not an integer argument. Retail TFT `common.a
 assertion. Both natives now consume `jass_checkhandle(..., "version")`.
 
 `wc3_api.version_queries_accept_typed_handles` exercises both converted versions through both native callbacks.
-This correction preserves the existing RoC-only version-reporting policy (`VersionGet` returns 0); expansion-aware
-version reporting remains a separate conformance gap.
+The natives answer for the edition being played (`fs_expansion`); `wc3_version.*` covers both editions and
+[the JASS contracts](../../docs/games/warcraft-3/custom-map-script-contracts.md#jass) hold the rule.
 
 After the handle correction, the bounded Twisted Meadows lobby reached gameplay. `MeleeDifficulty` is now registered
-for the AI VM and returns `MELEE_NORMAL` (`2`). The lobby does not model per-slot AI difficulty, so `GetAIDifficulty`
-returns `AI_DIFFICULTY_NORMAL` for valid players rather than deriving AI difficulty from map difficulty. Its
+for the AI VM and returns the AI's own player's lobby slot level on `common.ai`'s scale (`MELEE_NORMAL` = `2` without a
+lobby). `GetAIDifficulty` returns the same level as an `aidifficulty` handle, never derived from map difficulty. Its
 `aidifficulty` enum-handle scale remains distinct from `MeleeDifficulty`'s integer scale. See
 [Player AI documentation](../../docs/games/warcraft-3/player-ai.md).
 
@@ -712,6 +815,49 @@ returns `AI_DIFFICULTY_NORMAL` for valid players rather than deriving AI difficu
 The VM also unwinds unknown (undeclared) calls through its protected boundary, validates native scalar/string arguments
 with runtime errors instead of process assertions, and protects global-initializer evaluation. Unique missing function names remain
 queryable until VM close via `jass_missingcount`/`jass_missingname`. This does not change WC3 quest state ownership or native IDs.
+
+### Boolexpr filters
+
+The engine runs a script's code functions one call at a time through four evaluators in `jdo.c`:
+
+| Evaluator | Runs | Binds |
+|---|---|---|
+| `jass_evaluateboolexpr` | a `Condition()`/`Filter()` for one candidate unit: once per unit in every `GroupEnumUnits*` native (`group_enum`, `api_group.h`), in `EnumItemsInRect`, and for each unit a region enter or leave event's filter is asked about (`G_TouchTriggers`, on the root state) | the candidate as `context.filter_unit`, and as `context.unit` when there is none, so `GetTriggerUnit()` outside a trigger is the candidate |
+| `jass_evaluatetriggercontext` | a trigger's conditions in order until one fails: for each event the trigger receives (`G_RunEvents`, timers, chat, on the root state) and `TriggerEvaluate` | the event's trigger, unit, player, value and point |
+| `jass_evaluateplayerexpr` | a force filter for each player `ForceEnumPlayers`, `ForceEnumPlayersCounted`, `ForceEnumAllies` and `ForceEnumEnemies` ask about | the candidate as `context.playerState` (`GetFilterPlayer()`) |
+| `jass_evaluateplayerinteger` | a computer player's hero-level callback (`G_Bot*`, on the AI's root state) | the AI's player as `context.playerState` |
+
+All four go through `jass_evaluatecode`, which runs the function on the caller's own state, as `ForGroup` runs its
+callback: it pushes the function above the caller's frame, installs the caller's context with what the table binds
+over it, sets `currentunit` (the candidate or the event's unit), and puts the context, the stack and `currentunit`
+back when the function returns. A `jassfilterframe_t` on the C stack holds what it puts back; the root chains the live
+frames (`jass_t.filters`, innermost first, never saved). A thread a condition starts (`ExecuteFunc`) copies the
+installed context, so it keeps the event's trigger unit (`jass_startcoroutine`).
+
+- **Runtime errors.** `jass_rterror` unwinds to the running thread's resume, else the outermost synchronous call, as
+  before. Before its `longjmp` it restores, innermost first, every frame created under that same boundary
+  (`jassfilterframe_t.boundary`), so a state the error does not end (the root, after a region filter fails inside a
+  thread) keeps no filter unit, trigger unit, player, stack slot or `currentunit` of the failed evaluation. An
+  evaluation whose own `jass_call` is the boundary (an event's condition run from `G_RunEvents`, a region filter run
+  from `G_RunEntities`) catches the error there and restores itself.
+- **Why not a copy.** Until December 2026 each evaluation allocated a scratch `jass_t` and copied the whole VM into it
+  (two 4096-bucket hash tables and the 256-slot stack, about 80 KB) so the function could not disturb its caller.
+  Computer players' scripts enumerate groups every tick and their maps' triggers receive many events, so Footmen
+  Frenzy with eight of them spent much of a 50 to 220 ms game tick in `malloc` and `memcpy` there. An error that
+  unwound past a copy also leaked it (`t_trigger_condition_state.c` alone left 1504 copies, about 120 MB, behind), and
+  one that unwound a synchronous call left `currentunit` at the evaluation's unit. Measured with the release
+  libraries on Windows, per evaluation: a unit filter costs 0.07 µs instead of 2.1 µs
+  (`wc3_perf.boolexpr_evaluation_overhead`), a trigger condition 0.08 µs instead of 2.1 to 2.4 µs and a force filter
+  0.07 µs instead of 2.1 µs (`wc3_perf.trigger_condition_evaluation_overhead`); 300 units through a one-line filter
+  take 0.86 ms instead of 1.32 ms (`wc3_perf.boolexpr_filter_enumeration`). What remains is interpreting the function.
+- **Stack.** Evaluations share the caller's 256-slot stack (`MAX_JASS_STACK`), as `ForGroup` callbacks always did: a
+  condition that evaluates another trigger's conditions nests on the same stack instead of starting a fresh one.
+
+Tests: `wc3_boolexpr.*` (`games/warcraft-3/game/tests/t_boolexpr_state.c`: nested enumerations, `GetEnumUnit()` across
+nested `ForGroup`s, errors in a thread, in a synchronous call and in a region filter) and `wc3_trigger_condition.*`
+(`t_trigger_condition_state.c`: `TriggerEvaluate`, enumerations and nested force filters inside a condition on the
+root state and in a thread, errors in conditions, force filters and AI callbacks from a thread, a synchronous call and
+`G_RunEvents`, a thread started from a condition); the per-candidate cost is `wc3_perf.boolexpr_filter_enumeration`.
 
 ### `and` / `or`
 

@@ -139,9 +139,13 @@ static void cargo_update_burrow_attacks(edict_t *transport) {
     UnitWeapons_t const *weapons;
     float divisor;
 
-    if (!transport || !hold || !S_CargoIsBurrow(transport) || hold->count == 0) return;
+    if (!transport || !S_CargoIsBurrow(transport)) return;
     weapons = G_UnitWeapons(transport->class_id);
-    divisor = (float)(1u << MIN(hold->count, 30u));
+    if (!weapons) return;
+    /* Retail 1.29.2 Orc Burrow (cool1=4.0) scales as cool / (1 + N):
+     * 1->2.00s, 2->1.33s, 3->1.00s, 4->0.80s (previously used 2^N, which
+     * yielded 0.25s at 4 Peons and left the scaled cooldown stale when emptied). */
+    divisor = (hold && hold->count > 0) ? (float)(1u + hold->count) : 1.0f;
     if (weapons->attack1.cooldown > 0.0f)
         transport->unit_state->attack1.cooldown = weapons->attack1.cooldown / divisor;
     if (weapons->attack2.cooldown > 0.0f)
@@ -689,13 +693,17 @@ bool S_CargoOrderNearestEntangledMine(edict_t *unit) {
 }
 
 static bool battlestations_busy_allowed(uint32_t alias) {
-    return alias && G_AbilityLevel(alias, 1)->data[0].number != 0.0f;
+    /* Retail AbilityMetaData Btl2 (DataB, index 1) is Summon Busy Units;
+     * previously read DataA (index 0), so working Peons never answered Battle Stations. */
+    return alias && G_AbilityLevel(alias, 1)->data[1].number != 0.0f;
 }
 
 static bool battlestations_candidate(edict_t *transport, edict_t *unit, uint32_t alias, uint32_t allowed_type, float area) {
     if (!cargo_board_target_valid(unit, transport)) return false;
     if (allowed_type && unit->class_id != allowed_type) return false;
     if (!S_SpellAllowsTarget(alias, transport, unit)) return false;
+    /* Skip Peons already boarding a Burrow so multiple selected Burrows split workers cleanly. */
+    if (unit->currentmove && unit->currentmove->proc == CAbilityBattlestations) return false;
     if (!battlestations_busy_allowed(alias) && unit->currentmove && unit->currentmove->proc) return false;
     return Vector2_distance(&transport->s.origin2, &unit->s.origin2) <= area;
 }
@@ -731,19 +739,23 @@ static uint32_t battlestations_collect(edict_t *transport, edict_t * *out, uint3
 }
 
 BZ_COMMAND_PROC(AbilityBattlestations) {
-    edict_t *transport = G_GetMainSelectedUnit(clent->client);
-    cargo_t *hold = G_GetCargo(transport);
-    edict_t *candidates[MAX_CARGO];
-    uint32_t capacity, free_slots, count;
+    bool issued = false;
 
-    if (!transport || !S_CargoIsBurrow(transport)) return;
-    hold = G_AddCargo(transport);
-    capacity = S_CargoCapacity(transport);
-    if (capacity <= hold->count) return;
-    free_slots = MIN(capacity - hold->count, (uint32_t)MAX_CARGO);
-    count = battlestations_collect(transport, candidates, free_slots);
-    FOR_LOOP(i, count) S_CargoOrderBoard(candidates[i], transport);
-    Get_Commands_f(clent);
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) {
+        cargo_t *hold;
+        edict_t *candidates[MAX_CARGO];
+        uint32_t capacity, free_slots, count;
+
+        if (!S_CargoIsBurrow(transport)) continue;
+        hold = G_AddCargo(transport);
+        capacity = S_CargoCapacity(transport);
+        if (capacity <= hold->count) continue;
+        free_slots = MIN(capacity - hold->count, (uint32_t)MAX_CARGO);
+        count = battlestations_collect(transport, candidates, free_slots);
+        FOR_LOOP(i, count) S_CargoOrderBoard(candidates[i], transport);
+        issued = true;
+    }
+    if (issued) Get_Commands_f(clent);
 }
 
 /* ---- Drop (Adro): drop cargo at a point --------------------------------- */
@@ -809,8 +821,12 @@ void S_CargoStandDown(edict_t *caster) {
 }
 
 BZ_COMMAND_PROC(AbilityStandDown) {
-    edict_t *caster = G_GetMainSelectedUnit(clent->client);
-    if (!caster || !S_CargoIsBurrow(caster)) return;
-    S_CargoStandDown(caster);
-    Get_Commands_f(clent);
+    bool issued = false;
+
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, caster) {
+        if (!S_CargoIsBurrow(caster)) continue;
+        S_CargoStandDown(caster);
+        issued = true;
+    }
+    if (issued) Get_Commands_f(clent);
 }

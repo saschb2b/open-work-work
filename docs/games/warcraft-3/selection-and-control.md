@@ -13,6 +13,7 @@ visible/selectable -> relationship presentation -> control authority
 - `G_UnitCanBeSelected(client, ent)` accepts a live `SVF_MONSTER` that is in use, not hidden, not `EF_NOT_SELECTABLE`, and actively visible through `G_FowPlayerCanHoverEntity`.
 - `G_SelectionRelation(viewer, ent)` returns friend, neutral, or enemy independently of command authority.
 - `G_UnitCanControl(client, ent)` is a pure authority check: it accepts locally owned units and passive allies that grant basic or advanced shared control, independent of fog/hover/selectability state. Active selection/order paths separately reject dead, hidden, and unselectable entities. Reserved neutral owners use the same alliance table; their default state simply does not grant shared control.
+- Shared control is the **owner's** grant: `SetPlayerAlliance(owner, viewer, ALLIANCE_SHARED_CONTROL, true)` (Share Units in the owner's Allies dialog) lets the viewer command the owner's units, so `G_UnitCanControl`, `G_SelectionRelation`, `G_UnitCanSpendResources` and `G_CanViewTeamResources` read `level.alliances[owner][viewer]`, as 1.29.2's control test does (`Warcraft III.exe` 0x47f9f0, called as `(owner, viewer)` by the box filter 0x5fa130; [the addresses](selection-rules.md#where-retail-does-it)). The passive test stays on the viewer's side, `G_PlayerTreatsPlayerAsAlly(viewer, owner)`. Until December 2026 the control checks read the viewer's row, so a one-way grant gave the granting player control of the grantee's units; `t_shared_control_direction.c` grants one way only so the two readings differ.
 - `G_UnitCanSpendResources` additionally requires advanced sharing for allied production, research, upgrades, construction, revival and their cancellation. See [Team Resources and Advanced Control](team-resources.md) for the covered command paths and known UI gaps.
 - Alliance state is directional, matching the JASS `SetPlayerAlliance(source, other, type, value)` contract. `G_SetPlayerAlliance` changes only `level.alliances[source][other]`; callers that want mutual alliance must set both directions. Friend/enemy tests use `ALLIANCE_PASSIVE` specifically—shared vision, shared XP, or shared-control bits by themselves do not make a hostile unit friendly.
 
@@ -47,7 +48,7 @@ The WC3 renderer returns the actual world-space ray intersection and `R_TraceMod
 
 A Prologue02 investigation showed the Orc Great Hall (`ogre`) had no collision shapes and a fallback model radius over 1100 units; the cursor repeatedly hit a distant Great Hall geoset while moving toward the nearby Gold Mine. The mine itself had no collision shapes either. This established that the oversized hover was client MDX fallback geometry, not the mine pathing texture or simulation collision radius.
 
-For rectangle selection, a controllable non-building unit has the existing WC3-style mobile-unit preference. If one is present, buildings and non-controllable foreign entries are dropped from that selection. If no controllable mobile unit is present, all selectable entries may be selected, including enemy and neutral units. The authoritative server selection is capped at 12 entries even though the generic client-side cache remains sized by `MAX_SELECTED_ENTITIES`.
+What a click, a Shift-click and a drag box keep follows retail 1.29.2's rules, in [Click And Box Selection Rules](selection-rules.md): a box keeps only controllable units (own before shared-control ones, structures only when it holds no controllable unit, and then one type of structure), a box over nothing the player controls selects its first unit alone, and a unit the player does not control is only ever selected alone, to inspect it. The authoritative server selection is capped at the [selection limit](selection-limit.md) even though the generic client-side cache remains sized by `MAX_SELECTED_ENTITIES`.
 
 Persistent Hero and idle-worker HUD shortcuts reuse this authority boundary but have a separate retained HUD/cycling lifecycle; see [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md). Shortcut-driven server selections are mirrored back into the client selection cache with the existing `GameCommand` transport.
 
@@ -58,11 +59,26 @@ Targeted ability callbacks (`menu.on_entity_selected`) are a separate path: a le
 `CMD_Select` publishes Warcraft selection events from the **final authoritative
 selection delta**. Newly added members publish `EVENT_PLAYER_UNIT_SELECTED` and
 `EVENT_UNIT_SELECTED`; removed members publish the corresponding deselection
-events. Re-sending an unchanged full selection publishes nothing.
+events. A drag that resends the same members publishes nothing.
+
+A click on a unit that is already selected (`select N`, or the anchor of a
+double-click's `select N sametype ...`) publishes `SELECTED` for that unit again,
+with no deselection. Retail does this: X Hero Siege tells players "Double click a
+hero to select him", and its script picks the hero only when a second selection
+event for the same unit follows the first within 0.3 s.
+
+The player-unit events belong to the **selecting** player, not the unit's owner
+(`G_PublishSelectionEvent` sets `gameEvent_t.player`, which `G_ExecuteEvent`
+matches against the registered player and `GetTriggerPlayer()` returns). Hero-pick
+maps park their heroes for a neutral slot (X Hero Siege: Player 9) and register
+`TriggerRegisterPlayerSelectionEventBJ` for each picking player. The unit-scoped
+`EVENT_UNIT_SELECTED` keeps the owner as its triggering player. Tests:
+`wc3_custom_maps.double_click_picks_a_hero_another_player_owns`,
+`wc3_api.client_selection_publishes_selection_events_once_per_delta`.
 
 Do not publish events while `CMD_Select` temporarily clears and rebuilds the
-selection list. The client sends complete membership, so doing so would create
-false deselect/select pairs for units that remain selected. This event path is
+selection list. Doing so would create false deselect/select pairs for units
+that remain selected. This event path is
 required by campaign tutorial triggers such as Prologue02's `G1_SelectPeon`
 sequence before later Peon-training stages can become active.
 
@@ -187,10 +203,10 @@ The client deliberately does not treat render models or snapshot `class_id` as
 authoritative gameplay state. While a target command is armed, the existing
 `select` target path consumes only the clicked anchor; extra `sametype` tokens
 and candidates cannot turn a spell target click into a selection change. Same-
-type expansion is currently unshifted only because Shift-click selection toggle
-semantics remain a known gap; Shift-modified target clicks retain the existing
-queue path. A drag, ground click, minimap click, or gameplay-UI click breaks the
-double-click chain.
+type expansion is unshifted: a Shift-click adds or removes one unit instead
+([the rules](selection-rules.md)), and Shift-modified target clicks retain the
+existing queue path. A drag, ground click, minimap click, or gameplay-UI click
+breaks the double-click chain.
 
 ## Relationship Presentation
 
@@ -198,8 +214,8 @@ double-click chain.
 
 | Relationship | Snapshot flag | Ring family |
 |---|---|---|
-| friend / own / shared control | neither | green |
-| passive ally without shared control | `EF_NEUTRAL` | yellow |
+| friend: own, or the owner shares control with the recipient | neither | green |
+| passive ally that does not share control with the recipient | `EF_NEUTRAL` | yellow |
 | non-passive relationship | `EF_HOSTILE` | red |
 
 The commonly visible reserved neutral player slots are
@@ -208,7 +224,7 @@ usual red/yellow presentation comes from the default alliance matrix, not a
 hard-coded color exception, so map scripts can change the relationship at
 runtime.
 
-`renderer/r_ents.c` uses the same flags for both hover and full selected circles. The selection-circle texture and radius remain the existing WC3 data/model choice; persistent selected/hover relationship colours are currently renderer constants rather than `SelectionCircle/ColorFriend`, `ColorNeutral`, and `ColorEnemy` skin data. Smart/right-click target acknowledgement is separate: it resolves the relationship through `G_SelectionRelation`, reads the exact `SelectionCircle` palette from `UI\MiscData.txt`, and sends that colour through the generic transient widget-indicator path. See [Command feedback](command-feedback.md).
+`renderer/r_ents.c` uses the same flags for both hover and full selected circles (`R_RingColor`). The colours are retail's: `games/warcraft-3/renderer/r_game.c` reads `[SelectionCircle] ColorFriend`, `ColorNeutral` and `ColorEnemy` from `UI\MiscData.txt` (A,R,G,B; green, yellow and red at alpha 255 in ROC and TFT alike) once in `R_LoadAssets` into `tr.ring_color`. The selected ring takes the data's alpha; the hover (preselect) ring takes the same colour with its alpha forced to `0x80` (`WC3_HOVER_RING_ALPHA`, retail's preselect circle at `0x665000`; the selected one is `0x6654d0`). `games/warcraft-3/common/selection_circle.h` parses the palette for both the renderer and the game's target flash, so the two cannot drift. A missing `MiscData.txt` is logged and the rings take the stock colours. The cursor follows the same flags: green over a unit that carries neither flag (own or shared control), yellow over `EF_NEUTRAL`, red over `EF_HOSTILE` ([cursor rendering](cursor-rendering.md)); the client never compares owners. The name tooltip under the pointer keeps one colour for every relation, as retail does. Smart/right-click target acknowledgement is separate: it reads the exact `SelectionCircle` palette from `UI\MiscData.txt` (the relationship colour from `G_SelectionRelation` for a unit target, `ColorNeutral` for a tree or item) and sends that colour through the generic transient widget-indicator path; a targeted tree also takes `[TargetingColors] SelTargetColor` as a per-recipient model tint while the ring is lit. Retail lights a harvest or other order target only for that 1.1 s flash; selecting a worker does not light its target. See [Command feedback](command-feedback.md).
 
 ## Control Boundary
 
@@ -269,18 +285,17 @@ Death has a stronger immediate path in `unit_die`: it snapshots which players ha
 
 ## Known Gaps
 
-Numbered group assignment, Shift+number append, recall, and double-tap camera focus are documented separately in [Control Groups](control-groups.md). Shift order queuing is documented in [Shift Order Queue](order-queue.md); the remaining Shift-click item below is selection toggling, not command queuing.
+Numbered group assignment, Shift+number append, recall, and double-tap camera focus are documented separately in [Control Groups](control-groups.md). Shift order queuing is documented in [Shift Order Queue](order-queue.md); Shift-click and Shift-drag selection in [Click And Box Selection Rules](selection-rules.md), with its remaining differences from retail.
 
 The following are deliberately not inferred by the current implementation:
 
 - Ghost/Ghost Visible still need full invisibility/selectability integration; Shadow Meld, `Apiv`, Sorceress Invisibility, Wind Walk, and ward true-sight use the player-aware visibility path, including owner/shared-vision access and hostile detector-gated selection;
-- Shift-click toggle semantics (Shift-drag addition exists separately);
 - exact Warsmash within-identical-type insertion ordering (selection membership currently retains only per-player bits, so stable ties use edict scan order);
 - exact neutral-shop `Aneu` patron-selection button/indicator and persistent per-player patron state; the current deterministic nearby-patron purchase flow is documented in [Neutral Shops And Mercenary Camps](neutral-shops.md);
-- data-driven `SelectionCircle` relationship colours;
+- the ring under a unit whose flag at unit `+0x168 & 1` is set: 1.29.2 draws it `ColorNeutral` in place of `ColorEnemy` (both the selected ring at `0x6654d0` and the hover ring at `0x665000`); what sets that flag is not identified;
+- the third, `AllyOffset`-sized circle (`[SelectionCircle] AllyOffset=0.2` × `ScaleFactor`) retail draws around a shared-control ally's own selection;
 - Neutral Passive critter-specific selection response rules;
 - advanced-control UI controls, abandoned-player transitions, and retail Team Resources board layout;
-- `EVENT_PLAYER_UNIT_SELECTED`/`DESELECTED` currently reuse the generic player-unit owner-matching dispatcher. This is sufficient for own-unit campaign/tutorial selections such as Prologue02 Peons, but selecting a foreign unit should ultimately bind/match the selecting player rather than the selected unit's owner.
 
 Combat reaction remains a separate gap from relationship classification:
 Open Work Work does not yet apply Warsmash's PEON suppression/`canFlee` civilian

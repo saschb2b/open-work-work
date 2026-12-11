@@ -23,7 +23,8 @@ typedef struct {
     uint32_t id;
     cstring_t name, properNames, builds, trains;
     cstring_t animProps, art, itemArt, attachmentAnimProps, attachmentLinkProps, awakenTip;
-    cstring_t boneProps, buildingSoundLabel, buttonPosX, buttonPosY;
+    cstring_t boneProps, buildingSoundLabel;
+    uint32_t buttonPos[2]; /* command card column and row: Buttonpos "x,y", or a map's ubpx and ubpy */
     cstring_t casterUpgradeArt, casterUpgradeName, casterUpgradeTip, dependencyOr;
     cstring_t description, editorSuffix, hotkey, loopingSoundFadeIn, loopingSoundFadeOut;
     cstring_t makeItems, movementSoundLabel, randomSoundLabel;
@@ -51,11 +52,11 @@ typedef struct {
     /* stock -----------------------------------------------------------------*/
     int32_t    stockMax, stockRegen, stockStart;
     /* HP / mana -------------------------------------------------------------*/
-    int32_t    baseHealth;
+    float   baseHealth;     /* HP: the editor's Hit Points (uhpm); realHP (maxHealth) is its preview */
     float   maxHealth;
     float   healthRegen;
     cstring_t  healthRegenType;
-    int32_t    baseMana;
+    float   baseMana;       /* manaN: the editor's Mana Maximum (umpm); realM (maxMana) is its preview */
     float   maxMana;
     float   initialMana;
     float   manaRegen;
@@ -99,6 +100,7 @@ typedef struct {
     cstring_t race;
     int32_t   flag;
     bool   used;
+    bool   global;
     int32_t   maxLevel;
     bool   inherit;
     int32_t   goldBase, goldMod;
@@ -228,6 +230,7 @@ typedef struct {
     int32_t damageDice, damageSides, damageBase, damageUpgradeAmount;
     int32_t areaTargets, maxTargets, targetsAllowed;
     cstring_t targetsAllowedText; /* UnitWeapons.slk targsN is a comma-separated target list */
+    cstring_t areaTargetsText; /* splashTargsN: such a list plus sides; areaTargets is its mask (WC3_SPLASH_FLAG_*) */
     float damagePoint, backswingPoint, cooldown;
     float minCooldown, minDamage, averageDamage, maxDamage, damagePerSecond;
     float damageLossFactor, range, rangeBuffer;
@@ -474,12 +477,17 @@ extern UnitAckSounds_t *g_AbilitySounds; extern uint32_t g_AbilitySoundsCount;
 extern UnitAckSounds_t *g_AmbienceSounds; extern uint32_t g_AmbienceSoundsCount;
 extern UnitAckSounds_t *g_AnimSounds; extern uint32_t g_AnimSoundsCount;
 extern UnitAckSounds_t *g_DialogSounds; extern uint32_t g_DialogSoundsCount;
+extern UnitAckSounds_t *g_AmbientMusic; extern uint32_t g_AmbientMusicCount;
 extern MusicData_t *g_MusicData; extern uint32_t g_MusicDataCount;
 extern ItemData_t *g_ItemData; extern uint32_t g_ItemDataCount;
 extern DestructableData_t *g_DestructableData; extern uint32_t g_DestructableDataCount;
 
 UnitBalance_t const *G_UnitBalance(uint32_t id);
 UpgradeData_t const *G_UpgradeData(uint32_t id);
+/* g_upgrade_map.c: a map's own upgrades (war3map.w3q). G_StandardUpgradeData is the table's row alone, NULL when it
+ * has none; G_MapUpgradeData the map's row, NULL when the map leaves the upgrade alone. */
+UpgradeData_t const *G_StandardUpgradeData(uint32_t id);
+UpgradeData_t const *G_MapUpgradeData(uint32_t id);
 UnitProfile_t const *G_UnitProfile(uint32_t id);
 UnitData_t    const *G_UnitData(uint32_t id);
 UnitUI_t      const *G_UnitUI(uint32_t id);
@@ -490,6 +498,8 @@ uint32_t G_AbilityDataGeneration(void);
 AbilityData_t const *G_AbilityDataName(cstring_t name);
 abilityLevel_t const *G_AbilityLevel(uint32_t id, uint32_t level);
 AbilityBuffData_t const *G_AbilityBuffData(uint32_t id);
+/* g_buff_side.c: the buff's side from the target lists of the abilities that apply it, 0 when they give none. */
+uint32_t G_BuffSide(uint32_t buff);
 uint32_t G_AbilityCode(uint32_t id);
 uint32_t G_AbilityCodeName(cstring_t name);
 bool G_AbilityHasUnitIdOverride(uint32_t id);
@@ -506,13 +516,15 @@ UnitAckSounds_t const *G_AmbienceSound(cstring_t name);
 UnitAckSounds_t const *G_AnimSound(cstring_t name);
 UnitAckSounds_t const *G_DialogSound(cstring_t name);
 UnitAckSounds_t const *G_KeyedSound(cstring_t name);
+UnitAckSounds_t const *G_AmbientMusic(cstring_t name);
 MusicData_t const *G_MusicData(cstring_t name);
 ItemData_t    const *G_ItemData(uint32_t id);
 uint32_t G_ItemBaseID(uint32_t id);
 ItemData_t    const *G_ItemDataRows(uint32_t *count);
 DestructableData_t const *G_DestructableData(uint32_t id);
 float G_UnitCollision(uint32_t id); /* TFT UnitBalance.collision → ROC UnitData.collision */
-int32_t G_UnitClassification(uint32_t id); /* TFT UnitBalance.type (string enum) → ROC UnitData.type */
+bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, cstring_t wanted); /* TFT UnitBalance.type list → ROC UnitData.type */
+cstring_t G_UnitTypeWord(uint32_t type); /* UNIT_TYPE_* → classification word ("townhall"), NULL for other types */
 float G_UnitCastBackSwing(uint32_t id); /* TFT UnitWeapons.castbsw → ROC UnitData.castbsw */
 float G_UnitCastPoint(uint32_t id); /* TFT UnitWeapons.castpt → ROC UnitData.castpt */
 float G_UnitAttack1LaunchX(uint32_t id); /* TFT UnitWeapons.launchX → ROC UnitData.launchX */

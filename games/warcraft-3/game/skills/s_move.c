@@ -26,6 +26,8 @@
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
+#define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
+#define MOVE_TURN_STEP_MS 30.0f // milliseconds; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030), the time one turnRate of turning takes; converts turnRate to radians per simulation tick
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
 typedef struct {
@@ -33,9 +35,17 @@ typedef struct {
     float radius;
 } moveSlot_t;
 
+/* Group formation frame: centered on the clicked point, oriented along travel. */
+typedef struct {
+    vec2_t loc, fwd, right;
+    float spacing;
+    uint32_t count, cols, rows;
+} moveFormation_t;
+
 #define MOVE_SLIDE_STEP BZ_ROUTE_SLIDE_STEP
 #define MOVE_SLIDE_RINGS BZ_ROUTE_SLIDE_RINGS
 #define MOVE_SLIDE_RINGS_YIELD 2                               /* +/- 30 deg: faster unit holds its line */
+#define MOVE_SIDE_DEADZONE (MOVE_SLIDE_STEP * 0.5f) // radians; a facing this near the goal took no side
 #define MOVE_WORKER_QUEUE_TICKS 4                              /* same-stream blocker: queue before passing */
 #define MOVE_WORKER_ESCAPE_TICKS 8                             /* widen bounded escape corridor after this */
 #define MOVE_WORKER_CORRIDOR_RESET (30.0f * (float)M_PI / 180.0f)
@@ -872,8 +882,8 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
     return true;
 }
 
-/* Turn the facing vector toward a target heading by at most the unit's turn
- * rate ('umvr', radians/tick; WC3 default 0.5).  Pure 2-D vector math (cross =
+/* Turn the facing vector toward a target heading by at most what the unit's
+ * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the canonical
  * s.angle the renderer/network consume. */
 static void unit_turn_toward(edict_t *self, float target) {
@@ -881,10 +891,17 @@ static void unit_turn_toward(edict_t *self, float target) {
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
-    float turn = self->data.UnitData->turnRate;
-    if (turn <= 0.0f) turn = 0.5f;
+    float turn = self->unitinfo.TurnSpeed;
+    /* The unit's turn speed: its UnitData turnRate from spawn, or what SetUnitTurnSpeed stored (it read the row,
+     * so the native changed nothing). It is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2:
+     * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at
+     * 0x4ee0c0). It was read as radians per 100 ms tick, which turned every unit 3.3 times slower than retail.
+     * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
+     * at all in retail was not read. */
+    turn = turn > 0.0f ? turn * FRAMETIME / MOVE_TURN_STEP_MS : 0.5f;
 
-    if (dot >= cosf(turn)) {
+    /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
+    if (turn >= (float)M_PI || dot >= cosf(turn)) {
         self->s.angle = target;  /* within one tick's turn: snap */
     } else {
         float const st = cross >= 0.0f ? sinf(turn) : -sinf(turn);
@@ -895,10 +912,15 @@ static void unit_turn_toward(edict_t *self, float target) {
     }
 }
 
+/* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's
+ * facing gate asks the same question, so a unit that cannot turn is never made to wait for a turn. */
+bool unit_canface(edict_t const *self) {
+    return !(self->aiflags & AI_IMMOBILE) || (S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning);
+}
+
 /* Stationary attacks/work can face their target without owning route scratch. */
 void unit_facegoal(edict_t *self) {
-    if (!self || !self->goalentity || ((self->aiflags & AI_IMMOBILE) &&
-        !(S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning))) return;
+    if (!self || !self->goalentity || !unit_canface(self)) return;
     vec2_t delta = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
     if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x));
 }
@@ -1057,22 +1079,48 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         unit_current_speed(self) > unit_current_speed(b)) {
         max_rings = MOVE_SLIDE_RINGS_YIELD;
     }
-    routeSlide_t slide = { .ent = self, .angle = goal_angle, .dist = dist, .rings = max_rings,
+    int const wide = max_rings == MOVE_SLIDE_RINGS ? MOVE_SLIDE_RINGS * 2 : max_rings;
+    float const turned = angle_wrap(self->s.angle - goal_angle);
+    routeSlide_t slide = { .ent = self, .angle = goal_angle, .dist = dist, .rings = wide,
+        .side = fabsf(turned) < MOVE_SIDE_DEADZONE ? 0 : turned > 0.0f ? 1 : -1,
         .valid = collision_policy == MOVE_IGNORE_UNITS ? move_static_is_valid : move_is_valid };
-    {
-        float angle = CM_SlideRoute(&slide);
-        /* No forward or side step clears the crowd/contact ring: try the
-         * bounded backward detour (up to 180 degrees) so a wedged unit can
-         * leave the pocket instead of standing in the walk cycle.  A faster
-         * unit holding its line against a slower one keeps the narrow yield
-         * search: swinging wide there would break the speed-priority give-way
-         * contract, so it waits instead. */
-        if (angle == goal_angle && max_rings == MOVE_SLIDE_RINGS) {
-            slide.rings = MOVE_SLIDE_RINGS * 2;
-            angle = CM_SlideRoute(&slide);
-        }
-        return angle;
+    /* Keep the side the unit is already turned to. The search used to start over each tick with +15, -15,
+     * +30, ...: against a line of standing allies the left fan was blocked to +90 while -90 (back and to
+     * the right) was free, and from there the left was free again, so the walker stepped left, right, left
+     * instead of going round, and its constant motion kept the stall counter (and the detour round idle
+     * bodies) from ever starting. Its facing is where the last tick's avoidance sent it, so search that
+     * side through the whole half turn first and change sides only when that half is boxed in.
+     * The search on that side starts one ring nearer the goal than the facing: taking the smallest free
+     * deflection each tick swung a walker along a staggered column between 60 and 120 degrees every tick,
+     * as each step took it away from the bodies and the next one back. Easing back a ring a tick follows
+     * the column instead; the straight step above still wins the moment it is free. The side stops one
+     * ring short of straight back: that step only undoes the last one, the straight step is free again
+     * from there, and a walker whose facing lagged the 180-degree swings rocked back and forth on its side
+     * for good; straight back is left to the search on both sides below. */
+    if (slide.side) {
+        int const last = MIN(wide, MOVE_SLIDE_RINGS * 2 - 1);
+        int const held = MIN(MAX((int)(fabsf(turned) / MOVE_SLIDE_STEP + 0.5f) - 2, 0), last - 1);
+        slide.angle = goal_angle + slide.side * held * MOVE_SLIDE_STEP;
+        slide.rings = last - held;
+        float const angle = CM_SlideRoute(&slide);
+        if (angle != slide.angle)
+            return angle;
+        slide.angle = goal_angle;
+        slide.side = 0;
     }
+    slide.rings = max_rings;
+    float angle = CM_SlideRoute(&slide);
+    /* No forward or side step clears the crowd/contact ring: try the
+     * bounded backward detour (up to 180 degrees) so a wedged unit can
+     * leave the pocket instead of standing in the walk cycle.  A faster
+     * unit holding its line against a slower one keeps the narrow yield
+     * search: swinging wide there would break the speed-priority give-way
+     * contract, so it waits instead. */
+    if (angle == goal_angle && wide != max_rings) {
+        slide.rings = wide;
+        angle = CM_SlideRoute(&slide);
+    }
+    return angle;
 }
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {
@@ -1814,8 +1862,18 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
         self->movement->nav_state = MOVE_NAV_MOVING;
     } else if (!unit_accel_direction_to_point(self, &self->movement->flow_fallback_approach,
                                                self->collision, &dir)) {
-        self->movement->nav_state = MOVE_NAV_WAITING;
-        return true;
+        /* The accelerator only sees 48 cells; beyond that the approach needs a field of its own. Waiting here used
+         * to be for good: a Peasant clicked onto an enclosed Tranquil Paths ramp never left its base. */
+        uint32_t const field = CM_RequestHeatmapForPointFlags(self, &self->movement->flow_fallback_approach,
+                                                              self->collision, M_UnitStaticPathingFlags(self));
+        if (field)
+            dir = get_flow_direction(field, self->s.origin.x, self->s.origin.y);
+        if (!field || Vector2_len(&dir) <= 0.001f) {
+            self->movement->nav_state = MOVE_NAV_WAITING;
+            return true;
+        }
+        self->movement->flow_generation = field; /* the walk's route gate holds a unit that has no route */
+        self->movement->nav_state = MOVE_NAV_MOVING;
     }
     unit_apply_heading(self, &dir, policy);
     return true;
@@ -1967,18 +2025,77 @@ static bool move_find_reserved_slot(vec2_t const *location,
     return false;
 }
 
-static vec2_t move_preferred_slot(edict_t *ent,
-                                   vec2_t const *group_center,
-                                   vec2_t const *location,
-                                   float spacing,
-                                   uint32_t unit_count) {
-    vec2_t offset = Vector2_sub(&ent->s.origin2, group_center);
-    float max_offset = spacing * (sqrtf(MAX(1, unit_count)) + 1);
-    float len = Vector2_len(&offset);
-    if (len > max_offset && len > 0.001f) {
-        offset = Vector2_scale(&offset, max_offset / len);
+static int32_t move_unit_formation_rank(edict_t const *ent) {
+    return ent && ent->data.UnitData ? ent->data.UnitData->formationRank : 0;
+}
+
+static float move_unit_lateral(edict_t const *ent, vec2_t const *center, vec2_t const *right) {
+    vec2_t rel = Vector2_sub(&ent->s.origin2, center);
+    return Vector2_dot(&rel, right);
+}
+
+/* Order frontline ranks ahead of backline ranks, then sort each row left to
+ * right along the formation axis so parallel movers do not cross paths. */
+static void move_sort_formation(edict_t **units, moveFormation_t const *form, vec2_t const *center) {
+    for (uint32_t i = 1; i < form->count; i++) {
+        edict_t *key = units[i];
+        int32_t rank = move_unit_formation_rank(key);
+        uint32_t j = i;
+        while (j > 0) {
+            int32_t prev = move_unit_formation_rank(units[j - 1]);
+            if (prev < rank || (prev == rank && units[j - 1]->s.number < key->s.number)) break;
+            units[j] = units[j - 1];
+            j--;
+        }
+        units[j] = key;
     }
-    return Vector2_add(location, &offset);
+    for (uint32_t start = 0; start < form->count; start += form->cols) {
+        uint32_t end = MIN(form->count, start + form->cols);
+        for (uint32_t i = start + 1; i < end; i++) {
+            edict_t *key = units[i];
+            float lat = move_unit_lateral(key, center, &form->right);
+            uint32_t j = i;
+            while (j > start) {
+                float prev = move_unit_lateral(units[j - 1], center, &form->right);
+                if (prev < lat || (prev == lat && units[j - 1]->s.number < key->s.number)) break;
+                units[j] = units[j - 1];
+                j--;
+            }
+            units[j] = key;
+        }
+    }
+}
+
+static moveFormation_t move_setup_formation(edict_t *const *units, uint32_t count, vec2_t const *loc) {
+    moveFormation_t form = { .loc = *loc, .count = count };
+    form.spacing = move_slot_spacing(units, count);
+    form.cols = count > 1 ? (uint32_t)ceilf(sqrtf((float)count)) : 1;
+    form.rows = (count + form.cols - 1) / form.cols;
+    return form;
+}
+
+static void move_orient_formation(moveFormation_t *form, edict_t *const *units, vec2_t const *center) {
+    vec2_t delta = Vector2_sub(&form->loc, center);
+    if (Vector2_len(&delta) > 0.001f) {
+        Vector2_normalize(&delta);
+        form->fwd = delta;
+    } else if (form->count > 0) {
+        form->fwd = MAKE(vec2_t, cosf(units[0]->s.angle), sinf(units[0]->s.angle));
+    } else {
+        form->fwd = MAKE(vec2_t, 1.0f, 0.0f);
+    }
+    form->right = MAKE(vec2_t, form->fwd.y, -form->fwd.x);
+}
+
+static vec2_t move_formation_slot(moveFormation_t const *form, uint32_t index) {
+    if (form->count <= 1) return form->loc;
+    uint32_t row = index / form->cols;
+    uint32_t col = index % form->cols;
+    uint32_t row_cols = MIN(form->cols, form->count - row * form->cols);
+    float depth = ((float)(form->rows - 1) * 0.5f - (float)row) * form->spacing;
+    float side = ((float)col - (float)(row_cols - 1) * 0.5f) * form->spacing;
+    return MAKE(vec2_t, form->loc.x + form->fwd.x * depth + form->right.x * side,
+                        form->loc.y + form->fwd.y * depth + form->right.y * side);
 }
 
 static uint32_t move_collect_selected(gameClient_t *client,
@@ -2082,12 +2199,35 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
     unit_setanimation(self, "walk");
 }
 
+/* Holds a speed to the limits retail holds it to: MiscGame's MinUnitSpeed..MaxUnitSpeed, MinBldgSpeed..MaxBldgSpeed
+ * for a building type (an uprooted Ancient walks at 40), and the unit type's own UnitBalance minSpd/maxSpd where it
+ * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt on its MinUnitSpeed: "Maps
+ * saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value since it wasn't
+ * increased to 150 until Frozen Throne"; the map's w3i format is what we take for that. */
+static float unit_clamp_speed(edict_t const *ent, float speed) {
+    UnitBalance_t const *row = ent->data.UnitBalance;
+    bool const bldg = row->isBuilding || (ent->data.UnitUI && ent->data.UnitUI->isBuilding);
+    float lo = bldg ? game.constants.minBldgSpeed : game.constants.minUnitSpeed;
+    float hi = bldg ? game.constants.maxBldgSpeed : game.constants.maxUnitSpeed;
+    if (!bldg && G_IsReignOfChaosMap(level.mapinfo)) lo = ROC_MAP_MIN_UNIT_SPEED;
+    if (row->minSpeed > 0) lo = row->minSpeed;
+    if (row->maxSpeed > 0) hi = row->maxSpeed;
+    return MAX(lo, MIN(hi, speed));
+}
+
 /* Effective current move speed of a unit (runtime override, else data table). */
 static float unit_effective_speed(edict_t *ent) {
-    float speed = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
-    if (S_ItemSpeedActive(ent)) return game.constants.maxUnitSpeed;
-    uint32_t level = G_UnitStatusLevel(ent, MAKEFOURCC('B', 'O', 'w', 'k'));
-    if (level) speed *= 1.0f + G_AbilityLevel(MAKEFOURCC('A', 'O', 'w', 'k'), level)->data[0].number * 0.01f;
+    float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
+    float speed = base;
+    /* MiscGame.txt `AgiMoveBonus`: flat movement speed per point of Hero Agility (stock 0; custom maps set >0). */
+    if (G_UnitIsHero(ent) && ent->unit_state && game.constants.agiMoveBonus != 0.0f)
+        speed += (float)ent->unit_state->hero.agi * game.constants.agiMoveBonus;
+    /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
+    speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
+    /* Wind Walk's DataB and a speed item's DataA are percentages: Wind Walk read DataA (a time) times 0.01, and a speed
+     * item returned MaxUnitSpeed here whatever the unit's other modifiers. */
+    speed *= 1.0f + S_WindWalkMoveBonus(ent);
+    speed *= 1.0f + S_ItemSpeedBonus(ent);
     speed *= 1.0f + S_TinkerEngineeringMoveBonus(ent);
     speed *= 1.0f + S_UnholyMoveBonus(ent);
     /* Status-owned movement contributions are resolved once, not per spell. */
@@ -2096,11 +2236,24 @@ static float unit_effective_speed(edict_t *ent) {
     speed = unit_apply_earthquake_speed(ent, speed);
     speed *= 1.0f - S_PurgeMoveReduction(ent);
     /* Slow Poison is included in the shared modifier total above. */
-    /* Retail Banish slows movement by 50%; other ethereal sources need not. */
-    if (S_UnitHasStatus(ent, MAKEFOURCC('B','H','b','n'))) speed *= 0.5f;
+    /* Retail Banish slows movement by authored DataA (stock 50%); other ethereal sources need not. */
+    {
+        heroabilitystatus_t const *banish = unit_findstatus(ent, MAKEFOURCC('B','H','b','n'));
+        if (banish && (!banish->timestamp || banish->timestamp > G_Time())) {
+            uint32_t const code = banish->source_ability ? banish->source_ability : MAKEFOURCC('A','H','b','n');
+            float const slow = S_SpellData(code, banish->level ? banish->level : 1, 1);
+            speed *= 1.0f - (slow > 0.0f ? MIN(1.0f, slow) : 0.5f);
+        }
+    }
     speed *= 1.0f + S_EnduranceMoveBonus(ent);
-    return speed;
+    /* The product used to be returned as it came: a Slowed Footman walked at 108 and a Blademaster under Endurance
+     * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
+     * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */
+    if (base <= 0 || (speed <= 0 && !S_UnitCanTranslate(ent))) return 0;
+    return unit_clamp_speed(ent, speed);
 }
+
+float S_UnitMoveSpeed(edict_t *unit) { return unit_effective_speed(unit); }
 
 /* Slowest move speed across a group, so the whole group travels at it. */
 static float move_group_speed(edict_t *const *units, uint32_t count) {
@@ -2392,7 +2545,7 @@ static bool move_arrival_turn_pending(edict_t *ent, vec2_t const *endpoint) {
         ent->unitinfo.PropWindow;
 }
 
-static uint32_t move_goal_generation(edict_t const *goal) {
+uint32_t move_goal_generation(edict_t const *goal) {
     if (goal->route && goal->s.number >= level.waypoints.base &&
         goal->s.number - level.waypoints.base < level.waypoints.count)
         return goal->route->serial;
@@ -2676,15 +2829,17 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     vec2_t center;
-    vec2_t confirmation = *location;
-    bool have_confirmation = false;
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
-    float spacing = move_slot_spacing(units, num_units);
     edict_t *route_waypoint;
 
     if (num_units == 0) {
         return false;
+    }
+    moveFormation_t form = move_setup_formation(units, num_units, location);
+    if (num_units > 1) {
+        move_orient_formation(&form, units, &center);
+        move_sort_formation(units, &form, &center);
     }
     /* A multi-unit move travels at the slowest member's speed so the group
      * stays together (WC3).  A lone unit keeps its own speed (cap 0). */
@@ -2700,14 +2855,14 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
 
     FOR_LOOP(i, num_units) {
         edict_t *ent = units[i];
-        vec2_t preferred = move_preferred_slot(ent, &center, location, spacing, num_units);
+        vec2_t preferred = move_formation_slot(&form, i);
         vec2_t target;
 
         if (!move_find_reserved_slot(location,
                                      &preferred,
                                      ent->collision,
                                      M_UnitStaticPathingFlags(ent),
-                                     spacing,
+                                     form.spacing,
                                      num_units,
                                      reserved,
                                      i,
@@ -2716,10 +2871,6 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         }
         reserved[i] = (moveSlot_t){ target, ent->collision };
-        if (!have_confirmation) {
-            confirmation = target;
-            have_confirmation = true;
-        }
         if (clent->client->menu.order_queued) {
             /* Queued units may reach this leg at different times, so retain the
              * resolved per-unit slot and speed in the unit's own FIFO. */
@@ -2743,7 +2894,7 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             issued = true;
         }
     }
-    if (issued) G_SendPointConfirmation(clent, &confirmation, false);
+    if (issued) G_SendPointConfirmation(clent, location, false);
     return issued;
 }
 

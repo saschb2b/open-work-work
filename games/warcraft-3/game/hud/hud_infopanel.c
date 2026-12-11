@@ -14,6 +14,12 @@
 #define INVENTORY_CHARGE_FONT_SIZE 10
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
 #define DAMAGE_TOOLTIP_BODY_SIZE 1536 // bytes; fits the expanded damage/armor paragraphs and markup before serialization
+
+/* One damage block of the selected-unit panel: the wrapper that places it, the FDF tree it sends and the frames it
+ * fills. WriteSelectedUnitStatusFrames fills the first with the first attack shown and the second with the next. */
+typedef struct {
+    frameDef_t *wrap, *root, *backdrop, *value, *level;
+} infoPanelAttackBlock_t;
 /* Warsmash anchors its 0.180 x 0.120 simple info panel at the bottom-centre
  * of the 0.800 x 0.600 UI. Cargo icons are TOPLEFT-relative to that panel at
  * y = -0.75 * frontQueueIconWidth. Convert that bottom-origin geometry to
@@ -242,6 +248,7 @@ static void FormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
                  (long)min_damage, (long)max_damage, (int)(percent * 100.0f + 0.5f));
         return;
     }
+    temporary_bonus += unit_status_modifier_total(ent, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     FormatAttackDamageValue(buffer, buffer_size, min_damage, max_damage, temporary_bonus);
 }
 
@@ -281,37 +288,61 @@ void UI_TestFormatAttackDamageWithStatus(char *buffer, size_t buffer_size,
 
 static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *ent) {
     float const temporary_bonus = ent->unit_state ? ent->unit_state->temporary_armor_bonus : 0.0f;
-    float const status_bonus = unit_status_modifier_total(ent, WC3_STATUS_MOD_ARMOR_FLAT);
-    int32_t const base = (int32_t)roundf(G_UnitArmorValue(ent) - temporary_bonus - status_bonus);
-    int32_t const bonus = (int32_t)(temporary_bonus + status_bonus);
+    float const total = G_UnitArmorValue(ent);
+    float const base_raw = (ent->unit_state ? ent->unit_state->armor_value : 0.0f) - temporary_bonus;
+    /* Retail 1.29.2 truncates fractional armor toward zero and displays aura/buff/item armor as green +N. */
+    int32_t const base = (int32_t)base_raw;
+    int32_t const bonus = (int32_t)lroundf(total - base_raw);
 
     if (bonus > 0) {
         snprintf(buffer, buffer_size, "%ld |cff00ff00+%ld|r", (long)base, (long)bonus);
     } else if (bonus < 0) {
         snprintf(buffer, buffer_size, "%ld |cffff0000%ld|r", (long)base, (long)bonus);
     } else {
-        snprintf(buffer, buffer_size, "%ld", (long)(base + bonus));
+        snprintf(buffer, buffer_size, "%ld", (long)base);
     }
 }
 
-static void WriteLegacyUnitStats(edict_t *ent, UnitWeapons_t const *weapons,
-                                 bool has_attack2, int32_t min_damage, int32_t max_damage,
-                                 int32_t min_damage2, int32_t max_damage2, bool is_hero,
+/* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
+static void AttackDamageRange(unitAttack_t const *atk, int32_t range[2]) {
+    range[0] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice));
+    range[1] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice * atk->sidesPerDie));
+}
+
+/* The attacks (0 = attack 1, 1 = attack 2) the panel shows, in block order: one per attack the unit can use now. It
+ * read the type's static weapsOn, so a Flying Machine kept one block after Flying Machine Bombs and a Chimaera showed
+ * its siege attack before Corrosive Breath turned it on; S_UnitWeaponsOn is the mask combat reads. Retail's hidden
+ * attack 2 (UI_HasSecondAttack) stays hidden; War Club's Attack 2 is the unit's weapon while it holds. */
+static uint32_t InfoPanelAttacks(edict_t const *ent, uint32_t slots[2]) {
+    uint32_t const on = S_UnitWeaponsOn(ent);
+    uint32_t count = 0;
+    if ((on & 1u) && ent->unit_state->attack1.numberOfDice > 0) slots[count++] = 0;
+    if (ent->unit_state->attack2.numberOfDice > 0 &&
+        (S_WarClubActive(ent) ? on & 2u : UI_HasSecondAttack(ent->data.UnitWeapons, on)))
+        slots[count++] = 1;
+    return count;
+}
+
+static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t count, bool is_hero,
                                  uint32_t level) {
+    frameDef_t *const blocks[2][4] = {
+        { hud.unit.AttackLabel1, hud.unit.AttackValue1, hud.unit.RangeTitle1, hud.unit.RangeValue1 },
+        { hud.unit.AttackLabel2, hud.unit.AttackValue2, hud.unit.RangeTitle2, hud.unit.RangeValue2 },
+    };
     char buffer[128];
 
-    UI_SetText(hud.unit.AttackLabel1, "Damage:");
-    FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, min_damage, max_damage,
-                            ent->unit_state->attack1.temporaryDamageBonus,
-                            ent->unit_state->attack1.damageBase);
-    UI_SetText(hud.unit.AttackValue1, "%s", buffer);
-    UI_SetText(hud.unit.AttackLabel2, "Damage:");
-    FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, min_damage2, max_damage2,
-                            ent->unit_state->attack2.temporaryDamageBonus,
-                            ent->unit_state->attack2.damageBase);
-    UI_SetText(hud.unit.AttackValue2, "%s", buffer);
-    UI_SetHidden(hud.unit.AttackLabel2, !has_attack2);
-    UI_SetHidden(hud.unit.AttackValue2, !has_attack2);
+    FOR_LOOP(i, 2) {
+        unitAttack_t const *atk = i < count && slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
+        int32_t dmg[2] = { 0, 0 };
+        if (i < count) AttackDamageRange(atk, dmg);
+        UI_SetText(blocks[i][0], "Damage:");
+        FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        UI_SetText(blocks[i][1], "%s", buffer);
+        UI_SetText(blocks[i][2], "Range:");
+        UI_SetText(blocks[i][3], "%d", (int)(atk->range + 0.5f));
+        /* The first block always showed, as "0 - 0" for a unit with no attack; the second hid without attack 2. */
+        FOR_LOOP(f, 4) UI_SetHidden(blocks[i][f], i >= count);
+    }
     UI_SetText(hud.unit.DefenseLabel, "Armor:");
     if (S_UnitInvulnerable(ent)) UI_SetText(hud.unit.DefenseValue, "%s", "|cffff0000Invulnerable|r");
     else {
@@ -320,12 +351,6 @@ static void WriteLegacyUnitStats(edict_t *ent, UnitWeapons_t const *weapons,
     }
     UI_SetText(hud.unit.SpeedTitle, "Speed:");
     UI_SetText(hud.unit.SpeedValue, "%d", (int)(ent->unitinfo.MoveSpeed + 0.5f));
-    UI_SetText(hud.unit.RangeTitle1, "Range:");
-    UI_SetText(hud.unit.RangeValue1, "%d", (int)(ent->unit_state->attack1.range + 0.5f));
-    UI_SetText(hud.unit.RangeTitle2, "Range:");
-    UI_SetText(hud.unit.RangeValue2, "%d", (int)(ent->unit_state->attack2.range + 0.5f));
-    UI_SetHidden(hud.unit.RangeTitle2, !has_attack2);
-    UI_SetHidden(hud.unit.RangeValue2, !has_attack2);
 
     if (is_hero) {
         cstring_t const prim = ent->data.UnitBalance->primaryAttribute;
@@ -456,6 +481,14 @@ void UI_TestResetInfoPanelIconCache(void) { memset(hud.icon_cache, 0, sizeof(hud
 cstring_t UI_TestResolveTypedInfoPanelIcon(cstring_t prefix, cstring_t type, bool has_upgrade) {
     return ResolveTypedInfoPanelIcon(prefix, type, has_upgrade);
 }
+#endif
+
+/* The armor icon showed the unit type's defType, so a Burrow kept the Heavy icon after Reinforced Defenses (rart) while
+ * its tooltip, which reads the unit, already said Fortified. Both read the unit's own defense type now. */
+static cstring_t InfoPanelArmorType(edict_t const *ent) { return defense_type[MIN(ent->unit_state->defense_type, 7u)]; }
+
+#ifdef BZ_TESTS
+cstring_t UI_TestInfoPanelArmorType(edict_t const *ent) { return InfoPanelArmorType(ent); }
 #endif
 
 static void SetTypedInfoPanelIcon(frameDef_t *frame, cstring_t prefix, cstring_t type, bool has_upgrade) {
@@ -694,6 +727,11 @@ static void SetCasterRankTooltip(frameDef_t *icon, UnitProfile_t const *profile,
     icon->Ubertip = body;
 }
 
+/* The damage and armor tooltips' Upgrade line names the upgrade by the first of its per-level Names at every level, as
+ * InfoPanelStrings.fdf's only example of UPGRADE_TOOLTIP shows ("Iron Weapons - Level 2"). It printed the whole list:
+ * "Iron Plating,Steel Plating,Mithril Plating - Level 0". */
+static cstring_t InfoPanelUpgradeName(uint32_t id) { return id ? G_StringForLevel(G_ObjectName(id), 1) : NULL; }
+
 static float InfoPanelThreshold(cstring_t key, float fallback) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "InfoPanel", key);
     return value && *value ? (float)atof(value) : fallback;
@@ -851,7 +889,7 @@ static void SetArmorTooltip(frameDef_t *icon, edict_t *ent, uint32_t armor_type,
     gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
     uint32_t const upgrade_level = upgrade && owner && owner->ps.number == ent->s.player
         ? G_GetPlayerTechResearchedLevel(owner, upgrade) : 0;
-    cstring_t const upgrade_name = upgrade ? G_ObjectName(upgrade) : NULL;
+    cstring_t const upgrade_name = InfoPanelUpgradeName(upgrade);
 
     if (!icon) return;
     if (!ent || !ent->unit_state) {
@@ -959,7 +997,7 @@ static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,
     gameClient_t *owner = ent ? G_GetPlayerClientByNumber(ent->s.player) : NULL;
     uint32_t const upgrade_level = upgrade && owner && owner->ps.number == ent->s.player
         ? G_GetPlayerTechResearchedLevel(owner, upgrade) : 0;
-    cstring_t const upgrade_name = upgrade ? G_ObjectName(upgrade) : NULL;
+    cstring_t const upgrade_name = InfoPanelUpgradeName(upgrade);
 
     if (!icon) return;
     if (!ent || !ent->unit_state) {
@@ -1214,64 +1252,51 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
+/* The selected unit's status icons: one damage block per attack InfoPanelAttacks lists (slots), in its order, so
+ * a unit whose only attack is attack 2 (a Chimaera before Corrosive Breath, War Club) shows it in the first block;
+ * then armor, caster rank, gold or food, Hero attributes and buffs. */
 static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *weapons,
-                                          bool has_attack1, bool has_attack2,
-                                          int32_t min_damage, int32_t max_damage,
-                                          int32_t min_damage2, int32_t max_damage2,
-                                          bool is_hero) {
+                                          uint32_t const slots[2], uint32_t count, bool is_hero) {
     char value[64];
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
+    infoPanelAttackBlock_t const blocks[2] = {
+        { &hud.attack1, hud.simple.SimpleInfoPanelIconDamage, hud.simple.InfoPanelIconBackdrop,
+          hud.simple.InfoPanelIconValue, hud.simple.InfoPanelIconLevel },
+        { &hud.attack2, hud.attack2_icon, hud.attack2_icon_backdrop, hud.attack2_icon_value, hud.attack2_icon_level },
+    };
 
     if (!hud.simple.SimpleInfoPanelUnitDetail) return;
     RefreshSimpleInfoPanelStrings();
 
     UI_SetPoint(&hud.armor, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.0f, has_attack1 ? -0.0705f : -0.0400f);
+                FRAMEPOINT_TOPLEFT, 0.0f, count ? -0.0705f : -0.0400f);
     UI_SetPoint(&hud.rank, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.100f, has_attack1 ? -0.0705f : -0.0400f);
+                FRAMEPOINT_TOPLEFT, 0.100f, count ? -0.0705f : -0.0400f);
     hud.simple.InfoPanelIconBackdrop->Tip = hud.simple.InfoPanelIconBackdrop->Ubertip = NULL;
     if (hud.attack2_icon_backdrop)
         hud.attack2_icon_backdrop->Tip = hud.attack2_icon_backdrop->Ubertip = NULL;
 
-    if (has_attack1) {
-        SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop, "Damage", weapons->attack1.attackType,
-                              weapon_upgrade != 0);
-        SetDamageTooltip(hud.simple.InfoPanelIconBackdrop, ent, ent->unit_state->attack1.type,
-                         min_damage, max_damage, ent->unit_state->attack1.range,
-                         ent->unit_state->attack1.cooldown, weapon_upgrade,
-                         ent->unit_state->attack1.temporaryDamageBonus,
-                         ent->unit_state->attack1.damageBase);
-        FormatAttackDamageWithStatus(value, sizeof(value), ent, min_damage, max_damage,
-                                ent->unit_state->attack1.temporaryDamageBonus,
-                                ent->unit_state->attack1.damageBase);
-        UI_SetText(hud.simple.InfoPanelIconValue, "%s", value);
-        SetUpgradeLevel(hud.simple.InfoPanelIconLevel, weapon_upgrade, ent);
-        UI_WriteFrame(&hud.attack1);
-        UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconDamage, &hud.attack1);
-    }
-    if (has_attack2) {
-        SetTypedInfoPanelIcon(hud.attack2_icon_backdrop, "Damage", weapons->attack2.attackType,
-                              weapon_upgrade != 0);
-        SetDamageTooltip(hud.attack2_icon_backdrop, ent, ent->unit_state->attack2.type,
-                         min_damage2, max_damage2, ent->unit_state->attack2.range,
-                         ent->unit_state->attack2.cooldown, weapon_upgrade,
-                         ent->unit_state->attack2.temporaryDamageBonus,
-                         ent->unit_state->attack2.damageBase);
-        FormatAttackDamageWithStatus(value, sizeof(value), ent, min_damage2, max_damage2,
-                                ent->unit_state->attack2.temporaryDamageBonus,
-                                ent->unit_state->attack2.damageBase);
-        UI_SetText(hud.attack2_icon_value, "%s", value);
-        SetUpgradeLevel(hud.attack2_icon_level, weapon_upgrade, ent);
-        UI_WriteFrame(&hud.attack2);
-        UI_WriteFrameWithChildren(hud.attack2_icon, &hud.attack2);
+    FOR_LOOP(i, count) {
+        unitAttack_t const *atk = slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
+        cstring_t const type = slots[i] ? weapons->attack2.attackType : weapons->attack1.attackType;
+        int32_t dmg[2];
+        AttackDamageRange(atk, dmg);
+        SetTypedInfoPanelIcon(blocks[i].backdrop, "Damage", type, weapon_upgrade != 0);
+        SetDamageTooltip(blocks[i].backdrop, ent, atk->type, dmg[0], dmg[1], atk->range, atk->cooldown, weapon_upgrade, atk->temporaryDamageBonus, atk->damageBase);
+        FormatAttackDamageWithStatus(value, sizeof(value), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        UI_SetText(blocks[i].value, "%s", value);
+        SetUpgradeLevel(blocks[i].level, weapon_upgrade, ent);
+        UI_WriteFrame(blocks[i].wrap);
+        UI_WriteFrameWithChildren(blocks[i].root, blocks[i].wrap);
     }
 
-    SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", ent->data.UnitBalance->defenseType,
-                          armor_upgrade != 0);
+    SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", InfoPanelArmorType(ent), armor_upgrade != 0);
+    /* The Move Speed word is the speed the unit moves at; it read unitinfo.MoveSpeed, the base, so a Slowed Footman
+     * walking at 150 still read "Average" and Boots of Speed never changed it. */
     SetArmorTooltip(hud.simple.InfoPanelIconBackdrop_2, ent,
                     ent->unit_state->defense_type, G_UnitArmorValue(ent),
-                    ent->unitinfo.MoveSpeed, armor_upgrade);
+                    S_UnitMoveSpeed(ent), armor_upgrade);
     if (S_UnitInvulnerable(ent)) UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", "|cffff0000Invulnerable|r");
     else {
         FormatArmorValue(value, sizeof(value), ent);
@@ -1382,7 +1407,7 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         UI_SetHidden(unit_action_label, true);
     }
     UI_SetText(hud.simple.SimpleNameValue, "%s", display_name ? display_name : "");
-    unit_name = G_UnitName(ent->class_id);
+    unit_name = G_UnitDisplayName(ent);
 
     /* UI_SendInfoPanel guarantees single-selection. Most timed statuses remain
      * owner-only; Hex is visible on the affected unit's selected panel too. */
@@ -1460,7 +1485,7 @@ uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool sho
     if (!ent) return 0;
     if (!hud.simple.SimpleInfoPanelUnitDetail) return 0;
 
-    name = G_UnitName(ent->class_id);
+    name = G_UnitDisplayName(ent);
     UI_SetText(hud.simple.SimpleBuildingNameValue, "%s", name);
     UI_SetText(hud.simple.SimpleBuildingDescriptionValue, "%s", "");
     UI_SetHidden(hud.simple.SimpleBuildingDescriptionValue, true);
@@ -1477,23 +1502,11 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     cargo_t *hold = G_GetCargo(ent);
     UnitBalance_t const *balance = ent->data.UnitBalance;
     UnitWeapons_t const *weapons = ent->data.UnitWeapons;
-    cstring_t name = ent->unit_state && ent->unit_state->proper_name && *ent->unit_state->proper_name
-        ? ent->unit_state->proper_name
-        : G_LevelString(G_UnitProfile(ent->class_id)->properNames);
-    cstring_t unit_name = G_UnitName(ent->class_id);
+    cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
     bool const is_hero = balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0;
     uint32_t level = is_hero && ent->unit_state->hero.level > 0 ? ent->unit_state->hero.level
                                                  : MAX(1, balance->level);
-    int32_t dice = ent->unit_state->attack1.numberOfDice;
-    bool has_attack1 = dice > 0 && (!S_WarClubActive(ent) || S_UnitAttackSlotEnabled(ent, 0));
-    int32_t min_damage = has_attack1 ? MAX(0, (int32_t)(ent->unit_state->attack1.damageBase + dice)) : 0;
-    int32_t max_damage = has_attack1 ? MAX(0, (int32_t)(ent->unit_state->attack1.damageBase + dice * ent->unit_state->attack1.sidesPerDie)) : 0;
-    int32_t dice2 = ent->unit_state->attack2.numberOfDice;
-    bool has_attack2 = dice2 > 0 && (S_WarClubActive(ent) ? S_UnitAttackSlotEnabled(ent, 1) : UI_HasSecondAttack(weapons));
-    int32_t min_damage2 = has_attack2 ? MAX(0, (int32_t)(ent->unit_state->attack2.damageBase + dice2)) : 0;
-    int32_t max_damage2 = has_attack2 ? MAX(0, (int32_t)(ent->unit_state->attack2.damageBase + dice2 * ent->unit_state->attack2.sidesPerDie)) : 0;
-
-    if (!name || !*name) name = unit_name;
+    uint32_t slots[2], count = InfoPanelAttacks(ent, slots);
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
         /* SimpleNameValue owns the Warcraft title font/anchors. Ordinary units
@@ -1535,7 +1548,7 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
                     uiFrame_t frame;
                     char command[64];
                     cstring_t art = FindConfigValue(GetClassName(occupant->class_id), STR_ART);
-                    cstring_t tip = G_UnitName(occupant->class_id);
+                    cstring_t tip = G_UnitDisplayName(occupant);
 
                     if (!art || !*art) {
                         fprintf(stderr, "UI_WC3: missing cargo art for unit %s\n", GetClassName(occupant->class_id));
@@ -1573,15 +1586,12 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
         UI_SetText(hud.unit.NameValue, "%s", name);
         snprintf(buffer, sizeof(buffer), "Level %lu %s", (unsigned long)level, unit_name ? unit_name : "");
         UI_SetText(hud.unit.ClassValue, "%s", buffer);
-        WriteLegacyUnitStats(ent, weapons, has_attack2, min_damage, max_damage,
-                             min_damage2, max_damage2, is_hero, level);
+        WriteLegacyUnitStats(ent, slots, count, is_hero, level);
         UI_WriteFrame(&hud.bottom);
         UI_WriteFrameWithChildren(hud.unit.InfoPanelUnitDetail, &hud.bottom);
     }
 
-    WriteSelectedUnitStatusFrames(ent, weapons, has_attack1, has_attack2,
-                                  min_damage, max_damage, min_damage2, max_damage2,
-                                  is_hero);
+    WriteSelectedUnitStatusFrames(ent, weapons, slots, count, is_hero);
 }
 
 #define WC3_MULTISELECT_CLASSIC_CAPACITY 12 // units; the original 6x2 icon grid, larger selections need the 8x3 compact grid
@@ -1871,6 +1881,7 @@ void UI_WriteSelectedPortraitLayer(edict_t *ent) {
     if (!focused && count) focused = selected[0];
 
     UI_WriteStart(LAYER_PORTRAIT);
+    UI_WriteModernPortraitBacking(ent->client);
     if (focused) {
         WritePortraitFrame(focused);
         WritePortraitStats(focused);
@@ -1904,12 +1915,17 @@ static void WriteInventoryCover(edict_t *player) {
         return;
     }
     UI_InitFrame(&frame, FT_TEXTURE);
-    UI_SetSize(&frame, 0.128f, 0.175f);
+    /* The 256x512 cover BLP is painted over ConsoleTexture02/03 texel for texel, so it is drawn at the
+     * console's 0.0005 per texel (ConsoleUI.fdf: 0.256 per 512-texel tile, 0.176 for V 0.3125..1). Rows
+     * 0..194 are clear, so V starts at row 195 and the 317 rows left are 0.1585 tall. The height was 0.175,
+     * which stretched them 10% and lifted the cover's wall 0.0145 above the console wall beside it (lion
+     * 0.013, emblem 0.010); a 1.29.2 capture measures the cover at 1.20 px per texel across and down. */
+    frame.Texture.TexCoord.min.y = 0.380859375f;
+    UI_SetSize(&frame, 0.128f, 0.256f * (1.0f - frame.Texture.TexCoord.min.y));
     /* Native WC3 anchor is BOTTOMRIGHT at (0.600, 0.000) in bottom-left coordinates.
      * Relative to Open Work Work's top-left scene origin that is x=0.600, y=0.600. */
     UI_SetPoint(&frame, FRAMEPOINT_BOTTOMRIGHT, NULL, FRAMEPOINT_TOPLEFT, 0.600f, -0.600f);
     frame.AlphaMode = BLEND_MODE_ALPHAKEY;
-    frame.Texture.TexCoord.min.y = 0.380859375f;
     frame.Texture.Image = GI_ImageIndex(&gi, art);
     UI_WriteFrame(&frame);
 }
@@ -2003,10 +2019,10 @@ static void UI_SendInventoryLayer(edict_t *ent, edict_t * *selected, uint32_t co
     gameClient_t *previous_ui_client = ui_current_client;
     UI_SetCurrentClient(ent ? ent->client : NULL);
     UI_WriteStart(LAYER_INVENTORY);
-    if (focused) {
-        if (can_control || shop_mode) WriteInventory(ent, focused, shop_mode);
-        else WriteInventoryCover(ent);
-    }
+    /* 1.29.2 covers the inventory, lion emblem and all, when nothing is selected too; an empty layer here left
+     * the console's bare item slots showing at the start of every game. */
+    if (focused && (can_control || shop_mode)) WriteInventory(ent, focused, shop_mode);
+    else WriteInventoryCover(ent);
     UI_WriteEnd(ent);
     UI_SetCurrentClient(previous_ui_client);
 }
@@ -2207,7 +2223,6 @@ void G_RefreshResourceBar(edict_t *ent) {
 
     if (ent->client->quest_until <= level.time) ent->client->quest_until = 0;
     if (ent->client->quest_until == ent->client->resourcebar.quest_until &&
-        ent->client->canvas == ent->client->resourcebar.canvas &&
         gold        == ent->client->resourcebar.gold        &&
         lumber      == ent->client->resourcebar.lumber      &&
         food_u      == ent->client->resourcebar.food_used   &&
@@ -2230,7 +2245,6 @@ void G_RefreshResourceBar(edict_t *ent) {
     }
 
     ent->client->resourcebar.quest_until = ent->client->quest_until;
-    ent->client->resourcebar.canvas      = ent->client->canvas;
     ent->client->resourcebar.gold        = gold;
     ent->client->resourcebar.lumber      = lumber;
     ent->client->resourcebar.food_used   = food_u;
@@ -2243,6 +2257,14 @@ void G_RefreshResourceBar(edict_t *ent) {
 /* Every player slot, not only connected clients: the compare pass is what
  * notices a computer ally's spending for Team Resources. */
 void G_UpdateClientResourceBars(void) {
-    FOR_LOOP(i, game.max_clients)
+    /* The Quests button greys with an empty quest log, which no resource value tracks: when the log gains its
+     * first quest or loses its last, force every console out again the way a load does (gold -1). Kept here, not
+     * in gameClient_t, so the save layout stays as it is; after a load the first pass simply re-authors. */
+    static bool quests_shown;
+    bool const quests = UI_QuestsAvailable();
+    FOR_LOOP(i, game.max_clients) {
+        if (quests != quests_shown) game.clients[i].resourcebar.gold = -1;
         G_RefreshResourceBar(G_GetPlayerEntityByNumber(game.clients[i].ps.number));
+    }
+    quests_shown = quests;
 }

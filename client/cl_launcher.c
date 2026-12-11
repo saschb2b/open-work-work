@@ -1,7 +1,7 @@
 /*
  * cl_launcher.c - the launcher every start shows (docs/first-run-setup.md): the Warcraft III install in use with
- * Change, the edition, Play (and Editor beside it when a libeditor module is present), the game's own updates, the
- * newest release's news and the start's settings.
+ * Change, the edition, Play, the game's own updates, the newest release's news and the start's settings, with a small
+ * Editor button beside Settings when a libeditor module is present.
  *
  * It runs from common/main.c before any game data is mounted, in the window and renderer the game then keeps (CL_Init
  * skips its own re.Init), and draws with the install's own menu art through cl_setup.c's look. Mouse, keyboard and
@@ -13,14 +13,14 @@
 #include "client.h"
 #include "client/cl_editor.h"
 #include "client/cl_launcher.h"
-#include "common/video_modes.h"
+#include "client/cl_process.h"
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
-    LN_ROC, LN_TFT, LN_PLAY, LN_EDITOR, LN_CHANGE, LN_UPDATE, LN_NOTES, LN_SETTINGS, LN_QUIT, NUM_LN
+    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
-typedef enum { LS_MODE, LS_FULLSCREEN, LS_DIRECT, LS_DONE, NUM_LS } launcherSetting_t;
+typedef enum { LS_DIRECT, LS_MUSIC, LS_DONE, NUM_LS } launcherSetting_t;
 enum { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT };
 
 /* The start's command line as the launcher reads it. */
@@ -33,19 +33,23 @@ typedef struct {
     bool direct;   /* an argument that starts the game directly (launcher_direct) */
 } launcherArgs_t;
 
-/* Where the D-pad and arrow keys go from each control: up, down, left, right. Editor without its module is not
- * there: a move onto it lands on Play, which then has its row to itself. */
+/* Where the D-pad and arrow keys go from each control: up, down, left, right, as the page places them: the art
+ * column's foot top to bottom (the editions, Play with its settings beside it, the updater's button), the pills and
+ * the news's button on the right. A move onto a control that is not there (Editor without its module, the updater's
+ * button while it has nothing to do) goes on one more step the same way, or stays put (CL_LauncherMove). */
 static launcherItem_t const launcher_moves[NUM_LN][4] = {
-    [LN_ROC] = { LN_SETTINGS, LN_PLAY, LN_ROC, LN_TFT },
-    [LN_TFT] = { LN_SETTINGS, LN_EDITOR, LN_ROC, LN_NOTES },
-    [LN_PLAY] = { LN_ROC, LN_CHANGE, LN_PLAY, LN_EDITOR },
-    [LN_EDITOR] = { LN_TFT, LN_CHANGE, LN_PLAY, LN_NOTES },
-    [LN_CHANGE] = { LN_PLAY, LN_UPDATE, LN_CHANGE, LN_NOTES },
-    [LN_UPDATE] = { LN_CHANGE, LN_UPDATE, LN_UPDATE, LN_NOTES },
-    [LN_NOTES] = { LN_QUIT, LN_NOTES, LN_UPDATE, LN_NOTES },
-    [LN_SETTINGS] = { LN_SETTINGS, LN_NOTES, LN_ROC, LN_QUIT },
-    [LN_QUIT] = { LN_QUIT, LN_NOTES, LN_SETTINGS, LN_QUIT },
+    [LN_ROC] = { LN_ROC, LN_TFT, LN_ROC, LN_EDITOR },
+    [LN_TFT] = { LN_ROC, LN_PLAY, LN_TFT, LN_NOTES },
+    [LN_PLAY] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_SETTINGS },
+    [LN_SETTINGS] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_NOTES },
+    [LN_UPDATE] = { LN_PLAY, LN_UPDATE, LN_UPDATE, LN_NOTES },
+    [LN_EDITOR] = { LN_EDITOR, LN_NOTES, LN_ROC, LN_CHANGE },
+    [LN_CHANGE] = { LN_CHANGE, LN_NOTES, LN_EDITOR, LN_CHANGE },
+    [LN_NOTES] = { LN_CHANGE, LN_NOTES, LN_PLAY, LN_NOTES },
 };
+
+/* The window's own controls in the title bar, right to left: close, maximise (restore while maximised), minimise. */
+typedef enum { WC_CLOSE, WC_MAXIMIZE, WC_MINIMIZE, NUM_WC } windowControl_t;
 
 /* Start arguments that go straight into the game, past the launcher; a trailing '*' takes any argument it begins. */
 static cstring_t const launcher_direct[] = {
@@ -61,9 +65,8 @@ static cstring_t const launcher_direct[] = {
 };
 
 static cstring_t const launcher_setting_names[NUM_LS] = {
-    "Resolution",
-    "Fullscreen",
     "Start the game directly",
+    "Music",
     "Done",
 };
 
@@ -71,8 +74,8 @@ static struct {
     wc3Data_t install;      /* the install in use; install.roc is false while there is none */
     bool tft;               /* the edition: The Frozen Throne */
     bool editor;            /* a libeditor module is here (docs/editor.md) */
+    bool update;            /* the updater's button is up: it has something to do (CL_LauncherDrawUpdate) */
     bool done;
-    launchResult_t result;
     bool page;              /* the page has the input: no chooser or settings dialog on top */
     bool chooser;           /* the install chooser (cl_setup.c) is open */
     bool settings;          /* the settings dialog is open */
@@ -80,11 +83,38 @@ static struct {
     int sfocus, shover;     /* settings rows (launcherSetting_t) */
     char notice[320];
     bool dirty;             /* a choice config.cfg keeps */
-    rect_t rects[NUM_LN], srects[NUM_LS];
+    rect_t rects[NUM_LN], srects[NUM_LS], wrects[NUM_WC], sdialog;
+    int whover;             /* the window control under the mouse (windowControl_t); -1: none */
+    uint32_t started;       /* SDL_GetTicks of the last start (Play or Editor); 0: none yet */
+    bool started_editor;    /* that start was the editor's */
+    bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
+    bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
+    SDL_Cursor *hand;       /* the pointer over a control, as a desktop app shows it */
+    float mx, my;           /* the pointer in FDF units, for the game's own cursor (CL_SkinCursor) */
+    bool inside;            /* the pointer is over the window */
+    bool over;              /* the pointer is over a control: the hand is up */
+    bool post_init;         /* game controller and audio init ran after frame 1 presented */
+    float anim[NUM_LN];     /* smooth hover blend (0..1) per page control */
+    float press[NUM_LN];    /* brief tactile press pulse (1..0) per page control */
+    float wanim[NUM_WC];    /* smooth hover blend (0..1) per title-bar window control */
+    float sanim[NUM_LS];    /* smooth hover blend (0..1) per settings row */
+    float modal_a;          /* modal scrim fade-in (0..1) while a dialog is open */
+    uint32_t anim_ms;       /* SDL_GetTicks of the previous frame for smooth animation dt */
+    texture_t *app_icon;    /* shipped Open Work Work icon for the title bar before any install is mounted */
 } ln;
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
-static bool launcher_renderer; /* it brought the renderer up before the data was mounted */
+
+#define LN_START_HOLD 1500 // milliseconds; a second Play or Editor this soon after a start is a double click: ignored
+#define LN_START_SHOW 8000 // milliseconds; how long Play and the status line say the game or the editor is starting
+#define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
+#define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
+#define LN_WINDOW_H 720    // screen points; the window's least height: the page's own 720-pixel grid (SETUP_PX)
+#define LN_HOVER_IN 9.5f   // per second; hover ramp-up speed (~105 ms to full glow)
+#define LN_HOVER_OUT 6.5f  // per second; hover fade-out speed (~150 ms to rest)
+#define LN_PRESS_DECAY 7.5f // per second; click recoil decay speed (~130 ms)
+#define LN_MODAL_SPEED 8.0f // per second; modal backdrop fade speed (~125 ms)
+#define LN_DT_CAP 0.05f    // seconds; clamp animation delta so idle or hitch frames never overshoot
 
 /* ------------------------------------------------------------------------------------------------ choices */
 
@@ -102,27 +132,40 @@ bool CL_LauncherDirectArg(cstring_t arg) {
     return false;
 }
 
-static void CL_LauncherFinish(launchResult_t result) {
-    ln.result = result;
+static void CL_LauncherFinish(void) {
     ln.done = true;
 }
 
-static bool CL_LauncherShown(int item) { return item != LN_EDITOR || ln.editor; }
+static bool CL_LauncherShown(int item) { return (item != LN_EDITOR || ln.editor) && (item != LN_UPDATE || ln.update); }
 
-/* The install in use: its art, and the edition the launcher remembers when it has The Frozen Throne. */
-static void CL_LauncherSetInstall(wc3Data_t const *data) {
+static bool CL_LauncherEnabled(int item) {
+    switch (item) {
+    case LN_ROC: case LN_PLAY: return ln.install.roc;
+    case LN_TFT: return ln.install.roc && ln.install.tft;
+    case LN_EDITOR: return ln.editor && ln.install.roc;
+    case LN_UPDATE: return ln.update;
+    default: return item >= 0 && item < NUM_LN;
+    }
+}
+
+/* The install in use: its art, and the edition chosen here (remembered or overridden by -roc/-tft). */
+static void CL_LauncherApplyInstall(wc3Data_t const *data, bool tft) {
     ln.install = *data;
-    ln.tft = data->tft && Cvar_Integer("cl_launcher_expansion", 1);
+    ln.tft = data->tft && tft;
     ln.notice[0] = '\0';
     ln.focus = LN_PLAY;
-    CL_SkinLoad(data);
-    CL_SkinEdition(ln.tft);
+    CL_SkinLoadEdition(data, ln.tft);
+}
+
+static void CL_LauncherSetInstall(wc3Data_t const *data) {
+    CL_LauncherApplyInstall(data, Cvar_Integer("cl_launcher_expansion", 1) != 0);
 }
 
 static void CL_LauncherEdition(bool tft) {
-    if (!ln.install.roc || (tft && !ln.install.tft)) return;
+    if (!ln.install.roc || (tft && !ln.install.tft) || ln.tft == tft) return;
     ln.tft = tft;
     ln.dirty = true;
+    ln.notice[0] = '\0';
     Cvar_Set("cl_launcher_expansion", tft ? "1" : "0");
     CL_SkinEdition(tft);
 }
@@ -134,43 +177,6 @@ static void CL_LauncherUseFolder(cstring_t path) {
     else if (CL_SetupProbeFolder(path, &data, ln.notice, sizeof(ln.notice))) CL_LauncherSetInstall(&data);
 }
 
-/* The update row for one updater state: its line, its button and what the button does. */
-void CL_LauncherUpdateView(updateStatus_t const *s, launcherUpdateView_t *out) {
-    updVersion_t v;
-    *out = (launcherUpdateView_t){ .button = "Check Now", .action = s->can_look ? LU_CHECK : LU_NONE, .progress = -1 };
-    switch (s->state) {
-    case UPDATE_AVAILABLE:
-        if (s->can_install)
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out%s.", s->version,
-                     s->lan_differs ? ": LAN games need it" : "");
-        else
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out. This copy cannot update itself (%s).",
-                     s->version, s->why_not);
-        out->button = s->can_install ? "Update" : "Releases", out->action = s->can_install ? LU_INSTALL : LU_RELEASES;
-        break;
-    case UPDATE_DOWNLOADING:
-        snprintf(out->text, sizeof(out->text), "Downloading Open Work Work %s: %u%%", s->version, s->percent);
-        out->button = "Update", out->action = LU_NONE, out->progress = s->percent / 100.0f;
-        break;
-    case UPDATE_READY:
-        snprintf(out->text, sizeof(out->text), "Open Work Work %s is ready: restart to finish the update.", s->version);
-        out->button = "Restart", out->action = LU_RESTART;
-        break;
-    case UPDATE_FAILED:
-        snprintf(out->text, sizeof(out->text), "The update failed: %s.", s->error);
-        out->button = s->can_retry ? "Try Again" : "Releases", out->action = s->can_retry ? LU_INSTALL : LU_RELEASES;
-        break;
-    case UPDATE_NONE:
-        if (s->looking) snprintf(out->text, sizeof(out->text), "Looking for a newer release..."), out->action = LU_NONE;
-        else if (s->answered && UPD_ParseVersion(s->current, &v))
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is the newest release.", s->current);
-        else if (s->answered) snprintf(out->text, sizeof(out->text), "A development build: it does not update itself.");
-        else if (s->skipped[0]) snprintf(out->text, sizeof(out->text), "No update check: %s.", s->skipped);
-        else snprintf(out->text, sizeof(out->text), "The newest release could not be read.");
-        break;
-    }
-}
-
 static void CL_LauncherUpdateAction(void) {
     updateStatus_t status;
     launcherUpdateView_t view;
@@ -179,7 +185,7 @@ static void CL_LauncherUpdateAction(void) {
     switch (view.action) {
     case LU_CHECK: Cmd_ExecuteString("update_check"); break;
     case LU_INSTALL: Cmd_ExecuteString("update_install"); break;
-    case LU_RESTART: CL_UpdateRestart(); CL_LauncherFinish(LAUNCH_QUIT); break;
+    case LU_RESTART: CL_UpdateRestart(); CL_LauncherFinish(); break;
     case LU_RELEASES: Sys_OpenURL(UPD_RELEASES); break;
     case LU_NONE: break;
     }
@@ -195,231 +201,369 @@ static void CL_LauncherOpenNotes(void) {
     Sys_OpenURL(url);
 }
 
-static void CL_LauncherApplyVideo(void) {
-    videoMode_t const *mode = video_mode_get(Cvar_Integer("vid_mode", BZ_VIDEO_MODE_DEFAULT));
-    re.SetWindowSize(mode->width, mode->height);
-}
-
-/* One step of a settings row (dir -1 or 1), applied at once; Done closes the dialog. */
+/* One step of a settings row (dir -1 or 1); Done closes the dialog. The display (window, borderless, its size) is
+ * the game's, in its own Options (Video, Display): the launcher has its own window and the editor its own. */
 static void CL_LauncherChangeSetting(int row, int dir) {
-    uint32_t const count = video_mode_count();
-    uint32_t mode = Cvar_Integer("vid_native", 0) ? count : (uint32_t)Cvar_Integer("vid_mode", 0) % count;
-    char text[16];
-    switch (row) {
-    case LS_MODE: /* the fixed modes, then the desktop's own size, as the game's options list them */
-        mode = (mode + count + 1 + dir) % (count + 1);
-        Cvar_Set("vid_native", mode == count ? "1" : "0");
-        if (mode < count) snprintf(text, sizeof(text), "%u", mode), Cvar_Set("vid_mode", text);
-        CL_LauncherApplyVideo();
-        break;
-    case LS_FULLSCREEN:
-        Cvar_Set("vid_fullscreen", Cvar_Integer("vid_fullscreen", 0) ? "0" : "1");
-        CL_LauncherApplyVideo();
-        break;
-    case LS_DIRECT:
-        Cvar_Set("cl_launcher", Cvar_Integer("cl_launcher", 1) ? "0" : "1");
-        break;
-    default:
+    cstring_t const var = row == LS_DIRECT ? "cl_launcher" : "cl_launcher_music";
+    (void)dir; /* on/off rows: either way flips them */
+    CL_SkinClick();
+    if (row == LS_DONE) {
         ln.settings = false;
         return;
     }
+    Cvar_Set(var, Cvar_Integer(var, 1) ? "0" : "1");
     ln.dirty = true;
 }
 
+/* A row's value: Start the game directly is on when the launcher is off (cl_launcher 0). */
 static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
-    videoMode_t const *mode = video_mode_get(Cvar_Integer("vid_mode", BZ_VIDEO_MODE_DEFAULT));
-    switch (row) {
-    case LS_MODE:
-        if (Cvar_Integer("vid_native", 0)) snprintf(out, size, "Desktop");
-        else snprintf(out, size, "%u x %u", (unsigned)mode->width, (unsigned)mode->height);
-        break;
-    case LS_FULLSCREEN: snprintf(out, size, "%s", Cvar_Integer("vid_fullscreen", 0) ? "On" : "Off"); break;
-    case LS_DIRECT: snprintf(out, size, "%s", Cvar_Integer("cl_launcher", 1) ? "Off" : "On"); break;
-    default: out[0] = '\0'; break;
-    }
+    bool const on = row == LS_DIRECT ? !Cvar_Integer("cl_launcher", 1) : Cvar_Integer("cl_launcher_music", 1);
+    snprintf(out, size, "%s", row == LS_DONE ? "" : on ? "On" : "Off");
+}
+
+/* Play and Editor: this program again as a process of its own, past the launcher (-play, -editor), with the install
+ * and the edition chosen here, in a window of its own; the launcher stays open, as a game launcher does. The choices
+ * are written first, so the started program reads them from config.cfg. */
+static void CL_LauncherStart(bool editor) {
+    cstring_t const args[] = { editor ? "-editor" : "-play", "-data", ln.install.path, ln.tft ? "-tft" : "-roc" };
+    if (ln.started && SDL_GetTicks() - ln.started < LN_START_HOLD) return; /* a double click starts one */
+    Cvar_Set("data", ln.install.path);
+    Cmd_ExecuteString("writeconfig"), ln.dirty = false;
+    ln.notice[0] = '\0';
+    if (CL_StartSelf(args, sizeof(args) / sizeof(*args))) ln.started = SDL_GetTicks() | 1, ln.started_editor = editor;
+    else
+        snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
+}
+
+/* A start a moment ago, of the editor or of the game: Play and the status line say so for LN_START_SHOW. */
+static bool CL_LauncherStarting(bool editor) {
+    return ln.started && ln.started_editor == editor && SDL_GetTicks() - ln.started < LN_START_SHOW;
 }
 
 static void CL_LauncherActivate(int item) {
+    if (!CL_LauncherEnabled(item)) return;
+    if ((item == LN_ROC && !ln.tft) || (item == LN_TFT && ln.tft)) return;
+    CL_SkinClick();
+    ln.press[item] = 1.0f;
     switch (item) {
     case LN_ROC: case LN_TFT: CL_LauncherEdition(item == LN_TFT); break;
-    case LN_PLAY: if (ln.install.roc) CL_LauncherFinish(LAUNCH_PLAY); break;
-    case LN_EDITOR: if (ln.editor && ln.install.roc) CL_LauncherFinish(LAUNCH_EDITOR); break;
-    case LN_CHANGE: CL_SetupOpen(NULL, ln.install.roc), ln.chooser = true; break;
+    case LN_PLAY: CL_LauncherStart(false); break;
+    case LN_EDITOR: CL_LauncherStart(true); break;
+    case LN_CHANGE: ln.notice[0] = '\0', ln.hover = -1, CL_SetupOpen(NULL, ln.install.roc), ln.chooser = true; break;
     case LN_UPDATE: CL_LauncherUpdateAction(); break;
     case LN_NOTES: CL_LauncherOpenNotes(); break;
-    case LN_SETTINGS: ln.settings = true, ln.sfocus = LS_MODE, ln.shover = -1; break;
-    case LN_QUIT: CL_LauncherFinish(LAUNCH_QUIT); break;
+    case LN_SETTINGS: ln.notice[0] = '\0', ln.hover = -1, ln.settings = true, ln.sfocus = LS_DIRECT, ln.shover = -1; break;
     }
 }
 
 /* ------------------------------------------------------------------------------------------------ page */
-/* Laid out like a game launcher: the edition's main-menu scene fills the window, the game's panel with a large Play
- * sits bottom left, the news on the right, Settings and Quit at the top right. FDF units, window height 0.6. */
+/* Laid out after a modern game launcher on the 720-pixel reference grid (SETUP_PX): a 40-pixel title bar with the
+ * window's own controls; the game's art column on the left (x 0 to 320) with the game's name at its head and, at its
+ * foot on solid dark, the edition, Play with its settings and the updater; the page beside it with the pills (Editor,
+ * Change Folder) and the install they act on, and the news card under them, as tall as its content. */
 
-/* A control of the page in its rect (ln.rects[item], set by the caller), with the page's focus and mouse-over. */
+#define LN_BAR_H SETUP_PX(40)  // FDF units; the title bar's height: the window controls are 46 by 40
+#define LN_ART_W SETUP_PX(320) // FDF units; the art column's width: Play, its settings and 32-pixel margins
+#define LN_M SETUP_PX(32)      // FDF units; the margin inside the column and around the page
+#define LN_WC_W SETUP_PX(46)   // FDF units; a window control's width, as the system's own
+#define LN_LOGO_Y 96           // reference pixels; the logo model's origin under the title bar: its art hangs above it
+#define LN_ART_H 160           // reference pixels; the painting's hero band at the head of the news card
+#define LN_HEADER_H SETUP_PX(68) // FDF units; the translucent action and install header bar on the right stage
+#define LN_NEWS_TEXT ((color32_t){ 194, 200, 212, 255 }) // the news's body text: crisp contrast over dark glass
+#define LN_OK_DOT ((color32_t){ 62, 214, 152, 255 })     // healthy install / up-to-date emerald status indicator
+
+/* Advance smooth hover, click-recoil and modal fade animations from SDL_GetTicks(). */
+static float CL_LauncherStep(float cur, float target, float speed, float dt) {
+    return cur < target ? MIN(target, cur + speed * dt) : MAX(target, cur - speed * dt);
+}
+
+static void CL_LauncherTickAnim(void) {
+    uint32_t const now = SDL_GetTicks();
+    float const dt = ln.anim_ms ? MIN(LN_DT_CAP, (float)(now - ln.anim_ms) / 1000.0f) : 0.016f;
+    ln.anim_ms = now;
+    for (int i = 0; i < NUM_LN; i++) {
+        bool const hov = ln.page && ln.hover == i && CL_LauncherEnabled(i);
+        ln.anim[i] = CL_LauncherStep(ln.anim[i], hov ? 1.0f : 0.0f, hov ? LN_HOVER_IN : LN_HOVER_OUT, dt);
+        ln.press[i] = CL_LauncherStep(ln.press[i], 0.0f, LN_PRESS_DECAY, dt);
+    }
+    for (int i = 0; i < NUM_WC; i++) {
+        bool const hov = ln.whover == i;
+        ln.wanim[i] = CL_LauncherStep(ln.wanim[i], hov ? 1.0f : 0.0f, hov ? LN_HOVER_IN : LN_HOVER_OUT, dt);
+    }
+    for (int i = 0; i < NUM_LS; i++) {
+        bool const hov = ln.settings && ln.shover == i;
+        ln.sanim[i] = CL_LauncherStep(ln.sanim[i], hov ? 1.0f : 0.0f, hov ? LN_HOVER_IN : LN_HOVER_OUT, dt);
+    }
+    ln.modal_a = CL_LauncherStep(ln.modal_a, ln.page ? 0.0f : 1.0f, LN_MODAL_SPEED, dt);
+}
+
+/* A control of the page in its rect (ln.rects[item], set by the caller), with animated hover and click recoil. */
 static void CL_LauncherButton(int item, cstring_t label, uint32_t state) {
-    if (ln.page && ln.focus == item) state |= SB_FOCUS;
+    if (ln.page && ln.focus == item && (ln.keys || look.have_controller)) state |= SB_FOCUS; /* none for the mouse */
     if (ln.page && ln.hover == item) state |= SB_HOVER;
-    CL_SetupButton(&ln.rects[item], label, state);
+    CL_SetupButtonEx(&ln.rects[item], label, state, ln.anim[item], ln.press[item]);
 }
 
-static void CL_LauncherDrawTop(float W) {
-    float const m = 0.035f, bw = 0.085f, bh = 0.028f;
-    updVersion_t v;
-    char line[64];
-    float const h = CL_SetupText(&(setupText_t){ look.big, "Open Work Work", m, 0.03f, 0.5f, SETUP_YELLOW,
-                                                 FONT_JUSTIFYLEFT });
-    if (UPD_ParseVersion(BZ_VERSION, &v)) snprintf(line, sizeof(line), "Version %s", BZ_VERSION);
-    else snprintf(line, sizeof(line), "Development build");
-    CL_SetupText(&(setupText_t){ look.small, line, m + 0.002f, 0.034f + h, 0.5f, SETUP_GREY, FONT_JUSTIFYLEFT });
-    ln.rects[LN_SETTINGS] = (rect_t){ W - m - 2 * bw - 0.008f, 0.03f, bw, bh };
-    ln.rects[LN_QUIT] = (rect_t){ W - m - bw, 0.03f, bw, bh };
-    CL_LauncherButton(LN_SETTINGS, "Settings", SB_ON);
-    CL_LauncherButton(LN_QUIT, "Quit", SB_ON);
+/* A 12-pixel uppercase section label; returns the y under it. */
+static float CL_LauncherLabel(cstring_t text, float x, float y, float w) {
+    return y + CL_SetupText(&(setupText_t){ look.label, text, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT }) + SETUP_PX(8);
 }
 
-/* The updater's line, its progress while downloading, and its one button. */
+/* The title bar: delegated to cl_launcher_draw.c with the shipped/skin app emblem and animated window controls. */
+static void CL_LauncherDrawBar(float W) {
+    CL_SetupTitleBar(&(launcherTitleBar_t){
+        .w = W, .bar_h = LN_BAR_H, .art_w = LN_ART_W, .wc_w = LN_WC_W,
+        .emblem = CL_SkinAppIcon() ? CL_SkinAppIcon() : ln.app_icon,
+        .wanim = ln.wanim, .whover = ln.whover, .wrects = ln.wrects,
+    });
+}
+
+/* The updater and live child-process status at the column's foot: spinner while starting/checking/downloading, running
+ * indicator while a launched game or editor is alive, and action pill when the updater has work to do. */
 static void CL_LauncherDrawUpdate(float x, float y, float w) {
     updateStatus_t status;
     launcherUpdateView_t view;
-    float const tw = w - 0.115f;
+    float const bw = SETUP_PX(96), dot_w = SETUP_PX(16);
+    color32_t const accent = CL_SkinLiveAccent();
     CL_UpdateStatus(&status);
     CL_LauncherUpdateView(&status, &view);
-    CL_SetupFill(x, y - 0.008f, w, look.px, (color32_t){ 104, 86, 48, 255 });
-    CL_SetupText(&(setupText_t){ look.small, view.text, x, y + 0.002f, tw,
-                                 status.state == UPDATE_FAILED ? SETUP_RED
-                                 : status.state == UPDATE_NONE ? SETUP_GREY : SETUP_YELLOW, FONT_JUSTIFYLEFT, true });
-    if (view.progress >= 0) {
-        CL_SetupFill(x, y + 0.026f, tw, 0.005f, (color32_t){ 30, 22, 12, 255 });
-        CL_SetupFill(x, y + 0.026f, tw * view.progress, 0.005f, SETUP_YELLOW);
+    bool const button = ln.update = view.action != LU_NONE;
+    float const tw = (button ? w - bw - SETUP_PX(8) : w) - dot_w;
+    if (view.progress >= 0)
+        CL_SetupProgressBar(&(rect_t){ x, y - SETUP_PX(12), w, SETUP_PX(6) }, view.progress, accent, SDL_GetTicks());
+    bool const starting = CL_LauncherStarting(false) || CL_LauncherStarting(true);
+    bool const run_game = CL_ProcessRunning(false) > 0, run_ed = CL_ProcessRunning(true) > 0;
+    bool const running = !starting && (run_game || run_ed);
+    bool const busy = starting || status.looking || status.state == UPDATE_DOWNLOADING;
+    cstring_t const text = starting ? (ln.started_editor ? "The editor is starting in its own window."
+                                                         : "Warcraft III is starting in its own window.")
+                         : running && status.state == UPDATE_NONE
+                               ? (run_game && run_ed ? "Warcraft III and the editor are running."
+                                  : run_ed ? "The editor is running." : "Warcraft III is running.")
+                               : view.text;
+    color32_t const tcol = starting || (running && status.state == UPDATE_NONE) ? SETUP_WHITE
+                         : status.state == UPDATE_FAILED ? SETUP_RED
+                         : status.state == UPDATE_NONE ? SETUP_GREY : SETUP_YELLOW;
+    if (busy)
+        re.DrawLoadingIndicator(&(rect_t){ x - SETUP_PX(2), y + SETUP_PX(5), SETUP_PX(16), SETUP_PX(16) },
+                                SDL_GetTicks(), starting ? accent : tcol);
+    else {
+        color32_t const pcol = status.state == UPDATE_FAILED ? SETUP_RED
+                             : status.state != UPDATE_NONE ? SETUP_YELLOW
+                             : running || (status.answered && !status.skipped[0]) ? LN_OK_DOT : SETUP_GREY;
+        CL_SetupIcon(LUI_ICON_PIP, x + SETUP_PX(4), y + SETUP_PX(13), SETUP_PX(5), pcol);
     }
-    ln.rects[LN_UPDATE] = (rect_t){ x + w - 0.105f, y, 0.105f, 0.028f };
-    CL_LauncherButton(LN_UPDATE, view.button, view.action != LU_NONE ? SB_ON : 0);
+    CL_SetupText(&(setupText_t){ look.small, text, x + dot_w, y + SETUP_PX(6), tw, tcol, FONT_JUSTIFYLEFT, true });
+    /* No button while the updater has nothing to do (a development build, a check under way): a dead button reads as
+     * a broken one. A move onto it then stays on Play (launcher_moves). */
+    ln.rects[LN_UPDATE] = button ? (rect_t){ x + w - bw, y, bw, SETUP_PX(28) } : (rect_t){ 0 };
+    if (button)
+        CL_LauncherButton(LN_UPDATE, view.button,
+                          SB_ON | (view.action == LU_INSTALL || view.action == LU_RESTART ? SB_ACCENT : 0));
 }
 
-/* The game's panel: the edition, Play (and Editor), the install in use with Change, and the updater. */
-static void CL_LauncherDrawGame(float gw) {
-    float const m = 0.035f, pad = 0.014f, gap = 0.008f, x = m + pad, iw = gw - 2 * pad, top = 0.31f;
-    float const pw = ln.editor ? iw * 0.64f : iw, ew = (iw - gap) / 2, tw = iw - 0.095f;
-    bool const have = ln.install.roc;
-    char line[256], path[MAX_PATHLEN];
-    rect_t const block = { m, top, gw, 0.235f };
+/* One edition tile in the left column, delegated to CL_SetupEditionTile. */
+static void CL_LauncherDrawEdition(int item, bool tft, cstring_t label, bool enabled, bool chosen) {
+    uint32_t st = SB_SEGMENT | (enabled ? SB_ON : 0) | (chosen ? SB_DOWN : 0);
+    if (ln.page && ln.focus == item && (ln.keys || look.have_controller)) st |= SB_FOCUS;
+    if (ln.page && ln.hover == item) st |= SB_HOVER;
+    CL_SetupEditionTile(&(launcherEditionTile_t){
+        .rect = &ln.rects[item], .label = label, .icon = CL_SkinEditionIcon(tft), .state = st,
+        .hover = ln.anim[item], .press = ln.press[item],
+    });
+}
+
+/* The left rail: clear around the animated Warcraft III logo at its head, shaded smoothly into deep obsidian at its
+ * foot for the edition tiles, sculpted Play/Settings split button and updater status, edged with a glowing accent line. */
+static void CL_LauncherDrawGame(void) {
+    float const x = LN_M, w = LN_ART_W - 2 * LN_M, rh = SETUP_PX(44), ph = SETUP_PX(56), H = 0.6f;
+    bool const have = ln.install.roc, starting = CL_LauncherStarting(false);
+    float const upd = H - LN_M - SETUP_PX(28), play = upd - SETUP_PX(22) - ph;
+    float const edit = play - SETUP_PX(22) - 2 * rh - SETUP_PX(6), label = edit - SETUP_PX(22);
+    color32_t const accent = CL_SkinLiveAccent();
+    float y;
+
+    CL_SetupShade(&(rect_t){ 0, LN_BAR_H, LN_ART_W, SETUP_PX(120) }, SETUP_BAR, 0.58f, 0.0f);
+    CL_SetupShade(&(rect_t){ 0, SETUP_PX(230), LN_ART_W, SETUP_PX(165) }, SETUP_BAR, 0.0f, 0.76f);
+    CL_SetupShade(&(rect_t){ 0, SETUP_PX(395), LN_ART_W, SETUP_PX(65) }, SETUP_BAR, 0.76f, 0.94f);
+    CL_SetupFill(0, SETUP_PX(460), LN_ART_W, H - SETUP_PX(460), (color32_t){ 11, 13, 17, 238 });
+    /* Luminous sidebar edge: subtle base hairline with an accent glow centred on Play. */
+    CL_SetupFill(LN_ART_W - look.px, LN_BAR_H, look.px, H - LN_BAR_H, (color32_t){ 255, 255, 255, 22 });
+    CL_SetupShade(&(rect_t){ LN_ART_W - look.px, LN_BAR_H, look.px, play - LN_BAR_H }, accent, 0.14f, 0.65f);
+    CL_SetupShade(&(rect_t){ LN_ART_W - look.px, play, look.px, H - play }, accent, 0.65f, 0.16f);
+
+    y = LN_BAR_H + SETUP_PX(36);
+    if (!CL_SkinLogo(LN_ART_W / 2, LN_BAR_H + SETUP_PX(LN_LOGO_Y))) { /* the game's own logo, else its name written */
+        y += CL_SetupText(&(setupText_t){ look.big, "WARCRAFT III", x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT, false, true });
+        CL_SetupText(&(setupText_t){ look.label, ln.tft ? "THE FROZEN THRONE" : "REIGN OF CHAOS", x + SETUP_PX(2), y,
+                                     w, CL_SetupMix(accent, SETUP_WHITE, 0.45f), FONT_JUSTIFYLEFT, false, true });
+    }
 
     if (ln.notice[0])
-        CL_SetupText(&(setupText_t){ look.small, ln.notice, m, top - 0.01f - CL_SetupMeasure(look.small, ln.notice, gw),
-                                     gw, SETUP_RED, FONT_JUSTIFYLEFT, true });
-    CL_SetupPanel(&block, PANEL_BOX);
-    ln.rects[LN_ROC] = (rect_t){ x, top + pad, ew, 0.03f };
-    ln.rects[LN_TFT] = (rect_t){ x + ew + gap, top + pad, ew, 0.03f };
-    CL_LauncherButton(LN_ROC, "Reign of Chaos", (have ? SB_ON : 0) | (have && !ln.tft ? SB_DOWN : 0));
-    CL_LauncherButton(LN_TFT, "The Frozen Throne", (ln.install.tft ? SB_ON : 0) | (ln.tft ? SB_DOWN : 0));
-    ln.rects[LN_PLAY] = (rect_t){ x, top + 0.052f, pw, 0.058f };
-    ln.rects[LN_EDITOR] = ln.editor ? (rect_t){ x + pw + gap, top + 0.052f, iw - pw - gap, 0.058f } : (rect_t){ 0 };
-    CL_LauncherButton(LN_PLAY, "Play", (have ? SB_ON : 0) | SB_BIG);
-    if (ln.editor) CL_LauncherButton(LN_EDITOR, "Editor", have ? SB_ON : 0);
-    if (have) WC3Data_Describe(&ln.install, line, sizeof(line));
-    CL_SetupText(&(setupText_t){ look.body, have ? line : "No Warcraft III folder chosen", x, top + 0.122f, tw,
-                                 have ? SETUP_WHITE : SETUP_RED, FONT_JUSTIFYLEFT });
-    if (have)
-        CL_SetupText(&(setupText_t){ look.small, CL_SetupFit(look.small, ln.install.path, tw, path, sizeof(path)), x,
-                                     top + 0.141f, tw, SETUP_GREY, FONT_JUSTIFYLEFT });
-    ln.rects[LN_CHANGE] = (rect_t){ x + iw - 0.085f, top + 0.125f, 0.085f, 0.028f };
-    CL_LauncherButton(LN_CHANGE, "Change", SB_ON);
-    CL_LauncherDrawUpdate(x, top + 0.175f, iw);
+        CL_SetupText(&(setupText_t){ look.small, ln.notice, x, label - SETUP_PX(12) - CL_SetupMeasure(look.small,
+                                     ln.notice, w), w, SETUP_RED, FONT_JUSTIFYLEFT, true });
+    CL_LauncherLabel("EDITION", x, label, w);
+    ln.rects[LN_ROC] = (rect_t){ x, edit, w, rh };
+    ln.rects[LN_TFT] = (rect_t){ x, edit + rh + SETUP_PX(6), w, rh };
+    CL_LauncherDrawEdition(LN_ROC, false, "Reign of Chaos", have, have && !ln.tft);
+    CL_LauncherDrawEdition(LN_TFT, true, "The Frozen Throne", ln.install.tft, ln.tft);
+
+    ln.rects[LN_PLAY] = (rect_t){ x, play, w - ph, ph };
+    ln.rects[LN_SETTINGS] = (rect_t){ x + w - ph, play, ph, ph };
+    cstring_t const play_label = starting ? "Starting..." : "Play";
+    CL_LauncherButton(LN_PLAY, play_label, (have ? SB_ON : 0) | SB_BIG | SB_JOIN_R);
+    float const pw = CL_SetupWidth(look.title, play_label);
+    float const icx = ln.rects[LN_PLAY].x + (ln.rects[LN_PLAY].w - pw) * 0.5f - SETUP_PX(12);
+    float const icy = play + ph * 0.5f + ln.press[LN_PLAY] * SETUP_PX(1);
+    if (starting)
+        re.DrawLoadingIndicator(&(rect_t){ icx - SETUP_PX(10), icy - SETUP_PX(10), SETUP_PX(20), SETUP_PX(20) },
+                                SDL_GetTicks(), SETUP_WHITE);
+    else if (have) CL_SetupIcon(LUI_ICON_PLAY, icx, icy, SETUP_PX(11.5f), SETUP_WHITE);
+
+    CL_LauncherButton(LN_SETTINGS, "", SB_ON | SB_BIG | SB_DARK | SB_JOIN_L);
+    CL_SetupIcon(LUI_ICON_SLIDERS, ln.rects[LN_SETTINGS].x + ph * 0.5f,
+                 play + ph * 0.5f + ln.press[LN_SETTINGS] * SETUP_PX(1), SETUP_PX(18), SETUP_WHITE);
+    if (ln.page && ln.hover == LN_SETTINGS) CL_SetupTip(&ln.rects[LN_SETTINGS], "Settings", true);
+    CL_LauncherDrawUpdate(x, upd, w);
 }
 
-/* What's New: the newest release's title and entries from update.json (docs/releases/<tag>.md), as many as fit. */
-static void CL_LauncherDrawNews(float W, float nw) {
-    rect_t const panel = { W - 0.035f - nw, 0.085f, nw, 0.46f };
-    float const pad = 0.03f, x = panel.x + pad, w = nw - 2 * pad, end = panel.y + panel.h - pad - 0.042f;
-    float y = panel.y + pad;
+/* A glass action pill with an optional leading or trailing geometric icon; returns its right edge. */
+static float CL_LauncherPillIcon(int item, cstring_t label, float x, float y, uint32_t state, bool has_icon,
+                                 launcherIcon_t icon, bool icon_right) {
+    if (ln.page && ln.focus == item && (ln.keys || look.have_controller)) state |= SB_FOCUS;
+    if (ln.page && ln.hover == item) state |= SB_HOVER;
+    return CL_SetupPillIcon(&(launcherPill_t){
+        .label = label, .x = x, .y = y, .state = state, .has_icon = has_icon, .icon_right = icon_right,
+        .icon = icon, .hover = ln.anim[item], .press = ln.press[item], .out_rect = &ln.rects[item],
+    });
+}
+
+/* The right stage over the live 3D scene: atmospheric vignette scrims, a sleek translucent top bar with Editor and
+ * Change Folder pills, and the install status readout on the right. */
+static void CL_LauncherDrawPage(float W) {
+    float const x = LN_ART_W + LN_M, y = LN_BAR_H + SETUP_PX(16), right = W - LN_M;
+    bool const have = ln.install.roc;
+    char line[256], path[MAX_PATHLEN];
+    float end = x;
+
+    CL_SetupStageScrim(LN_ART_W, LN_BAR_H, LN_HEADER_H, W);
+    if (ln.editor)
+        end = CL_LauncherPillIcon(LN_EDITOR, "Editor", x, y, ln.install.roc ? SB_ON : 0, true, LUI_ICON_EDITOR, false) +
+              SETUP_PX(10);
+    else ln.rects[LN_EDITOR] = (rect_t){ 0 };
+    end = CL_LauncherPillIcon(LN_CHANGE, "Change Folder", end, y, SB_ON, true, LUI_ICON_FOLDER, false) + SETUP_PX(24);
+
+    if (have) WC3Data_Describe(&ln.install, line, sizeof(line));
+    cstring_t const desc = have ? line : "No Warcraft III folder chosen";
+    float const desc_w = CL_SetupWidth(look.body, desc);
+    color32_t const pip = !have ? SETUP_RED : ln.install.problem[0] ? SETUP_YELLOW : LN_OK_DOT;
+    if (right - desc_w - SETUP_PX(14) > end)
+        CL_SetupIcon(LUI_ICON_PIP, right - desc_w - SETUP_PX(12), y + SETUP_PX(9), SETUP_PX(5), pip);
+    CL_SetupText(&(setupText_t){ look.body, desc, end, y + SETUP_PX(1), right - end, have ? SETUP_WHITE : SETUP_RED,
+                                 FONT_JUSTIFYRIGHT, false, true });
+    if (have)
+        CL_SetupText(&(setupText_t){ look.small, CL_SetupFit(look.small, ln.install.path, right - end, path, sizeof(path)),
+                                     end, y + SETUP_PX(20), right - end, SETUP_GREY, FONT_JUSTIFYRIGHT });
+}
+
+/* A text drawn, or only measured when the news card is laid out before it is drawn; its height either way. */
+static float CL_LauncherPut(bool draw, setupText_t const *t) {
+    return draw ? CL_SetupText(t) : CL_SetupMeasure(t->font, t->text, t->w);
+}
+
+/* What's New: release tag badge, display headline with drop shadow, accent-pipped entries, and Release Notes pill. */
+static float CL_LauncherNews(float x, float y, float w, float end, bool draw) {
     updNews_t news;
     updateStatus_t status;
     char line[256];
-
-    CL_SetupPanel(&panel, PANEL_DIALOG);
-    y += CL_SetupText(&(setupText_t){ look.title, "What's New", x, y, w, SETUP_YELLOW, FONT_JUSTIFYLEFT }) + 0.01f;
-    if (CL_UpdateNews(&news)) {
-        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
-        snprintf(line, sizeof(line), "Open Work Work %.30s", news.tag + 1);
-        y += CL_SetupText(&(setupText_t){ look.heading, line, x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT }) + 0.005f;
-        if (news.title[0])
-            y += CL_SetupText(&(setupText_t){ look.body, news.title, x, y, w, SETUP_YELLOW, FONT_JUSTIFYLEFT, true }) + 0.014f;
-        else if (!news.num_entries) /* update.json from before 0.3.0 carries no news */
-            CL_SetupText(&(setupText_t){ look.body, "This release's notes are on GitHub.", x, y, w, SETUP_GREY,
-                                         FONT_JUSTIFYLEFT, true });
-        for (uint32_t i = 0; i < news.num_entries; i++) {
-            float const h = CL_SetupMeasure(look.small, news.entries[i], w - 0.014f);
-            if (y + h > end - (i + 1 < news.num_entries ? 0.02f : 0)) { /* keep a line for what did not fit */
-                snprintf(line, sizeof(line), "and %u more in the release notes", (unsigned)(news.num_entries - i));
-                CL_SetupText(&(setupText_t){ look.small, line, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT });
-                break;
-            }
-            CL_SetupFill(x + 0.002f, y + 0.0045f, 0.0045f, 0.0045f, SETUP_YELLOW);
-            y += CL_SetupText(&(setupText_t){ look.small, news.entries[i], x + 0.014f, y, w - 0.014f, SETUP_WHITE,
-                                              FONT_JUSTIFYLEFT, true }) + 0.006f;
-        }
-    } else {
+    float const top = y, bw = w - SETUP_PX(20);
+    bool const have = CL_UpdateNews(&news);
+    color32_t const accent = CL_SkinLiveAccent();
+    if (!have) {
         CL_UpdateStatus(&status);
         if (status.looking) snprintf(line, sizeof(line), "Looking for the newest release...");
-        else if (status.skipped[0]) snprintf(line, sizeof(line), "No look for releases at this start: %s. Every "
-                                                                 "release's notes are on GitHub.", status.skipped);
+        else if (status.skipped[0]) snprintf(line, sizeof(line), "Release notes are not looked up at this start (%s). "
+                                                                 "Every release's notes are on GitHub.", status.skipped);
         else snprintf(line, sizeof(line), "The newest release could not be read. Every release's notes are on GitHub.");
-        CL_SetupText(&(setupText_t){ look.body, line, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT, true });
+        y = CL_SetupBadge("WHAT'S NEW", x, y, draw);
+        y += CL_LauncherPut(draw, &(setupText_t){ look.body, line, x, y, w, LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
+    } else {
+        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
+        snprintf(line, sizeof(line), "OPEN WORK WORK %.30s", news.tag + 1);
+        y = CL_SetupBadge(line, x, y, draw);
+        if (news.title[0])
+            y += SETUP_PX(14) + CL_LauncherPut(draw, &(setupText_t){ look.title, news.title, x, y, w, SETUP_WHITE,
+                                                                     FONT_JUSTIFYLEFT, true, true });
+        else if (!news.num_entries) /* update.json from before 0.3.0 carries no news */
+            y += CL_LauncherPut(draw, &(setupText_t){ look.body, "This release's notes are on GitHub.", x, y, w,
+                                                      LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
+        for (uint32_t i = 0; i < news.num_entries; i++) {
+            float const h = CL_SetupMeasure(look.body, news.entries[i], bw);
+            if (y + h > end - (i + 1 < news.num_entries ? SETUP_PX(24) : 0)) { /* keep a line for what did not fit */
+                snprintf(line, sizeof(line), "and %u more in the release notes", (unsigned)(news.num_entries - i));
+                y += SETUP_PX(10) + CL_LauncherPut(draw, &(setupText_t){ look.small, line, x + SETUP_PX(20), y, bw,
+                                                                         SETUP_GREY, FONT_JUSTIFYLEFT });
+                break;
+            }
+            if (draw) CL_SetupIcon(LUI_ICON_PIP, x + SETUP_PX(5), y + SETUP_PX(9), SETUP_PX(4.5f), accent);
+            y += SETUP_PX(10) + CL_LauncherPut(draw, &(setupText_t){ look.body, news.entries[i], x + SETUP_PX(20), y, bw,
+                                                                     LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
+        }
     }
-    ln.rects[LN_NOTES] = (rect_t){ x, panel.y + panel.h - pad - 0.03f, w, 0.03f };
-    CL_LauncherButton(LN_NOTES, CL_UpdateNews(&news) ? "Release Notes" : "All Releases", SB_ON);
+    y += SETUP_PX(22);
+    if (draw) CL_LauncherPillIcon(LN_NOTES, have ? "Release Notes" : "All Releases", x, y, SB_ON, true, LUI_ICON_LINK, true);
+    return y + SETUP_PX(36) - top;
+}
+
+/* The featured What's New glass card: edition artwork framed inside the obsidian glass card with seamless dissolve. */
+static void CL_LauncherDrawNews(float W) {
+    float const x = LN_ART_W + LN_M, y = LN_BAR_H + LN_HEADER_H + SETUP_PX(24), cw = W - LN_ART_W - 2 * LN_M;
+    float const pad = SETUP_PX(28), art_h = SETUP_PX(LN_ART_H);
+    bool const art = CL_SkinHasArt();
+    float const body_y = art ? y + art_h - SETUP_PX(20) : y + pad;
+    float const w = MIN(cw - 2 * pad, SETUP_PX(680)), end = 0.6f - LN_M - pad - SETUP_PX(56);
+    float const content = CL_LauncherNews(x + pad, body_y, w, end, false) + pad + (body_y - y);
+    rect_t const card = { x, y, cw, MIN(0.6f - LN_M - y, MAX(SETUP_PX(210), content)) };
+
+    CL_SetupPanel(&card, PANEL_CARD);
+    CL_SetupCardArt(&card, art_h);
+    CL_LauncherNews(x + pad, body_y, w, end, true);
 }
 
 static void CL_LauncherDrawSettings(float W) {
-    rect_t const dialog = { W / 2 - 0.23f, 0.12f, 0.46f, 0.33f };
-    float const x = dialog.x + 0.04f, w = dialog.w - 0.08f, row_h = 0.036f;
-    float y = dialog.y + 0.04f;
-    char value[64];
-
-    CL_SetupPanel(&dialog, PANEL_DIALOG);
-    y += CL_SetupText(&(setupText_t){ look.title, "Settings", dialog.x, y, dialog.w, SETUP_YELLOW, FONT_JUSTIFYCENTER }) +
-         0.02f;
+    char vbuf[LS_DONE][64];
+    cstring_t values[LS_DONE];
+    bool on[LS_DONE];
     for (int r = 0; r < LS_DONE; r++) {
-        rect_t const rect = { x, y + r * row_h, w, row_h - 0.004f };
-        ln.srects[r] = rect;
-        if (ln.shover == r) CL_SetupHighlight(&rect, false);
-        if (ln.sfocus == r) CL_SetupHighlight(&rect, true);
-        CL_LauncherSettingValue(r, value, sizeof(value));
-        CL_SetupText(&(setupText_t){ look.body, launcher_setting_names[r], rect.x + 0.01f, rect.y + 0.009f,
-                                     rect.w * 0.6f, SETUP_WHITE, FONT_JUSTIFYLEFT });
-        CL_SetupText(&(setupText_t){ look.body, value, rect.x, rect.y + 0.009f, rect.w - 0.01f, SETUP_YELLOW,
-                                     FONT_JUSTIFYRIGHT });
+        CL_LauncherSettingValue(r, vbuf[r], sizeof(vbuf[r]));
+        values[r] = vbuf[r];
+        on[r] = r == LS_DIRECT ? !Cvar_Integer("cl_launcher", 1) : Cvar_Integer("cl_launcher_music", 1);
     }
-    CL_SetupText(&(setupText_t){ look.small, "With Start the game directly on, the next start opens the main menu at "
-                                 "once. Start Open Work Work with -launcher to see this page again.",
-                                 x, y + LS_DONE * row_h + 0.01f, w, SETUP_GREY, FONT_JUSTIFYLEFT, true });
-    ln.srects[LS_DONE] = (rect_t){ dialog.x + (dialog.w - 0.14f) / 2, dialog.y + dialog.h - 0.065f, 0.14f, 0.03f };
-    CL_SetupButton(&ln.srects[LS_DONE], launcher_setting_names[LS_DONE],
-                   SB_ON | (ln.sfocus == LS_DONE ? SB_FOCUS : 0) | (ln.shover == LS_DONE ? SB_HOVER : 0));
+    CL_SetupSettingsModal(&(launcherSettingsDraw_t){
+        .w = W, .num_rows = LS_DONE, .names = launcher_setting_names, .values = values, .on = on,
+        .anim = ln.sanim, .focus = ln.sfocus, .hover = ln.shover, .done_label = launcher_setting_names[LS_DONE],
+        .hint = "With Start the game directly on, the next start opens the main menu at once; -launcher shows this "
+                "page again. The game's display (window or borderless) is in its Options, Video.",
+        .dialog = &ln.sdialog, .rects = ln.srects,
+    });
 }
 
 static void CL_LauncherDraw(void) {
-    float W, nw, gw;
+    float W;
     if (!CL_SetupLayout(re.GetWindowSize())) return;
     W = look.wf;
-    nw = MAX(0.3f, MIN(0.42f, W * 0.36f));
-    gw = MIN(0.42f, W - nw - 0.105f);
     ln.page = !ln.chooser && !ln.settings;
+    CL_LauncherTickAnim();
     CL_SetupBackground(W, 0.6f);
-    CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 0, 0, 0, 50 });
-    CL_LauncherDrawTop(W);
-    CL_LauncherDrawGame(gw);
-    CL_LauncherDrawNews(W, nw);
-    if (!ln.page) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 0, 0, 0, 150 }); /* the dialog on top is all that is lit */
-    if (CL_SetupDrawPage(W)) return;
-    if (ln.settings) {
-        CL_LauncherDrawSettings(W);
-        CL_SetupFooter(W, "(A) Change     (B) Done", "Enter  Change     Left, Right  Change     Escape  Done");
-        return;
-    }
-    CL_SetupFooter(W, "(A) Select     (Start) Play     (X) Change     (Y) Settings     (B) Quit",
-                   "Enter  Select     Arrows  Move     Drop a Warcraft III folder on this window to use it");
+    float const trans = CL_SkinTransition();
+    if (trans > 0.01f) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 11, 13, 17, (uint8_t)(145 * trans) });
+    CL_LauncherDrawGame();
+    CL_LauncherDrawPage(W);
+    CL_LauncherDrawNews(W);
+    if (ln.modal_a > 0.01f) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 5, 7, 11, (uint8_t)(175 * ln.modal_a) });
+    if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
+    CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
+    CL_SkinCursor(ln.mx, ln.my, ln.inside); /* over everything */
 }
 
 /* ------------------------------------------------------------------------------------------------ input */
@@ -431,13 +575,17 @@ static int CL_LauncherHit(rect_t const *rects, int count, float x, float y) {
 }
 
 static void CL_LauncherMove(int dir) {
-    int const item = launcher_moves[ln.focus][dir];
-    ln.focus = CL_LauncherShown(item) ? item : LN_PLAY;
+    int const item = launcher_moves[ln.focus][dir], next = launcher_moves[item][dir];
+    ln.focus = CL_LauncherShown(item) ? item : CL_LauncherShown(next) ? next : ln.focus;
 }
 
 static void CL_LauncherTab(int dir) {
     do ln.focus = (ln.focus + dir + NUM_LN) % NUM_LN;
     while (!CL_LauncherShown(ln.focus));
+}
+
+static void CL_LauncherRefreshHover(void) {
+    ln.hover = ln.inside && ln.page ? CL_LauncherHit(ln.rects, NUM_LN, ln.mx, ln.my) : -1;
 }
 
 static void CL_LauncherPageEvent(SDL_Event const *event) {
@@ -448,7 +596,8 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         break;
     case SDL_MOUSEBUTTONDOWN:
         hit = CL_LauncherHit(ln.rects, NUM_LN, event->button.x * look.px, event->button.y * look.px);
-        if (event->button.button == SDL_BUTTON_LEFT && hit >= 0) ln.focus = hit, CL_LauncherActivate(hit);
+        if (event->button.button == SDL_BUTTON_LEFT && hit >= 0 && CL_LauncherEnabled(hit))
+            ln.focus = hit, CL_LauncherActivate(hit);
         break;
     case SDL_KEYDOWN:
         switch (event->key.keysym.sym) {
@@ -457,8 +606,14 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDLK_LEFT: CL_LauncherMove(MOVE_LEFT); break;
         case SDLK_RIGHT: CL_LauncherMove(MOVE_RIGHT); break;
         case SDLK_TAB: CL_LauncherTab(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1); break;
+        case SDLK_F5: {
+            updateStatus_t st;
+            CL_UpdateStatus(&st);
+            if (st.can_look && !st.looking) Cmd_ExecuteString("update_check");
+            break;
+        }
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_LauncherActivate(ln.focus); break;
-        case SDLK_ESCAPE: CL_LauncherFinish(LAUNCH_QUIT); break;
+        case SDLK_ESCAPE: break; /* backs out of a dialog only: the page is closed with its close button */
         default: break;
         }
         break;
@@ -472,7 +627,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDL_CONTROLLER_BUTTON_START: CL_LauncherActivate(LN_PLAY); break;
         case SDL_CONTROLLER_BUTTON_X: CL_LauncherActivate(LN_CHANGE); break;
         case SDL_CONTROLLER_BUTTON_Y: CL_LauncherActivate(LN_SETTINGS); break;
-        case SDL_CONTROLLER_BUTTON_B: CL_LauncherFinish(LAUNCH_QUIT); break;
+        case SDL_CONTROLLER_BUTTON_B: CL_LauncherFinish(); break;
         default: break;
         }
         break;
@@ -481,25 +636,34 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
     }
 }
 
-/* The settings dialog: up and down pick a row, left and right (or A, Enter, a click) change it. */
+/* The settings dialog: up and down pick a row, left and right (or A, Enter, a click) change it; clicking outside
+ * the dialog card dismisses it cleanly. */
 static void CL_LauncherSettingsEvent(SDL_Event const *event) {
     int hit, move = 0, change = 0;
+    bool wrap = false;
     switch (event->type) {
     case SDL_MOUSEMOTION:
         ln.shover = CL_LauncherHit(ln.srects, NUM_LS, event->motion.x * look.px, event->motion.y * look.px);
         return;
     case SDL_MOUSEBUTTONDOWN:
+        if (event->button.button != SDL_BUTTON_LEFT) return;
         hit = CL_LauncherHit(ln.srects, NUM_LS, event->button.x * look.px, event->button.y * look.px);
-        if (event->button.button == SDL_BUTTON_LEFT && hit >= 0) ln.sfocus = hit, change = 1;
+        if (hit >= 0) ln.sfocus = hit, change = 1;
+        else if (event->button.y * look.px >= LN_BAR_H &&
+                 !CL_SetupInside(&ln.sdialog, event->button.x * look.px, event->button.y * look.px)) {
+            CL_SkinClick(), ln.settings = false, ln.shover = -1, ln.page = true, CL_LauncherRefreshHover();
+            return;
+        }
         break;
     case SDL_KEYDOWN:
         switch (event->key.keysym.sym) {
         case SDLK_UP: move = -1; break;
-        case SDLK_DOWN: case SDLK_TAB: move = 1; break;
+        case SDLK_DOWN: move = 1; break;
+        case SDLK_TAB: move = event->key.keysym.mod & KMOD_SHIFT ? -1 : 1, wrap = true; break;
         case SDLK_LEFT: change = ln.sfocus != LS_DONE ? -1 : 0; break;
         case SDLK_RIGHT: change = ln.sfocus != LS_DONE ? 1 : 0; break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: change = 1; break;
-        case SDLK_ESCAPE: ln.settings = false; break;
+        case SDLK_ESCAPE: ln.settings = false, ln.shover = -1, ln.page = true, CL_LauncherRefreshHover(); break;
         default: break;
         }
         break;
@@ -510,14 +674,16 @@ static void CL_LauncherSettingsEvent(SDL_Event const *event) {
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT: change = ln.sfocus != LS_DONE ? -1 : 0; break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: change = ln.sfocus != LS_DONE ? 1 : 0; break;
         case SDL_CONTROLLER_BUTTON_A: change = 1; break;
-        case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_Y: ln.settings = false; break;
+        case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_Y:
+            ln.settings = false, ln.shover = -1, ln.page = true, CL_LauncherRefreshHover();
+            break;
         default: break;
         }
         break;
     default:
         return;
     }
-    ln.sfocus = MAX(0, MIN(NUM_LS - 1, ln.sfocus + move));
+    ln.sfocus = wrap ? (ln.sfocus + move + NUM_LS) % NUM_LS : MAX(0, MIN(NUM_LS - 1, ln.sfocus + move));
     if (change) CL_LauncherChangeSetting(ln.sfocus, change);
 }
 
@@ -526,7 +692,7 @@ static void CL_LauncherSettingsEvent(SDL_Event const *event) {
 void CL_LauncherEvent(SDL_Event const *event) {
     switch (event->type) {
     case SDL_QUIT:
-        CL_LauncherFinish(LAUNCH_QUIT);
+        CL_LauncherFinish();
         return;
     case SDL_DROPFILE:
         CL_LauncherUseFolder(event->drop.file);
@@ -534,12 +700,56 @@ void CL_LauncherEvent(SDL_Event const *event) {
         return;
     case SDL_WINDOWEVENT:
         re.WindowChanged(); /* a resized window: the renderer reads its new drawable at the next frame */
+        switch (event->window.event) {
+        case SDL_WINDOWEVENT_FOCUS_LOST:
+            ln.idle = true, ln.hover = ln.shover = ln.whover = -1, CL_SetupClearHover();
+            break;
+        case SDL_WINDOWEVENT_LEAVE:
+            ln.inside = false, ln.hover = ln.shover = ln.whover = -1, CL_SetupClearHover();
+            break;
+        case SDL_WINDOWEVENT_FOCUS_GAINED: ln.idle = false; break;
+        case SDL_WINDOWEVENT_MINIMIZED: ln.hidden = true; break;
+        case SDL_WINDOWEVENT_RESTORED:
+        case SDL_WINDOWEVENT_SHOWN:
+        case SDL_WINDOWEVENT_EXPOSED: ln.hidden = false; break;
+        default: break;
+        }
         return;
+    case SDL_KEYDOWN:
+        if (event->key.keysym.sym == SDLK_q && (event->key.keysym.mod & (KMOD_CTRL | KMOD_GUI))) {
+            CL_LauncherFinish();
+            return;
+        }
+        ln.keys = true;
+        break;
     case SDL_CONTROLLERDEVICEADDED:
         if (SDL_GameControllerOpen(event->cdevice.which)) look.have_controller = true;
         return;
     case SDL_CONTROLLERBUTTONDOWN:
         look.have_controller = true;
+        break;
+    case SDL_MOUSEMOTION:
+        ln.whover = CL_LauncherHit(ln.wrects, NUM_WC, event->motion.x * look.px, event->motion.y * look.px);
+        ln.mx = event->motion.x * look.px, ln.my = event->motion.y * look.px, ln.inside = true;
+        break;
+    case SDL_MOUSEBUTTONDOWN: /* the window's own controls and title-bar double-click answer over any dialog */
+        ln.keys = false;
+        if (event->button.button == SDL_BUTTON_LEFT) {
+            float const bx = event->button.x * look.px, by = event->button.y * look.px;
+            switch (CL_LauncherHit(ln.wrects, NUM_WC, bx, by)) {
+            case WC_CLOSE: CL_LauncherFinish(); return;
+            case WC_MAXIMIZE:
+                re.SetWindowState(re.GetWindowState() == WINDOW_MAXIMIZED ? WINDOW_NORMAL : WINDOW_MAXIMIZED);
+                return;
+            case WC_MINIMIZE: re.SetWindowState(WINDOW_MINIMIZED); return;
+            default:
+                if (by < LN_BAR_H && event->button.clicks == 2) {
+                    re.SetWindowState(re.GetWindowState() == WINDOW_MAXIMIZED ? WINDOW_NORMAL : WINDOW_MAXIMIZED);
+                    return;
+                }
+                break;
+            }
+        }
         break;
     default:
         break;
@@ -556,7 +766,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
  * button through SDL's own event queue. */
 static void CL_LauncherPick_f(void) { if (launcher_active) CL_LauncherUseFolder(Cmd_ArgsFrom(1)); }
 static void CL_LauncherRescan_f(void) { if (launcher_active) CL_SetupRescan(); }
-static void CL_LauncherQuit_f(void) { if (launcher_active) CL_LauncherFinish(LAUNCH_QUIT); }
+static void CL_LauncherQuit_f(void) { if (launcher_active) CL_LauncherFinish(); }
 static void CL_LauncherButton_f(void) {
     static struct { cstring_t name; SDL_GameControllerButton button; } const names[] = {
         { "a", SDL_CONTROLLER_BUTTON_A },
@@ -591,6 +801,42 @@ static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
     }
 }
 
+size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill) {
+    float const s = MAX(1.0f, MIN(4.0f, scale));
+    uint32_t const base_h = (uint32_t)roundf(LN_WINDOW_H * s);
+    uint32_t h = MAX(base_h, area.height / 2), w = h * 16 / 9;
+    if (fill) return area;
+    if (w * 10 > area.width * 9) w = area.width * 9 / 10, h = w * 9 / 16;
+    if (h * 10 > area.height * 9) h = area.height * 9 / 10, w = h * 16 / 9;
+    return (size2_t){ w, h };
+}
+
+size2_t CL_LauncherWindowSize(size2_t area, bool fill) {
+    return CL_LauncherWindowSizeScaled(area, 1.0f, fill);
+}
+
+static float CL_LauncherScale(void) {
+    float const set = (float)atof(Cvar_String("cl_launcher_scale", "0"));
+    float const raw = set > 0 ? set : CL_DisplayScale();
+    return MAX(1.0f, MIN(4.0f, raw));
+}
+
+/* The launcher's own window: a plain one (VID_WINDOWED), whatever the game's display is (borderless at the desktop's
+ * size by default), sized for the screen's free area and desktop UI scale before creation so SDL opens directly at the
+ * final readable size with no initial 640x480 resize flash. */
+static void CL_LauncherWindow(void) {
+    size2_t area;
+    if (!CL_QueryDisplayBounds(&area)) {
+        fprintf(stderr, "CL_Launcher: the screen's size is unknown (%s): the window keeps vid_mode's\n", SDL_GetError());
+        CL_InitRenderer(VID_WINDOWED);
+        return;
+    }
+    float const scale = CL_LauncherScale();
+    size2_t const size = CL_LauncherWindowSizeScaled(area, scale, CL_SetupGameMode());
+    if (scale > 1.01f) fprintf(stderr, "CL_Launcher: UI scale %.2g (%ux%u)\n", scale, size.width, size.height);
+    CL_InitRendererSized(size.width, size.height, VID_WINDOWED);
+}
+
 /* The window, the renderer, the controllers and the updater's look come up; then the install in use, or the chooser
  * when there is none (or on -setup). */
 static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launcherArgs_t const *args) {
@@ -603,54 +849,91 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     for (size_t i = 0; i < sizeof(commands) / sizeof(*commands); i++)
         if (!Cmd_Exists(commands[i].name)) Cmd_AddCommand(commands[i].name, commands[i].func);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
-    launcher_active = launcher_renderer = true;
-    ln.focus = LN_PLAY, ln.hover = ln.shover = -1;
-    CL_InitRenderer();
-    SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+    launcher_active = true;
+    ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
+    CL_LauncherWindow();
+    ln.app_icon = re.LoadTexture("open-work-work-icon.png");
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    for (int i = 0; i < SDL_NumJoysticks(); i++)
-        if (SDL_IsGameController(i) && SDL_GameControllerOpen(i)) look.have_controller = true;
     CL_UpdateInit(); /* the start's look runs while the player reads the page */
-    if (install) CL_LauncherSetInstall(install);
-    if (install && args->edition) ln.tft = install->tft && Cvar_Integer("fs_expansion", 0), CL_SkinEdition(ln.tft);
+    if (install)
+        CL_LauncherApplyInstall(install, args->edition ? Cvar_Integer("fs_expansion", 0) != 0
+                                                       : Cvar_Integer("cl_launcher_expansion", 1) != 0);
     if (!install || args->setup) CL_SetupOpen(problem, install != NULL), ln.chooser = true;
     if (args->editor && !ln.editor)
-        snprintf(ln.notice, sizeof(ln.notice), "This copy has no editor yet: Open Work Work's editor comes as its own "
-                                               "module once it is built.");
+        snprintf(ln.notice, sizeof(ln.notice), "This copy has no editor: its module (libeditor) is not beside the "
+                                               "program.");
     fprintf(stderr, "CL_Launcher: %s\n", install ? install->path : "no Warcraft III folder yet");
 }
 
+/* The hand over an enabled control (page, settings, install chooser, folder browser, or window buttons), arrow elsewhere. */
+static void CL_LauncherCursor(void) {
+    bool const over = ln.whover >= 0 || (ln.page && ln.hover >= 0 && CL_LauncherEnabled(ln.hover)) ||
+                      (ln.settings && ln.shover >= 0) || CL_SetupHovering();
+    if (over == ln.over) return;
+    if (!ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
+    ln.over = over;
+    SDL_SetCursor(over && ln.hand ? ln.hand : SDL_GetDefaultCursor());
+}
+
 static void CL_LauncherFrame(void) {
+    uint32_t const frame_start = SDL_GetTicks();
     SDL_Event event;
     wc3Data_t chosen;
     setupState_t state;
+    bool was_chooser = ln.chooser, fail_ed = false;
+    int fail_code = 0;
     while (SDL_PollEvent(&event)) CL_LauncherEvent(&event);
+    CL_ReapProcesses(); /* a game or an editor it started that ended */
+    if (CL_ProcessTakeFailure(&fail_ed, &fail_code)) {
+        if (ln.started && ln.started_editor == fail_ed) ln.started = 0;
+        snprintf(ln.notice, sizeof(ln.notice), "%s exited with an error (code %d). Check the log.",
+                 fail_ed ? "The editor" : "Warcraft III", fail_code);
+    }
     Com_RunCommandFile();
     state = CL_SetupState(&chosen);
     ln.chooser = state == SETUP_OPEN;
     if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
-    if (state == SETUP_QUIT) CL_LauncherFinish(LAUNCH_QUIT);
-    re.BeginFrame();
-    CL_LauncherDraw();
-    if (CL_ScreenshotReady()) re.Screenshot();
-    re.EndFrame();
-    SDL_Delay(16);
+    if (state == SETUP_QUIT) CL_LauncherFinish();
+    if (was_chooser && !ln.chooser) ln.page = !ln.settings, CL_LauncherRefreshHover();
+    if (Com_ParentGone(SDL_GetTicks())) CL_LauncherFinish(); /* a hidden run that stopped here (sys_parent.c) */
+    CL_LauncherCursor();
+    /* Pause launcher music immediately after clicking Play so it never overlaps the starting game's audio. */
+    CL_SkinFrame(!ln.idle && !ln.hidden && !CL_LauncherStarting(false));
+    if (!ln.hidden) {
+        re.BeginFrame();
+        CL_LauncherDraw();
+        if (CL_ScreenshotReady()) re.Screenshot();
+        re.EndFrame();
+    }
+    /* Run game-controller enumeration and audio device opening after frame 1 presents so they never delay first paint. */
+    if (!ln.post_init && !ln.done) {
+        ln.post_init = true;
+        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+        for (int i = 0; i < SDL_NumJoysticks(); i++)
+            if (SDL_IsGameController(i) && SDL_GameControllerOpen(i)) look.have_controller = true;
+        CL_SkinInitAudio();
+    } else if (ln.post_init && !ln.done) {
+        CL_SkinInitAudio(); /* a folder picked mid-session after frame 1 opens audio right away */
+    }
+    /* Sleep only the remaining frame budget so vsynced windows run at native 60 fps instead of halving to 30 fps. */
+    uint32_t const target = ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS;
+    uint32_t const spent = SDL_GetTicks() - frame_start;
+    if (spent < target) SDL_Delay(target - spent);
 }
 
-/* The player's choices into the cvars the start goes on with, written at once (writeconfig) so a crash in the
- * first game does not lose them. */
+/* The launcher's window closes: the install and the edition it shows are kept for the next start, written at once
+ * when they changed. The game and the editor it started go on in their own processes. */
 static launchResult_t CL_LauncherEnd(void) {
-    static cstring_t const names[] = { "play", "editor", "quit" };
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
+    if (ln.hand) SDL_SetCursor(SDL_GetDefaultCursor()), SDL_FreeCursor(ln.hand), ln.hand = NULL;
     CL_SetupClose();
-    CL_SkinUnload(); /* the chosen folder is mounted properly next, by FS_AddDataDirectory */
+    CL_SkinUnload();
     if (ln.install.roc) Cvar_Set("data", ln.install.path);
-    if (ln.result != LAUNCH_QUIT) Cvar_Set("fs_expansion", ln.tft ? "1" : "0");
-    else CL_UpdateShutdown();
+    CL_UpdateShutdown();
     if (moved || ln.dirty) Cmd_ExecuteString("writeconfig");
-    fprintf(stderr, "CL_Launcher: %s %s\n", names[ln.result], ln.install.path);
-    return ln.result;
+    fprintf(stderr, "CL_Launcher: closed %s\n", ln.install.path);
+    return LAUNCH_QUIT;
 }
 
 launchResult_t CL_Launcher(int argc, cstring_t *argv) {
@@ -664,6 +947,8 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
                                                 "0=start the game directly");
     Cvar_GetD("cl_launcher_expansion", "1", CVAR_ARCHIVE, "the launcher's edition: 1=The Frozen Throne when the "
                                                           "install has it, 0=Reign of Chaos");
+    Cvar_GetD("cl_launcher_music", "1", CVAR_ARCHIVE, "the launcher's music (the edition's main-menu theme): 1=on, 0=off");
+    Cvar_GetD("cl_launcher_scale", "0", CVAR_ARCHIVE, "the launcher's UI scale (0=desktop scale, 1..4=override)");
     if (Cvar_Integer("dedicated", 0)) return LAUNCH_PLAY; /* a dedicated server never shows UI */
     CL_LauncherArgs(argc, argv, &args);
     usable = dir && *dir && WC3Data_Probe(dir, &probe);
@@ -685,11 +970,4 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
     CL_LauncherBegin(usable ? &probe : NULL, problem, &args);
     while (!ln.done) CL_LauncherFrame();
     return CL_LauncherEnd();
-}
-
-/* The launcher brought the renderer up before any game data was mounted, so its start-up assets (terrain tables, team
- * colours, selection circles) found nothing; those misses are not cached. Load them again now that the chosen folder
- * is mounted. */
-void CL_LauncherMounted(void) {
-    if (launcher_renderer) re.LoadAssets();
 }

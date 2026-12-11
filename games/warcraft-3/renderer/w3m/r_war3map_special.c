@@ -2,6 +2,7 @@
 #include "common/stb_slk.h"
 #include "games/warcraft-3/renderer/mdx/r_mdx.h"
 #include "renderer/r_game.h"
+#include "games/warcraft-3/common/asset_names.h"
 
 /* Special terrain models replace the generated cliff across their full footprint.
  * Ground geometry and gameplay pathing are separate from this visual mask. */
@@ -366,7 +367,7 @@ static void R_W3ReadSpecialPlacements(handle_t archive, war3map_t const *map,
         if (!R_W3CutoutU32(&r, &id) || !R_W3CutoutU32(&r, &unused) ||
             !R_W3CutoutU32(&r, &x) || !R_W3CutoutU32(&r, &y)) break;
         cstring_t path = R_W3CutoutPath(id, slk, overrides, override_count);
-        if (!path || !*path || !strcmp(path, "_")) continue;
+        if (!W3_AssetPath(path)) continue;
         texture_t const *texture = R_LoadTexture(path);
         if (!texture || texture == tr.texture[TEX_PLACEHOLDER] ||
             !texture->width || !texture->height ||

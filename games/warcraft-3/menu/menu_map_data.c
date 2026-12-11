@@ -4,12 +4,41 @@
 
 #include "menu_local.h"
 #include "common/mpq.h"
+#include "common/stb_slk.h"
+#include "games/warcraft-3/common/minimap_render.h"
 
 #include <stdlib.h>
 
 #ifndef _WIN32
 #include <strings.h>
 #endif
+
+#define UI_MAP_SIZES_MAX 16 // rows; WorldEditData.txt [MapSizes] holds 9 (NumSizes); bounds the cached table
+
+/* One WorldEditData.txt [MapSizes] row: the largest playable area, in cells, its size label covers (UI_MapSizeName).
+ * Loaded once with the string table and cleared with it (UI_ClearWorldEditStrings). */
+typedef struct {
+    uint32_t area;
+    char key[48];
+} uiMapSize_t;
+
+#define UI_SEALS_MAX 256 // maps; the LAN list reads every map at once, and the Maps folder ships 187
+
+/* A map file's verified strong signature (SFileVerifyStrongSignature): SHA-1 over the whole map, 20 ms for the
+ * largest shipped one and about 250 ms for the 48 MB the LAN list reads, so each answer is kept until the file's
+ * size or modification time changes. Menu thread only. */
+typedef struct {
+    PATHSTR path;
+    int64_t mtime;
+    uint32_t size;
+    bool sealed;
+} uiMapSeal_t;
+
+static uiMapSize_t map_sizes[UI_MAP_SIZES_MAX];
+static uint32_t num_map_sizes;
+static bool map_sizes_read;
+static uiMapSeal_t map_seals[UI_SEALS_MAX];
+static uint32_t num_map_seals; /* seals ever kept; the next one replaces the oldest once the table is full */
 
 static uint32_t UI_SFileReadStringLength(handle_t file) {
     uint32_t filePosition = SFileSetFilePointer(file, 0, 0, FILE_CURRENT);
@@ -29,6 +58,35 @@ static void UI_SFileReadString(handle_t file, string_t *lppString) {
     uint32_t stringLength = UI_SFileReadStringLength(file);
     *lppString = mi.MemAlloc(stringLength);
     SFileReadFile(file, *lppString, stringLength, NULL, NULL);
+}
+
+static uint32_t UI_SFileBytesRemaining(handle_t file) {
+    uint32_t position = SFileSetFilePointer(file, 0, 0, FILE_CURRENT);
+    uint32_t size = SFileGetFileSize(file, NULL);
+    return position < size ? size - position : 0;
+}
+
+static bool UI_SFileSkipBytes(handle_t file, uint32_t count) {
+    uint8_t buf[64];
+    while (count > 0) {
+        uint32_t chunk = count < sizeof(buf) ? count : (uint32_t)sizeof(buf);
+        uint32_t actual = 0;
+        if (!SFileReadFile(file, buf, chunk, &actual, NULL) || actual != chunk) return false;
+        count -= chunk;
+    }
+    return true;
+}
+
+static bool UI_ReadBoundedCount(handle_t file, uint32_t elem_size, uint32_t *count) {
+    uint32_t actual = 0, remaining;
+    *count = 0;
+    if (!SFileReadFile(file, count, sizeof(*count), &actual, NULL) || actual != sizeof(*count)) return false;
+    remaining = UI_SFileBytesRemaining(file);
+    if (elem_size && *count > remaining / elem_size) {
+        *count = 0;
+        return false;
+    }
+    return true;
 }
 
 static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
@@ -56,6 +114,7 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
     SFileReadFile(file, &info->flags, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &info->mainGroundType, sizeof(char), NULL, NULL);
     SFileReadFile(file, &info->campaignBackgroundNumber, sizeof(uint32_t), NULL, NULL);
+    if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 4)) goto invalid;
     if (info->fileFormat >= 25)
         UI_SFileReadString(file, &info->loadingScreenModel);
     UI_SFileReadString(file, &info->loadingScreenText);
@@ -77,6 +136,7 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
         SFileReadFile(file, &info->fogDensity, sizeof(float), NULL, NULL);
         SFileReadFile(file, &info->fogColor, sizeof(color32_t), NULL, NULL);
         SFileReadFile(file, &info->weatherID, sizeof(uint32_t), NULL, NULL);
+        if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 24)) goto invalid;
         UI_SFileReadString(file, &info->soundEnvironment);
         SFileReadFile(file, &info->lightEnvironmentTileset, sizeof(uint8_t), NULL, NULL);
         SFileReadFile(file, &info->waterColor, sizeof(color32_t), NULL, NULL);
@@ -93,9 +153,11 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
     }
     if (info->fileFormat >= 33)
         SFileReadFile(file, &info->minimumZoomOverride, sizeof(uint32_t), NULL, NULL);
+    if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 40)) goto invalid;
 
     uint32_t num_players = 0;
-    SFileReadFile(file, &num_players, sizeof(uint32_t), NULL, NULL);
+    uint32_t const min_player = info->fileFormat >= 39 ? 45 : (info->fileFormat >= 31 ? 41 : 33);
+    if (!UI_ReadBoundedCount(file, min_player, &num_players)) goto invalid;
     FOR_LOOP(i, num_players) {
         uint32_t playerNumber = 0;
         mapPlayer_t scratch = { 0 };
@@ -108,6 +170,10 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
         SFileReadFile(file, &player->playerRace, sizeof(playerRace_t), NULL, NULL);
         SFileReadFile(file, &player->flags, sizeof(uint32_t), NULL, NULL);
         UI_SFileReadString(file, &player->playerName);
+        if (info->fileFormat >= 39 && !UI_SFileSkipBytes(file, 4)) {
+            if (scratch.playerName) mi.MemFree(scratch.playerName);
+            goto invalid;
+        }
         SFileReadFile(file, &player->startingPosition, sizeof(vec2_t), NULL, NULL);
         SFileReadFile(file, &player->allyLowPrioritiesFlags, sizeof(uint32_t), NULL, NULL);
         SFileReadFile(file, &player->allyHighPrioritiesFlags, sizeof(uint32_t), NULL, NULL);
@@ -119,8 +185,8 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
             mi.MemFree(scratch.playerName);
     }
 
-    SFileReadFile(file, &info->num_teams, sizeof(uint32_t), NULL, NULL);
-    info->teams = mi.MemAlloc(sizeof(mapTeam_t) * info->num_teams);
+    if (!UI_ReadBoundedCount(file, 9, &info->num_teams)) goto invalid;
+    if (info->num_teams > 0) info->teams = mi.MemAlloc(sizeof(mapTeam_t) * info->num_teams);
     FOR_LOOP(i, info->num_teams) {
         mapTeam_t *force = &info->teams[i];
         SFileReadFile(file, &force->flags, sizeof(uint32_t), NULL, NULL);
@@ -130,6 +196,9 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
 
     SFileCloseFile(file);
     return true;
+invalid:
+    SFileCloseFile(file);
+    return false;
 }
 
 static void UI_AppendTrigStringText(mapTrigStr_t *entry, cstring_t text) {
@@ -258,32 +327,53 @@ static void UI_ReadStringsInto(handle_t archive, mapInfo_t *info) {
     mi.MemFree(buffer);
 }
 
-static bool UI_OpenMapArchive(cstring_t mapFilename, handle_t *mapArchive, void **mapData) {
+/* Reads the map file and opens it as an archive; returns its size in bytes, 0 when it cannot. */
+static uint32_t UI_OpenMapArchive(cstring_t mapFilename, handle_t *mapArchive, void **mapData) {
     int mapSize;
 
     if (!mapFilename || !mapArchive || !mapData || !mi.FS_ReadFile || !mi.FS_FreeFile)
-        return false;
+        return 0;
     *mapArchive = NULL;
     *mapData = NULL;
     mapSize = mi.FS_ReadFile(mapFilename, mapData);
     if (!*mapData || mapSize <= 0)
-        return false;
+        return 0;
     if (!SFileOpenArchiveFromMemory(*mapData, (uint32_t)mapSize, 0, mapArchive)) {
         mi.FS_FreeFile(*mapData);
         *mapData = NULL;
-        return false;
+        return 0;
     }
-    return true;
+    return (uint32_t)mapSize;
+}
+
+/* Whether the map shows the Blizzard seal: its strong signature verifies, from map_seals while the file's size and
+ * modification time are unchanged. A file the engine finds no time for (a member of an archive) is verified anew. */
+static bool UI_MapSealed(cstring_t mapFilename, handle_t mapArchive, uint32_t size) {
+    uiMapSeal_t *seal;
+    int64_t mtime;
+
+    if (!mi.FS_FileTime(mapFilename, &mtime))
+        return SFileVerifyStrongSignature(mapArchive, mapFilename);
+    FOR_LOOP(i, MIN(num_map_seals, UI_SEALS_MAX)) {
+        seal = &map_seals[i];
+        if (seal->mtime == mtime && seal->size == size && !strcmp(seal->path, mapFilename))
+            return seal->sealed;
+    }
+    seal = &map_seals[num_map_seals++ % UI_SEALS_MAX];
+    *seal = (uiMapSeal_t){ .mtime = mtime, .size = size };
+    snprintf(seal->path, sizeof(seal->path), "%s", mapFilename);
+    return seal->sealed = SFileVerifyStrongSignature(mapArchive, mapFilename);
 }
 
 bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
     handle_t mapArchive;
     void *mapData;
+    uint32_t size;
 
     if (!info)
         return false;
     memset(info, 0, sizeof(*info));
-    if (!UI_OpenMapArchive(mapFilename, &mapArchive, &mapData))
+    if (!(size = UI_OpenMapArchive(mapFilename, &mapArchive, &mapData)))
         return false;
     if (!UI_ReadInfoInto(mapArchive, info)) {
         SFileCloseArchive(mapArchive);
@@ -291,35 +381,51 @@ bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
         return false;
     }
     UI_ReadStringsInto(mapArchive, info);
+    info->strongSigned = UI_MapSealed(mapFilename, mapArchive, size);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
     return true;
 }
 
+/* The picture every map-info screen (Custom Game, LAN, map browser) shows for a map on disk: none when its W3I hides
+ * the minimap in preview screens, else the first of wc3_map_pictures with any bytes. The screens used to check the
+ * flag themselves, and the map browser did not; an empty member used to be taken (Uther Party's war3mapMap.blp). */
 bool UI_FindMapPreviewTexture(cstring_t mapFilename, string_t out, uint32_t out_size) {
-    static cstring_t candidates[] = { "war3mapPreview.tga", "war3mapMap.blp", "war3mapMap.tga", NULL };
+    mapInfo_t info = { 0 };
+    cstring_t image = NULL;
     handle_t mapArchive;
     void *mapData;
-    bool found = false;
 
     if (!out || out_size == 0)
         return false;
     out[0] = '\0';
     if (!UI_OpenMapArchive(mapFilename, &mapArchive, &mapData))
         return false;
-    for (uint32_t i = 0; candidates[i]; i++) {
-        handle_t file;
-
-        if (!SFileOpenFileEx(mapArchive, candidates[i], SFILE_OPEN_FROM_MPQ, &file))
-            continue;
-        SFileCloseFile(file);
-        snprintf(out, out_size, "%s\\%s", mapFilename, candidates[i]);
-        found = true;
-        break;
-    }
+    if (UI_ReadInfoInto(mapArchive, &info) && !(info.flags & hide_minimap_in_preview_screens))
+        image = wc3_map_picture(mapArchive, wc3_map_pictures, mapFilename);
+    if (image)
+        snprintf(out, out_size, "%s\\%s", mapFilename, image);
+    UI_FreeMapInfo(&info);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
-    return found;
+    return image != NULL;
+}
+
+/* Fill a MapInfoPane MinimapImage from `preview`: UI_FindMapPreviewTexture's "<map>\war3mapMap.*" or
+ * "<map>\war3mapPreview.tga", another picture (a map site's), or "" for none and for a map whose W3I hides its
+ * minimap in preview screens. The generated war3mapMap is drawn by the renderer's static minimap with the map's
+ * war3map.mmp gold mines, neutral buildings and start locations, as retail 1.29.2's previews show them; any other
+ * picture, a custom war3mapPreview.tga included, is shown as authored. */
+void UI_ShowMapPreview(frameDef_t *image, cstring_t preview) {
+    char const *const generated = strstr(preview, "\\war3mapMap.");
+    if (!image) return;
+    UI_SetHidden(image, !preview[0]);
+    image->ui_flags &= ~UIFLAG_MINIMAP_PREVIEW;
+    image->Texture.Image = 0;
+    if (generated)
+        image->ui_flags |= UIFLAG_MINIMAP_PREVIEW, UI_SetText(image, "%.*s", (int)(generated - preview), preview);
+    else if (preview[0])
+        UI_SetTexture(image, preview, false);
 }
 
 void UI_FreeMapInfo(mapInfo_t *mapInfo) {
@@ -415,6 +521,38 @@ void UI_ClearWorldEditStrings(void) {
     if (world_edit_strings)
         mi.MemFree(world_edit_strings);
     world_edit_strings = NULL;
+    num_map_sizes = 0, map_sizes_read = false;
+}
+
+/* Read the size bands the game names a map's size by, once: [MapSizes] NumSizes rows "Size00=<max area>,<key>". */
+static bool UI_LoadMapSizes(void) {
+    stbIniCache_t ini = { 0 };
+    void *data = NULL;
+    cstring_t count;
+    char name[16];
+
+    if (map_sizes_read)
+        return num_map_sizes > 0;
+    map_sizes_read = true;
+    if (!mi.FS_ReadFile || mi.FS_ReadFile("UI\\WorldEditData.txt", &data) <= 0 || !data) {
+        fprintf(stderr, "UI_LoadMapSizes: cannot read UI\\WorldEditData.txt\n");
+        return false;
+    }
+    Stb_IniCacheLoadBuffer(&ini, data);
+    mi.FS_FreeFile(data);
+    count = Stb_IniCacheFind(&ini, "MapSizes", "NumSizes");
+    FOR_LOOP(i, MIN(count ? (uint32_t)atoi(count) : 0, UI_MAP_SIZES_MAX)) {
+        uiMapSize_t *size = &map_sizes[num_map_sizes];
+        cstring_t row = (snprintf(name, sizeof(name), "Size%02u", (unsigned)i), Stb_IniCacheFind(&ini, "MapSizes", name));
+        if (row && sscanf(row, "%u,%47s", &size->area, size->key) == 2)
+            num_map_sizes++;
+        else
+            fprintf(stderr, "UI_LoadMapSizes: invalid [MapSizes] %s=%s\n", name, row ? row : "(missing)");
+    }
+    Stb_IniCacheFree(&ini);
+    if (!num_map_sizes)
+        fprintf(stderr, "UI_LoadMapSizes: UI\\WorldEditData.txt has no [MapSizes] rows\n");
+    return num_map_sizes > 0;
 }
 
 static bool UI_LoadWorldEditStrings(void) {
@@ -493,21 +631,19 @@ cstring_t UI_MapTilesetName(uint8_t tileset) {
     }
 }
 
-/* Thresholds are the map areas (cells) of [MapSizes] in UI\WorldEditData.txt. */
+/* The game names a map's size by the first WorldEditData.txt [MapSizes] band whose area (cells) holds the playable
+ * area, the nine bands the World Editor shows; hand-picked limits named (2)BootyBay "Small" where retail says "Extra
+ * Small". A missing label shows its key, so the gap stays visible. */
 cstring_t UI_MapSizeName(uint32_t width, uint32_t height) {
     uint64_t const area = (uint64_t)width * height;
 
-    if (area <= 7500)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_TINY", "Tiny");
-    if (area <= 13500)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_SMALL", "Small");
-    if (area <= 22000)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_MEDIUM", "Medium");
-    if (area <= 32500)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_LARGE", "Large");
-    if (area <= 45000)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_HUGE", "Huge");
-    return UI_LocalizedMapLabel("WESTRING_MAPSIZE_EPIC", "Epic");
+    if (!UI_LoadMapSizes())
+        return UI_GetString("UNKNOWNMAP_MAPSIZE");
+    FOR_LOOP(i, num_map_sizes - 1) {
+        if (area <= map_sizes[i].area)
+            return UI_LocalizedMapLabel(map_sizes[i].key, map_sizes[i].key);
+    }
+    return UI_LocalizedMapLabel(map_sizes[num_map_sizes - 1].key, map_sizes[num_map_sizes - 1].key);
 }
 
 void UI_SanitizeMapListField(string_t text) {

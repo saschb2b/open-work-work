@@ -54,6 +54,36 @@ TEST(renderer_view, pan_plane_uses_rendered_target) {
     T_ASSERT(!R_TraceCameraPlane(&view, 512, 307.2f, NULL));
 }
 
+/* Off-center clicks through the WC3 world viewport must unproject back to the
+ * exact world point that projected to those window pixels. */
+TEST(renderer_view, wc3_viewport_ray_unprojects_offcenter_clicks_exactly) {
+    viewDef_t view = { .viewport = { 0, 0.22f, 1, 0.76f }, .target = { 0, 0, 10 } };
+    size2_t const win = R_GetWindowSize();
+    float const aspect = (view.viewport.w * win.width) / (view.viewport.h * win.height);
+    mat4_t proj, camera;
+    vec3_t const angles = { -56.0f, 0.0f, 0.0f };
+    Matrix4_perspective(&proj, 45.0f, aspect, 100.0f, 5000.0f);
+    Matrix4_fromViewAngles(&view.target, &angles, 1650.0f, &camera);
+    Matrix4_multiply(&proj, &camera, &view.viewProjectionMatrix);
+
+    vec3_t const world_points[4] = {
+        { -300.0f, -200.0f, 10.0f },
+        {  350.0f, -150.0f, 10.0f },
+        { -250.0f,  250.0f, 10.0f },
+        {  400.0f,  300.0f, 10.0f },
+    };
+    FOR_LOOP(i, 4) {
+        vec3_t const ndc = Matrix4_multiply_vector3(&view.viewProjectionMatrix, &world_points[i]);
+        float const sx = (view.viewport.x + (ndc.x * 0.5f + 0.5f) * view.viewport.w) * win.width;
+        float const sy = (1.0f - (view.viewport.y + (ndc.y * 0.5f + 0.5f) * view.viewport.h)) * win.height;
+        vec3_t hit;
+        T_ASSERT(R_TraceCameraPlane(&view, sx, sy, &hit));
+        T_FEQ(hit.x, world_points[i].x, 0.05f);
+        T_FEQ(hit.y, world_points[i].y, 0.05f);
+        T_FEQ(hit.z, world_points[i].z, 0.05f);
+    }
+}
+
 /* A dense box filter spreads a cliff over the entire footprint, including between grid vertices. */
 TEST(renderer_view, camera_height_dense_blur) {
     cameraHeightMap_t map = {0};
@@ -73,5 +103,51 @@ TEST(renderer_view, camera_height_dense_blur) {
     T_FEQ(R_SampleCameraHeightMap(&map, 200, 200), 10, 0.0001f);
     R_FreeCameraHeightMap(&map);
     T_NULL(map.samples);
+    ri = saved;
+}
+
+/* A source of heights the test changes: w columns of floats. */
+typedef struct { uint32_t w; float *h; } cameraGrid_t;
+static float camera_grid(void const *data, uint32_t x, uint32_t y) {
+    cameraGrid_t const *g = data;
+    return g->h[x + y * g->w];
+}
+
+/* A map editor's brush changes a few source heights: R_UpdateCameraHeightMap filters only the samples whose kernel
+ * reaches them, and they come out as a whole build makes them, at a corner of the grid too; a sample farther away is
+ * not touched. A map never built, or built for another size, is built whole. */
+TEST(renderer_view, camera_height_update_filters_only_around_the_change) {
+    enum { W = 40, H = 30, R = 4 };
+    static float heights[W * H];
+    cameraGrid_t grid = { W, heights };
+    cameraHeightMap_t map = {0}, whole = {0};
+    refImport_t saved = ri;
+    ri.MemAlloc = camera_alloc; ri.MemFree = free;
+    FOR_LOOP(i, W * H) heights[i] = (float)(i % 7);
+    cameraHeightBuild_t build = { .map = &map, .data = &grid, .width = W, .height_count = H, .radius = R,
+        .samples = 4, .origin = {0, 0}, .cell_size = 128, .get_height = camera_grid };
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 5, 5, 5, 5 }); /* never built: whole */
+    T_ASSERT(map.samples && map.width == W && map.height == H);
+    build.map = &whole;
+    R_BuildCameraHeightMap(&build);
+    T_ASSERT(whole.samples && !memcmp(map.samples, whole.samples, W * H * sizeof(float)));
+
+    heights[20 + 15 * W] += 400, heights[21 + 16 * W] -= 90, heights[0] += 50, heights[W * H - 1] += 70;
+    map.samples[21 + R + 1 + 15 * W] = -1; /* just past the kernel's reach of (20..21, 15..16): must stay */
+    build.map = &map;
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 20, 15, 21, 16 });
+    T_FEQ(map.samples[21 + R + 1 + 15 * W], -1, 0.0f);
+    map.samples[21 + R + 1 + 15 * W] = whole.samples[21 + R + 1 + 15 * W];
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 0, 0, 0, 0 });
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ W - 1, H - 1, W - 1, H - 1 });
+    build.map = &whole;
+    R_BuildCameraHeightMap(&build);
+    T_ASSERT(map.samples[20 + 15 * W] != (float)((20 + 15 * W) % 7));
+    T_ASSERT(!memcmp(map.samples, whole.samples, W * H * sizeof(float)));
+
+    build.map = &map, build.width = W - 1; /* another size: built whole for it */
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 1, 1, 1, 1 });
+    T_EQ(map.width, (uint32_t)W - 1);
+    R_FreeCameraHeightMap(&map), R_FreeCameraHeightMap(&whole);
     ri = saved;
 }

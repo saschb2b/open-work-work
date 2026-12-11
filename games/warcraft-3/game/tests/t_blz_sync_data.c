@@ -1,0 +1,92 @@
+#ifdef BZ_TESTS
+/* Reforged 1.31+ player sync events (BlzTriggerRegisterPlayerSyncEvent,
+ * BlzSendSyncData, BlzGetTriggerSyncPrefix, BlzGetTriggerSyncData):
+ * local-player data is delivered into shared synchronized trigger state with
+ * nesting-safe prefix/data getters. */
+#include "test.h"
+#include "../g_local.h"
+
+bool run_test_jass_reforged(cstring_t src);
+void reset_entities(void);
+void setup_test_world(void);
+
+TEST(wc3_blz_sync_data, local_sync_delivers_shared_state_and_preserves_nested_context) {
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass_reforged(
+        "globals\n"
+        "  integer p0_hits = 0\n"
+        "  integer p1_hits = 0\n"
+        "  integer other_prefix_hits = 0\n"
+        "  integer from_server_hits = 0\n"
+        "  string p0_last = \"\"\n"
+        "  string p1_last = \"\"\n"
+        "  string outer_after_nested = \"\"\n"
+        "  string inner_seen = \"\"\n"
+        "endglobals\n"
+        "function on_p0_sync takes nothing returns nothing\n"
+        "  call BJassAssert(GetTriggerPlayer() == Player(0), \"p0 sync trigger player\")\n"
+        "  call BJassAssert(BlzGetTriggerSyncPrefix() == \"DS\", \"p0 sync prefix\")\n"
+        "  set p0_hits = p0_hits + 1\n"
+        "  set p0_last = BlzGetTriggerSyncData()\n"
+        "  if p0_last == \"outer\" then\n"
+        "    if GetLocalPlayer() == Player(0) then\n"
+        "      call BlzSendSyncData(\"NEST\", \"inner\")\n"
+        "    endif\n"
+        "    set outer_after_nested = BlzGetTriggerSyncPrefix() + \":\" + BlzGetTriggerSyncData()\n"
+        "  endif\n"
+        "endfunction\n"
+        "function on_p1_sync takes nothing returns nothing\n"
+        "  call BJassAssert(GetTriggerPlayer() == Player(1), \"p1 sync trigger player\")\n"
+        "  set p1_hits = p1_hits + 1\n"
+        "  set p1_last = BlzGetTriggerSyncData()\n"
+        "endfunction\n"
+        "function on_nested takes nothing returns nothing\n"
+        "  set inner_seen = BlzGetTriggerSyncPrefix() + \":\" + BlzGetTriggerSyncData()\n"
+        "endfunction\n"
+        "function on_other takes nothing returns nothing\n"
+        "  set other_prefix_hits = other_prefix_hits + 1\n"
+        "endfunction\n"
+        "function on_server_only takes nothing returns nothing\n"
+        "  set from_server_hits = from_server_hits + 1\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local trigger t0 = CreateTrigger()\n"
+        "  local trigger t1 = CreateTrigger()\n"
+        "  local trigger tn = CreateTrigger()\n"
+        "  local trigger to = CreateTrigger()\n"
+        "  local trigger ts = CreateTrigger()\n"
+        "  local string local_tag = \"none\"\n"
+        "  local boolean ok = false\n"
+        "  call BJassAssert(BlzTriggerRegisterPlayerSyncEvent(t0, Player(0), \"DS\", false) != null, \"reg p0\")\n"
+        "  call TriggerAddAction(t0, function on_p0_sync)\n"
+        "  call BlzTriggerRegisterPlayerSyncEvent(t1, Player(1), \"DS\", false)\n"
+        "  call TriggerAddAction(t1, function on_p1_sync)\n"
+        "  call BlzTriggerRegisterPlayerSyncEvent(tn, Player(0), \"NEST\", false)\n"
+        "  call TriggerAddAction(tn, function on_nested)\n"
+        "  call BlzTriggerRegisterPlayerSyncEvent(to, Player(0), \"OTHER\", false)\n"
+        "  call TriggerAddAction(to, function on_other)\n"
+        "  call BlzTriggerRegisterPlayerSyncEvent(ts, Player(0), \"DS\", true)\n"
+        "  call TriggerAddAction(ts, function on_server_only)\n"
+        "  call BJassAssert(not BlzSendSyncData(\"\", \"x\"), \"empty prefix fails\")\n"
+        "  if GetLocalPlayer() == Player(0) then\n"
+        "    set ok = BlzSendSyncData(\"DS\", \"outer\")\n"
+        "  endif\n"
+        "  call BJassAssert(p0_hits == 1, \"p0 sync fired once\")\n"
+        "  call BJassAssert(p1_hits == 0, \"p1 sync did not fire for p0\")\n"
+        "  call BJassAssert(other_prefix_hits == 0, \"other prefix did not fire\")\n"
+        "  call BJassAssert(from_server_hits == 0, \"fromServer=true did not fire on client send\")\n"
+        "  call BJassAssert(inner_seen == \"NEST:inner\", \"nested sync ran\")\n"
+        "  call BJassAssert(outer_after_nested == \"DS:outer\", \"outer sync context restored\")\n"
+        "  if GetLocalPlayer() == Player(0) then\n"
+        "    set local_tag = \"red\"\n"
+        "  elseif GetLocalPlayer() == Player(1) then\n"
+        "    set local_tag = \"blue\"\n"
+        "  endif\n"
+        "  call BlzSendSyncData(\"DS\", local_tag)\n"
+        "  call BJassAssert(p0_hits == 2 and p0_last == \"red\", \"p0 received its own lane value\")\n"
+        "  call BJassAssert(p1_hits == 1 and p1_last == \"blue\", \"p1 received its own lane value\")\n"
+        "  call BJassAssert(BlzGetTriggerSyncPrefix() == \"\" and BlzGetTriggerSyncData() == \"\", \"getters empty outside event\")\n"
+        "endfunction\n"));
+}
+#endif

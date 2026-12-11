@@ -54,6 +54,9 @@ typedef struct drawText_s {
     uiFontJustificationV_t valign;
     texture_t const * *icons;
     rect_t clip;
+    float lineAdvance; /* UI units from one line to the next; 0 = the font's height times lineHeight */
+    vec2_t shadowOffset; /* screen-space offset of the shadow copy (y down) */
+    color32_t shadowColor; /* alpha 0 = no shadow; drawn under each glyph, its alpha scaled by the glyph's */
 } drawText_t;
 
 /* Image drawing parameters */
@@ -265,7 +268,7 @@ typedef struct {
     texture_t const *skin;
     uint16_t interaction; /* Opaque game-owned interaction state, resolved by its renderer. */
     bool hostile; /* Recipient-relative hostility of the hovered entity. */
-    bool owned; /* Hovered entity belongs to the local player. */
+    bool friendly; /* The game authored neither EF_HOSTILE nor EF_NEUTRAL: the viewer's own or shared-control unit. */
     bool game; /* Active world presentation requires a server-selected model. */
     vec2_t origin, scroll; /* UI hotspot; scroll components are -1/0/1, positive Y up. */
     color32_t tint;
@@ -273,10 +276,39 @@ typedef struct {
     bool hover; /* A live, selectable world target is under the pointer. */
 } drawCursor_t;
 
+/* How the window sits on the screen (refExport_t.Init, SetWindowSize). The client says it: the game's display from
+ * vid_native and vid_fullscreen (Options, Video, Display; client/cl_main.c), VID_WINDOWED for the launcher and the
+ * editor, which are desktop programs whatever the game's display is. A hidden window (vid_hidden) is always plain. */
+typedef enum {
+    VID_WINDOWED = 0,        /* a plain window of the size asked */
+    VID_NATIVE = 1 << 0,     /* the desktop's own size; the size asked only when the desktop's cannot be read */
+    VID_FULLSCREEN = 1 << 1, /* fullscreen: borderless at the desktop's size with VID_NATIVE, else that display mode */
+} videoFlag_t;
+
+/* The window's state, as the editor (maximised on start) and the launcher's own window controls set it
+ * (refExport_t.SetWindowState, GetWindowState). */
+typedef enum { WINDOW_NORMAL, WINDOW_MAXIMIZED, WINDOW_MINIMIZED } windowState_t;
+
+/* A window without the system's frame draws its own title bar (the launcher, client/cl_launcher.c): where a press
+ * moves the window and how wide its edges resize it, in window pixels (refExport_t.SetWindowChrome). */
+#define WINDOW_MAX_DRAG 4 // rectangles; a title bar split around its buttons needs three
 typedef struct {
-    void (*Init)(uint32_t width, uint32_t height);
-    /* Load the start-up assets again: the first-run setup starts the renderer before any game data is mounted. */
-    void (*LoadAssets)(void);
+    rect_t drag[WINDOW_MAX_DRAG];
+    uint32_t num_drag;
+    float border;
+} windowChrome_t;
+
+/* A changed file of the registered map that is a grid of records, with the rectangle of records that changed, for
+ * refExport_t's UpdateMapFilePart: the map editor fills it after each brush application, the game's renderer reads
+ * it. data is the caller's and only read during the call. */
+typedef struct {
+    void const *data;    /* the whole file as it is now */
+    uint32_t size;       /* its bytes */
+    uint32_t x, y, w, h; /* the records that differ from the file the renderer has: w by h from column x, row y */
+} mapFilePart_t;
+
+typedef struct {
+    void (*Init)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     void (*Shutdown)(void);
     void (*RegisterMap)(cstring_t mapFileName);
     void (*SetAssetScope)(cstring_t scope);
@@ -291,7 +323,16 @@ typedef struct {
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */
     void (*SetUIScene)(rect_t const *scene);
     uint32_t (*GetDrawCalls)(void);
-    void (*SetWindowSize)(uint32_t width, uint32_t height);
+    void (*SetWindowSize)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
+    /* Minimise, maximise (out of fullscreen first) or restore the window; a hidden window (vid_hidden) keeps its
+     * size and state, so scripted shots stay the size they ask for. */
+    void (*SetWindowState)(windowState_t state);
+    windowState_t (*GetWindowState)(void);
+    /* Without the system's frame, with the title bar's drag areas and resize edges; NULL: the system's frame again. */
+    void (*SetWindowChrome)(windowChrome_t const *chrome);
+    /* Confine the pointer to the window's client area (true) or let it leave (false); SDL applies it only while the
+     * window has input focus. The client asks every frame (client/cl_cursor.c). */
+    void (*SetMouseGrab)(bool grab);
     void (*WindowChanged)(void);
     size2_t (*GetTextureSize)(texture_t const *texture);
     void (*ReleaseTexture)(texture_t *texture);
@@ -311,7 +352,7 @@ typedef struct {
     void (*DrawImage)(texture_t const *texture, rect_t const *screen, rect_t const *uv, color32_t color);
     void (*DrawImageEx)(drawImage_t const *drawImage);
     void (*DrawBackdrop)(drawBackdrop_t const *drawBackdrop);
-    void (*DrawMinimap)(rect_t const *screen, cstring_t map);
+    void (*DrawMinimap)(rect_t const *screen, cstring_t map, texture_t const *terrain);
     void (*DrawLoadingIndicator)(rect_t const *rect, uint32_t time, color32_t color);
     void (*DrawSprite)(drawSprite_t const *sprite);
     bool (*DrawCursor)(drawCursor_t const *cursor);
@@ -345,6 +386,10 @@ typedef struct {
      * what it built from that file, such as the terrain from war3map.w3e; false, logged, when the change needs the
      * map registered again. Last, so the members before it keep their offsets. */
     bool (*UpdateMapFile)(cstring_t name, void const *data, uint32_t size);
+    /* The same, for a file that is a grid of records, when only the records of part's rectangle differ from the file
+     * the renderer has: it reads those and redraws what stands on them, so a brush stroke on a large map costs what
+     * it touched. A rectangle off the grid is refused, logged. */
+    bool (*UpdateMapFilePart)(cstring_t name, mapFilePart_t const *part);
 } refExport_t;
 
 

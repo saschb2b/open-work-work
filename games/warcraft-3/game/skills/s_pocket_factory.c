@@ -38,7 +38,7 @@ void pocket_factory_think(edict_t *thinker) {
 BZ_SIMPLE_SPELL_PROC(AbilityPocketFactory) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     uint32_t code = S_TinkerVariant(caster, spell->code);
-    uint32_t const data_level = code == spell->code ? level : 1;
+    uint32_t const data_level = level;
     uint32_t interval = (uint32_t)(S_SpellData(code, data_level, 1) * 1000.0f);
     uint32_t clockwerk = S_SpellDataId(code, data_level, 2);
     float duration = S_SpellDuration(code, data_level, false);

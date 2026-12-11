@@ -42,6 +42,14 @@ static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE web_gl_context;
 
 static bool renderer_shutdown = false;
 static bool drawable_dirty;
+static windowChrome_t r_chrome;  /* the launcher's title bar while the window has no system frame */
+static bool r_framed = true;     /* the window has the system's frame (R_SetWindowChrome) */
+/* SDL's resize edges by row (top, middle, bottom) and column (left, middle, right) of a press near the border. */
+static SDL_HitTestResult const r_window_edges[3][3] = {
+    { SDL_HITTEST_RESIZE_TOPLEFT, SDL_HITTEST_RESIZE_TOP, SDL_HITTEST_RESIZE_TOPRIGHT },
+    { SDL_HITTEST_RESIZE_LEFT, SDL_HITTEST_NORMAL, SDL_HITTEST_RESIZE_RIGHT },
+    { SDL_HITTEST_RESIZE_BOTTOMLEFT, SDL_HITTEST_RESIZE_BOTTOM, SDL_HITTEST_RESIZE_BOTTOMRIGHT },
+};
 
 #ifdef __EMSCRIPTEN__
 /* The fullscreen button changes CSS on the DOM thread, not SDL's logical
@@ -107,6 +115,8 @@ static GLuint r_default_framebuffer;
 void R_BindDefaultFramebuffer(void) { R_Call(glBindFramebuffer, GL_FRAMEBUFFER, r_default_framebuffer); }
 
 #include "r_render_scale.h"
+#include "r_post.h"
+/* The offscreen 3D view: a colour texture (R_PostComposite samples it) and a depth buffer at the render scale. */
 static struct {
     GLuint framebuffer, color, depth, drawable;
     size2_t size, native;
@@ -114,7 +124,7 @@ static struct {
 
 void R_ShutdownRenderScale(void) {
     if (r_scale.framebuffer) glDeleteFramebuffers(1, &r_scale.framebuffer);
-    if (r_scale.color) glDeleteRenderbuffers(1, &r_scale.color);
+    if (r_scale.color) R_DeleteGLTextures(1, &r_scale.color);
     if (r_scale.depth) glDeleteRenderbuffers(1, &r_scale.depth);
     memset(&r_scale, 0, sizeof(r_scale));
 }
@@ -122,8 +132,9 @@ void R_ShutdownRenderScale(void) {
 bool R_BeginScaledView(viewDef_t const *view) {
     int percent = atoi(ri.CvarString("r_render_scale", "100"));
     size2_t size = R_RenderScaleSize(tr.drawableSize, percent);
-    /* Small UI portraits stay sharp. Multisampled drawables require a separate resolve. */
-    if (tr.msaa_samples || size.width == tr.drawableSize.width) {
+    /* Small UI portraits stay sharp. Multisampled drawables require a separate resolve. A full-size view still goes
+     * offscreen when a post effect (FXAA, sharpening) needs it as a texture. */
+    if (tr.msaa_samples || (size.width == tr.drawableSize.width && !R_PostWanted())) {
         R_ShutdownRenderScale();
         return false;
     }
@@ -132,10 +143,14 @@ bool R_BeginScaledView(viewDef_t const *view) {
         R_ShutdownRenderScale();
         glGenFramebuffers(1, &r_scale.framebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, r_scale.framebuffer);
-        glGenRenderbuffers(1, &r_scale.color);
-        glBindRenderbuffer(GL_RENDERBUFFER, r_scale.color);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, size.width, size.height);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, r_scale.color);
+        glGenTextures(1, &r_scale.color);
+        R_BindGLTexture(GL_TEXTURE_2D, r_scale.color);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.width, size.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, r_scale.color, 0);
         glGenRenderbuffers(1, &r_scale.depth);
         glBindRenderbuffer(GL_RENDERBUFFER, r_scale.depth);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size.width, size.height);
@@ -172,13 +187,16 @@ void R_EndScaledView(viewDef_t const *view) {
     float left = MAX(view->viewport.x, clip.x), bottom = MAX(view->viewport.y, clip.y);
     float right = MIN(view->viewport.x + view->viewport.w, clip.x + clip.w);
     float top = MIN(view->viewport.y + view->viewport.h, clip.y + clip.h);
+    rect_t const view_clip = { left, bottom, MAX(0, right - left), MAX(0, top - bottom) };
     tr.drawableSize = r_scale.native;
     r_default_framebuffer = r_scale.drawable;
-    R_SetupScissor(&(rect_t){left, bottom, MAX(0, right - left), MAX(0, top - bottom)});
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, r_scale.framebuffer);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, r_default_framebuffer);
-    glBlitFramebuffer(0, 0, r_scale.size.width, r_scale.size.height,
-                      0, 0, tr.drawableSize.width, tr.drawableSize.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    if (!R_PostComposite(&(postComposite_t){ r_scale.color, r_scale.size, r_default_framebuffer, r_scale.native, view_clip })) {
+        R_SetupScissor(&view_clip);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, r_scale.framebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, r_default_framebuffer);
+        glBlitFramebuffer(0, 0, r_scale.size.width, r_scale.size.height,
+                          0, 0, tr.drawableSize.width, tr.drawableSize.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
     R_BindDefaultFramebuffer();
     R_RevertSettings();
 }
@@ -421,7 +439,7 @@ static texture_t *R_LoadTexturePath(cstring_t textureFilename, bool *found) {
         default:
             if (R_IsTexturePCX(buffer, fileSize) || R_PathHasExtension(load_path, ".pcx")) {
                 texture = R_LoadTexturePCX(buffer, fileSize);
-            } else if (R_PathHasExtension(load_path, ".tga")) {
+            } else if (R_PathHasExtension(load_path, ".tga") || R_PathHasExtension(load_path, ".png")) {
                 texture = R_LoadTextureSTB(buffer, fileSize);
             }
             if (!texture) {
@@ -589,20 +607,40 @@ static bool R_VideoHidden(void) {
     return R_CvarEnabled("vid_hidden", "0");
 }
 
+/* Desktop non-Windows builds get the window and taskbar icon from the shipped PNG (Windows embeds the ICO resource). */
+static void R_ApplyWindowIcon(SDL_Window *win) {
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__IPHONEOS__)
+    void *data = NULL;
+    if (!win) return;
+    int const size = ri.FS_ReadFile("open-work-work-icon.png", &data);
+    if (!data || size <= 0) return;
+    int w = 0, h = 0;
+    uint8_t *rgba = stbi_load_from_memory((stbi_uc const *)data, size, &w, &h, NULL, STBI_rgb_alpha);
+    ri.FS_FreeFile(data);
+    if (!rgba) return;
+    if (w > 0 && h > 0) {
+        SDL_Surface *surf = SDL_CreateRGBSurfaceWithFormatFrom(rgba, w, h, 32, w * 4, SDL_PIXELFORMAT_RGBA32);
+        if (surf) SDL_SetWindowIcon(win, surf), SDL_FreeSurface(surf);
+    }
+    stbi_image_free(rgba);
+#else
+    (void)win;
+#endif
+}
+
 /* The game window, made once and again when an MSAA context is refused. Its title names the game in the taskbar,
  * Alt+Tab and window lists; it used to be empty. */
 static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height) {
     Uint32 const vis = R_VideoHidden() ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
-    return SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+    SDL_Window *win = SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+    R_ApplyWindowIcon(win);
+    return win;
 }
 
-static bool R_VideoNative(void) {
-    return R_CvarEnabled("vid_native", "0") && !R_VideoHidden();
-}
-
-static bool R_VideoFullscreen(void) {
-    return R_CvarEnabled("vid_fullscreen", "0") && !R_VideoHidden();
-}
+/* The window's display as the client asks it (videoFlag_t); a hidden window is always a plain one of the size asked,
+ * so scripted shots stay the size they ask for. */
+static bool R_VideoNative(uint32_t flags) { return (flags & VID_NATIVE) && !R_VideoHidden(); }
+static bool R_VideoFullscreen(uint32_t flags) { return (flags & VID_FULLSCREEN) && !R_VideoHidden(); }
 
 static bool R_GetDesktopMode(SDL_DisplayMode *mode) {
     if (!mode) {
@@ -616,10 +654,10 @@ static bool R_GetDesktopMode(SDL_DisplayMode *mode) {
     return true;
 }
 
-static void R_ResolveInitialWindowSize(uint32_t *width, uint32_t *height) {
+static void R_ResolveInitialWindowSize(uint32_t *width, uint32_t *height, uint32_t flags) {
     SDL_DisplayMode desktop;
 
-    if (!width || !height || !R_VideoNative()) {
+    if (!width || !height || !R_VideoNative(flags)) {
         return;
     }
     if (!R_GetDesktopMode(&desktop)) {
@@ -728,9 +766,9 @@ static bool R_RefreshDrawableSize(cstring_t reason) {
     return true;
 }
 
-static void R_ApplyVideoMode(uint32_t width, uint32_t height) {
-    bool native = R_VideoNative();
-    bool fullscreen = R_VideoFullscreen();
+static void R_ApplyVideoMode(uint32_t width, uint32_t height, uint32_t flags) {
+    bool native = R_VideoNative(flags);
+    bool fullscreen = R_VideoFullscreen(flags);
     Uint32 fullscreen_flag = 0;
     int actual_width = 0;
     int actual_height = 0;
@@ -774,6 +812,10 @@ static void R_ApplyVideoMode(uint32_t width, uint32_t height) {
         }
     }
 
+    /* A window without the system's frame keeps it off: leaving fullscreen brought the frame back (X11), and
+     * SDL_SetWindowBordered has no effect while fullscreen, so a launcher that started fullscreen showed two title
+     * bars once windowed. */
+    if (!r_framed) SDL_SetWindowBordered(window, SDL_FALSE);
     SDL_GetWindowSize(window, &actual_width, &actual_height);
     fprintf(stderr,
             "Video mode applied: %s%s %dx%d\n",
@@ -800,7 +842,7 @@ static void R_UpdateSwapInterval(void) {
 #endif
 }
 
-void R_InitRenderer(uint32_t width, uint32_t height) {
+void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     renderer_shutdown = false;
     R_ResetShaderBinding(true);
     r_swapinterval = -999;
@@ -823,6 +865,12 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
             2L /* NSApplicationActivationPolicyProhibited */);
     }
 #endif
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    /* Match open-work-work.desktop (or the Flatpak app ID when sandboxed) so GNOME/KDE docks show the app icon. */
+    cstring_t const flatpak_id = SDL_getenv("FLATPAK_ID");
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
+#endif
+    SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
     SDL_Init(SDL_INIT_VIDEO);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
@@ -857,7 +905,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     fprintf(stderr, "SDL video driver is \"%s\".\n", SDL_GetCurrentVideoDriver());
     /* The full SDL mode list is diagnostic output, previously printed on every startup. */
     if (atoi(ri.CvarString("vid_modes", "0"))) R_PrintDisplayModes();
-    R_ResolveInitialWindowSize(&width, &height);
+    R_ResolveInitialWindowSize(&width, &height, flags);
     fprintf(stderr, "Video initialized.\n\n");
     
     fprintf(stderr, "Refresher initialization.\n");
@@ -915,7 +963,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     }
 #endif /* __EMSCRIPTEN__ */
 
-    R_ApplyVideoMode(width, height);
+    R_ApplyVideoMode(width, height, flags);
     R_RefreshDrawableSize("initial");
     fprintf(stderr, "Refresh: OpenWarcraft3 OpenGL Refresher\n");
     fprintf(stderr, "Client: OpenWarcraft3\n\n");
@@ -1010,6 +1058,7 @@ void R_ShutdownRenderer(void) {
     R_ProfileShutdown();
     R_ClearEntityCameraParticleScenes();
     R_ShutdownRenderScale();
+    R_ShutdownPost();
     R_ShutdownModels();
     R_Shutdown();
     R_ShutdownModelShader();
@@ -1201,11 +1250,15 @@ static void R_FinishFrameStats(void) {
 }
 
 void R_BeginFrame(void) {
+    static float const particle_cut[] = { 0.75f, 0.5f, 0.0f }; /* r_particles low, medium, high */
+    int const particles = ri.CvarString ? atoi(ri.CvarString("r_particles", "2")) : 2;
 #ifdef __EMSCRIPTEN__
     R_WebSyncCanvasSize();
 #endif
+    tr.particle_cut = particle_cut[MAX(0, MIN(2, particles))];
     R_SetTextureBindingCacheEnabled(R_CvarEnabled("r_texture_bind_cache", "1"));
     R_InvalidateTextureBindingCache();
+    R_UpdateAnisotropy();
     R_ResetShaderBinding(R_CvarEnabled("r_program_cache", "1"));
     R_ProfileBeginFrame();
     if (drawable_dirty) {
@@ -1224,6 +1277,8 @@ void R_BeginFrame(void) {
 }
 
 void R_EndFrame(void) {
+    R_PostGamma(r_default_framebuffer, tr.drawableSize);
+    R_BindDefaultFramebuffer();
     R_FinishFrameStats();
     R_UpdateSwapInterval();
     R_ProfileStage(RP_SWAP);
@@ -1253,11 +1308,11 @@ size2_t R_GetWindowSize(void) {
  * the next frame boundary, after the client has finished pumping events. */
 static void R_WindowChanged(void) { drawable_dirty = true; }
 
-void R_SetWindowSize(uint32_t width, uint32_t height) {
+void R_SetWindowSize(uint32_t width, uint32_t height, uint32_t flags) {
     if (!window || width == 0 || height == 0) {
         return;
     }
-    R_ApplyVideoMode(width, height);
+    R_ApplyVideoMode(width, height, flags);
     R_RefreshDrawableSize("vid_apply");
     R_Call(glViewport, 0, 0, tr.drawableSize.width, tr.drawableSize.height);
     R_Call(glScissor, 0, 0, tr.drawableSize.width, tr.drawableSize.height);
@@ -1265,6 +1320,68 @@ void R_SetWindowSize(uint32_t width, uint32_t height) {
             "Drawable size after vid_apply: %ux%u\n",
             (unsigned)tr.drawableSize.width,
             (unsigned)tr.drawableSize.height);
+}
+
+/* refExport_t.SetWindowState: the editor works in a maximised desktop window, whatever size the launcher's video mode
+ * gave the window it inherits, and the launcher's own controls minimise, maximise and restore it. */
+static void R_SetWindowState(windowState_t state) {
+    if (!window || R_VideoHidden()) return;
+    if (state == WINDOW_MAXIMIZED && SDL_SetWindowFullscreen(window, 0))
+        fprintf(stderr, "Video: could not leave fullscreen mode: %s\n", SDL_GetError());
+    if (state == WINDOW_MAXIMIZED) SDL_MaximizeWindow(window);
+    else if (state == WINDOW_MINIMIZED) SDL_MinimizeWindow(window);
+    else SDL_RestoreWindow(window);
+    drawable_dirty = true;
+}
+
+static windowState_t R_GetWindowState(void) {
+    Uint32 const flags = window ? SDL_GetWindowFlags(window) : 0;
+    return flags & SDL_WINDOW_MINIMIZED ? WINDOW_MINIMIZED : flags & SDL_WINDOW_MAXIMIZED ? WINDOW_MAXIMIZED
+                                                                                          : WINDOW_NORMAL;
+}
+
+/* SDL's hit test for a window without the system's frame: its edges resize it (not while maximised or fullscreen),
+ * the title bar's drag areas move it, the rest is the page's. */
+static SDL_HitTestResult R_WindowHit(SDL_Window *win, SDL_Point const *p, void *data) {
+    int w, h, b = (int)r_chrome.border;
+    SDL_GetWindowSize(win, &w, &h);
+    if (b > 0 && !(SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN))) {
+        int const row = p->y < b ? 0 : p->y >= h - b ? 2 : 1, col = p->x < b ? 0 : p->x >= w - b ? 2 : 1;
+        SDL_HitTestResult const edge = r_window_edges[row][col];
+        if (edge != SDL_HITTEST_NORMAL) return edge;
+    }
+    for (uint32_t i = 0; i < r_chrome.num_drag; i++) {
+        rect_t const *r = &r_chrome.drag[i];
+        if (p->x >= r->x && p->y >= r->y && p->x < r->x + r->w && p->y < r->y + r->h) return SDL_HITTEST_DRAGGABLE;
+    }
+    (void)data;
+    return SDL_HITTEST_NORMAL;
+}
+
+/* refExport_t.SetWindowChrome: the frame goes and SDL asks R_WindowHit where a press lands; NULL brings the frame
+ * back. The frame, minimum size and hit test change only when the window goes from one to the other. */
+static void R_SetWindowChrome(windowChrome_t const *chrome) {
+    if (!window) return;
+    r_chrome = chrome ? *chrome : (windowChrome_t){ 0 };
+    r_chrome.num_drag = MIN(r_chrome.num_drag, WINDOW_MAX_DRAG);
+    if (!chrome == r_framed) return;
+    r_framed = !chrome;
+    SDL_SetWindowBordered(window, r_framed ? SDL_TRUE : SDL_FALSE);
+    if (r_framed) SDL_SetWindowMinimumSize(window, 320, 200);
+    else {
+        uint32_t const s = MAX(1u, r_chrome.border / 6u);
+        SDL_Rect area = { 0, 0, (int)(800 * s), (int)(450 * s) };
+        SDL_GetDisplayUsableBounds(0, &area);
+        SDL_SetWindowMinimumSize(window, MIN((int)(800 * s), area.w), MIN((int)(450 * s), area.h));
+    }
+    if (SDL_SetWindowHitTest(window, r_framed ? NULL : R_WindowHit, NULL))
+        fprintf(stderr, "Video: no hit test for the window's own title bar: %s\n", SDL_GetError());
+}
+
+/* refExport_t.SetMouseGrab: SDL clips the pointer to the client area while the window has input focus, in every
+ * display mode, and returns at once when the state is unchanged, so the client's per-frame call costs nothing. */
+static void R_SetMouseGrab(bool grab) {
+    if (window) SDL_SetWindowGrab(window, grab ? SDL_TRUE : SDL_FALSE);
 }
 
 static uint32_t R_GetTextureGLName(texture_t const *texture) { return texture->texid; }
@@ -1330,9 +1447,12 @@ refExport_t R_GetAPI(refImport_t imp) {
         .GetWindowSize = R_GetWindowSize,
         .GetUISceneRect = R_UISceneRect,
         .SetUIScene = R_SetUIScene,
-        .LoadAssets = R_LoadAssets,
         .GetDrawCalls = R_GetFrameDrawCalls,
         .SetWindowSize = R_SetWindowSize,
+        .SetWindowState = R_SetWindowState,
+        .GetWindowState = R_GetWindowState,
+        .SetWindowChrome = R_SetWindowChrome,
+        .SetMouseGrab = R_SetMouseGrab,
         .WindowChanged = R_WindowChanged,
         .GetTextureSize = R_GetTextureSize,
         .DrawSprite = R_DrawSprite,
@@ -1360,5 +1480,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .EntitiesInRect = R_EntitiesInRect,
         .GetTextureGLName = R_GetTextureGLName,
         .UpdateMapFile = R_UpdateMapFile,
+        .UpdateMapFilePart = R_UpdateMapFilePart,
     };
 }

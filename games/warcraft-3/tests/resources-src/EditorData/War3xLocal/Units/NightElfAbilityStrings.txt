@@ -1,0 +1,6 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (The Frozen Throne).
+// The Frozen Throne's own buff (docs/editor/abilities.md).
+[AXtf]
+Name=Mondlicht-X
+[BXtf]
+Bufftip=Mondschein-X
