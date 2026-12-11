@@ -35,6 +35,13 @@ typedef struct {
     float radius;
 } moveSlot_t;
 
+/* Group formation frame: centered on the clicked point, oriented along travel. */
+typedef struct {
+    vec2_t loc, fwd, right;
+    float spacing;
+    uint32_t count, cols, rows;
+} moveFormation_t;
+
 #define MOVE_SLIDE_STEP BZ_ROUTE_SLIDE_STEP
 #define MOVE_SLIDE_RINGS BZ_ROUTE_SLIDE_RINGS
 #define MOVE_SLIDE_RINGS_YIELD 2                               /* +/- 30 deg: faster unit holds its line */
@@ -2018,18 +2025,77 @@ static bool move_find_reserved_slot(vec2_t const *location,
     return false;
 }
 
-static vec2_t move_preferred_slot(edict_t *ent,
-                                   vec2_t const *group_center,
-                                   vec2_t const *location,
-                                   float spacing,
-                                   uint32_t unit_count) {
-    vec2_t offset = Vector2_sub(&ent->s.origin2, group_center);
-    float max_offset = spacing * (sqrtf(MAX(1, unit_count)) + 1);
-    float len = Vector2_len(&offset);
-    if (len > max_offset && len > 0.001f) {
-        offset = Vector2_scale(&offset, max_offset / len);
+static int32_t move_unit_formation_rank(edict_t const *ent) {
+    return ent && ent->data.UnitData ? ent->data.UnitData->formationRank : 0;
+}
+
+static float move_unit_lateral(edict_t const *ent, vec2_t const *center, vec2_t const *right) {
+    vec2_t rel = Vector2_sub(&ent->s.origin2, center);
+    return Vector2_dot(&rel, right);
+}
+
+/* Order frontline ranks ahead of backline ranks, then sort each row left to
+ * right along the formation axis so parallel movers do not cross paths. */
+static void move_sort_formation(edict_t **units, moveFormation_t const *form, vec2_t const *center) {
+    for (uint32_t i = 1; i < form->count; i++) {
+        edict_t *key = units[i];
+        int32_t rank = move_unit_formation_rank(key);
+        uint32_t j = i;
+        while (j > 0) {
+            int32_t prev = move_unit_formation_rank(units[j - 1]);
+            if (prev < rank || (prev == rank && units[j - 1]->s.number < key->s.number)) break;
+            units[j] = units[j - 1];
+            j--;
+        }
+        units[j] = key;
     }
-    return Vector2_add(location, &offset);
+    for (uint32_t start = 0; start < form->count; start += form->cols) {
+        uint32_t end = MIN(form->count, start + form->cols);
+        for (uint32_t i = start + 1; i < end; i++) {
+            edict_t *key = units[i];
+            float lat = move_unit_lateral(key, center, &form->right);
+            uint32_t j = i;
+            while (j > start) {
+                float prev = move_unit_lateral(units[j - 1], center, &form->right);
+                if (prev < lat || (prev == lat && units[j - 1]->s.number < key->s.number)) break;
+                units[j] = units[j - 1];
+                j--;
+            }
+            units[j] = key;
+        }
+    }
+}
+
+static moveFormation_t move_setup_formation(edict_t *const *units, uint32_t count, vec2_t const *loc) {
+    moveFormation_t form = { .loc = *loc, .count = count };
+    form.spacing = move_slot_spacing(units, count);
+    form.cols = count > 1 ? (uint32_t)ceilf(sqrtf((float)count)) : 1;
+    form.rows = (count + form.cols - 1) / form.cols;
+    return form;
+}
+
+static void move_orient_formation(moveFormation_t *form, edict_t *const *units, vec2_t const *center) {
+    vec2_t delta = Vector2_sub(&form->loc, center);
+    if (Vector2_len(&delta) > 0.001f) {
+        Vector2_normalize(&delta);
+        form->fwd = delta;
+    } else if (form->count > 0) {
+        form->fwd = MAKE(vec2_t, cosf(units[0]->s.angle), sinf(units[0]->s.angle));
+    } else {
+        form->fwd = MAKE(vec2_t, 1.0f, 0.0f);
+    }
+    form->right = MAKE(vec2_t, form->fwd.y, -form->fwd.x);
+}
+
+static vec2_t move_formation_slot(moveFormation_t const *form, uint32_t index) {
+    if (form->count <= 1) return form->loc;
+    uint32_t row = index / form->cols;
+    uint32_t col = index % form->cols;
+    uint32_t row_cols = MIN(form->cols, form->count - row * form->cols);
+    float depth = ((float)(form->rows - 1) * 0.5f - (float)row) * form->spacing;
+    float side = ((float)col - (float)(row_cols - 1) * 0.5f) * form->spacing;
+    return MAKE(vec2_t, form->loc.x + form->fwd.x * depth + form->right.x * side,
+                        form->loc.y + form->fwd.y * depth + form->right.y * side);
 }
 
 static uint32_t move_collect_selected(gameClient_t *client,
@@ -2763,15 +2829,17 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     vec2_t center;
-    vec2_t confirmation = *location;
-    bool have_confirmation = false;
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
-    float spacing = move_slot_spacing(units, num_units);
     edict_t *route_waypoint;
 
     if (num_units == 0) {
         return false;
+    }
+    moveFormation_t form = move_setup_formation(units, num_units, location);
+    if (num_units > 1) {
+        move_orient_formation(&form, units, &center);
+        move_sort_formation(units, &form, &center);
     }
     /* A multi-unit move travels at the slowest member's speed so the group
      * stays together (WC3).  A lone unit keeps its own speed (cap 0). */
@@ -2787,14 +2855,14 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
 
     FOR_LOOP(i, num_units) {
         edict_t *ent = units[i];
-        vec2_t preferred = move_preferred_slot(ent, &center, location, spacing, num_units);
+        vec2_t preferred = move_formation_slot(&form, i);
         vec2_t target;
 
         if (!move_find_reserved_slot(location,
                                      &preferred,
                                      ent->collision,
                                      M_UnitStaticPathingFlags(ent),
-                                     spacing,
+                                     form.spacing,
                                      num_units,
                                      reserved,
                                      i,
@@ -2803,10 +2871,6 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         }
         reserved[i] = (moveSlot_t){ target, ent->collision };
-        if (!have_confirmation) {
-            confirmation = target;
-            have_confirmation = true;
-        }
         if (clent->client->menu.order_queued) {
             /* Queued units may reach this leg at different times, so retain the
              * resolved per-unit slot and speed in the unit's own FIFO. */
@@ -2830,7 +2894,7 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             issued = true;
         }
     }
-    if (issued) G_SendPointConfirmation(clent, &confirmation, false);
+    if (issued) G_SendPointConfirmation(clent, location, false);
     return issued;
 }
 

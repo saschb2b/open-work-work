@@ -119,6 +119,7 @@ typedef struct {
     uint32_t count, sends;
     pfWriteType_t type[SMART_CAPTURE_WRITES];
     int32_t value[SMART_CAPTURE_WRITES];
+    vec3_t pos;
     edict_t *recipient;
     smartIndicatorSend_t sent[SMART_CAPTURE_SENDS];
 } smartIndicatorCapture_t;
@@ -129,7 +130,8 @@ static void movement_capture_indicator_write(pfWriteType_t type, void const *val
     uint32_t slot = smart_indicator_capture.count++;
     if (slot >= SMART_CAPTURE_WRITES) return;
     smart_indicator_capture.type[slot] = type;
-    if (value && type <= PF_LONG) smart_indicator_capture.value[slot] = *(int32_t const *)value;
+    if (type == PF_POSITION && value) smart_indicator_capture.pos = *(vec3_t const *)value;
+    else if (value && type <= PF_LONG) smart_indicator_capture.value[slot] = *(int32_t const *)value;
 }
 
 static void movement_capture_indicator_unicast(edict_t *ent) {
@@ -4878,6 +4880,135 @@ TEST(wc3_movement, group_twelve_members_keep_collision_sized_slots) {
             T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2,
                                       &members[j]->goalentity->s.origin2) >= minimum);
         }
+    }
+}
+
+/* Retail Warcraft III spawns the green right-click move confirmation marker at
+ * the clicked world point, never shifted to the first selected unit's slot. */
+TEST(wc3_movement, group_move_confirmation_uses_clicked_location) {
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    reset_entities();
+    setup_test_world();
+    edict_t *clent = alloc_test_unit(0, 0, 0);
+    clent->client = &game.clients[0];
+    vec2_t const starts[4] = { { -200, 140 }, { 0, 0 }, { 160, -80 }, { 240, 40 } };
+    FOR_LOOP(i, 4) {
+        edict_t *u = alloc_test_unit(MAKEFOURCC('h','f','o','o'), starts[i].x, starts[i].y);
+        u->collision = 16.0f;
+        u->selected = 1 << clent->client->ps.number;
+        u->stand = unit_stand;
+        unit_stand(u);
+    }
+    memset(&smart_indicator_capture, 0, sizeof(smart_indicator_capture));
+    gi.Write = movement_capture_indicator_write;
+    gi.unicast = movement_capture_indicator_unicast;
+
+    vec2_t const click = { 600.0f, 400.0f };
+    clent->client->menu.order_queued = false;
+    T_ASSERT(move_selectlocation(clent, &click));
+    T_EQ(smart_indicator_capture.count, 3u);
+    T_EQ(smart_indicator_capture.value[0], svc_temp_entity);
+    T_EQ(smart_indicator_capture.value[1], TE_MOVE_CONFIRMATION);
+    T_EQ(smart_indicator_capture.type[2], PF_POSITION);
+    T_FEQ(smart_indicator_capture.pos.x, click.x, 0.01f);
+    T_FEQ(smart_indicator_capture.pos.y, click.y, 0.01f);
+    T_ASSERT(smart_indicator_capture.recipient == clent);
+
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+}
+
+/* An outlier member must not drag the rest of the army's destination off the
+ * clicked point; group formation slots stay centered around the click. */
+TEST(wc3_movement, group_move_formation_centers_on_click_even_with_outlier) {
+    reset_entities();
+    setup_test_world();
+    edict_t *clent = alloc_test_unit(0, 0, 0);
+    clent->client = &game.clients[0];
+    vec2_t const starts[5] = { { -24, 0 }, { 24, 0 }, { -24, 48 }, { 24, 48 }, { 1000, 0 } };
+    edict_t *members[5];
+    FOR_LOOP(i, 5) {
+        members[i] = alloc_test_unit(MAKEFOURCC('h','f','o','o'), starts[i].x, starts[i].y);
+        members[i]->collision = 16.0f;
+        members[i]->selected = 1 << clent->client->ps.number;
+        members[i]->stand = unit_stand;
+        unit_stand(members[i]);
+    }
+    vec2_t const click = { 0.0f, 500.0f };
+    clent->client->menu.order_queued = false;
+    T_ASSERT(move_selectlocation(clent, &click));
+
+    vec2_t avg = { 0, 0 };
+    FOR_LOOP(i, 5) {
+        T_NOT_NULL(members[i]->goalentity);
+        avg.x += members[i]->goalentity->s.origin2.x;
+        avg.y += members[i]->goalentity->s.origin2.y;
+        FOR_LOOP(j, i) {
+            float const minimum = members[i]->collision + members[j]->collision;
+            T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2,
+                                      &members[j]->goalentity->s.origin2) >= minimum);
+        }
+    }
+    avg.x /= 5.0f;
+    avg.y /= 5.0f;
+    T_ASSERT(Vector2_distance(&avg, &click) <= 24.0f);
+    /* Every member of the main cluster converges around the clicked point rather
+     * than being shifted ~140 units west by the far straggler. */
+    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= 80.0f);
+}
+
+/* Retail Warcraft III orients a multi-unit formation along the travel vector
+ * with lower formationRank units in front and higher ranks behind, centered on
+ * the clicked destination. */
+TEST(wc3_movement, group_move_formation_orients_ranks_along_travel_direction) {
+    reset_entities();
+    setup_test_world();
+    edict_t *clent = alloc_test_unit(0, 0, 0);
+    clent->client = &game.clients[0];
+    edict_t *members[4];
+    UnitData_t data[4];
+    FOR_LOOP(i, 4) {
+        members[i] = alloc_test_unit(MAKEFOURCC('h','f','o','o'), i * 48.0f, 0.0f);
+        data[i] = *members[i]->data.UnitData;
+        /* Put ranged units first in edict order to prove rank sorting, not edict order. */
+        data[i].formationRank = i < 2 ? 2 : 0;
+        members[i]->data.UnitData = &data[i];
+        members[i]->collision = 16.0f;
+        members[i]->selected = 1 << clent->client->ps.number;
+        members[i]->stand = unit_stand;
+        unit_stand(members[i]);
+    }
+
+    vec2_t const clicks[4] = {
+        { 72.0f, 500.0f },   /* north */
+        { 600.0f, 0.0f },    /* east */
+        { 72.0f, -500.0f },  /* south */
+        { -400.0f, -400.0f } /* southwest */
+    };
+    vec2_t const start_center = { 72.0f, 0.0f };
+    FOR_LOOP(d, 4) {
+        vec2_t const click = clicks[d];
+        vec2_t forward = Vector2_sub(&click, &start_center);
+        Vector2_normalize(&forward);
+        clent->client->menu.order_queued = false;
+        T_ASSERT(move_selectlocation(clent, &click));
+        vec2_t avg = { 0, 0 };
+        float ranged_max = -1e9f, melee_min = 1e9f;
+        FOR_LOOP(i, 4) {
+            vec2_t const slot = members[i]->goalentity->s.origin2;
+            vec2_t const rel = Vector2_sub(&slot, &click);
+            float const proj = Vector2_dot(&rel, &forward);
+            avg.x += slot.x;
+            avg.y += slot.y;
+            if (i < 2) ranged_max = MAX(ranged_max, proj);
+            else melee_min = MIN(melee_min, proj);
+        }
+        avg.x /= 4.0f;
+        avg.y /= 4.0f;
+        T_FEQ(avg.x, click.x, 1.0f);
+        T_FEQ(avg.y, click.y, 1.0f);
+        T_ASSERT(melee_min > ranged_max + 8.0f);
     }
 }
 
