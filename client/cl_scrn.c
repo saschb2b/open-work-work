@@ -2920,12 +2920,12 @@ TEST(client_layout, loading_rows_read_each_players_progress) {
     PATHSTR saved;
     float value = -1.0f;
     strlcpy(saved, cl.configstrings[CS_LOADING_PROGRESS], sizeof(saved));
-    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], "0:100 3:40 23:70", sizeof(saved));
+    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], "0:100 3:40 23:70", sizeof(cl.configstrings[CS_LOADING_PROGRESS]));
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 3, &value)); T_FEQ(value, 0.4f, 0.0001f);
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 23, &value)); T_FEQ(value, 0.7f, 0.0001f);
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 0, &value)); T_FEQ(value, 1.0f, 0.0001f);
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 7, &value)); T_FEQ(value, 0.0f, 0.0001f);
-    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], saved, sizeof(saved));
+    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], saved, sizeof(cl.configstrings[CS_LOADING_PROGRESS]));
 }
 
 TEST(client_layout, hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes) {

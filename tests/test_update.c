@@ -385,9 +385,10 @@ TEST(update, downloaded_file_must_match_the_release) {
     strlcpy(m.name, "abc.tar.gz", sizeof(m.name));
     T_ASSERT(!UPD_VerifyFile(TEST_UPDATE_DIR "/abc.tar.gz", &m, err, sizeof(err)));
     T_ASSERT(strstr(err, "SHA-256") != NULL);
+    char const hex[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     for (int i = 0; i < 32; i++) {
         unsigned byte;
-        sscanf("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" + 2 * i, "%2x", &byte);
+        sscanf(hex + 2 * i, "%2x", &byte);
         m.sha256[i] = (uint8_t)byte;
     }
     T_ASSERT(UPD_VerifyFile(TEST_UPDATE_DIR "/abc.tar.gz", &m, err, sizeof(err)));
