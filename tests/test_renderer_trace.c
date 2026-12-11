@@ -54,6 +54,36 @@ TEST(renderer_view, pan_plane_uses_rendered_target) {
     T_ASSERT(!R_TraceCameraPlane(&view, 512, 307.2f, NULL));
 }
 
+/* Off-center clicks through the WC3 world viewport must unproject back to the
+ * exact world point that projected to those window pixels. */
+TEST(renderer_view, wc3_viewport_ray_unprojects_offcenter_clicks_exactly) {
+    viewDef_t view = { .viewport = { 0, 0.22f, 1, 0.76f }, .target = { 0, 0, 10 } };
+    size2_t const win = R_GetWindowSize();
+    float const aspect = (view.viewport.w * win.width) / (view.viewport.h * win.height);
+    mat4_t proj, camera;
+    vec3_t const angles = { -56.0f, 0.0f, 0.0f };
+    Matrix4_perspective(&proj, 45.0f, aspect, 100.0f, 5000.0f);
+    Matrix4_fromViewAngles(&view.target, &angles, 1650.0f, &camera);
+    Matrix4_multiply(&proj, &camera, &view.viewProjectionMatrix);
+
+    vec3_t const world_points[4] = {
+        { -300.0f, -200.0f, 10.0f },
+        {  350.0f, -150.0f, 10.0f },
+        { -250.0f,  250.0f, 10.0f },
+        {  400.0f,  300.0f, 10.0f },
+    };
+    FOR_LOOP(i, 4) {
+        vec3_t const ndc = Matrix4_multiply_vector3(&view.viewProjectionMatrix, &world_points[i]);
+        float const sx = (view.viewport.x + (ndc.x * 0.5f + 0.5f) * view.viewport.w) * win.width;
+        float const sy = (1.0f - (view.viewport.y + (ndc.y * 0.5f + 0.5f) * view.viewport.h)) * win.height;
+        vec3_t hit;
+        T_ASSERT(R_TraceCameraPlane(&view, sx, sy, &hit));
+        T_FEQ(hit.x, world_points[i].x, 0.05f);
+        T_FEQ(hit.y, world_points[i].y, 0.05f);
+        T_FEQ(hit.z, world_points[i].z, 0.05f);
+    }
+}
+
 /* A dense box filter spreads a cliff over the entire footprint, including between grid vertices. */
 TEST(renderer_view, camera_height_dense_blur) {
     cameraHeightMap_t map = {0};
