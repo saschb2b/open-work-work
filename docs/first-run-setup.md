@@ -136,9 +136,11 @@ instead of halving to 30; while another window has the focus (the game it starte
 second (`LN_IDLE_MS`), pauses drawing completely while minimised or while unfocused behind a running game in Steam
 Deck Game Mode (`CL_LauncherShouldSkipDraw`, polling every `LN_BG_MS` = 250 ms), so it takes no GPU or battery from
 the game. To keep startup fast, game
-controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, unused
-in-game shaders compile lazily on first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at their
-estimated power-of-two size (`renderer/r_font.c`).
+controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, the
+automatic update check (`CL_UpdateStartPending`) starts on the next frame after controller and audio setup finish (so
+WinHTTP/TLS DLL loads never contend with startup on the Windows loader lock), unused in-game shaders compile lazily on
+first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at their estimated power-of-two size
+(`renderer/r_font.c`).
 
 ## The chooser
 

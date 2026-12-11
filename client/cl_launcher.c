@@ -849,7 +849,7 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     CL_LauncherWindow();
     ln.app_icon = re.LoadTexture("open-work-work-icon.png");
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    CL_UpdateInit(); /* the start's look runs while the player reads the page */
+    CL_UpdateInitDeferred(); /* register cvars/notes now; start the network thread after frame 1 and post-init */
     if (install)
         CL_LauncherApplyInstall(install, args->edition ? Cvar_Integer("fs_expansion", 0) != 0
                                                        : Cvar_Integer("cl_launcher_expansion", 1) != 0);
@@ -912,6 +912,9 @@ static void CL_LauncherFrame(void) {
         CL_SkinInitAudio();
     } else if (ln.post_init && !ln.done) {
         CL_SkinInitAudio(); /* a folder picked mid-session after frame 1 opens audio right away */
+        /* Start the deferred update check after controller/audio init so WinHTTP/TLS DLL loads never contend with
+         * startup on the Windows loader lock. */
+        CL_UpdateStartPending();
     }
     /* Sleep only the remaining frame budget so vsynced windows run at native 60 fps instead of halving to 30 fps. */
     uint32_t const target = skip_draw && !ln.hidden ? LN_BG_MS : (ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS);

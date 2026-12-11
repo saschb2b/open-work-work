@@ -120,10 +120,14 @@ keys. **Release Notes** opens `https://github.com/saschb2b/open-work-work/releas
 | `common/main.c` | `-version`, `Sys_ApplyStagedUpdate` before `Com_Init`, `Sys_Relaunch` for Restart |
 | `tools/update_manifest.py` | update.json from the release's files, and its news from the release's notes (`tools/release_notes.py`) |
 
-1. **The look.** `CL_UpdateInit` (from the launcher, or from `CL_Init` on a start that goes past it) starts one
-   thread that reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub with a 5-second connect and 10-second total
-   limit), parses it with `UPD_ParseManifest` and `UPD_ParseNews` and compares the release with `BZ_VERSION`. Every
-   failure is one `update:` line on stderr and one line in the launcher.
+1. **The look.** The launcher calls `CL_UpdateInitDeferred` to register cvars/commands and load bundled release notes
+   immediately, then calls `CL_UpdateStartPending` after frame 1 and controller/audio post-init so WinHTTP/TLS DLL
+   loads never contend with startup on the Windows loader lock (`CL_Init` calls `CL_UpdateInit` directly when the
+   launcher was skipped). The worker thread probes install writability (`CL_UpdateCheckInstall`) off the main thread,
+   reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub over a single reused HTTP session across redirects with a
+   5-second connect and 10-second total limit enforced on both Linux and Windows), parses it with `UPD_ParseManifest`
+   and `UPD_ParseNews` and compares the release with `BZ_VERSION`. Every failure is one `update:` line on stderr and
+   one line in the launcher.
 2. **The download.** `update_install` streams the file to `<root>/.oww-update/<name>.part` (no total time limit;
    30 seconds without a byte stops it), checks its size and SHA-256 against update.json (`UPD_VerifyFile`), and
    unpacks it into `<root>/.oww-update/staged` (`UPD_Stage`), then writes `.oww-update/ready` with the version. The
