@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Open Work Work</string>
+  <key>CFBundleDisplayName</key>
+  <string>Open Work Work</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.saschb2b.OpenWorkWork</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@SHORT_VERSION@</string>
+  <key>CFBundleExecutable</key>
+  <string>openwarcraft3</string>
+  <key>CFBundleIconFile</key>
+  <string>icon</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>@MACOS_MIN@</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.strategy-games</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>GCSupportsControllerUserInteraction</key>
+  <true/>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Open Work Work uses the local network to find and host Warcraft III LAN games.</string>
+</dict>
+</plist>

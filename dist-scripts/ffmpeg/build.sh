@@ -2,14 +2,14 @@
 # Build the LGPL-only FFmpeg the releases ship (docs/releasing.md#ffmpeg), from the pinned upstream tarball:
 #   bash dist-scripts/ffmpeg/build.sh
 # Run from the checkout, before `make BUILD=release FFMPEG=1 build`, with PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig
-# for that make. Ubuntu (gcc, make, curl, xz) and MSYS2 MINGW64 (the same,
-# plus diffutils) both work. Single-threaded, without assembly (--disable-autodetect, --disable-x86asm): MPEG-4 Part 2
+# for that make. Ubuntu (gcc, make, curl, xz), macOS (Xcode Command Line Tools, curl) and MSYS2 MINGW64 (the same,
+# plus diffutils) all work. Single-threaded, without x86 assembly (--disable-autodetect, --disable-x86asm): MPEG-4 Part 2
 # movies and MP3 decode fast enough without either, and the build needs no nasm.
 #
 # Leaves:
 #   build/ffmpeg/                      the install prefix: headers, import libraries, pkg-config files
-#   build/lib/                         the runtime libraries (libavcodec.so.N, avcodec-N.dll, ...), where the
-#                                      executable's run path and the package scripts find them
+#   build/lib/                         the runtime libraries (libavcodec.so.N, avcodec-N.dll, libavcodec.N.dylib, ...),
+#                                      where the executable's run path and the package scripts find them
 #   build/ffmpeg/licenses/ffmpeg/      COPYING.LGPLv2.1 and SOURCE.txt, which package.sh copies into licenses/
 #   build/ffmpeg-src/<tarball>         the exact source, which release.yml attaches to the release (LGPL section 6)
 #
@@ -38,12 +38,26 @@ prefix=$PWD/build/ffmpeg
 if command -v cygpath > /dev/null; then prefix=$(cygpath -m "$prefix"); fi
 mkdir -p "$src" build/lib
 [[ -f $src/$tarball ]] || curl -fsSL -o "$src/$tarball" "$url"
-echo "$sha256  $src/$tarball" | sha256sum -c --quiet
+if command -v sha256sum > /dev/null; then
+    echo "$sha256  $src/$tarball" | sha256sum -c --quiet
+else
+    echo "$sha256  $src/$tarball" | shasum -a 256 -c --quiet
+fi
 rm -rf "$src/ffmpeg-$version" "$prefix"
 tar -xJf "$src/$tarball" -C "$src"
 
+configure_platform=()
+if [[ $(uname -s) == Darwin ]]; then
+    arch=${ARCH:-arm64}
+    macos_min=${MACOS_MIN:-13.0}
+    configure_platform=(
+        --extra-cflags="-arch $arch -mmacosx-version-min=$macos_min"
+        --extra-ldflags="-arch $arch -mmacosx-version-min=$macos_min"
+    )
+fi
+
 cd "$src/ffmpeg-$version"
-./configure --prefix="$prefix" --enable-shared --disable-static --enable-pic "${features[@]}" > configure.log 2>&1 || {
+./configure --prefix="$prefix" --enable-shared --disable-static --enable-pic "${configure_platform[@]}" "${features[@]}" > configure.log 2>&1 || {
     tail -20 configure.log ffbuild/config.log >&2
     exit 1
 }
@@ -52,17 +66,54 @@ grep -q '^#define FFMPEG_LICENSE "LGPL version 2.1 or later"$' config.h || {
     echo "build.sh: FFmpeg $version is not configured as LGPL 2.1 or later" >&2
     exit 1
 }
+jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
 # FFmpeg's own compiler warnings stay in make.log; a failure prints its end.
-make -j"$(nproc)" > make.log 2>&1 && make install >> make.log 2>&1 || {
+make -j"$jobs" > make.log 2>&1 && make install >> make.log 2>&1 || {
     tail -40 make.log >&2
     exit 1
 }
 cd - > /dev/null
 
-# The runtime libraries beside the game's own modules: build/lib is on the Linux executable's $ORIGIN/../lib run path,
-# and both package scripts and their bundlers take FFmpeg from there.
+# The runtime libraries beside the game's own modules: build/lib is on the executable's run path, and the package
+# scripts and their bundlers take FFmpeg from there.
 if [[ -d $prefix/bin ]] && compgen -G "$prefix/bin/*.dll" > /dev/null; then
     cp "$prefix"/bin/*.dll build/lib/
+elif [[ $(uname -s) == Darwin ]]; then
+    rm -f build/lib/lib{avcodec,avformat,avutil,swscale,swresample}*.dylib
+    for lib in avcodec avformat avutil swscale swresample; do
+        for path in "$prefix"/lib/lib"$lib".[0-9]*.dylib; do
+            base=$(basename "$path")
+            [[ $base =~ ^lib${lib}\.[0-9]+\.dylib$ ]] || continue
+            cp -L "$path" "build/lib/$base"
+            chmod 755 "build/lib/$base"
+        done
+    done
+    # Rewrite install names and inter-FFmpeg links to @rpath and give each dylib @loader_path so both openwarcraft3
+    # and check_license.py (ctypes.CDLL) resolve siblings without DYLD_LIBRARY_PATH.
+    for dylib in build/lib/lib{avcodec,avformat,avutil,swscale,swresample}.[0-9]*.dylib; do
+        base=$(basename "$dylib")
+        install_name_tool -id "@rpath/$base" "$dylib"
+        if ! otool -l "$dylib" | grep -F 'path @loader_path ' > /dev/null; then
+            install_name_tool -add_rpath @loader_path "$dylib"
+        fi
+        while IFS= read -r dep; do
+            case "$dep" in
+                "$prefix"/lib/*.dylib)
+                    install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$dylib"
+                    ;;
+            esac
+        done < <(otool -L "$dylib" | tail -n +2 | awk '{print $1}')
+        codesign --force --sign - "$dylib"
+    done
+    # Point the link-time copies in $prefix/lib at @rpath too so `make` embeds @rpath/lib*.dylib in openwarcraft3.
+    for dylib in "$prefix"/lib/lib{avcodec,avformat,avutil,swscale,swresample}.[0-9]*.dylib; do
+        [[ -L $dylib ]] && continue
+        id=$(otool -D "$dylib" | sed -n '2p')
+        if [[ -n $id && $id == "$prefix"/lib/*.dylib ]]; then
+            install_name_tool -id "@rpath/$(basename "$id")" "$dylib"
+            codesign --force --sign - "$dylib"
+        fi
+    done
 else
     cp -P "$prefix"/lib/lib*.so.* build/lib/
     # Each library finds its siblings beside it, never a distribution FFmpeg of the same soname but another version.

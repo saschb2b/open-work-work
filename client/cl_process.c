@@ -12,6 +12,10 @@
 #elif defined(_WIN32)
 #include <winsock2.h> /* CreateProcessW; winsock2.h before windows.h, as everywhere in this unity build */
 #else
+#ifdef __APPLE__
+#include <limits.h>
+#include <mach-o/dyld.h> /* _NSGetExecutablePath: SDL_GetBasePath is Contents/Resources/ inside a .app bundle */
+#endif
 #include <spawn.h>
 #include <sys/wait.h>
 extern char **environ;
@@ -57,14 +61,22 @@ static clChild_t *CL_ProcessSlot(void) {
 }
 #endif
 
-/* This program: the executable's folder and the name it was started by. */
+/* This program: the executable's path, including Contents/MacOS/ inside a macOS .app bundle. */
 static bool CL_ProcessExecutable(string_t out, size_t size) {
+#if defined(__APPLE__) && !defined(CL_NO_PROCESSES)
+    char raw[PATH_MAX], resolved[PATH_MAX];
+    uint32_t raw_size = (uint32_t)sizeof(raw);
+    if (_NSGetExecutablePath(raw, &raw_size) != 0) return false;
+    cstring_t path = realpath(raw, resolved);
+    return snprintf(out, size, "%s", path ? path : raw) < (int)size;
+#else
     char *base = SDL_GetBasePath();
     cstring_t name = COM_Argv(0), slash = name ? strrchr(name, '/') : NULL, back = name ? strrchr(name, '\\') : NULL;
     if (back > slash) slash = back;
     bool const ok = base && name && *name && snprintf(out, size, "%s%s", base, slash ? slash + 1 : name) < (int)size;
     SDL_free(base);
     return ok;
+#endif
 }
 
 bool CL_StartSelf(cstring_t const *args, uint32_t count) {
