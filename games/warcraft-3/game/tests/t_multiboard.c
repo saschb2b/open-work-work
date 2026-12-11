@@ -33,6 +33,7 @@ static cstring_t mb_wanted;
  * beside it (title strip, and the body unless minimized). */
 static char mb_button_click[32];
 static uint32_t mb_button_art, mb_backdrops;
+static float mb_min_strip_width;
 /* Image paths by index while a test binds the skin, so a written image can be named. */
 static PATHSTR mb_images[MAX_IMAGES];
 
@@ -42,6 +43,7 @@ static void mb_reset_capture(void) {
     memset(mb_texts, 0, sizeof(mb_texts));
     memset(mb_text_layers, 0, sizeof(mb_text_layers));
     mb_string_frames = mb_highest_frame = mb_wanted_seen = mb_button_art = mb_backdrops = 0;
+    mb_min_strip_width = 0.0f;
     mb_button_click[0] = '\0';
     mb_layout_count = mb_text_count = mb_unicast_count = 0;
     mb_layer_pending = false;
@@ -70,6 +72,9 @@ static void mb_capture_write(pfWriteType_t type, void const *data) {
             mb_button_art = ((uiGlueTextButton_t const *)frame->buffer.data)->normal.Background;
             snprintf(mb_button_click, sizeof(mb_button_click), "%s", frame->onclick ? frame->onclick : "");
         }
+        if (frame->flags.type == FT_FRAME && (frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) &&
+            frame->buffer.size >= sizeof(uiNameTag_t))
+            mb_min_strip_width = ((uiNameTag_t const *)frame->buffer.data)->min_width;
         if (text) mb_string_frames++;
         if (text && frame->text && mb_wanted && !strcmp(frame->text, mb_wanted))
             mb_wanted_seen++;
@@ -813,6 +818,41 @@ TEST(wc3_multiboard, minimize_button_folds_team_resources_without_a_map_board) {
     T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "321"));
     mb_restore_capture(saved);
     mb_unload_skin(skin);
+}
+
+/* A blank unsized separator row (as in retail scoreboards) must not expand the board past the authored columns. */
+TEST(wc3_multiboard, blank_unsized_row_does_not_bloat_board_width) {
+    edict_t *viewer = &g_edicts[0];
+    multiboard_t *board;
+    mbCaptureSaved_t saved;
+    float const cols_w[4] = { 0.08f, 0.055f, 0.045f, 0.03f };
+    float expected_list = (0.08f + 0.055f + 0.045f + 0.03f) * UI_BASE_WIDTH;
+    float expected_strip;
+
+    setup_test_world();
+    G_SetClientConnected(viewer, true);
+    board = G_AllocMultiboard();
+    T_NOT_NULL(board);
+    if (!board) return;
+    strlcpy(board->title, "Leaderboard", sizeof(board->title));
+    G_MultiboardSetRowCount(board, 3);
+    G_MultiboardSetColumnCount(board, 4);
+    FOR_LOOP(r, 3u) FOR_LOOP(c, 4u) {
+        struct gmultiboardcell_s *cell = G_MultiboardCell(board, (int32_t)r, (int32_t)c);
+        cell->show_icon = false;
+        if (r == 1) continue; /* blank separator row, width left 0 */
+        cell->width = cols_w[c];
+        snprintf(cell->value, sizeof(cell->value), "r%uc%u", (unsigned)r, (unsigned)c);
+    }
+    G_SetMultiboardDisplayed(board, NULL, true);
+
+    saved = mb_install_capture();
+    UI_WriteMultiboard(viewer);
+    mb_restore_capture(saved);
+
+    /* Fixture: 0.005 left/right backdrop insets, 0.026 square button, 0.0061 strip overlap. */
+    expected_strip = expected_list + 0.010f - 0.026f + 0.0061f;
+    T_FEQ(mb_min_strip_width, expected_strip, 0.0005f);
 }
 
 /* Engine-side layout tests (games/warcraft-3/tests/test_hud_multiboard.c) lay out what this writes with the real

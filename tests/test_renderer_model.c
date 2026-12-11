@@ -6995,13 +6995,18 @@ TEST(renderer_buffer, splice_copies_head_and_tail_around_the_new_range) {
 }
 
 /* Capture backdrop UV generation before GPU submission, including mirrored repeat. */
+static rect_t backdrop_quads[10];
+static uint32_t backdrop_quad_count;
+static uint32_t backdrop_batch_verts;
 static size2_t test_backdrop_size(texture_t const *tex) { (void)tex; return backdrop_size; }
 static vertex_t *test_backdrop_quad(vertex_t *buf, rect_t const *rect, rect_t const *uv, color32_t color, float z) {
-    (void)color; (void)z; backdrop_uv = *uv; backdrop_rect = *rect; return buf + 6;
+    (void)color; (void)z; backdrop_uv = *uv; backdrop_rect = *rect;
+    if (backdrop_quad_count < 10) backdrop_quads[backdrop_quad_count++] = *rect;
+    return buf + 6;
 }
 static void test_backdrop_batch(texture_t const *tex, SHADERTYPE shader, BLEND_MODE blend, float glow, float radialShade, bool hasclip, rect_t const *clip, vertex_t const *verts, uint32_t count, bool repeat) {
     (void)tex; (void)shader; (void)blend; (void)glow; (void)radialShade; (void)hasclip; (void)clip; (void)verts;
-    T_EQ(count, 6); backdrop_repeat = repeat; backdrop_calls++;
+    backdrop_batch_verts = count; backdrop_repeat = repeat; backdrop_calls++;
 }
 static void test_backdrop_batch_ex(drawImageBatchParams_t const *params) {
     T_NOT_NULL(params); T_EQ(params->vertexCount, 6);
@@ -7095,6 +7100,38 @@ TEST(renderer_backdrop, authored_tile_size_keeps_inset_icons_centered) {
     R_DrawBackdrop(&draw);
     T_EQ(backdrop_calls, 0);
     backdrop_size = saved;
+}
+
+/* MultiBoard.fdf sizes its button 0.024 x 0.024 and title strip 0.024 tall with CornerSize 0.0125 (> half height).
+ * Clamping the corner size prevents overlapping corners and negative-size inverted middle edge quads. */
+TEST(renderer_backdrop, compact_backdrop_clamps_corners_without_inverted_edges) {
+    drawBackdrop_t draw = {
+        .screen = { .1f, .2f, .024f, .024f },
+        .edge = { .texture = (texture_t const *)1, .color = COLOR32_WHITE },
+        .corner = { .flags = 0x1ff, .size = .0125f },
+    };
+    backdrop_quad_count = backdrop_calls = backdrop_batch_verts = 0;
+    R_DrawBackdrop(&draw);
+    /* Only the 4 corners remain on a 0.024 x 0.024 square (all 4 middle edges have 0 width or height). */
+    T_EQ(backdrop_calls, 1);
+    T_EQ(backdrop_quad_count, 4u);
+    T_EQ(backdrop_batch_verts, 24u);
+    FOR_LOOP(i, backdrop_quad_count) {
+        T_FEQ(backdrop_quads[i].w, 0.012f, 0.00001f);
+        T_FEQ(backdrop_quads[i].h, 0.012f, 0.00001f);
+    }
+
+    /* Wide 0.180 x 0.024 title strip: 4 square 0.012 corners + top and bottom edges, no inverted side edges. */
+    draw.screen.w = .180f;
+    backdrop_quad_count = backdrop_calls = backdrop_batch_verts = 0;
+    R_DrawBackdrop(&draw);
+    T_EQ(backdrop_calls, 1);
+    T_EQ(backdrop_quad_count, 6u);
+    T_EQ(backdrop_batch_verts, 36u);
+    FOR_LOOP(i, backdrop_quad_count) {
+        T_ASSERT(backdrop_quads[i].w > 0.0f);
+        T_ASSERT(backdrop_quads[i].h > 0.0f);
+    }
 }
 
 TEST(renderer_shader, commandbutton_supports_generic_radial_shade) {
