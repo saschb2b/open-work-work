@@ -210,3 +210,57 @@ jobs:
           name: junit-windows
           path: build/tests/junit/
           if-no-files-found: ignore
+
+  macos:
+    name: release build (macOS)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build tools
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          command -v pkg-config >/dev/null || brew install pkgconf
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-deps
+          key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
+      - name: Pinned shared SDL2
+        run: bash dist-scripts/macos/deps.sh
+      # The release's LGPL FFmpeg (dist-scripts/ffmpeg/build.sh), so every push proves what a tag will ship.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
+      - name: Build (BUILD=release, Apple Clang warns where GCC doesn't)
+        run: >-
+          MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1 build
+      - name: Package the DMG and RecompLauncher zip, as a release does
+        run: MACOS_DEPS="$PWD/build/macos-deps" bash dist-scripts/macos/package.sh dev dist
+      - name: The app bundle starts and the zip matches RecompLauncher's Mac layout
+        run: |
+          test "$("build/package/macos/app/Open Work Work.app/Contents/MacOS/openwarcraft3" -version)" = dev
+          zipinfo -1 dist/open-work-work-dev-macos-arm64.zip | grep -qx 'recomplauncher.json'
+          zipinfo -1 dist/open-work-work-dev-macos-arm64.zip | grep -qx 'Open Work Work.app/Contents/Info.plist'
+      - name: Upload macOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwarcraft3-macos-arm64
+          path: |
+            dist/Open-Work-Work-dev-macos-arm64.dmg
+            dist/open-work-work-dev-macos-arm64.zip
+          if-no-files-found: error
+      # After the bundle, so nothing a test builds lands in the artifact. The same flags reuse the release libraries.
+      - name: Test (make test-macos, the suites that pass on macOS; docs/macos-build.md)
+        run: >-
+          MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1 test-macos
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-macos
+          path: build/tests/junit/
+          if-no-files-found: ignore

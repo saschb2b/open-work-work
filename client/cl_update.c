@@ -300,7 +300,7 @@ static cstring_t CL_UpdateSkipReason(bool asked) {
     if (UPD_LauncherManaged()) return "a copy RecompLauncher keeps up to date"; /* not even a player's update_check */
     if (!upd.release && !upd.feed[0]) return "a dev build";
 #ifndef UPD_PLATFORM
-    return "no release file for this platform";
+    if (!upd.feed[0]) return "no release file for this platform";
 #endif
     if (Cvar_Integer("dedicated", 0)) return "a dedicated server";
     if (!upd.feed[0] && !HTTP_Available()) return "no libcurl on this system";

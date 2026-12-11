@@ -10,6 +10,7 @@
  * (games/warcraft-3/game.mk). */
 #if defined(__APPLE__)
 #include <OpenGL/gl3.h>
+#define SDL_opengl_h_ /* gl3.h declares OpenGL 3.2 Core; SDL_opengl.h pulls in legacy gl.h and redefines GLAPI */
 #elif defined(_WIN32)
 #include <epoxy/gl.h>
 #else

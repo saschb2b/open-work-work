@@ -41,15 +41,17 @@ map browser's previews, which backups leave out by design.
 ## Where the file ships
 
 RecompLauncher reads `recomplauncher.json` from inside the AppImage first, then from the top of the release's zip or
-tarball. `dist-scripts/linux/package.sh` copies it into both the Linux tarball and the AppImage root, and
+tarball. `dist-scripts/linux/package.sh` copies it into both the Linux tarball and the AppImage root,
 `dist-scripts/windows/package.sh` copies it into the top of the Windows zip (and `dist-scripts/windows/installer.nsi`
-removes it on uninstall). `UPD_SafeEntry` (`common/update_apply.c`, shipped since 0.5.0) accepts a top-level
-`recomplauncher.json` so copies at 0.5.0 and later keep updating cleanly.
+removes it on uninstall), and `dist-scripts/macos/package.sh` copies it beside `Open Work Work.app` at the top of the
+macOS zip. `UPD_SafeEntry` (`common/update_apply.c`, shipped since 0.5.0) accepts a top-level `recomplauncher.json` so
+copies at 0.5.0 and later keep updating cleanly.
 
 The launcher picks a release file by the system and processor words in its name: `open-work-work-X.Y.Z-windows-x64.zip`
-on Windows, the AppImage on Linux. The installer, `Open-Work-Work-X.Y.Z-Setup.exe`, has neither word on purpose, and
-the FFmpeg source has `source` in its name, which the launcher skips. `system.linux.glibc` is 2.35 because the Linux
-files are built in `ubuntu:22.04` ([the Linux build](releasing.md#the-linux-build)); it changes with that image.
+on Windows, the AppImage on Linux, and `open-work-work-X.Y.Z-macos-arm64.zip` on Apple Silicon macOS (over the `.dmg`).
+The installer, `Open-Work-Work-X.Y.Z-Setup.exe`, has neither word on purpose, and the FFmpeg source has `source` in its
+name, which the launcher skips. `system.linux.glibc` is 2.35 because the Linux files are built in `ubuntu:22.04`
+([the Linux build](releasing.md#the-linux-build)); `system.macos.version` is `13.0` (OpenGL 3.2 Core).
 
 ## Checking it
 

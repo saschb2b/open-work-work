@@ -97,6 +97,7 @@ nav:
       - Open Work Work 0.1.0: releases/v0.1.0.md
     - The Game's Own Updates: updates.md
     - RecompLauncher: recomplauncher.md
+    - macOS Build and Packaging: macos-build.md
     - Flatpak And Steam Deck: flatpak-steam-deck.md
   - Renderer Backend: renderer-backend.md
 

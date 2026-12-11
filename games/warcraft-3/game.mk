@@ -330,6 +330,10 @@ test-mkdocs-editor-nav:
 test-windows-bundle:
 	python3 tests/test_windows_bundle.py
 
+.PHONY: test-macos-packaging
+test-macos-packaging:
+	python3 tests/test_macos_packaging.py
+
 # Golden-image render regression test (deterministic MDX renders vs committed
 # references). Requires a display/GL, so it is opt-in and NOT part of `make test`
 # (CI is headless). Run locally after renderer changes.
@@ -487,7 +491,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -496,6 +500,11 @@ TEST_BROWSER_SUITE := # test-browser
 # ci.yml runs this. docs/windows-build.md lists why each other suite is still missing. Add a suite once it is green.
 .PHONY: test-windows
 test-windows: test-core test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow
+
+# The suites that build with CI's macOS flags (BUILD=release WERROR=1, Apple Clang) and pass there; the macos job in
+# ci.yml runs this. Add a suite once it is green.
+.PHONY: test-macos
+test-macos: test-core test-update test-mapsite test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow test-macos-packaging
 
 # Lossy 33.6 kbps modem simulation; kept off the default `make test` critical path (the `stress_` suites skip a `*` run).
 .PHONY: test-stress

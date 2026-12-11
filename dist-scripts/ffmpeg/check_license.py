@@ -3,9 +3,9 @@
 
     python3 dist-scripts/ffmpeg/check_license.py <folder with the packaged FFmpeg libraries>
 
-Loads each of the five libraries the game links (libavcodec.so.N on Linux, avcodec-N.dll on Windows) and asks it
-for its licence, as FFmpeg reports it at run time. A GPL or nonfree build may not ship beside the EOS SDK, and the
-releases promise LGPL in licenses/ffmpeg/."""
+Loads each of the five libraries the game links (libavcodec.so.N on Linux, avcodec-N.dll on Windows,
+libavcodec.N.dylib on macOS) and asks it for its licence, as FFmpeg reports it at run time. A GPL or nonfree build may
+not ship beside the EOS SDK, and the releases promise LGPL in licenses/ffmpeg/."""
 
 import ctypes
 import os
@@ -17,7 +17,7 @@ LIBRARIES = ("avcodec", "avformat", "avutil", "swscale", "swresample")
 
 
 def library_file(folder, name):
-    pattern = re.compile(rf"(?:lib)?{name}(?:\.so\.\d+|-\d+\.dll)$")
+    pattern = re.compile(rf"(?:lib)?{name}(?:\.so\.\d+|-\d+\.dll|\.\d+\.dylib)$")
     matches = sorted(path for path in folder.iterdir() if pattern.match(path.name))
     if len(matches) != 1:
         raise RuntimeError(f"{folder} holds {len(matches)} {name} libraries, expected one")
