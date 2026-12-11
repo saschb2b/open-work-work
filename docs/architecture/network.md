@@ -570,12 +570,16 @@ Single-player Start uses `lobby_start_local` before publishing slot settings and
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
 the server UDP socket. Ordinary LAN starts still reuse same-map lobbies and carry connected clients into the map.
 
-LAN broadcast discovery is covered end to end by `process_client_session.lan_broadcast_discovers_udp_lobby`
-(`make test-wc3-map-launch`, part of `make test` on Linux CI): it hosts a UDP lobby, calls the real
-`CL_LANRefreshServers` (`NA_BROADCAST`), and verifies the discovered entry's map, players, speed and slots. On a
-runner whose network refuses or drops `255.255.255.255` while unicast `127.0.0.1` reaches the same lobby, the test
-logs an explicit `SKIP` reason rather than failing or passing silently. Windows CI runs `make test-windows`, which
-does not build or run `test-wc3-map-launch`.
+LAN broadcast discovery (`NA_BROADCAST` in `common/net.c`) enumerates active broadcast-capable IPv4 interfaces
+(`getifaddrs` on POSIX, `WSAIoctl(SIO_GET_INTERFACE_LIST)` on Windows) and sends `info` to every unique directed
+subnet broadcast address plus `255.255.255.255`, so multi-homed hosts (docked Steam Decks with Ethernet + Wi-Fi, VPNs,
+or Docker bridges) find each other even when the default route points elsewhere. It is covered by
+`net_broadcast.deduplicates_subnets_and_skips_loopback_and_zero` (`make test-core`) and end to end by
+`process_client_session.lan_broadcast_discovers_udp_lobby` (`make test-wc3-map-launch`, part of `make test` on Linux
+CI): it hosts a UDP lobby, calls the real `CL_LANRefreshServers` (`NA_BROADCAST`), and verifies the discovered entry's
+map, players, speed and slots. On a runner whose network refuses or drops `255.255.255.255` while unicast `127.0.0.1`
+reaches the same lobby, the test logs an explicit `SKIP` reason rather than failing or passing silently. Windows CI
+runs `make test-windows`, which does not build or run `test-wc3-map-launch`.
 
 For a bounded two-terminal reproduction, write a host script and start the second terminal during its wait:
 
