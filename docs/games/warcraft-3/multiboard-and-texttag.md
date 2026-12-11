@@ -83,26 +83,33 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   (`UIFLAG_EXTEND_WIDESCREEN_X`) anchor shared with the timer dialog and leaderboard, at `TOPRIGHT`
   (-0.006, -(0.035 + timer offset + leaderboard offset)): the Hero shortcuts' inset mirrored to the screen's right edge,
   below the resource bar, under any timer dialog and leaderboard the viewer sees. On a 16:9 window that is the right
-  edge of the whole screen, not of the centered 4:3 HUD root. The earlier panel used an extended root with 4:3
-  offsets, so at 1280x720 it ended at about x 947 (BattleShips 944). The exact retail corner at 16:9 has no capture
-  yet; the shared corner keeps the three widgets stacked.
+  edge of the whole screen, not of the centered 4:3 HUD root (confirmed against a 16:9 1.29.2 capture: top border at
+  ~0.0385 FDF, right border ~0.010 from the screen edge, header/body seam at ~0.057 FDF).
 - **SetAllPoints keeps the frame's own points.** `stb_fdf.h` fills only the edges a frame's own `SetPoint` lines left
   open. Replacing them laid the title strip over the minimize button; `MultiBoard.fdf` is the only retail frame doing
   both.
+- **Compact backdrop corners.** `MultiBoard.fdf` gives the minimize button `0.024 x 0.024` and the title strip height
+  `0.024` with `BackdropCornerSize 0.0125`, where `2 * 0.0125 > 0.024`. `renderer/r_backdrop.c` clamps `corner_size` to
+  half of `min(w, h)` and skips zero-area edge/background quads so compact bordered frames never emit inverted middle
+  edges.
 - **Text anchored top and bottom** spans them: `hud.c` no longer gives such single-line text its font size as height,
   which the client kept bottom-anchored and which dropped the title to the strip's bottom edge.
 - **Widths.** `MultiboardSetItemWidth` is a fraction of the screen width (TriggerStrings: "% of the total screen
   width"), so a cell is `width * 0.8` FDF units; BattleShips' 10/5.5/3.3/3.7 % columns are 0.08/0.044/0.0264/0.0296.
-  Each row lays its cells out by its own widths, as stored. A cell the map never sized shares 0.273 across the row
-  (TODO: the retail default is unverified). The title strip is as wide as the title (client-measured, padded by the
-  strip's `BackdropCornerSize` each side) or as wide as the widest row needs so the list container holds it:
+  Each row lays its cells out by its own widths, as stored. Non-blank rows with unsized cells share 0.273 across the
+  row (TODO: the exact retail default for non-blank unsized cells is unverified); completely blank unsized separator
+  rows contribute 0 width so they do not widen narrow boards. The title strip is as wide as the title (client-measured,
+  padded by the strip's `BackdropCornerSize` each side) or as wide as the widest row plus the border/list insets:
   `hud.multiboard_width`, a native frame sized to the title text, carries the strip's left edge.
-- **Height.** The backdrop is the list's insets plus `rows x row`; a row is the title font times 1.25 (0.01375 at
-  0.011). TODO: confirm the row pitch against a retail capture.
+- **Height and border insets.** `MultiBoard.fdf` sets `MultiboardListContainer` 0.001 inside `MultiboardBackdrop` on
+  the left, right and bottom while the border art uses 0.005 `BackdropBackgroundInsets`. `MultiboardMeasure` takes the
+  larger of the list offset and the backdrop background inset on each edge, padding the body and shifting cell origins
+  inside the list container so cell text stays clear of the gold border. A row is the title font times 1.25 (0.01375 at
+  0.011, matching the ~0.0137 FDF row pitch in a 1.29.2 capture).
 - **Cells.** Icons (`MultiboardDefaultIcon` when the style shows an icon the map never set) fill the row height less
   0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white. The
   client wraps any text it is given a width for, which split "Deaths" in BattleShips' 3.7 % column, so cells send no
-  width. TODO: whether retail clips at the cell edge.
+  width; a 1.29.2 capture confirms retail also lets overflowing cell text run on without clipping.
 - **Title color.** `MultiboardSetTitleTextColor` is still a stub, so the FDF's gold `FontColor` stands.
 - **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
   `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
@@ -124,7 +131,7 @@ later and `click_at` on the button centre (1258, 56 at 1280x720).
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** the 16:9 corner, row pitch, default item width, text clipping and per-row versus per-column alignment have no retail capture yet (the TODOs under [HUD](#hud)).
+- **Retail parity gaps:** default width for non-blank unsized cells and per-row versus per-column alignment remain unverified; 16:9 corner placement, row pitch (~0.0137 FDF), and unclipped cell text overflow are confirmed against a 1.29.2 capture.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 

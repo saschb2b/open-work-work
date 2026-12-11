@@ -19,7 +19,7 @@ typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FR
 #define MB_OVERLAP 0.0061f    // FDF units; the fixture's strip and body overlap into the button (retail 0.0057)
 #define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
 #define MB_CELL 0.04f         // FDF units; MultiboardSetItemWidth 0.05 of the 0.8-wide 4:3 screen
-#define MB_LIST_X 0.0015f     // FDF units; the fixture list container's side inset in the backdrop (retail 0.001)
+#define MB_INSET 0.005f       // FDF units; MultiboardBackdrop's BackdropBackgroundInsets on all four sides
 #define MB_ROW 0.015f         // FDF units; a row: the fixture's 0.012 title font times the 1.25 row spacing
 #define MB_TEXT_W 0.005f      // UI units per byte; the stub text measure below
 #define MB_EPS 0.0005f        // UI units; float tolerance for anchors summed through several frames
@@ -100,17 +100,58 @@ TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) 
         T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
         T_FEQ(mb_right(r[MB_BODY]), mb_right(r[MB_ROOT]), MB_EPS);
         T_FEQ(r[MB_BODY].y, r[MB_STRIP].y + r[MB_STRIP].h - MB_OVERLAP, MB_EPS);
-        T_FEQ(r[MB_BODY].h, 0.0052f + 2.0f * MB_ROW + 0.0012f, MB_EPS);
+        T_FEQ(r[MB_BODY].h, 0.0052f + 2.0f * MB_ROW + MB_INSET, MB_EPS);
     }
 }
 
-/* Eight 0.04 cells outgrow the title: the strip widens until the list container inside the backdrop holds them. */
+/* Eight 0.04 cells outgrow the title: the strip widens until the backdrop holds the cells inside its border insets. */
 TEST(wc3_multiboard_layout, wide_cells_widen_the_title_strip_and_backdrop) {
     rect_t r[MB_FRAMES];
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 8, false, r));
-    T_FEQ(r[MB_BODY].w - 2.0f * MB_LIST_X, 8.0f * MB_CELL, MB_EPS);
+    T_FEQ(r[MB_BODY].w - 2.0f * MB_INSET, 8.0f * MB_CELL, MB_EPS);
     T_FEQ(mb_right(r[MB_ROOT]), 1.0666667f - MB_EDGE, MB_EPS);
     T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
+}
+
+/* Cells sit inside MultiboardBackdrop's border insets on left, top and bottom rather than overlapping the gold edge. */
+TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
+    uint32_t numbers[MB_FRAMES] = { 0 };
+    refExport_t const old = re;
+    sizeBuf_t const multicast = sv.multicast;
+    rect_t body = { 0 }, first = { 0 }, last = { 0 };
+    uint32_t cells = 0;
+
+    mb_window = MAKE(size2_t, 1280, 720);
+    re.GetWindowSize = mb_window_size;
+    re.SetUIScene = mb_set_scene;
+    re.GetTextSize = mb_text_size;
+    CL_CanvasInit();
+    SZ_Init(&sv.multicast, sv.multicast_buf, MAX_MSGLEN);
+    T_ASSERT(G_TestAuthorMultiboard(4, false, numbers));
+    {
+        sizeBuf_t msg = sv.multicast;
+        msg.readcount = 0;
+        T_EQ(MSG_ReadByte(&msg), svc_layout);
+        CL_ParseLayout(&msg);
+    }
+    T_NOT_NULL(cl.layout[MB_LAYER]);
+    SCR_ClearLayer(cl.layout[MB_LAYER], MB_LAYER);
+    body = *SCR_LayoutRect(SCR_Frame(numbers[MB_BODY]));
+    for (uint32_t i = 1; i < SCR_NumFrames(); i++) {
+        uiFrame_t const *f = SCR_Frame(i);
+        if (!f || f->flags.type != FT_STRING) continue;
+        if (cells++ == 0) first = *SCR_LayoutRect(f);
+        last = *SCR_LayoutRect(f);
+    }
+    SCR_ClearLayoutLayer(MB_LAYER);
+    SAFE_DELETE(cl.layout[MB_LAYER], MemFree);
+    sv.multicast = multicast;
+    re = old;
+
+    T_ASSERT(cells > 1);
+    T_FEQ(first.x, body.x + MB_INSET, MB_EPS);
+    T_FEQ(first.y, body.y + 0.0052f, MB_EPS);
+    T_FEQ(body.y + body.h - (last.y + last.h), MB_INSET, MB_EPS);
 }
 
 /* A minimized board keeps its title strip and button in place and writes no backdrop below. */

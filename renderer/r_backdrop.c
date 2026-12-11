@@ -13,8 +13,11 @@
 #define NUM_BACKDROP_CORNERS 8
 
 static void backdrop_rects(rect_t const *screen, rect_t *rects, float corner_size) {
-    float x[] = { 0, corner_size, screen->w - corner_size, screen->w };
-    float y[] = { 0, corner_size, screen->h - corner_size, screen->h };
+    /* Clamp corners to half the shorter side so compact frames (e.g. MultiBoard's 0.024 chrome with 0.0125 corners)
+     * never overlap corners or produce inverted negative-size middle edge quads. */
+    float const c = MAX(0.0f, MIN(corner_size, MIN(screen->w, screen->h) * 0.5f));
+    float x[] = { 0, c, screen->w - c, screen->w };
+    float y[] = { 0, c, screen->h - c, screen->h };
     FOR_LOOP(i, BACKDROP_SIZE) {
         rects[i].x = screen->x + x[i % 3];
         rects[i].y = screen->y + y[i / 3];
@@ -79,40 +82,42 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
         background.w -= db->insets.left + db->insets.right;
         background.h -= db->insets.top + db->insets.bottom;
 
-        rect_t bg_uv = { 0, 0, 1, 1 };
-        if ((db->flags & DRAW_TILE) && db->backgroundSize > 0) {
-            /* FDF tile spans include the insets; using raw texture pixels cropped inset button icons off-center. */
-            float size = db->backgroundSize - (db->insets.left + db->insets.right + db->insets.top + db->insets.bottom) * 0.5f;
-            if (size <= 0) {
-                fprintf(stderr, "R_DrawBackdrop: background size %g is consumed by insets\n", db->backgroundSize);
-                return;
+        if (background.w > 0.0f && background.h > 0.0f) {
+            rect_t bg_uv = { 0, 0, 1, 1 };
+            if ((db->flags & DRAW_TILE) && db->backgroundSize > 0) {
+                /* FDF tile spans include the insets; using raw texture pixels cropped inset button icons off-center. */
+                float size = db->backgroundSize - (db->insets.left + db->insets.right + db->insets.top + db->insets.bottom) * 0.5f;
+                if (size <= 0) {
+                    fprintf(stderr, "R_DrawBackdrop: background size %g is consumed by insets\n", db->backgroundSize);
+                    return;
+                }
+                bg_uv.w = background.w / size;
+                bg_uv.h = background.h / size;
+            } else if ((db->flags & DRAW_TILE) && backSize.width > 0 && backSize.height > 0) {
+                bg_uv.w = background.w / (backSize.width / 1000.f);
+                bg_uv.h = background.h / (backSize.height / 1000.f);
             }
-            bg_uv.w = background.w / size;
-            bg_uv.h = background.h / size;
-        } else if ((db->flags & DRAW_TILE) && backSize.width > 0 && backSize.height > 0) {
-            bg_uv.w = background.w / (backSize.width / 1000.f);
-            bg_uv.h = background.h / (backSize.height / 1000.f);
-        }
 
-        /* FDF mirroring is independent of tiling; untiled button art also uses it. */
-        if (db->flags & DRAW_MIRRORED) {
-            bg_uv.x = bg_uv.w;
-            bg_uv.w = -bg_uv.w;
-        }
-        num_vertices = 0;
-        R_AddQuad(vertices + num_vertices, &background, &bg_uv, db->bg.color, 0);
-        num_vertices += 6;
+            /* FDF mirroring is independent of tiling; untiled button art also uses it. */
+            if (db->flags & DRAW_MIRRORED) {
+                bg_uv.x = bg_uv.w;
+                bg_uv.w = -bg_uv.w;
+            }
+            num_vertices = 0;
+            R_AddQuad(vertices + num_vertices, &background, &bg_uv, db->bg.color, 0);
+            num_vertices += 6;
 
-        /* Opaque is opt-in (Q2 Draw_Pic keeps alpha); a translucent tint always blends. */
-        R_DrawImageBatchEx(&(drawImageBatchParams_t){
-            .texture = db->bg.texture,
-            .shader = SHADER_UI,
-            .alphamode = BLEND_MODE_BLEND,
-            .vertices = vertices,
-            .vertexCount = num_vertices,
-            .repeat = (db->flags & DRAW_TILE) && (fabsf(bg_uv.w) > 1 || bg_uv.h > 1),
-            .opaque = (db->flags & DRAW_BG_OPAQUE) && db->bg.color.a == 255,
-        });
+            /* Opaque is opt-in (Q2 Draw_Pic keeps alpha); a translucent tint always blends. */
+            R_DrawImageBatchEx(&(drawImageBatchParams_t){
+                .texture = db->bg.texture,
+                .shader = SHADER_UI,
+                .alphamode = BLEND_MODE_BLEND,
+                .vertices = vertices,
+                .vertexCount = num_vertices,
+                .repeat = (db->flags & DRAW_TILE) && (fabsf(bg_uv.w) > 1 || bg_uv.h > 1),
+                .opaque = (db->flags & DRAW_BG_OPAQUE) && db->bg.color.a == 255,
+            });
+        }
     }
 
     /* --- edge/corner quads (batched into one drawcall) --- */
@@ -123,7 +128,7 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
         num_vertices = 0;
         FOR_LOOP(i, NUM_BACKDROP_CORNERS) {
             BACKDROPCORNER const c = corners[i];
-            if ((db->corner.flags & (1 << c)) == 0)
+            if ((db->corner.flags & (1 << c)) == 0 || rects[c].w <= 0.0f || rects[c].h <= 0.0f)
                 continue;
 
             float const tile = backdrop_edge_tile(rects + c, c, edgeSize.height / 1000.f);

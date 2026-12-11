@@ -3,10 +3,10 @@
 #include "hud_local.h"
 #include "common/player_colors.h"
 
-/* TODO: both values below wait for a retail capture. MultiBoard.fdf authors no cell frames, so a row is the title
- * font plus the leaderboard's line spacing, and a cell the map never sized shares the earlier provisional width. */
+/* MultiBoard.fdf authors no cell frames; row pitch matches retail's 1.25x title font (0.01375 at 0.011), and
+ * non-blank unsized cells share BZ_WC3_MB_DEFAULT_BOARD_WIDTH across the row's columns. */
 #define BZ_WC3_MB_ROW_FONT_HEIGHTS 1.25f // rows per title font height; 0.011 font gives a 0.01375 row
-#define BZ_WC3_MB_DEFAULT_BOARD_WIDTH 0.273f // FDF units; row width cells without MultiboardSetItemWidth share
+#define BZ_WC3_MB_DEFAULT_BOARD_WIDTH 0.273f // FDF units; shared across a non-blank row when MultiboardSetItemWidth was not called
 #define BZ_WC3_MB_ICON_INSET 0.001f // FDF units; keeps a cell icon inside its row above and below
 #define BZ_WC3_MB_ICON_GAP 0.001f // FDF units; between a cell icon and its text
 #define BZ_WC3_MB_NAME_MIN_WIDTH 0.105f // FDF units; Team Resources name column floor, aligns the resource columns
@@ -27,9 +27,11 @@ typedef struct {
 /* Board geometry in FDF units, from the FDF anchors and the cells; pure so the stacking offset can reuse it. */
 typedef struct {
     float row;      /* one cell row */
-    float list;     /* widest row of cells: MultiboardListContainer's width */
-    float body;     /* MultiboardBackdrop's height, list insets included */
+    float list;     /* widest row of cells */
+    float body;     /* MultiboardBackdrop's height, border and list insets included */
     float strip;    /* MultiboardTitleBackdrop's least width, so the backdrop below spans the cells */
+    float cell_x;   /* left offset inside MultiboardListContainer to clear MultiboardBackdrop's left border inset */
+    float cell_y;   /* top offset inside MultiboardListContainer to clear MultiboardBackdrop's top border inset */
 } multiboardMetrics_t;
 
 static struct gmultiboardcell_s team_cells[PLAYER_NEUTRAL_AGGRESSIVE * BZ_WC3_MB_TEAM_COLS];
@@ -47,34 +49,50 @@ static uint32_t MultiboardFont(void) {
 
 /* MultiboardSetItemWidth takes a fraction of the screen width (TriggerStrings: "% of the total screen width"); the
  * 4:3 screen is UI_BASE_WIDTH FDF units wide. */
-static float MultiboardItemWidth(struct gmultiboardcell_s const *cell, uint32_t cols) {
-    return cell->width > 0.0f ? cell->width * UI_BASE_WIDTH : BZ_WC3_MB_DEFAULT_BOARD_WIDTH / cols;
+static float MultiboardItemWidth(struct gmultiboardcell_s const *cell, float default_width) {
+    return cell->width > 0.0f ? cell->width * UI_BASE_WIDTH : default_width;
 }
 
-/* MultiBoard.fdf: the list container sits 0.001 inside the backdrop on each side, 0.0048 below its top and 0.001 above
- * its bottom; the title strip overlaps the 0.024 minimize button by 0.0057 and the backdrop spans from the strip's left
- * edge to the button's right edge. Offsets are read from the parsed points (y up in FDF). */
+static bool MultiboardRowBlank(struct gmultiboardcell_s const *row, uint32_t cols) {
+    FOR_LOOP(c, cols)
+        if (row[c].width > 0.0f || row[c].show_icon || (row[c].show_value && row[c].value[0])) return false;
+    return true;
+}
+
+/* MultiBoard.fdf puts MultiboardListContainer 0.001 inside MultiboardBackdrop on the left, right and bottom while the
+ * border art uses 0.005 BackdropBackgroundInsets. Pad cells to clear whichever inset is larger so text stays inside
+ * the gold border on every edge. Offsets are read from the parsed points (y up in FDF). */
 static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
     MultiBoard_t const *mb = &hud.multiboard;
     framePoint_t const *list = mb->MultiboardListContainer->Points.x, *list_y = mb->MultiboardListContainer->Points.y;
-    multiboardMetrics_t m = { .row = mb->MultiboardTitle->Font.Size * BZ_WC3_MB_ROW_FONT_HEIGHTS };
+    float const *insets = mb->MultiboardBackdrop->Backdrop.BackgroundInsets;
+    float const left = MAX(list[FPP_MIN].offset, insets[3]);
+    float const right = MAX(-list[FPP_MAX].offset, insets[0]);
+    float const top = MAX(-list_y[FPP_MIN].offset, insets[1]);
+    float const bottom = MAX(list_y[FPP_MAX].offset, insets[2]);
+    float const font = mb->MultiboardTitle->Font.Size > 0.0f ? mb->MultiboardTitle->Font.Size : 0.011f;
+    float const fallback = view->cols ? BZ_WC3_MB_DEFAULT_BOARD_WIDTH / (float)view->cols : 0.0f;
+    multiboardMetrics_t m = { .row = font * BZ_WC3_MB_ROW_FONT_HEIGHTS,
+                              .cell_x = left - list[FPP_MIN].offset, .cell_y = top + list_y[FPP_MIN].offset };
     FOR_LOOP(r, view->rows) {
+        struct gmultiboardcell_s const *row = &view->cells[r * view->cols];
         float width = 0.0f;
-        FOR_LOOP(c, view->cols) width += MultiboardItemWidth(&view->cells[r * view->cols + c], view->cols);
+        if (MultiboardRowBlank(row, view->cols)) continue;
+        FOR_LOOP(c, view->cols) width += MultiboardItemWidth(&row[c], fallback);
         m.list = MAX(m.list, width);
     }
-    m.body = -list_y[FPP_MIN].offset + view->rows * m.row + list_y[FPP_MAX].offset;
-    m.strip = m.list + list[FPP_MIN].offset - list[FPP_MAX].offset - mb->Multiboard->Width +
-              mb->MultiboardTitleBackdrop->Points.x[FPP_MAX].offset;
+    m.body = top + view->rows * m.row + bottom;
+    m.strip = MAX(0.0f, m.list + left + right - mb->Multiboard->Width +
+                        mb->MultiboardTitleBackdrop->Points.x[FPP_MAX].offset);
     return m;
 }
 
 /* One cell: its icon (MultiboardDefaultIcon when the style shows one the map never set), then its text; a hidden or
  * empty part writes no frame. The text is one line sized by the client, as a retail item draws: given the cell's width
- * the client wrapped "Deaths" in BattleShips' 3.7% column. TODO: whether retail clips text at the cell edge or lets it
- * run on waits for a retail capture. The client keeps at most MAX_LAYOUT_OBJECTS frames per layer (cl_layout.c drops higher
- * numbers, and camera-event keys pack the number in 10 bits), so a cell whose frames would number past it is not
- * written and false tells the caller the layer is full. */
+ * the client wrapped "Deaths" in BattleShips' 3.7% column, and retail lets overflowing cell text run on without
+ * clipping. The client keeps at most MAX_LAYOUT_OBJECTS frames per layer (cl_layout.c drops higher numbers, and
+ * camera-event keys pack the number in 10 bits), so a cell whose frames would number past it is not written and false
+ * tells the caller the layer is full. */
 static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gmultiboardcell_s const *cell) {
     bool const icon = cell->show_icon, text = cell->show_value && cell->value[0];
     if (ui_next_frame_number + icon + text > MAX_LAYOUT_OBJECTS) return false;
@@ -161,15 +179,16 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     UI_WriteFrame(mb->MultiboardTitleBackdrop);
     UI_WriteFrame(mb->MultiboardTitle);
     if (!view->minimized) {
+        float const fallback = view->cols ? BZ_WC3_MB_DEFAULT_BOARD_WIDTH / (float)view->cols : 0.0f;
         UI_WriteFrame(body);
         UI_WriteFrame(list);
         list_number = UI_GetWrittenFrameNumber(list);
         for (uint32_t r = 0; r < view->rows; r++) {
-            float x = 0.0f;
+            float x = m.cell_x;
             for (uint32_t c = 0; c < view->cols; c++) {
                 struct gmultiboardcell_s const *cell = &view->cells[r * view->cols + c];
-                float const w = MultiboardItemWidth(cell, view->cols);
-                if (!MultiboardCell(list_number, x, r * m.row, m.row, cell)) {
+                float const w = MultiboardItemWidth(cell, fallback);
+                if (!MultiboardCell(list_number, x, m.cell_y + r * m.row, m.row, cell)) {
                     MultiboardReportFull(view, r, c);
                     r = view->rows;
                     break;
