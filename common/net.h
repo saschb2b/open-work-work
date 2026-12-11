@@ -12,11 +12,15 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 37 // v37: a snapshot lists every entity new to it, even one unchanged since its baseline,
+#define BZ_PROTOCOL_VERSION 38 // v38: sequenced UDP (NA_IP) and online P2P (NA_EOS) payloads use raw-deflate
+                               // compression when smaller (NETCHAN_COMPRESSED_BIT / ONLINE_SIZE_COMPRESSED_BIT), and
+                               // entityState_t deltas encode origin, angle and frame as compact bit-exact field
+                               // deltas, cutting LAN and online traffic by over half
+                               // (v37: a snapshot lists every entity new to it, even one unchanged since its baseline,
                                // and the client starts every full snapshot empty, so a unit the server never sends a
                                // player (invisible to it) is no longer drawn from its baseline; a v37 client would drop
-                               // the unchanged entities a v36 server leaves unlisted
-                               // (v36: entityState_t.sound_damp carries a looping sound's authored volume, so day/night
+                               // the unchanged entities a v36 server leaves unlisted;
+                               // v36: entityState_t.sound_damp carries a looping sound's authored volume, so day/night
                                // ambience and doodad loops play at their row's level instead of full scale;
                                // v35: uiLabel_t carries a line advance and a text shadow, and UIFLAG_CLIP_CHILDREN
                                // cuts child text, so game messages stack, fade and shade as retail's;
@@ -63,6 +67,9 @@ typedef struct {
 #define NETCHAN_HEADER_SIZE 8 // bytes; sequence word then acknowledge word, on sequenced (NA_IP) packets only
 #define NETCHAN_RELIABLE_BIT (1u << 31) // sequence word: carries the reliable message; acknowledge word: its parity
 #define NETCHAN_FRAGMENT_BIT (1u << 30) // sequence word: this datagram is one fragment of a larger packet
+#define NETCHAN_COMPRESSED_BIT (1u << 29) // sequence word: payload after the header is raw-deflate compressed
+#define NETCHAN_SEQUENCE_MASK (NETCHAN_COMPRESSED_BIT - 1) // 29 bits; sequence counter below the three flag bits
+#define NETCHAN_COMPRESS_MIN 64 // bytes; skip deflate on tiny payloads that rarely shrink
 #define NETCHAN_DATAGRAM_SIZE 1400 // bytes of UDP payload; a 1500-byte MTU holds it with IP/UDP headers, unsplit
 #define NETCHAN_FRAGMENT_HEADER_SIZE 16 // bytes; the netchan header, then u32 offset and u32 size of the whole payload
 #define NETCHAN_FRAGMENT_SIZE (NETCHAN_DATAGRAM_SIZE - NETCHAN_FRAGMENT_HEADER_SIZE) // bytes of payload per fragment
@@ -125,6 +132,8 @@ uint32_t Netchan_Transmit(NETSOURCE netsrc, struct netchan *netchan); // bytes s
 // Tests divert every outgoing packet (any address type) into a simulated link; NULL restores real routing.
 void NET_SetPacketHook(void (*hook)(NETSOURCE netsrc, int length, void const *data, netadr_t to));
 uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out_size);
+uint32_t Net_DeflatePayload(uint8_t const *src, uint32_t length, uint8_t *dst, uint32_t capacity);
+int Net_InflatePayload(uint8_t const *src, uint32_t comp_len, uint8_t *dst, uint32_t capacity);
 sizeBuf_t *Netchan_Reliable(struct netchan *netchan);
 bool Netchan_IsSequenced(struct netchan const *netchan);
 void Netchan_Reset(struct netchan *netchan);

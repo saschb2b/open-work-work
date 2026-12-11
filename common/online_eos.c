@@ -695,18 +695,23 @@ void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const 
         .RemoteUserId = user, .SocketId = &online.socket
     };
     if (!Online_Result("request peer", EOS_P2P_AcceptConnection(online.p2p, &accept))) return;
+    uint8_t *compressed = NULL;
+    uint32_t const size_word = Online_PreparePayload(data, (uint32_t)length, &compressed);
+    uint32_t const wire_len = size_word & ONLINE_SIZE_MASK;
+    void const *payload = compressed ? compressed : data;
     uint32_t id = ++online.message_id;
     uint8_t fragment[ONLINE_FRAGMENT_SIZE];
-    for (uint32_t offset = 0; offset < (uint32_t)length;) {
-        uint32_t size = Online_WriteFragment(fragment, id, length, offset, data);
+    for (uint32_t offset = 0; offset < wire_len;) {
+        uint32_t size = Online_WriteFragment(fragment, id, size_word, offset, payload);
         EOS_P2P_SendPacketOptions options = { .ApiVersion = EOS_P2P_SENDPACKET_API_LATEST,
             .LocalUserId = online.user, .RemoteUserId = user, .SocketId = &online.socket,
             .Channel = source == NS_CLIENT ? 0 : 1, .Data = fragment, .DataLengthBytes = size,
             .bAllowDelayedDelivery = EOS_TRUE, .Reliability = EOS_PR_ReliableOrdered,
             .bDisableAutoAcceptConnection = EOS_TRUE };
-        if (!Online_Result("send packet", EOS_P2P_SendPacket(online.p2p, &options))) return;
+        if (!Online_Result("send packet", EOS_P2P_SendPacket(online.p2p, &options))) { free(compressed); return; }
         offset += size - ONLINE_FRAGMENT_HEADER;
     }
+    free(compressed);
 }
 
 int Online_Receive(NETSOURCE source, netadr_t *from, sizeBuf_t *message) {

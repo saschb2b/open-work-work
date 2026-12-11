@@ -760,12 +760,17 @@ TEST(server_net, typed_input_rejects_truncation_and_waits_for_spawn) {
     SV_ParseClientMessage(&msg, client); T_EQ(test_camera_calls, 2);
 }
 
-/* A UDP client sees the Q2 netchan header (sequence, acknowledge) in front of every in-game packet; return the payload. */
+/* A UDP client sees the Q2 netchan header (sequence, acknowledge, optional compression) in front of every in-game packet; return the decoded payload. */
 static int recv_netchan(int sock, uint8_t *buf, size_t size) {
+    static struct netchan chan;
     int const bytes = (int)recv(sock, buf, size, 0);
     if (bytes < NETCHAN_HEADER_SIZE) return bytes;
-    memmove(buf, buf + NETCHAN_HEADER_SIZE, bytes - NETCHAN_HEADER_SIZE);
-    return bytes - NETCHAN_HEADER_SIZE;
+    Netchan_Reset(&chan);
+    sizeBuf_t msg = { .data = buf, .maxsize = (uint32_t)size, .cursize = (uint32_t)bytes };
+    if (!Netchan_Process(&chan, &msg)) return -1;
+    uint32_t const payload = msg.cursize - NETCHAN_HEADER_SIZE;
+    memmove(buf, buf + NETCHAN_HEADER_SIZE, payload);
+    return (int)payload;
 }
 
 static int open_client_socket(void) {
@@ -3330,8 +3335,13 @@ static bool is_fragment(void const *datagram, uint32_t length) {
 
 static bool wire_is_fragment(uint32_t i) { return is_fragment(wire.data[i], wire.size[i]); }
 
-/* Payload bytes that differ at every fragment boundary and between seeds, so a misplaced fragment shows. */
-static uint8_t pattern_byte(uint32_t i, uint32_t seed) { return (uint8_t)((i + seed) * 131 + (i >> 9)); }
+/* Incompressible payload bytes that differ at every fragment boundary and between seeds, so fragmentation boundary
+ * tests exercise exact datagram sizes (1400, 1401, 2*1384, 100 KB) even with netchan deflate compression enabled. */
+static uint8_t pattern_byte(uint32_t i, uint32_t seed) {
+    uint32_t x = (i + 1u) ^ (seed * 0x9e3779b9u);
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return (uint8_t)x;
+}
 
 static void fill_message(struct netchan *chan, uint32_t size, uint32_t seed) {
     uint8_t *data = SZ_GetSpace(&chan->message, size);

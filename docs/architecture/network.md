@@ -298,6 +298,52 @@ The `stress_net` modem link now drops single fragments, so a big snapshot arrive
 in 90 s instead of 23. The old figure let a snapshot larger than the MTU be lost or kept as one piece; a real IP path
 splits it too, and drops it when any piece is lost.
 
+## Network traffic optimizations (protocol 38)
+
+Protocol 38 cuts LAN (`NA_IP`) and online (`NA_EOS`) wire traffic by over 50% across both signon and live gameplay
+without changing game rules or save formats:
+
+- **Stateless payload compression (LAN and EOS).** `Net_DeflatePayload` / `Net_InflatePayload` (`common/net.c`)
+  provide shared stateless raw deflate (`windowBits = -15`, `Z_BEST_SPEED`) for both transports on payloads of at
+  least `NETCHAN_COMPRESS_MIN` (64) bytes; tiny or incompressible payloads go raw so packets never expand.
+  - **LAN (`NA_IP`):** `Netchan_BuildPacket` compresses sequenced payloads before `Netchan_SendDatagrams` fragments
+    them, setting bit 29 (`NETCHAN_COMPRESSED_BIT`) in the sequence word while sequence counters use the lower 29 bits
+    (`NETCHAN_SEQUENCE_MASK`). `Netchan_Process` inflates after fragment reassembly and before advancing
+    `incoming_sequence`, rejecting corrupt, truncated, or oversized streams.
+  - **Online (`NA_EOS`):** `Online_Send` calls `Online_PreparePayload` before `Online_WriteFragment` splits the
+    message into `ONLINE_FRAGMENT_DATA` chunks, setting bit 31 (`ONLINE_SIZE_COMPRESSED_BIT`) in the fragment header's
+    `size` word (lower 31 bits `ONLINE_SIZE_MASK` carry the wire length). `Online_ReadFragment` checks that all
+    fragments agree on the full `size` word and inflates after reassembly, rejecting corrupt, empty, or oversized
+    streams.
+- **Bit-exact compact entity deltas.** `common/msg.c` encodes the three highest-churn `entityState_t` fields as
+  bit-exact deltas relative to the baseline/previous state: `origin` (`NFT_DELTA_VEC3`: 1-byte changed-axis and
+  raw/delta mode mask followed by only changed axes as zigzag-varint order-preserving float32 deltas or raw 4-byte
+  floats when a varint would take 4+ bytes, skipping unchanged `z` on flat terrain), `angle` (`NFT_DELTA_ANGLE`:
+  zigzag-varint signed 16-bit step delta), and `frame` (`NFT_DELTA_LONG`: zigzag-varint `uint32_t` delta, turning
+  per-tick `+FRAMETIME` animation advances into identical 2-byte deltas that deflate collapses).
+- **Per-tick and `begin` unicast coalescing.** `SV_Frame` and `SV_Begin_f` set `sv.defer_unicast` so `PF_Unicast`
+  appends `svc_layout`, `svc_fogofwar`, and HUD updates into `client->netchan.message` (flushing early if the buffer
+  passes `MAX_MSGLEN / 2`) instead of sending a separate UDP datagram per call. On `(4)LostTemple.w3m`, `ClientBegin`'s
+  initial FOW/layout/music burst drops from 71 datagrams to one compressed packet, and per-tick unicasts share the
+  same compressed datagram as `svc_frame`. Standalone `PF_Unicast` calls outside a frame still flush immediately.
+- **Dense baseline pages and off-screen static scenery.** `SV_Baselines_f` reserves `BZ_BASELINE_MAX_BYTES` (128 bytes)
+  instead of 512 bytes per baseline within `SV_SignonLimit`, cutting signon baseline round trips by ~30% while keeping
+  every page unfragmented. `SV_BuildClientFrame` zeroes `state->frame` for off-screen `SVF_STATIC_SCENERY` edicts
+  (`tier < SNAPSHOT_TIER_ON_SCREEN`), so explored off-screen trees and doodads emit zero per-tick animation deltas and
+  resume their live frame once they enter the camera's view box.
+
+Measured on `(4)LostTemple.w3m` (4-player melee, Host ↔ UDP Guest + 2 AI): signon S→C wire traffic dropped from
+292,862 B to 127,087 B (-56.6%) and gameplay S→C bandwidth dropped from 6.88 KiB/s to 2.73 KiB/s (-60.3%). In
+`stress_net`, 256 unit names complete in 6,520 ms instead of 14,800 ms (-55.9%) and the 900-unit mass-spawn test
+delivers 154 snapshots instead of 9.
+
+Tests: `tests/test_net_traffic.c` (`net.entity_delta_*`, `netchan.compresses_compressible_payload_and_skips_tiny_or_incompressible`),
+`tests/test_online_packet.c` (`online_packet.compresses_*`, `online_packet.skips_compression_*`,
+`online_packet.rejects_corrupt_mismatched_empty_and_oversized_compressed_packets`), and
+`games/warcraft-3/tests/test_server_net_traffic.c` (`netchan.compressed_large_packet_uses_fewer_fragments_and_reassembles_exact`,
+`server_net.unicast_coalesces_during_frame_and_begin`, `server_net.offscreen_static_scenery_freezes_animation_frame`,
+`server_net.baselines_pack_densely_and_compress_within_signon_budget`).
+
 ## Cinematic filter player state (protocol 23)
 
 Protocol 22 adds `cinefilter_blendmode` to the generic player-state delta

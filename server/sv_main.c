@@ -519,12 +519,14 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
     external_clock = ge && ge->ExternalOwnsClock && ge->ExternalOwnsClock();
     if (external_steps) {
         if (sv.state == ss_game && !sv.paused) {
+            sv.defer_unicast = true;
             FOR_LOOP(i, external_steps) {
                 SV_RunGameFrame();
                 completed_steps++;
                 if (sv.paused || !ge || sv_external_map_pending || sv_external_quit_pending ||
                     (ge->ExternalCanAdvance && !ge->ExternalCanAdvance())) break;
             }
+            sv.defer_unicast = false;
         }
         if (ge && ge->ExternalStepComplete) ge->ExternalStepComplete(completed_steps);
         if (svs.initialized) SV_SendClientMessages();
@@ -557,7 +559,9 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
     }
 
     sv.next_frame_msec = SV_ClampSimulationDeadlineStep(svs.realtime, sv.next_frame_msec, SV_TickMsec());
+    sv.defer_unicast = true;
     SV_RunGameFrame();
+    sv.defer_unicast = false;
     /* Re-read CS_TICK_MSEC after RunFrame so mid-game speed changes take effect on the very next tick. */
     sv.next_frame_msec += SV_TickMsec();
     SV_SendClientMessages();

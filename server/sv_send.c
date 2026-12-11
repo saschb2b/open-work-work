@@ -44,9 +44,14 @@ void PF_Unicast(edict_t *ent) {
      * payload. Publish those configstrings first so a client never parses a
      * layout that references a resource slot it has not registered yet. */
     SV_QueuePendingConfigStrings();
+    /* Coalesce per-tick / ClientBegin unicasts into one packet (flushing before half-buffer so reliable configstrings
+     * and the trailing svc_frame still share the same compressed transmission). */
+    if (sv.defer_unicast && client->netchan.message.cursize &&
+        client->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
+        Netchan_Transmit(NS_SERVER, &client->netchan);
     SZ_Write(&client->netchan.message, sv.multicast.data, sv.multicast.cursize);
     SZ_Clear(&sv.multicast);
-    Netchan_Transmit(NS_SERVER, &client->netchan);
+    if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &client->netchan);
 }
 
 void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload) {

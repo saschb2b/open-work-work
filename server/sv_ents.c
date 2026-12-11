@@ -217,6 +217,10 @@ void SV_BuildClientFrame(client_t *client) {
         entityState_t *state = SV_NextClientEntity();
         *state = edict->s;
         ge->CustomizeEntity(clent->client->ps.number, edict, state);
+        /* Off-screen static scenery (explored trees/doodads) is frustum-culled on the client; freeze its animation
+         * clock out of view so hundreds of explored trees do not emit per-tick frame deltas over LAN. */
+        if ((edict->svflags & SVF_STATIC_SCENERY) && candidates[index].tier < SNAPSHOT_TIER_ON_SCREEN)
+            state->frame = 0;
         if (edict->selected & (1 << clent->client->ps.number)) {
             state->renderfx |= RF_SELECTED;
         }

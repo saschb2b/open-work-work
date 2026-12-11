@@ -143,6 +143,7 @@ extern struct server {
     /* Multiplayer start: nobody plays until every player has loaded (SV_HoldForLoadingPlayers). */
     bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
+    bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
     uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
     uint32_t keepalive; /* real-time deadline for connected clients without gameplay snapshots */
     entityState_t *baselines;
