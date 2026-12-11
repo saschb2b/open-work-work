@@ -908,7 +908,8 @@ static void LT_StepTitleClean(void) {
 }
 
 TEST(launcher, bundled_release_notes_and_clean_title_bar) {
-    PATHSTR dir, share, game_dir, notes_path;
+    PATHSTR dir, share;
+    char game_dir[MAX_PATHLEN + 32], notes_path[MAX_PATHLEN + 64];
     updNews_t news;
     FILE *f;
     snprintf(share, sizeof(share), "%s", Test_TempPath("launcher-bundled-share"));
