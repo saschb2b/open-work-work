@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <zlib.h>
 #include "common.h"
 #include "test.h"
@@ -121,5 +122,127 @@ TEST(user_maps, streams_read_maps_in_pieces_in_read_file_order) {
     T_ASSERT(!FS_OpenStream("Maps\\Stream\\Absent.w3x", &s));
     snprintf(mpq, sizeof(mpq), "%s/Maps/Stream/Piece.w3x", home);
     remove(mpq); /* later suites list the maps of every game folder */
+    FS_SetHomeDirectory(old_home);
+}
+
+static bool write_bytes(cstring_t path, void const *bytes, size_t size) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return false;
+    bool const ok = fwrite(bytes, 1, size, f) == size;
+    return !fclose(f) && ok;
+}
+
+TEST(user_maps, folder_resolves_root_and_subfolders_and_rejects_escapes) {
+    char old_home[MAX_PATHLEN], home[MAX_PATHLEN], dir[MAX_PATHLEN], expect[MAX_PATHLEN + 32];
+    struct stat st;
+
+    snprintf(old_home, sizeof(old_home), "%s", FS_HomePath());
+    snprintf(home, sizeof(home), "%s", Test_TempPath("maps-folder-home"));
+    FS_SetHomeDirectory(home);
+
+    T_ASSERT(FS_UserMapsFolder("", dir, sizeof(dir)));
+    snprintf(expect, sizeof(expect), "%s/Maps", home);
+    T_STREQ(dir, expect);
+    T_ASSERT(!stat(dir, &st) && S_ISDIR(st.st_mode));
+
+    T_ASSERT(FS_UserMapsFolder("Maps\\Download\\Custom", dir, sizeof(dir)));
+    snprintf(expect, sizeof(expect), "%s/Maps/Download/Custom", home);
+    T_STREQ(dir, expect);
+    T_ASSERT(!stat(dir, &st) && S_ISDIR(st.st_mode));
+
+    T_ASSERT(FS_UserMapsFolder("/FrozenThrone/", dir, sizeof(dir)));
+    snprintf(expect, sizeof(expect), "%s/Maps/FrozenThrone", home);
+    T_STREQ(dir, expect);
+    T_ASSERT(!stat(dir, &st) && S_ISDIR(st.st_mode));
+
+    T_ASSERT(!FS_UserMapsFolder("..\\escape", dir, sizeof(dir)));
+    T_ASSERT(!FS_UserMapsFolder("Download/../escape", dir, sizeof(dir)));
+    T_ASSERT(!FS_UserMapsFolder("Bad:Name", dir, sizeof(dir)));
+    T_ASSERT(!FS_UserMapsFolder("Bad|Name", dir, sizeof(dir)));
+    T_ASSERT(!FS_UserMapsFolder("", dir, 4));
+    FS_SetHomeDirectory(old_home);
+}
+
+TEST(user_maps, file_url_encodes_spaces_and_normalizes_separators) {
+    char url[MAX_PATHLEN];
+
+    T_ASSERT(FS_PathToFileURL("/home/my user/Maps/a#1%2", url, sizeof(url)));
+    T_STREQ(url, "file:///home/my%20user/Maps/a%231%252");
+
+    T_ASSERT(FS_PathToFileURL("C:\\Users\\My User\\AppData\\Roaming\\warcraft-3\\Maps", url, sizeof(url)));
+    T_STREQ(url, "file:///C:/Users/My%20User/AppData/Roaming/warcraft-3/Maps");
+
+    T_ASSERT(!FS_PathToFileURL(NULL, url, sizeof(url)));
+    T_ASSERT(!FS_PathToFileURL("", url, sizeof(url)));
+    T_ASSERT(!FS_PathToFileURL("/home/user/Maps", url, 10));
+}
+
+TEST(user_maps, import_validates_deduplicates_and_keeps_distinct_maps) {
+    char old_home[MAX_PATHLEN], home[MAX_PATHLEN], src_a[MAX_PATHLEN], src_b[MAX_PATHLEN], src_bad[MAX_PATHLEN];
+    char src_txt[MAX_PATHLEN], disk[MAX_PATHLEN + 64], rel[MAX_PATHLEN];
+
+    snprintf(old_home, sizeof(old_home), "%s", FS_HomePath());
+    snprintf(home, sizeof(home), "%s", Test_TempPath("import-map-home"));
+    FS_SetHomeDirectory(home);
+    FS_AddUserMapsDirectory();
+
+    snprintf(src_a, sizeof(src_a), "%s", Test_TempPath("import-src-a/CustomMap.w3x"));
+    snprintf(src_b, sizeof(src_b), "%s", Test_TempPath("import-src-b/CustomMap.w3x"));
+    snprintf(src_bad, sizeof(src_bad), "%s", Test_TempPath("import-src-bad/NotAMap.w3x"));
+    snprintf(src_txt, sizeof(src_txt), "%s", Test_TempPath("import-src-txt/Readme.txt"));
+    {
+        /* Ensure parent temp folders exist before creating fixture files. */
+        char d[MAX_PATHLEN];
+        snprintf(d, sizeof(d), "%s", Test_TempPath("import-src-a"));
+        FS_SetHomeDirectory(d);
+        FS_SetHomeDirectory(Test_TempPath("import-src-b"));
+        FS_SetHomeDirectory(Test_TempPath("import-src-bad"));
+        FS_SetHomeDirectory(Test_TempPath("import-src-txt"));
+        FS_SetHomeDirectory(home);
+    }
+    T_ASSERT(write_bytes(src_a, "HM3Wfirst-map", 13));
+    T_ASSERT(write_bytes(src_b, "MPQ\x1asecond-map", 14));
+    T_ASSERT(write_bytes(src_bad, "HTMLnot-a-map", 13));
+    T_ASSERT(write_bytes(src_txt, "HM3Wwrong-ext", 13));
+
+    /* Non-maps and bogus headers are refused. */
+    T_ASSERT(!FS_ImportUserMap(src_bad, "", rel, sizeof(rel)));
+    T_ASSERT(!FS_ImportUserMap(src_txt, "", rel, sizeof(rel)));
+    T_ASSERT(!FS_ImportUserMap(Test_TempPath("does-not-exist.w3x"), "", rel, sizeof(rel)));
+    T_ASSERT(!FS_ImportUserMap(src_a, "../escape", rel, sizeof(rel)));
+
+    /* First import lands in <home>/Maps/CustomMap.w3x. */
+    T_ASSERT(FS_ImportUserMap(src_a, "", rel, sizeof(rel)));
+    T_STREQ(rel, "Maps\\CustomMap.w3x");
+    snprintf(disk, sizeof(disk), "%s/Maps/CustomMap.w3x", home);
+    T_ASSERT(file_has(disk, "HM3Wfirst-map", 13));
+
+    /* Re-importing an identical file deduplicates instead of creating a numbered copy. */
+    T_ASSERT(FS_ImportUserMap(src_a, "", rel, sizeof(rel)));
+    T_STREQ(rel, "Maps\\CustomMap.w3x");
+
+    /* Importing a different map with the same filename keeps both without overwriting. */
+    T_ASSERT(FS_ImportUserMap(src_b, "", rel, sizeof(rel)));
+    T_STREQ(rel, "Maps\\CustomMap (2).w3x");
+    T_ASSERT(file_has(disk, "HM3Wfirst-map", 13));
+    snprintf(disk, sizeof(disk), "%s/Maps/CustomMap (2).w3x", home);
+    T_ASSERT(file_has(disk, "MPQ\x1asecond-map", 14));
+
+    /* Importing a file already inside the user Maps tree returns its existing relative path directly. */
+    T_ASSERT(FS_ImportUserMap(disk, "", rel, sizeof(rel)));
+    T_STREQ(rel, "Maps\\CustomMap (2).w3x");
+
+    /* Subfolder import places the map under Maps\<subdir>\. */
+    T_ASSERT(FS_ImportUserMap(src_a, "Download", rel, sizeof(rel)));
+    T_STREQ(rel, "Maps\\Download\\CustomMap.w3x");
+    snprintf(disk, sizeof(disk), "%s/Maps/Download/CustomMap.w3x", home);
+    T_ASSERT(file_has(disk, "HM3Wfirst-map", 13));
+
+    /* Clean up imported maps so later suites do not see fixture files in gameDirs. */
+    remove(disk);
+    snprintf(disk, sizeof(disk), "%s/Maps/CustomMap.w3x", home);
+    remove(disk);
+    snprintf(disk, sizeof(disk), "%s/Maps/CustomMap (2).w3x", home);
+    remove(disk);
     FS_SetHomeDirectory(old_home);
 }

@@ -370,6 +370,7 @@ int CL_ModelIndex(cstring_t modelName);
 int CL_ImageIndex(cstring_t imageName);
 int CL_FontIndex(cstring_t fontName, uint32_t fontSize);
 void CL_UIMenuCommand(cstring_t command);
+bool CL_ImportDroppedMap(cstring_t disk_path);
 
 /* Entity one-shot sound/effect events (cl_fx.c) */
 void CL_EntityEvent(entityState_t const *ent);

@@ -350,6 +350,26 @@ void Sys_OpenURL(cstring_t url) {
     if (SDL_OpenURL(url)) fprintf(stderr, "Sys_OpenURL: cannot open %s: %s\n", url, SDL_GetError());
 }
 
+/* A local folder in the system's file manager (open_maps_folder); false when unsupported or failed. */
+bool Sys_OpenFolder(cstring_t path) {
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+    (void)path;
+    return false;
+#else
+    char target[MAX_PATHLEN * 3];
+    if (!path || !path[0]) return false;
+#ifdef _WIN32
+    if (snprintf(target, sizeof(target), "%s", path) >= (int)sizeof(target)) return false;
+    for (char *p = target; *p; p++)
+        if (*p == '/') *p = '\\';
+#else
+    if (!FS_PathToFileURL(path, target, sizeof(target))) return false;
+#endif
+    if (SDL_OpenURL(target)) return fprintf(stderr, "Sys_OpenFolder: cannot open %s: %s\n", path, SDL_GetError()), false;
+    return true;
+#endif
+}
+
 /* Read a line from stdin for dedicated server console input.
  * Returns NULL if no input is available (non-blocking check). */
 #ifndef __EMSCRIPTEN__

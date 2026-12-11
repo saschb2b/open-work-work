@@ -7081,6 +7081,96 @@ TEST(menu_fdf, click_command_is_enabled_only_by_the_exact_environment_value) {
     T_ASSERT(!UI_ClickEnabledByEnvironment("11"));
 }
 
+static bool test_menu_extra_map_present;
+static int test_menu_map_list_dynamic(cstring_t path, cstring_t ext, string_t out, int size) {
+    int used = 0, count = 0;
+    cstring_t const maps[] = {
+        "Maps\\Alpha.w3m",
+        "Maps\\Zeta.w3m",
+        "Maps\\Download\\Inner.w3m",
+        "Maps\\Download\\Pasted.w3m",
+    };
+    uint32_t const n = test_menu_extra_map_present ? 4 : 3;
+    (void)path;
+    if (strcmp(ext, ".w3m")) return 0;
+    FOR_LOOP(i, n) {
+        int len = (int)strlen(maps[i]) + 1;
+        if (used + len >= size) break;
+        memcpy(out + used, maps[i], (size_t)len);
+        used += len, count++;
+    }
+    if (used < size) out[used] = '\0';
+    return count;
+}
+
+TEST(menu_fdf, maps_folder_shortcut_refresh_and_import_work_across_map_screens) {
+    menuImport_t saved = mi;
+    frameDef_t *btn;
+
+    test_glue_setup();
+    test_menu_extra_map_present = false;
+    mi.Cvar_Register = test_cvar_register;
+    mi.FS_RegisterArchiveMapSource = test_capture_map_archive_source;
+    mi.FS_GetFileList = test_menu_map_list_dynamic;
+    mi.Cvar_Set = test_cvar_set;
+    mi.LAN_RefreshServers = test_lan_refresh;
+    M_Init();
+
+    /* Single-player Custom Game: Maps Folder button exists and tracks the active subfolder. */
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    btn = UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapsFolderButton");
+    T_NOT_NULL(btn);
+    if (btn) {
+        T_ASSERT(!btn->hidden);
+        T_STREQ(btn->OnClick, "menu_open_maps_folder");
+    }
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_open_maps_folder");
+    T_STREQ(captured_command, "open_maps_folder\n");
+
+    /* Select Zeta, paste a new map on disk, and refresh: Zeta stays selected and new maps appear. */
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Zeta.w3m");
+    Cmd_ExecuteString("menu_lan_select 0");
+    Cmd_ExecuteString("menu_lan_open");
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_open_maps_folder");
+    T_STREQ(captured_command, "open_maps_folder \"Download\"\n");
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    test_menu_extra_map_present = true;
+    Cmd_ExecuteString("menu_maps_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    T_EQ(LAN_MapListState()->count, 3u); /* [..], Inner, Pasted */
+
+    /* Drag-and-drop import jumps to and selects the imported map immediately. */
+    Cmd_ExecuteString("menu_map_imported \"Maps\\Download\\Pasted.w3m\"");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Pasted.w3m");
+
+    /* LAN Create Game also exposes the Maps Folder button. */
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    btn = UI_FindChildFrame(UI_FindFrame("GameSettingsPanel"), "MapsFolderButton");
+    T_NOT_NULL(btn);
+    if (btn) T_STREQ(btn->OnClick, "menu_open_maps_folder");
+
+    /* LAN Browser: menu_maps_refresh must not trigger a LAN server broadcast refresh. */
+    Cmd_ExecuteString("menu_joinserver");
+    test_glue_tick(1000);
+    menu_test_refreshes = 0;
+    Cmd_ExecuteString("menu_maps_refresh");
+    T_EQ(menu_test_refreshes, 0);
+
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* The Internet game list (screens/online_browser.c) through its real commands: the service's rooms from fake
  * mi.Online_* imports, the open-slot and map filters, a column click, the search box, the refresh timer and Join. */
 static menuLanGame_t const test_online_rooms[] = {
