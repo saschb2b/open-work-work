@@ -504,8 +504,9 @@ static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFo
         return;
     }
     
+    /* FDF FontJustificationOffset Y points up while screen Y points down. */
     text_rect.x += frame->Font.Justification.Offset.x;
-    text_rect.y += frame->Font.Justification.Offset.y;
+    text_rect.y -= frame->Font.Justification.Offset.y;
 
     color32_t color = frame->Font.Color;
     if (color.a == 0 && (color.r || color.g || color.b)) {

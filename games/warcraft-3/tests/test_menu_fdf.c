@@ -7419,3 +7419,33 @@ TEST(menu_fdf, edit_focus_updates_client_text_input_rect) {
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
+
+/* FDF FontJustificationOffset Y points up (e.g. BattleNet/EscMenu button templates use -0.001/-0.002 to nudge
+ * text down), while screen rects are Y-down. Previously UI_DrawTextAligned added Offset.y without negating it. */
+TEST(menu_fdf, button_text_negates_fdf_y_justification_offset) {
+    frameDef_t *root;
+    rect_t scene = { 0.0f, 0.0f, 0.8f, 0.6f };
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    parse_fdf("button_offset.fdf",
+        "Frame \"FRAME\" \"OffsetRoot\" { Width 0.8, Height 0.6,"
+        " Frame \"GLUETEXTBUTTON\" \"TestOffsetBtn\" {"
+        "  Width 0.2, Height 0.035,"
+        "  SetPoint TOPLEFT, \"OffsetRoot\", TOPLEFT, 0.1, -0.2,"
+        "  ButtonText \"TestOffsetBtnText\","
+        "  Frame \"TEXT\" \"TestOffsetBtnText\" {"
+        "   FrameFont \"MasterFont\", 0.013, \"\","
+        "   FontJustificationOffset 0.01 -0.002,"
+        "   Text \"OK\","
+        "  }"
+        " } }");
+    root = UI_FindFrame("OffsetRoot");
+    T_NOT_NULL(root);
+    captured_text_draws = 0;
+    UI_DrawFrameInScene(root, &scene);
+    T_EQ(captured_text_draws, 1);
+    T_FEQ(captured_text_rects[0].x, 0.110f, 0.0005f);
+    T_FEQ(captured_text_rects[0].y, 0.202f, 0.0005f);
+    mi = saved;
+}
