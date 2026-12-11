@@ -591,6 +591,7 @@ void R_RenderFogOfWar(void);
 void R_UpdateFogOfWarData(void);
 uint32_t R_GetFogOfWarTexture(void);
 uint32_t R_GetMinimapFogOfWarTexture(void);
+uint32_t R_SelectMinimapFogTexture(uint32_t rdflags, uint32_t active_tex, uint32_t white_tex);
 bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step);
 void R_FogBlurTent(uint8_t const *src, uint8_t *tmp, uint8_t *dst, uint32_t width, uint32_t height);
 

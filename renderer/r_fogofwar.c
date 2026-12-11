@@ -499,14 +499,15 @@ uint32_t R_GetFogOfWarTexture(void) {
     return tr.texture[TEX_WHITE]->texid;
 }
 
+/* Minimap fog respects RDF_NOFOG just like world fog (FogEnable(false) clears both in retail). */
+uint32_t R_SelectMinimapFogTexture(uint32_t rdflags, uint32_t active_tex, uint32_t white_tex) {
+    return !(rdflags & RDF_NOFOG) && active_tex ? active_tex : white_tex;
+}
+
 uint32_t R_GetMinimapFogOfWarTexture(void) {
-    if (fow_resources.network) {
-        return fow_resources.network->texid;
-    }
-    if (fow_resources.rt[FOW_RT_RESULT]) {
-        return fow_resources.rt[FOW_RT_RESULT]->texture;
-    }
-    return tr.texture[TEX_WHITE]->texid;
+    uint32_t active = fow_resources.network ? fow_resources.network->texid
+        : (fow_resources.rt[FOW_RT_RESULT] ? fow_resources.rt[FOW_RT_RESULT]->texture : 0);
+    return R_SelectMinimapFogTexture(tr.viewDef.rdflags, active, tr.texture[TEX_WHITE]->texid);
 }
 
 void R_UpdateFogOfWarData(void) {

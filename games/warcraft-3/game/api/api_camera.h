@@ -496,28 +496,40 @@ uint32_t PanCameraToTimed(jass_t *j) {
     G_StartCameraPanTimed(G_CurrentCameraClient("PanCameraToTimed"), (vec2_t){ x, y }, duration);
     return 0;
 }
+#define WC3_CAMERA_PAN_EPSILON 0.001f // seconds or world units; retail 1.29.2 CGameCamera::Pan/PanTimed instant-snap threshold that skips zOffsetDest
+
+/* Retail 1.29.2 CGameCamera::Pan / PanTimed (0x5e1a00 / 0x5e1d70) snap XY and
+ * jump past the useZ height animation whenever distance < 0.001 (or duration <
+ * 0.001 for PanTimed), leaving CAMERA_FIELD_ZOFFSET untouched. */
+static bool G_CameraPanHasDisplacement(gameClient_t *gc, vec2_t destination) {
+    camerasetup_t cur = G_CameraStateAtTime(gc, G_Time());
+    vec2_t dst = G_ClampCameraPosition(gc, &destination);
+    float dx = dst.x - cur.position.x, dy = dst.y - cur.position.y;
+    return sqrtf(dx * dx + dy * dy) >= WC3_CAMERA_PAN_EPSILON;
+}
+
 uint32_t PanCameraToWithZ(jass_t *j) {
     API_EACH_PLAYER(PanCameraToWithZ);
-    float x = jass_checknumber(j, 1);
-    float y = jass_checknumber(j, 2);
+    vec2_t dst = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     float zOffsetDest = jass_checknumber(j, 3);
     gameClient_t *gc = G_CurrentCameraClient("PanCameraToWithZ");
     if (gc) {
-        G_SetCameraFieldForCurrentPlayer(CAMERA_FIELD_ZOFFSET, zOffsetDest, 0.0f);
-        G_StartCameraPanDefault(gc, (vec2_t){ x, y });
+        if (G_CameraPanHasDisplacement(gc, dst))
+            G_SetCameraFieldForCurrentPlayer(CAMERA_FIELD_ZOFFSET, zOffsetDest, 0.0f);
+        G_StartCameraPanDefault(gc, dst);
     }
     return 0;
 }
 uint32_t PanCameraToTimedWithZ(jass_t *j) {
     API_EACH_PLAYER(PanCameraToTimedWithZ);
-    float x = jass_checknumber(j, 1);
-    float y = jass_checknumber(j, 2);
+    vec2_t dst = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     float zOffsetDest = jass_checknumber(j, 3);
     float duration = jass_checknumber(j, 4);
     gameClient_t *gc = G_CurrentCameraClient("PanCameraToTimedWithZ");
     if (gc) {
-        G_SetCameraFieldForCurrentPlayer(CAMERA_FIELD_ZOFFSET, zOffsetDest, duration);
-        G_StartCameraPanTimed(gc, (vec2_t){ x, y }, duration);
+        if (duration >= WC3_CAMERA_PAN_EPSILON && G_CameraPanHasDisplacement(gc, dst))
+            G_SetCameraFieldForCurrentPlayer(CAMERA_FIELD_ZOFFSET, zOffsetDest, duration);
+        G_StartCameraPanTimed(gc, dst, duration);
     }
     return 0;
 }

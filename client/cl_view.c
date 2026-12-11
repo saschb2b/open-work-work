@@ -42,6 +42,7 @@ static bool V_EntityDebugEnabled(void) {
 }
 
 static bool world_loaded = false;
+static bool world_view_built = false;
 static bool begin_sent = false;
 static uint32_t begin_sent_time; /* SDL ticks when begin went out */
 static double client_map_load_debug_start;
@@ -153,11 +154,14 @@ vec3_t lightAngles = {-40,0,60};
  * lifecycle flags so CL_PrepRefresh performs one registration pass. */
 void CL_RestartRefresh(void) {
     world_loaded = false;
+    world_view_built = false;
     begin_sent = false;
     cl.loading_waiting = false;
     cl.loading_alternate = false;
     cl.loading_ready_time = 0;
     cl.refresh_prepped = false;
+    cl.viewDef.camerastate[0] = (viewCamera_t){0};
+    cl.viewDef.camerastate[1] = (viewCamera_t){0};
 }
 
 static void CL_LoadingStage(float progress) {
@@ -634,6 +638,7 @@ void CL_PrepRefresh(void) {
     if (!cl.precache_ready || !cl.layout[LAYER_LOADING]) return;
     if (!*cl.configstrings[CS_WORLD]) {
         world_loaded = false;
+        world_view_built = false;
         begin_sent = false;
         return;
     }
@@ -772,6 +777,8 @@ void V_RenderView(void) {
         vec3_t target = { 0, 0, 90 };
         uint32_t const elapsed = lastTime && cl.time >= lastTime ? cl.time - lastTime : 0;
 
+        world_view_built = false;
+
         cl.viewDef.target = target;
         cl.viewDef.viewport = (rect_t) { 0, 0, 1, 1 };
         cl.viewDef.scissor = (rect_t) { 0, 0, 1, 1 };
@@ -794,9 +801,15 @@ void V_RenderView(void) {
     }
 
     rebuild = V_AdvanceSceneTime(&cl.viewDef, cl.time, &lastTime, Cvar_Integer("paused", 0));
+    /* A map that pauses before the first active frame (e.g. a startup dialog calling
+     * PauseGameOn) reaches ca_active with no world viewDef built yet. Build the
+     * initial scene once while keeping deltaTime at zero. */
+    if (!world_view_built)
+        rebuild = true;
     /* Local presentation state can change while simulation snapshots are paused. */
     cl.viewDef.game_variant = cl.playerstate.stats[UI_PLAYERSTAT_GAME_VARIANT];
     if (rebuild) {
+        world_view_built = true;
         cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / (float)Com_ParseTickMsec(cl.configstrings[CS_TICK_MSEC]);
         cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
         /* Warcraft III's 3D world occupies the area above the command console.
@@ -1166,5 +1179,44 @@ TEST(client_camera, terrain_offsets_interpolate) {
     Matrix4_identity(&identity);
     T_EQ(memcmp(&cl.viewDef.viewProjectionMatrix, &identity, sizeof(identity)), 0);
     cl.viewDef = saved; re = api; world_loaded = loaded;
+}
+
+static viewDef_t v_test_rendered_view;
+static void v_test_capture_frame(viewDef_t const *view) { v_test_rendered_view = *view; }
+
+/* A map that pauses before the first active frame must still build its initial world viewDef once. */
+TEST(client_camera, first_paused_world_frame_builds_initial_view) {
+    viewDef_t saved = cl.viewDef;
+    player_t saved_ps = cl.playerstate;
+    refExport_t api = re;
+    connstate_t saved_state = cls.state;
+    bool loaded = world_loaded, built = world_view_built;
+    uint32_t saved_active = cl.num_active;
+    cstring_t saved_paused = Cvar_String("paused", "0");
+    char paused_copy[16];
+    strlcpy(paused_copy, saved_paused ? saved_paused : "0", sizeof(paused_copy));
+
+    re.GetWindowSize = v_test_window; re.CameraUsesTerrainHeight = v_test_absolute;
+    re.RenderFrame = v_test_capture_frame;
+    world_loaded = true; world_view_built = false; cls.state = ca_active; cl.num_active = 0;
+    cl.viewDef = (viewDef_t){ .rdflags = RDF_NOWORLDMODEL };
+    cl.playerstate = (player_t){ .rdflags = RDF_NOFOG | RDF_NOFOGMASK };
+    cl.viewDef.camerastate[0] = cl.viewDef.camerastate[1] = (viewCamera_t){
+        .origin = { 0, 0, 0 }, .viewangles = { 326, 0, 0 }, .distance = 1650, .fov = 50, .znear = 100, .zfar = 5000
+    };
+    Cvar_Set("paused", "1");
+    v_test_rendered_view = (viewDef_t){0};
+    V_RenderView();
+
+    T_ASSERT(world_view_built);
+    T_ASSERT(!(v_test_rendered_view.rdflags & RDF_NOWORLDMODEL));
+    T_ASSERT(v_test_rendered_view.rdflags & RDF_NOFOG);
+    T_ASSERT(v_test_rendered_view.viewport.w > 0.0f && v_test_rendered_view.viewport.h > 0.0f);
+    T_EQ(v_test_rendered_view.deltaTime, 0u);
+    T_FEQ(Vector3_distance(&v_test_rendered_view.target, &v_test_rendered_view.camerastate[0].eye), 1650.0f, 0.1f);
+
+    Cvar_Set("paused", paused_copy);
+    cl.viewDef = saved; cl.playerstate = saved_ps; cl.num_active = saved_active;
+    re = api; cls.state = saved_state; world_loaded = loaded; world_view_built = built;
 }
 #endif
