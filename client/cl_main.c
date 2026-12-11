@@ -2475,9 +2475,10 @@ void CL_FramePrepare(uint32_t msec) {
     CL_SendSoundEvents();
     CL_CheckTimeout();
     CL_SendCommand();
-    if (cls.state == ca_connected && !cl.refresh_prepped) {
-        CL_PrepRefresh();
-    } else if (cls.state == ca_active) {
+    /* Live configstring updates apply immediately in CL_ParseConfigString -> CL_UpdateConfigString once
+     * cl.refresh_prepped is true; re-running CL_PrepRefresh every active frame rescanned all tables and
+     * reloaded CS_ORDER_MARKER from MPQ every frame. */
+    if ((cls.state == ca_connected || cls.state == ca_active) && !cl.refresh_prepped) {
         CL_PrepRefresh();
     }
 }

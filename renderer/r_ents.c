@@ -20,6 +20,16 @@ static mat4_t const r_identity_entity_basis = { .v = {
  * and cos(yaw) do not round identically to the original quaternion path.
  * The rotation origin supplied by R_GetEntityMatrix is always zero. */
 static void R_YawEntityPlacement(mat4_t *out, modelPose_t const *pose) {
+    float const scale = pose->scale;
+    if (pose->angles.yaw == 0.0f) {
+        *out = (mat4_t){ .v = {
+            scale, 0, 0, 0,
+            0, scale, 0, 0,
+            0, 0, scale, 0,
+            pose->origin.x, pose->origin.y, pose->origin.z, 1,
+        } };
+        return;
+    }
     float const half = pose->angles.yaw * 0.5f;
     float const sine = sinf(half), cosine = cosf(half);
     float const doubled_sine = sine + sine;
@@ -28,7 +38,6 @@ static void R_YawEntityPlacement(mat4_t *out, modelPose_t const *pose) {
     float const squared_sine = sine * doubled_sine;
     float const diagonal = 1.0f - squared_sine;
     float const off_diagonal = cosine * doubled_sine;
-    float const scale = pose->scale;
 
     *out = (mat4_t){ .v = {
         diagonal * scale, off_diagonal * scale, 0, 0,
@@ -201,8 +210,8 @@ static void R_DrawEntityShadows(bool shad);
 
 void R_DrawEntities(void) {
     static uint8_t prev_state[MAX_GAME_ENTITIES];
+    static uint8_t state[MAX_GAME_ENTITIES]; /* static: avoid a 16 KB stack frame on every entity pass */
     static bool initialized = false;
-    uint8_t state[MAX_GAME_ENTITIES];
     int debug_entities = R_DebugEntities();
     uint32_t drawn = 0;
     uint32_t culled = 0;
@@ -348,7 +357,8 @@ static void R_DrawUberSplats(void) {
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities + i;
         if (R_ShouldRenderUberSplat(ent) && R_EntityInView(ent))
-            R_RenderSplat((vec2_t const *)&ent->origin, ent->splatsize, ent->splat, R_SPLAT_SHADER(&tr.shader_default), COLOR32_WHITE);
+            R_RenderSplat((vec2_t const *)&ent->origin, ent->splatsize, ent->splat,
+                          R_SPLAT_SHADER(&tr.shader_default), COLOR32_WHITE);
     }
 }
 
@@ -404,22 +414,45 @@ static int R_CompareShadowOrder(void const *a, void const *b) {
  * draws for 2,000 footmen, grunts, ghouls and archers). A shadow darkens with a
  * constant colour and alpha (dst * (1 - a)), so overlapping shadows give the
  * same image in any order. */
+#define R_SHADOW_BUCKETS 64 // textures; distinct visible shadow textures grouped in O(N) without qsort
+
 static void R_DrawEntityShadows(bool shad) {
-    static shadowOrder_t order[MAX_GAME_ENTITIES];
-    uint32_t count = 0;
+    static shadowOrder_t overflow[MAX_GAME_ENTITIES];
+    static uint32_t next_slot[MAX_GAME_ENTITIES];
+    struct { texture_t const *tex; uint32_t head, tail; } buckets[R_SHADOW_BUCKETS];
+    uint32_t nbuckets = 0, noverflow = 0;
+    uint32_t const limit = MIN(tr.viewDef.num_entities, (uint32_t)MAX_GAME_ENTITIES);
     if (!shad) return;
-    FOR_LOOP(i, MIN(tr.viewDef.num_entities, (uint32_t)MAX_GAME_ENTITIES)) {
+    FOR_LOOP(i, limit) {
         renderEntity_t const *ent = tr.viewDef.entities + i;
-        if ((ent->flags & RF_HIDDEN) || !ent->model) {
-            continue;
+        if ((ent->flags & (RF_HIDDEN | RF_NO_SHADOW)) || !ent->model || !ent->shadow) continue;
+        uint32_t b = 0;
+        for (; b < nbuckets; b++) if (buckets[b].tex == ent->shadow) break;
+        if (b < nbuckets) {
+            next_slot[buckets[b].tail] = i;
+            buckets[b].tail = i;
+            next_slot[i] = UINT32_MAX;
+        } else if (nbuckets < R_SHADOW_BUCKETS) {
+            buckets[nbuckets++] = (__typeof__(*buckets)){ .tex = ent->shadow, .head = i, .tail = i };
+            next_slot[i] = UINT32_MAX;
+        } else {
+            overflow[noverflow++] = (shadowOrder_t){ .texture = (uintptr_t)ent->shadow, .slot = i };
         }
-        order[count++] = (shadowOrder_t){ .texture = (uintptr_t)ent->shadow, .slot = i };
     }
-    qsort(order, count, sizeof(*order), R_CompareShadowOrder);
+    if (!nbuckets && !noverflow) return;
     R_BeginSplatBatch(R_SPLAT_SHADER(&tr.shader_shadowSplat));
-    FOR_LOOP(i, count) {
-        renderEntity_t const *ent = tr.viewDef.entities + order[i].slot;
-        R_DrawEntityShadow(ent, (vec2_t const *)&ent->origin, shad);
+    FOR_LOOP(b, nbuckets) {
+        for (uint32_t slot = buckets[b].head; slot != UINT32_MAX; slot = next_slot[slot]) {
+            renderEntity_t const *ent = tr.viewDef.entities + slot;
+            R_DrawEntityShadow(ent, (vec2_t const *)&ent->origin, shad);
+        }
+    }
+    if (noverflow) {
+        qsort(overflow, noverflow, sizeof(*overflow), R_CompareShadowOrder);
+        FOR_LOOP(i, noverflow) {
+            renderEntity_t const *ent = tr.viewDef.entities + overflow[i].slot;
+            R_DrawEntityShadow(ent, (vec2_t const *)&ent->origin, shad);
+        }
     }
     R_EndSplatBatch();
 }

@@ -31,6 +31,7 @@ static void R_W3FreeSpecialModel(w3SpecialMesh_t *mesh) {
     MDX_ReleaseBuffers(mesh->model);
     MDLX_ReleaseSprites(mesh->model);
     MDLX_ForgetRibbonModel(mesh->model);
+    MDLX_ForgetTrsModel(mesh->model);
     SAFE_DELETE(mesh->model->ribbon_states, MDLX_ReleaseRibbonStates);
     mdxGeoset_t *geo = mesh->model->geosets;
     while (geo) {

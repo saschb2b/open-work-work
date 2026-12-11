@@ -75,6 +75,41 @@ TEST(client_groups, append_preserves_existing_order_and_deduplicates) {
     T_EQ(group[3], 40);
 }
 
+TEST(client_layout, snapshot_selection_cache_resolves_first_selected_and_clears) {
+    void (*saved_draw)(drawImage_t const *) = re.DrawImageEx;
+    uint32_t const saved_count = cl.num_entities;
+    uint32_t const saved_first = cl.first_selected;
+    bool const saved_valid = cl.snapshot_selection_valid;
+    entityState_t const saved_ent = cl.ents[5].current;
+    uiFrame_t frame = { .flags.type = FT_COMMANDBUTTON, .stat = 2 };
+    rect_t screen = { .w = 0.039f, .h = 0.039f };
+
+    re.DrawImageEx = capture_button_glow;
+    cl.num_entities = MAX_CLIENT_ENTITIES;
+    cl.ents[5].current = (entityState_t){ .renderfx = RF_SELECTED, .ability = 2 };
+    cl.first_selected = 5;
+    cl.snapshot_selection_valid = true;
+    SCR_LayoutDrawCommandButton(&frame, &screen);
+    T_ASSERT(button_glow);
+
+    /* Cached empty selection skips scanning and reports no active ability glow. */
+    cl.first_selected = UINT32_MAX;
+    SCR_LayoutDrawCommandButton(&frame, &screen);
+    T_ASSERT(!button_glow);
+
+    /* Unselected cached slot is treated as cleared rather than glowing stale state. */
+    cl.ents[5].current.renderfx = 0;
+    cl.first_selected = 5;
+    SCR_LayoutDrawCommandButton(&frame, &screen);
+    T_ASSERT(!button_glow);
+
+    re.DrawImageEx = saved_draw;
+    cl.num_entities = saved_count;
+    cl.first_selected = saved_first;
+    cl.snapshot_selection_valid = saved_valid;
+    cl.ents[5].current = saved_ent;
+}
+
 TEST(client_groups, append_to_empty_group_assigns_current_selection) {
     uint32_t group[4] = { 0 };
     uint32_t incoming[] = { 7, 8 };
