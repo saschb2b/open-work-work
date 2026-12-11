@@ -39,6 +39,7 @@
 #include "ed_misc.h"
 #include "ed_status.h"
 #include "ed_fit.h"
+#include "ed_workspace.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -196,7 +197,6 @@ static void (*const ed_palettes[PALETTE_COUNT])(float min_w) = {
     [PALETTE_CAMERAS] = Ed_CameraPalette,
 };
 
-static struct nk_color const ed_grey = { 109, 109, 109, 255 }; /* Windows 10's GrayText: what cannot be used */
 static struct nk_style_button ed_tool;                         /* a flat toolbar button, Ed_UIInit */
 static struct nk_style_button ed_pal_button;                   /* a terrain palette button, Ed_UIInit */
 
@@ -251,11 +251,11 @@ static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
 static void Ed_CmdDelete(void) { Ed_SelDelete(); }
 static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
 /* A layer's palette in the palette window; the other palette's tool goes down. */
-static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1; }
-static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = edu.object = -1; }
-static void Ed_CmdUnits(void) { edd.palette = PALETTE_UNITS, ed.brush.tool = edd.object = -1; }
-static void Ed_CmdRegions(void) { edd.palette = PALETTE_REGIONS, ed.brush.tool = edd.object = edu.object = -1; }
-static void Ed_CmdCameras(void) { edd.palette = PALETTE_CAMERAS, ed.brush.tool = edd.object = edu.object = -1; }
+static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1, Ed_WorkspaceShowPalette(); }
+static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = edu.object = -1, Ed_WorkspaceShowPalette(); }
+static void Ed_CmdUnits(void) { edd.palette = PALETTE_UNITS, ed.brush.tool = edd.object = -1, Ed_WorkspaceShowPalette(); }
+static void Ed_CmdRegions(void) { edd.palette = PALETTE_REGIONS, ed.brush.tool = edd.object = edu.object = -1, Ed_WorkspaceShowPalette(); }
+static void Ed_CmdCameras(void) { edd.palette = PALETTE_CAMERAS, ed.brush.tool = edd.object = edu.object = -1, Ed_WorkspaceShowPalette(); }
 
 /* A titled window's title bar, in pixels: the font and the header's paddings. */
 float Ed_TitleH(void) {
@@ -292,15 +292,15 @@ void Ed_UIInit(void) {
     s->text.disabled_factor = s->button.disabled_factor = 1.0f;
     s->contextual_button.disabled_factor = s->menu_button.disabled_factor = 1.0f;
     s->checkbox.disabled_factor = s->option.disabled_factor = s->combo.disabled_factor = 1.0f;
-    ed_tool = s->button, ed_tool.normal = s->window.fixed_background, ed_tool.border = 0;
+    ed_tool = s->button, ed_tool.normal = nk_style_item_color(nk_rgba(0, 0, 0, 0)), ed_tool.border = 0;
     ed_tool.padding = nk_vec2((ED_TOOL_W - ED_ICON) / 2, (ED_TOOL_W - ED_ICON) / 2);
     ed_pal_button = s->button, ed_pal_button.padding = nk_vec2(ED_PAL_PAD, ED_PAL_PAD);
 }
 
-/* Greys the menu titles, items, labels, push buttons, checkboxes, radio buttons and drop-downs between on and off, as
- * Windows shows what cannot be used now. */
+/* Greys menu items and controls using the active theme's disabled text token. */
 void Ed_Grey(bool on) {
     struct nk_style *s = &ed.nk->style;
+    struct nk_color const grey = Edp_Theme()->text_disabled;
     struct nk_color *const text[] = { &s->text.color, &s->contextual_button.text_normal,
                                       &s->contextual_button.text_hover, &s->contextual_button.text_active,
                                       &s->menu_button.text_normal, &s->menu_button.text_hover,
@@ -311,7 +311,7 @@ void Ed_Grey(bool on) {
                                       &s->combo.label_active };
     if (on) nk_widget_disable_begin(ed.nk);
     FOR_LOOP(i, sizeof(text) / sizeof(*text))
-        if (on) nk_style_push_color(ed.nk, text[i], ed_grey);
+        if (on) nk_style_push_color(ed.nk, text[i], grey);
         else nk_style_pop_color(ed.nk);
     if (!on) nk_widget_disable_end(ed.nk);
 }
@@ -453,19 +453,30 @@ static void Ed_ViewMenu(void) {
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
  * its active one, and every other window read-only, so with the pointer on a bar the dialog's field took no typing. */
-nk_flags Ed_BarFlags(void) { return NK_WINDOW_NO_SCROLLBAR | (ed.dialog != DLG_NONE ? NK_WINDOW_NO_INPUT : 0); }
+nk_flags Ed_BarFlags(void) {
+    return NK_WINDOW_NO_SCROLLBAR | (ed.dialog != DLG_NONE || Edp_PaletteIsOpen() ? NK_WINDOW_NO_INPUT : 0);
+}
 
-/* The menus, each title as wide as its text; while a dialog is up they are shown greyed and do not open. */
+/* Top bar: menus on the left, modern Workspace Preset pills, Ctrl+K Search trigger and Theme toggle on the right. */
 static void Ed_MenuBar(void) {
     struct nk_context *nk = ed.nk;
-    bool const modal = ed.dialog != DLG_NONE;
-    if (nk_begin(nk, "menubar", nk_rect(0, 0, (float)ed.window.width, ED_MENU_H), Ed_BarFlags())) {
+    edpTheme_t const *t = Edp_Theme();
+    edpDock_t *dock = Ed_WorkspaceDock();
+    bool const modal = ed.dialog != DLG_NONE || Edp_PaletteIsOpen();
+    nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
+    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(6.0f, 3.0f));
+    if (nk_begin(nk, "menubar", dock->rects.menu, Ed_BarFlags())) {
         if (modal) Ed_Grey(true);
         nk_menubar_begin(nk);
-        nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
+        float const row_h = ED_MENU_H - 6.0f;
+        float menus_w = 0.0f;
+        FOR_LOOP(m, ED_MENUS) menus_w += Ed_TextWidth(Ed_Text(ed_menus[m].title)) + ED_TITLE_PAD + nk->style.window.spacing.x;
+        static float const pill_w[EDP_WS_COUNT] = { 56.0f, 56.0f, 58.0f, 50.0f };
+        float const right_w = 220.0f + 56.0f + 46.0f + 6 * nk->style.window.spacing.x;
+        float const gap = MAX(8.0f, (float)ed.window.width - menus_w - right_w - 18.0f);
+        nk_layout_row_begin(nk, NK_STATIC, row_h, ED_MENUS + EDP_WS_COUNT + 3);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
-            /* a feature's rows after the items, and File ends with the recent maps */
             uint32_t const rows = ed_menus[m].count + ed_menus[m].rows + (m ? 0 : Ed_RecentCount());
             float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
@@ -477,11 +488,22 @@ static void Ed_MenuBar(void) {
             if (!m) Ed_RecentMenu(ED_ITEM_H);
             nk_menu_end(nk);
         }
+        nk_layout_row_push(nk, gap), nk_spacing(nk, 1);
+        FOR_LOOP(w, EDP_WS_COUNT) {
+            nk_layout_row_push(nk, pill_w[w]);
+            if (Edp_ButtonPill(nk, Edp_WorkspaceName((edpWorkspace_t)w), dock->preset == (edpWorkspace_t)w))
+                Ed_WorkspaceApplyPreset((edpWorkspace_t)w);
+        }
+        nk_layout_row_push(nk, 56.0f);
+        if (Edp_ButtonPill(nk, "Ctrl+K", false)) Edp_PaletteOpen();
+        nk_layout_row_push(nk, 46.0f);
+        if (Edp_ButtonPill(nk, Edp_ThemeId() == EDP_THEME_DARK ? "Light" : "Dark", false)) Ed_WorkspaceToggleTheme();
         nk_layout_row_end(nk);
         nk_menubar_end(nk);
         if (modal) Ed_Grey(false);
     }
     nk_end(nk);
+    nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
 }
 
 /* One toolbar button: its icon, its tooltip while the pointer rests on it. While its action cannot run it is only its
@@ -506,19 +528,33 @@ static void Ed_Tool(uint32_t slot, bool modal) {
 
 static void Ed_Toolbar(void) {
     struct nk_context *nk = ed.nk;
-    if (nk_begin(nk, "toolbar", nk_rect(0, ED_MENU_H, (float)ed.window.width, ED_TOOLBAR_H), Ed_BarFlags())) {
-        float const h = ED_TOOLBAR_H - 2 * nk->style.window.padding.y;
-        nk_layout_row_begin(nk, NK_STATIC, h, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE);
+    edpTheme_t const *t = Edp_Theme();
+    edpDock_t *dock = Ed_WorkspaceDock();
+    bool const modal = ed.dialog != DLG_NONE || Edp_PaletteIsOpen();
+    nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->surface_alt));
+    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(6.0f, 6.0f));
+    if (nk_begin(nk, "toolbar", dock->rects.toolbar, Ed_BarFlags() | NK_WINDOW_BORDER)) {
+        float const h = ED_TOOL_W;
+        nk_layout_row_begin(nk, NK_STATIC, h, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE + 4);
         FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
             /* World Editor's order: the Selection Brush and the modules before the last gap and Test Map */
-            if (i == ED_TOOLBAR_SLOTS - 2) Ed_ToolsMore(ed.dialog != DLG_NONE);
+            if (i == ED_TOOLBAR_SLOTS - 2) Ed_ToolsMore(modal);
             nk_layout_row_push(nk, ed_tools[i].item ? ED_TOOL_W : ED_TOOL_GAP);
-            if (ed_tools[i].item) Ed_Tool(i, ed.dialog != DLG_NONE);
+            if (ed_tools[i].item) Ed_Tool(i, modal);
             else nk_spacing(nk, 1);
         }
+        nk_layout_row_push(nk, 16.0f), nk_spacing(nk, 1);
+        nk_layout_row_push(nk, 64.0f);
+        if (Edp_ButtonPill(nk, "Outliner", dock->left_open)) Edp_DockToggle(dock, EDP_SLOT_LEFT);
+        nk_layout_row_push(nk, 68.0f);
+        if (Edp_ButtonPill(nk, "Inspector", dock->right_open && Edp_PanelIsActive(dock, "wc3.inspector")))
+            Edp_PanelActivate(dock, "wc3.inspector");
+        nk_layout_row_push(nk, 64.0f);
+        if (Edp_ButtonPill(nk, "Console", dock->bottom_open)) Edp_DockToggle(dock, EDP_SLOT_BOTTOM);
         nk_layout_row_end(nk);
     }
     nk_end(nk);
+    nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
 }
 
 /* One of the open map's tile lists as its palette section's buttons, in war3map.w3e's order, as a table of the data
@@ -618,7 +654,7 @@ static void Ed_Palette(void) {
     uint32_t const rows = sizeof(ed_palette_rows) / sizeof(*ed_palette_rows);
     uint32_t cols = 1;
     float h = head + 2 * s->padding.y + 2 * s->border;
-    if (!ed.doc.open) return;
+    if (!ed.doc.open || !Ed_WorkspacePaletteActive()) return;
     FOR_LOOP(p, PAL_TEXTURE) cols = MAX(cols, ed.pal[p].count);
     FOR_LOOP(row, rows) {
         uint32_t const lines = MAX(1, (ed.pal[Ed_PalRow(row)].count + cols - 1) / cols);
@@ -629,8 +665,8 @@ static void Ed_Palette(void) {
         ed_palettes[edd.palette](w);
         return;
     }
-    struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
-    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
+    struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
+    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | (h > r.h ? (Ed_BarFlags() & ~NK_WINDOW_NO_SCROLLBAR) : Ed_BarFlags());
     if (nk_begin_titled(nk, "palette", Ed_Text(S_PALETTE_TERRAIN), r, flags)) {
         FOR_LOOP(row, rows) {
             edPalSection_t const p = Ed_PalRow(row);
@@ -659,24 +695,28 @@ static void Ed_Palette(void) {
  * right, as wide as its text. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
+    edpTheme_t const *t = Edp_Theme();
     char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4], info[6 * ED_MAX_STRING];
-    float const y = (float)ed.window.height - ED_STATUS_H;
+    struct nk_rect const sr = Ed_WorkspaceDock()->rects.status;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
         Ed_MeleeStatus(melee, sizeof(melee));
         snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
     }
-    if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
+    nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
+    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(8.0f, 3.0f));
+    if (nk_begin(nk, "status", sr, Ed_BarFlags() | NK_WINDOW_BORDER)) {
         struct nk_style_window const *s = &nk->style.window;
         float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
         float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
         Ed_StatusInfo(info, sizeof(info));
-        nk_layout_row(nk, NK_STATIC, ED_STATUS_H - 2 * s->padding.y, 3, (float[]){ left, all - left - right, right });
-        nk_label(nk, info, NK_TEXT_LEFT);
-        nk_label(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT);
-        nk_label(nk, doc, NK_TEXT_RIGHT);
+        nk_layout_row(nk, NK_STATIC, sr.h - 6.0f, 3, (float[]){ left, all - left - right, right });
+        nk_label_colored(nk, info, NK_TEXT_LEFT, t->text_muted);
+        nk_label_colored(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT, ed.status[0] ? t->warning : t->text);
+        nk_label_colored(nk, doc, NK_TEXT_RIGHT, t->text_muted);
     }
     nk_end(nk);
+    nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
 }
 
 /* A menu item's string as a dialog's title: World Editor's "Save Map As..." without its dots. */
@@ -696,6 +736,8 @@ bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h) {
     Ed_DialogPlace(id, w + 2 * s->border, h + Ed_TitleH() + 2 * s->border, &r);
     nk_style_push_vec2(nk, &s->padding, nk_vec2(0, 0));
     nk_style_push_vec2(nk, &s->spacing, nk_vec2(0, 0));
+    nk_style_push_float(nk, &nk->style.button.rounding, 1.0f);
+    nk_style_push_vec2(nk, &nk->style.button.padding, nk_vec2(2.0f, 0.0f));
     bool const shown = nk_begin_titled(nk, id, title, r, NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_NO_SCROLLBAR);
     nk_window_set_focus(nk, id);
     if (shown) nk_layout_space_begin(nk, NK_STATIC, h, INT_MAX);
@@ -705,6 +747,7 @@ bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h) {
 void Ed_DialogEnd(bool shown) {
     if (shown) nk_layout_space_end(ed.nk);
     nk_end(ed.nk);
+    nk_style_pop_vec2(ed.nk), nk_style_pop_float(ed.nk);
     nk_style_pop_vec2(ed.nk), nk_style_pop_vec2(ed.nk);
 }
 
@@ -847,10 +890,12 @@ static void Ed_DiscardDialog(void) {
 
 void Ed_UIFrame(void) {
     Ed_DialogKeysFrame();
-    Ed_MenuBar();
+    Ed_WorkspaceDrawChrome();
     Ed_Toolbar();
+    Ed_WorkspaceDrawDocks();
     Ed_Palette();
     Ed_MiniWindow();
+    Ed_MenuBar();
     Ed_ObjFrame();
     Ed_ImportFrame(), Ed_SoundFrame();
     Ed_ScriptFrame();
@@ -870,5 +915,6 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
+    Ed_WorkspaceDrawOverlays();
     Ed_EscapeFrame();
 }

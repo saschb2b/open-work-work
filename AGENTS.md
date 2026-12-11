@@ -98,7 +98,8 @@ skills through `.agents/skills.json`), and any other agent reads the file before
 | `games/warcraft-3/jass/` | JASS VM | [game-module](.claude/rules/game-module.md) | [games/warcraft-3/jass-native-coverage.md](games/warcraft-3/jass-native-coverage.md) |
 | `games/warcraft-3/menu/`, `ui/`, `game/hud/` | Glue screens, FDF UI, the game-authored HUD | [ui](.claude/rules/ui.md) | [docs/ui-authoring.md](docs/ui-authoring.md) |
 | `games/warcraft-3/renderer/` | MDX models, terrain, water, weather | [engine](.claude/rules/engine.md) | [docs/games/warcraft-3/readme.md](docs/games/warcraft-3/readme.md) |
-| `games/warcraft-3/editor/` | The map editor module (`libeditor`): the map document and its history, the viewport and overlays, Nuklear menus, dialogs and the terrain palette, the height brushes, test-play | [editor](.claude/rules/editor.md) | [docs/editor.md](docs/editor.md) |
+| `editor/` | Game-neutral editor platform: themes, dockable workspace, command registry & palette, polymorphic undo, inspector widgets, multi-tab docs | [editor](.claude/rules/editor.md) | [docs/editor/platform.md](docs/editor/platform.md) |
+| `games/warcraft-3/editor/` | The WC3 map editor module (`libeditor`) registered on `editor/`: map document, viewport overlays, palettes, Inspector, Outliner, Object/Trigger/Sound/Import modules, test-play | [editor](.claude/rules/editor.md) | [docs/editor.md](docs/editor.md) |
 | `games/warcraft-3/sheet/` | SLK/profile data tables | c-style | [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | `games/warcraft-3/share/` | Shipped defaults (`config.cfg`), installed to `build/share/warcraft-3/` | | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | `games/warcraft-3/tests/`, `games/warcraft-3/game/tests/`, `tests/` | Test suites and fixture sources | [testing](.claude/rules/testing.md) | [CONTRIBUTING.md](CONTRIBUTING.md) |
@@ -233,6 +234,11 @@ forward, never silence a warning with a flag.
   from `WorldEditLayout.txt`, texts from `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object
   Editor fields from the `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`; no geometry or UI text
   in C. Nuklear only draws. No recompilation of `World Editor.exe`.
+- 2026-12-11: The editor **generalizes into a modern pure-C platform** (`editor/` + WC3 domain modules in
+  `games/warcraft-3/editor/`): Obsidian Dark / Studio Light themes, dockable workspace & presets, Command Palette
+  (`Ctrl+K`), Live Selection Inspector, Scene Outliner, Console drawer, multi-tab maps, polymorphic undo history, and
+  an anti-aliased 32-bit-index GL backend. World Editor's data still drives localization, schemas, brushes and icons,
+  while modern layout replaces `WorldEditLayout.txt` fixed-pixel dialogs ([docs/editor/platform.md](docs/editor/platform.md)).
 - 2026-12-06: The JASS VM **supports the pre-1.24 return bug** (H2I and I2H through a handle table) so pre-1.24 maps
   such as DotA Allstars 6.61c and JDay play, a deliberate superset of 1.29.2, which refuses such scripts
   ([the JASS contracts](docs/games/warcraft-3/custom-map-script-contracts.md#jass)).

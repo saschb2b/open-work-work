@@ -8,6 +8,7 @@
  * in World Editor: a rename here does not change war3map.j.
  */
 #include "ed_region.h"
+#include "ed_workspace.h"
 #include "ed_doodad.h"
 #include "ed_escape.h"
 #include "ed_props.h"
@@ -352,7 +353,7 @@ void Ed_RegionPalette(float min_w) {
     float const b = (float)ed.button;
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + Ed_ObjectListH() + 3 * s->spacing.y;
     edPalette_t const *pal = &ed.pal[PAL_REGION];
-    struct nk_rect const r = nk_rect((float)ed.window.width - min_w, ED_MENU_H + ED_TOOLBAR_H, min_w, h);
+    struct nk_rect const r = Ed_WorkspacePaletteRect(min_w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "regions", Ed_Text(S_PALETTE_REGIONS), r, flags)) {
         nk_layout_row_static(nk, b, (int)b, 1);

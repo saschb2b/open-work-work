@@ -14,6 +14,7 @@
  */
 #include "ed_object.h"
 #include "ed_escape.h"
+#include "ed_workspace.h"
 #include <stdlib.h>
 
 #define ED_UNIT_ART "Art" /* the profile column of an object's icon, the field uico of a unit and iico of an item */
@@ -502,7 +503,7 @@ void Ed_UnitPalette(float min_w) {
     float const list = ED_UNIT_ROWS * (b + s->spacing.y) + 2 * s->group_padding.y + 2 * s->group_border;
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + 3 * row + list + s->spacing.y;
     float const inner = w - 2 * (s->padding.x + s->border + s->group_padding.x + s->group_border) - s->scrollbar_size.x;
-    struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
+    struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "units", Ed_Text(S_PALETTE_UNITS), r, flags)) {
         nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2((float)lay->div, row - menu));
