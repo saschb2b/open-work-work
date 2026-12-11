@@ -8,30 +8,32 @@ downloads it, checks it and puts it in place. The release side (what a release p
 ## What the player sees
 
 Updates live in the launcher every start shows ([the launcher](first-run-setup.md#the-page)); the main menu and the
-game show nothing about them (owner decision, 2026-12-02, [editor.md](editor.md)). The launcher's Update row has one
-line and one button for the updater's state:
+game show nothing about them (owner decision, 2026-12-02, [editor.md](editor.md)). Passive states stay quiet in the
+left-rail footer alongside the installed version, while actionable states elevate to a full-width glass banner above
+What's New:
 
-- **Newest.** "Open Work Work 0.2.0 is the newest release." **Check Now** looks again.
-- **The offer.** "Open Work Work 0.3.0 is out." When the release changed the network protocol: "Open Work Work 0.3.0
-  is out: LAN games need it." **Update** downloads this platform's file.
-- **The download.** "Downloading Open Work Work 0.3.0: 42%", with a bar. Play still works; the download goes on in
-  the game.
-- **Ready.** "Open Work Work 0.3.0 is ready: restart to finish the update." **Restart** quits and starts the game
-  again, which puts the new version in place first. Play leaves it for the next start.
+- **Newest.** `v0.5.0 · Up to date` in the rail footer; a subtle **Check** action (`F5`) looks again.
+- **The offer.** Banner: "Open Work Work 0.6.0 is available" (or "Open Work Work 0.6.0 is available — required for LAN
+  play" when the network protocol differs). **Update** downloads this platform's file.
+- **The download.** Banner: "Downloading Open Work Work 0.6.0 — 42%", with an integrated progress bar. Play still works;
+  the download goes on in the background.
+- **Ready.** Banner: "Open Work Work 0.6.0 is ready — restart to apply." **Restart** quits and starts the game again,
+  which puts the new version in place first. Play leaves it for the next start.
 - **A failure** (offline during the download, a file that does not match the release, a file another running copy
-  holds, a staged release that could not be moved in) shows its reason, with **Try Again** where the release is
-  known.
+  holds, a staged release that could not be moved in) shows "Update failed: …" in the banner, with **Try Again** where
+  the release is known.
 - **A copy that cannot update itself** (a Flatpak, a read-only folder, settings kept beside the game, a folder that
-  is not a release's) says why, and **Releases** opens github.com/saschb2b/open-work-work/releases.
-- **What's New** beside it shows the newest release's title and entries ([below](#whats-new)); **Release Notes**
-  opens its page.
+  is not a release's) says why in the banner, and **Releases** opens github.com/saschb2b/open-work-work/releases.
+- **What's New** shows the installed release's bundled notes (`share/warcraft-3/release-notes.json`) right away and
+  updates to the newest release's title and entries once `update.json` is fetched ([below](#whats-new)); **Release
+  Notes** opens its page.
 
 Mouse, keyboard and controller reach these buttons like the rest of the page, so Steam Deck Game Mode needs no
 keyboard. A start that goes past the launcher (`-play`, `+map`, `-data`, **Start the game directly**) still looks;
 `update_status` prints what it found, and the next start's launcher offers it.
 
-Offline, or when GitHub does not answer within 10 seconds, the row says "The newest release could not be read." and
-the log has one `update:` line.
+Offline, or when GitHub does not answer within 10 seconds, the footer reads `vX.Y.Z · Offline` with **Check**, the
+bundled changelog stays visible in What's New, and the log has one `update:` line.
 
 | Console | Does |
 | --- | --- |
@@ -40,8 +42,9 @@ the log has one `update:` line.
 | `update_install` | Downloads and stages the release found |
 | `update_restart` | Quits and starts again, putting a staged release in place |
 
-**Turning it off:** `seta cl_update_check 0` in the console or in `config.cfg` (default `1`). The launcher then
-says "No update check: cl_update_check is 0." and **Check Now** still looks once.
+**Turning it off:** toggle **Check for updates** in the launcher's Settings, or set `seta cl_update_check 0` in the
+console or `config.cfg` (default `1`). The rail footer then reads `vX.Y.Z · Updates off`, What's New still displays
+the installed release's bundled notes, and **Check** (`F5`) still looks once on demand.
 
 **When nothing looks:** a copy RecompLauncher started (`RECOMPLAUNCHER=1`: the launcher installs every release, so
 not even `update_check` looks and a staged release is left in `.oww-update`, [RecompLauncher](recomplauncher.md)),
@@ -93,11 +96,15 @@ starts for an hour.
 them from the release's notes page `docs/releases/<tag>.md` (the centred `<h2>` and every `### ` heading), else from
 its `CHANGELOG.md` section (the first sentence and each entry's bold lead sentence), with HTML, links' addresses,
 backticks, `*`, `<`, `>` and a closing full stop removed. A tag with neither gets no news and a warning on stderr.
+The build also writes `share/warcraft-3/release-notes.json` (`tools/update_manifest.py --notes $(OWW_VERSION)`) so
+every installed copy displays its own changelog immediately — even offline or with `cl_update_check 0` — until an
+online `update.json` brings newer notes.
 
-The game reads them with `UPD_ParseNews` (`common/update.c`), apart from the download's `UPD_ParseManifest`, so news
-that does not parse never stops an update: JSON escapes are decoded (`\u` with surrogate pairs to UTF-8), and a
+The game reads both files with `UPD_ParseNews` (`common/update.c`), apart from the download's `UPD_ParseManifest`, so
+news that does not parse never stops an update: JSON escapes are decoded (`\u` with surrogate pairs to UTF-8), and a
 broken string, `\u0000` or a raw control character drops the news. It keeps up to `UPD_NEWS_ENTRIES` (16) entries
-of up to `UPD_NEWS_TEXT` (192) bytes, cut at a whole character; empty entries are skipped. Older copies ignore both
+of up to `UPD_NEWS_TEXT` (192) bytes, cut at a whole character, while counting every non-empty entry in `total_entries`
+for the "and N more in the release notes" footer; empty entries are skipped. Older copies ignore both
 keys. **Release Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`, built from the tag
 (`UPD_NotesUrl`), like the downloads.
 

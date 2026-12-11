@@ -70,6 +70,7 @@ typedef struct {
     char title[UPD_NEWS_TEXT];                     /* the release's one-line summary; may be empty */
     char entries[UPD_NEWS_ENTRIES][UPD_NEWS_TEXT]; /* its entries' headings, in the notes' order */
     uint32_t num_entries;
+    uint32_t total_entries;                        /* full non-empty entry count, including those past UPD_NEWS_ENTRIES */
 } updNews_t;
 
 /* Incremental SHA-256 (FIPS 180-4), fed as a download comes in: the SHA family's shared stream (common/sha.h). */

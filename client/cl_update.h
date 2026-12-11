@@ -38,6 +38,7 @@ void CL_UpdateInit(void);
 void CL_UpdateShutdown(void);
 void CL_UpdateStatus(updateStatus_t *out);
 bool CL_UpdateNews(updNews_t *out);
+bool CL_UpdateReadBundledNews(cstring_t base, updNews_t *out);
 void CL_UpdateRestart(void);
 void CL_UpdateStartup(string_t *argv);
 void CL_UpdateRelaunchIfAsked(void);

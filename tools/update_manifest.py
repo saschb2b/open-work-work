@@ -104,7 +104,49 @@ def manifest(tag, folder, root=ROOT):
     }
 
 
+def latest_tag(root=ROOT):
+    """Newest release tag vX.Y.Z from docs/releases/v*.md, else CHANGELOG.md, or None."""
+    tags = []
+    releases = root / "docs/releases"
+    if releases.is_dir():
+        for p in releases.glob("v*.md"):
+            m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", p.stem)
+            if m:
+                tags.append((tuple(int(x) for x in m.groups()), p.stem))
+    if not tags and (root / "CHANGELOG.md").is_file():
+        for m in re.finditer(r"^## (\d+)\.(\d+)\.(\d+)(?![\w.-])", (root / "CHANGELOG.md").read_text(encoding="utf-8"), re.M):
+            tags.append((tuple(int(x) for x in m.groups()), f"v{m.group(1)}.{m.group(2)}.{m.group(3)}"))
+    return max(tags)[1] if tags else None
+
+
+def bundled_notes(version, root=ROOT):
+    """Bundled release-notes.json payload for the build: this release's notes, or the newest release for dev builds."""
+    tag = None
+    if re.fullmatch(r"v?\d+\.\d+\.\d+", version):
+        tag = version if version.startswith("v") else f"v{version}"
+    if not tag or not release_notes.source(tag, str(root)):
+        tag = latest_tag(root)
+    if not tag:
+        return None
+    data = news(tag, root)
+    return {"tag": tag, **data} if data else None
+
+
 def main(argv):
+    if len(argv) in (3, 4) and argv[1] == "--notes":
+        data = bundled_notes(argv[2])
+        if not data:
+            return
+        text = json.dumps(data, indent=2) + "\n"
+        if len(argv) == 4:
+            out = Path(argv[3])
+            if out.is_file() and out.read_text(encoding="utf-8") == text:
+                return
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text, encoding="utf-8")
+        else:
+            print(text, end="")
+        return
     if len(argv) != 3:
         raise SystemExit(__doc__)
     print(json.dumps(manifest(argv[1], argv[2]), indent=2))

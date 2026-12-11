@@ -156,7 +156,7 @@ static void LB_StepProcessStatus(void) {
         if (LT_Click("Play")) lt.stage++;
         break;
     case 1:
-        if (!LT_DrawnPart("Warcraft III is starting in its own window.")) return;
+        if (!LT_DrawnPart("Starting Warcraft III...")) return;
         T_ASSERT(LT_Find("Starting...") != NULL);
         lt.fail_pending = true;
         lt.fail_editor = false;
@@ -170,12 +170,12 @@ static void LB_StepProcessStatus(void) {
         lt.stage++;
         break;
     case 3:
-        if (!LT_DrawnPart("Warcraft III is running.")) return;
+        if (!LT_DrawnPart("Warcraft III is running")) return;
         lt.running_editor = 1;
         lt.stage++;
         break;
     case 4:
-        if (!LT_DrawnPart("Warcraft III and the editor are running.")) return;
+        if (!LT_DrawnPart("Game and editor running")) return;
         T_ASSERT(LT_Click("Reign of Chaos"));
         lt.stage++;
         break;

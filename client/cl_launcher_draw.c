@@ -276,8 +276,9 @@ void CL_SetupHighlight(rect_t const *r, bool focus) {
 void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float hover, float press) {
     bool const on = state & SB_ON, big = state & SB_BIG, row = state & SB_SEGMENT, acc = state & SB_ACCENT;
     bool const jl = (state & SB_JOIN_L) != 0, jr = (state & SB_JOIN_R) != 0;
+    bool const ghost = (state & SB_GHOST) != 0;
     float const h = on ? MAX(0.0f, MIN(1.0f, hover)) : 0.0f, p = on ? MAX(0.0f, MIN(1.0f, press)) : 0.0f;
-    float const fh = big ? SETUP_PX(20) : SETUP_PX(14), inset = row ? SETUP_PX(16) : 0;
+    float const fh = big ? SETUP_PX(20) : ghost ? SETUP_PX(13) : SETUP_PX(14), inset = row ? SETUP_PX(16) : 0;
     float const ty = r->y + (r->h - fh) * 0.5f - (big ? SETUP_PX(3) : SETUP_PX(1)) + p * SETUP_PX(1);
     color32_t const accent = CL_SkinLiveAccent();
     color32_t text = on ? SETUP_WHITE : SETUP_OFF;
@@ -327,8 +328,11 @@ void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float ho
             if (h > 0.01f) CL_SetupRoundFrame(r, LD_R_BTN, look.px, (color32_t){ 255, 255, 255, (uint8_t)(38 * h) });
             if (on) text = CL_SetupMix(SETUP_GREY, SETUP_WHITE, h);
         }
-    } else if (state & SB_GHOST) {
-        if (h > 0.01f) CL_SetupRoundFill(r, LD_R_BTN, (color32_t){ 255, 255, 255, (uint8_t)(22 * h) });
+    } else if (ghost) {
+        if (h > 0.01f) {
+            CL_SetupRoundFill(r, SETUP_PX(4), (color32_t){ 255, 255, 255, (uint8_t)(24 * h) });
+            CL_SetupRoundFrame(r, SETUP_PX(4), look.px, (color32_t){ 255, 255, 255, (uint8_t)(42 * h) });
+        }
         if (on) text = CL_SetupMix(SETUP_GREY, SETUP_WHITE, h);
     } else {
         CL_SetupGradFill(r, LD_R_BTN, CL_SetupMix(LD_RAISED_TOP, LD_RAISED_HOV, h),
@@ -341,9 +345,9 @@ void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float ho
     }
     if (state & SB_FOCUS) LD_FocusRing(r);
     if (label && *label)
-        CL_SetupText(&(setupText_t){ big ? look.title : row ? look.body : look.heading, label, r->x + inset, ty,
-                                     r->w - inset, text, row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER, false,
-                                     big || acc });
+        CL_SetupText(&(setupText_t){ big ? look.title : ghost ? look.small : row ? look.body : look.heading, label,
+                                     r->x + inset, ty, r->w - inset, text,
+                                     row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER, false, big || acc });
 }
 
 void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state) {
@@ -393,7 +397,7 @@ void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color) {
         }
 }
 
-/* The title bar: sleek obsidian chrome with app emblem, build badge, drag handle and animated window controls. */
+/* The title bar: sleek obsidian chrome with app emblem, title, drag handle and animated window controls. */
 void CL_SetupTitleBar(launcherTitleBar_t const *tb) {
     float const W = tb->w, bar_h = tb->bar_h, art_w = tb->art_w, wc_w = tb->wc_w;
     float const k = 1.0f / look.px, icon_s = SETUP_PX(24);
@@ -414,15 +418,6 @@ void CL_SetupTitleBar(launcherTitleBar_t const *tb) {
     }
     CL_SetupText(&(setupText_t){ look.heading, "Open Work Work", tx, SETUP_PX(10), SETUP_PX(220),
                                  (color32_t){ 214, 220, 232, 255 }, FONT_JUSTIFYLEFT, false, true });
-    char badge[40];
-    bool const dev = !strcmp(BZ_VERSION, "dev");
-    snprintf(badge, sizeof(badge), "%s%s", dev ? "" : "v", dev ? "DEV" : BZ_VERSION);
-    float const bx = tx + CL_SetupWidth(look.heading, "Open Work Work") + SETUP_PX(10);
-    float const bw = CL_SetupWidth(look.label, badge) + SETUP_PX(14), bh = SETUP_PX(19);
-    rect_t const br = { bx, (bar_h - bh) * 0.5f, bw, bh };
-    CL_SetupRoundFill(&br, SETUP_PX(4), (color32_t){ 255, 255, 255, 16 });
-    CL_SetupRoundFrame(&br, SETUP_PX(4), look.px, (color32_t){ 255, 255, 255, 28 });
-    CL_SetupText(&(setupText_t){ look.label, badge, br.x, br.y + SETUP_PX(3.5f), br.w, SETUP_GREY, FONT_JUSTIFYCENTER });
 
     for (int wc = 0; wc < 3; wc++) {
         rect_t const r = tb->wrects[wc] = (rect_t){ W - (wc + 1) * wc_w, 0, wc_w, bar_h };
@@ -482,8 +477,9 @@ float CL_SetupPillIcon(launcherPill_t const *pill) {
 
 /* The Settings modal dialog: toggle rows with pill switches, explanatory note and accent Done button. */
 void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd) {
-    rect_t const dialog = *sd->dialog = (rect_t){ sd->w / 2 - 0.24f, 0.13f, 0.48f, 0.32f };
-    float const x = dialog.x + 0.036f, w = dialog.w - 0.072f, row_h = 0.040f;
+    float const row_h = 0.040f, dh = 0.24f + sd->num_rows * row_h;
+    rect_t const dialog = *sd->dialog = (rect_t){ sd->w / 2 - 0.24f, (0.6f - dh) * 0.5f + SETUP_PX(12), 0.48f, dh };
+    float const x = dialog.x + 0.036f, w = dialog.w - 0.072f;
     float y = dialog.y + 0.036f;
     color32_t const accent = CL_SkinLiveAccent();
 
@@ -550,39 +546,191 @@ void CL_SetupCardArt(rect_t const *card, float art_h) {
     CL_SetupFill(card->x + LD_R_CARD, card->y, card->w - 2 * LD_R_CARD, SETUP_PX(2), accent);
 }
 
-/* The update row for one updater state: its line, its button and what the button does. */
-void CL_LauncherUpdateView(updateStatus_t const *s, launcherUpdateView_t *out) {
+/* Draw or measure text for the two-pass news card layout; returns its height either way. */
+static float LD_NewsPut(bool draw, setupText_t const *t) {
+    return draw ? CL_SetupText(t) : CL_SetupMeasure(t->font, t->text, t->w);
+}
+
+/* What's New body: release tag badge, display headline, accent-pipped entries, overflow count and Release Notes pill. */
+static float LD_NewsBody(launcherNewsCard_t const *nc, float x, float y, float w, float end, bool draw) {
+    static color32_t const news_col = { 194, 200, 212, 255 };
+    char line[256];
+    float const top = y, bw = w - SETUP_PX(20);
+    color32_t const accent = CL_SkinLiveAccent();
+    if (!nc->has_news) {
+        updateStatus_t const *st = nc->status;
+        if (st->looking) snprintf(line, sizeof(line), "Looking for the newest release...");
+        else if (st->skipped[0] && !strcmp(st->skipped, "cl_update_check is 0"))
+            snprintf(line, sizeof(line), "Automatic update checks are off. Turn them on in Settings or view every "
+                                         "release on GitHub.");
+        else if (st->skipped[0])
+            snprintf(line, sizeof(line), "Release notes are not loaded at this start. Every release's notes are on GitHub.");
+        else snprintf(line, sizeof(line), "Release notes could not be loaded right now. Every release's notes are on GitHub.");
+        y = CL_SetupBadge("WHAT'S NEW", x, y, draw);
+        y += LD_NewsPut(draw, &(setupText_t){ look.body, line, x, y, w, news_col, FONT_JUSTIFYLEFT, true });
+    } else {
+        updNews_t const *news = nc->news;
+        uint32_t const total = MAX(news->num_entries, news->total_entries);
+        uint32_t shown = 0;
+        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
+        snprintf(line, sizeof(line), "OPEN WORK WORK %.30s", news->tag + 1);
+        y = CL_SetupBadge(line, x, y, draw);
+        if (news->title[0])
+            y += SETUP_PX(14) + LD_NewsPut(draw, &(setupText_t){ look.title, news->title, x, y, w, SETUP_WHITE,
+                                                                 FONT_JUSTIFYLEFT, true, true });
+        else if (!news->num_entries) /* update.json from before 0.3.0 carries no news */
+            y += LD_NewsPut(draw, &(setupText_t){ look.body, "This release's notes are on GitHub.", x, y, w,
+                                                  news_col, FONT_JUSTIFYLEFT, true });
+        for (uint32_t i = 0; i < news->num_entries; i++) {
+            float const h = CL_SetupMeasure(look.body, news->entries[i], bw);
+            if (y + h > end - (i + 1 < total ? SETUP_PX(24) : 0)) break; /* keep a line for what did not fit */
+            if (draw) CL_SetupIcon(LUI_ICON_PIP, x + SETUP_PX(5), y + SETUP_PX(9), SETUP_PX(4.5f), accent);
+            y += SETUP_PX(10) + LD_NewsPut(draw, &(setupText_t){ look.body, news->entries[i], x + SETUP_PX(20), y, bw,
+                                                                 news_col, FONT_JUSTIFYLEFT, true });
+            shown++;
+        }
+        if (shown < total) {
+            snprintf(line, sizeof(line), "and %u more in the release notes", (unsigned)(total - shown));
+            y += SETUP_PX(10) + LD_NewsPut(draw, &(setupText_t){ look.small, line, x + SETUP_PX(20), y, bw,
+                                                                 SETUP_GREY, FONT_JUSTIFYLEFT });
+        }
+    }
+    y += SETUP_PX(22);
+    if (draw)
+        CL_SetupPillIcon(&(launcherPill_t){
+            .label = nc->has_news ? "Release Notes" : "All Releases", .x = x, .y = y, .state = nc->notes_state,
+            .has_icon = true, .icon_right = true, .icon = LUI_ICON_LINK,
+            .hover = nc->notes_hover, .press = nc->notes_press, .out_rect = nc->notes_rect,
+        });
+    return y + SETUP_PX(36) - top;
+}
+
+/* Featured What's New glass card: edition artwork framed inside the obsidian glass card with seamless dissolve. */
+void CL_SetupNewsCard(launcherNewsCard_t const *nc) {
+    float const pad = SETUP_PX(28), body_y = CL_SkinHasArt() ? nc->y + nc->art_h - SETUP_PX(20) : nc->y + pad;
+    float const w = MIN(nc->cw - 2 * pad, SETUP_PX(680)), end = nc->max_y - pad - SETUP_PX(56);
+    float const content = LD_NewsBody(nc, nc->x + pad, body_y, w, end, false) + pad + (body_y - nc->y);
+    rect_t const card = { nc->x, nc->y, nc->cw, MIN(nc->max_y - nc->y, MAX(SETUP_PX(210), content)) };
+
+    CL_SetupPanel(&card, PANEL_CARD);
+    CL_SetupCardArt(&card, nc->art_h);
+    LD_NewsBody(nc, nc->x + pad, body_y, w, end, true);
+}
+
+/* Contextual right-stage update banner: full-width glass bar shown only when an update needs attention or is active. */
+void CL_SetupUpdateBanner(launcherUpdateBanner_t const *ub) {
+    static color32_t const ok_col = { 62, 214, 152, 255 };
+    rect_t const *r = ub->rect;
+    color32_t const tone = ub->state == UPDATE_FAILED ? SETUP_RED
+                         : ub->state == UPDATE_READY ? ok_col
+                         : ub->state == UPDATE_DOWNLOADING ? CL_SkinLiveAccent() : SETUP_YELLOW;
+    char fit[288];
+    CL_SetupShadow(r, LD_R_CARD, SETUP_PX(12), 100);
+    CL_SetupGradFill(r, LD_R_CARD, LD_CARD_TOP, LD_CARD_BOT);
+    CL_SetupShadeH(&(rect_t){ r->x + SETUP_PX(3), r->y + look.px, MIN(r->w * 0.45f, SETUP_PX(280)), r->h - 2 * look.px },
+                   tone, 0.16f, 0.0f);
+    CL_SetupRoundFrame(r, LD_R_CARD, look.px, CL_SetupScale(tone, 1.0f, 115));
+    CL_SetupFill(r->x, r->y + SETUP_PX(5), SETUP_PX(3), r->h - SETUP_PX(10), tone);
+
+    float const pad = SETUP_PX(16), bh = SETUP_PX(32);
+    float bw = 0;
+    if (ub->has_button) {
+        bw = MAX(SETUP_PX(88), CL_SetupWidth(look.heading, ub->button_label) + SETUP_PX(28));
+        *ub->button_rect = (rect_t){ r->x + r->w - pad - bw, r->y + (r->h - bh) * 0.5f, bw, bh };
+        CL_SetupButtonEx(ub->button_rect, ub->button_label, ub->button_state, ub->button_hover, ub->button_press);
+    } else if (ub->button_rect) *ub->button_rect = (rect_t){ 0 };
+
+    float const cy = r->y + (ub->progress >= 0 ? (r->h - SETUP_PX(6)) * 0.5f : r->h * 0.5f);
+    float const ix = r->x + pad + SETUP_PX(4);
+    if (ub->state == UPDATE_DOWNLOADING)
+        re.DrawLoadingIndicator(&(rect_t){ ix - SETUP_PX(7), cy - SETUP_PX(7.5f), SETUP_PX(16), SETUP_PX(16) },
+                                ub->time_ms, tone);
+    else CL_SetupIcon(LUI_ICON_PIP, ix, cy + SETUP_PX(0.5f), SETUP_PX(5), tone);
+
+    float const tx = ix + SETUP_PX(18), tw = MAX(SETUP_PX(80), r->x + r->w - pad - (bw > 0 ? bw + SETUP_PX(14) : 0) - tx);
+    cstring_t const line = CL_SetupFit(look.body, ub->text, tw, fit, sizeof(fit));
+    CL_SetupText(&(setupText_t){ look.body, line, tx, cy - SETUP_PX(8.5f), tw, SETUP_WHITE, FONT_JUSTIFYLEFT, false, true });
+    if (ub->progress >= 0)
+        CL_SetupProgressBar(&(rect_t){ r->x + SETUP_PX(12), r->y + r->h - SETUP_PX(9), r->w - SETUP_PX(24), SETUP_PX(4) },
+                            ub->progress, tone, ub->time_ms);
+}
+
+/* Quiet single-line left-rail footer below Play: hairline divider, pip/spinner, version or run status, and ghost Check. */
+void CL_SetupFooter(launcherFooter_t const *ft) {
+    float const fh = SETUP_PX(24), cy = ft->y + fh * 0.5f, pad = SETUP_PX(6);
+    float const lead = ft->busy ? SETUP_PX(18) : ft->show_pip ? SETUP_PX(13) : 0;
+    char fit[96];
+
+    CL_SetupFill(ft->x, ft->y - SETUP_PX(10), ft->w, look.px, (color32_t){ 255, 255, 255, 16 });
+    if (ft->busy)
+        re.DrawLoadingIndicator(&(rect_t){ ft->x - SETUP_PX(1), cy - SETUP_PX(6), SETUP_PX(14), SETUP_PX(14) },
+                                ft->time_ms, ft->pip_color);
+    else if (ft->show_pip)
+        CL_SetupIcon(LUI_ICON_PIP, ft->x + SETUP_PX(4), cy + SETUP_PX(1.5f), SETUP_PX(4.5f), ft->pip_color);
+
+    float bw = 0;
+    if (ft->has_button && ft->button_rect) {
+        bw = CL_SetupWidth(look.small, ft->button_label) + 2 * pad;
+        *ft->button_rect = (rect_t){ ft->x + ft->w - bw + pad, ft->y, bw, fh };
+        CL_SetupButtonEx(ft->button_rect, ft->button_label, ft->button_state, ft->button_hover, ft->button_press);
+        if (ft->button_hover_tip) CL_SetupTip(ft->button_rect, "Check for updates (F5)", true);
+    } else if (ft->button_rect) *ft->button_rect = (rect_t){ 0 };
+
+    float const tw = MAX(SETUP_PX(40), ft->w - lead - (bw > 0 ? bw : 0));
+    cstring_t const shown = CL_SetupFit(look.small, ft->text, tw, fit, sizeof(fit));
+    CL_SetupText(&(setupText_t){ look.small, shown, ft->x + lead, ft->y + (fh - SETUP_PX(13)) * 0.5f - SETUP_PX(1), tw,
+                                 ft->text_color, FONT_JUSTIFYLEFT });
+}
+
+/* Format this build's short version tag: "v0.5.0" for releases, "Dev build" for development builds. */
+static void LD_BuildTag(cstring_t current, string_t out, size_t size, bool *is_release) {
     updVersion_t v;
-    *out = (launcherUpdateView_t){ .button = "Check Now", .action = s->can_look ? LU_CHECK : LU_NONE, .progress = -1 };
+    if ((*is_release = UPD_ParseVersion(current, &v))) snprintf(out, size, "v%s", current);
+    else snprintf(out, size, "Dev build");
+}
+
+/* The update status for one updater state: concise copy, action button, progress, and whether it elevates to a banner. */
+void CL_LauncherUpdateView(updateStatus_t const *s, launcherUpdateView_t *out) {
+    char tag[40];
+    bool rel = false;
+    LD_BuildTag(s->current, tag, sizeof(tag), &rel);
+    *out = (launcherUpdateView_t){ .button = "Check", .action = s->can_look ? LU_CHECK : LU_NONE, .progress = -1 };
     switch (s->state) {
     case UPDATE_AVAILABLE:
+        out->banner = true;
         if (s->can_install)
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out%s.", s->version,
-                     s->lan_differs ? ": LAN games need it" : "");
-        else
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is out. This copy cannot update itself (%s).",
-                     s->version, s->why_not);
+            snprintf(out->text, sizeof(out->text), "Open Work Work %s is available%s", s->version,
+                     s->lan_differs ? " — required for LAN play" : "");
+        else snprintf(out->text, sizeof(out->text), "Open Work Work %s is available (%s)", s->version, s->why_not);
         out->button = s->can_install ? "Update" : "Releases", out->action = s->can_install ? LU_INSTALL : LU_RELEASES;
         break;
     case UPDATE_DOWNLOADING:
-        snprintf(out->text, sizeof(out->text), "Downloading Open Work Work %s: %u%%", s->version, s->percent);
+        out->banner = true;
+        snprintf(out->text, sizeof(out->text), "Downloading Open Work Work %s — %u%%", s->version, s->percent);
         out->button = "Update", out->action = LU_NONE, out->progress = s->percent / 100.0f;
         break;
     case UPDATE_READY:
-        snprintf(out->text, sizeof(out->text), "Open Work Work %s is ready: restart to finish the update.", s->version);
+        out->banner = true;
+        snprintf(out->text, sizeof(out->text), "Open Work Work %s is ready — restart to apply", s->version);
         out->button = "Restart", out->action = LU_RESTART;
         break;
     case UPDATE_FAILED:
-        snprintf(out->text, sizeof(out->text), "The update failed: %s.", s->error);
+        out->banner = true;
+        snprintf(out->text, sizeof(out->text), "Update failed: %s", s->error);
         out->button = s->can_retry ? "Try Again" : "Releases", out->action = s->can_retry ? LU_INSTALL : LU_RELEASES;
         break;
     case UPDATE_NONE:
-        if (s->looking) snprintf(out->text, sizeof(out->text), "Looking for a newer release..."), out->action = LU_NONE;
-        else if (s->answered && UPD_ParseVersion(s->current, &v))
-            snprintf(out->text, sizeof(out->text), "Open Work Work %s is the newest release.", s->current);
-        else if (s->answered) snprintf(out->text, sizeof(out->text), "A development build: it does not update itself.");
-        else if (s->skipped[0]) snprintf(out->text, sizeof(out->text), "No update check: %s.", s->skipped);
-        else snprintf(out->text, sizeof(out->text), "The newest release could not be read.");
+        if (s->looking) snprintf(out->text, sizeof(out->text), "%s · Checking...", tag), out->action = LU_NONE;
+        else if (s->answered && rel) snprintf(out->text, sizeof(out->text), "%s · Up to date", tag);
+        else if (s->answered) snprintf(out->text, sizeof(out->text), "Dev build");
+        else if (s->skipped[0] && !strcmp(s->skipped, "cl_update_check is 0"))
+            snprintf(out->text, sizeof(out->text), "%s · Updates off", tag);
+        else if (s->skipped[0] && !strcmp(s->skipped, "a dev build"))
+            snprintf(out->text, sizeof(out->text), "Development build");
+        else if (s->skipped[0] && strstr(s->skipped, "RecompLauncher"))
+            snprintf(out->text, sizeof(out->text), "%s · Managed", tag);
+        else if (s->skipped[0]) snprintf(out->text, sizeof(out->text), "%s", tag);
+        else snprintf(out->text, sizeof(out->text), "%s · Offline", tag);
         break;
     }
 }

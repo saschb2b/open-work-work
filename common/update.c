@@ -284,10 +284,14 @@ bool UPD_ParseNews(char const *json, size_t len, updNews_t *out) {
     if (list.p[0] != '[') return false;
     e = list.p + list.n - 1;
     for (p = upd_json_ws(list.p + 1, e); p < e; p = upd_json_ws(p, e)) {
-        if (!(end = upd_json_skip(p, e)) || out->num_entries == UPD_NEWS_ENTRIES) break;
-        if (!upd_json_string((updSpan_t){ p, (size_t)(end - p) }, out->entries[out->num_entries], UPD_NEWS_TEXT))
-            return false;
-        out->num_entries += out->entries[out->num_entries][0] != '\0';
+        char discard[UPD_NEWS_TEXT];
+        string_t dst = out->num_entries < UPD_NEWS_ENTRIES ? out->entries[out->num_entries] : discard;
+        if (!(end = upd_json_skip(p, e))) return false;
+        if (!upd_json_string((updSpan_t){ p, (size_t)(end - p) }, dst, UPD_NEWS_TEXT)) return false;
+        if (dst[0]) {
+            if (out->num_entries < UPD_NEWS_ENTRIES) out->num_entries++;
+            out->total_entries++;
+        }
         if ((p = upd_json_ws(end, e)) < e && *p++ != ',') return false;
     }
     return true;

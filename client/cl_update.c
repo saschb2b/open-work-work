@@ -371,7 +371,23 @@ void CL_UpdateStatus(updateStatus_t *out) {
     strlcpy(out->why_not, upd.why_not, sizeof(out->why_not));
 }
 
-/* The newest release's news, once a look has read update.json (the launcher's What's New). */
+/* Shipped notes for the installed build (<base>/<game>/release-notes.json): What's New shows them immediately,
+ * even offline or with cl_update_check 0, until a fetched update.json replaces them. */
+bool CL_UpdateReadBundledNews(cstring_t base, updNews_t *out) {
+    char *json;
+    PATHSTR path;
+    size_t len = 0;
+    if (!base || !*base || snprintf(path, sizeof(path), "%s/%s/release-notes.json", base, BZ_GAME) >= (int)sizeof(path))
+        return false;
+    if (!(json = malloc(UPD_MANIFEST_MAX))) return false;
+    bool const read = CL_UpdateReadFile(path, json, UPD_MANIFEST_MAX, &len);
+    bool const ok = read && UPD_ParseNews(json, len, out);
+    free(json);
+    if (read && !ok) fprintf(stderr, "update: bundled %s cannot be read\n", path);
+    return ok;
+}
+
+/* The newest release's news, once bundled notes or update.json supplied it (the launcher's What's New). */
 bool CL_UpdateNews(updNews_t *out) {
     bool has = false;
     if (!upd.lock) return false;
@@ -385,6 +401,7 @@ bool CL_UpdateNews(updNews_t *out) {
  * was skipped. */
 void CL_UpdateInit(void) {
     updVersion_t v;
+    updNews_t bundled;
     cstring_t feed = getenv("OWW_UPDATE_FEED"), why;
     if (upd.lock) return;
     upd.release = UPD_ParseVersion(BZ_VERSION, &v);
@@ -395,6 +412,7 @@ void CL_UpdateInit(void) {
     Cmd_AddCommand("update_restart", CL_UpdateRestart_f);
     Cmd_AddCommand("update_status", CL_UpdateStatus_f);
     upd.lock = SDL_CreateMutex();
+    if (CL_UpdateReadBundledNews(FS_BasePath(), &bundled)) upd.news = bundled, upd.has_news = true;
     if (feed && *feed) strlcpy(upd.feed, feed, sizeof(upd.feed)), fprintf(stderr, "update: reading releases from %s\n", feed);
     if (upd.release) CL_UpdateCheckInstall(); /* a dev build has nothing to install, so no .oww-update in its tree */
     else strlcpy(upd.why_not, "a dev build", sizeof(upd.why_not));
