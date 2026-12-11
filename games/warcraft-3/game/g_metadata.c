@@ -442,13 +442,14 @@ static slkField_t const abil_schema[] = {
 
 typedef struct {
     uint32_t id;
-    cstring_t field, useSpecific;
+    cstring_t field, slk, useSpecific;
     int32_t data;
 } abilityMetaData_t;
 
 static slkField_t const ability_meta_schema[] = {
     { "",            offsetof(abilityMetaData_t, id),          STB_SLK_FOURCC },
     { "field",       offsetof(abilityMetaData_t, field),       STB_SLK_STR    },
+    { "slk",         offsetof(abilityMetaData_t, slk),         STB_SLK_STR    },
     { "data",        offsetof(abilityMetaData_t, data),        STB_SLK_INT    },
     { "useSpecific", offsetof(abilityMetaData_t, useSpecific), STB_SLK_STR    },
     { NULL, 0, 0 }
@@ -2372,6 +2373,50 @@ bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *val
     if (!meta || !meta->field || strcmp(meta->field, "Data") || meta->data < 1 || meta->data > 9) return false;
     *value = row->data[meta->data - 1].number;
     return true;
+}
+/* Reforged ability string level fields (ABILITY_SLF_*): Profile per-level text keys first (works even without
+ * AbilityMetaData.slk in fixtures), then AbilityMetaData-driven Profile/Data/UnitID lookup. Level counts from 1. */
+bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstring_t *value) {
+    static struct { uint32_t field; cstring_t key; } const profile_fields[] = {
+        { MAKEFOURCC('a','a','r','t'), "Art" },
+        { MAKEFOURCC('a','c','a','t'), "CasterArt" },
+        { MAKEFOURCC('a','t','a','t'), "TargetArt" },
+        { MAKEFOURCC('a','s','a','t'), "SpecialArt" },
+        { MAKEFOURCC('a','e','a','t'), "EffectArt" },
+        { MAKEFOURCC('a','a','e','a'), "Areaeffectart" },
+        { MAKEFOURCC('a','l','i','g'), "LightningEffect" },
+        { MAKEFOURCC('a','m','a','t'), "Missileart" },
+        { MAKEFOURCC('a','r','e','t'), "Researchtip" },
+        { MAKEFOURCC('a','r','u','t'), "Researchubertip" },
+        { MAKEFOURCC('a','t','p','1'), "Tip" },
+        { MAKEFOURCC('a','u','t','1'), "Untip" },
+        { MAKEFOURCC('a','u','b','1'), "Ubertip" },
+        { MAKEFOURCC('a','u','u','1'), "Unubertip" },
+    };
+    abilityMetaData_t const *meta;
+    abilityLevel_t const *row;
+    FOR_LOOP(i, sizeof(profile_fields) / sizeof(profile_fields[0])) {
+        if (profile_fields[i].field != field) continue;
+        *value = G_StringForLevel(FindConfigValue(GetClassName(id), profile_fields[i].key), level);
+        return true;
+    }
+    meta = FS_SLKLookup(&ability_meta_idx, field);
+    if (!meta || !meta->field) return false;
+    if (meta->slk && !strcmp(meta->slk, "Profile")) {
+        *value = G_StringForLevel(FindConfigValue(GetClassName(id), meta->field), level);
+        return true;
+    }
+    row = G_AbilityLevel(id, level);
+    if (!strcmp(meta->field, "Data") && meta->data >= 1 && meta->data <= 9) {
+        uint32_t const code = row->data[meta->data - 1].id;
+        *value = code ? GetClassName(code) : "";
+        return true;
+    }
+    if (!strcmp(meta->field, "UnitID")) {
+        *value = row->unitID ? GetClassName(row->unitID) : "";
+        return true;
+    }
+    return false;
 }
 AbilityBuffData_t const *G_AbilityBuffData(uint32_t id) { static AbilityBuffData_t zero; AbilityBuffData_t *row = FS_SLKLookup(&ability_buff_idx, id); return row ? row : &zero; }
 uint32_t G_AbilityCode(uint32_t id) { uint32_t code = G_AbilityData(id)->code; return code ? code : id; }

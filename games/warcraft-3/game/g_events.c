@@ -3,6 +3,7 @@
 
 bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
  * operation, not a physical filesystem path or a script-selectable scope. */
@@ -560,7 +561,7 @@ void G_UnitEnteredWorldNow(edict_t *ent) {
             region_handle = evt->region;
             region = G_RegionFromHandle(evt->region);
             if (region && G_RegionContains(region, &ent->s.origin2) &&
-                jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
+                jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
                 ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                 G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
             {

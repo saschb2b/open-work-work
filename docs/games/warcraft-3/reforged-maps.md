@@ -81,6 +81,12 @@ classic map keeps its own 12-slot numbers, translated where map data and JASS me
   runs it as its own frame; on a false result the next `elseif` was evaluated while the VM still held that
   function's popped locals. Footmen Frenzy's `FF_gr_Poll` (`elseif FF_gr_SideParticipated(s) and not
   FF_gr_sideDead[s]`) failed every second in multiplayer. Test: `wc3_jass_map.elseif_condition_reads_local_after_function_call`.
+- **Synchronous event isolation.** When `CreateUnit` or damage dispatch runs `EVENT_GAME_ENTER_REGION` or trigger
+  conditions synchronously (`G_UnitEnteredWorldNow`, `jass_calltriggerevent_now`), each engine filter and trigger
+  condition runs in its own error boundary (`jass_evaluatecode_event`, `jass_evaluateeventfilter`). A runtime error in
+  one trigger ends only that trigger evaluation instead of skipping later `EnterRegion` triggers (such as Footmen
+  Frenzy's `FFPollers__OnEnter` Hero XP registry) or unwinding `CreateUnit`'s caller. Trained units exiting a producer
+  also call `G_UnitEnteredWorld` (`s_train.c`). Test: `wc3_event_isolation_xp.*`.
 - **Argument errors** name the native and the innermost script function:
   `invalid native argument: expected jasstype_integer (Player in Bad)`; `?` for the native means the VM checked the
   value itself, for example an array index.
@@ -99,10 +105,10 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 
 | Group | Natives | State |
 |---|---|---|
-| 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`) |
+| 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzGetUnitZ`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`, `api_unit.h`) |
 | 1.29 names, research | `BlzSetUnitName`, `BlzSetHeroProperName`, `BlzDecPlayerTechResearched` | implemented: per-unit names ([coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#unit-and-hero-names)), [lowering research](research-and-upgrades.md#lowering-research) |
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
-| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetItemAbility`, `BlzGetAbilityIntegerLevelField`, `BlzGetAbilityRealLevelField`, `BlzGetAbilityPosX/Y`, `BlzGetAbilityExtendedTooltip`, `BlzGetItemExtendedTooltip` | implemented (read the shared ability/item data) |
+| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetItemAbility`, `GetSpellAbility`, `BlzGetAbilityIntegerLevelField`, `BlzGetAbilityRealLevelField`, `BlzGetAbilityStringLevelField`, `BlzGetAbilityPosX/Y`, `BlzGetAbilityExtendedTooltip`, `BlzGetItemExtendedTooltip` | implemented (read the shared ability/item data) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
 | Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzGetAbilityIcon`, `BlzChangeMinimapTerrainTex`, `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect[ById]`, `SetTextTagAge`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
 | Damage events | `EVENT_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGED`, `BlzSetEventDamage`, `BlzGetEventIsAttack`, `BlzGetEventDamageTarget`, `BlzGet/SetEventAttackType`, `DamageType`, `WeaponType` | implemented (`g_events.c`, `s_attack.c`, `api_misc.h`); dispatched synchronously with nested-damage stack (`wc3_blz_damage_event.*`, `wc3_blz_event_types.*`) |

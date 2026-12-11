@@ -777,6 +777,13 @@ uint32_t GetSpellAbilityUnit(jass_t *j) {
 uint32_t GetSpellAbilityId(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
 }
+uint32_t GetSpellAbility(jass_t *j) {
+    uint32_t const code = (uint32_t)jass_getcontext(j)->eventValue;
+    if (!code) return jass_pushnullhandle(j, "ability");
+    uint32_t *handle = jass_newhandle(j, sizeof(*handle), "ability");
+    *handle = code;
+    return 1;
+}
 uint32_t GetSpellTargetUnit(jass_t *j) {
     edict_t *target = jass_getcontext(j)->source;
     return target && (target->svflags & SVF_MONSTER) ?

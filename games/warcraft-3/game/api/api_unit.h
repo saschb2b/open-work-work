@@ -91,6 +91,11 @@ uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
 }
+/* Retail 1.31+ BlzGetUnitZ returns terrain height under the unit without GetUnitFlyHeight. */
+uint32_t BlzGetUnitZ(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    return jass_pushnumber(j, whichUnit ? CM_GetHeightAtPoint(whichUnit->s.origin2.x, whichUnit->s.origin2.y) : 0.0f);
+}
 /* The turn speed unit_turn_toward reads, in UnitData turnRate's radians per 0.03 s. Retail's setter (Warcraft III.exe
  * 0x8009d0, 0x803990) keeps the value modulo 2 pi with a floor of 0.001. The natives wrote a field nothing read. */
 uint32_t SetUnitTurnSpeed(jass_t *j) {

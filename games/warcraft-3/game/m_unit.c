@@ -3652,16 +3652,15 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
                 WC3_XP_CREEP_FACTOR_DEFAULT[fallbackIndex]) / 100.0;
             factor *= creepFactor;
         }
-        if (h->s.player < game.max_clients) {
-            /* The JASS native stores an XP multiplier (1.0 = 100%, 3.0 =
-             * 300%); Blizzard.j's *BJ wrapper converts authored percentages
-             * to this scale before calling SetPlayerHandicapXP. */
-            handicap = (double)MAX(0.0f, game.clients[h->s.player].jass.handicap_xp);
+        gameClient_t *owner = G_GetPlayerClientByNumber(h->s.player);
+        if (owner && owner->ps.number == h->s.player) {
+            /* Resolve by player number rather than raw client slot: slot 0 holds local_player when local_player != 0. */
+            handicap = (double)MAX(0.0f, owner->jass.handicap_xp);
             factor *= handicap;
             /* Retail multiplies every kill's experience, a creep's or a player's, by 1 + the bonus its owner's
              * hall tier gives a player with few heroes (ItemFunc.txt XPFactor); nothing read it, so a lone hero
              * gained no more beside a Castle than beside a Town Hall. */
-            tierBonus = (double)G_HeroTierXPBonus(&game.clients[h->s.player], h->class_id);
+            tierBonus = (double)G_HeroTierXPBonus(owner, h->class_id);
             factor *= 1.0 + tierBonus;
         }
 
