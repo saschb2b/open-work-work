@@ -28,7 +28,8 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
-- [Open Work Work 0.7.0](v0.7.0.md): macOS (Apple Silicon) releases, RecompLauncher Easy Setup verification, and Steam Deck LAN polish.
+- [Open Work Work 0.7.1](v0.7.1.md): macOS (Apple Silicon) releases, RecompLauncher Easy Setup verification, and Steam Deck LAN polish.
+- [Open Work Work 0.7.0](v0.7.0.md): macOS (Apple Silicon) releases, RecompLauncher Easy Setup verification, and Steam Deck LAN polish (unpublished tag; superseded by 0.7.1).
 - [Open Work Work 0.6.0](v0.6.0.md): A Modern widescreen HUD, 52–120% higher default FPS, and over 50% lower multiplayer traffic.
 - [Open Work Work 0.5.0](v0.5.0.md): A redesigned launcher, Warcraft III 1.29.2 parity, and Reforged-era custom maps.
 - [Open Work Work 0.4.1](v0.4.1.md): Footmen Frenzy runs smoothly, and selection works as in Warcraft III.
