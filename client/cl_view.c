@@ -10,10 +10,24 @@ extern void CL_ResetModelLoadDebug(void);
 extern void CL_ReportModelLoadDebug(cstring_t phase, cstring_t map);
 #endif
 
+typedef struct {
+    uint16_t entity_index;
+    uint16_t render_slot;
+    bool has_model2;
+} viewMovingEntity_t;
+
 static struct {
     renderEntity_t entities[MAX_CLIENT_ENTITIES];
     renderDecal_t decals[MAX_RENDER_DECALS];
     renderSplatRect_t splat_rects[MAX_RENDER_SPLAT_RECTS];
+    viewMovingEntity_t moving[MAX_CLIENT_ENTITIES];
+    uint16_t sound_entities[MAX_CLIENT_ENTITIES];
+    uint32_t cached_generation;
+    uint32_t cached_num_active;
+    uint32_t num_moving;
+    uint32_t num_sound_entities;
+    int base_num_entities;
+    bool had_indicators;
     int num_entities;
     int num_decals;
     int num_splat_rects;
@@ -162,6 +176,7 @@ void CL_RestartRefresh(void) {
     cl.refresh_prepped = false;
     cl.viewDef.camerastate[0] = (viewCamera_t){0};
     cl.viewDef.camerastate[1] = (viewCamera_t){0};
+    view_state.cached_generation = 0;
 }
 
 static void CL_LoadingStage(float progress) {
@@ -293,138 +308,121 @@ void Matrix4_getCameraMatrix(mat4_t *output) {
 }
 
 float LerpRotation(float a, float b, float t) {
-    if (b < 0) {
-        b = b + 2 * M_PI;
-    }
-    float apos = a + 2 * M_PI;
-    float aneg = a - 2 * M_PI;
-    if (fabs(a - b) < fabs(apos - b) && fabs(a - b) < fabs(aneg - b)) {
-        return LerpNumber(a, b, t);
-    } else if (fabs(apos - b) < fabs(aneg - b)) {
-        return LerpNumber(apos, b, t);
-    } else {
-        return LerpNumber(aneg, b, t);
-    }
+    if (a == b) return a;
+    float const two_pi = (float)(2.0 * M_PI);
+    if (b < 0.0f) b += two_pi;
+    float const apos = a + two_pi, aneg = a - two_pi;
+    float const d0 = fabsf(a - b), dp = fabsf(apos - b), dn = fabsf(aneg - b);
+    if (d0 < dp && d0 < dn) return a + (b - a) * t;
+    if (dp < dn) return apos + (b - apos) * t;
+    return aneg + (b - aneg) * t;
 }
 
 static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
-    renderEntity_t re = { 0 };
-    if (view_state.num_entities >= MAX_CLIENT_ENTITIES) {
-        return;
-    }
-    /* model is a uint16_t and MAX_MODELS bounds the configstring lookup. */
-    re.origin = Vector3_lerp(&ent->prev.origin, &ent->current.origin, cl.viewDef.lerpfrac);
-    re.angle = LerpRotation(ent->prev.angle, ent->current.angle, cl.viewDef.lerpfrac);
-    re.scale = LerpNumber(ent->prev.scale, ent->current.scale, cl.viewDef.lerpfrac);
+    if (view_state.num_entities >= MAX_CLIENT_ENTITIES) return;
+    renderEntity_t *re = &view_state.entities[view_state.num_entities++];
+    memset(re, 0, sizeof(*re));
+    float const frac = cl.viewDef.lerpfrac;
+    vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
+    if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z)
+        re->origin = *p1;
+    else
+        re->origin = (vec3_t){ p0->x + (p1->x - p0->x) * frac, p0->y + (p1->y - p0->y) * frac, p0->z + (p1->z - p0->z) * frac };
+    re->angle = LerpRotation(ent->prev.angle, ent->current.angle, frac);
+    float const s0 = ent->prev.scale, s1 = ent->current.scale;
     /* Entity scale defaults to one; an omitted replacement delta must not
      * collapse the rendered model and its collision shape to zero. */
-    re.scale = cl_normalize_entity_scale(re.scale);
-    re.frame = ent->current.frame;
-    re.owner = ent->current.player;
-    re.oldframe = ent->prev.frame;
-    re.health = ent->current.stats[ENT_HEALTH];
-    re.effect_flags = ent->current.effect_flags;
+    re->scale = cl_normalize_entity_scale(s0 == s1 ? s1 : s0 + (s1 - s0) * frac);
+    re->frame = ent->current.frame;
+    re->owner = ent->current.player;
+    re->oldframe = ent->prev.frame;
+    re->health = ent->current.stats[ENT_HEALTH];
+    re->effect_flags = ent->current.effect_flags;
     /* The wire effect field is independently 16-bit, but the negotiated model
      * pool is limited to MAX_MODELS. Never trust a snapshot model index as an
      * array subscript without validating it. */
-    re.effect_model = ent->current.effect < MAX_MODELS
-        ? cl.models[ent->current.effect] : NULL;
-    re.model = ent->current.model < MAX_MODELS
-        ? cl.models[ent->current.model] : NULL;
-    re.skin = cl.pics[ent->current.image];
+    re->effect_model = ent->current.effect < MAX_MODELS ? cl.models[ent->current.effect] : NULL;
+    re->model = ent->current.model < MAX_MODELS ? cl.models[ent->current.model] : NULL;
+    re->skin = cl.pics[ent->current.image];
     if (ent->current.name) {
         uint32_t i = ent->current.name - 1;
         cstring_t cs = cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS];
-        re.name = cs ? cs + (i % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE : NULL;
+        re->name = cs ? cs + (i % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE : NULL;
     }
     {
-        uint32_t const encoded_color =
-            (ent->current.effect_flags & EFX_TEAM_COLOR_MASK) >> EFX_TEAM_COLOR_SHIFT;
-        re.team = encoded_color ? encoded_color - 1 : ent->current.player;
+        uint32_t const encoded_color = (ent->current.effect_flags & EFX_TEAM_COLOR_MASK) >> EFX_TEAM_COLOR_SHIFT;
+        re->team = encoded_color ? encoded_color - 1 : ent->current.player;
     }
-    re.flags = ent->current.renderfx;
-    if (ent->current.flags & EF_GROUND_ANCHOR) {
-        re.flags |= RF_GROUND_ANCHOR;
-    }
-    if (ent->current.flags & EF_FOW_BLOCKER) {
-        re.flags |= RF_FOW_BLOCKER;
-    }
-    if (ent->current.flags & EF_FOW_REVEALER) {
-        re.flags |= RF_FOW_REVEALER;
-    }
-    if (ent->current.flags & EF_HAS_QUEST) re.flags |= RF_HAS_QUEST;
-    if (ent->current.flags & EF_QUEST_COMPLETE) re.flags |= RF_QUEST_COMPLETE;
-    if (ent->current.flags & EF_HOSTILE) re.flags |= RF_HOSTILE;
-    if (ent->current.flags & EF_NEUTRAL) re.flags |= RF_NEUTRAL;
-    if (ent->current.flags & EF_NOT_SELECTABLE) re.flags |= RF_NOT_SELECTABLE;
-    if (ent->current.flags & EF_BUILDING) re.flags |= RF_BUILDING;
-    if (ent->current.flags & EF_UNIT) re.flags |= RF_UNIT;
-    if (ent->current.flags & EF_ALLIED) re.flags |= RF_ALLIED;
-    if (ent->current.flags & EF_GROUND_CONFORM) re.flags |= RF_GROUND_CONFORM;
-    if (ent->current.flags & EF_GROUND_SURFACE) re.flags |= RF_GROUND_SURFACE;
-    if (ent->current.flags & EF_SELECTION_CIRCLE_ON_WATER) re.flags |= RF_SELECTION_CIRCLE_ON_WATER;
-    if (ent->current.flags & EF_MDX_EMISSION_PAUSED) re.flags |= RF_MDX_EMISSION_PAUSED;
-    if (ent->current.flags & EF_MDX_ANIMATION_PAUSED) re.flags |= RF_MDX_ANIMATION_PAUSED;
-    if (debug_entities &&
-        (ent->current.flags & EF_MDX_EMISSION_PAUSED) &&
-        ent->current.number < MAX_CLIENT_ENTITIES) {
+    uint32_t const ef = ent->current.flags;
+    uint32_t rf = ent->current.renderfx;
+    if (ef & EF_GROUND_ANCHOR) rf |= RF_GROUND_ANCHOR;
+    if (ef & EF_FOW_BLOCKER) rf |= RF_FOW_BLOCKER;
+    if (ef & EF_FOW_REVEALER) rf |= RF_FOW_REVEALER;
+    if (ef & EF_HAS_QUEST) rf |= RF_HAS_QUEST;
+    if (ef & EF_QUEST_COMPLETE) rf |= RF_QUEST_COMPLETE;
+    if (ef & EF_HOSTILE) rf |= RF_HOSTILE;
+    if (ef & EF_NEUTRAL) rf |= RF_NEUTRAL;
+    if (ef & EF_NOT_SELECTABLE) rf |= RF_NOT_SELECTABLE;
+    if (ef & EF_BUILDING) rf |= RF_BUILDING;
+    if (ef & EF_UNIT) rf |= RF_UNIT;
+    if (ef & EF_ALLIED) rf |= RF_ALLIED;
+    if (ef & EF_GROUND_CONFORM) rf |= RF_GROUND_CONFORM;
+    if (ef & EF_GROUND_SURFACE) rf |= RF_GROUND_SURFACE;
+    if (ef & EF_SELECTION_CIRCLE_ON_WATER) rf |= RF_SELECTION_CIRCLE_ON_WATER;
+    if (ef & EF_MDX_EMISSION_PAUSED) rf |= RF_MDX_EMISSION_PAUSED;
+    if (ef & EF_MDX_ANIMATION_PAUSED) rf |= RF_MDX_ANIMATION_PAUSED;
+    re->flags = rf;
+    if (debug_entities && (ef & EF_MDX_EMISSION_PAUSED) && ent->current.number < MAX_CLIENT_ENTITIES) {
         int *last = &debug_paused_building_time[ent->current.number];
         if (!*last || cl.time < *last || cl.time - *last >= 1000) {
             *last = cl.time;
             fprintf(stderr, "CL_BUILD paused-render ent=%u model=%u time=%d frame=%u oldframe=%u lerp=%.3f flags=0x%08x\n",
                     (unsigned)ent->current.number, (unsigned)ent->current.model,
-                    cl.time, re.frame, re.oldframe, cl.viewDef.lerpfrac,
-                    ent->current.flags);
+                    cl.time, re->frame, re->oldframe, frac, ef);
         }
     }
-    re.radius = ent->current.radius;
-    re.ground_offset = ent->current.ground_offset;
-    re.ground_snapshot_z = ent->current.origin.z;
-    re.ground_snapshot_valid = true;
-    re.tint_valid = ent->tint_valid;
-    re.tint = ent->tint_valid ? ent->tint : COLOR32_WHITE;
-    re.number = ent->current.number;
-    re.hover_value = ent->current.hover_value;
-    if ((ent->current.flags & EF_NAMED_ATTACHMENT) && ent->current.hover_value && ent->current.name) {
+    re->radius = ent->current.radius;
+    re->ground_offset = ent->current.ground_offset;
+    re->ground_snapshot_z = ent->current.origin.z;
+    re->ground_snapshot_valid = true;
+    re->tint_valid = ent->tint_valid;
+    re->tint = ent->tint_valid ? ent->tint : COLOR32_WHITE;
+    re->number = ent->current.number;
+    re->hover_value = ent->current.hover_value;
+    if ((ef & EF_NAMED_ATTACHMENT) && ent->current.hover_value && ent->current.name) {
         uint32_t i = ent->current.name - 1;
-        re.attachment_entity = ent->current.hover_value - 1;
+        re->attachment_entity = ent->current.hover_value - 1;
         cstring_t cs = i / ENT_NAMES_PER_CS < CS_MAX_NAMES / ENT_NAMES_PER_CS
             ? cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS] : NULL;
-        re.attachment_name = cs ? cs + (i % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE : NULL;
+        re->attachment_name = cs ? cs + (i % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE : NULL;
     }
-    re.generation = ent->presentation_generation;
-    re.splat = cl.pics[ent->current.splat & 0xffff];
-    re.splatsize = ent->current.splat >> 16;
-    re.shadow = cl.pics[ent->current.shadow];
-    re.shadow_rect = MAKE(rect_t,
-                          ShadowUnpackRectComponent((uint8_t)(ent->current.shadow_rect & 0xff)),
-                          ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 8) & 0xff)),
-                          ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 16) & 0xff)),
-                          ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 24) & 0xff)));
+    re->generation = ent->presentation_generation;
+    re->splat = cl.pics[ent->current.splat & 0xffff];
+    re->splatsize = ent->current.splat >> 16;
+    re->shadow = cl.pics[ent->current.shadow];
+    uint32_t const sr = ent->current.shadow_rect;
+    if (sr) {
+        re->shadow_rect = MAKE(rect_t,
+                               ShadowUnpackRectComponent((uint8_t)(sr & 0xff)),
+                               ShadowUnpackRectComponent((uint8_t)((sr >> 8) & 0xff)),
+                               ShadowUnpackRectComponent((uint8_t)((sr >> 16) & 0xff)),
+                               ShadowUnpackRectComponent((uint8_t)((sr >> 24) & 0xff)));
+    }
 
-    CL_ApplyIndicator(&re);
-    view_state.entities[view_state.num_entities++] = re;
+    if (CL_HasActiveIndicators()) CL_ApplyIndicator(re);
 
     if (ent->current.model2 > 0 && ent->current.model2 < MAX_MODELS) {
-        if (view_state.num_entities >= MAX_CLIENT_ENTITIES) {
-            return;
-        }
+        if (view_state.num_entities >= MAX_CLIENT_ENTITIES) return;
+        renderEntity_t *re2 = &view_state.entities[view_state.num_entities++];
+        *re2 = *re;
         /* model2 is a uint16_t and MAX_MODELS bounds the configstring lookup. */
-        re.model = cl.models[ent->current.model2];
-        re.skin = 0;
-        re.frame = 0;
-        re.oldframe = 0;
-        re.scale = 1;
-        re.name = NULL;
-        re.number = 0;
-        re.health = 0;
-        re.indicator = (color32_t){ 0 };
-        re.flags &= ~RF_BUILDING;
-        re.flags |= RF_NO_SHADOW;
-        if (ent->current.renderfx & RF_ATTACH_OVERHEAD) {
-            re.origin.z += re.radius * 2.5;
-        }
-        view_state.entities[view_state.num_entities++] = re;
+        re2->model = cl.models[ent->current.model2];
+        re2->skin = 0; re2->frame = 0; re2->oldframe = 0; re2->scale = 1;
+        re2->name = NULL; re2->number = 0; re2->health = 0;
+        re2->indicator = (color32_t){ 0 };
+        re2->flags &= ~RF_BUILDING;
+        re2->flags |= RF_NO_SHADOW;
+        if (ent->current.renderfx & RF_ATTACH_OVERHEAD) re2->origin.z += re2->radius * 2.5f;
     }
 }
 
@@ -604,20 +602,89 @@ static void CL_RefreshCursorSplat(void) {
     cl.viewDef.cursor_area_radius = decal->radius;
 }
 
+static void CL_UpdateMovingEntity(viewMovingEntity_t const *m, float frac) {
+    centity_t const *ent = &cl.ents[m->entity_index];
+    renderEntity_t *re = &view_state.entities[m->render_slot];
+    vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
+    if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z)
+        re->origin = *p1;
+    else
+        re->origin = (vec3_t){ p0->x + (p1->x - p0->x) * frac, p0->y + (p1->y - p0->y) * frac,
+                               p0->z + (p1->z - p0->z) * frac };
+    re->angle = LerpRotation(ent->prev.angle, ent->current.angle, frac);
+    float const s0 = ent->prev.scale, s1 = ent->current.scale;
+    re->scale = cl_normalize_entity_scale(s0 == s1 ? s1 : s0 + (s1 - s0) * frac);
+    if (m->has_model2) {
+        renderEntity_t *re2 = &view_state.entities[m->render_slot + 1];
+        re2->origin = re->origin;
+        re2->angle = re->angle;
+        if (ent->current.renderfx & RF_ATTACH_OVERHEAD) re2->origin.z += re2->radius * 2.5f;
+    }
+}
+
 static void CL_AddEntities(void) {
     bool const debug_entities = V_EntityDebugEnabled();
+    bool const has_indicators = CL_HasActiveIndicators();
+    bool const can_reuse = !debug_entities && cl.entities_generation != 0 &&
+        view_state.cached_generation == cl.entities_generation &&
+        view_state.cached_num_active == cl.num_active;
+
     S_BeginLoopingSounds();
-    FOR_LOOP(i, cl.num_active) {
-        centity_t *cent = &cl.ents[cl.active_entities[i]];
-        entityState_t const *state = &cent->current;
-        if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
-            cl.configstrings[CS_SOUNDS + state->sound][0])
-            S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
-                                 state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
-                                 (255 - state->sound_damp) / 255.0f,
-                                 DEFAULT_SOUND_PACKET_ATTENUATION,
-                                 state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
-        V_AddClientEntity(cent, debug_entities);
+    if (can_reuse) {
+        float const frac = cl.viewDef.lerpfrac;
+        view_state.num_entities = view_state.base_num_entities;
+        FOR_LOOP(i, view_state.num_sound_entities) {
+            entityState_t const *state = &cl.ents[view_state.sound_entities[i]].current;
+            if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
+                cl.configstrings[CS_SOUNDS + state->sound][0])
+                S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
+                                     state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
+                                     (255 - state->sound_damp) / 255.0f,
+                                     DEFAULT_SOUND_PACKET_ATTENUATION,
+                                     state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
+        }
+        FOR_LOOP(i, view_state.num_moving) CL_UpdateMovingEntity(&view_state.moving[i], frac);
+        if (has_indicators || view_state.had_indicators) {
+            FOR_LOOP(i, view_state.base_num_entities) {
+                renderEntity_t *re = &view_state.entities[i];
+                re->indicator = (color32_t){ 0 };
+                if (has_indicators) CL_ApplyIndicator(re);
+            }
+        }
+        view_state.had_indicators = has_indicators;
+    } else {
+        view_state.num_moving = 0;
+        view_state.num_sound_entities = 0;
+        FOR_LOOP(i, cl.num_active) {
+            uint32_t const ent_idx = cl.active_entities[i];
+            centity_t *cent = &cl.ents[ent_idx];
+            entityState_t const *state = &cent->current;
+            if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
+                cl.configstrings[CS_SOUNDS + state->sound][0]) {
+                view_state.sound_entities[view_state.num_sound_entities++] = (uint16_t)ent_idx;
+                S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
+                                     state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
+                                     (255 - state->sound_damp) / 255.0f,
+                                     DEFAULT_SOUND_PACKET_ATTENUATION,
+                                     state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
+            }
+            int const slot_before = view_state.num_entities;
+            V_AddClientEntity(cent, debug_entities);
+            if (view_state.num_entities > slot_before &&
+                (cent->prev.origin.x != state->origin.x || cent->prev.origin.y != state->origin.y ||
+                 cent->prev.origin.z != state->origin.z || cent->prev.angle != state->angle ||
+                 cent->prev.scale != state->scale)) {
+                view_state.moving[view_state.num_moving++] = (viewMovingEntity_t){
+                    .entity_index = (uint16_t)ent_idx,
+                    .render_slot = (uint16_t)slot_before,
+                    .has_model2 = (view_state.num_entities - slot_before) > 1,
+                };
+            }
+        }
+        view_state.base_num_entities = view_state.num_entities;
+        view_state.cached_generation = debug_entities ? 0 : cl.entities_generation;
+        view_state.cached_num_active = cl.num_active;
+        view_state.had_indicators = has_indicators;
     }
     S_EndLoopingSounds();
     

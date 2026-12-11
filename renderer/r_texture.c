@@ -90,8 +90,25 @@ void R_BindGLTexture(GLenum target, GLuint texture) {
     }
 }
 
+#define R_TEX_PARAM_SLOTS 2048u // slots; caches GL wrap/filter state per texid so hot draws skip glTexParameteri
+enum {
+    R_TP_WRAP_VALID = 1u << 0,
+    R_TP_WRAP_S = 1u << 1,
+    R_TP_WRAP_T = 1u << 2,
+    R_TP_LINEAR = 1u << 3,
+};
+static struct { GLuint texid; uint8_t flags; } r_tex_params[R_TEX_PARAM_SLOTS];
+
+static uint32_t R_TexParamSlot(GLuint texid) { return (texid * 2654435761u) & (R_TEX_PARAM_SLOTS - 1u); }
+
+static void R_ForgetTexParams(GLuint texid) {
+    uint32_t const slot = R_TexParamSlot(texid);
+    if (r_tex_params[slot].texid == texid) r_tex_params[slot].flags = 0;
+}
+
 void R_DeleteGLTextures(GLsizei count, GLuint const *textures) {
     R_Call(glDeleteTextures, count, textures);
+    for (GLsizei i = 0; i < count; ++i) R_ForgetTexParams(textures[i]);
     for (unsigned unit = 0; unit < R_TEXTURE_UNITS; ++unit)
         for (unsigned target = 0; target < R_TEXTURE_TARGETS; ++target)
             if (r_binding_known[unit][target])
@@ -251,6 +268,7 @@ void R_ShutdownTextureCache(void) {
     memset(r_image_hash, 0, sizeof(r_image_hash));
     /* The cache owns every cached texture; g_textures only indexes them by texid, so it must not outlive the free. */
     memset(g_textures, 0, sizeof(g_textures));
+    memset(r_tex_params, 0, sizeof(r_tex_params));
 }
 
 /* Streaming world loads route through here so their cache entries are stamped
@@ -354,18 +372,47 @@ void R_BindTexture(texture_t const *texture, uint32_t unit) {
 }
 
 void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT) {
-    if (!texture) {
+    if (!texture) return;
+    uint32_t const slot = R_TexParamSlot(texture->texid);
+    uint8_t const want = R_TP_WRAP_VALID | (wrapS ? R_TP_WRAP_S : 0) | (wrapT ? R_TP_WRAP_T : 0);
+    if (r_tex_params[slot].texid == texture->texid &&
+        (r_tex_params[slot].flags & (R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T)) == want)
         return;
-    }
     R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
     R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
     R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    if (r_tex_params[slot].texid != texture->texid) {
+        r_tex_params[slot].texid = texture->texid;
+        r_tex_params[slot].flags = want;
+    } else {
+        r_tex_params[slot].flags = (r_tex_params[slot].flags & ~(R_TP_WRAP_S | R_TP_WRAP_T)) | want;
+    }
+}
+
+void R_SetTextureClampLinear(texture_t const *texture, bool wrapS, bool wrapT) {
+    if (!texture) return;
+    uint32_t const slot = R_TexParamSlot(texture->texid);
+    uint8_t const want = R_TP_WRAP_VALID | R_TP_LINEAR | (wrapS ? R_TP_WRAP_S : 0) | (wrapT ? R_TP_WRAP_T : 0);
+    if (r_tex_params[slot].texid == texture->texid && r_tex_params[slot].flags == want) return;
+    R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
+    if (r_tex_params[slot].texid != texture->texid ||
+        (r_tex_params[slot].flags & (R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T)) != (want & ~R_TP_LINEAR)) {
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    }
+    if (r_tex_params[slot].texid != texture->texid || !(r_tex_params[slot].flags & R_TP_LINEAR)) {
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
+    r_tex_params[slot].texid = texture->texid;
+    r_tex_params[slot].flags = want;
 }
 
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height) {
     texture_t *texture = ri.MemAlloc(sizeof(texture_t));
     texture->has_first_pixel = texture->solid = false;
     R_Call(glGenTextures, 1, &texture->texid);
+    R_ForgetTexParams(texture->texid);
     R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
     texture->width = width;
     texture->height = height;
@@ -432,10 +479,14 @@ void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) {
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mip->level);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         R_SetBoundAnisotropy();
+        R_ForgetTexParams(texture->texid);
     } else {
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        uint32_t const slot = R_TexParamSlot(texture->texid);
+        r_tex_params[slot].texid = texture->texid;
+        r_tex_params[slot].flags = R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T | R_TP_LINEAR;
     }
 }

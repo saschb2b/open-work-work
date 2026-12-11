@@ -61,3 +61,13 @@ TEST(renderer_fow, minimap_fog_texture_honors_nofog_flag) {
     T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG | RDF_NOFOGMASK, 55, 7), 7u);
     T_EQ(R_SelectMinimapFogTexture(0, 0, 7), 7u);
 }
+
+TEST(renderer_fow, classic_only_shader_guards_preserve_classic_uniforms) {
+    T_ASSERT(strstr(sd_default.FragmentBody, "BZ_CLASSIC_ONLY") != NULL);
+    T_ASSERT(strstr(sd_default.VertexBody, "BZ_CLASSIC_ONLY") != NULL);
+    T_ASSERT(strstr(sd_model.FragmentBody, "BZ_CLASSIC_ONLY") != NULL);
+    T_ASSERT(strstr(sd_model.VertexBody, "BZ_CLASSIC_ONLY") != NULL);
+    T_ASSERT(strstr(sd_shadow_splat.FragmentBody, "BZ_CLASSIC_ONLY") != NULL);
+    /* Single-bone skinning fast path stays present in the model vertex shader. */
+    T_ASSERT(strstr(sd_model.VertexBody, "0.999") != NULL);
+}

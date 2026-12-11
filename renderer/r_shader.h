@@ -24,7 +24,9 @@
  * needs v_worldPos. */
 #define BZ_ENHANCED_FOG_GLSL \
     BZ_LIGHTING_MODES_GLSL \
-    BZ_ENHANCED_FOG_FUNCS
+    "#ifndef BZ_CLASSIC_ONLY\n" \
+    BZ_ENHANCED_FOG_FUNCS \
+    "#endif\n"
 
 /* One depth/colour equation keeps terrain, models and alpha-composited shadows in the same fog. Both modes keep the
  * form mix(haze, col, visibility) with haze and visibility independent of col: a shadow splat, drawn black after the
@@ -37,10 +39,12 @@
     "      clamp((u_fogParams.y - depth) / fogRange, 0.0, 1.0) :\n" \
     "      (depth <= u_fogParams.x ? 1.0 : 0.0);\n" \
     "    vec3 haze = u_fogColor;\n" \
+    "#ifndef BZ_CLASSIC_ONLY\n" \
     "    if (u_lightMode == LIGHTING_ENHANCED) {\n" \
     "      fogFactor = enh_fog_visibility(depth, u_fogParams);\n" \
     "      haze = enh_fog_color(u_fogColor, normalize(v_worldPos - u_eye), u_toSun, u_sunColor);\n" \
     "    }\n" \
+    "#endif\n" \
     "    col.rgb = mix(haze, col.rgb, fogFactor);\n" \
     "  }\n"
 
@@ -97,6 +101,7 @@ shaderBindStats_t R_GetShaderBindStats(void);
     "const int SHADOW_RECEIVE = " R_GLSL_INT(BZ_SHADOW_RECEIVE) ";\n" \
     "const int SHADOW_CAST = " R_GLSL_INT(BZ_SHADOW_CAST) ";\n" \
     "const int SHADOW_BAKED = " R_GLSL_INT(BZ_SHADOW_BAKED) ";\n" \
+    "#ifndef BZ_CLASSIC_ONLY\n" \
     "float shadow_visibility(sampler2D depths, vec4 lightpos) {\n" \
     "    vec3 p = lightpos.xyz / lightpos.w * 0.5 + 0.5;\n" \
     "    if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;\n" \
@@ -105,7 +110,8 @@ shaderBindStats_t R_GetShaderBindStats(void);
     "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)\n" \
     "        lit += step(p.z - 0.0005, texture(depths, p.xy + vec2(float(x), float(y)) * texel).r);\n" \
     "    return lit / 9.0;\n" \
-    "}\n"
+    "}\n" \
+    "#endif\n"
 
 typedef enum {
     R_MODEL_LIGHT_OMNI,

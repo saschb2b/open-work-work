@@ -38,7 +38,8 @@ void UI_SetWideRootNumber(uint32_t number) { ui_wide_root_number = number; }
  * pin to physical screen edges without changing classic 4:3 coordinates. */
 uint32_t UI_EnsureWideRoot(void) {
     if (!ui_wide_root_number) {
-        uiFrame_t root = { .flags.type = FT_SIMPLEFRAME, .flagsvalue = UIFLAG_EXTEND_WIDESCREEN_X };
+        uiFrame_t root = { .flags.type = FT_SIMPLEFRAME };
+        root.flagsvalue |= UIFLAG_EXTEND_WIDESCREEN_X;
         UI_SetFrameRect(&root, 0.0f, 0.0f, UI_BASE_WIDTH, UI_BASE_HEIGHT);
         UI_WriteProxyFrame(&root, NULL, 0);
         ui_wide_root_number = root.number;

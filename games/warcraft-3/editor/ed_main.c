@@ -11,6 +11,8 @@
 #include "ed_minimap.h"
 #include "ed_scale.h"
 #include "ed_newmap.h"
+#include "ed_workspace.h"
+#include "ed_console.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -69,44 +71,7 @@ static struct {
 static nk_rune const ed_glyphs[] = { 0x000D, 0x000D, 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F,
                                      0 };
 
-/* Nuklear in the colours of the Windows dialogs World Editor is made of: Windows 10's system colours for the button
- * face, window, text, frame and selection, and its push button's normal, hot and pressed faces. */
-static struct nk_color const ed_colors[NK_COLOR_COUNT] = {
-    [NK_COLOR_TEXT] = { 0, 0, 0, 255 },
-    [NK_COLOR_WINDOW] = { 240, 240, 240, 255 },
-    [NK_COLOR_HEADER] = { 153, 180, 209, 255 },
-    [NK_COLOR_BORDER] = { 160, 160, 160, 255 },
-    [NK_COLOR_BUTTON] = { 225, 225, 225, 255 },
-    [NK_COLOR_BUTTON_HOVER] = { 229, 241, 251, 255 },
-    [NK_COLOR_BUTTON_ACTIVE] = { 204, 228, 247, 255 },
-    [NK_COLOR_TOGGLE] = { 255, 255, 255, 255 },
-    [NK_COLOR_TOGGLE_HOVER] = { 229, 241, 251, 255 },
-    [NK_COLOR_TOGGLE_CURSOR] = { 0, 0, 0, 255 },
-    [NK_COLOR_SELECT] = { 255, 255, 255, 255 },
-    [NK_COLOR_SELECT_ACTIVE] = { 204, 232, 255, 255 },
-    [NK_COLOR_SLIDER] = { 231, 234, 234, 255 },
-    [NK_COLOR_SLIDER_CURSOR] = { 0, 120, 215, 255 },
-    [NK_COLOR_SLIDER_CURSOR_HOVER] = { 23, 23, 23, 255 },
-    [NK_COLOR_SLIDER_CURSOR_ACTIVE] = { 204, 204, 204, 255 },
-    [NK_COLOR_PROPERTY] = { 255, 255, 255, 255 },
-    [NK_COLOR_EDIT] = { 255, 255, 255, 255 },
-    [NK_COLOR_EDIT_CURSOR] = { 0, 0, 0, 255 },
-    [NK_COLOR_COMBO] = { 255, 255, 255, 255 },
-    [NK_COLOR_CHART] = { 255, 255, 255, 255 },
-    [NK_COLOR_CHART_COLOR] = { 0, 120, 215, 255 },
-    [NK_COLOR_CHART_COLOR_HIGHLIGHT] = { 255, 0, 0, 255 },
-    [NK_COLOR_SCROLLBAR] = { 240, 240, 240, 255 },
-    [NK_COLOR_SCROLLBAR_CURSOR] = { 205, 205, 205, 255 },
-    [NK_COLOR_SCROLLBAR_CURSOR_HOVER] = { 166, 166, 166, 255 },
-    [NK_COLOR_SCROLLBAR_CURSOR_ACTIVE] = { 96, 96, 96, 255 },
-    [NK_COLOR_TAB_HEADER] = { 240, 240, 240, 255 },
-    [NK_COLOR_KNOB] = { 231, 234, 234, 255 },
-    [NK_COLOR_KNOB_CURSOR] = { 0, 120, 215, 255 },
-    [NK_COLOR_KNOB_CURSOR_HOVER] = { 23, 23, 23, 255 },
-    [NK_COLOR_KNOB_CURSOR_ACTIVE] = { 204, 204, 204, 255 },
-};
-
-/* The status bar shows World Editor's own error and the path; the log has the detail. */
+/* The status bar shows World Editor's own error and the path; the console drawer, toast and log keep the detail. */
 void Ed_Fail(edString_t error, cstring_t path, cstring_t fmt, ...) {
     char detail[256];
     va_list args;
@@ -114,6 +79,8 @@ void Ed_Fail(edString_t error, cstring_t path, cstring_t fmt, ...) {
     vsnprintf(detail, sizeof(detail), fmt, args);
     va_end(args);
     snprintf(ed.status, sizeof(ed.status), *path ? "%s (%s)" : "%s", Ed_Text(error), path);
+    Ed_ConsoleLog(EDP_TOAST_ERROR, ed.status);
+    Edp_Toast(EDP_TOAST_ERROR, ed.status);
     fprintf(stderr, "editor: %s: %s\n", ed.status, detail);
 }
 
@@ -168,6 +135,7 @@ static void Ed_NuklearInput(SDL_Event const *e) {
  * window, does not count. */
 static bool Ed_OverUI(void) {
     struct nk_input const *in = &ed.nk->input;
+    if (Edp_PaletteIsOpen() || Ed_WorkspaceDock()->drag_split) return true;
     for (struct nk_window const *w = ed.nk->begin; w; w = w->next) {
         if (w->flags & (NK_WINDOW_HIDDEN | NK_WINDOW_BACKGROUND)) continue;
         if (nk_input_is_mouse_hovering_rect(in, w->bounds)) return true;
@@ -185,6 +153,7 @@ static void Ed_Event(SDL_Event const *in) {
         Ed_Ask(AFTER_QUIT);
         return;
     }
+    if (Ed_WorkspaceEvent(e)) return;
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
     if (ed.dialog != DLG_NONE) return;
     if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
@@ -199,6 +168,7 @@ static bool Ed_Frame(uint32_t msec) {
     ed.input = false;
     size2_t const px = ed.re->GetWindowSize();
     ed.window = (size2_t){ (uint32_t)(px.width / ed.scale), (uint32_t)(px.height / ed.scale) };
+    Ed_WorkspaceBeginFrame(msec);
     Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
     Ed_UIFrame();
@@ -259,11 +229,10 @@ static bool Ed_Init(cstring_t map) {
     struct nk_font *font = Ed_Font(atlas);
     EdGL_FontDone();
     font->handle.height = ED_FONT_SIZE; /* after the bake, which sets the baked height; glyphs scale by the ratio */
-    nk_style_from_table(ed.nk, ed_colors);
     nk_style_set_font(ed.nk, &font->handle);
     ed.nk->clip = (struct nk_clipboard){ .paste = Ed_ClipPaste, .copy = Ed_ClipCopy };
+    Ed_WorkspaceInit();
     ed.nk->style.edit.padding.y = ED_EDIT_PAD;
-    ed.nk->style.button.rounding = 0; /* Windows' push buttons are square */
     ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = ed.layers[LAYER_CAMERAS] = true;
     ed.sel.index = -1, ed.brush.tool = -1;
     Ed_LoadPathing(); /* first: the Doodad palette's tables are read through its reader as the strings load */
@@ -278,6 +247,7 @@ static bool Ed_Init(cstring_t map) {
 
 static void Ed_Shutdown(void) {
     Ed_ControlShutdown();
+    Ed_WorkspaceShutdown();
     Ed_Close();
     Ed_FreeWorldEdit();
     Ed_FreeMinimap();

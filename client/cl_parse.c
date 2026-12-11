@@ -180,6 +180,41 @@ static bool CL_RestoreDeltaBase(int base) {
     return true;
 }
 
+static void CL_UpdateSnapshotSelection(void) {
+    uint32_t first = UINT32_MAX;
+    FOR_LOOP(i, cl.num_active) {
+        uint32_t const idx = cl.active_entities[i];
+        if (idx < first && (cl.ents[idx].current.renderfx & RF_SELECTED)) first = idx;
+    }
+    FOR_LOOP(i, cl.num_modelless) {
+        uint32_t const idx = cl.modelless_entities[i];
+        if (idx < first && (cl.ents[idx].current.renderfx & RF_SELECTED)) first = idx;
+    }
+    cl.first_selected = first;
+    cl.snapshot_selection_valid = true;
+}
+
+static void CL_LogEntityDelta(int nument,
+                              entityState_t const *old,
+                              entityState_t const *cur,
+                              int *added,
+                              int *changed)
+{
+    if (!old->model && cur->model) {
+        fprintf(stderr,
+                "CL entity add frame=%d ent=%d model=%u class=%u origin=(%.1f %.1f %.1f) radius=%.1f\n",
+                cl.frame.serverframe, nument, (unsigned)cur->model, (unsigned)cur->class_id,
+                cur->origin.x, cur->origin.y, cur->origin.z, cur->radius);
+        (*added)++;
+    } else if (old->model && cur->model && (old->model != cur->model || old->class_id != cur->class_id)) {
+        fprintf(stderr,
+                "CL entity change frame=%d ent=%d model=%u->%u class=%u->%u\n",
+                cl.frame.serverframe, nument, (unsigned)old->model, (unsigned)cur->model,
+                (unsigned)old->class_id, (unsigned)cur->class_id);
+        (*changed)++;
+    }
+}
+
 static void CL_ReadPacketEntities(sizeBuf_t *msg) {
     int count = 0;
     int previous = 0;
@@ -253,39 +288,15 @@ static void CL_ReadPacketEntities(sizeBuf_t *msg) {
         CL_ListModelless(nument);
         if (ent->current.event)
             CL_EntityEvent(&ent->current);
-        if (debug_entities) {
-            if (!old.model && ent->current.model) {
-                fprintf(stderr,
-                        "CL entity add frame=%d ent=%d model=%u class=%u origin=(%.1f %.1f %.1f) radius=%.1f\n",
-                        cl.frame.serverframe,
-                        nument,
-                        (unsigned)ent->current.model,
-                        (unsigned)ent->current.class_id,
-                        ent->current.origin.x,
-                        ent->current.origin.y,
-                        ent->current.origin.z,
-                        ent->current.radius);
-                added++;
-            } else if (old.model && ent->current.model &&
-                       (old.model != ent->current.model ||
-                        old.class_id != ent->current.class_id)) {
-                fprintf(stderr,
-                        "CL entity change frame=%d ent=%d model=%u->%u class=%u->%u\n",
-                        cl.frame.serverframe,
-                        nument,
-                        (unsigned)old.model,
-                        (unsigned)ent->current.model,
-                        (unsigned)old.class_id,
-                        (unsigned)ent->current.class_id);
-                changed++;
-            }
-        }
+        if (debug_entities) CL_LogEntityDelta(nument, &old, &ent->current, &added, &changed);
         if (ent->serverframe != cl.frame.serverframe - 1) {
             ent->prev = ent->current;
         }
         ent->serverframe = cl.frame.serverframe;
     }
     cl.num_entities = MAX_CLIENT_ENTITIES;
+    CL_UpdateSnapshotSelection();
+    if (++cl.entities_generation == 0) cl.entities_generation = 1;
     if (cl_frame_discard) {
         cl_frame_discard = false;
         return;
@@ -524,6 +535,7 @@ void CL_ParseFrame(sizeBuf_t *msg) {
             cl.ents[number].tint = color;
             cl.ents[number].tint_valid = true;
         }
+        if (++cl.entities_generation == 0) cl.entities_generation = 1;
     }
     if (has_terrain_mask && !CL_ParseTerrainMaskChunk(msg)) {
         msg->readcount = msg->cursize;

@@ -7,6 +7,7 @@
  * change war3map.j.
  */
 #include "ed_region.h"
+#include "ed_workspace.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +75,7 @@ void Ed_CameraPalette(float min_w) {
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + 3 * b + Ed_ObjectListH() + 5 * s->spacing.y;
     float w = min_w;
     FOR_LOOP(i, 3) w = MAX(w, Ed_TextWidth(edr.text[buttons[i]]) + pad + 2 * bs->rounding);
-    struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
+    struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "cameras", Ed_Text(S_PALETTE_CAMERAS), r, flags)) {
         nk_layout_row_dynamic(nk, b, 1);

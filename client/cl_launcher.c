@@ -114,6 +114,7 @@ static struct {
     float modal_a;          /* modal scrim fade-in (0..1) while a dialog is open */
     uint32_t anim_ms;       /* SDL_GetTicks of the previous frame for smooth animation dt */
     texture_t *app_icon;    /* shipped Open Work Work icon for the title bar before any install is mounted */
+    clLauncherStick_t stick; /* left analog stick directional repeat (cl_launcher_pad.c) */
 } ln;
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
@@ -122,6 +123,7 @@ static bool launcher_active;   /* the launcher loop runs: its commands answer */
 #define LN_START_SHOW 8000 // milliseconds; how long Play and the status line say the game or the editor is starting
 #define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
 #define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
+#define LN_BG_MS 250       // milliseconds; poll interval while paused behind a running child in Steam Deck Game Mode
 #define LN_WINDOW_H 720    // screen points; the window's least height: the page's own 720-pixel grid (SETUP_PX)
 #define LN_HOVER_IN 9.5f   // per second; hover ramp-up speed (~105 ms to full glow)
 #define LN_HOVER_OUT 6.5f  // per second; hover fade-out speed (~150 ms to rest)
@@ -691,6 +693,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         switch (event->window.event) {
         case SDL_WINDOWEVENT_FOCUS_LOST:
             ln.idle = true, ln.hover = ln.shover = ln.whover = -1, CL_SetupClearHover();
+            CL_LauncherStickReset(&ln.stick);
             break;
         case SDL_WINDOWEVENT_LEAVE:
             ln.inside = false, ln.hover = ln.shover = ln.whover = -1, CL_SetupClearHover();
@@ -712,6 +715,9 @@ void CL_LauncherEvent(SDL_Event const *event) {
         break;
     case SDL_CONTROLLERDEVICEADDED:
         if (SDL_GameControllerOpen(event->cdevice.which)) look.have_controller = true;
+        return;
+    case SDL_CONTROLLERAXISMOTION:
+        CL_LauncherStickAxis(&ln.stick, &event->caxis);
         return;
     case SDL_CONTROLLERBUTTONDOWN:
         look.have_controller = true;
@@ -839,10 +845,11 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     launcher_active = true;
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
+    CL_LauncherStickReset(&ln.stick);
     CL_LauncherWindow();
     ln.app_icon = re.LoadTexture("open-work-work-icon.png");
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    CL_UpdateInit(); /* the start's look runs while the player reads the page */
+    CL_UpdateInitDeferred(); /* register cvars/notes now; start the network thread after frame 1 and post-init */
     if (install)
         CL_LauncherApplyInstall(install, args->edition ? Cvar_Integer("fs_expansion", 0) != 0
                                                        : Cvar_Integer("cl_launcher_expansion", 1) != 0);
@@ -871,6 +878,7 @@ static void CL_LauncherFrame(void) {
     bool was_chooser = ln.chooser, fail_ed = false;
     int fail_code = 0;
     while (SDL_PollEvent(&event)) CL_LauncherEvent(&event);
+    if (!ln.idle && !ln.hidden) CL_LauncherStickStep(&ln.stick, SDL_GetTicks());
     CL_ReapProcesses(); /* a game or an editor it started that ended */
     if (CL_ProcessTakeFailure(&fail_ed, &fail_code)) {
         if (ln.started && ln.started_editor == fail_ed) ln.started = 0;
@@ -887,7 +895,9 @@ static void CL_LauncherFrame(void) {
     CL_LauncherCursor();
     /* Pause launcher music immediately after clicking Play so it never overlaps the starting game's audio. */
     CL_SkinFrame(!ln.idle && !ln.hidden && !CL_LauncherStarting(false));
-    if (!ln.hidden) {
+    bool const child_running = CL_ProcessRunning(false) || CL_ProcessRunning(true);
+    bool const skip_draw = CL_LauncherShouldSkipDraw(ln.hidden, ln.idle, CL_SetupGameMode(), child_running);
+    if (!skip_draw) {
         re.BeginFrame();
         CL_LauncherDraw();
         if (CL_ScreenshotReady()) re.Screenshot();
@@ -902,9 +912,12 @@ static void CL_LauncherFrame(void) {
         CL_SkinInitAudio();
     } else if (ln.post_init && !ln.done) {
         CL_SkinInitAudio(); /* a folder picked mid-session after frame 1 opens audio right away */
+        /* Start the deferred update check after controller/audio init so WinHTTP/TLS DLL loads never contend with
+         * startup on the Windows loader lock. */
+        CL_UpdateStartPending();
     }
     /* Sleep only the remaining frame budget so vsynced windows run at native 60 fps instead of halving to 30 fps. */
-    uint32_t const target = ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS;
+    uint32_t const target = skip_draw && !ln.hidden ? LN_BG_MS : (ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS);
     uint32_t const spent = SDL_GetTicks() - frame_start;
     if (spent < target) SDL_Delay(target - spent);
 }

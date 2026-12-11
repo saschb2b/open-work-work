@@ -7,6 +7,7 @@
  * does not have yet; here it sits in the lower left corner and its title bar's button folds it away. Not compared.
  */
 #include "ed_miniwin.h"
+#include "ed_workspace.h"
 #include "ed_minimap.h"
 #include "ed_control.h"
 #include <stdlib.h>
@@ -110,7 +111,7 @@ void Ed_MiniWindow(void) {
     struct nk_style_window const *s = &nk->style.window;
     float const w = ED_MINI_SIDE + 2 * s->padding.x + 2 * s->border;
     float const h = ED_MINI_SIDE + Ed_TitleH() + 2 * s->padding.y + 2 * s->border + s->spacing.y;
-    struct nk_rect const r = nk_rect(0, (float)ed.window.height - ED_STATUS_H - h, w, h);
+    struct nk_rect const r = Ed_WorkspaceMinimapRect(w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_MINIMIZABLE | Ed_BarFlags();
     struct nk_rect at;
     if (!ed.doc.open) return;

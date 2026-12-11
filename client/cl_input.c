@@ -68,7 +68,8 @@ typedef struct {
     uint32_t lb_pressed;
     uint32_t status_stick_next_ms;
     int status_stick_direction;
-    float lx, ly, rx, ry, zoom_accumulator;
+    float lx, ly, rx, ry, zoom_accumulator, menu_scroll_accumulator;
+    bool menu_scroll_active;
     uint32_t painted[CL_SELECTION_CANDIDATE_LIMIT];
     uint32_t painted_count;
 } gamepadState_t;
@@ -178,7 +179,8 @@ static void CL_GamepadReset(void) {
     gamepad.status_stick_next_ms = 0;
     gamepad.last_rb_released = 0;
     gamepad.left_stick_neutral_required = false;
-    gamepad.lx = gamepad.ly = gamepad.rx = gamepad.ry = gamepad.zoom_accumulator = 0.0f;
+    gamepad.lx = gamepad.ly = gamepad.rx = gamepad.ry = gamepad.zoom_accumulator = gamepad.menu_scroll_accumulator = 0.0f;
+    gamepad.menu_scroll_active = false;
     SCR_GamepadRadialCancel();
     SCR_GamepadSelectionCircle(mouse.origin, 0, false);
 }
@@ -207,7 +209,8 @@ static void CL_GamepadResetHeld(void) {
     gamepad.status_stick_next_ms = 0;
     gamepad.last_rb_released = 0;
     gamepad.left_stick_neutral_required = false;
-    gamepad.lx = gamepad.ly = gamepad.rx = gamepad.ry = gamepad.zoom_accumulator = 0.0f;
+    gamepad.lx = gamepad.ly = gamepad.rx = gamepad.ry = gamepad.zoom_accumulator = gamepad.menu_scroll_accumulator = 0.0f;
+    gamepad.menu_scroll_active = false;
     SCR_GamepadSelectionCircle(mouse.origin, 0, false);
     SCR_GamepadRadialCancel();
 }
@@ -344,6 +347,13 @@ static void CL_GamepadDispatchPointer(uint32_t type, uint8_t button, int x, int 
         event.button.x = x;
         event.button.y = y;
     }
+    SDL_PushEvent(&event);
+}
+
+/* Dispatch a menu/modal wheel tick at the current virtual gamepad cursor without clobbering mouse.origin. */
+static void CL_GamepadDispatchWheel(int dy) {
+    SDL_Event event = { .wheel = { .type = SDL_MOUSEWHEEL, .which = CL_GAMEPAD_MOUSE_ID, .y = dy,
+                                   .direction = SDL_MOUSEWHEEL_NORMAL } };
     SDL_PushEvent(&event);
 }
 
@@ -1220,6 +1230,29 @@ static void CL_GamepadWebFrame(void) {
 }
 #endif
 
+/* Drive smooth list/chat scrolling with the right stick in menus and modal dialogs (Steam Deck / controller). */
+static void CL_GamepadModalScroll(float dt) {
+    if (gamepad.y || SCR_GamepadRadialActive() || gamepad.ry == 0.0f) {
+        gamepad.menu_scroll_accumulator = 0.0f;
+        gamepad.menu_scroll_active = false;
+        return;
+    }
+    if (!gamepad.menu_scroll_active) {
+        gamepad.menu_scroll_active = true;
+        gamepad.menu_scroll_accumulator = 0.0f;
+        CL_GamepadDispatchWheel(gamepad.ry < 0.0f ? 1 : -1);
+        return;
+    }
+    if (dt <= 0.0f) return;
+    float const rate = MAX(1.0f, Cvar_Value("cl_gamepad_menu_scroll_rate", 10.0f));
+    gamepad.menu_scroll_accumulator -= gamepad.ry * rate * dt;
+    int const ticks = (int)gamepad.menu_scroll_accumulator;
+    if (ticks) {
+        gamepad.menu_scroll_accumulator -= (float)ticks;
+        CL_GamepadDispatchWheel(ticks);
+    }
+}
+
 static void CL_GamepadFrame(float dt) {
 #ifdef __EMSCRIPTEN__
     if (!Cvar_Integer("cl_gamepad", 0)) {
@@ -1280,6 +1313,7 @@ static void CL_GamepadFrame(float dt) {
             mouse.origin.y = MIN(win.height - 1.0f, MAX(0.0f, mouse.origin.y + gamepad.ly * dt * speed));
             CL_GamepadDispatchPointer(SDL_MOUSEMOTION, 0, (int)mouse.origin.x, (int)mouse.origin.y);
         }
+        CL_GamepadModalScroll(dt);
         return;
     }
     if (gamepad.status_panel_mode || gamepad.build_queue_mode) {
@@ -2343,11 +2377,9 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 break;
             case SDL_MOUSEWHEEL:
                 {
-                    int x;
-                    int y;
-
-                    SDL_GetMouseState(&x, &y);
-                    if (!touch_pan.pointer_down) {
+                    if (event.wheel.which != CL_GAMEPAD_MOUSE_ID && !touch_pan.pointer_down) {
+                        int x, y;
+                        SDL_GetMouseState(&x, &y);
                         mouse.origin.x = x;
                         mouse.origin.y = y;
                     }
@@ -2460,7 +2492,12 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 {
                     int x, y, n;
                     keyCode_t wheelkey;
-                    SDL_GetMouseState(&x, &y);
+                    if (event.wheel.which == CL_GAMEPAD_MOUSE_ID) {
+                        x = (int)mouse.origin.x;
+                        y = (int)mouse.origin.y;
+                    } else {
+                        SDL_GetMouseState(&x, &y);
+                    }
                     if (CL_MenuActive() && cls.key_dest == key_menu) {
                         menu.MouseEvent(MENU_MOUSE_SCROLL, x, y, MENU_MOUSE_PARAM(event.wheel.x, event.wheel.y),
                                         CL_BindMods(SDL_GetModState()));
@@ -2511,10 +2548,15 @@ bool CL_ChatActive(void) { return cls.key_dest == key_message; }
 cstring_t CL_ChatText(void) { return chat_text; }
 
 static void CL_SetSDLTextInput(bool enabled);
+static void CL_SetSDLTextInputRect(rect_t const *rect);
+static bool cl_menu_text_input;
 
 static void CL_ChatOpen(void) {
+    size2_t const win = CL_Canvas()->window;
+    rect_t const bar = { 0.0f, (float)win.height * 0.85f, (float)win.width, (float)win.height * 0.15f };
     chat_text[0] = '\0';
     cls.key_dest = key_message;
+    CL_SetSDLTextInputRect(&bar);
     CL_SetSDLTextInput(true);
 }
 
@@ -2560,6 +2602,12 @@ static void CL_ChatKey(SDL_Keycode sym) {
     }
 }
 
+static void CL_SetSDLTextInputRect(rect_t const *rect) {
+    if (!rect || rect->w <= 0.0f || rect->h <= 0.0f) return;
+    SDL_Rect r = { (int)rect->x, (int)rect->y, (int)rect->w, (int)rect->h };
+    SDL_SetTextInputRect(&r);
+}
+
 static void CL_SetSDLTextInput(bool enabled) {
     /* Avoid restarting an active SDL text session on every player snapshot.
      * Apart from needless churn, repeatedly toggling this can disrupt IME
@@ -2576,10 +2624,19 @@ void CL_SetTransientTextInput(bool enabled) {
     CL_SetSDLTextInput(enabled);
 }
 
+void CL_SetMenuTextInput(bool enabled, rect_t const *rect) {
+    cl_menu_text_input = enabled;
+    if (cls.key_dest != key_menu) return;
+    if (enabled) CL_SetSDLTextInputRect(rect);
+    CL_SetSDLTextInput(enabled);
+}
+
+bool CL_MenuTextInputActive(void) { return cl_menu_text_input; }
+
 void CL_SetMenuBindings(void) {
     if (CON_SetReturnKeyDest(key_menu)) return; /* the console stays open and closes to the menu */
     cls.key_dest = key_menu;
-    CL_SetSDLTextInput(true);
+    CL_SetSDLTextInput(cl_menu_text_input);
 }
 
 void CL_SetGameplayInput(void) {
@@ -2848,6 +2905,7 @@ void CL_InitInput(void) {
     Cvar_Get("cl_gamepad_paint_radius", "72", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_zoom_rate", "3.0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_menu_cursor_speed", "600", CVAR_ARCHIVE);
+    Cvar_Get("cl_gamepad_menu_scroll_rate", "10", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_fast_pan_multiplier", "5.0", CVAR_ARCHIVE);
     FOR_LOOP(i, sizeof(gamepad_action_cvars) / sizeof(gamepad_action_cvars[0]))
         Cvar_Get(gamepad_action_cvars[i], "", CVAR_ARCHIVE);
@@ -4774,5 +4832,72 @@ TEST(client_input, modal_releases_movement_and_drags) {
     uint32_t size = cls.netchan.message.cursize;
     CL_InputFrame(); T_EQ(cls.netchan.message.cursize, size);
     cls.netchan.message = old_msg; cls.state = old_state; cls.key_dest = old_dest;
+}
+
+static struct { int calls, x, y, dy; } cl_test_wheel;
+static bool CL_TestWheelMenuMouse(menuMouseEvent_t ev, int x, int y, int32_t param, uint32_t mods) {
+    (void)mods;
+    if (ev == MENU_MOUSE_SCROLL)
+        cl_test_wheel.calls++, cl_test_wheel.x = x, cl_test_wheel.y = y, cl_test_wheel.dy += MENU_MOUSE_PARAM_Y(param);
+    return true;
+}
+
+/* Right stick scrolls menus at the gamepad cursor without clobbering mouse.origin; menu text-input tracks focus. */
+TEST(client_input, gamepad_right_stick_scrolls_menu_at_virtual_cursor) {
+    struct client_static old_cls = cls;
+    menuExport_t old_menu = menu;
+    mouseEvent_t old_mouse = mouse;
+    gamepadState_t old_pad = gamepad;
+    bool old_menu_text = cl_menu_text_input;
+    bool old_unready = gamepad_unready_reset;
+
+    T_EQ(SDL_InitSubSystem(SDL_INIT_EVENTS), 0);
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    memset(&cl_test_wheel, 0, sizeof(cl_test_wheel));
+    memset(&gamepad, 0, sizeof(gamepad));
+    gamepad_unready_reset = true;
+    cls.state = ca_disconnected;
+    cls.key_dest = key_menu;
+    menu.MouseEvent = CL_TestWheelMenuMouse;
+    mouse.origin = (vec2_t){ 420.0f, 310.0f };
+
+    /* Initial downward tilt fires one scroll-down notch immediately at the virtual cursor. */
+    gamepad.ry = 1.0f;
+    CL_GamepadModalScroll(0.016f);
+    CL_Input();
+    T_EQ(cl_test_wheel.calls, 1);
+    T_EQ(cl_test_wheel.x, 420);
+    T_EQ(cl_test_wheel.y, 310);
+    T_EQ(cl_test_wheel.dy, -1);
+    T_FEQ(mouse.origin.x, 420.0f, 0.001f);
+    T_FEQ(mouse.origin.y, 310.0f, 0.001f);
+
+    /* Holding the stick continues scrolling at cl_gamepad_menu_scroll_rate (10/s -> 2 notches in 0.25s). */
+    CL_GamepadModalScroll(0.25f);
+    CL_Input();
+    T_EQ(cl_test_wheel.dy, -3);
+
+    /* Returning to neutral then tilting up scrolls up immediately. */
+    gamepad.ry = 0.0f;
+    CL_GamepadModalScroll(0.016f);
+    gamepad.ry = -1.0f;
+    CL_GamepadModalScroll(0.016f);
+    CL_Input();
+    T_EQ(cl_test_wheel.dy, -2);
+
+    /* Focus-driven menu text input state tracks edit-box focus rather than staying forced on across every menu. */
+    CL_SetMenuTextInput(false, NULL);
+    T_ASSERT(!CL_MenuTextInputActive());
+    rect_t const box = { 100.0f, 200.0f, 240.0f, 32.0f };
+    CL_SetMenuTextInput(true, &box);
+    T_ASSERT(CL_MenuTextInputActive());
+    CL_SetMenuTextInput(false, NULL);
+    T_ASSERT(!CL_MenuTextInputActive());
+
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    SDL_QuitSubSystem(SDL_INIT_EVENTS);
+    gamepad_unready_reset = old_unready;
+    cl_menu_text_input = old_menu_text;
+    gamepad = old_pad; mouse = old_mouse; menu = old_menu; cls = old_cls;
 }
 #endif

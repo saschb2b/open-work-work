@@ -38,10 +38,9 @@
 #define ED_MAX_PATH_RUNS 6000 // pathing runs drawn in one frame, 4 vertices each, inside ED_GL_VERTICES
 #define ED_FONT_SIZE 13.0f   // pixels; NotoSans at World Editor's dialog text height: WorldEditLayout.txt's 16-pixel
                              // labels and 18-pixel fields hold it
-#define ED_MENU_H 24.0f      // pixels; the menu bar's height
-#define ED_TOOLBAR_H 30.0f   // pixels; the toolbar's height: World Editor's 16-pixel icons in 22-pixel buttons, and
-                             // Nuklear's 4-pixel window padding above and below
-#define ED_STATUS_H 22.0f    // pixels; the status bar's height
+#define ED_MENU_H 28.0f      // pixels; top menu and workspace preset bar height (matches EDP_BAR_H)
+#define ED_TOOLBAR_H 34.0f   // pixels; primary toolbar height (matches EDP_TOOLBAR_H)
+#define ED_STATUS_H 24.0f    // pixels; bottom status bar height (matches EDP_STATUS_H)
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
 #define ED_TOOLBAR_SLOTS 12  // toolbar buttons and gaps: New, Open, Save | Cut, Copy, Paste | Undo, Redo | Test Map
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it

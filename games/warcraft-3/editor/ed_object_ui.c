@@ -6,6 +6,7 @@
  * dialog ([NewObjectDialog]). ed_object.c holds the data and makes the edits.
  */
 #include "ed_object_find.h"
+#include "ed_workspace.h"
 #include "ed_object_limits.h"
 #include "ed_escape.h"
 #include "ed_object_tip.h"
@@ -378,8 +379,10 @@ void Ed_ObjFrame(void) {
      * last tab is not cut off. TODO: World Editor's window is a frame whose size its code keeps; not compared. */
     float tabs = 2 * s->padding.x + (W3O_KINDS - 1) * s->spacing.x;
     FOR_LOOP(k, W3O_KINDS) tabs += Ed_TextWidth(edoe.text[k][OK_TAB]) + 2 * ED_OBJ_TAB_PAD;
-    float const w = MAX((float)dlg->w, tabs) + 2 * s->border, h = (float)dlg->h + Ed_TitleH() + 2 * s->border;
-    struct nk_rect const r = nk_rect((ed.window.width - w) * 0.5f, (ed.window.height - h) * 0.5f, w, h);
+    struct nk_rect const cr = Ed_WorkspaceCenterRect();
+    float const w = MAX(MAX((float)dlg->w, tabs) + 2 * s->border, cr.w);
+    float const h = MAX((float)dlg->h + Ed_TitleH() + 2 * s->border, cr.h);
+    struct nk_rect const r = nk_rect(cr.x, cr.y, MIN(w, (float)ed.window.width - cr.x), MIN(h, (float)ed.window.height - cr.y - ED_STATUS_H));
     /* Read only while a dialog is up: Nuklear's window movement reads the input Ed_BarFlags' NO_INPUT takes away. */
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE |
                            NK_WINDOW_CLOSABLE | Ed_BarFlags() | (ed.dialog != DLG_NONE ? NK_WINDOW_ROM : 0);

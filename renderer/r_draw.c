@@ -128,6 +128,19 @@ static void R_ResetUIScissor(void) {
     R_Call(glScissor, 0, 0, tr.drawableSize.width, tr.drawableSize.height);
 }
 
+#define UI_RING_VERTICES 4096u // vertices; streaming ring VBO avoids per-quad glBufferData BO churn in Mesa
+
+static buffer_t *ui_ring_buf;
+static uint32_t ui_ring_offset;
+
+void R_ShutdownDrawBuffers(void) {
+    if (ui_ring_buf) {
+        R_ReleaseVertexArrayObject(ui_ring_buf);
+        ui_ring_buf = NULL;
+    }
+    ui_ring_offset = 0;
+}
+
 void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
 {
     if (!params || !params->vertices || !params->vertexCount) {
@@ -140,16 +153,48 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
     rect_t const scene = R_UISceneRect();
     Matrix4_ortho(&ui_matrix, scene.x, scene.x + scene.w, scene.y + scene.h, scene.y, 0.0f, 100.0f);
     Matrix4_identity(&model_matrix);
-    
-    R_Call(glDisable, GL_CULL_FACE);
 
     shader->state.viewProjection = ui_matrix;
     shader->state.model = model_matrix;
     shader->state.activeGlow = params->activeGlow;
     shader->state.radialShade = params->radialShade;
-    R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
-    R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
-    R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(vertex_t) * params->vertexCount, params->vertices, GL_DYNAMIC_DRAW);
+    uint32_t first_vertex = 0;
+#ifndef BZ_GLSL_120
+    bool uploaded = false;
+    if (params->vertexCount <= UI_RING_VERTICES) {
+        if (!ui_ring_buf) {
+            ui_ring_buf = R_MakeVertexArrayObject(NULL, 0);
+            R_Call(glBindVertexArray, ui_ring_buf->vao);
+            R_Call(glBindBuffer, GL_ARRAY_BUFFER, ui_ring_buf->vbo);
+            R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(vertex_t) * UI_RING_VERTICES, NULL, GL_STREAM_DRAW);
+            ui_ring_offset = 0;
+        } else {
+            R_Call(glBindVertexArray, ui_ring_buf->vao);
+            R_Call(glBindBuffer, GL_ARRAY_BUFFER, ui_ring_buf->vbo);
+            if (ui_ring_offset + params->vertexCount > UI_RING_VERTICES) {
+                R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(vertex_t) * UI_RING_VERTICES, NULL, GL_STREAM_DRAW);
+                ui_ring_offset = 0;
+            }
+        }
+        /* Unsynchronized range map appends into the unused tail of the ring without stalling in-flight draws. */
+        size_t const bytes = sizeof(vertex_t) * params->vertexCount;
+        void *mapped = glMapBufferRange(GL_ARRAY_BUFFER, (GLintptr)(sizeof(vertex_t) * ui_ring_offset),
+                                        (GLsizeiptr)bytes, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+        if (mapped) {
+            memcpy(mapped, params->vertices, bytes);
+            R_Call(glUnmapBuffer, GL_ARRAY_BUFFER);
+            first_vertex = ui_ring_offset;
+            ui_ring_offset += params->vertexCount;
+            uploaded = true;
+        }
+    }
+    if (!uploaded)
+#endif
+    {
+        R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
+        R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
+        R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(vertex_t) * params->vertexCount, params->vertices, GL_DYNAMIC_DRAW);
+    }
     R_Call(glDisable, GL_DEPTH_TEST);
     R_Call(glDepthMask, GL_FALSE);
     if (params->opaque) {
@@ -160,22 +205,16 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
         R_SetBlending(params->alphamode);
     }
     R_BindTexture(params->texture, 0);
-    
-//    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-//    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     bool const repeatS = params->repeat || (params->wrap & TEXMAP_FLAG_WRAP_U);
     bool const repeatT = params->repeat || (params->wrap & TEXMAP_FLAG_WRAP_V);
-    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, repeatS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, repeatT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    R_SetTextureClampLinear(params->texture ? params->texture : tr.texture[TEX_WHITE], repeatS, repeatT);
     R_Call(glDisable, GL_CULL_FACE);
     if (params->hasClip) {
         R_SetUIClipScissor(params->clip);
     }
     R_StatsDraw(GL_TRIANGLES, params->vertexCount, 1);
     R_ApplyShader(shader);
-    R_Call(glDrawArrays, GL_TRIANGLES, 0, params->vertexCount);
+    R_Call(glDrawArrays, GL_TRIANGLES, (GLint)first_vertex, (GLsizei)params->vertexCount);
     if (params->hasClip) {
         R_ResetUIScissor();
     }
