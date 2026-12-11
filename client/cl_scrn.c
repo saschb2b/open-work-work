@@ -811,11 +811,16 @@ static entityState_t const *SCR_LayoutSelectedEntity(void) {
     if (layout_selected_cache.depth && layout_selected_cache.resolved)
         return layout_selected_cache.entity;
 
-    FOR_LOOP(i, cl.num_entities) {
-        entityState_t const *ent = &cl.ents[i].current;
-        if (ent->renderfx & RF_SELECTED) {
-            selected = ent;
-            break;
+    if (cl.snapshot_selection_valid && cl.num_entities == MAX_CLIENT_ENTITIES) {
+        if (cl.first_selected < cl.num_entities && (cl.ents[cl.first_selected].current.renderfx & RF_SELECTED))
+            selected = &cl.ents[cl.first_selected].current;
+    } else {
+        FOR_LOOP(i, cl.num_entities) {
+            entityState_t const *ent = &cl.ents[i].current;
+            if (ent->renderfx & RF_SELECTED) {
+                selected = ent;
+                break;
+            }
         }
     }
     if (layout_selected_cache.depth) {
