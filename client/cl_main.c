@@ -1814,6 +1814,7 @@ void CL_Init(void) {
         .PlayMovie = CL_PlayMovie,
         .MapSiteStatus = CL_MapSiteStatus,
         .MapSiteRow = CL_MapSiteRow,
+        .SetTextInput = CL_SetMenuTextInput,
     });
     
     cl_menu_life = CL_MENU_SUSPENDED;

@@ -168,6 +168,8 @@ typedef struct {
     void (*SavePath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve a game-owned save below the user save directory. */
     void (*MapSiteStatus)(menuMapSite_t *out);                 /* The map browser (docs/map-browser.md). */
     bool (*MapSiteRow)(uint32_t index, menuMapSiteRow_t *out); /* One of its rows; false past the end. */
+    /* Inform the client when a menu edit box gains/loses focus and where it sits in window pixels (Steam Deck OSK). */
+    void (*SetTextInput)(bool active, rect_t const *rect);
 } menuImport_t;
 
 /* Function table exported by the menu library to the client. */

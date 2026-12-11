@@ -76,8 +76,24 @@ static uint32_t UI_EditMaxChars(frameDef_t const *frame) {
     return MIN(max_chars, sizeof(((frameDef_t *)frame)->TextStorage) - 1);
 }
 
+/* Map an edit box's FDF rect into window pixels so SDL/SteamOS docks the on-screen keyboard clear of it. */
+static bool UI_EditPixelRect(frameDef_t const *frame, rect_t *out) {
+    refExport_t *renderer = mi.GetRenderer();
+    size2_t const win = renderer && renderer->GetWindowSize ? renderer->GetWindowSize() : MAKE(size2_t, 0, 0);
+    rect_t const scene = UI_GetSceneRect();
+    rect_t const *r = UI_LayoutRect(frame);
+    if (!r || !win.width || !win.height || scene.w <= 0.0f || scene.h <= 0.0f) return false;
+    *out = MAKE(rect_t,
+                (r->x - scene.x) * (float)win.width / scene.w,
+                (r->y - scene.y) * (float)win.height / scene.h,
+                r->w * (float)win.width / scene.w,
+                r->h * (float)win.height / scene.h);
+    return true;
+}
+
 static void UI_FocusEdit(frameDef_t *frame) {
     if (!frame) {
+        bool const was = active_edit != NULL;
         active_edit = NULL;
         drag_edit = NULL;
         active_ti.text = NULL;
@@ -85,6 +101,7 @@ static void UI_FocusEdit(frameDef_t *frame) {
         active_ti.max_chars = 0;
         active_ti.cursor = 0;
         active_ti.anchor = 0;
+        if (was) mi.SetTextInput(false, NULL);
         return;
     }
     if (active_edit != frame) {
@@ -96,6 +113,8 @@ static void UI_FocusEdit(frameDef_t *frame) {
         active_ti.cursor = (uint32_t)strlen(UI_EditText(frame));
         active_ti.anchor = active_ti.cursor;
     }
+    rect_t px;
+    mi.SetTextInput(true, UI_EditPixelRect(frame, &px) ? &px : NULL);
 }
 
 bool M_EditKey(int key, uint32_t mods) {
