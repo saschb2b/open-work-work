@@ -8,8 +8,16 @@ to RecompLauncher's standard ([ADD-SUPPORT.md](https://github.com/elripalda/Reco
 
 ## What the player gets
 
-- **Easy Setup.** The player picks their Warcraft III folder; the launcher checks it holds `War3.mpq` and starts the
-  game with `-data <folder>`, straight past Open Work Work's own launcher ([when it opens](first-run-setup.md#when-it-opens)).
+- **Easy Setup.** The player picks their Warcraft III folder; the launcher checks it holds `War3.mpq`, runs the
+  setup step (`-prepare`), and starts the game with `-data <folder>`, straight past Open Work Work's own launcher
+  ([when it opens](first-run-setup.md#when-it-opens)).
+- **Setup Step (`-prepare`).** Runs without a window (`common/wc3prepare.c`) before the first Play and after updates:
+  verifies every present classic archive (`War3.mpq`, `War3Local.mpq`, `War3x.mpq`, `War3xLocal.mpq`, `War3Patch.mpq`)
+  end-to-end (MPQ header, on-disk length, hash/block tables, and decompressed core game files), creates `{data}/Maps`
+  and `{data}/saves` so the folder buttons work right away, and writes `{data}/prepared.txt`. A Reforged, truncated,
+  missing-locale, half-copied Frozen Throne, or corrupt folder prints `wrong-input game <reason>` and exits 1 so Easy
+  Setup reopens the folder picker with a plain explanation. When a new release re-runs the step and the copy has not
+  changed, `{data}/prepared.txt` matches and it prints `progress 1 Already built` and exits 0 immediately.
 - **Edition** on the game's page: The Frozen Throne (`-tft`, the default) or Reign of Chaos (`-roc`). Without one of
   them a `-data` start plays Reign of Chaos, so the setting stands in for the edition the skipped launcher remembers.
 - **Saves backed up and synced:** `{data}/saves` (every save and campaign workspace), `{data}/profiles.txt` and
@@ -33,15 +41,10 @@ map browser's previews, which backups leave out by design.
 ## Where the file ships
 
 RecompLauncher reads `recomplauncher.json` from inside the AppImage first, then from the top of the release's zip or
-tarball. `dist-scripts/linux/package.sh` copies it to the AppImage's root. On Linux the launcher installs the
-AppImage (unpacked, started through `AppRun` with `APPIMAGE` unset), so Linux players have it from the first release
-with this change.
-
-**Not in the zip and tarball yet.** Every copy's updater refuses an archive with a top-level file other than an
-`.exe` or `.dll` (`UPD_SafeEntry`, `common/update_apply.c`), so a zip carrying the file would stop every copy at 0.4.1
-or older from updating. `UPD_SafeEntry` now accepts a top-level `recomplauncher.json`; the archives carry it from the
-release after the one that ships that rule (owner decision, 2026-12-08). Until then a Windows install from
-RecompLauncher has no file of its own.
+tarball. `dist-scripts/linux/package.sh` copies it into both the Linux tarball and the AppImage root, and
+`dist-scripts/windows/package.sh` copies it into the top of the Windows zip (and `dist-scripts/windows/installer.nsi`
+removes it on uninstall). `UPD_SafeEntry` (`common/update_apply.c`, shipped since 0.5.0) accepts a top-level
+`recomplauncher.json` so copies at 0.5.0 and later keep updating cleanly.
 
 The launcher picks a release file by the system and processor words in its name: `open-work-work-X.Y.Z-windows-x64.zip`
 on Windows, the AppImage on Linux. The installer, `Open-Work-Work-X.Y.Z-Setup.exe`, has neither word on purpose, and
@@ -53,11 +56,13 @@ files are built in `ubuntu:22.04` ([the Linux build](releasing.md#the-linux-buil
 ```sh
 python3 -c "import json,jsonschema,urllib.request; jsonschema.validate(json.load(open('recomplauncher.json')), json.load(urllib.request.urlopen('https://recomplauncher.com/schema/recomplauncher.json')))"
 make test-update   # update.archive_may_carry_the_recomplauncher_manifest_beside_the_program, update.a_copy_recomplauncher_started_does_not_update_itself
+tools/oww.py test commands 'wc3prepare.*'
 ```
 
-A start as the launcher makes it, with a throwaway data folder:
+A setup step and start as the launcher makes them, with a throwaway data folder:
 
 ```sh
+RECOMPLAUNCHER=1 RECOMPLAUNCHER_DATA=/tmp/rl/recompdata build/bin/openwarcraft3 -prepare -data "$(cat .wc3data)"
 RECOMPLAUNCHER=1 RECOMPLAUNCHER_DATA=/tmp/rl/recompdata build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +com_frame_limit 200
 ```
 

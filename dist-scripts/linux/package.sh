@@ -41,6 +41,8 @@ python3 "$here/bundle_media.py" build/bin/openwarcraft3 "$tree/lib"
 mkdir -p "$tree/licenses"
 cp -r build/ffmpeg/licenses/. "$tree/licenses/"
 python3 "$here/../ffmpeg/check_license.py" "$tree/lib"
+# RecompLauncher reads /recomplauncher.json at the top of the tarball and inside the AppImage (docs/recomplauncher.md).
+cp recomplauncher.json "$tree/"
 # The executable's ../lib and ../share stay as they are. ustar: the game's own updater unpacks it.
 tar --format=ustar --owner=0 --group=0 -czf "$tarball" -C "$tree" .
 
@@ -50,10 +52,6 @@ python3 "$here/bundle_media.py" --with libSDL2-2.0 build/bin/openwarcraft3 "$app
 install -m 755 "$here/AppRun" "$appdir/AppRun"
 cp "$here/open-work-work.desktop" "$here/open-work-work.png" "$appdir/"
 ln -s open-work-work.png "$appdir/.DirIcon"
-# RecompLauncher reads /recomplauncher.json inside the AppImage (docs/recomplauncher.md). Not in the tarball yet: the
-# updater of copies at 0.4.1 and older refuses an archive with that top-level file, so the archives get it a release
-# after the one whose updater accepts it.
-cp recomplauncher.json "$appdir/"
 [[ -f $runtime ]] || curl -fsSL -o "$runtime" "$runtime_url"
 echo "$runtime_sha256  $runtime" | sha256sum -c --quiet
 rm -f build/package/AppDir.squashfs

@@ -28,6 +28,12 @@ bool WC3Data_Probe(cstring_t dir, wc3Data_t *out);
  * count. Never scans whole disks. */
 uint32_t WC3Data_Find(wc3Data_t *out, uint32_t max);
 
+/* Outcome of checking a single MPQ archive header and length against disk size (common/wc3data.c). */
+typedef enum { WC3_MPQ_OK, WC3_MPQ_MISSING, WC3_MPQ_NOT_MPQ, WC3_MPQ_TRUNCATED } wc3MpqState_t;
+
+/* Check one archive in `dir` (matched case-insensitively) for an MPQ header and full on-disk length. */
+wc3MpqState_t WC3Data_CheckMpq(cstring_t dir, cstring_t name, uint32_t *have_mb, uint32_t *want_mb);
+
 /* The real path of one file in a Warcraft III folder, matched without regard to letter case ("War3.mpq" finds
  * "war3.mpq"). False when it is not there. */
 bool WC3Data_ArchivePath(cstring_t dir, cstring_t name, string_t out, size_t out_size);

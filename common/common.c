@@ -469,7 +469,7 @@ static PATHSTR fs_save_dir = { 0 };
 static char fs_script_session[33]; // 32 hex digits plus NUL for the session's random 128-bit token.
 
 /* Create every component of a user path because ~/.local/share/<game> may not exist on first launch. */
-static bool FS_CreateDirectoryPath(cstring_t dir) {
+bool FS_CreateDirectoryPath(cstring_t dir) {
     PATHSTR path;
     string_t p;
 
@@ -478,16 +478,22 @@ static bool FS_CreateDirectoryPath(cstring_t dir) {
     }
     snprintf(path, sizeof(path), "%s", dir);
     for (p = path + 1; *p; p++) {
+#ifdef _WIN32
+        if (*p != '/' && *p != '\\') {
+            continue;
+        }
+        char const sep = *p;
+        *p = '\0';
+        _mkdir(path);
+        *p = sep;
+#else
         if (*p != '/') {
             continue;
         }
         *p = '\0';
-#ifdef _WIN32
-        _mkdir(path);
-#else
         mkdir(path, 0755);
-#endif
         *p = '/';
+#endif
     }
 #ifdef _WIN32
     _mkdir(path);

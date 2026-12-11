@@ -16,6 +16,12 @@
     "program": ["openwarcraft3.exe", "Open-Work-Work-x86_64.AppImage", "bin/openwarcraft3"],
     "args": ["-data", "{input:game}"]
   },
+  "prepare": {
+    "program": ["openwarcraft3.exe", "Open-Work-Work-x86_64.AppImage", "bin/openwarcraft3"],
+    "args": ["-prepare", "-data", "{input:game}"],
+    "done": ["{data}/prepared.txt"],
+    "label": "Verifying your Warcraft III archives"
+  },
   "settings": [
     {
       "id": "edition",
