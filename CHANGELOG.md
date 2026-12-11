@@ -7,6 +7,16 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.7.1 (2026-12-11)
+
+First published 0.7 release (fixing macOS internet-play bundle packaging that stopped 0.7.0 from publishing). Ships
+macOS (Apple Silicon) `.dmg` and RecompLauncher `.zip` releases, RecompLauncher Easy Setup archive verification, and
+Steam Deck LAN party polish. Compatible with 0.6.0 in LAN and online games.
+
+- **macOS internet-play bundle packaging fixed.** Packaging the universal EOS runtime on Apple Silicon no longer trips
+  the self-containment check on multi-architecture headers, so macOS `.dmg` and RecompLauncher `.zip` releases publish
+  with internet play enabled.
+
 ## 0.7.0 (2026-12-11)
 
 Native macOS (Apple Silicon) releases with a drag-to-Applications `.dmg` and RecompLauncher `.zip`, RecompLauncher
