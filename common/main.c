@@ -3,6 +3,7 @@
 #include "../client/client.h"
 #include "server_api.h"
 #include "common/wc3data.h"
+#include "common/wc3prepare.h"
 #include "../client/cl_editor.h"
 #include "../client/cl_update.h"
 #include "test.h" /* Test_SetStop: a +test run ends with its parent too */
@@ -713,6 +714,12 @@ int main(int argc, string_t argv[]) {
 
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "-version")) return printf("%s\n", BZ_VERSION), 0;
+    cstring_t prepare_data = NULL;
+    if (WC3Prepare_ParseArgs(argc, (cstring_t const *)argv, &prepare_data)) {
+        Sys_ResolveHomeDirectory();
+        cstring_t const rl_data = getenv("RECOMPLAUNCHER_DATA");
+        return WC3Prepare_Run(prepare_data, rl_data && *rl_data ? rl_data : FS_HomePath(), stdout);
+    }
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
     /* Set before any SDL_InitSubSystem(SDL_INIT_VIDEO) (e.g. CL_QueryDisplayBounds) so X11/Wayland docks match
      * open-work-work.desktop (or the Flatpak ID when sandboxed) and show the app icon. */
