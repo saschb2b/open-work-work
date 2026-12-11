@@ -429,7 +429,7 @@ static void G_TouchTriggers(edict_t *ent) {
                 region = G_RegionFromHandle(evt->region);
                 spawn_time = ent->spawn_time;
                 if (region && G_RegionContains(region, &ent->s.origin2) &&
-                    !G_RegionContains(region, &ent->old_origin) && jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
+                    !G_RegionContains(region, &ent->old_origin) && jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
                     ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                     G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
                 {
@@ -443,7 +443,7 @@ static void G_TouchTriggers(edict_t *ent) {
                 uint32_t spawn_time = ent->spawn_time;
                 if (!(ent->svflags & SVF_MONSTER)) break; /* Region leave events carry units, not items, destructables, or map entities. */
                 if (region && !G_RegionContains(region, &ent->s.origin2) &&
-                    G_RegionContains(region, &ent->old_origin) && jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
+                    G_RegionContains(region, &ent->old_origin) && jass_evaluateboolexpr(level.vm, evt->filter, ent) &&
                     ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                     G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
                 {
