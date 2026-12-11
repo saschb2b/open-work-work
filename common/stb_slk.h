@@ -44,6 +44,8 @@ typedef struct slkField_s {
 /* INI files are runtime-keyed dictionaries, so keep their parser state opaque
  * and expose lookup rather than pretending every file has a fixed row type. */
 typedef struct { void *source; } stbIniCache_t;
+/* One key = value line of an INI section, as Stb_IniCacheKeys lists them. */
+typedef struct { cstring_t key, value; } stbIniPair_t;
 
 /* Load SLK from file → allocate *dest, return count (0 on failure). */
 uint32_t Stb_SlkLoad(cstring_t filename, slkField_t const *schema, void **dest, uint32_t row_stride);
@@ -55,6 +57,10 @@ bool Stb_IniCacheLoadFiles(stbIniCache_t *cache, cstring_t const *filenames);
 /* Decode an INI cache into a typed row array → allocate *dest, return count. */
 uint32_t Stb_IniDecode(stbIniCache_t const *ini, slkField_t const *schema, void **dest, uint32_t row_stride);
 cstring_t Stb_IniCacheFind(stbIniCache_t const *cache, cstring_t section, cstring_t key);
+/* The keys and values of a section in file order, for sections whose keys are data (World Editor's
+ * [DoodadCategories] letters); the first loaded table holding the section answers. Returns how many the section has,
+ * *out one block of them the caller frees (NULL for none). The strings live as long as the cache. */
+uint32_t Stb_IniCacheKeys(stbIniCache_t const *cache, cstring_t section, stbIniPair_t **out);
 /* Release parsed INI tables and clear the cache; safe for a zero-initialized cache. */
 void Stb_IniCacheFree(stbIniCache_t *cache);
 

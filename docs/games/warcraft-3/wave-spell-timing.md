@@ -1,0 +1,81 @@
+# Wave spell timing
+
+When the waves of the channelled area spells land and how long their caster channels. The thinkers are in
+`games/warcraft-3/game/skills/s_area_spell.c` (Blizzard, Rain of Fire, Starfall, Tranquility, Death and Decay),
+`s_requested_abilities.c` (Earthquake), `s_monsoon.c` and `s_volcano.c`; the tests are
+`games/warcraft-3/game/tests/t_wave_spell_timing.c`
+(`python3 tools/oww.py test wc3-engine 'wc3_wave_spell_timing.*'`).
+
+## Blizzard and Rain of Fire
+
+Both read one field family of `Units\AbilityMetaData.slk`, `Hbz1`..`Hbz6`, used by `AHbz`, `ACbz`, `ANrf` and
+`ACrf`; their labels come from `UI\WorldEditStrings.txt`:
+
+| Field | Label | `AHbz` 1/2/3 | `ACbz` | `ANrf` 1/2/3 | `ACrf` |
+|---|---|---|---|---|---|
+| `DataA` | Number of Waves | 6/8/10 | 6 | 6/8/10 | 6 |
+| `DataB` | Damage | 30/40/50 | 15 | 25/30/35 | 25 |
+| `DataC` | Number of Shards | 6/7/10 | 6 | 6/7/10 | 6 |
+| `DataD` | Building Reduction | 0.5 | 0.5 | 0.5 | 0.5 |
+| `DataE` | Damage Per Second | 0 | 0 | 5/10/15 | 0 |
+| `DataF` | Maximum Damage per Wave | 150/200/250 | - | 125/150/175 | - |
+| `Cast` | Casting Time | 1 | 1 | 1 | 1 |
+| `Dur`, `HeroDur` | Duration | 0 | 0 | 3 | 0 |
+| `Cool` | Cooldown | 6 | 12 | 8 | 12 |
+
+What is data and what is inferred:
+
+- **Data:** every row of the family authors `Cast` 1, and no other field of these rows names a time between waves.
+  Reign of Chaos 1.0's `AHbz` had `Cast` 0 and `Dur` 1; later data moved that one second to `Cast` and set `Dur` to
+  0 (the `BZ_COMPAT_WORKAROUNDS` branch of `AbilityBlizzard` still reads `Dur` when `Cast` is 0).
+- **Data:** `ANrf`'s `Dur` 3 is each wave's burn: its tooltip in `Units\NeutralAbilityStrings.txt` says a wave deals
+  "`<ANrf,DataE1>` damage per second for `<ANrf,Dur1>` seconds", and the creep `ACrf`, which has no burn, has no `Dur`.
+- **Inferred from the data:** `Cast` is the interval between waves and the channel lasts waves x `Cast`. This gives a
+  level 1 Blizzard six waves over six seconds, level 2 eight and level 3 ten, which is the established retail
+  behavior (one wave per second). No retail capture of the timing is recorded in these docs.
+- **Established behavior, not data:** a Blizzard wave's shards fall first and their damage lands when they hit,
+  0.8 s later (`BLIZZARD_SHARD_DELAY_MS`, from Warsmash's Blizzard).
+
+The engine schedules wave k's shards at k x `Cast` after the channel began, its damage 0.8 s after them (never more
+than one interval: a custom row with `Cast` under 0.8 s lands each wave as the next one's shards fall), and releases
+the caster at waves x `Cast`, once the last wave has landed. Deadlines are absolute, so frame timing never stretches
+the channel. Rain of Fire's waves land the moment they are issued (its shards are presentation only), the first at
+the cast, one every `Cast`, and the channel likewise ends at waves x `Cast`. Breaking the channel (an order, a stun,
+death) stops further waves: shards already falling do not land, while Rain of Fire's landed burns run on.
+
+Before December 2026 Blizzard waited `Cast` before its first shards and a full `Cast` after each impact: 1.8 s a
+wave, about 12 s for six, so a Blizzard channelled twice as long as its data says and did half its damage per
+second. Rain of Fire divided `Dur` by the waves: six waves 0.5 s apart in three seconds. Players' and computers'
+casts share these thinkers (`ai-spell-casting.md`).
+
+## The other wave spells
+
+Checked against their own rows; none adds a delay to its interval, and only Death and Decay changed:
+
+| Spell | Interval | Channel | Engine |
+|---|---|---|---|
+| Starfall `AEsf` | `DataB` Damage Interval (1.5) | `HeroDur` 30 | a wave at the cast, then every interval; the end is checked before the wave: 20 waves in 30 s |
+| Tranquility `AEtq` | `DataB` Heal Interval (1) | `HeroDur` 15 | as Starfall: 15 heals in 15 s |
+| Death and Decay `AUdd`, `SNdd` | none in the row: 1 s, from the `Udd1` label "Max Life Drained per Second (%)" | `HeroDur` 35 | a pulse at the cast, then every second; the end is checked before the pulse, so none falls at 35 s |
+| Earthquake `AOeq` | none in the row: 1 s, from the `Oeq2` label "Damage per Second to Buildings", after `DataA` Effect Delay (0.5) | `Dur` 25 | the end is checked before the pulse: 25 pulses in 25 s (`EARTHQUAKE_PULSE_MS`) |
+| Monsoon `ANmo` | `DataB` Damage Interval (1.5) | `Dur` 12/15 | absolute deadlines from the cast to `Dur` |
+| Volcano `ANvc` | `DataC` Wave Interval (5) | `DataB` Wave Count (8) waves | a wave at the cast, then every interval; ends with the last (35 s, as its tooltip says) |
+
+Death and Decay's `DataB` is Building Reduction (`Udd2`, 1 in the stock row): a building takes `DataA` x max life x
+`DataB` a pulse, a unit or a tree `DataA` x max life. Until December 2026 the engine read `DataB` as the pulse
+interval (one second only because the stock reduction is 1) and reduced nothing. The reduction is read from the row
+at each pulse, so no saved field changed meaning.
+
+Death and Decay hits every side: its tooltip says it "damages everything in its area of effect" and its target list
+(`air,ground,structure,ward`) names none, so allies and neutrals take the pulse as enemies do (through
+`S_SpellAllowsTarget`, like Blizzard). The caster is spared, as by Blizzard; whether retail's Lich takes his own
+Death and Decay is not in the data. Until December 2026 only enemies were hit.
+
+Starfall and Tranquility used to pulse at the very end of their duration as well, one more than duration / interval
+(Tranquility healed 16 times in 15 s). Their tooltips give a rate and a length ("`<AEtq,DataA1>` hit points per
+second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,
+as Death and Decay always did. This count is inferred from the tooltips; retail's pulse times are not traced.
+
+Earthquake's second is not a field either, but its `DataB` label and tooltip ("`<AOeq,DataB1>` damage per second to
+buildings ... Lasts `<AOeq,Dur1>` seconds") give it, as `Udd1` does Death and Decay's; the engine already pulsed so,
+and `earthquake_pulses_once_a_second_after_its_delay` holds it.

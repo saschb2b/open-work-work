@@ -1,5 +1,6 @@
 #include "r_local.h"
 #include "r_game.h"
+#include "r_shader.h"
 #include <limits.h>
 
 typedef struct {
@@ -89,6 +90,31 @@ void R_ReleaseEntityCameraEvents(uintptr_t instance_id) {
     R_ReleaseGameEntityCameraEvents(instance_id);
 }
 
+/* r_lighting, r_water and what Enhanced lighting reads of the view in tr.viewDef, into tr.scene and the renderer's lit
+ * programs (models copy it in MDLX_SetViewState). The eye is where every camera ray meets: the clip-space point
+ * (0, 0, 1, 0) taken back through inverse(viewProjection), column 2 of the inverse; an orthographic view has no such
+ * point and keeps the origin. The sun is the terrain light when it is directional (its dir points at the light). */
+static void R_SetSceneLight(void) {
+    environLight_t const *sun = &tr.viewDef.terrainLight;
+    int const mode = ri.CvarString ? atoi(ri.CvarString("r_lighting", "0")) : LIGHTING_CLASSIC;
+    int const water = ri.CvarString ? atoi(ri.CvarString("r_water", "0")) : WATER_CLASSIC;
+    mat4_t inv;
+    tr.scene = (sceneLight_t){
+        .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
+        .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC,
+        .fogMask = (tr.viewDef.rdflags & RDF_NOFOGMASK) ? 0 : 1,
+    };
+    Matrix4_inverse(&tr.viewDef.viewProjectionMatrix, &inv);
+    if (fabsf(inv.v[11]) > 1e-6f)
+        tr.scene.eye = (vec3_t){ inv.v[8] / inv.v[11], inv.v[9] / inv.v[11], inv.v[10] / inv.v[11] };
+    if (sun->valid) tr.scene.ambient = Vector3_scale(&sun->ambient, sun->ambient_intensity);
+    if (sun->valid && sun->type == R_MODEL_LIGHT_DIRECT && Vector3_lengthsq(&sun->dir) > 0.0f) {
+        tr.scene.toSun = sun->dir, Vector3_normalize(&tr.scene.toSun);
+        tr.scene.sunColor = Vector3_scale(&sun->color, sun->intensity);
+    }
+    tr.shader_default.state.scene = tr.shader_shadowSplat.state.scene = tr.shader_minimapFog.state.scene = tr.scene;
+}
+
 /* UI scenes borrow the renderer view; retaining a portrait hid the later minimap camera outline. */
 static void R_RenderFrameNative(viewDef_t const *viewDef) {
     viewDef_t saved = tr.viewDef;
@@ -125,6 +151,7 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
             Matrix4_identity(&tr.viewDef.lightMatrix);
         }
         Frustum_Calculate(&tr.viewDef.viewProjectionMatrix, &tr.viewDef.frustum);
+        R_SetSceneLight();
         R_SetupViewport(&tr.viewDef.viewport);
         R_SetupScissor(&tr.viewDef.scissor);
         R_SetupGL(false);
@@ -157,6 +184,7 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     }
 
     Frustum_Calculate(&tr.viewDef.viewProjectionMatrix, &tr.viewDef.frustum);
+    R_SetSceneLight();
 
     R_ProfileStage(RP_FOG);
     R_RenderFogOfWar();
@@ -195,12 +223,31 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     if (viewDef->rdflags & RDF_NOWORLDMODEL) tr.viewDef = saved;
 }
 
+/* RDF_FILL_SCISSOR: draw into the whole scissor rect with the viewport's framing.  The clip-space remap maps the
+ * viewport's NDC onto the scissor's, so a world point lands on the same pixel as with the plain view, and the
+ * pair (viewport = scissor, remapped projection) keeps every renderer trace and frustum consistent. */
+static void R_FillScissor(viewDef_t *view) {
+    rect_t const f = view->viewport, r = view->scissor;
+    mat4_t remap, vp = view->viewProjectionMatrix;
+    if (r.w <= 0.0f || r.h <= 0.0f || f.w <= 0.0f || f.h <= 0.0f) return;
+    Matrix4_identity(&remap);
+    remap.v[0] = f.w / r.w;
+    remap.v[5] = f.h / r.h;
+    remap.v[12] = (2.0f * (f.x - r.x) + f.w - r.w) / r.w;
+    remap.v[13] = (2.0f * (f.y - r.y) + f.h - r.h) / r.h;
+    Matrix4_multiply(&remap, &vp, &view->viewProjectionMatrix);
+    view->viewport = r;
+}
+
 void R_RenderFrame(viewDef_t const *viewDef) {
+    viewDef_t view = *viewDef;
+    if (!(view.rdflags & RDF_NOWORLDMODEL)) tr.view_image = view.viewport;
+    if (view.rdflags & RDF_FILL_SCISSOR) R_FillScissor(&view);
     R_ProfileStage(RP_SCALE);
-    bool scaled = R_BeginScaledView(viewDef);
+    bool scaled = R_BeginScaledView(&view);
     R_ProfileStage(RP_WORLD);
-    R_RenderFrameNative(viewDef);
+    R_RenderFrameNative(&view);
     R_ProfileStage(RP_SCALE);
-    if (scaled) R_EndScaledView(viewDef);
+    if (scaled) R_EndScaledView(&view);
     R_ProfileStage(RP_UI);
 }

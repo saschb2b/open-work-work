@@ -1275,7 +1275,7 @@ TEST(renderer_cursor, signal_locks_targetselect_and_restores_target) {
 }
 
 TEST(renderer_cursor, resolves_all_retail_modes) {
-    struct { int interaction, hover, owned, hostile, x, y, mode; } const cases[] = {
+    struct { int interaction, hover, friendly, hostile, x, y, mode; } const cases[] = {
         {0,0,0,0, 0,0, 0}, {0,1,0,0, 0,0, 1}, {0,1,0,1, 0,0, 2}, {0,1,1,0, 0,0, 3},
         {1,0,0,0, 0,0, 4}, {1,1,0,0, 0,0, 5}, {1,1,0,1, 0,0, 6}, {1,1,1,0, 0,0, 7},
         {3,1,1,1, 1,1, 8}, {2,1,1,1, 0,0, 9},
@@ -1294,7 +1294,7 @@ TEST(renderer_cursor, resolves_all_retail_modes) {
     cursor_active_model = NULL;
     FOR_LOOP(i, 18) {
         drawCursor_t cursor = { .model = &model, .skin = &color, .interaction = cases[i].interaction,
-            .hover = cases[i].hover, .owned = cases[i].owned, .hostile = cases[i].hostile,
+            .hover = cases[i].hover, .friendly = cases[i].friendly, .hostile = cases[i].hostile,
             .scroll = {cases[i].x, cases[i].y}, .time = 100 + i * 7 };
         T_EQ(R_ResolveCursorMode(&cursor), cases[i].mode);
         T_ASSERT(R_DrawCursor(&cursor)); T_STREQ(cursor_drawn.anim, names[i]);
@@ -1892,6 +1892,74 @@ TEST(renderer_game, minimap_solid_team_colours_share_the_white_batch) {
     tr = saved;
 }
 
+/* The minimap's own war3mapMap draws: blended R_DrawImage calls are counted apart from opaque batches. */
+static uint32_t test_minimap_blended, test_minimap_opaque;
+static texture_t const *test_minimap_texture;
+static vertex_t test_minimap_quad[6];
+void R_DrawImage(texture_t const *texture, rect_t const *screen, rect_t const *uv, color32_t color) {
+    (void)texture; (void)screen; (void)uv; (void)color;
+    test_minimap_blended++;
+}
+void R_DrawImageBatchEx(drawImageBatchParams_t const *params) {
+    if (!params->opaque) { test_minimap_blended++; return; }
+    test_minimap_opaque++;
+    test_minimap_texture = params->texture;
+    T_EQ(params->vertexCount, 6u);
+    memcpy(test_minimap_quad, params->vertices, sizeof(test_minimap_quad));
+}
+/* The live minimap's overlays draw after the texture; this headless unit has no GL draw path for them. */
+void R_DrawImageEx(drawImage_t const *draw) { (void)draw; test_minimap_blended++; }
+void R_DrawMinimapCameraRect(rect_t const *screen) { (void)screen; }
+uint32_t R_GetMinimapFogOfWarTexture(void) { return 0; }
+bool R_WorldToMinimap(vec2_t const *world, vec2_t *out) { (void)world; (void)out; return false; }
+static int test_preview_read(cstring_t path, void **buffer) {
+    static char const blp[] = "BLP1";
+    if (!strstr(path, "war3mapMap.blp")) { *buffer = NULL; return -1; }
+    *buffer = malloc(sizeof(blp));
+    memcpy(*buffer, blp, sizeof(blp));
+    return (int)sizeof(blp);
+}
+static void test_preview_free(void *buffer) { free(buffer); }
+
+/* (2)BootyBay's war3mapMap.blp declares alphaBits 0 but stores ~1 in its letterbox's fourth band. Retail 1.29.2's
+ * map previews (Custom Game, LAN, map browser, loading screen) and in-game minimap draw it opaque: black bars fill the
+ * frame. Blended, the panel showed through above and below the map strip. */
+TEST(renderer_game, minimap_draws_war3mapmap_opaque_in_preview_and_game) {
+    struct render_globals saved = tr;
+    __typeof__(ri.FS_ReadFile) read = ri.FS_ReadFile;
+    __typeof__(ri.FS_FreeFile) release = ri.FS_FreeFile;
+    static texture_t image = { .texid = 91, .width = 256, .height = 256 };
+    rect_t const frame = { 0.3f, 0.1f, 0.13125f, 0.13125f };
+    ri.FS_ReadFile = test_preview_read; ri.FS_FreeFile = test_preview_free;
+    R_TestSetTextureLoadResult(&image);
+    test_minimap_blended = test_minimap_opaque = 0;
+    R_DrawMinimap(&frame, "Maps\\PreviewOpaque.w3m", NULL);
+    T_EQ(test_minimap_opaque, 1u); T_EQ(test_minimap_blended, 0u);
+    T_ASSERT(test_minimap_texture == &image);
+    T_FEQ(test_minimap_quad[0].position.x, frame.x, 0.0001f);
+    T_FEQ(test_minimap_quad[0].position.y, frame.y, 0.0001f);
+    T_EQ(test_minimap_quad[0].color.a, 255);
+
+    /* The live minimap draws the same authored texture under its fog and markers. */
+    tr.world = NULL; tr.minimap = &image; tr.viewDef.entities = NULL; tr.viewDef.num_entities = 0;
+    test_minimap_opaque = 0; test_minimap_texture = NULL;
+    R_DrawMinimap(&frame, NULL, NULL);
+    T_EQ(test_minimap_opaque, 1u);
+    T_ASSERT(test_minimap_texture == &image);
+
+    /* BlzChangeMinimapTerrainTex supplies an override texture drawn in place of tr.minimap. */
+    {
+        static texture_t swapped = { .texid = 92, .width = 256, .height = 256 };
+        test_minimap_opaque = 0; test_minimap_texture = NULL;
+        R_DrawMinimap(&frame, NULL, &swapped);
+        T_EQ(test_minimap_opaque, 1u);
+        T_ASSERT(test_minimap_texture == &swapped);
+    }
+    R_TestSetTextureLoadResult(NULL);
+    ri.FS_ReadFile = read; ri.FS_FreeFile = release;
+    tr = saved;
+}
+
 /* An attached effect finds its parent by entity number through a per-scene index: first match wins as
  * the scan did, a moved or added entity is found after a rebuild, and a miss stays a miss. */
 TEST(renderer_game, attachment_parents_resolve_through_the_scene_number_index) {
@@ -1923,4 +1991,31 @@ TEST(renderer_game, entity_pass_finishes_with_deferred_game_draws) {
     R_DrawEntities();
     T_EQ(test_instance_flushes, flushes + 1);
     tr = saved;
+}
+
+/* The selected and hover rings take [SelectionCircle]'s colours (A,R,G,B in the file) by the relation the game
+ * authored; the ring under the pointer keeps the colour at alpha 0x80, as 1.29.2's 0x665000 does. Before, both were
+ * pastel constants in r_ents.c. */
+TEST(renderer_rings, colours_come_from_selection_circle_data) {
+    __typeof__(tr.ring_color) saved;
+    char text[] = "[SelectionCircle]\nColorFriend=200,1,2,3\nColorNeutral=201,4,5,6\nColorEnemy=202,7,8,9\n";
+    stbIniCache_t misc = {0}, none = {0};
+    renderEntity_t own = {0}, ally = { .flags = RF_NEUTRAL }, enemy = { .flags = RF_HOSTILE };
+    color32_t c;
+
+    memcpy(saved, tr.ring_color, sizeof(saved));
+    T_ASSERT(Stb_IniCacheLoadBuffer(&misc, text));
+    R_W3SetRingColors(&misc);
+    c = R_RingColor(&own, RING_SELECTED); T_EQ(c.r, 1); T_EQ(c.g, 2); T_EQ(c.b, 3); T_EQ(c.a, 200);
+    c = R_RingColor(&ally, RING_SELECTED); T_EQ(c.r, 4); T_EQ(c.g, 5); T_EQ(c.b, 6); T_EQ(c.a, 201);
+    c = R_RingColor(&enemy, RING_SELECTED); T_EQ(c.r, 7); T_EQ(c.g, 8); T_EQ(c.b, 9); T_EQ(c.a, 202);
+    c = R_RingColor(&enemy, RING_HOVER); T_EQ(c.r, 7); T_EQ(c.g, 8); T_EQ(c.b, 9); T_EQ(c.a, 0x80);
+    c = R_RingColor(&own, RING_HOVER); T_EQ(c.r, 1); T_EQ(c.a, 0x80);
+
+    /* Data without the section logs and takes 1.29.2's stock colours. */
+    R_W3SetRingColors(&none);
+    c = R_RingColor(&own, RING_SELECTED); T_EQ(c.r, 0); T_EQ(c.g, 255); T_EQ(c.b, 0); T_EQ(c.a, 255);
+    c = R_RingColor(&ally, RING_HOVER); T_EQ(c.r, 255); T_EQ(c.g, 255); T_EQ(c.b, 0); T_EQ(c.a, 0x80);
+    Stb_IniCacheFree(&misc);
+    memcpy(tr.ring_color, saved, sizeof(saved));
 }

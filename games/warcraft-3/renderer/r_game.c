@@ -9,6 +9,7 @@
 #include "common/stb_slk.h"
 #include "games/warcraft-3/common/minimap_render.h"
 #include "games/warcraft-3/common/player_colors.h"
+#include "games/warcraft-3/common/selection_circle.h"
 #include "common/map_load_debug.h"
 #include <ctype.h>
 #include <limits.h>
@@ -16,6 +17,7 @@
 
 void _W3M_RegisterMap(cstring_t mapFileName);
 bool _W3M_UpdateMapFile(cstring_t name, void const *data, uint32_t size);
+bool _W3M_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part);
 void _W3M_DrawWorld(void);
 void _W3M_DrawShadowCasters(void);
 void _W3M_DrawAlphaSurfaces(void);
@@ -29,10 +31,12 @@ static struct { PATHSTR map; texture_t const *image, *icons[3]; mmp_t *mmp; } pr
 static texture_t const *minimap_special[WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING + 1];
 static stbIniCache_t minimap_theme, minimap_map_skin;
 
+/* war3map.mmp icon kinds 0/1/2. The MiniMapIcon folder (War3.mpq, so RoC too) holds one texture per kind; the start
+ * location is the white X retail 1.29.2 tints with the MMP colour. Circle of Power stood in for it before. */
 static cstring_t const preview_art[] = {
-    "UI\\Minimap\\minimap-gold.blp",
-    "UI\\Minimap\\minimap-neutralbuilding.blp",
-    "UI\\Minimap\\MinimapIconCircleOfPower.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconGold.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconNeutralBuilding.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconStartLoc.blp",
 };
 #define BZ_MMP_CANVAS 256.0f // pixels; World Editor MMP coordinates use this square; projects preview markers
 #define BZ_MMP_ICON_SIZE 16.0f // pixels; native minimap marker footprint in the 256-pixel preview
@@ -143,7 +147,7 @@ static wc3CursorMode_t R_ResolveCursorMode(drawCursor_t const *cursor) {
     bool const target = cursor->interaction == WC3_POINTER_TARGETING;
     if (!cursor->hover) return target ? WC3_CURSOR_TARGET : WC3_CURSOR_NORMAL;
     wc3CursorMode_t const selection = cursor->hostile ? WC3_CURSOR_SELECT_RED :
-        cursor->owned ? WC3_CURSOR_SELECT_GREEN : WC3_CURSOR_SELECT_YELLOW;
+        cursor->friendly ? WC3_CURSOR_SELECT_GREEN : WC3_CURSOR_SELECT_YELLOW;
     return (wc3CursorMode_t)(selection + (target ? WC3_CURSOR_TARGET : 0));
 }
 static cstring_t cursor_anim;
@@ -372,6 +376,10 @@ static bool R_W3EventWarningShouldLog(cstring_t kind, cstring_t name);
 static void R_W3ClearEventWarnings(void);
 static void R_W3ClearCameraSpawns(model_t const *source_model, uintptr_t source_instance_id);
 static void R_W3ClearCameraEventStates(void);
+static void R_W3LoadRingColors(void);
+
+_Static_assert(RING_NEUTRAL == (int)WC3_RING_NEUTRAL && RING_HOSTILE == (int)WC3_RING_ENEMY,
+               "the renderer's ring palette follows [SelectionCircle]'s relation order");
 
 /* WorldEditData is the authoritative tileset-to-Blight-art mapping.  Keep the
  * lookup data-driven because custom/expansion tilesets can add rows there. */
@@ -567,7 +575,7 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
 
         if (!attachments[i].path[0]) continue;
         model = R_W3AttachmentModel(attachments[i].path);
-        if (!model) continue;
+        if (!model || !model->mdx) continue;
         child.model = model;
         child.effect_model = NULL;
         child.frame = R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->frame);
@@ -910,12 +918,15 @@ void R_LoadAssets(void) {
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         tr.texture[TEX_SELECTION_CIRCLE+i] = R_LoadTexture(selCirclesNames[i]);
     }
+    R_W3LoadRingColors();
     FOR_LOOP(team, MAX_TEAMS) {
         PATHSTR glowFilename, colorFilename;
         snprintf(glowFilename, sizeof(glowFilename), "ReplaceableTextures\\TeamGlow\\TeamGlow%02d.blp", team);
         snprintf(colorFilename, sizeof(colorFilename), "ReplaceableTextures\\TeamColor\\TeamColor%02d.blp", team);
         tr.texture[TEX_TEAM_GLOW + team] = R_LoadTexture(glowFilename);
         tr.texture[TEX_TEAM_COLOR + team] = R_LoadTexture(colorFilename);
+        /* No game archives mounted yet (e.g. launcher startup): stop instead of probing 54 more missing files. */
+        if (team == 0 && !tr.texture[TEX_TEAM_GLOW] && !tr.texture[TEX_TEAM_COLOR]) break;
     }
 }
 
@@ -995,9 +1006,10 @@ static void load_preview(cstring_t map) {
     if (preview.mmp) ri.FS_FreeFile(preview.mmp);
     memset(&preview, 0, sizeof(preview));
     strlcpy(preview.map, map, sizeof(preview.map));
-    static cstring_t const images[] = { "war3mapMap.blp", "war3mapMap.tga" };
-    FOR_LOOP(i, sizeof(images) / sizeof(images[0])) {
-        snprintf(path, sizeof(path), "%s\\%s", map, images[i]);
+    /* No archive handle here: an empty member reads as no file (FS_ReadFile gives NULL) and the next name is tried,
+     * as wc3_map_picture does for the game's minimap. */
+    for (cstring_t const *image = WC3_MAP_MINIMAP_IMAGES; *image; image++) {
+        snprintf(path, sizeof(path), "%s\\%s", map, *image);
         if (ri.FS_ReadFile(path, &blob) < 0 || !blob) continue;
         ri.FS_FreeFile(blob); blob = NULL;
         preview.image = R_LoadTexture(path);
@@ -1031,10 +1043,19 @@ static void load_preview(cstring_t map) {
     }
 }
 
+/* war3mapMap is a JPEG BLP declaring alphaBits 0 whose fourth band is still ~1 in the letterbox ((2)BootyBay: rows
+ * 0-69 and 185-255). Blended, the bars showed the panel through the preview; retail 1.29.2's minimap ignores the band,
+ * so they are black and the picture fills its frame. r_blp1.c keeps the band for JPEG BLPs that use it: draw opaque. */
+static void draw_minimap_image(texture_t const *image, rect_t const *screen) {
+    vertex_t quad[6];
+    R_AddQuad(quad, screen, &MAKE(rect_t, 0, 0, 1, 1), COLOR32_WHITE, 0);
+    R_DrawImageBatchEx(&MAKE(drawImageBatchParams_t, .texture = image, .shader = SHADER_UI, .vertices = quad, .vertexCount = 6, .opaque = true));
+}
+
 /* MMP positions include the thumbnail's letterboxing, so project in image space, without world/fog state. */
 static void draw_preview(rect_t const *screen, cstring_t map) {
     load_preview(map);
-    if (preview.image) R_DrawImage(preview.image, screen, &MAKE(rect_t, 0, 0, 1, 1), COLOR32_WHITE);
+    if (preview.image) draw_minimap_image(preview.image, screen);
     if (!preview.mmp) return;
     FOR_LOOP(i, preview.mmp->count) {
         mmpIcon_t const *icon = &preview.mmp->icons[i];
@@ -1090,6 +1111,23 @@ static wc3IniLoadResult_t R_LoadIniCache(stbIniCache_t *cache, cstring_t path) {
         if (result != WC3_INI_MISSING) return result;
     }
     return R_LoadIniCachePath(cache, path);
+}
+
+/* The selected and hover rings' colours by relation, from UI\MiscData.txt [SelectionCircle]; retail draws the ring
+ * under the pointer in the same colour with alpha 0x80 (0x665000), the selected one as the data says (0x6654d0). */
+static void R_W3SetRingColors(stbIniCache_t const *misc) {
+    FOR_LOOP(i, RING_RELATIONS) {
+        tr.ring_color[RING_SELECTED][i] = tr.ring_color[RING_HOVER][i] = WC3_RingColor(misc, (wc3RingRelation_t)i);
+        tr.ring_color[RING_HOVER][i].a = WC3_HOVER_RING_ALPHA;
+    }
+}
+
+static void R_W3LoadRingColors(void) {
+    stbIniCache_t misc = {0};
+    if (R_LoadIniCache(&misc, "UI\\MiscData.txt") != WC3_INI_LOADED)
+        fprintf(stderr, "WC3: UI\\MiscData.txt unreadable; selection rings take the stock colours\n");
+    R_W3SetRingColors(&misc);
+    Stb_IniCacheFree(&misc);
 }
 
 static void R_ClearMinimapSpecialAssets(void) {
@@ -1176,7 +1214,7 @@ static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
 static texture_t const *R_MinimapOrdinaryContactTexture(renderEntity_t const *entity, color32_t *color) {
     wc3MinimapColorKind_t const kind = R_MinimapColorKind(entity);
     if (kind == WC3_MINIMAP_COLOR_TEAM) {
-        texture_t const *team = tr.texture[TEX_TEAM_COLOR + (entity->team & TEAM_MASK)];
+        texture_t const *team = tr.texture[TEX_TEAM_COLOR + TEAM_INDEX(entity->team)];
         /* A solid team-colour image (retail's are) draws the same as a white quad of its colour, and white
          * quads of every player share one batch: 2,000 contacts of four players were 2,000 draws. */
         if (team && team->solid && tr.texture[TEX_WHITE]) {
@@ -1221,23 +1259,41 @@ static void R_QueueMinimapMarker(texture_t const *texture, rect_t const *screen,
     minimap_marker_batch_count += 6u;
 }
 
+/* A creep camp marker is drawn as its model's texture, the skin's MinimapCreepCamp or MinimapCreepCampTough: the
+ * models name the art that ships (war3skins.txt's MinimapCreepCampTexture keys name a MinimapIcon folder that has no
+ * such files in 1.29.2). */
+static texture_t const *R_MinimapModelTexture(model_t const *model) {
+    static struct { model_t const *model; texture_t const *texture; } cache[4];
+    static uint32_t next;
+    if (!model || model->modeltype != ID_MDLX || !model->mdx || model->mdx->num_textures < 1) return NULL;
+    FOR_LOOP(i, sizeof(cache) / sizeof(cache[0])) if (cache[i].model == model) return cache[i].texture;
+    cache[next % 4] = (typeof(cache[0])){ model, R_LoadTexture(model->mdx->textures[0].path) };
+    return cache[next++ % 4].texture;
+}
+
 /* Draw one automatic WC3 contact from recipient-authored snapshot metadata.
  * Shared/client code carries the game variant opaquely; only this WC3 renderer
- * assigns minimap semantics to it. */
+ * assigns minimap semantics to it. The game publishes no contact for a unit hidden
+ * from this player; a contact on a hidden entity is a minimap-only marker. */
 static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
     wc3MinimapContact_t const contact = wc3_minimap_contact_get(entity ? entity->effect_flags : 0);
     texture_t const *texture = NULL;
     color32_t color = COLOR32_WHITE;
-    vec2_t point, world, size;
+    vec2_t point, world;
+    float size;
     rect_t marker;
 
-    if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE ||
-        (entity->flags & RF_HIDDEN)) return;
+    if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE) return;
     world = MAKE(vec2_t, entity->origin.x, entity->origin.y);
     if (!R_WorldToMinimap(&world, &point)) return;
 
-    size = wc3_minimap_marker_size(contact);
+    size = wc3_minimap_contact_size(contact);
     switch (contact) {
+    case WC3_MINIMAP_CONTACT_CREEP_CAMP:
+        texture = R_MinimapModelTexture(entity->model);
+        if (entity->tint_valid) color = entity->tint;
+        size *= entity->scale;
+        break;
     case WC3_MINIMAP_CONTACT_HERO:
         texture = minimap_special[contact];
         if (R_MinimapUsesAllianceColors()) color = R_MinimapAllianceColor(entity);
@@ -1248,16 +1304,16 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
     case WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING:
         texture = minimap_special[contact];
         break;
-    case WC3_MINIMAP_CONTACT_BUILDING:
     case WC3_MINIMAP_CONTACT_UNIT:
         texture = R_MinimapOrdinaryContactTexture(entity, &color);
+        if (entity->flags & RF_BUILDING) size = WC3_MINIMAP_BUILDING_SIZE;
         break;
     default:
         return;
     }
 
-    if (!texture || size.x <= 0.0f || size.y <= 0.0f) return;
-    marker = wc3_minimap_marker_rect(&point, contact);
+    if (!texture || size <= 0.0f) return;
+    marker = wc3_minimap_marker_rect_sized(&point, size);
     R_QueueMinimapMarker(texture, &marker, color);
 }
 
@@ -1271,18 +1327,18 @@ static void R_DrawMinimapEntityMarkers(void) {
     R_FlushMinimapMarkerBatch();
 }
 
-void R_DrawMinimap(rect_t const *screen, cstring_t map) {
+void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     if (map) { draw_preview(screen, map); return; }
-    texture_t const *tex = tr.minimap ? tr.minimap : tr.texture[TEX_WHITE];
+    texture_t const *tex = terrain ? terrain : (tr.minimap ? tr.minimap : tr.texture[TEX_WHITE]);
     vec2_t const map_size = R_WorldSize();
     rect_t const content = WC3_MinimapContentRect(screen, &map_size);
 
     /* The authored war3mapMap texture fills the frame. World-space overlays
      * (fog, camera, pings, click projection) use the centred map-aspect area. */
-    R_DrawImage(tex, screen, &MAKE(rect_t, 0, 0, 1, 1), COLOR32_WHITE);
+    draw_minimap_image(tex, screen);
     tr.minimapRect = content;
 
-    if (tr.world && tr.shader_minimapFog.prog.progid) {
+    if (tr.world && R_SpriteShader(SHADER_MINIMAP_FOG)->prog.progid) {
         uint32_t const fow_texid = R_GetMinimapFogOfWarTexture();
         if (fow_texid && (!tr.texture[TEX_WHITE] || fow_texid != tr.texture[TEX_WHITE]->texid)) {
             texture_t fog_texture = {
@@ -1290,11 +1346,15 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map) {
                 .width = (tr.world->width - 1) * 4,
                 .height = (tr.world->height - 1) * 4,
             };
+            tr.shader_minimapFog.state.scene.fogMask = (tr.viewDef.rdflags & RDF_NOFOGMASK) ? 0 : 1;
             R_DrawImageEx(&MAKE(drawImage_t,
                                 .texture = &fog_texture,
                                 .screen = content,
                                 .uv = MAKE(rect_t, 0, 0, 1, 1),
-                                .color = MAKE(color32_t, 0, 0, 0, 230),
+                                /* Explored but unseen ground keeps 36% of its brightness in a 1.29.2
+                                 * capture (snow 155,191,217 seen, 54,70,80 fogged); 230 kept 55% there
+                                 * and let 10% of unexplored ground show, which retail paints black. */
+                                .color = MAKE(color32_t, 0, 0, 0, 163),
                                 .shader = SHADER_MINIMAP_FOG,
                                 .alphamode = BLEND_MODE_BLEND));
         }
@@ -1303,10 +1363,9 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map) {
     /* Contacts draw over the fog texture after the game/server has already
      * decided which entities this recipient is allowed to know about. */
     R_DrawMinimapEntityMarkers();
+    /* No outline around the content: 1.29.2 draws none, and the grey line this drew framed it inside the console's
+     * own border. */
     R_DrawMinimapCameraRect(&content);
-    /* Draw last so the border remains visible over the map and camera overlay.
-     * It outlines the actual aspect-preserving map area, not letterbox margins. */
-    R_DrawMinimapBorder(&content, MAKE(color32_t, 192, 192, 192, 255));
 }
 
 void R_RegisterMap(cstring_t mapFileName) {
@@ -1653,6 +1712,7 @@ float R_GetCameraHeightAtPoint(float x, float y) {
 }
 void R_StartTerrainDeformation(terrainDeform_t const *deformation) { R_W3StartTerrainDeformation(deformation); }
 bool R_UpdateMapFile(cstring_t name, void const *data, uint32_t size) { return _W3M_UpdateMapFile(name, data, size); }
+bool R_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part) { return _W3M_UpdateMapFilePart(name, part); }
 void R_StopTerrainDeformation(uint32_t id, uint32_t fade_ms) { R_W3StopTerrainDeformation(id, fade_ms); }
 void R_StopAllTerrainDeformations(void) { R_W3StopAllTerrainDeformations(); }
 bool R_CameraUsesTerrainHeight(void) { return true; }
@@ -1805,9 +1865,12 @@ model_t *R_LoadModel(cstring_t modelFilename) {
         return NULL;
     }
     if (*(uint32_t *)buffer == ID_MDLX) {
-        model = ri.MemAlloc(sizeof(model_t));
-        model->mdx = R_LoadModelMDLX(buffer, fileSize);
-        model->modeltype = ID_MDLX;
+        mdxModel_t *mdx = R_LoadModelMDLX(buffer, fileSize);
+        if (mdx) {
+            model = ri.MemAlloc(sizeof(model_t));
+            model->mdx = mdx;
+            model->modeltype = ID_MDLX;
+        }
     } else if (R_W3PathHasExtension(modelFilename, ".mdl")) {
         /* Same case-insensitive issue: use stem length, not strstr. */
         PATHSTR tempFileName = { 0 };
@@ -1828,7 +1891,8 @@ model_t *R_LoadModel(cstring_t modelFilename) {
 }
 
 void R_ReleaseModel(model_t *model) {
-    if (model->modeltype == ID_MDLX) {
+    if (!model) return;
+    if (model->modeltype == ID_MDLX && model->mdx) {
         MDLX_Release(model->mdx);
     }
     ri.MemFree(model);

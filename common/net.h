@@ -12,8 +12,21 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 30 // v30: entity numbers up to 32767 and svc_sound's entity as a whole short plus a channel byte
-                               // (v29 LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply)
+#define BZ_PROTOCOL_VERSION 37 // v37: a snapshot lists every entity new to it, even one unchanged since its baseline,
+                               // and the client starts every full snapshot empty, so a unit the server never sends a
+                               // player (invisible to it) is no longer drawn from its baseline; a v37 client would drop
+                               // the unchanged entities a v36 server leaves unlisted
+                               // (v36: entityState_t.sound_damp carries a looping sound's authored volume, so day/night
+                               // ambience and doodad loops play at their row's level instead of full scale;
+                               // v35: uiLabel_t carries a line advance and a text shadow, and UIFLAG_CLIP_CHILDREN
+                               // cuts child text, so game messages stack, fade and shade as retail's;
+                               // v34: the game's minimap contact variant 2 is a creep camp, no longer a building;
+                               // v33: player stats are 32-bit on the wire, so resource counters pass 65535;
+                               // v32: 28 player numbers (1.29's 24 players, neutrals at 24-27, a client each), so
+                               // player configstrings, lobby slots and UI stat rows moved; v31: svc_lobby_setup
+                               // slots carry an AI difficulty and a handicap byte; v30: entity
+                               // numbers up to 32767 and svc_sound's entity as a whole short plus a channel byte; v29
+                               // LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply)
 
 
 typedef struct entityState_s entityState_t;
@@ -131,6 +144,21 @@ void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t 
 #define BZ_MAPXFER_CHUNK    1200                 // bytes per packet; header included it stays under a 1400-byte LAN MTU
 #define BZ_MAPXFER_BURST    32                   // packets per request (about 38 KiB per round trip)
 #define BZ_MAPXFER_MAX_SIZE 0x7fffffffu          // bytes; 2 GiB - 1: larger is garbage; offsets fit Windows' long
+#define BZ_MAPXFER_RETRY    250                  // ms without a new piece before a UDP joiner asks again (a loss)
+/* An Internet game (NA_EOS) carries the same datagrams over EOS P2P, which is reliable and ordered but takes packets
+ * of at most 1170 bytes (1158 after online_packet.c's fragment header). Its pieces fit one packet whole, its window is
+ * larger (nothing is lost, and a relay's round trip is long), and only a long silence is worth asking again: each
+ * re-ask makes the host send the window again behind the one still in the P2P queue. */
+#define BZ_MAPXFER_CHUNK_EOS  1132                        // bytes per piece; 4 + 22 header + 1132 = 1158, one packet
+#define BZ_MAPXFER_WINDOW_EOS (128 * BZ_MAPXFER_CHUNK_EOS) // bytes per request (about 142 KiB per round trip)
+#define BZ_MAPXFER_RETRY_EOS  3000                        // ms without a new piece before an EOS guest asks again
+/* Map-transfer pacing of one transport: bytes per piece, bytes per request and ms of silence before a re-ask. The
+ * host (sv_lan.c) and the joiner (cl_mapxfer.c) both take it from the joiner's address type, so they agree on it. */
+typedef struct { uint32_t chunk, window, retry; } mapXferPace_t;
+static inline mapXferPace_t NET_MapXferPace(netadrtype_t type) {
+    return type == NA_EOS ? (mapXferPace_t){ BZ_MAPXFER_CHUNK_EOS, BZ_MAPXFER_WINDOW_EOS, BZ_MAPXFER_RETRY_EOS }
+                          : (mapXferPace_t){ BZ_MAPXFER_CHUNK, BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK, BZ_MAPXFER_RETRY };
+}
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
 
 /* LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player gets svc_rejoin when it begins; a connect

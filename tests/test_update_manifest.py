@@ -22,7 +22,9 @@ class UpdateManifestTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.dist = Path(self.directory.name)
-        for i, name in enumerate(tool.FILES.values()):
+        self.names = tool.file_names("0.2.0")
+        # the release files of 0.2.0 and of 0.3.0, which the What's New tests take
+        for i, name in enumerate([*self.names.values(), *tool.file_names("0.3.0").values()]):
             (self.dist / name).write_bytes(b"release file %d" % i)
 
     def test_every_platform_file_with_size_and_sha256(self):
@@ -33,7 +35,8 @@ class UpdateManifestTests(unittest.TestCase):
         self.assertEqual(data["tag"], "v0.2.0")
         self.assertEqual(data["protocol"], tool.protocol())
         self.assertEqual(data["notes"], "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0")
-        for key, name in tool.FILES.items():
+        for key, name in self.names.items():
+            self.assertIn("0.2.0", name)  # every file names its version
             body = (self.dist / name).read_bytes()
             self.assertEqual(data["files"][key], {"name": name, "size": len(body),
                                                   "sha256": hashlib.sha256(body).hexdigest()})
@@ -43,7 +46,10 @@ class UpdateManifestTests(unittest.TestCase):
         for tag in ("0.2.0", "v0.2", "v0.2.0-rc1", "dev"):
             with self.assertRaises(SystemExit):
                 tool.manifest(tag, self.dist)
-        (self.dist / tool.FILES["windows-x64"]).unlink()
+        with self.assertRaises(SystemExit) as raised:  # another version's files are not this release's
+            tool.manifest("v0.2.1", self.dist)
+        self.assertIn("0.2.1", str(raised.exception))
+        (self.dist / self.names["windows-x64"]).unlink()
         with self.assertRaises(SystemExit) as raised:
             tool.manifest("v0.2.0", self.dist)
         self.assertIn("windows", str(raised.exception))
@@ -52,10 +58,13 @@ class UpdateManifestTests(unittest.TestCase):
         header = (ROOT / "common/update.h").read_text()
         self.assertEqual(set(re.findall(r'#define UPD_PLATFORM(?:_APPIMAGE)? "([^"]+)"', header)), set(tool.FILES))
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
-        for name in tool.FILES.values():
+        for name in tool.file_names("${{ env.VERSION }}").values():
             self.assertIn(name, workflow)
+        packaging = "".join((ROOT / f"dist-scripts/{os}/package.sh").read_text() for os in ("linux", "windows"))
+        for name in tool.file_names("$version").values():  # what package.sh writes is what update.json names
+            self.assertIn(name, packaging)
         test = (ROOT / "tests/test_update.c").read_text()  # the C test's sample is this tool's shape
-        for key, name in tool.FILES.items():
+        for key, name in self.names.items():
             self.assertIn(f'\\"{key}\\"', test)
             self.assertIn(f'\\"name\\": \\"{name}\\"', test)
         for key in ("title", "entries"):

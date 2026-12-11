@@ -4,6 +4,8 @@
 
 Construction is server-authoritative. `UnitProfile.Builds` remains the source of which structures a worker can offer; a client cannot select an arbitrary unit rawcode and bypass that list. Training follows the same authority rule through `UnitProfile.Trains`. In-place structure tier upgrades follow it through `UnitProfile.Upgrade` (`uupt`): the command card and the eventual `upgrade <rawcode>` request both re-evaluate the authored target list, per-player technology maximum, normal requirements, and owner resources before the upgrade can begin. `games/warcraft-3/game/g_building.c` owns the shared technology/requirement checks as well as building resource availability, structure-upgrade lifecycle, and placement validation.
 
+The build menu (`G_BuildMenuButtons` in `skills/s_build.c`, written by `ui_builds`) places each button at its structure's `Buttonpos` from the unit profile (a map's `ubpx`/`ubpy` included). Buttons that share a cell are spread as the card spreads trained units (`G_ResolveCommandButtonCollisions` in `hud/hud_unit.c`): the first in the Builds list keeps its cell, each later one takes the first free cell row by row, and the Cancel button's cell is never given away. Custom maps rely on it: Wintermaul's Fire Minion builds four towers on the Orc Watch Tower's cell (`wc3_custom_maps.build_menu_moves_towers_that_share_a_button_place`).
+
 Command-card activation is independent of JASS `EnableUserUI`. `button CmdBuild`, `button <unit rawcode>`, and other gameplay button commands must continue through `CMD_Button()` when `EnableUserUI(false)` is recorded; that native suppresses presentation affordances, not gameplay command authorization. A rebase briefly special-cased `client->no_ui` inside `CMD_Button()`, which made the button animate client-side while silently discarding both the Peasant Build submenu and Town Hall training requests.
 
 Build-menu state and command-bar transport also have separate lifecycles. `AbilityBuild_Command()` installs its `cmdbutton`/`refresh` callbacks even for a reserved player slot that has not completed `ClientBegin`, but only serializes `LAYER_COMMANDBAR` when `client->connected` is true. This keeps in-engine command tests and pre-connect state changes from touching the server message buffer while preserving the menu state that a connected client will render.
@@ -60,7 +62,7 @@ UnitProfile.Trains
 ```
 
 Only the queue head owns a food reservation; later linked queue entries remain unreserved until they advance. See [Warcraft III Food, Supply, And Upkeep](food-and-upkeep.md) for the food ownership and upkeep lifecycle.
-Queue insertion reserves food immediately when the new item is the head. A later head that cannot reserve food remains paid and queued, reports the shortage once, and retries without progress. Queue icons issue `canceltrain <slot>`; cancellation refunds that item's gold/lumber and releases only a reservation actually owned by that hidden queue edict.
+Queue insertion reserves food immediately when the new item is the head. A later head that cannot reserve food remains paid and queued, reports the shortage once, and retries without progress. Queue icons issue `canceltrain <slot>`; cancellation refunds `Misc.TrainRefundRate` of a unit's gold/lumber (`ResearchRefundRate` of a research's) and releases only a reservation actually owned by that hidden queue edict. See [Cancel refund rates](#cancel-refund-rates).
 
 ## In-place structure upgrades (`uupt`)
 
@@ -100,7 +102,23 @@ The upgrade state is owned by the **existing building edict**, not a hidden trai
 
 While upgrading, the command card exposes only `CmdCancelBuild`, ordinary target/point/immediate orders and idle auto-acquisition are rejected, and the normal build-queue panel shows the target icon with the `UPGRADING` progress label. The source structure remains attackable and retains its current health rather than receiving construction health gain. The source footprint remains authoritative until completion.
 
-Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds the **exact full amount charged**. Ownership transfer first cancels/refunds the upgrade while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
+Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds `Misc.UpgradeRefundRate` of the gold and of the lumber charged (`G_UpgradeCancelRefund`, through `G_CancelRefund`; see [Cancel refund rates](#cancel-refund-rates)). 1.29.2's `Units\MiscGame.txt` sets `UpgradeRefundRate=0.75 // for a cancelled structure upgrade`, so cancelling Town Hall -> Keep (320 gold, 210 lumber) returns 240 and 157; a map's `war3mapMisc.txt` overrides the key, and data without it gets 0.75. Each resource is rounded down, as the construction refund is; retail's rounding of a fractional refund (157.5 here) is not measured. `UpgradeDamageRefundPenalty=0` in the same file says damage to the building does not lower this refund, which is what the engine does; the key is not read. Ownership transfer first cancels the upgrade with the same refund while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. Tests: `wc3_upgrade_refund.*` (`t_upgrade_refund.c`). This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
+
+### Cancel refund rates
+
+Every player cancel refunds through one function, `G_CancelRefund(key, stock, paid)` in `g_building.c`: the Misc rate named by `key` times what was charged, rounded down per resource (a 0.0001 epsilon keeps a decimal rate such as 0.29 from losing one resource to binary rounding). A map's `war3mapMisc.txt` lands in the same `[Misc]` table, so it overrides each key; data without the key gets the stock rate (`BZ_HARDCODED_DATA_FALLBACK`). The keys are 1.29.2's `Units\MiscGame.txt` "// refund rates" block; their World Editor labels are `WESTRING_MISCVAL_RR*`, "Cancel Refund Factor - ...":
+
+| Key | 1.29.2 | Comment in the file | Applied in |
+| --- | --- | --- | --- |
+| `ConstructionRefundRate` | 0.75 | for cancelled construction | `G_CancelStructureConstruction` |
+| `TrainRefundRate` | 1.0 | currently applied regardless of location in queue | `RefundTrainingCost` (`skills/s_train.c`), every queue slot |
+| `ResearchRefundRate` | 1.0 | for cancelled research of spells or unit improvements | `RefundResearchCost` |
+| `ReviveRefundRate` | 1.0 | for cancelled hero revival | `RefundHeroRevive` |
+| `UpgradeRefundRate` | 0.75 | for a cancelled structure upgrade | `G_StopBuildingUpgrade` |
+
+A hero bought with a hero token gives the token back, not a share of it. Before these were read, the engine used constants equal to the stock rates, so only a map that changes one played differently. Tests: `wc3_refund_rates.*` (`t_refund_rates.c`).
+
+`ConstructionDamageRefundPenalty=1` is not modeled: it is a `bool` (`Units\MiscMetaData.slk`) labelled "Gameplay - Construction Damage Refund Penalty", with no comment in `MiscGame.txt` and no neighbouring key that gives the penalty's size, so the data does not say by how much a damaged site refunds less. A damaged building under construction refunds as an undamaged one until retail is observed.
 
 Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to same-family building->building morphs. Cross-family unit<->building transforms remain rejected. For buildings the helper releases the old pathing texture, binds and spawns the target unit data on the same edict, preserves health/mana ratios and temporary combat modifiers, reapplies food, links the entity, and rebuilds static obstacles so the target footprint becomes authoritative. After the transform, mobile units overlapped by the new footprint are moved to distinct legal exits in entity order, using the same sequential placement policy as construction start/completion. Selection/JASS references keep the same edict identity; no destroy-and-respawn substitution is used.
 
@@ -159,6 +177,8 @@ sets `omitIconEntirely`. These are separate rules: missing a Keep does not hide 
 The authoritative unit fields are `Builds` (`ubui`), `Requires` (`ureq`), and `Requiresamount` (`urqa`).
 
 Requirement counting follows `UnitProfile.Upgrade` (`uupt`) transitively for completed structures. An upgraded structure therefore continues to satisfy prerequisites on its predecessor: a Keep satisfies a Town Hall requirement, while a Castle satisfies both Keep and Town Hall requirements. This is requirement equivalence only; exact unit-type counts and techtree maximums remain keyed to the actual current rawcode.
+
+`G_PlayerRequirementCount()` builds that set once per requirement (`G_RequirementTypes()` in `g_building.c`): the required rawcode, then every type its `Upgrade` list names, breadth first, each type expanded once, at most `WC3_REQUIREMENT_TYPES` (256) of them. It then counts the player's units whose rawcode is in the set. Maps may make `Upgrade` lists cyclic. Footmen Frenzy 9.0 AI turns its Barracks, Scout Tower, Keep, Castle, the naga buildings and twelve custom copies into a building switcher where all 20 types upgrade into one another. An earlier search ran once per owned unit and only stopped at types already on its current path, so it walked every path through that cycle: about 2.6 million steps per unit. A Tavern's buttons check the next Hero's tier (`Requires1` = `TWN2`, which includes `hkee`) against every unit the player owns, so buying a first Hero froze the game. `wc3_items.tavern_second_hero_tier_settles_cyclic_upgrade_switcher` replays that purchase with the map's 20 rows and 24 Footmen.
 They come from the race `*UnitFunc.txt` profiles and unit-object overrides; prerequisite rawcodes can denote
 unit/building counts or researched upgrade levels. A missing amount means one. `Requirescount` / `Requires1`
 and subsequent tiers are separate tier requirements, not a general hide-locked-buildings option.
@@ -223,6 +243,59 @@ The placement cursor carries its authored pathing-texture width/height in dedica
 - exact build-on-target presence when `isBuildOn` requires a `canBuildOn` structure.
 
 The common collision-model contract exposes `CM_GetPathingFlagsAt()` so the generic client can sample immutable terrain + baked-static pathing without reaching into WC3 routing internals or mutating movement's dynamic path map. WC3 implements the byte-mask query in `server/sv_routing.c`; game backends without this style of pathing grid return `false`, which suppresses cell classification rather than leaving a cross-game unresolved symbol.
+
+### Unbuildable footprint texels
+
+A path texture's channels are three pathing bits per texel: red no-walk, green no-fly, blue unbuildable
+(`LoadTGA` keeps the file's BGRA order, so `color32_t.b` is red and `.r` is blue). `stamp_entity_obstacle()` in
+`server/sv_routing.c` stamps all three into `pathmap.original`, and `G_EvaluateBuildPlacement()` refuses a building
+whose sampled cells meet `UNBUILDABLE` there, so another building's blue texels block placement like terrain does.
+Blue-only texels stay walkable and flyable. Until December 2026 the blue channel was never stamped and a Farm could
+stand flush against a Town Hall; on `(2)PlunderIsle` a computer Human walled its hall's south side that way
+([Farms That Wall In The Miners](player-ai-setproduce.md)).
+
+The retail textures (`War3.mpq`, read with `mpqtool -mpq War3.mpq cat PathTextures\16x16Simple.tga`):
+
+| Texture | Used by | Shape |
+|---|---|---|
+| `16x16Simple.tga` | Town Hall, Keep, Castle, Great Hall, Stronghold, Fortress (`htow` `hkee` `hcas` `ogre` `ostr` `ofrt`) | 12x12 red and blue centre, 2-texel (64-unit) blue-only ring |
+| `12x12Simple.tga` | Barracks, Arcane Sanctum, Arcane Vault, Graveyard, Altars and more (`hbar` `hars` `hvlt` `ugrv` ...) | 8x8 red and blue centre, 2-texel blue-only ring |
+| `16x16Goldmine.tga` | Gold Mine, Entangled and Haunted Gold Mine (`ngol` `egol` `ugol`) | 8x8 red and blue centre, 4-texel (128-unit) blue-only ring |
+| `4x4SimpleSolid.tga`, `8x8SimpleSolid.tga` | Farm, towers; Blacksmith, Gryphon Aviary (`hhou` `hgtw`; `hbla` `hgra` ...) | red and blue throughout, no ring |
+
+(From `Units\UnitData.slk`'s `pathTex` column in `War3x.mpq`.)
+
+**Evidence (1.29.2 Legacy under Wine, December 2026).** A probe map (PlunderIsle's script plus a function run one
+second in) created a Town Hall on open, buildable ground and issued Peasant build orders, reading
+`IssueBuildOrderById`'s result and the Farms standing 20 s later (written out with `PreloadGenEnd`):
+
+| Farm centre from the hall's centre | Footprint against the hall | Order | Farm built |
+|---|---|---|---|
+| (0, -256), (-256, 0) | flush against the no-walk centre, over the 64-unit ring | `false` | no |
+| (0, 320) | flush against the outside of the ring | `true` | at (0, 320) |
+| (288, 0) | snaps outward | `true` | at (320, 0) |
+
+So a building may not cover another building's blue texels and a hall always keeps a 64-unit walkable ring.
+`IsTerrainPathable` reported neither no-walk nor unbuildable even inside the hall's centre: in 1.29.2 it reads
+terrain pathing only, not building footprints. The same probe showed retail snapping a 4x4 building's centre up to
+the next 64-unit line (ordered x 600 placed at 640, y -270 at -256), where `G_SnapBuildingPoint()` floors (600 to 576);
+that snap difference is not fixed here.
+
+**Reading, not checked.** World Editor's own pathing rebuild (`W3_ReadFootprint` in
+`games/warcraft-3/common/w3_pathing.c`, which `maptool -pathing` matches cell for cell against retail `war3map.wpm`)
+also turns blue texels into `UNBUILDABLE`, the same reading for doodads. `G_EvaluateBuildPlacement()` samples only the
+placed building's own red texels (`G_PathCellUsed`), so a Town Hall may still be placed with its ring over a Farm.
+Whether retail also checks the placed building's blue ring against what is already there is open: a second probe
+ordering Town Halls with their ring over and flush against a Farm refused both, but its site stood about 1100 units
+from another start's hall and mine, so the refusal may have another cause; the re-run on a more open site lost the
+GPU device under Wine (DXVK `VK_ERROR_DEVICE_LOST`) before writing its results. The probe scripts are plain JASS
+appended to a map's `war3map.j` and written with `maptool -script MAP -data War3.mpq -data War3x.mpq -j FILE -save
+OUT`; retail starts one with `"Warcraft III.exe" -window -loadfile 'Z:\path\to\OUT.w3m'`, and `PreloadGenEnd` writes
+to `Documents\Warcraft III\CustomMapData\` in the Wine prefix.
+
+`games/warcraft-3/game/tests/t_unbuildable_ring.c` serves the two retail textures, stamps a Town Hall and checks the
+ring's flags and walkability, and a Farm flush against each side of the centre (refused) and flush against each side
+of the ring's outside (placed).
 
 A declared pathing texture that fails to load is a placement failure. Do not silently degrade such a structure to a one-cell footprint; `M_LoadPathTex()` already reports the missing asset.
 
@@ -295,7 +368,7 @@ The authoritative lifecycle is:
 validate live controlled construction
     -> publish EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL
     -> publish EVENT_UNIT_CONSTRUCT_CANCEL
-    -> refund 75% of the recorded base gold/lumber payment
+    -> refund Misc.ConstructionRefundRate (0.75) of the recorded base gold/lumber payment
     -> unit_die()
        -> release Human Repair/power-build workers or the race-owned construction worker
        -> clear construction/self-linked queue state
@@ -305,7 +378,7 @@ validate live controlled construction
        -> rebake static pathing without the dead building footprint
 ```
 
-The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()` so integer-rounding parity can be refined independently if retail observation shows a different edge case.
+The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()`, which reads `ConstructionRefundRate` through `G_CancelRefund` ([Cancel refund rates](#cancel-refund-rates)).
 
 `G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.
 
@@ -328,12 +401,30 @@ A successfully started Human structure uses explicit construction state on the b
 ```text
 construction = allocated construction record
 construction.paused = true
-construction.primary_builder = original Peasant
+construction.primary_builder = original Peasant, or none when it has no Repair
 construction.progress = 0
 life = 10% max life
 ```
 
-The pending Construction Site Indicator holds the first frame of the building's normal `Stand` animation at 50% alpha; it is a marker, not construction progress. Once construction starts, the indicator is removed and the real building advances `Birth` from authoritative construction progress. Human construction is selected from the builder's `Arep` capability, not from `UnitData.race`. Its authored pathing footprint is baked as the route obstacle and other occupants are relocated, but the **primary builder is not relocated**: it stays exactly where the accepted build order ended, which may be inside its own site. Repair range is measured against the authored footprint, so the worker is already in range and contributes `1.0` construction time from there. Earlier builds moved the worker to the first ring exit of `SP_FindUnitExitPosition()`, which produced a visible horizontal jump at construction start; ordinary Repair orders also approach their target through movement/pathfinding and never teleport to the structure. Selection radius is not a substitute for pathing geometry. This preserves the retail behavior where other workers can walk through a pending Construction Site Indicator but not through the real construction site. If the builder stops, dies, or receives another behavior, Repair teardown clears the primary-builder association and no autonomous timer advances the paused structure. A later Human Repair worker can become the new primary worker. A worker ordered back out of a baked footprint walks to the nearest legal point (see [Pathfinding](pathfinding.md)), so keeping the builder on its site cannot strand it.
+The pending Construction Site Indicator holds the first frame of the building's normal `Stand` animation at 50% alpha; it is a marker, not construction progress. Once construction starts, the indicator is removed and the real building advances `Birth` from authoritative construction progress. The builder's `UnitData.race` selects the style, not its build ability: a Human-race builder starts Human construction whatever its build ability, an Orc-race unit with Human Build (`AHbu`) builds Orc-style. A Human-race builder **without Repair** (`Ahrp`/`Arep`, for example `uabi = AHbu` alone) places the foundation (construct-start event, 10% life) and stands idle; nothing raises it until a Repair worker takes it over. Earlier builds sent it to the legacy fallback, which built anyway, so maps built here and not in retail (KGS TD's heroes). Retail 1.29.2, checked on a test map with custom builders ordered by `IssueBuildOrderById`: Peasant and Archmage with `AHbu` alone left a Farm at 50/500 for 87 s with the builder's order 0; with `AHbu,Ahrp` it was built in 35 s; an Orc-race Peon with `AHbu` alone built it from inside (`t_human_build_repair.c`). Its authored pathing footprint is baked as the route obstacle and other occupants are relocated, but the **primary builder is not relocated**: it stays exactly where the accepted build order ended, which may be inside its own site. Repair range is measured against the authored footprint, so the worker is already in range and contributes `1.0` construction time from there. Earlier builds moved the worker to the first ring exit of `SP_FindUnitExitPosition()`, which produced a visible horizontal jump at construction start; ordinary Repair orders also approach their target through movement/pathfinding and never teleport to the structure. Selection radius is not a substitute for pathing geometry. This preserves the retail behavior where other workers can walk through a pending Construction Site Indicator but not through the real construction site. If the builder stops, dies, or receives another behavior, Repair teardown clears the primary-builder association and no autonomous timer advances the paused structure. A later Human Repair worker can become the new primary worker. A worker ordered back out of a baked footprint walks to the nearest legal point (see [Pathfinding](pathfinding.md)), so keeping the builder on its site cannot strand it.
+
+To check such a rule in retail, make a test map with the editor's tools and let its script print what happens:
+
+```sh
+maptool -newmap -data War3.mpq -data War3x.mpq -save base.w3x
+maptool -jassgen base.w3x -data War3.mpq -data War3x.mpq -save gen.w3x   # then mpqtool cat war3map.j > gen.j
+maptool -objects base.w3x -data War3.mpq -data War3x.mpq -new hpea -obj h000.uabi=AHbu -save obj.w3x
+maptool -script obj.w3x -data War3.mpq -data War3x.mpq -j test.j -save test.w3x
+```
+
+`test.j` is `gen.j` whose `main` starts a 0.5 s timer that creates the builders, orders `IssueBuildOrderById`,
+registers `EVENT_PLAYER_UNIT_CONSTRUCT_START`/`_FINISH` and prints `GetUnitState(site, UNIT_STATE_LIFE)` and
+`OrderId2String(GetUnitCurrentOrder(builder))` every 3 s with `DisplayTimedTextToPlayer`. Run it as
+`Warcraft III.exe -window -loadfile "Maps\Sub\x.w3x"` under Proton's `files/bin/wine` on a hidden `Xvfb` with a scratch
+prefix holding Proton's `libvkd3d*.dll`, and grab frames with `ffmpeg -f x11grab`.
+
+**TODO:** `GetUnitCurrentOrder` keeps the last issued order after the order ends (`G_ClearIssuedOrderState` runs only
+at spawn); retail returns 0 once a builder is idle, also after a Repair finishes.
 
 Mobile units already inside the footprint are placed at legal exits when the real construction obstacle begins blocking routes and again when the building completes. The second pass is needed because units may enter during construction. Occupants are moved in entity order so each selected exit becomes a dynamic blocker for the next search; multiple units therefore receive distinct legal positions. The Human primary builder and a worker hidden inside an Orc or Night Elf construction are excluded from these moves: the builder works from its own site, and a hidden worker follows its race-specific release or consume lifecycle.
 
@@ -360,13 +451,14 @@ Completion clears paused/constructing state, releases the held birth animation, 
 
 `Arep`, `Aren`, and `Arst` all have a real entity-target Repair command. The exact ability rawcode is retained on the worker's Repair state so custom aliases and the three base Repair definitions read their own `AbilityData` row; Repair data is not kept in shared globals.
 
-For completed Repair targets (structures and authored mechanical units), the current implementation uses:
+For completed Repair targets (structures and authored mechanical units), total repair duration scales by `DataB` (`Repair Time Ratio`, 1.5 in stock rows):
 
 ```text
-HP/sec = max_life / repair_time * DataB
+total_time = repair_time * DataB
+HP/sec = max_life / total_time
 
-gold/sec = goldRep / repair_time * DataA * DataB
-lumber/sec = lumberRep / repair_time * DataA * DataB
+gold/sec = (goldRep * DataA) / total_time
+lumber/sec = (lumberRep * DataA) / total_time
 ```
 
 `repair_time` is `UnitBalance.reptm` when populated. Current ROC/test rows can leave that field at zero, so the implementation has a documented compatibility TODO that retains the previous `buildTime` duration for those rows until normalized unit-data import always exposes authoritative repair time.
@@ -398,7 +490,7 @@ Construction and Repair now share the behavior described above. The following cl
 - training still uses the legacy `player_pay()` gold/lumber payment path, while food reservation is owned by the active queue edict; queued unit icons can now cancel/refund their exact hidden queue edict, and producer death/removal cancels/refunds all queued unit entries;
 - the client does not yet draw a per-cell green/red pathing splat or mirror live-unit obstruction into that splat;
 - placement supports the currently decoded walk/build/blight flags, not every Warcraft compound placement type; unsupported tokens are reported to `stderr` instead of being silently discarded;
-- spawned construction cancellation records the base payment for each implemented race strategy and has the base 75% gold/lumber refund, worker release/consumption teardown, cancel/death events, command/UI wiring, and footprint teardown; retail damage-adjusted cancellation refund behavior is not yet modeled because the exact damage/repair interaction still needs observation;
+- spawned construction cancellation records the base payment for each implemented race strategy and has the `ConstructionRefundRate` (75%) gold/lumber refund, worker release/consumption teardown, cancel/death events, command/UI wiring, and footprint teardown; retail damage-adjusted cancellation refund behavior (`ConstructionDamageRefundPenalty`) is not yet modeled because the data gives no formula and the exact damage/repair interaction still needs observation;
 - Orc worker-inside, Night Elf worker/Ancient consumption, and Undead summon/release construction strategies are implemented; Haunted/Entangled Mine overlays, authoritative Blight placement, Blight presentation/client sync, Wisp direct lumber harvesting, and Moon Well automatic/night presentation behavior are implemented, while full Ancient Root/Uproot remains tracked in [Race Mechanics](race-mechanics.md) and [Blight](blight.md);
 - `IssueBuildOrder` (by UnitUI name), `IssueBuildOrderById` and building rawcodes passed to the numeric point-order natives reuse `G_IssueBuildOrder()`; canonical movement/spell numeric IDs continue through the existing order table;
 - Repair implements the stock high-confidence `structure` / `mechanical`, ground/air, Friend, Ancient/Non-Ancient subset, but complete generic target-mask semantics and destructible Repair remain; destructibles need their own repair-time/cost data path rather than being treated as `UnitBalance` targets;

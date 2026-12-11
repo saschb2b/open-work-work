@@ -74,6 +74,8 @@ static float get_unit_collision(pathTex_t const *pathtex) {
 bool player_pay(player_t *ps, uint32_t project) {
     UnitBalance_t const *b;
     if (!ps) return false;
+    /* A hero token pays for a hero in place of its gold and lumber; the token was never spent before. */
+    if (G_HeroTokenPays(ps, project)) return ps->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS]--, true;
     b = G_UnitBalance(project);
     if (b->goldCost > ps->stats[PLAYERSTATE_RESOURCE_GOLD]) return false;
     if (b->lumberCost > ps->stats[PLAYERSTATE_RESOURCE_LUMBER]) return false;
@@ -215,21 +217,28 @@ struct jpeg_imageinfo {
     uint8_t *data;
 };
 
+/* "none" and "_" (Doodads.slk, UnitData.slk) name no texture; a .blp name missing from the archives is read from its
+ * .tga (W3_PathTextureTga). Before, "none" was looked up and logged at every spawn, and a building authored with
+ * "PathTextures\4x4SimpleSolid.blp" had no footprint. A file that is really missing is reported once, not per spawn. */
 pathTex_t *M_LoadPathTex(cstring_t filename) {
+    static PATHSTR last_missing;
+    PATHSTR tga;
+    uint32_t filesize = 0;
+    handle_t buffer;
     pathTex_t *pathTex = NULL;
-    if (filename && strlen(filename) > 1) {
-        uint32_t filesize;
-        handle_t buffer = Game_ReadFile(filename, &filesize);
-        if (buffer) {
-            pathTex = LoadTGA(buffer, filesize);
-            if (!pathTex) fprintf(stderr, "M_LoadPathTex: invalid TGA: %s\n", filename);
-        } else {
-            fprintf(stderr, "M_LoadPathTex: not found: %s\n", filename);
-        }
+
+    if (!(filename = W3_AssetPath(filename))) return NULL;
+    buffer = Game_ReadFile(filename, &filesize);
+    if (!buffer && W3_PathTextureTga(filename, tga, sizeof(tga))) buffer = Game_ReadFile(tga, &filesize);
+    if (buffer) {
+        pathTex = LoadTGA(buffer, filesize);
+        if (!pathTex) fprintf(stderr, "M_LoadPathTex: invalid TGA: %s\n", filename);
         gi.MemFree(buffer);
-        return pathTex;
+    } else if (strcasecmp(last_missing, filename)) {
+        fprintf(stderr, "M_LoadPathTex: not found: %s\n", filename);
+        snprintf(last_missing, sizeof(last_missing), "%s", filename);
     }
-    return NULL;
+    return pathTex;
 }
 
 uint32_t M_LoadUberSplat(cstring_t uber_splat) {
@@ -249,16 +258,10 @@ static bool G_FileExists(cstring_t filename) {
     return filename && *filename && Game_FileExists(filename);
 }
 
-static bool G_HasShadowName(cstring_t shadow) {
-    return shadow && shadow[0] && strcmp(shadow, "_");
-}
-
 uint32_t G_LoadShadowTexture(cstring_t shadow, bool allowDDSFallback) {
     PATHSTR filename;
 
-    if (!G_HasShadowName(shadow)) {
-        return 0;
-    }
+    if (!W3_AssetPath(shadow)) return 0;
 
     snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%s.blp", shadow);
     if (G_FileExists(filename)) {
@@ -306,7 +309,7 @@ static void M_SetBuildingShadow(edict_t *self) {
     cstring_t building_shadow = ui->buildingShadowTexture;
     uint32_t shadow = G_LoadShadowTexture(building_shadow, false);
     if (!shadow) {
-        if (G_HasShadowName(ui->unitShadowTexture)) {
+        if (W3_AssetPath(ui->unitShadowTexture)) {
             M_SetUnitShadow(self);
         }
         return;
@@ -348,6 +351,10 @@ void G_RegisterSelectSounds(edict_t *self, cstring_t label) {
  * missing — sounds simply won't fire for that unit. */
 static void G_RegisterUnitSounds(edict_t *self) {
     cstring_t label = self->data.UnitUI->soundLabel;
+    cstring_t move = self->data.UnitProfile ? self->data.UnitProfile->movementSoundLabel : NULL;
+    /* The walking loop (AmbienceSounds' HumanKnightMovement, ...) is independent of the unit's voice label. */
+    if (W3_AssetPath(move)) G_InitSounds(self), self->sound->movement = (uint16_t)G_SoundLabelIndex(move);
+    else if (self->sound) self->sound->movement = 0;
     if (!label || !label[0]) return;
     G_RegisterSelectSounds(self, label);
     /* Ordinary order and ready variants are cached per unit. YesAttack and
@@ -426,14 +433,7 @@ void SP_SpawnUnit(edict_t *self) {
     if (S_UnitTypeIsGoldMine(self->class_id)) self->s.flags |= EF_RESOURCE_SOURCE;
     if (S_UnitTypeReturnsGold(self->class_id)) self->s.flags |= EF_RESOURCE_RETURN;
     if (!d->moveTypeName || strcmp(d->moveTypeName, "float")) self->s.flags |= EF_GROUND_CONFORM;
-    G_NormalizeModelFilename(ui->modelFile, model_filename, sizeof(model_filename));
-    /* 1.29's stock UnitUI row mistakenly assigns Phoenix.mdx to the Phoenix
-     * Egg (hpxe). Use the authored Egg asset for that stock row, while leaving
-     * map/custom hpxe models untouched. */
-    if (self->class_id == MAKEFOURCC('h','p','x','e') &&
-        !strcasecmp(model_filename, "Units\\Human\\Phoenix\\Phoenix.mdx")) {
-        strlcpy(model_filename, "Units\\Human\\Phoenix\\PhoenixEgg.mdx", sizeof(model_filename));
-    }
+    W3_UnitModel(self->class_id, ui->modelFile, model_filename, sizeof(model_filename));
     self->s.model = G_RegisterModel(model_filename);
     G_ResetUnitAnimationProperties(self);
     self->s.splat = M_LoadUberSplat(uber_splat);
@@ -466,13 +466,16 @@ void SP_SpawnUnit(edict_t *self) {
     }
     self->mana.max_value = b->maxMana;
     self->mana.value = MIN(self->mana.max_value, b->initialMana);
-    self->health.value = b->maxHealth;
-    self->health.max_value = b->maxHealth;
+    /* The owner's handicap (lobby slot or SetPlayerHandicap) scales the type's hit points; it used to be ignored. */
+    self->health.value = self->health.max_value = b->maxHealth * G_UnitHandicap(self);
     G_InitStockSlots(self);
     G_SetUnitFlag(self, UNIT_FLAG_INVULNERABLE, G_ActorHasSkill(self, "Avul"));
     G_ApplyUnitAbilityTraits(self);
     self->unitinfo.MoveSpeed = b->speed;
     self->unitinfo.PropWindow = DEG2RAD(d->propWin);
+    /* Retail creation hands turnRate unscaled to the turn speed SetUnitTurnSpeed writes (Warcraft III.exe 0xb89d93);
+     * it was never set, and the turning code read the row instead, so the native changed nothing. */
+    self->unitinfo.TurnSpeed = d->turnRate;
     /* Warcraft object data owns model altitude.  Keep the mutable current
      * height separate from terrain support so SetUnitFlyHeight can change it
      * without losing the unit type's authored moveHeight/default. */
@@ -578,7 +581,7 @@ void SP_SpawnUnit(edict_t *self) {
 
     if (self->unit_state->attack1.weapon == WPN_MISSILE || self->unit_state->attack1.weapon == WPN_ARTILLERY ||
         self->unit_state->attack1.weapon == WPN_MSPLASH || self->unit_state->attack1.weapon == WPN_MBOUNCE ||
-        self->unit_state->attack1.weapon == WPN_ALINE) {
+        self->unit_state->attack1.weapon == WPN_ALINE || self->unit_state->attack1.weapon == WPN_MLINE) {
         self->unit_state->attack1.origin.x = G_UnitAttack1LaunchX(self->class_id);
         self->unit_state->attack1.origin.y = G_UnitAttack1LaunchY(self->class_id);
         self->unit_state->attack1.origin.z = G_UnitAttack1LaunchZ(self->class_id);
@@ -588,7 +591,7 @@ void SP_SpawnUnit(edict_t *self) {
     }
     if (self->unit_state->attack2.weapon == WPN_MISSILE || self->unit_state->attack2.weapon == WPN_ARTILLERY ||
         self->unit_state->attack2.weapon == WPN_MSPLASH || self->unit_state->attack2.weapon == WPN_MBOUNCE ||
-        self->unit_state->attack2.weapon == WPN_ALINE) {
+        self->unit_state->attack2.weapon == WPN_ALINE || self->unit_state->attack2.weapon == WPN_MLINE) {
         self->unit_state->attack2.origin.x = G_UnitAttack1LaunchX(self->class_id);
         self->unit_state->attack2.origin.y = G_UnitAttack1LaunchY(self->class_id);
         self->unit_state->attack2.origin.z = G_UnitAttack1LaunchZ(self->class_id);
@@ -618,8 +621,7 @@ void SP_SpawnUnit(edict_t *self) {
     /* `auto` / `udaa` is Warcraft's Default Active Ability rawcode.  Feed it
      * through the ordinary toggle path so ability policy, scheduler state,
      * and command-card presentation all start from the same state. */
-    if (self->data.UnitAbilities && self->data.UnitAbilities->defaultActiveAbility)
-        G_SetUnitAutocast(self, self->data.UnitAbilities->defaultActiveAbility, true);
+    G_ApplyDefaultAutocast(self);
 }
 
 /* Walkable destructables are sparse, so keep a level list instead of scanning every map edict per unit tick. */

@@ -69,6 +69,101 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 184 (browser 44) adds `unitOrders_t.attackmove_origin` and `attackmove_generation`, so an active attack-move
+order keeps its authored destination and refreshes its shared waypoint if the 1024-slot waypoint ring wraps during
+walking, waiting at an occupied rally flag, or a combat detour. `wc3_attackmove_recycle.save_load_preserves_authored_attackmove_point`
+covers a ring wrap and combat resume after loading.
+
+Version 183 (browser 43) adds `edict_t.serial`, the edict's lifetime serial, and `level.edict_serial`, the counter
+`G_InitEdict` draws it from. A JASS handle records the serial when it is pushed and stops naming the slot once it
+changed, so a removed unit's handle never reaches the unit that took its edict
+([the contract](custom-map-script-contracts.md#jass)). The edict record grows by the field; the counter is saved so a
+reused slot never repeats a serial a loaded handle holds. A handle whose lifetime ended is written as null, like one
+whose slot is still free; the JASS snapshot format is unchanged.
+
+Version 182 (browser 42) adds `gsound_t.ambient` to the JASS snapshot's sound handles, so a `CreateMIDISound`
+handle still drives the map's ambient loop after a load, and `unitSounds_t.movement`, the unit's
+`MovementSoundLabel` loop. The ambient loop's entity is an ordinary edict found by its flags; it needs no reference
+([ambient and movement sounds](../../gameplay-and-sound-options.md#ambient-and-movement-sounds)).
+
+Version 181 (browser 41) gives `unitInfo_t.TurnSpeed` a meaning: the turn speed the unit turns at, taken from
+UnitData `turnRate` at spawn and written by `SetUnitTurnSpeed`. The edict layout is unchanged; an older save holds 0
+there ([turn speed](group-attack-chase-gaps.md#turn-speed)).
+
+Version 180 (browser 40) drops `gameClient_t.canvas` and `resourceBarCache_t.canvas`, the window class the removed
+`ui_canvas` client command reported; the serialized client record is shorter
+([UI canvas](../../architecture/ui-canvas.md#no-client-command)).
+
+Version 179 (browser 39) adds `artillery_t.damage_loss`, the share of its damage a line projectile (Storm Hammers,
+Impaling Bolt) loses per unit pierced; a flying `mline` missile with a spill distance now carries an artillery
+component ([line weapons](attack-damage.md#line-weapons)).
+
+Version 178 (browser 38) adds `unitState_t.weaps_on`, the attack mask a researched `renw` upgrade (Flying Machine
+Bombs, Corrosive Breath, Impaling Bolt) gives a unit in place of its type's `weapsOn`
+([enabled attacks](research-and-upgrades.md#renw-enabled-attacks)).
+
+Version 177 (browser 37) turns a game client's `message` into a stack of `WC3_MESSAGE_LINES` game messages, each
+with its own end time and fade alpha, so several lines show and fade at once as on retail
+([game messages](quest-and-message-log-ui.md#game-messages)).
+
+Version 176 (browser 36) widens `playerState_t.stats` to 32 bits, so a game client's record grows: gold and lumber
+reach the retail cap of 9999999 ([resource cap](economy-and-unit-presentation.md#resource-cap)).
+
+Version 175 (browser 35) adds `unitState_t.cooldown_sets`, the cooldowns a script set on one unit's ability ranks
+with `BlzSetUnitAbilityCooldown`, and `food_t.nofood`, the `SetUnitUseFood(false)` switch; see
+[JASS native coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md).
+
+Version 174 (browser 34) widens every per-player table to `MAX_PLAYERS` 28, the 1.29 layout: players 0-23, the
+neutrals at 24-27 (they were 12-15), and one game client per player number. The JASS snapshot moves to format 14 with
+it (28 lanes). `wc3_save.players_past_twelve_and_the_neutrals_round_trip` covers player 23 and Neutral Passive.
+
+Version 173 (browser 33) adds the `damagePoint_t` component (id 35) and `damage_point_think` to the callback roster:
+a `UnitDamagePoint` with a delay waits on a thinker edict until its `fire_ms`. `wc3_save.unit_damage_point_delay_round_trips`
+saves while the hit is pending and checks that it still lands on its target after the load.
+
+Version 172 (browser 32) adds the sight-range passive modifier (`WC3_STATUS_MOD_SIGHT_RANGE_FLAT`, Item Sight
+Range Bonus `AIsi`) and gives `reincarnation_think` a second kind of thinker: one whose `class_id` is an Item
+Reincarnation (`AIrc`) alias restores that alias's DataB life and DataC mana instead of the Hero revive factors. The
+Ankh's charge is spent at death, so a load between death and return finds the item gone and the thinker running.
+`retail_item_effect.ankh_brings_the_hero_back_once_with_authored_life_and_mana` and
+`retail_item_effect.sight_bonus_item_extends_fog_sight_while_held` save and load in the middle.
+
+Version 171 (browser 31) adds `unitState_t.passive`, the bonuses of held items (attack speed, movement, life steal) as
+passive modifiers; see [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171).
+
+Version 170 (browser 30) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
+`F_ANIMSTRING` beside `unitState_t.proper_name` (which `BlzSetHeroProperName` writes), so both are written as text after
+the pool record and interned again on load; an unset name and `""` both load as `""`, which shows the type's name.
+`wc3_unit_rename.renamed_unit_and_hero_keep_their_names_across_save_load` covers both through `WriteGame`/`ReadGame`.
+
+Version 169 (browser 29) carries JASS snapshot version 13, the VM's return-bug handle table, described with the
+JASS snapshot below. `wc3_save.return_bug_handle_ids_round_trip` covers it.
+
+Version 168 (browser 28) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
+a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
+`G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle
+Fight's lane walls were gone after a load. `wc3_save.terrain_pathing_edits_round_trip` covers a blocked cell and a
+cell the script opened over an authored wall.
+
+Version 167 (browser 27) adds `event_t.limit_seen`, the state a `TriggerRegisterPlayerStateEvent` subscription last
+saw: the event fires when the state enters its limit, so a change made just before a save must still fire after the
+load. `wc3_save.player_state_event_baseline_round_trips` covers it.
+
+Version 166 (browser 26) adds `edict_t.script_unit_types_removed`, the classification words `UnitRemoveType` took from
+a unit, which `IsUnitType` and the AI's towns now read (`UnitAddType` keeps its own mask, `script_unit_types`). Both
+are plain values in the raw edict record. `wc3_save.removed_unit_classification_round_trips` covers them.
+
+Version 165 (browser 25) adds `item_t.phoenix_fire_next_ms[MAX_ITEM_ABILITIES]`: each Phoenix Fire (`Apxf`) alias
+an item lists fires on its own clock, kept on the item by the entry's place in its `abilList`, so a cannon keeps its
+cooldown across a save and when it changes hands. The item record is a raw component record, so its size changed.
+Regression: `wc3_custom_maps.every_carried_phoenix_fire_item_fires_on_its_own_cooldown` (save and load between
+volleys; no cannon may fire early).
+
+Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
+`MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
+multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
+on in the client record only. `wc3_save.lobby_handicap_and_ai_difficulty_round_trip` covers both.
+
 Version 90 serializes current and default Warcraft III game difficulty as
 independent `level.setup` fields. This preserves a temporarily reduced current
 difficulty across save/load, without reapplying the archived campaign preference
@@ -393,6 +488,8 @@ Do not replace JASS VM `HANDLE` / `LPCJASSFUNC` / `LPEDICT` fields with integers
 
 - Host-owned natives (`unit`, `widget`, `item`, `player`, `quest`, `trigger`, `group`, `timer`, `timerdialog`, `event`, `weathereffect`) snapshot as stable ordinals through `G_SaveJassHandle` / `G_LoadJassHandle`.
 - Stale host-owned handles are normalized to null at the save boundary, including handles retained by yielded coroutine/event contexts. Removed units can outlive their edict only as stale JASS pointers; they must not make an otherwise valid save fail. A missing host codec or snapshot I/O failure remains fatal.
+- A pointer alone cannot tell a removed unit from the unit `G_Spawn` later put in its slot. `jassref_t.serial` holds the edict's `serial` from when the handle was pushed; a handle whose serial no longer matches its slot is stale, `jass_checkhandle` gives null for it and the snapshot writes it as null, even though `G_SaveJassHandle` would find a live edict there.
+- Hashtable `HT_HANDLE` entries follow the same rule through `hashtableEntry_t.serial`, recorded by `Save*Handle`: `WriteHashtableEntry` writes an entry whose serial no longer matches its slot as null (id `-1`), and `ReadHashtableEntry` sets the serial from the restored edict. The serial itself is not written, so the entry's layout and the save version are unchanged; before, such an entry was written with the id of the unit that took the slot.
 - VM-owned payloads (sounds, rects, locations, forces, game caches) snapshot identity plus bytes.
 - `code` / trigger actions snapshot as function names, the analog of Q2 `F_FUNCTION` without a relocated code segment.
 
@@ -1361,6 +1458,43 @@ when a crippled melee player's reveal countdown runs out
 ([Melee Cripple Reveal](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#melee-cripple-reveal)).
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
+
+Native version 169 and browser version 29 carry JASS snapshot version 13, which adds the VM's return-bug table after
+the globals: a `uint32_t` bucket count (0 when the script never turned a handle into an integer, else
+`BZ_JASS_HANDLE_ID_BUCKETS`) and each bucket as a sparse array of handles indexed by handle id, written with the
+ordinary value encoder. Pre-1.24 maps (DotA 6.61c, JDay) keep handle ids in game caches and integer arrays and turn
+them back into handles after a load; see [the return bug](custom-map-script-contracts.md#jass). A handle held in a
+`handle`-typed variable is written with the type it was created with (`jassref_t.type`), because the snapshot has no
+encoding for a bare `handle`. Regressions:
+`wc3_save.return_bug_handle_ids_round_trip`, `wc3_custom_maps.jass_snapshot_before_per_player_values_is_rejected`
+(versions 11 and 12 are refused).
+
+Native version 163 and browser version 23 save each multiboard's cells as a count and that many cells, the shape of
+the leaderboard registry below. Cells used to be inline (24 x 12); each board now owns one block of exactly
+`rows * cols` (`ARRAY(struct gmultiboardcell_s, cells)`). In `multiboard_fields`, the `F_MULTIBOARD_CELLS` record
+follows `rows` and `cols`: the writer puts the count and the cells; the reader checks the count against the saved
+`rows * cols` (and that an unused slot has no size), frees the cells the reloaded map's `main()` made and sizes the
+board with `G_ResizeMultiboard` before reading its cells. `MAX_MULTIBOARD_CELLS` bounds both a board and a corrupt
+count. Regressions: `wc3_save.large_multiboard_round_trips` (29 x 31 cells, an item view into the last cell),
+`wc3_save.multiboard_unused_slot_with_a_size_is_rejected`. See
+[Multiboard And TextTag](multiboard-and-texttag.md#size-and-storage).
+
+Native version 162 and browser version 22 save the leaderboards as a count and that many boards. The registry was a
+fixed array of 32 in `level_locals_t`; it is now a growing list of heap boards (`level.leaderboards`, see
+[leaderboards](leaderboards.md)). The `F_LEADERBOARD_REGISTRY` record writes the count and each board's mapped
+fields; the reader frees the boards the reloaded map's `main()` made (by their live count, which is why the generic
+count read does not store over it), allocates the saved number and reads them in order, so a board's `id` and every
+JASS `leaderboard` handle id stay what they were. `MAX_SAVE_LEADERBOARDS` bounds a corrupt count. After the level
+read, a player assigned to an index with no live board rejects the load. Regressions:
+`wc3_save.leaderboard_registry_round_trips_any_number_of_boards`,
+`wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected`.
+
+Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
+inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and
+`RegionClearCell` are areas too). The `F_REGION_REGISTRY` record writes each region's mapped fields, then its area
+count and that many areas; the reader bounds the count by `MAX_REGION_AREAS` and rebuilds the list with
+`G_RegionAddArea`. Regression: `wc3_save.region_areas_round_trip` (41 areas, a clear among them). See
+[custom-map compatibility](custom-map-compatibility.md).
 
 Native version 160 and browser version 20 add `level.alliances` to `level_fields`. Before, the directional alliance
 matrix was not saved: `SV_Map` reran the map's start (`G_InitPlayerAlliances` and the script's `config`/`main`) and

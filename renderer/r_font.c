@@ -57,32 +57,35 @@ static char const *utf8_to_codepoint(char const *p, unsigned *dst) {
     return p + 1;
 }
 
+/* Estimate the smallest power-of-two square atlas that holds 256 baked glyphs at px_height, avoiding wasted
+ * 128 -> 256 -> 512 -> 1024 -> 2048 retry passes in stbtt_BakeFontBitmap; the retry loop still catches wide faces. */
+static int R_GlyphAtlasSide(float px_height) {
+    float const area = px_height * px_height * 165.0f;
+    int side = 128;
+    while (side < 4096 && (float)side * side < area) side *= 2;
+    return side;
+}
+
 static glyphSet_t* R_LoadGlyphSet(font_t *font, int idx) {
     glyphSet_t *set = ri.MemAlloc(sizeof(glyphSet_t));
-    
-    /* init image */
-    int width = 128;
-    int height = 128;
+    float const s = stbtt_ScaleForMappingEmToPixels(&font->stbfont, 1) /
+                    stbtt_ScaleForPixelHeight(&font->stbfont, 1);
+    float const px_height = font->size * s;
+    int width = R_GlyphAtlasSide(px_height);
+    int height = width;
     uint8_t *fontimage;
-    float s;
     int res;
-    
+
 retry:
     fontimage = ri.MemAlloc(width * height);
-    /* load glyphs */
-    s = stbtt_ScaleForMappingEmToPixels(&font->stbfont, 1) /
-    stbtt_ScaleForPixelHeight(&font->stbfont, 1);
-    res = stbtt_BakeFontBitmap(font->data, 0, font->size * s, fontimage,
-                               width, height, idx * 256, 256, set->glyphs);
-    
-    /* retry with a larger image buffer if the buffer wasn't large enough */
+    res = stbtt_BakeFontBitmap(font->data, 0, px_height, fontimage, width, height, idx * 256, 256, set->glyphs);
     if (res < 0) {
         width *= 2;
         height *= 2;
         ri.MemFree(fontimage);
         goto retry;
     }
-    
+
     /* adjust glyph yoffsets and xadvance */
     int ascent, descent, linegap;
     stbtt_GetFontVMetrics(&font->stbfont, &ascent, &descent, &linegap);
@@ -92,7 +95,12 @@ retry:
         set->glyphs[i].yoff += scaled_ascent;
         set->glyphs[i].xadvance = floor(set->glyphs[i].xadvance);
     }
-    
+    if (idx == 0) {
+        /* make tab and newline glyphs invisible */
+        set->glyphs['\t'].x1 = set->glyphs['\t'].x0;
+        set->glyphs['\n'].x1 = set->glyphs['\n'].x0;
+    }
+
     color32_t *pixels = ri.MemAlloc(sizeof(color32_t) * width * height);
     /* convert 8bit data to 32bit */
     for (int i = 0; i < width * height; i++) {
@@ -156,11 +164,7 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
     float scale = stbtt_ScaleForMappingEmToPixels(&font->stbfont, size);
     font->height = (ascent - descent + linegap) * scale + 0.5;
     
-    /* make tab and newline glyphs invisible */
-    stbtt_bakedchar *g = R_GetGlyphSet(font, '\n')->glyphs;
-    g['\t'].x1 = g['\t'].x0;
-    g['\n'].x1 = g['\n'].x0;
-    
+    /* Glyph pages bake lazily in R_GetGlyphSet on first measure/draw, so unused fonts cost zero rasterization. */
     font->next = r_fonts;
     r_fonts = font;
     r_num_fonts++;
@@ -334,7 +338,8 @@ static void add_text_glyph(textBatch_t *batch,
     batch->count += 6;
 }
 
-static vec2_t process_text(drawText_t const *arg, bool draw) {
+/* Lay out (and with draw, paint) arg's text; shadow paints its shadow copy instead, as a pass under the text. */
+static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
     if (!arg->font) {
         return MAKE(vec2_t, 0, 0);
     }
@@ -346,7 +351,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
     vec2_t cursor = pos;
     vec2_t linesize = MAKE(vec2_t, 0.5f * arg->font->size / UI_FONT_COORD_SCALE, 0.5f * arg->font->size / UI_FONT_COORD_SCALE * UI_PIXEL_ASPECT);
     float line_height = R_GetFontHeight((font_t *)arg->font);
-    float line_advance = line_height * (arg->lineHeight > 0 ? arg->lineHeight : 1.0f);
+    /* An authored advance (retail's message frames step one font height per line) replaces the font's own. */
+    float line_advance = arg->lineAdvance > 0 ? arg->lineAdvance
+                                              : line_height * (arg->lineHeight > 0 ? arg->lineHeight : 1.0f);
     float max_cursor_x = pos.x;
     float min_cursor_y = pos.y;
     float max_cursor_y = pos.y;
@@ -385,7 +392,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
             }
             switch (*(uint32_t*)(p+1)) {
                 case MAKEFOURCC('I', 'c', 'o', 'n'):
-                    if (draw && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
+                    if (draw && !shadow && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
                         flush_text_batch(batch, arg);
                         R_DrawImageEx(&MAKE(drawImage_t,
                                             .texture = arg->icons[icon],
@@ -411,8 +418,10 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
         if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
             color32_t c;
             sscanf(p+2, "%08x", (uint32_t *)&c);
-            /* Maps write |c00rrggbb everywhere; the game ignores this alpha, so it must not hide the text. */
-            color.a = c.a ? c.a : color.a;
+            /* Maps write |c00rrggbb everywhere; the game ignores this alpha, so it must not hide the text. The
+             * text's own alpha scales a code's alpha: a fading game message fades its coloured words too (a
+             * |cffrrggbb word used to stay opaque while the rest of the line faded). */
+            color.a = (uint8_t)((c.a ? c.a : 255) * arg->color.a / 255);
             color.b = c.r;
             color.g = c.g;
             color.r = c.b;
@@ -429,11 +438,13 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
         glyphSet_t *set = R_GetGlyphSet((font_t *)arg->font, codepoint);
         stbtt_bakedchar *g = &set->glyphs[codepoint & 0xff];
         if (draw) {
-            float const w = set->image->width;
-            float const h = set->image->height;
-            rect_t const uv_rect = get_uvrect(g, h, w);
+            rect_t const uv_rect = get_uvrect(g, set->image->height, set->image->width);
             rect_t const screen = get_screenrect(&cursor, g);
-            add_text_glyph(batch, arg, set->image, &screen, &uv_rect, color);
+            /* The shadow pass paints every glyph in the shadow colour, as faded as the glyph it lies under. */
+            color32_t const shade = { .r = arg->shadowColor.r, .g = arg->shadowColor.g, .b = arg->shadowColor.b,
+                                      .a = (uint8_t)(arg->shadowColor.a * color.a / 255) };
+            rect_t const under = Rect_offset(&screen, &arg->shadowOffset);
+            add_text_glyph(batch, arg, set->image, shadow ? &under : &screen, &uv_rect, shadow ? shade : color);
         }
         cursor.x += INV_SCALE_X(g->xadvance);
         max_cursor_x = MAX(max_cursor_x, cursor.x);
@@ -443,18 +454,20 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
         flush_text_batch(batch, arg);
         ri.MemFree(batch);
     }
+    /* With an authored advance every line, the last one too, is one advance high: n lines measure n advances. */
     return MAKE(vec2_t,
                 max_cursor_x - pos.x,
-                (max_cursor_y - min_cursor_y) + R_GetFontHeight((font_t *)arg->font));
+                (max_cursor_y - min_cursor_y) + (arg->lineAdvance > 0 ? arg->lineAdvance : line_height));
 }
 
 
 void R_DrawText(drawText_t const *arg) {
-    process_text(arg, true);
+    if (arg->shadowColor.a) process_text(arg, true, true);
+    process_text(arg, true, false);
     
 //    R_DrawWireRect(&arg->rect, MAKE(COLOR32, 255, 0, 255, 255));
 }
 
 vec2_t R_GetTextSize(drawText_t const *arg) {
-    return process_text(arg, false);
+    return process_text(arg, false, false);
 }

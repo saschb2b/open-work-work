@@ -1,0 +1,13 @@
+// -- INCLUDE FILES ---------------------------------------------
+
+IncludeFile "UI\FrameDef\Glue\StandardTemplates.fdf",
+
+// -- FRAMES ----------------------------------------------------
+
+Frame "CONTROL" "TeamSetup" {
+
+    Frame "SCROLLBAR" "TeamSetupScrollBar" INHERITS WITHCHILDREN "StandardScrollBarTemplate" {
+        Height 0.38,
+        SetPoint TOPRIGHT, "TeamSetup", TOPRIGHT, 0.0, 0.0,
+    }
+}

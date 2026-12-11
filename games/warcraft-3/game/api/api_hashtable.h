@@ -132,17 +132,11 @@ static void hashtable_remove(hashtable_t *table, int32_t parent, int32_t child, 
     }
 }
 
+/* A destroyed group's entry loads as null. A removed unit's does not: it loads as the removed unit through the serial
+ * the entry recorded (HT_LOAD_HANDLE), as 1.29.2's tables, which hold a reference to what they store, give it. */
 static handle_t hashtable_live_handle(handle_t h) {
     uint32_t id;
-    if (!h) return NULL;
-    if (hashtable_is_edict(h, &id)) {
-        edict_t *ent = (edict_t *)h;
-        if (!ent->inuse || G_IsDeferredFree(ent)) return NULL;
-        return h;
-    }
-    if (G_JassGroupIndex(h, &id) && !G_JassGroupValid(h)) return NULL;
-    if (G_HashtableIndex(h, &id)) return h;
-    return h;
+    return h && G_JassGroupIndex(h, &id) && !G_JassGroupValid(h) ? NULL : h;
 }
 
 uint32_t InitHashtable(jass_t *j) {
@@ -151,8 +145,18 @@ uint32_t InitHashtable(jass_t *j) {
     return jass_pushlighthandle(j, hashtable, "hashtable");
 }
 
+int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(value); }
+
+/* A freed slot answers its last serial complemented: a handle to the removed occupant ends at once, not only when
+ * G_InitEdict gives the slot out again. Until then natives were handed the zeroed slot (GetOwningPlayer: Player 0). */
+uint32_t G_JassHandleSerial(handle_t value) {
+    edict_t const *ent = value;
+    return hashtable_is_edict(value, NULL) ? (ent->inuse ? ent->serial : ~ent->serial) : 0;
+}
+
+/* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. */
 uint32_t GetHandleId(jass_t *j) {
-    return jass_pushinteger(j, (int32_t)hashtable_handle_id(jass_checkhandle(j, 1, "handle")));
+    return jass_pushinteger(j, (int32_t)hashtable_handle_id(jass_checkidentity(j, 1, "handle")));
 }
 
 uint32_t StringHash(jass_t *j) {
@@ -197,6 +201,7 @@ static bool hashtable_save_handle(hashtable_t *table, int32_t parent, int32_t ch
     e = hashtable_ensure(table, parent, child, HT_HANDLE);
     if (!e) return false;
     e->value.handle = value;
+    e->serial = G_JassHandleSerial(value); /* the raw pointer alone named whatever took a removed unit's slot */
     snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
     return true;
 }
@@ -299,7 +304,7 @@ uint32_t Load##Name##Handle(jass_t *j) { \
     hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"), \
         jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_HANDLE); \
     handle_t value = e ? hashtable_live_handle(e->value.handle) : NULL; \
-    return value ? jass_pushlighthandle(j, value, Type) : jass_pushnullhandle(j, Type); \
+    return value ? jass_pushlifetimehandle(j, value, Type, e->serial) : jass_pushnullhandle(j, Type); \
 }
 
 HT_SAVE_HANDLE(Player, "player")

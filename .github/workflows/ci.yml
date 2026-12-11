@@ -106,6 +106,10 @@ jobs:
       - uses: ./.github/actions/linux-deps
       - name: Build
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 build
+      # The AI diagnostics live behind #ifdefs no other build defines; the compiler's front end alone keeps them
+      # compiling (docs/games/warcraft-3/player-ai.md, Diagnostic Commands).
+      - name: AI trace code compiles (front end only)
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1 check-game check-jass
       - name: Test
         run: make WERROR=1 FFMPEG=1 test
       - name: Upload test reports
@@ -121,25 +125,35 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
+    # The release's own image (release.yml, linux): every push proves the oldest system a tag builds for still
+    # compiles and packages. Bare and root, so the packages come from apt-get, not linux-deps' cache.
+    container: ubuntu:22.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/linux-deps
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          grep -v '^#' tools/ci/apt-packages.txt | xargs env DEBIAN_FRONTEND=noninteractive \
+            apt-get install -y --no-install-recommends
+      # The release's LGPL FFmpeg (dist-scripts/ffmpeg/build.sh), so every push proves what a tag will ship.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (BUILD=release; -O2 adds warnings the debug build lacks)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
       - name: Package the AppImage and the tarball, as a release does
         run: bash dist-scripts/linux/package.sh dev dist
       - name: The AppImage starts
         # The runner has no FUSE: the AppImage unpacks itself and runs.
-        run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-x86_64.AppImage -version)" = dev
+        run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-dev-x86_64.AppImage -version)" = dev
       - name: Upload Linux build
         uses: actions/upload-artifact@v4
         with:
           name: openwarcraft3-linux-x64
           path: |
-            dist/Open-Work-Work-x86_64.AppImage
-            dist/open-work-work-linux-x86_64.tar.gz
+            dist/Open-Work-Work-dev-x86_64.AppImage
+            dist/open-work-work-dev-linux-x86_64.tar.gz
           if-no-files-found: error
 
   windows:
@@ -164,7 +178,6 @@ jobs:
             mingw-w64-x86_64-SDL2
             mingw-w64-x86_64-libepoxy
             mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-ffmpeg
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
             mingw-w64-x86_64-nsis
@@ -172,8 +185,11 @@ jobs:
             zip
             unzip
             diffutils
+      # The release's LGPL FFmpeg, not MSYS2's GPL build (dist-scripts/ffmpeg/build.sh).
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (BUILD=release, MinGW warns where Linux GCC doesn't)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
       - name: Package the installer and the zip, as a release does
         run: bash dist-scripts/windows/package.sh dev dist
       - name: Upload Windows build
@@ -181,12 +197,12 @@ jobs:
         with:
           name: openwarcraft3-windows-x64
           path: |
-            dist/Open-Work-Work-Setup.exe
-            dist/open-work-work-windows-x64.zip
+            dist/Open-Work-Work-dev-Setup.exe
+            dist/open-work-work-dev-windows-x64.zip
           if-no-files-found: error
       # After the bundle, so nothing a test builds lands in the artifact. The same flags reuse the release libraries.
       - name: Test (make test-windows, the suites that pass on Windows; docs/windows-build.md)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 test-windows
+        run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 test-windows
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

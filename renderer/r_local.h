@@ -50,8 +50,9 @@
 #define R_Call(func, ...) func(__VA_ARGS__); GetError();
 #define SHADOW_TEXSIZE 2048 // texels per side of the real-time shadow depth map; about 1.5 world units a texel over the
                             // default camera's ground area, fine enough for a footman's legs; 16 MB of 32-bit depth
-#define MAX_TEAMS 16
-#define TEAM_MASK (MAX_TEAMS - 1)
+#define MAX_TEAMS 28 // team colours; TeamColor00-27 as 1.29 ships them: 24 player colours, then the 4 neutral ones
+/* A team colour index the table holds; one past it (a script's ConvertPlayerColor(30)) draws as the first. */
+#define TEAM_INDEX(team) ((uint32_t)(team) < MAX_TEAMS ? (uint32_t)(team) : 0u)
 #define PORTRAIT_SHADOW_SIZE 50
 #define MAX_SKIN_BONES 4
 #define BZ_BONE_PALETTE_MAX 128 // matrices; shared MDX/M2/M3 shader contract; bounds CPU-side palette storage
@@ -130,6 +131,14 @@ typedef struct drawElements_s { uint32_t count, offset; } drawElements_t;
 
 typedef struct drawRange_s { uint32_t first, count; } drawRange_t;
 
+/* One range of a vertex buffer replaced by a range of another length (R_SpliceVertexArrayObject): the buffer holds
+ * total vertices, removed of them from first on give way to count new ones. Used by a whole-map batch whose slice grew
+ * or shrank, so the caller need not keep its vertices in memory. */
+typedef struct {
+    uint32_t total, first, removed, count;
+    vertex_t const *vertices;
+} vertexSplice_t;
+
 
 /* The instanced model shader addresses its float texture as one long texel array folded into rows. 1024
  * is GL 3.1's minimum GL_MAX_TEXTURE_SIZE, so a row always fits; the shader masks and shifts the index. */
@@ -147,6 +156,45 @@ static inline void R_SwapRedBlue(uint8_t *pixels, uint32_t count, uint32_t strid
 
 /* Typed shader values are separate from the program-owned GL locations. */
 
+/* r_lighting: the Graphics page's Lighting row. Classic is Warcraft III 1.29.2's per-vertex lighting clipped at 1 and
+ * linear fog; Enhanced lights per pixel in linear space with a filmic tone curve and aerial fog
+ * (docs/video-and-graphics-options.md#enhanced-lighting). Values are the archived cvar's, so they never change meaning. */
+typedef enum {
+    LIGHTING_CLASSIC,
+    LIGHTING_ENHANCED,
+    LIGHTING_COUNT,
+} lightingMode_t;
+
+/* r_water: the Graphics page's Water row, independent of Lighting. Classic water is the textured, depth-tinted surface
+ * lit like the rest of the scene; Enhanced adds the stylised sky reflection, sparkle, depth shading and shore foam
+ * (enh_water), under either lighting mode. Values are the archived cvar's. */
+typedef enum {
+    WATER_CLASSIC,
+    WATER_ENHANCED,
+    WATER_COUNT,
+} waterMode_t;
+
+/* u_surface of the default program: what Enhanced lighting makes of the surface drawn. Plain is ground tiles and
+ * splats (no painted relief: its taps would cross atlas tiles), relief is rock (cliffs) and water gets the water
+ * response. Set per layer by the game renderer; Classic ignores it. */
+typedef enum {
+    SURFACE_PLAIN,
+    SURFACE_RELIEF,
+    SURFACE_WATER,
+} surfaceKind_t;
+
+/* What the lit and fogged programs need from the view besides its lights, set once per view (R_SetSceneLight) and
+ * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat. */
+typedef struct {
+    int mode;        /* lightingMode_t */
+    int water;       /* waterMode_t; read by the default program only */
+    int fogMask;     /* 1 = opaque unexplored mask, 0 = translucent dark shroud (RDF_NOFOGMASK) */
+    vec3_t eye;      /* world camera position: the fog's view direction */
+    vec3_t toSun;    /* unit vector toward the scene's directional light; zero without one */
+    vec3_t sunColor; /* its colour times intensity; zero without one */
+    vec3_t ambient;  /* the terrain light's ambient times its intensity: what lit particles get in shade */
+} sceneLight_t;
+
 /* Simple sprite/UI shaders: position+texcoord+color vertex, unlit fragment. */
 typedef struct spritestate_s {
     mat4_t viewProjection;
@@ -157,6 +205,7 @@ typedef struct spritestate_s {
     bool fogEnable;
     vec3_t fogColor;
     vec2_t fogParams;
+    sceneLight_t scene; /* shadow splats only: their fog must match the terrain's */
 } spriteState_t;
 
 
@@ -186,6 +235,8 @@ typedef struct defaultState_s {
     vec2_t fogParams;
     vec4_t baseColor;
     int shadowMode; /* BZ_SHADOW_NONE/RECEIVE/BAKED (r_shader.h); terrain casts through the model-less cliff pass */
+    int surface;    /* surfaceKind_t; plain unless the layer being drawn says otherwise */
+    sceneLight_t scene;
 } defaultState_t;
 
 
@@ -233,6 +284,7 @@ typedef struct modelState_s {
     int shadowMode; /* BZ_SHADOW_* (r_shader.h): this pass's role in the real-time shadow map */
     int instances; /* sampler unit of the instance texture (instanced variant) */
     int instanceBase; /* texel index of the first draw record of an instanced draw */
+    sceneLight_t scene;
 } modelState_t;
 
 
@@ -292,13 +344,23 @@ enum {
     MODEL_COUNT,
 };
 
+/* Selection rings (r_ents.c): the ring of a selected entity and the fainter one under the pointer, each coloured by
+ * the relation the game authored for this viewer: neither flag, RF_NEUTRAL or RF_HOSTILE. */
+enum { RING_SELECTED, RING_HOVER, RING_KINDS };
+enum { RING_FRIEND, RING_NEUTRAL, RING_HOSTILE, RING_RELATIONS };
+
 struct render_globals {
     viewDef_t viewDef;
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
     bool shadow_ready;              /* RT_DEPTHMAP holds this world view's casters: receivers sample it until the
                                      * view ends (R_RenderFrameNative clears it; portraits and UI never see it) */
+    sceneLight_t scene;             /* this view's lighting mode, eye and sun (R_SetSceneLight); game renderers copy
+                                     * it into the programs they own */
+    rect_t view_image;              /* the last world view's camera image (its viewport before RDF_FILL_SCISSOR
+                                     * widened it): the minimap outlines this, not the whole drawn rect */
     war3map_t const *world;
     texture_t *texture[TEX_COUNT];
+    color32_t ring_color[RING_KINDS][RING_RELATIONS]; /* the game renderer's data, loaded with TEX_SELECTION_CIRCLE */
     spriteProg_t  shader_ui;
     spriteProg_t  shader_splat;
     spriteProg_t  shader_shadowSplat;
@@ -313,6 +375,8 @@ struct render_globals {
     size2_t drawableSize;
     rect_t uiScene;       /* client-resolved UI scene (re.SetUIScene); R_UISceneRect projects it onto the drawable */
     int msaa_samples;
+    float particle_cut;   /* share of rate emissions r_particles drops this frame (R_BeginFrame): 0 high, 1/2 medium,
+                           * 3/4 low; zero-initialized it keeps every emission, as renderer-less tests expect */
     texture_t *minimap;
     rect_t minimapRect;   /* UI-space world-content rect used for minimap projection */
     bool hasMinimap;
@@ -356,6 +420,8 @@ typedef struct {
 
 
 void R_InitTextureFormats(void);
+void R_SetBoundAnisotropy(void);
+void R_UpdateAnisotropy(void);
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip);
 void R_BindTexture(texture_t const *texture, uint32_t unit);
 void R_ActiveTexture(GLenum texture);
@@ -447,7 +513,7 @@ void R_SetMapAssetScope(cstring_t scope);
 void R_ShutdownModels(void);
 
 size2_t R_GetWindowSize(void);
-void R_SetWindowSize(uint32_t width, uint32_t height);
+void R_SetWindowSize(uint32_t width, uint32_t height, uint32_t flags);
 size2_t R_GetTextureSize(texture_t const *texture);
 
 // r_buffer.c
@@ -456,6 +522,7 @@ vertex_t *R_AddStrip(vertex_t *buffer, rect_t const *screen, color32_t color);
 vertex_t *R_AddWireBox(vertex_t *buffer, box3_t const *box, color32_t color);
 buffer_t *R_MakeVertexArrayObject(vertex_t const *vertices, uint32_t size);
 void R_UpdateVertexArrayObject(buffer_t const *buffer, uint32_t first, vertex_t const *vertices, uint32_t count);
+buffer_t *R_SpliceVertexArrayObject(buffer_t *buffer, vertexSplice_t const *splice);
 buffer_t *R_MakeIndexedVertexArrayObject(vertex_t const *vertices, uint32_t num_vertices, uint32_t const *indices, uint32_t num_indices);
 void R_DrawBuffer(buffer_t const *buffer, uint32_t num_vertices);
 void R_DrawBufferRange(buffer_t const *buffer, drawRange_t const *draw);
@@ -485,11 +552,10 @@ typedef struct {
 } drawImageBatchParams_t;
 void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode, float uActiveGlow, float uRadialShade, bool hasClip, rect_t const *clip, vertex_t const *vertices, uint32_t num_vertices, bool repeat);
 void R_DrawImageBatchEx(drawImageBatchParams_t const *params);
-void R_DrawMinimapScene(rect_t const *screen, cstring_t map);
+void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *terrain);
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld);
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *outScreen);
 void R_DrawMinimapCameraRect(rect_t const *screen);
-void R_DrawMinimapBorder(rect_t const *screen, color32_t color);
 void R_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color);
 void R_DrawPic(texture_t const *texture, float x, float y);
 void R_DrawSelectionRect(rect_t const *rect, color32_t color);
@@ -525,6 +591,8 @@ void R_RenderFogOfWar(void);
 void R_UpdateFogOfWarData(void);
 uint32_t R_GetFogOfWarTexture(void);
 uint32_t R_GetMinimapFogOfWarTexture(void);
+bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step);
+void R_FogBlurTent(uint8_t const *src, uint8_t *tmp, uint8_t *dst, uint32_t width, uint32_t height);
 
 // r_particles.c
 typedef struct {

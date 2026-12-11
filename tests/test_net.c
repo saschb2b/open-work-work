@@ -40,7 +40,10 @@
 #include "../client/menu_text_input.h"
 
 static cstring_t minimap_map;
-static void capture_minimap(rect_t const *screen, cstring_t map) { (void)screen; minimap_map = map; }
+static texture_t const *minimap_terrain;
+static void capture_minimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
+    (void)screen; minimap_map = map; minimap_terrain = terrain;
+}
 
 static sizeBuf_t make_msg_buf(uint8_t *buf, uint32_t bufsz);
 
@@ -83,6 +86,7 @@ extern uint32_t test_fow_upload_calls;
 extern uint32_t test_cursor_draw_calls;
 extern uint32_t test_client_realtime, test_cursor_time;
 extern color32_t test_cursor_tint;
+extern drawCursor_t test_cursor_presented;
 extern char test_forwarded_command[128];
 extern uint32_t test_menu_return_requests;
 extern char test_console_message[MAX_CONSOLE_MESSAGE_LEN];
@@ -210,6 +214,25 @@ TEST(client_layout, unknown_high_stat_binding_resolves_empty) {
 
     test_client_stubs_init();
     T_STREQ(SCR_GetStringValue(&frame), "");
+}
+
+/* Options, Sound, Subtitles off blanks the dialogue text only; the speaker's name stays. */
+TEST(client_layout, subtitles_off_blanks_dialogue_text) {
+    uiFrame_t dialog = { .stat = MAX_STATS + PLAYERTEXT_DIALOGUE };
+    uiFrame_t speaker = { .stat = MAX_STATS + PLAYERTEXT_SPEAKER };
+    cstring_t old_dialog = cl.playerstate.texts[PLAYERTEXT_DIALOGUE];
+    cstring_t old_speaker = cl.playerstate.texts[PLAYERTEXT_SPEAKER];
+
+    test_client_stubs_init();
+    cl.playerstate.texts[PLAYERTEXT_DIALOGUE] = "We must flee.";
+    cl.playerstate.texts[PLAYERTEXT_SPEAKER] = "Jaina";
+    Cvar_Set("cl_subtitles", "1");
+    T_STREQ(SCR_GetStringValue(&dialog), "We must flee.");
+    Cvar_Set("cl_subtitles", "0");
+    T_STREQ(SCR_GetStringValue(&dialog), "");
+    T_STREQ(SCR_GetStringValue(&speaker), "Jaina");
+    Cvar_Set("cl_subtitles", "1");
+    cl.playerstate.texts[PLAYERTEXT_DIALOGUE] = old_dialog; cl.playerstate.texts[PLAYERTEXT_SPEAKER] = old_speaker;
 }
 
 TEST(client_layout, tooltip_value_token_uses_live_player_stat) {
@@ -734,6 +757,39 @@ TEST(client_screen, cursor_tint_follows_wc3_hover_relationship) {
     T_EQ(test_cursor_tint.g, 255);
     T_EQ(test_cursor_tint.b, 255);
     T_EQ(test_cursor_tint.a, 255);
+    scr_initialized = false;
+}
+
+/* The game publishes no relation flag for a unit the viewer controls, its own or a shared-control ally's, and 1.29.2
+ * draws the select cursor green over both. The client used to make another player's unit yellow by its own owner
+ * check. */
+TEST(client_screen, cursor_is_green_over_a_shared_control_ally) {
+    test_client_stubs_init(); test_client_stubs_clear_cvars();
+    cls.state = ca_active; cls.key_dest = key_game; scr_initialized = true;
+    test_client_stubs_set_cvar("r_hud", "0");
+    test_client_stubs_set_cvar("scr_showfps", "0");
+    test_client_stubs_set_cvar("r_cursor", "1");
+    re.BeginFrame = capture_begin_frame; re.EndFrame = capture_end_frame;
+
+    cl.playerstate.number = 0;
+    cl.hover_entity = 7;
+    cl.ents[7].current = (entityState_t){
+        .model = 1, .name = 1, .player = 3, .flags = EF_HOVER_HEALTH, .stats = { [ENT_HEALTH] = 255 },
+    };
+    SCR_UpdateScreen(16);
+    T_EQ(test_cursor_tint.r, 0); T_EQ(test_cursor_tint.g, 255); T_EQ(test_cursor_tint.b, 0);
+    T_ASSERT(test_cursor_presented.friendly && !test_cursor_presented.hostile);
+
+    /* A passive ally without shared control carries EF_NEUTRAL: yellow, not friendly. */
+    cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_NEUTRAL;
+    SCR_UpdateScreen(16);
+    T_EQ(test_cursor_tint.r, 255); T_EQ(test_cursor_tint.g, 255); T_EQ(test_cursor_tint.b, 0);
+    T_ASSERT(!test_cursor_presented.friendly && !test_cursor_presented.hostile);
+
+    cl.ents[7].current.flags = EF_HOVER_HEALTH | EF_HOSTILE;
+    SCR_UpdateScreen(16);
+    T_ASSERT(!test_cursor_presented.friendly && test_cursor_presented.hostile);
+    cl.hover_entity = 0;
     scr_initialized = false;
 }
 
@@ -1830,6 +1886,104 @@ static void test_click(int x, int y) {
     T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_UP, x, y, 1));
 }
 
+/* Text metrics with known line counts: a line is 0.016 tall, each further line (|n, '\n' or a wrap at 0.01 per
+ * character when DRAW_WORD_WRAP is set) adds 0.02. */
+static vec2_t dialog_lines_mock_size(drawText_t const *text) {
+    uint32_t lines = 0, per_line = text->flags & DRAW_WORD_WRAP && text->textWidth > 0.0f
+        ? (uint32_t)(text->textWidth / 0.01f + 0.001f) : UINT32_MAX;
+    for (cstring_t p = text->text; ; ) {
+        cstring_t const pipe = strstr(p, "|n"), nl = strchr(p, '\n');
+        cstring_t const end = pipe && (!nl || pipe < nl) ? pipe : nl;
+        size_t const len = end ? (size_t)(end - p) : strlen(p);
+        lines += len > per_line ? (uint32_t)((len + per_line - 1) / per_line) : 1;
+        if (!end) break;
+        p = end + (*end == '|' ? 2 : 1);
+    }
+    return MAKE(vec2_t, 0.1f, 0.016f + (lines - 1) * 0.02f);
+}
+
+/* A script dialog as g_dialog.c authors it: a 0.288 dialog centred on the screen at its one-line height (three 0.031
+ * rows: 0.176) with 0.016 bottom padding, its backdrop on both corners, a 0.228 x 0.013 title 0.03 below the top and
+ * the rows hung 0.016 under the title and 0.004 apart. Dialog and title are UIFLAG_SIZE_TO_CONTENT. */
+static void test_send_dialog_window(cstring_t title) {
+    uint8_t buf[2048], arena[256] = { 0 };
+    sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+    uiFrame_t empty = { 0 }, frames[6] = { 0 };
+    uiBackdrop_t backdrop = { 0 };
+    uiLabel_t label = { 0 };
+    uiGlueTextButton_t button = { 0 };
+    void const *payloads[6] = { NULL, &backdrop, &label, &button, &button, &button };
+    uint8_t const sizes[6] = { 0, sizeof(backdrop), sizeof(label), sizeof(button), sizeof(button), sizeof(button) };
+    uiFramePoint_t const mid = { .used = 1, .targetPos = FPP_MID, .relativeTo = 1 };
+    strlcpy((string_t)arena + 1, title, sizeof(arena) - 1);
+    frames[0] = MAKE(uiFrame_t, .number = 1, .flags = { .type = FT_DIALOG }, .size = { 0.288f, 0.176f }, .value = 0.016f);
+    frames[0].flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
+    frames[0].points.x[FPP_MID] = frames[0].points.y[FPP_MID] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MID);
+    frames[1] = MAKE(uiFrame_t, .number = 2, .parent = 1, .flags = { .type = FT_BACKDROP });
+    FOR_LOOP(i, 2) {
+        frames[1].points.x[i * FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = i * FPP_MAX, .relativeTo = 1);
+        frames[1].points.y[i * FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = i * FPP_MAX, .relativeTo = 1);
+    }
+    frames[2] = MAKE(uiFrame_t, .number = 3, .parent = 1, .flags = { .type = FT_TEXT }, .size = { 0.228f, 0.013f },
+                     .text = (cstring_t)(uintptr_t)1);
+    frames[2].flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
+    frames[2].points.x[FPP_MID] = mid;
+    frames[2].points.y[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MIN, .relativeTo = 1,
+                                       .offset = -0.03f * UI_FRAMEPOINT_SCALE);
+    for (uint32_t i = 3; i < 6; i++) {
+        frames[i] = MAKE(uiFrame_t, .number = i + 1, .parent = 1, .flags = { .type = FT_GLUETEXTBUTTON },
+                         .size = { 0.159f, 0.031f });
+        frames[i].points.x[FPP_MID] = mid;
+        frames[i].points.y[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MAX, .relativeTo = i,
+                                           .offset = (i == 3 ? -0.016f : -0.004f) * UI_FRAMEPOINT_SCALE);
+    }
+    MSG_WriteByte(&sb, svc_window); MSG_WriteByte(&sb, UI_WINDOW_OPEN);
+    MSG_WriteLong(&sb, 70); MSG_WriteLong(&sb, 70); MSG_WriteLong(&sb, UI_WINDOW_MODAL | UI_WINDOW_NO_PAUSE);
+    FOR_LOOP(i, 6) {
+        MSG_WriteDeltaUIWindowFrame(&sb, &empty, frames + i, true);
+        MSG_WriteByte(&sb, sizes[i]);
+        if (sizes[i]) MSG_Write(&sb, payloads[i], sizes[i]);
+    }
+    MSG_WriteLong(&sb, 0); MSG_WriteShort(&sb, 0);
+    MSG_WriteLong(&sb, 2 + (uint32_t)strlen(title));
+    MSG_Write(&sb, arena, 2 + strlen(title));
+    sb.readcount = 0;
+    CL_ParseServerMessage(&sb);
+    CL_WindowMouseOver(0, 0); /* lays the window out */
+}
+
+/* The client measures a script dialog's title (g_dialog.c authors its one-line box): each further line, a |n or '\n'
+ * break or a wrap at the title's width, moves the rows down by one line advance and grows the dialog around them by
+ * the same amount, centred where it was, with its backdrop and bottom padding. A one-line title keeps the authored
+ * geometry. Previously a |n title kept a one-line box and its second line was drawn over the first row. */
+TEST(net, window_dialog_grows_with_its_measured_title_lines) {
+    cstring_t const titles[] = {
+        "Choose a route", "Line one|nLine two|nLine three", "Line one\nLine two\nLine three",
+        "A title of fifty characters that wraps three times",
+    };
+    float const extra[] = { 0.0f, 0.04f, 0.04f, 0.04f };
+    float centre = 0.0f;
+    test_client_stubs_init(); CL_WindowClear();
+    re.GetTextSize = dialog_lines_mock_size;
+    FOR_LOOP(i, sizeof(titles) / sizeof(*titles)) {
+        rect_t root, backdrop, title, first, last;
+        test_send_dialog_window(titles[i]);
+        root = *SCR_LayoutRect(SCR_Frame(1)), backdrop = *SCR_LayoutRect(SCR_Frame(2));
+        title = *SCR_LayoutRect(SCR_Frame(3)), first = *SCR_LayoutRect(SCR_Frame(4));
+        last = *SCR_LayoutRect(SCR_Frame(6));
+        if (!i) centre = root.y + root.h / 2;
+        T_FEQ(title.h, 0.013f + extra[i], 0.0001f);
+        T_FEQ(first.y, title.y + title.h + 0.016f, 0.0001f);
+        T_FEQ(root.h, 0.176f + extra[i], 0.0001f);
+        T_FEQ(root.y + root.h / 2, centre, 0.0001f);
+        T_FEQ(last.y + last.h + 0.016f, root.y + root.h, 0.0001f);
+        T_FEQ(backdrop.y, root.y, 0.0001f);
+        T_FEQ(backdrop.h, root.h, 0.0001f);
+        CL_WindowClear();
+    }
+    test_client_stubs_init();
+}
+
 /* The popup shows its cvar's row. A click opens the rows under it, a click on a row stores that row and closes
  * them, and a click anywhere else only closes them. Closed rows take no clicks, and nothing reaches the server. */
 TEST(net, window_cvar_popup_opens_picks_a_row_and_shows_it) {
@@ -1900,6 +2054,35 @@ TEST(net, window_cvar_slider_drags_normalized_value_and_releases) {
     T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_UP, 256, 256, 1));
     T_STREQ(Cvar_String("s_volume", ""), "0.750");
     T_STREQ(test_forwarded_command, "");
+    CL_WindowClear();
+}
+
+/* Authored values: a popup row stores its value, not its index, and shows the row holding the cvar's value; a slider
+ * maps its travel through "position:value" stops, both ways (the in-game FPS Limit and Gamma controls). */
+TEST(net, window_cvar_controls_store_authored_values) {
+    test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
+    test_ui_cvar("test_fps", "60");
+    test_send_popup_window(64, UI_WINDOW_CVAR_POPUP_PREFIX "test_fps 30 60 0");
+    test_click(128, 582); /* closed: lays the window out only */
+    T_STREQ(SCR_Frame(2)->text, "Classic");
+    test_click(128, 256);
+    test_click(128, 582);
+    T_STREQ(Cvar_String("test_fps", ""), "0");
+    T_STREQ(SCR_Frame(2)->text, "Real-time");
+    CL_WindowClear();
+
+    test_ui_cvar("test_gamma", "1");
+    test_send_slider_window(65, UI_WINDOW_CVAR_SLIDER_PREFIX "test_gamma 0:0.5 0.25:1 1:2.2");
+    CL_WindowMouseOver(128, 256);
+    T_FEQ(SCR_Frame(1)->value, 0.25f, 0.0001f);
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_DOWN, 256, 256, 1));
+    T_STREQ(Cvar_String("test_gamma", ""), "1.800");
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_MOVE, 64, 256, 0));
+    T_STREQ(Cvar_String("test_gamma", ""), "0.500");
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_UP, 64, 256, 1));
+    test_client_stubs_set_cvar("test_gamma", "2.2");
+    CL_WindowMouseOver(128, 256);
+    T_FEQ(SCR_Frame(1)->value, 1.0f, 0.0001f);
     CL_WindowClear();
 }
 
@@ -2894,6 +3077,42 @@ TEST(net, terrain_mask_same_bits_do_not_bump_generation) {
     memset(&cl.terrain_mask, 0, sizeof(cl.terrain_mask));
 }
 
+/* Send one row of a terrain-mask grid whose last cell is set; returns whether the client took it. */
+static bool parse_terrain_mask_last_cell_row(uint16_t width, uint16_t height) {
+    uint8_t buf[128], payload[16];
+    uint32_t n = 0, left = width - 1u;
+    sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+    terrainMaskChunk_t chunk = {
+        .width = width, .height = height, .first_row = 0, .row_count = 1,
+        .min_x = -30720.0f, .min_y = -1536.0f, .cell_size = 32.0f,
+    };
+    payload[n++] = 0; /* RLE: clear cells as 255 continuations, then one Blighted cell */
+    for (; left > 255; left -= 255) payload[n++] = 255;
+    payload[n++] = (uint8_t)left; payload[n++] = 1;
+    chunk.payload_bytes = (uint16_t)n;
+    SAFE_DELETE(cl.terrain_mask.cells, MemFree);
+    memset(&cl.terrain_mask, 0, sizeof(cl.terrain_mask));
+    MSG_WriteByte(&sb, svc_frame);
+    MSG_WriteLong(&sb, 1); MSG_WriteLong(&sb, 100); MSG_WriteLong(&sb, 0);
+    MSG_WriteShort(&sb, BZ_GAME_DATAGRAM_TERRAIN_MASK);
+    MSG_Write(&sb, &chunk, sizeof(chunk)); MSG_Write(&sb, payload, n);
+    CL_ParseServerMessage(&sb);
+    return cl.terrain_mask.cells && cl.terrain_mask.width == width && cl.terrain_mask.height == height &&
+        cl.terrain_mask.cells[width - 1u] && !cl.terrain_mask.cells[0];
+}
+
+/* Gaias Retaliation is 480x256 tiles, so its 32-unit Blight grid is 1920x1024 cells. The client capped grids at
+ * 1024x1024, rejected every chunk of it as invalid RLE and dropped the rest of each frame's message with it. A 480x480
+ * map (1920x1920) is the largest grid the client must take; a header past TERRAIN_MASK_MAX_CELLS is still refused. */
+TEST(net, terrain_mask_takes_grids_of_480_tile_maps) {
+    T_ASSERT(parse_terrain_mask_last_cell_row(1920, 1024));
+    T_ASSERT(parse_terrain_mask_last_cell_row(1920, 1920));
+    T_ASSERT(!parse_terrain_mask_last_cell_row(2049, 2048));
+    T_ASSERT(!cl.terrain_mask.cells);
+    SAFE_DELETE(cl.terrain_mask.cells, MemFree);
+    memset(&cl.terrain_mask, 0, sizeof(cl.terrain_mask));
+}
+
 TEST(net, terrain_mask_corner_and_tile_mask) {
     uint8_t cells[16] = { 0 };
     uint8_t corners[9] = { 0 };
@@ -3102,6 +3321,18 @@ TEST(net, image_configstring_skips_identical_reload) {
     MSG_WriteString(&sb, "ReplaceableTextures\\Shadows\\ShadowFlyer.blp");
     CL_ParseServerMessage(&sb);
     T_EQ(test_tex_loads, 2); T_EQ(test_tex_releases, 1); T_NE(cl.pics[4], first);
+}
+
+TEST(net, tick_msec_parser_handles_defaults_bounds_and_valid_values) {
+    T_EQ(Com_ParseTickMsec(NULL), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec(""), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("0"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("19"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("1001"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("fast"), (uint32_t)FRAMETIME);
+    T_EQ(Com_ParseTickMsec("100"), 100u);
+    T_EQ(Com_ParseTickMsec("125"), 125u);
+    T_EQ(Com_ParseTickMsec("167"), 167u);
 }
 
 TEST(client_layout, sprite_numeric_stat_drives_normalized_animation_phase) {
@@ -4517,7 +4748,9 @@ TEST(client_screen, selection_rect_stops_at_bottom_console_status_panel) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    /* V_RenderView's world: the camera image above the console, drawn across the whole window. */
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_INFOPANEL, FT_SIMPLESTATUSBAR,
                                     0.25f, 0.44f, 0.30f, 0.08f);
 
@@ -4537,7 +4770,8 @@ TEST(client_screen, selection_rect_touching_status_panel_edge_does_not_clamp) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_INFOPANEL, FT_SIMPLESTATUSBAR,
                                     0.0f, 0.44f, 0.25f, 0.08f);
 
@@ -4555,7 +4789,8 @@ TEST(client_screen, selection_rect_stops_at_bottom_console_command_button) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_COMMANDBAR, FT_COMMANDBUTTON,
                                     0.60f, 0.41f, 0.10f, 0.08f);
 
@@ -5331,7 +5566,6 @@ TEST(net, loading_minimap_dispatches_static_map_after_delta_decode) {
     re.DrawMinimap = old_draw;
 }
 
-extern drawCursor_t test_cursor_presented;
 extern bool test_mouse_captured;
 TEST(client_screen, authored_cursor_assets_modal_restore_and_delta_clear) {
     uint8_t bytes[256];
@@ -5385,11 +5619,13 @@ TEST(net, all_player_stats_roundtrip_update_and_clear) {
     uint8_t bytes[512];
     player_t from = {0}, to = { .number = 2 }, out = {0};
     uint32_t bits;
-    FOR_LOOP(i, MAX_STATS) to.stats[i] = (uint16_t)(65535 - i * 113);
+    uint32_t top = 9999999; /* gold's cap: stats are 32-bit since protocol 33 */
+    FOR_LOOP(i, MAX_STATS) to.stats[i] = top - i * 113;
     sizeBuf_t msg = make_msg_buf(bytes, sizeof(bytes));
     MSG_WriteDeltaPlayerState(&msg, &from, &to); msg.readcount = 0;
     int number = MSG_ReadPlayerBits(&msg, &bits); MSG_ReadDeltaPlayerState(&msg, &out, number, bits);
     FOR_LOOP(i, MAX_STATS) T_EQ(out.stats[i], to.stats[i]);
+    T_EQ(out.stats[0], 9999999); T_EQ(out.stats[31], 9999999 - 31 * 113);
     T_EQ(msg.readcount, msg.cursize);
     from = to; to.stats[0] = 4; to.stats[31] = 0;
     msg = make_msg_buf(bytes, sizeof(bytes));

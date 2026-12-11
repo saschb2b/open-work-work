@@ -21,17 +21,13 @@ games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
 games/warcraft-3/game/g_events.c: G_ExecuteEvent() over 120 lines
-games/warcraft-3/game/g_fow.c: G_FowUpdate() over 120 lines
 games/warcraft-3/game/g_main.c: G_CustomizeEntity() over 120 lines
 games/warcraft-3/game/g_monster.c: SP_SpawnUnit() over 120 lines
-games/warcraft-3/game/g_save.c: G_SaveJassHandle() over 120 lines
 games/warcraft-3/game/g_save.c: ReadGame() over 120 lines
 games/warcraft-3/game/g_save.c: TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) over 120 lines
 games/warcraft-3/game/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_leaderboard.c: UI_WriteLeaderboard() over 120 lines
-games/warcraft-3/game/hud/hud_menu.c: UI_LoadHudMenu() over 120 lines
-games/warcraft-3/game/hud/hud_multiboard.c: UI_WriteMultiboard() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
 games/warcraft-3/game/m_unit.c: G_GrantKillXP() over 120 lines
@@ -48,7 +44,6 @@ games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, acolyte_builds_zigg
 games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, caster_training_gates_sorceress_and_priest_spell_tiers) over 120 lines
 games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_edict_and_player_state) over 120 lines
 games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_jass_globals) over 120 lines
-games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) over 120 lines
 games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, point_target_item_walks_into_range_then_places_at_clicked_point) over 120 lines
 games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, soul_gem_target_capture_keeps_live_hero_until_carrier_death) over 120 lines
 games/warcraft-3/game/tests/t_neutral_creep_contract_extended_impl.inc: contract_extended() over 120 lines
@@ -64,7 +59,6 @@ games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, main_menu_quit_dialog_com
 games/warcraft-3/tests/test_menu_fdf.c: test_single_player_campaign_profile() over 120 lines
 games/warcraft-3/tests/test_mpq_compat.c: main() over 120 lines
 renderer/r_dds.c: R_LoadTextureDDS() over 120 lines
-renderer/r_fogofwar.c: R_RenderFogOfWar() over 120 lines
 renderer/r_main.c: R_InitRenderer() over 120 lines
 server/sv_routing.c: find_approach_point_to_footprint_for_radius() over 120 lines
 tests/test_renderer_game.c: TEST(renderer_model, production_spn_dispatch_retains_spawn_after_parent_update) over 120 lines

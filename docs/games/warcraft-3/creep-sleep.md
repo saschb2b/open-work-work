@@ -87,6 +87,10 @@ While naturally sleeping:
   auto-attack a camp merely because it is in acquisition range;
 - a direct attack order remains valid;
 - positive damage wakes it before normal combat/counterattack handling;
+- a building started within `[Misc] BuildingPlacementNotifyRadius` (600) wakes it and it attacks the building;
+  a unit hired at a neutral building within `UnitSaleAggroRange` (600) and an ally's call for help within
+  `CreepCallForHelp` (600) wake it the same way
+  ([camp notices](neutral-creep-guard.md#camp-assistance-and-target-eligibility));
 - dawn wakes it;
 - `UnitWakeUp` wakes it;
 - `UnitAddSleep(unit, false)` disables future natural sleep and wakes it now.
@@ -109,7 +113,8 @@ The following natives now consume the natural-sleep state:
 
 `UnitIsSleeping` and `UnitWakeUp` intentionally do not inspect or remove the
 Dreadlord Sleep buff (`BUsL`).  Spell sleep still wakes from damage through its
-existing timed-status cleanup.
+existing timed-status cleanup, and the camp notices (call for help, sale, construction) leave a creep under it
+asleep and without an order.
 
 `UnitAddSleepPerm` remains conservative.  Warcraft's editor metadata ties this
 native to `Sleep Always` (`Asla`), whose `Sleep Once` and `Allow On Any Player
@@ -147,10 +152,12 @@ clears sleep and destroys its restored overhead effect.
 
 The patch does **not** guess the following retail details:
 
-- camp-level wake propagation when one member is provoked;
-- the exact guard/camp association and radius used for propagation;
-- wake behavior caused by nearby building construction;
-- wake behavior caused by using a guarded neutral building;
+- the exact guard/camp association and radius used for propagation. A hit on one creep wakes the sleeping creeps
+  of its camp through the camp's call for help (`G_CreepGuardCallForHelp` → `creep_guard_provoke` in `g_ai.c`,
+  within `CreepCallForHelp`), and a sale or a building started beside a camp wakes it the same way
+  ([neutral creep guard](neutral-creep-guard.md)); the radius and the camp grouping are the engine's;
+- wake behavior caused by using a guarded neutral building other than a sale (`NeutralUseNotifyRadius`, 900,
+  has no consumer named in the data);
 - `ACsp`-owned audio details such as the exact snore/loop sound lifecycle;
 - `Sleep Always` (`Asla`) state transitions and `UnitAddSleepPerm`.
 

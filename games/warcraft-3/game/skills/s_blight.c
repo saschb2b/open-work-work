@@ -47,9 +47,10 @@ static void blight_growth_reset(edict_t *ent, uint32_t code, uint32_t now) {
     growth->next_update = now + (uint32_t)(MAX(0.0f, interval) * 1000.0f);
 }
 
-/* Warsmash CAbilityBlight semantics: DataA selects create/remove, DataB is the
- * amount grown each Duration interval, and Area is the maximum radius.  This is
- * a passive unit update; there is no command-card cursor or active cast.
+/* Retail 1.29.2 Abli (AbilityMetaData Bli1/Bli2): DataA is the radius grown
+ * each Duration interval (64 in stock rows), DataB selects create (1) vs
+ * dispel (0), and Area is the maximum radius.  This is a passive unit update;
+ * there is no command-card cursor or active cast.
  * A_UNIT_INIT/A_ENABLE cache the concrete alias so units without Blight Growth
  * do not parse their ability lists every simulation frame. */
 BZ_ABILITY_PROC(CAbilityBlightGrowth) {
@@ -92,7 +93,8 @@ BZ_ABILITY_PROC(CAbilityBlightGrowth) {
         return false;
     }
     interval = S_SpellDuration(code, level, false);
-    expansion = S_SpellData(code, level, 2);
+    /* Retail Bli1 (DataA) is Expansion Amount; previously read DataB which was 0 on Abds/Abdl and 1 on Abgs/Abgl. */
+    expansion = S_SpellData(code, level, 1);
     max_radius = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
     now = G_Time();
 
@@ -102,7 +104,8 @@ BZ_ABILITY_PROC(CAbilityBlightGrowth) {
     if (now < growth->next_update) return false;
 
     if (growth->radius < max_radius) {
-        bool const creates = S_SpellData(code, level, 1) != 0.0f;
+        /* Retail Bli2 (DataB) is Creates Blight (1 for Abgs/Abgl, 0 for Abds/Abdl). */
+        bool const creates = S_SpellData(code, level, 2) != 0.0f;
         growth->radius = MIN(max_radius, growth->radius + expansion);
         G_SetBlightRadius(&ent->s.origin2, growth->radius, creates);
         BLIGHT_LOG("growth tick radius=%.3f max=%.3f\n", growth->radius, max_radius);

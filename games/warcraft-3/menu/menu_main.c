@@ -46,6 +46,10 @@ static void UI_MenuMapSiteSelect_f(void);
 static void UI_MenuMapImported_f(void);
 static void UI_MenuMapSiteSort_f(void);
 static void UI_MenuMapSitePlayers_f(void);
+static void UI_MenuOnlineSelect_f(void);
+static void UI_MenuOnlineSort_f(void);
+static void UI_MenuOnlineSlots_f(void);
+static void UI_MenuOnlineMaps_f(void);
 
 #if BZ_COMPAT_WORKAROUNDS
 static void UI_RegisterClassicInstallerMaps(void) {
@@ -106,8 +110,10 @@ static void UI_MenuDisconnected_f(void);
 static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsGameplay_f(void);
 static void UI_MenuOptionsSound_f(void);
+static void UI_MenuOptionsGraphics_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
+static void UI_MenuSoundDevice_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
 static void UI_MenuGameSetupStart_f(void);
 static void UI_MenuCampaignHuman_f(void);
@@ -119,15 +125,19 @@ static void UI_MenuCampaignTutorial_f(void);
 static void UI_MenuVideoMode_f(void);
 static void UI_MenuCampaignSelect_f(void);
 static void UI_MenuSaveSelect_f(void);
+static void UI_MenuProfileSelect_f(void);
 static void UI_MenuMissionSelect_f(void);
 static void UI_MenuDifficulty_f(void);
 static void UI_MenuLANSelect_f(void);
+static void UI_MenuLANPick_f(void);
 static void UI_MenuSlotTeam_f(void);
 static void UI_MenuSlotColor_f(void);
 static void UI_MenuSlotType_f(void);
 static void UI_MenuSlotRace_f(void);
+static void UI_MenuSlotHandicap_f(void);
 static void UI_MenuSetupMap_f(void);
 static void UI_MenuSetupChat_f(void);
+static void UI_MenuSetupAdvanced_f(void);
 
 /* All menu entry points are ordinary console commands; clicks only enqueue text. */
 static const menucommand_t menu_commands[] = {
@@ -151,6 +161,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_realm_select", UI_MenuRealmSelect_f },
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
+    { "menu_options_graphics", UI_MenuOptionsGraphics_f },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
     { "menu_single_player_saved_games", SinglePlayerMenu_ShowSavedGames },
@@ -158,6 +169,12 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_save_load", SinglePlayerMenu_LoadSelectedSave },
     { "menu_single_player_save_delete_confirm", SinglePlayerMenu_ConfirmDeleteSave },
     { "menu_single_player_save_delete", SinglePlayerMenu_DeleteSelectedSave },
+    { "menu_single_player_profile", SinglePlayerMenu_ToggleProfiles },
+    { "menu_single_player_profile_select", UI_MenuProfileSelect_f },
+    { "menu_single_player_profile_create", SinglePlayerMenu_CreateProfile },
+    { "menu_single_player_profile_choose", SinglePlayerMenu_ChooseProfile },
+    { "menu_single_player_profile_delete_confirm", SinglePlayerMenu_ConfirmDeleteProfile },
+    { "menu_single_player_profile_delete", SinglePlayerMenu_DeleteProfile },
     { "menu_single_player_skirmish", M_ShowSinglePlayerSkirmishMenu },
     { "menu_lan_refresh", LAN_RefreshMaps },
     { "menu_maps_refresh", LAN_RefreshLocalMaps },
@@ -178,16 +195,20 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_campaign_tutorial", UI_MenuCampaignTutorial_f },
     { "menu_video_mode", UI_MenuVideoMode_f },
     { "menu_render_scale", UI_MenuRenderScale_f },
+    { "menu_sound_device", UI_MenuSoundDevice_f },
     { "menu_single_player_campaign_select", UI_MenuCampaignSelect_f },
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
     { "menu_single_player_difficulty", UI_MenuDifficulty_f },
     { "menu_lan_select", UI_MenuLANSelect_f },
+    { "menu_lan_pick", UI_MenuLANPick_f },
     { "menu_game_setup_slot_team_next", UI_MenuSlotTeam_f },
     { "menu_game_setup_slot_color_next", UI_MenuSlotColor_f },
     { "menu_game_setup_slot_type", UI_MenuSlotType_f },
     { "menu_game_setup_slot_race", UI_MenuSlotRace_f },
+    { "menu_game_setup_slot_handicap", UI_MenuSlotHandicap_f },
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
+    { "menu_game_setup_advanced", UI_MenuSetupAdvanced_f },
     { "menu_map_browser", M_ShowMapBrowser },
     { "menu_mapsite_search", MapBrowser_Search },
     { "menu_mapsite_more", MapBrowser_More },
@@ -196,6 +217,12 @@ static const menucommand_t menu_commands[] = {
     { "menu_mapsite_players", UI_MenuMapSitePlayers_f },
     { "menu_mapsite_get", MapBrowser_Get },
     { "menu_mapsite_back", MapBrowser_Back },
+    { "menu_online_select", UI_MenuOnlineSelect_f },
+    { "menu_online_sort", UI_MenuOnlineSort_f },
+    { "menu_online_slots", UI_MenuOnlineSlots_f },
+    { "menu_online_maps", UI_MenuOnlineMaps_f },
+    { "menu_online_refresh", OnlineBrowser_RefreshNow },
+    { "menu_online_join", OnlineBrowser_Join },
 };
 
 /* Some classic/pre-widescreen skin tables expose only one of the paired
@@ -258,10 +285,20 @@ static void UI_FinishActionTransition(void) {
     action();
 }
 
+/* The lobby screen is shown, or is still being entered. */
+static bool UI_InLobby(void) {
+    return ui_current_screen == &gameSetupScreen || ui_state.transition_screen == &gameSetupScreen;
+}
+
 /* Every menu route uses the same handoff, including commands issued at startup.
  * A loaded destination may prepare resources, but cannot replace outgoing content. */
 static bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
     if (ui_state.transition_action || !UI_LoadScreen(screen)) return false;
+    /* A LAN lobby's session ends with its screen, whatever the route away: Cancel, Escape, a menu command typed into
+     * the console. The host's "disconnect" ends its server, so the game leaves every LAN list and its guests are
+     * dropped; a guest's frees its slot. Start leaves through UI_ClearScreen and keeps the session for the game. The
+     * host's Cancel and Escape used to only switch screens: the server ran on, listed, with nobody hosting it. */
+    if (screen != &gameSetupScreen && UI_InLobby() && GameSetup_IsLanLobby()) mi.Cmd_ExecuteText("disconnect\n");
     /* Prepare inactive data before returning to lobby/map command callers. Only
      * installation grants draw ownership, so preparation cannot flash controls. */
     if (screen && screen != ui_current_screen && screen != ui_state.transition_screen && screen->init) screen->init();
@@ -297,7 +334,7 @@ BZ_HOST_HIDDEN void M_ShowMainMenu(void) {
 }
 
 void M_ShowSinglePlayerMenu(void) {
-    UI_RequestScreen(&singlePlayerMenuScreen, singlePlayerMenuScreen.glue, SinglePlayerMenu_ShowMain);
+    UI_RequestScreen(&singlePlayerMenuScreen, SinglePlayerMenu_Glue(), SinglePlayerMenu_ShowMain);
 }
 
 void M_ShowOptionsMenu(void) { UI_MenuOptionsGameplay_f(); }
@@ -318,8 +355,10 @@ static void M_ShowOnlineBrowserMenu(void) {
     if (mi.Online_Leave) mi.Online_Leave();
     if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "1");
     if (mi.Online_Begin) mi.Online_Begin();
-    UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
+    UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL);
 }
+
+static bool UI_InternetMode(void) { return mi.Cvar_String && !strcmp(mi.Cvar_String("online_mode", "0"), "1"); }
 
 /* The map browser (screens/map_browser.c), from the custom game's or the LAN create screen's map list. */
 static void M_ShowMapBrowser(void) {
@@ -345,7 +384,7 @@ static void UI_MenuMain_f(void) { M_ShowMainMenu(); }
 static void UI_MenuGame_f(void) { M_ShowSinglePlayerMenu(); }
 
 static void UI_MenuVideo_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 1 }, OptionsMenu_ShowVideo);
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 1, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowVideo);
 }
 
 static void UI_MenuKeys_f(void) { UI_MenuOptionsGameplay_f(); }
@@ -372,20 +411,30 @@ static void UI_MenuStartServer_f(void) {
     M_ShowLanCreateMenu();
 }
 
-/* A LAN guest leaving the host's lobby (Cancel or Escape) returns to the game list, as in the original, and ends the
- * session so the host frees its slot. It used to only switch screens and stayed connected. A refused screen request
- * keeps the guest in the lobby, so it stays connected too. */
+/* A LAN guest leaving the host's lobby (Cancel or Escape) returns to the game list, as in the original. Leaving the
+ * lobby screen ends the session (UI_RequestScreen), so the host frees the guest's slot; a refused screen request keeps
+ * the guest in the lobby and connected. */
 static void UI_MenuLobbyLeave_f(void) {
-    if (UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser))
-        mi.Cmd_ExecuteText("disconnect\n");
+    if (UI_InternetMode()) /* an Internet guest goes back to the Internet list */
+        UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL);
+    else UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
 }
 
 static void UI_MenuQuit_f(void) {
     UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowQuitConfirm);
 }
 
+/* The client ended the session from outside: the server's disconnect, a timeout, a refused rejoin. A LAN guest whose
+ * lobby closed (its host left it, or can no longer be reached) is back on the game list with a box that says so, as
+ * the original drops the host's guests to the list; it used to land on the main menu. Anyone else gets the main
+ * menu's box. */
 static void UI_MenuDisconnected_f(void) {
-    UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowDisconnected);
+    if (UI_InLobby() && GameSetup_IsLanGuest() && UI_InternetMode())
+        UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL); /* its status says the game closed */
+    else if (UI_InLobby() && GameSetup_IsLanGuest())
+        UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowLobbyClosed);
+    else
+        UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowDisconnected);
 }
 
 static void UI_MenuRealmSelect_f(void) {
@@ -397,7 +446,13 @@ static void UI_MenuOptionsGameplay_f(void) {
 }
 
 static void UI_MenuOptionsSound_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 2 }, OptionsMenu_ShowSound);
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 2, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowSound);
+}
+
+/* Graphics is the options screen's page of image settings (screens/options_graphics.c); page 3 gives it its own glue
+ * transition. */
+static void UI_MenuOptionsGraphics_f(void) {
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 3, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowGraphics);
 }
 
 static void UI_MenuOptionsApply_f(void) {
@@ -552,6 +607,7 @@ void M_Refresh(uint32_t time) {
     screen = UI_GetCurrentScreen();
     if (screen && screen->draw)
         screen->draw();
+    UI_DrawPillarbox();
 }
 
 /* SDL text events bypass KeyEvent; apply the same ownership/transition gate before editing. */
@@ -726,11 +782,14 @@ static void UI_MenuPair(void (*func)(uint32_t, uint32_t)) {
     if (UI_MenuNumbers(nums, 2)) func(nums[0], nums[1]);
 }
 
+/* Options, Video, Display: a window of one of the fixed sizes, or borderless (fullscreen at the desktop's own size,
+ * SDL's frameless FULLSCREEN_DESKTOP), the index after them. Exclusive fullscreen at a fixed size is left to the
+ * console (vid_fullscreen 1 with vid_native 0): borderless shows the same on today's screens without a mode switch. */
 static void UI_MenuVideoMode(uint32_t value) {
     char command[96];
     if (value == video_mode_count()) mi.Cmd_ExecuteText("seta vid_native 1\nseta vid_fullscreen 1\n");
     else if (value < video_mode_count()) {
-        snprintf(command, sizeof(command), "seta vid_native 0\nseta vid_mode %u\n", (unsigned)value);
+        snprintf(command, sizeof(command), "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode %u\n", (unsigned)value);
         mi.Cmd_ExecuteText(command);
     } else fprintf(stderr, "UI: invalid video mode %u\n", (unsigned)value);
 }
@@ -744,18 +803,26 @@ static void UI_MenuRenderScale(uint32_t value) {
     mi.Cmd_ExecuteText(command);
 }
 static void UI_MenuRenderScale_f(void) { UI_MenuIndex(UI_MenuRenderScale); }
+static void UI_MenuSoundDevice_f(void) { UI_MenuIndex(OptionsMenu_SoundDevice); }
 static void UI_MenuCampaignSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchCampaignIndex); }
 static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSavedGame); }
+static void UI_MenuProfileSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectProfile); }
 static void UI_MenuMissionSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchMissionIndex); }
 static void UI_MenuDifficulty_f(void) { UI_MenuIndex(SinglePlayerMenu_SetDifficulty); }
 static void UI_MenuLANSelect_f(void) { UI_MenuIndex(LAN_SelectMapIndex); }
 static void UI_MenuMapSiteSelect_f(void) { UI_MenuIndex(MapBrowser_Select); }
 static void UI_MenuMapSiteSort_f(void) { UI_MenuIndex(MapBrowser_SetSort); }
 static void UI_MenuMapSitePlayers_f(void) { UI_MenuIndex(MapBrowser_SetPlayers); }
+static void UI_MenuOnlineSelect_f(void) { UI_MenuIndex(OnlineBrowser_Select); }
+static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
+static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
+static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
+static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
+static void UI_MenuSetupAdvanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
 static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
 static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }
 static void UI_MenuCampaignUndead_f(void) { SinglePlayerMenu_LaunchCampaign("undead"); }
@@ -780,6 +847,16 @@ static void UI_MenuSetupMap_f(void) {
         return;
     }
     if (UI_RequestGameSetup()) GameSetup_LoadMap(mi.Cmd_Argv(1));
+}
+
+/* The next map list load (opening the screen, menu_lan_refresh) opens this map's folder and selects it, as the map
+ * browser does for a download; scripts name a map by path instead of a row that depends on the other folders. */
+static void UI_MenuLANPick_f(void) {
+    if (mi.Cmd_Argc() != 2 || !*mi.Cmd_Argv(1)) {
+        fprintf(stderr, "UI: %s expects a map path\n", mi.Cmd_Argv(0));
+        return;
+    }
+    LAN_PickMap(mi.Cmd_Argv(1));
 }
 
 /* Chat retains the optional legacy numeric ownership prefix and the complete message. */

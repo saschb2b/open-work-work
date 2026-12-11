@@ -3,11 +3,15 @@
 ## Contract
 
 Warcraft III has directional passive alliances, basic shared control, and advanced
-shared control. The viewer is the first index of `level.alliances[viewer][owner]`.
+shared control. Passive is the viewer's own setting, `level.alliances[viewer][owner]`;
+shared control is the owner's grant to the viewer, `level.alliances[owner][viewer]`
+(`SetPlayerAlliance(owner, viewer, ...)`, as 1.29.2 reads it; see
+[Unit Selection And Control](selection-and-control.md)).
 `G_UnitCanControl` allows ordinary orders when the viewer treats the unit owner
-as a passive ally and either control flag is set. `G_UnitCanSpendResources`
-requires advanced control for an allied unit, while the owning player can always
-use their own active unit. Neither helper transfers resource ownership.
+as a passive ally and the owner grants either control flag. `G_UnitCanSpendResources`
+and `G_CanViewTeamResources` require the owner's advanced grant for an allied unit,
+while the owning player can always use their own active unit. Neither helper
+transfers resource ownership.
 
 A controller of another player's Barracks must spend the *owner's* gold and lumber,
 not the controller's. Resource costs are charged by the producer/research/revival
@@ -24,7 +28,7 @@ must not convert a hostile player into a friendly controllable army.
 | Worker construction placement menu and click | `s_build.c` advanced gate |
 | Production queue cancellation and cancel command | `G_UnitCanSpendResources` |
 | Production command-card display | `Get_Commands_f` disables spending buttons, including the Build submenu entry, without advanced sharing; `UI_WriteBuildQueue` offers queue cancel hit targets only to viewers who may cancel |
-| Alliance changes | `G_SetPlayerAlliance` invalidates shortcuts and source player's command card |
+| Alliance changes | `G_SetPlayerAlliance` invalidates shortcuts and the affected viewer's command card and Team Resources panel: the source's for a passive change, the other player's for a control grant |
 
 The permission checks apply to *player-initiated* orders; internal AI, map script
 and simulation calls such as `SP_TrainUnit` deliberately do not require a local
@@ -32,13 +36,12 @@ UI controller. This is essential for bots and campaign triggers.
 
 ## Unimplemented And Unverified
 
-- A provisional Team Resources `svc_layout` renderer now exists on `LAYER_GAME_3`
-  (`WC3_LAYER_MULTIBOARD`); `LAYER_GAME_2` is the command-error overlay.
-  It shows eligible allies' names, gold, lumber and used/cap food values.
+- Team Resources draws on `LAYER_GAME_3` (`WC3_LAYER_MULTIBOARD`) with the stock `MultiBoard.fdf` chrome and
+  minimize button, like a map's multiboard ([multiboard HUD](multiboard-and-texttag.md#hud)); `LAYER_GAME_2` is the
+  command-error overlay. It shows eligible allies' names, gold, lumber and used/cap food values.
   Custom multiboards take precedence, and multiboard suppression hides the panel.
-- The retail board's exact stock FDF geometry, minimize buttons, custom-board fallback priority,
-  and food display formatting remain unverified against retail assets.
-  Current geometry is provisional, not pixel-perfect.
+- The retail board's column widths, custom-board fallback priority, ROC title and food display formatting remain
+  unverified against retail captures.
 - The F11 Allies dialog has a single stock Units checkbox. It displays either
   basic or advanced shared-control permission as checked; turning it off stages
   revocation of both permissions, and accepting the dialog applies both bits.
@@ -90,4 +93,4 @@ and lumber income and resource-item-pickup floating text, even if that owner
 is disconnected. Shared vision/basic control alone does not qualify. Bounty
 floating text remains visible only to the receiving player; JASS-authored
 TextTags use their own visibility rules. See [Resource Gain Text](resource-gain-text.md).
-The square control beside the Team Resources title toggles only that client's resource rows. The title and control remain visible while collapsed, and the local collapse state is saved with the game.
+The board's minimize button (`multiboard_minimize`) folds only that client's resource rows and shows the down arrow while folded. The title and button remain visible while collapsed, and the local collapse state is saved with the game.

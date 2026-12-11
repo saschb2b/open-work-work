@@ -60,7 +60,7 @@ static void G_AdjustFoodStat(gameClient_t *client, uint32_t state, int32_t delta
 
     if (!client || !delta) return;
     value = (int32_t)client->ps.stats[state] + delta;
-    client->ps.stats[state] = (uint16_t)MAX(0, MIN(value, USHRT_MAX));
+    client->ps.stats[state] = (uint32_t)MAX(0, value);
     if (state == PLAYERSTATE_RESOURCE_FOOD_USED || state == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
     }
@@ -110,7 +110,7 @@ void G_SetUnitFoodUsed(edict_t *unit, int32_t amount) {
     if (!unit) return;
     if (!ledger && amount <= 0) return;
     ledger = G_AddFood(unit);
-    value = MAX(0, amount);
+    value = ledger->nofood ? 0 : MAX(0, amount);
     delta = value - ledger->used;
     ledger->used = value;
     client = G_FoodClient(unit->s.player);
@@ -132,6 +132,16 @@ void G_SetUnitFoodMade(edict_t *unit, int32_t amount) {
     G_AdjustFoodStat(client, PLAYERSTATE_RESOURCE_FOOD_CAP, delta);
 }
 
+/* SetUnitUseFood ("Enable/Disable Supply Usage"): off holds the unit's food used at zero through revival, owner
+ * changes and upgrades; on charges the authored fused again, or at the unit's next activation if it is dead. */
+void G_SetUnitUseFood(edict_t *unit, bool use) {
+    if (!unit || !unit->data.UnitBalance) return;
+    G_AddFood(unit)->nofood = !use;
+    if (!use) G_SetUnitFoodUsed(unit, 0);
+    else if (!(unit->svflags & SVF_DEADMONSTER) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING))
+        G_SetUnitFoodUsed(unit, unit->data.UnitBalance->foodUsed);
+}
+
 void G_ActivateUnitFood(edict_t *unit) {
     if (!unit || !unit->data.UnitBalance || (unit->svflags & SVF_DEADMONSTER)) return;
     G_SetUnitFoodUsed(unit, unit->data.UnitBalance->foodUsed);
@@ -144,14 +154,14 @@ void G_ClearUnitFood(edict_t *unit) {
     G_SetUnitFoodUsed(unit, 0);
 }
 
+/* Bounded like every queue walk: Footmen Frenzy left a research linked after itself and this loop held the server
+ * thread forever. */
 void G_ClearTrainingQueueFood(edict_t *producer) {
-    edict_t *queued;
-
+    uint32_t steps = 0;
     if (!producer) return;
-    queued = producer->build;
-    while (queued && G_UnitHasFlag(queued, UNIT_FLAG_TRAINING)) {
+    for (edict_t *queued = producer->build; queued && G_UnitHasFlag(queued, UNIT_FLAG_TRAINING); queued = queued->build) {
+        if (G_ProductionQueueOverrun(producer, ++steps)) return;
         G_SetUnitFoodUsed(queued, 0);
-        queued = queued->build;
     }
 }
 
@@ -247,7 +257,7 @@ int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resou
     if (!player || resource_state >= MAX_STATS || gross_amount <= 0) return 0;
     G_PlayerScoreResourceIncome(player, resource_state, gross_amount, credited);
     if (credited <= 0) return 0;
-    player->stats[resource_state] += credited;
+    G_AddResource(player, resource_state, credited); /* it wrapped past 65535 before; retail clamps (0x4b59b0) */
     if (resource_state == PLAYERSTATE_RESOURCE_GOLD ||
         resource_state == PLAYERSTATE_RESOURCE_LUMBER)
         G_MarkMultiboardPlayerDirty(player->number);

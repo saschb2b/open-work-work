@@ -62,6 +62,7 @@ netField_t entityStateFields[] = {
     { NETF(entityState_t, stats), NFT_LONG },
     { NETF(entityState_t, event), NFT_BYTE },
     { NETF(entityState_t, sound), NFT_SHORT },
+    { NETF(entityState_t, sound_damp), NFT_BYTE },
     { NULL }
 };
 
@@ -497,7 +498,7 @@ void MSG_WriteDeltaPlayerState(sizeBuf_t *msg,
     uint32_t statbits = 0;
     FOR_LOOP(i, MAX_STATS) if (from->stats[i] != to->stats[i]) statbits |= 1u << i;
     MSG_WriteLong(msg, statbits);
-    FOR_LOOP(i, MAX_STATS) if (statbits & (1u << i)) MSG_WriteShort(msg, to->stats[i]);
+    FOR_LOOP(i, MAX_STATS) if (statbits & (1u << i)) MSG_WriteLong(msg, (int)to->stats[i]);
 }
 
 void MSG_ReadDeltaPlayerState(sizeBuf_t *msg,
@@ -508,7 +509,7 @@ void MSG_ReadDeltaPlayerState(sizeBuf_t *msg,
     edict->number = number;
     MSG_ReadFields(msg, edict, playerStateFields, bits, false);
     uint32_t const statbits = (uint32_t)MSG_ReadLong(msg);
-    FOR_LOOP(i, MAX_STATS) if (statbits & (1u << i)) edict->stats[i] = (uint16_t)MSG_ReadShort(msg);
+    FOR_LOOP(i, MAX_STATS) if (statbits & (1u << i)) edict->stats[i] = (uint32_t)MSG_ReadLong(msg);
 }
 
 void SZ_Printf(sizeBuf_t *msg, cstring_t fmt, ...) {

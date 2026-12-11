@@ -159,12 +159,20 @@ claiming that a branch was executed. Running it with the installed retail MPQs
 and extending the resulting map-specific tests is required before making
 broad claims about RoC/TFT difficulty parity.
 
-### Known follow-up: player handicap effect
+### Player handicap
 
-The current `SetPlayerHandicap` native stores a player percentage in
-`game.clients[..].jass.handicap`, and `GetPlayerHandicap` reads it back. The
-runtime use of this value in health/max-health calculation is not established
-by the current source (unlike `handicap_xp`, which is used in kill XP). The
-static audit lists maps that call this native so they can be prioritized. Do
-not treat this as a completed gameplay feature or introduce an arbitrary
-health multiplier without an authored-unit lifecycle and save/load design.
+Handicap is the share of their type's hit points a player's units get (GlobalStrings `HANDICAP_TIP`: "Units for
+this player will have their maximum hit points adjusted by this percentage"). It is chosen per lobby slot from
+PlayerSlot.fdf's `PERCENT_100` ... `PERCENT_50` rows, or set by `SetPlayerHandicap`, whose value is a multiplier
+(Blizzard.j's `SetPlayerHandicapBJ` passes `percent * 0.01`, `GetPlayerHandicapBJ` multiplies by 100). It lives in
+`playerScript_t.handicap` (1.0 without a lobby, saved with the client record):
+
+- `SP_SpawnUnit` gives a new unit `UnitBalance.maxHealth * handicap`; `G_RecomputeHeroStats` scales a Hero's base and
+  Strength hit points the same way (`G_UnitHandicap`, `m_unit.c`).
+- `SetPlayerHandicap` (`G_SetPlayerHandicap`) rescales the player's living units at once and keeps their life
+  fraction.
+- TODO: item, upgrade and ability hit point bonuses are added whole; whether retail scales them as well has not been
+  measured.
+
+`wc3_api.player_handicap_scales_unit_hit_points` and `process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai`
+cover the native and the lobby path.

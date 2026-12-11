@@ -15,9 +15,32 @@ From PowerShell, `tools/build-windows.ps1` builds the native executable and
 writes a runnable folder to `dist\windows` by default. Override `-MsysRoot`
 and `-PackageDir` when MSYS2 or the package belongs in a different location.
 
+## Day to day: `tools/oww.py`
+
+Once MSYS2 is installed (the next section), nothing has to be run inside its shell. `tools/oww.py` finds MSYS2's
+MINGW64 (`C:\msys64`, or `MSYS2_ROOT`) and runs make through it, from PowerShell, Git Bash or an MSYS2 shell alike:
+
+```powershell
+python tools\oww.py doctor                       # toolchain, game data, what is built
+python tools\oww.py build check                  # every module through the compiler's front end: seconds
+python tools\oww.py build                        # the debug build
+python tools\oww.py test commands 'editor.*'     # one suite, only the matching tests
+python tools\oww.py build release                # CI's -O2 -Werror build, in build\release
+python tools\oww.py linux test-menu              # a Linux-only suite, in CI's image through Docker
+```
+
+`linux` needs Docker; it builds the image of `tools/ci/Dockerfile` (`open-work-work-ci`) on its first run. It
+copies the checkout's tracked and new files (without the pictures of `docs/`) into a Docker volume of its own and
+builds there, so the second run compiles only what changed and the Windows `build\` folder is never touched;
+`--reset` empties the volume. A file is copied only when its content changed and gets the container's time then,
+so an edit made while an earlier run was still compiling is rebuilt too. Run one `linux` command at a time in a
+checkout: two would build in the same tree.
+
 ## Fresh machine, as CI builds it
 
-CI and the release use MINGW64 with FFmpeg (movies and music). A fresh Windows 11 may have no `winget` (App
+CI and the release use MINGW64 with FFmpeg (movies and music), built from source by `dist-scripts/ffmpeg/build.sh`
+because MSYS2's `mingw-w64-x86_64-ffmpeg` is a GPL build ([FFmpeg](releasing.md#ffmpeg)); for a local build that
+ships nothing, that package works too. A fresh Windows 11 may have no `winget` (App
 Installer not yet installed); MSYS2's self-extracting base archive needs nothing else. From PowerShell:
 
 ```powershell
@@ -25,8 +48,9 @@ gh release download 2026-11-20 -R msys2/msys2-installer -p 'msys2-base-x86_64-*.
 .\msys2-base-x86_64-20261120.sfx.exe -y -oC:\                                              # makes C:\msys64
 $env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'
 C:\msys64\usr\bin\bash.exe -lc 'pacman -Syu --noconfirm'                                   # twice: core first
-C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-{gcc,SDL2,libepoxy,zlib,ffmpeg,pkgconf,python}'
-C:\msys64\usr\bin\bash.exe -lc 'make -j$(nproc) BUILD=release FFMPEG=1 WERROR=1 build'    # from the checkout
+C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-{gcc,SDL2,libepoxy,zlib,pkgconf,python}'
+C:\msys64\usr\bin\bash.exe -lc 'bash dist-scripts/ffmpeg/build.sh'                         # the release's LGPL FFmpeg
+C:\msys64\usr\bin\bash.exe -lc 'PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig make -j$(nproc) BUILD=release FFMPEG=1 WERROR=1 build'
 C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm zip unzip mingw-w64-x86_64-nsis'  # to package
 ```
 
@@ -63,9 +87,24 @@ and `make run` find `libshared.dll` and the other engine DLLs without copying
 them. A test binary started by hand needs the same:
 `PATH="$PWD/build/lib:$PATH" build/bin/test_commands.exe`.
 
+A release-tree binary needs its own folder first: `PATH="$PWD/build/release/lib:$PATH"
+build/release/bin/openwarcraft3-tests.exe ...`. `tools/oww.py`'s environment puts the debug `build/lib` on `PATH`,
+so `build/release/bin/openwarcraft3-tests.exe` started from it silently loads the debug `libgame-wc3-test.dll` and
+`libjass.dll`; `[BENCH]` numbers taken that way measure the debug libraries (and an old one, if only the release
+tree was rebuilt).
+
 Tests run in source order, as on Linux. MinGW calls a module's constructors in
 reverse, so `Test_Register` (`shared/test.c`) undoes that per module; see
 [Test Framework](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md#test-framework).
+
+Two C runtime differences have failed Windows-only before; code and tests must not rely on the POSIX behaviour:
+
+- `rename(temporary, target)` does not replace an existing `target`. Remove the target first (`client/cl_rejoin.c`,
+  `client/cl_control_groups.c`) or use `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING` (`g_save.c`). Saving control
+  groups to a slot a second time once kept the first save's groups
+  (`server_session.committed_control_groups_are_visible_to_the_next_command`).
+- `dup2` returns 0 on success, not the new descriptor; test it against `-1`
+  (`wc3_score.score_log_runtime_cvar_controls_output`).
 
 The rest of `make test` does not pass on Windows yet (checked on MINGW64,
 GCC 16):
@@ -77,7 +116,7 @@ GCC 16):
 | `test-server-net` | includes `arpa/inet.h` |
 | `test-music-mp3`, `test-mdx-geoset`, `test-renderer-font`, `test-renderer-frame` | link with `--gc-sections` and rely on ELF dropping unused functions; on PE their undefined references stay |
 | `test-renderer-model` | `r_war3map.c`'s GL 1.x calls (`glEnable`, `glBlendFunc`) have no declaration in the test build |
-| `test-menu` | `menu_fdf.map_list_double_click_matches_the_entry` crashes (exit 127), also run alone; `BUILD=release WERROR=1` also stops on a `-Wformat-truncation` in `test_menu_fdf.c` |
+| `test-menu` | `menu_fdf.map_list_double_click_matches_the_entry` crashes (exit 127), also run alone. Its tests share state, so running the rest by name prefix is no substitute: use the Linux CI image |
 | `test-wc3-engine` | crashes (exit 127), e.g. `wc3_api.event_registry_indexes_reuse_slots_and_rebuild_from_live_handlers` run alone; `BUILD=release WERROR=1` also stops on `-Wstringop-truncation` in `t_api.c` |
 | `test-client-camera`, `test-wc3-map-launch` | pass in a debug build, but need `libgame-wc3-test.dll`, which hits the `t_api.c` warning above under the CI flags |
 | `test-windows-bundle`, `test-eos-release`, `test-linux-media-release`, `test-wc3-iso-import`, `test-render-harness` | Python and shell helpers that fail on Windows; not investigated |
@@ -124,20 +163,23 @@ with `zip`, `unzip` and `mingw-w64-x86_64-nsis` installed, makes both Windows fi
 `release.yml` run it. It copies the exe, the engine DLLs (only `*.dll`: `build/lib` also holds build stamps), the
 `share` tree and the MinGW closure into `build/package/windows`, then:
 
-- zips it as `open-work-work-windows-x64.zip`, the file every Windows copy updates from
+- zips it as `open-work-work-<version>-windows-x64.zip`, the file every Windows copy updates from
   ([updates](updates.md)), and checks each entry against the updater's rule (`UPD_SafeEntry`: under `bin/`, `lib/`,
   `share/`, `licenses/`, or a top-level `.exe`/`.dll`). The 0.1.0 zip had `.wc3-sc2api-build-config` at its top
   level; a 0.1.0 copy refuses such a zip ("holds .wc3-sc2api-build-config, which no release has"), and accepts the
   new one;
-- builds `Open-Work-Work-Setup.exe`, the download, from `dist-scripts/windows/installer.nsi`.
+- builds `Open-Work-Work-<version>-Setup.exe`, the download, from `dist-scripts/windows/installer.nsi`. Its name
+  leaves out `windows-x64` on purpose, so a launcher that picks a release file by system and processor
+  ([RecompLauncher](recomplauncher.md)) takes the zip and never the installer.
 
 ### Installer
 
-`Open-Work-Work-Setup.exe` (NSIS 3, LZMA, about 45 MB):
+`Open-Work-Work-<version>-Setup.exe` (NSIS 3, LZMA, about 45 MB):
 
 - installs for the current user into `%LOCALAPPDATA%\Programs\Open Work Work`, with no administrator prompt, so the
   game's own updater can replace its files there;
-- starts installing when opened, then offers **Run Open Work Work** (checked) on its last page. Its pages follow the
+- shows the end-user license (`EULA.txt`, [why](architecture/epic-online-services.md#licensing-of-an-eos-release))
+  and installs once it is accepted, then offers **Run Open Work Work** (checked) on its last page. Its pages follow the
   Windows display language among Warcraft III's locales (English as the fallback);
 - adds `Open Work Work` shortcuts to the Start menu and the desktop, and an entry in Settings > Apps (`HKCU\...\
   Uninstall\OpenWorkWork`: name, icon, publisher, location, uninstaller). There is no `DisplayVersion`: the game
@@ -169,11 +211,12 @@ link pipes C from stdin with `-x c`, so the object follows `-x none`). It holds:
 
 The window title, "Open Work Work", is set by `R_CreateWindow` in `renderer/r_main.c`.
 
-The icon is the castle emblem of `docs/images/openrealm.png`, white on the web icon's navy, 16 to 256 pixels.
-After the logo changes, make it again (needs Pillow) and commit the result:
+The icon is generated from `docs/images/open-work-work-icon.png` (a forged gold pickaxe and war-hammer crest with an
+icy-blue arcane gem on brushed obsidian, 16 to 256 pixels). After the master art changes, regenerate the Windows `.ico`,
+Linux `.png`, and shipped `share/open-work-work-icon.png` (needs Pillow) and commit the results:
 
 ```sh
-python3 tools/make_app_icon.py --png /tmp/icon.png   # writes dist-scripts/windows/open-work-work.ico
+python3 tools/make_app_icon.py
 ```
 
 ## Graphics and networking

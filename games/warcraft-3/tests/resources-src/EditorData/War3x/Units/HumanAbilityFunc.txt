@@ -1,0 +1,21 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability icons (The Frozen Throne).
+// Abilities and buffs for the Object Editor's tabs (docs/editor/abilities.md): AXhb's button place, AXhh's
+// research button place, and the buffs' icons and missile speeds.
+[AXhb]
+Art=ReplaceableTextures\CommandButtons\BTNTestAXhb-X.blp
+Buttonpos=1,2
+[AXhh]
+Art=ReplaceableTextures\CommandButtons\BTNTestAXhh-X.blp
+Buttonpos=2,1
+[AXhx]
+Art=ReplaceableTextures\CommandButtons\BTNTestAXhx-X.blp
+[AHhb]
+Art=ReplaceableTextures\CommandButtons\BTNTestAHhb-X.blp
+Buttonpos=0,2
+[BXhb]
+Buffart=ReplaceableTextures\CommandButtons\BTNTestBXhb-X.blp
+Missilespeed=1100
+[BXhh]
+Buffart=ReplaceableTextures\CommandButtons\BTNTestBXhh-X.blp
+[XXhb]
+Missilespeed=900

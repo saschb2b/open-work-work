@@ -1,0 +1,7 @@
+// Test fixture for the map editor (docs/editor/units-and-items.md): the Unit palette's item names.
+[iXpm]
+Name=Ring-R
+[iXch]
+Name=Trank-R
+[iXod]
+Name=Kuriosum-R

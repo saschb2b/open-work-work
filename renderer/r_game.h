@@ -32,15 +32,20 @@ void R_Shutdown(void);
 void R_SetupTextureMatrix(void);
 
 /* Draw the game's minimap into the given UI-space rect. Each game owns its content. */
-void R_DrawMinimap(rect_t const *screen, cstring_t map);
+void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain);
 
 void R_RegisterMap(cstring_t mapFileName);
 /* A file of the registered map changed (the map editor's edit): the game's renderer redraws what it built from it.
  * False, logged, when the change needs the map registered again. */
 bool R_UpdateMapFile(cstring_t name, void const *data, uint32_t size);
+/* The same when only a rectangle of the file's records changed (a brush stroke): what stands on those is redrawn. */
+bool R_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part);
 /* Optional archive layer between map imports and base data for the loaded map. Returns the path that
  * resolves `asset` inside that layer, or false when the layer does not contain it. */
 bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size);
+/* True when the game's data spells "no asset" with this name (Warcraft III: "none.mdx", ".mdx"). A model the server
+ * registered under such a name that no archive holds is an empty model, not a missing file to report. */
+bool R_GameNamesNoAsset(cstring_t asset);
 void R_SetupEnvironmentLighting(void);
 void R_ConformGroundSurfaces(viewDef_t *viewdef);
 void R_DrawWorld(void);

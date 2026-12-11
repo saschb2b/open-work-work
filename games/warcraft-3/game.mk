@@ -117,6 +117,10 @@ $(error FFMPEG=1 requires pkg-config packages: $(FFMPEG_PKGS). On MSYS2 install 
 endif
 WC3_CFLAGS += -DBZ_FFMPEG $(shell pkg-config --cflags $(FFMPEG_PKGS))
 WC3_FFMPEG_LIBS := $(shell pkg-config --libs $(FFMPEG_PKGS))
+else
+# Without FFmpeg the menus' and the launcher's MP3 music streams through the vendored minimp3 (cl_music.c, as Android
+# builds it; docs/games/warcraft-3/music.md). Movies still need FFmpeg.
+WC3_CFLAGS += -DBZ_MUSIC_MP3
 endif
 
 # Optional SC2API compatibility core. This remains game-module-owned: enabling
@@ -182,7 +186,9 @@ endif
 WC3_FDF_CFLAGS := $(WC3_CFLAGS) -DSTB_FDF_IMPLEMENTATION -DSTB_FDF_GLOBALS
 WC3_GAME_CFLAGS := $(WC3_FDF_CFLAGS) $(WC3_SC2API_CFLAGS)
 WC3_COMMON_SRCS := $(shell find $(WC3_DIR)/common -name '*.c' 2>/dev/null | sort)
-MENU_HEADERS := $(shell find $(WC3_DIR)/menu -name '*.h' | sort) client/menu.h
+# The menu also includes the game's shared headers (common/video_options.h's rows): without them a changed row left
+# libmenu stale while the in-game dialog, rebuilt from its own .c, showed the new one.
+MENU_HEADERS := $(shell find $(WC3_DIR)/menu $(WC3_DIR)/common -name '*.h' | sort) client/menu.h
 
 JASS_LIB     := $(LIB_DIR)/libjass$(LIB_EXT)
 SHEET_LIB    := $(LIB_DIR)/libsheet$(LIB_EXT)
@@ -196,7 +202,16 @@ EDITOR_LIB     := $(LIB_DIR)/libeditor$(LIB_EXT)
 WC3_EDITOR_DIR := $(WC3_DIR)/editor
 EDITOR_SRCS    := $(call CSRC,$(WC3_EDITOR_DIR))
 EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
-WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c
+WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
+                   $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
+                   $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
+                   $(WC3_DIR)/common/w3_models.c $(WC3_DIR)/common/w3_newmap.c $(WC3_DIR)/common/w3_objects.c \
+                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c $(WC3_DIR)/common/w3_melee.c \
+                   $(WC3_DIR)/common/w3_jassdata.c \
+                   $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
+                   $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
+                   $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_resize.c $(WC3_DIR)/common/w3_misc.c \
+                   $(WC3_DIR)/common/w3_imports.c $(WC3_DIR)/common/w3_sounds.c $(WC3_DIR)/common/w3_jassgen_trig.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -277,14 +292,39 @@ test-render-harness: fdfbindgen mpqtool
 test-eos-release:
 	python3 tests/test_eos_acceptance_runner.py
 	python3 tests/test_eos_release.py
+	python3 tests/test_eos_bundle.py
 
 .PHONY: test-linux-media-release
 test-linux-media-release:
 	python3 tests/test_linux_media_release.py
+	python3 tests/test_ffmpeg_license.py
+
+.PHONY: test-changelog
+test-changelog:
+	python3 tests/test_changelog.py
+
+.PHONY: test-lint
+test-lint:
+	python3 tests/test_lint.py
+	python3 tests/test_pr_description_check.py
+
+.PHONY: test-lan-pair
+test-lan-pair:
+	python3 tests/test_lan_pair.py
 
 .PHONY: test-update-manifest
 test-update-manifest:
 	python3 tests/test_update_manifest.py
+
+# The merge guard (tools/pr_merge.py), against a scripted gh.
+.PHONY: test-pr-merge
+test-pr-merge:
+	python3 tests/test_pr_merge.py
+
+# The docs site's editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py).
+.PHONY: test-mkdocs-editor-nav
+test-mkdocs-editor-nav:
+	python3 tests/test_mkdocs_editor_nav.py
 
 .PHONY: test-windows-bundle
 test-windows-bundle:
@@ -313,9 +353,15 @@ $(MPQ_TEST): $(WC3_TEST_DIR)/test_mpq_compat.c common/mpq.c common/mpq.h vendor/
 JASS_HEADERS := $(COMMON_HEADERS) $(CLIENT_HEADERS) $(shell find $(WC3_GAME_DIR) $(WC3_DIR)/common server shared -name '*.h')
 $(eval $(call unity_lib_schema,$(JASS_LIB),$(SHARED_LIB) $(JASS_HEADERS) $(shell find $(WC3_JASS_DIR) -name '*.c' -o -name '*.h'),jass,$(WC3_JASS_DIR),,$(WC3_CFLAGS),,-lshared -lm))
 $(eval $(call src_lib_schema,$(SHEET_LIB),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c common/common.h,sheet,$(CFLAGS),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c,))
-$(eval $(call unity_lib_schema,$(RENDERER_LIB),$(RENDERER_BASE_DEPS) $(SHEET_LIB) $(call CSRC,renderer $(WC3_DIR)/renderer),renderer,renderer $(WC3_DIR)/renderer,,$(WC3_CFLAGS),common/mpq.c,$(RENDERER_SHARED_LIBS) -lsheet))
-$(eval $(call unity_lib_schema,$(GAME_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS),common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
-$(eval $(call src_lib_schema,$(EDITOR_LIB),$(SHARED_LIB) $(SHEET_LIB) $(EDITOR_DEPS) $(WC3_MAPDOC_SRCS) common/mpq.c,editor,$(WC3_CFLAGS),$(EDITOR_SRCS) $(WC3_MAPDOC_SRCS) common/mpq.c,-lsheet -lshared $(LIBS) -lm -lz))
+# Its own headers too: r_shader.h holds GLSL and r_local.h the shader state layouts, and an edit to either alone left
+# the library stale (built against the old shader text or struct layout).
+RENDERER_HEADERS := $(shell find renderer $(WC3_DIR)/renderer $(WC3_DIR)/common -name '*.h' | sort)
+$(eval $(call unity_lib_schema,$(RENDERER_LIB),$(RENDERER_BASE_DEPS) $(RENDERER_HEADERS) $(SHEET_LIB) $(call CSRC,renderer $(WC3_DIR)/renderer),renderer,renderer $(WC3_DIR)/renderer,,$(WC3_CFLAGS),common/mpq.c,$(RENDERER_SHARED_LIBS) -lsheet))
+# The shipped game module leaves game/tests/ out (every file there is #ifdef BZ_TESTS): an edited test then rebuilds
+# only libgame-wc3-test below, not this library and the executable that depends on it.
+WC3_NO_GAME_TESTS := ! -path '*/game/tests/*'
+$(eval $(call unity_lib_schema,$(GAME_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR),$(WC3_NO_GAME_TESTS)),game,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c' $(WC3_NO_GAME_TESTS),$(WC3_GAME_CFLAGS),common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
+$(eval $(call src_lib_schema,$(EDITOR_LIB),$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS) $(WC3_MAPDOC_SRCS) common/mpq.c,editor,$(WC3_CFLAGS),$(EDITOR_SRCS) $(WC3_MAPDOC_SRCS) common/mpq.c,-lsheet -lshared -ljass $(LIBS) -lm -lz))
 $(eval $(call unity_lib_schema,$(MENU_LIB),$(UI_BASE_DEPS) $(MENU_HEADERS) common/mpq.c common/mpq.h $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_DIR)/menu),menu,$(WC3_DIR)/menu $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_FDF_CFLAGS),common/mpq.c,-lshared -lsheet -lm -lz))
 # The remote client loads collision data before any game imports exist; compile its format reader into the engine.
 $(eval $(call app_schema,$(BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(VERSION_BUILD_CONFIG) $(APP_RES) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS),openwarcraft3,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) $(VERSION_CFLAGS) -DBZ_CLIENT_WORLD,$(if $(APP_RES),-x none $(APP_RES)) -lsheet -lshared -ljass -lgame -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c))
@@ -337,7 +383,7 @@ $(GAME_WC3_TEST_LIB): $(WC3_SC2API_BUILD_CONFIG)
 $(WC3_TEST_BINARY): tests/online_acceptance.h $(WC3_TEST_DIR)/online_gameplay.h
 
 $(eval $(call unity_lib_schema,$(GAME_WC3_TEST_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game-wc3-test,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS) -DBZ_TESTS,common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
-$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c,openwarcraft3-tests,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c))
+$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_hud_multiboard.c tests/test_home.c,openwarcraft3-tests,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_hud_multiboard.c tests/test_home.c))
 
 openwarcraft3-tests: $(WC3_TEST_BINARY)
 
@@ -371,15 +417,39 @@ $(WC3_ENGINE_SHARDS): test-wc3-engine-%: $(WC3_TEST_BINARY) test-assets | $(TEST
 test-client-camera: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-client-camera.xml" TEST_JUNIT_SUITE="test-client-camera" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'client_camera.*' +com_frame_limit 100
 
+# com_exit_with_parent: hidden and test runs end with the process that started them (docs/architecture/runtime.md).
+.PHONY: test-exit-with-parent
+test-exit-with-parent: $(BINARY) $(WC3_TEST_BINARY) test-assets
+	python3 tests/test_exit_with_parent.py --binary $(BINARY) --tests-binary $(WC3_TEST_BINARY) --data $(TESTS_DIR)
+	python3 tests/test_oww_owned.py
+
 # process_ suites load whole maps through SV_Map and own their process, so a
 # `*` run skips them; each launch path runs in its own process here.
 .PHONY: test-wc3-map-launch
 test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-lobby.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-lobby" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.lobby*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-random-race.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-random-race" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.random*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-direct.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-direct" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.direct*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-saved.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-saved" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.saved*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-script.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-script" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.script*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-props.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-props" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.props*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-resized.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-resized" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.resized*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-scenario.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-scenario" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.scenario*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-regions.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-regions" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.regions*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-placed.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-placed" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.placed*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-units.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-units" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.units*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-newmap-roc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-newmap-roc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.newmap_roc*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-newmap-tft.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-newmap-tft" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.newmap_tft*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-generated-roc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-generated-roc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.generated_roc*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-generated-tft.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-generated-tft" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.generated_tft*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-sound.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-sound" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.sound*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-objects.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-objects" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.objects*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-misc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-misc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.misc*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-lobby-leave.xml" TEST_JUNIT_SUITE="test-wc3-host-lobby-leave" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_lobby*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-lan-expiry.xml" TEST_JUNIT_SUITE="test-wc3-lan-expiry" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.lan_expiry*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-quit-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-quit-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.quit*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-lan-broadcast.xml" TEST_JUNIT_SUITE="test-wc3-lan-broadcast" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.lan_broadcast*'
 
 .PHONY: test-jass-build
 test-jass-build: $(JASS_LIB)
@@ -393,7 +463,7 @@ test-jass-build: $(JASS_LIB)
 
 # Common flags for standalone test binaries.
 TEST_CFLAGS := $(WC3_CFLAGS) -DTOOL_COMMON_NO_MPQ -Itests -I$(WC3_TEST_DIR) -Ishared -Ishared/types -Iserver -Icommon -Iclient
-TEST_MENU_CFLAGS := $(TEST_CFLAGS) -I$(WC3_DIR)/menu
+TEST_MENU_CFLAGS := $(TEST_CFLAGS) -I$(WC3_DIR)/menu -DMPQ_TEST_API # the map pane test signs maps with a test key
 ifeq ($(UNAME_S),Darwin)
 TEST_GC_SECTIONS := -Wl,-dead_strip
 else
@@ -403,6 +473,7 @@ endif
 TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
+	$(WC3_TEST_DIR)/test_online_list.c \
 	$(WC3_TEST_DIR)/stb_fdf_impl.c \
 	tests/test_tool_common.c
 
@@ -416,41 +487,46 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
-		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas \
-		test-menu test-wc3-engine test-wc3-map-launch test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
+		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
+		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
 
 # The suites that build with CI's Windows flags (BUILD=release WERROR=1, MinGW) and pass there; the windows job in
 # ci.yml runs this. docs/windows-build.md lists why each other suite is still missing. Add a suite once it is green.
 .PHONY: test-windows
-test-windows: test-core test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas
+test-windows: test-core test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas test-renderer-fow
 
 # Lossy 33.6 kbps modem simulation; kept off the default `make test` critical path (the `stress_` suites skip a `*` run).
 .PHONY: test-stress
 test-stress: $(BIN_DIR)/test_server_net$(EXE_EXT) test-assets | $(TEST_JUNIT_DIR)
 	@TEST_JUNIT="$(TEST_JUNIT_DIR)/test-stress.xml" TEST_JUNIT_SUITE="test-stress" $(BIN_DIR)/test_server_net 'stress_net.*'
 
-$(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_openwarcraft3$(EXE_EXT),tests/test_runner.c tests/test_compat.c tests/test_net.c tests/test_online_packet.c tests/test_tool_common.c $(WC3_TEST_DIR)/test_client_stubs.c $(WC3_TEST_DIR)/test_control_groups.c $(WC3_TEST_DIR)/test_client_canvas.c $(WC3_TEST_DIR)/test_keys.c common/net.c common/msg.c common/online_packet.c client/cl_mapxfer.c client/keys.c client/cl_control_groups.c client/cl_parse.c client/cl_configstrings.c client/cl_scrn.c client/cl_minimap.c client/cl_layout.c client/cl_window.c client/cl_canvas.c,-lsheet -lshared -lm -lz $(NET_LIBS),))
+$(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_openwarcraft3$(EXE_EXT),tests/test_runner.c tests/test_compat.c tests/test_net.c tests/test_net_loop_volume.c tests/test_online_game.c tests/test_online_map.c tests/test_online_packet.c tests/test_rect.c tests/test_tool_common.c $(WC3_TEST_DIR)/test_client_stubs.c $(WC3_TEST_DIR)/test_control_groups.c $(WC3_TEST_DIR)/test_client_canvas.c $(WC3_TEST_DIR)/test_client_canvas_ultrawide.c $(WC3_TEST_DIR)/test_keys.c common/net.c common/msg.c common/online_game.c common/online_map.c common/online_packet.c client/cl_mapxfer.c client/keys.c client/cl_control_groups.c client/cl_parse.c client/cl_configstrings.c client/cl_scrn.c client/cl_minimap.c client/cl_layout.c client/cl_window.c client/cl_canvas.c,-lsheet -lshared -lm -lz $(NET_LIBS),))
 # The updater's pure parts: versions, update.json, SHA-256, the archive readers and a staged release put in place.
 $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/update.h client/cl_http.h client/cl_mapsite.h $(wildcard tests/resources/mapsite/*.html),$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS,$(BIN_DIR)/test_mapsite$(EXE_EXT),tests/test_runner.c tests/test_mapsite.c common/mapsite.c common/update.c client/cl_mapsite.c,-lshared $(LIBS) -lm,))
-$(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c common/update.c common/update_apply.c,-lshared -lm -lz,))
-$(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c common/mpq.c,-lshared -lm -lz,))
+$(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c tests/test_update_recomplauncher.c common/update.c common/update_apply.c,-lshared -lm -lz,))
+$(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c tests/test_mpq_raw_sector.c common/mpq.c,-lshared -lm -lz,))
 
-$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(WC3_TEST_DIR)/test_editor.c $(WC3_TEST_DIR)/test_editor_terrain.c $(WC3_TEST_DIR)/test_editor_cliff.c $(WC3_TEST_DIR)/test_editor_pathing.c $(WC3_TEST_DIR)/test_pathing.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
-$(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
+# The map editor's and launcher's tests: found by name, so a new one needs no line here. Tests run in source order;
+# a test must not lean on what a test in another file left behind.
+TEST_EDITOR_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_editor*.c))
+TEST_LAUNCHER_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_launcher*.c))
+$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c tests/test_sys_log.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(TEST_LAUNCHER_SRCS) $(TEST_EDITOR_SRCS) $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c common/sys_parent.c common/sys_log.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
+$(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c tests/test_sound_mix.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))
-$(eval $(call test_schema,test-server-net,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_server_net$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_server_net.c $(WC3_TEST_DIR)/test_client_stubs.c client/cl_canvas.c client/cl_mapxfer.c server/sv_init.c server/sv_lan.c server/sv_main.c server/sv_lobby.c server/sv_send.c server/sv_ents.c server/sv_parse.c server/sv_user.c common/net.c common/msg.c,-lsheet -lshared -lm -lz $(NET_LIBS),,test-assets))
+$(eval $(call test_schema,test-server-net,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_server_net$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_server_net.c $(WC3_TEST_DIR)/test_client_stubs.c client/cl_canvas.c client/cl_mapxfer.c server/sv_init.c server/sv_lan.c server/sv_main.c server/sv_lobby.c server/sv_send.c server/sv_ents.c server/sv_parse.c server/sv_user.c common/net.c common/msg.c common/online_packet.c,-lsheet -lshared -lm -lz $(NET_LIBS),,test-assets))
 $(eval $(call test_schema,test-renderer-model,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -Wno-unused-function -DBZ_TESTS -DBZ_MDX_RIBBON_HEADLESS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_model$(EXE_EXT),tests/test_runner.c tests/test_renderer_model.c tests/test_renderer_game.c common/mpq.c renderer/r_model.c renderer/r_trail.c $(WC3_DIR)/renderer/mdx/r_mdx_anim.c $(WC3_DIR)/renderer/mdx/r_mdx_interpolation.c $(WC3_DIR)/renderer/mdx/r_mdx_light.c $(WC3_DIR)/renderer/mdx/r_mdx_particles.c $(WC3_DIR)/renderer/mdx/r_mdx_ribbons.c $(WC3_DIR)/renderer/w3m/r_war3map_special.c,$(TEST_GC_SECTIONS) -lsheet -lshared -lm -lz $(LIBS),,test-assets))
 $(eval $(call test_schema,test-mdx-geoset,$(SHARED_LIB) $(WC3_DIR)/renderer/mdx/r_mdx_geoset.c $(WC3_DIR)/renderer/mdx/r_mdx_instance.c $(WC3_DIR)/renderer/mdx/r_mdx.h,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_mdx_geoset$(EXE_EXT),tests/test_runner.c tests/test_mdx_geoset.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-mdx-texture,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_mdx_texture$(EXE_EXT),tests/test_runner.c tests/test_mdx_texture.c,-lrenderer -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-ui-canvas,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_ui_canvas$(EXE_EXT),tests/test_runner.c tests/test_ui_canvas.c,-lrenderer -lshared -lm $(LIBS),))
+$(eval $(call test_schema,test-renderer-fow,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_fow$(EXE_EXT),tests/test_runner.c tests/test_renderer_fow.c,-lrenderer -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-mdx-ui,$(SHARED_LIB) client/tr_public.h $(WC3_DIR)/renderer/mdx/r_mdx.h games/warcraft-3/renderer/mdx/r_mdx_render.c games/warcraft-3/renderer/r_weather.c games/warcraft-3/common/weather.h renderer/r_particles.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable,$(BIN_DIR)/test_mdx_ui$(EXE_EXT),tests/test_runner.c tests/test_mdx_ui.c,-lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-renderer-view,$(SHARED_LIB) renderer/r_view.c renderer/r_trace.c renderer/r_camera_height.h renderer/r_local.h renderer/r_profile.c renderer/r_profile.h,$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_view$(EXE_EXT),tests/test_runner.c tests/test_renderer_view.c tests/test_renderer_trace.c tests/test_renderer_profile.c renderer/r_trace.c renderer/r_camera_height.c,-lshared -lm $(LIBS),))
+$(eval $(call test_schema,test-renderer-view,$(SHARED_LIB) renderer/r_view.c renderer/r_trace.c renderer/r_camera_height.h renderer/r_local.h renderer/r_profile.c renderer/r_profile.h,$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_view$(EXE_EXT),tests/test_runner.c tests/test_renderer_view.c tests/test_renderer_fill_scissor.c tests/test_renderer_scene_light.c tests/test_renderer_trace.c tests/test_renderer_profile.c renderer/r_trace.c renderer/r_camera_height.c,-lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-frame,$(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(wildcard renderer/*.h) renderer/r_main.c common/main.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_frame$(EXE_EXT),tests/test_runner.c tests/test_renderer_frame.c renderer/r_shader.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-font,$(SHARED_LIB) renderer/r_font.c renderer/r_local.h renderer/stb/stb_truetype.h,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_font$(EXE_EXT),tests/test_runner.c tests/test_renderer_font.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-menu,$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB),$(TEST_MENU_CFLAGS),$(BIN_DIR)/test_openwarcraft3_ui$(EXE_EXT),tests/test_runner.c $(TEST_UI_SRCS) $(WC3_DIR)/common/campaign_progress.c common/mpq.c common/cmd.c common/common.c common/cvar.c common/msg.c common/net.c $(call CSRC,$(WC3_DIR)/menu),-lsheet -lshared -ljass -lm -lz $(NET_LIBS),,test-assets))
+$(eval $(call test_schema,test-menu,$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB),$(TEST_MENU_CFLAGS),$(BIN_DIR)/test_openwarcraft3_ui$(EXE_EXT),tests/test_runner.c tests/test_home.c $(TEST_UI_SRCS) $(WC3_DIR)/common/campaign_progress.c common/mpq.c common/cmd.c common/common.c common/cvar.c common/msg.c common/net.c $(call CSRC,$(WC3_DIR)/menu),-lsheet -lshared -ljass -lm -lz $(NET_LIBS),,test-assets))
 
 test-mpq-compat: mpqtool $(MPQ_TEST)
 	@$(MPQ_TEST) -mpq=$(MPQ)
@@ -534,7 +610,18 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@set --; for f in $(TESTS_RES_DIR)/TransportMap/*; do \
 		set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Transport.w3m pack "$$@"
-	@for kind in lobby direct; do \
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/FixedMap fixed
+	@set --; for f in $(TESTS_RES_DIR)/FixedMap/*; do \
+		set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/FixedSettings.w3m pack "$$@"
+	@# The lobby's slot list: Forces.w3m names two forces over their slots, Plain.w3m has none (wc3fixturegen.py).
+	@for kind in forces plain; do \
+		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/SlotListMap-$$kind $$kind || exit 1; \
+		set --; for f in $(TESTS_RES_DIR)/SlotListMap-$$kind/*; do \
+			set -- "$$@" "$$f" "$${f##*/}"; done; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/SlotList-$$kind.w3m pack "$$@" || exit 1; \
+	done
+	@for kind in lobby direct placed; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-$$kind $$kind || exit 1; \
 		set --; for f in $(TESTS_RES_DIR)/LaunchMap-$$kind/*; do \
 			set -- "$$@" "$$f" "$${f##*/}"; done; \
@@ -542,6 +629,16 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done
 	@# A map saved through the map-file codecs (docs/editor.md): test-wc3-map-launch plays it like Launch-direct.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -save $(TESTS_RES_DIR)/Maps/Launch-saved.w3m >/dev/null
+	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor/map-properties.md):
+	@# texts in war3map.w3i (it has no war3map.wts) and camera margins with the playable area and bounds after them.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -set "name=Launch props" \
+		-set "loadTitle=Changed title" -margins 3,5,2,4 -save $(TESTS_RES_DIR)/Maps/Launch-props.w3m >/dev/null
+	@# A map with a region and a camera added as the editor's palettes add them (docs/editor/regions-and-cameras.md).
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-regions regions
+	@set --; for f in $(TESTS_RES_DIR)/LaunchMap-regions/*; do set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-regions.w3m pack "$$@"
+	@$(BIN_DIR)/maptool$(EXE_EXT) -add $(TESTS_RES_DIR)/LaunchMap-regions.w3m -region -64,-64,64,64 -camera 0,0 \
+		-save $(TESTS_RES_DIR)/Maps/Launch-regions.w3m >/dev/null
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Codec
 	@for map in $$(python3 tools/wc3fixturegen.py $(TESTS_RES_DIR) codec-list); do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/CodecMap-$${map%.*} codec-$${map%.*} || exit 1; \
@@ -549,16 +646,23 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 			set -- "$$@" "$$f" "$${f#$(TESTS_RES_DIR)/CodecMap-$${map%.*}/}"; done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Codec/$$map pack "$$@" || exit 1; \
 	done
-	@# The map editor's pathing map (docs/editor.md#pathing): the RoC codec map on terrain of its own.
-	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/PathingMap pathing
+	@# The map editor's pathing map (docs/editor/pathing.md): the RoC codec map on terrain of its own, and the same map
+	@# in The Frozen Throne's format for the Doodad palette (docs/editor/placement.md).
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Editor
-	@set --; for f in $$(find $(TESTS_RES_DIR)/PathingMap -type f | sort); do \
-		set -- "$$@" "$$f" "$${f#$(TESTS_RES_DIR)/PathingMap/}"; done; \
-	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Editor/Pathing.w3m pack "$$@"
+	@for kind in pathing:w3m pathing-tft:w3x; do \
+		dir=$(TESTS_RES_DIR)/PathingMap-$${kind#*:}; \
+		python3 tools/wc3fixturegen.py $$dir $${kind%:*} || exit 1; \
+		set --; for f in $$(find $$dir -type f | sort); do set -- "$$@" "$$f" "$${f#$$dir/}"; done; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Editor/Pathing.$${kind#*:} pack "$$@" || exit 1; \
+	done
 	@# World Editor's UI files and the tables its pathing is built from as each edition's archives hold them, for the
 	@# map editor's tests (docs/editor.md); gen holds the generated ones, such as War3.mpq's pathing textures.
 	@rm -rf $(EDITOR_DATA_DIR) && mkdir -p $(EDITOR_DATA_DIR)
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/gen/War3 pathtex
+	@# War3x.mpq's Scripts\common.j is War3.mpq's with a native of its own (docs/editor/script.md).
+	@mkdir -p $(EDITOR_DATA_DIR)/gen/War3x/Scripts
+	@cat $(TESTS_SRC_DIR)/EditorData/War3/Scripts/common.j $(TESTS_SRC_DIR)/EditorData/War3x-common.j \
+		> $(EDITOR_DATA_DIR)/gen/War3x/Scripts/common.j
 	@for mpq in War3 War3Local War3x War3xLocal; do \
 		set --; for root in $(TESTS_SRC_DIR)/EditorData $(EDITOR_DATA_DIR)/gen; do \
 			[ -d $$root/$$mpq ] || continue; \
@@ -566,9 +670,74 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(EDITOR_DATA_DIR)/$$mpq.mpq pack "$$@" || exit 1; \
 	done
+	@# A map whose players and forces changed as the editor's Scenario dialog changes them (docs/editor/scenario.md): a
+	@# third player, a Computer, allied victory and Footman unavailable, war3map.j's World Editor parts rewritten.
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-scenario scenario
+	@mkdir -p $(TESTS_RES_DIR)/LaunchMap-base && set --; for f in $(TESTS_RES_DIR)/LaunchMap-scenario/*; do \
+		set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-base/Launch-scenario.w3m pack "$$@"
+	@$(BIN_DIR)/maptool$(EXE_EXT) -scenario $(TESTS_RES_DIR)/LaunchMap-base/Launch-scenario.w3m \
+		-data $(EDITOR_DATA_DIR)/War3.mpq -data $(EDITOR_DATA_DIR)/War3Local.mpq -player 2,2,1 -force 0,3 \
+		-unavailable hfoo -save $(TESTS_RES_DIR)/Maps/Launch-scenario.w3m >/dev/null
+	@# Launch-placed's footman and gold mine with their owner and gold changed as the editor's Unit Properties dialog
+	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-set 0:owner=1 -set 1:gold=7777 -save $(TESTS_RES_DIR)/Maps/Launch-units.w3m >/dev/null
+	@# Launch-direct with 32 tiles more at its left and other camera margins, as the editor's Map Size page with Modify
+	@# Map Bounds resizes it (docs/editor/map-size.md), the added pathing from the editor data's tables.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-resize 32,0,0,0 -margins 6,4,4,4 -save $(TESTS_RES_DIR)/Maps/Launch-resized.w3m >/dev/null
+	@# Launch-direct with the trigger test_editor_script.c types, checked and saved as the map editor saves it
+	@# (docs/editor/script.md): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
+	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
+	@$(BIN_DIR)/maptool$(EXE_EXT) -script $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
+	@# A map whose object data changed as the editor's Object Editor changes it (docs/editor/object-editor.md), with the
+	@# editor data's metadata: the Footman's hit points, a custom Footman of 555, each placed as the Unit palette does,
+	@# a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level, and a custom
+	@# ability of AHhb (A000) with five levels and a fifth level's Data A and mana cost, AHhb's second level changed.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -objects $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-data $(EDITOR_DATA_DIR)/War3Local.mpq -obj hfoo.uhpm=777 -new hfoo -obj h000.uhpm=555 -place hfoo,0,0,0 -place h000,256,0,0 \
+		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
+		-new AHhb -obj A000.alev=5 -obj A000.Hhb1:5=777 -obj A000.amcs:5=20 -obj AHhb.Hhb1:2=123 \
+		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
+	@# A map given a decay time and a gold icon of its own as the editor's Gameplay Constants and Game Interface give
+	@# them (docs/editor/gameplay-constants.md), with the editor data's metadata: war3mapMisc.txt and war3mapSkin.txt.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -misc $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-data $(EDITOR_DATA_DIR)/War3Local.mpq -set Misc.DecayTime=123.5 -set 'CustomSkin.GoldIcon=UI\Test\Gold.blp' \
+		-save $(TESTS_RES_DIR)/Maps/Launch-misc.w3m >/dev/null
+	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
+	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with tools/wc3fixturegen.py's NEWMAP_SCRIPT put
+	@# in by maptool -script: test-wc3-map-launch plays them. Launch-generated is the new map with a Footman, a region
+	@# and a camera put in as the palettes do and no script pasted: maptool -jassgen -save writes the script the editor's
+	@# save writes from the map's files and its default triggers (docs/editor/map-script.md). Launch-sound is that map
+	@# with a WAV imported as the Import Manager imports it and its sound made as the Sound Editor's Use As Sound,
+	@# the region's ambient sound (maptool -imports; docs/editor/import-manager.md, docs/editor/sound-editor.md).
+	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/NewMap newmap-script
+	@for ext in w3m w3x; do \
+		new=$(EDITOR_DATA_DIR)/NewMap/New.$$ext; set --; mpqs="War3 War3Local"; \
+		if [ $$ext = w3x ]; then mpqs="$$mpqs War3x War3xLocal"; fi; \
+		for mpq in $$mpqs; do set -- "$$@" -data $(EDITOR_DATA_DIR)/$$mpq.mpq; done; \
+		{ $(BIN_DIR)/maptool$(EXE_EXT) -newmap "$$@" -save $$new && $(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $$new && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -melee $$new "$$@" && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -script $$new "$$@" -j $(EDITOR_DATA_DIR)/NewMap/war3map.j \
+			-save $(TESTS_RES_DIR)/Maps/Launch-newmap.$$ext; } > $(TESTS_DIR)/newmap.log 2>&1 || \
+		{ cat $(TESTS_DIR)/newmap.log; exit 1; }; \
+		gen=$(EDITOR_DATA_DIR)/NewMap/Gen; \
+		{ $(BIN_DIR)/maptool$(EXE_EXT) -objects $$new "$$@" -place hfoo,128,-128,0 -save $$gen-placed.$$ext && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -add $$gen-placed.$$ext -region -64,-64,64,64 -camera 0,0 -save $$gen-both.$$ext && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -jassgen $$gen-both.$$ext "$$@" \
+			-save $(TESTS_RES_DIR)/Maps/Launch-generated.$$ext; } > $(TESTS_DIR)/generated.log 2>&1 || \
+		{ cat $(TESTS_DIR)/generated.log; exit 1; }; \
+		{ $(BIN_DIR)/maptool$(EXE_EXT) -imports $$gen-both.$$ext -set file=$(EDITOR_DATA_DIR)/gen/War3/Sound/Fixture/Horn.wav \
+			-set sound=1 -set region=0 -save $$gen-sound.$$ext && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -jassgen $$gen-sound.$$ext "$$@" \
+			-save $(TESTS_RES_DIR)/Maps/Launch-sound.$$ext; } > $(TESTS_DIR)/sound.log 2>&1 || \
+		{ cat $(TESTS_DIR)/sound.log; exit 1; }; \
+	done
 	@set --; \
 	for f in $$(find $(TESTS_RES_DIR) -type f | sort); do \
-		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
+		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|FixedMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap-*/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
 	done; \
 	for f in $$(find $(TESTS_SRC_DIR) -type f | sort); do \
 		rel=$${f#$(TESTS_SRC_DIR)/}; arc=$$rel; \
@@ -624,7 +793,7 @@ $(ZIP_FILE):
 
 WC3_PHONY := wc3-build jass-tool jass sheet renderer game menu editor openwarcraft3 run run-demo run-map dump-wc3-jass wc3-sc2api-proto \
 	audit-wc3-maps test-wc3-map-audit audit-wc3-hero-saveload test-wc3-hero-saveload-audit test-jass-rawcodes test \
-	test-gl-shader test-commands test-server-net test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-menu test-mpq-compat test-assets test-render-golden \
+	test-gl-shader test-commands test-server-net test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-renderer-fow test-menu test-mpq-compat test-assets test-render-golden \
 	update-render-golden openwarcraft3-tests test-wc3-engine download
 
 .PHONY: test-menu-boundary test-game-import-boundary test-game-abi-boundary
@@ -632,6 +801,8 @@ test-game-import-boundary: test-game-abi-boundary
 
 test-game-abi-boundary:
 	@python3 tools/game_abi_audit.py
+	@# The engine-boundary audit's own matcher fixtures: nothing ran them, and one named a removed game's term.
+	@python3 tools/engine_boundary_audit.py --self-test
 
 test-menu-boundary:
 	@python3 tools/menu_boundary_audit.py
@@ -695,4 +866,4 @@ test-test-build:
 	@python3 tests/test_test_build.py
 
 # maptool -roundtrip includes the map-file codecs (games/warcraft-3/common/w3_*.c) directly, as tools include mpq.c.
-$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch])
+$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_mapscript.inc tools/maptool_jassgen.inc tools/maptool_objects.inc tools/maptool_props.inc tools/maptool_imports.inc tools/maptool_misc.inc tools/maptool_usage.inc

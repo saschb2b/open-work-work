@@ -28,6 +28,7 @@
 #endif
 #include "ui_constants.h"
 #define UI_MAX_MAP_LIST_ITEMS 1024
+#define UI_MAP_LIST_COLUMNS 6 // cells per row of a list with columns (uiMapListControl_t.Columns); the browser uses 4
 #define UI_MAX_MENU_ITEMS 32
 
 /* -------------------------------------------------------------------------- */
@@ -111,7 +112,8 @@ typedef struct {
     int32_t value;
 } uiMenuItem_t;
 
-enum { UI_MAP_ITEM_MAP = 0, UI_MAP_ITEM_FOLDER, UI_MAP_ITEM_PARENT };
+/* Row kinds of a MapListBox list. TEXT is a bare name (the single-player profile list) with no file icon. */
+enum { UI_MAP_ITEM_MAP = 0, UI_MAP_ITEM_FOLDER, UI_MAP_ITEM_PARENT, UI_MAP_ITEM_TEXT };
 
 typedef struct {
     PATHSTR path;
@@ -122,6 +124,7 @@ typedef struct {
     char tileset[64];
     uint32_t players;
     uint32_t flags;
+    bool strongSigned; /* mapInfo_t.strongSigned: the map pane shows the Blizzard seal */
     uint8_t kind; /* UI_MAP_ITEM_* */
 } uiMapListItem_t;
 
@@ -145,6 +148,13 @@ typedef struct {
     float FontSize;
     color32_t TextColor;
     color32_t SelectedTextColor;
+    /* A list with columns (the Internet game browser): each row's name holds its cells separated by tabs, drawn at
+     * these left edges (fractions of the row's width; unused entries 0). Header, when set, is one more row of
+     * tab-separated titles above the entries; a click on a title runs HeaderCommand with the column's index. */
+    float Columns[UI_MAP_LIST_COLUMNS];
+    UINAME Header;
+    UINAME HeaderCommand;
+    UINAME ActivateCommand; /* a double click on a row runs it; "" leaves the map list's own folder/map handling */
 } uiMapListControl_t;
 
 /* -------------------------------------------------------------------------- */
@@ -212,6 +222,7 @@ struct uiFrameDef_s {
     } Backdrop;
     UINAME DialogBackdropName;
     frameDef_t const *DialogBackdrop;
+    float Value; /* sent as uiFrame_t.value by types that derive none: a SIZE_TO_CONTENT box's bottom padding */
     struct {
         uint32_t model;
     } Portrait;
@@ -236,6 +247,7 @@ struct uiFrameDef_s {
         color32_t DisabledColor;
         color32_t ShadowColor;
         vec2_t ShadowOffset;
+        float LineHeight; /* not an FDF key: a code-built frame's line advance (UI units), 0 = the renderer's */
         struct {
             vec2_t Offset;
             uiFontJustificationH_t Horizontal;
@@ -522,6 +534,7 @@ void UI_MenuClearItems(frameDef_t *frame);
 frameDef_t *UI_PopupMenuFrame(frameDef_t const *popup);
 frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup);
 void UI_PlacePopupParts(frameDef_t *popup, float menu_height);
+void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to);
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value);
 #endif /* !STB_FDF_IMPLEMENTATION */
 
@@ -1039,6 +1052,21 @@ void UI_PlacePopupParts(frameDef_t *popup, float menu_height) {
     }
 }
 
+/* A row takes the place `slot` has in the FDF: its anchors, with those on `from` moved to `to`. A column of rows then
+ * closes up where rows were removed, or grows by a copied row, and keeps the FDF's spacing (both Options screens). */
+void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to) {
+    if (!row || !slot) {
+        fprintf(stderr, "UI_TakePlace: no %s to place %s in\n", slot ? "row" : "slot", row ? row->Name : slot->Name);
+        return;
+    }
+    row->Points = slot->Points;
+    row->AnyPointsSet = true;
+    FOR_LOOP(i, FPP_COUNT) {
+        if (row->Points.x[i].relativeTo == from) row->Points.x[i].relativeTo = to;
+        if (row->Points.y[i].relativeTo == from) row->Points.y[i].relativeTo = to;
+    }
+}
+
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value) {
     if (!frame || frame->Menu.ItemCount >= UI_MAX_MENU_ITEMS) return;
     if (!frame->Menu.Items) {
@@ -1362,6 +1390,9 @@ static void UI_FixCopiedFrameMenuItems(frameDef_t *frame, frameDef_t const *sour
     frame->Menu.Items = UI_FdfAlloc((long)(sizeof(uiMenuItem_t) * UI_MAX_MENU_ITEMS));
     if (frame->Menu.Items) {
         memcpy(frame->Menu.Items, source->Menu.Items, sizeof(uiMenuItem_t) * source->Menu.ItemCount);
+        /* The callers zero the count with the aliased pointer; without restoring it a clone or an INHERITS copy
+         * kept the rows but showed none (PlayerSlot's RacePopupMenuMenu lost RANDOM ... NIGHT_ELF). */
+        frame->Menu.ItemCount = source->Menu.ItemCount;
     } else {
         frame->Menu.ItemCount = 0;
     }
@@ -1447,14 +1478,18 @@ FDF_MAKE_PARSER_NAMED(PARSER) { \
     } \
 }
 
+/* Missing trailing components keep the caller's defaults. The value was stored before the end check, so strtof's
+ * 0 for an absent fourth component replaced Color's default alpha of 1: every "FontColor r g b" was transparent,
+ * and buttons fell back to white for their grey disabled and yellow highlight labels. */
 static void FDF_ParseFloatList(cstring_t token, float *values, uint32_t count) {
     cstring_t p = token;
     for (uint32_t i = 0; i < count; i++) {
         char *endptr = NULL;
-        values[i] = strtof(p, &endptr);
+        float const value = strtof(p, &endptr);
         if (endptr == p) {
             break;
         }
+        values[i] = value;
         p = endptr;
         while (*p == 'f' || *p == 'F' || *p == ',' || isspace((unsigned char)*p)) {
             p++;
@@ -1665,8 +1700,22 @@ FDF_MAKE_PARSERCALL(BackdropBlendAll) {
     frame->Backdrop.BlendAll = true;
 }
 
+/* An FDF SetAllPoints fills only the edges the frame's own SetPoint lines left open.  MultiBoard.fdf (ROC and TFT, the
+ * only retail frame doing both) anchors MultiboardTitleBackdrop's right edge to the minimize button and then says
+ * SetAllPoints; overwriting that edge with the parent's laid the title strip over the button.  Retail keeps the
+ * TOPRIGHT point SetAllPoints does not name; the per-axis points here keep it by not replacing a used edge. */
 FDF_MAKE_PARSERCALL(SetAllPoints) {
+    uint32_t const edges[] = { FPP_MIN, FPP_MAX };
+    bool const explicit = frame->AnyPointsSet;
+    framePoint_t own_x[FPP_COUNT], own_y[FPP_COUNT];
+    memcpy(own_x, frame->Points.x, sizeof(own_x));
+    memcpy(own_y, frame->Points.y, sizeof(own_y));
     UI_SetAllPoints(frame);
+    if (!explicit) return;
+    FOR_LOOP(i, 2) {
+        if (own_x[edges[i]].used) frame->Points.x[edges[i]] = own_x[edges[i]];
+        if (own_y[edges[i]].used) frame->Points.y[edges[i]] = own_y[edges[i]];
+    }
 }
 
 FDF_MAKE_PARSERCALL(Texture) {
@@ -1716,17 +1765,22 @@ FDF_MAKE_PARSERCALL(EditSetFocus) {
 
 FDF_MAKE_PARSERCALL(MenuItem) {
     cstring_t text = parse_segment2(parser);
-    cstring_t value = parse_segment2(parser);
+    cstring_t value;
     UINAME key = { 0 };
     int32_t item_value = 0;
 
-    if (!frame || !text || !value) {
+    if (!frame || !text) {
         return;
     }
+    /* parse_segment2 returns one static buffer: read the key out of it before the value replaces it. Reading both
+     * first named every FDF MenuItem row after its value (PlayerSlot's race and handicap rows all read "-2"). */
     if (*text == '"') {
         sscanf(text, UINAME_FMT, key);
     } else {
         snprintf(key, sizeof(key), "%s", text);
+    }
+    if (!(value = parse_segment2(parser))) {
+        return;
     }
     item_value = atoi(value);
     UI_MenuAddItem(frame, UI_GetString(key), item_value);

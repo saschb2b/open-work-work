@@ -1,0 +1,21 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability icons (Reign of Chaos).
+// Abilities and buffs for the Object Editor's tabs (docs/editor/abilities.md): AXhb's button place, AXhh's
+// research button place, and the buffs' icons and missile speeds.
+[AXhb]
+Art=ReplaceableTextures\CommandButtons\BTNTestAXhb-R.blp
+Buttonpos=1,2
+[AXhh]
+Art=ReplaceableTextures\CommandButtons\BTNTestAXhh-R.blp
+Buttonpos=1,1
+[AXhx]
+Art=ReplaceableTextures\CommandButtons\BTNTestAXhx-R.blp
+[AHhb]
+Art=ReplaceableTextures\CommandButtons\BTNTestAHhb-R.blp
+Buttonpos=0,2
+[BXhb]
+Buffart=ReplaceableTextures\CommandButtons\BTNTestBXhb-R.blp
+Missilespeed=1000
+[BXhh]
+Buffart=ReplaceableTextures\CommandButtons\BTNTestBXhh-R.blp
+[XXhb]
+Missilespeed=900

@@ -113,6 +113,8 @@ void R_ProfileEndFrame(void) { frame_test.ends++; }
 void R_ProfileBeginFrame(void) {}
 void R_InvalidateTextureBindingCache(void) {}
 void R_SetTextureBindingCacheEnabled(bool enabled) { (void)enabled; }
+void R_UpdateAnisotropy(void) {} /* r_texture.c's; the frames here load no texture */
+void R_PostGamma(GLuint drawable, size2_t size) { (void)drawable; (void)size; } /* r_post.c's; no GL here */
 void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32_t *bind_calls, uint32_t *unit_calls) {
     if (requests) *requests = 0;
     if (skipped) *skipped = 0;
@@ -123,7 +125,9 @@ void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32
 uint32_t Sys_Milliseconds(void) { return frame_test.current_time; }
 void Cbuf_AddText(cstring_t text) { (void)text; }
 void Cbuf_Execute(void) {}
+bool Com_RunCommandFile(void) { return false; } /* cmd.c's since scripted control; the frames here read no file */
 void Com_Quit(void) {}
+bool Com_ParentGone(uint32_t now) { (void)now; return false; } /* sys_parent.c's; these frames have no parent */
 bool SV_NeedsFrame(void) { return true; }
 bool SV_HasExternalControl(void) { return frame_test.external_control; }
 bool SV_LocalClientReadyForWorker(void) { return frame_test.server_client_ready; }

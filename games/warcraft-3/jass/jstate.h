@@ -18,6 +18,7 @@ KNOWN_AS(jass_coroutine_frame, jassCoroutineframe_t);
 KNOWN_AS(jass_program, jassprogram_t);
 KNOWN_AS(jass_ref, jassref_t);
 KNOWN_AS(jass_missing, jassmissing_t);
+KNOWN_AS(jass_filterframe, jassfilterframe_t);
 
 struct jass_missing { jassmissing_t *next; char name[]; };
 
@@ -34,14 +35,22 @@ struct jass_var {
         uint32_t returnstack;
         bool done;
         bool break_pending;  /* set by an exitwhen inside a nested block; cleared by eval_LOOP */
+        bool lane_frame;     /* function slot: called in one player's context, so its locals are that player's alone */
     } env;
     jassArray_t *_array;
+    /* Per-player value (JASS_LANES entries, lane k for player number k) when the value differs per local player, as
+     * GetLocalPlayer() and what is computed from it do; value is then NULL. NULL for a shared value. Owned. */
+    jassVar_t *lanes;
 };
 
 /* Shared handle metadata distinguishes VM-owned payloads from native light handles. */
 struct jass_ref {
     uint32_t refs, size, id;
     bool invalid; /* explicit removed-VM-handle state; size/id still track lifetime */
+    /* The host object's lifetime when the host pushed it (jassHost_t.HandleSerial): a unit's edict serial. Once the
+     * object's storage holds another lifetime the handle names a removed object (jass_handleended). 0: no lifetime. */
+    uint32_t serial;
+    jassType_t const *type; /* the type the handle was pushed with; a copy into a `handle` variable keeps it here */
 };
 
 struct jass_type {
@@ -98,7 +107,7 @@ struct jass_coroutine_frame {
     uint32_t loop_count;
     bool return_boolean;
     bool negate_condition;
-    bool condition_result;
+    uint32_t condition_mask; /* JASS_FRAME_IF_CONDITION: players (bit k = lane k) whose condition was true */
 };
 
 struct jass_coroutine {
@@ -121,6 +130,20 @@ struct jass_program {
 };
 
 #define MAX_JASS_STACK 256
+#define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
+
+/* A code function the engine evaluates on its caller's state (jass_evaluatecode: a trigger condition, a unit or force
+ * filter, an AI callback) and what it puts back there: when the function returns, and from jass_rterror when a
+ * runtime error unwinds past it. Lives on the evaluation's C stack; the root chains the live ones, innermost first. */
+struct jass_filterframe {
+    jassfilterframe_t *prev;
+    jass_t *state;
+    jmp_buf *boundary;        /* where an error raised inside it unwinds to; NULL when its own jass_call is that */
+    jassContext_t context;    /* the caller's */
+    jassVar_t *stack_pointer; /* the caller's frame */
+    uint32_t num_stack;
+    edict_t *unit;            /* currentunit */
+};
 
 struct jass_s {
     jassdict_t *globals;
@@ -135,6 +158,8 @@ struct jass_s {
     jassContext_t context;
     jass_t *root;
     jasscoroutine_t *coroutines;
+    /* Root only: last of `coroutines`, so a trigger action is queued without walking every sleeping thread. */
+    jasscoroutine_t *coroutine_tail;
     jasscoroutine_t *current_coroutine;
     bool halt_events;
     /* Runtime error state — owned by root, written by jass_rterror(). */
@@ -145,7 +170,11 @@ struct jass_s {
     jassFunc_t const *calling_function; /* innermost synchronous JASS call, for the same messages */
     jmp_buf sync_rterror_jmp;
     bool sync_rterror_jmp_set;
+    jassfilterframe_t *filters; /* root only: the evaluations running now, innermost first; never saved */
     uint32_t next_handle_id;
+    /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
+     * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
+    jassVar_t *handle_ids;
 };
 
 /* Primitive type table — indexed by JASSTYPEID. Defined in jdo.c. */

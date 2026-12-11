@@ -10,6 +10,7 @@
 #define update_h
 
 #include "shared.h"
+#include "sha.h"
 
 #ifndef BZ_VERSION
 #define BZ_VERSION "dev" /* the Makefile's OWW_VERSION: X.Y.Z at a release tag, else dev */
@@ -71,13 +72,8 @@ typedef struct {
     uint32_t num_entries;
 } updNews_t;
 
-/* Incremental SHA-256 (FIPS 180-4), fed as a download comes in. */
-typedef struct {
-    uint32_t h[8];
-    uint64_t len;
-    uint8_t buf[64];
-    uint32_t fill;
-} updSha256_t;
+/* Incremental SHA-256 (FIPS 180-4), fed as a download comes in: the SHA family's shared stream (common/sha.h). */
+typedef shaState_t updSha256_t;
 
 /* What UPD_ApplyStaged found at the start. */
 typedef enum {
@@ -96,6 +92,7 @@ cstring_t UPD_PlatformKey(cstring_t appimage);
 void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size);
 bool UPD_ParseNews(char const *json, size_t len, updNews_t *out);
 void UPD_NotesUrl(cstring_t tag, string_t out, size_t size);
+bool UPD_LauncherManaged(void);
 void UPD_Sha256Init(updSha256_t *s);
 void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size);
 void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]);

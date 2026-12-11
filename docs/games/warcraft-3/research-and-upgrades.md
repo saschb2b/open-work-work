@@ -124,6 +124,40 @@ available.
 path as normal completion. Scripted tech changes therefore update live unit
 stats rather than only changing the integer queried by JASS/AI.
 
+## Lowering research
+
+`BlzDecPlayerTechResearched(p, techid, n)` (1.29.2) is `G_AddPlayerTechResearched(client, techid, -n)` in
+`api_player.h`, not a path of its own. The researched level becomes `max(0, level - n)`; `n = 0` changes nothing,
+and a negative `n` raises the level as `AddPlayerTechResearched` would (TODO: retail's handling of a negative count
+is unverified). Tower-defense maps call it when a round resets.
+
+What the lower level takes back is what `G_ApplyTechLevelToOwnedUnits(client, techid, old, new)` applies on the way
+up, with `old > new`:
+
+- every effect in [Runtime stat effects](#runtime-stat-effects) on each owned unit listing the upgrade under
+  Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpo`/`rhpr` hit points and
+  regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0), `renw`
+  enabled attacks (back to the type's `weapsOn` at level 0), `rart` armor type (back to the type's `defType`);
+  `rasd` spill distance and `rats` attack speed are read from the live level at each launch or swing and need no
+  delta;
+- the Backpack inventory refresh and the Magic Sentry presentation, which follow the player's tech;
+- requirements: per-level `Requires`, ability research gates and unit/building requirements all read the live
+  level, and `G_InvalidateCommands` rebuilds the command card, so a research or ability the level had unlocked is
+  disabled again;
+- the offer: the research button shows `researched + 1` again, at that level's gold, lumber and time.
+
+Not taken back:
+
+- `rtma` unit transforms run only when the level first rises above 0; lowering to 0 does not turn the transformed
+  units back (TODO: retail unverified).
+- A research already in the queue keeps the level it was queued for, and completing it sets that level even if a
+  decrement lowered the researched level meanwhile (TODO: retail unverified).
+
+`wc3_tech_decrement.*` in `games/warcraft-3/game/tests/t_tech_decrement.c` researches a non-stock `R000` twice
+through the producer queue and `G_RunEntities`, lowers it by 1 and then past 0 from JASS, and checks
+`GetPlayerTechCount`/`GetPlayerTechResearched`, a unit's damage, the offered level and its cost, the follow-up
+research `R001` that requires it, and the price of researching it again.
+
 
 ## JASS research lifecycle events
 
@@ -168,6 +202,10 @@ supported by the verified Warsmash effect implementations. Effects remain driven
 `UpgradeData.slk` plus each unit type's `Upgrades Used` list; Human Barracks
 research such as Long Rifles and Animal War Training does not use unit-rawcode
 special cases.
+
+`rats` (attack speed, Ghoul Frenzy), `rart` (armor type, Reinforced Defenses), `raud` (Upgraded War Drums), `rauv`
+(Glyph of Ultravision) and `rlum` (Improved and Advanced Lumber Harvesting) are on a page of their own with the
+table of every effect code: [Research effects](research-effect-coverage.md).
 
 ### `ratx` — flat attack damage
 
@@ -301,6 +339,101 @@ units and future units use the same generic upgrade application path. Human
 Animal War Training (`Rhan`) therefore works for every affected unit type that
 lists that upgrade in `Upgrades Used`, rather than through a Knight-only table.
 
+### `rhpo` — maximum hit points as a share of the type's own
+
+`rhpo` (1.29.2's `CUpgradeHitPoints`) goes through the same path as `rhpx`, with the level value taken as a fraction
+of the unit type's authored hit points (`UnitBalance.maxHealth`, the map's `uhpm` when it sets one), never of the
+current maximum:
+
+```text
+rhpo(level) = UnitBalance.maxHealth * (base + mod * (level - 1))
+```
+
+Stock users are buildings: Imbued Masonry (`Rhac`, 0.1 + 0.1 a level) and Glyph of Fortification (`Rgfo`, 0.2 +
+0.2), each next to an `rarm` whose amount is the building's `defUp`. Both stack on the base, so X Hero Siege 3.12's
+castle (`hcas` with 10000 hit points and 20 armor; its script researches both at level 3 for the castle's player)
+has 10000 × (1 + 0.3 + 0.6) = 19000 hit points and 26 armor. Before `rhpo` was read it kept 10000 and fell about 8
+game minutes in, although a trace of every hit on it matched 1.29.2's numbers (Kel'Thuzad's 275 + 1d4 Pierce × 0.35
+Fortified × 0.391 for 26 armor = 38). TODO: whether retail rounds a fractional share (an Arcane Vault's 485 × 0.1)
+has not been measured; the engine keeps the fraction.
+
+`wc3_upgrade_hit_points.*` in `games/warcraft-3/game/tests/t_upgrade_hit_points.c` researches stock-shaped `Rhac`
+and `Rgfo` on that castle, lowers them again and places a second castle later, and checks a non-stock `Rhp9` row
+against a maximum another bonus had already raised.
+
+### `renw` enabled attacks
+
+`renw` is "Enable Weapons" in `Units\UpgradeEffectMetaData.slk`: type `attackBits`, 0 to 3, the type of
+`UnitWeapons.weapsOn`, with a Base row and no Mod row (as `rart`, `rroo`, `ruro` and `rtma` have). The value is a `weapsOn` mask (1 = attack 1,
+2 = attack 2, 3 = both) that **replaces** the unit type's own while the upgrade is researched; it is not added to it
+and does not grow with the level. 1.29.2 has three users, the same rows in Reign of Chaos and The Frozen Throne:
+
+| Upgrade | Row | Unit (`weapsOn`) | Result |
+|---|---|---|---|
+| Flying Machine Bombs `Rhgb` | `effect1=renw base1=3` | Flying Machine `hgyr` (1): attack 1 `air`, attack 2 `ground,structure,debris,item,ward` | bombs ground units and buildings as well |
+| Corrosive Breath `Recb` | `effect1=renw base1=3` | Chimaera `echm` (2): attack 1 siege on `structure,debris` at 850, attack 2 the magic splash, which lists structures too | attack 1 is chosen against a building, attack 2 against the rest |
+| Impaling Bolt `Repb` | `effect2=renw base2=2` | Glaive Thrower `ebal` (1): two identical `aline` attacks, attack 2 with `tree` | attack 2 instead of attack 1 |
+
+`Repb` is why the value is read as the new mask: 2 on a unit with 1 would be 3 if the bits were added, and the two
+3s would not need to be 3. No stock row tells the two readings apart by what a player sees (the Glaive Thrower's
+attacks differ only in `tree`), so "replace" rests on the field's type and on how the rows are written.
+
+`G_ApplyUpgradeLevelDelta` stores the mask in `unitState_t.weaps_on` as `WC3_WEAPS_ON_SET | mask`; the marker bit
+keeps a researched mask of 0 (no attacks) apart from "not researched", which is 0. `S_UnitAttackSlotEnabled`, the one
+function every attack check, target choice, the AI and the HUD ask for an attack slot, reads it in place of
+`UnitWeapons.attacksEnabled`; War Club, Root and Cyclone still override it there as before. It goes through the
+ordinary delta path, so it holds for units that exist when the research completes, for units built later
+(`G_ApplyPlayerUpgradesToUnit` at spawn), for a unit changing hands (`G_RebasePlayerUpgradesOnUnit`) and for
+`SetPlayerTechResearched` lowering the level, which gives the type's own mask back. `G_TransformUnitType` clears it
+with the other research-owned state before the new type's upgrades apply. It is saved with the unit (save version
+178). With two `renw` upgrades on one unit the last one applied wins and lowering either clears the mask; no stock
+unit has two.
+
+The mask itself is `S_UnitWeaponsOn` (`skills/s_attack.c`): the type's `weapsOn`, replaced by the research, by War
+Club or by an Ancient's form. `S_UnitAttackSlotEnabled` is that mask less the passing gates (Cloud, an Ancient
+rooting or uprooting), and the selected-unit info panel reads the same mask, so the panel shows one damage block per
+attack combat can use: a Flying Machine shows one block before Bombs and two after (the second with attack 2's
+damage, range and speed), and a Chimaera shows only its breath (attack 2) in the first block until Corrosive Breath
+puts the siege attack before it. Details are in
+[the selected-unit panel](economy-and-unit-presentation.md#selected-unit-damage-blocks).
+
+`G_StructureGrantsKillXP` and the SC2API unit data still read the type's mask.
+
+`wc3_upgrade_enable_weapons.*` in `games/warcraft-3/game/tests/t_upgrade_enable_weapons.c` spawns units from
+stock-shaped `hgyr`, `echm` and `ebal` rows and researches the three upgrades, plus a non-stock mask of 1 in the
+third effect slot on a unit with both attacks; it covers a unit built after the research, the other player's units,
+lowering the level, a save round trip, a change of owner and a morph.
+
+### `rasd` attack spill distance
+
+`rasd` is "Attack Spill Distance" in `Units\UpgradeEffectMetaData.slk` (Base `asdb` and Mod `asdm`, both `int`; the
+World Editor calls it "Attack Spill Distance Bonus"). The value is added to `UnitWeapons.spillDist1/2` of the unit's
+line weapons (`weapTp` `aline` and `mline`): how far the damage goes on behind the unit that was hit
+([Line weapons](attack-damage.md#line-weapons)). 1.29.2 has two users, the same rows in Reign of Chaos and The
+Frozen Throne, and both units' own `spillDist` is 0, so the research is the whole distance:
+
+| Upgrade | Row | Unit | Result |
+|---|---|---|---|
+| Storm Hammers `Rhhb` | `effect1=rasd base1=200` | Gryphon Rider `hgry`, attack 1 `mline` | the hammer goes through the enemies within 200 behind its target |
+| Impaling Bolt `Repb` | `effect1=rasd base1=200`, `effect2=renw base2=2` | Glaive Thrower `ebal`, `aline` | the bolt goes on 200 behind its target; `renw` moves it to attack 2, which may target trees |
+
+The effect was not read at all before: both researches completed and nothing pierced, and the Storm Hammers branch
+in `S_HumanAttackSplash` splashed inside the Gryphon Rider's `Qarea`, which its row leaves empty.
+
+It has no branch in `G_ApplyUpgradeLevelDelta` and no state on the unit: `attack_spill_distance()`
+(`skills/s_attack.c`) asks `G_UnitUpgradeEffectBonus(unit, rasd)` when a projectile launches, the same live lookup
+`rmnx` uses for a hero's mana. That reads the owner's researched level of every upgrade the unit lists under
+Upgrades Used, so it holds for units that exist when the research completes, units built later, a unit changing
+hands, a morph, a loaded game and `SetPlayerTechResearched` lowering the level, with nothing to save or rebase. A
+projectile in flight keeps the distance it launched with. `Asth`, the Storm Hammers icon ability, stays a passive
+with no behavior of its own.
+
+Not read: `rasr`, "Attack Spill Radius" (`asrb`/`asrm`), the same table's bonus to `spillRadius`. No 1.29.2 upgrade
+uses it; a map's own upgrade could.
+
+`wc3_line_weapons.*` in `games/warcraft-3/game/tests/t_line_weapons.c` covers both stock rows and a non-stock
+upgrade with two levels (120, 180) in the second effect slot.
+
 ### `rlev` — ability/spell level
 
 `rlev` uses the effect `code` as the affected ability rawcode. Matching
@@ -376,9 +509,10 @@ real player's slot.
 Map object overrides can edit a unit's `UnitBalance.upgrades` and map ability
 data is parsed from `war3map.w3a`. The ability override path applies fields
 such as `alev`, `arlv`, and DataA-I, but `arlv` retains its Hero-level meaning.
-Open Work Work does not currently merge `war3map.w3q` upgrade-object overrides, so
-custom maps cannot yet supply a new `rlev` upgrade-to-ability relation through
-that file. Unit object edits can change which upgrades a unit uses, but cannot
+A map's `war3map.w3q` gives an upgrade its own effect and code
+([map upgrades](#map-upgrades-war3mapw3q)), but the `rlev` path below still takes its
+upgrade-to-ability tiers from the stock table, so a custom map cannot yet supply a new
+relation through that file. Unit object edits can change which upgrades a unit uses, but cannot
 author the missing spell-to-upgrade tier. The stock table remains necessary
 until a supported authoritative source exposes those links and tiers. Do not
 infer them from text fields or repurpose `reqLevel`.
@@ -413,7 +547,14 @@ classic game data. This is a game/server setting and should be the same for
 all players in a match. Changing it midway through a match is unsupported.
 
 Normal damage reflection triggers only for a successfully resolved enemy
-`WPN_NORMAL` or `WPN_INSTANT` attack. The attack resolver uses the *selected*
+*melee* attack, by the engine's one definition of melee,
+`S_AttackProfileIsMelee`: a `WPN_NORMAL` weapon, or a `WPN_INSTANT` weapon with
+a range of at most 128. Retail 1.29.2 gives the Rifleman (`hrif`, range 400)
+and the Flying Machine (`hgyr`, range 500) an `instant` weapon in
+`Units\UnitWeapons.slk`, so the weapon type alone does not say melee; the
+`AEah`, `AUts` and `Rosp` tooltips all promise the return to melee attackers
+only. The same gate serves Thorns Aura, Spiked Carapace and Spiked Barricades
+(`t_thorns_melee.c`). The attack resolver uses the *selected*
 weapon profile, including Attack 2, not merely the attacker's first weapon.
 Retaliation uses independent Thorns, Carapace and Barricades events. The
 Barricades event follows the existing `S_SpellDamage` mitigation path, which
@@ -429,9 +570,8 @@ buildings, and is removed when research, construction/unsummoning state, or
 ownership no longer qualifies. Construction previews are deliberately
 excluded. No new serialized edict fields are required.
 
-Remaining external-data limitations: `war3map.w3q` upgrade overrides are not
-currently normalized; research level configuration comes from the loaded SLK
-and per-level requirements. Full art placement and rare lethal-hit/immunity
+Research level configuration comes from the loaded SLK, a map's `war3map.w3q`
+([map upgrades](#map-upgrades-war3mapw3q)) and per-level requirements. Full art placement and rare lethal-hit/immunity
 ordering should be compared with retail visual/gameplay captures.
 
 ### `rmnx` / `rmnr` — mana capacity and regeneration
@@ -469,21 +609,45 @@ level of the rawcode actually present in that selected unit type's `Upgrades
 Used` list. Units whose listed upgrades have no attack/armor class, such as the
 stock Peasant list, keep those level holders hidden.
 
+## Map upgrades (`war3map.w3q`)
+
+A map's own upgrades, as World Editor's Object Editor and the
+[map editor's Upgrades tab](../../editor/upgrades.md) write them: custom upgrades made from a
+standard one, and standard ones the map changes.
+
+| Step | Where |
+|---|---|
+| Read | `CM_ReadUpgrades` (`common/world.c`, the `upgrades` reader in `games/warcraft-3/common/world_w3.c`) reads the file in the extended layout (a level and a data-pointer word in every modification, in every version) into `mapInfo_t.originalUpgrades` and `userCreatedUpgrades`; CM owns the records while the map is loaded |
+| Rows | `G_SetMapUpgradeOverrides` (`g_upgrade_map.c`, called beside the unit and ability overrides in `g_main.c`) gives each a row of its own: its base's `UpgradeData_t` with the map's numbers on it, through one field table (`glvl`, `gglb`, `gglm`, `glmb`, `glmm`, `gtib`, `gtim`, `ginh`, `glob`, `gcls`, `grac`, `gef1-4`, `gba1-4`, `gmo1-4`, `gco1-4`). The changed standard upgrades come first, so a custom upgrade starts from its base as the map changed it |
+| Lookup | `G_UpgradeData(id)` returns the map's row before the table's, so cost, time, levels and effects of every caller follow; `G_StandardUpgradeData` is the table alone |
+| Texts | `FindConfigValue` asks `G_MapUpgradeText` first. `Name`, `Tip`, `Ubertip`, `Hotkey`, `Art` and `EditorSuffix` hold one value per level as a comma list: each level's is the map's modification at that level (a `TRIGSTR_` reference resolved), else the base's element of that level, the base's last past its levels; an element with a comma is quoted. `Requires`, `Requires1` ... and `Requiresamount` ... are a key per level (the number is the level less one). `Buttonpos` is `gbpx`,`gbpy`, the one the map leaves alone from the base. A key the map does not touch is the base's |
+
+- An effect or class is a string in the file (resolved through `G_MapString` when stored as a `TRIGSTR_` reference); an empty effect (World Editor's None) is effect 0.
+- A modification that is neither of these fields nor texts, one stored in another type than its field's, and a
+  custom upgrade whose base no table has are each logged by name (`G_SetMapUpgradeOverrides: ...`).
+- Nothing is saved: the rows are rebuilt from the map when it loads, as the unit and ability overrides are.
+- **Checks.** `wc3_upgrade_map.*` (`make test-wc3-engine`, `t_upgrade_map.c`): a custom upgrade of ten levels
+  through `G_GetResearchCommandState` and `G_QueueResearch` (100 gold for level 1, 400 for level 7, level 10 the
+  last), its per-level names, icons and requirements, a changed standard upgrade and a custom copy of it, and the
+  rows gone with the map. `process_map_launch.objects_map_plays_its_custom_units` loads `Launch-objects.w3m`, whose
+  `war3map.w3q` `maptool -objects` wrote as the editor does.
+
 ## Intentionally unresolved
 
-The flat and percentage movement-speed codes (`rmvx`, `rmov`) are now handled.
-Other effect families, including attack speed and hit-point regeneration,
-remain unresolved and must not mutate units without an authoritative contract.
+[Research effects](research-effect-coverage.md#every-effect-code-of-1292) lists every effect code of 1.29.2's
+`UpgradeData.slk` and whether it is applied. Every stock research now changes what its row says; `ratc` (Upgraded
+Moon Glaive) and `rspi` (Spiked Barricades) still work through their upgrade ids, not their effect codes, so a map's
+own upgrade with either effect does nothing. An effect is added only from its retail row and tooltip, never guessed.
 
 The following compatibility work also remains:
 
-- `war3map.w3q` custom upgrade-object overrides are not yet merged into the
-  normalized runtime upgrade rows;
+- whether every effect family reads a map's effect values is covered only as far as the effects above are;
 - W3I upgrade-availability records are parsed but are not yet applied to the
   research state;
-- Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, but combat
-  order selection still attacks through Attack 1; full WC3 Attack 1/Attack 2
-  selection remains unresolved;
+- Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, and combat
+  picks the enabled attack whose targets fit (attack 1 first, `attack_profile`
+  in `skills/s_attack.c`); the unit info panel shows the attacks of the same
+  mask ([enabled attacks](#renw-enabled-attacks));
 - transfer of researched technology itself through UpgradeData `inherit`
   remains unresolved; captured units already rebase their own modifiers to
   the new owner's existing tech level;

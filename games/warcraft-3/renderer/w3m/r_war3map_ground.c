@@ -6,6 +6,7 @@ typedef struct { shaderProg_t prog; w3ShadowState_t state; } w3ShadowShader_t;
 static w3ShadowShader_t w3_shadow_shader;
 static shader_desc_t w3_shadow_desc;
 static char const w3_shadow_fragment[] =
+    BZ_ENHANCED_FOG_GLSL
     "vec4 frag() {\n"
     /* A virtual transparent texel, rather than CLAMP_TO_EDGE followed by a
      * hard crop, preserves opaque edge pixels and lets them fade outside. */
@@ -69,6 +70,7 @@ splat_shader_t *R_W3ShadowShader(texture_t const *texture) {
     w3_shadow_shader.state.base.fogEnable = tr.viewDef.fogEnable && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL);
     w3_shadow_shader.state.base.fogColor = tr.viewDef.fogColor;
     w3_shadow_shader.state.base.fogParams = (vec2_t){tr.viewDef.fogStart, tr.viewDef.fogEnd};
+    w3_shadow_shader.state.base.scene = tr.scene;
     return R_SPLAT_SHADER(&w3_shadow_shader);
 }
 
@@ -1186,10 +1188,11 @@ static bool R_BlightTileCacheUpdate(viewDef_t const *view) {
     FOR_LOOP(cy, blight_tiles.height + 1) FOR_LOOP(cx, blight_tiles.width + 1) {
         int x = (int)lroundf((blight_tiles.origin.x - tr.world->center.x) / TILE_SIZE) + cx;
         int y = (int)lroundf((blight_tiles.origin.y - tr.world->center.y) / TILE_SIZE) + cy;
-        /* Blight changes eligible ground corners, never the terrain type owned by a cliff mesh. */
-        blight_tiles.corners[cx + cy * (blight_tiles.width + 1)] = !R_CliffOwnsCorner(tr.world, x, y) &&
+        /* Blight changes eligible ground corners, never the terrain type owned by a cliff mesh. The mask is asked
+         * first: classifying the tiles around every corner of a map without blight took 80 ms on 256 by 256. */
+        blight_tiles.corners[cx + cy * (blight_tiles.width + 1)] =
             TerrainMask_CornerValue(view->terrain_mask.cells, view->terrain_mask.width,
-                view->terrain_mask.height, cells_per_tile, cx, cy);
+                view->terrain_mask.height, cells_per_tile, cx, cy) && !R_CliffOwnsCorner(tr.world, x, y);
     }
     FOR_LOOP(ty, blight_tiles.height) FOR_LOOP(tx, blight_tiles.width) {
         uint8_t const *corners = &blight_tiles.corners[tx + ty * (blight_tiles.width + 1)];
@@ -1274,7 +1277,8 @@ static box3_t R_GroundSegmentBounds(war3map_t const *map, uint32_t sx, uint32_t 
 
 /* One whole-map vertex buffer per ground texture keeps the ground at one draw call per layer instead of one
  * per segment per layer. Tiles are baked segment by segment and each segment's first vertex is recorded, so
- * a terrain deformation re-bakes only its own slice in place (R_UpdateGroundSegment). */
+ * a terrain deformation or a map editor edit re-bakes only its own slice (R_UpdateGroundSegment). A ground of the
+ * tile list that no corner uses yet still gets its batch, empty, so the editor's first stroke of it has one to grow. */
 maplayer_t *R_BuildGroundLayerGlobal(war3map_t const *map, uint32_t layer) {
     uint32_t const segs_x = (map->width - 1 + GROUND_SEGMENT_SIZE - 1) / GROUND_SEGMENT_SIZE;
     uint32_t const segs_y = (map->height - 1 + GROUND_SEGMENT_SIZE - 1) / GROUND_SEGMENT_SIZE;
@@ -1312,10 +1316,6 @@ maplayer_t *R_BuildGroundLayerGlobal(war3map_t const *map, uint32_t layer) {
     }
     first[segment_count] = (uint32_t)(cursor - whole);
     ground_current_vertex = NULL;
-    if (cursor == whole) {
-        ri.MemFree(whole); ri.MemFree(first);
-        return NULL;
-    }
     mapLayer = ri.MemAlloc(sizeof(maplayer_t));
     mapLayer->texture = g_groundTextures[layer];
     mapLayer->type = MAPLAYERTYPE_GROUND;
@@ -1327,8 +1327,20 @@ maplayer_t *R_BuildGroundLayerGlobal(war3map_t const *map, uint32_t layer) {
     return mapLayer;
 }
 
-/* Re-bake one segment of every ground batch after its vertex heights changed. A tile's vertex count depends
- * on its ground type and cliff flags, never on height, so the slice is overwritten where it already lives. */
+/* Put a slice of another length, count vertices baked in ground_vertex_buffer, in place of slice index: the layer's
+ * buffer is made again at its exact new size around it on the GPU, and every later slice's first vertex moves. */
+static void R_ResizeGroundSlice(groundBatch_t *batch, uint32_t index, uint32_t count) {
+    maplayer_t *layer = batch->layer;
+    uint32_t const last = batch->columns * batch->rows, old = batch->first[index + 1] - batch->first[index];
+    layer->buffer = R_SpliceVertexArrayObject((buffer_t *)layer->buffer, &MAKE(vertexSplice_t, .total = layer->num_vertices, .first = batch->first[index], .removed = old, .count = count, .vertices = ground_vertex_buffer));
+    for (uint32_t i = index + 1; i <= last; i++) batch->first[i] += count - old;
+    layer->num_vertices = batch->first[last];
+}
+
+/* Re-bake one segment of every ground batch. A height change (a deformation, a height brush) keeps each tile's count,
+ * and the slice is overwritten where it lives. A ground painted over another, or a cliff raised or lowered, changes how
+ * many tiles a layer has there (a tile joins every layer up to its highest corner's ground), and the slice is resized.
+ * Such a slice used to be refused and logged on every edit, so the ground under an Apply Texture stroke never showed. */
 void R_UpdateGroundSegment(war3map_t const *map, uint32_t sx, uint32_t sy) {
     uint32_t const chunks = SEGMENT_SIZE / GROUND_SEGMENT_SIZE;
     FOR_LOOP(dy, chunks) FOR_LOOP(dx, chunks) {
@@ -1336,17 +1348,12 @@ void R_UpdateGroundSegment(war3map_t const *map, uint32_t sx, uint32_t sy) {
         if (g_groundSegmentBounds && gx < g_groundSegmentColumns && gy < g_groundSegmentRows)
             g_groundSegmentBounds[gx + gy * g_groundSegmentColumns] = R_GroundSegmentBounds(map, gx, gy);
         FOR_LOOP(layer, MAX_MAP_LAYERS) {
-            groundBatch_t const *batch = &g_groundBatches[layer];
-            uint32_t count;
+            groundBatch_t *batch = &g_groundBatches[layer];
             if (!batch->layer || gx >= batch->columns || gy >= batch->rows) continue;
-            uint32_t const index = gx + gy * batch->columns;
-            count = R_BakeGroundSegment(map, gx, gy, layer);
+            uint32_t const index = gx + gy * batch->columns, count = R_BakeGroundSegment(map, gx, gy, layer);
             ground_current_vertex = NULL;
-            if (count != batch->first[index + 1] - batch->first[index]) {
-                fprintf(stderr, "WC3 renderer: ground layer %u segment (%u,%u) re-baked %u vertices, expected %u\n", layer, gx, gy, count, batch->first[index + 1] - batch->first[index]);
-                continue;
-            }
-            if (count) R_UpdateVertexArrayObject(batch->layer->buffer, batch->first[index], ground_vertex_buffer, count);
+            if (count != batch->first[index + 1] - batch->first[index]) R_ResizeGroundSlice(batch, index, count);
+            else if (count) R_UpdateVertexArrayObject(batch->layer->buffer, batch->first[index], ground_vertex_buffer, count);
         }
     }
 }

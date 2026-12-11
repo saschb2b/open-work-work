@@ -91,8 +91,22 @@ uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
 }
-UNITINFO_ACCESS(TurnSpeed);
-UNITINFO_ACCESS(AcquireRange);
+/* The turn speed unit_turn_toward reads, in UnitData turnRate's radians per 0.03 s. Retail's setter (Warcraft III.exe
+ * 0x8009d0, 0x803990) keeps the value modulo 2 pi with a floor of 0.001. The natives wrote a field nothing read. */
+uint32_t SetUnitTurnSpeed(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    float const speed = fmodf((float)jass_checknumber(j, 2), 2.0f * (float)M_PI);
+    if (whichUnit) whichUnit->unitinfo.TurnSpeed = MAX(speed, 0.001f);
+    return 0;
+}
+uint32_t GetUnitTurnSpeed(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.TurnSpeed : 0);
+}
+/* The range the idle scan acquires with (G_AcquisitionRange). The natives used to write and read
+ * unitinfo.AcquireRange, which nothing consumed, so a melee map's SetUnitAcquireRange(u, 200.0) on each creep
+ * did nothing and camps attacked from their UnitWeapons acquire of 500 or 600. */
+UNIT_ACCESS(AcquireRange, runtime.acquisition_range);
 
 /* UnitData.uprw is authored in degrees, while the native setter/getter use
  * radians. Keep the runtime value in native units for movement and JASS. */
@@ -264,11 +278,13 @@ uint32_t SetUnitPosition(jass_t *j) {
 }
 uint32_t GetUnitDefaultAcquireRange(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.AcquireRange : 0);
+    /* The unit type's authored UnitWeapons acquire, whatever SetUnitAcquireRange stored; it returned 0. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitWeapons ? whichUnit->data.UnitWeapons->acquisitionRange : 0);
 }
 uint32_t GetUnitDefaultTurnSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.TurnSpeed : 0);
+    /* The type's turnRate (Warcraft III.exe 0x497570), whatever SetUnitTurnSpeed stored; it returned the stored value. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitData ? whichUnit->data.UnitData->turnRate : 0);
 }
 uint32_t GetUnitDefaultPropWindow(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -450,22 +466,22 @@ uint32_t SetUnitRescueRange(jass_t *j) {
 uint32_t SetHeroStr(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newStr = jass_checkinteger(j, 2);
-//    bool permanent = jass_checkboolean(j, 3);
-    if (whichHero) { G_InitUnitState(whichHero); whichHero->unit_state->hero.str = (uint32_t)MAX(0, newStr); G_RecomputeHeroStats(whichHero); }
+    bool permanent = jass_checkboolean(j, 3);
+    G_HeroSetBaseAttribute(whichHero, 0, newStr, permanent);
     return 0;
 }
 uint32_t SetHeroAgi(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newAgi = jass_checkinteger(j, 2);
-//    bool permanent = jass_checkboolean(j, 3);
-    if (whichHero) { G_InitUnitState(whichHero); whichHero->unit_state->hero.agi = (uint32_t)MAX(0, newAgi); G_RecomputeHeroStats(whichHero); }
+    bool permanent = jass_checkboolean(j, 3);
+    G_HeroSetBaseAttribute(whichHero, 1, newAgi, permanent);
     return 0;
 }
 uint32_t SetHeroInt(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newInt = jass_checkinteger(j, 2);
-//    bool permanent = jass_checkboolean(j, 3);
-    if (whichHero) { G_InitUnitState(whichHero); whichHero->unit_state->hero.intel = (uint32_t)MAX(0, newInt); G_RecomputeHeroStats(whichHero); }
+    bool permanent = jass_checkboolean(j, 3);
+    G_HeroSetBaseAttribute(whichHero, 2, newInt, permanent);
     return 0;
 }
 uint32_t GetHeroXP(jass_t *j) {
@@ -522,8 +538,7 @@ uint32_t SetHeroLevelBJ(jass_t *j) {
         int64_t const remove = (int64_t)whichHero->unit_state->hero.level - newLevel;
         G_HeroStripLevels(whichHero, (uint32_t)MIN(remove, (int64_t)UINT32_MAX));
     } else if (newLevel > (int32_t)whichHero->unit_state->hero.level) {
-        uint32_t const target = MIN((uint32_t)newLevel, G_MaxHeroLevel());
-        G_HeroSetXPForLevel(whichHero, MAX(whichHero->unit_state->hero.xp, G_HeroXPForLevel(target)));
+        G_HeroSetLevel(whichHero, (uint32_t)newLevel);
     }
     return 0;
 }
@@ -536,9 +551,7 @@ uint32_t SetHeroLevel(jass_t *j) {
          * (level only increases). Route through the XP transition so skill
          * points and both Hero-level event families per crossed level stay
          * identical to ordinary XP gains. */
-        uint32_t const target = MIN((uint32_t)level, G_MaxHeroLevel());
-        uint32_t const need = G_HeroXPForLevel(target);
-        G_HeroSetXPForLevel(whichHero, MAX(whichHero->unit_state->hero.xp, need));
+        G_HeroSetLevel(whichHero, (uint32_t)level);
     }
     return 0;
 }
@@ -546,6 +559,13 @@ uint32_t GetHeroProperName(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     cstring_t name = whichHero && whichHero->unit_state ? whichHero->unit_state->proper_name : NULL;
     return jass_pushstring(j, name ? name : "");
+}
+/* The Hero's own name, read back by GetHeroProperName and shown as its title; a unit that is no Hero keeps none. */
+uint32_t BlzSetHeroProperName(jass_t *j) {
+    edict_t *whichHero = jass_checkhandle(j, 1, "unit");
+    cstring_t name = jass_checkstring(j, 2);
+    if (G_UnitIsHero(whichHero)) G_RenameUnit(whichHero, &whichHero->unit_state->proper_name, name);
+    return 0;
 }
 uint32_t GetHeroLevel(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
@@ -646,19 +666,40 @@ uint32_t UnitDropItemTarget(jass_t *j) {
     edict_t *target = jass_checkhandle(j, 3, "widget");
     return jass_pushboolean(j, G_OrderGiveItemTarget(whichUnit, whichItem, target));
 }
+/* 1.29.2 (0x4aef70) refuses an attack type above 7, then hands the damage to the target's damage method, whose
+ * attack/damage-type rules G_ScriptDamageAmount follows. A null attacktype or damagetype handle reads as 0. */
 uint32_t UnitDamageTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *target = jass_checkhandle(j, 2, "widget");
     float amount = jass_checknumber(j, 3);
-    /* attack/ranged/attackType/damageType/weaponType are accepted but not yet modeled. */
-    (void)jass_checkboolean(j, 4);
+    bool const attack = jass_checkboolean(j, 4);
     (void)jass_checkboolean(j, 5);
-    (void)jass_checkhandle(j, 6, "attacktype");
-    (void)jass_checkhandle(j, 7, "damagetype");
-    (void)jass_checkhandle(j, 8, "weapontype");
-    if (!whichUnit || !target || amount <= 0.0f) return jass_pushboolean(j, 0);
+    uint32_t const *atk = jass_checkhandle(j, 6, "attacktype"), *dtype = jass_checkhandle(j, 7, "damagetype");
+    uint32_t const *wtype = jass_checkhandle(j, 8, "weapontype");
+    if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
-    T_Damage(target, whichUnit, (int)amount);
+    scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
+                                 .dtype = dtype ? *dtype : 0 };
+    T_DamageTyped(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg), attack,
+                  dmg.atk, dmg.dtype, wtype ? *wtype : 0u);
+    return jass_pushboolean(j, 1);
+}
+/* 1.29.2 (0x4aeea0) checks the attack type (7 at most) and the weapon type (24 at most), then hits the units at the
+ * point as G_ScriptDamagePoint describes; it returns true for a living source whether or not anything was there. */
+uint32_t UnitDamagePoint(jass_t *j) {
+    edict_t *src = jass_checkhandle(j, 1, "unit");
+    float const delay = jass_checknumber(j, 2), radius = jass_checknumber(j, 3);
+    vec2_t const at = { jass_checknumber(j, 4), jass_checknumber(j, 5) };
+    float const amount = jass_checknumber(j, 6);
+    /* TODO: attack/ranged (the attack flag and the ranged bit) and the weapon type (its impact sound) are not used. */
+    (void)jass_checkboolean(j, 7);
+    (void)jass_checkboolean(j, 8);
+    uint32_t const *atk = jass_checkhandle(j, 9, "attacktype"), *dtype = jass_checkhandle(j, 10, "damagetype");
+    uint32_t const *wtype = jass_checkhandle(j, 11, "weapontype");
+    if (!src || (atk && *atk >= SCRIPT_ATTACK_TYPES) || (wtype && *wtype > 24)) return jass_pushboolean(j, 0);
+    scriptDamagePoint_t const hit = { .dmg = { .source = src, .amount = amount, .atk = atk ? *atk : 0,
+                                               .dtype = dtype ? *dtype : 0 }, .at = at, .radius = radius, .delay = delay };
+    G_ScriptDamagePoint(&hit);
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitAddType(jass_t *j) {
@@ -666,6 +707,7 @@ uint32_t UnitAddType(jass_t *j) {
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
     whichUnit->script_unit_types |= (1u << *whichUnitType);
+    whichUnit->script_unit_types_removed &= ~(1u << *whichUnitType);
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitRemoveType(jass_t *j) {
@@ -673,6 +715,7 @@ uint32_t UnitRemoveType(jass_t *j) {
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
     whichUnit->script_unit_types &= ~(1u << *whichUnitType);
+    whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitCountBuffsEx(jass_t *j) {
@@ -730,6 +773,22 @@ uint32_t BlzEndUnitAbilityCooldown(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const abilityId = (uint32_t)jass_checkinteger(j, 2);
     S_SpellEndCooldown(whichUnit, abilityId);
+    return 0;
+}
+
+/* The rank (0-based in JASS) of an ability the unit has; another unit's copy and the type data stay as they are. */
+uint32_t BlzSetUnitAbilityCooldown(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    uint32_t const level = (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1;
+    float const seconds = jass_checknumber(j, 4);
+    if (unit && G_UnitAbilityLevel(unit, code)) S_SpellSetUnitCooldown(unit, code, level, seconds);
+    return 0;
+}
+
+uint32_t SetUnitUseFood(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    G_SetUnitUseFood(unit, jass_checkboolean(j, 2));
     return 0;
 }
 
@@ -884,23 +943,22 @@ uint32_t UnitItemInSlot(jass_t *j) {
     if (!item) return jass_pushnullhandle(j, "item");
     return jass_pushlighthandle(j, item, "item");
 }
+/* The three use natives order the unit to use an item it carries as a click on that item's slot does
+ * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken; they were
+ * stubs that returned false, so Monolith's computer ally never used its shard. */
 uint32_t UnitUseItem(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE)));
 }
 uint32_t UnitUseItemPoint(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    spellTarget_t const aim = { .type = SPELL_TARGET_POINT, .point = { jass_checknumber(j, 3), jass_checknumber(j, 4) } };
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &aim));
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    //handle_t target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    edict_t *target = jass_checkhandle(j, 3, "widget");
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -945,7 +1003,9 @@ uint32_t GetUnitLoc(jass_t *j) {
 }
 uint32_t GetUnitDefaultMoveSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.MoveSpeed : 0);
+    /* The type's UnitBalance spd; it returned the current base speed, so after SetUnitMoveSpeed a script's
+     * "reset to default" kept the set speed. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitBalance ? whichUnit->data.UnitBalance->speed : 0);
 }
 uint32_t GetOwningPlayer(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -967,8 +1027,15 @@ uint32_t GetUnitRace(jass_t *j) {
 }
 uint32_t GetUnitName(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t name = whichUnit ? G_UnitName(whichUnit->class_id) : NULL;
+    cstring_t name = whichUnit ? G_UnitDisplayName(whichUnit) : NULL;
     return jass_pushstring(j, name ? name : "");
+}
+/* Names this one unit (GetUnitName, info panel, hover); other units of its type keep the type's Name. */
+uint32_t BlzSetUnitName(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    cstring_t name = jass_checkstring(j, 2);
+    if (whichUnit) G_InitUnitState(whichUnit), G_RenameUnit(whichUnit, &whichUnit->unit_state->name, name);
+    return 0;
 }
 uint32_t GetUnitFoodUsed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1084,7 +1151,9 @@ uint32_t IsUnitType(jass_t *j) {
     if (*whichUnitType == 14) /* UNIT_TYPE_UNDEAD */
         return jass_pushboolean(j, whichUnit->data.UnitData &&
             WC3_RaceFromString(whichUnit->data.UnitData->race) == RACE_UNDEAD);
-    return jass_pushboolean(j, 0);
+    /* Town hall, worker, sapper, ancient, giant, tauren, mechanical: the unit's classification words. This returned
+     * false for all of them, so filters such as Footmen Frenzy's "town halls of the owner" matched nothing. */
+    return jass_pushboolean(j, G_UnitHasClassification(whichUnit, *whichUnitType));
 }
 uint32_t IsUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1131,9 +1200,26 @@ uint32_t IsUnitLoaded(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushboolean(j, whichUnit && S_CargoTransportForUnit(whichUnit) != NULL);
 }
-uint32_t IsHeroUnitId(jass_t *j) {
-    //int32_t unitId = jass_checkinteger(j, 1);
-    return jass_pushboolean(j, 0);
+/* A hero's rawcode starts with a capital letter, the rule World Editor follows when it numbers custom heroes (H000)
+ * and units (h000). The id arrives in engine byte order, first letter in the low byte. */
+static bool unit_id_is_hero(uint32_t id) { return isupper((int)(id & 0xff)); }
+uint32_t IsHeroUnitId(jass_t *j) { return jass_pushboolean(j, unit_id_is_hero((uint32_t)jass_checkinteger(j, 1))); }
+/* The UNIT_TYPE_* a unit type's data answers: hero, structure, its movement, and the words of its classification
+ * list. States of a live unit (dead, stunned, polymorphed...) are false for a type, as no unit is asked about. */
+uint32_t IsUnitIdType(jass_t *j) {
+    uint32_t id = (uint32_t)jass_checkinteger(j, 1);
+    uint32_t const *type = jass_checkhandle(j, 2, "unittype");
+    UnitData_t const *data = G_UnitData(id);
+    bool flying = data && data->moveTypeName && !strcasecmp(data->moveTypeName, "fly");
+    if (!type) return jass_pushboolean(j, 0);
+    switch (*type) {
+    case 0: return jass_pushboolean(j, unit_id_is_hero(id)); /* UNIT_TYPE_HERO */
+    case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsBuilding(id));
+    case 3: return jass_pushboolean(j, flying); /* UNIT_TYPE_FLYING */
+    case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, !flying);
+    }
+    cstring_t const word = G_UnitTypeWord(*type);
+    return jass_pushboolean(j, word && G_UnitRowsHaveClassification(G_UnitBalance(id), data, word));
 }
 uint32_t UnitShareVision(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1268,6 +1354,36 @@ uint32_t IssueTargetOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+}
+uint32_t BlzQueueImmediateOrderById(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    cstring_t name;
+    if (!whichUnit || M_IsDead(whichUnit)) return jass_pushboolean(j, false);
+    if (!G_UnitHasActiveOrder(whichUnit)) return jass_pushboolean(j, G_IssueImmediateOrderById(whichUnit, order));
+    name = G_OrderId2String(order);
+    return jass_pushboolean(j, name && G_QueueUnitOrder(whichUnit, name, UNIT_ORDER_TARGET_NONE,
+                                                        NULL, NULL, whichUnit->s.player, 0.0f, 0));
+}
+uint32_t BlzQueuePointOrderById(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    vec2_t point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    cstring_t name;
+    if (!whichUnit || M_IsDead(whichUnit)) return jass_pushboolean(j, false);
+    if (!G_UnitHasActiveOrder(whichUnit)) return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, &point));
+    name = G_OrderId2String(order);
+    return jass_pushboolean(j, name && G_IssueUnitPointOrder(whichUnit, name, &point, true, whichUnit->s.player, 0.0f));
+}
+uint32_t BlzQueueTargetOrderById(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    edict_t *target = jass_checkhandle(j, 3, "widget");
+    cstring_t name;
+    if (!whichUnit || M_IsDead(whichUnit)) return jass_pushboolean(j, false);
+    if (!G_UnitHasActiveOrder(whichUnit)) return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, target));
+    name = G_OrderId2String(order);
+    return jass_pushboolean(j, name && G_IssueUnitTargetOrder(whichUnit, name, target, true, whichUnit->s.player));
 }
 uint32_t IssueInstantTargetOrder(jass_t *j) {
     //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

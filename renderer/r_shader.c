@@ -1,6 +1,10 @@
 #include "r_local.h"
 #include "r_shader.h"
 
+_Static_assert(LIGHTING_ENHANCED == 1, "BZ_LIGHTING_MODES_GLSL writes lightingMode_t's values into GLSL");
+_Static_assert(SURFACE_PLAIN == 0 && SURFACE_RELIEF == 1 && SURFACE_WATER == 2 && WATER_ENHANCED == 1,
+               "BZ_SURFACES_GLSL writes surfaceKind_t's and waterMode_t's values into GLSL");
+
 /* -----------------------------------------------------------------------
  * Built-in renderer programs, described entirely as shader_desc_t.  Bodies
  * define vec4 vert()/frag(); the version prologue, declarations, and main()
@@ -121,6 +125,7 @@ const shader_desc_t sd_shadow_splat = {
         UNIFORM(fogEnable,      UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogColor,       UT_FLOAT_VEC3, PRECISION_LOW),
         UNIFORM(fogParams,      UT_FLOAT_VEC2, PRECISION_HIGH),
+        BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3),
@@ -130,14 +135,18 @@ const shader_desc_t sd_shadow_splat = {
     .Shared = {
         SHARED(texcoord, UT_FLOAT_VEC2),
         SHARED(color,    UT_COLOR),
+        SHARED(worldPos, UT_FLOAT_VEC3),
     },
     .VertexBody =
         "vec4 vert() {\n"
+        "  vec4 pos = u_model * vec4(a_position, 1.0);\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_color = a_color;\n"
-        "  return u_viewProjection * u_model * vec4(a_position, 1.0);\n"
+        "  v_worldPos = pos.xyz;\n"
+        "  return u_viewProjection * pos;\n"
         "}\n",
     .FragmentBody =
+        BZ_ENHANCED_FOG_GLSL
         "float crop_edges(vec2 tc) {\n"
         "  return step(abs(tc.x - 0.5), 0.5) * step(abs(tc.y - 0.5), 0.5);\n"
         "}\n"
@@ -204,6 +213,7 @@ const shader_desc_t sd_minimap_fog = {
         UNIFORM(viewProjection, UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(model,          UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(texture,        UT_SAMPLER_2D, PRECISION_LOW),
+        UNIFORM_AT(scene.fogMask, fogMask, UT_INT, PRECISION_LOW),
     },
     .Attributes = {
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3),
@@ -222,8 +232,13 @@ const shader_desc_t sd_minimap_fog = {
         "}\n",
     .FragmentBody =
         "vec4 frag() {\n"
-        "  float visibility = texture(u_texture, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).r;\n"
-        "  float alpha = clamp(1.0 - visibility, 0.0, 1.0) * v_color.a;\n"
+        /* The mask holds 0 unexplored, 0.5 explored and 1 visible (CL_UpdateFogTextureRows). Unexplored is opaque
+         * when u_fogMask is set (or translucent dark shroud when cleared); the colour's alpha is the cover over
+         * explored ground, fading to none where visible. */
+        "  float visibility = clamp(texture(u_texture, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).r, 0.0, 1.0);\n"
+        "  float unexp = u_fogMask != 0 ? 1.0 : 230.0 / 255.0;\n"
+        "  float alpha = visibility < 0.5 ? mix(unexp, v_color.a, visibility * 2.0)\n"
+        "                                 : mix(v_color.a, 0.0, visibility * 2.0 - 1.0);\n"
         "  return vec4(v_color.rgb, alpha);\n"
         "}\n",
 };
@@ -249,6 +264,9 @@ const shader_desc_t sd_default = {
         UNIFORM(fogParams,      UT_FLOAT_VEC2, PRECISION_LOW),
         UNIFORM(baseColor,      UT_FLOAT_VEC4, PRECISION_LOW),
         UNIFORM(shadowMode,     UT_INT,        PRECISION_LOW),
+        UNIFORM(surface,        UT_INT,        PRECISION_LOW),
+        UNIFORM_AT(scene.water, waterMode, UT_INT, PRECISION_LOW),
+        BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3),
@@ -260,7 +278,7 @@ const shader_desc_t sd_default = {
         SHARED(texcoord,    UT_FLOAT_VEC2),
         SHARED(texcoord2,   UT_FLOAT_VEC2),
         SHARED(normal,      UT_FLOAT_VEC3),
-        SHARED(lightDir,    UT_FLOAT_VEC3),
+        SHARED(worldPos,    UT_FLOAT_VEC3),
         SHARED(lighting,    UT_FLOAT_VEC3),
         SHARED(shadowlight, UT_FLOAT_VEC3),
         SHARED(color,       UT_COLOR),
@@ -298,21 +316,31 @@ const shader_desc_t sd_default = {
         "  }\n"
         "  return result;\n"
         "}\n"
+        BZ_LIGHTING_MODES_GLSL
         "vec4 vert() {\n"
         "  vec4 pos = u_model * vec4(a_position, 1.0);\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = (u_textureMatrix * pos).xy;\n"
         "  v_normal = normalize(u_normalMatrix * a_normal);\n"
+        "  v_worldPos = pos.xyz;\n"
         "  v_shadowlight = vec3(0.0);\n"
-        "  v_lighting = u_lightCount > 0 ? environment_lighting(v_normal, pos.xyz) : vec3(0.0);\n"
+        /* Enhanced lights each pixel (enh_lighting); the per-vertex sum is Classic's. */
+        "  v_lighting = u_lightCount > 0 && u_lightMode != LIGHTING_ENHANCED ?\n"
+        "    environment_lighting(v_normal, pos.xyz) : vec3(0.0);\n"
         "  v_shadow = u_lightMatrix * pos;\n"
         "  v_color = a_color;\n"
-        "  v_lightDir = -normalize(vec3(u_lightMatrix[0][2], u_lightMatrix[1][2], u_lightMatrix[2][2])) * 1.2;\n"
         "  return u_viewProjection * pos;\n"
         "}\n",
     .FragmentBody =
+        BZ_ENHANCED_FOG_GLSL
+        BZ_ENHANCED_LIGHT_GLSL
+        BZ_ENHANCED_WATER_GLSL
+        BZ_SURFACES_GLSL
+        /* The fixed light without an environment light: toward the shadow map's light, which the varying v_lightDir
+         * once carried from the vertex stage; it depends on uniforms only, and Enhanced needed the varying slot. */
         "float get_light() {\n"
-        "  return dot(v_normal, v_lightDir);\n"
+        "  vec3 toLight = -normalize(vec3(u_lightMatrix[0][2], u_lightMatrix[1][2], u_lightMatrix[2][2]));\n"
+        "  return dot(v_normal, toLight * 1.2);\n"
         "}\n"
         BZ_SHADOW_GLSL
         "float get_shadow() {\n"
@@ -327,15 +355,37 @@ const shader_desc_t sd_default = {
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
         "}\n"
         "#endif\n"
+        BZ_FOW_TERRAIN_GLSL
         "vec4 frag() {\n"
-        "  vec4 col = texture(u_texture, v_texcoord) * v_color * u_baseColor;\n"
-        "#ifdef USE_FOGOFWAR\n"
-        "  col.rgb *= get_fogofwar() * get_lighting();\n"
-        "#else\n"
-        "  col.rgb *= get_lighting();\n"
-        "#endif\n"
-        /* Baked map texels cover the whole map like the fog-of-war texture; their alpha is the shadow's opacity. */
+        "  vec4 texel = texture(u_texture, v_texcoord);\n"
+        "  vec4 col = texel * v_color * u_baseColor;\n"
+        /* r_water is its own setting: Enhanced water also runs under Classic lighting, and Classic water under
+         * Enhanced lighting is the plain surface lit like the rest. */
+        "  bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;\n"
+        "  if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {\n"
+        "    vec3 n = normalize(v_normal), view = normalize(v_worldPos - u_eye), toSun, sunColor;\n"
+        "    float shadow = get_shadow();\n"
+        "    enh_key(toSun, sunColor);\n"
+        /* Ground tiles keep the geometric normal: the relief's taps would read the next atlas tile at cell edges. */
+        "    float relief = water ? ENH_WATER_RELIEF : u_surface == SURFACE_RELIEF ? 1.0 : 0.0;\n"
+        "    float height = enh_height(texture(u_texture, v_texcoord, ENH_RELIEF_BIAS));\n"
+        "    vec3 bump = enh_relief(n, v_worldPos, height, relief);\n"
+        "    vec3 light = enh_lighting(bump, v_worldPos, shadow);\n"
+        "    if (water) {\n"
+        /* v_color.a is the Water.slk depth tint's alpha: 0 at the dry rim, rising with depth. */
+        "      float mean = enh_height(texture(u_texture, v_texcoord, ENH_WATER_MEAN_BIAS));\n"
+        "      col = enh_water(col, texel, mean, v_color.a, n, bump, view, toSun, sunColor, light, shadow);\n"
+        "    } else {\n"
+        "      col.rgb = enh_material(col.rgb, n, view, toSun, sunColor, light, shadow);\n"
+        "    }\n"
+        "  } else {\n"
+        "    col.rgb *= get_lighting();\n"
+        "  }\n"
+        /* Baked map texels cover the whole map like the fog-of-war texture; apply before fog shading. */
         "  if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;\n"
+        "#ifdef USE_FOGOFWAR\n"
+        "  col.rgb = apply_fow_terrain(col.rgb, get_fogofwar());\n"
+        "#endif\n"
         BZ_SCENE_FOG_GLSL
         "  return col;\n"
         "}\n",
@@ -379,6 +429,7 @@ const shader_desc_t sd_model = {
         /* Instanced variant only: float32 matrices need a highp sampler on GLES (the prologue's default is lowp). */
         UNIFORM(instances,                 UT_SAMPLER_2D, PRECISION_HIGH),
         UNIFORM(instanceBase,              UT_INT,        PRECISION_HIGH),
+        BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
         ATTRIB(position,     attrib_position,     UT_FLOAT_VEC3),
@@ -395,8 +446,11 @@ const shader_desc_t sd_model = {
         SHARED(texcoord,    UT_FLOAT_VEC2),
         SHARED(texcoord2,   UT_FLOAT_VEC2),
         SHARED(lighting,    UT_FLOAT_VEC3),
+        SHARED(normal,      UT_FLOAT_VEC3),
+        SHARED(worldPos,    UT_FLOAT_VEC3),
     },
     .VertexBody =
+        BZ_LIGHTING_MODES_GLSL
         "const int MODEL_LIGHT_OMNI = 0;\n"
         "const int MODEL_LIGHT_DIRECT = 1;\n"
         "const int MODEL_LIGHT_AMBIENT = 2;\n"
@@ -415,10 +469,14 @@ const shader_desc_t sd_model = {
         "  float atten = 1.0 / (dist * dist);\n"
         "  return clamp(color * atten * max(dot(n, l), 0.0), vec3(0.0), vec3(1.0)) + ambient * atten;\n"
         "}\n"
+        /* Classic lights each vertex; Enhanced passes the normal and position on and lights each pixel. */
         "vec3 vertex_lighting(vec3 normal, vec3 worldPos) {\n"
         "  vec3 n = normalize(normal);\n"
         "  vec3 lighting = vec3(0.0);\n"
         "  v_shadowlight = vec3(0.0);\n"
+        "  v_normal = n;\n"
+        "  v_worldPos = worldPos;\n"
+        "  if (u_lightMode == LIGHTING_ENHANCED) return lighting;\n"
         "  for (int i = 0; i < 8; ++i) {\n"
         "    if (i >= u_lightCount) break;\n"
         "    vec3 contribution = apply_light(u_lights[i], n, worldPos);\n"
@@ -494,29 +552,40 @@ const shader_desc_t sd_model = {
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
         "}\n"
         "#endif\n"
+        BZ_FOW_OBJECT_GLSL
         BZ_SHADOW_GLSL
+        BZ_ENHANCED_FOG_GLSL
+        BZ_ENHANCED_LIGHT_GLSL
         "vec4 frag() {\n"
         "  vec2 uv = (u_uvMatrix * vec3(v_texcoord, 1.0)).xy;\n"
         "  vec4 col = texture(u_texture, uv);\n"
         "  col *= u_geosetColor;\n"
-        "  col *= u_layerAlpha;\n"
         "  col *= v_color;\n"
         /* The depth pass needs the cutout only: MSAA's alpha-to-coverage has no samples in a depth map. */
         "  if (u_shadowMode == SHADOW_CAST) {\n"
+        "    col *= u_layerAlpha;\n"
         "    if (u_alphaKey && col.a < u_alphaCutoff) discard;\n"
         "    return col;\n"
         "  }\n"
         "  if (!u_unshaded) {\n"
-        "    vec3 light = v_lighting;\n"
-        "    if (u_shadowMode == SHADOW_RECEIVE)\n"
-        "      light -= v_shadowlight * (1.0 - shadow_visibility(u_shadowmap, v_shadow));\n"
-        "    light = min(light, vec3(1.0));\n"
-        "    col.rgb *= light;\n"
+        "    float visible = u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0;\n"
+        "    if (u_lightMode == LIGHTING_ENHANCED) {\n"
+        "      vec3 n = normalize(v_normal), view = normalize(v_worldPos - u_eye), toSun, sunColor;\n"
+        "      vec3 bump = enh_relief(n, v_worldPos, enh_height(texture(u_texture, uv, ENH_RELIEF_BIAS)), 1.0);\n"
+        "      enh_key(toSun, sunColor);\n"
+        "      vec3 light = enh_lighting(bump, v_worldPos, visible);\n"
+        "      col.rgb = enh_material(col.rgb, n, view, toSun, sunColor, light, visible);\n"
+        "    } else {\n"
+        "      col.rgb *= min(v_lighting - v_shadowlight * (1.0 - visible), vec3(1.0));\n"
+        "    }\n"
         "  }\n"
+        /* After the light: the tone curve is not linear, so a fading layer is shaded first and faded after. Classic's
+         * product is the same in either order. */
+        "  col *= u_layerAlpha;\n"
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
-        "  if (fog <= 0.0) discard;\n"
-        "  col.rgb *= fog;\n"
+        "  if (fog <= 0.0 && u_fogMask != 0) discard;\n"
+        "  col.rgb = apply_fow_object(col.rgb, fog);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
         "  if (u_alphaKey) {\n"
@@ -621,7 +690,10 @@ void R_LoadShaderState(shaderLoad_t const *load) {
     if (!gs_load(load->prog, load->desc, load->state, load->state_size, &options)) Sys_Exit(EXIT_FAILURE);
 }
 void R_DeleteShader(shaderProg_t *prog) { gs_delete(prog); }
+static void R_EnsureBuiltinShader(shaderProg_t *prog);
+
 void R_UploadShader(shaderProg_t *prog, void const *state) {
+    R_EnsureBuiltinShader(prog);
     if (!gs_apply(prog, state)) Sys_Exit(EXIT_FAILURE);
 }
 
@@ -696,20 +768,7 @@ void R_ShutdownModelShader(void) {
     model_shader_loaded = instanced_shader_loaded = false;
 }
 
-/* Map the public SHADERTYPE selector to the matching sprite program. */
-spriteProg_t *R_SpriteShader(SHADERTYPE type) {
-    switch (type) {
-        case SHADER_SPLAT:         return &tr.shader_splat;
-        case SHADER_SHADOWSPLAT:   return &tr.shader_shadowSplat;
-        case SHADER_COMMANDBUTTON: return &tr.shader_commandButton;
-        case SHADER_MINIMAP:       return &tr.shader_minimap;
-        case SHADER_MINIMAP_FOG:   return &tr.shader_minimapFog;
-        case SHADER_UNLIT:         return &tr.shader_unlit;
-        default:                   return &tr.shader_ui;
-    }
-}
-
-/* Builtin lifetime is renderer-owned; this table is shared by load and shutdown. */
+/* Builtin lifetime is renderer-owned; this table is shared by load, lazy ensure and shutdown. */
 static struct { shader_desc_t const *desc; spriteProg_t *shader; } builtin_shaders[] = {
     { &sd_unlit, &tr.shader_ui }, { &sd_splat, &tr.shader_splat },
     { &sd_shadow_splat, &tr.shader_shadowSplat }, { &sd_commandbutton, &tr.shader_commandButton },
@@ -717,14 +776,44 @@ static struct { shader_desc_t const *desc; spriteProg_t *shader; } builtin_shade
     { &sd_unlit, &tr.shader_unlit },
 };
 
-void R_LoadBuiltinShaders(void) {
-    FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders)) {
-        spriteProg_t *shader = builtin_shaders[i].shader;
-        memset(shader, 0, sizeof(*shader));
-        R_LoadShader(builtin_shaders[i].desc, R_ShaderDefines(false), shader);
+/* Compile a builtin program on first use so UI-only starts (the launcher) skip terrain, water, splat and minimap
+ * shader compilation altogether. gs_load populates only sampler units, leaving caller-filled state intact. */
+static void R_EnsureBuiltinShader(shaderProg_t *prog) {
+    if (!prog || prog->progid) return;
+    if (prog == &tr.shader_default.prog) {
+        R_LoadShader(&sd_default, R_ShaderDefines(false), &tr.shader_default);
+        return;
     }
+    FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders)) {
+        if (prog == &builtin_shaders[i].shader->prog) {
+            R_LoadShader(builtin_shaders[i].desc, R_ShaderDefines(false), builtin_shaders[i].shader);
+            return;
+        }
+    }
+}
+
+/* Map the public SHADERTYPE selector to the matching sprite program, compiling it on first use. */
+spriteProg_t *R_SpriteShader(SHADERTYPE type) {
+    spriteProg_t *shader;
+    switch (type) {
+        case SHADER_SPLAT:         shader = &tr.shader_splat; break;
+        case SHADER_SHADOWSPLAT:   shader = &tr.shader_shadowSplat; break;
+        case SHADER_COMMANDBUTTON: shader = &tr.shader_commandButton; break;
+        case SHADER_MINIMAP:       shader = &tr.shader_minimap; break;
+        case SHADER_MINIMAP_FOG:   shader = &tr.shader_minimapFog; break;
+        case SHADER_UNLIT:         shader = &tr.shader_unlit; break;
+        default:                   shader = &tr.shader_ui; break;
+    }
+    R_EnsureBuiltinShader(&shader->prog);
+    return shader;
+}
+
+void R_LoadBuiltinShaders(void) {
+    FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders))
+        memset(builtin_shaders[i].shader, 0, sizeof(*builtin_shaders[i].shader));
     memset(&tr.shader_default, 0, sizeof(tr.shader_default));
-    R_LoadShader(&sd_default, R_ShaderDefines(false), &tr.shader_default);
+    /* Only the UI shader is compiled eagerly; every other builtin compiles lazily on first draw. */
+    R_LoadShader(&sd_unlit, R_ShaderDefines(false), &tr.shader_ui);
 }
 
 void R_ShutdownBuiltinShaders(void) {

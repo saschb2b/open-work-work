@@ -3,10 +3,14 @@
 #define WC3_BUILD_CELL_SIZE 32.0f
 #define WC3_BUILD_GRID_SIZE 64.0f
 #define WC3_BUILD_START_LIFE 0.10f
-#define WC3_BUILD_CANCEL_REFUND_PERCENT 75 // percent; base construction-cancel refund
+#define WC3_CONSTRUCTION_REFUND_RATE 0.75 // fraction; 1.29.2's Misc ConstructionRefundRate; used when the data has no key
+#define WC3_UPGRADE_REFUND_RATE 0.75 // fraction; MiscGame.txt 1.29.2's UpgradeRefundRate; used when the data has no key
+#define WC3_REFUND_EPSILON 0.0001 // resources; lifts 0.29 * 100 = 28.999... back to 29 before a refund is rounded down
 #define WC3_BUILD_DISPLACE_MARGIN_CELLS 4.0f /* retail clears the four-cell construction approach lane */
 #define WC3_BUILD_SITE_INDICATOR_ALPHA 128
 #define WC3_PLAYER_HERO_LIMIT 3 // heroes; standard melee limit shared by Altar and Tavern recruitment
+#define WC3_HALL_TIERS 9 // tiers; Warcraft III.exe 1.29.2 reads XPFactor from TWN1..TWN9; bounds the hero bonus walk
+#define WC3_REQUIREMENT_TYPES 256 // unit types; a requirement and all it upgrades into; Footmen Frenzy's switcher is 20
 
 static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_unit);
 
@@ -98,10 +102,14 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_MOVE_SPEED    MAKEFOURCC('r', 'm', 'v', 'x')
 #define ID_UPGRADE_EFFECT_MOVE_PERCENT  MAKEFOURCC('r', 'm', 'o', 'v')
 #define ID_UPGRADE_EFFECT_HIT_POINTS    MAKEFOURCC('r', 'h', 'p', 'x')
+#define ID_UPGRADE_EFFECT_HIT_POINT_PERCENT MAKEFOURCC('r', 'h', 'p', 'o') // fourcc; CUpgradeHitPoints, a share of HP
 #define ID_UPGRADE_EFFECT_HEALTH_REGEN  MAKEFOURCC('r', 'h', 'p', 'r')
 #define ID_UPGRADE_EFFECT_UNIT_TRANSFORM MAKEFOURCC('r', 't', 'm', 'a')
 #define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
 #define ID_UPGRADE_EFFECT_MANA_REGEN    MAKEFOURCC('r', 'm', 'n', 'r') // fourcc; mana-regeneration upgrade effect
+#define ID_UPGRADE_EFFECT_ENABLE_WEAPONS MAKEFOURCC('r', 'e', 'n', 'w') // fourcc; "Enable Weapons", a weapsOn mask
+#define ID_UPGRADE_EFFECT_ARMOR_TYPE MAKEFOURCC('r', 'a', 'r', 't') // fourcc; "Armor Type", steps up the defType order
+#define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
 
 static uint8_t G_PlacementFlags(cstring_t list) {
     uint8_t flags = 0;
@@ -380,7 +388,10 @@ static abilityUpgradeRequirement_t G_GetAbilityUpgradeRequirement(
     return result;
 }
 
-float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
+/* The owner's researched value of one effect over the unit's Upgrades Used: Base plus Mod per further level, from any
+ * of the four slots. A nonzero code takes only the slots naming that rawcode (raud's ability); found is set when a
+ * researched slot holds the effect at all, for effects with no number (rauv). */
+static float G_UnitUpgradeEffectSum(edict_t const *unit, uint32_t effect, uint32_t code, bool *found) {
     gameClient_t *owner;
     char token[64];
     float bonus = 0.0f;
@@ -394,10 +405,26 @@ float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
         memcpy(&upgrade_id, token, sizeof(upgrade_id)); upgrade = G_UpgradeData(upgrade_id);
         level = G_GetPlayerTechResearchedLevel(owner, upgrade_id);
         if (!upgrade || upgrade->id != upgrade_id || level <= 0) continue;
-        FOR_LOOP(i, 4) if (upgrade->effect[i] == effect)
+        FOR_LOOP(i, 4) if (upgrade->effect[i] == effect && (!code || upgrade->effectCode[i] == code)) {
             bonus += G_UpgradeEffectValue(upgrade, i, level);
+            if (found) *found = true;
+        }
     }
     return bonus;
+}
+
+float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
+    return G_UnitUpgradeEffectSum(unit, effect, 0, NULL);
+}
+
+float G_UnitUpgradeAbilityBonus(edict_t const *unit, uint32_t effect, uint32_t ability) {
+    return ability ? G_UnitUpgradeEffectSum(unit, effect, ability, NULL) : 0.0f;
+}
+
+bool G_UnitHasUpgradeEffect(edict_t const *unit, uint32_t effect) {
+    bool found = false;
+    G_UnitUpgradeEffectSum(unit, effect, 0, &found);
+    return found;
 }
 
 /* Command abilities such as Footman Defend are authored on the unit before
@@ -628,6 +655,29 @@ bool G_UnitAbilityResearchRequirement(edict_t const *unit, uint32_t ability_id,
     return research_id && *research_id != 0;
 }
 
+/* renw ("Enable Weapons") was not read at all: Flying Machine Bombs (Rhgb) and Corrosive Breath (Recb) completed and
+ * the unit kept its type's weapsOn. The value is a weapsOn mask with a Base and no Mod (attackBits, 0..3) that
+ * replaces the type's own while researched; S_UnitAttackSlotEnabled reads it. A map's w3q may hold any number, so
+ * only the two attack bits are kept. */
+static void G_SetResearchedWeapons(edict_t *unit, float base, int32_t level) {
+    unit->unit_state->weaps_on = level > 0 ? WC3_WEAPS_ON_SET | ((uint32_t)(int32_t)base & 3u) : 0;
+}
+
+/* rart ("Armor Type") was not read at all: Reinforced Defenses (Rorb) completed and Burrows and Watch Towers stayed
+ * Heavy, so Siege dealt 1.00 instead of 1.50 and Piercing 1.00 instead of 0.35. The value has a Base and no Mod
+ * (defenseTypeInt) and is added to the unit's defense index: Rorb stores 1, its three users are all `large` (2) and
+ * its tooltip says Fortified (3). The World Editor's own list reads that 1 as "Medium", which no stock row agrees
+ * with. Returns whether the type changed.
+ * TODO: only large + 1 is confirmed by retail data; what 1.29.2 does with a sum past either end of the order has not
+ * been measured, so it is held to the order here and said. */
+static bool G_StepDefenseType(edict_t *unit, int32_t steps) {
+    int32_t const def = (int32_t)unit->unit_state->defense_type + steps;
+    if (def < 0 || def >= WC3_DEFENSE_TYPES)
+        fprintf(stderr, "rart: %.4s defense type %d held to the order\n", (char const *)&unit->class_id, def);
+    unit->unit_state->defense_type = (uint32_t)MAX(0, MIN(WC3_DEFENSE_TYPES - 1, def));
+    return steps != 0;
+}
+
 static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade,
                                      int32_t old_level, int32_t new_level) {
     bool changed = false;
@@ -694,9 +744,13 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
                 unit->unitinfo.MoveSpeed += new_value - old_value;
                 changed = true;
             }
-        } else if (effect == ID_UPGRADE_EFFECT_HIT_POINTS) {
-            float const delta = G_UpgradeEffectValue(upgrade, i, new_level) -
-                                G_UpgradeEffectValue(upgrade, i, old_level);
+        } else if (effect == ID_UPGRADE_EFFECT_HIT_POINTS || effect == ID_UPGRADE_EFFECT_HIT_POINT_PERCENT) {
+            /* rhpo (Imbued Masonry, Glyph of Fortification) is a share of the type's own hit points, as rmov is of
+             * its speed; it was ignored before, so X Hero Siege's castle kept 10000 of its 19000.
+             * TODO: whether retail rounds a fractional share (an Arcane Vault's 485 * 0.1) has not been measured. */
+            float const scale = effect == ID_UPGRADE_EFFECT_HIT_POINT_PERCENT ? unit->data.UnitBalance->maxHealth : 1.0f;
+            float const delta = scale * (G_UpgradeEffectValue(upgrade, i, new_level) -
+                                         G_UpgradeEffectValue(upgrade, i, old_level));
             if (delta != 0.0f) {
                 G_ApplyPermanentMaxHealthBonus(unit, delta);
                 changed = true;
@@ -737,7 +791,11 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
             unit->unit_state->mana_regen_bonus += G_UpgradeEffectValue(upgrade, i, new_level) -
                                       G_UpgradeEffectValue(upgrade, i, old_level);
             changed = true;
-        }
+        } else if (effect == ID_UPGRADE_EFFECT_ENABLE_WEAPONS) {
+            G_SetResearchedWeapons(unit, upgrade->effectBase[i], new_level);
+            changed = true;
+        } else if (effect == ID_UPGRADE_EFFECT_ARMOR_TYPE)
+            changed |= G_StepDefenseType(unit, (int32_t)upgrade->effectBase[i] * ((new_level > 0) - (old_level > 0)));
     }
     if (changed) G_InvalidateUnitInfoPanel(unit);
 }
@@ -937,15 +995,31 @@ float G_UpgradeResearchTime(uint32_t upgrade_id, int32_t level_value) {
     return (float)MAX(0, upgrade->timeBase + upgrade->timeMod * (level_value - 1));
 }
 
+/* Map morphed hero unit forms back to their base hero type so 1-per-type caps still hold while morphed. */
+static uint32_t G_HeroCanonicalType(uint32_t class_id) {
+    switch (class_id) {
+    case MAKEFOURCC('E','d','m','m'): return MAKEFOURCC('E','d','e','m');
+    case MAKEFOURCC('N','r','o','b'): return MAKEFOURCC('N','t','i','n');
+    case MAKEFOURCC('N','a','l','m'):
+    case MAKEFOURCC('N','a','l','2'):
+    case MAKEFOURCC('N','a','l','3'): return MAKEFOURCC('N','a','l','c');
+    default: return class_id;
+    }
+}
+
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid) {
     int32_t count = G_GetPlayerTechResearchedLevel(client, techid);
     uint32_t player;
 
     if (!client || !techid) return 0;
     player = client->ps.number;
-    /* A dead Hero still consumes its techtree/hero-limit slot.  Revival
-     * restores the same object and must not make a second unlock available. */
-    FILTER_EDICTS(ent, ent->inuse && ent->class_id == techid && ent->s.player == player &&
+    /* A dead Hero still consumes its techtree/hero-limit slot. Revival restores
+     * the same object and must not make a second unlock available. Illusions
+     * never count toward techtree/hero-type limits; morphed hero forms count as
+     * their base hero type. */
+    FILTER_EDICTS(ent, ent->inuse && !(ent->aiflags & AI_ILLUSION) &&
+                         (ent->class_id == techid || G_HeroCanonicalType(ent->class_id) == techid) &&
+                         ent->s.player == player &&
                          (!(ent->svflags & SVF_DEADMONSTER) || G_UnitIsHero(ent))) {
         count++;
     }
@@ -1047,44 +1121,52 @@ static uint32_t G_PlayerHeroCount(gameClient_t *client) {
     return count;
 }
 
-static bool G_UnitTypeIsHero(uint32_t type_id) {
+bool G_UnitTypeIsHero(uint32_t type_id) {
     UnitBalance_t const *balance = G_UnitBalance(type_id);
     return balance && (balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0);
 }
 
-static bool G_UnitTypeSatisfiesRequirement_r(uint32_t type_id, uint32_t requirement_id,
-                                               uint32_t *visited, uint32_t visited_count) {
-    UnitProfile_t const *profile;
-    char token[64];
+/* Retail's "free hero" token (Blizzard.j gives each melee player bj_MELEE_STARTING_HERO_TOKENS = 1): while a player
+ * holds one, a hero trained at an altar or hired at a Tavern is paid for with it instead of gold and lumber. The
+ * availability check, the payment, the cancel refund and the tooltip all ask here, so they cannot disagree. Food is
+ * still used, and reviving a hero is never paid with a token. */
+bool G_HeroTokenPays(player_t const *player, uint32_t type_id) {
+    return player && player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] && G_UnitTypeIsHero(type_id);
+}
 
-    if (!type_id || !requirement_id) return false;
-    if (type_id == requirement_id) return true;
-    if (visited_count >= 32) return false;
-    for (uint32_t i = 0; i < visited_count; i++) {
-        if (visited[i] == requirement_id) return false;
-    }
-    visited[visited_count++] = requirement_id;
-
-    profile = G_UnitProfile(requirement_id);
-    if (!profile || !profile->upgrade || !*profile->upgrade) return false;
-    for (uint32_t i = 0; G_CsvToken(profile->upgrade, i, token, sizeof(token)); i++) {
-        uint32_t upgrade_id;
-
-        if (strlen(token) != 4) continue;
-        memcpy(&upgrade_id, token, sizeof(upgrade_id));
-        if (G_UnitTypeSatisfiesRequirement_r(type_id, upgrade_id, visited, visited_count)) return true;
-    }
+static bool G_TypeListed(uint32_t const *types, uint32_t count, uint32_t id) {
+    FOR_LOOP(i, count) if (types[i] == id) return true;
     return false;
 }
 
-/* Warcraft prerequisite checks treat an in-place upgraded structure as also
- * satisfying requirements on its predecessor. For example, a Keep satisfies
- * a Town Hall requirement, and a Castle satisfies both Keep and Town Hall.
- * Follow UnitProfile.Upgrade (uupt) transitively rather than teaching each
- * production command about race-specific town-hall tiers. */
-static bool G_UnitTypeSatisfiesRequirement(uint32_t type_id, uint32_t requirement_id) {
-    uint32_t visited[32];
-    return G_UnitTypeSatisfiesRequirement_r(type_id, requirement_id, visited, 0);
+/* Warcraft prerequisite checks treat an in-place upgraded structure as also satisfying requirements on its
+ * predecessor: a Keep satisfies a Town Hall requirement, a Castle both. The types that satisfy techid are techid and
+ * every type it upgrades into through UnitProfile.Upgrade (uupt), transitively, each expanded once. The search used to
+ * run once per unit the player owned and stop only at types already on its current path, so it followed every path
+ * through a cycle: Footmen Frenzy's Barracks, Towers, Keep and Castle all upgrade into one another, some 2.6 million
+ * paths per unit, and buying a Hero there froze the game while the Tavern checked the next Hero's Keep requirement. */
+static uint32_t G_RequirementTypes(uint32_t techid, uint32_t *types) {
+    static bool warned;
+    char token[64];
+    uint32_t count = 1;
+
+    types[0] = techid;
+    for (uint32_t i = 0; i < count; i++) {
+        UnitProfile_t const *profile = G_UnitProfile(types[i]);
+        for (uint32_t k = 0; profile && G_CsvToken(profile->upgrade, k, token, sizeof(token)); k++) {
+            uint32_t id;
+            if (strlen(token) != 4) continue;
+            memcpy(&id, token, sizeof(id));
+            if (G_TypeListed(types, count, id)) continue;
+            if (count == WC3_REQUIREMENT_TYPES) {
+                if (!warned) fprintf(stderr, "G_RequirementTypes: %.4s upgrades into over %u types; %s on do not satisfy it\n", (cstring_t)&techid, WC3_REQUIREMENT_TYPES, token);
+                warned = true;
+                return count;
+            }
+            types[count++] = id;
+        }
+    }
+    return count;
 }
 
 static bool G_PlayerRequirementSatisfied(gameClient_t *client, uint32_t requirement_id) {
@@ -1143,15 +1225,16 @@ static cstring_t G_RequirementDisplayName(gameClient_t const *client, uint32_t r
 }
 
 int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid) {
+    uint32_t types[WC3_REQUIREMENT_TYPES], ntypes, player;
     int32_t count;
-    uint32_t player;
 
     if (!client || !techid) return 0;
     count = G_GetPlayerTechResearchedLevel(client, techid);
     player = client->ps.number;
+    ntypes = G_RequirementTypes(techid, types); /* once, not once per unit the player owns */
     FILTER_EDICTS(ent, ent->inuse && ent->s.player == player &&
                          !(ent->svflags & SVF_DEADMONSTER) && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-                         G_UnitTypeSatisfiesRequirement(ent->class_id, techid)) {
+                         G_TypeListed(types, ntypes, ent->class_id)) {
         count++;
     }
     return count;
@@ -1240,16 +1323,29 @@ static bool G_RequirementsListSatisfied(gameClient_t *client, uint32_t type_id, 
     return true;
 }
 
+/* Count the owner's heroes currently queued/training so Altar queues cannot bypass tier or hero caps. */
+static uint32_t G_PlayerTrainingHeroCount(gameClient_t *client) {
+    uint32_t count = 0;
+    if (!client) return 0;
+    FILTER_EDICTS(ent, ent->inuse && ent->data.UnitBalance && ent->s.player == client->ps.number &&
+                         G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_UnitIsHero(ent) &&
+                         !(ent->aiflags & AI_ILLUSION)) count++;
+    return count;
+}
+
 static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
     UnitProfile_t const *profile = G_UnitProfile(type_id);
-    uint32_t hero_count, tier_count, tier;
+    uint32_t hero_count, tier_count, tier, hero_limit;
+    int32_t max_allowed;
 
     if (!G_RequirementsListSatisfied(client, type_id, profile->requires, profile->requiresAmount,
                                      reason, reason_size)) return false;
     if (!G_UnitTypeIsHero(type_id)) return true;
-    hero_count = G_PlayerHeroCount(client);
-    if (hero_count >= WC3_PLAYER_HERO_LIMIT) {
-        if (reason && reason_size) snprintf(reason, reason_size, "Maximum of %u Heroes reached.", WC3_PLAYER_HERO_LIMIT);
+    hero_count = G_PlayerHeroCount(client) + G_PlayerTrainingHeroCount(client);
+    max_allowed = G_GetPlayerTechMaxAllowed(client, MAKEFOURCC('H','E','R','O'));
+    hero_limit = max_allowed >= 0 ? (uint32_t)max_allowed : WC3_PLAYER_HERO_LIMIT;
+    if (hero_count >= hero_limit) {
+        if (reason && reason_size) snprintf(reason, reason_size, "Maximum of %u Heroes reached.", hero_limit);
         return false;
     }
     if (!profile->requiresCount) return true;
@@ -1260,6 +1356,38 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, stri
     if (!profile->requiresLevel[tier - 1] || !*profile->requiresLevel[tier - 1]) return true;
     return G_RequirementsListSatisfied(client, type_id, profile->requiresLevel[tier - 1], NULL,
                                        reason, reason_size);
+}
+
+/* The extra share of experience a kill gives one of `client`'s heroes of type `hero_id` while the player has few
+ * heroes: ItemFunc.txt's [TWN1]..[TWN9] XPFactor lists, 0.15,0 for a tier 2 hall and 0.30,0 for a tier 3 hall in
+ * 1.29.2. As Warcraft III.exe 1.29.2 does it (0xb3e0c0): walk the hero type's own requirement tiers (Requires,
+ * Requires1, ...) for as long as the player meets them, a tier past the last one the type uses repeating that last
+ * one, and let each tier that has a list replace the bonus with the entry for the player's hero count, the last
+ * entry serving every larger count. So a type with no requirement tiers gets the highest tier's bonus. */
+float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id) {
+    UnitProfile_t const *profile = G_UnitProfile(hero_id);
+    uint32_t const heroes = G_PlayerHeroCount(client);
+    uint32_t last = 0;
+    float bonus = 0.0f;
+    char section[] = "TWN1", entry[32];
+
+    if (!profile || !heroes) return 0.0f;
+    if (profile->requiresCount)
+        last = MIN(sizeof(profile->requiresLevel) / sizeof(profile->requiresLevel[0]), (uint32_t)MAX(1, atoi(profile->requiresCount)) - 1);
+    FOR_LOOP(tier, WC3_HALL_TIERS) {
+        uint32_t const from = MIN(tier, last);
+        cstring_t const needs = from ? profile->requiresLevel[from - 1] : profile->requires;
+        cstring_t list;
+
+        if (!G_RequirementsListSatisfied(client, hero_id, needs, from ? NULL : profile->requiresAmount, NULL, 0)) break;
+        section[3] = (char)('1' + tier);
+        list = FindConfigValue(section, "XPFactor");
+        for (uint32_t i = 0; i < heroes && G_CsvToken(list, i, entry, sizeof(entry)); i++) {
+            if (sscanf(entry, "%f", &bonus) != 1)
+                fprintf(stderr, "G_HeroTierXPBonus: invalid %s XPFactor entry '%s'\n", section, entry);
+        }
+    }
+    return bonus;
 }
 
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size) {
@@ -1278,13 +1406,16 @@ bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t r
 
 static bool G_ProductionResourcesAvailable(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
     UnitBalance_t const *b = G_UnitBalance(type_id);
+    bool token;
 
     if (!client) return false;
-    if (b->goldCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
+    /* A hero token stands in for the hero's gold and lumber; they were required even with a token in hand. */
+    token = G_HeroTokenPays(&client->ps, type_id);
+    if (!token && b->goldCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
         if (reason && reason_size) snprintf(reason, reason_size, "Nogold");
         return false;
     }
-    if (b->lumberCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
+    if (!token && b->lumberCost > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) {
         if (reason && reason_size) snprintf(reason, reason_size, "Nolumber");
         return false;
     }
@@ -1445,8 +1576,8 @@ void G_RefundBuilding(gameClient_t *client, uint32_t building_id) {
     UnitBalance_t const *b;
     if (!client || G_BuildAllEnabled()) return;
     b = G_UnitBalance(building_id);
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += MAX(0, b->goldCost);
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += MAX(0, b->lumberCost);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, b->goldCost));
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, b->lumberCost));
 }
 
 static void G_RefreshBuildingUpgradeUI(edict_t *building) {
@@ -1537,6 +1668,18 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     return true;
 }
 
+/* What a cancel gives back of one charged resource: the Misc refund rate named by key of it (MiscGame.txt's
+ * "// refund rates" block; a map's war3mapMisc.txt overrides each key), rounded down per resource. Construction,
+ * training, research, revival and structure upgrades all refund through here so they round alike. */
+int32_t G_CancelRefund(cstring_t key, double stock, int32_t paid) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
+    /* BZ_HARDCODED_DATA_FALLBACK: the stock rate, only when the active data set leaves the key out. */
+    double rate = value && *value ? atof(value) : stock;
+    return paid > 0 && rate > 0.0 ? (int32_t)((double)paid * rate + WC3_REFUND_EPSILON) : 0;
+}
+
+static int32_t G_UpgradeCancelRefund(int32_t paid) { return G_CancelRefund("UpgradeRefundRate", WC3_UPGRADE_REFUND_RATE, paid); }
+
 void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     research_t *study = G_GetResearch(building);
     gameClient_t *client;
@@ -1547,12 +1690,10 @@ void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number == building->s.player) {
         if (refund) {
-            int32_t gold = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] +
-                        MAX(0, study->gold);
-            int32_t lumber = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] +
-                          MAX(0, study->lumber);
-            client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-            client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+            /* The whole charge came back before, so starting an upgrade banked resources for free; retail keeps
+             * a quarter (Units\MiscGame.txt: "UpgradeRefundRate=0.75 // for a cancelled structure upgrade"). */
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, G_UpgradeCancelRefund(study->gold));
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, G_UpgradeCancelRefund(study->lumber));
         }
         G_AddPlayerTechInProgress(client, unit_id, -1);
     }
@@ -1596,10 +1737,8 @@ static bool G_CompleteBuildingUpgrade(edict_t *building) {
         /* Command acceptance validates the target, so this is defensive. Do
          * not strand resources/food if map data becomes invalid mid-upgrade. */
         if (client && client->ps.number == building->s.player) {
-            int32_t gold = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] + charged_gold;
-            int32_t lumber = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] + charged_lumber;
-            client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-            client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, charged_gold);
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, charged_lumber);
         }
         G_SetUnitFoodUsed(building, building->data.UnitBalance ? MAX(0, building->data.UnitBalance->foodUsed) : 0);
         if (building->stand) building->stand(building);
@@ -2014,24 +2153,6 @@ void G_UpdateConstructionAnimation(edict_t *building) {
     building->s.frame = frame;
 }
 
-static bool G_ConstructionHasClassification(edict_t const *unit, cstring_t wanted) {
-    cstring_t list;
-    UnitBalance_t const *balance;
-    UnitData_t const *data;
-
-    if (!unit || !wanted || !*wanted) return false;
-    balance = unit->data.UnitBalance;
-    data = unit->data.UnitData;
-    list = balance ? balance->type : NULL;
-    if (!list || !*list) list = data ? data->unitClassification : NULL;
-    if (!list || !*list) return false;
-
-    PARSE_LIST(list, item, parse_segment) {
-        if (!strcasecmp(item, wanted)) return true;
-    }
-    return false;
-}
-
 static bool G_StartConstruction(edict_t *builder, edict_t *building, constructionType_t type, bool paused,
                                 bool worker_inside) {
     edictStat_s *hp;
@@ -2103,7 +2224,8 @@ static void G_AssignConstructionWorker(edict_t *building, edict_t *worker, bool 
 
 bool G_StartHumanConstruction(edict_t *builder, edict_t *building) {
     if (!builder || !G_StartConstruction(builder, building, CONSTRUCTION_HUMAN, true, false)) return false;
-    G_GetConstruction(building)->primary_builder = builder;
+    /* A builder without Repair places the foundation but never works on it. */
+    G_GetConstruction(building)->primary_builder = G_UnitHasHumanRepair(builder) ? builder : NULL;
     return true;
 }
 
@@ -2129,7 +2251,7 @@ bool G_StartNagaConstruction(edict_t *builder, edict_t *building) {
 bool G_StartNightElfConstruction(edict_t *builder, edict_t *building) {
     if (!builder || !G_StartConstruction(builder, building, CONSTRUCTION_NIGHTELF, false, true)) return false;
     G_AssignConstructionWorker(building, builder, true);
-    if (G_ConstructionHasClassification(building, "ancient")) {
+    if (G_UnitRowsHaveClassification(building->data.UnitBalance, building->data.UnitData, "ancient")) {
         G_GetConstruction(building)->consumes_worker = true;
         /* Warsmash removes the Wisp's food contribution as soon as it becomes
          * part of an Ancient. Cancellation restores the worker and its food. */
@@ -2275,6 +2397,20 @@ static void G_UpdateHumanConstructionEmitterState(edict_t *building) {
     if (was_paused != !working) G_InvalidateUnitInfoPanel(building);
 }
 
+/* A construction's length in ms: a Tiny Structure's own duration, else the type's buildTime. */
+static float construction_duration(edict_t const *building, construction_t const *site) {
+    return MAX(1.0f, site->duration_ms > 0 ? site->duration_ms : (float)building->data.UnitBalance->buildTime * 1000.0f);
+}
+
+/* UnitSetConstructionProgress: scripts move a construction to a share of its build time; a full one completes. */
+void G_SetConstructionProgress(edict_t *building, float fraction) {
+    construction_t *site = G_GetConstruction(building);
+    if (!site || !building->data.UnitBalance) return;
+    site->progress = MAX(0.0f, MIN(1.0f, fraction)) * construction_duration(building, site);
+    G_UpdateConstructionAnimation(building);
+    if (fraction >= 1.0f) G_CompleteConstruction(building);
+}
+
 void G_RunConstructionFrame(edict_t *building) {
     construction_t *site = G_GetConstruction(building);
     float duration, hp_gain;
@@ -2285,8 +2421,7 @@ void G_RunConstructionFrame(edict_t *building) {
     if (G_UnitHasFlag(building, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(building) ||
         !building->data.UnitBalance) return;
 
-    duration = MAX(1.0f, site->duration_ms > 0 ?
-                   site->duration_ms : (float)building->data.UnitBalance->buildTime * 1000.0f);
+    duration = construction_duration(building, site);
     hp = &building->health;
     /* Check the cheat before the Human paused-strategy gate: construction
      * state, not a worker behavior, owns instant completion. */
@@ -2351,10 +2486,7 @@ void G_StopConstruction(edict_t *building) {
     building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
 }
 
-static int32_t G_ConstructionCancelRefund(int32_t paid) {
-    if (paid <= 0) return 0;
-    return (paid * WC3_BUILD_CANCEL_REFUND_PERCENT) / 100;
-}
+static int32_t G_ConstructionCancelRefund(int32_t paid) { return G_CancelRefund("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE, paid); }
 
 /* A player cancellation is distinct from destruction: publish the Warcraft
  * construct-cancel events and refund only the recorded base construction
@@ -2374,10 +2506,11 @@ bool G_CancelStructureConstruction(edict_t *building) {
             building->health.max_value, site->progress, site->payer);
 #endif
 
-    gold = site->paid
-        ? G_ConstructionCancelRefund(site->gold) : 0;
-    lumber = site->paid
-        ? G_ConstructionCancelRefund(site->lumber) : 0;
+    /* A fixed 75% before, so a map's ConstructionRefundRate (Units\MiscGame.txt: "for cancelled construction")
+     * changed nothing. TODO: ConstructionDamageRefundPenalty=1 is a bool whose label and comment give no formula,
+     * so a damaged site still refunds as an undamaged one (docs/games/warcraft-3/building-construction.md). */
+    gold = site->paid ? G_ConstructionCancelRefund(site->gold) : 0;
+    lumber = site->paid ? G_ConstructionCancelRefund(site->lumber) : 0;
     payer = G_GetPlayerClientByNumber(site->payer);
 
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);
@@ -2385,8 +2518,8 @@ bool G_CancelStructureConstruction(edict_t *building) {
 
     if (site->paid && payer &&
         payer->ps.number == site->payer) {
-        payer->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += gold;
-        payer->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += lumber;
+        G_AddResource(&payer->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
+        G_AddResource(&payer->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
         site->paid = false;
         G_InvalidateCommands(payer);
         G_MarkMultiboardPlayerDirty(payer->ps.number);

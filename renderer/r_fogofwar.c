@@ -74,14 +74,21 @@ enum {
     FOW_RT_COUNT,
 };
 
+#define FOW_FADE_RATE_PER_SEC 768 // units/s; ~0.16s explored<->visible, ~0.33s unexplored->visible
+
 static struct {
     fowRaycastProg_t shader;
     rendertarget_t *rt[FOW_RT_COUNT];
     buffer_t *casters;
     texture_t *sight;
+    uint32_t legacy_width, legacy_height;
     texture_t *network;
+    uint8_t *network_display, *network_blur, *network_tmp;
+    size_t network_capacity;
     uint8_t const *network_data;
     uint32_t network_generation;
+    uint32_t network_fade_time;
+    bool network_converged;
     uint32_t last_update_time;
 } fow_resources = { 0 };
 
@@ -250,136 +257,7 @@ static void R_BlitTexture(GLuint texid, float alpha) {
     }
 }
 
-void R_RenderFogOfWar(void) {
-    R_UpdateFogOfWarData();
-    if (!R_CvarEnabled("r_fogofwar", "1")) return;
-    if (fow_resources.network) {
-        return;
-    }
-    if (!tr.world ||
-        (tr.viewDef.rdflags & (RDF_NOFOG | RDF_NOWORLDMODEL)) ||
-        !fow_resources.rt[FOW_RT_IMMEDIATE] ||
-        !fow_resources.rt[FOW_RT_HISTORY] ||
-        !fow_resources.rt[FOW_RT_RESULT])
-    {
-        return;
-    }
-
-    if (fow_resources.last_update_time &&
-        tr.viewDef.time - fow_resources.last_update_time < FOW_UPDATE_INTERVAL_MS)
-    {
-        return;
-    }
-    fow_resources.last_update_time = tr.viewDef.time;
-    
-    uint32_t const texture_width = (tr.world->width - 1) * 4;
-    uint32_t const texture_height = (tr.world->height - 1) * 4;
-    uint32_t const num_revealers = R_CollectRevealers(revealers, MAX_FOGOFWAR_REVEALERS);
-
-    mat4_t model_matrix;
-    mat4_t proj_matrix;
-    vec2_t mapsize = R_WorldSize();
-
-    Matrix4_identity(&model_matrix);
-    Matrix4_translate(&model_matrix, &(vec3_t) { -tr.world->center.x, -tr.world->center.y, 0 });
-    Matrix4_ortho(&proj_matrix, 0.0f, mapsize.x, 0.0f, mapsize.y, 0.0f, 100.0f);
-
-    R_PushRectToBuffer(RBUF_TEMP1, &(rect_t const){0,0,1,1}, 1);
-
-    uint32_t num_casters = 0;
-    if (num_revealers > 0) {
-        num_casters = R_AddCastersToBuffer(fow_resources.casters, revealers, num_revealers);
-
-        fow_resources.shader.state.viewProjection = proj_matrix;
-        fow_resources.shader.state.model = model_matrix;
-    }
-
-    tr.shader_ui.state.viewProjection = proj_matrix;
-
-    R_Call(glViewport, 0, 0, texture_width, texture_height);
-    R_Call(glScissor, 0, 0, texture_width, texture_height);
-    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, fow_resources.rt[FOW_RT_IMMEDIATE]->buffer);
-    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    R_Call(glDepthMask, GL_FALSE);
-    R_Call(glDepthFunc, GL_ALWAYS);
-    R_Call(glDisable, GL_CULL_FACE);
-    R_Call(glEnable, GL_BLEND);
-    R_Call(glClearColor, 0, 0, 0, 0);
-    R_Call(glClear, GL_COLOR_BUFFER_BIT);
-    R_ActiveTexture(GL_TEXTURE0);
-    R_BindGLTexture(GL_TEXTURE_2D, fow_resources.sight->texid);
-
-    FOR_LOOP(p, num_revealers) {
-        renderEntity_t const *ent = revealers[p];
-        
-        R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        R_Call(glColorMask, GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
-        R_Call(glClear, GL_COLOR_BUFFER_BIT);
-
-        // Draw smooth circle into dst alpha
-        R_MakeSightMatrix(ent, &model_matrix);
-        R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
-        R_BindGLTexture(GL_TEXTURE_2D, fow_resources.sight->texid);
-        R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
-        R_StatsDraw(GL_TRIANGLES, NUM_RECT_VERTICES, 1);
-        R_ApplyShader(&tr.shader_ui);
-        R_Call(glDrawArrays, GL_TRIANGLES, 0, NUM_RECT_VERTICES);
-
-        // Draw line of sight into dst alpha
-
-        memcpy(&fow_resources.shader.state.eyePosition, (GLfloat *)&ent->origin, (1) * sizeof(vec2_t));
-        R_Call(glBindVertexArray, fow_resources.casters->vao);
-        R_Call(glBlendFunc, GL_DST_ALPHA, GL_ZERO);
-        R_Call(glBindBuffer, GL_ARRAY_BUFFER, fow_resources.casters->vbo);
-        R_StatsDraw(GL_TRIANGLES, num_casters, 1);
-        R_ApplyShader(&fow_resources.shader);
-        R_Call(glDrawArrays, GL_TRIANGLES, 0, num_casters);
-        
-        // Draw white rect using dst alpha
-        R_MakeSightMatrix(ent, &model_matrix);
-        R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
-        R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
-        R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        R_Call(glBlendFunc, GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA);
-        R_BindGLTexture(GL_TEXTURE_2D, tr.texture[TEX_WHITE]->texid);
-        R_StatsDraw(GL_TRIANGLES, NUM_RECT_VERTICES, 1);
-        R_ApplyShader(&tr.shader_ui);
-        R_Call(glDrawArrays, GL_TRIANGLES, 0, NUM_RECT_VERTICES);
-    }
-    
-    Matrix4_ortho(&proj_matrix, 0, 1, 0, 1, -1, 1);
-    Matrix4_identity(&model_matrix);
-
-    // Set simple projection
-
-    tr.shader_ui.state.model = model_matrix;
-    tr.shader_ui.state.viewProjection = proj_matrix;
-
-    // Add current state to history
-    R_Call(glBlendEquation, GL_MAX);
-    R_Call(glBlendFunc, GL_ONE, GL_ONE);
-    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, fow_resources.rt[FOW_RT_HISTORY]->buffer);
-    R_BlitTexture(fow_resources.rt[FOW_RT_IMMEDIATE]->texture, 1.0);
-    
-    // revert blend func
-    R_Call(glBlendEquation, GL_FUNC_ADD);
-    R_Call(glBlendFunc, GL_ONE, GL_ZERO);
-    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, fow_resources.rt[FOW_RT_RESULT]->buffer);
-    if (tr.viewDef.rdflags & RDF_NOFOGMASK) {
-        R_BlitTexture(tr.texture[TEX_WHITE]->texid, 0.5);
-    } else {
-        R_BlitTexture(fow_resources.rt[FOW_RT_HISTORY]->texture, 0.5);
-    }
-    R_Call(glBlendFunc, GL_ONE, GL_ONE);
-    R_BlitTexture(fow_resources.rt[FOW_RT_IMMEDIATE]->texture, 0.5);
-
-    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-    // revert changes
-    R_BindDefaultFramebuffer();
-}
-
-buffer_t *R_MakeCastersVertexArrayObject(void) {
+static buffer_t *R_MakeCastersVertexArrayObject(void) {
     buffer_t *buf = ri.MemAlloc(sizeof(buffer_t));
 
     R_Call(glGenVertexArrays, 1, &buf->vao);
@@ -396,14 +274,141 @@ buffer_t *R_MakeCastersVertexArrayObject(void) {
     return buf;
 }
 
-void R_InitFogOfWar(uint32_t width, uint32_t height) {
-    fow_resources.rt[FOW_RT_IMMEDIATE] = R_AllocateRenderTexture(width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0);
-    fow_resources.rt[FOW_RT_HISTORY] = R_AllocateRenderTexture(width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0);
-    fow_resources.rt[FOW_RT_RESULT] = R_AllocateRenderTexture(width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0);
+/* Lazily allocate legacy raycast FOW render targets only when no authoritative network FOW grid is active. */
+static bool R_EnsureLegacyFogOfWar(void) {
+    uint32_t const w = fow_resources.legacy_width, h = fow_resources.legacy_height;
+    if (fow_resources.rt[FOW_RT_RESULT]) return true;
+    if (!w || !h) return false;
+    fow_resources.rt[FOW_RT_IMMEDIATE] = R_AllocateRenderTexture(w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0);
+    fow_resources.rt[FOW_RT_HISTORY] = R_AllocateRenderTexture(w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0);
+    fow_resources.rt[FOW_RT_RESULT] = R_AllocateRenderTexture(w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_COLOR_ATTACHMENT0);
     memset(&fow_resources.shader, 0, sizeof(fow_resources.shader));
     R_LoadShader(&sd_fow_raycast, NULL, &fow_resources.shader);
     fow_resources.casters = R_MakeCastersVertexArrayObject();
     fow_resources.sight = R_AllocateSightTexture();
+    return fow_resources.rt[FOW_RT_IMMEDIATE] && fow_resources.rt[FOW_RT_HISTORY] &&
+           fow_resources.rt[FOW_RT_RESULT] && fow_resources.casters && fow_resources.sight;
+}
+
+static void R_DrawLegacyFogRevealer(renderEntity_t const *ent, uint32_t num_casters) {
+    mat4_t model_matrix;
+
+    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    R_Call(glColorMask, GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+    R_Call(glClear, GL_COLOR_BUFFER_BIT);
+
+    R_MakeSightMatrix(ent, &model_matrix);
+    R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
+    R_BindGLTexture(GL_TEXTURE_2D, fow_resources.sight->texid);
+    R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
+    R_StatsDraw(GL_TRIANGLES, NUM_RECT_VERTICES, 1);
+    R_ApplyShader(&tr.shader_ui);
+    R_Call(glDrawArrays, GL_TRIANGLES, 0, NUM_RECT_VERTICES);
+
+    memcpy(&fow_resources.shader.state.eyePosition, (GLfloat *)&ent->origin, sizeof(vec2_t));
+    R_Call(glBindVertexArray, fow_resources.casters->vao);
+    R_Call(glBlendFunc, GL_DST_ALPHA, GL_ZERO);
+    R_Call(glBindBuffer, GL_ARRAY_BUFFER, fow_resources.casters->vbo);
+    R_StatsDraw(GL_TRIANGLES, num_casters, 1);
+    R_ApplyShader(&fow_resources.shader);
+    R_Call(glDrawArrays, GL_TRIANGLES, 0, num_casters);
+
+    R_MakeSightMatrix(ent, &model_matrix);
+    R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
+    R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
+    R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    R_Call(glBlendFunc, GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA);
+    R_BindGLTexture(GL_TEXTURE_2D, tr.texture[TEX_WHITE]->texid);
+    R_StatsDraw(GL_TRIANGLES, NUM_RECT_VERTICES, 1);
+    R_ApplyShader(&tr.shader_ui);
+    R_Call(glDrawArrays, GL_TRIANGLES, 0, NUM_RECT_VERTICES);
+}
+
+static void R_CompositeLegacyFog(void) {
+    mat4_t model_matrix, proj_matrix;
+
+    Matrix4_ortho(&proj_matrix, 0, 1, 0, 1, -1, 1);
+    Matrix4_identity(&model_matrix);
+    tr.shader_ui.state.model = model_matrix;
+    tr.shader_ui.state.viewProjection = proj_matrix;
+
+    R_Call(glBlendEquation, GL_MAX);
+    R_Call(glBlendFunc, GL_ONE, GL_ONE);
+    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, fow_resources.rt[FOW_RT_HISTORY]->buffer);
+    R_BlitTexture(fow_resources.rt[FOW_RT_IMMEDIATE]->texture, 1.0);
+
+    R_Call(glBlendEquation, GL_FUNC_ADD);
+    R_Call(glBlendFunc, GL_ONE, GL_ZERO);
+    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, fow_resources.rt[FOW_RT_RESULT]->buffer);
+    if (tr.viewDef.rdflags & RDF_NOFOGMASK) R_BlitTexture(tr.texture[TEX_WHITE]->texid, 0.5);
+    else R_BlitTexture(fow_resources.rt[FOW_RT_HISTORY]->texture, 0.5);
+    R_Call(glBlendFunc, GL_ONE, GL_ONE);
+    R_BlitTexture(fow_resources.rt[FOW_RT_IMMEDIATE]->texture, 0.5);
+    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    R_BindDefaultFramebuffer();
+}
+
+void R_RenderFogOfWar(void) {
+    if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
+    R_UpdateFogOfWarData();
+    if (!R_CvarEnabled("r_fogofwar", "1")) return;
+    if (fow_resources.network) return;
+    if (!tr.world || (tr.viewDef.rdflags & RDF_NOFOG) || !R_EnsureLegacyFogOfWar()) return;
+    if (fow_resources.last_update_time &&
+        tr.viewDef.time - fow_resources.last_update_time < FOW_UPDATE_INTERVAL_MS) return;
+    fow_resources.last_update_time = tr.viewDef.time;
+
+    uint32_t const texture_width = (tr.world->width - 1) * 4;
+    uint32_t const texture_height = (tr.world->height - 1) * 4;
+    uint32_t const num_revealers = R_CollectRevealers(revealers, MAX_FOGOFWAR_REVEALERS);
+    mat4_t model_matrix, proj_matrix;
+    vec2_t const mapsize = R_WorldSize();
+
+    Matrix4_identity(&model_matrix);
+    Matrix4_translate(&model_matrix, &(vec3_t){ -tr.world->center.x, -tr.world->center.y, 0 });
+    Matrix4_ortho(&proj_matrix, 0.0f, mapsize.x, 0.0f, mapsize.y, 0.0f, 100.0f);
+    R_PushRectToBuffer(RBUF_TEMP1, &(rect_t const){ 0, 0, 1, 1 }, 1);
+
+    uint32_t num_casters = 0;
+    if (num_revealers > 0) {
+        num_casters = R_AddCastersToBuffer(fow_resources.casters, revealers, num_revealers);
+        fow_resources.shader.state.viewProjection = proj_matrix;
+        fow_resources.shader.state.model = model_matrix;
+    }
+    tr.shader_ui.state.viewProjection = proj_matrix;
+
+    R_Call(glViewport, 0, 0, texture_width, texture_height);
+    R_Call(glScissor, 0, 0, texture_width, texture_height);
+    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, fow_resources.rt[FOW_RT_IMMEDIATE]->buffer);
+    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    R_Call(glDepthMask, GL_FALSE);
+    R_Call(glDepthFunc, GL_ALWAYS);
+    R_Call(glDisable, GL_CULL_FACE);
+    R_Call(glEnable, GL_BLEND);
+    R_Call(glClearColor, 0, 0, 0, 0);
+    R_Call(glClear, GL_COLOR_BUFFER_BIT);
+    R_ActiveTexture(GL_TEXTURE0);
+    R_BindGLTexture(GL_TEXTURE_2D, fow_resources.sight->texid);
+
+    FOR_LOOP(p, num_revealers) R_DrawLegacyFogRevealer(revealers[p], num_casters);
+    R_CompositeLegacyFog();
+}
+
+static void R_FreeNetworkFogBuffers(void) {
+    SAFE_DELETE(fow_resources.network_display, ri.MemFree);
+    SAFE_DELETE(fow_resources.network_blur, ri.MemFree);
+    SAFE_DELETE(fow_resources.network_tmp, ri.MemFree);
+    fow_resources.network_capacity = 0;
+    fow_resources.network_data = NULL;
+    fow_resources.network_generation = 0;
+    fow_resources.network_fade_time = 0;
+    fow_resources.network_converged = false;
+}
+
+/* Defer legacy raycast FBOs until needed; authoritative network FOW never touches them. */
+void R_InitFogOfWar(uint32_t width, uint32_t height) {
+    fow_resources.legacy_width = width;
+    fow_resources.legacy_height = height;
     fow_resources.last_update_time = 0;
 }
 
@@ -420,7 +425,66 @@ void R_ShutdownFogOfWar(void) {
     fow_resources.sight = NULL;
     R_ReleaseTexture(fow_resources.network);
     fow_resources.network = NULL;
+    R_FreeNetworkFogBuffers();
+    fow_resources.legacy_width = fow_resources.legacy_height = 0;
     fow_resources.last_update_time = 0;
+}
+
+/* Step displayed fog values toward target by at most max_step; returns true if any cell changed. */
+bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step) {
+    bool changed = false;
+    if (!current || !target || !max_step) return false;
+    for (size_t i = 0; i < count; i++) {
+        int const cur = current[i], dst = target[i];
+        if (cur == dst) continue;
+        int const diff = dst - cur;
+        if (diff > (int)max_step) current[i] = (uint8_t)(cur + max_step);
+        else if (diff < -(int)max_step) current[i] = (uint8_t)(cur - max_step);
+        else current[i] = (uint8_t)dst;
+        changed = true;
+    }
+    return changed;
+}
+
+/* Separable [1,2,1]/4 tent blur softens 64-unit grid corners while keeping uniform 0/128/255 exact. */
+void R_FogBlurTent(uint8_t const *src, uint8_t *tmp, uint8_t *dst, uint32_t width, uint32_t height) {
+    if (!src || !tmp || !dst || !width || !height) return;
+    FOR_LOOP(y, height) {
+        uint8_t const *in = src + (size_t)y * width;
+        uint8_t *out = tmp + (size_t)y * width;
+        if (width == 1) {
+            out[0] = in[0];
+            continue;
+        }
+        out[0] = (uint8_t)((3u * in[0] + in[1] + 2u) >> 2);
+        for (uint32_t x = 1; x + 1 < width; x++)
+            out[x] = (uint8_t)((in[x - 1] + 2u * in[x] + in[x + 1] + 2u) >> 2);
+        out[width - 1] = (uint8_t)((in[width - 2] + 3u * in[width - 1] + 2u) >> 2);
+    }
+    FOR_LOOP(y, height) {
+        uint8_t const *up = tmp + (size_t)(y > 0 ? y - 1 : 0) * width;
+        uint8_t const *mid = tmp + (size_t)y * width;
+        uint8_t const *dn = tmp + (size_t)(y + 1 < height ? y + 1 : height - 1) * width;
+        uint8_t *out = dst + (size_t)y * width;
+        FOR_LOOP(x, width)
+            out[x] = (uint8_t)((up[x] + 2u * mid[x] + dn[x] + 2u) >> 2);
+    }
+}
+
+static bool R_EnsureNetworkFogBuffers(size_t count) {
+    if (fow_resources.network_capacity >= count &&
+        fow_resources.network_display && fow_resources.network_blur && fow_resources.network_tmp)
+        return true;
+    R_FreeNetworkFogBuffers();
+    fow_resources.network_display = ri.MemAlloc(count);
+    fow_resources.network_blur = ri.MemAlloc(count);
+    fow_resources.network_tmp = ri.MemAlloc(count);
+    if (!fow_resources.network_display || !fow_resources.network_blur || !fow_resources.network_tmp) {
+        R_FreeNetworkFogBuffers();
+        return false;
+    }
+    fow_resources.network_capacity = count;
+    return true;
 }
 
 uint32_t R_GetFogOfWarTexture(void) {
@@ -446,25 +510,54 @@ uint32_t R_GetMinimapFogOfWarTexture(void) {
 }
 
 void R_UpdateFogOfWarData(void) {
-    uint32_t width = tr.viewDef.fow_width, height = tr.viewDef.fow_height;
-    uint8_t const *data = tr.viewDef.fow_data;
-    bool allocate;
+    uint32_t const width = tr.viewDef.fow_width, height = tr.viewDef.fow_height;
+    uint8_t const *const data = tr.viewDef.fow_data;
+    size_t const count = (size_t)width * height;
+    bool allocate, gen_changed, snap;
+    uint8_t const *upload = data;
 
     if (!width || !height || !data) {
         R_ReleaseTexture(fow_resources.network);
         fow_resources.network = NULL;
-        fow_resources.network_data = NULL;
-        fow_resources.network_generation = 0;
+        R_FreeNetworkFogBuffers();
         return;
     }
-
-    /* Client parsing may receive many row chunks; pointer+generation keeps one GPU upload per assembled update. */
-    if (fow_resources.network && fow_resources.network_data == data &&
-        fow_resources.network_generation == tr.viewDef.fow_generation) return;
 
     allocate = !fow_resources.network ||
                fow_resources.network->width != width ||
                fow_resources.network->height != height;
+    gen_changed = fow_resources.network_data != data ||
+                  fow_resources.network_generation != tr.viewDef.fow_generation;
+    if (!allocate && !gen_changed && fow_resources.network_converged) return;
+
+    snap = allocate || fow_resources.network_data != data ||
+           !tr.viewDef.time || tr.viewDef.time < fow_resources.network_fade_time;
+    if (R_EnsureNetworkFogBuffers(count)) {
+        if (snap) {
+            memcpy(fow_resources.network_display, data, count);
+            fow_resources.network_converged = true;
+        } else {
+            uint32_t const dt_ms = MIN(tr.viewDef.time - fow_resources.network_fade_time, 500u);
+            if (!dt_ms && !gen_changed) return;
+            uint8_t const step = dt_ms
+                ? (uint8_t)MIN(255u, MAX(1u, (dt_ms * FOW_FADE_RATE_PER_SEC + 500u) / 1000u))
+                : 255u;
+            bool const changed = R_FogFadeStep(fow_resources.network_display, data, count, step);
+            fow_resources.network_converged = !changed || memcmp(fow_resources.network_display, data, count) == 0;
+            if (!changed) {
+                fow_resources.network_data = data;
+                fow_resources.network_generation = tr.viewDef.fow_generation;
+                fow_resources.network_fade_time = tr.viewDef.time;
+                return;
+            }
+        }
+        R_FogBlurTent(fow_resources.network_display, fow_resources.network_tmp,
+                      fow_resources.network_blur, width, height);
+        upload = fow_resources.network_blur;
+    } else {
+        fow_resources.network_converged = true;
+    }
+
     if (allocate) {
         R_ReleaseTexture(fow_resources.network);
         fow_resources.network = R_AllocateTexture(width, height);
@@ -474,9 +567,9 @@ void R_UpdateFogOfWarData(void) {
     R_Call(glPixelStorei, GL_UNPACK_ALIGNMENT, 1);
     /* Existing storage must be updated, not redefined as the old per-FOW-chunk path did. */
     if (allocate) {
-        R_Call(glTexImage2D, GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, data);
+        R_Call(glTexImage2D, GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, upload);
     } else {
-        R_Call(glTexSubImage2D, GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED, GL_UNSIGNED_BYTE, data);
+        R_Call(glTexSubImage2D, GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED, GL_UNSIGNED_BYTE, upload);
     }
     R_Call(glPixelStorei, GL_UNPACK_ALIGNMENT, 4);
     if (allocate) {
@@ -487,4 +580,5 @@ void R_UpdateFogOfWarData(void) {
     }
     fow_resources.network_data = data;
     fow_resources.network_generation = tr.viewDef.fow_generation;
+    fow_resources.network_fade_time = tr.viewDef.time;
 }

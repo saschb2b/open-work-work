@@ -113,6 +113,41 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - `data/WarsmashModEngine/.../mdx/Sd.java`
 - `data/WarsmashModEngine/.../mdx/MdxComplexInstance.java` (updateAnimations method)
 
+## Scripted play
+
+Play a map in a hidden window and steer it from outside: `com_cmdfile` runs the file's lines once and deletes it
+([runtime.md](architecture/runtime.md)), so write a line, wait until the file is gone, read the log.
+
+```sh
+OWW_UI_TEST=1 build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set sv_cheats 1 +set com_cmdfile "$PWD/build/play/cmd" +map 'Maps/(4)LostTemple.w3m' +com_frame_limit 200000
+echo 'units hfoo' > build/play/cmd      # UNIT <entity> <rawcode> player=<n> x= y= hp=<life>/<max>, then UNITS <count>
+```
+
+| Command | Does |
+|---|---|
+| `units [rawcode]` | Lists living units (cheat): the entity numbers the other commands take |
+| `players` | Prints every map player's gold, lumber and food as `PLAYER <n> gold= lumber= food=<used>/<cap>` (cheat): bounty, costs and refunds in a scripted run |
+| `select <entity>` | Selects one of your units |
+| `smartpoint <x> <y>`, `smart <entity>` | Right-click on the ground or on a unit |
+| `button <rawcode>` | Presses a command button of the selection: train, buy, cast |
+| `give gold\|lumber <n>`, `give unit <rawcode> [x y]`, `give item <rawcode>` | Cheats; `give item` goes to the selected unit |
+| `jass <function>` | Runs a map's zero-argument JASS function (cheat) |
+| `camera selected`, `camera move <x> <y>` | Moves the view before a `screenshot` |
+| `click_at <x> <y>` | Clicks window pixels, e.g. a map's dialog buttons (needs `OWW_UI_TEST=1`) |
+
+A plain `+map` keeps every user slot of the map as a human player, so a map that removes the units of empty slots
+keeps them all. To start as the single-player Custom Game screen does, run its lobby commands
+([network.md](architecture/network.md)) from an `+exec` file: `lobby_start_local "<map>"`, `lobby_config 2 <slots>
+"<name>"`, one `lobby_slot` per slot (type 1 for yours, 2 for computers, 0 for open slots, which close), then `map
+"<map>"`.
+
+## Map editor scripted control
+
+| Tool | What it answers |
+|---|---|
+| `-editor <map> +set vid_hidden 1 +set com_cmdfile <file>` with `ed_click`, `ed_key`, `ed_type`, `ed_paste`, `ed_stroke`, `ed_point`, `ed_camera` and `ed_state` | Drives the editor's real GUI headless: clicks, keys, typing, pasting a file, strokes and points in world units; `ed_state` prints the map, its changed flag, the palette and brush, the dialog, the pointer's ground point, the counts and the history on one log line. Commands and an example: [editor](editor/scripted-control.md) |
+
 ## UI Diagnostics
 
 - [Retail WC3 button particles](games/warcraft-3/ui-button-particles.md): autocast/quest skin keys, MDX emitter definitions, demo DLL sprite call sites, and PRE2 count limitations.
@@ -121,6 +156,52 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - For startup-menu diagnostics, invoke a concrete menu command directly with `+`. Do not add router-style paths, a generic `ui` console command, or startup cvars for menu routing. Register concrete commands such as `menu_credits` or `menu_options`. Examples:
 	- `build/bin/openwarcraft3 -data data/Warcraft\ III +menu_main +com_frame_limit 1`
 	- `build/bin/openwarcraft3 -data data/Warcraft\ III +menu_single_player_campaign +screenshot 5 +com_frame_limit 10``
+
+## Stutter in a running game (Windows, gdb)
+
+Units that hitch every second or so while the FPS line stays high and the music plays on mean long game ticks on the
+`server-frame` thread: a tick over 100 ms makes the next snapshot late. Attach MSYS2's gdb to the running game; it
+never needs a restart, and `detach` leaves it playing.
+
+- **Tick times:** a non-stopping breakpoint at the end of the server worker's frame in `common/main.c` (after
+  `SV_FrameWorker`) whose Python `stop()` reads `server_worker.last_ms`, writes the values over 2 ms and returns
+  `False`. Most calls take under 1 ms; the 10 Hz game tick is the spike.
+- **Where the time goes:** a Python loop that arms `threading.Timer(0.12, lambda: gdb.post_event(lambda:
+  gdb.execute("interrupt")))`, runs `continue`, then switches to the thread named `server-frame` and writes
+  `gdb.newest_frame()`'s chain. A few hundred samples are enough; count the deepest game function per sample.
+- Run either with `/c/msys64/mingw64/bin/gdb.exe -batch -nx -p <pid> -x script.gdb`, where the script sets
+  `pagination off`, `confirm off`, sources the Python, and ends with `detach` and `quit`.
+
+Found this way (2026-12-08, Footmen Frenzy with eight computer players): each line written to stderr cost about
+9 ms on Windows, because MinGW's printf (`__USE_MINGW_ANSI_STDIO`, on for C99 and later) hands a stream one
+character at a time and the CRT starts stderr unbuffered, so every character was a `WriteFile` of its own. A log
+line per tick was itself a stutter. `PF_Unicast: recipient unavailable` in the log means the game authored a
+message for a player without a connection; computer players' spell cooldowns did that through
+`G_RefreshInventoryLayer`. The second largest share was `jass_evaluateboolexpr` allocating a whole `jass_t` per unit
+a `GroupEnumUnitsInRect` filter tests.
+
+**stderr has a buffer on Windows** (`common/sys_log.c`), so a log line no longer costs the thread that writes it:
+
+| 55-character lines into a file | Unbuffered (before) | 4 KB buffer (now) |
+|---|---|---|
+| 5000 lines | 550 ms, 0.11 ms a line | 5 ms, 0.001 ms a line |
+
+- **Where it is set:** `Sys_LogBuffer`, the second line of `main` (after `Sys_ParentRemember`), before anything is
+  written to stderr: `setvbuf(stderr, NULL, _IOFBF, 4096)`. MSVCRT has no line buffering (`_IOLBF` is full
+  buffering), so the flushes below are what keeps the file current.
+- **Where it is flushed:** a timer-queue timer every 100 ms (`SYS_LOG_FLUSH_MS`) from a thread of its own, which
+  keeps the file at most a tenth of a second behind the game, the launcher, the editor, a loading map and `+test`
+  runs alike, none of which share a loop. Every way the process ends by itself (`exit`, `_exit`, `abort`,
+  `ExitProcess`) unloads msvcrt.dll, whose detach writes the buffer. A crash ends the process without that, so an
+  unhandled-exception filter (`Sys_LogCrash`) flushes first and then hands the fault to MinGW's filter before it. A
+  kill from outside (Task Manager, `TerminateProcess`, a harness's timeout) loses at most the last 100 ms.
+- **Threads:** stdio locks the stream for each `fprintf` call, so the server thread's and the main thread's lines
+  stay whole; two threads writing 20 000 lines each into the buffered stream while a third flushed every
+  millisecond gave no broken line.
+- **Tests:** `tests/test_sys_log.c` (`tools/oww.py test commands 'sys_log.*'`) starts the test program again as a
+  child that buffers stderr into a file, checks its line is still in the buffer, and then crashes, aborts, or waits
+  and ends with `_exit` after the timer ran; the parent finds the line in the file each time.
+- Linux and macOS keep stderr unbuffered: glibc's and Apple's printf write one call to an unbuffered stream at once.
 
 ## Time Profiler (macOS)
 

@@ -87,7 +87,7 @@ Cinematic filter state is transient and is not persisted.
 
 ### Flow
 
-1. **Enter cinematic mode:** JASS calls `CinematicModeBJ(true, player)` → `ShowInterface(false)` → sets `client_ui_state = CLIENT_UI_CINEMATIC`.
+1. **Enter cinematic mode:** JASS calls `CinematicModeBJ(true, player)` → `ShowInterface(false)` → sets `client_ui_state = CLIENT_UI_CINEMATIC`. With `GetPlayersAll()` the `IsPlayerInForce(GetLocalPlayer(), ...)` guard is true for every player and runs in the shared JASS context; `ShowInterface`, `EnableUserControl`, the camera natives and `SetCinematicScene` then run once per player (`API_EACH_PLAYER`, [shared-context presentation](jass-local-player.md#shared-context-presentation)).
 2. **Dialogue:** `TransmissionFromUnitWithNameBJ(...)` → `SetCinematicSceneBJ(...)` → `SetCinematicScene(...)` → sets speaker/dialogue text on `currentplayer`.
 3. **Unit movement:** `IssuePointOrderLocBJ(unit, "move", location)` → `unit_issueorder` → `order_move` → `unit_setmove(self, &move_move_walk)`.
 4. **Per-frame update:** `monster_think` → `M_MoveFrame` advances `self->s.frame` each game tick. `ai_move_walk` moves the unit.
@@ -118,7 +118,7 @@ This is separate from the JASS-level ESC skip mechanism.
 | File | Role |
 |------|------|
 | `games/warcraft-3/game/api/api_misc.h` | `SetCinematicScene`, `EndCinematicScene`, `ShowInterface`, `EnableUserControl` |
-| `games/warcraft-3/game/api/api_camera.h` | Camera control natives (all check `G_SkipCutscene`) |
+| `games/warcraft-3/game/api/api_camera.h` | Camera control natives (all check `G_SkipCutscene`); `API_EACH_PLAYER` runs a presenting native per player in the shared context |
 | `games/warcraft-3/game/api/api_cinefilter.h` | Cinefilter overlay (fades, masks) |
 | `games/warcraft-3/game/api/api_trigger.h` | `TriggerSleepAction`, `TriggerWaitForSound` |
 | `games/warcraft-3/game/api/api_unit.h` | `IssuePointOrderLoc`, `SetUnitAnimation`, `SetUnitPosition` |
@@ -128,7 +128,7 @@ This is separate from the JASS-level ESC skip mechanism.
 | `games/warcraft-3/game/g_monster.c` | `M_MoveFrame()` (animation clock), `monster_think()` |
 | `games/warcraft-3/game/skills/s_move.c` | `order_move()`, `ai_move_walk()` |
 | `games/warcraft-3/game/g_events.c` | `G_ExecuteEvent()` — dispatches JASS triggers |
-| `games/warcraft-3/jass/jdo.c` | `jass_calltrigger()`, `jass_evaluatetrigger()` — coroutine execution |
+| `games/warcraft-3/jass/jdo.c` | `jass_calltrigger()`, `jass_evaluatetrigger()` — coroutine execution; `jass_eachplayer()` — shared-context presentation |
 | `games/warcraft-3/game/hud/hud_cinematic.c` | Loads FDF cinematic/message frames, binds runtime data, serializes HUD layers |
 | `games/warcraft-3/game/hud/hud_write.c` | C-constructed `FT_FRAME`+`FT_TEXTAREA` message overlay (size, font, inset, anchor) |
 
@@ -158,7 +158,8 @@ A same-process restart also resets map/server time while the client renderer sur
 of the unit that fired an event. Event ownership belongs in
 `JASSCONTEXT.playerState` for `GetTriggerPlayer()`; local-player execution lives
 in `JASSCONTEXT.localPlayerState`. `TriggerExecute()` must inherit those values
-independently.
+independently. How `GetLocalPlayer()` behaves outside a player's context (per-player values) is in
+[jass-local-player.md](jass-local-player.md).
 
 Human02 provides a concrete regression case: the victory chain begins when the
 Blademaster (map player 4) dies, then executes nested victory/cinematic triggers
@@ -209,7 +210,7 @@ Use the ESC binding's command (`cmd cancel`), not `skip_cutscene`, which exercis
 See [build/platform contracts](../../build-and-renderer-platforms.md) for incremental-build and pixel-format constraints.
 
 **TransmissionFromUnitWithNameBJ not showing dialogue:**
-`ForceEnumPlayers` must populate the force for `IsPlayerInForce(GetLocalPlayer(), ...)` guards in `Blizzard.j`. If empty, all transmissions are skipped silently.
+`ForceEnumPlayers` must populate the force for `IsPlayerInForce(GetLocalPlayer(), ...)` guards in `Blizzard.j`. If empty, all transmissions are skipped silently. It takes the playable players whose slot is not empty (Human or Computer in the W3I or the lobby, or left), as 1.29.2's does; never the neutrals.
 
 **Transmissions flash too fast:**
 `TriggerWaitForSound` must sleep the full millisecond duration, not a fraction.
@@ -403,7 +404,7 @@ A 2880x1620 trace demonstrated the failure mode: canvas width was `1.06667`, HUD
 
 Full-screen overlay effects (fades, blurs) use `SetCineFilterTexture`/`SetCineFilterStartColor`/`SetCineFilterEndColor`/`SetCineFilterDuration`/`DisplayCineFilter`. `G_RunClients()` publishes the filter image, interpolated RGBA and blend mode in player state; the renderer draws them as the view overlay over the 3D viewport, below the HUD (see [Cinematic portrait and filter transport](#cinematic-portrait-and-filter-transport) above).
 
-The client-side fade is physical-screen presentation, not centered 4:3 HUD content. `SCR_DrawLayout()` must cover `{ x=0, y=0, w=SCR_UICanvasWidth(), h=UI_BASE_HEIGHT }`, the full canvas scene; under the widened (1.30+ data) policy that is wider than the centered HUD root returned by `SCR_LayoutSceneRect()`, under the classic stretched policy both are the authored 0.8 width. Renderer projection and input use that same canvas ([ui-canvas.md](../../architecture/ui-canvas.md)); the world camera retains the physical viewport aspect.
+The client-side fade is physical-screen presentation, not centered 4:3 HUD content. `SCR_DrawLayout()` must cover `{ x=0, y=0, w=SCR_UICanvasWidth(), h=UI_BASE_HEIGHT }`, the full canvas scene; under the widened policy (every WC3 data version) that is wider than the centered HUD root returned by `SCR_LayoutSceneRect()` once the window is wider than 4:3; under a stretched policy both are the authored 0.8 width. Renderer projection and input use that same canvas ([ui-canvas.md](../../architecture/ui-canvas.md)); the world camera retains the physical viewport aspect.
 
 ### Human02 Victory-Cinematic Runtime Findings
 

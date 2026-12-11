@@ -109,6 +109,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
+- [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
@@ -117,14 +118,18 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
+- [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
+- [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
+- [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, accepted desync limits.
 - [Runtime Unit Spawn Lifecycle](unit-spawn-lifecycle.md)
 - [Human07 Mission Troubleshooting](human07-troubleshooting.md): mission-end, AI assault, removal, spawn, collision, and Birth regressions.
 - [Neutral Shops And Mercenary Camps](neutral-shops.md)
 - [Ability And Item Effects](ability-and-item-effects.md)
 - [Eight Item Retail Behavior](eight-item-retail-behavior.md): invulnerability potion, item Immolation, Lion Horn aura, chain dispel, runes, and quest item caveats.
 - [Cyclone](cyclone.md): organic-enemy action lock, ROC BuffID fallback, TFT `organic` targs.
+- [Illusions](illusions.md): Mirror Image and Wand of Illusion; damage dealt/taken factors on the illusion's buff, timed life, dispel death.
 - [Entangling Roots](entangling-roots.md): BEer root/disarm, channel interruption, authored Eer1 DPS, dispel/save lifecycle.
 - [Volcano](volcano.md): channeled molten-rock waves; Dur is stun length, DataB×DataC is channel length.
 - [Pocket Factory](pocket-factory.md): timed factory producer; DataB is Clockwerk unitCode via `S_SpellDataId`.
@@ -144,12 +149,15 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit Stat Modifiers](unit-stat-modifiers.md): modifier ledgers, physical/spell/direct damage paths, and implementation checklist.
 - [Poison Attacks](poison-attacks.md): `Aven`/`Apoi`/`Apo2` on-hit buff state and data-driven periodic DPS.
 - [Implemented Ability Verification Review](ability-verification-review.md): reproduced failures, lifecycle fixes, and permanent regression coverage.
+- [Wave Spell Timing](wave-spell-timing.md): Blizzard and Rain of Fire waves one `Cast` apart, channel length, the other wave spells' intervals.
 - [Campaign Map Audit](map-audit.md): bounded bulk runtime sweeps with per-map errors and retained logs.
 - [Save/Load](save-load.md): versioned game serializer, Hero walk/save/load campaign diagnostic.
 - [JASS location-handle lifecycle](jass-location-lifecycle.md): safe removal, alias invalidation and snapshot treatment.
 - [Score Screen](score-screen.md): authoritative player-score accounting, `GetPlayerScore`, save contract, and remaining retail-FDF/result-transition work.
 - [Score Debug Build](score-debug-build.md): `WC3_DEBUG_SCORE=1` plus runtime cvar, compiled-out logging and regression coverage.
 - [Retail Score Experiments](retail-score-experiments.md): repeatable retail map extraction, passive score tracing, safe repacking, Wine capture, and UnitBalance comparison.
+- [Custom-Map Compatibility Sweep](custom-map-compatibility.md): running popular custom maps in bulk, the fixes it led to, and the open gaps.
+- [Hero Siege Maps](hero-siege.md): X Hero Siege from hero pick to the last boss, the castle's damage, 3.12's chain to victory, per-version status and a scripted run.
 - [DotA Custom-Map Playability](dota-map-playability.md): protected-MPQ load, hashtable demand, and map-imported object data for DotA 6.83d.
 - [Reforged-Era Maps](reforged-maps.md): w3i 33, 1.32 placement skins, object data v3, 24-slot player numbering, Reforged declarations and natives, and what 1.29.2 data cannot provide.
 - [Custom-Map Script and Object-Data Contracts](custom-map-script-contracts.md): Channel spells, script-added item bonuses, buff rawcodes in JASS, `war3map.w3h`, Misc hero constants
@@ -171,6 +179,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Revival](hero-revival.md)
+- [Hero Tokens](hero-tokens.md)
 - [Sounds](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md)
 - [Music Playback](music.md)
 - [HUD Media Lifetime](hud-media.md)
@@ -180,11 +189,14 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Building Damage Rendering](building-damage-rendering.md)
 - [Human Barracks Unit Abilities](human-barracks-unit-abilities.md)
 - [Research And Upgrades](research-and-upgrades.md)
+- [Research Effects: Attack Speed, Armor Type, Auras, Ultravision, Lumber, Coverage](research-effect-coverage.md)
 
 - [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
+- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md) and [campaign natives](player-ai-campaign-natives.md).
+- [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.
 - [Item Pickup Sandbox Map](item-pickup-sandbox.md) — generate and launch a map with every retail item, including runes.

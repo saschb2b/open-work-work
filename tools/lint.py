@@ -16,12 +16,18 @@ report nothing.
 from __future__ import annotations
 
 import argparse
+import functools
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+from winenv import add_tool_dirs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE_DIR = ROOT / "tests" / "lint"
@@ -51,6 +57,14 @@ TEXT_SUFFIXES = {
     ".c", ".h", ".inc", ".py", ".sh", ".md", ".txt", ".yml", ".yaml", ".json", ".mk",
     ".cfg", ".fdf", ".html", ".js", ".css", ".java", ".xml", ".ini", ".toml",
 }
+AGENTS_MAX_BYTES = 24_000  # bytes; Antigravity caps each rule file at 24,000 bytes (20 KB when AGENTS.md became an index)
+RULES_DIR = ".claude/rules/"
+AGY_RULES_DIR = ".agents/rules/"
+SKILLS_DIR = ".claude/skills/"
+AGY_SKILLS_JSON = ".agents/skills.json"
+RULE_PATHS = re.compile(r'\A---\npaths:\n((?:  - "[^"\n]+"\n)+)---\n')
+AGY_RULE_HEAD = re.compile(r'\A---\ntrigger: glob\nglobs: "([^"\n]+)"\n---\n')
+SKILL_HEAD = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 DOC_REF = re.compile(r"(?<![\w./-])((?:docs|architecture|games|tools|tests)/[A-Za-z0-9_./+-]*[A-Za-z0-9_/])")
 MD_LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 
@@ -62,6 +76,7 @@ def git_files() -> list[str]:
     return [p for p in out.decode().split("\0") if p and (ROOT / p).exists()]
 
 
+@functools.lru_cache(maxsize=None)  # every check reads the same files
 def read_text(path: str) -> str | None:
     try:
         return (ROOT / path).read_text(encoding="utf-8")
@@ -127,7 +142,8 @@ def check_doc_paths(files):
         text = read_text(path)
         if text is None:
             continue
-        base = Path(path).parent
+        # Changelog entry files are folded into CHANGELOG.md, so their links are written from the root.
+        base = Path("") if path.startswith("changelog.d/") and path != "changelog.d/README.md" else Path(path).parent
         # mkdocs.yml names pages relative to its docs_dir.
         prefix = "docs/" if path == "mkdocs.yml" else ""
         seen = set()
@@ -146,6 +162,9 @@ def check_doc_paths(files):
             for m in DOC_REF.finditer(line):
                 ref = m.group(1).rstrip("/.")
                 if any(ch in ref for ch in "*<>{}$") or "..." in ref:
+                    continue
+                # The match stops before a placeholder or a glob: `tests/t_<topic>.c`, `docs/editor/**`.
+                if line[m.end():m.end() + 1] in ("<", "*", "{", "$"):
                     continue
                 if prefix and (ROOT / prefix / ref).exists():
                     continue
@@ -229,6 +248,10 @@ def check_header_self_contained(files):
     headers = [p for p in c_sources(files, (".h",)) if not p.startswith(("port/", "packaging/"))]
     flags = header_include_flags()
     cc = os.environ.get("CC", "gcc")
+    if not shutil.which(cc):
+        # Say so instead of a traceback: on Windows the compiler lives in MSYS2 (tools/oww.py build lint finds it).
+        yield f"no C compiler ({cc}) on PATH: the header check did not run"
+        return
 
     def compile_one(path):
         proc = subprocess.run([cc, "-fsyntax-only", "-x", "c", *flags, "-"], cwd=ROOT,
@@ -242,14 +265,133 @@ def check_header_self_contained(files):
 
 
 def check_python_compiles(files):
+    # In this process: one interpreter start per file took 50 s on Windows.
     for path in files:
         if not path.endswith(".py"):
             continue
-        proc = subprocess.run([sys.executable, "-I", "-m", "py_compile", path], cwd=ROOT,
-                              capture_output=True, text=True,
-                              env={**os.environ, "PYTHONPYCACHEPREFIX": str(ROOT / "build" / "pycache")})
-        if proc.returncode:
-            yield f"{path}: python does not compile"
+        text = read_text(path)
+        try:
+            compile(text or "", path, "exec", dont_inherit=True)
+        except (SyntaxError, ValueError) as exc:
+            yield f"{path}: python does not compile ({exc.__class__.__name__}, line {getattr(exc, 'lineno', '?')})"
+
+
+def check_docs_links(files):
+    """A page of the docs site links only inside docs/: `mkdocs build --strict` (CI's docs job) refuses a relative
+    link that leaves it, which doc-paths accepts because the file exists."""
+    for path in files:
+        if not (path.startswith("docs/") and path.endswith(".md")):
+            continue
+        text = read_text(path)
+        if text is None:
+            continue
+        seen = set()
+        for m in MD_LINK.finditer(text):
+            target = m.group(1)
+            if re.match(r"^[a-z]+:", target) or target.startswith("/"):
+                continue
+            resolved = os.path.normpath(os.path.join(os.path.dirname(path), target)).replace(os.sep, "/")
+            if not resolved.startswith("docs/") and target not in seen:
+                seen.add(target)
+                yield f"{path}: link leaves docs/: {target}"
+
+
+def glob_regex(pattern: str) -> re.Pattern:
+    """A rules file's glob as a regex over repository paths: `**` crosses folders, `*` and `?` stay inside one."""
+    out = ""
+    for part in re.split(r"(\*\*/|\*\*|\*|\?)", pattern):
+        out += {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}.get(part, re.escape(part))
+    return re.compile(out + r"\Z")
+
+
+def agy_glob(pattern: str) -> str:
+    # Antigravity evaluates globs against absolute paths, so workspace-relative patterns need a leading `**/`.
+    return pattern if pattern.startswith("**/") else f"**/{pattern}"
+
+
+def check_agent_rules(files):
+    """AGENTS.md is loaded into every agent session, so it stays an index; the rules for one part of the tree live in
+    .claude/rules/, each loaded only when a file its `paths:` name is opened. Matching .agents/rules/ wrappers and
+    .agents/skills.json expose the same rules and skills to Antigravity without duplicating their text."""
+    file_set = set(files)
+    agents = read_text("AGENTS.md") or ""
+    size = len(agents.encode("utf-8"))
+    if size > AGENTS_MAX_BYTES:
+        yield f"AGENTS.md: {size} bytes, over {AGENTS_MAX_BYTES}"
+    claude_names = set()
+    for path in files:
+        if not (path.startswith(RULES_DIR) and path.endswith(".md")):
+            continue
+        name = path[len(RULES_DIR):]
+        claude_names.add(name)
+        text = read_text(path) or ""
+        rsize = len(text.encode("utf-8"))
+        if rsize > AGENTS_MAX_BYTES:
+            yield f"{path}: {rsize} bytes, over {AGENTS_MAX_BYTES}"
+        m = RULE_PATHS.match(text)
+        if not m:
+            yield f"{path}: no `paths:` list at its top (without one it loads into every session)"
+            continue
+        patterns = re.findall(r'"([^"\n]+)"', m.group(1))
+        for pattern in patterns:
+            if not any(glob_regex(pattern).match(f) for f in files):
+                yield f"{path}: `paths:` entry matches no file: {pattern}"
+        if f"({path})" not in agents:
+            yield f"{path}: not linked from AGENTS.md (Rules by path)"
+        agy_path = f"{AGY_RULES_DIR}{name}"
+        if agy_path not in file_set:
+            yield f"{agy_path}: missing Antigravity wrapper for {path}"
+            continue
+        agy_text = read_text(agy_path) or ""
+        am = AGY_RULE_HEAD.match(agy_text)
+        expected_globs = ", ".join(agy_glob(p) for p in patterns)
+        if not am:
+            yield f"{agy_path}: expected `trigger: glob` and `globs: \"{expected_globs}\"` frontmatter"
+        elif am.group(1) != expected_globs:
+            yield f"{agy_path}: `globs:` is {am.group(1)!r}, expected {expected_globs!r}"
+        if not re.search(rf"@\[[^\]\n]+\]\(\.\./\.\./{re.escape(path)}\)", agy_text):
+            yield f"{agy_path}: missing `@[label](../../{path})` include"
+    for path in files:
+        if path.startswith(AGY_RULES_DIR) and path.endswith(".md"):
+            name = path[len(AGY_RULES_DIR):]
+            if name not in claude_names:
+                yield f"{path}: no matching {RULES_DIR}{name}"
+    skills = [p for p in files if p.startswith(SKILLS_DIR) and p.endswith("/SKILL.md")]
+    if skills:
+        if AGY_SKILLS_JSON not in file_set:
+            yield f"{AGY_SKILLS_JSON}: missing Antigravity skills registry for {SKILLS_DIR}"
+        else:
+            try:
+                cfg = json.loads(read_text(AGY_SKILLS_JSON) or "")
+            except json.JSONDecodeError as exc:
+                yield f"{AGY_SKILLS_JSON}: invalid JSON ({exc.msg})"
+            else:
+                entries = cfg.get("entries") if isinstance(cfg, dict) else None
+                want = SKILLS_DIR.rstrip("/")
+                if not isinstance(entries, list) or not any(
+                        isinstance(e, dict) and str(e.get("path", "")).rstrip("/") == want for e in entries):
+                    yield f"{AGY_SKILLS_JSON}: entries must include `{want}`"
+        for sp in skills:
+            folder = Path(sp).parent.name
+            sm = SKILL_HEAD.match(read_text(sp) or "")
+            if not sm:
+                yield f"{sp}: missing YAML frontmatter (`name` and `description` required by Antigravity)"
+                continue
+            head = sm.group(1)
+            nm = re.search(r"^name:\s*(.+?)\s*$", head, re.MULTILINE)
+            if not nm or nm.group(1).strip("\"'") != folder:
+                yield f"{sp}: frontmatter `name` must match folder `{folder}`"
+            dm = re.search(r"^description:\s*(.+?)\s*$", head, re.MULTILINE)
+            if not dm or dm.group(1) in (">-", ">", "|", "|-") and not re.search(
+                    r"^description:\s*[>|]-?\n(?:  .*\S.*\n?)+", head, re.MULTILINE):
+                yield f"{sp}: frontmatter `description` must be non-empty"
+
+
+def check_changelog_entries(files):
+    """Every changelog.d/ entry file has the form a release can fold into CHANGELOG.md (tools/changelog.py)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import changelog
+    yield from changelog.problems(str(ROOT))
 
 
 CHECKS = {
@@ -258,11 +400,35 @@ CHECKS = {
     "banned-files": (check_banned_files, False),
     "foreign-games": (check_foreign_games, False),
     "python-compiles": (check_python_compiles, False),
+    "changelog-entries": (check_changelog_entries, False),
+    "docs-links": (check_docs_links, False),
+    "agent-rules": (check_agent_rules, False),
     "large-files": (check_large_files, True),
     "doc-paths": (check_doc_paths, True),
     "file-size": (check_file_size, True),
     "function-size": (check_function_size, True),
     "headers": (check_header_self_contained, True),
+}
+
+# What to do about a new finding, printed under it: the answer every worker otherwise looks up.
+HINTS = {
+    "conflict-markers": "finish the merge: keep the wanted lines and delete the markers.",
+    "banned-files": "retail data and binaries never enter git; generate test fixtures from "
+                    "games/warcraft-3/tests/resources-src/.",
+    "changelog-entries": "see changelog.d/README.md.",
+    "docs-links": "link a file outside docs/ by its GitHub URL "
+                  "(https://github.com/saschb2b/open-work-work/blob/dev/<path>), as mkdocs --strict requires.",
+    "agent-rules": "AGENTS.md is read at the start of every session: move the rule into the .claude/rules/ file for "
+                   "its paths, or into a doc, and leave one line. A rules file starts with `---`, `paths:`, one "
+                   "`  - \"glob\"` per line, `---`, is linked from AGENTS.md's Rules by path, and has a matching "
+                   ".agents/rules/ wrapper (`trigger: glob`, `globs:`, `@[label](../../.claude/rules/<name>.md)`). "
+                   "Skills under .claude/skills/ need frontmatter `name`/`description` and .agents/skills.json.",
+    "large-files": "keep tracked files under 1 MiB: shrink the picture (JPEG, 1280 px wide) or generate the data.",
+    "doc-paths": "fix the path or link; a path that is only an example needs a <placeholder> in it.",
+    "file-size": "put the new code in a new file beside this one (a new test file, a new ed_<feature>.c/.h); sources "
+                 "are found by wildcard. Do not pack or delete lines to fit. A file already in the baseline may grow.",
+    "function-size": "split the function; a function already in the baseline may grow.",
+    "headers": "include what the header uses, so it compiles on its own.",
 }
 
 
@@ -278,6 +444,7 @@ def main() -> int:
         print(f"unknown check(s): {', '.join(unknown)}; known: {', '.join(CHECKS)}", file=sys.stderr)
         return 2
 
+    add_tool_dirs()  # Windows: git and gcc live in different places (tools/winenv.py)
     files = git_files()
     failed = False
     for name in names:
@@ -287,12 +454,13 @@ def main() -> int:
         if has_baseline and args.update:
             BASELINE_DIR.mkdir(parents=True, exist_ok=True)
             header = f"# {name}: known findings; this list only shrinks. Rewrite with `make lint-update`.\n"
-            baseline_path.write_text(header + "".join(f"{line}\n" for line in found))
+            # newline: Windows Python would write CR LF and show every baseline as changed.
+            baseline_path.write_text(header + "".join(f"{line}\n" for line in found), encoding="utf-8", newline="\n")
             print(f"{name}: baseline holds {len(found)}")
             continue
         baseline = set()
         if has_baseline and baseline_path.exists():
-            baseline = {l for l in baseline_path.read_text().splitlines() if l and not l.startswith("#")}
+            baseline = {l for l in baseline_path.read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")}
         new = [f for f in found if f not in baseline]
         fixed = sorted(baseline - set(found))
         if new:
@@ -300,6 +468,7 @@ def main() -> int:
             print(f"{name}: {len(new)} new finding(s)")
             for line in new:
                 print(f"  {line}")
+            print(f"  -> {HINTS[name]}")
         if fixed:
             failed = True
             print(f"{name}: {len(fixed)} baseline entr{'y' if len(fixed) == 1 else 'ies'} fixed; run `make lint-update`")

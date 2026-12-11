@@ -1,0 +1,8 @@
+// Test fixture for the map editor (docs/editor/object-properties.md): the heroes' highest level, the Unit
+// Properties dialog's "of %d" beside the level, 14, not retail's 10.
+[Misc]
+MaxHeroLevel=14
+// Gameplay Constants' standard values (docs/editor/gameplay-constants.md), none of them retail's
+DecayTime=88 // seconds; a comment after the value, as retail's file has them
+CanDeactivateAvatar=0
+HeroExpRange=1234

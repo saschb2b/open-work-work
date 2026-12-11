@@ -628,7 +628,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
         if (material) layerCount += material->num_layers;
         if (MDLX_RenderPhaseIncludesPass(tr.render_phase, false, translucent_instance) &&
             MDLX_MaterialHasPass(material, false)) {
-            MDLX_RenderGeoset(model, geoset, material, entity->team&TEAM_MASK, skin, skin_slot, forceUnshaded, entity->frame, &tint, false, -1);
+            MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, false, -1);
         }
     }
 
@@ -647,7 +647,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
             if (MDLX_IsGeosetVisible(model, geoset, entity->frame) &&
                 MDLX_MaterialHasPass(material, true))
             {
-                MDLX_RenderGeoset(model, geoset, material, entity->team&TEAM_MASK, skin, skin_slot, forceUnshaded, entity->frame, &tint, true, -1);
+                MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, -1);
             }
         }
         MDLX_ResetGeosetState(mdlx.shader, forceUnshaded);
@@ -678,7 +678,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
 
     FOR_LOOP(i, drawCount) {
         mdxGeoset_t const *geoset = drawOrder[i].geoset;
-        MDLX_RenderGeoset(model, geoset, drawOrder[i].material, entity->team&TEAM_MASK, skin, skin_slot, forceUnshaded, entity->frame, &tint, true, drawOrder[i].layer);
+        MDLX_RenderGeoset(model, geoset, drawOrder[i].material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, drawOrder[i].layer);
     }
 
     if (drawOrder != stackDrawOrder) {
@@ -753,7 +753,7 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
              layer->blendMode == BLEND_MODE_BLEND);
         shader->state.fogEnable = layerFog ? 1 : 0;
         modeltex = &model->textures[textureId];
-        texture = MDLX_GetTexture(model, team & TEAM_MASK, textureId, modeltex->replaceableID, NULL, 0);
+        texture = MDLX_GetTexture(model, TEAM_INDEX(team), textureId, modeltex->replaceableID, NULL, 0);
         R_BindTexture(texture, 0);
         R_StatsDraw(GL_TRIANGLES, nverts, 1);
         R_ApplyShader(shader);
@@ -884,6 +884,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
     static struct {
         GLfloat vp[16];
         mat4_t tex, light;
+        sceneLight_t scene;
         bool fogEnable;
         vec3_t fogColor;
         float fogStart, fogEnd;
@@ -893,6 +894,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         || memcmp(last.vp, viewProjectionMatrix, sizeof(last.vp)) != 0
         || memcmp(&last.tex, &tr.viewDef.textureMatrix, sizeof(last.tex)) != 0
         || memcmp(&last.light, &tr.viewDef.lightMatrix, sizeof(last.light)) != 0
+        || memcmp(&last.scene, &tr.scene, sizeof(last.scene)) != 0
         || last.fogEnable != tr.viewDef.fogEnable
         || (tr.viewDef.fogEnable &&
             (memcmp(&last.fogColor, &tr.viewDef.fogColor, sizeof(last.fogColor)) != 0
@@ -904,6 +906,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         memcpy(last.vp, viewProjectionMatrix, sizeof(last.vp));
         last.tex = tr.viewDef.textureMatrix;
         last.light = tr.viewDef.lightMatrix;
+        last.scene = tr.scene;
         last.fogEnable = tr.viewDef.fogEnable;
         last.fogColor = tr.viewDef.fogColor;
         last.fogStart = tr.viewDef.fogStart;

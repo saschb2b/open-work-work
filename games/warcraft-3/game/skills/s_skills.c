@@ -15,6 +15,15 @@ static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff",
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
+/* Abilities that start with autocast on for a unit whose UnitAbilities.slk `auto` cell is blank, by AbilityData
+ * `code`, so the creep alias ACrd and a map's own aliases are covered. Warcraft III 1.29.2 does this in its ability
+ * classes: `auto=_` for the Necromancer (unec, uktn) and the Moon Well (emow, ncmw), and neither AbilityData.slk,
+ * AbilityMetaData.slk nor the abilities' Func profiles have a field for it, yet both cast from the start. Read by
+ * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
+static uint32_t const autocast_on_codes[] = {
+    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
+    MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
+};
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
@@ -52,14 +61,14 @@ static ability_t abilitylist[] = {
     { "ACs8", CAbilitySpiritBeast, AB_SPELL },  /* Spirit Beast */
     { "ANr2", CAbilityReincarnationCampaign, AB_SPELL },  /* Reincarnation */
     { "Afbb", CAbilityFeedbackCampaign, AB_SPELL | AB_TOGGLE },  /* Feedback (campaign toggle) */
-    { "Andm", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic */
+    { "Andm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Asb1", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "Asb2", CAbilitySubmergeRoyalGuard, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "Asb3", CAbilitySubmergeSnapDragon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "ANha", CAbilityHarvest, AB_COMMAND },  /* Harvest */
     { "ANen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare */
-    { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
-    { "ANpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Parasite */
+    { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor */
+    { "ANpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite */
     { "Acny", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Cyclone (naga; code=Acyc) */
     { "Ahnl", CAbilitySummoningRitual, AB_SPELL },  /* Summoning Ritual */
     { "ANcl", CAbilityChannel, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT_OR_POINT },  /* Channel: DataB picks the target */
@@ -199,6 +208,10 @@ static ability_t abilitylist[] = {
     { "AIab", CAbilityAttributeBonus, 0 },  /* Item Hero Stat Bonus */
     { "AIml", CAbilityMaxLifeBonus, 0 },  /* Item Life Bonus */
     { "Arel", CAbilityLifeRegenBonus, 0 },  /* Item Life Regeneration */
+    { "AIas", CAbilityAttackSpeedBonus, 0 },  /* Item Attack Speed Bonus (AIsx Gloves of Haste, AIs2) */
+    { "AIms", CAbilityMoveSpeedBonus, 0 },  /* Item Move Speed Bonus (Boots of Speed) */
+    { "AIva", CAbilityVampireBonus, 0 },  /* Item Life Steal (Mask of Death) */
+    { "AIaa", CAbilityAttackMod, AB_ITEM | AB_POWERUP },  /* Item Permanent Damage Gain */
     { "AImm", CAbilityMaxManaBonus, 0 },  /* Item Mana Bonus */
     { "AIct", CAbilityItemChangeTOD, AB_ITEM },  /* Change Time of Day */
 
@@ -237,7 +250,7 @@ static ability_t abilitylist[] = {
     { "ANfb", CAbilityFireBolt, AB_SPELL, SPELL_TARGET_UNIT },  /* Firebolt */
     { "Agld", CAbilityGoldMine, 0 },  /* Gold Mine ability */
     { "Artn", CAbilityReturn, AB_COMMAND },  /* Return */
-    { "Avul", CAbilityPassive, AB_PASSIVE },  /* Invulnerable */
+    { "Avul", CAbilityInvulnerable, AB_PASSIVE },  /* Invulnerable */
     { "Abli", CAbilityBlightGrowth, AB_PASSIVE | AB_UPDATE | AB_INNATE },  /* Blight */
     { "ANfl", CAbilityForkedLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Forked Lightning */
 
@@ -274,18 +287,18 @@ static ability_t abilitylist[] = {
     /* OrcAbilityStrings.txt */
     { "AOhw", CAbilityHealingWave, AB_SPELL, SPELL_TARGET_UNIT },  /* Healing Wave */
     { "AOhx", CAbilityHex, AB_SPELL, SPELL_TARGET_UNIT },  /* Hex */
-    { "AOvd", CAbilityVoodoo, AB_SPELL },  /* Big Bad Voodoo */
+    { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
     { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
     { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
     { "AOwk", CAbilityWindWalk, AB_SPELL | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
-    { "AOww", CAbilityWhirlwind, AB_SPELL | AB_CHANNEL },  /* Bladestorm */
+    { "AOww", CAbilityWhirlwind, AB_SPELL },  /* Bladestorm */
     { "AOcl", CAbilityChainLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Chain Lightning */
     { "AOfs", CAbilityFarSight, AB_SPELL, SPELL_TARGET_POINT },  /* Far Sight */
     { "AOsf", CAbilitySpiritWolf, AB_SPELL },  /* Feral Spirit */
     { "AOeq", CAbilityEarthquake, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Earthquake */
-    { "AOsh", CAbilityShockwave, AB_SPELL, SPELL_TARGET_POINT },  /* Shockwave */
+    { "AOsh", CAbilityShockwave, AB_SPELL, SPELL_TARGET_UNIT_OR_POINT },  /* Shockwave */
     { "AOae", CAbilityPassive, AB_PASSIVE },  /* Endurance Aura */
     { "AOre", CAbilityReincarnation, AB_PASSIVE },  /* Reincarnation */
     { "AOws", CAbilityStomp, AB_SPELL },  /* War Stomp */
@@ -302,7 +315,7 @@ static ability_t abilitylist[] = {
     { "AUdp", CAbilityDeathPact, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Pact */
     { "AUan", CAbilityAnimateDead, AB_SPELL },  /* Animate Dead */
     { "AUa2", CAbilityAnimateDead, AB_SPELL },  /* Animate Dead (2.0.3 ability-preserving variant) */
-    { "AUcs", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Carrion Swarm */
+    { "AUcs", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_UNIT_OR_POINT },  /* Carrion Swarm */
     { "ACca", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Carrion Swarm (creep) */
     { "ACcv", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Crushing Wave */
     { "ACc2", CAbilityCarrionSwarm, AB_SPELL, SPELL_TARGET_POINT },  /* Crushing Wave (Dragon Turtle) */
@@ -312,14 +325,14 @@ static ability_t abilitylist[] = {
     { "AUav", CAbilityCreepAura, AB_PASSIVE },  /* Vampiric Aura */
     { "AUfn", CAbilityFrostNova, AB_SPELL, SPELL_TARGET_UNIT },  /* Frost Nova */
     { "AUfa", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
-    { "AUfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
+    { "AUfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor (Autocast) */
     { "AUdr", CAbilityDarkRitual, AB_SPELL, SPELL_TARGET_UNIT },  /* Dark Ritual */
     { "AUdd", CAbilityDeathAndDecay, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Death And Decay */
     { "Arst", CAbilityRepairGeneric, AB_COMMAND | AB_AUTOCAST },  /* Restore */
     { "AUin", CAbilityDreadLordInferno, AB_SPELL, SPELL_TARGET_POINT },  /* Inferno */
 
     /* No AbilityStrings source file */
-    { "Acoi", CAbilityCoupleInstant, AB_COMMAND },  /* Couple Instant */
+    { "Acoi", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },  /* Couple Instant */
 
     /* Concrete AbilityData entries without a generated AbilityStrings entry. */
     { "AAns", CAbilityPassive, AB_PASSIVE },  /* AAns */
@@ -345,8 +358,8 @@ static ability_t abilitylist[] = {
     // TODO: AIre a_item_restore  /* Item Heal/Mana Regain */
     { "AIra", CAbilityItemRestoreAoe, AB_ITEM | AB_POWERUP }, /* Item Area Heal/Mana Regain */
     { "AIta", CAbilityItemDetectAoe, AB_SPELL, SPELL_TARGET_POINT },  /* Crystal Ball */
-    // TODO: AIrm a_item_regen_mana  /* Item Mana Regeneration */
-    // TODO: AIil a_item_illusion  /* Item Illusions */
+    { "AIrm", CAbilityItemRegenMana, 0 },  /* Item Mana Regeneration / Sobi Mask */
+    { "AIil", CAbilityItemIllusion, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Illusions / Wand of Illusion */
     { "AIdi", CAbilityItemDispelAoe, AB_ITEM | AB_POWERUP },  /* Item Area Dispel / Rune of Dispel Magic */
     { "AIfb", CAbilityAttackBonus, 0 },  /* Item Attack Fire Bonus (orb) */
     { "AIlb", CAbilityAttackBonus, 0 },  /* Item Attack Lightning Bonus (orb) */
@@ -356,26 +369,21 @@ static ability_t abilitylist[] = {
     { "AIlp", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Purge */
     { "AIpb", CAbilityAttackBonus, 0 },  /* Item Attack Poison Bonus (orb) */
     { "AIcb", CAbilityAttackBonus, 0 },  /* Item Attack Corruption Bonus (orb) */
-    // TODO: AIsi a_sight_bonus  /* Item Sight Range Bonus */
+    { "AIsi", CAbilitySightBonus, 0 },  /* Item Sight Range Bonus */
     { "AIso", CAbilitySoulTrap, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Soul Theft */
     { "Asou", CAbilitySoulTrapped, AB_PASSIVE },  /* Item Soul Possession */
-    // TODO: AIrc a_item_reincarnation  /* Item Reincarnation */
+    { "AIrc", CAbilityItemReincarnation, AB_PASSIVE },  /* Item Reincarnation: Ankh */
     // TODO: AIrt a_item_recall  /* Item Recall */
     { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Scroll of Town Portal */
     { "AIpm", CAbilityPlaceMine, AB_SPELL, SPELL_TARGET_POINT },  /* Item Place Goblin Land Mine */
-    // TODO: AIaa a_damage_bonus_base  /* Item Permanent Damage Gain */
-    // TODO: AIva a_attack_mod  /* Item Life Steal */
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
-    // TODO: Arel a_aura_regen_life  /* Item Life Regeneration */
     { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-Magic Shell Instant */
-    // TODO: AIas a_unknown  /* Item Attack Speed Bonus */
     // TODO: AIan a_simple_spell  /* Item Animate Dead */
     { "AIrs", CAbilityItemResurrection, AB_ITEM }, /* Scroll of Resurrection */
     { "APrl", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
     { "APrr", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Greater Resurrection */
-    // TODO: AIms a_move_speed_bonus  /* Item Move Speed Bonus */
     { "AIgo", CAbilityItemGold, AB_ITEM | AB_POWERUP },  /* Chest of Gold / Gold Coins */
     { "AIlu", CAbilityItemLumber, AB_ITEM | AB_POWERUP },  /* Bundle of Lumber */
     { "AIfa", CAbilityFlare, AB_SPELL, SPELL_TARGET_POINT },  /* Flare Gun */
@@ -386,7 +394,7 @@ static ability_t abilitylist[] = {
     // TODO: AIri a_item_speed  /* Random Item */
     { "Ablp", CAbilityItemBlight, AB_SPELL, SPELL_TARGET_POINT }, /* Sacrificial Skull / Blight Placement */
     // TODO: Aste a_figurine_rock_golem  /* Steal */
-    // TODO: AIpv a_item_mana_restore_aoe  /* Vampiric Potion */
+    { "AIpv", CAbilityItemVampirism, AB_SPELL | AB_ITEM },  /* Vampiric Potion */
     { "AIsr", CAbilityPassive, 0 },  /* Item Spell Damage Reduction */
     { "AIbl", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Castle */
     { "AIbg", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Great Hall */
@@ -409,7 +417,7 @@ static ability_t abilitylist[] = {
     { "AIsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Scroll of Haste / Speed AOE */
     { "AItb", CAbilityItemDetectByBuff, AB_ITEM },  /* Dust of Appearance */
     // TODO: AIsb CAbilityItemHeal  /* Orb of Slow */
-    // TODO: ANbs a_spell  /* Orb of Darkness */
+    { "ANbs", CAbilityBlackArrowPassive, AB_PASSIVE },  /* Orb of Darkness */
     { "AIrb", CAbilityItemRebirth, AB_ITEM | AB_POWERUP }, /* Rune of Rebirth */
     { "AUds", CAbilityDarkSummoning, AB_SPELL, SPELL_TARGET_POINT },  /* Diamond of Summoning */
     // TODO: AIdd CAbilityItemHeal  /* Defend */
@@ -505,7 +513,7 @@ static ability_t abilitylist[] = {
     { "Adtn", CAbilityDetonate, AB_SPELL, SPELL_TARGET_POINT },  /* Detonate */
     { "Abrf", CAbilityMetamorphosis, AB_SPELL },  /* Bear Form */
 
-    { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Abolish Magic */
+    { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Amim", CAbilityPassive, AB_PASSIVE },  /* Spell Immunity */
     { "Ault", CAbilityPassive, AB_PASSIVE },  /* Ultravision */
     { "Acoa", CAbilityCoupleArcher, AB_SPELL, SPELL_TARGET_UNIT },  /* Mount Hippogryph */
@@ -574,7 +582,7 @@ static ability_t abilitylist[] = {
     { "Amed", CAbilityCargoDrop, AB_COMMAND },  /* Drop Corpse */
     { "Aapl", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Disease Cloud */
     { "Apts", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Disease Cloud */
-    { "Afrb", CAbilityFrostNova, AB_SPELL, SPELL_TARGET_UNIT },  /* Frost Breath */
+    { "Afrb", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Frost Breath: on-hit cold attack (Frost Wyrm / Blue Dragons) */
     { "Afra", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Frost Attack */
     { "Afrz", CAbilityPassive, AB_PASSIVE },  /* Freezing Breath: Frost Wyrm attacks disable enemy buildings */
     { "Arai", CAbilityRaiseDead, AB_SPELL | AB_AUTOCAST },  /* Raise Dead */
@@ -620,10 +628,10 @@ static ability_t abilitylist[] = {
     { "ACcs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse (creep) */
     { "ACct", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike (creep) */
     { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows (creep) */
-    { "ACd2", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic (Creep, 1,2 pos) */
+    { "ACd2", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep, 1,2 pos) */
     { "ACdc", CAbilityDeathCoil, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Coil (creep) */
     { "ACde", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic (creep) */
-    { "ACdm", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic (Creep) */
+    { "ACdm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep) */
     { "ACdr", CAbilityDrainNeutral, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Drain Life (Creep) */
     { "ACds", CAbilityDivineShield, AB_SPELL },  /* Divine Shield (creep) */
     { "ACen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare (Creep) */
@@ -651,7 +659,7 @@ static ability_t abilitylist[] = {
     { "ACmo", CAbilityMonsoon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Monsoon (creep) */
     { "ACmp", CAbilityImpale, AB_SPELL, SPELL_TARGET_POINT },  /* Impale (Creep) */
     { "ACnr", CAbilityAuraRegenLife, AB_PASSIVE },  /* Neutral Regen (health only) */
-    { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
+    { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
     { "ACpu", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Purge (Creep) */
     { "ACpv", CAbilityPulverize, AB_PASSIVE },  /* Pulverize (Sea Giant) */
     { "ACr1", CAbilityRoar, AB_SPELL },  /* Roar (Skeletal Orc) */
@@ -694,7 +702,7 @@ static ability_t abilitylist[] = {
     { "Aap3", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep) */
     { "Aap4", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep gfx) */
     { "SCae", CAbilityCreepAura, AB_PASSIVE },  /* Aura - Endurance (Creep) */
-    { "SCva", CAbilityAuraRegenLife, AB_PASSIVE },  /* Vampiric attack */
+    { "SCva", CAbilityVampireBonus, 0 },  /* Vampiric attack: AIva's alias, a held life steal */
     { "Adsm", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Dispel Magic (creep) */
     { "Adcn", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Disenchant (new) */
     { "Ache", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Chain Dispel (creep) */
@@ -1236,7 +1244,10 @@ BZ_ABILITY_PROC(S_AbilityMessage) {
     if (activating && ability && (ability->flags & (AB_COMMAND | AB_SPELL | AB_AUTOCAST | AB_ITEM))) {
         uint32_t const code = call && call->item ? call->item->code : 0;
         if (S_ManaFlareActive(ent) && code != MAKEFOURCC('A', 'm', 'f', 'l')) return false;
-        if ((ability->flags & AB_SPELL) && code &&
+        /* Selecting an autocast is not casting it: the selection may be made while the research is pending (a
+         * Shaman's default Bloodlust before Master Training) and takes effect once it completes. This used to
+         * refuse the selection too, so such a default was dropped at spawn and never came back. */
+        if ((ability->flags & AB_SPELL) && code && msg != A_AUTOCAST_SET &&
             !G_UnitAbilityResearchAvailable(ent, code)) return false;
         /* Autocast acquisition runs independently of the normal cast pipeline.
          * Keep spell autocasts from repeatedly selecting targets while their
@@ -1311,12 +1322,26 @@ void S_RefreshAbilityLevel(edict_t *ent, ability_t const *ability) {
     S_AbilityMessage(ent, A_LEVEL_CHANGED, &changed);
 }
 
-/* The selected rawcode is shared state; each procedure owns its autocast policy and side effects. */
+/* The selected rawcode is shared state; each procedure owns its autocast policy and side effects. A selection whose
+ * research is pending is not on yet: the button is hidden and nothing is cast until the research completes. */
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code) {
     abilityitem_t item = S_AbilityItem(code);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     return ent && ent->unit_state && code && ent->unit_state->autocast == code && item.ability && (item.ability->flags & AB_AUTOCAST) &&
-        G_UnitAbilityLevel(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
+        G_UnitAbilityLevel(ent, code) && G_UnitAbilityResearchAvailable(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
+}
+
+/* UnitAbilities.slk `auto` (object field `udaa`) names the base rawcode even where abilList carries an alias of it
+ * with the same AbilityData `code`: Kobold Geomancer has `auto=Aslo` and carries ACsw. Select the ability the unit
+ * actually has, so the alias's own cost, range and data are what the autocast uses. */
+void G_ApplyDefaultAutocast(edict_t *ent) {
+    uint32_t code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
+    if (code && !G_UnitAbilityLevel(ent, code)) code = S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
+    /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
+     * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
+    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
+        if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
+    if (code) G_SetUnitAutocast(ent, code, true);
 }
 
 /* Keeping the alias through the UI and scheduler preserves authored cost, range and effect data. */
@@ -1354,6 +1379,23 @@ bool G_TryUnitAutocast(edict_t *ent) {
     abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     return G_UnitAutocastIsOn(ent, item.code) && S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
+}
+
+/* The autocast turn of a unit that is attacking or attack-moving, at ai_stand's staggered acquisition cadence.
+ * Autocast used to be tried only from ai_stand, so a caster that had acquired a target cast nothing until it died,
+ * and an army travelling by attack-move never did. Only abilities on the shared cast processor take this turn:
+ * they cast from where the unit stands and leave its move and goal alone, so the attack or the attack-move goes on
+ * by itself. Repair and Get Corpse answer with an order of their own, which would replace the attack, and keep to
+ * the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the unit.
+ * The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
+ * (S_TryUnitAICast): they were never cast by anyone. */
+bool G_TryUnitCombatAutocast(edict_t *ent) {
+    if (!ent || !G_ShouldAcquireThisFrame(ent)) return false;
+    if (ent->aiflags & AI_AUTOCAST_ACTIVE) {
+        abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
+        if (item.ability && (item.ability->flags & AB_SPELL) && G_TryUnitAutocast(ent)) return true;
+    }
+    return S_TryUnitAICast(ent);
 }
 
 uint32_t FindAbilityIndex(cstring_t classname) {

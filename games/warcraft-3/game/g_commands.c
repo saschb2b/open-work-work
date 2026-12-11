@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
@@ -145,11 +146,16 @@ static bool G_TargetModeActive(gameClient_t *client) {
     return client && (client->menu.on_entity_selected || client->menu.on_location_selected);
 }
 
-static bool G_CommandQueueRequested(uint32_t argc, cstring_t argv[], uint32_t first_optional) {
+/* Whether an optional word ("queue", "box") follows the command's fixed arguments. */
+static bool G_CommandHasToken(uint32_t argc, cstring_t argv[], uint32_t first_optional, cstring_t token) {
     for (uint32_t i = first_optional; i < argc; i++) {
-        if (!strcmp(argv[i], "queue")) return true;
+        if (!strcmp(argv[i], token)) return true;
     }
     return false;
+}
+
+static bool G_CommandQueueRequested(uint32_t argc, cstring_t argv[], uint32_t first_optional) {
+    return G_CommandHasToken(argc, argv, first_optional, "queue");
 }
 
 static bool G_SelectionListContains(edict_t *const *selection, uint32_t count, edict_t const *ent) {
@@ -159,40 +165,25 @@ static bool G_SelectionListContains(edict_t *const *selection, uint32_t count, e
     return false;
 }
 
-static void G_PublishSelectionDelta(gameClient_t *client,
-                                    edict_t *const *old_selection,
-                                    uint32_t old_count) {
-    bool const debug = WC3_TUTORIAL_DEBUG_ENABLED();
+/* A player-unit selection event belongs to the player who selected, not to the unit's owner: hero-pick maps register
+ * Player(0)'s selection trigger and click heroes that a neutral slot owns. The unit-scoped event keeps the owner. */
+static void G_PublishSelectionEvent(gameClient_t *client, edict_t *ent, bool selected) {
+    gameEvent_t *evt = G_PublishEvent(ent, selected ? EVENT_PLAYER_UNIT_SELECTED : EVENT_PLAYER_UNIT_DESELECTED);
+    if (WC3_TUTORIAL_DEBUG_ENABLED())
+        fprintf(stderr, "WC3_QUEST_SELECT publish event=%s player=%u unit=%u id=%.4s\n",
+                selected ? "SELECTED" : "DESELECTED", (unsigned)client->ps.number, (unsigned)ent->s.number,
+                (cstring_t)&ent->class_id);
+    if (evt) evt->player = client->ps.number + 1;
+    G_PublishEvent(ent, selected ? EVENT_UNIT_SELECTED : EVENT_UNIT_DESELECTED);
+}
 
+static void G_PublishSelectionDelta(gameClient_t *client, edict_t *const *old_selection, uint32_t old_count) {
     if (!client) return;
-
     FOR_LOOP(i, old_count) {
-        edict_t *ent = old_selection[i];
-        if (!G_IsEntitySelected(client, ent)) {
-            if (debug) {
-                char rawcode[5] = { 0 };
-                memcpy(rawcode, &ent->class_id, 4);
-                fprintf(stderr,
-                    "WC3_QUEST_SELECT publish event=DESELECTED player=%u unit=%u id=%s\n",
-                    (unsigned)client->ps.number, (unsigned)ent->s.number, rawcode);
-            }
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
-            G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
-        }
+        if (!G_IsEntitySelected(client, old_selection[i])) G_PublishSelectionEvent(client, old_selection[i], false);
     }
-
     FOR_SELECTED_UNITS(client, ent) {
-        if (!G_SelectionListContains(old_selection, old_count, ent)) {
-            if (debug) {
-                char rawcode[5] = { 0 };
-                memcpy(rawcode, &ent->class_id, 4);
-                fprintf(stderr,
-                    "WC3_QUEST_SELECT publish event=SELECTED player=%u unit=%u id=%s\n",
-                    (unsigned)client->ps.number, (unsigned)ent->s.number, rawcode);
-            }
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_SELECTED);
-            G_PublishEvent(ent, EVENT_UNIT_SELECTED);
-        }
+        if (!G_SelectionListContains(old_selection, old_count, ent)) G_PublishSelectionEvent(client, ent, true);
     }
 }
 
@@ -393,7 +384,9 @@ selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent) {
     if (viewer >= MAX_PLAYERS || owner >= MAX_PLAYERS) {
         return SELECT_RELATION_ENEMY;
     }
-    alliances = level.alliances[viewer][owner];
+    /* Friend is the owner's grant to the viewer, as G_UnitCanControl reads it; this read the viewer's own grant and
+     * turned an owner's units green for a player who only shared control with that owner. */
+    alliances = level.alliances[owner][viewer];
     if (!G_PlayerTreatsPlayerAsAlly(viewer, owner)) {
         return SELECT_RELATION_ENEMY;
     }
@@ -440,7 +433,10 @@ bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
     if (owner >= MAX_PLAYERS || client->ps.number >= MAX_PLAYERS) {
         return false;
     }
-    alliances = level.alliances[client->ps.number][owner];
+    /* SetPlayerAlliance(owner, viewer, ALLIANCE_SHARED_CONTROL) hands the owner's units to the viewer: 1.29.2's
+     * control test (Warcraft III.exe 0x47f9f0, called as (owner, viewer) by the box filter 0x5fa130) reads the
+     * owner's row. This read the viewer's row, so a one-way grant gave control to the granting player instead. */
+    alliances = level.alliances[owner][client->ps.number];
     return G_PlayerTreatsPlayerAsAlly(client->ps.number, owner) &&
            (alliances & ((1u << ALLIANCE_SHARED_CONTROL) |
                          (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0;
@@ -450,16 +446,17 @@ bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
  * upgrades and research. Orders to an allied army require only basic control.
  * Resource charges themselves remain owned by the producing unit's player. */
 /* Team Resources exposes the economy of an allied player who granted the
- * viewer advanced control.  Read the directional viewer -> owner permissions,
- * never the reverse edge.  A disconnected owner remains eligible when its
- * existing advanced permission is retained; disconnects do not manufacture
- * alliances and ordinary shared control does not reveal resources. */
+ * viewer advanced control: the owner's row, owner -> viewer, as in
+ * G_UnitCanControl (this read the viewer's own grant before).  A disconnected
+ * owner remains eligible when its existing advanced permission is retained;
+ * disconnects do not manufacture alliances and ordinary shared control does
+ * not reveal resources. */
 bool G_CanViewTeamResources(uint32_t viewer, uint32_t owner) {
     if (viewer >= MAX_PLAYERS || owner >= PLAYER_NEUTRAL_AGGRESSIVE ||
         viewer == owner)
         return false;
     return G_PlayerTreatsPlayerAsAlly(viewer, owner) &&
-           (level.alliances[viewer][owner] &
+           (level.alliances[owner][viewer] &
             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL)) != 0;
 }
 
@@ -469,8 +466,9 @@ bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
     if (!G_UnitCanControl(client, ent)) return false;
     owner = ent->s.player;
     if (owner == client->ps.number) return true;
+    /* The owner's advanced grant to the viewer, the same row G_UnitCanControl reads. */
     return owner < MAX_PLAYERS &&
-           (level.alliances[client->ps.number][owner] &
+           (level.alliances[owner][client->ps.number] &
             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL)) != 0;
 }
 
@@ -503,8 +501,7 @@ void G_UpdateClientSelections(void) {
                 FOR_LOOP(k, kept) if (keep[k] == ent) { retained = true; break; }
                 if (retained) continue;
                 G_DeselectEntity(client, ent);
-                G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
-                G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
+                G_PublishSelectionEvent(client, ent, false);
                 changed = true;
             }
         }
@@ -909,15 +906,14 @@ CLIENTCOMMAND(Select) {
              * terrain placement is handled by Point and intentionally stays armed. */
             G_CancelBuildPlacement(clent);
         }
-        bool cleared = false;
-        bool hasunits = false;
         bool const same_type = argc >= 3 && !strcmp(argv[2], "sametype");
+        /* The client's marquee ends in "box" (a control-group recall does not); G_SelectRules narrows structures. */
+        bool const box = G_CommandHasToken(argc, argv, 2, "box");
         edict_t *same_type_anchor = NULL;
         edict_t *voice = NULL;
         edict_t *old_selection[WC3_SELECTION_MAX] = { 0 };
-        uint32_t old_count = 0;
-        uint32_t selected_count = 0;
-        uint32_t const limit = G_SelectionLimit();
+        edict_t *cand[MAX_SELECTED_ENTITIES], *next[WC3_SELECTION_MAX];
+        uint32_t old_count = 0, ncand = 0, nnext;
 
         FOR_SELECTED_UNITS(client, selected) {
             if (old_count >= WC3_SELECTION_MAX) break;
@@ -929,40 +925,20 @@ CLIENTCOMMAND(Select) {
             same_type_anchor = &globals.edicts[anchor_number];
             if (!G_UnitCanBeSelected(client, same_type_anchor)) return;
         }
-        for (uint32_t i = 1; i < argc; i++) {
+        for (uint32_t i = 1; i < argc && ncand < MAX_SELECTED_ENTITIES; i++) {
             uint32_t number;
             if (!G_ParseEntityNumber(argv[i], &number)) continue;
             edict_t *e = &globals.edicts[number];
             if (same_type && e->class_id != same_type_anchor->class_id) continue;
-            if (G_UnitCanBeSelected(client, e) && G_UnitCanControl(client, e) &&
-                !G_UnitIsStructure(e)) {
-                hasunits = true;
-            }
+            if (G_UnitCanBeSelected(client, e)) cand[ncand++] = e;
         }
-        for (uint32_t i = 1; i < argc; i++) {
-            uint32_t number;
-            if (!G_ParseEntityNumber(argv[i], &number)) continue;
-            edict_t *e = &globals.edicts[number];
-            if (same_type && e->class_id != same_type_anchor->class_id) continue;
-            if (G_UnitCanBeSelected(client, e)) {
-                if (hasunits && (!G_UnitCanControl(client, e) || G_UnitIsStructure(e)))
-                    continue;
-                if (!cleared) {
-                    FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
-                    cleared = true;
-                }
-                if (G_IsEntitySelected(client, e)) {
-                    continue;
-                }
-                if (selected_count >= limit) {
-                    break;
-                }
-                G_SelectEntity(client, e);
-                selected_count++;
-                if (!voice) voice = e;
-            }
-        }
-        if (cleared) {
+        /* A click or box that hit nothing selectable leaves the selection alone. Otherwise retail's rules decide
+         * the new membership: before, a box over units the player does not control selected all of them. */
+        if (ncand) {
+            uint32_t const flags = (G_CommandQueueRequested(argc, argv, 2) ? SELECT_ADD : 0) | (box ? SELECT_BOX : 0);
+            nnext = G_SelectRules(client, cand, ncand, flags, next);
+            FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
+            FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
             edict_t *ordered[1];
 
             /* Warsmash chooses the first unit after its priority/level/rawcode
@@ -982,11 +958,19 @@ CLIENTCOMMAND(Select) {
                  * Passive critter response rules remain a separate gap. */
                 G_PlayUISoundForPlayer(clent, "InterfaceClick");
             }
-            /* The client sends complete selection membership. Publish JASS
-             * selection events from the final authoritative delta instead of
-             * while the list is temporarily cleared/rebuilt, which would emit
-             * false deselect/select pairs for unchanged members. */
+            /* Publish JASS selection events from the final authoritative delta
+             * instead of while the list is temporarily cleared/rebuilt, which
+             * would emit false deselect/select pairs for unchanged members. */
             G_PublishSelectionDelta(client, old_selection, old_count);
+            /* A click on a unit that was already selected selects it again on retail: X Hero Siege's "Double click
+             * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing; a
+             * drag over one unit is a click (0x5f9b40 hands one candidate to the click rule), "box" or not. */
+            uint32_t number;
+            edict_t *clicked = same_type ? same_type_anchor
+                : argc == 2u + box && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
+            if (clicked && G_IsEntitySelected(client, clicked) &&
+                G_SelectionListContains(old_selection, old_count, clicked))
+                G_PublishSelectionEvent(client, clicked, true);
 
             /* Selection is authoritative game state. Mirror the accepted,
              * server-filtered membership back to the client cache as well as
@@ -1118,6 +1102,7 @@ CLIENTCOMMAND(OrderQueueRelease) {
 CLIENTCOMMAND(Smart) {
     gameClient_t *client = clent->client;
     bool issued = false;
+    bool targeted = false;
     bool rallied = false;
     bool queued;
     bool have_click_point = false;
@@ -1152,7 +1137,7 @@ CLIENTCOMMAND(Smart) {
             !G_DestructableAcceptsSmartAttack(ent, target)) continue;
         if (G_IssueUnitTargetOrder(ent, "smart", target, queued, client->ps.number)) {
             if (G_UnitHasRally(ent)) rallied = true;
-            issued = true;
+            issued = targeted = true;
         }
     }
     /* A live walkable destructable is also traversable ground. If its entity
@@ -1166,11 +1151,17 @@ CLIENTCOMMAND(Smart) {
         client->menu.order_queued = old_queued;
     }
     if (issued) {
-        /* Retail briefly flashes the clicked unit's selection ring after a
-         * successful Smart target order. The relationship colour is local to
-         * the issuing player and the existing indicator event owns timing. */
-        if (target->svflags & SVF_MONSTER)
+        /* Retail 1.29.2 (0x5fbb90 for units, 0x5fd53d for other widgets)
+         * flashes the ring of whatever widget an accepted Smart order names:
+         * unit, tree, destructable or item, and tints a destructable's model
+         * gold while the ring is lit. This used to require SVF_MONSTER, so a
+         * worker sent to a tree gave no feedback. The bridge ground fallback
+         * names no widget and flashes nothing. Both are local to the issuing
+         * player; the client's indicator event times the ring. */
+        if (targeted) {
             G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
+            G_AddTargetTint(target, client->ps.number);
+        }
         G_QueueOrderSound(G_GetMainControllableUnit(client));
         if (rallied) G_PlayUISoundForPlayer(clent, "RallyPointPlace");
         Get_Commands_f(clent);
@@ -1263,6 +1254,13 @@ CLIENTCOMMAND(Button) {
             Get_Commands_f(clent);
             return;
         }
+    }
+    /* Awaken is bought at a building that is not the player's, like its merchandise, so it is routed before the
+     * control gate; the Tavern checks the Hero, the customer and the price itself. */
+    if (!strncmp(classname, "awaken:", 7)) {
+        if (G_AwakenHero(clent, producer, G_HeroReturnCommand(classname, NULL))) Get_Portrait_f(clent);
+        Get_Commands_f(clent);
+        return;
     }
     if (!G_UnitCanControl(client, producer)) return;
     if (!strncmp(classname, "revive:", 7)) {
@@ -1472,16 +1470,13 @@ static bool G_ParseGiveResourceAmount(cstring_t text, uint32_t *amount) {
 
     if (!amount || !G_DebugIsNumber(text) || text[0] == '-') return false;
     value = strtoul(text, NULL, 10);
-    *amount = (uint32_t)MIN(value, (unsigned long)USHRT_MAX);
+    *amount = (uint32_t)MIN(value, (unsigned long)RESOURCE_MAX);
     return true;
 }
 
 static void G_AddGiveResource(gameClient_t *client, uint32_t state, uint32_t amount) {
-    uint32_t value;
-
     if (!client || state >= MAX_STATS) return;
-    value = client->ps.stats[state];
-    client->ps.stats[state] = (uint16_t)MIN(value + amount, (uint32_t)USHRT_MAX);
+    G_AddResource(&client->ps, state, amount);
 }
 
 static bool G_GivePlayerResources(edict_t *clent, cstring_t target, cstring_t value) {
@@ -2179,8 +2174,7 @@ static bool G_ItemDragSelectEntity(edict_t *clent, edict_t *target) {
     edict_t *carrier = rec ? rec->carrier : NULL;
 
     if (client && G_CanUseItemShop(client, target) && G_UnitCanControl(client, carrier) &&
-        G_InventoryCanDropItems(carrier) && G_ShopPawnItem(&(shopPawnItemParams_t){
-            .clent = clent, .shop = target, .carrier = carrier, .item = item })) {
+        G_InventoryCanDropItems(carrier) && G_OrderPawnItem(carrier, item, target)) {
         G_RefreshResourceBar(clent);
         Get_Portrait_f(clent);
         return true;
@@ -2294,6 +2288,44 @@ CLIENTCOMMAND(Quests) {
     UI_ShowQuests(clent);
 }
 
+/* Lists the living units, or those of one rawcode, one line each, so a scripted run (com_cmdfile) can find a unit's
+ * number for `select` and `smart`. Read-only, but it reveals units in the fog, so it is a cheat. */
+CLIENTCOMMAND(Units) {
+    uint32_t code = 0, count = 0;
+    if (!G_CheatsEnabled()) {
+        G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
+        return;
+    }
+    if (argc > 2 || (argc == 2 && !G_ReadRawcode(argv[1], &code))) {
+        G_CheatPrintf(clent, "WC3: usage: units [rawcode]");
+        return;
+    }
+    FILTER_EDICTS(ent, ent->inuse && ent->unit_state && !M_IsDead(ent) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
+                  (!code || ent->class_id == code)) {
+        G_CheatPrintf(clent, "UNIT %u %.4s player=%u x=%.0f y=%.0f hp=%.0f/%.0f", (unsigned)ent->s.number,
+                      (char const *)&ent->class_id, (unsigned)ent->s.player, ent->s.origin2.x, ent->s.origin2.y,
+                      ent->health.value, ent->health.max_value);
+        count++;
+    }
+    G_CheatPrintf(clent, "UNITS %u", (unsigned)count);
+}
+
+/* Lists every map player's gold, lumber and food, one line each, so a scripted run can check bounty, costs and
+ * refunds. It reveals other players' resources, so it is a cheat. */
+CLIENTCOMMAND(Players) {
+    if (!G_CheatsEnabled()) {
+        G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
+        return;
+    }
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *c = &game.clients[i];
+        if (!c->mapplayer) continue;
+        G_CheatPrintf(clent, "PLAYER %u gold=%u lumber=%u food=%u/%u", (unsigned)c->ps.number,
+                      (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_GOLD], (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_LUMBER],
+                      (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP]);
+    }
+}
+
 CLIENTCOMMAND(Log) {
     UI_ShowLog(clent);
 }
@@ -2383,6 +2415,20 @@ CLIENTCOMMAND(ScoreScreenAllyColors) {
     G_ScoreTransitionToggleAllyColors(clent);
 }
 
+/* Alt-A and the Ally Color Mode button: player colours -> minimap ally colours -> minimap and world. */
+CLIENTCOMMAND(MinimapAllyColors) {
+    (void)argc; (void)argv;
+    G_SetMinimapAllyColor(clent->client, (clent->client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] + 1) % 3);
+    G_RefreshResourceBar(clent);
+}
+
+/* Alt-R and the Creep Display button: show or hide this player's creep camps on the minimap. */
+CLIENTCOMMAND(MinimapCreepCamps) {
+    (void)argc; (void)argv;
+    G_SetCreepCampMarkersShown((int32_t)clent->client->ps.number, !G_CreepCampMarkersShown(clent->client->ps.number));
+    G_RefreshResourceBar(clent);
+}
+
 CLIENTCOMMAND(ScoreScreenScroll) {
     char *end;
     float pos;
@@ -2415,6 +2461,11 @@ CLIENTCOMMAND(MenuOptions) {
 CLIENTCOMMAND(MenuOptionsVideo) {
     (void)argc; (void)argv;
     UI_ShowGameMenuOptionsVideo(clent);
+}
+
+CLIENTCOMMAND(MenuOptionsGraphics) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuOptionsGraphics(clent);
 }
 
 CLIENTCOMMAND(MenuOptionsSound) {
@@ -2555,6 +2606,15 @@ CLIENTCOMMAND(AlliesToggle) {
 CLIENTCOMMAND(AlliesToggleVictory) {
     (void)argc; (void)argv;
     UI_AlliesToggleVictory(clent);
+}
+
+CLIENTCOMMAND(AlliesTrade) {
+    bool is_lumber, large;
+    if (argc < 3 || !G_DebugIsNumber(argv[1])) return;
+    is_lumber = !strcasecmp(argv[2], "lumber");
+    if (!is_lumber && strcasecmp(argv[2], "gold")) return;
+    large = argc >= 4 && !strcasecmp(argv[3], "large");
+    UI_AlliesTrade(clent, (uint32_t)atoi(argv[1]), is_lumber, large);
 }
 
 CLIENTCOMMAND(AlliesAccept) {
@@ -3379,28 +3439,23 @@ static void CMD_MusicSnapshot(edict_t *ent, uint32_t argc, cstring_t argv[]) {
                             index, position_ms, played_mask);
 }
 
-/* The client reports the presentation class its window settled on (docs/architecture/ui-canvas.md).  Nothing
- * is authored here: the next resource-bar refresh re-sends LAYER_CONSOLE with or without extension chrome. */
-static void CMD_UICanvas(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    char *end = NULL;
-    long value = argc > 1 && argv[1][0] ? strtol(argv[1], &end, 10) : -1;
-    if (value < 0 || value >= UI_CANVAS_CLASS_COUNT || (end && *end)) {
-        fprintf(stderr, "ui_canvas: rejected class \"%s\"\n", argc > 1 ? argv[1] : "");
-        return;
-    }
-    ent->client->canvas = (UICANVASCLASS)value;
-}
-
-static void CMD_TeamResourcesToggle(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    uint32_t client_index;
-    uint32_t bit;
+/* MultiboardMinimizeButton's click folds the board the clicker sees to its title strip, or unfolds it, for that player
+ * only (the button is local UI); the state is the one MultiboardMinimize sets. With no map board it folds Team
+ * Resources. */
+static void CMD_MultiboardMinimize(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    uint32_t client_index, bit;
+    multiboard_t *board;
     (void)argc;
     (void)argv;
     if (!ent || !ent->client || !game.clients) return;
     client_index = (uint32_t)(ent->client - game.clients);
     if (client_index >= (uint32_t)game.max_clients || client_index >= MAX_CLIENTS ||
-        G_VisibleMultiboard(client_index) || G_IsMultiboardSuppressed(&ent->client->ps)) return;
+        G_IsMultiboardSuppressed(&ent->client->ps)) return;
     bit = 1u << client_index;
+    if ((board = G_VisibleMultiboard(client_index))) {
+        G_SetMultiboardMinimized(board, &ent->client->ps, !G_IsMultiboardMinimized(board, &ent->client->ps));
+        return;
+    }
     level.team_resources_collapsed_clients ^= bit;
     level.multiboard_dirty_clients |= bit;
 }
@@ -3441,7 +3496,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text) {
     snprintf(line, sizeof(line), "%s: %s", ent->client->ps.name ? ent->client->ps.name : "Player", text);
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *other = game.clients + i;
-        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, -1.0f);
+        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
     strlcpy(g_chat_text, text, sizeof(g_chat_text));
     FOR_LOOP(i, MAX_EVENTS) {
@@ -3450,7 +3505,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text) {
         if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != number) continue;
         if (!G_ChatMatches(evt, text)) continue;
         strlcpy(g_chat_match, evt->variable ? evt->variable : "", sizeof(g_chat_match));
-        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .dialog_player = number + 1 });
+        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .player = number + 1 });
     }
 }
 
@@ -3511,6 +3566,8 @@ clientCommand_t clientCommands[] = {
     { "objc", CMD_Objc },
     { "cinematic", CMD_Cinematic },
     { "jass", CMD_Jass },
+    { "units", CMD_Units },
+    { "players", CMD_Players },
     { "log", CMD_Log },
     { "hidegameresult", CMD_HideGameResult },
     { "music_finished", CMD_MusicFinished },
@@ -3526,6 +3583,8 @@ clientCommand_t clientCommands[] = {
     { "scorescreen_sort", CMD_ScoreScreenSort },
     { "scorescreen_teams", CMD_ScoreScreenTeams },
     { "scorescreen_allycolors", CMD_ScoreScreenAllyColors },
+    { "allycolors", CMD_MinimapAllyColors },
+    { "creepcamps", CMD_MinimapCreepCamps },
     { "jassdialog", CMD_JassDialogChoice },
     { "debugspawn", CMD_DebugSpawn },
     { "enemiesclear", CMD_EnemiesClear },
@@ -3535,6 +3594,7 @@ clientCommand_t clientCommands[] = {
     { "menu", CMD_Menu },
     { "wc3_menu_options", CMD_MenuOptions },
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
+    { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "menu_endgame", CMD_MenuEndGame },
     { "menu_restart", CMD_MenuRestart },
@@ -3549,11 +3609,11 @@ clientCommand_t clientCommands[] = {
     { "menu_load_quick", CMD_MenuLoadQuick },
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
-    { "ui_canvas", CMD_UICanvas },
-    { "team_resources_toggle", CMD_TeamResourcesToggle },
+    { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },
     { "allies_toggle_victory", CMD_AlliesToggleVictory },
+    { "allies_trade", CMD_AlliesTrade },
     { "allies_accept", CMD_AlliesAccept },
     { "allies_cancel", CMD_AlliesCancel },
     { NULL }

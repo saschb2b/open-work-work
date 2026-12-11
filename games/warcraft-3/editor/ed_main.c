@@ -3,6 +3,14 @@
  * Nuklear input, then the map, its overlays and the editor's own window parts are drawn, Nuklear last.
  */
 #include "ed_local.h"
+#include "ed_control.h"
+#include "ed_escape.h"
+#include "ed_height.h"
+#include "ed_keypan.h"
+#include "ed_recent.h"
+#include "ed_minimap.h"
+#include "ed_scale.h"
+#include "ed_newmap.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -55,8 +63,11 @@ static struct {
 };
 
 /* The characters the European editions' World Editor strings use, all in NotoSans: Latin with its accents (Polish,
- * Czech), Greek, Cyrillic (Russian) and general punctuation. */
-static nk_rune const ed_glyphs[] = { 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F, 0 };
+ * Czech), Greek, Cyrillic (Russian) and general punctuation. And the carriage return, NotoSans' empty glyph: the
+ * script window shows war3map.j as its bytes are, and World Editor ends many of its lines with CR LF; without it the
+ * font's fallback drew a '?' at the end of each. */
+static nk_rune const ed_glyphs[] = { 0x000D, 0x000D, 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F,
+                                     0 };
 
 /* Nuklear in the colours of the Windows dialogs World Editor is made of: Windows 10's system colours for the button
  * face, window, text, frame and selection, and its push button's normal, hot and pressed faces. */
@@ -122,14 +133,18 @@ static void Ed_NuklearInput(SDL_Event const *e) {
             Ed_FindKey(ed_keys, sizeof(ed_keys) / sizeof(*ed_keys), e->key.keysym.sym, &key))
             nk_input_key(ed.nk, key, e->type == SDL_KEYDOWN);
         break;
-    case SDL_TEXTINPUT:
+    case SDL_TEXTINPUT: {
+        int const had = ed.nk->input.keyboard.text_len, n = (int)strlen(e->text.text);
         for (cstring_t p = e->text.text; *p;) {
             nk_rune rune;
             int const len = nk_utf_decode(p, &rune, (int)strlen(p));
             if (!len) break;
             nk_input_unicode(ed.nk, rune), p += len;
         }
+        if (ed.nk->input.keyboard.text_len - had < n)
+            fprintf(stderr, "editor: typed text past %d bytes in one frame is lost\n", NK_INPUT_MAX - 1);
         break;
+    }
     case SDL_MOUSEBUTTONDOWN:
     case SDL_MOUSEBUTTONUP:
         FOR_LOOP(i, sizeof(ed_buttons) / sizeof(*ed_buttons)) {
@@ -161,16 +176,19 @@ static bool Ed_OverUI(void) {
     return false;
 }
 
-static void Ed_Event(SDL_Event const *e) {
+static void Ed_Event(SDL_Event const *in) {
+    SDL_Event const scaled = Ed_Scaled(in), *e = &scaled;
     if (!ed.input) nk_input_begin(ed.nk), ed.input = true;
     Ed_NuklearInput(e);
+    Ed_KeyPanEvent(e);
     if (e->type == SDL_QUIT) {
         Ed_Ask(AFTER_QUIT);
         return;
     }
+    if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
     if (ed.dialog != DLG_NONE) return;
-    if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
-    else if (ed.drag != DRAG_NONE || !Ed_OverUI()) Ed_ViewEvent(e);
+    if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
+    else if (ed.drag != DRAG_NONE || !(Ed_OverUI() || Ed_DropDownTakes(e))) Ed_ViewEvent(e);
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
 
@@ -179,48 +197,91 @@ static bool Ed_Frame(uint32_t msec) {
     if (!ed.input) nk_input_begin(ed.nk);
     nk_input_end(ed.nk);
     ed.input = false;
-    ed.window = ed.re->GetWindowSize();
+    size2_t const px = ed.re->GetWindowSize();
+    ed.window = (size2_t){ (uint32_t)(px.width / ed.scale), (uint32_t)(px.height / ed.scale) };
+    Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
     Ed_UIFrame();
     EdGL_Render();
     return !ed.quit;
 }
 
-/* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. */
+/* Nuklear's clipboard through SDL's, as its SDL backend wires it, but the module's own, so the test build's device
+ * has it too: Ctrl+V in a field pastes the system's text (ed_paste puts a file's there), each CR LF as the LF the
+ * fields keep (Windows' clipboard has CR LF). A paste the field cannot take, full or read-only, is logged: Nuklear
+ * drops it without a word. */
+static void Ed_ClipPaste(nk_handle user, struct nk_text_edit *edit) {
+    char *text = SDL_GetClipboardText(), *out = text;
+    for (char const *p = text ? text : ""; *p; p++)
+        if (p[0] != '\r' || p[1] != '\n') *out++ = *p;
+    if (out) *out = '\0';
+    int const len = text ? (int)(out - text) : 0, glyphs = len ? nk_utf_len(text, len) : 0;
+    int const sel = edit->select_end - edit->select_start, had = edit->string.len - (sel < 0 ? -sel : sel);
+    /* HACK: nk_textedit_paste (4.13.4) hands its length to nk_str_insert_text_utf8, which counts glyphs, and moves the
+     * caret by it: given the bytes, as its SDL backend gives them, text with a character of more than one byte came in
+     * with bytes from past its end, the caret past it. Given the glyphs both are right, and only its own undo record,
+     * which the editor binds to no key, comes out short. The fix belongs upstream; vendor/nuklear stays verbatim. */
+    if (glyphs) nk_textedit_paste(edit, text, glyphs);
+    if (len && edit->string.len != had + glyphs) {
+        edit->cursor = MIN(edit->cursor, edit->string.len);
+        fprintf(stderr, "editor: %d bytes from the clipboard not pasted: the field is full or read-only\n", len);
+    }
+    SDL_free(text);
+    (void)user;
+}
+
+static void Ed_ClipCopy(nk_handle user, char const *text, int len) {
+    char *copy = len > 0 ? malloc((size_t)len + 1) : NULL;
+    if (copy) memcpy(copy, text, (size_t)len), copy[len] = '\0';
+    if (copy && SDL_SetClipboardText(copy)) fprintf(stderr, "editor: the clipboard took nothing: %s\n", SDL_GetError());
+    free(copy);
+    (void)user;
+}
+
+/* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. Its
+ * glyphs are baked at the window's pixels and laid out at ED_FONT_SIZE editor pixels, so text stays sharp at 200%. */
 static struct nk_font *Ed_Font(struct nk_font_atlas *atlas) {
     void *ttf;
-    struct nk_font_config cfg = nk_font_config(ED_FONT_SIZE);
+    float const px = ED_FONT_SIZE * ed.scale;
+    struct nk_font_config cfg = nk_font_config(px);
     int const size = ed.ei.FS_ReadFile("fonts/NotoSans-Regular.ttf", &ttf);
     cfg.range = ed_glyphs;
-    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, ED_FONT_SIZE, &cfg) : NULL;
+    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, px, &cfg) : NULL;
     if (size > 0) ed.ei.FS_FreeFile(ttf);
-    if (font) return font;
-    fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
-    return nk_font_atlas_add_default(atlas, ED_FONT_SIZE, NULL);
+    if (!font) fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
+    return font ? font : nk_font_atlas_add_default(atlas, px, NULL);
 }
 
 static bool Ed_Init(cstring_t map) {
     struct nk_font_atlas *atlas;
+    ed.scale = Ed_Scale();
     ed.nk = EdGL_Init(&atlas);
     struct nk_font *font = Ed_Font(atlas);
     EdGL_FontDone();
+    font->handle.height = ED_FONT_SIZE; /* after the bake, which sets the baked height; glyphs scale by the ratio */
     nk_style_from_table(ed.nk, ed_colors);
     nk_style_set_font(ed.nk, &font->handle);
+    ed.nk->clip = (struct nk_clipboard){ .paste = Ed_ClipPaste, .copy = Ed_ClipCopy };
     ed.nk->style.edit.padding.y = ED_EDIT_PAD;
     ed.nk->style.button.rounding = 0; /* Windows' push buttons are square */
-    ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
+    ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = ed.layers[LAYER_CAMERAS] = true;
     ed.sel.index = -1, ed.brush.tool = -1;
+    Ed_LoadPathing(); /* first: the Doodad palette's tables are read through its reader as the strings load */
     Ed_LoadWorldEdit();
-    Ed_LoadPathing();
     Ed_UIInit();
+    Ed_ControlInit();
+    Ed_RecentLoad();
     if (map) Ed_Open(map);
+    else Ed_NewMapStart();
     return true;
 }
 
 static void Ed_Shutdown(void) {
+    Ed_ControlShutdown();
     Ed_Close();
-    Ed_FreePathing();
     Ed_FreeWorldEdit();
+    Ed_FreeMinimap();
+    Ed_FreePathing();
     free(ed.maps);
     EdGL_Shutdown();
     editorImport_t const ei = ed.ei;

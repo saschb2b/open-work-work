@@ -1976,6 +1976,7 @@ static void CL_RegisterCameraControls(void) {
     Cmd_AddCommand("camera", CL_Camera_f);
     Cvar_Get("cl_camera_edge_scroll", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_scroll_speed", "0", CVAR_ARCHIVE);
+    Cvar_Get("cl_camera_mouse_scroll_speed", "1400", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_edge_margin", "6", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_far_edge_margin", "2", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_pan_plane", "0", 0);
@@ -2091,8 +2092,11 @@ static void CL_ScrollFrame(void) {
     }
 
 
+    /* Arrows and the stick scroll at cl_camera_scroll_speed, the screen edge at its own speed (Options, Gameplay). */
     vec2_t edge = CL_MouseScroll();
-    dx += edge.x; dy += edge.y;
+    float const keys = Cvar_Value("cl_camera_scroll_speed", 0);
+    float const mouse = Cvar_Value("cl_camera_mouse_scroll_speed", keys);
+    dx = dx * keys + edge.x * mouse; dy = dy * keys + edge.y * mouse;
 
     if (dx == 0.0f && dy == 0.0f) {
         cl.camera_prediction.scrolling = false;
@@ -2100,7 +2104,7 @@ static void CL_ScrollFrame(void) {
     }
 
     vec2_t position;
-    float step = Cvar_Value("cl_camera_scroll_speed", 0) * dt;
+    float step = dt;
     vec3_t dir = Vector3_rotateAroundAxis(&(vec3_t){dx, dy, 0}, &(vec3_t){0, 0, 1}, DEG2RAD(cl.viewDef.camerastate[0].viewangles.z));
     position.x = cl.viewDef.camerastate[0].origin.x + dir.x * step;
     position.y = cl.viewDef.camerastate[0].origin.y + dir.y * step;
@@ -2235,6 +2239,12 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
     mouse.event = UI_EVENT_NONE;
     mouse.wheel = 0;
     while(poll_event(&event)) {
+        /* SDL turns SIGTERM and SIGINT (a logout, `kill`, Ctrl+C) into SDL_QUIT. Nothing here handled it, so the game
+         * ran on until SIGKILL; it quits now as the window's close button and Alt+F4 do, telling a LAN host first. */
+        if (event.type == SDL_QUIT) {
+            Cmd_ExecuteString("quit");
+            return;
+        }
         if (CL_GamepadEvent(&event)) continue;
         CL_GamepadHandleARelease(&event);
         /* Y owns the radial-menu interaction. Ignore physical mouse movement
@@ -2493,6 +2503,8 @@ void CL_Input(void) {
     CL_InputEvents(SDL_PollEvent);
 }
 
+bool CL_InputFocused(void) { return input.focus; }
+
 static char chat_text[200];
 
 bool CL_ChatActive(void) { return cls.key_dest == key_message; }
@@ -2729,28 +2741,9 @@ void IN_SelectUp(void) {
                                          CL_SELECTION_CANDIDATE_LIMIT, selected);
         if (num == 0)
             return;
-        num = MIN(num, CL_SELECTION_CANDIDATE_LIMIT);
-        /* Shift+drag adds to the existing selection (deduped) instead of
-         * replacing it, matching WC3. The merge stops at the same candidate
-         * cap the command can carry, so no entry is gathered only to be
-         * dropped by CL_ApplySelectionCandidates. */
-        if (SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT)) {
-            uint32_t merged[CL_SELECTION_CANDIDATE_LIMIT];
-            uint32_t mn = 0;
-            FOR_LOOP(i, cl.selection.num_selected) {
-                if (mn < CL_SELECTION_CANDIDATE_LIMIT)
-                    merged[mn++] = cl.selection.entity_nums[i];
-            }
-            FOR_LOOP(i, num) {
-                bool dup = false;
-                FOR_LOOP(j, mn) if (merged[j] == selected[i]) { dup = true; break; }
-                if (!dup && mn < CL_SELECTION_CANDIDATE_LIMIT)
-                    merged[mn++] = selected[i];
-            }
-            num = mn;
-            memcpy(selected, merged, sizeof(uint32_t) * mn);
-        }
-        CL_ApplySelectionCandidates(selected, num);
+        /* Shift+drag asks the game to add the box to the selection. The client used to merge the two itself, so a
+         * box of foreign units could never replace the selection the way the game's box rule says. */
+        CL_SelectBox(selected, num, SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT));
     }
 }
 
@@ -3025,6 +3018,13 @@ static uint32_t CL_TestSelectCandidates(cstring_t command, uint32_t *out, uint32
     T_EQ(*cursor, '\0');
     return count;
 }
+/* Checks that command ends in the optional words tail (" box queue") and cuts them off for CL_TestSelectCandidates. */
+static bool CL_TestCutTail(char *command, cstring_t tail) {
+    size_t const len = strlen(command), n = strlen(tail);
+    if (len < n || strcmp(command + len - n, tail)) return false;
+    command[len - n] = '\0';
+    return true;
+}
 static void CL_TestMarqueeRelease(uint32_t hits, uint32_t num_selected, uint32_t const *selected, SDL_Keymod mods,
                                   char *command) {
     static uint8_t data[1024];
@@ -3051,6 +3051,18 @@ static void CL_TestMarqueeRelease(uint32_t hits, uint32_t num_selected, uint32_t
 }
 static bool CL_TestCameraUsesTerrainHeight(void) { return false; }
 static size2_t CL_TestWindowSize(void) { return (size2_t){ 1024, 768 }; }
+static void CL_TestInputScene(rect_t const *scene) { (void)scene; }
+/* The canvas and the command buffer outlive a test, and a test that feeds SDL events reads both. Pixels reach the
+ * layout through the canvas: a 16:9 window (wc3_multiboard_layout.*) or the menu's policy
+ * (client_session.menu_rebuild_*) left by an earlier test moved every hit test, so this resolves the 1024x768 test
+ * window's canvas; the caller restores re. Bindings run through the command buffer: a disconnect's queued
+ * "menu_disconnected" (client_session.rejoin_*, client_session.udp_connect_*) or a rebuild's "menu_main" ran inside
+ * the first key event and went to the server, so this drops what an earlier test left queued. */
+static void CL_TestInputStart(void) {
+    re.GetWindowSize = CL_TestWindowSize; re.SetUIScene = CL_TestInputScene;
+    CL_CanvasInit();
+    Cbuf_CopyToDefer(); Cbuf_ClearDefer();
+}
 
 static int smart_trace_order;
 static bool CL_TestSmartEntityOrder(viewDef_t const *view, float x, float y, uint32_t *number) {
@@ -3074,19 +3086,22 @@ TEST(client_input, marquee_submits_candidates_beyond_local_selection_limit) {
 
     Cvar_Set("cl_selection_limit", "24");
 
-    /* 30 eligible hits: the local cache keeps 24, the server receives all 30. */
+    /* 30 eligible hits: the local cache keeps 24, the server receives all 30, marked as a box so the game narrows a
+     * box of structures to one type (a control-group recall sends no "box"). */
     CL_TestMarqueeRelease(30, 0, NULL, KMOD_NONE, command);
     T_EQ(cl.selection.num_selected, 24);
+    T_ASSERT(CL_TestCutTail(command, " box"));
     T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), 30);
     T_EQ(candidates[0], 1);
     T_EQ(candidates[29], 30);
 
-    /* 70 hits: the command parser has 64 tokens, so the marquee asks the
-     * renderer for 63 and never emits a 64th candidate. */
+    /* 70 hits: the command parser has 64 tokens and "box" takes one, so the marquee asks the renderer for 63 and
+     * sends 62. */
     CL_TestMarqueeRelease(70, 0, NULL, KMOD_NONE, command);
     T_EQ(cl.selection.num_selected, 24);
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT);
-    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 1], CL_SELECTION_CANDIDATE_LIMIT);
+    T_ASSERT(CL_TestCutTail(command, " box"));
+    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT - 1);
+    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 2], CL_SELECTION_CANDIDATE_LIMIT - 1);
 
     input = old_input;
     cl.selection = old_sel;
@@ -3100,7 +3115,7 @@ TEST(client_input, marquee_submits_candidates_beyond_local_selection_limit) {
     SDL_SetModState(old_mod);
 }
 
-TEST(client_input, shift_marquee_merges_existing_selection_within_candidate_cap) {
+TEST(client_input, shift_marquee_sends_box_hits_with_queue_for_the_game_to_add) {
     __typeof__(input) old_input = input;
     __typeof__(cl.selection) old_sel = cl.selection;
     sizeBuf_t old_msg = cls.netchan.message;
@@ -3115,24 +3130,19 @@ TEST(client_input, shift_marquee_merges_existing_selection_within_candidate_cap)
 
     Cvar_Set("cl_selection_limit", "24");
 
-    /* Shift+drag keeps the current selection first, appends the new hits
-     * without duplicates (3 is already selected), and stops at the same 63
-     * candidate cap as a plain marquee rather than merging a 64th entry. */
-    CL_TestMarqueeRelease(60, 10, existing, KMOD_LSHIFT, command);
-    T_EQ(cl.selection.num_selected, 24);
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT);
-    FOR_LOOP(i, 10) T_EQ(candidates[i], existing[i]);
-    T_EQ(candidates[10], 1);
-    T_EQ(candidates[11], 2);
-    T_EQ(candidates[12], 4);
-    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 1], 54);
-    FOR_LOOP(i, 24) T_EQ(cl.selection.entity_nums[i], candidates[i]);
+    /* Shift+drag sends only the box's hits, ending in "box queue", and leaves the current selection to the game's
+     * answer. Each word takes one of the parser's 64 tokens, so 70 hits send 61. */
+    CL_TestMarqueeRelease(70, 10, existing, KMOD_LSHIFT, command);
+    T_EQ(cl.selection.num_selected, 10);
+    FOR_LOOP(i, 10) T_EQ(cl.selection.entity_nums[i], existing[i]);
+    T_ASSERT(CL_TestCutTail(command, " box queue"));
+    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), CL_SELECTION_CANDIDATE_LIMIT - 2);
+    T_EQ(candidates[0], 1);
+    T_EQ(candidates[CL_SELECTION_CANDIDATE_LIMIT - 3], CL_SELECTION_CANDIDATE_LIMIT - 2);
 
-    /* A small merge below the cap sends every unique member. */
+    /* A small box sends every hit. */
     CL_TestMarqueeRelease(5, 10, existing, KMOD_LSHIFT, command);
-    T_EQ(cl.selection.num_selected, 14);
-    T_EQ(CL_TestSelectCandidates(command, candidates, MAX_SELECTED_ENTITIES), 14);
-    T_EQ(candidates[13], 5);
+    T_STREQ(command, "select 1 2 3 4 5 box queue");
 
     input = old_input;
     cl.selection = old_sel;
@@ -3824,6 +3834,32 @@ TEST(client_input, focus_gained_refreshes_maps_and_dropfile_imports_only_in_menu
     memcpy(&cl, old, sizeof(cl)); MemFree(old); cls = old_cls; re = old_re; input = old_input;
 }
 
+/* SIGTERM and SIGINT reach the game as SDL_QUIT (SDL's own signal handler): a logout or `kill` has to end it as the
+ * window's close button does, on the main menu as in a game or while a map loads. */
+static uint32_t test_quits, test_quit_events;
+static void CL_TestQuit_f(void) { test_quits++; }
+/* One SDL_QUIT per call of the test: SDL's queue keeps a second quit pushed right after the first pending. */
+static int CL_TestPollQuit(SDL_Event *event) {
+    if (!test_quit_events) return 0;
+    return test_quit_events--, *event = (SDL_Event){ .quit = { .type = SDL_QUIT } }, 1;
+}
+TEST(client_input, sdl_quit_runs_quit) {
+    struct client_static old_cls = cls;
+    bool const had = Cmd_Exists("quit");
+    Cmd_RemoveCommand("quit"); Cmd_AddCommand("quit", CL_TestQuit_f);
+    test_quits = 0;
+    FOR_LOOP(loading, 2) {
+        cls.state = ca_disconnected, cls.key_dest = key_menu, cl.loading_waiting = loading, test_quit_events = 1;
+        CL_InputEvents(CL_TestPollQuit);
+        T_EQ(test_quits, loading + 1);
+    }
+    cl.loading_waiting = false, cls = old_cls;
+    /* The client's own "quit" (CL_Quit_f, static in cl_main.c) is CL_Shutdown and Com_Quit, and Com_Quit shuts the
+     * client down itself: put back the same ending for the tests that run after this one. */
+    Cmd_RemoveCommand("quit");
+    if (had) Cmd_AddCommand("quit", Com_Quit);
+}
+
 TEST(client_input, gamepad_dpad_moves_pointer_through_start_menu_controls) {
     struct client_state *old_cl = MemAlloc(sizeof(cl));
     struct client_static old_cls = cls;
@@ -3966,7 +4002,7 @@ TEST(client_input, minimap_sdl_click_drag_release_over_hud) {
     Cvar_Set("cl_camera_edge_scroll", "0"); Cvar_Set("cl_context_cursor", "0");
     memset(&cl, 0, sizeof(cl)); input = (__typeof__(input)){ .focus = true };
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
-    re.TraceMinimap = CL_TestMinimap; re.GetWindowSize = CL_TestWindowSize;
+    re.TraceMinimap = CL_TestMinimap; CL_TestInputStart();
     re.CameraUsesTerrainHeight = CL_TestCameraUsesTerrainHeight;
     FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i);
     SZ_Init(&msg, packet, sizeof(packet));
@@ -4154,6 +4190,7 @@ TEST(client_input, two_finger_touch_pans_camera) {
     bool (*old_direct)(SDL_TouchID) = touch_is_direct;
     UINAME select_binding;
     float old_edge = Cvar_Value("cl_camera_edge_scroll", 0), old_speed = Cvar_Value("cl_camera_scroll_speed", 0);
+    float old_pace = Cvar_Value("cl_camera_mouse_scroll_speed", 1400);
     bool add_select_down = !Cmd_Exists("+select"), add_select_up = !Cmd_Exists("-select");
     uint8_t data[512];
     inputCmd_t focus = { 0 };
@@ -4169,7 +4206,7 @@ TEST(client_input, two_finger_touch_pans_camera) {
     memset(&cl, 0, sizeof(cl)); input = (__typeof__(input)){ .focus = true };
     memset(&touch_pan, 0, sizeof(touch_pan)); touch_is_direct = CL_TestTouchDirect;
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
-    re.TraceMinimap = CL_TestNoMinimap; re.GetWindowSize = CL_TestWindowSize;
+    re.TraceMinimap = CL_TestNoMinimap; CL_TestInputStart();
     re.CameraUsesTerrainHeight = CL_TestCameraUsesTerrainHeight;
     re.TraceLocation = CL_TestScreenGround; re.TraceEntity = CL_TestSelectEntity;
     FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i);
@@ -4236,6 +4273,12 @@ TEST(client_input, two_finger_touch_pans_camera) {
     T_EQ(SDL_PushEvent(&event), 1);
     CL_Input(); SDL_Delay(5); CL_Input(); Cbuf_Execute();
     T_ASSERT(CL_TestCountFocus(&cls.netchan.message, &focus) > 0);
+    /* The edge has its own speed (Options, Gameplay, Mouse Scroll): at 0 it stays put while the arrows' is 1000. */
+    Cvar_Set("cl_camera_mouse_scroll_speed", "0");
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    CL_Input(); SDL_Delay(5); CL_Input(); Cbuf_Execute();
+    T_EQ(CL_TestCountFocus(&cls.netchan.message, &focus), 0);
+    Cvar_SetValue("cl_camera_mouse_scroll_speed", old_pace);
 
     cl = *old_cl; MemFree(old_cl); cls = old_cls; re = old_re; input = old_input; mouse = old_mouse;
     touch_is_direct = old_direct; memset(&touch_pan, 0, sizeof(touch_pan)); pan_motion.pending = false;
@@ -4300,7 +4343,7 @@ TEST(client_input, two_finger_tap_sends_right_click) {
     memset(&touch_pan, 0, sizeof(touch_pan)); touch_is_direct = CL_TestTouchDirect;
     cls.state = ca_active; cls.key_dest = key_game;
     cl.playerstate.client_ui_state = CLIENT_UI_GAME;
-    re.GetWindowSize = CL_TestWindowSize;
+    CL_TestInputStart();
     re.TraceMinimap = CL_TestNoMinimap;
     re.TraceEntity = CL_TestSelectEntity;
     re.TraceLocation = CL_TestScreenGround;
@@ -4719,6 +4762,9 @@ TEST(client_input, modal_releases_movement_and_drags) {
     input.buttons = input.sent = BZ_MOVE_FORWARD;
     input.select = input.look = camera_drag.active = smart_click_active = true;
     cl.selection.in_progress = true; cam_west = true;
+    /* Gameplay owned input last frame: an earlier test whose frame was not ready left the one-shot reset spent, and
+     * this frame skipped the release it checks. */
+    gamepad_unready_reset = false;
     CL_InputFrame();
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_input);
     T_ASSERT(MSG_ReadInput(&cls.netchan.message, &cmd));

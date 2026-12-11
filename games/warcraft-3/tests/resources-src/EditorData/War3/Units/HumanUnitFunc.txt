@@ -1,0 +1,12 @@
+// Test fixture for the map editor (docs/editor/units-and-items.md): the Unit palette's icons (Reign of Chaos).
+[hXft]
+Buttonpos=1,2
+Art=ReplaceableTextures\CommandButtons\BTNTesthXft-R.blp
+[hXbl]
+Art=ReplaceableTextures\CommandButtons\BTNTesthXbl-R.blp
+[HXhe]
+Art=ReplaceableTextures\CommandButtons\BTNTestHXhe-R.blp
+[hXsp]
+Art=ReplaceableTextures\CommandButtons\BTNTesthXsp-R.blp
+[hXca]
+Art=ReplaceableTextures\CommandButtons\BTNTesthXca-R.blp

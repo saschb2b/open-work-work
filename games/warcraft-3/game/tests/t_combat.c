@@ -82,6 +82,11 @@ static uint32_t _hero_menu_click_count;
 static uint32_t _hero_menu_command_button_count;
 static bool _attack_ground_splat_seen;
 static float _attack_ground_splat_radius;
+static uint32_t _cooldown_unicasts; /* messages a cooldown sent; spell_cooldown_* tests */
+static edict_t *_cooldown_recipient;
+
+static void cooldown_capture_write(pfWriteType_t type, void const *value) { (void)type; (void)value; }
+static void cooldown_capture_unicast(edict_t *ent) { _cooldown_unicasts++; _cooldown_recipient = ent; }
 
 static int attack_ground_test_image_index(cstring_t path) {
     (void)path;
@@ -1904,11 +1909,11 @@ TEST(wc3_combat, bounty_clamps_to_resource_cap_and_bypasses_upkeep) {
     victim->data.UnitBalance = &bounty;
     receiver->ps.number = 0; owner->ps.number = 1;
     owner->ps.stats[PLAYERSTATE_GIVES_BOUNTY] = 1;
-    receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 65532;
+    receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9999992; /* 7 short of retail's cap: a 10-gold bounty clamps */
     receiver->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
     receiver->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 40;
     G_AwardKillBounty(victim, killer);
-    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], USHRT_MAX);
+    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999);
     T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
     receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 100;
     G_AwardKillBounty(victim, killer);
@@ -3062,7 +3067,8 @@ TEST(wc3_combat, missile_splash_attack_order_selects_ranged_windup) {
  * uses custom profile values rather than stock Edmm data, so the same route
  * also works for custom units and other Missile Splash attacks. */
 TEST(wc3_combat, missile_splash_launches_homing_projectile_and_snapshots_damage_bands) {
-    UnitWeapons_t weapons = { .attacksEnabled = 1, .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND } };
+    /* Edmm's splashTargs1 names enemy; the side is the list's now, no longer a rule of every homing splash. */
+    UnitWeapons_t weapons = { .attacksEnabled = 1, .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND | WC3_SPLASH_FLAG_ENEMY } };
     edict_t *attacker, *target, *bystander, *ally, *missile = NULL;
 
     setup_test_world(); reset_entities();
@@ -3110,7 +3116,7 @@ TEST(wc3_combat, missile_splash_launches_homing_projectile_and_snapshots_damage_
     T_NOT_NULL(G_GetArtillery(missile));
     if (!G_GetArtillery(missile)) return;
     T_EQ(G_GetArtillery(missile)->attack_type, ATK_CHAOS);
-    T_EQ(G_GetArtillery(missile)->area_targets, WC3_TARGET_FLAG_GROUND);
+    T_EQ(G_GetArtillery(missile)->area_targets, WC3_TARGET_FLAG_GROUND | WC3_SPLASH_FLAG_ENEMY);
     T_FEQ(G_GetArtillery(missile)->area_medium, 100.0f, 0.001f);
     T_FEQ(target->health.value, 500.0f, 0.001f); /* no damage at launch */
 
@@ -4217,8 +4223,8 @@ TEST(wc3_combat, blight_growth_uses_authored_expansion_and_availability) {
         "C;Y2;X1;K\"Abl1\"\n"
         "C;Y2;X2;K\"Abli\"\n"
         "C;Y2;X3;K0.2\n"
-        "C;Y2;X4;K1\n"
-        "C;Y2;X5;K73\n"
+        "C;Y2;X4;K73\n"
+        "C;Y2;X5;K1\n"
         "C;Y2;X6;K219\n"
         "E\n";
     uint32_t const code = MAKEFOURCC('A','b','l','1');
@@ -4265,8 +4271,8 @@ TEST(wc3_combat, blight_growth_reads_roc_data_columns) {
         "C;Y2;X2;K\"Abli\"\n"
         "C;Y2;X3;K0.2\n"
         "C;Y2;X4;K219\n"
-        "C;Y2;X5;K1\n"
-        "C;Y2;X6;K73\n"
+        "C;Y2;X5;K73\n"
+        "C;Y2;X6;K1\n"
         "E\n";
     uint32_t const code = MAKEFOURCC('A','b','l','1');
     vec2_t first_ring = { 48.0f, 0.0f };
@@ -4356,6 +4362,40 @@ TEST(wc3_combat, spell_mana_and_cooldown) {
     /* Ready again -> no shade. */
     T_FEQ(S_SpellCooldownFraction(caster, thunder, 1), 0.0f, 0.01f);
 
+    G_SetSLKRows("AbilityData", old_abilities);
+    free_slk_rows(rows);
+}
+
+/* A cooldown resends the owner's inventory layer, whose buttons draw it, only to a player who has a connection to
+ * read it. Computer players' casts used to author it for nobody, and the server logged each undeliverable message;
+ * in an 8-AI Footmen Frenzy that stretched game ticks to 200 ms. */
+TEST(wc3_combat, spell_cooldown_refreshes_inventory_only_for_connected_players) {
+    slkTestData_t *rows = parse_slk_string(slk_ability_helpers);
+    slkTestData_t *old_abilities = G_SetSLKRows("AbilityData", rows);
+    uint32_t thunder = MAKEFOURCC('A', 'H', 't', 'b');
+    edict_t *caster = make_combat_unit(MAKEFOURCC('h','p','e','a'), 250.0f, 0.0f, 0.0f);
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+
+    gi.Write = cooldown_capture_write;
+    gi.unicast = cooldown_capture_unicast;
+    _cooldown_unicasts = 0; _cooldown_recipient = NULL;
+    level.time = 1000;
+    caster->s.player = 1; /* a computer player: its client slot never completed ClientBegin */
+    T_ASSERT(!game.clients[1].connected);
+    S_SpellStartCooldown(caster, thunder, 1);
+    T_ASSERT(!S_SpellCooldownReady(caster, thunder));
+    T_ASSERT(game.clients[1].commands_dirty);
+    T_EQ(_cooldown_unicasts, 0);
+
+    caster->s.player = 0; /* the inverse: a connected player gets the layer on its own player edict */
+    game.clients[0].connected = true;
+    S_SpellStartCooldown(caster, thunder, 1);
+    T_EQ(_cooldown_unicasts, 1);
+    T_ASSERT(_cooldown_recipient == g_edicts);
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+    game.clients[0].connected = false;
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);
 }
@@ -5059,22 +5099,23 @@ TEST(wc3_combat, publish_event_holds_init_burst) {
     T_EQ(dropped, 0);
     T_EQ((int)(level.events.write - level.events.read), (int)BURST);
     T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[(BURST - 1) % MAX_EVENT_QUEUE].value, BURST - 1);
+    T_EQ(G_QueuedEvent((BURST - 1))->value, BURST - 1);
 }
 
-TEST(wc3_combat, publish_event_full_queue_drops_new_event) {
-    level.events.write = 0;
-    level.events.read  = 0;
+TEST(wc3_combat, publish_event_full_queue_grows_for_new_event) {
+    G_FreeEventQueue();
 
     edict_t *ent = make_combat_unit(MAKEFOURCC('h','p','e','a'), 250.0f, 0.0f, 0.0f);
-    for (int i = 0; i < MAX_EVENT_QUEUE; i++) {
+    for (int i = 0; i < EVENT_QUEUE_MIN; i++) {
         T_NOT_NULL(G_PublishEventWithValue(ent, EVENT_UNIT_DEATH, NULL, i));
     }
 
-    /* The full queue refuses the next event and keeps the oldest one intact. */
-    T_ASSERT(G_PublishEventWithValue(ent, EVENT_UNIT_DEATH, NULL, -1) == NULL);
-    T_EQ((int)(level.events.write - level.events.read), (int)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
+    /* The full queue grows for the next event and keeps the oldest one intact. */
+    T_NOT_NULL(G_PublishEventWithValue(ent, EVENT_UNIT_DEATH, NULL, -1));
+    T_EQ((int)(level.events.write - level.events.read), (int)EVENT_QUEUE_MIN + 1);
+    T_EQ(G_QueuedEvent(0)->value, 0);
+    T_EQ(G_QueuedEvent(EVENT_QUEUE_MIN)->value, -1);
+    G_FreeEventQueue();
 }
 
 /* ==========================================================================
@@ -5444,7 +5485,7 @@ TEST(wc3_combat, negative_natural_regeneration_from_full_health_is_lethal) {
 TEST(wc3_combat, destroyer_orb_launch_applies_authored_splash_on_plain_missile_weapon) {
     static UnitAbilities_t abilities = { .abilList = "Afak" };
     static UnitWeapons_t weapons = { .attacksEnabled = 1,
-        .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND } };
+        .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND | WC3_SPLASH_FLAG_ENEMY } }; /* ubsp's list names enemy */
     static char const slk[] =
         "ID;PWXL;N;EBB;Y2;X11\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"

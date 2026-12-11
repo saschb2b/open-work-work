@@ -27,8 +27,17 @@ ButtonSize_Medium=28
 
 [WorldEditColors]
 SelectedButtonOverlay=80,0,0,255
+ClickHelperColor=120,200,30,60
+MapSizeDlg_BorderOverlay=100,10,20,30
+MapSizeDlg_CameraBounds=255,200,0,10
+MapSizeDlg_NewTerrain=240,30,190,20
 
-// No Blight row: Apply Texture shows the map's tiles alone.
+// Lordaeron Summer first, then Northrend, and no Z.
+[TileSets]
+L=WESTRING_LOCALE_LORDAERON_SUMMER,TerrainArt\Blight\Test_Lords_Blight-X
+N=WESTRING_LOCALE_NORTHREND,TerrainArt\Blight\Test_North_Blight-X
+
+// No Blight row: Apply Texture shows the map's tiles, then Boundary and Remove Boundary.
 // A sixth row no layer brush has (cut, logged); [MiscBrushes] has no ShallowWater (logged), so Ramp is the seventh.
 [CliffBrushes]
 0=WESTRING_DECTWO,ReplaceableTextures\WorldEditUI\TestDecTwo-X
@@ -38,9 +47,15 @@ SelectedButtonOverlay=80,0,0,255
 4=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncTwo-X
 5=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncThree-X
 
+// The Region palette's Add (retail: WESTRING_ADD,ReplaceableTextures\WorldEditUI\LocationBrush00).
+[RegionBrushes]
+0=WESTRING_ADD,ReplaceableTextures\WorldEditUI\TestLocation-X
+
 [MiscBrushes]
 Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-X
 DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-X
+Nothing=WESTRING_NOTHINGTILE,ReplaceableTextures\WorldEditUI\TestBoundary-X
+Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnboundary-X
 
 // Every vertex painted in The Frozen Throne draws cell 09; 17 is left out (logged).
 [TerrainCellRarity]
@@ -63,5 +78,125 @@ DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-X
 16=0
 
 [WorldEditMisc]
+RandomUnitScale=3.0
+RandomBuildingScale=6.0
+ClickHelperScale=0.6
+// A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
+StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
+// New Map's sizes and tileset, none of them retail's: a map higher than wide, Northrend.
+DefaultMapSize=32,64
+MinimumMapSize=32
+MaximumMapSize=96
+DefaultTileset=N
+// The Doodad palette opens on Holz, the destructables' first category here and the third of all.
+DefaultDoodadCategory=T
+
+// The Doodad palette's categories in another order than Reign of Chaos's; B holds no object of the tables.
+[DoodadCategories]
+K=WESTRING_DTYPE_KELP,ReplaceableTextures\WorldEditUI\TestDoodK-X
+Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-X
+
+[DestructibleCategories]
+T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-X
+B=WESTRING_DTYPE_BRIDGE,ReplaceableTextures\WorldEditUI\TestDestB-X
+
+// Map Properties (ed_props.c): loading and prologue screens, map sizes, each tileset's sound environment and the Size
+// page's colours, none as retail has them. The Frozen Throne's rows follow a //#LINENOBETA mark, as in the retail file.
+[LoadingScreens]
+NumScreens=4
+00=0,WESTRING_LOADINGSCREEN_TUTORIAL01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestTutorial-X.mdl
+01=0,WESTRING_LOADINGSCREEN_HUMAN01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestHuman-X.mdl
+//#LINENOBETA
+02=1,WESTRING_LOADINGSCREEN_NIGHTELFX01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestNightElf-X.mdl
+03=1,WESTRING_LOADINGSCREEN_HUMAN01,1,UI\Glues\Loading\Backgrounds\Campaigns\TestHuman2-X.mdl
+
+[PrologueScreens]
+NumScreens=1
+00=0,WESTRING_UNKNOWN,0,UI\Glues\Loading\TestPrologue-X.mdl
+
+[MapSizes]
+NumSizes=3
+Size00=20,WESTRING_MAPSIZE_TINY
+Size01=600,WESTRING_MAPSIZE_MEDIUM
+Size02=999999,WESTRING_MAPSIZE_LEGENDARY
+
+[SoundEnvironment]
+L=Dungeon
+N=Default
+
+// World Editor's own models: The Frozen Throne's InvalidObject names a model the data lacks, so an id no
+// table lists is a marker
+// and the start location's icon, not retail's.
+[WorldEditArt]
+// The Trigger Editor's icons (docs/editor/triggers.md); SEIcon_TriggerComment is left out, logged.
+SEIcon_TriggerCategory=ReplaceableTextures\WorldEditUI\Test-Category-X.blp
+SEIcon_TriggerCategoryOpen=ReplaceableTextures\WorldEditUI\Test-CategoryOpen-X.blp
+SEIcon_Trigger=ReplaceableTextures\WorldEditUI\Test-Trigger-X.blp
+SEIcon_TriggerUnused=ReplaceableTextures\WorldEditUI\Test-TriggerOff-X.blp
+SEIcon_TriggerDisabled=ReplaceableTextures\WorldEditUI\Test-TriggerDisabled-X.blp
+SEIcon_Event=ReplaceableTextures\WorldEditUI\Test-Event-X.blp
+SEIcon_Condition=ReplaceableTextures\WorldEditUI\Test-Condition-X.blp
+SEIcon_Action=ReplaceableTextures\WorldEditUI\Test-Action-X.blp
+ToolBarIcon_SE_Variables=ReplaceableTextures\WorldEditUI\Test-Variables-X.blp
+ToolBarIcon_SE_NewCategory=ReplaceableTextures\WorldEditUI\Test-NewCategory-X.blp
+ToolBarIcon_SE_NewTrigger=ReplaceableTextures\WorldEditUI\Test-NewTrigger-X.blp
+ToolBarIcon_SE_NewTriggerComment=ReplaceableTextures\WorldEditUI\Test-NewComment-X.blp
+RegionIcon=ReplaceableTextures\WorldEditUI\TestRegion-X.blp
+StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
+StartLocation=Objects\Test\StartLocation.mdl
+InvalidObject=Objects\Test\Gone.mdl
+InvalidModel=Objects\Test\InvalidModel.mdl
+ClickHelper=Objects\Test\StartLocation.mdl
+RandomUnitModel=Objects\Test\RandomObject.mdl
+ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-X.blp
+ToolBarIcon_Open=ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp
+ToolBarIcon_Save=ReplaceableTextures\WorldEditUI\Editor-Toolbar-SaveMap.blp
+ToolBarIcon_Cut=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Cut.blp
+ToolBarIcon_Copy=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Copy-X.blp
+ToolBarIcon_Paste=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Paste.blp
+ToolBarIcon_Undo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Undo.blp
+ToolBarIcon_Redo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Redo.blp
+ToolBarIcon_Select=ReplaceableTextures\WorldEditUI\TestSelect-X
+ToolBarIcon_Module_Terrain=ReplaceableTextures\WorldEditUI\TestModTerrain-X
+ToolBarIcon_Module_Script=ReplaceableTextures\WorldEditUI\TestModScript-X
+ToolBarIcon_Module_Sound=ReplaceableTextures\WorldEditUI\TestModSound-X
+ToolBarIcon_Module_ObjectEditor=ReplaceableTextures\WorldEditUI\TestModObject-X
+ToolBarIcon_TestMap=ReplaceableTextures\WorldEditUI\Editor-TestMap.blp
+
+// The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
+[MinimapGeneration]
+MedianRadius=0
+BlurRadius=0
+NoisePercent=0
+
+// The day/night models and ambient sounds war3map.j's main starts with, by tileset (w3_jassgen.c), tagged with the
+// edition so a test reads them from the data.
+[TerrainLights]
+L=Environment\DNC\DNCLordaeron\DNCLordaeronTerrain\DNCLordaeronTerrain-X.mdl
+
+[UnitLights]
+L=Environment\DNC\DNCLordaeron\DNCLordaeronUnit\DNCLordaeronUnit-X.mdl
+
+[DayAmbience]
+L=LordaeronSummerDay-X
+
+[NightAmbience]
+L=LordaeronSummerNight-X
+
+[ObjectEditorCategories]
+art=WESTRING_OE_CAT_ART
+combat=WESTRING_OE_CAT_COMBAT
+data=WESTRING_OE_CAT_DATA
+editor=WESTRING_OE_CAT_EDITOR
+path=WESTRING_OE_CAT_PATHING
+stats=WESTRING_OE_CAT_STATS
+tech=WESTRING_OE_CAT_TECHTREE
+text=WESTRING_OE_CAT_TEXT
+
+// The Sound Editor's music (docs/editor/sound-editor.md): The Frozen Throne's file has a row more.
+[MusicFiles]
+00=Sound\Music\Fixture\Dirge.mp3
+01=Sound\Music\Fixture\March.mp3,1
+02=Sound\Music\Fixture\Hymn.mp3

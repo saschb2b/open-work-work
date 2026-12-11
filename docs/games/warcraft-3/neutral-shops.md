@@ -4,8 +4,8 @@
 
 Open Work Work's neutral-shop path is data-driven from unit/item tables rather than shop-specific rawcodes. A live unit with a non-empty
 `UnitProfile.sellItems` (`Sellitems` / `usei`) or `UnitProfile.makeItems` (`Makeitems` / `umki`) is an item shop; a live unit with a non-empty `UnitProfile.sellUnits` (`Sellunits` /
-`useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority. Enemy
-shops are not made usable merely because they carry merchandise, and allied `Aall` sharing remains explicit future policy. A Neutral
+`useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority or mutual `ALLIANCE_PASSIVE` on a shop carrying `Aall` (Shop Sharing), with item tech requirements evaluated against the shop owner's tech tree. Shops under construction and uprooted Ancients of Wonders are unusable until completed and rooted. Enemy
+shops are not made usable merely because they carry merchandise. A Neutral
 Passive shop remains a neutral world selection: this does **not** grant the selecting player ordinary `G_UnitCanControl()` authority
 over the building.
 
@@ -31,8 +31,9 @@ selected neutral unit shop
 `Sellunits` support in this path intentionally excludes Heroes. Taverns share the same object-data field but require separate Hero
 availability, tier/limit, and neutral-Hero purchase rules; treating those as ordinary mercenaries would be incorrect.
 
-Pawn/sell-back reuses inventory drag target mode. Dropping a pawnable carried item on an item shop while within the authored
-`GiveItemRange` removes the item and refunds the local player using `Misc.PawnItemRate`.
+Pawn/sell-back reuses inventory drag target mode. Dropping a pawnable carried item on an item shop removes the item and refunds
+its owner using `Misc.PawnItemRate` once the carrier is within the authored `PawnItemRange`; from farther away the carrier walks
+there first.
 
 ## Data Flow
 
@@ -48,11 +49,10 @@ Pawn/sell-back reuses inventory drag target mode. Dropping a pawnable carried it
 | Unit maximum / replenish / start | `UnitBalance.stockMax`, `stockRegen`, `stockStart` |
 | Pawn permission | `Apit` marker on the shop plus `ItemData.pawnable` |
 | Pawn refund factor | `Misc.PawnItemRate` |
-| Item handoff range | `Misc.GiveItemRange` |
+| Pawn range | `Misc.PawnItemRange` (300 in 1.29.2) plus both collision radii |
 | Neutral-shop activation range | Aneu/Aall `DataA`; 450 world-unit fallback for minimal/custom data |
 
-A zero `stockStart` begins at `stockMax`. A positive start delay begins at zero stock; the first copy becomes available when the delay
-expires, and further copies replenish every `stockRegen` until `stockMax`. Item and unit runtime stock are separate arrays on the shop
+A zero `stockStart` begins at `stockMax`. For `Sellitems`, a positive start delay begins at zero stock; the first copy becomes available when the delay expires, and further copies replenish every `stockRegen` until `stockMax`. Racial `Makeitems` merchandise skips `stockStart` and starts at `stockMax` upon completion so newly built racial shops immediately stock Town Portals and potions. Item and unit runtime stock are separate arrays on the shop
 edict and are shared between players, so one player's purchase changes what every player sees.
 
 Unit merchandise balance values resolve through the map-local `war3map.w3u` `UnitBalance` overlay before stock is initialized. This
@@ -104,7 +104,19 @@ then has food activated. Tavern Heroes receive normal level-one Hero progression
 spawn/placement succeeds. Before spawn, Tavern Hero admission uses the same authored `Requires`, `Requires1`/`Requires2` hall-tier
 checks and player-wide three-Hero limit as Altar recruitment. `DependencyOr` aliases such as `TALT`, `TWN2`, and `TWN3` resolve
 against the player's completed race buildings. Locked Tavern Heroes remain visible but disabled, and the purchase path rechecks
-eligibility. Failures leave resources and stock unchanged. Hero hires do not increment mercenary-hired score.
+eligibility. Failures leave resources and stock unchanged. Hero hires do not increment mercenary-hired score. Each rebuild of
+the Tavern's buttons runs these tier checks against every unit the player owns. A map whose buildings upgrade into one another
+must not make that slow; see [requirement counting](building-construction.md) for how cyclic `Upgrade` lists are handled.
+
+## Tavern Awaken
+
+A shop that carries `Aawa` (the Tavern: `Ane2,Avul,Aawa`) also sells a dead Hero's instant return. `G_GetShopButtons`
+appends `G_GetAwakenButtons` after the item and unit merchandise: one `awaken:<entity>` button per dead Hero of the
+viewing player, greyed without a customer or without the price. The click is routed in `CLIENTCOMMAND(Button)` beside
+the merchandise, before the control gate, to `G_AwakenHero` (`skills/s_awaken.c`). It uses the unit shop's customer
+(`G_FindUnitShopPatron`), no stock, no food check and no hero token, and publishes the Hero's revive events instead of
+a sale event. Price, returning life and mana, and the choices retail's data leaves open are in
+[Hero revival](hero-revival.md#tavern-awakening).
 
 ## JASS Stock Overrides
 
@@ -121,23 +133,31 @@ counterparts still bound how many runtime entries each shop can carry.
 
 ## Pawn / Sell Back
 
-`ItemDrag` already owns right-click inventory drag target mode. Its entity callback now recognizes neutral item shops. A sale succeeds
-only when:
+`ItemDrag` already owns right-click inventory drag target mode. Its entity callback now recognizes neutral item shops and
+issues `G_OrderPawnItem`. A sale succeeds only when:
 
 - the dragged item is still carried by a local-player-controlled inventory unit;
 - the target shop carries the `Apit` purchase-item marker ability;
 - `ItemData.pawnable` is true;
-- carrier and shop are within `Misc.GiveItemRange` plus collision radii.
+- carrier and shop are within `Misc.PawnItemRange` plus collision radii (`G_ShopPawnReach`; 300 in 1.29.2, twice the
+  `GiveItemRange` of a handoff between units).
 
-The refund is `ceil(authored cost * PawnItemRate)` independently for gold and lumber, matching the Warsmash behavior. The removed item
+From within that reach the sale is immediate and the carrier's current order is left alone. From outside it the carrier
+takes the sale as an order: it walks toward the shop with the approach move of a unit handoff (`G_PawnItemThink`,
+`orders->item_drop` holding the item), checks the first three conditions again every tick (`G_ShopCanPawnItem`) and sells
+on the tick it enters the reach, so it stops 300 from the shop's edge instead of walking up to it. Any other order
+replaces the sale; an item that stopped being pawnable, a shop that died or a blocked path ends it with the item kept. A
+carrier that cannot move (`AI_IMMOBILE`) sells only from where it stands. The gold goes to the carrier's owner.
+
+The refund is `ceil(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber. The removed item
 is not inserted into the shop's authored merchandise or stock.
 
 ## Known Gaps
 
-- `Aall` shop-sharing/allied-building policy is not implemented.
 - Open Work Work bounds patron reacquisition to the selected-shop refresh (every 150 ms), rather than running independent
   Aneu acquisition on all neutral shops when the UI is closed.
-- Walking an out-of-range Hero to the shop before pawning is not implemented; pawn targeting succeeds only when already in range.
+- A sale is not a Shift-queued order, and a sale made from within range does not interrupt what the carrier was doing; retail's
+  behavior for either has not been measured.
 - Shared hero availability across separate Taverns and retail-specific duplicate-hero restrictions beyond the configured per-type limits still need validation.
 - What a bought powerup does is the item lifecycle's job (`G_PickupItem`); the shop only skips the free-slot check for it.
 - Item `Requires` / `DependencyOr` processing currently uses completed unit-type counts; other requirement categories and amount semantics need separate evidence before expanding the contract.
@@ -164,6 +184,10 @@ is not inserted into the shop's authored merchandise or stock.
 - map-local `war3map.w3u` UnitBalance stock overrides and custom-unit inheritance;
 - failed mercenary food validation preserving stock/resources;
 - pawnable item removal and `PawnItemRate` refund.
+
+`games/warcraft-3/game/tests/t_item_ranges.c` covers the pawn reach (stock 300 and non-stock values, radii included), the sale
+order from outside it (walk, sale on entering the reach, revalidation on the way, replacement by another order, an immobile
+carrier), and the drop, give and pickup reaches each reading its own Misc key.
 
 `games/warcraft-3/game/tests/t_bot.c` also verifies that Hero item policy buys unlocked merchandise from `Makeitems` and skips a
 higher-priority item whose `Requires` gate is unsatisfied. `games/warcraft-3/game/tests/t_game.c` additionally round-trips both item and

@@ -1,0 +1,1 @@
+// Test fixture for the map editor (docs/editor.md#object-editor): this race has no upgrade (The Frozen Throne).

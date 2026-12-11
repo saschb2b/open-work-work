@@ -220,6 +220,7 @@ static void order_sound_policy_capture(vec3_t const *origin, edict_t *ent, int c
                                        float volume, float attenuation, float offset, soundPolicy_t const *policy) {
     T_ASSERT(policy && policy->request);
     T_EQ(policy->request, G_UnitResponseRequest(ent, index));
+    T_ASSERT(policy->flags & SOUND_RESPONSE); /* Options, Sound, Unit Responses can mute it on its player's client */
     order_sound_capture(ent, channel, index, volume, attenuation, offset);
 }
 
@@ -1242,7 +1243,7 @@ TEST(wc3_unit, neutral_creep_natural_sleep_tracks_night_and_wakes_at_dawn) {
     reset_test_entities();
     setup_test_world();
     edict_t *creep = make_unit(0, 0);
-    uint16_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
+    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
     UnitData_t data = *creep->data.UnitData;
     UnitBalance_t balance = *creep->data.UnitBalance;
     UnitUI_t ui = *creep->data.UnitUI;
@@ -1287,7 +1288,7 @@ TEST(wc3_unit, no_creep_sleep_player_state_blocks_new_natural_sleep) {
     reset_test_entities();
     setup_test_world();
     edict_t *creep = make_unit(0, 0);
-    uint16_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
+    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
 
     G_InitUnitOrders(creep);
 
@@ -1422,13 +1423,13 @@ TEST(wc3_unit, smart_on_shared_vision_enemy_still_attacks) {
 TEST(wc3_unit, die_publishes_death_event) {
     reset_test_entities();
     edict_t *ent = make_unit(0, 0);
-    memset(level.events.queue, 0, sizeof(level.events.queue));
+    G_FreeEventQueue();
     memset(level.events.handlers, 0, sizeof(level.events.handlers));
 
     unit_die(ent, NULL);
     bool found = false;
-    for (int i = 0; i < MAX_EVENT_QUEUE; i++) {
-        if (level.events.queue[i].type == EVENT_UNIT_DEATH) {
+    for (uint32_t i = level.events.read; i < level.events.write; i++) {
+        if (G_QueuedEvent(i)->type == EVENT_UNIT_DEATH) {
             found = true;
             break;
         }

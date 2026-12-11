@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -33,6 +34,8 @@ typedef enum {
     F_VECTOR,
     F_REGION,
     F_REGION_REGISTRY,
+    F_LEADERBOARD_REGISTRY, // count, then each heap board's fields; the registry is rebuilt on load
+    F_MULTIBOARD_CELLS, // count (rows*cols), then each cell of the board's heap block; resized on load
     F_ANGLEHACK,
     F_EDICT,            // index on disk, pointer in memory
     F_ITEM,                // index on disk, pointer in memory
@@ -58,9 +61,13 @@ typedef struct {
     uint32_t count_ofs;
 } field_t;
 
+/* A growing ring saved as its pending count and entries: `slot` maps an ordinal to its entry, `reserve` makes room
+ * for a loaded count. array_size on the FR field bounds the count read back. */
 typedef struct {
     field_t const *fields;
     uint32_t read_ofs, write_ofs;
+    handle_t (*slot)(uint32_t ordinal);
+    bool (*reserve)(uint32_t count);
 } fieldRing_t;
 
 #define F_METADATA(kind, ...) F_METADATA_INNER(kind, __VA_ARGS__)
@@ -75,6 +82,7 @@ typedef struct {
 #define F_METADATA_F_VECTOR(...) 0, 0
 #define F_METADATA_F_REGION(...) 0, 0
 #define F_METADATA_F_REGION_REGISTRY(count, schema) count, (uintptr_t)(schema)
+#define F_METADATA_F_MULTIBOARD_CELLS(count, schema) count, (uintptr_t)(schema)
 #define F_METADATA_F_ANGLEHACK(...) 0, 0
 #define F_METADATA_F_EDICT(count, flags) count, flags
 #define F_METADATA_F_ITEM(count, flags) count, flags
@@ -183,7 +191,31 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 18: permanent Hero attribute gains (tomes) in doodadHero_t (native 158). */
 /* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
-static uint32_t const save_version = 20;
+/* Browser version 21: region area lists (native 161). */
+/* Browser version 22: a growing leaderboard registry (native 162). */
+/* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
+/* Browser version 24: playerScript_t.ai_difficulty, the lobby slot's AI level (native 164). */
+/* Browser version 25: item_t.phoenix_fire_next_ms, a Phoenix Fire clock per item ability (native 165). */
+/* Browser version 26: edict_t.script_unit_types_removed, UnitRemoveType's classification words (native 166). */
+/* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
+/* Browser version 28: SetTerrainPathable's edited cells (native 168). */
+/* Browser version 29: the JASS return-bug handle table (native 169). */
+/* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
+/* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
+/* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
+/* Browser version 33: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 173). */
+/* Browser version 34: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 174). */
+/* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
+/* Browser version 36: playerState_t.stats is 32-bit, gold and lumber up to 9999999 (native 176). */
+/* Browser version 37: gameClient_t.message is a stack of game messages (native 177). */
+/* Browser version 38: unitState_t.weaps_on, a researched renw attack mask (native 178). */
+/* Browser version 39: artillery_t.damage_loss, a line projectile's loss per unit pierced (native 179). */
+/* Browser version 40: gameClient_t and its resource-bar cache lose the window class (native 180). */
+/* Browser version 41: unitInfo_t.TurnSpeed is the unit's live turn speed (native 181). */
+/* Browser version 42: gsound_t.ambient and unitSounds_t.movement, the ambience and movement loops (native 182). */
+/* Browser version 43: edict_t.serial and level.edict_serial, each edict lifetime's serial (native 183). */
+/* Browser version 44: unitOrders_t.attackmove_origin and attackmove_generation keep attack-move across waypoint recycling (native 184). */
+static uint32_t const save_version = 44;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -208,13 +240,55 @@ static uint32_t const save_version = 20;
 /* Version 158 adds doodadHero_t.perm_str/agi/intel: tome gains a level-up must keep. */
 /* Version 159 adds level.exposed: which players a crippled melee player is revealed to (CripplePlayer). */
 /* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
-static uint32_t const save_version = 160;
+/* Version 161 stores each region's areas as a count and list: regions lost their 16-rectangle limit and gained
+ * cleared areas and cells. */
+/* Version 162 stores the leaderboards as a count and that many boards: the registry lost its 32-board limit. */
+/* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
+ * limit. */
+/* Version 164 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
+/* Version 165 adds item_t.phoenix_fire_next_ms: each Phoenix Fire an item lists fires on its own clock. */
+/* Version 166 adds edict_t.script_unit_types_removed: the classification words UnitRemoveType took from a unit. */
+/* Version 167 adds event_t.limit_seen: TriggerRegisterPlayerStateEvent fires when the state enters its limit, so the
+ * state the last frame saw must survive a load. */
+/* Version 168 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
+ * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
+/* Version 169 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
+/* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
+/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
+ * as modifiers. */
+/* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
+ * alias, which restore that alias's life and mana. */
+/* Version 173 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
+ * on a thinker edict. */
+/* Version 174 widens every per-player table to MAX_PLAYERS 28: 1.29's 24 players, then the neutrals at 24-27 (they
+ * were 12-15), and one game client per player number. */
+/* Version 175 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
+/* Version 176 widens playerState_t.stats to 32 bits, so the game client's raw record grows: gold and lumber reach the
+ * retail cap of 9999999 (RESOURCE_MAX). */
+/* Version 177 turns gameClient_t.message into a stack of WC3_MESSAGE_LINES game messages, each with its own end. */
+/* Version 178 adds unitState_t.weaps_on, the attack mask a researched renw upgrade gives a unit (Flying Machine
+ * Bombs, Corrosive Breath, Impaling Bolt). */
+/* Version 179 adds artillery_t.damage_loss, the share of its damage a line projectile (Storm Hammers, Impaling Bolt)
+ * loses per unit pierced, and gives a flying mline missile its artillery component. */
+/* Version 180 drops gameClient_t.canvas and resourceBarCache_t.canvas, the window class the ui_canvas command
+ * reported; the console no longer depends on it, so the serialized client is shorter. */
+/* Version 181 gives unitInfo_t.TurnSpeed a meaning: the turn speed the unit turns at, set from UnitData turnRate at
+ * spawn and by SetUnitTurnSpeed. Older saves hold 0 there, which would turn every unit at the rowless fallback. */
+/* Version 182 adds gsound_t.ambient (a CreateMIDISound handle drives the map's ambient loop entity) to the JASS
+ * snapshot's sound handles and unitSounds_t.movement (the MovementSoundLabel loop) to the unit sound pool. */
+/* Version 183 adds edict_t.serial, the slot's lifetime serial a JASS handle records, and level.edict_serial, the counter
+ * it is drawn from: a removed unit's handle stopped naming the unit that took its slot. */
+/* Version 184 adds unitOrders_t.attackmove_origin and attackmove_generation so an attack-move order refreshes its
+ * waypoint after the 1024-slot ring wraps instead of following whichever order reused the slot. */
+static uint32_t const save_version = 184;
 
 #endif
 
 #define SAVE_STREAM_BUFFER (1u << 20) // bytes; save files are several MB of field writes, so a large stdio buffer avoids per-4 KB syscalls
 #define MAX_SAVE_STRING (1u << 20) // bytes; bounds quest-string allocations from corrupt saves
 #define MAX_SAVE_GROUP_HANDLES 65536u // corrupt-save bound only; runtime group registry itself grows dynamically
+#define MAX_SAVE_LEADERBOARDS 65536u // boards; corrupt-save bound only (26 KB each); the runtime registry grows
+#define MAX_SAVE_TERRAIN_PATHS (1u << 22) // cells; corrupt-save bound only; a 480x480-tile map has 1920x1920 cells
 #define UMOVE_RELOC_RANGE (64 << 20) // bytes; every umove_t is static data in libgame, so a valid offset from the anchor stays well inside one module image
 
 /* F_MMOVE anchor: umove_t instances are file-scope statics, so a move pointer
@@ -309,6 +383,8 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(brewmaster_burn_think),
     SAVE_CFUNCTION(brewmaster_split_think),
     SAVE_CFUNCTION(S_ChannelThink),
+    SAVE_CFUNCTION(damage_point_think),
+    SAVE_CFUNCTION(voodoo_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
@@ -452,6 +528,7 @@ static field_t const save_event_fields[] = {
     F(gevent_s, state, F_INT),
     F(gevent_s, limitop, F_INT),
     F(gevent_s, limitval, F_FLOAT),
+    F(gevent_s, limit_seen, F_FLOAT),
     F(gevent_s, variable, F_LSTRING),
     F(gevent_s, inuse, F_INT),
     F(gevent_s, handle_generation, F_INT),
@@ -464,9 +541,14 @@ static field_t const box2_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+/* A region's areas follow its fields as a count and the list (F_REGION_REGISTRY). */
+static field_t const region_area_fields[] = {
+    TF(regionArea_t, box, F_STRUCT, 1, box2_fields), TF(regionArea_t, clear, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
 static field_t const region_fields[] = {
-    F(gregion_s, rects, F_STRUCT, MAX_REGION_SIZE, box2_fields),
-    F(gregion_s, num_rects, F_INT), F(gregion_s, inuse, F_INT),
+    F(gregion_s, inuse, F_INT),
     F(gregion_s, generation, F_INT), F(gregion_s, exhausted, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
@@ -487,7 +569,7 @@ static field_t const save_game_event_fields[] = {
     F(gameevent_s, responseTo, F_EVENT, 0, FIELD_NONE),
     F(gameevent_s, dialog_id, F_INT),
     F(gameevent_s, button_id, F_INT),
-    F(gameevent_s, dialog_player, F_INT),
+    F(gameevent_s, player, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -559,7 +641,7 @@ static field_t const multiboard_fields[] = {
     F(gmultiboard_s, rows, F_INT),
     F(gmultiboard_s, cols, F_INT),
     F(gmultiboard_s, title, F_INT),
-    F(gmultiboard_s, cells, F_STRUCT, MAX_MULTIBOARD_CELLS, multiboard_cell_fields),
+    FC(gmultiboard_s, cells, F_MULTIBOARD_CELLS, MAX_MULTIBOARD_CELLS, multiboard_cell_fields, cells_count),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -621,10 +703,14 @@ static field_t const quest_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+static handle_t SaveEventSlot(uint32_t ordinal) { return G_QueuedEvent(ordinal); }
+
 static fieldRing_t const game_event_ring = {
     save_game_event_fields,
     FOFS(level_locals, events.read) - (handle_t)NULL,
-    FOFS(level_locals, events.write) - (handle_t)NULL
+    FOFS(level_locals, events.write) - (handle_t)NULL,
+    SaveEventSlot,
+    G_ReserveEventQueue,
 };
 
 static field_t const start_slot_fields[] = {
@@ -646,6 +732,7 @@ static field_t const level_fields[] = {
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),
     F(level_locals, next_group_move_id, F_INT),
+    F(level_locals, edict_serial, F_INT),
     F(level_locals, stock.item_slots, F_INT),
     F(level_locals, stock.unit_slots, F_INT),
     F(level_locals, timeofday.elapsed, F_FLOAT),
@@ -690,7 +777,8 @@ static field_t const level_fields[] = {
     F(level_locals, dialog_button_count, F_INT),
     F(level_locals, dialogs, F_STRUCT, MAX_JASS_DIALOGS, jass_dialog_fields),
     F(level_locals, dialog_buttons, F_STRUCT, MAX_JASS_DIALOG_BUTTONS, jass_dialog_button_fields),
-    F(level_locals, leaderboards, F_STRUCT, MAX_LEADERBOARDS, leaderboard_fields),
+    FC(level_locals, leaderboards, F_LEADERBOARD_REGISTRY, MAX_SAVE_LEADERBOARDS, leaderboard_fields,
+       leaderboards_count),
     F(level_locals, player_leaderboards, F_INT),
     F(level_locals, exposed, F_INT),
     F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
@@ -701,7 +789,7 @@ static field_t const level_fields[] = {
     F(level_locals, hashtables, F_STRUCT, MAX_HASHTABLES, hashtable_fields),
     FC(level_locals, regions, F_REGION_REGISTRY, MAX_REGIONS, region_fields, num_regions),
     F(level_locals, events.handlers, F_STRUCT, MAX_EVENTS, save_event_fields),
-    FR(level_locals, events.queue, MAX_EVENT_QUEUE, &game_event_ring),
+    FR(level_locals, events.queue, EVENT_QUEUE_LOAD_MAX, &game_event_ring),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -728,6 +816,7 @@ static field_t const artillery_fields[] = {
     TF(artillery_t, area_small, F_FLOAT), TF(artillery_t, factor_medium, F_FLOAT),
     TF(artillery_t, factor_small, F_FLOAT),
     TF(artillery_t, spill_distance, F_FLOAT), TF(artillery_t, spill_radius, F_FLOAT),
+    TF(artillery_t, damage_loss, F_FLOAT),
     TF(artillery_t, line_origin, F_VECTOR),
     TF(artillery_t, tree_attack_allowed, F_INT), { NULL, 0, 0, 0, 0, 0 }
 };
@@ -922,6 +1011,8 @@ static field_t const order_fields[] = {
     TF(unitOrders_t, waygate_target, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, waygate_goal, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, attackmove_waypoint, F_EDICT, 0, FIELD_NONE),
+    TF(unitOrders_t, attackmove_origin, F_VECTOR),
+    TF(unitOrders_t, attackmove_generation, F_INT),
     TF(unitOrders_t, patrol_a, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, patrol_b, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, patrol_target, F_EDICT, 0, FIELD_NONE),
@@ -1131,6 +1222,17 @@ static field_t const status_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+/* Held bonuses are plain values: the alias that added each and its resolver descriptor. */
+static field_t const passive_modifier_fields[] = {
+    TF(unitPassiveModifier_t, code, F_INT),
+    TF(unitPassiveModifier_t, mod.type, F_INT),
+    TF(unitPassiveModifier_t, mod.family, F_INT),
+    TF(unitPassiveModifier_t, mod.policy, F_INT),
+    TF(unitPassiveModifier_t, mod.value, F_FLOAT),
+    TF(unitPassiveModifier_t, mod.owner, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
 static field_t const shop_stock_item_fields[] = {
     F(shopStockItem_s, id, F_INT),
     F(shopStockItem_s, current, F_INT),
@@ -1165,6 +1267,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, pause_count, F_INT),
     TF(unitState_t, mana_regen_bonus, F_FLOAT),
     TF(unitState_t, proper_name, F_ANIMSTRING),
+    TF(unitState_t, name, F_ANIMSTRING),
 
     TF(unitState_t, attack_cooldown_end_time, F_INT),
     TF(unitState_t, attack_backswing_end_time, F_INT),
@@ -1172,6 +1275,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, war_club_ability, F_INT),
     TF(unitState_t, war_club_attacks_remaining, F_INT),
     TF(unitState_t, war_club_previous_image, F_INT),
+    TF(unitState_t, weaps_on, F_INT),
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),
@@ -1182,6 +1286,8 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, overrides, F_STRUCT, 1, abilities_fields),
     TF(unitState_t, next_status_id, F_INT),
     TF(unitState_t, autocast, F_INT),
+    TF(unitState_t, passive_count, F_INT),
+    TF(unitState_t, passive, F_STRUCT, MAX_UNIT_PASSIVE_MODIFIERS, passive_modifier_fields),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -1280,8 +1386,6 @@ static field_t const client_fields[] = {
     F(client_s, modal_flags, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, quest_dialog_open, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, quest_until, F_IGNORE, 0, FIELD_RUNTIME),
-    /* The window class belongs to the connecting client, which re-reports it before begin. */
-    F(client_s, canvas, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, jass.disabled_abilities, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, jass.disabled_ability_capacity, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, menu, F_STRUCT, 1, client_menu_fields),
@@ -1540,8 +1644,7 @@ static handle_t JassListHandle(jassHandleDomain_t domain, uint32_t id) {
     else if (domain == JASS_HANDLE_TIMER && id < level.num_timers) return &level.timers[id];
     else if (domain == JASS_HANDLE_TIMERDIALOG && id < MAX_TIMERDIALOGS && level.timer_dialogs[id].inuse)
         return &level.timer_dialogs[id];
-    else if (domain == JASS_HANDLE_LEADERBOARD && id < MAX_LEADERBOARDS && level.leaderboards[id].inuse)
-        return &level.leaderboards[id];
+    else if (domain == JASS_HANDLE_LEADERBOARD && G_LeaderboardByIndex(id)) return G_LeaderboardByIndex(id);
     else if (domain == JASS_HANDLE_MULTIBOARD && id < MAX_MULTIBOARDS && level.multiboards[id].inuse)
         return &level.multiboards[id];
     else if (domain == JASS_HANDLE_MULTIBOARDITEM && id < MAX_MULTIBOARD_ITEMS && level.multiboard_items[id].inuse)
@@ -1601,12 +1704,9 @@ bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id) {
         return true;
     }
     if (domain == JASS_HANDLE_LEADERBOARD) {
-        leaderboard_t *board = value;
-        uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.leaderboards;
-        size_t span = sizeof(level.leaderboards);
-        if (!board || ptr < base || ptr >= base + span ||
-            (ptr - base) % sizeof(*board) != 0 || !board->inuse) return false;
-        *id = (uint32_t)((ptr - base) / sizeof(*board));
+        int32_t index = G_LeaderboardIndex(value);
+        if (index < 0) return false;
+        *id = (uint32_t)index;
         return true;
     }
     if (domain == JASS_HANDLE_MULTIBOARD) {
@@ -1693,8 +1793,7 @@ handle_t G_LoadJassHandle(cstring_t type, uint32_t id) {
     if (domain == JASS_HANDLE_BUTTON) return G_JassDialogButtonById(id);
     if (domain == JASS_HANDLE_TIMERDIALOG)
         return id < MAX_TIMERDIALOGS && level.timer_dialogs[id].inuse ? &level.timer_dialogs[id] : NULL;
-    if (domain == JASS_HANDLE_LEADERBOARD)
-        return id < MAX_LEADERBOARDS && level.leaderboards[id].inuse ? &level.leaderboards[id] : NULL;
+    if (domain == JASS_HANDLE_LEADERBOARD) return G_LeaderboardByIndex(id);
     if (domain == JASS_HANDLE_MULTIBOARD)
         return id < MAX_MULTIBOARDS && level.multiboards[id].inuse ? &level.multiboards[id] : NULL;
     if (domain == JASS_HANDLE_MULTIBOARDITEM)
@@ -1990,10 +2089,22 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         switch (fields->type) {
         case F_REGION_REGISTRY: {
             region_t const *regions = (region_t const *)(base + fields->ofs);
-            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
-                (uint8_t *)(regions + i))) return false;
+            FOR_LOOP(i, count) {
+                uint32_t areas = ARRAY_COUNT(regions[i].areas);
+                if (!WriteMappedFields(f, (field_t const *)fields->flags, (uint8_t *)(regions + i)) ||
+                    !SaveBytes(f, &areas, sizeof(areas))) return false;
+                FOR_LOOP(k, areas) if (!WriteMappedFields(f, region_area_fields, (uint8_t *)(regions[i].areas + k))) return false;
+            }
             break;
         }
+        case F_MULTIBOARD_CELLS:
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(*(struct gmultiboardcell_s **)(base + fields->ofs) + i))) return false;
+            break;
+        case F_LEADERBOARD_REGISTRY:
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(*(leaderboard_t ***)(base + fields->ofs))[i])) return false;
+            break;
         case F_STRUCT:
             FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
@@ -2002,8 +2113,7 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             uint32_t read = *(uint32_t *)(base + ring->read_ofs), write = *(uint32_t *)(base + ring->write_ofs);
             count = write - read;
             if (count > fields->array_size || !SaveBytes(f, &count, sizeof(count))) return false;
-            FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields,
-                base + fields->ofs + ((read + i) % fields->array_size) * size)) return false;
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields, ring->slot(read + i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
@@ -2054,28 +2164,61 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         size_t size = fields->array_size ? fields->size / fields->array_size : fields->size;
         if (fields->count_ofs != UINT32_MAX) {
             if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + fields->count_ofs) = count;
+            /* The leaderboard registry frees its live boards by their live count, then counts the saved ones itself. */
+            if (fields->type != F_LEADERBOARD_REGISTRY) *(uint32_t *)(base + fields->count_ofs) = count;
         }
         switch (fields->type) {
         case F_REGION_REGISTRY: {
             region_t *regions = (region_t *)(base + fields->ofs);
             field_t const *schema = (field_t const *)fields->flags;
+            FOR_LOOP(i, fields->array_size) G_FreeRegionAreas(regions + i);
             memset(regions, 0, fields->size);
             FOR_LOOP(i, count) {
-                if (!ReadMappedFields(f, schema, (uint8_t *)(regions + i)) || regions[i].num_rects > MAX_REGION_SIZE ||
-                    regions[i].generation > REGION_HANDLE_GENERATION_MAX || regions[i].inuse > 1 || regions[i].exhausted > 1)
+                uint32_t areas;
+                if (!ReadMappedFields(f, schema, (uint8_t *)(regions + i)) || !LoadBytes(f, &areas, sizeof(areas)) ||
+                    areas > MAX_REGION_AREAS || regions[i].generation > REGION_HANDLE_GENERATION_MAX ||
+                    regions[i].inuse > 1 || regions[i].exhausted > 1)
                     return false;
+                FOR_LOOP(k, areas) {
+                    regionArea_t area = { 0 };
+                    if (!ReadMappedFields(f, region_area_fields, (uint8_t *)&area) || area.clear > 1) return false;
+                    G_RegionAddArea(regions + i, &area.box, area.clear);
+                }
             }
             break;
         }
+        case F_MULTIBOARD_CELLS: {
+            /* rows and cols precede the cells. The cells the map's own main() made are released and the board is
+             * sized from the saved dimensions; an unused slot owns none. */
+            multiboard_t *board = (multiboard_t *)base;
+            uint32_t const rows = board->rows, cols = board->cols;
+            if (*(uint8_t const *)&board->inuse > 1 || count != rows * cols ||
+                (!board->inuse && (rows || cols))) return false;
+            if (board->cells) gi.MemFree(board->cells);
+            board->cells = NULL;
+            board->rows = board->cols = ARRAY_COUNT(board->cells) = 0;
+            if (!G_ResizeMultiboard(board, rows, cols)) return false;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(board->cells + i))) return false;
+            break;
+        }
+        case F_LEADERBOARD_REGISTRY:
+            /* The boards SV_Map's run of main() made are replaced by the saved ones; ids follow the saved order. */
+            G_ClearLeaderboardRegistry();
+            if (!G_EnsureLeaderboards(count)) return false;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)level.leaderboards[i])) return false;
+            break;
         case F_STRUCT:
             FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
         case F_STRUCT_RING: {
             fieldRing_t const *ring = (fieldRing_t const *)fields->flags;
             if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + ring->read_ofs) = 0; *(uint32_t *)(base + ring->write_ofs) = count;
-            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, base + fields->ofs + i * size)) return false;
+            *(uint32_t *)(base + ring->read_ofs) = *(uint32_t *)(base + ring->write_ofs) = 0;
+            if (!ring->reserve(count)) return false;
+            *(uint32_t *)(base + ring->write_ofs) = count;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, ring->slot(i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
@@ -2215,7 +2358,9 @@ static bool WriteHashtableEntry(FILE *f, hashtableEntry_t const *e) {
     case HT_STRING: return SaveBytes(f, e->value.string, sizeof(e->value.string));
     case HT_HANDLE:
         if (!SaveBytes(f, e->handle_type, sizeof(e->handle_type))) return false;
-        if (e->value.handle && e->handle_type[0]) {
+        /* A removed unit's entry is null like a variable holding it: its slot's next occupant would have been written
+         * as the entry's id and handed to the entry after the load. */
+        if (e->value.handle && e->handle_type[0] && G_JassHandleSerial(e->value.handle) == e->serial) {
             uint32_t id = 0;
             if (G_SaveJassHandle(e->handle_type, e->value.handle, &id)) handle_id = (int)id;
             /* Stale or unsupported nested handles become null; keep the type string. */
@@ -2251,6 +2396,7 @@ static bool ReadHashtableEntry(FILE *f, hashtableEntry_t *e) {
             return true;
         }
         e->value.handle = G_LoadJassHandle(e->handle_type, (uint32_t)handle_id);
+        e->serial = G_JassHandleSerial(e->value.handle); /* the restored edict's lifetime, saved with it */
         return true;
     }
     default:
@@ -2462,6 +2608,25 @@ static bool ReadBlight(FILE *f) {
     return ok;
 }
 
+/* SetTerrainPathable's edited cells, as a count and that many records; G_SetTerrainPathEdits lays them over the
+ * war3map.wpm the load just read, and LoadGame's CM_BakeStaticObstacles takes them in. */
+static bool WriteTerrainPaths(FILE *f) {
+    uint32_t const count = ARRAY_COUNT(level.terrain_paths);
+    return SaveBytes(f, &count, sizeof(count)) &&
+        (!count || SaveBytes(f, level.terrain_paths, count * sizeof(*level.terrain_paths)));
+}
+
+static bool ReadTerrainPaths(FILE *f) {
+    terrainPathEdit_t *edits = NULL;
+    uint32_t count;
+    bool ok;
+    if (!LoadBytes(f, &count, sizeof(count)) || count > MAX_SAVE_TERRAIN_PATHS) return false;
+    if (count && !(edits = gi.MemAlloc(count * sizeof(*edits)))) return false;
+    ok = (!count || LoadBytes(f, edits, count * sizeof(*edits))) && G_SetTerrainPathEdits(edits, count);
+    if (edits) gi.MemFree(edits);
+    return ok;
+}
+
 /* FOW exploration is map state. Current visibility is deliberately recomputed from
  * living revealers after load, while the explored plane survives the snapshot. */
 static bool WriteFow(FILE *f) {
@@ -2490,11 +2655,14 @@ static bool ReadFow(FILE *f) {
     FOR_LOOP(player, MAX_PLAYERS) {
         fowPlayerGrid_t *grid = &level.fow.players[player];
         uint32_t const cells = width * height;
-        if (!grid->explored || !grid->visible || !grid->visible_rows ||
+        if (!grid->explored || !grid->visible || !grid->prev_visible ||
+            !grid->visible_rows || !grid->prev_visible_rows ||
             !grid->dirty_visible_rows || !grid->dirty_explored_rows ||
             !LoadBytes(f, grid->explored, cells)) return false;
         memset(grid->visible, 0, cells);
+        memset(grid->prev_visible, 0, cells);
         memset(grid->visible_rows, 0, height);
+        memset(grid->prev_visible_rows, 0, height);
         memset(grid->dirty_visible_rows, 1, height);
         memset(grid->dirty_explored_rows, 1, height);
 #ifdef WC3_FOW_PACKED_MASK
@@ -2715,13 +2883,16 @@ bool WriteGame(cstring_t filename) {
         fprintf(stderr, "WC3 SaveGame: failed at level fields\n"); goto done;
     }
     if (!WriteBlight(f)) { fprintf(stderr, "WC3 SaveGame: failed at blight state\n"); goto done; }
+    if (!WriteTerrainPaths(f)) { fprintf(stderr, "WC3 SaveGame: failed at terrain pathing edits\n"); goto done; }
     if (!WriteFow(f)) { fprintf(stderr, "WC3 SaveGame: failed at FOW exploration state\n"); goto done; }
     if (!WriteGroups(f)) goto done;
     FOR_LOOP(i, game.max_clients) {
         if (!WriteClient(f, game.clients + i)) { fprintf(stderr, "WC3 SaveGame: failed at client %d\n", i); goto done; }
     }
     FOR_LOOP(i, globals.num_edicts) {
-        bool used = g_edicts[i].inuse;
+        /* Minimap markers are derived from the units each frame: the save stores the slot as free and the first
+         * frame after the load builds them again. */
+        bool used = g_edicts[i].inuse && G_MinimapMarkerContact(g_edicts + i) == WC3_MINIMAP_CONTACT_NONE;
         if (!SaveBytes(f, &used, sizeof(used))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d inuse\n", i); goto done; }
         if (used && !SaveBytes(f, &i, sizeof(i))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d index\n", i); goto done; }
         if (used && !WriteEdict(f, g_edicts + i)) {
@@ -2765,22 +2936,22 @@ static void RebindEntityModels(edict_t *ent) {
         return;
     }
     if (ent->data.UnitUI->modelFile) {
-        G_NormalizeModelFilename(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
+        W3_ModelFile(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
         polymorph_t *morph = G_GetPolymorph(ent);
         if (morph) {
             morph->original_model = G_RegisterModel(model_filename);
-            G_NormalizeModelFilename(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
+            W3_ModelFile(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
         }
         ent->s.model = G_RegisterModel(model_filename);
     }
     if (!ent->unit_state) return;
     if (ent->unit_state->attack1.weapon == WPN_MISSILE || ent->unit_state->attack1.weapon == WPN_ARTILLERY ||
         ent->unit_state->attack1.weapon == WPN_MSPLASH || ent->unit_state->attack1.weapon == WPN_MBOUNCE ||
-        ent->unit_state->attack1.weapon == WPN_ALINE)
+        ent->unit_state->attack1.weapon == WPN_ALINE || ent->unit_state->attack1.weapon == WPN_MLINE)
         ent->unit_state->attack1.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[0].art);
     if (ent->unit_state->attack2.weapon == WPN_MISSILE || ent->unit_state->attack2.weapon == WPN_ARTILLERY ||
         ent->unit_state->attack2.weapon == WPN_MSPLASH || ent->unit_state->attack2.weapon == WPN_MBOUNCE ||
-        ent->unit_state->attack2.weapon == WPN_ALINE)
+        ent->unit_state->attack2.weapon == WPN_ALINE || ent->unit_state->attack2.weapon == WPN_MLINE)
         ent->unit_state->attack2.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[1].art);
 }
 
@@ -2850,6 +3021,12 @@ bool ReadGame(cstring_t filename) {
                 (unsigned)header.events, (unsigned)ActiveEventCount());
         fclose(f); return false;
     }
+    /* DestroyLeaderboard clears the players it was set for, so an assignment always names a live board. */
+    FOR_LOOP(i, MAX_PLAYERS) if (level.player_leaderboards[i] != -1 &&
+        (level.player_leaderboards[i] < 0 || !G_LeaderboardByIndex((uint32_t)level.player_leaderboards[i]))) {
+        fprintf(stderr, "WC3 LoadGame: player %u has no leaderboard %d\n", (unsigned)i, level.player_leaderboards[i]);
+        fclose(f); return false;
+    }
     if (level.dialog_count > MAX_JASS_DIALOGS || level.dialog_button_count > MAX_JASS_DIALOG_BUTTONS) {
         fprintf(stderr, "WC3 LoadGame: dialog slot counts %u/%u exceed capacity\n", level.dialog_count, level.dialog_button_count);
         fclose(f); return false;
@@ -2867,6 +3044,9 @@ bool ReadGame(cstring_t filename) {
         fclose(f); return false;
     }
     if (!ReadBlight(f)) { fprintf(stderr, "WC3 LoadGame: failed at blight state\n"); fclose(f); return false; }
+    if (!ReadTerrainPaths(f)) {
+        fprintf(stderr, "WC3 LoadGame: failed at terrain pathing edits\n"); fclose(f); return false;
+    }
     if (!ReadFow(f)) {
         fprintf(stderr, "WC3 LoadGame: failed at FOW exploration state\n"); fclose(f); return false;
     }
@@ -2931,6 +3111,8 @@ bool ReadGame(cstring_t filename) {
      * a gate opened before saving). Rebuild once after every saved entity has
      * been rebound, rather than retaining the pre-load blocking cells. */
     CM_BakeStaticObstacles();
+    /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew. */
+    G_MinimapMarkersReset();
     fclose(f);
     /* Cinefilters are transient client presentation, not part of the save
      * contract. Map reload can leave its baseline black filter displayed;
@@ -2941,6 +3123,7 @@ bool ReadGame(cstring_t filename) {
      * restored authoritative scene fog before client-side presentation resumes. */
     G_EnvironmentFogPublish();
     G_WaterBaseColorPublish();
+    G_GameSpeedPublish();
     /* Client-side decoders are presentation state, not part of the save file.
      * Re-emit the restored semantic music state for clients that remained
      * connected across the load. */
@@ -3163,7 +3346,7 @@ TEST(wc3_save, scripted_alliances_round_trip) {
         "function main takes nothing returns nothing\n"
         "  call SetPlayerAlliance(Player(0), Player(1), ConvertAllianceType(5), true)\n"
         "  call SetPlayerAlliance(Player(2), Player(0), ALLIANCE_PASSIVE, true)\n"
-        "  call SetPlayerAlliance(Player(2), Player(0), ConvertAllianceType(7), true)\n"
+        "  call SetPlayerAlliance(Player(0), Player(2), ConvertAllianceType(7), true)\n"
         "  call SetPlayerAlliance(Player(0), Player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE, false)\n"
         "endfunction\n"));
     T_ASSERT(G_CanViewTeamResources(2, 0));
@@ -3180,6 +3363,145 @@ TEST(wc3_save, scripted_alliances_round_trip) {
     T_ASSERT(G_PlayerTreatsPlayerAsAlly(PLAYER_NEUTRAL_PASSIVE, 0));
     T_ASSERT(game.clients[0].shortcuts.dirty);
     T_ASSERT(level.leaderboard_dirty_clients & 1u);
+    remove(filename);
+}
+
+/* A region's areas, more than the 16 rectangles regions once held, and a cleared area survive a load. */
+TEST(wc3_save, region_areas_round_trip) {
+    cstring_t filename = Test_TempPath("region-areas.bin");
+    region_t *region;
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local region r = CreateRegion()\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == 40\n"
+        "    call RegionAddRect(r, Rect(i * 100.0, 0.0, i * 100.0 + 50.0, 50.0))\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call RegionClearRect(r, Rect(0.0, 0.0, 20.0, 20.0))\n"
+        "endfunction\n"));
+    T_ASSERT((region = &level.regions[0])->inuse);
+    T_EQ(ARRAY_COUNT(region->areas), 41);
+    T_ASSERT(WriteGame(filename));
+    G_ClearRegionRegistry();
+    T_ASSERT(ReadGame(filename));
+    region = &level.regions[0];
+    T_ASSERT(region->inuse);
+    T_EQ(ARRAY_COUNT(region->areas), 41);
+    T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 3925.0f, 25.0f)));
+    T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 30.0f, 30.0f)));
+    T_ASSERT(!G_RegionContains(region, &MAKE(vec2_t, 10.0f, 10.0f)));
+    remove(filename);
+}
+
+/* Pre-1.24 maps store handles as return-bug ids (in game cache, in integer arrays) and read them back after a load.
+ * The VM's id table is saved: a fresh VM of the same script gets the group and the location back by their ids. */
+TEST(wc3_save, return_bug_handle_ids_round_trip) {
+    static char const script[] =
+        "globals\n"
+        "  group g = null\n"
+        "  location l = null\n"
+        "  integer gid = 0\n"
+        "  integer lid = 0\n"
+        "endglobals\n"
+        "function H2I takes handle h returns integer\n"
+        "  return h\n"
+        "  return 0\n"
+        "endfunction\n"
+        "function I2G takes integer i returns group\n"
+        "  return i\n"
+        "  return null\n"
+        "endfunction\n"
+        "function I2L takes integer i returns location\n"
+        "  return i\n"
+        "  return null\n"
+        "endfunction\n"
+        "function Store takes nothing returns nothing\n"
+        "  set g = CreateGroup()\n"
+        "  set l = Location(12.0, 34.0)\n"
+        "  set gid = H2I(g)\n"
+        "  set lid = H2I(l)\n"
+        "endfunction\n"
+        "function Check takes nothing returns nothing\n"
+        "  call BJassAssert(gid != 0 and I2G(gid) == g, \"the group comes back by its id\")\n"
+        "  call BJassAssert(GetLocationY(I2L(lid)) == 34.0, \"the location comes back by its id\")\n"
+        "  call BJassAssert(I2G(gid + 1000) == null, \"an unknown id is null\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "endfunction\n";
+    cstring_t filename = Test_TempPath("return-bug-ids.bin");
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(script));
+    jass_callbyname(level.vm, "Store", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(run_test_jass(script)); /* a fresh VM of the same script: its table is empty */
+    T_ASSERT(ReadGame(filename));
+    jass_callbyname(level.vm, "Check", true);
+    jass_runevents(level.vm);
+    T_STREQ(jass_rterror_pending(level.vm) ? jass_rterror_message(level.vm) : "", "");
+    remove(filename);
+}
+
+/* More leaderboards than the 32 the registry once held survive a load with their handles. A destroyed board's slot
+ * stays free for the next CreateLeaderboard, and the board the reloaded map made before the restore is replaced. */
+TEST(wc3_save, leaderboard_registry_round_trips_any_number_of_boards) {
+    cstring_t filename = Test_TempPath("leaderboards.bin");
+    player_t *saved = currentplayer;
+    reset_entities();
+    setup_test_world();
+    currentplayer = NULL;
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  leaderboard array boards\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == 40\n"
+        "    set boards[i] = CreateLeaderboard()\n"
+        "    call LeaderboardSetLabel(boards[i], \"Board \" + I2S(i))\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call DestroyLeaderboard(boards[3])\n"
+        "  call PlayerSetLeaderboard(Player(0), boards[37])\n"
+        "  call LeaderboardDisplay(boards[37], true)\n"
+        "endfunction\n"
+        "function verify takes nothing returns nothing\n"
+        "  call BJassAssert(PlayerGetLeaderboard(Player(0)) == boards[37], \"assignment\")\n"
+        "  call BJassAssert(IsLeaderboardDisplayed(boards[37]), \"display\")\n"
+        "  call BJassAssert(LeaderboardGetLabelText(boards[39]) == \"Board 39\", \"the 40th board\")\n"
+        "  set boards[40] = CreateLeaderboard()\n"
+        "endfunction\n"));
+    T_ASSERT(WriteGame(filename));
+    G_ClearLeaderboardRegistry();
+    T_NOT_NULL(G_AllocLeaderboard());
+    T_ASSERT(ReadGame(filename));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_ASSERT(!level.leaderboards[3]->inuse);
+    T_STREQ(G_PlayerLeaderboard(0)->label, "Board 37");
+    jass_callbyname(level.vm, "verify", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_ASSERT(level.leaderboards[3]->inuse);
+    currentplayer = saved;
+    remove(filename);
+}
+
+/* A player set to a board that is not in the saved registry is a corrupt save, not a player without a board. */
+TEST(wc3_save, leaderboard_assignment_to_a_missing_board_is_rejected) {
+    cstring_t filename = Test_TempPath("leaderboard-missing.bin");
+    reset_entities();
+    setup_test_world();
+    T_NOT_NULL(G_AllocLeaderboard());
+    level.player_leaderboards[1] = 1;
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(!ReadGame(filename));
     remove(filename);
 }
 
@@ -3234,6 +3556,86 @@ TEST(wc3_save, player_score_state_round_trips) {
     T_EQ(client->score.unit_value_produced, 2325);
     T_ASSERT(client->jass.on_score_screen_set);
     T_ASSERT(!client->jass.on_score_screen);
+    remove(filename);
+}
+
+/* The lobby slot's handicap and AI level are chosen once, at the start; a loaded game must keep both. */
+TEST(wc3_save, lobby_handicap_and_ai_difficulty_round_trip) {
+    cstring_t const filename = Test_TempPath("wc3-lobby-slot-save.bin");
+
+    reset_entities();
+    setup_test_world();
+    game.clients[1].jass.handicap = 0.7f;
+    game.clients[1].jass.ai_difficulty = WC3_AI_DIFFICULTY_INSANE;
+    T_ASSERT(WriteGame(filename));
+    game.clients[1].jass.handicap = 1.0f;
+    game.clients[1].jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(game.clients[1].jass.handicap, 0.7f);
+    T_EQ(game.clients[1].jass.ai_difficulty, WC3_AI_DIFFICULTY_INSANE);
+    remove(filename);
+}
+
+/* Castle Fight's SetTerrainPathable walls stay after a load. The load reads war3map.wpm again (here a fresh test
+ * pathmap whose authored wall the script had opened), lays the saved edits over it and bakes them into movement. */
+TEST(wc3_save, terrain_pathing_edits_round_trip) {
+    cstring_t const filename = Test_TempPath("wc3-terrain-paths-save.bin");
+    vec2_t const wall = { 48, 48 }, gap = { -48, 48 };
+    uint8_t flags = 0;
+
+    reset_entities();
+    setup_test_world();
+    CM_SetTerrainPathingFlags(&gap, WC3_PATH_UNWALKABLE, true);
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, false)\n"
+        "  call SetTerrainPathable(40, 60, PATHING_TYPE_FLYABILITY, false)\n"
+        "  call SetTerrainPathable(-48, 48, PATHING_TYPE_WALKABILITY, true)\n"
+        "endfunction\n"));
+    T_EQ(ARRAY_COUNT(level.terrain_paths), 2);
+    T_ASSERT(WriteGame(filename));
+    G_ClearTerrainPathEdits();
+    setup_test_world();
+    CM_SetTerrainPathingFlags(&gap, WC3_PATH_UNWALKABLE, true);
+    T_ASSERT(ReadGame(filename));
+    T_EQ(ARRAY_COUNT(level.terrain_paths), 2);
+    T_ASSERT(CM_GetTerrainPathingFlagsAt(&wall, &flags));
+    T_EQ(flags, WC3_PATH_UNWALKABLE | WC3_PATH_UNFLYABLE);
+    T_ASSERT(CM_GetTerrainPathingFlagsAt(&gap, &flags));
+    T_EQ(flags, 0);
+    T_ASSERT(!CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&gap, 0.0f, CM_PATHING_UNWALKABLE));
+    remove(filename);
+    G_ClearTerrainPathEdits();
+    setup_test_world();
+}
+
+/* A player-state event fires when the state enters its limit, so the state the last frame saw is game state: gold
+ * spent to 0 just before a save must still fire "gold becomes <= 0" on the first frame after the load. */
+TEST(wc3_save, player_state_event_baseline_round_trips) {
+    cstring_t const filename = Test_TempPath("wc3-player-state-event-save.bin");
+    event_t *registration = NULL;
+    uint32_t write;
+
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call SetPlayerState(Player(1), PLAYER_STATE_RESOURCE_GOLD, 100)\n"
+        "  call TriggerRegisterPlayerStateEvent(CreateTrigger(), Player(1), PLAYER_STATE_RESOURCE_GOLD, LESS_THAN_OR_EQUAL, 0.0)\n"
+        "  call SetPlayerState(Player(1), PLAYER_STATE_RESOURCE_GOLD, 0)\n"
+        "endfunction\n"));
+    FOR_EACH_EVENT(evt) if (evt->type == EVENT_PLAYER_STATE_LIMIT) registration = evt;
+    T_NOT_NULL(registration);
+    T_EQ(registration->limit_seen, 100.0f);
+    T_ASSERT(WriteGame(filename));
+    registration->limit_seen = 0.0f;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(registration->limit_seen, 100.0f);
+    write = level.events.write;
+    G_CheckPlayerStateEvents();
+    T_EQ(level.events.write, write + 1);
+    T_EQ(registration->limit_seen, 0.0f);
     remove(filename);
 }
 
@@ -3325,7 +3727,7 @@ TEST(wc3_save, ordinary_unit_model_is_reregistered_after_load) {
     unit->s.model = 4;
     T_ASSERT(WriteGame(filename));
     T_ASSERT(save_test_read_with_model_stub(filename));
-    G_NormalizeModelFilename(unit->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
+    W3_ModelFile(unit->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
     T_ASSERT(save_test_model_index(model_filename, false) > 0);
     T_EQ(unit->s.model, save_test_model_index(model_filename, false));
     remove(filename);
@@ -3369,8 +3771,8 @@ TEST(wc3_save, polymorphed_unit_rebinds_form_and_original_models_after_load) {
     unit->s.model = 5;
     T_ASSERT(WriteGame(filename));
     T_ASSERT(save_test_read_with_model_stub(filename));
-    G_NormalizeModelFilename(G_UnitUI(unit->class_id)->modelFile, original, sizeof(original));
-    G_NormalizeModelFilename(G_UnitUI(MAKEFOURCC('o', 'p', 'e', 'o'))->modelFile, form, sizeof(form));
+    W3_ModelFile(G_UnitUI(unit->class_id)->modelFile, original, sizeof(original));
+    W3_ModelFile(G_UnitUI(MAKEFOURCC('o', 'p', 'e', 'o'))->modelFile, form, sizeof(form));
     T_ASSERT(original[0] && form[0] && strcmp(original, form));
     T_ASSERT(save_test_model_index(original, false) > 0 && save_test_model_index(form, false) > 0);
     morph = G_GetPolymorph(unit);
@@ -3803,6 +4205,53 @@ TEST(wc3_save, elevator_occluder_and_pending_animation_round_trip) {
     remove(filename);
     G_SetSLKRows("DestructableData", saved);
     free_slk_rows(rows);
+}
+
+/* Held item bonuses are unit state, not statuses: a load must keep each entry and what the resolver makes of it. */
+TEST(wc3_save, held_item_passive_modifiers_round_trip) {
+    cstring_t filename = Test_TempPath("save-passive-modifiers.bin");
+    unitPassiveModifier_t const gloves = { .code = MAKEFOURCC('A','I','s','x'), .mod = { .type =
+        WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, .family = MAKEFOURCC('A','I','a','s'), .policy = WC3_STATUS_MOD_ADD,
+        .value = 0.15f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    unitPassiveModifier_t const boots = { .code = MAKEFOURCC('A','0','b','t'), .mod = { .type =
+        WC3_STATUS_MOD_MOVE_SPEED_FLAT, .family = MAKEFOURCC('A','I','m','s'), .policy =
+        WC3_STATUS_MOD_STRONGEST_POSITIVE, .value = 110.0f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(unit_addpassivemodifier(unit, &gloves));
+    T_ASSERT(unit_addpassivemodifier(unit, &boots));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(unit_removepassivemodifier(unit, &gloves));
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_EQ(unit->unit_state->passive_count, 2u);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.15f, 0.001f);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 110.0f, 0.001f);
+    /* The loaded entries are the ones a later drop takes back. */
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
+}
+
+/* A script's per-unit cooldown and its "no supply usage" switch are unit state a load must keep. */
+TEST(wc3_save, unit_cooldown_sets_and_food_switch_round_trip) {
+    cstring_t filename = Test_TempPath("save-cooldown-sets.bin");
+    uint32_t const clap = MAKEFOURCC('A','H','t','c');
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(S_SpellSetUnitCooldown(unit, clap, 2, 9.25f));
+    G_SetUnitUseFood(unit, false);
+    T_ASSERT(WriteGame(filename));
+    S_SpellForgetUnitCooldowns(unit, clap);
+    G_SetUnitUseFood(unit, true);
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_FEQ(S_SpellUnitCooldown(unit, clap, 2), 9.25f, 0.001f);
+    T_ASSERT(G_GetFood(unit) && G_GetFood(unit)->nofood);
 }
 
 TEST(wc3_save, current_combat_cargo_state_round_trips_without_migration) {

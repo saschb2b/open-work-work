@@ -276,36 +276,38 @@ void G_RunEntity(edict_t *ent) {
     if (world_active) G_RunDestructableAnimation(ent);
     /* Mana regeneration (WC3 'umpr', mana/second), plus a hero's Intelligence
      * regen bonus (MiscGame IntRegenBonus = 0.05 mana/sec per Intelligence;
-     * hero.intel is 0 for non-heroes). */
-    if (ent->mana.max_value > 0 && ent->mana.value > ent->mana.max_value) {
+     * hero.intel is 0 for non-heroes). Living active units only. */
+    if (world_active && ent->health.value > 0 && ent->mana.max_value > 0 && ent->mana.value > ent->mana.max_value) {
         /* Excess from Siphon Mana decays until the ordinary maximum, but the
          * active Siphon channel temporarily suspends that decay. */
         float const rate = S_ManaExcessDecayRate(ent);
         ent->mana.value = MAX(ent->mana.max_value, ent->mana.value - rate * (FRAMETIME / 1000.0f));
-    } else if (ent->mana.max_value > 0 && ent->mana.value < ent->mana.max_value) {
-        float const natural = !S_UnitAbilityEvent(ent, A_NATURAL_MANA_REGEN_BLOCKED) ?
-            ent->data.UnitBalance->manaRegen : 0.0f;
-        float const rate = natural + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0)
-                 + (float)(ent->unit_state ? ent->unit_state->hero.intel : 0) * INT_REGEN_BONUS + S_BrillianceManaRegen(ent)
+    } else if (world_active && ent->health.value > 0 && ent->mana.max_value > 0 && ent->mana.value < ent->mana.max_value &&
+               !S_UnitHasStatus(ent, MAKEFOURCC('B','E','i','m'))) {
+        /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
+         * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
+        float const int_regen = game.constants.combatConstantsLoaded ? game.constants.intRegenBonus : INT_REGEN_BONUS;
+        float const normal = (!S_UnitAbilityEvent(ent, A_NATURAL_MANA_REGEN_BLOCKED) ? ent->data.UnitBalance->manaRegen
+            : 0.0f) + (float)(ent->unit_state ? ent->unit_state->hero.intel : 0) * int_regen;
+        float const rate = normal * (1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MANA_REGEN_PERCENT))
+                 + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0) + S_BrillianceManaRegen(ent)
                  + S_RegenerationManaAura(ent);
         ent->mana.value = MIN(ent->mana.max_value, ent->mana.value + rate * (FRAMETIME / 1000.0f));
     }
     /* Hit-point regeneration (WC3 'uhpr', HP/second), plus a hero's Strength
-     * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength).  Gated by
-     * the unit's 'uhrt' regenType: "always" any time, "night" only at night
-     * (night elves), "blight" only on the authoritative Blight pathing field,
-     * "none" never.  Living, wounded units only. */
+     * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength). Only base
+     * healthRegen ('uhpr') is gated by 'uhrt' regenType; Strength, Unholy Aura,
+     * and item HP regeneration always tick on living, wounded units (retail 1.29.2). */
     if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
         (ent->health.value < ent->health.max_value ||
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
+        float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
         float const aura = S_RegenerationHealthAura(ent);
         float const rejuv = S_RejuvHealRate(ent);
-        float rate = aura + rejuv;
-        bool const natural = G_UnitRegeneratesHP(ent);
-        if (natural)
-            rate += ent->data.UnitBalance->healthRegen +
-                    (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * STR_REGEN_BONUS +
-                    S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f);
+        float rate = aura + rejuv +
+                     (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
+                     S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f);
+        if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
         if (rate != 0.0f) {
             G_AddHealth(ent, rate * (FRAMETIME / 1000.0f));
             /* Negative authored regen (Phoenix: -25 HP/sec) must be lethal;
@@ -316,8 +318,8 @@ void G_RunEntity(edict_t *ent) {
     }
     /* Unholy Frenzy drains HP at DataB HP/sec regardless of current health. */
     { float const drain = S_UnholyFrenzyLifeDrain(ent); if (drain > 0.0f && ent->health.value > 0) G_AddHealth(ent, -drain * (FRAMETIME / 1000.0f)); }
-    /* Soul Burn deals DataA damage per second to the afflicted unit. */
-    { float const rate = S_SoulBurnDamageRate(ent); if (rate > 0.0f && ent->health.value > 0) G_AddHealth(ent, -rate * (FRAMETIME / 1000.0f)); }
+    /* Soul Burn deals DataA lethal spell damage per second credited to its caster. */
+    if (world_active && ent->health.value > 0) S_SoulBurnTick(ent);
     ent->s.stats[ENT_HEALTH] = compress_stat(&ent->health);
     ent->s.stats[ENT_MANA] = compress_stat(&ent->mana);
     if (ent->currentmove) {

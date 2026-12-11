@@ -64,6 +64,7 @@ static void contract_extended_slk(char *out, size_t len, cstring_t alias,
     case CE_PASSIVE_REINCARNATION: a = 1.0f; break;
     case CE_SELF_IMMOLATION: a = 11.0f; b = 7.0f; break;
     case CE_UNIT_MANA_BURN: a = 37.0f; break;
+    case CE_UNIT_SLEEP: a = 2.0f; break; /* Sleep DataA is the 2s invulnerability grace period */
     case CE_SUMMON_NO_TARGET: a = 2.0f; break;
     case CE_SUMMON_POINT: a = 3.0f; break;
     case CE_SUMMON_CORPSE: a = 2.0f; b = 0.0f; break;
@@ -302,6 +303,10 @@ static void contract_extended(creepExtendedCase_t const *c) {
     case CE_UNIT_SLEEP:
         T_ASSERT(S_CastUnitTargetSpell(f.caster, id, f.enemy));
         T_ASSERT(S_UnitHasStatus(f.enemy, buff));
+        /* Sleep's 2s invulnerability grace (DataA) prevents instant wake. */
+        S_ResolveAttackHit(f.caster, f.enemy, 10);
+        T_ASSERT(S_UnitHasStatus(f.enemy, buff));
+        contract_ext_tick(2100, f.enemy);
         S_ResolveAttackHit(f.caster, f.enemy, 10);
         T_ASSERT(!S_UnitHasStatus(f.enemy, buff));
         break;
@@ -445,7 +450,9 @@ static void contract_extended(creepExtendedCase_t const *c) {
             f.caster->health.value = 200;
             f.caster->mana.value = 200;
         }
-        T_ASSERT(S_CastPointTargetSpell(f.caster, id, &point));
+        /* Andm is Abolish Magic, cast on one unit (Rng1, no Area1); the others dispel around a point. */
+        if (id == FS_SLKKey("Andm")) T_ASSERT(S_CastUnitTargetSpell(f.caster, id, f.enemy));
+        else T_ASSERT(S_CastPointTargetSpell(f.caster, id, &point));
         contract_ext_tick(1500, f.caster); /* Devour Magic's authored missile may delay impact. */
         T_ASSERT(!S_UnitHasStatus(f.enemy, FS_SLKKey("Binf")));
         if (k == CE_POINT_DISPEL_DRAIN)
@@ -549,6 +556,8 @@ static void contract_extended(creepExtendedCase_t const *c) {
             }
         }
         T_ASSERT(S_CastPointTargetSpell(f.caster, id, &point));
+        if (strcmp(c->ability, "Inferno") == 0)
+            contract_ext_tick(1100, f.caster); /* Inferno impacts after DataC (1s) meteor delay */
         T_ASSERT(contract_ext_count_summons(f.caster) >=
                  (strcmp(c->ability, "Force of Nature") == 0 ? 3u : 1u));
         break;

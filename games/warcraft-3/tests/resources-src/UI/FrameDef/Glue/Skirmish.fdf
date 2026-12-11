@@ -1,0 +1,102 @@
+// Fixture of retail 1.29.2 Skirmish.fdf (identical in War3.mpq and War3x.mpq): the custom game's two panels under the
+// map description, MapInfoPanel and AdvancedOptionsPanel, whose buttons swap them. The backdrops sit at -0.36 (retail
+// -0.358) so a test cannot pass on retail's constant.
+
+IncludeFile "UI\FrameDef\Glue\StandardTemplates.fdf",
+
+Frame "FRAME" "Skirmish" INHERITS "StandardFrameTemplate" {
+    SetAllPoints,
+
+    Frame "TEXT" "GameSettingsLabel" INHERITS "StandardTitleTextTemplate" {
+        SetPoint TOPLEFT, "Skirmish", TOPLEFT, 0.020625, -0.03125,
+        Text "GAME_SETTINGS",
+    }
+
+    Frame "FRAME" "MapListContainer" {
+        Width 0.31675,
+        Height 0.13375,
+        SetPoint TOPLEFT, "Skirmish", TOPLEFT, 0.163125, -0.019375,
+    }
+
+    Frame "FRAME" "TeamSetupContainer" {
+        Width 0.46375,
+        Height 0.39,
+        SetPoint BOTTOMLEFT, "Skirmish", BOTTOMLEFT, 0.015, 0.0225,
+    }
+
+    Frame "FRAME" "MapInfoPanel" {
+        Frame "FRAME" "MapInfoPaneContainer" {
+            Width 0.234375,
+            Height 0.2875,
+            SetPoint TOPRIGHT, "Skirmish", TOPRIGHT, -0.025625, -0.05625,
+        }
+
+        Frame "BACKDROP" "MapInfoBackdrop" INHERITS "StandardMenuSingleLargeButtonBaseBackdrop" {
+            SetPoint TOPRIGHT,"Skirmish",TOPRIGHT, -0.015, -0.36,
+
+            Frame "GLUETEXTBUTTON" "MapInfoButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+                Width 0.187,
+                SetPoint TOPRIGHT,"MapInfoBackdrop",TOPRIGHT, -0.032, -0.015625,
+                ControlShortcutKey "O",
+
+                ButtonText "MapInfoButtonText",
+                Frame "TEXT" "MapInfoButtonText" INHERITS "StandardButtonTextTemplate" {
+                    Text "KEY_ADVANCED_OPTIONS",
+                }
+            }
+        }
+    }
+
+    Frame "FRAME" "AdvancedOptionsPanel" {
+        Frame "FRAME" "AdvancedOptionsPaneContainer" {
+            Width 0.234375,
+            Height 0.2875,
+            SetPoint TOPRIGHT, "Skirmish", TOPRIGHT, -0.025625, -0.05625,
+        }
+
+        Frame "BACKDROP" "AdvancedOptionsBackdrop" INHERITS "StandardMenuSingleLargeButtonBaseBackdrop" {
+            SetPoint TOPRIGHT,"Skirmish",TOPRIGHT, -0.015, -0.36,
+
+            Frame "GLUETEXTBUTTON" "AdvancedOptionsButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+                Width 0.187,
+                SetPoint TOPRIGHT,"AdvancedOptionsBackdrop",TOPRIGHT, -0.032, -0.015625,
+                ControlShortcutKey "M",
+
+                ButtonText "AdvancedOptionsButtonText",
+                Frame "TEXT" "AdvancedOptionsButtonText" INHERITS "StandardButtonTextTemplate" {
+                    Text "KEY_MAP_INFO",
+                }
+            }
+        }
+    }
+
+    Frame "BACKDROP" "PlayGameBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+        Width 0.24,
+        SetPoint BOTTOMRIGHT,"Skirmish",BOTTOMRIGHT, -0.015, 0.074,
+
+        Frame "GLUETEXTBUTTON" "PlayGameButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+            Width 0.168,
+            SetPoint TOPRIGHT,"PlayGameBackdrop",TOPRIGHT, -0.012, -0.0165,
+
+            ButtonText "PlayGameButtonText",
+            Frame "TEXT" "PlayGameButtonText" INHERITS "StandardButtonTextTemplate" {
+                Text "KEY_START_GAME",
+            }
+        }
+    }
+
+    Frame "BACKDROP" "CancelBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+        Width 0.24,
+        SetPoint BOTTOMRIGHT,"Skirmish",BOTTOMRIGHT, -0.015, 0.0225,
+
+        Frame "GLUETEXTBUTTON" "CancelButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+            Width 0.168,
+            SetPoint TOPRIGHT,"CancelBackdrop",TOPRIGHT, -0.012, -0.0165,
+
+            ButtonText "CancelButtonText",
+            Frame "TEXT" "CancelButtonText" INHERITS "StandardButtonTextTemplate" {
+                Text "KEY_CANCEL",
+            }
+        }
+    }
+}

@@ -176,13 +176,16 @@ static void SV_PutLong(uint8_t *out, uint32_t value) {
     out[0] = (uint8_t)value; out[1] = (uint8_t)(value >> 8); out[2] = (uint8_t)(value >> 16); out[3] = (uint8_t)(value >> 24);
 }
 
+/* Answers one "getmap" with a window of pieces, sized for the joiner's transport (NET_MapXferPace): a LAN burst of
+ * 1200-byte pieces, or over EOS P2P a larger window of pieces that each fit one P2P packet. */
 void SV_MapTransferRequest(netadr_t const *from, uint32_t offset) {
-    static uint8_t burst[BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK]; /* the server thread's alone */
+    static uint8_t burst[MAX(BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK, BZ_MAPXFER_WINDOW_EOS)]; /* the server thread's alone */
     uint8_t packet[BZ_MAPXFER_HEADER + BZ_MAPXFER_CHUNK];
 
     if (!from || !SV_ClientForAddress(from)) return;
     bool const loaded = SV_MapTransferLoad();
-    uint32_t const size = sv_mapxfer.file.size, want = offset < size ? MIN((uint32_t)sizeof(burst), size - offset) : 0;
+    mapXferPace_t const pace = NET_MapXferPace(from->type);
+    uint32_t const size = sv_mapxfer.file.size, want = offset < size ? MIN(pace.window, size - offset) : 0;
     if (!loaded || (want && !FS_ReadStream(&sv_mapxfer.file, offset, burst, want))) {
         if (sv_mapxfer.file.size)
             fprintf(stderr, "SV_MapTransfer: cannot read %s at %u\n", sv_mapxfer.path, (unsigned)offset);
@@ -194,7 +197,7 @@ void SV_MapTransferRequest(netadr_t const *from, uint32_t offset) {
         return;
     }
     for (uint32_t at = 0; at < want; ) {
-        uint32_t const length = MIN(BZ_MAPXFER_CHUNK, want - at);
+        uint32_t const length = MIN(pace.chunk, want - at);
         memcpy(packet, BZ_MAPXFER_TAG, BZ_MAPXFER_TAG_SIZE);
         SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE, size);
         SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE + 4, sv_mapxfer.crc);

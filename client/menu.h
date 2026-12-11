@@ -44,7 +44,19 @@ typedef struct {
     uint32_t slots;
     char game[17];              /* a running game's id (LAN "game" key); empty for a lobby */
     bool rejoin;                /* running, and this player holds a token for it (client/cl_rejoin.c) */
+    char host[32];              /* the host player's name (Internet rows); "" when the host did not say */
+    uint32_t created;           /* Unix seconds the game was created (Internet rows); 0 when unknown */
+    uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
 } menuLanGame_t;
+
+/* What joining a listed game does about its map (onlineMap_t in common/online.h, copied by client/cl_main.c). */
+typedef enum {
+    MENU_GAME_MAP_UNKNOWN,   /* not checked: LAN rows */
+    MENU_GAME_MAP_MISSING,   /* not installed: it downloads from the host after joining */
+    MENU_GAME_MAP_DIFFERENT, /* another version is installed: joining is refused */
+    MENU_GAME_MAP_SAME,
+    MENU_GAME_MAP_UNSAFE,    /* not installed, at a path the download would not store: joining is refused */
+} menuGameMap_t;
 
 /* One map of the map browser's list (client/cl_mapsite.c, docs/map-browser.md): the site's row, its own page once
  * fetched (detailed), and whether this exact file is on disk. */
@@ -90,6 +102,9 @@ typedef struct {
     void (*FS_RegisterArchiveMapSource)(cstring_t archive, cstring_t manifest,
                                         cstring_t virtual_prefix, cstring_t archive_prefix);
     void (*FS_WriteFile)(cstring_t path, void const *data, int size); /* Write to local disk */
+    /* The modification time of the file FS_ReadFile reads, false when none is on disk (in an archive): keys the
+     * menu's per-map caches, such as the map pane's verified strong signature. */
+    bool (*FS_FileTime)(cstring_t fileName, int64_t *mtime);
     void (*UserPath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve writable per-user game data */
     /* Manual save slots belong to the engine; the menu never traverses the host filesystem or parses save headers. */
     uint32_t (*ListSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
@@ -128,7 +143,7 @@ typedef struct {
     cstring_t (*Online_Status)(void);
     bool (*Online_Ready)(void);
     bool (*Online_HostReady)(void);
-    void (*Online_Refresh)(void);
+    void (*Online_Refresh)(bool full, bool rescan); /* full rooms too; read the maps on disk again */
     uint32_t (*Online_NumGames)(void);
     bool (*Online_Game)(uint32_t index, menuLanGame_t *out);
     void (*Online_Join)(uint32_t index);
@@ -139,10 +154,12 @@ typedef struct {
     
     /* Output */
     void (*Printf)(cstring_t fmt, ...);
+    cstring_t version; /* the executable's OWW_VERSION (BZ_VERSION, docs/releasing.md); the main menu prints it */
 
     /* Sound */
     void (*PlaySound)(uint32_t kit_id);
     void (*PlaySoundByName)(cstring_t name);
+    cstring_t (*AudioDevice)(uint32_t index); /* the index-th sound output device's name, NULL past the last */
     void (*PlayMusic)(cstring_t playlist);
     void (*StopMusic)(void);
 

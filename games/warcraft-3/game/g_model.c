@@ -111,27 +111,6 @@ typedef struct {
 
 static g_cmodel_t g_models[G_MAX_MODELS];
 
-void G_NormalizeModelFilename(cstring_t authored, string_t out, size_t out_size) {
-    cstring_t slash_back;
-    cstring_t slash_forward;
-    cstring_t slash;
-    cstring_t dot;
-
-    if (!out || !out_size) return;
-    out[0] = '\0';
-    if (!authored || !*authored) return;
-
-    slash_back = strrchr(authored, '\\');
-    slash_forward = strrchr(authored, '/');
-    slash = slash_back;
-    if (!slash || (slash_forward && slash_forward > slash)) slash = slash_forward;
-    dot = strrchr(authored, '.');
-    if (dot && (!slash || dot > slash))
-        strlcpy(out, authored, out_size);
-    else
-        snprintf(out, out_size, "%s.mdx", authored);
-}
-
 int G_RegisterModel(cstring_t filename) {
     /* Units with a missile weapon but no authored Missileart have no model. */
     if (!filename || !filename[0]) return 0;
@@ -559,6 +538,7 @@ void G_SetUnitAnimation(edict_t *unit, cstring_t animname) {
     unit->animation = !strcasecmp(primary, "walk") ?
         AnimationVariantForProperties(GetModel(unit->s.model), request, unit->animation_props) : NULL;
     if (!unit->animation) unit->animation = G_GetUnitAnimation(unit, request);
+    G_SetMovementLoopSound(unit, !strcasecmp(primary, "walk"));
 }
 
 /* Destructables do not normally run a unit move sequence. The JASS animation

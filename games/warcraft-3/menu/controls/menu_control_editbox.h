@@ -228,7 +228,10 @@ static void UI_DrawEditBox(frameDef_t const *frame, rect_t const *rect) {
                 .color = color, .flags = DRAW_CLIP, .clip = text_rect));
         }
     }
-    UI_DrawText(text_frame, &text_rect);
+    /* Retail edit boxes always write from the left: their FDF text frames (NewProfileEditBoxText, the Battle.net
+     * account boxes) set no FontJustificationH, which parses as centre, yet 1.29.2 draws "ref" at the box's left. The
+     * selection and caret here measure from the left too. */
+    UI_DrawTextAligned(text_frame, &text_rect, FONT_JUSTIFYLEFT);
 
     if (active_edit == frame && renderer && renderer->DrawText && renderer->GetTextSize) {
         cstring_t text = UI_EditText(frame);
@@ -246,7 +249,7 @@ static void UI_DrawEditBox(frameDef_t const *frame, rect_t const *rect) {
                                      .rect = text_rect,
                                      .textWidth = text_rect.w,
                                       .lineHeight = 1.33f,
-                                      .halign = text_frame->Font.Justification.Horizontal,
+                                      .halign = FONT_JUSTIFYLEFT,
                                      .valign = text_frame->Font.Justification.Vertical),
                                text,
                                active_ti.cursor,

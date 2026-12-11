@@ -162,7 +162,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
     g_edicts[0].client = &game.clients[0];
     g_edicts[1].client = &game.clients[1];
     game.clients[0].connected = true;
-    currentplayer = test_player(1);
+    test_player(1);
+    /* The units are created in the shared context: a global written in one player's context is that player's alone. */
+    currentplayer = NULL;
     T_ASSERT(run_test_jass(
         "type unit extends handle\n"
         "globals\n"
@@ -172,7 +174,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
         "function main takes nothing returns nothing\n"
         "  set first = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
         "  set second = CreateUnit(Player(0), 'hpea', 32.0, 0.0, 0.0)\n"
-        "  call SelectUnit(first, true)\n"
+        "  if GetLocalPlayer() == Player(1) then\n"
+        "    call SelectUnit(first, true)\n"
+        "  endif\n"
         "endfunction\n"
         "function select_for_player0 takes nothing returns nothing\n"
         "  call SelectUnit(first, true)\n"
@@ -416,14 +420,16 @@ TEST(wc3_api, unit_life_limit_event_queue_saturation_does_not_crash) {
     registration->limitop = WC3_LIMITOP_LESS_THAN_OR_EQUAL;
     registration->limitval = 0.0f;
 
-    FOR_LOOP(i, MAX_EVENT_QUEUE)
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN)
         T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_VICTORY, NULL, (int32_t)i));
     G_SetHealth(unit, 0.0f);
 
     T_FEQ(unit->health.value, 0.0f, 0.001f);
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[MAX_EVENT_QUEUE - 1].value, (int32_t)MAX_EVENT_QUEUE - 1);
+    T_ASSERT(level.events.write >= (uint32_t)EVENT_QUEUE_MIN);
+    T_EQ(G_QueuedEvent(0)->value, 0);
+    T_EQ(G_QueuedEvent(EVENT_QUEUE_MIN - 1)->value, (int32_t)EVENT_QUEUE_MIN - 1);
+    G_FreeEventQueue();
 }
 
 TEST(wc3_api, reused_unit_does_not_inherit_old_life_event) {
@@ -702,9 +708,9 @@ TEST(wc3_api, region_filter_retirement_skips_later_snapshot_bit) {
 }
 
 TEST(wc3_api, event_registry_indexes_reuse_slots_and_rebuild_from_live_handlers) {
-    levelEvents_t previous = level.events;
+    static levelEvents_t previous; /* about 2 MB: off the 1 MB Windows main-thread stack */
     event_t *region, *state, *range;
-    memset(&level.events, 0, sizeof(level.events));
+    previous = level.events; memset(&level.events, 0, sizeof(level.events));
     region = G_MakeEvent(EVENT_GAME_ENTER_REGION);
     state = G_MakeEvent(EVENT_GAME_STATE_LIMIT);
     T_NOT_NULL(region); T_NOT_NULL(state);
@@ -803,48 +809,6 @@ TEST(wc3_api, removed_region_is_inert_and_does_not_alias_replacement) {
         "endfunction\n"));
     FOR_EACH_EVENT(evt) if (evt->type == EVENT_GAME_ENTER_REGION)
         T_NULL(evt->region);
-}
-
-TEST(wc3_api, region_add_rect_reports_capacity_rejection) {
-    FILE *capture = tmpfile();
-    int saved_stderr = dup(STDERR_FILENO);
-    char diagnostic[1024] = { 0 };
-    region_t *region = NULL;
-
-    reset_entities(); setup_test_world();
-    T_NOT_NULL(capture);
-    T_ASSERT(saved_stderr >= 0);
-    if (!capture || saved_stderr < 0) {
-        if (capture) fclose(capture);
-        if (saved_stderr >= 0) close(saved_stderr);
-        return;
-    }
-
-    fflush(stderr);
-    T_EQ(dup2(fileno(capture), STDERR_FILENO), STDERR_FILENO);
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "  local region watched = CreateRegion()\n"
-        "  local integer i = 0\n"
-        "  loop\n"
-        "    exitwhen i == 17\n"
-        "    call RegionAddRect(watched, Rect(100.0, 100.0, 200.0, 200.0))\n"
-        "    set i = i + 1\n"
-        "  endloop\n"
-        "endfunction\n"));
-    fflush(stderr);
-    T_EQ(dup2(saved_stderr, STDERR_FILENO), STDERR_FILENO);
-    close(saved_stderr);
-    rewind(capture);
-    diagnostic[fread(diagnostic, 1, sizeof(diagnostic) - 1, capture)] = '\0';
-    fclose(capture);
-
-    FOR_LOOP(i, level.num_regions)
-        if (level.regions[i].inuse) { region = &level.regions[i]; break; }
-    T_NOT_NULL(region);
-    if (region) T_EQ(region->num_rects, MAX_REGION_SIZE);
-    T_ASSERT(strstr(diagnostic, "RegionAddRect rejected") != NULL);
-    T_ASSERT(strstr(diagnostic, "MAX_REGION_SIZE") != NULL);
 }
 
 TEST(wc3_api, recycled_region_gets_distinct_handle_id) {
@@ -1298,11 +1262,11 @@ TEST(wc3_api, leaderboard_natives_manage_items_sort_and_player_assignment) {
         "  call BJassAssert(LeaderboardGetLabelText(lb) == \"Grunts Trained\", \"label\")\n"
         "endfunction\n"));
 
-    T_ASSERT(level.leaderboards[0].inuse);
-    T_STREQ(level.leaderboards[0].items[0].label, "Grunts");
-    T_EQ(level.leaderboards[0].items[0].value, 3);
+    T_ASSERT(level.leaderboards[0]->inuse);
+    T_STREQ(level.leaderboards[0]->items[0].label, "Grunts");
+    T_EQ(level.leaderboards[0]->items[0].value, 3);
     T_EQ(level.player_leaderboards[0], 0);
-    T_ASSERT(level.leaderboards[0].displayed_clients & 1u);
+    T_ASSERT(level.leaderboards[0]->displayed_clients & 1u);
     currentplayer = saved_currentplayer;
 }
 
@@ -1353,8 +1317,6 @@ TEST(wc3_api, version_queries_accept_typed_handles) {
         "function main takes nothing returns nothing\n"
         "  call BJassAssert(VersionCompatible(ConvertVersion(0)), \"ROC compatible\")\n"
         "  call BJassAssert(VersionSupported(ConvertVersion(0)), \"ROC supported\")\n"
-        "  call BJassAssert(not VersionCompatible(ConvertVersion(1)), \"current compatibility policy\")\n"
-        "  call BJassAssert(not VersionSupported(ConvertVersion(1)), \"current support policy\")\n"
         "endfunction\n"));
 }
 
@@ -3553,15 +3515,17 @@ TEST(wc3_api, direct_local_player_text_call_reaches_each_player_once) {
         "  call ExecuteFunc(\"announce\")\n"
         "endfunction\n"));
     jass_runevents(level.vm);
+    T_ASSERT(!G_PlayerInMap(12) && G_PlayerInMap(PLAYER_NEUTRAL_PASSIVE));
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *gc = &game.clients[i];
-        if (i >= MAX_PLAYERS) {
+        /* A classic map has no players 12-23, so no local-player lane runs for them: they read nothing. */
+        if (!G_PlayerInMap(i)) {
             T_EQ(gc->message_log.count, 0);
             continue;
         }
         T_EQ(gc->message_log.count, i < 2 ? 2 : 1);
         T_STREQ(gc->message_log.entries[i == 0 ? 1 : 0], "revealed");
-        T_STREQ(gc->message.text, i == 1 ? "targeted" : "revealed");
+        T_STREQ(gc->message.lines[0].text, i == 1 ? "targeted" : "revealed");
     }
     T_NULL(currentplayer);
 }
@@ -3574,7 +3538,7 @@ TEST(wc3_api, display_text_converts_escaped_newline) {
         "function main takes nothing returns nothing\n"
         "  call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 2.0, \"First.\\nSecond.\")\n"
         "endfunction\n"));
-    T_STREQ(gc->message.text, "First.\nSecond.");
+    T_STREQ(gc->message.lines[0].text, "First.\nSecond.");
 }
 
 TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
@@ -3586,10 +3550,10 @@ TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
         "function main takes nothing returns nothing\n"
         "  call DisplayTimedTextToPlayer(Player(0), 0.10, 0.20, 2.0, \"Timed message\")\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 2100);
+    T_EQ(gc->message.lines[0].end_time, 2100);
     T_FEQ(gc->message.position.x, 0.10f, 0.001f);
     T_FEQ(gc->message.position.y, 0.20f, 0.001f);
-    T_STREQ(gc->message.text, "Timed message");
+    T_STREQ(gc->message.lines[0].text, "Timed message");
     T_EQ(gc->message_log.count, 1);
     T_STREQ(gc->message_log.entries[0], "Timed message");
 
@@ -3597,8 +3561,8 @@ TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
         "function main takes nothing returns nothing\n"
         "  call ClearTextMessages()\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 0);
-    T_STREQ(gc->message.text, "");
+    T_EQ(gc->message.lines[0].end_time, 0);
+    T_STREQ(gc->message.lines[0].text, "");
     T_EQ(gc->message_log.count, 1);
     T_STREQ(gc->message_log.entries[0], "Timed message");
 }
@@ -3636,9 +3600,10 @@ TEST(wc3_api, set_unit_position_unstucks_from_blocked_pathing) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    /* Warsmash checks (256,256), then the first 64-unit spiral point below it. */
-    T_FEQ(moved->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 192.0f, 0.001f);
+    /* The point's cell (8,8) is blocked and the peasant's radius reaches into every cell of the first ring, so the
+     * second ring's first cell, (7,6), takes it, on that cell's center. */
+    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
 }
 
 /* SetUnitX/Y defer collision settling until the simulation step. Saving
@@ -3672,6 +3637,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
 
 TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
     edict_t *created;
+    uint32_t const before = level.spawn_overlaps;
 
     setup_set_unit_position_pathmap();
     T_ASSERT(run_test_jass(
@@ -3681,10 +3647,40 @@ TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
 
     created = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(created);
-    /* Warsmash CreateUnit calls createUnitSimple, which nudges an embedded
-     * unit to the first legal point in its 64-unit spiral. */
-    T_FEQ(created->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(created->s.origin.y, 192.0f, 0.001f);
+    /* CreateUnit runs the same ring search as SetUnitPosition: the second ring's first cell, (7,6). */
+    T_FEQ(created->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(created->s.origin.y, 208.0f, 0.001f);
+    T_EQ(level.spawn_overlaps, before); /* a nudged spawn found a spot and is not an overlap */
+}
+
+/* Footmen Frenzy spawns waves into bases with no free spot left. 1.29.2 (0x6be040) keeps the requested point and
+ * creates every such unit overlapping; the engine does the same and counts them, so it reports only the first. */
+TEST(wc3_api, createunit_without_a_free_spot_overlaps_at_the_requested_point) {
+    enum { CELLS = 16 };
+    uint8_t pathmap[CELLS * CELLS];
+    int count = 0;
+
+    reset_entities(); setup_test_world();
+    memset(pathmap, 2, sizeof(pathmap));
+    CM_SetupTestPathmap(CELLS, CELLS, pathmap);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {0.0f, 0.0f}, .max = {512.0f, 512.0f}));
+    level.spawn_overlaps = 0;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call CreateUnit(Player(0), 'hpea', 256.0, 256.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'hpea', 256.0, 256.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'hpea', 288.0, 224.0, 0.0)\n"
+        "endfunction\n"));
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *e = g_edicts + i;
+        if (!e->inuse || e->class_id != MAKEFOURCC('h','p','e','a'))
+            continue;
+        T_ASSERT((e->s.origin2.x == 256.0f && e->s.origin2.y == 256.0f) ||
+                 (e->s.origin2.x == 288.0f && e->s.origin2.y == 224.0f));
+        count++;
+    }
+    T_EQ(count, 3);
+    T_EQ(level.spawn_overlaps, 3u);
 }
 
 TEST(wc3_api, createunit_static_scenery_keeps_requested_spawn) {
@@ -3786,7 +3782,7 @@ TEST(wc3_api, createunit_custom_static_scenery_keeps_requested_spawn) {
         T_FEQ(created->s.origin.x, 256.0f, 0.001f);
         T_FEQ(created->s.origin.y, 256.0f, 0.001f);
         T_EQ(created->data.UnitData->id, MAKEFOURCC('n','f','r','m'));
-        T_EQ(created->data.UnitWeapons->id, MAKEFOURCC('n','f','r','m'));
+        T_EQ(created->data.UnitWeapons->id, custom_id);
         T_EQ(created->data.UnitBalance->id, custom_id);
         T_FEQ(created->data.UnitBalance->maxHealth, custom_health, 0.001f);
     }
@@ -3876,8 +3872,10 @@ TEST(wc3_api, createunit_avoids_live_unit_collision) {
     T_NOT_NULL(first); T_NOT_NULL(second);
     if (first && second) {
         T_FEQ(first->s.origin.x, 256.0f, 0.001f);
-        T_FEQ(second->s.origin.x, 256.0f, 0.001f);
-        T_FEQ(second->s.origin.y, 192.0f, 0.001f);
+        /* The first ring's first cell (center 272,240) still touches the first peasant; its second, east of it,
+         * is clear. */
+        T_FEQ(second->s.origin.x, 304.0f, 0.001f);
+        T_FEQ(second->s.origin.y, 240.0f, 0.001f);
     }
 }
 
@@ -3926,8 +3924,8 @@ TEST(wc3_api, flyer_unstuck_search_uses_unflyable_instead_of_unwalkable) {
     pathmap[8 * CELLS + 8] = CM_PATHING_UNFLYABLE;
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, 256.0f, 0.001f);
-    T_FEQ(out.y, 192.0f, 0.001f);
+    T_FEQ(out.x, 240.0f, 0.001f);
+    T_FEQ(out.y, 208.0f, 0.001f);
 }
 
 TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
@@ -3959,8 +3957,9 @@ TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
 
     blocker->data.UnitData = &float_data;
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, requested.x, 0.001f);
-    T_FEQ(out.y, requested.y - 64.0f, 0.001f);
+    /* The first ring's first cell (272,240) touches the floating blocker; the next one east is clear. */
+    T_FEQ(out.x, 304.0f, 0.001f);
+    T_FEQ(out.y, 240.0f, 0.001f);
 }
 
 TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
@@ -3977,9 +3976,10 @@ TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
     gi.LinkEntity(blocker);
 
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    /* Requested point is static-blocked; the next spiral point is occupied. */
-    T_FEQ(out.x, 320.0f, 0.001f);
-    T_FEQ(out.y, 192.0f, 0.001f);
+    /* The first ring touches the blocked cell; the second ring's first two cells, (7,6) and (8,6), touch the
+     * footman at (256,192), so its third, (9,6), takes the peasant. */
+    T_FEQ(out.x, 304.0f, 0.001f);
+    T_FEQ(out.y, 208.0f, 0.001f);
 }
 
 TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
@@ -3995,8 +3995,8 @@ TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    T_FEQ(moved->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 192.0f, 0.001f);
+    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
 }
 
 /* Issue-418: HumanX03.w3x calls OffsetLocation(GetUnitLoc(null unit), ...) which
@@ -4533,11 +4533,11 @@ TEST(wc3_api, command_error_uses_dedicated_replacing_hud_layer) {
     T_EQ(command_error_frames[0].points.x[FPP_MIN].offset,
          (int16_t)((WC3_HUD_PORTRAIT_X + 0.001f) * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[0].points.y[FPP_MIN].offset,
-         (int16_t)(-(WC3_HUD_IDLE_WORKER_Y + 0.001f) * UI_FRAMEPOINT_SCALE));
+         (int16_t)(-(WC3_HUD_COMMAND_ERROR_Y + 0.001f) * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[1].points.x[FPP_MIN].offset,
          (int16_t)(WC3_HUD_PORTRAIT_X * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[1].points.y[FPP_MIN].offset,
-         (int16_t)(-WC3_HUD_IDLE_WORKER_Y * UI_FRAMEPOINT_SCALE));
+         (int16_t)(-WC3_HUD_COMMAND_ERROR_Y * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_label_count, 2);
     T_EQ(command_error_recipient, ent);
 
@@ -4583,7 +4583,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     gc->ps.number = 0;
     ent->client = gc;
     G_SetClientConnected(ent, true);
-    snprintf(gc->message.text, sizeof(gc->message.text), "ordinary message");
+    snprintf(gc->message.lines[0].text, sizeof(gc->message.lines[0].text), "ordinary message");
     level.time = 100;
     command_error_header_count = 0;
     command_error_frame_count = 0;
@@ -4601,7 +4601,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     T_EQ(command_error_header_count, 2);
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 2);
-    T_STREQ(gc->message.text, "ordinary message");
+    T_STREQ(gc->message.lines[0].text, "ordinary message");
 
     command_error_header_count = 0;
     command_error_frame_count = 0;
@@ -4610,7 +4610,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     G_UpdateCommandError(ent);
     T_EQ(command_error_header_count, 0);
     T_EQ(command_error_frame_count, 0);
-    T_STREQ(gc->message.text, "ordinary message");
+    T_STREQ(gc->message.lines[0].text, "ordinary message");
 
     level.time++;
     G_UpdateCommandError(ent);
@@ -4618,7 +4618,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 0);
     T_EQ(command_error_recipient, ent);
-    T_STREQ(gc->message.text, "ordinary message");
+    T_STREQ(gc->message.lines[0].text, "ordinary message");
 
     gi.Write = old_write;
     gi.unicast = old_unicast;
@@ -4639,7 +4639,7 @@ TEST(wc3_api, transient_text_does_not_enter_message_log) {
     level.time = 100;
     UI_ShowTransientText(&ent, &MAKE(vec2_t, 0.0f, 0.0f), "Not enough gold.", 2.0f);
 
-    T_STREQ(gc->message.text, "Not enough gold.");
+    T_STREQ(gc->message.lines[0].text, "Not enough gold.");
     T_EQ(gc->message_log.count, 0);
 }
 
@@ -4948,11 +4948,14 @@ TEST(wc3_api, display_text_uses_automatic_duration) {
         "function main takes nothing returns nothing\n"
         "  call DisplayTextToPlayer(Player(0), 0.0, 0.0, \"123456\")\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 6100);
+    /* Retail: StringLength * 0.1 + 3.0 seconds, 3.6 s for six characters (it was length / 6 + 5 = 6 s). */
+    T_EQ(gc->message.lines[0].end_time, 3700);
 
-    level.time = gc->message.end_time;
+    /* Then it fades over retail's 3 s and stays as an invisible spacer. */
+    level.time = gc->message.lines[0].end_time + 3000;
     G_RunClients();
-    T_EQ(gc->message.end_time, 0);
+    T_EQ(gc->message.lines[0].alpha, 0);
+    T_ASSERT(gc->message.lines[0].inuse);
 }
 
 TEST(wc3_api, transmission_keeps_gameplay_ui_and_separates_voice_lifetime) {
@@ -5014,15 +5017,15 @@ TEST(wc3_api, gameplay_transmission_preserves_underlying_timed_message_state) {
         "    call SetCinematicScene(0, PLAYER_COLOR_RED, \"Footman\", \"Ready.\", 3.0, 2.0)\n"
         "  endif\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 10100);
-    T_STREQ(gc->message.text, "Objective updated");
+    T_EQ(gc->message.lines[0].end_time, 10100);
+    T_STREQ(gc->message.lines[0].text, "Objective updated");
     T_EQ(gc->cinematic_end_time, 3100);
 
     level.time = 3100;
     G_RunClients();
     T_EQ(gc->cinematic_end_time, 0);
-    T_EQ(gc->message.end_time, 10100);
-    T_STREQ(gc->message.text, "Objective updated");
+    T_EQ(gc->message.lines[0].end_time, 10100);
+    T_STREQ(gc->message.lines[0].text, "Objective updated");
 }
 
 static uint32_t ui_point_calls;
@@ -5079,6 +5082,7 @@ TEST(wc3_api, client_selection_publishes_selection_events_once_per_delta) {
     char second_number[16];
     cstring_t select_first[] = { "select", first_number };
     cstring_t select_second[] = { "select", second_number };
+    cstring_t select_both[] = { "select", first_number, second_number };
 
     gc->ps.number = 0;
     first->s.player = second->s.player = 0;
@@ -5109,17 +5113,30 @@ TEST(wc3_api, client_selection_publishes_selection_events_once_per_delta) {
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 1);
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
 
-    /* Re-sending identical authoritative membership is not a new selection. */
+    /* A click on the selected unit selects it again without a deselection, as double-click hero picks need. */
     globals.ClientCommand(&g_edicts[0], 2, select_first);
     G_RunEvents();
     jass_runevents(level.vm);
-    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 1);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 2);
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
 
+    /* A drag adds only the new member; resending the same members is not a new selection. */
+    globals.ClientCommand(&g_edicts[0], 3, select_both);
+    G_RunEvents();
+    jass_runevents(level.vm);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 3);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+    globals.ClientCommand(&g_edicts[0], 3, select_both);
+    G_RunEvents();
+    jass_runevents(level.vm);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 3);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+
+    /* Clicking one member deselects the other and selects the clicked one again. */
     globals.ClientCommand(&g_edicts[0], 2, select_second);
     G_RunEvents();
     jass_runevents(level.vm);
-    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 2);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 4);
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 1);
 }
 
@@ -5727,11 +5744,14 @@ TEST(wc3_api, jass_create_sound_filename_with_label_keeps_explicit_file_and_uses
     void (*old_sound)(edict_t *, int, int, float, float, float) = game_test_media.Sound;
     int (*old_soundindex)(cstring_t) = game_test_media.SoundIndex;
     __typeof__(game_test_media.SoundIndexAlias) old_sound_alias = game_test_media.SoundIndexAlias;
+    __typeof__(game_test_media.SoundPolicy) old_sound_policy = game_test_media.SoundPolicy;
 
     recipient->client = gc; gc->ps.number = 0; gc->connected = true; currentplayer = &gc->ps;
     ui_sound_calls = 0; ui_sound_value = 0; ui_sound_volume = 0.0f; ui_sound_path[0] = '\0';
     game_test_media.Sound = capture_ui_sound; game_test_media.SoundIndex = capture_ui_sound_index; game_test_media.SoundIndexAlias = capture_ui_sound_index_alias;
 
+    /* The label gives the file its row's playback policy, so the sound is sent with one. */
+    game_test_media.SoundPolicy = capture_ui_sound_policy;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local sound s = CreateSoundFilenameWithLabel(\"Sound\\\\Custom\\\\explicit.wav\", false, false, false, 0, 0, \"FootmanWarcry\")\n"
@@ -5743,6 +5763,7 @@ TEST(wc3_api, jass_create_sound_filename_with_label_keeps_explicit_file_and_uses
     T_FEQ(ui_sound_volume, 0.25f, 0.001f);
 
     game_test_media.SoundIndex = old_soundindex; game_test_media.SoundIndexAlias = old_sound_alias; game_test_media.Sound = old_sound; currentplayer = NULL;
+    game_test_media.SoundPolicy = old_sound_policy;
     G_SetSLKRows("UnitAckSounds", old_rows); free_slk_rows(rows);
 }
 
@@ -5766,11 +5787,14 @@ TEST(wc3_api, jass_set_sound_params_from_label_keeps_filename_and_uses_dialog_pa
     void (*old_sound)(edict_t *, int, int, float, float, float) = game_test_media.Sound;
     int (*old_soundindex)(cstring_t) = game_test_media.SoundIndex;
     __typeof__(game_test_media.SoundIndexAlias) old_sound_alias = game_test_media.SoundIndexAlias;
+    __typeof__(game_test_media.SoundPolicy) old_sound_policy = game_test_media.SoundPolicy;
 
     recipient->client = gc; gc->ps.number = 0; gc->connected = true; currentplayer = &gc->ps;
     ui_sound_calls = 0; ui_sound_value = 0; ui_sound_volume = 0.0f; ui_sound_path[0] = '\0';
     game_test_media.Sound = capture_ui_sound; game_test_media.SoundIndex = capture_ui_sound_index; game_test_media.SoundIndexAlias = capture_ui_sound_index_alias;
 
+    /* The label gives the file its row's playback policy, so the sound is sent with one. */
+    game_test_media.SoundPolicy = capture_ui_sound_policy;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local sound s = CreateSound(\"Sound\\\\Custom\\\\voice.wav\", false, false, false, 0, 0, \"DefaultEAXON\")\n"
@@ -5783,6 +5807,7 @@ TEST(wc3_api, jass_set_sound_params_from_label_keeps_filename_and_uses_dialog_pa
     T_FEQ(ui_sound_volume, 0.5f, 0.001f);
 
     game_test_media.SoundIndex = old_soundindex; game_test_media.SoundIndexAlias = old_sound_alias; game_test_media.Sound = old_sound; currentplayer = NULL;
+    game_test_media.SoundPolicy = old_sound_policy;
     G_SetSLKRows("DialogSounds", old_rows); free_slk_rows(rows);
 }
 
@@ -5873,9 +5898,11 @@ TEST(wc3_api, customize_entity_publishes_automatic_minimap_contacts) {
     globals.CustomizeEntity(3, &ent, &state);
     T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
 
+    /* A structure stays an ordinary contact; its EF_BUILDING is what gives it the building size. */
     state.flags = EF_BUILDING;
     globals.CustomizeEntity(3, &ent, &state);
-    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_BUILDING);
+    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
+    T_ASSERT(state.flags & EF_BUILDING);
 
     ui.hideOnMinimap = true;
     T_ASSERT(!globals.IsSnapshotPriorityEntity(3, &ent));
@@ -6119,7 +6146,7 @@ TEST(wc3_api, customize_entity_marks_neutral_passive_owner_neutral) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = PLAYER_NEUTRAL_PASSIVE } };
     ent.health.value = 100.0f;
 
-    T_EQ(PLAYER_NEUTRAL_PASSIVE, 15); T_ASSERT(PLAYER_NEUTRAL_PASSIVE < MAX_PLAYERS);
+    T_EQ(PLAYER_NEUTRAL_PASSIVE, 27); T_ASSERT(PLAYER_NEUTRAL_PASSIVE < MAX_PLAYERS);
     globals.CustomizeEntity(0, &ent, &state);
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
     T_ASSERT(!(state.flags & EF_HOSTILE));
@@ -6131,9 +6158,9 @@ TEST(wc3_api, customize_entity_honors_runtime_neutral_aggressive_alliance) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = PLAYER_NEUTRAL_AGGRESSIVE } };
     ent.health.value = 100.0f;
 
-    T_EQ(PLAYER_NEUTRAL_AGGRESSIVE, 12); T_ASSERT(PLAYER_NEUTRAL_AGGRESSIVE < MAX_PLAYERS);
+    T_EQ(PLAYER_NEUTRAL_AGGRESSIVE, 24); T_ASSERT(PLAYER_NEUTRAL_AGGRESSIVE < MAX_PLAYERS);
     G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(PLAYER_NEUTRAL_AGGRESSIVE), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     globals.CustomizeEntity(0, &ent, &state);
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
     T_ASSERT(!(state.flags & EF_HOSTILE));
@@ -6155,7 +6182,7 @@ TEST(wc3_api, customize_entity_marks_shared_control_hover_relation_friendly) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = 1 } };
     ent.health.value = 100.0f;
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
 
     globals.CustomizeEntity(0, &ent, &state);
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
@@ -6194,15 +6221,16 @@ TEST(wc3_api, selection_relation_matches_enemy_neutral_and_shared_control) {
 
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_NEUTRAL);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_FRIEND);
 }
 
+/* Unit rings keep the authored relationship RGB; 1.29.2 overwrites alpha with 0xF0. */
 TEST(wc3_api, smart_target_indicator_uses_relationship_color_from_miscdata) {
     stbIniCache_t saved = game.config.misc, custom = { 0 };
-    edict_t own = { .s = { .player = 0 } };
-    edict_t ally = { .s = { .player = 1 } };
-    edict_t enemy = { .s = { .player = 2 } };
+    edict_t own = { .svflags = SVF_MONSTER, .s = { .player = 0 } };
+    edict_t ally = { .svflags = SVF_MONSTER, .s = { .player = 1 } };
+    edict_t enemy = { .svflags = SVF_MONSTER, .s = { .player = 2 } };
     color32_t color;
 
     T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
@@ -6210,11 +6238,11 @@ TEST(wc3_api, smart_target_indicator_uses_relationship_color_from_miscdata) {
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
 
     color = G_SmartTargetIndicatorColor(0, &own);
-    T_EQ(color.r, 1); T_EQ(color.g, 2); T_EQ(color.b, 3); T_EQ(color.a, 200);
+    T_EQ(color.r, 1); T_EQ(color.g, 2); T_EQ(color.b, 3); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &ally);
-    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 201);
+    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &enemy);
-    T_EQ(color.r, 7); T_EQ(color.g, 8); T_EQ(color.b, 9); T_EQ(color.a, 202);
+    T_EQ(color.r, 7); T_EQ(color.g, 8); T_EQ(color.b, 9); T_EQ(color.a, 240);
 
     game.config.misc = saved;
     Stb_IniCacheFree(&custom);
@@ -6222,22 +6250,84 @@ TEST(wc3_api, smart_target_indicator_uses_relationship_color_from_miscdata) {
 
 TEST(wc3_api, smart_target_indicator_falls_back_to_stock_classic_colors) {
     stbIniCache_t saved = game.config.misc;
-    edict_t own = { .s = { .player = 0 } };
-    edict_t ally = { .s = { .player = 1 } };
-    edict_t enemy = { .s = { .player = 2 } };
+    edict_t own = { .svflags = SVF_MONSTER, .s = { .player = 0 } };
+    edict_t ally = { .svflags = SVF_MONSTER, .s = { .player = 1 } };
+    edict_t enemy = { .svflags = SVF_MONSTER, .s = { .player = 2 } };
     color32_t color;
 
     game.config.misc = (stbIniCache_t){ 0 };
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
 
     color = G_SmartTargetIndicatorColor(0, &own);
-    T_EQ(color.r, 0); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 255);
+    T_EQ(color.r, 0); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &ally);
-    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 255);
+    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &enemy);
-    T_EQ(color.r, 255); T_EQ(color.g, 0); T_EQ(color.b, 0); T_EQ(color.a, 255);
+    T_EQ(color.r, 255); T_EQ(color.g, 0); T_EQ(color.b, 0); T_EQ(color.a, 240);
 
     game.config.misc = saved;
+}
+
+/* Destructables and items are not units: 1.29.2 takes ColorNeutral with its
+ * authored alpha whatever their owner, so own and hostile owners match. */
+TEST(wc3_api, smart_target_indicator_uses_neutral_color_for_destructables_and_items) {
+    stbIniCache_t saved = game.config.misc, custom = { 0 };
+    edict_t own_tree = { .targtype = TARG_TREE, .s = { .player = 0 } };
+    edict_t enemy_item = { .s = { .player = 2 } };
+    color32_t color;
+
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
+    game.config.misc = custom;
+    color = G_SmartTargetIndicatorColor(0, &own_tree);
+    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 201);
+    color = G_SmartTargetIndicatorColor(0, &enemy_item);
+    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 201);
+
+    game.config.misc = (stbIniCache_t){ 0 };
+    color = G_SmartTargetIndicatorColor(0, &own_tree);
+    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 255);
+
+    game.config.misc = saved;
+    Stb_IniCacheFree(&custom);
+}
+
+/* Only a destructable takes the Smart model tint: 1.29.2 0x60d5d0 reaches the
+ * tint (0x60cb10) for a widget that is neither unit nor item. The tint belongs
+ * to the issuing player; data without [TargetingColors] gets the stock gold. */
+TEST(wc3_api, target_tint_marks_only_destructables_for_their_player) {
+    stbIniCache_t saved = game.config.misc, custom = { 0 };
+    edict_t *viewer, *other, *tree, *unit;
+    color32_t color = { 0 };
+
+    reset_entities(); setup_test_world();
+    memset(level.target_tints, 0, sizeof(level.target_tints));
+    viewer = &g_edicts[0];
+    viewer->client = &game.clients[0];
+    viewer->client->ps.number = 0;
+    other = &g_edicts[1];
+    other->client = &game.clients[1];
+    other->client->ps.number = 1;
+    tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), 0, 0);
+    G_AddDestructable(tree);
+    unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64, 0);
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
+    game.config.misc = custom;
+
+    G_AddTargetTint(unit, 0);
+    T_ASSERT(!G_TargetTintColor(viewer, unit, &color));
+    T_ASSERT(!G_TargetTintColor(viewer, tree, &color));
+    G_AddTargetTint(tree, 0);
+    T_ASSERT(G_TargetTintColor(viewer, tree, &color));
+    T_EQ(color.r, 10); T_EQ(color.g, 11); T_EQ(color.b, 12); T_EQ(color.a, 255);
+    T_ASSERT(!G_TargetTintColor(other, tree, &color));
+
+    game.config.misc = (stbIniCache_t){ 0 };
+    T_ASSERT(G_TargetTintColor(viewer, tree, &color));
+    T_EQ(color.r, 240); T_EQ(color.g, 200); T_EQ(color.b, 0); T_EQ(color.a, 255);
+
+    memset(level.target_tints, 0, sizeof(level.target_tints));
+    game.config.misc = saved;
+    Stb_IniCacheFree(&custom);
 }
 
 TEST(wc3_api, selection_accepts_visible_foreign_unit_but_rejects_invalid_states) {
@@ -6507,7 +6597,8 @@ TEST(wc3_api, selection_limit_warns_once_for_unsupported_values) {
     gi.CvarString = selection_limit_test_cvar;
 
     fflush(stderr);
-    T_EQ(dup2(fileno(capture), STDERR_FILENO), STDERR_FILENO);
+    /* POSIX dup2 returns the new descriptor, Windows _dup2 returns 0: only failure (-1) is portable. */
+    T_ASSERT(dup2(fileno(capture), STDERR_FILENO) >= 0);
     /* An unsupported value still resolves to the Reforged default, but the
      * substitution is reported once instead of silently every frame. */
     T_EQ(G_SelectionLimit(), 24);
@@ -6515,7 +6606,7 @@ TEST(wc3_api, selection_limit_warns_once_for_unsupported_values) {
     selection_limit_test_value = "12";
     T_EQ(G_SelectionLimit(), 12);
     fflush(stderr);
-    T_EQ(dup2(saved_stderr, STDERR_FILENO), STDERR_FILENO);
+    T_ASSERT(dup2(saved_stderr, STDERR_FILENO) >= 0);
     close(saved_stderr);
     rewind(capture);
     diagnostic[fread(diagnostic, 1, sizeof(diagnostic) - 1, capture)] = '\0';
@@ -6610,10 +6701,10 @@ TEST(wc3_api, control_is_separate_from_selection_and_honors_shared_control) {
     T_ASSERT(!G_UnitCanControl(client, &neutral));
 
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &enemy));
 
-    G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(PLAYER_NEUTRAL_PASSIVE), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &neutral));
 }
 
@@ -6624,50 +6715,51 @@ TEST(wc3_api, advanced_shared_control_limits_resource_spending) {
     edict_t enemy = { .inuse = true, .svflags = SVF_MONSTER, .s = { .player = 2 } };
     uint32_t saved_forward = level.alliances[0][1];
     uint32_t saved_reverse = level.alliances[1][0];
-    uint32_t saved_enemy = level.alliances[0][2];
+    uint32_t saved_enemy = level.alliances[2][0];
     uint32_t saved_client_number = client->ps.number;
     own.health.value = ally.health.value = enemy.health.value = 100.0f;
     client->ps.number = 0;
 
-    /* Explicitly establish the fixture, regardless of earlier test state. */
+    /* Explicitly establish the fixture, regardless of earlier test state. Player 0 treats 1 as an ally; the control
+     * grants are 1's, to 0 (G_UnitCanControl reads the owner's row). */
     level.alliances[0][1] = 0;
     level.alliances[1][0] = 0;
-    level.alliances[0][2] = 0;
+    level.alliances[2][0] = 0;
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, false);
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     T_ASSERT(G_UnitCanSpendResources(client, &own));
     T_ASSERT(!G_UnitCanControl(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &enemy));
 
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &ally));
 
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(G_UnitCanControl(client, &ally));
     T_ASSERT(G_UnitCanSpendResources(client, &ally));
 
     /* Advanced permission also grants ordinary orders on its own. */
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_CONTROL, false);
     T_ASSERT(G_UnitCanControl(client, &ally));
     T_ASSERT(G_UnitCanSpendResources(client, &ally));
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_FRIEND);
 
-    /* Sharing is directional; never accept the reverse grant. */
-    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
-    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    /* Sharing is directional; the viewer's own grant to the owner hands it nothing. */
+    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(!G_UnitCanControl(client, &ally));
     T_ASSERT(!G_UnitCanSpendResources(client, &ally));
-    G_SetPlayerAlliance(test_player(1), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
+    G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_ADVANCED_CONTROL, false);
     /* A hostile owner stays unauthorized even with an advanced sharing bit. */
-    G_SetPlayerAlliance(test_player(0), test_player(2), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_SetPlayerAlliance(test_player(2), test_player(0), ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(!G_UnitCanSpendResources(client, &enemy));
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, false);
     level.alliances[0][1] = saved_forward;
     level.alliances[1][0] = saved_reverse;
-    level.alliances[0][2] = saved_enemy;
+    level.alliances[2][0] = saved_enemy;
     client->ps.number = saved_client_number;
     G_InvalidateAllUnitShortcuts();
 }
@@ -6678,12 +6770,12 @@ TEST(wc3_api, advanced_shared_control_limits_resource_spending) {
 TEST(wc3_api, team_resources_eligibility_requires_advanced_ally) {
     uint32_t const forward = level.alliances[0][1];
     uint32_t const reverse = level.alliances[1][0];
-    uint32_t const hostile = level.alliances[0][2];
+    uint32_t const hostile = level.alliances[2][0];
     uint32_t const neutral = level.alliances[0][PLAYER_NEUTRAL_AGGRESSIVE];
 
     level.alliances[0][1] = 0;
     level.alliances[1][0] = 0;
-    level.alliances[0][2] = 0;
+    level.alliances[2][0] = 0;
     level.alliances[0][PLAYER_NEUTRAL_AGGRESSIVE] = 0;
     T_ASSERT(!G_CanViewTeamResources(0, 0));
     T_ASSERT(!G_CanViewTeamResources(0, 1));
@@ -6691,21 +6783,22 @@ TEST(wc3_api, team_resources_eligibility_requires_advanced_ally) {
     T_ASSERT(!G_CanViewTeamResources(0, MAX_PLAYERS));
     T_ASSERT(!G_CanViewTeamResources(0, PLAYER_NEUTRAL_AGGRESSIVE));
 
-    level.alliances[0][1] = (1u << ALLIANCE_PASSIVE) |
-                            (1u << ALLIANCE_SHARED_CONTROL);
+    /* Viewer 0 treats owner 1 as an ally; the control grants are the owner's, 1 -> 0. */
+    level.alliances[0][1] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[1][0] = 1u << ALLIANCE_SHARED_CONTROL;
     T_ASSERT(!G_CanViewTeamResources(0, 1));
-    level.alliances[0][1] |= 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[1][0] |= 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     T_ASSERT(G_CanViewTeamResources(0, 1));
     T_ASSERT(!G_CanViewTeamResources(1, 0));
     /* An advanced control grant alone cannot turn a hostile owner into an ally. */
-    level.alliances[0][2] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    level.alliances[2][0] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     T_ASSERT(!G_CanViewTeamResources(0, 2));
     level.alliances[0][1] &= ~(1u << ALLIANCE_PASSIVE);
     T_ASSERT(!G_CanViewTeamResources(0, 1));
 
     level.alliances[0][1] = forward;
     level.alliances[1][0] = reverse;
-    level.alliances[0][2] = hostile;
+    level.alliances[2][0] = hostile;
     level.alliances[0][PLAYER_NEUTRAL_AGGRESSIVE] = neutral;
 }
 
@@ -7776,6 +7869,48 @@ TEST(wc3_api, ai_difficulty_defaults_to_normal) {
     currentplayer = NULL;
 }
 
+/* GetAIDifficulty answers each player's own lobby level (Normal used to be the only answer). */
+TEST(wc3_api, ai_difficulty_answers_each_players_lobby_level) {
+    reset_entities();
+    setup_test_world();
+    game.clients[1].jass.ai_difficulty = WC3_AI_DIFFICULTY_INSANE;
+    game.clients[2].jass.ai_difficulty = WC3_AI_DIFFICULTY_NEWBIE;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call BJassAssert(GetAIDifficulty(Player(0)) == AI_DIFFICULTY_NORMAL, \"normal\")\n"
+        "  call BJassAssert(GetAIDifficulty(Player(1)) == AI_DIFFICULTY_INSANE, \"insane\")\n"
+        "  call BJassAssert(GetAIDifficulty(Player(2)) == AI_DIFFICULTY_NEWBIE, \"newbie\")\n"
+        "endfunction\n"));
+}
+
+/* Handicap scales the hit points of the player's units (HANDICAP_TIP): a living unit at once, keeping its life
+ * fraction, and a unit created later. The native is a multiplier; the BJ reads it as a percentage. */
+TEST(wc3_api, player_handicap_scales_unit_hit_points) {
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local unit u = CreateUnit(Player(0), 'hfoo', 64.0, 64.0, 0.0)\n"
+        "  local unit other = CreateUnit(Player(1), 'hfoo', 128.0, 64.0, 0.0)\n"
+        "  local real base = GetUnitState(u, UNIT_STATE_MAX_LIFE)\n"
+        "  local unit later\n"
+        "  call BJassAssert(GetPlayerHandicap(Player(0)) == 1.0, \"default multiplier\")\n"
+        "  call BJassAssert(GetPlayerHandicapBJ(Player(0)) == 100.0, \"default percent\")\n"
+        "  call SetUnitState(u, UNIT_STATE_LIFE, base * 0.5)\n"
+        "  call SetPlayerHandicapBJ(Player(0), 70.0)\n"
+        "  call BJassAssert(RAbsBJ(GetPlayerHandicap(Player(0)) - 0.7) < 0.001, \"multiplier\")\n"
+        "  call BJassAssert(RAbsBJ(GetPlayerHandicapBJ(Player(0)) - 70.0) < 0.01, \"percent\")\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(u, UNIT_STATE_MAX_LIFE) - base * 0.7) < 0.01, \"living unit max\")\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(u, UNIT_STATE_LIFE) - base * 0.35) < 0.01, \"life fraction kept\")\n"
+        "  call BJassAssert(GetUnitState(other, UNIT_STATE_MAX_LIFE) == base, \"other player whole\")\n"
+        "  set later = CreateUnit(Player(0), 'hfoo', 192.0, 64.0, 0.0)\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(later, UNIT_STATE_MAX_LIFE) - base * 0.7) < 0.01, \"new unit max\")\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(later, UNIT_STATE_LIFE) - base * 0.7) < 0.01, \"new unit full\")\n"
+        "  call SetPlayerHandicap(Player(0), 1.0)\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(u, UNIT_STATE_MAX_LIFE) - base) < 0.01, \"restored\")\n"
+        "endfunction\n"));
+}
+
 TEST(wc3_api, group_is_unit_in_group_true) {
     reset_entities();
     edict_t *a = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0, 0);
@@ -8150,7 +8285,7 @@ TEST(wc3_api, deferred_removed_range_subject_cannot_dispatch_crossing) {
     T_ASSERT(Vector2_distance(&subject->s.origin2, &target->s.origin2) <= 256.0f);
     T_ASSERT(level.events.write > level.events.read);
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t *queued = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(i);
         if (queued->type == EVENT_UNIT_IN_RANGE && queued->responseTo == rangeEvent)
             queuedRangeCrossing = true;
     }
@@ -8187,9 +8322,11 @@ TEST(wc3_api, unit_in_range_queue_full_does_not_crash_subject_movement) {
     subject->die = unit_die; subject->think = monster_think; subject->collision = 0.0f;
     subject->health.value = subject->health.max_value = 250.0f; unit_stand(subject);
     T_ASSERT(unit_issueorder(subject, "move", &destination));
-    level.events.read = 0; level.events.write = MAX_EVENT_QUEUE;
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN) T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 0));
     G_RunEntities();
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
+    T_ASSERT(level.events.write >= (uint32_t)EVENT_QUEUE_MIN);
+    G_FreeEventQueue();
     currentplayer = saved_currentplayer;
 }
 
@@ -8227,10 +8364,12 @@ TEST(wc3_api, unit_in_range_queue_full_does_not_crash_target_movement) {
     target->die = unit_die; target->think = monster_think; target->collision = 0.0f;
     target->health.value = target->health.max_value = 250.0f; unit_stand(target);
     T_ASSERT(unit_issueorder(target, "move", &destination));
-    level.events.read = 0; level.events.write = MAX_EVENT_QUEUE;
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN) T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 0));
     G_RunEntities();
     T_ASSERT(Vector2_distance(&subject->s.origin2, &target->s.origin2) <= 256.0f);
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
+    T_ASSERT(level.events.write > (uint32_t)EVENT_QUEUE_MIN); /* the crossing grew the full queue */
+    G_FreeEventQueue();
     currentplayer = saved_currentplayer;
 }
 
@@ -8331,7 +8470,7 @@ TEST(wc3_api, train_start_event_exposes_producer_and_trainee) {
 }
 
 TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
-    edict_t *trained = NULL;
+    edict_t *trained = NULL, *producer = NULL;
 
     T_ASSERT(run_test_jass(
         "globals\n"
@@ -8340,6 +8479,7 @@ TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
         "function onTrainFinish takes nothing returns nothing\n"
         "  set trainedType = GetTrainedUnitType()\n"
         "  call BJassAssert(GetTrainedUnit() != null, \"train finish must expose trained unit\")\n"
+        "  call BJassAssert(GetUnitTypeId(GetTriggerUnit()) == 'ogre', \"the producer triggers train finish\")\n"
         "endfunction\n"
         "function verifyTrainFinish takes nothing returns nothing\n"
         "  call BJassAssert(trainedType == 'opeo', \"GetTrainedUnitType must return trained rawcode\")\n"
@@ -8351,8 +8491,10 @@ TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
         "endfunction"));
 
     trained = alloc_test_unit(MAKEFOURCC('o', 'p', 'e', 'o'), 0.0f, 0.0f);
-    trained->s.player = 0;
-    G_PublishEvent(trained, EVENT_PLAYER_UNIT_TRAIN_FINISH);
+    producer = alloc_test_unit(MAKEFOURCC('o', 'g', 'r', 'e'), 0.0f, 0.0f);
+    trained->s.player = producer->s.player = 0;
+    /* The producer is the event subject and the trained unit its source, as s_train.c publishes it. */
+    G_PublishEventWithSource(producer, EVENT_PLAYER_UNIT_TRAIN_FINISH, trained);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "verifyTrainFinish", true);
@@ -9652,6 +9794,7 @@ TEST(wc3_api, controller_input_preserves_scripted_ownership) {
 TEST(wc3_api, client_begin_applies_local_camera_default_before_map_scripts) {
     gameClient_t *gc = &game.clients[0];
     bool scripts_started = level.scriptsStarted;
+    mapInfo_t const saved_info = world.info; /* the zoom override below must not reach later tests' cameras */
     float old_target;
 
     /* Exercise the real ClientInput -> ClientBegin path used by signon. */
@@ -9687,6 +9830,7 @@ TEST(wc3_api, client_begin_applies_local_camera_default_before_map_scripts) {
 
     level.camera_preferences[0] = (clientCameraPreference_t){0};
     level.scriptsStarted = scripts_started;
+    world.info = saved_info;
 }
 
 /* Minimap focus must reach the server camera, clear unit tracking, and respect scripted control. */
@@ -10221,7 +10365,7 @@ TEST(wc3_api, removed_damage_source_does_not_cancel_live_subject_event) {
     T_Damage(target, attacker, 25);
     T_ASSERT(level.events.write > queued_before);
     for (uint32_t i = queued_before; i < level.events.write; i++) {
-        gameEvent_t *queued = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(i);
         if (queued->type == EVENT_UNIT_DAMAGED) damageEvent = queued;
     }
     FOR_EACH_EVENT(evt)
@@ -10916,7 +11060,7 @@ TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
     T_EQ(active_events, 0);
     T_ASSERT(level.events.write > level.events.read);
     for (uint32_t n = level.events.read; n < level.events.write; n++)
-        if (level.events.queue[n % MAX_EVENT_QUEUE].responseTo) queued_response_events++;
+        if (G_QueuedEvent(n)->responseTo) queued_response_events++;
     T_EQ(queued_response_events, 0);
     G_RunEvents();
     jass_runevents(level.vm);

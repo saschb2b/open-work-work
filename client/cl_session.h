@@ -5,9 +5,14 @@
 
 /* Getting a player into a game before the menus: the launcher, LAN map transfer and LAN rejoin. */
 
-/* The launcher (cl_launcher.c, cl_setup.c) brings the renderer up before any data is mounted. The renderer is the
- * one the game keeps; CL_Init calls CL_InitRenderer, which does nothing the second time. */
-void CL_InitRenderer(void);
+/* The renderer and its window, with the display flags given (videoFlag_t); it does nothing the second time. CL_Init
+ * brings it up with the game's display, the launcher and the editor with VID_WINDOWED, whatever the game's is. */
+void CL_InitRenderer(uint32_t flags);
+void CL_InitRendererSized(uint32_t width, uint32_t height, uint32_t flags);
+/* Usable display bounds for display 0 (initialising SDL video if needed), so the launcher opens at its final size. */
+bool CL_QueryDisplayBounds(size2_t *out);
+/* Desktop UI scale factor (1..4): reads Xft.dpi / 96 on X11/XWayland, 1 where the OS scales windows itself. */
+float CL_DisplayScale(void);
 
 /* LAN map transfer, joiner side (cl_mapxfer.c; docs/architecture/network.md). */
 void CL_MapTransferLobby(cstring_t map_path);

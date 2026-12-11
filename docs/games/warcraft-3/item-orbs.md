@@ -2,9 +2,9 @@
 
 The six `AIDB`-parent attack orbs (`AIfb` fire, `AIlb` lightning, `AIob`
 frost, `AIpb` poison, `AIcb` corruption, `AIzb` freeze) share one data
-shape: `DataA` bonus damage, single level, self `code=`. `AIcb` also
-authors `DataB` and all TFT rows carry `DataE=2`; neither has a consumer
-yet. Do not register them on the guessed spell procs from the old TODOs
+shape: `DataA` bonus damage, single level, self `code=`. `AIcb` reduces
+target armor by `DataB` (`-5`) in `G_UnitArmorValue`, and any carried orb
+with `DataE=2` enables a ranged air attack for melee-only carriers. Do not register them on the guessed spell procs from the old TODOs
 (`CAbilityOnFireHuman`, `CAbilityFrostNova`, `CAbilityImmolation`) —
 those are wrong-class mappings of the same kind the creep-alias cleanup
 unregistered.
@@ -13,11 +13,11 @@ unregistered.
 
 | Orb | BuffID (TFT; ROC omits) | Behavior |
 | --- | --- | --- |
-| `AIfb` | none | damage + full-damage splash to nearby enemies |
+| `AIfb` | none | damage + `DataA` fire splash damage to nearby enemies |
 | `AIlb` | none | damage only |
-| `AIob` | `Bfro` | damage + frost state, `Dur`/`HeroDur` |
+| `AIob` | `Bfro` | damage + frost slow (`Bfro`), `Dur`/`HeroDur` |
 | `AIpb` | none | damage only |
-| `AIcb` | `BIcb` | damage + corruption state, `Dur`/`HeroDur` |
+| `AIcb` | `BIcb` | damage + `-DataB` armor reduction (`BIcb`), `Dur`/`HeroDur` |
 | `AIzb` | `Bfre` | damage + freeze state (`Dur` 0 = indefinite) |
 
 All six rows use `CAbilityAttackBonus` with flags `0`, exactly like
@@ -25,8 +25,7 @@ All six rows use `CAbilityAttackBonus` with flags `0`, exactly like
 it. `S_OrbOnHit` in `s_item_stats.c` applies the BuffID state from
 `S_ResolveAttackHit` next to `S_SlowPoisonOnHit`, checking native orb
 ownership and held orb items (the same orb from both applies once).
-Orb of Fire (`AIfb`) uses its authored `Area` radius to splash the primary
-attack's damage to nearby enemies. The splash is applied on both melee and
+Orb of Fire (`AIfb`) uses its authored `Area` radius to splash its `DataA` bonus fire damage (5 in stock data) to nearby enemies. The splash is applied on both melee and
 missile hits, excludes allies and out-of-radius units, and follows the normal
 attack damage path. Its archive row has `DataA=5`, `Area=140`, and `DataE=2`.
 The `orb_of_fire_splashes_full_attack_damage_to_nearby_enemies` regression uses

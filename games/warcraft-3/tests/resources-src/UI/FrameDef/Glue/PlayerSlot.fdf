@@ -186,6 +186,24 @@ Frame "FRAME" "PlayerSlot" {
         }
 
     }
+
+    Frame "GLUEPOPUPMENU" "HandicapMenu" INHERITS WITHCHILDREN "PlayerSlotPopupMenu" {
+        Width 0.055,
+        UseActiveContext,
+        SetPoint LEFT, "ColorButton", RIGHT, 0.0, 0.0,
+
+        PopupMenuFrame "HandicapPopupMenuMenu",
+        Frame "MENU" "HandicapPopupMenuMenu" INHERITS WITHCHILDREN "StandardPopupMenuMenuTemplate" {
+            UseActiveContext,
+
+            MenuItem "PERCENT_100",    -2,
+            MenuItem "PERCENT_90",     -2,
+            MenuItem "PERCENT_80",     -2,
+            MenuItem "PERCENT_70",     -2,
+            MenuItem "PERCENT_60",     -2,
+            MenuItem "PERCENT_50",     -2,
+        }
+    }
 }
 
 // -- TEAMCOLORMENU ----------------------------------------------------

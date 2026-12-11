@@ -64,15 +64,25 @@ uint32_t DisplayTextI(jass_t *j) { return BotDisplayText(j, 1); }
 uint32_t DisplayTextII(jass_t *j) { return BotDisplayText(j, 2); }
 uint32_t DisplayTextIII(jass_t *j) { return BotDisplayText(j, 3); }
 
+/* common.ai declares these for Blizzard's own AI debugging and no shipped script calls them; a retail build prints
+ * nothing for them. They are registered so a custom AI script that kept its debug calls is not stopped by a
+ * runtime error, and DoAiScriptDebug answers that the script is not being debugged. */
+uint32_t DebugS(jass_t *j) { (void)j; return 0; }
+uint32_t DebugFI(jass_t *j) { (void)j; return 0; }
+uint32_t DebugUnitID(jass_t *j) { (void)j; return 0; }
+uint32_t DoAiScriptDebug(jass_t *j) { return jass_pushboolean(j, false); }
+
 /* common.ai counts queued and constructing units toward desired totals; Done excludes both incomplete states. */
 static int32_t BotUnitCount(player_t *player, uint32_t unitid, bool done) {
     int32_t count = 0;
     uint32_t const owner = player ? PLAYER_NUM(player) : MAX_PLAYERS;
     if (!player || !unitid) return 0;
     FILTER_EDICTS(ent, ent->inuse) {
-        if ((ent->svflags & SVF_MONSTER) && ent->class_id == unitid && ent->s.player == owner &&
-            !(ent->svflags & SVF_DEADMONSTER) &&
-            (!done || (!G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)))) count++;
+        if ((ent->svflags & SVF_MONSTER) && ent->s.player == owner && !(ent->svflags & SVF_DEADMONSTER) &&
+            G_BotUnitCountsAs(ent, unitid, done)) count++;
+        /* Fix: a Hero in an Altar's revive queue is a dead edict and was not counted, so common.ai's StartUnit
+         * (have_qty = TownCount) asked for it again on every pass. It is a unit in production, as a trainee is. */
+        if (!done && ent->s.player == owner && ent->class_id == unitid && G_HeroIsReviving(ent)) count++;
         if (!done && G_BotUnitAlive(ent) && ent->s.player == owner &&
             (ent->orders ? ent->orders->build_project : 0) == unitid) count++;
     }
@@ -128,13 +138,13 @@ static void BotTraceAssaultSupply(jass_t *j, player_t *player, uint32_t unitid,
     FILTER_EDICTS(builder, G_BotUnitAlive(builder) && builder->s.player == playernum &&
                           (builder->orders ? builder->orders->build_project : 0) == unitid) producing++;
     if (state->seen && state->unitid == unitid && state->owned == owned &&
-        state->complete == complete && G_UnitHasFlag(state, UNIT_FLAG_TRAINING) == training &&
+        state->complete == complete && state->training == training &&
         state->constructing == constructing && state->producing == producing &&
         state->assigned == assigned) return;
     state->unitid = unitid;
     state->owned = owned;
     state->complete = complete;
-    G_SetUnitFlag(state, UNIT_FLAG_TRAINING, training);
+    state->training = training;
     state->constructing = constructing;
     state->producing = producing;
     state->assigned = assigned;
@@ -152,16 +162,19 @@ uint32_t GetAiPlayer(jass_t *j) {
     return jass_pushinteger(j, player ? (int32_t)PLAYER_NUM(player) : -1);
 }
 
+/* The AI's own player's lobby level. common.ai counts MELEE_NEWBIE/NORMAL/INSANE = 1/2/3, one above the aidifficulty
+ * handle values 0/1/2 that GetAIDifficulty answers. */
 uint32_t MeleeDifficulty(jass_t *j) {
-    /* common.ai uses MELEE_NEWBIE/NORMAL/INSANE = 1/2/3, distinct from aidifficulty handles = 0/1/2. */
-    return jass_pushinteger(j, 2); /* Lobby slots currently expose WC3's normal AI difficulty only. */
+    player_t *player = jass_getcontext(j)->playerState;
+    return jass_pushinteger(j, player ? (int32_t)PLAYER_CLIENT(player)->jass.ai_difficulty + 1
+                                      : WC3_AI_DIFFICULTY_NORMAL + 1);
 }
 
+/* The lobby slot's AI level; independent of the map's game difficulty. */
 uint32_t GetAIDifficulty(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     uint32_t *difficulty = jass_newhandle(j, sizeof(*difficulty), "aidifficulty");
-    /* The lobby does not expose per-player AI difficulty; do not conflate it with map difficulty. */
-    *difficulty = player ? 1 : 0;
+    *difficulty = player ? PLAYER_CLIENT(player)->jass.ai_difficulty : WC3_AI_DIFFICULTY_NEWBIE;
     return 1;
 }
 
@@ -245,11 +258,16 @@ uint32_t SetProduce(jass_t *j) {
     player_t *player = jass_getcontext(j)->playerState;
     int32_t qty = jass_checkinteger(j, 1), town = jass_checkinteger(j, 3);
     uint32_t class_id = (uint32_t)jass_checkinteger(j, 2);
-    bool accepted = G_BotProduce(player, qty, class_id, town);
-    if (accepted)
+    bool started = G_BotProduce(player, qty, class_id, town);
+    if (started)
         G_BOT_TRACE(player ? PLAYER_NUM(player) : MAX_PLAYERS, j, "production_requested",
                    "qty=%d unit=%.4s town=%d accepted=1", qty, (cstring_t)&class_id, town);
-    return jass_pushboolean(j, accepted);
+    /* Fix: the answer was "something started now", so a Hero waiting for its Altar, a full queue or a pending
+     * footprint ended the pass of common.ai's OneBuildLoop ("if not StartUnit(...) then return") and every later
+     * entry was skipped. StartUnit's own comment on this call: "it may not be able to right now but that doesn't
+     * stop us from trying other units after this". Its false is "pause build orders"; only a request that names
+     * no unit gets it here. What exists stays the business of GetUnitCount, which no accepted request changes. */
+    return jass_pushboolean(j, started || (player && qty > 0 && G_UnitBalance(class_id)->id));
 }
 
 uint32_t SetUpgrade(jass_t *j) {
@@ -323,6 +341,45 @@ uint32_t GetCreepCamp(jass_t *j) {
     edict_t *target = G_BotGetCreepCamp(jass_getcontext(j)->playerState,
         jass_checkinteger(j, 1), jass_checkinteger(j, 2), jass_checkboolean(j, 3));
     return target ? jass_pushlighthandle(j, target, "unit") : jass_pushnullhandle(j, "unit");
+}
+
+uint32_t CreepsOnMap(jass_t *j) { return jass_pushboolean(j, G_BotCreepsOnMap()); }
+
+/* GetBuilding and Unsummon serve common.ai's UnsummonAll (n07_rainbow.ai): it asks for a building, has it
+ * unsummoned, sleeps two seconds and repeats until GetBuilding answers null.
+ * BZ_COMPAT_GUESS: retail does not say which building is answered. One that is already coming down is finished as
+ * far as that loop goes; one still under construction cannot be unsummoned yet and is answered last, so the loop
+ * waits for it instead of ending while it stands. */
+uint32_t GetBuilding(jass_t *j) {
+    player_t *player = jass_checkhandle(j, 1, "player");
+    edict_t *wait = NULL;
+    FILTER_EDICTS(ent, player && G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && G_UnitIsStructure(ent) && !G_BuildingIsUnsummoning(ent)) {
+        if (!G_GetConstruction(ent)) return jass_pushlighthandle(j, ent, "unit");
+        if (!wait) wait = ent;
+    }
+    return wait ? jass_pushlighthandle(j, wait, "unit") : jass_pushnullhandle(j, "unit");
+}
+
+/* Unsummon orders one of the AI player's units that has Unsummon Building (Auns, the Acolyte's) to take the
+ * building down through the ordinary spell path, which walks the caster up, drains the building and pays the
+ * refund. A caster already walking to this building keeps its order and one walking to another is left to arrive.
+ * BZ_COMPAT_GUESS: retail does not say which caster goes; the nearest free one does. */
+uint32_t Unsummon(jass_t *j) {
+    uint32_t const code = MAKEFOURCC('A', 'u', 'n', 's');
+    player_t *player = jass_getcontext(j)->playerState;
+    edict_t *bldg = jass_checkhandle(j, 1, "unit"), *best = NULL;
+    float near = 0;
+    if (!player || !G_BotUnitAlive(bldg) || G_GetConstruction(bldg) || G_BuildingIsUnsummoning(bldg)) return 0;
+    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && G_UnitAbilityLevel(ent, code)) {
+        unsummon_t const *job = G_GetUnsummon(ent);
+        float const dist = Vector2_distance(&ent->s.origin2, &bldg->s.origin2);
+        if (job && job->approaching && job->target == bldg) return 0;
+        if (job && job->approaching) continue;
+        if (best && dist >= near) continue;
+        best = ent; near = dist;
+    }
+    if (best) S_CastUnitTargetSpell(best, code, bldg);
+    return 0;
 }
 
 uint32_t PurchaseZeppelin(jass_t *j) {
@@ -442,6 +499,16 @@ uint32_t AttackMoveKill(jass_t *j) {
                    "kind=unit unit=%ld id=%.4s target_player=%u point=(%.1f,%.1f)",
                    (long)(target - g_edicts), (cstring_t)&target->class_id,
                    (unsigned)target->s.player, target->s.origin2.x, target->s.origin2.y);
+    return 0;
+}
+
+/* AttackMoveXY is AttackMoveKill for a point: u08x02.ai sends Illidan's group to a town slot with it, then waits
+ * on CaptainAtGoal. common.ai declares whole world units. Like the other assault orders it leaves a retreating
+ * captain alone. */
+uint32_t AttackMoveXY(jass_t *j) {
+    player_t *player = jass_getcontext(j)->playerState;
+    int32_t x = jass_checkinteger(j, 1), y = jass_checkinteger(j, 2);
+    if (!G_BotCaptainRetreating(player)) G_BotCaptainAttack(player, (float)x, (float)y);
     return 0;
 }
 
@@ -620,6 +687,14 @@ uint32_t SuicidePlayer(jass_t *j) {
                bot ? bot->captains[BOT_CAPTAIN_ATTACK].desired : 0,
                bot && bot->captains[BOT_CAPTAIN_ATTACK].desired > G_BotCaptainGroupSize(player) ?
                    bot->captains[BOT_CAPTAIN_ATTACK].desired - G_BotCaptainGroupSize(player) : 0);
+    return jass_pushboolean(j, accepted);
+}
+/* SuicidePlayerUnits: SuicidePlayer for common.ai's SuicideOnUnits (h06x06.ai), sent at units and not buildings. */
+uint32_t SuicidePlayerUnits(jass_t *j) {
+    player_t *player = jass_getcontext(j)->playerState, *target = jass_checkhandle(j, 1, "player");
+    bool check_full = jass_checkboolean(j, 2);
+    bool accepted = G_BotSuicidePlayerUnits(player, target ? PLAYER_NUM(target) : 0, check_full);
+    G_BOT_TRACE(player ? PLAYER_NUM(player) : MAX_PLAYERS, j, "wave_send", "api=SuicidePlayerUnits target_player=%u check_full=%d accepted=%d group_size=%u", target ? PLAYER_NUM(target) : 0, (int)check_full, (int)accepted, G_BotCaptainGroupSize(player));
     return jass_pushboolean(j, accepted);
 }
 uint32_t MergeUnits(jass_t *j) {

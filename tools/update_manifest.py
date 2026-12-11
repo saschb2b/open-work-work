@@ -26,13 +26,20 @@ import release_notes  # noqa: E402  (beside this file; finds the tag's notes pag
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "saschb2b/open-work-work"
 # The game's key for each platform (common/update.h, UPD_PLATFORM and UPD_PLATFORM_APPIMAGE) and the release file it
-# downloads (.github/workflows/release.yml names them the same). A copy installed by Open-Work-Work-Setup.exe updates
-# from the zip like an unzipped one; the installer itself is no update.
+# downloads, {version} being the release's X.Y.Z (dist-scripts/*/package.sh and .github/workflows/release.yml name
+# them the same). Since 0.4.2 every file names its version, as launchers such as RecompLauncher expect; older copies
+# read the name from update.json, so they find the new names. A copy installed by Open-Work-Work-X.Y.Z-Setup.exe
+# updates from the zip like an unzipped one; the installer itself is no update.
 FILES = {
-    "linux-x86_64": "open-work-work-linux-x86_64.tar.gz",
-    "linux-x86_64-appimage": "Open-Work-Work-x86_64.AppImage",
-    "windows-x64": "open-work-work-windows-x64.zip",
+    "linux-x86_64": "open-work-work-{version}-linux-x86_64.tar.gz",
+    "linux-x86_64-appimage": "Open-Work-Work-{version}-x86_64.AppImage",
+    "windows-x64": "open-work-work-{version}-windows-x64.zip",
 }
+
+
+def file_names(version):
+    """Each platform's release file for version X.Y.Z."""
+    return {key: name.format(version=version) for key, name in FILES.items()}
 
 
 def digest(path):
@@ -82,7 +89,7 @@ def manifest(tag, folder, root=ROOT):
     if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         raise SystemExit(f"{tag} is not a release tag vX.Y.Z")
     files = {}
-    for key, name in FILES.items():
+    for key, name in file_names(tag[1:]).items():
         path = Path(folder) / name
         if not path.is_file():
             raise SystemExit(f"{path} is missing: every platform's file is part of a release")

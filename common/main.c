@@ -5,6 +5,7 @@
 #include "common/wc3data.h"
 #include "../client/cl_editor.h"
 #include "../client/cl_update.h"
+#include "test.h" /* Test_SetStop: a +test run ends with its parent too */
 
 #include <SDL2/SDL.h>
 #ifdef __ANDROID__
@@ -275,8 +276,8 @@ static void Sys_ResolveShareDirectory(void) {
     FS_SetShareDirectory("share");
 }
 
-/* Resolve writable per-user game data: XDG_DATA_HOME (or ~/.local/share)
- * on Unix, APPDATA on Windows. Only adopted if creatable and writable. */
+/* Resolve writable per-user game data: RECOMPLAUNCHER_DATA when RecompLauncher started the game, else XDG_DATA_HOME
+ * (or ~/.local/share) on Unix, APPDATA on Windows. Only adopted if creatable and writable. */
 static void Sys_ResolveHomeDirectory(void) {
 #ifdef __ANDROID__
     PATHSTR android_home;
@@ -298,6 +299,14 @@ static void Sys_ResolveHomeDirectory(void) {
         return;
     }
 #endif
+    /* RecompLauncher (docs/recomplauncher.md) passes the game's own data folder, which it moves, backs up and keeps
+     * through updates: config.cfg, saves, profiles and downloaded maps all go there instead of the per-user home. */
+    cstring_t launcher = getenv("RECOMPLAUNCHER_DATA");
+    if (launcher && *launcher) {
+        FS_SetHomeDirectory(launcher);
+        if (!FS_HomePath()[0]) fprintf(stderr, "RECOMPLAUNCHER_DATA %s cannot be written: settings stay beside the game\n", launcher);
+        return;
+    }
 #ifdef _WIN32
     cstring_t home = getenv("APPDATA");
     if (!home || !*home) {
@@ -593,26 +602,6 @@ static void Com_ProfileFrame(bool enabled, bool async_server, double worker_ms, 
     sample.wait = sample.online = sample.prepare = sample.server = sample.client = sample.server_max = 0; sample.worker = 0.0;
 }
 
-/* Scripted control for agents and LAN tests (tools/lan_pair.py): when com_cmdfile names a file, its lines run as
- * console commands once and the file is deleted. Writers create it under another name and rename it into place, so
- * a half-written file is never read. Works the same for native builds and Windows builds under Wine. */
-void Com_RunCommandFile(void) {
-    cstring_t path = Cvar_String("com_cmdfile", "");
-    char text[4096];
-    size_t length;
-    FILE *file;
-
-    if (!path || !*path || !(file = fopen(path, "rb"))) return;
-    length = fread(text, 1, sizeof(text) - 1, file);
-    fclose(file);
-    remove(path);
-    text[length] = '\0';
-    fprintf(stderr, "com_cmdfile: running %u bytes from %s\n", (unsigned)length, path);
-    Cbuf_AddText(text);
-    Cbuf_AddText("\n");
-    Cbuf_Execute();
-}
-
 /* What only the main thread's settings decide. Dedicated servers, Internet (EOS) sessions and fast-forward runs keep
  * the server on the main thread: fast-forward promises one tick per loop. */
 static bool Com_ServerWorkerWanted(main_frame_state_t const *state) {
@@ -697,10 +686,16 @@ static void Main_Frame(void *argument) {
     if (Cvar_Integer("com_frame_limit", 0) > 0 &&
         state->frame_count >= (uint32_t)Cvar_Integer("com_frame_limit", 0))
         Com_Quit();
+    if (Com_ParentGone(current_time)) Com_Quit(); /* a hidden or test run whose starter is gone (sys_parent.c) */
 }
+
+/* Between two tests of a `+test` run, which never reaches the main loop. */
+static int Com_TestParentGone(void) { return Com_ParentGone(SDL_GetTicks()); }
 
 int main(int argc, string_t argv[]) {
     bool data = 0, editor = false; /* the launcher chose the editor (docs/editor.md) */
+    Sys_ParentRemember(); /* first, so the parent has had the least time to end (common/sys_parent.c) */
+    Sys_LogBuffer(); /* before the first line: MinGW wrote unbuffered stderr a character at a time (common/sys_log.c) */
 #ifdef __ANDROID__
     /* Native stdio is otherwise invisible after SDLActivity starts its thread; retain startup failures in app storage. */
     PATHSTR android_log;
@@ -718,6 +713,13 @@ int main(int argc, string_t argv[]) {
 
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "-version")) return printf("%s\n", BZ_VERSION), 0;
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    /* Set before any SDL_InitSubSystem(SDL_INIT_VIDEO) (e.g. CL_QueryDisplayBounds) so X11/Wayland docks match
+     * open-work-work.desktop (or the Flatpak ID when sandboxed) and show the app icon. */
+    cstring_t const flatpak_id = SDL_getenv("FLATPAK_ID");
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
+#endif
+    SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
     fprintf(stderr,
             "\nOpen Work Work %s\n"
             "Platform: %s\n"
@@ -735,6 +737,8 @@ int main(int argc, string_t argv[]) {
     Sys_ResolveHomeDirectory();
     CL_UpdateStartup(argv); /* a release downloaded last time goes in before anything is loaded (docs/updates.md) */
     Com_Init(argc, (cstring_t *)argv);
+    Com_ParentWatchInit();
+    Test_SetStop(Com_TestParentGone);
 
 #ifdef __EMSCRIPTEN__
     /* The browser launcher passes its validated OPFS generation as argv
@@ -793,7 +797,9 @@ int main(int argc, string_t argv[]) {
 #endif
 #if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
     /* The launcher (docs/first-run-setup.md): the install, the edition, Play, updates and news, at every start that
-     * does not go straight into the game. It sets data and fs_expansion; a dedicated server never shows it. */
+     * does not go straight into the game. Its Play and Editor start this program again past it (-play, -editor) in
+     * processes of their own, so a start that shows it ends when its window closes. A start past it sets data and
+     * fs_expansion here; a dedicated server never shows it. */
     switch (CL_Launcher(argc, (cstring_t *)argv)) {
     case LAUNCH_PLAY:
         break;
@@ -827,9 +833,6 @@ int main(int argc, string_t argv[]) {
     }
     /* After the data folders: <home>/Maps holds the user's own maps and those received from LAN hosts. */
     FS_AddUserMapsDirectory();
-#if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
-    CL_LauncherMounted();
-#endif
 
     if (!data) {
         printf(USAGE);

@@ -135,8 +135,29 @@ Egress applies to ordinary Move/Attack/Patrol/Follow steering and to the interac
 
 ### Crowd contact and no-marching
 
-Two behaviours keep packed movers from locking up or standing still while playing the walk cycle:
+Four behaviours keep packed movers from locking up, swaying, or standing still while playing the walk cycle:
 
+- **A blocked walker keeps its side.** `unit_desired_heading()` tries the straight step, then `CM_SlideRoute()`'s
+  15° fan. The fan alone is stateless: it tries +15, -15, +30, ... and takes the first free step. Against a line of
+  standing allies (Footmen Frenzy spawns attack-moving past their own army) the left fan was blocked up to +90 while
+  -90, back and to the right, was free, and from that spot the left was free again, so the walker stepped left,
+  right, left and its facing swung by 150° every tick. Because it kept moving, `move_is_blocked()` never counted a
+  stall, so the stationary-body detour above never started either. Now, when the facing is turned more than half a
+  slide step (`MOVE_SIDE_DEADZONE`) off the goal line, that side (`routeSlide_t.side`) is searched first, up to
+  165° (11 rings). The other side is searched only when that half is boxed in, and the facing then follows the new
+  side. Straight back (180°) is left to the two-sided search: that step only undoes the last one, the straight
+  step is free again from there, and a walker whose facing lagged the 180° swings rocked back and forth for good.
+  A walker still on its line (first contact, head-on traffic) keeps the two-sided ring order, and a faster walker
+  yielding to a slower one keeps its narrow 2-ring search on both passes.
+- **A deflection eases back one ring a tick.** The search on the kept side starts one 15° ring nearer the goal than
+  the facing, not at +15. Taking the smallest free deflection each tick swung a walker along a staggered column of
+  Footmen between about 60° and 120° every tick (75, 105, 60, 120, 105 in a scene trace), since each step took it
+  away from the bodies and the next one back; with the eased search the same walk reads 75, 105, 90, 90, 120, 105,
+  90, 75. The straight step is still tried first and wins the moment it is free; when no ring from the eased start
+  onward is free, the two-sided search from +15 runs as before. The facing is the only state these two rules use,
+  so the save layout does not change. `wc3_ally_avoidance` asserts one side around a line of allies through
+  `G_RunFrame`, the switch to the free side when the kept side is boxed in, the eased ring, and no straight-back
+  step on the kept side.
 - **Contact grazing.** A unit resting exactly on another unit's collision boundary has no 15° slide candidate that clears the circle — every chord cuts inside it. `move_is_valid_policy()` therefore accepts a step whose swept path never comes closer than `rr - MOVE_CONTACT_GRAZE` when the mover already sits within `rr + MOVE_CONTACT_GRAZE`. The step can shave at most the sub-unit tolerance and lets packed units slide along each other instead of freezing. It can never deepen penetration beyond the tolerance.
 - **Blocked movers stand, they do not march.** `unit_moveindirection_policy()` asks for Walk only once the heading is inside the propulsion window, and when both the facing-lagged and the resolved-heading steps are rejected it switches the presentation back to Stand for that tick. Every move behaviour (Move, Attack, Harvest, Repair, Patrol, resource legs) inherits this: a unit that cannot advance stops the walk clip instead of restarting it in place forever.
 
@@ -253,7 +274,10 @@ before it can complete or start a Shift successor.
 `CM_BakeStaticObstacles()` reconstructs pathing from immutable WPM terrain:
 walkable surfaces are applied first, then ordinary solid building and
 non-monster destructable footprints. This keeps path-texture channels and
-underlying terrain intact when overlapping blockers disappear. The router
+underlying terrain intact when overlapping blockers disappear. A path texture
+stamps all three of its channels: red no-walk, green no-fly and blue
+unbuildable, the last only for placement, never for routing
+([unbuildable footprint texels](building-construction.md#unbuildable-footprint-texels)). The router
 advances `CM_GetPathRevision()` and discards old flow fields, queued field
 requests and retained mover routes through the existing revision checks.
 
@@ -310,9 +334,17 @@ Flow vectors only descend to a strictly lower heatmap price for both collision-s
 
 Harvest interactions still own their final range/contact semantics. Gold Mine approach requests a collision-sized static route toward the Mine, ignores live units at steering/move time, and continues toward the real Mine after the adjusted route goal until the Mine footprint/contact check admits the worker. Because construction rebakes static pathing and invalidates cached fields, a Farm built across the lane causes a collision-sized rebuild; while the shared field is pending, the mover-owned bounded A* waypoint provides the local detour.
 
-Return Resources uses a stronger endpoint contract. `CM_FindInnerApproachPointToFootprintForRadius()` marks pathmap cells near the authored footprint, chooses the **innermost collision-safe ring**, then uses distance from the worker only to select the near side of that ring. Gold and lumber return route to that point with static-only collision. If grid/radius quantization leaves the innermost legal cell a few world units outside the continuous footprint+step threshold, reaching the exact endpoint is accepted as the deposit handoff instead of bouncing toward the blocked building and back. Longer detours fall back to the shared collision-sized field. `CM_PathCellWorldSize()` supplies routing-grid scale only; it is not a gameplay range constant.
+Return Resources uses a stronger endpoint contract. `CM_FindInnerApproachPointToFootprintForRadius()` marks pathmap cells near the authored footprint, chooses the **innermost collision-safe ring** among the cells in the worker's own walkable region, then uses distance from the worker only to select the near side of that ring. Gold and lumber return route to that point with static-only collision. If grid/radius quantization leaves the innermost legal cell a few world units outside the continuous footprint+step threshold, reaching the exact endpoint is accepted as the deposit handoff instead of bouncing toward the blocked building and back. Longer detours fall back to the shared collision-sized field. `CM_PathCellWorldSize()` supplies routing-grid scale only; it is not a gameplay range constant.
 
 The approach mask stores a small footprint-proximity rank so the inner ring can be selected without rescanning every authored footprint pixel for every candidate. Do not replace it with a simple footprint bounding box: sparse and irregular pathing textures require distance to the actual blocked pixels.
+
+### A Return Endpoint The Worker Can Reach
+
+Both footprint approach searches (`CM_FindApproachPointToFootprintForRadius()` and the inner form) rank a ring cell the worker's walkable region does not reach below every cell it does reach. The regions are `static_components` in `server/sv_routing.c`: one label per pathmap cell for one mover size (`radius_cells`), the cells joined through their four neighbours, which gives exactly the regions of the routing flood (it takes a diagonal only when both cardinal cells are pathable). They are rebuilt on the first query after `path_map_revision` changes (any static footprint bake) or after a query for another mover size, never per query. A worker standing in static pathing takes the region of its closest pathable cell. When no ring cell is reachable at all, the nearest one is kept, as before.
+
+Why: on `(2)PlunderIsle`'s south-west start a computer's four Farms came to stand in a row flush against its Town Hall's south side, leaving a pocket between them under the hall whose only way in is a 64-unit lane. A 16-unit Peasant's routing needs a 3x3 block of free 32-unit cells (`radius_cells` 1), so that lane is closed to it. The nearest inner-ring cell for every miner coming from the mine lay in that pocket; the bounded A* to it ended `CM_ROUTE_PARTIAL` at the lane, and the miners walked in place there with their gold for the rest of the game while the hall's east and north faces stood open. `games/warcraft-3/game/tests/t_return_walled_hall.c` rebuilds the pathmap the game had then (taken cell by cell from the running game) and checks that both stall positions now deliver round the hall and that a worker inside the pocket still gets the pocket's own cell.
+
+Not covered here, and found on the way: the engine stamps only a footprint's no-walk (red) and no-fly (green) channels, never the unbuildable (blue) one, so a Farm may be placed flush against a Town Hall. `PathTextures\16x16Simple.tga` (the hall's) has a 2-pixel blue-only border round its 12x12 no-walk centre, `4x4SimpleSolid.tga` (the Farm's) is all red and blue, `16x16Goldmine.tga` has a 4-pixel blue border. Reading, not checked against 1.29.2: if retail refuses a building over another one's blue pixels, as its placement ghost suggests, the hall always keeps a 64-unit walkable ring and this row could not have formed.
 
 ## Retail Move Destination Behavior
 
@@ -326,6 +358,22 @@ When a clicked destination is in another static connected component, the destina
 While any structure is under construction, `move_has_active_construction()` keeps a private location waypoint authoritative instead of consuming the order, because a new construction site can temporarily split the route (a scripted Peasant may still be travelling to a broad trigger region). In that state `unit_changeangle()` installs the closest-reachable staging point. `ai_move_walk()` then **snaps onto that point** when it is within one movement step and **waits there in the stand pose** until static pathing changes. Two details matter: the mover must not re-steer at the raw unreachable click on the following tick, and it must not simply keep stepping toward the staging point. Either mistake produces a two-tick cycle: the unit steps one movement distance past the point, the heading flips, it steps back, and it looks like the unit is walking in place (or swaying left and right) forever. The order stays active and resumes when the site completes or is cancelled; once no construction is active the waypoint retarget above resolves it normally. `wc3_collision.location_order_cut_by_construction_waits_without_swaying` covers the wait window, the preserved waypoint, the snap, and the final resolution.
 
 Ordinary destination fields remain incremental and frame-budgeted. The mover-component flood is synchronous only after a completed destination field proves the click unreachable, so this exceptional recovery does not add input-time work to reachable orders.
+
+The corrected point is often far away: on (4)TranquilPaths a Peasant clicked from the north-west base onto the ramp
+at (-5568,6080) finds the ramp's plateau closed by trees (a 4206-cell component), and the closest point it can reach is
+the tree line at (-5456,4944), about 1200 units off and round a corner. `move_fallback_steer` walks a straight line
+when there is one, then the bounded accelerator (`PATH_ACCEL_MAX_DISTANCE`, 48 cells per axis), and beyond that a
+route field rooted at the bare point (`CM_RequestHeatmapForPointFlags`, the same cache and FIFO as entity goals). It
+stores that field's generation in `flow_generation`: `ai_move_walk` holds a unit with no direct line, no path and no
+field as "route still building". Before, it set `MOVE_NAV_WAITING` and the Peasant never left its base.
+`wc3_route_fallback.unreachable_far_click_walks_to_the_closest_reachable_point` covers it.
+
+The synchronous flood and the frame-budgeted job share one scratch (`pathmap.heatmap` prices and `pathmap.queue`).
+`CM_ClosestReachablePointForRadiusFlags` therefore restarts a job it interrupts (`heatmap_job.started = false`): a job
+that resumed on the overwritten scratch published a field rooted at the flooding mover instead of its own goal, and
+every unit routed to that goal followed it the wrong way.
+`wc3_route_fallback.closest_reachable_flood_keeps_a_half_built_field_for_its_goal` covers it. Any new synchronous
+flood over that scratch must do the same.
 
 The current router is now deliberately hybrid. Direct collision-sized lines handle open ground, bounded per-mover A* handles nearby static detours, destination-cached integration fields amortize long routes shared by groups, and local avoidance handles live units. This is closer to retail's split between mover-owned route state and a global pathing system without claiming its unrecovered accelerator implementation.
 
@@ -403,12 +451,15 @@ Do not reintroduce a distance-only timeout around Harvest to hide these routing 
 
 ## JASS repositioning: `SetUnitPosition` vs raw X/Y
 
-`SetUnitPosition` and `SetUnitPositionLoc` are pathing-aware repositioning natives. Warsmash implements both through
-`CUnit.setPointAndCheckUnstuck()`: it tests the requested point, then checks a deterministic 64-world-unit square spiral for up to
-300 candidates against unit collision and movement pathing. If no candidate is legal, the requested point remains the fallback.
+`SetUnitPosition` and `SetUnitPositionLoc` are pathing-aware repositioning natives. In 1.29.2 they share `CreateUnit`'s
+free-spot search: the requested point when it is free, else up to 31 rings of 32-unit pathing cells walked
+counter-clockwise from each ring's south-west corner, the unit on the first free cell's center; with none free the
+requested point stays. The retail addresses and the walk are in
+[custom map compatibility](custom-map-compatibility.md#footmen-frenzy).
 
-Open Work Work mirrors that contract in `G_FindUnitUnstuckPosition()` (`g_spawn.c`). The requested point is checked against
-the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live blockers in the mover's overlapping collision domain(s) before the spiral advances. Authored building/destructable
+Open Work Work implements it in `G_FindUnitUnstuckPosition()` (`g_spawn.c`, tests in `t_createunit_ring.c`). Each
+candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live
+blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
 coordinate setters; do not route them through the unstuck search.
@@ -471,7 +522,7 @@ Focused tests live in `games/warcraft-3/game/tests/t_pathfinding.c` and `t_movem
 - gold return/deposit at an authored Town Hall footprint corner;
 - lumber return to a Town Hall through an authored blocking building footprint;
 - a distant temporarily blocked plain move keeps its order alive while near-goal jitter still settles;
-- `SetUnitPosition` / `SetUnitPositionLoc` use the Warsmash-style blocked-point unstuck spiral while `SetUnitX/Y` remain raw.
+- `SetUnitPosition` / `SetUnitPositionLoc` use 1.29.2's ring search around a blocked point while `SetUnitX/Y` remain raw.
 - flying `SetUnitPosition` unstuck checks ignore UNWALKABLE-only cells and obey UNFLYABLE cells.
 
 Run when validating locally:
@@ -498,9 +549,10 @@ Radius-0 point fields remain available to callers whose interaction contract spe
 
 WC3 includes the shared `server/sv_routing.c` in its server world.
 `CM_AccelerateRoute` retains the mover-owned waypoint; `CM_SlideRoute` is WC3's
-bounded generic left/right deflection loop extracted from `unit_desired_heading`.
-WC3 retains its speed-priority ring limit, resource-worker policy, collision
-callbacks, and turn-rate handling.
+bounded generic left/right deflection loop extracted from `unit_desired_heading`;
+its `side` field limits one search to one side. WC3 retains its speed-priority
+ring limit, the choice of side, resource-worker policy, collision callbacks,
+and turn-rate handling.
 
 ## Stable formation Move legs (PF-04)
 

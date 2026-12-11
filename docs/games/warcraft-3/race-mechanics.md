@@ -38,7 +38,7 @@ Open Work Work stores an explicit `constructionType_t` on the unfinished buildin
 
 All strategies begin at 10% maximum life and hold the Birth animation to authoritative construction progress. Human remains paused unless a valid Human Repair participant advances it. Orc, Undead, Night Elf, and Naga construction advance once per simulation frame through `G_RunConstructionFrame()` and add the corresponding fraction of `(max_life - start_life)` rather than deriving HP from absolute progress; damage to an unfinished building therefore remains damage.
 
-`skills/s_build.c` honours Warcraft's authored Naga build ability before race fallback: a worker that owns `AGbu`, including a custom alias whose base resolves to `AGbu`, enters `CONSTRUCTION_NAGA` even when `UnitData.race` is not Naga. Human Repair and the remaining stock race strategies continue through their existing dispatch, while unknown/custom workers without a recognized construction style retain the legacy construction fallback.
+`skills/s_build.c` honours Warcraft's authored Naga build ability before race fallback: a worker that owns `AGbu`, including a custom alias whose base resolves to `AGbu`, enters `CONSTRUCTION_NAGA` even when `UnitData.race` is not Naga. Otherwise `UnitData.race` picks the strategy: a Human-race builder always starts `CONSTRUCTION_HUMAN` and becomes its primary builder only if it has Repair (without it the foundation waits at start life, as in retail; see [Building Construction](building-construction.md#human-construction-and-power-building)), while unknown/custom workers without a recognized construction style retain the legacy construction fallback.
 
 ## Worker ownership and lifetime
 
@@ -141,8 +141,15 @@ for corpse decay. The movement regressions cover the real income scheduler, inco
 restoration.
 
 `Aent` has two distinct initiation paths. Normal `entangle`/`autoentangle` create the authored overlay and enter autonomous Night Elf
-construction. `entangleinstant`/`autoentangleinstant` bind the same overlay immediately without starting the construction clock; this
+construction. `entangleinstant`/`autoentangleinstant` bind the same overlay immediately without starting the construction clock
+and spawn it without Birth (`SP_SpawnAtLocationNoBirth`): `egol`'s Birth is 60 s of the plain Gold Mine growing its roots, so the
+start's mine looked unentangled for its first minute when the instant path played it; this
 is the path used by Blizzard's standard Night Elf melee-start script after it creates the Tree of Life near the starting Gold Mine.
+That script places the tree 650 units from the mine toward the start, clamped to 3.5 cells around the mine, and relies
+on `CreateUnitAtLoc` leaving it there: a rooted Ancient is a structure, which the free-spot search of CreateUnit does
+not move ([unit spawn](unit-spawn-lifecycle.md)), although its UnitData row authors `foot` for the uprooted walk.
+`wc3_melee_entangle_start.*` (`t_melee_entangle_start.c`) runs those steps on blocked ground and checks the
+Entangled Gold Mine and a Wisp boarding it.
 The script-owned mine search and starting-unit placement remain outside the C game module. Explicit target orders are routed through
 the unit's authored target-order dispatcher rather than being special-cased in JASS or melee setup.
 
@@ -171,7 +178,7 @@ The manual `Ambt` replenish cast follows Warsmash's `CAbilityMoonWell` ordering 
 - `DataA` is well-mana spent per target mana point restored;
 - one cast restores missing life first, then spends the remaining Moon Well mana on missing target mana.
 
-The fields are ratios, not per-cast caps. A full-health friendly target with missing mana is therefore still a valid replenish target. Nearest-valid autocast honors `DataC` and the authored `Area` acquisition radius; stock ROC and TFT `Ambt` have `Area=400` and `Rng=99999`, so cast range must not substitute when Area is zero. `DataE` gates the well's natural mana regeneration to night, and construction suppresses that natural regeneration until the construction completion tick. External mana regeneration bonuses and auras retain their ordinary behavior. Persistent water `EffectArt` height follows `DataD * current_mana_fraction`.
+The fields are ratios, not per-cast caps. A full-health friendly target with missing mana is therefore still a valid replenish target. Nearest-valid autocast honors `DataC` and the authored `Area` acquisition radius; stock ROC and TFT `Ambt` have `Area=400` and `Rng=99999`, so cast range must not substitute when Area is zero. `DataE` gates the well's natural mana regeneration to night, and construction suppresses that natural regeneration until the construction completion tick. External mana regeneration bonuses and auras retain their ordinary behavior. Persistent water `EffectArt` height follows `DataD * current_mana_fraction`. The autocast is on from the moment the well exists, although `UnitAbilities.slk` leaves its `auto` cell blank ([On without an `auto` cell](autocast.md#on-without-an-auto-cell)); the player can switch it off to save the well's mana.
 
 ## Undead defensive tower upgrades
 

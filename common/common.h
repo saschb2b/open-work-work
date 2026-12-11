@@ -72,7 +72,7 @@ enum svc_ops {
 //    svc_deltapacketentities,    // [...]
     svc_frame,
     svc_mirror,
-    svc_lobby_setup,            // [string map] [string name] [byte speed] [byte slots] [byte local_slot] [long revision] [slots]
+    svc_lobby_setup,            // [string map] [string name] [byte speed] [byte slots] [byte local_slot] [long revision] [slots: byte visible, occupied, client, map_player, type, race, team, color, difficulty, handicap; string name]
     svc_fogofwar,
     
 // Unit UI data (Phase 8: HUD migration)
@@ -205,8 +205,16 @@ BOMStatus PF_TextRemoveBom(string_t buffer);
 
 void Com_Quit(void);
 void Sys_Quit(void);
+/* com_exit_with_parent (common/sys_parent.c): remember the parent first thing in main, register the cvar after
+ * Com_Init, then ask once a frame from the main thread; true means the parent has gone and the run should end. */
+void Sys_ParentRemember(void);
+void Com_ParentWatchInit(void);
+bool Com_ParentGone(uint32_t now);
 void Sys_OpenURL(cstring_t url);
 bool Sys_OpenFolder(cstring_t path);
+/* stderr gets a buffer on Windows and is flushed by a timer, exit, a crash and abort (common/sys_log.c); main calls it
+ * once, before anything is written there. */
+void Sys_LogBuffer(void);
 #ifdef __EMSCRIPTEN__
 void Sys_UpdateLoadingPresentation(bool active, float progress, bool loading_screen_submitted);
 #else
@@ -243,6 +251,7 @@ handle_t FS_ReadLooseFile(cstring_t filename, uint32_t *size, uint32_t extraByte
 bool FS_ExtractFile(cstring_t toExtract, cstring_t extracted);
 bool FS_FileExists(cstring_t fileName);
 bool FS_ResolveLoosePath(cstring_t fileName, string_t out, uint32_t out_size);
+bool FS_LooseFileTime(cstring_t fileName, int64_t *mtime);
 handle_t FS_ReadFile(cstring_t filename, uint32_t *size);
 handle_t FS_ReadPriorityFile(cstring_t filename, uint32_t *size);
 void FS_ReadFileAll(cstring_t filename, void (*callback)(handle_t buf, uint32_t size, void *ud), void *ud);
@@ -306,13 +315,12 @@ void FS_SetSheetHost(sheetHost_t const *host);
 void CL_Init(void);
 /* What the launcher (client/cl_launcher.c, docs/first-run-setup.md) asks common/main.c to do next. */
 typedef enum {
-    LAUNCH_PLAY,   /* mount data (and fs_expansion's edition) and go on into the game */
-    LAUNCH_EDITOR, /* start the editor (docs/editor.md); only offered when its module is present */
-    LAUNCH_QUIT,   /* Quit, the window closed, or the updater's Restart */
+    LAUNCH_PLAY,   /* a start past the launcher (-play, +map, ...): mount data and go on into the game */
+    LAUNCH_EDITOR, /* -editor with its module present: the editor (docs/editor.md) */
+    LAUNCH_QUIT,   /* the launcher's window closed (its Play and Editor start processes of their own), or Restart */
 } launchResult_t;
 launchResult_t CL_Launcher(int argc, cstring_t *argv);
-void CL_LauncherMounted(void); /* after FS_AddDataDirectory */
-void Com_RunCommandFile(void);
+bool Com_RunCommandFile(void); /* cmd.c: com_cmdfile's script into the command buffer; true when one came */
 void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);
 void CL_FrameRender(uint32_t msec);
@@ -326,7 +334,21 @@ void S_Shutdown(void);
 void S_PlaySound(uint32_t kit_id);
 void S_PlaySoundByName(cstring_t name);
 void S_StopAllSounds(void);
-void S_SetUserVolume(float volume);
+/* The mixer's buses: each sound plays on one, scaled by its volume (docs/gameplay-and-sound-options.md). Streams
+ * (music, movies) carry their own volume; master scales everything. */
+typedef enum { S_BUS_EFFECTS, S_BUS_VOICE, S_BUS_AMBIENT, S_BUS_INTERFACE, S_BUS_COUNT } soundBus_t;
+/* Audio Mode: how much the mix's loud and quiet parts are brought together (s_dynamics). */
+typedef enum { S_RANGE_WIDE, S_RANGE_NORMAL, S_RANGE_NIGHT, S_RANGE_COUNT } soundRange_t;
+/* The player's mix, from the s_* cvars (client/cl_sound.c); the mixer applies it from its next block. */
+typedef struct {
+    float master, bus[S_BUS_COUNT]; /* 0..1 */
+    soundRange_t range;
+    bool mono;                      /* both ears hear the sum of left and right */
+} soundMix_t;
+void S_SetMix(soundMix_t const *mix);
+void S_MuteSounds(uint16_t flags); /* policy flags (SOUND_RESPONSE) whose sounds S_PlaySoundPolicy refuses */
+cstring_t S_DeviceName(uint32_t index); /* the index-th output device, NULL past the last */
+void S_SetDevice(cstring_t name);       /* reopen the output on the named device; "" is the system's default */
 void S_BeginRegistration(void);
 void S_EndRegistration(void);
 void CL_Connect(cstring_t host, unsigned short port);
@@ -370,6 +392,8 @@ uint32_t CM_RequestHeatmapForRadius(struct edict_s *goalentity, float radius);
 uint32_t CM_RequestHeatmapForRadiusFlags(struct edict_s *goalentity, float radius, uint8_t blocked_flags);
 uint32_t CM_RequestHeatmapForMoverFlags(struct edict_s *requester, struct edict_s *goalentity,
                                         float radius, uint8_t blocked_flags);
+uint32_t CM_RequestHeatmapForPointFlags(struct edict_s *requester, vec2_t const *point, float radius,
+                                        uint8_t blocked_flags);
 void  CM_ProcessPathJobs(uint32_t work_budget);
 typedef struct {
     bool active, started;
@@ -479,6 +503,7 @@ void ParserError(parser_t *p);
 // cmd.c
 void Cbuf_Init(void);
 void Cbuf_AddText(cstring_t text);
+void Cbuf_InsertText(cstring_t text);
 void Cbuf_Execute(void);
 void Cbuf_CopyToDefer(void);
 void Cbuf_InsertFromDefer(void);

@@ -44,7 +44,8 @@ typedef struct {
 } frameRuntime_t;
 
 static frameRuntime_t runtimes[MAX_UI_CLASSES];
-static rect_t scene_rect;
+static rect_t scene_rect; /* the canvas scene: pointer and uidump mapping */
+static rect_t root_rect; /* the layout root: the pillarboxed scene, or a test's explicit scene */
 static bool scene_rect_valid = false;
 static bool animate_frames;
 static frameDef_t const *active_slider = NULL;
@@ -82,6 +83,14 @@ static cstring_t UI_FontFile(cstring_t name) {
 
 static uint32_t UI_FontPixelSize(float size) {
     return size > 0 ? (uint32_t)(size * 1000.0f + 0.5f) : 13;
+}
+
+/* Retail steps a wrapped FDF text one font height (its FrameFont size) per line: the German map description's 0.010
+ * font steps 0.010, 24 px at 1440. The renderer's line box is the TrueType ascent + descent, 1.215 font heights for
+ * FRIZQT__, so this scales the line advance down to the authored size. */
+static float UI_FontLineScale(refExport_t *renderer, font_t const *font, float size) {
+    float const box = renderer->GetTextSize(&MAKE(drawText_t, .font = font, .text = "")).y;
+    return size > 0.0f && box > 0.0f ? size / box : 1.0f;
 }
 
 /* Forward declarations */
@@ -131,6 +140,8 @@ static bool UI_FrameIsInteractive(frameDef_t const *frame) {
         case FT_POPUPMENU: case FT_GLUEPOPUPMENU:
         case FT_LISTBOX:
             return true;
+        case FT_SCROLLBAR: /* only while there is something to scroll (UI_DrawSlider) */
+            return frame->Slider.MaxValue > frame->Slider.MinValue;
         case FT_CONTROL:
             return frame->MapListControl.State != NULL;
         case FT_FRAME: case FT_SIMPLEFRAME:
@@ -198,9 +209,9 @@ bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to) {
  * LAYOUT SOLVING
  * ======================================================================== */
 
-/* Glue frames anchor to the scene the engine canvas resolved and the renderer projects, so widescreen policy
- * (stretched classic canvas or widened 1.30+ canvas) lives in one place; a test without a renderer keeps the
- * authored scene. */
+/* The scene the engine canvas resolved and the renderer projects, so widescreen policy lives in one place; pointer
+ * mapping uses it whole and glue layout its pillarboxed 4:3 box (UI_PillarboxRect). A test without a renderer keeps
+ * the authored scene. */
 rect_t UI_GetSceneRect(void) {
     if (scene_rect_valid) {
         return scene_rect;
@@ -211,12 +222,7 @@ rect_t UI_GetSceneRect(void) {
     return scene_rect;
 }
 
-rect_t UI_GetCenteredSceneRect(void) {
-    rect_t scene = UI_GetSceneRect();
-    if (scene.w > UI_BASE_WIDTH)
-        scene.x = (scene.w - UI_BASE_WIDTH) * 0.5f, scene.w = UI_BASE_WIDTH;
-    return scene;
-}
+rect_t UI_GetCenteredSceneRect(void) { return UI_PillarboxRect(UI_GetSceneRect()); }
 
 static vec2_t UI_GetXBounds(rect_t const *rect) {
     return (vec2_t) { rect->x, rect->x + rect->w };
@@ -237,7 +243,7 @@ static float UI_NormalizeAnchorOffset(framePoint_t const *p, bool is_x_axis) {
 static rect_t const *UI_GetRelativeRect(frameDef_t const *frame, frameDef_t const *relativeTo) {
     if (!relativeTo) {
         /* Anchor to root scene */
-        return &scene_rect;
+        return &root_rect;
     }
     if (relativeTo == frame->Parent) {
         return UI_LayoutBase(frame->Parent);
@@ -298,8 +304,9 @@ static vec2_t UI_SolveAxisPosition(frameDef_t const *frame,
         };
     }
     
-    /* No anchors set: default to (0,0) with given size */
-    return (vec2_t) { 0, size };
+    /* No anchors set: the root's top-left with the given size. The root is the pillarboxed 4:3 box, so an absolute 0
+     * would put such a frame in the black bar on a wide canvas. */
+    return (vec2_t) { is_x_axis ? root_rect.x : root_rect.y, size };
 }
 
 static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
@@ -308,7 +315,7 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
     rect_t *out;
 
     if (!frame) {
-        return &scene_rect;
+        return &root_rect;
     }
     
     /* Check cache */
@@ -343,6 +350,8 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
                         .lineHeight = 1.0f,
                         .flags = (intrinsic_w > 0) ? DRAW_WORD_WRAP : 0,
                     };
+                    if (dt.font)
+                        dt.lineHeight = UI_FontLineScale(renderer, dt.font, frame->Font.Size);
                     vec2_t text_size = renderer ? renderer->GetTextSize((drawText_t const *)&dt) : MAKE(vec2_t, 0, 0);
                     if (auto_width) {
                         intrinsic_w = text_size.x;
@@ -353,13 +362,18 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
                          * font size, not from the TrueType line box. FRIZQT's
                          * metrics are taller than the requested size, and using
                          * that height here makes chained labels drift away from
-                         * sibling controls.
+                         * sibling controls. A label with a Width is single-line
+                         * too when its text fits: retail 1.29.2 stacks
+                         * SinglePlayerMenu's "PROFILE_NEW"/"PROFILE_LIST" (Width
+                         * 0.275, no Height) one font size tall, and the line box
+                         * put the profile list 0.007 lower than retail.
                          */
-                        intrinsic_h = (auto_width &&
-                                       frame->Font.Size > 0.0f &&
-                                       !UI_TextHasLineBreak(frame->Text))
-                                      ? frame->Font.Size
-                                      : text_size.y;
+                        bool single = frame->Font.Size > 0.0f && !UI_TextHasLineBreak(frame->Text);
+                        if (single && !auto_width && renderer) {
+                            dt.flags = 0;
+                            single = renderer->GetTextSize((drawText_t const *)&dt).x <= intrinsic_w;
+                        }
+                        intrinsic_h = single ? frame->Font.Size : text_size.y;
                     }
                 }
                 break;
@@ -468,7 +482,8 @@ static void UI_DrawTexture(frameDef_t const *frame, rect_t const *rect) {
     renderer->DrawImageEx((drawImage_t const *)&di);
 }
 
-static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
+/* `halign` is the frame's own justification except where a control owns the text's alignment (edit boxes). */
+static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFontJustificationH_t halign) {
     refExport_t *renderer = mi.GetRenderer();
     cstring_t font_name;
     uint32_t font_size;
@@ -503,13 +518,17 @@ static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
         .rect = text_rect,
         .color = color,
         .textWidth = text_rect.w,
-        .lineHeight = 1.0f,
+        .lineHeight = UI_FontLineScale(renderer, font, frame->Font.Size),
         .flags = (frame->Width > 0) ? DRAW_WORD_WRAP : 0,
-        .halign = frame->Font.Justification.Horizontal,
+        .halign = halign,
         .valign = frame->Font.Justification.Vertical,
     };
     
     renderer->DrawText((drawText_t const *)&dt);
+}
+
+static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
+    UI_DrawTextAligned(frame, rect, frame->Font.Justification.Horizontal);
 }
 
 static void UI_DrawHighlightFrame(frameDef_t const *frame, rect_t const *rect);
@@ -669,7 +688,7 @@ BZ_HOST_HIDDEN void UI_WireFrameTypeFunctions(frameDef_t *frame) {
                 frame->ui_flags |= UIFLAG_CHECKED;
             }
             break;
-        case FT_SLIDER:
+        case FT_SLIDER: case FT_SCROLLBAR:
             frame->event_handler = UI_SliderEventHandler;
             frame->draw = UI_DrawSlider;
             break;
@@ -817,7 +836,7 @@ static void UI_DrawModalDim(void) {
 
     rect = UI_LayoutRect(active_modal);
     if (!rect) {
-        rect = &scene_rect;
+        rect = &root_rect;
     }
 
     renderer->DrawImageEx(&MAKE(drawImage_t,
@@ -926,8 +945,13 @@ static void UI_DrawPortrait(frameDef_t const *frame, rect_t const *rect) {
  * game configstring index, not a UI-cache model. Mirrors UI_LayoutDrawPortrait. */
 static void UI_DrawSprite(frameDef_t const *frame, rect_t const *rect) {
     refExport_t *renderer = mi.GetRenderer();
-    float x = rect->x;
 
+    /* A map preview without a custom image (UI_ShowMapPreview) is the renderer's static minimap: war3mapMap with
+     * the map's war3map.mmp icons, as on the loading screen. */
+    if (renderer && (frame->ui_flags & UIFLAG_MINIMAP_PREVIEW)) {
+        renderer->DrawMinimap(rect, frame->Text, NULL);
+        return;
+    }
     if (frame->Texture.Image) {
         UI_DrawTexture(frame, rect);
         return;
@@ -947,12 +971,9 @@ static void UI_DrawSprite(frameDef_t const *frame, rect_t const *rect) {
     }
     
     cstring_t anim = (frame->Text && *frame->Text) ? frame->Text : "Stand";
-    /* #! sprite sequences contain authored screen coordinates.  A fullscreen
-     * 4:3 sprite keeps that geometry; center it inside the expanded canvas
-     * instead of pretending that enlarging its FDF frame scales the MDX. */
-    if (anim && anim[0] == '#' && anim[1] == '!' && rect->w > UI_BASE_WIDTH)
-        x += (rect->w - UI_BASE_WIDTH) * 0.5f;
-    renderer->DrawSprite(&MAKE(drawSprite_t, .model = model, .anim = anim, .x = x, .y = rect->y, .id = frame));
+    /* #! sprite sequences carry authored 4:3 screen coordinates; the pillarboxed root is that 4:3 box, so the
+     * frame's origin places them (UI_PillarboxRect). */
+    renderer->DrawSprite(&MAKE(drawSprite_t, .model = model, .anim = anim, .x = rect->x, .y = rect->y, .id = frame));
 }
 
 static void UI_DrawFrameOne(frameDef_t const *frame) {
@@ -1021,6 +1042,7 @@ static void UI_DrawFrameOne(frameDef_t const *frame) {
         case FT_GLUECHECKBOX:
         case FT_SIMPLECHECKBOX:
         case FT_SLIDER:
+        case FT_SCROLLBAR:
         case FT_EDITBOX:
         case FT_GLUEEDITBOX:
         case FT_SLASHCHATBOX:
@@ -1115,20 +1137,37 @@ void UI_TogglePopup(frameDef_t const *frame) {
  * EVENT-TIME CONTROL INTERACTION — called from UI_MouseEventLocal
  * ======================================================================== */
 
+static bool UI_IsSliderFrame(frameDef_t const *frame) {
+    return frame && (frame->Type == FT_SLIDER || frame->Type == FT_SCROLLBAR);
+}
+
+/* A press on a slider: a scrollbar's Inc and Dec buttons step the value once (by StepSize, 1 when the FDF names
+ * none); anywhere else the thumb jumps to the pointer and follows it until the release. */
 void UI_SliderBeginDrag(frameDef_t const *frame, float fdf_x, float fdf_y) {
-    if (!frame || frame->Type != FT_SLIDER) {
-        return;
-    }
-    rect_t const *rect = UI_LayoutRect(frame);
+    rect_t const *rect = UI_IsSliderFrame(frame) ? UI_LayoutRect(frame) : NULL;
+    frameDef_t *slider = (frameDef_t *)frame;
+    sliderParts_t parts;
+    float step;
+
     if (!rect) {
         return;
     }
+    parts = UI_SliderParts(frame, rect);
+    step = frame->Slider.StepSize > 0.0f ? frame->Slider.StepSize : 1.0f;
+    if (UI_PointInRect(fdf_x, fdf_y, &parts.inc)) {
+        slider->Slider.InitialValue = MIN(frame->Slider.MaxValue, frame->Slider.InitialValue + step);
+        return;
+    }
+    if (UI_PointInRect(fdf_x, fdf_y, &parts.dec)) {
+        slider->Slider.InitialValue = MAX(frame->Slider.MinValue, frame->Slider.InitialValue - step);
+        return;
+    }
     frameDef_t const *thumb = UI_FindFrameNear(frame, frame->Slider.ThumbButtonFrame);
-    rect_t thumb_rect = UI_SliderThumbRect(frame, rect, thumb);
+    rect_t thumb_rect = UI_SliderThumbRect(frame, &parts.track, thumb);
     if (UI_PointInRect(fdf_x, fdf_y, rect) || UI_PointInRect(fdf_x, fdf_y, &thumb_rect)) {
         vec2_t mouse = { fdf_x, fdf_y };
         active_slider = frame;
-        ((frameDef_t *)frame)->Slider.InitialValue = UI_SliderValueFromMousePos(frame, rect, thumb, mouse);
+        slider->Slider.InitialValue = UI_SliderValueFromMousePos(frame, &parts.track, thumb, mouse);
     }
 }
 
@@ -1140,9 +1179,10 @@ void UI_SliderUpdateDrag(frameDef_t const *frame, float fdf_x, float fdf_y) {
     if (!rect) {
         return;
     }
+    sliderParts_t const parts = UI_SliderParts(frame, rect);
     frameDef_t const *thumb = UI_FindFrameNear(frame, frame->Slider.ThumbButtonFrame);
     vec2_t mouse = { fdf_x, fdf_y };
-    ((frameDef_t *)frame)->Slider.InitialValue = UI_SliderValueFromMousePos(frame, rect, thumb, mouse);
+    ((frameDef_t *)frame)->Slider.InitialValue = UI_SliderValueFromMousePos(frame, &parts.track, thumb, mouse);
 }
 
 void UI_SliderEndDrag(frameDef_t const *frame) {
@@ -1217,10 +1257,17 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
     uiMapListControl_t const *control = &frame->MapListControl;
     uiMapListState_t *state = control->State;
     float row_height = control->RowHeight > 0 ? control->RowHeight : 0.019f;
-    rect_t content = { rect->x + control->InsetX, rect->y + control->InsetY,
+    rect_t content = { rect->x + control->InsetX, rect->y + control->InsetY + UI_MapListHeaderHeight(control),
                      rect->w - control->InsetX * 2.0f, row_height };
     uint32_t visible_rows = control->VisibleRows ? control->VisibleRows :
         (uint32_t)((rect->h - control->InsetY * 2.0f) / row_height);
+    /* A click on a column title sorts by it (the Internet game browser), with or without entries listed. */
+    if (control->Header[0] && control->HeaderCommand[0] && fdf_y < content.y && fdf_y >= content.y - row_height) {
+        char command[128];
+        snprintf(command, sizeof(command), control->HeaderCommand, (unsigned)UI_MapListColumnAt(control, fdf_x, content.x, content.w));
+        UI_QueueCommand(command);
+        return;
+    }
     if (visible_rows == 0 || state->count == 0) {
         return;
     }
@@ -1254,6 +1301,8 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
          * and accepts a map, as the original client does. */
         if (map_list && UI_MapListIsDoubleClick(state, index, M_Time())) {
             UI_QueueCommand(item->kind == UI_MAP_ITEM_MAP ? "menu_lan_activate" : "menu_lan_open");
+        } else if (control->ActivateCommand[0] && UI_MapListIsDoubleClick(state, index, M_Time())) {
+            UI_QueueCommand(control->ActivateCommand);
         }
     }
 }
@@ -1313,10 +1362,7 @@ void UI_PopupMenuScroll(bool scroll_up) {
         return;
     }
     float content_height = MAX(0.0f, rect->h - border * 2.0f);
-    uint32_t visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (visible_rows > menu->Menu.ItemCount) {
-        visible_rows = menu->Menu.ItemCount;
-    }
+    uint32_t visible_rows = UI_PopupVisibleRows(menu, content_height, row_height);
     uint32_t max_scroll = menu->Menu.ItemCount > visible_rows ? menu->Menu.ItemCount - visible_rows : 0;
     if (scroll_up) {
         active_popup_scroll = active_popup_scroll > 0 ? active_popup_scroll - 1 : 0;
@@ -1338,10 +1384,7 @@ void UI_PopupMenuHover(float fdf_x, float fdf_y) {
         return;
     }
     float content_height = MAX(0.0f, rect->h - border * 2.0f);
-    uint32_t visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (visible_rows > menu->Menu.ItemCount) {
-        visible_rows = menu->Menu.ItemCount;
-    }
+    uint32_t visible_rows = UI_PopupVisibleRows(menu, content_height, row_height);
     FOR_LOOP(row_index, visible_rows) {
         uint32_t i = active_popup_scroll + row_index;
         rect_t row = { rect->x + border, rect->y + border + row_height * (float)row_index,
@@ -1372,10 +1415,7 @@ void UI_PopupSelectItem(float fdf_x, float fdf_y) {
         return;
     }
     float content_height = MAX(0.0f, rect->h - border * 2.0f);
-    uint32_t visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (visible_rows > menu->Menu.ItemCount) {
-        visible_rows = menu->Menu.ItemCount;
-    }
+    uint32_t visible_rows = UI_PopupVisibleRows(menu, content_height, row_height);
     FOR_LOOP(row_index, visible_rows) {
         uint32_t i = active_popup_scroll + row_index;
         rect_t row = { rect->x + border, rect->y + border + row_height * (float)row_index,
@@ -1392,7 +1432,11 @@ void UI_PopupSelectItem(float fdf_x, float fdf_y) {
                 UI_SetText(title, "%s", menu->Menu.Items[i].text);
             }
             if (menu->OnClick[0]) {
-                snprintf(command, sizeof(command), "%s %u", menu->OnClick, (unsigned)i);
+                cstring_t const slot = strstr(menu->OnClick, "%u");
+                /* Callers with "%u" in OnClick (MapBrowser, OnlineBrowser, Options) expect the item's value
+                 * substituted in place; previously this always appended the row index behind literal "%u". */
+                if (slot) snprintf(command, sizeof(command), "%.*s%d%s", (int)(slot - menu->OnClick), menu->OnClick, (int)menu->Menu.Items[i].value, slot + 2);
+                else snprintf(command, sizeof(command), "%s %u", menu->OnClick, (unsigned)i);
                 UI_QueueCommand(command);
             }
             active_popup = NULL;
@@ -1421,6 +1465,7 @@ void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, re
     animate_frames = scene == NULL;
     scene_rect = scene ? *scene : UI_GetSceneRect();
     scene_rect_valid = true;
+    root_rect = scene ? *scene : UI_PillarboxRect(scene_rect);
     total = 0;
     FOR_LOOP(i, num_roots) {
         uint32_t emitted;
@@ -1456,6 +1501,18 @@ void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, re
     if (popup_menu && !popup_menu->hidden) {
         UI_DrawFrameOne(popup_menu);
     }
+}
+
+/* Last in the glue frame: black out the canvas beside the pillarboxed 4:3 box, cropping what the sprite layers and
+ * screens draw past its edges (the panels' outer chains) as retail 1.29.2's 4:3 viewport does. */
+void UI_DrawPillarbox(void) {
+    refExport_t *renderer = mi.GetRenderer();
+    rect_t full, box;
+    if (!renderer) return;
+    full = renderer->GetUISceneRect(), box = UI_PillarboxRect(full);
+    if (box.w >= full.w) return;
+    renderer->DrawFill(&(rect_t){ full.x, full.y, box.x - full.x, full.h }, COLOR32_BLACK);
+    renderer->DrawFill(&(rect_t){ box.x + box.w, full.y, full.x + full.w - box.x - box.w, full.h }, COLOR32_BLACK);
 }
 
 void UI_DrawFrames(frameDef_t const *const *roots, uint32_t num_roots) {

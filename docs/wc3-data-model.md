@@ -57,15 +57,23 @@ The current overlay is deliberately scoped to sheet/INI object data. Warsmash ap
 
 See also [WC3 map format](games/warcraft-3/file-formats/map.md) for the W3I fields, [runtime](architecture/runtime.md) for `fs_expansion`, and [DotA Custom-Map Playability](games/warcraft-3/dota-map-playability.md).
 
-## The Base-vs-Computed Column Trap
+## Base and Preview Columns
 
-Several UnitBalance.slk columns exist in both a **base** form and a **computed** (real) form. The base column is the editor-entered value; the computed column includes bonuses (hero attributes, etc.). Always read the computed column at runtime — base values are 0 or wrong for heroes.
+Several UnitBalance.slk columns come twice: the **base** value World Editor edits, and its **preview**
+(`real*`), which the editor computes with the stock Misc constants. A map's object data edits the base column only;
+`Units\UnitMetaData.slk` names it (`uhpm` → `HP`, `umpm` → `manaN`, `udef` → `def`).
 
-| Stat | Wrong (base) | Correct (computed) | Source |
+| Stat | Base (map edits it) | Preview | Who reads what |
 |---|---|---|---|
-| Max HP | `uhp` | `uhpm` → realHP | UnitBalance.slk |
-| Max mana | `manaN` / old `umpc` | `umpm` → realM | UnitBalance.slk |
-| Armor | `udef` (0 for heroes) | `udfc` → realdef (incl. AGI bonus) | UnitBalance.slk |
+| Max HP | `uhpm` → `HP` (`baseHealth`) | `realHP` (`maxHealth`) | Heroes: `HP` + STR × `StrHitPointBonus`; units: `realHP` |
+| Max mana | `umpm` → `manaN` (`baseMana`) | `realM` (`maxMana`) | Heroes: `manaN` + INT × `IntManaBonus`; units: `realM` |
+| Armor | `udef` → `def` (`baseArmor`) | `realdef` (`armor`; JASS `udfc`) | Heroes: `def` + AGI × `AgiDefenseBonus` + `AgiDefenseBase`; units: `realdef` |
+
+For all 747 stock non-hero rows of 1.29.2 the preview equals the base value, so `AddMapUnitBalanceOverride`
+(`g_metadata.c`) copies an edited base value into the preview of a unit that is not a hero; heroes recompute theirs
+in `G_RecomputeHeroStats` (`m_unit.c`) from the base columns and the map's own Misc constants. Before, the map's edit
+went into the preview: BattleShips' Paladin-based ships had the Paladin's 100 life instead of their 200, and a custom
+unit kept its stock armor (`wc3_custom_maps.edited_hit_points_mana_and_armor_reach_heroes_and_units`).
 
 The old codes `umpc`, `uagc`, `uinc`, `ustc` are **not registered** in the metadata table — `UnitStringField` returns NULL and accessors silently read as 0. Any unregistered field code logs a one-time warning.
 
@@ -85,9 +93,14 @@ through `areabounds` must remain aligned with `server.h`.
 
 `CM_LoadMap` parses original-unit edits and user-created units from `war3map.w3u` into `MAPINFO.originalUnits` and
 `MAPINFO.userCreatedUnits`. Before map entities spawn, `G_SetMapUnitOverrides` builds stable per-map `UnitBalance_t`,
-`UnitProfile_t`, and `UnitUI_t` rows. Original-unit edits are applied first; a custom unit then inherits the already-overridden base
-rows and applies its own registered Balance/Profile/UI modifications. `G_UnitBalance(id)`, `G_UnitProfile(id)`, and `G_UnitUI(id)`
-check these exact-ID rows before falling back to the base-SLK/custom-ID remap.
+`UnitProfile_t`, `UnitUI_t`, `UnitAbilities_t`, `UnitData_t` and `UnitWeapons_t` rows. Original-unit edits are applied first;
+a custom unit then inherits the already-overridden base rows and applies its own registered modifications. `G_UnitBalance(id)`,
+`G_UnitProfile(id)`, `G_UnitUI(id)`, `G_UnitAbil(id)`, `G_UnitData(id)` and `G_UnitWeapons(id)` check these exact-ID rows before
+falling back to the base-SLK/custom-ID remap. Weapon target lists (`ua1g`/`ua2g`) are text in the W3U, as `targs1`/`targs2`
+are in the SLK; they land in `targetsAllowedText` and the override row gets the same `targetsAllowed` mask. Armor sound edits
+(`uarm`, e.g. `"Metal"`, `"Flesh"`, `"Wood"`) land in `UnitUI.armorSoundType` and re-normalize `UnitUI.armorType` through
+`G_NormalizeArmorType`, while string-typed FourCC edits such as `udaa` (`defaultActiveAbility`) decode a 4-character rawcode
+or clear the field on empty/`"_"` (`wc3_w3u_udaa_uarm.*`).
 
 Ability object edits from `war3map.w3a` land in `MAPINFO.originalAbilities` / `userCreatedAbilities` (w3a modifications include
 the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows. `G_AbilityData` checks
@@ -100,14 +113,22 @@ rows. Original-item edits are applied before custom items inherit their base row
 prices, models, stock maximum/replenish/start fields, and other registered `ItemData` modifications before falling back to the base
 SLK/custom-ID remap.
 
+An item's profile text (`Art`, `Tip`, `Ubertip`, `Description`, `Name`, `Hotkey`) comes from `FindConfigValue(id, field)`: first
+the map's own `iico`/`utip`/`utub`/`ides`/`unam`/`uhot` edits along the custom item's parent chain (`G_MapItemText`), then the
+ItemFunc/ItemStrings sections, and last, for a custom item those leave empty, the section of its stock base item
+(`G_ItemBaseID`), as World Editor copies the base. Inventory buttons, shop buttons and tooltips all read through it. BattleShips
+Allstars 2.90F (epicwar 944) sells I01W (from `tels`) and I03U (from `ankh`) with no `iico`; before the base step their inventory
+buttons were white (`G_BuildInventoryItem: missing Art item=I01W`). Test: `wc3_custom_item_fields.*`.
+
 This is required because spawned edicts retain immutable typed-row pointers; never implement map overrides with one mutable scratch
 row. String override values point into map-owned `war3map.w3u` / `war3map.w3t` modification storage, so the caches are rebuilt at map
 load and cleared again during unit-data shutdown.
 
 The current merge covers fields already mapped to `UnitBalance_t`, `UnitProfile_t`, or `UnitUI_t` in `UnitsMetaData`. This includes
 balance fields such as `ugol`, `ufoo`, `usma`, `usrg`, and `usst`; `uani` (`animProps`, Required Animation Names); `umdl` (model);
-`usca` (model scale); profile/name fields; tint/team-colour fields; selection/shadow fields; and `usnd`. Data/Weapons/Abilities
-object-data merge remains separate work and still uses base typed rows through `ResolveUnitID`.
+`usca` (model scale); profile/name fields; tint/team-colour fields; selection/shadow fields; `usnd`; and the weapon fields
+(`uaen`, `ua1b`, `ua1g`, `ua1r`, ...). The fields still dropped, in every object-data file, are listed in
+[object data the game skips](games/warcraft-3/custom-map-compatibility.md#object-data-the-game-skips).
 
 `uani` is especially important because a different visible form does not necessarily mean a different model file.
 `UnitProfile.animProps` supplies persistent secondary MDX animation tags such as `alternate`; `G_SetUnitAnimation()`
@@ -128,8 +149,8 @@ as gameplay instead of returning to `sheetRow_t`. Add fields to the owning row a
 ### Health / Mana
 | Macro | Code | Notes |
 |---|---|---|
-| `UNIT_HP` | `uhpm` | realHP — computed max HP including STR bonus for heroes |
-| `UNIT_MANA_MAXIMUM` | `umpm` | realM — computed max mana including INT bonus |
+| `UNIT_HP` | `uhpm` | HP — base max life; a hero adds STR × `StrHitPointBonus` (see [base and preview columns](#base-and-preview-columns)) |
+| `UNIT_MANA_MAXIMUM` | `umpm` | manaN — base max mana; a hero adds INT × `IntManaBonus` |
 | `UNIT_MANA_INITIAL` | `umpi` | mana0 — starting amount |
 | `UNIT_HIT_POINTS_REGENERATION_RATE` | `uhpr` | base regen rate |
 | `UNIT_HIT_POINTS_REGENERATION_TYPE_NAME` | `uhrt` | **string** enum: `"always"/"night"/"blight"/"none"` — use `_NAME` variant, not integer |
@@ -175,7 +196,7 @@ as gameplay instead of returning to `sheetRow_t`. Add fields to the owning row a
 | Macro | Code | Notes |
 |---|---|---|
 | `UNIT_SPEED` | `umvs` | movement speed |
-| `UNIT_TURN_RATE` | `umvr` | radians/sec turn rate |
+| `UNIT_TURN_RATE` | `umvr` | turn rate in radians per 0.03 s, retail's movement update ([turn speed](games/warcraft-3/group-attack-chase-gaps.md#turn-speed)) |
 | `UNIT_COLLISION` | `ucol` | collision radius for unit-vs-unit separation (e.g. Peasant=16). TFT stores it in `UnitBalance.slk`; ROC stores it in `UnitData.slk`. Buildings use pathing texture footprint instead (their collisionSize is ~0) |
 | `UNIT_MOVE_TYPE_NAME` | `umvt` | **string** enum: `"foot"/"fly"/"hover"/"float"/"amph"/"horse"` — use `_NAME` variant |
 | `UNIT_MOVE_HEIGHT` | `umvh` | authored default fly/model-origin height above the selected support surface; copied to mutable `unitinfo.FlyHeight` at spawn |
@@ -288,6 +309,7 @@ Key constants (stock TFT-style defaults):
 - `GrantNormalXP` plus `GrantNormalXPFormulaA/B/C` define ordinary-victim XP by victim level. The recurrence is `f(level) = A*f(level-1) + B*level + C`; stock TFT begins 25,40,60,85,115,150,... .
 - `GrantHeroXP` plus `GrantHeroXPFormulaA/B/C` define enemy-Hero XP by victim Hero level. Stock values begin 100,120,160,220,300 and continue 400,500,... .
 - `HeroFactorXP` is the neutral-creep reduction table indexed by the **receiving Hero's level**. It is not indexed by Hero-victim level difference and is not applied to enemy player-controlled units.
+- `XPFactor` in `Units\ItemFunc.txt`'s `[TWN1]`..`[TWN9]` is the bonus for a player with few heroes, by hall tier and indexed by the player's hero count less one (`0.15,0` and `0.30,0` for tiers 2 and 3). See [the hall tier bonus](games/warcraft-3/hero-abilities.md#the-hall-tier-bonus).
 - `BuildingKillsGiveExp` = 0 controls whether a **building making the killing blow** generates Hero XP. Separately, enemy structures only grant victim XP when they have an authored attack.
 - `SummonedKillFactor` = 0.50 scales XP from summoned victims.
 - `MaxLevelHeroesDrainExp` = 1 keeps max-level Heroes in the sharing divisor; setting it to 0 excludes them.

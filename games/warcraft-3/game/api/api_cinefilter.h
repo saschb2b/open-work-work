@@ -41,12 +41,12 @@ BLEND_MODE G_BlendModeFromJass(uint32_t mode) {
 }
 uint32_t SetCineFilterBlendMode(jass_t *j) {
     uint32_t *whichMode = jass_checkhandle(j, 1, "blendmode");
-    level.cinefilter.blendmode = G_BlendModeFromJass(*whichMode);
+    if (whichMode) level.cinefilter.blendmode = G_BlendModeFromJass(*whichMode);
     return 0;
 }
 uint32_t SetCineFilterTexMapFlags(jass_t *j) {
     TEXMAP_FLAGS *whichFlags = jass_checkhandle(j, 1, "texmapflags");
-    level.cinefilter.texmapflags = *whichFlags;
+    if (whichFlags) level.cinefilter.texmapflags = *whichFlags;
     return 0;
 }
 uint32_t SetCineFilterStartUV(jass_t *j) {

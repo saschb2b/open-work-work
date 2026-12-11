@@ -1,6 +1,8 @@
 # Ubuntu 24.04 packages for building and testing Open Work Work on Linux.
 # CI installs exactly this list (.github/workflows/ci.yml) and tools/ci/Dockerfile
-# bakes it into an image, so a local container build matches CI.
+# bakes it into an image, so a local container build matches CI. The release's Linux
+# files are built from the same list in ubuntu:22.04 (docs/releasing.md), so every
+# package here must exist under the same name in 22.04 too.
 build-essential
 ca-certificates
 curl

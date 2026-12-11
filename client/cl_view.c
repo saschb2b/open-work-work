@@ -177,9 +177,6 @@ static void CL_SendBegin(void) {
             (unsigned)cl.playerstate.race,
             (unsigned)cl.playerstate.color);
     CL_SendCameraPreference();
-    /* The presentation class precedes begin on the same reliable channel, so ClientBegin authors the
-     * console for the window this client actually has instead of re-sending it a frame later. */
-    CL_CanvasWriteChrome();
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, "begin");
 }
@@ -611,7 +608,10 @@ static void CL_AddEntities(void) {
         if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
             cl.configstrings[CS_SOUNDS + state->sound][0])
             S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
-                                 &state->origin2, 1.0f, DEFAULT_SOUND_PACKET_ATTENUATION);
+                                 state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
+                                 (255 - state->sound_damp) / 255.0f,
+                                 DEFAULT_SOUND_PACKET_ATTENUATION,
+                                 state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
         V_AddClientEntity(cent, debug_entities);
     }
     S_EndLoopingSounds();
@@ -796,14 +796,16 @@ void V_RenderView(void) {
     /* Local presentation state can change while simulation snapshots are paused. */
     cl.viewDef.game_variant = cl.playerstate.stats[UI_PLAYERSTAT_GAME_VARIANT];
     if (rebuild) {
-        cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / FRAMETIME;
+        cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / (float)Com_ParseTickMsec(cl.configstrings[CS_TICK_MSEC]);
         cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
         /* Warcraft III's 3D world occupies the area above the command console.
          * Use that rectangle as the real projection viewport rather than drawing a
          * full-window camera and merely clipping it afterwards. */
         cl.viewDef.viewport = (rect_t) { 0, 0.22, 1, 0.76 };
-        cl.viewDef.scissor = cl.viewDef.viewport;
-        cl.viewDef.rdflags = cl.playerstate.rdflags;
+        /* The world still fills the whole window with that framing, so a window wider than the HUD root shows the
+         * map beside the console; SCR_DrawWorldMask keeps the HUD root's own bands black. */
+        cl.viewDef.scissor = (rect_t) { 0, 0, 1, 1 };
+        cl.viewDef.rdflags = cl.playerstate.rdflags | RDF_FILL_SCISSOR;
         cl.viewDef.player = cl.playerstate.number;
         cl.viewDef.hover_entity = cl.hover_entity;
     

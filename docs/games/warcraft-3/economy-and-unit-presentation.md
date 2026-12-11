@@ -134,6 +134,19 @@ uses the ordinary footprint/circle threshold first, then hands a worker to the m
 adjusted route goal or Move's existing near-goal settle detector confirms that the worker has stopped making progress at that boundary.
 The same rule is used for gold return/deposit. A blocked route farther from the building is not treated as arrival.
 
+That hand-off was dropped in September (`7b37d6c13`), when gold return got its own final leg and mine entry did not. Both legs now
+end the same way (`gold_walk_to_footprint` in `s_goldmine.c`): the worker walks to the point of the innermost collision-safe cell
+ring around the authored footprint closest to it, and reaching that point is the entry or the deposit; only beyond the bounded
+accelerator's reach does the shared collision-sized route lead. The ring is one cell out because a radius-16 worker may not stand in
+the cell column next to a footprint, so a worker on it is 32 to 48 units from the footprint, often more than the 35 of
+collision + step. Before, mine entry followed the centre-rooted route alone, whose directions are blended from cell corners: a worker
+resting on the lower edge of the route's last cell saw a direction pointing back out and stepped up and down across that edge for
+good. The stock melee sweep found it on one start each of (2)Booty Bay, (4)Adrenaline, (4)Dragon Mountain, (6)Drywater Gulch,
+(6)Gnoll Wood and TFT (4)Deathrose: one of five Peasants never mined. Booty Bay's west mine stands in a pocket of cliffs, and the
+Peasant stopped at (-7771.5,2381), 36.7 units from the footprint. Tests: `wc3_gold_mine_sides.*` (that pocket, rebuilt from the
+game's pathing, every start around it, a worker walled off from the ring that must stay out) and
+`wc3_movement.gold_worker_on_the_inner_ring_beside_a_mine_edge_enters`.
+
 ### Remote Mine-Entry Reports
 
 First collect the executable/game-module revision, device OS, archive release (ROC/TFT and patch), exact map, and whether one worker
@@ -146,7 +159,7 @@ Distinguish the states: `ai_walkmine` keeps the walk animation while outside the
 calls `harvest_gold_start`: smart orders require worker `Ahar` and an `Agld`-derived target; otherwise a non-enemy target becomes a
 plain move to its center, which also stops at collision. For a failing bounded run, `+set wc3_harvest_path_debug 2` logs `WC3_GOLD_PATH` approach/entry/wait events including centre distance,
 worker+mine collision contact, movement step, distance to the mine's authored pathing footprint, occupancy, capacity, resources, and
-flow generation. Entry/deposit logs identify `via=footprint`, `circle`, `route_goal`, or `settled`. Gold return uses the same cvar and emits `WC3_GOLD_RETURN start`, periodic `approach`, `deposit_range`, and `deposit` transitions so a Town Hall return failure can be distinguished from a mine-entry failure. If the worker remains outside all completion modes, log rejection in `g_ai.c:move_is_valid` separately for static pathmap and entity-circle collision. Do not enlarge the authored mine footprint to hide a routing/crowding problem.
+flow generation. Entry logs identify `via=footprint`, `circle` or `ring`. Gold return uses the same cvar and emits `WC3_GOLD_RETURN start`, periodic `approach`, `deposit_range`, and `deposit` transitions so a Town Hall return failure can be distinguished from a mine-entry failure. If the worker remains outside all completion modes, log rejection in `g_ai.c:move_is_valid` separately for static pathmap and entity-circle collision. Do not enlarge the authored mine footprint to hide a routing/crowding problem.
 Movement uses `FRAMETIME` through `unit_movedistance`; low rendering FPS alone does not shrink the per-tick entry allowance.
 
 ### Gold Mine world hover
@@ -411,9 +424,47 @@ frame text. These labels remain data-driven rather than hardcoded English. Retai
 without requiring commas, so the parser consumes one quoted value token per key while still accepting an optional comma. The
 parser-owned registry is cleared with the FDF template lifecycle so stale strings cannot leak between UI loads.
 
-The right-hand second damage block is attack slot 2, not a status/buff icon. It is emitted only when `weapsOn` enables bit 1, the
-second weapon has damage dice, and `showUI2` is true. A populated dormant attack-2 row must not produce a second icon/value such as
-`2 - 8`. Attack 1 remains driven by the live runtime attack record.
+### Selected unit damage blocks
+
+The panel shows **one damage block per attack the unit can use now**, in attack order: `InfoPanelAttacks`
+(`hud/hud_infopanel.c`) lists them from `S_UnitWeaponsOn` (`skills/s_attack.c`), the same `weapsOn` mask combat reads
+through `S_UnitAttackSlotEnabled`: the type's `UnitWeapons.weapsOn`, replaced by a researched `renw`
+([enabled attacks](research-and-upgrades.md#renw-enabled-attacks)), by War Club's Attack 2 or by an Ancient's form.
+The passing gates of `S_UnitAttackSlotEnabled` (Cloud, an Ancient rooting or uprooting) do not hide a block. The first
+listed attack fills the left block (`SimpleInfoPanelIconDamage`), the second the right one (the cloned tree);
+each block's value, attack-type icon and tooltip (damage, range, speed) come from that attack's own slot
+(`unit_state->attackN`, `UnitWeapons.attackN.attackType`). So:
+
+| Unit | Blocks |
+|---|---|
+| Flying Machine `hgyr` (`weapsOn` 1) | attack 1 (air); after Flying Machine Bombs `Rhgb` also attack 2 (ground bombs) |
+| Chimaera `echm` (`weapsOn` 2) | attack 2 (the magic breath) in the left block; after Corrosive Breath `Recb` attack 1 (siege) left, the breath right |
+| Glaive Thrower `ebal` after Impaling Bolt `Repb` (mask 2) | attack 2 alone, in the left block |
+| Mountain Giant with War Club | the club's Attack 2 alone, in the left block |
+
+Before this the panel read the type's static `weapsOn`: a Flying Machine kept one block after Bombs, and a Chimaera
+showed its disabled siege attack beside the breath before Corrosive Breath. An attack with no damage dice shows no
+block, so a populated dormant row cannot produce a value such as `2 - 8`. The legacy `InfoPanelUnitDetail.fdf`
+fallback fills its two damage/range pairs from the same list. `wc3_info_panel_attacks.*`
+(`games/warcraft-3/game/tests/t_info_panel_attacks.c`) spawns the `SimpleInfoPanel` bindings, selects stock-shaped
+`hgyr`, `echm` and `otrb` and a non-stock unit, researches, and checks the texts the game writes to the client.
+
+The armor block's icon and tooltip type come from `unit_state->defense_type`, so a Burrow reads Heavy before
+Reinforced Defenses and Fortified after it ([`rart`](research-effect-coverage.md#rart-armor-type)). The tooltip's
+attack speed word ("Fast", "Average") is from the weapon's own cooldown and does not follow attack-speed bonuses such
+as Ghoul Frenzy's `rats`: whether 1.29.2's word follows them is not established, so it was left as it is.
+
+**Attack 2 that only extends attack 1 is not shown** (`UI_HasSecondAttack` in `hud/hud_utils.h`). `showUI2` is 1 on every 1.29.2
+row, yet retail draws one damage block for a Peasant. An attack 2 with attack 1's `atkType` whose `targs2` is only `tree`, or only
+`structure` with attack 1's `dmgplus`/`dice`/`sides`, is attack 1 reaching one more target class and stays hidden. Stock rows this
+hides (War3.mpq and War3x.mpq carry the same `UnitWeapons.slk`): the tree chops of `hpea`, `opeo`, `ugho`, `ngir`, `nbee`, `ndrl`,
+`nhew`, `nmpe`, and the structure copies of `hmtm`, `umtw`, `ocat`, `hctw`, `nbt1`, `nbt2`. Still shown: air attacks (`hgry`,
+`ufro`, the dragons), different attack types (`hrtt`, `ugar`, `ncpn`'s normal chop beside its chaos attack), and structure
+attacks with their own damage (`ncat`). The Peasant case is confirmed by a 1.29.2 capture of a selected Peasant ("Damage: 5 - 6"
+and armour only); the structure and attack-type conditions follow Warsmash's `CUnitData` (attack-2 `showUI` cleared under the
+same test, commit `94d5d51f` "Update with attack ground aoe UI") and are not yet checked against retail captures.
+`wc3_game.hud_second_attack_hides_attack1_reaching_trees_or_structures` loads stock-shaped and non-stock rows through the
+`UnitWeapons.slk` schema and spawns a Peasant and a Gryphon Rider.
 
 Buff/status presentation is a separate runtime strip at the bottom of `SimpleInfoPanelUnitDetail`. The `Status:` frame is
 `0.035 x 0.010` at `BOTTOMLEFT + (0.030, 0.003)`; visible buff icons are `0.015 x 0.015`, with the first icon attached to the
@@ -431,6 +482,15 @@ icon has no click command and does not synthesize resource costs, remaining dura
 `LAYER_INFOPANEL` carries the shared `FT_TOOLTIPTEXT` presenter whenever a single-selection info panel is authored; the client
 therefore renders the standard Warcraft tooltip only in the same layer that owns the hovered status icon. Timed-bar statuses remain
 excluded from this icon path, so they do not gain a duplicate hover target.
+
+The damage and armor tooltips end with an Upgrade line, `COLON_UPGRADE` and `UPGRADE_TOOLTIP` (`"%s - Level %d"`,
+`InfoPanelStrings.fdf`), filled with the same upgrade and the player's researched level. An upgrade's `Name` holds one
+name per level (`HumanUpgradeStrings.txt` `[Rhar]`: `Iron Plating,Steel Plating,Mithril Plating`). The line takes the
+first one at every level (`InfoPanelUpgradeName`, `hud_infopanel.c`), because that is what the one example in the data
+shows: the FDF comments `UPGRADE_TOOLTIP` with `"Iron Weapons - Level 2"`, a first-level name with level 2. A Footman
+reads "Upgrade: Iron Plating - Level 0" until plating is researched. The line used to print the whole list. The owner
+chose this reading (2026-12-07); a retail capture of the tooltip at level 2 would confirm it.
+`wc3_upgrade_tooltip_name.*` (`t_upgrade_tooltip_name.c`) covers both tooltips and a quoted first name with a comma.
 
 Upgrade-level text is the small `InfoPanelIconLevel` overlay attached to the bottom-right of a damage/armor icon. It is not a buff
 slot. Resolve the selected unit's `UnitBalance.upgrades` rawcodes through `UpgradeData.slk` and show the player's researched level only
@@ -577,20 +637,23 @@ bleed into the command console.
 
 The same hover entity drives the ground selection-preview splat in `renderer/r_ents.c`. `G_CustomizeEntity` derives the
 recipient-relative relationship by resolving the two hover-relevant WC3 neutral ownership classes before ordinary alliance state:
-`PLAYER_NEUTRAL_PASSIVE` (15) is `EF_NEUTRAL`, while `PLAYER_NEUTRAL_AGGRESSIVE` (12) is `EF_HOSTILE`. Both values are inside this
-engine's `MAX_PLAYERS == 16`, so a range check cannot identify them. Reserved slots 13 and 14 are not assigned special hover semantics
+`PLAYER_NEUTRAL_PASSIVE` (27) is `EF_NEUTRAL`, while `PLAYER_NEUTRAL_AGGRESSIVE` (24) is `EF_HOSTILE`. Both values are inside this
+engine's `MAX_PLAYERS == 28`, so a range check cannot identify them. Reserved slots 25 and 26 are not assigned special hover semantics
 here; they continue through ordinary relationship handling until their presentation behavior is established. Normal foreign players use
 passive-alliance and shared-control flags: passive allies without shared control are `EF_NEUTRAL`, enemies are `EF_HOSTILE`, and
 own/shared-control units carry neither relationship flag. Human02 runtime evidence identified `ngol` (Gold Mine) and `nshe` (Sheep) as
-owner 15 and neutral-hostile creeps as owner 12, matching the authored player-slot semantics. The renderer maps those states to faint
-red, yellow, and green rings respectively, using the normal selection-circle size/texture choice and half-alpha hover presentation.
+owner 15 and neutral-hostile creeps as owner 12, the classic map's own slots for the engine's 27 and 24
+([player slots](reforged-maps.md#player-slots)), matching the authored player-slot semantics. The renderer maps those states to the
+`[SelectionCircle]` red, yellow and green of `UI\MiscData.txt` with the hover ring's alpha at `0x80`, using the normal selection-circle
+size/texture choice ([relationship presentation](selection-and-control.md#relationship-presentation)).
 Selection remains a separate state and suppresses the hover preview while the full selected-unit circle is visible.
 
 Authoritative click/box selection, command authority, and fog/death deselection are documented separately in
 [selection-and-control.md](selection-and-control.md). Do not infer command rights from these hover relationship flags.
 
 The authored WC3 cursor reuses that recipient-relative hover state without changing cursor assets. `client/cl_scrn.c` submits red for
-`EF_HOSTILE`, the same yellow family used by the neutral hover ring for `EF_NEUTRAL`, and white for friendly/no hover. This keeps Sheep,
+`EF_HOSTILE`, yellow for `EF_NEUTRAL`, green for a hovered unit with neither flag (own or shared control) and white with no hover; it
+reads only those flags, never the unit's owner, so a shared-control ally's unit is green as in 1.29.2. This keeps Sheep,
 Gold Mines, and other Neutral Passive targets visually neutral while Neutral Hostile creeps remain hostile. `MDLX_DrawSpriteTinted`
 stores the tint on the transient cursor render entity, and the MDX renderer folds it into the existing geoset-color shader value so
 texture alpha and authored geoset/material colour remain independent.
@@ -645,9 +708,36 @@ blocking Town Hall footprint, rejection of lumber-only drop-offs for gold, drop-
 non-lethal chops, and both sides of the immobility contract. The in-engine fixture
 `games/warcraft-3/tests/resources-src/Units/UnitUI.slk` supplies `isbldg` for the same metadata lookup used by the game.
 
+## Resource cap
+
+Gold and lumber stop at **9999999** and never go below 0, whatever changes them: `SetPlayerState`, mined income,
+bounty, refunds, Bundle of Gold/Lumber, item sales, the `give` cheat. `RESOURCE_MAX` and `G_ClampResource` /
+`G_AddResource` in `g_local.h` hold the rule; every site that adds or assigns gold or lumber goes through them
+(spending sites subtract after an affordability check and cannot cross either end). Other player states have no cap:
+`playerState_t.stats` is 32-bit (protocol 33, save 176) as retail's player states are.
+
+Retail evidence, 1.29.2 (`Warcraft III.exe`, Game.dll built in): gold and lumber are stored in tenths, and the three
+paths that change them clamp the stored value to `[0, 0x5F5E0F6]` (99999990 tenths, 9999999 whole):
+
+| Address | Path |
+| --- | --- |
+| `0x4a9800` | `SetPlayerState`'s setter (the native at `0x4a97a0`, registered with the string `SetPlayerState`) |
+| `0x4bde70` | adding to a player state (current + amount × 10) |
+| `0x4b59b0` | income shared out to players (gathered gold and lumber) |
+
+To check it again: find the NUL-terminated string `SetPlayerState` in the exe and turn its file offset into a virtual
+address through the PE section table (image base 0x400000 plus the section's address plus the offset into it), run
+`objdump -d --no-show-raw-insn -M intel` on the exe (MSYS2's `mingw64/bin/objdump.exe` does), and
+`grep "push   0x<address>$"` finds the registration (`push sig; push name; push function; call 0x8ccc80`);
+`grep 0x5f5e0f6` lists the clamps. The often quoted
+1000000 is not in these paths; the `cmp reg, 0xf4240` hits in the exe are integer-to-text digit counting.
+Tests: `wc3_resource_cap.*` (SetPlayerState past 65535 and past the cap, income at the cap), the bounty, cheat and
+item tests in `t_combat.c`, `t_game.c` and `t_items.c`, `wc3_save.gold_and_lumber_past_65535_round_trip` and
+`net.all_player_stats_roundtrip_update_and_clear`.
+
 ## Unit-kill bounty
 
-A unit death may award gold/lumber to the killer's owner when the victim's owner has `PLAYERSTATE_GIVES_BOUNTY` enabled (Neutral Hostile defaults to enabled). `UnitBalance` provides `bountyplus`/`bountydice`/`bountysides` and their lumber counterparts; each die is rolled separately. This path is independent of Hero XP eligibility and does not reward friendly kills, self-kills, unattributed deaths or illusions. Bounty is credited in full, bypassing the upkeep income rate (retail upkeep taxes only mined gold; see `bounty_clamps_to_resource_cap_and_bypasses_upkeep` in `t_combat.c`), clamps stored 16-bit resources, and emits recipient-local `Bounty`/`LumberBounty` labels, plus the GoldCredit effect for positive gold awards. See [resource-gain-text.md](resource-gain-text.md). Transmute's `allowBounty` field and special kill-replacement semantics still need a retail-confirmed follow-up.
+A unit death may award gold/lumber to the killer's owner when the victim's owner has `PLAYERSTATE_GIVES_BOUNTY` enabled (Neutral Hostile defaults to enabled). `UnitBalance` provides `bountyplus`/`bountydice`/`bountysides` and their lumber counterparts; each die is rolled separately. This path is independent of Hero XP eligibility and does not reward friendly kills, self-kills, unattributed deaths or illusions. Bounty is credited in full, bypassing the upkeep income rate (retail upkeep taxes only mined gold; see `bounty_clamps_to_resource_cap_and_bypasses_upkeep` in `t_combat.c`), clamps at the [resource cap](#resource-cap), and emits recipient-local `Bounty`/`LumberBounty` labels, plus the GoldCredit effect for positive gold awards. See [resource-gain-text.md](resource-gain-text.md). Transmute's `allowBounty` field and special kill-replacement semantics still need a retail-confirmed follow-up.
 
 ### Human Construction Birth Emission
 

@@ -36,7 +36,7 @@ void setup_test_world(void);
 
 static bool event_in_queue(EVENTTYPE type) {
     for (uint32_t i = level.events.read; i < level.events.write; i++)
-        if (level.events.queue[i % MAX_EVENT_QUEUE].type == type) return true;
+        if (G_QueuedEvent(i)->type == type) return true;
     return false;
 }
 
@@ -255,7 +255,7 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "    set x = 49\n"
         "    set x = x + 1\n"
         "  endloop\n"
-        "endfunction\n", "loop iteration limit reached; thread ended like retail's op limit"));
+        "endfunction\n", "loop iteration limit reached in main; thread ended like retail's op limit"));
     T_ASSERT(run_test_jass_error(
         "function main takes nothing returns nothing\n"
         "endfunction\n"
@@ -267,7 +267,7 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "endfunction\n"
         "globals\n"
         "  integer spun = Spin()\n"
-        "endglobals\n", "loop iteration limit reached; thread ended like retail's op limit"));
+        "endglobals\n", "loop iteration limit reached in Spin; thread ended like retail's op limit"));
 }
 
 /* A wrong argument type names the native and the thread's function, so a map's error can be found in its script. */
@@ -840,7 +840,7 @@ TEST(wc3_jass_map, map_configuration_roundtrip) {
         "  call SetMapFlag(MAP_FOG_MAP_EXPLORED, true)\n"
         "  call SetMapFlag(MAP_FOG_HIDE_TERRAIN, false)\n"
         "  call SetGamePlacement(MAP_PLACEMENT_FIXED)\n"
-        "  call SetGameSpeed(MAP_SPEED_FAST)\n"
+        "  call SetGameSpeed(MAP_SPEED_SLOW)\n"
         "  call SetGameDifficulty(MAP_DIFFICULTY_HARD)\n"
         "  call SetDefaultDifficulty(MAP_DIFFICULTY_EASY)\n"
         "  call SetResourceDensity(MAP_DENSITY_HEAVY)\n"
@@ -852,7 +852,9 @@ TEST(wc3_jass_map, map_configuration_roundtrip) {
         "  call BJassAssert(IsMapFlagSet(MAP_FOG_MAP_EXPLORED), \"explored flag\")\n"
         "  call BJassAssert(not IsMapFlagSet(MAP_FOG_HIDE_TERRAIN), \"hide terrain disabled\")\n"
         "  call BJassAssert(GetGamePlacement() == MAP_PLACEMENT_FIXED, \"placement\")\n"
-        "  call BJassAssert(GetGameSpeed() == MAP_SPEED_FAST, \"speed\")\n"
+        "  call BJassAssert(GetGameSpeed() == MAP_SPEED_SLOW, \"speed\")\n"
+        "  call SetGameSpeed(MAP_SPEED_FAST)\n"
+        "  call BJassAssert(GetGameSpeed() == MAP_SPEED_NORMAL, \"retail 1.29.2 clamps >= 2 to 2\")\n"
         "  call BJassAssert(GetGameDifficulty() == MAP_DIFFICULTY_HARD, \"difficulty\")\n"
         "  call BJassAssert(GetDefaultDifficulty() == MAP_DIFFICULTY_EASY, \"default difficulty\")\n"
         "  call BJassAssert(GetResourceDensity() == MAP_DENSITY_HEAVY, \"resource density\")\n"
@@ -1096,7 +1098,7 @@ TEST(wc3_jass_map, player_configuration_roundtrip) {
         "  call SetPlayerRaceSelectable(Player(0), false)\n"
         "  call SetPlayerController(Player(0), MAP_CONTROL_COMPUTER)\n"
         "  call SetPlayerTaxRate(Player(0), Player(1), PLAYER_STATE_RESOURCE_GOLD, 35)\n"
-        "  call SetPlayerHandicap(Player(0), 80.0)\n"
+        "  call SetPlayerHandicapBJ(Player(0), 80.0)\n"
         "  call SetPlayerHandicapXPBJ(Player(0), 300.0)\n"
         "  call SetPlayerOnScoreScreen(Player(0), true)\n"
         "  call BJassAssert(GetPlayerName(Player(0)) == \"Jaina\", \"player name\")\n"
@@ -1106,7 +1108,8 @@ TEST(wc3_jass_map, player_configuration_roundtrip) {
         "  call BJassAssert(not GetPlayerSelectable(Player(0)), \"race locked\")\n"
         "  call BJassAssert(GetPlayerController(Player(0)) == MAP_CONTROL_COMPUTER, \"controller\")\n"
         "  call BJassAssert(GetPlayerTaxRate(Player(0), Player(1), PLAYER_STATE_RESOURCE_GOLD) == 35, \"tax\")\n"
-        "  call BJassAssert(GetPlayerHandicap(Player(0)) == 80.0, \"handicap\")\n"
+        "  call BJassAssert(RAbsBJ(GetPlayerHandicap(Player(0)) - 0.8) < 0.001, \"handicap native multiplier\")\n"
+        "  call BJassAssert(RAbsBJ(GetPlayerHandicapBJ(Player(0)) - 80.0) < 0.01, \"handicap percentage wrapper\")\n"
         "  call BJassAssert(GetPlayerHandicapXP(Player(0)) == 3.0, \"xp handicap native multiplier\")\n"
         "  call BJassAssert(GetPlayerHandicapXPBJ(Player(0)) == 300.0, \"xp handicap percentage wrapper\")\n"
         "endfunction\n"
@@ -1224,9 +1227,13 @@ TEST(wc3_jass_map, region_rectangles_add_query_and_clear) {
     ));
 }
 
+/* The players sit in Human slots: ForceEnumPlayers skips empty slots. */
 TEST(wc3_jass_map, force_filters_counts_callbacks_and_alliances) {
+    mapPlayer_t human = { .used = true, .playerType = kPlayerTypeHuman };
+    bool ok;
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = &human;
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_PASSIVE, true);
-    T_ASSERT(run_test_jass(
+    ok = run_test_jass(
         "globals\n"
         "  integer enum_count = 0\n"
         "  integer enum_sum = 0\n"
@@ -1258,7 +1265,9 @@ TEST(wc3_jass_map, force_filters_counts_callbacks_and_alliances) {
         "  call ForceClear(picked)\n"
         "  call BJassAssert(not IsPlayerInForce(Player(0), picked), \"force clear\")\n"
         "endfunction\n"
-    ));
+    );
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    T_ASSERT(ok);
 }
 
 /* =========================================================================
@@ -1788,7 +1797,7 @@ TEST(wc3_jass_map, victory_publishes_event) {
         "function main takes nothing returns nothing\n"
         "  call RemovePlayer(Player(0), PLAYER_GAME_RESULT_VICTORY)\n"
         "  call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_GAME_RESULT) == 0, \"victory result\")\n"
-        "  call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_LEFT, \"victorious player left\")\n"
+        "  call BJassAssert(GetPlayerSlotState(Player(0)) != PLAYER_SLOT_STATE_LEFT, \"a winner has not left\")\n"
         "endfunction\n"
     );
     T_ASSERT(ok);

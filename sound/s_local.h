@@ -8,9 +8,12 @@
 #define SENTRY_MAX_FILES    10
 
 #define S_MAX_KITS          8192
-#define S_MAX_SFX           512
 #define S_MAX_CHANNELS      24
 #define S_HASH_BUCKETS      256
+#define S_MIX_BLOCK         1024 // stereo frames; one SDL callback's worth (S_Init asks for 1024), mixed per pass
+
+/* Every bus and the master at full volume, the mix a fresh mixer starts with. */
+#define S_MIX_DEFAULT ((soundMix_t){ .master = 1, .bus = { 1, 1, 1, 1 } })
 
 typedef enum {
     S_STREAM_MOVIE = 0,
@@ -73,9 +76,11 @@ typedef struct {
     sHashNode_t  hash_pool[S_MAX_KITS];
     uint32_t        hash_pool_used;
 
-    /* Path-keyed sfx table (mirrors Q2 known_sfx[]) */
-    sfx_t        known_sfx[S_MAX_SFX];
-    int          num_sfx;
+    /* Path-keyed sfx table (mirrors Q2 known_sfx[]). It grows instead of stopping at Q2's 512, because one map's
+     * sound configstrings can number about a thousand. Holders keep an sfx_t * only within one call, since growth
+     * moves the table; S_EndRegistration compacts it. */
+    ARRAY(sfx_t, known_sfx);
+    uint32_t     known_sfx_capacity;
 
     /* Registration sequence — bump on map load to free stale caches */
     int          registration_sequence;
@@ -103,6 +108,7 @@ typedef struct {
         int         delay;
         uint32_t       entity;
         uint32_t       loop_generation;
+        soundBus_t  bus;
         bool        looping;
         bool        is_positional;
         bool        active, notified_start;
@@ -117,7 +123,10 @@ typedef struct {
     sStreamState_t streams[S_STREAM_COUNT];
 
     SDL_AudioDeviceID device;
-    float             user_volume;
+    soundMix_t        mix;            /* the player's mix (S_SetMix); read by the mixer under the device lock */
+    float             gain;           /* master gain the last block ended on; the next ramps from it to mix.master */
+    float             envelope;       /* Audio Mode's level follower: peak of the mix, 0..1 of full scale */
+    uint16_t          muted_flags;    /* soundPolicy_t flags refused by S_PlaySoundPolicy (S_MuteSounds) */
     bool              initialized;
     void         *slk_rows;       /* UISounds.slk rows backing the named kits */
     uint32_t      slk_row_count;
@@ -126,6 +135,8 @@ typedef struct {
 extern sState_t s;
 
 /* s_sound.c */
+bool S_AudioFallbackPath(cstring_t path, cstring_t ext, char *out, size_t out_size);
+uint8_t *S_ReadAudioFile(cstring_t path, uint32_t *size);
 sfxcache_t *s_mp3_decode(uint8_t const *data, uint32_t size);
 void S_LoadSoundEntries(void);
 void S_BeginRegistration(void);
@@ -142,10 +153,10 @@ bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, in
 void S_TestMix(int16_t *out, uint32_t frames);
 #endif
 void S_BeginLoopingSounds(void);
-void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin, float volume, float attenuation);
+void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin, float volume, float attenuation,
+                          soundBus_t bus);
 void S_EndLoopingSounds(void);
 void S_SetListener(vec2_t const *origin, vec2_t const *right);
-void S_SetUserVolume(float volume);
 void S_StreamStart(sStreamId_t stream);
 uint32_t S_StreamSamples(sStreamId_t stream, int16_t const *samples, uint32_t frames);
 uint32_t S_StreamBufferedFrames(sStreamId_t stream);

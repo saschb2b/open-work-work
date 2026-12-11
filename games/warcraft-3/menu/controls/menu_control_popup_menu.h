@@ -106,6 +106,13 @@ static void UI_UpdatePopupVisibility(frameDef_t const *const *draw_order, uint32
     }
 }
 
+/* Visible popup rows shared by draw, scroll, hover and click so float rounding never hides the last row. */
+static uint32_t UI_PopupVisibleRows(frameDef_t const *menu, float content_height, float row_height) {
+    uint32_t rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
+    if (content_height > (float)rows * row_height + 0.0001f) rows++;
+    return MIN(rows, menu->Menu.ItemCount);
+}
+
 static void UI_DrawMenu(frameDef_t const *frame, rect_t const *rect) {
     refExport_t *renderer = mi.GetRenderer();
     frameDef_t const *backdrop = UI_FindFrameNear(frame, frame->Control.Backdrop.Normal);
@@ -129,13 +136,7 @@ static void UI_DrawMenu(frameDef_t const *frame, rect_t const *rect) {
     if (!font) {
         return;
     }
-    visible_rows = content_height > 0.0f ? (uint32_t)floorf(content_height / row_height) : 0;
-    if (content_height > (float)visible_rows * row_height + 0.0001f) {
-        visible_rows++;
-    }
-    if (visible_rows > frame->Menu.ItemCount) {
-        visible_rows = frame->Menu.ItemCount;
-    }
+    visible_rows = UI_PopupVisibleRows(frame, content_height, row_height);
     max_scroll = frame->Menu.ItemCount > visible_rows ? frame->Menu.ItemCount - visible_rows : 0;
     if (active_popup_scroll_menu != frame) {
         active_popup_scroll_menu = frame;

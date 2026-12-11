@@ -217,14 +217,19 @@ class ParityDriveTest(unittest.TestCase):
         self.assertIn('key --clearmodifiers F9', self.xdotool())
 
     def alive(self, instance):
-        """True while the instance's game runs; a zombie counts as stopped, since CI's PID 1 never reaps orphans."""
-        pid = int((self.fake / f'pid-{instance}').read_text())
-        try:
-            os.kill(pid, 0)
-            stat = Path(f'/proc/{pid}/stat').read_text()
-        except (ProcessLookupError, FileNotFoundError):
-            return False
-        return stat.rsplit(')', 1)[1].split()[0] != 'Z'
+        """True while any process of the instance runs: the fake gamescope, the driver's _inner and the game all
+        inherit the instance's WC3_DRIVE_STATE. A zombie counts as stopped, since CI's PID 1 never reaps orphans.
+        This used to read the pid the fake game writes as its first line, so a game the driver stopped before that
+        line (a failed start on a busy runner) left no file and the test crashed instead of seeing it stopped."""
+        marker = f'WC3_DRIVE_STATE={self.fake / instance}'.encode()
+        for proc in Path('/proc').iterdir():
+            try:
+                if (proc.name.isdigit() and marker in (proc / 'environ').read_bytes().split(b'\0') and
+                        (proc / 'stat').read_text().rsplit(')', 1)[1].split()[0] != 'Z'):
+                    return True
+            except OSError:  # gone meanwhile, or another user's
+                continue
+        return False
 
     def test_zombie_game_counts_as_stopped(self):
         # A game nobody reaps stays a zombie; status must not report it and stop must not wait it out.

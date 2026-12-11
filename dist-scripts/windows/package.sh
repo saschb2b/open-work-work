@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Package a Windows build into the release's Windows files (docs/windows-build.md#release-files):
-#   Open-Work-Work-Setup.exe        the download: a per-user installer (installer.nsi)
-#   open-work-work-windows-x64.zip  what the game's own updater unpacks over a copy (docs/updates.md)
+#   Open-Work-Work-<version>-Setup.exe        the download: a per-user installer (installer.nsi)
+#   open-work-work-<version>-windows-x64.zip  what the game's own updater unpacks over a copy (docs/updates.md)
 # Run from the checkout after `make BUILD=release FFMPEG=1 build`, in MSYS2 MINGW64 with zip, unzip and NSIS:
 #   bash dist-scripts/windows/package.sh <version> <out dir>
+# The version names the files (tools/update_manifest.py names them the same). The installer's name has no "windows-x64":
+# launchers that pick a release's file by its system and processor (RecompLauncher) take the zip, never the installer.
 set -euo pipefail
 
 version=$1
@@ -15,18 +17,29 @@ rm -rf "$tree"
 mkdir -p "$tree" "$out"
 cp build/bin/openwarcraft3.exe "$tree/"
 # Only the modules: build/lib also holds build stamps such as .wc3-sc2api-build-config, and the updater refuses an
-# archive with a top-level file that is not an .exe or .dll, so 0.1.0 could not have updated from such a zip. The
-# editor module ships from the editor's version 1 (docs/editor.md, decision 4); until then a release shows no Editor
-# button.
+# archive with a top-level file that is not an .exe or .dll, so 0.1.0 could not have updated from such a zip.
+# libeditor is one of the modules: the editor ships as a preview (docs/editor.md, decision 4), and the launcher shows
+# its Editor button when the module is here.
 for dll in build/lib/*.dll; do
-    [[ $dll == *-test.dll || $dll == */libeditor.dll ]] || cp "$dll" "$tree/"
+    [[ $dll == *-test.dll ]] || cp "$dll" "$tree/"
 done
+[[ -f "$tree/libeditor.dll" ]] || { echo "package.sh: build/lib/libeditor.dll is missing" >&2; exit 1; }
 cp -r build/share "$tree/"
+# The end-user license (EULA.txt), which installer.nsi also shows before it installs.
+mkdir -p "$tree/licenses"
+cp EULA.txt "$tree/licenses/"
+# Internet play when the build had EOS=1: game.mk puts the SDK runtime in build/bin, and it goes beside the exe.
+bash "$here/../eos/bundle.sh" "$tree" build/bin/EOSSDK-Win64-Shipping.dll "$tree"
 # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.
 bash "$here/bundle_mingw_dlls.sh" "$tree" build/bin/openwarcraft3.exe build/lib/*.dll
 ls "$tree"/avcodec-*.dll "$tree"/avformat-*.dll >/dev/null # a release plays movies and music (FFMPEG=1)
+# The LGPL FFmpeg from dist-scripts/ffmpeg/build.sh: its licence and source note, and nothing else may ship.
+mkdir -p "$tree/licenses"
+cp -r build/ffmpeg/licenses/. "$tree/licenses/"
+python3 "$here/../ffmpeg/check_license.py" "$tree"
 
-zip="$(cd "$out" && pwd)/open-work-work-windows-x64.zip"
+zip="$(cd "$out" && pwd)/open-work-work-$version-windows-x64.zip"
+setup="$out/Open-Work-Work-$version-Setup.exe"
 rm -f "$zip"
 (cd "$tree" && zip -qr "$zip" .)
 # The updater's rule for entries (UPD_SafeEntry, common/update_apply.c): under bin/ lib/ share/ licenses/, or a
@@ -42,5 +55,5 @@ nums=0.0.0.0
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && nums=$version.0
 # makensis works in the script's folder: every path it gets is absolute.
 makensis -V2 -WX -DVERSION="$version" -DVERSION_NUMS="$nums" -DSOURCE="$(cygpath -wa "$tree")" \
-    -DOUTFILE="$(cygpath -wa "$out/Open-Work-Work-Setup.exe")" "$(cygpath -wa "$here/installer.nsi")"
-ls -l "$zip" "$out/Open-Work-Work-Setup.exe"
+    -DOUTFILE="$(cygpath -wa "$setup")" "$(cygpath -wa "$here/installer.nsi")"
+ls -l "$zip" "$setup"

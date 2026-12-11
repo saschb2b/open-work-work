@@ -85,10 +85,104 @@ and death. It does not apply weapon-type multipliers or armor.
   Mana Shield is a finite damage-to-mana conversion. Keep these as distinct
   mechanics, not generic numeric modifiers.
 
-JASS `UnitDamageTarget` currently accepts but does not model its attack type,
-damage type, and weapon type arguments; it calls `T_Damage` with the supplied
-amount. Preserve that limitation explicitly until typed JASS damage is
-implemented.
+JASS `UnitDamageTarget` applies its attack and damage types through
+`G_ScriptDamageAmount` before `T_Damage`; see
+[script damage](attack-damage.md#script-damage-unitdamagetarget-unitdamagepoint). Its weapon type
+is still unused.
+
+## Movement speed and its limits
+
+`unit_effective_speed` (`games/warcraft-3/game/skills/s_move.c`) is the one place a unit's speed is computed; every
+step, arrival tolerance and group cap reads it through `unit_movedistance`. It starts from `unitinfo.MoveSpeed`
+(spawn copies `UnitBalance.spd`; `SetUnitMoveSpeed` writes it), adds the flat bonuses (Boots of Speed), multiplies
+the percentage modifiers and the per-ability factors, and then holds the result to retail's limits
+(`unit_clamp_speed`):
+
+| Limit | Source | Retail 1.29.2 |
+| --- | --- | --- |
+| A unit's minimum and maximum | `Units\MiscGame.txt` `[Misc]` `MinUnitSpeed`, `MaxUnitSpeed` | 150, 400 |
+| A building type's (an uprooted Ancient: `isbldg=1`, `spd=40`) | `MinBldgSpeed`, `MaxBldgSpeed` | 25, 400 |
+| One unit type's own | `Units\UnitBalance.slk` `minSpd`, `maxSpd`; 0 means the Misc limit | critters `minSpd=100`, `ntor` 75, `nskk` 200; `Nal2`/`Nal3`/`Nalm` (Naga Sea Witch) `maxSpd=522` |
+| A map saved in the Reign of Chaos format | 25 as the unit minimum, in the code (`ROC_MAP_MIN_UNIT_SPEED`) | see below |
+
+So a Footman (270) under Slow (`Aslo` DataA 0.6) walks at 150, not 108, and a Blademaster (320) under level 3
+Endurance Aura (`AOae` DataA 0.3) runs at 400, not 416, with or without Boots of Speed (`AIms` DataA 60). The four
+Misc keys are read by `G_InitSpeedConstants` (`g_main.c`) into `game.constants`; a map's `war3mapMisc.txt` is read
+before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without a key gets the 1.29.2 value.
+
+- **The Reign of Chaos minimum.** `MiscGame.txt` says above `MinUnitSpeed`: "Maps saved with a Reign of Chaos
+  version of the editor will use 25 for the min unit speed value since it wasn't increased to 150 until Frozen
+  Throne." No data file carries that 25, so it is a constant, applied where `G_IsReignOfChaosMap` holds (w3i format
+  24 or lower). All 45 retail `.w3m` maps are format 18 and all `.w3x` maps format 25. Which mark the retail
+  executable tests is not in the data: 43 of those `.w3m` were saved by editor builds 6030 to 6060, the editor that
+  shipped with The Frozen Throne, and only two by older builds, so "the map's format" is our reading of "a Reign of
+  Chaos version of the editor". The building minimum and both maximums are the same on every map.
+- **A unit that cannot move keeps 0.** The minimum is not applied to a unit without a speed (a building), nor to one
+  an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the product 0 while
+  `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
+  translate and gets the minimum. Stun, Ensnare, Entangling Roots and a rooted Ancient do not go through the speed
+  at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their orders, and their speed stays the nominal one.
+- **Speed items and Wind Walk are percentages like the others.** See [the bonus fields](#which-field-holds-a-movement-speed-bonus).
+- **Earthquake** keeps its own floor of 140 (`EARTHQUAKE_MIN_MOVE_SPEED`) inside the product; under the stock limits
+  the unit minimum of 150 is what a player sees, and the 140 only shows on a Reign of Chaos map or for a unit type
+  with a lower `minSpd`.
+- **The readouts.** The info panel's Move Speed word (the armor tooltip, `hud_infopanel.c`) reads the speed the unit
+  moves at, through `S_UnitMoveSpeed`, so it changes under Slow, an aura or Boots of Speed as retail's does. The word's
+  bounds are `UI\MiscData.txt` `[InfoPanel]` `SpeedVerySlow=175`, `SpeedSlow=220`, `SpeedAverage=280`,
+  `SpeedFast=350` (below the first is "Very Slow", from the last up "Very Fast") and its texts `GlobalStrings.fdf`
+  `MOVESPEEDVERYSLOW` to `MOVESPEEDVERYFAST`. A Slowed Footman reads "Very Slow" (150), one under level 1 Endurance
+  Aura "Fast" (297); the word used to come from `unitinfo.MoveSpeed`, the base, and read "Average" in both. JASS
+  `GetUnitMoveSpeed` deliberately stays the base: see
+  [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member steers with the base
+  (`locust_steer`), which is its effective speed too: the locust `uloc` has `spd=400`, the stock `MaxUnitSpeed`,
+  and carries Locust (`Aloc`), so no aura, buff or item reaches it. Only a map that lowers `MaxUnitSpeed` below 400
+  or a script's `SetUnitMoveSpeed` on a locust would tell the two apart, and the data does not say what retail does
+  there. `wc3_move_speed_readout.*` (`t_move_speed_readout.c`) covers both readouts.
+
+`wc3_unit_speed_clamp.*` (`t_unit_speed_clamp.c`) covers each row of the table, the zero cases and the Misc override.
+No save or wire layout changes: the limits are constants and the speed is derived on every read.
+
+### Which field holds a movement-speed bonus
+
+The `Data` column a bonus lives in is named by its label in `Units\AbilityMetaData.slk` (`field=Data`, `data` 1 to 9
+for A to I, `useSpecific` the rawcodes, `displayName` a `WESTRING_AEVAL_*` key that `UI\WorldEditStrings.txt` turns
+into "Movement Speed Increase (%)", "Movement Speed Factor" and so on). List every movement label with:
+
+```sh
+build/bin/mpqtool -data "$WC3DATA" cat 'Units\AbilityMetaData.slk'   # rows whose displayName text names Move or Speed
+```
+
+Every alias of a class reads its own row: the status keeps the applying rawcode (`status->data` or
+`source_ability`), and the stock rawcode is only the default when none was recorded.
+
+| Ability (aliases with the same `code`) | Field | 1.29.2 value | Read by |
+| --- | --- | --- | --- |
+| Wind Walk `AOwk` (`ANwk`) | DataB "Movement Speed Increase (%)"; DataA is the transition time | 0.1 / 0.4 / 0.7 (`ANwk` 0.1) | `S_WindWalkMoveBonus` |
+| Potion of Speed `AIsp` | DataA "Movement Speed Increase" | 0.6 | `S_ItemSpeedBonus` |
+| Scroll of Speed `AIsa` (Rune of Speed `APsa`) | DataA "Movement Speed Increase" | 2 | `S_ItemSpeedBonus` |
+| Endurance Aura `AOae` (`AIae`, `SCae`, `AOr2`) | DataA, attack DataB | 0.1 / 0.2 / 0.3 | `S_EnduranceMoveBonus` |
+| Unholy Aura `AUau` (`AIau`, `ACua`) | DataA, regeneration DataB | 0.1 / 0.2 / 0.3 | `S_UnholyMoveBonus` |
+| Bloodlust `Ablo` (`ACbl`) | DataB; DataA is attack rate | 0.25 | `Bblo` authored modifier |
+| Frenzy `Afzy` | DataB; DataA is attack rate | 0.25 | `Bfzy` authored modifier |
+| Slow `Aslo` (`ACsw`, `AIos`) | DataA "Movement Speed Factor", attack DataB | 0.6 | `S_HumanMoveFactor` |
+| Cripple `Acri` (`Scri`, `ACcr`) | DataA, attack DataB, damage DataC | 0.75 | `Bcri` authored modifier |
+| Boots of Speed `AIms` | DataA "Movement Speed Bonus", flat | 60 | `CAbilityMoveSpeedBonus` |
+| Engineering Upgrade `ANeg` | DataA "Move Speed Bonus" | 0.1 / 0.2 / 0.3 | `S_TinkerEngineeringMoveBonus` |
+| Thunder Clap `AHtc`, Cold Arrows `AHca`, Slow Poison `Aspo`, Drunken Haze `ANdh`, Shadow Strike `AEsh` | DataC, DataB, DataB, DataC, DataB | | authored modifiers, `shadow_strike` |
+| Defend `Adef`, `Amdf` | DataC "Movement Speed Factor" | 0.3 / 0.33 | `S_HumanMoveFactor` |
+
+Until 2026-12-07 three of these read the wrong data: Wind Walk took the stock row's DataA (0.6) times 0.01 (a 0.6%
+bonus), a speed item set the speed to `MaxUnitSpeed` whatever the unit's other modifiers (a Slowed Footman under a
+Scroll ran at 400, now 270 * 3 * 0.4 = 324), and Frenzy took DataB off the armor. The Scroll's 200% still takes any
+unit of 134 or more to the maximum, which is what its tooltip promises ("to the maximum movement speed"); a Peasant
+(190) with a Potion now runs at 304, a Footman at 400 (432). The metadata's `useSpecific` for Bloodlust's DataB reads
+`ACbl.Afzy` (a dot for a comma), so the World Editor gives Frenzy's DataB no label; Frenzy's tooltip ("movement
+speed by <Afzy,DataB1,%>%") names it.
+
+All remaining stock movement-speed fields (`Absk` Berserk `DataA`, `Aasl` Slow Aura `DataA`, `ACtc`/`ACt2` Slam `DataC` via `BCtc`, `AHbn` Banish `DataA`, and `Bfro` via `MiscGame.txt` `FrostMoveSpeedDecrease`/`FrostAttackSpeedDecrease`) are now read from authored data.
+
+`wc3_speed_bonus_fields.*` (`t_speed_bonus_fields.c`) covers Wind Walk's levels and an alias, the Potion, the
+Scroll's area with a Slowed ally, the Rune's own row, and Frenzy.
 
 ## Change and test checklist
 

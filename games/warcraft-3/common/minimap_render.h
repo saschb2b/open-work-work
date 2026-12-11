@@ -3,7 +3,9 @@
 
 #include "games/warcraft-3/common/minimap.h"
 #include "common/mapinfo.h"
+#include "common/mpq.h"
 #include "common/stb_slk.h"
+#include <stdio.h>
 
 /* World overlays use the centered, aspect-preserving area of WC3's square
  * minimap texture. */
@@ -25,9 +27,12 @@ static inline vec2_t wc3_minimap_marker_size(wc3MinimapContact_t contact) {
     return MAKE(vec2_t, size, size);
 }
 
+static inline rect_t wc3_minimap_marker_rect_sized(vec2_t const *point, float size) {
+    return point ? MAKE(rect_t, point->x - size * 0.5f, point->y - size * 0.5f, size, size) : (rect_t){ 0 };
+}
+
 static inline rect_t wc3_minimap_marker_rect(vec2_t const *point, wc3MinimapContact_t contact) {
-    vec2_t const size = wc3_minimap_marker_size(contact);
-    return point ? MAKE(rect_t, point->x - size.x * 0.5f, point->y - size.y * 0.5f, size.x, size.y) : (rect_t){ 0 };
+    return wc3_minimap_marker_rect_sized(point, wc3_minimap_contact_size(contact));
 }
 
 typedef enum {
@@ -109,6 +114,27 @@ static inline uint32_t wc3_minimap_special_assets(
         count++;
     }
     return count;
+}
+
+/* A map's own pictures, in the order the map-info screens (Custom Game, LAN, map browser) take one: World Editor's
+ * custom preview, then the minimap image it generates, or the TGA some tools write in its place. The loading screen's
+ * melee preview and the game's minimap draw the minimap image only: WC3_MAP_MINIMAP_IMAGES. */
+static cstring_t const wc3_map_pictures[] = { "war3mapPreview.tga", "war3mapMap.blp", "war3mapMap.tga", NULL };
+#define WC3_MAP_MINIMAP_IMAGES (wc3_map_pictures + 1) // wc3_map_pictures without the custom preview
+
+/* The first of `names` that the map archive holds with any bytes, or NULL. A member that opens but is empty is no
+ * picture (Uther Party ships a zero-byte war3mapMap.blp): it is logged and the next name is tried. Taking it made the
+ * texture registration fail and the minimap draw the placeholder. */
+static inline cstring_t wc3_map_picture(handle_t archive, cstring_t const *names, cstring_t map) {
+    for (; *names; names++) {
+        handle_t file;
+        if (!SFileOpenFileEx(archive, *names, SFILE_OPEN_FROM_MPQ, &file)) continue;
+        uint32_t const size = SFileGetFileSize(file, NULL);
+        SFileCloseFile(file);
+        if (size) return *names;
+        fprintf(stderr, "%s: %s is empty, so it is no picture\n", map, *names);
+    }
+    return NULL;
 }
 
 #endif

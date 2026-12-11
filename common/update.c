@@ -201,6 +201,10 @@ void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size) {
 /* The release's notes page, from its tag as the download's address is: update.json's "notes" is not followed. */
 void UPD_NotesUrl(cstring_t tag, string_t out, size_t size) { snprintf(out, size, UPD_RELEASES "/tag/%s", tag); }
 
+/* RecompLauncher sets RECOMPLAUNCHER=1 in every game it starts and installs each release itself; an update of our
+ * own would replace files under it and break its version tracking (docs/recomplauncher.md). */
+bool UPD_LauncherManaged(void) { cstring_t v = getenv("RECOMPLAUNCHER"); return v && !strcmp(v, "1"); }
+
 /* Four hex digits at p, or -1. */
 static long upd_hex4(char const *p, char const *e) {
     char text[5] = "";
@@ -329,27 +333,8 @@ void UPD_Sha256Init(updSha256_t *s) {
                                0x5be0cd19 } };
 }
 
-void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size) {
-    uint8_t const *p = data;
-    s->len += size;
-    while (size) {
-        size_t const take = size < 64 - s->fill ? size : 64 - s->fill;
-        memcpy(s->buf + s->fill, p, take);
-        s->fill += (uint32_t)take, p += take, size -= take;
-        if (s->fill == 64) upd_sha256_block(s->h, s->buf), s->fill = 0;
-    }
-}
-
-void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]) {
-    uint64_t const bits = s->len * 8;
-    uint8_t const one = 0x80, zero = 0;
-    uint8_t length[8];
-    UPD_Sha256Update(s, &one, 1);
-    while (s->fill != 56) UPD_Sha256Update(s, &zero, 1);
-    FOR_LOOP(i, 8) length[i] = (uint8_t)(bits >> (56 - 8 * i));
-    UPD_Sha256Update(s, length, sizeof(length));
-    FOR_LOOP(i, 32) out[i] = (uint8_t)(s->h[i / 4] >> (24 - 8 * (i % 4)));
-}
+void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size) { Sha_Update(s, upd_sha256_block, data, size); }
+void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]) { Sha_Final(s, upd_sha256_block, out, 8); }
 
 /* Its buffer is the call's own: the update thread and the map browser's thread (client/cl_mapsite.c) hash files at
  * the same time. */

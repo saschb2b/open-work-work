@@ -173,6 +173,7 @@ static bool JassUnitWeaponRealField(edict_t *unit, uint32_t field, int32_t index
         case MAKEFOURCC('u','a','1','r'): slot = &attack->range; break;
         case MAKEFOURCC('u','d','p','1'): slot = &attack->damagePoint; break;
         case MAKEFOURCC('u','b','s','1'): slot = &attack->backswingPoint; break;
+        case MAKEFOURCC('u','a','1','z'): slot = &attack->projectile.speed; break;
         default:
             return false;
     }
@@ -334,8 +335,9 @@ uint32_t BlzGetAbilityCooldown(jass_t *j) {
 uint32_t BlzGetUnitAbilityCooldown(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
-    abilityLevel_t const *row = unit ? G_AbilityLevel(code, (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1) : NULL;
-    return jass_pushnumber(j, row && G_UnitAbilityLevel(unit, code) ? row->cool : 0.0f);
+    uint32_t const level = (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1;
+    abilityLevel_t const *row = unit ? G_AbilityLevel(code, level) : NULL;
+    return jass_pushnumber(j, row && G_UnitAbilityLevel(unit, code) ? S_SpellUnitCooldown(unit, code, level) : 0.0f);
 }
 uint32_t BlzGetUnitAbilityManaCost(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
@@ -372,6 +374,11 @@ uint32_t BlzUnitDisableAbility(jass_t *j) {
     static bool warned;
     (void)j;
     if (!warned) { warned = true; fprintf(stderr, "WC3: BlzUnitDisableAbility is not implemented; ignoring\n"); }
+    return 0;
+}
+uint32_t UnitSetConstructionProgress(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_SetConstructionProgress(whichUnit, (float)jass_checkinteger(j, 2) / 100.0f);
     return 0;
 }
 /* TODO: building upgrade progress is driven by the production queue; scripts cannot set it yet. */

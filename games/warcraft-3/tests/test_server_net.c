@@ -11,6 +11,7 @@
 
 #include "common/shared.h"
 #include "../../../common/net.h"
+#include "../../../common/online_packet.h"
 #include "../../../client/client.h"
 #include "server/server.h"
 #include "common/server_api.h"
@@ -134,6 +135,52 @@ TEST(server_net, scheduler_clamps_multi_tick_wall_clock_backlog) {
     T_EQ(SV_ClampSimulationDeadline(220, 100), 220);
     T_EQ(SV_ClampSimulationDeadline(200, 100), 100);
     T_EQ(SV_ClampSimulationDeadline(180, 100), 100);
+}
+
+static uint32_t test_speed_frames;
+static void test_speed_run_frame(void) { test_speed_frames++; }
+
+/* SV_Frame paces simulation ticks by CS_TICK_MSEC (167 ms Slow, 125 ms Normal, 100 ms Fast), and SV_LobbySetConfig
+ * updates sv_game_speed so the lobby's speed reaches game startup (issue #308). */
+TEST(server_net, tick_msec_configstring_scales_server_frame_rate_and_lobby_speed) {
+    struct game_export speed_ge = { .RunFrame = test_speed_run_frame };
+    struct game_export *saved_ge = ge;
+
+    test_client_stubs_clear_cvars();
+    memset(&sv, 0, sizeof(sv)); memset(&svs, 0, sizeof(svs));
+    svs.initialized = true;
+    sv.state = ss_game;
+    ge = &speed_ge;
+
+    /* Normal (0.8x = 125 ms/tick): 1000 real ms advances 8 ticks (800 ms of game time). */
+    snprintf(sv.configstrings[CS_TICK_MSEC], sizeof(sv.configstrings[CS_TICK_MSEC]), "125");
+    test_speed_frames = 0; sv.framenum = 0; sv.time = 0; svs.realtime = 0; sv.next_frame_msec = 125;
+    FOR_LOOP(i, 40) SV_Frame(25);
+    T_EQ(test_speed_frames, 8u);
+    T_EQ(sv.time, 800u);
+
+    /* Fast (1.0x = 100 ms/tick): 1000 real ms advances 10 ticks (1000 ms of game time). */
+    snprintf(sv.configstrings[CS_TICK_MSEC], sizeof(sv.configstrings[CS_TICK_MSEC]), "100");
+    test_speed_frames = 0; sv.framenum = 0; sv.time = 0; svs.realtime = 0; sv.next_frame_msec = 100;
+    FOR_LOOP(i, 40) SV_Frame(25);
+    T_EQ(test_speed_frames, 10u);
+    T_EQ(sv.time, 1000u);
+
+    /* Slow (0.6x = 167 ms/tick): 1002 real ms advances 6 ticks (600 ms of game time). */
+    snprintf(sv.configstrings[CS_TICK_MSEC], sizeof(sv.configstrings[CS_TICK_MSEC]), "167");
+    test_speed_frames = 0; sv.framenum = 0; sv.time = 0; svs.realtime = 0; sv.next_frame_msec = 167;
+    FOR_LOOP(i, 1002) SV_Frame(1);
+    T_EQ(test_speed_frames, 6u);
+    T_EQ(sv.time, 600u);
+
+    /* SV_LobbySetConfig propagates the lobby's chosen speed into sv_game_speed for G_GameSpeedInitMap. */
+    svs.lobby.active = true;
+    SV_LobbySetConfig(1, 2, "SpeedMap");
+    T_EQ(svs.lobby.game_speed, 1u);
+    T_EQ(Cvar_Integer("sv_game_speed", 2), 1);
+
+    test_client_stubs_clear_cvars();
+    ge = saved_ge;
 }
 
 void SV_HandleUnitUIRequest(client_t *client, sizeBuf_t *msg) { (void)client; (void)msg; }
@@ -1156,6 +1203,7 @@ TEST(server_net, lobby_team_selection_expands_map_forces) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1226,6 +1274,7 @@ TEST(server_net, lobby_launch_marks_only_resolved_slots) {
     FOR_LOOP(i, 4) {
         memset(&slot, 0, sizeof(slot));
         slot.visible = true;
+        slot.handicap = 100; /* full hit points; the lobby refuses 0 */
         slot.client = MAX_CLIENTS;
         slot.map_player = i;
         slot.type = types[i];
@@ -1423,6 +1472,31 @@ TEST(server_net, snapshot_delta_handles_entity_numbers_above_9999) {
     SV_Shutdown();
 }
 
+/* An entity new to a client's snapshot is listed even when nothing changed since its signon baseline, as Quake II
+ * forces it: the client starts a full snapshot from an empty table, so an unlisted entity is one it must not draw. */
+TEST(server_net, new_snapshot_entity_unchanged_since_its_baseline_is_still_listed) {
+    static uint8_t buffer[1024];
+    clientFrame_t const to = { .first_entity = 0, .num_entities = 1 };
+    sizeBuf_t msg;
+    uint32_t bits = 1;
+
+    reset_server_state(1);
+    SV_InitGame();
+    test_edicts[5].s = (entityState_t){ .number = 5, .model = 3, .origin = { 64, 0, 0 } };
+    test_ge.num_edicts = 6;
+    SV_CreateBaseline();
+    svs.client_entities[0] = test_edicts[5].s;
+    SZ_Init(&msg, buffer, sizeof(buffer));
+    SV_EmitPacketEntities(NULL, &to, &msg);
+    msg.readcount = 0;
+    T_EQ(MSG_ReadByte(&msg), svc_packetentities);
+    T_EQ(MSG_ReadEntityBits(&msg, &bits), 5);
+    T_EQ(bits, 0);
+    T_EQ(MSG_ReadEntityBits(&msg, &bits), 0); /* the end of the list */
+    T_EQ(bits, 0);
+    SV_Shutdown();
+}
+
 TEST(server_net, snapshot_overflow_retains_game_prioritized_minimap_contact) {
     static struct client_s game_client;
     client_t *client;
@@ -1500,6 +1574,7 @@ TEST(server_net, lobby_start_preserves_connected_clients) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1561,6 +1636,7 @@ TEST(server_net, lobby_start_same_map_is_noop) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1603,6 +1679,7 @@ TEST(server_net, local_lobby_start_discards_same_map_lan_guests) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1650,6 +1727,7 @@ TEST(server_net, lobby_map_transition_preserves_client_indices_with_holes) {
     SV_StartLobby("Maps\\Melee\\Before.w3m");
     SV_LobbySetConfig(4, 4, "Before");
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.type = LOBBY_SLOT_OPEN;
     slot.map_player = 0;
@@ -1701,6 +1779,7 @@ TEST(server_net, lobby_rejects_remote_when_slots_full) {
     SV_LobbySetConfig(2, 1, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1745,6 +1824,8 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     svs.lobby.slots[1].race = kPlayerRaceNightElf;
     svs.lobby.slots[1].team = 2;
     svs.lobby.slots[1].color = 6;
+    svs.lobby.slots[1].difficulty = 2;
+    svs.lobby.slots[1].handicap = 70;
     snprintf(svs.lobby.slots[1].name, sizeof(svs.lobby.slots[1].name), "Remote");
 
     SV_LobbyWriteSetup(cl);
@@ -1770,6 +1851,8 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0);
+        T_EQ(MSG_ReadByte(&msg), 0); /* difficulty */
+        T_EQ(MSG_ReadByte(&msg), 0); /* handicap */
         MSG_ReadString(&msg, text);
         T_STREQ(text, "");
     }
@@ -1781,8 +1864,49 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     T_EQ(MSG_ReadByte(&msg), kPlayerRaceNightElf);
     T_EQ(MSG_ReadByte(&msg), 2);
     T_EQ(MSG_ReadByte(&msg), 6);
+    T_EQ(MSG_ReadByte(&msg), 2);
+    T_EQ(MSG_ReadByte(&msg), 70);
     MSG_ReadString(&msg, text);
     T_STREQ(text, "Remote");
+}
+
+/* A slot's AI level and handicap reach its map player when the game starts; a player no slot names keeps 0, the
+ * game's own defaults. A handicap outside 1..100 would give the units no hit points (or more than their type's), so
+ * such a slot is refused and keeps its settings. */
+TEST(server_net, lobby_slot_difficulty_and_handicap_reach_the_map_player) {
+    mapInfo_t info = { 0 };
+    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_COMPUTER,
+                         .race = kPlayerRaceOrc, .team = 1, .color = 1, .difficulty = 2, .handicap = 70 };
+
+    reset_server_state(1);
+    FOR_LOOP(i, 3) info.players[i].used = true, info.players[i].playerType = kPlayerTypeHuman;
+    test_mapinfo = &info;
+    sv.state = ss_lobby;
+    memset(&svs.lobby, 0, sizeof(svs.lobby));
+    svs.lobby.active = true;
+    SV_LobbySetConfig(2, 2, "Test");
+    SV_LobbySetSlot(1, &slot);
+    T_EQ(svs.lobby.slots[1].difficulty, 2);
+    T_EQ(svs.lobby.slots[1].handicap, 70);
+    FOR_LOOP(i, 2) {
+        lobbySlot_t bad = slot;
+        bad.difficulty = 0;
+        bad.handicap = i ? 101 : 0;
+        SV_LobbySetSlot(1, &bad);
+        T_EQ(svs.lobby.slots[1].difficulty, 2);
+        T_EQ(svs.lobby.slots[1].handicap, 70);
+    }
+    info.players[2].handicap = 55; /* left from an earlier load */
+    SV_ApplyLobbySettings(&info);
+    T_EQ(info.players[1].playerType, kPlayerTypeComputer);
+    T_EQ(info.players[1].difficulty, 2);
+    T_EQ(info.players[1].handicap, 70);
+    T_EQ(info.players[2].handicap, 0);
+    T_EQ(info.players[2].difficulty, 0);
+    SAFE_DELETE(info.players[1].playerName, MemFree);
+    SAFE_DELETE(info.teams, MemFree);
+    svs.lobby.active = false;
+    test_mapinfo = NULL;
 }
 
 TEST(server_net, multicast_syncs_updates_to_all_connected_clients) {
@@ -2115,7 +2239,7 @@ TEST(server_net, idle_lobby_sends_keepalives_without_simulating) {
 
 /* A host lobby with an Open slot 1 for one real UDP guest; returns the guest socket, joined and drained. */
 static int start_lobby_with_udp_guest(unsigned short port) {
-    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
+    lobbySlot_t slot = { .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
     static mapInfo_t info;
     char text[16];
     int sock;
@@ -2616,8 +2740,8 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     test_mapinfo = &info;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
     SV_LobbySetConfig(2, 2, "Test");
-    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
-    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .team = 1, .color = 1, .name = "Open" });
     int const sock = open_peer_socket();
     T_ASSERT(sock >= 0); T_NOT_NULL(peer);
@@ -2752,8 +2876,8 @@ static int start_game_with_udp_guest(unsigned short port, testPeer_t *peer) {
     FOR_LOOP(i, 2) test_edicts[i].client = &rejoin_game_clients[i], rejoin_game_clients[i].ps.number = i;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
     SV_LobbySetConfig(2, 2, "Test");
-    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
-    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .team = 1, .color = 1, .name = "Open" });
     if ((sock = open_peer_socket()) < 0) return -1;
     send_connect_userinfo(sock, port, 1, "\\name\\Guest");
@@ -3028,8 +3152,8 @@ TEST(server_net, guest_lost_before_it_began_leaves_at_once) {
     test_mapinfo = &info;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
     SV_LobbySetConfig(2, 2, "Test");
-    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
-    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .name = "Open" });
     sock = open_peer_socket();
     T_ASSERT(sock >= 0);
@@ -3822,7 +3946,7 @@ TEST(server_net, external_step_budget_uses_server_clock_and_stops_at_terminal_st
  * ========================================================================= */
 void test_client_stubs_set_fs_root(cstring_t root);
 
-#define XFER_SLOTS 64 // datagrams in flight; one burst of BZ_MAPXFER_BURST and the request that follows it
+#define XFER_SLOTS (BZ_MAPXFER_WINDOW_EOS / BZ_MAPXFER_CHUNK_EOS + 2) // datagrams in flight; the largest window (EOS) and the request after it
 #define XFER_DATAGRAM (4 + BZ_MAPXFER_HEADER + BZ_MAPXFER_CHUNK) // bytes; the out-of-band marker and a full mapdata
 #define XFER_BIG_MAP ((128u << 20) + 3 * BZ_MAPXFER_CHUNK + 7) // bytes; past the old 128 MiB limit; a short last piece
 #define XFER_BURST (BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK) // bytes one "getmap" request is answered with
@@ -3830,6 +3954,7 @@ void test_client_stubs_set_fs_root(cstring_t root);
 
 static struct {
     uint32_t head, count, delivered, other;   /* the queue; datagrams handed over; sequenced ones, not queued */
+    uint32_t packets;                         /* EOS P2P packets the datagrams took (online_packet.c fragments) */
     NETSOURCE src[XFER_SLOTS];
     uint32_t size[XFER_SLOTS];
     uint8_t data[XFER_SLOTS][XFER_DATAGRAM];
@@ -3849,6 +3974,23 @@ static void xfer_hook(NETSOURCE netsrc, int length, void const *data, netadr_t t
     xfer.src[i] = netsrc, xfer.size[i] = (uint32_t)length, memcpy(xfer.data[i], data, (size_t)length);
 }
 
+/* Over EOS a datagram travels as online_packet.c fragments of at most ONLINE_FRAGMENT_SIZE bytes, the P2P packet
+ * limit, and is reassembled on the other side, as Online_Send and Online_Receive do. */
+static void xfer_eos_carry(sizeBuf_t *msg, uint8_t const *data, uint32_t size) {
+    static uint32_t id;
+    onlineAssembly_t assembly = { 0 };
+    uint8_t fragment[ONLINE_FRAGMENT_SIZE];
+    int done = 0;
+    id++;
+    for (uint32_t at = 0, n; at < size && !done; at += n - ONLINE_FRAGMENT_HEADER, xfer.packets++) {
+        T_ASSERT((n = Online_WriteFragment(fragment, id, size, at, data)) > ONLINE_FRAGMENT_HEADER);
+        T_ASSERT((done = Online_ReadFragment(&assembly, fragment, n, msg)) >= 0);
+        if (n <= ONLINE_FRAGMENT_HEADER || done < 0) break;
+    }
+    T_EQ(done, (int)size);
+    Online_ClearAssembly(&assembly);
+}
+
 /* Hand every queued datagram to the other machine, in order, until none is left. */
 static void xfer_pump(void) {
     static uint8_t copy[XFER_DATAGRAM];
@@ -3856,7 +3998,8 @@ static void xfer_pump(void) {
         uint32_t const i = xfer.head;
         NETSOURCE const src = xfer.src[i];
         sizeBuf_t msg = { .data = copy, .maxsize = sizeof(copy), .cursize = xfer.size[i] };
-        memcpy(copy, xfer.data[i], xfer.size[i]);
+        if (xfer.host_adr.type == NA_EOS) xfer_eos_carry(&msg, xfer.data[i], xfer.size[i]);
+        else memcpy(copy, xfer.data[i], xfer.size[i]);
         xfer.head = (xfer.head + 1) % XFER_SLOTS, xfer.count--, xfer.delivered++;
         if (src == NS_CLIENT) test_client_stubs_set_fs_root(xfer.host), SV_ConnectionlessPacket(&xfer.joiner_adr, &msg);
         else test_client_stubs_set_fs_root(xfer.joiner), (void)CL_MapTransferPacket(&xfer.host_adr, &msg);
@@ -3886,10 +4029,11 @@ static uint32_t xfer_write_map(uint32_t size) {
     return crc;
 }
 
-/* A host lobby on XFER_MAP with the joiner connected through the real connect path; the hook is in place and each
- * machine has an empty Maps/Download. Returns the client_t the host keeps for the joiner. */
-static client_t *xfer_begin(void) {
-    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
+/* A host lobby on XFER_MAP with the joiner connected through the real connect path over a LAN (NA_IP) or an
+ * Internet game (NA_EOS, two Product User IDs); the hook is in place and each machine has an empty Maps/Download.
+ * Returns the client_t the host keeps for the joiner. */
+static client_t *xfer_begin(netadrtype_t transport) {
+    lobbySlot_t slot = { .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
     static mapInfo_t info;
     static char const connect[] = "\xff\xff\xff\xff" "connect " BZ_XSTR(BZ_PROTOCOL_VERSION);
     uint8_t buf[sizeof(connect)];
@@ -3908,6 +4052,10 @@ static client_t *xfer_begin(void) {
     }
     xfer.host_adr = (netadr_t){ .type = NA_IP, .ip = { 192, 168, 1, 10 }, .port = htons(6112) };
     xfer.joiner_adr = (netadr_t){ .type = NA_IP, .ip = { 192, 168, 1, 11 }, .port = htons(6113) };
+    if (transport == NA_EOS) {
+        T_ASSERT(NET_StringToAdr("eos:0002aaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0, &xfer.host_adr));
+        T_ASSERT(NET_StringToAdr("eos:0002bbbbbbbbbbbbbbbbbbbbbbbbbbbb", 0, &xfer.joiner_adr));
+    }
     NET_Shutdown();
     test_client_stubs_set_cvar("game_port", "28080");
     reset_server_state(4);
@@ -3936,6 +4084,7 @@ static void xfer_end(void) {
     PATHSTR path;
     test_client_stubs_set_fs_root(xfer.joiner);
     CL_MapTransferReset();
+    SV_MapTransferReset(); /* as SV_Shutdown does: the next test's host map has the same path and other bytes */
     NET_SetPacketHook(NULL);
     test_client_stubs_set_fs_root(NULL);
     test_client_stubs_clear_cvars();
@@ -3950,7 +4099,7 @@ static void xfer_end(void) {
  * and the host accepts its copy. Both sides used to refuse anything over 128 MiB ("SV_MapTransfer: cannot serve",
  * "the host cannot send"), which stopped a LAN game on a 177 MB map. */
 TEST(server_net, lan_map_transfer_sends_a_map_larger_than_128_mib) {
-    client_t *joiner = xfer_begin();
+    client_t *joiner = xfer_begin(NA_IP);
     PATHSTR part;
     fsStream_t got;
     uint32_t crc, got_crc = 0;
@@ -3987,7 +4136,7 @@ TEST(server_net, lan_map_transfer_sends_a_map_larger_than_128_mib) {
 /* A size no map has (past BZ_MAPXFER_MAX_SIZE) is garbage: the joiner stops before it writes a byte, and a piece
  * after that is not taken either. */
 TEST(server_net, lan_map_transfer_refuses_a_size_no_map_has) {
-    client_t *joiner = xfer_begin();
+    client_t *joiner = xfer_begin(NA_IP);
     uint8_t packet[XFER_DATAGRAM] = { 0xff, 0xff, 0xff, 0xff };
     uint8_t *in = packet + 4 + BZ_MAPXFER_TAG_SIZE;
     sizeBuf_t msg = { .data = packet, .maxsize = sizeof(packet), .cursize = 4 + BZ_MAPXFER_HEADER + 16 };
@@ -4007,5 +4156,42 @@ TEST(server_net, lan_map_transfer_refuses_a_size_no_map_has) {
     T_ASSERT(CL_MapTransferPacket(&xfer.host_adr, &msg));
     T_ASSERT(access(part, F_OK) != 0);
     T_EQ(cls.netchan.message.cursize, 0u); /* no "mapready" for a map that never came */
+    xfer_end();
+}
+
+/* An Internet guest without the lobby map gets it from the host over EOS P2P, as a LAN joiner does: the same
+ * "getmap" and "mapdata" datagrams, each through online_packet.c's fragments, every byte in order, and the host takes
+ * the copy. Each piece is cut to fit one 1170-byte P2P packet whole; LAN's 1200-byte pieces took two each. */
+TEST(server_net, eos_map_transfer_sends_the_map_one_p2p_packet_per_piece) {
+    client_t *joiner = xfer_begin(NA_EOS);
+    uint32_t const size = (1u << 20) + 7;
+    fsStream_t got;
+    uint32_t crc, got_crc = 0;
+
+    T_NOT_NULL(joiner);
+    if (!joiner) {
+        xfer_end();
+        return;
+    }
+    crc = xfer_write_map(size);
+    test_client_stubs_set_fs_root(xfer.host);
+    T_ASSERT(!SV_LobbyMapsReady()); /* the host's Start waits for the Internet guest too */
+    test_client_stubs_set_fs_root(xfer.joiner);
+    CL_MapTransferLobby(XFER_MAP);
+    xfer_pump();
+    T_EQ(xfer.packets, xfer.delivered); /* no datagram needed a second P2P packet */
+    T_EQ(xfer.delivered, 1 + (size + BZ_MAPXFER_CHUNK_EOS - 1) / BZ_MAPXFER_CHUNK_EOS +
+                         (size + BZ_MAPXFER_WINDOW_EOS - 1) / BZ_MAPXFER_WINDOW_EOS);
+    test_client_stubs_set_fs_root(xfer.joiner);
+    T_ASSERT(FS_OpenStream(XFER_MAP, &got));
+    T_EQ(got.size, size);
+    T_ASSERT(FS_CrcStream(&got, &got_crc));
+    T_EQ(got_crc, crc);
+    FS_CloseStream(&got);
+    test_client_stubs_set_fs_root(xfer.host);
+    cls.netchan.message.readcount = 0;
+    SV_ParseClientMessage(&cls.netchan.message, joiner);
+    T_STREQ(joiner->map_ready_path, XFER_MAP);
+    T_ASSERT(SV_LobbyMapsReady());
     xfer_end();
 }

@@ -33,6 +33,7 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #include "../generated/loading_screen.h"
 #include "../generated/timer_dialog.h"
 #include "../generated/leader_board.h"
+#include "../generated/multi_board.h"
 
 /* HUD font sizes */
 #define HUD_FONT_SIZE 10
@@ -46,13 +47,15 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define WC3_HUD_PORTRAIT_Y        0.4865f
 #define WC3_HUD_PORTRAIT_WIDTH    0.0835f
 #define WC3_HUD_PORTRAIT_HEIGHT   0.0850f
-#define WC3_HUD_IDLE_WORKER_X     0.0080f
-#define WC3_HUD_IDLE_WORKER_Y     0.4145f
-#define WC3_HUD_IDLE_WORKER_SIZE  0.0340f
+/* A 1.29.2 capture at 2560x1440 puts the idle-worker button's outer edge at x 12..102, y 942..1031 px (2400 px per
+ * unit), clear of the console wall; 0.008, 0.4145 and 0.034 sat lower and smaller, over the wall. */
+#define WC3_HUD_IDLE_WORKER_X     0.0050f
+#define WC3_HUD_IDLE_WORKER_Y     0.3925f
+#define WC3_HUD_IDLE_WORKER_SIZE  0.0375f
+#define WC3_HUD_COMMAND_ERROR_Y   0.4145f // UI units from the top; the error line's row, once shared with the old idle-worker top
 #define BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP 0.0040f // normalized UI units; separates a leaderboard from a visible timer
 #define WC3_MESSAGE_LOG_TEXT_SIZE \
     (WC3_MESSAGE_LOG_MAX_ENTRIES * (WC3_MESSAGE_LOG_ENTRY_SIZE + 4) + 1)
-#define HUD_CONSOLE_WIDE_MAX 8 // frames; retail ConsoleUI.fdf authors four widescreen tiles; headroom for custom skins
 #define HUD_DEFERRED_IMAGES 16 // handles; fits deferred console chrome and EscMenu background/state keys
 #define HUD_DEFERRED_IMAGE_BASE MAX_IMAGES // handle base; deferred handles never alias a live CS_IMAGES slot
 
@@ -74,8 +77,6 @@ typedef struct {
 typedef struct {
     LoadingScreen_t loading;
     ConsoleUI_t console;
-    frameDef_t *console_wide[HUD_CONSOLE_WIDE_MAX]; /* ConsoleTexture05/06 children; written for wide clients only */
-    uint32_t console_wide_count;
     PATHSTR deferred_key[HUD_DEFERRED_IMAGES]; /* symbolic keys behind HUD_DEFERRED_IMAGE_BASE handles */
     ResourceBar_t res;
     UpperButtonBar_t upper;
@@ -116,15 +117,18 @@ typedef struct {
     float game_result_original_height;
     CinematicPanel_t cinematic;
     TimerDialog_t timer_dialog;
+    /* Full-width top-right anchor the timer dialog, leaderboard and multiboard stack under; each layer writes it. */
+    FRAMEDEF corner;
     LeaderBoard_t leaderboard;
-    FRAMEDEF leaderboard_anchor;
     color32_t leaderboard_default_title_color;
     color32_t leaderboard_default_item_color;
-    FRAMEDEF timer_dialog_anchor;
+    MultiBoard_t multiboard;
+    /* Native frame the client sizes to the multiboard title; MultiboardTitleBackdrop's left edge follows it. */
+    FRAMEDEF multiboard_width;
     char timer_dialog_default_title[MAX_TRIGSTR_LENGTH];
     color32_t timer_dialog_default_title_color;
     color32_t timer_dialog_default_time_color;
-    FRAMEDEF msg_root, msg_text;
+    FRAMEDEF msg_root, msg_box, msg_text; /* game messages: overlay root, retail's UnitMessage box, one message */
     PATHSTR image_key[MAX_IMAGES];
     PATHSTR image_name[MAX_IMAGES];
     bool image_decorated[MAX_IMAGES];
@@ -189,6 +193,8 @@ void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
+void UI_LoadHudCorner(void);
+void UI_LoadHudMultiboard(void);
 float UI_LeaderboardMultiboardOffset(uint32_t player_num);
 void UI_WriteFrameValue(frameDef_t const *frame, float value);
 void UI_WriteFrameWithChildrenSizedToText(uiSizeToTextParams_t const *params);
@@ -202,6 +208,10 @@ float Theme_Float(cstring_t key, cstring_t def);
 /* Console (hud_console.c) */
 void UI_WriteConsoleBackdrop(gameClient_t *, int32_t, int32_t);
 void UI_WriteMinimapFrame(void);
+
+/* Minimap buttons (hud_minimap_buttons.c) */
+void UI_LoadMinimapButtons(void);
+void UI_WriteMinimapButtons(gameClient_t *client);
 
 /* World hover (hud_hover.c) */
 void UI_WriteHoverLayout(edict_t *ent);
@@ -234,6 +244,7 @@ void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent);
 
 /* Quests (hud_quests.c) */
 uint32_t UI_QuestIndex(quest_t const *quest);
+bool UI_QuestsAvailable(void);
 void UI_ShowQuest(edict_t *ent, quest_t const *quest);
 void UI_ShowQuests(edict_t *ent);
 
@@ -243,6 +254,7 @@ void UI_ShowLog(edict_t *ent);
 void UI_ShowAllies(edict_t *ent);
 void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type);
 void UI_AlliesToggleVictory(edict_t *ent);
+void UI_AlliesTrade(edict_t *ent, uint32_t target, bool is_lumber, bool large);
 void UI_AlliesAccept(edict_t *ent);
 void UI_AlliesCancel(edict_t *ent);
 void UI_ShowMainMenu(edict_t *ent);
@@ -250,10 +262,15 @@ void UI_ShowMainMenu(edict_t *ent);
 typedef enum {
     MENU_OPTIONS_CATEGORIES,
     MENU_OPTIONS_VIDEO,
+    MENU_OPTIONS_GRAPHICS,
     MENU_OPTIONS_SOUND,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
+void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_video.c: Video and Graphics pages */
+frameDef_t *UI_GameMenuGraphicsPanel(EscMenuOptionsPanel_t *options);
+void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
 void UI_ShowGameMenuOptionsVideo(edict_t *ent);
+void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);
 void UI_ShowGameMenuEndGame(edict_t *ent);
 void UI_ShowGameMenuConfirmExit(edict_t *ent);
@@ -272,6 +289,8 @@ void UI_ShowText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration
 void UI_ShowTransientText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration);
 void UI_RecordTransmissionMessage(edict_t *ent);
 void UI_ClearTextMessages(edict_t *ent);
+bool UI_FadeTextMessages(gameClient_t *client);
+float UI_MessageDuration(cstring_t text);
 void UI_InvalidateDialoguePresentation(edict_t *ent);
 void UI_WriteDialoguePresentation(edict_t *ent);
 void UI_WriteCinematicLayer(edict_t *ent);

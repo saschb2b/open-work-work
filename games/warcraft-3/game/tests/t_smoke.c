@@ -15,18 +15,16 @@ TEST(wc3_smoke, compress_stat_roundtrip) {
 }
 
 TEST(wc3_smoke, region_contains_center) {
-    region_t r = {0};
+    regionArea_t area = { .box = {{0.0f, 0.0f}, {10.0f, 10.0f}} };
+    region_t r = { .areas = &area, .areas_count = 1 };
     vec2_t p = {5.0f, 5.0f};
-    r.rects[0] = (box2_t){{0.0f, 0.0f}, {10.0f, 10.0f}};
-    r.num_rects = 1;
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_smoke, region_rejects_outside) {
-    region_t r = {0};
+    regionArea_t area = { .box = {{0.0f, 0.0f}, {10.0f, 10.0f}} };
+    region_t r = { .areas = &area, .areas_count = 1 };
     vec2_t p = {15.0f, 15.0f};
-    r.rects[0] = (box2_t){{0.0f, 0.0f}, {10.0f, 10.0f}};
-    r.num_rects = 1;
     T_ASSERT(!G_RegionContains(&r, &p));
 }
 /* This also runs in the Android APK: its allocated type pointers carry heap tags. */
@@ -50,7 +48,7 @@ TEST(wc3_smoke, declared_handle_types_survive_copy_clear_and_reassignment) {
         "call BJassAssert(copied == ConvertMapControl(7), \"reassigned enum type lost\")\n"
         "call BJassAssert(copied != USER, \"different enum values compare equal\")\n"
         "endfunction\n";
-    jass_sethost(&(jassHost_t){ .MemAlloc = gi.MemAlloc, .MemFree = gi.MemFree, .natives = jass_funcs, .rawcodes = jass_rawcodes });
+    jass_sethost(&(jassHost_t){ .MemAlloc = gi.MemAlloc, .MemFree = gi.MemFree, .natives = jass_funcs, .rawcodes = jass_rawcodes, .HandleId = G_JassHandleId });
     jass_t *vm = jass_newstate();
     jass_dobuffer(vm, source);
     jass_callbyname(vm, "main", true);

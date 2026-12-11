@@ -13,9 +13,10 @@
 #include "common/wc3data.h"
 
 /* The window's measures and fonts, set from the window each frame by CL_SetupLayout. Sizes are FDF units (screen
- * height 0.6), as in the game's own menus. */
+ * height 0.6), as in the game's own menus. big is the game's name (Friz Quadrata when an install lends it), title a
+ * headline and Play's label, heading a bold line, body and small the text, label the 12-pixel capital labels. */
 typedef struct {
-    font_t *big, *title, *heading, *body, *small;
+    font_t *big, *title, *heading, *body, *small, *label;
     uint32_t font_height; /* window height the fonts were made for */
     float px;             /* FDF units per window pixel */
     float k;              /* text-scene units per FDF unit */
@@ -23,11 +24,28 @@ typedef struct {
     bool have_controller; /* a controller is connected or was used: the footer names its buttons */
 } launcherLook_t;
 
-/* The glue panels CL_SetupPanel draws (DialogWar3.fdf, ListBoxWar3.fdf, StandardTemplates.fdf). */
-enum { PANEL_DIALOG, PANEL_BOX, PANEL_BUTTON, PANEL_BUTTON_OFF, PANEL_BUTTON_DOWN, NUM_PANELS };
-/* CL_SetupButton's state: SB_ON enabled, SB_FOCUS keyboard/controller focus, SB_HOVER mouse-over, SB_DOWN chosen
- * (an edition), SB_BIG the large label of Play. */
-enum { SB_ON = 1 << 0, SB_FOCUS = 1 << 1, SB_HOVER = 1 << 2, SB_DOWN = 1 << 3, SB_BIG = 1 << 4 };
+/* The FDF units of n pixels of the launcher's reference layout, 720 pixels high: the page is laid out on its grid
+ * (32-pixel margins) and scales with the window. */
+#define SETUP_PX(n) ((n) * (0.6f / 720.0f)) // FDF units; the reference layout's pixel at a 720-pixel-high window
+
+/* The surfaces CL_SetupPanel draws: a dialog, a well inside one (lists), a glass card on the page (the news). */
+enum { PANEL_DIALOG, PANEL_BOX, PANEL_CARD };
+/* CL_SetupButton's tier and state: SB_ON enabled, SB_FOCUS keyboard/controller focus, SB_HOVER mouse-over, SB_DOWN
+ * chosen (an edition); SB_BIG the primary button (Play; SB_DARK: the attached settings half), SB_GHOST a text-only
+ * button, SB_SEGMENT a row of a one-of choice (the edition), SB_ACCENT a secondary pill highlighted with the accent
+ * (urgent update actions, modal confirm); none of the four: a raised glass pill. */
+enum { SB_ON = 1 << 0, SB_FOCUS = 1 << 1, SB_HOVER = 1 << 2, SB_DOWN = 1 << 3, SB_BIG = 1 << 4, SB_GHOST = 1 << 5,
+       SB_SEGMENT = 1 << 6, SB_DARK = 1 << 7, SB_ACCENT = 1 << 8, SB_JOIN_R = 1 << 9, SB_JOIN_L = 1 << 10 };
+
+/* Crisp geometric icons drawn by CL_SetupIcon in cl_launcher_draw.c. */
+typedef enum {
+    LUI_ICON_PLAY,
+    LUI_ICON_SLIDERS,
+    LUI_ICON_EDITOR,
+    LUI_ICON_FOLDER,
+    LUI_ICON_LINK,
+    LUI_ICON_PIP,
+} launcherIcon_t;
 
 /* What the install chooser has to say to the launcher (CL_SetupState). */
 typedef enum {
@@ -54,27 +72,110 @@ typedef struct {
     color32_t color;
     uiFontJustificationH_t align;
     bool wrap;
+    bool shadow; /* subtle 1px drop shadow for headlines, primary buttons and text over art */
 } setupText_t;
 
+/* Title-bar parameters for CL_SetupTitleBar (cl_launcher_draw.c). */
+typedef struct {
+    float w, bar_h, art_w, wc_w;
+    texture_t const *emblem;
+    float const *wanim;
+    int whover;
+    rect_t *wrects;
+} launcherTitleBar_t;
+
+/* Settings dialog parameters for CL_SetupSettingsModal (cl_launcher_draw.c). */
+typedef struct {
+    float w;
+    int num_rows;
+    cstring_t const *names;
+    cstring_t const *values;
+    bool const *on;
+    float const *anim;
+    int focus, hover;
+    cstring_t done_label;
+    cstring_t hint;
+    rect_t *dialog;
+    rect_t *rects;
+} launcherSettingsDraw_t;
+
+/* Edition tile parameters for CL_SetupEditionTile (cl_launcher_draw.c). */
+typedef struct {
+    rect_t const *rect;
+    cstring_t label;
+    texture_t const *icon;
+    uint32_t state;
+    float hover, press;
+} launcherEditionTile_t;
+
+/* Glass action pill parameters for CL_SetupPillIcon (cl_launcher_draw.c). */
+typedef struct {
+    cstring_t label;
+    float x, y;
+    uint32_t state;
+    bool has_icon, icon_right;
+    launcherIcon_t icon;
+    float hover, press;
+    rect_t *out_rect;
+} launcherPill_t;
+
 extern launcherLook_t look;
-extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED;
+extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED, SETUP_BAR, SETUP_PAGE;
 
 /* cl_setup.c: the look */
 bool CL_SetupLayout(size2_t window);
 void CL_SceneFDF(void);
 void CL_SetupBackground(float W, float H);
+/* cl_launcher_skin.c: the look and sound an install lends */
 void CL_SkinLoad(wc3Data_t const *source);
+void CL_SkinLoadEdition(wc3Data_t const *source, bool tft);
+void CL_SkinInitAudio(void);
 void CL_SkinEdition(bool tft);
 void CL_SkinUnload(void);
+void CL_SkinFrame(bool focused);
+void CL_SkinClick(void);
+cstring_t CL_SkinFont(void);
+color32_t CL_SkinAccent(void);
+color32_t CL_SkinLiveAccent(void);
+float CL_SkinTransition(void);
+bool CL_SkinHasScene(void);
+texture_t const *CL_SkinEditionIcon(bool tft);
+texture_t const *CL_SkinAppIcon(void);
+bool CL_SkinLogo(float x, float y);
+bool CL_SkinHasArt(void);
+bool CL_SkinArt(rect_t const *r);
+void CL_SkinCursor(float x, float y, bool inside);
 float CL_SetupText(setupText_t const *text);
 float CL_SetupMeasure(font_t const *font, cstring_t text, float w);
+float CL_SetupWidth(font_t const *font, cstring_t text);
 cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out, size_t out_size);
+color32_t CL_SetupMix(color32_t a, color32_t b, float t);
+color32_t CL_SetupScale(color32_t c, float factor, uint8_t alpha);
 void CL_SetupFill(float x, float y, float w, float h, color32_t color);
+void CL_SetupRoundFill(rect_t const *r, float radius, color32_t color);
+void CL_SetupRoundFrame(rect_t const *r, float radius, float t, color32_t color);
+void CL_SetupGradFill(rect_t const *r, float radius, color32_t top, color32_t bot);
+void CL_SetupShadow(rect_t const *r, float radius, float spread, uint8_t alpha);
+void CL_SetupToggle(float x, float y, bool on, color32_t accent);
+void CL_SetupProgressBar(rect_t const *r, float progress, color32_t accent, uint32_t time_ms);
+void CL_SetupIcon(launcherIcon_t icon, float cx, float cy, float size, color32_t color);
+void CL_SetupTip(rect_t const *r, cstring_t text, bool above);
+float CL_SetupBadge(cstring_t text, float x, float y, bool draw);
+void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color);
+void CL_SetupTitleBar(launcherTitleBar_t const *tb);
+void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd);
+void CL_SetupEditionTile(launcherEditionTile_t const *tile);
+float CL_SetupPillIcon(launcherPill_t const *pill);
+void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
+void CL_SetupCardArt(rect_t const *card, float art_h);
 void CL_SetupPanel(rect_t const *r, int panel);
 void CL_SetupHighlight(rect_t const *r, bool focus);
 void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state);
+void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float hover, float press);
 bool CL_SetupInside(rect_t const *r, float x, float y);
-void CL_SetupFooter(float W, cstring_t controller, cstring_t keyboard);
+void CL_SetupShade(rect_t const *r, color32_t color, float a0, float a1);
+void CL_SetupShadeH(rect_t const *r, color32_t color, float a0, float a1);
+void CL_SetupFrame(rect_t const *r, float t, color32_t color);
 bool CL_SetupGameMode(void);
 
 /* cl_setup.c: the install chooser */
@@ -86,10 +187,18 @@ setupState_t CL_SetupState(wc3Data_t *chosen);
 bool CL_SetupProbeFolder(cstring_t path, wc3Data_t *out, string_t notice, size_t size);
 void CL_SetupUseFolder(cstring_t path);
 void CL_SetupRescan(void);
+bool CL_SetupHovering(void);
+void CL_SetupClearHover(void);
 
 /* cl_launcher.c */
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
 bool CL_LauncherDirectArg(cstring_t arg);
+/* The launcher's window for the screen's free area (less the taskbar), in screen pixels: a window beside the others,
+ * not the screen. 16:9 at the page's own 720-pixel grid scaled by the desktop UI scale (1..4), or half the area's
+ * height on an unscaled 4K screen, clamped to nine tenths of the area each way. fill (Steam Deck Game Mode): the whole
+ * area, since gamescope scales the one window it shows to the screen. */
+size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill);
+size2_t CL_LauncherWindowSize(size2_t area, bool fill);
 void CL_LauncherEvent(SDL_Event const *event); /* one event of its window, as CL_LauncherFrame polls them */
 
 #endif

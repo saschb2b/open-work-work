@@ -8,6 +8,8 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "../g_minimap_markers.h"
+#include "../hud/hud_local.h"
 #include "jass/jass.h"
 
 extern jassModule_t jass_funcs[];
@@ -74,6 +76,7 @@ void reset_entities(void) {
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
+    G_MinimapMarkersReset();
     /* Wipe only the live cap, then restore MAX_ENTITIES. Pocket Factory's alloc-failure
      * test shrinks max_edicts to num_edicts+1 (26 in the full suite); walking 16000
      * edicts first would G_FreeActorSkills stale high slots. */
@@ -85,6 +88,11 @@ void reset_entities(void) {
      * fixture wipes the edict array so the next Waypoint_add reserves live
      * slots instead of reusing zeroed, non-inuse records. */
     memset(&level.waypoints, 0, sizeof(level.waypoints));
+    /* AI towns outlive their halls, so the towns of the wiped world must not carry into the next fixture. */
+    FOR_LOOP(i, MAX_PLAYERS) {
+        if (level.bots[i].towns) gi.MemFree(level.bots[i].towns);
+        level.bots[i].towns = NULL; ARRAY_COUNT(level.bots[i].towns) = 0;
+    }
     globals.max_edicts = MAX_ENTITIES;
     globals.num_edicts = game.max_clients;
     globals.edicts = g_edicts;
@@ -163,12 +171,23 @@ static void reset_test_state(void) {
     G_TestResetScoreTransition();
     G_ResetDeferredFrees();
     UI_TestResetInfoPanelIconCache();
+    /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
+     * built a frame without UI_WriteStart crashed when it ran alone and could match another test's dead pointer. */
+    UI_ResetFrameWriteList();
+    /* The game's animation cache keeps a filename per model index. A test that installs game_test_media.ModelIndex
+     * hands out its own indices, so the cache kept names the server never registered there, and a later test's
+     * model at that index got another model's sequences (wc3_doodad.spawn_enters_nonzero_stand_*, the
+     * *_aura_custom_art_is_removed_* tests). Each test reloads what it registers, as G_SpawnEntities does per map. */
+    G_FreeModels();
     G_ResetSelectionSoundState();
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
+    /* GetLocalPlayer's player: a test that set it made every later script run as that player's machine, so a
+     * GetLocalPlayer() block ran for the wrong player (wc3_custom_maps.*local_player*, wc3_dialog.click_visibility*). */
+    currentplayer = NULL;
     G_FowShutdown();
     G_BlightShutdown();
     globals.max_edicts = MAX_ENTITIES;
@@ -183,6 +202,10 @@ static void reset_test_state(void) {
     game.constants.duskTimeGameHours = 18.0f;
     game.constants.gameDayHours = 24.0f;
     game.constants.gameDayLength = 480.0f;
+    /* MiscGame.txt's speed limits, so a test that changed one (the speed rune tests do) leaves no trace. */
+    game.constants.minUnitSpeed = 150.0f;
+    game.constants.maxUnitSpeed = game.constants.maxBldgSpeed = 400.0f;
+    game.constants.minBldgSpeed = 25.0f;
     game.constants.foodCeiling = 100;
     game.constants.guardDistance = 600.0f;
     game.constants.maxGuardDistance = 1000.0f;
@@ -203,11 +226,16 @@ static void reset_test_state(void) {
         game.clients[i].ps.stats[PLAYERSTATE_FOOD_CAP_CEILING] = 100;
         game.clients[i].ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
         game.clients[i].ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
-        game.clients[i].jass.handicap_xp = 1.0f;
+        game.clients[i].jass.handicap = game.clients[i].jass.handicap_xp = 1.0f; /* G_InitMapPlayer's defaults */
+        game.clients[i].jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
         g_edicts[i].client = &game.clients[i];
     }
     G_ClearJassGroupRegistry();
+    G_ClearJassFrames();
     G_ClearRegionRegistry();
+    G_ClearLeaderboardRegistry();
+    G_ClearTerrainPathEdits();
+    G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;
@@ -218,6 +246,9 @@ static void reset_test_state(void) {
     gi.GetTime = test_get_time;
     gi.SetPaused = test_set_paused;
     gi.StoragePath = test_save_path_storage;
+    /* No pathing map, as the process starts: a test's small map (wc3_pathfinding's 10x10) walled in every unit a
+     * later test moved outside it. */
+    CM_SetupTestPathmap(0, 0, NULL);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {0, 0}, .max = {512, 384}));
     gi.ClearWorld();
 }
@@ -251,11 +282,13 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .ReadFile         = Game_ReadFile,
         .natives          = jass_funcs,
         .rawcodes         = jass_rawcodes,
-        .GetPlayerByNumber = G_GetPlayerByNumber,
+        .GetPlayerByNumber = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .RuntimeError     = ignore_jass_error,
         .SaveHandle       = G_SaveJassHandle,
         .LoadHandle       = G_LoadJassHandle,
+        .HandleId         = G_JassHandleId,
+        .HandleSerial     = G_JassHandleSerial,
         .VariableChanged  = G_JassVariableChanged,
     ));
     level.vm = jass_newstate();
@@ -300,6 +333,67 @@ bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai)
     if (client->ps.number != number) return false;
     *controller = client->jass.controller;
     *melee_ai = level.bots[number].vm && level.bots[number].mode == BOT_MELEE;
+    return true;
+}
+
+/* Engine-side map launch tests read the units a map placed: how many of a type are in play, and the hit points of the
+ * last of them. */
+uint32_t G_TestUnits(uint32_t class_id, float *health, float *max) {
+    uint32_t n = 0;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *e = &g_edicts[i];
+        if (!e->inuse || e->class_id != class_id) continue;
+        *health = e->health.value, *max = e->health.max_value, n++;
+    }
+    return n;
+}
+
+/* An upgrade as the loaded map plays it (process_map_launch.objects*): its levels, a level's gold and name. False
+ * when the game has no such upgrade. */
+bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name) {
+    char code[5] = { 0 };
+    memcpy(code, &id, 4);
+    cstring_t const names = FindConfigValue(code, "Name");
+    if (G_UpgradeData(id)->id != id) return false;
+    *levels = G_UpgradeData(id)->maxLevel, *gold = G_UpgradeGoldCost(id, at);
+    *name = names ? G_StringForLevel(names, (uint32_t)at) : "";
+    return true;
+}
+
+/* The owner and resources of the first spawned entity of a class, for the launch tests of placed units
+ * (test_map_launch.c); false when the launched map spawned none. */
+bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources) {
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == class_id) {
+        *owner = ent->s.player, *resources = ent->resources;
+        return true;
+    }
+    return false;
+}
+
+/* The gold of one player of the loaded match, for the launch of a map whose script the map editor changed
+ * (process_map_launch.script*): false unless main() has run without a JASS runtime error. */
+bool G_TestLaunchedGold(uint32_t number, uint32_t *gold) {
+    uint32_t controller;
+    bool melee_ai;
+    if (!G_TestLaunchedPlayer(number, &controller, &melee_ai)) return false;
+    *gold = G_GetPlayerClientByNumber(number)->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
+    return true;
+}
+
+/* The launched player's lobby choices as its natives answer them: GetPlayerHandicap's multiplier and the
+ * GetAIDifficulty / MeleeDifficulty level (wc3_api and wc3_bot cover the natives over these fields). */
+bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty) {
+    if (number >= MAX_PLAYERS || !level.vm || jass_rterror_pending(level.vm)) return false;
+    *handicap = G_GetPlayerClientByNumber(number)->jass.handicap;
+    *difficulty = G_GetPlayerClientByNumber(number)->jass.ai_difficulty;
+    return true;
+}
+
+/* The colour a launched player's units take (G_PlayerTeamColor): the lobby slot's pick, else the player's number as
+ * SV_ApplyLobbySettings defaults it. */
+bool G_TestLaunchedColor(uint32_t number, uint32_t *color) {
+    if (number >= MAX_PLAYERS || !level.vm || jass_rterror_pending(level.vm)) return false;
+    *color = G_PlayerTeamColor(number);
     return true;
 }
 

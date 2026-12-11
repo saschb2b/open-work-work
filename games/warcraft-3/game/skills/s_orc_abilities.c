@@ -185,14 +185,18 @@ static void purge_execute(edict_t *caster, spellTarget_t st, abilityitem_t const
     if (hostile) {
         buff = S_SpellBuffId(spell->code, level);
         if (!buff || strlen(buff) < 4) buff = "Bprg";
-        slot = S_SpellApplyTimedStatus(st.entity, buff, level, S_SpellDuration(spell->code, level, false));
+        /* Retail Purge uses HeroDur (5s) on Heroes/Resistant Skin, not unit Dur (15s). */
+        slot = S_SpellApplyTimedStatus(st.entity, buff, level, S_SpellResistantDuration(spell->code, level, st.entity));
         if (slot) {
             slot->data = spell->code;
             unit_status_enabletargetart(st.entity, slot, "origin");
         }
     }
-    if (st.entity->owner && !S_SummonIsDispelImmune(st.entity))
-        S_SpellDamage(st.entity, caster, (int)MAX(1.0f, S_SpellData(spell->code, level, 3)));
+    /* Purge summon damage (DataC) applies only to hostile summons when DataC > 0. */
+    if (hostile && st.entity->owner && !S_SummonIsDispelImmune(st.entity)) {
+        float const summon_dmg = S_SpellData(spell->code, level, 3);
+        if (summon_dmg > 0.0f) S_SpellDamage(st.entity, caster, (int)summon_dmg);
+    }
     if (hostile && S_PurgeIsImmobilized(st.entity) && st.entity->stand) st.entity->stand(st.entity);
 }
 

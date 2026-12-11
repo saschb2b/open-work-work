@@ -29,17 +29,17 @@ static char const manifest_json[] =
     "  ],\n"
     "  \"files\": {\n"
     "    \"linux-x86_64\": {\n"
-    "      \"name\": \"open-work-work-linux-x86_64.tar.gz\",\n"
+    "      \"name\": \"open-work-work-0.2.0-linux-x86_64.tar.gz\",\n"
     "      \"size\": 61234567,\n"
     "      \"sha256\": \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"\n"
     "    },\n"
     "    \"linux-x86_64-appimage\": {\n"
-    "      \"name\": \"Open-Work-Work-x86_64.AppImage\",\n"
+    "      \"name\": \"Open-Work-Work-0.2.0-x86_64.AppImage\",\n"
     "      \"size\": 65000000,\n"
     "      \"sha256\": \"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\"\n"
     "    },\n"
     "    \"windows-x64\": {\n"
-    "      \"name\": \"open-work-work-windows-x64.zip\",\n"
+    "      \"name\": \"open-work-work-0.2.0-windows-x64.zip\",\n"
     "      \"size\": 70000000,\n"
     "      \"sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n"
     "    }\n"
@@ -178,14 +178,14 @@ TEST(update, manifest_picks_this_platforms_file) {
     T_EQ(m.version.minor, 2u);
     T_STREQ(m.tag, "v0.2.0");
     T_EQ(m.protocol, 28u);
-    T_STREQ(m.name, "open-work-work-linux-x86_64.tar.gz");
+    T_STREQ(m.name, "open-work-work-0.2.0-linux-x86_64.tar.gz");
     T_EQ(m.size, 61234567ull);
     T_EQ(m.sha256[0], 0xba); T_EQ(m.sha256[31], 0xad);
     UPD_AssetUrl(&m, url, sizeof(url));
-    T_STREQ(url, "https://github.com/saschb2b/open-work-work/releases/download/v0.2.0/open-work-work-linux-x86_64.tar.gz");
+    T_STREQ(url, "https://github.com/saschb2b/open-work-work/releases/download/v0.2.0/open-work-work-0.2.0-linux-x86_64.tar.gz");
     T_ASSERT(UPD_UrlAllowed(url));
     T_ASSERT(UPD_ParseManifest(manifest_json, strlen(manifest_json), "windows-x64", &m, err, sizeof(err)));
-    T_STREQ(m.name, "open-work-work-windows-x64.zip");
+    T_STREQ(m.name, "open-work-work-0.2.0-windows-x64.zip");
     T_EQ(m.sha256[0], 0xe3);
     T_ASSERT(!UPD_ParseManifest(manifest_json, strlen(manifest_json), "macos-arm64", &m, err, sizeof(err)));
     T_ASSERT(strstr(err, "no file for macos-arm64") != NULL);
@@ -201,18 +201,18 @@ TEST(update, appimage_copy_asks_for_the_appimage) {
     updManifest_t m;
     char err[256] = "";
     T_ASSERT(UPD_ParseManifest(manifest_json, strlen(manifest_json), "linux-x86_64-appimage", &m, err, sizeof(err)));
-    T_STREQ(m.name, "Open-Work-Work-x86_64.AppImage");
+    T_STREQ(m.name, "Open-Work-Work-0.2.0-x86_64.AppImage");
     T_EQ(m.sha256[0], 0x2c);
     T_ASSERT(UPD_ParseManifest(manifest_json, strlen(manifest_json), "linux-x86_64", &m, err, sizeof(err)));
-    T_STREQ(m.name, "open-work-work-linux-x86_64.tar.gz");
+    T_STREQ(m.name, "open-work-work-0.2.0-linux-x86_64.tar.gz");
 #ifdef UPD_PLATFORM
     T_STREQ(UPD_PlatformKey(NULL), UPD_PLATFORM);
     T_STREQ(UPD_PlatformKey(""), UPD_PLATFORM);
 #endif
 #ifdef UPD_PLATFORM_APPIMAGE
-    T_STREQ(UPD_PlatformKey("/home/deck/Games/Open-Work-Work-x86_64.AppImage"), "linux-x86_64-appimage");
+    T_STREQ(UPD_PlatformKey("/home/deck/Games/Open-Work-Work-0.2.0-x86_64.AppImage"), "linux-x86_64-appimage");
 #elif defined(UPD_PLATFORM)
-    T_STREQ(UPD_PlatformKey("C:/Open-Work-Work-x86_64.AppImage"), UPD_PLATFORM); /* no AppImage outside Linux */
+    T_STREQ(UPD_PlatformKey("C:/Open-Work-Work-0.2.0-x86_64.AppImage"), UPD_PLATFORM); /* no AppImage outside Linux */
 #endif
 }
 
@@ -221,8 +221,8 @@ TEST(update, appimage_copy_asks_for_the_appimage) {
 TEST(update, appimage_download_takes_the_old_ones_place) {
     char err[256] = "";
     struct stat st;
-    cstring_t const appimage = TEST_UPDATE_DIR "/Games/Open-Work-Work-x86_64.AppImage";
-    cstring_t const part = TEST_UPDATE_DIR "/Games/Open-Work-Work-x86_64.AppImage.part";
+    cstring_t const appimage = TEST_UPDATE_DIR "/Games/Open-Work-Work-0.2.0-x86_64.AppImage";
+    cstring_t const part = TEST_UPDATE_DIR "/Games/Open-Work-Work-0.2.0-x86_64.AppImage.part";
     UPD_RemoveTree(TEST_UPDATE_DIR);
     put_file(appimage, "old AppImage");
     put_file(part, "new AppImage");
@@ -232,7 +232,7 @@ TEST(update, appimage_download_takes_the_old_ones_place) {
     T_ASSERT(!exists(part));
     T_ASSERT(!stat(appimage, &st) && (st.st_mode & 0111) == 0111);
     put_file(part, "newer AppImage");
-    T_ASSERT(!UPD_ReplaceFile(part, TEST_UPDATE_DIR "/gone/Open-Work-Work-x86_64.AppImage", err, sizeof(err)));
+    T_ASSERT(!UPD_ReplaceFile(part, TEST_UPDATE_DIR "/gone/Open-Work-Work-0.2.0-x86_64.AppImage", err, sizeof(err)));
     T_ASSERT(strstr(err, "cannot replace") != NULL);
     T_ASSERT(file_is(appimage, "new AppImage"));
     T_ASSERT(file_is(part, "newer AppImage"));

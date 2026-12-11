@@ -4,7 +4,7 @@
 #ifdef BZ_EOS
 #include "online_packet.h"
 #include <stdlib.h>
-#include <zlib.h>
+#include <time.h>
 #include <eos_sdk.h>
 #include <eos_lobby.h>
 #include <eos_p2p.h>
@@ -18,8 +18,14 @@ _Static_assert(ONLINE_FRAGMENT_SIZE <= EOS_P2P_MAX_PACKET_SIZE, "EOS packet limi
 typedef struct {
     onlineGame_t game;
     EOS_HLobbyDetails details;
-    uint32_t crc;
 } onlineResult_t;
+
+/* A map's CRC as last read from disk, so a search does not read every listed map again (Online_MapState). */
+typedef struct {
+    char path[80];
+    uint32_t crc;
+    bool present;
+} onlineMapCRC_t;
 
 typedef struct {
     EOS_ProductUserId user;
@@ -39,14 +45,16 @@ static struct {
     EOS_NotificationId member_notify, update_notify, expiration_notify, login_notify;
     EOS_P2P_SocketId socket;
     onlineResult_t games[ONLINE_MAX_GAMES];
-    uint32_t num_games, epoch, message_id;
+    onlineMapCRC_t crcs[ONLINE_MAX_GAMES];
+    uint32_t num_games, num_crcs, epoch, message_id;
     onlinePeer_t peers[ONLINE_MAX_MEMBERS];
     uint32_t num_peers;
     char status[256], lobby[128], bucket[64];
     onlineGame_t hosted;
-    uint32_t map_crc;
     bool initialized, authenticating, ready, enabled, hosting, search_pending, host_dirty;
     bool operation_pending, updating, admission_closed, connecting, published, departure_failed;
+    bool searched;    /* the last search request completed and its results are listed */
+    bool search_full; /* the next and current searches list rooms without a free slot too (Online_Refresh) */
     uint32_t leave_pending, receive_budget[2];
     uint32_t update_retry;
 } online;
@@ -66,7 +74,7 @@ static void *Online_Context(void) { return (void *)(uintptr_t)online.epoch; }
 
 static void Online_ClearGames(void) {
     for (uint32_t i = 0; i < online.num_games; i++)
-        EOS_LobbyDetails_Release(online.games[i].details);
+        if (online.games[i].details) EOS_LobbyDetails_Release(online.games[i].details); /* online_fixture has none */
     memset(online.games, 0, sizeof(online.games));
     online.num_games = 0;
 }
@@ -161,6 +169,10 @@ static void EOS_CALL Online_ConnectionEstablished(EOS_P2P_OnPeerConnectionEstabl
     if (!peer) return;
     peer->network_type = info->NetworkType;
     peer->closed = false;
+    /* A guest's lobby shows Online_Status (game_setup.c): it says how this player reaches the host. */
+    if (!online.hosting)
+        snprintf(online.status, sizeof(online.status), "Connected to the host (%s connection).",
+                 info->NetworkType == EOS_NCT_RelayedConnection ? "relayed" : "direct");
     fprintf(stderr, "EOS peer connection %s: %s\n",
         info->ConnectionType == EOS_CET_Reconnection ? "reestablished" : "established",
         info->NetworkType == EOS_NCT_RelayedConnection ? "relay" :
@@ -227,7 +239,7 @@ void Online_Leave(void) {
     online.lobby[0] = 0; online.owner = NULL;
     online.hosting = online.connecting = online.enabled = false;
     /* Outstanding callbacks retain their busy flags until cancellation cleanup completes. */
-    online.search_pending = online.host_dirty = online.published = false;
+    online.search_pending = online.host_dirty = online.published = online.searched = false;
     Online_ClearPeers(); Online_ClearGames();
     snprintf(online.status, sizeof(online.status), "Disconnected from Internet games.");
 }
@@ -368,6 +380,7 @@ static bool Online_ReadConfig(char values[5][129]) {
 
 bool Online_Begin(void) {
     online.enabled = true;
+    online.num_crcs = 0; /* maps may have been added or replaced since the last visit */
     if (online.platform) {
         if (!online.ready && !online.authenticating) Online_Login();
         return true;
@@ -432,32 +445,40 @@ bool Online_Begin(void) {
     return true;
 }
 
-static EOS_Lobby_Attribute *Online_Attribute(EOS_HLobbyDetails details, cstring_t name) {
+/* One online_attributes row from a found lobby into its game. A missing optional row (a host from before it existed)
+ * is not an error and is not logged; a missing required row or a malformed value is. */
+static bool Online_ReadAttribute(EOS_HLobbyDetails details, onlineAttribute_t const *row, onlineGame_t *game) {
     EOS_Lobby_Attribute *attribute = NULL;
     EOS_LobbyDetails_CopyAttributeByKeyOptions options = {
-        .ApiVersion = EOS_LOBBYDETAILS_COPYATTRIBUTEBYKEY_API_LATEST, .AttrKey = name
+        .ApiVersion = EOS_LOBBYDETAILS_COPYATTRIBUTEBYKEY_API_LATEST, .AttrKey = row->key
     };
     EOS_EResult result = EOS_LobbyDetails_CopyAttributeByKey(details, &options, &attribute);
-    if (result != EOS_Success) { fprintf(stderr, "EOS lobby missing attribute '%s': %s\n", name, EOS_EResult_ToString(result)); return NULL; }
-    return attribute;
+    if (result != EOS_Success) {
+        if (row->required) fprintf(stderr, "EOS lobby missing attribute '%s': %s\n", row->key, EOS_EResult_ToString(result));
+        return !row->required;
+    }
+    EOS_Lobby_AttributeData const *data = attribute->Data;
+    bool const valid = data && Online_SetAttribute(game, row, data->ValueType == EOS_AT_STRING ? data->Value.AsUtf8 : NULL, data->ValueType == EOS_AT_INT64 ? data->Value.AsInt64 : -1);
+    if (!valid) fprintf(stderr, "EOS invalid lobby attribute '%s'\n", row->key);
+    EOS_Lobby_Attribute_Release(attribute);
+    return valid || !row->required;
 }
-static bool Online_CopyString(EOS_HLobbyDetails details, cstring_t name, char *out, size_t size) {
-    EOS_Lobby_Attribute *attribute = Online_Attribute(details, name);
-    if (!attribute) return false;
-    bool valid = attribute->Data && attribute->Data->ValueType == EOS_AT_STRING &&
-        attribute->Data->Value.AsUtf8 && strlen(attribute->Data->Value.AsUtf8) < size;
-    if (valid) snprintf(out, size, "%s", attribute->Data->Value.AsUtf8);
-    else fprintf(stderr, "EOS invalid string attribute '%s'\n", name);
-    EOS_Lobby_Attribute_Release(attribute); return valid;
-}
-static bool Online_CopyInt(EOS_HLobbyDetails details, cstring_t name, uint32_t *out) {
-    EOS_Lobby_Attribute *attribute = Online_Attribute(details, name);
-    if (!attribute) return false;
-    bool valid = attribute->Data && attribute->Data->ValueType == EOS_AT_INT64 &&
-        attribute->Data->Value.AsInt64 >= 0 && attribute->Data->Value.AsInt64 <= UINT32_MAX;
-    if (valid) *out = (uint32_t)attribute->Data->Value.AsInt64;
-    else fprintf(stderr, "EOS invalid integer attribute '%s'\n", name);
-    EOS_Lobby_Attribute_Release(attribute); return valid;
+
+/* What Online_Join will do about the listed game's map (Online_CheckMap's verdict), for the game list. Each path is
+ * read once per visit (Online_Begin) or rescan (Online_Refresh): the automatic refresh would otherwise read every
+ * listed map, megabytes each, every time. Joining reads the map again (Online_CheckMap). */
+static onlineMap_t Online_MapState(cstring_t map, uint32_t crc) {
+    onlineMapCRC_t *entry = NULL;
+    for (uint32_t i = 0; i < online.num_crcs && !entry; i++)
+        if (!strcmp(online.crcs[i].path, map)) entry = &online.crcs[i];
+    if (!entry) {
+        /* a full cache starts over: the next searches read their maps again */
+        if (online.num_crcs >= ONLINE_MAX_GAMES) online.num_crcs = 0;
+        entry = &online.crcs[online.num_crcs++];
+        snprintf(entry->path, sizeof(entry->path), "%s", map);
+        entry->present = Online_MapCrc(map, &entry->crc);
+    }
+    return Online_MapVerdict(map, entry->present, entry->crc, crc);
 }
 
 static void EOS_CALL Online_Found(EOS_LobbySearch_FindCallbackInfo const *info) {
@@ -479,22 +500,31 @@ static void EOS_CALL Online_Found(EOS_LobbySearch_FindCallbackInfo const *info) 
         onlineResult_t result = { .details = details };
         int32_t len = sizeof(result.game.address) - 4;
         snprintf(result.game.address, sizeof(result.game.address), "eos:");
-        bool valid = lobby->BucketId && !strcmp(lobby->BucketId, online.bucket) && lobby->AvailableSlots &&
+        /* The service filters full rooms out unless the search asked for them (Online_Search); check it anyway. */
+        bool valid = lobby->BucketId && !strcmp(lobby->BucketId, online.bucket) &&
+            (lobby->AvailableSlots || online.search_full) &&
             lobby->PermissionLevel == EOS_LPL_PUBLICADVERTISED &&
-            EOS_ProductUserId_ToString(lobby->LobbyOwnerUserId, result.game.address + 4, &len) == EOS_Success &&
-            Online_CopyString(details, "name", result.game.hostname, sizeof(result.game.hostname)) &&
-            Online_CopyString(details, "map", result.game.mapname, sizeof(result.game.mapname)) &&
-            Online_CopyInt(details, "crc", &result.crc) && Online_CopyInt(details, "speed", &result.game.speed) &&
-            Online_CopyInt(details, "slots", &result.game.slots) && Online_CopyInt(details, "players", &result.game.players);
+            EOS_ProductUserId_ToString(lobby->LobbyOwnerUserId, result.game.address + 4, &len) == EOS_Success;
+        for (onlineAttribute_t const *row = online_attributes; valid && row->key; row++)
+            valid = Online_ReadAttribute(details, row, &result.game);
         result.game.maxPlayers = lobby->MaxMembers;
-        if (valid) online.games[online.num_games++] = result;
-        else { fprintf(stderr, "EOS ignored incompatible or malformed lobby\n"); EOS_LobbyDetails_Release(details); }
+        if (valid) {
+            result.game.map = Online_MapState(result.game.mapname, result.game.crc);
+            online.games[online.num_games++] = result;
+        } else { fprintf(stderr, "EOS ignored incompatible or malformed lobby\n"); EOS_LobbyDetails_Release(details); }
         EOS_LobbyDetails_Info_Release(lobby);
     }
-    snprintf(online.status, sizeof(online.status), "%u Internet games found.", online.num_games);
+    online.searched = true;
+    snprintf(online.status, sizeof(online.status), online.num_games ? "%u Internet games found." :
+             "No Internet games are open right now. Create one, or refresh later.", online.num_games);
 }
 
-void Online_Refresh(void) { if (online.enabled) online.search_pending = true; }
+/* Ask for a new search; the menu calls it on entry, on Refresh, on a filter change and on its timer. */
+void Online_Refresh(bool full, bool rescan) {
+    if (!online.enabled) return;
+    online.search_pending = true; online.search_full = full;
+    if (rescan) online.num_crcs = 0;
+}
 static void Online_Search(void) {
     if (online.search) EOS_LobbySearch_Release(online.search);
     online.search = NULL;
@@ -506,20 +536,17 @@ static void Online_Search(void) {
         .ApiVersion = EOS_LOBBYSEARCH_SETPARAMETER_API_LATEST, .Parameter = &data, .ComparisonOp = EOS_CO_EQUAL
     };
     if (!Online_Result("filter search", EOS_LobbySearch_SetParameter(online.search, &parameter))) return;
+    /* Rooms with a free slot are what a player can join; the service filters them so the 64 results are joinable. */
+    EOS_Lobby_AttributeData slots = { .ApiVersion = EOS_LOBBY_ATTRIBUTEDATA_API_LATEST,
+        .Key = EOS_LOBBY_SEARCH_MINSLOTSAVAILABLE, .ValueType = EOS_AT_INT64, .Value.AsInt64 = 1 };
+    EOS_LobbySearch_SetParameterOptions open = {
+        .ApiVersion = EOS_LOBBYSEARCH_SETPARAMETER_API_LATEST, .Parameter = &slots, .ComparisonOp = EOS_CO_GREATERTHANOREQUAL
+    };
+    if (!online.search_full && !Online_Result("filter open games", EOS_LobbySearch_SetParameter(online.search, &open))) return;
     EOS_LobbySearch_FindOptions find = { .ApiVersion = EOS_LOBBYSEARCH_FIND_API_LATEST, .LocalUserId = online.user };
-    online.operation_pending = true;
+    online.operation_pending = true; online.searched = false;
     snprintf(online.status, sizeof(online.status), "Searching Internet games...");
     EOS_LobbySearch_Find(online.search, &find, Online_Context(), Online_Found);
-}
-
-static bool Online_MapCRC(cstring_t map, uint32_t *crc) {
-    void *bytes = NULL; int size = FS_ReadFileQ3(map, &bytes);
-    if (size <= 0 || !bytes) {
-        if (bytes) FS_FreeFile(bytes);
-        snprintf(online.status, sizeof(online.status), "The game map is not installed.");
-        fprintf(stderr, "EOS cannot read map '%s'\n", map); return false;
-    }
-    *crc = (uint32_t)crc32(0, bytes, (uInt)size); FS_FreeFile(bytes); return true;
 }
 
 static void EOS_CALL Online_Joined(EOS_Lobby_JoinLobbyCallbackInfo const *info) {
@@ -537,12 +564,17 @@ static void EOS_CALL Online_Joined(EOS_Lobby_JoinLobbyCallbackInfo const *info) 
 
 void Online_Join(uint32_t index) {
     if (!online.ready || online.operation_pending || online.leave_pending || online.lobby[0] || index >= online.num_games) return;
-    onlineResult_t *game = &online.games[index]; uint32_t crc;
-    if (!Online_MapCRC(game->game.mapname, &crc)) return;
-    if (crc != game->crc) {
-        snprintf(online.status, sizeof(online.status), "The installed map differs from the host's map.");
-        fprintf(stderr, "%s\n", online.status); return;
+    onlineResult_t *game = &online.games[index];
+    /* A guest without the map joins and downloads it from the host (cl_mapxfer.c), as on LAN; the host's Start waits
+     * for its "mapready". A missing map used to refuse the join ("The game map is not installed."). */
+    onlineMap_t const map = Online_CheckMap(game->game.mapname, game->game.crc);
+    if (map == ONLINE_MAP_DIFFERENT || map == ONLINE_MAP_UNSAFE) {
+        snprintf(online.status, sizeof(online.status), map == ONLINE_MAP_DIFFERENT ?
+                 "The installed map differs from the host's map." : "The host's map cannot be downloaded.");
+        fprintf(stderr, "EOS %s (%s)\n", online.status, game->game.mapname); return;
     }
+    if (!game->details) return; /* online_fixture's rooms have no lobby handle to join */
+    if (map == ONLINE_MAP_MISSING) fprintf(stderr, "EOS joining without %s; it downloads from the host\n", game->game.mapname);
     EOS_LobbyDetails_Info *info = NULL;
     EOS_LobbyDetails_CopyInfoOptions copy = { .ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST };
     if (!Online_Result("read host", EOS_LobbyDetails_CopyInfo(game->details, &copy, &info))) return;
@@ -583,13 +615,11 @@ static void Online_UpdateHost(void) {
     EOS_LobbyModification_SetMaxMembersOptions members = { .ApiVersion = EOS_LOBBYMODIFICATION_SETMAXMEMBERS_API_LATEST,
         .MaxMembers = online.hosted.maxPlayers };
     bool valid = Online_Result("set admission", EOS_LobbyModification_SetPermissionLevel(modification, &permission)) &&
-        Online_Result("set member limit", EOS_LobbyModification_SetMaxMembers(modification, &members)) &&
-        Online_AddAttribute(modification, "map", online.hosted.mapname, 0) &&
-        Online_AddAttribute(modification, "name", online.hosted.hostname, 0) &&
-        Online_AddAttribute(modification, "crc", NULL, online.map_crc) &&
-        Online_AddAttribute(modification, "speed", NULL, online.hosted.speed) &&
-        Online_AddAttribute(modification, "slots", NULL, online.hosted.slots) &&
-        Online_AddAttribute(modification, "players", NULL, online.hosted.players);
+        Online_Result("set member limit", EOS_LobbyModification_SetMaxMembers(modification, &members));
+    for (onlineAttribute_t const *row = online_attributes; valid && row->key; row++) {
+        uint8_t const *field = (uint8_t const *)&online.hosted + row->offset;
+        valid = Online_AddAttribute(modification, row->key, row->type == BZ_FIELD_CHAR_ARRAY ? (cstring_t)field : NULL, row->type == BZ_FIELD_U32 ? *(uint32_t const *)field : 0);
+    }
     if (valid) {
         EOS_Lobby_UpdateLobbyOptions update = { .ApiVersion = EOS_LOBBY_UPDATELOBBY_API_LATEST, .LobbyModificationHandle = modification };
         online.updating = true; online.host_dirty = false;
@@ -609,6 +639,7 @@ static void EOS_CALL Online_Created(EOS_Lobby_CreateLobbyCallbackInfo const *inf
         online.hosting = false; online.update_retry = 5000; return;
     }
     snprintf(online.lobby, sizeof(online.lobby), "%s", info->LobbyId);
+    online.hosted.created = (uint32_t)time(NULL); /* the browser shows each game's age from it */
     online.owner = online.user; Online_UpdateMembers(); online.host_dirty = true;
 }
 
@@ -620,16 +651,24 @@ void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots
         fprintf(stderr, "EOS invalid game metadata\n"); online.update_retry = 5000; return;
     }
     if (!online.hosting) {
+        uint32_t crc;
         if (online.lobby[0]) return;
-        if (!Online_MapCRC(map, &online.map_crc)) { online.update_retry = 5000; return; }
+        /* the lobby's "crc", read as the guest's check and mapready read it */
+        if (!Online_MapCrc(map, &crc)) {
+            snprintf(online.status, sizeof(online.status), "The game map is not installed.");
+            fprintf(stderr, "EOS cannot read map '%s'\n", map); online.update_retry = 5000; return;
+        }
         online.hosting = true; online.admission_closed = false;
+        online.hosted = (onlineGame_t){ .crc = crc }; /* a new room: its creation time comes with Online_Created */
     } else if (strcmp(online.hosted.mapname, map)) {
         snprintf(online.status, sizeof(online.status), "Leave the Internet lobby before changing maps.");
         fprintf(stderr, "%s\n", online.status); return;
     }
-    onlineGame_t next = { .players = players, .slots = slots, .maxPlayers = slots, .speed = speed };
+    onlineGame_t next = { .players = players, .slots = slots, .maxPlayers = slots, .speed = speed,
+        .crc = online.hosted.crc, .created = online.hosted.created };
     snprintf(next.hostname, sizeof(next.hostname), "%s", name ? name : "Internet Game");
     snprintf(next.mapname, sizeof(next.mapname), "%s", map);
+    snprintf(next.host, sizeof(next.host), "%s", Cvar_String("name", "Player")[0] ? Cvar_String("name", "Player") : "Player");
     if (memcmp(&next, &online.hosted, sizeof(next))) { online.hosted = next; online.host_dirty = true; }
     if (!online.lobby[0] && !online.operation_pending) {
         EOS_Lobby_CreateLobbyOptions create = { .ApiVersion = EOS_LOBBY_CREATELOBBY_API_LATEST,
@@ -761,218 +800,9 @@ void Online_Shutdown(void) {
 }
 
 #ifdef BZ_TESTS
-#include "shared/test.h"
-#include "server/server.h"
-static bool online_test_sdk;
-static void Online_TestSDKShutdown(void) {
-    if (online_test_sdk && !online.initialized) EOS_Shutdown();
-}
-static bool Online_TestSDK(void) {
-    if (online.initialized || online_test_sdk) return true;
-    EOS_InitializeOptions init = { .ApiVersion = EOS_INITIALIZE_API_LATEST,
-        .ProductName = "Open Work Work Tests", .ProductVersion = "1" };
-    EOS_EResult result = EOS_Initialize(&init);
-    T_EQ(result, EOS_Success);
-    if (result != EOS_Success) return false;
-    /* The native SDK owns one lifetime per process, shared by offline tests. */
-    online_test_sdk = true; atexit(Online_TestSDKShutdown);
-    return true;
-}
-TEST(online_service, lost_guest_releases_server_slot_without_dropping_host) {
-    void *saved = malloc(sizeof(online));
-    client_t *clients = malloc(2 * sizeof(*clients));
-    T_NOT_NULL(saved); T_NOT_NULL(clients);
-    if (!saved || !clients) { free(saved); free(clients); return; }
-    if (!Online_TestSDK()) { free(saved); free(clients); return; }
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    memcpy(clients, svs.clients, 2 * sizeof(*clients));
-    lobbyState_t lobby = svs.lobby;
-    uint32_t count = svs.num_clients, realtime = svs.realtime;
-    serverState_t state = sv.state;
-    sv.state = ss_dead; svs.num_clients = 2; svs.realtime = 100;
-    memset(svs.clients, 0, 2 * sizeof(*clients)); memset(&svs.lobby, 0, sizeof(svs.lobby));
-    svs.lobby.active = true; svs.lobby.slot_count = 2;
-    svs.lobby.slots[1] = (lobbySlot_t){ .visible = true, .occupied = true, .client = 1, .type = LOBBY_SLOT_HUMAN };
-    svs.clients[0].state = svs.clients[1].state = cs_connected;
-    svs.clients[0].netchan.remote_address.type = NA_LOOPBACK;
-    svs.clients[1].netchan.remote_address.type = NA_EOS;
-    strlcpy(svs.clients[1].netchan.remote_address.peer, "0123456789abcdef0123456789abcde2", sizeof(svs.clients[1].netchan.remote_address.peer));
-    SZ_Init(&svs.clients[1].netchan.message, svs.clients[1].netchan.message_buf, MAX_MSGLEN);
-    online.user = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde1");
-    online.hosting = true; online.num_peers = 1;
-    online.peers[0].user = EOS_ProductUserId_FromString(svs.clients[1].netchan.remote_address.peer);
-    strlcpy(online.lobby, "test-room", sizeof(online.lobby)); strlcpy(online.socket.SocketName, "OpenWorkWork", sizeof(online.socket.SocketName));
-    /* A member waiting for its first connection is not a lost connection. */
-    T_ASSERT(!Online_ConnectionLost(NS_SERVER, &svs.clients[1].netchan.remote_address));
-    SV_ReapZombieClients(); T_EQ(svs.clients[1].state, cs_connected);
-    EOS_P2P_OnRemoteConnectionClosedInfo closed = { .LocalUserId = online.user,
-        .RemoteUserId = online.peers[0].user, .SocketId = &online.socket, .Reason = EOS_CCR_ConnectionClosed };
-    Online_ConnectionClosed(&closed);
-    T_ASSERT(Online_ConnectionLost(NS_SERVER, &svs.clients[1].netchan.remote_address));
-    SV_ReapZombieClients();
-    T_EQ(svs.clients[0].state, cs_connected); T_EQ(svs.clients[1].state, cs_zombie);
-    T_ASSERT(!svs.lobby.slots[1].occupied); T_EQ(svs.lobby.slots[1].type, LOBBY_SLOT_OPEN);
-    svs.realtime += BZ_CLIENT_ZOMBIE_MSEC;
-    SV_ReapZombieClients(); T_EQ(svs.clients[1].state, cs_free); T_EQ(svs.num_clients, 1);
-    svs.num_clients = 2; svs.clients[1].state = cs_connected;
-    T_ASSERT(SV_LobbyAssignClient(1, false)); T_ASSERT(svs.lobby.slots[1].occupied);
-    memcpy(&online, saved, sizeof(online)); free(saved);
-    memcpy(svs.clients, clients, 2 * sizeof(*clients)); free(clients);
-    svs.lobby = lobby; svs.num_clients = count; svs.realtime = realtime; sv.state = state;
-}
-TEST(online_service, lost_host_connection_clears_guest_room_and_partial_packets) {
-    void *saved = malloc(sizeof(online));
-    T_NOT_NULL(saved); if (!saved) return;
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    /* Opaque identities are compared only; this callback test needs no SDK login. */
-    EOS_ProductUserId local = (EOS_ProductUserId)(uintptr_t)1;
-    EOS_ProductUserId owner = (EOS_ProductUserId)(uintptr_t)2;
-    EOS_ProductUserId other = (EOS_ProductUserId)(uintptr_t)3;
-    EOS_P2P_SocketId socket = { .ApiVersion = EOS_P2P_SOCKETID_API_LATEST };
-    snprintf(socket.SocketName, sizeof(socket.SocketName), "OpenWorkWork");
-    online.socket = socket; online.user = local; online.owner = owner;
-    online.enabled = online.ready = online.connecting = true;
-    snprintf(online.lobby, sizeof(online.lobby), "test-room");
-    online.peers[0].user = owner; online.num_peers = 1;
-    online.peers[0].assembly[NS_CLIENT].data = malloc(32);
-    T_NOT_NULL(online.peers[0].assembly[NS_CLIENT].data);
-    EOS_P2P_OnRemoteConnectionClosedInfo closed = { .LocalUserId = local,
-        .RemoteUserId = other, .SocketId = &socket, .Reason = EOS_CCR_ConnectionClosed };
-    Online_ConnectionClosed(&closed); T_ASSERT(Online_InLobby());
-    closed.RemoteUserId = owner; closed.LocalUserId = other;
-    Online_ConnectionClosed(&closed); T_ASSERT(Online_InLobby());
-    closed.LocalUserId = local; snprintf(socket.SocketName, sizeof(socket.SocketName), "Foreign");
-    Online_ConnectionClosed(&closed); T_ASSERT(Online_InLobby());
-    socket = online.socket; closed.Reason = EOS_CCR_ClosedByLocalUser;
-    Online_ConnectionClosed(&closed); T_ASSERT(Online_InLobby());
-    closed.Reason = EOS_CCR_ConnectionClosed;
-    Online_ConnectionClosed(&closed);
-    T_ASSERT(!Online_InLobby()); T_ASSERT(!Online_Ready());
-    T_ASSERT(!online.connecting); T_NULL(online.owner); T_EQ(online.num_peers, 0);
-    T_NULL(online.peers[0].assembly[NS_CLIENT].data);
-    T_STREQ(Online_Status(), "Connection to the Internet host has closed.");
-    Online_ClearPeers();
-    memcpy(&online, saved, sizeof(online)); free(saved);
-}
-
-TEST(online_service, departing_guest_does_not_close_host_or_other_peer_assembly) {
-    void *saved = malloc(sizeof(online));
-    T_NOT_NULL(saved); if (!saved) return;
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    online.user = online.owner = (EOS_ProductUserId)(uintptr_t)1;
-    online.hosting = online.enabled = online.ready = online.published = true;
-    snprintf(online.lobby, sizeof(online.lobby), "test-room");
-    snprintf(online.socket.SocketName, sizeof(online.socket.SocketName), "OpenWorkWork");
-    online.peers[0].user = (EOS_ProductUserId)(uintptr_t)2;
-    online.peers[1].user = (EOS_ProductUserId)(uintptr_t)3;
-    online.num_peers = 2;
-    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
-        online.peers[i].assembly[j].data = malloc(32);
-        T_NOT_NULL(online.peers[i].assembly[j].data);
-    }
-    EOS_P2P_OnPeerConnectionEstablishedInfo established = { .LocalUserId = online.user,
-        .RemoteUserId = online.peers[0].user, .SocketId = &online.socket,
-        .NetworkType = EOS_NCT_RelayedConnection };
-    Online_ConnectionEstablished(&established);
-    T_EQ(online.peers[0].network_type, EOS_NCT_RelayedConnection);
-    EOS_P2P_OnRemoteConnectionClosedInfo closed = { .LocalUserId = online.user,
-        .RemoteUserId = online.peers[0].user, .SocketId = &online.socket, .Reason = EOS_CCR_ConnectionClosed };
-    Online_ConnectionClosed(&closed);
-    T_ASSERT(Online_InLobby()); T_ASSERT(Online_HostReady());
-    T_EQ(online.peers[0].network_type, EOS_NCT_NoConnection);
-    T_ASSERT(online.peers[0].closed); T_ASSERT(!online.peers[1].closed);
-    for (int i = 0; i < 2; i++) {
-        T_NULL(online.peers[0].assembly[i].data);
-        T_NOT_NULL(online.peers[1].assembly[i].data);
-    }
-    established.ConnectionType = EOS_CET_Reconnection;
-    established.NetworkType = EOS_NCT_DirectConnection;
-    Online_ConnectionEstablished(&established);
-    T_EQ(online.peers[0].network_type, EOS_NCT_DirectConnection);
-    T_ASSERT(!online.peers[0].closed);
-    Online_ClearPeers();
-    memcpy(&online, saved, sizeof(online)); free(saved);
-}
-
-TEST(online_service, departure_failures_remain_visible_until_the_batch_finishes) {
-    void *saved = malloc(sizeof(online));
-    T_NOT_NULL(saved); if (!saved) return;
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    online.leave_pending = 2;
-    EOS_Lobby_DestroyLobbyCallbackInfo destroyed = { .ResultCode = EOS_UnexpectedError };
-    Online_Destroyed(&destroyed);
-    T_EQ(online.leave_pending, 1); T_ASSERT(online.departure_failed);
-    EOS_Lobby_LeaveLobbyCallbackInfo left = { .ResultCode = EOS_Success };
-    Online_Left(&left);
-    T_EQ(online.leave_pending, 0); T_ASSERT(online.departure_failed);
-    T_STREQ(Online_Status(), "destroy lobby: EOS_UnexpectedError");
-    online.departure_failed = false; online.leave_pending = 1;
-    left.ResultCode = EOS_NotFound;
-    Online_Left(&left);
-    T_EQ(online.leave_pending, 0); T_ASSERT(!online.departure_failed);
-    memcpy(&online, saved, sizeof(online)); free(saved);
-}
-
-TEST(online_service, cancel_waits_for_late_create_and_update_callbacks) {
-    void *saved = malloc(sizeof(online));
-    T_NOT_NULL(saved); if (!saved) return;
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    online.epoch = 40; online.enabled = online.hosting = online.ready = online.published = true;
-    T_ASSERT(Online_HostReady());
-    online.host_dirty = true; T_ASSERT(!Online_HostReady()); online.host_dirty = false;
-    online.operation_pending = online.updating = true;
-    T_ASSERT(!Online_HostReady());
-    void *old_context = Online_Context();
-    Online_Leave();
-    T_ASSERT(!online.enabled && !online.hosting && !online.connecting);
-    T_ASSERT(online.operation_pending && online.updating); T_ASSERT(!Online_HostReady());
-    /* Another cancellation must not permit a new operation while the old one is live. */
-    Online_Leave(); T_ASSERT(online.operation_pending && online.updating);
-    EOS_Lobby_CreateLobbyCallbackInfo created = { .ClientData = old_context, .ResultCode = EOS_UnexpectedError };
-    Online_Created(&created);
-    T_ASSERT(!online.operation_pending); T_ASSERT(!online.lobby[0]);
-    EOS_Lobby_UpdateLobbyCallbackInfo updated = { .ClientData = old_context, .ResultCode = EOS_Success };
-    Online_HostUpdated(&updated);
-    T_ASSERT(!online.updating && !online.published);
-    memcpy(&online, saved, sizeof(online)); free(saved);
-}
-
-TEST(online_service, canceled_search_cannot_replace_results_or_status) {
-    void *saved = malloc(sizeof(online));
-    T_NOT_NULL(saved); if (!saved) return;
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    online.epoch = 11; online.operation_pending = true;
-    void *old_context = Online_Context();
-    Online_Leave();
-    char status[sizeof(online.status)]; snprintf(status, sizeof(status), "%s", online.status);
-    EOS_LobbySearch_FindCallbackInfo found = { .ClientData = old_context, .ResultCode = EOS_Success };
-    Online_Found(&found);
-    T_ASSERT(!online.operation_pending); T_EQ(online.num_games, 0); T_STREQ(online.status, status);
-    memcpy(&online, saved, sizeof(online)); free(saved);
-}
-
-TEST(online_service, server_and_client_admit_only_their_lobby_peers) {
-    void *saved = malloc(sizeof(online));
-    T_NOT_NULL(saved); if (!saved) return;
-    if (!Online_TestSDK()) { free(saved); return; }
-    memcpy(saved, &online, sizeof(online)); memset(&online, 0, sizeof(online));
-    EOS_ProductUserId local = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde1");
-    EOS_ProductUserId owner = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde2");
-    EOS_ProductUserId other = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde3");
-    T_NOT_NULL(local); T_NOT_NULL(owner); T_NOT_NULL(other);
-    online.user = local; online.owner = owner; snprintf(online.lobby, sizeof(online.lobby), "test-room");
-    online.peers[0].user = owner; online.peers[1].user = other; online.num_peers = 2;
-    T_NOT_NULL(Online_Peer(owner, NS_CLIENT));
-    T_NULL(Online_Peer(other, NS_CLIENT)); T_NULL(Online_Peer(local, NS_CLIENT));
-    T_NULL(Online_Peer(owner, NS_SERVER));
-    online.hosting = true; online.owner = local;
-    T_NOT_NULL(Online_Peer(owner, NS_SERVER)); T_NOT_NULL(Online_Peer(other, NS_SERVER));
-    T_NULL(Online_Peer(local, NS_SERVER)); T_NULL(Online_Peer(owner, NS_CLIENT));
-    online.num_peers = 1;
-    T_NULL(Online_Peer(other, NS_SERVER)); /* departed member */
-    online.lobby[0] = 0; T_NULL(Online_Peer(owner, NS_SERVER));
-    memcpy(&online, saved, sizeof(online)); free(saved);
-}
+#include "../tests/online_service.inc"
 #include "../tests/online_acceptance.h"
 #endif
+/* online_fixture, for OWW_UI_TEST=1 runs (common.c), and its map-state cache test under BZ_TESTS */
+#include "../tests/online_fixture.inc"
 #endif

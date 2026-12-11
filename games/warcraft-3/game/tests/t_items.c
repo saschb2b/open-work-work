@@ -29,6 +29,79 @@ static uiCommandButton_t inventory_panel_cooldown_state;
 static float inventory_panel_cooldown_fraction;
 static bool inventory_panel_charge_three_seen;
 
+/* The neutral Tavern both hero-hire tests buy from: a Pit Lord in one stock slot for gold, lumber and food, the Aneu
+ * purchase range, and the tier aliases a second and third Hero require (DependencyOr, as in UnitMetaData). */
+static char const tavern_unit_config[] =
+    "[Nalc]\nArt=ReplaceableTextures\\CommandButtons\\BTNHeroPitLord.blp\n"
+    "Buttonpos=0,0\nTip=Pit Lord\n"
+    "[TALT]\nDependencyOr=halt,ogre,etol,unpl\n"
+    "[TWN2]\nDependencyOr=hkee,ostr,etoa,unp1\n"
+    "[TWN3]\nDependencyOr=hcas,ofrt,etem,unp2\n"
+    "[halt]\nName=Altar of Kings\n"
+    "[hkee]\nName=Keep\n";
+static char const tavern_ability_slk[] =
+    "ID;PWXL;N;EBB;Y2;X5\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
+    "C;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"levels\"\n"
+    "C;Y2;X1;K\"Aneu\"\nC;Y2;X2;K\"Aneu\"\nC;Y2;X3;K450\nC;Y2;X4;K2\nC;Y2;X5;K1\nE\n";
+static char const tavern_balance_slk[] =
+    "ID;PWXL;N;EBB;Y2;X9\n"
+    "C;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"goldcost\"\nC;Y1;X3;K\"lumbercost\"\n"
+    "C;Y1;X4;K\"fused\"\nC;Y1;X5;K\"stockMax\"\nC;Y1;X6;K\"stockRegen\"\n"
+    "C;Y1;X7;K\"stockStart\"\nC;Y1;X8;K\"realHP\"\nC;Y1;X9;K\"STR\"\n"
+    "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K425\nC;Y2;X3;K100\nC;Y2;X4;K5\n"
+    "C;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K0\nC;Y2;X8;K500\nC;Y2;X9;K18\nE\n";
+static char const tavern_ui_slk[] =
+    "ID;PWXL;N;EBB;Y2;X3\n"
+    "C;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"file\"\nC;Y1;X3;K\"modelScale\"\n"
+    "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K\"Units\\Creeps\\PitLord\\PitLord.mdx\"\nC;Y2;X3;K1\nE\n";
+static char const tavern_data_slk[] =
+    "ID;PWXL;N;EBB;Y5;X3\n"
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"
+    "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K\"ground\"\nC;Y2;X3;K\"foot\"\n"
+    "C;Y3;X1;K\"hkee\"\nC;Y3;X2;K\"ground\"\nC;Y3;X3;K\"human\"\n"
+    "C;Y4;X1;K\"hcas\"\nC;Y4;X2;K\"ground\"\nC;Y4;X3;K\"human\"\n"
+    "C;Y5;X1;K\"halt\"\nC;Y5;X2;K\"ground\"\nC;Y5;X3;K\"human\"\nE\n";
+static cstring_t const tavern_tables[][2] = {
+    { "AbilityData", tavern_ability_slk },
+    { "UnitBalance", tavern_balance_slk },
+    { "UnitUI", tavern_ui_slk },
+    { "UnitData", tavern_data_slk },
+};
+static UnitAbilities_t const tavern_abilities = { .abilList = "Aneu,Asud" };
+static UnitProfile_t tavern_profile = { .sellUnits = "Nalc" };
+
+/* The rows a Tavern test swaps in (tavern_tables, then its own UnitProfile) and the world's rows it puts back. */
+typedef struct {
+    slkTestData_t *rows[5], *old[5];
+} tavernRows_t;
+
+/* Footmen Frenzy 9.0 AI's building switcher, from its war3map.w3u: Barracks, Scout Tower, Keep, Castle, the four naga
+ * buildings and twelve custom copies name one another in Upgrade (uupt), so each of these 20 types upgrades in place
+ * into four or five of the others and every one leads back to every other. */
+static struct { cstring_t id, upgrade; } const ff_switcher[] = {
+    { "hbar", "nnad,htow,h00B,hkee,hcas" },
+    { "htow", "hbar,nnad,hkee,hcas,h00D" },
+    { "hkee", "hbar,nnad,htow,hcas,h00C" },
+    { "hcas", "hbar,nnad,hkee,htow,h00E" },
+    { "nnad", "htow,hkee,hcas,hbar,nntt" },
+    { "nntt", "htow,hkee,hcas,hbar,nnsa" },
+    { "nnsa", "htow,hkee,hcas,hbar,nnsg" },
+    { "nnsg", "htow,hkee,hcas,hbar" },
+    { "h00B", "h00G,h00D,h00C,h00E" },
+    { "h00C", "h00D,h00E,h00B,h00H" },
+    { "h00D", "h00C,h00E,h00B,h00J" },
+    { "h00E", "h00D,h00C,h00B,h00I" },
+    { "h00G", "h00J,h00H,h00I,h00O" },
+    { "h00H", "h00J,h00I,h00G,h00M" },
+    { "h00I", "h00J,h00H,h00G,h00N" },
+    { "h00J", "h00H,h00I,h00G,h00L" },
+    { "h00L", "h00M,h00N,h00O" },
+    { "h00M", "h00L,h00N,h00O" },
+    { "h00N", "h00L,h00M,h00O" },
+    { "h00O", "h00L,h00M,h00N,h00G" },
+};
+
 /* Supply a valid target callback so the Cancel command exercises target-mode cleanup. */
 static bool item_test_target_callback(edict_t *clent, edict_t *target) {
     (void)clent;
@@ -241,6 +314,42 @@ static edict_t *make_unit_shop_patron(float x, float y, uint32_t player) {
     unit->svflags |= SVF_MONSTER;
     gi.LinkEntity(unit);
     return unit;
+}
+
+/* Swap the Tavern rows and a test's own UnitProfile into the game's tables; tavern_rows_pop puts the world's back. */
+static void tavern_rows_push(tavernRows_t *t, cstring_t profile_slk) {
+    FOR_LOOP(i, 4) t->old[i] = G_SetSLKRows(tavern_tables[i][0], t->rows[i] = parse_slk_string(tavern_tables[i][1]));
+    t->old[4] = G_SetProfileRows(t->rows[4] = parse_slk_string(profile_slk));
+    T_ASSERT(G_TestPushAbilityConfig(tavern_unit_config));
+}
+
+static void tavern_rows_pop(tavernRows_t *t) {
+    G_TestPopAbilityConfig();
+    G_SetProfileRows(t->old[4]), free_slk_rows(t->rows[4]);
+    FOR_LOOP(i, 4) G_SetSLKRows(tavern_tables[i][0], t->old[i]), free_slk_rows(t->rows[i]);
+}
+
+/* Player 0, Human, with 5000 gold, 500 lumber and 30 food, a Peasant patron in range and the neutral Tavern. */
+static edict_t *tavern_spawn(void) {
+    gameClient_t *client = g_edicts[0].client;
+    edict_t *tavern;
+
+    client->ps.number = 0;
+    client->ps.race = kPlayerRaceHuman;
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 5000;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 500;
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 30;
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 0;
+    make_unit_shop_patron(100, 0, 0);
+    tavern = alloc_test_unit(MAKEFOURCC('n','t','a','v'), 0, 0);
+    tavern->data.UnitProfile = &tavern_profile;
+    tavern->data.UnitAbilities = &tavern_abilities;
+    tavern->s.player = PLAYER_NEUTRAL_PASSIVE;
+    tavern->collision = 32.0f;
+    tavern->spawn_time = G_Time();
+    G_SetStockSlots(tavern, false, 11);
+    gi.LinkEntity(tavern);
+    return tavern;
 }
 
 /* Classification must preserve carried/consumed handles and leave non-item entities unmodified. */
@@ -819,7 +928,7 @@ TEST(wc3_items, gold_powerup_uses_authored_grant_without_inventory_slot) {
     gameClient_t *saved_ally_entity_client = g_edicts[1].client;
     bool const saved_ally_connected = ally->connected;
     uint32_t const saved_ally_number = ally->ps.number;
-    uint16_t saved_ally_alliance;
+    uint16_t saved_ally_alliance, saved_owner_grant;
 
     setup_test_world();
     ((mapInfo_t *)level.mapinfo)->fileFormat = 24;
@@ -850,8 +959,10 @@ TEST(wc3_items, gold_powerup_uses_authored_grant_without_inventory_slot) {
     T_FEQ(S_SpellData(MAKEFOURCC('A','I','g','o'), 1, 1), 237.0f, 0.01f);
     memset(&pickup_text_capture, 0, sizeof(pickup_text_capture));
     saved_ally_alliance = level.alliances[1][0];
-    level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
+    saved_owner_grant = level.alliances[0][1];
+    /* Ally 1 allies owner 0, and 0 grants 1 advanced control: 1 sees 0's income. */
+    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     ally->ps.number = 1;
     ally->connected = true;
     g_edicts[1].client = ally;
@@ -879,6 +990,7 @@ TEST(wc3_items, gold_powerup_uses_authored_grant_without_inventory_slot) {
     ally->connected = saved_ally_connected;
     ally->ps.number = saved_ally_number;
     level.alliances[1][0] = saved_ally_alliance;
+    level.alliances[0][1] = saved_owner_grant;
     T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 337);
     T_ASSERT(G_GetItem(item)->pending_use_removal);
     T_EQ(G_GetItem(item)->charges, 0);
@@ -944,7 +1056,7 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     gameClient_t *saved_ally_entity_client = g_edicts[1].client;
     bool const saved_ally_connected = ally->connected;
     uint32_t const saved_ally_number = ally->ps.number;
-    uint16_t saved_ally_alliance;
+    uint16_t saved_ally_alliance, saved_owner_grant;
 
     setup_test_world();
     ((mapInfo_t *)level.mapinfo)->fileFormat = 24;
@@ -973,8 +1085,10 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     T_FEQ(S_SpellData(MAKEFOURCC('A','I','l','u'), 1, 1), 237.0f, 0.01f);
     memset(&pickup_text_capture, 0, sizeof(pickup_text_capture));
     saved_ally_alliance = level.alliances[1][0];
-    level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) |
-                             (1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
+    saved_owner_grant = level.alliances[0][1];
+    /* Ally 1 allies owner 0, and 0 grants 1 advanced control: 1 sees 0's income. */
+    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     ally->ps.number = 1;
     ally->connected = true;
     g_edicts[1].client = ally;
@@ -999,7 +1113,7 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     T_EQ(G_GetItem(item)->inventory_slot, -1);
     T_ASSERT(G_FindFreeInventorySlot(unit) < 0);
 
-    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 65500;
+    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 9999964; /* 35 short of retail's cap */
     item = make_item_test_world_item(MAKEFOURCC('p','l','u','m'), 32, 0);
     item->data.ItemData = &lumber_data;
     T_ASSERT(G_PickupItem(unit, item));
@@ -1018,7 +1132,8 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     ally->connected = saved_ally_connected;
     ally->ps.number = saved_ally_number;
     level.alliances[1][0] = saved_ally_alliance;
-    T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], USHRT_MAX);
+    level.alliances[0][1] = saved_owner_grant;
+    T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -1493,12 +1608,12 @@ TEST(wc3_items, shielding_rune_intercepts_hostile_unit_spells_only) {
 
 TEST(wc3_items, speed_powerup_applies_authored_status_and_movement_cap) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y3;X8\n"
+        "ID;PWXL;N;EBB;Y3;X10\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
         "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"targs1\"\n"
-        "C;Y1;X8;K\"Area1\"\nC;Y1;X9;K\"TargetArt\"\n"
+        "C;Y1;X8;K\"Area1\"\nC;Y1;X9;K\"TargetArt\"\nC;Y1;X10;K\"DataA1\"\n"
         "C;Y2;X1;K\"AIsp\"\nC;Y2;X2;K\"AIsp\"\nC;Y2;X3;K\"1\"\n"
-        "C;Y2;X4;K\"4.25\"\nC;Y2;X5;K\"9.5\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\n"
+        "C;Y2;X4;K\"4.25\"\nC;Y2;X5;K\"9.5\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\nC;Y2;X10;K\"0.2\"\n"
         "C;Y3;X1;K\"APsa\"\nC;Y3;X2;K\"APsa\"\nC;Y3;X3;K\"1\"\n"
         "C;Y3;X4;K\"3.5\"\nC;Y3;X5;K\"7.5\"\nC;Y3;X6;K\"Bspx\"\nC;Y3;X7;K\"hero,ground\"\nC;Y3;X8;K\"90\"\n"
         "E\n";
@@ -1535,7 +1650,8 @@ TEST(wc3_items, speed_powerup_applies_authored_status_and_movement_cap) {
         T_EQ(status->duration_ms, 9500);
         T_EQ(status->data, MAKEFOURCC('A','I','s','p'));
         T_ASSERT(S_ItemSpeedActive(unit));
-        T_FEQ(unit_movedistance(unit), 10.0f * 431.0f / (float)FRAMETIME, 0.01f);
+        /* DataA is a percentage bonus (270 * 1.2), not the maximum speed. */
+        T_FEQ(unit_movedistance(unit), 10.0f * 324.0f / (float)FRAMETIME, 0.01f);
         level.time = status->timestamp;
         unit_updatestatuses(unit);
         T_ASSERT(!S_ItemSpeedActive(unit));
@@ -1597,11 +1713,11 @@ TEST(wc3_items, speed_powerup_without_valid_recipient_is_consumed) {
 
 TEST(wc3_items, custom_speed_powerup_rawcode_gets_movement_cap) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y2;X7\n"
+        "ID;PWXL;N;EBB;Y2;X8\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
-        "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"targs1\"\n"
+        "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"targs1\"\nC;Y1;X8;K\"DataA1\"\n"
         "C;Y2;X1;K\"A0sp\"\nC;Y2;X2;K\"AIsp\"\nC;Y2;X3;K\"1\"\n"
-        "C;Y2;X4;K\"6\"\nC;Y2;X5;K\"6\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\nE\n";
+        "C;Y2;X4;K\"6\"\nC;Y2;X5;K\"6\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\nC;Y2;X8;K\"2\"\nE\n";
     static ItemData_t speed_data = { .abilList = "A0sp", .powerup = true, .usable = true, .perishable = true };
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *unit, *item;
@@ -1808,14 +1924,18 @@ TEST(wc3_items, inventory_panel_uses_race_cover_when_selected_unit_has_no_invent
     T_EQ(inventory_panel_frame.tex.coord[1], 0xff);
     T_EQ(inventory_panel_frame.tex.coord[2], (uint8_t)(0.380859375f * 0xff));
     T_EQ(inventory_panel_frame.tex.coord[3], 0xff);
-    T_FEQ(inventory_panel_frame.size.width, 0.128f, 0.001f);
-    T_FEQ(inventory_panel_frame.size.height, 0.175f, 0.001f);
+    /* The 256x512 cover is drawn at ConsoleUI.fdf's 0.0005 per texel, like the console tiles under it: rows
+     * 195..511 (317 texels) make 0.1585, and its top edge sits at 0.6 - 0.1585 in top-left coordinates. A
+     * 1.29.2 capture measures 1.20 px per texel across and down; 0.175 stretched it to 1.325 down. */
+    T_FEQ(inventory_panel_frame.size.width, 0.128f, 0.0001f);
+    T_FEQ(inventory_panel_frame.size.height, 0.1585f, 0.0001f);
+    T_FEQ(inventory_panel_frame.size.height / (512.0f - 195.0f), inventory_panel_frame.size.width / 256.0f, 1e-6f);
     T_ASSERT(inventory_panel_frame.points.x[FPP_MAX].used);
     T_ASSERT(inventory_panel_frame.points.y[FPP_MAX].used);
     T_FEQ((float)inventory_panel_frame.points.x[FPP_MAX].offset / UI_FRAMEPOINT_SCALE - inventory_panel_frame.size.width,
           0.472f, 0.001f);
     T_FEQ(-(float)inventory_panel_frame.points.y[FPP_MAX].offset / UI_FRAMEPOINT_SCALE - inventory_panel_frame.size.height,
-          0.425f, 0.001f);
+          0.4415f, 0.001f);
 }
 
 TEST(wc3_items, inventory_panel_covers_inventory_of_selected_unit_without_control) {
@@ -2606,83 +2726,25 @@ TEST(wc3_items, neutral_unit_shop_uses_non_inventory_patron_and_hires_immediatel
 }
 
 TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) {
-    static char const unit_config[] =
-        "[Nalc]\nArt=ReplaceableTextures\\CommandButtons\\BTNHeroPitLord.blp\n"
-        "Buttonpos=0,0\nTip=Pit Lord\n"
-        "[TALT]\nDependencyOr=halt,ogre,etol,unpl\n"
-        "[TWN2]\nDependencyOr=hkee,ostr,etoa,unp1\n"
-        "[TWN3]\nDependencyOr=hcas,ofrt,etem,unp2\n"
-        "[halt]\nName=Altar of Kings\n"
-        "[hkee]\nName=Keep\n";
-    static char const ability_slk[] =
-        "ID;PWXL;N;EBB;Y2;X5\n"
-        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
-        "C;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"levels\"\n"
-        "C;Y2;X1;K\"Aneu\"\nC;Y2;X2;K\"Aneu\"\nC;Y2;X3;K450\nC;Y2;X4;K2\nC;Y2;X5;K1\nE\n";
-    static char const unit_balance_slk[] =
-        "ID;PWXL;N;EBB;Y2;X9\n"
-        "C;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"goldcost\"\nC;Y1;X3;K\"lumbercost\"\n"
-        "C;Y1;X4;K\"fused\"\nC;Y1;X5;K\"stockMax\"\nC;Y1;X6;K\"stockRegen\"\n"
-        "C;Y1;X7;K\"stockStart\"\nC;Y1;X8;K\"realHP\"\nC;Y1;X9;K\"STR\"\n"
-        "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K425\nC;Y2;X3;K100\nC;Y2;X4;K5\n"
-        "C;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K0\nC;Y2;X8;K500\nC;Y2;X9;K18\nE\n";
-    static char const unit_ui_slk[] =
-        "ID;PWXL;N;EBB;Y2;X3\n"
-        "C;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"file\"\nC;Y1;X3;K\"modelScale\"\n"
-        "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K\"Units\\Creeps\\PitLord\\PitLord.mdx\"\nC;Y2;X3;K1\nE\n";
-    static char const unit_data_slk[] =
-        "ID;PWXL;N;EBB;Y5;X3\n"
-        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"
-        "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K\"ground\"\nC;Y2;X3;K\"foot\"\n"
-        "C;Y3;X1;K\"hkee\"\nC;Y3;X2;K\"ground\"\nC;Y3;X3;K\"human\"\n"
-        "C;Y4;X1;K\"hcas\"\nC;Y4;X2;K\"ground\"\nC;Y4;X3;K\"human\"\n"
-        "C;Y5;X1;K\"halt\"\nC;Y5;X2;K\"ground\"\nC;Y5;X3;K\"human\"\nE\n";
     static char const unit_profile_slk[] =
         "ID;PWXL;N;EBB;Y5;X6\n"
         "C;Y1;X1;K\"\"\nC;Y1;X2;K\"Propernames\"\nC;Y1;X3;K\"Requires\"\n"
         "C;Y1;X4;K\"Requirescount\"\nC;Y1;X5;K\"Requires1\"\nC;Y1;X6;K\"Requires2\"\n"
         "C;Y2;X1;K\"Nalc\"\nC;Y2;X2;K\"Aegis, Thundar, Maiev\"\nC;Y2;X3;K\"TALT\"\n"
         "C;Y2;X4;K3\nC;Y2;X5;K\"TWN2,TALT\"\nC;Y2;X6;K\"TWN3,TALT\"\nE\n";
-    static UnitAbilities_t const tavern_abilities = { .abilList = "Aneu,Asud" };
-    static UnitProfile_t tavern_profile = { .sellUnits = "Nalc" };
     uint32_t const hero_id = MAKEFOURCC('N','a','l','c');
-    edict_t *player, *patron, *tavern, *altar, *tier2, *tier3, *hired = NULL;
+    edict_t *player, *tavern, *altar, *tier2, *tier3, *hired = NULL;
     gameClient_t *client;
     gameCommandButton_t buttons[4];
     shopItemButtonsParams_t button_params;
     uint8_t button_count;
-    slkTestData_t *ability_rows, *balance_rows, *ui_rows, *data_rows, *profile_rows;
-    slkTestData_t *old_ability, *old_balance, *old_ui, *old_data, *old_profile;
+    tavernRows_t rows;
 
     setup_test_world();
-    ability_rows = parse_slk_string(ability_slk);
-    balance_rows = parse_slk_string(unit_balance_slk);
-    ui_rows = parse_slk_string(unit_ui_slk);
-    data_rows = parse_slk_string(unit_data_slk);
-    profile_rows = parse_slk_string(unit_profile_slk);
-    old_ability = G_SetSLKRows("AbilityData", ability_rows);
-    old_balance = G_SetSLKRows("UnitBalance", balance_rows);
-    old_ui = G_SetSLKRows("UnitUI", ui_rows);
-    old_data = G_SetSLKRows("UnitData", data_rows);
-    old_profile = G_SetProfileRows(profile_rows);
-    T_ASSERT(G_TestPushAbilityConfig(unit_config));
+    tavern_rows_push(&rows, unit_profile_slk);
+    tavern = tavern_spawn();
     player = &g_edicts[0];
     client = player->client;
-    client->ps.number = 0;
-    client->ps.race = kPlayerRaceHuman;
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 5000;
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 500;
-    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 30;
-    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 0;
-    patron = make_unit_shop_patron(100, 0, 0);
-    tavern = alloc_test_unit(MAKEFOURCC('n','t','a','v'), 0, 0);
-    tavern->data.UnitProfile = &tavern_profile;
-    tavern->data.UnitAbilities = &tavern_abilities;
-    tavern->s.player = PLAYER_NEUTRAL_PASSIVE;
-    tavern->collision = 32.0f;
-    tavern->spawn_time = G_Time();
-    G_SetStockSlots(tavern, false, 11);
-    gi.LinkEntity(tavern);
     T_ASSERT(G_ShopSellsUnit(tavern, hero_id));
     T_EQ(G_GetStock(tavern)->unit_count, 1);
     T_EQ(G_GetStock(tavern)->units[0].current, 1);
@@ -2715,8 +2777,10 @@ TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) {
     altar = alloc_test_unit(MAKEFOURCC('h','a','l','t'), 256, 0);
     altar->s.player = 0;
     T_ASSERT(G_ShopPurchaseUnit(player, tavern, hero_id));
-    FILTER_EDICTS(unit, unit->inuse && unit != tavern && unit != patron &&
-                  unit->class_id == hero_id && unit->s.player == 0) { hired = unit; break; }
+    FILTER_EDICTS(unit, unit->inuse && unit != tavern && unit->class_id == hero_id && unit->s.player == 0) {
+        hired = unit;
+        break;
+    }
     T_NOT_NULL(hired);
     if (hired) {
         T_ASSERT(G_UnitIsHero(hired));
@@ -2775,13 +2839,54 @@ TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) {
     T_EQ(button_count, 1);
     T_ASSERT(buttons[0].disabled); /* Three existing Heroes hit the player-wide cap. */
     T_ASSERT(!G_ShopPurchaseUnit(player, tavern, hero_id));
+    tavern_rows_pop(&rows);
+}
 
-    G_TestPopAbilityConfig();
-    G_SetSLKRows("UnitData", old_data); free_slk_rows(data_rows);
-    G_SetProfileRows(old_profile); free_slk_rows(profile_rows);
-    G_SetSLKRows("UnitUI", old_ui); free_slk_rows(ui_rows);
-    G_SetSLKRows("UnitBalance", old_balance); free_slk_rows(balance_rows);
-    G_SetSLKRows("AbilityData", old_ability); free_slk_rows(ability_rows);
+/* Footmen Frenzy froze once its player bought a first Hero: the Tavern's buttons then check the second Hero's
+ * Requires1 (TWN2, a Keep or its race's equal) against every unit the player owns, and the Keep upgrades into the
+ * map's 20-type building switcher. Following every path through that cycle cost some 2.6 million steps for each
+ * Footman the map had spawned, on every rebuild of the buttons. The search must look at each type once, and still
+ * find a switcher form four upgrades on from the Keep. */
+TEST(wc3_items, tavern_second_hero_tier_settles_cyclic_upgrade_switcher) {
+    static char const profile_head[] =
+        "ID;PWXL;N;EBB;Y22;X5\n"
+        "C;Y1;X1;K\"\"\nC;Y1;X2;K\"Upgrade\"\nC;Y1;X3;K\"Requirescount\"\n"
+        "C;Y1;X4;K\"Requires1\"\nC;Y1;X5;K\"Requires2\"\n"
+        "C;Y2;X1;K\"Nalc\"\nC;Y2;X3;K3\nC;Y2;X4;K\"TWN2\"\nC;Y2;X5;K\"TWN3\"\n";
+    uint32_t const hero_id = MAKEFOURCC('N','a','l','c');
+    char profile_slk[2048];
+    size_t len = strlcpy(profile_slk, profile_head, sizeof(profile_slk));
+    gameCommandButton_t buttons[4];
+    shopItemButtonsParams_t params;
+    tavernRows_t rows;
+    edict_t *tavern, *form;
+    clock_t start;
+
+    FOR_LOOP(i, sizeof(ff_switcher) / sizeof(ff_switcher[0]))
+        len += snprintf(profile_slk + len, sizeof(profile_slk) - len, "C;Y%u;X1;K\"%s\"\nC;Y%u;X2;K\"%s\"\n", i + 3,
+                        ff_switcher[i].id, i + 3, ff_switcher[i].upgrade);
+    T_ASSERT(strlcat(profile_slk, "E\n", sizeof(profile_slk)) < sizeof(profile_slk));
+    setup_test_world();
+    tavern_rows_push(&rows, profile_slk);
+    tavern = tavern_spawn();
+    FOR_LOOP(i, 24) alloc_test_unit(MAKEFOURCC('h','f','o','o'), -768.0f + 64.0f * i, 768.0f)->s.player = 0;
+    params = MAKE(shopItemButtonsParams_t, .client = g_edicts[0].client, .shop = tavern, .buttons = buttons,
+                  .max_buttons = 4);
+    start = clock();
+    T_ASSERT(G_ShopPurchaseUnit(&g_edicts[0], tavern, hero_id)); /* the first Hero has no tier */
+    T_ASSERT(G_AddUnitStock(tavern, hero_id, 1, 1));
+    T_EQ(G_GetShopButtons(&params), 1);
+    T_ASSERT(buttons[0].disabled); /* a Peasant and a Pit Lord: neither is the Keep nor a form it upgrades into */
+    T_ASSERT(!G_ShopPurchaseUnit(&g_edicts[0], tavern, hero_id));
+
+    form = alloc_test_unit(MAKEFOURCC('h','0','0','O'), 320, 0); /* hkee -> h00C -> h00H -> h00M -> h00O */
+    form->s.player = 0;
+    T_EQ(G_GetShopButtons(&params), 1);
+    T_ASSERT(!buttons[0].disabled);
+    T_ASSERT(G_ShopPurchaseUnit(&g_edicts[0], tavern, hero_id));
+    /* Three purchases and two button rebuilds take milliseconds; walking every path took 13.7 s on a desktop. */
+    T_ASSERT(clock() - start < CLOCKS_PER_SEC);
+    tavern_rows_pop(&rows);
 }
 
 TEST(wc3_items, map_custom_reward_stock_uses_base_item_art_in_shop_buttons) {
