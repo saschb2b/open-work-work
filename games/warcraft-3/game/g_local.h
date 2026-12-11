@@ -4947,6 +4947,7 @@ bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id, str
 bool G_CanUseItemShop(gameClient_t *client, edict_t const *shop);
 bool G_CanUseUnitShop(gameClient_t *client, edict_t const *shop);
 float G_ShopActivationRadius(edict_t const *shop);
+uint32_t G_ShopVisionViewers(edict_t const *shop, uint32_t viewers, uint32_t const shared_viewers[MAX_PLAYERS]);
 edict_t *G_FindShopPatron(gameClient_t *client, edict_t *shop);
 edict_t *G_FindUnitShopPatron(gameClient_t *client, edict_t *shop);
 void G_UpdateShopPatronEffect(gameClient_t *client);
