@@ -18,7 +18,10 @@ typedef enum {
     NFT_BOX2,
     NFT_VECTOR3,
     NFT_VECTOR3_FLOAT,
+    NFT_DELTA_VEC3, /* Bit-exact 3D float delta: 1-byte axis/mode mask + changed axes as varint ord-delta or raw float. */
     NFT_ANGLE, /* Radians, one turn in 65536 unsigned wire steps. */
+    NFT_DELTA_ANGLE, /* Radians, signed 16-bit step delta as zigzag varint (exact 65536-step turn grid). */
+    NFT_DELTA_LONG, /* Bit-exact uint32_t delta as zigzag varint (e.g. animation frames advancing by FRAMETIME). */
     NFT_TEXT,
     NFT_DUPTEXT,
 } netFieldType_t;
@@ -32,10 +35,10 @@ typedef struct {
 netField_t entityStateFields[] = {
     { NETF(entityState_t, class_id), NFT_LONG },
     /* Whole-unit coordinates turned fractional RTS movement into visible grid steps. */
-    { NETF(entityState_t, origin), NFT_VECTOR3_FLOAT },
-    { NETF(entityState_t, angle), NFT_ANGLE },
+    { NETF(entityState_t, origin), NFT_DELTA_VEC3 },
+    { NETF(entityState_t, angle), NFT_DELTA_ANGLE },
     { NETF(entityState_t, scale), NFT_PACKED_FLOAT },
-    { NETF(entityState_t, frame), NFT_LONG },
+    { NETF(entityState_t, frame), NFT_DELTA_LONG },
     { NETF(entityState_t, model), NFT_SHORT },
     { NETF(entityState_t, model2), NFT_SHORT },
     { NETF(entityState_t, effect), NFT_SHORT },
@@ -290,6 +293,42 @@ cstring_t MSG_ReadString2(sizeBuf_t *buf) {
     return buffer;
 }
 
+static uint32_t MSG_ZigzagEncode(uint32_t diff) { return (diff << 1) ^ (0u - (diff >> 31)); }
+static uint32_t MSG_ZigzagDecode(uint32_t zz) { return (zz >> 1) ^ (0u - (zz & 1u)); }
+
+/* Order-preserving bijection between IEEE-754 float32 and uint32_t so small moves stay small deltas across sign/exponents. */
+static uint32_t MSG_FloatToOrd(float f) {
+    uint32_t u;
+    memcpy(&u, &f, sizeof(u));
+    return (u & 0x80000000u) ? ~u : (u ^ 0x80000000u);
+}
+
+static float MSG_OrdToFloat(uint32_t o) {
+    uint32_t const u = (o & 0x80000000u) ? (o ^ 0x80000000u) : ~o;
+    float f;
+    memcpy(&f, &u, sizeof(f));
+    return f;
+}
+
+static uint16_t MSG_QuantizeAngle(float rad) {
+    return (uint16_t)((int)floor(fmod(rad, 2 * M_PI) * (65536 / (2 * M_PI)) + 0.5) & 0xffff);
+}
+
+static void MSG_WriteVarUInt(sizeBuf_t *msg, uint32_t v) {
+    while (v >= 0x80u) MSG_WriteByte(msg, (int)((v & 0x7fu) | 0x80u)), v >>= 7;
+    MSG_WriteByte(msg, (int)v);
+}
+
+static uint32_t MSG_ReadVarUInt(sizeBuf_t *msg) {
+    uint32_t v = 0;
+    for (uint32_t shift = 0; shift < 35 && msg->readcount < msg->cursize; shift += 7) {
+        uint32_t const b = (uint32_t)MSG_ReadByte(msg);
+        v |= (b & 0x7fu) << shift;
+        if (!(b & 0x80u)) return v;
+    }
+    return v;
+}
+
 static uint32_t MSG_GetBits(void const *from, void const *to, netField_t *fields, bool text_offsets)
 {
     uint32_t bits = 0;
@@ -305,6 +344,7 @@ static uint32_t MSG_GetBits(void const *from, void const *to, netField_t *fields
                 break;
             case NFT_VECTOR3:
             case NFT_VECTOR3_FLOAT:
+            case NFT_DELTA_VEC3:
                 if (memcmp(fromF, toF, sizeof(vec3_t))!=0) bits |= MSG_FIELDBIT(field, fields);
                 break;
             case NFT_QUATERNION:
@@ -330,6 +370,7 @@ static uint32_t MSG_GetBits(void const *from, void const *to, netField_t *fields
 }
 
 static void MSG_WriteFields(sizeBuf_t *msg,
+                            void const *from,
                             void const *to,
                             netField_t *fields,
                             uint32_t bits,
@@ -345,9 +386,20 @@ static void MSG_WriteFields(sizeBuf_t *msg,
             case NFT_ROUND: MSG_WriteShort(msg, *_float); break;
             case NFT_PACKED_FLOAT: MSG_WriteShort(msg, *_float * 500); break;
             case NFT_ANGLE:
-                MSG_WriteShort(msg, (int)floor(fmod(*_float, 2 * M_PI) * (65536 / (2 * M_PI)) + 0.5) & 0xffff);
+                MSG_WriteShort(msg, MSG_QuantizeAngle(*_float));
                 break;
+            case NFT_DELTA_ANGLE: {
+                uint16_t const base = from ? MSG_QuantizeAngle(*(float const *)((uint8_t const *)from + field->offset)) : 0;
+                uint16_t const cur = MSG_QuantizeAngle(*_float);
+                MSG_WriteVarUInt(msg, MSG_ZigzagEncode((uint32_t)(int32_t)(int16_t)(cur - base)));
+                break;
+            }
             case NFT_LONG: MSG_WriteLong(msg, *toF); break;
+            case NFT_DELTA_LONG: {
+                uint32_t const base = from ? *(uint32_t const *)((uint8_t const *)from + field->offset) : 0;
+                MSG_WriteVarUInt(msg, MSG_ZigzagEncode(*(uint32_t const *)toF - base));
+                break;
+            }
             case NFT_SHORT: MSG_WriteShort(msg, *(uint16_t *)toF); break;
             case NFT_BYTE: MSG_WriteByte(msg, *(uint8_t *)toF); break;
             case NFT_TEXT:
@@ -359,6 +411,25 @@ static void MSG_WriteFields(sizeBuf_t *msg,
             case NFT_BOX2: FOR_LOOP(i, 4) MSG_WriteFloat(msg, _float[i]); break;
             case NFT_VECTOR3: FOR_LOOP(i, 3) MSG_WriteShort(msg, _float[i]); break;
             case NFT_VECTOR3_FLOAT: FOR_LOOP(i, 3) MSG_WriteFloat(msg, _float[i]); break;
+            case NFT_DELTA_VEC3: {
+                float const *base = from ? (float const *)((uint8_t const *)from + field->offset) : NULL;
+                uint8_t mask = 0;
+                uint32_t zz[3] = { 0 };
+                FOR_LOOP(i, 3) {
+                    float const bv = base ? base[i] : 0.0f;
+                    if (!memcmp(&bv, &_float[i], sizeof(float))) continue;
+                    mask |= (uint8_t)(1u << i);
+                    zz[i] = MSG_ZigzagEncode(MSG_FloatToOrd(_float[i]) - MSG_FloatToOrd(bv));
+                    if (zz[i] >= (1u << 21)) mask |= (uint8_t)(8u << i); /* 4+ byte varint: send raw 4-byte float */
+                }
+                MSG_WriteByte(msg, mask);
+                FOR_LOOP(i, 3) {
+                    if (!(mask & (1u << i))) continue;
+                    if (mask & (8u << i)) MSG_WriteFloat(msg, _float[i]);
+                    else MSG_WriteVarUInt(msg, zz[i]);
+                }
+                break;
+            }
             case NFT_QUATERNION: FOR_LOOP(i, 4) MSG_WriteShort(msg, _float[i] * 32767); break;
         }
     }
@@ -380,7 +451,13 @@ static void MSG_ReadFields(sizeBuf_t *msg,
             case NFT_ROUND: *_float = MSG_ReadShort(msg); break;
             case NFT_PACKED_FLOAT: *_float = MSG_ReadShort(msg) / 500.f; break;
             case NFT_ANGLE: *_float = (uint16_t)MSG_ReadShort(msg) * (2 * M_PI / 65536); break;
+            case NFT_DELTA_ANGLE: {
+                uint16_t const step = (uint16_t)(MSG_QuantizeAngle(*_float) + (int16_t)MSG_ZigzagDecode(MSG_ReadVarUInt(msg)));
+                *_float = step * (2 * M_PI / 65536);
+                break;
+            }
             case NFT_LONG: *toF = MSG_ReadLong(msg); break;
+            case NFT_DELTA_LONG: *(uint32_t *)toF += MSG_ZigzagDecode(MSG_ReadVarUInt(msg)); break;
             case NFT_SHORT: *(uint16_t *)toF = (uint16_t)MSG_ReadShort(msg); break;
             case NFT_BYTE: *(uint8_t *)toF = (uint8_t)MSG_ReadByte(msg); break;
             case NFT_TEXT:
@@ -401,6 +478,15 @@ static void MSG_ReadFields(sizeBuf_t *msg,
             case NFT_BOX2: FOR_LOOP(i, 4) _float[i] = MSG_ReadFloat(msg); break;
             case NFT_VECTOR3: FOR_LOOP(i, 3) _float[i] = MSG_ReadShort(msg); break;
             case NFT_VECTOR3_FLOAT: FOR_LOOP(i, 3) _float[i] = MSG_ReadFloat(msg); break;
+            case NFT_DELTA_VEC3: {
+                uint8_t const mask = (uint8_t)MSG_ReadByte(msg);
+                FOR_LOOP(i, 3) {
+                    if (!(mask & (1u << i))) continue;
+                    if (mask & (8u << i)) _float[i] = MSG_ReadFloat(msg);
+                    else _float[i] = MSG_OrdToFloat(MSG_FloatToOrd(_float[i]) + MSG_ZigzagDecode(MSG_ReadVarUInt(msg)));
+                }
+                break;
+            }
             case NFT_QUATERNION:
                 FOR_LOOP(i, 4) _float[i] = ((float)MSG_ReadShort(msg)) / 32767;
                 break;
@@ -420,7 +506,7 @@ void MSG_WriteDeltaEntity(sizeBuf_t *msg,
     if (bits == 0 && !force)
         return;
     MSG_WriteEntityBits(msg, (uint32_t)bits, to->number);
-    MSG_WriteFields(msg, to, entityStateFields, bits, false);
+    MSG_WriteFields(msg, from, to, entityStateFields, bits, false);
 }
 
 void MSG_ReadDeltaEntity(sizeBuf_t *msg,
@@ -441,7 +527,7 @@ void MSG_WriteDeltaUIFrame(sizeBuf_t *msg,
     if (bits == 0 && !force)
         return;
     MSG_WriteEntityBits(msg, (uint32_t)bits, to->number);
-    MSG_WriteFields(msg, to, uiFrameFields, bits, false);
+    MSG_WriteFields(msg, from, to, uiFrameFields, bits, false);
 }
 
 void MSG_ReadDeltaUIFrame(sizeBuf_t *msg,
@@ -458,7 +544,7 @@ void MSG_WriteDeltaUIWindowFrame(sizeBuf_t *msg, uiFrame_t const *from, uiFrame_
     uint32_t bits = MSG_GetBits(from, to, uiFrameFields, true);
     if (!bits && !force) return;
     MSG_WriteEntityBits(msg, (uint32_t)bits, to->number);
-    MSG_WriteFields(msg, to, uiFrameFields, bits, true);
+    MSG_WriteFields(msg, from, to, uiFrameFields, bits, true);
 }
 
 bool MSG_ReadDeltaUIWindowFrame(sizeBuf_t *msg, uiFrame_t *edict, int number, int bits) {
@@ -492,7 +578,7 @@ void MSG_WriteDeltaPlayerState(sizeBuf_t *msg,
 {
     uint32_t bits = MSG_GetBits(from, to, playerStateFields, false);
     MSG_WritePlayerBits(msg, bits, to->number);
-    MSG_WriteFields(msg, to, playerStateFields, bits, false);
+    MSG_WriteFields(msg, from, to, playerStateFields, bits, false);
     /* Q2-style stat mask: every generic stat has a wire representation without
      * consuming one of the fixed player-field delta bits per pair. */
     uint32_t statbits = 0;

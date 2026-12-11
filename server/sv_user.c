@@ -42,6 +42,8 @@ void SV_Configstrings_f(client_t *cl, int argc, cstring_t *argv) {
     Netchan_Transmit(NS_SERVER, &cl->netchan);
 }
 
+#define BZ_BASELINE_MAX_BYTES 128 // bytes; worst-case svc_spawnbaseline (1) + header (6) + entityStateFields (<= 98); replaces 512 so signon pages pack densely
+
 /* Baselines share the configstring continuation contract, so begin cannot overtake later entity pages. */
 void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
     entityState_t empty = { 0 }, base;
@@ -56,7 +58,7 @@ void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
     for (; start < ge->num_edicts; start++) {
         edict_t *ent = EDICT_NUM(start);
         if (ent->svflags & SVF_NOCLIENT) continue;
-        if (cl->netchan.message.cursize + 512 + 32 > limit) break;
+        if (cl->netchan.message.cursize + BZ_BASELINE_MAX_BYTES + 32 > limit) break;
         /* An edict spawned after SV_CreateBaseline has a zeroed baseline whose number is 0. Sending it as-is
          * addressed every late entity's empty baseline to entity 0 and wiped that entity's real baseline on
          * the client, so address each baseline by its own slot. */
@@ -90,9 +92,12 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     cl->state = cs_spawned;
     cl->lastframe = (uint32_t)-1;
     cl->loading_percent = 100;
+    sv.defer_unicast = true;
     ge->ClientBegin(cl->edict);
+    sv.defer_unicast = false;
     SV_RejoinBegin(cl);
     SV_PublishLoadingProgress();
+    if (cl->netchan.message.cursize) Netchan_Transmit(NS_SERVER, &cl->netchan);
 }
 
 /* "loading <percent>": the client's map loading progress, shown on every player's loading screen. */
