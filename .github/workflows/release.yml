@@ -1,11 +1,11 @@
 name: Release
 
 # An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds Linux (also the Steam
-# Deck's) and Windows with that version baked in, and publishes the GitHub release: what players download
-# (Open-Work-Work-X.Y.Z-x86_64.AppImage, Open-Work-Work-X.Y.Z-Setup.exe), the archives copies update from, update.json
-# (what the game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's CHANGELOG
-# section as its notes. Every file names its version. docs/releasing.md has the whole procedure; docs/updates.md the
-# updater.
+# Deck's), Windows and macOS (Apple Silicon) with that version baked in, and publishes the GitHub release: what players
+# download (Open-Work-Work-X.Y.Z-x86_64.AppImage, Open-Work-Work-X.Y.Z-Setup.exe, Open-Work-Work-X.Y.Z-macos-arm64.dmg),
+# the portable and RecompLauncher archives, update.json (what the game's own updater reads, tools/update_manifest.py)
+# and SHA256SUMS.txt, with that version's CHANGELOG section as its notes. Every file names its version.
+# docs/releasing.md has the whole procedure; docs/updates.md the updater.
 on:
   push:
     tags: ["v*"]
@@ -200,8 +200,78 @@ jobs:
             dist/open-work-work-${{ env.VERSION }}-windows-x64.zip
           if-no-files-found: error
 
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.TAG }}
+      - name: Release tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Build tools
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          command -v pkg-config >/dev/null || brew install pkgconf
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-deps
+          key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
+      - name: Pinned shared SDL2
+        run: bash dist-scripts/macos/deps.sh
+      # Internet play, as in the linux and windows jobs.
+      - name: No internet play
+        if: vars.EOS_SDK_REPOSITORY == ''
+        run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
+      - name: EOS SDK mirror
+        if: vars.EOS_SDK_REPOSITORY != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.EOS_SDK_REPOSITORY }}
+          ref: ${{ vars.EOS_SDK_REF }}
+          ssh-key: ${{ secrets.EOS_SDK_DEPLOY_KEY }}
+          persist-credentials: false
+          path: build/eos-sdk-mirror
+      - name: EOS SDK and player config
+        if: vars.EOS_SDK_REPOSITORY != ''
+        env:
+          OWW_EOS_PRODUCT_ID: ${{ secrets.OWW_EOS_PRODUCT_ID }}
+          OWW_EOS_SANDBOX_ID: ${{ secrets.OWW_EOS_SANDBOX_ID }}
+          OWW_EOS_DEPLOYMENT_ID: ${{ secrets.OWW_EOS_DEPLOYMENT_ID }}
+          OWW_EOS_CLIENT_ID: ${{ secrets.OWW_EOS_CLIENT_ID }}
+          OWW_EOS_CLIENT_SECRET: ${{ secrets.OWW_EOS_CLIENT_SECRET }}
+        run: |
+          python3 dist-scripts/eos/prepare_release.py --platform macOS --archive build/eos-sdk-mirror/*.zip
+          echo "EOS=1" >> "$GITHUB_ENV"
+      # The same LGPL FFmpeg as the linux and windows jobs.
+      - name: LGPL FFmpeg
+        run: bash dist-scripts/ffmpeg/build.sh
+      - name: Build (macOS)
+        run: >-
+          MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
+      - name: The build reports the release's version
+        run: build/bin/openwarcraft3 -version | grep -qx -- "$VERSION"
+      - name: Package
+        # The drag-to-Applications DMG and the RecompLauncher zip (dist-scripts/macos/package.sh).
+        run: MACOS_DEPS="$PWD/build/macos-deps" bash dist-scripts/macos/package.sh "$VERSION" dist
+      - name: The app bundle starts and reports the release's version
+        run: >-
+          "build/package/macos/app/Open Work Work.app/Contents/MacOS/openwarcraft3" -version
+          | grep -qx -- "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            dist/Open-Work-Work-${{ env.VERSION }}-macos-arm64.dmg
+            dist/open-work-work-${{ env.VERSION }}-macos-arm64.zip
+          if-no-files-found: error
+
   publish:
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     permissions:
@@ -223,7 +293,9 @@ jobs:
         run: |
           v=${TAG#v}
           sha256sum "Open-Work-Work-$v-x86_64.AppImage" "Open-Work-Work-$v-Setup.exe" \
-            "open-work-work-$v-linux-x86_64.tar.gz" "open-work-work-$v-windows-x64.zip" ffmpeg-*-source.tar.xz \
+            "Open-Work-Work-$v-macos-arm64.dmg" \
+            "open-work-work-$v-linux-x86_64.tar.gz" "open-work-work-$v-windows-x64.zip" \
+            "open-work-work-$v-macos-arm64.zip" ffmpeg-*-source.tar.xz \
             update.json > SHA256SUMS.txt
       # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").

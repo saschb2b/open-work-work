@@ -72,6 +72,9 @@ static void test_mem_free(handle_t mem) { free(mem); }
 void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *track, uint32_t time, handle_t out) {
     (void)model; (void)track; (void)time; (void)out; T_ASSERT(false);
 }
+void MDLX_GetViewKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *track, uint32_t time, handle_t out) {
+    MDLX_GetModelKeytrackValue(model, track, time, out);
+}
 void MDLX_GetAnimatedColorTrackValue(mdxModel_t const *model, mdxKeyTrack_t const *track, uint32_t time, vec3_t *out) {
     (void)model; (void)track; (void)time; (void)out; T_ASSERT(false);
 }

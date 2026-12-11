@@ -137,10 +137,11 @@ static void CL_RegisterOrderMarker(void) {
 }
 
 void CL_RegisterConfigString(uint32_t index) {
-    if (index == CS_ORDER_MARKER) CL_RegisterOrderMarker();
+    if (index == CS_ORDER_MARKER && !cl.moveConfirmation) CL_RegisterOrderMarker();
     if (index > CS_MODELS && index < CS_MODELS + MAX_MODELS) CL_RegisterModelConfigString(index, false, NULL);
     else if (index > CS_IMAGES && index < CS_IMAGES + MAX_IMAGES) CL_RegisterImageConfigString(index, false, NULL);
     else if (index > CS_FONTS && index < CS_FONTS + MAX_FONTSTYLES) CL_RegisterFontConfigString(index, false, NULL);
+    if (cl.entities_generation && ++cl.entities_generation == 0) cl.entities_generation = 1;
 }
 
 void CL_UpdateConfigString(uint32_t index, cstring_t olds) {
@@ -149,6 +150,7 @@ void CL_UpdateConfigString(uint32_t index, cstring_t olds) {
     else if (index > CS_IMAGES && index < CS_IMAGES + MAX_IMAGES) CL_RegisterImageConfigString(index, true, olds);
     else if (index > CS_SOUNDS && index < CS_SOUNDS + MAX_SOUNDS && *cl.configstrings[index]) S_RegisterSound(cl.configstrings[index]);
     else if (index > CS_FONTS && index < CS_FONTS + MAX_FONTSTYLES) CL_RegisterFontConfigString(index, true, olds);
+    if (cl.entities_generation && ++cl.entities_generation == 0) cl.entities_generation = 1;
 }
 
 /* svc_loading_screen commits the screen after its dependencies; present before the bulk table/world arrives. */

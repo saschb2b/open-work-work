@@ -1640,6 +1640,13 @@ static bool R_W3AlphaEntityNeedsDraw(renderEntity_t const *entity, int solid_vis
     /* Entity-camera views render the source model as their scene. Keep its
      * normal renderer entrypoint for camera-owned attachments and effects. */
     if (tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA) return true;
+    if (model->flags_baked) {
+        if (model->has_render_attachments || model->ribbons ||
+            ((entity->effect_flags & EFX_MODEL) && entity->effect_model)) return true;
+        if (solid_visibility == 0) return false; /* outer pass already culled it */
+        if (MDLX_ModelHasAlphaWork(entity, model)) return true;
+        return model->has_replaceable_11;
+    }
     if (model->attachments || model->events || model->ribbons ||
         ((entity->effect_flags & EFX_MODEL) && entity->effect_model)) return true;
     if (solid_visibility == 0) return false; /* outer pass already culled it */
@@ -1771,10 +1778,12 @@ void R_ConformGroundSurfaces(viewDef_t *viewdef) {
     if (!viewdef || (viewdef->rdflags & RDF_NOWORLDMODEL)) return;
 
     /* Build a per-call index, not a persistent cache: visibility, model and
-     * animation state may all change between consecutive render frames. Keep
-     * source entity order for equal-height ties. */
+     * animation state may all change between consecutive render frames. Clear
+     * stale support flags in the same pass so views without surfaces exit in
+     * one scan without leaving old RF_GROUND_SURFACE_SUPPORT bits behind. */
     FOR_LOOP(i, viewdef->num_entities) {
         W3_GROUND_VISIT();
+        viewdef->entities[i].flags &= ~RF_GROUND_SURFACE_SUPPORT;
         if (!(viewdef->entities[i].flags & RF_GROUND_SURFACE)) continue;
         if (surface_count == W3_GROUND_SURFACE_INDEX_CAPACITY) {
             overflow = true;
@@ -1782,6 +1791,7 @@ void R_ConformGroundSurfaces(viewDef_t *viewdef) {
         }
         surface_indices[surface_count++] = i;
     }
+    if (!surface_count && !overflow) return;
 
     FOR_LOOP(i, viewdef->num_entities) {
         renderEntity_t *ent = &viewdef->entities[i];
@@ -2389,7 +2399,7 @@ static void R_W3DrawEventSpawns(bool entity_camera, model_t const *source_model,
 
 /* Dispatch event-key crossings for normal entities and renderer-owned child model instances. */
 static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
-    if (!params || !params->entity || !params->model || !params->state || !params->transform ||
+    if (!params || !params->entity || !params->model || !params->state ||
         !params->model->events) return;
     if (!params->state->valid || params->state->model != params->entity->model ||
         params->state->generation != params->entity->generation) {
@@ -2401,7 +2411,15 @@ static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
         params->state->frame = UINT32_MAX;
     }
     if (params->state->frame == params->entity->frame &&
-        params->state->render_time == tr.viewDef.time) return;
+        (params->state->render_time == tr.viewDef.time ||
+         (params->model->flags_baked && !params->model->has_global_events))) {
+        params->state->render_time = tr.viewDef.time;
+        return;
+    }
+
+    mat4_t resolved_transform;
+    bool have_transform = params->transform != NULL;
+    if (have_transform) resolved_transform = *params->transform;
 
     mdxEventSpan_t const span = MDLX_EventSpan(params->model,
         (uint32_t[2]){ params->state->frame, params->entity->frame },
@@ -2420,13 +2438,17 @@ static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
         }
         /* UI sprites have no world to spawn into or splat onto; only their sounds are presentation. */
         if (params->ui_sprite && family->kind != WC3_EVENT_SOUND) continue;
-        event_params = MAKE(wc3EventParams_t, .entity = params->entity, .model = params->model,
-            .event = event, .transform = params->transform, .family = family, .depth = params->depth,
-            .entity_camera = params->entity_camera, .ui_sprite = params->ui_sprite,
-            .source_model = params->source_model, .source_instance_id = params->source_instance_id);
         FOR_LOOP(i, event->num_keys) {
             uint32_t key = event->keys[i];
             if (!MDLX_EventKeyCrossedSpan(&span, event, key)) continue;
+            if (!have_transform) {
+                R_W3GetViewEntityMatrix(params->entity, &resolved_transform);
+                have_transform = true;
+            }
+            event_params = MAKE(wc3EventParams_t, .entity = params->entity, .model = params->model,
+                .event = event, .transform = &resolved_transform, .family = family, .depth = params->depth,
+                .entity_camera = params->entity_camera, .ui_sprite = params->ui_sprite,
+                .source_model = params->source_model, .source_instance_id = params->source_instance_id);
             switch (family->kind) {
             case WC3_EVENT_SOUND:
                 R_W3EmitSoundEvent(&event_params, key);
@@ -2465,7 +2487,6 @@ static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
 
 static void R_W3UpdateModelEvents(renderEntity_t const *entity) {
     mdxModel_t const *model;
-    mat4_t transform;
 
     /* Presentation events belong to the color pass, not the shadow-map pass. */
     if (tr.render_phase == RENDER_PHASE_LIGHTS) return;
@@ -2482,10 +2503,19 @@ static void R_W3UpdateModelEvents(renderEntity_t const *entity) {
         !entity->model->mdx || (!instanced && entity->number >= MAX_GAME_ENTITIES)) return;
     model = entity->model->mdx;
     if (!model->events) return;
-    R_W3GetViewEntityMatrix(entity, &transform);
-    if (!instanced) state = event_state + entity->number;
+    if (!instanced) {
+        state = event_state + entity->number;
+        /* Fast path for steady world entities: when no global-sequence event exists and the
+         * frame did not advance, no event key can cross. */
+        if (state->valid && state->model == entity->model && state->generation == entity->generation &&
+            state->frame == entity->frame && model->flags_baked && !model->has_global_events) {
+            state->render_time = tr.viewDef.time;
+            return;
+        }
+    }
+    /* Defer R_W3GetViewEntityMatrix until an event key actually crosses: most frames cross none. */
     R_W3DispatchModelEvents(&MAKE(wc3EventDispatchParams_t, .entity = entity, .model = model,
-        .state = state, .transform = &transform, .depth = 0, .entity_camera = entity_camera,
+        .state = state, .transform = NULL, .depth = 0, .entity_camera = entity_camera,
         .ui_sprite = ui_sprite,
         .source_model = entity_camera ? entity->model : NULL,
         .source_instance_id = entity_camera ? entity->instance_id : 0));

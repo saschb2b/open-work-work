@@ -77,6 +77,7 @@ void R_W3StopTerrainDeformation(uint32_t id, uint32_t fade_ms);
 void R_W3StopAllTerrainDeformations(void);
 void R_W3UpdateTerrainDeformations(void);
 float R_W3TerrainOffsetAtPoint(float x, float y);
+extern bool w3_terrain_offsets_active;
 
 vec2_t GetWar3MapPosition(war3map_t const *war3Map, float x, float y);
 float GetTileDepth(float waterlevel, float height);

@@ -750,6 +750,11 @@ TEST(client_tent, indicator_lookup_expires_across_time_wrap_and_clears_on_reset)
 }
 #endif
 
+bool CL_HasActiveIndicators(void) {
+    CL_BuildIndicatorLookup();
+    return indicator_lookup.count > 0;
+}
+
 void CL_ApplyIndicator(renderEntity_t *ent) {
     uint32_t slot;
     entityIndicator_t const *indicator;

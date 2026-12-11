@@ -22,6 +22,8 @@
 #include "ed_clip.h"
 #include "ed_backup.h"
 #include "ed_recent.h"
+#include "ed_tabs.h"
+#include "ed_console.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -132,6 +134,7 @@ static bool Ed_OpenArchive(cstring_t path, uint8_t *orig, uint32_t size) {
     if (doc->unnamed)
         fprintf(stderr, "editor: %s holds %u files no name reaches; only an unchanged save keeps them\n", path, doc->unnamed);
     ed.status[0] = '\0';
+    Ed_TabsOnOpen();
     return true;
 }
 
@@ -223,6 +226,8 @@ static bool Ed_Write(cstring_t disk, bool backup) {
 bool Ed_Save(void) {
     if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk, true)) return false;
     ed.doc.saved = (int32_t)ed.doc.done;
+    Ed_ConsoleLog(EDP_TOAST_SUCCESS, "Saved map");
+    Edp_Toast(EDP_TOAST_SUCCESS, "Saved map");
     return true;
 }
 
@@ -236,6 +241,9 @@ bool Ed_SaveAs(cstring_t path) {
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
     ed.doc.saved = (int32_t)ed.doc.done;
+    Ed_TabsSyncActive();
+    Ed_ConsoleLog(EDP_TOAST_SUCCESS, "Saved map copy");
+    Edp_Toast(EDP_TOAST_SUCCESS, "Saved map");
     return Ed_RecentAdd(ed.doc.path);
 }
 

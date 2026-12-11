@@ -142,7 +142,9 @@ const shader_desc_t sd_shadow_splat = {
         "  vec4 pos = u_model * vec4(a_position, 1.0);\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_color = a_color;\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_worldPos = pos.xyz;\n"
+        "#endif\n"
         "  return u_viewProjection * pos;\n"
         "}\n",
     .FragmentBody =
@@ -306,13 +308,17 @@ const shader_desc_t sd_default = {
         "vec3 environment_lighting(vec3 normal, vec3 worldPos) {\n"
         "  vec3 n = normalize(normal);\n"
         "  vec3 result = vec3(0.0);\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadowlight = vec3(0.0);\n"
+        "#endif\n"
         "  for (int i = 0; i < 8; ++i) {\n"
         "    if (i >= u_lightCount) break;\n"
         "    vec3 contribution = apply_environment_light(u_lights[i], n, worldPos);\n"
         "    result += contribution;\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "    if (i == 0 && int(u_lights[i][0].w + 0.5) == MODEL_LIGHT_DIRECT)\n"
         "      v_shadowlight = contribution - u_lights[i][3].rgb * u_lights[i][3].a;\n"
+        "#endif\n"
         "  }\n"
         "  return result;\n"
         "}\n"
@@ -321,6 +327,10 @@ const shader_desc_t sd_default = {
         "  vec4 pos = u_model * vec4(a_position, 1.0);\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = (u_textureMatrix * pos).xy;\n"
+        "#ifdef BZ_CLASSIC_ONLY\n"
+        "  vec3 norm = normalize(u_normalMatrix * a_normal);\n"
+        "  v_lighting = environment_lighting(norm, pos.xyz);\n"
+        "#else\n"
         "  v_normal = normalize(u_normalMatrix * a_normal);\n"
         "  v_worldPos = pos.xyz;\n"
         "  v_shadowlight = vec3(0.0);\n"
@@ -328,11 +338,13 @@ const shader_desc_t sd_default = {
         "  v_lighting = u_lightCount > 0 && u_lightMode != LIGHTING_ENHANCED ?\n"
         "    environment_lighting(v_normal, pos.xyz) : vec3(0.0);\n"
         "  v_shadow = u_lightMatrix * pos;\n"
+        "#endif\n"
         "  v_color = a_color;\n"
         "  return u_viewProjection * pos;\n"
         "}\n",
     .FragmentBody =
         BZ_ENHANCED_FOG_GLSL
+        "#ifndef BZ_CLASSIC_ONLY\n"
         BZ_ENHANCED_LIGHT_GLSL
         BZ_ENHANCED_WATER_GLSL
         BZ_SURFACES_GLSL
@@ -342,7 +354,9 @@ const shader_desc_t sd_default = {
         "  vec3 toLight = -normalize(vec3(u_lightMatrix[0][2], u_lightMatrix[1][2], u_lightMatrix[2][2]));\n"
         "  return dot(v_normal, toLight * 1.2);\n"
         "}\n"
+        "#endif\n"
         BZ_SHADOW_GLSL
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "float get_shadow() {\n"
         "  return u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0;\n"
         "}\n"
@@ -350,6 +364,7 @@ const shader_desc_t sd_default = {
         "  if (u_lightCount > 0) return clamp(v_lighting - v_shadowlight * (1.0 - get_shadow()), vec3(0.0), vec3(1.0));\n"
         "  return vec3(min(1.0, mix(0.35, 1.0, get_shadow() * get_light()) * 1.1));\n"
         "}\n"
+        "#endif\n"
         "#ifdef USE_FOGOFWAR\n"
         "float get_fogofwar() {\n"
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
@@ -359,6 +374,9 @@ const shader_desc_t sd_default = {
         "vec4 frag() {\n"
         "  vec4 texel = texture(u_texture, v_texcoord);\n"
         "  vec4 col = texel * v_color * u_baseColor;\n"
+        "#ifdef BZ_CLASSIC_ONLY\n"
+        "  col.rgb *= clamp(v_lighting, vec3(0.0), vec3(1.0));\n"
+        "#else\n"
         /* r_water is its own setting: Enhanced water also runs under Classic lighting, and Classic water under
          * Enhanced lighting is the plain surface lit like the rest. */
         "  bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;\n"
@@ -381,6 +399,7 @@ const shader_desc_t sd_default = {
         "  } else {\n"
         "    col.rgb *= get_lighting();\n"
         "  }\n"
+        "#endif\n"
         /* Baked map texels cover the whole map like the fog-of-war texture; apply before fog shading. */
         "  if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;\n"
         "#ifdef USE_FOGOFWAR\n"
@@ -473,16 +492,20 @@ const shader_desc_t sd_model = {
         "vec3 vertex_lighting(vec3 normal, vec3 worldPos) {\n"
         "  vec3 n = normalize(normal);\n"
         "  vec3 lighting = vec3(0.0);\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadowlight = vec3(0.0);\n"
         "  v_normal = n;\n"
         "  v_worldPos = worldPos;\n"
         "  if (u_lightMode == LIGHTING_ENHANCED) return lighting;\n"
+        "#endif\n"
         "  for (int i = 0; i < 8; ++i) {\n"
         "    if (i >= u_lightCount) break;\n"
         "    vec3 contribution = apply_light(u_lights[i], n, worldPos);\n"
         "    lighting += contribution;\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "    if (i == 0 && int(u_lights[i][0].w + 0.5) == MODEL_LIGHT_DIRECT)\n"
         "      v_shadowlight = contribution - u_lights[i][3].rgb * u_lights[i][3].a;\n"
+        "#endif\n"
         "  }\n"
         "  return lighting;\n"
         "}\n"
@@ -511,11 +534,17 @@ const shader_desc_t sd_model = {
         "  vec2 where = instance_texel(record + 1).xy;\n"
         "  int base = int(where.x);\n"
         "  int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;\n"
-        "  for (int i = 0; i < 4; ++i) {\n"
-        "    if (a_boneWeight1[i] <= 0.0) continue;\n"
-        "    mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);\n"
-        "    position += bone * pos4 * a_boneWeight1[i];\n"
-        "    normal += bone * norm4 * a_boneWeight1[i];\n"
+        "  if (a_boneWeight1.x >= 0.999) {\n"
+        "    mat4 bone = instance_matrix(palette + int(a_skin1.x) * 3);\n"
+        "    position = bone * pos4;\n"
+        "    normal = bone * norm4;\n"
+        "  } else {\n"
+        "    for (int i = 0; i < 4; ++i) {\n"
+        "      if (a_boneWeight1[i] <= 0.0) continue;\n"
+        "      mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);\n"
+        "      position += bone * pos4 * a_boneWeight1[i];\n"
+        "      normal += bone * norm4 * a_boneWeight1[i];\n"
+        "    }\n"
         "  }\n"
         "  position.w = 1.0;\n"
         "  mat4 model = instance_matrix(base);\n"
@@ -527,23 +556,34 @@ const shader_desc_t sd_model = {
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
         "  v_lighting = vertex_lighting(normalize(normalMatrix * normal.xyz), worldPos4.xyz);\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadow = u_lightMatrix * worldPos4;\n"
+        "#endif\n"
         "  return u_viewProjection * worldPos4;\n"
         "#else\n"
-        "  for (int i = 0; i < 4; ++i) {\n"
-        "    int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);\n"
-        "    position += u_bones[boneIdx] * pos4 * a_boneWeight1[i];\n"
-        "    normal += u_bones[boneIdx] * norm4 * a_boneWeight1[i];\n"
+        "  if (a_boneWeight1.x >= 0.999) {\n"
+        "    int boneIdx = int(a_skin1.x) + int(u_firstBoneLookupIndex);\n"
+        "    position = u_bones[boneIdx] * pos4;\n"
+        "    normal = u_bones[boneIdx] * norm4;\n"
+        "  } else {\n"
+        "    for (int i = 0; i < 4; ++i) {\n"
+        "      if (a_boneWeight1[i] <= 0.0) continue;\n"
+        "      int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);\n"
+        "      position += u_bones[boneIdx] * pos4 * a_boneWeight1[i];\n"
+        "      normal += u_bones[boneIdx] * norm4 * a_boneWeight1[i];\n"
+        "    }\n"
         "  }\n"
         "  position.w = 1.0;\n"
+        "  vec4 worldPos4 = u_model * position;\n"
         "  v_color = a_color;\n"
         "  v_texcoord = a_texcoord;\n"
-        "  v_texcoord2 = (u_textureMatrix * u_model * position).xy;\n"
+        "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
         "  vec3 worldNormal = normalize(u_normalMatrix * normal.xyz);\n"
-        "  vec3 worldPos = (u_model * position).xyz;\n"
-        "  v_lighting = vertex_lighting(worldNormal, worldPos);\n"
-        "  v_shadow = u_lightMatrix * u_model * position;\n"
-        "  return u_viewProjection * u_model * position;\n"
+        "  v_lighting = vertex_lighting(worldNormal, worldPos4.xyz);\n"
+        "#ifndef BZ_CLASSIC_ONLY\n"
+        "  v_shadow = u_lightMatrix * worldPos4;\n"
+        "#endif\n"
+        "  return u_viewProjection * worldPos4;\n"
         "#endif\n"
         "}\n",
     .FragmentBody =
@@ -555,12 +595,17 @@ const shader_desc_t sd_model = {
         BZ_FOW_OBJECT_GLSL
         BZ_SHADOW_GLSL
         BZ_ENHANCED_FOG_GLSL
+        "#ifndef BZ_CLASSIC_ONLY\n"
         BZ_ENHANCED_LIGHT_GLSL
+        "#endif\n"
         "vec4 frag() {\n"
         "  vec2 uv = (u_uvMatrix * vec3(v_texcoord, 1.0)).xy;\n"
         "  vec4 col = texture(u_texture, uv);\n"
         "  col *= u_geosetColor;\n"
         "  col *= v_color;\n"
+        "#ifdef BZ_CLASSIC_ONLY\n"
+        "  if (!u_unshaded) col.rgb *= min(v_lighting, vec3(1.0));\n"
+        "#else\n"
         /* The depth pass needs the cutout only: MSAA's alpha-to-coverage has no samples in a depth map. */
         "  if (u_shadowMode == SHADOW_CAST) {\n"
         "    col *= u_layerAlpha;\n"
@@ -579,6 +624,7 @@ const shader_desc_t sd_model = {
         "      col.rgb *= min(v_lighting - v_shadowlight * (1.0 - visible), vec3(1.0));\n"
         "    }\n"
         "  }\n"
+        "#endif\n"
         /* After the light: the tone curve is not linear, so a fading layer is shaded first and faded after. Classic's
          * product is the same in either order. */
         "  col *= u_layerAlpha;\n"
@@ -605,12 +651,14 @@ const shader_desc_t sd_model = {
    built-in program.  Extra per-variant defines (e.g. BZ_USE_INSTANCING) are
    added by the callers. */
 static char shader_defines_buf[256];
-cstring_t R_ShaderDefines(bool instancing) {
+static cstring_t R_ShaderDefinesVariant(bool instancing, bool classic) {
     int n = 0;
     /* Each variant owns its defines; the old retained instancing after the grass program compiled first. */
     shader_defines_buf[0] = '\0';
     if (instancing)
         n += snprintf(shader_defines_buf + n, sizeof(shader_defines_buf) - n, "#define BZ_USE_INSTANCING 1\n");
+    if (classic)
+        n += snprintf(shader_defines_buf + n, sizeof(shader_defines_buf) - n, "#define BZ_CLASSIC_ONLY 1\n");
 #ifdef USE_FOGOFWAR
     n += snprintf(shader_defines_buf + n, sizeof(shader_defines_buf) - n, "#define USE_FOGOFWAR 1\n");
 #endif
@@ -619,6 +667,10 @@ cstring_t R_ShaderDefines(bool instancing) {
 #endif
     (void)n;
     return shader_defines_buf;
+}
+
+cstring_t R_ShaderDefines(bool instancing) {
+    return R_ShaderDefinesVariant(instancing, false);
 }
 
 static GLuint r_bound_program;
@@ -692,15 +744,66 @@ void R_LoadShaderState(shaderLoad_t const *load) {
 void R_DeleteShader(shaderProg_t *prog) { gs_delete(prog); }
 static void R_EnsureBuiltinShader(shaderProg_t *prog);
 
-void R_UploadShader(shaderProg_t *prog, void const *state) {
-    R_EnsureBuiltinShader(prog);
-    if (!gs_apply(prog, state)) Sys_Exit(EXIT_FAILURE);
-}
-
 static modelProg_t model_shader;
 static modelProg_t instanced_shader;
 static bool model_shader_loaded;
 static bool instanced_shader_loaded;
+
+/* Classic-only compiled programs: strip Enhanced PBR, relief derivatives, Enhanced water, and 9-tap PCF
+ * shadows so default Classic draws keep low VGPR pressure and skip unused uniforms in gs_apply. */
+static shaderProg_t default_shader_classic;
+static shaderProg_t shadow_splat_classic;
+static shaderProg_t model_shader_classic;
+static shaderProg_t instanced_shader_classic;
+
+static shaderProg_t *R_SelectClassicShader(shaderProg_t *prog, void const *state) {
+    if (prog == &tr.shader_default.prog) {
+        defaultState_t const *s = state;
+        if (s->lightCount > 0 && s->scene.mode != LIGHTING_ENHANCED && s->scene.water != WATER_ENHANCED &&
+            s->shadowMode != BZ_SHADOW_RECEIVE) {
+            if (!default_shader_classic.progid) {
+                R_LoadShaderState(&(shaderLoad_t){ .desc = &sd_default,
+                    .defines = R_ShaderDefinesVariant(false, true), .prog = &default_shader_classic,
+                    .state = &tr.shader_default.state, .state_size = sizeof(tr.shader_default.state) });
+            }
+            return &default_shader_classic;
+        }
+    } else if (prog == &tr.shader_shadowSplat.prog) {
+        spriteState_t const *s = state;
+        if (s->scene.mode != LIGHTING_ENHANCED) {
+            if (!shadow_splat_classic.progid) {
+                R_LoadShaderState(&(shaderLoad_t){ .desc = &sd_shadow_splat,
+                    .defines = R_ShaderDefinesVariant(false, true), .prog = &shadow_splat_classic,
+                    .state = &tr.shader_shadowSplat.state, .state_size = sizeof(tr.shader_shadowSplat.state) });
+            }
+            return &shadow_splat_classic;
+        }
+    } else if (prog == &model_shader.prog || prog == &instanced_shader.prog) {
+        modelState_t const *s = state;
+        if (s->scene.mode != LIGHTING_ENHANCED && s->shadowMode == BZ_SHADOW_NONE) {
+            bool const instancing = prog == &instanced_shader.prog;
+            shaderProg_t *classic = instancing ? &instanced_shader_classic : &model_shader_classic;
+            if (!classic->progid) {
+                modelState_t dummy;
+                R_LoadShaderState(&(shaderLoad_t){ .desc = &sd_model,
+                    .defines = R_ShaderDefinesVariant(instancing, true), .prog = classic,
+                    .state = &dummy, .state_size = sizeof(dummy) });
+            }
+            return classic;
+        }
+    }
+    return NULL;
+}
+
+void R_UploadShader(shaderProg_t *prog, void const *state) {
+    shaderProg_t *classic = R_SelectClassicShader(prog, state);
+    if (classic) {
+        if (!gs_apply(classic, state)) Sys_Exit(EXIT_FAILURE);
+        return;
+    }
+    R_EnsureBuiltinShader(prog);
+    if (!gs_apply(prog, state)) Sys_Exit(EXIT_FAILURE);
+}
 
 static void R_LoadModelShader(modelProg_t *out, bool instancing) {
     memset(out, 0, sizeof(*out));
@@ -765,6 +868,8 @@ void R_SetModelLighting(modelProg_t *shader, modelLighting_t const *lighting) {
 void R_ShutdownModelShader(void) {
     R_DeleteShader(&model_shader.prog);
     R_DeleteShader(&instanced_shader.prog);
+    R_DeleteShader(&model_shader_classic);
+    R_DeleteShader(&instanced_shader_classic);
     model_shader_loaded = instanced_shader_loaded = false;
 }
 
@@ -812,6 +917,8 @@ void R_LoadBuiltinShaders(void) {
     FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders))
         memset(builtin_shaders[i].shader, 0, sizeof(*builtin_shaders[i].shader));
     memset(&tr.shader_default, 0, sizeof(tr.shader_default));
+    memset(&default_shader_classic, 0, sizeof(default_shader_classic));
+    memset(&shadow_splat_classic, 0, sizeof(shadow_splat_classic));
     /* Only the UI shader is compiled eagerly; every other builtin compiles lazily on first draw. */
     R_LoadShader(&sd_unlit, R_ShaderDefines(false), &tr.shader_ui);
 }
@@ -820,4 +927,6 @@ void R_ShutdownBuiltinShaders(void) {
     FOR_LOOP(i, sizeof(builtin_shaders) / sizeof(*builtin_shaders))
         R_DeleteShader(&builtin_shaders[i].shader->prog);
     R_DeleteShader(&tr.shader_default.prog);
+    R_DeleteShader(&default_shader_classic);
+    R_DeleteShader(&shadow_splat_classic);
 }

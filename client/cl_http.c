@@ -14,6 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 
 #define HTTP_MAX_HOPS 5 // redirects; github.com/latest/download -> /download/<tag> -> release storage is two
 
@@ -23,7 +26,7 @@
 /* These SDK aliases would rename renderer/menu API members in the unity build. */
 #undef DrawText
 #undef PlaySound
-#elif defined(UPD_PLATFORM)
+#elif defined(UPD_PLATFORM) || (defined(__APPLE__) && !TARGET_OS_IPHONE && !TARGET_IPHONE_SIMULATOR)
 #define HTTP_CURL 1
 /* curl.h's numbers, unchanged since libcurl 7.32 (2013): the library is loaded, its header is not needed. */
 typedef void CURL;
@@ -92,8 +95,13 @@ static bool HTTP_Write(httpSink_t *sink, void const *data, size_t size) {
 
 #ifdef HTTP_CURL
 static bool HTTP_LoadCurlLocked(void) {
+#ifdef __APPLE__
+    /* macOS ships libcurl in the OS dyld shared cache; no bundled library needed. */
+    static cstring_t const names[] = { "/usr/lib/libcurl.4.dylib", "libcurl.4.dylib" };
+#else
     /* Debian's and SteamOS's soname, then the GnuTLS build some distributions ship instead */
     static cstring_t const names[] = { "libcurl.so.4", "libcurl-gnutls.so.4" };
+#endif
     static bool tried;
     if (tried) return curl.lib != NULL;
     tried = true;

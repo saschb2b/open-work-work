@@ -154,6 +154,8 @@ void CON_ToggleConsole(void) {
              * console is temporarily open. Restore its SDL text-input owner
              * instead of unconditionally disabling text delivery. */
             CL_SetTransientTextInput(CL_WindowTextInputActive());
+        } else if (cls.key_dest == key_menu) {
+            CL_SetMenuTextInput(CL_MenuTextInputActive(), NULL);
         } else {
             SDL_StartTextInput();
         }

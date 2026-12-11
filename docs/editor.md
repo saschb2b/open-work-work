@@ -176,6 +176,7 @@ at the same place conflict.
 |---|---|
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
+| [The generalized editor platform](editor/platform.md) | Game-neutral `editor/` platform: Obsidian Dark / Light themes, dockable workspace & presets, Command Palette (`Ctrl+K`), Scene Outliner, Live Inspector, Console drawer, multi-tab maps, polymorphic undo stack, 32-bit AA GL backend |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
 | [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
 | [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |
@@ -274,6 +275,16 @@ Decided by the owner on 2026-12-03:
    Editor's data in the player's archives ([World Editor's own data](#world-editors-own-data)), so it looks and works
    like World Editor and adds features on top. Nuklear stays as the drawing layer. Recompiling `World Editor.exe` was
    ruled out (licence, Windows API, Wine already runs it).
+
+Decided by the owner on 2026-12-11:
+
+6. **Generalized, modern editor platform (`editor/`).** The editor evolves beyond fixed-pixel 2002 World Editor
+   dialogs into a game-neutral pure-C platform (`editor/`) with Obsidian Dark and Studio Light themes, dockable
+   split-pane workspaces and presets, a Command Registry & fuzzy Command Palette (`Ctrl+K`), a Live Selection
+   Inspector, a searchable Scene Outliner, a Console drawer, multi-tab documents, a polymorphic undo/redo stack, and
+   an anti-aliased 32-bit-index OpenGL backend. World Editor's retail files (`WorldEditStrings.txt`,
+   `WorldEditData.txt`, `*MetaData.slk`, `TriggerData.txt`, `WorldEditUI`) stay as the localization, schema and asset
+   source, while layout and UX belong to the modern platform ([its page](editor/platform.md)).
 
 Still open: the **scope of version 1**, as above or a smaller first cut (for example terrain and placement only).
 

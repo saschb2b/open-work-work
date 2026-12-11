@@ -78,6 +78,7 @@ enum { BZ_MDX_VERTEX_BUFFER, BZ_MDX_INDEX_BUFFER, BZ_MDX_UV_BUFFER, BZ_MDX_BUFFE
 #define MDLXNODE_ModelSpace 524288
 #define MDLXNODE_XYQuad 1048576
 #define MDLXNODE_ViewDependent 0x80000000u // engine-private, set at load: billboarded, or under a billboarded node
+#define MDLXNODE_CachedTrs 0x40000000u // engine-private, set at load: animated TRS with no global-sequence track
 
 typedef enum {
     SHAPETYPE_BOX,
@@ -236,6 +237,7 @@ typedef struct mdxTexture_s {
     char path[MDX_TEXTURE_PATH_LENGTH];
     int nWrapping; //(1:WrapWidth; 2:WrapHeight; 3:Both)
     int texid;
+    texture_t const *resolved; /* cached R_FindTextureByID(texid) from load time */
 } mdxTexture_t;
 
 typedef struct mdxMaterialLayer_s {
@@ -489,6 +491,8 @@ typedef struct mdxModel_s {
     mdxLight_t *lights;
     mdxNode_t *nodes[MDX_MAX_NODES];
     mdxNode_t *node_list[MDX_MAX_NODES]; /* compact list of present nodes; avoids scanning 1024 slots per frame */
+    uint16_t view_node_list[MDX_MAX_NODES]; /* indices into node_list for MDLXNODE_ViewDependent nodes */
+    uint16_t trs_node_list[MDX_MAX_NODES]; /* indices into node_list for MDLXNODE_CachedTrs nodes */
     int num_nodes;
     vec3_t *pivots;
     int num_textures;
@@ -496,9 +500,16 @@ typedef struct mdxModel_s {
     int num_globalSequences;
     int num_pivots;
     uint32_t palette_size; /* bone matrices per instance: every geoset's palette, one entry minimum each */
+    uint32_t instance_worst_texels; /* worst-case instance staging texels (model + palette + all layer records) */
     uint32_t num_view_nodes; /* nodes flagged MDLXNODE_ViewDependent */
+    uint32_t num_trs_nodes; /* nodes flagged MDLXNODE_CachedTrs */
     bool instanced; /* layers can share instanced draws: no light nodes, ribbons, texture animation or flipbooks */
     bool view_palette; /* a bone palette uses a view-dependent node, so instances of one sample differ */
+    bool flags_baked; /* static capability flags below were computed by MDLX_PrepareInstancing */
+    bool has_render_attachments; /* at least one attachment carries a non-empty child-model path */
+    bool has_global_events; /* at least one event tracks a global sequence */
+    bool has_replaceable_11; /* at least one texture has replaceableID 11 (terrain-fitted cliff) */
+    bool has_alpha_material; /* at least one material contains a blended layer */
 } mdxModel_t;
 
 /* Model camera inputs and output matrices travel together through cinematic extraction. */
@@ -538,11 +549,14 @@ bool MDLX_EventKeyCrossedSpan(mdxEventSpan_t const *span, mdxEvent_t const *even
 void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, uint32_t count);
 typedef enum { MDLX_SAMPLE_BOUND, MDLX_SAMPLE_SHARED } mdxSampleBind_t;
 mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette);
+void MDLX_EnsurePoseSampleRestored(void);
 void MDLX_SetPoseSamplePalette(uint32_t palette);
 uint32_t MDLX_PoseSampleHits(void);
 void MDLX_ReleasePoseSamples(void);
+void MDLX_ForgetTrsModel(mdxModel_t const *model);
 bool MDLX_EventKeyCrossed(mdxModel_t const *model, mdxEvent_t const *event, uint32_t key, uint32_t previous_frame, uint32_t current_frame, uint32_t previous_time, uint32_t current_time);
 void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *keytrack, uint32_t time, handle_t output);
+void MDLX_GetViewKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *keytrack, uint32_t time, handle_t output);
 void MDLX_PushEntityAnimationTime(renderEntity_t const *entity, mdxAnimationTimeScope_t *scope);
 void MDLX_PopEntityAnimationTime(mdxAnimationTimeScope_t const *scope);
 void MDLX_UpdateEntityAnimationPause(renderEntity_t const *entity);

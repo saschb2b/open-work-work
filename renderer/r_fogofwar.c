@@ -75,6 +75,7 @@ enum {
 };
 
 #define FOW_FADE_RATE_PER_SEC 768 // units/s; ~0.16s explored<->visible, ~0.33s unexplored->visible
+#define FOW_FADE_MIN_INTERVAL_MS 16u // ms; cap CPU fade/blur/upload to ~60 Hz instead of 1000 Hz while fading
 
 static struct {
     fowRaycastProg_t shader;
@@ -539,6 +540,7 @@ void R_UpdateFogOfWarData(void) {
         } else {
             uint32_t const dt_ms = MIN(tr.viewDef.time - fow_resources.network_fade_time, 500u);
             if (!dt_ms && !gen_changed) return;
+            if (dt_ms > 0 && dt_ms < FOW_FADE_MIN_INTERVAL_MS) return;
             uint8_t const step = dt_ms
                 ? (uint8_t)MIN(255u, MAX(1u, (dt_ms * FOW_FADE_RATE_PER_SEC + 500u) / 1000u))
                 : 255u;

@@ -123,8 +123,8 @@ Input: mouse (hover and click, the hand cursor over enabled controls only, a too
 clicking the dimmed backdrop outside Settings, the folder browser or the chooser when an install is chosen dismisses
 that dialog, and clicking disabled or already-selected controls stays silent); keyboard (arrows, `Tab` / `Shift+Tab`,
 Enter or Space, `F5` to check for updates or rescan in the chooser, `Ctrl+Q` / `Cmd+Q` to close; Escape backs out of
-a dialog and leaves the page as it is); controller (D-pad, A select, Start plays, X Change Folder, Y Settings, B
-quits; in Settings A changes and B closes). Leaving the window or losing focus clears stale hover highlights and
+a dialog and leaves the page as it is); controller (D-pad or Left Stick with repeat in `client/cl_launcher_pad.c`, A
+select, Start plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). Leaving the window or losing focus clears stale hover highlights and
 tooltips immediately. The focus ring shows once a key or a controller moves the focus, not for the mouse, which a
 ring on Play only confused. Keys and focus follow the page: up and down along the art column's foot (the editions,
 Play, the updater's button), right to the page's pills and the news's button; a move onto a control that is not there
@@ -133,7 +133,9 @@ controller, so Game Mode needs no keyboard.
 
 Active frames sleep only the remaining budget after rendering so vsynced windows run at native 60 frames a second
 instead of halving to 30; while another window has the focus (the game it started) the launcher draws 10 frames a
-second (`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game. To keep startup fast, game
+second (`LN_IDLE_MS`), pauses drawing completely while minimised or while unfocused behind a running game in Steam
+Deck Game Mode (`CL_LauncherShouldSkipDraw`, polling every `LN_BG_MS` = 250 ms), so it takes no GPU or battery from
+the game. To keep startup fast, game
 controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, the
 automatic update check (`CL_UpdateStartPending`) starts on the next frame after controller and audio setup finish (so
 WinHTTP/TLS DLL loads never contend with startup on the Windows loader lock), unused in-game shaders compile lazily on
