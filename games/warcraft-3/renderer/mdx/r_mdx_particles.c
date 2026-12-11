@@ -170,6 +170,7 @@ static bool MDLX_OneShotEmitterFinished(renderEntity_t const *entity, mdxModel_t
 }
 
 void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const *model, mat4_t const *model_matrix) {
+    if (!model->emitters) return;
     /* Paused Human construction is explicitly marked by the game. The older
      * non-selectable hold also protects dead destructables whose model is
      * missing a suitable one-shot sequence. Existing particles still drain. */
@@ -191,6 +192,7 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
         if (emitter->Squirt && emitter->keytracks.EmissionRate) {
             float const count = MDLX_SquirtCount(entity, emitter, frame);
             if (count > 0.0f && emitter->node.node_id < MDX_MAX_NODES) {
+                MDLX_EnsurePoseSampleRestored();
                 mat4_t matrix;
                 Matrix4_multiply(model_matrix, &node_matrices[emitter->node.node_id], &matrix);
                 GET_PARTICLE_ANIM_PARAM(model, emitter, Speed);
@@ -207,6 +209,7 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
         }
         if (emitter->keytracks.EmissionRate)
             MDLX_GetModelKeytrackValue(model, emitter->keytracks.EmissionRate, frame, &rate);
+        MDLX_EnsurePoseSampleRestored();
         MDLX_RenderHeadEmitter(model, emitter, model_matrix, frame, TEAM_INDEX(entity->team));
     }
 }

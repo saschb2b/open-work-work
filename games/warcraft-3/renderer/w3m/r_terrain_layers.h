@@ -37,12 +37,14 @@ struct MapSegment {
     mapsegment_t *next;
     box3_t bbox;
     uint32_t sx, sy;
+    uint32_t layer_mask; /* bitmask of (1u << layer->type) present in layers */
 };
 
 static inline void R_AddMapSegmentLayer(mapsegment_t *segment, maplayer_t *layer) {
     if (!segment || !layer) return;
     layer->next = segment->layers;
     segment->layers = layer;
+    segment->layer_mask |= (1u << layer->type);
 }
 
 void R_DrawTerrainSegment(mapsegment_t const *segment, uint32_t mask);

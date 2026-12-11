@@ -3,7 +3,8 @@
 
 typedef struct { spriteState_t base; vec2_t textureSize; } w3ShadowState_t;
 typedef struct { shaderProg_t prog; w3ShadowState_t state; } w3ShadowShader_t;
-static w3ShadowShader_t w3_shadow_shader;
+static w3ShadowShader_t w3_shadow_shader; /* Classic (default) shadow splat shader compiled with BZ_CLASSIC_ONLY */
+static w3ShadowShader_t w3_shadow_shader_enhanced;
 static shader_desc_t w3_shadow_desc;
 static char const w3_shadow_fragment[] =
     BZ_ENHANCED_FOG_GLSL
@@ -30,6 +31,13 @@ static groundBatch_t g_groundBatches[MAX_MAP_LAYERS];
 static box3_t *g_groundSegmentBounds;
 static bool *g_groundSegmentVisible;
 static uint32_t g_groundSegmentColumns, g_groundSegmentRows;
+/* Cached W3E_CELL_GROUND lookup per cell ((width-1)*(height-1) bytes); rebuilt on map load/retile and
+ * refreshed on terrain edits so splat generation never re-runs W3E_ClassifyGridCell per tile. */
+static struct {
+    war3map_t const *map;
+    uint32_t width, height;
+    uint8_t *ground;
+} g_tile_ground;
 typedef struct {
     size_t index;
     uint32_t generation;
@@ -56,27 +64,34 @@ static uint32_t terrain_normal_cache_hits, terrain_normal_cache_misses;
 #endif
 
 splat_shader_t *R_W3ShadowShader(texture_t const *texture) {
-    if (!w3_shadow_shader.prog.progid) {
-        uint32_t i = 0;
-        w3_shadow_desc = sd_shadow_splat;
-        w3_shadow_desc.Name = "wc3_shadow_splat";
-        w3_shadow_desc.FragmentBody = w3_shadow_fragment;
-        while (w3_shadow_desc.Uniforms[i].name) i++;
-        w3_shadow_desc.Uniforms[i] = (shaderUniform_t){ .name = "u_textureSize", .offset = offsetof(w3ShadowState_t, textureSize),
-            .type = UT_FLOAT_VEC2, .precision = PRECISION_HIGH };
-        R_LoadShader(&w3_shadow_desc, NULL, &w3_shadow_shader);
+    bool const enhanced = tr.scene.mode == LIGHTING_ENHANCED;
+    w3ShadowShader_t *target = enhanced ? &w3_shadow_shader_enhanced : &w3_shadow_shader;
+    if (!target->prog.progid) {
+        if (!w3_shadow_desc.Name) {
+            uint32_t i = 0;
+            w3_shadow_desc = sd_shadow_splat;
+            w3_shadow_desc.Name = "wc3_shadow_splat";
+            w3_shadow_desc.FragmentBody = w3_shadow_fragment;
+            while (w3_shadow_desc.Uniforms[i].name) i++;
+            w3_shadow_desc.Uniforms[i] = (shaderUniform_t){ .name = "u_textureSize",
+                .offset = offsetof(w3ShadowState_t, textureSize),
+                .type = UT_FLOAT_VEC2, .precision = PRECISION_HIGH };
+        }
+        R_LoadShader(&w3_shadow_desc, enhanced ? NULL : "#define BZ_CLASSIC_ONLY 1\n", target);
     }
-    w3_shadow_shader.state.textureSize = (vec2_t){ texture->width, texture->height };
-    w3_shadow_shader.state.base.fogEnable = tr.viewDef.fogEnable && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL);
-    w3_shadow_shader.state.base.fogColor = tr.viewDef.fogColor;
-    w3_shadow_shader.state.base.fogParams = (vec2_t){tr.viewDef.fogStart, tr.viewDef.fogEnd};
-    w3_shadow_shader.state.base.scene = tr.scene;
-    return R_SPLAT_SHADER(&w3_shadow_shader);
+    target->state.textureSize = (vec2_t){ texture->width, texture->height };
+    target->state.base.fogEnable = tr.viewDef.fogEnable && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL);
+    target->state.base.fogColor = tr.viewDef.fogColor;
+    target->state.base.fogParams = (vec2_t){tr.viewDef.fogStart, tr.viewDef.fogEnd};
+    target->state.base.scene = tr.scene;
+    return R_SPLAT_SHADER(target);
 }
 
 void R_W3ShutdownShadowShader(void) {
     if (w3_shadow_shader.prog.progid) R_DeleteShader(&w3_shadow_shader.prog);
+    if (w3_shadow_shader_enhanced.prog.progid) R_DeleteShader(&w3_shadow_shader_enhanced.prog);
     memset(&w3_shadow_shader, 0, sizeof(w3_shadow_shader));
+    memset(&w3_shadow_shader_enhanced, 0, sizeof(w3_shadow_shader_enhanced));
 }
 
 static size_t R_TerrainNormalCacheSlot(size_t index, size_t capacity) {
@@ -137,6 +152,8 @@ void R_ResetGroundTextures(void) {
     FOR_LOOP(i, MAX_MAP_LAYERS) SAFE_DELETE(g_groundBatches[i].first, ri.MemFree);
     SAFE_DELETE(g_groundSegmentBounds, ri.MemFree);
     SAFE_DELETE(g_groundSegmentVisible, ri.MemFree);
+    SAFE_DELETE(g_tile_ground.ground, ri.MemFree);
+    memset(&g_tile_ground, 0, sizeof(g_tile_ground));
     g_groundSegmentColumns = g_groundSegmentRows = 0;
     memset(g_groundBatches, 0, sizeof(g_groundBatches));
     memset(g_groundTextures, 0, sizeof(g_groundTextures));
@@ -156,8 +173,8 @@ vec3_t R_GetVertexPosition(war3map_t const *map, uint32_t x, uint32_t y, bool us
         level += 0.5 * TILE_SIZE;
     }
     float z = DECODE_HEIGHT(vert->accurate_height) + level;
-    if (map == tr.world) z += R_W3TerrainOffsetAtPoint(map->center.x + x * TILE_SIZE,
-                                                       map->center.y + y * TILE_SIZE);
+    if (map == tr.world && w3_terrain_offsets_active)
+        z += R_W3TerrainOffsetAtPoint(map->center.x + x * TILE_SIZE, map->center.y + y * TILE_SIZE);
     return (vec3_t) {
         .x = map->center.x + x * TILE_SIZE,
         .y = map->center.y + y * TILE_SIZE,
@@ -267,8 +284,24 @@ static void R_MakeTile(war3map_t const *map, uint32_t x, uint32_t y, uint32_t gr
     ground_current_vertex += sizeof(geom) / sizeof(vertex_t);
 }
 
+static void R_EnsureTileGroundCache(war3map_t const *map) {
+    if (!map || map->width < 2 || map->height < 2) return;
+    if (g_tile_ground.map == map && g_tile_ground.ground &&
+        g_tile_ground.width == map->width && g_tile_ground.height == map->height) return;
+    SAFE_DELETE(g_tile_ground.ground, ri.MemFree);
+    size_t const w = map->width - 1, h = map->height - 1;
+    uint8_t *buf = ri.MemAlloc(w * h);
+    if (!buf) { memset(&g_tile_ground, 0, sizeof(g_tile_ground)); return; }
+    FOR_LOOP(y, h) FOR_LOOP(x, w) buf[x + y * w] = R_TileHasGround(map, (int)x, (int)y) ? 1 : 0;
+    g_tile_ground.map = map; g_tile_ground.width = map->width; g_tile_ground.height = map->height;
+    g_tile_ground.ground = buf;
+}
+
 static bool R_TileAcceptsSplat(war3map_t const *map, uint32_t x, uint32_t y) {
     /* Splats follow the same ground ownership as base tiles. */
+    if (g_tile_ground.map == map && g_tile_ground.ground &&
+        x + 1 < g_tile_ground.width && y + 1 < g_tile_ground.height)
+        return g_tile_ground.ground[x + y * (g_tile_ground.width - 1)] != 0;
     return R_TileHasGround(map, x, y);
 }
 
@@ -317,7 +350,7 @@ static void R_BuildSplatQuad(war3map_t const *map, uint32_t x, uint32_t y,
  * Keep axis selection outside the vertex loop; this runs for every edge of
  * the many moving-shadow triangles that need clipping. */
 #define DEFINE_SPLAT_CLIP(axis_, coord_, hit_) \
-static uint32_t R_ClipSplatPoly##axis_(vec3_t const *src, vec3_t *dst, uint32_t count, float edge, bool above) { \
+static inline uint32_t R_ClipSplatPoly##axis_(vec3_t const *src, vec3_t *dst, uint32_t count, float edge, bool above) { \
     vec3_t const *prev = &src[count - 1]; \
     float pv = prev->coord_; \
     bool pin = above ? pv >= edge : pv <= edge; \
@@ -366,9 +399,26 @@ static inline float R_SplatLerpNumber(float a, float b, float t) {
 
 /* Clip real receiver triangles in XY while retaining their authored Z. The
  * same operation serves base tiles and the cliff meshes replacing their cells. */
+static inline void R_WriteSplatVertex(vertex_t *dst, vec3_t pos, float u, float v, color32_t color) {
+    dst->position = pos;
+    dst->texcoord.x = u;
+    dst->texcoord.y = v;
+    dst->normal.x = 0.0f;
+    dst->normal.y = 0.0f;
+    dst->normal.z = 1.0f;
+    dst->color = color;
+    dst->skin[0] = dst->skin[1] = dst->skin[2] = dst->skin[3] = 0;
+    dst->boneWeight[0] = dst->boneWeight[1] = dst->boneWeight[2] = dst->boneWeight[3] = 0;
+}
+
 static void R_EmitSplatTriangle(splatTileParams_t const *params, vec3_t const triangle[3],
                                vec2_t const *clip_mins, vec2_t const *clip_maxs,
                                uint32_t clip_edges) {
+    float const inv_w = 1.0f / params->width, inv_h = 1.0f / params->height;
+    float const mx = params->mins->x, my = params->mins->y;
+    float const u0 = params->uv_mins->x, u1 = params->uv_maxs->x;
+    float const v0 = params->uv_mins->y, v1 = params->uv_maxs->y;
+    color32_t const color = params->color;
     /* Most terrain triangles lie wholly within the current shadow rectangle.
      * Avoid four polygon-clipping passes for that common case. */
     if (triangle[0].x >= clip_mins->x && triangle[0].x <= clip_maxs->x &&
@@ -379,9 +429,9 @@ static void R_EmitSplatTriangle(splatTileParams_t const *params, vec3_t const tr
         triangle[2].y >= clip_mins->y && triangle[2].y <= clip_maxs->y) {
         FOR_LOOP(i, 3) {
             vec3_t const point = triangle[i];
-            *ground_current_vertex++ = (vertex_t){ .position = point, .normal = {0,0,1}, .color = params->color,
-                .texcoord = { R_SplatLerpNumber(params->uv_mins->x, params->uv_maxs->x, (point.x - params->mins->x) / params->width),
-                    R_SplatLerpNumber(params->uv_mins->y, params->uv_maxs->y, 1 - (point.y - params->mins->y) / params->height) } };
+            R_WriteSplatVertex(ground_current_vertex++, point,
+                R_SplatLerpNumber(u0, u1, (point.x - mx) * inv_w),
+                R_SplatLerpNumber(v0, v1, 1.0f - (point.y - my) * inv_h), color);
         }
         return;
     }
@@ -391,7 +441,7 @@ static void R_EmitSplatTriangle(splatTileParams_t const *params, vec3_t const tr
     float min_y = MIN(triangle[0].y, MIN(triangle[1].y, triangle[2].y));
     float max_y = MAX(triangle[0].y, MAX(triangle[1].y, triangle[2].y));
     uint32_t n = 3;
-    memcpy(a, triangle, 3 * sizeof(*a));
+    a[0] = triangle[0]; a[1] = triangle[1]; a[2] = triangle[2];
 #define CLIP_SPLAT_EDGE(clip_fn_, edge_, above_, reject_, skip_, bounds_) do { \
         float const edge_value = (edge_); \
         if (n && (reject_)) { n = 0; } \
@@ -410,17 +460,23 @@ static void R_EmitSplatTriangle(splatTileParams_t const *params, vec3_t const tr
     if (clip_edges & SPLAT_CLIP_MAX_Y)
         CLIP_SPLAT_EDGE(R_ClipSplatPolyY, clip_maxs->y, false, min_y > clip_maxs->y, max_y <= clip_maxs->y, max_y = clip_maxs->y);
 #undef CLIP_SPLAT_EDGE
-    if (!n) {
+    if (n < 3) {
         return;
     }
-    for (uint32_t i = 1; i + 1 < n; i++) {
-        vec3_t points[] = { poly[0], poly[i], poly[i + 1] };
-        FOR_LOOP(j, 3) {
-            vec3_t const point = points[j];
-            *ground_current_vertex++ = (vertex_t){ .position = point, .normal = {0,0,1}, .color = params->color,
-                .texcoord = { R_SplatLerpNumber(params->uv_mins->x, params->uv_maxs->x, (point.x - params->mins->x) / params->width),
-                    R_SplatLerpNumber(params->uv_mins->y, params->uv_maxs->y, 1 - (point.y - params->mins->y) / params->height) } };
-        }
+    vec3_t const p0 = poly[0];
+    vec2_t const tc0 = { R_SplatLerpNumber(u0, u1, (p0.x - mx) * inv_w),
+                         R_SplatLerpNumber(v0, v1, 1.0f - (p0.y - my) * inv_h) };
+    vec3_t p_prev = poly[1];
+    vec2_t tc_prev = { R_SplatLerpNumber(u0, u1, (p_prev.x - mx) * inv_w),
+                       R_SplatLerpNumber(v0, v1, 1.0f - (p_prev.y - my) * inv_h) };
+    for (uint32_t i = 2; i < n; i++) {
+        vec3_t const p_cur = poly[i];
+        vec2_t const tc_cur = { R_SplatLerpNumber(u0, u1, (p_cur.x - mx) * inv_w),
+                                R_SplatLerpNumber(v0, v1, 1.0f - (p_cur.y - my) * inv_h) };
+        R_WriteSplatVertex(ground_current_vertex++, p0, tc0.x, tc0.y, color);
+        R_WriteSplatVertex(ground_current_vertex++, p_prev, tc_prev.x, tc_prev.y, color);
+        R_WriteSplatVertex(ground_current_vertex++, p_cur, tc_cur.x, tc_cur.y, color);
+        p_prev = p_cur; tc_prev = tc_cur;
     }
 }
 
@@ -439,14 +495,14 @@ static void R_EmitSplatTile(splatTileParams_t const *params, vec3_t const p[4]) 
         R_BuildSplatQuadFromCorners(p, mins, width, height, params->color, geom);
         /* Four distinct corners, not six independent UV transforms: the
          * two shared triangle corners must use identical atlas coordinates. */
-        geom[0].texcoord.x = LerpNumber(uv_mins->x, uv_maxs->x, geom[0].texcoord.x);
-        geom[0].texcoord.y = LerpNumber(uv_mins->y, uv_maxs->y, geom[0].texcoord.y);
-        geom[1].texcoord.x = LerpNumber(uv_mins->x, uv_maxs->x, geom[1].texcoord.x);
-        geom[1].texcoord.y = LerpNumber(uv_mins->y, uv_maxs->y, geom[1].texcoord.y);
-        geom[2].texcoord.x = LerpNumber(uv_mins->x, uv_maxs->x, geom[2].texcoord.x);
-        geom[2].texcoord.y = LerpNumber(uv_mins->y, uv_maxs->y, geom[2].texcoord.y);
-        geom[5].texcoord.x = LerpNumber(uv_mins->x, uv_maxs->x, geom[5].texcoord.x);
-        geom[5].texcoord.y = LerpNumber(uv_mins->y, uv_maxs->y, geom[5].texcoord.y);
+        geom[0].texcoord.x = R_SplatLerpNumber(uv_mins->x, uv_maxs->x, geom[0].texcoord.x);
+        geom[0].texcoord.y = R_SplatLerpNumber(uv_mins->y, uv_maxs->y, geom[0].texcoord.y);
+        geom[1].texcoord.x = R_SplatLerpNumber(uv_mins->x, uv_maxs->x, geom[1].texcoord.x);
+        geom[1].texcoord.y = R_SplatLerpNumber(uv_mins->y, uv_maxs->y, geom[1].texcoord.y);
+        geom[2].texcoord.x = R_SplatLerpNumber(uv_mins->x, uv_maxs->x, geom[2].texcoord.x);
+        geom[2].texcoord.y = R_SplatLerpNumber(uv_mins->y, uv_maxs->y, geom[2].texcoord.y);
+        geom[5].texcoord.x = R_SplatLerpNumber(uv_mins->x, uv_maxs->x, geom[5].texcoord.x);
+        geom[5].texcoord.y = R_SplatLerpNumber(uv_mins->y, uv_maxs->y, geom[5].texcoord.y);
         geom[3].texcoord = geom[0].texcoord;
         geom[4].texcoord = geom[2].texcoord;
         memcpy(ground_current_vertex, geom, sizeof(geom));
@@ -511,13 +567,21 @@ static void R_FlushSplatBatch(void) {
 #define SPLAT_CACHE_SETS 1024u // sets; 4,096 rects: a standing crowd of 2,000 units keeps every shadow baked (512 rects thrashed)
 #define SPLAT_CACHE_WAYS 4u // ways per set; collision partners stay resident
 #define SPLAT_CACHE_SLOTS (SPLAT_CACHE_SETS * SPLAT_CACHE_WAYS)
-#define SPLAT_CACHE_MAX_VERTICES 512u // vertices; largest rect geometry baked
-#define SPLAT_CACHE_MAX_TILES 32u // tiles; larger rects are generated each draw
+#define SPLAT_CACHE_MAX_VERTICES 1024u // vertices; largest stationary rect baked (fits 9x9 building shadows)
+#define SPLAT_CACHE_MAX_TILES 32u // tiles; shared-corner stack limit for moving rects
+#define SPLAT_CACHE_MAX_BAKE_TILES 144u // tiles; 12x12 covers Town Hall/Tree of Life/Gold Mine shadows and ubersplats
 #define SPLAT_CACHE_BUDGET (4u * 1024u * 1024u) // bytes; ~4,000 unit shadows of about 1 KB, up from 512 KB
+/* Store only the per-vertex position and neutral [0,1] UV: normal ({0,0,1}), skin, and boneWeight
+ * are constant for all splats, shrinking cached shadow memory by 3.4x so large crowds stay resident. */
+typedef struct {
+    vec3_t position;
+    vec2_t texcoord;
+} splatCachedVertex_t;
+
 typedef struct {
     war3map_t const *map;
     vec2_t mins, maxs;
-    vertex_t *vertices;
+    splatCachedVertex_t *vertices;
     uint32_t count;
     uint64_t last_used;
     bool unavailable;
@@ -531,7 +595,7 @@ static uint32_t splat_cache_hits, splat_cache_bakes, splat_corner_reuses;
 
 static void R_ClearSplatCacheEntry(splatGeometryCacheEntry_t *entry) {
     if (entry->vertices) {
-        splat_cache_bytes -= (size_t)entry->count * sizeof(vertex_t);
+        splat_cache_bytes -= (size_t)entry->count * sizeof(splatCachedVertex_t);
         ri.MemFree(entry->vertices);
     }
     memset(entry, 0, sizeof(*entry));
@@ -543,11 +607,20 @@ void R_InvalidateSplatGeometryCache(void) {
     splat_cache_clock = 0;
 }
 
+/* Grid-aligned map objects have exact integer IEEE-754 float coordinates whose low 10-16 mantissa
+ * bits are all zero; word-wide FNV-1a alone never propagates upper bits down into the low 10 index
+ * bits, mapping every tree and building into a single set. Apply Murmur3 fmix32 avalanche so high
+ * mantissa and exponent bits spread evenly across all SPLAT_CACHE_SETS buckets. */
 static uint32_t R_SplatCacheHash(vec2_t const *mins, vec2_t const *maxs) {
     uint32_t bits[4], hash = UINT32_C(2166136261);
     memcpy(bits, mins, sizeof(*mins));
     memcpy(bits + 2, maxs, sizeof(*maxs));
     FOR_LOOP(i, 4) { hash ^= bits[i]; hash *= UINT32_C(16777619); }
+    hash ^= hash >> 16;
+    hash *= UINT32_C(0x85ebca6b);
+    hash ^= hash >> 13;
+    hash *= UINT32_C(0xc2b2ae35);
+    hash ^= hash >> 16;
     return hash & (SPLAT_CACHE_SETS - 1);
 }
 
@@ -595,20 +668,33 @@ static bool R_SplatCacheReserve(size_t bytes, splatGeometryCacheEntry_t const *i
 }
 
 /* Replay through the original shared splat batch, respecting its flush boundary
- * and preserving per-draw tint/UV changes and texture-group draw order. */
+ * and preserving per-draw tint/UV changes and texture-group draw order.
+ * Write fields directly into dst[j] (no stack template struct) to avoid x86 store-to-load forwarding stalls. */
 static void R_ReplaySplatGeometry(splatGeometryCacheEntry_t const *entry, rectSplatParams_t const *params) {
+    bool const unit_uv = params->uv_mins->x == 0.0f && params->uv_mins->y == 0.0f &&
+                         params->uv_maxs->x == 1.0f && params->uv_maxs->y == 1.0f;
+    color32_t const color = params->color;
     for (uint32_t i = 0; i < entry->count;) {
         uint32_t room = (uint32_t)(GROUND_VERTEX_BUFFER_CAPACITY -
             (ground_current_vertex - ground_vertex_buffer));
         uint32_t take = MIN(room, entry->count - i);
         if (!room) { R_FlushSplatBatch(); continue; }
-        FOR_LOOP(j, take) {
-            vertex_t v = entry->vertices[i + j];
-            v.texcoord.x = LerpNumber(params->uv_mins->x, params->uv_maxs->x, v.texcoord.x);
-            v.texcoord.y = LerpNumber(params->uv_mins->y, params->uv_maxs->y, v.texcoord.y);
-            v.color = params->color;
-            *ground_current_vertex++ = v;
+        splatCachedVertex_t const *src = entry->vertices + i;
+        vertex_t *dst = ground_current_vertex;
+        if (unit_uv) {
+            FOR_LOOP(j, take) {
+                R_WriteSplatVertex(dst + j, src[j].position, src[j].texcoord.x, src[j].texcoord.y, color);
+            }
+        } else {
+            float const u0 = params->uv_mins->x, u1 = params->uv_maxs->x;
+            float const v0 = params->uv_mins->y, v1 = params->uv_maxs->y;
+            FOR_LOOP(j, take) {
+                R_WriteSplatVertex(dst + j, src[j].position,
+                    R_SplatLerpNumber(u0, u1, src[j].texcoord.x),
+                    R_SplatLerpNumber(v0, v1, src[j].texcoord.y), color);
+            }
         }
+        ground_current_vertex = dst + take;
         i += take;
     }
 }
@@ -757,6 +843,7 @@ static bool R_GenerateCliffSplatsSlow(rectSplatParams_t const *params, vertex_t 
 static bool R_GenerateCliffSplats(rectSplatParams_t const *params, vertex_t *limit) {
     war3map_t const *map = tr.world;
     if (!R_EnsureCliffSplatIndex(map)) return R_GenerateCliffSplatsSlow(params, limit);
+    if (!cliff_splat_index.triangle_count) return true;
     splatTileParams_t clip = { .mins = params->mins, .uv_mins = params->uv_mins, .uv_maxs = params->uv_maxs,
         .width = params->maxs->x - params->mins->x, .height = params->maxs->y - params->mins->y, .color = params->color };
     int x0 = MAX(0, (int)floorf((params->mins->x - map->center.x) / TILE_SIZE));
@@ -790,16 +877,18 @@ static bool R_GenerateCliffSplats(rectSplatParams_t const *params, vertex_t *lim
 static bool R_BakeSplatGeometry(rectSplatParams_t const *params,
                                 int x0, int y0, int x1, int y1,
                                 splatGeometryCacheEntry_t *entry) {
-    vertex_t scratch[SPLAT_CACHE_MAX_VERTICES];
+    /* Static scratch keeps 68 KB off the Emscripten/worker stack while baking large building splats. */
+    static vertex_t scratch[SPLAT_CACHE_MAX_VERTICES];
     vertex_t *saved = ground_current_vertex;
     vec2_t const uv0 = {0, 0}, uv1 = {1, 1};
     float width = params->maxs->x - params->mins->x;
     float height = params->maxs->y - params->mins->y;
     uint32_t count;
-    vertex_t *stored;
+    splatCachedVertex_t *stored;
+    bool any_cliff = false;
     ground_current_vertex = scratch;
     for (int x = x0; x < x1; x++) for (int y = y0; y < y1; y++) {
-        if (!R_TileAcceptsSplat(tr.world, (uint32_t)x, (uint32_t)y)) continue;
+        if (!R_TileAcceptsSplat(tr.world, (uint32_t)x, (uint32_t)y)) { any_cliff = true; continue; }
         if (ground_current_vertex - scratch > SPLAT_CACHE_MAX_VERTICES - SPLAT_TILE_MAX_VERTICES) {
             ground_current_vertex = saved;
             return false;
@@ -808,22 +897,28 @@ static bool R_BakeSplatGeometry(rectSplatParams_t const *params,
             .mins = params->mins, .uv_mins = &uv0, .uv_maxs = &uv1,
             .width = width, .height = height, .color = COLOR32_WHITE));
     }
-    rectSplatParams_t receivers = *params;
-    receivers.uv_mins = &uv0; receivers.uv_maxs = &uv1; receivers.color = COLOR32_WHITE;
-    if (!R_GenerateCliffSplats(&receivers, scratch + SPLAT_CACHE_MAX_VERTICES)) {
-        ground_current_vertex = saved;
-        return false;
+    if (any_cliff || params->maxs->x >= tr.world->center.x + x1 * TILE_SIZE ||
+        params->maxs->y >= tr.world->center.y + y1 * TILE_SIZE) {
+        rectSplatParams_t receivers = *params;
+        receivers.uv_mins = &uv0; receivers.uv_maxs = &uv1; receivers.color = COLOR32_WHITE;
+        if (!R_GenerateCliffSplats(&receivers, scratch + SPLAT_CACHE_MAX_VERTICES)) {
+            ground_current_vertex = saved;
+            return false;
+        }
     }
     count = (uint32_t)(ground_current_vertex - scratch);
     ground_current_vertex = saved;
-    if (!count || !R_SplatCacheReserve((size_t)count * sizeof(vertex_t), entry))
+    if (!count || !R_SplatCacheReserve((size_t)count * sizeof(splatCachedVertex_t), entry))
         return false;
-    stored = ri.MemAlloc((size_t)count * sizeof(vertex_t));
+    stored = ri.MemAlloc((size_t)count * sizeof(splatCachedVertex_t));
     if (!stored) return false;
-    memcpy(stored, scratch, (size_t)count * sizeof(vertex_t));
+    FOR_LOOP(i, count) {
+        stored[i].position = scratch[i].position;
+        stored[i].texcoord = scratch[i].texcoord;
+    }
     entry->vertices = stored;
     entry->count = count;
-    splat_cache_bytes += (size_t)count * sizeof(vertex_t);
+    splat_cache_bytes += (size_t)count * sizeof(splatCachedVertex_t);
 #ifdef WC3_SPLAT_GEOMETRY_CACHE_TESTS
     splat_cache_bakes++;
 #endif
@@ -873,12 +968,13 @@ static void R_SetupSplatState(texture_t const *texture, splat_shader_t *shader) 
  * corners only while generating THIS rectangle, so deformation/map changes
  * cannot leave stale heights behind. Maximum eligible area is 32 tiles,
  * therefore each column needs at most 33 corners and no allocations. */
-static void R_GenerateSplatTilesWithSharedCorners(rectSplatParams_t const *params,
+static bool R_GenerateSplatTilesWithSharedCorners(rectSplatParams_t const *params,
                                                   int x_start, int y_start, int x_end, int y_end) {
     vec3_t columns[2][SPLAT_CACHE_MAX_TILES + 1];
     bool valid[2][SPLAT_CACHE_MAX_TILES + 1] = {{false}};
     float const width = params->maxs->x - params->mins->x;
     float const height = params->maxs->y - params->mins->y;
+    bool any_cliff = false;
 
     for (int x = x_start; x < x_end; x++) {
         int const left = (x - x_start) & 1;
@@ -887,7 +983,7 @@ static void R_GenerateSplatTilesWithSharedCorners(rectSplatParams_t const *param
          * column is unobserved until a tile actually needs its vertices. */
         memset(valid[right], 0, sizeof(valid[right]));
         for (int y = y_start; y < y_end; y++) {
-            if (!R_TileAcceptsSplat(tr.world, (uint32_t)x, (uint32_t)y)) continue;
+            if (!R_TileAcceptsSplat(tr.world, (uint32_t)x, (uint32_t)y)) { any_cliff = true; continue; }
             int const row = y - y_start;
             vec3_t p[4];
             if (!valid[left][row]) {
@@ -932,6 +1028,7 @@ static void R_GenerateSplatTilesWithSharedCorners(rectSplatParams_t const *param
                 .width = width, .height = height, .color = params->color), p);
         }
     }
+    return any_cliff;
 }
 
 /* Emit terrain-conforming tiles for one splat rect into the shared buffer,
@@ -946,19 +1043,19 @@ static void R_GenerateSplatTiles(rectSplatParams_t const *params) {
         return;
     }
 
-    x_start = MAX(0, (int)floor((mins->x - tr.world->center.x) / TILE_SIZE));
-    y_start = MAX(0, (int)floor((mins->y - tr.world->center.y) / TILE_SIZE));
-    x_end = MIN((int)tr.world->width - 1, (int)ceil((maxs->x - tr.world->center.x) / TILE_SIZE));
-    y_end = MIN((int)tr.world->height - 1, (int)ceil((maxs->y - tr.world->center.y) / TILE_SIZE));
+    x_start = MAX(0, (int)floorf((mins->x - tr.world->center.x) * (1.0f / TILE_SIZE)));
+    y_start = MAX(0, (int)floorf((mins->y - tr.world->center.y) * (1.0f / TILE_SIZE)));
+    x_end = MIN((int)tr.world->width - 1, (int)ceilf((maxs->x - tr.world->center.x) * (1.0f / TILE_SIZE)));
+    y_end = MIN((int)tr.world->height - 1, (int)ceilf((maxs->y - tr.world->center.y) * (1.0f / TILE_SIZE)));
 
     if (x_start >= x_end || y_start >= y_end) {
         return;
     }
 
-    /* Only small, repeated rectangles qualify for persistent geometry.
-     * Moving rectangles instead reuse corners within the current traversal. */
+    /* Stationary rectangles up to 12x12 tiles qualify for persistent geometry;
+     * smaller moving rectangles reuse corners within the current traversal. */
     size_t const tiles = (size_t)(x_end - x_start) * (size_t)(y_end - y_start);
-    if (tiles <= SPLAT_CACHE_MAX_TILES) {
+    if (tiles <= SPLAT_CACHE_MAX_BAKE_TILES) {
         splatGeometryCacheEntry_t *entry = R_SplatCacheLookup(params);
         if (entry) {
             if (!entry->vertices && !entry->unavailable &&
@@ -973,16 +1070,20 @@ static void R_GenerateSplatTiles(rectSplatParams_t const *params) {
             }
         }
         /* Single-tile splats cannot share corners; avoid setup overhead. */
-        if (tiles > 1) {
-            R_GenerateSplatTilesWithSharedCorners(params, x_start, y_start, x_end, y_end);
-            R_GenerateCliffSplats(params, NULL);
+        if (tiles > 1 && tiles <= SPLAT_CACHE_MAX_TILES) {
+            bool const any_cliff = R_GenerateSplatTilesWithSharedCorners(params, x_start, y_start, x_end, y_end);
+            if (any_cliff || maxs->x >= tr.world->center.x + x_end * TILE_SIZE ||
+                maxs->y >= tr.world->center.y + y_end * TILE_SIZE)
+                R_GenerateCliffSplats(params, NULL);
             return;
         }
     }
 
+    bool any_cliff = false;
     for (int x = x_start; x < x_end; x++) {
         for (int y = y_start; y < y_end; y++) {
             if (!R_TileAcceptsSplat(tr.world, (uint32_t)x, (uint32_t)y)) {
+                any_cliff = true;
                 continue;
             }
             if (ground_current_vertex - ground_vertex_buffer >
@@ -994,7 +1095,9 @@ static void R_GenerateSplatTiles(rectSplatParams_t const *params) {
                 .width = width, .height = height, .color = params->color));
         }
     }
-    R_GenerateCliffSplats(params, NULL);
+    if (any_cliff || maxs->x >= tr.world->center.x + x_end * TILE_SIZE ||
+        maxs->y >= tr.world->center.y + y_end * TILE_SIZE)
+        R_GenerateCliffSplats(params, NULL);
 }
 
 void R_BeginSplatBatch(splat_shader_t *shader) {
@@ -1101,10 +1204,17 @@ void R_UpdateBlightLayer(void) {
         return;
     }
     if (blight_layer_valid && blight_layer.texture == R_BlightTexture() &&
-        blight_layer.num_vertices && blight_layer_generation == tr.viewDef.terrain_mask.generation)
+        blight_layer_generation == tr.viewDef.terrain_mask.generation)
         return;
     tiles = R_BlightEmittedTiles();
-    if (!tiles) { R_ResetBlightLayer(); return; }
+    if (!tiles) {
+        /* Cache the empty state for this terrain_mask generation so blight-free maps do not rescan every frame. */
+        R_ResetBlightLayer();
+        blight_layer.texture = R_BlightTexture();
+        blight_layer_valid = true;
+        blight_layer_generation = tr.viewDef.terrain_mask.generation;
+        return;
+    }
     vertices = ri.MemAlloc(sizeof(*vertices) * tiles * 6);
     if (!vertices) {
         fprintf(stderr, "R_UpdateBlightLayer: failed to allocate %u-tile Blight layer\n", (unsigned)tiles);
@@ -1288,6 +1398,7 @@ maplayer_t *R_BuildGroundLayerGlobal(war3map_t const *map, uint32_t layer) {
     uint32_t *first;
 
     if (!R_GroundLayerTexture(map, layer)) return NULL;
+    R_EnsureTileGroundCache(map);
     /* Construction scratch must not remain resident (or leak when the next map is larger). */
     whole = cursor = ri.MemAlloc(sizeof(vertex_t) * (map->width - 1) * (map->height - 1) * 6);
     first = ri.MemAlloc(sizeof(uint32_t) * (segment_count + 1));
@@ -1343,6 +1454,15 @@ static void R_ResizeGroundSlice(groundBatch_t *batch, uint32_t index, uint32_t c
  * Such a slice used to be refused and logged on every edit, so the ground under an Apply Texture stroke never showed. */
 void R_UpdateGroundSegment(war3map_t const *map, uint32_t sx, uint32_t sy) {
     uint32_t const chunks = SEGMENT_SIZE / GROUND_SEGMENT_SIZE;
+    if (g_tile_ground.map == map && g_tile_ground.ground &&
+        g_tile_ground.width == map->width && g_tile_ground.height == map->height) {
+        uint32_t const x0 = sx * SEGMENT_SIZE > 0 ? sx * SEGMENT_SIZE - 1 : 0;
+        uint32_t const y0 = sy * SEGMENT_SIZE > 0 ? sy * SEGMENT_SIZE - 1 : 0;
+        uint32_t const x1 = MIN((sx + 1) * SEGMENT_SIZE + 1, map->width - 1);
+        uint32_t const y1 = MIN((sy + 1) * SEGMENT_SIZE + 1, map->height - 1);
+        for (uint32_t y = y0; y < y1; y++) for (uint32_t x = x0; x < x1; x++)
+            g_tile_ground.ground[x + y * (map->width - 1)] = R_TileHasGround(map, (int)x, (int)y) ? 1 : 0;
+    }
     FOR_LOOP(dy, chunks) FOR_LOOP(dx, chunks) {
         uint32_t const gx = sx * chunks + dx, gy = sy * chunks + dy;
         if (g_groundSegmentBounds && gx < g_groundSegmentColumns && gy < g_groundSegmentRows)
@@ -1386,6 +1506,9 @@ void R_DrawGroundLayer(maplayer_t const *layer) {
         return;
     }
 
+    GLint firsts[256];
+    GLsizei counts[256];
+    GLsizei run_count = 0;
     FOR_LOOP(y, batch->rows) {
         uint32_t run_first = 0, run_end = 0;
         bool in_run = false;
@@ -1398,13 +1521,25 @@ void R_DrawGroundLayer(maplayer_t const *layer) {
                 run_end = end;
                 in_run = true;
             } else if (in_run) {
-                R_DrawBufferRange(layer->buffer, &(drawRange_t){ .first = run_first, .count = run_end - run_first });
+                firsts[run_count] = (GLint)run_first;
+                counts[run_count] = (GLsizei)(run_end - run_first);
+                if (++run_count == 256) {
+                    R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
+                    run_count = 0;
+                }
                 in_run = false;
             }
         }
-        if (in_run)
-            R_DrawBufferRange(layer->buffer, &(drawRange_t){ .first = run_first, .count = run_end - run_first });
+        if (in_run) {
+            firsts[run_count] = (GLint)run_first;
+            counts[run_count] = (GLsizei)(run_end - run_first);
+            if (++run_count == 256) {
+                R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
+                run_count = 0;
+            }
+        }
     }
+    if (run_count) R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
 }
 
 void R_RenderFlatRectSplat(vec2_t const *mins,
