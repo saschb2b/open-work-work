@@ -38,10 +38,10 @@ prefix=$PWD/build/ffmpeg
 if command -v cygpath > /dev/null; then prefix=$(cygpath -m "$prefix"); fi
 mkdir -p "$src" build/lib
 [[ -f $src/$tarball ]] || curl -fsSL -o "$src/$tarball" "$url"
-if command -v sha256sum > /dev/null; then
-    echo "$sha256  $src/$tarball" | sha256sum -c --quiet
-else
+if [[ $(uname -s) == Darwin ]]; then
     echo "$sha256  $src/$tarball" | shasum -a 256 -c --quiet
+else
+    echo "$sha256  $src/$tarball" | sha256sum -c --quiet
 fi
 rm -rf "$src/ffmpeg-$version" "$prefix"
 tar -xJf "$src/$tarball" -C "$src"
