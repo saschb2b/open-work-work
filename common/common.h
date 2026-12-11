@@ -184,6 +184,7 @@ void FS_SetHomeDirectory(cstring_t dir);
 cstring_t FS_BasePath(void);
 cstring_t FS_HomePath(void);
 void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size);
+bool FS_CreateDirectoryPath(cstring_t dir);
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size);
 /* JASS-only filesystem API: engine-scoped sandbox, not the manual save area. */
@@ -505,6 +506,7 @@ void Cbuf_Init(void);
 void Cbuf_AddText(cstring_t text);
 void Cbuf_InsertText(cstring_t text);
 void Cbuf_Execute(void);
+bool Cbuf_IsEmpty(void);
 void Cbuf_CopyToDefer(void);
 void Cbuf_InsertFromDefer(void);
 void Cbuf_ClearDefer(void);

@@ -35,9 +35,13 @@ Warcraft III assets and game data, plus the repository's own checks.
     not predict.
   - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
+  - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
+    (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
+- `oww_editor.py`: cross-platform client for the map editor's live AI bridge (`session.json`, `request.cmd` ->
+  `response.json`), used by `oww.py editor` and `oww_mcp.py`. `tests/test_oww_editor.py`.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
-- `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
+- `oww_mcp.py`: `doctor`, `build`, `test`, `shot`, `editor_launch` and `editor_run` as MCP tools, registered in `.mcp.json`.
 - `pr_merge.py`: `pr_merge.py --arm N` turns on auto-merge for pull request N (GitHub merges it once the CI jobs
   that `dev`'s ruleset requires pass); `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
   request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and

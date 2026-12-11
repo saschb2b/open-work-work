@@ -12,6 +12,7 @@
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
+  tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -678,6 +679,16 @@ def main() -> int:
     j.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     c = sub.add_parser("misc", help="the maps' war3mapMisc.txt and war3mapSkin.txt against World Editor's metadata")
     c.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
+    e = sub.add_parser("editor", help="drive the live map editor over its AI bridge (docs/editor/ai-bridge.md)")
+    e.add_argument("--bridge", help="bridge directory (default: user warcraft-3/editor-bridge)")
+    e.add_argument("--launch", action="store_true", help="launch the map editor first if not already running")
+    e.add_argument("--map", default="", help="map path to open when using --launch")
+    e.add_argument("--roc", action="store_true", help="Reign of Chaos instead of TFT when using --launch")
+    e.add_argument("--hidden", action="store_true", help="hidden window when using --launch")
+    e.add_argument("--home", help="scratch user folder")
+    e.add_argument("--shot", action="store_true", help="capture a live viewport screenshot after the commands")
+    e.add_argument("--timeout", type=float, default=15.0, help="seconds to wait for the bridge response")
+    e.add_argument("commands", nargs="*", help="editor commands (e.g. 'ed_info' 'ed_list units')")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
@@ -693,6 +704,22 @@ def main() -> int:
         return 0 if ok else 1
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
         ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "editor":
+        import oww_editor
+        bdir = Path(args.bridge) if args.bridge else None
+        home = Path(args.home) if args.home else None
+        if args.launch:
+            ok, msg, _ = oww_editor.launch(args.map, args.roc, args.hidden, bdir, home, timeout=args.timeout)
+            print(msg)
+            if not ok:
+                return 1
+        if not args.commands and not args.shot:
+            sess = oww_editor.find_session(bdir or oww_editor.default_bridge_dir(home))
+            print(f"live: {sess}" if sess else "no live editor session")
+            return 0 if sess else 1
+        ok, text, _ = oww_editor.run_commands(args.commands, bdir, capture=args.shot, home=home, timeout=args.timeout)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)

@@ -350,6 +350,7 @@ extern bool cl_screenshot_pending;
 extern uint32_t cl_screenshot_delay;
 void CL_Screenshot_f(void);
 bool CL_ScreenshotReady(void);
+bool CL_ScreenshotPending(void);
 
 // cl_input.c
 void CL_Input(void);

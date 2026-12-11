@@ -23,6 +23,13 @@ uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, voi
  * queued, in order, after the window's own events. */
 void CL_EditorInputInit(void);
 void CL_EditorInputFrame(void (*event)(SDL_Event const *e));
+bool CL_EditorInputIdle(void);
+/* Live AI bridge (cl_editor_bridge.c, docs/editor/ai-bridge.md): atomic request/reply mailbox over ed_bridge. */
+void CL_EditorBridgeInit(void);
+void CL_EditorBridgePoll(void);
+void CL_EditorBridgeFrame(void);
+void CL_EditorBridgeShutdown(void);
+void CL_EditorBridgeReply(cstring_t line);
 /* Arguments as one Windows command line, quoted the way the C runtime splits them again; false when it does not fit. */
 bool CL_EditorCommandLine(cstring_t const *argv, uint32_t count, string_t out, size_t size);
 

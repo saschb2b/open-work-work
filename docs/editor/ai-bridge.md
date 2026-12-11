@@ -1,0 +1,93 @@
+# Live AI bridge
+
+Part of the [map editor](../editor.md), building on [scripted control](scripted-control.md).
+
+The editor exposes a live, local request/reply mailbox and high-level map-building commands so a mapmaker and an AI
+assistant can inspect and edit the same open map together in real time. Every mutation flows through the document's
+normal undo history (`Ed_Push`), rebuilds `war3map.wpm` pathing and `war3map.shd` shadows, and updates the live 3D
+viewport immediately, so the user can watch edits happen and undo any AI step with Ctrl+Z.
+
+## The mailbox (`ed_bridge`)
+
+`client/cl_editor_bridge.c` runs an atomic file-based mailbox with no network ports and no external dependencies:
+
+- **Activation:** controlled by the `ed_bridge` cvar (`auto`, a directory path, or `off`/`0`). Interactive desktop
+  runs (visible window, no `com_frame_limit`, no `com_cmdfile`) default to `auto`, which resolves to
+  `<user_dir>/editor-bridge` (`FS_UserPath`). Headless runs and tests keep the bridge off unless they explicitly set
+  `ed_bridge`.
+- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":6,"dir":"..."}`) and removes it on clean
+  exit.
+- **Request:** the client writes `request.cmd.tmp` with an optional first line `// id:<token>` followed by one or more
+  editor commands, then atomically renames it to `request.cmd`.
+- **Response:** the editor consumes `request.cmd`, runs all commands (including multi-frame commands such as
+  `ed_camera`, `ed_stroke`, `ed_click`, `wait` and `screenshot`) until the command buffer, scripted input queue and
+  pending screenshot are idle, then atomically writes `response.json`:
+
+```json
+{"id":"req-1","ok":true,"lines":["info map=\"Maps\\MyMap.w3x\" ..."]}
+```
+
+If any command emits an `error:` line, `ok` is `false`.
+
+## High-level AI commands
+
+All commands log to `stderr` (`editor: ...`) and emit structured lines to `editorImport_t.Reply` (`EDITOR_API_VERSION`
+6).
+
+| Command | Arguments | What it does |
+|---|---|---|
+| `ed_info` | | Map path, disk path, dirty flag, tileset, tile dimensions, world bounds, tile/cliff palettes, players, object counts and undo history |
+| `ed_list` | `<units\|doodads\|regions\|cameras> [offset] [limit]` | Lists placed records with index, id/name, position/rect and key properties (default limit 100, cap 500) |
+| `ed_terrain_query` | `<x0> <y0> <x1> <y1> [step]` | Samples terrain vertices (world coordinates, raw height, world Z, cliff layer, ground tile, cliff type, water/blight/ramp/boundary flags), capped at 256 samples |
+| `ed_terrain` | `<circle cx cy r \| rect x0 y0 x1 y1> <op> [arg...]` | One undoable `CMD_TERRAIN` edit: `tile <4cc\|slot>`, `blight`, `unblight`, `boundary`, `unboundary`, `height <z>`, `raise <dz>`, `lower <dz>`, `smooth`, `cliff <0..15> [cliff4cc]`, `water <shallow\|deep\|dry> [cliff4cc]`, `ramp`. Lifts standing objects and rebuilds `wpm` and `shd` |
+| `ed_spawn` | `<id4cc> <owner> <x> <y> [facing]` | Places a unit, building, hero, item or start location as one undoable edit |
+| `ed_doodad` | `<id4cc> <x> <y> [facing] [scale] [variation]` | Places a doodad or destructable as one undoable edit |
+| `ed_region` | `<name> <minx> <miny> <maxx> <maxy>` | Creates a named region snapped to the 32-unit grid as one undoable edit |
+| `ed_cam_add` | `<name> <x> <y> [dist] [aoa] [rot]` | Creates a named camera as one undoable edit |
+| `ed_move_obj` | `<units\|doodads\|regions\|cameras> <index> <x> <y>` | Moves a placed object, region or camera as one undoable edit |
+| `ed_delete_obj` | `<units\|doodads\|regions\|cameras> <index>` | Deletes a placed object, region or camera as one undoable edit |
+| `ed_unit_prop` | `<index> <owner\|hp\|mp\|gold\|level\|str\|agi\|int\|facing> <val>` | Modifies a placed unit's property as one undoable `CMD_MODIFY` edit |
+| `ed_obj_list` | `<kind> [custom\|all] [filter]` | Lists Object Editor entries (`unit`, `item`, `dest`, `doodad`, `ability`, `buff`, `upgrade`) |
+| `ed_obj_new` | `<kind> <base4cc> <name> [id4cc]` | Creates a custom Object Editor entry via `Ed_ObjNew` and replies with its assigned 4CC id |
+| `ed_obj_get` | `<kind> <id4cc> <field4cc\|name> [level]` | Reads one Object Editor field value and modified flag |
+| `ed_obj_set` | `<kind> <id4cc> <field4cc\|name> <val> [level] [unbounded]` | Sets one Object Editor field as one undoable `CMD_OBJECTS` edit |
+| `ed_obj_reset` | `<kind> <id4cc> <field4cc\|name> [level]` | Resets one Object Editor field to its default |
+| `ed_trig_list` | | Lists trigger categories, triggers and global variables |
+| `ed_trig_new` | `<name> [cat_idx] [custom:0\|1]` | Creates a trigger (or custom-text trigger) as one undoable `CMD_TRIGGERS` edit |
+| `ed_trig_code` | `<trig_idx> <jass_file>` | Replaces a trigger's custom JASS code from disk as one undoable `CMD_TRIGGERS` edit |
+| `ed_validate` | | Runs `jass_check` on `war3map.j` and returns pass or the first error line and message |
+| `ed_undo`, `ed_redo` | `[count]` | Steps the undo or redo history |
+| `ed_newmap` | `<w> <h> <tileset> [layer] [none\|shallow\|deep]` | Creates and opens a new map programmatically |
+| `ed_open`, `ed_save`, `ed_saveas` | `[path]` | Opens a map, saves in place, or saves to a user map path under `Maps\` |
+
+## CLI and MCP tools
+
+- **CLI:** `tools/oww.py editor [--launch] [--map MAP] [--shot] CMD ...` drives a live editor window (or launches one
+  first) through `tools/oww_editor.py`.
+- **MCP:** `tools/oww_mcp.py` exposes `editor_launch` and `editor_run` (with optional inline `screenshot: true`) so
+  MCP-capable AI clients can inspect, sculpt, populate and visually verify maps in the user's open editor window.
+
+```bash
+# Connect to your already-open editor window and inspect the map:
+python3 tools/oww.py editor ed_info "ed_list units"
+
+# Sculpt a raised grassy hill and place a Footman in one request:
+python3 tools/oww.py editor \
+  "ed_terrain circle 0 0 384 raise 128" \
+  "ed_spawn hfoo 0 0 0 270" --shot
+```
+
+## Code and checks
+
+| File | Role |
+|---|---|
+| `client/cl_editor_bridge.c` | Game-neutral atomic mailbox (`session.json`, `request.cmd` -> `response.json`), `ed_bridge` cvar |
+| `client/editor.h`, `client/cl_editor.c` | `EDITOR_API_VERSION` 6 (`Reply` callback), per-frame bridge poll and flush |
+| `games/warcraft-3/editor/ed_ai.h`, `ed_ai.c` | Map inspection, placement/edit, region/camera and lifecycle commands |
+| `games/warcraft-3/editor/ed_ai_terrain.c` | `ed_terrain_query`, `ed_terrain` (circle/rect sculpting and painting), `ed_newmap` |
+| `games/warcraft-3/editor/ed_ai_obj.c` | Object Editor (`ed_obj_*`), Trigger Editor (`ed_trig_*`) and `ed_validate` commands |
+| `tools/oww_editor.py`, `tools/oww.py`, `tools/oww_mcp.py` | Cross-platform Python client, `oww.py editor` subcommand and MCP tools |
+
+- **Checks:** `editor_ai.bridge_and_commands_build_and_save_maps_in_both_editions` (`games/warcraft-3/tests/test_editor_ai.c`,
+  run via `make test-commands`) drives the real `CL_EditorRun` loop and mailbox in both Reign of Chaos and The Frozen
+  Throne; `tests/test_oww_editor.py` checks session discovery, atomic round-trips and the MCP tool handlers.

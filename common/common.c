@@ -469,7 +469,7 @@ static PATHSTR fs_save_dir = { 0 };
 static char fs_script_session[33]; // 32 hex digits plus NUL for the session's random 128-bit token.
 
 /* Create every component of a user path because ~/.local/share/<game> may not exist on first launch. */
-static bool FS_CreateDirectoryPath(cstring_t dir) {
+bool FS_CreateDirectoryPath(cstring_t dir) {
     PATHSTR path;
     string_t p;
 

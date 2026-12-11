@@ -26,6 +26,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import oww  # noqa: E402
+import oww_editor  # noqa: E402
 
 TOOLS = [
     {
@@ -82,6 +83,34 @@ TOOLS = [
             "hidden": {"type": "boolean", "description": "Hidden window (default true)"},
         }},
     },
+    {
+        "name": "editor_launch",
+        "description": "Open the Open Work Work map editor with its live AI bridge enabled (or confirm an already "
+                       "running editor session). Use visible (hidden=false) so the user can co-build live with you "
+                       "in the same window and undo any step with Ctrl+Z.",
+        "inputSchema": {"type": "object", "properties": {
+            "map": {"type": "string", "description": "Optional game map path to open (e.g. Maps\\MyMap.w3x)"},
+            "roc": {"type": "boolean", "description": "Reign of Chaos instead of The Frozen Throne"},
+            "hidden": {"type": "boolean", "description": "Hidden window (default false: visible for co-building)"},
+            "bridge": {"type": "string", "description": "Custom bridge directory (default: user editor-bridge)"},
+        }},
+    },
+    {
+        "name": "editor_run",
+        "description": "Send one or more AI map-building or inspection commands to the live Open Work Work map editor "
+                       "(ed_info, ed_state, ed_list, ed_terrain_query, ed_terrain, ed_spawn, ed_doodad, ed_region, "
+                       "ed_cam_add, ed_move_obj, ed_delete_obj, ed_unit_prop, ed_obj_list/new/get/set/reset, "
+                       "ed_trig_list/new/code, ed_validate, ed_camera, ed_undo, ed_redo, ed_save, ed_saveas, "
+                       "ed_newmap). Every edit goes into the real undo history. Set screenshot=true to inspect the "
+                       "live viewport inline.",
+        "inputSchema": {"type": "object", "required": ["commands"], "properties": {
+            "commands": {"type": "array", "items": {"type": "string"},
+                         "description": "Ordered editor console commands to execute in the live editor"},
+            "screenshot": {"type": "boolean", "description": "Capture and return the live editor viewport image"},
+            "bridge": {"type": "string", "description": "Custom bridge directory (default: user editor-bridge)"},
+            "timeout": {"type": "number", "description": "Seconds to wait for the response (default 15)"},
+        }},
+    },
 ]
 
 
@@ -117,6 +146,20 @@ def call(name, args):
                 if picture and args.get("picture", True):
                     content.append(picture_content(picture))
                 return content, picture is None
+            if name == "editor_launch":
+                bdir = oww.Path(args["bridge"]) if args.get("bridge") else None
+                ok, text, _ = oww_editor.launch(args.get("map", ""), bool(args.get("roc")),
+                                                bool(args.get("hidden", False)), bdir)
+                return [{"type": "text", "text": text}], not ok
+            if name == "editor_run":
+                bdir = oww.Path(args["bridge"]) if args.get("bridge") else None
+                cmds = [str(c) for c in (args.get("commands") or [])]
+                ok, text, pic = oww_editor.run_commands(cmds, bdir, capture=bool(args.get("screenshot")),
+                                                        timeout=float(args.get("timeout") or 15.0))
+                content = [{"type": "text", "text": text}]
+                if pic:
+                    content.append(picture_content(pic))
+                return content, not ok
     except SystemExit as exc:
         return [{"type": "text", "text": str(exc)}], True
     return [{"type": "text", "text": f"unknown tool {name}"}], True

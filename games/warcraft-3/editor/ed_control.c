@@ -9,6 +9,7 @@
  * error, logged, and nothing moves.
  */
 #include "ed_control.h"
+#include "ed_ai.h"
 #include "ed_choose.h"
 #include "ed_object_find.h"
 #include "ed_region.h"
@@ -304,17 +305,20 @@ void Ed_StateLine(char *out, size_t size) {
     if (n < size) Ed_TrigState(out + n, size - n);
 }
 
-/* ed_state: the state on one log line. */
+/* ed_state: the state on one log line (and to an active AI bridge request). */
 static void Ed_State_f(void) {
     char line[ED_STATE_LINE];
     Ed_StateLine(line, sizeof(line));
     fprintf(stderr, "editor: state %s\n", line);
+    ed.ei.Reply(line);
 }
 
 void Ed_ControlInit(void) {
     FOR_LOOP(i, sizeof(ed_commands) / sizeof(*ed_commands)) ed.ei.AddCommand(ed_commands[i].name, ed_commands[i].func);
+    Ed_AIInit();
 }
 
 void Ed_ControlShutdown(void) {
+    Ed_AIShutdown();
     FOR_LOOP(i, sizeof(ed_commands) / sizeof(*ed_commands)) ed.ei.RemoveCommand(ed_commands[i].name);
 }
