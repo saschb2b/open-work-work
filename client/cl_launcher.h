@@ -243,6 +243,17 @@ bool CL_LauncherDirectArg(cstring_t arg);
  * area, since gamescope scales the one window it shows to the screen. */
 size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill);
 size2_t CL_LauncherWindowSize(size2_t area, bool fill);
+/* Left analog stick repeat state for launcher/settings/chooser/browser navigation (cl_launcher_pad.c). */
+typedef struct {
+    int16_t x, y;
+    int dir;          /* active SDL_CONTROLLER_BUTTON_DPAD_* direction, or -1 */
+    uint32_t next_ms; /* SDL_GetTicks timestamp for the next repeat while held */
+} clLauncherStick_t;
+/* True when the launcher should skip 3D rendering: minimized, or unfocused behind a running child in Game Mode. */
+bool CL_LauncherShouldSkipDraw(bool hidden, bool idle, bool game_mode, bool child_running);
+void CL_LauncherStickReset(clLauncherStick_t *stick);
+void CL_LauncherStickStep(clLauncherStick_t *stick, uint32_t now);
+bool CL_LauncherStickAxis(clLauncherStick_t *stick, SDL_ControllerAxisEvent const *axis);
 void CL_LauncherEvent(SDL_Event const *event); /* one event of its window, as CL_LauncherFrame polls them */
 
 #endif
