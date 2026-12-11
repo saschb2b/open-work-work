@@ -119,6 +119,18 @@ Frame "FRAME" "OptionsMenu" {
             }
             Frame "BACKDROP" "ChatSupportBackdrop" {
                 SetPoint LEFT, "ChatSupportLabel", RIGHT, 0.01, 0.0,
+                Frame "POPUPMENU" "ChatSupportMenu" {
+                    PopupTitleFrame "ChatSupportPopupMenuTitle",
+                    PopupMenuFrame "ChatSupportPopupMenuMenu",
+
+                    Frame "TEXT" "ChatSupportPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "ChatSupportPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "ChatSupportInfoText" {
+                SetPoint TOPLEFT, "ChatSupportLabel", BOTTOMLEFT, 0.0, -0.02,
             }
         }
 
