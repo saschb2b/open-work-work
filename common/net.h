@@ -115,6 +115,8 @@ void NET_Shutdown(void);
 bool NET_StringToAdr(cstring_t s, unsigned short default_port, netadr_t *adr);
 cstring_t NET_AdrToString(netadr_t const *adr);
 bool NET_CompareAdr(netadr_t const *a, netadr_t const *b);
+/* Append one IPv4 broadcast address (network byte order) to a deduplicated list, skipping zero and loopback. */
+uint32_t NET_AddBroadcastAddr(uint32_t *out, uint32_t count, uint32_t max, uint32_t addr_be);
 
 // Send a packet.  Routes to the loopback buffer (NA_LOOPBACK) or the
 // UDP socket (NA_IP / NA_BROADCAST) or EOS P2P (NA_EOS), based on to.type.

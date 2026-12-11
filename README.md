@@ -1,8 +1,8 @@
 # Open Work Work
 
-Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows and the
-Steam Deck, plays the campaigns, skirmish, custom maps, LAN and internet games from your own copy of the game, and
-stays fast with thousands of units on screen.
+Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows, macOS
+(Apple Silicon) and the Steam Deck, plays the campaigns, skirmish, custom maps, LAN and internet games from your own
+copy of the game, and stays fast with thousands of units on screen.
 
 [![CI](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/saschb2b/open-work-work)](https://github.com/saschb2b/open-work-work/releases/latest)
@@ -33,6 +33,9 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
      menu and desktop shortcuts. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
    - **Linux and Steam Deck:** `Open-Work-Work-X.Y.Z-x86_64.AppImage`. Make it executable (Properties > Permissions, or
      `chmod +x`) and start it. On the Deck, add it to Steam as a non-Steam game to play in Game Mode.
+   - **macOS (Apple Silicon, macOS 13+):** `Open-Work-Work-X.Y.Z-macos-arm64.dmg`. Drag **Open Work Work.app** into
+     **Applications**. If macOS warns that the app is not notarized, allow it under **System Settings > Privacy &
+     Security > Open Anyway** (or install via [RecompLauncher](docs/recomplauncher.md), which uses the `.zip`).
 3. **Start it and press Play.** The launcher finds your Warcraft III folder by itself, also in Wine and Proton
    prefixes and on SD cards. If it does not, press **Change Folder** and pick it. Choose Reign of Chaos or The Frozen
    Throne, then **Play**.
@@ -42,17 +45,18 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
 </p>
 
 The launcher also offers each new release when it is out and checks the download against its SHA-256. Everyone in a
-LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or OpenGL ES 3.0 on Linux handhelds.
+LAN game needs the same network protocol. You need OpenGL 3.1 on Linux/Windows, OpenGL 3.2 on macOS, or OpenGL ES 3.0
+on Linux handhelds.
 
 ## Add custom maps
 
 - **Download them in the game.** Single Player > Custom Game (below Game Settings) and Local Area Network > Create
   Game (above the map list) have an **Online Maps** button. It searches [epicwar.com](https://www.epicwar.com/),
   downloads a map with one click and selects it for your game ([the map browser](docs/map-browser.md)).
-- **Copy the file yourself.** Put the `.w3x` or `.w3m` file into the `Maps` folder of your Open Work Work folder:
-  `~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on Windows. Create the
-  folder if it is not there; subfolders show as folders in the map list. Maps in your Warcraft III folder's `Maps`
-  are listed too.
+- **Copy or drag the file yourself.** Press **Maps Folder** in Custom Game or LAN Create Game to open your writable
+  `Maps` folder (`~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on
+  Windows), or drag `.w3x` / `.w3m` files directly onto the menu window to import and select them. Subfolders show as
+  folders in the map list, and maps in your Warcraft III folder's `Maps` are listed too.
 - **Join a game that uses it.** In LAN and internet games a map you do not have downloads from the host before the
   game starts.
 
@@ -91,8 +95,8 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/v0.4.0/pr-235-orc03-16x9-after.jpg" alt="A 16:9 screen with the 4:3 console in the middle and the map beside it" /><br>
-      <b>Wide screens.</b> On 16:9, 21:9 and 32:9 the map fills the screen beside the console, which is never
-      stretched.
+      <b>Wide screens.</b> On 16:9, 21:9 and 32:9 the map fills the screen beside the 4:3 console without stretching,
+      or switch to the optional Modern full-width HUD layout in Options → Gameplay.
     </td>
   </tr>
   <tr>

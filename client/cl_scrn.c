@@ -811,11 +811,16 @@ static entityState_t const *SCR_LayoutSelectedEntity(void) {
     if (layout_selected_cache.depth && layout_selected_cache.resolved)
         return layout_selected_cache.entity;
 
-    FOR_LOOP(i, cl.num_entities) {
-        entityState_t const *ent = &cl.ents[i].current;
-        if (ent->renderfx & RF_SELECTED) {
-            selected = ent;
-            break;
+    if (cl.snapshot_selection_valid && cl.num_entities == MAX_CLIENT_ENTITIES) {
+        if (cl.first_selected < cl.num_entities && (cl.ents[cl.first_selected].current.renderfx & RF_SELECTED))
+            selected = &cl.ents[cl.first_selected].current;
+    } else {
+        FOR_LOOP(i, cl.num_entities) {
+            entityState_t const *ent = &cl.ents[i].current;
+            if (ent->renderfx & RF_SELECTED) {
+                selected = ent;
+                break;
+            }
         }
     }
     if (layout_selected_cache.depth) {
@@ -2915,12 +2920,12 @@ TEST(client_layout, loading_rows_read_each_players_progress) {
     PATHSTR saved;
     float value = -1.0f;
     strlcpy(saved, cl.configstrings[CS_LOADING_PROGRESS], sizeof(saved));
-    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], "0:100 3:40 23:70", sizeof(saved));
+    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], "0:100 3:40 23:70", sizeof(cl.configstrings[CS_LOADING_PROGRESS]));
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 3, &value)); T_FEQ(value, 0.4f, 0.0001f);
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 23, &value)); T_FEQ(value, 0.7f, 0.0001f);
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 0, &value)); T_FEQ(value, 1.0f, 0.0001f);
     T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 7, &value)); T_FEQ(value, 0.0f, 0.0001f);
-    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], saved, sizeof(saved));
+    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], saved, sizeof(cl.configstrings[CS_LOADING_PROGRESS]));
 }
 
 TEST(client_layout, hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes) {

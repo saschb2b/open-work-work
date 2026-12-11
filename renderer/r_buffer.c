@@ -138,6 +138,26 @@ void R_DrawBufferRange(buffer_t const *buffer, drawRange_t const *draw) {
     R_Call(glDrawArrays, GL_TRIANGLES, draw->first, draw->count);
 }
 
+void R_DrawBufferRanges(buffer_t const *buffer, GLint const *firsts, GLsizei const *counts, GLsizei draw_count) {
+    if (!buffer || !firsts || !counts || draw_count <= 0) return;
+    if (draw_count == 1) {
+        R_DrawBufferRange(buffer, &(drawRange_t){ .first = (uint32_t)firsts[0], .count = (uint32_t)counts[0] });
+        return;
+    }
+    R_Call(glBindVertexArray, buffer->vao);
+#if !defined(BZ_GL_ES3) && !defined(__EMSCRIPTEN__)
+    uint32_t total = 0;
+    for (GLsizei i = 0; i < draw_count; i++) total += (uint32_t)counts[i];
+    R_StatsDraw(GL_TRIANGLES, total, 1);
+    R_Call(glMultiDrawArrays, GL_TRIANGLES, firsts, counts, draw_count);
+#else
+    for (GLsizei i = 0; i < draw_count; i++) {
+        R_StatsDraw(GL_TRIANGLES, (uint32_t)counts[i], 1);
+        R_Call(glDrawArrays, GL_TRIANGLES, firsts[i], counts[i]);
+    }
+#endif
+}
+
 void R_ReleaseVertexArrayObject(buffer_t *buffer) {
     if (!buffer) {
         return;

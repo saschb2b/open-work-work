@@ -43,6 +43,10 @@ typedef int net_socklen_t;
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#include <ifaddrs.h>
+#include <net/if.h>
+#endif
 typedef int net_socket_t;
 typedef socklen_t net_socklen_t;
 #define NET_INVALID_SOCKET (-1)
@@ -58,6 +62,7 @@ typedef socklen_t net_socklen_t;
 /* UDP send and receive buffers hold the fragments of a few largest packets, sent back to back, until the next read.
  * Windows defaults to 64 KiB, less than one full 90 KB snapshot; Linux clamps the request to net.core.[rw]mem_max. */
 #define BZ_UDP_SOCKET_BUFFER (4 * MAX_MSGLEN) // bytes; fragment bursts between reads (Windows' default is 64 KiB)
+#define NET_MAX_BROADCAST_TARGETS 16 // interfaces; caps per-subnet LAN discovery targets plus 255.255.255.255
 
 /* ---------------------------------------------------------------------------
  * Loopback ring buffers
@@ -271,14 +276,64 @@ static void NET_OpenIP(NETSOURCE netsrc) {
     }
 }
 
+uint32_t NET_AddBroadcastAddr(uint32_t *out, uint32_t count, uint32_t max, uint32_t addr_be) {
+    if (!out || count >= max || !addr_be) return count;
+    if ((ntohl(addr_be) >> 24) == 127u) return count;
+    FOR_LOOP(i, count)
+        if (out[i] == addr_be) return count;
+    out[count++] = addr_be;
+    return count;
+}
+
+/* Collect directed subnet broadcast addresses for active IPv4 interfaces plus 255.255.255.255 so LAN discovery
+ * reaches peers even on docked Steam Decks (Ethernet + Wi-Fi), VPNs, or multi-homed hosts. */
+static uint32_t NET_BroadcastTargets(net_socket_t sock, uint32_t *out, uint32_t max) {
+    uint32_t count = 0;
+#ifdef _WIN32
+    INTERFACE_INFO list[NET_MAX_BROADCAST_TARGETS];
+    DWORD bytes = 0;
+    if (WSAIoctl(sock, SIO_GET_INTERFACE_LIST, NULL, 0, list, sizeof(list), &bytes, NULL, NULL) == 0) {
+        uint32_t const n = (uint32_t)(bytes / sizeof(list[0]));
+        FOR_LOOP(i, n) {
+            u_long const flags = list[i].iiFlags;
+            if ((flags & (IFF_UP | IFF_BROADCAST)) != (IFF_UP | IFF_BROADCAST) || (flags & IFF_LOOPBACK)) continue;
+            if (list[i].iiAddress.Address.sa_family != AF_INET) continue;
+            uint32_t const ip = list[i].iiAddress.AddressIn.sin_addr.s_addr;
+            uint32_t const mask = list[i].iiNetmask.AddressIn.sin_addr.s_addr;
+            uint32_t const bcast = mask && mask != 0xFFFFFFFFu ? (ip & mask) | ~mask : list[i].iiBroadcastAddress.AddressIn.sin_addr.s_addr;
+            count = NET_AddBroadcastAddr(out, count, max, bcast);
+        }
+    }
+#elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+    (void)sock;
+    struct ifaddrs *ifas = NULL;
+    if (getifaddrs(&ifas) == 0) {
+        for (struct ifaddrs *ifa = ifas; ifa; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+            if ((ifa->ifa_flags & (IFF_UP | IFF_BROADCAST)) != (IFF_UP | IFF_BROADCAST) || (ifa->ifa_flags & IFF_LOOPBACK)) continue;
+            uint32_t bcast = 0;
+            if (ifa->ifa_broadaddr && ifa->ifa_broadaddr->sa_family == AF_INET)
+                bcast = ((struct sockaddr_in const *)ifa->ifa_broadaddr)->sin_addr.s_addr;
+            else if (ifa->ifa_netmask && ifa->ifa_netmask->sa_family == AF_INET) {
+                uint32_t const ip = ((struct sockaddr_in const *)ifa->ifa_addr)->sin_addr.s_addr;
+                uint32_t const mask = ((struct sockaddr_in const *)ifa->ifa_netmask)->sin_addr.s_addr;
+                if (mask && mask != 0xFFFFFFFFu) bcast = (ip & mask) | ~mask;
+            }
+            count = NET_AddBroadcastAddr(out, count, max, bcast);
+        }
+        freeifaddrs(ifas);
+    }
+#else
+    (void)sock;
+#endif
+    return NET_AddBroadcastAddr(out, count, max, htonl(INADDR_BROADCAST));
+}
+
 static bool NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
     net_socket_t sock = udp_sockets[netsrc];
 
     if (sock == NET_INVALID_SOCKET) {
-        fprintf(stderr,
-                "NET_SendUDPPacket: %s socket is closed, dropping packet to %s\n",
-                NET_SourceName(netsrc),
-                NET_AdrToString(&to));
+        fprintf(stderr, "NET_SendUDPPacket: %s socket is closed, dropping packet to %s\n", NET_SourceName(netsrc), NET_AdrToString(&to));
         return false;
     }
     if (length <= 0 || length > MAX_MSGLEN) {
@@ -286,22 +341,23 @@ static bool NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, ne
         return false;
     }
 
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = to.port };
     if (to.type == NA_BROADCAST) {
-        addr.sin_addr.s_addr = INADDR_BROADCAST;
-    } else {
-        memcpy(&addr.sin_addr, to.ip, 4);
+        uint32_t targets[NET_MAX_BROADCAST_TARGETS];
+        uint32_t const n = NET_BroadcastTargets(sock, targets, NET_MAX_BROADCAST_TARGETS);
+        bool sent = false;
+        int last_err = 0;
+        FOR_LOOP(i, n) {
+            addr.sin_addr.s_addr = targets[i];
+            if (sendto(sock, (char const *)data, length, 0, (struct sockaddr *)&addr, sizeof(addr)) != SOCKET_ERROR) sent = true;
+            else last_err = NET_SocketError();
+        }
+        if (!sent) fprintf(stderr, "NET_SendUDPPacket: broadcast sendto failed: %d\n", last_err);
+        return sent;
     }
-    addr.sin_port = to.port;    // already in network byte order
-
-    if (sendto(sock, (char const *)data, length, 0,
-               (struct sockaddr *)&addr, sizeof(addr)) == SOCKET_ERROR) {
-        fprintf(stderr,
-                "NET_SendUDPPacket: sendto %s failed: %d\n",
-                NET_AdrToString(&to),
-                NET_SocketError());
+    memcpy(&addr.sin_addr, to.ip, 4);
+    if (sendto(sock, (char const *)data, length, 0, (struct sockaddr *)&addr, sizeof(addr)) == SOCKET_ERROR) {
+        fprintf(stderr, "NET_SendUDPPacket: sendto %s failed: %d\n", NET_AdrToString(&to), NET_SocketError());
         return false;
     }
     return true;

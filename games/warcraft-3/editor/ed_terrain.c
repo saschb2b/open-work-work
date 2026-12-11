@@ -249,10 +249,13 @@ static uint32_t Ed_Target(edBrush_t tool) {
 static bool Ed_Level(edBrush_t tool, uint32_t x, uint32_t y) {
     uint8_t *cliff = Ed_Vert(Ed_Verts(), x, y) + ed_bits[Ed_IsV12()].cliff;
     uint8_t const was = *cliff;
-    bool changed = Ed_SetLayer(x, y, Ed_Target(tool)) | Ed_SetFlag(x, y, ed_bits[Ed_IsV12()].ramp, false);
+    bool changed = Ed_SetLayer(x, y, Ed_Target(tool));
+    if (Ed_SetFlag(x, y, ed_bits[Ed_IsV12()].ramp, false)) changed = true;
     if (ed.brush.cliff < ARRAY_COUNT(ed.doc.w3e->cliffs)) *cliff = (uint8_t)(ed.brush.cliff << 4 | (*cliff & ED_LAYER));
-    if (ed_cliff_tools[tool - BRUSH_DEC_TWO].water)
-        changed |= Ed_SetFlag(x, y, ed_bits[Ed_IsV12()].water, true) | Ed_SetWater(x, y, Ed_LayerWater(ed.brush.layer));
+    if (ed_cliff_tools[tool - BRUSH_DEC_TWO].water) {
+        if (Ed_SetFlag(x, y, ed_bits[Ed_IsV12()].water, true)) changed = true;
+        if (Ed_SetWater(x, y, Ed_LayerWater(ed.brush.layer))) changed = true;
+    }
     return changed || *cliff != was;
 }
 
@@ -273,8 +276,9 @@ static bool Ed_Ramp(uint32_t x, uint32_t y) {
         if (!Ed_OnMap(ux, uy) || !Ed_OnMap(dx, dy) || Ed_Vertex((uint32_t)ux, (uint32_t)uy).level != layer + 1 ||
             Ed_Vertex((uint32_t)dx, (uint32_t)dy).level != layer)
             continue;
-        changed |= Ed_SetFlag(x, y, ramp, true) | Ed_SetFlag((uint32_t)ux, (uint32_t)uy, ramp, true) |
-                   Ed_SetFlag((uint32_t)dx, (uint32_t)dy, ramp, true);
+        if (Ed_SetFlag(x, y, ramp, true)) changed = true;
+        if (Ed_SetFlag((uint32_t)ux, (uint32_t)uy, ramp, true)) changed = true;
+        if (Ed_SetFlag((uint32_t)dx, (uint32_t)dy, ramp, true)) changed = true;
     }
     return changed;
 }

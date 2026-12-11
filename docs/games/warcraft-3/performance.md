@@ -20,6 +20,49 @@ loosening their tolerance hides this difference. Reproduce without a renderer
 window using `build/bin/openwarcraft3-tests -data build/tests +dedicated 1
 +test wc3_coordinates.yaw_only_entity_matrix_matches_quaternion_reference`.
 
+## Default-settings FPS optimization pass (December 2026)
+
+Measured uncapped (`+set com_maxfps 0 +set r_vsync 0`) at default graphics settings (`r_unit_shadows 1`,
+`r_lighting 0`, `r_water 0`, `r_render_scale 100`, `r_particles 2`, `r_fxaa 0`, `r_anisotropy 1`, `r_sharpen 0`,
+1280×720) in `BUILD=release` on AMD Ryzen 9 7940HS / Radeon 780M (Mesa 26.0.8 OpenGL 4.6):
+
+| Scene | Median FPS (Before) | Median FPS (After) | Median Delta | Mean FPS (Before → After) | `R_CPU` (Before → After) | Draws (Before → After) |
+|---|---:|---:|---:|---:|---:|---:|
+| LostTemple (RoC melee) | 833.4 | **1378.0** | **+65.3%** | 828.9 → **1393.4** (+68.1%) | 1.163 → **0.664 ms** (-42.9%) | 141.3 → 117.3 |
+| TerenasStand (TFT melee) | 746.1 | **1137.9** | **+52.5%** | 746.1 → **1165.3** (+56.2%) | 1.274 → **0.829 ms** (-34.9%) | 158.2 → 142.1 |
+| NightElf07 (heavy campaign) | 299.4 | **540.6** | **+80.6%** | 299.4 → **545.0** (+82.0%) | 2.776 → **1.586 ms** (-42.9%) | 347.2 → 311.8 |
+| Bench2000 (2,000 idle units) | 98.3 | **215.9** | **+119.6%** | 142.1 → **213.3** (+50.1%) | 5.702 → **1.995 ms** (-65.0%) | 186.3 → 157.4 |
+| Bench2000Walk (2,000 walking units) | 207.7 | **434.7** | **+109.3%** | 205.4 → **401.7** (+95.6%) | 4.147 → **1.798 ms** (-56.6%) | 180.1 → 156.5 |
+
+Key changes across the client, engine renderer, shared math, and Warcraft III renderer:
+
+- **Classic-only shader specialization (`BZ_CLASSIC_ONLY`):** Lazily compiled Classic variants of `sd_default`,
+  `sd_model` (instanced and non-instanced), `sd_shadow_splat`, and `wc3_shadow_splat` strip Enhanced PBR, relief
+  derivatives, Enhanced water, 9-tap PCF shadows, Enhanced fog, and unused varyings while keeping seamless fallback to
+  the full shaders whenever Enhanced lighting/water or real-time shadows are active. `sd_model` also fast-paths
+  single-bone skinning (`a_boneWeight1.x >= 0.999`) and skips zero-weight bone slots.
+- **Stationary splat cache hashing and replay:** Added a Murmur3 `fmix32` avalanche finalizer to `R_SplatCacheHash`
+  (previously, grid-aligned IEEE-754 floats with trailing zero bits collapsed into 1 of 1,024 sets and thrashed the
+  cache every frame), shrank cached vertices from 44-byte `vertex_t` to 20-byte position+UV records, raised persistent
+  bake capacity to 144 tiles / 1,024 vertices, and wrote splat/particle vertices directly per field to eliminate x86
+  store-to-load forwarding stalls.
+- **MDX animation and instancing:** Precomputed model flags, render-attachment/global-event presence, and texture
+  pointers at load time; added a cross-frame `(model, frame)` node TRS cache invalidated via `MDLX_ForgetTrsModel`;
+  deferred shared pose restores; skipped dead local pose-cache writes during shared sample binding; inlined common
+  constant/linear keyframe interpolation; and replaced `qsort` in `MDLX_InstanceFlush` and `R_DrawEntityShadows` with
+  O(N) hash/bucket grouping.
+- **Client scene and HUD overhead:** Stopped invoking `CL_PrepRefresh()` every active frame and avoided re-registering
+  `CS_ORDER_MARKER` once loaded; cached static snapshot `renderEntity_t` entries per `entities_generation` between
+  10 Hz server ticks so only moving entities, indicators, and transient effects rebuild per frame; and cached
+  `cl.first_selected` per snapshot so `SCR_LayoutSelectedEntity` is O(1).
+- **Terrain, FOW, font, and GL batching:** Added a desktop streaming ring VBO (`GL_MAP_UNSYNCHRONIZED_BIT`) for UI
+  draws, a texture wrap/filter state cache, `R_DrawBufferRanges` (`glMultiDrawArrays`) for multi-run ground layers,
+  a per-cell `g_tile_ground` cache, empty blight generation caching in `R_UpdateBlightLayer`, single-pass water segment
+  culling, 60 Hz throttling of incremental FOW CPU fade/blur updates, and static font-batch scratch storage.
+
+Regression coverage lives in `tests/test_renderer_fps_opts.inc`, `tests/test_renderer_fow.c`, and
+`games/warcraft-3/tests/test_control_groups.c`.
+
 ## NightElf07 profiling comparison summary (October 25, 2026)
 
 The comparisons below rank the measured **reduction in sampled CPU-cycle

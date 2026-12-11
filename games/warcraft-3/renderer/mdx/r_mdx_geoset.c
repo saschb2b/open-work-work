@@ -23,7 +23,7 @@ texture_t const *MDLX_GetTexture(mdxModel_t const *model,
                 (!overrideSlot || replaceableID == overrideSlot)) {
                 return overrideTexture;
             }
-            return R_FindTextureByID(modeltex->texid);
+            return modeltex->resolved ? modeltex->resolved : R_FindTextureByID(modeltex->texid);
     }
 }
 
@@ -272,7 +272,7 @@ vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geos
         color.w = 1.0f;
     }
     if (geoset->geosetAnim->alphas) {
-        MDLX_GetModelKeytrackValue(model, geoset->geosetAnim->alphas, frame, &color.w);
+        MDLX_GetViewKeytrackValue(model, geoset->geosetAnim->alphas, frame, &color.w);
     }
     if (geoset->geosetAnim->flags & 0x2) {
         vec3_t geosetColor = { 1.0f, 1.0f, 1.0f };
@@ -300,11 +300,11 @@ float MDLX_EvaluateLayerAlpha(mdxModel_t const *model, mdxMaterial_t const *mate
         alpha = 1.0f;
     }
     if (layer->alpha) {
-        MDLX_GetModelKeytrackValue(model, layer->alpha, frame, &alpha);
+        MDLX_GetViewKeytrackValue(model, layer->alpha, frame, &alpha);
     }
     if (material->alpha) {
         float materialAlpha = 1.0f;
-        MDLX_GetModelKeytrackValue(model, material->alpha, frame, &materialAlpha);
+        MDLX_GetViewKeytrackValue(model, material->alpha, frame, &materialAlpha);
         alpha *= materialAlpha;
     }
     if (!isfinite(alpha)) {
@@ -810,6 +810,7 @@ bool MDLX_ModelHasAlphaWork(renderEntity_t const *entity, mdxModel_t const *mode
          * No geosets means that the fast path remains safe either way. */
         return model->geosets != NULL;
     }
+    if (model->flags_baked) return model->has_alpha_material;
     FOR_EACH_LIST(mdxMaterial_t, material, model->materials) {
         if (MDLX_MaterialHasPass(material, true)) return true;
     }

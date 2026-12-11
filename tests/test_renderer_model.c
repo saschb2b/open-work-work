@@ -4106,6 +4106,11 @@ static void test_ground_draw_range(buffer_t const *buffer, drawRange_t const *dr
     ground_draw_test.range_vertices[ground_draw_test.range_count] = draw->count;
     ground_draw_test.range_count++;
 }
+static void test_ground_draw_ranges(buffer_t const *buffer, GLint const *firsts, GLsizei const *counts, GLsizei n) {
+    for (GLsizei i = 0; i < n; i++) {
+        test_ground_draw_range(buffer, &(drawRange_t){ .first = (uint32_t)firsts[i], .count = (uint32_t)counts[i] });
+    }
+}
 line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) { return (line3_t){0}; }
 texture_t const *R_BlightTexture(void) { return texture_load_result; }
 w3TerrainArt_t const *R_TerrainArt(uint32_t id) { (void)id; return NULL; }
@@ -4229,6 +4234,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #define WC3_TERRAIN_NORMAL_TESTS
 #define WC3_SPLAT_GEOMETRY_CACHE_TESTS
 #define R_DrawBufferRange test_ground_draw_range
+#define R_DrawBufferRanges test_ground_draw_ranges
 #include "games/warcraft-3/renderer/w3m/r_war3map_ground.c"
 #undef WC3_SPLAT_GEOMETRY_CACHE_TESTS
 #undef WC3_TERRAIN_NORMAL_TESTS
@@ -4236,6 +4242,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #undef R_MakeVertexArrayObject
 #undef R_SpliceVertexArrayObject
 #undef R_DrawBufferRange
+#undef R_DrawBufferRanges
 #undef glEnable
 #undef glDisable
 #undef glPolygonOffset
@@ -7500,3 +7507,5 @@ TEST(renderer_model, mdlx_release_ignores_null_model) {
     T_NULL(mdx);
     MDLX_Release(mdx);
 }
+
+#include "tests/test_renderer_fps_opts.inc"

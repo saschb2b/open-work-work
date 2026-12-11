@@ -65,19 +65,17 @@ static bool WC3Data_HasEntry(cstring_t dir, cstring_t name, bool want_dir) {
     return WC3Data_FindEntry(dir, name, want_dir, NULL, 0);
 }
 
-typedef enum { MPQ_OK, MPQ_MISSING, MPQ_NOT_MPQ, MPQ_TRUNCATED } wc3MpqState_t;
-
 /* An MPQ header ("MPQ\x1A") at offset 0 or a 512-byte boundary, and a file at least as long as the archive the
  * header describes: a copy that stopped early is caught here, before the game fails halfway through loading. */
-static wc3MpqState_t WC3Data_CheckMpq(cstring_t dir, cstring_t name, uint32_t *have_mb, uint32_t *want_mb) {
+wc3MpqState_t WC3Data_CheckMpq(cstring_t dir, cstring_t name, uint32_t *have_mb, uint32_t *want_mb) {
     char path[MAX_PATHLEN + 260];
     uint8_t header[16];
     FILE *file;
     long size;
-    wc3MpqState_t state = MPQ_NOT_MPQ;
+    wc3MpqState_t state = WC3_MPQ_NOT_MPQ;
 
-    if (!WC3Data_FindEntry(dir, name, false, path, sizeof(path))) return MPQ_MISSING;
-    if (!(file = fopen(path, "rb"))) return MPQ_NOT_MPQ;
+    if (!WC3Data_FindEntry(dir, name, false, path, sizeof(path))) return WC3_MPQ_MISSING;
+    if (!(file = fopen(path, "rb"))) return WC3_MPQ_NOT_MPQ;
     fseek(file, 0, SEEK_END);
     size = ftell(file);
     for (long offset = 0; offset <= 8192 && offset + 16 <= size; offset += 512) {
@@ -85,7 +83,7 @@ static wc3MpqState_t WC3Data_CheckMpq(cstring_t dir, cstring_t name, uint32_t *h
         if (fread(header, 1, sizeof(header), file) != sizeof(header) || memcmp(header, "MPQ\x1a", 4)) continue;
         uint32_t archive = (uint32_t)header[8] | ((uint32_t)header[9] << 8) | ((uint32_t)header[10] << 16) |
                            ((uint32_t)header[11] << 24);
-        state = archive && (uint64_t)offset + archive > (uint64_t)size ? MPQ_TRUNCATED : MPQ_OK;
+        state = archive && (uint64_t)offset + archive > (uint64_t)size ? WC3_MPQ_TRUNCATED : WC3_MPQ_OK;
         if (have_mb) *have_mb = (uint32_t)(size >> 20);
         if (want_mb) *want_mb = (uint32_t)(((uint64_t)offset + archive) >> 20);
         break;
@@ -130,19 +128,19 @@ bool WC3Data_Probe(cstring_t dir, wc3Data_t *out) {
     if (!dir || !*dir) return false;
     snprintf(out->path, sizeof(out->path), "%s", dir);
     main_state = WC3Data_CheckMpq(dir, "War3.mpq", &have, &want);
-    out->roc = main_state == MPQ_OK;
-    if (main_state == MPQ_TRUNCATED)
+    out->roc = main_state == WC3_MPQ_OK;
+    if (main_state == WC3_MPQ_TRUNCATED)
         snprintf(out->problem, sizeof(out->problem), "War3.mpq is incomplete (%u of %u MB): copy the folder again.",
                  (unsigned)have, (unsigned)want);
-    else if (main_state == MPQ_NOT_MPQ)
+    else if (main_state == WC3_MPQ_NOT_MPQ)
         snprintf(out->problem, sizeof(out->problem), "War3.mpq is damaged (no MPQ header): copy the folder again.");
     if (out->roc) {
         tft_state = WC3Data_CheckMpq(dir, "War3x.mpq", &have, &want);
-        out->tft = tft_state == MPQ_OK && WC3Data_HasEntry(dir, "War3xLocal.mpq", false);
-        if (tft_state == MPQ_TRUNCATED)
+        out->tft = tft_state == WC3_MPQ_OK && WC3Data_HasEntry(dir, "War3xLocal.mpq", false);
+        if (tft_state == WC3_MPQ_TRUNCATED)
             snprintf(out->problem, sizeof(out->problem), "War3x.mpq is incomplete (%u of %u MB), so The Frozen "
                      "Throne is off.", (unsigned)have, (unsigned)want);
-        else if (tft_state == MPQ_OK && !out->tft)
+        else if (tft_state == WC3_MPQ_OK && !out->tft)
             snprintf(out->problem, sizeof(out->problem), "War3xLocal.mpq is missing, so The Frozen Throne is off.");
         out->localized = WC3Data_HasEntry(dir, "War3Local.mpq", false);
         if (!out->localized && !out->problem[0])
@@ -150,7 +148,7 @@ bool WC3Data_Probe(cstring_t dir, wc3Data_t *out) {
     }
     out->old_patch = WC3Data_HasEntry(dir, "War3Patch.mpq", false);
     /* Reforged keeps CASC storage in Data/ (and _retail_/) instead of the classic MPQs this engine reads. */
-    out->reforged = !out->roc && main_state == MPQ_MISSING &&
+    out->reforged = !out->roc && main_state == WC3_MPQ_MISSING &&
                     (WC3Data_HasEntry(dir, "_retail_", true) ||
                      (WC3Data_HasEntry(dir, ".build.info", false) && WC3Data_HasEntry(dir, "Data", true)));
     WC3Data_ReadVersion(dir, out->version, sizeof(out->version));

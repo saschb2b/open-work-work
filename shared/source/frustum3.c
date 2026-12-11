@@ -46,8 +46,11 @@ void Frustum_Calculate(mat4_t const *matrix, frustum3_t *output) {
 }
 
 int Frustum_ContainsSphere(frustum3_t const *frustum, sphere3_t const *sphere) {
+    float const cx = sphere->center.x, cy = sphere->center.y, cz = sphere->center.z;
+    float const neg_r = -sphere->radius;
     for (unsigned i = 0; i < FRUSTUM_NUM_PLANES; i++) {
-        if (Plane3_MultiplyVector3(frustum->planes+i, &sphere->center) <= -sphere->radius) {
+        plane3_t const *plane = frustum->planes + i;
+        if (plane->a * cx + plane->b * cy + plane->c * cz + plane->d <= neg_r) {
             return 0;
         }
     }
@@ -116,7 +119,7 @@ int Frustum_ContainsBox(frustum3_t const *frustum, box3_t const *box, mat4_t con
             matrix->v[1] * corner.x + matrix->v[5] * corner.y + matrix->v[9] * corner.z + matrix->v[13],
             matrix->v[2] * corner.x + matrix->v[6] * corner.y + matrix->v[10] * corner.z + matrix->v[14],
         };
-        float const distance = Plane3_MultiplyVector3(plane, &world);
+        float const distance = plane->a * world.x + plane->b * world.y + plane->c * world.z + plane->d;
         /* Comparing exactly at a plane can change the strict > 0
          * decision through rounding or support-axis cancellation.
          * Let the original algorithm adjudicate only that narrow band. */
@@ -171,18 +174,19 @@ int Frustum_ContainsAABox(frustum3_t const *frustum, box3_t const *box) {
 
     /* The maximum absolute coordinate bounds the roundoff for *all* eight
      * corners, not just the selected support corner. Compute it only once. */
-    float const bound_x = fmaxf(fabsf(box->min.x), fabsf(box->max.x));
-    float const bound_y = fmaxf(fabsf(box->min.y), fabsf(box->max.y));
-    float const bound_z = fmaxf(fabsf(box->min.z), fabsf(box->max.z));
+    float const ax = fabsf(box->min.x), bx = fabsf(box->max.x);
+    float const ay = fabsf(box->min.y), by = fabsf(box->max.y);
+    float const az = fabsf(box->min.z), bz = fabsf(box->max.z);
+    float const bound_x = ax > bx ? ax : bx;
+    float const bound_y = ay > by ? ay : by;
+    float const bound_z = az > bz ? az : bz;
 
     for (unsigned i = 0; i < FRUSTUM_NUM_PLANES; i++) {
         plane3_t const *plane = &frustum->planes[i];
-        vec3_t const corner = {
-            plane->a > 0.0f ? box->max.x : box->min.x,
-            plane->b > 0.0f ? box->max.y : box->min.y,
-            plane->c > 0.0f ? box->max.z : box->min.z,
-        };
-        float const distance = Plane3_MultiplyVector3(plane, &corner);
+        float const cx = plane->a > 0.0f ? box->max.x : box->min.x;
+        float const cy = plane->b > 0.0f ? box->max.y : box->min.y;
+        float const cz = plane->c > 0.0f ? box->max.z : box->min.z;
+        float const distance = plane->a * cx + plane->b * cy + plane->c * cz + plane->d;
         float const error = 16.0f * FLT_EPSILON *
             (fabsf(plane->a) * bound_x + fabsf(plane->b) * bound_y +
              fabsf(plane->c) * bound_z + fabsf(plane->d) + 1.0f);

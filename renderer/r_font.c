@@ -338,13 +338,48 @@ static void add_text_glyph(textBatch_t *batch,
     batch->count += 6;
 }
 
+/* Static scratch batch: avoids a ~40 KB malloc/memset/free per text draw while keeping measurement
+ * re-entrancy safe (get_position -> R_GetTextSize passes draw=false and never touches this buffer). */
+static textBatch_t text_batch;
+
+static cstring_t process_text_tag(cstring_t p,
+                                  drawText_t const *arg,
+                                  textBatch_t *batch,
+                                  vec2_t *cursor,
+                                  vec2_t linesize,
+                                  bool draw,
+                                  bool shadow)
+{
+    cstring_t end = strchr(p + 1, '>');
+    uint32_t icon = 0;
+    if (!end) return NULL;
+    if (end > p + 6) icon = (uint32_t)atoi(p + 6);
+    if (*(uint32_t const *)(p + 1) == MAKEFOURCC('I', 'c', 'o', 'n')) {
+        if (draw && !shadow && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
+            flush_text_batch(batch, arg);
+            R_DrawImageEx(&MAKE(drawImage_t,
+                                .texture = arg->icons[icon],
+                                .shader = SHADER_UI,
+                                .alphamode = BLEND_MODE_BLEND,
+                                .screen = MAKE(rect_t, cursor->x, cursor->y + linesize.y * 0.1f,
+                                               linesize.x, linesize.y),
+                                .uv = MAKE(rect_t, 0, 0, 1, 1),
+                                .color = COLOR32_WHITE,
+                                .flags = (arg->flags & DRAW_CLIP),
+                                .clip = arg->clip));
+        }
+        cursor->x += linesize.x;
+    }
+    return end + 1;
+}
+
 /* Lay out (and with draw, paint) arg's text; shadow paints its shadow copy instead, as a pass under the text. */
-static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
+static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t const *fixed_pos) {
     if (!arg->font) {
         return MAKE(vec2_t, 0, 0);
     }
-    vec2_t pos = draw ? get_position(arg) : MAKE(vec2_t, 0, 0);
-    if (draw && R_LowResSharpFonts()) {
+    vec2_t pos = draw ? (fixed_pos ? *fixed_pos : get_position(arg)) : MAKE(vec2_t, 0, 0);
+    if (draw && !fixed_pos && R_LowResSharpFonts()) {
         pos = R_SnapTextAnchor(pos);
     }
     color32_t color = arg->color;
@@ -357,19 +392,22 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
     float max_cursor_x = pos.x;
     float min_cursor_y = pos.y;
     float max_cursor_y = pos.y;
-    /* Only drawing needs a glyph batch. Avoid reserving the large vertex
-     * array on the small Emscripten engine-thread stack, including during
-     * nested text measurements for alignment. */
     textBatch_t *batch = NULL;
     if (draw) {
-        batch = ri.MemAlloc(sizeof(*batch));
-        memset(batch, 0, sizeof(*batch));
+        batch = &text_batch;
+        batch->count = 0;
+        batch->texture = NULL;
     }
+    bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
+    /* Once a word fits at its first character, every remaining character of that word fits too;
+     * avoids O(word_length^2) re-scanning inside will_word_fit. */
+    bool word_fits = false;
     for (cstring_t p = arg->text; *p;) {
         if (*p == '\n') {
             cursor.x = pos.x;
             cursor.y += line_advance;
             max_cursor_y = MAX(max_cursor_y, cursor.y);
+            word_fits = false;
             p++;
             continue;
         }
@@ -378,40 +416,20 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
             cursor.x = pos.x;
             cursor.y += line_advance;
             max_cursor_y = MAX(max_cursor_y, cursor.y);
+            word_fits = false;
             p += 2;
             continue;
         }
         if (*p == '<') {
-            cstring_t end = strchr(p + 1, '>');
-            uint32_t icon = 0;
-            if (!end) {
-                break;
-            }
-            if (end > p + 6) {
-                icon = (uint32_t)atoi(p + 6);
-            }
-            switch (*(uint32_t*)(p+1)) {
-                case MAKEFOURCC('I', 'c', 'o', 'n'):
-                    if (draw && !shadow && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
-                        flush_text_batch(batch, arg);
-                        R_DrawImageEx(&MAKE(drawImage_t,
-                                            .texture = arg->icons[icon],
-                                            .shader = SHADER_UI,
-                                            .alphamode = BLEND_MODE_BLEND,
-                                            .screen = MAKE(rect_t, cursor.x, cursor.y + linesize.y * 0.1f, linesize.x, linesize.y),
-                                            .uv = MAKE(rect_t, 0, 0, 1, 1),
-                                            .color = COLOR32_WHITE,
-                                            .flags = (arg->flags & DRAW_CLIP),
-                                            .clip = arg->clip));
-                    }
-                    cursor.x += linesize.x;
-                    break;
-            }
-            p = end + 1;
-            continue;;
+            cstring_t next = process_text_tag(p, arg, batch, &cursor, linesize, draw, shadow);
+            if (!next) break;
+            word_fits = false;
+            p = next;
+            continue;
         }
         if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) {
             color = arg->color;
+            word_fits = false;
             p += 2;
             continue;
         }
@@ -425,13 +443,22 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
             color.b = c.r;
             color.g = c.g;
             color.r = c.b;
+            word_fits = false;
             p += 10;
             continue;
         }
-        if ((arg->flags & DRAW_WORD_WRAP) && cursor.x > pos.x && !will_word_fit(p, arg->textWidth - (cursor.x - pos.x), arg->font)) {
-            cursor.x = pos.x;
-            cursor.y += line_advance;
-            max_cursor_y = MAX(max_cursor_y, cursor.y);
+        if (word_wrap) {
+            bool const sep = isspace((unsigned char)*p) || *p == '|';
+            if (sep) word_fits = false;
+            if (!word_fits && cursor.x > pos.x) {
+                if (will_word_fit(p, arg->textWidth - (cursor.x - pos.x), arg->font)) {
+                    if (!sep) word_fits = true;
+                } else {
+                    cursor.x = pos.x;
+                    cursor.y += line_advance;
+                    max_cursor_y = MAX(max_cursor_y, cursor.y);
+                }
+            }
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
@@ -452,7 +479,6 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
     }
     if (batch) {
         flush_text_batch(batch, arg);
-        ri.MemFree(batch);
     }
     /* With an authored advance every line, the last one too, is one advance high: n lines measure n advances. */
     return MAKE(vec2_t,
@@ -462,12 +488,18 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
 
 
 void R_DrawText(drawText_t const *arg) {
-    if (arg->shadowColor.a) process_text(arg, true, true);
-    process_text(arg, true, false);
-    
-//    R_DrawWireRect(&arg->rect, MAKE(COLOR32, 255, 0, 255, 255));
+    if (!arg || !arg->font) return;
+    if (arg->shadowColor.a) {
+        /* Measure alignment anchor once for both shadow and foreground passes. */
+        vec2_t pos = get_position(arg);
+        if (R_LowResSharpFonts()) pos = R_SnapTextAnchor(pos);
+        process_text(arg, true, true, &pos);
+        process_text(arg, true, false, &pos);
+        return;
+    }
+    process_text(arg, true, false, NULL);
 }
 
 vec2_t R_GetTextSize(drawText_t const *arg) {
-    return process_text(arg, false, false);
+    return process_text(arg, false, false, NULL);
 }

@@ -37,16 +37,18 @@ ls "$tree"/avcodec-*.dll "$tree"/avformat-*.dll >/dev/null # a release plays mov
 mkdir -p "$tree/licenses"
 cp -r build/ffmpeg/licenses/. "$tree/licenses/"
 python3 "$here/../ffmpeg/check_license.py" "$tree"
+# RecompLauncher reads recomplauncher.json at the top of the Windows zip (docs/recomplauncher.md).
+cp recomplauncher.json "$tree/"
 
 zip="$(cd "$out" && pwd)/open-work-work-$version-windows-x64.zip"
 setup="$out/Open-Work-Work-$version-Setup.exe"
 rm -f "$zip"
 (cd "$tree" && zip -qr "$zip" .)
-# The updater's rule for entries (UPD_SafeEntry, common/update_apply.c): under bin/ lib/ share/ licenses/, or a
-# top-level .exe or .dll. One entry outside it and every copy refuses the update. Listed first, so an unzip
-# failure stops the script instead of reading as "nothing outside".
+# The updater's rule for entries (UPD_SafeEntry, common/update_apply.c): under bin/ lib/ share/ licenses/, a top-level
+# .exe or .dll, or the top-level recomplauncher.json. One entry outside it and every copy refuses the update. Listed
+# first, so an unzip failure stops the script instead of reading as "nothing outside".
 entries=$(unzip -Z1 "$zip")
-if bad=$(grep -vE '^(bin|lib|share|licenses)/' <<<"$entries" | grep -viE '^[^/]+\.(exe|dll)$'); then
+if bad=$(grep -vE '^(bin|lib|share|licenses)/' <<<"$entries" | grep -viE '^[^/]+\.(exe|dll)$' | grep -vE '^recomplauncher\.json$'); then
     echo "package.sh: the game's updater would refuse $zip for: $bad" >&2
     exit 1
 fi
