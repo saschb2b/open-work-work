@@ -278,8 +278,9 @@ void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float ho
     bool const jl = (state & SB_JOIN_L) != 0, jr = (state & SB_JOIN_R) != 0;
     bool const ghost = (state & SB_GHOST) != 0;
     float const h = on ? MAX(0.0f, MIN(1.0f, hover)) : 0.0f, p = on ? MAX(0.0f, MIN(1.0f, press)) : 0.0f;
-    float const fh = big ? SETUP_PX(20) : ghost ? SETUP_PX(13) : SETUP_PX(14), inset = row ? SETUP_PX(16) : 0;
-    float const ty = r->y + (r->h - fh) * 0.5f - (big ? SETUP_PX(3) : SETUP_PX(1)) + p * SETUP_PX(1);
+    font_t const *font = big ? look.title : ghost ? look.small : row ? look.body : look.heading;
+    float const inset = row ? SETUP_PX(16) : 0;
+    float const ty = r->y + r->h * 0.5f - CL_SetupLineMid(font) + p * SETUP_PX(1);
     color32_t const accent = CL_SkinLiveAccent();
     color32_t text = on ? SETUP_WHITE : SETUP_OFF;
 
@@ -345,8 +346,7 @@ void CL_SetupButtonEx(rect_t const *r, cstring_t label, uint32_t state, float ho
     }
     if (state & SB_FOCUS) LD_FocusRing(r);
     if (label && *label)
-        CL_SetupText(&(setupText_t){ big ? look.title : ghost ? look.small : row ? look.body : look.heading, label,
-                                     r->x + inset, ty, r->w - inset, text,
+        CL_SetupText(&(setupText_t){ font, label, r->x + inset, ty, r->w - inset, text,
                                      row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER, false, big || acc });
 }
 
@@ -363,7 +363,8 @@ void CL_SetupTip(rect_t const *r, cstring_t text, bool above) {
     CL_SetupShadow(&box, SETUP_PX(4), SETUP_PX(8), 115);
     CL_SetupRoundFill(&box, SETUP_PX(4), (color32_t){ 17, 20, 28, 248 });
     CL_SetupRoundFrame(&box, SETUP_PX(4), look.px, (color32_t){ 74, 82, 98, 220 });
-    CL_SetupText(&(setupText_t){ look.small, text, x, y + SETUP_PX(5), w, SETUP_WHITE, FONT_JUSTIFYCENTER });
+    CL_SetupText(&(setupText_t){ look.small, text, x, y + h * 0.5f - CL_SetupLineMid(look.small), w, SETUP_WHITE,
+                                 FONT_JUSTIFYCENTER });
 }
 
 /* An accent-tinted capsule eyebrow tag ("OPEN WORK WORK 0.4.1" or "WHAT'S NEW"); returns the y under it. */
@@ -374,8 +375,8 @@ float CL_SetupBadge(cstring_t text, float x, float y, bool draw) {
         rect_t const r = { x, y, w, h };
         CL_SetupRoundFill(&r, SETUP_PX(4), (color32_t){ acc.r, acc.g, acc.b, 46 });
         CL_SetupRoundFrame(&r, SETUP_PX(4), look.px, CL_SetupScale(acc, 1.35f, 165));
-        CL_SetupText(&(setupText_t){ look.label, text, x, y + SETUP_PX(4), w, CL_SetupMix(acc, SETUP_WHITE, 0.65f),
-                                     FONT_JUSTIFYCENTER });
+        CL_SetupText(&(setupText_t){ look.label, text, x, y + h * 0.5f - CL_SetupLineMid(look.label), w,
+                                     CL_SetupMix(acc, SETUP_WHITE, 0.65f), FONT_JUSTIFYCENTER });
     }
     return y + h + SETUP_PX(12);
 }
@@ -416,8 +417,8 @@ void CL_SetupTitleBar(launcherTitleBar_t const *tb) {
         CL_SetupIcon(LUI_ICON_PIP, tx + SETUP_PX(5), bar_h * 0.5f, SETUP_PX(6), accent);
         tx += SETUP_PX(18);
     }
-    CL_SetupText(&(setupText_t){ look.heading, "Open Work Work", tx, SETUP_PX(10), SETUP_PX(220),
-                                 (color32_t){ 214, 220, 232, 255 }, FONT_JUSTIFYLEFT, false, true });
+    CL_SetupText(&(setupText_t){ look.heading, "Open Work Work", tx, bar_h * 0.5f - CL_SetupLineMid(look.heading),
+                                 SETUP_PX(220), (color32_t){ 214, 220, 232, 255 }, FONT_JUSTIFYLEFT, false, true });
 
     for (int wc = 0; wc < 3; wc++) {
         rect_t const r = tb->wrects[wc] = (rect_t){ W - (wc + 1) * wc_w, 0, wc_w, bar_h };
@@ -450,7 +451,7 @@ void CL_SetupEditionTile(launcherEditionTile_t const *tile) {
     }
     color32_t const tcol = !enabled ? SETUP_OFF : chosen ? SETUP_WHITE
                          : CL_SetupMix(SETUP_GREY, SETUP_WHITE, tile->hover);
-    float const ty = r->y + (r->h - SETUP_PX(14)) * 0.5f - SETUP_PX(2) + tile->press * SETUP_PX(1);
+    float const ty = r->y + r->h * 0.5f - CL_SetupLineMid(look.body) + tile->press * SETUP_PX(1);
     CL_SetupText(&(setupText_t){ look.body, tile->label, tx, ty, r->x + r->w - tx - SETUP_PX(22), tcol,
                                  FONT_JUSTIFYLEFT, false, chosen });
     if (chosen && enabled)
@@ -465,7 +466,7 @@ float CL_SetupPillIcon(launcherPill_t const *pill) {
     CL_SetupButtonEx(&r, "", pill->state, pill->hover, pill->press);
     bool const on = (pill->state & SB_ON) != 0;
     color32_t const tc = !on ? SETUP_OFF : CL_SetupMix((color32_t){ 220, 225, 234, 255 }, SETUP_WHITE, pill->hover);
-    float const ty = pill->y + (h - SETUP_PX(14)) * 0.5f - SETUP_PX(1) + pill->press * SETUP_PX(1);
+    float const ty = pill->y + h * 0.5f - CL_SetupLineMid(look.heading) + pill->press * SETUP_PX(1);
     float const tx = pill->has_icon && !pill->icon_right ? pill->x + pad + iw : pill->x + pad;
     CL_SetupText(&(setupText_t){ look.heading, pill->label, tx, ty, lw + SETUP_PX(4), tc, FONT_JUSTIFYLEFT });
     if (pill->has_icon) {
@@ -493,13 +494,14 @@ void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd) {
                           CL_SetupMix((color32_t){ 22, 25, 33, 185 }, (color32_t){ 34, 39, 51, 225 }, sd->anim[r]));
         if (sd->focus == r) CL_SetupHighlight(&rect, true);
         else CL_SetupRoundFrame(&rect, SETUP_PX(5), look.px, (color32_t){ 255, 255, 255, (uint8_t)(16 + 24 * sd->anim[r]) });
+        float const cy = rect.y + rect.h * 0.5f;
         CL_SetupText(&(setupText_t){ look.body, sd->names[r], rect.x + SETUP_PX(14),
-                                     rect.y + (rect.h - SETUP_PX(14)) * 0.5f, rect.w * 0.58f,
+                                     cy - CL_SetupLineMid(look.body), rect.w * 0.58f,
                                      sd->focus == r || sd->hover == r ? SETUP_WHITE : (color32_t){ 214, 220, 232, 255 },
                                      FONT_JUSTIFYLEFT });
-        CL_SetupText(&(setupText_t){ look.small, sd->values[r], rect.x, rect.y + (rect.h - SETUP_PX(13)) * 0.5f,
+        CL_SetupText(&(setupText_t){ look.small, sd->values[r], rect.x, cy - CL_SetupLineMid(look.small),
                                      rect.w - SETUP_PX(58), sd->on[r] ? SETUP_WHITE : SETUP_GREY, FONT_JUSTIFYRIGHT });
-        CL_SetupToggle(rect.x + rect.w - SETUP_PX(48), rect.y + (rect.h - SETUP_PX(20)) * 0.5f, sd->on[r], accent);
+        CL_SetupToggle(rect.x + rect.w - SETUP_PX(48), cy - SETUP_PX(10), sd->on[r], accent);
     }
     CL_SetupText(&(setupText_t){ look.small, sd->hint, x, y + sd->num_rows * row_h + 0.012f, w, SETUP_GREY,
                                  FONT_JUSTIFYLEFT, true });
@@ -584,7 +586,7 @@ static float LD_NewsBody(launcherNewsCard_t const *nc, float x, float y, float w
         for (uint32_t i = 0; i < news->num_entries; i++) {
             float const h = CL_SetupMeasure(look.body, news->entries[i], bw);
             if (y + h > end - (i + 1 < total ? SETUP_PX(24) : 0)) break; /* keep a line for what did not fit */
-            if (draw) CL_SetupIcon(LUI_ICON_PIP, x + SETUP_PX(5), y + SETUP_PX(9), SETUP_PX(4.5f), accent);
+            if (draw) CL_SetupIcon(LUI_ICON_PIP, x + SETUP_PX(5), y + CL_SetupLineMid(look.body), SETUP_PX(4.5f), accent);
             y += SETUP_PX(10) + LD_NewsPut(draw, &(setupText_t){ look.body, news->entries[i], x + SETUP_PX(20), y, bw,
                                                                  news_col, FONT_JUSTIFYLEFT, true });
             shown++;
@@ -643,13 +645,14 @@ void CL_SetupUpdateBanner(launcherUpdateBanner_t const *ub) {
     float const cy = r->y + (ub->progress >= 0 ? (r->h - SETUP_PX(6)) * 0.5f : r->h * 0.5f);
     float const ix = r->x + pad + SETUP_PX(4);
     if (ub->state == UPDATE_DOWNLOADING)
-        re.DrawLoadingIndicator(&(rect_t){ ix - SETUP_PX(7), cy - SETUP_PX(7.5f), SETUP_PX(16), SETUP_PX(16) },
+        re.DrawLoadingIndicator(&(rect_t){ ix - SETUP_PX(7), cy - SETUP_PX(8), SETUP_PX(16), SETUP_PX(16) },
                                 ub->time_ms, tone);
-    else CL_SetupIcon(LUI_ICON_PIP, ix, cy + SETUP_PX(0.5f), SETUP_PX(5), tone);
+    else CL_SetupIcon(LUI_ICON_PIP, ix, cy, SETUP_PX(5), tone);
 
     float const tx = ix + SETUP_PX(18), tw = MAX(SETUP_PX(80), r->x + r->w - pad - (bw > 0 ? bw + SETUP_PX(14) : 0) - tx);
     cstring_t const line = CL_SetupFit(look.body, ub->text, tw, fit, sizeof(fit));
-    CL_SetupText(&(setupText_t){ look.body, line, tx, cy - SETUP_PX(8.5f), tw, SETUP_WHITE, FONT_JUSTIFYLEFT, false, true });
+    CL_SetupText(&(setupText_t){ look.body, line, tx, cy - CL_SetupLineMid(look.body), tw, SETUP_WHITE,
+                                 FONT_JUSTIFYLEFT, false, true });
     if (ub->progress >= 0)
         CL_SetupProgressBar(&(rect_t){ r->x + SETUP_PX(12), r->y + r->h - SETUP_PX(9), r->w - SETUP_PX(24), SETUP_PX(4) },
                             ub->progress, tone, ub->time_ms);
@@ -663,10 +666,10 @@ void CL_SetupFooter(launcherFooter_t const *ft) {
 
     CL_SetupFill(ft->x, ft->y - SETUP_PX(10), ft->w, look.px, (color32_t){ 255, 255, 255, 16 });
     if (ft->busy)
-        re.DrawLoadingIndicator(&(rect_t){ ft->x - SETUP_PX(1), cy - SETUP_PX(6), SETUP_PX(14), SETUP_PX(14) },
+        re.DrawLoadingIndicator(&(rect_t){ ft->x - SETUP_PX(1), cy - SETUP_PX(7), SETUP_PX(14), SETUP_PX(14) },
                                 ft->time_ms, ft->pip_color);
     else if (ft->show_pip)
-        CL_SetupIcon(LUI_ICON_PIP, ft->x + SETUP_PX(4), cy + SETUP_PX(1.5f), SETUP_PX(4.5f), ft->pip_color);
+        CL_SetupIcon(LUI_ICON_PIP, ft->x + SETUP_PX(4), cy, SETUP_PX(4.5f), ft->pip_color);
 
     float bw = 0;
     if (ft->has_button && ft->button_rect) {
@@ -678,7 +681,7 @@ void CL_SetupFooter(launcherFooter_t const *ft) {
 
     float const tw = MAX(SETUP_PX(40), ft->w - lead - (bw > 0 ? bw : 0));
     cstring_t const shown = CL_SetupFit(look.small, ft->text, tw, fit, sizeof(fit));
-    CL_SetupText(&(setupText_t){ look.small, shown, ft->x + lead, ft->y + (fh - SETUP_PX(13)) * 0.5f - SETUP_PX(1), tw,
+    CL_SetupText(&(setupText_t){ look.small, shown, ft->x + lead, cy - CL_SetupLineMid(look.small), tw,
                                  ft->text_color, FONT_JUSTIFYLEFT });
 }
 

@@ -188,6 +188,7 @@ void CL_SkinCursor(float x, float y, bool inside);
 float CL_SetupText(setupText_t const *text);
 float CL_SetupMeasure(font_t const *font, cstring_t text, float w);
 float CL_SetupWidth(font_t const *font, cstring_t text);
+float CL_SetupLineMid(font_t const *font);
 cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out, size_t out_size);
 color32_t CL_SetupMix(color32_t a, color32_t b, float t);
 color32_t CL_SetupScale(color32_t c, float factor, uint8_t alpha);

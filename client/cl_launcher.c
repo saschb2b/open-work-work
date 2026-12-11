@@ -471,7 +471,8 @@ static void CL_LauncherDrawPage(float W) {
     float const desc_w = CL_SetupWidth(look.body, desc);
     color32_t const pip = !have ? SETUP_RED : ln.install.problem[0] ? SETUP_YELLOW : LN_OK_DOT;
     if (right - desc_w - SETUP_PX(14) > end)
-        CL_SetupIcon(LUI_ICON_PIP, right - desc_w - SETUP_PX(12), y + SETUP_PX(9), SETUP_PX(5), pip);
+        CL_SetupIcon(LUI_ICON_PIP, right - desc_w - SETUP_PX(12), y + SETUP_PX(1) + CL_SetupLineMid(look.body),
+                     SETUP_PX(5), pip);
     CL_SetupText(&(setupText_t){ look.body, desc, end, y + SETUP_PX(1), right - end, have ? SETUP_WHITE : SETUP_RED,
                                  FONT_JUSTIFYRIGHT, false, true });
     if (have)

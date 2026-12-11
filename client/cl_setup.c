@@ -130,6 +130,11 @@ float CL_SetupWidth(font_t const *font, cstring_t text) {
     return font && text ? re.GetTextSize(&draw).x / look.k : 0;
 }
 
+/* Vertical offset from a line's top y to its visual glyph midline, matching baked ascent across window scales. */
+float CL_SetupLineMid(font_t const *font) {
+    return font ? CL_SetupMeasure(font, "A", 1.0f) * 0.525f : 0;
+}
+
 /* Shorten a path from the middle ("/home/me/.../Warcraft III") until it fits `w`; the ends say the most. */
 cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out, size_t out_size) {
     size_t length = strlen(text), cut = 0;
