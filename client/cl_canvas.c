@@ -17,7 +17,13 @@ static cstring_t const canvas_policy_names[] = { "stretch", "expand", "expand-ce
 
 static bool CL_CanvasFullWidthMode(void) { return Cvar_Integer("ui_hud_mode", 0) != 0; }
 
-static void CL_CanvasPush(void) { re.SetUIScene(&canvas.scene); }
+static void CL_CanvasPush(void) {
+    if (re.SetUIScene) re.SetUIScene(&canvas.scene);
+}
+
+static size2_t CL_CanvasWindowSize(void) {
+    return re.GetWindowSize ? re.GetWindowSize() : (size2_t){ 0, 0 };
+}
 
 static void CL_CanvasSyncHud(void) {
     if (cls.state != ca_active || canvas.full_width == sent_full_width) return;
@@ -38,7 +44,7 @@ void CL_CanvasResolvePolicy(void) {
 void CL_CanvasInit(void) {
     base_policy = CL_GameCanvasPolicy();
     sent_full_width = false;
-    canvas = UI_ResolveCanvasMode(re.GetWindowSize(), base_policy, CL_CanvasFullWidthMode());
+    canvas = UI_ResolveCanvasMode(CL_CanvasWindowSize(), base_policy, CL_CanvasFullWidthMode());
     fprintf(stderr, "UI canvas: %s policy\n", canvas_policy_names[canvas.policy]);
     CL_CanvasPush();
 }
@@ -48,7 +54,7 @@ void CL_CanvasInit(void) {
  * frame calls it too, for sizes that change without an event (vid_apply, platforms that resize silently) and
  * for live ui_hud_mode toggles.  Classic mode stays client-only and forwards nothing across 4:3 resizes. */
 void CL_CanvasWindowChanged(void) {
-    size2_t window = re.GetWindowSize();
+    size2_t window = CL_CanvasWindowSize();
     if (!window.width || !window.height) return;
     canvas = UI_ResolveCanvasMode(window, base_policy, CL_CanvasFullWidthMode());
     CL_CanvasPush();
@@ -58,7 +64,8 @@ void CL_CanvasWindowChanged(void) {
 /* Begin authors the HUD from scratch; report full-width mode ahead of begin when active so the first console
  * write already uses the Modern layout (classic clients default to 0 and send nothing). */
 void CL_CanvasWriteHud(void) {
-    size2_t window = re.GetWindowSize();
+    size2_t window = CL_CanvasWindowSize();
+    if (!window.width || !window.height) window = canvas.window;
     if (window.width && window.height) {
         canvas = UI_ResolveCanvasMode(window, base_policy, CL_CanvasFullWidthMode());
         CL_CanvasPush();

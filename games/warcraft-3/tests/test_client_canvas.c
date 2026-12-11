@@ -247,3 +247,30 @@ TEST(client_canvas, hud_mode_cvar_syncs_ui_hud_immediately_and_falls_back_at_4_3
     cls.state = ca_disconnected;
 }
 
+/* Dedicated/headless begin paths have no renderer export; CL_CanvasWriteHud must not dereference NULL hooks. */
+TEST(client_canvas, write_hud_handles_missing_renderer_hooks_and_writes_modern_before_begin) {
+    test_client_stubs_init();
+    Cvar_Set("ui_hud_mode", "1");
+    test_client_stubs_set_canvas_policy(UI_CANVAS_EXPAND_CENTER);
+    test_client_stubs_set_window_size(1280, 720);
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_CanvasWriteHud();
+    T_ASSERT(CL_Canvas()->full_width);
+    T_ASSERT(cls.netchan.message.cursize > 1);
+    T_EQ(cls.netchan.message.data[0], clc_stringcmd);
+    T_STREQ((cstring_t)(cls.netchan.message.data + 1), "ui_hud 1");
+
+    size2_t (*saved_win)(void) = re.GetWindowSize;
+    void (*saved_scene)(rect_t const *) = re.SetUIScene;
+    re.GetWindowSize = NULL;
+    re.SetUIScene = NULL;
+    Cvar_Set("ui_hud_mode", "0");
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_CanvasWriteHud();
+    T_ASSERT(!CL_Canvas()->full_width);
+    T_EQ(cls.netchan.message.cursize, 0);
+    CL_CanvasWindowChanged();
+    re.GetWindowSize = saved_win;
+    re.SetUIScene = saved_scene;
+}
+

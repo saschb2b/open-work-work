@@ -3456,6 +3456,7 @@ static void CMD_UIHud(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     if (UI_SetClientModernHud(ent->client, value != 0)) {
         ent->client->resourcebar.gold = -1;
         ent->client->commands_dirty = true;
+        ent->client->presentation_dirty = true;
         ent->client->infopanel.entity = UINT32_MAX;
         ent->client->infopanel.count = -2;
         if (ent->client->connected) G_RefreshInventoryLayer(ent);

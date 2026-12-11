@@ -22,7 +22,7 @@ The UI canvas is the engine layer between SDL window geometry and everything dra
 - **Server-authored split chrome (`games/warcraft-3/game/hud/`)**:
   - **Top row**: `UpperButtonBar` + `ConsoleTexture01`/`02` pin to physical top-left; `TimeOfDayIndicator` stays centered on the 4:3 root; `ResourceBar` + `ConsoleTexture02`/`03`/`04` pin to physical top-right.
   - **Bottom row**: Minimap, the 5 minimap buttons (`hud_minimap_buttons.c`), and `ConsoleTexture01` (`u = 0..0.8125`) pin to physical bottom-left; Portrait + Info Panel + Inventory + `ConsoleTexture01..03` slices stay centered on the 4:3 root; Command Card + `ConsoleTexture03`/`04` (`u = 0.3242..1`) and tooltips pin to physical bottom-right. Dark `Black32.blp` backings paint behind each island's inner wells before the `ALPHAKEY` console art.
-  - `CMD_UIHud` stores the per-client flag runtime-only in `hud.client_modern[]` (leaving `gameClient_t` and the save format unchanged) and dirties `LAYER_CONSOLE`, `LAYER_COMMANDBAR`, `LAYER_INFOPANEL`, and `LAYER_INVENTORY`.
+  - `CMD_UIHud` stores the per-client flag runtime-only in `hud.client_modern[]` (reset on `G_ClientDisconnect`, leaving `gameClient_t` and the save format unchanged) and dirties `LAYER_CONSOLE`, `LAYER_COMMANDBAR`, `LAYER_PORTRAIT`, `LAYER_INFOPANEL`, and `LAYER_INVENTORY`.
 
 The canvas never leaves the client: the server authors the same HUD for every window, and the client lays it out
 against its own canvas.

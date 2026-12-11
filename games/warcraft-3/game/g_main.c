@@ -2329,6 +2329,7 @@ static void G_ClientDisconnect(edict_t *edict) {
     bool const was_paused = level.script_paused || level.modal_paused;
     clientCameraPreference_t *preference = G_CameraPreference(edict ? edict->client : NULL);
     if (preference) preference->valid = false;
+    UI_SetClientModernHud(edict ? edict->client : NULL, false);
     G_SetClientConnected(edict, false);
     if (score_transition.shown) {
         G_FlushScoreTransition();

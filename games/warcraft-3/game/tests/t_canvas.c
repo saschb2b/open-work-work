@@ -305,9 +305,11 @@ TEST(wc3_canvas, modern_hud_command_writes_split_chrome_and_anchors_commands) {
         G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", rejected[i] });
         T_ASSERT(!UI_ClientModernHud(client));
     }
+    client->presentation_dirty = false;
     G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", "1" });
     T_ASSERT(UI_ClientModernHud(client));
     T_ASSERT(client->commands_dirty);
+    T_ASSERT(client->presentation_dirty);
 
     canvas_reset_counts();
     write_console(ent);
@@ -335,6 +337,11 @@ TEST(wc3_canvas, modern_hud_command_writes_split_chrome_and_anchors_commands) {
     T_EQ(cap.wide_roots, 0);
     T_EQ(cap.command_right_anchored, 0);
     T_EQ(cap.command_left_anchored, 1);
+
+    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_hud", "1" });
+    T_ASSERT(UI_ClientModernHud(client));
+    globals.ClientDisconnect(ent);
+    T_ASSERT(!UI_ClientModernHud(client));
     canvas_teardown();
 }
 #endif
