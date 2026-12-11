@@ -320,6 +320,7 @@ TEST(update, news_keeps_what_fits_in_whole_characters) {
     T_EQ(strlen(news.entries[0]), (size_t)(1 + (UPD_NEWS_TEXT - 2) / 3 * 3)); /* "a" and 63 whole characters */
     T_EQ((uint8_t)news.entries[0][strlen(news.entries[0]) - 1], 0xacu);
     T_EQ(news.num_entries, (uint32_t)UPD_NEWS_ENTRIES);
+    T_EQ(news.total_entries, (uint32_t)(UPD_NEWS_ENTRIES + 5));
     T_STREQ(news.entries[UPD_NEWS_ENTRIES - 1], "e14");
 }
 

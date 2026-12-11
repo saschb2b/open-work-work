@@ -103,6 +103,27 @@ class UpdateManifestTests(unittest.TestCase):
         self.assertNotIn("entries", data)
         self.assertEqual(data["version"], "0.3.0")
 
+    def test_bundled_notes_selects_version_or_latest_for_dev(self):
+        root = self.repo({
+            "docs/releases/v0.4.0.md": "# Open Work Work 0.4.0\n\n<h2>Older release.</h2>\n\n### Old item\n",
+            "docs/releases/v0.5.0.md": "# Open Work Work 0.5.0\n\n<h2>Latest release.</h2>\n\n### New item\n",
+        })
+        exact = tool.bundled_notes("0.4.0", root)
+        self.assertEqual(exact["tag"], "v0.4.0")
+        self.assertEqual(exact["title"], "Older release")
+        self.assertEqual(exact["entries"], ["Old item"])
+        dev = tool.bundled_notes("dev", root)
+        self.assertEqual(dev["tag"], "v0.5.0")
+        self.assertEqual(dev["title"], "Latest release")
+        self.assertEqual(dev["entries"], ["New item"])
+        out_file = Path(self.directory.name) / "release-notes.json"
+        subprocess.run([sys.executable, str(ROOT / "tools/update_manifest.py"), "--notes", "0.5.0", str(out_file)],
+                       check=True)
+        shipped = json.loads(out_file.read_text(encoding="utf-8"))
+        self.assertEqual(shipped["tag"], "v0.5.0")
+        self.assertTrue(shipped["title"])
+        self.assertTrue(shipped["entries"])
+
     def test_protocol_comes_from_net_h(self):
         root = Path(self.directory.name) / "repo"
         (root / "common").mkdir(parents=True)

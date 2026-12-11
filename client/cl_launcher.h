@@ -62,6 +62,7 @@ typedef struct {
     cstring_t button;
     launcherUpdateAction_t action; /* LU_NONE: the button is off */
     float progress;                /* 0..1 while downloading, else below 0 */
+    bool banner;                   /* actionable state: shown as a full-width stage banner above What's New */
 } launcherUpdateView_t;
 
 /* One line or paragraph of text in FDF units (CL_SetupText): w is the width it fits or wraps in. */
@@ -119,6 +120,45 @@ typedef struct {
     rect_t *out_rect;
 } launcherPill_t;
 
+/* Contextual right-stage update banner parameters for CL_SetupUpdateBanner (cl_launcher_draw.c). */
+typedef struct {
+    rect_t const *rect;
+    updateState_t state;
+    cstring_t text;
+    float progress;
+    uint32_t time_ms;
+    bool has_button;
+    rect_t *button_rect;
+    cstring_t button_label;
+    uint32_t button_state;
+    float button_hover, button_press;
+} launcherUpdateBanner_t;
+
+/* Quiet left-rail footer parameters for CL_SetupFooter (cl_launcher_draw.c). */
+typedef struct {
+    float x, y, w;
+    cstring_t text;
+    color32_t text_color, pip_color;
+    bool busy, show_pip;
+    uint32_t time_ms;
+    bool has_button, button_hover_tip;
+    rect_t *button_rect;
+    cstring_t button_label;
+    uint32_t button_state;
+    float button_hover, button_press;
+} launcherFooter_t;
+
+/* What's New glass card parameters for CL_SetupNewsCard (cl_launcher_draw.c). */
+typedef struct {
+    float x, y, cw, max_y, art_h;
+    bool has_news;
+    updNews_t const *news;
+    updateStatus_t const *status;
+    uint32_t notes_state;
+    float notes_hover, notes_press;
+    rect_t *notes_rect;
+} launcherNewsCard_t;
+
 extern launcherLook_t look;
 extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED, SETUP_BAR, SETUP_PAGE;
 
@@ -148,6 +188,7 @@ void CL_SkinCursor(float x, float y, bool inside);
 float CL_SetupText(setupText_t const *text);
 float CL_SetupMeasure(font_t const *font, cstring_t text, float w);
 float CL_SetupWidth(font_t const *font, cstring_t text);
+float CL_SetupLineMid(font_t const *font);
 cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out, size_t out_size);
 color32_t CL_SetupMix(color32_t a, color32_t b, float t);
 color32_t CL_SetupScale(color32_t c, float factor, uint8_t alpha);
@@ -168,6 +209,9 @@ void CL_SetupEditionTile(launcherEditionTile_t const *tile);
 float CL_SetupPillIcon(launcherPill_t const *pill);
 void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
 void CL_SetupCardArt(rect_t const *card, float art_h);
+void CL_SetupNewsCard(launcherNewsCard_t const *nc);
+void CL_SetupUpdateBanner(launcherUpdateBanner_t const *ub);
+void CL_SetupFooter(launcherFooter_t const *ft);
 void CL_SetupPanel(rect_t const *r, int panel);
 void CL_SetupHighlight(rect_t const *r, bool focus);
 void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state);

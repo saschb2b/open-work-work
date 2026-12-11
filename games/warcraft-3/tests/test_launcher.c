@@ -245,6 +245,7 @@ void LT_Begin(ltStep_t step) {
     Cvar_Set("cl_launcher_expansion", "1");
     Cvar_Set("cl_launcher_music", "1");
     Cvar_Set("cl_launcher_scale", "0");
+    Cvar_Set("cl_update_check", "1");
     Cvar_Set("dedicated", "0");
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("data", "");
@@ -402,7 +403,7 @@ static void LT_StepStaysOpen(void) {
         break;
     case 2:
         if (lt.starts != 1 || !starting) return;
-        T_ASSERT(LT_DrawnPart("Warcraft III is starting in its own window."));
+        T_ASSERT(LT_DrawnPart("Starting Warcraft III..."));
         LT_Click("Starting..."), lt.stage++;
         break;
     case 3:
@@ -529,10 +530,16 @@ static void LT_StepSettings(void) {
         break;
     case 3:
         T_STREQ(Cvar_String("cl_launcher_music", ""), "0");
-        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
+        T_ASSERT(LT_Find("Check for updates"));
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Check for updates off */
         lt.stage++;
         break;
     case 4:
+        T_STREQ(Cvar_String("cl_update_check", ""), "0");
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
+        lt.stage++;
+        break;
+    case 5:
         if (LT_Find("Start the game directly")) return;
         T_ASSERT(LT_Find("Play")); /* the page again, the dialog closed */
         LT_Key(SDLK_ESCAPE); /* backs out of nothing on the page: the launcher stays */
@@ -555,13 +562,14 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     Cvar_Set("vid_native", "1");
     Cvar_Set("vid_fullscreen", "1"); /* the game's borderless default */
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
-    T_EQ(lt.stage, 5u);
+    T_EQ(lt.stage, 6u);
     T_EQ(lt.init_flags, (uint32_t)VID_WINDOWED); /* the launcher's window came up plain */
     T_STREQ(Cvar_String("vid_fullscreen", ""), "1"); /* and the game's setting is as it was */
     T_STREQ(Cvar_String("vid_native", ""), "1");
     if ((f = fopen(config, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
     T_ASSERT(strstr(text, "seta cl_launcher \"0\"") != NULL);
     T_ASSERT(strstr(text, "seta cl_launcher_music \"0\"") != NULL);
+    T_ASSERT(strstr(text, "seta cl_update_check \"0\"") != NULL);
     T_ASSERT(strstr(text, "seta vid_fullscreen \"1\"") != NULL);
 
     /* the next start goes straight into the game; -launcher shows the page again */
@@ -587,10 +595,10 @@ static void LT_StepNews(void) {
         lt.stage++;
         break;
     case 1:
-        if (!LT_Find("Check Now") || LT_Off("Check Now")) return; /* the start's look is over */
+        if (!LT_Find("Check") || LT_Off("Check")) return; /* the start's look is over */
         T_STREQ(lt.url, "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0");
         LT_Feed("v0.3.0", "Second release");
-        T_ASSERT(LT_Click("Check Now"));
+        T_ASSERT(LT_Click("Check"));
         lt.stage++;
         break;
     case 2:
@@ -825,46 +833,107 @@ TEST(launcher, skin_plays_its_sounds_and_the_editions_music) {
     FOR_LOOP(i, sizeof(vars) / sizeof(*vars)) Cvar_Set(vars[i][0], "");
 }
 
-/* The update row for each updater state: its line, its button and what the button does. */
+/* The update view for each updater state: concise copy, action button, progress, and banner vs footer placement. */
 TEST(launcher, update_row_follows_the_updater) {
     launcherUpdateView_t v;
     CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_AVAILABLE, .can_install = true, .lan_differs = true,
                                              .version = "0.3.0", .current = "0.2.0" }, &v);
-    T_STREQ(v.text, "Open Work Work 0.3.0 is out: LAN games need it.");
+    T_STREQ(v.text, "Open Work Work 0.3.0 is available \xe2\x80\x94 required for LAN play");
     T_STREQ(v.button, "Update");
     T_EQ(v.action, LU_INSTALL);
-    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_AVAILABLE, .version = "0.3.0",
+    T_ASSERT(v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_AVAILABLE, .version = "0.3.0", .current = "0.2.0",
                                              .why_not = "Flatpak updates it" }, &v);
-    T_STREQ(v.text, "Open Work Work 0.3.0 is out. This copy cannot update itself (Flatpak updates it).");
+    T_STREQ(v.text, "Open Work Work 0.3.0 is available (Flatpak updates it)");
     T_EQ(v.action, LU_RELEASES);
-    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_DOWNLOADING, .version = "0.3.0", .percent = 42 }, &v);
-    T_STREQ(v.text, "Downloading Open Work Work 0.3.0: 42%");
+    T_ASSERT(v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_DOWNLOADING, .version = "0.3.0", .current = "0.2.0",
+                                             .percent = 42 }, &v);
+    T_STREQ(v.text, "Downloading Open Work Work 0.3.0 \xe2\x80\x94 42%");
     T_EQ(v.action, LU_NONE);
     T_FEQ(v.progress, 0.42f, 0.001f);
-    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_READY, .version = "0.3.0" }, &v);
+    T_ASSERT(v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_READY, .version = "0.3.0", .current = "0.2.0" }, &v);
+    T_STREQ(v.text, "Open Work Work 0.3.0 is ready \xe2\x80\x94 restart to apply");
     T_STREQ(v.button, "Restart");
     T_EQ(v.action, LU_RESTART);
-    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_FAILED, .can_retry = true, .error = "no space" }, &v);
-    T_STREQ(v.text, "The update failed: no space.");
+    T_ASSERT(v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_FAILED, .can_retry = true, .current = "0.2.0",
+                                             .error = "no space" }, &v);
+    T_STREQ(v.text, "Update failed: no space");
     T_STREQ(v.button, "Try Again");
     T_EQ(v.action, LU_INSTALL);
-    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_FAILED, .error = "no space" }, &v);
+    T_ASSERT(v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_FAILED, .current = "0.2.0", .error = "no space" }, &v);
     T_EQ(v.action, LU_RELEASES);
-    CL_LauncherUpdateView(&(updateStatus_t){ .looking = true, .can_look = true }, &v);
-    T_STREQ(v.text, "Looking for a newer release...");
+    T_ASSERT(v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .looking = true, .can_look = true, .current = "0.5.0" }, &v);
+    T_STREQ(v.text, "v0.5.0 \xc2\xb7 Checking...");
     T_EQ(v.action, LU_NONE);
-    CL_LauncherUpdateView(&(updateStatus_t){ .answered = true, .can_look = true, .current = "0.2.0" }, &v);
-    T_STREQ(v.text, "Open Work Work 0.2.0 is the newest release.");
-    T_STREQ(v.button, "Check Now");
+    T_ASSERT(!v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .answered = true, .can_look = true, .current = "0.5.0" }, &v);
+    T_STREQ(v.text, "v0.5.0 \xc2\xb7 Up to date");
+    T_STREQ(v.button, "Check");
     T_EQ(v.action, LU_CHECK);
+    T_ASSERT(!v.banner);
     CL_LauncherUpdateView(&(updateStatus_t){ .answered = true, .current = "dev" }, &v);
-    T_STREQ(v.text, "A development build: it does not update itself.");
+    T_STREQ(v.text, "Dev build");
     T_EQ(v.action, LU_NONE);
-    CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true, .skipped = "cl_update_check is 0" }, &v);
-    T_STREQ(v.text, "No update check: cl_update_check is 0.");
+    T_ASSERT(!v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true, .current = "0.5.0",
+                                             .skipped = "cl_update_check is 0" }, &v);
+    T_STREQ(v.text, "v0.5.0 \xc2\xb7 Updates off");
     T_EQ(v.action, LU_CHECK);
-    CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true }, &v);
-    T_STREQ(v.text, "The newest release could not be read.");
+    T_ASSERT(!v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .current = "dev", .skipped = "a dev build" }, &v);
+    T_STREQ(v.text, "Development build");
+    T_EQ(v.action, LU_NONE);
+    T_ASSERT(!v.banner);
+    CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true, .current = "0.5.0" }, &v);
+    T_STREQ(v.text, "v0.5.0 \xc2\xb7 Offline");
+    T_ASSERT(!v.banner);
+}
+
+/* Bundled release-notes.json loads without any network check, and the title bar stays free of a version badge. */
+static void LT_StepTitleClean(void) {
+    ltText_t const *title = LT_Find("Open Work Work"), *play = LT_Find("Play"), *dev = NULL;
+    if (lt.stage != 0 || !title || !play) return;
+    for (uint32_t i = 0; i < lt.num_texts; i++)
+        if (strstr(lt.texts[i].text, "Dev build") || strstr(lt.texts[i].text, "Development build")) dev = &lt.texts[i];
+    if (!dev) return;
+    T_ASSERT(!LT_Find("DEV")); /* no dominant version pill in the title bar */
+    T_ASSERT(dev->rect.y > play->rect.y + play->rect.h); /* build version sits quietly in the rail footer */
+    SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
+    lt.stage++;
+}
+
+TEST(launcher, bundled_release_notes_and_clean_title_bar) {
+    PATHSTR dir, share;
+    char game_dir[MAX_PATHLEN + 32], notes_path[MAX_PATHLEN + 64];
+    updNews_t news;
+    FILE *f;
+    snprintf(share, sizeof(share), "%s", Test_TempPath("launcher-bundled-share"));
+    lt_mkdir(share);
+    snprintf(game_dir, sizeof(game_dir), "%s/%s", share, BZ_GAME);
+    lt_mkdir(game_dir);
+    snprintf(notes_path, sizeof(notes_path), "%s/release-notes.json", game_dir);
+    if ((f = fopen(notes_path, "wb"))) {
+        fputs("{\"tag\":\"v0.5.0\",\"title\":\"Bundled notes\",\"entries\":[\"Works offline\",\"No check needed\"]}", f);
+        fclose(f);
+    }
+    T_ASSERT(CL_UpdateReadBundledNews(share, &news));
+    T_STREQ(news.tag, "v0.5.0");
+    T_STREQ(news.title, "Bundled notes");
+    T_EQ(news.num_entries, 2u);
+    T_EQ(news.total_entries, 2u);
+    T_STREQ(news.entries[0], "Works offline");
+    T_ASSERT(!CL_UpdateReadBundledNews(Test_TempPath("launcher-missing-share"), &news));
+
+    LT_Begin(LT_StepTitleClean);
+    LT_Install("launcher-title-clean", true, dir);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 1u);
 }
 
 /* Skin polish: empty cl_launcher_theme must not crash (FS_ReadLooseFile("") opened the directory), edition/app icons

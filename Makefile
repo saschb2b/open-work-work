@@ -285,6 +285,7 @@ install-share:
 	@mkdir -p $(SHARE_INSTALL)/warcraft-3
 	@cp -R games/warcraft-3/share/. $(SHARE_INSTALL)/warcraft-3/
 	@cp games/warcraft-3/game/common.txt $(SHARE_INSTALL)/warcraft-3/Scripts/common.txt
+	@python3 tools/update_manifest.py --notes $(OWW_VERSION) $(SHARE_INSTALL)/warcraft-3/release-notes.json
 	@echo "[install-share]"
 tools:       $(TOOL_BINS)
 	@echo "[tools]"

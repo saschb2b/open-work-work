@@ -53,26 +53,35 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
   running instances ("Warcraft III is running.", "The editor is running."), and an early non-zero exit clears
   **Starting...** immediately and reports the exit code. Settings that changed are written at once (`writeconfig`),
   so a crash in the first game does not lose them.
-- **Update**: one line under Play, and a button beside it only while the updater has something to do, from the
-  updater's state (`CL_UpdateStatus`, [updates.md](updates.md)); a dead button read as a broken one.
+- **Version & update status**: a quiet, single-line footer below Play pairs the installed build version with passive
+  update status (`vX.Y.Z · Up to date`, `vX.Y.Z · Updates off`, `vX.Y.Z · Offline`, `Development build`) and a
+  subtle ghost **Check** button (`F5`) when a manual check is available, without cluttering the title bar or
+  competing with Play. While Warcraft III or the editor is starting or running, the footer reflects that live state
+  ("Starting Warcraft III...", "Warcraft III is running"). When an update actually needs attention — available,
+  downloading, ready to restart, or failed — it elevates to a full-width contextual glass banner above What's New
+  (`CL_LauncherUpdateView`, [updates.md](updates.md)):
 
-  | Updater | Line | Button |
-  |---|---|---|
-  | Looking | Looking for a newer release... | — |
-  | Newest | Open Work Work X.Y.Z is the newest release. | Check Now |
-  | Newer, installable | Open Work Work X.Y.Z is out (": LAN games need it" when the protocol differs). | Update |
-  | Newer, not installable | … This copy cannot update itself (Flatpak updates it, …). | Releases |
-  | Downloading | Downloading Open Work Work X.Y.Z: N% (with a bar) | — |
-  | Ready | Open Work Work X.Y.Z is ready: restart to finish the update. | Restart |
-  | Failed | The update failed: … | Try Again, or Releases when it cannot retry |
-  | Development build | A development build: it does not update itself. | — |
-  | Check skipped | No update check: … | Check Now |
+  | Updater | Where | Line | Button |
+  |---|---|---|---|
+  | Looking | Left-rail footer | `vX.Y.Z · Checking...` | — |
+  | Newest | Left-rail footer | `vX.Y.Z · Up to date` | Check |
+  | Auto-check off (`cl_update_check 0`) | Left-rail footer | `vX.Y.Z · Updates off` | Check |
+  | Offline / unreadable | Left-rail footer | `vX.Y.Z · Offline` | Check |
+  | Development build | Left-rail footer | `Development build` | — |
+  | Newer, installable | Stage banner | `Open Work Work X.Y.Z is available` (`— required for LAN play` when the protocol differs) | Update |
+  | Newer, not installable | Stage banner | `Open Work Work X.Y.Z is available (Flatpak updates it, …)` | Releases |
+  | Downloading | Stage banner | `Downloading Open Work Work X.Y.Z — N%` (with integrated progress bar) | — |
+  | Ready | Stage banner | `Open Work Work X.Y.Z is ready — restart to apply` | Restart |
+  | Failed | Stage banner | `Update failed: …` | Try Again, or Releases when it cannot retry |
 
   Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
-- **What's New**: a card as tall as its content, with the newest release's title and entries from `update.json`
-  (`title`, `entries`; see [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the
-  release notes". **Release Notes**, a pill under them, opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
-  Releases** and opens the releases page.
+- **What's New**: a card as tall as its content, seeded immediately from the build's shipped
+  `share/warcraft-3/release-notes.json` (so freshly installed releases, offline starts, and `cl_update_check 0`
+  configs always show the release's changelog) and superseded when `update.json` fetches newer release notes
+  (`title`, `entries`; see [updates.md](updates.md#whats-new)). Shows as many entries as fit, then "and N more in the
+  release notes" using the release's full entry count. **Release Notes**, a pill under them, opens
+  `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All Releases** and opens
+  the releases page.
 - **Editor**: a pill left of Change Folder, shown only when the editor's module is there: `libeditor.dll`/`.so`/
   `.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It
   opens the editor in this window once the data is mounted. Development builds and releases (as a preview) have the
@@ -94,6 +103,7 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 |---|---|---|
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
 | Music | `cl_launcher_music` | On (`1`): plays the edition's main-menu music while the launcher is focused |
+| Check for updates | `cl_update_check` | On (`1`): checks GitHub releases on startup (toggling On checks immediately) |
 
 The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
