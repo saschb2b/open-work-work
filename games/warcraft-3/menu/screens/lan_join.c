@@ -908,11 +908,15 @@ static bool LAN_BuildCreateFrames(void) {
                            LAN_VISIBLE_MAPS);
     LAN_BindMapInfoPane(lan.create_frames.MapInfoPaneContainer, &lan.create_map_info_pane);
     if (!UI_FindChildFrame(lan.create_frames.GameSettingsPanel, "MapBrowserOpenButton")) lan.browse_button = NULL;
-    if (!lan.browse_button && (lan.browse_button = MapBrowser_OpenButton(lan.create_frames.GameSettingsPanel)))
+    if (!lan.browse_button && (lan.browse_button = MapBrowser_OpenButton(lan.create_frames.GameSettingsPanel))) {
+        UI_SetSize(lan.browse_button, 0.122f, 0.031f);
         UI_SetPoint(lan.browse_button, FRAMEPOINT_BOTTOMRIGHT, lan.create_frames.MapListContainer, FRAMEPOINT_TOPRIGHT, 0.0f, 0.003f);
+    }
     if (!UI_FindChildFrame(lan.create_frames.GameSettingsPanel, "MapsFolderButton")) lan.folder_button = NULL;
-    if (!lan.folder_button && (lan.folder_button = LAN_MapsFolderButton(lan.create_frames.GameSettingsPanel)))
-        UI_SetPoint(lan.folder_button, FRAMEPOINT_TOPRIGHT, lan.create_frames.MapListContainer, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.006f);
+    if (!lan.folder_button && (lan.folder_button = LAN_MapsFolderButton(lan.create_frames.GameSettingsPanel))) {
+        UI_SetSize(lan.folder_button, 0.122f, 0.031f);
+        UI_SetPoint(lan.folder_button, FRAMEPOINT_RIGHT, lan.browse_button, FRAMEPOINT_LEFT, -0.005f, 0.0f);
+    }
 
     UI_SetHidden(lan.create_frames.MapInfoPanel, false);
     UI_SetHidden(lan.create_frames.AdvancedOptionsPanel, true);

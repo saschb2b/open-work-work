@@ -108,8 +108,8 @@ site would plug in, once its operator allows a client like this one.
 
 To add maps you already have on disk without hunting for the user data folder:
 
-- **Maps Folder** sits below **Online Maps** on the single-player custom game screen and below the map list on the LAN
-  **Create Game** screen (desktop builds). Clicking it opens the writable user `Maps` folder in the system file manager
+- **Maps Folder** sits below **Online Maps** on the single-player custom game screen and beside **Online Maps** above
+  the map list on the LAN **Create Game** screen (desktop builds). Clicking it opens the writable user `Maps` folder in the system file manager
   (`%APPDATA%\warcraft-3\Maps` on Windows, `~/.local/share/warcraft-3/Maps` on Linux), following the subfolder currently
   open in the map list (creating `<home>/Maps/<subfolder>` if needed).
 - **Auto-refresh on focus.** Returning to the game window (`SDL_WINDOWEVENT_FOCUS_GAINED`) while a local map list screen
