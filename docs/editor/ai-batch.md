@@ -34,6 +34,14 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
   ran.
 - **A batch nobody closes** is closed by the next of those, so a request that stopped half way still leaves one
   undoable edit.
+- **The last edit is the batch's.** While a batch is open, `Ed_UndoCmd` (the Edit menu's "Undo ..." and what
+  `ed_spawn` and `ed_place` report) is the batch's last edit (`Ed_BatchLast`), the one Undo takes back first. Before,
+  it read the history's top: on a map with no edit yet that was `history[-1]`, and `ed_begin; ed_spawn ...`, what the
+  MCP server and the CLI send, crashed the editor; on a map with edits `ed_spawn` named an older edit's unit.
+- **A request leaves the user's tool alone.** `ed_spawn` chooses its unit in the Unit palette to place it, then puts
+  back the palette, the chosen doodad and unit, the Unit palette's owner, race and menus and the brush
+  (`Ed_AIToolSave`, `ed_ai.c`), as Unity's and Unreal's scripting never change the active tool. Before, the user's
+  next click placed the AI's unit.
 
 | File | Role |
 |---|---|
@@ -50,7 +58,9 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
   by one undo. `editor_ai_redo_batch.ed_redo_between_ed_begin_and_ed_end_redoes`
   (`games/warcraft-3/tests/test_editor_ai_redo_batch.c`) sends wrapped requests through the bridge's real mailbox
   in both editions: a placement undone, then redone by a request of its own, and an edit before `ed_redo` in one
-  request ending the redo branch. `tests/test_oww_editor.py` checks the client's wrapping and `batch: false`.
+  request ending the redo branch. `editor_ai_batch_spawn.*` (`test_editor_ai_batch_spawn.c`) spawns inside a batch
+  on a map with no edit: the last edit is the new unit and the user's terrain brush is still chosen.
+  `tests/test_oww_editor.py` checks the client's wrapping and `batch: false`.
 - **Groups select only records.** A group (a selection's move or delete) selects its edits' records after undo or
   redo by `layer:index`. Groups held only moves, placements and deletes before; a batch's terrain or file edit, read
   as a delete, would have selected whatever record its command's index named, so only moves, modifies, placements and
