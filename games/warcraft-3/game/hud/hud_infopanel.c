@@ -481,6 +481,15 @@ cstring_t UI_TestResolveTypedInfoPanelIcon(cstring_t prefix, cstring_t type, boo
  * its tooltip, which reads the unit, already said Fortified. Both read the unit's own defense type now. */
 static cstring_t InfoPanelArmorType(edict_t const *ent) { return defense_type[MIN(ent->unit_state->defense_type, 7u)]; }
 
+#define INFO_PANEL_ARMOR_HERO 5 // defense_type index of "hero"; it, "divine" and "none" have no Neutral armor art in use
+
+/* Whether the armor icon takes InfoPanelIconArmor<Type> rather than <Type>Neutral. 1.29.2 probe maps: a unit without an
+ * armor upgrade shows the Neutral icon for Small through Normal but the upgradeable key for Hero, Divine and None (a
+ * map's skinned InfoPanelIconArmorDivine shows on Element TD's Builder); the Neutral icon was used for every type. */
+static bool InfoPanelArmorUpgradeArt(edict_t const *ent, uint32_t upgrade) {
+    return upgrade || ent->unit_state->defense_type >= INFO_PANEL_ARMOR_HERO;
+}
+
 #ifdef BZ_TESTS
 cstring_t UI_TestInfoPanelArmorType(edict_t const *ent) { return InfoPanelArmorType(ent); }
 #endif
@@ -628,6 +637,10 @@ static uint32_t UnitArmorUpgrade(edict_t *ent) {
     if (!ent || !ent->data.UnitBalance) return 0;
     return G_GetUnitUpgradeForClass(ent, "armor");
 }
+
+#ifdef BZ_TESTS
+bool UI_TestInfoPanelArmorUpgradeArt(edict_t *ent) { return InfoPanelArmorUpgradeArt(ent, UnitArmorUpgrade(ent)); }
+#endif
 
 static cstring_t InfoPanelString(cstring_t key, cstring_t fallback) {
     cstring_t value = key ? UI_GetString(key) : NULL;
@@ -1287,7 +1300,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
         UI_WriteFrameWithChildren(blocks[i].root, blocks[i].wrap);
     }
 
-    SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", InfoPanelArmorType(ent), armor_upgrade != 0);
+    SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", InfoPanelArmorType(ent), InfoPanelArmorUpgradeArt(ent, armor_upgrade));
     /* The Move Speed word is the speed the unit moves at; it read unitinfo.MoveSpeed, the base, so a Slowed Footman
      * walking at 150 still read "Average" and Boots of Speed never changed it. */
     SetArmorTooltip(hud.simple.InfoPanelIconBackdrop_2, ent,
