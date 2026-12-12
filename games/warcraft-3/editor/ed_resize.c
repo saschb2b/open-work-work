@@ -61,6 +61,11 @@ w3eFile_t Ed_Resized(int32_t const add[4]) {
                         .center = { e->center[0] - TILE_SIZE * (float)add[0], e->center[1] - TILE_SIZE * (float)add[2] } };
 }
 
+bool Ed_CameraInOrder(w3iFile_t *w, w3eFile_t const *e) {
+    W3_CameraBounds(w, e);
+    return w->camera[0] < w->camera[2] && w->camera[1] < w->camera[3];
+}
+
 /* A World Editor message with its %d taken by numbers, in order; a number the text has no place for is left out. */
 static cstring_t Ed_Numbered(cstring_t text, uint32_t const *nums, uint32_t count) {
     static char out[ED_MAX_STRING];

@@ -13,6 +13,7 @@
  *   ed_ai_atmos.c   Map Properties' fog, weather, light and sound environments, water tint (ed_atmosphere)
  *   ed_ai_scatter.c doodads strewn where the ground takes them (ed_scatter)
  *   ed_ai_tileset.c the map's tile lists, a ground tile of any tileset added or removed (ed_tileset)
+ *   ed_ai_bounds.c  the camera margins, playable area and camera bounds, the margins set with the map edge (ed_bounds)
  */
 #ifndef ed_ai_h
 #define ed_ai_h
@@ -53,5 +54,7 @@ void Ed_AIScatterInit(void);
 void Ed_AIScatterShutdown(void);
 void Ed_AITilesetInit(void);
 void Ed_AITilesetShutdown(void);
+void Ed_AIBoundsInit(void);
+void Ed_AIBoundsShutdown(void);
 
 #endif
