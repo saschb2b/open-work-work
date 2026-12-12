@@ -1,0 +1,20 @@
+// common.ai's StartUnit, cut to one unit: it orders a unit only once GetUnitGoldCost and GetUnitWoodCost say the
+// player can pay for one ("if we're waiting on gold/wood; pause build orders"); a cost of 0 is always affordable.
+function StartOne takes integer id returns boolean
+    local player p = Player(GetAiPlayer())
+    local integer gold = GetUnitGoldCost(id)
+    local integer wood = GetUnitWoodCost(id)
+    if gold != 0 and GetPlayerState(p, PLAYER_STATE_RESOURCE_GOLD) / gold < 1 then
+        return false
+    endif
+    if wood != 0 and GetPlayerState(p, PLAYER_STATE_RESOURCE_LUMBER) / wood < 1 then
+        return false
+    endif
+    return SetProduce(1, id, -1)
+endfunction
+
+function main takes nothing returns nothing
+    // The test gives the player less gold and lumber than the Paladin's price.
+    call StartOne('Hpal')
+    call Sleep(10)
+endfunction

@@ -1,0 +1,11 @@
+// While the AI's player holds a hero token its next Hero costs nothing: 1.29.2's undead.ai ordered its Crypt Lord one
+// second after the Altar was done, with 210 gold and 50 lumber. Every other unit keeps its table price.
+function main takes nothing returns nothing
+    if GetUnitGoldCost('Hpal') != 0 or GetUnitWoodCost('Hpal') != 0 then
+        call MissingAIAction()
+    endif
+    if GetUnitGoldCost('hfoo') != 130 or GetUnitWoodCost('hfoo') != 5 then
+        call MissingAIAction()
+    endif
+    call Sleep(10)
+endfunction

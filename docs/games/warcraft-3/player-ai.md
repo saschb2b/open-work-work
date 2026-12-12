@@ -688,12 +688,11 @@ revival as the only thing a Hero request does.
   which is `GetUnitCount`, and would ask again on every pass otherwise; the melee scripts' `c_hero1_done =
   GetUnitCountDone(hero_id)` stays 0 until the Hero is back. A dead Hero in no queue counts as nothing, which is what
   makes the script ask. `GetTownUnitCount` does not see a reviving Hero; no script asks for a Hero by town.
-- **Open.** `StartUnit` holds a Hero request back until the player has `GetUnitGoldCost(hero)`, the training price
-  (425), although a revival costs `goldCost * (ReviveBaseFactor + ReviveLevelFactor * (level - 1))`, less than that
-  up to level 6. What retail's `GetUnitGoldCost` answers for a dead Hero is not settled by its data, so a low-level
-  Hero is revived a little later than it could be ([What A Computer Pays For Its Hero](player-ai-hero-cost.md), with
-  the same question for the free first Hero and a measured game). Revival also needs no free food here; whether retail's does is not
-  measured either.
+- **The price `StartUnit` waits for.** `GetUnitGoldCost(hero)` answers the training price (425) for a Hero the player
+  owns dead, although its revival costs `goldCost * (ReviveBaseFactor + ReviveLevelFactor * (level - 1))`; 1.29.2
+  waits for the same, measured ([What A Computer Pays For Its Hero](player-ai-hero-cost.md#measured-in-1292), which
+  also has the free first Hero: 0 while a token is held). Revival needs no free food here; whether retail's does is
+  not measured.
 - **Reading the evidence.** `build/bin/mpqtool -data "<data>" cat 'Scripts\n03_purple.ai'`; a campaign map comes
   out of the archives with `cat 'Maps\Campaign\Human05.w3m' > build/x.w3m` (through `-data`, not `-mpq War3.mpq`),
   then `build/bin/mpqtool -mpq build/x.w3m cat war3map.j` shows the `StartCampaignAI` calls and
