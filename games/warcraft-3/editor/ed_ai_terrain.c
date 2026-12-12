@@ -19,11 +19,15 @@
 #define ED_AI_LAYER_MASK 0x0F // low 4 bits of a vertex's cliff byte (0..15)
 #define ED_AI_VAR_MASK 0x1F   // 5 bits of a vertex's ground variation in its detail byte
 #define ED_AI_SETTLE ((ED_MAX_LAYER + ED_LAYER_SPAN - 1) / ED_LAYER_SPAN) // vertices; max settle reach around cliffs
+#define ED_AI_POND 40.0f      // world units; pond's default depth: under W3_PATH_DEEP (52), so units wade through it
+#define ED_AI_SEA 160.0f      // world units; sea's default depth: deep water in the middle, shallow along its shore
+#define ED_AI_SHORE 16.0f     // world units; a pond's surface under its centre's ground, and how far its rim rises
+                              // over that again to meet the banks: a band of wet sand, not a step
 
 /* Terrain editing operations supported by ed_terrain. */
 typedef enum {
     AT_TILE, AT_BLIGHT, AT_UNBLIGHT, AT_BOUNDARY, AT_UNBOUNDARY,
-    AT_HEIGHT, AT_RAISE, AT_LOWER, AT_SMOOTH, AT_CLIFF, AT_WATER, AT_RAMP, AT_COUNT
+    AT_HEIGHT, AT_RAISE, AT_LOWER, AT_SMOOTH, AT_CLIFF, AT_WATER, AT_RAMP, AT_POND, AT_COUNT
 } edAiOp_t;
 
 /* Shape and parsed arguments for one ed_terrain call. */
@@ -41,7 +45,7 @@ static struct { cstring_t name; edAiOp_t op; } const ed_ai_ops[] = {
     { "tile", AT_TILE }, { "blight", AT_BLIGHT }, { "unblight", AT_UNBLIGHT },
     { "boundary", AT_BOUNDARY }, { "unboundary", AT_UNBOUNDARY }, { "height", AT_HEIGHT },
     { "raise", AT_RAISE }, { "lower", AT_LOWER }, { "smooth", AT_SMOOTH },
-    { "cliff", AT_CLIFF }, { "water", AT_WATER }, { "ramp", AT_RAMP },
+    { "cliff", AT_CLIFF }, { "water", AT_WATER }, { "ramp", AT_RAMP }, { "pond", AT_POND }, { "sea", AT_POND },
 };
 
 /* Vertex layout offsets and flag masks for war3map.w3e version 11 and version 12. */
@@ -110,6 +114,54 @@ static int32_t Ed_AIWaterLayer(uint16_t level) {
 static int32_t Ed_AIBase(edAiTerr_t const *t) {
     war3mapVertex_t const mid = Ed_Vertex((uint32_t)((t->vx0 + t->vx1) / 2), (uint32_t)((t->vy0 + t->vy1) / 2));
     return mid.water ? Ed_AIWaterLayer(mid.waterlevel) : (int32_t)mid.level;
+}
+
+/* A vertex's ground in world units, as the game draws it and pathing measures water from (W3_Depth). */
+static float Ed_AIGroundZ(war3mapVertex_t const *v) {
+    return ((float)v->accurate_height - (float)ED_AI_ZERO) / ED_AI_RAW_UNIT + (float)v->level * TILE_SIZE - HEIGHT_COR;
+}
+
+/* How far a vertex lies from the shape's middle to its rim, 0 to 1; above 1 outside. A rectangle's is its nearer
+ * side's, so a pond in one is a basin with straight shores. */
+static float Ed_AIShapeU(edAiTerr_t const *t, int32_t vx, int32_t vy) {
+    float const wx = ed.doc.w3e->center[0] + (float)vx * TILE_SIZE;
+    float const wy = ed.doc.w3e->center[1] + (float)vy * TILE_SIZE;
+    if (t->circle) return t->radius > 0 ? hypotf(wx - t->x0, wy - t->y0) / t->radius : 2.0f;
+    float const hw = (t->x1 - t->x0) / 2, hh = (t->y1 - t->y0) / 2;
+    if (hw <= 0 || hh <= 0) return 2.0f;
+    return MAX(fabsf(wx - (t->x0 + hw)) / hw, fabsf(wy - (t->y0 + hh)) / hh);
+}
+
+/* pond and sea: a basin dug into the ground under one flat surface, the cliff layers as they are. water lowers whole
+ * layers, so its every shore was a cliff face, a block a tile wide; here the ground falls smoothly from the banks to
+ * t->value under the surface and the shore is wherever it comes up through the water, as the ponds of the 1.29.2
+ * maps lie. The surface is ED_AI_SHORE under the centre's ground, or a centre's water already there, so overlapping
+ * shapes make one pond of any outline; ground already lower stays. Vertices up to ED_AI_SHORE over the surface are
+ * wet too, so the water reaches the shore it laps, and take the bed's tile when one is given (sand, dirt: grass seen
+ * through clear water reads as a flooded meadow). */
+static void Ed_AIPond(edAiTerr_t const *t) {
+    float const slk = W3_TilesetWater(Ed_PathTables(), (char)ed.doc.w3e->tileset, NULL);
+    war3mapVertex_t const mid = Ed_Vertex((uint32_t)((t->vx0 + t->vx1) / 2), (uint32_t)((t->vy0 + t->vy1) / 2));
+    float const zs = mid.water ? W3_WaterSurfaceHeight(mid.waterlevel, slk) : Ed_AIGroundZ(&mid) - ED_AI_SHORE;
+    long const raw = lroundf(ED_AI_ZERO + ED_AI_RAW_UNIT * (zs - slk * TILE_SIZE));
+    uint16_t const wl = (uint16_t)MAX(0, MIN(raw, ED_AI_WATER_MASK));
+    uint16_t const flag = ed_ai_vbits[Ed_AIV12()].water;
+    for (int32_t vy = MAX(0, t->vy0 - 1); vy <= MIN((int32_t)ed.doc.w3e->height - 1, t->vy1 + 1); vy++)
+        for (int32_t vx = MAX(0, t->vx0 - 1); vx <= MIN((int32_t)ed.doc.w3e->width - 1, t->vx1 + 1); vx++) {
+            uint32_t const ux = (uint32_t)vx, uy = (uint32_t)vy;
+            float const u = Ed_AIShapeU(t, vx, vy), u2 = u * u;
+            war3mapVertex_t const v = Ed_Vertex(ux, uy);
+            if (u >= 1) { /* the ring around: the surface's level for the shore cells it closes, wet or not */
+                if (!v.water) Ed_AISetWater(ux, uy, wl);
+                continue;
+            }
+            float const z = MIN(Ed_AIGroundZ(&v), zs - t->value * (1 - u2) + 2 * ED_AI_SHORE * u2 * u2);
+            long const h = lroundf(ED_AI_ZERO + ED_AI_RAW_UNIT * (z - (float)v.level * TILE_SIZE + HEIGHT_COR));
+            Ed_AISetHeight(ux, uy, (uint16_t)MAX(ED_HEIGHT_MIN, MIN(h, ED_HEIGHT_MAX)));
+            if (z >= zs + ED_AI_SHORE) continue;
+            Ed_AISetFlag(ux, uy, flag, true), Ed_AISetWater(ux, uy, wl);
+            if (t->slot >= 0) Ed_SetTile(ux, uy, (uint32_t)t->slot); /* the bed, and the wet band of its shore */
+        }
 }
 
 static uint8_t Ed_AICell(void) {
@@ -244,6 +296,16 @@ static bool Ed_AIParseTerrain(edAiTerr_t *t) {
     } else if (t->op == AT_CLIFF) {
         if (argc <= arg_i || !Ed_AIInt(ed.ei.Argv(arg_i), &t->slot) || t->slot < 0 || t->slot > ED_MAX_LAYER) return false;
         if (argc > arg_i + 1) t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(arg_i + 1));
+    } else if (t->op == AT_POND) {
+        int tile_i = arg_i; /* [depth] [bed tile], either left out */
+        t->value = !strcasecmp(ed.ei.Argv(op_i), "sea") ? ED_AI_SEA : ED_AI_POND, t->slot = -1;
+        if (argc > arg_i && Ed_AIFloat(ed.ei.Argv(arg_i), &t->value)) {
+            if (t->value <= 0) return false;
+            tile_i++;
+        }
+        if (argc > tile_i + 1) return false;
+        if (argc > tile_i && (t->slot = Ed_AIFindSlot(ed.doc.w3e->grounds, ARRAY_COUNT(ed.doc.w3e->grounds), ed.ei.Argv(tile_i))) < 0)
+            return Ed_ReplyError("ed_terrain: tile %s is not in this map's tileset", ed.ei.Argv(tile_i)), false;
     } else if (t->op == AT_WATER) {
         if (argc <= arg_i) return false;
         cstring_t const wm = ed.ei.Argv(arg_i);
@@ -263,6 +325,7 @@ static void Ed_AIApplyTerrain(edAiTerr_t const *t, uint8_t const *before) {
     int32_t const base = Ed_AIBase(t);
     int32_t const wtarget = MAX(0, base - t->water_mode);
     uint16_t const wlevel = Ed_AIWaterLevel(base);
+    if (t->op == AT_POND) return Ed_AIPond(t);
     if (!ed.brush.rng) ed.brush.rng = (ed.time * 2654435761u) | 1;
     for (int32_t vy = t->vy0; vy <= t->vy1; vy++) {
         for (int32_t vx = t->vx0; vx <= t->vx1; vx++) {
@@ -339,7 +402,7 @@ static void Ed_Terrain_f(void) {
     if (!Ed_AINeedMap("ed_terrain")) return;
     if (!Ed_AIParseTerrain(&t)) {
         if (!ed.status[0])
-            Ed_ReplyError("usage: ed_terrain <circle cx cy r | rect x0 y0 x1 y1> <tile|blight|unblight|boundary|unboundary|height|raise|lower|smooth|cliff|water|ramp> [arg]");
+            Ed_ReplyError("usage: ed_terrain <circle cx cy r | rect x0 y0 x1 y1> <tile|blight|unblight|boundary|unboundary|height|raise|lower|smooth|cliff|water|ramp|pond|sea> [arg]");
         return;
     }
     size_t const bytes = Ed_VertBytes();
