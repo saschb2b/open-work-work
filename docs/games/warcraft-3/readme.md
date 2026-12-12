@@ -110,6 +110,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
+- [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
