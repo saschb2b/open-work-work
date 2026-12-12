@@ -35,19 +35,26 @@ except oww.Stopped:
 
 
 def alive(pid: int) -> bool:
+    """A zombie (Z) has ended. An orphaned one is reaped by init while we look: it shows X (being reaped), then its
+    /proc entry vanishes or fails to read with ESRCH after kill(0) found it. Each of those is the end too."""
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+        if not Path("/proc").is_dir():  # macOS: no /proc, kill(0) is all there is
+            return True
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (ProcessLookupError, FileNotFoundError):
         return False
-    stat = Path(f"/proc/{pid}/stat")  # a zombie not reaped yet has ended
-    return not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    return stat.rsplit(")", 1)[1].split()[0] not in ("Z", "X")
 
 
 def wait_for(condition, seconds: float) -> bool:
+    """Whether condition held once within seconds; it is not asked again after it held."""
     end = time.monotonic() + seconds
-    while time.monotonic() < end and not condition():
+    while not condition():
+        if time.monotonic() >= end:
+            return False
         time.sleep(0.05)
-    return condition()
+    return True
 
 
 @unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX; on Windows stop_child uses taskkill /T")
@@ -60,7 +67,8 @@ class RunOwnedTests(unittest.TestCase):
         self.addCleanup(lambda: [os.kill(pid, signal.SIGKILL) for pid in self.pids if alive(pid)])
 
     def grandchild(self) -> int:
-        self.assertTrue(wait_for(lambda: self.pidfile.exists() and self.pidfile.read_text(), 30))
+        self.assertTrue(wait_for(lambda: self.pidfile.exists() and self.pidfile.read_text(), 30),
+                        "the family wrote no grandchild pid")
         self.pids.append(int(self.pidfile.read_text()))
         return self.pids[-1]
 
