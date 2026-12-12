@@ -430,9 +430,11 @@ void Ed_AIInit(void) {
     Ed_AIAtmosInit();
     Ed_AIScatterInit();
     Ed_AITilesetInit();
+    Ed_AIBoundsInit();
 }
 
 void Ed_AIShutdown(void) {
+    Ed_AIBoundsShutdown();
     Ed_AITilesetShutdown();
     Ed_AIScatterShutdown();
     Ed_AIAtmosShutdown();

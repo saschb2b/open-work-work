@@ -25,6 +25,10 @@ bool Ed_CanResize(cstring_t *why);
 /* The open map's terrain as add tiles more at its left, right, bottom and top make it: its size and corner only, for
  * the camera bounds that follow (W3_CameraBounds); it holds no vertices. */
 w3eFile_t Ed_Resized(int32_t const add[4]);
+/* w's playable area and camera bounds as its margins leave them on a terrain of e's size and corner (W3_CameraBounds);
+ * false when the bounds are out of order, their left at or past their right or their bottom at or past their top:
+ * where the Size page's arrows stop, and what ed_bounds refuses. */
+bool Ed_CameraInOrder(w3iFile_t *w, w3eFile_t const *e);
 /* World Editor's message for a full size it refuses: a side outside [WorldEditMisc]'s MinimumMapSize to
  * MaximumMapSize, or one that is no multiple of the smallest. NULL for a size it takes. */
 cstring_t Ed_SizeRefused(int32_t const add[4]);

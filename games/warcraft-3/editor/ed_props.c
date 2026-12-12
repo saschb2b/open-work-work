@@ -526,9 +526,7 @@ static bool Ed_MoveSide(w3iFile_t *w, uint32_t side, int32_t d, bool move) {
     else if (ed_mp.camera && w->margins[side] + d >= 0) t.margins[side] += d;
     else return false;
     w3eFile_t const e = Ed_Resized(add);
-    if ((int32_t)e.width < 2 || (int32_t)e.height < 2) return false;
-    W3_CameraBounds(&t, &e);
-    if (t.camera[0] >= t.camera[2] || t.camera[1] >= t.camera[3]) return false;
+    if ((int32_t)e.width < 2 || (int32_t)e.height < 2 || !Ed_CameraInOrder(&t, &e)) return false;
     if (!move) return true;
     memcpy(ed_mp.add, add, sizeof(add)), memcpy(w->margins, t.margins, sizeof(t.margins));
     W3_CameraBounds(w, &e);
