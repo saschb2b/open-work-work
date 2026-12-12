@@ -112,6 +112,10 @@ No `entityState_t` or `playerState_t` network fields are added.
 
 - Hero buttons start at the top-left edge of the rendered world immediately below the upper menu and stack vertically.
 - The idle-worker button sits at `WC3_HUD_IDLE_WORKER_X/Y`, `0.0375` square, wholly above the console's top edge: retail 1.29.2 at 2560x1440 draws its outer edge at x 12..102 px and y 942..1031 px (2400 px per UI unit). It used to be `0.04` square at y `0.4165` and overlapped the console art. On widescreen its horizontal offset is measured from the physical left edge rather than from the centered 4:3 HUD safe area.
+- The idle-worker tooltip is `GlobalStrings.fdf`'s `IDLE_PEON` over `IDLE_PEON_DESC` ("Idle Workers (F8)" / "One or
+  more workers aren't earning their keep."), which a map's `war3mapSkin.txt` `[FrameDef]` may rename (Castle Fight:
+  "Your Builder (F8)" / "Jump to your Builder"). It was a fixed "Select Idle Worker"
+  (`wc3_idle_worker_tooltip.idle_worker_button_reads_idle_peon_strings`).
 - The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count). It used to be bare text on the icon.
 - A Hero with unspent skill points uses the same number box, showing the current `hero.skillpoints` value and omitting it at zero.
 - Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a cyan mana bar when the Hero has a mana pool. The vertical slot spacing accommodates both without overlapping the next portrait. Dead Heroes keep their icon and display an empty health fill.

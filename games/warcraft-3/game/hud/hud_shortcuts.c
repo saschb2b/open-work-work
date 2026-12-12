@@ -106,7 +106,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     uint32_t idle_count = 0;
     uint32_t shortcut_root;
     char command[64];
-    char tooltip[128];
+    char tooltip[512]; /* a map's IDLE_PEON and IDLE_PEON_DESC with their colour codes */
 
     if (!clent || !(client = clent->client)) return;
 
@@ -175,8 +175,11 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     if (idle_count && next_idle) {
         uint32_t number = (uint32_t)(next_idle - globals.edicts);
         snprintf(command, sizeof(command), "idleworker %u", (unsigned)number);
+        /* GlobalStrings.fdf's "tip\nubertip", which a map's war3mapSkin.txt may rename; this was a fixed English
+         * "Select Idle Worker". */
+        snprintf(tooltip, sizeof(tooltip), "%s\n%s", UI_GetString("IDLE_PEON"), UI_GetString("IDLE_PEON_DESC"));
         UI_WriteUnitShortcutButton(shortcut_root, WC3_HUD_IDLE_WORKER_X, WC3_HUD_IDLE_WORKER_Y, WC3_HUD_IDLE_WORKER_SIZE,
-                                   next_idle, command, "Select Idle Worker", false, false, true);
+                                   next_idle, command, tooltip, false, false, true);
         UI_WriteShortcutNumber(shortcut_root, WC3_HUD_IDLE_WORKER_X, WC3_HUD_IDLE_WORKER_Y,
                                WC3_HUD_IDLE_WORKER_SIZE, WC3_HUD_IDLE_WORKER_SIZE, idle_count);
     }
