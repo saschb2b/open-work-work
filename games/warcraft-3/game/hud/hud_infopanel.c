@@ -874,7 +874,9 @@ static void FormatArmorTooltip(char *tip, size_t tip_size, char *body, size_t bo
                  InfoPanelString("COLON_UPGRADE", "Upgrade:"), upgrade);
         used = strlen(body);
     }
-    if (!InfoPanelArmorMatchupsAreDefault(type))
+    /* A changed table replaces the stock text with the multipliers, unless the map wrote its own text for this type
+     * (war3mapSkin.txt [FrameDef]): 1.29.2 shows that text, and Pokemon Defense's describes its renamed types. */
+    if (!InfoPanelArmorMatchupsAreDefault(type) && !G_MapSkinText("FrameDef", armor_tip_key))
         InfoPanelAppendArmorMatchups(body, body_size, type);
     else if (armor_tip_fallback && *armor_tip_fallback && used < body_size)
         snprintf(body + used, body_size - used, "\n\n%s",
@@ -978,7 +980,7 @@ static void FormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
                  InfoPanelString("COLON_UPGRADE", "Upgrade:"), upgrade);
         used = strlen(body);
     }
-    if (!InfoPanelDamageMatchupsAreDefault(type))
+    if (!InfoPanelDamageMatchupsAreDefault(type) && !G_MapSkinText("FrameDef", damage_tip_key))
         InfoPanelAppendDamageMatchups(body, body_size, type);
     else if (damage_tip_fallback && *damage_tip_fallback && used < body_size)
         snprintf(body + used, body_size - used, "\n\n%s",
