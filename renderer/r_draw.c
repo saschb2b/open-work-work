@@ -395,7 +395,6 @@ void R_DrawCinematicFrame(drawCinematicFrame_t const *frame) {
 }
 
 static bool R_MinimapPointForWorld(vec3_t const *world, rect_t const *screen, vec2_t *out) {
-    vec2_t map_size;
     float nx;
     float ny;
 
@@ -403,14 +402,15 @@ static bool R_MinimapPointForWorld(vec3_t const *world, rect_t const *screen, ve
         return false;
     }
 
-    map_size = R_WorldSize();
-    if (map_size.x <= 0.0f || map_size.y <= 0.0f) {
+    /* The frame shows the game's playable area, not the whole world: a map's margin clamps to the frame's edge
+     * (issue #509; contacts and the camera box spanned the whole terrain, off the picture by the margins). */
+    rect_t const area = R_MinimapWorld();
+    if (area.w <= 0.0f || area.h <= 0.0f) {
         return false;
     }
 
-    vec2_t origin=R_WorldOrigin();
-    nx = (world->x - origin.x) / map_size.x;
-    ny = (world->y - origin.y) / map_size.y;
+    nx = (world->x - area.x) / area.w;
+    ny = (world->y - area.y) / area.h;
     nx = MAX(0.0f, MIN(1.0f, nx));
     ny = MAX(0.0f, MIN(1.0f, ny));
 
@@ -518,7 +518,6 @@ bool R_WorldToMinimap(vec2_t const *world, vec2_t *outScreen) {
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld) {
     size2_t window;
     rect_t scene;
-    vec2_t map_size;
     float ux, uy, nx, ny;
 
     if (!tr.hasMinimap || !outWorld) {
@@ -537,15 +536,14 @@ bool R_TraceMinimap(float x, float y, vec2_t *outWorld) {
     if (ux < r.x || ux > r.x + r.w || uy < r.y || uy > r.y + r.h) {
         return false;
     }
-    map_size = R_WorldSize();
-    if (map_size.x <= 0.0f || map_size.y <= 0.0f) {
+    rect_t const area = R_MinimapWorld(); /* the playable area, as R_MinimapPointForWorld */
+    if (area.w <= 0.0f || area.h <= 0.0f) {
         return false;
     }
     nx = (ux - r.x) / r.w;
     ny = 1.0f - (uy - r.y) / r.h; /* y is flipped in R_MinimapPointForWorld */
-    vec2_t origin=R_WorldOrigin();
-    outWorld->x = origin.x + nx * map_size.x;
-    outWorld->y = origin.y + ny * map_size.y;
+    outWorld->x = area.x + nx * area.w;
+    outWorld->y = area.y + ny * area.h;
     return true;
 }
 

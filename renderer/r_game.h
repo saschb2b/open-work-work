@@ -70,6 +70,8 @@ float R_GetCameraHeightAtPoint(float x, float y);
 bool R_CameraUsesTerrainHeight(void);
 vec2_t R_WorldSize(void);
 vec2_t R_WorldOrigin(void);
+/* The world rectangle the minimap frame shows (the game's playable area, which may be smaller than the world). */
+rect_t R_MinimapWorld(void);
 
 model_t *R_LoadModel(cstring_t modelFilename);
 void R_ReleaseModel(model_t *model);
