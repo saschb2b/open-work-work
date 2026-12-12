@@ -5218,10 +5218,12 @@ TEST(net, console_print_message_is_consumed) {
 TEST(net, set_selection_rejects_undersized_payload) {
     uint8_t buf[4];
     sizeBuf_t sb;
-    uint32_t saved_num = cl.selection.num_selected;
-    uint32_t saved_ent = cl.selection.entity_nums[0];
 
+    /* The selection the refused message must leave alone is set after the reset; it was read before it, so a
+     * selection an earlier test left behind made the comparison fail in shuffled orders. */
     test_client_stubs_init();
+    cl.selection.num_selected = 1, cl.selection.entity_nums[0] = 9;
+    uint32_t const saved_num = cl.selection.num_selected, saved_ent = cl.selection.entity_nums[0];
     /* Count says one entity, but the entity word is absent. */
     sb = make_msg_buf(buf, sizeof(buf));
     MSG_WriteByte(&sb, svc_set_selection);
@@ -5235,33 +5237,38 @@ TEST(net, set_selection_rejects_undersized_payload) {
 TEST(net, set_selection_rejects_zero_entity) {
     uint8_t buf[64];
     sizeBuf_t sb;
-    uint32_t saved_num = cl.selection.num_selected;
 
+    /* Entity number 0 is dropped and the valid one replaces the previous selection. The test read its "unchanged"
+     * count before the reset, so a selection an earlier test left behind failed it in shuffled orders. */
     test_client_stubs_init();
-    /* Entity number 0 should be rejected. */
+    cl.selection.num_selected = 1, cl.selection.entity_nums[0] = 9;
     sb = make_msg_buf(buf, sizeof(buf));
     MSG_WriteByte(&sb, svc_set_selection);
-    MSG_WriteByte(&sb, 1);
+    MSG_WriteByte(&sb, 2);
     MSG_WriteLong(&sb, 0); /* entity 0 */
+    MSG_WriteLong(&sb, 5);
     sb.readcount = 0;
     CL_ParseServerMessage(&sb);
-    T_EQ(cl.selection.num_selected, saved_num);
+    T_EQ(cl.selection.num_selected, 1);
+    T_EQ(cl.selection.entity_nums[0], 5);
 }
 
 TEST(net, set_selection_rejects_entity_exceeding_max) {
     uint8_t buf[64];
     sizeBuf_t sb;
-    uint32_t saved_num = cl.selection.num_selected;
 
+    /* Entity number >= MAX_CLIENT_ENTITIES is dropped and the valid one replaces the previous selection. */
     test_client_stubs_init();
-    /* Entity number >= MAX_CLIENT_ENTITIES should be rejected. */
+    cl.selection.num_selected = 1, cl.selection.entity_nums[0] = 9;
     sb = make_msg_buf(buf, sizeof(buf));
     MSG_WriteByte(&sb, svc_set_selection);
-    MSG_WriteByte(&sb, 1);
+    MSG_WriteByte(&sb, 2);
     MSG_WriteLong(&sb, MAX_CLIENT_ENTITIES);
+    MSG_WriteLong(&sb, 5);
     sb.readcount = 0;
     CL_ParseServerMessage(&sb);
-    T_EQ(cl.selection.num_selected, saved_num);
+    T_EQ(cl.selection.num_selected, 1);
+    T_EQ(cl.selection.entity_nums[0], 5);
 }
 
 TEST(net, order_marker_configstring_precache_replace_and_clear) {

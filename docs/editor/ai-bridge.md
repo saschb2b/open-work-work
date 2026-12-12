@@ -130,3 +130,7 @@ python3 tools/oww.py editor \
   to the tileset first (Modify Tileset). Checked by
   `editor_ai_clifftype.clifftype_changes_only_the_cliff_type_of_the_shapes_vertices`
   (`games/warcraft-3/tests/test_editor_ai_clifftype.c`).
+- **An unknown cliff type is refused.** The optional `[cliff4cc]` of `cliff` and `water` is refused the same way
+  (`Ed_AICliff`): no edit and no undo entry, where both ran on with each vertex's old type and replied success.
+  Checked by `editor_ai_cliff_unknown.cliff_and_water_refuse_a_cliff_type_the_tileset_lacks`
+  (`games/warcraft-3/tests/test_editor_ai_cliff_unknown.c`).
