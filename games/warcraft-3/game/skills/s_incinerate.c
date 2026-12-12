@@ -28,10 +28,15 @@ void S_IncinerateOnHit(edict_t *attacker, edict_t *target) {
     cstring_t buff;
     uint32_t stacks, code, rank;
     /* The mana-paid arrow is optional. If owned but disabled/without mana,
-     * attacks remain ordinary: never silently fall back to passive ANic. */
+     * attacks remain ordinary: never silently fall back to passive ANic.
+     * A target order or click arms one shot (S_IncinerateArrowIssueOrder):
+     * this hit consumes it whether or not it fires, as Black Arrow's. */
     if (ability.alias && ability.level) {
+        heroabilitystatus_t *manual = unit_findstatus(attacker, ability.alias);
+        bool const armed = manual && (manual->buff_flags & WC3_STATUS_BUFF_ONE_SHOT_ATTACK);
+        if (armed) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
         if (S_UnitIsSilenced(attacker) ||
-            !G_UnitAutocastIsOn(attacker, ability.alias) ||
+            (!armed && !G_UnitAutocastIsOn(attacker, ability.alias)) ||
             !target || !S_SpellAllowsTarget(ability.alias, attacker, target) ||
             !S_SpellSpendMana(attacker, ability.alias, ability.level)) return;
     } else ability = S_ResolveAbilityAlias(attacker, ID_INCINERATE);
@@ -49,6 +54,13 @@ void S_IncinerateOnHit(edict_t *attacker, edict_t *target) {
     S_SpellDamage(target, attacker, (int)(MAX(0.0f, S_SpellData(code, rank, 1)) * stacks));
 }
 
+/* Incinerate Arrow's target order and click: one attack whose hit carries the arrow, with its autocast on or off. */
+bool S_IncinerateArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
+    return attacker && target && G_AbilityCode(ability) == ID_INCINERATE_ARROW && G_UnitAbilityLevel(attacker, ability) &&
+        S_AttackCanTarget(attacker, target) && S_SpellAllowsTarget(ability, attacker, target) &&
+        S_AttackArmOneShot(attacker, target, ability);
+}
+
 /* Consume the mark before spawning/damaging: nested death events must not explode it twice. */
 BZ_ABILITY_PROC(CAbilityIncinerate) {
     heroabilitystatus_t *slot = call ? call->status.slot : NULL;
@@ -58,6 +70,7 @@ BZ_ABILITY_PROC(CAbilityIncinerate) {
         return ent && ent->unit_state && ent->unit_state->autocast == code;
     if (msg == A_AUTOCAST_SET) return true;
     if (msg == A_ORDER) return S_SpellToggleOrder(ent, call, true);
+    if (msg == A_ISSUED_TARGET_ORDER) return S_SpellArrowOrder(ent, call, S_IncinerateArrowIssueOrder);
     /* Attack modifiers are consumed by confirmed hits, not periodic target acquisition. */
     if (msg == A_AUTOCAST_ACQUIRE) return false;
     if (msg != A_STATUS_DEATH || !slot) return CAbilitySimpleSpell(ent, msg, call);

@@ -272,6 +272,7 @@ BZ_ABILITY_PROC(CAbilityColdArrows) {
     case A_TOGGLE_ON: return active;
     case A_AUTOCAST_ON: return active;
     case A_AUTOCAST_SET: return true;
+    case A_ISSUED_TARGET_ORDER: return S_SpellArrowOrder(ent, call, S_ColdArrowsIssueOrder);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

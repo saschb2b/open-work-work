@@ -131,14 +131,14 @@ profile, own id first and then the AbilityData `code`, as `S_AbilityOrder` does:
 | `Adef` Defend | `defend` | `undefend` | its status |
 | `Amdf` Magic Defense | `magicdefense` | `magicundefense` | its status (`CAbilitySimpleSpell`'s `A_TOGGLE_ON`) |
 | `AEim`, `ACim` Immolation | `immolation` | `unimmolation` | the `BEim` status |
-| `AEpa` Poison Arrows | `poisonarrows` (`Orderon`) | `unpoisonarrows` | its status (the click toggles it here) |
+| `AEpa` Poison Arrows | `poisonarrows` (`Orderon`) | `unpoisonarrows` | its autocast (Searing Arrows' procedure) |
 | `AHfa`, `ACsa` Searing Arrows | `flamingarrows` | `unflamingarrows` | its autocast |
 | `ANba`, `ACbk` Black Arrow | `blackarrowon` (`Orderon`) | `blackarrowoff` | its autocast |
 | `ANia` Incinerate Arrow | `incineratearrowon` (`Orderon`) | `incineratearrowoff` (see below) | its autocast |
 | `Asb1`-`Asb3` Submerge | `submerge` | `unsubmerge` | submerged (its own `submerge_orders` `A_ORDER`) |
 
-The arrows' `Order` (`blackarrow`, `poisonarrowstarg`, `incineratearrow`) is their one-shot cast at a target, which
-no walk answers yet. 1.29.2's `ANia` gives `incineratearrowon` as its `Orderoff` too; retail numbers every pair's off
+The arrows' `Order` (`blackarrow`, `poisonarrowstarg`, `incineratearrow`) is their one-shot attack at a target
+([Arrow target orders](#arrow-target-orders)). 1.29.2's `ANia` gives `incineratearrowon` as its `Orderoff` too; retail numbers every pair's off
 order one after its on (852177 `immolation`, 852178 `unimmolation`), so `S_ToggleOrder` takes the next id's,
 `incineratearrowoff`, and logs it once (`HACK:`).
 
@@ -155,6 +155,40 @@ The command card publishes the same orders: a toggle button's click (`spell_cmd`
 order it carried out, after the flip, and a right-click on any autocast (`CMD_Autocast`, `g_commands.c`) issues its
 on or off order (`healon`, `flamingarrows`). Tests: `wc3_spell.toggle_*` (`t_toggle_orders.c`). Before, all these
 orders were refused and the clicks published nothing (issue #480).
+
+### Arrow target orders
+
+An arrow's button is a one-shot: the click opens target mode and the chosen unit takes one attack carrying the arrow,
+whose mana is spent at the shot; the autocast stays as it was. Its order is the arrow's target order,
+`S_ArrowTargetOrder(code)` (`s_skills.c`): the stock profile's `Order` when it is not the on order, else the order
+table's row before the on order, as retail numbers each arrow's target, on and off orders in a row:
+
+| Arrow | Target order | From |
+|---|---|---|
+| `ANba`, `ACbk` Black Arrow | `blackarrow` (852577) | `Order` |
+| `ANia` Incinerate Arrow | `incineratearrow` (852670) | `Order` |
+| `AEpa` Poison Arrows | `poisonarrowstarg` (852254) | `Order` |
+| `AHfa`, `ACsa` Searing Arrows | `flamingarrowstarg` (852173) | the id before `Order`'s `flamingarrows` (`HACK:`, logged once) |
+| `AHca`, `ACcw`, `ANfa` Cold Arrows; `Afak` Orb of Annihilation | none | their profiles name no order at all |
+
+The arrow's procedure owns it. `S_UnitIssuedTargetOrder` sends the issuer's abilities `A_ISSUED_TARGET_ORDER` (after
+the built-in target orders of `unit_issuetargetorder_now`, `m_unit.c`), and each arrow procedure answers it with
+`S_SpellArrowOrder` (`s_spell.c`) and its one-shot (`S_BlackArrowIssueOrder`, `S_SearingArrowsIssueOrder`,
+`S_ColdArrowsIssueOrder`, `S_IncinerateArrowIssueOrder`): its target order, compared by id, arms the shot through
+`S_AttackArmOneShot` (`s_attack.c`: a `WC3_STATUS_BUFF_ONE_SHOT_ATTACK` status of the arrow's code that the launch or
+the hit consumes) and orders the attack; another order is unhandled. `G_IssueUnitTargetOrder` then publishes the
+issued-target-order events and keeps the arrow's order as the current one. The click (`spell_unit_target_selected`)
+sends the same message with no order, so the button and the order share one path, and issues the target order once
+accepted. Learned hero abilities get these messages since this fix: `unit_dispatch_authored_abilities` used to ask
+`G_ActorHasSkill` for a learned rank too, which reads only the unit's list and script-added abilities.
+
+Incinerate Arrow's click opens target mode like the other arrows (`ANia` has `SPELL_TARGET_UNIT` and is left out of
+`spell_cmd`'s toggle branch); before, it flipped a toggle that has no cast and did nothing. `S_IncinerateOnHit`
+consumes the armed shot whether it fires or not, as Black Arrow does. Poison Arrows (`AEpa`) runs on
+`CAbilityFlamingArrows`: 1.29.2 gives it Searing Arrows' art and missile and autocast orders, while it was a status the
+click toggled, firing without mana. Tests: `wc3_spell.arrow_*` (`t_arrow_target_orders.c`). Before, every target order
+was refused and the clicks published nothing (issue #494). Cold Arrows' orders (`coldarrows`, `uncoldarrows`,
+`coldarrowstarg`) stay unanswered: no profile names them, and retail binds them to the class (issue #510).
 
 ## Delegation
 
