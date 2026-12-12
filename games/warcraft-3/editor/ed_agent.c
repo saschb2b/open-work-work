@@ -22,6 +22,9 @@
 #define ED_AGENT_CHIP 32         // bytes; one chip's text, "+512 doodads"
 #define ED_AGENT_PAD 14.0f       // pixels; a chip's or a badge's text inset, both sides together
 #define ED_AGENT_BADGE 84.0f     // pixels; the state badge's cell: "12 errors" fits
+#define ED_AGENT_HEAD 22.0f      // pixels; the header row's height (counts, Pin, Clear) and the pin's row under it
+#define ED_AGENT_EDGE 24.0f      // pixels; the panel window's padding on both sides together, and the group's border
+#define ED_AGENT_CLEAR 60.0f     // pixels; the Clear button's width
 #define ED_AGENT_PILL "AI working..."
 
 /* What a card is at: its request runs, ran, was taken back by Revert or accepted by Keep. */
@@ -62,6 +65,18 @@ static struct { cstring_t text; uint32_t kinds; } const ed_agent_kinds[] = {
     { "objects", 1u << CMD_OBJECTS },
     { "map properties", 1u << CMD_PROPS | 1u << CMD_FILES | 1u << CMD_MISC | 1u << CMD_RESIZE },
 };
+
+/* A card's buttons: what each does and why it is greyed (agent-panel.md's button table). */
+typedef enum { AGENT_SHOW, AGENT_REVERT, AGENT_RESTORE, AGENT_KEEP, AGENT_CHIP } edAgentAct_t;
+static struct { cstring_t label, tip, why; } const ed_agent_buttons[AGENT_CHIP] = {
+    [AGENT_SHOW] = { "Show", "Select what it touched and frame it", "Its map is not the open one" },
+    [AGENT_REVERT] = { "Revert", "Take its edits back", "A later change is on top of it: undo that first" },
+    [AGENT_RESTORE] = { "Restore", "Put its edits back", "An edit made since ended the redo history" },
+    [AGENT_KEEP] = { "Keep", "Accept it: the card offers no Revert any more", "" },
+};
+
+/* One thing in a card's flow of chips and buttons: a chip's text, or a button (act) and whether it can run. */
+typedef struct { cstring_t text; edAgentAct_t act; bool can; } edAgentItem_t;
 
 /* The cards, newest first; busy while cards[0]'s request runs. queries: requests that only read (no card stays for
  * them). shown: the panel came to the front at the session's first request, which it does once, so a user who put it
@@ -228,17 +243,6 @@ static void Ed_AgentChip(struct nk_context *nk, cstring_t text, struct nk_color 
     nk_draw_text(out, nk_rect(r.x + (r.w - w) / 2, r.y + (r.h - f->height) / 2, w, f->height), text, len, f, bg, fg);
 }
 
-/* A button of the given width, greyed while it cannot run; tip says what it does, why why it cannot. True when it
- * was clicked and can run. */
-static bool Ed_AgentButton(struct nk_context *nk, cstring_t label, bool can, cstring_t tip, cstring_t why) {
-    nk_layout_row_push(nk, Ed_TextWidth(label) + 2 * ED_AGENT_PAD);
-    if (nk_widget_is_hovered(nk)) Ed_Tooltip(can ? tip : why);
-    if (!can) Ed_Grey(true);
-    bool const hit = nk_button_label(nk, label) && can;
-    if (!can) Ed_Grey(false);
-    return hit;
-}
-
 /* The badge: what the request is at, in the theme's color for it. */
 static void Ed_AgentBadge(struct nk_context *nk, edAgentCard_t const *c) {
     edpTheme_t const *t = Edp_Theme();
@@ -253,40 +257,76 @@ static void Ed_AgentBadge(struct nk_context *nk, edAgentCard_t const *c) {
     Ed_AgentChip(nk, text, fg, t->raised);
 }
 
-/* One card: its badge, name, chips and buttons in a row of the panel's width w, its first error under it. */
+/* An item's cell: a chip's text with its inset, a button's with room for its frame. */
+static float Ed_AgentItemWidth(edAgentItem_t const *it) {
+    return Ed_TextWidth(it->text) + (it->act == AGENT_CHIP ? ED_AGENT_PAD : 2 * ED_AGENT_PAD);
+}
+
+/* A button greyed while it cannot run, its tooltip saying what it does or why it cannot. True when it was clicked and
+ * can run. */
+static bool Ed_AgentButton(struct nk_context *nk, edAgentItem_t const *it) {
+    if (nk_widget_is_hovered(nk)) Ed_Tooltip(it->can ? ed_agent_buttons[it->act].tip : ed_agent_buttons[it->act].why);
+    if (!it->can) Ed_Grey(true);
+    bool const hit = nk_button_label(nk, it->text) && it->can;
+    if (!it->can) Ed_Grey(false);
+    return hit;
+}
+
+/* A card's chips and buttons in rows of width w, as many to a row as fit: the bottom dock is about a third of the
+ * window wide, so one row of badge, name, chips and buttons overflowed into a scrollbar. The button clicked, or
+ * AGENT_CHIP for none. */
+static edAgentAct_t Ed_AgentFlow(struct nk_context *nk, edAgentItem_t const *items, uint32_t n, float w) {
+    edpTheme_t const *t = Edp_Theme();
+    float const gap = nk->style.window.spacing.x;
+    edAgentAct_t hit = AGENT_CHIP;
+    for (uint32_t i = 0, j; i < n; i = j) {
+        float used = 0;
+        for (j = i; j < n && (j == i || used + Ed_AgentItemWidth(&items[j]) <= w); j++)
+            used += Ed_AgentItemWidth(&items[j]) + gap;
+        nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_ROW, (int)(j - i));
+        for (edAgentItem_t const *it = &items[i]; it < &items[j]; it++) {
+            nk_layout_row_push(nk, Ed_AgentItemWidth(it));
+            if (it->act == AGENT_CHIP) Ed_AgentChip(nk, it->text, t->text_muted, t->surface_alt);
+            else if (Ed_AgentButton(nk, it)) hit = it->act;
+        }
+        nk_layout_row_end(nk);
+    }
+    return hit;
+}
+
+/* One card in the panel's width w under a hairline: its badge and name, its chips and buttons, its first error.
+ * Revert, Restore and Keep only on a card whose request made edits; Revert while done, Restore once reverted. */
 static void Ed_AgentCard(struct nk_context *nk, edAgentCard_t *c, float w) {
     edpTheme_t const *t = Edp_Theme();
     char chips[ED_AGENT_CHIPS][ED_AGENT_CHIP];
-    uint32_t const n = Ed_AgentChips(c, chips);
-    bool const made = c->edits && (c->state == AGENT_DONE || c->state == AGENT_REVERTED);
-    bool const show = !IS_ARRAY_EMPTY(c->refs) || c->area, keep = made && c->state == AGENT_DONE;
-    float const gap = nk->style.window.spacing.x;
-    float used = ED_AGENT_BADGE + gap;
-    FOR_LOOP(i, n) used += Ed_TextWidth(chips[i]) + ED_AGENT_PAD + gap;
-    used += (show ? Ed_TextWidth("Show") : 0) + (made ? Ed_TextWidth("Restore") : 0) + (keep ? Ed_TextWidth("Keep") : 0);
-    used += (float)(show + made + keep) * (2 * ED_AGENT_PAD + gap);
-    nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_ROW, 2 + (int)n + show + made + keep);
+    edAgentItem_t items[ED_AGENT_CHIPS + 3];
+    uint32_t const nc = Ed_AgentChips(c, chips);
+    uint32_t n = 0;
+    bool const made = c->edits && (c->state == AGENT_DONE || c->state == AGENT_REVERTED), done = c->state == AGENT_DONE;
+    edAgentAct_t const back = done ? AGENT_REVERT : AGENT_RESTORE;
+    FOR_LOOP(i, nc) items[n++] = (edAgentItem_t){ chips[i], AGENT_CHIP, true };
+    if (!IS_ARRAY_EMPTY(c->refs) || c->area)
+        items[n++] = (edAgentItem_t){ ed_agent_buttons[AGENT_SHOW].label, AGENT_SHOW, Ed_AgentHere(c) };
+    if (made) items[n++] = (edAgentItem_t){ ed_agent_buttons[back].label, back, Ed_AgentTop(c, !done) };
+    if (made && done) items[n++] = (edAgentItem_t){ ed_agent_buttons[AGENT_KEEP].label, AGENT_KEEP, true };
+    nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_ROW, 2);
+    struct nk_rect const top = nk_widget_bounds(nk); /* a hairline over the card: a spacing row is a text row tall */
+    nk_stroke_line(nk_window_get_canvas(nk), top.x, top.y - 2, top.x + w, top.y - 2, 1.0f, t->border_subtle);
     Ed_AgentBadge(nk, c);
-    nk_layout_row_push(nk, MAX(80.0f, w - used));
+    nk_layout_row_push(nk, MAX(80.0f, w - ED_AGENT_BADGE - nk->style.window.spacing.x));
     nk_label_colored(nk, c->name, NK_TEXT_LEFT, c->state == AGENT_REVERTED ? t->text_muted : t->text);
-    FOR_LOOP(i, n) {
-        nk_layout_row_push(nk, Ed_TextWidth(chips[i]) + ED_AGENT_PAD);
-        Ed_AgentChip(nk, chips[i], t->text_muted, t->surface_alt);
-    }
-    if (show && Ed_AgentButton(nk, "Show", Ed_AgentHere(c), "Select what it touched and frame it", "Its map is not the open one"))
-        Ed_AgentShow(c);
-    if (made && c->state == AGENT_DONE && Ed_AgentButton(nk, "Revert", Ed_AgentTop(c, false), "Take its edits back",
-                                                           "A later change is on top of it: undo that first"))
-        Ed_AgentRevert(c, false);
-    if (made && c->state == AGENT_REVERTED && Ed_AgentButton(nk, "Restore", Ed_AgentTop(c, true), "Put its edits back",
-                                                               "An edit made since ended the redo history"))
-        Ed_AgentRevert(c, true);
-    if (keep && Ed_AgentButton(nk, "Keep", true, "Accept it: the card offers no Revert any more", ""))
-        c->state = AGENT_KEPT;
     nk_layout_row_end(nk);
-    if (!c->error[0]) return;
-    nk_layout_row_dynamic(nk, ED_AGENT_ROW - 6.0f, 1);
-    nk_label_colored(nk, c->error, NK_TEXT_LEFT, t->danger);
+    switch (Ed_AgentFlow(nk, items, n, w)) {
+    case AGENT_SHOW: Ed_AgentShow(c); break;
+    case AGENT_REVERT: Ed_AgentRevert(c, false); break;
+    case AGENT_RESTORE: Ed_AgentRevert(c, true); break;
+    case AGENT_KEEP: c->state = AGENT_KEPT; break;
+    case AGENT_CHIP: break;
+    }
+    if (c->error[0]) {
+        nk_layout_row_dynamic(nk, ED_AGENT_ROW - 6.0f, 1);
+        nk_label_colored(nk, c->error, NK_TEXT_LEFT, t->danger);
+    }
 }
 
 /* The finished cards let go, and the count of queries; a running request's card stays. */
@@ -295,28 +335,31 @@ static void Ed_AgentClear(void) {
     eda.count = eda.busy, eda.queries = 0;
 }
 
+/* The panel: one header row (the counts, Pin selection, Clear), the pin under it while one is kept, then the cards.
+ * The drawer opens 180 pixels tall, so every row the header takes is a row of cards less. */
 static void Ed_AgentPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
     edpTheme_t const *t = Edp_Theme();
-    char head[256], pin[192];
+    char head[96], pin[192];
     (void)panel;
     if (nk_begin(nk, "ed_agent_panel", bounds, NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags())) {
-        float const pin_w = Ed_ContextPinWidth();
+        float const pin_w = Ed_ContextPinWidth(), gap = nk->style.window.spacing.x;
         uint32_t shown = 0;
         FOR_LOOP(i, eda.count) shown += Ed_AgentSeen(&eda.cards[i]);
         Ed_ContextSummary(pin, sizeof(pin));
-        snprintf(head, sizeof(head), "AI requests: %u%s, %u only read%s", shown, eda.busy ? " (one running)" : "", eda.queries, pin);
-        nk_layout_row_begin(nk, NK_STATIC, 22.0f, 3);
-        nk_layout_row_push(nk, MAX(120.0f, bounds.w - 100.0f - pin_w));
+        snprintf(head, sizeof(head), "%u request%s%s, %u read-only", shown, shown == 1 ? "" : "s", eda.busy ? " (1 running)" : "", eda.queries);
+        nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, 3);
+        nk_layout_row_push(nk, MAX(40.0f, bounds.w - pin_w - ED_AGENT_CLEAR - 3 * gap - ED_AGENT_EDGE));
         nk_label_colored(nk, head, NK_TEXT_LEFT, t->text_muted);
         nk_layout_row_push(nk, pin_w);
         Ed_ContextPin(nk); /* the selection and the view's middle kept for ed_context (ed_context.c) */
-        nk_layout_row_push(nk, 60.0f);
+        nk_layout_row_push(nk, ED_AGENT_CLEAR);
         if (nk_button_label(nk, "Clear")) Ed_AgentClear();
         nk_layout_row_end(nk);
-        nk_layout_row_dynamic(nk, MAX(40.0f, bounds.h - 40.0f), 1);
+        if (pin[0]) nk_layout_row_dynamic(nk, ED_AGENT_HEAD, 1), nk_label_colored(nk, pin, NK_TEXT_LEFT, t->accent);
+        nk_layout_row_dynamic(nk, MAX(40.0f, bounds.h - (pin[0] ? 2 : 1) * (ED_AGENT_HEAD + 4.0f) - ED_AGENT_EDGE), 1);
         if (nk_group_begin(nk, "ed_agent_cards", NK_WINDOW_BORDER)) {
-            nk_layout_row_dynamic(nk, 20.0f, 1);
-            if (!shown) nk_label_colored(nk, "No AI edits yet. What an AI changes through the editor's bridge shows here as it runs.", NK_TEXT_LEFT, t->text_muted);
+            /* only while there is nothing to show: an empty row still takes its height above the cards */
+            if (!shown) nk_layout_row_dynamic(nk, 20.0f, 1), nk_label_colored(nk, "No AI edits yet. What an AI changes through the editor's bridge shows here as it runs.", NK_TEXT_LEFT, t->text_muted);
             FOR_LOOP(i, eda.count) if (Ed_AgentSeen(&eda.cards[i])) Ed_AgentCard(nk, &eda.cards[i], bounds.w - 32.0f);
             nk_group_end(nk);
         }

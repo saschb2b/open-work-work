@@ -88,7 +88,7 @@ void Ed_ContextSummary(char *out, size_t size) {
     size_t n = 0;
     out[0] = '\0';
     if (!edx.pinned) return;
-    n = (size_t)snprintf(out, size, "; pinned for ed_context:");
+    n = (size_t)snprintf(out, size, "pinned for ed_context:");
     FOR_LOOP(l, LAYER_COUNT) if (edx.pin.count[l] && n < size)
         n += (size_t)snprintf(out + n, size - n, " %u %s", edx.pin.count[l], ed_context_layers[l]);
     if (n < size) snprintf(out + n, size - n, " around %g,%g", edx.pin.point[0], edx.pin.point[1]);

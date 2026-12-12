@@ -14,14 +14,16 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
 - **The status bar's "AI working..." pill** while a request runs. Clicking it brings the Agent tab to the front.
 - **One card per request that changes something, newest first** (the last 32). A request with a label, or one that
   edited, undid, redid or failed, has a card. One that only read (`ed_info`, `ed_list`, `ed_changes`, `screenshot`)
-  is counted in the header (`AI requests: 2, 14 only read`) and leaves no card, while the pill still shows it
+  is counted in the header (`2 requests, 14 read-only`) and leaves no card, while the pill still shows it
   working. An AI reads far more often than it edits: a card for each buried the edits, and a card that came and went
-  within a frame flickered. Each card shows:
+  within a frame flickered. Each card shows, in rows, as the bottom dock is about a third of the window wide (one
+  row of everything overflowed into a scrollbar at 1600x900):
   - its **badge**: `Working...`, `Done`, `N errors`, `Reverted` or `Kept`;
   - its **name**: the label of `ed_begin "<label>"` (the MCP tool's `intent`, the CLI's `--intent`), else the
     request's first command that is not `ed_begin`, `ed_end`, `wait` or a comment;
-  - its **chips**, what it touched: `+2 doodads`, `-1 unit`, `3 units changed`, `terrain`, `tileset`, `triggers`,
-    `objects`, `map properties`;
+  - its **chips** on the next rows, as many to a row as fit, what it touched: `+2 doodads`, `-1 unit`,
+    `3 units changed`, `terrain`, `tileset`, `triggers`, `objects`, `map properties`;
+  - its **buttons** on a row of their own;
   - its first **error** on a line under it.
 - **Buttons on a card:**
 
@@ -34,7 +36,8 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
 
   Revert, Restore and Keep show only on a card whose request made edits. Undoing an edit of the user's in between
   makes the request's entries top again, so Revert comes back.
-- **Pin selection / Unpin** in the panel's header, and **Clear**, which drops every finished card.
+- **Pin selection / Unpin** in the panel's header, and **Clear**, which drops every finished card. The header is
+  one row: the drawer opens 180 pixels tall, and each header row is a row of cards less.
 
 ## Named undo steps
 
@@ -74,7 +77,7 @@ context pinned=0 point=192,-64 doodads=#12,#13 units=#4
   `ed_move_obj` takes them), `cameras=` by index. Doodads and units come from the selection set; a region or camera
   comes from the one the selection names. A layer holds at most 64, then `+N`.
 - **Pin selection** keeps the selection and the view's middle, so the user can click on while the AI works from the
-  pin (`pinned=1`). The header then says what is pinned (`pinned for ed_context: 2 doodads around 192,-64`). Unpin
+  pin (`pinned=1`). A line under the header then says what is pinned (`pinned for ed_context: 2 doodads around 192,-64`). Unpin
   drops it.
 
 ## The host's part

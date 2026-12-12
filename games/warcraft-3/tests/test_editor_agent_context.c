@@ -98,7 +98,7 @@ static void TX_Step(void) {
         break;
     case 6: /* unpinned: nothing is selected now; requests that only read leave no card, only their count */
         T_ASSERT(TX_Has("context pinned=0 point=0,0") && !TX_Has("doodads="));
-        T_ASSERT(TE_Drawn("AI requests: 0, 3 only read") && !TE_Drawn("ed_context"));
+        T_ASSERT(TE_Drawn("0 requests, 3 read-only") && !TE_Drawn("ed_context"));
         TE_Close(), te.stage++;
         break;
     }
