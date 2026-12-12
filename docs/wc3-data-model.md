@@ -69,8 +69,13 @@ Several UnitBalance.slk columns come twice: the **base** value World Editor edit
 | Max mana | `umpm` → `manaN` (`baseMana`) | `realM` (`maxMana`) | Heroes: `manaN` + INT × `IntManaBonus`; units: `realM` |
 | Armor | `udef` → `def` (`baseArmor`) | `realdef` (`armor`; JASS `udfc`) | Heroes: `def` + AGI × `AgiDefenseBonus` + `AgiDefenseBase`; units: `realdef` |
 
-For all 747 stock non-hero rows of 1.29.2 the preview equals the base value, so `AddMapUnitBalanceOverride`
-(`g_metadata.c`) copies an edited base value into the preview of a unit that is not a hero; heroes recompute theirs
+For all 747 stock non-hero rows of 1.29.2 the preview equals the base value, so `SyncBalancePreviews`
+(`g_metadata.c`) copies the base values into the previews of every non-hero row that has an `HP`: after loading
+`UnitBalance.slk` and after a map's `war3map.w3u` edits (`AddMapUnitBalanceOverride`). A map optimized into its own
+`Units\UnitBalance.slk` writes its edits into the base columns and keeps an older patch's stock previews beside them:
+Fight Of Characters3 9.1a's timed dummy `h00H` has `HP` 30, `realHP` 420 and `regenHP` -1, and its knight `HP` 1000
+beside the 1.20 preview 800 (`wc3_balance_base_columns.non_heroes_spawn_with_the_base_columns_not_the_previews`).
+Heroes recompute theirs
 in `G_RecomputeHeroStats` (`m_unit.c`) from the base columns and the map's own Misc constants. Before, the map's edit
 went into the preview: BattleShips' Paladin-based ships had the Paladin's 100 life instead of their 200, and a custom
 unit kept its stock armor (`wc3_custom_maps.edited_hit_points_mana_and_armor_reach_heroes_and_units`).
