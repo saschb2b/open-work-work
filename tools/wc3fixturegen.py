@@ -50,12 +50,15 @@ LAUNCH_CONFIG = (
 
 # What main() must see. The lobby launch uses slots Human (occupied),
 # Computer, Closed and Open (unoccupied) for players 0-3 and offers no slot
-# for the Neutral player 4; the direct launch has no lobby at all.
+# for the Neutral player 4. The direct launch has no lobby at all: as 1.29.2's
+# -loadfile (World Editor's Test Map) starts a map, the local player takes the
+# first User slot and the other User slots stay empty, keeping config()'s
+# controller.
 LAUNCH_EXPECT = {
     "lobby": (("USER", "PLAYING"), ("COMPUTER", "PLAYING"), ("NONE", "EMPTY"),
               ("NONE", "EMPTY"), ("CREEP", "EMPTY")),
-    "direct": (("USER", "PLAYING"), ("USER", "PLAYING"), ("USER", "PLAYING"),
-               ("USER", "PLAYING"), ("CREEP", "EMPTY")),
+    "direct": (("USER", "PLAYING"), ("USER", "EMPTY"), ("USER", "EMPTY"),
+               ("USER", "EMPTY"), ("CREEP", "EMPTY")),
 }
 
 pack = lambda fmt, *values: struct.pack("<" + fmt, *values)

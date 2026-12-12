@@ -4,6 +4,7 @@
  * records by creation number; ed_expect stops a request made for a revision the map has left.
  */
 #include "ed_changes.h"
+#include "ed_agent.h"
 #include "ed_ai.h"
 #include "ed_batch.h"
 #include "ed_group.h"
@@ -73,14 +74,23 @@ uint32_t Ed_RecRef(edLayer_t layer, void const *rec) {
     return layer == LAYER_REGIONS ? ((w3rRegion_t const *)rec)->index : 0;
 }
 
-/* The record an edit touched, where it is once the edit ran forward or back: in the list for a move, a modify, a
- * placement made or a delete undone; in the command for a delete made or a placement undone. */
-static uint32_t Ed_ChangeRef(edCmd_t const *cmd, bool forward) {
+uint32_t Ed_ChangeRef(edCmd_t const *cmd, bool forward) {
     edList_t const *list = Ed_List(cmd->layer);
     bool const out = cmd->kind == CMD_DELETE ? forward : cmd->kind == CMD_PLACE && !forward;
     if (cmd->layer == LAYER_CAMERAS) return cmd->index;
     if (out || !list || cmd->index >= ARRAY_COUNT(list->recs)) return Ed_RecRef(cmd->layer, &cmd->rec);
     return Ed_RecRef(cmd->layer, list->recs + cmd->index * ed_places[cmd->layer].size);
+}
+
+bool Ed_ChangeArea(edCmd_t const *cmd, float rect[4], bool grow) {
+    edTerrainCmd_t const *t = &cmd->rec.terrain;
+    if (cmd->kind < CMD_TERRAIN || !t->w || !t->h || !ed.doc.w3e) return false;
+    float const *o = ed.doc.w3e->center;
+    float const r[4] = { o[0] + t->x * TILE_SIZE, o[1] + t->y * TILE_SIZE, o[0] + (t->x + t->w - 1) * TILE_SIZE,
+                         o[1] + (t->y + t->h - 1) * TILE_SIZE };
+    FOR_LOOP(i, 2) rect[i] = grow ? MIN(rect[i], r[i]) : r[i];
+    FOR_LOOP(i, 2) rect[i + 2] = grow ? MAX(rect[i + 2], r[i + 2]) : r[i + 2];
+    return true;
 }
 
 /* One edit, or each of a group's, into the revision's summary. */
@@ -90,15 +100,7 @@ static void Ed_ChangeAdd(edChange_t *c, edCmd_t const *cmd, bool forward) {
         return;
     }
     c->kinds |= 1u << cmd->kind;
-    if (cmd->kind >= CMD_TERRAIN && cmd->rec.terrain.w && cmd->rec.terrain.h && ed.doc.w3e) {
-        edTerrainCmd_t const *t = &cmd->rec.terrain;
-        float const *o = ed.doc.w3e->center;
-        float const r[4] = { o[0] + t->x * TILE_SIZE, o[1] + t->y * TILE_SIZE, o[0] + (t->x + t->w - 1) * TILE_SIZE,
-                             o[1] + (t->y + t->h - 1) * TILE_SIZE };
-        FOR_LOOP(i, 2) c->rect[i] = c->area ? MIN(c->rect[i], r[i]) : r[i];
-        FOR_LOOP(i, 2) c->rect[i + 2] = c->area ? MAX(c->rect[i + 2], r[i + 2]) : r[i + 2];
-        c->area = true;
-    }
+    c->area = Ed_ChangeArea(cmd, c->rect, c->area) || c->area;
     if (cmd->kind > CMD_MODIFY || !ed_change_layers[cmd->layer]) return;
     uint32_t const n = c->layers[cmd->layer].count++;
     if (n < ED_CHANGE_REFS) c->layers[cmd->layer].refs[n] = Ed_ChangeRef(cmd, forward);
@@ -107,7 +109,7 @@ static void Ed_ChangeAdd(edChange_t *c, edCmd_t const *cmd, bool forward) {
 void Ed_Changed(edCmd_t const *cmd, edChangeAct_t act) {
     edChange_t *c = &edc.ring[++edc.rev % ED_CHANGES];
     *c = (edChange_t){ .rev = edc.rev, .act = act, .ai = ed.ei.BridgeBusy() };
-    if (cmd) Ed_ChangeAdd(c, cmd, act != CHANGE_UNDO);
+    if (cmd) Ed_ChangeAdd(c, cmd, act != CHANGE_UNDO), Ed_AgentChanged(cmd, act); /* the running request's card */
 }
 
 /* One revision as a line: change rev=R by=ai|user act=A [kind=K,...] [units=#N,...,+M] ... [area=x0,y0,x1,y1]. */

@@ -321,10 +321,15 @@ struct game_export {
      * follows ClientDisconnect when the slot is held for hold_minutes; RETURNED follows the rejoined client's
      * ClientBegin; GONE gives the slot up for good, so the map's own leave rules apply. */
     void (*PlayerConnection)(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes);
+    /* The snapshot hooks below may run more than once per player and frame (the replay recorder builds two more
+     * snapshots for each player, docs/architecture/replays.md), so they must not change game state. CanSeeEntity is
+     * also asked for BZ_REPLAY_OBSERVER (common/replay.h): whatever the game would show anyone. */
     bool (*CanSeeEntity)(uint32_t player, edict_t const *ent);
     /* Cheap predicate, called for each visible candidate to preserve it under saturation. */
     bool (*IsSnapshotPriorityEntity)(uint32_t player, edict_t const *ent);
     void (*CustomizeEntity)(uint32_t player, edict_t const *ent, entityState_t *state);
+    /* Called once per client and frame and may advance per-player state (WC3's blight sweep); the recorder reuses
+     * the bytes it returned instead of calling it again. */
     uint32_t (*WriteClientDatagram)(edict_t *ent, uint8_t *data, uint32_t size);
     uint32_t (*PlayerCreateMap)(void);
     bool (*LoadMap)(cstring_t mapFilename, mapLoadYield_t yield);

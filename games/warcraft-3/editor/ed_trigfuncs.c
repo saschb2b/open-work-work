@@ -336,10 +336,25 @@ static bool Ed_TfCommit(void) {
         g->funcs[at] = (wtgFunc_t){ .kind = edtf.kind, .name = fn, .enabled = 1, .params = ps, .params_count = edtf.num_params };
         edtf.sel_func = (int32_t)at, edtf.sel_trig = edt.sel;
     } else {
+        /* The dialog shows a parameter as its type and value only: one left as it was keeps what it cannot show (a
+         * nested call, an array index), and the same function keeps the functions nested in it (an If's branches, a
+         * loop's actions). Before, OK rebuilt the function from the shown values: "Set A[M] = (Units in R)" became
+         * "Set A = GetUnitsInRectAll" and an If lost its body. */
         wtgFunc_t *f = &g->funcs[edtf.edit_idx];
-        uint32_t const en = f->enabled;
+        uint32_t const en = f->enabled, grp = f->group;
+        bool const same = f->name && !strcmp(f->name, fn);
+        FOR_LOOP(i, same ? MIN(edtf.num_params, ARRAY_COUNT(f->params)) : 0) {
+            wtgParam_t *old = &f->params[i];
+            int32_t const shown = old->type == WTG_UNSET ? WTG_STRING : old->type; /* as Ed_TfInitParams shows it */
+            if (shown != ps[i].type || strcmp(old->value ? old->value : "", ps[i].value)) continue;
+            Ed_TfFreeParam(&ps[i]), ps[i] = *old, *old = (wtgParam_t){ 0 };
+        }
+        wtgFunc_t *subs = same ? f->subs : NULL;
+        uint32_t const nsubs = same ? ARRAY_COUNT(f->subs) : 0;
+        if (same) f->subs = NULL, ARRAY_COUNT(f->subs) = 0;
         Ed_TfFreeFunc(f);
-        *f = (wtgFunc_t){ .kind = edtf.kind, .name = fn, .enabled = en, .params = ps, .params_count = edtf.num_params };
+        *f = (wtgFunc_t){ .kind = edtf.kind, .group = grp, .name = fn, .enabled = en, .params = ps,
+                          .params_count = edtf.num_params, .subs = subs, .subs_count = nsubs };
     }
     return Ed_TrigCommit(TS_UNDO_MODIFY_TRIGGER, false);
 }

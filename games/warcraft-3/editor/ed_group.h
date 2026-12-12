@@ -8,12 +8,16 @@
 
 #include "ed_local.h"
 
+#define ED_GROUP_LABEL 64 // bytes; a batch's own name (ed_begin "<label>", the MCP tool's intent), longer cut
+
 /* CMD_GROUP's edits, in the order they were applied; undo runs them last to first. Each is a whole edit with its own
  * record and pathing cells; the group owns them. name: the Edit menu's name of the group, S_COUNT for its first
- * edit's (by command and layer, as one such edit is named). */
+ * edit's (by command and layer, as one such edit is named). label: a batch's name as ed_begin gave it, which the
+ * Edit menu shows instead (ed_batch.c's Ed_BatchText), empty for none. */
 typedef struct edCmdGroup {
     ARRAY(edCmd_t, cmds);
     edString_t name;
+    char label[ED_GROUP_LABEL];
 } edCmdGroup_t;
 
 /* ed_doc.c: one edit forward or back, and what it holds let go as it leaves the history */

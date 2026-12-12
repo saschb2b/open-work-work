@@ -150,6 +150,31 @@ class EditorBridgeClientTest(unittest.TestCase):
                 fake.close()
         self.assertEqual(oww_editor.batched("  "), "  ")
 
+    def test_intent_names_the_request_in_ed_begin(self):
+        """The intent names the batch (the Edit menu's "Undo AI: <intent>") and the Agent panel's card
+        (docs/editor/agent-panel.md); a quote or line break in it cannot end the label or the command."""
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "bridge"
+            seen = []
+            fake = FakeBridge(bdir, lambda cmds: (seen.append(cmds), (True, ["ok"]))[1])
+            fake.start()
+            try:
+                ok, _, _ = oww_editor.run_commands(["ed_doodad LTlt 0 0"], bdir, timeout=3.0, intent="Shop area")
+                self.assertTrue(ok)
+                self.assertEqual(seen[-1], ['ed_begin "Shop area"', "ed_doodad LTlt 0 0", "ed_end"])
+                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir),
+                                                              "intent": 'Say "hi"\nnow'})
+                self.assertFalse(is_err)
+                self.assertEqual(seen[-1], ["ed_begin \"Say 'hi' now\"", "ed_info", "ed_end"])
+                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir),
+                                                              "intent": "ignored", "batch": False})
+                self.assertEqual(seen[-1], ["ed_info"])
+            finally:
+                fake.close()
+        self.assertEqual(oww_editor.batched("ed_info", "x" * 100), f'ed_begin "{"x" * 63}"\ned_info\ned_end')
+        schema = next(t for t in oww_mcp.TOOLS if t["name"] == "editor_run")["inputSchema"]["properties"]
+        self.assertIn("intent", schema)
+
     def test_mcp_lists_editor_tools(self):
         names = {t["name"] for t in oww_mcp.TOOLS}
         self.assertIn("editor_launch", names)

@@ -35,6 +35,27 @@ typedef struct {
     bool friendly, wounded; /* the side filter: which side, and only units below full life */
 } autocastPick_t;
 
+#define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
+
+/* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
+ * the caster into range, turns it to its target, waits out its cast point, then holds its backswing. */
+typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING } castPhase_t;
+
+/* An accepted cast the order paths hand to spell_cast_begin and spell_begin_target_approach: who casts what at a
+ * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor. */
+typedef struct {
+    edict_t *clent, *caster, *target, *item;
+    vec2_t const *point;
+    uint32_t code, item_spawn;
+} spellCast_t;
+
+/* The caster's moves while a cast thinker holds it: turning to its target, then its cast pose through the cast point
+ * and the backswing. Neither thinks: the thinker turns the caster and ends the cast. */
+static umove_t spell_turn_move = { "stand", ai_idle, NULL, NULL };
+static umove_t spell_cast_move = { "spell", ai_idle, NULL, NULL };
+/* The unit whose casts interrupt its current order for the length of one call (S_SpellInterrupt). */
+static edict_t *spell_interrupter;
+
 /* ---- Unified Spell Pipeline ----
 
  * All hero/unit spells route through a single cmd entry point (spell_cmd) that
@@ -954,13 +975,13 @@ static void spell_begin_channel(edict_t *caster, uint32_t code) {
     cast->origin = caster->s.origin2;
 }
 
-/* Pre-execute common work: spend mana, start cooldown, then Mana Flare probes. */
-static void spell_commit(edict_t *caster, uint32_t code, uint32_t level,
-                         edict_t *active_approach, edict_t *source_item) {
+/* Pre-execute common work at the cast point: spend mana, start cooldown, then Mana Flare probes. The cast replaced
+ * the caster's older pending casts when it was accepted (spell_cast_thinker, spell_cast_now), not here, so an
+ * ability committing from inside its own effect (Couple Instant) cannot free the thinker running it. */
+static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
     abilityitem_t committed = S_AbilityItem(code);
     abilityCall_t call = MAKE(abilityCall_t, .item = &committed);
 
-    spell_cancel_target_approaches(caster, active_approach);
     S_SpellCancelChannel(caster);
     S_HumanBreakInvisibility(caster);
     S_PermanentInvisibilityReveal(caster);
@@ -980,7 +1001,7 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level,
  * first accepted. */
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level) {
     if (!caster || !code) return;
-    spell_commit(caster, code, level, NULL, NULL);
+    spell_commit(caster, code, level, NULL);
 }
 
 /* Warcraft exposes spell response data only while dispatching the spell event.
@@ -1042,14 +1063,14 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except) {
 }
 
 /* Commit a validated unit-target spell at the point where its cast range is reached. */
-static bool spell_execute_unit_target(spellUnitTargetParams_t const *params, edict_t *active_approach) {
+static bool spell_execute_unit_target(spellUnitTargetParams_t const *params) {
     spellTarget_t st = { .type = SPELL_TARGET_UNIT, .entity = params->target };
     abilityitem_t item = { .code = params->code, .ability = params->spell };
     abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &st,
                               .source_item = params->source_item,
                               .source_item_spawn_time = params->source_item_spawn_time);
 
-    spell_commit(params->caster, params->code, params->level, active_approach, params->source_item);
+    spell_commit(params->caster, params->code, params->level, params->source_item);
     bool const blocked = !S_SpellShieldImpactDeferred(params->code) &&
         S_TryBlockSpellShield(params->caster, params->code, params->target);
     if (!blocked && (params->spell->flags & AB_CHANNEL))
@@ -1068,8 +1089,7 @@ static bool spell_execute_unit_target(spellUnitTargetParams_t const *params, edi
 static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t code,
                                        uint32_t level, ability_t const *spell,
                                        vec2_t const *point, edict_t *entity_target,
-                                       edict_t *source_item, uint32_t source_item_spawn_time,
-                                       edict_t *active_approach) {
+                                       edict_t *source_item, uint32_t source_item_spawn_time) {
     spellTarget_t st = (entity_target && spell_is_tree_interaction(spell)) ?
                        MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = entity_target) :
                        MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *point);
@@ -1078,7 +1098,7 @@ static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t
                               .source_item = source_item,
                               .source_item_spawn_time = source_item_spawn_time);
 
-    spell_commit(caster, code, level, active_approach, source_item);
+    spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL)
         spell_begin_channel(caster, code);
     spell_publish_effect(caster, code, st);
@@ -1094,12 +1114,287 @@ static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t
     return source_item ? executed : true;
 }
 
+/* Commit and run a validated no-target spell. Couple Instant can require an approach: its handler commits only once
+ * the rider has been created. */
+static bool spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    abilityitem_t item = { .code = code, .ability = spell };
+    spellTarget_t st = { .type = SPELL_TARGET_NONE };
+    bool executed;
+
+    if (spell->proc != CAbilityCoupleInstant) spell_commit(caster, code, level, source_item);
+    if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code);
+    spell_publish_effect(caster, code, st);
+    executed = spell_message(caster, A_EXECUTE, &item, &st);
+    if (executed && source_item) G_CompleteItemUse(caster, source_item);
+    return source_item ? executed : true;
+}
+
+/* The caster's cast point or backswing in ms: its UnitWeapons castpt or castbsw (The Frozen Throne), else its
+ * UnitData's (Reign of Chaos). Measured in 1.29.2 (spell-cast-phases.md): an item's use has neither; an instant
+ * spell has no cast point, and a backswing only when its profile names a cast animation (Fan of Knives' spell,slam,
+ * not Divine Shield). */
+static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t const *item, bool backswing) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    UnitWeapons_t const *w = caster->data.UnitWeapons;
+    UnitData_t const *d = caster->data.UnitData;
+    float sec = w ? (backswing ? w->castBackSwing : w->castPoint) : 0.0f;
+    char name[5] = { 0 };
+    cstring_t anim;
+
+    if (item) return 0;
+    if (spell && (spell->flags & AB_INSTANT)) {
+        S_SpellCodeString(code, name);
+        anim = FindConfigValue(name, "Animnames");
+        if (!backswing || !anim || !*anim) return 0;
+    }
+    if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
+    return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
+}
+
+/* What a cast thinker's caster faces and holds as its goal: the tree of a tree cast, the unit, or the thinker itself,
+ * whose origin is the target point; NULL for a cast at nothing. */
+static edict_t *spell_cast_goal(edict_t *thinker) { return thinker->build ? thinker->build : thinker->goalentity; }
+
+static bool spell_cast_holds(edict_t const *caster) {
+    return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
+}
+
+/* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
+ * or at itself, an item's or an instant spell's, a structure's and a unit's without turnRate face anything
+ * (attack_faces_target). */
+static bool spell_cast_faces(edict_t const *caster, uint32_t code, edict_t const *item, vec2_t const *at) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    vec2_t dir;
+
+    if (!at || item || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || !caster->data.UnitData ||
+        caster->data.UnitData->turnRate <= 0.0f) return true;
+    dir = Vector2_sub(at, &caster->s.origin2);
+    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->s.angle) >= cosf(SPELL_CAST_FACING);
+}
+
+static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
+    edict_t const *goal = spell_cast_goal(thinker);
+    return spell_cast_faces(caster, thinker->class_id, G_GetChannel(thinker)->source_item,
+                            goal && goal != caster ? &goal->s.origin2 : NULL);
+}
+
+/* The end of a cast's backswing: the caster takes up the order its cast interrupted (S_SpellInterrupt) while that
+ * order's target lives, or stands, which also starts its next queued order. */
+static void spell_cast_end(edict_t *thinker, edict_t *caster) {
+    channel_t const *cast = G_GetChannel(thinker);
+    umove_t *move = cast->resume;
+    edict_t *goal = cast->resume_goal;
+    bool const back = move && (!goal || (goal->inuse && goal->spawn_time == cast->resume_goal_spawn_time &&
+                                         !M_IsDead(goal)));
+
+    G_FreeEdict(thinker);
+    if (back) unit_setmove(caster, move), caster->goalentity = goal;
+    else unit_stand(caster);
+}
+
+/* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
+ * owns it from here, as retail ends a channel with no backswing; otherwise the caster holds its backswing. */
+static void spell_cast_after(edict_t *thinker, edict_t *caster) {
+    channel_t *cast = G_GetChannel(thinker);
+    ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
+
+    if (!thinker->inuse) return; /* a cast the effect started replaced this one */
+    if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move ||
+        (spell && (spell->flags & AB_CHANNEL))) {
+        G_FreeEdict(thinker);
+        return;
+    }
+    cast->phase = CAST_BACKSWING;
+    cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
+    if (cast->phase_end <= G_Time()) spell_cast_end(thinker, caster);
+}
+
+/* One step of a cast past its approach (castPhase_t). The cast ends when the caster died, was stunned or took another
+ * order, which replaced its move or goal; a paused caster's cast waits. `turn` turns the caster one step towards its
+ * target (not at the order, where retail's first turn update is still to come); the cast point starts on the step
+ * that brings it within SPELL_CAST_FACING. True when the cast point is over and the effect is due. */
+static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
+    channel_t *cast = G_GetChannel(thinker);
+
+    if (!caster || M_IsDead(caster) || unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED) ||
+        !spell_cast_holds(caster) || caster->goalentity != spell_cast_goal(thinker)) {
+        if (caster && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
+        G_FreeEdict(thinker);
+        return false;
+    }
+    if (!G_UnitIsWorldActive(caster)) {
+        cast->phase_end += FRAMETIME;
+        return false;
+    }
+    if (cast->phase == CAST_TURN) {
+        if (turn && !spell_cast_thinker_faces(thinker, caster)) unit_facegoal(caster);
+        if (!spell_cast_thinker_faces(thinker, caster)) return false;
+        cast->phase = CAST_POINT;
+        cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
+        unit_setmove(caster, &spell_cast_move);
+        caster->goalentity = spell_cast_goal(thinker);
+    }
+    if (G_Time() < cast->phase_end) return false;
+    if (cast->phase == CAST_POINT) return true;
+    spell_cast_end(thinker, caster);
+    return false;
+}
+
+/* A cast that reached its target's range, or was ordered in range, begins: the caster turns to its target, and one
+ * already facing it with no cast point (an instant spell's with a backswing) takes effect at once. */
+static void spell_cast_start(edict_t *thinker, edict_t *caster) {
+    G_GetChannel(thinker)->phase = CAST_TURN;
+    unit_setmove(caster, &spell_turn_move);
+    caster->goalentity = spell_cast_goal(thinker);
+    if (spell_cast_think(thinker, caster, false)) S_SpellTargetApproachThink(thinker);
+}
+
+/* The thinker that carries an accepted cast to its effect (S_SpellTargetApproachThink): the caster, the spell, the
+ * target and its incarnation, or the point in its own origin, and the item the cast comes from. It replaces the
+ * caster's older pending casts and its channel, and remembers the order a cast interrupts (S_SpellInterrupt). */
+static edict_t *spell_cast_thinker(spellCast_t const *c) {
+    edict_t *caster = c->caster, *thinker = G_Spawn();
+    channel_t *cast;
+
+    if (!thinker) return NULL;
+    cast = G_AddChannel(thinker);
+    thinker->owner = caster;
+    thinker->class_id = c->code;
+    thinker->think = S_SpellTargetApproachThink;
+    thinker->freetime = G_Time();
+    thinker->goalentity = c->point ? thinker : c->target;
+    if (c->point) thinker->s.origin2 = *c->point;
+    cast->owner_spawn_time = caster->spawn_time;
+    cast->target_spawn_time = c->target ? c->target->spawn_time : 0;
+    cast->source_item = c->item;
+    cast->source_item_spawn_time = c->item_spawn;
+    if (spell_interrupter == caster && !spell_cast_holds(caster)) {
+        cast->resume = caster->currentmove;
+        cast->resume_goal = caster->goalentity;
+        cast->resume_goal_spawn_time = caster->goalentity ? caster->goalentity->spawn_time : 0;
+    }
+    /* A unit target pointer alone cannot distinguish two casts aimed at that same unit. */
+    spell_cancel_target_approaches(caster, thinker);
+    S_SpellCancelChannel(caster);
+    return thinker;
+}
+
+/* A cast with nothing to wait for (an item's use, Divine Shield's kind, a caster facing its target with no cast point
+ * or backswing) takes effect inside its order, which replaces the caster's order as any cast does (1.29.2 stopped a
+ * walking Paladin), unless it interrupts one (S_SpellInterrupt) or begins a channel. True when it took. */
+static bool spell_cast_now(spellCast_t const *c) {
+    edict_t *caster = c->caster;
+    ability_t const *spell = S_SpellAbilityForCode(c->code);
+    uint32_t const level = S_SpellLevel(caster, c->code);
+    umove_t const *move;
+    bool took;
+
+    spell_cancel_target_approaches(caster, NULL);
+    S_SpellCancelChannel(caster);
+    move = caster->currentmove;
+    if (c->point || (c->target && spell_is_tree_interaction(spell)))
+        took = spell_execute_point_target(c->clent, caster, c->code, level, spell, c->point ? c->point : &c->target->s.origin2, c->target, c->item, c->item_spawn);
+    else if (c->target)
+        took = spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = c->code, .level = level, .spell = spell, .target = c->target, .source_item = c->item, .source_item_spawn_time = c->item_spawn));
+    else
+        took = spell_execute_no_target(caster, c->code, level, c->item);
+    if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter != caster &&
+        !(spell->flags & AB_CHANNEL))
+        unit_stand(caster);
+    return took;
+}
+
+/* Every accepted cast within range starts here (an approach starts its own at range, spell_cast_start): one with
+ * nothing to wait for takes effect at once, any other turns, waits out its cast point and holds its backswing on its
+ * thinker (issue #587). */
+static bool spell_cast_begin(spellCast_t const *c) {
+    ability_t const *spell = S_SpellAbilityForCode(c->code);
+    vec2_t const *at = c->point ? c->point : c->target && c->target != c->caster ? &c->target->s.origin2 : NULL;
+    edict_t *thinker;
+
+    if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
+        spell_cast_faces(c->caster, c->code, c->item, at))
+        return spell_cast_now(c);
+    if (!(thinker = spell_cast_thinker(c))) return false;
+    /* A tree is held in build, the thinker standing at its centre, as an approach's tree is (spell_cast_resolve). */
+    if (c->target && spell_is_tree_interaction(spell))
+        thinker->build = c->target, thinker->goalentity = thinker, thinker->s.origin2 = c->target->s.origin2;
+    spell_cast_start(thinker, c->caster);
+    return true;
+}
+
+/* A computer's or an autocast's cast in the middle of an attack or an attack-move interrupts it, and the caster
+ * takes it up again after the backswing: every cast `unit` starts until S_SpellInterrupt(NULL) remembers its order. */
+void S_SpellInterrupt(edict_t *unit) { spell_interrupter = unit; }
+
+/* The range a cast must reach: the approach's, Eat Tree's to the tree's edge. Force of Nature has no custom
+ * approach-range override. */
+static float spell_cast_range(edict_t *caster, uint32_t code) {
+    uint32_t const level = S_SpellLevel(caster, code);
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    if (spell->proc == CAbilityEatTree) return spell_tree_target_range(code, level, caster);
+    return code == MAKEFOURCC('A','E','f','n') ? S_SpellRange(code, level) : spell_approach_range(code, level, spell);
+}
+
+/* A cast at nothing never approaches: at its cast point it only checks the caster can still pay and cast it. */
+static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
+    channel_t const *cast = G_GetChannel(thinker);
+    ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
+    abilityitem_t item = { .code = thinker->class_id, .ability = spell };
+    spellTarget_t st = { .type = SPELL_TARGET_NONE };
+    uint32_t const level = caster && spell ? S_SpellLevel(caster, item.code) : 0;
+
+    if (!caster || !spell || !spell_item_source_valid(caster, cast->source_item, cast->source_item_spawn_time) ||
+        !spell_validate(NULL, caster, item.code, level, NULL, 0.0f, cast->source_item) ||
+        !spell_message(caster, A_VALIDATE, &item, &st)) {
+        G_FreeEdict(thinker);
+        return;
+    }
+    spell_execute_no_target(caster, item.code, level, cast->source_item);
+    spell_cast_after(thinker, caster);
+}
+
+/* The unit-target end of spell_cast_resolve: the ability's target rules, the range during the approach, then mana
+ * and cooldown, which can change while walking and during the cast point. The cast starts at range; at its cast
+ * point its effect runs, on a target that walked off meanwhile too. */
+static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool approach) {
+    channel_t const *cast = G_GetChannel(thinker);
+    edict_t *caster = S_SpellChannelOwner(thinker);
+    uint32_t const code = thinker->class_id, level = S_SpellLevel(caster, code);
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    float const range = spell_cast_range(caster, code);
+    abilityitem_t item = { .code = code, .ability = spell };
+    spellTarget_t st = { .type = SPELL_TARGET_UNIT, .entity = target };
+
+    if (!S_SpellAllowsTarget(code, caster, target) || !spell_message(caster, A_VALIDATE, &item, &st)) {
+        unit_stand(caster);
+        G_FreeEdict(thinker);
+        return;
+    }
+    if (approach && !S_SpellTargetInRange(caster, target, range))
+        return;
+    if (!spell_validate(NULL, caster, code, level, target, approach ? range : 0.0f, cast->source_item)) {
+        unit_stand(caster);
+        G_FreeEdict(thinker);
+        return;
+    }
+    if (approach) {
+        spell_cast_start(thinker, caster);
+        return;
+    }
+    spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = code, .level = level, .spell = spell, .target = target, .source_item = cast->source_item, .source_item_spawn_time = cast->source_item_spawn_time));
+    spell_cast_after(thinker, caster);
+}
+
 /* Ranged unit and point spells are accepted before the caster is in range.
  * Warsmash's CBehaviorTargetSpellBase owns that approach phase and only performs
  * the spell effect once canReach(target, castRange) becomes true. The selected
  * unit or point remains authoritative while this thinker watches the ordinary
- * Move order; replacing that order cancels the pending cast. */
-void S_SpellTargetApproachThink(edict_t *thinker) {
+ * Move order; replacing that order cancels the pending cast. Once in range the
+ * same thinker runs the cast's phases (spell_cast_think), and at its cast point
+ * validates the target once more and runs the effect: `approach` is false then. */
+static void spell_cast_resolve(edict_t *thinker, bool approach) {
     channel_t *thinker_cast = G_GetChannel(thinker);
     edict_t *caster = S_SpellChannelOwner(thinker);
     edict_t *move_goal = thinker ? thinker->goalentity : NULL;
@@ -1120,6 +1415,10 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
     float range;
     spellTarget_t st;
 
+    if (!approach && !move_goal) {
+        spell_cast_resolve_none(thinker, caster);
+        return;
+    }
     if (!caster || M_IsDead(caster) || !target || !spell ||
         !spell_item_source_valid(caster, source_item, thinker_cast->source_item_spawn_time) ||
         (!point_target && !entity_point_target && !tree_approach && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
@@ -1150,18 +1449,15 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
      * finish at its collision edge and switch to Stand before the next spell
      * approach tick. Keep the pending Grab Tree order alive in that case and
      * evaluate its collision-adjusted range below. A different goal still
-     * means the player replaced the order. */
-    if (caster->goalentity != move_goal ||
-        (!move_is_active_order_walk(caster) && !tree_approach)) {
+     * means the player replaced the order. Past the approach, spell_cast_think
+     * watched the order. */
+    if (approach && (caster->goalentity != move_goal ||
+                     (!move_is_active_order_walk(caster) && !tree_approach))) {
         G_FreeEdict(thinker);
         return;
     }
     level = S_SpellLevel(caster, code);
-    /* Force of Nature has no custom approach-range override. */
-    range = code == MAKEFOURCC('A','E','f','n') ? S_SpellRange(code, level) :
-            spell_approach_range(code, level, spell);
-    if (spell->proc == CAbilityEatTree)
-        range = spell_tree_target_range(code, level, caster);
+    range = spell_cast_range(caster, code);
     if (point_target || entity_point_target || tree_approach) {
         edict_t *clent = G_GetPlayerEntityByNumber(caster->s.player);
         vec2_t const *validate_point = tree_approach ? &target->s.origin2 : &move_goal->s.origin2;
@@ -1190,41 +1486,33 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
         float const distance = spell_is_tree_interaction(spell) ?
             spell_tree_distance(caster, target) :
             Vector2_distance(&caster->s.origin2, &target->s.origin2);
-        if (range > 0.0f && distance > range)
+        if (approach && range > 0.0f && distance > range)
             return;
-        if (caster->goalentity == move_goal) caster->goalentity = NULL;
-        unit_stand(caster);
+        if (approach) {
+            spell_cast_start(thinker, caster);
+            return;
+        }
         spell_execute_point_target(clent, caster, code, level, spell, validate_point,
                                    (tree_approach || entity_point_target) ? target : NULL,
-                                   source_item, thinker_cast->source_item_spawn_time, thinker);
-        G_FreeEdict(thinker);
+                                   source_item, thinker_cast->source_item_spawn_time);
+        spell_cast_after(thinker, caster);
         return;
     }
-    st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
+    spell_cast_resolve_unit(thinker, target, approach);
+}
 
-    if (!S_SpellAllowsTarget(code, caster, target) || !spell_message(caster, A_VALIDATE, &item, &st)) {
-        unit_stand(caster);
-        G_FreeEdict(thinker);
+void S_SpellTargetApproachThink(edict_t *thinker) {
+    channel_t *cast = G_GetChannel(thinker);
+    edict_t *caster = S_SpellChannelOwner(thinker);
+
+    if (!cast || cast->phase == CAST_APPROACH) {
+        spell_cast_resolve(thinker, true);
         return;
     }
-    if (!S_SpellTargetInRange(caster, target, range))
-        return;
-
-    /* Mana/cooldown can change while walking. Do not spend or fire the ability
-     * unless it is still legal at the actual cast point. */
-    if (!spell_validate(NULL, caster, code, level, target, range, source_item)) {
-        unit_stand(caster);
-        G_FreeEdict(thinker);
-        return;
-    }
-
-    spellUnitTargetParams_t params = {
-        .caster = caster, .code = code, .level = level, .spell = spell, .target = target,
-        .source_item = source_item, .source_item_spawn_time = thinker_cast->source_item_spawn_time
-    };
-    unit_stand(caster);
-    spell_execute_unit_target(&params, thinker);
-    G_FreeEdict(thinker);
+    if (!spell_cast_think(thinker, caster, true)) return;
+    spell_cast_resolve(thinker, false);
+    /* A cast whose effect could not happen any more freed its thinker: its caster leaves the cast pose. */
+    if (!thinker->inuse && caster->inuse && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
 }
 
 /* Start the ordinary walk order used to bring an out-of-range spell target into range. */
@@ -1238,10 +1526,11 @@ static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t 
         !S_UnitCanTranslate(caster) || S_GoldMineWorkerIsInside(caster))
         return false;
 
-    thinker = G_Spawn();
+    /* Replace the old pending cast before installing a new Move order. */
+    thinker = spell_cast_thinker(&MAKE(spellCast_t, .caster = caster, .code = code, .target = target, .point = point,
+                                       .item = source_item, .item_spawn = source_item_spawn_time));
     if (!thinker) return false;
-    goal = point ? thinker : target;
-    if (point) thinker->s.origin2 = *point;
+    goal = thinker->goalentity;
     /* Tree pathing blocks movement to the target center. Route War Club to a
      * reachable cell within its authored cast range instead, while the cast
      * thinker retains the tree as its validated ability target. */
@@ -1264,19 +1553,7 @@ static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t 
             thinker->s.origin2 = approach;
         }
     }
-    thinker->owner = caster;
     thinker->goalentity = goal;
-    channel_t *cast = G_AddChannel(thinker);
-    cast->owner_spawn_time = caster->spawn_time;
-    cast->target_spawn_time = target ? target->spawn_time : 0;
-    thinker->class_id = code;
-    cast->source_item = source_item;
-    cast->source_item_spawn_time = source_item_spawn_time;
-    thinker->think = S_SpellTargetApproachThink;
-    thinker->freetime = G_Time();
-    /* Replace the old pending cast before installing a new Move order. A unit
-     * target pointer alone cannot distinguish two casts aimed at that same unit. */
-    spell_cancel_target_approaches(caster, thinker);
     order_move(caster, goal);
     if (caster->goalentity != goal || !move_is_active_order_walk(caster)) {
         G_FreeEdict(thinker);
@@ -1388,12 +1665,9 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
         return true;
     }
 
-    spellUnitTargetParams_t params = {
-        .caster = caster, .code = code, .level = level, .spell = spell, .target = target,
-        .source_item = source_item, .source_item_spawn_time = source_item_spawn_time
-    };
     spell_issue_order(caster, code, &st, source_item);
-    if (!spell_execute_unit_target(&params, NULL)) return false;
+    if (!spell_cast_begin(&MAKE(spellCast_t, .clent = clent, .caster = caster, .code = code, .target = target,
+                                .item = source_item, .item_spawn = source_item_spawn_time))) return false;
     spell_order_accepted(caster, spell);
     return true;
 }
@@ -1494,9 +1768,10 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
     }
 
     spell_issue_order(caster, code, &st, source_item);
-    if (!spell_execute_point_target(clent, caster, code, level, spell, point,
-                                    (spell->proc == CAbilityGrabTree) ? target : NULL,
-                                    source_item, source_item_spawn_time, NULL)) return false;
+    bool const tree = target && spell->proc == CAbilityGrabTree;
+    if (!spell_cast_begin(&MAKE(spellCast_t, .clent = clent, .caster = caster, .code = code,
+                                .target = tree ? target : NULL, .point = tree ? NULL : point,
+                                .item = source_item, .item_spawn = source_item_spawn_time))) return false;
     spell_order_accepted(caster, spell);
     if (spell_is_tiny_structure(spell)) spell_tiny_cursor_clear(clent);
     else S_SpellCursorSplat(clent, 0.0f);
@@ -1580,15 +1855,8 @@ static void spell_no_target_execute(edict_t *clent) {
     spellTarget_t st = { .type = SPELL_TARGET_NONE, .entity = NULL };
     if (!spell_message(caster, A_VALIDATE, &item, &st)) return;
     spell_issue_order(caster, code, &st, source_item);
-
-    /* Couple Instant can require an approach. Its handler commits only after
-     * the rider has been created successfully. */
-    if (spell->proc != CAbilityCoupleInstant)
-        spell_commit(caster, code, level, NULL, source_item);
-    if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code);
-    spell_publish_effect(caster, code, st);
-    if (spell_message(caster, A_EXECUTE, &item, &st) && source_item)
-        G_CompleteItemUse(caster, source_item);
+    spell_cast_begin(&MAKE(spellCast_t, .clent = clent, .caster = caster, .code = code, .item = source_item,
+                           .item_spawn = source_item_spawn_time));
 }
 
 bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
@@ -1644,13 +1912,7 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
                 (unsigned)caster->s.number, level, caster->mana.value,
                 S_SpellNumber(code, ABILITY_NUMBER_COST, level), (unsigned)S_SpellCooldownReady(caster, code));
 
-    spell_commit(caster, code, level, NULL, NULL);
-    if (spell->flags & AB_CHANNEL) {
-        spell_begin_channel(caster, code);
-    }
-    spell_publish_effect(caster, code, target);
-    spell_message(caster, A_EXECUTE, &item, &target);
-    return true;
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code));
 }
 
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {
@@ -1673,12 +1935,7 @@ bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point)
     if (!spell_validate_point(&val)) return false;
     target = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *point);
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
-
-    spell_commit(caster, code, level, NULL, NULL);
-    if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code);
-    spell_publish_effect(caster, code, target);
-    spell_message(caster, A_EXECUTE, &item, &target);
-    return true;
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .point = point));
 }
 
 /* Autocast and AI orders use the same target and resource contract as a player-selected unit spell. */
@@ -1699,13 +1956,7 @@ bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     if (!spell_validate(NULL, caster, code, level, unit, S_SpellRange(code, level), NULL)) return false;
     if (!S_SpellAllowsTarget(code, caster, unit)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
-
-    spell_commit(caster, code, level, NULL, NULL);
-    if (!S_SpellShieldImpactDeferred(code) && S_TryBlockSpellShield(caster, code, unit)) return true;
-    if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code);
-    spell_publish_effect(caster, code, target);
-    spell_message(caster, A_EXECUTE, &item, &target);
-    return true;
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
 }
 
 /* Resolve the applying entity incarnation carried by a timed status.  Status
@@ -2204,8 +2455,7 @@ bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
         if (!valid || !spell_message(caster, A_VALIDATE, &item, &target)) return false;
         if (Vector2_distance(&caster->s.origin2, &unit->s.origin2) > cast_range)
             return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
-        return spell_execute_point_target(NULL, caster, code, level, spell, &unit->s.origin2,
-                                          unit, NULL, 0, NULL);
+        return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
     }
     if (S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)
         return false;
@@ -2215,12 +2465,7 @@ bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
     if (!S_SpellTargetInRange(caster, unit, range))
         return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
-
-    spellUnitTargetParams_t params = {
-        .caster = caster, .code = code, .level = level, .spell = spell, .target = unit
-    };
-    spell_execute_unit_target(&params, NULL);
-    return true;
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
 }
 
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {
@@ -2248,9 +2493,7 @@ bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point
 
     if (range > 0.0f && Vector2_distance(&caster->s.origin2, point) > range)
         return spell_begin_target_approach(caster, code, NULL, point, NULL, 0);
-
-    spell_execute_point_target(NULL, caster, code, level, spell, point, NULL, NULL, 0, NULL);
-    return true;
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .point = point));
 }
 
 /* Shared command entry point for all spell abilities.  Sets up the appropriate
@@ -2288,15 +2531,12 @@ void spell_cmd(edict_t *clent) {
                                 clent->client->menu.ability_item_spawn_time)) {
         uint32_t const level = S_SpellLevel(caster, code);
         spellTarget_t self = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = caster);
-        spellUnitTargetParams_t params;
         if (!spell_validate(clent, caster, code, level, caster, 0.0f, clent->client->menu.ability_item) ||
             !S_SpellAllowsTarget(code, caster, caster) ||
             !spell_message(caster, A_VALIDATE, &item, &self)) return;
-        params = MAKE(spellUnitTargetParams_t, .caster = caster, .code = code, .level = level,
-                      .spell = spell, .target = caster,
-                      .source_item = clent->client->menu.ability_item,
-                      .source_item_spawn_time = clent->client->menu.ability_item_spawn_time);
-        spell_execute_unit_target(&params, NULL);
+        spell_cast_begin(&MAKE(spellCast_t, .clent = clent, .caster = caster, .code = code, .target = caster,
+                               .item = clent->client->menu.ability_item,
+                               .item_spawn = clent->client->menu.ability_item_spawn_time));
         return;
     }
 

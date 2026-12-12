@@ -20,10 +20,14 @@ void Ed_History(edCmd_t const *cmd);
  * itself for one edit). Nothing for a batch of another document, which ed_tabs.c closed when it left. */
 void Ed_BatchEnd(void);
 bool Ed_BatchOpen(void);
+/* The open batch's last edit, the one Undo's menu names and an AI command reports; NULL for no batch or none yet. */
+edCmd_t const *Ed_BatchLast(void);
 /* One level of a batch opened on the open map, and one closed, the last putting it into the history: ed_begin and
  * ed_end, and a command that makes many edits as one (ed_scatter), inside a request's batch or alone. */
 void Ed_BatchBegin(void);
 void Ed_BatchClose(void);
+/* ed_ui.c: an edit's name as the Edit menu shows it, given the name of its first edit: "AI: Shop area (3 edits)" */
+cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name);
 void Ed_BatchInit(void);
 void Ed_BatchShutdown(void);
 

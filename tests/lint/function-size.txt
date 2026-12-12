@@ -38,7 +38,6 @@ games/warcraft-3/game/skills/s_locust_swarm.c: locust_member_think() over 120 li
 games/warcraft-3/game/skills/s_move.c: ai_move_walk() over 120 lines
 games/warcraft-3/game/skills/s_move.c: unit_changeangle_policy() over 120 lines
 games/warcraft-3/game/skills/s_move.c: unit_moveindirection_policy() over 120 lines
-games/warcraft-3/game/skills/s_spell.c: S_SpellTargetApproachThink() over 120 lines
 games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, acolyte_builds_ziggurat_then_can_move_away) over 120 lines
 games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, caster_training_gates_sorceress_and_priest_spell_tiers) over 120 lines
 games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_edict_and_player_state) over 120 lines

@@ -14,6 +14,7 @@
 #include "ed_sound.h"
 #include "ed_props.h"
 #include "ed_scen.h"
+#include "ed_search.h"
 #include "ed_newmap.h"
 #include "ed_miniwin.h"
 #include "ed_select.h"
@@ -96,55 +97,6 @@ static void Ed_WsCmdLayer(void *user) {
     Edp_PanelActivate(&edw.dock, "wc3.palette");
 }
 
-/* Command Palette provider: fuzzy-searches placed units, regions and cameras in the active map. */
-static void Ed_WsPickHit(void *user, uint32_t packed) {
-    (void)user;
-    ed.sel = (edPick_t){ (edLayer_t)(packed >> 24), (int32_t)(packed & 0xFFFFFFu) };
-    ed.brush.tool = -1, edd.object = edu.object = -1;
-    Edp_PanelActivate(&edw.dock, "wc3.inspector");
-    Ed_CmdViewSelection();
-}
-
-static void Ed_WsSearchScene(cstring_t query, edpPaletteHit_t *out, uint32_t *count, uint32_t max, void *user) {
-    (void)user;
-    if (!ed.doc.open || !query || !*query) return;
-    edList_t const *lr = Ed_List(LAYER_REGIONS), *lc = Ed_List(LAYER_CAMERAS), *lu = Ed_List(LAYER_UNITS);
-    if (lr) FOR_LOOP(i, ARRAY_COUNT(lr->recs)) {
-        if (*count >= max) return;
-        w3rRegion_t const *r = &((w3rFile_t const *)ed.doc.place[LAYER_REGIONS])->regions[i];
-        cstring_t const nm = r->name && r->name[0] ? r->name : "Region";
-        int32_t const s = Edp_FuzzyScore(query, nm);
-        if (s < 0) continue;
-        edpPaletteHit_t *h = &out[(*count)++];
-        snprintf(h->category, sizeof(h->category), "Region"), snprintf(h->label, sizeof(h->label), "%s", nm);
-        snprintf(h->detail, sizeof(h->detail), "#%u", i);
-        h->score = s, h->run = Ed_WsPickHit, h->user = NULL, h->index = ((uint32_t)LAYER_REGIONS << 24) | i;
-    }
-    if (lc) FOR_LOOP(i, ARRAY_COUNT(lc->recs)) {
-        if (*count >= max) return;
-        w3cCamera_t const *c = &((w3cFile_t const *)ed.doc.place[LAYER_CAMERAS])->cameras[i];
-        cstring_t const nm = c->name && c->name[0] ? c->name : "Camera";
-        int32_t const s = Edp_FuzzyScore(query, nm);
-        if (s < 0) continue;
-        edpPaletteHit_t *h = &out[(*count)++];
-        snprintf(h->category, sizeof(h->category), "Camera"), snprintf(h->label, sizeof(h->label), "%s", nm);
-        snprintf(h->detail, sizeof(h->detail), "#%u", i);
-        h->score = s, h->run = Ed_WsPickHit, h->user = NULL, h->index = ((uint32_t)LAYER_CAMERAS << 24) | i;
-    }
-    if (lu) FOR_LOOP(i, MIN(ARRAY_COUNT(lu->recs), 256u)) {
-        if (*count >= max) return;
-        dooUnit_t const *u = &((unitsFile_t const *)ed.doc.place[LAYER_UNITS])->units[i];
-        char nm[32];
-        snprintf(nm, sizeof(nm), "%.4s (P%u)", (char const *)&u->id, u->player + 1);
-        int32_t const s = Edp_FuzzyScore(query, nm);
-        if (s < 0) continue;
-        edpPaletteHit_t *h = &out[(*count)++];
-        snprintf(h->category, sizeof(h->category), "Unit"), snprintf(h->label, sizeof(h->label), "%s", nm);
-        snprintf(h->detail, sizeof(h->detail), "#%u", i);
-        h->score = s, h->run = Ed_WsPickHit, h->user = NULL, h->index = ((uint32_t)LAYER_UNITS << 24) | i;
-    }
-}
-
 static void Ed_WsRegisterCommands(void) {
     static edpCmd_t const cmds[] = {
         { "ws.terrain", "Workspace", "Terrain Workspace", 0, 0, false, Ed_WsCmdPreset, NULL, NULL, (void *)EDP_WS_TERRAIN },
@@ -182,7 +134,7 @@ static void Ed_WsRegisterCommands(void) {
         { "adv.tileset", "Advanced", "Modify Tileset", 0, 0, false, Ed_WsCmdTileset, Ed_WsHasMap },
     };
     FOR_LOOP(i, sizeof(cmds) / sizeof(*cmds)) Edp_CmdRegister(&cmds[i]);
-    Edp_PaletteRegisterProvider(&(edpPaletteProvider_t){ .name = "Scene", .search = Ed_WsSearchScene });
+    Ed_SearchInit(); /* the palette's search of the map: objects, placed things, triggers (ed_search.c) */
 }
 
 void Ed_WorkspaceInit(void) {
@@ -218,6 +170,7 @@ void Ed_WorkspaceInit(void) {
 }
 
 void Ed_WorkspaceShutdown(void) {
+    Ed_SearchShutdown();
     Ed_TabsShutdown();
     Edp_DockShutdown(&edw.dock);
     Edp_CmdShutdown();

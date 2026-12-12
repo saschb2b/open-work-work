@@ -14,6 +14,7 @@
 #include <zlib.h>
 
 #include "client.h"
+#include "cl_replay.h"
 #include "sound/s_local.h"
 #include "ui_layout.h"
 
@@ -1179,6 +1180,7 @@ static void CL_ParseSound(sizeBuf_t *msg) {
         return;
     }
     path = cl.configstrings[CS_SOUNDS + sound_index];
+    if (cl_replay.seeking) return; /* a replay seeking to a time passes sounds nobody should hear */
     if (flags & SND_POLICY) S_PlaySoundPolicy(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs, &policy);
     else if (path && path[0]) S_PlaySoundPacket(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs);
 }

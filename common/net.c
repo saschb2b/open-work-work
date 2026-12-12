@@ -692,8 +692,11 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
         /* The peer receives every packet exactly once and in order, so the reliable stream rides in front; when both
          * do not fit, it goes first on its own. This used to send neither and let the message grow until overflow. */
         bool const both = reliable->cursize + netchan->message.cursize <= out_size;
+        if (netchan->tap && reliable->cursize) netchan->tap(netchan, reliable->data, reliable->cursize, true);
         SZ_Write(&send, reliable->data, reliable->cursize);
         reliable->cursize = 0;
+        if (both && netchan->tap && netchan->message.cursize)
+            netchan->tap(netchan, netchan->message_buf, netchan->message.cursize, false);
         if (both) SZ_Write(&send, netchan->message_buf, netchan->message.cursize), netchan->message.cursize = 0;
         return send.cursize;
     }
@@ -704,6 +707,7 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
     if (!netchan->inflight_length) reliable_length = reliable->cursize;
     if (reliable_length + netchan->message.cursize > room) reliable_length = 0; // waits for the next packet
     if (reliable_length && !netchan->inflight_length) {
+        if (netchan->tap) netchan->tap(netchan, reliable->data, reliable->cursize, true);
         memcpy(netchan->inflight_buf, reliable->data, reliable->cursize);
         netchan->inflight_length = reliable->cursize;
         reliable->cursize = 0;
@@ -720,6 +724,7 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
         netchan->last_reliable_sequence = netchan->outgoing_sequence;
     }
     if (netchan->message.cursize) {
+        if (netchan->tap) netchan->tap(netchan, netchan->message_buf, netchan->message.cursize, false);
         SZ_Write(&send, netchan->message_buf, netchan->message.cursize);
         netchan->unreliable_sequence = netchan->outgoing_sequence;
     }

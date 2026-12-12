@@ -936,6 +936,7 @@ typedef enum {
 #define AB_ENGINE_EVENTS (1u << 12) // bit 12; engine-wide lifecycle/order notifications reach this ability
 #define AB_QUEUEABLE    (1u << 13) // bit 13; the command button accepts the generic Shift queue modifier
 #define AB_POWERUP      (1u << 14) // bit 14; item ability consumed on pickup without an inventory slot
+#define AB_INSTANT      (1u << 15) // bit 15; retail's instant spells: no turn or cast point (s_spell.c cast phases)
 #define AB_SEPARATE_OFF (1u << 16) // bit 16; preserves the existing explicit off-button policy; used in ability flags
 
 /* Spell target types: maps to WarSmash's unit-target / point-target / no-target
@@ -2332,6 +2333,14 @@ typedef struct {
     vec2_t origin; // position when channel started (movement cancels channel)
     edict_t *source_item; /* pending spell-approach thinker owns this inventory origin */
     uint32_t source_item_spawn_time;
+    /* A cast thinker's phase (S_SpellTargetApproachThink, s_spell.c): castPhase_t, and the simulation ms its cast
+     * point or backswing ends. */
+    uint32_t phase, phase_end;
+    /* What an interrupting cast (an autocast or a computer's cast during an attack) puts back after its backswing:
+     * the caster's move and goal before the cast. NULL resume: the caster stands, as after a player's cast. */
+    umove_t *resume;
+    edict_t *resume_goal;
+    uint32_t resume_goal_spawn_time;
 } channel_t;
 
 /* Source/recipient presentation identity used to replace aura overlays without confusing ownership. */

@@ -11,6 +11,9 @@
 
 void Ed_LoadViewEntireMap(stbIniCache_t const *ini);
 void Ed_CmdViewSelection(void);
+/* The view's middle on a world rectangle (x0, y0, x1, y1), from the distance at which all of it shows, turned however
+ * the view is: a region's View Selection, the Agent panel's Show (ed_agent.c). */
+void Ed_ViewRect(float const r[4]);
 void Ed_CmdViewEntireMap(void);
 void Ed_ViewEntireMapMenu(void);
 

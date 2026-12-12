@@ -30,6 +30,12 @@ them on save:
     `[TriggerEvents]`/`Conditions`/`Actions`, `_Defaults`, `[TriggerParams]`), `UI\TriggerStrings.txt`, and the map's
     global variables (`edt.t.vars`). Every change commits as one undoable `CMD_TRIGGERS` edit. The function is chosen
     in a searchable list, and a new one goes after the chosen row ([search](trigger-search.md)).
+  - **OK keeps what the dialog cannot show.** The dialog shows a parameter as its type and value only. On an
+    existing function, a parameter left as it was keeps its nested call and array index, and the same function keeps
+    the functions nested in it (an If's branches, a loop's actions). Choosing another value or function replaces
+    them. Before, OK rebuilt the function from the shown values, so an unchanged "Set A[M] = (Units in R)" was saved as
+    "Set A = GetUnitsInRectAll" and an If lost its body (`editor_trigedit_keep.*`, `test_editor_trigedit_keep.c`).
+    Editing a nested call or an index in the dialog is not built: a parameter is a preset, a variable or a value.
 
 | Code | What it holds |
 | --- | --- |

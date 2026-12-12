@@ -1,5 +1,6 @@
 #include "cl_input_local.h"
 #include "cl_control_groups.h"
+#include "cl_replay.h"
 #include "ui_layout.h"
 
 #include <stdlib.h>
@@ -2345,6 +2346,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
         if (!translated_touch && touch_pan.pointer_down &&
             (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN ||
              event.type == SDL_MOUSEBUTTONUP)) continue;
+        if (CL_ReplayInputEvent(&event)) continue; /* a replay's controls; nothing else plays while watching */
         switch(event.type) {
             case SDL_MOUSEBUTTONDOWN:
                 {

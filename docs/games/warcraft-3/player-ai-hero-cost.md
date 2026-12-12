@@ -2,14 +2,14 @@
 
 `common.ai`'s `StartUnit` orders a unit only once the player can afford one, and it asks the price from
 `GetUnitGoldCost(unitid)` and `GetUnitWoodCost(unitid)`. The engine answers the unit type's price from
-`UnitBalance.slk`, for a Hero too: 425 gold and 100 lumber for a first Hero, although a melee player holds a hero
-token that makes the first Hero free ([hero tokens](hero-tokens.md)), and although a dead Hero is revived for less
-than its training price ([Hero Revival And New Heroes](player-ai.md#hero-revival-and-new-heroes)). So a computer
-saves up the full price before it orders its free Hero, and keeps it afterwards; and it waits for the training
-price before it revives a low-level Hero.
+`UnitBalance.slk`, except **0 for a Hero while the AI's own player holds a hero token** ([hero tokens](hero-tokens.md)):
+`BotUnitCost` in `games/warcraft-3/game/api/api_ai.h`, through `G_HeroTokenPays` (`g_building.c`), the same check
+the payment makes. A Hero the player owns dead keeps its **training** price, although its revival costs less
+([Hero Revival And New Heroes](player-ai.md#hero-revival-and-new-heroes)): retail does the same.
 
-Whether retail's natives answer the same is not settled by its data, so the natives are unchanged. This page records
-what the data says and what the delay costs in a whole game, for a comparison with a retail replay.
+Both answers were measured in 1.29.2 ([below](#measured-in-1292)); the scripts and data do not settle them. Before,
+the table price was answered for a token Hero too, and a computer saved 425 gold and 100 lumber for its free Hero,
+training nothing meanwhile ([a whole game](#a-whole-game-measured)).
 
 ## Evidence (1.29.2)
 
@@ -38,8 +38,41 @@ Read with `build/bin/mpqtool -mpq "<data>/War3x.mpq" cat 'Scripts\common.ai'` (a
   `MeleeStartingUnits<Race>` with `SetPlayerState(whichPlayer, PLAYER_STATE_RESOURCE_HERO_TOKENS, ...)`; it says
   nothing about how the AI prices a Hero. `UI\WorldEditStrings.txt` calls the state "Available free Heroes".
 
-So no file says what the natives answer while a token is held or for a dead Hero. Answering "what this player would
-be charged now" would be a guess, and the natives stay with the table price.
+So no file says what the natives answer while a token is held or for a dead Hero; a retail game does.
+
+## Measured In 1.29.2
+
+`Warcraft III.exe` 1.29.2 under GE-Proton's Wine in a private prefix on Xvfb, as in
+[a scripted probe on a hidden display](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display), on a copy of
+`Maps/(2)PlunderIsle.w3m` whose player 2 is a Normal computer and whose `main` replaces the melee triggers with
+`MeleeStarting*` (no victory check) and a probe. The probe logs player 2's `EVENT_PLAYER_UNIT_TRAIN_START`,
+`CONSTRUCT_START`/`FINISH`, `HERO_REVIVE_START`/`FINISH` with gold, lumber and `PLAYER_STATE_RESOURCE_HERO_TOKENS`
+through `Preload` (each line kept in a JASS array and rewritten with `PreloadGenEnd` every 15 s). When the first Hero
+finishes training it is killed 5 s later at level 1, and for 150 s a 0.05 s timer holds the computer's gold at 300
+and lumber at 50 at most: over the level-1 revival price (425 x 0.4 = 170 gold, 0 lumber), under the training price.
+
+| Script | Altar done | First Hero ordered | Gold, lumber, tokens then |
+|---|---|---|---|
+| `undead.ai` (Crypt Lord) | 95.0 | 96.1 | 210, 50, 1 to 0 |
+| `human.ai` (Paladin) | 61.5 | 76.1 | 187, 1, 1 to 0 |
+
+- **The token is priced in.** Both Heroes were ordered with far less than 425 gold and 100 lumber, `undead.ai`'s at
+  the first build pass after its Altar. `human.ai`'s waited 15 s on the entry before it, its second Farm (80 gold,
+  20 lumber): `StartUnit` stops the pass at an entry it cannot afford, and the Farm was ordered 4 s after the Hero.
+  An answer of 0 is what lets `StartUnit` order without reserving anything (`if gold_cost == 0 then set afford_gold =
+  need_qty`).
+- **A dead Hero costs its training price.** The dead level-1 Crypt Lord stayed dead through the 150 s at 300 gold and
+  50 lumber, the build loop stopped at it (nothing else was trained). Released, the computer reached 340 gold and 90
+  lumber at 310 s (no revival), 440 and 150 at 320 s, and began the revival at 320.1 s, charged 170 gold and no
+  lumber, the revival price. `human.ai`'s dead level-1 Paladin the same: unrevived from 136 to 286 s at 300 and 50,
+  revived at 302.1 s for 170 gold once gold passed 425. So `GetUnitGoldCost` answers 425 and `GetUnitWoodCost` 100
+  for it.
+- The computer's race came from the lobby, not the map, until the map's flags had **fixed player settings** (`0x20`)
+  and custom forces (`0x40`): the first run, without them, drew Undead for a slot set to Human. The w3i patch is
+  `players[1].type = 2` (computer) and `race = 1` (Human) at the player record's first bytes, and the flags word after
+  the camera bounds, margins and size; pack the members with `build/bin/mpqtool -mpq out.mpq pack ...`, put the
+  original's 512-byte `HM3W` header in front, and write the probe script with `maptool -script ... -j probe.j -save`.
+  The probe is `tools/parity/probes/ai-hero-cost.j`.
 
 ## A Whole Game, Measured
 
@@ -61,19 +94,19 @@ computer, `+com_frame_limit 2100`). Times are game seconds; gold and lumber are 
   comes 46 to 78 s after that. Four Peasants are on wood (`peon_assignment`: `HarvestGold(T,4)`, `HarvestWood(0,1)`,
   `HarvestGold(T,1)`, `HarvestWood(0,1)`, `HarvestWood(0,15)`) and brought in about 90 lumber from 68 s to the Hero.
   Whether that rate matches retail is not measured either.
-- If the natives answered 0 while a token is held, the Hero would be ordered at the first pass after the Altar is
-  done, about 54 s, two minutes earlier, and the computer would have its Peasants and Footmen that much sooner. A
-  retail replay of the same opening (the time of the first Hero, and the computer's gold when it appears) decides
-  which one retail does.
+- With the token priced in, the Hero is ordered at the first pass after its Altar (`wc3_bot_hero_cost.*`), as in
+  retail's table above.
 
 Grep a run for `event=unit_queued` and `event=building_completed` with `player=1`; the `WC3_DEBUG_AI count ...
 gold= lumber=` lines between them give the gold.
 
+## Tests
+
+`python3 tools/oww.py test wc3-engine 'wc3_bot_hero_cost.*'` (`games/warcraft-3/game/tests/t_bot_hero_cost.c`, scripts
+`Scripts/test_hero_cost*.ai`): with a token and 100 gold a script running `StartUnit`'s check orders the Paladin
+(400 gold, 90 lumber in the fixture) and keeps its gold; without one it waits; the token prices only Heroes and only
+for the AI's own player; a dead level-1 Paladin is asked at its training price.
+
 ## Open
 
-- What retail's `GetUnitGoldCost` and `GetUnitWoodCost` answer for a Hero while a token is held, and for a Hero the
-  player owns dead. A retail replay of `human.ai` on `(2)PlunderIsle` settles the first: the Hero at about 54 s
-  means the token is priced in, at 166 to 188 s it is not.
-- If retail prices the token in, the change belongs in the two natives of `games/warcraft-3/game/api/api_ai.h`
-  only, for the AI's own player, through `G_HeroTokenPays` (`g_building.c`) and the revival price of
-  `G_QueueHeroRevive`; every other cost query keeps the table price.
+- Revival needs no free food here; whether retail's does is not measured.

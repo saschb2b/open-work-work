@@ -351,6 +351,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
     clientnum = (uint32_t)(cl - svs.clients); /* after the range check: the subtraction is undefined for a foreign pointer */
     if (cl->state == cs_spawned && cl->edict) ge->ClientDisconnect(cl->edict);
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
+    SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     if (notify) {
         MSG_WriteByte(&cl->netchan.message, svc_disconnect);
         Netchan_Transmit(NS_SERVER, &cl->netchan);
@@ -722,6 +723,7 @@ void SV_Map(cstring_t mapFilename) {
         return;
     }
     fprintf(stderr, "Server initialization (loopback/local map).\n");
+    SV_ReplayStop(); /* the game being left is LastReplay.owr now */
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
     SV_ClearLobbyClients();
@@ -771,6 +773,7 @@ void SV_Map(cstring_t mapFilename) {
 //    SV_LoadModels(); // model animation data is loaded lazily by game modules now
     sv.next_frame_msec = svs.realtime;
     sv.state = ss_game;
+    SV_ReplayArm();
     /* Q2 defers at the map transition: loading-screen callbacks can repeat and must not replace this tail. */
     if (!Cvar_Integer("dedicated", 0)) Cbuf_CopyToDefer();
     // Clients retain the loading-media indices established before LoadMap.
@@ -873,6 +876,7 @@ void SV_Shutdown(void) {
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_MapTransferReset();
     Cbuf_ClearDefer();
+    SV_ReplayStop(); /* before the clients are told the server is going: that is not part of the game */
     if (!svs.initialized) {
         SV_ClearSessionRequests();
         return;
