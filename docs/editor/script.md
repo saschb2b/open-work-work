@@ -78,7 +78,10 @@ over the map's custom script code.
   It runs on File > Validate Map Triggers (`WESTRING_MENU_VALIDATE_MAP_TRIGGERS`; **TODO:** where World Editor puts it
   is its code's), before Save and Save As when `war3map.j` changed, and before Test Map (Ctrl+F9); once per change of
   the script. **TODO:** World Editor's answer to a script that passes is its code's (its data has no such string); the
-  editor shows nothing.
+  editor shows nothing. Validate Map Triggers and the AI bridge's `ed_validate` first write `war3map.j` from triggers
+  changed since the last write (`Ed_MapScriptSave`, as a save does): they checked the script as it was, said ok to
+  custom code calling a function nothing defines, and the save then refused the map
+  (`editor_validate_triggers.*`, `games/warcraft-3/tests/test_editor_validate_triggers.c`).
 - **Nothing is saved while it fails.** A save shows the errors and leaves the file as it was, with
   `WESTRING_ERROR_CANTSAVE` in the status bar; Test Map shows them and starts nothing, with
   `WESTRING_ERROR_TESTABORTED_SCRIPTERRS`. An unchanged script is not checked: a map opened and saved stays

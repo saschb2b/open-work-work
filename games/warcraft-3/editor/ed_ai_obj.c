@@ -212,10 +212,9 @@ static void Ed_Validate_f(void) {
     uint32_t line = 0;
     char msg[ED_MAX_STRING] = "";
     if (!Ed_AINeedMap("ed_validate")) return;
-    if (!Ed_HasScript()) return Ed_Reply("validate ok (no war3map.j)");
-    uint32_t const n = Ed_ScriptValidate(&line, msg, sizeof(msg));
+    uint32_t const n = Ed_ScriptValidate(&line, msg, sizeof(msg)); /* writes war3map.j from changed triggers first */
     if (n) return Ed_ReplyError("validate failed: line %u: %s (%u errors)", line, msg, n);
-    Ed_Reply("validate ok");
+    Ed_Reply(Ed_HasScript() ? "validate ok" : "validate ok (no war3map.j)");
 }
 
 static struct { cstring_t name; void (*func)(void); } const ed_ai_obj_cmds[] = {

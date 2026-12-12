@@ -17,6 +17,7 @@
  */
 #include "ed_local.h"
 #include "ed_filter.h"
+#include "ed_mapscript.h"
 #include "ed_melee.h"
 #include "ed_workspace.h"
 #include "games/warcraft-3/jass/jass_api.h"
@@ -303,10 +304,16 @@ static uint32_t Ed_ScriptCheck(void) {
     return ed_scr.count;
 }
 
+/* Changed triggers write the script first, as a save does (ed_doc.c's Ed_Write): a check of the script as it was said
+ * ok to custom code that called nothing there, and the save then refused the map for the errors it made. */
+static void Ed_ScriptFollowTriggers(void) {
+    if (Ed_TrigStale()) Ed_MapScriptSave();
+}
+
 /* Validate Map Triggers: the check now; its errors in ScriptErrorDialog. TODO: World Editor's answer to a script that
  * passes is its code's, not in its data; the editor shows nothing then. */
 void Ed_CmdValidate(void) {
-    Ed_ScriptEnd();
+    Ed_ScriptEnd(), Ed_ScriptFollowTriggers();
     if (Ed_ScriptCheck()) ed.dialog = DLG_SCRIPT_ERRORS;
 }
 
@@ -323,6 +330,7 @@ bool Ed_ScriptReady(bool test) {
 
 /* Validate war3map.j without opening ScriptErrorDialog (ed_ai_obj.c's ed_validate); returns error count and first error. */
 uint32_t Ed_ScriptValidate(uint32_t *line, char *msg, size_t msgsz) {
+    Ed_ScriptFollowTriggers();
     if (!Ed_HasScript()) return 0;
     uint32_t const n = Ed_ScriptCheck();
     if (n && line) *line = ed_scr.errors[0].line;
