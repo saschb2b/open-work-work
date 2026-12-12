@@ -127,6 +127,12 @@ void UI_EditboxClearFocusOnMiss(void);
 void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y);
 bool UI_MapListIsDoubleClick(uiMapListState_t const *state, uint32_t index, uint32_t now);
 void UI_MapListScroll(frameDef_t const *frame, bool scroll_up);
+drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect);
+/* TEXTAREA control (menu_textarea.c) */
+void UI_TextAreaAddText(frameDef_t *frame, cstring_t line);
+void UI_TextAreaDraw(frameDef_t const *frame, rect_t const *rect);
+void UI_TextAreaEventHandler(frameDef_t *frame, menuMouseEvent_t event, float fdf_x, float fdf_y, int32_t param);
+void UI_TextAreaScroll(frameDef_t *bar, int ticks);
 void UI_PopupCloseOnMiss(void);
 bool UI_PopupPointInside(float fdf_x, float fdf_y);
 void UI_PopupMenuScroll(bool scroll_up);

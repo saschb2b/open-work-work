@@ -57,10 +57,10 @@ byte twice (the macro evaluates its argument twice), which showed every line as 
 
 The map command's menu shutdown takes the screen away; Start no longer clears it itself.
 
-The chat text's base color is white, not the gold of `StandardInfoTextTemplate` it copies its font from. Every line
-carries its own `|c`, and `|R` returns to the frame's base color, not to the line's outer `|c`, so a gold base drew
-the number gold where retail draws it white. The chat does not scroll yet: lines past about seven fall behind the edit
-box (#524).
+The chat's base color is white (a `TEXTAREA`'s default), not gold. Every line carries its own `|c`, and `|R` returns
+to the frame's base color, not to the line's outer `|c`, so a gold base drew the number gold where retail draws it
+white. The chat is `ChatTextArea` itself, which keeps the newest line at the bottom of its box and scrolls the older
+ones ([Glue TEXTAREA](ui-system.md#glue-textarea)).
 
 ## Tests
 
