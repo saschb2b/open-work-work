@@ -88,8 +88,9 @@ OpenWarcraft3 uses a small Quake-style `ability_t` registry row and one `ability
 The CommonAbility base codes use the subsystem that already owns their behavior.
 `AEbu`, `AGbu`, `AHbu`, `ANbu`, `AObu`, and `AUbu` share the build command; `AGbu` (including aliases whose base resolves to it) selects explicit Naga worker-inside/autonomous construction before race fallback;
 `ARal`, `Aatk`, and `Amov` share the ordinary rally, attack, and move commands;
-`Atdp` and `Atlp` share cargo drop/load. `AEpa` is the Poison Arrows toggle and
-reads its own `DataA` bonus in missile attack resolution. `Aloc` applies
+`Atdp` and `Atlp` share cargo drop/load. `AEpa` (Poison Arrows) is an autocast arrow on Searing Arrows' procedure,
+as 1.29.2's data makes it (Searing art and missile, autocast on/off orders): it reads its own `DataA` bonus and
+`Cost` per shot in missile attack resolution. `Aloc` applies
 unselectable, invulnerable, collisionless, no-pathing traits during unit spawn.
 The five `Afih`/`Afin`/`Afio`/`Afir`/`Afiu` rawcodes share one passive procedure;
 retail does not list these rawcodes in `UnitAbilities.slk`, so buildings synthesize

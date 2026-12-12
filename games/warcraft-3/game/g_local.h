@@ -3983,6 +3983,7 @@ bool S_UnitProjectileHit(edict_t *);
 uint32_t S_UnitAbilityForOrder(edict_t *, cstring_t, bool); /* true: a toggle whose on or off order it is */
 cstring_t S_ToggleOrder(uint32_t, bool); /* the profile order turning a toggle or autocast on (true) or off */
 int S_ToggleOrderState(uint32_t, cstring_t); /* 1 the toggle's on order, 0 its off order, -1 neither */
+cstring_t S_ArrowTargetOrder(uint32_t); /* an arrow's one-shot target order ("blackarrow", "flamingarrowstarg") */
 bool S_SpellToggleOrder(edict_t *, abilityCall_t const *, bool); /* a toggle's A_ORDER; true: by its autocast */
 void S_SpellPublishOrder(edict_t *, uint32_t, cstring_t, spellTarget_t const *); /* the issued-order events */
 cstring_t S_AbilityOrder(edict_t *, uint32_t); /* the order an ability answers at the unit's level, NULL for none */

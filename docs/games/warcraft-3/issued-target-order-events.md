@@ -59,6 +59,11 @@ A toggle's click issues its on or off order (`defend`, `undefend`) once the flip
 autocast its on or off order (`flamingarrows`, `healoff`); see
 [Toggle orders](ability-procedures.md#toggle-orders) (issue #480). Tests: `wc3_spell.toggle_*`.
 
+An arrow's click at a unit issues the arrow's target order (`blackarrow`, `flamingarrowstarg`, `incineratearrow`,
+`poisonarrowstarg`) with that unit as the order target, once the shot is armed, and the same orders from
+`IssueTargetOrder` and `IssueTargetOrderById` fire one arrow; see
+[Arrow target orders](ability-procedures.md#arrow-target-orders) (issue #494). Tests: `wc3_spell.arrow_*`.
+
 ## Known limitations
 
 - An item's inventory click issues its slot's order (`useslot1`..6) in retail; it publishes no issued-order event

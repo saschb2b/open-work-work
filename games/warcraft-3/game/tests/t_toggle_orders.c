@@ -106,7 +106,7 @@ static toggleCase_t const to_cases[] = {
     { TO('A','H','f','a'), "flamingarrows", "unflamingarrows", to_autocast },
     { TO('A','N','b','a'), "blackarrowon", "blackarrowoff", to_autocast },
     { TO('A','N','i','a'), "incineratearrowon", "incineratearrowoff", to_autocast },
-    { TO('A','E','p','a'), "poisonarrows", "unpoisonarrows", to_status },
+    { TO('A','E','p','a'), "poisonarrows", "unpoisonarrows", to_autocast },
 };
 
 /* How many `type` events `unit` published since event `from`. */

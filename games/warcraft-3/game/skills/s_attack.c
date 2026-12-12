@@ -1810,30 +1810,31 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     return true;
 }
 
-/* A manually targeted attack modifier arms exactly one normal Attack order;
- * mana is charged later when its ranged weapon reaches the damage point. */
-bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
-    status_application_t app;
-    heroabilitystatus_t *status;
-    uint32_t level;
-    if (!attacker || !target ||
-        (G_AbilityCode(ability) != MAKEFOURCC('A','H','f','a') &&
-         G_AbilityCode(ability) != MAKEFOURCC('A','f','a','k')) ||
-        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target) ||
-        !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
-         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return false;
-    level = G_UnitAbilityLevel(attacker, ability);
-    app = (status_application_t){
-        .buff = GetClassName(ability), .level = level, .source_ability = ability,
-        .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK
-    };
-    status = unit_applystatus(attacker, &app);
+/* An arrow's one-shot: a WC3_STATUS_BUFF_ONE_SHOT_ATTACK status of `ability` that its next launch or hit consumes,
+ * and an Attack order on `target`; the status is taken back when the attack is refused. */
+bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability) {
+    uint32_t const level = G_UnitAbilityLevel(attacker, ability);
+    heroabilitystatus_t *status = unit_applystatus(attacker, &(status_application_t){ .buff = GetClassName(ability), .level = level, .source_ability = ability, .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK });
     if (!status) return false;
     status->buff_flags |= WC3_STATUS_BUFF_ONE_SHOT_ATTACK;
     if (S_OrderAttack(attacker, target)) return true;
     unit_removestatus(attacker, status, STATUS_REMOVE_SCRIPT);
     return false;
+}
+
+/* A manually targeted attack modifier arms exactly one normal Attack order;
+ * mana is charged later when its ranged weapon reaches the damage point.
+ * Poison Arrows (AEpa) is the same arrow in 1.29.2's data (issue #494). */
+bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
+    uint32_t const base = G_AbilityCode(ability);
+    if (!attacker || !target ||
+        (base != MAKEFOURCC('A','H','f','a') && base != MAKEFOURCC('A','f','a','k') &&
+         base != MAKEFOURCC('A','E','p','a')) ||
+        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target) ||
+        !attacker->unit_state ||
+        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
+         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return false;
+    return S_AttackArmOneShot(attacker, target, ability);
 }
 
 static float attack_speed_divisor(edict_t *self) {
