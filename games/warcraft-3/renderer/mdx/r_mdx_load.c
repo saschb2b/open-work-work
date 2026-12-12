@@ -699,7 +699,7 @@ blockReadCode_t MDLX_ReadTEXS(sizeBuf_t *sb, mdxModel_t *model) {
     return BLOCKREAD_OK;
 }
 
-/* Decode the PREM list as ParticleEmitter1 records so later runtime support can consume the authored data intact. */
+/* Decode the PREM list as ParticleEmitter1 records; r_mdx_prem.c emits their model particles. */
 blockReadCode_t MDLX_ReadPREM(sizeBuf_t *sb, mdxModel_t *model) {
     MODEL_READ_LIST(sb, ParticleEmitter1, emitters1);
     return BLOCKREAD_OK;
@@ -889,7 +889,6 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
 }
 
 mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
-    static bool warned_prem_runtime;
     mdxModel_t *model = ri.MemAlloc(sizeof(mdxModel_t));
     sizeBuf_t buffer = { .data = data, .cursize = size, .readcount = 4 };
     if (MSG_ReadBlock(&buffer, R_MDLX, model) != BLOCKREAD_OK) {
@@ -904,14 +903,6 @@ mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
     FOR_EACH_LIST(mdxParticleEmitter_t, emitter, model->emitters) MDLX_AddNode(model, &emitter->node);
     FOR_EACH_LIST(mdxRibbonEmitter_t, ribbon, model->ribbons) MDLX_AddNode(model, &ribbon->node);
     FOR_EACH_LIST(mdxAttachment_t, attachment, model->attachments) MDLX_AddNode(model, &attachment->node);
-    /* TODO: PREM runtime model-particle emission waits for validated retail axis
-     * conversion and EmitterUsesTGA semantics. Keep parsed data visible rather
-     * than silently pretending the emitter rendered. */
-    if (model->emitters1 && !warned_prem_runtime) {
-        fprintf(stderr, "MDX model '%s' uses PREM ParticleEmitter1; runtime model emission is not implemented\n",
-                model->info.name[0] ? model->info.name : "(unnamed)");
-        warned_prem_runtime = true;
-    }
     FOR_EACH_LIST(mdxLight_t, light, model->lights) MDLX_AddNode(model, &light->node);
     FOR_EACH_LIST(mdxEvent_t, event, model->events) MDLX_AddNode(model, &event->node);
     FOR_LOOP(i, model->num_textures) {

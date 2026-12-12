@@ -203,20 +203,60 @@ data that is parsed and retained from behavior that is actually rendered.
 
 ### ParticleEmitter1 (`PREM`)
 
-Retail MDX files contain top-level `PREM` chunks.  The loader parses emitter
-records and their `KPEE`, `KPEG`, `KPLN`, `KPLT`, `KPEL`, `KPES`, and `KPEV`
-tracks, registers emitter nodes with the model, and releases the owned data with
-the model.  **No ParticleEmitter1 particles are emitted or drawn.** Loading a
-model with `PREM` therefore produces a bounded warning; the retained records
-are not a visual fallback.
+A `PREM` emitter emits whole models. The loader (`ReadParticleEmitter1`) keeps the
+record and its `KPEE`, `KPEG`, `KPLN`, `KPLT`, `KPEL`, `KPES` and `KPEV` tracks;
+`games/warcraft-3/renderer/mdx/r_mdx_prem.c` emits and draws the particles
+(issue #396).
 
-The missing runtime work includes sampling animated emitter properties,
-generating particles over time, resolving `EmitterUsesMDL` versus
-`EmitterUsesTGA`, and matching authored local directions to the renderer's
-coordinate axes. These semantics have not been established sufficiently to
-implement them by analogy with `PRE2`; this document does not claim that the
-two emitter formats are interchangeable. Until validated against stock output,
-models whose appearance depends on `PREM` will be missing those particles.
+What the stock archives hold (68 emitters in War3.mpq and War3x.mpq, read with a
+`mpqtool cat` scan of every `.mdx`):
+
+| Model | Emits | When (`KPEV` window) |
+|---|---|---|
+| Every flying unit (Gargoyle, Wyvern, Hippogryph, Chimaera, dragons, Bat Rider, Dragonhawk, Wind Serpent, Obsidian Statue) | `Bones1`, `Gutz1`, feathers, rocks | death, about 230 ms |
+| Medivh, Druid of the Talon, War Eagle | `FeatherPurple1`, `FeatherPurple`, `Feather1/2` | crow-form death |
+| Treant (`Ent.mdx`) | `leaves` | death |
+| Voodoo Lounge | `BuildingParticlebeam` | death |
+| Lightning Bolt missile | `Lightning2` | its Death (impact) |
+| Poison Sting missile | `Smoke1_Green` | Stand (in flight) and Death |
+| Revive Demon | `Glow1_red` | Stand |
+
+The contract the renderer follows:
+
+- **Units.** `Latitude` and `Longitude` are radians (stock values reach 3.142,
+  a full sphere), `Speed` units per second, `Gravity` units per second squared,
+  `LifeSpan` seconds, `EmissionRate` particles per second. PRE2's latitude is in
+  degrees; the two are not interchangeable.
+- **Axis.** A particle leaves the emitter's world pivot in a random direction of
+  the cone of half-angle `Latitude` around the emitter node's local +Z, rotated
+  and scaled by the node's world matrix (as PRE2 does), and falls along world -Z.
+  Its position is closed-form from its birth: `org + vel*t - g*t²/2 ẑ`.
+- **Model.** The path names the art tool's `.MDL`; the archive holds the `.mdx`
+  of the same stem. `MDLX_ModelParticlePath` swaps the extension itself:
+  `R_LoadModel`'s own `.mdl` retry strips a trailing digit first and would load
+  `FeatherPurple.mdx` for `FeatherPurple1.MDL`. The model plays its first
+  sequence from birth (looping unless flagged non-looping), stands upright,
+  turned by a random angle about world Z, at the emitter's scale. Stock particle
+  models are mostly PRE2 emitters themselves (`Feather1.mdx` has no geoset), so
+  the feathers are PRE2 particles of a moving PREM model.
+- **When.** Emission runs from `MDLX_RenderParticleEmitters` in the solid pass,
+  behind the same holds as PRE2 (paused construction, finished one-shot
+  animations), only while `KPEV` is above zero, with a per-emitter accumulator.
+  The particles are drawn with the world's SPN children in the solid and alpha
+  passes and cleared with them at a map change.
+
+Still not done:
+
+- `Longitude` is parsed and unused; its retail meaning is unknown.
+- `EmitterUsesTGA` with a texture path logs once and emits nothing. No stock
+  model has one: the three stock emitters flagged TGA (`ReviveDemon`, both
+  Poison Sting emitters) name an `.MDL`, and the renderer emits that model.
+- Portraits, HUD models and entity-camera scenes do not emit, because they do
+  not draw world children; particle models do not emit `PREM` particles
+  themselves (none in stock data has one).
+- The pool holds 512 particles and reuses the oldest. Each emitted model keeps
+  one registry reference until shutdown.
+- Not yet compared frame by frame with a retail 1.29.2 capture.
 
 ### `SPL` / `FPT` SplatData fields
 
@@ -254,14 +294,16 @@ it is not in snapshots, saves, or the wire protocol.
 
 The `EVTS` chunk and its key records are parsed. This commit did not introduce
 that base parser; it extended runtime dispatch to additional event families and
-added the separate `PREM` record parser. The `PREM` parser is used to retain
-stock model data, but it currently does not provide the corresponding visual
-runtime behavior.
+added the separate `PREM` record parser, which
+[ParticleEmitter1](#particleemitter1-prem) emission now consumes.
 
 ## Verification
 
 Headless renderer tests cover:
 
+- `PREM` emission (`tests/test_renderer_prem.c`, `tools/oww.py test renderer-model 'renderer_prem.*'`): hidden
+  `KPEV` emits nothing, the rate over a frame, the world pivot, the local +Z axis through a rotated entity, speed,
+  gravity, life, and the `.MDL` to `.mdx` path;
 - sequence and global-sequence event-key crossing;
 - `SPN` event-name row-key extraction and padding trim;
 - event-node pivot placement in the captured world transform;

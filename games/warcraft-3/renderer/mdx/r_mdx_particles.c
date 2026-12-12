@@ -1,12 +1,6 @@
 #include "r_mdx.h"
 #include "renderer/r_emit.h"
 
-#define GET_PARTICLE_ANIM_PARAM(model_t, EMITTER, NAME) \
-float NAME = EMITTER->NAME; \
-if (EMITTER->keytracks.NAME) { \
-    MDLX_GetModelKeytrackValue(model_t, EMITTER->keytracks.NAME, frame, &NAME); \
-}
-
 /* Context for the R_EmitParticles spawn callback — carries the evaluated tracks
    and emitter metadata needed to fill a cparticle_t on each spawn. */
 typedef struct {
@@ -170,7 +164,7 @@ static bool MDLX_OneShotEmitterFinished(renderEntity_t const *entity, mdxModel_t
 }
 
 void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const *model, mat4_t const *model_matrix) {
-    if (!model->emitters) return;
+    if (!model->emitters && !model->emitters1) return;
     /* Paused Human construction is explicitly marked by the game. The older
      * non-selectable hold also protects dead destructables whose model is
      * missing a suitable one-shot sequence. Existing particles still drain. */
@@ -181,6 +175,7 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
     }
     float const frame = LerpNumber(entity->oldframe, entity->frame, tr.viewDef.lerpfrac);
 
+    if (model->emitters1) MDLX_EmitModelParticles(entity, model, model_matrix);
     FOR_EACH_LIST(mdxParticleEmitter_t, emitter, model->emitters) {
         float visibility = 1.0f, rate = emitter->EmissionRate;
 
