@@ -8922,17 +8922,22 @@ static bool gamecache_test_write_path(cstring_t name, string_t out, uint32_t siz
     return false;
 }
 
+/* A campaign map's cache lives in the user folder, any other map's in the script sandbox (#625): these hosts serve
+ * both, so a test does not depend on the map an earlier test left in level.map_path. */
+static bool gamecache_storage_kind(gameStorageKind_t kind) {
+    return kind == GAME_STORAGE_SCRIPT_CACHE || kind == GAME_STORAGE_USER;
+}
+
 static bool gamecache_missing_storage(gameStorageKind_t kind, gameStorageAccess_t access,
                                      cstring_t name, string_t out, uint32_t size) {
-    if (kind != GAME_STORAGE_SCRIPT_CACHE) return false;
+    if (!gamecache_storage_kind(kind)) return false;
     if (access == GAME_STORAGE_READ) return gamecache_test_read_path(name, out, size);
     return access == GAME_STORAGE_WRITE && gamecache_test_write_path(name, out, size);
 }
 
 static bool gamecache_fixture_storage(gameStorageKind_t kind, gameStorageAccess_t access,
                                      cstring_t name, string_t out, uint32_t size) {
-    return kind == GAME_STORAGE_SCRIPT_CACHE && access == GAME_STORAGE_READ &&
-        gamecache_fixture_read_path(name, out, size);
+    return gamecache_storage_kind(kind) && access == GAME_STORAGE_READ && gamecache_fixture_read_path(name, out, size);
 }
 
 TEST(wc3_api, init_game_cache_never_uses_creating_cache_resolver) {
@@ -9000,7 +9005,7 @@ TEST(wc3_api, gamecache_rejects_prior_hero_ability_layout) {
 static bool gamecache_round_trip_storage(gameStorageKind_t kind, gameStorageAccess_t access,
                                          cstring_t name, string_t out, uint32_t size) {
     (void)access; (void)name;
-    if (kind != GAME_STORAGE_SCRIPT_CACHE || !out || strlen(gamecache_disk_fixture_path) >= size) return false;
+    if (!gamecache_storage_kind(kind) || !out || strlen(gamecache_disk_fixture_path) >= size) return false;
     strlcpy(out, gamecache_disk_fixture_path, size);
     return true;
 }

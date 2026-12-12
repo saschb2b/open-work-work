@@ -56,6 +56,10 @@ static umove_t spell_cast_move = { "spell", ai_idle, NULL, NULL };
 /* The unit whose casts interrupt its current order for the length of one call (S_SpellInterrupt). */
 static edict_t *spell_interrupter;
 
+/* The unit form of a player-unit spell event: common.j lists the five SPELL events (CHANNEL, CAST, EFFECT, FINISH,
+ * ENDCAST) in the same order in both families. */
+#define SPELL_UNIT_EVENT(type) ((EVENTTYPE)((type) - EVENT_PLAYER_UNIT_SPELL_CHANNEL + EVENT_UNIT_SPELL_CHANNEL))
+
 /* ---- Unified Spell Pipeline ----
 
  * All hero/unit spells route through a single cmd entry point (spell_cmd) that
@@ -580,7 +584,14 @@ static float spell_misc_float(cstring_t key, float fallback) {
     return val && *val ? (float)atof(val) : fallback;
 }
 
+/* The Options of `code` when it is a Channel (channelOption_t), else 0. */
+static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    return spell && spell->proc == CAbilityChannel ? (uint32_t)S_SpellData(code, level, 3) : 0;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
+    uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
     cstring_t targets;
     uint32_t ability_level;
     bool structure;
@@ -588,6 +599,9 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     if (!G_UnitIsWorldActive(target) || M_IsDead(target) || S_UnitIsCycloned(target)) {
         return false;
     }
+    /* A Channel with Physical Spell cannot target an ethereal unit; one with Universal Spell targets a spell-immune
+     * one (1.29.2, a banished and a spell-immune Footman). */
+    if ((options & CHANNEL_PHYSICAL) && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) return false;
     if (S_ImpaleIsAirborne(target) && !S_ImpaleAirborneVulnerable(target)) return false;
     /* Devour is a physical swallowing ability, not a magic projectile. */
     { ability_t const *ability = S_SpellAbilityForCode(code);
@@ -602,7 +616,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
        * (retail 1.29.2 MiscGame.txt). */
       bool const ensnare_pierces = ability && ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic");
       bool const web_pierces = ability && ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic");
-      if ((!ability || (!ensnare_pierces && !web_pierces &&
+      if (!(options & CHANNEL_UNIVERSAL) && (!ability || (!ensnare_pierces && !web_pierces &&
                         ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
                         ability->proc != CAbilityCleavingAttack &&
                         ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
@@ -796,19 +810,62 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
     return item.ability && item.ability->proc == CAbilityAnimateDead;
 }
 
-void S_SpellCancelChannel(edict_t *caster) {
-    channel_t *cast = G_GetChannel(caster);
-    uint32_t code;
-    if (!caster || !cast || !cast->code) return;
-    code = cast->code;
-    cast->code = 0;
-    /* Notify the channeled ability so it can strip owned buffs (Mana Flare Bmfl). */
-    {
-        abilityitem_t item = S_AbilityItem(code);
-        abilityCall_t call = MAKE(abilityCall_t, .item = &item);
-        if (item.ability) S_AbilityMessage(caster, A_CANCEL, &call);
-    }
+/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A Channel
+ * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does; other spells
+ * without one (Divine Shield) name none. */
+static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc == CAbilityChannel &&
+        S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
+    return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
+                .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
+                .point = st && st->type == SPELL_TARGET_POINT ? &st->point : NULL);
 }
+
+/* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
+static void spell_publish(gameEventPointParams_t params, EVENTTYPE type) {
+    params.type = type;
+    G_PublishEventWithPoint(&params);
+    params.type = SPELL_UNIT_EVENT(type);
+    G_PublishEventWithPoint(&params);
+}
+
+/* A cast begins, when its caster faces its target and its cast point starts: SPELL_CHANNEL, then SPELL_CAST. */
+static void spell_publish_begin(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+    spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
+}
+
+/* A begun cast ends: one that ran to its end fires SPELL_FINISH and SPELL_ENDCAST naming no target; one `cut` short
+ * (a stop, a stun, a new order) fires ENDCAST alone, still naming its target, as 1.29.2 does. */
+static void spell_publish_end(edict_t *caster, uint32_t code, spellTarget_t const *cut) {
+    if (!cut) spell_publish(spell_event(caster, code, NULL), EVENT_PLAYER_UNIT_SPELL_FINISH);
+    spell_publish(spell_event(caster, code, cut), EVENT_PLAYER_UNIT_SPELL_ENDCAST);
+}
+
+/* The target a channeling caster keeps (spell_begin_channel): its unit while that incarnation lives, or its point. */
+static spellTarget_t spell_channel_target(channel_t const *cast) {
+    if (cast->has_point) return MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = cast->point);
+    if (cast->target && cast->target->inuse && cast->target->spawn_time == cast->target_spawn_time)
+        return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = cast->target);
+    return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+}
+
+/* A channel ends: its ability strips what it owns (Mana Flare's Bmfl), and the cast's end fires, FINISH and ENDCAST
+ * when it ran out, ENDCAST alone naming its target when it was cut. 1.29.2: Blizzard run out and stopped. */
+static void spell_channel_close(edict_t *caster, bool finished) {
+    channel_t *cast = G_GetChannel(caster);
+    abilityitem_t item;
+    spellTarget_t cut;
+
+    if (!caster || !cast || !cast->code) return;
+    item = S_AbilityItem(cast->code), cut = spell_channel_target(cast);
+    item.code = cast->code, cast->code = 0;
+    if (item.ability) S_AbilityMessage(caster, A_CANCEL, &MAKE(abilityCall_t, .item = &item));
+    spell_publish_end(caster, item.code, finished ? NULL : &cut);
+}
+
+void S_SpellCancelChannel(edict_t *caster) { spell_channel_close(caster, false); }
 
 /* Delayed ability helpers that retain edict pointers use channel_t as a save-safe
  * identity carrier even when they are not gameplay channels.  Capture both
@@ -892,9 +949,10 @@ bool S_SpellChannelActive(edict_t *ent) {
 void S_SpellEndChannel(edict_t *ent) {
     edict_t *caster = S_SpellChannelOwner(ent);
     channel_t *cast = G_GetChannel(caster);
+    /* The channel's ability ends it: it ran its course (spell_channel_close fires FINISH and ENDCAST). */
     if (caster && cast && cast->code == ent->class_id &&
         cast->serial == G_GetChannel(ent)->serial)
-        S_SpellCancelChannel(caster);
+        spell_channel_close(caster, true);
     G_FreeEdict(ent);
 }
 
@@ -965,14 +1023,19 @@ static bool spell_validate_point(spellPointValidateParams_t const *params) {
 
 static void spell_cancel_target_approaches(edict_t *caster, edict_t *except);
 
-/* Start channel: lock caster in place and record the origin for movement-cancel. */
-static void spell_begin_channel(edict_t *caster, uint32_t code) {
+/* Start channel: lock caster in place, record the origin for movement-cancel and the target a cut channel's ENDCAST
+ * names. */
+static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     channel_t *cast;
     if (caster->stand) caster->stand(caster);
     cast = G_AddChannel(caster);
     cast->serial++;
     cast->code = code;
     cast->origin = caster->s.origin2;
+    cast->target = st->type == SPELL_TARGET_UNIT ? st->entity : NULL;
+    cast->target_spawn_time = cast->target ? cast->target->spawn_time : 0;
+    cast->has_point = st->type == SPELL_TARGET_POINT;
+    cast->point = cast->has_point ? st->point : MAKE(vec2_t, 0);
 }
 
 /* Pre-execute common work at the cast point: spend mana, start cooldown, then Mana Flare probes. The cast replaced
@@ -1008,15 +1071,7 @@ void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level) {
  * Publish SPELL_EFFECT at the irreversible cast point: resources have been
  * committed, but the gameplay callback has not run yet. */
 static void spell_publish_effect(edict_t *caster, uint32_t code, spellTarget_t target) {
-    edict_t *source = target.type == SPELL_TARGET_UNIT ? target.entity : NULL;
-    vec2_t const *point = target.type == SPELL_TARGET_POINT ? &target.point : NULL;
-    gameEventPointParams_t params = MAKE(gameEventPointParams_t, .edict = caster,
-                                         .source = source, .value = (int32_t)code, .point = point);
-
-    params.type = EVENT_PLAYER_UNIT_SPELL_EFFECT;
-    G_PublishEventWithPoint(&params);
-    params.type = EVENT_UNIT_SPELL_EFFECT;
-    G_PublishEventWithPoint(&params);
+    spell_publish(spell_event(caster, code, &target), EVENT_PLAYER_UNIT_SPELL_EFFECT);
     /* Keep a per-controller repeat-cast hint. This is transient input state;
      * the normal spell command still validates and executes the next cast. */
     if (caster && caster->inuse && caster->s.number && code) {
@@ -1044,6 +1099,29 @@ static edict_t const *spell_approach_move_goal(edict_t const *thinker) {
     return thinker->goalentity == thinker ? thinker : thinker->goalentity;
 }
 
+/* What a cast thinker's caster faces and holds as its goal: the tree of a tree cast, the unit, or the thinker itself,
+ * whose origin is the target point; NULL for a cast at nothing. */
+static edict_t *spell_cast_goal(edict_t *thinker) { return thinker->build ? thinker->build : thinker->goalentity; }
+
+/* The target a cast thinker's events name: its tree or unit, the point in its origin, or none. */
+static spellTarget_t spell_cast_target(edict_t *thinker) {
+    edict_t *goal = spell_cast_goal(thinker);
+    if (!goal) return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    if (goal == thinker) return MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = thinker->s.origin2);
+    return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = goal);
+}
+
+/* A cast thinker retires before its cast ran out: a cast that had begun (its cast point or backswing) fires ENDCAST
+ * alone, naming its target; one still approaching or turning fired nothing and fires nothing. */
+static void spell_cast_drop(edict_t *thinker) {
+    channel_t const *cast = G_GetChannel(thinker);
+    edict_t *caster = S_SpellChannelOwner(thinker);
+    spellTarget_t const cut = spell_cast_target(thinker);
+
+    if (caster && cast && cast->phase >= CAST_POINT) spell_publish_end(caster, thinker->class_id, &cut);
+    G_FreeEdict(thinker);
+}
+
 /* A committed new cast replaces deferred spell casts. Keep the approach that
  * reached range alive until its caller finishes, but retire any older ones. */
 static void spell_cancel_target_approaches(edict_t *caster, edict_t *except) {
@@ -1057,7 +1135,7 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except) {
             caster->goalentity = NULL;
             stop_move = true;
         }
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
     }
     if (stop_move) unit_stand(caster);
 }
@@ -1074,7 +1152,7 @@ static bool spell_execute_unit_target(spellUnitTargetParams_t const *params) {
     bool const blocked = !S_SpellShieldImpactDeferred(params->code) &&
         S_TryBlockSpellShield(params->caster, params->code, params->target);
     if (!blocked && (params->spell->flags & AB_CHANNEL))
-        spell_begin_channel(params->caster, params->code);
+        spell_begin_channel(params->caster, params->code, &st);
     if (!blocked) spell_publish_effect(params->caster, params->code, st);
     bool const executed = blocked || S_AbilityMessage(params->caster, A_EXECUTE, &call);
     if (executed && params->source_item) G_CompleteItemUse(params->caster, params->source_item);
@@ -1100,7 +1178,7 @@ static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t
 
     spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL)
-        spell_begin_channel(caster, code);
+        spell_begin_channel(caster, code, &st);
     spell_publish_effect(caster, code, st);
     bool const executed = S_AbilityMessage(caster, A_EXECUTE, &call);
     if (executed && source_item) {
@@ -1123,7 +1201,7 @@ static bool spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t lev
     bool executed;
 
     if (spell->proc != CAbilityCoupleInstant) spell_commit(caster, code, level, source_item);
-    if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code);
+    if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code, &st);
     spell_publish_effect(caster, code, st);
     executed = spell_message(caster, A_EXECUTE, &item, &st);
     if (executed && source_item) G_CompleteItemUse(caster, source_item);
@@ -1151,10 +1229,6 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
-
-/* What a cast thinker's caster faces and holds as its goal: the tree of a tree cast, the unit, or the thinker itself,
- * whose origin is the target point; NULL for a cast at nothing. */
-static edict_t *spell_cast_goal(edict_t *thinker) { return thinker->build ? thinker->build : thinker->goalentity; }
 
 static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
@@ -1188,6 +1262,7 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     bool const back = move && (!goal || (goal->inuse && goal->spawn_time == cast->resume_goal_spawn_time &&
                                          !M_IsDead(goal)));
 
+    spell_publish_end(caster, thinker->class_id, NULL);
     G_FreeEdict(thinker);
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
     else unit_stand(caster);
@@ -1200,8 +1275,13 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
 
     if (!thinker->inuse) return; /* a cast the effect started replaced this one */
-    if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move ||
-        (spell && (spell->flags & AB_CHANNEL))) {
+    if (spell && (spell->flags & AB_CHANNEL)) {
+        G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */
+        return;
+    }
+    if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move) {
+        /* TODO: measure 1.29.2 here; the effect ran, so the cast counts as run out, with no backswing. */
+        if (caster->inuse) spell_publish_end(caster, thinker->class_id, NULL);
         G_FreeEdict(thinker);
         return;
     }
@@ -1216,11 +1296,12 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
  * that brings it within SPELL_CAST_FACING. True when the cast point is over and the effect is due. */
 static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
     channel_t *cast = G_GetChannel(thinker);
+    spellTarget_t st;
 
     if (!caster || M_IsDead(caster) || unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED) ||
         !spell_cast_holds(caster) || caster->goalentity != spell_cast_goal(thinker)) {
         if (caster && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return false;
     }
     if (!G_UnitIsWorldActive(caster)) {
@@ -1234,6 +1315,8 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
         cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
         unit_setmove(caster, &spell_cast_move);
         caster->goalentity = spell_cast_goal(thinker);
+        st = spell_cast_target(thinker);
+        spell_publish_begin(caster, thinker->class_id, &st);
     }
     if (G_Time() < cast->phase_end) return false;
     if (cast->phase == CAST_POINT) return true;
@@ -1287,12 +1370,16 @@ static bool spell_cast_now(spellCast_t const *c) {
     edict_t *caster = c->caster;
     ability_t const *spell = S_SpellAbilityForCode(c->code);
     uint32_t const level = S_SpellLevel(caster, c->code);
+    spellTarget_t const st = c->point ? MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *c->point) :
+        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target) :
+        MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
     umove_t const *move;
     bool took;
 
     spell_cancel_target_approaches(caster, NULL);
     S_SpellCancelChannel(caster);
     move = caster->currentmove;
+    spell_publish_begin(caster, c->code, &st);
     if (c->point || (c->target && spell_is_tree_interaction(spell)))
         took = spell_execute_point_target(c->clent, caster, c->code, level, spell, c->point ? c->point : &c->target->s.origin2, c->target, c->item, c->item_spawn);
     else if (c->target)
@@ -1302,6 +1389,8 @@ static bool spell_cast_now(spellCast_t const *c) {
     if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter != caster &&
         !(spell->flags & AB_CHANNEL))
         unit_stand(caster);
+    /* A channel's end fires its own (spell_channel_close); an item whose use failed was cut. */
+    if (caster->inuse && !(spell->flags & AB_CHANNEL)) spell_publish_end(caster, c->code, took ? NULL : &st);
     return took;
 }
 
@@ -1313,6 +1402,7 @@ static bool spell_cast_begin(spellCast_t const *c) {
     vec2_t const *at = c->point ? c->point : c->target && c->target != c->caster ? &c->target->s.origin2 : NULL;
     edict_t *thinker;
 
+    if (S_SpellOrdersLocked(c->caster)) return false;
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
         spell_cast_faces(c->caster, c->code, c->item, at))
         return spell_cast_now(c);
@@ -1322,6 +1412,21 @@ static bool spell_cast_begin(spellCast_t const *c) {
         thinker->build = c->target, thinker->goalentity = thinker, thinker->s.origin2 = c->target->s.origin2;
     spell_cast_start(thinker, c->caster);
     return true;
+}
+
+/* A Channel with Disable Other Abilities (DataE) locks its caster from its cast point to its end: 1.29.2 refused every
+ * order meanwhile, other spells, items, move, attack and a recast, and took a stop that changed nothing
+ * (spell-cast-phases.md#channel-options). The cast point is found on the thinker of the caster in its cast pose. */
+bool S_SpellOrdersLocked(edict_t *unit) {
+    channel_t const *cast = G_GetChannel(unit);
+    uint32_t code = cast ? cast->code : 0;
+    ability_t const *spell;
+
+    if (!code && unit->currentmove == &spell_cast_move)
+        FILTER_EDICTS(t, t->inuse && t->owner == unit && t->think == S_SpellTargetApproachThink &&
+                      G_GetChannel(t)->phase == CAST_POINT) code = t->class_id;
+    spell = code ? S_SpellAbilityForCode(code) : NULL;
+    return spell && spell->proc == CAbilityChannel && S_SpellData(code, S_SpellLevel(unit, code), 5) != 0.0f;
 }
 
 /* A computer's or an autocast's cast in the middle of an attack or an attack-move interrupts it, and the caster
@@ -1348,7 +1453,7 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
     if (!caster || !spell || !spell_item_source_valid(caster, cast->source_item, cast->source_item_spawn_time) ||
         !spell_validate(NULL, caster, item.code, level, NULL, 0.0f, cast->source_item) ||
         !spell_message(caster, A_VALIDATE, &item, &st)) {
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     spell_execute_no_target(caster, item.code, level, cast->source_item);
@@ -1369,14 +1474,14 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
 
     if (!S_SpellAllowsTarget(code, caster, target) || !spell_message(caster, A_VALIDATE, &item, &st)) {
         unit_stand(caster);
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     if (approach && !S_SpellTargetInRange(caster, target, range))
         return;
     if (!spell_validate(NULL, caster, code, level, target, approach ? range : 0.0f, cast->source_item)) {
         unit_stand(caster);
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     if (approach) {
@@ -1427,12 +1532,12 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
             caster->goalentity = NULL;
             unit_stand(caster);
         }
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     if (tree_approach && (!thinker_cast || !target || !target->inuse ||
                                target->spawn_time != thinker_cast->target_spawn_time)) {
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     if (!point_target && !tree_approach && S_SpellChannelTarget(thinker) != target) {
@@ -1440,7 +1545,7 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
             caster->goalentity = NULL;
             unit_stand(caster);
         }
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     /* A replacement order is authoritative. If the same spell-owned Move is
@@ -1453,7 +1558,7 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
      * watched the order. */
     if (approach && (caster->goalentity != move_goal ||
                      (!move_is_active_order_walk(caster) && !tree_approach))) {
-        G_FreeEdict(thinker);
+        spell_cast_drop(thinker);
         return;
     }
     level = S_SpellLevel(caster, code);
@@ -1476,7 +1581,7 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
             !spell_message(caster, A_VALIDATE, &item, &st)) {
             if (caster->goalentity == move_goal) caster->goalentity = NULL;
             unit_stand(caster);
-            G_FreeEdict(thinker);
+            spell_cast_drop(thinker);
             return;
         }
         /* A large Giant need only reach a tree's edge rather than overlap
@@ -1523,7 +1628,7 @@ static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t 
     vec2_t approach;
 
     if (!caster || (!target && !point) || (target && point) ||
-        !S_UnitCanTranslate(caster) || S_GoldMineWorkerIsInside(caster))
+        !S_UnitCanTranslate(caster) || S_GoldMineWorkerIsInside(caster) || S_SpellOrdersLocked(caster))
         return false;
 
     /* Replace the old pending cast before installing a new Move order. */

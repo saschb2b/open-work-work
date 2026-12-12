@@ -51,8 +51,8 @@ gathered in the [roadmap](https://github.com/saschb2b/open-work-work/issues/577)
 - Pathfinding is Open Work Work's own, because Blizzard's router was never recovered from `Game.dll`
   ([pathfinding](pathfinding.md)).
 - Retail save games (`.w3z`) do not load: Open Work Work has its own save format ([save and load](save-load.md)).
-- Retail replays (`.w3g`) cannot play: they replay each player's input through Blizzard's exact simulation. Replays
-  of Open Work Work's own games are [#552](https://github.com/saschb2b/open-work-work/issues/552).
+- Retail replays (`.w3g`) cannot play: they replay each player's input through Blizzard's exact simulation. Open
+  Work Work records its own games and plays them back instead ([replays](../../architecture/replays.md)).
 - World Editor is not included. Open Work Work's own map editor ships as a preview ([the editor](../../editor.md)),
   and its open work is labelled
   [editor](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aeditor). Maps made with

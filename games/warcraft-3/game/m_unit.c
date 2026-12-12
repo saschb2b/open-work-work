@@ -1204,7 +1204,7 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
     if (!self || !order || !target || !target->inuse || !unit_order_name_valid(order)) {
         return false;
     }
-    if (!S_ManaFlareAllowsOrder(self, order)) return false;
+    if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
     if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self)) {
         return false;
     }
@@ -1323,7 +1323,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
                            bool queue, uint32_t issuer_player, float group_speed,
                                    uint32_t group_move_id, vec2_t const *group_goal) {
     if (!self || !order || !point || !unit_order_name_valid(order)) return false;
-    if (!S_ManaFlareAllowsOrder(self, order)) return false;
+    if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
     if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self)) return false;
     /* Rally-point changes are metadata and apply immediately even when Shift is down. */
     if (!strcmp(order, "setrally") || (!strcmp(order, "smart") && G_UnitHasRally(self))) {
@@ -1628,6 +1628,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     }
     if (!S_AncientCanReceiveOrder(self)) return false;
     if (!S_ManaFlareAllowsOrder(self, order)) return false;
+    /* A Channel with Disable Other Abilities takes a stop that changes nothing and refuses the rest (1.29.2). */
+    if (S_SpellOrdersLocked(self)) return !strcmp(order, "stop");
     if (G_BuildingUpgradeActive(self)) return false;
     if (M_IsDead(self)) return false;
     if (S_GoldMineWorkerIsInside(self)) {

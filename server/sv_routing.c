@@ -1019,6 +1019,13 @@ static uint32_t static_component_of(vec2_t const *location, float radius, int ra
     return static_components.label[cell.x + cell.y * pathmap.width];
 }
 
+/* The walkable region a mover of this size at this point is in, 0 for none: two points of one region are joined by
+ * ground (buildings and trees count, units do not). A computer's expansion site needs that answer, not a straight
+ * line: the open ground by a mine is often out of sight of every point beside it, behind the mine itself. */
+uint32_t CM_StaticRegionForRadius(vec2_t const *location, float radius) {
+    return location ? static_component_of(location, radius, footprint_cells(radius)) : 0;
+}
+
 
 /* Read-only test: can a unit with the given collision radius stand at this
  * world location without overlapping static terrain or a building footprint?

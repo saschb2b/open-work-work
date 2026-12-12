@@ -636,6 +636,17 @@ float S_ManaFlareArmorBonus(edict_t const *unit);
 bool S_ManaFlareActive(edict_t const *unit);
 bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order);
 
+/* Channel's (ANcl) Options, its DataC bits, as UnitEditorData.txt's [channelFlags] names them; what each does in
+ * play is in spell-cast-phases.md#channel-options. Read by s_spell.c's target rules and hud_unit.c's command card. */
+typedef enum {
+    CHANNEL_VISIBLE = 1,
+    CHANNEL_TARGET_IMAGE = 2,
+    CHANNEL_PHYSICAL = 4,
+    CHANNEL_UNIVERSAL = 8,
+    CHANNEL_UNIQUE_CAST = 16,
+} channelOption_t;
+bool S_SpellOrdersLocked(edict_t *unit);
+
 float AB_Data(cstring_t classname, uint32_t level, uint32_t index);
 uint32_t AB_DataId(cstring_t classname, uint32_t level, uint32_t index);
 

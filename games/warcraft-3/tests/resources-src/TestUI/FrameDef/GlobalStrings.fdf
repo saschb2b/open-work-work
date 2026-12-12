@@ -39,4 +39,7 @@ StringList {
     MINIMAPALLYCOLORTOOLTIP "Fixture Ally Color Mode",
     MINIMAPALLYCOLORTOOLTIP_UBER "Fixture cycles three color modes.",
     TIMER_COUNTDOWN "|Cffff0000Fixture starting in |R%d|Cffff0000 ...",
+    COLON_GAME_TIME "Fixture Game Time:",
+    UNKNOWNMAP_DESCRIPTION "Fixture map not found",
+    REPLAY_CONFIRM "Fixture Incompatible Replay!",
 }
