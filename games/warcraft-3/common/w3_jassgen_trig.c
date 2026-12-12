@@ -1,15 +1,16 @@
 /*
  * w3_jassgen_trig.c - what World Editor 1.29.2 writes into war3map.j from war3map.wtg and war3map.wct (w3_jassgen.h,
- * docs/editor/triggers.md): the variables' globals and InitGlobals, the Custom Script Code section, each trigger
- * (a custom-text trigger's text as it stands, a trigger of actions without parameters as its functions),
- * InitCustomTriggers and RunInitializationTriggers. The forms are read off the 1.29.2 maps' own scripts and measured
- * against them by maptool -jassgen.
+ * docs/editor/triggers.md, docs/editor/trigger-functions.md): the variables' globals and InitGlobals, the Custom
+ * Script Code section, each trigger (custom-text triggers verbatim, GUI triggers with events, conditions, actions,
+ * parameters, calls, presets, variables, and structured control-flow blocks), InitCustomTriggers and
+ * RunInitializationTriggers.
  */
 #include "games/warcraft-3/common/w3_jassgen_local.h"
 
 #define JT_TYPE_BASE 4   // field of a [TriggerTypes] line: the script type a variable of the type is declared as
 #define JT_PARAM_CODE 2  // field of a [TriggerParams] line: a preset's script text
 #define JT_ROC_ARRAY 1   // elements; a version 4 war3map.wtg holds no array size and World Editor initialises [0..1]
+#define JT_EXPR 2048     // bytes; buffer for one formatted JASS expression or argument list
 
 static cstring_t const jt_line = "//===========================================================================";
 
@@ -18,7 +19,26 @@ static bool JT_Written(wtgTrigger_t const *g) { return !g->comment && g->enabled
 
 /* The script type of a variable type: its base type where UI\TriggerData.txt gives one (unitcode is an integer). */
 static void JT_Type(stbIniCache_t const *data, cstring_t type, char *out, size_t size) {
+    if (!type || !*type) {
+        if (size) out[0] = '\0';
+        return;
+    }
     if (!W3_DataField(Stb_IniCacheFind(data, "TriggerTypes", type), JT_TYPE_BASE, out, size)) snprintf(out, size, "%s", type);
+}
+
+/* Parameter idx's declared type in UI\TriggerData.txt for function name of kind. */
+static void JT_ArgType(stbIniCache_t const *data, uint32_t kind, cstring_t name, uint32_t idx, char *out, size_t size) {
+    cstring_t const sec = W3_TriggerSection((wtgKind_t)kind);
+    cstring_t const line = data && sec ? Stb_IniCacheFind(data, sec, name) : NULL;
+    uint32_t const field = (kind == WTG_CALL ? 3u : 1u) + idx;
+    if (!W3_DataField(line, field, out, size)) out[0] = '\0';
+}
+
+/* Look up a user variable's declared type in war3map.wtg (for typing SetVariable's RHS value). */
+static cstring_t JT_VarType(w3Triggers_t const *t, cstring_t name) {
+    if (!t || !name) return "";
+    FOR_EACH_ARRAY(wtgVar_t, v, t->vars) if (v->name && !strcmp(v->name, name)) return v->type ? v->type : "";
+    return "";
 }
 
 /* What a variable is set to in InitGlobals: its initial value in script form, else its type's default; false for a
@@ -96,8 +116,139 @@ static void JT_Code(w3JassWhole_t const *w, cstring_t eol, w3Text_t *t) {
     W3_Line(t, eol, 0, "");
 }
 
+static void JT_FuncExpr(w3JassWhole_t const *w, wtgFunc_t const *f, char *out, size_t size);
+
+/* Format one wtgParam_t as a JASS expression according to its kind and expected TriggerData type. */
+static void JT_Param(w3JassWhole_t const *w, wtgParam_t const *p, cstring_t expected, char *out, size_t size) {
+    if (!p) { snprintf(out, size, "null"); return; }
+    if (p->hascall && p->call) return JT_FuncExpr(w, p->call, out, size);
+    cstring_t const val = p->value ? p->value : "";
+    if (p->type == WTG_PRESET) {
+        if (!W3_DataField(Stb_IniCacheFind(w->trigdata, "TriggerParams", val), JT_PARAM_CODE, out, size))
+            snprintf(out, size, "%s", val);
+        for (char *c = out; *c; c++) if (*c == '`') *c = '"';
+        return;
+    }
+    if (p->type == WTG_VARIABLE) {
+        cstring_t const pre = !strncmp(val, "gg_", 3) ? "" : "udg_";
+        if (p->array && p->index) {
+            char idx[256];
+            JT_Param(w, p->index, "integer", idx, sizeof(idx));
+            snprintf(out, size, "%s%s[%s]", pre, val, idx);
+        } else snprintf(out, size, "%s%s", pre, val);
+        return;
+    }
+    char base[W3_JASS_NAME], quoted[W3_JASS_LINE - 2];
+    JT_Type(w->trigdata, expected, base, sizeof(base));
+    if (expected && !strcmp(expected, "scriptcode")) snprintf(out, size, "%s", val);
+    else if (!strcmp(base, "string") || (expected && !strcmp(expected, "StringExt"))) {
+        size_t const qcap = size > 2 ? MIN(sizeof(quoted), size - 2) : 1;
+        W3_Quote(val, quoted, qcap);
+        snprintf(out, size, "\"%.*s\"", (int)(qcap - 1), quoted);
+    } else if (!strcmp(base, "integer") && expected && strcmp(expected, "integer") && strlen(val) == 4)
+        snprintf(out, size, "'%s'", val);
+    else snprintf(out, size, "%s", val);
+}
+
+/* Join enabled subfunctions of a given group with a boolean operator ("and" / "or") into out. */
+static void JT_JoinConds(w3JassWhole_t const *w, wtgFunc_t const *f, uint32_t group, cstring_t op, char *out, size_t size) {
+    size_t pos = 0;
+    uint32_t n = 0;
+    FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) {
+        char sub[JT_EXPR];
+        if (!s->enabled || s->group != group) continue;
+        JT_FuncExpr(w, s, sub, sizeof(sub));
+        pos += (size_t)snprintf(out + pos, pos < size ? size - pos : 0, n ? " %s ( %s )" : "( %s )", n ? op : sub, sub);
+        n++;
+    }
+    if (!n) snprintf(out, size, "%s", !strcmp(op, "or") ? "false" : "true");
+}
+
+/* Format a condition, call, or action call expression (without leading "call "). */
+static void JT_FuncExpr(w3JassWhole_t const *w, wtgFunc_t const *f, char *out, size_t size) {
+    if (!strcmp(f->name, "AndMultiple")) return JT_JoinConds(w, f, 0, "and", out, size);
+    if (!strcmp(f->name, "OrMultiple")) return JT_JoinConds(w, f, 0, "or", out, size);
+    bool const cmp = !strncmp(f->name, "OperatorCompare", 15) && ARRAY_COUNT(f->params) == 3;
+    bool const arith = (!strcmp(f->name, "OperatorInt") || !strcmp(f->name, "OperatorReal") || !strcmp(f->name, "OperatorString")) &&
+                       ARRAY_COUNT(f->params) == 3;
+    if (cmp || arith) {
+        char t0[W3_JASS_NAME], t2[W3_JASS_NAME], a[JT_EXPR / 2], op[64], b[JT_EXPR / 2];
+        JT_ArgType(w->trigdata, f->kind, f->name, 0, t0, sizeof(t0));
+        JT_ArgType(w->trigdata, f->kind, f->name, 2, t2, sizeof(t2));
+        JT_Param(w, &f->params[0], t0, a, sizeof(a));
+        JT_Param(w, &f->params[1], "", op, sizeof(op));
+        JT_Param(w, &f->params[2], t2, b, sizeof(b));
+        snprintf(out, size, arith ? "( %s %s %s )" : "%s %s %s", a, op, b);
+        return;
+    }
+    cstring_t const sname = W3_TriggerScriptName(w->trigdata, f->name);
+    if (!ARRAY_COUNT(f->params)) { snprintf(out, size, "%s(  )", sname); return; }
+    size_t pos = (size_t)snprintf(out, size, "%s( ", sname);
+    FOR_LOOP(i, ARRAY_COUNT(f->params)) {
+        char pt[W3_JASS_NAME], arg[JT_EXPR / 2];
+        JT_ArgType(w->trigdata, f->kind, f->name, i, pt, sizeof(pt));
+        JT_Param(w, &f->params[i], pt, arg, sizeof(arg));
+        pos += (size_t)snprintf(out + pos, pos < size ? size - pos : 0, i ? ", %s" : "%s", arg);
+    }
+    snprintf(out + pos, pos < size ? size - pos : 0, " )");
+}
+
+/* Emit one GUI action (and any structured subfunctions) at indent tabs. */
+static void JT_EmitAction(w3JassWhole_t const *w, wtgFunc_t const *f, uint32_t indent, cstring_t eol, w3Text_t *t) {
+    char expr[JT_EXPR];
+    if (!f->enabled) return;
+    if (!strcmp(f->name, "CommentString") && ARRAY_COUNT(f->params) >= 1)
+        return (void)W3_Line(t, eol, indent, "// %s", f->params[0].value ? f->params[0].value : "");
+    if (!strcmp(f->name, "CustomScriptCode") && ARRAY_COUNT(f->params) >= 1)
+        return (void)W3_Line(t, eol, indent, "%s", f->params[0].value ? f->params[0].value : "");
+    if (!strcmp(f->name, "SetVariable") && ARRAY_COUNT(f->params) >= 2) {
+        char lhs[JT_EXPR / 2], rhs[JT_EXPR / 2];
+        cstring_t const vt = JT_VarType(w->triggers, f->params[0].value);
+        JT_Param(w, &f->params[0], vt, lhs, sizeof(lhs));
+        JT_Param(w, &f->params[1], vt, rhs, sizeof(rhs));
+        return (void)W3_Line(t, eol, indent, "set %s = %s", lhs, rhs);
+    }
+    if (!strcmp(f->name, "IfThenElseMultiple")) {
+        JT_JoinConds(w, f, 0, "and", expr, sizeof(expr));
+        W3_Line(t, eol, indent, "if ( %s ) then", expr);
+        FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) if (s->group == 1) JT_EmitAction(w, s, indent + 1, eol, t);
+        W3_Line(t, eol, indent, "else");
+        FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) if (s->group == 2) JT_EmitAction(w, s, indent + 1, eol, t);
+        return (void)W3_Line(t, eol, indent, "endif");
+    }
+    if ((!strcmp(f->name, "ForLoopAMultiple") || !strcmp(f->name, "ForLoopBMultiple")) && ARRAY_COUNT(f->params) >= 2) {
+        cstring_t const idx = !strcmp(f->name, "ForLoopAMultiple") ? "bj_forLoopAIndex" : "bj_forLoopBIndex";
+        char lo[256], hi[256];
+        JT_Param(w, &f->params[0], "integer", lo, sizeof(lo)), JT_Param(w, &f->params[1], "integer", hi, sizeof(hi));
+        W3_Line(t, eol, indent, "set %s = %s", idx, lo);
+        W3_Line(t, eol, indent, "set %sEnd = %s", idx, hi);
+        W3_Line(t, eol, indent, "loop");
+        W3_Line(t, eol, indent + 1, "exitwhen %s > %sEnd", idx, idx);
+        FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) JT_EmitAction(w, s, indent + 1, eol, t);
+        W3_Line(t, eol, indent + 1, "set %s = %s + 1", idx, idx);
+        return (void)W3_Line(t, eol, indent, "endloop");
+    }
+    JT_FuncExpr(w, f, expr, sizeof(expr));
+    W3_Line(t, eol, indent, "call %s", expr);
+}
+
+/* Emit one event registration inside InitTrig_<var> (skipping MapInitializationEvent, run by RunInitializationTriggers). */
+static void JT_EmitEvent(w3JassWhole_t const *w, wtgFunc_t const *f, cstring_t var, cstring_t eol, w3Text_t *t) {
+    char args[JT_EXPR];
+    if (!f->enabled || !strcmp(f->name, WTG_INIT_EVENT)) return;
+    cstring_t const sname = W3_TriggerScriptName(w->trigdata, f->name);
+    size_t pos = (size_t)snprintf(args, sizeof(args), "gg_trg_%s", var);
+    FOR_LOOP(i, ARRAY_COUNT(f->params)) {
+        char pt[W3_JASS_NAME], arg[JT_EXPR / 2];
+        JT_ArgType(w->trigdata, f->kind, f->name, i, pt, sizeof(pt));
+        JT_Param(w, &f->params[i], pt, arg, sizeof(arg));
+        pos += (size_t)snprintf(args + pos, pos < sizeof(args) ? sizeof(args) - pos : 0, ", %s", arg);
+    }
+    W3_Line(t, eol, 1, "call %s( %s )", sname, args);
+}
+
 void W3_JassTrigger(w3JassWhole_t const *w, wtgTrigger_t const *g, cstring_t eol, w3Text_t *t) {
-    char var[W3_JASS_NAME];
+    char var[W3_JASS_NAME], expr[JT_EXPR];
     if (!JT_Written(g)) return;
     W3_VarName("", g->name, var, sizeof(var));
     W3_Line(t, eol, 0, "%s", jt_line);
@@ -110,15 +261,31 @@ void W3_JassTrigger(w3JassWhole_t const *w, wtgTrigger_t const *g, cstring_t eol
     }
     W3_Line(t, eol, 0, "%s", jt_line);
     if (g->custom) return W3_Append(t, (char const *)g->text, g->text ? (uint32_t)strnlen((char const *)g->text, ARRAY_COUNT(g->text)) : 0);
+    bool has_conds = false;
+    FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) has_conds |= f->kind == WTG_CONDITION && f->enabled != 0;
+    if (has_conds) {
+        W3_Line(t, eol, 0, "function Trig_%s_Conditions takes nothing returns boolean", var);
+        FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) {
+            if (f->kind != WTG_CONDITION || !f->enabled) continue;
+            JT_FuncExpr(w, f, expr, sizeof(expr));
+            W3_Line(t, eol, 1, "if ( not ( %s ) ) then", expr);
+            W3_Line(t, eol, 2, "return false");
+            W3_Line(t, eol, 1, "endif");
+        }
+        W3_Line(t, eol, 1, "return true");
+        W3_Line(t, eol, 0, "endfunction");
+        W3_Line(t, eol, 0, "");
+    }
     W3_Line(t, eol, 0, "function Trig_%s_Actions takes nothing returns nothing", var);
-    FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs)
-        if (f->kind == WTG_ACTION) W3_Line(t, eol, 1, "call %s(  )", W3_TriggerScriptName(w->trigdata, f->name));
+    FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) if (f->kind == WTG_ACTION) JT_EmitAction(w, f, 1, eol, t);
     W3_Line(t, eol, 0, "endfunction");
     W3_Line(t, eol, 0, "");
     W3_Line(t, eol, 0, "%s", jt_line);
     W3_Line(t, eol, 0, "function InitTrig_%s takes nothing returns nothing", var);
     W3_Line(t, eol, 1, "set gg_trg_%s = CreateTrigger(  )", var);
     if (g->off) W3_Line(t, eol, 1, "call DisableTrigger( gg_trg_%s )", var);
+    FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) if (f->kind == WTG_EVENT) JT_EmitEvent(w, f, var, eol, t);
+    if (has_conds) W3_Line(t, eol, 1, "call TriggerAddCondition( gg_trg_%s, Condition( function Trig_%s_Conditions ) )", var, var);
     W3_Line(t, eol, 1, "call TriggerAddAction( gg_trg_%s, function Trig_%s_Actions )", var, var);
     W3_Line(t, eol, 0, "endfunction");
     W3_Line(t, eol, 0, "");
@@ -167,18 +334,42 @@ bool W3_JassTrigPart(w3JassWhole_t const *w, w3JassTrig_t part, cstring_t eol, w
     }
 }
 
-/* TODO: the script form of a function with parameters, of conditions and of events other than map initialization is
- * not written yet (docs/editor/triggers.md): a map with such a trigger keeps the script it has. */
+static bool JT_FuncFits(wtgFunc_t const *f, stbIniCache_t const *data, cstring_t trig, char *why, size_t size);
+
+static bool JT_ParamFits(wtgParam_t const *p, stbIniCache_t const *data, cstring_t trig, cstring_t fn, char *why, size_t size) {
+    if (p->type == WTG_UNSET) return snprintf(why, size, "trigger %s's %s has an unset parameter", trig, fn), false;
+    if (p->hascall) return p->call ? JT_FuncFits(p->call, data, trig, why, size)
+                                   : (snprintf(why, size, "trigger %s's %s lacks a parameter call", trig, fn), false);
+    if (p->type == WTG_FUNCTION) return snprintf(why, size, "trigger %s's %s lacks a function call", trig, fn), false;
+    if (p->type == WTG_PRESET && (!p->value || !Stb_IniCacheFind(data, "TriggerParams", p->value)))
+        return snprintf(why, size, "trigger %s's %s names unknown preset %s", trig, fn, p->value ? p->value : ""), false;
+    if (p->type == WTG_VARIABLE && p->array && p->index) return JT_ParamFits(p->index, data, trig, fn, why, size);
+    return true;
+}
+
+static bool JT_FuncFits(wtgFunc_t const *f, stbIniCache_t const *data, cstring_t trig, char *why, size_t size) {
+    if (!f->enabled) return true;
+    if (ARRAY_COUNT(f->subs)) {
+        bool const ok = !strcmp(f->name, "IfThenElseMultiple") || !strcmp(f->name, "AndMultiple") ||
+                        !strcmp(f->name, "OrMultiple") || !strcmp(f->name, "ForLoopAMultiple") ||
+                        !strcmp(f->name, "ForLoopBMultiple");
+        if (!ok) return snprintf(why, size, "trigger %s's %s uses nested subfunctions", trig, f->name), false;
+    }
+    FOR_LOOP(i, ARRAY_COUNT(f->params)) {
+        char pt[W3_JASS_NAME];
+        JT_ArgType(data, f->kind, f->name, i, pt, sizeof(pt));
+        if (!strcmp(pt, "code") || (!strcmp(pt, "boolexpr") && strncmp(f->name, "OperatorCompare", 15)))
+            return snprintf(why, size, "trigger %s's %s takes a %s callback", trig, f->name, pt), false;
+        if (!JT_ParamFits(&f->params[i], data, trig, f->name, why, size)) return false;
+    }
+    FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) if (!JT_FuncFits(s, data, trig, why, size)) return false;
+    return true;
+}
+
 bool W3_JassTriggersFit(w3Triggers_t const *t, stbIniCache_t const *trigdata, char *why, size_t size) {
-    (void)trigdata;
     FOR_EACH_ARRAY(wtgTrigger_t, g, t->triggers) {
         if (!JT_Written(g) || g->custom) continue;
-        FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) {
-            cstring_t const bad = !f->enabled ? "is disabled" : f->kind == WTG_CONDITION ? "is a condition" :
-                                  f->kind == WTG_EVENT && strcmp(f->name, WTG_INIT_EVENT) ? "is an event" :
-                                  ARRAY_COUNT(f->params) ? "takes parameters" : NULL;
-            if (bad) return snprintf(why, size, "trigger %s's %s %s", g->name, f->name, bad), false;
-        }
+        FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) if (!JT_FuncFits(f, trigdata, g->name, why, size)) return false;
     }
     return true;
 }

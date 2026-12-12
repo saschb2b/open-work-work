@@ -1,0 +1,22 @@
+/*
+ * ed_trigfuncs.h - GUI Event, Condition, and Action authoring in the Trigger Editor (ed_trigfuncs.c,
+ * docs/editor/trigger-functions.md): toolbar buttons, selectable function rows with context menu (Add, Enable
+ * Function, Delete), and a data-driven function & parameter dialog backed by UI\TriggerData.txt and
+ * UI\TriggerStrings.txt. Every edit commits through Ed_TrigCommit (CMD_TRIGGERS).
+ */
+#ifndef ed_trigfuncs_h
+#define ed_trigfuncs_h
+
+#include "common/stb_slk.h"
+#include "ed_nuklear.h"
+#include "games/warcraft-3/common/w3_triggers.h"
+
+void Ed_TrigFuncsStrings(stbIniCache_t const *ini, stbIniCache_t const *art);
+void Ed_TrigFuncsReset(void);
+bool Ed_TrigFuncsOpen(void);
+void Ed_TrigFuncsToolbar(bool can_edit);
+void Ed_TrigFuncsRow(wtgTrigger_t *g, uint32_t idx, uint32_t depth, uint32_t icon, cstring_t text);
+void Ed_TrigFuncsMenu(wtgTrigger_t *g, struct nk_rect bounds);
+void Ed_TrigFuncsDialog(void);
+
+#endif

@@ -273,20 +273,25 @@ TEST(editor, mapscript_reads_and_writes_the_default_triggers) {
         W3_FreeTriggers(&back);
 
         /* a function the data does not list is refused by the reader with its reason; a condition and a function
-         * with parameters read and write, and the script generator says it has no form for them */
+         * with parameters read, write, and now fit the GUI script generator; an unset parameter is refused */
         wtgParam_t held[2] = { { .type = WTG_STRING, .value = (char *)"all" }, { .type = WTG_STRING, .value = (char *)"text" } };
+        wtgParam_t unset[2] = { { .type = WTG_UNSET, .value = (char *)"" }, { .type = WTG_STRING, .value = (char *)"text" } };
         wtgFunc_t *f = &t.triggers[0].funcs[2];
         char *const name = f->name;
         f->name = (char *)"Unlisted";
         T_ASSERT(!TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && strstr(err, "is not in UI\\TriggerData.txt"));
         f->name = (char *)"IsTrue", f->kind = WTG_CONDITION;
         T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && back.triggers[0].funcs[2].kind == WTG_CONDITION);
-        T_ASSERT(!W3_JassTriggersFit(&back, &data, err, sizeof(err)) && strstr(err, "is a condition"));
+        T_ASSERT(W3_JassTriggersFit(&back, &data, err, sizeof(err)));
         W3_FreeTriggers(&back);
         f->name = (char *)"Tell", f->kind = WTG_ACTION, f->params = held, ARRAY_COUNT(f->params) = 2;
         T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && ARRAY_COUNT(back.triggers[0].funcs[2].params) == 2);
         T_STREQ(back.triggers[0].funcs[2].params[1].value, "text");
-        T_ASSERT(!W3_JassTriggersFit(&back, &data, err, sizeof(err)) && strstr(err, "takes parameters"));
+        T_ASSERT(W3_JassTriggersFit(&back, &data, err, sizeof(err)));
+        W3_FreeTriggers(&back);
+        f->params = unset;
+        T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err)));
+        T_ASSERT(!W3_JassTriggersFit(&back, &data, err, sizeof(err)) && strstr(err, "unset parameter"));
         W3_FreeTriggers(&back);
         f->name = name, f->params = NULL, ARRAY_COUNT(f->params) = 0;
         /* a disabled, an initially-off and a custom-text trigger read and write, and the generator writes them */

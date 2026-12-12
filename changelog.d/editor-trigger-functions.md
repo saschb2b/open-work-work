@@ -1,0 +1,2 @@
+- **Map editor: GUI trigger Event/Condition/Action authoring and JASS code generation.**
+  The Trigger Editor now lets you add, edit, enable/disable, and delete GUI Events, Conditions, and Actions with parameter editors backed by `TriggerData.txt` and `TriggerStrings.txt`, and generates matching `war3map.j` code (events, condition functions, parameterized actions, `SetVariable`, `IfThenElseMultiple`, and loops) on save.
