@@ -169,7 +169,8 @@ table's row before the on order, as retail numbers each arrow's target, on and o
 | `ANia` Incinerate Arrow | `incineratearrow` (852670) | `Order` |
 | `AEpa` Poison Arrows | `poisonarrowstarg` (852254) | `Order` |
 | `AHfa`, `ACsa` Searing Arrows | `flamingarrowstarg` (852173) | the id before `Order`'s `flamingarrows` (`HACK:`, logged once) |
-| `AHca`, `ACcw`, `ANfa` Cold Arrows; `Afak` Orb of Annihilation | none | their profiles name no order at all |
+| `AHca`, `ACcw`, `ANfa` Cold Arrows | `coldarrowstarg` (852243) | the order table (see below) |
+| `Afak` Orb of Annihilation | none | its profile names no order at all |
 
 The arrow's procedure owns it. `S_UnitIssuedTargetOrder` sends the issuer's abilities `A_ISSUED_TARGET_ORDER` (after
 the built-in target orders of `unit_issuetargetorder_now`, `m_unit.c`), and each arrow procedure answers it with
@@ -187,8 +188,25 @@ Incinerate Arrow's click opens target mode like the other arrows (`ANia` has `SP
 consumes the armed shot whether it fires or not, as Black Arrow does. Poison Arrows (`AEpa`) runs on
 `CAbilityFlamingArrows`: 1.29.2 gives it Searing Arrows' art and missile and autocast orders, while it was a status the
 click toggled, firing without mana. Tests: `wc3_spell.arrow_*` (`t_arrow_target_orders.c`). Before, every target order
-was refused and the clicks published nothing (issue #494). Cold Arrows' orders (`coldarrows`, `uncoldarrows`,
-`coldarrowstarg`) stay unanswered: no profile names them, and retail binds them to the class (issue #510).
+was refused and the clicks published nothing (issue #494).
+
+#### Cold Arrows' class orders
+
+1.29.2's Cold Arrows sections name no order, and retail binds 852243-852245 to the ability class, whose AbilityData
+`code` is `AHca` for `AHca`, `ACcw` and `ANfa` (Frost Breath `Afrb` and Frost Attack `Afra` share the procedure but not
+the code, and answer none). The order table (`g_orders.c`) is that binding: its `coldarrowstarg`, `coldarrows` and
+`uncoldarrows` rows name `AHca` as their ability. `ability_class_orders` (`s_skills.c`) reads a code's rows in id order,
+and where the profile names nothing they stand in for it, in retail's numbering: `S_ArrowTargetOrder` takes the first
+of three, `S_ToggleOrder` the last two as on and off (Mana Flare's two rows give `manaflareon` and `manaflareoff` the
+same way), and `S_AbilityOrder` the first, as before.
+
+A table row with an ability is a spell order `unit_spell_code_for_order` (`m_unit.c`) casts, which would flip Cold
+Arrows whatever the order says. Its table walk skips a toggle whose registry row names no `orders`, so these orders
+reach their owner: `unit_toggle_order` sends `A_ORDER`, which `CAbilityColdArrows` answers with
+`S_SpellToggleOrder(..., true)` (the autocast, as the right-click), and the target order reaches
+`A_ISSUED_TARGET_ORDER`. Mana Flare, the one other toggle the table names, keeps its registry `orders`. `AHca` and
+`ACcw` take `SPELL_TARGET_UNIT` as `ANfa` does, so their click opens target mode; before, it did not.
+Tests: `wc3_spell.cold_arrows_*` (`t_cold_arrow_orders.c`). Before, all three orders were refused (issue #510).
 
 ## Delegation
 

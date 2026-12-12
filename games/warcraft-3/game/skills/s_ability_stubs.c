@@ -272,6 +272,9 @@ BZ_ABILITY_PROC(CAbilityColdArrows) {
     case A_TOGGLE_ON: return active;
     case A_AUTOCAST_ON: return active;
     case A_AUTOCAST_SET: return true;
+    /* "coldarrows" and "uncoldarrows" select the autocast as the right-click does; CAbilitySimpleSpell's cast would
+     * flip it whatever the order said (issue #510). */
+    case A_ORDER: return S_SpellToggleOrder(ent, call, true);
     case A_ISSUED_TARGET_ORDER: return S_SpellArrowOrder(ent, call, S_ColdArrowsIssueOrder);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
