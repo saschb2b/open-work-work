@@ -890,7 +890,7 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
          ability->proc == CAbilityRejuvination)) return;
     memcpy(&rawcode, code, sizeof(rawcode));
     /* Channel's DataC option bit 1 is "Visible"; maps hide dummy-cast channels. */
-    if (ability->proc == CAbilityChannel && !((int)S_SpellData(rawcode, 1, 3) & 1)) return;
+    if (ability->proc == CAbilityChannel && !((int)S_SpellData(rawcode, 1, 3) & CHANNEL_VISIBLE)) return;
     if (!G_AbilityCommandMatchesMorphSource(ent, rawcode, ability)) return;
     if (!G_IsUnitAbilityAvailable(ent, rawcode)) {
         if (G_IsRepairDiagnosticRawcode(code)) G_RepairCommandTrace(ent, code, "filtered-unavailable", ability, false, false);

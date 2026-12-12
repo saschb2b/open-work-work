@@ -580,7 +580,14 @@ static float spell_misc_float(cstring_t key, float fallback) {
     return val && *val ? (float)atof(val) : fallback;
 }
 
+/* The Options of `code` when it is a Channel (channelOption_t), else 0. */
+static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    return spell && spell->proc == CAbilityChannel ? (uint32_t)S_SpellData(code, level, 3) : 0;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
+    uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
     cstring_t targets;
     uint32_t ability_level;
     bool structure;
@@ -588,6 +595,9 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     if (!G_UnitIsWorldActive(target) || M_IsDead(target) || S_UnitIsCycloned(target)) {
         return false;
     }
+    /* A Channel with Physical Spell cannot target an ethereal unit; one with Universal Spell targets a spell-immune
+     * one (1.29.2, a banished and a spell-immune Footman). */
+    if ((options & CHANNEL_PHYSICAL) && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) return false;
     if (S_ImpaleIsAirborne(target) && !S_ImpaleAirborneVulnerable(target)) return false;
     /* Devour is a physical swallowing ability, not a magic projectile. */
     { ability_t const *ability = S_SpellAbilityForCode(code);
@@ -602,7 +612,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
        * (retail 1.29.2 MiscGame.txt). */
       bool const ensnare_pierces = ability && ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic");
       bool const web_pierces = ability && ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic");
-      if ((!ability || (!ensnare_pierces && !web_pierces &&
+      if (!(options & CHANNEL_UNIVERSAL) && (!ability || (!ensnare_pierces && !web_pierces &&
                         ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
                         ability->proc != CAbilityCleavingAttack &&
                         ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
@@ -1313,6 +1323,7 @@ static bool spell_cast_begin(spellCast_t const *c) {
     vec2_t const *at = c->point ? c->point : c->target && c->target != c->caster ? &c->target->s.origin2 : NULL;
     edict_t *thinker;
 
+    if (S_SpellOrdersLocked(c->caster)) return false;
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
         spell_cast_faces(c->caster, c->code, c->item, at))
         return spell_cast_now(c);
@@ -1322,6 +1333,21 @@ static bool spell_cast_begin(spellCast_t const *c) {
         thinker->build = c->target, thinker->goalentity = thinker, thinker->s.origin2 = c->target->s.origin2;
     spell_cast_start(thinker, c->caster);
     return true;
+}
+
+/* A Channel with Disable Other Abilities (DataE) locks its caster from its cast point to its end: 1.29.2 refused every
+ * order meanwhile, other spells, items, move, attack and a recast, and took a stop that changed nothing
+ * (spell-cast-phases.md#channel-options). The cast point is found on the thinker of the caster in its cast pose. */
+bool S_SpellOrdersLocked(edict_t *unit) {
+    channel_t const *cast = G_GetChannel(unit);
+    uint32_t code = cast ? cast->code : 0;
+    ability_t const *spell;
+
+    if (!code && unit->currentmove == &spell_cast_move)
+        FILTER_EDICTS(t, t->inuse && t->owner == unit && t->think == S_SpellTargetApproachThink &&
+                      G_GetChannel(t)->phase == CAST_POINT) code = t->class_id;
+    spell = code ? S_SpellAbilityForCode(code) : NULL;
+    return spell && spell->proc == CAbilityChannel && S_SpellData(code, S_SpellLevel(unit, code), 5) != 0.0f;
 }
 
 /* A computer's or an autocast's cast in the middle of an attack or an attack-move interrupts it, and the caster
@@ -1523,7 +1549,7 @@ static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t 
     vec2_t approach;
 
     if (!caster || (!target && !point) || (target && point) ||
-        !S_UnitCanTranslate(caster) || S_GoldMineWorkerIsInside(caster))
+        !S_UnitCanTranslate(caster) || S_GoldMineWorkerIsInside(caster) || S_SpellOrdersLocked(caster))
         return false;
 
     /* Replace the old pending cast before installing a new Move order. */

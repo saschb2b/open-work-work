@@ -46,6 +46,30 @@ Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
 
+### Channel options
+
+Channel (`ANcl`), the base custom maps build dummy and trigger spells on, has options that change its cast. Measured
+with custom Channels (`maptool -objects`) on Paladins, a no-target Channel with a 3 s follow-through ordered by its
+Base Order ID, and unit-target ones cast at a spell-immune Footman (`ACmi`) and a banished (ethereal) one:
+
+| Option | 1.29.2 |
+|---|---|
+| Disable Other Abilities (DataE, `Ncl5`; 1 in the stock row, so every custom Channel has it unless the map clears it) | From the cast point to the channel's end the caster takes no order: Divine Shield, Holy Light, an item's use, move, attack, hold position, a right-click and a recast of the Channel were all refused (the order natives returned false). A stop returned true and the channel went on to its end. After it, Divine Shield cast again. |
+| The same Channel with DataE 0 | Divine Shield and a move were taken and cut the channel (`SPELL_ENDCAST`). |
+| Universal Spell (DataC bit 8) | Targets the spell-immune Footman, which a plain Channel and a Physical one could not. |
+| Physical Spell (DataC bit 4) | Cannot target the banished Footman, which a plain Channel and a Universal one could. |
+
+Unique Cast (bit 16), Targeting Image (bit 2) and Art Duration (DataD) act on the command card, the cursor and the
+effect art, which a probe map cannot read
+([#647](https://github.com/saschb2b/open-work-work/issues/647)).
+
+The engine: `S_SpellOrdersLocked` (`s_spell.c`) holds while the caster's channel, or its cast in its cast point, is
+a Channel with DataE set. The order entries of `m_unit.c` (`unit_issueimmediateorder`, which takes the stop and does
+nothing, `G_IssueUnitTargetOrder`, `unit_issue_point_order`), the player's move (`move_collect_selected`) and every
+new cast (`spell_cast_begin`, `spell_begin_target_approach`, which items, autocasts and computer casts go through)
+refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t`, `s_skills.h`). Tests:
+`games/warcraft-3/game/tests/t_channel_options.c`.
+
 ### Not yet modelled
 
 - Blink took effect 0.33 s after the order, its `Dur1`, not the Warden's 0.5 s `castpt`.

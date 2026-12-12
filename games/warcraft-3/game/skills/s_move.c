@@ -2111,7 +2111,8 @@ static uint32_t move_collect_selected(gameClient_t *client,
         if (count >= max_units) {
             break;
         }
-        if (!S_UnitCanTranslate(ent) || S_GoldMineWorkerIsInside(ent) || ent->data.UnitBalance->speed <= 0) {
+        if (!S_UnitCanTranslate(ent) || S_GoldMineWorkerIsInside(ent) || ent->data.UnitBalance->speed <= 0 ||
+            S_SpellOrdersLocked(ent)) {
             continue;
         }
         units[count++] = ent;
