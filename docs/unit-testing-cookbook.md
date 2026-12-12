@@ -65,6 +65,8 @@ State that outlived a test and broke another, and where it is reset now:
 | A queued `menu_main` or `menu_disconnected` command | ran inside a later client test's key event | the client test that sends keys drops what is queued |
 | The client canvas (window size and policy) | pixel hit tests missed the HUD | the client tests that click resolve their own |
 | `gamepad_unready_reset`, spent by an earlier frame that was not ready | the release frame was skipped | the test that needs it sets it |
+| Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
+| `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
 
 ## Warcraft III
 

@@ -92,7 +92,7 @@ static void TR_Step(void) {
     case 9: if (ed.dialog == DLG_OPEN) TE_Type("Pathing"), te.stage++; break;
     case 10: {
         /* no recent map is in the list: of those with Pathing in their path, the user's folder's come before the
-         * archive's (the saved one came last, as the paths sort; other tests leave maps of theirs in that folder) */
+         * archive's (the saved one came last, as the paths sort) */
         teText_t const *a = TE_Find(saved), *b = TE_Find(map);
         if (!a) break;
         T_ASSERT(b && a->rect.y < b->rect.y);
