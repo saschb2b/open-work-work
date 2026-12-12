@@ -57,6 +57,8 @@ static camerasetup_t G_CameraStateAtTime(gameClient_t *gc, uint32_t now) {
     }
     if (gc->camera.pan.active)
         current.position = G_CameraPanPositionAtTime(gc, now, NULL);
+    if (gc->camera.rotate.active)
+        current.viewangles.z = G_CameraRotateYawAtTime(gc, now, NULL);
     return current;
 }
 
@@ -161,6 +163,7 @@ static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, flo
     if (!G_SetCameraStateField(&target, field, value)) {
         return;
     }
+    if (field == CAMERA_FIELD_ROTATION) gc->camera.rotate.active = false;
     gc->camera.old_state = current;
     gc->camera.state = target;
     gc->camera.start_time = now;
@@ -447,6 +450,7 @@ uint32_t StopCamera(jass_t *j) {
     gc->camera.old_state = gc->camera.state;
     gc->camera.start_time = gc->camera.end_time = now;
     G_ClearCameraPan(gc);
+    gc->camera.rotate.active = false;
     return 0;
 }
 uint32_t ResetToGameCamera(jass_t *j) {
@@ -461,6 +465,7 @@ uint32_t ResetToGameCamera(jass_t *j) {
     }
     G_ClearCameraTarget(gc, "ResetToGameCamera");
     G_ClearCameraPan(gc);
+    gc->camera.rotate.active = false;
     /* Retail reset returns to ordinary gameplay camera control, including stopping
      * scripted camera shake. Warcraft map wrappers commonly pair these calls, but
      * ResetToGameCamera itself must leave no transient noise behind. */
@@ -535,6 +540,30 @@ uint32_t PanCameraToTimedWithZ(jass_t *j) {
 }
 uint32_t SetCinematicCamera(jass_t *j) {
     //cstring_t cameraModelFile = jass_checkstring(j, 1);
+    return 0;
+}
+/* SetCameraRotateMode turns the camera round (x, y) by radiansToSweep over duration (RotateCameraAroundLocBJ passes
+ * degrees * bj_DEGTORAD): the target moves to the point at once and the rotation field grows by the sweep, a full turn
+ * included, which a field transition's shortest arc cannot express. It was unregistered, so a call unwound the map's
+ * thread (Angel Arena Allstars' duel). Authored rotation and the view's yaw turn opposite ways (G_CameraAuthoredToYaw).
+ * TODO: the sweep's sign and the instant move to the point follow common.j's names, not a 1.29.2 capture. */
+uint32_t SetCameraRotateMode(jass_t *j) {
+    API_EACH_PLAYER(SetCameraRotateMode);
+    float const x = jass_checknumber(j, 1), y = jass_checknumber(j, 2);
+    float const sweep = (float)RAD2DEG(jass_checknumber(j, 3)), duration = jass_checknumber(j, 4);
+    gameClient_t *gc = G_CurrentCameraClient("SetCameraRotateMode");
+    uint32_t const now = G_Time();
+
+    if (!gc) return 0;
+    G_StartCameraPanTimed(gc, (vec2_t){ x, y }, 0.0f);
+    gc->camera.state = G_CameraStateAtTime(gc, now);
+    gc->camera.old_state = gc->camera.state;
+    gc->camera.start_time = gc->camera.end_time = now;
+    gc->camera.rotate.active = true;
+    gc->camera.rotate.time = now;
+    gc->camera.rotate.duration = G_SkipCutscene() ? 0 : (uint32_t)(MAX(0.0f, duration) * 1000.0f);
+    gc->camera.rotate.yaw = gc->camera.state.viewangles.z;
+    gc->camera.rotate.sweep = -sweep;
     return 0;
 }
 uint32_t SetCameraField(jass_t *j) {
@@ -660,6 +689,7 @@ static void G_ApplyCameraSetup(camerasetup_t *setup, bool apply_position,
     current = G_CameraStateAtTime(gc, G_Time());
     G_ClearCameraTarget(gc, "CameraSetupApply");
     if (apply_position) G_ClearCameraPan(gc);
+    gc->camera.rotate.active = false;
     gc->camera.old_state = current;
     if (apply_position && (setup->position.x != current.position.x ||
                            setup->position.y != current.position.y)) {

@@ -1055,6 +1055,19 @@ static slkStore_t slk_stores[] = {
 
 static int32_t G_NormalizeArmorType(cstring_t value, int32_t fallback);
 
+/* uhpm, umpm and udef edit HP, manaN and def (UnitMetaData.slk); realHP, realM and realdef are World Editor's
+ * previews of them, which a non-hero reads at spawn. They are equal on every stock non-hero, but a map optimized into
+ * its own UnitBalance.slk keeps an older patch's stock previews beside its edited base columns (Fight Of Characters3's
+ * 30-life timed dummy read 420 and piled up), so a non-hero's previews follow the base columns. Heroes derive theirs
+ * in G_RecomputeHeroStats, and a row without HP keeps its previews, as there. */
+static void SyncBalancePreviews(UnitBalance_t *rows, uint32_t count) {
+    FOR_LOOP(i, count) {
+        UnitBalance_t *row = rows + i;
+        if (row->strength > 0 || row->agility > 0 || row->intelligence > 0 || row->baseHealth <= 0) continue;
+        row->maxHealth = row->baseHealth, row->maxMana = row->baseMana, row->armor = (float)row->baseArmor;
+    }
+}
+
 /* Tests replace a typed table and restore its original parser-owned source. */
 #ifdef BZ_TESTS
 /* Tests assert the documented-optional contract without capturing stderr from InitUnitData. */
@@ -1079,6 +1092,8 @@ slkTestData_t *G_SetSLKRows(cstring_t slk, slkTestData_t *data) {
             *store->rows = data->rows; *store->count = data->count;
             if (!strcmp(store->name, "UnitWeapons"))
                 NormalizeWeaponTargetMasks(g_UnitWeapons, g_UnitWeaponsCount);
+            if (!strcmp(store->name, "UnitBalance"))
+                SyncBalancePreviews(g_UnitBalance, g_UnitBalanceCount);
             if (!strcmp(store->name, "UnitUI"))
                 FOR_LOOP(i, g_UnitUICount)
                     g_UnitUI[i].armorType = G_NormalizeArmorType(g_UnitUI[i].armorSoundType, g_UnitUI[i].armorType);
@@ -1608,19 +1623,9 @@ static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id
 
     FOR_LOOP(i, unit->numbeOfModifications)
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitBalance), unit->modifications + i);
-    /* uhpm, umpm and udef edit HP, manaN and def (UnitMetaData.slk). realHP, realM and realdef are World Editor's
-     * previews of them, equal to them on every stock unit that is not a hero, and a unit reads the previews at spawn;
-     * a hero derives its own from the base columns (G_RecomputeHeroStats). The edits used to land in the previews,
-     * so heroes kept their stock life and mana and units their stock armor. */
-    if (override->row.strength > 0 || override->row.agility > 0 || override->row.intelligence > 0)
-        return;
-    FOR_LOOP(i, unit->numbeOfModifications) {
-        switch (unit->modifications[i].modID) {
-        case MAKEFOURCC('u','h','p','m'): override->row.maxHealth = override->row.baseHealth; break;
-        case MAKEFOURCC('u','m','p','m'): override->row.maxMana = override->row.baseMana; break;
-        case MAKEFOURCC('u','d','e','f'): override->row.armor = (float)override->row.baseArmor; break;
-        }
-    }
+    /* The edits used to land in the previews, so heroes kept their stock life and mana and units their stock armor;
+     * now they land in the base columns, which a non-hero's previews follow. */
+    SyncBalancePreviews(&override->row, 1);
 }
 
 static void AddMapUnitProfileOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
@@ -2838,6 +2843,8 @@ void InitUnitData(void) {
         if (!*store->count && !store->optional) fprintf(stderr, "SLK: failed to load '%s'\n", store->path);
         if (!strcmp(store->name, "UnitWeapons"))
             NormalizeWeaponTargetMasks(g_UnitWeapons, g_UnitWeaponsCount);
+        if (!strcmp(store->name, "UnitBalance"))
+            SyncBalancePreviews(g_UnitBalance, g_UnitBalanceCount);
         if (store->idx) FS_SLKBuildIndex(store->idx, *store->rows, *store->count, store->row_size);
     }
     NormalizeArmorTypes();

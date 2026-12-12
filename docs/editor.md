@@ -242,8 +242,10 @@ at the same place conflict.
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |
+| [Ponds and seas for the AI bridge](editor/ai-ponds.md) | `ed_terrain ... pond` and `sea`: water in smooth basins under one surface, without cliffs, on a bed tile |
 | [Players and map texts for the AI bridge](editor/ai-players.md) | `ed_player` and `ed_mapinfo`: player slots, controllers, races, names and Map Properties' texts |
 | [Scripted control](editor/scripted-control.md) | Driving the editor's real GUI from a command file, for agents and tests: the `ed_*` commands, `ed_state`, pacing |
+| [Scattering doodads for the AI bridge](editor/ai-scatter.md) | `ed_scatter`: forests, flowers and lily pads strewn where the ground takes them, as one edit |
 | [Live AI bridge](editor/ai-bridge.md) | Live request/reply mailbox (`ed_bridge`), high-level undoable map-building commands (`ed_info`, `ed_terrain`, `ed_spawn`, `ed_obj_*`, `ed_trig_*`) and MCP/CLI co-building tools |
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 

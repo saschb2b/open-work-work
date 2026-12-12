@@ -9,6 +9,7 @@
  *   ed_ai_obj.c     Object Editor (ed_obj_list/new/get/set/reset), triggers & JASS (ed_trig_list/new/code, ed_validate)
  *   ed_ai_scen.c    players (ed_player) and Map Properties' description texts (ed_mapinfo)
  *   ed_ai_atmos.c   Map Properties' fog, weather, light and sound environments, water tint (ed_atmosphere)
+ *   ed_ai_scatter.c doodads strewn where the ground takes them (ed_scatter)
  */
 #ifndef ed_ai_h
 #define ed_ai_h
@@ -39,5 +40,7 @@ void Ed_AIScenInit(void);
 void Ed_AIScenShutdown(void);
 void Ed_AIAtmosInit(void);
 void Ed_AIAtmosShutdown(void);
+void Ed_AIScatterInit(void);
+void Ed_AIScatterShutdown(void);
 
 #endif

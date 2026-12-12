@@ -256,6 +256,16 @@ Units move using the same system as normal gameplay: JASS scripts issue move ord
 
 Camera follows units via `SetCameraTargetController`. The camera interpolation runs in `G_RunClients()` each frame, lerping position/FOV and other scalar fields between `camera.start_time` and `camera.end_time`. Euler angle components use `CL_GameLerpDegrees()` with WC3 shortest-periodic-arc interpolation rather than raw numeric lerp. This is required because Warcraft-authored angle-of-attack values can represent the same orientation with numbers separated by whole revolutions: for example `CameraSetupSetField(..., 304)` stores pitch `-394`, while `ResetToGameCamera` uses `326`; those differ by `720` degrees but are equivalent modulo `360`. Raw lerp makes the camera rotate under the terrain and back over it during cinematic cleanup. The snapshot carries Euler `viewangles`; the client converts those to quaternions and slerps between 10 Hz samples. The `G_UpdateCameraTarget` function follows `target_controller` unit's position plus offset. When `inheritOrientation` is true, the authoritative camera also follows the unit facing. WC3 entity state stores unit facing in radians, while camera rotation is authored in degrees, so the runtime first converts with `RAD2DEG` and then applies the same authored-camera convention (`viewangles.z = 90 - facingDegrees`). The controller's behaviour is one `cameraTargetMode_t` in `camera.target_mode`: `CAMERA_TARGET_FOLLOW`, `CAMERA_TARGET_FOLLOW_FACING` (`inheritOrientation`), or `CAMERA_TARGET_ORIENT` (`SetCameraOrientController`). Clearing or replacing the target controller resets it to `CAMERA_TARGET_FOLLOW`.
 
+`SetCameraRotateMode(x, y, radiansToSweep, duration)` (Blizzard.j's `RotateCameraAroundLocBJ`) moves the target to
+the point at once and turns the rotation field by the sweep over the duration. A full turn cannot be a field
+transition, whose shortest arc covers at most half a turn, so the turn is its own controller, `camera.rotate`
+(yaw, sweep, start, duration), which `G_RunClients()` applies to `ps.viewangles.z` after the field lerp and which
+`G_CameraStateAtTime()` samples so a later transition rebases from the turned view. `StopCamera` freezes it;
+`ResetToGameCamera`, `CameraSetupApply*` and a rotation `SetCameraField`/`AdjustCameraField` end it. The 10 Hz
+samples stay well under half a turn apart. Before it was registered, a call unwound the map's thread: Angel Arena
+Allstars 1.61's duel trigger stopped there (`wc3_camera_rotate_mode.*`). The sweep's sign (a positive sweep raises
+`CAMERA_FIELD_ROTATION`) and the instant move follow the native's names, not a 1.29.2 capture.
+
 `PanCameraToWithZ` and `PanCameraToTimedWithZ` author a camera-target Z offset in
 addition to X/Y, matching retail 1.29.2's `CGameCamera::Pan` / `PanTimed` instant-snap
 guards (`0x5e1a00` / `0x5e1d70`): when the clamped XY displacement is below `0.001`

@@ -1009,6 +1009,7 @@ jassModule_t jass_funcs[] = {
     { "PanCameraToWithZ", PanCameraToWithZ },
     { "PanCameraToTimedWithZ", PanCameraToTimedWithZ },
     { "SetCinematicCamera", SetCinematicCamera },
+    { "SetCameraRotateMode", SetCameraRotateMode },
     { "SetCameraField", SetCameraField },
     { "AdjustCameraField", AdjustCameraField },
     { "SetCameraTargetController", SetCameraTargetController },

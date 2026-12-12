@@ -53,13 +53,23 @@ void Ed_BatchEnd(void) {
     free(cmds);
 }
 
+void Ed_BatchBegin(void) {
+    if (edb.depth && !Ed_BatchOpen()) Ed_BatchEnd(); /* never: ed_tabs.c ends a batch before its document leaves */
+    edb.owner = ed.doc.w3e, edb.depth++;
+}
+
+void Ed_BatchClose(void) {
+    if (!Ed_BatchOpen()) return;
+    if (--edb.depth) return;
+    edb.depth = 1, Ed_BatchEnd();
+}
+
 /* ed_begin: a batch opens on the open map, or goes one level deeper. Without a map there is nothing to batch, and no
  * error: a request that starts with ed_open or ed_newmap is wrapped too (tools/oww_editor.py), its ed_end then finds
  * no batch. */
 static void Ed_Begin_f(void) {
     if (!ed.doc.open) return Ed_Reply("batch none (no map is open)");
-    if (edb.depth && !Ed_BatchOpen()) Ed_BatchEnd(); /* never: ed_tabs.c ends a batch before its document leaves */
-    edb.owner = ed.doc.w3e, edb.depth++;
+    Ed_BatchBegin();
     Ed_Reply("batch begin depth=%u", edb.depth);
 }
 
@@ -67,8 +77,8 @@ static void Ed_Begin_f(void) {
 static void Ed_End_f(void) {
     if (!Ed_BatchOpen()) return Ed_Reply("batch none history=%u/%u", ed.doc.done, ed.doc.count);
     uint32_t const n = ARRAY_COUNT(edb.cmds);
-    if (--edb.depth) return Ed_Reply("batch end depth=%u edits=%u", edb.depth, n);
-    edb.depth = 1, Ed_BatchEnd();
+    Ed_BatchClose();
+    if (Ed_BatchOpen()) return Ed_Reply("batch end depth=%u edits=%u", edb.depth, n);
     Ed_Reply("batch end edits=%u history=%u/%u", n, ed.doc.done, ed.doc.count);
 }
 
