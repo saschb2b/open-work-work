@@ -488,7 +488,19 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
         /* 1.29.2 greys Quests while the log is empty and Allies when no other human plays (an empty OnClick
          * writes the FDF's DisabledText), and alone F12 opens the message log, so it reads KEY_LOG, not KEY_CHAT. */
         bool const live[4] = { UI_QuestsAvailable(), true, !single, true };
-        FOR_LOOP(i, 4) UI_SetOnClick(buttons[i], "%s", live[i] ? hud.upper_cmds[i] : "");
+        /* Hovering each button shows GlobalStrings' UPPER_BUTTON_*_TIP over its _UBER line in 1.29.2, and maps
+         * rename them through war3mapSkin.txt [FrameDef]; the buttons used to be sent with no tooltip at all. */
+        cstring_t const tips[4][2] = {
+            { "UPPER_BUTTON_QUEST_TIP", "UPPER_BUTTON_QUEST_UBER" },
+            { "UPPER_BUTTON_MENU_TIP", "UPPER_BUTTON_MENU_UBER" },
+            { "UPPER_BUTTON_ALLY_TIP", "UPPER_BUTTON_ALLY_UBER" },
+            { single ? "UPPER_BUTTON_LOG_TIP" : "UPPER_BUTTON_CHAT_TIP", single ? "UPPER_BUTTON_LOG_UBER" : "UPPER_BUTTON_CHAT_UBER" },
+        };
+        FOR_LOOP(i, 4) {
+            UI_SetOnClick(buttons[i], "%s", live[i] ? hud.upper_cmds[i] : "");
+            buttons[i]->Tip = UI_OptionalGlobalString(tips[i][0]);
+            buttons[i]->Ubertip = UI_OptionalGlobalString(tips[i][1]);
+        }
         FOR_LOOP(i, 2) {
             buttonText_t *text = i ? &buttons[3]->Button.HighlightText : &buttons[3]->Button.NormalText;
             strlcpy(text->text, single ? "KEY_LOG" : "KEY_CHAT", sizeof(text->text));

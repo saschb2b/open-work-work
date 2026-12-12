@@ -338,6 +338,11 @@ The buttons' states follow retail 1.29.2. Quests is disabled (an empty `OnClick`
 `G_UpdateClientResourceBars` notices `UI_QuestsAvailable()` change and rewrites every console. Allies is disabled in
 a single-player game (`G_IsSinglePlayer`), and F12 reads Log (`KEY_LOG`) there instead of Chat (`KEY_CHAT`).
 
+Hovering a button shows GlobalStrings' `UPPER_BUTTON_<QUEST|MENU|ALLY>_TIP` over its `_UBER` line; the fourth button
+uses `UPPER_BUTTON_LOG_*` alone and `UPPER_BUTTON_CHAT_*` otherwise, matching its label. They are set as the
+button's `Tip`/`Ubertip` in `UI_WriteConsoleBackdrop`, so a map's war3mapSkin.txt `[FrameDef]` renames them too
+(Pudge Wars: `UPPER_BUTTON_QUEST_TIP=Map Info (F9)`).
+
 These labels are three-component `FontColor`s in the FDF. `FDF_ParseFloatList` used to store `strtof`'s 0 for the
 missing alpha, so every such colour was transparent and the disabled grey and hover yellow fell back to white; it
 now keeps the default alpha of 1 for a component the text leaves out.
