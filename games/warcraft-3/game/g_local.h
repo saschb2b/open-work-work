@@ -1061,7 +1061,7 @@ typedef enum {
     A_MELEE_ATTACKED,    /* Defender status event after a melee hit; entity is the attacker. */
     A_SPELL_APPROACH_RANGE, /* Spell query: ability-specific distance for the shared approach behavior. */
     A_SPELL_TARGET_MODE, /* Spell query: choose generic point or entity target selection. */
-    A_BASE_ORDER,        /* Order query: return the item's rawcode when its authored data names call->order, else 0. */
+    A_BASE_ORDER,        /* Order query: return the order name (cstring_t) the item's authored data gives it at ent's level, 0 when its order is the stock profile's (S_AbilityOrder). */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -3981,6 +3981,7 @@ bool S_UnitQueuedOrderEvent(edict_t *, unitOrder_t const *, abilityMsg_t);
 bool S_UnitTargetAbilityOrder(edict_t *, edict_t *, cstring_t);
 bool S_UnitProjectileHit(edict_t *);
 uint32_t S_UnitAbilityForOrder(edict_t *, cstring_t);
+cstring_t S_AbilityOrder(edict_t *, uint32_t); /* the order an ability answers at the unit's level, NULL for none */
 ability_t const *FindAbilityByOrder(cstring_t);
 ability_t const *FindAbilityByClassname(cstring_t);
 ability_t const *FindAbilityForCommand(cstring_t);
@@ -4001,6 +4002,7 @@ bool G_TryUnitCombatAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
+cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
 #ifdef BZ_TESTS
 bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
@@ -4620,6 +4622,7 @@ bool G_QueueUnitOrder(edict_t *, cstring_t, unitOrderTargetType_t, vec2_t const 
 bool G_UnitHasActiveOrder(edict_t const *);
 void G_PublishIssuedPointOrder(edict_t *, uint32_t, vec2_t const *, uint32_t, cstring_t);
 void G_PublishIssuedImmediateOrder(edict_t *, uint32_t, uint32_t, cstring_t );
+void G_PublishIssuedTargetOrder(edict_t *, uint32_t, edict_t *, uint32_t, cstring_t);
 uint32_t G_GetIssuedOrderId(edict_t const *);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);

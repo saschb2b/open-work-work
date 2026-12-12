@@ -1058,19 +1058,18 @@ static void channel_execute(edict_t *caster, abilityitem_t const *spell) {
 }
 
 /* Channel answers the order its Base Order ID names at the caster's level of it ("berserk" for a map's custom spell,
- * ANcl's own "channel"), compared by order id as retail resolves the string, so a name outside the order table
- * answers nothing. The order table knows no such order: a custom Channel was refused every order string before. */
-static bool channel_answers(edict_t *caster, uint32_t code, cstring_t order) {
+ * ANcl's own "channel"), compared by order id (S_UnitAbilityForOrder), so a name outside the order table answers
+ * nothing. The order table knows no such order: a custom Channel was refused every order string before. */
+static cstring_t channel_order(edict_t *caster, uint32_t code) {
     cstring_t const base = G_AbilityLevel(code, S_SpellLevel(caster, code))->data[5].text; /* DataF */
-    uint32_t const id = G_OrderId(order);
-    return id && base && G_OrderId(base) == id;
+    return base && *base ? base : NULL;
 }
 
 BZ_ABILITY_PROC(CAbilityChannel) {
     abilityitem_t const *spell = call ? call->item : NULL;
     switch (msg) {
     case A_EXECUTE: channel_execute(ent, spell); return true;
-    case A_BASE_ORDER: return spell && channel_answers(ent, spell->code, call->order) ? spell->code : 0;
+    case A_BASE_ORDER: return spell ? (intptr_t)channel_order(ent, spell->code) : 0;
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
