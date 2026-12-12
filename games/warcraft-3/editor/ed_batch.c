@@ -22,6 +22,9 @@ static struct {
 } edb;
 
 bool Ed_BatchOpen(void) { return edb.depth && edb.owner == ed.doc.w3e; }
+edCmd_t const *Ed_BatchLast(void) {
+    return Ed_BatchOpen() && ARRAY_COUNT(edb.cmds) ? &edb.cmds[ARRAY_COUNT(edb.cmds) - 1] : NULL;
+}
 
 bool Ed_BatchTake(edCmd_t const *cmd) {
     if (!Ed_BatchOpen()) return false;
