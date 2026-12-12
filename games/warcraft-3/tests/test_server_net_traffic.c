@@ -29,8 +29,9 @@ static void snt_hook(NETSOURCE netsrc, int length, void const *data, netadr_t to
     snt_wire.count++;
 }
 
-static edict_t snt_edicts[64];
-static gameClient_t snt_player;
+/* One spawned client over a 64-edict world; shared with test_server_scenery_frame.c. */
+edict_t snt_edicts[64];
+gameClient_t snt_player;
 static struct game_export snt_ge;
 static uint32_t snt_unicasts_to_emit;
 
@@ -56,7 +57,7 @@ static void snt_emit_unicasts(edict_t *clent) {
 static void snt_run_frame(void) { snt_emit_unicasts(&snt_edicts[0]); }
 static void snt_client_begin(edict_t *ent) { snt_emit_unicasts(ent); }
 
-static void snt_setup(uint32_t num_edicts) {
+void snt_setup(uint32_t num_edicts) {
     test_client_stubs_clear_cvars();
     memset(&sv, 0, sizeof(sv)); memset(&svs, 0, sizeof(svs));
     memset(snt_edicts, 0, sizeof(snt_edicts));
@@ -86,7 +87,7 @@ static void snt_setup(uint32_t num_edicts) {
     SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
 }
 
-static void snt_teardown(void) {
+void snt_teardown(void) {
     NET_SetPacketHook(NULL);
     SAFE_DELETE(svs.client_entities, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
@@ -174,12 +175,12 @@ TEST(server_net, offscreen_static_scenery_freezes_animation_frame) {
     snt_edicts[2] = (edict_t){ .inuse = true, .svflags = SVF_STATIC_SCENERY,
                                .s = { .number = 2, .model = 1, .origin = { 6000.0f, 6000.0f, 0.0f }, .frame = 700 } };
 
-    /* Frame 1: entity 1 is on-screen (frame 500), entity 2 is off-screen (frame frozen to 0). */
+    /* Frame 1: entity 1 is on-screen (frame 500), entity 2 is off-screen and new to the client (its frame, 700). */
     SV_BuildClientFrame(&svs.clients[0]);
     clientFrame_t const *f1 = &svs.clients[0].frames[0];
     T_EQ(f1->num_entities, 2u);
     T_EQ(svs.client_entities[f1->first_entity + 0].frame, 500u);
-    T_EQ(svs.client_entities[f1->first_entity + 1].frame, 0u);
+    T_EQ(svs.client_entities[f1->first_entity + 1].frame, 700u);
 
     /* Advance both entities' animation clocks: only on-screen entity 1 emits a delta; off-screen entity 2 emits 0 bytes. */
     snt_edicts[1].s.frame = 600;
@@ -202,7 +203,7 @@ TEST(server_net, offscreen_static_scenery_freezes_animation_frame) {
     snt_player.ps.vieworigin = (vec3_t){ 6000.0f, 6000.0f, 0.0f };
     SV_BuildClientFrame(&svs.clients[0]);
     clientFrame_t const *f3 = &svs.clients[0].frames[2];
-    T_EQ(svs.client_entities[f3->first_entity + 0].frame, 0u);   /* entity 1 now off-screen */
+    T_EQ(svs.client_entities[f3->first_entity + 0].frame, 600u); /* entity 1 now off-screen: its last frame shown */
     T_EQ(svs.client_entities[f3->first_entity + 1].frame, 800u); /* entity 2 now on-screen */
 
     snt_teardown();
