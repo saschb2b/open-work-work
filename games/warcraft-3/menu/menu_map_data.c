@@ -201,30 +201,6 @@ invalid:
     return false;
 }
 
-static void UI_AppendTrigStringText(mapTrigStr_t *entry, cstring_t text) {
-    uint32_t len, add;
-
-    if (!entry || !text)
-        return;
-    len = (uint32_t)strlen(entry->text);
-    add = (uint32_t)strlen(text);
-    if (len + add >= sizeof(entry->text))
-        add = sizeof(entry->text) - len - 1;
-    if (add) {
-        memcpy(entry->text + len, text, add);
-        entry->text[len + add] = '\0';
-    }
-}
-
-static void UI_RemoveTrailingWhitespace(string_t text) {
-    size_t len = text ? strlen(text) : 0;
-
-    while (len > 0 && (text[len - 1] == '\r' || text[len - 1] == '\n' || text[len - 1] == '\t' ||
-                       text[len - 1] == ' ')) {
-        text[--len] = '\0';
-    }
-}
-
 static cstring_t UI_SkipSpace(cstring_t text) {
     while (text && (*text == ' ' || *text == '\t' || *text == '\r'))
         text++;
@@ -262,48 +238,59 @@ static void UI_MapRemoveBom(string_t buffer) {
         memmove(buffer, buffer + 6, strlen(buffer + 6) + 1);
 }
 
+/* The start of the line after p's, past one "\r\n", "\n" or "\r". */
+static cstring_t UI_NextLine(cstring_t p) {
+    while (*p && *p != '\n' && *p != '\r') p++;
+    if (*p == '\r') p++;
+    if (*p == '\n') p++;
+    return p;
+}
+
+/* A string's text as the file holds it, from body (the line after "{") to the line break before the first line that
+ * starts with "}", as the game's CM_ParseStrings reads it: line breaks and blank lines stay, as 1.29.2 draws them. The
+ * lines used to be appended with nothing between them. Returns where reading goes on. */
+static cstring_t UI_ReadTrigStringText(cstring_t body, mapTrigStr_t *entry) {
+    cstring_t p = body, stop, t = body;
+    uint32_t len;
+
+    while (*p) {
+        for (t = p; *t == ' ' || *t == '\t'; t++);
+        if (*t == '}') break;
+        p = UI_NextLine(p);
+    }
+    stop = p;
+    if (stop > body && stop[-1] == '\n') stop--;
+    if (stop > body && stop[-1] == '\r') stop--;
+    len = MIN((uint32_t)(stop - body), (uint32_t)sizeof(entry->text) - 1);
+    memcpy(entry->text, body, len);
+    entry->text[len] = '\0';
+    return *p ? t + 1 : p;
+}
+
 /* Parse the body of a war3map.wts into info->strings. `buffer` is modified (BOM removed). */
 void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info) {
     cstring_t cursor;
     mapTrigStr_t *entry = NULL;
-    bool reading_data = false;
     char line[MAX_TRIGSTR_LENGTH];
 
     UI_MapRemoveBom(buffer);
     cursor = buffer;
     while (*cursor) {
-        cstring_t trimmed;
-
-        UI_ReadLine(&cursor, line, sizeof(line));
-        trimmed = UI_SkipSpace(line);
-        UI_RemoveTrailingWhitespace(line);
-        if (!reading_data) {
-            if (!strncmp(trimmed, "STRING ", 7)) {
-                if (entry)
-                    mi.MemFree(entry);
-                entry = mi.MemAlloc(sizeof(*entry));
-                memset(entry, 0, sizeof(*entry));
-                entry->id = (uint32_t)strtoul(trimmed + 7, NULL, 10);
-            } else if (entry && *trimmed == '{') {
-                reading_data = true;
-            }
-            continue;
-        }
-        if (*trimmed == '}') {
+        cstring_t const start = cursor, trimmed = (UI_ReadLine(&cursor, line, sizeof(line)), UI_SkipSpace(line));
+        if (!strncmp(trimmed, "STRING ", 7)) {
+            if (entry)
+                mi.MemFree(entry);
+            entry = mi.MemAlloc(sizeof(*entry));
+            memset(entry, 0, sizeof(*entry));
+            entry->id = (uint32_t)strtoul(trimmed + 7, NULL, 10);
+        } else if (entry && *trimmed == '{') {
+            cursor = UI_ReadTrigStringText(UI_NextLine(start), entry);
             ADD_TO_LIST(entry, info->strings);
             entry = NULL;
-            reading_data = false;
-            continue;
-        }
-        UI_AppendTrigStringText(entry, line);
-    }
-    if (entry) {
-        if (reading_data) {
-            ADD_TO_LIST(entry, info->strings);
-        } else {
-            mi.MemFree(entry);
         }
     }
+    if (entry)
+        mi.MemFree(entry);
 }
 
 static void UI_ReadStringsInto(handle_t archive, mapInfo_t *info) {

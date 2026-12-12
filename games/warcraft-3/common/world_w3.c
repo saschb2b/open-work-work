@@ -506,9 +506,11 @@ bool CM_LoadMapFormat(cstring_t mapFilename, cmLoadYield_t yield) {
         cm_w3_readers[i].read(cm_w3_map_archive);
         MAP_LOAD_LOG("map=%s phase=map-reader:%s ms=%.3f\n", mapFilename,
                          cm_w3_readers[i].name, MAP_LOAD_NOW() - stage_start);
-        /* Com_Error(ERR_DROP) only reports; do not continue with a partial W3E map. */
+        /* No partial W3E map: clear it, then drop. On the client Com_Error unwinds the frame; in the game module it is
+         * gi.error, which reports and returns, so the returns after Com_Error here stay. */
         if (cm_w3_readers[i].read == CM_ReadHeightmap && (!world.map || !world.map->vertices)) {
             CM_W3ClearMapData();
+            Com_Error(ERR_DROP, "CM_LoadMap: no usable terrain (war3map.w3e) in %s\n", mapFilename);
             return false;
         }
         yield();

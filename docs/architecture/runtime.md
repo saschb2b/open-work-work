@@ -112,6 +112,12 @@ SDL key-repeat is ignored while `key_dest == key_game`. Named keys include `TAB`
 
 ## Command-Line Arguments
 
+One command line holds at most `MAX_NUM_ARGVS` (1024, `common/common.h`) arguments, the program's name included.
+`COM_InitArgv` refuses a longer line before it keeps anything: it prints `too many arguments: N, at most 1024` and the
+game exits with status 1. A longer script goes into a config file run with `+exec <file>`. Up to 2026-12 the limit was
+64, and since `Com_Error(ERR_FATAL)` returns here, the argument array overran into the archive table and a scripted
+run with more arguments crashed in the filesystem.
+
 ### `-` (dash) Prefix — set cvars immediately
 
 | Argument | Effect |
@@ -294,6 +300,41 @@ each.
 - **Test.** `make test-exit-with-parent` (`tests/test_exit_with_parent.py`): a helper starts the game, is killed or
   ends, and the game must be gone with the log line; with the cvar at `0` it must still run. The scripts' side of
   the same contract is in [Running the game from a script](../running-the-game.md#a-script-owns-the-games-it-starts).
+
+## Errors
+
+`Com_Error(code, fmt, ...)` (`common/common.c`) is Quake 2's and never returns; it is declared
+`__attribute__((noreturn, format(printf, 2, 3)))`, so the compiler checks the arguments and treats the code after it as
+unreachable. It prints the message between two rows of `*` to stderr (the log, [sys_log](../diagnostic-tools.md)),
+keeps the text in `com_errormsg` and then:
+
+| Code | What happens |
+|------|--------------|
+| `ERR_DROP` | `longjmp(*com_abortframe, ERR_DROP + 1)` back to the frame this thread armed. In `Main_Frame` (`common/main.c`) the handler disarms the frame, waits for a running server frame, disconnects the client with the message (`CL_Disconnect(msg, true)`: the menu's disconnect screen) and shuts the local server down (`SV_Shutdown`), as Quake 2's `CL_Drop` and `SV_Shutdown`. The next frame runs normally |
+| `ERR_FATAL` | Shuts down what is up (`Com_Shutdown`: the server thread, client, server, network, filesystem; the user config is not written) and exits with status 1, as Quake 2's `Sys_Error` |
+
+- **Per thread.** A `longjmp` may only return into its own thread's stack, so `com_abortframe`, `com_errormsg` and
+  `com_fatalunwinds` are `_Thread_local`. The server thread ([threads](threads.md)) arms a frame of its own around
+  each `SV_FrameWorker` call, with `com_fatalunwinds` set: it can neither wait for itself in a shutdown nor touch
+  client state. A drop or fatal error there unwinds to that frame, the worker keeps the code and text, and the main
+  thread raises the same error again when it collects the call (`Com_ServerWorkerCollect`, which every join goes
+  through), where the table above applies.
+- **No frame, no unwind.** The frame is armed only while `Main_Frame` runs. A drop during start-up (before the first
+  frame), in the editor's or the launcher's own loop or in a `+test` run is fatal, as Quake 2's "Error during
+  initialization". So is a drop in the drop handler itself (the frame is disarmed first) and any error while
+  `Com_Error` is still handling one (`recursive error after: ...`, exit 1 without the shutdown).
+- **The game module** maps its own `Com_Error` calls (the world readers it compiles, `games/warcraft-3/game/g_world.c`)
+  to `gi.error`, which reports and returns, so those callers still return after the call. Shared readers that run in
+  both copies (`common/world.c`, `games/warcraft-3/common/world_w3.c`) clean up before raising: a heightmap the client
+  cannot read clears the half-read map and its priority archive first, then drops.
+- **Choosing a code.** `ERR_DROP` for what the session cannot go on with but the program can: a refused server
+  message, a map that cannot load. `ERR_FATAL` for a broken program or no memory. A failure the game can live with
+  (an optional cursor the platform lacks) is neither: log it and go on.
+- **Tests** arm `com_abortframe` with their own `jmp_buf` to see a drop, and set `com_fatalunwinds` to see a fatal error
+  instead of exiting (`games/warcraft-3/tests/test_com_error.c` in `test-commands`). The `test-core` stub
+  (`test_client_stubs.c`) unwinds the same way and aborts when no frame is armed, so an unexpected error stops the run;
+  `Test_ParseServerMessage` (`test_client_drop.c`) parses a message under a frame and returns the code + 1 of a drop.
+  The server thread's hand-off runs through the real `Main_Frame` in `tests/test_renderer_frame.c`.
 
 ## Module Boundary
 
