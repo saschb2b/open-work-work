@@ -97,13 +97,22 @@ of the map first, then the tables):
 **TODO:** World Editor tells these apart in its code; the table is its types' names. Icons beside the names are not
 drawn.
 
+## Opening a field from elsewhere
+
+`Ed_ObjEditField(id, level)` (`ed_object.h`) is how another module reaches a value, as Ctrl+K's search
+([search](search.md)) is to open "Footman: Gold Cost": after `Ed_ObjTab`, `Ed_ObjOpen` and `Ed_ObjSelect`, it scrolls
+the list to the field of that id and opens its value dialog, as a double click on the row. It returns false, and opens
+nothing, when no object is chosen, the tab has no such field, the field is not one the object shows (a unit field of
+a building) or the level is not a row the list has: a plain field's row is 0, a field's columns and levels count from
+1 up to `W3_ObjColumns` or `Ed_ObjLevels`.
+
 | File | What it does |
 |---|---|
 | `games/warcraft-3/editor/ed_object_filter.c`, `.h` | The filter row, its keys, Ctrl+F, the two switches, the window held in front while typing, the texts |
 | `games/warcraft-3/editor/ed_object_mark.c`, `.h` | The changed bar and the reset button with `ToolBarIcon_Undo` |
 | `games/warcraft-3/editor/ed_object_undo.c`, `.h` | An edit's name, made around `Ed_ObjEdit` |
 | `games/warcraft-3/editor/ed_object_names.c`, `.h` | The id types and an id list as names (`Ed_ObjValueText` calls it) |
-| `games/warcraft-3/editor/ed_object_ui.c` | Hook lines: the row in `Ed_ObjFrame`, rows kept in `Ed_ObjRows`, the field cells, `Ed_ObjTreeRow` |
+| `games/warcraft-3/editor/ed_object_ui.c` | Hook lines: the row in `Ed_ObjFrame`, rows kept in `Ed_ObjRows`, the field cells, `Ed_ObjTreeRow`, `Ed_ObjEditField` |
 | `games/warcraft-3/editor/ed_ui.c` | Hook lines: Ctrl+F after the menus, the edit's name in the Edit menu, `Ed_MenuWidth`, the icon at start |
 
 - **Checks.** In `make test-commands`, each in both editions on the pathing maps:
@@ -111,7 +120,8 @@ drawn.
   from another window under the pointer, a label's word, a field id, Delete that deletes nothing, Down and Enter,
   no match, the field emptied), `editor.object_editor_marks_and_names_the_changed_values`
   (`test_editor_object_marks.c`: the reset button on the changed row alone, the edit's name with each edition's hit
-  points, both switches, the reset as one edit Undo restores, a deletion's name),
+  points, both switches, the reset as one edit Undo restores, `Ed_ObjEditField`'s dialog and its refusals, a
+  deletion's name),
   `editor.object_editor_tree_marks_stand_before_their_text` (`test_editor_object_tree.c`: the triangle's centre
   more than half a row left of the text at every depth), `editor.object_editor_shows_object_ids_by_their_names`
   (`test_editor_object_names.c`: an upgrade's techList requirements as `Kaserne-R (Ost-R), Ritter-R`, raw data as

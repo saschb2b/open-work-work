@@ -72,8 +72,9 @@ static cstring_t TM_Undo(void) {
 }
 
 /* A changed field's row gets a reset button and its edit a name; Show only modified keeps the changed rows, the tree's
- * Modified objects the changed objects; the reset button resets the field as one edit Undo restores. Deleting a custom
- * object is named by the Edit menu's item and the object. */
+ * Modified objects the changed objects; the reset button resets the field as one edit Undo restores; Ed_ObjEditField
+ * opens a field's value dialog for another module. Deleting a custom object is named by the Edit menu's item and the
+ * object. */
 static void TM_Step(void) {
     static uint32_t base; /* the reset icons drawn before a field changes: the toolbar's Undo */
     float x, y;
@@ -131,25 +132,36 @@ static void TM_Step(void) {
         T_EQ(TM_Count(TM_T("Fußvolk-#")), 1u); /* unchanged again: out of the tree, its fields still listed */
         TE_Key(SDLK_z, KMOD_LCTRL), te.stage++;
         break;
-    case 7:
+    case 7: /* another module's way to a value (the search's "Footman: Hit Points"): its dialog, as a double click */
         if (!TM_HpIs("500")) break;
         T_ASSERT(ed.doc.done == 1 && TM_Count(TM_T("Fußvolk-#")) == 2u);
-        if (TE_Click(TM_TREE)) te.stage++;
+        T_ASSERT(!Ed_ObjEditField(TM_H001, 0)); /* no field of that id: nothing opens */
+        T_ASSERT(!Ed_ObjEditField(TM_UHPM, 1)); /* a plain field has no level 1 */
+        T_EQ(ed.dialog, DLG_NONE);
+        T_ASSERT(Ed_ObjEditField(TM_UHPM, 0));
+        te.stage++;
         break;
-    case 8: {
+    case 8:
+        if (!TE_Find(TM_T("Abbrechen-#"))) break;
+        T_ASSERT(edoe.dialog == OD_FIELD && edoe.data[edoe.tab].fields[edoe.field].id == TM_UHPM);
+        T_STREQ(edoe.value, "500");
+        if (TE_Click(TM_T("Abbrechen-#"))) te.stage++;
+        break;
+    case 9: if (ed.dialog == DLG_NONE && TM_HpIs("500") && TE_Click(TM_TREE)) te.stage++; break;
+    case 10: {
         if (!TE_Find(TM_T("Gebäude-#"))) break;
         FOR_LOOP(i, ARRAY_COUNT(edoe.objs)) if (edoe.objs[i].custom && edoe.objs[i].id == TM_H001) Ed_ObjSelect((int32_t)i);
         T_ASSERT(edoe.sel >= 0 && edoe.objs[edoe.sel].id == TM_H001);
         te.stage++;
         break;
     }
-    case 9: if (TE_Find(TM_T("Wache-#"))) TE_Key(SDLK_DELETE, 0), te.stage++; break;
-    case 10:
+    case 11: if (TE_Find(TM_T("Wache-#"))) TE_Key(SDLK_DELETE, 0), te.stage++; break;
+    case 12:
         if (ed.doc.done != 2) break;
         T_STREQ(TM_Undo(), TM_T("Objekt löschen (Einheit)-#: Wache-#"));
         te.stage++;
         break;
-    case 11: /* every edit undone: the map closes without asking to be saved */
+    case 13: /* every edit undone: the map closes without asking to be saved */
         if (ed.doc.done) Ed_Undo();
         else TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
@@ -162,7 +174,7 @@ TEST(editor, object_editor_marks_and_names_the_changed_values) {
         Cvar_Set("fs_expansion", tm_editions[e].expansion);
         tm_ed = e, tm_click = 0;
         TE_Run(tm_editions[e].map);
-        T_EQ(te.stage, 12u);
+        T_EQ(te.stage, 14u);
     }
     Cvar_Set("fs_expansion", "0");
 }

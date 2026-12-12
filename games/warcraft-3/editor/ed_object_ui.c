@@ -188,6 +188,19 @@ static void Ed_ObjCmdReset(void) { Ed_ObjResetField(Ed_ObjSel(), Ed_ObjSelField(
 
 void Ed_ObjReveal(void) { ed_obj_show = true; }
 
+bool Ed_ObjEditField(uint32_t id, uint32_t level) {
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
+    w3ObjField_t const *f = W3_ObjField(d, id);
+    edObj_t const *o = Ed_ObjSel();
+    if (!o || !f || !Ed_ObjFieldShown(o, f)) return false;
+    /* a row the list has (Ed_ObjRows): a level or a column counts from 1, a plain field's row is 0 */
+    uint32_t const cols = W3_ObjColumns(d, f), top = W3_ObjLeveled(d, f) ? Ed_ObjLevels(o) : cols > 1 ? cols : 0;
+    if (top ? level < 1 || level > top : level) return false;
+    edoe.field = (int32_t)(f - d->fields), edoe.level = level, ed_obj_reveal = true;
+    Ed_ObjCmdModify();
+    return true;
+}
+
 /* The keys of the menus' items and Up and Down along the field list, while the window is the active one. */
 bool Ed_ObjShortcut(SDL_Event const *e) {
     SDL_Keycode const sym = e->key.keysym.sym;

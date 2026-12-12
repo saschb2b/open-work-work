@@ -148,6 +148,10 @@ bool Ed_ObjShortcut(SDL_Event const *e);
 bool Ed_ObjTextField(float x, float y, float w, float h);
 void Ed_ObjClose(void);
 void Ed_ObjReveal(void);
+/* Another module's way to a value (#541's search): the chosen object's field of this id at a level, the list
+ * scrolled to it and its value dialog open, as a double click on its row; false when no object is chosen or the tab
+ * has no such field for it. */
+bool Ed_ObjEditField(uint32_t id, uint32_t level);
 /* ed_we.c: World Editor's strings, loaded until the data is freed; NULL when they do not parse */
 stbIniCache_t const *Ed_Strings(void);
 /* ed_unit.c: the Unit palette's objects again after the map's custom units and items changed */
