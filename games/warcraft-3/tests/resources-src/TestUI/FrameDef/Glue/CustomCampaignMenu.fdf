@@ -1,0 +1,46 @@
+Frame "FRAME" "CustomCampaignMenu" {
+    Frame "FRAME" "GameSettingsPanel" {
+        Frame "TEXT" "CustomCampaignTitle" {}
+        Frame "FRAME" "FileListFrame" {
+            Width 0.37,
+            Height 0.3,
+        }
+        Frame "FRAME" "DifficultyPanel" {
+            Frame "TEXT" "DifficultyTitle" {}
+            Frame "TEXT" "DifficultyInfo" {}
+            Frame "POPUPMENU" "DifficultySelect" {
+                Frame "BACKDROP" "CampaignPopupMenuBackdropTemplate" {}
+                Frame "BACKDROP" "CampaignPopupMenuDisabledBackdropTemplate" {}
+                Frame "TEXTBUTTON" "CampaignPopupMenuTitle" {}
+                Frame "BUTTON" "CampaignPopupMenuArrow" {}
+                Frame "MENU" "CampaignPopupMenuMenu" {}
+            }
+        }
+    }
+
+    Frame "FRAME" "CampaignInfoPane" {
+        Frame "TEXT" "CampaignNameValue" {}
+        Frame "BACKDROP" "AuthIcon" {}
+        Frame "SPRITE" "MinimapImage" {}
+        Frame "BACKDROP" "MinimapImageBackdrop" {}
+        Frame "TEXT" "AuthorLabel" {}
+        Frame "TEXT" "AuthorValue" {}
+        Frame "TEXT" "DifficultyLabel" {}
+        Frame "TEXT" "DifficultyValue" {}
+        Frame "TEXT" "NumMissionsLabel" {}
+        Frame "TEXT" "NumMissionsValue" {}
+        Frame "TEXT" "MapDescLabel" {}
+        Frame "TEXT" "MapDescValue" {}
+    }
+
+    Frame "BACKDROP" "OKBackdrop" {
+        Frame "GLUETEXTBUTTON" "OKButton" {
+            Frame "TEXT" "OKButtonText" {}
+        }
+    }
+    Frame "BACKDROP" "CancelBackdrop" {
+        Frame "GLUETEXTBUTTON" "CancelButton" {
+            Frame "TEXT" "CancelButtonText" {}
+        }
+    }
+}

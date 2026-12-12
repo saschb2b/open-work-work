@@ -10,6 +10,7 @@
 #include "common/campaign_progress.h"
 #include "common/stb_slk.h"
 #include "common/difficulty.h"
+#include "common/w3_campaign.h"
 #include <math.h>
 #include <ctype.h>
 #include <stdarg.h>
@@ -19,6 +20,8 @@
 #endif
 
 #define SINGLE_PLAYER_MAX_CAMPAIGNS 16 // campaigns; UI parse/storage capacity; bounds authored campaign entries
+#define SINGLE_PLAYER_CUSTOM_CAMPAIGN (SINGLE_PLAYER_MAX_CAMPAIGNS + 1) // index; selects custom_campaign, past the
+                                                                       // none sentinel SINGLE_PLAYER_MAX_CAMPAIGNS
 #define SINGLE_PLAYER_MAX_MISSIONS 128 // missions; UI parse/storage capacity; bounds authored mission entries
 #define SINGLE_PLAYER_CAMPAIGN_LIST_ROWS 10 // rows; TFT CampaignListBox.fdf scroll bar (0.315625) holds ten list slots
 #define SINGLE_PLAYER_MISSION_LIST_ROWS 16 // rows; retail shows Human's 14-row column unscrolled; 16 stays above Back
@@ -155,6 +158,11 @@ static uiBirthSequence_t campaign_background_birth;
 static bool campaign_background_has_render_time;
 static uint32_t campaign_background_last_render_time;
 static uint32_t selected_campaign_index = SINGLE_PLAYER_MAX_CAMPAIGNS;
+/* The custom campaign (.w3n, #575) the campaign screen shows: its missions are war3campaign.w3f's buttons, each shown
+ * as the player's button file (W3N_ButtonsFile) or else the w3f says; custom_campaign_path is the .w3n's path. */
+static singlePlayerCampaign_t custom_campaign;
+static bool custom_mission_shown[SINGLE_PLAYER_MAX_MISSIONS];
+static PATHSTR custom_campaign_path;
 static singlePlayerView_t current_view = SINGLE_PLAYER_VIEW_MAIN;
 static wc3CampaignProgress_t campaign_progress;
 /* Stable text storage for completion suffixes; visible rows bind to these
@@ -646,6 +654,7 @@ static cstring_t SinglePlayer_FirstMissionMap(singlePlayerCampaign_t const *camp
 }
 
 static singlePlayerCampaign_t const *SinglePlayer_SelectedCampaign(void) {
+    if (selected_campaign_index == SINGLE_PLAYER_CUSTOM_CAMPAIGN) return &custom_campaign;
     if (selected_campaign_index >= campaign_count) {
         return NULL;
     }
@@ -769,8 +778,8 @@ static void SinglePlayer_DrawCampaignBackdrop(void) {
         viewdef.viewport = (rect_t){0, 0, 1, 1};
         viewdef.time = scene_time;
         viewdef.deltaTime = delta_time;
-        singlePlayerCampaign_t const *campaign = selected_campaign_index < campaign_count
-            ? &campaigns[selected_campaign_index] : SinglePlayer_DefaultCampaign();
+        singlePlayerCampaign_t const *campaign = SinglePlayer_SelectedCampaign();
+        campaign = campaign ? campaign : SinglePlayer_DefaultCampaign();
         if (campaign) {
             viewdef.fogEnable = campaign->fog_style == 0 && isfinite(campaign->fog_start) &&
                 isfinite(campaign->fog_end) && campaign->fog_end > campaign->fog_start;
@@ -833,6 +842,7 @@ static bool SinglePlayer_ShowMission(singlePlayerCampaign_t const *campaign, uin
     int32_t campaign_index;
 
     if (!campaign || mission_index >= campaign->num_missions) return false;
+    if (campaign == &custom_campaign) return custom_mission_shown[mission_index]; /* its buttons, always as retail */
     if (!SinglePlayer_UnlockedOnly()) return true;
     campaign_index = SinglePlayer_CampaignProgressIndex(campaign);
     if (campaign_index >= 0) {
@@ -1111,7 +1121,7 @@ static void SinglePlayer_SelectCampaign(singlePlayerCampaign_t const *campaign) 
         return;
     }
     SinglePlayer_LoadCampaignProgress();
-    selected_campaign_index = (uint32_t)(campaign - campaigns);
+    selected_campaign_index = campaign == &custom_campaign ? SINGLE_PLAYER_CUSTOM_CAMPAIGN : (uint32_t)(campaign - campaigns);
     SinglePlayer_SetCampaignBackdrop(campaign);
     SinglePlayer_BeginCampaignBackdropBirth(campaign);
     SinglePlayer_PopulateMissionSelect(campaign);
@@ -1559,6 +1569,11 @@ static void SinglePlayer_BindMainMenu(void) {
     UI_SetEnabled(single_player.LoadSavedButton, true);
     UI_SetOnClick(single_player.ViewReplayButton, "");
     UI_SetOnClick(single_player.SkirmishButton, "menu_single_player_skirmish");
+    /* Both editions' SinglePlayerMenu.fdf have it (between View Replay and Custom Game); the generated header predates
+     * it, so it is found by name. */
+    frameDef_t *custom = UI_FindChildFrame(single_player.MainPanel, "CustomCampaignButton");
+    if (custom) UI_SetOnClick(custom, "menu_single_player_custom_campaign");
+    else fprintf(stderr, "UI: SinglePlayerMenu.fdf has no CustomCampaignButton; custom campaigns cannot be opened\n");
     UI_SetOnClick(single_player.ProfileButton, "menu_single_player_profile");
     UI_SetOnClick(single_player.CancelButton, "menu_main");
     if (single_player.ProfileNameText) {
@@ -1721,6 +1736,11 @@ void SinglePlayerMenu_ShowCampaign(void) {
 }
 
 void SinglePlayerMenu_BackCampaign(void) {
+    if (selected_campaign_index == SINGLE_PLAYER_CUSTOM_CAMPAIGN) {
+        selected_campaign_index = SINGLE_PLAYER_MAX_CAMPAIGNS;
+        M_ShowCustomCampaignMenu(); /* a custom campaign's missions go back to the list of campaigns */
+        return;
+    }
     if (current_view == SINGLE_PLAYER_VIEW_MISSION_SELECT) {
         /* Picking a campaign moved the camera into that campaign's scene; returning restores the selector's
          * scene through the same Birth camera move that first entering the campaign screen plays. The direct
@@ -1774,6 +1794,53 @@ void SinglePlayerMenu_LaunchMissionIndex(uint32_t index) {
 #endif
     mission_index = item_flags & SINGLE_PLAYER_LIST_INDEX_MASK;
     SinglePlayer_LaunchMission(campaign, mission_index);
+}
+
+void SinglePlayerMenu_SetCustomCampaign(cstring_t campaign) {
+    snprintf(custom_campaign_path, sizeof(custom_campaign_path), "%s", campaign ? campaign : "");
+}
+
+/* The custom campaign SetCustomCampaign named, on the campaign screen: one mission per war3campaign.w3f button, its
+ * map inside the .w3n, shown as the player's button file says (what the campaign's scripts unlocked) or else the w3f.
+ * TODO: the w3f's background (World Editor's [CampaignScreens] index) and bgpath are not read yet; the screen keeps
+ * the first campaign's scene, logged (#575 follow-up). */
+void SinglePlayerMenu_ShowCustomCampaign(void) {
+    PATHSTR file, path;
+    mapInfo_t strings;
+    w3nButtons_t buttons;
+    w3nInfo_t *info = custom_campaign_path[0] ? UI_ReadCustomCampaign(custom_campaign_path, &strings) : NULL;
+    singlePlayerCampaign_t const *scene = SinglePlayer_DefaultCampaign();
+
+    if (!info) return;
+    memset(&custom_campaign, 0, sizeof(custom_campaign));
+    memset(custom_mission_shown, 0, sizeof(custom_mission_shown));
+    path[0] = '\0';
+    if (W3N_ButtonsFile(custom_campaign_path, file, sizeof(file))) mi.UserPath(file, path, sizeof(path));
+    W3N_LoadButtons(path, &buttons);
+    UI_ResolveMapInfoString(&strings, info->name, custom_campaign.name, sizeof(custom_campaign.name));
+    FOR_LOOP(i, ARRAY_COUNT(info->buttons)) {
+        singlePlayerMission_t *mission = &custom_campaign.missions[custom_campaign.num_missions];
+        w3nButton_t const *button = &info->buttons[i];
+        if (custom_campaign.num_missions == SINGLE_PLAYER_MAX_MISSIONS) {
+            fprintf(stderr, "Custom campaign: %s has more than %u buttons\n", custom_campaign_path, SINGLE_PLAYER_MAX_MISSIONS);
+            break;
+        }
+        UI_ResolveMapInfoString(&strings, button->chapter, mission->header, sizeof(mission->header));
+        UI_ResolveMapInfoString(&strings, button->title, mission->name, sizeof(mission->name));
+        if (snprintf(mission->map_path, sizeof(mission->map_path), "%s\\%s", custom_campaign_path, button->path) >=
+            (int)sizeof(mission->map_path)) {
+            fprintf(stderr, "Custom campaign: %s\\%s is too long a path; button %d is left out\n", custom_campaign_path, button->path, (int)i);
+            continue;
+        }
+        custom_mission_shown[custom_campaign.num_missions++] = W3N_ButtonShown(&buttons, info, (uint32_t)i);
+    }
+    if (scene) {
+        snprintf(custom_campaign.background, sizeof(custom_campaign.background), "%s", scene->background);
+        fprintf(stderr, "Custom campaign: background %d not read yet; showing %s\n", (int)info->background, scene->background);
+    }
+    W3N_FreeInfo(info);
+    UI_FreeMapInfo(&strings);
+    SinglePlayer_SelectCampaign(&custom_campaign);
 }
 
 void SinglePlayerMenu_SetDifficulty(uint32_t difficulty) {

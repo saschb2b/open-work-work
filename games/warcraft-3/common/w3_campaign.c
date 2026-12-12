@@ -1,6 +1,7 @@
 #include "games/warcraft-3/common/w3_campaign.h"
 
 #include <errno.h>
+#include <stdlib.h>
 #include <ctype.h>
 #ifndef _WIN32
 #include <strings.h>

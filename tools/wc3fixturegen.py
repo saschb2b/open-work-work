@@ -602,9 +602,10 @@ def generate_pathtex(directory):
 # The custom campaign fixture (docs/games/warcraft-3/file-docs/w3n.md, test_custom_campaign.c): what goes into
 # Campaigns/Duo.w3n. war3campaign.w3f lists two buttons, the first shown and the second hidden until a script shows
 # it, and the maps One.w3m and Two.w3m; war3campaign.w3u gives the Footman 444 hit points and a name from
-# war3campaign.wts. One places a Footman, reads both buttons, shows the second, puts what it saw into player 0's gold
-# (1000, +1 button 0 shown, +2 button 1 shown, +4 button 1 shown after the call) and names "Two.w3m" as its next
-# level; Two puts what it sees into the gold (2000, +1 button 0, +2 button 1).
+# war3campaign.wts, as are the campaign's name and the first button's title (the menu shows them,
+# test_menu_custom_campaign.c). One places a Footman, reads both buttons, shows the second, puts what it saw into
+# player 0's gold (1000, +1 button 0 shown, +2 button 1 shown, +4 button 1 shown after the call) and names "Two.w3m"
+# as its next level; Two puts what it sees into the gold (2000, +1 button 0, +2 button 1).
 def campaign_buttons_seen(base, after=False):
     script = f"local integer seen = {base}\n"
     for button, add in ((0, 1), (1, 2)):
@@ -622,17 +623,17 @@ def generate_campaign(directory):
     (directory / "One" / "war3map.j").write_bytes((LAUNCH_CONFIG + main + one + "endfunction\n").encode())
     two = LAUNCH_CONFIG + main + campaign_buttons_seen(2000) + "endfunction\n"
     generate(directory / "Two", "Campaign map two", (1, 1, 1, 1, 3), two)
-    info = pack("3I", 1, 1, 6060) + b"".join(string(v) for v in ("Duo", "Normal", "Open Work Work", "Two maps"))
+    info = pack("3I", 1, 1, 6060) + b"".join(string(v) for v in ("TRIGSTR_002", "Normal", "Open Work Work", "Two maps"))
     info += pack("2I", 0, 0xFFFFFFFF) + string("") + string("") + pack("I", 0xFFFFFFFF) + string("")
     info += pack("I3f4BI", 0, 0, 0, 0, 0, 0, 0, 255, 0)
-    buttons = ((1, "Chapter One", "First", "One.w3m"), (0, "Chapter Two", "Second", "Two.w3m"))
+    buttons = ((1, "Chapter One", "TRIGSTR_003", "One.w3m"), (0, "Chapter Two", "Second", "Two.w3m"))
     info += pack("I", len(buttons))
     info += b"".join(pack("I", shown) + string(c) + string(t) + string(m) for shown, c, t, m in buttons)
     info += pack("I", 2) + string("") + string("One.w3m") + string("") + string("Two.w3m")
     footman = [(0, [("uhpm", 0, 444), ("unam", 3, "TRIGSTR_001")])]
     units = codec_object(dict(obj=1), "", None, records=([("hfoo", None, footman)], []))
     write_files(directory / "Duo", {"war3campaign.w3f": info, "war3campaign.w3u": units,
-                                    "war3campaign.wts": b"STRING 1\n{\nDuo Footman\n}\n"})
+                                    "war3campaign.wts": b"STRING 1\n{\nDuo Footman\n}\n\nSTRING 2\n{\nDuo Campaign\n}\n\nSTRING 3\n{\nFirst Map\n}\n"})
 
 
 # A WAV of 8-bit mono samples at 8000 a second: a square wave, so the mixer has something to play.

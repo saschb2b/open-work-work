@@ -9,6 +9,7 @@
 #define UI_SCREEN_H
 
 #include "menu_local.h"
+#include "common/w3_campaign.h"
 
 typedef struct uiScreen_s {
     cstring_t name;
@@ -36,6 +37,7 @@ extern uiScreen_t gameSetupScreen;
 extern uiScreen_t quitConfirmScreen;
 extern uiScreen_t mapBrowserScreen;
 extern uiScreen_t onlineBrowserScreen;
+extern uiScreen_t customCampaignScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -83,6 +85,14 @@ void SinglePlayerMenu_LaunchCampaign(cstring_t name);
 void SinglePlayerMenu_LaunchCampaignIndex(uint32_t index);
 void SinglePlayerMenu_LaunchMissionIndex(uint32_t index);
 void SinglePlayerMenu_SetDifficulty(uint32_t difficulty);
+void SinglePlayerMenu_SetCustomCampaign(cstring_t campaign); /* the .w3n ShowCustomCampaign opens */
+void SinglePlayerMenu_ShowCustomCampaign(void);
+
+/* custom_campaign.c: the Custom Campaign screen (#575) */
+w3nInfo_t *UI_ReadCustomCampaign(cstring_t campaign, mapInfo_t *strings);
+void CustomCampaign_SelectIndex(uint32_t index);
+cstring_t CustomCampaign_Selected(void);
+void M_ShowCustomCampaignMenu(void);
 
 void LAN_ShowCreate(void);
 void LAN_ShowSinglePlayerCreate(void);
