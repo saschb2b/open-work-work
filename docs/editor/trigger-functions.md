@@ -28,7 +28,8 @@ them on save:
     context menu (`WESTRING_FUNCLIST_CM_*`: New Event/Condition/Action, Enable Function, Delete).
   - Opens a data-driven function & parameter dialog populated from `UI\TriggerData.txt` (`[TriggerCategories]`,
     `[TriggerEvents]`/`Conditions`/`Actions`, `_Defaults`, `[TriggerParams]`), `UI\TriggerStrings.txt`, and the map's
-    global variables (`edt.t.vars`). Every change commits as one undoable `CMD_TRIGGERS` edit.
+    global variables (`edt.t.vars`). Every change commits as one undoable `CMD_TRIGGERS` edit. The function is chosen
+    in a searchable list, and a new one goes after the chosen row ([search](trigger-search.md)).
 
 | Code | What it holds |
 | --- | --- |

@@ -7,6 +7,8 @@
  */
 #include "ed_trigvars.h"
 #include "ed_trigger_local.h"
+#include "ed_trigrefs.h"
+#include "ed_trigvaruse.h"
 #include "ed_chrome.h"
 #include "ed_escape.h"
 #include "ed_object.h"
@@ -21,6 +23,9 @@
 #define ED_TV_CHECK_H 18.0f  // pixels; height of [VariableDialog]'s Array checkbox
 #define ED_TV_NUM 16         // bytes; buffer for ArraySizeEdit text ("8192")
 #define ED_TV_VAL 256        // bytes; buffer for initial value text
+#define ED_TV_NAME 0.24f     // of the list's width: the Name column; a name is one short identifier
+#define ED_TV_COL 0.33f      // of the list's width: each of Type and Value, a third as before the Uses count came
+                             // ("Neuer Zeitgeber (Standard)" was cut at 0.30); Uses takes the rest
 
 /* Strings specific to variable authoring (UI\WorldEditStrings.txt). */
 typedef enum {
@@ -148,7 +153,7 @@ void Ed_TrigVarsLayout(stbIniCache_t const *ini) {
     FS_SLKFreeRows(ed_tv_schema, rows, n, sizeof(*rows));
 }
 
-void Ed_TrigVarsReset(void) { edtv.sel = edtv.edit_idx = -1, edtv.editing = false, edtv.num_types = 0; }
+void Ed_TrigVarsReset(void) { edtv.sel = edtv.edit_idx = -1, edtv.editing = false, edtv.num_types = 0, Ed_TvUseReset(); }
 
 /* Populate eligible global variable types from [TriggerTypes] for the open map's wtg version. */
 static void Ed_TvLoadTypes(void) {
@@ -219,9 +224,15 @@ static bool Ed_TvCommitEdit(void) {
         return Ed_TrigCommit(TS_UNDO_ADD_VAR, false);
     }
     wtgVar_t *v = &edt.t.vars[edtv.edit_idx];
+    /* a new name goes into every use in the same edit: the uses kept the old one, and the script failed its check */
+    char was[ED_MAX_STRING];
+    snprintf(was, sizeof(was), "%s", v->name ? v->name : "");
+    uint32_t const moved = strcmp(was, nc) ? Ed_TrigRefsRename(was, nc) : 0;
     free(v->name), free(v->type), free(v->value);
     *v = (wtgVar_t){ nc, tc, 1, arr, sz, init, vc };
-    return Ed_TrigCommit(TS_UNDO_MODIFY_VAR, false);
+    if (!Ed_TrigCommit(TS_UNDO_MODIFY_VAR, false)) return false;
+    if (moved) Ed_TvUseRenamed(was, edtv.name, moved);
+    return true;
 }
 
 /* ed_trig_var's edit: the Variable editor's form filled in and committed, so a variable made over the bridge is the one
@@ -339,6 +350,10 @@ void Ed_TrigVarsDialog(void) {
         edtv.art_loaded = true;
     }
     if (edtv.editing) return Ed_TvDrawEdit();
+    if (Ed_TvUseAsking()) { /* World Editor's question before a variable still in use goes */
+        if (Ed_TvUseDraw() == 1) Ed_TvDelete();
+        return;
+    }
     static edTrigString_t const heads[3] = { TS_VAR_NAME, TS_VAR_TYPE, TS_VAR_VALUE };
     float const w = (float)edt.vars.w, h = (float)edt.vars.h, b = (float)edt.vars_border;
     float const lab = (float)ed.lay[LAY_LABEL].height, top = b + ED_TV_TOOL + b;
@@ -350,15 +365,22 @@ void Ed_TrigVarsDialog(void) {
         Ed_Put(b + ED_TV_TOOL + b, b, ED_TV_TOOL, ED_TV_TOOL);
         if (Ed_TvToolBtn(TVI_EDIT, TV_EDIT, has_sel)) Ed_TvOpenEdit(edtv.sel);
         Ed_Put(b + 2 * (ED_TV_TOOL + b), b, ED_TV_TOOL, ED_TV_TOOL);
-        if (Ed_TvToolBtn(TVI_DEL, TV_DEL, has_sel)) Ed_TvDelete();
+        if (Ed_TvToolBtn(TVI_DEL, TV_DEL, has_sel) && !Ed_TvUseAsk((uint32_t)edtv.sel)) Ed_TvDelete();
+        float const bar = b + 3 * (ED_TV_TOOL + b) + b;
+        Ed_TvUseBar(bar, b, w - bar - b, ED_TV_TOOL, has_sel ? edtv.sel : -1);
         Ed_Put(b, top, w - 2 * b, h - (float)edt.vars_bottom - top - b);
         if (nk_group_begin(nk, "te_vars", NK_WINDOW_BORDER)) {
-            nk_layout_row_dynamic(nk, lab, 3);
+            float const cw = nk_window_get_content_region(nk).w;
+            float const cols[4] = { cw * ED_TV_NAME, cw * ED_TV_COL, cw * ED_TV_COL, cw * (1.0f - ED_TV_NAME - 2 * ED_TV_COL) };
+            nk_layout_row(nk, NK_STATIC, lab, 4, cols);
             FOR_LOOP(i, 3) nk_label(nk, edt.text[heads[i]], NK_TEXT_LEFT);
+            nk_label(nk, Ed_TvUseHead(), NK_TEXT_RIGHT);
             FOR_LOOP(i, ARRAY_COUNT(edt.t.vars)) {
-                char type[3 * ED_MAX_STRING], value[3 * ED_MAX_STRING];
+                char type[3 * ED_MAX_STRING], value[3 * ED_MAX_STRING], uses[16];
                 bool const chosen = edtv.sel == (int32_t)i;
-                Ed_TvFormat(&edt.t.vars[i], type, value);
+                if (!Ed_TvUseShown(i)) continue;
+                Ed_TvFormat(&edt.t.vars[i], type, value), Ed_TvUseCount(i, uses, sizeof(uses));
+                nk_layout_row(nk, NK_STATIC, lab, 4, cols);
                 if (nk_select_label(nk, edt.t.vars[i].name, NK_TEXT_LEFT, chosen) != chosen) edtv.sel = (int32_t)i;
                 struct nk_rect const b1 = nk_widget_bounds(nk);
                 if (nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_LEFT, b1)) edtv.sel = (int32_t)i;
@@ -366,6 +388,7 @@ void Ed_TrigVarsDialog(void) {
                 struct nk_rect const b2 = nk_widget_bounds(nk);
                 if (nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_LEFT, b2)) edtv.sel = (int32_t)i;
                 nk_label(nk, value, NK_TEXT_LEFT);
+                nk_label(nk, uses, NK_TEXT_RIGHT);
             }
             nk_group_end(nk);
         }

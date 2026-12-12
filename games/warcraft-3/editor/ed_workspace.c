@@ -18,6 +18,7 @@
 #include "ed_miniwin.h"
 #include "ed_select.h"
 #include "ed_viewsel.h"
+#include "ed_trigrefs.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -211,6 +212,7 @@ void Ed_WorkspaceInit(void) {
         .id = "wc3.console", .title = "Console", .slot = EDP_SLOT_BOTTOM, .order = 0, .open = true,
         .draw = Ed_ConsolePanelDraw,
     });
+    Ed_TrigRefsRegister(&edw.dock);
     Ed_WsRegisterCommands();
     edw.initialized = true;
 }

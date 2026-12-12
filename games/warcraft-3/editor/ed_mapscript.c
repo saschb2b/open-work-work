@@ -8,6 +8,7 @@
  */
 #include "ed_local.h"
 #include "ed_mapscript.h"
+#include "ed_console.h"
 #include "ed_object.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
@@ -96,7 +97,9 @@ void Ed_MapScriptTell(w3JassResult_t r) {
     if (named > ED_MS_NAMED && len < sizeof(parts)) snprintf(parts + len, sizeof(parts) - len, ", +%u", named - ED_MS_NAMED);
     if (!strcmp(ed_ms_told[!!r.foreign], ed.doc.path)) return;
     snprintf(ed_ms_told[!!r.foreign], sizeof(ed_ms_told[0]), "%s", ed.doc.path);
-    Ed_Fail(S_CUSTOMSCRIPT, parts, "%s", r.foreign ? "left as it was" : "rewritten from the map's files");
+    /* a note, not a failure: it went through Ed_Fail, a red toast and an ERR row for a save that worked */
+    snprintf(ed.status, sizeof(ed.status), "%s (%s)", Ed_Text(S_CUSTOMSCRIPT), parts);
+    Ed_ConsoleLog(EDP_TOAST_INFO, ed.status);
 }
 
 void Ed_MapScriptReset(void) { memset(ed_ms_told, 0, sizeof(ed_ms_told)); }
@@ -158,7 +161,9 @@ bool Ed_MapScriptSave(void) {
                 "World Editor 1.29.2 would write it from them\n", ed.doc.path, err);
         W3_TextFree(&out), out = (w3Text_t){ 0 };
     }
-    Ed_TrigWritten();
+    /* the triggers stay changed until a script is written from them: this cleared it whatever happened, and the
+     * next save neither tried again nor told (ed_trigcheck.c asks before a save while they do not fit) */
+    if (whole) Ed_TrigWritten();
     if (whole) {
         fprintf(stderr, "editor: %s: war3map.j written from the map's triggers, %u bytes\n", ed.doc.path, out.len);
     } else if (have) {
