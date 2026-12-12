@@ -51,7 +51,7 @@ RGBA arguments are clamped to byte range before they reach the FDF string frames
 UI\\FrameDef\\UI\\TimerDialog.fdf
 ```
 
-The stock root is re-anchored at the top-right of `hud.corner`, the full-width HUD anchor: 1.29.2 puts the dialog at the screen's edge on a 16:9 screen, while the leaderboard and the [multiboard](multiboard-and-texttag.md#hud) hang at the 4:3 HUD's edge under the resource bar and drop below the dialog. Its top edge uses the same `0.035` vertical offset as the first Hero shortcut, with the Hero controls' `0.006` edge inset mirrored to the actual right edge of the screen. The root width is measured client-side from the current title plus the live `MM:SS` value using the actual rendered font metrics, so short titles produce a compact strip while long titles expand without clipping. Zero-padded `MM:SS` keeps the time glyph width stable below 100 minutes; the title is the term that changes the strip. The title remains left-anchored, the timer value remains right-anchored, and the stock backdrop stretches with the measured root.
+The stock root is re-anchored at the top-right of `hud.corner`, the full-width HUD anchor: 1.29.2 puts the dialog at the screen's edge on a 16:9 screen, while the leaderboard and the [multiboard](multiboard-and-texttag.md#hud) hang at the 4:3 HUD's edge under the resource bar and drop below the dialog. Its top edge uses the same `0.035` vertical offset as the first Hero shortcut, with the Hero controls' `0.006` edge inset mirrored to the actual right edge of the screen. The root width is measured client-side from the current title plus the live `HH:MM:SS` value using the actual rendered font metrics, so short titles produce a compact strip while long titles expand without clipping. Zero-padded `HH:MM:SS` keeps the time glyph width stable below 100 hours; the title is the term that changes the strip. The title remains left-anchored, the timer value remains right-anchored, and the stock backdrop stretches with the measured root.
 
 The runtime updates:
 
@@ -68,17 +68,19 @@ A dialog starts hidden. Once displayed, `G_UpdateTimerDialogs()` checks connecte
 
 This avoids rebuilding unrelated HUD layers every frame.
 
-The displayed value is zero-padded `MM:SS`:
+The displayed value is zero-padded `HH:MM:SS`, hours shown at zero too, as 1.29.2 draws it: a probe map (a copy of
+`(2)BootyBay.w3m` with a 90 s and a 3725 s dialog, run in retail on a hidden display as in
+[retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display)) showed `00:00:39` and
+`01:01:14`, and Sheep Tag 8.0's countdown reads `00:19:29`. We drew `MM:SS` before.
 
 ```text
-30:00
-09:07
-01:04
-00:09
-00:00
+00:30:00
+00:09:07
+01:01:14
+00:00:00
 ```
 
-Minutes are not capped at two digits. The formatter uses the timer's remaining millisecond countdown; the timer callback remains governed solely by `G_RunTimers()`.
+Hours are not capped at two digits. The formatter uses the timer's remaining millisecond countdown; the timer callback remains governed solely by `G_RunTimers()`.
 
 `UI_ShowInterface(false)` already hides every normal HUD layer except `LAYER_CINEMATIC`, so the timer dialog follows the existing cinematic/interface visibility policy without special-case code.
 
@@ -118,7 +120,7 @@ The WC3 engine tests cover:
 - local visibility and `IsTimerDialogDisplayed`;
 - title and clamped/independent RGBA state;
 - destroying a dialog without destroying its timer;
-- zero-padded countdown formatting; and
+- zero-padded `HH:MM:SS` countdown formatting (`wc3_timer_dialog_hours.*`); and
 - save/load restoration of timer-dialog state and JASS alias identity.
 
 See [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md), [Save/Load](save-load.md), and the engine-wide [UI System](../../architecture/ui-system.md).

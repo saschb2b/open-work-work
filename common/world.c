@@ -1128,73 +1128,67 @@ static void CM_ReadLine(cstring_t *cursor, string_t out, uint32_t out_size) {
     *cursor = p;
 }
 
-static void CM_AppendTrigStringText(mapTrigStr_t *entry, cstring_t line) {
-    uint32_t len;
-    uint32_t add;
+/* The start of the line after p's, past one "\r\n", "\n" or "\r". */
+static cstring_t CM_NextLine(cstring_t p) {
+    while (*p && *p != '\n' && *p != '\r') p++;
+    if (*p == '\r') p++;
+    if (*p == '\n') p++;
+    return p;
+}
 
-    if (!entry || !line) {
-        return;
+/* A string's text as the file holds it: every byte from body (the line after "{") to the line break before the first
+ * line that starts with "}", so its line breaks and blank lines stay; 1.29.2 draws Sheep Tag 8.0's credits as eight
+ * lines. The lines used to be appended with nothing between them and blank lines skipped, which ran a map's lines and
+ * paragraphs together. Returns where reading goes on: past the "}", or the end of a file that never closes it. */
+static cstring_t CM_ReadTrigStringText(cstring_t body, mapTrigStr_t *entry) {
+    cstring_t p = body, stop, t = body;
+    uint32_t len;
+
+    while (*p) {
+        for (t = p; *t == ' ' || *t == '\t'; t++);
+        if (*t == '}') break;
+        p = CM_NextLine(p);
     }
-    len = (uint32_t)strlen(entry->text);
-    add = (uint32_t)strlen(line);
-    if (len + add >= sizeof(entry->text)) {
-        add = sizeof(entry->text) - len - 1;
+    stop = p;
+    if (stop > body && stop[-1] == '\n') stop--;
+    if (stop > body && stop[-1] == '\r') stop--;
+    len = MIN((uint32_t)(stop - body), (uint32_t)sizeof(entry->text) - 1);
+    memcpy(entry->text, body, len);
+    entry->text[len] = '\0';
+    return *p ? t + 1 : p;
+}
+
+/* An entry is read as World Editor writes it and WTS_Read in w3_mapfiles.c reads it: a line starting with STRING, any
+ * comment lines, a line starting with "{", the text, and the first line starting with "}". */
+void CM_ParseStrings(cstring_t text, mapInfo_t *info) {
+    cstring_t cursor = text;
+    mapTrigStr_t *entry = NULL;
+    char line[MAX_TRIGSTR_LENGTH];
+
+    while (*cursor) {
+        cstring_t const start = cursor, trimmed = (CM_ReadLine(&cursor, line, sizeof(line)), CM_SkipSpace(line));
+        if (!strncmp(trimmed, "STRING ", strlen("STRING "))) {
+            SAFE_DELETE(entry, MemFree);
+            entry = MemAlloc(sizeof(*entry));
+            memset(entry, 0, sizeof(*entry));
+            sscanf(trimmed, "STRING %d", &entry->id);
+        } else if (entry && *trimmed == '{') {
+            cursor = CM_ReadTrigStringText(CM_NextLine(start), entry);
+            ADD_TO_LIST(entry, info->strings);
+            entry = NULL;
+        }
     }
-    if (add) {
-        memcpy(entry->text + len, line, add);
-        entry->text[len + add] = '\0';
-    }
+    SAFE_DELETE(entry, MemFree);
 }
 
 static void CM_ReadStringsInto(handle_t archive, mapInfo_t *info) {
     string_t buffer = FS_ReadArchiveFileIntoString(archive, "war3map.wts");
-    cstring_t cursor;
-    mapTrigStr_t *entry = NULL;
-    bool reading_data = false;
-    char line[MAX_TRIGSTR_LENGTH];
 
-    if (!info) {
-        SAFE_DELETE(buffer, MemFree);
-        return;
+    if (info && buffer) {
+        PF_TextRemoveBom(buffer);
+        CM_ParseStrings(buffer, info);
     }
-    if (!buffer) {
-        return;
-    }
-    PF_TextRemoveBom(buffer);
-    cursor = buffer;
-    while (*cursor) {
-        cstring_t trimmed;
-
-        CM_ReadLine(&cursor, line, sizeof(line));
-        trimmed = CM_SkipSpace(line);
-        if (!reading_data) {
-            if (!strncmp(trimmed, "STRING ", strlen("STRING "))) {
-                SAFE_DELETE(entry, MemFree);
-                entry = MemAlloc(sizeof(*entry));
-                memset(entry, 0, sizeof(*entry));
-                sscanf(trimmed, "STRING %d", &entry->id);
-            } else if (entry && *trimmed == '{') {
-                reading_data = true;
-            }
-            continue;
-        }
-        if (*trimmed == '}') {
-            ADD_TO_LIST(entry, info->strings);
-            entry = NULL;
-            reading_data = false;
-            continue;
-        }
-        removeTrailingWhitespace(line);
-        CM_AppendTrigStringText(entry, line);
-    }
-    if (entry) {
-        if (reading_data) {
-            ADD_TO_LIST(entry, info->strings);
-        } else {
-            MemFree(entry);
-        }
-    }
-    MemFree(buffer);
+    SAFE_DELETE(buffer, MemFree);
 }
 
 /* Loading presentation needs only map metadata and trigger strings, before terrain or entity parsing. */

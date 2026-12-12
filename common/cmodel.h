@@ -69,6 +69,8 @@ uint32_t CM_GetLocalPlayerNumber(void);
 mapInfo_t const *CM_GetMapInfo(void);
 bool CM_ReadMapInfo(cstring_t filename, mapInfo_t *info);
 void CM_FreeMapInfo(mapInfo_t *info);
+/* war3map.wts text into info->strings, one mapTrigStr_t per STRING entry; CM_FreeMapInfo frees them. */
+void CM_ParseStrings(cstring_t text, mapInfo_t *info);
 void CM_ReadAbilities(handle_t archive);
 void CM_ReadDestructables(handle_t archive);
 void CM_ReadBuffs(handle_t archive);

@@ -112,6 +112,12 @@ SDL key-repeat is ignored while `key_dest == key_game`. Named keys include `TAB`
 
 ## Command-Line Arguments
 
+One command line holds at most `MAX_NUM_ARGVS` (1024, `common/common.h`) arguments, the program's name included.
+`COM_InitArgv` refuses a longer line before it keeps anything: it prints `too many arguments: N, at most 1024` and the
+game exits with status 1. A longer script goes into a config file run with `+exec <file>`. Up to 2026-12 the limit was
+64, and since `Com_Error(ERR_FATAL)` returns here, the argument array overran into the archive table and a scripted
+run with more arguments crashed in the filesystem.
+
 ### `-` (dash) Prefix — set cvars immediately
 
 | Argument | Effect |
