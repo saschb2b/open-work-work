@@ -212,6 +212,14 @@ item_t *G_ItemState(edict_t const *item) {
         (item->data.ItemData && item->data.ItemData->file)) ? rec : NULL;
 }
 
+/* An item's effective pawnable flag: SetItemPawnable's per-item override, else ItemData's "pawnable" column. The
+ * shop's sale check and the IsItemPawnable native ask the same question, so they share it. */
+bool G_ItemIsPawnable(edict_t const *item) {
+    item_t *rec = G_ItemState(item);
+    ItemData_t const *data = !rec ? NULL : item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
+    return data && (rec->pawnable_set ? rec->pawnable : data->pawnable);
+}
+
 bool G_IsItem(edict_t const *item) { return G_ItemState(item) != NULL; }
 
 /* The item currently being visited by EnumItemsInRect, read back by the

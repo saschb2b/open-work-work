@@ -24,6 +24,12 @@ Supply Usage" (`TriggerStrings.txt`), so food the unit provides (`fmade`) is lef
 `wc3_custom_maps.unit_ability_cooldown_is_set_per_unit_and_level` and
 `wc3_save.unit_cooldown_sets_and_food_switch_round_trip`.
 
+`IsItemSellable` reads the item type's `ItemData.sellable` (World Editor: "Can Be Sold By Merchants"; no native
+changes it). `IsItemPawnable` reads the same effective flag a shop's sale check does (`G_ItemIsPawnable` in
+`g_items.c`): the per-item `SetItemPawnable` override, else `ItemData.pawnable` ("Can Be Sold To Merchants"). Both
+were unregistered until Thien Kiem v6.5's full-inventory trigger unwound at `IsItemSellable`. Test:
+`wc3_item_sellable_pawnable.natives_read_item_data_and_the_pawnable_override`.
+
 Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (loaded for what the data set's
 `common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in
 [Reforged-era maps](../../docs/games/warcraft-3/reforged-maps.md#natives).
