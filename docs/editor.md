@@ -213,6 +213,7 @@ at the same place conflict.
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
 | [The minimap window](editor/minimap-window.md) | The minimap in a corner window with the view's outline; a press or a drag on it moves the camera |
 | [Snap to Game Camera](editor/game-camera.md) | The View menu's command: the game's camera from `Blizzard.j` on the spot the view looks at |
+| [Mapmaker ergonomics](editor/ergonomics.md) | Instant Doodad/Unit palette search by name or raw ID, `Alt+Click` viewport eyedropper (tiles, cliffs, doodads, units), and View > View Entire Map |
 | [Grid, camera bounds and the border](editor/grid.md) | The View menu's Grid and Camera Bounds; the tiles outside the playable area shaded |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |
@@ -236,9 +237,12 @@ at the same place conflict.
 | [Test Map options (not built)](editor/test-map-options.md) | What World Editor's Preferences offer for a test run and what the game lacks for speed, fog, victory and player presets |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
+| [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
+| [Trigger Editor: GUI functions](editor/trigger-functions.md) | Adding, editing, toggling, and deleting GUI Events, Conditions, and Actions and generating their `war3map.j` script |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [Scripted control](editor/scripted-control.md) | Driving the editor's real GUI from a command file, for agents and tests: the `ed_*` commands, `ed_state`, pacing |
+| [Live AI bridge](editor/ai-bridge.md) | Live request/reply mailbox (`ed_bridge`), high-level undoable map-building commands (`ed_info`, `ed_terrain`, `ed_spawn`, `ed_obj_*`, `ed_trig_*`) and MCP/CLI co-building tools |
 
 ## Testing
 

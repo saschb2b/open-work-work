@@ -28,3 +28,5 @@ bool CL_ScreenshotReady(void) {
 	cl_screenshot_pending = false; cl_screenshot_delay = 0;
 	return true;
 }
+
+bool CL_ScreenshotPending(void) { return cl_screenshot_pending; }

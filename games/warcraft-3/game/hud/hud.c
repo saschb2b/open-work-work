@@ -143,6 +143,10 @@ static uiHighlight_t MakeHighlight(frameDef_t const *frame) {
 }
 
 static uiLabel_t MakeLabel(frameDef_t const *frame) {
+    /* Retail FDF text steps one authored FrameFont size per line (as menu_render.c does for glue text).
+     * Previously lineheight stayed 0 unless Font.LineHeight was set, so the client fell back to 1.33x the
+     * TrueType line box (~1.62x FrameFont size) and pushed two-line button labels out over their top border. */
+    float const line_height = frame->Font.LineHeight > 0.0f ? frame->Font.LineHeight : frame->Font.Size;
     return MAKE(uiLabel_t,
         .textalignx = frame->Font.Justification.Horizontal,
         .textaligny = frame->Font.Justification.Vertical,
@@ -151,7 +155,7 @@ static uiLabel_t MakeLabel(frameDef_t const *frame) {
         .offsetx = frame->Font.Justification.Offset.x * UI_FRAMEPOINT_SCALE,
         .offsety = frame->Font.Justification.Offset.y * UI_FRAMEPOINT_SCALE,
         .font = UI_LiveFont(frame->Font.Index),
-        .lineheight = (uint16_t)(frame->Font.LineHeight * UI_FRAMEPOINT_SCALE),
+        .lineheight = (uint16_t)(line_height * UI_FRAMEPOINT_SCALE),
         /* FDF FontShadowOffset/FontShadowColor, which the client did not get before: the text drew unshaded. */
         .shadowx = (int16_t)(frame->Font.ShadowOffset.x * UI_FRAMEPOINT_SCALE),
         .shadowy = (int16_t)(frame->Font.ShadowOffset.y * UI_FRAMEPOINT_SCALE),

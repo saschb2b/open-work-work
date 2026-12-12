@@ -417,7 +417,9 @@ typedef struct {
     cstring_t  targetType;
     cstring_t  portraitmodel;           /* TFT-only                           */
     cstring_t  UserList;                /* TFT-only                           */
-    int32_t    maxHealth;
+    /* HP: DestructableMetaData.slk's bhps is unreal and maps store real edits (Castle Fight's 20000.0 walls); as an
+     * integer every such edit was dropped and the stock HP kept. */
+    float      maxHealth;
     cstring_t  armorSoundType;          /* authored armor token: Flesh/Metal/Wood/... */
     int32_t    armor;                    /* normalized armor type index */
     int32_t    numVar;

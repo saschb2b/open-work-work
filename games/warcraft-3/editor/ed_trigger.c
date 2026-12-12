@@ -10,6 +10,8 @@
  * are not built either.
  */
 #include "ed_trigger_local.h"
+#include "ed_trigfuncs.h"
+#include "ed_trigvars.h"
 #include "ed_melee.h"
 #include "ed_object.h"
 #include "games/warcraft-3/common/w3_jassgen.h"
@@ -82,6 +84,9 @@ static cstring_t const ed_trig_keys[TS_COUNT] = {
     [TS_UNDO_MODIFY_TRIGGER] = "WESTRING_UNDO_MODIFY_TRIGGER",
     [TS_UNDO_MODIFY_CATEGORY] = "WESTRING_UNDO_MODIFY_CATEGORY",
     [TS_UNDO_CONVERT_TRIGGER] = "WESTRING_UNDO_CONVERT_TRIGGER",
+    [TS_UNDO_ADD_VAR] = "WESTRING_UNDO_VARIABLE_ADD",
+    [TS_UNDO_MODIFY_VAR] = "WESTRING_UNDO_VARIABLE_MODIFY",
+    [TS_UNDO_DELETE_VAR] = "WESTRING_UNDO_VARIABLE_DELETE",
     [TS_TITLE] = "WESTRING_MODULE_SCRIPTS",
 };
 
@@ -131,6 +136,8 @@ void Ed_TrigStrings(stbIniCache_t const *ini) {
         edt.icons[i] = 0;
     }
     ed_trig_num_cats = 0;
+    Ed_TrigVarsStrings(ini, ok ? &data : NULL);
+    Ed_TrigFuncsStrings(ini, ok ? &data : NULL);
     Stb_IniCacheFree(&data), free(art);
 }
 
@@ -143,6 +150,7 @@ void Ed_TrigLayout(stbIniCache_t const *ini) {
     if (size && sscanf(size, "%d,%d", &edt.vars.w, &edt.vars.h) != 2) edt.vars = (edRect_t){ 0 };
     if (ini && (!edt.vars.w || !border || !bottom))
         fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no Dlg_Size, Border or BottomH in [VariablesDialog]\n");
+    Ed_TrigVarsLayout(ini);
 }
 
 /* The document's triggers into edt.t; false with the reason in err. The window's texts load again from it. */
@@ -157,6 +165,8 @@ static bool Ed_TrigLoad(char *err, size_t errsz) {
 void Ed_TrigReset(void) {
     if (edt.have) W3_FreeTriggers(&edt.t);
     edt.have = edt.shown = edt.stale = edt.run = false, edt.sel = ED_TRIG_ROOT, edt.gen++;
+    Ed_TrigVarsReset();
+    Ed_TrigFuncsReset();
     if (ed.dialog == DLG_TRIGGER) ed.dialog = DLG_NONE;
 }
 
@@ -513,4 +523,60 @@ void Ed_TrigState(char *out, size_t size) {
     if (!Ed_TrigShown()) return;
     snprintf(out, size, " te=%s te_categories=%u te_triggers=%u te_variables=%u te_name=\"%s\"", g ? "trigger" : c ? "category" : "map",
              ARRAY_COUNT(edt.t.categories), ARRAY_COUNT(edt.t.triggers), ARRAY_COUNT(edt.t.vars), g ? g->name : c ? c->name : "");
+}
+
+/* Load the open map's triggers into edt.t without opening the GUI window (for ed_ai_obj.c). */
+bool Ed_TrigEnsure(void) {
+    char err[160] = "";
+    if (!ed.doc.open || !edt.data.source) return false;
+    return edt.have || Ed_TrigLoad(err, sizeof(err));
+}
+
+void Ed_TrigDump(void (*emit)(cstring_t line)) {
+    char buf[512];
+    if (!Ed_TrigEnsure()) return;
+    FOR_LOOP(i, ARRAY_COUNT(edt.t.categories)) {
+        wtgCategory_t const *c = &edt.t.categories[i];
+        snprintf(buf, sizeof(buf), "category %u id=%u name=\"%s\"", i, c->id, c->name ? c->name : "");
+        emit(buf);
+    }
+    FOR_LOOP(i, ARRAY_COUNT(edt.t.triggers)) {
+        wtgTrigger_t const *g = &edt.t.triggers[i];
+        snprintf(buf, sizeof(buf), "trigger %u cat=%u enabled=%u off=%u custom=%u init=%u comment=%u name=\"%s\"",
+                 i, g->category, g->enabled, g->off, g->custom, g->runinit, g->comment, g->name ? g->name : "");
+        emit(buf);
+    }
+    FOR_LOOP(i, ARRAY_COUNT(edt.t.vars)) {
+        wtgVar_t const *v = &edt.t.vars[i];
+        snprintf(buf, sizeof(buf), "var %u name=%s type=%s array=%u size=%u init=\"%s\"", i, v->name ? v->name : "",
+                 v->type ? v->type : "", v->array, v->size, v->init && v->value ? v->value : "");
+        emit(buf);
+    }
+}
+
+/* Create a named trigger (optionally custom text) in category cat_idx as one undoable CMD_TRIGGERS edit. */
+int32_t Ed_TrigAddNamed(cstring_t name, uint32_t cat_idx, bool custom) {
+    if (!Ed_TrigEnsure() || !name || !name[strspn(name, " ")] || Ed_TrigNamed(name, false, NULL)) return -1;
+    if (!ARRAY_COUNT(edt.t.categories)) Ed_TrigNewCategory();
+    if (cat_idx >= ARRAY_COUNT(edt.t.categories)) return -1;
+    uint32_t const at = ARRAY_COUNT(edt.t.triggers), cid = edt.t.categories[cat_idx].id;
+    char *copy = strdup(name), *desc = strdup("");
+    wtgTrigger_t *list = copy && desc ? Ed_TrigInsert(edt.t.triggers, &ARRAY_COUNT(edt.t.triggers), sizeof(*list), at) : NULL;
+    if (!list) return free(copy), free(desc), -1;
+    edt.t.triggers = list;
+    list[at] = (wtgTrigger_t){ .name = copy, .desc = desc, .enabled = 1, .custom = custom ? 1u : 0u, .category = cid };
+    ed_trig_was = edt.sel, edt.sel = (int32_t)at;
+    return Ed_TrigCommit(TS_UNDO_ADD_TRIGGER, false) ? (int32_t)at : -1;
+}
+
+/* Replace a trigger's custom JASS text (marking it custom text) as one undoable CMD_TRIGGERS edit. */
+bool Ed_TrigSetCustomCode(uint32_t trig_idx, cstring_t code) {
+    if (!Ed_TrigEnsure() || trig_idx >= ARRAY_COUNT(edt.t.triggers) || !code) return false;
+    wtgTrigger_t *g = &edt.t.triggers[trig_idx];
+    uint32_t const len = (uint32_t)strlen(code);
+    char *copy = malloc(len + 1);
+    if (!copy) return false;
+    memcpy(copy, code, len + 1);
+    free(g->text), g->text = (uint8_t *)copy, ARRAY_COUNT(g->text) = len + 1, g->custom = 1;
+    return Ed_TrigCommit(TS_UNDO_MODIFY_TRIGGER, false);
 }

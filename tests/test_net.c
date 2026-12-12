@@ -60,6 +60,7 @@ void SCR_LayoutDrawScrollBar(uiFrame_t const *frame, rect_t const *screen);
 void SCR_LayoutDrawStatusbar(uiFrame_t const *frame, rect_t const *screen);
 void SCR_LayoutDrawSegmentedStatusbar(uiFrame_t const *frame, rect_t const *screen);
 void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen);
+void SCR_LayoutDrawString(uiFrame_t const *frame, rect_t const *screen);
 void SCR_LayoutDrawTextArea(uiFrame_t const *frame, rect_t const *screen);
 void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen);
 void SCR_LayoutDrawSprite(uiFrame_t const *frame, rect_t const *screen);
@@ -5719,4 +5720,26 @@ TEST(net, first_playerinfo_seeds_both_camera_samples) {
     CL_ParseServerMessage(&sb);
     T_FEQ(cl.viewDef.camerastate[0].origin.x, 300.0f, 0.001f);
     T_FEQ(cl.viewDef.camerastate[1].origin.x, 128.0f, 0.001f);
+}
+
+/* FDF FontJustificationOffset uses Y-up (e.g. EscMenuButtonTextTemplate's 0.0 -0.002 nudges text down), while
+ * client screen rects are Y-down. Previously SCR_LayoutDrawString added offsety without negating it. */
+TEST(net, layout_string_negates_fdf_y_justification_offset) {
+    uiLabel_t label = {
+        .font = 1, .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE,
+        .offsetx = (int16_t)(0.01f * UI_FRAMEPOINT_SCALE),
+        .offsety = (int16_t)(-0.002f * UI_FRAMEPOINT_SCALE),
+    };
+    uiFrame_t frame = { .number = 1, .parent = 0, .flags = { .type = FT_TEXT }, .text = "Choice",
+                        .buffer = { &label, sizeof(label) } };
+    rect_t screen = MAKE(rect_t, 0.1f, 0.2f, 0.2f, 0.035f);
+
+    test_client_stubs_init();
+    test_textarea_draws = 0;
+    re.DrawText = capture_textarea;
+    SCR_LayoutDrawString(&frame, &screen);
+    T_EQ((int)test_textarea_draws, 1);
+    T_FEQ(test_textarea_draw.rect.x, 0.110f, 0.0005f);
+    T_FEQ(test_textarea_draw.rect.y, 0.202f, 0.0005f);
+    test_client_stubs_init();
 }

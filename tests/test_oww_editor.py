@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/oww_editor.py and the MCP editor tools in tools/oww_mcp.py."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import oww_editor  # noqa: E402
+import oww_mcp  # noqa: E402
+
+
+class FakeBridge:
+    """Simulates client/cl_editor_bridge.c in a temporary directory for deterministic unit tests."""
+
+    def __init__(self, bdir: Path, responder):
+        self.bdir = bdir
+        self.responder = responder
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+
+    def start(self):
+        self.bdir.mkdir(parents=True, exist_ok=True)
+        (self.bdir / "session.json").write_text(
+            json.dumps({"pid": os.getpid(), "api": 6, "dir": str(self.bdir)}) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        self.thread.start()
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(timeout=2.0)
+        (self.bdir / "session.json").unlink(missing_ok=True)
+
+    def _loop(self):
+        req = self.bdir / "request.cmd"
+        res = self.bdir / "response.json"
+        tmp = self.bdir / "response.json.tmp"
+        while not self.stop.is_set():
+            if req.exists():
+                raw = req.read_text(encoding="utf-8")
+                req.unlink(missing_ok=True)
+                lines = raw.splitlines()
+                req_id = lines[0][6:].strip() if lines and lines[0].startswith("// id:") else ""
+                body = lines[1:] if lines and lines[0].startswith("// id:") else lines
+                ok, out_lines = self.responder(body)
+                tmp.write_text(
+                    json.dumps({"id": req_id, "ok": ok, "lines": out_lines}) + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                os.replace(tmp, res)
+            time.sleep(0.01)
+
+
+class EditorBridgeClientTest(unittest.TestCase):
+    def test_find_session_detects_live_and_rejects_dead_pid(self):
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "bridge"
+            self.assertIsNone(oww_editor.find_session(bdir))
+            bdir.mkdir()
+            (bdir / "session.json").write_text(json.dumps({"pid": os.getpid(), "api": 6}), encoding="utf-8")
+            sess = oww_editor.find_session(bdir)
+            self.assertIsNotNone(sess)
+            self.assertEqual(sess["api"], 6)
+            (bdir / "session.json").write_text(json.dumps({"pid": 99999999, "api": 6}), encoding="utf-8")
+            self.assertIsNone(oww_editor.find_session(bdir))
+
+    def test_send_and_mcp_editor_run_roundtrip(self):
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "bridge"
+            seen = []
+
+            def responder(cmds):
+                seen.append(cmds)
+                if any("bad" in c for c in cmds):
+                    return False, ["error: bad command"]
+                return True, ["info map=\"Maps\\Test.w3x\"", "spawned unit 0 id=hfoo"]
+
+            fake = FakeBridge(bdir, responder)
+            fake.start()
+            try:
+                ok, lines, data = oww_editor.send(["ed_info", "ed_spawn hfoo 0 0 0"], bdir, timeout=3.0)
+                self.assertTrue(ok)
+                self.assertEqual(len(lines), 2)
+                self.assertIn("id", data)
+
+                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir)})
+                self.assertFalse(is_err)
+                self.assertIn("info map=", content[0]["text"])
+
+                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_bad"], "bridge": str(bdir)})
+                self.assertTrue(is_err)
+                self.assertIn("error: bad command", content[0]["text"])
+            finally:
+                fake.close()
+
+    def test_mcp_lists_editor_tools(self):
+        names = {t["name"] for t in oww_mcp.TOOLS}
+        self.assertIn("editor_launch", names)
+        self.assertIn("editor_run", names)
+
+
+if __name__ == "__main__":
+    unittest.main()

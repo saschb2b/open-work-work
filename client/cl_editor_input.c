@@ -343,3 +343,5 @@ void CL_EditorInputFrame(void (*event)(SDL_Event const *e)) {
     }
     cl_edin.count = 0;
 }
+
+bool CL_EditorInputIdle(void) { return cl_edin.count == 0; }

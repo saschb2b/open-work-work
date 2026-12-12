@@ -63,6 +63,21 @@ Of the 377 maps of the 1.29.2 install (227 below its `Maps` folder, 150 inside t
   on OK. **TODO:** the editor refuses them (`W3_MiscValid`) and has no Shift; a value the map already holds is shown
   and kept.
 
+## What the game reads
+
+The game module loads the map's `war3mapSkin.txt` into `game.config.map_skin` at the map boundary
+(`G_ApplyMapGameDataSet`) and asks it before the stock data, as 1.29.2 does:
+
+| Section | Replaces | Where |
+|---|---|---|
+| `CustomSkin` | `UI\war3skins.txt` art, models, sounds, music | `hud_write.c`, `minimap_render.h`, `Theme_PlayerString` |
+| `FrameDef` | a `GlobalStrings.fdf` StringList entry (`UPKEEP_NONE`, `DAMAGETIP_*`, `QUESTS`) | `UI_GetString` through `UI_SetStringOverride(G_MapFrameDefText)` (`g_map_skin_text.c`) |
+| `Errors` | a `Units\CommandStrings.txt` error, race variants comma-separated (`Nofood`) | `G_ResolveCommandErrorText` |
+
+A `TRIGSTR_nnn` value resolves through `war3map.wts`. Castle Fight v1.14b (epicwar 106495) sets `UPKEEP_NONE` to its
+web site, the armor and damage tooltips to its own table and `Nofood` to "Not enough food"; until `[FrameDef]` and `[Errors]`
+were read, the game showed the stock texts. Test: `wc3_map_skin_texts.framedef_and_errors_sections_replace_the_stock_texts`.
+
 ## The codec
 
 Both files are kinds of the [map-file codecs](codecs.md) (`W3F_MISC`, `W3F_SKIN`) that hold the bytes as they are

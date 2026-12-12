@@ -13,12 +13,17 @@ static cstring_t font_test_cvar(cstring_t name, cstring_t fallback) {
 
 rect_t R_UISceneRect(void) { return font_test_scene; }
 
-/* GL entry points the font code links against; measuring text (R_GetTextSize) never reaches them. */
+static rect_t font_test_quads[64];
+static uint32_t font_test_quad_count;
+
+/* GL entry points the font code links against; R_AddQuad records each emitted glyph rect. */
 void R_ReleaseTexture(texture_t *texture) { (void)texture; }
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height) { (void)width, (void)height; return NULL; }
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) { (void)texture, (void)mip; }
 vertex_t *R_AddQuad(vertex_t *buffer, rect_t const *screen, rect_t const *uv, color32_t color, float z) {
-    (void)screen, (void)uv, (void)color, (void)z;
+    (void)uv, (void)color, (void)z;
+    if (screen && font_test_quad_count < sizeof(font_test_quads) / sizeof(*font_test_quads))
+        font_test_quads[font_test_quad_count++] = *screen;
     return buffer;
 }
 void R_DrawImageEx(drawImage_t const *drawImage) { (void)drawImage; }
@@ -82,4 +87,131 @@ TEST(renderer_font, glyph_atlas_side_scales_directly_to_power_of_two) {
     T_EQ(R_GlyphAtlasSide(64.0f), 1024);
     T_EQ(R_GlyphAtlasSide(102.0f), 2048);
     T_EQ(R_GlyphAtlasSide(400.0f), 4096);
+}
+
+static void init_synthetic_font(font_t *font, glyphSet_t *set, texture_t *tex, int height) {
+    memset(font, 0, sizeof(*font));
+    memset(set, 0, sizeof(*set));
+    memset(tex, 0, sizeof(*tex));
+    tex->width = tex->height = 128;
+    set->image = tex;
+    /* Each printable ASCII glyph advances 0.010 UI units (20 / (FONT_SCALE * UI_FONT_COORD_SCALE)). */
+    for (int i = 32; i < 127; i++) {
+        set->glyphs[i].x0 = 0; set->glyphs[i].y0 = 0;
+        set->glyphs[i].x1 = 16; set->glyphs[i].y1 = 16;
+        set->glyphs[i].xoff = 0.0f; set->glyphs[i].yoff = 0.0f;
+        set->glyphs[i].xadvance = 20.0f;
+    }
+    font->size = 26.0f;
+    font->height = height;
+    font->sets[0] = set;
+}
+
+TEST(renderer_font, multiline_horizontal_justification_aligns_each_line_individually) {
+    font_t font;
+    glyphSet_t set;
+    texture_t tex;
+    size2_t saved_size = tr.drawableSize;
+    drawText_t dt = {
+        .font = &font, .rect = { 0.1f, 0.2f, 0.2f, 0.05f },
+        .color = COLOR32_WHITE, .lineAdvance = 0.013f, .textWidth = 0.2f,
+    };
+
+    tr.drawableSize = (size2_t){ 1920, 1080 };
+    init_synthetic_font(&font, &set, &tex, 16);
+
+    /* Longer line first, shorter second: each line centers independently in rect [0.1..0.3]. */
+    dt.text = "AAAA|nBB";
+    dt.halign = FONT_JUSTIFYCENTER; dt.valign = FONT_JUSTIFYTOP;
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 6u);
+    T_FEQ(font_test_quads[0].x, 0.180f, 0.0001f); /* AAAA: width 0.040 -> 0.1 + (0.2 - 0.04)/2 */
+    T_FEQ(font_test_quads[4].x, 0.190f, 0.0001f); /* BB:   width 0.020 -> 0.1 + (0.2 - 0.02)/2 */
+
+    /* Shorter line first with colour codes: codes take zero width and both lines center independently. */
+    dt.text = "|cffff0000BB|r\n|cffffffffAAAA|r";
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 6u);
+    T_FEQ(font_test_quads[0].x, 0.190f, 0.0001f);
+    T_FEQ(font_test_quads[2].x, 0.180f, 0.0001f);
+
+    /* Right-justified multi-line text flushes every line to rect.x + rect.w = 0.300. */
+    dt.text = "AAAA|nBB";
+    dt.halign = FONT_JUSTIFYRIGHT;
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 6u);
+    T_FEQ(font_test_quads[0].x, 0.260f, 0.0001f);
+    T_FEQ(font_test_quads[4].x, 0.280f, 0.0001f);
+
+    /* Left-justified multi-line text keeps every line at rect.x = 0.100. */
+    dt.halign = FONT_JUSTIFYLEFT;
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 6u);
+    T_FEQ(font_test_quads[0].x, 0.100f, 0.0001f);
+    T_FEQ(font_test_quads[4].x, 0.100f, 0.0001f);
+
+    /* Word-wrapped centered text centers the wrapped second line independently. */
+    dt.text = "AAAA BB";
+    dt.halign = FONT_JUSTIFYCENTER;
+    dt.flags = DRAW_WORD_WRAP;
+    dt.textWidth = 0.050f;
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 7u);
+    T_FEQ(font_test_quads[0].x, 0.175f, 0.0001f); /* "AAAA " width 0.050 -> 0.1 + (0.2 - 0.05)/2 */
+    T_FEQ(font_test_quads[5].x, 0.190f, 0.0001f); /* "BB"    width 0.020 -> 0.1 + (0.2 - 0.02)/2 */
+
+    tr.drawableSize = saved_size;
+}
+
+TEST(renderer_font, middle_valign_centers_painted_glyph_span_without_top_clamp) {
+    font_t font;
+    glyphSet_t set;
+    texture_t tex;
+    size2_t saved_size = tr.drawableSize;
+    drawText_t dt = {
+        .font = &font, .rect = { 0.1f, 0.1f, 0.2f, 0.035f },
+        .color = COLOR32_WHITE, .lineAdvance = 0.013f, .textWidth = 0.2f,
+        .halign = FONT_JUSTIFYCENTER, .valign = FONT_JUSTIFYMIDDLE,
+    };
+
+    tr.drawableSize = (size2_t){ 1920, 1080 };
+    init_synthetic_font(&font, &set, &tex, 16); /* R_GetFontHeight = 0.016 */
+
+    /* 1 line: painted span = 0.016 -> y = 0.1 + (0.035 - 0.016)/2 = 0.1095. */
+    dt.text = "A";
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 1u);
+    T_FEQ(font_test_quads[0].y, 0.1095f, 0.0001f);
+
+    /* 2 lines: painted span = 0.013 + 0.016 = 0.029 -> L1 at 0.103, L2 at 0.116. */
+    dt.text = "A|nB";
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 2u);
+    T_FEQ(font_test_quads[0].y, 0.103f, 0.0001f);
+    T_FEQ(font_test_quads[1].y, 0.116f, 0.0001f);
+
+    /* 3 lines: painted span = 0.026 + 0.016 = 0.042 > 0.035; stays centered instead of clamping to 0.100. */
+    dt.text = "A|nB|nC";
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 3u);
+    T_FEQ(font_test_quads[0].y, 0.0965f, 0.0001f);
+    T_FEQ(font_test_quads[1].y, 0.1095f, 0.0001f);
+    T_FEQ(font_test_quads[2].y, 0.1225f, 0.0001f);
+
+    /* Bottom-aligned overflowing text still clamps to rect.y so it does not escape above its box. */
+    dt.valign = FONT_JUSTIFYBOTTOM;
+    font_test_quad_count = 0;
+    R_DrawText(&dt);
+    T_EQ(font_test_quad_count, 3u);
+    T_FEQ(font_test_quads[0].y, 0.100f, 0.0001f);
+
+    tr.drawableSize = saved_size;
 }

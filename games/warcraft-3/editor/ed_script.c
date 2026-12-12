@@ -16,6 +16,7 @@
  * checked, so a map whose own script World Editor would refuse still saves byte for byte.
  */
 #include "ed_local.h"
+#include "ed_filter.h"
 #include "ed_melee.h"
 #include "ed_workspace.h"
 #include "games/warcraft-3/jass/jass_api.h"
@@ -126,7 +127,7 @@ static bool Ed_ScriptUp(void) { return ed_scr.shown && Ed_HasScript(); }
 /* A module's window is up: this one, or the Trigger Editor's for a map whose triggers read (ed_trigger.c). */
 bool Ed_ScriptShown(void) { return Ed_ScriptUp() || Ed_TrigShown(); }
 /* Plain keys (Delete, the layers' letters, F4) are the text's while the caret is in it. */
-bool Ed_ScriptTyping(void) { return (Ed_ScriptUp() && ed_scr.edit.active) || Ed_TrigTyping(); }
+bool Ed_ScriptTyping(void) { return (Ed_ScriptUp() && ed_scr.edit.active) || Ed_TrigTyping() || Ed_FilterTyping(); }
 
 /* World Editor's strings for the window, the dialog and each error code; the editor's own warning from its own file. */
 void Ed_ScriptStrings(stbIniCache_t const *ini) {
@@ -318,6 +319,15 @@ bool Ed_ScriptReady(bool test) {
     ed.dialog = DLG_SCRIPT_ERRORS;
     Ed_Fail(test ? S_ERROR_TESTABORTED : S_ERROR_CANTSAVE, ed.doc.path, "war3map.j has %u errors", ed_scr.count);
     return false;
+}
+
+/* Validate war3map.j without opening ScriptErrorDialog (ed_ai_obj.c's ed_validate); returns error count and first error. */
+uint32_t Ed_ScriptValidate(uint32_t *line, char *msg, size_t msgsz) {
+    if (!Ed_HasScript()) return 0;
+    uint32_t const n = Ed_ScriptCheck();
+    if (n && line) *line = ed_scr.errors[0].line;
+    if (n && msg && msgsz) snprintf(msg, msgsz, "%s", ed_scr.messages[ed_scr.errors[0].code]);
+    return n;
 }
 
 /* Module > Trigger Editor. A map without a script (New Map makes none, w3_newmap.c) gets an empty war3map.j to type or

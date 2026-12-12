@@ -1638,9 +1638,9 @@ void SCR_LayoutDrawString(uiFrame_t const *frame, rect_t const *screen) {
                        parent->flags.type == FT_SLASHCHATBOX))
             return;
     }
-    /* Label offsets use the same fixed-point wire representation as anchors. */
+    /* Label offsets share the fixed-point wire scale used by anchors; FDF Y points up while screen Y points down. */
     rect_t scr = { screen->x + label->offsetx / UI_FRAMEPOINT_SCALE,
-                 screen->y + label->offsety / UI_FRAMEPOINT_SCALE, screen->w, screen->h };
+                 screen->y - label->offsety / UI_FRAMEPOINT_SCALE, screen->w, screen->h };
     SCR_LayoutApplyPushedTextOffset(frame, &scr);
     layout_text(frame, &scr, value);
     if (CL_WindowEditCursor(frame->number, &cursor) && re.GetTextSize) {

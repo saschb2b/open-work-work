@@ -7,9 +7,12 @@
 [TriggerEvents]
 MapInitializationEvent=0,nothing
 TriggerRegisterTimerEventSingle=0,real
+_TriggerRegisterTimerEventSingle_Defaults=5.00
 
 [TriggerConditions]
 OperatorCompareBoolean=0,boolexpr,EqualNotEqualOperator,boolexpr
+OperatorCompareInteger=0,integer,ComparisonOperator,integer
+_OperatorCompareInteger_Defaults=1,OperatorIntEqual,1
 
 [TriggerActions]
 MeleeStartingAI=0,nothing
@@ -62,3 +65,5 @@ timer=CreateTimer(),WESTRING_TRIGDEFAULT_TIMER
 
 [TriggerParams]
 PlayerTest=0,player,Player(3),WESTRING_PLAYER_TEST
+ForceAll=0,force,GetPlayersAll(),WESTRING_FORCE_ALL
+OperatorIntEqual=0,ComparisonOperator,==,WESTRING_OP_EQUAL

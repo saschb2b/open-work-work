@@ -440,6 +440,8 @@ void Cbuf_Execute(void) {
     if (!cmd_text.cursize) cmd_wait = 0; /* a wait at the end holds back nothing added later */
 }
 
+bool Cbuf_IsEmpty(void) { return !cmd_text.cursize && !cmd_wait; }
+
 bool Cmd_Exists(cstring_t cmd_name) {
     FOR_EACH_LIST(cmd_function_t, cmd, cmd_functions) {
         if (!strcmp(cmd_name, cmd->name)) {

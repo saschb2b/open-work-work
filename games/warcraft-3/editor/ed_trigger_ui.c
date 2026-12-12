@@ -9,6 +9,9 @@
  * with World Editor by shot. The Variables dialog takes [VariablesDialog]'s size.
  */
 #include "ed_trigger_local.h"
+#include "ed_trigfuncs.h"
+#include "ed_trigvars.h"
+#include "ed_escape.h"
 #include "ed_object.h"
 #include "ed_workspace.h"
 
@@ -20,7 +23,6 @@
 #define ED_TUI_MENU_W 240.0f // pixels; the tree's menu: its longest item in the German data is 31 letters
 #define ED_TUI_FUNC 1024    // bytes of one function in words; a longer one is cut
 #define ED_TUI_NONE (-2)    // no row: nothing pressed, nothing under the pointer (ED_TRIG_ROOT is -1)
-#define ED_TUI_VAR_COLS 3   // the Variables dialog's columns: name, type, initial value
 
 /* The window's texts: a trigger's comment and custom text, the custom script code's comment and the code. */
 typedef enum { TF_DESC, TF_TEXT, TF_NOTE, TF_CODE, TF_COUNT } edTuiField_t;
@@ -51,7 +53,8 @@ static struct {
     uint32_t shut[ED_TUI_SHUT]; /* ids of the categories shown closed */
     uint32_t num_shut;
     int32_t press, hover;       /* the row the left button went down on, and the row under the pointer */
-    struct nk_rect tree;        /* the tree's place, for its menu */
+    struct nk_rect tree, funcs; /* the tree's and function list's places, for their right-click menus */
+    int32_t menu;               /* 1: tree menu, 2: function list menu (Nuklear keeps one contextual popup per window) */
 } tui = { .active = -1, .press = ED_TUI_NONE, .hover = ED_TUI_NONE };
 
 bool Ed_TrigTyping(void) {
@@ -73,7 +76,7 @@ void Ed_TrigAskRename(void) {
     tui.renaming = tui.focus = true;
 }
 
-void Ed_TrigAskVariables(void) { ed.dialog = DLG_TRIGGER; }
+void Ed_TrigAskVariables(void) { Ed_TrigFuncsReset(), ed.dialog = DLG_TRIGGER; }
 
 /* The model's text behind a field: its bytes and how many, without a closing NUL. */
 static cstring_t Ed_TuiGet(edTuiField_t f, uint32_t *len) {
@@ -227,6 +230,7 @@ static void Ed_TuiMenu(void) {
     bool const row = g || Ed_TrigSelCategory(), trig = g && !g->comment;
     float const h = (float)ed.lay[LAY_LABEL].height + ed.nk->style.window.spacing.y;
     if (!nk_contextual_begin(ed.nk, 0, nk_vec2(ED_TUI_MENU_W, 8 * h + 2 * ed.nk->style.window.padding.y), tui.tree)) return;
+    Ed_EscapePopup();
     if (Ed_TuiItem(TS_CM_CATEGORY, true)) Ed_TrigNewCategory();
     if (Ed_TuiItem(TS_CM_TRIGGER, row)) Ed_TrigNewTrigger(false);
     if (Ed_TuiItem(TS_CM_COMMENT, row && edt.t.version >= WTG_TFT)) Ed_TrigNewTrigger(true);
@@ -248,31 +252,34 @@ static void Ed_TuiLine(uint32_t depth, uint32_t icon, cstring_t text) {
     nk_layout_row_end(nk);
 }
 
-/* A function in words, then the functions nested in it under their lists' names. A disabled one is grey. */
-static void Ed_TuiFunc(wtgFunc_t const *f, uint32_t depth) {
+/* A function in words, then the functions nested in it under their lists' names. A disabled one is grey. Top-level
+ * functions (owner != NULL) draw as selectable rows that open the Function Editor on double-click (ed_trigfuncs.c). */
+static void Ed_TuiFunc(wtgTrigger_t *owner, uint32_t idx, wtgFunc_t const *f, uint32_t depth) {
     static edTrigIcon_t const kinds[WTG_KINDS] = { TI_EVENT, TI_CONDITION, TI_ACTION, TI_ACTION };
     char text[ED_TUI_FUNC];
     edTuiSubs_t const *subs = ed_tui_subs;
     uint32_t const own = Ed_TrigFuncIcon(f);
+    uint32_t const icon = own ? own : edt.icons[kinds[MIN(f->kind, WTG_KINDS - 1u)]];
     Ed_TrigFuncText(f, text, sizeof(text));
     if (!f->enabled) Ed_Grey(true);
-    Ed_TuiLine(depth, own ? own : edt.icons[kinds[MIN(f->kind, WTG_KINDS - 1u)]], text);
+    if (owner) Ed_TrigFuncsRow(owner, idx, depth, icon, text);
+    else Ed_TuiLine(depth, icon, text);
     if (!f->enabled) Ed_Grey(false);
     if (!ARRAY_COUNT(f->subs)) return;
     while (subs->name && strcmp(subs->name, f->name)) subs++;
     FOR_LOOP(k, subs->count) {
         Ed_TuiLine(depth + 1, 0, edt.text[subs->groups[k]]);
-        FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) if (s->group == k) Ed_TuiFunc(s, depth + 2);
+        FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) if (s->group == k) Ed_TuiFunc(NULL, 0, s, depth + 2);
     }
 }
 
 /* A trigger's events, conditions and actions under World Editor's three heads. */
-static void Ed_TuiFuncs(wtgTrigger_t const *g) {
+static void Ed_TuiFuncs(wtgTrigger_t *g) {
     static edTrigString_t const heads[3] = { TS_EVENTS, TS_CONDITIONS, TS_ACTIONS };
     static edTrigIcon_t const icons[3] = { TI_EVENT, TI_CONDITION, TI_ACTION };
     FOR_LOOP(k, 3) {
         Ed_TuiLine(0, edt.icons[icons[k]], edt.text[heads[k]]);
-        FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) if (f->kind == k) Ed_TuiFunc(f, 1);
+        FOR_LOOP(i, ARRAY_COUNT(g->funcs)) if (g->funcs[i].kind == k) Ed_TuiFunc(g, i, &g->funcs[i], 1);
     }
 }
 
@@ -307,7 +314,9 @@ static void Ed_TuiPane(float h) {
     nk_layout_row_dynamic(nk, lab, 1), nk_label(nk, edt.text[TS_FUNCTIONS], NK_TEXT_LEFT);
     if (g->custom) return Ed_TuiText(TF_TEXT, rest - lab - gap, true);
     nk_layout_row_dynamic(nk, rest - lab - gap, 1);
-    if (nk_group_begin(nk, "te_funcs", NK_WINDOW_BORDER)) Ed_TuiFuncs(g), nk_group_end(nk);
+    tui.funcs = nk_widget_bounds(nk);
+    nk_flags const ro = ed.dialog != DLG_NONE || Edp_PaletteIsOpen() ? NK_WINDOW_ROM : 0;
+    if (nk_group_begin(nk, "te_funcs", NK_WINDOW_BORDER | ro)) Ed_TuiFuncs(g), nk_group_end(nk);
 }
 
 /* A toolbar button with its tooltip; true when clicked and it may be. */
@@ -347,23 +356,29 @@ void Ed_TrigFrame(void) {
     if (!tui.art || !edt.icons[TI_TRIGGER]) Ed_TuiArt();
     if (edt.focus) nk_window_set_focus(nk, "triggers"), edt.focus = false;
     /* Nuklear clears a text's active mark when it draws it: one the last frame left out (another row was chosen,
-     * another map opened) would keep it and hold Delete and F2 back for good */
-    FOR_LOOP(f, TF_COUNT) if (tui.init && !(tui.drawn & 1u << f)) tui.edit[f].active = 0;
+     * another map opened) would keep it and hold Delete and F2 back for good; while a modal dialog or the command
+     * palette is up, clear it too and mark the child groups NK_WINDOW_ROM (NK_WINDOW_NO_INPUT on the parent window
+     * skips Nuklear's overlap ROM check, so a click on a dialog over te_pane otherwise focused a trigger field). */
+    bool const modal = ed.dialog != DLG_NONE || Edp_PaletteIsOpen();
+    nk_flags const ro = modal ? NK_WINDOW_ROM : 0;
+    FOR_LOOP(f, TF_COUNT) if (tui.init && (modal || !(tui.drawn & 1u << f))) tui.edit[f].active = 0;
     tui.drawn = 0;
     if (nk_begin_titled(nk, "triggers", edt.text[TS_TITLE], r, flags)) {
         struct nk_rect const area = nk_window_get_content_region(nk);
         float const gap = nk->style.window.spacing.y, h = area.h - ED_TUI_TOOL - 2 * gap;
-        bool const row = Ed_TrigSel() || Ed_TrigSelCategory();
-        tui.hover = ED_TUI_NONE;
-        nk_layout_row_static(nk, ED_TUI_TOOL, (int)ED_TUI_TOOL, 4);
+        wtgTrigger_t *sel = Ed_TrigSel();
+        bool const row = sel || Ed_TrigSelCategory();
+        tui.hover = ED_TUI_NONE, tui.funcs = nk_rect(0, 0, 0, 0);
+        nk_layout_row_static(nk, ED_TUI_TOOL, (int)ED_TUI_TOOL, 7);
         if (Ed_TuiTool(TI_VARIABLES, TS_TIP_VARS, true)) Ed_TrigAskVariables();
         if (Ed_TuiTool(TI_NEW_CATEGORY, TS_TIP_CATEGORY, true)) Ed_TrigNewCategory();
         if (Ed_TuiTool(TI_NEW_TRIGGER, TS_TIP_TRIGGER, row)) Ed_TrigNewTrigger(false);
         if (Ed_TuiTool(TI_NEW_COMMENT, TS_TIP_COMMENT, row && edt.t.version >= WTG_TFT)) Ed_TrigNewTrigger(true);
+        Ed_TrigFuncsToolbar(sel && !sel->comment && !sel->custom);
         nk_layout_row(nk, NK_DYNAMIC, h, 2, (float[]){ ED_TUI_TREE, 1.0f - ED_TUI_TREE });
         tui.tree = nk_widget_bounds(nk);
-        if (nk_group_begin(nk, "te_tree", NK_WINDOW_BORDER)) Ed_TuiTree(), nk_group_end(nk);
-        if (nk_group_begin(nk, "te_pane", NK_WINDOW_NO_SCROLLBAR)) {
+        if (nk_group_begin(nk, "te_tree", NK_WINDOW_BORDER | ro)) Ed_TuiTree(), nk_group_end(nk);
+        if (nk_group_begin(nk, "te_pane", NK_WINDOW_NO_SCROLLBAR | ro)) {
             Ed_TuiPane(h - 2 * nk->style.window.group_padding.y);
             nk_group_end(nk);
         }
@@ -372,45 +387,17 @@ void Ed_TrigFrame(void) {
             if (tui.press > ED_TRIG_ROOT && tui.hover > ED_TRIG_ROOT && tui.press != tui.hover && !tui.renaming) Ed_TrigMove(tui.press, tui.hover);
             tui.press = ED_TUI_NONE;
         }
-        Ed_TuiMenu();
+        if (nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_RIGHT, tui.tree)) tui.menu = 1;
+        else if (tui.funcs.w > 0 && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_RIGHT, tui.funcs)) tui.menu = 2;
+        if (tui.menu == 2) Ed_TrigFuncsMenu(sel, tui.funcs);
+        else Ed_TuiMenu();
     }
     nk_end(nk);
     if (nk_window_is_closed(nk, "triggers")) Ed_CmdCloseModule();
 }
 
-/* A variable's type and value as the Variables dialog lists them.
- * TODO: not compared with World Editor's list; the dialog only shows the variables. */
-static void Ed_TuiVar(wtgVar_t const *v, char type[3 * ED_MAX_STRING], char value[3 * ED_MAX_STRING]) {
-    char name[ED_MAX_STRING], def[ED_MAX_STRING], key[ED_MAX_STRING] = "";
-    cstring_t const line = Stb_IniCacheFind(&edt.data, "TriggerTypeDefaults", v->type);
-    Ed_TrigTypeName(v->type, name);
-    if (v->array) snprintf(type, 3 * ED_MAX_STRING, "%s %s (%u)", name, edt.text[TS_VAR_ARRAY], v->size);
-    else snprintf(type, 3 * ED_MAX_STRING, "%s", name);
-    if (v->init) snprintf(value, 3 * ED_MAX_STRING, "%s", v->value ? v->value : "");
-    else if (W3_DataField(line, 1, key, sizeof(key))) Ed_Resolve(Ed_Strings(), key, def), snprintf(value, 3 * ED_MAX_STRING, "%s%s", def, edt.text[TS_NO_VALUE]);
-    else if (W3_DataField(line, 0, key, sizeof(key))) snprintf(value, 3 * ED_MAX_STRING, "%s%s", key, edt.text[TS_NO_VALUE]);
-    else value[0] = '\0';
-}
-
-/* The Variables dialog, [VariablesDialog]'s size: the list under its columns' heads, then OK. */
+/* The Variables dialog (ed_trigvars.c) or Function editor dialog (ed_trigfuncs.c). */
 void Ed_TrigDialog(void) {
-    struct nk_context *nk = ed.nk;
-    static edTrigString_t const heads[ED_TUI_VAR_COLS] = { TS_VAR_NAME, TS_VAR_TYPE, TS_VAR_VALUE };
-    float const w = (float)edt.vars.w, h = (float)edt.vars.h, b = (float)edt.vars_border, lab = (float)ed.lay[LAY_LABEL].height;
-    bool const shown = Ed_DialogBegin("variables", edt.text[TS_VARIABLES], w, h);
-    if (shown) {
-        Ed_Put(b, b, w - 2 * b, h - (float)edt.vars_bottom - 2 * b);
-        if (nk_group_begin(nk, "te_vars", NK_WINDOW_BORDER)) {
-            nk_layout_row_dynamic(nk, lab, ED_TUI_VAR_COLS);
-            FOR_LOOP(i, ED_TUI_VAR_COLS) nk_label(nk, edt.text[heads[i]], NK_TEXT_LEFT);
-            FOR_EACH_ARRAY(wtgVar_t, v, edt.t.vars) {
-                char type[3 * ED_MAX_STRING], value[3 * ED_MAX_STRING];
-                Ed_TuiVar(v, type, value);
-                nk_label(nk, v->name, NK_TEXT_LEFT), nk_label(nk, type, NK_TEXT_LEFT), nk_label(nk, value, NK_TEXT_LEFT);
-            }
-            nk_group_end(nk);
-        }
-        if (Ed_Buttons(w, h, (edString_t[]){ S_OK }, 1) == 0) ed.dialog = DLG_NONE;
-    }
-    Ed_DialogEnd(shown);
+    if (Ed_TrigFuncsOpen()) Ed_TrigFuncsDialog();
+    else Ed_TrigVarsDialog();
 }
