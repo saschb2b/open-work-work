@@ -239,6 +239,7 @@ at the same place conflict.
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
 | [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
 | [Trigger Editor: GUI functions](editor/trigger-functions.md) | Adding, editing, toggling, and deleting GUI Events, Conditions, and Actions and generating their `war3map.j` script |
+| [Trigger Editor: nested functions](editor/trigger-callbacks.md) | The functions World Editor writes out of filters, operands, code parameters and blocks: their names, forms and order; `maptool -jassgen`'s GUI sections |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |

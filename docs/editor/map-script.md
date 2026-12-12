@@ -77,8 +77,9 @@ has the full layout, parameters and nested functions included. In short:
 A function's parameter list is not in the file: `UI\TriggerData.txt` lists each function (`[TriggerEvents]`,
 `[TriggerConditions]`, `[TriggerActions]`) as its lowest version and its parameters' types, `nothing` for none. The
 reader refuses a file naming a function the data lacks. The script generator writes variables, custom script code,
-custom-text triggers and triggers whose functions are the map initialization event and actions without
-parameters, which is what New Map writes; for any other GUI trigger `W3_JassTriggersFit` gives the reason.
+custom-text triggers and GUI triggers with the functions World Editor nests out of them
+([the nested functions](trigger-callbacks.md)); for a trigger it has no form for `W3_JassTriggersFit` gives the
+reason.
 
 New Map's triggers are `UI\TriggerData.txt`'s `[DefaultTriggerCategories]` (`NumCategories`, `CategoryNN`) and
 `[DefaultTriggers]` (`NumTriggers`, `TriggerNNName`, `Comment`, `Category`, `Events`, `EventNN`, `Conditions`,
@@ -134,8 +135,9 @@ differing / in neither:
 | Map Item Tables | 6 | 0 | 181 | |
 
 The rewrite leaves 139 of the 187 scripts byte for byte (185 before this milestone, when only `war3map.w3i`'s parts
-were written: the new parts are where the misses are). The whole script is byte-identical in 138 maps (its date line
-aside), differs in 37 and is not made for 12, which hold variables. Of 40 downloaded maps, 30 stay as they are (most
+were written: the new parts are where the misses are). The whole script is byte-identical in 143 maps (its date line
+aside), differs in 44 and is made for every one ([the nested functions](trigger-callbacks.md#measured) has why
+the GUI maps differ). Of 40 downloaded maps, 30 stay as they are (most
 hold parts in another form and are left alone) and 10 are rewritten (sound lengths, the order of items and
 destructables, hand-ordered globals); none gets a whole script (22 have no trigger files, 14 hold variables, 3 a cut-off `war3map.wtg`, 1
 parameters).
@@ -180,6 +182,7 @@ build/bin/maptool -jassgen New.w3m -data War3.mpq -data War3Local.mpq -save New-
 | `w3_jassgen_units.c` | Unit Item Tables, Destructable Objects, Items, Unit Creation |
 | `w3_jassgen_tables.c` | Random Groups, Map Item Tables, the drop function's pieces |
 | `w3_jassgen_whole.c` | `W3_JassWhole`: the header, the Triggers section, the order of the sections |
+| `w3_jassgen_trig.c`, `w3_jassgen_nest.c` | The Triggers section's pieces; a GUI trigger's functions ([the nested functions](trigger-callbacks.md)) |
 | `w3_jassdata.c`, `.h` | What the generator asks of the data: a placed id's kind, a unit's abilities and team colour, autocast orders, a sound file's label and length (`W3_SoundLength`) |
 | `w3_triggers.c`, `.h` | `W3_ReadTriggers`, `W3_WriteTriggers`, `W3_DefaultTriggers` (the triggers and functions are `w3_melee.c`'s `W3_LoadDefaultTriggers`, which [the melee rule](melee.md) compares a `war3map.wtg` with; this adds the names and comments) |
 | `w3_newmap.c` | New Map writes the default triggers |

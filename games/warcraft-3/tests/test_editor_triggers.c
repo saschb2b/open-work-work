@@ -243,7 +243,8 @@ static void TT_StepEdit(void) {
     }
 }
 
-/* The saved map's triggers through the game's reader, and its script: the disabled trigger is not in it. */
+/* The saved map's triggers through the game's reader, and its script: the disabled trigger has no functions in it,
+ * only its global, which World Editor declares for a disabled trigger too. */
 static void TT_CheckSaved(void) {
     w3MapDoc_t map;
     w3Triggers_t t = { 0 };
@@ -266,7 +267,8 @@ static void TT_CheckSaved(void) {
     T_ASSERT(script != NULL);
     if (script) {
         memcpy(script, j, n);
-        T_ASSERT(strstr(script, "function InitCustomTriggers") && !strstr(script, "Umbenannt") && !strstr(script, "Trig_Nahkampf"));
+        T_ASSERT(strstr(script, "function InitCustomTriggers") && !strstr(script, "Trig_Umbenannt") && !strstr(script, "Trig_Nahkampf"));
+        T_ASSERT(strstr(script, "    trigger                 gg_trg_Umbenannt           = null\r\n") != NULL);
     }
     free(script), W3_FreeTriggers(&t), W3Map_Free(&map), free(saved);
 }
