@@ -86,7 +86,7 @@ bool W3N_CampaignOfMap(cstring_t map, string_t out, uint32_t size) {
     return false;
 }
 
-bool W3N_ButtonsFile(cstring_t campaign, string_t out, uint32_t size) {
+bool W3N_UserFile(cstring_t campaign, cstring_t suffix, string_t out, uint32_t size) {
     cstring_t base = campaign;
     char safe[MAX_PATHLEN];
     uint32_t len = 0;
@@ -97,8 +97,10 @@ bool W3N_ButtonsFile(cstring_t campaign, string_t out, uint32_t size) {
         safe[len] = (isalnum(c) || c == '.' || c == '_' || c == '-') ? (char)c : '_';
     }
     safe[len] = '\0';
-    return !base[len] && snprintf(out, size, "campaign-%s.txt", safe) < (int)size;
+    return !base[len] && snprintf(out, size, "campaign-%s%s", safe, suffix) < (int)size;
 }
+
+bool W3N_ButtonsFile(cstring_t campaign, string_t out, uint32_t size) { return W3N_UserFile(campaign, ".txt", out, size); }
 
 bool W3N_LoadButtons(cstring_t path, w3nButtons_t *buttons) {
     char line[128];

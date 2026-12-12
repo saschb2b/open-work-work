@@ -87,12 +87,20 @@ inner archive of the loose `.w3n` (`.w3n` is an archive extension beside `.mpq`,
 | Buttons a script showed or hid | `games/warcraft-3/game/g_custom_campaign.c`, file format in `games/warcraft-3/common/w3_campaign.c` | `campaign-<file>.txt` in the user folder (`campaign-Duo.w3n.txt`), one `<button> <0/1>` line per button a script changed under the header `OWW custom campaign buttons 1`; a button nobody changed shows as `war3campaign.w3f`'s `visible` flag says. Read and written on every native call, so the next map and the next start see it |
 | The next level | `G_CustomCampaignLevel`, from `G_RequestChangeLevel` | A bare name (`ChangeLevel("Two.w3m", ...)`) is looked up in the current map's campaign first, so the campaign stays mounted |
 | Reading `war3campaign.w3f` | `W3N_DecodeInfo` / `W3N_EncodeInfo` (`games/warcraft-3/common/w3_campaign.c`) | The map-file codec grammar of the table above; writing back gives the same bytes |
+| The Custom Campaign screen | `games/warcraft-3/menu/screens/custom_campaign.c` on `UI\FrameDef\Glue\CustomCampaignMenu.fdf`, opened by Single Player's Custom Campaign button (bound by name: `single_player_menu.h` predates it) | The `.w3n` files of every `Campaigns` folder (`FS_GetFileList`) in a MapListBox cloned into the empty `FileListFrame`; the pane shows the selected campaign's name, author, difficulty, mission count and description, `TRIGSTR_` resolved through its `war3campaign.wts`; OK opens its missions, Cancel goes back |
+| Its missions | `SinglePlayerMenu_ShowCustomCampaign` (`menu/screens/single_player.c`) | The campaign screen's mission list with one mission per `war3campaign.w3f` button, shown as the button file or else the w3f says; a mission starts `map "Campaigns\X.w3n\<path>"`; Back returns to the list of campaigns |
+| The end of a mission | `G_CampaignMenuTarget` and `G_RequestQuitGame` (`game/g_main.c`) | Victory, defeat and Quit Mission go to `menu_single_player_custom_campaign_missions`, which reopens the campaign of the `map` cvar with what the map unlocked |
+| Game caches | `G_GameCachePath` (`game/g_gamecache.c`) | In the user folder, as a retail campaign's: `campaign-<file>-gamecache-<cache>.orcgc` (`W3N_UserFile`), so they last from one mission to the next started from the campaign screen and stay apart from the retail campaigns' `Campaigns.w3v` and every other custom campaign's |
 
 Outside a campaign the two natives do nothing and `GetCustomCampaignButtonVisible` answers `false`: what 1.29.2 does
-there is not measured. Not yet done: the Custom Campaign button and screens of the single-player menu (#575).
+there is not measured, nor where 1.29.2 keeps a custom campaign's game caches. Not yet done (#659): the campaign
+screen's scene, minimap, ambient sound and fog from `war3campaign.w3f` (it shows the first retail campaign's scene,
+logged), and the difficulty pop-up of a campaign with variable difficulty (hidden).
 
 Tests: `games/warcraft-3/game/tests/t_w3n_info.c` (the codec), `t_campaign_objects.c` (the object-data layers) and
 `games/warcraft-3/tests/test_custom_campaign.c`, which plays the generated `Campaigns/Duo.w3n`
 (`tools/wc3fixturegen.py`, kind `campaign`) through `SV_Map`: its first map with the campaign's Footman, the button
 its script shows kept for the second map, which `ChangeLevel("Two.w3m")` starts from inside the campaign
-(`make test-wc3-map-launch`).
+(`make test-wc3-map-launch`). The menu side is `games/warcraft-3/tests/test_menu_custom_campaign.c` (the list, the pane, the
+missions before and after a script shows a button, Back and the return route, `make test-menu`); the game side's
+return route and caches are `t_custom_campaign_return.c` and `t_custom_campaign_cache.c`.

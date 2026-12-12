@@ -394,6 +394,11 @@ MainMenu.fdf
           -> selected mission
           -> map "..."
 
+      -> CustomCampaignButton (custom_campaign.c, file-docs/w3n.md)
+          -> CustomCampaignMenu.fdf: Campaigns\*.w3n, war3campaign.w3f pane
+          -> OK: MissionSelectFrame with the campaign's buttons
+          -> map "Campaigns\X.w3n\<map>"
+
       -> SkirmishButton
           -> existing local map browser
           -> GameSetup

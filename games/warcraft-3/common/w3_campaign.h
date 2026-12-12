@@ -64,6 +64,8 @@ typedef struct {
 
 /* "Campaigns\Duo.w3n" of a map stored in a campaign ("Campaigns\Duo.w3n\A.w3x"); false for any other map. */
 bool W3N_CampaignOfMap(cstring_t map, string_t out, uint32_t size);
+/* A user-folder file name of a campaign: "campaign-Duo.w3n" and `suffix` for "Campaigns\Duo.w3n". */
+bool W3N_UserFile(cstring_t campaign, cstring_t suffix, string_t out, uint32_t size);
 /* The user-folder file name of a campaign's buttons: "campaign-Duo.w3n.txt" for "Campaigns\Duo.w3n". */
 bool W3N_ButtonsFile(cstring_t campaign, string_t out, uint32_t size);
 /* A missing file is a campaign never played: every button as authored, and true. False, logged, for a bad file. */

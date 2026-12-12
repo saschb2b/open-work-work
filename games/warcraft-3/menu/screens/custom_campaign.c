@@ -110,7 +110,7 @@ static bool CustomCampaign_Load(void) {
 }
 
 /* TODO: the difficulty pop-up (campaigns with W3N_VARIABLE_DIFFICULTY) is hidden: a custom campaign's maps play on
- * the campaign difficulty only once the game knows the campaign allows a choice (#575 follow-up). */
+ * the campaign difficulty only once the game knows the campaign allows a choice (#659). */
 static void CustomCampaign_Init(void) {
     CustomCampaign_List();
     UI_BindMapList(cc_file_list, &cc_files, NULL, CUSTOM_CAMPAIGN_ROWS, "menu_custom_campaign_select %u");

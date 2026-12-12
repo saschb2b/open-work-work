@@ -1803,7 +1803,7 @@ void SinglePlayerMenu_SetCustomCampaign(cstring_t campaign) {
 /* The custom campaign SetCustomCampaign named, on the campaign screen: one mission per war3campaign.w3f button, its
  * map inside the .w3n, shown as the player's button file says (what the campaign's scripts unlocked) or else the w3f.
  * TODO: the w3f's background (World Editor's [CampaignScreens] index) and bgpath are not read yet; the screen keeps
- * the first campaign's scene, logged (#575 follow-up). */
+ * the first campaign's scene, logged (#659). */
 void SinglePlayerMenu_ShowCustomCampaign(void) {
     PATHSTR file, path;
     mapInfo_t strings;
