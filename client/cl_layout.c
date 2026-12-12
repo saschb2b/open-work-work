@@ -444,6 +444,7 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 /* FDF shadow offsets point up for positive y; the screen's y points down. */
                 .shadowOffset = MAKE(vec2_t, label->shadowx / UI_FRAMEPOINT_SCALE, -label->shadowy / UI_FRAMEPOINT_SCALE),
                 .shadowColor = label->shadow,
+                .flags = label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0,
                 .textWidth = avl_width);
 }
 

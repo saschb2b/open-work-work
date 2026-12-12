@@ -576,6 +576,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
     /* A word is measured whole only where it starts, so each glyph is measured once or twice; a line break, a tag
      * and a colour code start a word, which the next glyph measures to its end (will_word_fit stops at a '|'). */
     bool word_start = true;
+    /* DRAW_CUT_AT_WRAP: past the point where this line would wrap, nothing is laid out up to its line break, as
+     * 1.29.2's leaderboard shows a long label's first wrapped line (#496). Colour codes still take effect there. */
+    bool cut = false;
     for (cstring_t p = arg->text; *p;) {
         int const brk = line_break_len(p);
         if (brk) {
@@ -585,10 +588,11 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
             cursor.x = line_x;
             word_start = true;
+            cut = false;
             continue;
         }
         if (*p == '<') {
-            cstring_t next = process_text_tag(p, arg, batch, &cursor, linesize, draw, shadow);
+            cstring_t next = process_text_tag(p, arg, batch, &cursor, linesize, draw && !cut, shadow);
             if (!next) break;
             word_start = true;
             p = next;
@@ -614,18 +618,22 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             p += 10;
             continue;
         }
-        if (word_wrap) {
+        if (word_wrap && !cut) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
             if (cursor.x > line_x && R_WrapBefore(p, arg->textWidth - (cursor.x - line_x), sep || word_start, &run)) {
-                cursor.y += line_advance;
-                max_cursor_y = MAX(max_cursor_y, cursor.y);
-                line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
-                cursor.x = line_x;
+                cut = arg->flags & DRAW_CUT_AT_WRAP;
+                if (!cut) {
+                    cursor.y += line_advance;
+                    max_cursor_y = MAX(max_cursor_y, cursor.y);
+                    line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
+                    cursor.x = line_x;
+                }
             }
             word_start = sep;
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
+        if (cut) continue;
         glyphSet_t *set;
         font_t *from;
         stbtt_bakedchar *g = R_RunGlyph(&run, codepoint, &set, &from);

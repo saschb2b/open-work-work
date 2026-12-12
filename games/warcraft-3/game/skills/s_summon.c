@@ -375,7 +375,11 @@ void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const 
     if (!caster || !point) return;
     delay = S_SpellData(code, level, 3);
     if (delay <= 0.0f) { inferno_impact(caster, code, level, point); return; }
-    thinker = G_Spawn();
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. */
+    if (!(thinker = G_Spawn())) {
+        fprintf(stderr, "WC3 Inferno: no edict for %.4s; the meteor does not land\n", (cstring_t)&code);
+        return;
+    }
     thinker->owner = caster; thinker->class_id = code; thinker->wait = (float)level;
     thinker->s.origin2 = *point; thinker->s.origin.x = point->x; thinker->s.origin.y = point->y;
     thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
@@ -413,6 +417,11 @@ void rain_of_chaos_think(edict_t *ent) {
 BZ_SIMPLE_SPELL_PROC(AbilityRainOfChaos) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     edict_t *thinker = G_Spawn();
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. */
+    if (!thinker) {
+        fprintf(stderr, "WC3 Rain of Chaos: no edict for %.4s; no infernals land\n", (cstring_t)&spell->code);
+        return;
+    }
     thinker->owner = caster; thinker->class_id = spell->code; thinker->s.origin2 = st.point;
     thinker->collision = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
     thinker->damage = S_SpellDataId(spell->code, level, 1);

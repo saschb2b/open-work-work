@@ -160,6 +160,7 @@ static uiLabel_t MakeLabel(frameDef_t const *frame) {
         .shadowx = (int16_t)(frame->Font.ShadowOffset.x * UI_FRAMEPOINT_SCALE),
         .shadowy = (int16_t)(frame->Font.ShadowOffset.y * UI_FRAMEPOINT_SCALE),
         .shadow = frame->Font.ShadowColor,
+        .flags = frame->Font.LabelFlags,
     );
 }
 

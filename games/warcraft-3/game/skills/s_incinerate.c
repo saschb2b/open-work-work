@@ -80,7 +80,14 @@ BZ_ABILITY_PROC(CAbilityIncinerate) {
         unit_removestatus_deferred(ent, slot, STATUS_REMOVE_DEATH);
         return true;
     }
-    blast = G_Spawn(); blast->owner = source;
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. The mark still retires, and the
+     * corpse stays raisable since no explosion consumed it. */
+    if (!(blast = G_Spawn())) {
+        fprintf(stderr, "WC3 Incinerate: no edict for %.4s on %u; no blast\n", (cstring_t)&slot->data, ent->s.number);
+        unit_removestatus_deferred(ent, slot, STATUS_REMOVE_DEATH);
+        return true;
+    }
+    blast->owner = source;
     G_AddChannel(blast);
     G_GetChannel(blast)->owner_spawn_time = slot->source_spawn_time;
     blast->class_id = slot->data; blast->resources = slot->rank; blast->s.origin2 = ent->s.origin2;
