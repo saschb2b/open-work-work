@@ -359,8 +359,8 @@ class Driver:
         if answer is None:
             return self.no_answer()
         status, dialogs = answer
-        self.player = status.get("player", self.player)
         self.removed(self.game.since(self.answered))  # a victory and ChangeLevel in one frame: credits, interludes
+        self.player = status.get("player", self.player)  # after: the next map may seat the player elsewhere
         self.no_answer_since, self.answered = None, mark
         t = float(status.get("t", "0"))
         self.last_t = self.run.sim = max(self.run.sim, t)
