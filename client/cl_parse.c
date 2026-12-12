@@ -966,7 +966,7 @@ void CL_MirrorMessage(sizeBuf_t *msg) {
 static void CL_ParseLobbySetup(sizeBuf_t *msg) {
     lobbyState_t state;
     int slot_count;
-    int local_slot;
+    int local_slot, countdown;
 
     memset(&state, 0, sizeof(state));
     state.active = true;
@@ -976,6 +976,9 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
     slot_count = MSG_ReadByte(msg);
     local_slot = MSG_ReadByte(msg);
     state.revision = (uint32_t)MSG_ReadLong(msg);
+    state.starting = MSG_ReadByte(msg) == 1;
+    countdown = MSG_ReadByte(msg); /* read once: MAX(MSG_ReadByte(), 0) read a nonzero count twice */
+    state.countdown = (uint32_t)MAX(countdown, 0);
     if (slot_count < 0) {
         slot_count = 0;
     }
@@ -1004,13 +1007,15 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         MSG_ReadStringN(msg, slot->name, sizeof(slot->name));
     }
     fprintf(stderr,
-            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u slots=%u local_slot=%u revision=%u\n",
+            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u slots=%u local_slot=%u revision=%u starting=%d countdown=%u\n",
             state.map_path,
             state.map_name,
             (unsigned)state.game_speed,
             (unsigned)state.slot_count,
             (unsigned)state.local_slot,
-            (unsigned)state.revision);
+            (unsigned)state.revision,
+            state.starting ? 1 : 0,
+            (unsigned)state.countdown);
     FOR_LOOP(i, state.slot_count) {
         lobbySlot_t const *slot = &state.slots[i];
 

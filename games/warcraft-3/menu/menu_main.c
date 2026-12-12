@@ -296,7 +296,8 @@ static bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configu
     if (ui_state.transition_action || !UI_LoadScreen(screen)) return false;
     /* A LAN lobby's session ends with its screen, whatever the route away: Cancel, Escape, a menu command typed into
      * the console. The host's "disconnect" ends its server, so the game leaves every LAN list and its guests are
-     * dropped; a guest's frees its slot. Start leaves through UI_ClearScreen and keeps the session for the game. The
+     * dropped; a guest's frees its slot. Start leaves (after the countdown) through the map command's menu shutdown
+     * (M_Shutdown, UI_ClearScreen) and keeps the session for the game. The
      * host's Cancel and Escape used to only switch screens: the server ran on, listed, with nobody hosting it. */
     if (screen != &gameSetupScreen && UI_InLobby() && GameSetup_IsLanLobby()) mi.Cmd_ExecuteText("disconnect\n");
     /* Prepare inactive data before returning to lobby/map command callers. Only
@@ -464,8 +465,9 @@ static void UI_MenuSinglePlayerCampaign_f(void) {
     UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, SinglePlayerMenu_ShowCampaign);
 }
 
+/* A network lobby stays on screen through the start countdown; its map command (CL_BeginLoadingMap) ends it. */
 static void UI_MenuGameSetupStart_f(void) {
-    if (GameSetup_StartGame()) {
+    if (GameSetup_StartGame() && GameSetup_IsSkirmish()) {
         UI_ClearScreen();
     }
 }

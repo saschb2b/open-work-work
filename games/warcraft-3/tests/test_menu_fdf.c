@@ -28,7 +28,7 @@ static char const *captured_image_path;
 static char const *captured_model_path;
 static PATHSTR captured_image_buf, captured_model_buf;
 #define CAPTURE_PATH(var, buf, name) ((var) = (name) ? (snprintf((buf), sizeof(buf), "%s", (name)), (buf)) : NULL)
-static char captured_command[8192];
+char captured_command[8192]; /* shared with test_menu_lobby_countdown.c, as test_glue_setup and test_glue_tick */
 static char captured_movie_path[MAX_PATHLEN];
 static char captured_cvar_name[64];
 static char captured_cvar_value[64];
@@ -84,14 +84,14 @@ static cstring_t test_map = "";
 static uint32_t map_reads, texture_releases;
 static char forwarded_command[1024];
 
-static void test_glue_setup(void);
+void test_glue_setup(void);
 static void test_write_profiles(cstring_t text);
 static void test_register_archive_map_source(cstring_t archive, cstring_t manifest,
                                              cstring_t virtual_prefix, cstring_t archive_prefix);
 static int test_installer_fs_read(cstring_t file_name, void **buf);
 static void test_capture_map_archive_source(cstring_t archive, cstring_t manifest,
                                             cstring_t virtual_prefix, cstring_t archive_prefix);
-static void test_glue_tick(uint32_t msec);
+void test_glue_tick(uint32_t msec);
 
 static void test_play_music(cstring_t playlist) { (void)playlist; }
 static void test_stop_music(void) {}
@@ -3387,7 +3387,7 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
 }
 
 /* Screen commands and the scene share the production owner, but use fixture I/O. */
-static void test_glue_setup(void) {
+void test_glue_setup(void) {
     LAN_ResetMapMemory();
     test_connect_target[0] = '\0';
     test_online_mode = false;
@@ -3431,7 +3431,7 @@ TEST(menu_fdf, classic_setup_map_sources_use_installer_build_folder) {
 }
 #endif
 
-static void test_glue_tick(uint32_t msec) {
+void test_glue_tick(uint32_t msec) {
     captured_sprite_calls = 0;
     M_Refresh(M_Time() + msec);
 }
@@ -6069,7 +6069,9 @@ TEST(menu_fdf, explicit_host_lobby_opens_setup_from_main_menu) {
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     captured_command[0] = '\0';
     T_ASSERT(GameSetup_StartGame());
-    T_NOT_NULL(strstr(captured_command, "map \"Maps\\\\Transport.w3m\""));
+    /* A LAN host's Start asks its server for the countdown; the server queues the map command after it. */
+    T_NOT_NULL(strstr(captured_command, "lobby_countdown\n"));
+    T_NULL(strstr(captured_command, "map \""));
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -6894,8 +6896,11 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_ASSERT(strstr(chat->Text, "|cffffcc00Zażółć; \"gęślą\" // jaźń|r") != NULL);
     captured_command[0] = 0;
     Cmd_ExecuteString("menu_game_setup_start");
+    /* The lobby stays through the server's countdown; the map command that follows it ends the screen. */
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    T_ASSERT(strstr(captured_command, "lobby_countdown\n") != NULL);
+    Cmd_ExecuteString("menu_ingame");
     T_NULL(UI_GetCurrentScreen());
-    T_ASSERT(strstr(captured_command, "map \"Maps\\\\Melee\\\\TwinRivers.w3m\"") != NULL);
     chat_api.LobbyChat("Message received after leaving the lobby", false);
     T_NULL(UI_GetCurrentScreen());
     T_ASSERT(strstr(chat->Text, "Message received after leaving the lobby") == NULL);

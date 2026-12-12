@@ -1873,6 +1873,8 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     T_EQ(MSG_ReadByte(&msg), 2);
     T_EQ(MSG_ReadByte(&msg), 1);
     T_EQ(MSG_ReadLong(&msg), 7);
+    T_EQ(MSG_ReadByte(&msg), 0); /* not starting */
+    T_EQ(MSG_ReadByte(&msg), 0); /* no countdown line */
     FOR_LOOP(i, 1) {
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0);

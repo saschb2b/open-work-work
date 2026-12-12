@@ -52,6 +52,7 @@ static void SV_LanInfo(netadr_t const *from) {
         }
         return;
     }
+    if (sv.state == ss_lobby && svs.lobby.starting) return; /* a starting game leaves the LAN lists, as retail's */
     if (svs.lobby.active) {
         SV_LanSanitizeValue(svs.lobby.map_path, mapname, sizeof(mapname));
         SV_LanSanitizeValue(svs.lobby.map_name, hostname, sizeof(hostname));

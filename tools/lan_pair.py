@@ -7,7 +7,8 @@
 The host (this machine, native build) puts --map into its user Maps/Download folder, opens a LAN lobby on it through
 the real menus (LAN, Create, the map picked by path with menu_lan_pick, Play). Every guest finds the game in its LAN browser and joins; guests
 never have the map, so each downloads it from the host. The run then checks that the host's Start stays disabled
-until every guest has the map, starts the game, waits until every player has spawned, and saves a screenshot from
+until every guest has the map, starts the game, checks that every lobby counts 5..1 (a "-countdown" screenshot from
+each mid-count), waits until every player has spawned, and saves a screenshot from
 each instance under build/lan/<time>/. Every instance gets a fresh, private user folder (config, maps, saves), so
 your own settings are never touched.
 
@@ -323,6 +324,19 @@ def main() -> int:
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
         host.click("StartGameButton")
+        # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
+        if check("the host's lobby counts down", host.wait(r"starting=1 countdown=4\b", 10)):
+            for inst in [host, *guests]:  # all at once: the count lasts six seconds, a screenshot three
+                inst.command("screenshot")
+            time.sleep(3)
+            for inst in [host, *guests]:
+                shots = sorted((inst.dir / "screenshots").glob("shot*.jpg")) if not inst.remote else []
+                if shots:
+                    shutil.copy(shots[-1], run_dir / f"{inst.name}-countdown.jpg")
+                    print(f"     screenshot {inst.name} counting down: {run_dir / f'{inst.name}-countdown.jpg'}")
+        for inst in [host, *guests]:
+            check(f"{inst.name} counted 5, 4, 3, 2, 1", all(inst.wait(rf"starting=1 countdown={n}\b", 10)
+                                                            for n in range(5, 0, -1)))
         if args.slow_guest:
             for guest in guests:
                 check(f"{guest.name} loaded and holds its loading screen",

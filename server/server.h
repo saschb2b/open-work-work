@@ -217,6 +217,11 @@ void SV_ApplyLobbySettings(mapInfo_t *info);
 void SV_LobbyBroadcastSetup(void);
 void SV_LobbyWriteSetup(client_t *cl);
 void SV_LobbyAddCommands(void);
+/* The start countdown (sv_lobby_countdown.c): Start, one step per server frame, what a running count refuses. */
+bool SV_LobbyStartCountdown(void);
+void SV_LobbyCountdown_f(void);
+void SV_LobbyCountdownFrame(void);
+bool SV_LobbyCountdownAllows(lobbySlot_t const *old, lobbySlot_t const *config);
 void SV_BuildClientFrame(client_t *client);
 void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);

@@ -334,6 +334,8 @@ void SV_LobbyWriteSetup(client_t *cl) {
     MSG_WriteByte(&payload, (int)svs.lobby.slot_count);
     MSG_WriteByte(&payload, local_slot < MAX_PLAYERS ? (int)local_slot : 255);
     MSG_WriteLong(&payload, (int)svs.lobby.revision);
+    MSG_WriteByte(&payload, svs.lobby.starting ? 1 : 0);
+    MSG_WriteByte(&payload, (int)svs.lobby.countdown);
     FOR_LOOP(i, svs.lobby.slot_count) {
         lobbySlot_t const *slot = &svs.lobby.slots[i];
 
@@ -369,7 +371,7 @@ void SV_LobbyBroadcastSetup(void) {
 }
 
 void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name) {
-    if (!svs.lobby.active) {
+    if (!svs.lobby.active || svs.lobby.starting) { /* the start countdown keeps the lobby as it was at Start */
         return;
     }
     if (slots > MAX_PLAYERS) {
@@ -397,6 +399,10 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
     if (config->handicap < 1 || config->handicap > 100 || config->difficulty > 255) {
         fprintf(stderr, "SV_LobbySetSlot: slot %u refused: handicap %u%% (1..100) or difficulty %u (0..255)\n",
                 (unsigned)slotnum, (unsigned)config->handicap, (unsigned)config->difficulty);
+        return;
+    }
+    if (!SV_LobbyCountdownAllows(&svs.lobby.slots[slotnum], config)) {
+        fprintf(stderr, "SV_LobbySetSlot: slot %u is locked while the game starts\n", (unsigned)slotnum);
         return;
     }
     if (slotnum >= svs.lobby.slot_count) {
@@ -596,5 +602,6 @@ void SV_LobbyAddCommands(void) {
     Cmd_AddCommand("lobby_config", SV_LobbyConfig_f);
     Cmd_AddCommand("lobby_slot", SV_LobbySlot_f);
     Cmd_AddCommand("lobby_say", SV_LobbySay_f);
+    Cmd_AddCommand("lobby_countdown", SV_LobbyCountdown_f);
 #endif
 }

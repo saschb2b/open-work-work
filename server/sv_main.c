@@ -534,6 +534,7 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
     }
 
     if (sv.state == ss_lobby) {
+        SV_LobbyCountdownFrame();
         /* An unchanged lobby previously sent nothing and timed out even its own loopback host. */
         SV_SendClientMessages();
         return;
