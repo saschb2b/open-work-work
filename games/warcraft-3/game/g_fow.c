@@ -274,7 +274,8 @@ bool G_FowPlayersShareVision(uint32_t viewer, uint32_t owner) {
      * alliance bit. */
     return viewer == owner ||
            (level.alliances[owner][viewer] & (1 << ALLIANCE_SHARED_VISION)) ||
-           (level.alliances[owner][viewer] & (1 << ALLIANCE_SHARED_VISION_FORCED));
+           (level.alliances[owner][viewer] & (1 << ALLIANCE_SHARED_VISION_FORCED)) ||
+           G_ObserverSharesVision(viewer, owner);
 }
 
 bool G_UnitSharesVisionWith(edict_t const *unit, uint32_t viewer) {

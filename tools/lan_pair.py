@@ -236,6 +236,38 @@ def pick_own_slot(host: Instance, guest: Instance, check) -> None:
           host.wait(rf'client lobby slot {slot}: .* race=orc team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
 
 
+def watch_own_slot(host: Instance, guest: Instance, check) -> None:
+    """Under Full Observers the guest steps its team button to Observer (issue #556) and the host's lobby shows it;
+    the host seats a computer in the next open row, so two players play while the guest watches."""
+    own = re.findall(rf'client lobby slot (\d+) local: .*name="{guest.name}"', guest.log())
+    if not check(f"{guest.name} sees its own slot", bool(own)):
+        return
+    slot = own[-1]
+    watching = rf'client lobby slot {slot}: .* team=255 .*name="{guest.name}"'
+    for _ in range(13):  # a map's teams (at most 12), then Observer
+        guest.command(f"menu_game_setup_slot_team_next {slot}")
+        if host.wait(watching, 5):
+            break
+    check(f"the host sees {guest.name} watch", bool(re.search(watching, host.log())))
+    open_rows = re.findall(r'client lobby slot (\d+): .* type=open race=\S+ team=(?!255\b)\d+ ', host.log())
+    if check("the host has an open player row for a computer", bool(open_rows)):
+        host.command(f"menu_game_setup_slot_type {open_rows[-1]} 2")
+        check("the host seats a computer", host.wait(rf'client lobby slot {open_rows[-1]}: .* type=computer ', 15))
+
+
+def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """The watching guest spawned as an observer and orders nothing; the host's defeat (the lose cheat) ends the melee
+    game, whose MeleeRemoveObservers shows the guest Game over (issue #556)."""
+    name = re.escape(guest.name)
+    check(f"{guest.name} entered as an observer", bool(re.search(rf'G_ClientBegin: .* observer=1 name="{name}"',
+                                                                  host.log())))
+    check(f"{guest.name} has no unit to order", not controls_units(host, guest))
+    host.command("cmd lose")
+    time.sleep(6)
+    print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
+    print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
+
+
 def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str = "") -> None:
     """Kill the guest's game mid-game, restart it with the same user folder and rejoin through the LAN list. With
     drop_map the guest's downloaded copy of that map is deleted first, so the rejoin has to fetch it again."""
@@ -290,6 +322,9 @@ def main() -> int:
                     help="kill the first guest mid-game, restart it and rejoin through the LAN list")
     ap.add_argument("--rejoin-without-map", action="store_true",
                     help="with --rejoin: delete the native guest's downloaded map first, so the rejoin fetches it")
+    ap.add_argument("--observer", action="store_true",
+                    help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
+                         "ends the game, which shows the guest Game over")
     args = ap.parse_args()
     if not args.guest:
         args.guest = ["native"]
@@ -309,9 +344,12 @@ def main() -> int:
         return ok
 
     try:
-        host.start(lan_map, extra=["+set", "sv_cheats", "1"] if args.rejoin or args.rejoin_without_map else None)
+        cheats = args.rejoin or args.rejoin_without_map or args.observer
+        host.start(lan_map, extra=["+set", "sv_cheats", "1"] if cheats else None)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
+        if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
+            host.command("menu_lan_advanced 1", "menu_advanced_observers 0", "menu_lan_advanced 0")
         # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
         # Download (an install's "compat") once made the tool open the wrong folder and wait at a disabled Play.
         host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
@@ -340,7 +378,7 @@ def main() -> int:
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
         if guests:
-            pick_own_slot(host, guests[0], check)
+            (watch_own_slot if args.observer else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
         # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
         if check("the host's lobby counts down", host.wait(r"starting=1 countdown=4\b", 10)):
@@ -373,6 +411,8 @@ def main() -> int:
         for inst in [host, *guests]:
             shot = inst.screenshot(run_dir)
             print(f"     screenshot {inst.name}: {shot or 'none'}")
+        if args.observer and guests:
+            watch_to_the_end(host, guests[0], run_dir, check)
         if args.rejoin or args.rejoin_without_map:
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
     finally:

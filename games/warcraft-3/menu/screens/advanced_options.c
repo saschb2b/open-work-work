@@ -67,7 +67,7 @@ static void AdvancedOptions_Show(void) {
         if ((bits & WC3_MAP_FOG_MASK) == wc3_option_visibility[i].flags)
             AdvancedOptions_ShowRow(adv.pane.MapVisibilityMenu, wc3_option_visibility[i].key);
     }
-    /* TODO(#556): the lobby has no observer or referee slots yet; the Observers row only sets its map flags. */
+    /* Full Observers and Referees give the lobby its observer rows (game_setup.c); Observers on Defeat is the game's. */
     UI_SetEnabled(adv.pane.ObserversMenu, adv.multiplayer);
     UI_SetEnabled(adv.pane.MapVisibilityMenu, true);
     UI_SetOnClick(adv.pane.ObserversPopupMenuMenu, "menu_advanced_observers");

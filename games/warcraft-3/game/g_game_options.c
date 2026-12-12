@@ -167,4 +167,5 @@ void G_GameOptionsAfterConfig(void) {
     G_ApplyLobbyTeams(mapinfo);
     G_PlaceStartLocations(mapinfo);
     G_ApplyStartVisibility();
+    G_ObserversAfterConfig();
 }

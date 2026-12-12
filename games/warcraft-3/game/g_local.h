@@ -3569,6 +3569,11 @@ void G_GameSpeedInitMap(void);
 void G_GameOptionsInitMap(mapInfo_t const *mapinfo);
 void G_GameOptionsAfterConfig(void);
 
+// g_observers.c
+bool G_PlayerIsObserver(uint32_t player);
+bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
+void G_ObserversAfterConfig(void);
+
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
 bool G_UnitIsSleeping(edict_t const *);

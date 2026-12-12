@@ -20,18 +20,27 @@ void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count) {
     svs.lobby.revision++;
 }
 
-/* Whether another slot plays in this colour: a computer, or a human slot a player holds. An open slot holds none. */
+/* Whether another slot plays in this colour: a computer, or a human slot a player holds. An open slot holds none, and
+ * neither does an observer's. */
 static bool SV_LobbyColorHeld(uint32_t slotnum, uint32_t color) {
     FOR_LOOP(i, svs.lobby.slot_count) {
         lobbySlot_t const *slot = &svs.lobby.slots[i];
-        bool const plays = slot->type == LOBBY_SLOT_COMPUTER || (slot->type == LOBBY_SLOT_HUMAN && slot->occupied);
+        bool const plays = slot->team != LOBBY_TEAM_OBSERVER &&
+                           (slot->type == LOBBY_SLOT_COMPUTER || (slot->type == LOBBY_SLOT_HUMAN && slot->occupied));
         if (i != slotnum && slot->visible && plays && slot->color == color) return true;
     }
     return false;
 }
 
+/* Whether the slot's player may move to `team`: one of the lobby's teams with LOBBY_PICK_TEAM, the observers' with
+ * LOBBY_PICK_OBSERVE. */
+static bool SV_LobbyMayJoinTeam(lobbySlot_t const *slot, uint32_t team) {
+    return team == LOBBY_TEAM_OBSERVER ? slot->picks & LOBBY_PICK_OBSERVE
+                                       : (slot->picks & LOBBY_PICK_TEAM) && team < svs.lobby.teams;
+}
+
 /* What makes a guest's pick refused, or NULL: each field it changes must be one the host's game left open, the team
- * one of the lobby's, the colour one nobody else plays and the race one of playerRace_t's. */
+ * one of the lobby's (or the observers'), the colour one nobody else plays and the race one of playerRace_t's. */
 static cstring_t SV_LobbyPickRefusal(uint32_t clientnum, uint32_t slotnum, lobbySlot_t const *pick) {
     lobbySlot_t const *slot = &svs.lobby.slots[slotnum < MAX_PLAYERS ? slotnum : 0];
 
@@ -40,10 +49,13 @@ static cstring_t SV_LobbyPickRefusal(uint32_t clientnum, uint32_t slotnum, lobby
         return "the player holds no slot in a lobby";
     if (pick->race != slot->race && (!(slot->picks & LOBBY_PICK_RACE) || pick->race > kPlayerRaceNightElf))
         return "race";
-    if (pick->team != slot->team && (!(slot->picks & LOBBY_PICK_TEAM) || pick->team >= svs.lobby.teams))
+    if (pick->team != slot->team && !SV_LobbyMayJoinTeam(slot, pick->team))
         return "team";
-    if (pick->color != slot->color && (!(slot->picks & LOBBY_PICK_COLOR) || pick->color >= MAP_WIDE_PLAYER_SLOTS ||
-                                       SV_LobbyColorHeld(slotnum, pick->color)))
+    if (pick->color != slot->color && (!(slot->picks & LOBBY_PICK_COLOR) || pick->color >= MAP_WIDE_PLAYER_SLOTS))
+        return "colour";
+    /* A player back from the observers plays its colour again, so it too must be one nobody else plays. */
+    if ((pick->color != slot->color || slot->team == LOBBY_TEAM_OBSERVER) && pick->team != LOBBY_TEAM_OBSERVER &&
+        SV_LobbyColorHeld(slotnum, pick->color))
         return "colour";
     if (pick->handicap != slot->handicap && !(slot->picks & LOBBY_PICK_HANDICAP))
         return "handicap";

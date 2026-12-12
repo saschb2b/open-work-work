@@ -1,0 +1,40 @@
+/*
+ * g_observers.c - the players who watch a game instead of playing it: the lobby's observers and referees (issue #556,
+ * docs/games/warcraft-3/observers.md).
+ *
+ * A lobby slot on LOBBY_TEAM_OBSERVER seats its player on a map player that spawns nothing (SV_ApplyLobbySettings
+ * sets mapPlayer_t.lobbyObserver), and G_InitMapPlayer turns that into the player's PLAYER_STATE_OBSERVER, which
+ * IsPlayerObserver, GetPlayerState and Blizzard.j's melee end read. As 1.29.2 measured: an observer sees every player's
+ * sight together over a map that starts explored, owns nothing and so orders nothing, and its slot is not a playing
+ * one, so the melee start gives it no units and the score screen no row.
+ */
+
+#include "g_local.h"
+
+/* The client that plays `player`, or NULL; G_GetPlayerClientByNumber answers the last client for a number no client
+ * has, which would make a missing number an observer whenever that client is one. */
+static gameClient_t const *G_ObserverClient(uint32_t player) {
+    FOR_LOOP(i, game.max_clients) if (game.clients[i].ps.number == player) return game.clients + i;
+    return NULL;
+}
+
+bool G_PlayerIsObserver(uint32_t player) {
+    gameClient_t const *client = player < MAX_PLAYERS ? G_ObserverClient(player) : NULL;
+    return client && client->ps.stats[PLAYERSTATE_OBSERVER];
+}
+
+/* An observer sees what the players see, all of them together: their units' sight and what they share. The neutrals'
+ * creeps lend it nothing, as they lend no player anything. */
+bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner) {
+    return owner < PLAYER_NEUTRAL_AGGRESSIVE && G_PlayerIsObserver(viewer) && !G_PlayerIsObserver(owner);
+}
+
+/* The observer's view at the start: the whole map explored, fogged where no player sees (no black mask), as 1.29.2's
+ * observer saw it whatever the lobby's Visibility. G_SpawnEntities sized the fog grid before config(). */
+void G_ObserversAfterConfig(void) {
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *client = game.clients + i;
+        if (client->ps.stats[PLAYERSTATE_OBSERVER])
+            G_FowSetStateRect(&(fogWrite_t){ client->ps.number, WC3_FOG_STATE_FOGGED, false }, &level.fow.bounds);
+    }
+}
