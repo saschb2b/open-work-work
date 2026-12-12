@@ -64,6 +64,14 @@ static bool TO_ClickFirst(cstring_t label) {
     return false;
 }
 
+/* The Edit menu's Undo after the Footman's hit points became 777: it names the object, the field without its category
+ * (docs/editor/object-filter.md), the value it had and has. */
+static cstring_t TO_UndoHp(void) {
+    static char undo[2 * ED_MAX_STRING];
+    snprintf(undo, sizeof(undo), "%s %s -> 777", TO_T("Rückgängig-#: Fußvolk-#: Trefferpunkte-#"), to_editions[to_ed].hp);
+    return undo;
+}
+
 static bool TO_Is(cstring_t label, cstring_t value) {
     teText_t const *v = TO_Value(label);
     return v && !strcmp(v->text, value);
@@ -207,7 +215,7 @@ static void TO_StepEdit(void) {
         if (TO_ClickFirst(TO_T("Bearbeiten-#"))) te.stage++;
         break;
     }
-    case 7: if (TE_Click(TO_T("Rückgängig-#: Objekt-Editor-#"))) te.stage++; break;
+    case 7: if (TE_Click(TO_UndoHp())) te.stage++; break;
     case 8:
         if (ed.doc.done) break;
         T_ASSERT(w3u && !W3_ObjRecord(w3u, TO_HXFT) && TO_Is(hp, to_editions[to_ed].hp));

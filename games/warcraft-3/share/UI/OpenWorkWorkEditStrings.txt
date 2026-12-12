@@ -21,6 +21,18 @@ OWWSTRING_OE_NEWID_TAKEN=Another object has this ID.
 // The status bar, when a terrain brush stroke ended without changing the map (ed_brushmark.c).
 OWWSTRING_STROKE_NOTHING=The brush changed nothing: the ground under it already is what this brush makes it.
 OWWSTRING_STROKE_NORAMP=No ramp made: a ramp needs a cliff one level high under the brush.
+// The Object Editor's field filter over the field list, its Edit menu item (Ctrl+F), the switches that keep only the
+// changed fields and the changed objects, and the list's line when the filter keeps no field
+// (docs/editor/object-filter.md).
+OWWSTRING_OE_FILTER=Filter fields by name or ID...
+OWWSTRING_OE_FILTERMENU=Filter Fields
+OWWSTRING_OE_MODIFIEDONLY=Show only modified
+OWWSTRING_OE_TREEMODIFIED=Modified objects
+OWWSTRING_OE_NOMATCH=No field matches the filter.
+// An Object Editor edit's name in the Edit menu's Undo and Redo: a field's (the object, the field, the value before
+// and after) and a whole object's (the Edit menu item, the object). The editor's font has no arrow, hence "->".
+OWWSTRING_OE_UNDO_FIELD=%s: %s %s -> %s
+OWWSTRING_OE_UNDO_OBJECT=%s: %s
 // Palette search box placeholder (ed_filter.c).
 OWWSTRING_PALETTE_FILTER=Filter by name or ID...
 // Status bar confirmation when Alt+Click picks from the viewport (ed_eyedrop.c).
