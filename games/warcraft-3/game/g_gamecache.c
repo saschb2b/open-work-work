@@ -144,8 +144,11 @@ static bool G_GameCachePath(cstring_t campaign, string_t out, uint32_t out_size,
         return false;
     }
     /* Reads must not create an empty playthrough; only committed writes may
-     * materialize disk storage. Both paths use the private engine namespace. */
-    return Game_StoragePath(&gi, GAME_STORAGE_SCRIPT_CACHE,
+     * materialize disk storage. A retail campaign map's cache lives in the user folder, as 1.29.2 keeps
+     * Campaigns.w3v in the profile: the session sandbox was reset by the menu start between The Founding of
+     * Durotar's acts, so Act Two lost the Heroes and stash Act One stored (#625). Any other map stays in the
+     * sandbox, so a custom map can neither read nor overwrite a campaign's cache. */
+    return Game_StoragePath(&gi, WC3_IsCampaignMap(level.map_path) ? GAME_STORAGE_USER : GAME_STORAGE_SCRIPT_CACHE,
                             create ? GAME_STORAGE_WRITE : GAME_STORAGE_READ, rel, out, out_size);
 }
 
