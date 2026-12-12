@@ -90,6 +90,7 @@ bool CM_ClosestPathablePointForRadiusFlags(vec2_t const *location, float radius,
 bool CM_ClosestReachablePointForRadius(vec2_t const *from, vec2_t const *target, float radius, vec2_t *out);
 bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
                                             uint8_t blocked_flags, vec2_t *out);
+uint32_t CM_StaticRegionForRadius(vec2_t const *location, float radius);
 bool CM_PointIsPathableForRadius(vec2_t const *location, float radius);
 bool CM_PointIsPathableForRadiusFlags(vec2_t const *location, float radius, uint8_t blocked_flags);
 bool CM_LineIsWalkable(vec2_t const *a, vec2_t const *b);

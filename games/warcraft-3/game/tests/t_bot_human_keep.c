@@ -65,21 +65,54 @@ static const char bhk_unit_abilities_slk[] =
     "C;X1;Y1;K\"unitAbilID\"\nC;X2;K\"abilList\"\n"
     "C;X1;Y2;K\"htow\"\nC;X2;K\"Argl\"\nE\n";
 
+/* The Town Hall's 16 by 16 cell footprint (HumanUnitFunc's pathTex PathTextures\\16x16SimpleSolid.tga), so a site where
+ * it does not fit is refused as in a game; the texture is served by bhk_access. */
+static const char bhk_unit_data_slk[] =
+    "ID;PWXL;N;E\nB;X2;Y2;D0\n"
+    "C;X1;Y1;K\"unitID\"\nC;X2;K\"pathTex\"\n"
+    "C;X1;Y2;K\"htow\"\nC;X2;K\"bhk-townhall.tga\"\nE\n";
+
+#pragma pack(push, 1)
+/* An uncompressed 8-bit greyscale TGA header (image type 3), what LoadTGA reads for a pathing texture. */
+typedef struct {
+    uint8_t id_length, colormap_type, image_type;
+    uint16_t colormap_index, colormap_length;
+    uint8_t colormap_size;
+    uint16_t x_origin, y_origin, width, height;
+    uint8_t pixel_size, attributes;
+} bhkTga_t;
+#pragma pack(pop)
+
 static UnitAbilities_t const bhk_gold_mine = { .abilList = "Agld" };
 static UnitAbilities_t const bhk_peasant = { .abilList = "Ahar" };
 static UnitAbilities_t const bhk_town_hall = { .abilList = "Argl" };
 
-/* The swapped-in tables of one test and the ones they replaced. */
+/* The swapped-in tables of one test, the ones they replaced, and the asset reader it replaced. */
 typedef struct {
-    slkTestData_t *rows[5], *old[5];
+    slkTestData_t *rows[6], *old[6];
     player_t *player;
+    __typeof__(gi.AccessAsset) old_access;
 } bhkFix_t;
+
+/* Serves the Town Hall's footprint, every cell solid. */
+static bool bhk_access(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
+    bhkTga_t const header = { .image_type = 3, .width = 16, .height = 16, .pixel_size = 8 };
+    uint8_t *data;
+    if (mode != GAME_ASSET_READ || !io || !path || strcmp(path, "bhk-townhall.tga") ||
+        !(data = malloc(sizeof(header) + 16 * 16))) return false;
+    memcpy(data, &header, sizeof(header));
+    memset(data + sizeof(header), 0xff, 16 * 16);
+    io->bytes = data;
+    io->size = (uint32_t)(sizeof(header) + 16 * 16);
+    return true;
+}
 
 /* A pathmap with a tree line at BHK_WALL_X from the map's bottom to BHK_WALL_TOP, and walkable ground elsewhere. */
 static bhkFix_t bhk_install(void) {
     static uint8_t pathmap[BHK_CELLS * BHK_CELLS];
     bhkFix_t f = { .rows = { parse_slk_string(bhk_balance_slk), parse_slk_string(bhk_ui_slk),
-        parse_slk_string(bhk_ability_slk), parse_slk_string(bhk_profile_slk), parse_slk_string(bhk_unit_abilities_slk) } };
+        parse_slk_string(bhk_ability_slk), parse_slk_string(bhk_profile_slk), parse_slk_string(bhk_unit_abilities_slk),
+        parse_slk_string(bhk_unit_data_slk) }, .old_access = gi.AccessAsset };
     gameClient_t *client = &game.clients[BHK_PLAYER];
     memset(pathmap, 0, sizeof(pathmap));
     for (int32_t y = 0; y < (BHK_WALL_TOP - BHK_ORIGIN) / BHK_CELL; y++)
@@ -94,6 +127,8 @@ static bhkFix_t bhk_install(void) {
     f.old[2] = G_SetSLKRows("AbilityData", f.rows[2]);
     f.old[3] = G_SetProfileRows(f.rows[3]);
     f.old[4] = G_SetSLKRows("UnitAbilities", f.rows[4]);
+    f.old[5] = G_SetSLKRows("UnitData", f.rows[5]);
+    gi.AccessAsset = bhk_access;
     client->ps.number = BHK_PLAYER;
     memset(client->tech, 0, sizeof(client->tech));
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 7000;
@@ -107,12 +142,14 @@ static bhkFix_t bhk_install(void) {
 static void bhk_restore(bhkFix_t f) {
     G_BotStop(BHK_PLAYER);
     reset_entities();
+    gi.AccessAsset = f.old_access;
+    G_SetSLKRows("UnitData", f.old[5]);
     G_SetSLKRows("UnitAbilities", f.old[4]);
     G_SetProfileRows(f.old[3]);
     G_SetSLKRows("AbilityData", f.old[2]);
     G_SetSLKRows("UnitUI", f.old[1]);
     G_SetSLKRows("UnitBalance", f.old[0]);
-    FOR_LOOP(i, 5) free_slk_rows(f.rows[i]);
+    FOR_LOOP(i, 6) free_slk_rows(f.rows[i]);
 }
 
 static edict_t *bhk_unit(uint32_t class_id, float x, float y, uint32_t player, UnitAbilities_t const *abilities) {
@@ -180,6 +217,46 @@ TEST(wc3_bot_human_keep, set_expansion_refuses_a_mine_walled_in) {
     T_ASSERT(!CM_LineIsWalkableForRadius(&mine->s.origin2, &worker->s.origin2, worker->collision));
     T_ASSERT(!G_BotSetExpansion(f.player, worker, BHK_HALL));
     T_EQ(worker->orders->build_project, 0u);
+    bhk_restore(f);
+}
+
+/* Lost Temple's south-west expansion: trees close to the mine's south and west, open ground north. The mine's
+ * footprint (here cells blocked around its centre, a cell nearer on the south) put the pathable point nearest the
+ * mine in a strip between the mine and the trees, which runs out east under more trees; a line from there to any site
+ * where a Town Hall fits crossed the mine or the trees. Every pass found no site, and the Human stalled at 41 of 54
+ * food with 5000 gold at minute 20 again. */
+TEST(wc3_bot_human_keep, set_expansion_finds_the_open_side_of_a_mine_backed_by_trees) {
+    bhkFix_t f = bhk_install();
+    edict_t *mine, *worker = bhk_base(f, &mine);
+    static uint8_t pocket[BHK_CELLS * BHK_CELLS];
+    int32_t const mx = (2560 - BHK_ORIGIN) / BHK_CELL, my = (512 - BHK_ORIGIN) / BHK_CELL;
+    vec2_t nearest;
+
+    memset(pocket, 0, sizeof(pocket));
+    for (int32_t y = 0; y < (BHK_WALL_TOP - BHK_ORIGIN) / BHK_CELL; y++)
+        FOR_LOOP(x, 2) pocket[(BHK_WALL_X - BHK_ORIGIN) / BHK_CELL + x + y * BHK_CELLS] = CM_PATHING_UNWALKABLE;
+    FOR_LOOP(y, BHK_CELLS) FOR_LOOP(x, BHK_CELLS) {
+        bool const body = x >= mx - 5 && x <= mx + 4 && y >= my - 4 && y <= my + 4; /* the mine's footprint */
+        bool const side = x == mx - 6 && y >= my - 7 && y <= my + 4; /* a tree at its west face */
+        bool const east = x >= mx + 5 && x <= mx + 28 && y >= my - 4 && y <= my + 6; /* trees over the strip */
+        bool const south = y <= my - 7 && x > BHK_WALL_X / BHK_CELL; /* the trees south of the expansion */
+        bool const west = x >= mx - 15 && x < mx - 6 && y < my + 10; /* and west of it */
+        if (body || side || east || south || west) pocket[x + y * BHK_CELLS] = CM_PATHING_UNWALKABLE;
+    }
+    CM_SetupTestPathmap(BHK_CELLS, BHK_CELLS, pocket);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {BHK_ORIGIN, BHK_ORIGIN},
+        .max = {BHK_ORIGIN + BHK_CELLS * BHK_CELL, BHK_ORIGIN + BHK_CELLS * BHK_CELL}));
+    T_ASSERT(CM_ClosestPathablePointForRadius(&mine->s.origin2, worker->collision, &nearest));
+    T_ASSERT(nearest.y < mine->s.origin2.y - 3 * BHK_CELL); /* the pocket behind the mine */
+    T_ASSERT(G_BotSetExpansion(f.player, worker, BHK_HALL));
+    T_EQ(worker->orders->build_project, BHK_HALL);
+    T_NOT_NULL(worker->goalentity);
+    if (worker->goalentity) {
+        vec2_t const site = worker->goalentity->s.origin2;
+        T_ASSERT(Vector2_distance(&site, &mine->s.origin2) <= BHK_SITE_REACH);
+        T_ASSERT(site.y > mine->s.origin2.y + 5 * BHK_CELL); /* the open side, north of the mine */
+        T_EQ(CM_StaticRegionForRadius(&site, worker->collision), CM_StaticRegionForRadius(&worker->s.origin2, worker->collision));
+    }
     bhk_restore(f);
 }
 #endif

@@ -49,16 +49,25 @@ All in `games/warcraft-3/game/g_bot.c`; the natives in `api/api_ai.h` call these
 - **`SetExpansion(peon, id)`**: a building made on a mine (`UnitData` `isBuildOn`, the Haunted Gold Mine) is ordered
   on the mine's centre, as the player's Haunt order and `IssueBuildOrderByIdLocBJ` place it; a hall that takes
   returned gold searches rings from just beyond the 512-unit mine clearance; any other hall (Necropolis, Tree of
-  Life) from the first ring, beside the mine, so a Tree of Life stands in its Entangle range. A site is taken only
-  on a walkable line from the pathable point nearest the mine (`CM_ClosestPathablePointForRadius`), so the hall stands
-  on the mine's side of any trees or cliffs; the worker walks there by its own routing. `BZ_COMPAT_GUESS`: the ring
-  order and the 24-ring limit.
+  Life) from the first ring, beside the mine, so a Tree of Life stands in its Entangle range. The worker and the mine
+  must share a walkable region (`CM_StaticRegionForRadius`, the routing's static components), and a site is taken
+  only in that region and facing the mine (`G_BotSiteFacesMine`): stepping from the mine's centre toward the site, the
+  first open ground within twice the distance of the mine's nearest open ground is the mine's face on that side, and
+  the line from there to the site must be walkable. So the hall stands on the mine's side of any trees or cliffs; the
+  worker walks there by its own routing. `BZ_COMPAT_GUESS`: the ring order, the 24-ring limit and the factor 2
+  (`BOT_MINE_FACE_REACH`).
 - **A false from `SetExpansion` stops the whole build loop.** `common.ai`'s `StartExpansion` ends with
   `return SetExpansion(peon, hall)`, and `OneBuildLoop` returns on a false, so nothing the script asks after its
   `BasicExpansion` line (the House its food asks for, the Keep, the army) is asked again while it fails. The line
   used to start at the worker, in the main base: on Lost Temple no site near the expansion was on a straight walkable
   line from there, `SetExpansion` failed every 2 s once the expansion's creeps were dead (`GetExpansionFoe` null), and
-  the Human computer sat at 49 of 54 food with 7000 gold from minute 10 on (#585).
+  the Human computer sat at 49 of 54 food with 7000 gold from minute 10 on (#585). A line from the pathable point
+  nearest the mine failed too: Lost Temple's expansions have trees close on two sides and open ground on the others,
+  the mine's footprint put that point in the strip between the mine and the trees, and every line from there to a
+  site where a Town Hall fits crossed the mine or the trees (41 of 54 food, 5000 gold, minute 20). The walkable region
+  and the site's own line to the mine replace both. To see the trees around a mine without a game, read
+  `war3map.wpm` (the map's pathing cells, 32 units each, flag `0x02` unwalkable) and the trees' positions in
+  `war3map.doo` out of the map with `build/bin/mpqtool -mpq <map> cat <file>`.
 - **A finished Haunted or Entangled mine founds a town** when no town's site is within the build search's reach of
   it (`G_BotTowns`): town 1 of an Undead expansion has a mine and no hall, `TownHasMine(1)` is true, `TownHasHall(1)`
   false, `GetMinesOwned` counts it and `MeleeTownHall(1, NECROPOLIS_1)` builds the Necropolis there; the finished
@@ -111,9 +120,12 @@ XDG_DATA_HOME="$PWD/home" ../bin/openwarcraft3 -data "$(cat ../../.wc3data)" -tf
   up: `SetExpansion` failed every pass (above).
 - **The build loop held by `SetExpansion`.** `python3 tools/oww.py test wc3-engine 'wc3_bot_human_keep.*'`
   (`games/warcraft-3/game/tests/t_bot_human_keep.c`): a Human base with a tree line between its Peasant and the
-  expansion and a way round; `SetExpansion` sends the Peasant to a site by the mine, and refuses a mine walled in on
-  every side. In a game, a build with `WC3_TRACE_AI=1` traces `expansion_ordered` (worker, hall, site),
+  expansion and a way round; `SetExpansion` sends the Peasant to a site by the mine, refuses a mine walled in on
+  every side, and finds the open side of a mine backed by trees whose nearest open ground is a strip behind it (the
+  Town Hall has its 16 by 16 cell footprint there, so a site where it does not fit is refused). In a game, a build with `WC3_TRACE_AI=1` traces `expansion_ordered` (worker, hall, site),
   `expansion_no_site` (worker, hall, mine: the stall, every 2 s) and `expansion_order_lost` (the order was dropped
-  before the hall started). With the fix the same game's Human computer stood at 66 of 72 food with its Keep at
-  minute 15. Its second Town Hall then waited on the expansion's creeps (`GetExpansionFoe` answered a Rock Golem to
-  minute 20): its attack waves went for them once, at minute 5, and not again (#584).
+  before the hall started). With the fix the Human computer ordered its second Town Hall at minute 18.5 on the open
+  side of the south-west mine, 544 units north of it, and stood at 51 of 66 food with its Keep at minute 20; no
+  `expansion_no_site` came. When creeps still guard the expansion, `GetExpansionFoe` answers them and `StartExpansion`
+  waits without calling `SetExpansion`: in one game a Rock Golem stood there to minute 20, because the attack waves
+  went for the expansion's creeps once, at minute 5, and not again (#584).
