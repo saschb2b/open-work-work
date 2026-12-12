@@ -8,40 +8,6 @@
 
 #include "hud_local.h"
 
-#define BZ_WC3_TIMER_DIALOG_EDGE_INSET 0.006f // normalized UI units; keeps measured title/value inside the backdrop
-#define BZ_WC3_TIMER_DIALOG_MIN_WIDTH  0.060f // normalized UI units; preserves a readable stock timer strip
-
-typedef struct {
-    frameDef_t *frame;
-    uiFramePointPos_t point;
-    frameDef_t const *relative;
-    uiFramePointPos_t target;
-    float offset;
-} timerDialogPointParams_t;
-
-static void TimerDialogSetHorizontalPoint(timerDialogPointParams_t const *params) {
-    if (!params || !params->frame) return;
-    memset(&params->frame->Points.x, 0, sizeof(params->frame->Points.x));
-    params->frame->Points.x[params->point].used = true;
-    params->frame->Points.x[params->point].relativeTo = params->relative;
-    params->frame->Points.x[params->point].targetPos = params->target;
-    params->frame->Points.x[params->point].offset = params->offset;
-    params->frame->Width = 0.0f;
-    params->frame->AnyPointsSet = true;
-}
-
-static uint32_t TimerDialogMeasureFont(void) {
-    frameDef_t *title = hud.timer_dialog.TimerDialogTitle;
-    frameDef_t *value = hud.timer_dialog.TimerDialogValue;
-    frameDef_t *measure = title;
-
-    uint32_t font;
-
-    if (!measure || (value && value->Font.Size > measure->Font.Size)) measure = value;
-    font = measure ? UI_LiveFont(measure->Font.Index) : 0;
-    return font ? font : GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
-}
-
 static timerdialog_t *UI_VisibleTimerDialog(uint32_t player_num) {
     if (player_num >= MAX_CLIENTS) return NULL;
     FOR_LOOP(i, MAX_TIMERDIALOGS) {
@@ -57,17 +23,6 @@ float UI_TimerDialogLeaderboardOffset(uint32_t client_num) {
 }
 
 void UI_LoadHudTimerDialogs(void) {
-    timerDialogPointParams_t title_params = {
-        .frame = hud.timer_dialog.TimerDialogTitle, .point = FPP_MIN,
-        .relative = hud.timer_dialog.TimerDialog, .target = FPP_MIN,
-        .offset = BZ_WC3_TIMER_DIALOG_EDGE_INSET,
-    };
-    timerDialogPointParams_t value_params = {
-        .frame = hud.timer_dialog.TimerDialogValue, .point = FPP_MAX,
-        .relative = hud.timer_dialog.TimerDialog, .target = FPP_MAX,
-        .offset = -BZ_WC3_TIMER_DIALOG_EDGE_INSET,
-    };
-
     if (!TimerDialog_Load(&hud.timer_dialog)) {
         fprintf(stderr, "WC3 HUD: missing TimerDialog.fdf\n");
         return;
@@ -84,27 +39,6 @@ void UI_LoadHudTimerDialogs(void) {
                     -HUD_HERO_SHORTCUT_EDGE_X, -HUD_HERO_SHORTCUT_TOP_Y);
     }
 
-    /* The retail timer is a compact strip. Let the client measure the actual
-     * proportional title/time glyphs, while the two labels stay pinned to
-     * opposite edges of the resulting strip. */
-    if (hud.timer_dialog.TimerDialogBackdrop && hud.timer_dialog.TimerDialog) {
-        memset(&hud.timer_dialog.TimerDialogBackdrop->Points, 0,
-               sizeof(hud.timer_dialog.TimerDialogBackdrop->Points));
-        hud.timer_dialog.TimerDialogBackdrop->AnyPointsSet = false;
-        UI_SetPoint(hud.timer_dialog.TimerDialogBackdrop,
-                    FRAMEPOINT_TOPLEFT, hud.timer_dialog.TimerDialog, FRAMEPOINT_TOPLEFT,
-                    0.0f, 0.0f);
-        UI_SetPoint(hud.timer_dialog.TimerDialogBackdrop,
-                    FRAMEPOINT_BOTTOMRIGHT, hud.timer_dialog.TimerDialog, FRAMEPOINT_BOTTOMRIGHT,
-                    0.0f, 0.0f);
-    }
-    title_params.frame = hud.timer_dialog.TimerDialogTitle;
-    title_params.relative = hud.timer_dialog.TimerDialog;
-    value_params.frame = hud.timer_dialog.TimerDialogValue;
-    value_params.relative = hud.timer_dialog.TimerDialog;
-    TimerDialogSetHorizontalPoint(&title_params);
-    TimerDialogSetHorizontalPoint(&value_params);
-
     if (hud.timer_dialog.TimerDialogTitle) {
         strlcpy(hud.timer_dialog_default_title,
                 hud.timer_dialog.TimerDialogTitle->Text ? hud.timer_dialog.TimerDialogTitle->Text : "",
@@ -119,8 +53,6 @@ void UI_WriteTimerDialogs(edict_t *ent) {
     timerdialog_t *dialog;
     cstring_t title;
     char value[32];
-    char measure[MAX_TRIGSTR_LENGTH + sizeof(value) + 8];
-    uiSizeToTextParams_t size_params;
     uint32_t player_num;
 
     if (!ent || !ent->client) return;
@@ -149,18 +81,13 @@ void UI_WriteTimerDialogs(edict_t *ent) {
         ? dialog->time_color : hud.timer_dialog_default_time_color;
     G_FormatTimerDialogValue(dialog->timer, value, sizeof(value));
     UI_SetText(hud.timer_dialog.TimerDialogValue, "%s", value);
-    snprintf(measure, sizeof(measure), "%s    %s",
-             title && *title ? title : " ", value);
-    size_params = (uiSizeToTextParams_t){
-        .frame = hud.timer_dialog.TimerDialog, .parent = &hud.corner,
-        .measure_text = measure, .font = TimerDialogMeasureFont(),
-        .padding_x = BZ_WC3_TIMER_DIALOG_EDGE_INSET, .min_width = BZ_WC3_TIMER_DIALOG_MIN_WIDTH,
-    };
 
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(WC3_LAYER_TIMERDIALOG);
     UI_WriteFrame(&hud.corner);
-    UI_WriteFrameWithChildrenSizedToText(&size_params);
+    /* The frame keeps TimerDialog.fdf's own width and label insets: 1.29.2 drew "Short" and "Long" dialogs both
+     * 0.17 wide. It was sized to its text before (about 0.09 for "Short 00:01:08"). */
+    UI_WriteFrameWithChildren(hud.timer_dialog.TimerDialog, &hud.corner);
     UI_WriteEnd(ent);
     if ((G_TimerRemaining(dialog->timer) / 1000u) % 30u == 0)
         WC3_TIMERDIALOG_LOG("hud write player=%u client_edict=%u remaining_ms=%u title=\"%s\" value=%s layer=%d\n",

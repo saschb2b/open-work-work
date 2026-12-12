@@ -51,7 +51,11 @@ RGBA arguments are clamped to byte range before they reach the FDF string frames
 UI\\FrameDef\\UI\\TimerDialog.fdf
 ```
 
-The stock root is re-anchored at the top-right of `hud.corner`, the full-width HUD anchor it shares with the leaderboard and the [multiboard](multiboard-and-texttag.md#hud), which stack below it. Its top edge uses the same `0.035` vertical offset as the first Hero shortcut, with the Hero controls' `0.006` edge inset mirrored to the actual right edge of the screen. The root width is measured client-side from the current title plus the live `HH:MM:SS` value using the actual rendered font metrics, so short titles produce a compact strip while long titles expand without clipping. Zero-padded `HH:MM:SS` keeps the time glyph width stable below 100 hours; the title is the term that changes the strip. The title remains left-anchored, the timer value remains right-anchored, and the stock backdrop stretches with the measured root.
+The stock root is re-anchored at the top-right of `hud.corner`, the full-width HUD anchor it shares with the leaderboard and the [multiboard](multiboard-and-texttag.md#hud), which stack below it. Its top edge uses the same `0.035` vertical offset as the first Hero shortcut, with the Hero controls' `0.006` edge inset mirrored to the actual right edge of the screen. The frame keeps the stock width (`0.17`), height and label insets from `TimerDialog.fdf`, whatever its title:
+1.29.2 drew a probe map's "Short" and "Long" dialogs as boxes of the same width (163 px of visible border at 962 px
+per FDF unit, which is 0.17 less the backdrop's edge), the title at the left inset and the time at the right. Before
+that, the box was sized to its text (about 0.09 for "Short 00:01:08") and both labels used a 0.006 inset of our own.
+Only the root's anchor is set in code, since the FDF gives it none.
 
 The runtime updates:
 

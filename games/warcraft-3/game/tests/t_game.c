@@ -245,9 +245,6 @@ static void selection_test_write(pfWriteType_t type, void const *data) {
 
 static void selection_test_unicast(edict_t *ent) { (void)ent; }
 
-static bool timer_dialog_size_capture;
-static char timer_dialog_measure_text[128];
-static uiNameTag_t timer_dialog_size_to_text;
 static uint32_t timer_dialog_unicast_count;
 static edict_t *timer_dialog_unicast_target;
 static bool leaderboard_size_capture;
@@ -258,18 +255,8 @@ static void timer_dialog_test_unicast(edict_t *ent) {
     timer_dialog_unicast_target = ent;
 }
 
-static void timer_dialog_test_write(pfWriteType_t type, void const *data) {
-    uiFrame_t const *frame;
-
-    if (type != PF_UIFRAME || !data) return;
-    frame = data;
-    if (!(frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT)) return;
-    timer_dialog_size_capture = true;
-    timer_dialog_measure_text[0] = '\0';
-    if (frame->text) strlcpy(timer_dialog_measure_text, frame->text, sizeof(timer_dialog_measure_text));
-    if (frame->buffer.data && frame->buffer.size >= sizeof(timer_dialog_size_to_text))
-        memcpy(&timer_dialog_size_to_text, frame->buffer.data, sizeof(timer_dialog_size_to_text));
-}
+/* Swallows the timer dialog layer; the update test counts unicasts only. */
+static void timer_dialog_test_write(pfWriteType_t type, void const *data) { (void)type; (void)data; }
 
 static void leaderboard_test_write(pfWriteType_t type, void const *data) {
     uiFrame_t const *frame;
@@ -1286,48 +1273,6 @@ TEST(wc3_game, hud_authored_window_frame_uses_offset_codec) {
     ui_window_writing = false; gi.Write = old_write;
     T_EQ(window_frame_type, PF_UIWINDOWFRAME);
     T_ASSERT(window_text_offset > 0);
-}
-
-TEST(wc3_game, timer_dialog_writer_sends_client_measured_content_contract) {
-    FRAMEDEF timer_frame = { .Type = FT_SIMPLEFRAME, .Height = 0.022f };
-    FRAMEDEF title_frame = { .Type = FT_STRING };
-    FRAMEDEF value_frame = { .Type = FT_STRING };
-    gtimer_t timer = { .remaining = 65u * 1000u };
-    TimerDialog_t old_timer_binding = hud.timer_dialog;
-    timerdialog_t old_dialog = level.timer_dialogs[0];
-    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
-    void (*old_unicast)(edict_t *) = gi.unicast;
-
-    setup_test_world();
-    timer_dialog_size_capture = false;
-    timer_dialog_measure_text[0] = '\0';
-    memset(&timer_dialog_size_to_text, 0, sizeof(timer_dialog_size_to_text));
-    memset(&title_frame, 0, sizeof(title_frame));
-    memset(&value_frame, 0, sizeof(value_frame));
-    title_frame.Type = value_frame.Type = FT_STRING;
-    hud.timer_dialog.TimerDialog = &timer_frame;
-    hud.timer_dialog.TimerDialogTitle = &title_frame;
-    hud.timer_dialog.TimerDialogValue = &value_frame;
-    memset(&level.timer_dialogs[0], 0, sizeof(level.timer_dialogs[0]));
-    level.timer_dialogs[0].inuse = true;
-    level.timer_dialogs[0].visible_clients = 1u;
-    level.timer_dialogs[0].timer = &timer;
-    level.timer_dialogs[0].title_set = true;
-    strlcpy(level.timer_dialogs[0].title, "Harvest", sizeof(level.timer_dialogs[0].title));
-    gi.Write = timer_dialog_test_write;
-    gi.unicast = selection_test_unicast;
-
-    UI_WriteTimerDialogs(&g_edicts[0]);
-
-    gi.Write = old_write;
-    gi.unicast = old_unicast;
-    hud.timer_dialog = old_timer_binding;
-    level.timer_dialogs[0] = old_dialog;
-    T_ASSERT(timer_dialog_size_capture);
-    T_STREQ(timer_dialog_measure_text, "Harvest    00:01:05");
-    T_EQ(timer_dialog_size_to_text.text.textalignx, FONT_JUSTIFYLEFT);
-    T_ASSERT(timer_dialog_size_to_text.padding_x > 0.0f);
-    T_ASSERT(timer_dialog_size_to_text.min_width > 0.0f);
 }
 
 TEST(wc3_game, timer_dialog_update_uses_player_number_not_client_slot) {

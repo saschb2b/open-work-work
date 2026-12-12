@@ -284,8 +284,8 @@ the text to measure; `SCR_LayoutRect()` uses `SCR_MeasureSizeToContent()` to mea
 `padding_x`/`padding_y`, and apply `min_width`. `FT_NAMETAG` still measures even without the flag (padding is flag-only). Frames
 with both min and max anchors on an axis ignore the measured size on that axis and stretch instead.
 
-WC3 TimerDialog and Leaderboard use this path so their top-right edge stays fixed while the backdrop expands or contracts with the
-visible text. Keep the measurement string presentation-only: gameplay state remains authoritative on the server, and the client
+The WC3 Leaderboard uses this path so its top-right edge stays fixed while the backdrop expands or contracts with the
+visible text (the TimerDialog keeps its fixed FDF width, as 1.29.2 draws it). Keep the measurement string presentation-only: gameplay state remains authoritative on the server, and the client
 only resolves renderer-dependent geometry. A newline-separated block is the right measurement shape for several visible lines:
 `R_GetTextSize()` returns the widest rendered line, not `strlen`.
 
