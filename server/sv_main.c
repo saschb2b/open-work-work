@@ -216,7 +216,8 @@ uint32_t SV_ConfigStringWireSize(uint32_t index) {
     return 1 + 2 + (uint32_t)strlen(ge->GetThemeValue(sv.configstrings[index])) + 1;
 }
 
-static void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) {
+/* Write configstring i without marking it synced: the replay recorder copies the table without consuming updates. */
+void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) {
     MSG_WriteByte(msg, svc_configstring);
     MSG_WriteShort(msg, i);
     if (i == CS_STATUSBAR) {
@@ -300,6 +301,7 @@ static void SV_SendClientMessages(void) {
         }
     }
     if (svs.realtime >= sv.keepalive) sv.keepalive = svs.realtime + BZ_KEEPALIVE_MSEC;
+    SV_ReplayFrame();
 }
 
 static void SV_ProcessPacket(netadr_t *from, sizeBuf_t *net_message, int r) {

@@ -418,6 +418,7 @@ rejected by the versioned handshake.
 
 - [Epic Online Services integration](epic-online-services.md) — optional Internet transport, Battle.net entry point, credentials and verification requirements
 - [Server-Authored UI Payloads](ui-payloads.md) — `svc_layout` frame payload contract and unsigned size-byte handling
+- [Replays](replays.md) — the recorder's netchan tap (`netchan.tap`) and the `.owr` format
 
 ## LAN lobby and startup
 
