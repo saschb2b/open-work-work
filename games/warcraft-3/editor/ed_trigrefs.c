@@ -191,7 +191,7 @@ uint32_t Ed_TrigRefsCollect(cstring_t name, edTrigRef_t *out, uint32_t max) {
             uint32_t const hits = Ed_RefFunc(&w, &g->funcs[i]);
             if (!hits) continue;
             edTrigRef_t ref = { .trig = (int32_t)t, .func = (int32_t)i, .hits = hits };
-            char words[ED_REFS_ROW];
+            char words[ED_REFS_ROW - 2]; /* what the row holds after ": ", so the cut is here, not a truncated print */
             Ed_TrigFuncPlace(g, i, ref.row, sizeof(ref.row)), Ed_TrigFuncText(&g->funcs[i], words, sizeof(words));
             size_t const k = strlen(ref.row);
             snprintf(ref.row + k, sizeof(ref.row) - k, ": %s", words);
