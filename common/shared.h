@@ -1061,6 +1061,9 @@ typedef enum {
 #define UIFLAG_GAMEPAD_QUEUE_ITEM (1u << 28) // clickable queue entry is included in gamepad queue navigation
 #define UIFLAG_GAMEPAD_HUD_SHORTCUT (1u << 29) // clickable persistent HUD shortcut stays visible during radial menus
 #define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; the text of this frame's FT_TEXT/FT_STRING children is cut to its rect
+/* UIFLAG_TEAM_COLOR: an FT_TEXT/FT_STRING frame's color.r is a team colour index, not red; the viewer's renderer gives
+ * its RGB (re.TeamColor) and color.a stays, so each player sees the palette they chose (protocol 41). */
+#define UIFLAG_TEAM_COLOR (1u << 31) // flag bit; text drawn in the viewer's colour of team color.r
 /* Shared uiFrame_t.flagsvalue bits; low bits overlap the frame type/alpha-mode
  * union. Distinct bits add up to exactly their bitwise union, so any overlap fails the build. */
 #define UIFLAG_SHARED_BITS(op) \
@@ -1070,7 +1073,7 @@ typedef enum {
      UIFLAG_ORDER_QUEUEABLE op UIFLAG_TEXTURE_OVERLAY op UIFLAG_TEXT_OVERLAY op \
      UIFLAG_TEXT_RANK_MASK op UIFLAG_ENTITY_STATUSBAR op UIFLAG_HEALTH_GRADIENT op \
      UIFRAME_DISABLED op UIFLAG_GAMEPAD_RADIAL_ORDERED op UIFLAG_GAMEPAD_STATUS_ICON op \
-     UIFLAG_GAMEPAD_QUEUE_ITEM op UIFLAG_GAMEPAD_HUD_SHORTCUT op UIFLAG_CLIP_CHILDREN)
+     UIFLAG_GAMEPAD_QUEUE_ITEM op UIFLAG_GAMEPAD_HUD_SHORTCUT op UIFLAG_CLIP_CHILDREN op UIFLAG_TEAM_COLOR)
 _Static_assert(UIFLAG_SHARED_BITS(+) == UIFLAG_SHARED_BITS(|), "UIFLAG_* bits overlap");
 _Static_assert((UIFLAG_SHARED_BITS(|) & ((1 << 9) - 1)) == 0, "UIFLAG_* bits collide with FDF state bits 0..8");
 

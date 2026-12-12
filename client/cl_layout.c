@@ -416,6 +416,12 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
     font_t const *font = cl.fonts[label->font];
     color32_t color = frame->color;
 
+    /* A team colour index in color.r: the RGB of the palette this player chose, at the frame's alpha. */
+    if (frame->flagsvalue & UIFLAG_TEAM_COLOR) {
+        uint8_t const alpha = color.a;
+        color = re.TeamColor(color.r), color.a = alpha;
+    }
+
     /* FDF edit boxes own their text presentation. The STRING/TEXT child is
      * the editable value carrier, but its standalone label style may be empty
      * or transparent because retail rendering takes the font/text color from

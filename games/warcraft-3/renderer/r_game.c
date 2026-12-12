@@ -1193,19 +1193,26 @@ static wc3MinimapColorKind_t R_MinimapColorKind(renderEntity_t const *entity) {
     return wc3_minimap_ordinary_color_kind(&params);
 }
 
+/* A team colour index's RGB in the palette the player picked (r_player_colors, docs/games/warcraft-3/team-colors.md),
+ * read at every call so a change shows on the next frame: the names the game marks UIFLAG_TEAM_COLOR, the gamepad
+ * radial, the editor's player boxes and the minimap's ally colours. Each LAN player's own, never sent to the server. */
+color32_t R_TeamColor(uint32_t team) {
+    cstring_t const name = ri.CvarString("r_player_colors", "");
+    uint32_t const rgb = WC3_PlayerColorRGB(*name ? (wc3PlayerColors_t)atoi(name) : WC3_PLAYER_COLORS_DEFAULT, team);
+    return MAKE(color32_t, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+}
+
+/* Ally Color Mode's enemy red and ally teal: Player 1's and Player 3's colours, taken once per minimap draw that uses
+ * them (R_DrawMinimapEntityMarkers). */
+static color32_t minimap_enemy_color, minimap_ally_color;
+
 static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
     wc3MinimapColorKind_t const kind = R_MinimapColorKind(entity);
     switch (kind) {
     case WC3_MINIMAP_COLOR_SELF_WHITE: return COLOR32_WHITE;
-    case WC3_MINIMAP_COLOR_ENEMY_RED: {
-        uint32_t rgb = WC3_PlayerColorRGB(0);
-        return MAKE(color32_t, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
-    }
+    case WC3_MINIMAP_COLOR_ENEMY_RED: return minimap_enemy_color;
     case WC3_MINIMAP_COLOR_NEUTRAL_BLACK: return MAKE(color32_t, 0, 0, 0, 255);
-    case WC3_MINIMAP_COLOR_ALLY_TEAL: {
-        uint32_t rgb = WC3_PlayerColorRGB(2);
-        return MAKE(color32_t, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
-    }
+    case WC3_MINIMAP_COLOR_ALLY_TEAL: return minimap_ally_color;
     case WC3_MINIMAP_COLOR_TEAM:
     default:
         return COLOR32_WHITE;
@@ -1321,6 +1328,7 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
 static void R_DrawMinimapEntityMarkers(void) {
     minimap_marker_batch_texture = NULL;
     minimap_marker_batch_count = 0;
+    if (R_MinimapUsesAllianceColors()) minimap_enemy_color = R_TeamColor(0), minimap_ally_color = R_TeamColor(2);
     if (tr.viewDef.entities) {
         FOR_LOOP(i, tr.viewDef.num_entities)
             R_DrawMinimapEntityMarker(&tr.viewDef.entities[i]);

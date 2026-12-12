@@ -1461,6 +1461,9 @@ struct gmultiboardcell_s {
     bool show_value, show_icon;
     bool value_color_set;
     color32_t value_color;
+    /* value_color.r is a player colour ID each viewer's palette draws (UIFLAG_TEAM_COLOR): Team Resources' owner names.
+     * The engine's own cells only; a script sets RGB, so saves leave it out. */
+    bool value_team_color;
 };
 
 /* Retail documents no multiboard size limit (docs/games/warcraft-3/multiboard-and-texttag.md#size-and-storage). One

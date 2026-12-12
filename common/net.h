@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 40 // v40: uiLabel_t's alignment bitfields are uint8_t, so a Windows build sends the Unix
+#define BZ_PROTOCOL_VERSION 41 // v41: UIFLAG_TEAM_COLOR text frames carry a team colour index in color.r that the
+                               // viewer's palette (r_player_colors) resolves, where the game baked in its own RGB;
+                               // a v40 client would draw such a name nearly black.
+                               // v40: uiLabel_t's alignment bitfields are uint8_t, so a Windows build sends the Unix
                                // label image (font at byte 6, not 8) and Linux-Windows LAN games draw text (#461).
                                // v39: MAX_SOUNDS 1024 -> 4096 moves every configstring index from CS_IMAGES on.
                                // v38: sequenced UDP (NA_IP) and online P2P (NA_EOS) payloads use raw-deflate
