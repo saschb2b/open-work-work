@@ -4,7 +4,7 @@
 
 Open Work Work's neutral-shop path is data-driven from unit/item tables rather than shop-specific rawcodes. A live unit with a non-empty
 `UnitProfile.sellItems` (`Sellitems` / `usei`) or `UnitProfile.makeItems` (`Makeitems` / `umki`) is an item shop; a live unit with a non-empty `UnitProfile.sellUnits` (`Sellunits` /
-`useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority or mutual `ALLIANCE_PASSIVE` on a shop carrying `Aall` (Shop Sharing), with item tech requirements evaluated against the shop owner's tech tree. Shops under construction and uprooted Ancients of Wonders are unusable until completed and rooted. Enemy
+`useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority or mutual `ALLIANCE_PASSIVE` on a shop that serves customers (`Aneu`, `Ane2` or `Aall`, `G_ShopServesCustomers`), with item tech requirements evaluated against the shop owner's tech tree. Shops under construction and uprooted Ancients of Wonders are unusable until completed and rooted. Enemy
 shops are not made usable merely because they carry merchandise. A Neutral
 Passive shop remains a neutral world selection: this does **not** grant the selecting player ordinary `G_UnitCanControl()` authority
 over the building.
@@ -34,6 +34,22 @@ availability, tier/limit, and neutral-Hero purchase rules; treating those as ord
 Pawn/sell-back reuses inventory drag target mode. Dropping a pawnable carried item on an item shop removes the item and refunds
 its owner using `Misc.PawnItemRate` once the carrier is within the authored `PawnItemRange`; from farther away the carrier walks
 there first.
+
+### Team shops owned by a computer player
+
+Custom maps give each team's shops to a computer player allied with the team and put `Aneu` (or a custom copy of
+it) on them, not `Aall`. Battle Tanks AI Evolution: players 10 and 11 own every Fahrzeug Fabrik (tanks, `Sellunits`)
+and weapon shop (`Sellitems`), each with `A016`/`A03K`, custom `Aneu` rows with DataA 384/500 and DataB 3. The map
+plays in 1.29.2, so retail lets the allies buy there; until this was read, `G_CanUseShop` gave allies only `Aall`
+shops and selecting one of these showed an empty command card. An enemy of the owner is still refused: whether
+retail serves enemies from a player-owned `Aneu` shop is not measured (`BZ_COMPAT_GUESS`).
+
+**DataB is a flag set.** `UI\UnitEditorData.txt [interactionFlags]` lists bits 0 (Any Unit w/Inventory), 1 (Any
+Non-Building) and 2 (Any); retail's own Ane2 row uses 16, also any unit. A unit qualifies through any flag that is
+set; a map's 3 (inventory or non-building) was read as one unknown value before, and its `Sellunits` found no buyer.
+Whether retail requires every set flag instead of any is not measured; a Hero satisfies both.
+
+`games/warcraft-3/game/tests/t_shop_allied_aneu.c` covers both with the map's values.
 
 ## Data Flow
 

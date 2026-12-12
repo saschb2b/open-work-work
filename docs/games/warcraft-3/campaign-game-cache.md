@@ -39,6 +39,16 @@ checkpoint IDs or access binding files. Missing, stale, or invalid bindings
 yield a new empty scope; the manual game snapshot may still load. See
 [save/load](save-load.md#manual-save-script-checkpoints-patches-5-and-5a).
 
+A retail campaign map (`Maps\Campaign\`, `Maps\FrozenThrone\Campaign\`, `WC3_IsCampaignMap`) is the exception:
+its cache commits to the user folder (`GAME_STORAGE_USER`, next to `campaign-progress.orcp`), as 1.29.2 keeps
+`Campaigns.w3v` in the player's profile. A mission started from the campaign menu (`SESSION_MAP`) or the return to
+the menu (`SESSION_MENU`) resets the script scope, while only a script's `ChangeLevel` (`SESSION_LEVEL`) keeps it.
+The Founding of Durotar's acts start from the menu, so Act Two restores what Act One stored (Rexxar, Rokhan, Chen
+and the stash's items under mission key `OrcX02`) only from that lasting store; it survives a restart too. Any
+other map keeps the session sandbox: a custom map that opens `Campaigns.w3v` sees neither a campaign's cache nor
+its own from an earlier session (`t_gamecache_campaign.c`). A named save's checkpoint does not cover the lasting
+store, so loading an older save leaves it as the last `SaveGameCache` wrote it, as retail's profile file.
+
 `memory` keeps the explicit save boundary but commits only to process memory,
 so it cannot provide restart-safe game-cache checkpointing. `disabled` creates
 empty new handles and does not commit campaign values, although handle-local

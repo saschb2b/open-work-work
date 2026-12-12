@@ -232,6 +232,7 @@ at the same place conflict.
 | [Object Editor: a typed value](editor/object-value.md) | The value dialog for a number or a text: the old value selected, a number's limits shown, a number past them corrected before OK |
 | [Object Editor: what a changed field costs](editor/object-edit-cost.md) | The pause after a value changed, measured, and what an edit builds again: models, the tree, the Unit palette |
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
+| [Object Editor: the field filter, changed values and edit names](editor/object-filter.md) | The filter over the field list and Ctrl+F, the changed bar and reset button, Show only modified and Modified objects, Undo's names, id lists as names |
 | [Object Editor: limits and the edit without them](editor/object-limits.md) | A number field's `minVal` and `maxVal` named in the value dialog; Shift+Enter and Modify Field Without Limits; the editor's own strings file |
 | [Upgrades](editor/upgrades.md) | The Object Editor's Upgrades tab over `w3q`: a value per level, effects, what a retail `w3q` holds |
 | [Object Editor: a new object's id](editor/object-new-id.md) | The new object dialog shows the id World Editor's rule gives and takes a typed one |

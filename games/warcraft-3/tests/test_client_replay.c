@@ -4,6 +4,13 @@
  * clears what came later, full vision, and a player who joined late. */
 #include <math.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define tcr_mkdir(dir) _mkdir(dir)
+#else
+#define tcr_mkdir(dir) mkdir(dir, 0755)
+#endif
 
 #include "test.h"
 #include "../../../client/client.h"
@@ -27,6 +34,12 @@ bool SV_IsActive(void) { return false; }
 void Cmd_ExecuteString(cstring_t text) { (void)text; }
 void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size) {
     snprintf(out, out_size, "%s/%s", Test_TempPath("replay-home"), rel);
+}
+/* common.c's listing (tested in test_menu_view_replay.c): what the client asked for, and one name. */
+static char tcr_listed[64];
+uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {
+    snprintf(tcr_listed, sizeof(tcr_listed), "%s *%s", rel, ext);
+    return snprintf(out, out_size, "Named Game%c", 0) > 0;
 }
 
 static void tcr_configstring(sizeBuf_t *msg, uint32_t index, cstring_t value) {
@@ -194,4 +207,32 @@ TEST(replay_playback, refused_during_a_game) {
     cls.state = ca_active;
     T_ASSERT(!CL_ReplayStart(tcr_write()));
     T_ASSERT(!CL_ReplayActive());
+}
+
+/* The View Replay screen's imports: the replays folder's names, and a header read by name only, never by a path. */
+TEST(replay_playback, the_menu_lists_and_reads_replays_by_name) {
+    PATHSTR dir;
+    char list[64], path[MAX_PATHLEN + 32];
+    replayHeader_t hdr;
+    FILE *in, *out;
+    T_EQ(CL_ReplayList(list, sizeof(list)), 1u);
+    T_STREQ(tcr_listed, BZ_REPLAY_DIR " *" BZ_REPLAY_EXTENSION);
+    T_STREQ(list, "Named Game");
+    FS_UserPath("", dir, sizeof(dir));
+    tcr_mkdir(dir);
+    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
+    tcr_mkdir(dir);
+    snprintf(path, sizeof(path), "%s/Named Game%s", dir, BZ_REPLAY_EXTENSION);
+    in = fopen(tcr_write(), "rb"), out = fopen(path, "wb");
+    T_ASSERT(in && out);
+    for (int c; in && out && (c = fgetc(in)) != EOF;) fputc(c, out);
+    if (in) fclose(in);
+    if (out) fclose(out);
+    T_ASSERT(CL_ReplayReadHeader("Named Game", &hdr));
+    T_STREQ(hdr.map, "Maps/Replay.w3m");
+    T_EQ(hdr.num_perspectives, 2u);
+    T_ASSERT(!CL_ReplayReadHeader("../" BZ_REPLAY_DIR "/Named Game", &hdr));
+    T_ASSERT(!CL_ReplayReadHeader(path, &hdr)); /* a whole path is the console's, not the menu's */
+    T_ASSERT(!CL_ReplayReadHeader("", &hdr));
+    remove(path);
 }
