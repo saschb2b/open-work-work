@@ -3979,7 +3979,11 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *, cstring_t, edict_t *);
 bool S_UnitQueuedOrderEvent(edict_t *, unitOrder_t const *, abilityMsg_t);
 bool S_UnitTargetAbilityOrder(edict_t *, edict_t *, cstring_t);
 bool S_UnitProjectileHit(edict_t *);
-uint32_t S_UnitAbilityForOrder(edict_t *, cstring_t);
+uint32_t S_UnitAbilityForOrder(edict_t *, cstring_t, bool); /* true: a toggle whose on or off order it is */
+cstring_t S_ToggleOrder(uint32_t, bool); /* the profile order turning a toggle or autocast on (true) or off */
+int S_ToggleOrderState(uint32_t, cstring_t); /* 1 the toggle's on order, 0 its off order, -1 neither */
+bool S_SpellToggleOrder(edict_t *, abilityCall_t const *, bool); /* a toggle's A_ORDER; true: by its autocast */
+void S_SpellPublishOrder(edict_t *, uint32_t, cstring_t, spellTarget_t const *); /* the issued-order events */
 cstring_t S_AbilityOrder(edict_t *, uint32_t); /* the order an ability answers at the unit's level, NULL for none */
 ability_t const *FindAbilityByOrder(cstring_t);
 ability_t const *FindAbilityByClassname(cstring_t);

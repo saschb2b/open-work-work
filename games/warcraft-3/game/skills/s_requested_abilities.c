@@ -1108,6 +1108,7 @@ BZ_ABILITY_PROC(CAbilityBlackArrow) {
     case A_TOGGLE_ON: return active;
     case A_AUTOCAST_ON: return active;
     case A_AUTOCAST_SET: return true;
+    case A_ORDER: return S_SpellToggleOrder(ent, call, true);
     case A_STATUS_DEATH:
         return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
     default: return CAbilitySimpleSpell(ent, msg, call);
@@ -2094,8 +2095,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityVoodoo) {
 BZ_ABILITY_PROC(CAbilityFlamingArrows) {
     uint32_t code = call && call->item ? call->item->code : 0;
     switch (msg) {
+    case A_TOGGLE_ON:
     case A_AUTOCAST_ON: return ent && ent->unit_state && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
+    case A_ORDER: return S_SpellToggleOrder(ent, call, true);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

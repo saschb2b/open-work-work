@@ -91,8 +91,8 @@ An order string reaches a spell through `unit_spell_code_for_order` (`m_unit.c`)
 order table's ability column (`g_orders.c`), both naming stock abilities only, and each answering only with an ability
 the unit has. Last it asks `S_UnitAbilityForOrder` (`s_skills.c`), which walks the unit's learned hero abilities, its
 list and the abilities a script added, in that order, and takes the first spell whose order, `S_AbilityOrder`, has
-the same id as the one asked for. Toggles (`AB_TOGGLE`) are skipped there: their profile `Order` turns them on and
-`Unorder` off, which a one-shot cast does not model.
+the same id as the one asked for. Toggles (`AB_TOGGLE`) are skipped there: a cast would flip a toggle that is
+already on. They answer in a walk of their own ([Toggle orders](#toggle-orders)).
 
 `S_AbilityOrder(unit, code)` is the one answer to "which order does this ability answer", in this order:
 
@@ -111,14 +111,50 @@ the same id as the one asked for. Toggles (`AB_TOGGLE`) are skipped there: their
 
 Before step 2 existed only the order table's ability column named stock orders, and the 1.29.2 profile files give
 167 of the 360 registered spells an order it does not name (`berserk`, `slow`, `heal`, `innerfire`, `cloudoffog`,
-...): those were refused by string and by id while their buttons cast them (issue #462). All but the 13 toggles among
-them resolve now. Names compare by id, so a name outside the order table answers nothing. Because the stock answers
+...): those were refused by string and by id while their buttons cast them (issue #462). They resolve now, the 13
+toggles among them through their on and off orders. Names compare by id, so a name outside the order table answers nothing. Because the stock answers
 of `unit_spell_code_for_order` come first, a stock ability the unit has keeps its order when a Channel shares it.
 
 The command card casts by the button's rawcode, and once the click is valid and before the cast it issues
 `S_AbilityOrder`'s order through the same publishers the order natives use (`spell_issue_order`, `s_spell.c`), so
 `GetIssuedOrderId` and the issued-order events see it (issue #463). Tests: `wc3_spell.channel_base_order_*`
 (`t_channel_base_order.c`), `wc3_spell.profile_order_*` and `wc3_spell.button_click_*` (`t_spell_orders.c`).
+
+### Toggle orders
+
+A toggle answers two orders, by string and by id. `S_ToggleOrder(code, on)` (`s_skills.c`) reads them from the stock
+profile, own id first and then the AbilityData `code`, as `S_AbilityOrder` does: on is `Orderon`, else `Order`; off is
+`Orderoff`, else `Unorder`. 1.29.2's profiles give the 13 toggles whose order table rows name no ability:
+
+| Toggle | On | Off | On means |
+|---|---|---|---|
+| `Adef` Defend | `defend` | `undefend` | its status |
+| `Amdf` Magic Defense | `magicdefense` | `magicundefense` | its status (`CAbilitySimpleSpell`'s `A_TOGGLE_ON`) |
+| `AEim`, `ACim` Immolation | `immolation` | `unimmolation` | the `BEim` status |
+| `AEpa` Poison Arrows | `poisonarrows` (`Orderon`) | `unpoisonarrows` | its status (the click toggles it here) |
+| `AHfa`, `ACsa` Searing Arrows | `flamingarrows` | `unflamingarrows` | its autocast |
+| `ANba`, `ACbk` Black Arrow | `blackarrowon` (`Orderon`) | `blackarrowoff` | its autocast |
+| `ANia` Incinerate Arrow | `incineratearrowon` (`Orderon`) | `incineratearrowoff` (see below) | its autocast |
+| `Asb1`-`Asb3` Submerge | `submerge` | `unsubmerge` | submerged (its own `submerge_orders` `A_ORDER`) |
+
+The arrows' `Order` (`blackarrow`, `poisonarrowstarg`, `incineratearrow`) is their one-shot cast at a target, which
+no walk answers yet. 1.29.2's `ANia` gives `incineratearrowon` as its `Orderoff` too; retail numbers every pair's off
+order one after its on (852177 `immolation`, 852178 `unimmolation`), so `S_ToggleOrder` takes the next id's,
+`incineratearrowoff`, and logs it once (`HACK:`).
+
+`unit_issueimmediateorder` (`m_unit.c`) asks `S_UnitAbilityForOrder(unit, order, true)` for a toggle the unit has
+whose on or off order it is, after the spell walk, and sends that toggle `A_ORDER`. `CAbilitySimpleSpell` answers it
+for every toggle procedure that delegates there, and the arrows' procedures answer it themselves; both call
+`S_SpellToggleOrder` (`s_spell.c`): an order that finds the toggle that way already (`A_TOGGLE_ON`) leaves it so and
+is accepted; otherwise it flips as the button does, by `A_EXECUTE` or, for the arrows, `G_SetUnitAutocast`, and is
+accepted when the flip took (Immolation without its mana refuses). The order is instant: it publishes the immediate
+issued-order event and leaves the unit's current order. Submerge keeps its own `A_ORDER` through `submerge_orders`
+(`FindAbilityByOrder`), which refuses `submerge` while submerged.
+
+The command card publishes the same orders: a toggle button's click (`spell_cmd`'s toggle branch) issues the on or off
+order it carried out, after the flip, and a right-click on any autocast (`CMD_Autocast`, `g_commands.c`) issues its
+on or off order (`healon`, `flamingarrows`). Tests: `wc3_spell.toggle_*` (`t_toggle_orders.c`). Before, all these
+orders were refused and the clicks published nothing (issue #480).
 
 ## Delegation
 
