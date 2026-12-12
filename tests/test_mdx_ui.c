@@ -694,3 +694,5 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
         T_FEQ(fabsf(mdx_camera_edge(fovs[i], 16.0f / 9.0f, 0, atanf(tanf(half) * 16.0f / 9.0f)).x), 1.0f, 0.001f);
     }
 }
+
+#include "tests/test_mdx_ui_weather_blend.inc"
