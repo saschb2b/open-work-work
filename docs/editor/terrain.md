@@ -187,7 +187,10 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   map has it, not as the cliffs painted it, and a rebuilt segment bakes its cliffs before its ground; a painted ground
   that changes how many tiles a ground layer has there makes that layer's buffer again at its new size
   ([terrain deformation](../games/warcraft-3/terrain-deformation.md)). Before, an Apply Texture stroke changed the map but
-  not the picture, and each edit logged a refused ground slice for every cliff segment of the map.
+  not the picture, and each edit logged a refused ground slice for every cliff segment of the map. A rebuilt segment
+  takes the fresh build's `layer_mask` with its layers (`R_W3RebuildSegmentGeometry`): the draw skips a segment's
+  layers by that mask, and one kept from registration (water alone on a map without cliffs, such as a new map) hid
+  every cliff an edit raised there, black holes along the banks until the map was opened again (issue #410).
 - **Blight in the viewport.** The renderer draws blight from the view's `terrain_mask`, which a game fills from its
   server's blight; the editor fills it from the vertices' blight flags, one cell of `TILE_SIZE` per vertex from the
   map's corner (`ed.doc.blight`), so a map's blight shows as it is painted. An edit reads the cells of its rectangle
@@ -228,6 +231,9 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   `renderer_terrain.map_editor_terrain_update_marks_only_changed_segments` in `make test-renderer-model` (Linux) covers
   the renderer's side: an unchanged file marks nothing, a changed vertex marks its segment, a seam vertex both, a new
   ramp its midpoint, and another size, a short file or another file name is refused.
+  `renderer_terrain.map_editor_cliffs_on_a_cliffless_map_are_drawn` (`tests/test_renderer_cliff_rebuild.inc`): a
+  segment's mask follows its layers when cliffs come and go; `editor_ai_cliff_redraw.*`
+  (`test_editor_ai_cliff_redraw.c`): after `ed_terrain ... water` and `... cliff` the renderer holds the document's file.
   A stroke's rectangle: `editor.a_brush_stroke_hands_the_renderer_only_its_rectangle` (`test_editor_stroke.c`, both
   editions): each application, undo and redo hands the file with the rectangle above, an application that changes
   nothing hands nothing, and the mask's generation moves only where blight is; its stand-in renderer counts every

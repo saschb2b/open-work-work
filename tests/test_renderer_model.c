@@ -4119,8 +4119,12 @@ void R_UpdateCameraHeightMap(cameraHeightBuild_t const *build, uint32_t const ce
 void R_FreeCameraHeightMap(cameraHeightMap_t *map) { (void)map; }
 void R_ShutdownFogOfWar(void) {}
 void R_InitFogOfWar(uint32_t width, uint32_t height) { (void)width; (void)height; }
+static bool test_segment_water; /* a tileset with water art: every segment gets its (here empty) water layer */
 maplayer_t *R_BuildMapSegmentWater(war3map_t const *map, uint32_t sx, uint32_t sy) {
-    (void)map; (void)sx; (void)sy; return NULL;
+    (void)map; (void)sx; (void)sy;
+    maplayer_t *layer = test_segment_water ? ri.MemAlloc(sizeof(*layer)) : NULL;
+    if (layer) *layer = (maplayer_t){ .type = MAPLAYERTYPE_WATER };
+    return layer;
 }
 static struct { uint32_t enables, disables, offsets; float factor, units; } splat_bias;
 static void test_splat_enable(GLenum cap) { if (cap == GL_POLYGON_OFFSET_FILL) splat_bias.enables++; }
@@ -6664,6 +6668,8 @@ TEST(renderer_terrain, map_editor_height_edit_keeps_the_cliff_ground) {
     test_free(map.vertices);
     ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = saved_world;
 }
+
+#include "tests/test_renderer_cliff_rebuild.inc"
 
 TEST(renderer_terrain, blight_preserves_cliff_corners) {
     war3mapVertex_t verts[25]; uint8_t cells[256];
