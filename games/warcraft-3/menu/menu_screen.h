@@ -87,6 +87,7 @@ void SinglePlayerMenu_SetDifficulty(uint32_t difficulty);
 void LAN_ShowCreate(void);
 void LAN_ShowSinglePlayerCreate(void);
 void LAN_ShowBrowser(void);
+void LAN_ShowAdvancedOptions(uint32_t show);
 void LAN_ShowLobbyClosed(void);
 void LAN_RefreshMaps(void);
 void LAN_RefreshLocalMaps(void);
@@ -138,5 +139,13 @@ void GameSetup_SetSlotRace(uint32_t slot, uint32_t value);
 void GameSetup_CycleSlotTeam(uint32_t slot);
 void GameSetup_CycleSlotColor(uint32_t slot);
 void GameSetup_ShowAdvancedOptions(uint32_t show);
+
+// advanced_options.c: the Advanced Options pane of the custom game and LAN/Internet create screens
+bool AdvancedOptions_Load(void);
+void AdvancedOptions_Bind(frameDef_t *container, bool multiplayer);
+uint32_t AdvancedOptions_Bits(void);
+void AdvancedOptions_Check(uint32_t index);
+void AdvancedOptions_SetObservers(uint32_t row);
+void AdvancedOptions_SetVisibility(uint32_t row);
 
 #endif /* UI_SCREEN_H */

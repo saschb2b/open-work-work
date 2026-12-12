@@ -5252,7 +5252,7 @@ TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
 }
 
 /* Skirmish.fdf's button under the map description swaps the map info for AdvancedOptionsPane.fdf in place and back,
- * at the place the FDF authors, without moving the glue panels; the options are shown but cannot be applied yet. */
+ * at the place the FDF authors, without moving the glue panels. */
 TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
     menuImport_t saved = mi;
     frameDef_t *skirmish, *map_panel, *adv_panel, *map_button, *adv_button, *pane, *container;
@@ -5303,9 +5303,12 @@ TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
     T_STREQ(UI_FindChildFrame(adv_button, "AdvancedOptionsButtonText")->Text, "Fixture Map Info");
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
     T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
-    /* Nothing can apply the options yet: the controls are disabled and show what the game plays. */
-    T_ASSERT(UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
-    T_ASSERT(UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    /* Single player's custom game offers the options but Random Races and Observers, as 1.29.2's (the rest of the
+     * pane's behaviour is test_menu_advanced_options.c). */
+    T_ASSERT(!UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
+    T_ASSERT(!UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "RandomRacesCheckBox")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "ObserversMenu")->disabled);
     T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "ObserversMenu"))->Text, "Fixture No Observers");
     T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "MapVisibilityMenu"))->Text, "Fixture Default Visibility");
     /* The other button brings the map info back. */

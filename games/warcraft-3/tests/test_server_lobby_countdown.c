@@ -101,7 +101,7 @@ static uint32_t slc_read_steps(slcGuest_t *g, int *steps, uint32_t max, bool *re
             if (op != svc_lobby_setup) break;
             MSG_ReadStringN(&msg, text, sizeof(text));
             MSG_ReadStringN(&msg, text, sizeof(text));
-            MSG_ReadByte(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg); MSG_ReadLong(&msg);
+            MSG_ReadByte(&msg); MSG_ReadLong(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg); MSG_ReadLong(&msg);
             bool const starting = MSG_ReadByte(&msg) != 0;
             int const countdown = MSG_ReadByte(&msg);
             int const step = !starting ? -2 : countdown ? countdown : -1;

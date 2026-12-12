@@ -113,6 +113,7 @@ static bool slp_read_slot(slpGuest_t *g, uint32_t slotnum, lobbySlot_t *out, uin
             MSG_ReadStringN(&msg, text, sizeof(text));
             MSG_ReadStringN(&msg, text, sizeof(text));
             MSG_ReadByte(&msg);
+            MSG_ReadLong(&msg); /* the lobby's game options */
             uint32_t const count = (uint32_t)MSG_ReadByte(&msg);
             MSG_ReadByte(&msg); MSG_ReadLong(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg);
             *teams = (uint32_t)MSG_ReadByte(&msg);

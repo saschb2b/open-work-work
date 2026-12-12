@@ -210,6 +210,7 @@ void SV_RejoinBegin(client_t *cl);
 void SV_RejoinDrop(client_t *cl);
 void SV_RejoinFrame(void);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);
+void SV_LobbySetOptions(uint32_t options);
 void SV_LobbyInit(cstring_t mapFilename);
 void SV_LobbyClientInit(client_t *cl, cstring_t userinfo);
 cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint32_t out_size);

@@ -974,6 +974,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
     MSG_ReadStringN(msg, state.map_path, sizeof(state.map_path));
     MSG_ReadStringN(msg, state.map_name, sizeof(state.map_name));
     state.game_speed = (uint32_t)MSG_ReadByte(msg);
+    state.options = (uint32_t)MSG_ReadLong(msg);
     slot_count = MSG_ReadByte(msg);
     local_slot = MSG_ReadByte(msg);
     state.revision = (uint32_t)MSG_ReadLong(msg);
@@ -1010,10 +1011,11 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         MSG_ReadStringN(msg, slot->name, sizeof(slot->name));
     }
     fprintf(stderr,
-            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u slots=%u local_slot=%u revision=%u starting=%d countdown=%u teams=%u\n",
+            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u options=0x%x slots=%u local_slot=%u revision=%u starting=%d countdown=%u teams=%u\n",
             state.map_path,
             state.map_name,
             (unsigned)state.game_speed,
+            (unsigned)state.options,
             (unsigned)state.slot_count,
             (unsigned)state.local_slot,
             (unsigned)state.revision,

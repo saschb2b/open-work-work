@@ -15,12 +15,14 @@
 #define ED_SEL_BOXES 512 // boxes one frame draws, 16 vertices each: with ED_MAX_MARKERS and ED_MAX_PATH_RUNS inside
                          // ED_GL_VERTICES; a larger selection keeps its circles and markers (logged once)
 #define ED_SEL_SLOP 3.0f // pixels; a press that lets go within this of where it went down is a click, no rectangle
+#define ED_SEL_LAYERS (LAYER_UNITS + 1) // the layers whose records the set holds: doodads and units
 
 /* the set: ed.sel is its main object, the one a click chose last; a region or a camera is selected alone */
 bool Ed_Selected(edLayer_t layer, uint32_t index);
 uint32_t Ed_SelCount(void);
 void Ed_SelNone(void);
 void Ed_SelAdd(edPick_t pick);
+void Ed_SelRemove(edPick_t pick); /* the Outliner's Ctrl on a selected row */
 void Ed_SelStale(void);
 
 /* the pointer on the map with no tool chosen (ed_view.c) */

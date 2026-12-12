@@ -112,7 +112,8 @@ static void TO_StepGold(void) {
     case 2:
         if (ed.dialog != DLG_OBJPROPS || !TE_Find(TO_T("Einheiten-Eigenschaften-#"))) break;
         T_ASSERT(TE_Find(TO_T("Menge Gold-#")) && TE_Find(TO_T("Besitzer-#")) && TE_Find(TO_T("Allgemein-#")));
-        T_ASSERT(TE_Find(to_ed ? "15" : "Spieler NP-R")); /* 15 is no neutral of the TFT map's 24 to 27 */
+        /* 15 is no neutral of the TFT map's 24 to 27: World Editor's player name, here the key the fixture lacks */
+        T_ASSERT(TE_Find(to_ed ? "WESTRING_PLAYER_15" : "Spieler NP-R"));
         T_ASSERT(!TE_Find(TO_T("Stufe-#")) && !TE_Find(TO_T("Inventar-#"))); /* no hero, no inventory */
         T_EQ(ed.doc.count, 0u);
         if (TE_Click("12500")) te.stage++;

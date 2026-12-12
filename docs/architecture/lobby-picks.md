@@ -1,4 +1,4 @@
-# Lobby picks: each player sets its own slot (protocol 45)
+# Lobby picks: each player sets its own slot (protocol 46)
 
 In a LAN lobby every player picks its own race, team, colour and handicap, as in retail 1.29.2 (issue #572). The
 host's game decides what each slot's player may change. A guest asks the host's server for its pick, and the server
@@ -37,7 +37,8 @@ lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
 
 Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`. A
 free map gives every bit. Fixed Player Settings leaves the handicap, and the race where the W3I player has the race
-selectable flag (the same rule `w3_jassgen.c` follows). Custom forces keep the team, which the force decides.
+selectable flag (the same rule `w3_jassgen.c` follows). The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
+takes the race away from everyone. Custom forces keep the team, which the force decides.
 
 A guest's popups send its pick as a client command, `lobby_pick <race> <team> <color> <handicap>`, with its slot's
 other choices as they are. The screen does not change until the server's `svc_lobby_setup` comes back.

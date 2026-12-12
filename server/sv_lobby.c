@@ -331,6 +331,7 @@ void SV_LobbyWriteSetup(client_t *cl) {
     MSG_WriteString(&payload, svs.lobby.map_path);
     MSG_WriteString(&payload, svs.lobby.map_name);
     MSG_WriteByte(&payload, (int)svs.lobby.game_speed);
+    MSG_WriteLong(&payload, (int)svs.lobby.options);
     MSG_WriteByte(&payload, (int)svs.lobby.slot_count);
     MSG_WriteByte(&payload, local_slot < MAX_PLAYERS ? (int)local_slot : 255);
     MSG_WriteLong(&payload, (int)svs.lobby.revision);
@@ -387,6 +388,13 @@ void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name) {
     SV_LobbySanitizeText(map_name && map_name[0] ? map_name : SV_LobbyBaseName(svs.lobby.map_path),
                          svs.lobby.map_name,
                          sizeof(svs.lobby.map_name));
+    svs.lobby.revision++;
+}
+
+/* The host's game options; like the slots they are fixed once the start countdown runs. */
+void SV_LobbySetOptions(uint32_t options) {
+    if (!svs.lobby.active || svs.lobby.starting) return;
+    svs.lobby.options = options;
     svs.lobby.revision++;
 }
 
@@ -455,9 +463,11 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
         info->players[i].lobbyResolved = false;
         info->players[i].handicap = info->players[i].difficulty = 0; /* no slot chose: the game's defaults */
     }
+    info->lobbyOptions = 0; /* no lobby: the map plays with no option set */
     if (!svs.lobby.active || svs.lobby.slot_count == 0) {
         return;
     }
+    info->lobbyOptions = svs.lobby.options;
     FOR_LOOP(i, MAX_PLAYERS) {
         if (info->players[i].used &&
             info->players[i].playerType != kPlayerTypeNeutral &&
@@ -574,6 +584,15 @@ static void SV_LobbyConfig_f(void) {
     SV_LobbyBroadcastSetup();
 }
 
+static void SV_LobbyOptions_f(void) {
+    if (Cmd_Argc() != 2) {
+        fprintf(stderr, "usage: lobby_options <bits>\n");
+        return;
+    }
+    SV_LobbySetOptions((uint32_t)strtoul(Cmd_Argv(1), NULL, 0));
+    SV_LobbyBroadcastSetup();
+}
+
 static void SV_LobbySlot_f(void) {
     lobbySlot_t slot;
     uint32_t slotnum;
@@ -604,6 +623,7 @@ void SV_LobbyAddCommands(void) {
 #ifndef TOOL_COMMON_NO_MPQ
     Cmd_AddCommand("lobby_config", SV_LobbyConfig_f);
     Cmd_AddCommand("lobby_slot", SV_LobbySlot_f);
+    Cmd_AddCommand("lobby_options", SV_LobbyOptions_f);
     Cmd_AddCommand("lobby_picks", SV_LobbyPicks_f);
     Cmd_AddCommand("lobby_say", SV_LobbySay_f);
     Cmd_AddCommand("lobby_countdown", SV_LobbyCountdown_f);

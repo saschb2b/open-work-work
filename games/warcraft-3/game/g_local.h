@@ -9,6 +9,7 @@
 
 #include "common/common.h"
 #include "common/weather.h"
+#include "common/game_options.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
@@ -3564,6 +3565,10 @@ void G_GameSpeedPublish(void);
 void G_SetGameSpeed(uint32_t speed, bool respect_lock);
 void G_GameSpeedInitMap(void);
 
+// g_game_options.c
+void G_GameOptionsInitMap(mapInfo_t const *mapinfo);
+void G_GameOptionsAfterConfig(void);
+
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
 bool G_UnitIsSleeping(edict_t const *);
@@ -3581,6 +3586,7 @@ void G_BindEntityRuntime(edict_t *);
 void G_FillMapPlacedUnitMana(edict_t *);
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield);
 void G_RunMapConfig(void);
+uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS
 bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif

@@ -590,6 +590,13 @@ played no race, and melee maps gave it Blizzard.j's `MeleeStartingUnitsUnknownRa
 `process_map_launch.random_race_becomes_a_race_at_start` (`make test-wc3-map-launch`) launches through the lobby
 with a Random human slot and a fixed Orc computer slot.
 
+The host's Advanced Options are one word, published as `lobby_options <bits>` after `lobby_config` (protocol 45).
+`svc_lobby_setup` carries it as a long after the speed byte, `lobbyState_t.options`, and the engine never reads it:
+`SV_ApplyLobbySettings` copies it into `mapInfo_t.lobbyOptions` and the game starts its map flags with it. For
+Warcraft III the bits are 1.29.2's map flags, measured and explained in
+[lobby options](../games/warcraft-3/lobby-options.md). `lobby_options` is refused during the start countdown, as the
+other lobby commands are.
+
 Single-player Start uses `lobby_start_local` before publishing slot settings and issuing `map`. This starts
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
 the server UDP socket. Ordinary LAN starts still reuse same-map lobbies and carry connected clients into the map.
@@ -646,7 +653,7 @@ The host's Start Game counts 5..1 in every player's chat before the map loads, a
 measurements, the wire bytes, the server's locks and the tests are in
 [the lobby start countdown](lobby-start-countdown.md).
 
-## Lobby picks (protocol 45)
+## Lobby picks (protocol 46)
 
 Each player picks its own race, team, colour and handicap: a guest sends `lobby_pick`, which the server checks against
 what the host's game allows for that slot (`lobby_picks`) and the colours in play. The retail measurements, the wire
