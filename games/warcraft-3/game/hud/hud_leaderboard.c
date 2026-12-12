@@ -1,4 +1,5 @@
 #include "hud_local.h"
+#include "common/player_colors.h"
 
 #define LEADERBOARD_EDGE_INSET     0.006f
 #define LEADERBOARD_TOP_PAD        0.004f
@@ -85,6 +86,18 @@ static bool LeaderboardItemValueVisible(leaderboard_t const *board,
     if (item->value_color_set) return item->value_color.a != 0;
     if (board->value_color_set) return board->value_color.a != 0;
     return true;
+}
+
+/* A row's colour when the script sets none: its player's colour, as 1.29.2 draws LeaderboardAddItemBJ rows (Player 1
+ * at (255,3,3), Player 5 at (255,252,0) on a probe map); the four neutral players' rows draw black. Rows of no player
+ * keep the FDF's item colour. We drew every row in that colour before. */
+static color32_t LeaderboardItemColor(struct gleaderboarditem_s const *item) {
+    player_t *player = item->player >= 0 ? G_GetPlayerByNumber((uint32_t)item->player) : NULL;
+    uint32_t rgb;
+    if (item->player >= PLAYER_NEUTRAL_AGGRESSIVE) return MAKE(color32_t, 0, 0, 0, 255);
+    if (!player) return hud.leaderboard_default_item_color;
+    rgb = WC3_PlayerColorRGB(player->color);
+    return MAKE(color32_t, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255);
 }
 
 static void WriteLeaderboardText(leaderboardTextParams_t const *params) {
@@ -260,9 +273,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
     FOR_LOOP(i, MIN(board->item_count, layout.rows)) {
         struct gleaderboarditem_s const *item = &board->items[i];
         char text[MAX_TRIGSTR_LENGTH], number[32];
-        color32_t label_color = item->label_color_set ? item->label_color : hud.leaderboard_default_item_color;
+        color32_t label_color = item->label_color_set ? item->label_color : LeaderboardItemColor(item);
         color32_t value_color = item->value_color_set ? item->value_color :
-            (board->value_color_set ? board->value_color : hud.leaderboard_default_item_color);
+            (board->value_color_set ? board->value_color : LeaderboardItemColor(item));
         leaderboardTextParams_t label_params = {
             .parent = parent, .y = (float)i * layout.row_height, .h = layout.row_height,
             .text = NULL, .color = label_color,
