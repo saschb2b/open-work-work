@@ -53,7 +53,9 @@ Two 256 KiB ring buffers carry traffic in each direction:
 
 Sending to `NA_LOOPBACK` appends a 4-byte little-endian length prefix followed
 by the payload into the appropriate ring buffer.  Receiving polls the other
-side's ring buffer.
+side's ring buffer. A packet larger than the reader's `sizeBuf_t.maxsize` is
+dropped with a log line and the next one is read, as `NET_GetUDPPacket` drops
+an oversize datagram; it used to be copied past the buffer's end (issue #439).
 
 ```c
 // common/net.c
