@@ -9,6 +9,7 @@
 #define EDP_DOC_TAB_PAD 26.0f // pixels; horizontal padding inside each document tab beside its title
 #define EDP_DOC_CLOSE_W 18.0f // pixels; width of the per-tab close button
 #define EDP_DOC_PLUS_W 26.0f  // pixels; width of the '+' new document button at the end of the strip
+#define EDP_DOC_TOP 4.0f      // pixels; chrome above the tabs, which reach the strip's bottom to join the toolbar
 
 void Edp_DocsInit(edpDocMgr_t *m, edpDocCallbacks_t const *cb) {
     memset(m, 0, sizeof(*m));
@@ -82,16 +83,17 @@ void Edp_DocsUpdate(edpDocMgr_t *m, uint32_t id, cstring_t title, cstring_t path
 void Edp_DocsDrawBar(edpDocMgr_t *m, struct nk_context *nk, struct nk_rect bounds, bool modal_lock) {
     if (bounds.w <= 0 || bounds.h <= 0) return;
     edpTheme_t const *t = Edp_Theme();
-    nk_flags const fl = NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER | (modal_lock ? NK_WINDOW_NO_INPUT : 0);
+    nk_flags const fl = NK_WINDOW_NO_SCROLLBAR | (modal_lock ? NK_WINDOW_NO_INPUT : 0);
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
-    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(6.0f, 3.0f));
-    nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2(2.0f, 0.0f));
+    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(6.0f, 0.0f));
+    nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2(0.0f, 0.0f));
     uint32_t switch_to = 0, close_id = 0;
     bool want_new = false;
     if (nk_begin(nk, "edp_doc_tabs", bounds, fl)) {
         struct nk_command_buffer *cv = nk_window_get_canvas(nk);
         struct nk_user_font const *font = nk->style.font;
-        nk_layout_row_begin(nk, NK_STATIC, bounds.h - 6.0f, (int)(m->count * 2 + 2));
+        nk_layout_row_dynamic(nk, EDP_DOC_TOP, 1), nk_spacing(nk, 1);
+        nk_layout_row_begin(nk, NK_STATIC, bounds.h - EDP_DOC_TOP, (int)(m->count * 2 + 2));
         FOR_LOOP(i, m->count) {
             edpDocTab_t const *tab = &m->tabs[i];
             bool const on = (int32_t)i == m->active;
@@ -100,19 +102,24 @@ void Edp_DocsDrawBar(edpDocMgr_t *m, struct nk_context *nk, struct nk_rect bound
             float const tw = font->width(font->userdata, font->height, label, (int)strlen(label)) + EDP_DOC_TAB_PAD;
             nk_layout_row_push(nk, tw);
             struct nk_rect const tb = nk_widget_bounds(nk);
-            nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(on ? t->surface_alt : t->chrome));
-            nk_style_push_style_item(nk, &nk->style.button.hover, nk_style_item_color(on ? t->surface_alt : t->raised));
+            /* the title and its close button are one tab: the toolbar's surface under the active one, which joins
+             * the toolbar below it, and an accent line along its top, as an editor's document tabs have */
+            struct nk_rect const whole = nk_rect(tb.x, tb.y, tw + EDP_DOC_CLOSE_W, bounds.y + bounds.h - tb.y);
+            bool const hover = nk_input_is_mouse_hovering_rect(&nk->input, whole);
+            if (on || hover) nk_fill_rect(cv, whole, 0.0f, on ? t->surface_alt : t->raised);
+            if (on) nk_fill_rect(cv, nk_rect(whole.x, whole.y, whole.w, 2.0f), 0.0f, t->accent);
+            nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
+            nk_style_push_style_item(nk, &nk->style.button.hover, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
+            nk_style_push_style_item(nk, &nk->style.button.active, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
             nk_style_push_color(nk, &nk->style.button.text_normal, on ? t->text : t->text_muted);
+            nk_style_push_color(nk, &nk->style.button.text_hover, t->text);
             nk_style_push_float(nk, &nk->style.button.border, 0.0f);
             if (nk_button_label(nk, label) && !on) switch_to = tab->id;
-            nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk), nk_style_pop_style_item(nk);
-            if (on) nk_fill_rect(cv, nk_rect(tb.x + 2.0f, tb.y + tb.h - 2.0f, tb.w - 4.0f, 2.0f), 0.0f, t->accent);
             nk_layout_row_push(nk, EDP_DOC_CLOSE_W);
-            nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
-            nk_style_push_color(nk, &nk->style.button.text_normal, t->text_muted);
-            nk_style_push_float(nk, &nk->style.button.border, 0.0f);
-            if (nk_button_label(nk, "x")) close_id = tab->id;
-            nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
+            nk_style_push_color(nk, &nk->style.button.text_normal, on || hover ? t->text_muted : nk_rgba(0, 0, 0, 0));
+            if (nk_button_label(nk, "\xc3\x97")) close_id = tab->id; /* U+00D7, shown on the active or pointed tab */
+            nk_style_pop_color(nk), nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_color(nk);
+            nk_style_pop_style_item(nk), nk_style_pop_style_item(nk), nk_style_pop_style_item(nk);
         }
         if (m->cb.on_new_request) {
             nk_layout_row_push(nk, EDP_DOC_PLUS_W);

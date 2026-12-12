@@ -14,5 +14,6 @@
 #include "editor/edp_doc.h"
 #include "editor/edp_inspect.h"
 #include "editor/edp_ui.h"
+#include "editor/edp_chrome.h"
 
 #endif

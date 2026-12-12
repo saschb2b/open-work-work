@@ -21,13 +21,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ED_WS_MINI_GAP 6.0f // pixels; gap between the Scene Outliner and the docked Minimap in the Left Dock
 
 static struct {
     edpDock_t dock;
     struct nk_rect palette_bounds; /* computed by the Right Dock panel callback for Ed_Palette() */
     bool palette_drawn;
     bool initialized;
+    bool restyle; /* the theme changed: Nuklear's styles take it at the next frame's start */
 } edw;
 
 edpDock_t *Ed_WorkspaceDock(void) { return &edw.dock; }
@@ -48,9 +48,10 @@ static bool Ed_WsCanObj(void *user) { (void)user; return Ed_ObjCan(); }
 
 /* Left Dock panel: Scene Outliner on top, reserving room for the docked Minimap below when a map is open. */
 static void Ed_WsDrawLeft(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
-    float const mini_h = ed.doc.open ? ED_MINI_SIDE + Ed_TitleH() + 2 * nk->style.window.padding.y + 8.0f : 0.0f;
+    float const mini_h = ed.doc.open ? Ed_MiniHeight() : 0.0f;
     struct nk_rect out_r = bounds;
-    if (mini_h > 0.0f && bounds.h > mini_h + 120.0f) out_r.h = bounds.h - mini_h - ED_WS_MINI_GAP;
+    /* the Outliner ends where the Minimap's title starts, so no strip of the viewport shows between them */
+    if (mini_h > 0.0f && bounds.h > mini_h + 120.0f) out_r.h = bounds.h - mini_h;
     Ed_OutlinerPanelDraw(panel, nk, out_r);
 }
 
@@ -221,10 +222,12 @@ void Ed_WorkspaceShutdown(void) {
     memset(&edw, 0, sizeof(edw));
 }
 
+/* Nuklear's style tables take the theme at the next frame's start (Ed_WorkspaceBeginFrame), not here: a click on the
+ * top bar's toggle runs inside the bar's pushed window styles, whose pops put the old theme's background back, which
+ * left every docked panel dark in the light theme. */
 void Ed_WorkspaceToggleTheme(void) {
     Edp_ThemeToggle();
-    Edp_ThemeApply(ed.nk);
-    ed.nk->style.button.rounding = EDP_RADIUS_SM;
+    edw.restyle = true;
     char cmd[64];
     snprintf(cmd, sizeof(cmd), "set ed_theme %s\n", Edp_Theme()->name);
     ed.ei.InsertText(cmd);
@@ -258,6 +261,7 @@ bool Ed_WorkspaceEvent(SDL_Event const *e) {
 }
 
 void Ed_WorkspaceBeginFrame(uint32_t msec) {
+    if (edw.restyle) Edp_ThemeApply(ed.nk), ed.nk->style.button.rounding = EDP_RADIUS_SM, edw.restyle = false;
     Edp_ToastTick(msec);
     Edp_DockCompute(&edw.dock, (float)ed.window.width, (float)ed.window.height);
     if (ed.dialog == DLG_NONE && !Edp_PaletteIsOpen())
@@ -291,10 +295,10 @@ struct nk_rect Ed_WorkspaceCenterRect(void) {
 
 struct nk_rect Ed_WorkspacePaletteRect(float min_w, float pref_h) {
     if (edw.palette_drawn && edw.palette_bounds.w > 0 && edw.palette_bounds.h > 0) {
-        float const w = min_w > 0.0f ? min_w : edw.palette_bounds.w;
-        float const x = edw.palette_bounds.x + edw.palette_bounds.w - w;
-        float const h = MIN(pref_h, edw.palette_bounds.h);
-        return nk_rect(x, edw.palette_bounds.y, w, h);
+        /* the palette is the dock's panel, as Unity's and Unreal's are: the whole column and height, so no strip of
+         * the viewport shows beside or below it; only a palette wider than the column reaches out to its left */
+        float const w = MAX(min_w, edw.palette_bounds.w);
+        return nk_rect(edw.palette_bounds.x + edw.palette_bounds.w - w, edw.palette_bounds.y, w, edw.palette_bounds.h);
     }
     float const y = edw.dock.rects.center.y;
     return nk_rect((float)ed.window.width - min_w, y, min_w, pref_h);
@@ -305,8 +309,8 @@ struct nk_rect Ed_WorkspaceMinimapRect(float w, float h) {
         float const top = edw.dock.rects.left.y + EDP_TABBAR_H;
         float const avail_h = MAX(0.0f, edw.dock.rects.left.y + edw.dock.rects.left.h - top);
         float const mh = MIN(h, avail_h);
-        float const x = edw.dock.rects.left.x + MAX(0.0f, (edw.dock.rects.left.w - w) * 0.5f);
-        return nk_rect(x, edw.dock.rects.left.y + edw.dock.rects.left.h - mh, MIN(w, edw.dock.rects.left.w), mh);
+        /* the dock's whole width, so no sliver of the viewport shows beside it; the picture centres itself */
+        return nk_rect(edw.dock.rects.left.x, edw.dock.rects.left.y + edw.dock.rects.left.h - mh, edw.dock.rects.left.w, mh);
     }
     return nk_rect(0, (float)ed.window.height - EDP_STATUS_H - h, w, h);
 }

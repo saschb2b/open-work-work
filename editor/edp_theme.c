@@ -123,7 +123,7 @@ void Edp_ThemeApply(struct nk_context *nk) {
         [NK_COLOR_TEXT] = t->text,
         [NK_COLOR_WINDOW] = t->surface,
         [NK_COLOR_HEADER] = t->surface_alt,
-        [NK_COLOR_BORDER] = t->border,
+        [NK_COLOR_BORDER] = t->border_subtle, /* docked panels meet on hairlines, as Unity's and Unreal's do */
         [NK_COLOR_BUTTON] = t->raised,
         [NK_COLOR_BUTTON_HOVER] = t->raised_hover,
         [NK_COLOR_BUTTON_ACTIVE] = t->raised_active,
@@ -162,7 +162,7 @@ void Edp_ThemeApply(struct nk_context *nk) {
     s->window.menu_border = 1.0f;
     s->window.combo_border = 1.0f;
     s->window.group_border = 1.0f;
-    s->window.rounding = EDP_RADIUS_MD;
+    s->window.rounding = 0.0f; /* docked panels are square and flush; floating cards push EDP_RADIUS_MD */
     s->window.scrollbar_size = nk_vec2(EDP_SCROLL_W, EDP_SCROLL_W);
     s->window.header.padding = nk_vec2(8.0f, 5.0f);
     s->window.header.label_padding = nk_vec2(4.0f, 2.0f);
@@ -211,6 +211,18 @@ void Edp_ThemeApply(struct nk_context *nk) {
     s->checkbox.border_color = t->border;
     s->option.border = 1.0f;
     s->option.border_color = t->border;
+    /* a number field's step arrows are quiet glyphs on the field, as Unreal's spin boxes, not white blocks */
+    struct nk_style_button *const steps[2] = { &s->property.inc_button, &s->property.dec_button };
+    FOR_LOOP(i, 2) {
+        steps[i]->normal = steps[i]->active = nk_style_item_color(nk_rgba(0, 0, 0, 0));
+        steps[i]->hover = nk_style_item_color(t->raised_hover);
+        steps[i]->text_normal = steps[i]->text_background = t->text_disabled;
+        steps[i]->text_hover = steps[i]->text_active = t->text;
+        steps[i]->border = 0.0f;
+    }
+    s->property.rounding = EDP_RADIUS_SM;
+    s->property.border = 1.0f;
+    s->property.border_color = t->border_subtle;
     s->scrollv.rounding = EDP_RADIUS_SM;
     s->scrollv.rounding_cursor = EDP_RADIUS_SM;
     s->scrollh.rounding = EDP_RADIUS_SM;

@@ -6,6 +6,7 @@
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
+#include "ed_chrome.h"
 #include "ed_clickhelp.h"
 #include "ed_dialogkeys.h"
 #include "ed_dialog.h"
@@ -473,8 +474,10 @@ static void Ed_MenuBar(void) {
         float const row_h = ED_MENU_H - 6.0f;
         float menus_w = 0.0f;
         FOR_LOOP(m, ED_MENUS) menus_w += Ed_TextWidth(Ed_Text(ed_menus[m].title)) + ED_TITLE_PAD + nk->style.window.spacing.x;
-        static float const pill_w[EDP_WS_COUNT] = { 56.0f, 56.0f, 58.0f, 50.0f };
-        float const right_w = 220.0f + 56.0f + 46.0f + 6 * nk->style.window.spacing.x;
+        cstring_t ws[EDP_WS_COUNT];
+        FOR_LOOP(w, EDP_WS_COUNT) ws[w] = Edp_WorkspaceName((edpWorkspace_t)w);
+        float const seg_w = Edp_SegmentedWidth(nk, ws, EDP_WS_COUNT);
+        float const right_w = seg_w + ED_SEARCH_W + ED_THEME_W + 4 * nk->style.window.spacing.x;
         float const gap = MAX(8.0f, (float)ed.window.width - menus_w - right_w - 18.0f);
         nk_layout_row_begin(nk, NK_STATIC, row_h, ED_MENUS + EDP_WS_COUNT + 3);
         FOR_LOOP(m, ED_MENUS) {
@@ -491,14 +494,11 @@ static void Ed_MenuBar(void) {
             nk_menu_end(nk);
         }
         nk_layout_row_push(nk, gap), nk_spacing(nk, 1);
-        FOR_LOOP(w, EDP_WS_COUNT) {
-            nk_layout_row_push(nk, pill_w[w]);
-            if (Edp_ButtonPill(nk, Edp_WorkspaceName((edpWorkspace_t)w), dock->preset == (edpWorkspace_t)w))
-                Ed_WorkspaceApplyPreset((edpWorkspace_t)w);
-        }
-        nk_layout_row_push(nk, 56.0f);
-        if (Edp_ButtonPill(nk, "Ctrl+K", false)) Edp_PaletteOpen();
-        nk_layout_row_push(nk, 46.0f);
+        int const pick = Edp_Segmented(nk, ws, EDP_WS_COUNT, (int)dock->preset);
+        if (pick >= 0) Ed_WorkspaceApplyPreset((edpWorkspace_t)pick);
+        nk_layout_row_push(nk, ED_SEARCH_W);
+        if (Edp_SearchTrigger(nk, "Search commands", "Ctrl+K")) Edp_PaletteOpen();
+        nk_layout_row_push(nk, ED_THEME_W);
         if (Edp_ButtonPill(nk, Edp_ThemeId() == EDP_THEME_DARK ? "Light" : "Dark", false)) Ed_WorkspaceToggleTheme();
         nk_layout_row_end(nk);
         nk_menubar_end(nk);
@@ -535,25 +535,23 @@ static void Ed_Toolbar(void) {
     bool const modal = ed.dialog != DLG_NONE || Edp_PaletteIsOpen();
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->surface_alt));
     nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(6.0f, 6.0f));
-    if (nk_begin(nk, "toolbar", dock->rects.toolbar, Ed_BarFlags() | NK_WINDOW_BORDER)) {
-        float const h = ED_TOOL_W;
-        nk_layout_row_begin(nk, NK_STATIC, h, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE + 4);
-        FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
-            /* World Editor's order: the Selection Brush and the modules before the last gap and Test Map */
-            if (i == ED_TOOLBAR_SLOTS - 2) Ed_ToolsMore(modal);
+    if (nk_begin(nk, "toolbar", dock->rects.toolbar, Ed_BarFlags())) {
+        uint32_t const play = ED_TOOLBAR_SLOTS - 1;
+        edItem_t const *it = ed_tools[play].item;
+        /* the gap before Test Map becomes the spacer that centres it (ed_chrome.c); the dock toggles take 4 slots */
+        nk_layout_row_begin(nk, NK_STATIC, ED_TOOL_W, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE + 4);
+        FOR_LOOP(i, play - 1) {
             nk_layout_row_push(nk, ed_tools[i].item ? ED_TOOL_W : ED_TOOL_GAP);
             if (ed_tools[i].item) Ed_Tool(i, modal);
-            else nk_spacing(nk, 1);
+            else Edp_ToolbarSeparator(nk);
         }
-        nk_layout_row_push(nk, 16.0f), nk_spacing(nk, 1);
-        nk_layout_row_push(nk, 64.0f);
-        if (Edp_ButtonPill(nk, "Outliner", dock->left_open)) Edp_DockToggle(dock, EDP_SLOT_LEFT);
-        nk_layout_row_push(nk, 68.0f);
-        if (Edp_ButtonPill(nk, "Inspector", dock->right_open && Edp_PanelIsActive(dock, "wc3.inspector")))
-            Edp_PanelActivate(dock, "wc3.inspector");
-        nk_layout_row_push(nk, 64.0f);
-        if (Edp_ButtonPill(nk, "Console", dock->bottom_open)) Edp_DockToggle(dock, EDP_SLOT_BOTTOM);
+        /* World Editor's order: the Selection Brush and the modules after Redo; Test Map, its last, at the centre */
+        Ed_ToolsMore(modal);
+        if (Ed_ChromePlay(ed.icons[play], Ed_Text(ed_tools[play].tip), !modal && (!it->can || it->can()))) it->run();
+        Ed_ChromeDocks(dock);
         nk_layout_row_end(nk);
+        struct nk_rect const r = dock->rects.toolbar;
+        nk_fill_rect(nk_window_get_canvas(nk), nk_rect(r.x, r.y + r.h - 1.0f, r.w, 1.0f), 0.0f, t->border_subtle);
     }
     nk_end(nk);
     nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
@@ -617,7 +615,7 @@ bool Ed_PalButton(edButton_t const *b, bool chosen) {
                                                : nk_image_id((int)b->gl);
     if (nk_widget_is_hovered(ed.nk)) Ed_Tooltip(b->text);
     bool const hit = nk_button_image_styled(ed.nk, &ed_pal_button, img);
-    if (chosen) nk_fill_rect(nk_window_get_canvas(ed.nk), r, 0, ed.picked);
+    if (chosen) Ed_ChromeMark(r);
     return hit;
 }
 
@@ -648,27 +646,37 @@ static edPalSection_t Ed_PalRow(uint32_t row) {
  * Boundary, a cliff brush) is chosen until it is clicked again (or Escape);
  * while none is, the pointer selects and drags. The Layer menu's Doodads and Units show the Doodad and Unit palettes
  * there instead, at least as wide. */
+static float Ed_PalHeight(uint32_t cols) {
+    struct nk_style_window const *s = &ed.nk->style.window;
+    float const b = (float)ed.button, lab = (float)ed.lay[LAY_LABEL].height;
+    float h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border;
+    FOR_LOOP(row, sizeof(ed_palette_rows) / sizeof(*ed_palette_rows)) {
+        uint32_t const lines = MAX(1, (ed.pal[Ed_PalRow(row)].count + cols - 1) / cols);
+        h += lab + lines * b + (lines + 1) * s->spacing.y;
+    }
+    return h;
+}
+
 static void Ed_Palette(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
     float const b = (float)ed.button, lab = (float)ed.lay[LAY_LABEL].height;
-    float const head = Ed_TitleH();
     uint32_t const rows = sizeof(ed_palette_rows) / sizeof(*ed_palette_rows);
     uint32_t cols = 1;
-    float h = head + 2 * s->padding.y + 2 * s->border;
     if (!ed.doc.open || !Ed_WorkspacePaletteActive()) return;
     FOR_LOOP(p, PAL_TEXTURE) cols = MAX(cols, ed.pal[p].count);
-    FOR_LOOP(row, rows) {
-        uint32_t const lines = MAX(1, (ed.pal[Ed_PalRow(row)].count + cols - 1) / cols);
-        h += lab + lines * b + (lines + 1) * s->spacing.y;
-    }
     float const w = cols * (b + s->spacing.x) + 2 * s->padding.x + 2 * s->border;
     if (edd.palette != PALETTE_TERRAIN) {
         ed_palettes[edd.palette](w);
         return;
     }
-    struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
-    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | (h > r.h ? (Ed_BarFlags() & ~NK_WINDOW_NO_SCROLLBAR) : Ed_BarFlags());
+    struct nk_rect const r = Ed_WorkspacePaletteRect(w, Ed_PalHeight(cols));
+    /* as many buttons to a line as the docked panel holds, a scrollbar's room kept, and at least the widest brush
+     * section's: the grid reflows with the dock's width as a tile view does, instead of leaving the panel half empty */
+    float const room = r.w - 2 * s->padding.x - 2 * s->border - s->scrollbar_size.x + s->spacing.x;
+    cols = MAX(cols, (uint32_t)MAX(0.0f, room / (b + s->spacing.x)));
+    float const h = Ed_PalHeight(cols);
+    nk_flags const flags = NK_WINDOW_TITLE | (h > r.h ? (Ed_BarFlags() & ~NK_WINDOW_NO_SCROLLBAR) : Ed_BarFlags());
     if (nk_begin_titled(nk, "palette", Ed_Text(S_PALETTE_TERRAIN), r, flags)) {
         FOR_LOOP(row, rows) {
             edPalSection_t const p = Ed_PalRow(row);
@@ -707,14 +715,16 @@ static void Ed_StatusBar(void) {
     }
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
     nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(8.0f, 3.0f));
-    if (nk_begin(nk, "status", sr, Ed_BarFlags() | NK_WINDOW_BORDER)) {
+    if (nk_begin(nk, "status", sr, Ed_BarFlags())) {
         struct nk_style_window const *s = &nk->style.window;
         float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
         float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
         Ed_StatusInfo(info, sizeof(info));
+        nk_fill_rect(nk_window_get_canvas(nk), nk_rect(sr.x, sr.y, sr.w, 1.0f), 0.0f, t->border_subtle);
         nk_layout_row(nk, NK_STATIC, sr.h - 6.0f, 3, (float[]){ left, all - left - right, right });
         nk_label_colored(nk, info, NK_TEXT_LEFT, t->text_muted);
         nk_label_colored(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT, ed.status[0] ? t->warning : t->text);
+        Ed_ChromeSaved(nk_widget_bounds(nk), doc);
         nk_label_colored(nk, doc, NK_TEXT_RIGHT, t->text_muted);
     }
     nk_end(nk);

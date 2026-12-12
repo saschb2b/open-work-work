@@ -9,6 +9,7 @@
 #include <string.h>
 
 #define ED_OUT_ROW_H 22.0f // pixels; height of one entity row in the Scene Outliner
+#define ED_OUT_TAG_W 36.0f // pixels; the layer badge's column, wide enough for a unit's "U16" with the badge's insets
 
 typedef struct {
     edLayer_t layer;
@@ -62,6 +63,16 @@ static void Ed_OutFormat(edLayer_t layer, uint32_t index, char tag[8], char out[
     }
 }
 
+/* The theme colour each layer's badge is tinted with: units the accent, doodads green, regions amber, cameras a
+ * violet between the accent and red, so a mixed list sorts itself by colour. */
+static struct nk_color Ed_OutLayerColor(edLayer_t layer) {
+    edpTheme_t const *t = Edp_Theme();
+    if (layer == LAYER_UNITS) return t->accent;
+    if (layer == LAYER_DOODADS) return t->success;
+    if (layer == LAYER_REGIONS) return t->warning;
+    return Edp_ColorMix(t->accent, t->danger, 0.5f);
+}
+
 static void Ed_OutRebuild(void) {
     static edLayer_t const order[4] = { LAYER_UNITS, LAYER_REGIONS, LAYER_CAMERAS, LAYER_DOODADS };
     edo.count = 0;
@@ -89,7 +100,7 @@ void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_re
     (void)panel;
     edpTheme_t const *t = Edp_Theme();
     Ed_OutRebuild();
-    nk_flags const fl = NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags();
+    nk_flags const fl = NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags(); /* flush in its dock, as every docked panel */
     if (nk_begin(nk, "ed_outliner", bounds, fl)) {
         Edp_SearchBox(nk, edo.query, sizeof(edo.query), "Filter scene...");
         static struct { cstring_t name; int32_t f; } const tabs[5] = {
@@ -104,9 +115,11 @@ void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_re
         nk_label_colored(nk, hdr, NK_TEXT_LEFT, t->text_muted);
         float const list_h = MAX(48.0f, bounds.h - 90.0f);
         nk_layout_row_dynamic(nk, list_h, 1);
-        if (nk_group_begin(nk, "ed_out_list", NK_WINDOW_BORDER)) {
+        if (nk_group_begin(nk, "ed_out_list", 0)) {
             struct nk_window const *g = nk->current;
             float const sy = g ? (float)g->scrollbar.y : 0.0f;
+            float const row_w = nk_window_get_content_region(nk).w;
+            struct nk_color const zebra = Edp_ColorMix(t->surface, t->surface_alt, 0.5f);
             edpListClip_t const clip = Edp_ListClipCompute(edo.count, ED_OUT_ROW_H + nk->style.window.spacing.y, sy, list_h);
             if (clip.first > 0) {
                 nk_layout_row_dynamic(nk, clip.first * (ED_OUT_ROW_H + nk->style.window.spacing.y), 1);
@@ -115,8 +128,12 @@ void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_re
             for (uint32_t i = clip.first; i < clip.last; i++) {
                 edOutRow_t const *row = &edo.rows[i];
                 bool const sel = ed.sel.index == (int32_t)row->index && ed.sel.layer == row->layer;
-                nk_layout_row(nk, NK_STATIC, ED_OUT_ROW_H, 2, (float[]){ 30.0f, MAX(80.0f, bounds.w - 68.0f) });
-                nk_label_colored(nk, row->tag, NK_TEXT_CENTERED, sel ? t->accent : t->text_muted);
+                nk_layout_row(nk, NK_STATIC, ED_OUT_ROW_H, 2, (float[]){ ED_OUT_TAG_W, MAX(80.0f, row_w - ED_OUT_TAG_W - 6.0f) });
+                struct nk_rect const tb = nk_widget_bounds(nk);
+                /* zebra rows and a tinted badge for the layer, as a hierarchy's rows read at a glance */
+                if (i & 1) nk_fill_rect(nk_window_get_canvas(nk), nk_rect(tb.x, tb.y, row_w, tb.h), 0.0f, zebra);
+                struct nk_color const lc = Ed_OutLayerColor(row->layer);
+                Edp_Badge(nk, row->tag, Edp_ColorAlpha(lc, sel ? 110 : 44), sel ? t->text : lc);
                 struct nk_rect const rb = nk_widget_bounds(nk);
                 bool const dbl = nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, rb);
                 nk_bool chosen = sel;

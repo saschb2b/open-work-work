@@ -7,9 +7,14 @@
 #include <stdio.h>
 #include <string.h>
 
-#define EDP_SPLIT_LEFT 1   // drag_split state: dragging left dock right edge
-#define EDP_SPLIT_RIGHT 2  // drag_split state: dragging right dock left edge
-#define EDP_SPLIT_BOTTOM 3 // drag_split state: dragging bottom drawer top edge
+#define EDP_SPLIT_LEFT 1    // drag_split state: dragging left dock right edge
+#define EDP_SPLIT_RIGHT 2   // drag_split state: dragging right dock left edge
+#define EDP_SPLIT_BOTTOM 3  // drag_split state: dragging bottom drawer top edge
+#define EDP_TAB_INSET 4.0f  // pixels; chrome left of a dock slot's first tab
+#define EDP_TAB_TOP 3.0f    // pixels; chrome above the tabs, so the active one reads as lifted onto its panel
+#define EDP_TAB_PAD 22.0f   // pixels; a tab's width beyond its title's, 11 on each side as Unity's tabs have
+#define EDP_SPLIT_LINE 1.0f // pixels; the hairline a splitter shows at rest; its 5-pixel grab area stays the chrome
+#define EDP_SPLIT_HOT 2.0f  // pixels; the accent line while the pointer is on a splitter or drags it
 
 static cstring_t const edp_ws_names[EDP_WS_COUNT] = {
     [EDP_WS_TERRAIN] = "Terrain",
@@ -201,39 +206,54 @@ void Edp_DockDrawSlot(edpDock_t *d, struct nk_context *nk, edpSlot_t slot, bool 
     memcpy(d->active[slot], active->id, sizeof(d->active[slot]));
     edpTheme_t const *t = Edp_Theme();
     nk_flags const lock = modal_lock ? NK_WINDOW_NO_INPUT : 0;
-    /* Tab bar strip along top of the dock slot. */
+    /* Tab strip along the top of the slot, as Unity's and Unreal's panel tabs: the active tab is the panel's own surface
+     * and reaches the strip's bottom so it joins the body below, with an accent line on its top edge; the others are
+     * muted text on the chrome until the pointer is on them. A hairline under the strip ends at the active tab. */
     struct nk_rect const bar = nk_rect(r.x, r.y, r.w, EDP_TABBAR_H);
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
-    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(4.0f, 3.0f));
-    nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2(3.0f, 0.0f));
+    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(EDP_TAB_INSET, 0.0f));
+    nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2(1.0f, 0.0f));
     char bar_id[64];
     snprintf(bar_id, sizeof(bar_id), "%s_tabs", ids[slot]);
-    if (nk_begin(nk, bar_id, bar, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER | lock)) {
+    if (nk_begin(nk, bar_id, bar, NK_WINDOW_NO_SCROLLBAR | lock)) {
         struct nk_command_buffer *cv = nk_window_get_canvas(nk);
         struct nk_user_font const *font = nk->style.font;
-        nk_layout_row_begin(nk, NK_STATIC, EDP_TABBAR_H - 6.0f, (int)(n * 2 + 1));
+        struct nk_rect on_r = { 0 };
+        nk_layout_row_dynamic(nk, EDP_TAB_TOP, 1), nk_spacing(nk, 1);
+        nk_layout_row_begin(nk, NK_STATIC, EDP_TABBAR_H - EDP_TAB_TOP, (int)(n * 2 + 1));
         FOR_LOOP(i, n) {
             edpPanel_t *p = list[i];
             bool const on = p == active;
-            float const tw = font->width(font->userdata, font->height, p->title, (int)strlen(p->title)) + 18.0f;
+            float const tw = font->width(font->userdata, font->height, p->title, (int)strlen(p->title)) + EDP_TAB_PAD;
             nk_layout_row_push(nk, tw);
             struct nk_rect const tb = nk_widget_bounds(nk);
-            nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(on ? t->surface : t->chrome));
-            nk_style_push_style_item(nk, &nk->style.button.hover, nk_style_item_color(on ? t->surface : t->raised));
+            struct nk_rect const face = nk_rect(tb.x, tb.y, tb.w, bar.y + bar.h - tb.y);
+            bool const hover = nk_input_is_mouse_hovering_rect(&nk->input, face);
+            /* the face is drawn here, to the strip's bottom, and the button over it is clear */
+            if (on || hover) nk_fill_rect(cv, face, 0.0f, on ? t->surface : t->raised);
+            if (on) nk_fill_rect(cv, nk_rect(tb.x, tb.y, tb.w, 2.0f), 0.0f, t->accent), on_r = face;
+            nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
+            nk_style_push_style_item(nk, &nk->style.button.hover, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
+            nk_style_push_style_item(nk, &nk->style.button.active, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
             nk_style_push_color(nk, &nk->style.button.text_normal, on ? t->text : t->text_muted);
+            nk_style_push_color(nk, &nk->style.button.text_hover, t->text);
             nk_style_push_float(nk, &nk->style.button.border, 0.0f);
             if (nk_button_label(nk, p->title)) memcpy(d->active[slot], p->id, sizeof(d->active[slot]));
-            nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk), nk_style_pop_style_item(nk);
-            if (on) nk_fill_rect(cv, nk_rect(tb.x + 2.0f, tb.y + tb.h - 2.0f, tb.w - 4.0f, 2.0f), 0.0f, t->accent);
+            nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_color(nk);
+            nk_style_pop_style_item(nk), nk_style_pop_style_item(nk), nk_style_pop_style_item(nk);
             if (p->closable) {
                 nk_layout_row_push(nk, 18.0f);
                 nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(nk_rgba(0, 0, 0, 0)));
+                nk_style_push_color(nk, &nk->style.button.text_normal, t->text_muted);
                 nk_style_push_float(nk, &nk->style.button.border, 0.0f);
-                if (nk_button_label(nk, "x")) Edp_PanelClose(d, p->id);
-                nk_style_pop_float(nk), nk_style_pop_style_item(nk);
+                if (nk_button_label(nk, "\xc3\x97")) Edp_PanelClose(d, p->id); /* U+00D7, the multiplication sign */
+                nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
             }
         }
         nk_layout_row_end(nk);
+        float const base = bar.y + bar.h - 1.0f, end = on_r.x + on_r.w;
+        nk_fill_rect(cv, nk_rect(bar.x, base, MAX(0.0f, on_r.x - bar.x), 1.0f), 0.0f, t->border_subtle);
+        nk_fill_rect(cv, nk_rect(end, base, MAX(0.0f, bar.x + bar.w - end), 1.0f), 0.0f, t->border_subtle);
     }
     nk_end(nk);
     nk_style_pop_vec2(nk), nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
@@ -249,11 +269,19 @@ void Edp_DockDrawSplitters(edpDock_t const *d, struct nk_context *nk) {
     FOR_LOOP(i, 3) {
         if (splits[i].w <= 0 || splits[i].h <= 0) continue;
         bool const hot = d->drag_split == (int32_t)(i + 1) || nk_input_is_mouse_hovering_rect(&nk->input, splits[i]);
-        nk_style_push_style_item(nk, &nk->style.window.fixed_background,
-                                 nk_style_item_color(hot ? t->accent : t->border_subtle));
-        if (nk_begin(nk, names[i], splits[i], NK_WINDOW_NO_SCROLLBAR)) {}
+        struct nk_rect const s = splits[i];
+        float const lw = hot ? EDP_SPLIT_HOT : EDP_SPLIT_LINE;
+        bool const vert = s.h > s.w;
+        /* the gutter is the chrome, with one centred line: a hairline at rest, the accent while it is grabbed */
+        nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
+        nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(0.0f, 0.0f));
+        if (nk_begin(nk, names[i], s, NK_WINDOW_NO_SCROLLBAR)) {
+            struct nk_rect const line = vert ? nk_rect(s.x + (s.w - lw) * 0.5f, s.y, lw, s.h)
+                                             : nk_rect(s.x, s.y + (s.h - lw) * 0.5f, s.w, lw);
+            nk_fill_rect(nk_window_get_canvas(nk), line, 0.0f, hot ? t->accent : t->border_subtle);
+        }
         nk_end(nk);
-        nk_style_pop_style_item(nk);
+        nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
     }
 }
 
