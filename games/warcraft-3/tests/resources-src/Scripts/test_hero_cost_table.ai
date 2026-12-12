@@ -1,0 +1,8 @@
+// Without a token of its own player a Hero costs its table price, also one the player owns dead: 1.29.2's undead.ai
+// left its dead level-1 Crypt Lord unrevived at 300 gold and 50 lumber for 150 s and revived it at 440 and 150.
+function main takes nothing returns nothing
+    if GetUnitGoldCost('Hpal') != 400 or GetUnitWoodCost('Hpal') != 90 then
+        call MissingAIAction()
+    endif
+    call Sleep(10)
+endfunction

@@ -16,6 +16,9 @@ void Ed_OutlinerSetQuery(cstring_t query);
 void Ed_OutlinerSetFilter(int32_t layer_filter); /* -1: all layers, else edLayer_t */
 uint32_t Ed_OutlinerCount(void);                 /* the rows the last frame listed */
 bool Ed_OutlinerRow(uint32_t i, edPick_t *pick); /* row i's record; false past the last row */
+/* A placed record's badge (a unit's owner's, "P1" or "NP", ed_names.c; "D", "R", "C") and name ("Footman (hfoo)"),
+ * as its row shows them: Ctrl+K's search names placed things the same way (ed_search.c). */
+void Ed_OutFormat(edLayer_t layer, uint32_t index, char tag[8], char out[96]);
 void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds);
 
 #endif

@@ -24,6 +24,7 @@ A hero token is the "free hero" of a melee game: while a player holds one, the n
 | Hiring at a Tavern | `G_ShopPurchaseUnit` and the unit buttons of `G_GetShopButtons` (`g_stock.c`) | one token is taken, no gold, no lumber; the button is not greyed for lack of them |
 | Tooltip | `UI_FormatTooltipLevel` (`hud/hud_commands.c`) | the gold and lumber icons are left out; the food icon stays |
 | SC2API agent | `sc2api_unit_cost_failure` (`sc2api/sc2api_raw.c`) | a refused hero is never reported as short of gold or lumber |
+| AI price | `GetUnitGoldCost`, `GetUnitWoodCost` (`api/api_ai.h`) for the AI's own player | 0, so `common.ai`'s `StartUnit` orders the hero at once, as 1.29.2 does ([measured](player-ai-hero-cost.md#measured-in-1292)) |
 
 A second hero queued while the first is still training costs its full price: the token is taken when the first is
 queued, not when it finishes. A cancel without refund (the altar died) returns nothing. Computer players train through
@@ -38,11 +39,6 @@ save's layout, so the save version did not move. `wc3_save.hero_tokens_and_the_t
 
 ## Known gaps
 
-- `Scripts\common.ai` asks `GetUnitGoldCost` before it orders a hero (`StartUnit`), and the native answers with the
-  table price, so a computer player still waits until it holds that much gold and lumber before it trains its free
-  hero; it then keeps them. Retail's data does not say what its native answers while a token is held; the evidence and
-  a measured game (the Hero ordered about two minutes after its Altar) are in
-  [What A Computer Pays For Its Hero](player-ai-hero-cost.md).
 - Retail's own tooltip for a hero bought with a token has not been captured from the retail client; the engine shows
   what it charges.
 

@@ -55,6 +55,10 @@ running. Set `+set com_exit_with_parent 0` only for a run meant to outlive its s
 
 - **Fast-forward bounded simulations explicitly.** `com_frame_limit` counts main-loop iterations, not 10 Hz server ticks. For AI and other long simulation diagnostics, pass `-com_fast_forward` (or `+set com_fast_forward 1`) together with `+com_frame_limit N`; each loop then advances one fixed `FRAMETIME` (100 ms) server tick without wall-clock pacing. Example: `build/bin/openwarcraft3 -data 'data/Warcraft III' -roc -com_fast_forward +map 'Maps/(2)Rivercross.w3m' +com_frame_limit 10000`. Do not use fast-forward for rendering, input, networking, or frame-pacing validation.
 - **SDL display modes are opt-in diagnostics.** Pass `-vid_modes` (or `+set vid_modes 1`) to log the available SDL display modes during renderer startup; normal startup omits the list. It is not saved automatically. Plural `vid_modes` controls logging; singular `vid_mode` selects resolution. See [video modes](build-and-renderer-platforms.md#video-modes).
+- **`map` starts a single-player game with no lobby**, as 1.29.2's `-loadfile` (World Editor's Test Map) does: you
+  take the map's first User slot, its other User slots stay empty (`GetPlayerSlotState` says EMPTY), and its Computer
+  slots play with their AI. The editor's test-play starts maps this way. For computers in User slots, or a LAN game,
+  set up a lobby first (`lobby_start_local`, `lobby_slot`; [X Hero Siege](games/warcraft-3/hero-siege.md#driving-a-run)).
 - The `+` prefix (e.g. `+map`, `+menu_main`) is for **command-line arguments only**. It tells `Cbuf_AddLateCommands` to strip the `+` and queue the command for startup execution.
 - **A command line holds at most 1024 arguments** (`MAX_NUM_ARGVS`): about 250 `+screenshot N +wait N` steps. A longer line is refused with `too many arguments` and exit status 1; put a longer tour into a config file and run it with `+exec <file>` ([runtime](architecture/runtime.md#command-line-arguments)).
 - In code, use the bare command name when calling `Cbuf_AddText` or `mi.Cmd_ExecuteText`: `"map ..."` not `"+map ..."`.

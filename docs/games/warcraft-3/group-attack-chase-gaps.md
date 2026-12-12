@@ -63,8 +63,8 @@ it wherever a swing starts:
   Healing Wards and the like); no mobile fighter lacks one.
 - **Attack Ground** turns to its point the same way before the first shot.
 
-Spells have no such gate yet (cast point and facing are a separate item of the
-[progress report](progress-report.md)).
+Spells have no such gate yet (cast point and facing are
+[#587](https://github.com/saschb2b/open-work-work/issues/587)).
 
 The gate uses whatever the shared turning code does; how fast that is follows.
 

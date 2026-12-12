@@ -134,8 +134,9 @@ It also does what the original never did:
 - It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
 
 Not everything matches the original yet. Computer players, pathfinding and some abilities behave differently, and
-Reforged-only units and UI are missing. [What plays and what differs](docs/games/warcraft-3/progress-report.md) keeps
-the current list.
+Reforged-only units and UI are missing. [What plays and what differs](docs/games/warcraft-3/progress-report.md) says
+what plays, and every known difference is an issue labelled
+[parity](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity).
 
 ## Build from source
 

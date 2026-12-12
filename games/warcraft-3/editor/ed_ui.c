@@ -28,6 +28,7 @@
 #include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_search.h"
 #include "ed_tables.h"
 #include "ed_select.h"
 #include "ed_clip.h"
@@ -64,9 +65,7 @@ typedef struct {
     bool plain;                  /* the key alone, as Delete and the layers' letters */
 } edItem_t;
 
-static void Ed_CmdOpen(void);
 static void Ed_CmdSave(void);
-static void Ed_CmdSaveAs(void);
 static void Ed_CmdQuit(void);
 static void Ed_CmdDelete(void);
 static void Ed_CmdTerrain(void);
@@ -327,7 +326,7 @@ static void Ed_ListMap(cstring_t path, void *user) {
     (void)user;
 }
 
-static void Ed_CmdOpen(void) {
+void Ed_CmdOpen(void) {
     if (!ed.maps && !(ed.maps = malloc(ED_MAX_MAPS * sizeof(*ed.maps)))) {
         Ed_Fail(S_ERROR_SYSTEM, "", "out of memory for the map list");
         return;
@@ -340,7 +339,7 @@ static void Ed_CmdOpen(void) {
 
 /* Save As suggests the map's own path; for a map inside an archive, which is saved as a copy, its name in the folder
  * last saved to (ed_folder.c), below Maps the first time. */
-static void Ed_CmdSaveAs(void) {
+void Ed_CmdSaveAs(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
     if (!ed.doc.disk[0]) Ed_FolderName(ED_FOLDER_SAVE, "Maps", base, ed.name, sizeof(ed.name));

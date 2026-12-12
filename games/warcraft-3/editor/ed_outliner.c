@@ -43,8 +43,8 @@ bool Ed_OutlinerRow(uint32_t i, edPick_t *pick) {
 }
 
 /* A row's badge and text: a unit's owner badge (ed_names.c) and its type's palette name, a doodad's palette name, a
- * region's or a camera's own name. The Command Palette's search reads the same. */
-static void Ed_OutFormat(edLayer_t layer, uint32_t index, char tag[8], char out[96]) {
+ * region's or a camera's own name. The Command Palette's search reads the same (ed_search.c). */
+void Ed_OutFormat(edLayer_t layer, uint32_t index, char tag[8], char out[96]) {
     if (layer == LAYER_UNITS) {
         dooUnit_t const *u = &((unitsFile_t const *)ed.doc.place[LAYER_UNITS])->units[index];
         edUnitObj_t const *obj = Ed_UnitObjOf(u->id);

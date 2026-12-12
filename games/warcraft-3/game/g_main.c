@@ -778,6 +778,23 @@ void G_ApplyTilesetWaterHeight(mapInfo_t const *info) {
     CM_W3SetWaterHeight(row->height);
 }
 
+/* Who plays this start: the lobby's roster (gi.ApplyLobbySettings) or, with no lobby (`map` from the command line,
+ * the editor's test-play), what 1.29.2's -loadfile, World Editor's Test Map, gives: the local player takes the first
+ * User slot and the other User slots stay empty. Every User slot played before, as a player nobody controlled, so
+ * Element TD 3.0, which lists the PLAYING slots, showed eight players where retail shows one. Computer slots keep
+ * their AI and config() still sets each controller (G_RunMapConfig). */
+static void G_ResolveMapPlayers(mapInfo_t *info) {
+    bool lobby = false, local = false;
+    gi.ApplyLobbySettings(info);
+    FOR_LOOP(i, MAX_PLAYERS) lobby |= info->players[i].lobbyResolved;
+    FOR_LOOP(i, MAX_PLAYERS) {
+        mapPlayer_t *player = info->players + i;
+        if (lobby || !player->used || player->playerType != kPlayerTypeHuman) continue;
+        if (local) player->playerType = kPlayerTypeNone;
+        local = true;
+    }
+}
+
 static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     double const map_start = GAME_MAP_LOAD_NOW();
     double stage_start = map_start;
@@ -793,7 +810,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_FreeModels();
     G_ResetScoreTransition();
     G_ResetDeferredFrees();
-    gi.ApplyLobbySettings((mapInfo_t *)CM_GetMapInfo());
+    G_ResolveMapPlayers((mapInfo_t *)CM_GetMapInfo());
     gi.ClearWorld();
     /* Old edicts can retain pointers into typed rows, so clear the world and
      * HUD before swapping the map-selected object-data overlay. */
@@ -2548,8 +2565,8 @@ static bool G_PrepareMap(cstring_t filename) {
     if (!CM_ReadMapInfo(filename, &info)) return false;
     UI_ResetHud();
     UI_LoadHudLoading();
-    /* Loading precedes LoadMap: resolve the same lobby roster before publishing its presentation. */
-    gi.ApplyLobbySettings(&info);
+    /* Loading precedes LoadMap: resolve the same roster before publishing its presentation. */
+    G_ResolveMapPlayers(&info);
     gi.configstring(CS_ASSET_SCOPE, filename);
     UI_WriteLoadingLayout(NULL, &info);
     CM_FreeMapInfo(&info);
