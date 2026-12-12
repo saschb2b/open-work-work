@@ -38,6 +38,7 @@ enum {
     DRAW_WORD_WRAP = 1 << 1,
     DRAW_TILE      = 1 << 2,
     DRAW_MIRRORED  = 1 << 3,
+    DRAW_CUT_AT_WRAP = 1 << 4, /* with DRAW_WORD_WRAP: where a line would wrap, the rest of it up to its |n is dropped */
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
 };
 

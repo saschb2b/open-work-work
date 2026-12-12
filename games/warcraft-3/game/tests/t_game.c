@@ -247,8 +247,8 @@ static void selection_test_unicast(edict_t *ent) { (void)ent; }
 
 static uint32_t timer_dialog_unicast_count;
 static edict_t *timer_dialog_unicast_target;
-static bool leaderboard_size_capture;
-static char leaderboard_measure_capture_text[512];
+static bool leaderboard_size_capture; /* a written frame asked the client to size it to its text */
+static char leaderboard_capture_text[512]; /* every written frame's text, one per line */
 
 static void timer_dialog_test_unicast(edict_t *ent) {
     timer_dialog_unicast_count++;
@@ -262,10 +262,10 @@ static void leaderboard_test_write(pfWriteType_t type, void const *data) {
 
     if (type != PF_UIFRAME || !data) return;
     frame = data;
-    if (!(frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT)) return;
-    leaderboard_size_capture = true;
-    strlcpy(leaderboard_measure_capture_text, frame->text ? frame->text : "",
-            sizeof(leaderboard_measure_capture_text));
+    if (frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) leaderboard_size_capture = true;
+    if (!frame->text) return;
+    strlcat(leaderboard_capture_text, frame->text, sizeof(leaderboard_capture_text));
+    strlcat(leaderboard_capture_text, "\n", sizeof(leaderboard_capture_text));
 }
 
 TEST(wc3_game, selected_unit_cheats_preserve_controller_and_run_death) {
@@ -3169,7 +3169,7 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
         .LeaderboardTitle = &title, .LeaderboardListContainer = &container,
     };
     leaderboard_size_capture = false;
-    leaderboard_measure_capture_text[0] = '\0';
+    leaderboard_capture_text[0] = '\0';
     gi.Write = leaderboard_test_write;
     gi.unicast = selection_test_unicast;
     game_test_media.FontIndex = portrait_test_font;
@@ -3181,10 +3181,11 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     game_test_media.FontIndex = old_font;
     hud.leaderboard = old_binding;
     G_FreeLeaderboard(board);
-    T_ASSERT(leaderboard_size_capture);
-    T_STREQ(leaderboard_measure_capture_text, "A Runner is on its way!");
+    /* The board keeps its FDF width (#496): nothing is sized to its text. */
+    T_ASSERT(!leaderboard_size_capture);
     T_ASSERT(container.hidden);
-    T_FEQ(root.Height, 0.035f, 0.0001f);
+    /* The title's 0.015 inset, its one 0.02 line, the list's 0.002 gap and the 0.015 bottom pad: no empty row. */
+    T_FEQ(root.Height, 0.052f, 0.0001f);
 }
 
 TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labels) {
@@ -3232,7 +3233,7 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
         .LeaderboardTitle = &title, .LeaderboardListContainer = &container,
     };
     leaderboard_size_capture = false;
-    leaderboard_measure_capture_text[0] = '\0';
+    leaderboard_capture_text[0] = '\0';
     gi.Write = leaderboard_test_write;
     gi.unicast = selection_test_unicast;
     game_test_media.FontIndex = portrait_test_font;
@@ -3244,12 +3245,12 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     game_test_media.FontIndex = old_font;
     hud.leaderboard = old_binding;
     G_FreeLeaderboard(board);
-    T_ASSERT(leaderboard_size_capture);
-    T_ASSERT(strstr(leaderboard_measure_capture_text, "Portal Life %") != NULL);
-    T_ASSERT(strstr(leaderboard_measure_capture_text, "Player - Portal Life %") == NULL);
-    T_ASSERT(strstr(leaderboard_measure_capture_text, "Waves Remaining") != NULL);
-    T_ASSERT(strstr(leaderboard_measure_capture_text, "High Scores") != NULL);
-    T_ASSERT(strstr(leaderboard_measure_capture_text, "__________________    0") == NULL);
+    T_ASSERT(strstr(leaderboard_capture_text, "Portal Life %\n") != NULL);
+    T_ASSERT(strstr(leaderboard_capture_text, "Player - Portal Life %") == NULL);
+    T_ASSERT(strstr(leaderboard_capture_text, "Waves Remaining\n") != NULL);
+    T_ASSERT(strstr(leaderboard_capture_text, "High Scores\n") != NULL);
+    /* Each row writes its value, then its label: the separator's transparent value is a blank, High Scores' 0 shows. */
+    T_ASSERT(strstr(leaderboard_capture_text, " \n__________________\n0\nHigh Scores\n") != NULL);
     T_ASSERT(!container.hidden);
     T_FEQ(container.Height, 0.048f, 0.0001f);
 }

@@ -37,7 +37,31 @@ Strings pass through `G_LevelString()` on mutation, so map `TRIGSTR_` strings fo
 
 `UI_LoadHudLeaderboards()` loads the authored `LeaderBoard.fdf` root, backdrop, title, and list container. `LAYER_LEADERBOARD` is a dedicated server-authored layout layer appended after the timer-dialog layer, so leaderboard refreshes do not resend unrelated HUD panels.
 
-The stock title/backdrop/container provide the board chrome. Runtime rows are emitted as text frames parented to `LeaderboardListContainer`: a natural-width left name/label and a natural-width right integer value. The server does not pick a "widest" row by `strlen`. It sends every visible title and `label    value` line as one newline-separated measurement string; `R_GetTextSize()` returns the widest rendered line in the proportional font, and the client sizes the board root to that width plus the stock edge inset. Row height still follows the authored title font with a conservative fallback.
+The stock title/backdrop/container provide the board chrome, and the board keeps `LeaderBoard.fdf`'s width (0.17)
+whatever its text, as 1.29.2 does ([#496](https://github.com/saschb2b/open-work-work/issues/496)). Runtime rows are
+text frames parented to `LeaderboardListContainer`, written value first: the value right-aligned at its own
+client-measured width, then the label, which runs from the board's left inset to just before that value and carries
+`UILABEL_CUT_AT_WRAP`, so the client draws only the first line it would wrap to there. Row height follows the title
+font (`Font.Size * 1.25`) with a fallback.
+
+The geometry, measured in retail on probe maps at 960 px per UI unit (constants in `hud_leaderboard.c`):
+
+| What | 1.29.2 |
+|---|---|
+| Board width | the FDF's 0.17 (a 156 px border) for "Player 1" and for a 50-character label; hiding values does not shrink it |
+| Title | the FDF's TOPLEFT +0.02, -0.015; one line of its 0.011 font; a title that fits starts there |
+| Rows | from the FDF's 0.002 below the title; labels start 0.016 in from the left edge, values end 0.0166 in from the right |
+| Bottom | 0.015 below the last row, as the title's top inset |
+| Long label | "This is a really long leaderboard label for width" with 12345 draws "This is a really", then 12345: cut 0.004-0.009 before the value's text |
+| Word wider than the column | cut at its first letter that does not fit ("WWWW...") |
+| `\|n` in a label | both lines draw, centred on the row, over the neighbouring rows |
+
+The probes are copies of `Maps/(2)BootyBay.w3m` whose `main` starts a 0.5 s timer that builds the board with
+`CreateLeaderboardBJ` and `LeaderboardAddItemBJ`; retail ran under GE-Proton's Wine on a hidden display, as in
+[text line breaking](../../text-line-breaking.md#how-1292-was-measured).
+
+`wc3_leaderboard_layout.*` holds the board to the FDF's width (a 0.165 fixture), the title to its inset and the
+label to its value; `renderer_font_cut_at_wrap.*` holds the cut.
 
 The common campaign-counter case therefore renders as a stock leaderboard title plus a changing value without rebuilding the leaderboard handle.
 When a board has a title but no items, the title remains visible and the empty list container is hidden; no placeholder row is reserved.
@@ -56,8 +80,14 @@ Save format version 162 persists the leaderboard registry as a count and that ma
   `(2)BootyBay.w3m` adding `LeaderboardAddItemBJ` rows, run in retail on a hidden display) drew Player 1 at
   (255,3,3), Player 2 at (0,66,255), Player 5 at (255,252,0) and Neutral Hostile's row invisible. That is why Sheep Tag
   sets its "Sheep:" and "Spirit:" rows to white. Rows of no player keep the FDF's item colour
-  (`wc3_leaderboard_player_colours.*`). Retail's title is left-aligned with an indent where ours is centred, and its
-  board sits at the 4:3 area's right edge (see #466); neither is matched yet. Row text and backdrop width are content-sized rather than hard-coded to a campaign-specific fixed width.
+  (`wc3_leaderboard_player_colours.*`).
+- The title spans from its 0.02 inset to the board's right edge, left-justified, and is cut where it would wrap.
+  1.29.2 centres an over-long title's first line in that span ("This is a very long" of a 47-character title); a title
+  that fits starts at the inset in both. The client has no text frame that is as wide as its text up to a limit.
+- Retail Sheep Tag 8.0 draws a far narrower board (about 36 px) that cuts even its title to "Shee", its rows to "She",
+  "Wo" and "Spi". Not explained: probe boards stayed 0.17 wide with every row's value hidden, with
+  `LeaderboardSetPlayerItemStyleBJ` or `LeaderboardSetPlayerItemValueBJ` on a player not on the board (Sheep Tag does
+  both). Untried: its timer dialog, shown before the board is made. We draw it at 0.17.
 - Only the player's assigned leaderboard is presented, matching the `PlayerSetLeaderboard` ownership model. Multiboard is a separate widget; see [multiboard-and-texttag.md](multiboard-and-texttag.md).
 
 These limits do not block the counted-objective path where a campaign script creates a board, assigns it to the player, adds one numeric row, and updates that row from 0 through a target value.
@@ -68,4 +98,4 @@ Tests cover creation, labels, item insertion/update, stable sorting/player looku
 
 ## Compact HUD Placement
 
-The board hangs from `hud.boards`, the board column it shares with the multiboard (`UI_LoadHudCorner` and `UI_WriteBoardColumn` in `hud.c`): under the resource bar at the 4:3 HUD's right edge in the Classic HUD, at the screen's edge in the Modern HUD, as 1.29.2 draws it on a 16:9 screen. Alone it takes the TimerDialog's top offset (0.035). A visible multiboard sits above it, whichever was displayed first, and the board drops below it ([multiboard HUD](multiboard-and-texttag.md#hud)). When the client has a visible TimerDialog and no multiboard, the board moves below that dialog with a small authored gap. Its root/backdrop width is measured from the visible title and rows, while its height and list container are compacted to the actual visible row count.
+The board hangs from `hud.boards`, the board column it shares with the multiboard (`UI_LoadHudCorner` and `UI_WriteBoardColumn` in `hud.c`): under the resource bar at the 4:3 HUD's right edge in the Classic HUD, at the screen's edge in the Modern HUD, as 1.29.2 draws it on a 16:9 screen. Alone it takes the TimerDialog's top offset (0.035). A visible multiboard sits above it, whichever was displayed first, and the board drops below it ([multiboard HUD](multiboard-and-texttag.md#hud)). When the client has a visible TimerDialog and no multiboard, the board moves below that dialog with a small authored gap. Its root/backdrop width is the FDF's, while its height and list container are compacted to the actual visible row count.

@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 40 // v40: uiLabel_t's alignment bitfields are uint8_t, so a Windows build sends the Unix
+#define BZ_PROTOCOL_VERSION 41 // v41: uiLabel_t's tail word is UILABEL_* flags, not padding: UILABEL_CUT_AT_WRAP
+                               // cuts a leaderboard label where it would wrap; a v40 peer would wrap it instead.
+                               // v40: uiLabel_t's alignment bitfields are uint8_t, so a Windows build sends the Unix
                                // label image (font at byte 6, not 8) and Linux-Windows LAN games draw text (#461).
                                // v39: MAX_SOUNDS 1024 -> 4096 moves every configstring index from CS_IMAGES on.
                                // v38: sequenced UDP (NA_IP) and online P2P (NA_EOS) payloads use raw-deflate

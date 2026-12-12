@@ -24,6 +24,15 @@ for centred and right-aligned text) use the same function.
 Before #424 the engine measured the rest of the word at every glyph: a word wider than the line went one glyph per
 line until its rest fitted.
 
+## Cut at the wrap
+
+With `DRAW_CUT_AT_WRAP` (a text frame whose `uiLabel_t.flags` has `UILABEL_CUT_AT_WRAP`) a line ends where it would
+wrap: the rest of it, up to its next `|n`, is not drawn or measured, while colour codes there still take effect. A
+`|n` still starts a line. 1.29.2's leaderboard draws its labels and title that way
+([leaderboards](games/warcraft-3/leaderboards.md#hud), [#496](https://github.com/saschb2b/open-work-work/issues/496)).
+`process_text` sets its `cut` state at the wrap and clears it at the line break; `renderer_font_cut_at_wrap.*` tests
+it.
+
 ## How 1.29.2 was measured
 
 Retail 1.29.2 (enUS) under GE-Proton's Wine in a private prefix, on `Xvfb :93 -screen 0 1280x800x24`, started with

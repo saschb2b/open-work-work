@@ -70,7 +70,9 @@ the Microsoft rules give a 4-byte unit. A Windows build put `offsetx` at byte 4
 and `font` at 8 instead of 2 and 6, so each side read the other's labels with
 font 0 and drew no text: no tooltips, a blank F10 menu, in both directions. The
 fields are now `uint8_t` bitfields (a 1-byte unit under both rules) with an
-explicit `reserved` tail, which keeps the Unix image unchanged.
+explicit tail word, which keeps the Unix image unchanged. Since protocol 41 that
+word is `flags`: `UILABEL_CUT_AT_WRAP` draws only what fits before each line's
+wrap ([text line breaking](../text-line-breaking.md#cut-at-the-wrap)).
 
 - Declare payload bitfields with one small fixed-width type per allocation unit
   (`uint8_t`, or `uint32_t` where the unit is a whole `NFT_LONG`); never an enum.
