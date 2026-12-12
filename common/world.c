@@ -810,22 +810,24 @@ static void __attribute__((unused)) CM_ReadUnitDoodads(handle_t archive) {
     SFileCloseFile(file);
 }
 
+/* Reports only: CM_LoadMapFormat raises the error once the half-read map is cleared, since on the client Com_Error
+ * unwinds the frame and the map's archive must not stay the first place every file is looked up. */
 static void __attribute__((unused)) CM_ReadHeightmap(handle_t archive) {
     handle_t file;
     if (!SFileOpenFileEx(archive, "war3map.w3e", SFILE_OPEN_FROM_MPQ, &file)) {
-        Com_Error(ERR_DROP, "CM_ReadHeightmap: missing war3map.w3e\n");
+        fprintf(stderr, "CM_ReadHeightmap: missing war3map.w3e\n");
         return;
     }
     world.map = MemAlloc(sizeof(war3map_t));
     if (!W3E_ReadHeader(file, world.map, MemAlloc)) {
         SFileCloseFile(file);
-        Com_Error(ERR_DROP, "CM_ReadHeightmap: invalid W3E header\n");
+        fprintf(stderr, "CM_ReadHeightmap: invalid W3E header\n");
         return;
     }
     bool const valid_vertices = W3E_ReadVertexBlock(file, world.map, MemAlloc, MemFree);
     SFileCloseFile(file);
     if (!valid_vertices)
-        Com_Error(ERR_DROP, "CM_ReadHeightmap: invalid or truncated W3E vertex block\n");
+        fprintf(stderr, "CM_ReadHeightmap: invalid or truncated W3E vertex block\n");
 }
 
 static bool CM_ReadObjectModification(handle_t file, unitModification_t *mod, bool extended) {

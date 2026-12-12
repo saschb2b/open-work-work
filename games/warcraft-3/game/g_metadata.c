@@ -3039,6 +3039,16 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
     return FindConfigValue(parent, field);
 }
 
+/* An ability's text as the profile files give it, skipping a map's: the order an ability answers is its stock
+ * profile's Order whatever Order text a map gives the ability (S_AbilityOrder), as in retail, where a map that
+ * wants a spell on another order bases it on Channel. */
+cstring_t G_AbilityProfileText(uint32_t code, cstring_t field) {
+    cstring_t value = NULL;
+    FOR_LOOP(i, abilityConfigTableCount)
+        if ((value = Stb_IniCacheFind(abilityConfigTables + i, GetClassName(code), field))) break;
+    return value;
+}
+
 #ifdef BZ_TESTS
 bool G_TestPushAbilityConfig(cstring_t text) {
     stbIniCache_t *cache;

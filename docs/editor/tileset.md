@@ -49,7 +49,8 @@ tiles and cliff types) and the vertices that name them; `ed_tileset.c` holds the
     count tiles of `ED_MAX_TILES` (16).
   - Additional textures (`WESTRING_MODTEX_ADDITIONALTEX`, custom only): a menu of `[TileSets]` and that tileset's own
     tiles. Add Tile puts the chosen one at the list's end, Replace Tile in the chosen base tile's place, whose vertices
-    then stand on it; neither takes a cliff tile or a tile the list has, and Add Tile no seventeenth.
+    then stand on it; neither takes a cliff tile or a tile the list has, and Add Tile no seventeenth. The AI bridge's
+    `ed_tileset` runs Add Tile and Remove Tile through the same code ([tile list](ai-tileset.md)).
   - Turning Use custom tileset off with lists that are not the base tileset's own asks
     `WESTRING_WARNING_REVERTINGTILESET` in `[StringDialog]`'s size: Yes makes them its own (as picking the tileset
     does), No keeps the custom tileset.

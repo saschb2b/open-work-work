@@ -50,7 +50,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_info` | | Map path, disk path, dirty flag, tileset, tile dimensions, world bounds, tile/cliff palettes, players, object counts and undo history |
 | `ed_list` | `<units\|doodads\|regions\|cameras> [offset] [limit]` | Lists placed records with index, id/name, position/rect and key properties (default limit 100, cap 500) |
 | `ed_terrain_query` | `<x0> <y0> <x1> <y1> [step]` | Samples terrain vertices (world coordinates, raw height, world Z, cliff layer, ground tile, cliff type, water/blight/ramp/boundary flags), capped at 256 samples |
-| `ed_terrain` | `<circle cx cy r \| rect x0 y0 x1 y1> <op> [arg...]` | One undoable `CMD_TERRAIN` edit: `tile <4cc\|slot>`, `blight`, `unblight`, `boundary`, `unboundary`, `height <z>`, `raise <dz>`, `lower <dz>`, `smooth`, `cliff <0..15> [cliff4cc]`, `water <shallow\|deep\|dry> [cliff4cc]`, `ramp`, `pond\|sea [depth] [bed tile]` ([ponds and seas](ai-ponds.md)). Lifts standing objects and rebuilds `wpm` and `shd` |
+| `ed_terrain` | `<circle cx cy r \| rect x0 y0 x1 y1> <op> [arg...]` | One undoable `CMD_TERRAIN` edit: `tile <4cc\|slot>`, `blight`, `unblight`, `boundary`, `unboundary`, `height <z>`, `raise <dz>`, `lower <dz>`, `smooth`, `cliff <0..15> [cliff4cc]`, `clifftype <cliff4cc\|slot>`, `water <shallow\|deep\|dry> [cliff4cc]`, `ramp`, `pond\|sea [depth] [bed tile]` ([ponds and seas](ai-ponds.md)). Lifts standing objects and rebuilds `wpm` and `shd` |
 | `ed_spawn` | `<id4cc> <player\|hostile\|passive> <x> <y> [facing]` | Places a unit, building, hero, item or start location as one undoable edit. `hostile` and `passive` are Neutral Hostile and Neutral Passive, which a map numbers 12 and 15, or 24 and 27 once 1.29's World Editor saved it or its `war3map.w3i` is format 28 (`W3_NeutralSlot`); a bare `15` on a 1.29 map is no player |
 | `ed_doodad` | `<id4cc> <x> <y> [facing] [scale] [variation]` | Places a doodad or destructable as one undoable edit |
 | `ed_scatter` | `<id4cc[,id4cc...]> <circle cx cy r \| rect x0 y0 x1 y1> <count> [spacing] [seed]` | Strews doodads over a shape where the ground takes them, as one edit ([scattering doodads](ai-scatter.md)) |
@@ -62,6 +62,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_player` | `<number> <user\|computer\|neutral\|rescuable\|none> [race] [name]` | Turns a player slot on or off and sets its controller, race and name, with a start location for a new player ([players and map texts](ai-players.md)) |
 | `ed_mapinfo` | `[<name\|author\|desc\|players> <text>]` | Sets or lists Map Properties' name, author, description and suggested players |
 | `ed_atmosphere` | `[fog <off\|style zstart zend density r g b>\|weather <id\|off>\|light <letter\|off>\|sound <type\|off>\|water <r g b [a]\|off>]` | Map Properties' fog, weather, light and sound environments and water tint, one undoable edit each ([atmosphere](ai-atmosphere.md)) |
+| `ed_tileset` | `[add\|remove <tile4cc>]` | Lists the base tileset, custom flag, ground tiles and cliff types, or adds or removes one ground tile of any tileset as Modify Tileset does (16 at most, no cliff tile), one undoable edit; `ed_terrain` paints only listed tiles ([tile list](ai-tileset.md)) |
 | `ed_obj_list` | `<kind> [custom\|all] [filter]` | Lists Object Editor entries (`unit`, `item`, `dest`, `doodad`, `ability`, `buff`, `upgrade`) |
 | `ed_obj_new` | `<kind> <base4cc> <name> [id4cc]` | Creates a custom Object Editor entry via `Ed_ObjNew` and replies with its assigned 4CC id |
 | `ed_obj_get` | `<kind> <id4cc> <field4cc\|name> [level]` | Reads one Object Editor field value and modified flag |
@@ -121,3 +122,11 @@ python3 tools/oww.py editor \
   banks' ground. Checked by `editor_ai_water.water_painted_over_water_keeps_its_depth_and_surface`
   (`games/warcraft-3/tests/test_editor_ai_water.c`). The Terrain palette's water brushes still take the layer pressed
   on (a TODO in `ed_terrain.c`: World Editor 1.29.2 is not compared there).
+- **Cliff type alone.** `cliff <layer> [cliff4cc]` sets the type only together with one layer for the whole shape,
+  so it flattens ground of mixed layers. `clifftype` sets only each vertex's cliff type (`Ed_SetCliffType`) and keeps
+  its layer, height, water and flags: Replace Cliff Type (Advanced menu) over a shape instead of the whole map, and
+  for every type in it. `ed_terrain rect -2048 -2048 2048 2048 clifftype CYdi` turns a Cityscape map's square city
+  cliffs (`CYsq`) into dirt cliffs. A cliff the map's tileset does not list is an error that changes nothing; add it
+  to the tileset first (Modify Tileset). Checked by
+  `editor_ai_clifftype.clifftype_changes_only_the_cliff_type_of_the_shapes_vertices`
+  (`games/warcraft-3/tests/test_editor_ai_clifftype.c`).

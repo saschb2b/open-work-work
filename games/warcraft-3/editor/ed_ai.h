@@ -12,6 +12,7 @@
  *   ed_ai_scen.c    players (ed_player) and Map Properties' description texts (ed_mapinfo)
  *   ed_ai_atmos.c   Map Properties' fog, weather, light and sound environments, water tint (ed_atmosphere)
  *   ed_ai_scatter.c doodads strewn where the ground takes them (ed_scatter)
+ *   ed_ai_tileset.c the map's tile lists, a ground tile of any tileset added or removed (ed_tileset)
  */
 #ifndef ed_ai_h
 #define ed_ai_h
@@ -27,6 +28,8 @@ void Ed_ReplyError(cstring_t fmt, ...);
 bool Ed_AINeedMap(cstring_t cmd);
 bool Ed_AIId(cstring_t arg, uint32_t *out);
 cstring_t Ed_AIIdStr(uint32_t id, char out[5]);
+/* A comma-separated list of four-character ids (ground tiles or cliff types) into out, cut where size ends. */
+void Ed_AIIdList(uint32_t const *ids, uint32_t count, char *out, size_t size);
 bool Ed_AIFloat(cstring_t arg, float *out);
 bool Ed_AIInt(cstring_t arg, int32_t *out);
 /* A text file the bridge names, read whole for a command; NULL, with the reply's error for cmd, when it cannot be. */
@@ -48,5 +51,7 @@ void Ed_AIAtmosInit(void);
 void Ed_AIAtmosShutdown(void);
 void Ed_AIScatterInit(void);
 void Ed_AIScatterShutdown(void);
+void Ed_AITilesetInit(void);
+void Ed_AITilesetShutdown(void);
 
 #endif

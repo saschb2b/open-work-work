@@ -269,7 +269,8 @@ BZ_ABILITY_PROC(CAbilityFrenzy) {
     spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?
         *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
     uint32_t code = call && call->item ? call->item->code : 0;
-    if (code == MAKEFOURCC('A','b','s','k')) {
+    /* By AbilityData code: a map's copy of Berserk was taken for Bloodlust, which wants a unit target, and refused. */
+    if (G_AbilityCode(code) == MAKEFOURCC('A','b','s','k')) {
         switch (msg) {
         case A_VALIDATE:
             return target.type == SPELL_TARGET_NONE && S_SpellIsAliveTarget(ent);
