@@ -272,8 +272,6 @@ Known rough edges of the supporting class:
 
 Known rough edges of the first class:
 
-- The opening cast is the policy's only: autocast still has no turn on the chase
-  ([autocast](autocast.md#in-an-attack-and-on-attack-move)).
 - The caster does not walk into cast range; it casts on what is in range from where it fights or chases.
 - Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the data says that a buff
   breaks on damage.

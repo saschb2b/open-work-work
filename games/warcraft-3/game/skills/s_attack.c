@@ -1683,10 +1683,11 @@ static void ai_attack_walk(edict_t *ent) {
         return;
     }
     cooldown_ready = attack_cooldown_elapsed(ent);
-    /* Fix: a computer's or a creep's caster had its first cast turn at its first swing, so a Mountain King walked up
-     * to his target before throwing the Storm Bolt he could have thrown from 600 away. On the chase it now gets the
-     * same turn, at the same 300 ms cadence, while the target is beyond its weapon's reach. */
-    if (attack_target_out_of_range(ent) && G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent)) return;
+    /* Fix: a caster had its first cast turn at its first swing, so a Mountain King walked up to his target before
+     * throwing the Storm Bolt he could have thrown from 600 away, and a player's Priest swung before she healed. On
+     * the chase it now gets the combat turn of the swings, autocast first, at the same 300 ms cadence, while the
+     * target is beyond its weapon's reach (issue #593): 1.29.2's Priest heals on the order's first tick. */
+    if (attack_target_out_of_range(ent) && G_TryUnitCombatAutocast(ent)) return;
     if (attack_target_out_of_range(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving

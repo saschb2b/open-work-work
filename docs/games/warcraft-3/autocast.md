@@ -197,11 +197,12 @@ Hold Position has stable persistent no-chase state, channel interruption, queue 
 
 A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
 
-`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from three thinkers in `s_attack.c`:
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from four thinkers in `s_attack.c`:
 
 | Thinker | When | After a cast |
 | --- | --- | --- |
 | `ai_melee_cooldown`, `ai_ranged_cooldown` | between two swings or shots, whatever started the attack: acquisition, retaliation, attack-move, Patrol, Follow, Hold Position or the player's Attack order | the tick ends; the target, the weapon cooldown and the retained attack-move, Patrol or Follow are untouched, and the next swing follows |
+| `ai_attack_walk` | while chasing a target beyond its weapon's reach, whatever started the attack | the tick ends; the chase goes on with the same target and order |
 | `ai_attackmove_walk` | while walking, before the enemy scan, as `ai_stand` orders it | the tick ends; the unit walks on, and the next acquisition slot scans for enemies |
 
 Only abilities on the shared cast processor (`AB_SPELL`) take the combat turn. `S_CastUnitTargetSpell`, `S_CastNoTargetSpell` and `S_CastPointTargetSpell` validate cooldown, mana, cast range and the target list as for a player's cast and then resolve it where the caster stands: no approach, no change of `currentmove` or `goalentity`. That is why nothing has to be resumed, why the player's own Attack order keeps its target through a cast, why a held unit never leaves its place, and why a creep stays in `CREEP_GUARD_COMBAT`: its guard phase only changes when its attack ends. A caster only casts on what is already inside the spell's cast range; it does not walk to a target.
@@ -212,11 +213,18 @@ Attack modifiers (Searing Arrows and its relatives) are not part of this: they a
 
 After the autocast, the same turn goes to `S_TryUnitAICast`: a computer player's or a creep's unit that is attacking uses its spells that have no autocast ([spells cast by computer players and creeps](ai-spell-casting.md)). `G_TryUnitCombatAutocast` therefore no longer returns early for a unit without a selected autocast.
 
-Not covered yet:
-
-- A unit chasing its target (`ai_attack_walk`) has no turn until its first swing.
+The chase used to have only the computer's turn (`S_TryUnitAICast`), so a player's Priest walked up and swung before
+she healed anyone (issue #593). Measured in 1.29.2 with a JASS probe map: a Priest ordered to attack a Footman 1000
+away, with Heal on autocast (its default) and a wounded Peasant beside her, cast Heal on the first tick of the order
+before moving, took up the Attack order again after the cast and healed again whenever Heal's cooldown allowed,
+chasing in between. Test: `t_autocast_chase.c`.
 
 A buff is not cast again on a unit that carries it ([Not on a unit that has the buff](#not-on-a-unit-that-has-the-buff)), so a Sorceress in a fight slows each enemy once and moves on.
+
+Measured in the same probe: a Sorceress's Slow on autocast (its default too) went only to Footmen that were already
+fighting in melee, 0.5 to 1.6 s after they arrived, never to a Footman walking toward her, fleeing, or attacking a
+farm inside Slow's 700 range, whether she stood, chased or had an Attack order. This engine slows any enemy in range
+([#622](https://github.com/saschb2b/open-work-work/issues/622)).
 
 ## The shared acquisition
 
