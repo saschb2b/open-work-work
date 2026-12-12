@@ -158,7 +158,6 @@ void CL_PrepLoading(void) {
     if (cl.refresh_prepped) return;
     if (!cl.layout[LAYER_LOADING] || !*cl.configstrings[CS_WORLD]) {
         Com_Error(ERR_DROP, "Incomplete loading presentation");
-        return;
     }
     double const load_start = MAP_LOAD_NOW();
     double stage_start = load_start;

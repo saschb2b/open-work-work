@@ -371,51 +371,6 @@ bool Sys_OpenFolder(cstring_t path) {
 #endif
 }
 
-/* Read a line from stdin for dedicated server console input.
- * Returns NULL if no input is available (non-blocking check). */
-#ifndef __EMSCRIPTEN__
-static string_t Sys_ConsoleInput(void) {
-    static char line[256];
-    static char *pos = line;
-    int ch;
-
-    if (!Cvar_Integer("dedicated", 0)) {
-        return NULL;
-    }
-    /* Non-blocking check: is there data on stdin? */
-#ifdef _WIN32
-    if (!_kbhit()) {
-        return NULL;
-    }
-#else
-    fd_set fds;
-    struct timeval tv;
-    FD_ZERO(&fds);
-    FD_SET(STDIN_FILENO, &fds);
-    tv.tv_sec = 0;
-    tv.tv_usec = 0;
-    if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) <= 0) {
-        return NULL;
-    }
-#endif
-    while (1) {
-        ch = fgetc(stdin);
-        if (ch == EOF) {
-            pos = line;
-            return NULL;
-        }
-        if (ch == '\n') {
-            *pos = '\0';
-            pos = line;
-            return line;
-        }
-        if (pos < line + sizeof(line) - 1) {
-            *pos++ = (char)ch;
-        }
-    }
-}
-#endif /* !__EMSCRIPTEN__ */
-
 /* The browser supplies frame scheduling; never busy-wait on its event thread.
  * Keep the real client/server frame order identical to the native loop. */
 typedef struct {
@@ -439,6 +394,8 @@ typedef struct {
     uint32_t msec;  /* milliseconds the posted call advances the server */
     uint32_t owed;  /* milliseconds that passed while a call was running, given to the next one */
     double last_ms; /* wall time of the last call, for com_profile */
+    int error;      /* Com_Error's code + 1 when the last call ended in one, 0 otherwise; raised again at collect */
+    char errmsg[MAXPRINTMSG]; /* its text: the worker's com_errormsg is its own thread's */
 } server_worker_t;
 
 static server_worker_t server_worker;
@@ -491,14 +448,22 @@ static void Com_FinishLocalCheckpoints(void) {
     }
 }
 
+/* A Com_Error on this thread unwinds to its own frame here, fatal ones too: a longjmp cannot reach the main thread's
+ * stack, and this thread can neither wait for itself in a shutdown nor touch client state. The main thread raises it
+ * again when it collects the call (Com_ServerWorkerCollect), where a drop disconnects and a fatal error exits. */
 static int Com_ServerWorkerMain(void *unused) {
+    jmp_buf frame;
     (void)unused;
     com_in_server_worker = true;
+    com_abortframe = &frame, com_fatalunwinds = true;
     for (;;) {
         SDL_SemWait(server_worker.work);
         if (server_worker.stop) break;
         Uint64 start = SDL_GetPerformanceCounter();
-        SV_FrameWorker(server_worker.msec);
+        if ((server_worker.error = setjmp(frame)))
+            snprintf(server_worker.errmsg, sizeof(server_worker.errmsg), "%s", com_errormsg);
+        else
+            SV_FrameWorker(server_worker.msec);
         Uint64 end = SDL_GetPerformanceCounter();
         Uint64 frequency = SDL_GetPerformanceFrequency();
         server_worker.last_ms = frequency ? (double)(end - start) * 1000.0 / frequency : 0.0;
@@ -536,6 +501,11 @@ static bool Com_ServerWorkerCollect(bool wait) {
     if (wait) SDL_SemWait(server_worker.done);
     else if (SDL_SemTryWait(server_worker.done) != 0) return false;
     server_worker.pending = false;
+    if (server_worker.error) {
+        int const code = server_worker.error - 1;
+        server_worker.error = 0;
+        Com_Error((errorCode_t)code, "%s", server_worker.errmsg);
+    }
     Com_FinishLocalCheckpoints();
     SV_ApplyDeferredPauseCvar();
     return true;
@@ -636,7 +606,7 @@ static bool Com_ServerStep(main_frame_state_t const *state, bool thread) {
 /* One pass of the main loop. With the server thread the order is: take a finished server frame, prepare the client
  * (input, snapshots, commands), hand the server its next frame, draw. A server frame still running at the start
  * keeps running through this pass; the client draws the last snapshot it has and the server gets the time later. */
-static void Main_Frame(void *argument) {
+static void Main_FrameRun(void *argument) {
     main_frame_state_t *state = (main_frame_state_t *)argument;
     uint32_t current_time = SDL_GetTicks();
     uint32_t elapsed = current_time - state->previous_time;
@@ -688,6 +658,28 @@ static void Main_Frame(void *argument) {
         state->frame_count >= (uint32_t)Cvar_Integer("com_frame_limit", 0))
         Com_Quit();
     if (Com_ParentGone(current_time)) Com_Quit(); /* a hidden or test run whose starter is gone (sys_parent.c) */
+}
+
+/* ERR_DROP caught on the main thread (Quake 2's CL_Drop and SV_Shutdown): the client leaves for the menu's disconnect
+ * screen and the local server ends. The frame is disarmed first, so an error in here is fatal instead of looping. */
+static void Com_Drop(main_frame_state_t const *state) {
+    com_abortframe = NULL;
+    Com_ServerWorkerJoin();
+    if (!state->dedicated) CL_Disconnect(com_errormsg, true);
+    SV_Shutdown();
+}
+
+/* Quake 2's abortframe: a Com_Error(ERR_DROP) anywhere in a frame on this thread unwinds to here. Armed only while a
+ * frame runs, so a drop during start-up, in the editor or in a +test run, which never get here, is fatal. */
+static void Main_Frame(void *argument) {
+    jmp_buf frame;
+    if (setjmp(frame)) {
+        Com_Drop(argument);
+        return;
+    }
+    com_abortframe = &frame;
+    Main_FrameRun(argument);
+    com_abortframe = NULL;
 }
 
 /* Between two tests of a `+test` run, which never reaches the main loop. */

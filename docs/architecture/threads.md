@@ -73,6 +73,7 @@ touches. A new periodic client read of server state must not exist: the server t
 | `Netchan_OutOfBandPrint`, `NET_AdrToString`, `MSG_ReadString2` scratch | both | Heap buffer, thread-local buffers |
 | Game random numbers | game | Own generator `G_Rand`/`G_SeedRandom` (`g_utils.c`) instead of libc `rand()`, which the renderer's particles also draw from and which Windows keeps per thread |
 | Control-group checkpoints of a save | saved on the server thread, written by the client | Queued (`Com_CommitLocalCheckpoint`), written at step 1 |
+| `Com_Error` in a server frame | raised on the server thread, handled by the main thread | The server thread's own abort frame (`com_abortframe` is per thread); the code and text go back with the call and `Com_ServerWorkerCollect` raises them again on the main thread ([errors](runtime.md#errors)) |
 | Sound listener | main thread sets it, the mixer reads it | `S_Lock` (ThreadSanitizer found the unlocked write; it predates the server thread) |
 
 Lock order: `sheet_pool_lock`, then `fs_lock`, then `cvar_lock` or an archive lock. `FS_ReadFileAll` picks its
