@@ -461,6 +461,8 @@ void UI_InheritFrom(frameDef_t *frame, cstring_t inheritName);
 uint32_t UI_LoadTexture(cstring_t file, bool decorate);
 uint32_t UI_LoadModel(cstring_t file, bool decorate);
 cstring_t UI_GetString(cstring_t textID);
+/* A host lookup UI_GetString asks before the StringLists; it returns NULL to keep the FDF's text. */
+void UI_SetStringOverride(cstring_t (*lookup)(cstring_t));
 
 /* -------------------------------------------------------------------------- */
 /* FDF host services (implemented by host module — parser uses these)          */
@@ -1211,6 +1213,8 @@ static uint16_t ui_frame_source[MAX_UI_CLASSES]; /* index + 1 into ui_source_fil
 static uint16_t ui_current_source;
 static uintptr_t ui_camera_event_instance_id = 1;
 static void (*ui_release_camera_event_instance)(uintptr_t);
+/* The host's replacement for a StringList entry (a map's war3mapSkin.txt [FrameDef] in the game), NULL when none. */
+static cstring_t (*ui_string_override)(cstring_t);
 
 void FDF_ParseFrame(wordExtractor_t *p, frameDef_t *frame);
 static void UI_CopyDisplayString(char *out, size_t out_size, cstring_t in);
@@ -1243,6 +1247,8 @@ void UI_ClearTemplates(void) {
 void UI_SetCameraEventRelease(void (*release)(uintptr_t)) {
     ui_release_camera_event_instance = release;
 }
+
+void UI_SetStringOverride(cstring_t (*lookup)(cstring_t)) { ui_string_override = lookup; }
 
 frameDef_t *UI_Spawn(FRAMETYPE type, frameDef_t *parent) {
     FOR_LOOP(i, MAX_UI_CLASSES) {
@@ -2239,6 +2245,9 @@ void UI_SetTextPointer(frameDef_t *frame, cstring_t text) {
 }
 
 cstring_t UI_GetString(cstring_t textID) {
+    cstring_t value = ui_string_override ? ui_string_override(textID) : NULL;
+
+    if (value) return value;
     FOR_EACH_LIST(stringListItem_t, it, strings) {
         if (!strcmp(textID, it->name)) {
             return it->value;
