@@ -54,7 +54,7 @@ version, or one recorded with another `BZ_PROTOCOL_VERSION`, is refused with the
 
 | Record | Payload |
 |---|---|
-| `SIGNON` | configstrings and entity baselines at the start, as `svc_configstring` / `svc_spawnbaseline` |
+| `SIGNON` | what a connecting client gets at the start: configstrings, the loading screen (`svc_loading_screen` chunks of `sv.loading`; a client registers the map only under it) and entity baselines (`svc_spawnbaseline`) |
 | `TICK` | `{sv.time, sv.framenum}`; every record after it has that game time |
 | `BEGIN` | every configstring when a perspective begins (more of them follow as `EVENTS` when they exceed half a message) |
 | `EVENTS` | what the perspective's client received, its snapshot cut out |

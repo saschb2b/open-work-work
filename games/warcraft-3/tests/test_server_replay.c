@@ -25,7 +25,7 @@ typedef struct {
     entityState_t ent[SRP_EDICTS], base[SRP_EDICTS];
     bool live[SRP_EDICTS];
     player_t ps;
-    uint32_t time, frames, prints, bad;
+    uint32_t time, frames, prints, bad, loading; /* loading: bytes of the loading screen received */
     char print[64];
 } srpWorld_t;
 
@@ -34,6 +34,7 @@ static gameClient_t srp_player;
 static struct game_export srp_ge;
 static srpWorld_t srp_live;
 static uint32_t const srp_mark_ticks[SRP_MARKS] = { 60, 130, 205, 255 };
+static uint8_t srp_loading[MAX_MSGLEN / 2 + 100]; /* a loading screen larger than one signon record */
 static srpWorld_t srp_marks[SRP_MARKS];
 
 /* The replay directory of these tests (FS_UserPath and FS_CreateDirectoryPath live in common.c, not linked here). */
@@ -53,6 +54,11 @@ static void srp_parse(srpWorld_t *w, uint8_t const *data, uint32_t size) {
         case svc_nop: break;
         case svc_configstring: MSG_ReadShort(&msg); MSG_ReadString2(&msg); break;
         case svc_console_print: snprintf(w->print, sizeof(w->print), "%s", MSG_ReadString2(&msg)); w->prints++; break;
+        case svc_loading_screen:
+            MSG_ReadLong(&msg), MSG_ReadLong(&msg), n = MSG_ReadLong(&msg);
+            if (n < 0 || msg.readcount + (uint32_t)n > msg.cursize) { w->bad = 3000; return; }
+            msg.readcount += (uint32_t)n, w->loading += (uint32_t)n;
+            break;
         case svc_spawnbaseline:
             n = MSG_ReadEntityBits(&msg, &bits);
             MSG_ReadDeltaEntity(&msg, &w->base[n], n, bits);
@@ -129,6 +135,7 @@ static void srp_setup(void) {
     svs.client_entities = MemAlloc(sizeof(entityState_t) * svs.num_client_entities);
     strlcpy(sv.configstrings[CS_WORLD], "Maps/Replay.w3m", sizeof(sv.configstrings[CS_WORLD]));
     sv.state = ss_game, sv.loading_released = true;
+    SZ_Init(&sv.loading, srp_loading, sizeof(srp_loading)), sv.loading.cursize = sizeof(srp_loading);
     client_t *cl = &svs.clients[0];
     *cl = (client_t){ .state = cs_spawned, .lastframe = (uint32_t)-1, .edict = &srp_edicts[1], .name = "Tester" };
     cl->netchan.remote_address.type = NA_LOOPBACK;
@@ -208,6 +215,7 @@ TEST(server_replay, recorded_game_seeks_to_what_the_client_held) {
         T_ASSERT(Replay_Seek(&rp, 0, REPLAY_VIEW_FOG, want->time, srp_visit, &w) > 0);
         srp_expect_same(&w, want);
         T_ASSERT(!w.live[3]); /* the player's fog */
+        T_EQ(w.loading, (uint32_t)sizeof(srp_loading)); /* the signon carries the whole loading screen */
     }
     /* A seek decodes only from the latest keyframe: 25.5 s in, at most one keyframe interval of snapshots. */
     memset(&w, 0, sizeof(w));

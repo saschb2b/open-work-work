@@ -75,10 +75,21 @@ static void SV_ReplayConfigStrings(replayRecord_t first, replayRecord_t rest, ui
     SV_ReplayFlushWork(type, perspective);
 }
 
-/* The signon every perspective starts from: configstrings, then each entity's baseline, as SV_Baselines_f sends. */
+/* The signon every perspective starts from, as a connecting client gets it: configstrings, the loading screen
+ * (SV_SendLoadingScreen; a client registers the map only under it), then each entity's baseline (SV_Baselines_f). */
 static void SV_ReplaySignon(void) {
     entityState_t empty = { 0 }, base;
     SV_ReplayConfigStrings(REPLAY_REC_SIGNON, REPLAY_REC_SIGNON, 0);
+    if (!sv.loading.cursize) fprintf(stderr, "SV_Replay: no loading screen to record; a viewer cannot load this game\n");
+    for (uint32_t pos = 0, size; pos < sv.loading.cursize; pos += size) {
+        size = MIN(sv.loading.cursize - pos, SV_REPLAY_CHUNK - BZ_LOADING_HEADER_SIZE);
+        MSG_WriteByte(&sv_replay.work, svc_loading_screen);
+        MSG_WriteLong(&sv_replay.work, (int)sv.loading.cursize);
+        MSG_WriteLong(&sv_replay.work, (int)pos);
+        MSG_WriteLong(&sv_replay.work, (int)size);
+        MSG_Write(&sv_replay.work, sv.loading.data + pos, size);
+        SV_ReplayFlushWork(REPLAY_REC_SIGNON, 0);
+    }
     for (int i = 0; sv.baselines && i < ge->num_edicts; i++) {
         if (EDICT_NUM(i)->svflags & SVF_NOCLIENT) continue;
         if (sv_replay.work.cursize + 128 > SV_REPLAY_CHUNK) SV_ReplayFlushWork(REPLAY_REC_SIGNON, 0);
