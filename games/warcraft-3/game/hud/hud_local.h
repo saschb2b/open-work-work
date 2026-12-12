@@ -181,6 +181,7 @@ uint32_t UI_LiveImage(uint32_t image);
 cstring_t UI_ImageKey(uint32_t image);
 bool UI_IsWideChromeKey(cstring_t key);
 cstring_t UI_ThemeImagePath(cstring_t key);
+bool UI_TextureAssetExists(cstring_t resolved);
 uint32_t UI_LiveFont(uint32_t font);
 void UI_ResetHud(void);
 void UI_LoadHud(void);

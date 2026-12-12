@@ -1997,8 +1997,9 @@ static handle_t status_icon_missing_read(cstring_t path, uint32_t *size) {
     if (size) *size = 0;
     return NULL;
 }
+/* Counts every archive access, probe or read, so the cache tests see the info panel's existence probes. */
 static bool status_icon_missing_read_access(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
-    if (mode != GAME_ASSET_READ || !io) return false;
+    if (mode != GAME_ASSET_READ || !io) return status_icon_read_count++, false;
     io->bytes = status_icon_missing_read(path, &io->size);
     return io->bytes != NULL;
 }
