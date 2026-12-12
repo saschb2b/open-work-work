@@ -38,7 +38,9 @@ uint32_t CreateLeaderboard(jass_t *j) {
     return jass_pushlighthandle(j, board, "leaderboard");
 }
 uint32_t DestroyLeaderboard(jass_t *j) { G_FreeLeaderboard(jass_checkhandle(j, 1, "leaderboard")); return 0; }
-uint32_t LeaderboardDisplay(jass_t *j) { leaderboard_t *b = jass_checkhandle(j, 1, "leaderboard"); bool show = jass_checkboolean(j, 2); G_SetLeaderboardDisplayed(b, currentplayer, show); return 0; }
+uint32_t LeaderboardDisplay(jass_t *j) { leaderboard_t *b = jass_checkhandle(j, 1, "leaderboard"); bool show = jass_checkboolean(j, 2);
+    if (G_RunningMapMain()) return 0; /* 1.29.2 shows no board displayed in main(); G_RunningMapMain */
+    G_SetLeaderboardDisplayed(b, currentplayer, show); return 0; }
 uint32_t IsLeaderboardDisplayed(jass_t *j) { API_EACH_PLAYER(IsLeaderboardDisplayed); leaderboard_t *b = jass_checkhandle(j, 1, "leaderboard"); return jass_pushboolean(j, G_IsLeaderboardDisplayed(b, currentplayer)); }
 uint32_t LeaderboardGetItemCount(jass_t *j) { leaderboard_t *b = jass_checkhandle(j, 1, "leaderboard"); return jass_pushinteger(j, b && b->inuse ? (int32_t)b->item_count : 0); }
 uint32_t LeaderboardSetSizeByItemCount(jass_t *j) { leaderboard_t *b = jass_checkhandle(j, 1, "leaderboard"); int32_t n = jass_checkinteger(j, 2); if (b && b->inuse) { b->size_by_item_count = MAX(0, n); G_MarkLeaderboardDirty(b); } return 0; }

@@ -3633,6 +3633,7 @@ timerdialog_t *G_AllocTimerDialog(gtimer_t *timer);
 void G_FreeTimerDialog(timerdialog_t *dialog);
 void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visible);
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player);
+bool G_RunningMapMain(void);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);
 void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size);

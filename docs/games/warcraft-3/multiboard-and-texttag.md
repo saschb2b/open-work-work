@@ -161,6 +161,9 @@ later and `click_at` on the button centre (1258, 56 at 1280x720).
 
 Do not widen `entityState_t` / `playerState_t` for either widget.
 
+A multiboard displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
+[Map Initialization](leaderboards.md#map-initialization).
+
 ## Save/Load
 
 Save version 163 writes each multiboard's cells as a count and that many cells (`F_MULTIBOARD_CELLS` in `g_save.c`, after `rows` and `cols`); the reader checks the count against `rows * cols`, frees the baseline map's cells and sizes the board with `G_ResizeMultiboard` before reading its cells ([save/load](save-load.md)). Save format version 76 persists multiboards, item views, and texttags (including `texttag.unit` via `F_EDICT` and texttag presentation generations) and JASS handle identity through registry indexes, plus per-client suppression and Team Resources collapse flags.

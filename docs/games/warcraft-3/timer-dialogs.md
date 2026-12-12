@@ -103,6 +103,9 @@ Hours are not capped at two digits. The formatter uses the timer's remaining mil
 
 `UI_ShowInterface(false)` already hides every normal HUD layer except `LAYER_CINEMATIC`, so the timer dialog follows the existing cinematic/interface visibility policy without special-case code.
 
+A timer dialog displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
+[Map Initialization](leaderboards.md#map-initialization).
+
 ## Reconnect And Save/Load
 
 `G_ClientBegin()` writes the current timer-dialog layer so a connecting/reconnecting client receives the authoritative presentation state.
