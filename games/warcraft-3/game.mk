@@ -822,6 +822,7 @@ test-game-import-boundary: test-game-abi-boundary
 
 test-game-abi-boundary:
 	@python3 tools/game_abi_audit.py
+	@python3 -m unittest -q tests/test_game_abi_audit.py
 	@# The engine-boundary audit's own matcher fixtures: nothing ran them, and one named a removed game's term.
 	@python3 tools/engine_boundary_audit.py --self-test
 

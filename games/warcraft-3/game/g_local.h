@@ -3556,6 +3556,7 @@ void G_UnitWakeUp(edict_t *);
 bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 edict_t *G_Spawn(void);
+edict_t *G_SpawnFresh(void);
 void SP_CallSpawn(edict_t *);
 void G_BindEntityData(edict_t *);
 void G_BindEntityRuntime(edict_t *);

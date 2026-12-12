@@ -1696,8 +1696,10 @@ void G_InitWaypoints(void) {
     uint32_t base;
     if (level.waypoints.count) return;
     base = level.waypoints.base = globals.num_edicts;
+    /* G_SpawnFresh, not G_Spawn: a freed slot below num_edicts broke the ring when it was built lazily (Waypoint_add
+     * after edicts were freed); gi.error reported it 1024 times and returned, and now it would end the session. */
     FOR_LOOP(i, MAX_WAYPOINTS) {
-        edict_t *waypoint = G_Spawn();
+        edict_t *waypoint = G_SpawnFresh();
         if (waypoint != g_edicts + base + i) gi.error("G_InitWaypoints: waypoint ring is not contiguous\n");
         waypoint->svflags |= SVF_NOCLIENT;
     }

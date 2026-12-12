@@ -12,9 +12,13 @@
 #include "../g_local.h"
 
 void setup_test_world(void);
+void reset_entities(void);
+slkTestData_t *parse_slk_string(char const *slk_text);
+void free_slk_rows(slkTestData_t *rows);
 
 static jmp_buf spawn_frame;
 static char spawn_error[256];
+static slkTestData_t *dest_rows, *dest_saved;
 
 /* Stands in for the import: records the text and never returns, as PF_error. */
 static void __attribute__((noreturn)) spawn_error_import(cstring_t fmt, ...) {
@@ -38,6 +42,45 @@ void G_TestRestoreUnplacedDestructable(void) {
     dstr = G_AddDestructable(ent);
     dstr->map_placed = true, dstr->editor_id = 0xdead;
     G_RestoreDestructableData(ent);
+}
+
+/* For save tests that put a destructable record on a class the fixture data has no DestructableData row for (a
+ * Peasant, the B00X tree): LoadGame refuses such a record (G_RestoreDestructableData), which now ends the load. Gives
+ * id a row until G_TestPopDestructableRow; one at a time. */
+void G_TestPushDestructableRow(uint32_t id) {
+    static char slk[128]; /* parse_slk_string keeps the text, not a copy */
+    snprintf(slk, sizeof(slk), "ID;PWXL;N;E\nC;Y1;X1;K\"ID\"\nC;Y1;X2;K\"file\"\nC;Y2;X1;K\"%.4s\"\nC;Y2;X2;K\"Tree\"\nE\n",
+             (char const *)&id);
+    dest_rows = parse_slk_string(slk);
+    dest_saved = G_SetSLKRows("DestructableData", dest_rows);
+}
+
+/* Edicts bound (or rebound by the load) while the row was in place outlive the test, so they are bound again to the
+ * restored table before the rows are freed: a Peasant left pointing at them read as a destructable in later tests. */
+void G_TestPopDestructableRow(void) {
+    free_slk_rows(G_SetSLKRows("DestructableData", dest_saved)); /* hands back the pushed row */
+    FILTER_EDICTS(ent, ent->inuse) ent->data.DestructableData = G_DestructableData(ent->class_id);
+    free_slk_rows(dest_rows), free_slk_rows(dest_saved);
+    dest_rows = dest_saved = NULL;
+}
+
+/* A ring built lazily (Waypoint_add with none yet) after edicts were freed took the freed slots from G_Spawn, so it
+ * was not base + index; G_InitWaypoints reported that through gi.error 1024 times and went on with the broken ring. */
+TEST(wc3_game_error, a_waypoint_ring_built_after_frees_is_contiguous) {
+    struct game_import const saved = gi;
+    edict_t *spare[4], *volatile waypoint = NULL;
+    reset_entities();
+    FOR_LOOP(i, 4) spare[i] = G_Spawn();
+    FOR_LOOP(i, 4) G_FreeEdict(spare[i]);
+    level.time += 2000; /* past the one-second reuse delay, so G_Spawn would hand the freed slots out again */
+    spawn_error[0] = '\0';
+    gi.error = spawn_error_import;
+    if (!setjmp(spawn_frame)) waypoint = Waypoint_add(&(vec2_t){ 64.0f, 0.0f });
+    gi = saved;
+    T_STREQ(spawn_error, "");
+    T_EQ(level.waypoints.count, MAX_WAYPOINTS);
+    T_ASSERT(g_edicts + level.waypoints.base == spare[3] + 1); /* past the freed slots, none of them reused */
+    T_ASSERT(waypoint == g_edicts + level.waypoints.base);
 }
 
 /* About forty callers skip their effect when G_Spawn has no slot, so a full edict table is not a reason to end the

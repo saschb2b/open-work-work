@@ -29,6 +29,8 @@ uint32_t G_GetTestSelectionChecks(void);
 bool run_test_jass(cstring_t src);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
+void G_TestPushDestructableRow(uint32_t id); /* t_game_error.c */
+void G_TestPopDestructableRow(void);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
 void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t body_size,
                                 attackType_t type, int32_t min_damage, int32_t max_damage,
@@ -6277,6 +6279,7 @@ TEST(wc3_save, blight_world_and_growth_state_round_trip) {
     edict_t *unit;
 
     setup_test_world(); reset_entities();
+    G_TestPushDestructableRow(MAKEFOURCC('h','p','e','a')); /* its destructable record needs data to load */
     unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
     blightGrowth_t *growth = G_AddBlightGrowth(unit);
     growth->ability = ability;
@@ -6302,6 +6305,7 @@ TEST(wc3_save, blight_world_and_growth_state_round_trip) {
     }
     T_ASSERT(G_GetDestructable(unit)->blighted);
     remove(filename);
+    G_TestPopDestructableRow();
 }
 
 TEST(wc3_save, field_collision_round_trip) {
@@ -6920,6 +6924,7 @@ TEST(wc3_save, soul_trap_links_and_world_state_survive_round_trip) {
 TEST(wc3_save, clears_nested_process_owned_fields) {
     cstring_t filename = Test_TempPath("wc3-save-nested-runtime.bin");
     reset_entities();
+    G_TestPushDestructableRow(MAKEFOURCC('h','p','e','a')); /* its destructable record needs data to load */
     edict_t *unit = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 0.0f, 0.0f);
     militia_t *state = G_AddMilitia(unit);
     state->partner = (edict_t *)(uintptr_t)1;
@@ -6933,6 +6938,7 @@ TEST(wc3_save, clears_nested_process_owned_fields) {
     T_ASSERT((!G_GetMilitia(unit) || !G_GetMilitia(unit)->partner) && (!G_GetDestructable(unit) || !G_GetDestructable(unit)->drop_sets));
     T_EQ(ARRAY_COUNT(G_GetDestructable(unit)->drop_sets), 0);
     remove(filename);
+    G_TestPopDestructableRow();
 }
 
 TEST(wc3_save, round_trip_actor_abilities) {

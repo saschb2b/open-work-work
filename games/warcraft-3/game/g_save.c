@@ -3159,6 +3159,8 @@ failed_entities:
 
 #ifdef BZ_TESTS
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+void G_TestPushDestructableRow(uint32_t id); /* tests/t_game_error.c */
+void G_TestPopDestructableRow(void);
 
 TEST(wc3_save, post_load_signon_preserves_saved_camera) {
     cstring_t const filename = Test_TempPath("wc3-camera-roundtrip.bin");
@@ -4510,6 +4512,7 @@ TEST(wc3_save, late_restore_failure_releases_loaded_pools) {
 TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     cstring_t const filename = Test_TempPath("wc3-pools.bin");
     reset_entities();
+    G_TestPushDestructableRow(MAKEFOURCC('h','p','e','a')); /* its destructable record needs data to load */
     edict_t *unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0, 0);
     edict_t *target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 64, 0);
     FOR_LOOP(i, sizeof(save_pools) / sizeof(save_pools[0])) {
@@ -4655,5 +4658,6 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     T_ASSERT(G_GetItem(unit)->carrier == target);
     T_EQ(G_GetItem(unit)->pending_use_slot, 5);
     remove(filename);
+    G_TestPopDestructableRow();
 }
 #endif

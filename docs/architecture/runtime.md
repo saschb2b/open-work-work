@@ -335,7 +335,10 @@ keeps the text in `com_errormsg` and then:
 - **Not every game failure is a `gi.error`.** `G_Spawn` at the edict cap (`MAX_GAME_ENTITIES`) logs
   `G_Spawn: no free edicts` and returns NULL, unlike Quake 2's `G_Spawn`. About forty callers skip their effect,
   missile or marker on NULL, and a full table should not end an RTS game. A caller that cannot go on without the
-  edict checks for NULL and raises the error itself (`G_InitWaypoints`). Pool exhaustion (`WC3 pool <name> exhausted`),
+  edict checks for NULL and raises the error itself (`G_InitWaypoints`). The waypoint ring takes its 1024 slots from
+  `G_SpawnFresh`, which only takes slots past `num_edicts` and never reuses a freed one. Built lazily with
+  `G_Spawn` after frees, the ring was not `base + index`, and the error that reported it went unnoticed while
+  `gi.error` returned. Pool exhaustion (`WC3 pool <name> exhausted`),
   an unknown component type and a save that names a destructable whose data or map placement is gone do raise
   `gi.error`. Before issue #479 the import printed and returned, so a load went on to apply that destructable's
   pathing, and pool exhaustion aborted the process instead of ending the session.
@@ -350,7 +353,14 @@ keeps the text in `com_errormsg` and then:
   is tested in `openwarcraft3-tests`, which links the real `PF_error` and game module:
   `games/warcraft-3/tests/test_game_error.c` (`game_error.*`) arms the frame and drives a game caller through a helper
   in `games/warcraft-3/game/tests/t_game_error.c` (`wc3_game_error.*`, which also holds the `G_Spawn` cap test). An
-  in-engine test that reaches `gi.error` without an armed frame ends the `+test` run with exit 1.
+  in-engine test that reaches `gi.error` without an armed frame ends the `+test` run with exit 1, and the shard
+  prints no test name. Find the test with `gdb -batch -ex 'break PF_error' -ex run -ex bt --args
+  build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'` (with the shard's `TEST_SHARD=N/4`). A
+  save test that puts a destructable record on a class with no DestructableData row in the fixture data (a Peasant,
+  the `B00X` tree) brackets itself with `G_TestPushDestructableRow(id)` and `G_TestPopDestructableRow()`, because a
+  load refuses such a record. The pop rebinds live edicts to the restored table, which is empty in the fixture data:
+  `G_SetSLKRows` now restores a saved empty table. Before, it refused to, and an injected row stayed for every later
+  test, so a later Peasant read as a destructable.
 
 ## Module Boundary
 
