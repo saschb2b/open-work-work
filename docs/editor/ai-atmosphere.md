@@ -21,7 +21,7 @@ of the dialog's kind; war3map.j's config and main follow, as after the dialog's 
 ed_atmosphere fog linear 900 5200 0.5 92 128 90   // a soft green haze that swallows the far forest
 ed_atmosphere weather FDgh                         // drifting green fog
 ed_atmosphere light C                              // Felwood's darker, greener day
-ed_atmosphere water 70 140 110 210                 // a clear, green pond
+ed_atmosphere water 215 255 235                    // water a touch greener, as bright as before
 ```
 
 - The choices come from the data, as the dialog's menus do: an id, letter or type the data does not have, a fog whose
@@ -30,6 +30,10 @@ ed_atmosphere water 70 140 110 210                 // a clear, green pond
   nothing. A map made with `ed_newmap` under The Frozen Throne is in format 25 or later.
 - The settings show in the game (test-play, a shot of the saved map), not in the editor's viewport, which draws the
   terrain without them.
+- The water tint multiplies the water's texture and its depth-made opacity (`SetWaterBaseColor`,
+  [water base color](../games/warcraft-3/water-base-color.md)): white is the water as the tileset draws it, and every
+  channel below 255 darkens it. A strong colour such as 70 140 110 turns a pond into a dark swamp; keep the channels
+  near 255 and lower only the ones to take out. An alpha below 255 shows more of the bed tile through the water.
 - Fog colour and water tint are kept in war3map.w3i as blue, green, red, alpha; the command takes and replies red,
   green, blue.
 
