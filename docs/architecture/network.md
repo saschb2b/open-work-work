@@ -479,6 +479,13 @@ a map session, and `SV_FindIndex()` cannot safely recycle an occupied network sl
 The larger table changes only index capacity; signon still serializes nonempty entries rather than the entire reserved range, and the
 renderer-local texture registry remains independently unbounded.
 
+`CS_SOUNDS` has 4,095 usable slots (`MAX_SOUNDS == 4096`, protocol 39). `SV_SoundIndexAlias()` gives every
+(file, alias) pair its own slot, and the game registers each UnitAckSounds/UnitCombatSounds variant of every unit that
+spawns as `<row>#<variant>`; retail 1.29.2 ships 3,330 such variants. The earlier 1,024 was full 30 s into Legion TD
+Mega 3.44, which meets dozens of unit types at once, and every later sound, the map's own `QuestFailed` among them,
+was refused (`SV_SoundIndexAlias: pool full`). The slot index is a short on the wire (`svc_sound`) and in
+`entityState_t.sound`; the client's mixer table grows by itself. Test: `server_sound_index.*`.
+
 Runtime resource publication is ordered with dependent UI payloads. `SV_FindIndex()` marks a new slot unsynced;
 `SV_QueuePendingConfigStrings()` appends those `svc_configstring` records to every current client before `PF_Unicast()` appends and
 transmits the layout/window payload that may contain the new index. The regular frame-send path calls the same queue helper. Do not
