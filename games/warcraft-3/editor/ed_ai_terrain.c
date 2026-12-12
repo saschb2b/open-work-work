@@ -97,6 +97,21 @@ static uint16_t Ed_AIWaterLevel(int32_t layer) {
     return (uint16_t)MAX(0, MIN(ED_AI_ZERO + (int32_t)ED_AI_RAW_UNIT * (layer * TILE_SIZE - HEIGHT_COR), ED_AI_WATER_MASK));
 }
 
+/* The cliff layer whose ground a water level is the surface of: Ed_AIWaterLevel back, to the nearest layer. */
+static int32_t Ed_AIWaterLayer(uint16_t level) {
+    float const z = ((float)(level & ED_AI_WATER_MASK) - (float)ED_AI_ZERO) / ED_AI_RAW_UNIT + HEIGHT_COR;
+    return MAX(0, MIN((int32_t)lroundf(z / TILE_SIZE), ED_MAX_LAYER));
+}
+
+/* The layer a water or cliff edit counts from: the shape's centre vertex's, or for a centre already under water the
+ * layer of its surface. Water painted over water so keeps its depth and surface: a river of overlapping circles took
+ * the layer of a centre the circle before had lowered, dug one layer deeper with each circle under a surface a layer
+ * lower, and left deep water below its banks' ground and two-layer cliffs. */
+static int32_t Ed_AIBase(edAiTerr_t const *t) {
+    war3mapVertex_t const mid = Ed_Vertex((uint32_t)((t->vx0 + t->vx1) / 2), (uint32_t)((t->vy0 + t->vy1) / 2));
+    return mid.water ? Ed_AIWaterLayer(mid.waterlevel) : (int32_t)mid.level;
+}
+
 static uint8_t Ed_AICell(void) {
     if (!ed.rarity_sum) return 0;
     uint32_t pick = W3_Rand(&ed.brush.rng) % ed.rarity_sum;
@@ -245,7 +260,7 @@ static bool Ed_AIParseTerrain(edAiTerr_t *t) {
 static void Ed_AIApplyTerrain(edAiTerr_t const *t, uint8_t const *before) {
     bool const v12 = Ed_AIV12();
     uint32_t const w = ed.doc.w3e->width, h = ed.doc.w3e->height;
-    int32_t const base = (int32_t)Ed_Vertex((uint32_t)((t->vx0 + t->vx1) / 2), (uint32_t)((t->vy0 + t->vy1) / 2)).level;
+    int32_t const base = Ed_AIBase(t);
     int32_t const wtarget = MAX(0, base - t->water_mode);
     uint16_t const wlevel = Ed_AIWaterLevel(base);
     if (!ed.brush.rng) ed.brush.rng = (ed.time * 2654435761u) | 1;
