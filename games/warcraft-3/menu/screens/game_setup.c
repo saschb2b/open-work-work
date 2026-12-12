@@ -305,15 +305,18 @@ static bool GameSetup_RandomRaces(void) {
  * and handicap where the map leaves them open (GameSetup_MayPick), the host also every computer's and the name popup
  * of every slot but its own (open, close, kick). Another player's choices are disabled for the host too. */
 static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
-    uint32_t const index = row ? (uint32_t)(row - setup.slots) : MAX_PLAYERS;
-    bool const local = index == setup.local_slot;
+    /* read once: GCC 15's -O2 re-read it after UI_SetEnabled and warned of a NULL frame (stringop-overread) */
+    frameDef_t *name = row ? row->frames.NameMenu : NULL;
+    uint32_t index;
+    bool local;
 
-    if (!row || !row->frames.PlayerSlot || !row->frames.NameMenu) {
+    if (!row || !row->frames.PlayerSlot || !name) {
         return;
     }
+    index = (uint32_t)(row - setup.slots), local = index == setup.local_slot;
     /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
-    UI_SetEnabled(row->frames.NameMenu, GameSetup_IsHost() && !setup.starting && !local);
-    UI_SetHidden(UI_FindChildFrame(row->frames.NameMenu, row->frames.NameMenu->Popup.ArrowFrame), local);
+    UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local);
+    UI_SetHidden(UI_FindChildFrame(name, name->Popup.ArrowFrame), local);
     UI_SetEnabled(row->frames.RaceMenu, GameSetup_MayPick(index, LOBBY_PICK_RACE));
     UI_SetEnabled(row->frames.TeamButton, GameSetup_MayPick(index, LOBBY_PICK_TEAM));
     UI_SetEnabled(row->frames.ColorButton, GameSetup_MayPick(index, LOBBY_PICK_COLOR));
