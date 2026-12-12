@@ -237,9 +237,12 @@ static cstring_t G_FormatTooltipLevel(cstring_t input, uint32_t level) {
     return buffers[(cursor - 1) & 3];
 }
 
+/* A map's object data holds its texts as TRIGSTR_n into war3map.wts; they used to reach the button raw (Footman
+ * Frenzy's tavern showed "TRIGSTR_2691"). The level's entry is picked first, so a comma in the resolved text is not
+ * read as a level separator. */
 static cstring_t G_CleanTooltipString(cstring_t text, uint32_t level) {
     return G_RemoveQuotes(G_FormatTooltipLevel(
-        G_ProcessTooltipString(G_StringForLevel(text, level)), level));
+        G_ProcessTooltipString(G_LevelString(G_StringForLevel(text, level))), level));
 }
 
 static cstring_t G_RallyArtForPlayerRace(playerRace_t race) {

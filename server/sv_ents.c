@@ -124,14 +124,34 @@ entityState_t *SV_NextClientEntity(void) {
     return &svs.client_entities[index];
 }
 
+/* Static scenery the server ranks off screen keeps the frame this client's previous snapshot carried for it (`prev`,
+ * sorted by number like the frame being built; `*cursor` walks it), so hundreds of explored trees emit no per-tick
+ * frame deltas over LAN. The frame is the model's animation time and the renderer derives the sequence from it, so
+ * the frozen value must be one the game authored. It was 0, outside every sequence: the renderer drew the bind pose
+ * with static geoset alpha, showing portrait- or death-only geosets wherever the view box ranked scenery off screen
+ * that the camera still showed (#434). Scenery new to the snapshot, or a slot now holding another model, takes its
+ * current frame. */
+static uint32_t SV_FrozenSceneryFrame(clientFrame_t const *prev, uint32_t *cursor, entityState_t const *state) {
+    for (; prev && *cursor < prev->num_entities; ++*cursor) {
+        entityState_t const *old = &svs.client_entities[(prev->first_entity + *cursor) % svs.num_client_entities];
+        if (old->number > state->number)
+            break;
+        if (old->number == state->number)
+            return old->model == state->model ? old->frame : state->frame;
+    }
+    return state->frame;
+}
+
 /* Populate a client frame snapshot with all entities visible to the client.
  * The snapshot records the player state and a list of entity states that will
  * be delta-encoded and sent by SV_WriteFrameToClient. */
 void SV_BuildClientFrame(client_t *client) {
     edict_t *clent = client->edict;
+    clientFrame_t const *prev = client->built_frames ? &client->frames[(client->built_frames - 1) & UPDATE_MASK] : NULL;
     /* Snapshots live in a ring indexed by how many this client has had built, not by game frame: a rate-limited
      * client skips frames, and skipped frame numbers must not evict the snapshot it will delta against. */
     clientFrame_t *frame = &client->frames[client->built_frames++ & UPDATE_MASK];
+    uint32_t cursor = 0;
     /* Keep the per-client, per-frame candidate workspace off the stack. */
     static visibleEntityCandidate_t candidates[MAX_PACKET_ENTITIES];
     int num_candidates = 0;
@@ -211,16 +231,17 @@ void SV_BuildClientFrame(client_t *client) {
           (size_t)num_candidates,
           sizeof(candidates[0]),
           SV_CompareCandidateByNumber);
+    /* The previous snapshot's entities must outlast this one's writes into the ring every client shares. */
+    if (prev && svs.next_client_entities + num_candidates - prev->first_entity > svs.num_client_entities)
+        prev = NULL;
 
     for (int index = 0; index < num_candidates; index++) {
         edict_t *edict = candidates[index].edict;
         entityState_t *state = SV_NextClientEntity();
         *state = edict->s;
         ge->CustomizeEntity(clent->client->ps.number, edict, state);
-        /* Off-screen static scenery (explored trees/doodads) is frustum-culled on the client; freeze its animation
-         * clock out of view so hundreds of explored trees do not emit per-tick frame deltas over LAN. */
         if ((edict->svflags & SVF_STATIC_SCENERY) && candidates[index].tier < SNAPSHOT_TIER_ON_SCREEN)
-            state->frame = 0;
+            state->frame = SV_FrozenSceneryFrame(prev, &cursor, state);
         if (edict->selected & (1 << clent->client->ps.number)) {
             state->renderfx |= RF_SELECTED;
         }

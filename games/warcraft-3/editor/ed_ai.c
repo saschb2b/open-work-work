@@ -25,6 +25,13 @@ static struct { cstring_t name; edLayer_t layer; } const ed_ai_layers[] = {
     { "cameras", LAYER_CAMERAS },
 };
 
+/* ed_spawn's owner words for the neutral players, whose numbers a map counts from 12 or from 24 (W3_NeutralSlot):
+ * Neutral Hostile is the first, Neutral Passive W3_PASSIVE after it, as the Unit palette lists them. */
+static struct { cstring_t name; uint32_t past; } const ed_ai_neutrals[] = {
+    { "hostile", 0 },
+    { "passive", W3_PASSIVE },
+};
+
 void Ed_Reply(cstring_t fmt, ...) {
     char line[ED_AI_LINE];
     va_list args;
@@ -152,16 +159,25 @@ static void Ed_List_f(void) {
     }
 }
 
-/* ed_spawn <id4cc> <owner> <x> <y> [facing]: place a unit, building, hero, item or start location as one undoable edit. */
+/* An owner as ed_spawn takes it: a player number, or a neutral's word as this map numbers that neutral. */
+static bool Ed_AIOwner(cstring_t text, int32_t *out) {
+    FOR_LOOP(i, sizeof(ed_ai_neutrals) / sizeof(*ed_ai_neutrals))
+        if (!strcasecmp(text, ed_ai_neutrals[i].name))
+            return *out = (int32_t)(W3_NeutralSlot(ed.doc.w3i) + ed_ai_neutrals[i].past), true;
+    return Ed_AIInt(text, out);
+}
+
+/* ed_spawn <id4cc> <player|hostile|passive> <x> <y> [facing]: place a unit, building, hero, item or start location as
+ * one undoable edit. */
 static void Ed_Spawn_f(void) {
     uint32_t id = 0;
     int32_t owner_num = 0;
     float x = 0, y = 0, deg = 0;
     int const argc = ed.ei.Argc();
     if (!Ed_AINeedMap("ed_spawn")) return;
-    if (argc < 5 || argc > 6 || !Ed_AIId(ed.ei.Argv(1), &id) || !Ed_AIInt(ed.ei.Argv(2), &owner_num) ||
+    if (argc < 5 || argc > 6 || !Ed_AIId(ed.ei.Argv(1), &id) || !Ed_AIOwner(ed.ei.Argv(2), &owner_num) ||
         !Ed_AIFloat(ed.ei.Argv(3), &x) || !Ed_AIFloat(ed.ei.Argv(4), &y) || (argc == 6 && !Ed_AIFloat(ed.ei.Argv(5), &deg)))
-        return Ed_ReplyError("usage: ed_spawn <id4cc> <owner> <x> <y> [facing]");
+        return Ed_ReplyError("usage: ed_spawn <id4cc> <player|hostile|passive> <x> <y> [facing]");
     uint32_t oi = 0;
     while (oi < edu.num_owners && (int32_t)edu.owners[oi].value != owner_num) oi++;
     if (oi >= edu.num_owners) return Ed_ReplyError("ed_spawn: unknown player %d", owner_num);
@@ -298,12 +314,14 @@ static void Ed_DeleteObj_f(void) {
     Ed_Reply("deleted %s %d", ed.ei.Argv(1), idx);
 }
 
-/* ed_unit_prop <index> <owner|hp|mp|gold|level|str|agi|int|facing> <value>: edit one placed unit property. */
+/* ed_unit_prop <index> <owner|hp|mp|gold|level|str|agi|int|facing> <value>: edit one placed unit property; owner takes
+ * ed_spawn's words too. */
 static void Ed_UnitProp_f(void) {
     int32_t idx = 0, iv = 0;
     float fv = 0;
+    bool const owner = !strcasecmp(ed.ei.Argv(2), "owner");
     if (!Ed_AINeedMap("ed_unit_prop")) return;
-    if (ed.ei.Argc() != 4 || !Ed_AIInt(ed.ei.Argv(1), &idx) || !Ed_AIFloat(ed.ei.Argv(3), &fv))
+    if (ed.ei.Argc() != 4 || !Ed_AIInt(ed.ei.Argv(1), &idx) || !(owner ? Ed_AIOwner(ed.ei.Argv(3), &iv) : Ed_AIFloat(ed.ei.Argv(3), &fv)))
         return Ed_ReplyError("usage: ed_unit_prop <index> <owner|hp|mp|gold|level|str|agi|int|facing> <value>");
     edList_t const *list = Ed_List(LAYER_UNITS);
     if (!list || idx < 0 || (uint32_t)idx >= ARRAY_COUNT(list->recs))
@@ -312,8 +330,8 @@ static void Ed_UnitProp_f(void) {
     if (!W3_CopyRecord(W3F_UNITS, ed.doc.place[LAYER_UNITS], &((dooUnit_t const *)list->recs)[idx], &copy))
         return Ed_ReplyError("ed_unit_prop: out of memory");
     cstring_t const prop = ed.ei.Argv(2);
-    iv = (int32_t)lroundf(fv);
-    if (!strcasecmp(prop, "owner") && iv >= 0) copy.player = (uint32_t)iv;
+    iv = owner ? iv : (int32_t)lroundf(fv);
+    if (owner && iv >= 0) copy.player = (uint32_t)iv;
     else if (!strcasecmp(prop, "hp")) copy.life = iv;
     else if (!strcasecmp(prop, "mp")) copy.mana = iv;
     else if (!strcasecmp(prop, "gold") && iv >= 0) copy.gold = (uint32_t)iv;
@@ -383,6 +401,7 @@ void Ed_AIInit(void) {
     Ed_BatchInit();
     Ed_AITerrainInit();
     Ed_AIObjInit();
+    Ed_AITrigInit();
     Ed_AIScenInit();
     Ed_AIAtmosInit();
     Ed_AIScatterInit();
@@ -392,6 +411,7 @@ void Ed_AIShutdown(void) {
     Ed_AIScatterShutdown();
     Ed_AIAtmosShutdown();
     Ed_AIScenShutdown();
+    Ed_AITrigShutdown();
     Ed_AIObjShutdown();
     Ed_AITerrainShutdown();
     Ed_BatchShutdown();

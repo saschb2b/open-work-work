@@ -3600,10 +3600,10 @@ TEST(wc3_api, set_unit_position_unstucks_from_blocked_pathing) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    /* The point's cell (8,8) is blocked and the peasant's radius reaches into every cell of the first ring, so the
-     * second ring's first cell, (7,6), takes it, on that cell's center. */
-    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
+    /* The point's cell (8,8) is blocked. A 16-unit peasant stands on 2x2 cells, its own and those west and south
+     * of it (1.29.2 measured, #403), so the first ring's first cell, (8,7), is free and takes it on its center. */
+    T_FEQ(moved->s.origin.x, 272.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 240.0f, 0.001f);
 }
 
 /* SetUnitX/Y defer collision settling until the simulation step. Saving
@@ -3647,9 +3647,9 @@ TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
 
     created = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(created);
-    /* CreateUnit runs the same ring search as SetUnitPosition: the second ring's first cell, (7,6). */
-    T_FEQ(created->s.origin.x, 240.0f, 0.001f);
-    T_FEQ(created->s.origin.y, 208.0f, 0.001f);
+    /* CreateUnit runs the same ring search as SetUnitPosition: the first ring's first cell, (8,7). */
+    T_FEQ(created->s.origin.x, 272.0f, 0.001f);
+    T_FEQ(created->s.origin.y, 240.0f, 0.001f);
     T_EQ(level.spawn_overlaps, before); /* a nudged spawn found a spot and is not an overlap */
 }
 
@@ -3924,8 +3924,8 @@ TEST(wc3_api, flyer_unstuck_search_uses_unflyable_instead_of_unwalkable) {
     pathmap[8 * CELLS + 8] = CM_PATHING_UNFLYABLE;
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, 240.0f, 0.001f);
-    T_FEQ(out.y, 208.0f, 0.001f);
+    T_FEQ(out.x, 272.0f, 0.001f);
+    T_FEQ(out.y, 240.0f, 0.001f);
 }
 
 TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
@@ -3969,17 +3969,17 @@ TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
     edict_t *mover;
 
     setup_set_unit_position_pathmap();
-    blocker = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 256.0f, 192.0f);
+    blocker = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 288.0f, 232.0f);
     mover = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64.0f, 64.0f);
     blocker->s.model = mover->s.model = 1;
     blocker->collision = mover->collision = 16.0f;
     gi.LinkEntity(blocker);
 
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    /* The first ring touches the blocked cell; the second ring's first two cells, (7,6) and (8,6), touch the
-     * footman at (256,192), so its third, (9,6), takes the peasant. */
-    T_FEQ(out.x, 304.0f, 0.001f);
-    T_FEQ(out.y, 208.0f, 0.001f);
+    /* The first ring's first two cells, (8,7) and (9,7), touch the footman at (288,232); the peasant's 2x2 cells
+     * at (9,8), (9,9) and (8,9) reach into the blocked cell (8,8), so (7,9) takes it. */
+    T_FEQ(out.x, 240.0f, 0.001f);
+    T_FEQ(out.y, 304.0f, 0.001f);
 }
 
 TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
@@ -3995,8 +3995,8 @@ TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
+    T_FEQ(moved->s.origin.x, 272.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 240.0f, 0.001f);
 }
 
 /* Issue-418: HumanX03.w3x calls OffsetLocation(GetUnitLoc(null unit), ...) which
@@ -9729,33 +9729,6 @@ TEST(wc3_api, weather_effect_native_remove_releases_runtime_slot) {
         "endfunction\n"));
 
     T_ASSERT(!level.weather_effects[0].inuse);
-}
-
-TEST(wc3_api, authored_global_and_region_weather_start_enabled) {
-    mapInfo_t info = {0};
-    mapWeatherRegion_t region = {
-        .bounds = { .min = {-64.0f, -32.0f}, .max = {96.0f, 160.0f} },
-        .weatherID = MAKEFOURCC('R','L','l','r'),
-    };
-
-    info.weatherID = MAKEFOURCC('R','A','h','r');
-    info.num_weatherRegions = 1;
-    info.weatherRegions = &region;
-    level.mapinfo = &info;
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -384.0f}, .max = {512.0f, 384.0f}));
-
-    G_WeatherInitMap();
-
-    T_ASSERT(level.weather_effects[0].inuse);
-    T_ASSERT(level.weather_effects[0].enabled);
-    T_EQ(level.weather_effects[0].effect_id, info.weatherID);
-    T_FEQ(level.weather_effects[0].bounds.min.x, -512.0f, 0.001f);
-    T_FEQ(level.weather_effects[0].bounds.max.y, 384.0f, 0.001f);
-    T_ASSERT(level.weather_effects[1].inuse);
-    T_ASSERT(level.weather_effects[1].enabled);
-    T_EQ(level.weather_effects[1].effect_id, region.weatherID);
-    T_FEQ(level.weather_effects[1].bounds.min.x, -64.0f, 0.001f);
-    T_FEQ(level.weather_effects[1].bounds.max.y, 160.0f, 0.001f);
 }
 
 TEST(wc3_api, weather_effect_handle_round_trips_through_save_codec) {

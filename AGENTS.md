@@ -98,8 +98,8 @@ skills through `.agents/skills.json`), and any other agent reads the file before
 | `games/warcraft-3/jass/` | JASS VM | [game-module](.claude/rules/game-module.md) | [games/warcraft-3/jass-native-coverage.md](games/warcraft-3/jass-native-coverage.md) |
 | `games/warcraft-3/menu/`, `ui/`, `game/hud/` | Glue screens, FDF UI, the game-authored HUD | [ui](.claude/rules/ui.md) | [docs/ui-authoring.md](docs/ui-authoring.md) |
 | `games/warcraft-3/renderer/` | MDX models, terrain, water, weather | [engine](.claude/rules/engine.md) | [docs/games/warcraft-3/readme.md](docs/games/warcraft-3/readme.md) |
-| `editor/` | Game-neutral editor platform: themes, dockable workspace, command registry & palette, polymorphic undo, inspector widgets, multi-tab docs | [editor](.claude/rules/editor.md) | [docs/editor/platform.md](docs/editor/platform.md) |
-| `games/warcraft-3/editor/` | The WC3 map editor module (`libeditor`) registered on `editor/`: map document, viewport overlays, palettes, Inspector, Outliner, Object/Trigger/Sound/Import modules, test-play | [editor](.claude/rules/editor.md) | [docs/editor.md](docs/editor.md) |
+| `editor/` | Game-neutral editor platform: themes, dockable workspace, command registry & palette, polymorphic undo, inspector widgets, multi-tab docs | [editor](.claude/rules/editor.md), [game-design](.claude/rules/game-design.md) | [docs/editor/platform.md](docs/editor/platform.md) |
+| `games/warcraft-3/editor/` | The WC3 map editor module (`libeditor`) registered on `editor/`: map document, viewport overlays, palettes, Inspector, Outliner, Object/Trigger/Sound/Import modules, test-play | [editor](.claude/rules/editor.md), [game-design](.claude/rules/game-design.md) | [docs/editor.md](docs/editor.md) |
 | `games/warcraft-3/sheet/` | SLK/profile data tables | c-style | [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | `games/warcraft-3/share/` | Shipped defaults (`config.cfg`), installed to `build/share/warcraft-3/` | | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | `games/warcraft-3/tests/`, `games/warcraft-3/game/tests/`, `tests/` | Test suites and fixture sources | [testing](.claude/rules/testing.md) | [CONTRIBUTING.md](CONTRIBUTING.md) |
@@ -132,6 +132,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Archives, MPQ loading, data search order | [docs/fs-loading-architecture.md](docs/fs-loading-architecture.md), [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | Coordinates and axes | [AXIS.md](AXIS.md) |
 | Gameplay systems, campaign, AI, abilities | [docs/games/warcraft-3/readme.md](docs/games/warcraft-3/readme.md) |
+| A design decision retail does not settle: editor and launcher UX, settings beyond retail, accessibility, a custom map's content; "why does WC3 do X" | the `game-design` skill, through [game-design](.claude/rules/game-design.md) (retail stays the spec) |
 | Save and load | [docs/games/warcraft-3/save-load.md](docs/games/warcraft-3/save-load.md) |
 | What plays and what differs from retail | [docs/games/warcraft-3/progress-report.md](docs/games/warcraft-3/progress-report.md) |
 | Writing tests, fixtures, test speed | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/unit-testing-cookbook.md](docs/unit-testing-cookbook.md) |

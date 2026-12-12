@@ -36,5 +36,6 @@ its quests (`CreateQuestBJ`) carry CRLF too.
 ## Tests
 
 `tools/oww.py test renderer-font 'renderer_font_line_breaks.*'` (`tests/test_renderer_font_line_breaks.c`): CRLF,
-blank CRLF lines, lone CR, `\n\r` and word wrap past a CR, against the same text with `\n`. It draws with the
-synthetic fonts of [Font fallback](font-fallback.md)'s suite, whose CR is an empty `.notdef` that still advances.
+blank CRLF lines, lone CR, `\n\r` and word wrap past a CR, against the same text with `\n`. Its font is built in
+memory by `tests/test_font_build.h`, as for the other font suites; CR is its empty `.notdef`, which still advances.
+Where word-wrapped text breaks between line breaks is [Text line breaking](text-line-breaking.md).

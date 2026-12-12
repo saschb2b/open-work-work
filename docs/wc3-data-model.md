@@ -125,6 +125,12 @@ ItemFunc/ItemStrings sections, and last, for a custom item those leave empty, th
 Allstars 2.90F (epicwar 944) sells I01W (from `tels`) and I03U (from `ankh`) with no `iico`; before the base step their inventory
 buttons were white (`G_BuildInventoryItem: missing Art item=I01W`). Test: `wc3_custom_item_fields.*`.
 
+A map's text edits (`utip`, `utub`, `utpr`, item and ability tips) are stored as `TRIGSTR_n` references into
+`war3map.wts`. Every command-button tooltip passes through `G_CleanTooltipString` (`hud/hud_unit.c`), which picks the
+level's entry first and only then resolves it with `G_LevelString`, so a comma inside the resolved text is not taken
+for a level separator. Footman Frenzy v5.0 (epicwar 6171) showed `TRIGSTR_2691` over its tavern Heroes before that
+lookup. Test: `wc3_tooltip_trigstr.*`.
+
 This is required because spawned edicts retain immutable typed-row pointers; never implement map overrides with one mutable scratch
 row. String override values point into map-owned `war3map.w3u` / `war3map.w3t` modification storage, so the caches are rebuilt at map
 load and cleared again during unit-data shutdown.

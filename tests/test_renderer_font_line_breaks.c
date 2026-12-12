@@ -1,18 +1,19 @@
 /* Line breaks in drawn text (issue #427): retail 1.29.2's text tokenizer (Warcraft III.exe at 0x7ea100) breaks the
  * line at '\n', at '\r', and at "\r\n" as one break. Maps written on Windows keep CRLF inside their strings (Fight Of
  * Characters' opening message: "...|r\r\n\r\n|c00ff8040*..."), and the CR drew as a .notdef box at each line end.
- * The fonts are test_renderer_font_fallback.c's synthetic ones: 'A' and 'B' are boxes, CR and LF the empty .notdef
- * that still advances, so a CR laid out as a glyph widens its line. */
-#include "test.h"
-#include "renderer/r_local.h"
+ * The font is built in memory (tests/test_font_build.h): 'A' and 'B' are boxes, CR and LF the empty .notdef that
+ * still advances, so a CR laid out as a glyph widens its line. */
+#include "tests/test_font_build.h"
 
-#define LB_SIZE 16 // pixels; the requested font size, as the fallback suite's
+static fbFont_t lb_fonts[] = {
+    { "line-breaks.ttf", { 'A', 'B' }, 500, 800 },
+};
 
-extern void fb_setup(void);
+static void fb_setup(void) { fb_use_fonts(lb_fonts, sizeof(lb_fonts) / sizeof(*lb_fonts)); }
 
 static vec2_t lb_size(cstring_t text, uint32_t flags, float width) {
-    return R_GetTextSize(&MAKE(drawText_t, .font = R_LoadFont("latin.ttf", LB_SIZE), .text = text, .flags = flags,
-                               .textWidth = width));
+    return R_GetTextSize(&MAKE(drawText_t, .font = R_LoadFont("line-breaks.ttf", FB_SIZE), .text = text,
+                               .flags = flags, .textWidth = width));
 }
 
 static void lb_same(cstring_t text, cstring_t want) {

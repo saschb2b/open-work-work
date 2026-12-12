@@ -328,9 +328,21 @@ without changing game rules or save formats:
   same compressed datagram as `svc_frame`. Standalone `PF_Unicast` calls outside a frame still flush immediately.
 - **Dense baseline pages and off-screen static scenery.** `SV_Baselines_f` reserves `BZ_BASELINE_MAX_BYTES` (128 bytes)
   instead of 512 bytes per baseline within `SV_SignonLimit`, cutting signon baseline round trips by ~30% while keeping
-  every page unfragmented. `SV_BuildClientFrame` zeroes `state->frame` for off-screen `SVF_STATIC_SCENERY` edicts
-  (`tier < SNAPSHOT_TIER_ON_SCREEN`), so explored off-screen trees and doodads emit zero per-tick animation deltas and
-  resume their live frame once they enter the camera's view box.
+  every page unfragmented. `SV_BuildClientFrame` freezes `state->frame` for off-screen `SVF_STATIC_SCENERY` edicts
+  (`tier < SNAPSHOT_TIER_ON_SCREEN`) at the frame this client's previous snapshot carried for the entity
+  (`SV_FrozenSceneryFrame`, a merge by entity number), so explored off-screen trees and doodads emit zero per-tick
+  animation deltas and resume their live frame once they enter the camera's view box. Scenery new to the snapshot, a
+  slot now holding another model, or a previous snapshot the shared entity ring has overwritten takes the entity's
+  current frame.
+- **Why not frame 0.** `frame` is the model's animation time and the renderer derives the sequence from it
+  (`R_FindSequenceAtTime`); there is no sequence field, so the client cannot clamp to "the sequence it was told". The
+  freeze used to write 0, which lies outside every sequence: the renderer skipped every keyed track and drew the bind
+  pose with each geoset's static alpha, so geosets that `Stand` hides by a geoset animation drew (the fishing-village
+  huts' `PortraitBackground` quad in `ASv0`..`ASv4`, and the other doodads in
+  [the editor's shadows](../editor/shadows.md)). The view box (2048 by 1536 units around `ps.vieworigin`) only
+  approximates the camera: the top corners of a 16:9 view, a zoomed-out camera, tall models whose origin lies past
+  the top edge, and the shadow pass all show scenery the server ranks off screen (#434). A frozen frame is always one
+  the game authored, so it stays inside the sequence the scenery was last shown in; such scenery only stops animating.
 
 Measured on `(4)LostTemple.w3m` (4-player melee, Host ↔ UDP Guest + 2 AI): signon S→C wire traffic dropped from
 292,862 B to 127,087 B (-56.6%) and gameplay S→C bandwidth dropped from 6.88 KiB/s to 2.73 KiB/s (-60.3%). In
@@ -342,7 +354,9 @@ Tests: `tests/test_net_traffic.c` (`net.entity_delta_*`, `netchan.compresses_com
 `online_packet.rejects_corrupt_mismatched_empty_and_oversized_compressed_packets`), and
 `games/warcraft-3/tests/test_server_net_traffic.c` (`netchan.compressed_large_packet_uses_fewer_fragments_and_reassembles_exact`,
 `server_net.unicast_coalesces_during_frame_and_begin`, `server_net.offscreen_static_scenery_freezes_animation_frame`,
-`server_net.baselines_pack_densely_and_compress_within_signon_budget`).
+`server_net.baselines_pack_densely_and_compress_within_signon_budget`), and
+`games/warcraft-3/tests/test_server_scenery_frame.c` (`server_net.offscreen_scenery_*`: the last frame shown stays
+inside its sequence with no delta, scenery first seen off screen, a reused slot, a left-out entity and a wrapped ring).
 
 ## Cinematic filter player state (protocol 23)
 

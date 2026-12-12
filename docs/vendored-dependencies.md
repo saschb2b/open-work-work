@@ -46,6 +46,17 @@ OpenWarcraft compiles the dependencies below from checked-in sources, matching Q
   [vendor/nuklear/README.md](https://github.com/saschb2b/open-work-work/blob/dev/vendor/nuklear/README.md).
 - `make test-commands` runs the editor's tests (`editor.*`), which use everything but the GL backend.
 
+## Game-design agent skill (`.claude/skills/game-design/`)
+
+- Verbatim `skills/productivity/game-design/` from https://github.com/saschb2b/skills at commit `403ad2d9`, the
+  owner's own skill, without `CARD.svg` (a badge picture). Markdown only: it runs nothing and fetches nothing.
+- `CARD.manifest.json` lists each file's SHA-256 as signed upstream; a local edit would break it, so changes go
+  upstream first. To update, copy the folder from the new commit over this one and change the commit here.
+- `make lint`'s doc-paths check skips it (`VENDORED_SKILLS` in `tools/lint.py`): its templates link files of the
+  concept bundle a game keeps, not of this repository.
+- Where it applies here, and that retail 1.29.2 stays the spec, is in
+  [the game-design rule](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules/game-design.md).
+
 ## Loaded from the system, not vendored
 
 The game's own updater ([updates.md](updates.md)) needs HTTPS and SHA-256 and vendors nothing for them:

@@ -27,7 +27,9 @@ inline; prefer it to hand-rolled launches. Read the picture before saying a visu
 A script that starts the game, the editor or `openwarcraft3-tests` ends them on every way out: a normal end, an
 exception, Ctrl-C, SIGTERM or SIGHUP. Prefer `tools/oww.py shot`; otherwise start the run through
 `oww.run_owned` (`tools/oww.py`), which stops the child and everything it started on each of those, and call
-`oww.stop_on_signals()` first so SIGTERM and SIGHUP unwind instead of killing Python on the spot. By hand:
+`oww.stop_on_signals()` first so SIGTERM and SIGHUP unwind instead of killing Python on the spot. It sends the
+child's process group SIGTERM and, after 5 s, SIGKILL to whatever is left of the group, even when the child itself
+has ended: a grandchild that ignores SIGTERM outlives its parent otherwise. By hand:
 
 ```python
 import subprocess, sys

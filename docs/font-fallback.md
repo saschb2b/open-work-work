@@ -46,15 +46,29 @@ All sizes of one font file share one copy of its data (`font_t.borrowed`), so th
 are released only all together at renderer shutdown. A fallback that does not load is logged once
 (`R_LoadFont: fallback font ... did not load`) and skipped.
 
-## Not done
+## Code points and glyph pages
 
-- Line breaking still splits only at spaces, so a long Chinese or Japanese line without spaces does not wrap
-  ([#424](https://github.com/saschb2b/open-work-work/issues/424)).
-- Code points above U+FFFF alias into the 256 glyph pages (`R_GetGlyphSet`'s `% MAX_GLYPHSET`,
-  [#425](https://github.com/saschb2b/open-work-work/issues/425)).
+Text is UTF-8. `utf8_to_codepoint` (`renderer/r_font.c`) decodes it into code points U+0000..U+10FFFF: a stray
+continuation byte, a sequence cut short (by the next character or by the text's end) and one past U+10FFFF each
+decode as one U+FFFD, and a cut-short sequence stops before the byte that cut it, so decoding never reads past the
+terminator.
+
+Glyphs bake 256 at a time into a page per font, keyed by the whole code point `>> 8` (`R_GetGlyphSet`). A font holds
+its page slots one Unicode plane at a time, allocated when the plane draws its first glyph, so text in the Basic
+Multilingual Plane costs one plane, and emoji and CJK Extension B (U+20000 on) draw their own glyphs from fonts that
+have them. Before, the page index was taken modulo 256, so U+1F600 drew U+F600's glyph
+([#425](https://github.com/saschb2b/open-work-work/issues/425)).
+
+## Line breaking
+
+Chinese and Japanese, written without spaces, wrap as 1.29.2 wraps any word wider than a line: before the first
+character that does not fit ([text line breaking](text-line-breaking.md)).
 
 ## Tests
 
-- `tools/oww.py test renderer-font 'renderer_font_fallback.*'`: tiny TrueType fonts built in the test
+- `tools/oww.py test renderer-font 'renderer_font_fallback.*'`: tiny TrueType fonts built in memory
   (`tests/test_renderer_font_fallback.c`) cover the fallback, the pick, per-glyph mixing, a missing file and a tie.
+- `tools/oww.py test renderer-font 'renderer_font_codepoints.*'`: code points above U+FFFF draw their own glyph, never
+  the BMP glyph their page used to alias, and malformed UTF-8 draws one U+FFFD per bad sequence
+  (`tests/test_renderer_font_codepoints.c`). Both suites build their fonts with `tests/test_font_build.h`.
 - `tools/oww.py test menu 'menu_fonts.*'`: `[ChatFonts]` parsing (`games/warcraft-3/tests/test_menu_fonts.c`).

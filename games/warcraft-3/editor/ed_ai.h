@@ -7,6 +7,7 @@
  *                   ed_move_obj, ed_delete_obj, ed_unit_prop), lifecycle (ed_undo, ed_redo, ed_save, ed_saveas, ed_open)
  *   ed_ai_terrain.c terrain queries (ed_terrain_query), sculpting/painting (ed_terrain), new map (ed_newmap)
  *   ed_ai_obj.c     Object Editor (ed_obj_list/new/get/set/reset), triggers & JASS (ed_trig_list/new/code, ed_validate)
+ *   ed_ai_trig.c    a trigger's Enabled and Initially On (ed_trig_set), its deletion (ed_trig_delete)
  *   ed_ai_scen.c    players (ed_player) and Map Properties' description texts (ed_mapinfo)
  *   ed_ai_atmos.c   Map Properties' fog, weather, light and sound environments, water tint (ed_atmosphere)
  *   ed_ai_scatter.c doodads strewn where the ground takes them (ed_scatter)
@@ -27,6 +28,8 @@ bool Ed_AIId(cstring_t arg, uint32_t *out);
 cstring_t Ed_AIIdStr(uint32_t id, char out[5]);
 bool Ed_AIFloat(cstring_t arg, float *out);
 bool Ed_AIInt(cstring_t arg, int32_t *out);
+/* A text file the bridge names, read whole for a command; NULL, with the reply's error for cmd, when it cannot be. */
+char *Ed_AIReadText(cstring_t cmd, cstring_t path);
 /* The open map's war3map.wts, NULL when it has none: W3_TextOf then gives a field as it stands. */
 wtsFile_t const *Ed_AIWts(void);
 
@@ -36,6 +39,8 @@ void Ed_AITerrainInit(void);
 void Ed_AITerrainShutdown(void);
 void Ed_AIObjInit(void);
 void Ed_AIObjShutdown(void);
+void Ed_AITrigInit(void);
+void Ed_AITrigShutdown(void);
 void Ed_AIScenInit(void);
 void Ed_AIScenShutdown(void);
 void Ed_AIAtmosInit(void);

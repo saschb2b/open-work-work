@@ -569,14 +569,39 @@ int32_t Ed_TrigAddNamed(cstring_t name, uint32_t cat_idx, bool custom) {
     return Ed_TrigCommit(TS_UNDO_ADD_TRIGGER, false) ? (int32_t)at : -1;
 }
 
+/* text into one of war3map.wct's texts, closed by the NUL the file holds after it; false without memory. */
+static bool Ed_TrigText(uint8_t **at, uint32_t *count, cstring_t text) {
+    uint32_t const len = (uint32_t)strlen(text);
+    char *copy = malloc(len + 1);
+    if (!copy) return false;
+    memcpy(copy, text, len + 1);
+    return free(*at), *at = (uint8_t *)copy, *count = len + 1, true;
+}
+
 /* Replace a trigger's custom JASS text (marking it custom text) as one undoable CMD_TRIGGERS edit. */
 bool Ed_TrigSetCustomCode(uint32_t trig_idx, cstring_t code) {
     if (!Ed_TrigEnsure() || trig_idx >= ARRAY_COUNT(edt.t.triggers) || !code) return false;
     wtgTrigger_t *g = &edt.t.triggers[trig_idx];
-    uint32_t const len = (uint32_t)strlen(code);
-    char *copy = malloc(len + 1);
-    if (!copy) return false;
-    memcpy(copy, code, len + 1);
-    free(g->text), g->text = (uint8_t *)copy, ARRAY_COUNT(g->text) = len + 1, g->custom = 1;
+    if (!Ed_TrigText(&g->text, &ARRAY_COUNT(g->text), code)) return false;
+    g->custom = 1;
     return Ed_TrigCommit(TS_UNDO_MODIFY_TRIGGER, false);
+}
+
+bool Ed_TrigSetHeader(cstring_t code) {
+    if (!Ed_TrigEnsure() || !edt.t.wct || !Ed_TrigText(&edt.t.code, &ARRAY_COUNT(edt.t.code), code)) return false;
+    return Ed_TrigCommit(TS_UNDO_MODIFY_TRIGGER, false);
+}
+
+bool Ed_TrigSetFlag(uint32_t trig_idx, edTrigFlag_t flag, bool on) {
+    if (!Ed_TrigEnsure() || trig_idx >= ARRAY_COUNT(edt.t.triggers)) return false;
+    wtgTrigger_t *g = &edt.t.triggers[trig_idx];
+    uint32_t *at = flag == ED_TRIG_ENABLED ? &g->enabled : &g->off; /* off holds Initially On's inverse */
+    if (g->comment || (g->custom && flag == ED_TRIG_INITIALLY)) return false;
+    if (!*at != !(flag == ED_TRIG_ENABLED ? on : !on)) Ed_TrigToggle(at);
+    return true;
+}
+
+bool Ed_TrigDeleteAt(uint32_t trig_idx) {
+    if (!Ed_TrigEnsure() || trig_idx >= ARRAY_COUNT(edt.t.triggers)) return false;
+    return edt.sel = (int32_t)trig_idx, Ed_TrigDelete(), true;
 }

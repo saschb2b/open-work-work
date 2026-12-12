@@ -15,7 +15,11 @@
 #pragma GCC diagnostic pop
 #endif
 
-#define MAX_GLYPHSET 256
+#define MAX_GLYPHSET 256 // glyphs; one baked page, the code points that share all but the low byte
+#define GLYPH_PLANES 17 // Unicode planes, U+0000..U+10FFFF; a font's page slots are held one plane at a time
+#define PLANE_GLYPHSETS 256 // pages; 65536 code points of one plane over MAX_GLYPHSET per page
+#define MAX_CODEPOINT 0x10FFFF // code point; Unicode's last, so every decoded code point has a page slot
+#define REPLACEMENT_CODE 0xFFFD // code point; U+FFFD, what a malformed UTF-8 sequence decodes as
 #define MAX_CACHED_FONTS 64
 #define FONT_SCALE 2
 #define INV_SCALE_X(x) ((x) / (FONT_SCALE * UI_FONT_COORD_SCALE))
@@ -39,7 +43,7 @@ typedef struct  font {
     void *data;
     bool borrowed;
     stbtt_fontinfo stbfont;
-    glyphSet_t *sets[MAX_GLYPHSET];
+    glyphSet_t **planes[GLYPH_PLANES]; // PLANE_GLYPHSETS page slots each, allocated by R_GetGlyphSet on first use
     float size;
     int height;
     int ascent;
@@ -61,19 +65,25 @@ static uint32_t r_num_fonts;
 static struct { PATHSTR file; bool failed; } r_fallbacks[MAX_FONT_FALLBACKS];
 static uint32_t r_num_fallbacks;
 
+/* Decode the character at p and return what follows it. A stray continuation byte, a sequence cut short or one past
+ * MAX_CODEPOINT decodes as REPLACEMENT_CODE (issue #425: they decoded as sign-extended or out-of-range code points
+ * that indexed past the page table, and a sequence cut short by the terminator read past it); a cut-short sequence
+ * stops before the byte that cut it, so that byte decodes next and the terminator ends the text. */
 static char const *utf8_to_codepoint(char const *p, unsigned *dst) {
+    unsigned const lead = (unsigned char)*p;
     unsigned res, n;
-    switch (*p & 0xf0) {
-        case 0xf0 :  res = *p & 0x07;  n = 3;  break;
-        case 0xe0 :  res = *p & 0x0f;  n = 2;  break;
+    switch (lead & 0xf0) {
+        case 0xf0 :  res = lead & 0x07;  n = 3;  break;
+        case 0xe0 :  res = lead & 0x0f;  n = 2;  break;
         case 0xd0 :
-        case 0xc0 :  res = *p & 0x1f;  n = 1;  break;
-        default   :  res = *p;         n = 0;  break;
+        case 0xc0 :  res = lead & 0x1f;  n = 1;  break;
+        default   :  res = lead < 0x80 ? lead : REPLACEMENT_CODE;  n = 0;  break;
     }
     while (n--) {
+        if ((p[1] & 0xc0) != 0x80) { res = REPLACEMENT_CODE; break; }
         res = (res << 6) | (*(++p) & 0x3f);
     }
-    *dst = res;
+    *dst = res <= MAX_CODEPOINT ? res : REPLACEMENT_CODE;
     return p + 1;
 }
 
@@ -133,12 +143,15 @@ retry:
 }
 
 
-static glyphSet_t* R_GetGlyphSet(font_t *font, int codepoint) {
-    int idx = (codepoint >> 8) % MAX_GLYPHSET;
-    if (!font->sets[idx]) {
-        font->sets[idx] = R_LoadGlyphSet(font, idx);
-    }
-    return font->sets[idx];
+/* The baked page of codepoint, at most MAX_CODEPOINT (utf8_to_codepoint's contract). Pages are keyed by the whole
+ * codepoint >> 8 (issue #425: keying by its low byte, % MAX_GLYPHSET, drew U+1F600 from U+F600's page); a plane's
+ * slots are allocated on its first glyph, so a font that draws only the Basic Multilingual Plane holds one plane. */
+static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint) {
+    glyphSet_t ***plane = &font->planes[codepoint >> 16];
+    if (!*plane) *plane = ri.MemAlloc(sizeof(glyphSet_t *) * PLANE_GLYPHSETS);
+    glyphSet_t **set = &(*plane)[(codepoint >> 8) % PLANE_GLYPHSETS];
+    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8));
+    return *set;
 }
 
 
@@ -209,12 +222,13 @@ static void R_ReleaseFont(font_t *font) {
         }
         link = &(*link)->next;
     }
-    for (int i = 0; i < MAX_GLYPHSET; i++) {
-        glyphSet_t *set = font->sets[i];
-        if (set) {
-            R_ReleaseTexture(set->image);
-            ri.MemFree(set);
+    FOR_LOOP(p, GLYPH_PLANES) {
+        if (!font->planes[p]) continue;
+        FOR_LOOP(i, PLANE_GLYPHSETS) {
+            glyphSet_t *set = font->planes[p][i];
+            if (set) R_ReleaseTexture(set->image), ri.MemFree(set);
         }
+        ri.MemFree(font->planes[p]);
     }
     if (!font->borrowed) ri.MemFree(font->data);
     ri.MemFree(font);
@@ -288,7 +302,7 @@ static font_t *R_GlyphFont(textRun_t const *run, unsigned cp) {
 
 static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t **set, font_t **from) {
     *from = R_GlyphFont(run, cp);
-    *set = R_GetGlyphSet(*from, (int)cp);
+    *set = R_GetGlyphSet(*from, cp);
     return &(*set)->glyphs[cp & 0xff];
 }
 
@@ -338,6 +352,18 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
     }
     /* Measurement and drawing subtract the same advances in different orders; tolerate sub-pixel residue. */
     return R_TextFitsWidth(width);
+}
+
+/* Whether word wrap starts a new line before the glyph at p, with room left on the line. 1.29.2 breaks a line only at
+ * a space: a word that does not fit the rest of the line moves to the next one, measured whole where it starts, and
+ * a word wider than a whole line breaks before its first glyph that does not fit. Chinese and Japanese have no
+ * spaces, so that last rule is what wraps them (docs/text-line-breaking.md). This used to measure the rest of the
+ * word at every glyph, which put an over-long word on one line per glyph. */
+static bool R_WrapBefore(cstring_t p, float room, bool word_start, textRun_t const *run) {
+    unsigned codepoint;
+    if (word_start) return !will_word_fit(p, room, run);
+    utf8_to_codepoint(p, &codepoint);
+    return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint));
 }
 
 static vec2_t get_position(drawText_t const *arg) {
@@ -482,33 +508,27 @@ static cstring_t process_text_tag(cstring_t p,
 static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t linesize) {
     textRun_t const run = R_TextRun((font_t *)arg->font, arg->text); /* the whole text's, as process_text's */
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
-    bool word_fits = false;
+    bool word_start = true; /* a tag or colour code starts a word too, as in process_text */
     float w = 0.0f;
     while (*p && !line_break_len(p)) {
         if (*p == '<') {
             cstring_t end = strchr(p + 1, '>');
             if (!end) break;
             if (*(uint32_t const *)(p + 1) == MAKEFOURCC('I', 'c', 'o', 'n')) w += linesize.x;
-            word_fits = false;
+            word_start = true;
             p = end + 1;
             continue;
         }
-        if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_fits = false; p += 2; continue; }
+        if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_start = true; p += 2; continue; }
         if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
-            word_fits = false;
+            word_start = true;
             for (int i = 0; i < 10 && *p; i++) p++;
             continue;
         }
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (sep) word_fits = false;
-            if (!word_fits && w > 0.0f) {
-                if (will_word_fit(p, arg->textWidth - w, &run)) {
-                    if (!sep) word_fits = true;
-                } else {
-                    break;
-                }
-            }
+            if (w > 0.0f && R_WrapBefore(p, arg->textWidth - w, sep || word_start, &run)) break;
+            word_start = sep;
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
@@ -553,9 +573,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
     }
     textRun_t const run = R_TextRun((font_t *)arg->font, arg->text);
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
-    /* Once a word fits at its first character, every remaining character of that word fits too;
-     * avoids O(word_length^2) re-scanning inside will_word_fit. */
-    bool word_fits = false;
+    /* A word is measured whole only where it starts, so each glyph is measured once or twice; a line break, a tag
+     * and a colour code start a word, which the next glyph measures to its end (will_word_fit stops at a '|'). */
+    bool word_start = true;
     for (cstring_t p = arg->text; *p;) {
         int const brk = line_break_len(p);
         if (brk) {
@@ -564,19 +584,19 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             max_cursor_y = MAX(max_cursor_y, cursor.y);
             line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
             cursor.x = line_x;
-            word_fits = false;
+            word_start = true;
             continue;
         }
         if (*p == '<') {
             cstring_t next = process_text_tag(p, arg, batch, &cursor, linesize, draw, shadow);
             if (!next) break;
-            word_fits = false;
+            word_start = true;
             p = next;
             continue;
         }
         if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) {
             color = arg->color;
-            word_fits = false;
+            word_start = true;
             p += 2;
             continue;
         }
@@ -590,23 +610,19 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             color.b = c.r;
             color.g = c.g;
             color.r = c.b;
-            word_fits = false;
+            word_start = true;
             p += 10;
             continue;
         }
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (sep) word_fits = false;
-            if (!word_fits && cursor.x > line_x) {
-                if (will_word_fit(p, arg->textWidth - (cursor.x - line_x), &run)) {
-                    if (!sep) word_fits = true;
-                } else {
-                    cursor.y += line_advance;
-                    max_cursor_y = MAX(max_cursor_y, cursor.y);
-                    line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
-                    cursor.x = line_x;
-                }
+            if (cursor.x > line_x && R_WrapBefore(p, arg->textWidth - (cursor.x - line_x), sep || word_start, &run)) {
+                cursor.y += line_advance;
+                max_cursor_y = MAX(max_cursor_y, cursor.y);
+                line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
+                cursor.x = line_x;
             }
+            word_start = sep;
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);

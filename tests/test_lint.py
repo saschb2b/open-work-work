@@ -90,5 +90,24 @@ class AgentRulesLintTest(unittest.TestCase):
         self.assertIn(f"over {lint.AGENTS_MAX_BYTES}", findings[0])
 
 
+class DocPathsVendoredSkillTest(unittest.TestCase):
+    def test_vendored_skill_links_are_skipped_and_others_reported(self):
+        vendored = lint.VENDORED_SKILLS[0] + "references/templates.md"
+        files = {vendored: "[vision](vision.md)\n", "docs/page.md": "[gone](gone.md)\n"}
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel, text in files.items():
+                p = Path(tmp) / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text, encoding="utf-8", newline="\n")
+            old_root, lint.ROOT = lint.ROOT, Path(tmp)
+            lint.read_text.cache_clear()
+            try:
+                findings = list(lint.check_doc_paths(sorted(files)))
+            finally:
+                lint.ROOT = old_root
+                lint.read_text.cache_clear()
+        self.assertEqual(findings, ["docs/page.md: broken link gone.md"])
+
+
 if __name__ == "__main__":
     unittest.main()

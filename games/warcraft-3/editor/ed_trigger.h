@@ -47,5 +47,18 @@ bool Ed_TrigEnsure(void);
 void Ed_TrigDump(void (*emit)(cstring_t line));
 int32_t Ed_TrigAddNamed(cstring_t name, uint32_t cat_idx, bool custom);
 bool Ed_TrigSetCustomCode(uint32_t trig_idx, cstring_t code);
+/* A trigger's flags ed_trig_set changes (ed_ai_trig.c): the Trigger Editor's Enabled and Initially On. */
+typedef enum { ED_TRIG_ENABLED, ED_TRIG_INITIALLY } edTrigFlag_t;
+/* Turn a flag on or off as one undoable CMD_TRIGGERS edit, none when it already is; false for no such trigger, a
+ * comment, or Initially On of a custom-text trigger, which World Editor does not offer either. */
+bool Ed_TrigSetFlag(uint32_t trig_idx, edTrigFlag_t flag, bool on);
+/* Delete a trigger as the Trigger Editor's Delete does; false for no such trigger. */
+bool Ed_TrigDeleteAt(uint32_t trig_idx);
+/* Replace the map's custom script code, the functions war3map.j holds before every trigger's, as one undoable
+ * CMD_TRIGGERS edit; false when the map's war3map.wct is version 0, which has none. */
+bool Ed_TrigSetHeader(cstring_t code);
+/* Make a global variable, or change the map's one of that name, as the Variable editor's OK does (ed_trigvars.c): type
+ * a [TriggerTypes] key a global may have, size 0 for no array, value "" for none. False with the reason in why. */
+bool Ed_TrigSetVar(cstring_t name, cstring_t type, uint32_t size, cstring_t value, char *why, size_t whysz);
 
 #endif
