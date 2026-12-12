@@ -117,6 +117,8 @@ typedef struct {
     bool chat_line_own[GAME_SETUP_CHAT_LINES];
     uint32_t num_chat_lines;
     bool applying_lobby;
+    bool starting;       /* the server's start countdown runs (svc_lobby_setup): the screen is locked */
+    uint32_t countdown;  /* its last line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first */
     uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
     uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
     gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
@@ -263,7 +265,22 @@ static bool GameSetup_CanStart(void) {
     bool const internet = !strcmp(mi.Cvar_String("online_mode", "0"), "1");
     /* A LAN host starts when every joined player has the map (sv_lobby_waiting, kept by the server). */
     bool const maps_ready = setup.skirmish || atoi(mi.Cvar_String("sv_lobby_waiting", "0")) == 0;
-    return GameSetup_IsHost() && maps_ready && (!internet || (mi.Online_HostReady && mi.Online_HostReady()));
+    return GameSetup_IsHost() && maps_ready && !setup.starting &&
+           (!internet || (mi.Online_HostReady && mi.Online_HostReady()));
+}
+
+/* From the countdown's line `lock` on, as retail 1.29.2 does: Cancel at BZ_LOBBY_COUNTDOWN_CANCEL_LOCK, the race
+ * popups at BZ_LOBBY_COUNTDOWN_RACE_LOCK (the server refuses a later race change itself). */
+static bool GameSetup_CountdownLocks(uint32_t lock) { return setup.starting && setup.countdown && setup.countdown <= lock; }
+
+/* One line of the server's start countdown, as retail writes it into the chat (GlobalStrings' TIMER_COUNTDOWN) with
+ * UISounds' ChatroomTimerTick, the sound the retail executable names right after that string. */
+static void GameSetup_CountdownLine(uint32_t number) {
+    char text[GAME_SETUP_CHAT_LINE];
+
+    snprintf(text, sizeof(text), UI_GetString("TIMER_COUNTDOWN"), (int)number);
+    GameSetup_AddChatMessage(text, false);
+    if (mi.PlaySoundByName) mi.PlaySoundByName("ChatroomTimerTick");
 }
 
 static void GameSetup_UpdateStartButton(void) {
@@ -280,7 +297,8 @@ static void GameSetup_UpdateStartButton(void) {
 }
 
 static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
-    bool const host = GameSetup_IsHost();
+    bool const host = GameSetup_IsHost() && !setup.starting; /* retail locks the slots at Start, races later */
+    bool const race = GameSetup_IsHost() && !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK);
     bool const fixed = GameSetup_FixedPlayerSettings();
     bool local;
 
@@ -291,7 +309,7 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     local = (uint32_t)(row - setup.slots) == setup.local_slot;
     UI_SetEnabled(row->frames.NameMenu, host && !local);
     UI_SetHidden(UI_FindChildFrame(row->frames.NameMenu, row->frames.NameMenu->Popup.ArrowFrame), local);
-    UI_SetEnabled(row->frames.RaceMenu, host && !fixed);
+    UI_SetEnabled(row->frames.RaceMenu, race && !fixed);
     /* Under a force's name the team is the force's: the button only shows its number. */
     UI_SetEnabled(row->frames.TeamButton, host && !fixed && !GameSetup_GroupsByForce());
     UI_SetEnabled(row->frames.ColorButton, host && !fixed);
@@ -325,9 +343,9 @@ static frameDef_t *GameSetup_EnsureChatText(void) {
     if (setup.chat_text->Font.Size <= 0.0f) {
         setup.chat_text->Font.Size = 0.010f;
     }
-    if (!setup.chat_text->Font.Color.a) {
-        setup.chat_text->Font.Color = COLOR32_WHITE;
-    }
+    /* White, not the template's gold: every line carries its own |c, and the white is what a line's |R returns to,
+     * as in retail's lobby chat ("Game starting in |R5": a white number). */
+    setup.chat_text->Font.Color = COLOR32_WHITE;
     setup.chat_text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
     setup.chat_text->Font.Justification.Vertical = FONT_JUSTIFYTOP;
     UI_SetPoint(setup.chat_text,
@@ -1258,6 +1276,8 @@ static void GameSetup_Init(void) {
         return;
     }
     setup.skirmish = LAN_IsSinglePlayerCreate();
+    setup.starting = false, setup.countdown = 0; /* a new lobby; its server says when it starts */
+    UI_SetEnabled(setup.cancel_button, true);
     GameSetup_ApplyLayout();
     UI_SetOnClick(setup.cancel_button, GameSetup_IsLanGuest() ? "menu_lobby_leave" : setup.skirmish ? "menu_game" : "menu_startserver");
     GameSetup_LoadSelectedMap();
@@ -1300,7 +1320,7 @@ static void GameSetup_KeyEvent(int key, bool down) {
     if (setup.skirmish && LAN_MapListKeyEvent(key)) {
         return;
     }
-    if (key == 27) { /* Escape leaves the screen, like the Cancel button (the LAN lobby returns to the LAN menu) */
+    if (key == 27 && !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_CANCEL_LOCK)) { /* Escape is Cancel, also its lock */
         bool const internet = !strcmp(mi.Cvar_String("online_mode", "0"), "1");
 
         mi.Cmd_ExecuteText(GameSetup_IsLanGuest() ? "menu_lobby_leave\n" : setup.skirmish ? "menu_game\n" : internet ? "menu_online\n" : "menu_multiplayer\n");
@@ -1336,7 +1356,9 @@ bool GameSetup_StartGame(void) {
     FOR_LOOP(i, slot_count) {
         GameSetup_AppendLobbySlot(command, sizeof(command), &used, i);
     }
-    GameSetup_AppendMapCommand(command, sizeof(command), &used, setup.map_path);
+    /* A LAN or Internet lobby counts down first, as retail's: the server runs the count and then the map command. */
+    if (setup.skirmish) GameSetup_AppendMapCommand(command, sizeof(command), &used, setup.map_path);
+    else GameSetup_AppendText(command, sizeof(command), &used, "lobby_countdown\n");
     mi.Cmd_ExecuteText(command);
     return true;
 }
@@ -1448,6 +1470,10 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
         setup.configs[i].handicap = slot->handicap;
         GameSetup_CopyString(setup.configs[i].name, sizeof(setup.configs[i].name), slot->name);
     }
+    if (state->starting && state->countdown && state->countdown != setup.countdown)
+        GameSetup_CountdownLine(state->countdown);
+    setup.starting = state->starting, setup.countdown = state->countdown;
+    UI_SetEnabled(setup.cancel_button, !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_CANCEL_LOCK));
     GameSetup_UpdateMapInfo();
     GameSetup_DrawSlotConfigs();
     GameSetup_UpdateStartButton();

@@ -639,6 +639,12 @@ active frame, so the default queued `menu_main` would otherwise reopen after loa
 setting is unnecessary when joining through the LAN menu. Final engine screenshots confirmed the blue guest
 and red host at their respective bases with terrain, units, fog, and HUD visible.
 
+## Lobby start countdown (protocol 44)
+
+The host's Start Game counts 5..1 in every player's chat before the map loads, as retail does. The retail
+measurements, the wire bytes, the server's locks and the tests are in
+[the lobby start countdown](lobby-start-countdown.md).
+
 ## LAN map transfer (protocol 27)
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the

@@ -80,13 +80,17 @@ TEST(process_map_launch, lobby_slots_reach_main_and_only_computer_starts_ai) {
     host.state = cs_connected;
     host.lobby_slot = 0;
     SZ_Init(&host.netchan.message, host.netchan.message_buf, MAX_MSGLEN);
+    svs.lobby.starting = true, svs.lobby.countdown = 4; /* mid start countdown: the bytes before the slot table */
     SV_LobbyWriteSetup(&host);
+    svs.lobby.starting = false, svs.lobby.countdown = 0;
     cls.state = ca_connected;
     cls.netchan.remote_address.type = NA_LOOPBACK; /* the map is local: no transfer */
     menu.UpdateLobbySetup = capture_lobby_echo;
     CL_ParseServerMessage(&host.netchan.message);
     menu.UpdateLobbySetup = old_update;
     cls = old_cls;
+    T_ASSERT(launch_lobby_echo.starting);
+    T_EQ(launch_lobby_echo.countdown, 4); /* read once: a count read twice shifted the slot table a byte */
     T_EQ(launch_lobby_echo.slot_count, 4);
     T_EQ(launch_lobby_echo.slots[1].type, LOBBY_SLOT_COMPUTER);
     T_EQ(launch_lobby_echo.slots[1].difficulty, 2);

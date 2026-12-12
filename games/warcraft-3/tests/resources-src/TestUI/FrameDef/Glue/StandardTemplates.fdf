@@ -1,5 +1,6 @@
 Frame "TEXT" "StandardInfoTextTemplate" {
     FrameFont "MasterFont", 0.013, "",
+    FontColor 0.99 0.827 0.0705 1.0,
 }
 
 Frame "TEXT" "StandardButtonTextTemplate" {

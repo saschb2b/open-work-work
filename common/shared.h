@@ -1512,14 +1512,24 @@ typedef struct lobbySlot_s {
     UINAME name;
 } lobbySlot_t;
 
+/* The start countdown of a network lobby, as retail 1.29.2's LAN lobby runs it (measured, issue #517): Start locks the
+ * lobby, a step later the first "Game starting in" line, one a step down to 1, and a step after it the map loads. */
+#define BZ_LOBBY_COUNTDOWN_FROM 5 // the first line's number; retail counts 5, 4, 3, 2, 1
+#define BZ_LOBBY_COUNTDOWN_STEP_MSEC 1000 // ms from Start to the first line, between lines and from "1" to the map
+#define BZ_LOBBY_COUNTDOWN_CANCEL_LOCK 3 // from this line on retail's Cancel is disabled (the screen draws it)
+#define BZ_LOBBY_COUNTDOWN_RACE_LOCK 2 // from this line on races are locked too (the server refuses a race change)
+
 typedef struct lobbyState_s {
     bool active;
+    bool starting;           /* the host started: slots are locked and the countdown runs (svc_lobby_setup) */
     PATHSTR map_path;
     UINAME map_name;
     uint32_t game_speed;
     uint32_t slot_count;
     uint32_t revision;
     uint32_t local_slot;
+    uint32_t countdown;      /* the last countdown line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first (svc_lobby_setup) */
+    uint32_t countdown_next; /* server only: svs.realtime of the next step, 0 once the map is queued; not on the wire */
     lobbySlot_t slots[MAX_PLAYERS];
 } lobbyState_t;
 

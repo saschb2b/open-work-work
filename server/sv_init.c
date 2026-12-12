@@ -584,6 +584,10 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         fprintf(stderr, "SV_DirectConnect: Internet games admit lobby members before match start\n");
         return;
     }
+    if (sv.state == ss_lobby && svs.lobby.starting) { /* retail takes nobody in once Start is pressed */
+        SV_RejoinRefuse(from, attempt, "The game is starting.");
+        return;
+    }
     cl = SV_AllocClientSlot(&clientnum);
     if (!cl) {
         fprintf(stderr, "SV_DirectConnect: server full\n");

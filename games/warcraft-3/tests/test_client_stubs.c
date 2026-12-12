@@ -188,7 +188,8 @@ bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, in
     return true;
 }
 uint32_t test_cbuf_adds;
-void Cbuf_AddText(cstring_t text) { (void)text; test_cbuf_adds++; }
+char test_cbuf_last[256]; /* the last text queued, for tests of commands the server queues (lobby countdown) */
+void Cbuf_AddText(cstring_t text) { snprintf(test_cbuf_last, sizeof(test_cbuf_last), "%s", text); test_cbuf_adds++; }
 void Cbuf_ClearDefer(void) {}
 void Cbuf_InsertFromDefer(void) {}
 int Cmd_Argc(void) { return 0; }

@@ -33,4 +33,5 @@ StringList {
     DEFAULT "Fixture Default Visibility",
     MINIMAPALLYCOLORTOOLTIP "Fixture Ally Color Mode",
     MINIMAPALLYCOLORTOOLTIP_UBER "Fixture cycles three color modes.",
+    TIMER_COUNTDOWN "|Cffff0000Fixture starting in |R%d|Cffff0000 ...",
 }
