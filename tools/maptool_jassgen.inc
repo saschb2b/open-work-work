@@ -96,15 +96,21 @@ static bool MapTool_Piece(cstring_t name, w3Text_t const *t, uint32_t anchor, w3
 
 /* What the triggers write into a script (w3_jassgen_trig.c), a piece each, against the map's own script: the piece
  * stands in it as generated (ok), does not (DIFFER), or the triggers have none (none); then how many of the
- * custom-text triggers' sections stand in it. */
+ * custom-text triggers' sections stand in it, and of the GUI triggers' those the writer has a form for (the others
+ * named with -v). */
 static void MapTool_JassTriggers(w3JassWhole_t const *w, cstring_t map, w3Text_t const *script, cstring_t eol, bool verbose) {
     static cstring_t const names[JT_REFS] = { "variables", "InitGlobals", "custom script", "InitCustomTriggers", "RunInitializationTriggers" };
-    uint32_t custom = 0, held = 0, n = 0;
-    char sum[256] = "";
+    uint32_t custom = 0, held = 0, gui = 0, same = 0, n = 0;
+    char sum[256] = "", why[256];
     FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers) {
         w3Text_t t = { 0 };
-        if (g->custom) W3_JassTrigger(w, g, eol, &t);
-        custom += t.len != 0, held += MapTool_Piece(g->name, &t, 1, script, verbose);
+        w3Triggers_t one = *w->triggers;
+        one.triggers = g, ARRAY_COUNT(one.triggers) = 1;
+        bool const fits = W3_JassTriggersFit(&one, w->trigdata, why, sizeof(why));
+        if (fits) W3_JassTrigger(w, g, eol, &t);
+        else if (verbose) printf("  %s\n", why);
+        if (g->custom) custom += t.len != 0, held += MapTool_Piece(g->name, &t, 1, script, verbose);
+        else gui += t.len != 0 || !fits, same += MapTool_Piece(g->name, &t, 1, script, verbose);
         W3_TextFree(&t);
     }
     FOR_LOOP(part, JT_REFS) {
@@ -114,7 +120,7 @@ static void MapTool_JassTriggers(w3JassWhole_t const *w, cstring_t map, w3Text_t
         n += (uint32_t)snprintf(sum + n, sizeof(sum) - n, " %s %s,", names[part], !t.len ? "none" : ok ? "ok" : "DIFFER");
         W3_TextFree(&t);
     }
-    printf("jassgen %s: triggers:%s custom text %u of %u\n", map, sum, held, custom);
+    printf("jassgen %s: triggers:%s custom text %u of %u, GUI %u of %u\n", map, sum, held, custom, same, gui);
 }
 
 /* The whole script made from the map's files (W3_JassWhole) against the map's own, with the date its header holds:

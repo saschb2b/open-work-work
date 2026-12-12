@@ -622,8 +622,9 @@ def jassgen(maps: list[str] | None = None) -> tuple[bool, str]:
     pieces = ("variables", "InitGlobals", "custom script", "InitCustomTriggers", "RunInitializationTriggers")
     parts = [f"{key} {sum(f' {key} ok,' in t for t in trig)} of {sum(f' {key} none,' not in t for t in trig)}"
              for key in pieces]
-    custom = [re.search(r"custom text (\d+) of (\d+)", t) for t in trig]
-    parts.append(f"custom-text triggers {sum(int(m[1]) for m in custom if m)} of {sum(int(m[2]) for m in custom if m)}")
+    for key, label in (("custom text", "custom-text triggers"), ("GUI", "GUI triggers")):
+        held = [re.search(key + r" (\d+) of (\d+)", t) for t in trig]
+        parts.append(f"{label} {sum(int(m[1]) for m in held if m)} of {sum(int(m[2]) for m in held if m)}")
     head = (f"jassgen: {len(jobs)} maps, {sum('rewrite byte-identical' in line for line in lines)} rewritten byte for "
             f"byte, {sum('whole script byte-identical' in line for line in lines)} whole scripts byte for byte; "
             f"triggers of {len(trig)} maps, pieces in the map's script as generated: " + ", ".join(parts))

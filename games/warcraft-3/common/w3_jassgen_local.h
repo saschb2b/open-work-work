@@ -61,5 +61,26 @@ void W3_JassUnitTables(w3JassIn_t const *in, cstring_t eol, w3Text_t *t);
 void W3_JassDests(w3JassIn_t const *in, cstring_t eol, w3Text_t *t);
 void W3_JassItems(w3JassIn_t const *in, cstring_t eol, w3Text_t *t);
 void W3_JassUnits(w3JassIn_t const *in, cstring_t eol, w3Text_t *t);
+/* w3_jassgen_trig.c: a trigger variable type's script type, its base where UI\TriggerData.txt gives one (unitcode is
+ * an integer); a [TriggerParams] preset's script text, name itself when the data has none (a variable's initial
+ * value that is script text already). */
+void W3_JassType(stbIniCache_t const *data, cstring_t type, char *out, size_t size);
+void W3_JassPreset(stbIniCache_t const *data, cstring_t name, char *out, size_t size);
+
+/* One GUI trigger being written (w3_jassgen_trig.c writes its frame, w3_jassgen_nest.c its functions): the whole's
+ * data, the trigger, its name as the script spells it (Trig_<var>_Actions), the text and its line end. */
+typedef struct {
+    w3JassWhole_t const *w;
+    wtgTrigger_t const *g;
+    cstring_t var, eol;
+    w3Text_t *t;
+} w3JassGui_t;
+
+/* w3_jassgen_nest.c: the functions nested out of the conditions and Trig_<var>_Conditions, then those of the actions
+ * and Trig_<var>_Actions; the events' registrations in InitTrig_<var>; whether every function has a form, else the
+ * first that has none in why. */
+void W3_JassGuiFuncs(w3JassGui_t const *c);
+void W3_JassGuiEvents(w3JassGui_t const *c);
+bool W3_JassGuiFits(wtgTrigger_t const *g, stbIniCache_t const *data, char *why, size_t size);
 
 #endif

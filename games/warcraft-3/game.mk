@@ -212,6 +212,7 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_jassdata.c \
                    $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
                    $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
+                   $(WC3_DIR)/common/w3_jassgen_nest.c \
                    $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_resize.c $(WC3_DIR)/common/w3_misc.c \
                    $(WC3_DIR)/common/w3_imports.c $(WC3_DIR)/common/w3_sounds.c $(WC3_DIR)/common/w3_jassgen_trig.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)

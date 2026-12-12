@@ -91,7 +91,8 @@ TEST(editor_trigfuncs, jassgen_emits_events_conditions_actions_and_blocks) {
     T_NOT_NULL(out.text);
     if (out.text) {
         T_ASSERT(strstr(out.text, "function Trig_Wave_Tick_Conditions takes nothing returns boolean") != NULL);
-        T_ASSERT(strstr(out.text, "if ( not ( GetPlayerState( Player(0) ) > udg_Score ) ) then") != NULL);
+        /* a call nested as a parameter is written without the spaces of a statement's, as World Editor does */
+        T_ASSERT(strstr(out.text, "if ( not ( GetPlayerState(Player(0)) > udg_Score ) ) then") != NULL);
         T_ASSERT(strstr(out.text, "    // Wave logic\n") != NULL);
         T_ASSERT(strstr(out.text, "    call DestroyGroup(udg_G)\n") != NULL);
         T_ASSERT(strstr(out.text, "    set udg_UnitType = 'hfoo'\n") != NULL);

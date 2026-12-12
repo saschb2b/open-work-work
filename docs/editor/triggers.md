@@ -107,18 +107,20 @@ At a save, when the triggers changed, the whole of `war3map.j` is written from t
   `InitGlobals` then sets each to its initial value or default, an array in a loop to its size (version 4 holds no
   size: 1). A string is quoted, an object id written as `'hfoo'`, a preset as `[TriggerParams]`' third field.
 - **Custom script code**: under its section header as it is.
-- **A custom-text trigger**: under its `// Trigger:` header (the lines of its comment, empty ones left out) its text
-  as it is.
-- **A comment and a disabled trigger** are not written.
+- **A custom-text trigger**: under its `// Trigger:` header (the lines of its comment; one empty `// ` first when the
+  comment starts with a line break, other empty lines left out) its text as it is.
+- **A GUI trigger**: its functions, those World Editor nests out of filters, code parameters and blocks included
+  ([the nested functions](trigger-callbacks.md)), under the same header.
+- **A comment** is not written; **a disabled trigger** has only its `gg_trg_` global.
 - **`InitCustomTriggers`** calls `InitTrig_<name>` of each trigger written; **`RunInitializationTriggers`** runs the
   ones with the map initialization event or, custom text, Run on Map Initialization. An initially-off trigger's
   `InitTrig_` ends in `DisableTrigger`.
 
-**TODO, GUI functions:** a trigger's events, conditions and actions get JASS only when they are the map
-initialization event and actions without parameters, which is what New Map's triggers hold. A map with any other GUI
-trigger keeps its `war3map.j` as it is when its triggers change, and the log says so:
-`war3map.j is not written again from the changed triggers: <trigger>: <why>. It stays as it is; World Editor 1.29.2
-would write it from them`. World Editor would write it. The trigger files are saved either way.
+**GUI functions:** every GUI trigger of the install's maps gets its JASS ([the nested functions](trigger-callbacks.md)
+has the measure). A trigger with a form the writer does not know (WaitForCondition's `boolexpr`, a callback in an
+array's index, an unset parameter) keeps the map's `war3map.j` as it is when its triggers change, and the log says
+so: `war3map.j is not written again from the changed triggers: <trigger>: <why>. It stays as it is; World Editor
+1.29.2 would write it from them`. The trigger files are saved either way.
 
 **Measured** (`tools/oww.py jassgen`, each piece written from the map's trigger files and looked for in the map's
 own script) over the 377 maps under the install's `Maps`, `Maps\Download` included, 351 of them with triggers that
@@ -151,6 +153,7 @@ whole scripts come out byte for byte, the maps with only the default triggers.
 |---|---|
 | `games/warcraft-3/common/w3_triggers.c`, `.h` | The model and both files' reader and writer, `W3Map_ReadTriggers`, `W3Map_PutTriggers`, `W3_DataField` |
 | `w3_jassgen_trig.c` | `W3_JassTrigPart` (variables, `InitGlobals`, custom script code, `InitCustomTriggers`, `RunInitializationTriggers`), `W3_JassTrigger`, `W3_JassTriggersFit` |
+| `w3_jassgen_nest.c` | A GUI trigger's events, conditions, actions and nested functions ([its page](trigger-callbacks.md)) |
 | `games/warcraft-3/editor/ed_trigger.c`, `ed_trigger.h`, `ed_trigger_local.h` | The strings, icons and data, the triggers of the open map, the edits as commands, a function in words, `ed_state`'s keys |
 | `ed_trigger_ui.c` | The window, the tree's menu, the Variables dialog, Delete and F2 |
 | `ed_mapscript.c` | `Ed_MapScriptSave`: the whole script when the triggers changed |
@@ -176,8 +179,6 @@ whole scripts come out byte for byte, the maps with only the default triggers.
 
 - Editing a trigger's events, conditions and actions: the function lists by category, the parameter dialogs with
   their presets, variables and nested calls.
-- JASS for GUI functions with parameters, conditions and other events, and with it Convert to Custom Text for any
-  trigger and the script of a map with GUI triggers.
 - Editing variables in the Variables dialog; Cut, Copy and Paste of triggers and categories; Escape closing the
   tree's menu.
 - The window's arrangement compared with World Editor 1.29.2 by shot.
