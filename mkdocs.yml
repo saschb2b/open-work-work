@@ -104,6 +104,7 @@ nav:
   - Renderer Backend: renderer-backend.md
   - Font Fallback: font-fallback.md
   - Text Line Breaking: text-line-breaking.md
+  - Text Line Breaks: text-line-breaks.md
 
 markdown_extensions:
   - tables

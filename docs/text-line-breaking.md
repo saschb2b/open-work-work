@@ -6,7 +6,7 @@ and how that was measured. Chinese and Japanese are written without spaces; befo
 
 ## The rule
 
-1.29.2 breaks a line only at a space (and at `|n` or a newline):
+1.29.2 breaks a line only at a space (and at `|n`, `\n`, `\r` or `\r\n`: [Text line breaks](text-line-breaks.md)):
 
 1. A word that does not fit the rest of the line moves, whole, to the next line.
 2. A word wider than a whole line breaks before its first character that does not fit.

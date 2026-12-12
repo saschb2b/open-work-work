@@ -329,6 +329,15 @@ float R_GetFontHeight(font_t *font) {
     return FONT_SCALE * INV_SCALE_Y(font->height);
 }
 
+/* Bytes of the line break starting at p, 0 when there is none. Retail 1.29.2's text tokenizer (Warcraft III.exe at
+ * 0x7ea100) breaks the line at '\n', at '\r', and at "\r\n" as one break; the |n and |N escapes break it too. Only
+ * '\n' used to break here, so the CR of a map's CRLF strings (World Editor writes them) drew as a .notdef box at
+ * each line end and a lone CR never broke its line (issue #427). */
+static int line_break_len(cstring_t p) {
+    if (*p == '\r') return p[1] == '\n' ? 2 : 1;
+    return *p == '\n' ? 1 : *p == '|' && (p[1] == 'n' || p[1] == 'N') ? 2 : 0;
+}
+
 static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
     cstring_t p = text;
     for (; *p && !isspace(*p) && *p != '|';) {
@@ -336,7 +345,7 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
         p = utf8_to_codepoint(p, &codepoint);
         width -= R_RunAdvance(run, codepoint);
     }
-    for (; *p && isspace(*p) && *p != '\n';) {
+    for (; *p && isspace(*p) && !line_break_len(p);) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
         width -= R_RunAdvance(run, codepoint);
@@ -501,7 +510,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
     bool word_start = true; /* a tag or colour code starts a word too, as in process_text */
     float w = 0.0f;
-    while (*p && *p != '\n' && strncmp(p, "|n", 2) && strncmp(p, "|N", 2)) {
+    while (*p && !line_break_len(p)) {
         if (*p == '<') {
             cstring_t end = strchr(p + 1, '>');
             if (!end) break;
@@ -568,8 +577,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
      * and a colour code start a word, which the next glyph measures to its end (will_word_fit stops at a '|'). */
     bool word_start = true;
     for (cstring_t p = arg->text; *p;) {
-        if (*p == '\n' || !strncmp(p, "|n", 2) || !strncmp(p, "|N", 2)) {
-            p += (*p == '\n') ? 1 : 2;
+        int const brk = line_break_len(p);
+        if (brk) {
+            p += brk;
             cursor.y += line_advance;
             max_cursor_y = MAX(max_cursor_y, cursor.y);
             line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
