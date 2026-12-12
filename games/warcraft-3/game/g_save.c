@@ -220,7 +220,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 47: the boards' laid_out_clients and level.boards_below_timer_clients (native 187). */
 /* Browser version 48: channel_t's cast phase, phase end and resume move, the spell cast point and backswing (native 188). */
 /* Browser version 49: shockwave_wave_think, Shockwave's travelling wave on a carrionWave_t (native 189). */
-static uint32_t const save_version = 49;
+/* Browser version 50: channel_t's target, point and has_point, what a cut channel's SPELL_ENDCAST names (native 190). */
+static uint32_t const save_version = 50;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -294,7 +295,9 @@ static uint32_t const save_version = 49;
  * and backswing are phases of its cast thinker, and an interrupting cast puts the caster's move back after it (#587). */
 /* Version 189 registers shockwave_wave_think: Shockwave's wave travels on a carrionWave_t and hits as it passes, and
  * its presentation-only missile move is gone (#589). */
-static uint32_t const save_version = 189;
+/* Version 190 adds channel_t.target, point and has_point: a channeling caster keeps its target, which SPELL_ENDCAST
+ * names when the channel is cut (#595). */
+static uint32_t const save_version = 190;
 
 #endif
 
@@ -1152,6 +1155,9 @@ static field_t const channel_fields[] = {
     TF(channel_t, owner_spawn_time, F_INT),
     TF(channel_t, target_spawn_time, F_INT),
     TF(channel_t, origin, F_VECTOR),
+    TF(channel_t, target, F_EDICT, 0, FIELD_NONE),
+    TF(channel_t, point, F_VECTOR),
+    TF(channel_t, has_point, F_INT),
     TF(channel_t, phase, F_INT),
     TF(channel_t, phase_end, F_INT),
     TF(channel_t, resume, F_MMOVE),
