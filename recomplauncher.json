@@ -22,17 +22,9 @@
     "done": ["{data}/prepared.txt"],
     "label": "Verifying your Warcraft III archives"
   },
-  "settings": [
-    {
-      "id": "edition",
-      "label": "Edition",
-      "in": "args",
-      "help": "The Frozen Throne needs War3x.mpq in your Warcraft III folder; without it, pick Reign of Chaos.",
-      "choices": [
-        { "label": "The Frozen Throne", "args": ["-tft"] },
-        { "label": "Reign of Chaos", "args": ["-roc"] }
-      ]
-    }
+  "games": [
+    { "id": "warcraftiiireign", "name": "Warcraft III: Reign of Chaos", "args": ["-roc"] },
+    { "id": "warcraftiiithefr", "name": "Warcraft III: The Frozen Throne", "args": ["-tft"] }
   ],
   "saves": ["{data}/saves", "{data}/profiles.txt", "{data}/config.cfg"],
   "folders": {
