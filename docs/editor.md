@@ -248,6 +248,7 @@ at the same place conflict.
 | [Scattering doodads for the AI bridge](editor/ai-scatter.md) | `ed_scatter`: forests, flowers and lily pads strewn where the ground takes them, as one edit |
 | [Turning triggers off and deleting them for the AI bridge](editor/ai-triggers.md) | `ed_trig_set` and `ed_trig_delete`: a trigger's Enabled and Initially On, and its deletion, as the Trigger Editor's context menu makes them |
 | [Global variables and the map's script header for the AI bridge](editor/ai-trigger-vars.md) | `ed_trig_var` and `ed_trig_header`: a global made as the Variable editor makes it, and the map's custom script code every trigger can call |
+| [Deleting custom objects for the AI bridge](editor/ai-obj-delete.md) | `ed_obj_delete`: a custom unit, item, ability or upgrade taken out as the Object Editor's Delete takes it, one undoable edit |
 | [Live AI bridge](editor/ai-bridge.md) | Live request/reply mailbox (`ed_bridge`), high-level undoable map-building commands (`ed_info`, `ed_terrain`, `ed_spawn`, `ed_obj_*`, `ed_trig_*`) and MCP/CLI co-building tools |
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 

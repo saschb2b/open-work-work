@@ -1,6 +1,7 @@
 /*
  * ed_ai_obj.c - AI backdoor commands for the Object Editor, Trigger Editor and JASS script validation
- * (docs/editor/ai-bridge.md). Every change flows through Ed_ObjNew / Ed_ObjSet / Ed_ObjResetField (CMD_OBJECTS) and
+ * (docs/editor/ai-bridge.md). Every change flows through Ed_ObjNew / Ed_ObjSet / Ed_ObjResetField / Ed_ObjDelete
+ * (CMD_OBJECTS; ed_obj_delete: docs/editor/ai-obj-delete.md) and
  * Ed_TrigAddNamed / Ed_TrigSetCustomCode (CMD_TRIGGERS), keeping undo/redo and live palette/model updates intact.
  */
 #include "ed_ai.h"
@@ -166,6 +167,25 @@ static void Ed_ObjReset_f(void) {
     Ed_Reply("reset %s.%s level=%u", ed.ei.Argv(2), ed.ei.Argv(3), lv);
 }
 
+/* ed_obj_delete <kind> <id4cc>: a custom object chosen in its tab and taken out by the Object Editor's own Delete
+ * (Ed_ObjDelete), so the history, the window and the saved files are those of a click. A standard object is refused:
+ * ed_obj_reset takes its changes back. */
+static void Ed_ObjDelete_f(void) {
+    w3ObjKind_t kind;
+    uint32_t id = 0;
+    char nid[5];
+    if (!Ed_AINeedMap("ed_obj_delete")) return;
+    if (ed.ei.Argc() != 3 || !Ed_AIKind(ed.ei.Argv(1), &kind) || !Ed_AIId(ed.ei.Argv(2), &id))
+        return Ed_ReplyError("usage: ed_obj_delete <unit|item|dest|doodad|ability|buff|upgrade> <id4cc>");
+    if (!Ed_ObjCan()) return Ed_ReplyError("ed_obj_delete: Object Editor metadata is not loaded");
+    edObj_t const *o = Ed_AIFindObj(kind, id);
+    if (!o) return Ed_ReplyError("ed_obj_delete: object %s not found in %s", ed.ei.Argv(2), ed.ei.Argv(1));
+    if (!o->custom) return Ed_ReplyError("ed_obj_delete: %s is a standard object; ed_obj_reset resets its fields", ed.ei.Argv(2));
+    Ed_ObjSelect((int32_t)(o - edoe.objs));
+    if (!Ed_ObjDelete()) return Ed_ReplyError("ed_obj_delete: %s not deleted (%s)", ed.ei.Argv(2), ed.status);
+    Ed_Reply("deleted obj %s kind=%s", Ed_AIIdStr(id, nid), ed.ei.Argv(1));
+}
+
 static void Ed_AITrigEmit(cstring_t line) { Ed_Reply("%s", line); }
 
 /* ed_trig_list: list trigger categories, triggers and global variables. */
@@ -229,6 +249,7 @@ static struct { cstring_t name; void (*func)(void); } const ed_ai_obj_cmds[] = {
     { "ed_obj_get", Ed_ObjGet_f },
     { "ed_obj_set", Ed_ObjSet_f },
     { "ed_obj_reset", Ed_ObjReset_f },
+    { "ed_obj_delete", Ed_ObjDelete_f },
     { "ed_trig_list", Ed_TrigList_f },
     { "ed_trig_new", Ed_TrigNew_f },
     { "ed_trig_code", Ed_TrigCode_f },

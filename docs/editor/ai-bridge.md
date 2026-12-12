@@ -67,6 +67,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_obj_get` | `<kind> <id4cc> <field4cc\|name> [level]` | Reads one Object Editor field value and modified flag |
 | `ed_obj_set` | `<kind> <id4cc> <field4cc\|name> <val> [level] [unbounded]` | Sets one Object Editor field as one undoable `CMD_OBJECTS` edit |
 | `ed_obj_reset` | `<kind> <id4cc> <field4cc\|name> [level]` | Resets one Object Editor field to its default |
+| `ed_obj_delete` | `<kind> <id4cc>` | Deletes a custom Object Editor entry as the Object Editor's Delete does, one undoable `CMD_OBJECTS` edit; refuses a standard one ([deleting custom objects](ai-obj-delete.md)) |
 | `ed_trig_list` | | Lists trigger categories, triggers and global variables |
 | `ed_trig_new` | `<name> [cat_idx] [custom:0\|1]` | Creates a trigger (or custom-text trigger) as one undoable `CMD_TRIGGERS` edit |
 | `ed_trig_code` | `<trig_idx> <jass_file>` | Replaces a trigger's custom JASS code from disk as one undoable `CMD_TRIGGERS` edit |

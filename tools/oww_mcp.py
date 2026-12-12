@@ -99,7 +99,7 @@ TOOLS = [
         "name": "editor_run",
         "description": "Send one or more AI map-building or inspection commands to the live Open Work Work map editor "
                        "(ed_info, ed_state, ed_list, ed_terrain_query, ed_terrain, ed_spawn, ed_doodad, ed_region, "
-                       "ed_cam_add, ed_move_obj, ed_delete_obj, ed_unit_prop, ed_obj_list/new/get/set/reset, "
+                       "ed_cam_add, ed_move_obj, ed_delete_obj, ed_unit_prop, ed_obj_list/new/get/set/reset/delete, "
                        "ed_trig_list/new/code, ed_validate, ed_camera, ed_undo, ed_redo, ed_save, ed_saveas, "
                        "ed_newmap). Every edit goes into the real undo history; a whole call is one undo step unless "
                        "batch=false. Set screenshot=true to inspect the live viewport inline.",
