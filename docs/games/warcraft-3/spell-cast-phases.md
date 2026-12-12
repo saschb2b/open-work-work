@@ -41,6 +41,7 @@ run out and once stopped:
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
 | An instant spell (Divine Shield) | all five inside its order | none |
+| A Channel (`ANcl`) with no target, ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none. The mana is

@@ -5,8 +5,9 @@
  * cast point starts), EFFECT at the cast point, FINISH and ENDCAST when the backswing or the channel ends. A cast cut
  * after it began fires ENDCAST alone, which still names the target; FINISH and ENDCAST at the natural end name none.
  * An instant spell fires all five inside its order. Measured with Divine Shield, Storm Bolt and Blizzard, run out and
- * stopped. Only SPELL_EFFECT was published before (issue #595). Each test casts through the shared cast entry and
- * runs whole simulation frames through G_RunEntities. */
+ * stopped. A Channel with no target names its caster as the target unit on all five, at the end too (1.29.2's
+ * berserk-ordered Channels). Only SPELL_EFFECT was published before (issue #595). Each test casts through the shared
+ * cast entry and runs whole simulation frames through G_RunEntities. */
 
 #include "test.h"
 #include "../skills/s_skills.h"
@@ -15,6 +16,7 @@
 #define SLE_NOVA SLE('A', 'U', 'f', 'n')
 #define SLE_SHIELD SLE('A', 'H', 'd', 's')
 #define SLE_CHANNEL SLE('A', 'N', 'c', 'l')
+#define SLE_SELF SLE('A', '0', 'S', 'C') /* the map's Channel with no target (DataB 0), as maps make dummy spells */
 #define SLE_X 512.0f // world x; the caster's place, well inside the test world
 #define SLE_Y 512.0f // world y; every unit's row and the channel's point
 #define SLE_NEAR 300.0f // world units; caster to enemy and to the channel's point, inside both ranges
@@ -43,7 +45,17 @@ static char const sle_abilities[] =
     "C;X1;Y4;K\"ANcl\"\nC;X2;K\"ANcl\"\nC;X3;K\"_\"\nC;X4;K0\nC;X5;K500\nC;X7;K1.5\nC;X8;K2\nC;X12;K\"channel\"\n"
     "E\n";
 
-static UnitAbilities_t const sle_spells = { .abilList = "AUfn,AHds,ANcl" };
+static UnitAbilities_t const sle_spells = { .abilList = "AUfn,AHds,ANcl,A0SC" };
+
+/* The no-target Channel's fields as World Editor writes them: Target Type none (Ncl2), Base Order ID "berserk". */
+static unitModification_t sle_self_mods[] = {
+    { SLE('N','c','l','2'), mod_int, 1, 2, &(int32_t){ 0 } },
+    { SLE('N','c','l','6'), mod_string, 1, 6, "berserk" },
+};
+static unitData_t sle_custom[] = {
+    { SLE('A','N','c','l'), SLE_SELF, sizeof(sle_self_mods) / sizeof(*sle_self_mods), sle_self_mods },
+};
+static mapInfo_t const sle_map = { .num_userCreatedAbilities = 1, .userCreatedAbilities = sle_custom };
 
 /* The five lifecycle events in their player form, in the order a whole cast fires them. */
 static EVENTTYPE const sle_types[] = {
@@ -89,6 +101,7 @@ static edict_t *sle_begin(sleFix_t *fix) {
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     fix->rows = parse_slk_string(sle_abilities);
     fix->old = G_SetSLKRows("AbilityData", fix->rows);
+    G_SetMapAbilityOverrides(&sle_map);
     caster = sle_unit(0, SLE_X);
     fix->data = *caster->data.UnitData;
     fix->data.turnRate = 0.5f, fix->data.castPoint = SLE_POINT, fix->data.castBackSwing = SLE_SWING;
@@ -100,6 +113,7 @@ static edict_t *sle_begin(sleFix_t *fix) {
 }
 
 static void sle_end(sleFix_t *fix) {
+    G_SetMapAbilityOverrides(NULL);
     G_SetSLKRows("AbilityData", fix->old);
     free_slk_rows(fix->rows);
     reset_entities(); setup_test_world();
@@ -244,6 +258,21 @@ TEST(wc3_spell_lifecycle_events, a_channel_cut_by_a_stop_fires_endcast_alone) {
     T_ASSERT(ev[6].evt->has_point && ev[6].evt->point.x == at.x);
     sle_run(sle_frames(SLE_FOLLOW) + 2);
     T_EQ(sle_events(caster, from, ev), 8u);
+    sle_end(&fix);
+}
+
+/* A Channel with no target names its caster as the target unit, from CHANNEL to the FINISH and ENDCAST of its end. */
+TEST(wc3_spell_lifecycle_events, a_channel_with_no_target_names_its_caster) {
+    sleFix_t fix;
+    edict_t *caster = sle_begin(&fix);
+    uint32_t const from = level.events.write;
+    uint32_t frames = 0;
+    sleEvent_t ev[SLE_MAX];
+
+    T_ASSERT(unit_issueimmediateorder(caster, "berserk"));
+    while (sle_events(caster, from, ev) < 10 && frames < sle_frames(SLE_POINT + SLE_FOLLOW) + 2) sle_run(1), frames++;
+    T_EQ(sle_events(caster, from, ev), 10u);
+    FOR_LOOP(i, 10) T_ASSERT(ev[i].evt->source == caster && ev[i].evt->value == (int32_t)SLE_SELF);
     sle_end(&fix);
 }
 
