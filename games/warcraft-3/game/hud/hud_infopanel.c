@@ -2100,9 +2100,11 @@ void G_InvalidateUnitPortrait(edict_t *unit) {
     }
 }
 
-static uint16_t SelectedPortraitStat(float value) {
-    int32_t whole = (int32_t)MAX(0.0f, value); /* Warsmash FastNumberFormat truncates */
-    return (uint16_t)MIN(whole, USHRT_MAX);
+/* Whole hit points or mana for the portrait text, truncated as Warsmash's FastNumberFormat does. stats[] is 32-bit
+ * since protocol 33; this clamped to 65535, so Battle Tanks' 100000-hit-point shops read "65535 / 65535". The
+ * double keeps the cast defined at the uint32_t ceiling. */
+static uint32_t SelectedPortraitStat(float value) {
+    return (uint32_t)MIN((double)MAX(0.0f, value), (double)UINT32_MAX);
 }
 
 static uint16_t SelectedTimedStatusStat(gameClient_t *client, edict_t *selected) {
