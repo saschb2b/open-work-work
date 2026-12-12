@@ -76,6 +76,23 @@ State that outlived a test and broke another, and where it is reset now:
 | Layout layers and open client windows | layout draws called renderer imports the next test never set; console hit tests and `net.screen_layout_draws_client_windows` miscounted | test-core's `test_client_reset` |
 | `cl.selection`, read as the "unchanged" value before `test_client_stubs_init()` zeroed it | `net.set_selection_rejects_*` compared against a stale count | the tests set a selection after the reset and assert what the message leaves |
 
+## Tests on real UDP sockets
+
+Several copies of one test program run at once: worktrees, CI shards, `make -j`, agents. A test that binds a fixed
+port shares it with every other copy; one copy's bind fails, or its datagrams reach another copy's server, and tests
+fail at random (issue #503). `test_server_net.c` therefore never binds a fixed port: `bind_server_socket()` opens the
+server on a port the kernel hands out and returns it, and `use_free_game_port()` only sets `game_port` to one for a
+test whose server opens its socket itself (`SV_StartLobby`). Send to the port they return. A fixed port in a
+`netadr_t` that nothing binds (a client the test makes up) is fine.
+
+Check such a test with many copies at once, in one network namespace so they compete for ports, then each in a
+namespace of its own (`unshare -rn sh -c 'ip link set lo up; exec build/bin/test_server_net'`) so only timing differs:
+
+```bash
+for i in $(seq 16); do TEST_ORDER=shuffle:$i build/bin/test_server_net > build/udp-$i.log 2>&1 & done; wait
+grep -l 'test(s) ===$' build/udp-*.log | wc -l   # 16 when every copy passed
+```
+
 ## Warcraft III
 
 WC3 units use FOURCC rawcodes (four ASCII characters). The `give unit` command uses the full

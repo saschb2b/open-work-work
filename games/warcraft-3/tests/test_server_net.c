@@ -788,14 +788,35 @@ static int open_client_socket(void) {
     return s;
 }
 
-static bool bind_server_socket(unsigned short port) {
+/* A UDP port nothing on this machine holds, set as game_port; 0 when none could be had. Fixed test ports were shared
+ * by every run at once (worktrees, CI shards, make -j): one run's bind failed, or its datagrams reached another run's
+ * server (issue #503). The kernel hands out a free port to a socket bound to port 0, the server binds it right after. */
+static unsigned short use_free_game_port(void) {
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_ANY) };
+    socklen_t length = sizeof(addr);
     char text[16];
+    int const probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 
-    snprintf(text, sizeof(text), "%u", (unsigned)port);
-    test_client_stubs_set_cvar("game_port", text);
-    NET_Config(false);
-    NET_Config(true);
-    return NET_IsConfigured(NS_SERVER);
+    if (probe < 0) return 0;
+    if (bind(probe, (struct sockaddr *)&addr, sizeof(addr)) < 0 || getsockname(probe, (struct sockaddr *)&addr, &length) < 0)
+        addr.sin_port = 0;
+    close(probe);
+    snprintf(text, sizeof(text), "%u", (unsigned)ntohs(addr.sin_port));
+    if (addr.sin_port) test_client_stubs_set_cvar("game_port", text);
+    return ntohs(addr.sin_port);
+}
+
+/* Opens both UDP sockets, the server's on a free port; returns that port, or 0 when the server socket did not open.
+ * Another process can take the free port before the server binds it, so that is tried again with another one. */
+static unsigned short bind_server_socket(void) {
+    FOR_LOOP(attempt, 8) {
+        unsigned short const port = use_free_game_port();
+        if (!port) continue;
+        NET_Config(false);
+        NET_Config(true);
+        if (NET_IsConfigured(NS_SERVER)) return port;
+    }
+    return 0;
 }
 
 static void send_connect_oob(int sock, unsigned short server_port) {
@@ -1078,11 +1099,12 @@ TEST(server_net, udp_multi_client_connects_register_distinct_slots) {
     int c1 = open_client_socket();
     int c2 = open_client_socket();
     T_ASSERT(c1 >= 0 && c2 >= 0);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 9));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     reset_server_state(8);
 
-    send_connect_oob(c1, PORT_SERVER + 9);
-    send_connect_oob(c2, PORT_SERVER + 9);
+    send_connect_oob(c1, port);
+    send_connect_oob(c2, port);
     pump_server_connects();
 
     T_EQ(svs.num_clients, 2);
@@ -1115,12 +1137,13 @@ TEST(server_net, udp_connect_honors_ge_max_clients_limit) {
     int c2 = open_client_socket();
     int c3 = open_client_socket();
     T_ASSERT(c1 >= 0 && c2 >= 0 && c3 >= 0);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 10));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     reset_server_state(2);
 
-    send_connect_oob(c1, PORT_SERVER + 10);
-    send_connect_oob(c2, PORT_SERVER + 10);
-    send_connect_oob(c3, PORT_SERVER + 10);
+    send_connect_oob(c1, port);
+    send_connect_oob(c2, port);
+    send_connect_oob(c3, port);
     pump_server_connects();
 
     T_EQ(svs.num_clients, 2);
@@ -1138,7 +1161,8 @@ TEST(server_net, lan_info_query_returns_discoverable_server_metadata) {
     int c1 = open_client_socket();
     char info[512];
     T_ASSERT(c1 >= 0);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 11));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     reset_server_state(8);
     sv.state = ss_game;
     /* In a game the reply reads sv_game_speed, which every SV_LobbySetConfig before this test may have changed. */
@@ -1148,7 +1172,7 @@ TEST(server_net, lan_info_query_returns_discoverable_server_metadata) {
     svs.num_clients = 1;
     svs.clients[0].state = cs_spawned;
 
-    send_info_oob(c1, PORT_SERVER + 11);
+    send_info_oob(c1, port);
     pump_server_connectionless();
 
     T_ASSERT(recv_info_oob(c1, info, sizeof(info)));
@@ -1166,7 +1190,8 @@ TEST(server_net, lan_info_query_returns_lobby_metadata) {
     int c1 = open_client_socket();
     char info[512];
     T_ASSERT(c1 >= 0);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 12));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     reset_server_state(8);
     sv.state = ss_lobby;
     snprintf(sv.configstrings[CS_WORLD], sizeof(sv.configstrings[CS_WORLD]),
@@ -1174,7 +1199,7 @@ TEST(server_net, lan_info_query_returns_lobby_metadata) {
     svs.num_clients = 1;
     svs.clients[0].state = cs_connected;
 
-    send_info_oob(c1, PORT_SERVER + 12);
+    send_info_oob(c1, port);
     pump_server_connectionless();
 
     T_ASSERT(recv_info_oob(c1, info, sizeof(info)));
@@ -1567,7 +1592,7 @@ TEST(server_net, lobby_start_preserves_connected_clients) {
     netadr_t remote = { NA_IP, { 127, 0, 0, 1 }, { 0 }, htons(PORT_SERVER + 13) };
 
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28040");
+    T_ASSERT(use_free_game_port());
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
@@ -1633,7 +1658,7 @@ TEST(server_net, lobby_start_same_map_is_noop) {
     netadr_t remote = { NA_IP, { 127, 0, 0, 1 }, { 0 }, htons(PORT_SERVER + 14) };
 
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28041");
+    T_ASSERT(use_free_game_port());
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
@@ -1676,7 +1701,7 @@ TEST(server_net, local_lobby_start_discards_same_map_lan_guests) {
     netadr_t remote = { NA_IP, { 127, 0, 0, 1 }, { 0 }, htons(PORT_SERVER + 14) };
 
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28041");
+    T_ASSERT(use_free_game_port());
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
@@ -1727,7 +1752,7 @@ TEST(server_net, lobby_map_transition_preserves_client_indices_with_holes) {
     netadr_t remote_b = { NA_IP, { 127, 0, 0, 1 }, { 0 }, htons(PORT_SERVER + 33) };
 
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28058");
+    T_ASSERT(use_free_game_port());
     reset_server_state(4);
     test_mapinfo = &info;
     SV_StartLobby("Maps\\Melee\\Before.w3m");
@@ -1776,7 +1801,7 @@ TEST(server_net, lobby_rejects_remote_when_slots_full) {
     netadr_t remote = { NA_IP, { 127, 0, 0, 1 }, { 0 }, htons(PORT_SERVER + 15) };
 
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28042");
+    T_ASSERT(use_free_game_port());
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
@@ -2110,12 +2135,13 @@ TEST(server_net, loading_screen_chunks_fit_udp) {
     sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf) };
     uint32_t bytes = 0, chunks = 0;
     NET_Shutdown(); reset_server_state(1);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 22));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     int sock = open_client_socket();
     T_ASSERT(sock >= 0);
     struct timeval timeout = { .tv_sec = 1 };
     T_EQ(setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);
-    send_connect_oob(sock, PORT_SERVER + 22); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_ASSERT(recv_client_connect_oob(sock));
     fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) & ~O_NONBLOCK);
     FOR_LOOP(i, sizeof(data)) data[i] = (uint8_t)i;
@@ -2225,10 +2251,11 @@ TEST(server_net, idle_lobby_sends_keepalives_without_simulating) {
     sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf) };
     netadr_t from;
     NET_Shutdown(); reset_server_state(2);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 20));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     int sock = open_client_socket();
     T_ASSERT(sock >= 0);
-    send_connect_oob(sock, PORT_SERVER + 20); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_ASSERT(recv_client_connect_oob(sock));
     fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) & ~O_NONBLOCK);
     SV_ClientConnect(); drain_client_packets();
@@ -2243,16 +2270,15 @@ TEST(server_net, idle_lobby_sends_keepalives_without_simulating) {
     close(sock); NET_Shutdown();
 }
 
-/* A host lobby with an Open slot 1 for one real UDP guest; returns the guest socket, joined and drained. */
-static int start_lobby_with_udp_guest(unsigned short port) {
+/* A host lobby with an Open slot 1 for one real UDP guest; returns the guest socket, joined and drained, and the
+ * server's port in *port. */
+static int start_lobby_with_udp_guest(unsigned short *port) {
     lobbySlot_t slot = { .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
     static mapInfo_t info;
-    char text[16];
     int sock;
 
     NET_Shutdown();
-    snprintf(text, sizeof(text), "%u", (unsigned)port);
-    test_client_stubs_set_cvar("game_port", text);
+    if (!(*port = use_free_game_port())) return -1;
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
@@ -2263,7 +2289,7 @@ static int start_lobby_with_udp_guest(unsigned short port) {
     SV_LobbySetSlot(1, &slot);
     sock = open_client_socket();
     if (sock < 0) return -1;
-    send_connect_oob(sock, port); pump_server_connects();
+    send_connect_oob(sock, *port); pump_server_connects();
     fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) | O_NONBLOCK);
     return sock;
 }
@@ -2289,7 +2315,8 @@ static void send_guest_packet(int sock, unsigned short port, uint32_t sequence, 
  * after about 45 s, tells it so, and opens the slot again. */
 TEST(server_net, silent_udp_lobby_guest_times_out_and_frees_its_slot) {
     uint8_t buf[MAX_MSGLEN];
-    int last = 0, sock = start_lobby_with_udp_guest(28071);
+    unsigned short port;
+    int last = 0, sock = start_lobby_with_udp_guest(&port);
     T_ASSERT(sock >= 0);
     T_EQ(svs.clients[0].netchan.remote_address.type, NA_LOOPBACK); /* the host's own client */
     T_EQ(svs.clients[1].state, cs_connected); T_EQ(svs.lobby.slots[1].occupied, true);
@@ -2312,7 +2339,8 @@ TEST(server_net, silent_udp_lobby_guest_times_out_and_frees_its_slot) {
 /* A live guest acknowledges every keepalive, so a long idle lobby must not drop it. */
 TEST(server_net, udp_lobby_guest_that_acknowledges_keepalives_stays) {
     uint8_t buf[MAX_MSGLEN];
-    int last = 0, sock = start_lobby_with_udp_guest(28072);
+    unsigned short port;
+    int last = 0, sock = start_lobby_with_udp_guest(&port);
     uint32_t seq = 0;
     T_ASSERT(sock >= 0);
     FOR_LOOP(i, 120) {
@@ -2320,7 +2348,7 @@ TEST(server_net, udp_lobby_guest_that_acknowledges_keepalives_stays) {
         usleep(2000);
         if (drain_guest(sock, buf, sizeof(buf), &last) && last >= NETCHAN_HEADER_SIZE) {
             sizeBuf_t in = { buf, sizeof(buf), (uint32_t)last, 0 };
-            send_guest_packet(sock, 28072, ++seq, (uint32_t)MSG_ReadLong(&in), NULL); /* a bare acknowledge */
+            send_guest_packet(sock, port, ++seq, (uint32_t)MSG_ReadLong(&in), NULL); /* a bare acknowledge */
         }
     }
     SV_Frame(1);
@@ -2335,7 +2363,8 @@ TEST(server_net, udp_lobby_guest_that_acknowledges_keepalives_stays) {
  * guest stays silent for well past both limits. */
 TEST(server_net, silent_udp_client_in_game_is_not_timed_out) {
     uint8_t buf[MAX_MSGLEN];
-    int last = 0, sock = start_lobby_with_udp_guest(28076);
+    unsigned short port;
+    int last = 0, sock = start_lobby_with_udp_guest(&port);
     T_ASSERT(sock >= 0);
     T_EQ(svs.clients[1].state, cs_connected);
     sv.state = ss_game;
@@ -2350,15 +2379,16 @@ TEST(server_net, silent_udp_client_in_game_is_not_timed_out) {
 TEST(server_net, udp_lobby_guest_disconnect_frees_slot_and_rejoins) {
     uint8_t data[64];
     sizeBuf_t cmd = { data, sizeof(data), 0, 0 };
-    int sock = start_lobby_with_udp_guest(28075);
+    unsigned short port;
+    int sock = start_lobby_with_udp_guest(&port);
     T_ASSERT(sock >= 0);
     MSG_WriteByte(&cmd, clc_stringcmd); MSG_WriteString(&cmd, "disconnect");
-    send_guest_packet(sock, 28075, 1, 0, &cmd);
+    send_guest_packet(sock, port, 1, 0, &cmd);
     usleep(20000);
     SV_Frame(1);
     T_EQ(svs.clients[1].state, cs_zombie); T_EQ(svs.lobby.slots[1].occupied, false);
     SV_Frame(BZ_CLIENT_ZOMBIE_MSEC);
-    send_connect_oob(sock, 28075); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_EQ(svs.clients[1].state, cs_connected); T_EQ(svs.lobby.slots[1].occupied, true);
     close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
 }
@@ -2382,12 +2412,13 @@ TEST(server_net, udp_signon_pages_preserve_complete_configstrings_and_baselines)
     char next[64] = "configstrings";
     uint32_t strings = 0, bases = 0, pages = 0;
     NET_Shutdown(); reset_server_state(2);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 21));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     int sock = open_client_socket();
     T_ASSERT(sock >= 0);
     struct timeval timeout = { .tv_sec = 1 };
     T_EQ(setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);
-    send_connect_oob(sock, PORT_SERVER + 21); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_ASSERT(recv_client_connect_oob(sock));
     fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) & ~O_NONBLOCK);
     sv.state = ss_game;
@@ -2444,12 +2475,13 @@ TEST(server_net, udp_signon_addresses_late_entity_baseline_to_its_own_slot) {
     entityState_t baselines[3] = { { .number = 0, .model = 7 }, { .number = 1, .model = 8 } };
     uint32_t bases = 0;
     NET_Shutdown(); reset_server_state(2);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 24));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     int sock = open_client_socket();
     T_ASSERT(sock >= 0);
     struct timeval timeout = { .tv_sec = 1 };
     T_EQ(setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);
-    send_connect_oob(sock, PORT_SERVER + 24); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_ASSERT(recv_client_connect_oob(sock));
     fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) & ~O_NONBLOCK);
     sv.state = ss_game;
@@ -2547,7 +2579,8 @@ TEST(server_net, udp_signon_without_baselines_disconnects_client) {
     sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf) };
     netadr_t remote;
     NET_Shutdown(); reset_server_state(3);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 23));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     int sock = open_client_socket();
     int other_sock = open_client_socket();
     T_ASSERT(sock >= 0);
@@ -2555,9 +2588,9 @@ TEST(server_net, udp_signon_without_baselines_disconnects_client) {
     struct timeval timeout = { .tv_sec = 1 };
     T_EQ(setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);
     T_EQ(setsockopt(other_sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)), 0);
-    send_connect_oob(sock, PORT_SERVER + 23); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_ASSERT(recv_client_connect_oob(sock));
-    send_connect_oob(other_sock, PORT_SERVER + 23); pump_server_connects();
+    send_connect_oob(other_sock, port); pump_server_connects();
     T_ASSERT(recv_client_connect_oob(other_sock));
     T_EQ(svs.clients[1].state, cs_connected);
     fcntl(sock, F_SETFL, fcntl(sock, F_GETFL, 0) & ~O_NONBLOCK);
@@ -2741,7 +2774,8 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     peerDrain_t got;
 
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28070");
+    unsigned short const port = use_free_game_port();
+    T_ASSERT(port);
     reset_server_state(4);
     test_mapinfo = &info;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
@@ -2751,12 +2785,12 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
                                        .team = 1, .color = 1, .name = "Open" });
     int const sock = open_peer_socket();
     T_ASSERT(sock >= 0); T_NOT_NULL(peer);
-    send_connect_oob(sock, 28070); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     got = peer_drain(sock, peer, NULL);
     T_EQ(got.connects, 1); T_EQ(got.stale, 0);
     T_EQ(svs.num_clients, 2);
     FOR_LOOP(i, 3) { /* lobby session: the setup is re-requested and every packet is acknowledged */
-        peer_send(sock, peer, 28070, "new");
+        peer_send(sock, peer, port, "new");
         SV_Frame(1000); drain_client_packets();
         got = peer_drain(sock, peer, NULL);
         T_ASSERT(got.accepted > 0); T_EQ(got.stale, 0);
@@ -2770,7 +2804,7 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     drain_client_packets();
     got = peer_drain(sock, peer, NULL);
     T_EQ(got.connects, 1); T_EQ(got.stale, 0);
-    peer_send(sock, peer, 28070, "new");
+    peer_send(sock, peer, port, "new");
     SV_Frame(FRAMETIME); drain_client_packets();
     T_EQ(svs.clients[1].netchan.incoming_sequence, 1); /* the server accepted "new" */
     got = peer_drain(sock, peer, "configstrings");
@@ -2788,16 +2822,17 @@ TEST(server_net, udp_same_port_reconnect_restarts_server_netchan) {
     peerDrain_t got;
 
     NET_Shutdown(); reset_server_state(2);
-    T_ASSERT(bind_server_socket(PORT_SERVER + 50));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
     int const sock = open_peer_socket();
     T_ASSERT(sock >= 0); T_NOT_NULL(peer);
-    send_connect_oob(sock, PORT_SERVER + 50); pump_server_connects();
+    send_connect_oob(sock, port); pump_server_connects();
     T_EQ(peer_drain(sock, peer, NULL).connects, 1);
     sv.state = ss_game;
     FOR_LOOP(i, 3) { /* keepalives and their acknowledgements advance both sequences */
         SV_Frame(1000);
         T_ASSERT(peer_drain(sock, peer, NULL).accepted > 0);
-        peer_send(sock, peer, PORT_SERVER + 50, NULL);
+        peer_send(sock, peer, port, NULL);
     }
     SV_Frame(1000);
     peer_drain(sock, peer, NULL);
@@ -2805,15 +2840,15 @@ TEST(server_net, udp_same_port_reconnect_restarts_server_netchan) {
     svs.clients[0].lastframe = 7;
     FOR_LOOP(i, 8) svs.clients[0].sent_frames[i + 1] = (typeof(*svs.clients[0].sent_frames)){ .sequence = i + 1, .framenum = 7 };
 
-    send_connect_oob(sock, PORT_SERVER + 50); pump_server_connects(); /* same address, new session */
+    send_connect_oob(sock, port); pump_server_connects(); /* same address, new session */
     T_EQ(svs.num_clients, 1);
     T_EQ(peer_drain(sock, peer, NULL).connects, 1);
     T_EQ(svs.clients[0].lastframe, (uint32_t)-1);
-    peer_send(sock, peer, PORT_SERVER + 50, "configstrings");
+    peer_send(sock, peer, port, "configstrings");
     SV_Frame(1000);
     got = peer_drain(sock, peer, "baselines");
     T_ASSERT(got.found); T_EQ(got.stale, 0);
-    peer_send(sock, peer, PORT_SERVER + 50, NULL); /* acknowledges the new session's packets */
+    peer_send(sock, peer, port, NULL); /* acknowledges the new session's packets */
     SV_Frame(1000);
     T_ASSERT(svs.clients[0].netchan.incoming_acknowledged > 0);
     T_EQ(svs.clients[0].lastframe, (uint32_t)-1); /* old-session packets carried frame 7; these did not */
@@ -2825,7 +2860,6 @@ TEST(server_net, udp_same_port_reconnect_restarts_server_netchan) {
  * LAN rejoin (docs/architecture/network.md, "LAN rejoin"): a playing guest that vanishes keeps its slot, and only a
  * connect with this game's id, its token and its name takes the slot back.
  * ------------------------------------------------------------------------- */
-#define REJOIN_PORT_BASE 28080 // UDP ports 28080-28089 for the rejoin tests; clear of the lobby tests' 2807x ports
 
 /* A connect request with userinfo, as CL_SendConnectRequest sends it over UDP. */
 static void send_connect_userinfo(int sock, unsigned short port, uint32_t attempt, cstring_t userinfo) {
@@ -2865,15 +2899,13 @@ static bool recv_oob_reply(int sock, cstring_t prefix, string_t out, uint32_t si
 static struct client_s rejoin_game_clients[2];
 
 /* A LAN game on map player 1 for a UDP guest named "Guest" that has begun: returns its socket, peer holds its
- * netchan. The host's own loopback client stays connected in slot 0. */
-static int start_game_with_udp_guest(unsigned short port, testPeer_t *peer) {
+ * netchan and *port the server's port. The host's own loopback client stays connected in slot 0. */
+static int start_game_with_udp_guest(unsigned short *port, testPeer_t *peer) {
     static mapInfo_t info;
-    char text[16];
     int sock;
 
     NET_Shutdown();
-    snprintf(text, sizeof(text), "%u", (unsigned)port);
-    test_client_stubs_set_cvar("game_port", text);
+    if (!(*port = use_free_game_port())) return -1;
     test_client_stubs_set_cvar("sv_rejoin_minutes", BZ_XSTR(BZ_REJOIN_MINUTES));
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
@@ -2886,14 +2918,14 @@ static int start_game_with_udp_guest(unsigned short port, testPeer_t *peer) {
     SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .team = 1, .color = 1, .name = "Open" });
     if ((sock = open_peer_socket()) < 0) return -1;
-    send_connect_userinfo(sock, port, 1, "\\name\\Guest");
+    send_connect_userinfo(sock, *port, 1, "\\name\\Guest");
     pump_server_connects();
     peer_drain(sock, peer, NULL);
     snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
     SV_Map("Maps\\Melee\\Test.w3m");
     drain_client_packets();
     peer_drain(sock, peer, NULL); /* client_connect: the game's netchan session */
-    peer_send(sock, peer, port, "begin");
+    peer_send(sock, peer, *port, "begin");
     /* A running game: the host's own loopback client never sends begin in this harness, and a real start would hold
      * until it had (SV_HoldForLoadingPlayers). */
     sv.loading_released = true;
@@ -2929,10 +2961,11 @@ static int64_t peer_frame_delta(int sock, testPeer_t *peer) {
 TEST(server_net, silent_playing_guest_times_out_and_its_slot_is_held) {
     testPeer_t *peer = test_peer_create();
     char info[512], token[24];
+    unsigned short port;
     int sock;
 
     T_NOT_NULL(peer);
-    sock = start_game_with_udp_guest(REJOIN_PORT_BASE, peer);
+    sock = start_game_with_udp_guest(&port, peer);
     T_ASSERT(sock >= 0);
     T_EQ(svs.clients[1].state, cs_spawned); T_EQ(test_begin_calls, 1);
     T_ASSERT(svs.rejoin.game != 0);
@@ -2954,7 +2987,7 @@ TEST(server_net, silent_playing_guest_times_out_and_its_slot_is_held) {
 
     /* LAN discovery still answers, and names the running game and its waiting slot. */
     usleep(20000); peer_drain(sock, peer, NULL); /* the svc_disconnect the drop sent */
-    send_info_oob(sock, REJOIN_PORT_BASE); pump_server_connectionless();
+    send_info_oob(sock, port); pump_server_connectionless();
     T_ASSERT(recv_info_oob(sock, info, sizeof(info)));
     snprintf(token, sizeof(token), "\\game\\%016llx", (unsigned long long)svs.rejoin.game);
     T_NOT_NULL(strstr(info, token)); T_NOT_NULL(strstr(info, "\\away\\1"));
@@ -2968,20 +3001,21 @@ TEST(server_net, silent_playing_guest_times_out_and_its_slot_is_held) {
 TEST(server_net, rejoin_with_token_restores_slot_netchan_and_full_frame) {
     testPeer_t *peer = test_peer_create(), *again = test_peer_create();
     char userinfo[256];
+    unsigned short port;
     int sock, sock2;
     client_t *cl;
 
     T_NOT_NULL(peer); T_NOT_NULL(again);
-    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 1, peer);
+    sock = start_game_with_udp_guest(&port, peer);
     T_ASSERT(sock >= 0);
-    FOR_LOOP(i, 5) SV_Frame(FRAMETIME), drain_client_packets(), peer_send(sock, peer, REJOIN_PORT_BASE + 1, NULL);
+    FOR_LOOP(i, 5) SV_Frame(FRAMETIME), drain_client_packets(), peer_send(sock, peer, port, NULL);
     T_ASSERT(peer_drain(sock, peer, NULL).accepted > 0);
     svs.clients[1].lastframe = sv.framenum; /* as if the dead game had acknowledged frames to delta against */
 
     sock2 = open_peer_socket();
     T_ASSERT(sock2 >= 0);
     rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
-    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 1, 7, userinfo);
+    send_connect_userinfo(sock2, port, 7, userinfo);
     pump_server_connects();
     T_EQ(test_disconnect_calls, 1); /* the old, still "playing" connection was dropped first */
     T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1);
@@ -2994,17 +3028,17 @@ TEST(server_net, rejoin_with_token_restores_slot_netchan_and_full_frame) {
     T_EQ(peer_drain(sock2, again, NULL).connects, 1);
 
     /* A lost reply: the same attempt again only repeats it; no second slot, the session stays. */
-    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 1, 7, userinfo);
+    send_connect_userinfo(sock2, port, 7, userinfo);
     pump_server_connects();
     T_EQ(peer_drain(sock2, again, NULL).connects, 1);
     T_ASSERT(cl == &svs.clients[svs.rejoin.players[1].client]);
 
-    peer_send(sock2, again, REJOIN_PORT_BASE + 1, "new");
+    peer_send(sock2, again, port, "new");
     SV_Frame(FRAMETIME); drain_client_packets();
     peerDrain_t const got = peer_drain(sock2, again, "configstrings");
     T_ASSERT(got.found); T_EQ(got.stale, 0); /* the loading screen and the signon pages, on the new netchan */
     T_ASSERT(svs.rejoin.players[1].away); /* away until it has begun */
-    peer_send(sock2, again, REJOIN_PORT_BASE + 1, "begin");
+    peer_send(sock2, again, port, "begin");
     SV_Frame(FRAMETIME); drain_client_packets();
     T_EQ(cl->state, cs_spawned); T_EQ(test_begin_calls, 2);
     T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1); T_EQ(test_connection_player, 1);
@@ -3020,28 +3054,29 @@ TEST(server_net, rejoin_with_token_restores_slot_netchan_and_full_frame) {
 TEST(server_net, rejoin_with_wrong_token_name_or_game_is_refused) {
     testPeer_t *peer = test_peer_create(), *again = test_peer_create();
     char userinfo[256], reason[256];
+    unsigned short port;
     int sock;
     uint32_t clients;
 
     T_NOT_NULL(peer); T_NOT_NULL(again);
-    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 2, peer);
+    sock = start_game_with_udp_guest(&port, peer);
     T_ASSERT(sock >= 0);
-    peer_send(sock, peer, REJOIN_PORT_BASE + 2, "disconnect"); /* it quit; the slot waits all the same */
+    peer_send(sock, peer, port, "disconnect"); /* it quit; the slot waits all the same */
     SV_Frame(1); drain_client_packets(); peer_drain(sock, peer, NULL);
     T_EQ(svs.clients[1].state, cs_zombie); T_ASSERT(svs.rejoin.players[1].away);
     T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1);
     clients = svs.num_clients;
 
     rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token ^ 1);
-    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 3, userinfo); pump_server_connects();
+    send_connect_userinfo(sock, port, 3, userinfo); pump_server_connects();
     T_ASSERT(recv_oob_reply(sock, "client_reject " BZ_XSTR(BZ_PROTOCOL_VERSION) " 3", reason, sizeof(reason)));
     T_STREQ(reason, "The host does not know this player in this game.");
     rejoin_userinfo(userinfo, sizeof(userinfo), "Mallory", svs.rejoin.game, svs.rejoin.players[1].token);
-    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 4, userinfo); pump_server_connects();
+    send_connect_userinfo(sock, port, 4, userinfo); pump_server_connects();
     T_ASSERT(recv_oob_reply(sock, "client_reject", reason, sizeof(reason)));
     T_STREQ(reason, "The host does not know this player in this game.");
     rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game + 1, svs.rejoin.players[1].token);
-    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 5, userinfo); pump_server_connects();
+    send_connect_userinfo(sock, port, 5, userinfo); pump_server_connects();
     T_ASSERT(recv_oob_reply(sock, "client_reject", reason, sizeof(reason)));
     T_STREQ(reason, "This game has ended.");
     T_EQ(svs.num_clients, clients); T_EQ(svs.clients[1].state, cs_zombie);
@@ -3050,9 +3085,9 @@ TEST(server_net, rejoin_with_wrong_token_name_or_game_is_refused) {
 
     /* The right token from the old address: the zombie there must not shadow the new connection. */
     rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
-    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 6, userinfo); pump_server_connects();
+    send_connect_userinfo(sock, port, 6, userinfo); pump_server_connects();
     T_EQ(peer_drain(sock, again, NULL).connects, 1);
-    peer_send(sock, again, REJOIN_PORT_BASE + 2, "begin");
+    peer_send(sock, again, port, "begin");
     SV_Frame(FRAMETIME); drain_client_packets();
     T_EQ(svs.clients[svs.rejoin.players[1].client].state, cs_spawned);
     T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1);
@@ -3066,15 +3101,16 @@ TEST(server_net, rejoin_from_the_old_port_gets_no_disconnect_meant_for_the_old_g
     testPeer_t *peer = test_peer_create();
     char userinfo[256];
     peerDrain_t got;
+    unsigned short port;
     int sock;
 
     T_NOT_NULL(peer);
-    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 6, peer);
+    sock = start_game_with_udp_guest(&port, peer);
     T_ASSERT(sock >= 0);
     peer_drain(sock, peer, NULL);
     T_EQ(svs.clients[1].state, cs_spawned);
     rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
-    send_connect_userinfo(sock, REJOIN_PORT_BASE + 6, 2, userinfo);
+    send_connect_userinfo(sock, port, 2, userinfo);
     pump_server_connects();
     got = peer_drain(sock, peer, NULL);
     T_EQ(got.connects, 1); T_EQ(got.accepted, 0); T_EQ(got.stale, 0); /* no svc_disconnect before client_connect */
@@ -3082,7 +3118,7 @@ TEST(server_net, rejoin_from_the_old_port_gets_no_disconnect_meant_for_the_old_g
     T_ASSERT(svs.rejoin.players[1].client < MAX_CLIENTS);
     T_EQ(svs.clients[svs.rejoin.players[1].client].state, cs_connected);
     T_EQ(svs.num_clients, 2); /* the old slot was reused, not shadowed by a zombie at the same address */
-    peer_send(sock, peer, REJOIN_PORT_BASE + 6, "begin");
+    peer_send(sock, peer, port, "begin");
     SV_Frame(FRAMETIME); drain_client_packets();
     T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1);
     free(peer); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
@@ -3093,14 +3129,15 @@ TEST(server_net, rejoin_from_the_old_port_gets_no_disconnect_meant_for_the_old_g
 TEST(server_net, unclaimed_slot_is_given_up_after_sv_rejoin_minutes) {
     testPeer_t *peer = test_peer_create(), *again = test_peer_create();
     char userinfo[256], reason[256];
+    unsigned short port;
     int sock, sock2;
     uint32_t claimer;
 
     T_NOT_NULL(peer); T_NOT_NULL(again);
-    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 3, peer);
+    sock = start_game_with_udp_guest(&port, peer);
     T_ASSERT(sock >= 0);
     test_client_stubs_set_cvar("sv_rejoin_minutes", "1");
-    peer_send(sock, peer, REJOIN_PORT_BASE + 3, "disconnect");
+    peer_send(sock, peer, port, "disconnect");
     SV_Frame(1); drain_client_packets();
     T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1); T_EQ(test_connection_hold, 1);
     FOR_LOOP(i, 59) SV_Frame(1000), drain_client_packets();
@@ -3108,7 +3145,7 @@ TEST(server_net, unclaimed_slot_is_given_up_after_sv_rejoin_minutes) {
     sock2 = open_peer_socket();
     T_ASSERT(sock2 >= 0);
     rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
-    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 3, 9, userinfo); pump_server_connects();
+    send_connect_userinfo(sock2, port, 9, userinfo); pump_server_connects();
     T_EQ(peer_drain(sock2, again, NULL).connects, 1);
     claimer = svs.rejoin.players[1].client;
     T_ASSERT(claimer < MAX_CLIENTS);
@@ -3120,7 +3157,7 @@ TEST(server_net, unclaimed_slot_is_given_up_after_sv_rejoin_minutes) {
     T_EQ(svs.clients[claimer].state, cs_zombie); /* the rejoin that never began was dropped */
     T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 0);
 
-    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 3, 10, userinfo); pump_server_connects();
+    send_connect_userinfo(sock2, port, 10, userinfo); pump_server_connects();
     T_ASSERT(recv_oob_reply(sock2, "client_reject", reason, sizeof(reason)));
     T_STREQ(reason, "The host gave up your slot; the game went on without you.");
     SV_Frame(1000);
@@ -3129,10 +3166,10 @@ TEST(server_net, unclaimed_slot_is_given_up_after_sv_rejoin_minutes) {
 
     peer = test_peer_create();
     T_NOT_NULL(peer);
-    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 4, peer);
+    sock = start_game_with_udp_guest(&port, peer);
     T_ASSERT(sock >= 0);
     test_client_stubs_set_cvar("sv_rejoin_minutes", "0");
-    peer_send(sock, peer, REJOIN_PORT_BASE + 4, "disconnect");
+    peer_send(sock, peer, port, "disconnect");
     SV_Frame(1); drain_client_packets();
     T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 0);
     T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1); /* retail: the leave rules apply at once */
@@ -3150,9 +3187,8 @@ TEST(server_net, guest_lost_before_it_began_leaves_at_once) {
 
     T_NOT_NULL(peer);
     NET_Shutdown();
-    char port_text[16];
-    snprintf(port_text, sizeof(port_text), "%u", (unsigned)(REJOIN_PORT_BASE + 5));
-    test_client_stubs_set_cvar("game_port", port_text);
+    unsigned short const port = use_free_game_port();
+    T_ASSERT(port);
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
@@ -3163,12 +3199,12 @@ TEST(server_net, guest_lost_before_it_began_leaves_at_once) {
                                        .name = "Open" });
     sock = open_peer_socket();
     T_ASSERT(sock >= 0);
-    send_connect_userinfo(sock, REJOIN_PORT_BASE + 5, 1, "\\name\\Guest"); pump_server_connects();
+    send_connect_userinfo(sock, port, 1, "\\name\\Guest"); pump_server_connects();
     snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
     SV_Map("Maps\\Melee\\Test.w3m");
     drain_client_packets(); peer_drain(sock, peer, NULL);
     T_EQ(svs.clients[1].state, cs_connected); T_EQ(svs.clients[1].playernum, 1);
-    peer_send(sock, peer, REJOIN_PORT_BASE + 5, "disconnect");
+    peer_send(sock, peer, port, "disconnect");
     SV_Frame(1); drain_client_packets();
     T_EQ(test_disconnect_calls, 0); /* it never began */
     T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1); T_EQ(test_connection_player, 1);
@@ -3512,8 +3548,9 @@ TEST(netchan, fragments_cross_a_real_udp_socket) {
     bool done = false;
     T_NOT_NULL(server); T_NOT_NULL(client);
     if (!server || !client) { free(server); free(client); return; }
-    T_ASSERT(bind_server_socket(PORT_SERVER + 60));
-    T_ASSERT(NET_StringToAdr("127.0.0.1", PORT_SERVER + 60, &client->chan.remote_address));
+    unsigned short const port = bind_server_socket();
+    T_ASSERT(port);
+    T_ASSERT(NET_StringToAdr("127.0.0.1", port, &client->chan.remote_address));
     NET_ClearLoopPackets(NS_SERVER);
     fill_message(&client->chan, SIZE, 6);
     T_EQ(Netchan_Transmit(NS_CLIENT, &client->chan), SIZE + FRAGMENTS * NETCHAN_FRAGMENT_HEADER_SIZE);
@@ -4068,7 +4105,7 @@ static client_t *xfer_begin(netadrtype_t transport) {
         T_ASSERT(NET_StringToAdr("eos:0002bbbbbbbbbbbbbbbbbbbbbbbbbbbb", 0, &xfer.joiner_adr));
     }
     NET_Shutdown();
-    test_client_stubs_set_cvar("game_port", "28080");
+    T_ASSERT(use_free_game_port());
     reset_server_state(4);
     memset(&info, 0, sizeof(info));
     test_mapinfo = &info;
