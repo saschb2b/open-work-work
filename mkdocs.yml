@@ -103,6 +103,7 @@ nav:
     - Flatpak And Steam Deck: flatpak-steam-deck.md
   - Renderer Backend: renderer-backend.md
   - Font Fallback: font-fallback.md
+  - Text Line Breaks: text-line-breaks.md
 
 markdown_extensions:
   - tables

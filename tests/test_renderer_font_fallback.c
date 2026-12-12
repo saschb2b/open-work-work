@@ -94,7 +94,8 @@ static int fb_read_file(cstring_t name, void **buf) {
 
 static handle_t fb_alloc(long size) { return calloc(1, (size_t)size); }
 
-static void fb_setup(void) {
+/* Serves this suite's fonts through ri; test_renderer_font_line_breaks.c draws with them too. */
+void fb_setup(void) {
     ri.FS_ReadFile = fb_read_file;
     ri.MemAlloc = fb_alloc;
     ri.MemFree = free;
