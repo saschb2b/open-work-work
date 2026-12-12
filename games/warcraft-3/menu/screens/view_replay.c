@@ -107,6 +107,7 @@ static bool ViewReplay_Build(void) {
         snprintf(vr.players->Name, sizeof(vr.players->Name), "ViewReplayPlayers");
     if (vr.players && vr.label[VR_NUM_ROWS - 1]) {
         UI_SetSize(vr.players, vr.f.NumPlayersLabel->Width, VR_PLAYERS_HEIGHT);
+        vr.players->Font.Justification.Vertical = FONT_JUSTIFYTOP; /* the lines start below the rows, as game_setup's */
         UI_SetPoint(vr.players, FRAMEPOINT_TOPLEFT, vr.label[VR_NUM_ROWS - 1], FRAMEPOINT_BOTTOMLEFT, 0.0f, -VR_ROW_GAP);
     }
     ViewReplay_Text(vr.f.OKButtonText, UI_GetString("KEY_OK"));
@@ -185,9 +186,10 @@ static void ViewReplay_Fill(void) {
     mi.ListReplays(names, sizeof(names));
     for (cstring_t name = names; *name && vr.list.count < UI_MAX_MAP_LIST_ITEMS; name += strlen(name) + 1) {
         uiMapListItem_t *item = &vr.list.items[vr.list.count];
-        if (strchr(name, '"') || strlen(name) >= sizeof(item->name)) continue; /* `replay "<name>"` must hold it */
-        snprintf(item->path, sizeof(item->path), "%s", name);
-        snprintf(item->name, sizeof(item->name), "%s", name);
+        size_t const len = strlen(name);
+        if (strchr(name, '"') || len >= sizeof(item->name)) continue; /* `replay "<name>"` must hold it */
+        memcpy(item->path, name, len + 1); /* path is the larger of the two */
+        memcpy(item->name, name, len + 1);
         item->kind = UI_MAP_ITEM_TEXT;
         if (!strcmp(name, keep)) vr.list.selected = vr.list.count;
         vr.list.count++;
@@ -237,7 +239,8 @@ static void ViewReplay_KeyEvent(int key, bool down) {
 uiScreen_t viewReplayScreen = {
     .name = "view-replay",
     .left = vr_left,
-    .glue = { .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 },
+    /* LocalMultiplayerJoin.fdf anchors its list and map pane where ViewReplayScreen.fdf does; its pose frames them */
+    .glue = { .panel = UI_GLUE_BATTLENET_CUSTOM },
     .load = ViewReplay_LoadScreen,
     .init = ViewReplay_Init,
     .refresh = ViewReplay_Refresh,

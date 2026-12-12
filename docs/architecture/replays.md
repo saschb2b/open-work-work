@@ -115,8 +115,11 @@ costs more the later the time sought; HUD state has no keyframes of its own yet.
 ## The replay list
 
 Single Player's View Replay button (`menu_view_replay`) opens retail's `ViewReplayScreen.fdf`
-(`games/warcraft-3/menu/screens/view_replay.c`, bound through `generated/view_replay_screen.h`). The menu reads no
-file itself: two `menuImport_t` entries do it in the client.
+(`games/warcraft-3/menu/screens/view_replay.c`, bound through `generated/view_replay_screen.h`). The glue sprite
+layers have no View Replay pose; the screen takes `BattlenetCustom`'s, which LAN Join uses, since
+`LocalMultiplayerJoin.fdf` anchors its list and map pane where `ViewReplayScreen.fdf` does (Custom Game's pose puts
+its right panel too far right for the pane). The menu reads no file itself: two `menuImport_t` entries do it in the
+client.
 
 | Import | Client | What |
 |---|---|---|
