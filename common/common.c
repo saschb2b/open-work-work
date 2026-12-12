@@ -54,7 +54,6 @@ extern void Key_Init(void);
 
 #define MAXPRINTMSG 4096
 #define MAX_FS_MAPS 4096
-#define MAX_NUM_ARGVS 64
 #define MAX_ARG_CHARS 1024
 
 static int com_argc;
@@ -2015,11 +2014,16 @@ void Com_Quit(void) {
     Sys_Quit();
 }
 
-void COM_InitArgv(int argc, cstring_t *argv) {
+/* Quake 2 ends a line over MAX_NUM_ARGVS with Com_Error(ERR_FATAL), which never returns there. This engine's
+ * Com_Error prints and returns, so the check fell through and copied every argument past the 65th on beyond com_argv,
+ * into the filesystem's archive table, and a scripted run crashed there a moment later. Refuse the line before
+ * writing anything instead: false with the reason on stderr, and Com_Init exits with a failure status. */
+bool COM_InitArgv(int argc, cstring_t *argv) {
     int i;
 
     if (argc > MAX_NUM_ARGVS) {
-        Com_Error(ERR_FATAL, "argc > MAX_NUM_ARGVS");
+        fprintf(stderr, "too many arguments: %d, at most %d; +exec a config file for longer scripts\n", argc, MAX_NUM_ARGVS);
+        return false;
     }
     com_argc = argc;
     for (i = 0; i < argc; i++) {
@@ -2029,6 +2033,7 @@ void COM_InitArgv(int argc, cstring_t *argv) {
             com_argv[i] = argv[i];
         }
     }
+    return true;
 }
 
 int COM_Argc(void) {
@@ -2203,7 +2208,7 @@ static void Com_Test_f(void) {
 }
 
 void Com_Init(int argc, cstring_t *argv) {
-    COM_InitArgv(argc, argv);
+    if (!COM_InitArgv(argc, argv)) Sys_Exit(EXIT_FAILURE); /* before Cbuf, cvars or files start: none to shut down */
     Cbuf_Init();
     Cvar_Init();
     FS_SetSheetHost(&MAKE(sheetHost_t,

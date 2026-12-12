@@ -65,23 +65,23 @@ TEST(wc3_game, timer_dialog_formats_zero_padded_countdown) {
 
     timer.remaining = 30u * 60u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "30:00");
+    T_STREQ(value, "00:30:00");
 
     timer.remaining = 9u * 60u * 1000u + 7u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "09:07");
+    T_STREQ(value, "00:09:07");
 
     timer.remaining = 64u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "01:04");
+    T_STREQ(value, "00:01:04");
 
     timer.remaining = 9u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "00:09");
+    T_STREQ(value, "00:00:09");
 
     timer.remaining = 0;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "00:00");
+    T_STREQ(value, "00:00:00");
 }
 
 TEST(wc3_game, target_type_missing_returns_none) {

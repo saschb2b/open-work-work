@@ -86,17 +86,19 @@ A dialog starts hidden. Once displayed, `G_UpdateTimerDialogs()` checks connecte
 
 This avoids rebuilding unrelated HUD layers every frame.
 
-The displayed value is zero-padded `MM:SS`:
+The displayed value is zero-padded `HH:MM:SS`, hours shown at zero too, as 1.29.2 draws it: a probe map (a copy of
+`(2)BootyBay.w3m` with a 90 s and a 3725 s dialog, run in retail on a hidden display as in
+[retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display)) showed `00:00:39` and
+`01:01:14`, and Sheep Tag 8.0's countdown reads `00:19:29`. We drew `MM:SS` before.
 
 ```text
-30:00
-09:07
-01:04
-00:09
-00:00
+00:30:00
+00:09:07
+01:01:14
+00:00:00
 ```
 
-Minutes are not capped at two digits. The formatter uses the timer's remaining millisecond countdown; the timer callback remains governed solely by `G_RunTimers()`.
+Hours are not capped at two digits. The formatter uses the timer's remaining millisecond countdown; the timer callback remains governed solely by `G_RunTimers()`.
 
 `UI_ShowInterface(false)` already hides every normal HUD layer except `LAYER_CINEMATIC`, so the timer dialog follows the existing cinematic/interface visibility policy without special-case code.
 
@@ -138,7 +140,7 @@ The WC3 engine tests cover:
 - local visibility and `IsTimerDialogDisplayed`;
 - title and clamped/independent RGBA state;
 - destroying a dialog without destroying its timer;
-- zero-padded countdown formatting;
+- zero-padded `HH:MM:SS` countdown formatting (`wc3_timer_dialog_hours.*`);
 - the row of several dialogs, its order, pitch and shared top edge, and a resend when any of them ticks
   (`wc3_timer_dialog_row.*`, against a fixture `TimerDialog.fdf` 0.163 wide); and
 - save/load restoration of timer-dialog state and JASS alias identity.

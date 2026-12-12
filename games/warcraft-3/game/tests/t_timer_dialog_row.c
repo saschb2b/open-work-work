@@ -115,8 +115,6 @@ TEST(wc3_timer_dialog_row, every_displayed_dialog_is_drawn_side_by_side_first_on
     long_title = tdr_text("Long");
     short_value = tdr_text("00:00:39");
     long_value = tdr_text("01:01:14");
-    if (!short_value) short_value = tdr_text("00:39");
-    if (!long_value) long_value = tdr_text("61:14");
     T_ASSERT(short_title && long_title && short_value && long_value);
     T_NE(short_title->parent, long_title->parent);
     T_EQ(short_title->parent, roots[0]->number);

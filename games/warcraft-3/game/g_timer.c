@@ -113,11 +113,13 @@ void G_MarkTimerDialogDirty(timerdialog_t const *dialog) {
     if (dialog && dialog->inuse) level.timer_dialog_dirty_clients |= dialog->visible_clients;
 }
 
+/* HH:MM:SS, hours shown at zero too: 1.29.2 drew a 90 s dialog as "00:00:39" and a 3725 s one as "01:01:14" on a probe
+ * map, where we drew MM:SS ("62:05"). */
 void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size) {
-    uint32_t seconds = TimerDialogDisplaySeconds(timer);
-    uint32_t minutes = seconds / 60u;
+    uint32_t const seconds = TimerDialogDisplaySeconds(timer);
     if (!out || !out_size) return;
-    snprintf(out, out_size, "%02u:%02u", (unsigned)minutes, (unsigned)(seconds % 60u));
+    snprintf(out, out_size, "%02u:%02u:%02u", (unsigned)(seconds / 3600u), (unsigned)(seconds / 60u % 60u),
+             (unsigned)(seconds % 60u));
 }
 
 uint32_t G_TimerRemaining(gtimer_t const *timer) { return timer ? timer->remaining : 0; }
