@@ -280,15 +280,21 @@ uint32_t SetUpgrade(jass_t *j) {
     return jass_pushboolean(j, accepted);
 }
 
-uint32_t GetUnitGoldCost(jass_t *j) {
-    UnitBalance_t const *balance = G_UnitBalance((uint32_t)jass_checkinteger(j, 1));
-    return jass_pushinteger(j, balance ? MAX(0, balance->goldCost) : 0);
+/* What the AI's player would pay for a new unit: its table price, but nothing for a Hero while the player holds a hero
+ * token. Fix: the table price was answered for a Hero too, so a melee computer saved 425 gold and 100 lumber for the
+ * Hero its token pays for; 1.29.2's undead.ai ordered it one second after its Altar, with 210 gold and 50 lumber. A
+ * Hero the player owns dead keeps the training price: retail revived one only once gold and lumber passed it
+ * (docs/games/warcraft-3/player-ai-hero-cost.md). */
+static uint32_t BotUnitCost(jass_t *j, bool lumber) {
+    uint32_t const id = (uint32_t)jass_checkinteger(j, 1);
+    UnitBalance_t const *balance = G_UnitBalance(id);
+    if (!balance || G_HeroTokenPays(jass_getcontext(j)->playerState, id)) return jass_pushinteger(j, 0);
+    return jass_pushinteger(j, MAX(0, lumber ? balance->lumberCost : balance->goldCost));
 }
 
-uint32_t GetUnitWoodCost(jass_t *j) {
-    UnitBalance_t const *balance = G_UnitBalance((uint32_t)jass_checkinteger(j, 1));
-    return jass_pushinteger(j, balance ? MAX(0, balance->lumberCost) : 0);
-}
+uint32_t GetUnitGoldCost(jass_t *j) { return BotUnitCost(j, false); }
+
+uint32_t GetUnitWoodCost(jass_t *j) { return BotUnitCost(j, true); }
 
 uint32_t GetUnitBuildTime(jass_t *j) {
     UnitBalance_t const *balance = G_UnitBalance((uint32_t)jass_checkinteger(j, 1));
