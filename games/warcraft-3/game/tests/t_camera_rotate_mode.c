@@ -35,18 +35,20 @@ TEST(wc3_camera_rotate_mode, full_sweep_turns_round_the_point_and_the_thread_goe
         "  call SetCameraField(CAMERA_FIELD_ZOFFSET, 64.0, 0.0)\n"
         "endfunction\n"));
     T_FEQ(gc->camera.state.z_offset, 64.0f, 0.001f);
-    T_FEQ(gc->camera.state.position.x, 256.0f, 0.001f);
-    T_FEQ(gc->camera.state.position.y, 512.0f, 0.001f);
     level.time = 100 + 2500;
     G_RunClients();
     T_FEQ(crm_angle_diff(gc->ps.viewangles.z, CRM_YAW0), -90.0f, 0.01f);
     level.time = 100 + 5000;
     G_RunClients();
     T_FEQ(fabsf(crm_angle_diff(gc->ps.viewangles.z, CRM_YAW0)), 180.0f, 0.01f);
+    /* The target orbits the point from where it was (1.29.2, #414): half way it is opposite, then back home. */
+    T_FEQ(gc->ps.vieworigin.x, 512.0f, 0.01f);
+    T_FEQ(gc->ps.vieworigin.y, 1024.0f, 0.01f);
     level.time = 100 + 10000;
     G_RunClients();
     T_FEQ(crm_angle_diff(gc->ps.viewangles.z, CRM_YAW0), 0.0f, 0.01f);
-    T_FEQ(gc->ps.vieworigin.x, 256.0f, 0.001f);
+    T_FEQ(gc->ps.vieworigin.x, 0.0f, 0.01f);
+    T_FEQ(gc->ps.vieworigin.y, 0.0f, 0.01f);
     level.time = 100 + 12000;
     G_RunClients();
     T_FEQ(crm_angle_diff(gc->ps.viewangles.z, CRM_YAW0), 0.0f, 0.01f);

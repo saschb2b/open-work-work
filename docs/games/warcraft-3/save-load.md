@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 186 (browser 46) adds `clientCamera_t.rotate.center` and `start`: the target orbits the point from where it
+was, as 1.29.2 turns it, and the turn stays active after it ends, so a game saved with a turned view loads with it.
+
 Version 185 (browser 45) adds `clientCamera_t.rotate`, the turn `SetCameraRotateMode` starts (yaw, sweep, start and
 duration), saved raw with the client; a game saved mid-turn finishes the turn after loading.
 

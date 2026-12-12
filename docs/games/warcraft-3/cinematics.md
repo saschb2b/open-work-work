@@ -256,15 +256,38 @@ Units move using the same system as normal gameplay: JASS scripts issue move ord
 
 Camera follows units via `SetCameraTargetController`. The camera interpolation runs in `G_RunClients()` each frame, lerping position/FOV and other scalar fields between `camera.start_time` and `camera.end_time`. Euler angle components use `CL_GameLerpDegrees()` with WC3 shortest-periodic-arc interpolation rather than raw numeric lerp. This is required because Warcraft-authored angle-of-attack values can represent the same orientation with numbers separated by whole revolutions: for example `CameraSetupSetField(..., 304)` stores pitch `-394`, while `ResetToGameCamera` uses `326`; those differ by `720` degrees but are equivalent modulo `360`. Raw lerp makes the camera rotate under the terrain and back over it during cinematic cleanup. The snapshot carries Euler `viewangles`; the client converts those to quaternions and slerps between 10 Hz samples. The `G_UpdateCameraTarget` function follows `target_controller` unit's position plus offset. When `inheritOrientation` is true, the authoritative camera also follows the unit facing. WC3 entity state stores unit facing in radians, while camera rotation is authored in degrees, so the runtime first converts with `RAD2DEG` and then applies the same authored-camera convention (`viewangles.z = 90 - facingDegrees`). The controller's behaviour is one `cameraTargetMode_t` in `camera.target_mode`: `CAMERA_TARGET_FOLLOW`, `CAMERA_TARGET_FOLLOW_FACING` (`inheritOrientation`), or `CAMERA_TARGET_ORIENT` (`SetCameraOrientController`). Clearing or replacing the target controller resets it to `CAMERA_TARGET_FOLLOW`.
 
-`SetCameraRotateMode(x, y, radiansToSweep, duration)` (Blizzard.j's `RotateCameraAroundLocBJ`) moves the target to
-the point at once and turns the rotation field by the sweep over the duration. A full turn cannot be a field
-transition, whose shortest arc covers at most half a turn, so the turn is its own controller, `camera.rotate`
-(yaw, sweep, start, duration), which `G_RunClients()` applies to `ps.viewangles.z` after the field lerp and which
-`G_CameraStateAtTime()` samples so a later transition rebases from the turned view. `StopCamera` freezes it;
-`ResetToGameCamera`, `CameraSetupApply*` and a rotation `SetCameraField`/`AdjustCameraField` end it. The 10 Hz
-samples stay well under half a turn apart. Before it was registered, a call unwound the map's thread: Angel Arena
-Allstars 1.61's duel trigger stopped there (`wc3_camera_rotate_mode.*`). The sweep's sign (a positive sweep raises
-`CAMERA_FIELD_ROTATION`) and the instant move follow the native's names, not a 1.29.2 capture.
+#### SetCameraRotateMode
+
+`SetCameraRotateMode(x, y, radiansToSweep, duration)` (Blizzard.j's `RotateCameraAroundLocBJ`) turns the whole camera
+round the point P. Captured in 1.29.2 (issue #414, two probe maps run as in
+[retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display), sampled every 0.25 s):
+
+| What | 1.29.2 |
+| --- | --- |
+| Target | orbits P from where it was: `T(t) = P + R(θ)(T0 − P)`, θ linear from 0 to the sweep; it never jumps to P |
+| View yaw | the rotation field at the call plus θ; positive is counter-clockwise from above (rotation 90 + π/2 faces west) |
+| Distance, AoA, Z offset | unchanged; a `SetCameraField` of them applies under the turn |
+| `GetCameraField(ROTATION)` | the field as last set, never the turned view |
+| After the turn | the turned view holds; `SetCameraField(ROTATION)` changes only what the getter reads |
+| `StopCamera`, `SetCameraPosition` | stop the turn where it is; the view holds and `SetCameraPosition`'s point is ignored |
+| `PanCameraTo*` | ends it (even right after the call): the target pans from where it is, the view faces the field again |
+| Another turn | starts from the current target and from the field yaw, not from the turned view |
+
+Probe A: camera at (0, −768), rotation 90, distance 1650, AoA 304; `SetCameraRotateMode(512, −768, π/2, 4)` ended at
+target (512, −1280), eye (1434.7, −1280), rotation still 90. A full turn round the target itself kept the target and
+took the eye once round.
+
+A full turn cannot be a field transition, whose shortest arc covers at most half a turn, so the turn is its own
+controller, `camera.rotate` (field yaw, authored sweep, point, start target, start time, duration).
+`G_CameraRotateAtTime()` gives the yaw and the orbiting target; `G_RunClients()` puts both into `ps` after the field
+lerp, and `G_CameraStateAtTime()` takes only the target, so the fields and their getter keep what was set while pans,
+freezes and the next turn start from the target on screen. `G_FreezeCameraRotate()` (StopCamera, SetCameraPosition)
+scales the sweep to the part done and sets the duration to 0; `G_StartCameraPan`, `ResetToGameCamera` and
+`CameraSetupApply*` end it (the last two were not captured), and so does the player's own scroll or focus
+(`G_ClientSetCameraPosition`; not captured either, but without it the held turn would keep the player's camera
+where the turn left it). The 10 Hz samples stay well under half a turn apart.
+Before it was registered, a call unwound the map's thread: Angel Arena Allstars 1.61's duel trigger stopped there
+(`wc3_camera_rotate_mode.*`); the capture is `wc3_camera_rotate_orbit.*`.
 
 `PanCameraToWithZ` and `PanCameraToTimedWithZ` author a camera-target Z offset in
 addition to X/Y, matching retail 1.29.2's `CGameCamera::Pan` / `PanTimed` instant-snap
