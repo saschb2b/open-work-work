@@ -17,8 +17,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-#define ED_SEL_LAYERS (LAYER_UNITS + 1) // the layers whose records the set holds: doodads and units
-
 static struct nk_color const ed_sel_color = { 255, 255, 255, 255 }; /* the selected marker's and region's white */
 
 /* The set. on[layer][index] is 1 for a selected record; the flags hold while valid, the lists are as long as size and
@@ -84,7 +82,7 @@ void Ed_SelAdd(edPick_t pick) {
 }
 
 /* One taken out of the set; the main object passes to the first that is left. */
-static void Ed_SelRemove(edPick_t pick) {
+void Ed_SelRemove(edPick_t pick) {
     if (!Ed_Selected(pick.layer, (uint32_t)pick.index)) return;
     eds.on[pick.layer][pick.index] = 0, eds.count--;
     ed.sel.index = -1;

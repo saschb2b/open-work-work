@@ -111,6 +111,6 @@ A computer's cast or an autocast in the middle of an attack interrupts it: `S_Tr
 `channel_t.resume`. After the backswing the caster takes up the attack again, while its target lives.
 
 All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188), and a
-channeling caster's target (version 189).
+channeling caster's target (version 190).
 
 Tests: `games/warcraft-3/game/tests/t_spell_cast_point.c`, `games/warcraft-3/game/tests/t_spell_lifecycle_events.c`.

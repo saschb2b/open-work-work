@@ -362,8 +362,8 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Arst` | Repair | Partial | Shares completed structure/mechanical Repair, Friend/classification target subset, DataA/DataB costs, floating-target DataE range, Shift target order, numeric Repair toggle IDs, and nearest-valid Auto Repair; rejects construction. Its stock-style target row can admit Ancient targets because it lacks `nonancient`. Complete generic target masks and destructibles remain. |
 | `Avul` | Invulnerable | Partial | Units with `Avul` spawn with damage immunity; damage guard is tested. Needs targetability/UI status polish. |
 | `Apit` | Shop Purchase Item | Partial | `Sellitems` item buttons, authoritative item purchase, local-player resource charging, inventory handoff, shared item stock/restock, and pawnable sell-back are wired through the neutral-shop subsystem. The JASS stock natives work. A full inventory blocks ordinary items but not powerups such as tomes. The Apit ability procedure itself remains a marker. |
-| `Aneu` | Neutral Building | Partial | Neutral item shops expose a command card without granting control, use Aneu/Aall DataA as activation radius, deterministically choose a nearby owned Hero/inventory unit as patron, and present that patron's inventory. Explicit neutralinteract selection button/indicator and persistent per-player patron state remain. |
-| `Aall` | Shop Sharing | Stub | Registered as a plain passive. The shop code reads its DataA/DataB like `Aneu`, but `G_CanUseShop` and patron selection in `g_stock.c` accept only neutral-passive shops or shops the buyer controls, so allies cannot buy from an Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of Wonders. No test. |
+| `Aneu` | Neutral Building | Partial | A shop with it serves Neutral Passive's customers and, on a player's building, its owner's mutual allies (custom maps' team shops); it uses DataA as activation radius and DataB as a flag set (inventory, non-building, any), deterministically chooses a nearby owned Hero/inventory unit as patron, and presents that patron's inventory (`t_shop_allied_aneu.c`). Explicit neutralinteract selection button/indicator and persistent per-player patron state remain. |
+| `Aall` | Shop Sharing | Partial | Racial shops serve the owner's mutual allies like `Aneu` (`t_shop_retail.c`). Whether retail's `CAbilityAllied` differs from its parent `CAbilityNeutral` in anything else is not measured. |
 | `Acoi` | Couple Instant | Implemented | Any alias with `code=Acoi` (stock `Aco2`/`Aco3` and a map's own copies): nearest `DataA` partner in `Area`, the unit "Move To Partner" (`DataB`) names walks (the Hippogryph with the stock rows), and the two merge into `UnitID` (`t_couple_custom.c`, [Hippogryph Couple](../hippogryph-couple.md#couple-instant)). |
 | `AIhe` | Item Heal | Partial | Inventory dispatch, selected-unit heal, target art and synchronous charge/consume rules exist. Shared item cooldown groups remain. |
 | `AIma` | Item Mana Regain | Partial | Inventory dispatch, selected-unit mana restore, target art and synchronous charge/consume rules exist. Shared item cooldown groups remain. |
@@ -407,9 +407,8 @@ The earlier port order (spell plumbing, Thunder Bolt, timed summons, cargo, shop
 items, checked against the code on 2 December 2026:
 
 1. Mirror Image (`AOmi`): the hero always stays in the middle (no shuffle).
-2. Shops: Shop Sharing (`Aall`) for allies.
-3. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
-4. Repair on destructables and the full target-mask vocabulary.
+2. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
+3. Repair on destructables and the full target-mask vocabulary.
 
 The player-visible gaps are the issues labelled
 [parity](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Agameplay)

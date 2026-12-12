@@ -1,0 +1,63 @@
+// Test fixture: the frames games/warcraft-3/menu/screens/view_replay.c binds, named as 1.29.2's
+// UI\FrameDef\Glue\ViewReplayScreen.fdf names them (games/warcraft-3/menu/generated/view_replay_screen.h).
+
+IncludeFile "UI\FrameDef\Glue\StandardTemplates.fdf",
+
+Frame "FRAME" "ViewReplayScreen" INHERITS "StandardFrameTemplate" {
+    SetAllPoints,
+
+    Frame "FRAME" "GameSettingsPanel" {
+        Frame "TEXT" "ViewReplayTitle" INHERITS "StandardTitleTextTemplate" {
+            SetPoint TOPLEFT, "ViewReplayScreen", TOPLEFT, 0.03, -0.04,
+            Text "VIEW_REPLAY",
+        }
+        Frame "FRAME" "FileListFrame" {
+            SetPoint TOPLEFT, "ViewReplayTitle", BOTTOMLEFT, 0.0, -0.01,
+            Width 0.37,
+            Height 0.32,
+        }
+    }
+
+    Frame "FRAME" "MapInfoPaneContainer" {
+        Width 0.27,
+        Height 0.22,
+        SetPoint TOP, "ViewReplayScreen", TOPRIGHT, -0.18, -0.04,
+    }
+
+    Frame "TEXT" "NumPlayersLabel" INHERITS "StandardLabelTextTemplate" {
+        SetPoint TOPLEFT, "MapInfoPaneContainer", BOTTOMLEFT, 0.0, -0.006,
+        Width 0.27,
+        Text "COLON_NUMBER_OF_PLAYERS",
+    }
+    Frame "TEXT" "NumPlayersValue" INHERITS "StandardLabelTextTemplate" {
+        SetPoint TOPLEFT, "NumPlayersLabel", TOPLEFT, 0.0, 0.0,
+        Width 0.27,
+        FontJustificationH JUSTIFYRIGHT,
+    }
+
+    Frame "BACKDROP" "OKBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+        Width 0.24,
+        SetPoint TOPRIGHT, "ViewReplayScreen", BOTTOMRIGHT, -0.015, 0.125,
+        Frame "GLUETEXTBUTTON" "OKButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+            Width 0.168,
+            SetPoint TOPRIGHT, "OKBackdrop", TOPRIGHT, -0.012, -0.0165,
+            ButtonText "OKButtonText",
+            Frame "TEXT" "OKButtonText" INHERITS "StandardButtonTextTemplate" {
+                Text "KEY_OK",
+            }
+        }
+    }
+
+    Frame "BACKDROP" "CancelBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+        Width 0.24,
+        SetPoint TOPRIGHT, "OKBackdrop", BOTTOMRIGHT, 0.0, 0.03,
+        Frame "GLUETEXTBUTTON" "CancelButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+            Width 0.168,
+            SetPoint TOPRIGHT, "CancelBackdrop", TOPRIGHT, -0.012, -0.0165,
+            ButtonText "CancelButtonText",
+            Frame "TEXT" "CancelButtonText" INHERITS "StandardButtonTextTemplate" {
+                Text "KEY_CANCEL",
+            }
+        }
+    }
+}

@@ -36,6 +36,7 @@ extern uiScreen_t gameSetupScreen;
 extern uiScreen_t quitConfirmScreen;
 extern uiScreen_t mapBrowserScreen;
 extern uiScreen_t onlineBrowserScreen;
+extern uiScreen_t viewReplayScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -124,6 +125,9 @@ void MapBrowser_SetSort(uint32_t index);
 void MapBrowser_SetPlayers(uint32_t index);
 void MapBrowser_Get(void);
 frameDef_t *MapBrowser_OpenButton(frameDef_t *parent);
+
+void ViewReplay_Select(uint32_t index);
+void ViewReplay_Watch(void);
 
 bool GameSetup_StartGame(void);
 bool GameSetup_IsSkirmish(void);

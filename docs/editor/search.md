@@ -16,7 +16,7 @@ Before this page's work the palette matched commands and placed units by their r
 |---|---|---|---|
 | `Command` | Every registered command, as `Category: Label` (`File: Save Map`), with its key | the whole text | runs it |
 | `Unit type`, `Item type`, `Destructible`, `Doodad type`, `Ability`, `Buff`, `Upgrade` | The Object Editor's objects of all seven tabs, standard and custom, as its tree names them | the name or the four-letter id (`hfoo`; a custom one's detail is `h001 of hfoo`) | opens the Object Editor on that tab with the object chosen and its tree scrolled to it |
-| `Placed` | Placed units and doodads, as the Scene Outliner names them (`Footman (hfoo)`, `Player 1 Start`) | the name and the id in it | chooses it as a click does: the Inspector shows it and the camera goes to it |
+| `Placed` | Placed units and doodads, as the [Scene Outliner](outliner.md) names them (`Footman (hfoo)`, `Start Location (sloc)`) | the name and the id in it | chooses it as a click does: the Inspector shows it and the camera goes to it |
 | `Region`, `Camera` | The map's regions and cameras by name | the name | the same |
 | `Trigger`, `Category` | The triggers by name (with their category's name as detail) and the categories | the name | opens the Trigger Editor with that row chosen |
 | `Variable` | The global variables, with their type as the Variables dialog names it | the name | opens the Trigger Editor and its Variables dialog |
