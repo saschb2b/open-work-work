@@ -28,6 +28,25 @@ the resolved name into `CS_GENERAL`. The client receives that packed string,
 but does not receive the server's `MAPINFO.strings`, so publishing the raw
 token leaves `TRIGSTR_*` visible in the client UI.
 
+## Line Breaks
+
+An entry's text is every line between its `{` line and the first line starting
+with `}`, each joined to the next by its own line end as the file has it
+(CRLF from World Editor, LF or CR in hand-made files); blank lines stay. The
+font breaks at `\r\n`, `\n` and `\r` ([text line breaks](../../text-line-breaks.md)).
+Trailing spaces of each line are still trimmed. `CM_ReadStringsInto` in
+`common/world.c` reads it; the editor's codec (`WTS_Read` in
+`games/warcraft-3/common/w3_mapfiles.c`) keeps the same text byte for byte.
+
+Before, the reader joined the lines with nothing and dropped blank lines:
+Sheep Tag v8.0's credits (`STRING 115`, one CRLF line per credit, shown by
+`DisplayTextToForce(GetPlayersAll(), "TRIGSTR_115")`) read
+"SHEEP TAG mod by Mat [MD]Special thanks to ...". Test:
+`tools/oww.py test wc3-engine 'wc3_wts_line_breaks.*'`
+(`games/warcraft-3/game/tests/t_wts_line_breaks.c`): the codec fixture maps'
+CRLF and LF `STRING 10`, and an in-test archive with the credits and a blank
+line.
+
 ## Human06 Evidence
 
 In the configured Warcraft III campaign archive, `Maps/Campaign/Human06.w3m`

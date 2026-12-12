@@ -29,7 +29,10 @@ its quests (`CreateQuestBJ`) carry CRLF too.
   lines) and `will_word_fit` (a word's trailing spaces stop at a break) all use it, so the three agree.
 - Before, only `\n` and `|n` broke a line: each CR drew the font's `.notdef` box at the line end, also on the blank
   lines between messages, and widened its line by the box's advance.
-- Nothing strips the CR earlier: the JASS VM and the string loaders keep the bytes as retail does.
+- Nothing strips the CR earlier: the JASS VM and the string loaders keep the bytes as retail does. The game's
+  `war3map.wts` reader (`CM_ReadStringsInto` in `common/world.c`) joined an entry's lines with nothing between them
+  until the Sheep Tag v8.0 fix, so its credits (`STRING 115`) ran together; it now keeps each line's own end
+  ([trigger strings](games/warcraft-3/trigger-strings.md#line-breaks)).
 - Game-side line counters already treat CR as a break: `UI_IsSingleLineText` in
   `games/warcraft-3/game/hud/hud.c`. The client's `SCR_TextExtraLines` measures through `re.GetTextSize`.
 

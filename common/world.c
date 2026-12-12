@@ -1107,12 +1107,14 @@ static cstring_t CM_SkipSpace(cstring_t text) {
     return text;
 }
 
-static void CM_ReadLine(cstring_t *cursor, string_t out, uint32_t out_size) {
+/* One line into out, and the one line end after it (CRLF, LF, CR or "" at the end), so a trigger string keeps its
+ * own line breaks. It used to swallow every line end after the line, which dropped a string's blank lines. */
+static cstring_t CM_ReadLine(cstring_t *cursor, string_t out, uint32_t out_size) {
     uint32_t len = 0;
-    cstring_t p;
+    cstring_t p, eol;
 
     if (!cursor || !*cursor || !out || out_size == 0) {
-        return;
+        return "";
     }
     p = *cursor;
     while (*p && *p != '\n' && *p != '\r') {
@@ -1122,10 +1124,9 @@ static void CM_ReadLine(cstring_t *cursor, string_t out, uint32_t out_size) {
         p++;
     }
     out[len] = '\0';
-    while (*p == '\n' || *p == '\r') {
-        p++;
-    }
-    *cursor = p;
+    eol = p[0] == '\r' && p[1] == '\n' ? "\r\n" : *p == '\r' ? "\r" : *p == '\n' ? "\n" : "";
+    *cursor = p + strlen(eol);
+    return eol;
 }
 
 static void CM_AppendTrigStringText(mapTrigStr_t *entry, cstring_t line) {
@@ -1148,7 +1149,7 @@ static void CM_AppendTrigStringText(mapTrigStr_t *entry, cstring_t line) {
 
 static void CM_ReadStringsInto(handle_t archive, mapInfo_t *info) {
     string_t buffer = FS_ReadArchiveFileIntoString(archive, "war3map.wts");
-    cstring_t cursor;
+    cstring_t cursor, eol, brk = NULL;
     mapTrigStr_t *entry = NULL;
     bool reading_data = false;
     char line[MAX_TRIGSTR_LENGTH];
@@ -1165,7 +1166,7 @@ static void CM_ReadStringsInto(handle_t archive, mapInfo_t *info) {
     while (*cursor) {
         cstring_t trimmed;
 
-        CM_ReadLine(&cursor, line, sizeof(line));
+        eol = CM_ReadLine(&cursor, line, sizeof(line));
         trimmed = CM_SkipSpace(line);
         if (!reading_data) {
             if (!strncmp(trimmed, "STRING ", strlen("STRING "))) {
@@ -1175,6 +1176,7 @@ static void CM_ReadStringsInto(handle_t archive, mapInfo_t *info) {
                 sscanf(trimmed, "STRING %d", &entry->id);
             } else if (entry && *trimmed == '{') {
                 reading_data = true;
+                brk = NULL;
             }
             continue;
         }
@@ -1184,8 +1186,13 @@ static void CM_ReadStringsInto(handle_t archive, mapInfo_t *info) {
             reading_data = false;
             continue;
         }
+        /* A line after the first follows the previous line's own line end, as the file has it (CRLF from World
+         * Editor), which the font breaks at. The lines used to be joined with nothing between them, so Sheep Tag
+         * v8.0's credits (STRING 115, shown by DisplayTextToForce) ran together on one line. */
         removeTrailingWhitespace(line);
+        if (brk) CM_AppendTrigStringText(entry, brk);
         CM_AppendTrigStringText(entry, line);
+        brk = eol;
     }
     if (entry) {
         if (reading_data) {
