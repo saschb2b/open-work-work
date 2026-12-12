@@ -406,12 +406,10 @@ continue the audit across the remaining autocast abilities.
 The earlier port order (spell plumbing, Thunder Bolt, timed summons, cargo, shops and item modifiers) is done. Open
 items, checked against the code on 2 December 2026:
 
-1. Spell lifecycle trigger events (`SPELL_CHANNEL`, `CAST`, `FINISH`, `ENDCAST`) on the
-   [cast phases](../spell-cast-phases.md) ([#595](https://github.com/saschb2b/open-work-work/issues/595)).
-2. Mirror Image (`AOmi`): the hero always stays in the middle (no shuffle).
-3. Shops: Shop Sharing (`Aall`) for allies.
-4. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
-5. Repair on destructables and the full target-mask vocabulary.
+1. Mirror Image (`AOmi`): the hero always stays in the middle (no shuffle).
+2. Shops: Shop Sharing (`Aall`) for allies.
+3. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
+4. Repair on destructables and the full target-mask vocabulary.
 
 The player-visible gaps are the issues labelled
 [parity](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Agameplay)

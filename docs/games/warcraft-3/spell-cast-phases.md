@@ -2,8 +2,7 @@
 
 A spell cast in Warcraft III is not one moment. The caster turns to its target, waits out its cast point, the
 spell takes effect, and the caster holds its backswing. This page holds what 1.29.2 does in each phase, as
-measured, and how `skills/s_spell.c` reproduces it. The trigger events of the phases (`SPELL_CHANNEL`, `CAST`,
-`FINISH`, `ENDCAST`) are [issue #595](https://github.com/saschb2b/open-work-work/issues/595).
+measured, and how `skills/s_spell.c` reproduces it, with the [trigger events](#trigger-events) each phase fires.
 
 ## Measured in 1.29.2
 
@@ -25,6 +24,28 @@ and current order every 0.02 s (`PreloadGenEnd`), the method of
 The timings are the unit's `UnitWeapons.slk` columns (`castpt`, `castbsw`) in The Frozen Throne and its
 `UnitData.slk` columns in Reign of Chaos. Units without them in TFT's table (Sorceress, Dryad, Necromancer) fall
 back to `UnitData.slk`.
+
+`GetUnitFacing` does not show the facing the cast waits for: it reports an eased, visual facing that trails the
+unit's own. A Priest's Heal fired `SPELL_CHANNEL` 0.15 s after the order while `GetUnitFacing` still read 46
+degrees off; the 11.7 degree tolerance holds for the facing the unit turns, not the one it reports.
+
+### Trigger events
+
+Measured with Divine Shield (instant), Storm Bolt (cast point and backswing) and Blizzard (a channel), Blizzard once
+run out and once stopped:
+
+| When | Events | Target they name |
+|---|---|---|
+| The cast begins: the caster faces its target, its cast point starts | `SPELL_CHANNEL`, then `SPELL_CAST` | the unit or point |
+| The cast point ends | `SPELL_EFFECT` | the unit or point |
+| The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
+| A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
+| An instant spell (Divine Shield) | all five inside its order | none |
+
+Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
+whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none. The mana is
+spent after the `SPELL_EFFECT` handlers ran: Divine Shield's caster had 255 mana at its EFFECT and 230 at its
+FINISH ([#643](https://github.com/saschb2b/open-work-work/issues/643): the engine spends it before).
 
 ### Instant spells
 
@@ -51,6 +72,10 @@ every instant caster measured.
 - Blink took effect 0.33 s after the order, its `Dur1`, not the Warden's 0.5 s `castpt`.
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
   `Animnames`.
+- The mana is spent before the `SPELL_EFFECT` handlers run, not after
+  ([#643](https://github.com/saschb2b/open-work-work/issues/643)).
+- A stop or a new order during the cast point or the backswing fires `ENDCAST` on the next frame (the thinker sees
+  the order then), not inside the order; a cut channel fires it inside the order.
 
 ## How the engine casts
 
@@ -70,10 +95,21 @@ Any order that replaces the caster's move or goal ends the cast at the next fram
 effect. An ability whose effect takes the caster over (a channel, a morph, Devour's walk) owns it after the effect,
 and no backswing follows.
 
+The events come from the same places: `spell_publish_begin` when `spell_cast_think` moves from `CAST_TURN` to
+`CAST_POINT` (or in `spell_cast_now`), `spell_publish_effect` with the effect, and `spell_publish_end` in
+`spell_cast_end` (run out) and `spell_cast_drop` (a thinker retired after its cast began). A channel's end comes
+from `spell_channel_close`: `S_SpellEndChannel`, which the channel's ability calls when it runs its course (its
+duration, or its target gone), fires `FINISH` and `ENDCAST`; `S_SpellCancelChannel`, which every order, a stun, a move
+and a new cast call, fires `ENDCAST` alone with the target `spell_begin_channel` kept on the caster's `channel_t`
+(`target`, `point`, `has_point`). Only the run-out Blizzard and the stopped one are measured; an ability that ends its
+channel because its target died reports `FINISH` too. An effect that took the caster over (a morph, a caster killed
+by its own spell) counts as run out, unmeasured.
+
 A computer's cast or an autocast in the middle of an attack interrupts it: `S_TryUnitAICast` and
 `G_TryUnitCombatAutocast` wrap the cast in `S_SpellInterrupt`, and the thinker keeps the caster's move and goal in
 `channel_t.resume`. After the backswing the caster takes up the attack again, while its target lives.
 
-All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188).
+All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188), and a
+channeling caster's target (version 189).
 
-Tests: `games/warcraft-3/game/tests/t_spell_cast_point.c`.
+Tests: `games/warcraft-3/game/tests/t_spell_cast_point.c`, `games/warcraft-3/game/tests/t_spell_lifecycle_events.c`.

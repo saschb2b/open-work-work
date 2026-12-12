@@ -219,7 +219,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 46: clientCamera_t.rotate gains the point and start target, and holds after the turn (native 186). */
 /* Browser version 47: the boards' laid_out_clients and level.boards_below_timer_clients (native 187). */
 /* Browser version 48: channel_t's cast phase, phase end and resume move, the spell cast point and backswing (native 188). */
-static uint32_t const save_version = 48;
+/* Browser version 49: channel_t's target, point and has_point, what a cut channel's SPELL_ENDCAST names (native 189). */
+static uint32_t const save_version = 49;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -291,7 +292,9 @@ static uint32_t const save_version = 48;
  * first displayed under a timer dialog waits for the dialog to hide, as 1.29.2 lays it out (#485). */
 /* Version 188 adds channel_t.phase, phase_end, resume, resume_goal and resume_goal_spawn_time: a spell's turn, cast point
  * and backswing are phases of its cast thinker, and an interrupting cast puts the caster's move back after it (#587). */
-static uint32_t const save_version = 188;
+/* Version 189 adds channel_t.target, point and has_point: a channeling caster keeps its target, which SPELL_ENDCAST
+ * names when the channel is cut (#595). */
+static uint32_t const save_version = 189;
 
 #endif
 
@@ -1148,6 +1151,9 @@ static field_t const channel_fields[] = {
     TF(channel_t, owner_spawn_time, F_INT),
     TF(channel_t, target_spawn_time, F_INT),
     TF(channel_t, origin, F_VECTOR),
+    TF(channel_t, target, F_EDICT, 0, FIELD_NONE),
+    TF(channel_t, point, F_VECTOR),
+    TF(channel_t, has_point, F_INT),
     TF(channel_t, phase, F_INT),
     TF(channel_t, phase_end, F_INT),
     TF(channel_t, resume, F_MMOVE),
