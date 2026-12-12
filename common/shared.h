@@ -1241,6 +1241,8 @@ typedef struct {
 } uiLabel_t;
 
 #define UILABEL_CUT_AT_WRAP (1u << 0) // label flag; a line that would wrap at the frame's width ends there (#496)
+#define UILABEL_LINES_SHIFT 8 // bits; the high byte of uiLabel_t.flags is the most lines drawn, 0 = all (#516)
+#define UILABEL_MAX_LINES(n) ((uint16_t)((n) << UILABEL_LINES_SHIFT)) /* flags for at most n lines, wrapped counted */
 
 /* The layout wire copies uiLabel_t byte for byte, so it must lay out alike under the Unix and the Microsoft bitfield
  * rules (MinGW's -mms-bitfields default). These pin the Unix image; `make test-wire-abi` checks them under both. */

@@ -451,6 +451,7 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .shadowOffset = MAKE(vec2_t, label->shadowx / UI_FRAMEPOINT_SCALE, -label->shadowy / UI_FRAMEPOINT_SCALE),
                 .shadowColor = label->shadow,
                 .flags = label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0,
+                .maxLines = (uint8_t)(label->flags >> UILABEL_LINES_SHIFT),
                 .textWidth = avl_width);
 }
 
@@ -552,6 +553,10 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
                 avl_space = frame->size.width;
             }
             drawtext = SCR_GetDrawText(frame, avl_space, SCR_GetStringValue(frame), label);
+            /* A frame with a width is measured wrapped at it, as layout_text() draws it and retail sizes a TEXT frame
+             * without a Height. Measured unwrapped, Loading.fdf's LoadingText got only its |n lines' height and the
+             * wrapped lines, centred in it, ran up over the subtitle (docs/games/warcraft-3/loading-screen.md). */
+            if (frame->size.width > 0) drawtext.flags |= DRAW_WORD_WRAP;
             elemsize = re.GetTextSize(&drawtext);
             if (frame->size.width == 0 && frame->textLength > 0) {
                 drawText_t space = SCR_GetDrawText(frame, avl_space, " ", label);

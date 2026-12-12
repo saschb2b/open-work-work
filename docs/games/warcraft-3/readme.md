@@ -185,6 +185,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Music Playback](music.md)
 - [HUD Media Lifetime](hud-media.md)
 - [Campaign Loading And Asset Resolution](loading-and-assets.md)
+- [Loading Screen Texts](loading-screen.md)
 - [Quest And Message Log UI](quest-and-message-log-ui.md)
 - [Allies Menu](allies-menu.md)
 - [Building Damage Rendering](building-damage-rendering.md)

@@ -33,6 +33,14 @@ wrap: the rest of it, up to its next `|n`, is not drawn or measured, while colou
 `process_text` sets its `cut` state at the wrap and clears it at the line break; `renderer_font_cut_at_wrap.*` tests
 it.
 
+## At most n lines
+
+With `drawText_t.maxLines` (a text frame whose `uiLabel_t.flags` carry `UILABEL_MAX_LINES(n)` in their high byte) the
+text ends where its line n+1 would start, wrapped lines counted: nothing after it is drawn or measured. 1.29.2's
+loading screen draws twelve lines of a map's loading text that way
+([the loading screen's texts](games/warcraft-3/loading-screen.md), [#516](https://github.com/saschb2b/open-work-work/issues/516)).
+`process_text` counts lines at each `|n` and wrap; `renderer_font_max_lines.*` tests it.
+
 ## How 1.29.2 was measured
 
 Retail 1.29.2 (enUS) under GE-Proton's Wine in a private prefix, on `Xvfb :93 -screen 0 1280x800x24`, started with
