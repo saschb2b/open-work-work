@@ -5,6 +5,7 @@
  */
 #include "ed_tabs.h"
 #include "ed_batch.h"
+#include "ed_changes.h"
 #include "ed_doodad.h"
 #include "ed_unit.h"
 #include "ed_models.h"
@@ -76,6 +77,7 @@ static void Ed_TabRestore(edTabSlot_t *slot) {
     Ed_SelStale();
     /* Push any in-memory terrain/shadow edits to the renderer so the switched tab renders its latest state. */
     Ed_Redraw();
+    Ed_Changed(NULL, CHANGE_MAP); /* another map in front: what the AI read was of the one before (ed_changes.c) */
 }
 
 static void Ed_TabFreeSlot(edTabSlot_t *slot) {

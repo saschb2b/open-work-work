@@ -19,6 +19,7 @@
 #include "ed_sound.h"
 #include "ed_group.h"
 #include "ed_batch.h"
+#include "ed_changes.h"
 #include "ed_select.h"
 #include "ed_clip.h"
 #include "ed_backup.h"
@@ -89,6 +90,7 @@ void Ed_Close(void) {
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edoe.copied = 0;
     Ed_SelStale();
     Ed_ObjList();
+    Ed_Changed(NULL, CHANGE_MAP); /* the AI's revision of this map is gone with it (ed_changes.c) */
 }
 
 /* The archive orig (size bytes, NULL when it did not read; the document takes it) as the map at a game path. The map
@@ -137,6 +139,7 @@ static bool Ed_OpenArchive(cstring_t path, uint8_t *orig, uint32_t size) {
         fprintf(stderr, "editor: %s holds %u files no name reaches; only an unchanged save keeps them\n", path, doc->unnamed);
     ed.status[0] = '\0';
     Ed_TabsOnOpen();
+    Ed_Changed(NULL, CHANGE_MAP);
     return true;
 }
 
@@ -322,11 +325,17 @@ bool Ed_Apply(edCmd_t *cmd, bool forward) {
     return ok;
 }
 
-/* A new edit, already applied: it ends the redo branch and joins the history, which forgets its oldest edit when
- * full. The history owns what the command holds. */
+/* A new edit, already applied: the map is at a new revision (ed_changes.c), and the edit joins ed_begin's batch,
+ * which keeps it until ed_end puts them into the history as one (ed_batch.c), or the history itself. */
 void Ed_Push(edCmd_t const *cmd) {
+    Ed_Changed(cmd, CHANGE_EDIT);
+    if (!Ed_BatchTake(cmd)) Ed_History(cmd);
+}
+
+/* An applied edit into the history: it ends the redo branch, and the history forgets its oldest edit when full. The
+ * history owns what the command holds. A batch's edits come here at ed_end, their revisions already counted. */
+void Ed_History(edCmd_t const *cmd) {
     edDoc_t *doc = &ed.doc;
-    if (Ed_BatchTake(cmd)) return; /* ed_begin's batch keeps it until ed_end pushes them as one (ed_batch.c) */
     for (uint32_t i = doc->done; i < doc->count; i++) Ed_Drop(&doc->history[i], false);
     if (doc->saved > (int32_t)doc->done) doc->saved = -1;
     doc->count = doc->done;
@@ -347,6 +356,7 @@ void Ed_Undo(void) {
     edCmd_t *cmd = &ed.doc.history[--ed.doc.done];
     if (cmd->melee) Ed_MeleeToggle(); /* before the edit goes: Map Properties' Undo puts its own war3map.w3i back */
     Ed_Apply(cmd, false), Ed_PathApply(cmd, false);
+    Ed_Changed(cmd, CHANGE_UNDO);
 }
 
 void Ed_Redo(void) {
@@ -355,6 +365,7 @@ void Ed_Redo(void) {
     edCmd_t *cmd = &ed.doc.history[ed.doc.done++];
     Ed_Apply(cmd, true), Ed_PathApply(cmd, true);
     if (cmd->melee) Ed_MeleeToggle();
+    Ed_Changed(cmd, CHANGE_REDO);
 }
 
 /* A drag ended: the record is at to already; the history learns where it came from. The pathing under a doodad's

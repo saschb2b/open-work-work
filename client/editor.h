@@ -14,12 +14,13 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 6 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 7 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
                              // gained FS_FindFiles and the mixer (PlaySound, StopSounds), for a sound browser; 6:
-                             // editorImport_t gained Reply, structured line output for the live AI bridge
+                             // editorImport_t gained Reply, structured line output for the live AI bridge; 7:
+                             // editorImport_t gained BridgeBusy and ClearText, for ed_changes and ed_expect
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -55,6 +56,10 @@ typedef struct {
     void (*StopSounds)(void);
     /* One line of structured output from an editor command to an active AI bridge request (cl_editor_bridge.c). */
     void (*Reply)(cstring_t line);
+    /* Whether an AI bridge request is running: an edit made now is the AI's, not the user's (ed_changes). */
+    bool (*BridgeBusy)(void);
+    /* Drop the rest of the command buffer: the lines of a request after one that refused it (ed_expect). */
+    void (*ClearText)(void);
 } editorImport_t;
 
 /* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */

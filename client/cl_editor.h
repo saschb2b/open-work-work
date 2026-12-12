@@ -30,6 +30,7 @@ void CL_EditorBridgePoll(void);
 void CL_EditorBridgeFrame(void);
 void CL_EditorBridgeShutdown(void);
 void CL_EditorBridgeReply(cstring_t line);
+bool CL_EditorBridgeBusy(void);
 /* Arguments as one Windows command line, quoted the way the C runtime splits them again; false when it does not fit. */
 bool CL_EditorCommandLine(cstring_t const *argv, uint32_t count, string_t out, size_t size);
 

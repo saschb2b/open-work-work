@@ -5,6 +5,7 @@
  */
 #include "ed_ai.h"
 #include "ed_batch.h"
+#include "ed_changes.h"
 #include "ed_control.h"
 #include "ed_doodad.h"
 #include "ed_props.h"
@@ -84,6 +85,26 @@ static bool Ed_AILayer(cstring_t name, edLayer_t *out) {
     return false;
 }
 
+/* A placed record as the AI names it: its index in the list, or #N, its creation number (Ed_RecRef), which stays
+ * with the record while the user adds and deletes others before it; an index read before such an edit named another
+ * record after it. Cameras have no creation number. False, the error replied, when no record or several answer. */
+static bool Ed_AIRef(cstring_t cmd, edLayer_t layer, cstring_t arg, uint32_t *out) {
+    edList_t const *list = Ed_List(layer);
+    uint32_t const total = list ? ARRAY_COUNT(list->recs) : 0, size = (uint32_t)ed_places[layer].size;
+    uint32_t found = 0;
+    int32_t n = 0;
+    if (arg[0] != '#') {
+        if (Ed_AIInt(arg, &n) && n >= 0 && (uint32_t)n < total) return *out = (uint32_t)n, true;
+        return Ed_ReplyError("%s: index %s out of range", cmd, arg), false;
+    }
+    if (layer == LAYER_CAMERAS) return Ed_ReplyError("%s: cameras have no creation number; name one by index", cmd), false;
+    if (!Ed_AIInt(arg + 1, &n) || n < 0) return Ed_ReplyError("%s: %s is no creation number", cmd, arg), false;
+    FOR_LOOP(i, total) if (Ed_RecRef(layer, list->recs + i * size) == (uint32_t)n) *out = i, found++;
+    if (!found) return Ed_ReplyError("%s: no record is %s", cmd, arg), false;
+    if (found > 1) return Ed_ReplyError("%s: %u records are %s; name one by index", cmd, found, arg), false;
+    return true;
+}
+
 /* Format a comma-separated list of four-character ids (ground tiles or cliff types) into out. */
 static void Ed_AIIdList(uint32_t const *ids, uint32_t count, char *out, size_t size) {
     size_t n = 0;
@@ -104,10 +125,10 @@ static void Ed_Info_f(void) {
     edList_t const *dl = Ed_List(LAYER_DOODADS), *ul = Ed_List(LAYER_UNITS);
     edList_t const *rl = Ed_List(LAYER_REGIONS), *cl = Ed_List(LAYER_CAMERAS);
     Ed_Reply("info map=\"%s\" disk=\"%s\" dirty=%d tileset=%c size=%ux%u bounds=%g,%g,%g,%g doodads=%u units=%u "
-             "regions=%u cameras=%u history=%u/%u", ed.doc.path, ed.doc.disk, Ed_Dirty(), w3e->tileset,
+             "regions=%u cameras=%u history=%u/%u rev=%u", ed.doc.path, ed.doc.disk, Ed_Dirty(), w3e->tileset,
              w3e->width - 1, w3e->height - 1, r[0], r[1], r[2], r[3], dl ? ARRAY_COUNT(dl->recs) : 0,
              ul ? ARRAY_COUNT(ul->recs) : 0, rl ? ARRAY_COUNT(rl->recs) : 0, cl ? ARRAY_COUNT(cl->recs) : 0,
-             ed.doc.done, ed.doc.count);
+             ed.doc.done, ed.doc.count, Ed_Rev());
     Ed_AIIdList(w3e->grounds, ARRAY_COUNT(w3e->grounds), tiles, sizeof(tiles));
     Ed_AIIdList(w3e->cliffs, ARRAY_COUNT(w3e->cliffs), cliffs, sizeof(cliffs));
     Ed_Reply("tiles %s", tiles);
@@ -138,17 +159,17 @@ static void Ed_List_f(void) {
         char id[5];
         if (layer == LAYER_UNITS) {
             dooUnit_t const *u = &((dooUnit_t const *)list->recs)[i];
-            Ed_Reply("unit %u id=%s owner=%u pos=%g,%g,%g facing=%g hp=%d mp=%d gold=%u level=%u", i,
-                     Ed_AIIdStr(u->id, id), u->player, u->pos[0], u->pos[1], u->pos[2], RAD2DEG(u->angle), u->life,
+            Ed_Reply("unit %u ref=#%u id=%s owner=%u pos=%g,%g,%g facing=%g hp=%d mp=%d gold=%u level=%u", i,
+                     u->editorId, Ed_AIIdStr(u->id, id), u->player, u->pos[0], u->pos[1], u->pos[2], RAD2DEG(u->angle), u->life,
                      u->mana, u->gold, u->level);
         } else if (layer == LAYER_DOODADS) {
             dooDoodad_t const *d = &((dooDoodad_t const *)list->recs)[i];
-            Ed_Reply("doodad %u id=%s pos=%g,%g,%g facing=%g scale=%g,%g,%g var=%u life=%u", i,
-                     Ed_AIIdStr(d->id, id), d->pos[0], d->pos[1], d->pos[2], RAD2DEG(d->angle), d->scale[0],
+            Ed_Reply("doodad %u ref=#%u id=%s pos=%g,%g,%g facing=%g scale=%g,%g,%g var=%u life=%u", i,
+                     d->editorId, Ed_AIIdStr(d->id, id), d->pos[0], d->pos[1], d->pos[2], RAD2DEG(d->angle), d->scale[0],
                      d->scale[1], d->scale[2], d->variation, d->life);
         } else if (layer == LAYER_REGIONS) {
             w3rRegion_t const *g = &((w3rRegion_t const *)list->recs)[i];
-            Ed_Reply("region %u id=%u name=\"%s\" rect=%g,%g,%g,%g", i, g->index, g->name ? g->name : "",
+            Ed_Reply("region %u ref=#%u id=%u name=\"%s\" rect=%g,%g,%g,%g", i, g->index, g->index, g->name ? g->name : "",
                      g->rect[0], g->rect[1], g->rect[2], g->rect[3]);
         } else {
             w3cCamera_t const *c = &((w3cCamera_t const *)list->recs)[i];
@@ -188,7 +209,8 @@ static void Ed_Spawn_f(void) {
     edCmd_t const *cmd = Ed_UndoCmd();
     uint32_t const idx = cmd && cmd->layer == LAYER_UNITS ? cmd->index : 0;
     float const *pos = cmd && cmd->layer == LAYER_UNITS ? Ed_Pos(LAYER_UNITS, idx) : (float[]){ x, y, 0 };
-    Ed_Reply("spawned unit %u id=%s owner=%d pos=%g,%g,%g", idx, ed.ei.Argv(1), owner_num, pos[0], pos[1], pos[2]);
+    uint32_t const ref = cmd && cmd->layer == LAYER_UNITS ? ((dooUnit_t const *)Ed_List(LAYER_UNITS)->recs)[idx].editorId : 0;
+    Ed_Reply("spawned unit %u ref=#%u id=%s owner=%d pos=%g,%g,%g", idx, ref, ed.ei.Argv(1), owner_num, pos[0], pos[1], pos[2]);
 }
 
 /* ed_doodad <id4cc> <x> <y> [facing] [scale] [variation]: place a doodad or destructable as one undoable edit. */
@@ -216,8 +238,8 @@ static void Ed_Doodad_f(void) {
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) d.editorId = MAX(d.editorId, recs[i].editorId + 1);
     if (!Ed_Place(LAYER_DOODADS, &d)) return Ed_ReplyError("ed_doodad %s: placement failed", ed.ei.Argv(1));
     uint32_t const idx = ARRAY_COUNT(list->recs) - 1;
-    Ed_Reply("placed doodad %u id=%s pos=%g,%g,%g facing=%g scale=%g var=%u", idx, ed.ei.Argv(1), d.pos[0],
-             d.pos[1], d.pos[2], RAD2DEG(d.angle), d.scale[0], d.variation);
+    Ed_Reply("placed doodad %u ref=#%u id=%s pos=%g,%g,%g facing=%g scale=%g var=%u", idx, d.editorId, ed.ei.Argv(1),
+             d.pos[0], d.pos[1], d.pos[2], RAD2DEG(d.angle), d.scale[0], d.variation);
 }
 
 /* ed_region <name> <minx> <miny> <maxx> <maxy>: create a named region snapped to W3_REGION_GRID as one undoable edit. */
@@ -238,7 +260,7 @@ static void Ed_Region_f(void) {
     if (!copy) return W3_ReleaseRecord(W3F_W3R, &g), Ed_ReplyError("ed_region: out of memory");
     free(g.name), g.name = copy;
     if (!Ed_Place(LAYER_REGIONS, &g)) return W3_ReleaseRecord(W3F_W3R, &g), Ed_ReplyError("ed_region: placement failed");
-    Ed_Reply("created region %u name=\"%s\" rect=%g,%g,%g,%g", ARRAY_COUNT(w3r->regions) - 1, name,
+    Ed_Reply("created region %u ref=#%u name=\"%s\" rect=%g,%g,%g,%g", ARRAY_COUNT(w3r->regions) - 1, g.index, name,
              g.rect[0], g.rect[1], g.rect[2], g.rect[3]);
 }
 
@@ -266,18 +288,17 @@ static void Ed_CamAdd_f(void) {
     Ed_Reply("created camera %u name=\"%s\" target=%g,%g dist=%g", ARRAY_COUNT(w3c->cameras) - 1, name, x, y, dist);
 }
 
-/* ed_move_obj <units|doodads|regions|cameras> <index> <x> <y>: move a placed record as one undoable edit. */
+/* ed_move_obj <units|doodads|regions|cameras> <index|#N> <x> <y>: move a placed record as one undoable edit. */
 static void Ed_MoveObj_f(void) {
     edLayer_t layer;
-    int32_t idx = 0;
+    uint32_t idx = 0;
     float x = 0, y = 0;
     if (!Ed_AINeedMap("ed_move_obj")) return;
-    if (ed.ei.Argc() != 5 || !Ed_AILayer(ed.ei.Argv(1), &layer) || !Ed_AIInt(ed.ei.Argv(2), &idx) ||
-        !Ed_AIFloat(ed.ei.Argv(3), &x) || !Ed_AIFloat(ed.ei.Argv(4), &y))
-        return Ed_ReplyError("usage: ed_move_obj <units|doodads|regions|cameras> <index> <x> <y>");
+    if (ed.ei.Argc() != 5 || !Ed_AILayer(ed.ei.Argv(1), &layer) || !Ed_AIFloat(ed.ei.Argv(3), &x) ||
+        !Ed_AIFloat(ed.ei.Argv(4), &y))
+        return Ed_ReplyError("usage: ed_move_obj <units|doodads|regions|cameras> <index|#N> <x> <y>");
+    if (!Ed_AIRef("ed_move_obj", layer, ed.ei.Argv(2), &idx)) return;
     edList_t const *list = Ed_List(layer);
-    if (!list || idx < 0 || (uint32_t)idx >= ARRAY_COUNT(list->recs))
-        return Ed_ReplyError("ed_move_obj: index %d out of range", idx);
     if (layer == LAYER_REGIONS) {
         w3rRegion_t copy;
         w3rRegion_t const *src = &((w3rRegion_t const *)list->recs)[idx];
@@ -285,47 +306,45 @@ static void Ed_MoveObj_f(void) {
         float const dx = W3_RegionSnap(x - (src->rect[0] + src->rect[2]) * 0.5f);
         float const dy = W3_RegionSnap(y - (src->rect[1] + src->rect[3]) * 0.5f);
         copy.rect[0] += dx, copy.rect[2] += dx, copy.rect[1] += dy, copy.rect[3] += dy;
-        Ed_Modify(LAYER_REGIONS, (uint32_t)idx, &copy);
+        Ed_Modify(LAYER_REGIONS, idx, &copy);
     } else if (layer == LAYER_CAMERAS) {
         w3cCamera_t copy;
         if (!W3_CopyCamera(&((w3cCamera_t const *)list->recs)[idx], &copy))
             return Ed_ReplyError("ed_move_obj: out of memory");
         copy.target[0] = x, copy.target[1] = y;
-        Ed_Modify(LAYER_CAMERAS, (uint32_t)idx, &copy);
+        Ed_Modify(LAYER_CAMERAS, idx, &copy);
     } else {
-        float const *p = Ed_Pos(layer, (uint32_t)idx);
+        float const *p = Ed_Pos(layer, idx);
         float const from[2] = { p[0], p[1] }, to[2] = { x, y };
-        Ed_Move(layer, (uint32_t)idx, from, to);
+        Ed_Move(layer, idx, from, to);
     }
-    Ed_Reply("moved %s %d to %g,%g", ed.ei.Argv(1), idx, x, y);
+    Ed_Reply("moved %s %u to %g,%g", ed.ei.Argv(1), idx, x, y);
 }
 
-/* ed_delete_obj <units|doodads|regions|cameras> <index>: delete a placed record as one undoable edit. */
+/* ed_delete_obj <units|doodads|regions|cameras> <index|#N>: delete a placed record as one undoable edit. */
 static void Ed_DeleteObj_f(void) {
     edLayer_t layer;
-    int32_t idx = 0;
+    uint32_t idx = 0;
     if (!Ed_AINeedMap("ed_delete_obj")) return;
-    if (ed.ei.Argc() != 3 || !Ed_AILayer(ed.ei.Argv(1), &layer) || !Ed_AIInt(ed.ei.Argv(2), &idx))
-        return Ed_ReplyError("usage: ed_delete_obj <units|doodads|regions|cameras> <index>");
-    edList_t const *list = Ed_List(layer);
-    if (!list || idx < 0 || (uint32_t)idx >= ARRAY_COUNT(list->recs))
-        return Ed_ReplyError("ed_delete_obj: index %d out of range", idx);
-    Ed_Delete(layer, (uint32_t)idx);
-    Ed_Reply("deleted %s %d", ed.ei.Argv(1), idx);
+    if (ed.ei.Argc() != 3 || !Ed_AILayer(ed.ei.Argv(1), &layer))
+        return Ed_ReplyError("usage: ed_delete_obj <units|doodads|regions|cameras> <index|#N>");
+    if (!Ed_AIRef("ed_delete_obj", layer, ed.ei.Argv(2), &idx)) return;
+    Ed_Delete(layer, idx);
+    Ed_Reply("deleted %s %u", ed.ei.Argv(1), idx);
 }
 
-/* ed_unit_prop <index> <owner|hp|mp|gold|level|str|agi|int|facing> <value>: edit one placed unit property; owner takes
- * ed_spawn's words too. */
+/* ed_unit_prop <index|#N> <owner|hp|mp|gold|level|str|agi|int|facing> <value>: edit one placed unit property; owner
+ * takes ed_spawn's words too. */
 static void Ed_UnitProp_f(void) {
-    int32_t idx = 0, iv = 0;
+    uint32_t idx = 0;
+    int32_t iv = 0;
     float fv = 0;
     bool const owner = !strcasecmp(ed.ei.Argv(2), "owner");
     if (!Ed_AINeedMap("ed_unit_prop")) return;
-    if (ed.ei.Argc() != 4 || !Ed_AIInt(ed.ei.Argv(1), &idx) || !(owner ? Ed_AIOwner(ed.ei.Argv(3), &iv) : Ed_AIFloat(ed.ei.Argv(3), &fv)))
-        return Ed_ReplyError("usage: ed_unit_prop <index> <owner|hp|mp|gold|level|str|agi|int|facing> <value>");
+    if (ed.ei.Argc() != 4 || !(owner ? Ed_AIOwner(ed.ei.Argv(3), &iv) : Ed_AIFloat(ed.ei.Argv(3), &fv)))
+        return Ed_ReplyError("usage: ed_unit_prop <index|#N> <owner|hp|mp|gold|level|str|agi|int|facing> <value>");
+    if (!Ed_AIRef("ed_unit_prop", LAYER_UNITS, ed.ei.Argv(1), &idx)) return;
     edList_t const *list = Ed_List(LAYER_UNITS);
-    if (!list || idx < 0 || (uint32_t)idx >= ARRAY_COUNT(list->recs))
-        return Ed_ReplyError("ed_unit_prop: unit %d out of range", idx);
     dooUnit_t copy;
     if (!W3_CopyRecord(W3F_UNITS, ed.doc.place[LAYER_UNITS], &((dooUnit_t const *)list->recs)[idx], &copy))
         return Ed_ReplyError("ed_unit_prop: out of memory");
@@ -341,8 +360,8 @@ static void Ed_UnitProp_f(void) {
     else if (!strcasecmp(prop, "int") && iv >= 0) copy.stats[2] = (uint32_t)iv;
     else if (!strcasecmp(prop, "facing")) copy.angle = W3_Radians(fv);
     else return W3_ReleaseRecord(W3F_UNITS, &copy), Ed_ReplyError("ed_unit_prop: unknown property or value %s=%s", prop, ed.ei.Argv(3));
-    Ed_Modify(LAYER_UNITS, (uint32_t)idx, &copy);
-    Ed_Reply("unit %d %s=%s", idx, prop, ed.ei.Argv(3));
+    Ed_Modify(LAYER_UNITS, idx, &copy);
+    Ed_Reply("unit %u %s=%s", idx, prop, ed.ei.Argv(3));
 }
 
 /* ed_undo [n], ed_redo [n]: step undo/redo history by n edits (default 1). */
@@ -402,6 +421,7 @@ static struct { cstring_t name; void (*func)(void); } const ed_ai_cmds[] = {
 
 void Ed_AIInit(void) {
     FOR_LOOP(i, sizeof(ed_ai_cmds) / sizeof(*ed_ai_cmds)) ed.ei.AddCommand(ed_ai_cmds[i].name, ed_ai_cmds[i].func);
+    Ed_ChangesInit();
     Ed_BatchInit();
     Ed_AITerrainInit();
     Ed_AIObjInit();
@@ -419,5 +439,6 @@ void Ed_AIShutdown(void) {
     Ed_AIObjShutdown();
     Ed_AITerrainShutdown();
     Ed_BatchShutdown();
+    Ed_ChangesShutdown();
     FOR_LOOP(i, sizeof(ed_ai_cmds) / sizeof(*ed_ai_cmds)) ed.ei.RemoveCommand(ed_ai_cmds[i].name);
 }

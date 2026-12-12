@@ -509,6 +509,7 @@ void Cbuf_AddText(cstring_t text);
 void Cbuf_InsertText(cstring_t text);
 void Cbuf_Execute(void);
 bool Cbuf_IsEmpty(void);
+void Cbuf_Clear(void);
 void Cbuf_CopyToDefer(void);
 void Cbuf_InsertFromDefer(void);
 void Cbuf_ClearDefer(void);
