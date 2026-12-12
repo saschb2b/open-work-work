@@ -1,0 +1,24 @@
+/*
+ * ed_batch.h - several edits made one after the other as one entry of the history (ed_batch.c,
+ * docs/editor/ai-batch.md): between ed_begin and ed_end every edit the document pushes (a placement, a terrain
+ * stroke, an Object Editor field, a trigger) is applied as it comes and kept aside, and ed_end puts them into the
+ * history as one CMD_GROUP, which Ctrl+Z takes back whole. An AI request that plants a forest is one step to undo,
+ * and the 256 edits the history holds are not used up by one request. ed_doc.c hands each pushed edit to
+ * Ed_BatchTake and closes an open batch before an undo, a redo, a write or a close; ed_tabs.c before another map's
+ * tab takes the document.
+ */
+#ifndef ed_batch_h
+#define ed_batch_h
+
+#include "ed_local.h"
+
+/* Ed_Push: while a batch of this document is open the applied edit joins it; true when it did. */
+bool Ed_BatchTake(edCmd_t const *cmd);
+/* The open batch, every level of ed_begin, goes into the history as one edit (none for an empty batch, the edit
+ * itself for one edit). Nothing for a batch of another document, which ed_tabs.c closed when it left. */
+void Ed_BatchEnd(void);
+bool Ed_BatchOpen(void);
+void Ed_BatchInit(void);
+void Ed_BatchShutdown(void);
+
+#endif

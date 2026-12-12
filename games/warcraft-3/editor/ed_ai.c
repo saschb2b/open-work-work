@@ -4,6 +4,7 @@
  * Ed_Delete, Ed_Undo, Ed_Redo) so the user can watch edits live and undo any AI step with Ctrl+Z.
  */
 #include "ed_ai.h"
+#include "ed_batch.h"
 #include "ed_control.h"
 #include "ed_doodad.h"
 #include "ed_region.h"
@@ -378,6 +379,7 @@ static struct { cstring_t name; void (*func)(void); } const ed_ai_cmds[] = {
 
 void Ed_AIInit(void) {
     FOR_LOOP(i, sizeof(ed_ai_cmds) / sizeof(*ed_ai_cmds)) ed.ei.AddCommand(ed_ai_cmds[i].name, ed_ai_cmds[i].func);
+    Ed_BatchInit();
     Ed_AITerrainInit();
     Ed_AIObjInit();
 }
@@ -385,5 +387,6 @@ void Ed_AIInit(void) {
 void Ed_AIShutdown(void) {
     Ed_AIObjShutdown();
     Ed_AITerrainShutdown();
+    Ed_BatchShutdown();
     FOR_LOOP(i, sizeof(ed_ai_cmds) / sizeof(*ed_ai_cmds)) ed.ei.RemoveCommand(ed_ai_cmds[i].name);
 }

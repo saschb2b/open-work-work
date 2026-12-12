@@ -101,12 +101,13 @@ TOOLS = [
                        "(ed_info, ed_state, ed_list, ed_terrain_query, ed_terrain, ed_spawn, ed_doodad, ed_region, "
                        "ed_cam_add, ed_move_obj, ed_delete_obj, ed_unit_prop, ed_obj_list/new/get/set/reset, "
                        "ed_trig_list/new/code, ed_validate, ed_camera, ed_undo, ed_redo, ed_save, ed_saveas, "
-                       "ed_newmap). Every edit goes into the real undo history. Set screenshot=true to inspect the "
-                       "live viewport inline.",
+                       "ed_newmap). Every edit goes into the real undo history; a whole call is one undo step unless "
+                       "batch=false. Set screenshot=true to inspect the live viewport inline.",
         "inputSchema": {"type": "object", "required": ["commands"], "properties": {
             "commands": {"type": "array", "items": {"type": "string"},
                          "description": "Ordered editor console commands to execute in the live editor"},
             "screenshot": {"type": "boolean", "description": "Capture and return the live editor viewport image"},
+            "batch": {"type": "boolean", "description": "The call's edits one undo step (default true)"},
             "bridge": {"type": "string", "description": "Custom bridge directory (default: user editor-bridge)"},
             "timeout": {"type": "number", "description": "Seconds to wait for the response (default 15)"},
         }},
@@ -155,7 +156,8 @@ def call(name, args):
                 bdir = oww.Path(args["bridge"]) if args.get("bridge") else None
                 cmds = [str(c) for c in (args.get("commands") or [])]
                 ok, text, pic = oww_editor.run_commands(cmds, bdir, capture=bool(args.get("screenshot")),
-                                                        timeout=float(args.get("timeout") or 15.0))
+                                                        timeout=float(args.get("timeout") or 15.0),
+                                                        batch=bool(args.get("batch", True)))
                 content = [{"type": "text", "text": text}]
                 if pic:
                     content.append(picture_content(pic))
