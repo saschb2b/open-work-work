@@ -499,7 +499,8 @@ unit upgrade marker. A matching upgrade at researched level zero is still displa
 overlay is cleared and hidden. The icon artwork follows the same Warsmash/War3Skins split: when that weapon or armor class has an
 upgrade rawcode, use `InfoPanelIconDamage<Type>` / `InfoPanelIconArmor<Type>`; otherwise use the corresponding `...Neutral` skin
 key. Warsmash tests the texture load as well as the skin field: if a Neutral texture cannot load, retry the ordinary key for the
-same attack/defense type. This matters for stock Heroes: Hero status icons are not special-cased, so a Hero with no matching upgrade
+same attack/defense type. "Can load" probes as the renderer reads (`UI_TextureAssetExists`): a `.tga` name also finds its `.blp`,
+as Pokemon Defense FINAL's skin names `BTNpower-punch.tga` and imports only the `.blp`. This matters for stock Heroes: Hero status icons are not special-cased, so a Hero with no matching upgrade
 class first requests `InfoPanelIconDamageHeroNeutral` / `InfoPanelIconArmorHeroNeutral`, then falls back to the ordinary Hero asset
 if that Neutral asset is unavailable. A custom Hero whose `Upgrades Used` supplies the relevant class uses the ordinary family and
 shows the researched-level badge like any other unit.

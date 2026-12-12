@@ -379,16 +379,10 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
     }
 }
 
+/* Probe as the renderer loads: a .tga name finds its .blp (Pokemon Defense names BTNpower-punch.tga and imports the
+ * .blp). Reading only the exact name dropped those icons, which 1.29.2 shows. */
 static bool InfoPanelTextureExists(cstring_t path) {
-    uint32_t size = 0;
-    handle_t data;
-
-    if (!path || !*path) return false;
-    path = UI_ResolveTextureAlias(path);
-    data = Game_ReadFile(path, &size);
-    if (!data) return false;
-    gi.MemFree(data);
-    return true;
+    return path && *path && UI_TextureAssetExists(UI_ResolveTextureAlias(path));
 }
 
 static int InfoPanelIconTypeIndex(cstring_t prefix, cstring_t type, cstring_t *normalized) {

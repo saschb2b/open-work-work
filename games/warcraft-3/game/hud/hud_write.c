@@ -560,7 +560,7 @@ static cstring_t Theme_SectionString(cstring_t category, cstring_t key, cstring_
 /* Match renderer/r_texture.c's extension probing so a map's war3mapSkin.txt
  * override pointing to a missing or Reforged-only HUD asset falls back to the
  * stock race skin instead of rendering magenta missing-texture checkerboards. */
-static bool UI_TextureAssetExists(cstring_t resolved) {
+bool UI_TextureAssetExists(cstring_t resolved) {
     static cstring_t const exact[] = { ".blp", ".dds", ".pcx" };
     PATHSTR probe;
     cstring_t ext;
