@@ -91,3 +91,10 @@ python3 tools/oww.py editor \
 - **Checks:** `editor_ai.bridge_and_commands_build_and_save_maps_in_both_editions` (`games/warcraft-3/tests/test_editor_ai.c`,
   run via `make test-commands`) drives the real `CL_EditorRun` loop and mailbox in both Reign of Chaos and The Frozen
   Throne; `tests/test_oww_editor.py` checks session discovery, atomic round-trips and the MCP tool handlers.
+- **Water over water.** `ed_terrain ... water` lowers the ground one layer (shallow) or two (deep) under a surface
+  at the layer of the shape's centre; a centre already under water counts from its surface's layer
+  (`Ed_AIBase`), so a river painted as overlapping circles keeps one depth and one surface. Each circle took the
+  layer of a centre the circle before had lowered and dug a layer deeper under a surface a layer lower, below its
+  banks' ground. Checked by `editor_ai_water.water_painted_over_water_keeps_its_depth_and_surface`
+  (`games/warcraft-3/tests/test_editor_ai_water.c`). The Terrain palette's water brushes still take the layer pressed
+  on (a TODO in `ed_terrain.c`: World Editor 1.29.2 is not compared there).
