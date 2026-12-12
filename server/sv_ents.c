@@ -51,8 +51,10 @@ enum {
 static bool SV_CanClientSeeEntity(client_t const *client, edict_t const *edict) {
     edict_t *clent = client->edict;
     if (ge->CanSeeEntity) {
-        return ge->CanSeeEntity(clent->client->ps.number, edict);
+        return ge->CanSeeEntity(client->full_vision ? BZ_REPLAY_OBSERVER : clent->client->ps.number, edict);
     }
+    if (client->full_vision)
+        return true;
     if (edict->s.player == clent->client->ps.number)
         return true;
     if (fabs(edict->s.origin.x - clent->client->ps.vieworigin.x) > VISUAL_DISTANCE)
@@ -374,8 +376,21 @@ void SV_WritePlayerstateToClient(clientFrame_t const *from, clientFrame_t const 
 
 /* Queue the frame packet (svc_frame header + player state + entity list) on the
  * client's outgoing channel. On a lossless channel the client now holds it; over
- * UDP SV_WriteFrameToClient records the packet that carried it. */
+ * UDP SV_WriteFrameToClient records the packet that carried it. The game datagram is asked for once per client and
+ * frame (it may advance per-player state); the replay recorder reuses these bytes for its views of the player. */
 void SV_QueueFrameForClient(client_t *client) {
+    uint8_t data[MAX_GAME_DATAGRAM_SIZE];
+    uint32_t size = ge->WriteClientDatagram(client->edict, data, sizeof(data));
+    if (size > sizeof(data)) {
+        fprintf(stderr, "SV_WriteFrameToClient: game datagram too large (%u)\n", (unsigned)size);
+        size = 0;
+    }
+    SV_ReplayDatagram(client, data, size);
+    SV_QueueFrameWithDatagram(client, data, size);
+}
+
+/* The frame packet of SV_QueueFrameForClient with a game datagram already written. */
+void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t size) {
     uint32_t const slot = (client->built_frames - 1) & UPDATE_MASK;
     clientFrame_t *frame = &client->frames[slot];
     /* Delta against a frame the client has acknowledged (Q2), never merely the last one sent: a lost snapshot then
@@ -393,18 +408,11 @@ void SV_QueueFrameForClient(client_t *client) {
     MSG_WriteLong(&client->netchan.message, sv.framenum);
     MSG_WriteLong(&client->netchan.message, sv.time);
     MSG_WriteLong(&client->netchan.message, oldframe ? oldframe->framenum : (uint32_t)-1);
-    {
-        uint8_t data[MAX_GAME_DATAGRAM_SIZE];
-        uint32_t size = ge->WriteClientDatagram(client->edict, data, sizeof(data));
-        if (size > sizeof(data)) {
-            fprintf(stderr, "SV_WriteFrameToClient: game datagram too large (%u)\n", (unsigned)size);
-            size = 0;
-        }
-        SZ_Write(&client->netchan.message, data, size);
-    }
-
+    SZ_Write(&client->netchan.message, data, size);
     SV_WritePlayerstateToClient(oldframe, frame, &client->netchan.message);
     SV_EmitPacketEntities(oldframe, frame, &client->netchan.message);
+    /* Where the snapshot lies in the message: the replay recorder's tap leaves it out of the client's events. */
+    client->queued_frame.start = start_size, client->queued_frame.end = client->netchan.message.cursize;
 
     if (!Netchan_IsSequenced(&client->netchan)) { // lossless transport: the client holds what we sent
         client->lastframe = sv.framenum;
