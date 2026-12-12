@@ -1,0 +1,63 @@
+# Text line breaking
+
+Where word-wrapped text (`DRAW_WORD_WRAP`: quest texts, game messages, tooltips) starts a new line, as 1.29.2 does,
+and how that was measured. Chinese and Japanese are written without spaces; before
+[#424](https://github.com/saschb2b/open-work-work/issues/424) such a line stacked one character per line.
+
+## The rule
+
+1.29.2 breaks a line only at a space (and at `|n` or a newline):
+
+1. A word that does not fit the rest of the line moves, whole, to the next line.
+2. A word wider than a whole line breaks before its first character that does not fit.
+3. No character is a break point of its own. Han, kana, Hangul, `。`, `，` and `「` count as letters, so Chinese and
+   Japanese wrap by rule 2: at any character, with no kinsoku (a line may start with `。`).
+
+## In the engine
+
+`R_WrapBefore` in `renderer/r_font.c` decides before each glyph. A word is measured whole where it starts
+(`will_word_fit`: the word and the spaces after it): after a space, a line break, a tag (`<Icon...>`) or a colour code
+(`|c`, `|r`), since `will_word_fit` stops at a `|`. Inside a word each glyph is checked alone, so each glyph is
+measured at most twice. `process_text` (drawing and `R_GetTextSize`) and `measure_line_width` (each line's own width
+for centred and right-aligned text) use the same function.
+
+Before #424 the engine measured the rest of the word at every glyph: a word wider than the line went one glyph per
+line until its rest fitted.
+
+## How 1.29.2 was measured
+
+Retail 1.29.2 (enUS) under GE-Proton's Wine in a private prefix, on `Xvfb :93 -screen 0 1280x800x24`, started with
+`"Warcraft III.exe" -window -graphicsapi OpenGL2 -loadfile 'Z:\path\probe.w3m'` from the installation folder, and
+captured with `ffmpeg -f x11grab -video_size 1280x800 -i :93 -frames:v 1 shot.png` (`xwd` is not installed). The
+probe is a copy of `Maps/(2)BootyBay.w3m` whose `main` starts a timer that calls `DisplayTimedTextToPlayer`; pack it
+with `build/bin/maptool -script copy.w3m -data War3.mpq -j probe.j -save probe.w3m`.
+
+| Message | Where retail broke it |
+|---|---|
+| `Hello world ` + the alphabet three times | `Hello world` alone, then the word, broken where it overflows |
+| `Hello world ` + the alphabet twice | `Hello world`, then the whole word |
+| `a:` + eight ten-letter groups, `AAAAAAAAAABBBBBBBBBB...` | inside the sixth group, between its ninth and tenth `F` |
+| the same groups with `甲`, `あ`, `한`, `。` or `「` between them | at the same letter: no break point at any of them |
+
+The enUS client draws no CJK in map text. `MasterFont` and `MessageFont` are `Fonts\FRIZQT__.TTF`, which has none of
+these characters, and retail drops them with no advance. They are still in the string, so a break point at any of
+them would have shown in the last row. This assumes the localized clients break lines with the same code: the
+rule lives in the executable, not in the fonts.
+
+`，`, `Ж` and `€` between the groups moved the break one letter later. Retail advances those missing glyphs slightly
+backwards (the first line held 60 letters in 483 pixels instead of 59 in 480), so the break still fell at the first
+letter that overflowed.
+
+What did not make retail draw CJK (a localized client would):
+
+- `chatsupport` (`HKCU\Software\Blizzard Entertainment\Warcraft III\Misc`, 4 = Simplified Chinese) changes the chat
+  font only, not game messages.
+- `[Default] MessageFont=Fonts\dfst-m3u.ttf` in the map's `war3mapSkin.txt` is ignored for game messages.
+- Typing CJK into the chat box: XTest key events with Unicode keysyms do not reach the game under Wine, and
+  `WM_CHAR` posted into the game (through Frida) arrives as `?`, or as single GBK bytes under `LC_ALL=zh_CN.UTF-8`.
+
+## Tests
+
+`tools/oww.py test renderer-font 'renderer_font_wrap.*'` (`tests/test_renderer_font_wrap.c`): unspaced Chinese and
+kana, an over-long Latin word, a word moved whole and then broken, and right-aligned lines of a broken word. The
+fonts are tiny TrueType files built in memory by `tests/test_font_build.h`, as for the other font suites.

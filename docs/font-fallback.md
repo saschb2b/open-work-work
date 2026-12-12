@@ -59,10 +59,10 @@ Multilingual Plane costs one plane, and emoji and CJK Extension B (U+20000 on) d
 have them. Before, the page index was taken modulo 256, so U+1F600 drew U+F600's glyph
 ([#425](https://github.com/saschb2b/open-work-work/issues/425)).
 
-## Not done
+## Line breaking
 
-- Line breaking still splits only at spaces, so a long Chinese or Japanese line without spaces does not wrap
-  ([#424](https://github.com/saschb2b/open-work-work/issues/424)).
+Chinese and Japanese, written without spaces, wrap as 1.29.2 wraps any word wider than a line: before the first
+character that does not fit ([text line breaking](text-line-breaking.md)).
 
 ## Tests
 
