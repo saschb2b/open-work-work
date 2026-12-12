@@ -10,9 +10,11 @@
  */
 #include "ed_doodad.h"
 #include "ed_doodadset.h"
+#include "ed_filter.h"
 #include "ed_workspace.h"
 #include "ed_escape.h"
 #include "ed_variation.h"
+#include "editor/edp_inspect.h"
 #include <stdlib.h>
 
 #define ED_PREVIEW 6.0f   // pixels; half the side of the outline where a click would place the chosen object
@@ -77,7 +79,7 @@ void Ed_DoodadList(uint8_t tileset) {
 }
 
 /* The open map's own objects listed: at its opening and again when Modify Tileset changes the tileset. */
-void Ed_DoodadOpen(void) { Ed_DoodadList(ed.doc.w3e->tileset); }
+void Ed_DoodadOpen(void) { Ed_FilterReset(), Ed_DoodadList(ed.doc.w3e->tileset); }
 
 /* Where the chosen object would go in the open map. */
 static w3Site_t Ed_Site(edObject_t const *o) {
@@ -169,7 +171,8 @@ void Ed_DoodadPalette(float min_w) {
     struct nk_style_window const *s = &nk->style.window;
     struct nk_user_font const *font = nk->style.font;
     float const b = (float)ed.button, lab = (float)ed.lay[LAY_LABEL].height;
-    float const list = ED_OBJECT_ROWS * (lab + s->spacing.y) + 2 * s->group_padding.y + 2 * s->group_border;
+    float const full_list = ED_OBJECT_ROWS * (lab + s->spacing.y) + 2 * s->group_padding.y + 2 * s->group_border;
+    float const list = MAX(4 * (lab + s->spacing.y), full_list - EDP_ROW_H - s->spacing.y);
     edCategory_t const *cat = edd.cat < edd.num_cats ? &edd.cats[edd.cat] : NULL;
     if (!edd.width) FOR_EACH_ARRAY(uint32_t, i, edd.listed) {
         cstring_t const name = edd.objects[*i].name;
@@ -178,8 +181,8 @@ void Ed_DoodadPalette(float min_w) {
     float const inner = edd.width + 2 * (s->group_padding.x + s->group_border) + s->scrollbar_size.x +
                         2 * nk->style.selectable.padding.x;
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
-    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight() +
-                    Ed_DoodadSetHeight();
+    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + EDP_ROW_H + list + 4 * s->spacing.y +
+                    Ed_VariationHeight() + Ed_DoodadSetHeight();
     struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
@@ -194,13 +197,17 @@ void Ed_DoodadPalette(float min_w) {
                     edd.cat = i;
             nk_combo_end(nk);
         }
+        Ed_FilterBox(ED_FILTER_DOODAD);
+        bool const filtering = Ed_FilterActive(ED_FILTER_DOODAD);
         nk_layout_row_dynamic(nk, list, 1);
         if (nk_group_begin(nk, "objects", NK_WINDOW_BORDER)) {
             nk_layout_row_dynamic(nk, lab, 1);
             FOR_EACH_ARRAY(uint32_t, i, edd.listed) {
+                edObject_t const *o = &edd.objects[*i];
                 bool const chosen = edd.object == (int32_t)*i;
-                if (!cat || !Ed_InCategory(&edd.objects[*i], cat)) continue;
-                if (nk_select_label(nk, edd.objects[*i].name, NK_TEXT_LEFT, chosen) != chosen)
+                if (filtering ? !Ed_FilterMatch(ED_FILTER_DOODAD, o->name, o->row->id) : (!cat || !Ed_InCategory(o, cat)))
+                    continue;
+                if (nk_select_label(nk, o->name, NK_TEXT_LEFT, chosen) != chosen)
                     edd.object = chosen ? -1 : (int32_t)*i, ed.sel.index = -1;
             }
             nk_group_end(nk);

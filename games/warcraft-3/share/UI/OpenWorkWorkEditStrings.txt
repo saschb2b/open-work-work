@@ -21,3 +21,10 @@ OWWSTRING_OE_NEWID_TAKEN=Another object has this ID.
 // The status bar, when a terrain brush stroke ended without changing the map (ed_brushmark.c).
 OWWSTRING_STROKE_NOTHING=The brush changed nothing: the ground under it already is what this brush makes it.
 OWWSTRING_STROKE_NORAMP=No ramp made: a ramp needs a cliff one level high under the brush.
+// Palette search box placeholder (ed_filter.c).
+OWWSTRING_PALETTE_FILTER=Filter by name or ID...
+// Status bar confirmation when Alt+Click picks from the viewport (ed_eyedrop.c).
+OWWSTRING_EYEDROP_TILE=Picked tile: %s
+OWWSTRING_EYEDROP_CLIFF=Picked cliff: %s
+OWWSTRING_EYEDROP_DOODAD=Picked doodad: %s
+OWWSTRING_EYEDROP_UNIT=Picked unit: %s

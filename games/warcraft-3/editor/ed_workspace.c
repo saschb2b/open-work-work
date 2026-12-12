@@ -75,6 +75,7 @@ static void Ed_WsCmdRedo(void *user) { (void)user, Ed_Redo(); }
 static void Ed_WsCmdDel(void *user) { (void)user, Ed_SelDelete(); }
 static void Ed_WsCmdSelAll(void *user) { (void)user, Ed_CmdSelectAll(); }
 static void Ed_WsCmdViewSel(void *user) { (void)user, Ed_CmdViewSelection(); }
+static void Ed_WsCmdViewAll(void *user) { (void)user, Ed_CmdViewEntireMap(); }
 static void Ed_WsCmdTest(void *user) { (void)user, Ed_TestPlay(); }
 static void Ed_WsCmdValidate(void *user) { (void)user, Ed_CmdValidate(); }
 static void Ed_WsCmdObj(void *user) { (void)user, Ed_ObjOpen(); }
@@ -164,6 +165,7 @@ static void Ed_WsRegisterCommands(void) {
         { "edit.delete", "Edit", "Delete Selection", 0, 0, false, Ed_WsCmdDel, Ed_WsHasSel },
         { "edit.select_all", "Edit", "Select All", 0, 0, false, Ed_WsCmdSelAll, Ed_WsHasMap },
         { "edit.focus", "View", "Focus Camera on Selection", 0, 0, false, Ed_WsCmdViewSel, Ed_WsHasSel },
+        { "view.entire_map", "View", "View Entire Map", 0, 0, false, Ed_WsCmdViewAll, Ed_WsHasMap },
         { "layer.terrain", "Layer", "Terrain Palette", 0, 0, false, Ed_WsCmdLayer, Ed_WsHasMap, NULL, (void *)PALETTE_TERRAIN },
         { "layer.doodads", "Layer", "Doodad Palette", 0, 0, false, Ed_WsCmdLayer, Ed_WsHasMap, NULL, (void *)PALETTE_DOODADS },
         { "layer.units", "Layer", "Unit Palette", 0, 0, false, Ed_WsCmdLayer, Ed_WsHasMap, NULL, (void *)PALETTE_UNITS },

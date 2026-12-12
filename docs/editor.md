@@ -213,6 +213,7 @@ at the same place conflict.
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
 | [The minimap window](editor/minimap-window.md) | The minimap in a corner window with the view's outline; a press or a drag on it moves the camera |
 | [Snap to Game Camera](editor/game-camera.md) | The View menu's command: the game's camera from `Blizzard.j` on the spot the view looks at |
+| [Mapmaker ergonomics](editor/ergonomics.md) | Instant Doodad/Unit palette search by name or raw ID, `Alt+Click` viewport eyedropper (tiles, cliffs, doodads, units), and View > View Entire Map |
 | [Grid, camera bounds and the border](editor/grid.md) | The View menu's Grid and Camera Bounds; the tiles outside the playable area shaded |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |

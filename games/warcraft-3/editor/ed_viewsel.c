@@ -11,6 +11,13 @@
 
 #define ED_VIEWSEL_MARGIN 1.25f // of the distance from which a region just fits: room for the palette and the bars
                                 // over the map's edges, and for the region's outline and name
+#define ED_VIEWALL_MARGIN 1.15f // margin around the entire map for View > View Entire Map
+
+static char ed_viewall_label[ED_MAX_STRING];
+
+void Ed_LoadViewEntireMap(stbIniCache_t const *ini) {
+    Ed_Resolve(ini, "WESTRING_MENU_VIEWENTIREMAP", ed_viewall_label);
+}
 
 /* The distance from which a circle of radius r on the ground around the target shows whole: across the window its
  * diameter takes the view's width at the target, up the window the view's height stretched by the camera's slant
@@ -30,4 +37,24 @@ void Ed_CmdViewSelection(void) {
     /* a region's position is its rectangle: left, bottom, right, top */
     ed.cam.pos = (vec2_t){ (p[0] + p[2]) / 2, (p[1] + p[3]) / 2 };
     ed.cam.dist = Ed_ClampZoom(ED_VIEWSEL_MARGIN * Ed_FitDistance(hypotf(p[2] - p[0], p[3] - p[1]) / 2));
+}
+
+/* View > View Entire Map (WESTRING_MENU_VIEWENTIREMAP): center the camera on the open map at default pitch/yaw and
+ * pull back far enough that all four map corners project inside the viewport (Ed_FarPlane scales dynamically). */
+void Ed_CmdViewEntireMap(void) {
+    if (!ed.doc.open) return;
+    float rect[4];
+    Ed_MapRect(rect);
+    Ed_ResetCamera();
+    float const aspect = ed.window.height ? (float)ed.window.width / ed.window.height : 1.0f;
+    float const pitch = (360.0f - ed.cam.angles.x) * (float)M_PI / 180.0f;
+    float const tan_half = tanf(ed.cam.fov * (float)M_PI / 360.0f);
+    float const half_w = (rect[2] - rect[0]) * 0.5f, half_h = (rect[3] - rect[1]) * 0.5f;
+    float const d_vert = half_h * (cosf(pitch) + sinf(pitch) / tan_half);
+    float const d_horiz = half_h * cosf(pitch) + half_w / (aspect * tan_half);
+    ed.cam.dist = MAX(ed.cam.dist, ED_VIEWALL_MARGIN * MAX(d_vert, d_horiz));
+}
+
+void Ed_ViewEntireMapMenu(void) {
+    if (Ed_MenuRow(ed_viewall_label, "", ed.doc.open)) Ed_CmdViewEntireMap();
 }

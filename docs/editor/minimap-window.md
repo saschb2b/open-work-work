@@ -27,7 +27,7 @@ World Editor's `WESTRING_MENU_MINIMAP`, now shows the open map's minimap with th
 
 **TODO, not compared with World Editor 1.29.2:** its minimap window floats, is sized by hand and is switched in the
 Window menu, which this editor does not have yet; here the window has a fixed place and a picture 192 pixels a
-side. View Entire Map (`WESTRING_MENU_VIEWENTIREMAP`) is not built.
+side. View Entire Map (`WESTRING_MENU_VIEWENTIREMAP`) is in the View menu ([Mapmaker ergonomics](ergonomics.md)).
 
 | Code | What it holds |
 |---|---|

@@ -14,7 +14,9 @@
  */
 #include "ed_object.h"
 #include "ed_escape.h"
+#include "ed_filter.h"
 #include "ed_workspace.h"
+#include "editor/edp_inspect.h"
 #include <stdlib.h>
 
 #define ED_UNIT_ART "Art" /* the profile column of an object's icon, the field uico of a unit and iico of an item */
@@ -467,6 +469,22 @@ static uint32_t Ed_Drop(void (*entry)(uint32_t i, char *out), uint32_t count, ui
 static void Ed_UnitList(uint32_t cols) {
     struct nk_context *nk = ed.nk;
     float const b = (float)ed.button, lab = (float)ed.lay[LAY_LABEL].height;
+    if (Ed_FilterActive(ED_FILTER_UNIT)) {
+        nk_layout_row_static(nk, b, (int)b, (int)cols);
+        FOR_EACH_ARRAY(uint32_t, i, edu.listed) {
+            edUnitObj_t *o = &edu.objects[*i];
+            bool const chosen = edu.object == (int32_t)*i;
+            if ((o->kind == W3_UK_START && edu.owner + 2 >= edu.num_owners) ||
+                !Ed_FilterMatch(ED_FILTER_UNIT, o->b.text, o->b.value))
+                continue;
+            if (!o->b.gl && o->b.icon[0]) o->b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(o->b.icon));
+            if (Ed_PalButton(&o->b, chosen)) {
+                if (chosen) edu.object = -1;
+                else Ed_UnitChoose(o->b.value, edu.owner);
+            }
+        }
+        return;
+    }
     bool const items = edu.race == RACE_ITEMS;
     FOR_LOOP(g, items ? 1 : ED_GROUPS) {
         uint32_t n = 0;
@@ -500,8 +518,9 @@ void Ed_UnitPalette(float min_w) {
     float const b = (float)ed.button, row = (float)lay->row, menu = (float)race->h;
     float const pair = (float)(MAX(race->w + melee->w, level->w + cls->w) + lay->div);
     float const w = MAX(min_w, pair + 2 * s->padding.x + 2 * s->border);
-    float const list = ED_UNIT_ROWS * (b + s->spacing.y) + 2 * s->group_padding.y + 2 * s->group_border;
-    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + 3 * row + list + s->spacing.y;
+    float const full_list = ED_UNIT_ROWS * (b + s->spacing.y) + 2 * s->group_padding.y + 2 * s->group_border;
+    float const list = MAX(3 * (b + s->spacing.y), full_list - EDP_ROW_H - s->spacing.y);
+    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + 3 * row + EDP_ROW_H + list + 2 * s->spacing.y;
     float const inner = w - 2 * (s->padding.x + s->border + s->group_padding.x + s->group_border) - s->scrollbar_size.x;
     struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
@@ -523,8 +542,9 @@ void Ed_UnitPalette(float min_w) {
         /* The chosen object stays chosen while the menus' new choice still lists it: another player keeps the unit
          * (the owner menu put it down, and the next clicks on the map placed nothing and said nothing); another race,
          * or a neutral for the start location, has no such object and puts it down. */
-        if (edu.object >= 0 && !Ed_UnitShown(&edu.objects[edu.object])) edu.object = -1;
+        if (edu.object >= 0 && !Ed_FilterActive(ED_FILTER_UNIT) && !Ed_UnitShown(&edu.objects[edu.object])) edu.object = -1;
         nk_style_pop_vec2(nk);
+        Ed_FilterBox(ED_FILTER_UNIT);
         nk_layout_row_dynamic(nk, list, 1);
         if (nk_group_begin(nk, "unitlist", NK_WINDOW_BORDER)) {
             Ed_UnitList((uint32_t)MAX(1.0f, (inner + s->spacing.x) / (b + s->spacing.x)));
