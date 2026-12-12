@@ -27,7 +27,7 @@
 /* Terrain editing operations supported by ed_terrain. */
 typedef enum {
     AT_TILE, AT_BLIGHT, AT_UNBLIGHT, AT_BOUNDARY, AT_UNBOUNDARY,
-    AT_HEIGHT, AT_RAISE, AT_LOWER, AT_SMOOTH, AT_CLIFF, AT_WATER, AT_RAMP, AT_POND, AT_COUNT
+    AT_HEIGHT, AT_RAISE, AT_LOWER, AT_SMOOTH, AT_CLIFF, AT_CLIFFTYPE, AT_WATER, AT_RAMP, AT_POND, AT_COUNT
 } edAiOp_t;
 
 /* Shape and parsed arguments for one ed_terrain call. */
@@ -45,7 +45,8 @@ static struct { cstring_t name; edAiOp_t op; } const ed_ai_ops[] = {
     { "tile", AT_TILE }, { "blight", AT_BLIGHT }, { "unblight", AT_UNBLIGHT },
     { "boundary", AT_BOUNDARY }, { "unboundary", AT_UNBOUNDARY }, { "height", AT_HEIGHT },
     { "raise", AT_RAISE }, { "lower", AT_LOWER }, { "smooth", AT_SMOOTH },
-    { "cliff", AT_CLIFF }, { "water", AT_WATER }, { "ramp", AT_RAMP }, { "pond", AT_POND }, { "sea", AT_POND },
+    { "cliff", AT_CLIFF }, { "clifftype", AT_CLIFFTYPE }, { "water", AT_WATER }, { "ramp", AT_RAMP },
+    { "pond", AT_POND }, { "sea", AT_POND },
 };
 
 /* Vertex layout offsets and flag masks for war3map.w3e version 11 and version 12. */
@@ -204,6 +205,13 @@ static int32_t Ed_AIFindSlot(uint32_t const *ids, uint32_t count, cstring_t arg)
     return Ed_AIInt(arg, &slot) && slot >= 0 && (uint32_t)slot < count ? slot : -1;
 }
 
+/* Argument i as a cliff type of the open map's tileset into t->cliff_slot; false, replying the error, if it is not. */
+static bool Ed_AICliff(edAiTerr_t *t, int i) {
+    t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(i));
+    if (t->cliff_slot < 0) return Ed_ReplyError("ed_terrain: cliff %s is not in this map's tileset", ed.ei.Argv(i)), false;
+    return true;
+}
+
 /* ed_terrain_query <x0> <y0> <x1> <y1> [step]: inspect terrain vertices in a world box. */
 static void Ed_TerrainQuery_f(void) {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -295,7 +303,9 @@ static bool Ed_AIParseTerrain(edAiTerr_t *t) {
         if (argc <= arg_i || !Ed_AIFloat(ed.ei.Argv(arg_i), &t->value)) return false;
     } else if (t->op == AT_CLIFF) {
         if (argc <= arg_i || !Ed_AIInt(ed.ei.Argv(arg_i), &t->slot) || t->slot < 0 || t->slot > ED_MAX_LAYER) return false;
-        if (argc > arg_i + 1) t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(arg_i + 1));
+        if (argc > arg_i + 1 && !Ed_AICliff(t, arg_i + 1)) return false;
+    } else if (t->op == AT_CLIFFTYPE) { /* the type alone: cliff sets it only with one layer for the whole shape */
+        if (argc <= arg_i || !Ed_AICliff(t, arg_i)) return false;
     } else if (t->op == AT_POND) {
         int tile_i = arg_i; /* [depth] [bed tile], either left out */
         t->value = !strcasecmp(ed.ei.Argv(op_i), "sea") ? ED_AI_SEA : ED_AI_POND, t->slot = -1;
@@ -313,7 +323,7 @@ static bool Ed_AIParseTerrain(edAiTerr_t *t) {
         else if (!strcasecmp(wm, "shallow")) t->water_mode = 1;
         else if (!strcasecmp(wm, "deep")) t->water_mode = 2;
         else return false;
-        if (argc > arg_i + 1) t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(arg_i + 1));
+        if (argc > arg_i + 1 && !Ed_AICliff(t, arg_i + 1)) return false;
     }
     return true;
 }
@@ -364,7 +374,9 @@ static void Ed_AIApplyTerrain(edAiTerr_t const *t, uint8_t const *before) {
             } else if (t->op == AT_CLIFF) {
                 Ed_AISetLayer(ux, uy, (uint32_t)t->slot);
                 if (t->cliff_slot >= 0) Ed_SetCliffType(ux, uy, (uint32_t)t->cliff_slot);
-            } else if (t->op == AT_WATER) {
+            } else if (t->op == AT_CLIFFTYPE)
+                Ed_SetCliffType(ux, uy, (uint32_t)t->cliff_slot);
+            else if (t->op == AT_WATER) {
                 if (!t->water_mode) Ed_AISetFlag(ux, uy, ed_ai_vbits[v12].water, false);
                 else {
                     Ed_AISetLayer(ux, uy, (uint32_t)wtarget);
@@ -402,7 +414,7 @@ static void Ed_Terrain_f(void) {
     if (!Ed_AINeedMap("ed_terrain")) return;
     if (!Ed_AIParseTerrain(&t)) {
         if (!ed.status[0])
-            Ed_ReplyError("usage: ed_terrain <circle cx cy r | rect x0 y0 x1 y1> <tile|blight|unblight|boundary|unboundary|height|raise|lower|smooth|cliff|water|ramp|pond|sea> [arg]");
+            Ed_ReplyError("usage: ed_terrain <circle cx cy r | rect x0 y0 x1 y1> <tile|blight|unblight|boundary|unboundary|height|raise|lower|smooth|cliff|clifftype|water|ramp|pond|sea> [arg]");
         return;
     }
     size_t const bytes = Ed_VertBytes();

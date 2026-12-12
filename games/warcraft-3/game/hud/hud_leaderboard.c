@@ -1,10 +1,10 @@
 #include "hud_local.h"
+#include "common/player_colors.h"
 
 #define LEADERBOARD_EDGE_INSET     0.006f
 #define LEADERBOARD_TOP_PAD        0.004f
 #define LEADERBOARD_BOTTOM_PAD     0.004f
 #define LEADERBOARD_TITLE_GAP      0.002f
-#define LEADERBOARD_MULTIBOARD_GAP 0.004f
 #define LEADERBOARD_TEXT_HEIGHT    0.012f
 #define BZ_WC3_LEADERBOARD_MIN_CONTENT_WIDTH 0.020f // normalized UI units; keeps an empty board readable
 #define BZ_WC3_LEADERBOARD_COLUMN_GAP     "    " // spaces; separates measured label and value columns
@@ -57,17 +57,6 @@ static leaderboardLayout_t LeaderboardLayout(leaderboard_t const *board) {
     return layout;
 }
 
-float UI_LeaderboardMultiboardOffset(uint32_t player_num) {
-    leaderboard_t *board;
-    player_t *player;
-    if (player_num >= MAX_CLIENTS || !hud.leaderboard.Leaderboard || !hud.leaderboard.LeaderboardListContainer)
-        return 0.0f;
-    board = G_PlayerLeaderboard(player_num);
-    player = G_GetPlayerByNumber(player_num);
-    if (!board || !player || !G_IsLeaderboardDisplayed(board, player)) return 0.0f;
-    return LeaderboardLayout(board).total_height + LEADERBOARD_MULTIBOARD_GAP;
-}
-
 static void LeaderboardItemText(leaderboard_t const *board, struct gleaderboarditem_s const *item,
                                 string_t out, size_t out_size) {
     player_t *player = item->player >= 0 ? G_GetPlayerByNumber((uint32_t)item->player) : NULL;
@@ -85,6 +74,18 @@ static bool LeaderboardItemValueVisible(leaderboard_t const *board,
     if (item->value_color_set) return item->value_color.a != 0;
     if (board->value_color_set) return board->value_color.a != 0;
     return true;
+}
+
+/* A row's colour when the script sets none: its player's colour, as 1.29.2 draws LeaderboardAddItemBJ rows (Player 1
+ * at (255,3,3), Player 5 at (255,252,0) on a probe map); the four neutral players' rows draw black. Rows of no player
+ * keep the FDF's item colour. We drew every row in that colour before. */
+static color32_t LeaderboardItemColor(struct gleaderboarditem_s const *item) {
+    player_t *player = item->player >= 0 ? G_GetPlayerByNumber((uint32_t)item->player) : NULL;
+    uint32_t rgb;
+    if (item->player >= PLAYER_NEUTRAL_AGGRESSIVE) return MAKE(color32_t, 0, 0, 0, 255);
+    if (!player) return hud.leaderboard_default_item_color;
+    rgb = WC3_PlayerColorRGB(player->color);
+    return MAKE(color32_t, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255);
 }
 
 static void WriteLeaderboardText(leaderboardTextParams_t const *params) {
@@ -143,11 +144,11 @@ void UI_LoadHudLeaderboards(void) {
                 (void *)hud.leaderboard.LeaderboardTitle, (void *)hud.leaderboard.LeaderboardListContainer);
 #endif
 
-    /* The TimerDialog's corner anchor and edge offsets: both start at the same top-right position. */
+    /* The board column, at the TimerDialog's top and edge inset; UI_WriteLeaderboard moves it below a multiboard. */
     if (hud.leaderboard.Leaderboard) {
         ResetFramePoints(hud.leaderboard.Leaderboard);
         UI_SetPoint(hud.leaderboard.Leaderboard,
-                    FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT,
+                    FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
                     -HUD_HERO_SHORTCUT_EDGE_X, -HUD_HERO_SHORTCUT_TOP_Y);
     }
 
@@ -161,7 +162,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
     leaderboard_t *board;
     frameDef_t *root, *backdrop, *title, *container;
     leaderboardLayout_t layout;
-    float top_y;
+    float top_y, mb_bottom;
     uint32_t player, parent, measure_font;
     uiSizeToTextParams_t size_params;
 
@@ -183,11 +184,13 @@ void UI_WriteLeaderboard(edict_t *ent) {
         return;
     }
 
-    /* Leaderboard-only HUDs keep the stock top position. When this client has
-     * a visible timer dialog, place the board below that dialog instead of
-     * letting the two server-authored layers overlap. */
-    top_y = HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
-    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT,
+    /* Alone the board keeps the stock top position, below a visible timer dialog when there is one. 1.29.2 hangs a
+     * shown multiboard above it, whichever was displayed first (#466): the leaderboard then sits HUD_BOARD_STACK_GAP
+     * below the multiboard. */
+    mb_bottom = UI_MultiboardBottom(ent->client);
+    top_y = mb_bottom > 0.0f ? mb_bottom + HUD_BOARD_STACK_GAP
+                             : HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
+    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
                 -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06
     if (WC3_HUMAN06_DEBUG_ENABLED())
@@ -248,9 +251,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
 
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(WC3_LAYER_LEADERBOARD);
-    UI_WriteFrame(&hud.corner);
+    UI_WriteBoardColumn(ent->client);
     size_params = (uiSizeToTextParams_t){
-        .frame = root, .parent = &hud.corner,
+        .frame = root, .parent = &hud.boards,
         .measure_text = leaderboard_measure_text, .font = measure_font,
         .padding_x = LEADERBOARD_EDGE_INSET,
         .min_width = BZ_WC3_LEADERBOARD_MIN_CONTENT_WIDTH + 2.0f * LEADERBOARD_EDGE_INSET,
@@ -260,9 +263,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
     FOR_LOOP(i, MIN(board->item_count, layout.rows)) {
         struct gleaderboarditem_s const *item = &board->items[i];
         char text[MAX_TRIGSTR_LENGTH], number[32];
-        color32_t label_color = item->label_color_set ? item->label_color : hud.leaderboard_default_item_color;
+        color32_t label_color = item->label_color_set ? item->label_color : LeaderboardItemColor(item);
         color32_t value_color = item->value_color_set ? item->value_color :
-            (board->value_color_set ? board->value_color : hud.leaderboard_default_item_color);
+            (board->value_color_set ? board->value_color : LeaderboardItemColor(item));
         leaderboardTextParams_t label_params = {
             .parent = parent, .y = (float)i * layout.row_height, .h = layout.row_height,
             .text = NULL, .color = label_color,

@@ -33,6 +33,16 @@ its quests (`CreateQuestBJ`) carry CRLF too.
 - Game-side line counters already treat CR as a break: `UI_IsSingleLineText` in
   `games/warcraft-3/game/hud/hud.c`. The client's `SCR_TextExtraLines` measures through `re.GetTextSize`.
 
+## Trigger strings keep their lines
+
+A `war3map.wts` string is every byte from the line after its `{` to the line break before the first line that starts
+with `}`, its own CRLF or LF line breaks and blank lines included, as 1.29.2 draws them: Sheep Tag 8.0's credits
+(`STRING 115`, eight CRLF lines) show as eight lines in retail. Two readers keep it so: the game's
+`CM_ParseStrings` (`common/world.c`) and the menu's `UI_ParseTrigStrings` (`games/warcraft-3/menu/menu_map_data.c`),
+which match the editor's exact `WTS_Read` (`games/warcraft-3/common/w3_mapfiles.c`). Both used to append the lines
+with nothing between them and skip blank lines, which ran a map's lines and paragraphs together. Tests:
+`wc3_trigstr_lines.*` (in-engine) and `menu_trigstr_lines.*` (`tools/oww.py test menu`).
+
 ## Tests
 
 `tools/oww.py test renderer-font 'renderer_font_line_breaks.*'` (`tests/test_renderer_font_line_breaks.c`): CRLF,

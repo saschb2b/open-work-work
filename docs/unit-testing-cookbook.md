@@ -12,6 +12,13 @@ the record pools, the registries and every `static` cache outlive a test. `reset
 `games/warcraft-3/game/tests/t_utils.c` runs before each test and returns that state to the fixture's starting point;
 `reset_entities` and `setup_test_world` do the same inside a test.
 
+test-core (`build/bin/test_openwarcraft3`) links the client files against `test_client_stubs.c`. Its before-each hook,
+`test_client_reset` in `games/warcraft-3/tests/test_client_reset.c`, clears what `CL_ClearState` clears in the game
+(windows, minimap pings, layout layers and resources, frame history, the map transfer, control groups) and then calls
+`test_client_stubs_init()`, which zeroes `cl`, `cls`, `re` and `menu` and installs the stub renderer. A client file
+that gains `static` state of its own adds its clear there. A test that draws or hit-tests sets the renderer imports
+it reaches itself; the client never checks an `re.*` entry for NULL (`.claude/rules/c-style.md`).
+
 **A test sets every piece of state its assertions depend on**: the weapon, attack and armor type, the constants, the
 SLK rows and the upgrade or ability levels it reads. The fixture archive has no `UnitWeapons.slk`, so a unit from
 `alloc_test_unit` has no authored attack type; a test that goes through a melee or ranged gate sets
@@ -65,6 +72,9 @@ State that outlived a test and broke another, and where it is reset now:
 | A queued `menu_main` or `menu_disconnected` command | ran inside a later client test's key event | the client test that sends keys drops what is queued |
 | The client canvas (window size and policy) | pixel hit tests missed the HUD | the client tests that click resolve their own |
 | `gamepad_unready_reset`, spent by an earlier frame that was not ready | the release frame was skipped | the test that needs it sets it |
+| A 2.5 s minimap ping from `net.minimap_ping_packet_reaches_generic_client_state` | the loading-minimap test drew it through a NULL `re.WorldToMinimap` and crashed | test-core's `test_client_reset` (`CL_ClearMinimap`) |
+| Layout layers and open client windows | layout draws called renderer imports the next test never set; console hit tests and `net.screen_layout_draws_client_windows` miscounted | test-core's `test_client_reset` |
+| `cl.selection`, read as the "unchanged" value before `test_client_stubs_init()` zeroed it | `net.set_selection_rejects_*` compared against a stale count | the tests set a selection after the reset and assert what the message leaves |
 | Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
 | `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
 

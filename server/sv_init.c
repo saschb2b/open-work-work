@@ -640,7 +640,6 @@ bool SV_BuildLoadingScreen(void) {
 void SV_SendLoadingScreen(client_t *cl) {
     if (!sv.loading.cursize) {
         Com_Error(ERR_DROP, "Missing initial loading presentation");
-        return;
     }
     if (cl->netchan.message.cursize) Netchan_Transmit(NS_SERVER, &cl->netchan);
     SV_WriteConfigString(&cl->netchan.message, CS_WORLD);

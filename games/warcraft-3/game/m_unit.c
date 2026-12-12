@@ -777,9 +777,10 @@ static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
             if (resolved && S_SpellAbilityForCode(resolved)) return resolved;
         }
     }
-    /* An ability whose order is its own data answers last, so a stock ability the unit has keeps its order. Before,
-     * the order table above was the only answer: a map's Channel based on "berserk" (DataF) was refused the order. */
-    return S_UnitAbilityForOrder(unit, order);
+    /* Any other spell the unit has answers the order S_AbilityOrder gives it (its profile Order, a Channel's Base
+     * Order ID), last, so a stock ability the unit has keeps its order. Before, the order table above was the only
+     * answer: "berserk", "slow" and a map's Channel on "berserk" were all refused (issue #462). */
+    return S_UnitAbilityForOrder(unit, order, false);
 }
 
 static uint32_t issued_order_ids[MAX_ENTITIES];
@@ -947,10 +948,8 @@ void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
     G_PublishEvent(self, EVENT_UNIT_ISSUED_ORDER);
 }
 
-static void unit_publish_target_order(edict_t *self, cstring_t order,
-                                      edict_t *target, uint32_t issuer_player) {
-    uint32_t const order_id = unit_order_event_id(order);
-
+void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *target,
+                                uint32_t issuer_player, cstring_t order) {
     if (!self || self->s.number >= MAX_ENTITIES) return;
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
@@ -972,6 +971,10 @@ static void unit_publish_target_order(edict_t *self, cstring_t order,
     }
     G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER, target);
     G_PublishEventWithSource(self, EVENT_UNIT_ISSUED_TARGET_ORDER, target);
+}
+
+static void unit_publish_target_order(edict_t *self, cstring_t order, edict_t *target, uint32_t issuer_player) {
+    G_PublishIssuedTargetOrder(self, unit_order_event_id(order), target, issuer_player, order);
 }
 
 bool G_UnitHasActiveOrder(edict_t const *self) {
@@ -1599,6 +1602,19 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     return true;
 }
 
+/* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
+ * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. It is instant: the unit keeps
+ * its current order. Unhandled when the unit has no toggle with that order. Refused before (issue #480). */
+static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
+    uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
+    abilityitem_t const item = S_AbilityItem(toggle);
+    abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    if (!toggle) return ABILITY_ORDER_UNHANDLED;
+    if (!S_AbilityMessage(self, A_ORDER, &call)) return ABILITY_ORDER_REJECTED;
+    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+    return ABILITY_ORDER_ACCEPTED;
+}
+
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 //    printf("%.4s %s\n", &self->class_id, order);
     if (!self || !order) {
@@ -1688,6 +1704,11 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
             }
             return accepted;
         }
+    }
+    switch (unit_toggle_order(self, order)) {
+    case ABILITY_ORDER_ACCEPTED: return true;
+    case ABILITY_ORDER_REJECTED: return false;
+    default: break;
     }
     if (!strcmp(order, "repairon")) {
         bool const accepted = S_SetRepairAutocast(self, true);

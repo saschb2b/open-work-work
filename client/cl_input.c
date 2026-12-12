@@ -1406,8 +1406,16 @@ static void CL_UpdateCursor(void) {
         input.arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
         input.cross = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
         input.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
-        if (!input.arrow || !input.cross || !input.hand)
-            Com_Error(ERR_FATAL, "Input cursor creation failed: %s", SDL_GetError());
+        /* An option this platform cannot show, not a broken game, so not fatal now that Com_Error ends the process:
+         * it used to report a fatal error, return, set NULL cursors and try again, reporting, every frame. */
+        if (!input.arrow || !input.cross || !input.hand) {
+            fprintf(stderr, "Input cursor creation failed: %s; cl_context_cursor turned off\n", SDL_GetError());
+            SAFE_DELETE(input.arrow, SDL_FreeCursor);
+            SAFE_DELETE(input.cross, SDL_FreeCursor);
+            SAFE_DELETE(input.hand, SDL_FreeCursor);
+            Cvar_Set("cl_context_cursor", "0");
+            return;
+        }
     }
     bool hostile = false;
     FOR_LOOP(i, cl.viewDef.num_entities)
