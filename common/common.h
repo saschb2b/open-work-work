@@ -526,7 +526,10 @@ void Cmd_ForEachCommand(cmdListFunc_t func, void *userData);
 int Cmd_CompleteCommand(cstring_t partial, string_t out, uint32_t out_size, bool print);
 
 // common.c command-line args
-void COM_InitArgv(int argc, cstring_t *argv);
+#define MAX_NUM_ARGVS 1024 // arguments on one command line, argv[0] included; Quake 2's 50 (64 here) was too few for
+                           // a scripted run's "+screenshot N +wait N" steps, four arguments each: 1024 holds 250 of
+                           // them, a longer script goes into a config file run with +exec. COM_InitArgv refuses more
+bool COM_InitArgv(int argc, cstring_t *argv);
 int COM_Argc(void);
 cstring_t COM_Argv(int arg);
 void COM_ClearArgv(int arg);
