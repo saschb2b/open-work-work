@@ -58,7 +58,11 @@ BZ_SIMPLE_SPELL_PROC(AbilityDarkPortal) {
         fprintf(stderr, "WC3 Dark Portal: missing DataA unit for %.4s\n", (cstring_t)&spell->code);
         return;
     }
-    thinker = G_Spawn();
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. */
+    if (!(thinker = G_Spawn())) {
+        fprintf(stderr, "WC3 Dark Portal: no edict for %.4s; no portal opens\n", (cstring_t)&spell->code);
+        return;
+    }
     thinker->owner = caster; thinker->class_id = spell->code; thinker->s.origin2 = st.point;
     thinker->s.origin.x = st.point.x; thinker->s.origin.y = st.point.y;
     thinker->damage = unit; thinker->resources = count;

@@ -610,7 +610,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
      * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
      * death and made a ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
-    bool const will_reincarnate = S_UnitWillReincarnate(self);
+    /* Started here, before the death is published: only a reincarnation that got its timer edict skips the death
+     * events (issue #493). It used to be asked read-only here and started after A_DEATH, crashing at the edict cap. */
+    bool const will_reincarnate = S_ReincarnationOnDeath(self);
     if (!will_reincarnate) {
         G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
         G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
@@ -624,7 +626,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
         if (spirit->die) spirit->die(spirit, attacker);
         else unit_die(spirit, attacker);
     }
-    S_ReincarnationOnDeath(self);
     /* Static building footprints are baked into pathmap.original. Rebuild after
      * the death flag becomes authoritative so destroyed/cancelled structures
      * stop blocking routes immediately. */

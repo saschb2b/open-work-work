@@ -759,7 +759,12 @@ void G_ScriptDamagePoint(scriptDamagePoint_t const *hit) {
         damage_point_hit(&hit->dmg, &hit->at, hit->radius);
         return;
     }
-    job = G_AddDamagePoint(ent = G_Spawn());
+    /* G_Spawn is NULL with the edict table full (issue #493); G_AddDamagePoint wrote through it. */
+    if (!(ent = G_Spawn())) {
+        fprintf(stderr, "WC3 UnitDamagePoint: no edict for the %.1f second delay; the hit is dropped\n", hit->delay);
+        return;
+    }
+    job = G_AddDamagePoint(ent);
     *job = (damagePoint_t){ .component = job->component, .fire_ms = level.time + (uint32_t)(hit->delay * 1000.0f),
         .source_spawn_time = hit->dmg.source ? hit->dmg.source->spawn_time : 0, .atk = hit->dmg.atk,
         .dtype = hit->dmg.dtype, .radius = hit->radius, .amount = hit->dmg.amount };
