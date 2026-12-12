@@ -48,6 +48,7 @@ static void capture_minimap(rect_t const *screen, cstring_t map, texture_t const
 static sizeBuf_t make_msg_buf(uint8_t *buf, uint32_t bufsz);
 
 void test_client_stubs_init(void);
+int Test_ParseServerMessage(sizeBuf_t *msg); /* test_client_drop.c: Com_Error's code + 1 when the message dropped */
 void test_client_stubs_set_window_size(uint32_t width, uint32_t height);
 void test_client_stubs_set_canvas_policy(UICANVASPOLICY policy);
 void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
@@ -5434,7 +5435,8 @@ TEST(net, loading_batch_registers_media_before_full_precache) {
     SCR_ClearLayoutLayer(LAYER_LOADING); scr_initialized = old_init;
 }
 
-/* Corruption, truncation, oversized lengths, and missing chunks must never publish a screen. */
+/* Corruption, truncation, oversized lengths, and missing chunks must never publish a screen, and drop the connection
+ * (Com_Error(ERR_DROP) unwinds out of the parse, docs/architecture/runtime.md#errors). */
 TEST(net, loading_screen_rejects_invalid_payloads) {
     uint8_t buf[1024], packed[32] = { 0 };
     sizeBuf_t msg = make_msg_buf(buf, sizeof(buf));
@@ -5454,12 +5456,13 @@ TEST(net, loading_screen_rejects_invalid_payloads) {
         MSG_WriteByte(&msg, svc_loading_screen);
         MSG_WriteLong(&msg, cases[i].total); MSG_WriteLong(&msg, cases[i].pos); MSG_WriteLong(&msg, cases[i].len);
         MSG_Write(&msg, packed, cases[i].bytes);
-        CL_ParseServerMessage(&msg);
+        T_EQ(Test_ParseServerMessage(&msg), ERR_DROP + 1);
+        T_STREQ(com_errormsg, "Invalid loading screen payload");
         T_NULL(cl.layout[LAYER_LOADING]); T_ASSERT(!cl.precache_ready); T_NULL(cl.loading.data);
     }
     SZ_Clear(&msg); msg.readcount = 0;
     MSG_WriteByte(&msg, svc_loading_screen); MSG_WriteLong(&msg, 32);
-    CL_ParseServerMessage(&msg);
+    T_EQ(Test_ParseServerMessage(&msg), ERR_DROP + 1);
     T_NULL(cl.layout[LAYER_LOADING]); T_NULL(cl.loading.data);
 }
 
@@ -5478,7 +5481,7 @@ TEST(net, loading_screen_rejects_chunk_gaps_and_changed_total) {
         MSG_WriteByte(&msg, svc_loading_screen);
         MSG_WriteLong(&msg, i ? 33 : 32); MSG_WriteLong(&msg, i ? 1 : 2);
         MSG_WriteLong(&msg, 1); MSG_WriteByte(&msg, 0);
-        CL_ParseServerMessage(&msg);
+        T_EQ(Test_ParseServerMessage(&msg), ERR_DROP + 1);
         T_NULL(cl.layout[LAYER_LOADING]); T_NULL(cl.loading.data); T_EQ(cl.loading.cursize, 0);
     }
 }

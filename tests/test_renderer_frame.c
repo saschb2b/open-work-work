@@ -18,6 +18,9 @@ static struct {
     bool pending_request, worker_release_timed_out, hold_worker;
     bool client_worker_ready, server_client_ready, prepare_enters_loading;
     bool prepare_replaces_server_world, prepare_disables_worker;
+    bool worker_drop; /* SV_FrameWorker raises Com_Error(ERR_DROP) on the server thread */
+    uint32_t disconnects, sv_shutdowns;
+    char disconnect_reason[64];
     renderPass_t passes[8];
 } frame_test;
 static SDL_sem *frame_test_release_worker;
@@ -154,6 +157,7 @@ void SV_FrameWorker(uint32_t msec) {
     if (frame_test_release_worker && SDL_SemWaitTimeout(frame_test_release_worker, 2000) != 0)
         frame_test.worker_release_timed_out = true;
     frame_test.worker_frames++; frame_test.worker_msec = msec;
+    if (frame_test.worker_drop) Com_Error(ERR_DROP, "worker drop %u", frame_test.worker_frames);
     FOR_LOOP(i, frame_test.worker_checkpoint_count) {
         char name[24];
         snprintf(name, sizeof(name), "slot-%u", (unsigned)i);
@@ -177,6 +181,22 @@ static void frame_test_wait_worker_done(void) {
     for (uint64_t i = 0; i < 4000000000ull && server_worker.pending && !SDL_SemValue(server_worker.done); i++) {}
 }
 void CL_Frame(uint32_t msec) { (void)msec; frame_test.client_frames++; }
+string_t Sys_ConsoleInput(void) { return NULL; } /* sys_console.c's; these frames are not dedicated */
+void CL_Disconnect(cstring_t reason, bool notify) {
+    (void)notify; frame_test.disconnects++;
+    snprintf(frame_test.disconnect_reason, sizeof(frame_test.disconnect_reason), "%s", reason);
+}
+void SV_Shutdown(void) { frame_test.sv_shutdowns++; }
+/* common.c's Com_Error, without the shutdown: these frames only need the unwind to the armed frame. */
+_Thread_local jmp_buf *com_abortframe;
+_Thread_local char com_errormsg[MAXPRINTMSG];
+_Thread_local bool com_fatalunwinds;
+void Com_Error(errorCode_t code, cstring_t fmt, ...) {
+    va_list args;
+    va_start(args, fmt); vsnprintf(com_errormsg, sizeof(com_errormsg), fmt, args); va_end(args);
+    if (com_abortframe && (code == ERR_DROP || com_fatalunwinds)) longjmp(*com_abortframe, code + 1);
+    abort();
+}
 
 /* The real frame entry owns external-state invalidation and samples the live diagnostic toggle once. */
 TEST(renderer_frame, begin_frame_resets_shader_binding_and_honors_live_cache_mode) {
@@ -484,4 +504,32 @@ TEST(renderer_frame, disabling_cvar_during_prepare_uses_serial_server_once) {
     T_EQ(frame_test.worker_frames, 0u); T_EQ(frame_test.serial_frames, 1u);
     T_EQ(frame_test.client_prepares, 1u); T_EQ(frame_test.client_renders, 1u);
     T_EQ(frame_test.client_frames, 0u);
+}
+
+/* Com_Error(ERR_DROP) in a server frame on the server thread unwinds to that thread's own frame (a longjmp cannot
+ * reach the main thread's stack); the main thread raises it again when it collects the call, unwinds its Main_Frame
+ * before preparing a client frame, disconnects with the message and shuts the server down. The next frame runs. */
+TEST(renderer_frame, server_thread_drop_is_raised_again_on_the_main_thread) {
+    memset(&frame_test, 0, sizeof(frame_test));
+    frame_test.server_worker = frame_test.client_worker_ready = frame_test.server_client_ready = true;
+    frame_test.worker_drop = true;
+    frame_test.clock = 100000;
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state); /* posts the server frame, which drops */
+    frame_test_wait_worker_done();
+    T_EQ(frame_test.disconnects, 0u);
+    frame_test.worker_drop = false;
+    frame_test.clock = 120000;
+    Main_Frame(&frame_state); /* collects it: the drop unwinds this frame before the client prepares */
+    T_EQ(frame_test.worker_frames, 1u);
+    T_EQ(frame_test.client_prepares, 1u);
+    T_EQ(frame_test.disconnects, 1u);
+    T_EQ(frame_test.sv_shutdowns, 1u);
+    T_STREQ(frame_test.disconnect_reason, "worker drop 1");
+    T_ASSERT(com_abortframe == NULL);
+    frame_test.clock = 140000;
+    Main_Frame(&frame_state);
+    Com_ServerWorkerShutdown();
+    T_EQ(frame_test.client_prepares, 2u);
+    T_EQ(frame_test.disconnects, 1u);
 }

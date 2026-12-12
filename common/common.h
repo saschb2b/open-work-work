@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdlib.h>
+#include <setjmp.h>
 
 #include "shared.h"
 #include "net.h"
@@ -35,10 +36,11 @@ SFileReadFile(file, &object->num_##variable, 4, NULL, NULL); \
 if (object->num_##variable > 0) {object->variable = alloc(object->num_##variable * elemsize); \
 SFileReadFile(file, object->variable, object->num_##variable * elemsize, NULL, NULL); }
 
+/* Com_Error's codes (docs/architecture/runtime.md#errors). Quake 2's ERR_DISCONNECT has no user here; the unused
+ * ERR_QUIT ("not an error, a normal exit") went with the change that made Com_Error never return: quit is Com_Quit. */
 typedef enum {
-    ERR_FATAL,        // exit the entire game with a popup window
-    ERR_DROP,         // print to console and disconnect from game
-    ERR_QUIT,         // not an error, just a normal exit
+    ERR_FATAL,        // shut down what is up and exit with status 1
+    ERR_DROP,         // print, unwind the frame, disconnect and shut the local server down; back to the menu
 } errorCode_t;
 
 // server to client
@@ -174,7 +176,17 @@ KNOWN_AS(CliffInfo, cliffInfo_t);
 
 // common.c
 void Com_Init(int argc, cstring_t *argv);
-void Com_Error(errorCode_t code, cstring_t fmt, ...);
+#define MAXPRINTMSG 4096 // bytes; one formatted console or error message, as Quake 2's; also com_errormsg's size
+/* Com_Error never returns (docs/architecture/runtime.md#errors). ERR_DROP longjmps to *com_abortframe with ERR_DROP + 1
+ * and the armed site cleans up: Main_Frame disconnects and shuts the server down, the server thread's frame hands the
+ * error to the main thread, a test checks it. The frame, the message and com_fatalunwinds are per thread, since a
+ * longjmp may only return into its own thread's stack; a drop where no frame is armed is fatal. ERR_FATAL shuts down
+ * what is up and exits with status 1 (Quake 2's Sys_Error); where com_fatalunwinds is set (the server thread, which
+ * cannot shut itself down, and the test harness's hook) it unwinds like a drop with ERR_FATAL + 1 instead. */
+extern _Thread_local jmp_buf *com_abortframe;
+extern _Thread_local char com_errormsg[MAXPRINTMSG];
+extern _Thread_local bool com_fatalunwinds;
+void Com_Error(errorCode_t code, cstring_t fmt, ...) __attribute__((noreturn, format(printf, 2, 3)));
 void LoadMap(cstring_t pFilename);
 bool Com_ResolveMapArgument(cstring_t arg, string_t out, uint32_t out_size);
 
@@ -207,6 +219,7 @@ BOMStatus PF_TextRemoveBom(string_t buffer);
 
 void Com_Quit(void);
 void Sys_Quit(void);
+string_t Sys_ConsoleInput(void); /* sys_console.c: a dedicated server's stdin line, NULL while none is complete */
 /* com_exit_with_parent (common/sys_parent.c): remember the parent first thing in main, register the cvar after
  * Com_Init, then ask once a frame from the main thread; true means the parent has gone and the run should end. */
 void Sys_ParentRemember(void);
@@ -230,7 +243,7 @@ static inline void Sys_UpdateLoadingPresentation(bool active, float progress, bo
 
 /* Android runs native code beside Java/HWUI threads in an isolated game process.
  * C++ static teardown during exit races those live threads; callers own engine cleanup. */
-static inline void Sys_Exit(int status) {
+static inline __attribute__((noreturn)) void Sys_Exit(int status) {
 #ifdef __ANDROID__
     fflush(NULL);
     _Exit(status);

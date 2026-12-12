@@ -215,7 +215,20 @@ void Cmd_ForwardToServer(cstring_t text) {
 }
 unsigned int SDL_GetTicks(void) { return 0; }
 int SDL_ShowCursor(int toggle) { (void)toggle; return 1; }
-void Com_Error(errorCode_t code, cstring_t fmt, ...) { (void)code; (void)fmt; }
+_Thread_local jmp_buf *com_abortframe;
+_Thread_local char com_errormsg[MAXPRINTMSG];
+_Thread_local bool com_fatalunwinds;
+/* Com_Error never returns (common/common.c): a test that drives an error path arms com_abortframe and sees the unwind,
+ * as Main_Frame would; one that did not expect an error stops the run here instead of walking on past it. */
+void Com_Error(errorCode_t code, cstring_t fmt, ...) {
+    va_list argptr;
+    va_start(argptr, fmt);
+    vsnprintf(com_errormsg, sizeof(com_errormsg), fmt, argptr);
+    va_end(argptr);
+    if (com_abortframe) longjmp(*com_abortframe, code + 1);
+    fprintf(stderr, "Com_Error outside an armed test frame: %s\n", com_errormsg);
+    abort();
+}
 
 void test_client_stubs_init(void) {
     SAFE_DELETE(cl.loading.data, MemFree);
