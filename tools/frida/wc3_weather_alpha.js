@@ -1,7 +1,9 @@
 /*
- * Read-only OpenGL observer for the Prologue01 RLhr rain path.
- * The companion Python controller checks the retail executable hash and bounds
- * the attach interval. No game state or OpenGL state is changed.
+ * Read-only OpenGL observer for one weather row's draw (Prologue01's RLhr rain by default).
+ * The companion Python controller checks the retail executable hash, bounds the
+ * attach interval and prepends PROBE: the row's texture size and the vertex
+ * colour (RGB, and alpha unless null) its particles carry. No game state or
+ * OpenGL state is changed.
  */
 'use strict';
 
@@ -118,11 +120,12 @@ attach('glDrawElements', {
         if (eventCount >= 30 || args[0].toUInt32() !== GL_TRIANGLES) return;
         const texture = queryInt(GL_TEXTURE_BINDING_2D) >>> 0;
         const info = boundTextureInfo(texture);
-        if (!info || info.width !== 32 || info.height !== 16) return;
+        if (!info || info.width !== PROBE.width || info.height !== PROBE.height) return;
 
         const state = threadState();
         const sample = colorSample(state);
-        if (!sample || !sample.some(row => row[3] === 150)) return;
+        const c = PROBE.color;
+        if (!Array.isArray(sample) || !sample.some(v => v[0] === c[0] && v[1] === c[1] && v[2] === c[2] && (c[3] === null || v[3] === c[3]))) return;
 
         const now = Date.now();
         if (now - (lastSent.get(texture) || 0) < 500) return;
@@ -130,7 +133,7 @@ attach('glDrawElements', {
         eventCount++;
 
         emit({
-            event: 'rain-draw',
+            event: 'weather-draw',
             timeMs: now,
             texture,
             textureInfo: info,
