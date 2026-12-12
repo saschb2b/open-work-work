@@ -1055,7 +1055,7 @@ static void CM_ReadObjectDataWithSkin(handle_t archive, cstring_t filename, cstr
                                       cmObjectLayout_t layout,
                                       uint32_t *num_original, unitData_t **original,
                                       uint32_t *num_custom, unitData_t **custom) {
-    handle_t const container = FS_GetMapContainer();
+    handle_t const container = FS_GetMapContainer(cm_loaded_map);
     char campaign[MAX_PATHLEN];
     uint32_t map_orig_count = 0, map_custom_count = 0, skin_orig_count = 0, skin_custom_count = 0;
     unitData_t *map_orig = NULL, *map_custom = NULL, *skin_orig = NULL, *skin_custom = NULL;

@@ -10,7 +10,14 @@ void reset_entities(void);
 void setup_test_world(void);
 
 static handle_t campobj_container;
-static handle_t campobj_map_container(void) { return campobj_container; }
+static __typeof__(gi.AccessAsset) campobj_access;
+
+/* The engine's answer for the map's container (sv_game.c PF_AccessAsset) is the test's archive; other reads go on. */
+static bool campobj_access_asset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
+    if (mode != GAME_ASSET_CONTAINER) return campobj_access(path, mode, io);
+    io->bytes = campobj_container;
+    return campobj_container != NULL;
+}
 
 static void campobj_u32(uint8_t **p, uint32_t v) { memcpy(*p, &v, 4); *p += 4; }
 static void campobj_str(uint8_t **p, cstring_t s) { size_t n = strlen(s) + 1; memcpy(*p, s, n); *p += n; }
@@ -76,7 +83,6 @@ TEST(wc3_campaign_objects, a_campaign_map_plays_with_the_campaigns_units_under_i
         { hpea, unam, mod_string, "TRIGSTR_001" },
     };
     char const wts[] = "STRING 1\r\n{\r\nCampaign Footman\r\n}\r\n";
-    __typeof__(gi.MapContainer) old = gi.MapContainer;
     uint8_t buf[512];
     uint32_t size;
     handle_t archive;
@@ -94,9 +100,9 @@ TEST(wc3_campaign_objects, a_campaign_map_plays_with_the_campaigns_units_under_i
     archive = campobj_reopen(archive, "campaign-objects-map.w3x");
     if (!campobj_container || !archive) return;
 
-    gi.MapContainer = campobj_map_container;
+    campobj_access = gi.AccessAsset, gi.AccessAsset = campobj_access_asset;
     CM_ReadUnits(archive);
-    gi.MapContainer = old;
+    gi.AccessAsset = campobj_access;
     SFileCloseArchive(archive);
     SFileCloseArchive(campobj_container);
 
@@ -113,7 +119,6 @@ TEST(wc3_campaign_objects, a_campaign_map_plays_with_the_campaigns_units_under_i
 TEST(wc3_campaign_objects, a_map_outside_a_campaign_reads_only_its_own) {
     uint32_t const hfoo = MAKEFOURCC('h', 'f', 'o', 'o'), uhpm = MAKEFOURCC('u', 'h', 'p', 'm');
     campObjMod_t const map[] = { { hfoo, uhpm, mod_int, NULL, 222 } };
-    __typeof__(gi.MapContainer) old = gi.MapContainer;
     uint8_t buf[128];
     uint32_t size;
     handle_t archive;
@@ -125,9 +130,9 @@ TEST(wc3_campaign_objects, a_map_outside_a_campaign_reads_only_its_own) {
     T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3u", buf, size));
     if (!(archive = campobj_reopen(archive, "campaign-objects-alone.w3x"))) return;
     campobj_container = NULL;
-    gi.MapContainer = campobj_map_container;
+    campobj_access = gi.AccessAsset, gi.AccessAsset = campobj_access_asset;
     CM_ReadUnits(archive);
-    gi.MapContainer = old;
+    gi.AccessAsset = campobj_access;
     SFileCloseArchive(archive);
     T_EQ(world.info.num_originalUnits, 1u);
     if (world.info.num_originalUnits == 1u) T_EQ(world.info.originalUnits[0].numbeOfModifications, 1u);
