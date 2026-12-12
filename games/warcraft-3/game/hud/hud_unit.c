@@ -514,8 +514,11 @@ void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t coun
     }
 }
 
+/* Trains and Upgrade lists both reuse one Buttonpos across their units. Legion TD's Race Picker has only an Upgrade
+ * list, ten races at 0,0, and 1.29.2 shows all ten in the free cells; only Trains lists were spread before. */
 static void G_ResolveProducerCommandButtonCollisions(edict_t *ent, gameCommandButton_t *buttons, uint8_t count) {
-    if (ent && ent->data.UnitProfile && ent->data.UnitProfile->trains) G_ResolveCommandButtonCollisions(buttons, count, 0);
+    UnitProfile_t const *profile = ent ? ent->data.UnitProfile : NULL;
+    if (profile && (profile->trains || profile->upgrade)) G_ResolveCommandButtonCollisions(buttons, count, 0);
 }
 
 /* Neutral-elemental ability data reuses button positions across abilities
