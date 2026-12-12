@@ -68,6 +68,14 @@ Queue insertion reserves food immediately when the new item is the head. A later
 
 Unit-type structure upgrades such as Human Town Hall -> Keep are distinct from `UpgradeData.slk` research. The source building's `UnitProfile.Upgrade` / `uupt` list supplies the allowed target unit rawcodes. `G_GetBuildingUpgradeCommandState()` re-checks that list on both command-card construction and command execution, so a client cannot submit an arbitrary building morph.
 
+The list works on units too, and its targets need not be buildings: 1.29.2 shows Legion TD Mega 3.44's Race Picker
+(`e000`, a unit with no `isbldg`) its `Upgrade=u001,u000,...` builder units as command buttons and turns it into the one
+clicked after the 1 s build time. A target is any rawcode with a UnitUI model (`G_IsUpgradeTargetType`); an upgrade
+(research) id has none, which is how `G_BuildingUpgradeActive()` tells the two uses of the edict's `research` block
+apart. Only building targets on structures were accepted before, leaving that command card empty. A unit that
+completes an upgrade displaces nobody; only a structure's new footprint moves the units it covers
+(`wc3_unit_upgrade_to_unit.*`).
+
 The accepted command follows the Warsmash `CAbilityUpgrade` / `CUnit.beginUpgrade` ownership model:
 
 ```text
