@@ -65,11 +65,14 @@ CSV are not object-data verification.
   is gone before the hero returns. The hero's own Reincarnation (`AOre`, `ACrn`,
   `ANrn`) goes first; the Ankh is used only when that is absent or cooling down.
   `S_ReincarnationOnDeath` (`skills/s_requested_abilities.c`) owns both.
-  A unit that will come back does not die for triggers: `unit_die` asks
-  `S_UnitWillReincarnate` (the same choice, read only) and publishes neither
-  `EVENT_UNIT_DEATH` nor `EVENT_PLAYER_UNIT_DEATH` for it, as 1.29.2 does; maps
-  detect a reincarnation through its damage event instead. A death on cooldown
-  without an Ankh fires both (`wc3_reincarnation.*` in `t_reincarnation_death.c`).
+  A unit that will come back does not die for triggers: `unit_die` starts the
+  reincarnation before it publishes the death, and publishes neither
+  `EVENT_UNIT_DEATH` nor `EVENT_PLAYER_UNIT_DEATH` for a unit that comes back, as
+  1.29.2 does; maps detect a reincarnation through its damage event instead. A
+  death on cooldown without an Ankh fires both (`wc3_reincarnation.*` in
+  `t_reincarnation_death.c`), and so does one with the edict table full, where
+  there is no timer to bring the unit back: the Reincarnation or Ankh then stays
+  unused (`wc3_spawn_cap.*` in `t_spawn_cap.c`).
   Bounty, experience and the score screen's death still count as before.
 - **Boots of Speed** give **one +60 movement-speed benefit even if two pairs
   are held**. Add/drop the second pair independently, perform a real movement

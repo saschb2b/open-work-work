@@ -781,6 +781,11 @@ BZ_ABILITY_PROC(CAbilityDefend) {
 BZ_SIMPLE_SPELL_PROC(AbilityFlare) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     edict_t *thinker = G_Spawn();
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. */
+    if (!thinker) {
+        fprintf(stderr, "WC3 Flare: no edict for %.4s; nothing is revealed\n", (cstring_t)&spell->code);
+        return;
+    }
     thinker->owner = caster; thinker->class_id = spell->code; thinker->s.origin2 = st.point;
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = caster->spawn_time;

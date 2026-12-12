@@ -755,19 +755,20 @@ static uint32_t reincarnation_pick(edict_t const *unit, uint32_t *level, edict_t
     return (*item = reincarnation_item(unit, &code)) ? code : 0;
 }
 
-bool S_UnitWillReincarnate(edict_t const *unit) {
-    uint32_t level;
-    edict_t *item;
-    return reincarnation_pick(unit, &level, &item) != 0;
-}
-
-/* The Ankh's charge is used at death, so a perishable one leaves the inventory before the unit comes back. */
-void S_ReincarnationOnDeath(edict_t *unit) {
+/* The Ankh's charge is used at death, so a perishable one leaves the inventory before the unit comes back. Returns
+ * whether the unit will come back; the death path asks before it publishes the death, since a unit that reincarnates
+ * does not die for triggers. With the edict table full there is no timer to bring it back (issue #493: this wrote
+ * through G_Spawn's NULL), so the death is an ordinary one and Reincarnation or the Ankh stays unused. */
+bool S_ReincarnationOnDeath(edict_t *unit) {
     uint32_t level;
     edict_t *thinker, *item;
     uint32_t const code = reincarnation_pick(unit, &level, &item);
-    if (!code) return;
-    thinker = G_Spawn(); thinker->owner = unit; thinker->class_id = code; thinker->s.origin2 = unit->s.origin2;
+    if (!code) return false;
+    if (!(thinker = G_Spawn())) {
+        fprintf(stderr, "WC3 Reincarnation: no edict for %.4s on %u; dies\n", (cstring_t)&code, unit->s.number);
+        return false;
+    }
+    thinker->owner = unit; thinker->class_id = code; thinker->s.origin2 = unit->s.origin2;
     thinker->goalentity = reincarnation_spawn_tombstone(&unit->s.origin2);
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = unit->spawn_time;
@@ -775,10 +776,11 @@ void S_ReincarnationOnDeath(edict_t *unit) {
     thinker->think = reincarnation_think;
     if (!item) {
         S_SpellStartCooldown(unit, code, level);
-        return;
+        return true;
     }
     G_StartItemCooldown(unit, item, code, level);
     G_ConsumeItemCharge(item);
+    return true;
 }
 
 /* Mass Teleport keeps its channel-owned area effects on the thinker so cancel,
@@ -1478,7 +1480,14 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
         }
         bonus_health = S_SpellData(spell->code, level, 5);
     }
-    if (!G_TransformUnitType(caster, form)) return;
+    /* The thinker turns the form back, so it is taken before the morph: with the edict table full (issue #493) the
+     * caster used to morph and then crash writing through G_Spawn's NULL; now it does not morph at all. */
+    edict_t *thinker = G_Spawn();
+    if (!thinker) {
+        fprintf(stderr, "WC3 Metamorphosis: no edict for %.4s on %u\n", (cstring_t)&spell->code, caster->s.number);
+        return;
+    }
+    if (!G_TransformUnitType(caster, form)) { G_FreeEdict(thinker); return; }
     if (metamorphosis_ability(spell->code)) {
         cstring_t buff = S_SpellBuffId(spell->code, level);
         if (!buff || strlen(buff) < 4) buff = "BEme";
@@ -1486,6 +1495,7 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
             /* A timer status is part of the visible morph lifecycle. Avoid
              * transforming or spending mana when its status slot is full. */
             G_TransformUnitType(caster, original);
+            G_FreeEdict(thinker);
             return;
         }
         static uint32_t const metamorphosis_abilities[] = {
@@ -1525,7 +1535,6 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
         unit_setmove(caster, &chemical_rage_enter_move);
     }
     if (bonus_health > 0.0f) G_ApplyTemporaryMaxHealthBonus(caster, bonus_health);
-    edict_t *thinker = G_Spawn();
     thinker->owner = caster; thinker->resources = original;
     if (G_AbilityCode(spell->code) == MAKEFOURCC('A','N','c','r')) thinker->class_id = spell->code;
     if (bonus_health > 0.0f) {
@@ -1699,6 +1708,11 @@ BZ_SIMPLE_SPELL_PROC(AbilityEarthquake) {
 BZ_SIMPLE_SPELL_PROC(AbilityFarSight) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     edict_t *thinker = G_Spawn();
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. */
+    if (!thinker) {
+        fprintf(stderr, "WC3 Far Sight: no edict for %.4s; nothing is revealed\n", (cstring_t)&spell->code);
+        return;
+    }
     thinker->class_id = spell->code;
     thinker->s.player = caster->s.player;
     thinker->s.origin2 = st.point;

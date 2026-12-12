@@ -120,6 +120,11 @@ static bool flame_strike_validate(edict_t *caster, spellTarget_t st, abilityitem
 static void flame_strike_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t rank = S_SpellLevel(caster, spell->code);
     edict_t *ent = G_Spawn();
+    /* G_Spawn is NULL with the edict table full (issue #493); this wrote through it. No fire, no missile or warning. */
+    if (!ent) {
+        fprintf(stderr, "WC3 Flame Strike: no edict for %.4s; no effect\n", (cstring_t)&spell->code);
+        return;
+    }
     ent->owner = caster; ent->class_id = spell->code; ent->resources = rank;
     ent->s.origin2 = st.point; ent->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, rank);
     ent->spawn_time = G_Time();
