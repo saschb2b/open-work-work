@@ -165,6 +165,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 hero tokens: the free first hero of a melee game at an altar or Tavern, its cancel and tooltip | [docs/games/warcraft-3/hero-tokens.md](games/warcraft-3/hero-tokens.md) |
 | WC3 Rally producer state, Smart handoff, target lifetime, JASS getters | [docs/games/warcraft-3/rally-points.md](games/warcraft-3/rally-points.md) |
 | WC3 pathfinding, flow fields, collision-sized routing, unreachable lumber targets | [docs/games/warcraft-3/pathfinding.md](games/warcraft-3/pathfinding.md) |
+| How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
 | WC3 unit altitude, `moveHeight`, water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |
 | WC3 runtime unit spawn, `CreateUnit` birth ownership, immediate stand state, and stale birth waits | [docs/games/warcraft-3/unit-spawn-lifecycle.md](games/warcraft-3/unit-spawn-lifecycle.md) |

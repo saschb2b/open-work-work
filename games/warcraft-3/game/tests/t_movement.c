@@ -820,8 +820,10 @@ TEST(wc3_movement, worker_resource_lumber_return_targets_near_side_edge) {
 TEST(wc3_movement, worker_resource_gold_deposits_at_near_side_route_endpoint) {
     enum { CELLS = 64 };
     uint8_t pathmap[CELLS * CELLS] = {0};
-    edict_t *worker = make_moving_unit(-320.0f, 0.0f);
-    edict_t *hall = alloc_test_unit(MAKEFOURCC('h','t','o','w'), 320.0f, 0.0f);
+    /* The worker comes from the east: a 16-unit worker stands on 2x2 cells reaching west of its own (#403), so
+     * east of the footprint its innermost cell keeps a whole cell clear, the case this test is about. */
+    edict_t *worker = make_moving_unit(320.0f, 0.0f);
+    edict_t *hall = alloc_test_unit(MAKEFOURCC('h','t','o','w'), -320.0f, 0.0f);
     pathTex_t *hall_pathtex = movement_make_goldmine_pathtex();
     uint32_t const old_gold = game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD];
     vec2_t approach;
@@ -840,7 +842,7 @@ TEST(wc3_movement, worker_resource_gold_deposits_at_near_side_route_endpoint) {
     gi.LinkEntity(hall);
 
     for (int y = 28; y < 36; y++)
-        for (int x = 38; x < 46; x++)
+        for (int x = 18; x < 26; x++)
             pathmap[x + y * CELLS] = 0x02;
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t,
@@ -869,8 +871,10 @@ TEST(wc3_movement, worker_resource_gold_deposits_at_near_side_route_endpoint) {
 TEST(wc3_movement, worker_resource_lumber_deposits_at_near_side_route_endpoint) {
     enum { CELLS = 64 };
     uint8_t pathmap[CELLS * CELLS] = {0};
-    edict_t *worker = make_moving_unit(-320.0f, 0.0f);
-    edict_t *mill = alloc_test_unit(MAKEFOURCC('h','l','u','m'), 320.0f, 0.0f);
+    /* The worker comes from the east: a 16-unit worker stands on 2x2 cells reaching west of its own (#403), so
+     * east of the footprint its innermost cell keeps a whole cell clear, the case this test is about. */
+    edict_t *worker = make_moving_unit(320.0f, 0.0f);
+    edict_t *mill = alloc_test_unit(MAKEFOURCC('h','l','u','m'), -320.0f, 0.0f);
     pathTex_t *mill_pathtex = movement_make_goldmine_pathtex();
     uint32_t const old_lumber = game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
     vec2_t approach;
@@ -888,7 +892,7 @@ TEST(wc3_movement, worker_resource_lumber_deposits_at_near_side_route_endpoint) 
     gi.LinkEntity(mill);
 
     for (int y = 28; y < 36; y++)
-        for (int x = 38; x < 46; x++)
+        for (int x = 18; x < 26; x++)
             pathmap[x + y * CELLS] = 0x02;
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t,
@@ -2146,7 +2150,9 @@ TEST(wc3_movement, gold_return_reselects_footprint_edge_after_displacement) {
     step = unit_movedistance(worker);
     route_band = worker->collision + step +
                  CM_PathCellWorldSize() * 1.41421356237f;
-    T_ASSERT(CM_FindApproachPointToFootprintForRadius(
+    /* Return Resources walks to the innermost ring's near side. The outer approach point used to lie the same way;
+     * since a 16-unit worker stands on 2x2 cells (#403) the two are separate cells on this side. */
+    T_ASSERT(CM_FindInnerApproachPointToFootprintForRadius(
         hall, &worker->s.origin2, route_band, worker->collision, &expected));
     T_ASSERT(CM_LineIsWalkableForRadius(
         &worker->s.origin2, &expected, worker->collision));
@@ -2669,7 +2675,8 @@ TEST(wc3_movement, attacking_unreachable_gate_keeps_gate_at_authored_position) {
     /* The attacker starts off the gate's row, so only steering reaches the
      * approach point in front of the wall (column 7 spans x 224..256). */
     T_ASSERT(Vector2_distance(&attacker->s.origin2, &attacker->movement->flow_fallback_approach) < 16.0f);
-    T_ASSERT(attacker->s.origin2.x < 224.0f - attacker->collision);
+    /* Its body may touch the wall: a 16-unit mover stands on the cell flush against it, as in 1.29.2 (#403). */
+    T_ASSERT(attacker->s.origin2.x <= 224.0f - attacker->collision + 0.01f);
     T_FEQ(attacker->movement->flow_fallback_approach.y, authored_gate_position.y, 16.0f);
     T_FEQ(gate->s.origin2.x, authored_gate_position.x, 0.01f);
     T_FEQ(gate->s.origin2.y, authored_gate_position.y, 0.01f);

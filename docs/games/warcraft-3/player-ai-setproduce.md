@@ -120,7 +120,8 @@ the one side of it they could not reach.
 - **Why (measured).** The pathmap of a stalled game, read cell by cell at 300 s: the Farms at (-3776, -5888) and
   (-3648, -5888) and the one at (-3328, -5888) stand flush against the hall's no-walk centre, and with the one at
   (-3456, -6016) they leave a pocket under the hall's south face whose only way in is a lane two 32-unit cells wide.
-  A 16-unit Peasant routes only through cells with a free 3x3 block around them, so the lane is closed to it. The
+  A 16-unit Peasant then routed only through cells with a free 3x3 block around them, so the lane was closed to it
+  (since #403 it stands on 2x2 cells, as in 1.29.2, and fits: [footprint classes](pathing-footprint.md)). The
   hall's east and north faces stay open and a Peasant south of the row can reach them. Return Resources took the
   nearest cell of the ring round the hall, which lay in the pocket, got a partial route that ends in the lane, and
   walked in place there. So the row does not wall the hall in: the endpoint choice ignored what the worker can reach.
