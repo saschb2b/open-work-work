@@ -54,5 +54,11 @@ typedef enum { ED_TRIG_ENABLED, ED_TRIG_INITIALLY } edTrigFlag_t;
 bool Ed_TrigSetFlag(uint32_t trig_idx, edTrigFlag_t flag, bool on);
 /* Delete a trigger as the Trigger Editor's Delete does; false for no such trigger. */
 bool Ed_TrigDeleteAt(uint32_t trig_idx);
+/* Replace the map's custom script code, the functions war3map.j holds before every trigger's, as one undoable
+ * CMD_TRIGGERS edit; false when the map's war3map.wct is version 0, which has none. */
+bool Ed_TrigSetHeader(cstring_t code);
+/* Make a global variable, or change the map's one of that name, as the Variable editor's OK does (ed_trigvars.c): type
+ * a [TriggerTypes] key a global may have, size 0 for no array, value "" for none. False with the reason in why. */
+bool Ed_TrigSetVar(cstring_t name, cstring_t type, uint32_t size, cstring_t value, char *why, size_t whysz);
 
 #endif
