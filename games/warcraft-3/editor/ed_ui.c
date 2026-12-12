@@ -25,6 +25,8 @@
 #include "ed_newmap.h"
 #include "ed_nudge.h"
 #include "ed_object.h"
+#include "ed_object_filter.h"
+#include "ed_object_mark.h"
 #include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
@@ -48,7 +50,7 @@
 
 #define ED_ITEM_H 22.0f    // pixels; a menu item's height
 #define ED_PAD 6.0f        // pixels; room per menu row and around a menu's rows, beyond Nuklear's own spacing
-#define ED_POPUP_W 320.0f  // pixels; an open menu's width: the longest item, with the edit Undo names, and its keys
+#define ED_POPUP_W 320.0f  // pixels; an open menu's least width (Ed_MenuWidth): a short edit's Undo and its keys
 #define ED_TITLE_PAD 16.0f // pixels; a menu title's room beside its text in the bar
 #define ED_ICON 16.0f      // pixels; World Editor's toolbar icons (WorldEditUI) are 16 by 16
 #define ED_LIST_H 300.0f   // pixels; the Open dialog's map list under StringDialog's field: World Editor opens maps
@@ -287,6 +289,7 @@ void Ed_UIInit(void) {
         ed.icons[i] = icon ? Ed_ArtIcon(icon) : 0;
     }
     Ed_ToolsInit(ok ? &ini : NULL);
+    Ed_ObjMarkInit(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini), free(text);
     FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count) { /* tiles are the game's art, the brushes World Editor's */
         cstring_t const icon = ed.pal[p].rows[i].icon;
@@ -384,6 +387,7 @@ void Ed_Shortcut(SDL_Event const *e) {
             return;
         }
     }
+    Ed_ObjFilterCtrlF(e); /* Ctrl+F no window took: the Object Editor's filter while it is open */
 }
 
 /* Test-play: the document as it is now, written as Maps\Test\<name> in the user's folder, started in the game as a
@@ -416,6 +420,7 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
 
 /* The name as text: a Trigger Editor edit's is one of that module's own strings. */
 static cstring_t Ed_CmdText(edCmd_t const *cmd) {
+    if (cmd->kind == CMD_OBJECTS && cmd->rec.objs->name[0]) return cmd->rec.objs->name; /* ed_object_undo.c's */
     return cmd->kind == CMD_TRIGGERS ? Ed_TrigCmdName(cmd->rec.trig) : Ed_Text(Ed_CmdName(cmd));
 }
 
@@ -447,6 +452,19 @@ static void Ed_Menu(edItem_t const *items, uint32_t count) {
         Ed_ItemText(&items[i], label, sizeof(label), keys, sizeof(keys));
         if (Ed_MenuRow(label, keys, !items[i].can || items[i].can())) items[i].run();
     }
+}
+
+/* An open menu's width: ED_POPUP_W, or as wide as its longest item needs in its column (an Undo that names an Object
+ * Editor edit, "Undo Footman: Hit Points 420 -> 500"), as a Windows menu grows to its longest item. Nuklear cut such
+ * an item where the fixed width ended. */
+static float Ed_MenuWidth(edItem_t const *items, uint32_t count) {
+    float w = ED_POPUP_W;
+    FOR_LOOP(i, items ? count : 0) {
+        char label[2 * ED_MAX_STRING], keys[2 * ED_MAX_STRING];
+        Ed_ItemText(&items[i], label, sizeof(label), keys, sizeof(keys));
+        w = MAX(w, (Ed_TextWidth(label) + ED_TITLE_PAD) / 0.72f + 2 * ed.nk->style.window.popup_padding.x);
+    }
+    return w;
 }
 
 static void Ed_ViewMenu(void) {
@@ -489,7 +507,7 @@ static void Ed_MenuBar(void) {
             uint32_t const rows = ed_menus[m].count + ed_menus[m].rows + (m ? 0 : Ed_RecentCount());
             float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
-            if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
+            if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(Ed_MenuWidth(ed_menus[m].items, ed_menus[m].count), h))) continue;
             Ed_EscapePopup();
             if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
             else Ed_ViewMenu();
