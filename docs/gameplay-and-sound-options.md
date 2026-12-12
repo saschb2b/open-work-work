@@ -10,6 +10,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Disable Mouse Scroll | `cl_camera_edge_scroll` | checked is `0`: the screen edge does not scroll |
 | Gameplay | Keyboard Scroll | `cl_camera_scroll_speed` | slider as Mouse Scroll; the arrow keys and the gamepad stick |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
+| Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/<date> <map>.owr` ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
 | Gameplay | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); in both Options screens, below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
@@ -120,7 +121,8 @@ volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy fla
 
 Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with
 `UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Always show Health Bars
-takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it.
+takes Enhanced Tooltips' slot below Keyboard Scroll; Automatically Save Replays and Game Port hang below it in the FDF
+and follow.
 
 The main menu's Sound page lists its settings as the Video page does, "Label: control" per row. Its rows are a copy of
 the Video page's (`OptionsGfx_CopyVideoPanel`, renamed `SoundRows<name>`): Display's row moved into Gamma's place,
@@ -134,7 +136,6 @@ and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles 
 | Subgroup order modifier key | Orders always go to the whole selection; no subgroup-order mode exists. |
 | Enable Formation Movement toggle | Group moves always keep formation; the minimap's formation button has no preference behind it either (`hud_minimap_buttons.c`). |
 | Custom Keyboard Shortcuts | `CustomKeys.txt` is not read. Comes back with hotkey rebinding. |
-| Automatically Save Replays | No replays are recorded. |
 | Chat Support | Picked an IME language for 2002's chat box; read nowhere. Its cvar `ui_chat_support` is deleted. |
 | Ambient Sounds | An on/off switch; the Ambience slider replaces it ([Ambient and movement sounds](#ambient-and-movement-sounds)). |
 | Movement Sounds | Movement loops always play, on the effects bus; the Sound Effects slider covers them. |

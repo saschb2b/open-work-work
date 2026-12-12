@@ -17,6 +17,7 @@
 #define menu_h
 
 #include "client/tr_public.h"
+#include "common/replay.h"
 
 
 #ifndef MENU_MOUSE_EVENT_DEFINED
@@ -111,6 +112,9 @@ typedef struct {
     bool (*GetSaveMap)(cstring_t name, string_t map, uint32_t map_size); /* Reject unreadable/mismatched headers */
     bool (*DeleteSave)(cstring_t name);
     void (*LoadSavedGame)(cstring_t name); /* Queue the client session-boundary load */
+    /* Replays are listed and read by the engine as saves are (docs/architecture/replays.md); `replay <name>` plays. */
+    uint32_t (*ListReplays)(string_t out, uint32_t out_size); /* NUL-delimited names in <home>/replays, newest first */
+    bool (*ReadReplay)(cstring_t name, replayHeader_t *out);  /* false for an unreadable file or another version */
     
     /* Memory allocation */
     handle_t (*MemAlloc)(long size);
