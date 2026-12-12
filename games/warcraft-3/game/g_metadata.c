@@ -738,7 +738,7 @@ static slkField_t const dest_schema[] = {
     { "targType",         offsetof(DestructableData_t, targetType),       STB_SLK_STR   },
     { "portraitmodel",    offsetof(DestructableData_t, portraitmodel),    STB_SLK_STR   }, /* TFT */
     { "UserList",         offsetof(DestructableData_t, UserList),         STB_SLK_STR   }, /* TFT */
-    { "HP",               offsetof(DestructableData_t, maxHealth),        STB_SLK_INT   },
+    { "HP",               offsetof(DestructableData_t, maxHealth),        STB_SLK_FLOAT },
     { "armor",            offsetof(DestructableData_t, armorSoundType),   STB_SLK_STR   },
     { "armor",            offsetof(DestructableData_t, armor),            STB_SLK_INT   },
     { "numVar",           offsetof(DestructableData_t, numVar),           STB_SLK_INT   },
@@ -1155,7 +1155,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("bptd",DestructableData,deathPathingTexture,BZ_FIELD_CSTR),
     M("bdsn",DestructableData,deathSnd,BZ_FIELD_CSTR),
     M("btar",DestructableData,targetType,BZ_FIELD_CSTR),
-    M("bhps",DestructableData,maxHealth,BZ_FIELD_U32),
+    M("bhps",DestructableData,maxHealth,BZ_FIELD_FLOAT),
     M("barm",DestructableData,armorSoundType,BZ_FIELD_CSTR),
     M("bvar",DestructableData,numVar,BZ_FIELD_U32),
     M("bsel",DestructableData,selSize,BZ_FIELD_FLOAT),
