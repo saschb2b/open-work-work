@@ -391,7 +391,8 @@ safe-area coordinates as the normal selected-unit portrait so both remain aligne
 
 Health uses the Warcraft red -> yellow -> green life-ratio gradient and mana is white; units with no mana keep the mana frame but render
 an empty value. These are live snapshot bindings, not static text baked into `LAYER_PORTRAIT`: the server writes the focused selected
-unit's exact current/max HP and mana to the reserved generic `playerState.stats[18..21]` UI slots each frame, and the client resolves
+unit's exact current/max HP and mana to the reserved generic `playerState.stats[18..21]` UI slots each frame (whole numbers,
+truncated and never clamped: the slots are 32-bit, and Battle Tanks AI Evolution's weapon shops have 100000 hit points), and the client resolves
 `UI_STAT_SELECTION_HEALTH_TEXT` / `UI_STAT_SELECTION_MANA_TEXT` when drawing the already-authored portrait frames. A multiselection
 therefore keeps the focused unit's portrait visible instead of clearing `LAYER_PORTRAIT`, and clicking another subgroup changes the
 portrait and its live stats without altering selection membership. The health colour is likewise derived from those current snapshot
