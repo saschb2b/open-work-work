@@ -1861,7 +1861,9 @@ static void WritePortraitStats(edict_t *ent) {
      * Open Work Work keeps the portrait runtime-authored because SmashUI is not a
      * retail MPQ FDF, but uses the same final WC3-space geometry. */
     /* Move both baselines up by roughly two pixels while preserving their gap. */
-    if (!S_UnitInvulnerable(ent))
+    /* 1.29.2 shows an invulnerable unit's hit points (a Footman with Avul or SetUnitInvulnerable, Element TD's
+     * Builder) and none for a gold mine; they were hidden for every invulnerable unit. */
+    if (!S_UnitTypeIsGoldMine(ent->class_id))
         WritePortraitText(health, PortraitHealthColor(ent), 0.584f, UI_STAT_SELECTION_HEALTH_TEXT);
     WritePortraitText(mana, COLOR32_WHITE, 0.5985f, UI_STAT_SELECTION_MANA_TEXT);
 }
