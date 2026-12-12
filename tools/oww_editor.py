@@ -102,9 +102,13 @@ def send(commands: str | list[str], bridge_dir: Path | None = None,
     return False, [f"error: timed out after {timeout:.1f}s waiting for editor bridge at {bdir}"], {}
 
 
-def latest_screenshot(user_dir: Path, before: set[Path]) -> Path | None:
-    shots = user_dir / "screenshots"
-    if not shots.exists():
+def shot_dir(sess: dict) -> Path | None:
+    """Where the editor's `screenshot` writes: screenshots/ under its working folder, which session.json names."""
+    return Path(sess["cwd"]) / "screenshots" if sess.get("cwd") else None
+
+
+def latest_screenshot(shots: Path | None, before: set[Path]) -> Path | None:
+    if not shots or not shots.exists():
         return None
     fresh = [p for p in shots.glob("shot*.*") if p not in before]
     if not fresh:
@@ -119,17 +123,19 @@ def run_commands(commands: str | list[str], bridge_dir: Path | None = None, capt
     sess = find_session(bdir)
     if not sess:
         return False, f"no live editor session at {bdir} (start the editor or call editor_launch first)", None
-    udir = default_user_dir(home)
-    shots = udir / "screenshots"
-    before = set(shots.glob("shot*.*")) if capture and shots.exists() else set()
+    shots = shot_dir(sess)
+    before = set(shots.glob("shot*.*")) if capture and shots and shots.exists() else set()
     body = "\n".join(commands) if isinstance(commands, list) else str(commands)
     if capture:
         body = f"{body.rstrip()}\nscreenshot\nwait 2" if body.strip() else "screenshot\nwait 2"
     ok, lines, _ = send(body, bdir, timeout=timeout)
-    pic = latest_screenshot(udir, before) if capture else None
+    pic = latest_screenshot(shots, before) if capture else None
     text = "\n".join(lines) if lines else ("ok" if ok else "failed")
     if pic:
         text = f"{text}\nscreenshot: {pic}"
+    elif capture:
+        where = shots or "(session.json names no working folder: an editor older than this tool)"
+        text = f"{text}\nscreenshot: none written under {where}"
     return ok, text, pic
 
 
