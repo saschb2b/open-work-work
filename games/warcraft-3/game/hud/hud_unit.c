@@ -152,6 +152,7 @@ static cstring_t G_RemoveQuotes(cstring_t text) {
 
 static cstring_t G_AbilityString(cstring_t classname, cstring_t field) {
     cstring_t value = G_AbilityDataText(classname, field);
+    if (!value) value = G_ItemUpgradeDataText(classname, field);
     return value ? value : G_UnitDataText(classname, field);
 }
 

@@ -2450,55 +2450,42 @@ bool G_AbilityHasUnitIdOverride(uint32_t id) {
     return override && override->has_unit_id_override;
 }
 
-/* Tooltip markup names authored AbilityData columns, so reflect through the
- * same DDX schema while gameplay continues to use typed fields directly. */
-cstring_t G_AbilityDataText(cstring_t name, cstring_t column) {
-    static char text[4][32]; static uint32_t cursor;
-    AbilityData_t const *row = G_AbilityDataName(name);
-    string_t out = text[cursor++ & 3];
-    for (slkField_t const *field = ability_schema; field->column; field++) {
-        uint8_t const *value;
+/* Tooltip markup's <ABCD,column>: the column of one typed SLK row as text, read through the row's DDX schema while
+ * gameplay uses the typed fields directly. NULL when the schema has no such column. The text lives until 8 more. */
+static cstring_t SLK_RowText(slkField_t const *schema, void const *row, cstring_t column) {
+    static char text[8][32]; static uint32_t cursor;
+    for (slkField_t const *field = schema; field->column; field++) {
+        uint8_t const *value = (uint8_t const *)row + field->offset;
+        string_t out = text[cursor & 7];
         if (strcasecmp(column, field->column)) continue;
-        value = (uint8_t const *)row + field->offset;
         if (field->type == BZ_FIELD_CSTR) return *(cstring_t const *)value;
         if (field->type == BZ_FIELD_FLOAT) snprintf(out, 32, "%g", *(float const *)value);
         else if (field->type == BZ_FIELD_FOURCC) snprintf(out, 32, "%.4s", (cstring_t)value);
         else snprintf(out, 32, "%u", *(uint32_t const *)value);
-        return out;
+        return cursor++, out;
     }
     return NULL;
 }
 
-/* Tooltip markup may reference a unit rawcode such as <nlv1,realHP>. Read
- * those fields from the same typed SLK schemas used by gameplay accessors. */
-cstring_t G_UnitDataText(cstring_t name, cstring_t column) {
-    static char text[4][32]; static uint32_t cursor;
-    uint32_t const id = FS_SLKKey(name);
-    UnitBalance_t const *balance = G_UnitBalance(id);
-    UnitWeapons_t const *weapons = G_UnitWeapons(id);
-    string_t out = text[cursor++ & 3];
+cstring_t G_AbilityDataText(cstring_t name, cstring_t column) {
+    return SLK_RowText(ability_schema, G_AbilityDataName(name), column);
+}
 
-    for (slkField_t const *field = balance_schema; field->column; field++) {
-        uint8_t const *value;
-        if (strcasecmp(column, field->column)) continue;
-        value = (uint8_t const *)balance + field->offset;
-        if (field->type == BZ_FIELD_CSTR) return *(cstring_t const *)value;
-        if (field->type == BZ_FIELD_FLOAT) snprintf(out, 32, "%g", *(float const *)value);
-        else if (field->type == BZ_FIELD_FOURCC) snprintf(out, 32, "%.4s", (cstring_t)value);
-        else snprintf(out, 32, "%u", *(uint32_t const *)value);
-        return out;
-    }
-    for (slkField_t const *field = weapons_schema; field->column; field++) {
-        uint8_t const *value;
-        if (strcasecmp(column, field->column)) continue;
-        value = (uint8_t const *)weapons + field->offset;
-        if (field->type == BZ_FIELD_CSTR) return *(cstring_t const *)value;
-        if (field->type == BZ_FIELD_FLOAT) snprintf(out, 32, "%g", *(float const *)value);
-        else if (field->type == BZ_FIELD_FOURCC) snprintf(out, 32, "%.4s", (cstring_t)value);
-        else snprintf(out, 32, "%u", *(uint32_t const *)value);
-        return out;
-    }
-    return NULL;
+/* Tooltip markup may reference a unit rawcode such as <nlv1,realHP>: its UnitBalance or UnitWeapons column. */
+cstring_t G_UnitDataText(cstring_t name, cstring_t column) {
+    uint32_t const id = FS_SLKKey(name);
+    cstring_t const text = SLK_RowText(balance_schema, G_UnitBalance(id), column);
+    return text ? text : SLK_RowText(weapons_schema, G_UnitWeapons(id), column);
+}
+
+/* An item's or an upgrade's column, as 1.29.2's "Contains <wswd,uses> charges." and "Deals <Rosp,base1> damage"
+ * name them (issue #522); NULL when name is neither, so a unit's column of the same name is read instead. */
+cstring_t G_ItemUpgradeDataText(cstring_t name, cstring_t column) {
+    uint32_t const id = FS_SLKKey(name);
+    ItemData_t const *item = G_ItemData(id);
+    UpgradeData_t const *upgrade = G_UpgradeData(id);
+    if (item->id) return SLK_RowText(item_schema, item, column);
+    return upgrade->id ? SLK_RowText(upgrade_schema, upgrade, column) : NULL;
 }
 Doodads_t const *G_Doodad(uint32_t id) {
     static Doodads_t zero;

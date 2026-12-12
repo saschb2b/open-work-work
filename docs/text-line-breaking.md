@@ -16,9 +16,9 @@ and how that was measured. Chinese and Japanese are written without spaces; befo
 ## In the engine
 
 `R_WrapBefore` in `renderer/r_font.c` decides before each glyph. A word is measured whole where it starts
-(`will_word_fit`: the word and the spaces after it): after a space, a line break, a tag (`<Icon...>`) or a colour code
-(`|c`, `|r`), since `will_word_fit` stops at a `|`. Inside a word each glyph is checked alone, so each glyph is
-measured at most twice. `process_text` (drawing and `R_GetTextSize`) and `measure_line_width` (each line's own width
+(`will_word_fit`: the word and the spaces after it): after a space, a line break, the game's icon tag (`<Icon,N>`,
+[angle brackets in text](text-angle-brackets.md)) or a colour code (`|c`, `|r`), since `will_word_fit` stops at a
+`|`. Inside a word each glyph is checked alone, so each glyph is measured at most twice. `process_text` (drawing and `R_GetTextSize`) and `measure_line_width` (each line's own width
 for centred and right-aligned text) use the same function.
 
 Before #424 the engine measured the rest of the word at every glyph: a word wider than the line went one glyph per
