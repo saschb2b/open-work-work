@@ -14,13 +14,14 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 7 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 8 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
                              // gained FS_FindFiles and the mixer (PlaySound, StopSounds), for a sound browser; 6:
                              // editorImport_t gained Reply, structured line output for the live AI bridge; 7:
-                             // editorImport_t gained BridgeBusy and ClearText, for ed_changes and ed_expect
+                             // editorImport_t gained BridgeBusy and ClearText, for ed_changes and ed_expect; 8:
+                             // refExport_t gained TeamColor, the player's palette for the player boxes
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {

@@ -10,7 +10,6 @@
 #include "ed_scen.h"
 #include "ed_dialogkeys.h"
 #include "common/mapinfo.h"
-#include "games/warcraft-3/common/player_colors.h"
 #include "games/warcraft-3/common/w3_scenario.h"
 #include <limits.h>
 
@@ -78,11 +77,12 @@ int32_t Ed_SCMenu(struct nk_rect r, cstring_t const *names, uint32_t count, uint
     return can ? hit : -1;
 }
 
-/* A player's colour box at r (common/player_colors.h; TODO: World Editor draws the player's TeamColor texture). */
+/* A player's colour box at r, in the palette the player chose (r_player_colors; World Editor 1.29.2 draws the player's
+ * TeamColor texture, the Classic palette's colour). */
 static void Ed_SCColor(struct nk_rect r, uint32_t number) {
-    uint32_t const rgb = WC3_PlayerColorRGB(number);
+    color32_t const c = ed.re->TeamColor(number);
     struct nk_rect const s = nk_layout_space_rect_to_screen(ed.nk, r);
-    nk_fill_rect(nk_window_get_canvas(ed.nk), s, 0, nk_rgb((int)(rgb >> 16), (int)(rgb >> 8 & 0xFF), (int)(rgb & 0xFF)));
+    nk_fill_rect(nk_window_get_canvas(ed.nk), s, 0, nk_rgb(c.r, c.g, c.b));
 }
 
 /* The map's player of a number, NULL for an empty slot. */

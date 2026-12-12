@@ -1487,5 +1487,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .GetTextureGLName = R_GetTextureGLName,
         .UpdateMapFile = R_UpdateMapFile,
         .UpdateMapFilePart = R_UpdateMapFilePart,
+        .TeamColor = R_TeamColor,
     };
 }

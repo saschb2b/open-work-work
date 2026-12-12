@@ -377,6 +377,9 @@ typedef struct {
      * the renderer has: it reads those and redraws what stands on them, so a brush stroke on a large map costs what
      * it touched. A rectangle off the grid is refused, logged. */
     bool (*UpdateMapFilePart)(cstring_t name, mapFilePart_t const *part);
+    /* A team colour index's RGB in the palette the player chose (alpha 255): what a UIFLAG_TEAM_COLOR text, the
+     * gamepad radial's sector and the editor's player boxes draw. Last, so the members before it keep their offsets. */
+    color32_t (*TeamColor)(uint32_t team);
 } refExport_t;
 
 

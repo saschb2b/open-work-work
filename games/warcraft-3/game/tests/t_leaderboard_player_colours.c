@@ -1,11 +1,11 @@
 #ifdef BZ_TESTS
 /* 1.29.2 draws a leaderboard row's label and value in its player's colour unless the script sets one: a probe map's
  * LeaderboardAddItemBJ rows drew Player 1 at (255,3,3), Player 2 at (0,66,255) and Player 5 at (255,252,0), and the
- * rows of the four neutral players (24-27) drew black, invisible on the board. We drew every row in the title's gold. */
+ * rows of the four neutral players (24-27) drew black, invisible on the board. We drew every row in the title's gold.
+ * A player's colour goes out as its index with UIFLAG_TEAM_COLOR, for the viewer's palette (r_player_colors). */
 #include "test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
-#include "common/player_colors.h"
 
 static uiFrame_t lpc_frames[32];
 static char lpc_text[32][32];
@@ -25,7 +25,10 @@ static color32_t lpc_colour(cstring_t text) {
     return (color32_t){ 0 };
 }
 
-static color32_t lpc_rgb(uint32_t rgb) { return MAKE(color32_t, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255); }
+static bool lpc_team(cstring_t text) {
+    FOR_LOOP(i, lpc_count) if (!strcmp(lpc_text[i], text)) return lpc_frames[i].flagsvalue & UIFLAG_TEAM_COLOR;
+    return false;
+}
 
 static void lpc_item(leaderboard_t *board, int32_t player, cstring_t label, int32_t value) {
     struct gleaderboarditem_s *item = &board->items[board->item_count++];
@@ -76,17 +79,21 @@ TEST(wc3_leaderboard_player_colours, rows_take_their_players_colour) {
     G_SetPlayerLeaderboard(0, NULL);
     G_FreeLeaderboard(board);
 
-    T_EQ(lpc_colour("first row").r, lpc_rgb(WC3_PlayerColorRGB(0)).r);
-    T_EQ(lpc_colour("first row").g, lpc_rgb(WC3_PlayerColorRGB(0)).g);
-    T_EQ(lpc_colour("11").r, lpc_rgb(WC3_PlayerColorRGB(0)).r);
-    T_EQ(lpc_colour("fifth row").r, lpc_rgb(WC3_PlayerColorRGB(7)).r);
-    T_EQ(lpc_colour("fifth row").b, lpc_rgb(WC3_PlayerColorRGB(7)).b);
-    T_EQ(lpc_colour("55").b, lpc_rgb(WC3_PlayerColorRGB(7)).b);
+    T_ASSERT(lpc_team("first row"));
+    T_EQ(lpc_colour("first row").r, 0);
+    T_ASSERT(lpc_team("11"));
+    T_EQ(lpc_colour("11").r, 0);
+    T_ASSERT(lpc_team("fifth row"));
+    T_EQ(lpc_colour("fifth row").r, 7);
+    T_EQ(lpc_colour("55").r, 7);
+    T_ASSERT(!lpc_team("hostile row"));
     T_EQ(lpc_colour("hostile row").r, black.r);
     T_EQ(lpc_colour("hostile row").g, black.g);
     T_EQ(lpc_colour("66").g, black.g);
+    T_ASSERT(!lpc_team("scripted row"));
     T_EQ(lpc_colour("scripted row").r, 100);
-    T_EQ(lpc_colour("77").b, lpc_rgb(WC3_PlayerColorRGB(G_GetPlayerByNumber(1)->color)).b); /* only the label was set */
+    T_ASSERT(lpc_team("77")); /* only the label was set */
+    T_EQ(lpc_colour("77").r, G_GetPlayerByNumber(1)->color);
 }
 
 #endif

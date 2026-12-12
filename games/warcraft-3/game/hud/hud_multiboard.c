@@ -1,7 +1,6 @@
 /* Server-authored multiboard and Team Resources presentation on the stock MultiBoard.fdf chrome
  * (docs/games/warcraft-3/multiboard-and-texttag.md#hud). */
 #include "hud_local.h"
-#include "common/player_colors.h"
 
 /* MultiBoard.fdf authors no cell frames; row pitch matches retail's 1.25x title font (0.01375 at 0.011), and a cell
  * MultiboardSetItemWidth never sized is BZ_WC3_MB_DEFAULT_ITEM_WIDTH wide. */
@@ -103,6 +102,7 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
         uiLabel_t label = { .font = MultiboardFont(), .textalignx = FONT_JUSTIFYLEFT,
                             .textaligny = FONT_JUSTIFYMIDDLE };
         frame.color = cell->value_color_set && cell->value_color.a ? cell->value_color : COLOR32_WHITE;
+        if (cell->value_team_color) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
         UI_SetFrameRect(&frame, x, y, 0.0f, row);
         frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
@@ -235,13 +235,13 @@ static uint32_t TeamResourcesRows(uint32_t viewer) {
         gameClient_t *owner = G_CanViewTeamResources(viewer, i) ? MultiboardOwner(i) : NULL;
         struct gmultiboardcell_s *row = &team_cells[rows * BZ_WC3_MB_TEAM_COLS];
         int32_t used, cap;
-        uint32_t rgb;
         if (!owner) continue;
-        rgb = WC3_PlayerColorRGB(owner->ps.color);
         used = owner->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED];
         cap = G_GetEffectiveFoodCap(owner);
-        TeamCell(&row[0], name_width, NULL, MAKE(color32_t, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255), "%s",
+        /* The owner's colour ID: each viewer draws it in the palette they chose. */
+        TeamCell(&row[0], name_width, NULL, MAKE(color32_t, (uint8_t)owner->ps.color, 0, 0, 255), "%s",
                  owner->ps.name ? owner->ps.name : "");
+        row[0].value_team_color = true;
         TeamCell(&row[1], BZ_WC3_MB_RESOURCE_WIDTH, "GoldIcon", item, "%ld",
                  (long)owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD]);
         TeamCell(&row[2], BZ_WC3_MB_RESOURCE_WIDTH, "LumberIcon", item, "%ld",

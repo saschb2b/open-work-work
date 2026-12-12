@@ -103,9 +103,7 @@ typedef struct {
     char log_text[WC3_MESSAGE_LOG_TEXT_SIZE];
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
-    frameDef_t *options_hud_label;
-    frameDef_t *options_hud_menu;
-    frameDef_t *options_hud_popup;
+    uint32_t options_gameplay_rows; /* popup rows the Gameplay page has below Difficulty (UI_ConfigureGameMenuGameplay) */
     bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
@@ -293,6 +291,11 @@ typedef enum {
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_video.c: Video and Graphics pages */
+/* hud_menu.c: the Gameplay page's own rows (HUD Layout, Player Colors) below Difficulty; hud.options_gameplay_rows */
+void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
+struct optionsRow_s; /* common/video_options.h */
+/* hud_menu_video.c: an Options popup row's label, items and the cvar its popup sets on the client. */
+void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optionsRow_s const *row);
 frameDef_t *UI_GameMenuGraphicsPanel(EscMenuOptionsPanel_t *options);
 void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
 void UI_ShowGameMenuOptionsGameplay(edict_t *ent);

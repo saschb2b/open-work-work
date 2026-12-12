@@ -41,15 +41,15 @@ static void EscRows(frameDef_t *panel, escRow_t *rows) {
 }
 
 /* One row: its label, its items, and the popup's action naming the cvar and each row's value for the client. */
-static void EscSetRow(escRow_t const *row, optionsRow_t const *opt) {
-    frameDef_t *menu = UI_PopupMenuFrame(row->popup);
+void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, optionsRow_t const *opt) {
+    frameDef_t *menu = UI_PopupMenuFrame(popup);
     char action[sizeof(UINAME)];
     int used = snprintf(action, sizeof(action), UI_WINDOW_CVAR_POPUP_PREFIX "%s", opt->cvar);
-    if (!row->label || !menu) {
+    if (!label || !menu) {
         fprintf(stderr, "WC3 menu: no row for the Options setting %s\n", opt->cvar);
         return;
     }
-    UI_SetText(row->label, "%s", opt->label);
+    UI_SetText(label, "%s", opt->label);
     UI_MenuClearItems(menu);
     FOR_LOOP(i, opt->count) {
         UI_MenuAddItem(menu, UI_GetString(opt->items[i].text), opt->items[i].value);
@@ -57,9 +57,9 @@ static void EscSetRow(escRow_t const *row, optionsRow_t const *opt) {
     }
     if (used >= (int)sizeof(action)) fprintf(stderr, "WC3 menu: %s's values do not fit a control action\n", opt->cvar);
     UI_SetHidden(menu, false);
-    UI_SetEnabled(row->popup, true);
-    UI_PlacePopupParts(row->popup, (float)opt->count * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
-    UI_SetOnClick(row->popup, "%s", action);
+    UI_SetEnabled(popup, true);
+    UI_PlacePopupParts(popup, (float)opt->count * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
+    UI_SetOnClick(popup, "%s", action);
 }
 
 /* Video: Gamma, the main menu's piecewise scale (Dark end, the FDF's "1.0" notch, Bright end), and video_rows. */
@@ -70,7 +70,7 @@ static void EscConfigureVideo(EscMenuOptionsPanel_t *o) {
     UI_SetOnClick(o->GammaSlider, UI_WINDOW_CVAR_SLIDER_PREFIX "r_gamma 0:%g %g:1 1:%g", OPTIONS_GAMMA_DARK, OptionsGammaNotch(o->GammaNotch, o->GammaSlider), OPTIONS_GAMMA_BRIGHT);
     FOR_LOOP(i, ESC_SLOTS) {
         UI_SetHidden(rows[i].label, i >= VIDEO_ROW_COUNT), UI_SetHidden(rows[i].popup, i >= VIDEO_ROW_COUNT);
-        if (i < VIDEO_ROW_COUNT) EscSetRow(&rows[i], &video_rows[i]);
+        if (i < VIDEO_ROW_COUNT) UI_SetGameMenuOptionsRow(rows[i].label, rows[i].popup, &video_rows[i]);
     }
 }
 
@@ -96,7 +96,7 @@ static frameDef_t *EscBuildGraphics(EscMenuOptionsPanel_t *o) {
     if ((title = EscFind(panel, "", "VideoTitleText", ""))) UI_SetText(title, "Graphics Options");
     FOR_LOOP(i, ESC_ROWS) {
         UI_SetHidden(rows[i].label, i >= GRAPHICS_ROW_COUNT), UI_SetHidden(rows[i].popup, i >= GRAPHICS_ROW_COUNT);
-        if (i < GRAPHICS_ROW_COUNT) EscSetRow(&rows[i], &graphics_rows[i]);
+        if (i < GRAPHICS_ROW_COUNT) UI_SetGameMenuOptionsRow(rows[i].label, rows[i].popup, &graphics_rows[i]);
     }
     return panel;
 }

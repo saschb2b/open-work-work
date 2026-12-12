@@ -78,18 +78,38 @@ Focused in-engine coverage lives in `games/warcraft-3/game/tests/t_api.c`, `t_co
 - selected-unit portrait color propagation;
 - build-placement and rally-indicator configured-player color propagation.
 
-## Build-time RGB palette
+## Player color setting
 
-`WC3_REFORGED_COLORS=1` (default) selects the 24-entry Reforged RGB
-palette for explicitly tinted UI elements. Use `make WC3_REFORGED_COLORS=0`
-for the twelve original Classic RGB values. The shared source of truth is
-`games/warcraft-3/common/player_colors.h` (`WC3_PlayerColorRGB(index)`).
-The mode is compiled into the renderer and must be used consistently by
-other game/UI modules that emit explicit RGB player-colour tints.
+**Options → Gameplay → Player Colors** picks the RGB of the colours the HUD and the minimap draw as flat tints:
+**Reforged** (the default) or **Classic** (1.29.2). It is the archived cvar `r_player_colors` (`1` Reforged, `0`
+Classic), registered in `common/cvar.c` and offered in both Options screens (`gameplay_rows` in
+`games/warcraft-3/common/video_options.h`, below HUD Layout). It is each player's own display preference: it is never
+sent to the server, saves do not store it, and in a LAN game every player sees their own choice. The renderer reads it
+on every lookup, so a change shows from the next frame, in game too.
 
-The palette does **not** replace Warcraft's MDX replaceable-texture data:
-`ReplaceableTextures\TeamColor\TeamColorXX.blp` and `TeamGlowXX.blp`
-continue to come from the installed game archives. It also does not add
-24-player game slots or change JASS player-colour handle numbering. Classic
-has twelve published RGB entries, so colour IDs outside that range use a
-modulo-twelve fallback for explicitly tinted widgets.
+Both tables are in `games/warcraft-3/common/player_colors.h` (`WC3_PlayerColorRGB(palette, index)`), 28 entries each,
+one per `PLAYER_COLOR_*`. Classic is measured from 1.29.2's own `ReplaceableTextures\TeamColor\TeamColor00-27.blp`
+(each a solid 8x8 picture): `FF0303` red, `0042FF` blue, `1CE6B9` teal, `540081` purple, `FFFC00` yellow, `FE8A0E`
+orange, `20C000` green, `E55BB0` pink, `959697` gray, `7EBFF1` light blue, `106246` dark green, `4E2A04` brown, then
+the twelve 1.29 colours from `9B0000` maroon to `A46F33` peanut, and black for the four neutral players (24-27).
+Reforged is the same 24 hues as Reforged draws them, and black for the neutrals. An index past the table draws as the
+first, as `TEAM_INDEX` does.
+
+The game never bakes RGB for a player colour. It sends the colour index and the client resolves it with the viewer's
+palette (`re.TeamColor`, `R_TeamColor` in `games/warcraft-3/renderer/r_game.c`):
+
+- **Text frames** set `UIFLAG_TEAM_COLOR` (`common/shared.h`) and carry the index in `color.r`; `SCR_GetDrawText`
+  (`client/cl_layout.c`) swaps in the palette's colour and keeps the frame's alpha. Leaderboard rows
+  (`hud_leaderboard.c`) and the Team Resources multiboard's names (`hud_multiboard.c`, the cell's
+  `value_team_color`) use it. This needed protocol 42.
+- **Minimap Ally Color Mode**: the ally teal and enemy red markers are palette entries 2 and 0.
+- **The gamepad's radial menu** and **the editor's Scenario player boxes** (`Ed_SCColor`) ask `re.TeamColor` directly.
+
+The setting does not change what comes from the game data: unit and building `TeamColor`/`TeamGlow` textures,
+minimap contacts in plain team mode (they use the same textures), the allies dialog's colour backdrops and the
+score screen. It does not add game slots or change JASS player-colour numbering either.
+
+Tests: `tests/test_renderer_player_colors.c` (the cvar switches the RGB, `tools/oww.py test renderer-model
+'renderer_player_colors*'`), `games/warcraft-3/tests/test_client_team_color.c` (the client resolves a flagged frame),
+`games/warcraft-3/game/tests/t_player_color_palette.c` (Team Resources sends the index; the in-game Gameplay row) and
+`t_leaderboard_player_colours.c`.
