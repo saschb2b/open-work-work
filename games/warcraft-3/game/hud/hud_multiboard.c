@@ -2,9 +2,14 @@
  * (docs/games/warcraft-3/multiboard-and-texttag.md#hud). */
 #include "hud_local.h"
 
-/* MultiBoard.fdf authors no cell frames; row pitch matches retail's 1.25x title font (0.01375 at 0.011), and a cell
+/* MultiBoard.fdf authors no cell frames and no body height: Warcraft III.exe 1.29.2 sets them in code. The board's
+ * list (set up at 0x65e8fc) has 0.013 rows, a 0.001 gap below each, and insets of 0.001 above and 0 below, and the
+ * layout at 0x65dff0 makes MultiboardBackdrop rows * 0.014 + 0.001 + 0 + 0.011 tall (#515). A cell
  * MultiboardSetItemWidth never sized is BZ_WC3_MB_DEFAULT_ITEM_WIDTH wide. */
-#define BZ_WC3_MB_ROW_FONT_HEIGHTS 1.25f // rows per title font height; 0.011 font gives a 0.01375 row
+#define BZ_WC3_MB_ROW_HEIGHT 0.013f // FDF units; one cell row, Warcraft III.exe 0x65e93f; was 1.25 title fonts, 0.01375
+#define BZ_WC3_MB_ROW_GAP 0.001f // FDF units; below each row, Warcraft III.exe 0x65e94e; a 0.014 pitch with the row
+#define BZ_WC3_MB_LIST_TOP 0.001f // FDF units; the list's top inset in MultiboardListContainer, Warcraft III.exe 0x65e924
+#define BZ_WC3_MB_BODY_PAD 0.011f // FDF units; added to the rows and list insets for the body's height, 0x65e042
 #define BZ_WC3_MB_DEFAULT_ITEM_WIDTH 0.03f // FDF units; an unsized cell, 30 px steps on 1.29.2 probe boards at 962 px a unit
 #define BZ_WC3_MB_ICON_INSET 0.001f // FDF units; keeps a cell icon inside its row above and below
 #define BZ_WC3_MB_ICON_GAP 0.001f // FDF units; between a cell icon and its text
@@ -25,12 +30,12 @@ typedef struct {
 
 /* Board geometry in FDF units, from the FDF anchors and the cells; pure so the stacking offset can reuse it. */
 typedef struct {
-    float row;      /* one cell row */
+    float row;      /* one cell row's height; rows step BZ_WC3_MB_ROW_GAP further */
     float list;     /* widest row of cells */
     float body;     /* MultiboardBackdrop's height, border and list insets included */
     float strip;    /* MultiboardTitleBackdrop's least width, so the backdrop below spans the cells */
     float cell_x;   /* left offset inside MultiboardListContainer to clear MultiboardBackdrop's left border inset */
-    float cell_y;   /* top offset inside MultiboardListContainer to clear MultiboardBackdrop's top border inset */
+    float cell_y;   /* top offset inside MultiboardListContainer: the list's top inset */
 } multiboardMetrics_t;
 
 static struct gmultiboardcell_s team_cells[PLAYER_NEUTRAL_AGGRESSIVE * BZ_WC3_MB_TEAM_COLS];
@@ -53,25 +58,24 @@ static float MultiboardItemWidth(struct gmultiboardcell_s const *cell) {
     return cell->width > 0.0f ? cell->width : BZ_WC3_MB_DEFAULT_ITEM_WIDTH;
 }
 
-/* MultiBoard.fdf puts MultiboardListContainer 0.001 inside MultiboardBackdrop on the left, right and bottom while the
- * border art uses 0.005 BackdropBackgroundInsets. Pad cells to clear whichever inset is larger so text stays inside
- * the gold border on every edge. Offsets are read from the parsed points (y up in FDF). */
+/* MultiBoard.fdf puts MultiboardListContainer 0.001 inside MultiboardBackdrop on the left and right while the border
+ * art uses 0.005 BackdropBackgroundInsets; cells clear whichever is larger so text stays inside the gold border. The
+ * height is 1.29.2's code rule (BZ_WC3_MB_ROW_HEIGHT above), not the larger of list offset and border inset on the
+ * top and bottom with 1.25 title fonts a row, which drew a 4-row body 0.0031 short (#515). Offsets are read from the
+ * parsed points (y up in FDF). */
 static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
     MultiBoard_t const *mb = &hud.multiboard;
-    framePoint_t const *list = mb->MultiboardListContainer->Points.x, *list_y = mb->MultiboardListContainer->Points.y;
+    framePoint_t const *list = mb->MultiboardListContainer->Points.x;
     float const *insets = mb->MultiboardBackdrop->Backdrop.BackgroundInsets;
     float const left = MAX(list[FPP_MIN].offset, insets[3]);
     float const right = MAX(-list[FPP_MAX].offset, insets[0]);
-    float const top = MAX(-list_y[FPP_MIN].offset, insets[1]);
-    float const bottom = MAX(list_y[FPP_MAX].offset, insets[2]);
-    float const font = mb->MultiboardTitle->Font.Size > 0.0f ? mb->MultiboardTitle->Font.Size : 0.011f;
-    multiboardMetrics_t m = { .row = font * BZ_WC3_MB_ROW_FONT_HEIGHTS,
-                              .cell_x = left - list[FPP_MIN].offset, .cell_y = top + list_y[FPP_MIN].offset };
+    multiboardMetrics_t m = { .row = BZ_WC3_MB_ROW_HEIGHT, .cell_x = left - list[FPP_MIN].offset,
+                              .cell_y = BZ_WC3_MB_LIST_TOP };
     /* Row 0 alone sizes the board, as in 1.29.2: a 0.10 cell in row 0 widened a probe board by 0.07 while 0.10 and
      * 0.08 cells further down ran past its border. The widest row sized it before, so Castle Fight's "Round Time"
      * row of 7% + 4 x 2% + 3% stretched a board its other rows draw at 6 x 0.03. */
     if (view->rows) FOR_LOOP(c, view->cols) m.list += MultiboardItemWidth(&view->cells[c]);
-    m.body = top + view->rows * m.row + bottom;
+    m.body = view->rows * (BZ_WC3_MB_ROW_HEIGHT + BZ_WC3_MB_ROW_GAP) + BZ_WC3_MB_LIST_TOP + BZ_WC3_MB_BODY_PAD;
     m.strip = MAX(0.0f, m.list + left + right - mb->Multiboard->Width +
                         mb->MultiboardTitleBackdrop->Points.x[FPP_MAX].offset);
     return m;
@@ -192,7 +196,7 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
             for (uint32_t c = 0; c < view->cols; c++) {
                 struct gmultiboardcell_s const *cell = &view->cells[r * view->cols + c];
                 float const w = MultiboardItemWidth(cell);
-                if (!MultiboardCell(list_number, x, m.cell_y + r * m.row, m.row, cell)) {
+                if (!MultiboardCell(list_number, x, m.cell_y + r * (m.row + BZ_WC3_MB_ROW_GAP), m.row, cell)) {
                     MultiboardReportFull(view, r, c);
                     r = view->rows;
                     break;

@@ -126,11 +126,26 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   0.10 cell in row 0 moved its left border 67 px out. Castle Fight 1.14b's "Stats" board shows the result: its
   "Round Time" row (7 % + 4 x 2 % + 3 %) puts "0:00" under "Wins", whose rows above are 6 x 0.03. Test:
   `wc3_multiboard_row_widths.*`.
-- **Height and border insets.** `MultiBoard.fdf` sets `MultiboardListContainer` 0.001 inside `MultiboardBackdrop` on
-  the left, right and bottom while the border art uses 0.005 `BackdropBackgroundInsets`. `MultiboardMeasure` takes the
-  larger of the list offset and the backdrop background inset on each edge, padding the body and shifting cell origins
-  inside the list container so cell text stays clear of the gold border. A row is the title font times 1.25 (0.01375 at
-  0.011, matching the ~0.0137 FDF row pitch in a 1.29.2 capture).
+- **Height and rows** (#515). `MultiBoard.fdf` gives `MultiboardBackdrop` no height; 1.29.2 sets it in code.
+  `Warcraft III.exe` builds the board's list at 0x65e8fc (a 0x24c-byte list object on `MultiboardListContainer`):
+  insets 0.001 above, 0 below (and 0.01 / 0.003 on the other pair, unused here), rows 0.013 tall with a 0.001 gap.
+  Its layout at 0x65dff0 sets the backdrop (and the list container) to
+  `rows * (0.013 + 0.001) + 0.001 + 0 + 0.011` = **0.012 + 0.014 per row**. A cell's icon is 0.011 square (0x65d85b),
+  the row less 0.001 above and below. `MultiboardMeasure` uses those constants (`BZ_WC3_MB_ROW_HEIGHT`,
+  `BZ_WC3_MB_ROW_GAP`, `BZ_WC3_MB_LIST_TOP`, `BZ_WC3_MB_BODY_PAD`): row 0 starts 0.001 inside the list container, row
+  `r` at `0.001 + r * 0.014`. We had 1.25 title fonts a row (0.01375) and the larger of list offset and the 0.005 border
+  inset on top and bottom, 0.0031 short on a 4-row board. Left and right still take the larger of the list offset and
+  the border inset. Test: `wc3_multiboard_body_height.*`.
+- **How the height was measured.** Probe boards of 1, 4, 8, 16 and 24 rows (4 columns of "rc") on `(2)BootyBay.w3m`,
+  one map stepping `MultiboardSetRowCount` every 8 s, read from Xvfb's `-fbdir` file in a private Wine prefix. Scanning
+  one column inside the board for its gold border rows, the body's bottom border ends at 0.0644 + (rows - 1) * 0.0140
+  below the screen's top at both 1800 and 900 px per FDF unit (2560x1440 and 1024x576 screens), so the pitch is not
+  pixel-snapped; ours ended 0.0022 higher at 1 row and 0.0081 at 24. A `MultiBoard.fdf` imported into the map (title
+  font 0.022, list offsets 0.01 deeper) changed nothing: 1.29.2 reads the HUD's FDF from its own archives only, so
+  FDF variations cannot be probed through a map. The constants were then found in the executable: `objdump -d -M intel
+  "Warcraft III.exe"`, the code pushing the `MultiboardListContainer` string's address (`0xe9b10c`) leads to 0x65e7c0,
+  and the list's vtable (`0xe9ad98`) slots 0x13c, 0x140 and 0x144 store the insets (+0x210..+0x21c), row height
+  (+0x240) and gap (+0x244).
 - **Cells.** Icons (`MultiboardDefaultIcon` when the style shows an icon the map never set) fill the row height less
   0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white. The
   client wraps any text it is given a width for, which split "Deaths" in BattleShips' 3.7 % column, so cells send no
@@ -190,7 +205,7 @@ which ends every other session's game in that prefix too.
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); row pitch (~0.0137 FDF) and unclipped cell text overflow are confirmed against a 1.29.2 capture. Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: a 4-row probe board's body is 0.0617 tall in 1.29.2 and 0.0583 here (#515); and the remaining dialog's move into the board column after another dialog hides.
+- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); the body's height and row pitch come from 1.29.2's executable and are measured (see [HUD](#hud)); unclipped cell text overflow is confirmed against a 1.29.2 capture. Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: the remaining dialog's move into the board column after another dialog hides.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 
