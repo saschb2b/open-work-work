@@ -20,6 +20,8 @@
 #define PROCESS_QUERY_LIMITED_INFORMATION 0x1000 // access right; GetProcessTimes on the parent, granted to any user
 #endif
 #elif !defined(__EMSCRIPTEN__)
+#include <errno.h>
+#include <signal.h>
 #include <unistd.h>
 #endif
 
@@ -84,6 +86,22 @@ static bool Sys_ParentGone(void) {
     return getppid() != sys_parent;
 #else
     return false;
+#endif
+}
+
+/* Whether a process with this id is running: the editor's AI bridge (client/cl_editor_bridge.c) leaves a folder to
+ * the editor its session.json names while that one runs. A process another user owns counts (EPERM, access denied);
+ * the browser has no other processes. */
+bool Sys_ProcessAlive(int pid) {
+#if defined(_WIN32)
+    HANDLE const h = pid > 0 ? OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid) : NULL;
+    if (!h) return pid > 0 && GetLastError() == ERROR_ACCESS_DENIED;
+    bool const alive = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+    return CloseHandle(h), alive;
+#elif !defined(__EMSCRIPTEN__)
+    return pid > 0 && (!kill((pid_t)pid, 0) || errno == EPERM);
+#else
+    return (void)pid, false;
 #endif
 }
 

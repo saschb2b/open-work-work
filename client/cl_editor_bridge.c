@@ -94,9 +94,31 @@ static bool CL_BridgeResolveDir(string_t out, size_t size) {
     return len > 0;
 }
 
+/* The pid of another editor that runs and serves dir, else 0: a session.json it wrote that names a running process.
+ * Two editors on one folder both took requests from its one request.cmd, a client's commands ran in whichever read it
+ * first, and the first to quit removed the session the other still served. A session of an ended process is a
+ * leftover of a crash and is taken. */
+static int CL_BridgeOwner(cstring_t dir) {
+    PATHSTR path;
+    char text[256] = "";
+    int pid = 0;
+    if (snprintf(path, sizeof(path), "%s/session.json", dir) >= (int)sizeof(path)) return 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
+    if (sscanf(text, " {\"pid\":%d", &pid) != 1) return 0;
+    return pid != CL_BRIDGE_PID() && Sys_ProcessAlive(pid) ? pid : 0;
+}
+
 void CL_EditorBridgeInit(void) {
+    int owner;
     memset(&cl_bridge, 0, sizeof(cl_bridge));
     if (!CL_BridgeResolveDir(cl_bridge.dir, sizeof(cl_bridge.dir))) return;
+    if ((owner = CL_BridgeOwner(cl_bridge.dir))) {
+        fprintf(stderr, "editor: ai bridge at %s is served by editor pid %d; this one takes no requests (set ed_bridge "
+                "to another folder to drive both)\n", cl_bridge.dir, owner);
+        return;
+    }
     if (!FS_CreateDirectoryPath(cl_bridge.dir) || !CL_BridgeWriteSession()) {
         fprintf(stderr, "editor: ai bridge could not open %s\n", cl_bridge.dir);
         return;
