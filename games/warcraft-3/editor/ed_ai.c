@@ -34,6 +34,15 @@ static struct { cstring_t name; uint32_t past; } const ed_ai_neutrals[] = {
     { "passive", W3_PASSIVE },
 };
 
+/* The user's palette, chosen objects, Unit palette menus and brush, which ed_spawn's Ed_UnitChoose takes over to
+ * place: put back after the placement, as Unity's and Unreal's scripting never change the active tool. Before, the
+ * user's next click placed the AI's unit. */
+typedef struct {
+    edPaletteKind_t palette;
+    int32_t doodad, unit, tool;
+    uint32_t owner, race, melee, level, cls;
+} edAITool_t;
+
 void Ed_Reply(cstring_t fmt, ...) {
     char line[ED_AI_LINE];
     va_list args;
@@ -190,8 +199,18 @@ static bool Ed_AIOwner(cstring_t text, int32_t *out) {
     return Ed_AIInt(text, out);
 }
 
+static edAITool_t Ed_AIToolSave(void) {
+    return (edAITool_t){ .palette = edd.palette, .doodad = edd.object, .unit = edu.object, .tool = ed.brush.tool,
+                         .owner = edu.owner, .race = edu.race, .melee = edu.melee, .level = edu.level, .cls = edu.cls };
+}
+
+static void Ed_AIToolRestore(edAITool_t const *t) {
+    edd.palette = t->palette, edd.object = t->doodad, edu.object = t->unit, ed.brush.tool = t->tool;
+    edu.owner = t->owner, edu.race = t->race, edu.melee = t->melee, edu.level = t->level, edu.cls = t->cls;
+}
+
 /* ed_spawn <id4cc> <player|hostile|passive> <x> <y> [facing]: place a unit, building, hero, item or start location as
- * one undoable edit. */
+ * one undoable edit, leaving the user's palette and brush as they were. */
 static void Ed_Spawn_f(void) {
     uint32_t id = 0;
     int32_t owner_num = 0;
@@ -204,10 +223,12 @@ static void Ed_Spawn_f(void) {
     uint32_t oi = 0;
     while (oi < edu.num_owners && (int32_t)edu.owners[oi].value != owner_num) oi++;
     if (oi >= edu.num_owners) return Ed_ReplyError("ed_spawn: unknown player %d", owner_num);
+    edAITool_t const tool = Ed_AIToolSave();
     if (!Ed_UnitChoose(id, oi)) return Ed_ReplyError("ed_spawn: unit %s is not available for player %d", ed.ei.Argv(1), owner_num);
     float const rad = W3_Radians(deg);
-    if (!Ed_UnitPlaceTurned(x, y, argc == 6 ? &rad : NULL))
-        return Ed_ReplyError("ed_spawn %s: placement failed at %g %g", ed.ei.Argv(1), x, y);
+    bool const placed = Ed_UnitPlaceTurned(x, y, argc == 6 ? &rad : NULL);
+    Ed_AIToolRestore(&tool);
+    if (!placed) return Ed_ReplyError("ed_spawn %s: placement failed at %g %g", ed.ei.Argv(1), x, y);
     edCmd_t const *cmd = Ed_UndoCmd();
     uint32_t const idx = cmd && cmd->layer == LAYER_UNITS ? cmd->index : 0;
     float const *pos = cmd && cmd->layer == LAYER_UNITS ? Ed_Pos(LAYER_UNITS, idx) : (float[]){ x, y, 0 };

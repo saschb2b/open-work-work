@@ -717,7 +717,7 @@ script are never touched.
   66), all `usable=1`. So using them is the engine's part. **When** retail uses one is in no data file or script:
   every threshold below is `BZ_COMPAT_GUESS`, defined beside the other guesses at the top of `g_bot.c`.
 - **Which items.** An item is known by what its ability does in data, never by its rawcode, so a map's own potion
-  is used like the stock one. `G_BotItemUseCode` takes the ability `G_UseItem` would run (the first of
+  is used like the stock one. `G_ItemUseCode` (`g_item_order.c`) takes the ability `G_UseItem` would run (the first of
   `ItemData.abilList` that the inventory can use) and looks at its class, the `code` column of
   `Units\AbilityData.slk`:
 

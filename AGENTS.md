@@ -213,6 +213,8 @@ forward, never silence a warning with a flag.
 - When creating issues, assign appropriate labels (e.g. `enhancement`, `bug`, `renderer`, `ui`).
 - If a needed label doesn't exist, create it first with `gh label create`.
 - Keep issue titles at most 80 characters.
+- A known difference from 1.29.2 is an issue labelled `parity` with one `priority:high|medium|low` (and
+  `needs-measurement` when retail's behaviour is unknown), never a line in `progress-report.md`, which only links them.
 - Track open work as GitHub issues, never in a `TODO.md` or another list file in the repository; a follow-up found
   while working gets an issue (or goes into the PR description), not a line in a file.
 
