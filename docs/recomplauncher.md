@@ -18,8 +18,14 @@ to RecompLauncher's standard ([ADD-SUPPORT.md](https://github.com/elripalda/Reco
   missing-locale, half-copied Frozen Throne, or corrupt folder prints `wrong-input game <reason>` and exits 1 so Easy
   Setup reopens the folder picker with a plain explanation. When a new release re-runs the step and the copy has not
   changed, `{data}/prepared.txt` matches and it prints `progress 1 Already built` and exits 0 immediately.
-- **Edition** on the game's page: The Frozen Throne (`-tft`, the default) or Reign of Chaos (`-roc`). Without one of
-  them a `-data` start plays Reign of Chaos, so the setting stands in for the edition the skipped launcher remembers.
+- **Two games in one release** (`games`): Warcraft III: Reign of Chaos (`warcraftiiireign`, `-roc`) and Warcraft III:
+  The Frozen Throne (`warcraftiiithefr`, `-tft`), each with its own tile and play time, sharing the one folder, the
+  setup step and the saves. Without `-roc` or `-tft` a `-data` start plays Reign of Chaos, so each game's argument
+  stands in for the edition the skipped launcher remembers. The launcher adds a game's `args` after the settings'
+  and the game takes the last of `-roc`/`-tft` (`Cvar_ApplyBooleanCommandLineFlag`, `common/cvar.c`), so an edition
+  setting beside the list could never change anything; the list replaced it. The ids are the ones recomplauncher.com
+  lists: keep them, as installs, saves and play time are keyed by them. Launchers older than 0.90 Beta 36 skip the list
+  and show one tile that plays Reign of Chaos.
 - **Saves backed up and synced:** `{data}/saves` (every save and campaign workspace), `{data}/profiles.txt` and
   `{data}/config.cfg`, in that order. Backups and cloud saves match entries by position, so a later move keeps the
   number and order ([Moving to `{data}`](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#moving-to-data)).
