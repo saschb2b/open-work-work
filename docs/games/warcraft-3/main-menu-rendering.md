@@ -32,8 +32,8 @@ Stock local archive evidence:
 - TFT `Frozen Throne/War3x.mpq`, `UI/Glues/MainMenu/MainMenu3D_exp/MainMenu3D_exp.mdx`:
   material 2 uses `Textures/Blue_Glow2.blp` and material 4 uses
   `Textures/lensflare1Ax.blp`, both with filter 3. The authored art already exists.
-- Both backgrounds contain `PRE2`, not `PREM`; unimplemented ParticleEmitter1 runtime
-  support is not the explanation for these reported missing layers.
+- Both backgrounds contain `PRE2`, not `PREM`; ParticleEmitter1 (whose runtime
+  support was missing until issue #396) is not the explanation for these reported missing layers.
 
 ## Render ownership
 

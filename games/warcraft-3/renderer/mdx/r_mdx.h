@@ -324,6 +324,9 @@ typedef struct mdxParticleEmitter1_s {
         mdxKeyTrack_t *Speed;
         mdxKeyTrack_t *Visibility;
     } keytracks;
+    model_t *particle; /* the emitted model, resolved from path on first emission (r_mdx_prem.c); one reference */
+    float accumulator; /* fractional emissions carried between frames, as PRE2's */
+    bool resolved; /* path was looked up once, so a missing model logs once and is not retried every frame */
     struct mdxParticleEmitter1_s *next;
 } mdxParticleEmitter1_t;
 
@@ -556,6 +559,12 @@ void MDLX_ReleasePoseSamples(void);
 void MDLX_ForgetTrsModel(mdxModel_t const *model);
 bool MDLX_EventKeyCrossed(mdxModel_t const *model, mdxEvent_t const *event, uint32_t key, uint32_t previous_frame, uint32_t current_frame, uint32_t previous_time, uint32_t current_time);
 void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *keytrack, uint32_t time, handle_t output);
+/* Declare NAME as an emitter's static value, replaced by its animated track at `frame` when it has one (PRE2, PREM). */
+#define GET_PARTICLE_ANIM_PARAM(model_t, EMITTER, NAME) \
+float NAME = EMITTER->NAME; \
+if (EMITTER->keytracks.NAME) { \
+    MDLX_GetModelKeytrackValue(model_t, EMITTER->keytracks.NAME, frame, &NAME); \
+}
 void MDLX_GetViewKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *keytrack, uint32_t time, handle_t output);
 void MDLX_PushEntityAnimationTime(renderEntity_t const *entity, mdxAnimationTimeScope_t *scope);
 void MDLX_PopEntityAnimationTime(mdxAnimationTimeScope_t const *scope);
@@ -623,6 +632,13 @@ void MDLX_DrawSpriteTinted(model_t const *model, cstring_t anim, float x, float 
 texture_t const *MDLX_GetTexture(mdxModel_t const *, uint32_t, uint32_t, uint32_t, texture_t const *, uint32_t);
 void MDLX_RenderParticleEmitters(renderEntity_t const *, mdxModel_t const *, mat4_t const *);
 void MDLX_ResetSquirtCache(void);
+/* PREM (ParticleEmitter1) model particles, r_mdx_prem.c: emitted from the solid pass beside PRE2, drawn with the
+ * world's event children, cleared with them at map changes. */
+void MDLX_EmitModelParticles(renderEntity_t const *entity, mdxModel_t const *model, mat4_t const *model_matrix);
+void MDLX_DrawModelParticles(void);
+void MDLX_ClearModelParticles(void);
+bool MDLX_ModelParticleTransform(uint32_t slot, uint32_t now, mat4_t *out);
+bool MDLX_ModelParticlePath(cstring_t authored, char *out, uint32_t size);
 #ifdef BZ_TESTS
 float MDLX_TestSquirtCount(renderEntity_t const *, mdxParticleEmitter_t const *, float);
 #endif

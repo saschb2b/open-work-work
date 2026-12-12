@@ -775,6 +775,7 @@ static void R_W3ClearEventSplats(void) {
 static void R_W3ClearEventSpawns(void) {
     memset(event_spawns, 0, sizeof(event_spawns));
     event_spawn_serial = 0;
+    MDLX_ClearModelParticles(); /* PREM particles hold models that the map change may release */
 }
 
 static void R_W3ClearCameraSpawns(model_t const *source_model, uintptr_t source_instance_id) {
@@ -2388,6 +2389,7 @@ static void R_W3DrawEventSplats(void) {
 
 static void R_W3DrawEventSpawns(bool entity_camera, model_t const *source_model, uintptr_t source_instance_id) {
     if (tr.render_phase != RENDER_PHASE_SOLID && tr.render_phase != RENDER_PHASE_ALPHA) return;
+    if (!entity_camera) MDLX_DrawModelParticles(); /* PREM model particles live in the world, as SPN children */
     FOR_LOOP(i, WC3_EVENT_SPAWN_MAX) {
         wc3EventSpawn_t *spawn = event_spawns + i;
         if (!spawn->active || spawn->entity_camera != entity_camera) continue;
