@@ -1287,6 +1287,25 @@ static void spell_order_accepted(edict_t *caster, ability_t const *spell) {
     S_UnitAbilityOrderAccepted(caster, spell->orders && *spell->orders ? *spell->orders : spell->classname);
 }
 
+/* A command-card click issues the spell's order, as the order natives do (m_unit.c), once the click is valid and
+ * before the cast, so GetIssuedOrderId and the issued-order events see the cast before it starts. The click used to
+ * cast by rawcode and publish none (issue #463). An item's click issues its inventory slot's order in retail, which
+ * this does not model, so it publishes nothing. */
+static void spell_issue_order(edict_t *caster, uint32_t code, spellTarget_t const *st, edict_t *source_item) {
+    cstring_t const order = source_item ? NULL : S_AbilityOrder(caster, code);
+    uint32_t const id = G_OrderId(order);
+    if (source_item) return;
+    if (!id) {
+        /* Not every registered spell has an order the order table knows (fixtures without profile text included). */
+        fprintf(stderr, "spell_issue_order: '%.4s' names no order (%s); its click issues none\n", (cstring_t)&code,
+                order ? order : "no Order");
+        return;
+    }
+    if (st->type == SPELL_TARGET_UNIT) G_PublishIssuedTargetOrder(caster, id, st->entity, caster->s.player, order);
+    else if (st->type == SPELL_TARGET_POINT) G_PublishIssuedPointOrder(caster, id, &st->point, caster->s.player, order);
+    else G_PublishIssuedImmediateOrder(caster, id, caster->s.player, order);
+}
+
 /* Called when user clicks a target entity for a UNIT-target spell. */
 static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     edict_t *caster = G_GetMainSelectedUnit(clent->client);
@@ -1334,6 +1353,7 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
         if (!spell_begin_target_approach(caster, code, target, NULL, source_item, source_item_spawn_time)) {
             return false;
         }
+        spell_issue_order(caster, code, &st, source_item);
         spell_order_accepted(caster, spell);
         return true;
     }
@@ -1342,6 +1362,7 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
         .caster = caster, .code = code, .level = level, .spell = spell, .target = target,
         .source_item = source_item, .source_item_spawn_time = source_item_spawn_time
     };
+    spell_issue_order(caster, code, &st, source_item);
     if (!spell_execute_unit_target(&params, NULL)) return false;
     spell_order_accepted(caster, spell);
     return true;
@@ -1434,6 +1455,7 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
                                          source_item, source_item_spawn_time)) {
             return false;
         }
+        spell_issue_order(caster, code, &st, source_item);
         spell_order_accepted(caster, spell);
         if (spell_is_tiny_structure(spell)) spell_tiny_cursor_clear(clent);
         else S_SpellCursorSplat(clent, 0.0f);
@@ -1441,6 +1463,7 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
         return true;
     }
 
+    spell_issue_order(caster, code, &st, source_item);
     if (!spell_execute_point_target(clent, caster, code, level, spell, point,
                                     (spell->proc == CAbilityGrabTree) ? target : NULL,
                                     source_item, source_item_spawn_time, NULL)) return false;
@@ -1526,6 +1549,7 @@ static void spell_no_target_execute(edict_t *clent) {
     if (!spell_validate(clent, caster, code, level, NULL, 0.0f, source_item)) return;
     spellTarget_t st = { .type = SPELL_TARGET_NONE, .entity = NULL };
     if (!spell_message(caster, A_VALIDATE, &item, &st)) return;
+    spell_issue_order(caster, code, &st, source_item);
 
     /* Couple Instant can require an approach. Its handler commits only after
      * the rider has been created successfully. */

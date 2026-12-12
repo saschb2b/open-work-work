@@ -1103,17 +1103,42 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *issuer, cstring_t order, e
         issuer, A_ISSUED_TARGET_ORDER, &call, true, false, false);
 }
 
-/* One ability of S_UnitAbilityForOrder: its rawcode when the unit has it and its procedure answers the order. */
-static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code) {
+/* The order an ability answers at ent's level of it: its authored data's (Channel's Base Order ID, A_BASE_ORDER),
+ * else the stock profile's Order of its own id and then of its code (a map's copy has no section of its own), else
+ * the order table's row naming its code, else its registry row's first order; NULL when nothing names one. The
+ * stock profile is the data retail's order ids follow: the order table's ability column names only some of them, so
+ * "berserk", "slow" and some 150 other stock spell orders were refused by string and id while their buttons cast
+ * them (issue #462). The profile comes before the table, where Spirit of Vengeance has two rows. */
+cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
-    abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
-    return item.ability && G_UnitAbilityLevel(ent, code) ? (uint32_t)S_AbilityMessage(ent, A_BASE_ORDER, &call) : 0;
+    abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
+    uint32_t const base = G_AbilityCode(code);
+    cstring_t order;
+    uint32_t owner;
+    if (!item.ability) return NULL;
+    if ((order = (cstring_t)S_AbilityMessage(ent, A_BASE_ORDER, &call))) return order;
+    if ((order = G_AbilityProfileText(code, "Order")) || (order = G_AbilityProfileText(base, "Order"))) return order;
+    FOR_LOOP(i, G_OrderDefinitionCount())
+        if (G_OrderDefinitionInfo(i, NULL, &order, &owner) && owner && G_AbilityCode(owner) == base) return order;
+    return item.ability->orders ? *item.ability->orders : NULL;
 }
 
-/* The order table names stock abilities' orders only; an ability whose order is its own authored data (Channel's
- * Base Order ID) answers A_BASE_ORDER instead. Learned hero abilities, the unit's list, then the ones a script added,
- * as unit_spell_code_for_base walks them (the authored-ability walker above skips learned ranks); the first that
- * answers wins, 0 when none does. */
+/* One ability of S_UnitAbilityForOrder: its rawcode when the unit has the spell and it answers the order, compared
+ * by id as retail resolves the string. A toggle's Order turns it on and its Unorder off, which a cast does not
+ * model, so toggles keep their own order paths. */
+static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    uint32_t const id = G_OrderId(order);
+    cstring_t own;
+    if (!id || !item.ability || (item.ability->flags & (AB_SPELL | AB_TOGGLE)) != AB_SPELL ||
+        !G_UnitAbilityLevel(ent, code)) return 0;
+    own = S_AbilityOrder(ent, code);
+    return own && G_OrderId(own) == id ? code : 0;
+}
+
+/* The order table names only some stock abilities' orders; the others answer the order S_AbilityOrder gives them.
+ * Learned hero abilities, the unit's list, then the ones a script added, as unit_spell_code_for_base walks them (the
+ * authored-ability walker above skips learned ranks); the first that answers wins, 0 when none does. */
 uint32_t S_UnitAbilityForOrder(edict_t *ent, cstring_t order) {
     uint32_t code = 0;
     if (!ent || !order) return 0;
