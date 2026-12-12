@@ -19,7 +19,11 @@ typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FR
 #define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
 #define MB_CELL 0.05f         // FDF units; MultiboardSetItemWidth 0.05, which 1.29.2 draws as FDF units unscaled
 #define MB_INSET 0.005f       // FDF units; MultiboardBackdrop's BackdropBackgroundInsets on all four sides
-#define MB_ROW 0.015f         // FDF units; a row: the fixture's 0.012 title font times the 1.25 row spacing
+#define MB_ROW 0.013f         // FDF units; a cell row, Warcraft III.exe 1.29.2's list (#515), whatever the title font
+#define MB_PITCH 0.014f       // FDF units; a row and the 0.001 gap below it
+#define MB_LIST_TOP 0.001f    // FDF units; the list's top inset inside MultiboardListContainer
+#define MB_BODY_PAD 0.012f    // FDF units; the body's height beyond its rows: the 0.001 list top inset and 0.011
+#define MB_LIST_Y 0.0052f     // FDF units; the fixture's MultiboardListContainer top offset (retail 0.0048)
 #define MB_TEXT_W 0.005f      // UI units per byte; the stub text measure below
 #define MB_EPS 0.0005f        // UI units; float tolerance for anchors summed through several frames
 #define MB_LAYER LAYER_GAME_3 // WC3_LAYER_MULTIBOARD in game/g_local.h, which engine code does not include
@@ -105,7 +109,7 @@ TEST(wc3_multiboard_layout, board_hangs_under_the_resource_bar_in_classic_and_mo
         T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
         T_FEQ(mb_right(r[MB_BODY]), mb_right(r[MB_ROOT]), MB_EPS);
         T_FEQ(r[MB_BODY].y, r[MB_STRIP].y + r[MB_STRIP].h - MB_OVERLAP, MB_EPS);
-        T_FEQ(r[MB_BODY].h, 0.0052f + 2.0f * MB_ROW + MB_INSET, MB_EPS);
+        T_FEQ(r[MB_BODY].h, MB_BODY_PAD + 2.0f * MB_PITCH, MB_EPS);
     }
 }
 
@@ -118,7 +122,8 @@ TEST(wc3_multiboard_layout, wide_cells_widen_the_title_strip_and_backdrop) {
     T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
 }
 
-/* Cells sit inside MultiboardBackdrop's border insets on left, top and bottom rather than overlapping the gold edge. */
+/* Cells clear MultiboardBackdrop's left border inset; top and bottom follow 1.29.2's list: rows start the list's 0.001
+ * top inset inside MultiboardListContainer and the body ends 0.012 + 0.014 a row below its top (#515). */
 TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
     uint32_t numbers[MB_FRAMES] = { 0 };
     refExport_t const old = re;
@@ -155,8 +160,8 @@ TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
 
     T_ASSERT(cells > 1);
     T_FEQ(first.x, body.x + MB_INSET, MB_EPS);
-    T_FEQ(first.y, body.y + 0.0052f, MB_EPS);
-    T_FEQ(body.y + body.h - (last.y + last.h), MB_INSET, MB_EPS);
+    T_FEQ(first.y, body.y + MB_LIST_Y + MB_LIST_TOP, MB_EPS);
+    T_FEQ(body.y + body.h - (last.y + last.h), MB_BODY_PAD + MB_PITCH - MB_LIST_Y - MB_LIST_TOP - MB_ROW, MB_EPS);
 }
 
 /* A minimized board keeps its title strip and button in place and writes no backdrop below. */
