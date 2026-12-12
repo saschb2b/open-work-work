@@ -116,17 +116,25 @@ def latest_screenshot(shots: Path | None, before: set[Path]) -> Path | None:
     return max(fresh, key=lambda p: p.stat().st_mtime_ns)
 
 
-def batched(body: str) -> str:
+INTENT_MAX = 63  # characters; the editor keeps a batch's label in 64 bytes (ED_GROUP_LABEL, ed_group.h)
+
+
+def batched(body: str, intent: str = "") -> str:
     """The request's commands between ed_begin and ed_end, so all its edits are one step of the editor's undo history
-    (games/warcraft-3/editor/ed_batch.c, docs/editor/ai-batch.md). An empty request stays empty."""
-    return f"ed_begin\n{body.strip()}\ned_end" if body.strip() else body
+    (games/warcraft-3/editor/ed_batch.c, docs/editor/ai-batch.md). An intent names the step ("Undo AI: <intent>") and
+    the request's card in the Agent panel (docs/editor/agent-panel.md); a quote or line break in it would end the
+    label or the command, so each becomes a ' or a space. An empty request stays empty."""
+    if not body.strip():
+        return body
+    label = " ".join(intent.replace('"', "'").split())[:INTENT_MAX]
+    return f'ed_begin "{label}"\n{body.strip()}\ned_end' if label else f"ed_begin\n{body.strip()}\ned_end"
 
 
 def run_commands(commands: str | list[str], bridge_dir: Path | None = None, capture: bool = False,
                  home: Path | None = None, timeout: float = 15.0,
-                 batch: bool = True) -> tuple[bool, str, Path | None]:
+                 batch: bool = True, intent: str = "") -> tuple[bool, str, Path | None]:
     """Send commands (optionally ending in screenshot) to a live editor and format its reply. With batch (the
-    default) the request's edits undo as one step."""
+    default) the request's edits undo as one step, named after the intent when one is given."""
     bdir = Path(bridge_dir) if bridge_dir else default_bridge_dir(home)
     sess = find_session(bdir)
     if not sess:
@@ -135,7 +143,7 @@ def run_commands(commands: str | list[str], bridge_dir: Path | None = None, capt
     before = set(shots.glob("shot*.*")) if capture and shots and shots.exists() else set()
     body = "\n".join(commands) if isinstance(commands, list) else str(commands)
     if batch:
-        body = batched(body)
+        body = batched(body, intent)
     if capture:
         body = f"{body.rstrip()}\nscreenshot\nwait 2" if body.strip() else "screenshot\nwait 2"
     ok, lines, _ = send(body, bdir, timeout=timeout)

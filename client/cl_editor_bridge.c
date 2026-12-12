@@ -158,8 +158,10 @@ void CL_EditorBridgeReply(cstring_t line) {
     if (copy) cl_bridge.lines[cl_bridge.count++] = copy;
 }
 
-/* Read request.cmd if present, delete it immediately, extract optional "// id:<token>" header and feed Cbuf. */
-void CL_EditorBridgePoll(void) {
+/* Read request.cmd if present, delete it immediately, extract optional "// id:<token>" header and feed Cbuf. The
+ * module learns of the request before its first command runs (ex->BridgeBegin), so what the commands change is
+ * known to be the request's. */
+void CL_EditorBridgePoll(editorExport_t const *ex) {
     PATHSTR req;
     if (!cl_bridge.active || cl_bridge.busy) return;
     if (snprintf(req, sizeof(req), "%s/request.cmd", cl_bridge.dir) >= (int)sizeof(req)) return;
@@ -175,6 +177,7 @@ void CL_EditorBridgePoll(void) {
     cl_bridge.id[0] = '\0', cl_bridge.busy = true;
     if (!ok) {
         free(buf);
+        ex->BridgeBegin("", "");
         CL_EditorBridgeReply(fit ? "error: bridge request could not be read" : "error: bridge request exceeds 128 KB");
         return;
     }
@@ -187,6 +190,7 @@ void CL_EditorBridgePoll(void) {
         snprintf(cl_bridge.id, sizeof(cl_bridge.id), "%.*s", (int)MIN(len, sizeof(cl_bridge.id) - 1), body + 6);
         body = nl ? nl + 1 : "";
     }
+    ex->BridgeBegin(cl_bridge.id, body);
     if (*body) {
         Cbuf_AddText(body);
         Cbuf_AddText("\n");
@@ -194,8 +198,9 @@ void CL_EditorBridgePoll(void) {
     free(buf);
 }
 
-/* Flush response.json once all commands, queued input events and pending screenshots of the request have completed. */
-void CL_EditorBridgeFrame(void) {
+/* Flush response.json once all commands, queued input events and pending screenshots of the request have completed;
+ * then the module learns the request ended (ex->BridgeEnd). */
+void CL_EditorBridgeFrame(editorExport_t const *ex) {
     PATHSTR dst, tmp;
     if (!cl_bridge.active || !cl_bridge.busy) return;
     if (!Cbuf_IsEmpty() || !CL_EditorInputIdle() || CL_ScreenshotPending()) return;
@@ -216,8 +221,10 @@ void CL_EditorBridgeFrame(void) {
             } else remove(tmp);
         }
     }
+    bool const ok = !cl_bridge.failed;
     CL_BridgeClearLines();
     cl_bridge.busy = false;
+    ex->BridgeEnd(ok);
 }
 
 void CL_EditorBridgeShutdown(void) {

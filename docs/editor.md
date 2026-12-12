@@ -257,6 +257,7 @@ at the same place conflict.
 | [Live AI bridge](editor/ai-bridge.md) | Live request/reply mailbox (`ed_bridge`), high-level undoable map-building commands (`ed_info`, `ed_terrain`, `ed_spawn`, `ed_obj_*`, `ed_trig_*`) and MCP/CLI co-building tools |
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 | [Working beside the user](editor/ai-changes.md) | `ed_changes`, `ed_expect` and `#N`: the map's revision, what the user and the AI changed since one, and placed records named by creation number |
+| [The Agent panel](editor/agent-panel.md) | Watching, reviewing and steering AI requests: a card per request with chips, Show, Revert, Restore and Keep; the "AI working..." pill; named undo steps; `ed_undo` sparing the user's edits; `ed_context` and Pin selection |
 
 ## Testing
 

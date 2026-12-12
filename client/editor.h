@@ -14,14 +14,15 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 8 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 9 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
                              // gained FS_FindFiles and the mixer (PlaySound, StopSounds), for a sound browser; 6:
                              // editorImport_t gained Reply, structured line output for the live AI bridge; 7:
                              // editorImport_t gained BridgeBusy and ClearText, for ed_changes and ed_expect; 8:
-                             // refExport_t gained TeamColor, the player's palette for the player boxes
+                             // refExport_t gained TeamColor, the player's palette for the player boxes; 9:
+                             // editorExport_t gained BridgeBegin and BridgeEnd, for the editor's Agent panel
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -73,6 +74,12 @@ typedef struct {
     void (*Event)(SDL_Event const *event);
     /* Draw one frame between the renderer's BeginFrame and EndFrame. False: the editor has closed. */
     bool (*Frame)(uint32_t msec);
+    /* An AI bridge request (cl_editor_bridge.c) begins, before its first command runs: id is the client's "// id:"
+     * token (empty without one), cmds the request's text. Two requests can run in back-to-back frames, so watching
+     * BridgeBusy cannot tell where one ends and the next begins. BridgeEnd once its response is written: ok false
+     * when a line of it was an error. */
+    void (*BridgeBegin)(cstring_t id, cstring_t cmds);
+    void (*BridgeEnd)(bool ok);
 } editorExport_t;
 
 typedef editorExport_t (*getEditorAPI_t)(editorImport_t const *import);

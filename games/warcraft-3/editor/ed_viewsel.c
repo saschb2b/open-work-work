@@ -28,15 +28,18 @@ static float Ed_FitDistance(float r) {
     return r * MAX(slant, 1 / aspect) / tanf(ed.cam.fov * (float)M_PI / 360);
 }
 
+void Ed_ViewRect(float const r[4]) {
+    ed.cam.pos = (vec2_t){ (r[0] + r[2]) / 2, (r[1] + r[3]) / 2 };
+    ed.cam.dist = Ed_ClampZoom(ED_VIEWSEL_MARGIN * Ed_FitDistance(hypotf(r[2] - r[0], r[3] - r[1]) / 2));
+}
+
 void Ed_CmdViewSelection(void) {
     float const *p = Ed_Pos(ed.sel.layer, (uint32_t)ed.sel.index);
     if (ed.sel.layer != LAYER_REGIONS) {
         ed.cam.pos = (vec2_t){ p[0], p[1] };
         return;
     }
-    /* a region's position is its rectangle: left, bottom, right, top */
-    ed.cam.pos = (vec2_t){ (p[0] + p[2]) / 2, (p[1] + p[3]) / 2 };
-    ed.cam.dist = Ed_ClampZoom(ED_VIEWSEL_MARGIN * Ed_FitDistance(hypotf(p[2] - p[0], p[3] - p[1]) / 2));
+    Ed_ViewRect(p); /* a region's position is its rectangle: left, bottom, right, top */
 }
 
 /* View > View Entire Map (WESTRING_MENU_VIEWENTIREMAP): center the camera on the open map at default pitch/yaw and
