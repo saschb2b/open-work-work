@@ -1,6 +1,8 @@
 StringList {
     CONTINUE_PLAYING "Continue playing",
     LOADING_LOADING "L O A D I N G",
+    LOADING_PRESS_A_KEY "PRESS ANY KEY TO CONTINUE",
+    LOADING_WAITING_FOR_PLAYERS "WAITING FOR OTHER PLAYERS",
     CONFIRM_EXIT_MESSAGE "Are you sure you want to exit?",
     PLAYER_DEFEATED "%s has been defeated.",
     CRIPPLE_TIMER_HUMAN "Fixture Human reveal countdown",

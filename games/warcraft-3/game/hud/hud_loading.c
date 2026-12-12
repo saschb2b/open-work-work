@@ -33,15 +33,22 @@ void UI_LoadHudLoading(void) {
     }
     if (hud.loading.LoadingBarText) {
         hud.loading.LoadingBarText->Stat = UI_STAT_LOADING_STATUS_TEXT;
-        hud.loading.LoadingBarText->Tip = UI_GetString("CONTINUE_PLAYING");
+        hud.loading.LoadingBarText->Tip = UI_GetString("LOADING_PRESS_A_KEY");
     }
 }
 
+/* The humans in this game, not the map's human slots (#519). SV_ApplyLobbySettings resolves a lobby's roster before
+ * the layout is written: a human slot a client took stays human, an open or unoccupied one becomes no player. A game
+ * started without a lobby (`map` from the command line, like 1.29.2's -loadfile) has only the local player; a client
+ * that connects to it later joins a game already running and never waits for anyone. */
 static uint32_t loading_humans(mapInfo_t const *info) {
     uint32_t humans = 0;
-    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE)
+    bool lobby = false;
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE) {
+        lobby |= info && info->players[i].lobbyResolved;
         humans += info && info->players[i].used && info->players[i].playerType == kPlayerTypeHuman;
-    return humans;
+    }
+    return lobby ? humans : MIN(humans, 1);
 }
 
 static cstring_t loading_text(mapInfo_t const *info, cstring_t text) { return text && *text ? G_MapString(info, text) : " "; }
@@ -94,10 +101,12 @@ void UI_WriteLoadingLayout(edict_t *ent, mapInfo_t const *info) {
 
     if (!hud.loading.Loading) return;
     /* Shown once this player has loaded: retail's text while the others are still loading, or the single-player
-     * "press a key" prompt (cl_loading_wait). */
+     * "press a key" prompt (cl_loading_wait). It was "Continue playing" (CONTINUE_PLAYING), which 1.29.2 never shows
+     * here, and the map's human slots chose between them, so a custom map with several said WAITING FOR OTHER
+     * PLAYERS in single player (#519). */
     if (hud.loading.LoadingBarText)
         hud.loading.LoadingBarText->Tip = UI_GetString(loading_humans(info) > 1 ? "LOADING_WAITING_FOR_PLAYERS"
-                                                                                  : "CONTINUE_PLAYING");
+                                                                                  : "LOADING_PRESS_A_KEY");
     /* The custom panel anchors its title on the right; stock melee art requires the other FDF panel. */
     UI_SetHidden(hud.loading.LoadingCustomPanel, melee);
     UI_SetHidden(hud.loading.LoadingMeleePanel, !melee);
