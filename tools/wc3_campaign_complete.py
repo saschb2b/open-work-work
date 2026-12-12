@@ -358,11 +358,12 @@ class Driver:
         answer = self.game.status()
         if answer is None:
             return self.no_answer()
-        self.no_answer_since, self.answered = None, mark
         status, dialogs = answer
+        self.player = status.get("player", self.player)
+        self.removed(self.game.since(self.answered))  # a victory and ChangeLevel in one frame: credits, interludes
+        self.no_answer_since, self.answered = None, mark
         t = float(status.get("t", "0"))
         self.last_t = self.run.sim = max(self.run.sim, t)
-        self.player = status.get("player", self.player)
         current = status.get("map", "").replace("\\", "/")
         if not self.map:
             self.map = current
@@ -428,6 +429,13 @@ class Driver:
             self.attacks.clear()
         return False
 
+    def removed(self, lines: list[str]) -> None:
+        """The game's own line for this player's victory: a credits map or an interlude wins and leaves in one frame,
+        before any look could see result=0."""
+        if self.victory_at is None and any((m := REMOVED_RE.match(line)) and m.group(1) == self.player
+                                           for line in lines):
+            self.victory_at, self.run.ending = self.last_t, "win" if self.run.fallback else "own"
+
     def no_answer(self) -> bool:
         if not self.game.alive():
             code = self.game.proc.returncode
@@ -438,8 +446,7 @@ class Driver:
         if time.monotonic() - self.no_answer_since <= self.args.menu_wait:
             return False  # loading the next map, or a long frame
         lines = self.game.since(self.answered)
-        if self.victory_at is None and any((m := REMOVED_RE.match(line)) and m.group(1) == self.player for line in lines):
-            self.victory_at, self.run.ending = self.last_t, "win" if self.run.fallback else "own"  # a credits map
+        self.removed(lines)
         if self.victory_at is not None and any(MENU_RE.search(line) for line in lines):
             return self.finish("finished", "victory; the campaign returned to the menu")
         return self.finish("blocker", f"the game stopped answering at {self.last_t:.0f} s" +

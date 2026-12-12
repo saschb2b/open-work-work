@@ -217,6 +217,18 @@ class DriverTests(unittest.TestCase):
         self.assertTrue(CC.MENU_RE.search("CL_Disconnect: Game ended."))
         self.assertFalse(CC.MENU_RE.search("CL_Disconnect: Server disconnected"))
 
+    def test_an_interlude_won_and_changed_between_two_looks_finishes(self):
+        def look(name, t):
+            return {"map": f"Maps\\Campaign\\{name}", "t": str(t), "player": "0", "ui": "cinematic", "control": "0",
+                    "result": "-1", "score": "0"}
+        game = FakeGame()
+        game.statuses = [look("Human02Interlude.w3m", 30), look("Human03.w3m", 1)]
+        drive = driver(game, {"steps": []})
+        self.assertFalse(drive.tick())
+        game.output = ["WC3: player 0 removed: victory"]  # CustomVictoryBJ(p, false, false), then ChangeLevel
+        self.assertTrue(drive.tick())
+        self.assertEqual((drive.run.result, drive.run.next_map), ("finished", "Maps/Campaign/Human03.w3m"))
+
     def test_a_credits_map_won_and_left_between_two_looks_finishes(self):
         game = FakeGame()
         game.statuses = [{"map": "Maps\\Campaign\\BonusCredits.w3m", "t": "23.9", "player": "0", "ui": "cinematic",
