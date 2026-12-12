@@ -10,6 +10,7 @@
  * are not built either.
  */
 #include "ed_trigger_local.h"
+#include "ed_trigvars.h"
 #include "ed_melee.h"
 #include "ed_object.h"
 #include "games/warcraft-3/common/w3_jassgen.h"
@@ -82,6 +83,9 @@ static cstring_t const ed_trig_keys[TS_COUNT] = {
     [TS_UNDO_MODIFY_TRIGGER] = "WESTRING_UNDO_MODIFY_TRIGGER",
     [TS_UNDO_MODIFY_CATEGORY] = "WESTRING_UNDO_MODIFY_CATEGORY",
     [TS_UNDO_CONVERT_TRIGGER] = "WESTRING_UNDO_CONVERT_TRIGGER",
+    [TS_UNDO_ADD_VAR] = "WESTRING_UNDO_VARIABLE_ADD",
+    [TS_UNDO_MODIFY_VAR] = "WESTRING_UNDO_VARIABLE_MODIFY",
+    [TS_UNDO_DELETE_VAR] = "WESTRING_UNDO_VARIABLE_DELETE",
     [TS_TITLE] = "WESTRING_MODULE_SCRIPTS",
 };
 
@@ -131,6 +135,7 @@ void Ed_TrigStrings(stbIniCache_t const *ini) {
         edt.icons[i] = 0;
     }
     ed_trig_num_cats = 0;
+    Ed_TrigVarsStrings(ini, ok ? &data : NULL);
     Stb_IniCacheFree(&data), free(art);
 }
 
@@ -143,6 +148,7 @@ void Ed_TrigLayout(stbIniCache_t const *ini) {
     if (size && sscanf(size, "%d,%d", &edt.vars.w, &edt.vars.h) != 2) edt.vars = (edRect_t){ 0 };
     if (ini && (!edt.vars.w || !border || !bottom))
         fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no Dlg_Size, Border or BottomH in [VariablesDialog]\n");
+    Ed_TrigVarsLayout(ini);
 }
 
 /* The document's triggers into edt.t; false with the reason in err. The window's texts load again from it. */
@@ -157,6 +163,7 @@ static bool Ed_TrigLoad(char *err, size_t errsz) {
 void Ed_TrigReset(void) {
     if (edt.have) W3_FreeTriggers(&edt.t);
     edt.have = edt.shown = edt.stale = edt.run = false, edt.sel = ED_TRIG_ROOT, edt.gen++;
+    Ed_TrigVarsReset();
     if (ed.dialog == DLG_TRIGGER) ed.dialog = DLG_NONE;
 }
 

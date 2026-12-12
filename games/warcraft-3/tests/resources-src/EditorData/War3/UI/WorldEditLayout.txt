@@ -779,6 +779,28 @@ CaseSensCheck_Pos=78,30
 Dlg_Size=420,290
 Border=5
 BottomH=27
+// Variable edit dialog (ed_trigvars.c): non-retail ROC dimensions.
+[VariableDialog]
+Dlg_Size=310,160
+NameLabel_Pos=10,10
+NameLabel_Size=100,16
+NameEdit_Pos=120,8
+NameEdit_Size=170,18
+TypeLabel_Pos=10,35
+TypeLabel_Size=100,16
+TypeMenu_Pos=120,33
+TypeMenu_Size=170,20
+ArrayCheck_Pos=120,60
+ArraySizeLabel_Pos=200,61
+ArraySizeLabel_Size=35,16
+ArraySizeEdit_Pos=240,59
+ArraySizeEdit_Size=40,18
+InitValLabel_Pos=10,85
+InitValLabel_Size=100,16
+ValueButton_Pos=120,83
+ValueButton_Size=170,20
+ClearButton_Pos=20,108
+ClearButton_Size=85,20
 // The Import Manager and its properties dialog (ed_import.c), larger than retail's and apart per edition.
 [ImportManager]
 Border=1

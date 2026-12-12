@@ -772,6 +772,28 @@ CaseSensCheck_Pos=84,36
 Dlg_Size=430,300
 Border=7
 BottomH=31
+// Variable edit dialog (ed_trigvars.c): non-retail TFT dimensions.
+[VariableDialog]
+Dlg_Size=320,166
+NameLabel_Pos=12,10
+NameLabel_Size=100,16
+NameEdit_Pos=124,8
+NameEdit_Size=176,18
+TypeLabel_Pos=12,35
+TypeLabel_Size=100,16
+TypeMenu_Pos=124,33
+TypeMenu_Size=176,20
+ArrayCheck_Pos=124,60
+ArraySizeLabel_Pos=204,61
+ArraySizeLabel_Size=35,16
+ArraySizeEdit_Pos=244,59
+ArraySizeEdit_Size=42,18
+InitValLabel_Pos=12,85
+InitValLabel_Size=100,16
+ValueButton_Pos=124,83
+ValueButton_Size=176,20
+ClearButton_Pos=20,110
+ClearButton_Size=88,20
 // The Import Manager and its properties dialog (ed_import.c), larger than retail's and apart per edition.
 [ImportManager]
 Border=1
