@@ -59,12 +59,14 @@ static void TN_Select(edLayer_t layer, uint32_t index) {
     Ed_WorkspaceShowInspector();
 }
 
-/* The Edit button of the header: World Editor's "Edit %s" with the type's name. */
+/* The Edit button of the header: World Editor's "Edit %s" with the type's name. A name too long for the text fails
+ * the test instead of clicking a cut text (MinGW's -O2 -Werror=format-truncation sees the name's array size). */
 static cstring_t TN_Edit(cstring_t name) {
     static char out[ED_MAX_STRING];
     char key[ED_MAX_STRING];
-    snprintf(key, sizeof(key), "%s bearbeiten-#", name);
-    return TE_Tagged(key, tn_editions[tn_ed].tag, out, sizeof(out));
+    int const len = snprintf(key, sizeof(key), "%s bearbeiten-#", name);
+    T_ASSERT(len >= 0 && len < (int)sizeof(key));
+    return len >= 0 && len < (int)sizeof(key) ? TE_Tagged(key, tn_editions[tn_ed].tag, out, sizeof(out)) : "";
 }
 
 static void TN_Step(void) {
