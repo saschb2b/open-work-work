@@ -8,13 +8,17 @@
 
 #define EDP_SECTION_H 24.0f // pixels; height of a collapsible inspector section header
 #define EDP_SEP_H 6.0f      // pixels; vertical space occupied by a horizontal hairline divider
+#define EDP_SECTION_TRI 4.0f // pixels; half the side of a section header's disclosure triangle
 #define EDP_CLIP_PAD 2u     // extra rows drawn above and below the visible scroll window to avoid edge pop-in
 
+/* A category header as Unreal's Details and Unity's Inspector draw one: a filled disclosure triangle, pointing down
+ * while open, before the title, on the section surface across the panel. */
 bool Edp_Section(struct nk_context *nk, cstring_t title, bool *open) {
     edpTheme_t const *t = Edp_Theme();
     char label[128];
-    snprintf(label, sizeof(label), "%s  %s", *open ? "v" : ">", title);
+    snprintf(label, sizeof(label), "     %s", title); /* room for the triangle drawn over the button's left end */
     nk_layout_row_dynamic(nk, EDP_SECTION_H, 1);
+    struct nk_rect const r = nk_widget_bounds(nk);
     nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(t->surface_alt));
     nk_style_push_style_item(nk, &nk->style.button.hover, nk_style_item_color(t->raised));
     nk_style_push_style_item(nk, &nk->style.button.active, nk_style_item_color(t->raised_active));
@@ -23,6 +27,10 @@ bool Edp_Section(struct nk_context *nk, cstring_t title, bool *open) {
     nk_style_push_float(nk, &nk->style.button.border, 0.0f);
     nk_style_push_flags(nk, &nk->style.button.text_alignment, NK_TEXT_LEFT);
     if (nk_button_label(nk, label)) *open = !*open;
+    struct nk_command_buffer *cv = nk_window_get_canvas(nk);
+    float const x = r.x + 12.0f, y = r.y + r.h * 0.5f, s = EDP_SECTION_TRI, h = s * 0.5f, p = s * 0.6f;
+    if (*open) nk_fill_triangle(cv, x - s, y - h, x + s, y - h, x, y + p, t->text_muted);
+    else nk_fill_triangle(cv, x - h, y - s, x - h, y + s, x + p, y, t->text_muted);
     nk_style_pop_flags(nk), nk_style_pop_float(nk);
     nk_style_pop_color(nk), nk_style_pop_color(nk);
     nk_style_pop_style_item(nk), nk_style_pop_style_item(nk), nk_style_pop_style_item(nk);

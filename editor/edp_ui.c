@@ -71,14 +71,15 @@ void Edp_ToastDraw(struct nk_context *nk, float win_w, float win_h) {
         snprintf(id, sizeof(id), "edp_toast_%u", i);
         nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(Edp_ColorAlpha(t->surface_alt, a)));
         nk_style_push_color(nk, &nk->style.window.border_color, Edp_ColorAlpha(t->border, a));
+        nk_style_push_float(nk, &nk->style.window.rounding, EDP_RADIUS_MD);
         if (nk_begin(nk, id, r, NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT)) {
             struct nk_command_buffer *cv = nk_window_get_canvas(nk);
-            nk_fill_rect(cv, nk_rect(r.x + 1.0f, r.y + 1.0f, 3.0f, r.h - 2.0f), 0.0f, Edp_ColorAlpha(Edp_ToastStripe(it->kind), a));
+            nk_fill_rect(cv, nk_rect(r.x + 1.0f, r.y + 4.0f, 3.0f, r.h - 8.0f), 1.5f, Edp_ColorAlpha(Edp_ToastStripe(it->kind), a));
             nk_layout_row_dynamic(nk, EDP_TOAST_H - 12.0f, 1);
             nk_label_colored(nk, it->msg, NK_TEXT_LEFT, Edp_ColorAlpha(t->text, a));
         }
         nk_end(nk);
-        nk_style_pop_color(nk), nk_style_pop_style_item(nk);
+        nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
         y -= EDP_TOAST_GAP;
     }
     /* Passive toasts must never steal active-window focus from the editor pane or modal dialog. */
@@ -119,6 +120,7 @@ bool Edp_ModalBegin(struct nk_context *nk, cstring_t id, cstring_t title, float 
     struct nk_rect const r = nk_rect((win_w - mw) * 0.5f, (win_h - mh) * 0.5f, mw, mh);
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->surface));
     nk_style_push_color(nk, &nk->style.window.border_color, t->border);
+    nk_style_push_float(nk, &nk->style.window.rounding, EDP_RADIUS_MD); /* a floating card, unlike the docks */
     bool const shown = nk_begin_titled(nk, id, title, r, NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_NO_SCROLLBAR) != 0;
     nk_window_set_focus(nk, id);
     return shown;
@@ -126,7 +128,7 @@ bool Edp_ModalBegin(struct nk_context *nk, cstring_t id, cstring_t title, float 
 
 void Edp_ModalEnd(struct nk_context *nk) {
     nk_end(nk);
-    nk_style_pop_color(nk), nk_style_pop_style_item(nk);
+    nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
 }
 
 int Edp_ModalButtons(struct nk_context *nk, cstring_t const *labels, uint32_t count) {

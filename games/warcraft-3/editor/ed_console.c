@@ -50,7 +50,7 @@ static cstring_t Ed_ConsoleTag(edpToastKind_t kind) {
 void Ed_ConsolePanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
     (void)panel;
     edpTheme_t const *t = Edp_Theme();
-    nk_flags const fl = NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags();
+    nk_flags const fl = NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags(); /* flush in its dock, as every docked panel */
     if (nk_begin(nk, "ed_console_panel", bounds, fl)) {
         nk_layout_row_begin(nk, NK_STATIC, 22.0f, 6);
         nk_layout_row_push(nk, 48.0f);

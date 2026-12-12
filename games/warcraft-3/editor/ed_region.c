@@ -354,7 +354,7 @@ void Ed_RegionPalette(float min_w) {
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + Ed_ObjectListH() + 3 * s->spacing.y;
     edPalette_t const *pal = &ed.pal[PAL_REGION];
     struct nk_rect const r = Ed_WorkspacePaletteRect(min_w, h);
-    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
+    nk_flags const flags = NK_WINDOW_TITLE | Ed_BarFlags(); /* the dock's panel, flush, no frame of its own */
     if (nk_begin_titled(nk, "regions", Ed_Text(S_PALETTE_REGIONS), r, flags)) {
         nk_layout_row_static(nk, b, (int)b, 1);
         if (pal->count && Ed_PalButton(&pal->rows[0], edr.add)) edr.add = !edr.add, ed.sel.index = -1;

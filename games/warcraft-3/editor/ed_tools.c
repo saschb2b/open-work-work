@@ -11,6 +11,7 @@
  * from memory of World Editor, whose keys are in its program, not in its data.
  */
 #include "ed_tools.h"
+#include "ed_chrome.h"
 #include "ed_doodad.h"
 #include "ed_import.h"
 #include "ed_object.h"
@@ -66,7 +67,7 @@ void Ed_ToolsMore(bool modal) {
     FOR_LOOP(i, ED_TOOLS_MORE) {
         nk_layout_row_push(ed.nk, ed_more[i].art ? ED_TOOL_W : ED_TOOL_GAP);
         if (!ed_more[i].art) {
-            nk_spacing(ed.nk, 1);
+            Edp_ToolbarSeparator(ed.nk); /* a rule between groups, as Unity's and Unreal's toolbars have */
             continue;
         }
         struct nk_rect const r = nk_widget_bounds(ed.nk);
@@ -74,7 +75,7 @@ void Ed_ToolsMore(bool modal) {
         /* the marked one can be what it is already (the Terrain Editor while the map is up): it shows whole */
         bool const can = !modal && (on || !ed_more[i].can || ed_more[i].can());
         if (Ed_ToolButton(edt.gl[i], edt.tip[i], can) && (!ed_more[i].can || ed_more[i].can())) ed_more[i].run();
-        if (on) nk_fill_rect(nk_window_get_canvas(ed.nk), r, 0, ed.picked);
+        if (on) Ed_ChromeMark(r);
     }
 }
 

@@ -13,6 +13,8 @@
 
 void Ed_LoadMiniWin(stbIniCache_t const *ini);
 void Ed_MiniWindow(void);
+/* The window's height: its title, the picture and the window's insets; the Left Dock gives the Outliner the rest. */
+float Ed_MiniHeight(void);
 /* The ground the viewport's four corners look at, as picture pixels (W3_MINIMAP_SIZE across): top left, top right,
  * bottom right, bottom left, x and y each. A corner that looks over the horizon takes the view's far plane. False
  * without a map or a playable area. */

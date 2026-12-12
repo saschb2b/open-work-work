@@ -106,19 +106,27 @@ static void Ed_MiniPicture(struct nk_rect at, bool input) {
     nk_push_scissor(out, clip);
 }
 
+float Ed_MiniHeight(void) {
+    struct nk_style_window const *s = &ed.nk->style.window;
+    return ED_MINI_SIDE + Ed_TitleH() + 2 * s->padding.y + 2 * s->border + s->spacing.y;
+}
+
 void Ed_MiniWindow(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
     float const w = ED_MINI_SIDE + 2 * s->padding.x + 2 * s->border;
-    float const h = ED_MINI_SIDE + Ed_TitleH() + 2 * s->padding.y + 2 * s->border + s->spacing.y;
-    struct nk_rect const r = Ed_WorkspaceMinimapRect(w, h);
-    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_MINIMIZABLE | Ed_BarFlags();
+    struct nk_rect const r = Ed_WorkspaceMinimapRect(w, Ed_MiniHeight());
+    nk_flags const flags = NK_WINDOW_TITLE | NK_WINDOW_MINIMIZABLE | Ed_BarFlags(); /* flush in the Left Dock */
     struct nk_rect at;
     if (!ed.doc.open) return;
     if (Ed_MiniStale()) Ed_MiniBuild();
     if (nk_begin_titled(nk, "minimap", edm.title, r, flags)) {
-        nk_layout_row_static(nk, ED_MINI_SIDE, (int)ED_MINI_SIDE, 1);
-        if (nk_widget(&at, nk) != NK_WIDGET_INVALID) Ed_MiniPicture(at, !(flags & NK_WINDOW_NO_INPUT));
+        nk_layout_row_dynamic(nk, ED_MINI_SIDE, 1);
+        /* the window takes the dock's width; the picture keeps its side, centred in the row */
+        if (nk_widget(&at, nk) != NK_WIDGET_INVALID) {
+            float const side = MIN(at.w, ED_MINI_SIDE);
+            Ed_MiniPicture(nk_rect(at.x + (at.w - side) * 0.5f, at.y, side, at.h), !(flags & NK_WINDOW_NO_INPUT));
+        }
     }
     nk_end(nk);
 }

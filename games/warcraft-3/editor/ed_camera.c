@@ -76,7 +76,7 @@ void Ed_CameraPalette(float min_w) {
     float w = min_w;
     FOR_LOOP(i, 3) w = MAX(w, Ed_TextWidth(edr.text[buttons[i]]) + pad + 2 * bs->rounding);
     struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
-    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
+    nk_flags const flags = NK_WINDOW_TITLE | Ed_BarFlags(); /* the dock's panel, flush, no frame of its own */
     if (nk_begin_titled(nk, "cameras", Ed_Text(S_PALETTE_CAMERAS), r, flags)) {
         nk_layout_row_dynamic(nk, b, 1);
         FOR_LOOP(i, 3) {

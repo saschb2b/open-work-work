@@ -225,7 +225,7 @@ static void Ed_InspectOverview(struct nk_context *nk) {
 
 void Ed_InspectorPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
     (void)panel;
-    nk_flags const fl = NK_WINDOW_BORDER | Ed_BarFlags();
+    nk_flags const fl = Ed_BarFlags(); /* flush in its dock, as every docked panel */
     if (nk_begin(nk, "ed_inspector", bounds, fl)) {
         if (!ed.doc.open || ed.sel.index < 0) Ed_InspectOverview(nk);
         else if (ed.sel.layer == LAYER_UNITS) Ed_InspectUnit(nk, (uint32_t)ed.sel.index);

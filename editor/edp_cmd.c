@@ -201,6 +201,11 @@ bool Edp_PaletteEvent(SDL_Event const *e) {
     return false;
 }
 
+/* The palette card's styles, popped on every way out of Edp_PaletteDraw. */
+static void Edp_PalPopStyle(struct nk_context *nk) {
+    nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
+}
+
 void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
     if (!edp_c.open) return;
     edpTheme_t const *t = Edp_Theme();
@@ -216,8 +221,14 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
         Edp_PaletteClose();
         return;
     }
+    /* A scrim dims the workspace behind the palette, as Unreal's and VS Code's quick-open do, so the eye lands on it. */
+    nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->scrim));
+    if (nk_begin(nk, "edp_cmd_scrim", nk_rect(0, 0, win_w, win_h), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_NO_INPUT)) {}
+    nk_end(nk);
+    nk_style_pop_style_item(nk);
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->surface));
     nk_style_push_color(nk, &nk->style.window.border_color, t->accent);
+    nk_style_push_float(nk, &nk->style.window.rounding, EDP_RADIUS_MD);
     if (nk_begin(nk, "edp_cmd_palette", box, NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
         nk_window_set_focus(nk, "edp_cmd_palette");
         if (edp_c.focus) nk_edit_focus(nk, NK_EDIT_FIELD), edp_c.focus = false;
@@ -226,7 +237,7 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
         /* Rebuild immediately after edit so typed characters filter hits on the very same frame before Enter commits. */
         Edp_PaletteRebuild();
         if (fl & NK_EDIT_COMMITED) {
-            nk_end(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
+            nk_end(nk), Edp_PalPopStyle(nk);
             Edp_PaletteCommit();
             return;
         }
@@ -244,7 +255,7 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
                 nk_bool chosen = active;
                 if (nk_selectable_label(nk, hit->label, NK_TEXT_LEFT, &chosen)) {
                     edp_c.sel = (int32_t)i;
-                    nk_group_end(nk), nk_end(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
+                    nk_group_end(nk), nk_end(nk), Edp_PalPopStyle(nk);
                     Edp_PaletteCommit();
                     return;
                 }
@@ -254,6 +265,5 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
         }
     }
     nk_end(nk);
-    nk_style_pop_color(nk);
-    nk_style_pop_style_item(nk);
+    Edp_PalPopStyle(nk);
 }

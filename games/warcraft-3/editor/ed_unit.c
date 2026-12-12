@@ -523,7 +523,7 @@ void Ed_UnitPalette(float min_w) {
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + 3 * row + EDP_ROW_H + list + 2 * s->spacing.y;
     float const inner = w - 2 * (s->padding.x + s->border + s->group_padding.x + s->group_border) - s->scrollbar_size.x;
     struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
-    nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
+    nk_flags const flags = NK_WINDOW_TITLE | Ed_BarFlags(); /* the dock's panel, flush, no frame of its own */
     if (nk_begin_titled(nk, "units", Ed_Text(S_PALETTE_UNITS), r, flags)) {
         nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2((float)lay->div, row - menu));
         nk_layout_row_dynamic(nk, menu, 1);
