@@ -1103,31 +1103,89 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *issuer, cstring_t order, e
         issuer, A_ISSUED_TARGET_ORDER, &call, true, false, false);
 }
 
-/* One ability of S_UnitAbilityForOrder: its rawcode when the unit has it and its procedure answers the order. */
-static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code) {
+/* The order an ability answers at ent's level of it: its authored data's (Channel's Base Order ID, A_BASE_ORDER),
+ * else the stock profile's Order of its own id and then of its code (a map's copy has no section of its own), else
+ * the order table's row naming its code, else its registry row's first order; NULL when nothing names one. The
+ * stock profile is the data retail's order ids follow: the order table's ability column names only some of them, so
+ * "berserk", "slow" and some 150 other stock spell orders were refused by string and id while their buttons cast
+ * them (issue #462). The profile comes before the table, where Spirit of Vengeance has two rows. */
+cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
-    abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
-    return item.ability && G_UnitAbilityLevel(ent, code) ? (uint32_t)S_AbilityMessage(ent, A_BASE_ORDER, &call) : 0;
+    abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
+    uint32_t const base = G_AbilityCode(code);
+    cstring_t order;
+    uint32_t owner;
+    if (!item.ability) return NULL;
+    if ((order = (cstring_t)S_AbilityMessage(ent, A_BASE_ORDER, &call))) return order;
+    if ((order = G_AbilityProfileText(code, "Order")) || (order = G_AbilityProfileText(base, "Order"))) return order;
+    FOR_LOOP(i, G_OrderDefinitionCount())
+        if (G_OrderDefinitionInfo(i, NULL, &order, &owner) && owner && G_AbilityCode(owner) == base) return order;
+    return item.ability->orders ? *item.ability->orders : NULL;
 }
 
-/* The order table names stock abilities' orders only; an ability whose order is its own authored data (Channel's
- * Base Order ID) answers A_BASE_ORDER instead. Learned hero abilities, the unit's list, then the ones a script added,
- * as unit_spell_code_for_base walks them (the authored-ability walker above skips learned ranks); the first that
- * answers wins, 0 when none does. */
-uint32_t S_UnitAbilityForOrder(edict_t *ent, cstring_t order) {
+/* A profile field of the ability's own id, else of its AbilityData code, as S_AbilityOrder reads Order. */
+static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
+    cstring_t const order = G_AbilityProfileText(code, field);
+    return order ? order : G_AbilityProfileText(G_AbilityCode(code), field);
+}
+
+/* The order that turns toggle or autocast `code` on (on) or off: the stock profile's Orderon and Orderoff, else its
+ * Order and Unorder (Defend's "defend" and "undefend", Searing Arrows' "flamingarrows" and "unflamingarrows"); NULL
+ * when the profile names none. Black Arrow's Order ("blackarrow") is its one-shot cast, its Orderon the autocast's. */
+cstring_t S_ToggleOrder(uint32_t code, bool on) {
+    static cstring_t const keys[2][2] = { { "Orderoff", "Unorder" }, { "Orderon", "Order" } };
+    static bool warned;
+    cstring_t order = NULL, other;
+    FOR_LOOP(i, 2) if ((order = ability_profile_order(code, keys[on][i]))) break;
+    if (on || !order || !(other = S_ToggleOrder(code, true)) || G_OrderId(other) != G_OrderId(order)) return order;
+    /* HACK: 1.29.2's Incinerate Arrow (ANia) gives "incineratearrowon" as its Orderoff too. Retail numbers every
+     * on/off pair's off order one after its on (852177 immolation, 852178 unimmolation), so the off order is that
+     * row of the order table: "incineratearrowoff". */
+    if (!warned)
+        warned = true, fprintf(stderr, "S_ToggleOrder: '%.4s' names '%s' on and off; off is the next id\n", (cstring_t)&code, order);
+    return G_OrderId2String(G_OrderId(other) + 1);
+}
+
+/* 1 when `order` turns toggle `code` on, 0 when it turns it off, -1 when it is neither, compared by id. */
+int S_ToggleOrderState(uint32_t code, cstring_t order) {
+    uint32_t const id = G_OrderId(order);
+    return !id || !code ? -1 : G_OrderId(S_ToggleOrder(code, true)) == id ? 1 :
+        G_OrderId(S_ToggleOrder(code, false)) == id ? 0 : -1;
+}
+
+/* One ability of S_UnitAbilityForOrder: its rawcode when the unit has the spell and it answers the order, compared
+ * by id as retail resolves the string. A spell answers S_AbilityOrder's; a toggle (`toggle`) its on and its off
+ * order (S_ToggleOrder), which its own procedure answers (A_ORDER) since a cast would flip a toggle already on. */
+static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code, bool toggle) {
+    abilityitem_t const item = S_AbilityItem(code);
+    uint32_t const id = G_OrderId(order);
+    uint32_t const kind = toggle ? AB_SPELL | AB_TOGGLE : AB_SPELL;
+    cstring_t own;
+    if (!id || !item.ability || (item.ability->flags & (AB_SPELL | AB_TOGGLE)) != kind ||
+        !G_UnitAbilityLevel(ent, code)) return 0;
+    if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
+    own = S_AbilityOrder(ent, code);
+    return own && G_OrderId(own) == id ? code : 0;
+}
+
+/* The order table names only some stock abilities' orders; the others answer the order S_AbilityOrder gives them,
+ * or for `toggle` the on and off orders S_ToggleOrder gives them. Learned hero abilities, the unit's list, then the
+ * ones a script added, as unit_spell_code_for_base walks them (the authored-ability walker above skips learned
+ * ranks); the first that answers wins, 0 when none does. */
+uint32_t S_UnitAbilityForOrder(edict_t *ent, cstring_t order, bool toggle) {
     uint32_t code = 0;
     if (!ent || !order) return 0;
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
-        if ((code = unit_order_ability_try(ent, order, ent->unit_state->ranks[i].code))) return code;
+        if ((code = unit_order_ability_try(ent, order, ent->unit_state->ranks[i].code, toggle))) return code;
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
         PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t listed = 0;
             if (strlen(token) == 4) memcpy(&listed, token, 4);
-            if ((code = unit_order_ability_try(ent, order, listed))) return code;
+            if ((code = unit_order_ability_try(ent, order, listed, toggle))) return code;
         }
     }
     FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)
-        if ((code = unit_order_ability_try(ent, order, ent->unit_state->overrides.added[i]))) return code;
+        if ((code = unit_order_ability_try(ent, order, ent->unit_state->overrides.added[i], toggle))) return code;
     return 0;
 }
 

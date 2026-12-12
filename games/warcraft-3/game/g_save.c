@@ -3142,8 +3142,6 @@ bool ReadGame(cstring_t filename) {
      * Force the restored timer-dialog model to republish on the next frame. */
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         level.timer_dialog_dirty_clients |= 1u << i;
-        level.timer_dialog_last_index[i] = -1;
-        level.timer_dialog_last_seconds[i] = -1;
         level.leaderboard_dirty_clients |= 1u << i;
     }
     G_DisableStartingResourceCheatForLoadedGame();

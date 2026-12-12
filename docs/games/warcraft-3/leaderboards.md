@@ -51,7 +51,13 @@ Save format version 162 persists the leaderboard registry as a count and that ma
 ## Known Limits
 
 - `showIcons` and per-item `showIcon` are stored but icons are not rendered yet because classic icon source/packing semantics are not established confidently.
-- Exact retail player-color/name styling remains to be pixel-matched. Row text and backdrop width are content-sized rather than hard-coded to a campaign-specific fixed width.
+- A row the script gives no colour draws its label and value in its player's colour (`WC3_PlayerColorRGB` of the
+  player's `color`), and the rows of the four neutral players (24-27) draw black, as 1.29.2 does: a probe map (a copy of
+  `(2)BootyBay.w3m` adding `LeaderboardAddItemBJ` rows, run in retail on a hidden display) drew Player 1 at
+  (255,3,3), Player 2 at (0,66,255), Player 5 at (255,252,0) and Neutral Hostile's row invisible. That is why Sheep Tag
+  sets its "Sheep:" and "Spirit:" rows to white. Rows of no player keep the FDF's item colour
+  (`wc3_leaderboard_player_colours.*`). Retail's title is left-aligned with an indent where ours is centred, and its
+  board sits at the 4:3 area's right edge (see #466); neither is matched yet. Row text and backdrop width are content-sized rather than hard-coded to a campaign-specific fixed width.
 - Only the player's assigned leaderboard is presented, matching the `PlayerSetLeaderboard` ownership model. Multiboard is a separate widget; see [multiboard-and-texttag.md](multiboard-and-texttag.md).
 
 These limits do not block the counted-objective path where a campaign script creates a board, assigns it to the player, adds one numeric row, and updates that row from 0 through a target value.
@@ -62,4 +68,4 @@ Tests cover creation, labels, item insertion/update, stable sorting/player looku
 
 ## Compact HUD Placement
 
-The board is anchored to `hud.corner`, the full-width top-right anchor (`UI_LoadHudCorner` in `hud.c`) it shares with the TimerDialog and the multiboard, at the same top offset as the TimerDialog; a visible multiboard stacks below it ([multiboard HUD](multiboard-and-texttag.md#hud)). When the client has a visible TimerDialog, the board moves below that dialog with a small authored gap; a client with no visible timer keeps the original top position. Its root/backdrop width is measured from the visible title and rows, while its height and list container are compacted to the actual visible row count.
+The board hangs from `hud.boards`, the board column it shares with the multiboard (`UI_LoadHudCorner` and `UI_WriteBoardColumn` in `hud.c`): under the resource bar at the 4:3 HUD's right edge in the Classic HUD, at the screen's edge in the Modern HUD, as 1.29.2 draws it on a 16:9 screen. Alone it takes the TimerDialog's top offset (0.035). A visible multiboard sits above it, whichever was displayed first, and the board drops below it ([multiboard HUD](multiboard-and-texttag.md#hud)). When the client has a visible TimerDialog and no multiboard, the board moves below that dialog with a small authored gap. Its root/backdrop width is measured from the visible title and rows, while its height and list container are compacted to the actual visible row count.

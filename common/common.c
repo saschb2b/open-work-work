@@ -52,9 +52,7 @@ double Com_MonotonicMilliseconds(void) {
 
 extern void Key_Init(void);
 
-#define MAXPRINTMSG 4096
 #define MAX_FS_MAPS 4096
-#define MAX_NUM_ARGVS 64
 #define MAX_ARG_CHARS 1024
 
 static int com_argc;
@@ -2001,25 +1999,36 @@ void MemFree(handle_t mem) {
     free(mem);
 }
 
-void Com_Quit(void) {
+/* What a quit and a fatal error both take down. A fatal error leaves the user's config as it is: the state it would
+ * write is what just failed. */
+static void Com_Shutdown(bool config) {
     Com_ServerWorkerShutdown();
     if (!Cvar_Integer("dedicated", 0)) {
         /* Frame-limited runs are diagnostics; writing them would persist command-line cvars into the user config. */
-        if (Cvar_Integer("com_frame_limit", 0) <= 0)
+        if (config && Cvar_Integer("com_frame_limit", 0) <= 0)
             Cvar_WriteConfig(Cvar_String("config", ""));
         CL_Shutdown();
     }
     SV_Shutdown();
     NET_Shutdown();
     FS_Shutdown();
+}
+
+void Com_Quit(void) {
+    Com_Shutdown(true);
     Sys_Quit();
 }
 
-void COM_InitArgv(int argc, cstring_t *argv) {
+/* Quake 2 ends a line over MAX_NUM_ARGVS with Com_Error(ERR_FATAL), which never returns there. This engine's
+ * Com_Error prints and returns, so the check fell through and copied every argument past the 65th on beyond com_argv,
+ * into the filesystem's archive table, and a scripted run crashed there a moment later. Refuse the line before
+ * writing anything instead: false with the reason on stderr, and Com_Init exits with a failure status. */
+bool COM_InitArgv(int argc, cstring_t *argv) {
     int i;
 
     if (argc > MAX_NUM_ARGVS) {
-        Com_Error(ERR_FATAL, "argc > MAX_NUM_ARGVS");
+        fprintf(stderr, "too many arguments: %d, at most %d; +exec a config file for longer scripts\n", argc, MAX_NUM_ARGVS);
+        return false;
     }
     com_argc = argc;
     for (i = 0; i < argc; i++) {
@@ -2029,6 +2038,7 @@ void COM_InitArgv(int argc, cstring_t *argv) {
             com_argv[i] = argv[i];
         }
     }
+    return true;
 }
 
 int COM_Argc(void) {
@@ -2203,7 +2213,7 @@ static void Com_Test_f(void) {
 }
 
 void Com_Init(int argc, cstring_t *argv) {
-    COM_InitArgv(argc, argv);
+    if (!COM_InitArgv(argc, argv)) Sys_Exit(EXIT_FAILURE); /* before Cbuf, cvars or files start: none to shut down */
     Cbuf_Init();
     Cvar_Init();
     FS_SetSheetHost(&MAKE(sheetHost_t,
@@ -2256,32 +2266,31 @@ void Com_Init(int argc, cstring_t *argv) {
     /* Leave generic +commands queued until client/UI modules register commands. */
 }
 
+_Thread_local jmp_buf *com_abortframe;
+_Thread_local char com_errormsg[MAXPRINTMSG];
+_Thread_local bool com_fatalunwinds;
+
+/* Quake 2's Com_Error: it never returns (common.h, docs/architecture/runtime.md#errors). It used to print and return
+ * for every code, so callers ran on with the state they had just refused (SV_ClearWorld wrote through the NULL grid it
+ * had reported), and its recursion guard stayed set after the first error, so every later one read as recursive. An
+ * error while one is being handled here (the shutdown failing) ends the process at once, as Quake 2's does. */
 void Com_Error(errorCode_t code, cstring_t fmt, ...) {
+    static _Thread_local bool recursive;
     va_list argptr;
-    static char msg[MAXPRINTMSG];
-    static bool recursive;
 
     if (recursive) {
-        fprintf(stderr, "recursive error after: %s", msg);
+        fprintf(stderr, "recursive error after: %s\n", com_errormsg);
+        Sys_Exit(1);
     }
-    
     recursive = true;
-
-    va_start(argptr,fmt);
-    vsnprintf(msg,sizeof(msg),fmt,argptr);
+    va_start(argptr, fmt);
+    vsnprintf(com_errormsg, sizeof(com_errormsg), fmt, argptr);
     va_end(argptr);
-    
-    switch (code) {
-        case ERR_QUIT:
-//            CL_Drop ();
-            recursive = false;
-//            longjmp (abortframe, -1);
-            break;
-        case ERR_DROP:
-            break;
-        default:
-            break;
+    fprintf(stderr, "********************\nERROR: %s\n********************\n", com_errormsg);
+    if (com_abortframe && (code == ERR_DROP || com_fatalunwinds)) {
+        recursive = false;
+        longjmp(*com_abortframe, code + 1);
     }
-    
-    fprintf(stderr, "%s", msg);
+    Com_Shutdown(false);
+    Sys_Exit(1);
 }

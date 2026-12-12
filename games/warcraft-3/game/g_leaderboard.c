@@ -72,9 +72,6 @@ void G_FreeLeaderboard(leaderboard_t *board) {
     FOR_LOOP(i, MAX_PLAYERS) if (level.player_leaderboards[i] == index) {
         level.player_leaderboards[i] = -1;
         level.leaderboard_dirty_clients |= leaderboard_client_mask(i);
-        /* The resource panel is stacked below this layer and needs the new
-         * offset after the assigned leaderboard disappears. */
-        level.multiboard_dirty_clients |= leaderboard_client_mask(i);
     }
     memset(board, 0, sizeof(*board));
     board->id = (uint32_t)index;
@@ -92,7 +89,6 @@ void G_SetPlayerLeaderboard(uint32_t player, leaderboard_t *board) {
     if (board && index < 0) return;
     level.player_leaderboards[player] = index;
     level.leaderboard_dirty_clients |= leaderboard_client_mask(player);
-    level.multiboard_dirty_clients |= leaderboard_client_mask(player);
 }
 
 void G_SetLeaderboardDisplayed(leaderboard_t *board, player_t *player, bool displayed) {
@@ -102,7 +98,6 @@ void G_SetLeaderboardDisplayed(leaderboard_t *board, player_t *player, bool disp
     else { uint32_t count = MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS); mask = count ? (uint32_t)((1ull << count) - 1ull) : 0; }
     if (displayed) board->displayed_clients |= mask; else board->displayed_clients &= ~mask;
     level.leaderboard_dirty_clients |= mask;
-    level.multiboard_dirty_clients |= mask;
 }
 
 bool G_IsLeaderboardDisplayed(leaderboard_t const *board, player_t const *player) {
@@ -120,9 +115,6 @@ void G_MarkLeaderboardDirty(leaderboard_t const *board) {
         if (level.player_leaderboards[i] == index) {
             uint32_t mask = leaderboard_client_mask(i);
             level.leaderboard_dirty_clients |= mask;
-            /* UI_WriteMultiboard computes its position from the visible
-             * leaderboard height, so refresh the lower layer as well. */
-            level.multiboard_dirty_clients |= mask;
         }
 }
 
@@ -135,9 +127,6 @@ void G_UpdateLeaderboards(void) {
         if (!game.clients[i].connected) { level.leaderboard_dirty_clients &= ~(1u << i); continue; }
         ent = G_GetPlayerEntityByNumber(game.clients[i].ps.number);
         if (ent && ent->client) UI_WriteLeaderboard(ent);
-        /* The multiboard stacks directly below this viewer's board, so any
-         * re-authored (or cleared) leaderboard re-anchors it in the same frame. */
-        level.multiboard_dirty_clients |= 1u << i;
         level.leaderboard_dirty_clients &= ~(1u << i);
     }
 }

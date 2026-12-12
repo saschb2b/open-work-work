@@ -11,7 +11,8 @@
 #include "g_local.h"
 
 /* One order: its name, its id and, for a spell order the engine casts through ability_t, the stock ability that
- * owns it (unit_spell_code_for_order resolves a unit's concrete alias from it; 0 for every other order). A name
+ * owns it (unit_spell_code_for_order resolves a unit's concrete alias from it; 0 for every other order, whose spell
+ * answers it through its profile Order, S_AbilityOrder). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {

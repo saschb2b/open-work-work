@@ -1394,8 +1394,12 @@ CLIENTCOMMAND(Autocast) {
          * custom object data gives them the same ability rawcode. */
         if (ent->class_id != main->class_id) continue;
         if (!G_UnitAbilityLevel(ent, FS_SLKKey(classname))) continue;
-        if (G_SetUnitAutocast(ent, FS_SLKKey(classname), enabled)) {
+        uint32_t const code = FS_SLKKey(classname);
+        if (G_SetUnitAutocast(ent, code, enabled)) {
             changed = true;
+            /* The right-click issues the autocast's on or off order ("flamingarrows", "healoff"); it issued none
+             * before (issue #480). */
+            S_SpellPublishOrder(ent, code, S_ToggleOrder(code, enabled), &(spellTarget_t){ .type = SPELL_TARGET_NONE });
             /* The toggle itself must not interrupt active work or movement, but
              * an already-idle worker should respond immediately rather than
              * waiting for the next staggered 300 ms acquisition slot. */
@@ -3459,6 +3463,9 @@ static void CMD_UIHud(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         ent->client->presentation_dirty = true;
         ent->client->infopanel.entity = UINT32_MAX;
         ent->client->infopanel.count = -2;
+        /* The multiboard and leaderboard follow the resource bar to the 4:3 HUD's edge or the screen's. */
+        level.multiboard_dirty_clients |= 1u << (uint32_t)(ent->client - game.clients);
+        level.leaderboard_dirty_clients |= 1u << (uint32_t)(ent->client - game.clients);
         if (ent->client->connected) G_RefreshInventoryLayer(ent);
     }
 }

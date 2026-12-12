@@ -57,6 +57,7 @@ BZ_ABILITY_PROC(CAbilityIncinerate) {
     if (msg == A_TOGGLE_ON || msg == A_AUTOCAST_ON)
         return ent && ent->unit_state && ent->unit_state->autocast == code;
     if (msg == A_AUTOCAST_SET) return true;
+    if (msg == A_ORDER) return S_SpellToggleOrder(ent, call, true);
     /* Attack modifiers are consumed by confirmed hits, not periodic target acquisition. */
     if (msg == A_AUTOCAST_ACQUIRE) return false;
     if (msg != A_STATUS_DEATH || !slot) return CAbilitySimpleSpell(ent, msg, call);

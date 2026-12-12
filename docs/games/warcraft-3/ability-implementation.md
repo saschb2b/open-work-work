@@ -268,8 +268,9 @@ campaign ability `Arsg`, whose AbilityData base is Feral Spirit `AOsf`. The
 order name is inherited, but `Arsg` summons one `ngzc`; the base `AOsf` row
 summons two Spirit Wolves. `wc3_spell.rexxar_spiritwolf_order_uses_learned_summon_misha_alias`
 drives that immediate order and checks the concrete summon type and ability
-identity. An order an ability authors itself, such as Channel's Base Order ID, resolves through `A_BASE_ORDER`
-([Ability Message Procedures](ability-procedures.md#orders-an-ability-authors)).
+identity. Every other spell answers the order `S_AbilityOrder` gives it: an order it authors itself (Channel's Base
+Order ID, `A_BASE_ORDER`), else its stock profile's `Order`; a new spell needs no order table row or `orders` list for
+its profile order to work ([Ability Message Procedures](ability-procedures.md#orders-an-ability-authors)).
 
 ### 6. Verify the focused pattern, then the family
 

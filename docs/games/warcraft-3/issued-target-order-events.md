@@ -46,7 +46,23 @@ The missing contract was not a trigger-queue or coroutine failure: Open Work Wor
 
 `G_IssueUnitTargetOrder()` publishes accepted movement/combat/repair target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, and `GetOrderTargetDestructable()`. Shift-queued target orders likewise publish once at insertion rather than again when they execute.
 
+## Command-card spell clicks
+
+A spell clicked on the command card issues the spell's order as the order natives do: once the click is valid (the
+target picked, mana and cooldown checked) and before the cast, `spell_issue_order` (`s_spell.c`) publishes the
+immediate, target or point event with the order `S_AbilityOrder` gives the spell (its stock profile `Order`, or a
+Channel's Base Order ID). A trigger on "a unit is issued an order" therefore sees the cast before its own spell
+events, as in retail. A click the spell refuses issues nothing. Before, the click cast by rawcode and published no
+issued-order event, so `GetIssuedOrderId` stayed 0 (issue #463). Tests: `wc3_spell.button_click_*`.
+
+A toggle's click issues its on or off order (`defend`, `undefend`) once the flip took, and a right-click on an
+autocast its on or off order (`flamingarrows`, `healoff`); see
+[Toggle orders](ability-procedures.md#toggle-orders) (issue #480). Tests: `wc3_spell.toggle_*`.
+
 ## Known limitations
+
+- An item's inventory click issues its slot's order (`useslot1`..6) in retail; it publishes no issued-order event
+  here yet.
 
 - The order table holds all 348 orders of Warcraft III 1.29.2, so every order the engine dispatches by name has its retail id; a string outside it gives 0. Build orders use the structure rawcode directly.
 - Training, upgrading and researching publish the immediate issued-order event only when a JASS order native starts them; the command card's buttons and the AI do not publish it yet.
