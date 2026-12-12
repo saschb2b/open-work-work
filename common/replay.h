@@ -113,5 +113,6 @@ uint32_t Replay_Seek(replay_t const *rp, uint32_t perspective, uint32_t view, ui
                      void *ctx);
 uint32_t Replay_Advance(replay_t const *rp, uint32_t cursor, uint32_t perspective, uint32_t view, uint32_t until,
                         replayVisit_t visit, void *ctx);
+uint32_t Replay_BeginTime(replay_t const *rp, uint32_t perspective);
 
 #endif

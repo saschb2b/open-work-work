@@ -1,7 +1,7 @@
 # Replays
 
 Every game the server runs is recorded to `<home>/replays/LastReplay.owr` (issue #552). This page is the recorder,
-the file format and how a viewer seeks. Retail `.w3g` replays are a different thing (a log of player commands
+the file format, how a viewer seeks and the client's playback. Retail `.w3g` replays are a different thing (a log of player commands
 replayed through a deterministic simulation) and are not read.
 
 ## What is recorded
@@ -78,7 +78,45 @@ Known limits of a seek, both from what the client was sent:
 - Full vision builds snapshots with the perspective's `CustomizeEntity`, so what that player could never see
   (enemy invisible units) stays hidden there too.
 
+## Playback
+
+`client/cl_replay.c` plays a replay as Quake 2 played a demo: the client is "connected" to nothing (`cls.state`
+moves as in a game, `CL_ReplayActive()` is true) and `CL_ReplayFrame`, called in `CL_FramePrepare` after
+`CL_ReadPackets`, hands the records of the watched perspective and view up to the replay clock to
+`CL_ParseServerMessage`.
+
+| Step | What happens |
+|---|---|
+| `replay [file]` (`CL_ReplayStart`) | a name in `<home>/replays` or a path, `LastReplay.owr` without one; refused during a game. `CL_ClearState`, then only the SIGNON records: `CS_WORLD` starts the loading screen, the recorded loading screen lets `CL_PrepRefresh` load the map, and playback sets `cl.precache_ready` (a server's signon ends with a "precache" the recording starts after) |
+| map loaded (`cl.refresh_prepped`) | the first perspective is shown from its BEGIN (`CL_ReplayShow`); its first snapshot makes the client active as in a game |
+| every frame | the replay clock advances by the frame's milliseconds times the speed (0.5x carries half milliseconds), and `cl.time` is set to it, so snapshots interpolate towards it at any speed; at the end it stops, paused |
+| seek, other player, fog/full (`CL_ReplayShow`) | `CL_ReplayReset` clears what records rebuild (HUD layers but the loading one, windows, fog planes, minimap pings, temp entities, music, sounds, frame history, every configstring that is not an asset registration) and `Replay_Seek` applies the records again with `cl_replay.seeking` set, so `CL_ParseSound` plays nothing; a player who joined later is shown from their BEGIN |
+| what the client sends | `CL_SendCmd` clears the message and the reliable stream: orders, `begin`, sound receipts and chat go nowhere; `CL_SendDisconnect` sends nothing |
+| full vision | `CL_ReplayViewFlags` adds `RDF_NOFOG` and `RDF_NOFOGMASK` to the view, so neither the world nor the minimap draws fog |
+
+`client/cl_replay_bar.c` draws the controls below the HUD's top bar (`CL_ReplayDraw` after the HUD in
+`SCR_DrawScreenField`) and takes every input first (`CL_ReplayInputEvent` in `CL_InputEvents`), so the HUD, the
+world and the camera never see a click or a key: watching is read-only and the camera is the watched player's. The
+console still opens.
+
+| Control | Bar | Key | Command |
+|---|---|---|---|
+| Pause, play | Pause / Play | Space | `replay_pause` |
+| Jump back, ahead 10 s | `<<`, `>>` | Left, Right | `replay_skip -10`, `replay_skip 10` |
+| Speed 0.5x, 1x, 2x, 4x, 8x | `-`, `+` | `-`, `+` | `replay_speed -1`, `replay_speed 1` |
+| Seek | click or drag the seek bar (seeks on release) | Home: the start | `replay_seek <seconds>` |
+| Player watched | their name (next player) | Tab, 1..9 | `replay_view <n>` |
+| Their fog or full vision | Their fog / Full vision | V | `replay_view <n> full` |
+| Leave | | Escape | `disconnect` |
+
+A seek applies every event of the perspective from its BEGIN (only snapshots are skipped up to the keyframe), so it
+costs more the later the time sought; HUD state has no keyframes of its own yet.
+
 ## Tests
+
+`games/warcraft-3/tests/test_client_replay.c` (`tools/oww.py test core 'replay_playback.*'`) writes a replay of two
+players as the recorder does and plays it through the real parser: the first player from the start, speeds and the
+end, a seek back that clears a configstring set later and plays no sound, full vision, and a player who joined late.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

@@ -260,6 +260,13 @@ void Replay_Free(replay_t *rp) {
     memset(rp, 0, sizeof(*rp));
 }
 
+/* Game time a perspective first begins at (its player joined late, or rejoined), UINT32_MAX if it never does. */
+uint32_t Replay_BeginTime(replay_t const *rp, uint32_t perspective) {
+    FOR_EACH_ARRAY(replayEntry_t, e, rp->entries)
+        if (e->type == REPLAY_REC_BEGIN && e->perspective == perspective) return e->time;
+    return UINT32_MAX;
+}
+
 static bool Replay_Shows(replayEntry_t const *e, uint32_t perspective, uint32_t view) {
     if (e->perspective != perspective) return false;
     if (e->type == REPLAY_REC_BEGIN || e->type == REPLAY_REC_EVENTS) return true;
