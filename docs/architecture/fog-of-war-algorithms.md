@@ -279,7 +279,8 @@ The authoritative grid in `games/warcraft-3/game/g_fow.c` and presentation layer
 - **Retail three-state shading, smooth edges, and lazy VRAM**:
   - Terrain (`sd_default`), models (`sd_model`), particles (`sd_particle`), and minimap fog (`sd_minimap_fog`) apply
     retail 1.29.2 `UI\MiscData.txt` `[FogOfWar]` constants: explored terrain mixes toward `(16,16,32)/255` at alpha
-    `170/255`, explored objects/particles multiply by `(64,64,96)/255`, and `RDF_NOFOGMASK` (`FogMaskEnable(false)`)
+    `170/255`, explored objects/particles multiply by `(64,64,96)/255`, `RDF_NOFOG` (`FogEnable(false)`) clears both
+    world and minimap fog (`R_GetFogOfWarTexture` / `R_GetMinimapFogOfWarTexture`), and `RDF_NOFOGMASK` (`FogMaskEnable(false)`)
     switches unexplored areas from opaque black/discard to dark translucent shading (`25/255` terrain, `(32,32,48)/255`
     objects, `230/255` minimap alpha) via `sceneLight_t.fogMask`.
   - `R_UpdateFogOfWarData` smoothly fades displayed fog toward authoritative updates (`R_FogFadeStep`) and runs a

@@ -568,6 +568,8 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
         CL_SetGameplayInput();
     }
 
+    bool const seed_camera = (cl.viewDef.camerastate[0].fov <= 0.0f || cl.viewDef.camerastate[0].zfar <= 0.0f) &&
+                             cl.playerstate.fov > 0.0f && cl.playerstate.zfar > 0.0f;
     cl.viewDef.camerastate[1] = cl.viewDef.camerastate[0];
     cl.viewDef.camerastate[0].origin = cl.playerstate.vieworigin;
     cl.viewDef.camerastate[0].viewangles = cl.playerstate.viewangles;
@@ -577,6 +579,10 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
     cl.viewDef.camerastate[0].fov = cl.playerstate.fov;
     cl.viewDef.camerastate[0].znear = cl.playerstate.znear;
     cl.viewDef.camerastate[0].zfar = cl.playerstate.zfar;
+    /* The first snapshot has no prior camera sample to interpolate from; without
+     * seeding both slots, a map that pauses on frame 0 renders with lerpfrac=0
+     * against a zeroed fov/zfar/distance camera and draws a blank screen. */
+    if (seed_camera) cl.viewDef.camerastate[1] = cl.viewDef.camerastate[0];
 
     /* Prediction expires if a game rejects/clamps input, and yields immediately to scripted UI ownership. */
     if (cl.playerstate.client_ui_state != CLIENT_UI_GAME) {

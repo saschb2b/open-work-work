@@ -5693,6 +5693,35 @@ TEST(net, location_cursor_flags_round_trip_and_clear) {
     T_EQ(out.stats[UI_PLAYERSTAT_CURSOR_FLAGS], 0);
 }
 
+/* First snapshot with a valid camera projection seeds both interpolation slots so a paused frame 0 renders. */
+TEST(net, first_playerinfo_seeds_both_camera_samples) {
+    uint8_t buf[256];
+    sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+    player_t from = {0};
+    player_t first = { .number = 1, .client_ui_state = CLIENT_UI_GAME, .vieworigin = { 128, 256, -48 },
+                       .viewangles = { 326, 0, 0 }, .distance = 1650, .fov = 50, .znear = 100, .zfar = 5000 };
+    player_t second = first;
+    second.vieworigin = (vec3_t){ 300, 400, -48 };
+
+    test_client_stubs_init();
+    MSG_WriteByte(&sb, svc_playerinfo);
+    MSG_WriteDeltaPlayerState(&sb, &from, &first);
+    CL_ParseServerMessage(&sb);
+    FOR_LOOP(i, 2) {
+        T_FEQ(cl.viewDef.camerastate[i].origin.x, 128.0f, 0.001f);
+        T_FEQ(cl.viewDef.camerastate[i].distance, 1650.0f, 0.001f);
+        T_FEQ(cl.viewDef.camerastate[i].fov, 50.0f, 0.001f);
+        T_FEQ(cl.viewDef.camerastate[i].zfar, 5000.0f, 0.001f);
+    }
+
+    sb = make_msg_buf(buf, sizeof(buf));
+    MSG_WriteByte(&sb, svc_playerinfo);
+    MSG_WriteDeltaPlayerState(&sb, &first, &second);
+    CL_ParseServerMessage(&sb);
+    T_FEQ(cl.viewDef.camerastate[0].origin.x, 300.0f, 0.001f);
+    T_FEQ(cl.viewDef.camerastate[1].origin.x, 128.0f, 0.001f);
+}
+
 /* FDF FontJustificationOffset uses Y-up (e.g. EscMenuButtonTextTemplate's 0.0 -0.002 nudges text down), while
  * client screen rects are Y-down. Previously SCR_LayoutDrawString added offsety without negating it. */
 TEST(net, layout_string_negates_fdf_y_justification_offset) {

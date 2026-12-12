@@ -257,7 +257,11 @@ Units move using the same system as normal gameplay: JASS scripts issue move ord
 Camera follows units via `SetCameraTargetController`. The camera interpolation runs in `G_RunClients()` each frame, lerping position/FOV and other scalar fields between `camera.start_time` and `camera.end_time`. Euler angle components use `CL_GameLerpDegrees()` with WC3 shortest-periodic-arc interpolation rather than raw numeric lerp. This is required because Warcraft-authored angle-of-attack values can represent the same orientation with numbers separated by whole revolutions: for example `CameraSetupSetField(..., 304)` stores pitch `-394`, while `ResetToGameCamera` uses `326`; those differ by `720` degrees but are equivalent modulo `360`. Raw lerp makes the camera rotate under the terrain and back over it during cinematic cleanup. The snapshot carries Euler `viewangles`; the client converts those to quaternions and slerps between 10 Hz samples. The `G_UpdateCameraTarget` function follows `target_controller` unit's position plus offset. When `inheritOrientation` is true, the authoritative camera also follows the unit facing. WC3 entity state stores unit facing in radians, while camera rotation is authored in degrees, so the runtime first converts with `RAD2DEG` and then applies the same authored-camera convention (`viewangles.z = 90 - facingDegrees`). The controller's behaviour is one `cameraTargetMode_t` in `camera.target_mode`: `CAMERA_TARGET_FOLLOW`, `CAMERA_TARGET_FOLLOW_FACING` (`inheritOrientation`), or `CAMERA_TARGET_ORIENT` (`SetCameraOrientController`). Clearing or replacing the target controller resets it to `CAMERA_TARGET_FOLLOW`.
 
 `PanCameraToWithZ` and `PanCameraToTimedWithZ` author a camera-target Z offset in
-addition to X/Y. `G_RunClients()` interpolates that offset and the near/far clip
+addition to X/Y, matching retail 1.29.2's `CGameCamera::Pan` / `PanTimed` instant-snap
+guards (`0x5e1a00` / `0x5e1d70`): when the clamped XY displacement is below `0.001`
+world units, or when `PanCameraToTimedWithZ`'s authored duration is below `0.001`
+seconds, the camera snaps XY and leaves `CAMERA_FIELD_ZOFFSET` unchanged (covered by
+`wc3_camera_pan_z.*` in `t_camera_pan_z.c`). `G_RunClients()` interpolates that offset and the near/far clip
 planes alongside the other camera values, and the WC3 player snapshot transports
 all three to the client. The server camera sample remains exact; during map
 registration the renderer builds a separate blurred terrain source, and the

@@ -54,6 +54,14 @@ TEST(renderer_fow, shaders_include_three_state_fog_and_mask_toggle) {
     T_ASSERT(strstr(sd_minimap_fog.FragmentBody, "230.0 / 255.0") != NULL);
 }
 
+TEST(renderer_fow, minimap_fog_texture_honors_nofog_flag) {
+    T_EQ(R_SelectMinimapFogTexture(0, 55, 7), 55u);
+    T_EQ(R_SelectMinimapFogTexture(RDF_NOFOGMASK, 55, 7), 55u);
+    T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG, 55, 7), 7u);
+    T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG | RDF_NOFOGMASK, 55, 7), 7u);
+    T_EQ(R_SelectMinimapFogTexture(0, 0, 7), 7u);
+}
+
 TEST(renderer_fow, classic_only_shader_guards_preserve_classic_uniforms) {
     T_ASSERT(strstr(sd_default.FragmentBody, "BZ_CLASSIC_ONLY") != NULL);
     T_ASSERT(strstr(sd_default.VertexBody, "BZ_CLASSIC_ONLY") != NULL);
