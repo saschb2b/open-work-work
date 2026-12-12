@@ -144,6 +144,7 @@ static void test_command_imports(void) {
     mi.AudioDevice = test_audio_device;
     mi.SetTextInput = test_set_text_input;
     mi.version = "test";
+    UI_RegisterMenuCommands(); /* not only through an earlier test's M_Init (issue #497) */
 }
 
 static int fake_image_index(cstring_t name) {
@@ -905,6 +906,21 @@ static void reset_ui_state(void) {
 
     M_SetActive(true);
 }
+
+/* Every test of the menu suite starts as in a fresh process, not from what the test before it left
+ * (docs/unit-testing-cookbook.md#order-independent-tests): reset_ui_state's imports, which M_Shutdown releases
+ * through, then a menu with no screen, no glue transition and no frames, active, the LAN screen in its browser mode
+ * (not a skirmish's), in the fixture's window and Reign of Chaos edition. */
+static void test_menu_before_each(void) {
+    reset_ui_state();
+    M_Shutdown();
+    M_SetActive(true);
+    LAN_ShowBrowser();
+    test_window_size = MAKE(size2_t, 1000, 750);
+    test_canvas_policy = UI_CANVAS_STRETCH;
+    test_fs_expansion = false;
+}
+__attribute__((constructor)) static void register_menu_reset(void) { Test_SetBeforeEach(test_menu_before_each); }
 
 TEST(menu_fdf, parse_single_frame_definition) {
     frameDef_t *root;
@@ -7274,6 +7290,13 @@ TEST(menu_fdf, internet_list_filters_sorts_searches_and_joins_by_service_index) 
     test_online_refreshes = 0;
     test_glue_tick(15000); /* the list searches again by itself */
     T_EQ(test_online_refreshes, 1u);
+    /* The list keeps its view across visits: leave the one it opened with, most players first in open rooms. */
+    if (search) UI_SetEditValue(search, "");
+    Cmd_ExecuteString("menu_online_slots 0");
+    Cmd_ExecuteString("menu_online_maps 0");
+    Cmd_ExecuteString("menu_online_sort 0");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 1u);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -7375,6 +7398,7 @@ TEST(menu_fdf, map_browser_filter_popups_apply_sort_and_players) {
     test_glue_tick(667);
     test_pick_popup_on_root("OnlineBrowser", "OnlineBrowserMapsMenu", "OnlineBrowserMapsPopupMenuMenu", 1, queued, sizeof(queued));
     T_STREQ(queued, "menu_online_maps 1");
+    Cmd_ExecuteString("menu_online_maps 0"); /* the Internet list keeps its filters across visits */
 
     M_Shutdown();
     Cmd_ExecuteString("menu_ingame");

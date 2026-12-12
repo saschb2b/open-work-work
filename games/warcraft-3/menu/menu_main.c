@@ -470,7 +470,9 @@ static void UI_MenuGameSetupStart_f(void) {
     }
 }
 
-static void UI_RegisterMenuCommands(void) {
+/* Once per process: commands keep their function pointers across M_Shutdown and M_Init. The menu tests call it
+ * too, so a test run alone has the commands an earlier test's M_Init would otherwise have registered. */
+void UI_RegisterMenuCommands(void) {
     if (ui_menu_commands_registered) return;
     FOR_LOOP(i, sizeof(menu_commands) / sizeof(menu_commands[0]))
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
