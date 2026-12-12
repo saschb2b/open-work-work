@@ -16,6 +16,8 @@
                            // a map of 1.29.2 has
 #define ED_OBJ_INV 6       // inventory slots the Inventory page lists: a hero's (UnitData.slk's AInv, 6 slots)
 #define ED_OBJ_VARIATIONS 32 // the variation menu's entries at most: 1.29.2's Doodads.slk numVar is at most 10
+#define ED_ABIL_GOLD MAKEFOURCC('A', 'g', 'l', 'd') // UnitAbilities.slk abilList: a gold mine, with a gold amount (the
+                                                    // dialog's and the Inspector's Gold Amount)
 
 /* The dialogs' parts: keys of [UnitPropertiesDialog] (OU_) and [DoodadPropsDialog] (OD_) with _Pos and _Size after
  * them (ed_objprops_data.c's ed_obj_parts), each relative to its area as the file says. */

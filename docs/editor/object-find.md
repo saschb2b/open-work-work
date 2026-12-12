@@ -21,19 +21,19 @@ its icon through the Object Editor's own lookup.
   the tables hold it: a choice's data instead of its string, `0` or `1` for a bool, a `WESTRING_` key as the key (a
   `TRIGSTR_` reference still shows its `war3map.wts` text). The view holds for every tab until switched back.
   **TODO:** World Editor puts these texts together in its code; the forms are not compared with it running.
-- **Find** (Edit > Find, Ctrl+F). The dialog asks for a text and has the case box. OK or Enter chooses the first
+- **Find** (Edit > Find, Ctrl+Shift+F; Ctrl+F is the field list's filter). The dialog asks for a text and has the case box. OK or Enter chooses the first
   object of the tab, in the tree's order from its top, whose row holds the text, opens the nodes above it and scrolls
   the tree to it; with none the choice stays. The row is the text the tree shows, so in raw data an id finds its
   object (`h001`). Find Next (Ctrl+G) and Find Previous (Ctrl+Shift+G) go on from the chosen object and wrap around;
   they are grey until a text was searched. **TODO:** only ASCII letters lose their case.
-- **No search in the field list.** 1.29.2's data has one `[FindDialog]` and one set of Find strings, all of them the
-  object tree's; this editor adds none.
+- **The field list's filter** is the editor's own: 1.29.2's data has one `[FindDialog]` and one set of Find strings,
+  all of them the object tree's. Ctrl+F and the filter are on [their own page](object-filter.md).
 - **The keys.** World Editor's accelerators are in `World Editor.exe`, not in its data files. Its main window's menu,
   read from the running program with `GetMenuString`, gives the Module menu's: Terrain Editor F3, Trigger Editor F4,
   Sound Editor F5, Object Editor F6, Campaign Editor F7, AI Editor F8, Object Manager F11, Import Manager F12. So F3
   is taken and cannot be Find Next. The Object Editor's own menu was not read (the install's World Editor stops at
-  its licence dialog, which is the owner's to accept), so **TODO:** Ctrl+D, Ctrl+F, Ctrl+G and Ctrl+Shift+G are this
-  editor's choice, not compared.
+  its licence dialog, which is the owner's to accept), so **TODO:** Ctrl+D, Ctrl+F, Ctrl+Shift+F, Ctrl+G and
+  Ctrl+Shift+G are this editor's choice, not compared.
 - **`ed_state`.** While the window is open the line ends with the Object Editor's keys
   ([scripted control](scripted-control.md)): `oe=` the tab (`units`, `items`, `destructables`, `doodads`,
   `abilities`, `buffs`, `upgrades`), `oe_raw=` 0 or 1, `oe_object=` the chosen object's id or `none`, `oe_field=` the chosen field's id or
@@ -57,6 +57,6 @@ its icon through the Object Editor's own lookup.
   `war3map.w3u` gives the custom `h001` a name (`Wache-R`, `Wache-X`) and an icon (`uico`) no table has:
   `editor.object_editor_shows_raw_data_and_ed_state_names_object_and_field` (the View menu's item and Ctrl+D switch
   the tree and the fields to ids and back; `ed_state` names tab, object, field and value, and nothing with the window
-  closed), `editor.object_editor_find_chooses_the_objects_whose_names_match` (Ctrl+F, the dialog from `[FindDialog]`,
+  closed), `editor.object_editor_find_chooses_the_objects_whose_names_match` (Ctrl+Shift+F, the dialog from `[FindDialog]`,
   the first match, Find Next and Previous around the tab, the case box, an id found in raw data),
   `editor.unit_palette_shows_a_custom_unit_by_its_own_name_and_icon`.

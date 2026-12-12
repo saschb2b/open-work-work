@@ -6,6 +6,8 @@
 
 #define BOT_GUARD_RETURN_RANGE 82.006f // world units; avoid resetting movement for guards already standing near their post
 #define BOT_BUILD_GRID 32.0f // world units; WC3 structures snap to this placement-cell interval
+#define BOT_MINE_FACE_REACH 2.0f // ratio to a mine's nearest ground; BZ_COMPAT_GUESS: a square footprint's face is up to
+                                 // sqrt(2) as far, plus cell rounding; tells the mine's own face from ground past trees
 #define BOT_BUILD_SEARCH_RINGS 32 // 32-unit grid rings; searches 1024 world units around a town for legal placement
 #define BOT_INJURED_HEALTH_FRACTION 0.5f // retail AI Editor: units below 50% life are treated as injured
 #define BOT_TOWERED_BASE_RADIUS 1024.0f // world units; BZ_COMPAT_GUESS: exact retail IsTowered base-proximity radius is unknown
@@ -915,6 +917,8 @@ int32_t G_BotNextExpansion(player_t *player) {
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
                             (unit->orders ? unit->orders->build_project : 0) == bot->expansion.hall_id) { builder = unit; break; }
         if (builder) return 0;
+        G_BotTrace(PLAYER_NUM(player), NULL, "expansion_order_lost", "hall=%.4s mine=(%.1f,%.1f)",
+            (cstring_t)&bot->expansion.hall_id, bot->expansion.position.x, bot->expansion.position.y);
         bot->expansion.valid = false;
         bot->expansion.build_accepted = false;
         bot->expansion.hall_id = 0;
@@ -982,18 +986,42 @@ edict_t *G_BotExpansionPeon(player_t *player) {
     return best;
 }
 
+/* A hall serves its mine only from a site its workers walk straight to the mine from: stepping from the mine's centre
+ * toward the site, the first ground a worker can stand on, within `reach`, is the mine's face on that side, and the
+ * line from there to the site must be walkable. A site in the worker's walkable region can still be behind a tree line
+ * from the mine; past `reach` the first ground is beyond trees that hug the mine. */
+static bool G_BotSiteFacesMine(vec2_t const *mine, vec2_t const *site, float radius, float reach) {
+    float const len = Vector2_distance(mine, site);
+    for (float t = 0.0f; t <= MIN(len, reach); t += BOT_BUILD_GRID * 0.5f) {
+        vec2_t const face = Vector2_lerp(mine, site, t / len);
+        if (CM_PointIsPathableForRadius(&face, radius)) return CM_LineIsWalkableForRadius(&face, site, radius);
+    }
+    return false;
+}
+
 bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     edict_t *mine = G_BotExpansionMine(player);
     UnitBalance_t const *balance = hall_id ? G_UnitBalance(hall_id) : NULL;
     UnitProfile_t const *profile = hall_id ? G_UnitProfile(hall_id) : NULL;
-    vec2_t center, from;
+    float const radius = MAX(0.0f, worker ? worker->collision : 0.0f);
+    uint32_t region;
+    float reach;
+    vec2_t center, face;
     if (!bot || !mine || !worker || !G_BotExpansionWorker(player, worker) || !balance || !profile ||
         !G_UnitIsBuilding(hall_id) || !G_WorkerCanBuild(worker, hall_id) ||
         player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
         player->stats[PLAYERSTATE_RESOURCE_LUMBER] < balance->lumberCost) return false;
     center = bot->expansion.position;
-    if (!G_BotWorkerStart(worker, &from)) return false;
+    /* Fix: a site was taken only on a straight walkable line from the worker, in the main base thousands of units
+     * away. On Lost Temple there was none, and SetExpansion's false ends every pass of common.ai's OneBuildLoop before
+     * the House, Keep and army it asks for after the expansion (#585). A line from beside the mine failed as well:
+     * the pathable point nearest a mine backed by trees is behind it, out of sight of the open side. The site and the
+     * mine must be in the worker's walkable region (it gets there by its own routing), and the site must face the
+     * mine. */
+    if (!(region = CM_StaticRegionForRadius(&worker->s.origin2, radius)) || CM_StaticRegionForRadius(&center, radius) != region ||
+        !CM_ClosestPathablePointForRadius(&center, radius, &face)) return false;
+    reach = BOT_MINE_FACE_REACH * Vector2_distance(&center, &face);
     /* undead.ai expands with UNDEAD_MINE: a building made on a mine (isBuildOn) goes on the mine itself, as the
      * player's own Haunt order and Blizzard.j's IssueBuildOrderByIdLocBJ put it. The ring search below never
      * reaches a mine's centre, so the Acolyte never left. */
@@ -1011,15 +1039,20 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
             vec2_t point;
             if (abs(x) != ring && abs(y) != ring) continue;
             point = MAKE(vec2_t, center.x + x * BOT_BUILD_GRID, center.y + y * BOT_BUILD_GRID);
-            if (!G_BotBuildSiteReachable(worker, &from, &point)) continue;
+            if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
+                continue;
             if (G_IssueBuildOrder(worker, hall_id, &point)) {
                 bot->town_spot_valid = false;
                 bot->expansion.hall_id = hall_id;
                 bot->expansion.build_accepted = true;
+                G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
+                    worker->s.number, (cstring_t)&hall_id, point.x, point.y);
                 return true;
             }
         }
     }
+    G_BotTrace(PLAYER_NUM(player), NULL, "expansion_no_site", "worker=%d hall=%.4s mine=(%.1f,%.1f)",
+        worker->s.number, (cstring_t)&hall_id, center.x, center.y);
     return false;
 }
 

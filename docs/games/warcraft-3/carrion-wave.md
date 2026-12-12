@@ -2,7 +2,7 @@
 
 `games/warcraft-3/game/skills/s_area_spell.c` owns the travelling wave
 shared by Carrion Swarm (`AUcs`/`ACca`) and Crushing Wave (`ACcv`/`ACc2`/`ACc3`).
-This is distinct from Shockwave (`AOsh`), whose corridor damage is immediate.
+Shockwave (`AOsh`) rides the same record with a sweep of its own ([Shockwave](shockwave.md)).
 
 ## Authoritative gameplay
 

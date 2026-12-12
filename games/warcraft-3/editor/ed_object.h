@@ -23,6 +23,8 @@
 #define ED_OBJ_NUM 64       // bytes; a number field's value as text: "%.9g" of a float is 16 at most, kept wide
 #define ED_OBJ_CHANGED_R 192   // a changed value's colour, red; Gameplay Constants' list marks with it too
 #define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
+#define ED_OBJ_TREE 0.38f      // the tree's share of the window's width (TODO: World Editor's is its code's, not compared)
+#define ED_OBJ_UNDO 256        // bytes; an edit's name in the Edit menu (ed_object_undo.c), which is 320 pixels wide
 
 /* What a number field makes of a typed text (Ed_ObjWithin, ed_object.c; the value dialog acts on it): no number, a
  * number within the field's limits, or one a limit cut. */
@@ -66,6 +68,7 @@ typedef struct {
     w3ObjEnums_t enums;
     w3ObjData_t data[W3O_KINDS];
     char (*labels[W3O_KINDS])[ED_OBJ_LABEL];       /* each field's "Category - Name", by the data's field order */
+    uint16_t *named[W3O_KINDS];                   /* bytes of each label before its Name: the category and " - " */
     uint32_t *order[W3O_KINDS];                   /* the fields by label */
     char (*choices)[ED_MAX_STRING];               /* every choice's string, the enums' types and choices in order */
     uint32_t num_choices;
@@ -95,10 +98,12 @@ typedef struct {
 extern edObjects_t edoe;
 
 /* CMD_OBJECTS: the kind's object file and war3map.wts as bytes before and after the edit (empty: the map had no such
- * file then), which undo and redo decode into the document. The command owns them. */
+ * file then), which undo and redo decode into the document, and the edit's name in the Edit menu (ed_object_undo.c;
+ * empty: World Editor's Object Editor). The command owns them. */
 struct edObjCmd {
     w3ObjKind_t kind;
     edBytes_t file[2][2];
+    char name[ED_OBJ_UNDO];
 };
 
 /* ed_object.c */
@@ -143,6 +148,10 @@ bool Ed_ObjShortcut(SDL_Event const *e);
 bool Ed_ObjTextField(float x, float y, float w, float h);
 void Ed_ObjClose(void);
 void Ed_ObjReveal(void);
+/* Another module's way to a value (#541's search): the chosen object's field of this id at a level, the list
+ * scrolled to it and its value dialog open, as a double click on its row; false when no object is chosen or the tab
+ * has no such field for it. */
+bool Ed_ObjEditField(uint32_t id, uint32_t level);
 /* ed_we.c: World Editor's strings, loaded until the data is freed; NULL when they do not parse */
 stbIniCache_t const *Ed_Strings(void);
 /* ed_unit.c: the Unit palette's objects again after the map's custom units and items changed */

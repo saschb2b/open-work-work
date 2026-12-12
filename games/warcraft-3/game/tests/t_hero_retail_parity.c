@@ -372,9 +372,15 @@ TEST(wc3_hero_parity, shockwave_full_length_and_clap_stomp_target_filters) {
     air->targtype = TARG_AIR;
     mech->targtype = TARG_MECHANICAL;
 
-    /* Clicking 100 units ahead still sends Shockwave its full 800-unit length. */
+    /* Clicking 100 units ahead still sends Shockwave its full 800-unit length; the wave reaches the unit 700 away on
+     * its way, within a second at 1050 a second (t_shockwave_travel.c times it). */
     vec2_t close_pt = { 100.0f, 0.0f };
     T_ASSERT(S_CastPointTargetSpell(tc, MAKEFOURCC('A','O','s','h'), &close_pt));
+    FOR_LOOP(i, 10) {
+        if (far_ground->health.value < 500.0f) break;
+        level.time += FRAMETIME;
+        G_RunEntities();
+    }
     T_FEQ(far_ground->health.value, 425.0f, 0.01f);
 
     /* Thunder Clap ignores air and mechanical units. */

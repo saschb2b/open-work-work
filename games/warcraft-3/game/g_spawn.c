@@ -757,7 +757,13 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
         cstring_t profile_name = gi.CvarString("name", "");
         if (profile_name && *profile_name) name = profile_name;
     }
-    strlcpy(clent->client->jass.name, name ? name : "", sizeof(clent->client->jass.name));
+    /* An empty slot or a player the map does not list is GlobalStrings' PLAYER and its number, as 1.29.2's
+     * GetPlayerName says ("Player 3", Neutral Hostile "Player 25"), even when the W3I names the slot (Tree Tag's
+     * "Tony"). The lobby's "Open" or "Closed" label, the W3I name or nothing at all was the name before. */
+    if (!player || !player->used || player->playerType == kPlayerTypeNone)
+        snprintf(clent->client->jass.name, sizeof(clent->client->jass.name), "%s %u", UI_GetString("PLAYER"), playernum + 1);
+    else
+        strlcpy(clent->client->jass.name, name ? name : "", sizeof(clent->client->jass.name));
     ps->name = clent->client->jass.name;
 }
 

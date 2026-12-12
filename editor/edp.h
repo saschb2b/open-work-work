@@ -13,6 +13,7 @@
 #include "editor/edp_dock.h"
 #include "editor/edp_doc.h"
 #include "editor/edp_inspect.h"
+#include "editor/edp_field.h"
 #include "editor/edp_ui.h"
 #include "editor/edp_chrome.h"
 

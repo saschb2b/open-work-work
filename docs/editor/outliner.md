@@ -1,0 +1,74 @@
+# The Scene Outliner
+
+The left dock's list of everything placed on the map's shown layers: units, regions, cameras and doodads, in that
+order (doodads, the most numerous, last). It is the platform's Scene Outliner ([platform](platform.md)) filled by
+`games/warcraft-3/editor/ed_outliner.c`; names, badges and colours come from `ed_names.c`, the same answer the
+[Inspector](inspector.md) and the properties dialog ([object properties](object-properties.md)) give.
+
+## Every record has a row
+
+The list has no cap. It once stopped at 2048 rows without a word, and (2)EchoIsles' 2588 records lost their scattered
+doodads from it. A row is the record's layer and index (`edPick_t`, 8 bytes), grown with `realloc` as the map grows
+(a failed allocation is logged and the list stays empty until it has room). A row's text is written only for the
+rows on screen (`Edp_ListClipCompute`), or for every record while the search field filters, so a map of tens of
+thousands of doodads costs a few hundred `snprintf` per frame.
+
+The line over the list reads `N items`, or `M of N` while a search filters (`M` matched of the `N` records the shown
+layers hold). `Ed_OutlinerCount()` and `Ed_OutlinerRow(i, &pick)` give the rows to code and tests.
+
+## What a row says
+
+| Layer | Badge | Text |
+|---|---|---|
+| Unit, item, start location | The owner's (below), on the player's colour with a solid 3-pixel edge; hovering it shows the owner's name | The Unit palette's name (a custom unit's name from the map's object data) and the id: `Footman (hfoo)` |
+| Doodad, destructable | `D`, green | The Doodad palette's name and the id |
+| Region | `R`, amber | The region's name |
+| Camera | `C`, violet | The camera's name |
+
+The search matches the text with the Command Palette's fuzzy scorer (`Edp_FuzzyScore`), so a name or an id finds a
+row. `Ed_OutFormat` writes badge and text for both; the Command Palette's search reads the same function, so its
+signature stays.
+
+### The owner badge
+
+A unit's badge is cut from World Editor's own name of its owner (`Ed_OwnerName`, the properties dialog's name, see
+[the Inspector](inspector.md#owner)), so it follows the install's language instead of a number of the editor's own:
+
+- the first letter of the name's first word, then the digits of its second word, or that word's first letter when it
+  has none: `Player 1 (Red)` gives `P1`, `Neutral Passive` `NP`, `Neutral Hostile` `NH`;
+- a name of one word gives its first two letters, a name that is a number the number;
+- letters are taken whole in UTF-8, so a German, Russian or Korean name gives a badge in its own script.
+
+The colour is the player's team colour (`re->TeamColor`) for the players before the neutral slot
+(`W3_NeutralSlot`: 12 in a classic map, 24 in a wide one) and the theme's muted text for the neutrals. The badge was
+`U1`, `U13` and `U16` before, which read as unit numbers.
+
+## Selecting from the list
+
+| Action | Does |
+|---|---|
+| Click | Selects the row's record alone and brings the Inspector forward |
+| Ctrl+click | A doodad or unit joins the selection, or leaves it when already in it |
+| Shift+click | The rows from the last one clicked to this one become the selection |
+| Ctrl+Shift+click | Those rows join the selection |
+| Double-click | Selects the row and moves the view to it (View Selection) |
+
+The set is `ed_select.c`'s, the one the viewport draws and Delete, Cut and the properties dialog work on; regions and
+cameras are never in it and are selected alone. The clicked row is the main object, the one the Inspector shows.
+
+Shift in the list is a range, as in Unity's Hierarchy, Unreal's Outliner and every file manager, while Shift in the
+viewport toggles one object ([selection](selection.md)): a list has an order to take a range of, the map does not.
+
+## Code and tests
+
+- `games/warcraft-3/editor/ed_outliner.c`: the rows, the badge and the clicks.
+- `games/warcraft-3/editor/ed_names.c`: `Ed_OwnerName`, `Ed_OwnerTag`, `Ed_OwnerColor`, `Ed_UnitObjOf`,
+  `Ed_DoodadObjOf`.
+- `games/warcraft-3/tests/test_editor_outliner_rows.c`: 2100 doodads added to the pathing map list whole, with the
+  last one last, `M of N` and nothing past the end; the badges and their tooltips from the fixture's player names
+  (`Spieler 1-R` gives `S1`; The Frozen Throne's fixture strings lack `WESTRING_PLAYER_15`, whose key gives `WE`);
+  click, Ctrl, Shift and Ctrl on a selected row, in Reign of Chaos and The Frozen Throne.
+
+```bash
+tools/oww.py test commands 'editor.the_outliner*'
+```

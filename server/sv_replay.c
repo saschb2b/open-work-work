@@ -258,6 +258,41 @@ void SV_ReplayFrame(void) {
     if (flush) Replay_Flush(&sv_replay.writer); /* a crash keeps everything up to the last keyframe */
 }
 
+/* Automatically Save Replays (sv_replay_autosave, Options' Gameplay page): a copy of the finished replay named by its
+ * date and map, beside LastReplay.owr, which the next game replaces. */
+static void SV_ReplayAutosave(void) {
+    time_t const date = (time_t)sv_replay.header.date;
+    cstring_t map = sv_replay.header.map, dot;
+    char stamp[32], buf[16384];
+    PATHSTR dir, copy;
+    FILE *in, *out;
+    size_t n;
+    bool ok;
+    if (!Cvar_Integer("sv_replay_autosave", 0)) return;
+    for (cstring_t p = sv_replay.header.map; *p; p++)
+        if (*p == '/' || *p == '\\') map = p + 1; /* the map file's name, without its folder */
+    dot = strrchr(map, '.');
+    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H.%M.%S", localtime(&date));
+    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
+    if (snprintf(copy, sizeof(copy), "%s/%s %.*s%s", dir, stamp, (int)(dot ? dot - map : (ptrdiff_t)strlen(map)), map,
+                 BZ_REPLAY_EXTENSION) >= (int)sizeof(copy)) {
+        fprintf(stderr, "SV_Replay: no autosaved copy: %s is too long a folder\n", dir);
+        return;
+    }
+    if (!(in = fopen(sv_replay.path, "rb")))
+        return (void)fprintf(stderr, "SV_Replay: cannot read %s\n", sv_replay.path);
+    if (!(out = fopen(copy, "wb"))) {
+        fclose(in);
+        return (void)fprintf(stderr, "SV_Replay: cannot write %s\n", copy);
+    }
+    while ((n = fread(buf, 1, sizeof(buf), in)) && fwrite(buf, 1, n, out) == n) {}
+    ok = !ferror(in) && feof(in); /* a short write stops the loop before the end */
+    fclose(in);
+    ok = !fclose(out) && ok;
+    if (!ok) remove(copy);
+    fprintf(stderr, ok ? "SV_Replay: autosaved %s\n" : "SV_Replay: cannot write %s\n", copy);
+}
+
 /* Close the recording and make it LastReplay.owr; called before the server tells its clients the game is over. */
 void SV_ReplayStop(void) {
     bool const was = sv_replay.active;
@@ -268,10 +303,12 @@ void SV_ReplayStop(void) {
     sv_replay.header.flags |= REPLAY_FLAG_COMPLETE;
     if (Replay_Close(&sv_replay.writer, &sv_replay.header)) {
         remove(sv_replay.path); /* rename does not replace an existing file on Windows */
-        if (rename(sv_replay.part, sv_replay.path))
+        if (rename(sv_replay.part, sv_replay.path)) {
             fprintf(stderr, "SV_Replay: cannot rename %s to %s\n", sv_replay.part, sv_replay.path);
-        else
+        } else {
             fprintf(stderr, "SV_Replay: saved %s (%u s)\n", sv_replay.path, sv_replay.header.duration / 1000);
+            SV_ReplayAutosave();
+        }
     } else {
         fprintf(stderr, "SV_Replay: the replay of %s could not be written\n", sv_replay.header.map);
         remove(sv_replay.part);

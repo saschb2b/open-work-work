@@ -307,6 +307,8 @@ WESTRING_PLAYER_03="Spieler 4-R"
 WESTRING_PLAYER_04="Spieler 5-R"
 WESTRING_PLAYER_05="Spieler 6-R"
 WESTRING_PLAYER_NA="Spieler NF-R"
+WESTRING_PLAYER_NV="Neutral Opfer-R"
+WESTRING_PLAYER_NE="Neutral Extra-R"
 WESTRING_PLAYER_NP="Spieler NP-R"
 
 // The Scenario dialog (ed_scen.c): its menu items, pages and menus' strings, each tagged with its edition
@@ -542,6 +544,7 @@ WESTRING_UE_STANDARDUNITS=Standard-Einheiten-R
 WESTRING_UE_CUSTOMUNITS=Eigene Einheiten-R
 WESTRING_UE_CREATECUSTOMUNIT=Eigenes Objekt (Einheit)-R
 WESTRING_UE_BASEUNIT=Basis-Einheit:-R
+WESTRING_UE_EDITITEM=&%s bearbeiten-R
 WESTRING_UE_ENTERSTRING=Text eingeben (Einheit):-R
 WESTRING_UE_FIELDNAME=Feld (Einheit)-R
 WESTRING_UE_FIELDVALUE=Wert (Einheit)-R

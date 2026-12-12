@@ -7,6 +7,116 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.9.0 (2026-12-13)
+
+Replays you can record, list and watch, the lobby's Advanced Options playing as in 1.29.2, spells with a cast point
+and a backswing, and a map editor whose Inspector, Outliner, Object Editor and search speak names. Every player in a
+LAN or online game needs 0.9.0, and saves from earlier versions do not load.
+
+- **Watch your replays from the main menu.** Single Player's View Replay lists your recorded games, newest first, with
+  the map, its players and races, the game's length and when it was played. Options, Gameplay has Automatically Save
+  Replays back: when on, every finished game is also kept under its date and map instead of only the last one.
+- **Replays play with pause, speed and any player's view.** Type `replay` in the console to watch the last game:
+  pause, play at 0.5x to 8x, drag the seek bar, jump back or ahead 10 seconds, follow any player with their fog of war
+  or with full vision. The HUD shows what that player saw and takes no orders.
+- **Every game is recorded.** The game you host or play alone is saved as `replays/LastReplay.owr` in your home
+  folder, from every player's own view and with full vision.
+- **Advanced Options take effect.** Lock Teams, Teams Together, Full Shared Unit Control, Random Races, Random Hero
+  and Visibility can be set on the custom game and LAN create screens and play as in 1.29.2: lobby teammates are
+  allied, start locations are drawn (near each other with Teams Together), and allies can still share units under
+  Lock Teams.
+- **Spells now have a cast point and a backswing, as in Warcraft III 1.29.2.** A caster turns to face its target,
+  waits out its cast point before the spell lands and its mana is spent, then holds its follow-through; a stop before
+  the spell lands cancels it for free. Divine Shield, Wind Walk, Berserk and the other instant spells, and every item,
+  still work at once.
+- **The editor shows what an AI assistant does, request by request.** A new Agent tab beside the Console lists each
+  request the AI sends through the editor's bridge as a card: working or done, what it touched (+2 doodads,
+  terrain), and Show, Revert, Restore and Keep. The status bar says "AI working..." while one runs, the Edit menu
+  names its undo step ("Undo AI: Shop area (3 edits)"), the AI's undo no longer takes back your own edits unless it
+  insists, and Pin selection tells the AI what you are pointing at ([the Agent panel](docs/editor/agent-panel.md)).
+- **The editor's workspace looks and feels like a modern editor.** Docked panels sit flush with hairline
+  splitters and tabs that join their panel, the workspaces are one segmented switcher beside a search field for the
+  Command Palette, Test Map sits at the toolbar's centre, the terrain palette fills its dock, the Outliner tints
+  each layer, and the status bar marks unsaved edits; the Light theme no longer leaves the panels dark
+  ([the workspace chrome](docs/editor/chrome.md)).
+- **The editor's Inspector and Outliner speak names, not ids.** The Outliner lists every placed object, however many,
+  by its palette name with an owner badge such as `P1` or `NP` in the player's colour, and a click (with Ctrl or
+  Shift for several) selects it and shows the Inspector. The Inspector opens with the type's icon and name and an
+  Edit button for the Object Editor, picks the owner from World Editor's player names and colours, shows Default in
+  place of `-1`, and gold only for gold mines ([the Inspector](docs/editor/inspector.md),
+  [the Outliner](docs/editor/outliner.md)).
+- **The Object Editor filters its fields and marks what the map changes.** Ctrl+F types into a filter that keeps the
+  fields whose name or id holds the words; a changed field has a bar and a button that resets it, "Show only
+  modified" and "Modified objects" hide the rest, Undo names the edit ("Footman: Hit Points 420 -> 500"), requirement
+  and ability lists show names instead of ids, and the tree's triangles no longer cover the first letter. Find moved
+  to Ctrl+Shift+F.
+- **Ctrl+K finds anything in the map by name.** The editor's search now finds unit, item, doodad, ability, buff and
+  upgrade types by the names the Object Editor shows (or their four-letter ids), placed units and doodads, regions,
+  cameras, triggers and trigger variables, each row with its kind; picking one opens the Object Editor, the Trigger
+  Editor or the Inspector on it. Word starts rank first, nothing is cut off at 256, and Open and Save As
+  (Ctrl+Shift+S) are in it too ([search everywhere](docs/editor/search.md)).
+- **World Editor's icons read on the editor's dark theme.** Undo, Redo, Cut and the other toolbar icons, the terrain
+  palette's brushes and cliffs and the trigger editor's icons were drawn dark for Windows' light grey bar and almost
+  vanished on the dark panels; they are now lifted to light strokes with their colours kept, and the Light theme
+  shows them as before ([the workspace chrome](docs/editor/chrome.md)).
+- **The editor no longer loses work in the Trigger Editor or to an AI request.** Pressing OK on an existing trigger
+  function keeps its array index, its nested call and the actions inside it; an AI request that places a unit no
+  longer crashes the editor on a fresh map, reports the unit it made, and leaves your chosen brush alone.
+- **The Founding of Durotar carries Rexxar, his companions and his stash from act to act.** A campaign mission
+  started from the campaign menu now restores what the previous one stored, also after a restart, as the retail
+  profile's campaign cache does; custom maps still keep theirs to one session.
+- **Team shops owned by an allied computer sell to the team.** In maps such as Battle Tanks, selecting your team's
+  tank factory or a weapon shop shows what it sells, and your tank can buy there.
+- **Shockwave now hits units as the wave reaches them.** Units far along the line took their damage the moment the
+  Tauren Chieftain cast it, before the wave got there; the wave now travels, hits each unit once as it passes, also
+  units that step into its path, and shares its damage limit as in Warcraft III 1.29.2.
+- **Units cast their autocast spells while chasing a target.** A Priest ordered to attack a distant enemy heals a
+  wounded ally on the way instead of walking up and swinging first, as in Warcraft III 1.29.2.
+- **Computer players order their free first Hero as soon as their Altar stands.** They used to save up the Hero's
+  full price first, although the hero token pays for it, and trained nothing for about two minutes; 1.29.2 orders it at once.
+- **Night Elf computers keep building past 30 food.** A Night Elf computer stopped building at its first Moon Wells:
+  it gave a building to a Wisp inside its Entangled Mine, which never came out, and found no place to build from Wisps
+  gathering in the trees. It now goes on to more Moon Wells, Ancients and its army.
+- **Computers keep building once they want a second mine.** A Human computer stopped building at about minute 10
+  with gold piling up, waiting for an expansion it never found a place for when trees stood near the mine. It now
+  puts its Town Hall on the mine's open side, then goes on to its Houses, Keep and army.
+- **A map started from the editor's Test Map or the command line has only you in it.** As in Warcraft III, the
+  other User slots stay empty instead of filling with players nobody controls, so a tower defense such as Element TD
+  lists one player and builds one lane.
+- **A map that sets the camera's angle no longer turns your view around.** Maps such as Battle Tanks that tilt the
+  camera at the start of a round turned the view to face south, so the game showed the opposite of what the minimap's
+  camera box marked; the view now keeps facing north.
+- **Map dialogs sit where 1.29.2 puts them.** Choice dialogs such as a map's mode or difficulty vote are centred a
+  little above the middle of the screen, as in the original game, instead of on the middle.
+- **A map's message to one player shows once.** A text a map sends one player whose words differ per player, such as
+  a camera readout, appeared once for every player in the game; it now shows once, with that player's words.
+- **Units and buildings with more than 65535 hit points show their real hit points.** The numbers under the portrait
+  read "65535 / 65535" for Battle Tanks AI Evolution's 100000-hit-point weapon shops; they now show the full value, as
+  in the original game, and the same holds for mana.
+- **Invulnerable units show their hit points.** The health under the portrait stays visible for invulnerable units, such
+  as Element TD's Builder, as in the original game; only gold mines leave it out.
+- **Hero, Divine and unarmored units show the right armor icon.** Units with these armor types use the same armor icon
+  as in the original game, so a custom map's own Divine icon (Element TD's Builder) shows.
+- **The selected unit's name sits where Warcraft III puts it.** The name, the Hero's experience bar and the Training
+  bar in the info panel moved down to retail's line instead of hugging the panel's top edge.
+- **Disabled buttons without their own grey icon show the normal icon, darkened.** A map's custom icons no longer
+  turn into a magenta checkerboard while you cannot afford them.
+- **Multiboards are as tall as in 1.29.2.** A board's rows are spaced as retail spaces them, with icons of retail's
+  size, and its backdrop ends where retail's does: a 4-row board no longer ends a little short, and a long board no
+  longer comes up shorter with every row.
+- **The loading bar says PRESS ANY KEY TO CONTINUE in single player, as in the original.** Custom maps with
+  several player slots, such as Sheep Tag, Cube Defense and Legion TD, said WAITING FOR OTHER PLAYERS when you were
+  the only player.
+- **The LAN lobby chat keeps its newest line in view.** Once the box is full, older lines scroll up instead of the
+  newest ones falling behind the chat field; the wheel and the scrollbar bring older lines back, and 128 are kept,
+  as in Warcraft III 1.29.2.
+- **Words in angle brackets show again.** A map's text such as `-givegold <amount> (-gg)` lost its `<amount>`, and a
+  text with a lone `<` stopped there; both now read as written, as in the original. Item and upgrade tooltips now
+  fill in their numbers, such as the Sentry Wards' charges and the Spiked Barricades' damage, where they were blank.
+- **Known differences from 1.29.2 are now GitHub issues.** Every difference the What plays and what differs page
+  listed is an issue labelled `parity` with a priority, so it can be followed, discussed and closed; the page links
+  them by area ([What plays and what differs](docs/games/warcraft-3/progress-report.md)).
+
 ## 0.8.0 (2026-12-12)
 
 Korean and Chinese custom maps you can read, timers and scoreboards laid out as in 1.29.2, weather that fills its
