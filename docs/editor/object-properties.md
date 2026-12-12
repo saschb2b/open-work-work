@@ -33,8 +33,10 @@ gold mine (`war3mapUnits.doo` record 3) and opens the dialog.
   number, not used as a format. The undo names are `WESTRING_UNDO_MODIFY_UNIT` and `_DOODAD`. **TODO:** the doodad
   dialog's rotation label is read as `WESTRING_ROTATION`; World Editor's choice is in its code.
 - **Which areas.** Owner for all but items: the Unit palette's owners (the map's players, Neutral Hostile, Neutral
-  Passive), and the record's own number after them when it is none of theirs (the TFT fixture's gold mine at 15, in a map
-  whose neutrals are 24 to 27, shows "15"); a start location's owner is greyed. **TODO:** whether World Editor 1.29.2 lets a
+  Passive), and the record's own owner after them when it is none of theirs, under World Editor's name for it
+  (`Ed_OwnerName`, [the Inspector](inspector.md#owner): the TFT fixture's gold mine at 15, in a map whose neutrals are
+  24 to 27, shows `WESTRING_PLAYER_15`, the key of a string that fixture lacks; it showed "15"); a start location's
+  owner is greyed. **TODO:** whether World Editor 1.29.2 lets a
   start location change player is not compared. Facing in whole degrees for all. Hit points (life percent of
   `UnitBalance.slk` `HP`), acquisition range (Normal `-1`, Camp `-2`) and custom colour for units, buildings and
   heroes. Mana (points of `manaN`) when `manaN` is not 0. Level "of `MaxHeroLevel`" (`Units\MiscGame.txt [Misc]`,

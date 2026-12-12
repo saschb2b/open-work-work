@@ -26,8 +26,8 @@
 #include "../generated/player_slot.h"
 #include "../generated/skirmish.h"
 #include "../generated/team_setup.h"
-#include "../generated/advanced_options_pane.h"
 #include "common/difficulty.h"
+#include "common/game_options.h"
 
 #define GAME_SETUP_CHAT_LINE 160 // bytes; one chat line with its colour codes, longer ones are cut; ChatTextArea's
                                  // TextAreaMaxLines decides how many lines it keeps
@@ -98,9 +98,8 @@ typedef struct {
     frameDef_t *browse_button; /* Online Maps (screens/map_browser.c), below Game Settings */
     frameDef_t *folder_button; /* Maps Folder (screens/lan_join.c), below Online Maps */
     /* Skirmish.fdf's MapInfoPanel/AdvancedOptionsPanel: the button under the map description swaps the map info for
-     * AdvancedOptionsPane.fdf in the same place; drawn beside the GameChatroom tree on the custom game only. */
+     * AdvancedOptionsPane.fdf (advanced_options.c) in the same place; drawn beside GameChatroom on the custom game. */
     Skirmish_t skirmish_frames;
-    AdvancedOptionsPane_t advanced;
     bool skirmish; /* single-player custom game: map list on top, slots below */
     bool ready;
     PATHSTR map_path;
@@ -117,6 +116,7 @@ typedef struct {
     uint32_t countdown;  /* its last line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first */
     uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
     uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
+    uint32_t options;    /* a guest's lobby options from svc_lobby_setup; the host reads its own (advanced_options.c) */
     gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
     uint32_t num_lines;
     frameDef_t *headers[MAX_PLAYERS]; /* a force's name over its slots, by force; spawned when first shown */
@@ -157,7 +157,7 @@ static bool GameSetup_LoadScreen(void) {
     ok = MapInfoPane_Load(&setup.map_info_template) && ok;
     ok = MapListBox_Load(&setup.list_template) && ok;
     ok = Skirmish_Load(&setup.skirmish_frames) && ok;
-    ok = AdvancedOptionsPane_Load(&setup.advanced) && ok;
+    ok = AdvancedOptions_Load() && ok;
     return ok;
 }
 
@@ -292,9 +292,15 @@ static void GameSetup_UpdateStartButton(void) {
     }
 }
 
+/* The lobby's Random Races: 1.29.2's lobby then shows every slot's race as Random, without the popup's arrow. */
+static bool GameSetup_RandomRaces(void) {
+    return (GameSetup_IsHost() ? AdvancedOptions_Bits() : setup.options) & WC3_MAP_RANDOM_RACES;
+}
+
 static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     bool const host = GameSetup_IsHost() && !setup.starting; /* retail locks the slots at Start, races later */
-    bool const race = GameSetup_IsHost() && !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK);
+    bool const race = GameSetup_IsHost() && !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) &&
+                      !GameSetup_RandomRaces();
     bool const fixed = GameSetup_FixedPlayerSettings();
     bool local;
 
@@ -493,7 +499,9 @@ static void GameSetup_AppendLobbyConfig(string_t command, size_t command_size, s
     GameSetup_AppendText(command, command_size, used, text);
     GameSetup_AppendQuotedValue(command, command_size, used,
                                 setup.map_name[0] ? setup.map_name : setup.map_path);
-    GameSetup_AppendText(command, command_size, used, "\n");
+    /* The host's Advanced Options (advanced_options.c) as 1.29.2's map flags; every guest's lobby carries them. */
+    snprintf(text, sizeof(text), "\nlobby_options 0x%x\n", (unsigned)AdvancedOptions_Bits());
+    GameSetup_AppendText(command, command_size, used, text);
 }
 
 static void GameSetup_AppendLobbySlot(string_t command, size_t command_size, size_t *used, uint32_t slot) {
@@ -510,7 +518,7 @@ static void GameSetup_AppendLobbySlot(string_t command, size_t command_size, siz
              (unsigned)(config->visible ? 1 : 0),
              (unsigned)config->map_player,
              (unsigned)config->type,
-             (unsigned)config->race,
+             (unsigned)(GameSetup_RandomRaces() ? kPlayerRaceNone : config->race), /* Random Races: every slot Random */
              (unsigned)config->team,
              (unsigned)config->color,
              (unsigned)config->difficulty,
@@ -774,7 +782,10 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     GameSetup_SetTextIfPresent(row->name_text,
                                "%s",
                                GameSetup_SlotTypeName(config->type, config->difficulty, config->name));
-    GameSetup_SetTextIfPresent(row->race_text, "%s", GameSetup_RaceName(row, config->race));
+    GameSetup_SetTextIfPresent(row->race_text, "%s",
+                               GameSetup_RaceName(row, GameSetup_RandomRaces() ? kPlayerRaceNone : config->race));
+    if (row->frames.RaceMenu)
+        UI_SetHidden(UI_FindChildFrame(row->frames.RaceMenu, row->frames.RaceMenu->Popup.ArrowFrame), GameSetup_RandomRaces());
     GameSetup_SetTextIfPresent(row->handicap_text, "%s", GameSetup_HandicapName(row, config->handicap));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
     if (row->frames.ColorButtonValue) {
@@ -1064,31 +1075,11 @@ static void GameSetup_EnsureSkirmishFrames(void) {
     }
 }
 
-/* AdvancedOptionsPane.fdf fills Skirmish.fdf's AdvancedOptionsPaneContainer, as MapInfoPane fills the map info one. */
+/* Skirmish.fdf's buttons swap its two panels; AdvancedOptionsPane.fdf moves into its container when the custom game
+ * opens (GameSetup_Init), since the LAN create screen shows the same pane in its own. */
 static void GameSetup_BindAdvancedOptions(void) {
-    Skirmish_t const *sk = &setup.skirmish_frames;
-    AdvancedOptionsPane_t const *pane = &setup.advanced;
-    frameDef_t *const controls[] = {
-        pane->LockTeamsCheckBox,
-        pane->TeamsTogetherCheckBox,
-        pane->AdvSharedControlCheckBox,
-        pane->RandomRacesCheckBox,
-        pane->RandomHeroCheckBox,
-        pane->ObserversMenu,
-        pane->MapVisibilityMenu,
-    };
-
-    UI_SetParent(pane->AdvancedOptionsPane, sk->AdvancedOptionsPaneContainer);
-    UI_SetPoint(pane->AdvancedOptionsPane, FRAMEPOINT_TOPLEFT, sk->AdvancedOptionsPaneContainer, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-    UI_SetPoint(pane->AdvancedOptionsPane, FRAMEPOINT_BOTTOMRIGHT, sk->AdvancedOptionsPaneContainer, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-    UI_SetOnClick(sk->MapInfoButton, "menu_game_setup_advanced 1");
-    UI_SetOnClick(sk->AdvancedOptionsButton, "menu_game_setup_advanced 0");
-    /* TODO: the lobby carries no game options yet (lobby_config holds speed, slots and map name only), so none of
-     * these can be applied. Show what the game plays (teams unlocked, no observers, default visibility) and keep the
-     * controls disabled until the lobby, the protocol and the game's map flags carry them. */
-    FOR_LOOP(i, sizeof(controls) / sizeof(controls[0])) UI_SetEnabled(controls[i], false);
-    GameSetup_SetTextIfPresent(UI_PopupTitleTextFrame(pane->ObserversMenu), "%s", UI_GetString("NO_OBSERVERS"));
-    GameSetup_SetTextIfPresent(UI_PopupTitleTextFrame(pane->MapVisibilityMenu), "%s", UI_GetString("DEFAULT"));
+    UI_SetOnClick(setup.skirmish_frames.MapInfoButton, "menu_game_setup_advanced 1");
+    UI_SetOnClick(setup.skirmish_frames.AdvancedOptionsButton, "menu_game_setup_advanced 0");
 }
 
 /* Skirmish.fdf authors MapInfoPanel (its button reads KEY_ADVANCED_OPTIONS) and AdvancedOptionsPanel (KEY_MAP_INFO) on
@@ -1200,6 +1191,7 @@ static void GameSetup_Init(void) {
         return;
     }
     setup.skirmish = LAN_IsSinglePlayerCreate();
+    if (setup.skirmish) AdvancedOptions_Bind(setup.skirmish_frames.AdvancedOptionsPaneContainer, false);
     setup.starting = false, setup.countdown = 0; /* a new lobby; its server says when it starts */
     UI_SetEnabled(setup.cancel_button, true);
     GameSetup_ApplyLayout();
@@ -1380,7 +1372,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
             sizeof(setup.map_name));
     GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     memset(setup.configs, 0, sizeof(setup.configs));
-    setup.local_slot = state->local_slot;
+    setup.local_slot = state->local_slot, setup.options = state->options;
     FOR_LOOP(i, state->slot_count) {
         lobbySlot_t const *slot = &state->slots[i];
 

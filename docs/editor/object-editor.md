@@ -92,8 +92,8 @@ build/bin/maptool -objects Launch-direct.w3m -data War3.mpq -data War3Local.mpq 
   item-only field, version 1 fields, a doodad field repeated 3 times) with limits, choices and categories of its own;
   the tables carry the columns they name, the strings `-R` and `-X`. The first opens each tab through the Module menu
   and the tree and finds every field the metadata gives the object's class drawn by its World Editor label with the
-  tables' value. The second sets a Footman's hit points through Enter and the value dialog (one edit named Object
-  Editor, the value purple), undoes it to a save identical to the map, redoes it, resets the field from the window's
+  tables' value. The second sets a Footman's hit points through Enter and the value dialog (one edit, which Undo names
+  by the object, the field and both values ([edit names](object-filter.md#edit-names)), the value purple), undoes it to a save identical to the map, redoes it, resets the field from the window's
   Edit menu, copies and pastes (`h002`), deletes, makes a new unit named in the dialog (its name a new `war3map.wts`
   entry, listed in the Unit palette), undoes all to a save identical to the map, redoes all and saves a map whose
   `war3map.w3u` holds it. `process_map_launch.objects_map_plays_its_custom_units` (`make test-wc3-map-launch`) plays

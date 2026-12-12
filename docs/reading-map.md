@@ -59,6 +59,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 critter wandering (`Awan`): idle scheduling, Move ownership events, flee, building clearance, save fields, scheduler-path tests | [docs/games/warcraft-3/critter-ai.md](games/warcraft-3/critter-ai.md) |
 | WC3 Dark Ranger Silence, Charm, Black Arrow and Life Drain: targeting, summon/attack lifecycle, authored effects and beam/audio cleanup | [docs/games/warcraft-3/dark-ranger.md](games/warcraft-3/dark-ranger.md) |
 | WC3 Fan of Knives (`AEfk`) target cap, enhanced-physical damage, cast-model FX, and retail parity gaps | [docs/games/warcraft-3/fan-of-knives.md](games/warcraft-3/fan-of-knives.md) |
+| WC3 Shockwave travelling wave measured in 1.29.2: hit timing, reach, lateral width, the cap split per tick | [docs/games/warcraft-3/shockwave.md](games/warcraft-3/shockwave.md) |
 | WC3 Carrion Swarm / Crushing Wave finite sweep, optional missile art, damage-cap order, persistence and tests | [docs/games/warcraft-3/carrion-wave.md](games/warcraft-3/carrion-wave.md) |
 | WC3 Pit Lord Howl/Cleave art, Rain of Fire waves/burns and Doom persistent damage/death summon | [docs/games/warcraft-3/pit-lord.md](games/warcraft-3/pit-lord.md) |
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
@@ -240,6 +241,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | FS / VFS / MPQ loading stack, config/share dir resolution | [docs/fs-loading-architecture.md](fs-loading-architecture.md) |
 | Config load order, cvar registry, `bind SHIFT+N` modifiers, `fs_basepath`/`fs_homepath`, `share/<game>/` + `~/.<game>/` layout | [docs/architecture/runtime.md](architecture/runtime.md) |
 | LAN lobby start countdown: retail 1.29.2's 5..1 lines, locks and timing, `svc_lobby_setup`'s countdown bytes, `sv_lobby_countdown.c`, driving retail under Wine | [docs/architecture/lobby-start-countdown.md](architecture/lobby-start-countdown.md) |
+| WC3 lobby Advanced Options: the map flags each control sets in 1.29.2 (measured), `lobby_options`, lobby teams, drawn and Teams Together start locations, visibility, Lock Teams in the Allies dialog | [docs/games/warcraft-3/lobby-options.md](games/warcraft-3/lobby-options.md) |
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
 | Replays: the server-side recorder, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
 | Code patterns that work well (file-shaped structs, table-driven parsing, pointer-walk parsers) | [docs/code-patterns-that-work.md](code-patterns-that-work.md) |

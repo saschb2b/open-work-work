@@ -391,7 +391,8 @@ safe-area coordinates as the normal selected-unit portrait so both remain aligne
 
 Health uses the Warcraft red -> yellow -> green life-ratio gradient and mana is white; units with no mana keep the mana frame but render
 an empty value. These are live snapshot bindings, not static text baked into `LAYER_PORTRAIT`: the server writes the focused selected
-unit's exact current/max HP and mana to the reserved generic `playerState.stats[18..21]` UI slots each frame, and the client resolves
+unit's exact current/max HP and mana to the reserved generic `playerState.stats[18..21]` UI slots each frame (whole numbers,
+truncated and never clamped: the slots are 32-bit, and Battle Tanks AI Evolution's weapon shops have 100000 hit points), and the client resolves
 `UI_STAT_SELECTION_HEALTH_TEXT` / `UI_STAT_SELECTION_MANA_TEXT` when drawing the already-authored portrait frames. A multiselection
 therefore keeps the focused unit's portrait visible instead of clearing `LAYER_PORTRAIT`, and clicking another subgroup changes the
 portrait and its live stats without altering selection membership. The health colour is likewise derived from those current snapshot
@@ -407,11 +408,16 @@ portrait. `G_RunClients()` then follows the target's current position each simul
 the same target-controller state as `SetCameraTargetController` rather than adding a second follow-camera implementation.
 
 The selected-unit damage, armor, and Hero-attribute blocks use retail `UI\FrameDef\UI\SimpleInfoPanel.fdf` for the
-actual icon, label, value, and internal offsets. C owns only the runtime wrapper rectangles that the game repositions:
-attack 1 is `(0.000, -0.04000, 0.100, 0.030125)` relative to the unit-detail top-left, attack 2 is
-`(0.100, -0.03925, 0.100, 0.030125)`, armor is `(0.000, -0.07050, 0.100, 0.030125)` when an attack is
-shown (or `y=-0.04000` for attackless units), and the Hero attribute block is
-`(0.100, -0.03700, 0.100, 0.062500)`. The second damage block is a cloned FDF tree so its frame identity and
+actual icon, label, value, and internal offsets. C owns the panel frame itself, which no FDF defines: `0.180 x 0.112`
+on the console's bottom edge (top-left `(0.310, 0.488)`, Warsmash's size). The FDF's `Anchor TOP,0,0` names start at
+that top: a 1.29.2 frame (Element TD, 1280x720) draws the name's cap top at `0.4875` and the first status icon at
+`0.5183`. The frame was `0.120` high until the Battle Tanks pull request, which drew every name, class line, Hero XP bar
+and Training label `0.008` above retail (`t_info_panel_frame.c`). C also owns the runtime wrapper rectangles that the
+game repositions: attack 1 is `(0.000, -0.03200, 0.100, 0.030125)` relative to the unit-detail top-left, attack 2 is
+`(0.100, -0.03125, 0.100, 0.030125)`, armor is `(0.000, -0.06250, 0.100, 0.030125)` when an attack is
+shown (attack 1's row for attackless units), and the Hero attribute block is
+`(0.100, -0.02900, 0.100, 0.062500)`. Those rows sit about `0.002` lower than the measured retail icon; Warsmash's
+`-0.030125` would match it. The second damage block is a cloned FDF tree so its frame identity and
 anchors are independent. The legacy `InfoPanelUnitDetail.fdf` speed/range/damage/attribute fields are suppressed
 when `SimpleInfoPanel.fdf` is available; they remain only as an explicitly diagnosed fallback if the retail template
 cannot be loaded. Hero STR/AGI/INT label positions and the primary-attribute icon are therefore data-driven by the

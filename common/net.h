@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 44 // v44: svc_lobby_setup carries the start countdown ([byte starting] [byte countdown]
+#define BZ_PROTOCOL_VERSION 45 // v45: svc_lobby_setup carries the host's game options ([long options] after the
+                               // speed: Warcraft III's Advanced Options as 1.29.2's map flags), so every guest's lobby
+                               // and the game play them; a v44 peer would read the options as slot bytes.
+                               // v44: svc_lobby_setup carries the start countdown ([byte starting] [byte countdown]
                                // after the revision), so the server runs retail's 5..1 count for every guest;
                                // v43: uiLabel_t.flags' high byte is the most lines a text draws (UILABEL_MAX_LINES,
                                // the loading text's twelve); a v42 peer would draw all of a long loading text.

@@ -50,6 +50,8 @@ static void UI_MenuOnlineSelect_f(void);
 static void UI_MenuOnlineSort_f(void);
 static void UI_MenuOnlineSlots_f(void);
 static void UI_MenuOnlineMaps_f(void);
+static void M_ShowViewReplay(void);
+static void UI_MenuReplaySelect_f(void);
 
 #if BZ_COMPAT_WORKAROUNDS
 static void UI_RegisterClassicInstallerMaps(void) {
@@ -138,6 +140,10 @@ static void UI_MenuSlotHandicap_f(void);
 static void UI_MenuSetupMap_f(void);
 static void UI_MenuSetupChat_f(void);
 static void UI_MenuSetupAdvanced_f(void);
+static void UI_MenuAdvancedCheck_f(void);
+static void UI_MenuAdvancedObservers_f(void);
+static void UI_MenuAdvancedVisibility_f(void);
+static void UI_MenuLANAdvanced_f(void);
 
 /* All menu entry points are ordinary console commands; clicks only enqueue text. */
 static const menucommand_t menu_commands[] = {
@@ -209,6 +215,10 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
     { "menu_game_setup_advanced", UI_MenuSetupAdvanced_f },
+    { "menu_advanced_check", UI_MenuAdvancedCheck_f },
+    { "menu_advanced_observers", UI_MenuAdvancedObservers_f },
+    { "menu_advanced_visibility", UI_MenuAdvancedVisibility_f },
+    { "menu_lan_advanced", UI_MenuLANAdvanced_f },
     { "menu_map_browser", M_ShowMapBrowser },
     { "menu_mapsite_search", MapBrowser_Search },
     { "menu_mapsite_more", MapBrowser_More },
@@ -223,6 +233,9 @@ static const menucommand_t menu_commands[] = {
     { "menu_online_maps", UI_MenuOnlineMaps_f },
     { "menu_online_refresh", OnlineBrowser_RefreshNow },
     { "menu_online_join", OnlineBrowser_Join },
+    { "menu_view_replay", M_ShowViewReplay },
+    { "menu_replay_select", UI_MenuReplaySelect_f },
+    { "menu_replay_watch", ViewReplay_Watch },
 };
 
 /* Some classic/pre-widescreen skin tables expose only one of the paired
@@ -366,6 +379,11 @@ static void M_ShowMapBrowser(void) {
     if (ui_state.transition_action) return;
     MapBrowser_Prepare();
     UI_RequestScreen(&mapBrowserScreen, mapBrowserScreen.glue, NULL);
+}
+
+/* View Replay (screens/view_replay.c), from the single-player menu. */
+static void M_ShowViewReplay(void) {
+    if (!ui_state.transition_action) UI_RequestScreen(&viewReplayScreen, viewReplayScreen.glue, NULL);
 }
 
 void M_ShowLanBrowserMenu(void) {
@@ -822,12 +840,17 @@ static void UI_MenuOnlineSelect_f(void) { UI_MenuIndex(OnlineBrowser_Select); }
 static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
 static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
 static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
+static void UI_MenuReplaySelect_f(void) { UI_MenuIndex(ViewReplay_Select); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
 static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
 static void UI_MenuSetupAdvanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
+static void UI_MenuAdvancedCheck_f(void) { UI_MenuIndex(AdvancedOptions_Check); }
+static void UI_MenuAdvancedObservers_f(void) { UI_MenuIndex(AdvancedOptions_SetObservers); }
+static void UI_MenuAdvancedVisibility_f(void) { UI_MenuIndex(AdvancedOptions_SetVisibility); }
+static void UI_MenuLANAdvanced_f(void) { UI_MenuIndex(LAN_ShowAdvancedOptions); }
 static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
 static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }
 static void UI_MenuCampaignUndead_f(void) { SinglePlayerMenu_LaunchCampaign("undead"); }

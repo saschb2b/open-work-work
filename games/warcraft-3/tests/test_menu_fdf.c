@@ -2650,7 +2650,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     };
     static cstring_t const dead[] = {
         "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
-        "AutosaveReplayCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
+        "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
@@ -2658,6 +2658,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
         { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
+        { "AutosaveReplayCheckBox", "sv_replay_autosave", "1" },
         { "SubtitlesCheckBox", "cl_subtitles", "0" },
         { "UnitCheckBox", "s_responses", "0" },
         { "EnviroCheckBox", "s_mono", "1" },
@@ -2689,10 +2690,12 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         frameDef_t const *frame = UI_FindFrame(dead[i]);
         T_ASSERT(frame && frame->hidden);
     }
-    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it. On the Sound page
-     * Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
+    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll; Automatically Save Replays and Game Port follow
+     * it as in the FDF. On the Sound page Mono Audio follows the last row, Subtitles follows it, with Unit Responses
+     * beside it. */
     T_ASSERT(test_hangs_below(health, UI_FindFrame("KeyScrollLabel")));
-    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), health));
+    T_ASSERT(test_hangs_below(UI_FindFrame("AutosaveReplayCheckBox"), health));
+    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), UI_FindFrame("AutosaveReplayCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("EnviroCheckBox"), UI_FindFrame("SoundRowsOcclusionLabel")));
     T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
@@ -5252,7 +5255,7 @@ TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
 }
 
 /* Skirmish.fdf's button under the map description swaps the map info for AdvancedOptionsPane.fdf in place and back,
- * at the place the FDF authors, without moving the glue panels; the options are shown but cannot be applied yet. */
+ * at the place the FDF authors, without moving the glue panels. */
 TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
     menuImport_t saved = mi;
     frameDef_t *skirmish, *map_panel, *adv_panel, *map_button, *adv_button, *pane, *container;
@@ -5303,9 +5306,12 @@ TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
     T_STREQ(UI_FindChildFrame(adv_button, "AdvancedOptionsButtonText")->Text, "Fixture Map Info");
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
     T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
-    /* Nothing can apply the options yet: the controls are disabled and show what the game plays. */
-    T_ASSERT(UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
-    T_ASSERT(UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    /* Single player's custom game offers the options but Random Races and Observers, as 1.29.2's (the rest of the
+     * pane's behaviour is test_menu_advanced_options.c). */
+    T_ASSERT(!UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
+    T_ASSERT(!UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "RandomRacesCheckBox")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "ObserversMenu")->disabled);
     T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "ObserversMenu"))->Text, "Fixture No Observers");
     T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "MapVisibilityMenu"))->Text, "Fixture Default Visibility");
     /* The other button brings the map info back. */

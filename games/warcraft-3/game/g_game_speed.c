@@ -10,7 +10,6 @@
 #include "g_local.h"
 
 #define WC3_GAME_SPEED_MAX 2u // speed index; retail 1.29.2 clamps SetGameSpeed to 0..2 (0x4c2450)
-#define WC3_MAP_LOCK_SPEED 0x4000u // mapflag; MAP_LOCK_SPEED = ConvertMapFlag(8192*2) in common.j
 
 static uint32_t const wc3_speed_tick_msec[WC3_GAME_SPEED_MAX + 1] = {
     167u, // ms; speed 0 (Slow / MAP_SPEED_SLOWEST): 3/5 = 0.6x -> round(100 * 5 / 3)

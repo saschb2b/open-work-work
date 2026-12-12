@@ -74,7 +74,7 @@ enum svc_ops {
 //    svc_deltapacketentities,    // [...]
     svc_frame,
     svc_mirror,
-    svc_lobby_setup,            // [string map] [string name] [byte speed] [byte slots] [byte local_slot] [long revision] [byte starting] [byte countdown] [slots: byte visible, occupied, client, map_player, type, race, team, color, difficulty, handicap; string name]
+    svc_lobby_setup,            // [string map] [string name] [byte speed] [long options] [byte slots] [byte local_slot] [long revision] [byte starting] [byte countdown] [slots: byte visible, occupied, client, map_player, type, race, team, color, difficulty, handicap; string name]
     svc_fogofwar,
     
 // Unit UI data (Phase 8: HUD migration)
@@ -213,6 +213,7 @@ bool FS_ScriptCopySave(cstring_t source, cstring_t target);
 bool FS_ScriptRenameDirectory(cstring_t source, cstring_t target);
 bool FS_ScriptRemoveDirectory(cstring_t name);
 uint32_t FS_ListSaves(string_t out, uint32_t out_size);
+uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size); /* NUL-delimited, newest first */
 bool FS_DeleteSave(cstring_t rel);
 void FS_Shutdown(void);
 BOMStatus PF_TextRemoveBom(string_t buffer);

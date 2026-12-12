@@ -110,6 +110,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
+- [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
@@ -200,6 +201,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md) and [campaign natives](player-ai-campaign-natives.md).
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
+- [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.

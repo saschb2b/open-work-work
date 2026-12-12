@@ -110,6 +110,7 @@ static bool LANJoin_LoadScreen(void) {
     ok = LocalMultiplayerCreate_Load(&lan.create_frames) && ok;
     ok = MapListBox_Load(&lan.map_list_template) && ok;
     ok = MapInfoPane_Load(&lan.map_info_template) && ok;
+    ok = AdvancedOptions_Load() && ok;
     return ok;
 }
 
@@ -918,12 +919,14 @@ static bool LAN_BuildCreateFrames(void) {
         UI_SetPoint(lan.folder_button, FRAMEPOINT_RIGHT, lan.browse_button, FRAMEPOINT_LEFT, -0.005f, 0.0f);
     }
 
-    UI_SetHidden(lan.create_frames.MapInfoPanel, false);
-    UI_SetHidden(lan.create_frames.AdvancedOptionsPanel, true);
+    /* MapInfoPanel's button reads KEY_ADVANCED_OPTIONS and AdvancedOptionsPanel's KEY_MAP_INFO: they swap the two in
+     * place, as Skirmish.fdf's do. The LAN and Internet create screens enable every Advanced Option. */
+    LAN_ShowAdvancedOptions(0);
+    if (lan.mode != LAN_MODE_SINGLE_PLAYER_CREATE) AdvancedOptions_Bind(lan.create_frames.AdvancedOptionsPaneContainer, true);
     UI_SetOnClick(lan.create_frames.MapInfoButton,
-                  lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? "menu_single_player_skirmish" : "menu_startserver");
+                  lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? "menu_single_player_skirmish" : "menu_lan_advanced 1");
     UI_SetOnClick(lan.create_frames.AdvancedOptionsButton,
-                  lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? "menu_single_player_skirmish" : "menu_startserver");
+                  lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? "menu_single_player_skirmish" : "menu_lan_advanced 0");
     UI_SetOnClick(lan.play_button, "menu_lan_start");
     UI_SetOnClick(lan.create_frames.CancelButton,
                   lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? "menu_game" : (LAN_Internet() ? "menu_online" : "menu_multiplayer"));
@@ -1241,6 +1244,12 @@ void LAN_PickMap(cstring_t map_path) { snprintf(lan.pick, sizeof(lan.pick), "%s"
 
 bool LAN_IsSinglePlayerCreate(void) {
     return lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE;
+}
+
+/* The create screen's Advanced Options button (menu_lan_advanced 1) and its Map Info button (0). */
+void LAN_ShowAdvancedOptions(uint32_t show) {
+    UI_SetHidden(lan.create_frames.MapInfoPanel, show != 0);
+    UI_SetHidden(lan.create_frames.AdvancedOptionsPanel, show == 0);
 }
 
 void LAN_RefreshMaps(void) {

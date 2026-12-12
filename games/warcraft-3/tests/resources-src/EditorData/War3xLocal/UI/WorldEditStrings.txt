@@ -308,6 +308,8 @@ WESTRING_EDITORSUFFIX_HXBL=(Ost-X)
 WESTRING_PLAYER_00="Spieler 1-X"
 WESTRING_PLAYER_04="Spieler 5-X"
 WESTRING_PLAYER_NA="Spieler NF-X"
+WESTRING_PLAYER_NV="Neutral Opfer-X"
+WESTRING_PLAYER_NE="Neutral Extra-X"
 WESTRING_PLAYER_NP="Spieler NP-X"
 
 // The Scenario dialog (ed_scen.c): its menu items, pages and menus' strings, each tagged with its edition
@@ -543,6 +545,7 @@ WESTRING_UE_STANDARDUNITS=Standard-Einheiten-X
 WESTRING_UE_CUSTOMUNITS=Eigene Einheiten-X
 WESTRING_UE_CREATECUSTOMUNIT=Eigenes Objekt (Einheit)-X
 WESTRING_UE_BASEUNIT=Basis-Einheit:-X
+WESTRING_UE_EDITITEM=&%s bearbeiten-X
 WESTRING_UE_ENTERSTRING=Text eingeben (Einheit):-X
 WESTRING_UE_FIELDNAME=Feld (Einheit)-X
 WESTRING_UE_FIELDVALUE=Wert (Einheit)-X

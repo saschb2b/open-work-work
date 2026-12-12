@@ -3,8 +3,6 @@
 #include "../generated/alliance_dialog.h"
 #include "../generated/alliance_slot.h"
 
-#define WC3_MAP_LOCK_ALLIANCE_CHANGES   1024u
-#define WC3_MAP_ALLIANCE_CHANGES_HIDDEN 2048u
 #define ALLIES_MAX_TARGETS PLAYER_NEUTRAL_AGGRESSIVE
 
 typedef struct {
@@ -107,6 +105,20 @@ static bool AlliesTargetAvailable(uint32_t viewer, uint32_t target) {
 static gameClient_t *AlliesTargetClient(uint32_t target) {
     gameClient_t *client = G_GetPlayerClientByNumber(target);
     return client && client->ps.number == target ? client : NULL;
+}
+
+/* Whether the map flags lock Ally, Share Vision and Allied Victory: Lock Teams (MAP_LOCK_ALLIANCE_CHANGES) or a map
+ * that hides alliance changes. */
+static bool AlliesLocked(void) {
+    return level.setup.map_flags & (WC3_MAP_LOCK_ALLIANCE_CHANGES | WC3_MAP_ALLIANCE_CHANGES_HIDDEN);
+}
+
+/* Share Units stays open under Lock Teams toward a player this one allies: 1.29.2's dialog greys Ally, Share Vision
+ * and Allied Victory there but still lets a teammate share units (measured, docs/games/warcraft-3/lobby-options.md).
+ * The dialog used to refuse every change under the lock. */
+static bool AlliesCanShareUnits(uint32_t player, uint32_t target) {
+    if (level.setup.map_flags & WC3_MAP_ALLIANCE_CHANGES_HIDDEN) return false;
+    return !AlliesLocked() || (level.alliances[player][target] & (1u << ALLIANCE_PASSIVE));
 }
 
 static void AlliesSetSlotPosition(AllianceSlot_t *slot, uint32_t row) {
@@ -307,7 +319,7 @@ static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t viewer, uint32_t t
              (unsigned)ALLIANCE_SHARED_CONTROL);
     AlliesSetCheckBox(slot->UnitsCheckBox, (mask & ((1u << ALLIANCE_SHARED_CONTROL) |
                                                       (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0,
-                      controls_enabled, command);
+                      controls_visible && AlliesCanShareUnits(viewer, target), command);
 
     AlliesSetTradeControl(slot->GoldBackdrop, slot->GoldText, draft->trade_gold[target],
                           can_trade, target, "gold");
@@ -374,10 +386,9 @@ void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type) {
     alliesDraft_t *draft = AlliesDraft(ent);
     uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
 
-    if (!draft || !draft->active || player >= MAX_PLAYERS ||
-        (level.setup.map_flags & (WC3_MAP_LOCK_ALLIANCE_CHANGES | WC3_MAP_ALLIANCE_CHANGES_HIDDEN)) ||
-        !AlliesTargetAvailable(player, target)) return;
+    if (!draft || !draft->active || player >= MAX_PLAYERS || !AlliesTargetAvailable(player, target)) return;
     if (type != ALLIANCE_PASSIVE && type != ALLIANCE_SHARED_VISION && type != ALLIANCE_SHARED_CONTROL) return;
+    if (type == ALLIANCE_SHARED_CONTROL ? !AlliesCanShareUnits(player, target) : AlliesLocked()) return;
 
     draft->alliances[target] = AlliesToggleDraftAlliance(draft->alliances[target], type);
     if (!(draft->alliances[target] & (1u << ALLIANCE_PASSIVE))) {
@@ -420,8 +431,7 @@ static void AlliesCommitTradeResource(edict_t *sender_ent, gameClient_t *target_
 
 void UI_AlliesToggleVictory(edict_t *ent) {
     alliesDraft_t *draft = AlliesDraft(ent);
-    if (!draft || !draft->active ||
-        (level.setup.map_flags & (WC3_MAP_LOCK_ALLIANCE_CHANGES | WC3_MAP_ALLIANCE_CHANGES_HIDDEN))) return;
+    if (!draft || !draft->active || AlliesLocked()) return;
     draft->allied_victory = !draft->allied_victory;
     AlliesWriteDraft(ent);
 }
@@ -431,25 +441,25 @@ void UI_AlliesAccept(edict_t *ent) {
     uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
 
     if (!draft || !draft->active || player >= MAX_PLAYERS) return;
-    if (!(level.setup.map_flags & (WC3_MAP_LOCK_ALLIANCE_CHANGES | WC3_MAP_ALLIANCE_CHANGES_HIDDEN))) {
-        FOR_LOOP(target, PLAYER_NEUTRAL_AGGRESSIVE) {
-            gameClient_t *target_client;
-            if (!AlliesTargetAvailable(player, target)) continue;
-            target_client = AlliesTargetClient(target);
-            if (!target_client) continue;
-            PLAYERALLIANCE const types[] = {
-                ALLIANCE_PASSIVE, ALLIANCE_SHARED_VISION, ALLIANCE_SHARED_CONTROL,
-                ALLIANCE_SHARED_ADVANCED_CONTROL,
-            };
-            FOR_LOOP(i, sizeof(types) / sizeof(types[0])) {
-                PLAYERALLIANCE const type = types[i];
-                bool const value = (draft->alliances[target] & (1u << type)) != 0;
-                if (!!G_GetPlayerAlliance(&ent->client->ps, &target_client->ps, type) != value)
-                    G_SetPlayerAlliance(&ent->client->ps, &target_client->ps, type, value);
-            }
+    FOR_LOOP(target, PLAYER_NEUTRAL_AGGRESSIVE) {
+        gameClient_t *target_client;
+        if (!AlliesTargetAvailable(player, target)) continue;
+        target_client = AlliesTargetClient(target);
+        if (!target_client) continue;
+        PLAYERALLIANCE const types[] = {
+            ALLIANCE_PASSIVE, ALLIANCE_SHARED_VISION, ALLIANCE_SHARED_CONTROL,
+            ALLIANCE_SHARED_ADVANCED_CONTROL,
+        };
+        FOR_LOOP(i, sizeof(types) / sizeof(types[0])) {
+            PLAYERALLIANCE const type = types[i];
+            bool const value = (draft->alliances[target] & (1u << type)) != 0;
+            bool const units = type == ALLIANCE_SHARED_CONTROL || type == ALLIANCE_SHARED_ADVANCED_CONTROL;
+            if (units ? !AlliesCanShareUnits(player, target) : AlliesLocked()) continue; /* only Share Units */
+            if (!!G_GetPlayerAlliance(&ent->client->ps, &target_client->ps, type) != value)
+                G_SetPlayerAlliance(&ent->client->ps, &target_client->ps, type, value);
         }
-        ent->client->ps.stats[PLAYERSTATE_ALLIED_VICTORY] = draft->allied_victory ? 1 : 0;
     }
+    if (!AlliesLocked()) ent->client->ps.stats[PLAYERSTATE_ALLIED_VICTORY] = draft->allied_victory ? 1 : 0;
     if (AlliesTradeStep(false) > 0) {
         FOR_LOOP(target, PLAYER_NEUTRAL_AGGRESSIVE) {
             gameClient_t *target_client;
