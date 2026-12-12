@@ -234,13 +234,15 @@ const shader_desc_t sd_minimap_fog = {
         "}\n",
     .FragmentBody =
         "vec4 frag() {\n"
-        /* The mask holds 0 unexplored, 0.5 explored and 1 visible (CL_UpdateFogTextureRows). Unexplored is opaque
-         * when u_fogMask is set (or translucent dark shroud when cleared); the colour's alpha is the cover over
-         * explored ground, fading to none where visible. */
+        /* The mask holds 0 unexplored, 0.5 explored and 1 visible (CL_UpdateFogTextureRows); the alpha is the
+         * cover. A 1.29.2 probe over a magenta picture (issue #513) left 192 of 255 on fogged ground, 96 on
+         * never-explored ground under the dark mask (u_fogMask 2), 0 under the black mask (1), and drew it as fogged
+         * under FogMaskEnable(false) (0). The fogged cover was 163 before: it was calibrated on dark-masked ground. */
         "  float visibility = clamp(texture(u_texture, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).r, 0.0, 1.0);\n"
-        "  float unexp = u_fogMask != 0 ? 1.0 : 230.0 / 255.0;\n"
-        "  float alpha = visibility < 0.5 ? mix(unexp, v_color.a, visibility * 2.0)\n"
-        "                                 : mix(v_color.a, 0.0, visibility * 2.0 - 1.0);\n"
+        "  float fogged = 63.0 / 255.0;\n"
+        "  float unexp = u_fogMask == 1 ? 1.0 : u_fogMask == 2 ? 159.0 / 255.0 : fogged;\n"
+        "  float alpha = visibility < 0.5 ? mix(unexp, fogged, visibility * 2.0)\n"
+        "                                 : mix(fogged, 0.0, visibility * 2.0 - 1.0);\n"
         "  return vec4(v_color.rgb, alpha);\n"
         "}\n",
 };
@@ -630,7 +632,7 @@ const shader_desc_t sd_model = {
         "  col *= u_layerAlpha;\n"
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
-        "  if (fog <= 0.0 && u_fogMask != 0) discard;\n"
+        "  if (fog <= 0.0 && u_fogMask == 1) discard;\n"
         "  col.rgb = apply_fow_object(col.rgb, fog);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL

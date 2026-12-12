@@ -1330,8 +1330,11 @@ static void R_DrawMinimapEntityMarkers(void) {
     minimap_marker_batch_count = 0;
     if (R_MinimapUsesAllianceColors()) minimap_enemy_color = R_TeamColor(0), minimap_ally_color = R_TeamColor(2);
     if (tr.viewDef.entities) {
-        FOR_LOOP(i, tr.viewDef.num_entities)
-            R_DrawMinimapEntityMarker(&tr.viewDef.entities[i]);
+        FOR_LOOP(layer, 2) FOR_LOOP(i, tr.viewDef.num_entities) {
+            renderEntity_t const *entity = &tr.viewDef.entities[i];
+            if (wc3_minimap_contact_layer(wc3_minimap_contact_get(entity->effect_flags)) == (int)layer)
+                R_DrawMinimapEntityMarker(entity);
+        }
     }
     R_FlushMinimapMarkerBatch();
 }
@@ -1357,17 +1360,16 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain
                 .width = (tr.world->width - 1) * 4,
                 .height = (tr.world->height - 1) * 4,
             };
-            tr.shader_minimapFog.state.scene.fogMask = (tr.viewDef.rdflags & RDF_NOFOGMASK) ? 0 : 1;
+            tr.shader_minimapFog.state.scene.fogMask = R_FogMaskMode(tr.viewDef.rdflags);
             R_DrawImageEx(&MAKE(drawImage_t,
                                 .texture = &fog_texture,
                                 .screen = content,
                                 /* The fog grid spans the terrain; the margins' never-explored cells painted the
                                  * picture's edges black when this sampled all of it. */
                                 .uv = R_W3MinimapFogUV(),
-                                /* Explored but unseen ground keeps 36% of its brightness in a 1.29.2
-                                 * capture (snow 155,191,217 seen, 54,70,80 fogged); 230 kept 55% there
-                                 * and let 10% of unexplored ground show, which retail paints black. */
-                                .color = MAKE(color32_t, 0, 0, 0, 163),
+                                /* Black cover; how much of it each fog state takes is the shader's
+                                 * (sd_minimap_fog, from the issue #513 probe). */
+                                .color = MAKE(color32_t, 0, 0, 0, 255),
                                 .shader = SHADER_MINIMAP_FOG,
                                 .alphamode = BLEND_MODE_BLEND));
         }

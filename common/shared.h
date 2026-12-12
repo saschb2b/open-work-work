@@ -280,6 +280,9 @@ enum {
     /* The view draws across its whole scissor rect, framed as the viewport frames it: viewport and projection stay
      * the camera image's (so client picking keeps its math), and the renderer extends the image to the scissor. */
     FLAG(RDF_FILL_SCISSOR, 8),
+    /* Never-explored ground draws dimmed, not black: the map's war3map.w3i flag 0x0010 ("Masked areas are partially
+     * visible"), which the game sets on every view of such a map. RDF_NOFOGMASK (FogMaskEnable(false)) outranks it. */
+    FLAG(RDF_DARKMASK, 9),
 };
 
 #define MAX_COMMANDS 12

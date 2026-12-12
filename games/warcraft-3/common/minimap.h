@@ -44,6 +44,10 @@ static inline float wc3_minimap_contact_size(wc3MinimapContact_t contact) {
     }
 }
 
+/* Which pass draws a contact: a creep camp's disc first, under the mine or neutral building beside it, as a 1.29.2
+ * capture of (2)BootyBay drew them (issue #513); over them it hid both Goblin Laboratories. */
+static inline int wc3_minimap_contact_layer(wc3MinimapContact_t contact) { return contact != WC3_MINIMAP_CONTACT_CREEP_CAMP; }
+
 static inline uint16_t wc3_minimap_contact_set(uint16_t flags, wc3MinimapContact_t contact) {
     return EFX_GAME_VARIANT_SET(flags, contact);
 }

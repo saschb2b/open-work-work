@@ -102,7 +102,7 @@ static void R_SetSceneLight(void) {
     tr.scene = (sceneLight_t){
         .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
         .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC,
-        .fogMask = (tr.viewDef.rdflags & RDF_NOFOGMASK) ? 0 : 1,
+        .fogMask = R_FogMaskMode(tr.viewDef.rdflags),
     };
     Matrix4_inverse(&tr.viewDef.viewProjectionMatrix, &inv);
     if (fabsf(inv.v[11]) > 1e-6f)

@@ -3586,7 +3586,7 @@ TEST(renderer_shader, model_fog_masks_unshaded_fragments) {
     T_NOT_NULL(fog_sample);
     if (!unshaded || !fog_sample) return;
     T_ASSERT(unshaded < fog_sample);
-    T_NOT_NULL(strstr(shader_src, "if (fog <= 0.0 && u_fogMask != 0) discard;"));
+    T_NOT_NULL(strstr(shader_src, "if (fog <= 0.0 && u_fogMask == 1) discard;")); /* only the black mask hides */
     T_NOT_NULL(strstr(shader_src, "col.rgb = apply_fow_object(col.rgb, fog);"));
 }
 

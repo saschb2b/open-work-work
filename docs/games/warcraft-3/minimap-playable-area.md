@@ -41,11 +41,15 @@ includes `tools/maptool.c` (with `main` renamed) opens the map with `W3Map_Open`
 - `R_W3ParseMapInfo` skips the four game-version words of w3i format 28 and later (1.31+) before the strings.
 - Tests: `tests/test_renderer_minimap_bounds.c` (`tools/oww.py test renderer-fow 'renderer_minimap.*'`).
 
+## Never-explored ground
+
+In the BootyBay probe never-explored ground was dimmed to 96 of 255, not black, because BootyBay (like every melee
+map, and Legion TD Mega 3.44, whose "LEGION" banner lies inside its playable area) sets `war3map.w3i` flag `0x0010`,
+"masked areas are partially visible". Explored-but-fogged ground keeps 192, not 96 as this page first assumed. Issue
+#513 settled it with the same probe, flag set and cleared:
+[the black mask and the dark mask](fog-and-cinematics.md#the-black-mask-and-the-dark-mask).
+
 ## Not settled here
 
-- **Never-explored ground on the minimap.** In the BootyBay probe 1.29.2 dimmed never-explored ground to about 37%
-  (magenta 255 to 96), as dark as explored-but-fogged ground, and drew neutral-building icons there; we paint it
-  black and draw none. BootyBay and Legion TD Mega 3.44 both set w3i flag `0x0010` ("masked areas are partially
-  visible"); Legion TD's "LEGION" banner lies inside its playable area and stays black for this reason. Issue #513.
 - **A grey outline** two pixels wide runs along the band's top and bottom edges in the probe capture (60, 60, 70 over
   magenta). A square map's band fills the frame, so the line coincides with the frame's own border there.
