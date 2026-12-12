@@ -18,6 +18,48 @@ Open Work Work represents Warcraft's three fog states with the existing per-play
 `G_FowClearVisible()` clears current visibility without clearing exploration. A temporary visible reveal therefore naturally becomes
 fogged after the modifier stops when no normal sight source still covers the area.
 
+## The black mask and the dark mask
+
+How never-explored (`FOG_OF_WAR_MASKED`) ground draws depends on the map. `war3map.w3i` flag `0x0010`, World
+Editor's "Masked areas are partially visible" (`WESTRING_MAPFLAG_USEDARKMASK`; every melee map must set it,
+`WESTRING_NOTMELEE_NODARKMASK`), turns the black mask into a dark one. Issue #513 settled it with a 1.29.2 probe:
+`(2)BootyBay.w3m` with its `war3mapMap.blp` replaced by one magenta picture and a script that holds the camera on the
+Goblin Laboratory and steps the whole map through the states, run with the flag set and on a copy with it cleared.
+Same pixels in every phase:
+
+| State | Minimap (magenta 255) | 3D ground (seen 127,101,92) | What shows in 3D |
+|---|---|---|---|
+| visible (a `VISIBLE` fog modifier) | 255 | 127,101,92 | everything |
+| fogged (after the modifier stopped, or `SetFogStateRect FOGGED`) | 192 | 52,43,50 | terrain, doodads, the neutral building |
+| never explored, flag set | 96 | 12,10,9 (x 25/255) | terrain, doodads, the neutral building (x 0.134) |
+| never explored, flag cleared | 0 | 0 | nothing |
+| never explored after `FogMaskEnable(false)`, either map | 192 | 52,43,50 | as fogged |
+
+An enemy Barracks, a Footman and a Neutral Hostile Ogre created on never-explored ground showed in no masked phase.
+With the flag the minimap drew the mines, neutral buildings and creep camps at full brightness over never-explored
+ground; without it, none. `IsFogMaskEnabled()` returned true on the flagged map: the flag is not `FogMaskEnable`.
+`SetFogStateRect(VISIBLE)` alone does not hold: with no sight source the ground falls back to fogged at the next
+update, which is why the probe used a modifier.
+
+Open Work Work:
+
+- **Game.** `G_FowDarkMask()` reads the flag from `level.mapinfo`; `G_FowAuthorMask()` (every frame, before
+  `G_FowUpdate`) sets `RDF_DARKMASK` on every view, so a load or another map never keeps a stale mask.
+  `G_FowPlayerSeesMasked()` lets the snapshot (`G_SnapshotCanSeeEntity`) carry static scenery and Neutral Passive
+  buildings on never-explored ground when the view's mask is dark or `RDF_NOFOGMASK`; targeting, selection and
+  triggers keep `G_FowPlayerCanSeeEntity`. Such a building carries no minimap contact (its marker is the contact), and
+  the markers themselves (`G_RunMinimapMarkers`) exist only on a map with the flag.
+- **Renderer.** `R_FogMaskMode(rdflags)` gives `u_fogMask`: `RDF_NOFOGMASK` wins and draws masked ground as fogged
+  (0), `RDF_DARKMASK` dims it (2), else black with models discarded (1). The levels live in `BZ_FOW_TERRAIN_GLSL`,
+  `BZ_FOW_OBJECT_GLSL` and `sd_minimap_fog`.
+- **Snapshot cost.** On a flagged map every doodad is a snapshot candidate from the start, as on a fully explored map;
+  the snapshot tiers keep on-screen entities and drop far scenery first when it is full (commit `05d23a06d` has why
+  unexplored scenery was kept out before: the black mask hid it).
+- **Not settled.** Whether Neutral Hostile buildings show under the dark mask; the probe had none. The dimmed
+  building's 3D level (x 0.134) is within 7% of the `(32,32,48)/255` the object shader uses; the fogged object level
+  measured x 0.32 to 0.49 against the shader's `(64,64,96)/255`.
+- Tests: `games/warcraft-3/game/tests/t_fog_dark_mask.c`, `tests/test_renderer_fog_dark_mask.c`.
+
 ## Direct Trigger Reveals
 
 `SetFogStateRect`, `SetFogStateRadius`, and `SetFogStateRadiusLoc` write directly into the authoritative player fog grid through
@@ -104,7 +146,8 @@ the existing paths: Ultravision is **not** true sight and does not reveal invisi
 
 This change intentionally does not alter unrelated compatibility areas that need broader evidence:
 
-- `FogEnable` / `FogMaskEnable` retain their existing global behavior.
+- `FogEnable` / `FogMaskEnable` keep their global behavior; how `FogMaskEnable(false)` and the map's dark mask
+  combine is in [the black mask and the dark mask](#the-black-mask-and-the-dark-mask).
 - Ghost/Ghost Visible are not yet normalized into the player-aware invisibility path. Shadow Meld now uses dedicated unit state with the same owner/shared-vision/detector visibility query as Permanent Invisibility, Sorceress Invisibility, Wind Walk, and explicitly hidden ward mechanics.
 - `FOW_CELL_SIZE` is unchanged.
 - Camera Z-offset native parity is separate from fog-state handling.

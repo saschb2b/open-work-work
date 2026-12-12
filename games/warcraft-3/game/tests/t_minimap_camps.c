@@ -62,6 +62,8 @@ static void mmc_begin(mmcFixture_t *f) {
     memset(f, 0, sizeof(*f));
     reset_entities();
     setup_test_world();
+    /* A melee map: the markers belong to maps with the dark mask (t_fog_dark_mask.c has the other kind). */
+    ((mapInfo_t *)level.mapinfo)->flags |= masked_area_are_partially_visible;
     f->saved_misc = game.config.misc;
     f->saved_theme = game.config.theme;
     T_ASSERT(Stb_IniCacheLoadBuffer(&f->misc, mmc_misc));

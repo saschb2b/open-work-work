@@ -51,7 +51,7 @@ TEST(renderer_fow, shaders_include_three_state_fog_and_mask_toggle) {
     T_ASSERT(strstr(sd_model.FragmentBody, "apply_fow_object") != NULL);
     T_ASSERT(strstr(sd_model.FragmentBody, "u_fogMask") != NULL);
     T_ASSERT(strstr(sd_minimap_fog.FragmentBody, "u_fogMask") != NULL);
-    T_ASSERT(strstr(sd_minimap_fog.FragmentBody, "230.0 / 255.0") != NULL);
+    T_ASSERT(strstr(sd_minimap_fog.FragmentBody, "159.0 / 255.0") != NULL); /* the dark mask (issue #513) */
 }
 
 TEST(renderer_fow, minimap_fog_texture_honors_nofog_flag) {

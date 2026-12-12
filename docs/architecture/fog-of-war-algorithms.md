@@ -280,9 +280,11 @@ The authoritative grid in `games/warcraft-3/game/g_fow.c` and presentation layer
   - Terrain (`sd_default`), models (`sd_model`), particles (`sd_particle`), and minimap fog (`sd_minimap_fog`) apply
     retail 1.29.2 `UI\MiscData.txt` `[FogOfWar]` constants: explored terrain mixes toward `(16,16,32)/255` at alpha
     `170/255`, explored objects/particles multiply by `(64,64,96)/255`, `RDF_NOFOG` (`FogEnable(false)`) clears both
-    world and minimap fog (`R_GetFogOfWarTexture` / `R_GetMinimapFogOfWarTexture`), and `RDF_NOFOGMASK` (`FogMaskEnable(false)`)
-    switches unexplored areas from opaque black/discard to dark translucent shading (`25/255` terrain, `(32,32,48)/255`
-    objects, `230/255` minimap alpha) via `sceneLight_t.fogMask`.
+    world and minimap fog (`R_GetFogOfWarTexture` / `R_GetMinimapFogOfWarTexture`), and `sceneLight_t.fogMask`
+    (`R_FogMaskMode` of the view's `rdflags`) picks how unexplored areas draw: opaque black/discard by default, dimmed
+    (`25/255` terrain, `(32,32,48)/255` objects, minimap cover `159/255`) under `RDF_DARKMASK` (the map's w3i flag
+    `0x0010`), and as explored under `RDF_NOFOGMASK` (`FogMaskEnable(false)`). Explored minimap ground keeps `192/255`.
+    The levels are a 1.29.2 probe's ([the black mask and the dark mask](../games/warcraft-3/fog-and-cinematics.md#the-black-mask-and-the-dark-mask)).
   - `R_UpdateFogOfWarData` smoothly fades displayed fog toward authoritative updates (`R_FogFadeStep`) and runs a
     separable `[1,2,1]/4` tent filter (`R_FogBlurTent`) that preserves uniform `0`/`128`/`255` regions while
     eliminating blocky 64-unit stair-step edges, skipping GL uploads completely once converged.

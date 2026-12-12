@@ -1847,6 +1847,28 @@ static bool G_FowPlayerFogDisabled(uint32_t player) {
     return client && (client->ps.rdflags & RDF_NOFOG);
 }
 
+/* war3map.w3i flag 0x0010, World Editor's "Masked areas are partially visible": never-explored ground draws dimmed,
+ * not black, and the minimap shows the map's mines, neutral buildings and creep camps on it (issue #513). Every melee
+ * map sets it (WESTRING_NOTMELEE_NODARKMASK). */
+bool G_FowDarkMask(void) { return level.mapinfo && (level.mapinfo->flags & masked_area_are_partially_visible); }
+
+/* Every view of the map is told each frame, so a load or a map change can never keep another map's mask. */
+void G_FowAuthorMask(void) {
+    bool const dark = G_FowDarkMask();
+    FOR_LOOP(i, game.max_clients) SET_FLAG(game.clients[i].ps.rdflags, RDF_DARKMASK, dark);
+}
+
+/* Drawn, not known: where a player's never-explored ground is not black (the dark mask or FogMaskEnable(false)),
+ * 1.29.2 draws its doodads and Neutral Passive buildings there, dimmed, while units and players' buildings stay hidden
+ * (issue #513 probe: a Goblin Laboratory showed, an enemy Barracks, a Footman and an Ogre did not). For the snapshot
+ * only: targeting, selection and triggers keep G_FowPlayerCanSeeEntity. */
+bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent) {
+    gameClient_t const *client = G_GetPlayerClientByNumber(player);
+    if (!ent || !client || !(client->ps.rdflags & (RDF_DARKMASK | RDF_NOFOGMASK))) return false;
+    return (ent->svflags & SVF_STATIC_SCENERY) ||
+        ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && ent->s.player == PLAYER_NEUTRAL_PASSIVE);
+}
+
 /* External observations use this same authoritative grid when retiring a
  * remembered building after its last observed location becomes visible. */
 bool G_FowPointIsVisible(uint32_t player, vec2_t const *point) {

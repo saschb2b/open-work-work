@@ -49,13 +49,14 @@
     "  }\n"
 
 /* Three-state fog-of-war shading shared by terrain and objects. The R8 mask encodes 0 unexplored,
- * 0.5 explored and 1 visible; u_fogMask toggles opaque black mask vs translucent dark mask. */
+ * 0.5 explored and 1 visible; u_fogMask (fogMaskMode_t) picks unexplored: 0 as explored, 1 black, 2 dimmed. A 1.29.2
+ * probe (issue #513) measured ground at 25/255 under the dark mask and at the explored colour under FogMaskEnable(false). */
 #define BZ_FOW_TERRAIN_GLSL \
     "#ifdef USE_FOGOFWAR\n" \
     "vec3 apply_fow_terrain(vec3 rgb, float fog) {\n" \
     "  float f = clamp(fog, 0.0, 1.0);\n" \
     "  vec3 explored = mix(rgb, vec3(16.0, 16.0, 32.0) / 255.0, 170.0 / 255.0);\n" \
-    "  vec3 masked = u_fogMask != 0 ? vec3(0.0) : rgb * (25.0 / 255.0);\n" \
+    "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (25.0 / 255.0) : explored;\n" \
     "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
     "}\n" \
     "#endif\n"
@@ -65,7 +66,7 @@
     "vec3 apply_fow_object(vec3 rgb, float fog) {\n" \
     "  float f = clamp(fog, 0.0, 1.0);\n" \
     "  vec3 explored = rgb * (vec3(64.0, 64.0, 96.0) / 255.0);\n" \
-    "  vec3 masked = u_fogMask != 0 ? vec3(0.0) : rgb * (vec3(32.0, 32.0, 48.0) / 255.0);\n" \
+    "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored;\n" \
     "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
     "}\n" \
     "#endif\n"
