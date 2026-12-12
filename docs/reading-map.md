@@ -121,6 +121,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 weather emitters: retail's 512-unit cells, categories, rate split, the traced addresses | [docs/games/warcraft-3/weather-cells.md](games/warcraft-3/weather-cells.md) |
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
+| WC3 minimap extent: the playable area (w3i margins) under fog, contacts, camera box and clicks; the retail probe | [docs/games/warcraft-3/minimap-playable-area.md](games/warcraft-3/minimap-playable-area.md) |
 | WC3 minimap buttons (Signal, Terrain, Ally Color Mode, Creep Display, Formation): skin art, tooltips, geometry, Alt-A | [docs/games/warcraft-3/minimap-buttons.md](games/warcraft-3/minimap-buttons.md) |
 | WC3 Quest journal, single-player Message Log, upper-button wiring, retained message history | [docs/games/warcraft-3/quest-and-message-log-ui.md](games/warcraft-3/quest-and-message-log-ui.md) |
 | Developer cheat commands, WC3 quest/trigger/objective/JASS/cinematic debugging and in-game console feedback | [docs/cheat-commands.md](cheat-commands.md) |
@@ -230,6 +231,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 client UI lifecycle, glue Birth/Stand/Death transitions, single-player campaign/mission/custom-game flow | [docs/games/warcraft-3/architecture/ui-flow.md](games/warcraft-3/architecture/ui-flow.md) |
 | WC3 main-menu transparent layers, MenuZFog, #620/#621 regression history and visual checks | [docs/games/warcraft-3/main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md) |
 | WC3 campaign loading lifecycle, texture references, unused FDF art, cliff transitions | [docs/games/warcraft-3/loading-and-assets.md](games/warcraft-3/loading-and-assets.md) |
+| WC3 loading-screen title, subtitle and text: `Loading.fdf` layout, 1.29.2 measurements, wrapping, capturing the loading screen | [docs/games/warcraft-3/loading-screen.md](games/warcraft-3/loading-screen.md) |
 | WC3 perf hot spots: MDX bone/geoset setup, shadow batching, client/server entity scans | [docs/games/warcraft-3/performance.md](games/warcraft-3/performance.md) |
 | Long spawn games (Footmen Frenzy, Line Tower Wars): limits, area grid, `wc3_frame_profile`, stress map | [docs/games/warcraft-3/long-spawn-games.md](games/warcraft-3/long-spawn-games.md) |
 | ARM render-culling worker experiment and threading boundaries | [docs/games/warcraft-3/parallel-work-investigation.md](games/warcraft-3/parallel-work-investigation.md) |

@@ -5731,6 +5731,7 @@ static void test_shore_render_model(renderEntity_t const *entity) {
 #undef R_WaterStyle
 #undef R_LoadRegisteredModel
 #undef R_RenderModel
+#include "games/warcraft-3/renderer/w3m/r_war3map_bounds.c" /* the w3i the map keeps: shore flags, minimap margins */
 
 static void test_tile_uv_cell(uint32_t width, uint32_t height, uint32_t tile, uint8_t variation,
                               float u0, float v0, float u1, float v1) {
@@ -5836,18 +5837,18 @@ TEST(renderer_terrain, shore_wave_model_and_rotation_follow_deep_corners) {
 TEST(renderer_terrain, map_info_flags_are_read_past_the_authored_strings) {
     uint8_t info[12 + 9 + 56 + 4] = {0};
     uint32_t const expected = 0x1d61;
-    uint32_t flags = 0;
+    w3MapInfo_t read = {0};
     size_t const strings = 12 + 9; /* Name "abcde"; empty author, description and recommended players. */
     memcpy(info + 12, "abcde", 5);
     memcpy(info + strings + 56, &expected, sizeof(expected));
-    T_ASSERT(R_W3ParseMapInfoFlags(info, sizeof(info), &flags));
-    T_EQ(flags, expected);
-    flags = 7;
-    T_ASSERT(!R_W3ParseMapInfoFlags(info, sizeof(info) - 1, &flags)); /* Truncated flags. */
-    T_ASSERT(!R_W3ParseMapInfoFlags(info, 8, &flags)); /* Truncated before the strings. */
+    T_ASSERT(R_W3ParseMapInfo(info, sizeof(info), &read));
+    T_EQ(read.flags, expected);
+    read.flags = 7;
+    T_ASSERT(!R_W3ParseMapInfo(info, sizeof(info) - 1, &read)); /* Truncated flags. */
+    T_ASSERT(!R_W3ParseMapInfo(info, 8, &read)); /* Truncated before the strings. */
     memset(info + 12, 'x', sizeof(info) - 12);
-    T_ASSERT(!R_W3ParseMapInfoFlags(info, sizeof(info), &flags)); /* Unterminated string. */
-    T_EQ(flags, 7);
+    T_ASSERT(!R_W3ParseMapInfo(info, sizeof(info), &read)); /* Unterminated string. */
+    T_EQ(read.flags, 7);
 }
 
 TEST(renderer_terrain, shore_waves_cycle_stands_so_the_emitter_pulse_is_reached) {

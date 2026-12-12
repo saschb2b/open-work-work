@@ -68,6 +68,21 @@ When a board has a title but no items, the title remains visible and the empty l
 
 `LeaderboardSetSizeByItemCount` controls the number of presented row slots; it does not mutate `LeaderboardGetItemCount`.
 
+## Map Initialization
+
+1.29.2 never shows a timer dialog, leaderboard or multiboard that the map displays while its `main()` runs. Probe maps
+(Booty Bay with an injected `main()`) measured it: `CreateTimerDialogBJ`, `CreateLeaderboardBJ` or
+`CreateMultiboardBJ` called in `main()` show nothing, while the same calls from a 0.5 s, 1 s or 2 s timer show the
+board. Maps work around it with a 0 s timer, which shows.
+
+`G_StartScripts` (`g_main.c`) sets a flag for as long as `main()` runs; `main()` is a coroutine, so the window covers the
+`jass_runevents` call that runs it, not only `jass_callbyname`. `TimerDialogDisplay`, `LeaderboardDisplay` and
+`MultiboardDisplay` return without effect while `G_RunningMapMain()` is true. A board made in `main()` can be displayed
+later. A trigger that `main()` executes and that waits first (Legion TD's start trigger waits 1 s before its
+"Game starts in" timer) displays after the wait, and shows, as in retail. Not measured: what `IsLeaderboardDisplayed`
+and its siblings answer inside `main()` after such a call (ours: false). Test: `wc3_board_map_init.*`
+(`t_board_map_init.c`).
+
 ## Save/Load And Reconnect
 
 Save format version 162 persists the leaderboard registry as a count and that many boards (`F_LEADERBOARD_REGISTRY`), all item/style/color state, player assignments, and JASS `leaderboard` handle identity through stable registry indexes. Layout payloads are transient; load marks connected clients dirty so the board is republished on the next server frame. `ClientBegin` also publishes the assigned board for a joining/reconnecting client.
@@ -98,4 +113,4 @@ Tests cover creation, labels, item insertion/update, stable sorting/player looku
 
 ## Compact HUD Placement
 
-The board hangs from `hud.boards`, the board column it shares with the multiboard (`UI_LoadHudCorner` and `UI_WriteBoardColumn` in `hud.c`): under the resource bar at the 4:3 HUD's right edge in the Classic HUD, at the screen's edge in the Modern HUD, as 1.29.2 draws it on a 16:9 screen. Alone it takes the TimerDialog's top offset (0.035). A visible multiboard sits above it, whichever was displayed first, and the board drops below it ([multiboard HUD](multiboard-and-texttag.md#hud)). When the client has a visible TimerDialog and no multiboard, the board moves below that dialog with a small authored gap. Its root/backdrop width is the FDF's, while its height and list container are compacted to the actual visible row count.
+The board hangs from `hud.boards`, the board column it shares with the multiboard (`UI_LoadHudCorner` and `UI_WriteBoardColumn` in `hud.c`): under the resource bar at the 4:3 HUD's right edge in the Classic HUD, at the screen's edge in the Modern HUD, as 1.29.2 draws it on a 16:9 screen. Alone it takes the TimerDialog's top offset (0.035). A visible multiboard sits above it, whichever was displayed first, and the board drops below it ([multiboard HUD](multiboard-and-texttag.md#hud)). A board first displayed while the client sees a TimerDialog waits, undrawn, until a dialog is hidden or destroyed, and then hangs below a dialog still showing; a dialog shown after the board overlaps it ([boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs), #485). Its root/backdrop width is the FDF's, while its height and list container are compacted to the actual visible row count.

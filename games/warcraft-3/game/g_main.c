@@ -1700,6 +1700,13 @@ static void G_UpdateClientCommandCards(void) {
     }
 }
 
+/* True only while G_StartScripts runs the map's main(). 1.29.2 never shows a timer dialog, leaderboard or multiboard
+ * displayed then (probe maps: CreateTimerDialogBJ, CreateLeaderboardBJ, CreateMultiboardBJ in main() show nothing),
+ * so the display natives ignore those calls. Not saved: no save happens inside main(). */
+static bool g_running_main;
+
+bool G_RunningMapMain(void) { return g_running_main; }
+
 static void G_StartScripts(void) {
     if (level.scriptsStarted) {
         return;
@@ -1713,9 +1720,11 @@ static void G_StartScripts(void) {
      */
     G_SetDestructableScriptBinding(true);
 
+    g_running_main = true; /* main() is a coroutine: it runs in jass_runevents, not in jass_callbyname */
     jass_callbyname(level.vm, "main", true);
     level.scriptsStarted = true;
     jass_runevents(level.vm);
+    g_running_main = false;
 
     /* Optional offline capture for map-runtime research. The game module opens
      * the configured path after map initialization. */
@@ -1961,6 +1970,7 @@ static void G_RunFrame(void) {
     G_RunTimers();
     G_RunEvents();
     jass_runevents(level.vm);
+    G_LayOutDisplayedBoards(); /* after the frame's scripts: a dialog shown with the board still hides it (#485) */
     G_UpdateTimerDialogs();
     G_UpdateLeaderboards();
 

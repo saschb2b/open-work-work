@@ -12,7 +12,9 @@
 
 /* One order: its name, its id and, for a spell order the engine casts through ability_t, the stock ability that
  * owns it (unit_spell_code_for_order resolves a unit's concrete alias from it; 0 for every other order, whose spell
- * answers it through its profile Order, S_AbilityOrder). A name
+ * answers it through its profile Order, S_AbilityOrder). Cold Arrows' three rows name AHca, the AbilityData code of
+ * AHca, ACcw and ANfa, whose profiles name no order: retail binds them to the class, and S_ToggleOrder and
+ * S_ArrowTargetOrder read them from here (target, on, off; issue #510). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -223,9 +225,9 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "disassociate", 852240, 0 },
     { "revenge", 852241, 0 },
     { "soulpreservation", 852242, 0 },
-    { "coldarrowstarg", 852243, 0 },
-    { "coldarrows", 852244, 0 },
-    { "uncoldarrows", 852245, 0 },
+    { "coldarrowstarg", 852243, MAKEFOURCC('A','H','c','a') },
+    { "coldarrows", 852244, MAKEFOURCC('A','H','c','a') },
+    { "uncoldarrows", 852245, MAKEFOURCC('A','H','c','a') },
     { "creepanimatedead", 852246, 0 },
     { "creepdevour", 852247, 0 },
     { "creepheal", 852248, 0 },

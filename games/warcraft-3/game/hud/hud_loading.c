@@ -2,6 +2,8 @@
 #include "hud_local.h"
 #include "../generated/loading_slot.h"
 
+#define LOADING_TEXT_LINES 12 // lines; 1.29.2 draws no more of LoadingText, wrapped lines counted (probe maps, #516)
+
 /* WC3 has twelve playable slots; engine MAX_CLIENTS exceeds the W3I player array. */
 static LoadingSlot_t loadslot[PLAYER_NEUTRAL_AGGRESSIVE];
 static cstring_t const loadrace[] = { "RANDOM", "HUMAN", "ORC", "UNDEAD", "NIGHT_ELF" };
@@ -22,6 +24,8 @@ void UI_LoadHudLoading(void) {
         UI_SetHidden(loadslot[i].LoadingPlayerSlotLevel, true);
         UI_SetHidden(loadslot[i].LoadingPlayerSlotReadyHighlight, true);
     }
+    /* Loading.fdf has no key for it: the cap is the native frame's, measured (docs/games/warcraft-3/loading-screen.md). */
+    if (hud.loading.LoadingText) hud.loading.LoadingText->Font.LabelFlags |= UILABEL_MAX_LINES(LOADING_TEXT_LINES);
     if (hud.loading.LoadingBar) {
         hud.loading.LoadingBar->Portrait.model = UI_LoadModel("LoadingProgressBar", true);
         hud.loading.LoadingBar->Stat = UI_STAT_LOADING_PROGRESS;

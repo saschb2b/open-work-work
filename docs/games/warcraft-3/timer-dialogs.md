@@ -53,7 +53,8 @@ UI\\FrameDef\\UI\\TimerDialog.fdf
 
 Every dialog displayed to a player is drawn, in **one row** at the top-right of `hud.corner`, the full-width HUD
 anchor: at the screen's edge on a 16:9 screen, while the leaderboard and the
-[multiboard](multiboard-and-texttag.md#hud) hang at the 4:3 HUD's edge under the resource bar and drop below it. This
+[multiboard](multiboard-and-texttag.md#hud) hang at the 4:3 HUD's edge under the resource bar, where a dialog shown
+after them overlaps them ([boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs)). This
 is 1.29.2's layout, measured on a probe map (a copy of `(2)BootyBay.w3m` that creates and displays a 90 s "Short"
 dialog, then a 3725 s "Long" one; issue #474):
 
@@ -103,6 +104,9 @@ Hours are not capped at two digits. The formatter uses the timer's remaining mil
 
 `UI_ShowInterface(false)` already hides every normal HUD layer except `LAYER_CINEMATIC`, so the timer dialog follows the existing cinematic/interface visibility policy without special-case code.
 
+A timer dialog displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
+[Map Initialization](leaderboards.md#map-initialization).
+
 ## Reconnect And Save/Load
 
 `G_ClientBegin()` writes the current timer-dialog layer so a connecting/reconnecting client receives the authoritative presentation state.
@@ -128,8 +132,10 @@ across the screen run off its left edge: the probe showed two, and retail behavi
 measured. Row order follows slot order, so a dialog created into a destroyed dialog's slot takes that slot's place
 in the row; whether retail orders by creation or by display was not separated (the probe did both in the same order).
 
-When a client also has a visible leaderboard, the leaderboard is placed one dialog height below the row, however many
-dialogs it holds. Clients without a visible timer retain the normal leaderboard top offset.
+A board first displayed while the client sees a dialog is not drawn until a dialog the client saw is hidden or
+destroyed; one laid out at that moment while another dialog still shows hangs one dialog height below the row,
+however many dialogs it holds (`UI_TimerDialogLeaderboardOffset`). Boards drawn before a dialog keep their own top.
+See [boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs) (#485).
 
 Title and colour state are shared authoritative dialog state. Only display visibility currently has per-client local-state semantics.
 

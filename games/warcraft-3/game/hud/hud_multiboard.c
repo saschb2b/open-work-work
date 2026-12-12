@@ -138,10 +138,10 @@ static void MultiboardButtonArt(bool minimized) {
             art[i].part->Backdrop.Background = UI_LoadTexture(minimized ? art[i].closed : art[i].open, true);
 }
 
-/* The Multiboard frame's top: right under the resource bar, or below a timer dialog the viewer sees, which stacks in
- * the same column on a 4:3 screen and in the Modern HUD. */
-static float MultiboardTop(uint32_t player) {
-    float const timer = UI_TimerDialogLeaderboardOffset(player);
+/* The Multiboard frame's top: right under the resource bar, or below the timer dialog row when the boards were laid
+ * out while a dialog showed (UI_BoardsBelowTimerOffset). */
+static float MultiboardTop(gameClient_t const *client) {
+    float const timer = UI_BoardsBelowTimerOffset(client);
     return timer > 0.0f ? HUD_HERO_SHORTCUT_TOP_Y + timer : HUD_MULTIBOARD_TOP_Y;
 }
 
@@ -158,7 +158,7 @@ static float MultiboardHeight(multiboardView_t const *view) {
 static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     MultiBoard_t *mb = &hud.multiboard;
     multiboardMetrics_t const m = MultiboardMeasure(view);
-    float const top = MultiboardTop(ent->client->ps.number);
+    float const top = MultiboardTop(ent->client);
     frameDef_t *body = mb->MultiboardBackdrop, *list = mb->MultiboardListContainer;
     uint32_t list_number;
 
@@ -284,6 +284,9 @@ static bool MultiboardViewFor(gameClient_t *client, multiboardView_t *view) {
     uint32_t const index = (uint32_t)(client - game.clients);
     multiboard_t *board = MultiboardBound() ? G_VisibleMultiboard(index) : NULL;
     uint32_t rows;
+    /* A map board displayed under a timer dialog is not drawn until 1.29.2 lays it out (#485); Team Resources does
+     * not show in its place. */
+    if (board && !(board->laid_out_clients & (1u << index))) return false;
     if (board) {
         *view = (multiboardView_t){ .cells = board->cells, .rows = board->rows, .cols = board->cols,
                                     .title = board->title, .minimized = board->minimized_clients & (1u << index) };
@@ -303,7 +306,7 @@ float UI_MultiboardBottom(gameClient_t *client) {
     multiboardView_t view;
     float bottom;
     UI_SetCurrentClient(client);
-    bottom = MultiboardViewFor(client, &view) ? MultiboardTop(client->ps.number) + MultiboardHeight(&view) : 0.0f;
+    bottom = MultiboardViewFor(client, &view) ? MultiboardTop(client) + MultiboardHeight(&view) : 0.0f;
     UI_SetCurrentClient(old);
     return bottom;
 }
@@ -320,7 +323,7 @@ void UI_WriteMultiboard(edict_t *ent) {
     UI_SetCurrentClient(client);
     if (MultiboardViewFor(client, &view)) {
         MultiboardWrite(ent, &view);
-        bottom = MultiboardTop(client->ps.number) + MultiboardHeight(&view);
+        bottom = MultiboardTop(client) + MultiboardHeight(&view);
     } else {
         UI_ClearLayer(ent, WC3_LAYER_MULTIBOARD);
     }

@@ -3162,7 +3162,7 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     setup_test_world();
     T_NOT_NULL(board = G_AllocLeaderboard());
     board->show_names = board->show_values = board->show_icons = false;
-    board->displayed_clients = 1u;
+    board->displayed_clients = board->laid_out_clients = 1u; /* displayed with no timer dialog: drawn (#485) */
     strlcpy(board->label, "A Runner is on its way!", sizeof(board->label));
     G_SetPlayerLeaderboard(0, board);
     title.Font.Size = 0.02f;
@@ -3204,7 +3204,7 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     setup_test_world();
     T_NOT_NULL(board = G_AllocLeaderboard());
     board->show_icons = false;
-    board->displayed_clients = 1u;
+    board->displayed_clients = board->laid_out_clients = 1u; /* displayed with no timer dialog: drawn (#485) */
     board->show_label = false;
     board->show_names = true;
     board->show_values = true;

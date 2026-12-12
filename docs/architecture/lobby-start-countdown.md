@@ -1,4 +1,4 @@
-# Lobby start countdown (protocol 43)
+# Lobby start countdown (protocol 44)
 
 The host's Start Game in a LAN lobby does not load the map at once. Retail 1.29.2 first counts down in every
 player's chat, and Open Work Work does the same (issue #517). The rest of the lobby (connection, slots, map transfer,
@@ -26,7 +26,7 @@ nothing per line):
 
 ## Wire format
 
-`svc_lobby_setup` carries `[byte starting] [byte countdown]` after the revision, which is why protocol 42 became 43.
+`svc_lobby_setup` carries `[byte starting] [byte countdown]` after the revision, which is why protocol 43 became 44.
 `countdown` is 0 between Start and the first line, then 5, 4, 3, 2, 1. The message is the lobby's ordinary
 unreliable full state, so a lost packet is corrected by the next one; the screen draws a line only when the number
 changes, so a repeated message adds nothing.

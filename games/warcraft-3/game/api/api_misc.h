@@ -1980,6 +1980,7 @@ uint32_t TimerDialogSetSpeed(jass_t *j) {
 uint32_t TimerDialogDisplay(jass_t *j) {
     timerdialog_t *dialog = jass_checkhandle(j, 1, "timerdialog");
     bool display = jass_checkboolean(j, 2);
+    if (G_RunningMapMain()) return 0; /* 1.29.2 shows no board displayed in main(); G_RunningMapMain */
     G_SetTimerDialogVisible(dialog, currentplayer, display);
     return 0;
 }

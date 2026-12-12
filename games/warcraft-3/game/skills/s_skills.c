@@ -220,7 +220,7 @@ static ability_t abilitylist[] = {
     { "ANms", CAbilityManaShield, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield */
     { "ACmf", CAbilityManaShield, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield (creep) */
     { "ANrf", CAbilityRainOfFire, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Rain of Fire */
-    { "AHca", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows */
+    { "AHca", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Cold Arrows */
     { "ANht", CAbilityHowlOfTerror, AB_SPELL },  /* Howl of Terror */
     { "ANca", CAbilityCleavingAttack, AB_PASSIVE },  /* Cleaving Attack */
     { "ANdo", CAbilityDoom, AB_SPELL, SPELL_TARGET_UNIT },  /* Doom */
@@ -627,7 +627,7 @@ static ability_t abilitylist[] = {
     { "ACcr", CAbilityCripple, AB_SPELL, SPELL_TARGET_UNIT },  /* Cripple (creep) */
     { "ACcs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse (creep) */
     { "ACct", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike (creep) */
-    { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows (creep) */
+    { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Cold Arrows (creep) */
     { "ACd2", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep, 1,2 pos) */
     { "ACdc", CAbilityDeathCoil, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Coil (creep) */
     { "ACde", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic (creep) */
@@ -1111,17 +1111,27 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *issuer, cstring_t order, e
  * stock profile is the data retail's order ids follow: the order table's ability column names only some of them, so
  * "berserk", "slow" and some 150 other stock spell orders were refused by string and id while their buttons cast
  * them (issue #462). The profile comes before the table, where Spirit of Vengeance has two rows. */
+/* The order table's rows naming `code`'s AbilityData code, in id order, at most three: the orders retail binds to
+ * the ability's class (Cold Arrows' "coldarrowstarg", "coldarrows", "uncoldarrows"; Mana Flare's on and off). */
+static uint32_t ability_class_orders(uint32_t code, cstring_t rows[3]) {
+    uint32_t const base = G_AbilityCode(code);
+    uint32_t owner, n = 0;
+    cstring_t name;
+    FOR_LOOP(i, G_OrderDefinitionCount())
+        if (n < 3 && G_OrderDefinitionInfo(i, NULL, &name, &owner) && owner && G_AbilityCode(owner) == base)
+            rows[n++] = name;
+    return n;
+}
+
 cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
     uint32_t const base = G_AbilityCode(code);
-    cstring_t order;
-    uint32_t owner;
+    cstring_t order, rows[3];
     if (!item.ability) return NULL;
     if ((order = (cstring_t)S_AbilityMessage(ent, A_BASE_ORDER, &call))) return order;
     if ((order = G_AbilityProfileText(code, "Order")) || (order = G_AbilityProfileText(base, "Order"))) return order;
-    FOR_LOOP(i, G_OrderDefinitionCount())
-        if (G_OrderDefinitionInfo(i, NULL, &order, &owner) && owner && G_AbilityCode(owner) == base) return order;
+    if (ability_class_orders(code, rows)) return rows[0];
     return item.ability->orders ? *item.ability->orders : NULL;
 }
 
@@ -1133,12 +1143,16 @@ static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
 
 /* The order that turns toggle or autocast `code` on (on) or off: the stock profile's Orderon and Orderoff, else its
  * Order and Unorder (Defend's "defend" and "undefend", Searing Arrows' "flamingarrows" and "unflamingarrows"); NULL
- * when the profile names none. Black Arrow's Order ("blackarrow") is its one-shot cast, its Orderon the autocast's. */
+ * when neither the profile nor the class names one. Black Arrow's Order ("blackarrow") is its one-shot cast, its
+ * Orderon the autocast's. Where the profile names none, the class's last two orders in the order table are on and
+ * off, as retail numbers them: Cold Arrows' "coldarrows" and "uncoldarrows", refused before (issue #510). */
 cstring_t S_ToggleOrder(uint32_t code, bool on) {
     static cstring_t const keys[2][2] = { { "Orderoff", "Unorder" }, { "Orderon", "Order" } };
     static bool warned;
-    cstring_t order = NULL, other;
+    cstring_t order = NULL, other, rows[3];
+    uint32_t n;
     FOR_LOOP(i, 2) if ((order = ability_profile_order(code, keys[on][i]))) break;
+    if (!order && (n = ability_class_orders(code, rows)) >= 2) return rows[n - 1 - on];
     if (on || !order || !(other = S_ToggleOrder(code, true)) || G_OrderId(other) != G_OrderId(order)) return order;
     /* HACK: 1.29.2's Incinerate Arrow (ANia) gives "incineratearrowon" as its Orderoff too. Retail numbers every
      * on/off pair's off order one after its on (852177 immolation, 852178 unimmolation), so the off order is that
@@ -1157,10 +1171,13 @@ int S_ToggleOrderState(uint32_t code, cstring_t order) {
 
 /* The order of arrow `code`'s one-shot attack at a target, what its button does: the stock profile's Order when it is
  * not the arrow's on order (Black Arrow's "blackarrow", "incineratearrow", "poisonarrowstarg"), else the order
- * numbered one before the on order; NULL when the profile names neither (Cold Arrows, Orb of Annihilation). */
+ * numbered one before the on order. Where the profile names no order, the class's first of three in the order table
+ * (Cold Arrows' "coldarrowstarg", issue #510); NULL when neither names one (Orb of Annihilation). */
 cstring_t S_ArrowTargetOrder(uint32_t code) {
     cstring_t const order = ability_profile_order(code, "Order"), on = S_ToggleOrder(code, true);
+    cstring_t rows[3];
     static bool warned;
+    if (!order && ability_class_orders(code, rows) == 3) return rows[0];
     if (!on || !G_OrderId(on) || (order && G_OrderId(order) != G_OrderId(on))) return order;
     /* HACK: Searing Arrows' profiles (AHfa, ACsa) name only the autocast's "flamingarrows" and "unflamingarrows".
      * Retail numbers each arrow's three orders target, on, off (852173 flamingarrowstarg, 852174 flamingarrows), so

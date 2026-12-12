@@ -54,7 +54,17 @@ typedef struct {
     float height; /* tiles below the W3E water level; see W3_WaterSurfaceHeight */
     PATHSTR shore_models[W3_SHORE_COUNT]; /* empty when the row names no shoreline model */
 } wc3WaterStyle_t;
-bool R_W3ParseMapInfoFlags(uint8_t const *data, size_t size, uint32_t *flags);
+/* What the renderer reads from war3map.w3i (R_W3ParseMapInfo): the flags that turn shore waves on, and the four
+ * margins (left, right, bottom, top, in tiles) the minimap leaves out, since World Editor draws war3mapMap.blp over
+ * the playable area only (docs/games/warcraft-3/minimap-playable-area.md). */
+typedef struct {
+    uint32_t flags;
+    int32_t margins[4];
+} w3MapInfo_t;
+bool R_W3ParseMapInfo(uint8_t const *data, size_t size, w3MapInfo_t *info);
+bool R_W3LoadMapInfo(uint8_t const *data, size_t size);
+uint32_t R_W3MapFlags(void);
+rect_t R_W3MinimapFogUV(void);
 bool R_W3ShoreWavePlacement(float const depth[4], w3ShoreKind_t *kind, float *angle);
 void R_W3BuildShoreWaves(war3map_t const *map, uint32_t map_flags);
 void R_W3ClearShoreWaves(void);

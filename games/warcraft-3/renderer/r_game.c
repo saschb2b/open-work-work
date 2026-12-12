@@ -1339,11 +1339,13 @@ static void R_DrawMinimapEntityMarkers(void) {
 void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     if (map) { draw_preview(screen, map); return; }
     texture_t const *tex = terrain ? terrain : (tr.minimap ? tr.minimap : tr.texture[TEX_WHITE]);
-    vec2_t const map_size = R_WorldSize();
+    rect_t const area = R_MinimapWorld();
+    vec2_t const map_size = { area.w, area.h };
     rect_t const content = WC3_MinimapContentRect(screen, &map_size);
 
-    /* The authored war3mapMap texture fills the frame. World-space overlays
-     * (fog, camera, pings, click projection) use the centred map-aspect area. */
+    /* The authored war3mapMap texture fills the frame. World-space overlays (fog, camera, pings, click projection)
+     * use the centred aspect area of the playable area, which the picture shows: a 1.29.2 probe with a one-colour
+     * picture put fog over exactly that band, and the letterbox around it unfogged (issue #509). */
     draw_minimap_image(tex, screen);
     tr.minimapRect = content;
 
@@ -1359,7 +1361,9 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain
             R_DrawImageEx(&MAKE(drawImage_t,
                                 .texture = &fog_texture,
                                 .screen = content,
-                                .uv = MAKE(rect_t, 0, 0, 1, 1),
+                                /* The fog grid spans the terrain; the margins' never-explored cells painted the
+                                 * picture's edges black when this sampled all of it. */
+                                .uv = R_W3MinimapFogUV(),
                                 /* Explored but unseen ground keeps 36% of its brightness in a 1.29.2
                                  * capture (snow 155,191,217 seen, 54,70,80 fogged); 230 kept 55% there
                                  * and let 10% of unexplored ground show, which retail paints black. */

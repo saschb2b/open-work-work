@@ -59,6 +59,7 @@ static float mbw_layout(uint32_t sized, uint32_t const rows[], uint32_t const co
     }
     FOR_LOOP(i, sized) G_MultiboardCell(board, (int32_t)rows[i], (int32_t)cols[i])->width = widths[i];
     G_SetMultiboardDisplayed(board, NULL, true);
+    G_LayOutDisplayedBoards(); /* G_RunFrame's layout pass (#485) */
     mbw_count = 0, mbw_strip = 0.0f;
     gi.Write = mbw_write, gi.unicast = mbw_unicast;
     UI_WriteMultiboard(&g_edicts[0]);

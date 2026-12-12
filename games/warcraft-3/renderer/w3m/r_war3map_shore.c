@@ -2,7 +2,10 @@
 #include "games/warcraft-3/renderer/mdx/r_mdx.h"
 #include "renderer/r_game.h"
 
-#define W3I_FLAGS_AFTER_STRINGS (8 * 4 + 4 * 4 + 2 * 4) // bytes; camera bounds, margins, playable size
+#define W3I_MARGINS_AFTER_STRINGS (8 * 4) // bytes; the camera bounds' four corners
+#define W3I_FLAGS_AFTER_MARGINS (4 * 4 + 2 * 4) // bytes; the margins and the playable size
+#define W3I_GAME_VERSION_FORMAT 28 // w3i format; the first (1.31) with four game-version words before the strings
+#define W3I_GAME_VERSION_SIZE (4 * 4) // bytes; major, minor, patch, build
 #define W3I_WAVES_ON_CLIFF_SHORES 0x0800
 #define W3I_WAVES_ON_ROLLING_SHORES 0x1000
 #define SHORE_WAVES_DEPTH (25.0f / 128) // tiles; the Game.dll "WavesDepth" threshold, as used by Warsmash
@@ -19,16 +22,22 @@ typedef struct {
 static w3ShoreWave_t *shore_waves;
 static uint32_t shore_wave_count;
 
-bool R_W3ParseMapInfoFlags(uint8_t const *data, size_t size, uint32_t *flags) {
-    size_t offset = 12; /* format, save count and editor version */
+/* war3map.w3i's margins and flags, past its four strings; false, info untouched, when the file ends first. Formats 28
+ * and later (1.31+) put the game version before the strings, which the flags-only reader this replaced did not skip. */
+bool R_W3ParseMapInfo(uint8_t const *data, size_t size, w3MapInfo_t *info) {
+    uint32_t format = 0;
+    if (!data || size < sizeof(format)) return false;
+    memcpy(&format, data, sizeof(format));
+    size_t offset = 12 + (format >= W3I_GAME_VERSION_FORMAT ? W3I_GAME_VERSION_SIZE : 0); /* format, saves, editor */
     FOR_LOOP(i, 4) { /* name, author, description, recommended players */
         uint8_t const *end = offset < size ? memchr(data + offset, 0, size - offset) : NULL;
         if (!end) return false;
         offset = (size_t)(end - data) + 1;
     }
-    offset += W3I_FLAGS_AFTER_STRINGS;
-    if (offset > size || size - offset < sizeof(*flags)) return false;
-    memcpy(flags, data + offset, sizeof(*flags));
+    size_t const margins = offset + W3I_MARGINS_AFTER_STRINGS, flags = margins + W3I_FLAGS_AFTER_MARGINS;
+    if (flags > size || size - flags < sizeof(info->flags)) return false;
+    memcpy(info->margins, data + margins, sizeof(info->margins));
+    memcpy(&info->flags, data + flags, sizeof(info->flags));
     return true;
 }
 

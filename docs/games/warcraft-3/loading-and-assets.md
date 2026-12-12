@@ -31,6 +31,9 @@ emblem, text and progress bar without pink/noisy quadrants.
 
 ## Loading-screen ownership
 
+How the title, subtitle and text are laid out and measured against 1.29.2 is in
+[the loading screen's texts](loading-screen.md).
+
 `CL_BeginLoadingMap` publishes the resolved destination and freezes a non-interactive loading plaque.
 The client remains `ca_connected` while registering assets; the first usable server frame activates it once
 `CL_PrepRefresh` has completed. `SCR_DrawCursor` hides both the native and authored cursors during loading.

@@ -92,6 +92,7 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   dirties the leaderboard when it changes, and `G_RunFrame` runs `G_UpdateLeaderboards` again after
   `G_UpdateMultiboards`, so a folded or resized board moves the leaderboard in the same frame. Tests:
   `wc3_board_stack.*`, `wc3_multiboard_layout.*`.
+- **Beside timer dialogs**: see [Boards and timer dialogs](#boards-and-timer-dialogs).
 - **How the placement was measured** (#466). Probe maps on `(2)BootyBay.w3m` as for the widths below: a Paladin for
   Player(0), a 4x4 "rc" board, and variants adding a timer dialog, a one-row leaderboard (`LeaderboardSetSizeByItemCount`
   or it stays hidden), or showing the leaderboard before the board. 1.29.2 ran with `-window` on Xvfb, framebuffer read
@@ -152,14 +153,51 @@ Visual check (BattleShips Allstars 2.90F, epicwar 944): a single-player lobby st
 +set vid_mode 4` (1280x720; mode 2 is 1024x768), `click_at 640 410` once loaded, then `screenshot` about six seconds
 later and `click_at` on the button centre (1258, 56 at 1280x720).
 
+### Boards and timer dialogs
+
+1.29.2 lays a board (multiboard or leaderboard) out on the frame after that board object is first displayed, and lays
+every displayed board out again when a timer dialog its viewer saw is hidden (`TimerDialogDisplay` false) or destroyed.
+Showing a dialog lays nothing out. So (#485):
+
+- **A first display under a dialog waits.** A board whose first layout comes while the viewer sees a timer dialog is
+  not drawn: retail collapses it to an empty bordered frame a few pixels wide at the left end of the
+  dialog row. It appears once a dialog the viewer saw is hidden or destroyed. This holds in whichever order one call
+  shows the boards and the dialog (the dialog is up by the board's first frame), for boards displayed seconds after the dialog, and for a new multiboard object
+  replacing one already drawn. A dialog that expires stays shown and lays nothing out.
+- **A later dialog overlaps.** A dialog shown over boards already drawn sits at its own place (the screen's edge,
+  `hud.corner`) on top of the board's right end; the boards do not move. Displaying those boards again, or hiding
+  and redisplaying them, while the dialog shows keeps them drawn where they were. This is what a map that shows its
+  board at start and a timer later (a respawn or round timer) looks like.
+- **A relayout while another dialog shows stacks.** With two dialogs and waiting boards, hiding one drew the boards
+  below the remaining dialog; destroying the last moved them back up under the resource bar. Retail also moved the
+  remaining dialog left into the board column there; we keep it in the corner (#476's row).
+
+Game side, `g_board_layout.c`: each board's `laid_out_clients` (client slots) is set once a frame, after the frame's
+scripts, for viewers who see no dialog (`G_LayOutDisplayedBoards` in `G_RunFrame`), and for every displayed board when
+a viewer loses a dialog
+(`G_TimerDialogsHidden`, called from `G_SetTimerDialogVisible` and `G_FreeTimerDialog`), which also records in
+`level.boards_below_timer_clients` whether a dialog still showed. Dialog masks hold player numbers, board masks client
+slots. The HUD draws a displayed board only where it is laid out (Team Resources does not take its place) and drops
+the column by `UI_TimerDialogLeaderboardOffset` only for viewers in `boards_below_timer_clients`
+(`UI_BoardsBelowTimerOffset`). Both masks are saved (version 187). Tests: `wc3_board_timer_dialog.*`.
+
+How it was measured: timeline probes on `(2)BootyBay.w3m` as in [How the placement was measured](#hud), a 5 s
+periodic step function changing one thing per step and printing `PHASE n` with `DisplayTimedTextToPlayer`, and a
+frame read from the Xvfb `-fbdir` file every 3 s. Running several retail probes in one Wine prefix: stop your own
+`Warcraft III.exe` by its command line (`pkill -f "^Warcraft III.exe .*probe.w3m"`), never with `wineserver -k`,
+which ends every other session's game in that prefix too.
+
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); row pitch (~0.0137 FDF) and unclipped cell text overflow are confirmed against a 1.29.2 capture. Open: a 4-row probe board's body is 0.0617 tall in 1.29.2 and 0.0583 here; and 1.29.2 drew neither the multiboard nor a leaderboard while a timer dialog showed, in whichever order the probe displayed them, where this engine stacks them below it.
+- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); row pitch (~0.0137 FDF) and unclipped cell text overflow are confirmed against a 1.29.2 capture. Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: a 4-row probe board's body is 0.0617 tall in 1.29.2 and 0.0583 here (#515); and the remaining dialog's move into the board column after another dialog hides.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 
 Do not widen `entityState_t` / `playerState_t` for either widget.
+
+A multiboard displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
+[Map Initialization](leaderboards.md#map-initialization).
 
 ## Save/Load
 
