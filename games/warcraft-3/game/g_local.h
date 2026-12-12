@@ -3222,6 +3222,8 @@ struct level_locals {
     uint32_t spawn_overlaps;
 };
 
+/* FOR_EACH_EVENT, FOR_EACH_QUEST and FOR_EACH_QUESTITEM are two nested loops: `break` inside one ends only the
+ * inner loop and the scan goes on, so a first-match search must test its result instead (UI_ShowQuests). */
 #define FOR_EACH_EVENT(property) \
 for (uint32_t event_index = 0; event_index < MAX_EVENTS; ++event_index) \
     for (event_t *property = &level.events.handlers[event_index]; property; property = NULL) \

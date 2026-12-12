@@ -416,13 +416,15 @@ void UI_ShowQuests(edict_t *ent) {
 
     if (!ent || !ent->client) return;
     ent->client->quest_until = 0;
+    /* FOR_EACH_QUEST is two nested loops, so a `break` here only ended the inner one and the scan kept the last
+     * match: the dialog opened on the last required quest. Keep the first match instead. */
     FOR_EACH_QUEST(q) {
         if (!placeholder && q->enabled) placeholder = q;
-        if (q->required && QuestIsVisible(q)) { quest = q; break; }
+        if (!quest && q->required && QuestIsVisible(q)) quest = q;
     }
     if (!quest) {
         FOR_EACH_QUEST(q) {
-            if (QuestIsVisible(q)) { quest = q; break; }
+            if (!quest && QuestIsVisible(q)) quest = q;
         }
     }
     if (quest) {
