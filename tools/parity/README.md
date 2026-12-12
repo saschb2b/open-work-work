@@ -239,3 +239,5 @@ inspection.
 - `imgdiff a b [--threshold m] [--pixel-tol t] [--diff out.png]` — image compare
   (in `tools/imgdiff.c`; standalone, stb-only).
 - `golden/` — committed reference PNGs (regenerate with `--update`).
+- `probes/` — JASS probes spliced into a copy of a melee map to measure retail 1.29.2 (`ai-hero-cost.j`: what a
+  computer pays for its Hero, [player-ai-hero-cost.md](../../docs/games/warcraft-3/player-ai-hero-cost.md#measured-in-1292)).
