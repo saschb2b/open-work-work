@@ -6882,7 +6882,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         if (i == 3) T_EQ(color, 1);
     }
     Cmd_ExecuteString("menu_game_setup_chat 1 \"hello  team\"");
-    frameDef_t *chat = UI_FindFrame("GameSetupChatText");
+    frameDef_t *chat = UI_FindFrame("ChatTextArea");
     T_NOT_NULL(chat);
     T_ASSERT(strstr(chat->Text, "|cffffffffhello  team|r") != NULL);
     Cmd_ExecuteString("menu_game_setup_chat hello everyone");

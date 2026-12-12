@@ -185,7 +185,26 @@ typedef struct MainMenu_s {
 3. **Pass 3**: Hover highlights
 
 `UI_DrawFrameOne()` dispatches by frame type:
-`FT_DIALOG` → `UI_DrawBackdropWithColor`, `FT_TEXTURE` → `UI_DrawTexture`, `FT_TEXT/STRING` → `UI_DrawText`, `FT_BUTTON` → `UI_ButtonDraw`, `FT_MODEL` → `UI_DrawPortrait`.
+`FT_DIALOG` → `UI_DrawBackdropWithColor`, `FT_TEXTURE` → `UI_DrawTexture`, `FT_TEXT/STRING` → `UI_DrawText`, `FT_BUTTON` → `UI_ButtonDraw`, `FT_MODEL` → `UI_DrawPortrait`, `FT_TEXTAREA` → `UI_TextAreaDraw`.
+
+### Glue TEXTAREA
+
+`games/warcraft-3/menu/menu_textarea.c` draws a glue `TEXTAREA` such as GameChatroom's `ChatTextArea`, the LAN
+lobby chat (issue #524). A screen adds a line with `UI_TextAreaAddText(frame, line)`, which calls `stb_fdf.h`'s
+`UI_AddText` (the line as given, no string-table lookup; past `TextAreaMaxLines` the oldest go) and then fits the
+`TextAreaScrollBar` to the wrapped lines.
+
+- **Lines:** word-wrapped, `TextAreaLineHeight + TextAreaLineGap` apart (0.0115 for the chat), inside `TextAreaInset`
+  and left of the scrollbar's width. `ChatTextArea`'s 0.094375 shows 8 whole lines; it keeps 128.
+- **Scroll:** the scrollbar's value is the number of lines below the view, so its minimum (a vertical slider's bottom,
+  thumb down) shows the newest. A new line keeps it at the bottom when it was there and keeps the view still when the
+  player scrolled up. The draw only reads the value: the first line shown is `MaxValue - InitialValue`.
+- **Input:** the wheel over the text or its scrollbar steps a line per tick; the scrollbar's buttons and thumb work as
+  every glue scrollbar's. Both take the pointer only while there is something to scroll.
+- **Placement:** a scrollbar the FDF gives no points (`ChatScrollBar` has none) hangs down the area's right edge
+  inside the inset, as the game HUD's `UI_PrepareScrollBar` does for in-game text areas.
+- **Colour:** a `TEXTAREA`'s base font colour is white (`UI_InitFrame`), what a line's `|R` returns to.
+- **Test:** `tools/oww.py test menu 'menu_lobby_chat.*'` (`games/warcraft-3/tests/test_menu_lobby_chat.c`).
 
 ## In-Game HUD: Server-Authored Layout
 

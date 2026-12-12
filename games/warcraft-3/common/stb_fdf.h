@@ -443,6 +443,7 @@ cstring_t UI_FrameSourceFile(frameDef_t const *frame);
 uint32_t UI_FindFrameNumber(cstring_t name);
 void UI_SetText(frameDef_t *frame, cstring_t format, ...);
 void UI_SetTextPointer(frameDef_t *frame, cstring_t text);
+void UI_AddText(frameDef_t *frame, cstring_t line);
 void UI_SetTexture(frameDef_t *frame, cstring_t name, bool decorate);
 void UI_SetTexture2(frameDef_t *frame, cstring_t name, bool decorate);
 void UI_InheritFrom(frameDef_t *frame, cstring_t inheritName);
@@ -817,6 +818,7 @@ void UI_InitFrame(frameDef_t *frame, FRAMETYPE type) {
             break;
         case FT_STRING:
         case FT_TEXT:
+        case FT_TEXTAREA:
             frame->Font.Color = COLOR32_WHITE;
             break;
         default:
@@ -2243,6 +2245,24 @@ void UI_SetText(frameDef_t *frame, cstring_t format, ...) {
 void UI_SetTextPointer(frameDef_t *frame, cstring_t text) {
     UI_FreeFrameDynamicText(frame);
     frame->Text = text;
+}
+
+/* A TEXTAREA's next line, as retail's TEXTAREA takes one (Reforged's BlzFrameAddText): the line as given, no string
+ * table lookup, after the others; past TextAreaMaxLines (0: no limit) the oldest go. */
+void UI_AddText(frameDef_t *frame, cstring_t line) {
+    size_t const old = frame->Text ? strlen(frame->Text) : 0, len = old + strlen(line) + 2;
+    string_t text = UI_FdfAlloc((long)len), keep;
+    uint32_t lines = 1;
+
+    if (!text) {
+        fprintf(stderr, "UI_AddText: no memory for %s's %u bytes\n", frame->Name, (unsigned)len);
+        return;
+    }
+    snprintf(text, len, "%s%s%s", old ? frame->Text : "", old ? "\n" : "", line);
+    for (cstring_t p = text; *p; p++) lines += *p == '\n';
+    for (keep = text; frame->TextArea.MaxLines && lines > frame->TextArea.MaxLines; lines--) keep = strchr(keep, '\n') + 1;
+    UI_SetFrameDisplayString(frame, keep);
+    UI_FdfFree(text);
 }
 
 cstring_t UI_GetString(cstring_t textID) {

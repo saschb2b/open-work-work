@@ -29,8 +29,8 @@
 #include "../generated/advanced_options_pane.h"
 #include "common/difficulty.h"
 
-#define GAME_SETUP_CHAT_LINES 16
-#define GAME_SETUP_CHAT_LINE 160
+#define GAME_SETUP_CHAT_LINE 160 // bytes; one chat line with its colour codes, longer ones are cut; ChatTextArea's
+                                 // TextAreaMaxLines decides how many lines it keeps
 #define GAME_SETUP_COLORS MAP_WIDE_PLAYER_SLOTS // team colours; a slot steps through TeamColor00-23, one per player of a
                                                 // 1.29 map; the neutrals' 24-27 are not offered
 
@@ -111,11 +111,7 @@ typedef struct {
     frameDef_t *game_name;
     frameDef_t *start_button;
     frameDef_t *cancel_button;
-    frameDef_t *chat_text;
     frameDef_t *team_container;
-    char chat_lines[GAME_SETUP_CHAT_LINES][GAME_SETUP_CHAT_LINE];
-    bool chat_line_own[GAME_SETUP_CHAT_LINES];
-    uint32_t num_chat_lines;
     bool applying_lobby;
     bool starting;       /* the server's start countdown runs (svc_lobby_setup): the screen is locked */
     uint32_t countdown;  /* its last line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first */
@@ -152,7 +148,7 @@ static bool GameSetup_LoadScreen(void) {
 
     /* Frame trees survive a reload of the screen, so keep the built rows and bindings: rebuilding them on every
      * visit would exhaust the frame pool. Drop the state only when the trees it points into have been reset. */
-    if (setup.chat_text && UI_FindFrame("GameSetupChatText") != setup.chat_text) {
+    if (setup.frames.GameChatroom && UI_FindFrame("GameChatroom") != setup.frames.GameChatroom) {
         memset(&setup, 0, sizeof(setup));
     }
     ok = GameChatroom_Load(&setup.frames) && ok;
@@ -316,93 +312,22 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     UI_SetEnabled(row->frames.HandicapMenu, host);
 }
 
-static frameDef_t *GameSetup_EnsureChatText(void) {
-    frameDef_t const *template;
-
-    if (setup.chat_text) {
-        return setup.chat_text;
-    }
-    if (!setup.frames.ChatTextArea) {
-        return NULL;
-    }
-    setup.chat_text = UI_Spawn(FT_TEXT, setup.frames.ChatTextArea);
-    if (!setup.chat_text) {
-        return NULL;
-    }
-    snprintf(setup.chat_text->Name, sizeof(setup.chat_text->Name), "GameSetupChatText");
-    template = UI_FindFrame("StandardInfoTextTemplate");
-    if (template) {
-        setup.chat_text->DecorateFileNames = template->DecorateFileNames;
-        setup.chat_text->Width = template->Width;
-        setup.chat_text->Height = template->Height;
-        setup.chat_text->Font = template->Font;
-    }
-    if (!setup.chat_text->Font.Name[0]) {
-        snprintf(setup.chat_text->Font.Name, sizeof(setup.chat_text->Font.Name), "MasterFont");
-    }
-    if (setup.chat_text->Font.Size <= 0.0f) {
-        setup.chat_text->Font.Size = 0.010f;
-    }
-    /* White, not the template's gold: every line carries its own |c, and the white is what a line's |R returns to,
-     * as in retail's lobby chat ("Game starting in |R5": a white number). */
-    setup.chat_text->Font.Color = COLOR32_WHITE;
-    setup.chat_text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
-    setup.chat_text->Font.Justification.Vertical = FONT_JUSTIFYTOP;
-    UI_SetPoint(setup.chat_text,
-                FRAMEPOINT_TOPLEFT,
-                setup.frames.ChatTextArea,
-                FRAMEPOINT_TOPLEFT,
-                0.004f,
-                -0.004f);
-    UI_SetPoint(setup.chat_text,
-                FRAMEPOINT_BOTTOMRIGHT,
-                setup.frames.ChatTextArea,
-                FRAMEPOINT_BOTTOMRIGHT,
-                -0.014f,
-                0.004f);
-    return setup.chat_text;
-}
-
+/* One line into GameChatroom's TEXTAREA, which keeps its TextAreaMaxLines (128) and scrolls them (issue #524: a TEXT
+ * child of 16 lines ran past the box's bottom, the newest behind the edit field). Each line carries its own |c; the
+ * area's white is what a line's |R returns to, as in retail's lobby chat ("Game starting in |R5": a white number). */
 void GameSetup_AddChatMessage(cstring_t text, bool own) {
-    char buffer[GAME_SETUP_CHAT_LINES * GAME_SETUP_CHAT_LINE];
-    size_t used = 0;
+    char line[GAME_SETUP_CHAT_LINE];
 
-    if (setup.skirmish || !text || !text[0]) {
+    if (setup.skirmish || !text || !text[0] || !setup.frames.ChatTextArea) {
         return;
     }
-    if (setup.num_chat_lines >= GAME_SETUP_CHAT_LINES) {
-        memmove(setup.chat_lines,
-                setup.chat_lines + 1,
-                sizeof(setup.chat_lines[0]) * (GAME_SETUP_CHAT_LINES - 1));
-        memmove(setup.chat_line_own,
-                setup.chat_line_own + 1,
-                sizeof(setup.chat_line_own[0]) * (GAME_SETUP_CHAT_LINES - 1));
-        setup.num_chat_lines = GAME_SETUP_CHAT_LINES - 1;
-    }
-    GameSetup_CopyString(setup.chat_lines[setup.num_chat_lines],
-                         sizeof(setup.chat_lines[setup.num_chat_lines]),
-                         text);
-    for (char *p = setup.chat_lines[setup.num_chat_lines]; *p; p++) {
+    snprintf(line, sizeof(line), "%s%s|r", own ? "|cffffffff" : "|cffffcc00", text);
+    for (char *p = line; *p; p++) {
         if (*p == '\r' || *p == '\n') {
             *p = ' ';
         }
     }
-    setup.chat_line_own[setup.num_chat_lines] = own;
-    setup.num_chat_lines++;
-
-    buffer[0] = '\0';
-    FOR_LOOP(i, setup.num_chat_lines) {
-        if (i > 0) {
-            GameSetup_AppendText(buffer, sizeof(buffer), &used, "\n");
-        }
-        GameSetup_AppendText(buffer,
-                             sizeof(buffer),
-                             &used,
-                             setup.chat_line_own[i] ? "|cffffffff" : "|cffffcc00");
-        GameSetup_AppendText(buffer, sizeof(buffer), &used, setup.chat_lines[i]);
-        GameSetup_AppendText(buffer, sizeof(buffer), &used, "|r");
-    }
-    GameSetup_SetTextIfPresent(GameSetup_EnsureChatText(), "%s", buffer);
+    UI_TextAreaAddText(setup.frames.ChatTextArea, line);
 }
 
 /* PlayerSlot.fdf lays the row out (DownloadValue, then name, race, team, colour and handicap at their authored
@@ -1261,7 +1186,6 @@ static void GameSetup_BuildFrames(void) {
     GameSetup_BindMapInfoPane(setup.frames.MapInfoPaneContainer);
     GameSetup_BindAdvancedOptions();
 
-    GameSetup_EnsureChatText();
     GameSetup_UpdateStartButton();
     UI_SetOnClick(setup.cancel_button, "menu_startserver");
     setup.ready = true;

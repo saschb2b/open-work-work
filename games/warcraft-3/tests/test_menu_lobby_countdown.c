@@ -58,7 +58,7 @@ TEST(menu_lobby_countdown, the_screen_draws_each_step_and_locks_as_retail) {
     state.starting = true;
     api.UpdateLobbySetup(&state);
     test_glue_tick(16);
-    chat = UI_FindFrame("GameSetupChatText");
+    chat = UI_FindFrame("ChatTextArea");
     T_NOT_NULL(chat);
     /* retail's white base, not the template's gold: the line's |R draws the number white */
     T_ASSERT(chat && chat->Font.Color.r == 255 && chat->Font.Color.g == 255 && chat->Font.Color.b == 255);

@@ -142,6 +142,8 @@ static bool UI_FrameIsInteractive(frameDef_t const *frame) {
             return true;
         case FT_SCROLLBAR: /* only while there is something to scroll (UI_DrawSlider) */
             return frame->Slider.MaxValue > frame->Slider.MinValue;
+        case FT_TEXTAREA: /* takes the wheel while its scrollbar has lines to scroll */
+            return frame->TextArea.ScrollBar[0] && UI_FrameIsInteractive(UI_FindFrameNear(frame, frame->TextArea.ScrollBar));
         case FT_CONTROL:
             return frame->MapListControl.State != NULL;
         case FT_FRAME: case FT_SIMPLEFRAME:
@@ -482,50 +484,42 @@ static void UI_DrawTexture(frameDef_t const *frame, rect_t const *rect) {
     renderer->DrawImageEx((drawImage_t const *)&di);
 }
 
+/* A frame's text in rect as its FDF font, colour and justification draw it; .font is NULL when the font does not
+ * load (the renderer logs which). Shared by the plain text draw and controls that place their text themselves. */
+drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect) {
+    refExport_t *renderer = mi.GetRenderer();
+    font_t const *font = renderer->LoadFont(UI_FontFile(frame->Font.Name), UI_FontPixelSize(frame->Font.Size));
+    color32_t color = frame->Font.Color;
+
+    if (color.a == 0 && (color.r || color.g || color.b)) {
+        color.a = 255;
+    }
+    /* FDF FontJustificationOffset Y points up while screen Y points down. */
+    return MAKE(drawText_t, .font = font, .text = frame->Text, .color = color, .textWidth = rect->w,
+                .rect = { rect->x + frame->Font.Justification.Offset.x, rect->y - frame->Font.Justification.Offset.y,
+                          rect->w, rect->h },
+                .lineHeight = font ? UI_FontLineScale(renderer, font, frame->Font.Size) : 1.0f,
+                .flags = (frame->Width > 0) ? DRAW_WORD_WRAP : 0, .halign = frame->Font.Justification.Horizontal,
+                .valign = frame->Font.Justification.Vertical);
+}
+
 /* `halign` is the frame's own justification except where a control owns the text's alignment (edit boxes). */
 static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFontJustificationH_t halign) {
     refExport_t *renderer = mi.GetRenderer();
-    cstring_t font_name;
-    uint32_t font_size;
-    rect_t text_rect = *rect;
+    drawText_t dt;
 
     if (!frame->Text || !*frame->Text) {
         return;
     }
-
     if (!renderer || !renderer->LoadFont || !renderer->DrawText) {
         return;
     }
-
-    font_name = UI_FontFile(frame->Font.Name);
-    font_size = UI_FontPixelSize(frame->Font.Size);
-    font_t const *font = renderer->LoadFont(font_name, font_size);
-    if (!font) {
+    dt = UI_FrameText(frame, rect);
+    if (!dt.font) {
         return;
     }
-    
-    /* FDF FontJustificationOffset Y points up while screen Y points down. */
-    text_rect.x += frame->Font.Justification.Offset.x;
-    text_rect.y -= frame->Font.Justification.Offset.y;
-
-    color32_t color = frame->Font.Color;
-    if (color.a == 0 && (color.r || color.g || color.b)) {
-        color.a = 255;
-    }
-
-    drawText_t dt = {
-        .font = font,
-        .text = frame->Text,
-        .rect = text_rect,
-        .color = color,
-        .textWidth = text_rect.w,
-        .lineHeight = UI_FontLineScale(renderer, font, frame->Font.Size),
-        .flags = (frame->Width > 0) ? DRAW_WORD_WRAP : 0,
-        .halign = halign,
-        .valign = frame->Font.Justification.Vertical,
-    };
-    
-    renderer->DrawText((drawText_t const *)&dt);
+    dt.halign = halign;
+    renderer->DrawText(&dt);
 }
 
 static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
@@ -596,6 +590,8 @@ static void UI_SliderEventHandler(frameDef_t *frame, menuMouseEvent_t event, flo
         frame->ui_flags &= ~UIFLAG_PRESSED;
     } else if (event == MENU_MOUSE_MOVE) {
         UI_SliderUpdateDrag(frame, fdf_x, fdf_y);
+    } else if (event == MENU_MOUSE_SCROLL && frame->Type == FT_SCROLLBAR) {
+        UI_TextAreaScroll(frame, MENU_MOUSE_PARAM_Y(param));
     }
 }
 
@@ -703,6 +699,10 @@ BZ_HOST_HIDDEN void UI_WireFrameTypeFunctions(frameDef_t *frame) {
             break;
         case FT_POPUPMENU: case FT_GLUEPOPUPMENU:
             frame->event_handler = UI_PopupEventHandler;
+            break;
+        case FT_TEXTAREA:
+            frame->event_handler = UI_TextAreaEventHandler;
+            frame->draw = UI_TextAreaDraw;
             break;
         case FT_CONTROL:
             /* Warcraft MapListBox templates are CONTROL roots. */
@@ -1048,6 +1048,7 @@ static void UI_DrawFrameOne(frameDef_t const *frame) {
         case FT_GLUEEDITBOX:
         case FT_SLASHCHATBOX:
         case FT_MENU:
+        case FT_TEXTAREA:
             if (frame->draw) {
                 frame->draw((frameDef_t *)frame, rect);
             }
@@ -1076,7 +1077,6 @@ static void UI_DrawFrameOne(frameDef_t const *frame) {
             break;
 
         case FT_LISTBOX:
-        case FT_TEXTAREA:
             /* TODO: Implement complex control rendering */
             break;
             
