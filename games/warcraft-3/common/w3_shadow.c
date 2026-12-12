@@ -183,7 +183,8 @@ static bool W3S_Hidden(w3sSpan_t geoa, uint32_t const stand[2], uint32_t geoset)
 static bool W3S_Walk(uint8_t const *mem, size_t size, w3Mesh_t *mesh, uint32_t *nverts, uint32_t *ncorners) {
     *nverts = *ncorners = 0;
     if (size < 4 || W3S_U32(mem) != W3S_ID_MDLX) return false;
-    uint32_t stand[2], index = 0;
+    /* Zeroed though only read when posed: CI's GCC 11 at -O2 cannot see that W3S_Stand set it (maybe-uninitialized). */
+    uint32_t stand[2] = { 0, 0 }, index = 0;
     bool const posed = W3S_Stand(W3S_Find(mem, size, W3S_ID_SEQS), stand);
     w3sSpan_t const geoa = W3S_Find(mem, size, W3S_ID_GEOA);
     for (size_t off = 4; off + 8 <= size;) {
