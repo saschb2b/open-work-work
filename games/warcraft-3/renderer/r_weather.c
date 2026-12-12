@@ -1,4 +1,5 @@
 #include "r_weather.h"
+#include "r_weather_cells.h"
 #include "common/stb_slk.h"
 #include "games/warcraft-3/common/weather.h"
 
@@ -50,9 +51,24 @@ typedef struct {
     box2_t bounds;
     w3WeatherArt_t const *art;
     texture_t const *texture;
-    float emission_accum;
     uint32_t seen;
 } renderWeatherEffect_t;
+
+/* One registered effect as R_WeatherEmit walks the cells: its cell range on the terrain grid and its retail
+ * category, kept in handle order because the first effect of a category to reach a cell owns that cell's emitter. */
+typedef struct {
+    renderWeatherEffect_t *effect;
+    weatherCellRange_t cells;
+    uint32_t category;
+} weatherSource_t;
+
+/* What every cell of one R_WeatherEmit frame shares: the terrain grid, the sources and the frame time. */
+typedef struct {
+    box2_t grid;
+    weatherSource_t const *sources;
+    uint32_t count;
+    float seconds;
+} weatherFrame_t;
 
 static slkField_t const weather_schema[] = {
     { "", offsetof(w3WeatherArt_t, id), STB_SLK_FOURCC },
@@ -193,11 +209,13 @@ static uint32_t R_WeatherLoadSlk(cstring_t filename, void **dest) {
 void R_WeatherInit(void) {
     memset(weather_effects, 0, sizeof(weather_effects));
     weather_sync = 0;
+    R_WeatherCellsReset();
 }
 
 void R_WeatherShutdown(void) {
     memset(weather_effects, 0, sizeof(weather_effects));
     weather_sync = 0;
+    R_WeatherCellsReset();
     FS_SLKFreeIndex(&weather_index);
     FS_SLKFreeRows(weather_schema, weather_rows, weather_count, sizeof(w3WeatherArt_t));
     weather_rows = NULL;
@@ -213,6 +231,7 @@ void R_WeatherRegisterMap(void) {
     memset(weather_effects, 0, sizeof(weather_effects));
     weather_rng = 0x7f4a7c15u;
     weather_sync = 0;
+    R_WeatherCellsReset();
 }
 
 /* Reconcile renderer-owned particle accumulators with the latest client view. */
@@ -269,7 +288,8 @@ static uint8_t R_WeatherScale(float value) {
     return (uint8_t)MIN(MAX(encoded, 0), 255);
 }
 
-static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area) {
+/* One particle of a cell's emitter: anywhere in the cell, at the cell's emitter height (base) plus the row's. */
+static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area, float base) {
     w3WeatherArt_t const *art = effect->art;
     cparticle_t *p, *tail_particle = NULL;
     float ax, ay, speed;
@@ -284,7 +304,7 @@ static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area) {
     p->texture = effect->texture;
     p->org.x = area->min.x + (area->max.x - area->min.x) * R_WeatherRandom01();
     p->org.y = area->min.y + (area->max.y - area->min.y) * R_WeatherRandom01();
-    p->org.z = R_GetHeightAtPoint(p->org.x, p->org.y) + art->height;
+    p->org.z = base + art->height;
 
     ax = art->angleX * WEATHER_DEG2RAD;
     ay = art->angleY * WEATHER_DEG2RAD;
@@ -346,33 +366,72 @@ static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area) {
     return true;
 }
 
-void R_WeatherEmit(void) {
-    box2_t visible;
-    uint32_t delta_ms;
-
-    if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
-    R_WeatherSync();
-    delta_ms = tr.viewDef.deltaTime;
-    if (!delta_ms) return;
-    visible = R_WeatherEmissionBounds();
+/* The resolved effects with their cell ranges, sorted by handle: handles grow with creation, and retail gives a cell's
+ * emitter of a category to the first effect of that category the script added over the cell. */
+static uint32_t R_WeatherSources(box2_t const *grid, weatherSource_t *sources) {
+    uint32_t count = 0, at;
 
     FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) {
         renderWeatherEffect_t *effect = weather_effects + i;
-        w3WeatherArt_t const *art = effect->art;
-        box2_t area;
-        uint32_t emit_count, live_count;
-
-        if (!effect->inuse || !effect->enabled || !art || !effect->texture ||
-            art->emissionRate <= 0.0f || art->lifespan <= 0.0f ||
-            !R_WeatherIntersect(&visible, &effect->bounds, &area)) continue;
-        effect->emission_accum += art->emissionRate * (float)delta_ms / 1000.0f;
-        emit_count = (uint32_t)effect->emission_accum;
-        effect->emission_accum -= (float)emit_count;
-        live_count = R_CountParticlesForEmitter(effect->handle);
-        uint32_t available = live_count < art->particles ? art->particles - live_count : 0;
-        emit_count = MIN(emit_count, available);
-        while (emit_count--) {
-            if (!R_WeatherSpawn(effect, &area)) break;
-        }
+        weatherSource_t source = { .effect = effect, .category = R_WeatherCategory(effect->effect_id) };
+        if (!effect->inuse || !effect->art) continue;
+        R_WeatherCellRange(grid, &effect->bounds, &source.cells);
+        for (at = count; at > 0 && sources[at - 1].effect->handle > effect->handle; at--) sources[at] = sources[at - 1];
+        sources[at] = source;
+        count++;
     }
+    return count;
+}
+
+/* One cell's emitters for this frame. Retail (VA 0x00795b50) gives each enabled emitter of a cell the rate
+ * emrate / (enabled emitters in the cell); a disabled owner still holds its category against later effects. */
+static void R_WeatherEmitCell(weatherFrame_t const *frame, int32_t x, int32_t y) {
+    renderWeatherEffect_t *owners[WEATHER_CELL_CATEGORIES] = { 0 };
+    box2_t const *grid = &frame->grid;
+    uint32_t enabled = 0;
+    box2_t cell;
+    float base;
+
+    FOR_LOOP(i, frame->count) {
+        weatherSource_t const *s = frame->sources + i;
+        if (x < s->cells.x0 || x > s->cells.x1 || y < s->cells.y0 || y > s->cells.y1 || owners[s->category]) continue;
+        owners[s->category] = s->effect;
+        enabled += s->effect->enabled;
+    }
+    if (!enabled) return;
+    cell = R_WeatherCellRect(grid, x, y);
+    base = R_WeatherCellHeight(grid, x, y);
+    FOR_LOOP(c, WEATHER_CELL_CATEGORIES) {
+        renderWeatherEffect_t *effect = owners[c];
+        float *accum = effect && effect->enabled ? R_WeatherCellAccumulator(grid, x, y, c, effect->handle) : NULL;
+        uint32_t emit;
+        if (!accum || !effect->texture || effect->art->emissionRate <= 0.0f || effect->art->lifespan <= 0.0f) continue;
+        *accum += effect->art->emissionRate / enabled * frame->seconds;
+        emit = (uint32_t)*accum;
+        *accum -= (float)emit;
+        while (emit--)
+            if (!R_WeatherSpawn(effect, &cell, base)) break;
+    }
+}
+
+/* Weather emits from retail's 512-unit terrain cells (docs/games/warcraft-3/weather.md, Retail Weather Cells). It
+ * used to emit each effect from one emitter at the row's per-emitter emrate, capped by the row's particles, which the
+ * game never reads, so sparse rows such as LRaa almost vanished (issue #473). Only cells meeting the camera-local
+ * window emit. */
+void R_WeatherEmit(void) {
+    static weatherSource_t sources[MAX_RENDER_WEATHER_EFFECTS];
+    weatherFrame_t frame = { .sources = sources, .seconds = (float)tr.viewDef.deltaTime / 1000.0f };
+    weatherCellRange_t cells;
+    box2_t visible, window;
+
+    if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
+    R_WeatherSync();
+    if (!tr.viewDef.deltaTime || !R_WeatherGrid(&frame.grid)) return;
+    visible = R_WeatherEmissionBounds();
+    if (!R_WeatherIntersect(&visible, &frame.grid, &window) || !(frame.count = R_WeatherSources(&frame.grid, sources)))
+        return;
+    R_WeatherCellRange(&frame.grid, &window, &cells);
+    for (int32_t y = cells.y0; y <= cells.y1; y++)
+        for (int32_t x = cells.x0; x <= cells.x1; x++)
+            R_WeatherEmitCell(&frame, x, y);
 }
