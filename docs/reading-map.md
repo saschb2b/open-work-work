@@ -240,6 +240,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | FS / VFS / MPQ loading stack, config/share dir resolution | [docs/fs-loading-architecture.md](fs-loading-architecture.md) |
 | Config load order, cvar registry, `bind SHIFT+N` modifiers, `fs_basepath`/`fs_homepath`, `share/<game>/` + `~/.<game>/` layout | [docs/architecture/runtime.md](architecture/runtime.md) |
 | LAN lobby start countdown: retail 1.29.2's 5..1 lines, locks and timing, `svc_lobby_setup`'s countdown bytes, `sv_lobby_countdown.c`, driving retail under Wine | [docs/architecture/lobby-start-countdown.md](architecture/lobby-start-countdown.md) |
+| WC3 lobby Advanced Options: the map flags each control sets in 1.29.2 (measured), `lobby_options`, lobby teams, drawn and Teams Together start locations, visibility, Lock Teams in the Allies dialog | [docs/games/warcraft-3/lobby-options.md](games/warcraft-3/lobby-options.md) |
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
 | Replays: the server-side recorder, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
 | Code patterns that work well (file-shaped structs, table-driven parsing, pointer-walk parsers) | [docs/code-patterns-that-work.md](code-patterns-that-work.md) |

@@ -590,7 +590,7 @@ void SP_CallSpawn(edict_t *edict) {
 void SP_worldspawn(edict_t *ent) {
 }
 
-static uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum) {
+uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum) {
     if (!mapinfo || !mapinfo->teams) {
         return playernum;
     }
@@ -643,9 +643,18 @@ static uint32_t G_MapControl(mapPlayer_t const *player) {
     }
 }
 
-/* Race preferences are bit flags, unlike the sequential W3I race enum. */
+/* Whether a player's race is drawn at the start: a seated lobby slot left at Random, or every seated slot under the
+ * lobby's Random Races. Without a lobby (a campaign, a direct +map) the W3I race stands as it is. */
+static bool G_RaceDrawn(mapPlayer_t const *player) {
+    bool const plays = player && (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
+    return plays && player->lobbyResolved &&
+           (player->playerRace == kPlayerRaceNone || (level.setup.map_flags & WC3_MAP_RANDOM_RACES));
+}
+
+/* Race preferences are bit flags, unlike the sequential W3I race enum. A drawn race keeps RACE_PREF_RANDOM. */
 static uint32_t G_RacePreference(mapPlayer_t const *player) {
     if (!player) return 0;
+    if (G_RaceDrawn(player)) return 32;
     switch (player->playerRace) {
         case kPlayerRaceHuman: return 1;
         case kPlayerRaceOrc: return 2;
@@ -658,12 +667,10 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
 /* The race a player plays. A lobby slot left at Random (the setup screen's default) used to play race none:
  * GetPlayerRace answered no race and Blizzard.j's MeleeStartingUnits gave it MeleeStartingUnitsUnknownRace's twelve
  * sheep instead of a base. It now plays one of the four races, drawn at the start. The map player's playerRace stays
- * Random, so the loading screen shows Random and G_RacePreference keeps RACE_PREF_RANDOM. Without a lobby (a
- * campaign, a direct +map) the W3I race stands as it is. */
+ * Random, so the loading screen shows Random and G_RacePreference keeps RACE_PREF_RANDOM. The lobby's Random Races
+ * draws every seated player's race (the host's setup screen publishes every slot as Random, as 1.29.2's lobby shows). */
 static playerRace_t G_StartRace(mapPlayer_t const *player) {
-    bool const plays = player && (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
-    if (!player || player->playerRace != kPlayerRaceNone || !player->lobbyResolved || !plays)
-        return player ? player->playerRace : kPlayerRaceNone;
+    if (!G_RaceDrawn(player)) return player ? player->playerRace : kPlayerRaceNone;
     return (playerRace_t)(kPlayerRaceHuman + G_Rand() % (kPlayerRaceNightElf - kPlayerRaceHuman + 1));
 }
 
@@ -906,6 +913,7 @@ void G_RunMapConfig(void) {
         if (client->mapplayer && client->mapplayer->lobbyResolved)
             client->jass.controller = G_MapControl(client->mapplayer);
     }
+    G_GameOptionsAfterConfig();
 }
 
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
@@ -945,6 +953,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     if (mapinfo) FOR_LOOP(i, MAX_PLAYERS) level.setup.players += mapinfo->players[i].used;
     level.setup.game_type = 4;
     G_GameSpeedInitMap();
+    G_GameOptionsInitMap(mapinfo); /* before the players: G_StartRace reads Random Races */
     if (!G_TakeDifficultyTransition(map_path, &difficulty, &original_default)) {
         difficulty = WC3_InitialGameDifficulty(map_path,
             WC3_IsCampaignMap(map_path) && gi.CvarString

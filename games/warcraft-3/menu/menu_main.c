@@ -138,6 +138,10 @@ static void UI_MenuSlotHandicap_f(void);
 static void UI_MenuSetupMap_f(void);
 static void UI_MenuSetupChat_f(void);
 static void UI_MenuSetupAdvanced_f(void);
+static void UI_MenuAdvancedCheck_f(void);
+static void UI_MenuAdvancedObservers_f(void);
+static void UI_MenuAdvancedVisibility_f(void);
+static void UI_MenuLANAdvanced_f(void);
 
 /* All menu entry points are ordinary console commands; clicks only enqueue text. */
 static const menucommand_t menu_commands[] = {
@@ -209,6 +213,10 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
     { "menu_game_setup_advanced", UI_MenuSetupAdvanced_f },
+    { "menu_advanced_check", UI_MenuAdvancedCheck_f },
+    { "menu_advanced_observers", UI_MenuAdvancedObservers_f },
+    { "menu_advanced_visibility", UI_MenuAdvancedVisibility_f },
+    { "menu_lan_advanced", UI_MenuLANAdvanced_f },
     { "menu_map_browser", M_ShowMapBrowser },
     { "menu_mapsite_search", MapBrowser_Search },
     { "menu_mapsite_more", MapBrowser_More },
@@ -828,6 +836,10 @@ static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
 static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
 static void UI_MenuSetupAdvanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
+static void UI_MenuAdvancedCheck_f(void) { UI_MenuIndex(AdvancedOptions_Check); }
+static void UI_MenuAdvancedObservers_f(void) { UI_MenuIndex(AdvancedOptions_SetObservers); }
+static void UI_MenuAdvancedVisibility_f(void) { UI_MenuIndex(AdvancedOptions_SetVisibility); }
+static void UI_MenuLANAdvanced_f(void) { UI_MenuIndex(LAN_ShowAdvancedOptions); }
 static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
 static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }
 static void UI_MenuCampaignUndead_f(void) { SinglePlayerMenu_LaunchCampaign("undead"); }
