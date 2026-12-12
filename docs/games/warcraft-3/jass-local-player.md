@@ -71,6 +71,14 @@ the shared context, where the force test then collapsed, so a timer-driven intro
 the user control and the camera untouched. A 0.00 s timer trigger fires before `G_ClientBegin`; the client keeps the
 script's camera, `CLIENT_UI_CINEMATIC` state and `no_control` when it begins.
 
+### Text addressed to one player
+
+`DisplayTextToPlayer` and `DisplayTimedTextToPlayer` in one player's context (a `GetLocalPlayer()` branch, or a run per
+player because an argument differs per player) show the text only when that context is the target player's, as only
+the target's machine shows it in 1.29.2 (`G_TextReachesMachine`, `api_player.h`). A retail probe map printing
+`GetCameraField(...)` to `Player(0)` showed one line with Player 0's values; we showed one line per player, each with
+that player's values, and Element TD 3.0's per-player setup texts repeated. Test: `wc3_display_text_lanes.*`.
+
 ## Saves
 
 The JASS snapshot (`jass_writesnapshot`, since `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
