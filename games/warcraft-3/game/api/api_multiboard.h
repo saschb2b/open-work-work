@@ -57,6 +57,7 @@ uint32_t DestroyMultiboard(jass_t *j) {
 uint32_t MultiboardDisplay(jass_t *j) {
     multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
     bool show = jass_checkboolean(j, 2);
+    if (G_RunningMapMain()) return 0; /* 1.29.2 shows no board displayed in main(); G_RunningMapMain */
     G_SetMultiboardDisplayed(board, currentplayer, show);
     return 0;
 }

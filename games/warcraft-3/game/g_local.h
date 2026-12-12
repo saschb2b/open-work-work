@@ -3639,6 +3639,7 @@ void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visib
 void G_LayOutDisplayedBoards(void); /* once a frame: lays out boards displayed while their viewer sees no dialog */
 void G_TimerDialogsHidden(uint32_t players); /* lays out again the boards of players who lost a timer dialog */
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player);
+bool G_RunningMapMain(void);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);
 void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size);
