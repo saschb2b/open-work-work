@@ -1,0 +1,51 @@
+/*
+ * r_war3map_bounds.c - war3map.w3i as the renderer keeps it for the drawn map: the flags that turn shore waves on, and
+ * the playable area the minimap shows. World Editor draws war3mapMap.blp over the terrain less the w3i's four margins,
+ * and 1.29.2 lays fog, contacts and the camera box over that same area (issue #509,
+ * docs/games/warcraft-3/minimap-playable-area.md).
+ */
+#include "r_war3map.h"
+#include "renderer/r_game.h"
+
+static w3MapInfo_t w3_map_info; /* the drawn map's; zero (no shore waves, the whole terrain) without a usable w3i */
+
+uint32_t R_W3MapFlags(void) { return w3_map_info.flags; }
+
+/* Keep the drawn map's w3i (NULL forgets it). A w3i that does not read, or margins the terrain in tr.world cannot
+ * hold, are logged and dropped: no shore waves, or a minimap that spans the whole terrain; false then. */
+bool R_W3LoadMapInfo(uint8_t const *data, size_t size) {
+    w3MapInfo_t info = { 0 };
+    w3_map_info = info;
+    if (!R_W3ParseMapInfo(data, size, &info)) {
+        if (data) fprintf(stderr, "WC3 renderer: invalid war3map.w3i; shore waves are off, the minimap shows the "
+                          "whole terrain\n");
+        return false;
+    }
+    int32_t const *m = info.margins, cols = tr.world ? (int32_t)tr.world->width - 1 : 0;
+    int32_t const rows = tr.world ? (int32_t)tr.world->height - 1 : 0;
+    bool const fits = m[0] >= 0 && m[1] >= 0 && m[2] >= 0 && m[3] >= 0 && m[0] + m[1] < cols && m[2] + m[3] < rows;
+    if (!fits) {
+        fprintf(stderr, "WC3 renderer: war3map.w3i margins %d %d %d %d do not fit %dx%d tiles; the minimap shows the "
+                "whole terrain\n", m[0], m[1], m[2], m[3], cols, rows);
+        memset(info.margins, 0, sizeof(info.margins));
+    }
+    w3_map_info = info;
+    return fits;
+}
+
+/* The playable area in world units: the minimap frame's content, where contacts, the camera box and clicks map. */
+rect_t R_MinimapWorld(void) {
+    int32_t const *m = w3_map_info.margins;
+    vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
+    if (!tr.world) return (rect_t){ 0 };
+    return MAKE(rect_t, at.x + m[0] * TILE_SIZE, at.y + m[2] * TILE_SIZE, size.x - (m[0] + m[1]) * TILE_SIZE,
+                size.y - (m[2] + m[3]) * TILE_SIZE);
+}
+
+/* The playable part of the fog grid, which spans the whole terrain. The minimap fog shader flips v, so uv's top is
+ * the north edge: the top margin. */
+rect_t R_W3MinimapFogUV(void) {
+    int32_t const *m = w3_map_info.margins;
+    float const cols = tr.world ? tr.world->width - 1.0f : 1.0f, rows = tr.world ? tr.world->height - 1.0f : 1.0f;
+    return MAKE(rect_t, m[0] / cols, m[3] / rows, (cols - m[0] - m[1]) / cols, (rows - m[2] - m[3]) / rows);
+}

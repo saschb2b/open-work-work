@@ -4,7 +4,8 @@ Open Work Work keeps four minimap concepts separate: the authored gameplay minim
 automatic live entity contacts, transient pings/alerts, and preview-only
 `war3map.mmp` icons. This document covers the automatic live contact path.
 
-See also [alerts and minimap pings](alerts-and-minimap-pings.md), [team
+Contacts map over the playable area, not the whole terrain ([the minimap shows the playable
+area](minimap-playable-area.md)). See also [alerts and minimap pings](alerts-and-minimap-pings.md), [team
 colors](team-colors.md), [fog and cinematics](fog-and-cinematics.md),
 [minimap input routing](../../architecture/shared-input.md#minimap-and-context-click-routing),
 [order queues](order-queue.md), [loading and assets](loading-and-assets.md), and the generic

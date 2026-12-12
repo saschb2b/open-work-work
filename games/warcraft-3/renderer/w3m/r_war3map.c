@@ -34,7 +34,6 @@ static uint8_t *w3_authored_ground;
 static uint8_t *w3_terrain_dirty_segments;
 static uint32_t w3_terrain_offset_count, w3_deform_last_update, w3_terrain_segment_count;
 static bool w3_terrain_rebuild_pending;
-static uint32_t w3_map_flags; /* war3map.w3i's flags of the drawn map: which shores show waves */
 static int w3_deform_x0, w3_deform_y0, w3_deform_x1, w3_deform_y1;
 static bool w3_deform_bounds_valid;
 bool w3_terrain_offsets_active;
@@ -637,23 +636,22 @@ bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidat
 /* Object data names dummy units' models ".mdl", " .mdl" or "none.mdl"; the server registers them as they are. */
 bool R_GameNamesNoAsset(cstring_t asset) { return asset && !W3_AssetPath(asset); }
 
-/* war3map.w3i sets which shores show waves; without it a map shows none. */
-static uint32_t R_W3ReadMapInfoFlags(handle_t archive) {
+/* war3map.w3i sets which shores show waves and the playable area the minimap shows (r_war3map_bounds.c); without
+ * it a map shows no waves and its minimap spans the whole terrain. Reads after tr.world, which the margins must fit. */
+static void R_W3ReadMapInfo(handle_t archive) {
     handle_t file;
-    uint32_t flags = 0;
     if (!SFileOpenFileEx(archive, "war3map.w3i", SFILE_OPEN_FROM_MPQ, &file)) {
-        fprintf(stderr, "WC3 renderer: map has no war3map.w3i; shore waves are off\n");
-        return 0;
+        fprintf(stderr, "WC3 renderer: map has no war3map.w3i; no shore waves, the minimap shows the whole terrain\n");
+        R_W3LoadMapInfo(NULL, 0);
+        return;
     }
     uint32_t const size = SFileGetFileSize(file, NULL);
     uint8_t *bytes = size ? ri.MemAlloc(size) : NULL;
-    if (!bytes || !SFileReadFile(file, bytes, size, NULL, NULL) || !R_W3ParseMapInfoFlags(bytes, size, &flags)) {
-        fprintf(stderr, "WC3 renderer: invalid war3map.w3i; shore waves are off\n");
-        flags = 0;
-    }
+    bool const read = bytes && SFileReadFile(file, bytes, size, NULL, NULL);
+    if (!read) fprintf(stderr, "WC3 renderer: cannot read war3map.w3i; shore waves are off\n");
+    R_W3LoadMapInfo(read ? bytes : NULL, read ? size : 0);
     if (bytes) ri.MemFree(bytes);
     SFileCloseFile(file);
-    return flags;
 }
 
 void _W3M_ClearMap(void) {
@@ -669,7 +667,7 @@ void _W3M_ClearMap(void) {
     R_ResetCliffCache();
     R_W3ClearSpecialCutouts();
     R_W3ClearShoreWaves();
-    w3_map_flags = 0;
+    R_W3LoadMapInfo(NULL, 0);
     R_ResetBlightCache();
     R_FreeCameraHeightMap(&w3_camera_height);
     R_W3CloseTilesetArchive();
@@ -891,7 +889,7 @@ static void R_W3Retile(war3map_t *map, war3map_t *to) {
     if (tileset) R_LoadBlightTexture(map->tileset), R_LoadWaterStyle(map->tileset);
     R_ResetCliffSplatIndex(), R_FreeMapSegments(), R_FreeMapLayers(&g_groundLayers);
     R_ResetGroundTextures(), R_ResetCliffCache(), R_W3InvalidateSpecialModels();
-    R_W3BuildShoreWaves(map, w3_map_flags);
+    R_W3BuildShoreWaves(map, R_W3MapFlags());
     R_W3RebuildCameraHeightMap(), R_W3KeepAuthoredGround(map);
     R_LoadMapSegments(map), R_FinishCliffs(), R_BuildGroundLayers(map), R_InvalidateBlightLayer();
     /* a resized terrain of incomplete segments has none to mark (R_W3SetMapTerrainOffsets logged it) */
@@ -943,7 +941,7 @@ static bool R_W3ReadVertices(war3map_t *map, uint8_t const *block, uint32_t stri
     for (uint32_t y = ring[1] ? ring[1] - 1 : 0; !water && y <= MIN(ring[3] + 1, map->height - 1); y++)
         for (uint32_t x = ring[0] ? ring[0] - 1 : 0; !water && x <= MIN(ring[2] + 1, map->width - 1); x++)
             water = verts[x + y * map->width].water;
-    if (water) R_W3BuildShoreWaves(map, w3_map_flags);
+    if (water) R_W3BuildShoreWaves(map, R_W3MapFlags());
     return true;
 }
 
@@ -1078,7 +1076,7 @@ void _W3M_RegisterMap(char const *mapFilename) {
     R_W3LoadSpecialCutouts(hMpq, map);
     MAP_LOAD_LOG("map=%s phase=renderer-world-special-cutouts ms=%.3f\n",
                      mapFilename, MAP_LOAD_NOW() - stage_start);
-    w3_map_flags = R_W3ReadMapInfoFlags(hMpq);
+    R_W3ReadMapInfo(hMpq);
     SFileCloseArchive(hMpq);
     ri.FS_FreeFile(mapData);
     stage_start = MAP_LOAD_NOW();
@@ -1090,7 +1088,7 @@ void _W3M_RegisterMap(char const *mapFilename) {
     MAP_LOAD_LOG("map=%s phase=renderer-world-water-style ms=%.3f\n",
                      mapFilename, MAP_LOAD_NOW() - stage_start);
     stage_start = MAP_LOAD_NOW();
-    R_W3BuildShoreWaves(map, w3_map_flags);
+    R_W3BuildShoreWaves(map, R_W3MapFlags());
     MAP_LOAD_LOG("map=%s phase=renderer-world-shore-waves count=%u ms=%.3f\n",
                      mapFilename, R_W3ShoreWaveCount(), MAP_LOAD_NOW() - stage_start);
     stage_start = MAP_LOAD_NOW();

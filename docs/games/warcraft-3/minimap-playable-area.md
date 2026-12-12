@@ -1,0 +1,51 @@
+# The minimap shows the playable area
+
+The in-game minimap frame shows a map's **playable area**: the terrain of `war3map.w3e` less the four margins
+`war3map.w3i` stores (left, right, bottom, top, in tiles). World Editor draws `war3mapMap.blp` over exactly that area
+([the editor's minimap](../../editor/minimap.md)), and 1.29.2 lays everything world-placed over the same area,
+aspect-fit and centred in the frame: fog, unit contacts, the camera box, pings and clicks. Outside that band (the
+letterbox of a map that is not square) the picture shows as authored, with no fog over it.
+
+See also [minimap markers](minimap-markers.md), [fog and cinematics](fog-and-cinematics.md) and
+[alerts and minimap pings](alerts-and-minimap-pings.md).
+
+## How it was measured
+
+Issue #509. `(2)BootyBay.w3m` (terrain 192x96 tiles from (-12544, -6400), margins 18 14 8 16, playable 160x72,
+camera bounds 512 inside the playable area left and right, 256 at the bottom and top) with its `war3mapMap.blp`
+replaced by one magenta 256x256 picture, melee start, run in 1.29.2 on a hidden 2560x1440 display (window 1920x1080),
+framebuffer read with Xvfb `-fbdir` as in
+[retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display):
+
+- The frame was 250 px. Fog darkened a band the frame's full width and 114 to 116 px high (115 of 256 is World
+  Editor's `floor(72 * 256 / 160)` rows); above and below it the magenta stayed at full brightness.
+- The band reaches the frame's left and right edges, so the edge is the playable area, not the camera bounds (those
+  would have left about 6 px of bright magenta at each side), and not the whole terrain (a 2:1 band, 125 px).
+- Gold mines near the map's sides sit at the frame's sides.
+
+Writing the probe map: `maptool -imports` refuses to replace a map file (`W3_IMP_EXISTS`); a scratch program that
+includes `tools/maptool.c` (with `main` renamed) opens the map with `W3Map_Open`, swaps `war3mapMap.blp`'s bytes for
+`W3_WriteBLPJpeg` of a solid image and saves with `W3Map_Save`. 1.29.2 loads that map.
+
+## Where the code is
+
+- `games/warcraft-3/renderer/w3m/r_war3map_bounds.c` keeps the drawn map's `war3map.w3i` (`R_W3LoadMapInfo`, read at
+  map load after `tr.world`): the flags (shore waves) and the margins. Margins the terrain cannot hold, or a map with
+  no readable `war3map.w3i`, are logged and the minimap then spans the whole terrain.
+- `R_MinimapWorld()` (declared in `renderer/r_game.h`, a game hook like `R_WorldSize`) is the playable area in world
+  units. `renderer/r_draw.c` maps contacts, the camera box and pings (`R_MinimapPointForWorld`) and clicks
+  (`R_TraceMinimap`) through it; points in the margin clamp to the frame's edge.
+- `R_DrawMinimap` (`games/warcraft-3/renderer/r_game.c`) sizes the content rectangle from it and samples only the
+  playable part of the fog grid (`R_W3MinimapFogUV`): the grid the game sends spans the whole terrain, and the
+  margins' never-explored cells used to paint a black ring over the picture.
+- `R_W3ParseMapInfo` skips the four game-version words of w3i format 28 and later (1.31+) before the strings.
+- Tests: `tests/test_renderer_minimap_bounds.c` (`tools/oww.py test renderer-fow 'renderer_minimap.*'`).
+
+## Not settled here
+
+- **Never-explored ground on the minimap.** In the BootyBay probe 1.29.2 dimmed never-explored ground to about 37%
+  (magenta 255 to 96), as dark as explored-but-fogged ground, and drew neutral-building icons there; we paint it
+  black and draw none. BootyBay and Legion TD Mega 3.44 both set w3i flag `0x0010` ("masked areas are partially
+  visible"); Legion TD's "LEGION" banner lies inside its playable area and stays black for this reason. Issue #513.
+- **A grey outline** two pixels wide runs along the band's top and bottom edges in the probe capture (60, 60, 70 over
+  magenta). A square map's band fills the frame, so the line coincides with the frame's own border there.
