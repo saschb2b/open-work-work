@@ -18,6 +18,7 @@
 #include "ed_import.h"
 #include "ed_sound.h"
 #include "ed_group.h"
+#include "ed_batch.h"
 #include "ed_select.h"
 #include "ed_clip.h"
 #include "ed_backup.h"
@@ -74,6 +75,7 @@ void Ed_Drop(edCmd_t *cmd, bool done) {
 void Ed_Close(void) {
     edDoc_t *doc = &ed.doc;
     if (!doc->open) return;
+    Ed_BatchEnd(); /* an open batch of this map joins its history, which goes with it */
     FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
     Ed_ClipClose(); /* its records are of this map's file versions */
     W3Map_Free(&doc->map);
@@ -201,6 +203,7 @@ static bool Ed_Rebase(cstring_t disk) {
  * first keeps the file it replaces as its backup (ed_backup.c); test-play's copy has none. */
 static bool Ed_Write(cstring_t disk, bool backup) {
     char err[256] = "";
+    Ed_BatchEnd(); /* the saved state is a point of the history: a batch's edits are in it first */
     /* changed triggers write the script first (ed_mapscript.c), so the check reads what they make of it */
     if (Ed_TrigStale()) Ed_MapScriptSave();
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
@@ -255,9 +258,10 @@ bool Ed_WriteCopy(cstring_t path) {
     return Ed_Write(disk, false);
 }
 
-bool Ed_Dirty(void) { return ed.doc.open && ed.doc.saved != (int32_t)ed.doc.done; }
-bool Ed_CanUndo(void) { return ed.doc.open && ed.doc.done > 0; }
-bool Ed_CanRedo(void) { return ed.doc.open && ed.doc.done < ed.doc.count; }
+bool Ed_Dirty(void) { return ed.doc.open && (ed.doc.saved != (int32_t)ed.doc.done || Ed_BatchOpen()); }
+/* An open batch is an edit Undo can take back, and the end of the redo branch, which it drops when it joins */
+bool Ed_CanUndo(void) { return ed.doc.open && (ed.doc.done > 0 || Ed_BatchOpen()); }
+bool Ed_CanRedo(void) { return ed.doc.open && ed.doc.done < ed.doc.count && !Ed_BatchOpen(); }
 edCmd_t const *Ed_UndoCmd(void) { return Ed_CanUndo() ? &ed.doc.history[ed.doc.done - 1] : NULL; }
 edCmd_t const *Ed_RedoCmd(void) { return Ed_CanRedo() ? &ed.doc.history[ed.doc.done] : NULL; }
 
@@ -322,6 +326,7 @@ bool Ed_Apply(edCmd_t *cmd, bool forward) {
  * full. The history owns what the command holds. */
 void Ed_Push(edCmd_t const *cmd) {
     edDoc_t *doc = &ed.doc;
+    if (Ed_BatchTake(cmd)) return; /* ed_begin's batch keeps it until ed_end pushes them as one (ed_batch.c) */
     for (uint32_t i = doc->done; i < doc->count; i++) Ed_Drop(&doc->history[i], false);
     if (doc->saved > (int32_t)doc->done) doc->saved = -1;
     doc->count = doc->done;
@@ -337,7 +342,7 @@ void Ed_Push(edCmd_t const *cmd) {
 
 /* An edit in the middle of a drag ends the drag first, so the move joins the history before it. */
 void Ed_Undo(void) {
-    Ed_EndDrag();
+    Ed_EndDrag(), Ed_BatchEnd(); /* an open batch is the last edit: undo takes it back whole */
     if (!Ed_CanUndo()) return;
     edCmd_t *cmd = &ed.doc.history[--ed.doc.done];
     if (cmd->melee) Ed_MeleeToggle(); /* before the edit goes: Map Properties' Undo puts its own war3map.w3i back */
@@ -345,7 +350,7 @@ void Ed_Undo(void) {
 }
 
 void Ed_Redo(void) {
-    Ed_EndDrag();
+    Ed_EndDrag(), Ed_BatchEnd();
     if (!Ed_CanRedo()) return;
     edCmd_t *cmd = &ed.doc.history[ed.doc.done++];
     Ed_Apply(cmd, true), Ed_PathApply(cmd, true);

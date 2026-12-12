@@ -4,6 +4,7 @@
  * ed.doc and re-registers the newly active map with the renderer without losing undo history or unsaved edits.
  */
 #include "ed_tabs.h"
+#include "ed_batch.h"
 #include "ed_doodad.h"
 #include "ed_unit.h"
 #include "ed_models.h"
@@ -43,6 +44,7 @@ static cstring_t Ed_TabBaseName(cstring_t path) {
 
 static void Ed_TabStashActive(edTabSlot_t *slot) {
     if (!slot || !ed.doc.open) return;
+    Ed_BatchEnd(); /* a batch belongs to the map it was opened on: it joins that map's history before it leaves */
     slot->doc = ed.doc;
     slot->cam_pos = ed.cam.pos, slot->cam_angles = ed.cam.angles;
     slot->cam_dist = ed.cam.dist, slot->cam_fov = ed.cam.fov;

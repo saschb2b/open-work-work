@@ -8,9 +8,11 @@
 #include "ed_select.h"
 #include <stdlib.h>
 
-/* Whether an edit's record is in its list after the edit ran forward or back. */
+/* Whether an edit's record is in its list after the edit ran forward or back. A batch (ed_batch.c) also groups
+ * edits that hold no record, terrain or files: those select nothing (a terrain edit read as a delete selected the
+ * index its rectangle happened to share with a record). */
 static bool Ed_GroupIn(edCmd_t const *c, bool forward) {
-    return c->kind == CMD_MOVE || c->kind == CMD_MODIFY || (c->kind == CMD_PLACE) == forward;
+    return c->kind == CMD_MOVE || c->kind == CMD_MODIFY || (c->kind == CMD_PLACE && forward) || (c->kind == CMD_DELETE && !forward);
 }
 
 /* The group's records that are in their lists become the selection: what was moved or put in, forward; what a delete

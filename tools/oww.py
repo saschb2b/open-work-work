@@ -688,6 +688,8 @@ def main() -> int:
     e.add_argument("--home", help="scratch user folder")
     e.add_argument("--shot", action="store_true", help="capture a live viewport screenshot after the commands")
     e.add_argument("--timeout", type=float, default=15.0, help="seconds to wait for the bridge response")
+    e.add_argument("--no-batch", action="store_true",
+                   help="each edit its own undo step instead of the whole request one (ed_begin/ed_end)")
     e.add_argument("commands", nargs="*", help="editor commands (e.g. 'ed_info' 'ed_list units')")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
@@ -719,7 +721,8 @@ def main() -> int:
             sess = oww_editor.find_session(bdir or oww_editor.default_bridge_dir(home))
             print(f"live: {sess}" if sess else "no live editor session")
             return 0 if sess else 1
-        ok, text, _ = oww_editor.run_commands(args.commands, bdir, capture=args.shot, home=home, timeout=args.timeout)
+        ok, text, _ = oww_editor.run_commands(args.commands, bdir, capture=args.shot, home=home, timeout=args.timeout,
+                                              batch=not args.no_batch)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)

@@ -132,6 +132,24 @@ class EditorBridgeClientTest(unittest.TestCase):
             finally:
                 fake.close()
 
+    def test_requests_are_one_undo_step_unless_asked_not_to(self):
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "bridge"
+            seen = []
+            fake = FakeBridge(bdir, lambda cmds: (seen.append(cmds), (True, ["ok"]))[1])
+            fake.start()
+            try:
+                ok, _, _ = oww_editor.run_commands(["ed_doodad LTlt 0 0", "ed_doodad LTlt 64 0"], bdir, timeout=3.0)
+                self.assertTrue(ok)
+                self.assertEqual(seen[-1], ["ed_begin", "ed_doodad LTlt 0 0", "ed_doodad LTlt 64 0", "ed_end"])
+                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir),
+                                                              "batch": False})
+                self.assertFalse(is_err)
+                self.assertEqual(seen[-1], ["ed_info"])
+            finally:
+                fake.close()
+        self.assertEqual(oww_editor.batched("  "), "  ")
+
     def test_mcp_lists_editor_tools(self):
         names = {t["name"] for t in oww_mcp.TOOLS}
         self.assertIn("editor_launch", names)
