@@ -1302,6 +1302,8 @@ jassModule_t jass_funcs[] = {
     { "IsItemVisible", IsItemVisible },
     { "IsItemOwned", IsItemOwned },
     { "IsItemPowerup", IsItemPowerup },
+    { "IsItemSellable", IsItemSellable },
+    { "IsItemPawnable", IsItemPawnable },
     { "SetItemPawnable", SetItemPawnable },
     { "UnitDropItemPoint", UnitDropItemPoint },
     { "UnitDropItemTarget", UnitDropItemTarget },

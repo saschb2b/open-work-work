@@ -1368,13 +1368,11 @@ bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
     edict_t *shop = params->shop, *carrier = params->carrier, *item = params->item;
     item_t *rec = G_ItemState(item);
     gameClient_t *client = params->clent ? params->clent->client : NULL;
-    ItemData_t const *data;
 
     if (!G_CanUseItemShop(client, shop) || !G_ActorHasSkill(shop, "Apit") ||
         !carrier || carrier->s.player != client->ps.number || !rec ||
         rec->carrier != carrier || rec->in_world) return false;
-    data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
-    return data && (rec->pawnable_set ? rec->pawnable : data->pawnable);
+    return G_ItemIsPawnable(item);
 }
 
 /* Sells a carried pawnable item only after validating shop authority and authored range. */
