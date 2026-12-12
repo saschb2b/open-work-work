@@ -262,8 +262,8 @@ static frameDef_t *OptionsMenu_GameplayRow(uint32_t i, frameDef_t *above, frameD
         mi.Printf("Options: could not copy the Chat Support row for %s\n", gameplay_rows[i].cvar);
         return NULL;
     }
-    FOR_LOOP(p, 4) snprintf(parts[p]->Name, sizeof(parts[p]->Name), "%s", name[p]);
-    snprintf(parts[2]->Popup.MenuFrame, sizeof(parts[2]->Popup.MenuFrame), "%s", name[3]);
+    FOR_LOOP(p, 4) strlcpy(parts[p]->Name, name[p], sizeof(parts[p]->Name));
+    strlcpy(parts[2]->Popup.MenuFrame, name[3], sizeof(parts[2]->Popup.MenuFrame));
     UI_TakePlace(parts[0], m->ChatSupportLabel, m->GamePortLabel, above);
     UI_TakePlace(parts[1], m->ChatSupportBackdrop, m->ChatSupportLabel, parts[0]);
     parts[1]->Points.x[FPP_MIN] = (framePoint_t){ .relativeTo = above_back, .targetPos = FPP_MIN, .used = 1 };
