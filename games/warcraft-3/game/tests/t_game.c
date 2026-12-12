@@ -65,23 +65,23 @@ TEST(wc3_game, timer_dialog_formats_zero_padded_countdown) {
 
     timer.remaining = 30u * 60u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "30:00");
+    T_STREQ(value, "00:30:00");
 
     timer.remaining = 9u * 60u * 1000u + 7u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "09:07");
+    T_STREQ(value, "00:09:07");
 
     timer.remaining = 64u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "01:04");
+    T_STREQ(value, "00:01:04");
 
     timer.remaining = 9u * 1000u;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "00:09");
+    T_STREQ(value, "00:00:09");
 
     timer.remaining = 0;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
-    T_STREQ(value, "00:00");
+    T_STREQ(value, "00:00:00");
 }
 
 TEST(wc3_game, target_type_missing_returns_none) {
@@ -1324,7 +1324,7 @@ TEST(wc3_game, timer_dialog_writer_sends_client_measured_content_contract) {
     hud.timer_dialog = old_timer_binding;
     level.timer_dialogs[0] = old_dialog;
     T_ASSERT(timer_dialog_size_capture);
-    T_STREQ(timer_dialog_measure_text, "Harvest    01:05");
+    T_STREQ(timer_dialog_measure_text, "Harvest    00:01:05");
     T_EQ(timer_dialog_size_to_text.text.textalignx, FONT_JUSTIFYLEFT);
     T_ASSERT(timer_dialog_size_to_text.padding_x > 0.0f);
     T_ASSERT(timer_dialog_size_to_text.min_width > 0.0f);
