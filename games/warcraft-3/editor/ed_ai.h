@@ -6,7 +6,8 @@
  *   ed_ai.c         map inspection (ed_info, ed_list), placement/edit (ed_spawn, ed_doodad, ed_region, ed_cam_add,
  *                   ed_move_obj, ed_delete_obj, ed_unit_prop), lifecycle (ed_undo, ed_redo, ed_save, ed_saveas, ed_open)
  *   ed_ai_terrain.c terrain queries (ed_terrain_query), sculpting/painting (ed_terrain), new map (ed_newmap)
- *   ed_ai_obj.c     Object Editor (ed_obj_list/new/get/set/reset), triggers & JASS (ed_trig_list/new/code, ed_validate)
+ *   ed_ai_obj.c     Object Editor (ed_obj_list/new/get/set/reset/delete), triggers & JASS (ed_trig_list/new/code,
+ *                   ed_validate)
  *   ed_ai_trig.c    a trigger's Enabled and Initially On (ed_trig_set), its deletion (ed_trig_delete)
  *   ed_ai_scen.c    players (ed_player) and Map Properties' description texts (ed_mapinfo)
  *   ed_ai_atmos.c   Map Properties' fog, weather, light and sound environments, water tint (ed_atmosphere)
