@@ -41,23 +41,7 @@ enum {
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
 };
 
-/* Text drawing parameters */
-typedef struct drawText_s {
-    font_t const *font;
-    cstring_t text;
-    rect_t rect;
-    color32_t color;
-    float textWidth;
-    float lineHeight;
-    uint8_t flags;
-    uiFontJustificationH_t halign;
-    uiFontJustificationV_t valign;
-    texture_t const * *icons;
-    rect_t clip;
-    float lineAdvance; /* UI units from one line to the next; 0 = the font's height times lineHeight */
-    vec2_t shadowOffset; /* screen-space offset of the shadow copy (y down) */
-    color32_t shadowColor; /* alpha 0 = no shadow; drawn under each glyph, its alpha scaled by the glyph's */
-} drawText_t;
+#include "tr_text.h"
 
 /* Image drawing parameters */
 typedef struct drawImage_s {
@@ -318,6 +302,8 @@ typedef struct {
     void (*DrawCinematicFrame)(drawCinematicFrame_t const *frame);
     model_t * (*LoadModel)(cstring_t filename);
     font_t * (*LoadFont)(cstring_t filename, uint32_t size);
+    /* Fonts that draw a glyph a text's own font lacks (Hangul, Han in a Latin face), in order; NULL, 0 clears. */
+    void (*SetFontFallbacks)(cstring_t const *files, uint32_t count);
     size2_t (*GetWindowSize)(void);
     rect_t (*GetUISceneRect)(void);
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */

@@ -383,6 +383,7 @@ void Ed_AIInit(void) {
     Ed_BatchInit();
     Ed_AITerrainInit();
     Ed_AIObjInit();
+    Ed_AITrigInit();
     Ed_AIScenInit();
     Ed_AIAtmosInit();
     Ed_AIScatterInit();
@@ -392,6 +393,7 @@ void Ed_AIShutdown(void) {
     Ed_AIScatterShutdown();
     Ed_AIAtmosShutdown();
     Ed_AIScenShutdown();
+    Ed_AITrigShutdown();
     Ed_AIObjShutdown();
     Ed_AITerrainShutdown();
     Ed_BatchShutdown();

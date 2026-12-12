@@ -525,6 +525,7 @@ void M_Init(void) {
     mi.Printf("M_Init: loading FDF assets\n");
 
     UI_LoadTheme("UI\\war3skins.txt");
+    UI_LoadFontFallbacks();
     UI_ParseFDF("UI\\FrameDef\\GlobalStrings.fdf");
     
     /* Load core menu FDF files */

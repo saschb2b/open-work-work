@@ -744,9 +744,11 @@ typedef struct clientCamera_s {
         vec2_t start, destination; /* world coordinates */
         vec2_t rate; /* world units per second: strafe/forward */
     } pan;
-    /* SetCameraRotateMode's turn: the yaw goes from `yaw` by `sweep` degrees (a full turn included, past the shortest
-     * arc field transitions take) over `duration` ms from simulation ms `time`. */
-    struct { bool active; uint32_t time, duration; float yaw, sweep; } rotate;
+    /* SetCameraRotateMode's turn, as 1.29.2 turns it (#414): the target turns round `center` from `start` and the
+     * view's yaw from `yaw` (the rotation field at the call) by `sweep` authored degrees, counter-clockwise from above
+     * when positive and a full turn included, over `duration` ms from simulation ms `time`. The turned view holds
+     * after the turn until a pan, a camera setup, ResetToGameCamera or another turn replaces it. */
+    struct { bool active; uint32_t time, duration; float yaw, sweep; vec2_t center, start; } rotate;
     /* CameraSet*Noise[Ex] parameters. The game evaluates them every server frame into
      * ps.viewoffset/ps.eyeoffset; the client never sees magnitude, velocity or vertOnly. */
     struct { float magnitude, velocity; bool vert_only; } noise[CAMERA_NOISE_COUNT];
@@ -3332,7 +3334,8 @@ void G_SetCameraBounds(float const bounds[8]);
 float G_ClientCameraDefaultDistance(gameClient_t const *client);
 void G_ClearCameraTarget(gameClient_t *client, cstring_t func);
 void G_ClearCameraPan(gameClient_t *client);
-float G_CameraRotateYawAtTime(gameClient_t const *client, uint32_t now, bool *done);
+float G_CameraRotateAtTime(gameClient_t const *client, uint32_t now, vec2_t *position);
+void G_FreezeCameraRotate(gameClient_t *client, uint32_t now);
 vec2_t G_CameraPanPositionAtTime(gameClient_t *client, uint32_t now, bool *complete);
 void G_SetPlayerText(gameClient_t *, PLAYERTEXT, cstring_t);
 void G_SetAllStockSlots(bool, int32_t);
@@ -4903,6 +4906,7 @@ void G_DrainPausedResultEvents(void);
 // g_items.c
 void SP_SpawnItem(edict_t *);
 item_t *G_ItemState(edict_t const *item); /* validated item identity; reads never allocate */
+bool G_ItemIsPawnable(edict_t const *item); /* SetItemPawnable override, else ItemData pawnable */
 bool G_IsItem(edict_t const *item);
 uint32_t G_InventoryCapacity(edict_t const *unit);
 void G_RefreshInventoryAfterTechChange(gameClient_t const *owner, uint32_t techid);

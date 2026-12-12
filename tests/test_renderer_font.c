@@ -104,7 +104,11 @@ static void init_synthetic_font(font_t *font, glyphSet_t *set, texture_t *tex, i
     }
     font->size = 26.0f;
     font->height = height;
-    font->sets[0] = set;
+    /* Page 0 of plane 0 holds U+0000..U+00FF; the plane is static, as the callers' fonts are on their stacks. */
+    static glyphSet_t *plane0[PLANE_GLYPHSETS];
+    memset(plane0, 0, sizeof(plane0));
+    plane0[0] = set;
+    font->planes[0] = plane0;
 }
 
 TEST(renderer_font, multiline_horizontal_justification_aligns_each_line_individually) {

@@ -15,45 +15,75 @@
 #pragma GCC diagnostic pop
 #endif
 
-#define MAX_GLYPHSET 256
+#define MAX_GLYPHSET 256 // glyphs; one baked page, the code points that share all but the low byte
+#define GLYPH_PLANES 17 // Unicode planes, U+0000..U+10FFFF; a font's page slots are held one plane at a time
+#define PLANE_GLYPHSETS 256 // pages; 65536 code points of one plane over MAX_GLYPHSET per page
+#define MAX_CODEPOINT 0x10FFFF // code point; Unicode's last, so every decoded code point has a page slot
+#define REPLACEMENT_CODE 0xFFFD // code point; U+FFFD, what a malformed UTF-8 sequence decodes as
 #define MAX_CACHED_FONTS 64
 #define FONT_SCALE 2
 #define INV_SCALE_X(x) ((x) / (FONT_SCALE * UI_FONT_COORD_SCALE))
 #define INV_SCALE_Y(y) (INV_SCALE_X(y) * UI_PIXEL_ASPECT)
 #define TEXT_BATCH_VERTICES 1020
+#define MAX_FONT_FALLBACKS 8 // fonts; a game names one per script family it draws (Hangul, Han, kana), well under 8
+#define FIRST_FALLBACK_CODE 0x80 // code point; ASCII always draws from the text's own font, even where it lacks one
 
 typedef struct {
     texture_t *image;
     stbtt_bakedchar glyphs[MAX_GLYPHSET];
 } glyphSet_t;
 
+/* One font file at one size. Every size of a file shares the first size's file data (borrowed), so a 6 MB CJK
+ * fallback is read once however many text sizes draw from it; all fonts are released together at shutdown.
+ * ascent is in baked pixels, what lifts a glyph onto the baseline. */
 typedef struct  font {
     struct font *next;
     char filename[MAX_PATHLEN];
     uint32_t requested_size;
     void *data;
+    bool borrowed;
     stbtt_fontinfo stbfont;
-    glyphSet_t *sets[MAX_GLYPHSET];
+    glyphSet_t **planes[GLYPH_PLANES]; // PLANE_GLYPHSETS page slots each, allocated by R_GetGlyphSet on first use
     float size;
     int height;
+    int ascent;
 } font_t;
+
+/* The fonts one text run draws with: its own, the fallbacks at its size, and pick, the fallback that has most of
+ * the glyphs the run's font lacks, so a word in one script keeps one face instead of mixing two. Built per draw or
+ * measure by R_TextRun; the fallbacks are R_LoadFont's cached fonts, so it owns nothing. */
+typedef struct {
+    font_t *font;
+    font_t *fb[MAX_FONT_FALLBACKS];
+    uint32_t count;
+    font_t *pick;
+} textRun_t;
 
 static font_t *r_fonts;
 static uint32_t r_num_fonts;
+/* The fallback font files the game named (re.SetFontFallbacks), in its order; failed: reported once, skipped. */
+static struct { PATHSTR file; bool failed; } r_fallbacks[MAX_FONT_FALLBACKS];
+static uint32_t r_num_fallbacks;
 
+/* Decode the character at p and return what follows it. A stray continuation byte, a sequence cut short or one past
+ * MAX_CODEPOINT decodes as REPLACEMENT_CODE (issue #425: they decoded as sign-extended or out-of-range code points
+ * that indexed past the page table, and a sequence cut short by the terminator read past it); a cut-short sequence
+ * stops before the byte that cut it, so that byte decodes next and the terminator ends the text. */
 static char const *utf8_to_codepoint(char const *p, unsigned *dst) {
+    unsigned const lead = (unsigned char)*p;
     unsigned res, n;
-    switch (*p & 0xf0) {
-        case 0xf0 :  res = *p & 0x07;  n = 3;  break;
-        case 0xe0 :  res = *p & 0x0f;  n = 2;  break;
+    switch (lead & 0xf0) {
+        case 0xf0 :  res = lead & 0x07;  n = 3;  break;
+        case 0xe0 :  res = lead & 0x0f;  n = 2;  break;
         case 0xd0 :
-        case 0xc0 :  res = *p & 0x1f;  n = 1;  break;
-        default   :  res = *p;         n = 0;  break;
+        case 0xc0 :  res = lead & 0x1f;  n = 1;  break;
+        default   :  res = lead < 0x80 ? lead : REPLACEMENT_CODE;  n = 0;  break;
     }
     while (n--) {
+        if ((p[1] & 0xc0) != 0x80) { res = REPLACEMENT_CODE; break; }
         res = (res << 6) | (*(++p) & 0x3f);
     }
-    *dst = res;
+    *dst = res <= MAX_CODEPOINT ? res : REPLACEMENT_CODE;
     return p + 1;
 }
 
@@ -87,12 +117,8 @@ retry:
     }
 
     /* adjust glyph yoffsets and xadvance */
-    int ascent, descent, linegap;
-    stbtt_GetFontVMetrics(&font->stbfont, &ascent, &descent, &linegap);
-    float scale = stbtt_ScaleForMappingEmToPixels(&font->stbfont, font->size);
-    int scaled_ascent = ascent * scale + 0.5;
     for (int i = 0; i < 256; i++) {
-        set->glyphs[i].yoff += scaled_ascent;
+        set->glyphs[i].yoff += font->ascent;
         set->glyphs[i].xadvance = floor(set->glyphs[i].xadvance);
     }
     if (idx == 0) {
@@ -117,12 +143,15 @@ retry:
 }
 
 
-static glyphSet_t* R_GetGlyphSet(font_t *font, int codepoint) {
-    int idx = (codepoint >> 8) % MAX_GLYPHSET;
-    if (!font->sets[idx]) {
-        font->sets[idx] = R_LoadGlyphSet(font, idx);
-    }
-    return font->sets[idx];
+/* The baked page of codepoint, at most MAX_CODEPOINT (utf8_to_codepoint's contract). Pages are keyed by the whole
+ * codepoint >> 8 (issue #425: keying by its low byte, % MAX_GLYPHSET, drew U+1F600 from U+F600's page); a plane's
+ * slots are allocated on its first glyph, so a font that draws only the Basic Multilingual Plane holds one plane. */
+static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint) {
+    glyphSet_t ***plane = &font->planes[codepoint >> 16];
+    if (!*plane) *plane = ri.MemAlloc(sizeof(glyphSet_t *) * PLANE_GLYPHSETS);
+    glyphSet_t **set = &(*plane)[(codepoint >> 8) % PLANE_GLYPHSETS];
+    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8));
+    return *set;
 }
 
 
@@ -132,10 +161,11 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
     }
 
     size = MAX(9, size);
+    font_t const *same = NULL;
     for (font_t *cached = r_fonts; cached; cached = cached->next) {
-        if (cached->requested_size == size && !strcasecmp(cached->filename, filename)) {
-            return cached;
-        }
+        if (strcasecmp(cached->filename, filename)) continue;
+        if (cached->requested_size == size) return cached;
+        same = cached;
     }
 
     if (r_num_fonts >= MAX_CACHED_FONTS) {
@@ -148,22 +178,27 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
     font->requested_size = size;
     font->size = size * FONT_SCALE;
     
-    /* load font into buffer */
-    void *buffer = NULL;
-    int buf_size = ri.FS_ReadFile(filename, &buffer);
-    if (buf_size < 0 || !buffer) { goto fail; }
-    font->data = buffer;
-    
+    /* load font into buffer, or share the one another size of this file already read */
+    if (same) {
+        font->data = same->data, font->borrowed = true;
+    } else {
+        void *buffer = NULL;
+        int buf_size = ri.FS_ReadFile(filename, &buffer);
+        if (buf_size < 0 || !buffer) { goto fail; }
+        font->data = buffer;
+    }
+
     /* init stbfont */
     int ok = stbtt_InitFont(&font->stbfont, font->data, 0);
     if (!ok) { goto fail; }
-    
+
     /* get height and scale */
     int ascent, descent, linegap;
     stbtt_GetFontVMetrics(&font->stbfont, &ascent, &descent, &linegap);
     float scale = stbtt_ScaleForMappingEmToPixels(&font->stbfont, size);
     font->height = (ascent - descent + linegap) * scale + 0.5;
-    
+    font->ascent = ascent * stbtt_ScaleForMappingEmToPixels(&font->stbfont, font->size) + 0.5;
+
     /* Glyph pages bake lazily in R_GetGlyphSet on first measure/draw, so unused fonts cost zero rasterization. */
     font->next = r_fonts;
     r_fonts = font;
@@ -171,12 +206,13 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
     return font;
     
 fail:
-    if (font) { ri.MemFree(font->data); }
+    if (!font->borrowed) ri.MemFree(font->data);
     ri.MemFree(font);
     return NULL;
 }
 
-void R_ReleaseFont(font_t *font) {
+/* Static: fonts of one file share its data (font_t.borrowed), so only R_ShutdownFonts may release them, all at once. */
+static void R_ReleaseFont(font_t *font) {
     font_t **link = &r_fonts;
     while (*link) {
         if (*link == font) {
@@ -186,15 +222,27 @@ void R_ReleaseFont(font_t *font) {
         }
         link = &(*link)->next;
     }
-    for (int i = 0; i < MAX_GLYPHSET; i++) {
-        glyphSet_t *set = font->sets[i];
-        if (set) {
-            R_ReleaseTexture(set->image);
-            ri.MemFree(set);
+    FOR_LOOP(p, GLYPH_PLANES) {
+        if (!font->planes[p]) continue;
+        FOR_LOOP(i, PLANE_GLYPHSETS) {
+            glyphSet_t *set = font->planes[p][i];
+            if (set) R_ReleaseTexture(set->image), ri.MemFree(set);
         }
+        ri.MemFree(font->planes[p]);
     }
-    ri.MemFree(font->data);
+    if (!font->borrowed) ri.MemFree(font->data);
     ri.MemFree(font);
+}
+
+/* The game names the fonts that draw what a text's own font has no glyph for, such as Hangul or Han in a Latin face
+ * (docs/font-fallback.md); NULL, 0 clears them. Each loads per size on first need, so a game that
+ * never shows such text reads none of them; a file that does not load is reported then, once, and skipped. */
+void R_SetFontFallbacks(cstring_t const *files, uint32_t count) {
+    if (count > MAX_FONT_FALLBACKS)
+        fprintf(stderr, "R_SetFontFallbacks: %u fonts named, only the first %d are used\n", count, MAX_FONT_FALLBACKS);
+    r_num_fallbacks = MIN(count, MAX_FONT_FALLBACKS);
+    memset(r_fallbacks, 0, sizeof(r_fallbacks));
+    FOR_LOOP(i, r_num_fallbacks) snprintf(r_fallbacks[i].file, sizeof(r_fallbacks[i].file), "%s", files[i]);
 }
 
 void R_ShutdownFonts(void) {
@@ -203,15 +251,75 @@ void R_ShutdownFonts(void) {
     }
 }
 
+static bool R_FontHasGlyph(font_t *font, unsigned cp) {
+    return cp < FIRST_FALLBACK_CODE || stbtt_FindGlyphIndex(&font->stbfont, (int)cp);
+}
+
+/* The fallbacks at the run's size, in the game's order; each file that does not load is said once. */
+static void R_LoadRunFallbacks(textRun_t *run) {
+    FOR_LOOP(i, r_num_fallbacks) {
+        font_t *fb = R_LoadFont(r_fallbacks[i].file, run->font->requested_size);
+        if (fb) {
+            run->fb[run->count++] = fb;
+        } else if (!r_fallbacks[i].failed) {
+            r_fallbacks[i].failed = true;
+            fprintf(stderr, "R_LoadFont: fallback font %s did not load; text it would draw shows boxes\n",
+                    r_fallbacks[i].file);
+        }
+    }
+}
+
+/* text's fonts: font, and only when text has a glyph font lacks, the fallbacks and the one that has most of them. */
+static textRun_t R_TextRun(font_t *font, cstring_t text) {
+    textRun_t run = { .font = font };
+    uint32_t hits[MAX_FONT_FALLBACKS] = { 0 }, best = 0;
+    bool loaded = false;
+    for (cstring_t p = text; p && *p;) {
+        unsigned cp;
+        p = utf8_to_codepoint(p, &cp);
+        if (R_FontHasGlyph(font, cp)) continue;
+        if (!loaded) loaded = true, R_LoadRunFallbacks(&run);
+        FOR_LOOP(i, run.count) hits[i] += stbtt_FindGlyphIndex(&run.fb[i]->stbfont, (int)cp) != 0;
+    }
+    /* A tie goes to the face with more glyphs: "中国" is in every Han face, and the broadest one is the face the
+     * longer texts of that script pick too, so short and long texts of one map share a face. */
+    FOR_LOOP(i, run.count) {
+        font_t *fb = run.fb[i];
+        if (hits[i] > best || (hits[i] && hits[i] == best && fb->stbfont.numGlyphs > run.pick->stbfont.numGlyphs))
+            best = hits[i], run.pick = fb;
+    }
+    return run;
+}
+
+/* The font that draws cp in run: its own when it has the glyph, else the run's pick, else the first fallback that
+ * has it, else its own again, whose .notdef box at least shows that something is there. */
+static font_t *R_GlyphFont(textRun_t const *run, unsigned cp) {
+    if (R_FontHasGlyph(run->font, cp)) return run->font;
+    if (run->pick && stbtt_FindGlyphIndex(&run->pick->stbfont, (int)cp)) return run->pick;
+    FOR_LOOP(i, run->count) if (stbtt_FindGlyphIndex(&run->fb[i]->stbfont, (int)cp)) return run->fb[i];
+    return run->font;
+}
+
+static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t **set, font_t **from) {
+    *from = R_GlyphFont(run, cp);
+    *set = R_GetGlyphSet(*from, cp);
+    return &(*set)->glyphs[cp & 0xff];
+}
+
+static float R_RunAdvance(textRun_t const *run, unsigned cp) {
+    glyphSet_t *set;
+    font_t *from;
+    return INV_SCALE_X(R_RunGlyph(run, cp, &set, &from)->xadvance);
+}
+
 float R_GetFontWidth(font_t *font, cstring_t text) {
+    textRun_t const run = R_TextRun(font, text);
     float x = 0;
     cstring_t p = text;
     unsigned codepoint;
     while (*p) {
         p = utf8_to_codepoint(p, &codepoint);
-        glyphSet_t *set = R_GetGlyphSet(font, codepoint);
-        stbtt_bakedchar *g = &set->glyphs[codepoint & 0xff];
-        x += INV_SCALE_X(g->xadvance);
+        x += R_RunAdvance(&run, codepoint);
     }
     return x;
 }
@@ -221,21 +329,17 @@ float R_GetFontHeight(font_t *font) {
     return FONT_SCALE * INV_SCALE_Y(font->height);
 }
 
-bool will_word_fit(cstring_t text, float width, font_t const *font) {
+static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
     cstring_t p = text;
     for (; *p && !isspace(*p) && *p != '|';) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        glyphSet_t *set = R_GetGlyphSet((font_t *)font, codepoint);
-        stbtt_bakedchar *g = &set->glyphs[codepoint & 0xff];
-        width -= INV_SCALE_X(g->xadvance);
+        width -= R_RunAdvance(run, codepoint);
     }
     for (; *p && isspace(*p) && *p != '\n';) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        glyphSet_t *set = R_GetGlyphSet((font_t *)font, codepoint);
-        stbtt_bakedchar *g = &set->glyphs[codepoint & 0xff];
-        width -= INV_SCALE_X(g->xadvance);
+        width -= R_RunAdvance(run, codepoint);
     }
     /* Measurement and drawing subtract the same advances in different orders; tolerate sub-pixel residue. */
     return R_TextFitsWidth(width);
@@ -381,6 +485,7 @@ static cstring_t process_text_tag(cstring_t p,
 /* Measure one line starting at p using the same tag, escape, and wrap rules as process_text, so centered and
  * right-aligned multi-line text aligns each line individually instead of left-aligning to the widest line. */
 static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t linesize) {
+    textRun_t const run = R_TextRun((font_t *)arg->font, arg->text); /* the whole text's, as process_text's */
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
     bool word_fits = false;
     float w = 0.0f;
@@ -403,7 +508,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
             bool const sep = isspace((unsigned char)*p) || *p == '|';
             if (sep) word_fits = false;
             if (!word_fits && w > 0.0f) {
-                if (will_word_fit(p, arg->textWidth - w, arg->font)) {
+                if (will_word_fit(p, arg->textWidth - w, &run)) {
                     if (!sep) word_fits = true;
                 } else {
                     break;
@@ -412,8 +517,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        glyphSet_t *set = R_GetGlyphSet((font_t *)arg->font, codepoint);
-        w += INV_SCALE_X(set->glyphs[codepoint & 0xff].xadvance);
+        w += R_RunAdvance(&run, codepoint);
     }
     return w;
 }
@@ -452,6 +556,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
         batch->count = 0;
         batch->texture = NULL;
     }
+    textRun_t const run = R_TextRun((font_t *)arg->font, arg->text);
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
     /* Once a word fits at its first character, every remaining character of that word fits too;
      * avoids O(word_length^2) re-scanning inside will_word_fit. */
@@ -497,7 +602,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             bool const sep = isspace((unsigned char)*p) || *p == '|';
             if (sep) word_fits = false;
             if (!word_fits && cursor.x > line_x) {
-                if (will_word_fit(p, arg->textWidth - (cursor.x - line_x), arg->font)) {
+                if (will_word_fit(p, arg->textWidth - (cursor.x - line_x), &run)) {
                     if (!sep) word_fits = true;
                 } else {
                     cursor.y += line_advance;
@@ -509,11 +614,14 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        glyphSet_t *set = R_GetGlyphSet((font_t *)arg->font, codepoint);
-        stbtt_bakedchar *g = &set->glyphs[codepoint & 0xff];
+        glyphSet_t *set;
+        font_t *from;
+        stbtt_bakedchar *g = R_RunGlyph(&run, codepoint, &set, &from);
         if (draw) {
             rect_t const uv_rect = get_uvrect(g, set->image->height, set->image->width);
-            rect_t const screen = get_screenrect(&cursor, g);
+            /* A fallback glyph was baked on its own font's ascent; this lifts it onto the run font's baseline. */
+            vec2_t const at = { cursor.x, cursor.y + INV_SCALE_Y(run.font->ascent - from->ascent) };
+            rect_t const screen = get_screenrect(&at, g);
             /* The shadow pass paints every glyph in the shadow colour, as faded as the glyph it lies under. */
             color32_t const shade = { .r = arg->shadowColor.r, .g = arg->shadowColor.g, .b = arg->shadowColor.b,
                                       .a = (uint8_t)(arg->shadowColor.a * color.a / 255) };

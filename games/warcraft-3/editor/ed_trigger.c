@@ -580,3 +580,17 @@ bool Ed_TrigSetCustomCode(uint32_t trig_idx, cstring_t code) {
     free(g->text), g->text = (uint8_t *)copy, ARRAY_COUNT(g->text) = len + 1, g->custom = 1;
     return Ed_TrigCommit(TS_UNDO_MODIFY_TRIGGER, false);
 }
+
+bool Ed_TrigSetFlag(uint32_t trig_idx, edTrigFlag_t flag, bool on) {
+    if (!Ed_TrigEnsure() || trig_idx >= ARRAY_COUNT(edt.t.triggers)) return false;
+    wtgTrigger_t *g = &edt.t.triggers[trig_idx];
+    uint32_t *at = flag == ED_TRIG_ENABLED ? &g->enabled : &g->off; /* off holds Initially On's inverse */
+    if (g->comment || (g->custom && flag == ED_TRIG_INITIALLY)) return false;
+    if (!*at != !(flag == ED_TRIG_ENABLED ? on : !on)) Ed_TrigToggle(at);
+    return true;
+}
+
+bool Ed_TrigDeleteAt(uint32_t trig_idx) {
+    if (!Ed_TrigEnsure() || trig_idx >= ARRAY_COUNT(edt.t.triggers)) return false;
+    return edt.sel = (int32_t)trig_idx, Ed_TrigDelete(), true;
+}

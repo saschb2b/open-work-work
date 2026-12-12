@@ -21,6 +21,15 @@ open(sys.argv[1], "w").write(str(grandchild.pid))
 time.sleep(600)
 """
 
+# The same, but the grandchild ignores SIGTERM (#422) and writes its own pid once it does: the child dies on SIGTERM
+# and leaves it behind in the group, which only a SIGKILL to the group ends.
+STUBBORN_FAMILY = """
+import subprocess, sys, time
+subprocess.Popen([sys.executable, "-c", "import os, signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                  "open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(600)", sys.argv[1]])
+time.sleep(600)
+"""
+
 # A tool: installs oww's signal handling and runs the family through run_owned until a signal stops it.
 TOOL = """
 import sys
@@ -77,13 +86,23 @@ class RunOwnedTests(unittest.TestCase):
             oww.run_owned([sys.executable, "-c", FAMILY, str(self.pidfile)], timeout=3)
         self.assertTrue(wait_for(lambda: not alive(self.grandchild()), 10), "the grandchild outlived the timeout")
 
-    def test_sigterm_to_the_tool_stops_the_whole_family(self):
-        tool = subprocess.Popen([sys.executable, "-c", TOOL, str(self.pidfile), str(oww.ROOT / "tools"), FAMILY])
+    def sigterm_the_tool(self, family: str) -> int:
+        """Runs family under TOOL, sends the tool SIGTERM once the grandchild is up; the grandchild's pid."""
+        tool = subprocess.Popen([sys.executable, "-c", TOOL, str(self.pidfile), str(oww.ROOT / "tools"), family])
         self.addCleanup(lambda: tool.poll() is None and tool.kill())
         grandchild = self.grandchild()
         tool.send_signal(signal.SIGTERM)
         self.assertEqual(tool.wait(timeout=30), 3, "the tool did not unwind through Stopped")
+        return grandchild
+
+    def test_sigterm_to_the_tool_stops_the_whole_family(self):
+        grandchild = self.sigterm_the_tool(FAMILY)
         self.assertTrue(wait_for(lambda: not alive(grandchild), 10), "the grandchild outlived the tool")
+
+    def test_a_grandchild_that_ignores_sigterm_is_killed_after_the_grace(self):
+        grandchild = self.sigterm_the_tool(STUBBORN_FAMILY)
+        self.assertTrue(wait_for(lambda: not alive(grandchild), 10),
+                        "the grandchild that ignores SIGTERM outlived the tool")
 
     def test_output_and_exit_code_as_subprocess_run(self):
         done = oww.run_owned([sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); "

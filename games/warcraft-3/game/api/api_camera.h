@@ -57,8 +57,10 @@ static camerasetup_t G_CameraStateAtTime(gameClient_t *gc, uint32_t now) {
     }
     if (gc->camera.pan.active)
         current.position = G_CameraPanPositionAtTime(gc, now, NULL);
+    /* The fields keep what was set under a turn (1.29.2, #414); the target is where the turn has taken it, so a pan, a
+     * freeze or the next turn starts from the target on screen. */
     if (gc->camera.rotate.active)
-        current.viewangles.z = G_CameraRotateYawAtTime(gc, now, NULL);
+        G_CameraRotateAtTime(gc, now, &current.position);
     return current;
 }
 
@@ -163,7 +165,8 @@ static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, flo
     if (!G_SetCameraStateField(&target, field, value)) {
         return;
     }
-    if (field == CAMERA_FIELD_ROTATION) gc->camera.rotate.active = false;
+    /* A rotation set under SetCameraRotateMode's turn no longer ends it: 1.29.2 keeps the turned view and only the
+     * getter reads the new value (#414). */
     gc->camera.old_state = current;
     gc->camera.state = target;
     gc->camera.start_time = now;
@@ -208,6 +211,9 @@ static void G_StartCameraPan(gameClient_t *gc, vec2_t destination, vec2_t rate) 
     current = G_CameraStateAtTime(gc, now);
     destination = G_ClampCameraPosition(gc, &destination);
     G_ClearCameraTarget(gc, "G_StartCameraPan");
+    /* A pan ends SetCameraRotateMode's turn and the view faces the rotation field again (1.29.2, #414); the turn
+     * used to go on under the pan. */
+    gc->camera.rotate.active = false;
     gc->camera.pan.start = current.position;
     gc->camera.pan.destination = destination;
     gc->camera.pan.rate = rate;
@@ -324,6 +330,11 @@ static void G_SetCameraPositionForCurrentPlayer(cstring_t func, float x, float y
     vec2_t position = { x, y };
 
     if (!gc) {
+        return;
+    }
+    /* 1.29.2 ignores the point under SetCameraRotateMode's turn and stops the turn where it is (#414). */
+    if (gc->camera.rotate.active) {
+        G_FreezeCameraRotate(gc, G_Time());
         return;
     }
     if (G_SkipCutscene()) {
@@ -450,7 +461,8 @@ uint32_t StopCamera(jass_t *j) {
     gc->camera.old_state = gc->camera.state;
     gc->camera.start_time = gc->camera.end_time = now;
     G_ClearCameraPan(gc);
-    gc->camera.rotate.active = false;
+    /* The turn stops but its view holds (1.29.2, #414); ending it here dropped the view back to the rotation field. */
+    if (gc->camera.rotate.active) G_FreezeCameraRotate(gc, now);
     return 0;
 }
 uint32_t ResetToGameCamera(jass_t *j) {
@@ -543,10 +555,11 @@ uint32_t SetCinematicCamera(jass_t *j) {
     return 0;
 }
 /* SetCameraRotateMode turns the camera round (x, y) by radiansToSweep over duration (RotateCameraAroundLocBJ passes
- * degrees * bj_DEGTORAD): the target moves to the point at once and the rotation field grows by the sweep, a full turn
- * included, which a field transition's shortest arc cannot express. It was unregistered, so a call unwound the map's
- * thread (Angel Arena Allstars' duel). Authored rotation and the view's yaw turn opposite ways (G_CameraAuthoredToYaw).
- * TODO: the sweep's sign and the instant move to the point follow common.j's names, not a 1.29.2 capture. */
+ * degrees * bj_DEGTORAD), as a 1.29.2 capture shows (#414, cinematics.md): the target orbits the point from where it is
+ * and the view turns with it from the rotation field, counter-clockwise from above when positive, a full turn included,
+ * which a field transition's shortest arc cannot express. It used to move the target onto the point at once. The
+ * fields keep reading what was set; the turned view holds until a pan, a camera setup or ResetToGameCamera.
+ * TODO: a turn started under a pan or a field transition takes them where they are; 1.29.2 was not captured there. */
 uint32_t SetCameraRotateMode(jass_t *j) {
     API_EACH_PLAYER(SetCameraRotateMode);
     float const x = jass_checknumber(j, 1), y = jass_checknumber(j, 2);
@@ -555,15 +568,20 @@ uint32_t SetCameraRotateMode(jass_t *j) {
     uint32_t const now = G_Time();
 
     if (!gc) return 0;
-    G_StartCameraPanTimed(gc, (vec2_t){ x, y }, 0.0f);
     gc->camera.state = G_CameraStateAtTime(gc, now);
     gc->camera.old_state = gc->camera.state;
     gc->camera.start_time = gc->camera.end_time = now;
-    gc->camera.rotate.active = true;
-    gc->camera.rotate.time = now;
-    gc->camera.rotate.duration = G_SkipCutscene() ? 0 : (uint32_t)(MAX(0.0f, duration) * 1000.0f);
-    gc->camera.rotate.yaw = gc->camera.state.viewangles.z;
-    gc->camera.rotate.sweep = -sweep;
+    G_ClearCameraTarget(gc, "SetCameraRotateMode");
+    G_ClearCameraPan(gc);
+    gc->camera.rotate = (__typeof__(gc->camera.rotate)){
+        .active = true,
+        .time = now,
+        .duration = G_SkipCutscene() ? 0 : (uint32_t)(MAX(0.0f, duration) * 1000.0f),
+        .yaw = gc->camera.state.viewangles.z,
+        .sweep = sweep,
+        .center = { x, y },
+        .start = gc->camera.state.position,
+    };
     return 0;
 }
 uint32_t SetCameraField(jass_t *j) {
@@ -863,7 +881,16 @@ uint32_t GetCameraField(jass_t *j) {
         case CAMERA_FIELD_FIELD_OF_VIEW:
             value = G_CameraDegreesToRadians(G_CameraVerticalToHorizontalFov(playerstate->fov)); break;
         case CAMERA_FIELD_ROLL: value = G_CameraDegreesToRadians(playerstate->viewangles.y); break;
-        case CAMERA_FIELD_ROTATION: value = G_CameraDegreesToRadians(G_CameraRotation(playerstate)); break;
+        case CAMERA_FIELD_ROTATION: {
+            /* 1.29.2 reads the field as last set under SetCameraRotateMode's turn, not the turned view (#414). */
+            gameClient_t *gc = G_GetPlayerClientByNumber(PLAYER_NUM(playerstate));
+            camerasetup_t cur;
+            value = G_CameraRotation(playerstate);
+            if (gc && gc->camera.rotate.active)
+                cur = G_CameraStateAtTime(gc, G_Time()), value = G_GetCameraStateField(&cur, CAMERA_FIELD_ROTATION);
+            value = G_CameraDegreesToRadians(value);
+            break;
+        }
         case CAMERA_FIELD_ZOFFSET: value = G_CameraZOffset(playerstate); break;
         case CAMERA_FIELD_LOCAL_PITCH:
         case CAMERA_FIELD_LOCAL_YAW:

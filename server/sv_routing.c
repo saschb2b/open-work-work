@@ -504,6 +504,18 @@ static uint32_t collision_radius_cells(float collision) {
     return MAX(1, (uint32_t)ceilf(collision / pathmap_cell_world_size()));
 }
 
+#define PATH_FOOTPRINT_MAX_CELLS 4 // pathing cells per side; collision 48 and up all stand on 4x4 cells in 1.29.2
+
+/* The square of pathing cells a mover of this collision radius needs free, cells per side ("radius_cells" below is
+ * this count). 1.29.2 sorts collision into classes of half a cell: under 16 one cell, 16-31 two, 32-47 three, 48 and
+ * up four; an even square reaches one cell further down and left of the mover's own cell than up and right
+ * (retail capture in docs/games/warcraft-3/pathing-footprint.md). It used to be a ring of
+ * ceil(radius / cell) cells round the mover's cell, 3x3 for collision 1..32, so a collision-20 mover stood a cell
+ * further from a wall than in 1.29.2 and stopped short of trigger regions authored against the wall (#403). */
+static int footprint_cells(float radius) {
+    return MIN(PATH_FOOTPRINT_MAX_CELLS, 1 + (int)floorf(MAX(0.f, radius) / (pathmap_cell_world_size() * 0.5f)));
+}
+
 
 static bool pathtex_pixel_blocks_walk(pathTex_t const *pt, int x, int y) {
     if (!pt || x < 0 || y < 0 || x >= (int)pt->width || y >= (int)pt->height)
@@ -763,8 +775,8 @@ static bool is_pathable_node_for_radius_cells_flags(int x, int y, int radius_cel
     if (!is_valid_point(x, y) || path_cell_blocks(path_node(x, y), blocked_flags)) {
         return false;
     }
-    for (int py = y - radius_cells; py <= y + radius_cells; py++) {
-        for (int px = x - radius_cells; px <= x + radius_cells; px++) {
+    for (int py = y - radius_cells / 2; py <= y + (radius_cells - 1) / 2; py++) {
+        for (int px = x - radius_cells / 2; px <= x + (radius_cells - 1) / 2; px++) {
             if (!is_valid_point(px, py) || path_cell_blocks(path_node(px, py), blocked_flags)) {
                 return false;
             }
@@ -780,7 +792,7 @@ static bool closest_pathable_node_flags(vec2_t const *location, float radius, ui
     int tx = (int)floorf(fx);
     int ty = (int)floorf(fy);
     int max_radius = (int)MAX(pathmap.width, pathmap.height);
-    int radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    int radius_cells = footprint_cells(radius);
     float best_dist = FLT_MAX;
     point2_t best = { 0, 0 };
     bool found = false;
@@ -844,7 +856,7 @@ bool CM_ClosestPathablePointForRadiusFlags(vec2_t const *location, float radius,
     n = CM_GetNormalizedMapPosition(location->x, location->y);
     tx = (int)floorf(n.x * pathmap.width);
     ty = (int)floorf(n.y * pathmap.height);
-    radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    radius_cells = footprint_cells(radius);
     /* A legal click is already the most accurate destination; the old code snapped every
      * valid point to its cell center, changing straight orders into diagonal movement. */
     if (is_pathable_node_for_radius_cells_flags(tx, ty, radius_cells, blocked_flags)) {
@@ -885,10 +897,8 @@ static bool is_pathable_node_original_flags(int x, int y, uint8_t blocked_flags)
 }
 
 static bool is_pathable_node_original_for_radius_cells_flags(int x, int y, int radius_cells, uint8_t blocked_flags) {
-    int const x0 = x - radius_cells;
-    int const y0 = y - radius_cells;
-    int const x1 = x + radius_cells;
-    int const y1 = y + radius_cells;
+    int const x0 = x - radius_cells / 2, y0 = y - radius_cells / 2; /* footprint_cells' square */
+    int const x1 = x + (radius_cells - 1) / 2, y1 = y + (radius_cells - 1) / 2;
     uint32_t stride, blocked;
     uint32_t const *prefix;
     uint8_t const flags = normalize_blocked_flags(blocked_flags);
@@ -932,7 +942,7 @@ static bool closest_pathable_node_original_flags(vec2_t const *location, float r
     int tx = (int)floorf(fx);
     int ty = (int)floorf(fy);
     int max_radius = (int)MAX(pathmap.width, pathmap.height);
-    int radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    int radius_cells = footprint_cells(radius);
     float best_dist = FLT_MAX;
     point2_t best = { 0, 0 };
     bool found = false;
@@ -1021,7 +1031,7 @@ bool CM_PointIsPathableForRadiusFlags(vec2_t const *location, float radius, uint
     vec2_t n = CM_GetNormalizedMapPosition(location->x, location->y);
     int tx = (int)floorf(n.x * pathmap.width);
     int ty = (int)floorf(n.y * pathmap.height);
-    int radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    int radius_cells = footprint_cells(radius);
     return is_pathable_node_original_for_radius_cells_flags(tx, ty, radius_cells, blocked_flags);
 }
 
@@ -1095,7 +1105,7 @@ bool CM_LineIsPathableForRadiusFlags(vec2_t const *a, vec2_t const *b, float rad
         return false;
     if (pathmap.width == 0 || pathmap.height == 0)
         return true;
-    int radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    int radius_cells = footprint_cells(radius);
     vec2_t na = CM_GetNormalizedMapPosition(a->x, a->y);
     vec2_t nb = CM_GetNormalizedMapPosition(b->x, b->y);
     int ax = (int)(na.x * pathmap.width),  ay = (int)(na.y * pathmap.height);
@@ -1222,7 +1232,7 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
         return false;
     *complete = false;
     blocked_flags = normalize_blocked_flags(params->blocked_flags);
-    radius_cells = (int)ceilf(MAX(0.f, params->radius) / pathmap_cell_world_size());
+    radius_cells = footprint_cells(params->radius);
     if (!closest_pathable_node_original_flags(params->from, params->radius, blocked_flags, &start) ||
         !closest_pathable_node_original_flags(params->target, params->radius, blocked_flags, &target) ||
         abs(start.x - target.x) > PATH_ACCEL_MAX_DISTANCE ||
@@ -1435,7 +1445,7 @@ static float path_query_distance(vec2_t const *from, vec2_t const *target, float
         return Vector2_distance(from, target);
 
     blocked_flags = normalize_blocked_flags(blocked_flags);
-    radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    radius_cells = footprint_cells(radius);
     na = CM_GetNormalizedMapPosition(from->x, from->y);
     nb = CM_GetNormalizedMapPosition(target->x, target->y);
     sx = (int)floorf(na.x *pathmap.width);
@@ -1547,7 +1557,7 @@ bool CM_FindDirectApproachPointForRadius(vec2_t const *from, vec2_t const *targe
     tx = (int)floorf(n.x * pathmap.width);
     ty = (int)floorf(n.y * pathmap.height);
     search_cells = (int)ceilf(range / cell_size) + 1;
-    radius_cells = (int)ceilf(MAX(0.f, radius) / cell_size);
+    radius_cells = footprint_cells(radius);
 
     /* A behavior needs an interaction point, not the blocked target centre.
      * Search only cells inside the small interaction disc and choose the
@@ -1657,7 +1667,7 @@ static bool find_approach_point_to_footprint_for_radius(
     cell_y = MAX(1.0f, cell_y);
     cell_size = MIN(cell_x, cell_y);
     center = LocationToPathMap(&target->s.origin2);
-    radius_cells = (int)ceilf(MAX(0.0f, radius) / cell_size);
+    radius_cells = footprint_cells(radius);
     from_region = static_component_of(from, radius, radius_cells);
     padding_cells = (int)ceilf(MAX(0.0f, range) / cell_size) + radius_cells + 1;
     min_x = MAX(0, center.x - (int)pt->width / 2 - padding_cells);
@@ -1734,7 +1744,7 @@ static bool find_approach_point_to_footprint_for_radius(
         for (int x = min_x; x <= max_x; x++) {
             vec2_t candidate;
             float dxw, dyw, dist2;
-            uint8_t const inner_rank = pathmap.approach_mask[x + y * pathmap.width];
+            uint8_t inner_rank = pathmap.approach_mask[x + y * pathmap.width];
             bool reach;
 
             if (!inner_rank ||
@@ -1759,6 +1769,16 @@ static bool find_approach_point_to_footprint_for_radius(
              * because it is closer to the worker, and can stop outside the
              * behavior's interaction boundary. */
             if (prefer_inner_edge) {
+                /* Rank by the closest cell of the mover's whole footprint square, not its own cell: an even
+                 * square reaches a cell further down and left, so ranking the cell put the innermost ring on the
+                 * footprint's south and west faces only and walked a worker from the north-east round the hall. */
+                int const sx0 = MAX(min_x, x - radius_cells / 2), sx1 = MIN(max_x, x + (radius_cells - 1) / 2);
+                int const sy0 = MAX(min_y, y - radius_cells / 2), sy1 = MIN(max_y, y + (radius_cells - 1) / 2);
+                for (int sy = sy0; sy <= sy1; sy++)
+                    for (int sx = sx0; sx <= sx1; sx++) {
+                        uint8_t const r = pathmap.approach_mask[sx + sy * pathmap.width];
+                        inner_rank = r && r < inner_rank ? r : inner_rank;
+                    }
                 if (!found_any || reach > best_reach || (reach == best_reach && (inner_rank < best_inner_rank ||
                     (inner_rank == best_inner_rank && dist2 < best_any_dist2)))) {
                     best_reach = reach;
@@ -1929,7 +1949,7 @@ static bool resolve_heatmap_request(vec2_t const *location, float radius, uint8_
         !pathmap.original || !pathmap.heatmap || !map_cells)
         return false;
 
-    *radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    *radius_cells = footprint_cells(radius);
     *target = LocationToPathMap(location);
     if (!is_pathable_node_original_for_radius_cells_flags(target->x, target->y, *radius_cells, blocked_flags)) {
         if (!closest_pathable_node_original_flags(location, radius, blocked_flags, target))
@@ -1953,7 +1973,7 @@ bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *ta
     if (!from || !target || !out || !pathmap.original || !pathmap.heatmap)
         return false;
     PERF_INC(closest_reachable_calls);
-    radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    radius_cells = footprint_cells(radius);
     blocked_flags = normalize_blocked_flags(blocked_flags);
     if (!closest_pathable_node_original_flags(from, radius, blocked_flags, &start))
         return false;

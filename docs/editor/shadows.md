@@ -34,6 +34,17 @@ Editor's strings name its two stages, "Computing Heights" and "Adding Object Sha
   one, when `numVar` is over 1, and `file` alone otherwise or when that file is missing. Destructables (trees among
   them), units and special doodads cast nothing: the game draws their shadows itself (`DestructableData.slk` `shadow`
   names a texture).
+- **Only what Stand shows casts.** A geoset whose geoset animation (`GEOA`) hides it at the first frame of the model's
+  first sequence named Stand (`Stand`, `Stand - 2`; not `Standing`) casts nothing, its alpha taken as the renderer
+  takes it there: the first `KGAO` key inside Stand, else the static alpha; keys of other sequences never count and a
+  global sequence's track leaves the static alpha. A model with no Stand casts every geoset. The Ashenvale
+  fishing-village huts (`ASv0`..`ASv4`) carry a `PortraitBackground` quad, 230 by 1200 by 860 units, that only their
+  Portrait sequence shows; baked in, it put a band of shadow some 1,400 units long beside every hut placed in the
+  editor ([#421](https://github.com/saschb2b/open-work-work/issues/421)). 1.29.2's maps leave those cells lit: the rule
+  changed 92 of the 281 maps, every one closer, NightElfX01 from 88.996% to 98.208% of its cells, (12)EmeraldGardens
+  from 96.701% to 97.855%, (4)TidewaterGlades from 97.427% to 98.158%. Other shadow doodads with such geosets are the
+  ruined huts (`ASx0`..`ASx2`), the city buildings (`YS00`..`YS15`), the Lordaeron barn, granary, inn and windmill,
+  lantern posts, statues, ruins pillars and obelisks, and the Barrens and Ruins tree doodads.
 - **Which cells an edit bakes.** A stroke: `W3_VertexShadows` of its vertex rectangle, the tiles whose cliff models
   its vertices choose or reach (`W3S_CLIFF_SEARCH` and `W3S_CLIFF_REACH`, 4 tiles round them), widened along the
   shadows by their reach (the highest ground or doodad top over the lowest ground, times the slope). A tile-list edit
@@ -53,7 +64,8 @@ Editor's strings name its two stages, "Computing Heights" and "Adding Object Sha
   the open map, or one sent with no map open, is refused and logged.
 - **The models are read here, not by the renderer.** `W3_ReadMesh` reads an MDX's `GEOS` chunk: the vertices and
   triangle lists (`VRTX`, `PTYP`, `PVTX`), past the chunks it does not need (`NRMS`, `GNDX`, `MTGC`, `MATS` with its
-  extents, `UVAS`/`UVBS`), into one block. The renderer's loader (`games/warcraft-3/renderer/mdx/r_mdx_load.c`)
+  extents, `UVAS`/`UVBS`), into one block, leaving out the geosets Stand hides (`SEQS` and `GEOA` with its `KGAO`
+  and `KGAC` tracks). The renderer's loader (`games/warcraft-3/renderer/mdx/r_mdx_load.c`)
   allocates through the renderer's import table (`ri.MemAlloc`) and keeps the whole model for drawing, so neither the
   editor's document code nor `maptool` can call it.
 - **How close.** `maptool -shadows` over the 284 maps of the 1.29.2 install (the `Maps` folder, and the campaigns in
@@ -64,14 +76,14 @@ Editor's strings name its two stages, "Computing Heights" and "Adding Object Sha
 
   | Maps | Number | Found | Extra | Match | Lowest match |
   |---|---:|---:|---:|---:|---|
-  | Reign of Chaos campaign | 44 | 98.07% | 7.38% | 98.316% | 96.64% NightElf06 |
-  | Reign of Chaos melee | 43 | 96.84% | 7.74% | 99.004% | 97.71% (4)MysticIsles |
+  | Reign of Chaos campaign | 44 | 98.07% | 7.32% | 98.327% | 96.64% NightElf06 |
+  | Reign of Chaos melee | 43 | 96.84% | 7.73% | 99.005% | 97.71% (4)MysticIsles |
   | Reign of Chaos scenario | 2 | 99.76% | 5.49% | 98.664% | 98.47% (4)WarChasers |
-  | The Frozen Throne campaign | 53 | 97.84% | 10.88% | 97.423% | 85.48% OrcX02_04 |
-  | The Frozen Throne community | 2 | 96.68% | 11.63% | 98.781% | 98.68% (2)Amazonia |
-  | The Frozen Throne melee | 129 | 96.37% | 11.50% | 98.377% | 90.99% (8)GoldRush |
-  | The Frozen Throne scenario | 8 | 93.40% | 8.64% | 98.008% | 95.49% (8)AzerothGrandPrix |
-  | All | 281 | 96.98% | 10.01% | 98.324% | |
+  | The Frozen Throne campaign | 53 | 97.82% | 9.67% | 97.657% | 85.73% OrcX02_04 |
+  | The Frozen Throne community | 2 | 96.68% | 11.62% | 98.782% | 98.68% (2)Amazonia |
+  | The Frozen Throne melee | 129 | 96.37% | 11.07% | 98.422% | 91.00% (8)GoldRush |
+  | The Frozen Throne scenario | 8 | 93.31% | 8.22% | 98.051% | 95.62% (8)AzerothGrandPrix |
+  | All | 281 | 96.97% | 9.52% | 98.385% | |
 
   `(4)LostTemple`: 42,221 cells shadowed in both, 960 only in the map, 3,553 only in the bake (98.898%).
 - **TODO**, the gaps the maps show, none settled:
@@ -84,7 +96,8 @@ Editor's strings name its two stages, "Computing Heights" and "Adding Object Sha
   - a map's own doodad data (`war3map.w3d`), which can change a model, a scale or `shadow`, is not read by the bake
     (the viewport reads its model);
   - the models are in their bind pose; World Editor may pose them in their stand sequence first (the rocks, columns
-    and statues the maps bake have one unanimated bone, so their poses are the same);
+    and statues the maps bake have one unanimated bone, so their poses are the same). Which geosets cast already
+    follows Stand;
   - the lowest maps (OrcX02_04, (8)GoldRush) have not been looked at one by one.
 
 ```bash
@@ -97,6 +110,8 @@ there with a sun and a table scale no retail file has: the MDX reader with every
 strip it skips; a doodad's shadow along the sun and none against it; a cliff's model asked for by its corners, type
 and variation and shading its low side; a bake staying inside its rectangle and agreeing with a bake of the whole
 map; a raised vertex's and a moved doodad's cells holding every cell they change; no bake without a sun above);
+`editor.shadows_cast_the_geosets_stand_shows` and `editor.shadows_without_a_stand_cast_every_geoset`
+(`test_editor_shadow_stand.c`, a model with a hut's PortraitBackground animation, at times no retail model has);
 `editor.shadows_stay_as_read_until_an_edit`, `editor.a_stroke_bakes_the_shadows_around_it`,
 `editor.a_doodad_edit_bakes_its_shadow`, `editor.a_placed_doodad_bakes_its_shadow` and
 `editor.shadows_follow_the_edition` (`test_editor_shadows.c`) on `Maps\Editor\Pathing.w3m`, whose `shd` cells are all

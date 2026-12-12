@@ -233,6 +233,14 @@ uint32_t IsItemPowerup(jass_t *j) {
     if (!data && whichItem) data = G_ItemData(whichItem->class_id);
     return jass_pushboolean(j, data && data->powerup);
 }
+/* ItemData's "sellable" column (TFT; World Editor's "Can Be Sold By Merchants"); no native changes it. */
+uint32_t IsItemSellable(jass_t *j) {
+    edict_t *whichItem = jass_checkhandle(j, 1, "item");
+    ItemData_t const *data = !whichItem ? NULL : whichItem->data.ItemData ? whichItem->data.ItemData :
+        G_ItemData(whichItem->class_id);
+    return jass_pushboolean(j, data && data->sellable);
+}
+uint32_t IsItemPawnable(jass_t *j) { return jass_pushboolean(j, G_ItemIsPawnable(jass_checkhandle(j, 1, "item"))); }
 uint32_t SetItemPawnable(jass_t *j) {
     edict_t *whichItem = jass_checkhandle(j, 1, "item");
     item_t *rec = G_GetItem(whichItem);

@@ -117,10 +117,12 @@ TEST(wc3_return_walled_hall, miners_south_of_a_farm_row_reach_the_hall_round_it)
 }
 
 /* The inner-ring cell a worker is sent to is one its walkable region reaches: outside the row a cell on an open
- * face, inside the pocket by the hall the pocket's own cell, which is nearer. */
+ * face, inside the pocket by the hall the pocket's own cell, which is nearer. Since a 16-unit Peasant stands on 2x2
+ * cells, as in 1.29.2 (#403), the two-cell lane lets it into the pocket; a 32-unit mover needs 3x3 and stays out. */
 TEST(wc3_return_walled_hall, inner_approach_point_is_in_the_workers_region) {
     vec2_t const outside = { -3570, -6010 }, pocket = { -3470, -5900 };
-    float const band = 16.0f + 32.0f * 1.41421356f; /* gold_walk_to_footprint's band for a 16-unit worker */
+    float const coll = 32.0f; /* the smallest collision whose 3x3 cells the lane is too narrow for */
+    float const band = coll + 32.0f * 1.41421356f; /* gold_walk_to_footprint's band for this worker */
     pathTex_t *tex = rwh_hall_pathtex();
     edict_t *hall;
     vec2_t at, reached;
@@ -130,11 +132,11 @@ TEST(wc3_return_walled_hall, inner_approach_point_is_in_the_workers_region) {
     rwh_pathmap();
     hall = alloc_test_unit(MAKEFOURCC('h','t','o','w'), -3520, -5632);
     hall->pathtex = tex;
-    T_ASSERT(CM_FindInnerApproachPointToFootprintForRadius(hall, &outside, band, 16.0f, &at));
-    T_ASSERT(CM_ClosestReachablePointForRadius(&outside, &at, 16.0f, &reached));
+    T_ASSERT(CM_FindInnerApproachPointToFootprintForRadius(hall, &outside, band, coll, &at));
+    T_ASSERT(CM_ClosestReachablePointForRadius(&outside, &at, coll, &reached));
     T_FEQ(Vector2_distance(&at, &reached), 0.0f, 0.01f);
     T_ASSERT(at.y > -5824.0f); /* beside the hall, not below its south face where the pocket is */
-    T_ASSERT(CM_FindInnerApproachPointToFootprintForRadius(hall, &pocket, band, 16.0f, &at));
+    T_ASSERT(CM_FindInnerApproachPointToFootprintForRadius(hall, &pocket, band, coll, &at));
     T_ASSERT(at.y < -5824.0f && at.x > -3584.0f && at.x < -3392.0f); /* the pocket, under the south face */
     hall->pathtex = NULL;
     gi.MemFree(tex);

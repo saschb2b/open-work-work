@@ -384,6 +384,33 @@ passed through to `winepath` during the investigation and produced an invalid
 Windows path. Shell parentheses also caused `wine cmd /c` syntax errors; a
 simple `test -f` plus `winepath -w` check was less error-prone.
 
+## A scripted probe on a hidden display
+
+For a question about one camera native, a melee map with a probe script is quicker than instrumenting a campaign
+map, and it needs neither `smpq` nor a visible window. This is how `SetCameraRotateMode` was captured (#414,
+[cinematics](cinematics.md#setcamerarotatemode)):
+
+1. Copy a stock melee map (`Maps/(2)BootyBay.w3m` from the installation) and extract its `war3map.j` with
+   `build/bin/mpqtool -mpq copy.w3m cat war3map.j`.
+2. Add an `integer` global before `endglobals`, the probe functions before `main`, and in `main` replace
+   `InitCustomTriggers()`/`RunInitializationTriggers()` (the melee triggers, whose victory check could end the game)
+   with a call that does `PreloadGenClear()`, `PreloadGenStart()` and starts a 0.25 s periodic timer. Each tick does
+   the next step (set up the camera, call the native, `Preload` one line of getter values) and the last tick calls
+   `PreloadGenEnd("name.txt")`. The test VM's `bj_` globals do not matter here: retail runs Blizzard.j.
+3. Pack it: `build/bin/maptool -script copy.w3m -data War3.mpq -j probe.j -save probe.w3m` checks the script as
+   World Editor does and writes the map; 1.29.2 loads it.
+4. Run retail with GE-Proton's wine in the installation's prefix on Xvfb, from the installation folder:
+
+```sh
+wine=~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/bin/wine
+WINEPREFIX=$HOME/Games/battlenet WINEDEBUG=-all xvfb-run -a -s "-screen 0 1280x800x24" \
+  "$wine" "Warcraft III.exe" -window -graphicsapi OpenGL2 -loadfile 'Z:\path\to\probe.w3m'
+```
+
+The map starts without the menu, and the file appears about 20 s later in
+`$WINEPREFIX/drive_c/users/<user>/Documents/Warcraft III/CustomMapData/` (`steamuser` under Proton); keep the lines
+`grep -o 'ROT [^"]*'` finds, then kill the game. Getter angles are radians; multiply by `bj_RADTODEG` in the probe.
+
 ## Packing lessons
 
 The 1.29 client was sensitive to the map package shape. The confirmed working

@@ -1340,13 +1340,27 @@ void G_ClearCameraPan(gameClient_t *client) {
     client->camera.pan.rate = (vec2_t){ 0, 0 };
 }
 
-/* SetCameraRotateMode's yaw at `now`: a linear turn of rotate.sweep degrees, which may pass the half turn a field
- * transition's shortest arc allows. *done says the turn has ended. */
-float G_CameraRotateYawAtTime(gameClient_t const *client, uint32_t now, bool *done) {
+/* The part of SetCameraRotateMode's sweep done at `now`: linear, as the 1.29.2 capture samples it (#414). */
+static float G_CameraRotateFraction(gameClient_t const *client, uint32_t now) {
     uint32_t const elapsed = now > client->camera.rotate.time ? now - client->camera.rotate.time : 0;
-    float const k = client->camera.rotate.duration ? MIN(1.0f, elapsed / (float)client->camera.rotate.duration) : 1.0f;
-    if (done) *done = k >= 1.0f;
-    return fmodf(client->camera.rotate.yaw + client->camera.rotate.sweep * k, 360.0f);
+    return client->camera.rotate.duration ? MIN(1.0f, elapsed / (float)client->camera.rotate.duration) : 1.0f;
+}
+
+/* SetCameraRotateMode's view at `now`: returns the view's yaw and writes the target, turned together round the point
+ * by the sweep done so far, which may pass the half turn a field transition's shortest arc allows. Authored rotation
+ * and the view's yaw turn opposite ways (G_CameraAuthoredToYaw). */
+float G_CameraRotateAtTime(gameClient_t const *client, uint32_t now, vec2_t *position) {
+    float const sweep = client->camera.rotate.sweep * G_CameraRotateFraction(client, now);
+    float const c = cosf((float)DEG2RAD(sweep)), s = sinf((float)DEG2RAD(sweep));
+    vec2_t const p = client->camera.rotate.center, d = Vector2_sub(&client->camera.rotate.start, &p);
+    if (position) *position = (vec2_t){ p.x + d.x * c - d.y * s, p.y + d.x * s + d.y * c };
+    return fmodf(client->camera.rotate.yaw - sweep, 360.0f);
+}
+
+/* StopCamera and SetCameraPosition stop 1.29.2's turn where it is and its view holds there (#414). */
+void G_FreezeCameraRotate(gameClient_t *client, uint32_t now) {
+    client->camera.rotate.sweep *= G_CameraRotateFraction(client, now);
+    client->camera.rotate.duration = 0;
 }
 
 static float G_CameraPanAxisAtTime(float start, float destination, float rate, float elapsed) {
@@ -1596,13 +1610,13 @@ static void G_RunClients(void) {
                 .znear = client->camera.state.near_z,
                 .zfar = client->camera.state.far_z });
         }
+        /* The turn owns the target and the yaw and holds after it ends; it used to move the target onto the point and
+         * write the final yaw into the rotation field, which 1.29.2 keeps reading as last set (#414). */
         if (client->camera.rotate.active) {
-            bool turned;
-            client->ps.viewangles.z = G_CameraRotateYawAtTime(client, G_Time(), &turned);
-            if (turned) {
-                client->camera.old_state.viewangles.z = client->camera.state.viewangles.z = client->ps.viewangles.z;
-                client->camera.rotate.active = false;
-            }
+            float const zoff = client->ps.vieworigin.z - client->camera.target_height;
+            vec2_t p;
+            client->ps.viewangles.z = G_CameraRotateAtTime(client, G_Time(), &p);
+            client->ps.vieworigin = G_MakeCameraOrigin(client, p.x, p.y, zoff);
         }
         client->ps.viewoffset = G_CameraNoiseOffset(client, CAMERA_NOISE_TARGET, 0.0);
         client->ps.eyeoffset = G_CameraNoiseOffset(client, CAMERA_NOISE_SOURCE, CAMERA_NOISE_SOURCE_PHASE);

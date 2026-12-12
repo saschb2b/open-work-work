@@ -89,7 +89,7 @@ bool G_ClosestStaticPathablePointInRectForRadiusFlags(vec2_t const *location, bo
     x1 = MIN((int)pathmap.width - 1, MAX(0, (int)floorf(MAX(nmin.x, nmax.x) * pathmap.width)));
     y0 = MIN((int)pathmap.height - 1, MAX(0, (int)floorf(MIN(nmin.y, nmax.y) * pathmap.height)));
     y1 = MIN((int)pathmap.height - 1, MAX(0, (int)floorf(MAX(nmin.y, nmax.y) * pathmap.height)));
-    radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
+    radius_cells = footprint_cells(radius);
 
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         vec2_t a, b, candidate, check;
