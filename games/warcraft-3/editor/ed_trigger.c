@@ -12,6 +12,10 @@
 #include "ed_trigger_local.h"
 #include "ed_trigfuncs.h"
 #include "ed_trigvars.h"
+#include "ed_trigrefs.h"
+#include "ed_trigsearch.h"
+#include "ed_trigcheck.h"
+#include "ed_trigtext.h"
 #include "ed_melee.h"
 #include "ed_object.h"
 #include "games/warcraft-3/common/w3_jassgen.h"
@@ -167,6 +171,7 @@ void Ed_TrigReset(void) {
     edt.have = edt.shown = edt.stale = edt.run = false, edt.sel = ED_TRIG_ROOT, edt.gen++;
     Ed_TrigVarsReset();
     Ed_TrigFuncsReset();
+    Ed_TrigRefsReset(), Ed_TrigFilterReset(), Ed_TrigCheckReset();
     if (ed.dialog == DLG_TRIGGER) ed.dialog = DLG_NONE;
 }
 
@@ -265,7 +270,7 @@ bool Ed_TrigCommit(edTrigString_t name, bool typing) {
         if (cmd && !pushed) Ed_TrigFree(cmd);
         return Ed_TrigLoad(err, sizeof(err)), edt.sel = Ed_TrigClamp(edt.sel), false;
     }
-    edt.run = typing, edt.stale = true;
+    edt.run = typing, edt.stale = true, edt.edits++;
     Ed_MeleeSync(); /* the edit joined the history before the triggers changed */
     return true;
 }
@@ -448,9 +453,10 @@ static void Ed_TrigAdd(char *out, size_t size, size_t *n, cstring_t text, size_t
 
 static void Ed_TrigFuncAdd(wtgFunc_t const *f, char *out, size_t size, size_t *n);
 
-/* A parameter's value in words: a preset's name, a variable (with its index), a function in brackets, the text
- * itself; unset, the parameter's name in the function's words.
- * TODO: World Editor names an object id's object and a placed unit; this shows the id and the variable. */
+/* A parameter's value in words: a preset's name, a variable (with its index), a function in brackets, a map string or
+ * a generated global by its object's name (ed_trigtext.c), the text itself; unset, the parameter's name in the
+ * function's words.
+ * TODO: World Editor names an object id's object (a unit-type parameter's 'hfoo' as Footman); this shows the id. */
 static void Ed_TrigParamAdd(wtgParam_t const *p, cstring_t unset, size_t unset_len, char *out, size_t size, size_t *n) {
     char key[ED_MAX_STRING], text[ED_MAX_STRING];
     cstring_t const value = p->value ? p->value : "";
@@ -460,6 +466,8 @@ static void Ed_TrigParamAdd(wtgParam_t const *p, cstring_t unset, size_t unset_l
         Ed_Resolve(Ed_Strings(), key, text), Ed_TrigAdd(out, size, n, text, strlen(text));
     } else if (p->type == WTG_UNSET) {
         Ed_TrigAdd(out, size, n, unset, unset_len);
+    } else if (Ed_TrigValueText(value, text, sizeof(text))) {
+        Ed_TrigAdd(out, size, n, text, strlen(text));
     } else Ed_TrigAdd(out, size, n, value, strlen(value));
     if (!p->array || !p->index) return;
     Ed_TrigAdd(out, size, n, "[", 1), Ed_TrigParamAdd(p->index, "", 0, out, size, n), Ed_TrigAdd(out, size, n, "]", 1);

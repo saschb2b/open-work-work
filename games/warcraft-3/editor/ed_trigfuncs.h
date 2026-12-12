@@ -18,5 +18,10 @@ void Ed_TrigFuncsToolbar(bool can_edit);
 void Ed_TrigFuncsRow(wtgTrigger_t *g, uint32_t idx, uint32_t depth, uint32_t icon, cstring_t text);
 void Ed_TrigFuncsMenu(wtgTrigger_t *g, struct nk_rect bounds);
 void Ed_TrigFuncsDialog(void);
+/* Top-level function func (-1: none) of the chosen trigger chosen in the function list and scrolled to on the next
+ * frame (ed_trigrefs.c's Ed_TrigGoto). */
+void Ed_TrigFuncsPick(int32_t func);
+/* The function Ed_TrigFuncsPick chose, once, for the list to scroll to; -1 when none waits. */
+int32_t Ed_TrigFuncsReveal(void);
 
 #endif

@@ -77,8 +77,9 @@ over the map's custom script code.
 
   It runs on File > Validate Map Triggers (`WESTRING_MENU_VALIDATE_MAP_TRIGGERS`; **TODO:** where World Editor puts it
   is its code's), before Save and Save As when `war3map.j` changed, and before Test Map (Ctrl+F9); once per change of
-  the script. **TODO:** World Editor's answer to a script that passes is its code's (its data has no such string); the
-  editor shows nothing. Validate Map Triggers and the AI bridge's `ed_validate` first write `war3map.j` from triggers
+  the script. World Editor's answer to a script that passes is its code's (its data has no such string); the editor
+  shows an OK toast, or names the changed triggers the script was not written from
+  ([the trigger check](trigger-check.md)). Validate Map Triggers and the AI bridge's `ed_validate` first write `war3map.j` from triggers
   changed since the last write (`Ed_MapScriptSave`, as a save does): they checked the script as it was, said ok to
   custom code calling a function nothing defines, and the save then refused the map
   (`editor_validate_triggers.*`, `games/warcraft-3/tests/test_editor_validate_triggers.c`).
@@ -88,7 +89,8 @@ over the map's custom script code.
   byte-identical, whatever its script.
 - **ScriptErrorDialog** as `UI\WorldEditLayout.txt`'s `[ScriptErrorDialog]` places it, titled `WESTRING_SCRIPTERRORS`:
   the map's name (`NameLabel`), the count (`InfoLabel`: `WESTRING_COMPILE_ERROR_SING` or `_MULT`, `%d` the number), the
-  list of messages (`List_Pos`, `ListH`; an error in `common.j` or `Blizzard.j` names its file first), the chosen
+  list of messages (`List_Pos`, `ListH`; an error in `common.j` or `Blizzard.j` names its file first; a row names the
+  symbol and the trigger or custom script code line it comes from, [the trigger check](trigger-check.md)), the chosen
   error's script with its line marked, and from the bottom left `WESTRING_SCRIPTERRORS_LINE` (`LineLabel`) and the line
   (`LineText`); OK at `[OKCancelButtons]`' right place. OK shows the window at the error's line, the caret at its start,
   the text taking the keyboard. **TODO:** the script view between the list and `BottomH` is the editor's reading of the

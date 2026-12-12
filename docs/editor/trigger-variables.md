@@ -22,6 +22,8 @@ variables stored in `war3map.wtg`, with every change recorded as one undoable `C
   - **Array & Size:** checkbox and size field (1 to 8192, enabled in The Frozen Throne `war3map.wtg` version 7).
   - **Initial Value & Clear Value:** text field for an initial value and `WESTRING_CLEARVALUE` to reset back to the
     type's default from `[TriggerTypeDefaults]`.
+- **Uses:** a filter field, a Uses column, Find References, a rename that rewrites every use and World Editor's
+  question before deleting a variable still in use ([Find References](trigger-references.md)).
 - **Undo/Redo:** commits through `Ed_TrigCommit` with World Editor's `WESTRING_UNDO_VARIABLE_ADD`,
   `WESTRING_UNDO_VARIABLE_MODIFY` and `WESTRING_UNDO_VARIABLE_DELETE` names.
 - **Context menu Escape:** pressing Escape while the Trigger Editor tree's right-click menu is open now dismisses the
