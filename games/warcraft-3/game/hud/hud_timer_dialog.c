@@ -23,6 +23,13 @@ float UI_TimerDialogLeaderboardOffset(uint32_t client_num) {
     return hud.timer_dialog.TimerDialog->Height + BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP;
 }
 
+/* 1.29.2 hangs the boards below the dialog row only when it laid them out while a dialog showed; a dialog shown over
+ * boards already drawn overlaps them (#485, g_board_layout.c). */
+float UI_BoardsBelowTimerOffset(gameClient_t const *client) {
+    uint32_t const bit = 1u << (uint32_t)(client - game.clients);
+    return level.boards_below_timer_clients & bit ? UI_TimerDialogLeaderboardOffset(client->ps.number) : 0.0f;
+}
+
 void UI_LoadHudTimerDialogs(void) {
     if (!TimerDialog_Load(&hud.timer_dialog)) {
         fprintf(stderr, "WC3 HUD: missing TimerDialog.fdf\n");

@@ -1,7 +1,6 @@
 #include "client.h"
 #include "menu_text_input.h"
 #include "ui_layout.h"
-#include "games/warcraft-3/common/player_colors.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <SDL2/SDL.h>
@@ -2270,9 +2269,8 @@ static void SCR_GamepadRadialDraw(void) {
             re.DrawRadialSector(center, radius, slot, shade);
     }
     if (gamepad_radial_sector >= 0 && re.DrawRadialSector) {
-        uint32_t const rgb = WC3_PlayerColorRGB(cl.playerstate.color);
-        color32_t const team = MAKE(color32_t, (rgb >> 16) & 0xff, (rgb >> 8) & 0xff,
-                                    rgb & 0xff, 145);
+        color32_t team = re.TeamColor(cl.playerstate.color);
+        team.a = 145;
         re.DrawRadialSector(center, radius, gamepad_radial_sector, team);
     }
     if (re.DrawSelectionCircle)

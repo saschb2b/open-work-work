@@ -244,22 +244,54 @@ static void OptionsMenu_InitVideoMenus(void) {
     OptionsMenu_InitRows(&options_menu);
 }
 
-/* Repurpose the unused retail Chat Support popup row below Game Port for HUD Layout (Classic / Modern). */
-static void OptionsMenu_InitHudModeMenu(void) {
-    static optionsMenuItem_t const hud_mode_items[] = {
-        { "Classic", 0 },
-        { "Modern", 1 },
-    };
-    if (options_menu.ChatSupportLabel) UI_SetText(options_menu.ChatSupportLabel, "HUD Layout:");
-    OptionsMenu_SetPopupItems(options_menu.ChatSupportMenu, options_menu.ChatSupportPopupMenuMenu,
-                              hud_mode_items, OPTIONS_ARRAY_COUNT(hud_mode_items),
-                              OptionsMenu_CvarSelection("ui_hud_mode", 0, OPTIONS_ARRAY_COUNT(hud_mode_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ChatSupportPopupMenuMenu, "ui_hud_mode");
+/* Row i (from 1) of the Gameplay page's own rows: a copy of the Chat Support row whose parts are GameplayRow<i>Label,
+ * Backdrop, Menu and PopupMenuMenu, made once per load of the options FDF (found by name when this load has it). Its
+ * label hangs below the row above's as Chat Support's below Game Port's; its popup sits on its label's line in the
+ * row above's column, so a longer label does not push it out of line. NULL, logged, when it cannot be made. */
+static frameDef_t *OptionsMenu_GameplayRow(uint32_t i, frameDef_t *above, frameDef_t *above_back, frameDef_t **parts) {
+    static cstring_t const part[] = { "Label", "Backdrop", "Menu", "PopupMenuMenu" };
+    OptionsMenu_t const *m = &options_menu;
+    char name[4][sizeof(((frameDef_t *)0)->Name)];
+    FOR_LOOP(p, 4) snprintf(name[p], sizeof(name[p]), "GameplayRow%u%s", (unsigned)i, part[p]), parts[p] = UI_FindFrame(name[p]);
+    if (parts[0]) return parts[0];
+    parts[0] = UI_CloneFrameTree(m->ChatSupportLabel, (frameDef_t *)m->ChatSupportLabel->Parent);
+    parts[1] = UI_CloneFrameTree(m->ChatSupportBackdrop, (frameDef_t *)m->ChatSupportBackdrop->Parent);
+    parts[2] = parts[1] ? UI_FindChildFrame(parts[1], m->ChatSupportMenu->Name) : NULL;
+    parts[3] = parts[2] ? UI_FindChildFrame(parts[2], parts[2]->Popup.MenuFrame) : NULL;
+    if (!parts[0] || !parts[3]) {
+        mi.Printf("Options: could not copy the Chat Support row for %s\n", gameplay_rows[i].cvar);
+        return NULL;
+    }
+    FOR_LOOP(p, 4) strlcpy(parts[p]->Name, name[p], sizeof(parts[p]->Name));
+    strlcpy(parts[2]->Popup.MenuFrame, name[3], sizeof(parts[2]->Popup.MenuFrame));
+    UI_TakePlace(parts[0], m->ChatSupportLabel, m->GamePortLabel, above);
+    UI_TakePlace(parts[1], m->ChatSupportBackdrop, m->ChatSupportLabel, parts[0]);
+    parts[1]->Points.x[FPP_MIN] = (framePoint_t){ .relativeTo = above_back, .targetPos = FPP_MIN, .used = 1 };
+    return parts[0];
+}
+
+/* The Gameplay page's own rows (gameplay_rows, docs/gameplay-and-sound-options.md): the unused retail Chat Support
+ * popup row below Game Port carries the first, HUD Layout, and copies of it the rest, Player Colors below it. */
+static void OptionsMenu_InitGameplayRows(void) {
+    OptionsMenu_t const *m = &options_menu;
+    frameDef_t *row[4] = { m->ChatSupportLabel, m->ChatSupportBackdrop, m->ChatSupportMenu, m->ChatSupportPopupMenuMenu };
+    if (!row[0] || !row[1] || !row[2] || !row[3] || !m->GamePortLabel) {
+        mi.Printf("Options: no Chat Support row for the Gameplay page's rows\n");
+        return;
+    }
+    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) {
+        optionsRow_t const *opt = &gameplay_rows[i];
+        if (i && !OptionsMenu_GameplayRow(i, row[0], row[1], row)) return;
+        UI_SetText(row[0], "%s", opt->label);
+        OptionsMenu_SetPopupItems(row[2], row[3], opt->items, opt->count,
+                                  OptionsMenu_ItemOf(opt->cvar, opt->items, opt->count, opt->fallback));
+        OptionsMenu_SetPopupCvar(row[3], opt->cvar);
+    }
 }
 
 static void OptionsMenu_InitPopupMenus(void) {
     OptionsMenu_InitGamePortEditBox();
-    OptionsMenu_InitHudModeMenu();
+    OptionsMenu_InitGameplayRows();
     OptionsMenu_InitVideoMenus();
     OptionsMenu_InitPages(&options_menu);
     OptionsMenu_InitSound(&options_menu);

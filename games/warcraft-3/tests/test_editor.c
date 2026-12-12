@@ -15,6 +15,7 @@
 
 #include "test_editor.h"
 #include "editor/edp_theme.h"
+#include "games/warcraft-3/common/player_colors.h"
 
 void test_commands_setup(void);
 
@@ -105,6 +106,12 @@ static bool TE_TraceEntity(viewDef_t const *view, float x, float y, uint32_t *nu
 }
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
+/* The Scenario dialog's player boxes ask the renderer for a player's colour; the stand-in answers from the default
+ * palette as the renderer would with r_player_colors unset. Without it they called a NULL TeamColor. */
+static color32_t TE_TeamColor(uint32_t team) {
+    uint32_t const rgb = WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, team);
+    return MAKE(color32_t, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+}
 
 /* Textures are names only: texture i is the address i + 1 bytes into a stand-in block, its GL name i + 1. */
 static char te_texture_block[TE_MAX_TEXTURES + 1];
@@ -387,7 +394,7 @@ void TE_Begin(teStep_t step) {
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
                         .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart,
-                        .SetWindowState = TE_SetWindowState };
+                        .SetWindowState = TE_SetWindowState, .TeamColor = TE_TeamColor };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.desktop = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;

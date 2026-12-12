@@ -217,7 +217,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 44: unitOrders_t.attackmove_origin and attackmove_generation keep attack-move across waypoint recycling (native 184). */
 /* Browser version 45: clientCamera_t.rotate, SetCameraRotateMode's turn (native 185). */
 /* Browser version 46: clientCamera_t.rotate gains the point and start target, and holds after the turn (native 186). */
-static uint32_t const save_version = 46;
+/* Browser version 47: the boards' laid_out_clients and level.boards_below_timer_clients (native 187). */
+static uint32_t const save_version = 47;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -285,7 +286,9 @@ static uint32_t const save_version = 46;
 /* Version 185 adds clientCamera_t.rotate, the camera turn SetCameraRotateMode starts, raw in the saved gameClient_t. */
 /* Version 186 adds clientCamera_t.rotate.center and start (the target orbits the point, as 1.29.2 turns it) and keeps
  * the turn active after it ends, its sweep in authored degrees. */
-static uint32_t const save_version = 186;
+/* Version 187 adds gmultiboard_s and gleaderboard_s laid_out_clients and level.boards_below_timer_clients: a board
+ * first displayed under a timer dialog waits for the dialog to hide, as 1.29.2 lays it out (#485). */
+static uint32_t const save_version = 187;
 
 #endif
 
@@ -613,6 +616,7 @@ static field_t const leaderboard_item_fields[] = {
 static field_t const leaderboard_fields[] = {
     F(gleaderboard_s, inuse, F_INT),
     F(gleaderboard_s, displayed_clients, F_INT),
+    F(gleaderboard_s, laid_out_clients, F_INT),
     F(gleaderboard_s, show_label, F_INT),
     F(gleaderboard_s, show_names, F_INT),
     F(gleaderboard_s, show_values, F_INT),
@@ -642,6 +646,7 @@ static field_t const multiboard_cell_fields[] = {
 static field_t const multiboard_fields[] = {
     F(gmultiboard_s, inuse, F_INT),
     F(gmultiboard_s, displayed_clients, F_INT),
+    F(gmultiboard_s, laid_out_clients, F_INT),
     F(gmultiboard_s, minimized_clients, F_INT),
     F(gmultiboard_s, rows, F_INT),
     F(gmultiboard_s, cols, F_INT),
@@ -789,6 +794,7 @@ static field_t const level_fields[] = {
     F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
     F(level_locals, multiboard_suppressed_clients, F_INT),
     F(level_locals, team_resources_collapsed_clients, F_INT),
+    F(level_locals, boards_below_timer_clients, F_INT),
     F(level_locals, multiboard_items, F_STRUCT, MAX_MULTIBOARD_ITEMS, multiboard_item_fields),
     F(level_locals, texttags, F_STRUCT, MAX_TEXTTAGS, texttag_fields),
     F(level_locals, hashtables, F_STRUCT, MAX_HASHTABLES, hashtable_fields),

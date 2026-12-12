@@ -1329,6 +1329,15 @@ bool S_SpellToggleOrder(edict_t *ent, abilityCall_t const *call, bool autocast) 
     return !!S_AbilityMessage(ent, A_TOGGLE_ON, call) == on;
 }
 
+/* An arrow's A_ISSUED_TARGET_ORDER: its target order (S_ArrowTargetOrder), by string or id, or no order at all for
+ * its button's click, attacks call->entity once with the arrow through `fire` and leaves its autocast as it is; any
+ * other order is not the arrow's. IssueTargetOrder(u, "blackarrow", t) was refused before (issue #494). */
+abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, arrowFire_t fire) {
+    cstring_t const order = call->order ? S_ArrowTargetOrder(call->item->code) : NULL;
+    if (call->order && (!order || G_OrderId(order) != G_OrderId(call->order))) return ABILITY_ORDER_UNHANDLED;
+    return fire(ent, call->entity, call->item->code) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
+}
+
 /* Called when user clicks a target entity for a UNIT-target spell. */
 static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     edict_t *caster = G_GetMainSelectedUnit(clent->client);
@@ -1346,19 +1355,17 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     }
     if (spell->proc == CAbilityEatTree)
         range = spell_tree_target_range(code, level, caster);
-    /* Searing Arrows and Orb of Annihilation are attack modifiers, not
-     * unit-target spell casts. Their
-     * manual target order arms one projectile and spends mana at weapon
-     * damage point, so it must bypass cast-time mana/cooldown commit. */
-    if (spell->proc == CAbilityFlamingArrows || spell->proc == CAbilityColdArrows ||
-        spell->proc == CAbilityBlackArrow) {
-        bool const accepted = spell->proc == CAbilityBlackArrow
-            ? S_BlackArrowIssueOrder(caster, target, code) :
-            spell->proc == CAbilityColdArrows
-            ? S_ColdArrowsIssueOrder(caster, target, code)
-            : S_SearingArrowsIssueOrder(caster, target, code);
-        if (accepted) spell_order_accepted(caster, spell);
-        return accepted;
+    /* The arrows (Searing, Cold, Black, Poison, Incinerate, Orb of Annihilation) are attack modifiers, not
+     * unit-target spell casts: their procedure answers the click as it answers its target order (S_SpellArrowOrder),
+     * arming one projectile whose mana is spent at the weapon's damage point, so it bypasses cast-time mana and
+     * cooldown. The click issues the arrow's target order once accepted; it issued none before (issue #494). */
+    {
+        abilityCall_t const click = MAKE(abilityCall_t, .item = &item, .entity = target);
+        abilityOrderResult_t const arrow = (abilityOrderResult_t)S_AbilityMessage(caster, A_ISSUED_TARGET_ORDER, &click);
+        cstring_t const order = arrow == ABILITY_ORDER_ACCEPTED && !source_item ? S_ArrowTargetOrder(code) : NULL;
+        if (order) S_SpellPublishOrder(caster, code, order, &st);
+        if (arrow == ABILITY_ORDER_ACCEPTED) spell_order_accepted(caster, spell);
+        if (arrow != ABILITY_ORDER_UNHANDLED) return arrow == ABILITY_ORDER_ACCEPTED;
     }
     /* Range is intentionally excluded here. An otherwise valid out-of-range
      * target is an accepted order; the caster must walk into cast range. */
@@ -2301,7 +2308,7 @@ void spell_cmd(edict_t *clent) {
     /* Toggle abilities bypass the normal pipeline. */
     if ((spell->flags & AB_TOGGLE) && code != MAKEFOURCC('A','f','a','k') &&
         spell->proc != CAbilityFlamingArrows &&
-        spell->proc != CAbilityColdArrows && spell->proc != CAbilityBlackArrow &&
+        spell->proc != CAbilityColdArrows && spell->proc != CAbilityBlackArrow && spell->proc != CAbilityIncinerate &&
         (spell->proc != CAbilityManaFlare || S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call))) {
         spellTarget_t target = { .type = SPELL_TARGET_NONE };
         bool const on = !S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call);

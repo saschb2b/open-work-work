@@ -49,11 +49,6 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
                                   S_SpellResistantDuration(spell->code, level, st.entity));
 }
 
-static void toggle_status_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    (void)st;
-    S_ToggleUnitAbilityStatus(caster, spell->code, S_SpellLevel(caster, spell->code));
-}
-
 static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t const *spell,
                                  uint32_t data, bool exclude_air) {
     uint32_t level = S_SpellLevel(caster, spell->code);
@@ -271,21 +266,10 @@ static bool black_arrow_mark_ability(uint32_t code) {
 }
 
 bool S_BlackArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
-    heroabilitystatus_t *status;
-    uint32_t level;
-    if (!attacker || !target || !attacker->unit_state || !black_arrow_ability(ability) ||
-        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target) ||
-        !S_SpellIsEnemy(attacker, target) ||
-        !S_SpellAllowsTarget(ability, attacker, target)) return false;
-    level = G_UnitAbilityLevel(attacker, ability);
-    status = unit_applystatus(attacker, &(status_application_t){
-        .buff = GetClassName(ability), .level = level, .source_ability = ability,
-        .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK
-    });
-    if (!status) return false;
-    if (S_OrderAttack(attacker, target)) return true;
-    unit_removestatus(attacker, status, STATUS_REMOVE_SCRIPT);
-    return false;
+    return attacker && target && attacker->unit_state && black_arrow_ability(ability) &&
+        G_UnitAbilityLevel(attacker, ability) && S_AttackCanTarget(attacker, target) &&
+        S_SpellIsEnemy(attacker, target) && S_SpellAllowsTarget(ability, attacker, target) &&
+        S_AttackArmOneShot(attacker, target, ability);
 }
 
 bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target,
@@ -1111,6 +1095,7 @@ BZ_ABILITY_PROC(CAbilityBlackArrow) {
     case A_AUTOCAST_ON: return active;
     case A_AUTOCAST_SET: return true;
     case A_ORDER: return S_SpellToggleOrder(ent, call, true);
+    case A_ISSUED_TARGET_ORDER: return S_SpellArrowOrder(ent, call, S_BlackArrowIssueOrder);
     case A_STATUS_DEATH:
         return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
     default: return CAbilitySimpleSpell(ent, msg, call);
@@ -1122,12 +1107,6 @@ BZ_ABILITY_PROC(CAbilityBlackArrowPassive) {
         return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
     return CAbilityPassive(ent, msg, call);
 }
-/* Name=Poison Arrows
- * Ubertip="Adds <AHfa,DataA1> bonus fire damage to an attack against enemies, but drains mana with each shot fired."
- * Untip="Right-click to activate auto-casting."
- * Unubertip="Right-click to deactivate auto-casting."
- */
-BZ_SIMPLE_SPELL_PROC(AbilityPoisonArrows) { toggle_status_execute(caster, st, spell); }
 /* Name=Silence
  * Ubertip="Stops enemy units in an area from casting spells."
  */
@@ -2113,6 +2092,7 @@ BZ_ABILITY_PROC(CAbilityFlamingArrows) {
     case A_AUTOCAST_ON: return ent && ent->unit_state && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
     case A_ORDER: return S_SpellToggleOrder(ent, call, true);
+    case A_ISSUED_TARGET_ORDER: return S_SpellArrowOrder(ent, call, S_SearingArrowsIssueOrder);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

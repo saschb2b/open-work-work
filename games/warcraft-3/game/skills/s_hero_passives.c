@@ -1397,7 +1397,7 @@ float S_TrueshotAttackBonus(edict_t *unit) {
 
 static bool attack_modifier_is_active(uint32_t code) {
     uint32_t const base = G_AbilityCode(code);
-    return base == ID_SEARING_ARROWS || base == ID_DESTROYER_ORB;
+    return base == ID_SEARING_ARROWS || base == ID_DESTROYER_ORB || base == ID_POISON_ARROWS;
 }
 
 static uint32_t attack_modifier_code(edict_t *attacker, uint32_t *rank,
@@ -1432,7 +1432,8 @@ int S_SearingArrowDamage(edict_t *attacker, int damage) {
     /* Afak is committed at projectile launch, not again when a missile hits.
      * Launch snapshots its bonus and splash profile for every victim. */
     if (level && G_AbilityCode(code) == ID_DESTROYER_ORB) return damage;
-    if (!level) { level = G_UnitStatusLevel(attacker, ID_POISON_ARROWS); code = ID_POISON_ARROWS; }
+    /* Poison Arrows is an autocast arrow like Searing Arrows, paid per shot; it was a status its button toggled,
+     * which fired without mana and had no one-shot (issue #494). */
     if (!level) return damage;
     /* Autocast and a manually targeted one-shot use the same authored damage
      * and mana cost. With insufficient mana the weapon still fires normally. */
@@ -1470,24 +1471,9 @@ bool S_DestroyerOrbCommitAttack(edict_t *attacker, edict_t *target,
 }
 
 bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability) {
-    status_application_t app;
-    heroabilitystatus_t *status;
-    uint32_t level;
-
-    if (!attacker || !target || !cold_attack_ability(ability) ||
-        !G_UnitAbilityLevel(attacker, ability) || !S_AttackCanTarget(attacker, target) ||
-        !attacker->unit_state || attacker->unit_state->attack1.weapon != WPN_MISSILE) return false;
-    level = G_UnitAbilityLevel(attacker, ability);
-    app = (status_application_t){
-        .buff = GetClassName(ability), .level = level, .source_ability = ability,
-        .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK
-    };
-    status = unit_applystatus(attacker, &app);
-    if (!status) return false;
-    status->buff_flags |= WC3_STATUS_BUFF_ONE_SHOT_ATTACK;
-    if (S_OrderAttack(attacker, target)) return true;
-    unit_removestatus(attacker, status, STATUS_REMOVE_SCRIPT);
-    return false;
+    return attacker && target && cold_attack_ability(ability) && G_UnitAbilityLevel(attacker, ability) &&
+        S_AttackCanTarget(attacker, target) && attacker->unit_state &&
+        attacker->unit_state->attack1.weapon == WPN_MISSILE && S_AttackArmOneShot(attacker, target, ability);
 }
 
 int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {

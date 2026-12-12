@@ -340,6 +340,13 @@ retain their background pass. `uiFrame_t.flagsvalue` uses `NFT_LONG` as of proto
 both normal layout and window payloads. The sender owns model selection and attachment; the shared client does not
 inspect game command strings to decide whether to draw effects. See [WC3 button particles](../games/warcraft-3/ui-button-particles.md).
 
+## Player-colour text
+
+A text frame in a player's colour sets `UIFLAG_TEAM_COLOR` and carries the colour index in `color.r` (protocol 42).
+The client draws it in the viewer's palette (`re.TeamColor`, the cvar `r_player_colors`) with the frame's own alpha,
+so each player sees Classic or Reforged colours as they chose, and the game never bakes one player's palette into a
+layout. See [player color setting](../games/warcraft-3/team-colors.md#player-color-setting).
+
 ## Gameplay HUD hit testing
 
 `SCR_LayoutHitTest` blocks world interaction for visible `FT_TEXTURE` rectangles,

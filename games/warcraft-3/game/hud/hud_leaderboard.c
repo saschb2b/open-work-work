@@ -1,5 +1,4 @@
 #include "hud_local.h"
-#include "common/player_colors.h"
 
 /* 1.29.2 keeps LeaderBoard.fdf's width (0.17) whatever its text and cuts what does not fit (#496); measured on probe
  * maps at 960 px per UI unit. The title and gap values are the FDF's own anchors. */
@@ -21,6 +20,7 @@ typedef struct {
     uiFontJustificationH_t align;
     bool right_anchored;
     uint32_t value; /* a label's row value frame: the label ends LEADERBOARD_VALUE_GAP left of its text */
+    bool team; // color.r is a player colour index the viewer's palette resolves (UIFLAG_TEAM_COLOR)
 } leaderboardTextParams_t;
 
 typedef struct {
@@ -82,14 +82,15 @@ static bool LeaderboardItemValueVisible(leaderboard_t const *board,
 
 /* A row's colour when the script sets none: its player's colour, as 1.29.2 draws LeaderboardAddItemBJ rows (Player 1
  * at (255,3,3), Player 5 at (255,252,0) on a probe map); the four neutral players' rows draw black. Rows of no player
- * keep the FDF's item colour. We drew every row in that colour before. */
-static color32_t LeaderboardItemColor(struct gleaderboarditem_s const *item) {
+ * keep the FDF's item colour. We drew every row in that colour before. A player's colour goes out as its index, *team
+ * set, so each viewer's r_player_colors picks Classic or Reforged RGB (docs/games/warcraft-3/team-colors.md). */
+static color32_t LeaderboardItemColor(struct gleaderboarditem_s const *item, bool *team) {
     player_t *player = item->player >= 0 ? G_GetPlayerByNumber((uint32_t)item->player) : NULL;
-    uint32_t rgb;
+    *team = false;
     if (item->player >= PLAYER_NEUTRAL_AGGRESSIVE) return MAKE(color32_t, 0, 0, 0, 255);
     if (!player) return hud.leaderboard_default_item_color;
-    rgb = WC3_PlayerColorRGB(player->color);
-    return MAKE(color32_t, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255);
+    *team = true;
+    return MAKE(color32_t, (uint8_t)player->color, 0, 0, 255);
 }
 
 /* One row's value (right_anchored, as wide as its text, which the client measures) or label. A label runs from the
@@ -104,6 +105,7 @@ static uint32_t WriteLeaderboardText(leaderboardTextParams_t const *params) {
     frame.parent = params->parent;
     frame.text = params->text;
     frame.color = params->color.a ? params->color : COLOR32_WHITE;
+    if (params->team) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
     label.font = hud.leaderboard.LeaderboardTitle
         ? UI_LiveFont(hud.leaderboard.LeaderboardTitle->Font.Index)
         : GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
@@ -174,7 +176,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
     backdrop = hud.leaderboard.LeaderboardBackdrop;
     title = hud.leaderboard.LeaderboardTitle;
     container = hud.leaderboard.LeaderboardListContainer;
-    if (!board || !G_IsLeaderboardDisplayed(board, &ent->client->ps) || !root || !container) {
+    /* Displayed under a timer dialog, the board waits for 1.29.2 to lay it out (#485, g_board_layout.c). */
+    if (!board || !G_IsLeaderboardDisplayed(board, &ent->client->ps) || !root || !container ||
+        !(board->laid_out_clients & (1u << (uint32_t)(ent->client - game.clients)))) {
 #ifdef WC3_DEBUG_HUMAN06
         if (WC3_HUMAN06_DEBUG_ENABLED())
             fprintf(stderr, "Human06Diag leaderboard skip client=%u board=%p displayed=%d root=%p container=%p\n",
@@ -185,12 +189,12 @@ void UI_WriteLeaderboard(edict_t *ent) {
         return;
     }
 
-    /* Alone the board keeps the stock top position, below a visible timer dialog when there is one. 1.29.2 hangs a
-     * shown multiboard above it, whichever was displayed first (#466): the leaderboard then sits HUD_BOARD_STACK_GAP
-     * below the multiboard. */
+    /* Alone the board keeps the stock top position, below the timer dialog row when it was laid out while a dialog
+     * showed (#485). 1.29.2 hangs a shown multiboard above it, whichever was displayed first (#466): the leaderboard
+     * then sits HUD_BOARD_STACK_GAP below the multiboard. */
     mb_bottom = UI_MultiboardBottom(ent->client);
     top_y = mb_bottom > 0.0f ? mb_bottom + HUD_BOARD_STACK_GAP
-                             : HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
+                             : HUD_HERO_SHORTCUT_TOP_Y + UI_BoardsBelowTimerOffset(ent->client);
     UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
                 -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06
@@ -241,15 +245,17 @@ void UI_WriteLeaderboard(edict_t *ent) {
     FOR_LOOP(i, MIN(board->item_count, layout.rows)) {
         struct gleaderboarditem_s const *item = &board->items[i];
         char text[MAX_TRIGSTR_LENGTH], number[32];
-        color32_t label_color = item->label_color_set ? item->label_color : LeaderboardItemColor(item);
+        bool label_team = false, value_team = false;
+        color32_t label_color = item->label_color_set ? item->label_color : LeaderboardItemColor(item, &label_team);
         color32_t value_color = item->value_color_set ? item->value_color :
-            (board->value_color_set ? board->value_color : LeaderboardItemColor(item));
+            (board->value_color_set ? board->value_color : LeaderboardItemColor(item, &value_team));
         leaderboardTextParams_t label_params = {
             .parent = parent, .y = (float)i * layout.row_height, .h = layout.row_height,
             .text = NULL, .color = label_color,
-            .align = FONT_JUSTIFYLEFT, .right_anchored = false,
+            .align = FONT_JUSTIFYLEFT, .right_anchored = false, .team = label_team,
         };
         leaderboardTextParams_t value_params = label_params;
+        value_params.team = value_team;
         LeaderboardItemText(board, item, text, sizeof(text));
         snprintf(number, sizeof(number), "%ld", (long)item->value);
         label_params.text = text[0] ? text : " ";

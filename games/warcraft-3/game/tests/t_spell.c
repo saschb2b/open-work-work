@@ -6633,7 +6633,9 @@ TEST(wc3_spell, poison_arrows_uses_its_own_authored_bonus_damage) {
 	edict_t *attacker = make_hero(MAKEFOURCC('N', 'n', 's', 'w'), 100, 100, 0, 0);
 
 	attacker->unit_state->attack1.weapon = WPN_MISSILE;
-	unit_addstatus(attacker, "AEpa", 1);
+	/* Poison Arrows is an autocast arrow, as Searing Arrows (issue #494). */
+	attacker->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A', 'E', 'p', 'a'), .level = 1);
+	T_ASSERT(G_SetUnitAutocast(attacker, MAKEFOURCC('A', 'E', 'p', 'a'), true));
 	T_EQ(S_SearingArrowDamage(attacker, 20), 33);
 	attacker->unit_state->attack1.weapon = WPN_NORMAL;
 	T_EQ(S_SearingArrowDamage(attacker, 20), 20);

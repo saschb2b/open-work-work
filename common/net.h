@@ -12,8 +12,11 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 41 // v41: uiLabel_t's tail word is UILABEL_* flags, not padding: UILABEL_CUT_AT_WRAP
-                               // cuts a leaderboard label where it would wrap; a v40 peer would wrap it instead.
+#define BZ_PROTOCOL_VERSION 42 // v42: UIFLAG_TEAM_COLOR text frames carry a team colour index in color.r that the
+                               // viewer's palette (r_player_colors) resolves, where the game baked in its own RGB;
+                               // a v41 client would draw such a name nearly black. v41: uiLabel_t's tail word is
+                               // UILABEL_* flags, not padding: UILABEL_CUT_AT_WRAP cuts a leaderboard label where it
+                               // would wrap; a v40 peer would wrap it instead.
                                // v40: uiLabel_t's alignment bitfields are uint8_t, so a Windows build sends the Unix
                                // label image (font at byte 6, not 8) and Linux-Windows LAN games draw text (#461).
                                // v39: MAX_SOUNDS 1024 -> 4096 moves every configstring index from CS_IMAGES on.

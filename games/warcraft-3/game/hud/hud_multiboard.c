@@ -1,7 +1,6 @@
 /* Server-authored multiboard and Team Resources presentation on the stock MultiBoard.fdf chrome
  * (docs/games/warcraft-3/multiboard-and-texttag.md#hud). */
 #include "hud_local.h"
-#include "common/player_colors.h"
 
 /* MultiBoard.fdf authors no cell frames; row pitch matches retail's 1.25x title font (0.01375 at 0.011), and a cell
  * MultiboardSetItemWidth never sized is BZ_WC3_MB_DEFAULT_ITEM_WIDTH wide. */
@@ -103,6 +102,7 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
         uiLabel_t label = { .font = MultiboardFont(), .textalignx = FONT_JUSTIFYLEFT,
                             .textaligny = FONT_JUSTIFYMIDDLE };
         frame.color = cell->value_color_set && cell->value_color.a ? cell->value_color : COLOR32_WHITE;
+        if (cell->value_team_color) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
         UI_SetFrameRect(&frame, x, y, 0.0f, row);
         frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
@@ -138,10 +138,10 @@ static void MultiboardButtonArt(bool minimized) {
             art[i].part->Backdrop.Background = UI_LoadTexture(minimized ? art[i].closed : art[i].open, true);
 }
 
-/* The Multiboard frame's top: right under the resource bar, or below a timer dialog the viewer sees, which stacks in
- * the same column on a 4:3 screen and in the Modern HUD. */
-static float MultiboardTop(uint32_t player) {
-    float const timer = UI_TimerDialogLeaderboardOffset(player);
+/* The Multiboard frame's top: right under the resource bar, or below the timer dialog row when the boards were laid
+ * out while a dialog showed (UI_BoardsBelowTimerOffset). */
+static float MultiboardTop(gameClient_t const *client) {
+    float const timer = UI_BoardsBelowTimerOffset(client);
     return timer > 0.0f ? HUD_HERO_SHORTCUT_TOP_Y + timer : HUD_MULTIBOARD_TOP_Y;
 }
 
@@ -158,7 +158,7 @@ static float MultiboardHeight(multiboardView_t const *view) {
 static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     MultiBoard_t *mb = &hud.multiboard;
     multiboardMetrics_t const m = MultiboardMeasure(view);
-    float const top = MultiboardTop(ent->client->ps.number);
+    float const top = MultiboardTop(ent->client);
     frameDef_t *body = mb->MultiboardBackdrop, *list = mb->MultiboardListContainer;
     uint32_t list_number;
 
@@ -235,13 +235,13 @@ static uint32_t TeamResourcesRows(uint32_t viewer) {
         gameClient_t *owner = G_CanViewTeamResources(viewer, i) ? MultiboardOwner(i) : NULL;
         struct gmultiboardcell_s *row = &team_cells[rows * BZ_WC3_MB_TEAM_COLS];
         int32_t used, cap;
-        uint32_t rgb;
         if (!owner) continue;
-        rgb = WC3_PlayerColorRGB(owner->ps.color);
         used = owner->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED];
         cap = G_GetEffectiveFoodCap(owner);
-        TeamCell(&row[0], name_width, NULL, MAKE(color32_t, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255), "%s",
+        /* The owner's colour ID: each viewer draws it in the palette they chose. */
+        TeamCell(&row[0], name_width, NULL, MAKE(color32_t, (uint8_t)owner->ps.color, 0, 0, 255), "%s",
                  owner->ps.name ? owner->ps.name : "");
+        row[0].value_team_color = true;
         TeamCell(&row[1], BZ_WC3_MB_RESOURCE_WIDTH, "GoldIcon", item, "%ld",
                  (long)owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD]);
         TeamCell(&row[2], BZ_WC3_MB_RESOURCE_WIDTH, "LumberIcon", item, "%ld",
@@ -284,6 +284,9 @@ static bool MultiboardViewFor(gameClient_t *client, multiboardView_t *view) {
     uint32_t const index = (uint32_t)(client - game.clients);
     multiboard_t *board = MultiboardBound() ? G_VisibleMultiboard(index) : NULL;
     uint32_t rows;
+    /* A map board displayed under a timer dialog is not drawn until 1.29.2 lays it out (#485); Team Resources does
+     * not show in its place. */
+    if (board && !(board->laid_out_clients & (1u << index))) return false;
     if (board) {
         *view = (multiboardView_t){ .cells = board->cells, .rows = board->rows, .cols = board->cols,
                                     .title = board->title, .minimized = board->minimized_clients & (1u << index) };
@@ -303,7 +306,7 @@ float UI_MultiboardBottom(gameClient_t *client) {
     multiboardView_t view;
     float bottom;
     UI_SetCurrentClient(client);
-    bottom = MultiboardViewFor(client, &view) ? MultiboardTop(client->ps.number) + MultiboardHeight(&view) : 0.0f;
+    bottom = MultiboardViewFor(client, &view) ? MultiboardTop(client) + MultiboardHeight(&view) : 0.0f;
     UI_SetCurrentClient(old);
     return bottom;
 }
@@ -320,7 +323,7 @@ void UI_WriteMultiboard(edict_t *ent) {
     UI_SetCurrentClient(client);
     if (MultiboardViewFor(client, &view)) {
         MultiboardWrite(ent, &view);
-        bottom = MultiboardTop(client->ps.number) + MultiboardHeight(&view);
+        bottom = MultiboardTop(client) + MultiboardHeight(&view);
     } else {
         UI_ClearLayer(ent, WC3_LAYER_MULTIBOARD);
     }

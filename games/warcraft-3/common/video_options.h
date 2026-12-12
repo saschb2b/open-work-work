@@ -1,9 +1,9 @@
 #ifndef VIDEO_OPTIONS_H
 #define VIDEO_OPTIONS_H
 
-/* The Video and Graphics rows both Options screens offer: the main menu's (menu/screens/options_graphics.c) and the
- * in-game Esc dialog's (game/hud/hud_menu_video.c). One table, so the two never offer different settings
- * (docs/video-and-graphics-options.md). */
+/* The Video, Graphics and Gameplay popup rows both Options screens offer: the main menu's
+ * (menu/screens/options_graphics.c, options_menu.c) and the in-game Esc dialog's (game/hud/hud_menu_video.c,
+ * hud_menu.c). One table, so the two never offer different settings (docs/video-and-graphics-options.md). */
 
 #include "common/stb_fdf.h"
 
@@ -18,7 +18,7 @@ typedef struct {
 
 /* One row: what it says and the cvar it sets. Each cvar applies at once (the renderer and the main loop read it every
  * frame), as the retail popups' cvars do. */
-typedef struct {
+typedef struct optionsRow_s {
     cstring_t label;
     cstring_t cvar;
     optionsMenuItem_t const *items;
@@ -66,6 +66,14 @@ static optionsMenuItem_t const opt_lighting[] = { /* r_lighting and r_water: lig
     { "Classic", 0 },
     { "Enhanced", 1 },
 };
+static optionsMenuItem_t const opt_hud_layout[] = { /* ui_hud_mode */
+    { "Classic", 0 },
+    { "Modern", 1 },
+};
+static optionsMenuItem_t const opt_player_colors[] = { /* r_player_colors: wc3PlayerColors_t */
+    { "Classic", 0 },
+    { "Reforged", 1 },
+};
 static optionsMenuItem_t const opt_aa[] = {
     { "OFF", 0 },
     { "FXAA", 1 },
@@ -107,8 +115,15 @@ static optionsRow_t const graphics_rows[] = {
     OPT_ROW("Sharpening:", "r_sharpen", opt_sharpen, 0),
 };
 
+/* Gameplay: the client's own presentation choices, below the retail rows (Game Port, Difficulty). */
+static optionsRow_t const gameplay_rows[] = {
+    OPT_ROW("HUD Layout:", "ui_hud_mode", opt_hud_layout, 0),
+    OPT_ROW("Player Colors:", "r_player_colors", opt_player_colors, 1), /* each player's own palette (issue #490) */
+};
+
 #define VIDEO_ROW_COUNT (sizeof(video_rows) / sizeof(*video_rows)) // rows; the Video page's popups below Gamma
 #define GRAPHICS_ROW_COUNT (sizeof(graphics_rows) / sizeof(*graphics_rows)) // rows; the Graphics page's popups
+#define GAMEPLAY_ROW_COUNT (sizeof(gameplay_rows) / sizeof(*gameplay_rows)) // rows; the Gameplay page's popups
 
 /* Where a gamma slider's "1.0" notch sits, as a share of its travel: both Options FDFs hang the notch (GammaNotch)
  * that far along the slider (GammaSlider). Half way when the frames say nothing usable. */

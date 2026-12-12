@@ -67,7 +67,7 @@ TEST(wc3_ability_dispatch, autocast_boolean_messages_switch_and_remove) {
         "C;Y5;X1;K\"Asps\"\nC;Y5;X2;K\"Asps\"\n"
         "C;Y6;X1;K\"Arep\"\nC;Y6;X2;K\"Arep\"\n"
         "C;Y7;X1;K\"Aren\"\nC;Y7;X2;K\"Aren\"\n"
-        "C;Y8;X1;K\"AEpa\"\nC;Y8;X2;K\"AEpa\"\nE\n";
+        "C;Y8;X1;K\"Auco\"\nC;Y8;X2;K\"Auco\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
     uint32_t const codes[] = { MAKEFOURCC('A','h','e','a'), MAKEFOURCC('A','i','n','f'),
         MAKEFOURCC('A','s','l','o'), MAKEFOURCC('A','s','p','s'),
@@ -84,8 +84,10 @@ TEST(wc3_ability_dispatch, autocast_boolean_messages_switch_and_remove) {
     }
     T_ASSERT(G_SetUnitAutocast(caster, codes[4], false));
     T_ASSERT(G_UnitAutocastIsOn(caster, codes[5]));
-    T_ASSERT(G_ActorAddSkill(caster, FS_SLKKey("AEpa")));
-    T_ASSERT(!G_SetUnitAutocast(caster, FS_SLKKey("AEpa"), true));
+    /* A procedure that answers no A_AUTOCAST_SET refuses the selection and keeps the current one. Poison Arrows was
+     * the example until it became an autocast arrow (issue #494). */
+    T_ASSERT(G_ActorAddSkill(caster, FS_SLKKey("Auco")));
+    T_ASSERT(!G_SetUnitAutocast(caster, FS_SLKKey("Auco"), true));
     T_ASSERT(G_UnitAutocastIsOn(caster, codes[5]));
     T_ASSERT(G_ActorRemoveSkill(caster, codes[5]));
     T_ASSERT(!(caster->aiflags & AI_AUTOCAST_ACTIVE));

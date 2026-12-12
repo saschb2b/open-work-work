@@ -99,7 +99,7 @@ static ability_t abilitylist[] = {
     { "Aawa", CAbilityPassive, AB_PASSIVE },  /* Revive Hero Instantly */
     { "Adet", CAbilityDetector, AB_PASSIVE },  /* Detector */
     { "Arep", CAbilityRepair, AB_COMMAND | AB_AUTOCAST },  /* Repair */
-    { "AEpa", CAbilityPoisonArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Poison Arrows */
+    { "AEpa", CAbilityFlamingArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Poison Arrows */
     { "AEbu", CAbilityBuild, AB_COMMAND },  /* Build (Night Elf) */
     { "AGbu", CAbilityBuild, AB_COMMAND },  /* Build (Naga) */
     { "AHbu", CAbilityBuild, AB_COMMAND },  /* Build (Human) */
@@ -220,7 +220,7 @@ static ability_t abilitylist[] = {
     { "ANms", CAbilityManaShield, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield */
     { "ACmf", CAbilityManaShield, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield (creep) */
     { "ANrf", CAbilityRainOfFire, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Rain of Fire */
-    { "AHca", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows */
+    { "AHca", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Cold Arrows */
     { "ANht", CAbilityHowlOfTerror, AB_SPELL },  /* Howl of Terror */
     { "ANca", CAbilityCleavingAttack, AB_PASSIVE },  /* Cleaving Attack */
     { "ANdo", CAbilityDoom, AB_SPELL, SPELL_TARGET_UNIT },  /* Doom */
@@ -425,7 +425,7 @@ static ability_t abilitylist[] = {
 
     /* NeutralAbilityStrings.txt */
     { "ANic", CAbilityIncinerate, AB_PASSIVE },  /* Incinerate */
-    { "ANia", CAbilityIncinerate, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Incinerate Arrow */
+    { "ANia", CAbilityIncinerate, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Incinerate Arrow */
     { "ANso", CAbilitySoulBurn, AB_SPELL, SPELL_TARGET_UNIT },  /* Soul Burn */
     { "ANlm", CAbilityWaterElemental, AB_SPELL },  /* Summon Lava Spawn */
     { "ANvc", CAbilityVolcano, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Volcano */
@@ -627,7 +627,7 @@ static ability_t abilitylist[] = {
     { "ACcr", CAbilityCripple, AB_SPELL, SPELL_TARGET_UNIT },  /* Cripple (creep) */
     { "ACcs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse (creep) */
     { "ACct", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike (creep) */
-    { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows (creep) */
+    { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Cold Arrows (creep) */
     { "ACd2", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep, 1,2 pos) */
     { "ACdc", CAbilityDeathCoil, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Coil (creep) */
     { "ACde", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic (creep) */
@@ -991,9 +991,9 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
             if (stop_first && handled) return true;
         }
     }
-#define DISPATCH_AUTHORED_ABILITY(code_) do { \
+#define DISPATCH_AUTHORED_ABILITY(code_, require_) do { \
         intptr_t const result = unit_dispatch_ability_code(ent, msg, payload, (code_), \
-                                                             seen, &count, capacity, true); \
+                                                             seen, &count, capacity, (require_)); \
         if (msg == A_ISSUED_TARGET_ORDER && result != ABILITY_ORDER_UNHANDLED) return result; \
         handled |= result != 0; \
         if (stop_first && handled) return true; \
@@ -1001,19 +1001,21 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
         PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t code = 0;
-            if (strlen(token) == 4) { memcpy(&code, token, 4); DISPATCH_AUTHORED_ABILITY(code); }
+            if (strlen(token) == 4) { memcpy(&code, token, 4); DISPATCH_AUTHORED_ABILITY(code, true); }
         }
     }
     if (msg == A_UNIT_REMOVE) {
         for (int32_t i = (int32_t)(ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0) - 1; i >= 0; i--)
-            if (ent->unit_state->overrides.added[i]) DISPATCH_AUTHORED_ABILITY(ent->unit_state->overrides.added[i]);
+            if (ent->unit_state->overrides.added[i]) DISPATCH_AUTHORED_ABILITY(ent->unit_state->overrides.added[i], true);
     } else {
         FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0))
-            if (ent->unit_state->overrides.added[i]) DISPATCH_AUTHORED_ABILITY(ent->unit_state->overrides.added[i]);
+            if (ent->unit_state->overrides.added[i]) DISPATCH_AUTHORED_ABILITY(ent->unit_state->overrides.added[i], true);
     }
+    /* A learned rank is owned by its level. G_ActorHasSkill reads only the unit's list and the abilities a script
+     * added, so a hero's learned abilities got none of these messages: Black Arrow never saw its target order. */
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
         if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code)
-            DISPATCH_AUTHORED_ABILITY(ent->unit_state->ranks[i].code);
+            DISPATCH_AUTHORED_ABILITY(ent->unit_state->ranks[i].code, false);
 #undef DISPATCH_AUTHORED_ABILITY
     return handled;
 }
@@ -1109,17 +1111,27 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *issuer, cstring_t order, e
  * stock profile is the data retail's order ids follow: the order table's ability column names only some of them, so
  * "berserk", "slow" and some 150 other stock spell orders were refused by string and id while their buttons cast
  * them (issue #462). The profile comes before the table, where Spirit of Vengeance has two rows. */
+/* The order table's rows naming `code`'s AbilityData code, in id order, at most three: the orders retail binds to
+ * the ability's class (Cold Arrows' "coldarrowstarg", "coldarrows", "uncoldarrows"; Mana Flare's on and off). */
+static uint32_t ability_class_orders(uint32_t code, cstring_t rows[3]) {
+    uint32_t const base = G_AbilityCode(code);
+    uint32_t owner, n = 0;
+    cstring_t name;
+    FOR_LOOP(i, G_OrderDefinitionCount())
+        if (n < 3 && G_OrderDefinitionInfo(i, NULL, &name, &owner) && owner && G_AbilityCode(owner) == base)
+            rows[n++] = name;
+    return n;
+}
+
 cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
     uint32_t const base = G_AbilityCode(code);
-    cstring_t order;
-    uint32_t owner;
+    cstring_t order, rows[3];
     if (!item.ability) return NULL;
     if ((order = (cstring_t)S_AbilityMessage(ent, A_BASE_ORDER, &call))) return order;
     if ((order = G_AbilityProfileText(code, "Order")) || (order = G_AbilityProfileText(base, "Order"))) return order;
-    FOR_LOOP(i, G_OrderDefinitionCount())
-        if (G_OrderDefinitionInfo(i, NULL, &order, &owner) && owner && G_AbilityCode(owner) == base) return order;
+    if (ability_class_orders(code, rows)) return rows[0];
     return item.ability->orders ? *item.ability->orders : NULL;
 }
 
@@ -1131,12 +1143,16 @@ static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
 
 /* The order that turns toggle or autocast `code` on (on) or off: the stock profile's Orderon and Orderoff, else its
  * Order and Unorder (Defend's "defend" and "undefend", Searing Arrows' "flamingarrows" and "unflamingarrows"); NULL
- * when the profile names none. Black Arrow's Order ("blackarrow") is its one-shot cast, its Orderon the autocast's. */
+ * when neither the profile nor the class names one. Black Arrow's Order ("blackarrow") is its one-shot cast, its
+ * Orderon the autocast's. Where the profile names none, the class's last two orders in the order table are on and
+ * off, as retail numbers them: Cold Arrows' "coldarrows" and "uncoldarrows", refused before (issue #510). */
 cstring_t S_ToggleOrder(uint32_t code, bool on) {
     static cstring_t const keys[2][2] = { { "Orderoff", "Unorder" }, { "Orderon", "Order" } };
     static bool warned;
-    cstring_t order = NULL, other;
+    cstring_t order = NULL, other, rows[3];
+    uint32_t n;
     FOR_LOOP(i, 2) if ((order = ability_profile_order(code, keys[on][i]))) break;
+    if (!order && (n = ability_class_orders(code, rows)) >= 2) return rows[n - 1 - on];
     if (on || !order || !(other = S_ToggleOrder(code, true)) || G_OrderId(other) != G_OrderId(order)) return order;
     /* HACK: 1.29.2's Incinerate Arrow (ANia) gives "incineratearrowon" as its Orderoff too. Retail numbers every
      * on/off pair's off order one after its on (852177 immolation, 852178 unimmolation), so the off order is that
@@ -1151,6 +1167,24 @@ int S_ToggleOrderState(uint32_t code, cstring_t order) {
     uint32_t const id = G_OrderId(order);
     return !id || !code ? -1 : G_OrderId(S_ToggleOrder(code, true)) == id ? 1 :
         G_OrderId(S_ToggleOrder(code, false)) == id ? 0 : -1;
+}
+
+/* The order of arrow `code`'s one-shot attack at a target, what its button does: the stock profile's Order when it is
+ * not the arrow's on order (Black Arrow's "blackarrow", "incineratearrow", "poisonarrowstarg"), else the order
+ * numbered one before the on order. Where the profile names no order, the class's first of three in the order table
+ * (Cold Arrows' "coldarrowstarg", issue #510); NULL when neither names one (Orb of Annihilation). */
+cstring_t S_ArrowTargetOrder(uint32_t code) {
+    cstring_t const order = ability_profile_order(code, "Order"), on = S_ToggleOrder(code, true);
+    cstring_t rows[3];
+    static bool warned;
+    if (!order && ability_class_orders(code, rows) == 3) return rows[0];
+    if (!on || !G_OrderId(on) || (order && G_OrderId(order) != G_OrderId(on))) return order;
+    /* HACK: Searing Arrows' profiles (AHfa, ACsa) name only the autocast's "flamingarrows" and "unflamingarrows".
+     * Retail numbers each arrow's three orders target, on, off (852173 flamingarrowstarg, 852174 flamingarrows), so
+     * the target order is the row of the order table before the on order's. */
+    if (!warned)
+        warned = true, fprintf(stderr, "S_ArrowTargetOrder: '%.4s' names no target order; it is the id before '%s'\n", (cstring_t)&code, on);
+    return G_OrderId2String(G_OrderId(on) - 1);
 }
 
 /* One ability of S_UnitAbilityForOrder: its rawcode when the unit has the spell and it answers the order, compared

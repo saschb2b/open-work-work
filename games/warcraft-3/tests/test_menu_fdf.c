@@ -2711,6 +2711,22 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
             T_STREQ(hud_menu->OnClick, "seta ui_hud_mode %u");
         }
     }
+    /* Player Colors is a copy of that row below it, its popup in HUD Layout's column (issue #490). */
+    {
+        frameDef_t const *label = UI_FindFrame("GameplayRow1Label");
+        frameDef_t const *backdrop = UI_FindFrame("GameplayRow1Backdrop");
+        frameDef_t const *menu = UI_FindFrame("GameplayRow1PopupMenuMenu");
+        T_ASSERT(label && !label->hidden && backdrop && !backdrop->hidden);
+        T_ASSERT(test_hangs_below(label, UI_FindFrame("ChatSupportLabel")));
+        T_ASSERT(backdrop && backdrop->Points.x[FPP_MIN].relativeTo == UI_FindFrame("ChatSupportBackdrop"));
+        if (require_not_null(label)) T_STREQ(label->Text, "Player Colors:");
+        if (require_not_null(menu)) {
+            T_EQ(menu->Menu.ItemCount, 2);
+            T_STREQ(menu->Menu.Items[0].text, "Classic");
+            T_STREQ(menu->Menu.Items[1].text, "Reforged");
+            T_STREQ(menu->OnClick, "seta r_player_colors %u");
+        }
+    }
     /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */
     T_FEQ(UI_FindFrame("MouseScrollSlider")->Slider.InitialValue, 50.0f, 0.01f);
     T_ASSERT(!(UI_FindFrame("MouseScrollDisableCheckBox")->ui_flags & UIFLAG_CHECKED));

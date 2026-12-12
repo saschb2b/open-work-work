@@ -249,6 +249,7 @@ All cvars registered in `Cvar_Init()`:
 | `r_fxaa` | `"0"` | CVAR_ARCHIVE | FXAA on the 3D view |
 | `r_gamma` | `"1"` | CVAR_ARCHIVE | Display gamma over the whole frame, UI included; above 1 brighter (clamped to 0.5..3) |
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
+| `r_player_colors` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |
 | `s_responses` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Play unit responses; `0` makes the mixer refuse sounds flagged `SOUND_RESPONSE` ([Gameplay and Sound options](../gameplay-and-sound-options.md)) |
