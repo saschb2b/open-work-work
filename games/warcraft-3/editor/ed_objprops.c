@@ -13,6 +13,7 @@
 #include "ed_objprops.h"
 #include "ed_dialogkeys.h"
 #include "ed_doodad.h"
+#include "ed_names.h"
 #include "ed_props.h"
 #include "ed_region.h"
 #include "ed_unit.h"
@@ -22,7 +23,6 @@
 #define ED_OBJ_EDIT_H 20.0f // pixels; a number field the layout gives only a width (RotationEdit_Size=40): as high as
                             // the dialog's 20-pixel menus, a Windows edit box's height in World Editor's dialogs
 #define ED_OBJ_TAB_PAD 12.0f // pixels; a page tab's room beside its text, as the Map Properties tabs'
-#define ED_ABIL_GOLD MAKEFOURCC('A', 'g', 'l', 'd')  // UnitAbilities.slk abilList: a gold mine, with a gold amount
 #define ED_ABIL_GATE MAKEFOURCC('A', 'w', 'r', 'p')  // abilList: a way gate, with a destination
 #define ED_ABIL_INV MAKEFOURCC('A', 'I', 'n', 'v')   // abilList: an inventory, which a hero always has
 
@@ -270,7 +270,8 @@ static void Ed_ObjName(edObjPart_t icon, edObjPart_t name, float x, float y) {
 }
 
 /* The owner menu: the Unit palette's owners (the map's players, Neutral Hostile, Neutral Passive), and the record's
- * own number after them when it is none of theirs (logged). A start location's owner is its player's: greyed.
+ * own owner after them when it is none of theirs, named as the Inspector and the Outliner name it (ed_names.c; the
+ * menu showed its bare 0-based number). A start location's owner is its player's: greyed.
  * TODO: World Editor 1.29.2 may let a start location change its player; not compared. */
 static void Ed_ObjOwner(float x, float y) {
     cstring_t names[ED_MAX_OWNERS + 1];
@@ -281,7 +282,7 @@ static void Ed_ObjOwner(float x, float y) {
         names[n++] = edu.owners[i].text;
         chosen = edu.owners[i].value == u->player ? i : chosen;
     }
-    if (chosen == edu.num_owners) snprintf(other, sizeof(other), "%u", u->player), names[n++] = other;
+    if (chosen == edu.num_owners) names[n++] = Ed_OwnerName(u->player, other);
     Ed_ObjLabel(OU_OWNER_LABEL, x, y, edo.text[O_OWNER]);
     int32_t const hit = Ed_ObjMenu(OU_OWNER_MENU, x, y, names, n, chosen, ed_op.kind != W3_UK_START);
     if (hit >= 0 && (uint32_t)hit < edu.num_owners) u->player = edu.owners[hit].value;
