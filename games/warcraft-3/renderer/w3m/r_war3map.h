@@ -72,6 +72,8 @@ void R_DrawBlightLayer(void);
 void _W3M_ClearMap(void);
 float R_W3CameraHeightAtPoint(float x, float y);
 float R_W3TerrainHeightAtPoint(float x, float y);
+bool R_W3TerrainExtent(box2_t *extent);
+float R_W3TerrainMeanHeight(box2_t const *rect);
 void R_W3StartTerrainDeformation(terrainDeform_t const *deformation);
 void R_W3StopTerrainDeformation(uint32_t id, uint32_t fade_ms);
 void R_W3StopAllTerrainDeformations(void);

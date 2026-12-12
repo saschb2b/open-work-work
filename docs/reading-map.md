@@ -118,6 +118,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
+| WC3 weather emitter grid: 512-unit cells, one emitter per cell and category, shared rates, retail addresses | [docs/games/warcraft-3/weather-cells.md](games/warcraft-3/weather-cells.md) |
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
 | WC3 minimap buttons (Signal, Terrain, Ally Color Mode, Creep Display, Formation): skin art, tooltips, geometry, Alt-A | [docs/games/warcraft-3/minimap-buttons.md](games/warcraft-3/minimap-buttons.md) |

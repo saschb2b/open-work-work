@@ -91,6 +91,11 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
 /* Retain simulation and sprite view setup; replace only GPU/world submission. */
 #include "games/warcraft-3/renderer/mdx/r_mdx_render.c"
 #include "games/warcraft-3/renderer/r_weather.c"
+#include "games/warcraft-3/renderer/r_weather_cells.c"
+
+/* A flat terrain whose corner puts weather cell 0 at -256..256, so the harness's -100..100 effects fill one cell. */
+bool R_W3TerrainExtent(box2_t *extent) { *extent = (box2_t){ { -256, -256 }, { 1792, 1792 } }; return true; }
+float R_W3TerrainMeanHeight(box2_t const *rect) { (void)rect; return 0.0f; }
 
 void R_RenderView(void) { drawn = tr.viewDef; drawn_frame = tr.viewDef.entities[0].frame; drawn_skin = tr.viewDef.entities[0].skin; drawn_skin_slot = tr.viewDef.entities[0].skin_slot; R_UpdateParticles(); }
 
@@ -385,10 +390,11 @@ static wc3WeatherEffect_t weather_test_state;
 static texture_t weather_test_effect_texture;
 
 static void weather_test_setup(w3WeatherArt_t const *art) {
+    ri.MemAlloc = calloc_test; ri.MemFree = free; /* the emitter grid is allocated per terrain */
     R_ClearParticles();
     R_WeatherInit();
     weather_rng = 0x7f4a7c15u;
-    tr.viewDef = (viewDef_t){0};
+    tr.viewDef = (viewDef_t){ .rdflags = RDF_NOFRUSTUMCULL }; /* no camera: every cell in the window updates */
     tr.viewDef.num_weather_effects = 1;
     tr.viewDef.weather_effects = &weather_test_state;
     weather_test_state = (wc3WeatherEffect_t){ .handle = 7, .effect_id = art->id, .enabled = 1,
@@ -438,21 +444,6 @@ TEST(mdx_ui, wc3_weather_head_and_tail_count_as_one_logical_particle) {
 
     T_NOT_NULL(p);
     T_NOT_NULL(p->next);
-    T_EQ(R_CountParticlesForEmitter(7), 1);
-}
-
-TEST(mdx_ui, wc3_weather_particle_cap_recovers_after_particle_expiry) {
-    w3WeatherArt_t art = { .id = MAKEFOURCC('T','E','S','T'), .emissionRate = 1.0f,
-        .lifespan = 0.05f, .particles = 1, .head = false, .tail = true,
-        .rows = 1, .columns = 1, .tailLength = 2.0f, .velocity = 10.0f };
-    cparticle_t *p = weather_test_run(&art, 1000, 1);
-
-    T_NOT_NULL(p);
-    tr.viewDef.deltaTime = 51;
-    R_UpdateParticles();
-    T_NULL(active_particles);
-    tr.viewDef.deltaTime = 1000;
-    R_WeatherEmit();
     T_EQ(R_CountParticlesForEmitter(7), 1);
 }
 
@@ -525,10 +516,11 @@ TEST(mdx_ui, wc3_weather_does_not_emit_half_dual_primitive_on_pool_exhaustion) {
 
     static wc3WeatherEffect_t state;
     static texture_t texture;
+    ri.MemAlloc = calloc_test; ri.MemFree = free;
     R_ClearParticles();
     R_WeatherInit();
     weather_rng = 0x7f4a7c15u;
-    tr.viewDef = (viewDef_t){0};
+    tr.viewDef = (viewDef_t){ .rdflags = RDF_NOFRUSTUMCULL };
     tr.viewDef.deltaTime = 1000;
     tr.viewDef.num_weather_effects = 1;
     tr.viewDef.weather_effects = &state;
@@ -696,3 +688,4 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
 }
 
 #include "tests/test_mdx_ui_weather_blend.inc"
+#include "tests/test_mdx_ui_weather_cells.inc"

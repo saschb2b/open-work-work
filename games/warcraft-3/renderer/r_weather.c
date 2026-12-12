@@ -1,4 +1,6 @@
 #include "r_weather.h"
+#include "r_weather_local.h"
+#include "w3m/r_war3map.h"
 #include "common/stb_slk.h"
 #include "games/warcraft-3/common/weather.h"
 
@@ -6,53 +8,6 @@
 #define WEATHER_SCALE_QUANT 16.0f
 #define WEATHER_MIN_EMIT_RADIUS 1024.0f
 #define WEATHER_DEG2RAD 0.01745329251994329577f
-
-typedef struct {
-    uint32_t id;
-    cstring_t name;
-    cstring_t texDir;
-    cstring_t texFile;
-    uint32_t alphaMode;
-    bool useFog;
-    float height;
-    float angleX;
-    float angleY;
-    float emissionRate;
-    float lifespan;
-    uint32_t particles;
-    float velocity;
-    float acceleration;
-    float variation;
-    uint32_t rows;
-    uint32_t columns;
-    bool head;
-    bool tail;
-    float tailLength;
-    float latitude;
-    float longitude;
-    float midTime;
-    uint32_t redStart, greenStart, blueStart;
-    uint32_t redMid, greenMid, blueMid;
-    uint32_t redEnd, greenEnd, blueEnd;
-    uint32_t alphaStart, alphaMid, alphaEnd;
-    float scaleStart, scaleMid, scaleEnd;
-    uint32_t headUVStart, headUVMid, headUVEnd;
-    uint32_t tailUVStart, tailUVMid, tailUVEnd;
-    cstring_t ambientSound;
-    uint32_t version;
-} w3WeatherArt_t;
-
-typedef struct {
-    bool inuse;
-    bool enabled;
-    uint32_t handle;
-    uint32_t effect_id;
-    box2_t bounds;
-    w3WeatherArt_t const *art;
-    texture_t const *texture;
-    float emission_accum;
-    uint32_t seen;
-} renderWeatherEffect_t;
 
 static slkField_t const weather_schema[] = {
     { "", offsetof(w3WeatherArt_t, id), STB_SLK_FOURCC },
@@ -119,6 +74,7 @@ static slkIndex_t weather_index;
 static renderWeatherEffect_t weather_effects[MAX_RENDER_WEATHER_EFFECTS];
 static uint32_t weather_rng = 0x7f4a7c15u;
 static uint32_t weather_sync;
+static weatherGrid_t weather_grid;
 
 static float R_WeatherRandom01(void) {
     weather_rng ^= weather_rng << 13;
@@ -193,11 +149,13 @@ static uint32_t R_WeatherLoadSlk(cstring_t filename, void **dest) {
 void R_WeatherInit(void) {
     memset(weather_effects, 0, sizeof(weather_effects));
     weather_sync = 0;
+    R_WeatherGridFree(&weather_grid);
 }
 
 void R_WeatherShutdown(void) {
     memset(weather_effects, 0, sizeof(weather_effects));
     weather_sync = 0;
+    R_WeatherGridFree(&weather_grid);
     FS_SLKFreeIndex(&weather_index);
     FS_SLKFreeRows(weather_schema, weather_rows, weather_count, sizeof(w3WeatherArt_t));
     weather_rows = NULL;
@@ -213,15 +171,48 @@ void R_WeatherRegisterMap(void) {
     memset(weather_effects, 0, sizeof(weather_effects));
     weather_rng = 0x7f4a7c15u;
     weather_sync = 0;
+    R_WeatherGridFree(&weather_grid);
 }
 
-/* Reconcile renderer-owned particle accumulators with the latest client view. */
+/* Keep the emitter grid laid over the current terrain. A new terrain (a map load, an editor resize) gets a fresh
+ * grid, and every effect joins it again in creation order. */
+static void R_WeatherSyncGrid(void) {
+    box2_t extent;
+
+    if (!R_W3TerrainExtent(&extent)) {
+        R_WeatherGridFree(&weather_grid);
+        FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) weather_effects[i].joined = false;
+        return;
+    }
+    if (weather_grid.slots && !memcmp(&extent, &weather_grid.extent, sizeof(extent))) return;
+    R_WeatherGridReset(&weather_grid, &extent);
+    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) weather_effects[i].joined = false;
+}
+
+/* The effect off the grid that the server created next after prev (NULL: first): handles count up, while snapshot
+ * order follows reusable server slots. Retail gives a cell's slot to whichever effect of a category came first. */
+static renderWeatherEffect_t *R_WeatherNextToJoin(renderWeatherEffect_t const *prev) {
+    renderWeatherEffect_t *next = NULL;
+
+    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) {
+        renderWeatherEffect_t *effect = weather_effects + i;
+        if (effect->inuse && !effect->joined && (!prev || effect->handle > prev->handle) &&
+            (!next || effect->handle < next->handle))
+            next = effect;
+    }
+    return next;
+}
+
+/* Reconcile the renderer's effects with the latest client view, replaying what changed on the emitter grid as the
+ * retail natives would: removals, rawcode changes and enable switches, then new effects joining in creation order. */
 static void R_WeatherSync(void) {
     uint32_t sync = ++weather_sync;
+    renderWeatherEffect_t *effect;
 
+    R_WeatherSyncGrid();
     FOR_LOOP(i, tr.viewDef.num_weather_effects) {
         wc3WeatherEffect_t const *state = tr.viewDef.weather_effects + i;
-        renderWeatherEffect_t *effect = R_WeatherFind(state->handle);
+        effect = R_WeatherFind(state->handle);
         if (!effect) FOR_LOOP(j, MAX_RENDER_WEATHER_EFFECTS) if (!weather_effects[j].inuse) {
             effect = weather_effects + j;
             memset(effect, 0, sizeof(*effect));
@@ -230,16 +221,26 @@ static void R_WeatherSync(void) {
         }
         if (!effect) continue;
         effect->seen = sync;
+        if (effect->effect_id != state->effect_id || memcmp(&effect->bounds, &state->bounds, sizeof(state->bounds)))
+            R_WeatherGridLeave(&weather_grid, effect);
         if (effect->effect_id != state->effect_id) {
             effect->effect_id = state->effect_id;
             R_WeatherResolve(effect);
         }
+        if (effect->enabled != !!state->enabled) R_WeatherGridEnable(&weather_grid, effect, !!state->enabled);
         effect->enabled = !!state->enabled;
         effect->handle = state->handle;
         effect->bounds = state->bounds;
     }
     FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS)
-        if (weather_effects[i].inuse && weather_effects[i].seen != sync) memset(weather_effects + i, 0, sizeof(*weather_effects));
+        if (weather_effects[i].inuse && weather_effects[i].seen != sync) {
+            R_WeatherGridLeave(&weather_grid, weather_effects + i);
+            memset(weather_effects + i, 0, sizeof(*weather_effects));
+        }
+    for (effect = NULL; weather_grid.slots && (effect = R_WeatherNextToJoin(effect));) {
+        R_WeatherGridJoin(&weather_grid, effect);
+        if (effect->enabled) R_WeatherGridEnable(&weather_grid, effect, true);
+    }
 }
 
 static box2_t R_WeatherEmissionBounds(void) {
@@ -251,15 +252,6 @@ static box2_t R_WeatherEmissionBounds(void) {
     };
 }
 
-static bool R_WeatherIntersect(box2_t const *a, box2_t const *b, box2_t *out) {
-    if (!a || !b || !out) return false;
-    out->min.x = MAX(a->min.x, b->min.x);
-    out->min.y = MAX(a->min.y, b->min.y);
-    out->max.x = MIN(a->max.x, b->max.x);
-    out->max.y = MIN(a->max.y, b->max.y);
-    return out->min.x < out->max.x && out->min.y < out->max.y;
-}
-
 static uint8_t R_WeatherByte(uint32_t value) {
     return (uint8_t)MIN(value, 255u);
 }
@@ -269,22 +261,24 @@ static uint8_t R_WeatherScale(float value) {
     return (uint8_t)MIN(MAX(encoded, 0), 255);
 }
 
-static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area) {
-    w3WeatherArt_t const *art = effect->art;
+/* One particle of a cell's emitter, anywhere over the cell, at the row's height above the cell's mean ground: retail
+ * places an emitter over its whole cell at that height (VA 0x007963a0, 0x0097f1c0). */
+static bool R_WeatherSpawn(weatherEmitter_t const *slot, box2_t const *cell, float ground) {
+    w3WeatherArt_t const *art = slot->art;
     cparticle_t *p, *tail_particle = NULL;
     float ax, ay, speed;
     vec3_t direction;
     bool draw_head, draw_tail;
 
-    if (!art || !area || art->lifespan <= 0.0f || (!art->head && !art->tail)) return false;
+    if (!art || art->lifespan <= 0.0f || (!art->head && !art->tail)) return false;
     p = R_SpawnParticle();
     if (!p) return false;
-    p->emitter_id = effect->handle;
+    p->emitter_id = slot->handle;
     memset(p->color, 0, sizeof(p->color));
-    p->texture = effect->texture;
-    p->org.x = area->min.x + (area->max.x - area->min.x) * R_WeatherRandom01();
-    p->org.y = area->min.y + (area->max.y - area->min.y) * R_WeatherRandom01();
-    p->org.z = R_GetHeightAtPoint(p->org.x, p->org.y) + art->height;
+    p->texture = slot->texture;
+    p->org.x = cell->min.x + (cell->max.x - cell->min.x) * R_WeatherRandom01();
+    p->org.y = cell->min.y + (cell->max.y - cell->min.y) * R_WeatherRandom01();
+    p->org.z = ground + art->height;
 
     ax = art->angleX * WEATHER_DEG2RAD;
     ay = art->angleY * WEATHER_DEG2RAD;
@@ -346,33 +340,47 @@ static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area) {
     return true;
 }
 
+/* Whether a cell's emitters update this frame. Retail updates only cells in view: Prologue01's rain covers 64 cells
+ * and 23 emitted in the trace. Its exact test is not traced, so the cell's box from its ground to its highest
+ * emitter goes against the camera frustum. */
+static bool R_WeatherCellVisible(box2_t const *cell, float ground, float top) {
+    box3_t box = { { cell->min.x, cell->min.y, MIN(ground, top) }, { cell->max.x, cell->max.y, MAX(ground, top) } };
+    return (tr.viewDef.rdflags & RDF_NOFRUSTUMCULL) || Frustum_ContainsAABox(&tr.viewDef.frustum, &box);
+}
+
+/* Run the emitters of the visible cells around the camera. A cell shares its rate among its enabled emitters: each
+ * gets 1/n of its row's per-second emrate (VA 0x00795b50, 0x00796370, 0x0097d170). Nothing caps by the row's
+ * particles column, which retail never reads; the shared particle pool is the only bound. */
 void R_WeatherEmit(void) {
-    box2_t visible;
-    uint32_t delta_ms;
+    weatherCells_t range;
+    box2_t window;
+    float seconds;
 
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
     R_WeatherSync();
-    delta_ms = tr.viewDef.deltaTime;
-    if (!delta_ms) return;
-    visible = R_WeatherEmissionBounds();
-
-    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) {
-        renderWeatherEffect_t *effect = weather_effects + i;
-        w3WeatherArt_t const *art = effect->art;
-        box2_t area;
-        uint32_t emit_count, live_count;
-
-        if (!effect->inuse || !effect->enabled || !art || !effect->texture ||
-            art->emissionRate <= 0.0f || art->lifespan <= 0.0f ||
-            !R_WeatherIntersect(&visible, &effect->bounds, &area)) continue;
-        effect->emission_accum += art->emissionRate * (float)delta_ms / 1000.0f;
-        emit_count = (uint32_t)effect->emission_accum;
-        effect->emission_accum -= (float)emit_count;
-        live_count = R_CountParticlesForEmitter(effect->handle);
-        uint32_t available = live_count < art->particles ? art->particles - live_count : 0;
-        emit_count = MIN(emit_count, available);
-        while (emit_count--) {
-            if (!R_WeatherSpawn(effect, &area)) break;
+    seconds = (float)tr.viewDef.deltaTime / 1000.0f;
+    window = R_WeatherEmissionBounds();
+    if (!seconds || !R_WeatherGridRange(&weather_grid, &window, &range)) return;
+    for (uint32_t y = range.y0; y <= range.y1; y++)
+        for (uint32_t x = range.x0; x <= range.x1; x++) {
+            weatherEmitter_t *slots = R_WeatherGridCell(&weather_grid, x, y);
+            box2_t cell = R_WeatherGridCellBounds(&weather_grid, x, y);
+            float ground, top = 0.0f;
+            uint32_t on = 0;
+            FOR_LOOP(c, WEATHER_CATEGORY_COUNT)
+                if (slots[c].refs && slots[c].enabled) on++, top = MAX(top, slots[c].art ? slots[c].art->height : 0.0f);
+            if (!on) continue;
+            ground = R_W3TerrainMeanHeight(&cell);
+            if (!R_WeatherCellVisible(&cell, ground, ground + top)) continue;
+            FOR_LOOP(c, WEATHER_CATEGORY_COUNT) {
+                weatherEmitter_t *slot = slots + c;
+                uint32_t count;
+                if (!slot->refs || !slot->enabled || !slot->art || !slot->texture || slot->art->emissionRate <= 0.0f)
+                    continue;
+                slot->accum += slot->art->emissionRate / (float)on * seconds;
+                count = (uint32_t)slot->accum;
+                slot->accum -= (float)count;
+                while (count-- && R_WeatherSpawn(slot, &cell, ground));
+            }
         }
-    }
 }

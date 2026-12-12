@@ -1144,6 +1144,31 @@ float R_W3TerrainHeightAtPoint(float x, float y) {
     return LerpNumber(h0, h1, ty) + R_W3TerrainOffsetAtPoint(x, y);
 }
 
+/* The terrain's vertex grid in world units: the extent retail 1.29.2 lays its 512-unit weather cells over from the
+ * minimum corner (VA 0x007638b0 reads the terrain's corners). False while no terrain is loaded. */
+bool R_W3TerrainExtent(box2_t *extent) {
+    if (!tr.world || !tr.world->vertices || !tr.world->width || !tr.world->height) return false;
+    *extent = (box2_t){ { tr.world->center.x, tr.world->center.y },
+        { tr.world->center.x + (tr.world->width - 1) * TILE_SIZE, tr.world->center.y + (tr.world->height - 1) * TILE_SIZE } };
+    return true;
+}
+
+/* Mean height of the terrain vertices from the one under rect's minimum corner to the one under its maximum, both
+ * inclusive and clamped to the map: retail sets a weather cell's emitter height from it (VA 0x00738d60). */
+float R_W3TerrainMeanHeight(box2_t const *rect) {
+    float sum = 0.0f;
+    int32_t x0, y0, x1, y1;
+
+    if (!tr.world || !tr.world->vertices || !tr.world->width || !tr.world->height) return 0.0f;
+    x0 = MIN(MAX((int32_t)((rect->min.x - tr.world->center.x) / TILE_SIZE), 0), (int32_t)tr.world->width - 1);
+    y0 = MIN(MAX((int32_t)((rect->min.y - tr.world->center.y) / TILE_SIZE), 0), (int32_t)tr.world->height - 1);
+    x1 = MIN(MAX((int32_t)((rect->max.x - tr.world->center.x) / TILE_SIZE), x0), (int32_t)tr.world->width - 1);
+    y1 = MIN(MAX((int32_t)((rect->max.y - tr.world->center.y) / TILE_SIZE), y0), (int32_t)tr.world->height - 1);
+    for (int32_t y = y0; y <= y1; y++)
+        for (int32_t x = x0; x <= x1; x++) sum += GetWar3MapVertexHeight(GetWar3MapVertex(tr.world, x, y));
+    return sum / (float)((x1 - x0 + 1) * (y1 - y0 + 1));
+}
+
 /* war3map.shd: the World Editor's baked doodad and cliff shadows, one byte per 32-unit texel over the whole
  * map (R_FileReadShadowMap halves it into alpha, the opacity of unit shadow textures). Classic mode darkens
  * ground and cliffs by it in the terrain shader, reading unit 1 at the fog-of-war coordinates: no geometry,
