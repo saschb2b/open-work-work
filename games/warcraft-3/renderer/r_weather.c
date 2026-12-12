@@ -104,6 +104,15 @@ static slkField_t const weather_schema[] = {
     { NULL, 0, 0 },
 };
 
+/* Weather.slk alphaMode -> the blend retail 1.29.2 draws the row with, traced in its OpenGL path
+ * (docs/games/warcraft-3/weather.md, Retail Weather Alpha): 0 is GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA (RLhr); 1 is
+ * GL_SRC_ALPHA, GL_ONE (RAlr, LRaa, FDwh), which the shared particle path names BLEND_MODE_ADD. Shipped rows use only
+ * these two values. */
+static BLEND_MODE const weather_blends[] = {
+    BLEND_MODE_BLEND,
+    BLEND_MODE_ADD,
+};
+
 static w3WeatherArt_t *weather_rows;
 static uint32_t weather_count;
 static slkIndex_t weather_index;
@@ -166,6 +175,8 @@ static void R_WeatherResolve(renderWeatherEffect_t *effect) {
     }
     if (!effect->art->head && !effect->art->tail)
         fprintf(stderr, "R_WeatherResolve: Weather.slk row '%.4s' has neither head nor tail; effect will not render\n", (cstring_t)&effect->effect_id);
+    if (effect->art->alphaMode >= sizeof(weather_blends) / sizeof(*weather_blends))
+        fprintf(stderr, "R_WeatherResolve: Weather.slk row '%.4s' has untraced alphaMode %u; drawn with alphaMode 0's blend\n", (cstring_t)&effect->effect_id, effect->art->alphaMode);
     effect->texture = R_WeatherTexture(effect->art);
 }
 
@@ -295,8 +306,10 @@ static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area) {
     p->rows = (uint8_t)MIN(MAX(art->rows, 1u), 255u);
     p->columns = (uint8_t)MIN(MAX(art->columns, 1u), 255u);
     p->use_uv_curve = true;
-    /* Keep the pre-weather-fidelity baseline: authored alpha uses normal blending. */
-    p->blend_mode = BLEND_MODE_BLEND;
+    /* alphaMode picks the traced retail blend. Every row used to draw with normal blending, so alphaMode 1's textures
+     * on black (LRaa's rays of light, the FD dungeon fogs) showed their background as dark streaks (issue #420).
+     * TODO: an alphaMode no shipped row has is untraced; it keeps mode 0's blend, which R_WeatherResolve reports. */
+    p->blend_mode = art->alphaMode < sizeof(weather_blends) / sizeof(*weather_blends) ? weather_blends[art->alphaMode] : BLEND_MODE_BLEND;
     p->time = 0.0f;
     p->lifespan = art->lifespan;
 

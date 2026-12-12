@@ -126,15 +126,28 @@ Weather also supplies separate head/tail `hUV*` / `tUV*` atlas-frame curves,
 interpolated across the same authored `midTime`; ordinary shared particles keep
 the existing full-lifetime atlas animation unless they opt into that curve.
 
-Open Work Work currently multiplies weather texture and particle color and uses
-ordinary source-alpha blending; it parses `alphaMode` but does not map its
-values. A retail trace of Prologue01's `RLhr` (`alphaMode=0`) confirms those
-parts of the path and also reveals a retail alpha-test cutoff that Open Work Work
-does not currently reproduce. See [Retail Rain Alpha](#retail-rain-alpha) for
-the evidence, parity gap, and reproducible probe. Behavior for other
-`alphaMode` values remains unverified.
+Open Work Work multiplies weather texture and particle color and blends by the
+row's `alphaMode`, as retail traces show it: `0` is ordinary source-alpha
+blending (`BLEND_MODE_BLEND`), `1` is alpha-weighted additive (`BLEND_MODE_ADD`,
+`GL_SRC_ALPHA, GL_ONE`). Retail also applies a `4/255` alpha-test cutoff to
+both that Open Work Work does not currently reproduce. See
+[Retail Weather Alpha](#retail-weather-alpha) for the evidence, parity gap, and
+reproducible probe. No shipped row has another `alphaMode`; such a value is
+untraced, keeps mode 0's blend and is reported once when the row resolves.
 
-## Retail Rain Alpha
+## Retail Weather Alpha
+
+| `alphaMode` | Retail blend (traced) | Shipped rows | Open Work Work |
+|---:|---|---|---|
+| 0 | `GL_SRC_ALPHA`, `GL_ONE_MINUS_SRC_ALPHA` | `RLhr`, `RLlr`, `SNbs`, `SNhs`, `SNls` | `BLEND_MODE_BLEND` |
+| 1 | `GL_SRC_ALPHA`, `GL_ONE` | `RAhr`, `RAlr`, `MEds`, `FD*`, `LRaa`, `LRma`, `WNcw`, `WOcw`, `WOlw` | `BLEND_MODE_ADD` |
+
+Both modes draw with `GL_MODULATE` and the same `GL_GEQUAL 4/255` alpha test;
+only the destination blend factor differs. Mode 1's textures (`RaysOfLight`,
+`CloudSingleFlat`, `clouds8x8`) are light shapes on black: added, the black
+adds nothing, where source-alpha blending showed it as dark streaks
+(issue #420). `RLhr` was traced as the mode-0 row, `RAlr`, `LRaa` and `FDwh` as
+mode-1 rows ([alphaMode 1](#alphamode-1-additive)).
 
 ### Confirmed Prologue01 path
 
@@ -174,15 +187,45 @@ The controlled Prologue01 scene and matching row data make this a strong
 correlation with `RLhr` (`alphaMode=0`), but the draw probe does not recover a
 texture filename and dimensions plus vertex alpha are not unique identifiers.
 Treat the GL state as observed on the rain-matching batch, not as a definitive
-asset-to-draw link. It does not establish what `alphaMode=1` or other weather
-rows do. Open Work Work's weather path already multiplies texture and vertex color
-and uses the same
-source-alpha blend factors, but it does not apply the observed `4/255` alpha
-test. In the implementation, [`R_WeatherSpawn`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/renderer/r_weather.c)
-selects `BLEND_MODE_BLEND`; the shared [particle shader](https://github.com/saschb2b/open-work-work/blob/main/renderer/r_particles.c)
+asset-to-draw link. Open Work Work's weather path multiplies texture and vertex
+color and uses the same source-alpha blend factors for mode 0, but it does not
+apply the observed `4/255` alpha test. In the implementation,
+[`R_WeatherSpawn`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/renderer/r_weather.c)
+selects the blend from `weather_blends[alphaMode]`; the shared
+[particle shader](https://github.com/saschb2b/open-work-work/blob/main/renderer/r_particles.c)
 discards only for its separate alpha-key mode. The missing `4/255` cutoff is a
-confirmed parity gap. The effect of nonzero `alphaMode` values remains
-unverified.
+confirmed parity gap for both modes.
+
+### alphaMode 1 additive
+
+Stock `(2)EchoIsles.w3x` (TFT `Maps\FrozenThrone`) enables `RAlr` (Ashenvale
+light rain) over the whole map in `main`. Its row authors `alphaMode=1`,
+RGB `100,150,150`, alpha `255` and the same 32x16 `rainTail.blp` as `RLhr`, so
+the two rows differ in `alphaMode` and colour only. The same probe on the
+unmodified map, then on two copies whose `main` names `LRaa` (rays of light,
+64x64 `RaysOfLight.blp`, a tail row) and `FDwh` (white dungeon fog, 64x64
+`CloudSingleFlat.blp`, a head row) instead of `RAlr`, observed:
+
+| Row | Vertex colour at the draw | Texture | Blend | Env, alpha test |
+|---|---|---|---|---|
+| `RAlr` | `(100,150,150,255)` | 32x16, 4-bit alpha | `770`, `1` | `8448`, `518` ref `0.0156863` |
+| `LRaa` | `(255,255,255,a)`, `a` from 12 to 219 | 64x64, 4-bit alpha | `770`, `1` | `8448`, `518` ref `0.0156863` |
+| `FDwh` | `(255,255,255,a)`, `a` from 2 to 29 | 64x64, 4-bit alpha | `770`, `1` | `8448`, `518` ref `0.0156863` |
+
+`1` is `GL_ONE`: `C_out = C_src * A + C_dst`. All three draws bound GL texture
+name 1086, the name the weather texture took in each run, with the 36-byte
+particle vertex stride; the vertex alphas follow the rows' authored ramps
+(`LRaa` 25, 255, 0; `FDwh` 0, 32, 0). The 64x64 filter also caught texture name
+31 with stride 0 and constant alpha 255, blended `770`, `771`: static geometry
+present in every run, not weather. In the `LRaa` copy, whose `war3map.w3i`
+still names `RAlr`, no `RAlr`-coloured draw appeared in 6 s: retail draws only
+the weather `war3map.j` creates.
+
+The traces ran on this setup: GE-Proton 11-17's `wine` with a fresh prefix,
+Xvfb, the pinned Frida 17.19.0 pair and the hash-checked `Warcraft III.exe`,
+started with `-window -graphicsapi OpenGL2 -loadfile`. Each copy is the stock
+map's `war3map.j` with the rawcode in `main` replaced, saved by
+`build/bin/maptool -script MAP -data War3.mpq -data War3x.mpq -j EDITED.j -save OUT.w3x`.
 
 ### Reproduce the trace
 
@@ -259,11 +302,18 @@ WC3DATA="$PWD/data/warcraft-3"
 
 The probe hooks `opengl32.dll`'s `glColorPointer` and `glDrawElements`, then
 queries the current texture dimensions/alpha size, texture environment, alpha
-test, and blend state at matching 32x16 rain-texture draws. A `rain-draw` JSONL
-row should report `colorArray.sample` containing `[255,255,255,150]`,
+test, and blend state at draws whose texture has the `--texture` size (default
+`32x16`) and whose client-side vertex colours include `--color` (default
+`255,255,255,150`; `R,G,B` without alpha matches any alpha). A `weather-draw`
+JSONL row should report `colorArray.sample` containing `[255,255,255,150]`,
 `textureEnvMode=8448`, `blendSrc=770`, `blendDst=771`,
 `alphaTestFunc=518`, and `alphaTestRef` near `0.0156863`. The script is
 read-only and does not call game functions or change OpenGL state.
+
+For the mode-1 traces, run the probe on the EchoIsles copies with
+`--texture 32x16 --color 100,150,150,255` (`RAlr`) and
+`--texture 64x64 --color 255,255,255` (`LRaa`, `FDwh`), and keep the rows with
+the particle stride 36.
 
 The GL enum values are recorded numerically so the output is machine-readable:
 `8448=GL_MODULATE`, `770=GL_SRC_ALPHA`, `771=GL_ONE_MINUS_SRC_ALPHA`, and
@@ -355,8 +405,8 @@ effect. It does not yet reproduce retail's multiple spatial weather emitters,
 so aggregate density can be low. Do not restore a fixed ×20 multiplier: the
 Prologue01 trace establishes 23 emitters in that scene, not a universal
 fan-out rule or an exact effect-wide cap. An `RLlr` runtime capture remains
-outstanding. Keep those questions separate from the confirmed mode-0 alpha
-path above; `alphaMode` values other than zero remain unverified.
+outstanding. Keep those questions separate from the confirmed alpha paths
+above (`alphaMode` 0 and 1).
 
 ## Lifecycle And Networking
 
@@ -442,7 +492,11 @@ For visual verification, use a map with shipped heavy/light rain and test:
    motion while selecting their independent atlas curves.
 
 The renderer-level `test-mdx-ui` suite directly exercises weather emission,
-alpha, tail geometry, and rejection of a row with neither primitive flag.
+alpha, tail geometry, and rejection of a row with neither primitive flag;
+`tests/test_mdx_ui_weather_blend.inc` holds the traced `alphaMode` blends.
+For a picture, `(2)EchoIsles.w3x` with `RAlr` replaced by `LRaa` in `main`
+(and in `war3map.w3i`, which Open Work Work also reads) shows the rays as
+light shafts that brighten the ground.
 
 Do not add weather debug logging to do this; use the authored-map cases above
 as the acceptance checks.
