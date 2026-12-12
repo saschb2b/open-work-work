@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 38 // v38: sequenced UDP (NA_IP) and online P2P (NA_EOS) payloads use raw-deflate
+#define BZ_PROTOCOL_VERSION 39 // v39: MAX_SOUNDS 1024 -> 4096 moves every configstring index from CS_IMAGES on.
+                               // v38: sequenced UDP (NA_IP) and online P2P (NA_EOS) payloads use raw-deflate
                                // compression when smaller (NETCHAN_COMPRESSED_BIT / ONLINE_SIZE_COMPRESSED_BIT), and
                                // entityState_t deltas encode origin, angle and frame as compact bit-exact field
                                // deltas, cutting LAN and online traffic by over half

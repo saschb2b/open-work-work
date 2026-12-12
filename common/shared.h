@@ -293,7 +293,9 @@ enum {
 #define MAX_CLIENTS MAX_PLAYERS // game clients; one per player number, neutrals included, so every number has a player
 #define MAX_MODELS 512 // campaign maps can reference more than 255 distinct models
 #define MAX_FONTSTYLES 256
-#define MAX_SOUNDS 1024 // campaign maps can reference more than 512 unit and ambient sounds
+#define MAX_SOUNDS 4096 // sound configstrings; every unit voice variant takes one, and retail ships 3330 of them
+                        // (UnitAckSounds + UnitCombatSounds); 1024 was full 30 s into Legion TD Mega, whose own
+                        // sounds then never played. 4096 holds them all plus ability, ambient and map sounds.
 #define MAX_IMAGES 2048 // UI-heavy games can reference hundreds of distinct command/status textures in one map session
 #define MAX_DYNAMIC_IMAGES 32
 #define MAX_ITEMS 256
