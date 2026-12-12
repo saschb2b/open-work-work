@@ -7,6 +7,260 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.8.0 (2026-12-12)
+
+Korean and Chinese custom maps you can read, timers and scoreboards laid out as in 1.29.2, weather that fills its
+area, a Classic or Reforged player-colour setting, and a reworked map editor that an AI assistant can build maps in
+beside you. Every player in a LAN or online game needs 0.8.0, and saves from earlier versions do not load.
+
+- **Korean and Chinese map text reads instead of showing boxes.** Player names, multiboards, messages, unit names and
+  buttons in Asian maps draw their Hangul and Han from the East Asian fonts in your own Warcraft III data, the ones
+  retail lists for its Chat Support menu, with no setting to change.
+- **Long Chinese and Japanese lines wrap at the edge of their frame.** Quest texts, messages and tooltips written
+  without spaces break before the first character that no longer fits, as in 1.29.2, instead of stacking one
+  character per line; an over-long word or link in any language breaks the same way.
+- **Emoji and rare Chinese characters no longer draw as unrelated characters.** Text beyond the common range of
+  Unicode, such as emoji or CJK Extension B ideographs, draws its own glyph where a font has it and a box where none
+  does, and map text with broken UTF-8 shows one replacement mark per broken character instead of garbage.
+- **Player Colors is a setting: Classic or Reforged.** Options → Gameplay → Player Colors picks the colours of
+  player names on leaderboards and multiboards and of the minimap's ally colours, in the main menu and in game, and
+  applies at once. Reforged stays the default; Classic now matches 1.29.2's own colours, all 24 of them.
+- **RecompLauncher shows Reign of Chaos and The Frozen Throne as two games.** Each has its own tile and play time and
+  starts its own edition in one click, from the same Warcraft III folder and saves; the Edition setting is gone.
+- **Generalized modern map editor platform.** The map editor now runs on a reusable pure-C platform (`editor/`)
+  with Obsidian Dark and Studio Light themes, dockable and resizable panels, workspace presets (Terrain, Objects,
+  Triggers, Assets), a `Ctrl+K` Command Palette with scene search, a searchable Scene Outliner, a Live Selection
+  Inspector, a collapsible Console drawer, multi-tab map editing, and an anti-aliased 32-bit-index OpenGL backend
+  ([docs/editor/platform.md](docs/editor/platform.md)).
+- **Live AI map-building bridge in the editor.** Open the map editor and co-build maps live with an AI assistant over
+  MCP (`editor_launch`, `editor_run`) or `tools/oww.py editor`, with high-level undoable commands for inspecting the
+  map, sculpting terrain, placing and editing units, doodads, regions and cameras, creating custom objects and writing
+  custom triggers ([Live AI bridge](docs/editor/ai-bridge.md)).
+- **Maps whose masked areas are partially visible show never-explored ground dimmed, not black.** The minimap and the
+  world dim it as 1.29.2 does, trees and neutral buildings stay faintly visible there, and the minimap shows gold mines
+  and neutral buildings over creep camps; Legion TD's minimap banner can be read from the start.
+- **The minimap lines up with its picture on maps with a border.** Fog, unit dots, the camera box and clicks now
+  cover the map's playable area, which the minimap picture shows, instead of the whole terrain: the black ring of the
+  never-explored border is gone and dots sit where the picture shows them.
+- **Timer windows and scoreboards appear as in Warcraft III 1.29.2.** A scoreboard or leaderboard shown while a
+  timer window is up now waits until the timer window closes, and a timer window opened over a scoreboard sits on top
+  of it instead of pushing it down.
+- **Every displayed timer dialog shows.** Several countdowns now stand side by side in one row at the top right, the
+  first one rightmost, each at the stock width, as in 1.29.2; only one of them was drawn before.
+- **Timer dialogs show hours.** Countdowns read hours, minutes and seconds ("00:19:29") as in 1.29.2, instead of
+  minutes and seconds alone.
+- **Boards shown during map setup stay hidden, as in 1.29.2.** A timer dialog, leaderboard or multiboard that a map
+  displays while it is still setting up no longer appears; the same board displayed a moment later still does.
+- **Multiboards and leaderboards sit under the resource bar on wide screens, as in 1.29.2.** On a 16:9 window they
+  hang at the right edge of the centered HUD instead of the screen's edge, and a leaderboard shown with a multiboard
+  now sits below it. With the Modern HUD layout both follow the resource bar to the screen's edge.
+- **Multiboard columns line up as in 1.29.2.** Cell widths a map sets are no longer a fifth too narrow, unsized cells
+  are 0.03 wide, and only the first row sizes the board, so Castle Fight's round timer sits under "Wins" again.
+- **Leaderboards keep their stock width, as in Warcraft III 1.29.2.** A long row label no longer stretches the board
+  off the screen: it shows the first line it fits, before its value, and the title starts at the left.
+- **Leaderboard rows in player colours.** A leaderboard row shows its player's colour, as in 1.29.2, instead of
+  every row in gold.
+- **Custom maps' loading-screen texts no longer overlap.** A long loading text or a subtitle that wraps now pushes the
+  text below it down instead of running over the subtitle (Cube Defense, Gem TD, Footman Frenzy), and the text stops
+  after twelve lines, as in the original.
+- **Map texts keep their line breaks.** Messages, quest texts and map descriptions a map writes over several lines
+  (Sheep Tag's credits) ran together as one paragraph; they show line by line again, as in 1.29.2.
+- **Map messages and quests no longer show a box at each line end.** Text a map wrote with Windows line ends, such as
+  the opening messages and quests of Fight Of Characters, breaks its lines as in Warcraft III instead of drawing the
+  carriage return as a box.
+- **Units can upgrade into units.** A unit's "Upgrades To" list now shows its buttons and works, as in 1.29.2, so
+  Legion TD's Race Picker offers its races instead of an empty command card.
+- **Map-authored button tooltips show their text.** A map's own unit, item and ability tips read
+  "TRIGSTR_2691"-style placeholders on the command card; they now show the map's words, as in Footman Frenzy's
+  hero taverns.
+- **Custom maps show their own interface texts.** A map's Game Interface texts (`war3mapSkin.txt` `[FrameDef]` and
+  `[Errors]`) replace the stock ones, as in Warcraft III: Castle Fight's armor and damage tooltips, its upkeep line
+  and its "Not enough food" message now read as the map wrote them.
+- **Maps' own attack and armor descriptions show in the unit panel.** A map that rewrites the damage table and
+  describes its own types (Pokemon Defense's "200% to Fighter Type") now shows that text on the attack and armor
+  icons, as in Warcraft III, instead of a generic multiplier table.
+- **Custom maps' attack and armor icons show in the unit panel.** A map that names its damage or armor icon as a
+  `.tga` but ships it as a `.blp` (Pokemon Defense) now shows that icon beside Damage and Armor, as in Warcraft III.
+- **Units in optimized maps get the map's own hit points, mana and armor.** A map that ships its object data as its
+  own `UnitBalance.slk` keeps World Editor's stale preview columns beside its edits, and units spawned with those:
+  Fight Of Characters3's 30-life dummies lived 420 seconds and piled up by the hundred.
+- **Custom maps' destructables keep the hit points the map gives them.** A destructable's Hit Points edited in the
+  map (stored as a real number) were ignored, so Castle Fight's 20000-HP lane walls fell like ordinary trees.
+- **Destructables show their tint.** A destructable's tinting colour, from the game's data or set by a map, now
+  colours it as in Warcraft III: Castle Fight's "Lava" environment builds red lane walls instead of plain ones.
+- **Maps that spin the camera round a point no longer stop their own triggers.** `SetCameraRotateMode` was missing,
+  so a trigger that called it ended there: Angel Arena Allstars' duel never announced its fighters or started its
+  timer. The camera now turns round the point as the map asks.
+- **Camera spins round a point turn as in Warcraft III 1.29.2.** The camera now circles the point from where it was
+  instead of jumping onto it, keeps the turned view when the spin ends until the map pans, and the map still reads
+  the rotation it last set, so cinematics such as Angel Arena Allstars' duel intro frame what their authors saw.
+- **Custom maps that pause on startup or snap the camera with a Z offset now render cleanly.** Maps such as Green
+  Circle TD no longer open to a black screen and black minimap, an instant camera pan with a Z offset leaves the
+  camera height as 1.29.2 does, and turning fog of war off clears the minimap's fog as well as the world's.
+- **Map scripts can order every stock spell by name, and casting from the command card counts as an order.**
+  `IssueImmediateOrder(u, "berserk")`, `"slow"`, `"heal"`, `"cloudoffog"` and some 150 other stock spell orders cast
+  their spell instead of being refused. Clicking a spell now fires "a unit is issued an order" triggers before the
+  cast, with the spell's order, target and point, so maps that catch a cast by its order see clicks too.
+- **Map scripts can switch toggles on and off by order, and toggle clicks count as orders.**
+  `IssueImmediateOrder(u, "immolation")` and `"unimmolation"`, `"defend"`/`"undefend"`, `"magicdefense"`, and the
+  arrows' `"flamingarrows"`, `"blackarrowon"`, `"incineratearrowon"` and `"poisonarrows"` now turn their ability on
+  or off instead of being refused; an order that finds it that way already leaves it so. Clicking a toggle or
+  right-clicking an autocast fires "a unit is issued an order" triggers with the matching on or off order.
+- **Map scripts can fire a single arrow at a target, and Incinerate Arrow's button works.**
+  `IssueTargetOrder(u, "blackarrow", t)`, `"flamingarrowstarg"`, `"incineratearrow"` and `"poisonarrowstarg"` now
+  attack once with the arrow instead of being refused, and clicking any arrow fires "a unit is issued a target order"
+  triggers. Clicking Incinerate Arrow used to do nothing; Poison Arrows now autocasts and costs mana per shot like
+  Searing Arrows, as in the game's data.
+- **Map scripts can order Cold Arrows, and its button fires one arrow.** `IssueImmediateOrder(u, "coldarrows")` and
+  `"uncoldarrows"` turn the autocast on and off, and `IssueTargetOrder(u, "coldarrowstarg", t)` fires one cold arrow,
+  by name or id, for the hero, creep and Sea Witch versions alike, instead of being refused. Clicking or
+  right-clicking Cold Arrows now fires "a unit is issued an order" triggers, and its button opens target mode like the
+  other arrows.
+- **Custom maps' Channel-based spells answer their Base Order ID.** A map's spell built on Channel is cast when a
+  script, the computer or a dummy caster orders it by the order its Base Order ID names (such as `berserk`), by name
+  or by id, with no target, on a unit or at a point, and its spell triggers fire. Before, every such order was refused.
+- **Maps can ask whether an item is sellable or pawnable.** `IsItemSellable` and `IsItemPawnable` were missing, so
+  a trigger that called them stopped: in Thien Kiem v6.5 an item ordered by a hero with a full bag was never sent
+  back to the base.
+- **A player counts among its own allies in map scripts.** Maps that hand out gold or units to "all allies of
+  Player 1" now include Player 1 itself, as in Warcraft III; Cube Defense's host no longer starts with no gold.
+- **Units stand as close to walls as in the original game.** How much room a unit needs now follows Warcraft III's
+  collision size classes, so a unit sent into a wall stops right beside it: Pokemon Defense's lane 3 creeps now walk
+  into the leak region under its force wall and cost lives like every other lane.
+- **Maps with many unit types keep their sounds.** The game ran out of sound slots after about a thousand unit voice
+  lines, and every sound after that stayed silent: in Legion TD Mega the map's own alerts never played from the
+  first half minute on. It now holds all of retail's voice lines with room to spare.
+- **Rays of light, dungeon fogs and Ashenvale rain blend as in Warcraft III.** Weather whose `Weather.slk` row has
+  `alphaMode` 1 now adds its light as retail does, so rays of light are bright shafts instead of dark streaks
+  ([weather](docs/games/warcraft-3/weather.md#retail-weather-alpha)).
+- **Weather fills its whole area as in Warcraft III.** Rain, snow, fog and rays of light now emit from every 512-unit
+  patch of ground a weather region covers, as the original game does, instead of from a single emitter for the whole
+  region; sparse effects such as the rays of light over Sheep Tag's pen no longer almost vanish.
+- **Weather emits only where the camera looks, and overlapping weather keeps the original game's quirks.** Weather
+  patches out of view no longer spend particles, so heavy fog or rain keeps its density on screen, and a weather
+  effect removed by a map script leaves the patches it shared with others drawing as they did in Warcraft III.
+- **A map's weather runs once, as its script creates it.** Weather named in a map's properties or on a region also
+  started a second copy of itself, so maps such as (2)Echo Isles rained twice as heavily; as in Warcraft III 1.29.2,
+  only the weather the map script creates now runs.
+- **Models now throw their model particles.** Dying flying units burst into bones and guts, Medivh and the Druid of
+  the Talon shed feathers, Treants drop leaves, and the Dryad's Poison Sting trails green smoke, as their models
+  author it (MDX ParticleEmitter1).
+- **Multi-line button text now matches Warcraft III 1.29.2 alignment and line spacing.** Centered and right-aligned
+  button labels align each line independently, two-line dialog choices stay inside their borders, and overflowing
+  labels are centered vertically.
+- **The Quests, Menu, Allies and Chat buttons show their tooltips.** Hovering them names the dialog and its hotkey
+  with a line about it, as in Warcraft III, and maps that rename them (Pudge Wars' "Map Info") show their own text.
+- **The idle-worker button has Warcraft III's tooltip.** It reads "Idle Workers (F8)" with its line of help, or the
+  map's own wording, instead of "Select Idle Worker".
+- **The quest log opens on the first quest.** Opening it showed the last required quest (Pudge Wars' "Credits")
+  instead of the first one at the top of the list, as Warcraft III does.
+- **The food counter stays white on maps without supply.** Maps where nothing provides food (Sheep Tag, many arena
+  maps) showed the food used in red, as if over the cap; it is white now, as in 1.29.2.
+- **Heavy weapon hits always make a sound.** Units with heavy metal weapons (knights, tauren, abominations, ...)
+  were silent on about one hit in four; every hit now plays one of its three impact sounds, as in Warcraft III.
+- **The launcher refuses Warcraft III folders older than 1.29.** A 1.27 or 1.28 install (or an original CD install
+  with its own `Warcraft III.exe`) is no longer started half-working: the launcher and the folder chooser name its
+  version and ask for the 1.29.2 Legacy folder from Battle.net instead.
+- **No more launcher startup freeze from the automatic update check on Windows.** The launcher now checks for
+  updates after its first frame, controller scan and audio setup, and gives up on a slow connection after 10 seconds.
+- **The AI assistant sets a map's mood.** `ed_atmosphere` sets the terrain fog, global weather, light and sound
+  environments and water tint of Map Properties, one undoable step each, so a scripted map can be misty, rainy or
+  green-lit ([A map's atmosphere](docs/editor/ai-atmosphere.md)).
+- **The AI assistant plants forests and meadows.** `ed_scatter` strews trees, rocks, flowers or lily pads over an
+  area in one undoable step, keeping them off water, cliff edges and each other, with lily pads on the water only
+  ([Scattering doodads](docs/editor/ai-scatter.md)).
+- **The AI assistant makes ponds and small seas.** `ed_terrain ... pond` and `sea` dig smooth basins under one flat
+  surface, with soft shores and an optional sand or dirt bed, instead of the blocky cliff-edged holes `water` made
+  ([Ponds and seas](docs/editor/ai-ponds.md)).
+- **The AI assistant can set up a map's players and its name.** Over the editor's AI bridge it now turns player
+  slots on and off with their controller, race and name, and sets the map's name, author, description and suggested
+  players, so it can build a multiplayer map end to end ([Players and map texts](docs/editor/ai-players.md)).
+- **The AI assistant can open up or close a map's unplayable margin.** `ed_bounds` shows a map's camera margins,
+  playable area and camera bounds, and `ed_bounds margins` sets the margins as Map Properties' Size page does, with the
+  map edge and its pathing following, one undoable step ([A map's camera bounds](docs/editor/ai-bounds.md)).
+- **The AI assistant can give a map tiles from other tilesets.** `ed_tileset add` and `remove` change the map's ground
+  tiles as Modify Tileset does, so a Cityscape map can get Lordaeron's dark grass and paint it, one undoable step each
+  ([A map's tile list](docs/editor/ai-tileset.md)).
+- **The AI assistant turns triggers off and deletes them.** `ed_trig_set` switches a trigger's Enabled or Initially On,
+  such as a new map's Melee Initialization for a map that is no melee game, and `ed_trig_delete` removes one, each one
+  undoable step ([Turning triggers off](docs/editor/ai-triggers.md)).
+- **The AI assistant makes global variables and shared script functions.** `ed_trig_var` adds or changes a global as
+  the Variable editor does, and `ed_trig_header` sets the map's custom script code, so the triggers an agent writes
+  keep state and share functions, each one undoable step ([Global variables](docs/editor/ai-trigger-vars.md)).
+- **The AI assistant deletes custom objects it made by mistake.** `ed_obj_delete` takes a custom unit, item, ability
+  or upgrade out of the map as the Object Editor's Delete does, one undoable step, and refuses a standard object
+  ([Deleting custom objects](docs/editor/ai-obj-delete.md)).
+- **The AI assistant places creeps and critters without knowing the neutral player numbers.** `ed_spawn` and
+  `ed_unit_prop ... owner` take `hostile` and `passive` for Neutral Hostile and Neutral Passive, which a map numbers
+  12 and 15 or 24 and 27 depending on the editor that saved it.
+- **One Ctrl+Z takes back a whole AI request.** Every request the AI assistant sends to the map editor is now one
+  step of the undo history, however many trees, units or terrain edits it made, and a big request no longer pushes
+  older edits out of reach ([One undo step per AI request](docs/editor/ai-batch.md)).
+- **Redo works in a request from the AI assistant.** A redo inside one request was refused while its undo step was
+  still open; it now redoes the edit undone before it ([One undo step per AI request](docs/editor/ai-batch.md)).
+- **The editor's AI bridge now sees what you change while it works beside you.** `ed_changes` lists every edit, undo
+  and redo since a revision, yours and the AI's, and `ed_expect` stops an AI request made for a map you have changed
+  since. Placed units, doodads and regions can be named by their creation number (`#N`), so the AI no longer moves or
+  deletes the wrong object after you delete one.
+- **The editor's AI bridge re-skins cliffs without flattening them.** `ed_terrain ... clifftype <cliff>` changes only
+  the cliff type over an area, its cliff heights kept, so square city cliffs can become dirt cliffs in one undoable edit.
+- **The editor's AI bridge refuses a cliff type the map's tileset lacks.** `ed_terrain ... cliff <layer> <cliff>` and
+  `water <depth> <cliff>` now answer an error and change nothing, instead of reporting success while keeping the old
+  cliff type.
+- **Rivers the AI paints keep one depth.** Water the AI assistant paints in overlapping strokes no longer digs a
+  layer deeper with each stroke under a sinking surface; a river stays shallow water below its banks
+  ([Live AI bridge](docs/editor/ai-bridge.md)).
+- **One editor answers each AI bridge.** A second editor started on the folder a running one serves leaves it to
+  that one and says so, instead of sharing its requests at random and removing its session on quit
+  ([Live AI bridge](docs/editor/ai-bridge.md)).
+- **Map editor: instant palette search, Alt+Click eyedropper, and View Entire Map.** The Doodad and Unit palettes
+  now filter across all categories and races by name or 4-character raw ID, `Alt+Click` in the viewport samples
+  tiles, cliffs (`Alt+Shift+Click`), placed doodads, or placed units with their owner, and `View > View Entire Map`
+  (also in `Ctrl+K`) frames the whole map at once.
+- **Map editor: GUI trigger Event/Condition/Action authoring and JASS code generation.** The Trigger Editor now lets
+  you add, edit, enable/disable, and delete GUI Events, Conditions, and Actions with parameter editors backed by
+  `TriggerData.txt` and `TriggerStrings.txt`, and generates matching `war3map.j` code (events, condition functions,
+  parameterized actions, `SetVariable`, `IfThenElseMultiple`, and loops) on save.
+- **Trigger Editor global variable authoring.** Create, edit (name, type, array size, initial value) and delete global
+  `udg_*` variables directly inside the Variables dialog with full undo/redo and automatic `war3map.j` generation, and
+  dismiss the Trigger Editor's context menu with Escape ([Trigger Editor: Variables](docs/editor/trigger-variables.md)).
+- **The editor writes the script of maps with For Each and filter triggers.** Triggers that pick every player or
+  unit, filter them, join conditions or run loops are written into `war3map.j` as World Editor 1.29.2 writes them, so
+  such a map's script follows its changed triggers instead of keeping the old one
+  ([the nested functions](docs/editor/trigger-callbacks.md)).
+- **The editor's script declares the placed units and destructables a trigger names.** A map whose GUI triggers name
+  a placed unit or destructable now gets a `war3map.j` that declares them and creates the unit into its variable,
+  as World Editor 1.29.2 does, instead of a script the save's check refuses
+  ([the generated script](docs/editor/map-script.md#placements-a-trigger-names)).
+- **Validating catches errors in changed triggers.** File > Validate Map Triggers and the AI assistant's
+  `ed_validate` now check the script the changed triggers make, so broken custom code is reported there instead of
+  passing validation and then stopping the save ([Map script](docs/editor/script.md)).
+- **A renamed map shows its new name in the map list.** The editor now writes the map file's header from the map's
+  properties at every save, as World Editor does, so a new name, player count or map flags reach it too
+  ([docs/editor/map-header.md](docs/editor/map-header.md)).
+- **The editor draws new cliffs on a map that had none.** Water and cliffs made on a new map, by the AI bridge or a
+  brush, showed black holes where the cliff faces belong until the map was opened again; they now draw at once.
+- **Fishing-village huts placed in the editor no longer leave a long dark band beside them in game.** The editor's
+  baked map shadows now cast only what a doodad's Stand shows, so the huts' portrait background (and such geosets of
+  city buildings, barns, statues and other doodads) no longer shades the ground, as World Editor bakes it.
+- **Scenery at the edge of the view no longer shows geometry its animation hides.** Doodads at the top corners of the
+  view or under a zoomed-out camera drew their portrait or death geometry, like the fishing-village huts' backdrop
+  quad; they now keep the last frame they were shown with.
+- **LAN games between Windows and Linux show text again.** The player who joined saw no tooltips, an empty game menu
+  and no other interface text, because a Windows and a Linux build read each other's text settings at different
+  places. Both players now see every label.
+- **Maps that blank a HUD button's label no longer crash on load.** Battleships Crossfire 4.70 hides the Menu
+  button's text, and the game crashed on its first frame; the button now shows without a label, as in Warcraft III.
+- **Spells cast in a very crowded game no longer crash it.** With every entity slot in use, Flame Strike, Dark
+  Portal, Inferno, Rain of Chaos, Flare, Far Sight, Chemical Rage and Metamorphosis, Incinerate's explosion, a
+  delayed `UnitDamagePoint` and a Reincarnation or Ankh used to crash the game; now the effect is skipped and logged,
+  a morph does not start without the timer that ends it, and a hero that cannot be brought back dies as usual and
+  can be revived at an altar.
+- **A game error now ends the game cleanly instead of carrying on.** A broken server message, a save the game cannot
+  restore, a map it cannot read or a record it has run out of now sends you back to the menu with a "Game Error"
+  message, as in Quake 2. Before, the game printed the error and played on in a broken state, which could crash
+  later, or quit outright ([runtime: errors](docs/architecture/runtime.md#errors)).
+
 ## 0.7.1 (2026-12-11)
 
 First published 0.7 release (fixing macOS internet-play bundle packaging that stopped 0.7.0 from publishing). Ships
