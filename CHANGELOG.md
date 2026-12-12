@@ -27,6 +27,9 @@ beside you. Every player in a LAN or online game needs 0.8.0, and saves from ear
   applies at once. Reforged stays the default; Classic now matches 1.29.2's own colours, all 24 of them.
 - **RecompLauncher shows Reign of Chaos and The Frozen Throne as two games.** Each has its own tile and play time and
   starts its own edition in one click, from the same Warcraft III folder and saves; the Edition setting is gone.
+- **A LAN game counts down before it starts, as in the original.** After the host presses Start Game, every
+  player's chat shows "Game starting in 5", then 4, 3, 2 and 1, with a tick each second. The slots lock at once,
+  Cancel locks from 3 and the races from 2. New players can't join while the count runs.
 - **Generalized modern map editor platform.** The map editor now runs on a reusable pure-C platform (`editor/`)
   with Obsidian Dark and Studio Light themes, dockable and resizable panels, workspace presets (Terrain, Objects,
   Triggers, Assets), a `Ctrl+K` Command Palette with scene search, a searchable Scene Outliner, a Live Selection
@@ -70,6 +73,8 @@ beside you. Every player in a LAN or online game needs 0.8.0, and saves from ear
   carriage return as a box.
 - **Units can upgrade into units.** A unit's "Upgrades To" list now shows its buttons and works, as in 1.29.2, so
   Legion TD's Race Picker offers its races instead of an empty command card.
+- **Upgrade buttons that share a place all show.** A unit's "Upgrades To" buttons authored on the same command card
+  cell now spread over the free cells, as in 1.29.2, so Legion TD's Race Picker shows all ten races.
 - **Map-authored button tooltips show their text.** A map's own unit, item and ability tips read
   "TRIGSTR_2691"-style placeholders on the command card; they now show the map's words, as in Footman Frenzy's
   hero taverns.
