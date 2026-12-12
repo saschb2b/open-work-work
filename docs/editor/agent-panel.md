@@ -1,0 +1,122 @@
+# The Agent panel
+
+Part of the [map editor](../editor.md), for the [live AI bridge](ai-bridge.md).
+
+The bridge let an AI build a whole map in the user's editor, but the user could not see it work. The Console stayed
+"Ready", replies went to stderr and the mailbox only, a request's undo step was named after its first edit, and the
+user had no way to point at things for the AI. The Agent panel is the feed of what the AI does, after Unreal Engine's
+Multi-User activity feed and Unity's AI Assistant: one card per request, reviewed and taken back request by request.
+
+## What the user sees
+
+- **A bottom-dock tab, "Agent"**, beside the Console. The session's first request brings it to the front (and opens
+  the drawer) once. After that the user's choice of tab stands.
+- **The status bar's "AI working..." pill** while a request runs. Clicking it brings the Agent tab to the front.
+- **One card per request that changes something, newest first** (the last 32). A request with a label, or one that
+  edited, undid, redid or failed, has a card. One that only read (`ed_info`, `ed_list`, `ed_changes`, `screenshot`)
+  is counted in the header (`2 requests, 14 read-only`) and leaves no card, while the pill still shows it
+  working. An AI reads far more often than it edits: a card for each buried the edits, and a card that came and went
+  within a frame flickered. Each card shows, in rows, as the bottom dock is about a third of the window wide (one
+  row of everything overflowed into a scrollbar at 1600x900):
+  - its **badge**: `Working...`, `Done`, `N errors`, `Reverted` or `Kept`;
+  - its **name**: the label of `ed_begin "<label>"` (the MCP tool's `intent`, the CLI's `--intent`), else the
+    request's first command that is not `ed_begin`, `ed_end`, `wait` or a comment;
+  - its **chips** on the next rows, as many to a row as fit, what it touched: `+2 doodads`, `-1 unit`,
+    `3 units changed`, `terrain`, `tileset`, `triggers`, `objects`, `map properties`;
+  - its **buttons** on a row of their own;
+  - its first **error** on a line under it.
+- **Buttons on a card:**
+
+| Button | What it does | Greyed when |
+|---|---|---|
+| Show | Selects the doodads and units the request touched that are still there (else a region or camera it touched) and frames them and its terrain (at least 512 world units across) | Its map is not the one in front |
+| Revert | Undoes the request's history entries while they are what Ctrl+Z takes back next | A later change sits on top, a request is running, or a batch is open |
+| Restore | After Revert: redoes them | An edit since ended the redo history |
+| Keep | Accepts the request: the card offers no Revert any more | |
+
+  Revert, Restore and Keep show only on a card whose request made edits. Undoing an edit of the user's in between
+  makes the request's entries top again, so Revert comes back.
+- **Pin selection / Unpin** in the panel's header, and **Clear**, which drops every finished card. The header is
+  one row: the drawer opens 180 pixels tall, and each header row is a row of cards less.
+
+## Named undo steps
+
+`ed_begin "<label>"` names its batch (see [one undo step per AI request](ai-batch.md)). The Edit menu shows an AI
+request's step as `Undo AI: Shop area (3 edits)`, an unnamed AI batch as `Undo AI: Place Doodad (3 edits)`, one AI
+edit as `Undo AI: Place Doodad`. A named batch of the user's own (a command file's) is `Shop area (3 edits)`. The
+user's edits keep World Editor's names. A named batch is a group even with one edit, so it keeps its name
+(`Ed_BatchText` in `ed_batch.c`).
+
+## Who made an edit
+
+- **`edCmd_t.req`** is the serial of the bridge request that made an edit (`Ed_AgentReq`), 0 for the user's.
+  `Ed_Push` stamps it, and a batch's group takes its batch's. Revert reads it at the top of the history.
+- **`ed_undo` from the bridge stops at the user's edit**, an entry with `req` 0 (`by=user` in
+  [`ed_changes`](ai-changes.md)). Without the guard, an AI that miscounted its own edits took the user's work back
+  without a word. The guard replies an error, `ed_undo: the next edit to undo is the user's ...; 0 of 1 undone`, and
+  the request is `ok:false`. `ed_undo [count] force` takes the user's edits back too. A command file
+  (`com_cmdfile`) is the user's own script and is not held.
+- **A hand edit ends an AI batch left open.** An edit by someone other than the batch's maker (`req` differs) closes
+  the batch first and lands after it alone (`Ed_BatchTake`). Before, a request that left its batch open swallowed
+  the user's next edit, and Ctrl+Z or Revert took it back with the AI's.
+- **Still the request's: hand edits while it runs.** During a request's `wait`, `ed_stroke` or `ed_click` frames, an
+  edit by hand counts as the request's (as `by=ai` in `ed_changes`). Scripted-control input comes in as SDL events
+  exactly as a hand's, so the editor cannot tell them apart. Telling them apart needs the host to mark its queued
+  events (`cl_editor_input.c`), for example through a flag `editorExport_t.Event` is given (TODO in `ed_batch.c`).
+
+## Pointing the AI at things
+
+`ed_context` replies one line: the user's selection and the view's middle, or what the user pinned for the open map.
+
+```text
+context pinned=0 point=192,-64 doodads=#12,#13 units=#4
+```
+
+- **`point`** is the view's middle, the point the user looks at.
+- **Records:** `doodads=`, `units=` and `regions=` name the selected records by creation number (`#N`, as
+  `ed_move_obj` takes them), `cameras=` by index. Doodads and units come from the selection set; a region or camera
+  comes from the one the selection names. A layer holds at most 64, then `+N`.
+- **Pin selection** keeps the selection and the view's middle, so the user can click on while the AI works from the
+  pin (`pinned=1`). A line under the header then says what is pinned (`pinned for ed_context: 2 doodads around 192,-64`). Unpin
+  drops it.
+
+## The host's part
+
+`editorExport_t` gained `BridgeBegin(id, cmds)` and `BridgeEnd(ok)` (`EDITOR_API_VERSION` 9, `client/editor.h`).
+`CL_EditorBridgePoll` calls the first before the request's first command runs, and `CL_EditorBridgeFrame` the
+second once `response.json` is written. Watching `BridgeBusy` cannot do this: the host can read the next request in
+the frame right after it wrote the last answer, and the editor would merge the two. The editor counts a request's
+errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such as an unreadable request, as one.
+
+## Code and checks
+
+| File | Role |
+|---|---|
+| `games/warcraft-3/editor/ed_agent.c`, `ed_agent.h` | The cards, the panel, the pill, Show, Revert, Restore, Keep |
+| `games/warcraft-3/editor/ed_context.c`, `ed_context.h` | `ed_context`, Pin selection |
+| `games/warcraft-3/editor/ed_batch.c` | `ed_begin "<label>"`, a group's label and `req`, `Ed_BatchText`, a hand edit ending an AI batch |
+| `games/warcraft-3/editor/ed_doc.c` | `Ed_Push` stamps `edCmd_t.req` |
+| `games/warcraft-3/editor/ed_changes.c` | `Ed_ChangeRef`, `Ed_ChangeArea` (shared with the cards), `Ed_Changed` feeds the running card |
+| `games/warcraft-3/editor/ed_ai.c` | `ed_undo ... force`; `Ed_ReplyError` counts on the card |
+| `games/warcraft-3/editor/ed_viewsel.c` | `Ed_ViewRect`: Show frames a rectangle as a region's View Selection does |
+| `client/cl_editor_bridge.c`, `client/editor.h` | `BridgeBegin`, `BridgeEnd` |
+| `tools/oww_editor.py`, `tools/oww_mcp.py`, `tools/oww.py` | `intent` (MCP), `--intent` (CLI): `ed_begin "<intent>"`, its quotes and line breaks made harmless, 63 characters at most |
+
+- `editor_agent.the_agent_panel_shows_names_reverts_and_keeps_ai_requests`
+  (`games/warcraft-3/tests/test_editor_agent.c`, `make test-commands`) sends requests through the real mailbox in
+  both editions. A named request shows working with the pill, then done with `+2 doodads` and `terrain`, and the
+  Edit menu says `AI: Shop area (3 edits)`. Show selects and frames its doodads. Revert greys under a later request
+  and under the user's edit, and comes back when the user undoes it. Revert, then Restore, then Revert. `ed_undo`
+  refuses the user's edit until `force`. Keep.
+- `editor_agent_context.ed_context_tells_the_selection_and_pin_keeps_it`
+  (`games/warcraft-3/tests/test_editor_agent_context.c`): two selected doodads by creation number and the view's
+  middle; pinned, they stay after the user selects nothing; unpinned, they go.
+- `tests/test_oww_editor.py`: `intent` reaches `ed_begin` from the CLI function and the MCP tool, made harmless and
+  cut, and not with `batch: false`.
+
+## Not built yet
+
+- **Ask before applying:** a request's edits pending, outlined on the map, until Accept or Reject.
+- **An Outliner filter "Last AI request"** (the Outliner's own work; the cards' records are there to hook it to).
+- **A History panel with ai/user badges** (`editor/edp_history.c` supports named groups).
+- **Splitting a batch on a hand edit while its request runs** (see [who made an edit](#who-made-an-edit)).

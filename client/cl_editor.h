@@ -24,10 +24,11 @@ uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, voi
 void CL_EditorInputInit(void);
 void CL_EditorInputFrame(void (*event)(SDL_Event const *e));
 bool CL_EditorInputIdle(void);
-/* Live AI bridge (cl_editor_bridge.c, docs/editor/ai-bridge.md): atomic request/reply mailbox over ed_bridge. */
+/* Live AI bridge (cl_editor_bridge.c, docs/editor/ai-bridge.md): atomic request/reply mailbox over ed_bridge. Poll
+ * and Frame tell the module a request's begin and end (editorExport_t.BridgeBegin, BridgeEnd). */
 void CL_EditorBridgeInit(void);
-void CL_EditorBridgePoll(void);
-void CL_EditorBridgeFrame(void);
+void CL_EditorBridgePoll(editorExport_t const *ex);
+void CL_EditorBridgeFrame(editorExport_t const *ex);
 void CL_EditorBridgeShutdown(void);
 void CL_EditorBridgeReply(cstring_t line);
 bool CL_EditorBridgeBusy(void);

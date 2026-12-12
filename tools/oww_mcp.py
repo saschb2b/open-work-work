@@ -105,12 +105,17 @@ TOOLS = [
                        "one undo step unless batch=false. The user edits the same map meanwhile: ed_changes <rev> "
                        "lists what changed since a revision, ed_expect <rev> first in a call stops it if the map moved "
                        "on, and #N (ref=#N in ed_list) names a placed record by creation number instead of an index. "
+                       "Give intent, a few words saying what the call does for the user (\"Shop area\"): the user "
+                       "watches each call as a card in the editor's Agent panel and undoes it as \"Undo AI: <intent>\". "
+                       "ed_undo does not take back the user's own edits unless its last word is force. "
                        "Set screenshot=true to inspect the live viewport inline.",
         "inputSchema": {"type": "object", "required": ["commands"], "properties": {
             "commands": {"type": "array", "items": {"type": "string"},
                          "description": "Ordered editor console commands to execute in the live editor"},
             "screenshot": {"type": "boolean", "description": "Capture and return the live editor viewport image"},
             "batch": {"type": "boolean", "description": "The call's edits one undo step (default true)"},
+            "intent": {"type": "string", "description": "What the call does, in a few words (at most 63 characters): "
+                                                         "names its undo step and its Agent panel card"},
             "bridge": {"type": "string", "description": "Custom bridge directory (default: user editor-bridge)"},
             "timeout": {"type": "number", "description": "Seconds to wait for the response (default 15)"},
         }},
@@ -160,7 +165,8 @@ def call(name, args):
                 cmds = [str(c) for c in (args.get("commands") or [])]
                 ok, text, pic = oww_editor.run_commands(cmds, bdir, capture=bool(args.get("screenshot")),
                                                         timeout=float(args.get("timeout") or 15.0),
-                                                        batch=bool(args.get("batch", True)))
+                                                        batch=bool(args.get("batch", True)),
+                                                        intent=str(args.get("intent") or ""))
                 content = [{"type": "text", "text": text}]
                 if pic:
                     content.append(picture_content(pic))
