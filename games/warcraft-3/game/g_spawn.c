@@ -397,10 +397,18 @@ edict_t *G_Spawn(void) {
             return e;
         }
     }
+    return G_SpawnFresh();
+}
+
+/* The next slot past every one handed out, never a freed one, so consecutive calls give consecutive slots: the
+ * waypoint ring (G_InitWaypoints) is addressed as base + index. */
+edict_t *G_SpawnFresh(void) {
     /* The last slots are headroom while reclaimed effect slots sit out their one-second reuse delay. */
     if (globals.num_edicts + G_EDICT_RECLAIM_HEADROOM >= globals.max_edicts) G_ReclaimFinishedEffects();
+    /* Not gi.error, which drops the session (Quake 2's ED_Alloc does): about forty callers skip their effect, missile
+     * or marker on NULL, and a full table must not end an RTS game. Those that cannot go on check and raise it. */
     if (globals.num_edicts >= globals.max_edicts) {
-        gi.error("G_Spawn: no free edicts (%d max)\n", globals.max_edicts);
+        fprintf(stderr, "G_Spawn: no free edicts (%d max)\n", globals.max_edicts);
         return NULL;
     }
     edict_t *edict = &g_edicts[globals.num_edicts++];

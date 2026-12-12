@@ -56,8 +56,9 @@ struct war3map {
     uint32_t num_cliffs;
 };
 
-/* Synchronous format parsers cooperatively yield through the caller-owned callback. */
-bool CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield);
+/* Synchronous format parsers cooperatively yield through the caller-owned callback. A map that cannot be loaded
+ * raises ERR_DROP (Com_Error, or gi.error in the game module) and does not return (docs/architecture/runtime.md#errors). */
+void CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield);
 uint32_t CM_GetMapChecksum(void);
 bool CM_IsMapLoaded(cstring_t mapFilename);
 float CM_GetHeightAtPoint(float sx, float sy);

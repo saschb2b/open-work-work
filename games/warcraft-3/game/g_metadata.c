@@ -1093,7 +1093,9 @@ slkTestData_t *G_SetSLKRows(cstring_t slk, slkTestData_t *data) {
             slkTestData_t *old = calloc(1, sizeof(*old));
             if (!old) return NULL;
             old->rows = *store->rows; old->count = *store->count;
-            if (!data->rows) {
+            /* No rows and no text is a saved empty table (the fixture data has no DestructableData.slk): restore it.
+             * It used to fail the parse and leave the fixture's rows installed for every later test. */
+            if (!data->rows && data->text) {
                 data->count = Stb_SlkLoadBuffer(data->text, store->schema, &data->rows, store->row_size);
                 if (!data->count) { free(old); return NULL; }
             }

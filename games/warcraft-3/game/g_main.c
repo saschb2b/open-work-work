@@ -781,13 +781,9 @@ void G_ApplyTilesetWaterHeight(mapInfo_t const *info) {
 static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     double const map_start = GAME_MAP_LOAD_NOW();
     double stage_start = map_start;
-    if (!CM_LoadMap(mapFilename, yield)) {
-        GAME_MAP_LOAD_REPORT(mapFilename, "CM_LoadMap-failed", stage_start);
-        G_SetMapUnitOverrides(NULL);
-        G_SetMapAbilityOverrides(NULL);
-        G_SetMapUpgradeOverrides(NULL);
-        return false;
-    }
+    /* A map it cannot load drops the session through gi.error and does not return; the drop's SV_Shutdown runs the
+     * game's Shutdown, whose ShutdownUnitData clears the previous map's overrides as this branch once did. */
+    CM_LoadMap(mapFilename, yield);
     GAME_MAP_LOAD_REPORT(mapFilename, "CM_LoadMap", stage_start);
     stage_start = GAME_MAP_LOAD_NOW();
     yield();
@@ -2020,6 +2016,8 @@ static void G_RunFrame(void) {
     /* After the resource compare pass so Team Resources follows an owner's
      * gold/lumber/food change in the same frame as that owner's console. */
     G_UpdateMultiboards();
+    /* Again: the leaderboard hangs below the multiboard, so a board that changed height this frame re-anchors it. */
+    G_UpdateLeaderboards();
     G_UpdateClientUnitShortcuts();
 
     /* RemovePlayer queues its fallback result UI instead of writing it inline.

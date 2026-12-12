@@ -115,13 +115,15 @@ static int PF_RegisterMedia(gameMediaRequest_t const *request) {
     return 0;
 }
 
+/* Quake 2's PF_error: the game's error drops the session and never returns (docs/architecture/runtime.md#errors). It
+ * used to print and return, so the game ran on with the state it had just refused (issue #479). */
 void PF_error(cstring_t fmt, ...) {
-    char msg[1024];
+    char msg[MAXPRINTMSG];
     va_list argptr;
     va_start(argptr,fmt);
     vsnprintf(msg, sizeof(msg), fmt, argptr);
     va_end(argptr);
-    fprintf(stderr, "Game Error: %s\n", msg);
+    Com_Error(ERR_DROP, "Game Error: %s", msg);
 }
 
 

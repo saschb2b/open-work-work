@@ -101,7 +101,7 @@ palette (`re.TeamColor`, `R_TeamColor` in `games/warcraft-3/renderer/r_game.c`):
 - **Text frames** set `UIFLAG_TEAM_COLOR` (`common/shared.h`) and carry the index in `color.r`; `SCR_GetDrawText`
   (`client/cl_layout.c`) swaps in the palette's colour and keeps the frame's alpha. Leaderboard rows
   (`hud_leaderboard.c`) and the Team Resources multiboard's names (`hud_multiboard.c`, the cell's
-  `value_team_color`) use it. This needed protocol 41.
+  `value_team_color`) use it. This needed protocol 42.
 - **Minimap Ally Color Mode**: the ally teal and enemy red markers are palette entries 2 and 0.
 - **The gamepad's radial menu** and **the editor's Scenario player boxes** (`Ed_SCColor`) ask `re.TeamColor` directly.
 

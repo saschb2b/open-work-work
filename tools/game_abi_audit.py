@@ -44,6 +44,8 @@ def audit(source, table, budget, data=(), forbidden=()):
         decl = " ".join(decl.split())
         if not decl or decl in data:
             continue
+        # One trailing __attribute__((...)) is allowed: gi.error is declared noreturn with a printf format.
+        decl = re.sub(r"\s*__attribute__\s*\(\((?:[^()]|\([^()]*\))*\)\)$", "", decl)
         field = re.fullmatch(r"[^#{}()]+\(\*([A-Za-z_]\w*)\)\s*(\([^#{}]*\))", decl)
         if not field or not single_parameter_list(field[2]):
             raise ValueError(f"{table}: expected a flat typed callback: {decl}")

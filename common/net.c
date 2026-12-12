@@ -150,7 +150,15 @@ int NET_GetLoopPacket(NETSOURCE netsrc, netadr_t *from, sizeBuf_t *msg) {
     FOR_LOOP(i, 4) {
         ((char *)&size)[i] = buf->data[(buf->read++) % ARRAY_COUNT(buf->data)];
     }
-    assert(size < MAX_MSGLEN);
+    /* A packet larger than the reader's buffer is dropped, as NET_GetUDPPacket drops one, and the next one is read.
+     * It used to be copied whole past msg->maxsize (only a debug assert against MAX_MSGLEN guarded it), which smashed
+     * a small stack buffer (issue #439). */
+    if (size > msg->maxsize) {
+        fprintf(stderr, "NET_GetLoopPacket: dropped %u-byte packet, reader holds %u\n", size, msg->maxsize);
+        buf->read += size;
+        NET_UnlockLoopback(buf);
+        return NET_GetLoopPacket(netsrc, from, msg);
+    }
     FOR_LOOP(i, size) {
         ((char *)msg->data)[i] = buf->data[(buf->read++) % ARRAY_COUNT(buf->data)];
     }

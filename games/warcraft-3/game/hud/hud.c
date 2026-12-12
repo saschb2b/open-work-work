@@ -160,6 +160,7 @@ static uiLabel_t MakeLabel(frameDef_t const *frame) {
         .shadowx = (int16_t)(frame->Font.ShadowOffset.x * UI_FRAMEPOINT_SCALE),
         .shadowy = (int16_t)(frame->Font.ShadowOffset.y * UI_FRAMEPOINT_SCALE),
         .shadow = frame->Font.ShadowColor,
+        .flags = frame->Font.LabelFlags,
     );
 }
 
@@ -920,13 +921,25 @@ void UI_ResetHud(void) {
     UI_ClearTemplates();
 }
 
-/* Retail positions the timer dialog, leaderboard and multiboard in game code, not FDF: they stack in the top-right
- * corner of the whole screen, mirroring the Hero shortcuts on the left.  One full-width anchor carries all three. */
+/* Retail positions the timer dialog, leaderboard and multiboard in game code, not FDF. On a 16:9 screen 1.29.2 puts
+ * the timer dialog at the screen's top-right edge, mirroring the Hero shortcuts on the left, but hangs the multiboard
+ * and leaderboard under the resource bar at the 4:3 HUD's edge (#466): two anchors, the second one per viewer. */
 void UI_LoadHudCorner(void) {
     UI_InitFrame(&hud.corner, FT_SIMPLEFRAME);
     hud.corner.ui_flags |= UIFLAG_EXTEND_WIDESCREEN_X;
     UI_SetSize(&hud.corner, UI_BASE_WIDTH, UI_BASE_HEIGHT);
     UI_SetPoint(&hud.corner, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+    UI_InitFrame(&hud.boards, FT_SIMPLEFRAME);
+    UI_SetSize(&hud.boards, UI_BASE_WIDTH, UI_BASE_HEIGHT);
+    UI_SetPoint(&hud.boards, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+}
+
+/* The board column follows the resource bar: the 4:3 HUD's edge in the Classic HUD, the screen's in the Modern HUD,
+ * which pins the resource bar there (docs/architecture/ui-canvas.md). Each board layer writes it for its viewer. */
+void UI_WriteBoardColumn(gameClient_t const *client) {
+    hud.boards.ui_flags &= ~UIFLAG_EXTEND_WIDESCREEN_X;
+    if (UI_ClientModernHud(client)) hud.boards.ui_flags |= UIFLAG_EXTEND_WIDESCREEN_X;
+    UI_WriteFrame(&hud.boards);
 }
 
 void UI_LoadHud(void) {

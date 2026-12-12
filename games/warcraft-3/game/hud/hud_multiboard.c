@@ -138,20 +138,33 @@ static void MultiboardButtonArt(bool minimized) {
             art[i].part->Backdrop.Background = UI_LoadTexture(minimized ? art[i].closed : art[i].open, true);
 }
 
-/* Retail places the board in game code: the Multiboard frame (the minimize button's square) hangs from the top-right
- * corner below the timer dialog and leaderboard; MultiBoard.fdf lays the title strip, backdrop and list around it. */
+/* The Multiboard frame's top: right under the resource bar, or below a timer dialog the viewer sees, which stacks in
+ * the same column on a 4:3 screen and in the Modern HUD. */
+static float MultiboardTop(uint32_t player) {
+    float const timer = UI_TimerDialogLeaderboardOffset(player);
+    return timer > 0.0f ? HUD_HERO_SHORTCUT_TOP_Y + timer : HUD_MULTIBOARD_TOP_Y;
+}
+
+/* The board's height from the Multiboard frame's top: the button square, then (open) the cells' backdrop, which
+ * MultiBoard.fdf tucks up into the button (its top point's offset, 0.0057 in retail). */
+static float MultiboardHeight(multiboardView_t const *view) {
+    MultiBoard_t const *mb = &hud.multiboard;
+    float const tuck = mb->MultiboardBackdrop->Points.y[FPP_MIN].offset;
+    return view->minimized ? mb->Multiboard->Height : mb->Multiboard->Height - tuck + MultiboardMeasure(view).body;
+}
+
+/* Retail places the board in game code: the Multiboard frame (the minimize button's square) hangs from the board
+ * column flush with the resource bar's right edge; MultiBoard.fdf lays the title strip, backdrop and list around it. */
 static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     MultiBoard_t *mb = &hud.multiboard;
     multiboardMetrics_t const m = MultiboardMeasure(view);
-    uint32_t const viewer = ent->client->ps.number;
-    float const top = HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(viewer) +
-                      UI_LeaderboardMultiboardOffset(viewer);
+    float const top = MultiboardTop(ent->client->ps.number);
     frameDef_t *body = mb->MultiboardBackdrop, *list = mb->MultiboardListContainer;
     uint32_t list_number;
 
     memset(&mb->Multiboard->Points, 0, sizeof(mb->Multiboard->Points));
     mb->Multiboard->AnyPointsSet = false;
-    UI_SetPoint(mb->Multiboard, FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT, -HUD_HERO_SHORTCUT_EDGE_X, -top);
+    UI_SetPoint(mb->Multiboard, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, 0.0f, -top);
     MultiboardButtonArt(view->minimized);
     /* The title is the map's text, not a string-table key; MultiboardSetTitleTextColor is still a stub (TODO in
      * api_multiboard.h), so the FDF's FontColor stands. */
@@ -159,7 +172,7 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     body->Height = m.body;
 
     UI_WriteStart(WC3_LAYER_MULTIBOARD);
-    UI_WriteFrame(&hud.corner);
+    UI_WriteBoardColumn(ent->client);
     UI_WriteFrame(mb->Multiboard);
     UI_WriteFrame(mb->MultiboardMinimizeButton);
     /* The strip's width is the client-measured title or the cells' width, whichever is wider; the title text centers
@@ -250,7 +263,7 @@ void UI_LoadHudMultiboard(void) {
         return;
     }
     strip = mb->MultiboardTitleBackdrop;
-    UI_SetParent(mb->Multiboard, &hud.corner);
+    UI_SetParent(mb->Multiboard, &hud.boards);
     UI_SetOnClick(mb->MultiboardMinimizeButton, "multiboard_minimize");
     /* Retail's board sizes the title strip in code. The carrier takes the strip's FDF right edge (0.0057 into the
      * minimize button) and height; the strip's left edge, which SetAllPoints left on the 0.024 button square, follows
@@ -265,31 +278,57 @@ void UI_LoadHudMultiboard(void) {
                                     .targetPos = FPP_MIN);
 }
 
+/* The board a viewer sees: its map's multiboard, else Team Resources when that shows anyone (filling team_cells);
+ * false for none. Skin keys resolve for ui_current_client, which the caller sets to the viewer. */
+static bool MultiboardViewFor(gameClient_t *client, multiboardView_t *view) {
+    uint32_t const index = (uint32_t)(client - game.clients);
+    multiboard_t *board = MultiboardBound() ? G_VisibleMultiboard(index) : NULL;
+    uint32_t rows;
+    if (board) {
+        *view = (multiboardView_t){ .cells = board->cells, .rows = board->rows, .cols = board->cols,
+                                    .title = board->title, .minimized = board->minimized_clients & (1u << index) };
+        return true;
+    }
+    rows = !MultiboardBound() || G_IsMultiboardSuppressed(&client->ps) ? 0 : TeamResourcesRows(client->ps.number);
+    /* TODO: GlobalStrings' TEAM_RESOURCES title is TFT-only; ROC's Team Resources board has no authored title. */
+    *view = (multiboardView_t){ .cells = team_cells, .rows = rows, .cols = BZ_WC3_MB_TEAM_COLS,
+                                .title = "Team Resources",
+                                .minimized = level.team_resources_collapsed_clients & (1u << index) };
+    return rows != 0;
+}
+
+/* Where the viewer's multiboard ends below the screen's top, 0 when none shows: the leaderboard hangs below it. */
+float UI_MultiboardBottom(gameClient_t *client) {
+    gameClient_t *const old = ui_current_client;
+    multiboardView_t view;
+    float bottom;
+    UI_SetCurrentClient(client);
+    bottom = MultiboardViewFor(client, &view) ? MultiboardTop(client->ps.number) + MultiboardHeight(&view) : 0.0f;
+    UI_SetCurrentClient(old);
+    return bottom;
+}
+
 void UI_WriteMultiboard(edict_t *ent) {
     gameClient_t *client;
-    multiboard_t *board;
-    uint32_t client_index, rows;
+    multiboardView_t view;
+    uint32_t index;
+    float bottom = 0.0f;
 
     if (!ent || !(client = ent->client)) return;
-    client_index = (uint32_t)(client - game.clients);
-    board = MultiboardBound() ? G_VisibleMultiboard(client_index) : NULL;
+    index = (uint32_t)(client - game.clients);
     /* Skin keys (the icons, the minimize arrows) resolve for this viewer's race. */
     UI_SetCurrentClient(client);
-    rows = board || !MultiboardBound() || G_IsMultiboardSuppressed(&client->ps) ? 0
-                                                                                : TeamResourcesRows(client->ps.number);
-    if (board)
-        MultiboardWrite(ent, &(multiboardView_t){
-            .cells = board->cells, .rows = board->rows, .cols = board->cols, .title = board->title,
-            .minimized = board->minimized_clients & (1u << client_index),
-        });
-    else if (rows)
-        /* TODO: GlobalStrings' TEAM_RESOURCES title is TFT-only; ROC's Team Resources board has no authored title. */
-        MultiboardWrite(ent, &(multiboardView_t){
-            .cells = team_cells, .rows = rows, .cols = BZ_WC3_MB_TEAM_COLS, .title = "Team Resources",
-            .minimized = level.team_resources_collapsed_clients & (1u << client_index),
-        });
-    else
+    if (MultiboardViewFor(client, &view)) {
+        MultiboardWrite(ent, &view);
+        bottom = MultiboardTop(client->ps.number) + MultiboardHeight(&view);
+    } else {
         UI_ClearLayer(ent, WC3_LAYER_MULTIBOARD);
+    }
+    /* A board that grew, shrank, moved or went re-anchors the leaderboard below it; the same height does not. */
+    if (index < MAX_CLIENTS && hud.multiboard_bottom[index] != bottom) {
+        hud.multiboard_bottom[index] = bottom;
+        level.leaderboard_dirty_clients |= 1u << index;
+    }
     UI_SetCurrentClient(NULL);
 }
 

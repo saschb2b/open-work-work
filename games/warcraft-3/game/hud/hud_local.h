@@ -43,6 +43,12 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 /* Persistent top-edge HUD controls share these authored screen offsets. */
 #define HUD_HERO_SHORTCUT_EDGE_X 0.0060f
 #define HUD_HERO_SHORTCUT_TOP_Y  0.0350f
+/* 1.29.2 hangs the multiboard right under the resource bar (ResourceBar.fdf, 0.0218 tall), flush with its right edge,
+ * and a shown leaderboard below it. Probes at 16:9 (docs/games/warcraft-3/multiboard-and-texttag.md#hud) put the
+ * board's border 0.0261 down and 0.0111 above the leaderboard's; both values below match those borders to a pixel
+ * at 1800 px a unit, the border art drawing about 0.003 inside each frame edge. */
+#define HUD_MULTIBOARD_TOP_Y 0.0233f // FDF units; Multiboard frame's top, 1.29.2's border at 0.0261 less our art inset
+#define HUD_BOARD_STACK_GAP 0.0044f // FDF units; multiboard frame bottom to leaderboard top, 0.0111 between borders
 #define WC3_HUD_PORTRAIT_X        0.211f
 #define WC3_HUD_PORTRAIT_Y        0.4865f
 #define WC3_HUD_PORTRAIT_WIDTH    0.0835f
@@ -119,8 +125,14 @@ typedef struct {
     float game_result_original_height;
     CinematicPanel_t cinematic;
     TimerDialog_t timer_dialog;
-    /* Full-width top-right anchor the timer dialog, leaderboard and multiboard stack under; each layer writes it. */
+    /* Full-width top-right anchor the timer dialog hangs from, at the screen's edge as in 1.29.2. */
     FRAMEDEF corner;
+    /* The multiboard and leaderboard column's anchor, written per viewer by UI_WriteBoardColumn: the 4:3 HUD in the
+     * Classic HUD, the whole screen in the Modern one; both put the boards under the resource bar. */
+    FRAMEDEF boards;
+    /* Runtime-only, by client slot: where the multiboard last written for that viewer ends (0 for none), so a board
+     * that grew, shrank or went re-anchors the leaderboard below it. */
+    float multiboard_bottom[MAX_CLIENTS];
     LeaderBoard_t leaderboard;
     color32_t leaderboard_default_title_color;
     color32_t leaderboard_default_item_color;
@@ -204,8 +216,9 @@ float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_LoadHudCorner(void);
+void UI_WriteBoardColumn(gameClient_t const *client);
 void UI_LoadHudMultiboard(void);
-float UI_LeaderboardMultiboardOffset(uint32_t player_num);
+float UI_MultiboardBottom(gameClient_t *client);
 void UI_WriteFrameValue(frameDef_t const *frame, float value);
 void UI_WriteFrameWithChildrenSizedToText(uiSizeToTextParams_t const *params);
 uint32_t UI_GetWrittenFrameNumber(frameDef_t const *frame);

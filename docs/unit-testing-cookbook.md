@@ -19,6 +19,15 @@ test-core (`build/bin/test_openwarcraft3`) links the client files against `test_
 that gains `static` state of its own adds its clear there. A test that draws or hit-tests sets the renderer imports
 it reaches itself; the client never checks an `re.*` entry for NULL (`.claude/rules/c-style.md`).
 
+test-menu (`build/bin/test_openwarcraft3_ui`) links the menu library itself. Its before-each hook,
+`test_menu_before_each` in `games/warcraft-3/tests/test_menu_fdf.c`, starts every test as a fresh process would:
+`reset_ui_state`'s imports, then `M_Shutdown` (no screen, no glue transition, no frames, not initialized), an active
+menu, the LAN screen in browser mode, the 1000x750 stretched window and the Reign of Chaos edition. The `menu_*`
+console commands outlive `M_Shutdown`, as in the game, where they are registered once per process;
+`test_command_imports` registers them (`UI_RegisterMenuCommands`), so a test that runs one does not need an earlier
+test's `M_Init` (issue #497). What a screen keeps across visits on purpose, such as the Internet list's sort and
+filters, is restored by the test that changes it.
+
 **A test sets every piece of state its assertions depend on**: the weapon, attack and armor type, the constants, the
 SLK rows and the upgrade or ability levels it reads. The fixture archive has no `UnitWeapons.slk`, so a unit from
 `alloc_test_unit` has no authored attack type; a test that goes through a melee or ranged gate sets
@@ -69,12 +78,18 @@ State that outlived a test and broke another, and where it is reset now:
 | `g_models[]`, filenames cached at indices a `game_test_media.ModelIndex` stub handed out | a later model got another model's sequences | `reset_test_state` (`G_FreeModels`) |
 | `world.info`'s default zoom override | the next camera reset used 1800 instead of 1650 | the test that sets it restores it |
 | A staged difficulty transition (`ChangeLevel`) | a later `gameresult_reduce_difficulty` did nothing | `reset_test_state` (`G_TestResetScoreTransition`) |
+| The `menu_*` console commands, registered by the first test that called `M_Init` | 53 of test-menu's 191 tests failed alone, `menu_fdf.options_video_mode_*` among them (issue #497) | `test_command_imports` (`UI_RegisterMenuCommands`) |
+| The menu's own state: `M_SetActive`, a glue transition left running, `M_Init` with no screen | `M_MouseEvent` and `M_Refresh` ignored a later test's clicks and ticks | test-menu's `test_menu_before_each` (`M_Shutdown`) |
+| The fixture's edition (`test_fs_expansion`), the window, `lan.mode` after a skirmish | campaign titles of The Frozen Throne; a refused skirmish entry looked accepted | `test_menu_before_each` |
+| The Internet list's sort and filters, kept across visits as in the game | the room it expected first came later | the test that changes them restores them |
 | A queued `menu_main` or `menu_disconnected` command | ran inside a later client test's key event | the client test that sends keys drops what is queued |
 | The client canvas (window size and policy) | pixel hit tests missed the HUD | the client tests that click resolve their own |
 | `gamepad_unready_reset`, spent by an earlier frame that was not ready | the release frame was skipped | the test that needs it sets it |
 | A 2.5 s minimap ping from `net.minimap_ping_packet_reaches_generic_client_state` | the loading-minimap test drew it through a NULL `re.WorldToMinimap` and crashed | test-core's `test_client_reset` (`CL_ClearMinimap`) |
 | Layout layers and open client windows | layout draws called renderer imports the next test never set; console hit tests and `net.screen_layout_draws_client_windows` miscounted | test-core's `test_client_reset` |
 | `cl.selection`, read as the "unchanged" value before `test_client_stubs_init()` zeroed it | `net.set_selection_rejects_*` compared against a stale count | the tests set a selection after the reset and assert what the message leaves |
+| Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
+| `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
 
 ## Warcraft III
 

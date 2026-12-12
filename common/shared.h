@@ -1237,8 +1237,10 @@ typedef struct {
     uint16_t lineheight; /* distance from one line to the next; 0 = the renderer's own advance for the font */
     int16_t shadowx, shadowy; /* text shadow offset, positive y up as in FDF FontShadowOffset */
     color32_t shadow; /* FDF FontShadowColor; alpha 0 draws no shadow */
-    uint16_t reserved; /* written as 0; the tail padding the enum bitfields used to imply, keeping the 20-byte image */
+    uint16_t flags; /* UILABEL_* bits; was the written-as-0 tail padding the enum bitfields implied (protocol 41) */
 } uiLabel_t;
+
+#define UILABEL_CUT_AT_WRAP (1u << 0) // label flag; a line that would wrap at the frame's width ends there (#496)
 
 /* The layout wire copies uiLabel_t byte for byte, so it must lay out alike under the Unix and the Microsoft bitfield
  * rules (MinGW's -mms-bitfields default). These pin the Unix image; `make test-wire-abi` checks them under both. */
