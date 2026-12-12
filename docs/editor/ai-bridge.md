@@ -32,6 +32,14 @@ viewport immediately, so the user can watch edits happen and undo any AI step wi
 
 If any command emits an `error:` line, `ok` is `false`.
 
+**One editor per folder.** An editor started on a folder whose `session.json` names another running process
+(`Sys_ProcessAlive`, `common/sys_parent.c`) leaves it to that one, logs `ai bridge at DIR is served by editor pid N`
+and takes no requests; give it another `ed_bridge` to drive both. Two editors on one folder both read its one
+`request.cmd`, so a request ran in whichever came first, and the first to quit removed the session the other still
+served. A `session.json` of an ended process (a crash) is taken over. Checked by
+`editor_bridge_owner.a_live_editors_folder_is_left_to_it_and_a_leftover_session_is_taken`
+(`games/warcraft-3/tests/test_editor_bridge_owner.c`).
+
 ## High-level AI commands
 
 All commands log to `stderr` (`editor: ...`) and emit structured lines to `editorImport_t.Reply` (`EDITOR_API_VERSION`

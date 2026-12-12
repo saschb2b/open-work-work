@@ -212,6 +212,7 @@ void Sys_Quit(void);
 void Sys_ParentRemember(void);
 void Com_ParentWatchInit(void);
 bool Com_ParentGone(uint32_t now);
+bool Sys_ProcessAlive(int pid); /* common/sys_parent.c: a process with that id runs */
 void Sys_OpenURL(cstring_t url);
 bool Sys_OpenFolder(cstring_t path);
 /* stderr gets a buffer on Windows and is flushed by a timer, exit, a crash and abort (common/sys_log.c); main calls it
