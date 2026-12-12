@@ -11,6 +11,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Keyboard Scroll | `cl_camera_scroll_speed` | slider as Mouse Scroll; the arrow keys and the gamepad stick |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
+| Gameplay | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); in both Options screens, below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |
@@ -29,7 +30,10 @@ The checkbox and scroll-slider rows are the table `option_controls` in
 and Audio Mode are `sound_volumes` and `sound_mode_row` in `games/warcraft-3/common/sound_options.h`, shared by both
 Options screens; the Sound page's layout is `options_sound.c` (main menu) and `hud_menu_sound.c` (in game). Game Port
 keeps its code in `options_menu.c`. Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are
-gone: a slider at zero is the off switch.
+gone: a slider at zero is the off switch. HUD Layout and Player Colors are `gameplay_rows` in
+`games/warcraft-3/common/video_options.h`: the main menu clones its Chat Support row for each one after the first
+(`OptionsMenu_InitGameplayRows`), the Esc dialog its Difficulty label and popup (`UI_ConfigureGameMenuGameplay`), so
+a new Gameplay popup is one row there.
 
 ## The mix
 
