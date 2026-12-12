@@ -77,6 +77,10 @@ BZ_ABILITY_PROC(CAbilitySimpleSpell) {
         S_SpellCursorSplat(call->entity, 0.0f);
         return true;
     case A_VALIDATE: return true;
+    /* A toggle whose procedure keeps no other state is on while it holds its own status (Magic Defense, Poison
+     * Arrows), which S_ToggleUnitAbilityStatus and the timed status of its rawcode add and take away. */
+    case A_TOGGLE_ON: return (call->item->ability->flags & AB_TOGGLE) && G_UnitStatusLevel(ent, call->item->code);
+    case A_ORDER: return (call->item->ability->flags & AB_TOGGLE) && S_SpellToggleOrder(ent, call, false);
     case A_MOVE_LEAVE:
         /* Shared fallback for many procedures: only movement reads the channel. */
         cast = G_GetChannel(ent);
@@ -1292,18 +1296,37 @@ static void spell_order_accepted(edict_t *caster, ability_t const *spell) {
  * cast by rawcode and publish none (issue #463). An item's click issues its inventory slot's order in retail, which
  * this does not model, so it publishes nothing. */
 static void spell_issue_order(edict_t *caster, uint32_t code, spellTarget_t const *st, edict_t *source_item) {
-    cstring_t const order = source_item ? NULL : S_AbilityOrder(caster, code);
+    if (!source_item) S_SpellPublishOrder(caster, code, S_AbilityOrder(caster, code), st);
+}
+
+/* The issued-order events of a command-card click on `code`, `order` at the target `st`: a cast's order, a toggle's
+ * on or off order (S_ToggleOrder), an autocast's. */
+void S_SpellPublishOrder(edict_t *caster, uint32_t code, cstring_t order, spellTarget_t const *st) {
     uint32_t const id = G_OrderId(order);
-    if (source_item) return;
     if (!id) {
         /* Not every registered spell has an order the order table knows (fixtures without profile text included). */
-        fprintf(stderr, "spell_issue_order: '%.4s' names no order (%s); its click issues none\n", (cstring_t)&code,
+        fprintf(stderr, "S_SpellPublishOrder: '%.4s' names no order (%s); its click issues none\n", (cstring_t)&code,
                 order ? order : "no Order");
         return;
     }
     if (st->type == SPELL_TARGET_UNIT) G_PublishIssuedTargetOrder(caster, id, st->entity, caster->s.player, order);
     else if (st->type == SPELL_TARGET_POINT) G_PublishIssuedPointOrder(caster, id, &st->point, caster->s.player, order);
     else G_PublishIssuedImmediateOrder(caster, id, caster->s.player, order);
+}
+
+/* A toggle's A_ORDER: its on or off order (S_ToggleOrderState) turns it that way as its button does, by casting it
+ * or, for `autocast` (the arrows, whose button is a one-shot cast), by selecting its autocast. One that finds it
+ * that way already leaves it so and is accepted, as retail's "immolation" on a burning Demon Hunter; a cast that
+ * does not take (Immolation without its mana) is refused. These orders were refused before (issue #480). */
+bool S_SpellToggleOrder(edict_t *ent, abilityCall_t const *call, bool autocast) {
+    int const on = S_ToggleOrderState(call->item->code, call->order);
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    if (on < 0) return false;
+    if (!!S_AbilityMessage(ent, A_TOGGLE_ON, call) == on) return true;
+    if (autocast) return G_SetUnitAutocast(ent, call->item->code, on);
+    spell_message(ent, A_EXECUTE, call->item, &none);
+    G_InvalidateUnitCommands(ent);
+    return !!S_AbilityMessage(ent, A_TOGGLE_ON, call) == on;
 }
 
 /* Called when user clicks a target entity for a UNIT-target spell. */
@@ -2281,7 +2304,13 @@ void spell_cmd(edict_t *clent) {
         spell->proc != CAbilityColdArrows && spell->proc != CAbilityBlackArrow &&
         (spell->proc != CAbilityManaFlare || S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call))) {
         spellTarget_t target = { .type = SPELL_TARGET_NONE };
+        bool const on = !S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call);
         spell_message(caster, A_EXECUTE, &item, &target);
+        /* The click issues the on or off order it carried out, as the order natives do; it issued none before (issue
+         * #480). After the flip, since only the toggle knows whether it took (Immolation without its mana). An item's
+         * click issues none, as spell_issue_order. */
+        if (!clent->client->menu.ability_item && !!S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call) == on)
+            S_SpellPublishOrder(caster, code, S_ToggleOrder(code, on), &target);
         Get_Commands_f(clent);
         return;
     }

@@ -780,7 +780,7 @@ static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
     /* Any other spell the unit has answers the order S_AbilityOrder gives it (its profile Order, a Channel's Base
      * Order ID), last, so a stock ability the unit has keeps its order. Before, the order table above was the only
      * answer: "berserk", "slow" and a map's Channel on "berserk" were all refused (issue #462). */
-    return S_UnitAbilityForOrder(unit, order);
+    return S_UnitAbilityForOrder(unit, order, false);
 }
 
 static uint32_t issued_order_ids[MAX_ENTITIES];
@@ -1602,6 +1602,19 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     return true;
 }
 
+/* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
+ * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. It is instant: the unit keeps
+ * its current order. Unhandled when the unit has no toggle with that order. Refused before (issue #480). */
+static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
+    uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
+    abilityitem_t const item = S_AbilityItem(toggle);
+    abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    if (!toggle) return ABILITY_ORDER_UNHANDLED;
+    if (!S_AbilityMessage(self, A_ORDER, &call)) return ABILITY_ORDER_REJECTED;
+    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+    return ABILITY_ORDER_ACCEPTED;
+}
+
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 //    printf("%.4s %s\n", &self->class_id, order);
     if (!self || !order) {
@@ -1691,6 +1704,11 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
             }
             return accepted;
         }
+    }
+    switch (unit_toggle_order(self, order)) {
+    case ABILITY_ORDER_ACCEPTED: return true;
+    case ABILITY_ORDER_REJECTED: return false;
+    default: break;
     }
     if (!strcmp(order, "repairon")) {
         bool const accepted = S_SetRepairAutocast(self, true);

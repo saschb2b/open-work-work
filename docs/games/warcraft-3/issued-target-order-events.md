@@ -55,6 +55,10 @@ Channel's Base Order ID). A trigger on "a unit is issued an order" therefore see
 events, as in retail. A click the spell refuses issues nothing. Before, the click cast by rawcode and published no
 issued-order event, so `GetIssuedOrderId` stayed 0 (issue #463). Tests: `wc3_spell.button_click_*`.
 
+A toggle's click issues its on or off order (`defend`, `undefend`) once the flip took, and a right-click on an
+autocast its on or off order (`flamingarrows`, `healoff`); see
+[Toggle orders](ability-procedures.md#toggle-orders) (issue #480). Tests: `wc3_spell.toggle_*`.
+
 ## Known limitations
 
 - An item's inventory click issues its slot's order (`useslot1`..6) in retail; it publishes no issued-order event
