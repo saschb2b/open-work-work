@@ -790,7 +790,7 @@ Confirmed from `games/warcraft-3/game/skills/s_skills.c` and
 | Campaign entry | Registry status | Result |
 | --- | --- | --- |
 | `AOw2` War Stomp | `CAbilityWarStompCampaign` | campaign procedure reads its requested rawcode |
-| `ANsh` / `AOs2` Shockwave | `CAbilityShockwaveCampaign` / `CAbilityShockwaveCairne` | `S_ShockwaveExecute` line corridor, separate rawcodes; authored target mask filters both damage and cap contributors |
+| `ANsh` / `AOs2` Shockwave | `CAbilityShockwaveCampaign` / `CAbilityShockwaveCairne` | `S_ShockwaveExecute` travelling wave ([Shockwave](shockwave.md)), separate rawcodes; authored target mask filters both damage and cap contributors |
 | `ANcf` Breath of Fire | `CAbilityBreathOfFireCampaign` | shared campaign area-damage helper |
 | `Acdh`, `ANhw`, `ANhx` | campaign Drunken Haze, Healing Wave, and Hex procedures | currently share `campaign_status_execute`; verify each gameplay contract |
 | `ACs7`, `ACs8`, `Arsq`, `Arsg`, `Arsp`, `Acef`, `Arsw`, `AOls` | campaign summon procedures | share `campaign_summon_execute` with authored rawcodes |

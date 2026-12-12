@@ -9,13 +9,6 @@ static uint32_t blizzard_level(edict_t const *ent) {
     return level ? level : 1;
 }
 
-typedef struct {
-    edict_t *caster;
-    uint32_t code;
-    vec2_t direction;
-    float length, width;
-} shockwaveContext_t;
-
 #define ID_CARRION_WAVE_HIT MAKEFOURCC('C','W','h','t')
 static uint32_t carrion_wave_identity;
 static float carrion_clamp(float value, float low, float high) { return MIN(high, MAX(low, value)); }
@@ -152,18 +145,25 @@ void blizzard_think(edict_t *ent) {
     }
 }
 
-static bool shockwave_hits(edict_t *target, shockwaveContext_t const *ctx) {
-    vec2_t offset;
-    float along, across;
+static bool shockwave_target(edict_t *target, edict_t *caster, uint32_t code) {
+    return target->inuse && target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+           S_SpellAllowsAreaTarget(code, caster, target);
+}
 
-    if (!target->inuse || target == ctx->caster || !S_SpellIsAliveTarget(target) ||
-        !S_SpellIsEnemy(ctx->caster, target) ||
-        !S_SpellAllowsAreaTarget(ctx->code, ctx->caster, target)) return false;
-    offset = Vector2_sub(&target->s.origin2, &ctx->caster->s.origin2);
-    along = Vector2_dot(&offset, &ctx->direction);
-    across = offset.x * ctx->direction.y - offset.y * ctx->direction.x;
-    return along >= 0.0f && along <= ctx->length &&
-           fabsf(across) <= ctx->width + MAX(0.0f, target->collision);
+/* The hit marks of `wave` as one flag per edict slot, rebuilt in one pass from the saved marker edicts; markers
+ * allocated during this frame's impacts cannot affect its candidates. NULL when out of memory. */
+static uint8_t *carrion_wave_visited_map(edict_t *wave, carrionWave_t const *state, uint32_t count) {
+    uint8_t *visited = calloc(count, sizeof(*visited));
+    if (!visited) return NULL;
+    FOR_LOOP(i, count) {
+        edict_t const *mark = &globals.edicts[i];
+        if (mark->inuse && mark->class_id == ID_CARRION_WAVE_HIT && mark->owner == wave &&
+            mark->damage == wave->spawn_time && mark->variation == state->identity && mark->goalentity &&
+            mark->goalentity >= globals.edicts && mark->goalentity < globals.edicts + count &&
+            mark->resources == mark->goalentity->spawn_time)
+            visited[mark->goalentity - globals.edicts] = 1;
+    }
+    return visited;
 }
 
 /* Return the distance along *this frame's finite sweep*. A target outside
@@ -239,19 +239,8 @@ void carrion_wave_think(edict_t *wave) {
     if (step <= 0.001f) return;
     count = globals.num_edicts;
     candidates = malloc((size_t)count * sizeof(*candidates));
-    visited = calloc(count, sizeof(*visited));
+    visited = carrion_wave_visited_map(wave, state, count);
     if (candidates && visited) {
-        /* Reconstruct saved per-wave hit identities in a single pass. Markers
-         * allocated during impact cannot affect this frame's candidate set. */
-        FOR_LOOP(i, count) {
-            edict_t const *mark = &globals.edicts[i];
-            if (mark->inuse && mark->class_id == ID_CARRION_WAVE_HIT &&
-                mark->owner == wave && mark->damage == wave->spawn_time &&
-                mark->variation == state->identity && mark->goalentity &&
-                mark->goalentity >= globals.edicts && mark->goalentity < globals.edicts + count &&
-                mark->resources == mark->goalentity->spawn_time)
-                visited[mark->goalentity - globals.edicts] = 1;
-        }
         FOR_LOOP(i, count) {
             edict_t *target = &globals.edicts[i];
             float along;
@@ -325,10 +314,28 @@ static umove_t carrion_wave_visual_move = {
     .endfunc = carrion_wave_arrive
 };
 
-static umove_t shockwave_visual_move = {
-    .animation = "Stand",
-    .endfunc = G_FreeEdict
-};
+/* Sends a wave edict whose carrionWave_t is filled in from its previous_position along its direction for its
+ * travel_distance at its speed: the missile flies there and lands on the end (carrion_wave_arrive). The shared
+ * missile mover travels in 3D toward the support surface, so its velocity is scaled to keep Missilespeed the
+ * horizontal ground speed when the start and the end differ in height. False when the channel cannot be added. */
+static bool carrion_wave_launch(edict_t *missile, edict_t *caster) {
+    carrionWave_t const *state = G_GetCarrionWave(missile);
+    channel_t *cast = G_AddChannel(missile);
+    vec3_t endpoint;
+    float flat, spatial;
+    if (!cast) return false;
+    cast->owner_spawn_time = caster->spawn_time;
+    cast->origin = Vector2_mad(&state->previous_position, state->travel_distance, &state->direction);
+    endpoint = MAKE(vec3_t, cast->origin.x, cast->origin.y, CM_GetHeightAtPoint(cast->origin.x, cast->origin.y));
+    flat = Vector2_distance(&missile->s.origin2, &cast->origin);
+    spatial = Vector3_distance(&missile->s.origin, &endpoint);
+    missile->velocity = state->speed / 1000.0f * (flat > 0.0f ? spatial / flat : 1.0f);
+    missile->movetype = MOVETYPE_FLYMISSILE;
+    missile->aiflags |= AI_PROJECTILE_FIXED_TARGET;
+    missile->currentmove = &carrion_wave_visual_move;
+    G_StartProjectilePresentation(missile);
+    return true;
+}
 
 /* The selected point establishes direction; authored DataC controls travel. */
 static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t level,
@@ -344,10 +351,6 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     vec2_t direction;
     edict_t *missile;
     carrionWave_t *state;
-    channel_t *cast;
-    vec3_t endpoint;
-    float horizontal_distance;
-    float spatial_distance;
 
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 omits AUcs MissileArt and Missilespeed; the 1.29 row authors
@@ -395,54 +398,64 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     state->damage_per_target = MAX(0.0f, S_SpellData(code, level, 1));
     state->remaining_damage = MAX(0.0f, S_SpellData(code, level, 2));
     state->capped = state->remaining_damage > 0.0f;
-    cast = G_AddChannel(missile);
-    if (!cast) { G_FreeEdict(missile); return; }
-    cast->owner_spawn_time = caster->spawn_time;
-    cast->origin = Vector2_mad(&caster->s.origin2, travel, &direction);
-    endpoint = MAKE(vec3_t, cast->origin.x, cast->origin.y,
-                    CM_GetHeightAtPoint(cast->origin.x, cast->origin.y));
-    horizontal_distance = Vector2_distance(&caster->s.origin2, &cast->origin);
-    spatial_distance = Vector3_distance(&caster->s.origin, &endpoint);
-    /* The shared missile mover travels in 3D toward the support surface. Scale
-     * its velocity so authored Missilespeed remains the horizontal ground
-     * speed even when caster and destination terrain elevations differ. */
-    missile->velocity = speed / 1000.0f *
-        (horizontal_distance > 0.0f ? spatial_distance / horizontal_distance : 1.0f);
-    missile->movetype = MOVETYPE_FLYMISSILE;
-    missile->aiflags |= AI_PROJECTILE_FIXED_TARGET;
-    missile->currentmove = &carrion_wave_visual_move;
+    if (!carrion_wave_launch(missile, caster)) { G_FreeEdict(missile); return; }
     missile->think = carrion_wave_think;
-    G_StartProjectilePresentation(missile);
 }
 
-/* Shockwave's line damage resolves immediately, while its authored missile
- * travels along that same corridor as a presentation-only projectile. */
-static void shockwave_spawn_missile(edict_t *caster, uint32_t code, vec2_t const *direction,
-                                   float length, float speed) {
-    cstring_t art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
-    edict_t *missile;
-    channel_t *cast;
+/* Shockwave's wave, as measured in 1.29.2 (shockwave.md): a circle of the authored area, widening from Area to
+ * DataD over the travel, whose centre moves from `start` by `step` this frame. It hits every enemy within the circle
+ * plus the enemy's collision on the way, once. The cap splits what is left equally among the victims of the frame
+ * that reaches it; later victims take nothing. */
+static void shockwave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state, vec2_t const *start, float step) {
+    uint32_t const count = globals.num_edicts;
+    uint8_t *visited = carrion_wave_visited_map(wave, state, count);
+    uint32_t *hits = malloc((size_t)count * sizeof(*hits)), n = 0, damage;
 
-    if (!art || !*art || length <= 0.0f || speed <= 0.0f) return;
-    missile = G_Spawn();
-    if (!missile) return;
-    missile->class_id = code;
-    missile->owner = caster;
-    missile->s.player = caster->s.player;
-    missile->s.origin = caster->s.origin;
-    missile->s.origin2 = caster->s.origin2;
-    missile->s.angle = atan2f(direction->y, direction->x);
-    missile->s.model = G_RegisterModel(art);
-    if (!missile->s.model) { G_FreeEdict(missile); return; }
-    G_InheritUnitTeamColor(missile, caster);
-    cast = G_AddChannel(missile);
-    cast->owner_spawn_time = caster->spawn_time;
-    cast->origin = Vector2_mad(&caster->s.origin2, length, direction);
-    missile->velocity = speed / 1000.0f;
-    missile->movetype = MOVETYPE_FLYMISSILE;
-    missile->aiflags |= AI_PROJECTILE_FIXED_TARGET;
-    missile->currentmove = &shockwave_visual_move;
-    G_StartProjectilePresentation(missile);
+    if (hits && !(state->capped && state->remaining_damage <= 0.0f)) {
+        FOR_LOOP(i, count) {
+            edict_t *target = &globals.edicts[i];
+            vec2_t offset, near;
+            float along, width;
+            if (!shockwave_target(target, caster, state->ability) ||
+                (visited ? visited[i] : carrion_wave_visited(wave, target))) continue;
+            offset = Vector2_sub(&target->s.origin2, start);
+            along = carrion_clamp(Vector2_dot(&offset, &state->direction), 0.0f, step);
+            near = Vector2_mad(start, along, &state->direction);
+            width = state->initial_width + (state->final_width - state->initial_width) *
+                carrion_clamp((state->travelled + along) / MAX(0.001f, state->travel_distance), 0.0f, 1.0f);
+            if (Vector2_distance(&target->s.origin2, &near) <= width + MAX(0.0f, target->collision)) hits[n++] = i;
+        }
+        damage = (uint32_t)(state->capped && n && state->damage_per_target * n > state->remaining_damage ?
+            state->remaining_damage / n : state->damage_per_target);
+        FOR_LOOP(i, n) {
+            edict_t *target = &globals.edicts[hits[i]];
+            if (!damage || !target->inuse || !carrion_wave_mark_visited(wave, target)) continue;
+            if (S_SpellDamage(target, caster, damage) && state->capped)
+                state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)damage);
+        }
+    }
+    free(hits);
+    free(visited);
+}
+
+/* Each frame the wave sweeps the stretch it travelled since the last one, by time at its Missilespeed, so the
+ * missile's own step does not move the damage; it ends after DataC. The cast tick's hits were made at the cast. */
+void shockwave_wave_think(edict_t *wave) {
+    carrionWave_t *state = G_GetCarrionWave(wave);
+    edict_t *caster = wave->owner;
+    float goal, step;
+    if (!state || !caster || !caster->inuse || caster->spawn_time != state->caster_spawn_time) {
+        carrion_wave_finish(wave);
+        return;
+    }
+    goal = MIN(state->travel_distance, state->speed * (float)(G_Time() - wave->spawn_time) / 1000.0f);
+    step = goal - state->travelled;
+    if (step > 0.001f) {
+        shockwave_sweep(wave, caster, state, &state->previous_position, step);
+        state->travelled = goal;
+        state->previous_position = Vector2_mad(&state->previous_position, step, &state->direction);
+    }
+    if (state->travelled >= state->travel_distance) carrion_wave_finish(wave);
 }
 
 /* Rain of Fire has a separate three-second burn for *each landed wave*.
@@ -713,31 +726,46 @@ BZ_SIMPLE_SPELL_PROC(AbilityCarrionSwarm) {
  */
 /* Shockwave uses the authored damage, cap, travel distance, and corridor width
  * rather than treating the line spell as a circular point-target burst. */
+/* Shockwave sends its wave the full DataC along the cast direction even when clicked closer to the Tauren
+ * Chieftain. The wave's centre starts its area ahead of him: 1.29.2 hit Footmen up to 276 ahead on the cast tick and
+ * not 305, and up to 1080 at its end and not 1100, with a 125 area and a 31 collision (shockwave.md). Its art may
+ * be missing; the wave still travels. */
 void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    uint32_t level = S_SpellLevel(caster, spell->code), ntargets = 0;
-    shockwaveContext_t ctx = { .caster = caster, .code = spell->code };
-    vec2_t const target_point = st.type == SPELL_TARGET_UNIT && st.entity
-        ? st.entity->s.origin2 : st.point;
-    vec2_t offset = Vector2_sub(&target_point, &caster->s.origin2);
-    float distance = Vector2_distance(&caster->s.origin2, &target_point);
-    float travel = S_SpellData(spell->code, level, 3);
-    float damage = MAX(1.0f, S_SpellData(spell->code, level, 1));
-    float maxtotal = S_SpellData(spell->code, level, 2);
-    uint32_t base_code = G_AbilityCode(spell->code);
-    cstring_t speed_text = S_SpellString(base_code, "Missilespeed", 0);
-    float speed = speed_text && *speed_text ? (float)atof(speed_text) : 1050.0f;
+    uint32_t const level = S_SpellLevel(caster, spell->code);
+    vec2_t const at = st.type == SPELL_TARGET_UNIT && st.entity ? st.entity->s.origin2 : st.point;
+    vec2_t const offset = Vector2_sub(&at, &caster->s.origin2);
+    float const distance = Vector2_len(&offset), travel = S_SpellData(spell->code, level, 3);
+    float const area = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
+    float const final = S_SpellData(spell->code, level, 4);
+    cstring_t speed_text = S_SpellString(G_AbilityCode(spell->code), "Missilespeed", 0);
+    cstring_t art = G_AbilityEffectArt(spell->code, WC3_EFFECT_MISSILE, 0);
+    float const speed = speed_text && atof(speed_text) > 0.0 ? (float)atof(speed_text) : 1050.0f;
+    carrionWave_t *state;
+    edict_t *wave;
 
-    if (distance <= 0.0f) return;
-    ctx.direction = Vector2_scale(&offset, 1.0f / distance);
-    /* Retail Shockwave always travels its full authored DataC distance along
-     * the cast direction even when clicked closer to the Tauren Chieftain. */
-    ctx.length = travel > 0.0f ? travel : distance;
-    ctx.width = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    shockwave_spawn_missile(caster, spell->code, &ctx.direction, ctx.length, speed);
-    FILTER_EDICTS(target, shockwave_hits(target, &ctx)) ntargets++;
-    if (maxtotal > 0.0f && ntargets && damage * ntargets > maxtotal)
-        damage = MAX(1.0f, maxtotal / (float)ntargets);
-    FILTER_EDICTS(target, shockwave_hits(target, &ctx)) S_SpellDamage(target, caster, (uint32_t)damage);
+    if (distance <= 0.0f || !(wave = G_Spawn())) return;
+    if (!(state = G_AddCarrionWave(wave))) { G_FreeEdict(wave); return; }
+    if (++carrion_wave_identity == 0) ++carrion_wave_identity;
+    *state = MAKE(carrionWave_t, .component = state->component, .caster_spawn_time = caster->spawn_time,
+        .identity = carrion_wave_identity, .ability = spell->code, .level = level,
+        .direction = Vector2_scale(&offset, 1.0f / distance), .travel_distance = travel > 0.0f ? travel : distance,
+        .speed = speed, .initial_width = area, .final_width = final > 0.0f ? final : area,
+        .damage_per_target = MAX(1.0f, S_SpellData(spell->code, level, 1)),
+        .remaining_damage = MAX(0.0f, S_SpellData(spell->code, level, 2)));
+    state->capped = state->remaining_damage > 0.0f;
+    state->previous_position = Vector2_mad(&caster->s.origin2, area, &state->direction);
+    wave->spawn_time = G_Time(); /* when the wave set out: its travel is timed from here (shockwave_wave_think) */
+    wave->class_id = spell->code;
+    wave->owner = caster;
+    wave->s.player = caster->s.player;
+    wave->s.origin2 = state->previous_position;
+    wave->s.origin = MAKE(vec3_t, wave->s.origin2.x, wave->s.origin2.y, CM_GetHeightAtPoint(wave->s.origin2.x, wave->s.origin2.y));
+    wave->s.angle = atan2f(state->direction.y, state->direction.x);
+    wave->s.model = art && *art ? G_RegisterModel(art) : 0; /* a zero model is an invisible wave */
+    G_InheritUnitTeamColor(wave, caster);
+    if (!carrion_wave_launch(wave, caster)) { G_FreeEdict(wave); return; }
+    wave->think = shockwave_wave_think;
+    shockwave_sweep(wave, caster, state, &state->previous_position, 0.0f);
 }
 
 BZ_SIMPLE_SPELL_PROC(AbilityShockwave) {
