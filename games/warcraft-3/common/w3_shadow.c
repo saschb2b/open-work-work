@@ -15,6 +15,7 @@
  */
 #include "games/warcraft-3/common/w3_shadow.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
+#include <ctype.h>
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -25,6 +26,11 @@
 #define W3S_MATS_TAIL 40    // bytes after a geoset's MATS indices: material, selection group, flags, and one extent
 #define W3S_EXTENT 28       // bytes; one geoset extent: a radius and the box's minimum and maximum
 #define W3S_TRIANGLES 4     // MDX PTYP value of a triangle list; geosets of other primitives are skipped, logged
+#define W3S_SEQ 132         // bytes; one SEQS entry: name, interval, move speed, flags, rarity, sync point, extent
+#define W3S_SEQ_NAME 80     // bytes; a SEQS entry's name, NUL-padded
+#define W3S_GEOA 28         // bytes; a GEOA entry before its tracks: size, alpha, flags, colour, geoset index
+#define W3S_TRACK 16        // bytes; a track's head: tag, key count, interpolation, global sequence
+#define W3S_LINEAR 1        // MDX track interpolation; above it (Hermite, Bezier) a key carries two tangents too
 
 enum {
     W3S_ID_MDLX = MAKEFOURCC('M','D','L','X'),
@@ -39,6 +45,10 @@ enum {
     W3S_ID_MATS = MAKEFOURCC('M','A','T','S'),
     W3S_ID_UVAS = MAKEFOURCC('U','V','A','S'),
     W3S_ID_UVBS = MAKEFOURCC('U','V','B','S'),
+    W3S_ID_SEQS = MAKEFOURCC('S','E','Q','S'),
+    W3S_ID_GEOA = MAKEFOURCC('G','E','O','A'),
+    W3S_ID_KGAO = MAKEFOURCC('K','G','A','O'),
+    W3S_ID_KGAC = MAKEFOURCC('K','G','A','C'),
 };
 
 /* A run of one geoset chunk's elements in the file. */
@@ -61,6 +71,12 @@ static w3sChunk_t const w3s_geoset_chunks[] = {
     { W3S_ID_MATS, sizeof(uint32_t), -1 },
     { W3S_ID_UVAS, 0, -1 },
     { W3S_ID_UVBS, sizeof(vec2_t), -1 },
+};
+
+/* A geoset animation's tracks: alpha, read, and colour, skipped; size is one key's value in bytes. */
+static w3sChunk_t const w3s_geoa_tracks[] = {
+    { W3S_ID_KGAO, sizeof(float), 0 },
+    { W3S_ID_KGAC, sizeof(vec3_t), -1 },
 };
 
 /* The cells' heights a bake reads: a window of the map's cells, w by h floats from cell (x, y), row 0 at the south,
@@ -102,10 +118,74 @@ static bool W3S_Triangles(w3sGeoset_t const *g) {
     return g->corners.count % 3 == 0;
 }
 
-/* Walk an MDX file's geosets: count their vertices and corners, and copy them when mesh is given. */
+/* An MDX file's top-level chunk by tag; empty when the file has none (or a chunk before it runs past the end). */
+static w3sSpan_t W3S_Find(uint8_t const *mem, size_t size, uint32_t tag) {
+    for (size_t off = 4; off + 8 <= size;) {
+        uint32_t const len = W3S_U32(mem + off + 4);
+        if (len > size - off - 8) break;
+        if (W3S_U32(mem + off) == tag) return (w3sSpan_t){ mem + off + 8, len };
+        off += 8 + (size_t)len;
+    }
+    return (w3sSpan_t){ NULL, 0 };
+}
+
+/* The interval of a model's first sequence named Stand ("Stand", "Stand - 2", not "Standing"), the one the game
+ * starts a doodad on (SP_SpawnDoodad); false when it has none. */
+static bool W3S_Stand(w3sSpan_t seqs, uint32_t stand[2]) {
+    FOR_LOOP(i, seqs.count / W3S_SEQ) {
+        uint8_t const *seq = seqs.data + i * W3S_SEQ;
+        if (strncasecmp((char const *)seq, "stand", 5) || isalnum(seq[5])) continue;
+        stand[0] = W3S_U32(seq + W3S_SEQ_NAME), stand[1] = W3S_U32(seq + W3S_SEQ_NAME + 4);
+        return true;
+    }
+    return false;
+}
+
+/* Whether Stand hides a geoset, as the renderer evaluates its alpha at Stand's first frame
+ * (MDLX_EvaluateGeosetColor): the first alpha key inside Stand, else the static alpha; another sequence's keys never
+ * count, and a global sequence's run on their own clock, so its static alpha stands. A geoset without an animation
+ * shows. The fishing-village huts' PortraitBackground quad (ASv0..ASv4) is 0 from Stand's first key on: baked in its
+ * bind pose it put a 1200-unit band of shadow beside every hut that the 1.29.2 maps placing them do not hold. */
+static bool W3S_Hidden(w3sSpan_t geoa, uint32_t const stand[2], uint32_t geoset) {
+    for (uint8_t const *p = geoa.data, *end = p + geoa.count; end - p >= W3S_GEOA; p += W3S_U32(p)) {
+        uint32_t const inclusive = W3S_U32(p);
+        if (inclusive < W3S_GEOA || inclusive > (size_t)(end - p)) return false;
+        if (W3S_U32(p + W3S_GEOA - 4) != geoset) continue;
+        float alpha;
+        memcpy(&alpha, p + 4, sizeof(alpha));
+        for (uint8_t const *k = p + W3S_GEOA, *kend = p + inclusive; kend - k >= W3S_TRACK;) {
+            uint32_t const tag = W3S_U32(k), n = W3S_U32(k + 4), lerp = W3S_U32(k + 8), global = W3S_U32(k + 12);
+            w3sChunk_t const *t = NULL;
+            FOR_LOOP(i, sizeof(w3s_geoa_tracks) / sizeof(*w3s_geoa_tracks))
+                if (w3s_geoa_tracks[i].tag == tag) t = &w3s_geoa_tracks[i];
+            size_t const key = t ? sizeof(int32_t) + t->size * (lerp > W3S_LINEAR ? 3 : 1) : 0;
+            if (!t || (uint64_t)n * key > (uint64_t)(kend - k - W3S_TRACK)) {
+                fprintf(stderr, "shadows: a model's geoset animation has a track this cannot read; its alpha is "
+                                "taken from the tracks before it\n");
+                break;
+            }
+            for (uint32_t i = 0; t->field >= 0 && global == UINT32_MAX && i < n; i++) {
+                uint8_t const *at = k + W3S_TRACK + i * key;
+                int32_t const time = (int32_t)W3S_U32(at);
+                if (time < (int32_t)stand[0] || time > (int32_t)stand[1]) continue;
+                memcpy(&alpha, at + sizeof(int32_t), sizeof(alpha));
+                break;
+            }
+            k += W3S_TRACK + n * key;
+        }
+        return isfinite(alpha) && alpha < EPSILON;
+    }
+    return false;
+}
+
+/* Walk an MDX file's geosets: count their vertices and corners, and copy them when mesh is given. A geoset its Stand
+ * hides casts nothing (W3S_Hidden); a model with no Stand casts every geoset. */
 static bool W3S_Walk(uint8_t const *mem, size_t size, w3Mesh_t *mesh, uint32_t *nverts, uint32_t *ncorners) {
     *nverts = *ncorners = 0;
     if (size < 4 || W3S_U32(mem) != W3S_ID_MDLX) return false;
+    uint32_t stand[2], index = 0;
+    bool const posed = W3S_Stand(W3S_Find(mem, size, W3S_ID_SEQS), stand);
+    w3sSpan_t const geoa = W3S_Find(mem, size, W3S_ID_GEOA);
     for (size_t off = 4; off + 8 <= size;) {
         uint32_t const tag = W3S_U32(mem + off), len = W3S_U32(mem + off + 4);
         if (len > size - off - 8) return false;
@@ -117,6 +197,7 @@ static bool W3S_Walk(uint8_t const *mem, size_t size, w3Mesh_t *mesh, uint32_t *
             w3sGeoset_t g;
             if (inclusive < 4 || inclusive > (size_t)(end - p) || !W3S_Geoset(p + 4, p + inclusive, &g)) return false;
             p += inclusive;
+            if (posed && W3S_Hidden(geoa, stand, index++)) continue; /* index counts geosets only when posed */
             if (!W3S_Triangles(&g)) {
                 fprintf(stderr, "shadows: a model has a geoset that is no triangle list; it casts no shadow\n");
                 continue;
@@ -136,7 +217,8 @@ static bool W3S_Walk(uint8_t const *mem, size_t size, w3Mesh_t *mesh, uint32_t *
 }
 
 /* TODO: the vertices are the bind pose; World Editor may pose a model in its stand sequence first. The doodads the
- * 1.29.2 maps bake (rocks, columns, statues) have one unanimated bone, so their poses are the same. */
+ * 1.29.2 maps bake (rocks, columns, statues) have one unanimated bone, so their poses are the same. Which geosets
+ * cast is Stand's already (W3S_Hidden). */
 w3Mesh_t *W3_ReadMesh(uint8_t const *mem, size_t size) {
     uint32_t nv, nc;
     if (!mem || !W3S_Walk(mem, size, NULL, &nv, &nc)) return NULL;
