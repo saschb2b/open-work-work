@@ -15,7 +15,11 @@
 #pragma GCC diagnostic pop
 #endif
 
-#define MAX_GLYPHSET 256
+#define MAX_GLYPHSET 256 // glyphs; one baked page, the code points that share all but the low byte
+#define GLYPH_PLANES 17 // Unicode planes, U+0000..U+10FFFF; a font's page slots are held one plane at a time
+#define PLANE_GLYPHSETS 256 // pages; 65536 code points of one plane over MAX_GLYPHSET per page
+#define MAX_CODEPOINT 0x10FFFF // code point; Unicode's last, so every decoded code point has a page slot
+#define REPLACEMENT_CODE 0xFFFD // code point; U+FFFD, what a malformed UTF-8 sequence decodes as
 #define MAX_CACHED_FONTS 64
 #define FONT_SCALE 2
 #define INV_SCALE_X(x) ((x) / (FONT_SCALE * UI_FONT_COORD_SCALE))
@@ -39,7 +43,7 @@ typedef struct  font {
     void *data;
     bool borrowed;
     stbtt_fontinfo stbfont;
-    glyphSet_t *sets[MAX_GLYPHSET];
+    glyphSet_t **planes[GLYPH_PLANES]; // PLANE_GLYPHSETS page slots each, allocated by R_GetGlyphSet on first use
     float size;
     int height;
     int ascent;
@@ -61,19 +65,25 @@ static uint32_t r_num_fonts;
 static struct { PATHSTR file; bool failed; } r_fallbacks[MAX_FONT_FALLBACKS];
 static uint32_t r_num_fallbacks;
 
+/* Decode the character at p and return what follows it. A stray continuation byte, a sequence cut short or one past
+ * MAX_CODEPOINT decodes as REPLACEMENT_CODE (issue #425: they decoded as sign-extended or out-of-range code points
+ * that indexed past the page table, and a sequence cut short by the terminator read past it); a cut-short sequence
+ * stops before the byte that cut it, so that byte decodes next and the terminator ends the text. */
 static char const *utf8_to_codepoint(char const *p, unsigned *dst) {
+    unsigned const lead = (unsigned char)*p;
     unsigned res, n;
-    switch (*p & 0xf0) {
-        case 0xf0 :  res = *p & 0x07;  n = 3;  break;
-        case 0xe0 :  res = *p & 0x0f;  n = 2;  break;
+    switch (lead & 0xf0) {
+        case 0xf0 :  res = lead & 0x07;  n = 3;  break;
+        case 0xe0 :  res = lead & 0x0f;  n = 2;  break;
         case 0xd0 :
-        case 0xc0 :  res = *p & 0x1f;  n = 1;  break;
-        default   :  res = *p;         n = 0;  break;
+        case 0xc0 :  res = lead & 0x1f;  n = 1;  break;
+        default   :  res = lead < 0x80 ? lead : REPLACEMENT_CODE;  n = 0;  break;
     }
     while (n--) {
+        if ((p[1] & 0xc0) != 0x80) { res = REPLACEMENT_CODE; break; }
         res = (res << 6) | (*(++p) & 0x3f);
     }
-    *dst = res;
+    *dst = res <= MAX_CODEPOINT ? res : REPLACEMENT_CODE;
     return p + 1;
 }
 
@@ -133,12 +143,15 @@ retry:
 }
 
 
-static glyphSet_t* R_GetGlyphSet(font_t *font, int codepoint) {
-    int idx = (codepoint >> 8) % MAX_GLYPHSET;
-    if (!font->sets[idx]) {
-        font->sets[idx] = R_LoadGlyphSet(font, idx);
-    }
-    return font->sets[idx];
+/* The baked page of codepoint, at most MAX_CODEPOINT (utf8_to_codepoint's contract). Pages are keyed by the whole
+ * codepoint >> 8 (issue #425: keying by its low byte, % MAX_GLYPHSET, drew U+1F600 from U+F600's page); a plane's
+ * slots are allocated on its first glyph, so a font that draws only the Basic Multilingual Plane holds one plane. */
+static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint) {
+    glyphSet_t ***plane = &font->planes[codepoint >> 16];
+    if (!*plane) *plane = ri.MemAlloc(sizeof(glyphSet_t *) * PLANE_GLYPHSETS);
+    glyphSet_t **set = &(*plane)[(codepoint >> 8) % PLANE_GLYPHSETS];
+    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8));
+    return *set;
 }
 
 
@@ -209,12 +222,13 @@ static void R_ReleaseFont(font_t *font) {
         }
         link = &(*link)->next;
     }
-    for (int i = 0; i < MAX_GLYPHSET; i++) {
-        glyphSet_t *set = font->sets[i];
-        if (set) {
-            R_ReleaseTexture(set->image);
-            ri.MemFree(set);
+    FOR_LOOP(p, GLYPH_PLANES) {
+        if (!font->planes[p]) continue;
+        FOR_LOOP(i, PLANE_GLYPHSETS) {
+            glyphSet_t *set = font->planes[p][i];
+            if (set) R_ReleaseTexture(set->image), ri.MemFree(set);
         }
+        ri.MemFree(font->planes[p]);
     }
     if (!font->borrowed) ri.MemFree(font->data);
     ri.MemFree(font);
@@ -288,7 +302,7 @@ static font_t *R_GlyphFont(textRun_t const *run, unsigned cp) {
 
 static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t **set, font_t **from) {
     *from = R_GlyphFont(run, cp);
-    *set = R_GetGlyphSet(*from, (int)cp);
+    *set = R_GetGlyphSet(*from, cp);
     return &(*set)->glyphs[cp & 0xff];
 }
 
