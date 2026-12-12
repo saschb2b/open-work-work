@@ -345,6 +345,18 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
     return R_TextFitsWidth(width);
 }
 
+/* Whether word wrap starts a new line before the glyph at p, with room left on the line. 1.29.2 breaks a line only at
+ * a space: a word that does not fit the rest of the line moves to the next one, measured whole where it starts, and
+ * a word wider than a whole line breaks before its first glyph that does not fit. Chinese and Japanese have no
+ * spaces, so that last rule is what wraps them (docs/text-line-breaking.md). This used to measure the rest of the
+ * word at every glyph, which put an over-long word on one line per glyph. */
+static bool R_WrapBefore(cstring_t p, float room, bool word_start, textRun_t const *run) {
+    unsigned codepoint;
+    if (word_start) return !will_word_fit(p, room, run);
+    utf8_to_codepoint(p, &codepoint);
+    return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint));
+}
+
 static vec2_t get_position(drawText_t const *arg) {
     vec2_t pos = { 0 };
     vec2_t size = R_GetTextSize(arg);
@@ -487,33 +499,27 @@ static cstring_t process_text_tag(cstring_t p,
 static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t linesize) {
     textRun_t const run = R_TextRun((font_t *)arg->font, arg->text); /* the whole text's, as process_text's */
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
-    bool word_fits = false;
+    bool word_start = true; /* a tag or colour code starts a word too, as in process_text */
     float w = 0.0f;
     while (*p && *p != '\n' && strncmp(p, "|n", 2) && strncmp(p, "|N", 2)) {
         if (*p == '<') {
             cstring_t end = strchr(p + 1, '>');
             if (!end) break;
             if (*(uint32_t const *)(p + 1) == MAKEFOURCC('I', 'c', 'o', 'n')) w += linesize.x;
-            word_fits = false;
+            word_start = true;
             p = end + 1;
             continue;
         }
-        if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_fits = false; p += 2; continue; }
+        if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_start = true; p += 2; continue; }
         if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
-            word_fits = false;
+            word_start = true;
             for (int i = 0; i < 10 && *p; i++) p++;
             continue;
         }
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (sep) word_fits = false;
-            if (!word_fits && w > 0.0f) {
-                if (will_word_fit(p, arg->textWidth - w, &run)) {
-                    if (!sep) word_fits = true;
-                } else {
-                    break;
-                }
-            }
+            if (w > 0.0f && R_WrapBefore(p, arg->textWidth - w, sep || word_start, &run)) break;
+            word_start = sep;
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
@@ -558,9 +564,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
     }
     textRun_t const run = R_TextRun((font_t *)arg->font, arg->text);
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
-    /* Once a word fits at its first character, every remaining character of that word fits too;
-     * avoids O(word_length^2) re-scanning inside will_word_fit. */
-    bool word_fits = false;
+    /* A word is measured whole only where it starts, so each glyph is measured once or twice; a line break, a tag
+     * and a colour code start a word, which the next glyph measures to its end (will_word_fit stops at a '|'). */
+    bool word_start = true;
     for (cstring_t p = arg->text; *p;) {
         if (*p == '\n' || !strncmp(p, "|n", 2) || !strncmp(p, "|N", 2)) {
             p += (*p == '\n') ? 1 : 2;
@@ -568,19 +574,19 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             max_cursor_y = MAX(max_cursor_y, cursor.y);
             line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
             cursor.x = line_x;
-            word_fits = false;
+            word_start = true;
             continue;
         }
         if (*p == '<') {
             cstring_t next = process_text_tag(p, arg, batch, &cursor, linesize, draw, shadow);
             if (!next) break;
-            word_fits = false;
+            word_start = true;
             p = next;
             continue;
         }
         if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) {
             color = arg->color;
-            word_fits = false;
+            word_start = true;
             p += 2;
             continue;
         }
@@ -594,23 +600,19 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             color.b = c.r;
             color.g = c.g;
             color.r = c.b;
-            word_fits = false;
+            word_start = true;
             p += 10;
             continue;
         }
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (sep) word_fits = false;
-            if (!word_fits && cursor.x > line_x) {
-                if (will_word_fit(p, arg->textWidth - (cursor.x - line_x), &run)) {
-                    if (!sep) word_fits = true;
-                } else {
-                    cursor.y += line_advance;
-                    max_cursor_y = MAX(max_cursor_y, cursor.y);
-                    line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
-                    cursor.x = line_x;
-                }
+            if (cursor.x > line_x && R_WrapBefore(p, arg->textWidth - (cursor.x - line_x), sep || word_start, &run)) {
+                cursor.y += line_advance;
+                max_cursor_y = MAX(max_cursor_y, cursor.y);
+                line_x = align_lines ? line_start_x(arg, p, linesize, snap) : pos.x;
+                cursor.x = line_x;
             }
+            word_start = sep;
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);

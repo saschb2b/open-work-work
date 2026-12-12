@@ -11,9 +11,10 @@
 #define FB_MAX_CODES 4    // code points one test font maps to its box glyph
 #define FB_SIZE 16        // pixels; the requested size of every font in these suites
 
-/* One synthetic font: which code points draw its box glyph, how wide the box advances, how high it ascends, and how
- * many glyphs maxp claims (0: its two real ones), the breadth a tie between fallbacks is decided by. A font R_LoadFont
- * has read stays cached under its name, so no two suites' tables may share a name. */
+/* One synthetic font: which code points draw its box glyph, in ascending order (stb_truetype binary-searches the cmap
+ * groups), how wide the box advances, how high it ascends, and how many glyphs maxp claims (0: its two real ones),
+ * the breadth a tie between fallbacks is decided by. A font R_LoadFont has read stays cached under its name, so no
+ * two suites' tables may share a name. */
 typedef struct {
     cstring_t name;
     unsigned codes[FB_MAX_CODES];

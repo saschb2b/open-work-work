@@ -13,12 +13,18 @@ static cstring_t font_test_cvar(cstring_t name, cstring_t fallback) {
 
 rect_t R_UISceneRect(void) { return font_test_scene; }
 
-static rect_t font_test_quads[64];
-static uint32_t font_test_quad_count;
+/* Shared with test_renderer_font_wrap.c, which draws text in a TrueType font built in memory. */
+rect_t font_test_quads[64];
+uint32_t font_test_quad_count;
 
 /* GL entry points the font code links against; R_AddQuad records each emitted glyph rect. */
 void R_ReleaseTexture(texture_t *texture) { (void)texture; }
-texture_t *R_AllocateTexture(uint32_t width, uint32_t height) { (void)width, (void)height; return NULL; }
+/* A glyph page of a real TrueType font: one stand-in sized as asked, so such text can be drawn, not only measured. */
+texture_t *R_AllocateTexture(uint32_t width, uint32_t height) {
+    static texture_t page;
+    page.width = width, page.height = height;
+    return &page;
+}
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) { (void)texture, (void)mip; }
 vertex_t *R_AddQuad(vertex_t *buffer, rect_t const *screen, rect_t const *uv, color32_t color, float z) {
     (void)uv, (void)color, (void)z;
