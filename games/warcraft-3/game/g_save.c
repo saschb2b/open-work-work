@@ -215,7 +215,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 42: gsound_t.ambient and unitSounds_t.movement, the ambience and movement loops (native 182). */
 /* Browser version 43: edict_t.serial and level.edict_serial, each edict lifetime's serial (native 183). */
 /* Browser version 44: unitOrders_t.attackmove_origin and attackmove_generation keep attack-move across waypoint recycling (native 184). */
-static uint32_t const save_version = 44;
+/* Browser version 45: clientCamera_t.rotate, SetCameraRotateMode's turn (native 185). */
+static uint32_t const save_version = 45;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -280,7 +281,8 @@ static uint32_t const save_version = 44;
  * it is drawn from: a removed unit's handle stopped naming the unit that took its slot. */
 /* Version 184 adds unitOrders_t.attackmove_origin and attackmove_generation so an attack-move order refreshes its
  * waypoint after the 1024-slot ring wraps instead of following whichever order reused the slot. */
-static uint32_t const save_version = 184;
+/* Version 185 adds clientCamera_t.rotate, the camera turn SetCameraRotateMode starts, raw in the saved gameClient_t. */
+static uint32_t const save_version = 185;
 
 #endif
 
