@@ -101,8 +101,11 @@ TOOLS = [
                        "(ed_info, ed_state, ed_list, ed_terrain_query, ed_terrain, ed_spawn, ed_doodad, ed_region, "
                        "ed_cam_add, ed_move_obj, ed_delete_obj, ed_unit_prop, ed_obj_list/new/get/set/reset/delete, "
                        "ed_trig_list/new/code, ed_validate, ed_camera, ed_undo, ed_redo, ed_save, ed_saveas, "
-                       "ed_newmap). Every edit goes into the real undo history; a whole call is one undo step unless "
-                       "batch=false. Set screenshot=true to inspect the live viewport inline.",
+                       "ed_newmap, ed_changes, ed_expect). Every edit goes into the real undo history; a whole call is "
+                       "one undo step unless batch=false. The user edits the same map meanwhile: ed_changes <rev> "
+                       "lists what changed since a revision, ed_expect <rev> first in a call stops it if the map moved "
+                       "on, and #N (ref=#N in ed_list) names a placed record by creation number instead of an index. "
+                       "Set screenshot=true to inspect the live viewport inline.",
         "inputSchema": {"type": "object", "required": ["commands"], "properties": {
             "commands": {"type": "array", "items": {"type": "string"},
                          "description": "Ordered editor console commands to execute in the live editor"},

@@ -136,6 +136,9 @@ void CL_EditorBridgeInit(void) {
     fprintf(stderr, "editor: ai bridge ready at %s\n", cl_bridge.dir);
 }
 
+/* From the request's read until its response is written: what changes the map meanwhile is the request's doing. */
+bool CL_EditorBridgeBusy(void) { return cl_bridge.active && cl_bridge.busy; }
+
 void CL_EditorBridgeReply(cstring_t line) {
     if (!cl_bridge.busy || !line) return;
     if (!strncmp(line, "error:", 6)) cl_bridge.failed = true;

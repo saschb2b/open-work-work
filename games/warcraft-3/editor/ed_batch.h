@@ -14,6 +14,8 @@
 
 /* Ed_Push: while a batch of this document is open the applied edit joins it; true when it did. */
 bool Ed_BatchTake(edCmd_t const *cmd);
+/* ed_doc.c: an applied edit into the history without a new revision, Ed_Push already counted it (ed_changes.c) */
+void Ed_History(edCmd_t const *cmd);
 /* The open batch, every level of ed_begin, goes into the history as one edit (none for an empty batch, the edit
  * itself for one edit). Nothing for a batch of another document, which ed_tabs.c closed when it left. */
 void Ed_BatchEnd(void);

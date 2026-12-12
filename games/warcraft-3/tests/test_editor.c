@@ -189,6 +189,8 @@ editorImport_t const te_import = {
     .PlaySound = S_PlaySoundFile,
     .StopSounds = S_StopAllSounds,
     .Reply = CL_EditorBridgeReply,
+    .BridgeBusy = CL_EditorBridgeBusy,
+    .ClearText = Cbuf_Clear,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */

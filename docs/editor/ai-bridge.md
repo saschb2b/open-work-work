@@ -15,7 +15,7 @@ viewport immediately, so the user can watch edits happen and undo any AI step wi
   runs (visible window, no `com_frame_limit`, no `com_cmdfile`) default to `auto`, which resolves to
   `<user_dir>/editor-bridge` (`FS_UserPath`). Headless runs and tests keep the bridge off unless they explicitly set
   `ed_bridge`.
-- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":6,"dir":"...","cwd":"..."}`) and
+- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":7,"dir":"...","cwd":"..."}`) and
   removes it on clean exit. `cwd` is the editor's working folder: `screenshot` writes `screenshots/shotNNNN.jpg`
   relative to it (`renderer/r_main.c`), wherever the launcher stood, so `--shot` looks there and nowhere else
   (`editor_bridge_cwd.*`, `games/warcraft-3/tests/test_editor_bridge_cwd.c`). Before, the tools looked in the user
@@ -43,7 +43,7 @@ served. A `session.json` of an ended process (a crash) is taken over. Checked by
 ## High-level AI commands
 
 All commands log to `stderr` (`editor: ...`) and emit structured lines to `editorImport_t.Reply` (`EDITOR_API_VERSION`
-6).
+7).
 
 | Command | Arguments | What it does |
 |---|---|---|
@@ -56,9 +56,9 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_scatter` | `<id4cc[,id4cc...]> <circle cx cy r \| rect x0 y0 x1 y1> <count> [spacing] [seed]` | Strews doodads over a shape where the ground takes them, as one edit ([scattering doodads](ai-scatter.md)) |
 | `ed_region` | `<name> <minx> <miny> <maxx> <maxy>` | Creates a named region snapped to the 32-unit grid as one undoable edit |
 | `ed_cam_add` | `<name> <x> <y> [dist] [aoa] [rot]` | Creates a named camera as one undoable edit |
-| `ed_move_obj` | `<units\|doodads\|regions\|cameras> <index> <x> <y>` | Moves a placed object, region or camera as one undoable edit |
-| `ed_delete_obj` | `<units\|doodads\|regions\|cameras> <index>` | Deletes a placed object, region or camera as one undoable edit |
-| `ed_unit_prop` | `<index> <owner\|hp\|mp\|gold\|level\|str\|agi\|int\|facing> <val>` | Modifies a placed unit's property as one undoable `CMD_MODIFY` edit; `owner` takes `hostile` and `passive` as `ed_spawn` does |
+| `ed_move_obj` | `<units\|doodads\|regions\|cameras> <index\|#N> <x> <y>` | Moves a placed object, region or camera as one undoable edit; `#N` is its creation number ([working beside the user](ai-changes.md)) |
+| `ed_delete_obj` | `<units\|doodads\|regions\|cameras> <index\|#N>` | Deletes a placed object, region or camera as one undoable edit |
+| `ed_unit_prop` | `<index\|#N> <owner\|hp\|mp\|gold\|level\|str\|agi\|int\|facing> <val>` | Modifies a placed unit's property as one undoable `CMD_MODIFY` edit; `owner` takes `hostile` and `passive` as `ed_spawn` does |
 | `ed_player` | `<number> <user\|computer\|neutral\|rescuable\|none> [race] [name]` | Turns a player slot on or off and sets its controller, race and name, with a start location for a new player ([players and map texts](ai-players.md)) |
 | `ed_mapinfo` | `[<name\|author\|desc\|players> <text>]` | Sets or lists Map Properties' name, author, description and suggested players |
 | `ed_atmosphere` | `[fog <off\|style zstart zend density r g b>\|weather <id\|off>\|light <letter\|off>\|sound <type\|off>\|water <r g b [a]\|off>]` | Map Properties' fog, weather, light and sound environments and water tint, one undoable edit each ([atmosphere](ai-atmosphere.md)) |
@@ -78,6 +78,8 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_validate` | | Writes `war3map.j` from changed triggers, as a save does, then runs `jass_check` on it and returns pass or the first error line and message |
 | `ed_undo`, `ed_redo` | `[count]` | Steps the undo or redo history |
 | `ed_begin`, `ed_end` | | The edits between them one step of the undo history; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)) |
+| `ed_changes` | `[since]` | What the user and the AI changed after a revision, records named by creation number ([working beside the user](ai-changes.md)) |
+| `ed_expect` | `<rev>` | The rest of the request runs only while the map is at `rev` ([working beside the user](ai-changes.md)) |
 | `ed_newmap` | `<w> <h> <tileset> [layer] [none\|shallow\|deep]` | Creates and opens a new map programmatically |
 | `ed_open`, `ed_save`, `ed_saveas` | `[path]` | Opens a map, saves in place, or saves to a user map path under `Maps\` |
 
@@ -103,7 +105,7 @@ python3 tools/oww.py editor \
 | File | Role |
 |---|---|
 | `client/cl_editor_bridge.c` | Game-neutral atomic mailbox (`session.json`, `request.cmd` -> `response.json`), `ed_bridge` cvar |
-| `client/editor.h`, `client/cl_editor.c` | `EDITOR_API_VERSION` 6 (`Reply` callback), per-frame bridge poll and flush |
+| `client/editor.h`, `client/cl_editor.c` | `EDITOR_API_VERSION` 7 (`Reply`, `BridgeBusy`, `ClearText`), per-frame bridge poll and flush |
 | `games/warcraft-3/editor/ed_ai.h`, `ed_ai.c` | Map inspection, placement/edit, region/camera and lifecycle commands |
 | `games/warcraft-3/editor/ed_ai_terrain.c` | `ed_terrain_query`, `ed_terrain` (circle/rect sculpting and painting), `ed_newmap` |
 | `games/warcraft-3/editor/ed_ai_obj.c` | Object Editor (`ed_obj_*`), Trigger Editor (`ed_trig_*`) and `ed_validate` commands |

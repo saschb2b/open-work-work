@@ -112,6 +112,8 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .PlaySound = S_PlaySoundFile,
         .StopSounds = S_StopAllSounds,
         .Reply = CL_EditorBridgeReply,
+        .BridgeBusy = CL_EditorBridgeBusy,
+        .ClearText = Cbuf_Clear,
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();

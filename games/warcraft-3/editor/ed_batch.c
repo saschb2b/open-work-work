@@ -7,6 +7,7 @@
  */
 #include "ed_batch.h"
 #include "ed_ai.h"
+#include "ed_changes.h"
 #include "ed_group.h"
 #include <stdlib.h>
 
@@ -40,15 +41,16 @@ void Ed_BatchEnd(void) {
     uint32_t const n = ARRAY_COUNT(edb.cmds);
     edCmd_t *cmds = edb.cmds;
     edCmdGroup_t *g = n > 1 ? calloc(1, sizeof(*g)) : NULL;
-    edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = edb.depth = 0, edb.owner = NULL; /* Ed_Push takes them now */
-    if (n == 1) Ed_Push(&cmds[0]);
+    edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = edb.depth = 0, edb.owner = NULL; /* the history takes them now */
+    /* Ed_History, not Ed_Push: each edit got its revision when it was made (ed_changes.c), joining adds none */
+    if (n == 1) Ed_History(&cmds[0]);
     else if (g) {
         g->cmds = cmds, ARRAY_COUNT(g->cmds) = n, g->name = S_COUNT; /* named after its first edit, as a selection's */
-        return Ed_Push(&(edCmd_t){ .kind = CMD_GROUP, .layer = cmds[0].layer, .rec.group = g });
+        return Ed_History(&(edCmd_t){ .kind = CMD_GROUP, .layer = cmds[0].layer, .rec.group = g });
     } else if (n) {
         /* HACK: no memory for the group: each edit goes into the history alone, in order, rather than being lost */
         fprintf(stderr, "editor: out of memory for a batch's group; its %u edits are pushed one by one\n", n);
-        FOR_LOOP(i, n) Ed_Push(&cmds[i]);
+        FOR_LOOP(i, n) Ed_History(&cmds[i]);
     }
     free(cmds);
 }
@@ -75,11 +77,12 @@ static void Ed_Begin_f(void) {
 
 /* ed_end: one level of ed_begin closed; the last one puts the batch into the history. No batch: nothing to do. */
 static void Ed_End_f(void) {
-    if (!Ed_BatchOpen()) return Ed_Reply("batch none history=%u/%u", ed.doc.done, ed.doc.count);
+    /* rev: the revision the request left the map at, what the AI's next ed_expect names (ed_changes.c) */
+    if (!Ed_BatchOpen()) return Ed_Reply("batch none history=%u/%u rev=%u", ed.doc.done, ed.doc.count, Ed_Rev());
     uint32_t const n = ARRAY_COUNT(edb.cmds);
     Ed_BatchClose();
     if (Ed_BatchOpen()) return Ed_Reply("batch end depth=%u edits=%u", edb.depth, n);
-    Ed_Reply("batch end edits=%u history=%u/%u", n, ed.doc.done, ed.doc.count);
+    Ed_Reply("batch end edits=%u history=%u/%u rev=%u", n, ed.doc.done, ed.doc.count, Ed_Rev());
 }
 
 void Ed_BatchInit(void) {

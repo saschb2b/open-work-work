@@ -442,6 +442,10 @@ void Cbuf_Execute(void) {
 
 bool Cbuf_IsEmpty(void) { return !cmd_text.cursize && !cmd_wait; }
 
+/* Everything still in the buffer dropped, a pending wait too: a command that refuses the lines after it (the editor's
+ * ed_expect). Cbuf_Execute's loop reads cursize again after every command, so it stops at once. */
+void Cbuf_Clear(void) { SZ_Clear(&cmd_text), cmd_wait = 0; }
+
 bool Cmd_Exists(cstring_t cmd_name) {
     FOR_EACH_LIST(cmd_function_t, cmd, cmd_functions) {
         if (!strcmp(cmd_name, cmd->name)) {
