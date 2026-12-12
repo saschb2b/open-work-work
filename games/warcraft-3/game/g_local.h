@@ -3707,6 +3707,7 @@ void G_RunTimers(void);
 void G_StartProjectilePresentation(edict_t *ent);
 void G_AdvanceProjectilePresentation(edict_t *ent);
 void carrion_wave_think(edict_t *wave);
+void shockwave_wave_think(edict_t *wave);
 void impale_wave_think(edict_t *wave);
 void locust_swarm_think(edict_t *controller);
 void locust_member_think(edict_t *member);
