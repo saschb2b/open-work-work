@@ -1887,7 +1887,9 @@ void G_RequestQuitGame(void) {
 }
 
 void G_RequestChangeLevel(cstring_t map, bool do_score_screen) {
+    PATHSTR inside;
     if (G_ScoreTransitionOwnsExit()) return;
+    if (G_CustomCampaignLevel(map, inside, sizeof(inside))) map = inside; /* the next map of a custom campaign */
     BZ_WC3_SCORE_LOG("request ChangeLevel map=%s score_screen=%u", map ? map : "(null)", (unsigned)do_score_screen);
     if (!map || !*map || strlen(map) >= MAX_PATHLEN) return;
     if (script_save_rejected || script_standalone_load[0] || script_save_request.load_game) {

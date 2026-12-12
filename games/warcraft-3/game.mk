@@ -391,7 +391,7 @@ $(GAME_WC3_TEST_LIB): $(WC3_SC2API_BUILD_CONFIG)
 $(WC3_TEST_BINARY): tests/online_acceptance.h $(WC3_TEST_DIR)/online_gameplay.h
 
 $(eval $(call unity_lib_schema,$(GAME_WC3_TEST_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game-wc3-test,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS) -DBZ_TESTS,common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
-$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c tests/test_home.c,openwarcraft3-tests,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c tests/test_home.c))
+$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c tests/test_home.c,openwarcraft3-tests,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c tests/test_home.c))
 
 openwarcraft3-tests: $(WC3_TEST_BINARY)
 
@@ -455,6 +455,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-sound.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-sound" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.sound*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-weather.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-weather" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.weather*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-objects.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-objects" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.objects*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-custom-campaign.xml" TEST_JUNIT_SUITE="test-wc3-custom-campaign" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_custom_campaign.*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-misc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-misc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.misc*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-lobby-leave.xml" TEST_JUNIT_SUITE="test-wc3-host-lobby-leave" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_lobby*'
@@ -648,6 +649,16 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 			set -- "$$@" "$$f" "$${f##*/}"; done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Launch-$$kind.w3m pack "$$@" || exit 1; \
 	done
+	@# A custom campaign (docs/games/warcraft-3/file-docs/w3n.md): its two maps packed into Campaigns/Duo.w3n beside its
+	@# war3campaign files, outside tests.mpq as a player's Campaigns folder holds it (test_custom_campaign.c).
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-campaign campaign
+	@for map in One Two; do \
+		set --; for f in $(TESTS_RES_DIR)/LaunchMap-campaign/$$map/*; do set -- "$$@" "$$f" "$${f##*/}"; done; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-campaign/Duo/$$map.w3m pack "$$@" || exit 1; \
+	done
+	@mkdir -p $(TESTS_DIR)/Campaigns
+	@set --; for f in $(TESTS_RES_DIR)/LaunchMap-campaign/Duo/*; do set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_DIR)/Campaigns/Duo.w3n pack "$$@"
 	@# A map saved through the map-file codecs (docs/editor.md): test-wc3-map-launch plays it like Launch-direct.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -save $(TESTS_RES_DIR)/Maps/Launch-saved.w3m >/dev/null
 	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor/map-properties.md):

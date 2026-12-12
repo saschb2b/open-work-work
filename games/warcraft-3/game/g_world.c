@@ -38,6 +38,7 @@ static inline handle_t G_WorldReadFile(cstring_t filename, uint32_t *size) { ret
 static inline handle_t G_WorldMemAlloc(long size) { return gi.MemAlloc(size); }
 static inline void G_WorldMemFree(handle_t mem) { gi.MemFree(mem); }
 static inline void G_WorldSetPriorityArchive(handle_t archive) { gi.SetPriorityArchive(archive); }
+static inline handle_t G_WorldMapContainer(void) { return gi.MapContainer(); }
 static inline BOMStatus G_WorldTextRemoveBom(string_t buffer) {
 	size_t len;
 	if (!buffer) return INVALID_BOM;
@@ -53,6 +54,7 @@ static inline BOMStatus G_WorldTextRemoveBom(string_t buffer) {
 #define FS_ReadFile G_WorldReadFile
 #define FS_FreeFile G_WorldMemFree
 #define FS_SetPriorityArchive G_WorldSetPriorityArchive
+#define FS_GetMapContainer G_WorldMapContainer
 #define MemAlloc G_WorldMemAlloc
 #define MemFree G_WorldMemFree
 #define PF_TextRemoveBom G_WorldTextRemoveBom
@@ -118,6 +120,7 @@ bool G_ClosestStaticPathablePointInRectForRadiusFlags(vec2_t const *location, bo
 #undef FS_ReadFile
 #undef FS_FreeFile
 #undef FS_SetPriorityArchive
+#undef FS_GetMapContainer
 #undef MemAlloc
 #undef MemFree
 #undef PF_TextRemoveBom

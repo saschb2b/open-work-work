@@ -221,6 +221,7 @@ void SV_InitGameProgs(void) {
     import.SetPaused = SV_SetPaused;
     import.RequestExternalTransition = PF_RequestExternalTransition;
     import.SetPriorityArchive = FS_SetPriorityArchive;
+    import.MapContainer = FS_GetMapContainer;
     import.error = PF_error;
     import.LinkEntity = SV_LinkEntity;
     import.UnlinkEntity = SV_UnlinkEntity;

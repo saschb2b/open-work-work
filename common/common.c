@@ -109,6 +109,10 @@ static handle_t archives[MAX_ARCHIVES] = { 0 };
 static PATHSTR archiveNames[MAX_ARCHIVES];
 static PATHSTR gameDirs[MAX_GAME_DIRS]; /* set at start-up and by the setup screen, before any server thread runs */
 static handle_t priority_archive; /* optional session overlay; searched before archives[] */
+/* The archive file the current map is stored in (Campaigns\\X.w3n\\Map.w3x): searched after the map and before
+ * archives[], so the map sees what the file shares with its other maps (FS_SetMapContainer). */
+static handle_t container_archive;
+static char container_name[MAX_PATHLEN * 2]; /* as long as FS_SplitNestedArchivePath's outer path */
 
 typedef struct {
     PATHSTR archive;
@@ -390,6 +394,28 @@ handle_t FS_GetPriorityArchive(void) {
     return priority_archive;
 }
 
+static bool FS_SplitNestedArchivePath(cstring_t filename, string_t outer, uint32_t outer_size, cstring_t *inner);
+
+/* Called by SV_Map (and with NULL when the session ends) on the main thread, after the server worker joined, so no
+ * other thread holds a file of the container it closes. A map outside every archive file closes it again. */
+void FS_SetMapContainer(cstring_t map) {
+    char outer[MAX_PATHLEN * 2], disk[MAX_PATHLEN * 2];
+    cstring_t inner;
+    handle_t archive = NULL, old;
+    bool const nested = map && FS_SplitNestedArchivePath(map, outer, sizeof(outer), &inner);
+    if (nested && container_archive && !strcasecmp(outer, container_name)) return;
+    if (nested && (!FS_ResolveLoosePath(outer, disk, sizeof(disk)) || !SFileOpenArchive(disk, 0, 0, &archive)))
+        fprintf(stderr, "FS_SetMapContainer: cannot open %s; its other files stay hidden\n", outer), archive = NULL;
+    Sys_MutexLock(&fs_lock);
+    old = container_archive, container_archive = archive;
+    snprintf(container_name, sizeof(container_name), "%s", archive ? outer : "");
+    Sys_MutexUnlock(&fs_lock);
+    if (old) SFileCloseArchive(old);
+    if (archive) fprintf(stderr, "Added map container '%s'.\n", outer);
+}
+
+handle_t FS_GetMapContainer(void) { return container_archive; }
+
 static bool FS_StatPath(cstring_t filename, bool *isDirectory, bool *isFile) {
 #ifdef _WIN32
     struct _stat st;
@@ -645,7 +671,7 @@ static bool FS_HasExtension(cstring_t filename, cstring_t extension) {
 }
 
 static bool FS_IsArchiveExtensionAt(cstring_t path, size_t dot) {
-    static cstring_t const extensions[] = { ".mpq", ".w3m", ".w3x", NULL };
+    static cstring_t const extensions[] = { ".mpq", ".w3m", ".w3x", ".w3n", NULL };
 
     if (!path || path[dot] != '.') {
         return false;
@@ -1076,6 +1102,11 @@ static handle_t FS_OpenFileLayered(cstring_t fileName, bool overlay) {
         if (SFileOpenFileEx(priority_archive, fileName, SFILE_OPEN_FROM_MPQ, &file))
             return file;
     }
+    if (container_archive) {
+        handle_t file;
+        if (SFileOpenFileEx(container_archive, fileName, SFILE_OPEN_FROM_MPQ, &file))
+            return file;
+    }
     for (int i = MAX_ARCHIVES - 1; i >= 0; i--) {
         handle_t file;
         if (!archives[i]) {
@@ -1239,6 +1270,9 @@ static handle_t FS_OpenNestedLooseFile(cstring_t filename) {
     if (!FS_SplitNestedArchivePath(filename, outer, sizeof(outer), &inner)) {
         return NULL;
     }
+    /* The mounted container is open already: reading the whole outer file again for each of its maps is waste. */
+    if (container_archive && !strcasecmp(outer, container_name))
+        return SFileOpenFileEx(container_archive, inner, SFILE_OPEN_FROM_MPQ, &file) ? file : NULL;
 
     outerData = FS_ReadLooseFile(outer, &outerSize, 0);
     if (!outerData || outerSize == 0) {
@@ -1400,7 +1434,7 @@ void FS_MunmapFile(void *ptr) { MemFree(ptr); }
  * NUL-terminated buffer + its byte length; it must NOT free the buffer — the
  * caller owns it and frees after the callback returns. */
 void FS_ReadFileAll(cstring_t filename, void (*callback)(handle_t buf, uint32_t size, void *ud), void *ud) {
-    handle_t layers[MAX_ARCHIVES + 1];
+    handle_t layers[MAX_ARCHIVES + 2];
     uint32_t count = 0;
     if (!filename || !*filename || !callback) return;
     /* Pick the layers under fs_lock, read them without it: a callback may take other locks (sheet pools) that are
@@ -1409,6 +1443,7 @@ void FS_ReadFileAll(cstring_t filename, void (*callback)(handle_t buf, uint32_t 
     for (int i = 0; i < MAX_ARCHIVES; i++) {
         if (archives[i] && FS_ArchiveFileVisible(archiveNames[i], filename)) layers[count++] = archives[i];
     }
+    if (container_archive) layers[count++] = container_archive;
     if (priority_archive) layers[count++] = priority_archive;
     Sys_MutexUnlock(&fs_lock);
     FOR_LOOP(i, count) {
@@ -1950,6 +1985,7 @@ void FS_Init(void) {
 }
 
 void FS_Shutdown(void) {
+    FS_SetMapContainer(NULL);
     Sys_MutexLock(&fs_lock);
     priority_archive = NULL;
     memset(map_archive_sources, 0, sizeof(map_archive_sources));

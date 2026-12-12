@@ -261,6 +261,10 @@ bool FS_ArchiveFileVisible(cstring_t archive, cstring_t filename);
 /* Highest-priority open archive for FS_OpenFile/FS_ReadFile (e.g. current map MPQ). NULL clears. */
 void FS_SetPriorityArchive(handle_t archive);
 handle_t FS_GetPriorityArchive(void);
+/* A map stored inside another archive file (Campaigns\\X.w3n\\Map.w3x) mounts that file as a layer between the map
+ * and the data while it plays; any other map, or NULL, closes it. FS_GetMapContainer: the mounted file or NULL. */
+void FS_SetMapContainer(cstring_t map);
+handle_t FS_GetMapContainer(void);
 handle_t FS_OpenFile(cstring_t fileName);
 void FS_CloseFile(handle_t file);
 handle_t FS_ReadLooseFile(cstring_t filename, uint32_t *size, uint32_t extraBytes);

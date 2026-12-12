@@ -599,6 +599,42 @@ def generate_pathtex(directory):
     write_files(directory, files)
 
 
+# The custom campaign fixture (docs/games/warcraft-3/file-docs/w3n.md, test_custom_campaign.c): what goes into
+# Campaigns/Duo.w3n. war3campaign.w3f lists two buttons, the first shown and the second hidden until a script shows
+# it, and the maps One.w3m and Two.w3m; war3campaign.w3u gives the Footman 444 hit points and a name from
+# war3campaign.wts. One places a Footman, reads both buttons, shows the second, puts what it saw into player 0's gold
+# (1000, +1 button 0 shown, +2 button 1 shown, +4 button 1 shown after the call) and names "Two.w3m" as its next
+# level; Two puts what it sees into the gold (2000, +1 button 0, +2 button 1).
+def campaign_buttons_seen(base, after=False):
+    script = f"local integer seen = {base}\n"
+    for button, add in ((0, 1), (1, 2)):
+        script += f"if GetCustomCampaignButtonVisible({button}) then\nset seen = seen + {add}\nendif\n"
+    if after:
+        script += "call SetCustomCampaignButtonVisible(1, true)\n"
+        script += "if GetCustomCampaignButtonVisible(1) then\nset seen = seen + 4\nendif\n"
+    return script + "call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, seen)\n"
+
+
+def generate_campaign(directory):
+    main = "function main takes nothing returns nothing\n"
+    one = campaign_buttons_seen(1000, True) + "call ChangeLevel(\"Two.w3m\", false)\n"
+    generate_placed(directory / "One")
+    (directory / "One" / "war3map.j").write_bytes((LAUNCH_CONFIG + main + one + "endfunction\n").encode())
+    two = LAUNCH_CONFIG + main + campaign_buttons_seen(2000) + "endfunction\n"
+    generate(directory / "Two", "Campaign map two", (1, 1, 1, 1, 3), two)
+    info = pack("3I", 1, 1, 6060) + b"".join(string(v) for v in ("Duo", "Normal", "Open Work Work", "Two maps"))
+    info += pack("2I", 0, 0xFFFFFFFF) + string("") + string("") + pack("I", 0xFFFFFFFF) + string("")
+    info += pack("I3f4BI", 0, 0, 0, 0, 0, 0, 0, 255, 0)
+    buttons = ((1, "Chapter One", "First", "One.w3m"), (0, "Chapter Two", "Second", "Two.w3m"))
+    info += pack("I", len(buttons))
+    info += b"".join(pack("I", shown) + string(c) + string(t) + string(m) for shown, c, t, m in buttons)
+    info += pack("I", 2) + string("") + string("One.w3m") + string("") + string("Two.w3m")
+    footman = [(0, [("uhpm", 0, 444), ("unam", 3, "TRIGSTR_001")])]
+    units = codec_object(dict(obj=1), "", None, records=([("hfoo", None, footman)], []))
+    write_files(directory / "Duo", {"war3campaign.w3f": info, "war3campaign.w3u": units,
+                                    "war3campaign.wts": b"STRING 1\n{\nDuo Footman\n}\n"})
+
+
 # A WAV of 8-bit mono samples at 8000 a second: a square wave, so the mixer has something to play.
 def fixture_wav(samples):
     data = bytes(96 if i // 16 % 2 else 160 for i in range(samples))
@@ -636,6 +672,8 @@ if __name__ == "__main__":
         generate_placed(target)
     elif kind == "weather":
         generate_weather(target)
+    elif kind == "campaign":
+        generate_campaign(target)
     elif kind == "script":
         target.mkdir(parents=True, exist_ok=True)
         (target / "war3map.j").write_bytes(edited_script().encode())

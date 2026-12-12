@@ -615,7 +615,7 @@ static bool PathCharEquals(char a, char b)
 
 static bool HasArchiveExtensionAt(cstring_t path, size_t dot)
 {
-    static cstring_t const exts[] = { ".mpq", ".w3m", ".w3x", NULL };
+    static cstring_t const exts[] = { ".mpq", ".w3m", ".w3x", ".w3n", NULL };
 
     for (uint32_t i = 0; exts[i]; i++) {
         bool match = true;

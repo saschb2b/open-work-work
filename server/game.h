@@ -81,6 +81,8 @@ struct game_import {
     bool (*AccessAsset)(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io);
     /* Mount/clear the highest-priority FS archive (current map MPQ). NULL clears. */
     void (*SetPriorityArchive)(handle_t archive);
+    /* The archive file the current map is stored in, a custom campaign (FS_SetMapContainer), or NULL. */
+    handle_t (*MapContainer)(void);
     uint32_t (*GetTime)(void);
     /* Monotonic wall clock for optional subsystem diagnostics; milliseconds. */
     double (*MonotonicMilliseconds)(void);
