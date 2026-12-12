@@ -1,0 +1,73 @@
+# Lobby picks: each player sets its own slot (protocol 45)
+
+In a LAN lobby every player picks its own race, team, colour and handicap, as in retail 1.29.2 (issue #572). The
+host's game decides what each slot's player may change. A guest asks the host's server for its pick, and the server
+checks it before every player sees it. The rest of the lobby (connection, slots, map transfer, leaving) is in
+[the network page](network.md#lan-lobby-and-startup); the countdown that locks the choices is in
+[the lobby start countdown](lobby-start-countdown.md).
+
+## What retail does
+
+Measured on 2026-12-12: two retail instances under Wine on one machine, a host and a guest, on Adrenaline (a melee map)
+and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
+
+| In the lobby | Retail 1.29.2 |
+|---|---|
+| A guest's own row | race, team, colour and handicap popups enabled; the name is a plain field |
+| Every other row, for a guest | disabled, open slots too |
+| A human guest's row, for the host | only the name popup (open, close, kick); race, team, colour and handicap disabled |
+| A computer's row and its own, for the host | every popup |
+| A guest picks Orc, team 1, teal, 50% | the host sees each at once; Lock Teams (on by default) does not stop it |
+| A colour another slot shows (a player's or a computer's) | refused without a message, for the guest and the host alike |
+| Fixed Player Settings (WarChasers) | the handicap stays open; the race where the W3I marks the player race selectable; colour disabled for everyone |
+| Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
+
+Retail's two instances need separate network namespaces: the LAN list always listens on UDP 6112, so setting
+`netgameport` alone leaves the second instance with "Could not connect to the network". Each instance runs in its own
+unprivileged namespace (`unshare -rn`, then a nested `unshare -n`), joined by a veth pair.
+
+## How it works here
+
+The host's lobby screen works out, per slot, what that slot's own player may change (`GameSetup_SlotPicks` in
+`games/warcraft-3/menu/screens/game_setup.c`) and how many teams there are, and publishes both after the slots:
+
+```
+lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
+```
+
+Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`. A
+free map gives every bit. Fixed Player Settings leaves the handicap, and the race where the W3I player has the race
+selectable flag (the same rule `w3_jassgen.c` follows). Custom forces keep the team, which the force decides.
+
+A guest's popups send its pick as a client command, `lobby_pick <race> <team> <color> <handicap>`, with its slot's
+other choices as they are. The screen does not change until the server's `svc_lobby_setup` comes back.
+`SV_LobbyPick` (`server/sv_lobby_picks.c`) refuses the pick, logs why and leaves the slot as it is when:
+
+- the server is not in a lobby, or the sender has no human slot of its own;
+- a changed field is not in the slot's `picks`;
+- the race is not 0 to 4 (Random to Night Elf), the team is not below `teams`, or the colour is not one of the 24
+  player colours;
+- another playing slot shows the colour;
+- the start countdown has locked the field: everything at Start, the race from line 2.
+
+The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
+show. `svc_lobby_setup` carries `[byte teams]` after the countdown and each slot's `picks` byte after its handicap, so
+a guest's screen enables the same popups the server will accept.
+
+## Tests
+
+- `server_lobby_picks.a_guest_sets_its_own_slot_and_every_player_sees_it` and
+  `server_lobby_picks.forbidden_picks_are_refused` (`make test-server-net`) run a UDP lobby with two guests and
+  send `lobby_pick` through `SV_ParseClientMessage`.
+- `menu_lobby_picks.a_guest_picks_for_its_own_slot_through_the_server` and
+  `menu_lobby_picks.the_host_leaves_a_guests_choices_to_the_guest_and_publishes_them` (`make test-menu`) check
+  which popups each side enables, what a guest's clicks send and what the host publishes for
+  `Maps\Transport.w3m` and `Maps\FixedSettings.w3m`.
+- `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
+  that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
+
+## Not yet
+
+- Retail's team popup under custom forces lists the forces and moves the player to an open slot of the one picked;
+  here that button stays disabled.
+- A joining guest keeps the colour and team the host's slot had; retail gives it the next free colour and team.

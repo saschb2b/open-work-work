@@ -646,6 +646,12 @@ The host's Start Game counts 5..1 in every player's chat before the map loads, a
 measurements, the wire bytes, the server's locks and the tests are in
 [the lobby start countdown](lobby-start-countdown.md).
 
+## Lobby picks (protocol 45)
+
+Each player picks its own race, team, colour and handicap: a guest sends `lobby_pick`, which the server checks against
+what the host's game allows for that slot (`lobby_picks`) and the colours in play. The retail measurements, the wire
+bytes, what is refused and the tests are in [lobby picks](lobby-picks.md).
+
 ## LAN map transfer (protocol 27)
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the

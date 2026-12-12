@@ -78,6 +78,7 @@ nav:
     - Network: architecture/network.md
     - Replays: architecture/replays.md
     - Lobby Start Countdown: architecture/lobby-start-countdown.md
+    - Lobby Picks: architecture/lobby-picks.md
     - Runtime Modules and Cvars: architecture/runtime.md
     - UI System: architecture/ui-system.md
     - Sound: https://github.com/saschb2b/open-work-work/blob/main/architecture/sound.md
