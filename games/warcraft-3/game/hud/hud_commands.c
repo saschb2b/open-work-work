@@ -8,6 +8,8 @@
 
 #include "hud_local.h"
 
+#define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
+
 uint32_t UI_ClassIdFromCode(cstring_t code) {
     uint32_t class_id = 0;
 
@@ -176,24 +178,47 @@ static void UI_WriteAutocastIndicator(gameCommandButton_t const *button, uint32_
     UI_WriteProxyFrameToParent(&frame, NULL, 0, parent);
 }
 
-/* Disabled icons use the skin's authored DIS artwork, not a tint of the enabled icon. */
-static uint32_t UI_CommandButtonImage(gameCommandButton_t const *button) {
+/* Logs each missing DIS art once rather than at every 150 ms rebuild of the card; a later path beyond the ring
+ * repeats its line. */
+static void UI_WarnMissingDisabledArt(cstring_t path) {
+    static PATHSTR warned[16]; // the last missing paths logged; a card holds 12 buttons
+    static uint32_t next;
+    FOR_LOOP(i, sizeof(warned) / sizeof(warned[0])) if (!strcmp(warned[i], path)) return;
+    fprintf(stderr, "UI_CommandButtonImage: no %s; dimming the enabled icon\n", path);
+    snprintf(warned[next++ % (sizeof(warned) / sizeof(warned[0]))], sizeof(PATHSTR), "%s", path);
+}
+
+/* Disabled icons use the skin's authored DIS artwork, not a tint of the enabled icon. When the map ships none (an
+ * icon that is a model texture, Battle Tanks' Vulture.blp), the disabled button named a missing file and drew the
+ * missing-texture checkerboard; 1.29.2 draws its own missing texture there. The enabled icon is darkened instead, as
+ * 1.32 does for every icon. */
+static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const *button) {
     cstring_t prefix, base;
     PATHSTR path;
     bool const dimmed = button->indicator ? button->indicator_dimmed : button->disabled;
 
-    if (!dimmed) return GI_ImageIndex(&gi, button->art);
+    frame->tex.index = 0;
+    if (!dimmed) {
+        frame->tex.index = GI_ImageIndex(&gi, button->art);
+        return;
+    }
     prefix = Theme_PlayerString(ui_current_client, "CommandButtonDisabledArtPath", NULL);
     if (!prefix || !*prefix) {
         fprintf(stderr, "UI_CommandButtonImage: missing CommandButtonDisabledArtPath for %s\n", button->art);
-        return 0;
+        return;
     }
     base = strrchr(button->art, '\\');
     if (snprintf(path, sizeof(path), "%sDIS%s", prefix, base ? base + 1 : button->art) >= sizeof(path)) {
         fprintf(stderr, "UI_CommandButtonImage: disabled art path too long: %sDIS%s\n", prefix, base ? base + 1 : button->art);
-        return 0;
+        return;
     }
-    return GI_ImageIndex(&gi, path);
+    if (Game_FileExists(path)) {
+        frame->tex.index = GI_ImageIndex(&gi, path);
+        return;
+    }
+    UI_WarnMissingDisabledArt(path);
+    frame->tex.index = GI_ImageIndex(&gi, button->art);
+    frame->color = MAKE(color32_t, UI_DISABLED_ICON_SHADE, UI_DISABLED_ICON_SHADE, UI_DISABLED_ICON_SHADE, 255);
 }
 
 static bool ui_gamepad_build_menu;
@@ -229,7 +254,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     frame.flags.type = button->indicator ? FT_TEXTURE : FT_COMMANDBUTTON;
     if (ui_gamepad_build_menu) frame.flagsvalue |= UIFLAG_GAMEPAD_RADIAL_ORDERED;
     frame.color = COLOR32_WHITE;
-    frame.tex.index = UI_CommandButtonImage(button);
+    UI_SetCommandButtonImage(&frame, button);
     if (button->indicator) {
         UI_FormatCommandTooltip(button, tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;

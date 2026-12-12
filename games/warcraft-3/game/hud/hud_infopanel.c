@@ -130,21 +130,23 @@ void UI_LoadHudInfoPanel(void) {
         }
     }
 
+    /* The panel frame is native: 0.180 x 0.112 on the console's bottom edge, as Warsmash places it. Its top is where
+     * the FDF's `Anchor TOP,0,0` names start; a 1.29.2 frame draws the name's cap top at 0.4875 and the first status
+     * icon at 0.5183 (0.488 + 0.030125). It was 0.120 high, which drew every name, class line and Hero XP bar 0.008
+     * above retail. UI_SetPoint Y uses the FDF convention (negative = downward from TOPLEFT): pass -(0.488). */
     UI_InitFrame(&hud.bottom, FT_SIMPLEFRAME);
-    UI_SetSize(&hud.bottom, 0.180f, 0.120f);
-    /* UI_SetPoint Y uses WC3 FDF convention: negative = downward from TOPLEFT.
-     * UI_CopyFrameBase encodes the raw float; the client negates it on decode.
-     * So to place the panel at top-origin y=0.480, pass -(0.480). */
-    UI_SetPoint(&hud.bottom, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.310f, -(UI_BASE_HEIGHT - 0.120f));
+    UI_SetSize(&hud.bottom, 0.180f, 0.112f);
+    UI_SetPoint(&hud.bottom, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.310f, -(UI_BASE_HEIGHT - 0.112f));
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
-        InitStatusWrapper(&hud.attack1, 0.000f, -0.04000f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.attack2, 0.100f, -0.03925f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.armor,   0.000f, -0.07050f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.rank,    0.100f, -0.07050f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.hero,    0.100f, -0.03700f, 0.100f, 0.062500f);
-        InitStatusWrapper(&hud.food,    0.100f, -0.03925f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.gold,    0.100f, -0.03925f, 0.100f, 0.030125f);
+        /* Offsets from the 0.488 top; the rows stay where they were drawn from the old 0.480 top. */
+        InitStatusWrapper(&hud.attack1, 0.000f, -0.03200f, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.attack2, 0.100f, -0.03125f, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.armor,   0.000f, -0.06250f, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.rank,    0.100f, -0.06250f, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.hero,    0.100f, -0.02900f, 0.100f, 0.062500f);
+        InitStatusWrapper(&hud.food,    0.100f, -0.03125f, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.gold,    0.100f, -0.03125f, 0.100f, 0.030125f);
 
         /* Bind the runtime-controlled status bars to the retail FDF geometry.
          * The FDF owns their anchors; Warsmash supplies only width, textures,
@@ -1278,10 +1280,11 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     if (!hud.simple.SimpleInfoPanelUnitDetail) return;
     RefreshSimpleInfoPanelStrings();
 
+    /* No attack: armor and rank move up into the attack row (offsets from the panel's 0.488 top). */
     UI_SetPoint(&hud.armor, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.0f, count ? -0.0705f : -0.0400f);
+                FRAMEPOINT_TOPLEFT, 0.0f, count ? -0.0625f : hud.attack1.SetPoint.y);
     UI_SetPoint(&hud.rank, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.100f, count ? -0.0705f : -0.0400f);
+                FRAMEPOINT_TOPLEFT, 0.100f, count ? -0.0625f : hud.attack1.SetPoint.y);
     hud.simple.InfoPanelIconBackdrop->Tip = hud.simple.InfoPanelIconBackdrop->Ubertip = NULL;
     if (hud.attack2_icon_backdrop)
         hud.attack2_icon_backdrop->Tip = hud.attack2_icon_backdrop->Ubertip = NULL;

@@ -202,12 +202,17 @@ bool G_IsUnitShop(edict_t const *shop) {
     return (units && *units) || (wares && wares->units_initialized && wares->unit_count);
 }
 
-static bool G_ShopHasAlliedSharing(edict_t const *shop) {
+static bool G_AbilityIsNeutralBuilding(uint32_t code) {
+    return code == MAKEFOURCC('A','n','e','u') || code == MAKEFOURCC('A','n','e','2') || code == MAKEFOURCC('A','a','l','l');
+}
+
+/* Aneu/Ane2/Aall make a building serve nearby customers. Without one it works like a production
+ * building: whoever controls it buys from anywhere, and the shop itself is the buyer. */
+static bool G_ShopServesCustomers(edict_t const *shop) {
     cstring_t abilities = shop && shop->data.UnitAbilities ? shop->data.UnitAbilities->abilList : NULL;
     if (!abilities) return false;
     PARSE_LIST(abilities, ability, parse_segment) {
-        if (strlen(ability) == 4 && G_AbilityCodeName(ability) == MAKEFOURCC('A','a','l','l'))
-            return true;
+        if (strlen(ability) == 4 && G_AbilityIsNeutralBuilding(G_AbilityCodeName(ability))) return true;
     }
     return false;
 }
@@ -241,8 +246,10 @@ static bool G_CanUseShop(gameClient_t *client, edict_t const *shop) {
     if (S_AncientHasRootAbility(shop) && !S_AncientIsRooted(shop)) return false;
     if (shop->s.player == PLAYER_NEUTRAL_PASSIVE || G_UnitCanControl(client, (edict_t *)shop))
         return true;
-    /* Aall (Shop Sharing) allows allied players to buy from and pawn to racial shops. */
-    if (G_ShopHasAlliedSharing(shop)) {
+    /* A shop that serves customers (Aneu, Ane2, Aall) serves its owner's allies too: Aall on racial shops, and
+     * Aneu on the shops custom maps give to a computer player of each team (Battle Tanks: players 10 and 11).
+     * Only Aall did before, so an ally selecting such a shop saw an empty command card. Enemies stay unserved. */
+    if (G_ShopServesCustomers(shop)) {
         player_t const *owner = G_GetPlayerByNumber(shop->s.player);
         player_t const *buyer = G_GetPlayerByNumber(client->ps.number);
         return owner && buyer &&
@@ -259,10 +266,6 @@ bool G_CanUseItemShop(gameClient_t *client, edict_t const *shop) {
 
 bool G_CanUseUnitShop(gameClient_t *client, edict_t const *shop) {
     return G_IsUnitShop(shop) && G_CanUseShop(client, shop);
-}
-
-static bool G_AbilityIsNeutralBuilding(uint32_t code) {
-    return code == MAKEFOURCC('A','n','e','u') || code == MAKEFOURCC('A','n','e','2') || code == MAKEFOURCC('A','a','l','l');
 }
 
 /* Aneu/Aall DataA is the neutral-building activation radius in Warcraft and
@@ -308,11 +311,14 @@ static bool G_ShopPatronInRange(edict_t const *shop, edict_t const *unit) {
     return shop && unit && G_ShopPatronInRangeRadius(shop, unit, G_ShopActivationRadius(shop));
 }
 
+/* Aneu/Ane2/Aall DataB, Interaction Type: a set of flags (UnitEditorData.txt [interactionFlags] lists bits 0 to 2;
+ * Ane2's 16 is retail data's own any-unit bit), read by G_ShopPatronMatchesInteraction. */
 enum {
     SHOP_INTERACT_INVENTORY = 1,
     SHOP_INTERACT_NON_BUILDING = 2,
     SHOP_INTERACT_ANY = 4,
     SHOP_INTERACT_ANY_ANE2 = 16,
+    SHOP_INTERACT_KNOWN = SHOP_INTERACT_INVENTORY | SHOP_INTERACT_NON_BUILDING | SHOP_INTERACT_ANY | SHOP_INTERACT_ANY_ANE2,
 };
 
 static int32_t G_ShopInteractionType(edict_t const *shop) {
@@ -343,17 +349,7 @@ static bool G_ShopPatronMatchesInteraction(int32_t interaction, edict_t const *u
      * admits heroes whose edict is not marked as a monster. Mercenary shops
      * use the authored neutral-building interaction to select real units. */
     if (!require_inventory && !is_unit) return false;
-    switch (interaction) {
-    case SHOP_INTERACT_INVENTORY:
-        if (!G_UnitHasInventory((edict_t *)unit)) return false;
-        break;
-    case SHOP_INTERACT_NON_BUILDING:
-        if (G_UnitIsStructure(unit)) return false;
-        break;
-    case SHOP_INTERACT_ANY:
-    case SHOP_INTERACT_ANY_ANE2:
-        break;
-    default:
+    if (!(interaction & SHOP_INTERACT_KNOWN)) {
         /* Item shops predate Aneu decoding and keep their inventory-carrier
          * fallback. Sellunits has no safe authored fallback, so reject it. */
         if (!shop_warned_interaction_missing) {
@@ -362,6 +358,12 @@ static bool G_ShopPatronMatchesInteraction(int32_t interaction, edict_t const *u
         }
         return require_inventory && G_UnitHasInventory((edict_t *)unit);
     }
+    /* A unit qualifies through any flag set. This was a switch over single values, so a map's 3 (inventory and
+     * non-building, Battle Tanks' tank factory) fell to the fallback above and its Sellunits found no buyer. */
+    if (!(interaction & (SHOP_INTERACT_ANY | SHOP_INTERACT_ANY_ANE2)) &&
+        !((interaction & SHOP_INTERACT_INVENTORY) && G_UnitHasInventory((edict_t *)unit)) &&
+        !((interaction & SHOP_INTERACT_NON_BUILDING) && !G_UnitIsStructure(unit)))
+        return false;
     return !require_inventory || G_UnitHasInventory((edict_t *)unit);
 }
 
@@ -401,17 +403,6 @@ static edict_t *G_FindShopPatronInternal(gameClient_t *client, edict_t *shop, bo
 edict_t *G_FindShopPatron(gameClient_t *client, edict_t *shop) {
     if (!G_CanUseItemShop(client, shop)) return NULL;
     return G_FindShopPatronInternal(client, shop, true);
-}
-
-/* Aneu/Ane2/Aall make a building serve nearby customers. Without one it works like a production
- * building: whoever controls it buys from anywhere, and the shop itself is the buyer. */
-static bool G_ShopServesCustomers(edict_t const *shop) {
-    cstring_t abilities = shop && shop->data.UnitAbilities ? shop->data.UnitAbilities->abilList : NULL;
-    if (!abilities) return false;
-    PARSE_LIST(abilities, ability, parse_segment) {
-        if (strlen(ability) == 4 && G_AbilityIsNeutralBuilding(G_AbilityCodeName(ability))) return true;
-    }
-    return false;
 }
 
 /* Neutral Passive buildings with CAbilityNeutral (Aneu/Ane2/Aall) share their
