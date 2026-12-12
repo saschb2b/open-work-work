@@ -123,9 +123,9 @@ Where the cast goes:
 
 - **Around the caster**: where the caster stands (`S_CastNoTargetSpell`).
 - **A point**: for the unit the caster is attacking, and only when that unit counts and stands inside the cast range
-  `Rng` (`S_CastPointTargetSpell`). A round area is put on the unit's position. A line is cast through the unit to
-  the end of the cast range: `S_ShockwaveExecute` ends the wave at the cast point, so a cast on the unit itself would
-  stop there, while retail's wave travels on behind it.
+  `Rng` (`S_CastPointTargetSpell`). A round area is put on the unit's position. A line is cast toward the unit:
+  `S_ShockwaveExecute` sends the wave its full `DataC` distance along that direction, wherever the cast point lies,
+  as retail's wave does.
 
 `BZ_COMPAT_GUESS`: how many units retail wants in an area is not known. The rule (`ai_area_worth`): the area holds
 `AI_CAST_AREA_UNITS` (2) units that count, or one hero. A creep's War Stomp on a lone hero is what is seen in play;
