@@ -986,6 +986,9 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
         rect_t const suv = Rect_div(&uv, 0xff);
         re.DrawImage(texture, screen, &suv, COLOR32_WHITE);
     }
+    /* An empty label arrives as no text (a map's skin may blank one); the renderer was handed NULL and the game
+     * crashed on its first frame. The other text drawers skip it the same way. */
+    if (!frame->text) return;
     re.DrawText(&MAKE(drawText_t,
         .rect      = *screen,
         .font      = cl.fonts[state->font],

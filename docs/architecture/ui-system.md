@@ -281,6 +281,11 @@ not depend on Warcraft-specific frame names or a per-game client exception.
 Until then, layouts that combine textures and status bars should avoid relying
 on a texture drawing above a status bar.
 
+An empty frame text reaches the client as no text (`frame->text == NULL`), so every drawer checks it before calling
+`re.DrawText`, which dereferences it. A map's skin can blank a HUD label: Battleships Crossfire 4.70's
+`war3mapSkin.txt` sets `KEY_MENU= `, and `SCR_LayoutSimpleButton` crashed the game on its first frame until it
+skipped the label (`client_layout.simple_button_without_a_label_draws_no_text`).
+
 ## Mouse Input Architecture
 
 Mouse state is owned by the client (`mouseEvent_t` in `client/cl_input.c`). The UI library receives mouse events via push-based dispatch:
