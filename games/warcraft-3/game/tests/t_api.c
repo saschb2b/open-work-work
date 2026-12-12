@@ -1284,7 +1284,9 @@ TEST(wc3_api, leaderboard_display_uses_client_slot_for_mapped_player) {
     T_ASSERT(!G_IsLeaderboardDisplayed(board, &game.clients[0].ps));
 }
 
-TEST(wc3_api, leaderboard_changes_dirty_stacked_multiboard_for_assigned_client) {
+/* A leaderboard change re-authors the layer of the client slot that player 0 maps to, and leaves the multiboard
+ * alone: the multiboard hangs above the leaderboard (#466), so the leaderboard never moves it. */
+TEST(wc3_api, leaderboard_changes_dirty_the_assigned_clients_layer_only) {
     leaderboard_t *board;
     uint32_t const client_bit = 1u << 1;
 
@@ -1294,22 +1296,23 @@ TEST(wc3_api, leaderboard_changes_dirty_stacked_multiboard_for_assigned_client) 
     board = G_AllocLeaderboard();
     T_NOT_NULL(board);
 
+    level.leaderboard_dirty_clients = level.multiboard_dirty_clients = 0;
     G_SetPlayerLeaderboard(0, board);
-    T_ASSERT(level.multiboard_dirty_clients & client_bit);
+    T_EQ(level.leaderboard_dirty_clients, client_bit);
 
-    level.multiboard_dirty_clients = 0;
+    level.leaderboard_dirty_clients = 0;
     G_MarkLeaderboardDirty(board);
-    T_ASSERT(level.multiboard_dirty_clients & client_bit);
-    T_ASSERT(!(level.multiboard_dirty_clients & 1u));
+    T_EQ(level.leaderboard_dirty_clients, client_bit);
 
-    level.multiboard_dirty_clients = 0;
+    level.leaderboard_dirty_clients = 0;
     G_SetLeaderboardDisplayed(board, &game.clients[1].ps, true);
-    T_ASSERT(level.multiboard_dirty_clients & client_bit);
+    T_ASSERT(level.leaderboard_dirty_clients & client_bit);
 
-    level.multiboard_dirty_clients = 0;
+    level.leaderboard_dirty_clients = 0;
     G_FreeLeaderboard(board);
-    T_ASSERT(level.multiboard_dirty_clients & client_bit);
+    T_EQ(level.leaderboard_dirty_clients, client_bit);
     T_EQ(level.player_leaderboards[0], -1);
+    T_EQ(level.multiboard_dirty_clients, 0u);
 }
 
 TEST(wc3_api, version_queries_accept_typed_handles) {

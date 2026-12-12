@@ -3459,6 +3459,9 @@ static void CMD_UIHud(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         ent->client->presentation_dirty = true;
         ent->client->infopanel.entity = UINT32_MAX;
         ent->client->infopanel.count = -2;
+        /* The multiboard and leaderboard follow the resource bar to the 4:3 HUD's edge or the screen's. */
+        level.multiboard_dirty_clients |= 1u << (uint32_t)(ent->client - game.clients);
+        level.leaderboard_dirty_clients |= 1u << (uint32_t)(ent->client - game.clients);
         if (ent->client->connected) G_RefreshInventoryLayer(ent);
     }
 }
