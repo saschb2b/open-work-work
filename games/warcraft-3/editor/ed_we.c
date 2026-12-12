@@ -14,6 +14,7 @@
 #include "ed_doodad.h"
 #include "ed_doodadset.h"
 #include "ed_gamecam.h"
+#include "ed_viewsel.h"
 #include "ed_grid.h"
 #include "ed_tools.h"
 #include "ed_miniwin.h"
@@ -604,6 +605,7 @@ static void Ed_LoadStrings(void) {
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ini, ed_string_keys[s], ed.text[s]);
     Ed_LoadObjects(ini); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
     Ed_LoadGameCam(ini);
+    Ed_LoadViewEntireMap(ini);
     Ed_LoadGrid(ini);
     Ed_LoadTools(ini);
     Ed_LoadMiniWin(ini);

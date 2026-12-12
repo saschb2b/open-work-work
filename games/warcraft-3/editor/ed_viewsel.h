@@ -9,6 +9,9 @@
 
 #define ED_VIEWSEL_KEY SDLK_HOME // plain; shown as WESTRING_HOTKEY_HOME
 
+void Ed_LoadViewEntireMap(stbIniCache_t const *ini);
 void Ed_CmdViewSelection(void);
+void Ed_CmdViewEntireMap(void);
+void Ed_ViewEntireMapMenu(void);
 
 #endif

@@ -11,6 +11,7 @@
 #include "ed_dialog.h"
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_filter.h"
 #include "ed_folder.h"
 #include "ed_gamecam.h"
 #include "ed_grid.h"
@@ -161,7 +162,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items), Ed_NudgeMenu, ED_NUDGE_ROWS },
-    { S_MENU_VIEW, NULL, LAYER_COUNT + 2 + ED_GRID_ROWS }, /* and the click helpers', Snap to Game Camera, the grid's */
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 3 + ED_GRID_ROWS }, /* and click helpers, Snap to Game Camera, View Entire Map, grid */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -448,6 +449,7 @@ static void Ed_ViewMenu(void) {
     FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]), Ed_ToolsViewKey(i);
     Ed_ClickHelpMenu(), nk_spacing(ed.nk, 1); /* a toggle in the layers' rows, without a key */
     Ed_GameCamMenu();
+    Ed_ViewEntireMapMenu();
     Ed_GridMenu();
 }
 
@@ -889,6 +891,7 @@ static void Ed_DiscardDialog(void) {
 }
 
 void Ed_UIFrame(void) {
+    Ed_FilterBeginFrame();
     Ed_DialogKeysFrame();
     Ed_WorkspaceDrawChrome();
     Ed_Toolbar();
