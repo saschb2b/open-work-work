@@ -1340,6 +1340,15 @@ void G_ClearCameraPan(gameClient_t *client) {
     client->camera.pan.rate = (vec2_t){ 0, 0 };
 }
 
+/* SetCameraRotateMode's yaw at `now`: a linear turn of rotate.sweep degrees, which may pass the half turn a field
+ * transition's shortest arc allows. *done says the turn has ended. */
+float G_CameraRotateYawAtTime(gameClient_t const *client, uint32_t now, bool *done) {
+    uint32_t const elapsed = now > client->camera.rotate.time ? now - client->camera.rotate.time : 0;
+    float const k = client->camera.rotate.duration ? MIN(1.0f, elapsed / (float)client->camera.rotate.duration) : 1.0f;
+    if (done) *done = k >= 1.0f;
+    return fmodf(client->camera.rotate.yaw + client->camera.rotate.sweep * k, 360.0f);
+}
+
 static float G_CameraPanAxisAtTime(float start, float destination, float rate, float elapsed) {
     float distance = destination - start;
     float step;
@@ -1586,6 +1595,14 @@ static void G_RunClients(void) {
                 .fov = client->camera.state.fov,
                 .znear = client->camera.state.near_z,
                 .zfar = client->camera.state.far_z });
+        }
+        if (client->camera.rotate.active) {
+            bool turned;
+            client->ps.viewangles.z = G_CameraRotateYawAtTime(client, G_Time(), &turned);
+            if (turned) {
+                client->camera.old_state.viewangles.z = client->camera.state.viewangles.z = client->ps.viewangles.z;
+                client->camera.rotate.active = false;
+            }
         }
         client->ps.viewoffset = G_CameraNoiseOffset(client, CAMERA_NOISE_TARGET, 0.0);
         client->ps.eyeoffset = G_CameraNoiseOffset(client, CAMERA_NOISE_SOURCE, CAMERA_NOISE_SOURCE_PHASE);

@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 185 (browser 45) adds `clientCamera_t.rotate`, the turn `SetCameraRotateMode` starts (yaw, sweep, start and
+duration), saved raw with the client; a game saved mid-turn finishes the turn after loading.
+
 Version 184 (browser 44) adds `unitOrders_t.attackmove_origin` and `attackmove_generation`, so an active attack-move
 order keeps its authored destination and refreshes its shared waypoint if the 1024-slot waypoint ring wraps during
 walking, waiting at an occupied rally flag, or a combat detour. `wc3_attackmove_recycle.save_load_preserves_authored_attackmove_point`
