@@ -1,11 +1,9 @@
 #include "r_weather_cells.h"
 
-/* Per-cell weather emitter state, owned by this file and read by r_weather.c. Retail builds one CWeatherArea per
- * cell when the map loads; here a cell's state is the fractional emission credit of each category's emitter and
- * the owner (weather handle) that credit belongs to, so a new owner starts from zero as retail's new emitter does. */
+/* Per-cell weather state, owned by this file and filled by r_weather.c. Retail builds one CWeatherArea per cell when
+ * the map loads; here a cell holds one emitter per category, which outlive the effects that made them. */
 typedef struct {
-    float accum[WEATHER_CELL_CATEGORIES];
-    uint32_t owner[WEATHER_CELL_CATEGORIES];
+    weatherEmitter_t emitters[WEATHER_CELL_CATEGORIES];
     float height; /* mean terrain vertex height, valid when has_height */
     bool has_height;
 } weatherCell_t;
@@ -60,25 +58,31 @@ void R_WeatherCellsReset(void) {
     weather_cells_nx = weather_cells_ny = 0;
 }
 
-/* The state of one cell, (re)allocated when the terrain's grid changes. */
-static weatherCell_t *R_WeatherCell(box2_t const *grid, int32_t x, int32_t y) {
+/* Fits the cells to the terrain's grid, reallocating them empty when it changed. False when the cells were rebuilt
+ * (or could not be), so the caller knows every emitter it had made is gone. */
+bool R_WeatherCellsFit(box2_t const *grid) {
     int32_t nx = (int32_t)((grid->max.x - grid->min.x) / WEATHER_CELL_SIZE) + 1;
     int32_t ny = (int32_t)((grid->max.y - grid->min.y) / WEATHER_CELL_SIZE) + 1;
 
-    if (!weather_cells || nx != weather_cells_nx || ny != weather_cells_ny || memcmp(grid, &weather_cells_grid, sizeof(*grid))) {
-        R_WeatherCellsReset();
-        weather_cells = ri.MemAlloc(sizeof(weatherCell_t) * nx * ny);
-        if (!weather_cells) {
-            fprintf(stderr, "R_WeatherCell: no memory for %dx%d weather cells; weather will not render\n", nx, ny);
-            return NULL;
-        }
-        memset(weather_cells, 0, sizeof(weatherCell_t) * nx * ny);
-        weather_cells_grid = *grid;
-        weather_cells_nx = nx;
-        weather_cells_ny = ny;
+    if (weather_cells && !memcmp(grid, &weather_cells_grid, sizeof(*grid))) return true;
+    R_WeatherCellsReset();
+    weather_cells = ri.MemAlloc(sizeof(weatherCell_t) * nx * ny);
+    if (!weather_cells) {
+        fprintf(stderr, "R_WeatherCellsFit: no memory for %dx%d weather cells; weather will not render\n", nx, ny);
+        return false;
     }
-    if (x < 0 || y < 0 || x >= nx || y >= ny) return NULL;
-    return weather_cells + y * nx + x;
+    memset(weather_cells, 0, sizeof(weatherCell_t) * nx * ny);
+    weather_cells_grid = *grid;
+    weather_cells_nx = nx;
+    weather_cells_ny = ny;
+    return false;
+}
+
+/* The state of one cell of the grid R_WeatherCellsFit last fitted. */
+static weatherCell_t *R_WeatherCell(box2_t const *grid, int32_t x, int32_t y) {
+    if (!R_WeatherCellsFit(grid) && !weather_cells) return NULL;
+    if (x < 0 || y < 0 || x >= weather_cells_nx || y >= weather_cells_ny) return NULL;
+    return weather_cells + y * weather_cells_nx + x;
 }
 
 /* Retail places a cell's emitters at the mean height of the terrain vertices inside the cell, both edges included
@@ -102,14 +106,8 @@ float R_WeatherCellHeight(box2_t const *grid, int32_t x, int32_t y) {
     return cell->height;
 }
 
-/* The emission credit of a cell's emitter for one category; a different owner than last time starts a new emitter. */
-float *R_WeatherCellAccumulator(box2_t const *grid, int32_t x, int32_t y, uint32_t category, uint32_t owner) {
+/* A cell's emitters, one per category (R_WeatherCategory). */
+weatherEmitter_t *R_WeatherCellEmitters(box2_t const *grid, int32_t x, int32_t y) {
     weatherCell_t *cell = R_WeatherCell(grid, x, y);
-
-    if (!cell || category >= WEATHER_CELL_CATEGORIES) return NULL;
-    if (cell->owner[category] != owner) {
-        cell->owner[category] = owner;
-        cell->accum[category] = 0.0f;
-    }
-    return cell->accum + category;
+    return cell ? cell->emitters : NULL;
 }

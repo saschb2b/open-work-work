@@ -396,7 +396,7 @@ static void weather_test_setup(w3WeatherArt_t const *art) {
     R_WeatherInit();
     weather_rng = 0x7f4a7c15u;
     tr.world = &weather_test_world;
-    tr.viewDef = (viewDef_t){0};
+    tr.viewDef = (viewDef_t){ .rdflags = RDF_NOFRUSTUMCULL }; /* the weather tests emit from every cell */
     tr.viewDef.num_weather_effects = 1;
     tr.viewDef.weather_effects = &weather_test_state;
     weather_test_state = (wc3WeatherEffect_t){ .handle = 7, .effect_id = art->id, .enabled = 1,
@@ -567,7 +567,9 @@ TEST(mdx_ui, sprite_clock_and_particle_scenes_are_isolated) {
     particleScene_t scene = {0};
     ri.MemAlloc = calloc_test; ri.MemFree = free;
     R_ClearParticles();
-    world = R_SpawnParticle(); world->lifespan = 2;
+    /* R_SpawnParticle leaves time to its caller: a pool slot an earlier test aged kept its time, which failed this
+     * test after particles_expire_* (TEST_ORDER=shuffle:36). */
+    world = R_SpawnParticle(); world->lifespan = 2; world->time = 0;
     tr.viewDef.time = 1000; tr.viewDef.deltaTime = 20;
     MDLX_DrawSpriteInstance(&sprite, COLOR32_WHITE);
     T_EQ(drawn.time, 1000); T_EQ(drawn.deltaTime, 20);
@@ -581,7 +583,7 @@ TEST(mdx_ui, sprite_clock_and_particle_scenes_are_isolated) {
     T_FEQ(mdx.sprites->emitters->accumulator, 0, 0.0001f);
     cparticle_t *old = R_BeginParticleScene(&scene);
     T_NULL(active_particles);
-    ui = R_SpawnParticle(); ui->lifespan = 1;
+    ui = R_SpawnParticle(); ui->lifespan = 1; ui->time = 0;
     R_UpdateParticles();
     R_EndParticleScene(&scene, old);
     T_EQ(active_particles, world); T_EQ(scene.active, ui);
@@ -705,3 +707,4 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
 
 #include "tests/test_mdx_ui_weather_blend.inc"
 #include "tests/test_mdx_ui_weather_cells.inc"
+#include "tests/test_mdx_ui_weather_emitters.inc"
