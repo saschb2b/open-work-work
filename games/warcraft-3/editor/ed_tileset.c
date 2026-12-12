@@ -170,6 +170,30 @@ static void Ed_Shift(int32_t by) {
                                                                                                    : ed_ts.tiles[k];
 }
 
+/* A tile the additional textures offer: a Terrain.slk tile of a [TileSets] row, the base palette Ed_Standard lists. */
+static bool Ed_Offered(uint32_t id) {
+    FOR_LOOP(i, ed.num_tilesets)
+        if (W3_InTileset(id, ed.tilesets[i].id, W3_TILESET_TILE)) return Ed_FindTile(id) != NULL;
+    return false;
+}
+
+/* Why Add Tile (add) or Remove Tile (!add) would not take id, as the dialog greys the button for it; NULL when it
+ * would. Add takes a tile the additional textures offer, never a cliff tile, one the list has or a seventeenth; Remove
+ * one the list has, never a cliff tile or the last. The dialog and ed_tileset (Ed_TilesetTile) ask the same. */
+static cstring_t Ed_CannotTile(uint32_t id, bool add) {
+    bool const listed = Ed_Find(ed_ts.w.grounds, ed_ts.w.num_grounds, id) >= 0;
+    if (add && !Ed_Offered(id)) return "is no tile of TerrainArt\\Terrain.slk that a [TileSets] tileset offers";
+    if (!add && !listed) return "is not one of the map's ground tiles";
+    if (Ed_CliffTile(id)) return "is a cliff tile, which Modify Tileset neither adds nor removes";
+    if (add && listed) return "is one of the map's ground tiles already";
+    if (add && ed_ts.w.num_grounds >= ED_MAX_TILES) return "does not fit: the map has no texture space left";
+    if (!add && ed_ts.w.num_grounds < 2) return "is the map's last ground tile";
+    return NULL;
+}
+
+/* Add Tile: id at the list's end, chosen. */
+static void Ed_AddTile(uint32_t id) { ed_ts.w.grounds[ed_ts.w.num_grounds] = id, ed_ts.base = ed_ts.w.num_grounds++; }
+
 /* Remove Tile: the chosen tile leaves the list, and the vertices on it take the list's first tile.
  * TODO: World Editor 1.29.2 is not compared for the tile a removed tile's vertices take. */
 static void Ed_RemoveTile(void) {
@@ -226,8 +250,9 @@ bool Ed_SetTileset(edTileset_t const *set) {
 
 /* OK: the working lists as one edit. Each vertex takes the tile and cliff type its own became, the map takes the
  * lists, and the edit rebuilds the whole map's pathing (a tile's flags, the water's height may have changed). The same
- * lists with every tile and cliff type where it was are no edit. */
-static void Ed_TilesetOK(void) {
+ * lists with every tile and cliff type where it was are no edit. False when there was no memory for it (the map as it
+ * was, ed.status says so). */
+static bool Ed_TilesetOK(void) {
     w3eFile_t const *w3e = ed.doc.w3e;
     edTileset_t const now = Ed_MapTileset();
     edTileset_t to = { .tileset = ed_ts.w.tileset, .custom = ed_ts.custom, .grounds = ed_ts.w.grounds,
@@ -242,14 +267,14 @@ static void Ed_TilesetOK(void) {
                       !memcmp(now.cliffs, to.cliffs, ARRAY_COUNT(to.cliffs) * 4);
     FOR_LOOP(k, grounds) same &= ed_ts.tiles[k] == k;
     FOR_LOOP(k, cliffs) same &= ed_ts.cliffs[k] == k;
-    if (same) return;
+    if (same) return true;
     edTileset_t *sets = calloc(2, sizeof(*sets));
     uint8_t *before = malloc(Ed_VertBytes());
     if (!sets || !before || !Ed_CopyTileset(&sets[0], &now) || !Ed_CopyTileset(&sets[1], &to)) {
         if (sets) Ed_FreeTileset(&sets[0]), Ed_FreeTileset(&sets[1]);
         free(sets), free(before);
         Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for the tileset's undo; the map keeps its tileset");
-        return;
+        return false;
     }
     memcpy(before, Ed_Verts(), Ed_VertBytes());
     FOR_LOOP(y, w3e->height) FOR_LOOP(x, w3e->width) {
@@ -260,12 +285,13 @@ static void Ed_TilesetOK(void) {
     if (!Ed_SetTileset(&sets[1])) {
         memcpy(Ed_Verts(), before, Ed_VertBytes());
         Ed_FreeTileset(&sets[0]), Ed_FreeTileset(&sets[1]), free(sets), free(before);
-        return;
+        return false;
     }
     edCmd_t cmd = { .kind = CMD_TILESET, .rec.terrain.sets = sets,
                     .path = { .at = { W3_VertexCells(0, 0, w3e->width, w3e->height) }, .count = 1 } };
     Ed_TerrainPush(&cmd, before);
     Ed_Redraw();
+    return true;
 }
 
 /* A part of a dialog, in pixels from its client area's top left. */
@@ -370,8 +396,7 @@ static void Ed_ExtraTextures(cstring_t const *names) {
     if (hit >= 0) ed_ts.extra = (uint32_t)hit;
     uint32_t const id = ed_ts.extra < list.num_grounds ? list.grounds[ed_ts.extra] : 0;
     bool const fresh = id && !Ed_CliffTile(id) && Ed_Find(ed_ts.w.grounds, ed_ts.w.num_grounds, id) < 0;
-    if (Ed_PartButton(PART_TS_ADD, S_MODTEX_ADDTILE, fresh && ed_ts.w.num_grounds < ED_MAX_TILES))
-        ed_ts.w.grounds[ed_ts.w.num_grounds] = id, ed_ts.base = ed_ts.w.num_grounds++;
+    if (Ed_PartButton(PART_TS_ADD, S_MODTEX_ADDTILE, !Ed_CannotTile(id, true))) Ed_AddTile(id);
     if (Ed_PartButton(PART_TS_REPLACE, S_MODTEX_REPLACETILE, fresh && !Ed_CliffTile(ed_ts.w.grounds[ed_ts.base])))
         ed_ts.w.grounds[ed_ts.base] = id;
 }
@@ -392,7 +417,7 @@ static void Ed_TilesetDialog(void) {
     snprintf(used, sizeof(used), "%u", n), snprintf(left, sizeof(left), "%u", ED_MAX_TILES - MIN(n, ED_MAX_TILES));
     bool const shown = Ed_DialogBegin("tileset", Ed_Title(S_MODIFYTEXTURES, title, sizeof(title)), w, h);
     if (shown) {
-        bool custom = ed_ts.custom, red = Ed_CliffTile(ed_ts.w.grounds[ed_ts.base]);
+        bool custom = ed_ts.custom;
         Ed_Border(PART_TS_BASE_BORDER);
         Ed_Label(PART_TS_BASE_LABEL, Ed_Text(S_MODTEX_BASETILESET));
         int32_t const set = Ed_Combo(Ed_Rect(PART_TS_BASE_MENU), names, ed.num_tilesets,
@@ -404,7 +429,8 @@ static void Ed_TilesetDialog(void) {
                                                        ed_ts.w.grounds, n, ed_ts.base });
         bool const shl = Ed_PartButton(PART_TS_SHIFT_LEFT, S_MODTEX_SHIFTLEFT, ed_ts.custom && ed_ts.base > 0);
         bool const shr = Ed_PartButton(PART_TS_SHIFT_RIGHT, S_MODTEX_SHIFTRIGHT, ed_ts.custom && ed_ts.base + 1 < n);
-        bool const rm = Ed_PartButton(PART_TS_REMOVE, S_MODTEX_REMOVETILE, ed_ts.custom && !red && n > 1);
+        bool const rm = Ed_PartButton(PART_TS_REMOVE, S_MODTEX_REMOVETILE,
+                                      ed_ts.custom && !Ed_CannotTile(ed_ts.w.grounds[ed_ts.base], false));
         Ed_Label(PART_TS_USED_LABEL, Ed_Text(S_MODTEX_SPACEUSED)), Ed_Label(PART_TS_USED_TEXT, used);
         Ed_Label(PART_TS_LEFT_LABEL, Ed_Text(S_MODTEX_SPACELEFT)), Ed_Label(PART_TS_LEFT_TEXT, left);
         Ed_PutRect(Ed_Rect(PART_TS_CLIFF_NOTE));
@@ -496,14 +522,14 @@ static void Ed_ReplaceDialog(uint32_t which) {
     Ed_DialogEnd(shown);
 }
 
-/* Advanced > Modify Tileset: the working lists start as the map's. A map listing more tiles or cliff types than a
- * vertex can name is not changed here (logged). */
-void Ed_CmdModifyTileset(void) {
+/* Modify Tileset opens: the working lists start as the map's. A map listing more tiles or cliff types than a vertex
+ * can name is not changed here (logged, false). */
+static bool Ed_TilesetStart(void) {
     w3eFile_t const *w3e = ed.doc.w3e;
     if (ARRAY_COUNT(w3e->grounds) > W3_MAX_GROUNDS || ARRAY_COUNT(w3e->cliffs) > W3_MAX_GROUNDS || !w3e->grounds) {
         Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "Modify Tileset takes a map of 1 to %d ground tiles and cliff types",
                 W3_MAX_GROUNDS);
-        return;
+        return false;
     }
     memset(&ed_ts, 0, sizeof(ed_ts));
     ed_ts.w.tileset = w3e->tileset, ed_ts.custom = w3e->custom != 0;
@@ -512,7 +538,23 @@ void Ed_CmdModifyTileset(void) {
     if (ed_ts.w.num_cliffs) memcpy(ed_ts.w.cliffs, w3e->cliffs, ed_ts.w.num_cliffs * 4);
     FOR_LOOP(i, W3_MAX_GROUNDS) ed_ts.tiles[i] = ed_ts.cliffs[i] = (uint8_t)i;
     ed_ts.extra_set = Ed_TilesetRow(w3e->tileset);
-    ed.dialog = DLG_TILESET;
+    return true;
+}
+
+void Ed_CmdModifyTileset(void) { if (Ed_TilesetStart()) ed.dialog = DLG_TILESET; }
+
+/* ed_tileset add and remove (ed_ai_tileset.c): Modify Tileset opened on the map, Use custom tileset turned on, id
+ * chosen and Add Tile or Remove Tile pressed, then OK, the dialog's own steps and refusals: one edit. The dialog open
+ * holds the user's working lists, which this would overwrite. NULL when made, else why not; nothing changed then. */
+cstring_t Ed_TilesetTile(uint32_t id, bool add) {
+    if (ed.dialog == DLG_TILESET) return "is not taken while Modify Tileset is open";
+    if (!Ed_TilesetStart()) return ed.status;
+    cstring_t const why = Ed_CannotTile(id, add);
+    if (why) return why;
+    ed_ts.custom = true;
+    if (add) Ed_AddTile(id);
+    else ed_ts.base = (uint32_t)Ed_Find(ed_ts.w.grounds, ed_ts.w.num_grounds, id), Ed_RemoveTile();
+    return Ed_TilesetOK() ? NULL : ed.status;
 }
 
 void Ed_CmdReplaceTiles(void) { ed_rep = (edReplace_t){ 0 }, ed.dialog = DLG_REPLACE_TILES; }

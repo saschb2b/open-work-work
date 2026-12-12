@@ -62,6 +62,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_player` | `<number> <user\|computer\|neutral\|rescuable\|none> [race] [name]` | Turns a player slot on or off and sets its controller, race and name, with a start location for a new player ([players and map texts](ai-players.md)) |
 | `ed_mapinfo` | `[<name\|author\|desc\|players> <text>]` | Sets or lists Map Properties' name, author, description and suggested players |
 | `ed_atmosphere` | `[fog <off\|style zstart zend density r g b>\|weather <id\|off>\|light <letter\|off>\|sound <type\|off>\|water <r g b [a]\|off>]` | Map Properties' fog, weather, light and sound environments and water tint, one undoable edit each ([atmosphere](ai-atmosphere.md)) |
+| `ed_tileset` | `[add\|remove <tile4cc>]` | Lists the base tileset, custom flag, ground tiles and cliff types, or adds or removes one ground tile of any tileset as Modify Tileset does (16 at most, no cliff tile), one undoable edit; `ed_terrain` paints only listed tiles ([tile list](ai-tileset.md)) |
 | `ed_obj_list` | `<kind> [custom\|all] [filter]` | Lists Object Editor entries (`unit`, `item`, `dest`, `doodad`, `ability`, `buff`, `upgrade`) |
 | `ed_obj_new` | `<kind> <base4cc> <name> [id4cc]` | Creates a custom Object Editor entry via `Ed_ObjNew` and replies with its assigned 4CC id |
 | `ed_obj_get` | `<kind> <id4cc> <field4cc\|name> [level]` | Reads one Object Editor field value and modified flag |
