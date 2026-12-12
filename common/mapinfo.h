@@ -192,11 +192,6 @@ typedef enum {
     mod_attackBits,
 } unitModificationType_t;
 
-typedef struct {
-    box2_t bounds;
-    uint32_t weatherID;
-} mapWeatherRegion_t;
-
 typedef struct unitModification_t {
     uint32_t modID;
     unitModificationType_t type;
@@ -276,7 +271,6 @@ struct mapInfo_s {
     uint32_t num_userCreatedBuffs;
     uint32_t num_originalUpgrades;
     uint32_t num_userCreatedUpgrades;
-    uint32_t num_weatherRegions;
     mapPlayer_t players[MAX_PLAYERS];
     mapTeam_t *teams;
     mapUpgradeAvailability_t *upgradeAvailabilities;
@@ -300,7 +294,6 @@ struct mapInfo_s {
     unitData_t *userCreatedBuffs;
     unitData_t *originalUpgrades; /* war3map.w3q: a modification's level is 0, or 1 on for a value per level */
     unitData_t *userCreatedUpgrades;
-    mapWeatherRegion_t *weatherRegions;
     string_t mapscript;
 };
 

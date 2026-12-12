@@ -390,7 +390,7 @@ $(GAME_WC3_TEST_LIB): $(WC3_SC2API_BUILD_CONFIG)
 $(WC3_TEST_BINARY): tests/online_acceptance.h $(WC3_TEST_DIR)/online_gameplay.h
 
 $(eval $(call unity_lib_schema,$(GAME_WC3_TEST_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game-wc3-test,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS) -DBZ_TESTS,common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
-$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_hud_multiboard.c tests/test_home.c,openwarcraft3-tests,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_hud_multiboard.c tests/test_home.c))
+$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_hud_multiboard.c tests/test_home.c,openwarcraft3-tests,$(WC3_FDF_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_DIR)/common/world_w3.c $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_hud_multiboard.c tests/test_home.c))
 
 openwarcraft3-tests: $(WC3_TEST_BINARY)
 
@@ -451,6 +451,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-generated-roc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-generated-roc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.generated_roc*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-generated-tft.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-generated-tft" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.generated_tft*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-sound.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-sound" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.sound*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-weather.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-weather" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.weather*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-objects.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-objects" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.objects*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-misc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-misc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.misc*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
@@ -653,6 +654,10 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-regions.w3m pack "$$@"
 	@$(BIN_DIR)/maptool$(EXE_EXT) -add $(TESTS_RES_DIR)/LaunchMap-regions.w3m -region -64,-64,64,64 -camera 0,0 \
 		-save $(TESTS_RES_DIR)/Maps/Launch-regions.w3m >/dev/null
+	@# Weather named by war3map.w3i, war3map.w3r and the script, as (2)EchoIsles.w3x names it: the game runs the script's.
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-weather weather
+	@set --; for f in $(TESTS_RES_DIR)/LaunchMap-weather/*; do set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Launch-weather.w3x pack "$$@"
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Codec
 	@for map in $$(python3 tools/wc3fixturegen.py $(TESTS_RES_DIR) codec-list); do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/CodecMap-$${map%.*} codec-$${map%.*} || exit 1; \

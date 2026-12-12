@@ -3619,7 +3619,6 @@ void G_DumpJassGroupDebug(cstring_t failing_creator, cstring_t failing_chain, in
 gweather_t *G_WeatherAdd(box2_t const *bounds, uint32_t effect_id, bool enabled);
 void G_WeatherEnable(gweather_t *effect, bool enabled);
 void G_WeatherRemove(gweather_t *effect);
-void G_WeatherInitMap(void);
 uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size);
 void G_BlightMarkClientFull(edict_t *ent);
 bool G_BlightDatagramPending(edict_t *ent);

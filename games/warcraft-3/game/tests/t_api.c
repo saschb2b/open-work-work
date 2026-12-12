@@ -9731,33 +9731,6 @@ TEST(wc3_api, weather_effect_native_remove_releases_runtime_slot) {
     T_ASSERT(!level.weather_effects[0].inuse);
 }
 
-TEST(wc3_api, authored_global_and_region_weather_start_enabled) {
-    mapInfo_t info = {0};
-    mapWeatherRegion_t region = {
-        .bounds = { .min = {-64.0f, -32.0f}, .max = {96.0f, 160.0f} },
-        .weatherID = MAKEFOURCC('R','L','l','r'),
-    };
-
-    info.weatherID = MAKEFOURCC('R','A','h','r');
-    info.num_weatherRegions = 1;
-    info.weatherRegions = &region;
-    level.mapinfo = &info;
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -384.0f}, .max = {512.0f, 384.0f}));
-
-    G_WeatherInitMap();
-
-    T_ASSERT(level.weather_effects[0].inuse);
-    T_ASSERT(level.weather_effects[0].enabled);
-    T_EQ(level.weather_effects[0].effect_id, info.weatherID);
-    T_FEQ(level.weather_effects[0].bounds.min.x, -512.0f, 0.001f);
-    T_FEQ(level.weather_effects[0].bounds.max.y, 384.0f, 0.001f);
-    T_ASSERT(level.weather_effects[1].inuse);
-    T_ASSERT(level.weather_effects[1].enabled);
-    T_EQ(level.weather_effects[1].effect_id, region.weatherID);
-    T_FEQ(level.weather_effects[1].bounds.min.x, -64.0f, 0.001f);
-    T_FEQ(level.weather_effects[1].bounds.max.y, 160.0f, 0.001f);
-}
-
 TEST(wc3_api, weather_effect_handle_round_trips_through_save_codec) {
     box2_t bounds = { .min = {-32.0f, -16.0f}, .max = {64.0f, 96.0f} };
     gweather_t *effect = G_WeatherAdd(&bounds, MAKEFOURCC('R','A','l','r'), false);
