@@ -268,6 +268,8 @@ static void reset_server_state(int max_players) {
     memset(&test_ge, 0, sizeof(test_ge));
     memset(test_edicts, 0, sizeof(test_edicts));
     test_game_shutdowns = 0;
+    /* A packet a test left queued was read by the next test in place of its own (issue #439). */
+    NET_ClearLoopPackets(NS_CLIENT); NET_ClearLoopPackets(NS_SERVER);
     SV_ClearSessionRequests();
     session_map_loads = 0;
     session_queue_from_load = session_fail_load = false;
@@ -1142,6 +1144,8 @@ TEST(server_net, lan_info_query_returns_discoverable_server_metadata) {
     T_ASSERT(bind_server_socket(PORT_SERVER + 11));
     reset_server_state(8);
     sv.state = ss_game;
+    /* In a game the reply reads sv_game_speed, which every SV_LobbySetConfig before this test may have changed. */
+    test_client_stubs_set_cvar("sv_game_speed", "2");
     snprintf(sv.configstrings[CS_WORLD], sizeof(sv.configstrings[CS_WORLD]),
              "Maps\\Melee\\TwinRivers.w3m");
     svs.num_clients = 1;
