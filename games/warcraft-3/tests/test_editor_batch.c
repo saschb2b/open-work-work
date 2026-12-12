@@ -27,8 +27,8 @@ static uint32_t TB_Doodads(void) { return ARRAY_COUNT(Ed_List(LAYER_DOODADS)->re
 
 /* Commands into the buffer, and a cvar set after them: they all ran when tb_done has the count. */
 static void TB_Run(cstring_t cmds) {
-    static char text[TB_SCRIPT];
-    snprintf(text, sizeof(text), "%s\nset tb_done %u\n", cmds, ++tb_ran);
+    static char text[TB_SCRIPT + 32]; /* the script and its sentinel line */
+    T_ASSERT(snprintf(text, sizeof(text), "%s\nset tb_done %u\n", cmds, ++tb_ran) < (int)sizeof(text));
     Cbuf_AddText(text);
     te.stage++;
 }
