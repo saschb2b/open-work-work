@@ -51,14 +51,14 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_list` | `<units\|doodads\|regions\|cameras> [offset] [limit]` | Lists placed records with index, id/name, position/rect and key properties (default limit 100, cap 500) |
 | `ed_terrain_query` | `<x0> <y0> <x1> <y1> [step]` | Samples terrain vertices (world coordinates, raw height, world Z, cliff layer, ground tile, cliff type, water/blight/ramp/boundary flags), capped at 256 samples |
 | `ed_terrain` | `<circle cx cy r \| rect x0 y0 x1 y1> <op> [arg...]` | One undoable `CMD_TERRAIN` edit: `tile <4cc\|slot>`, `blight`, `unblight`, `boundary`, `unboundary`, `height <z>`, `raise <dz>`, `lower <dz>`, `smooth`, `cliff <0..15> [cliff4cc]`, `water <shallow\|deep\|dry> [cliff4cc]`, `ramp`, `pond\|sea [depth] [bed tile]` ([ponds and seas](ai-ponds.md)). Lifts standing objects and rebuilds `wpm` and `shd` |
-| `ed_spawn` | `<id4cc> <owner> <x> <y> [facing]` | Places a unit, building, hero, item or start location as one undoable edit |
+| `ed_spawn` | `<id4cc> <player\|hostile\|passive> <x> <y> [facing]` | Places a unit, building, hero, item or start location as one undoable edit. `hostile` and `passive` are Neutral Hostile and Neutral Passive, which a map numbers 12 and 15, or 24 and 27 once 1.29's World Editor saved it or its `war3map.w3i` is format 28 (`W3_NeutralSlot`); a bare `15` on a 1.29 map is no player |
 | `ed_doodad` | `<id4cc> <x> <y> [facing] [scale] [variation]` | Places a doodad or destructable as one undoable edit |
 | `ed_scatter` | `<id4cc[,id4cc...]> <circle cx cy r \| rect x0 y0 x1 y1> <count> [spacing] [seed]` | Strews doodads over a shape where the ground takes them, as one edit ([scattering doodads](ai-scatter.md)) |
 | `ed_region` | `<name> <minx> <miny> <maxx> <maxy>` | Creates a named region snapped to the 32-unit grid as one undoable edit |
 | `ed_cam_add` | `<name> <x> <y> [dist] [aoa] [rot]` | Creates a named camera as one undoable edit |
 | `ed_move_obj` | `<units\|doodads\|regions\|cameras> <index> <x> <y>` | Moves a placed object, region or camera as one undoable edit |
 | `ed_delete_obj` | `<units\|doodads\|regions\|cameras> <index>` | Deletes a placed object, region or camera as one undoable edit |
-| `ed_unit_prop` | `<index> <owner\|hp\|mp\|gold\|level\|str\|agi\|int\|facing> <val>` | Modifies a placed unit's property as one undoable `CMD_MODIFY` edit |
+| `ed_unit_prop` | `<index> <owner\|hp\|mp\|gold\|level\|str\|agi\|int\|facing> <val>` | Modifies a placed unit's property as one undoable `CMD_MODIFY` edit; `owner` takes `hostile` and `passive` as `ed_spawn` does |
 | `ed_player` | `<number> <user\|computer\|neutral\|rescuable\|none> [race] [name]` | Turns a player slot on or off and sets its controller, race and name, with a start location for a new player ([players and map texts](ai-players.md)) |
 | `ed_mapinfo` | `[<name\|author\|desc\|players> <text>]` | Sets or lists Map Properties' name, author, description and suggested players |
 | `ed_atmosphere` | `[fog <off\|style zstart zend density r g b>\|weather <id\|off>\|light <letter\|off>\|sound <type\|off>\|water <r g b [a]\|off>]` | Map Properties' fog, weather, light and sound environments and water tint, one undoable edit each ([atmosphere](ai-atmosphere.md)) |
