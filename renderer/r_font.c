@@ -472,35 +472,30 @@ static void add_text_glyph(textBatch_t *batch,
  * re-entrancy safe (get_position -> R_GetTextSize passes draw=false and never touches this buffer). */
 static textBatch_t text_batch;
 
-static cstring_t process_text_tag(cstring_t p,
-                                  drawText_t const *arg,
-                                  textBatch_t *batch,
-                                  vec2_t *cursor,
-                                  vec2_t linesize,
-                                  bool draw,
-                                  bool shadow)
-{
-    cstring_t end = strchr(p + 1, '>');
-    uint32_t icon = 0;
-    if (!end) return NULL;
-    if (end > p + 6) icon = (uint32_t)atoi(p + 6);
-    if (*(uint32_t const *)(p + 1) == MAKEFOURCC('I', 'c', 'o', 'n')) {
-        if (draw && !shadow && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
-            flush_text_batch(batch, arg);
-            R_DrawImageEx(&MAKE(drawImage_t,
-                                .texture = arg->icons[icon],
-                                .shader = SHADER_UI,
-                                .alphamode = BLEND_MODE_BLEND,
-                                .screen = MAKE(rect_t, cursor->x, cursor->y + linesize.y * 0.1f,
-                                               linesize.x, linesize.y),
-                                .uv = MAKE(rect_t, 0, 0, 1, 1),
-                                .color = COLOR32_WHITE,
-                                .flags = (arg->flags & DRAW_CLIP),
-                                .clip = arg->clip));
-        }
-        cursor->x += linesize.x;
+/* Bytes of the icon tag "<Icon,N>" at p, 0 when there is none, with N in *icon. It is the renderer's one tag: the
+ * game writes it into text it draws with an icon table (a tooltip's costs). 1.29.2 has no tags in its text and draws
+ * any other '<' as a glyph ("-givegold <amount> (-gg)", "<>", an unclosed '<', issue #522); this skipped everything
+ * from a '<' to the next '>' and ended the text at a '<' with no '>' after it. */
+static int icon_tag_len(drawText_t const *arg, cstring_t p, uint32_t *icon) {
+    int n = 0;
+    return arg->icons && *p == '<' && sscanf(p, "<Icon,%u>%n", icon, &n) == 1 ? n : 0;
+}
+
+/* Paint the icon of the tag at the cursor, one line-size square, and step past it. */
+static void draw_icon(drawText_t const *arg, textBatch_t *batch, vec2_t *cursor, vec2_t linesize, uint32_t icon) {
+    if (batch && icon < MAX_IMAGES && arg->icons[icon]) {
+        flush_text_batch(batch, arg);
+        R_DrawImageEx(&MAKE(drawImage_t,
+                            .texture = arg->icons[icon],
+                            .shader = SHADER_UI,
+                            .alphamode = BLEND_MODE_BLEND,
+                            .screen = MAKE(rect_t, cursor->x, cursor->y + linesize.y * 0.1f, linesize.x, linesize.y),
+                            .uv = MAKE(rect_t, 0, 0, 1, 1),
+                            .color = COLOR32_WHITE,
+                            .flags = (arg->flags & DRAW_CLIP),
+                            .clip = arg->clip));
     }
-    return end + 1;
+    cursor->x += linesize.x;
 }
 
 /* Measure one line starting at p using the same tag, escape, and wrap rules as process_text, so centered and
@@ -510,13 +505,13 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
     bool word_start = true; /* a tag or colour code starts a word too, as in process_text */
     float w = 0.0f;
+    uint32_t icon;
     while (*p && !line_break_len(p)) {
-        if (*p == '<') {
-            cstring_t end = strchr(p + 1, '>');
-            if (!end) break;
-            if (*(uint32_t const *)(p + 1) == MAKEFOURCC('I', 'c', 'o', 'n')) w += linesize.x;
+        int const tag = icon_tag_len(arg, p, &icon);
+        if (tag) {
+            w += linesize.x;
             word_start = true;
-            p = end + 1;
+            p += tag;
             continue;
         }
         if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_start = true; p += 2; continue; }
@@ -594,11 +589,15 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             cut = false;
             continue;
         }
-        if (*p == '<') {
-            cstring_t next = process_text_tag(p, arg, batch, &cursor, linesize, draw && !cut, shadow);
-            if (!next) break;
+        uint32_t icon;
+        int const tag = icon_tag_len(arg, p, &icon);
+        if (tag) {
+            if (!cut) {
+                draw_icon(arg, shadow ? NULL : batch, &cursor, linesize, icon);
+                max_cursor_x = MAX(max_cursor_x, cursor.x); /* an icon ending the text counts in its width */
+            }
             word_start = true;
-            p = next;
+            p += tag;
             continue;
         }
         if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) {
