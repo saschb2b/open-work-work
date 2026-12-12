@@ -10,6 +10,7 @@
  * are not built either.
  */
 #include "ed_trigger_local.h"
+#include "ed_trigfuncs.h"
 #include "ed_trigvars.h"
 #include "ed_melee.h"
 #include "ed_object.h"
@@ -136,6 +137,7 @@ void Ed_TrigStrings(stbIniCache_t const *ini) {
     }
     ed_trig_num_cats = 0;
     Ed_TrigVarsStrings(ini, ok ? &data : NULL);
+    Ed_TrigFuncsStrings(ini, ok ? &data : NULL);
     Stb_IniCacheFree(&data), free(art);
 }
 
@@ -164,6 +166,7 @@ void Ed_TrigReset(void) {
     if (edt.have) W3_FreeTriggers(&edt.t);
     edt.have = edt.shown = edt.stale = edt.run = false, edt.sel = ED_TRIG_ROOT, edt.gen++;
     Ed_TrigVarsReset();
+    Ed_TrigFuncsReset();
     if (ed.dialog == DLG_TRIGGER) ed.dialog = DLG_NONE;
 }
 

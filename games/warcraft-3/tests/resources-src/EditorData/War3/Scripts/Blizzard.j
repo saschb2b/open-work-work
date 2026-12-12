@@ -33,3 +33,6 @@ function ConditionalTriggerExecute takes trigger trig returns nothing
         call TriggerExecute(trig)
     endif
 endfunction
+function TriggerRegisterTimerEventSingle takes trigger trig, real timeout returns event
+    return TriggerRegisterTimerEvent(trig, timeout, false)
+endfunction

@@ -9,6 +9,9 @@ type event              extends agent
 type player             extends agent
 type trigger            extends agent
 type triggeraction      extends handle
+type triggercondition   extends handle
+type boolexpr           extends agent
+type conditionfunc      extends boolexpr
 type mapcontrol         extends handle
 type playerslotstate    extends handle
 type playerstate        extends handle
@@ -46,6 +49,8 @@ constant native GetPlayerSlotState      takes player whichPlayer returns players
 native SetPlayerState                   takes player whichPlayer, playerstate whichPlayerState, integer value returns nothing
 native CreateTrigger                    takes nothing returns trigger
 native TriggerRegisterTimerEvent        takes trigger whichTrigger, real timeout, boolean periodic returns event
+native Condition                        takes code func returns conditionfunc
+native TriggerAddCondition              takes trigger whichTrigger, boolexpr condition returns triggercondition
 native TriggerAddAction                 takes trigger whichTrigger, code actionFunc returns triggeraction
 native BJassAssert                      takes boolean condition, string message returns nothing
 native SetMapName                      takes string name returns nothing
