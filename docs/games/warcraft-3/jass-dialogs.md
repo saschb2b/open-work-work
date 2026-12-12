@@ -42,6 +42,18 @@ existing FDF UI layer.
 -0.03`, no width or height). Rows are cloned `ScriptDialogButton`s, the first
 hung 0.016 below the title's bottom, the next 0.004 apart.
 
+The dialog is centred 0.055 above the screen's middle (`SetPoint CENTER` to the screen, y +0.055), and the client
+grows it about that centre. Retail 1.29.2 measured (probe maps on Booty Bay, 1024x576 window, 960 px per UI unit): a
+title and two or five buttons, or no title and two or five buttons, all centre the box at row 235.5 of 576, 52.5 px
+(0.0547) above the middle; Element TD 3.0's host dialog does the same. Test: `wc3_dialog_centre.*`. Whether the
+escape menu, the allies dialog and the log follow the same rule is not measured (they still centre on the middle).
+
+Retail differences the same probes showed and that remain (#537): a dialog without a message puts its first button
+near the top and leaves the space below the last one (ours keeps an empty title line above the buttons); box heights
+differ (inner border 155, 247, 109 and 247 px in retail for the four probes, 115, 227, 115 and 227 in ours); retail
+draws the first button's text highlighted (keyboard focus); and retail greys out the four top-bar buttons while a
+dialog is shown.
+
 The title is measured by the client, the only side with font metrics:
 
 | Frame | Authored by the game | The client adds |

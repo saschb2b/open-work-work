@@ -312,7 +312,10 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         fprintf(stderr, "WC3 JASS dialog %u: failed to allocate backdrop\n", dialog->id);
         goto cleanup;
     }
+    /* 1.29.2 centres a script dialog 0.055 above the screen's middle whatever its title and rows (probe maps: box
+     * centre at 235.5 of 576 rows); it was centred on the middle. The client grows it about this centre. */
     UI_CenterFrame(root);
+    UI_SetPoint(root, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.055f);
     message = source ? clone_frames.ScriptDialogText : NULL;
     if (!message) message = UI_Spawn(FT_TEXT, root);
     if (!message) {
