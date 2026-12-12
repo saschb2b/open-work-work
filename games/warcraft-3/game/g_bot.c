@@ -915,6 +915,8 @@ int32_t G_BotNextExpansion(player_t *player) {
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
                             (unit->orders ? unit->orders->build_project : 0) == bot->expansion.hall_id) { builder = unit; break; }
         if (builder) return 0;
+        G_BotTrace(PLAYER_NUM(player), NULL, "expansion_order_lost", "hall=%.4s mine=(%.1f,%.1f)",
+            (cstring_t)&bot->expansion.hall_id, bot->expansion.position.x, bot->expansion.position.y);
         bot->expansion.valid = false;
         bot->expansion.build_accepted = false;
         bot->expansion.hall_id = 0;
@@ -993,7 +995,12 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
         player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
         player->stats[PLAYERSTATE_RESOURCE_LUMBER] < balance->lumberCost) return false;
     center = bot->expansion.position;
-    if (!G_BotWorkerStart(worker, &from)) return false;
+    /* Fix: the site line started at the worker, in the main base thousands of units away, so a site was taken only on
+     * a straight walkable line from there: on Lost Temple there was none, and SetExpansion's false ended every pass of
+     * common.ai's OneBuildLoop before the House, Keep and army it asks for after the expansion (#585). The hall
+     * belongs on the mine's side of any trees or cliffs, so the line starts beside the mine, and the worker gets
+     * there by its own routing. */
+    if (!CM_ClosestPathablePointForRadius(&center, MAX(0.0f, worker->collision), &from)) return false;
     /* undead.ai expands with UNDEAD_MINE: a building made on a mine (isBuildOn) goes on the mine itself, as the
      * player's own Haunt order and Blizzard.j's IssueBuildOrderByIdLocBJ put it. The ring search below never
      * reaches a mine's centre, so the Acolyte never left. */
@@ -1016,10 +1023,14 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
                 bot->town_spot_valid = false;
                 bot->expansion.hall_id = hall_id;
                 bot->expansion.build_accepted = true;
+                G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
+                    worker->s.number, (cstring_t)&hall_id, point.x, point.y);
                 return true;
             }
         }
     }
+    G_BotTrace(PLAYER_NUM(player), NULL, "expansion_no_site", "worker=%d hall=%.4s mine=(%.1f,%.1f)",
+        worker->s.number, (cstring_t)&hall_id, center.x, center.y);
     return false;
 }
 

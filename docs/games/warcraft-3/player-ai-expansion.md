@@ -49,8 +49,16 @@ All in `games/warcraft-3/game/g_bot.c`; the natives in `api/api_ai.h` call these
 - **`SetExpansion(peon, id)`**: a building made on a mine (`UnitData` `isBuildOn`, the Haunted Gold Mine) is ordered
   on the mine's centre, as the player's Haunt order and `IssueBuildOrderByIdLocBJ` place it; a hall that takes
   returned gold searches rings from just beyond the 512-unit mine clearance; any other hall (Necropolis, Tree of
-  Life) from the first ring, beside the mine, so a Tree of Life stands in its Entangle range. `BZ_COMPAT_GUESS`: the
-  ring order and the 24-ring limit.
+  Life) from the first ring, beside the mine, so a Tree of Life stands in its Entangle range. A site is taken only
+  on a walkable line from the pathable point nearest the mine (`CM_ClosestPathablePointForRadius`), so the hall stands
+  on the mine's side of any trees or cliffs; the worker walks there by its own routing. `BZ_COMPAT_GUESS`: the ring
+  order and the 24-ring limit.
+- **A false from `SetExpansion` stops the whole build loop.** `common.ai`'s `StartExpansion` ends with
+  `return SetExpansion(peon, hall)`, and `OneBuildLoop` returns on a false, so nothing the script asks after its
+  `BasicExpansion` line (the House its food asks for, the Keep, the army) is asked again while it fails. The line
+  used to start at the worker, in the main base: on Lost Temple no site near the expansion was on a straight walkable
+  line from there, `SetExpansion` failed every 2 s once the expansion's creeps were dead (`GetExpansionFoe` null), and
+  the Human computer sat at 49 of 54 food with 7000 gold from minute 10 on (#585).
 - **A finished Haunted or Entangled mine founds a town** when no town's site is within the build search's reach of
   it (`G_BotTowns`): town 1 of an Undead expansion has a mine and no hall, `TownHasMine(1)` is true, `TownHasHall(1)`
   false, `GetMinesOwned` counts it and `MeleeTownHall(1, NECROPOLIS_1)` builds the Necropolis there; the finished
@@ -99,5 +107,13 @@ XDG_DATA_HOME="$PWD/home" ../bin/openwarcraft3 -data "$(cat ../../.wc3data)" -tf
   in 20 minutes: its build order stalled at 30 food with 5000 gold and more, as it did before this change (two
   builder bugs, not the expansion natives: [A Builder Inside A Mine](player-ai-setproduce.md#a-builder-inside-a-mine)). The Human
   computer never reached its `BasicExpansion` line: it had no Keep at minute 20 and 19 gold from minute 15 on, in
-  the baseline as well. Both stalls are the scripts' build loops waiting on something else, not the expansion
-  natives.
+  the baseline as well. On later `dev` it reached it and stalled there instead, at 49 of 54 food with gold piling
+  up: `SetExpansion` failed every pass (above).
+- **The build loop held by `SetExpansion`.** `python3 tools/oww.py test wc3-engine 'wc3_bot_human_keep.*'`
+  (`games/warcraft-3/game/tests/t_bot_human_keep.c`): a Human base with a tree line between its Peasant and the
+  expansion and a way round; `SetExpansion` sends the Peasant to a site by the mine, and refuses a mine walled in on
+  every side. In a game, a build with `WC3_TRACE_AI=1` traces `expansion_ordered` (worker, hall, site),
+  `expansion_no_site` (worker, hall, mine: the stall, every 2 s) and `expansion_order_lost` (the order was dropped
+  before the hall started). With the fix the same game's Human computer stood at 66 of 72 food with its Keep at
+  minute 15. Its second Town Hall then waited on the expansion's creeps (`GetExpansionFoe` answered a Rock Golem to
+  minute 20): its attack waves went for them once, at minute 5, and not again (#584).
