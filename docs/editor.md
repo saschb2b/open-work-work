@@ -241,6 +241,7 @@ at the same place conflict.
 | [Trigger Editor: GUI functions](editor/trigger-functions.md) | Adding, editing, toggling, and deleting GUI Events, Conditions, and Actions and generating their `war3map.j` script |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
+| [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |
 | [Players and map texts for the AI bridge](editor/ai-players.md) | `ed_player` and `ed_mapinfo`: player slots, controllers, races, names and Map Properties' texts |
 | [Scripted control](editor/scripted-control.md) | Driving the editor's real GUI from a command file, for agents and tests: the `ed_*` commands, `ed_state`, pacing |
 | [Live AI bridge](editor/ai-bridge.md) | Live request/reply mailbox (`ed_bridge`), high-level undoable map-building commands (`ed_info`, `ed_terrain`, `ed_spawn`, `ed_obj_*`, `ed_trig_*`) and MCP/CLI co-building tools |

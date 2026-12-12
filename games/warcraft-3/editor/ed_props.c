@@ -432,7 +432,7 @@ static uint32_t Ed_ChosenId(edChoice_t const *c, uint32_t n, cstring_t id) {
     return 0;
 }
 
-static void Ed_SetString(char **at, cstring_t text) {
+void Ed_SetString(char **at, cstring_t text) {
     char *copy = strdup(text);
     if (copy) free(*at), *at = copy;
     else Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for a map property");
