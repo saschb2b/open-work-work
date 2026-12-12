@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 42 // v42: UIFLAG_TEAM_COLOR text frames carry a team colour index in color.r that the
+#define BZ_PROTOCOL_VERSION 43 // v43: uiLabel_t.flags' high byte is the most lines a text draws (UILABEL_MAX_LINES,
+                               // the loading text's twelve); a v42 peer would draw all of a long loading text.
+                               // v42: UIFLAG_TEAM_COLOR text frames carry a team colour index in color.r that the
                                // viewer's palette (r_player_colors) resolves, where the game baked in its own RGB;
                                // a v41 client would draw such a name nearly black. v41: uiLabel_t's tail word is
                                // UILABEL_* flags, not padding: UILABEL_CUT_AT_WRAP cuts a leaderboard label where it

@@ -579,9 +579,12 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
     /* DRAW_CUT_AT_WRAP: past the point where this line would wrap, nothing is laid out up to its line break, as
      * 1.29.2's leaderboard shows a long label's first wrapped line (#496). Colour codes still take effect there. */
     bool cut = false;
+    /* maxLines: the text ends where its next line would start, as 1.29.2's loading text stops at twelve (#516). */
+    uint32_t line = 1;
     for (cstring_t p = arg->text; *p;) {
         int const brk = line_break_len(p);
         if (brk) {
+            if (arg->maxLines && line++ >= arg->maxLines) break;
             p += brk;
             cursor.y += line_advance;
             max_cursor_y = MAX(max_cursor_y, cursor.y);
@@ -622,6 +625,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             bool const sep = isspace((unsigned char)*p) || *p == '|';
             if (cursor.x > line_x && R_WrapBefore(p, arg->textWidth - (cursor.x - line_x), sep || word_start, &run)) {
                 cut = arg->flags & DRAW_CUT_AT_WRAP;
+                if (!cut && arg->maxLines && line++ >= arg->maxLines) break;
                 if (!cut) {
                     cursor.y += line_advance;
                     max_cursor_y = MAX(max_cursor_y, cursor.y);
