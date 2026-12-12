@@ -263,7 +263,8 @@ static void G_BotTraceClearWaits(uint32_t player) {
 #endif
 }
 
-static bool G_BotBuildSiteReachable(edict_t *, vec2_t const *);
+static bool G_BotWorkerStart(edict_t *, vec2_t *);
+static bool G_BotBuildSiteReachable(edict_t *, vec2_t const *, vec2_t const *);
 static bool G_BotIsHostile(player_t *, edict_t *);
 
 static void G_BotClearCaptains(bot_t *bot) {
@@ -986,12 +987,13 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
     edict_t *mine = G_BotExpansionMine(player);
     UnitBalance_t const *balance = hall_id ? G_UnitBalance(hall_id) : NULL;
     UnitProfile_t const *profile = hall_id ? G_UnitProfile(hall_id) : NULL;
-    vec2_t center;
+    vec2_t center, from;
     if (!bot || !mine || !worker || !G_BotExpansionWorker(player, worker) || !balance || !profile ||
         !G_UnitIsBuilding(hall_id) || !G_WorkerCanBuild(worker, hall_id) ||
         player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
         player->stats[PLAYERSTATE_RESOURCE_LUMBER] < balance->lumberCost) return false;
     center = bot->expansion.position;
+    if (!G_BotWorkerStart(worker, &from)) return false;
     /* undead.ai expands with UNDEAD_MINE: a building made on a mine (isBuildOn) goes on the mine itself, as the
      * player's own Haunt order and Blizzard.j's IssueBuildOrderByIdLocBJ put it. The ring search below never
      * reaches a mine's centre, so the Acolyte never left. */
@@ -1009,7 +1011,7 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
             vec2_t point;
             if (abs(x) != ring && abs(y) != ring) continue;
             point = MAKE(vec2_t, center.x + x * BOT_BUILD_GRID, center.y + y * BOT_BUILD_GRID);
-            if (!G_BotBuildSiteReachable(worker, &point)) continue;
+            if (!G_BotBuildSiteReachable(worker, &from, &point)) continue;
             if (G_IssueBuildOrder(worker, hall_id, &point)) {
                 bot->town_spot_valid = false;
                 bot->expansion.hall_id = hall_id;
@@ -1053,12 +1055,26 @@ static bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
     return nearest == town_id;
 }
 
-static bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *point) {
-    return worker && point && CM_LineIsWalkableForRadius(&worker->s.origin2, point, MAX(0.0f, worker->collision));
+/* Fix: the line started at the worker itself. A Wisp gathering lumber stands at its tree's centre (ai_wisp_walktree),
+ * inside the tree's pathing, so every line from it failed on its first cell: once all its Wisps were at work, at
+ * minute 3 of a Lost Temple game, a Night Elf computer found no site for any building again (#583). A worker inside
+ * a footprint walks out to its nearest pathable point first (move_egress_begin), so its line starts there. */
+static bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
+    float const radius = MAX(0.0f, worker->collision);
+    *from = worker->s.origin2;
+    return CM_PointIsPathableForRadius(from, radius) || CM_ClosestPathablePointForRadius(&worker->s.origin2, radius, from);
 }
 
+static bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
+    return worker && from && point && CM_LineIsWalkableForRadius(from, point, MAX(0.0f, worker->collision));
+}
+
+/* Fix: a worker inside a gold mine (a Peasant's trip, a Wisp boarded in its Entangled Mine, hidden cargo) was taken.
+ * Its build order was accepted but never carried out, and its build_project kept G_BotBuildPending true, so a Night
+ * Elf computer built nothing more after its first Moon Wells (#583). */
 static bool G_BotBuilder(player_t *player, edict_t *worker, uint32_t class_id) {
     return G_BotUnitAlive(worker) && worker->s.player == PLAYER_NUM(player) && !G_GetConstruction(worker) &&
+        !S_GoldMineWorkerIsInside(worker) && !(worker->s.renderfx & RF_HIDDEN) &&
         !G_UnitHasFlag(worker, UNIT_FLAG_TRAINING) && !(worker->orders ? worker->orders->build_project : 0) &&
         (!worker->currentmove || worker->currentmove->proc != CAbilityRepair) && G_WorkerCanBuild(worker, class_id);
 }
@@ -1094,13 +1110,15 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     if (bot->town_spot_valid) center = &bot->town_spot;
     if (G_BotBuildPending(player)) return false;
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) {
+        vec2_t from;
+        if (!G_BotWorkerStart(worker, &from)) continue;
         for (int32_t ring = 1; ring <= BOT_BUILD_SEARCH_RINGS; ring++) {
             for (int32_t x = -ring; x <= ring; x++) for (int32_t y = -ring; y <= ring; y++) {
                 vec2_t point;
                 if (abs(x) != ring && abs(y) != ring) continue;
                 point = MAKE(vec2_t, center->x + x * BOT_BUILD_GRID,
                              center->y + y * BOT_BUILD_GRID);
-                if (!G_BotBuildSiteReachable(worker, &point)) continue;
+                if (!G_BotBuildSiteReachable(worker, &from, &point)) continue;
                 if (G_IssueBuildOrder(worker, class_id, &point)) return true;
             }
         }

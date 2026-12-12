@@ -96,7 +96,8 @@ XDG_DATA_HOME="$PWD/home" ../bin/openwarcraft3 -data "$(cat ../../.wc3data)" -tf
   minutes 15 and 18, and an Acolyte gathered there by minute 19.5; in the 30-minute run it lost that mine by minute
   25, before a Necropolis stood there. The Night Elf computer now runs `common.ai`'s `needs exp` / `attack exp`
   (clearing the expansion's guards, `GetExpansionFoe`), which never ran before, but planted no second Tree of Life
-  in 20 minutes: its build order stalls at 30 food with 5000 gold and more, as it did before this change. The Human
+  in 20 minutes: its build order stalled at 30 food with 5000 gold and more, as it did before this change (two
+  builder bugs, not the expansion natives: [A Builder Inside A Mine](player-ai-setproduce.md#a-builder-inside-a-mine)). The Human
   computer never reached its `BasicExpansion` line: it had no Keep at minute 20 and 19 gold from minute 15 on, in
   the baseline as well. Both stalls are the scripts' build loops waiting on something else, not the expansion
   natives.
