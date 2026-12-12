@@ -132,6 +132,8 @@ void Ed_WorkClose(edCopies_t *w);
  * edit named name, which the document takes, and the copies go; nothing that differs, no edit. False, logged, when a
  * file does not write: the copies stay for the dialog. */
 bool Ed_WorkOK(edCopies_t *w, edString_t name);
+/* A copy of text in place of *at's, the old one freed; *at kept, logged, when memory runs out. */
+void Ed_SetString(char **at, cstring_t text);
 
 /* ed_we.c: a text file of the data as one string; NULL, logged, when the data has no such file; the rows of a table of
  * the data through its schema, 0, logged, when it has none; a dialog part, a WorldEditLayout.txt section's key with
