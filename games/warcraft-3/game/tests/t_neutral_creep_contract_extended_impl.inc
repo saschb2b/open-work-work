@@ -517,8 +517,11 @@ static void contract_extended(creepExtendedCase_t const *c) {
         break;
     case CE_SUMMON_CORPSE: case CE_SUMMON_CORPSE_HEAL: {
         UnitData_t corpse_data = { .deathType = 3 };
+        /* An acquire for Raise Dead's search (raise-dead.md); the fixture archive has no UnitWeapons. */
+        static UnitWeapons_t const weapons = { .acquisitionRange = 600.0f };
         f.enemy->data.UnitData = &corpse_data;
         f.caster->runtime.acquisition_range = 600.0f;
+        f.caster->data.UnitWeapons = &weapons;
         f.enemy->die = unit_die;
         unit_die(f.enemy, f.caster);
         T_ASSERT(M_IsDead(f.enemy));

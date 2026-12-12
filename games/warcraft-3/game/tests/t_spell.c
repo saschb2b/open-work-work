@@ -131,6 +131,8 @@ slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
 void SV_Physics_Toss(edict_t *ent);
 static edict_t *make_hero(uint32_t class_id, float hp, float mana, float x, float y);
+/* The acquire Raise Dead searches by (raise-dead.md) for the Raise Dead casters below; the fixture has no UnitWeapons. */
+static UnitWeapons_t const spell_raise_dead_weapons = { .acquisitionRange = 800.0f };
 
 static intptr_t test_ability_message(edict_t *ent, abilityMsg_t msg, abilityitem_t const *item, spellTarget_t const *target) {
     abilityCall_t call = MAKE(abilityCall_t, .item = item, .target = target);
@@ -11504,7 +11506,7 @@ TEST(wc3_spell, raise_dead_uses_two_authored_summon_groups_and_marks_summons) {
 	UnitData_t corpse_data = { .deathType = 3 };
 	edict_t *warrior = NULL, *second = NULL;
 	abilityitem_t rai = S_AbilityItem(FS_SLKKey("Arai"));
-	caster->s.player = 0; caster->runtime.acquisition_range = 800.0f;
+	caster->s.player = 0; caster->data.UnitWeapons = &spell_raise_dead_weapons;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
 	g_edicts[0].client = &game.clients[0]; game.clients[0].connected = true; game.clients[0].ps.number = 0;
 	corpse->data.UnitData = &corpse_data;
@@ -11534,6 +11536,7 @@ static cstring_t spell_tft_expansion_cvar(cstring_t name, cstring_t fallback) {
 TEST(wc3_spell, tft_skeletal_mastery_changes_raise_dead_second_summon_to_mage) {
     static UnitAbilities_t const abilities = { .abilList = "Arai" };
     static UnitBalance_t const balance = { .upgrades = "Rusm" };
+    static UnitWeapons_t const weapons = { .acquisitionRange = 600.0f }; /* unec's acquire, which Raise Dead reads */
     static UnitData_t const corpse_data = { .deathType = 3 };
     static cstring_t const ability_slk =
         "ID;PWXL;N;EBB;Y2;X18\n"
@@ -11580,7 +11583,7 @@ TEST(wc3_spell, tft_skeletal_mastery_changes_raise_dead_second_summon_to_mage) {
     caster->s.player = 0;
     caster->data.UnitAbilities = (UnitAbilities_t *)&abilities;
     caster->data.UnitBalance = (UnitBalance_t *)&balance;
-    caster->runtime.acquisition_range = 800.0f;
+    caster->data.UnitWeapons = (UnitWeapons_t *)&weapons;
 
     corpse = alloc_test_unit(MAKEFOURCC('u','d','e','a'), 600, 500);
     corpse->data.UnitData = (UnitData_t *)&corpse_data;
@@ -11634,7 +11637,7 @@ TEST(wc3_spell, raise_dead_roc_missing_unit_id_spawns_authored_skeleton_count) {
 	edict_t *corpse = alloc_test_unit(MAKEFOURCC('u','d','e','a'), 100, 0);
 	uint32_t skeleton_count = 0;
 	caster->s.player = 0;
-	caster->runtime.acquisition_range = 800.0f;
+	caster->data.UnitWeapons = &spell_raise_dead_weapons;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
 	g_edicts[0].client = &game.clients[0];
 	game.clients[0].connected = true;
@@ -11691,7 +11694,7 @@ TEST(wc3_spell, skeletal_longevity_extends_raise_dead_timed_life) {
 	upgrade_rows = parse_slk_string(upgrade_slk); old_upgrade = G_SetSLKRows("UpgradeData", upgrade_rows);
 	caster = make_hero(MAKEFOURCC('U','D','k','i'), 500, 500, 0, 0);
 	caster->s.player = 0;
-	caster->runtime.acquisition_range = 800.0f;
+	caster->data.UnitWeapons = &spell_raise_dead_weapons;
 	caster->data.UnitBalance = &balance;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
 	g_edicts[0].client = &game.clients[0];
@@ -11752,7 +11755,7 @@ TEST(wc3_spell, raise_dead_prefers_lower_ranked_corpse_before_distance) {
     edict_t *strong = alloc_test_unit(MAKEFOURCC('o','t','a','u'), 25, 0);
     edict_t *weak = alloc_test_unit(MAKEFOURCC('n','s','h','e'), 150, 0);
 
-    caster->s.player = 0; caster->runtime.acquisition_range = 800.0f;
+    caster->s.player = 0; caster->data.UnitWeapons = &spell_raise_dead_weapons;
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
     strong->data.UnitData = weak->data.UnitData = &corpse_data;
     strong->data.UnitBalance = &strong_balance; weak->data.UnitBalance = &weak_balance;
@@ -11787,7 +11790,7 @@ TEST(wc3_spell, raise_dead_unitid_limit_check_retires_oldest_summon) {
 
     /* make_hero resets the test world, so install the fixture afterward. */
     old = G_SetSLKRows("AbilityData", rows);
-    caster->s.player = 0; caster->runtime.acquisition_range = 800.0f;
+    caster->s.player = 0; caster->data.UnitWeapons = &spell_raise_dead_weapons;
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
     level.time = 10000;
     FOR_LOOP(i, 25) {

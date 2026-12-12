@@ -544,8 +544,11 @@ BZ_ABILITY_PROC(CAbilityCannibalize) {
  * The Raise Dead object-data family authors two summon groups:
  * DataA x DataC and DataB x DataD.  BuffID is the summoned timed-life buff.
  */
+/* How far apart the caster's edge and a corpse's edge may be: the caster type's UnitWeapons acquire. 1.29.2 searched
+ * so for the command-card cast and autocast alike; the ability's Area and cast range and a script's
+ * SetUnitAcquireRange did not move it (raise-dead.md). It was the current acquisition range, centre to centre. */
 static float raise_dead_search_range(edict_t const *caster) {
-    return caster ? MAX(0.0f, caster->runtime.acquisition_range) : 0.0f;
+    return caster && caster->data.UnitWeapons ? MAX(0.0f, caster->data.UnitWeapons->acquisitionRange) : 0.0f;
 }
 
 /* Rusm is a TFT rlev rank-up for the stock Necromancer. Resolve that research
@@ -586,7 +589,7 @@ static edict_t *raise_dead_corpse(edict_t *caster, uint32_t code, float range) {
         if (!S_SpellCorpseTargetPosition(code, caster, unit, &position)) continue;
         distance = Vector2_distance(&position, &caster->s.origin2);
         rank = G_CorpseUnitLevel(unit);
-        if (distance > range) continue;
+        if (distance - caster->collision - unit->collision > range) continue;
         if (!corpse || rank < best_rank || (rank == best_rank && distance < best_distance)) {
             corpse = unit; best_rank = rank; best_distance = distance;
         }
