@@ -15,16 +15,21 @@ static uint32_t TimerDialogDisplaySeconds(gtimer_t const *timer) {
     return millis / 1000u + (millis % 1000u != 0);
 }
 
-static timerdialog_t *VisibleTimerDialogForPlayer(uint32_t player_num, int32_t *index) {
-    if (index) *index = -1;
-    if (player_num >= MAX_CLIENTS) return NULL;
+/* Players who see a dialog whose whole second changed since it was last shown. Every displayed dialog is drawn in one
+ * row (issue #474), so any one of them ticking resends the row; a per-player cache of the lowest dialog missed the
+ * others' ticks. Display, title, colour and destroy changes dirty their players where they happen. */
+static uint32_t TimerDialogTickedPlayers(void) {
+    uint32_t mask = 0;
     FOR_LOOP(i, MAX_TIMERDIALOGS) {
-        timerdialog_t *dialog = &level.timer_dialogs[i];
-        if (!dialog->inuse || !(dialog->visible_clients & (1u << player_num))) continue;
-        if (index) *index = (int32_t)i;
-        return dialog;
+        timerdialog_t const *dialog = &level.timer_dialogs[i];
+        int32_t seconds;
+        if (!dialog->inuse || !dialog->visible_clients || !dialog->timer) continue;
+        seconds = (int32_t)TimerDialogDisplaySeconds(dialog->timer);
+        if (seconds == level.timer_dialog_shown_seconds[i]) continue;
+        level.timer_dialog_shown_seconds[i] = seconds;
+        mask |= dialog->visible_clients;
     }
-    return NULL;
+    return mask;
 }
 
 /* Every GUI "Wait (game-time)" (Blizzard.j PolledWait) creates and destroys a timer, so slots that were never reused
@@ -162,33 +167,17 @@ bool G_TimerCoroutineValid(handle_t handle, uint32_t generation) {
 }
 
 void G_UpdateTimerDialogs(void) {
+    level.timer_dialog_dirty_clients |= TimerDialogTickedPlayers();
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         gameClient_t *client = &game.clients[i];
         uint32_t player_num = client->ps.number;
         edict_t *ent;
-        timerdialog_t *dialog;
-        int32_t dialog_index;
-        int32_t seconds = -1;
-        bool dirty;
 
         if (!client->connected || player_num >= MAX_CLIENTS) continue;
-        dialog = VisibleTimerDialogForPlayer(player_num, &dialog_index);
-        if (dialog && dialog->timer)
-            seconds = (int32_t)TimerDialogDisplaySeconds(dialog->timer);
-        dirty = (level.timer_dialog_dirty_clients & (1u << player_num)) != 0;
-        if (!dirty && level.timer_dialog_last_index[player_num] == dialog_index &&
-            level.timer_dialog_last_seconds[player_num] == seconds) continue;
-
+        if (!(level.timer_dialog_dirty_clients & (1u << player_num))) continue;
         ent = G_GetPlayerEntityByNumber(player_num);
-        if (dialog && (dirty || (seconds >= 0 && (seconds % 30) == 0)) )
-            WC3_TIMERDIALOG_LOG("hud update client_slot=%u player=%u dialog=%ld seconds=%ld dirty=%d player_ent=%d client=%d\n",
-                                (unsigned)i, (unsigned)player_num, (long)dialog_index,
-                                (long)seconds, dirty,
-                                ent != NULL, ent && ent->client != NULL);
         if (!ent || !ent->client) continue;
         UI_WriteTimerDialogs(ent);
-        level.timer_dialog_last_index[player_num] = dialog_index;
-        level.timer_dialog_last_seconds[player_num] = seconds;
         level.timer_dialog_dirty_clients &= ~(1u << player_num);
     }
 }

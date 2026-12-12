@@ -51,7 +51,24 @@ RGBA arguments are clamped to byte range before they reach the FDF string frames
 UI\\FrameDef\\UI\\TimerDialog.fdf
 ```
 
-The stock root is re-anchored at the top-right of `hud.corner`, the full-width HUD anchor it shares with the leaderboard and the [multiboard](multiboard-and-texttag.md#hud), which stack below it. Its top edge uses the same `0.035` vertical offset as the first Hero shortcut, with the Hero controls' `0.006` edge inset mirrored to the actual right edge of the screen. The root width is measured client-side from the current title plus the live `MM:SS` value using the actual rendered font metrics, so short titles produce a compact strip while long titles expand without clipping. Zero-padded `MM:SS` keeps the time glyph width stable below 100 minutes; the title is the term that changes the strip. The title remains left-anchored, the timer value remains right-anchored, and the stock backdrop stretches with the measured root.
+Every dialog displayed to a player is drawn, in **one row** at the top-right of `hud.corner`, the full-width HUD
+anchor it shares with the leaderboard and the [multiboard](multiboard-and-texttag.md#hud), which stack below it. This
+is 1.29.2's layout, measured on a probe map (a copy of `(2)BootyBay.w3m` that creates and displays a 90 s "Short"
+dialog, then a 3725 s "Long" one; issue #474):
+
+- the first displayed dialog is rightmost, the next one to its left, and so on;
+- each is the stock frame at the file's own width (`0.17`), and the pitch is one width with no gap;
+- all share one top edge.
+
+The row's top edge uses the same `0.035` vertical offset as the first Hero shortcut, with the Hero controls' `0.006`
+edge inset mirrored to the right edge of the screen. Row order is slot order in `level.timer_dialogs`, which is
+creation order until a destroyed dialog's slot is reused. The backdrop, title and value keep the file's own anchors:
+the value right-aligned `0.01` inside the right edge, the title from `0.01` inside the left edge.
+
+`UI_WriteTimerDialogs()` writes the one stock `TimerDialog_t` tree once per visible dialog into the same layer,
+moving the root's `TOPRIGHT` point a width further left each time. `UI_CopyFrameBase` gives every write of a
+`frameDef_t` a new frame number, and children resolve their parent and anchors to the latest write, so each copy
+owns its title and value.
 
 The runtime updates:
 
@@ -62,9 +79,10 @@ through the dedicated `LAYER_TIMERDIALOG` server-authored layout layer. The new 
 
 A dialog starts hidden. Once displayed, `G_UpdateTimerDialogs()` checks connected clients after JASS timer/event work each server frame. It resends the timer layer only when:
 
-- visibility/dialog selection changed;
+- a dialog was displayed, hidden, created or destroyed for that player;
 - title or colour state was dirtied; or
-- the displayed whole second changed.
+- the displayed whole second of **any** dialog the player sees changed. `level.timer_dialog_shown_seconds[]` keeps
+  the last second per dialog slot, so a tick of the second dialog in the row resends the row too.
 
 This avoids rebuilding unrelated HUD layers every frame.
 
@@ -102,11 +120,13 @@ The `svc_layout` payload itself is not serialized. After `ReadGame()`, timer-dia
 
 `TimerDialogSetRealTimeRemaining` remains unregistered/unimplemented for the same reason. Ordinary campaign countdowns do not require it.
 
-The state model supports multiple timer-dialog handles, but the current HUD renderer presents the lowest-slot visible dialog for each client. Exact retail simultaneous-dialog stacking/packing has not been established, so no speculative layout policy is implemented yet.
+A dialog's width is the file's `0.17`, as in retail; a title too long for it is not widened. More dialogs than fit
+across the screen run off its left edge: the probe showed two, and retail behaviour past the screen width was not
+measured. Row order follows slot order, so a dialog created into a destroyed dialog's slot takes that slot's place
+in the row; whether retail orders by creation or by display was not separated (the probe did both in the same order).
 
-When a client also has a visible leaderboard, the leaderboard is placed below
-the visible timer dialog. Clients without a visible timer retain the normal
-leaderboard top offset.
+When a client also has a visible leaderboard, the leaderboard is placed one dialog height below the row, however many
+dialogs it holds. Clients without a visible timer retain the normal leaderboard top offset.
 
 Title and colour state are shared authoritative dialog state. Only display visibility currently has per-client local-state semantics.
 
@@ -118,7 +138,9 @@ The WC3 engine tests cover:
 - local visibility and `IsTimerDialogDisplayed`;
 - title and clamped/independent RGBA state;
 - destroying a dialog without destroying its timer;
-- zero-padded countdown formatting; and
+- zero-padded countdown formatting;
+- the row of several dialogs, its order, pitch and shared top edge, and a resend when any of them ticks
+  (`wc3_timer_dialog_row.*`, against a fixture `TimerDialog.fdf` 0.163 wide); and
 - save/load restoration of timer-dialog state and JASS alias identity.
 
 See [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md), [Save/Load](save-load.md), and the engine-wide [UI System](../../architecture/ui-system.md).

@@ -3160,8 +3160,7 @@ struct level_locals {
     uint32_t multiboard_suppressed_clients; /* serialized local display suppression */
     uint32_t team_resources_collapsed_clients; /* serialized local Team Resources panel state */
     uint32_t timer_dialog_dirty_clients; /* transient: clients whose timer layer must be resent */
-    int32_t timer_dialog_last_index[MAX_CLIENTS]; /* transient player-number cache */
-    int32_t timer_dialog_last_seconds[MAX_CLIENTS]; /* transient formatted-value cache */
+    int32_t timer_dialog_shown_seconds[MAX_TIMERDIALOGS]; /* transient: whole seconds each dialog last showed */
     gweather_t weather_effects[MAX_WEATHER_EFFECTS];
     uint32_t next_weather_id;
     gLightning_t lightning_effects[MAX_LIGHTNING_EFFECTS];
