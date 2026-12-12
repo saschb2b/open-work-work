@@ -354,10 +354,11 @@ class Driver:
 
     def tick(self) -> bool:
         """One look at the game and one answer; True when the run is over."""
+        mark = self.game.mark()  # before the command: what the game prints right after its answer counts as well
         answer = self.game.status()
         if answer is None:
             return self.no_answer()
-        self.no_answer_since, self.answered = None, self.game.mark()
+        self.no_answer_since, self.answered = None, mark
         status, dialogs = answer
         t = float(status.get("t", "0"))
         self.last_t = self.run.sim = max(self.run.sim, t)
