@@ -26,6 +26,12 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
 - **Nothing waits behind an open batch.** Undo and redo close it first (undo then takes it back whole), so does every
   write (save, save as, test-play: the saved state is a point of the history) and closing the map. While it is open
   the map counts as changed, Undo is possible and Redo is not: the batch ends the redo branch when it joins.
+- **`ed_undo` and `ed_redo` in a wrapped request.** Both close the batch before they count (`Ed_UndoRedo` in
+  `ed_ai.c`), so `ed_redo` sent as the CLI and MCP send it, between `ed_begin` and `ed_end`, redoes. A batch with no
+  edit yet joins nothing and keeps the redo branch; one whose edits came before the `ed_redo` ends it, as any edit
+  does, and the reply is `redone 0`. Before, `ed_redo` replied `redone 0` in every wrapped request: `Ed_CanRedo`
+  refuses while a batch is open, and the batch `ed_begin` had opened still was, so `Ed_Redo`, which closes it, never
+  ran.
 - **A batch nobody closes** is closed by the next of those, so a request that stopped half way still leaves one
   undoable edit.
 
@@ -41,7 +47,10 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
   (`games/warcraft-3/tests/test_editor_batch.c`, `make test-commands`) runs batches from the command buffer in the
   host's real loop in both editions: placements and a terrain edit undo and redo as one, 300 placements nested one
   level are one entry with the batch before them still in the history, and an unclosed batch is ended and taken back
-  by one undo. `tests/test_oww_editor.py` checks the client's wrapping and `batch: false`.
+  by one undo. `editor_ai_redo_batch.ed_redo_between_ed_begin_and_ed_end_redoes`
+  (`games/warcraft-3/tests/test_editor_ai_redo_batch.c`) sends wrapped requests through the bridge's real mailbox
+  in both editions: a placement undone, then redone by a request of its own, and an edit before `ed_redo` in one
+  request ending the redo branch. `tests/test_oww_editor.py` checks the client's wrapping and `batch: false`.
 - **Groups select only records.** A group (a selection's move or delete) selects its edits' records after undo or
   redo by `layer:index`. Groups held only moves, placements and deletes before; a batch's terrain or file edit, read
   as a delete, would have selected whatever record its command's index named, so only moves, modifies, placements and
