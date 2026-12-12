@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_replay.h"
 #include "menu_text_input.h"
 #include "ui_layout.h"
 #include <ctype.h>
@@ -264,6 +265,7 @@ void SCR_DrawScreenField(uint32_t msec) {
             V_RenderView();
             SCR_DrawWorldMask();
             if (Cvar_Integer("r_hud", 1)) SCR_DrawLayout();
+            CL_ReplayDraw();
 #ifndef BZ_TESTS
             /* Games without an authored editor layout retain the generic fallback. */
             if (CL_ChatActive() && !cl.layout[LAYER_CLIENT_MESSAGE]) {

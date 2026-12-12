@@ -251,6 +251,8 @@ struct mapInfo_s {
     uint32_t minimumZoomOverride; // format 33+
     bool wideSlots; // a w3i player past slot 11: the 1.29+ 24-slot layout, also before format 28
     bool strongSigned; // runtime only: its strong signature verifies with Blizzard's key (SFileVerifyStrongSignature)
+    uint32_t lobbyOptions; // runtime only: the lobby's lobbyState_t.options for this load (SV_ApplyLobbySettings); 0
+                           // without a lobby (a campaign, a direct +map)
 //    uint32_t num_players;
     uint32_t num_teams;
     uint32_t num_upgradeAvailabilities;

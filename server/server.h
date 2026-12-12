@@ -6,6 +6,7 @@
 #include "common/server_api.h"
 
 #include "../common/mpq.h"
+#include "../common/replay.h"
 
 #define EDICT_NUM(n) ((edict_t *)((string_t)ge->edicts + ge->edict_size*(n)))
 #define NUM_FOR_EDICT(e) (uint32_t)(((string_t)(e)-(string_t)ge->edicts) / ge->edict_size)
@@ -95,6 +96,8 @@ struct client {
     PATHSTR map_ready_path;       // lobby map this client confirmed with "mapready" (matching the host's CRC-32)
     uint32_t map_percent;         // last map download progress the client reported, for the lobby announcements
     uint32_t loading_percent;     // last game loading progress the client reported (CS_LOADING_PROGRESS)
+    struct { uint32_t start, end; } queued_frame; // netchan.message bytes of the snapshot last queued (sv_replay.c)
+    bool full_vision;             // a replay recorder view: the snapshot holds what the game shows anyone
 };
 
 /* One LAN player's claim on its game slot (sv_lan.c, docs/architecture/network.md "LAN rejoin"). A remote player gets
@@ -207,6 +210,7 @@ void SV_RejoinBegin(client_t *cl);
 void SV_RejoinDrop(client_t *cl);
 void SV_RejoinFrame(void);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);
+void SV_LobbySetOptions(uint32_t options);
 void SV_LobbyInit(cstring_t mapFilename);
 void SV_LobbyClientInit(client_t *cl, cstring_t userinfo);
 cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint32_t out_size);
@@ -225,6 +229,7 @@ bool SV_LobbyCountdownAllows(lobbySlot_t const *old, lobbySlot_t const *config);
 void SV_BuildClientFrame(client_t *client);
 void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);
+void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t size);
 uint32_t SV_WriteFrameToClient(client_t *client);
 bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);
@@ -262,6 +267,7 @@ void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))
 // sv_main.c
 uint32_t SV_ConfigStringWireSize(uint32_t index);
 void SV_WriteConfigString(sizeBuf_t *msg, uint32_t i);
+void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i);
 void SV_QueuePendingConfigStrings(void);
 void SV_SetConfigString(uint32_t index, cstring_t value, uint32_t len);
 
@@ -288,4 +294,12 @@ uint32_t SV_AreaEdicts(box2_t const *area, edict_t * *list, uint32_t maxcount, b
 void SV_ClearWorld(void);
 
 void SV_SaveNamed(cstring_t name);
+
+// sv_replay.c: the replay recorder (docs/architecture/replays.md)
+void SV_ReplayArm(void);
+void SV_ReplayFrame(void);
+void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t size);
+void SV_ReplayDropClient(client_t const *client);
+void SV_ReplayStop(void);
+bool SV_ReplayRecording(void);
 #endif

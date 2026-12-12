@@ -149,6 +149,7 @@ which ones fit.
 |------|---------|
 | `server/sv_main.c` | `SV_Frame`, `SV_Init`, `SV_ReadPackets` |
 | `server/sv_ents.c` | `SV_BuildClientFrame`, `SV_WriteFrameToClient`, delta encoding |
+| `server/sv_replay.c` | The replay recorder ([replays](replays.md)) |
 | `games/warcraft-3/game/g_main.c` | `G_RunFrame`, `G_ClientBegin`, entity-per-frame dispatch |
 | `games/warcraft-3/game/g_phys.c` | Entity movement, collision response |
 | `games/warcraft-3/game/g_commands.c` | Player command handlers (move, attack, ability) |

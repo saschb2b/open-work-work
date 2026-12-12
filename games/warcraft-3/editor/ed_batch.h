@@ -26,6 +26,8 @@ edCmd_t const *Ed_BatchLast(void);
  * ed_end, and a command that makes many edits as one (ed_scatter), inside a request's batch or alone. */
 void Ed_BatchBegin(void);
 void Ed_BatchClose(void);
+/* ed_ui.c: an edit's name as the Edit menu shows it, given the name of its first edit: "AI: Shop area (3 edits)" */
+cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name);
 void Ed_BatchInit(void);
 void Ed_BatchShutdown(void);
 

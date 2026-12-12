@@ -28,6 +28,7 @@
 #include "sound/s_local.h"
 #include "common/server_api.h"
 #include "common/online.h"
+#include "cl_replay.h"
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #endif
@@ -201,7 +202,7 @@ static void CL_MenuCommand(cstring_t command) {
  * the slot after the first one has freed it. */
 #define CL_UDP_DISCONNECT_COPIES 3
 static void CL_SendDisconnect(void) {
-    if (cls.state < ca_connected) return;
+    if (cls.state < ca_connected || CL_ReplayActive()) return; /* a replay is connected to nothing */
     uint32_t const copies = Netchan_IsSequenced(&cls.netchan) ? CL_UDP_DISCONNECT_COPIES : 1;
     FOR_LOOP(i, copies) {
         SZ_Clear(&cls.netchan.message);
@@ -224,6 +225,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     fprintf(stderr, "CL_Disconnect: %s\n", reason && *reason ? reason : "disconnected");
 
     CL_SendDisconnect();
+    CL_ReplayStop();
     CL_MapTransferReset();
 
     if (cls.netchan.remote_address.type == NA_EOS) Online_Leave();
@@ -1757,6 +1759,7 @@ void CL_Init(void) {
     S_Init();
     CL_MusicInit();
     CL_MovieInit();
+    CL_ReplayInit();
     CL_UpdateInit(); /* already started when the launcher showed */
     CL_MapSiteInit();
 
@@ -2219,6 +2222,11 @@ void CL_SendCmd(void) {
     if (cls.state == ca_disconnected || cls.state == ca_connecting) {
         return;
     }
+    if (CL_ReplayActive()) { /* watching is read-only: what the client would tell a server goes nowhere */
+        SZ_Clear(&cls.netchan.message);
+        SZ_Clear(Netchan_Reliable(&cls.netchan));
+        return;
+    }
     Netchan_Transmit(NS_CLIENT, &cls.netchan);
 }
 
@@ -2469,6 +2477,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_CanvasWindowChanged();
     CL_MovieUpdate();
     CL_ReadPackets();
+    CL_ReplayFrame(msec);
     CL_UpdateCursorGrab(); /* after the input poll and the server's windows of this frame */
     CL_ResendConnect();
     CL_MusicUpdate();

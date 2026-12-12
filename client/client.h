@@ -169,6 +169,7 @@ void CL_Connect(cstring_t host, unsigned short port);
 #include "cl_session.h" /* the launcher's renderer, LAN map transfer and rejoin */
 void CL_RequestMenuReturn(void);
 void CL_Disconnect(cstring_t reason, bool notify);
+void CL_ClearState(void);
 void CL_SetMenuBindings(void);
 void CL_SetGameplayInput(void);
 void CL_SetGameplayBindings(void);

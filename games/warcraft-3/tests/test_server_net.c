@@ -1845,6 +1845,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     snprintf(svs.lobby.map_path, sizeof(svs.lobby.map_path), "Maps\\Melee\\Test.w3m");
     snprintf(svs.lobby.map_name, sizeof(svs.lobby.map_name), "Test Map");
     svs.lobby.game_speed = 3;
+    svs.lobby.options = 0x80000648u; /* the top bit proves all 32 travel */
     svs.lobby.slot_count = 2;
     svs.lobby.revision = 7;
     svs.lobby.slots[1].visible = true;
@@ -1870,6 +1871,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     MSG_ReadString(&msg, text);
     T_STREQ(text, "Test Map");
     T_EQ(MSG_ReadByte(&msg), 3);
+    T_EQ((uint32_t)MSG_ReadLong(&msg), 0x80000648u); /* the host's options, v45 */
     T_EQ(MSG_ReadByte(&msg), 2);
     T_EQ(MSG_ReadByte(&msg), 1);
     T_EQ(MSG_ReadLong(&msg), 7);

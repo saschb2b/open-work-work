@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 188 (browser 48) adds `channel_t.phase`, `phase_end`, `resume`, `resume_goal` and `resume_goal_spawn_time`:
+a spell cast saved while its caster turns, waits out its cast point or holds its backswing loads in that phase, and a
+cast that interrupted an attack still puts the attack back ([spell cast phases](spell-cast-phases.md)).
+
 Version 187 (browser 47) adds `laid_out_clients` to each multiboard and leaderboard and
 `level.boards_below_timer_clients`: a board first displayed under a timer dialog stays undrawn after loading until a
 dialog is hidden, and boards laid out below a dialog stay there

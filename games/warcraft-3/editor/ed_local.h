@@ -205,6 +205,7 @@ typedef struct {
             struct edTrigCmd *trig; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
     bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
+    uint32_t req;            /* the AI bridge request that made it (ed_agent.c, Ed_Push), 0 the user's own */
 } edCmd_t;
 
 /* The open map. orig is the archive as last read or written: a save with no file changed writes it back as it was. */

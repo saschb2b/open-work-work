@@ -14,6 +14,7 @@
 #include <zlib.h>
 
 #include "client.h"
+#include "cl_replay.h"
 #include "sound/s_local.h"
 #include "ui_layout.h"
 
@@ -973,6 +974,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
     MSG_ReadStringN(msg, state.map_path, sizeof(state.map_path));
     MSG_ReadStringN(msg, state.map_name, sizeof(state.map_name));
     state.game_speed = (uint32_t)MSG_ReadByte(msg);
+    state.options = (uint32_t)MSG_ReadLong(msg);
     slot_count = MSG_ReadByte(msg);
     local_slot = MSG_ReadByte(msg);
     state.revision = (uint32_t)MSG_ReadLong(msg);
@@ -1007,10 +1009,11 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         MSG_ReadStringN(msg, slot->name, sizeof(slot->name));
     }
     fprintf(stderr,
-            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u slots=%u local_slot=%u revision=%u starting=%d countdown=%u\n",
+            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u options=0x%x slots=%u local_slot=%u revision=%u starting=%d countdown=%u\n",
             state.map_path,
             state.map_name,
             (unsigned)state.game_speed,
+            (unsigned)state.options,
             (unsigned)state.slot_count,
             (unsigned)state.local_slot,
             (unsigned)state.revision,
@@ -1179,6 +1182,7 @@ static void CL_ParseSound(sizeBuf_t *msg) {
         return;
     }
     path = cl.configstrings[CS_SOUNDS + sound_index];
+    if (cl_replay.seeking) return; /* a replay seeking to a time passes sounds nobody should hear */
     if (flags & SND_POLICY) S_PlaySoundPolicy(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs, &policy);
     else if (path && path[0]) S_PlaySoundPacket(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs);
 }

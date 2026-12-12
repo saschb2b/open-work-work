@@ -1525,6 +1525,9 @@ typedef struct lobbyState_s {
     PATHSTR map_path;
     UINAME map_name;
     uint32_t game_speed;
+    uint32_t options;        /* the game's option bits as the host chose them (lobby_options, svc_lobby_setup); the
+                              * server carries them to every guest and into mapInfo_t.lobbyOptions without reading
+                              * them (Warcraft III: its Advanced Options as 1.29.2's map flags, game_options.h) */
     uint32_t slot_count;
     uint32_t revision;
     uint32_t local_slot;

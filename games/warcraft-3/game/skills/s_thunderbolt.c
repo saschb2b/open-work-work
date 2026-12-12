@@ -8,13 +8,10 @@ static float firebolt_missile_speed;
 static float ConfigNumber(cstring_t classname, cstring_t field) { cstring_t value = FindConfigValue(classname, field); return value ? atof(value) : 0; }
 
 static void thunderbolt_projectile_hit(edict_t *missile);
-static void thunderbolt_cast_done(edict_t *caster) { if (caster && caster->stand) caster->stand(caster); }
 
 static umove_t thunderbolt_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityThunderBolt };
 static umove_t firebolt_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityFireBolt };
 static umove_t stormbolt_campaign_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityStormBoltCampaign };
-static umove_t spell_cast_move = { "spell", ai_idle, thunderbolt_cast_done, CAbilityThunderBolt };
-static umove_t stormbolt_campaign_cast_move = { "spell", ai_idle, thunderbolt_cast_done, CAbilityStormBoltCampaign };
 
 static float bolt_missile_speed(uint32_t code) {
     char classname[5] = { 0 };
@@ -52,7 +49,6 @@ static void thunderbolt_execute(edict_t *caster, spellTarget_t st, abilityitem_t
     umove_t *move = code == ID_FIRE_BOLT ? &firebolt_projectile_move : &thunderbolt_projectile_move;
     edict_t *missile;
 
-    unit_setmove(caster, &spell_cast_move);
     missile = S_SpawnUnitTargetSpellMissile(caster, code, target, speed, move);
     if (!missile) return;
     missile->damage = (uint32_t)S_SpellData(code, level, 1);
@@ -72,7 +68,6 @@ void S_StormBoltCampaignLaunch(edict_t *caster, spellTarget_t st, abilityitem_t 
     S_SpellCodeString(spell->code, classname);
     speed = ConfigNumber(classname, "Missilespeed");
     if (speed <= 0.0f) speed = 1000.0f; // units per second; standard bolt fallback when the ability has no authored speed
-    unit_setmove(caster, &stormbolt_campaign_cast_move);
     missile = S_SpawnUnitTargetSpellMissile(caster, spell->code, target, speed,
                                             &stormbolt_campaign_projectile_move);
     if (!missile) return;

@@ -31,7 +31,9 @@ change rev=14 by=ai act=undo kind=place doodads=#9,#10
 ```
 
 - `by=ai` for a change made while a bridge request ran, `by=user` for everything else. A change the user makes during
-  a request that waits across frames (`wait`, `ed_stroke`, `ed_click`, `ed_camera`) counts as the AI's.
+  a request that waits across frames (`wait`, `ed_stroke`, `ed_click`, `ed_camera`) counts as the AI's. Each edit of
+  the history keeps who made it (`edCmd_t.req`), and `ed_undo` from the bridge stops at a `by=user` edit unless its
+  last word is `force` ([the Agent panel](agent-panel.md#who-made-an-edit)).
 - `act` is `edit`, `undo`, `redo` or `map`. After `map` the AI reads the map again (`ed_info`, `ed_list`).
 - `kind` lists the edit kinds of the change: `move`, `delete`, `place`, `modify`, `props`, `objects`, `script`, `files`,
   `resize`, `misc`, `triggers`, `terrain`, `tileset`, `replace_tiles`, `replace_cliffs`. For a group (a selection
@@ -83,4 +85,5 @@ Checked by `editor_ai_changes.the_ai_learns_the_users_edits_and_names_records_by
 (`games/warcraft-3/tests/test_editor_ai_changes.c`), through the real mailbox in both editions. The AI places two
 doodads. The user deletes the first, which moves the second down the list. `ed_changes` names the user's delete by
 creation number, `ed_expect` at the old revision drops the AI's move, and at the new one `#N` moves the right doodad.
-Undo is listed as `act=undo`, naming the records it took back.
+Undo is listed as `act=undo`, naming the records it took back; its `ed_undo 3 force` takes the user's delete back
+with the AI's edits.

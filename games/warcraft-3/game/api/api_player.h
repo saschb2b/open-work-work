@@ -25,10 +25,13 @@ uint32_t SetPlayerStartLocation(jass_t *j) {
     if (whichPlayer) PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
     return 0;
 }
+/* Unlike SetPlayerStartLocation, the lobby's placement keeps a forced location (G_PlaceStartLocations). */
 uint32_t ForcePlayerStartLocation(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t startLocIndex = jass_checkinteger(j, 2);
-    if (whichPlayer) PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
+    if (!whichPlayer) return 0;
+    PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
+    if (PLAYER_NUM(whichPlayer) < 32) level.setup.forced_start_locations |= 1u << PLAYER_NUM(whichPlayer);
     return 0;
 }
 uint32_t SetPlayerColor(jass_t *j) {
@@ -700,6 +703,14 @@ uint32_t FogModifierStop(jass_t *j) {
     G_FogModifierStop(whichFogModifier);
     return 0;
 }
+/* Retail runs a text addressed to one player on every machine and only that player's own machine shows it. In one
+ * player's context (a GetLocalPlayer() branch, or a run per player for a per-player argument) the text reaches the
+ * target only when the context is the target's; every run showed it, so a per-player message repeated once per player
+ * with each player's words. */
+static bool G_TextReachesMachine(player_t const *to) {
+    return to && (!currentplayer || PLAYER_NUM(currentplayer) == PLAYER_NUM(to));
+}
+
 uint32_t DisplayTextToPlayer(jass_t *j) {
     player_t *toPlayer = jass_checkhandle(j, 1, "player");
     float x = jass_checknumber(j, 2);
@@ -715,7 +726,7 @@ uint32_t DisplayTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, UI_MessageDuration(message));
+    if (G_TextReachesMachine(toPlayer)) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, UI_MessageDuration(message));
     return 0;
 }
 uint32_t DisplayTimedTextToPlayer(jass_t *j) {
@@ -734,7 +745,7 @@ uint32_t DisplayTimedTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    if (G_TextReachesMachine(toPlayer)) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
     return 0;
 }
 uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
