@@ -216,7 +216,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 43: edict_t.serial and level.edict_serial, each edict lifetime's serial (native 183). */
 /* Browser version 44: unitOrders_t.attackmove_origin and attackmove_generation keep attack-move across waypoint recycling (native 184). */
 /* Browser version 45: clientCamera_t.rotate, SetCameraRotateMode's turn (native 185). */
-static uint32_t const save_version = 45;
+/* Browser version 46: clientCamera_t.rotate gains the point and start target, and holds after the turn (native 186). */
+static uint32_t const save_version = 46;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -282,7 +283,9 @@ static uint32_t const save_version = 45;
 /* Version 184 adds unitOrders_t.attackmove_origin and attackmove_generation so an attack-move order refreshes its
  * waypoint after the 1024-slot ring wraps instead of following whichever order reused the slot. */
 /* Version 185 adds clientCamera_t.rotate, the camera turn SetCameraRotateMode starts, raw in the saved gameClient_t. */
-static uint32_t const save_version = 185;
+/* Version 186 adds clientCamera_t.rotate.center and start (the target orbits the point, as 1.29.2 turns it) and keeps
+ * the turn active after it ends, its sweep in authored degrees. */
+static uint32_t const save_version = 186;
 
 #endif
 

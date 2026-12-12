@@ -3690,6 +3690,9 @@ void G_ClientSetCameraPosition(edict_t *ent, vec2_t const *position) {
     clamped = G_ClampCameraPosition(ent->client, position);
     G_ClearCameraTarget(ent->client, "G_ClientSetCameraPosition");
     G_ClearCameraPan(ent->client);
+    /* TODO: the player's own scroll ends SetCameraRotateMode's held turn as a scripted pan does (#414), else the turn
+     * would keep the camera where it left it; 1.29.2 was not captured scrolling under a turn. */
+    ent->client->camera.rotate.active = false;
     ent->client->camera.target_height = ent->client->ps.vieworigin.z;
     ent->client->camera.old_state = ent->client->camera.state;
     ent->client->camera.state.position = clamped;
