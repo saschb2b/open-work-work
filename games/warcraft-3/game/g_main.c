@@ -181,6 +181,12 @@ static void G_CompleteScoreTransition(void) {
 
 bool G_ScoreTransitionTerminal(void) { return score_transition.terminal; }
 
+/* The score screen is up and Continue from this player would be accepted (G_ScoreTransitionContinue). */
+bool G_ScoreTransitionAwaiting(edict_t const *player) {
+    uint32_t const slot = player && player->client ? (uint32_t)(player->client - game.clients) : MAX_CLIENTS;
+    return score_transition.pending && score_transition.shown && slot < MAX_CLIENTS && score_transition.awaiting[slot];
+}
+
 void G_ScoreTransitionContinue(edict_t *player) {
     uint32_t slot;
     if (!score_transition.pending || !score_transition.shown || !player || !player->client) return;
@@ -274,6 +280,13 @@ bool G_ScoreTransitionPending(void) { return score_transition.pending; }
  * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
 static void G_ResetDifficultyTransition(void);
 void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
+/* The fixture MPQ has no score FDF, so UI_ShowScoreScreen cannot present: mark the pending transition shown to
+ * client 0 as G_FlushScoreTransition does after a successful presentation. */
+void G_TestPresentScoreTransition(void) {
+    G_FreezePendingScoreSnapshot();
+    score_transition.shown = score_transition.awaiting[0] = true;
+    G_EnterScorePresentation();
+}
 #endif
 
 void G_FlushScoreTransition(void) {

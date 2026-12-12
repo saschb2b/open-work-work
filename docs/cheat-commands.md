@@ -291,6 +291,31 @@ camera edge <0|1>
 
 The `camera` family is diagnostic rather than a gameplay cheat. `camera move` moves the gameplay camera to the requested world coordinates, subject to the map's camera bounds. `camera selected` focuses and follows the primary selected unit using the same persistent target controller as portrait camera focusing. `camera edge 0` disables mouse screen-edge scrolling and `camera edge 1` restores it; keyboard camera binds and drag-pan remain available. Edge scrolling is client-local, while `move` and `selected` are forwarded through the normal authoritative WC3 game-command path.
 
+### Scripted campaign play
+
+Four cheats exist for the campaign completion check
+([campaign completion](games/warcraft-3/campaign-completion.md)), which plays missions headless through `com_cmdfile`:
+
+```
+status                                 # STATUS map= t= player= ui= control= paused= result= score=, DIALOG lines
+roster [own|friend|neutral|enemy]      # ROSTER <entity> <rawcode> player= rel= kind= x= y= hidden= inv= life= [items=]
+roster destructable <rawcode> ...      # the living destructables of those rawcodes (a prison gate)
+fog on|off                             # FogEnable/FogMaskEnable for the issuer
+god all on|off                         # invulnerability for every living unit the issuer owns
+```
+
+`status` reads the authoritative state a driver acts on: `ui=cinematic` while the interface is in cinematic mode,
+`control=0` while `EnableUserControl(false)` holds, `result=` the player's game result once it was removed (0 victory,
+1 defeat, -1 still playing), `score=1` while the score screen waits for this player's Continue. One `DIALOG <dialog>
+<button> <text>` line follows per button of each script dialog the issuer sees, with the ids `jassdialog` takes. It is
+the one command besides the score screen's own that the single-player score screen accepts, so a driver can see it
+and pass it. `roster` writes its lines to stderr only (a campaign map has over a thousand units, more than the
+reliable channel carries) and `ROSTER_END <count>` to the console; `items=` lists a unit's carried items in slot
+order. `fog off` sets the same flags as a script's `FogEnable(false)`/`FogMaskEnable(false)`, so a later script call
+undoes it: a driver repeats it (1.29.2's `iseedeadpeople` survives the script; the chat cheat codes are not
+implemented). `god all` sets the same invulnerability flag as `god`, on every living unit, so units trained or
+rescued later need it again.
+
 ## Console ownership
 
 The client owns the console/menu input destination. A `CLIENT_UI_GAME` player-state update must not overwrite `key_console` or `key_menu`; otherwise the console opens for one frame and is immediately hidden by the next server snapshot.

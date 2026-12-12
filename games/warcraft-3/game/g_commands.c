@@ -45,7 +45,6 @@ uint32_t G_GetTestSelectionChecks(void) { return test_selection_checks; }
 #define TEST_SELECTION_CHECK() ((void)0)
 #endif
 static bool G_DebugIsNumber(cstring_t text);
-static void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
 static void G_PublishEndCinematicForHumans(edict_t *clent, bool debug_log);
 
 static uint32_t *G_SelectionFocusSlot(gameClient_t *client) {
@@ -1608,6 +1607,24 @@ CLIENTCOMMAND(God) {
         G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
         return;
     }
+    /* `god all on|off` sets every unit the issuer owns now, so a scripted run keeps Heroes that come and go
+     * alive by repeating it; there is no single current state to toggle. */
+    if (argc >= 2 && !strcasecmp(argv[1], "all")) {
+        bool const on = argc == 3 && !strcasecmp(argv[2], "on");
+        uint32_t count = 0;
+        if (argc != 3 || (!on && strcasecmp(argv[2], "off"))) {
+            G_CheatPrintf(clent, "WC3: usage: god all on|off");
+            return;
+        }
+        FILTER_EDICTS(ent, ent->inuse && ent->unit_state && !M_IsDead(ent) && !G_IsItem(ent) &&
+                      !G_IsDestructable(ent) && ent->s.player == clent->client->ps.number) {
+            G_SetUnitFlag(ent, UNIT_FLAG_INVULNERABLE, on);
+            count++;
+        }
+        G_CheatPrintf(clent, "WC3: god %s for %u units of player %u", on ? "on" : "off", (unsigned)count,
+                      (unsigned)clent->client->ps.number);
+        return;
+    }
     if (!unit) { G_CheatPrintf(clent, "WC3: god requires a selected controllable unit"); return; }
     /* The former controller flag could never protect the selected actor in T_Damage. */
     G_SetUnitFlag(unit, UNIT_FLAG_INVULNERABLE, !G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE));
@@ -2636,7 +2653,7 @@ CLIENTCOMMAND(AlliesCancel) {
     UI_AlliesCancel(clent);
 }
 
-static void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...) {
+void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...) {
     char text[1024];
     va_list args;
 
@@ -3599,6 +3616,9 @@ clientCommand_t clientCommands[] = {
     { "jass", CMD_Jass },
     { "units", CMD_Units },
     { "players", CMD_Players },
+    { "status", CMD_Status },
+    { "roster", CMD_Roster },
+    { "fog", CMD_Fog },
     { "log", CMD_Log },
     { "hidegameresult", CMD_HideGameResult },
     { "music_finished", CMD_MusicFinished },
@@ -3655,10 +3675,11 @@ clientCommand_t clientCommands[] = {
 void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     /* Completed single-player gameplay has no valid simulation commands.
      * Leave score-window interactions on the normal validated game-owned
-     * dispatcher; never pass the command through the minimap signal overlay. */
+     * dispatcher; never pass the command through the minimap signal overlay.
+     * The read-only `status` stays: a scripted driver must see the score screen to pass it. */
     if (G_ScoreTransitionTerminal() &&
         (!argc || !argv || !argv[0] ||
-         (strcmp(argv[0], "scorescreen_continue") &&
+         (strcmp(argv[0], "scorescreen_continue") && strcmp(argv[0], "status") &&
           strcmp(argv[0], "scorescreen_tab") &&
           strcmp(argv[0], "scorescreen_sort") &&
           strcmp(argv[0], "scorescreen_scroll") &&

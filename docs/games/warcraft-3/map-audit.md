@@ -112,6 +112,17 @@ Warnings and runtime errors remain listed even when the process reaches its
 frame limit. Visual correctness requires a rendered pass or human inspection;
 mission completion requires scripted milestones or human play.
 
+## Completion results
+
+The [campaign completion check](campaign-completion.md) plays each mission to its end. Results with retail
+1.29.2 data, Normal difficulty, `make audit-wc3-campaign-complete`:
+
+| Mission | Result | Notes |
+|---|---|---|
+| Human07 (The Culling) | finished | Own victory; Human08 loads (the issue's open question). |
+| NightElfX01 (Rise of the Naga) | in progress | The start is closed by an Elven Gate (`LTe1`) the script creates at 20% life; the plan breaks it, reaches both villages, the waterfall, both Watcher prisons (`DTg1`, `DTg3`) and the Naga town. The harbour lies across water. |
+| OrcX01 to OrcX02 (Rexxar's stash) | blocker | OrcX01 stores the stash's items; OrcX02 started from the menu restores nothing: the game cache does not outlive a menu start ([#625](https://github.com/saschb2b/open-work-work/issues/625)). |
+
 ## Custom Maps
 
 Pass `--loose-map` for a disk-resident scenario under the data tree (typically
