@@ -354,7 +354,9 @@ static void Ed_RefsRefresh(void) {
 
 void Ed_TrigRefsFind(cstring_t name) {
     edpDock_t *dock = Ed_WorkspaceDock();
-    snprintf(edr.query, sizeof(edr.query), "%s", name ? name : "");
+    /* a name longer than the field is cut, which finds another name's uses: said, not hidden */
+    if (snprintf(edr.query, sizeof(edr.query), "%s", name ? name : "") >= (int)sizeof(edr.query))
+        fprintf(stderr, "editor: References searches %s cut to %u bytes\n", name, (unsigned)sizeof(edr.query) - 1);
     Ed_RefsRefresh();
     Edp_DockSetOpen(dock, EDP_SLOT_BOTTOM, true), Edp_PanelActivate(dock, "wc3.references");
 }
@@ -371,8 +373,10 @@ static void Ed_RefsRow(edTrigRef_t const *r, float w) {
     cstring_t const where = r->trig == ED_TRIG_ROOT ? edr.text[RS_CODE] :
                             (uint32_t)r->trig < ARRAY_COUNT(edt.t.triggers) ? edt.t.triggers[r->trig].name : "";
     nk_layout_row(nk, NK_STATIC, (float)ed.lay[LAY_LABEL].height, 2, (float[]){ w * ED_REFS_PLACE, w * (1.0f - ED_REFS_PLACE) });
-    bool const hit = nk_select_label(nk, where, NK_TEXT_LEFT, nk_false) | nk_select_label(nk, r->row, NK_TEXT_LEFT, nk_false);
-    if (hit) Ed_TrigGoto(r->trig, r->func);
+    /* both cells drawn, so a click on either opens the place: || would skip the second's drawing */
+    bool const place = nk_select_label(nk, where, NK_TEXT_LEFT, nk_false);
+    bool const use = nk_select_label(nk, r->row, NK_TEXT_LEFT, nk_false);
+    if (place || use) Ed_TrigGoto(r->trig, r->func);
 }
 
 static void Ed_RefsPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {

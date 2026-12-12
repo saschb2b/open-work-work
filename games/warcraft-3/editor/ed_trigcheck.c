@@ -181,8 +181,10 @@ void Ed_TrigCheckDialog(void) {
             FOR_LOOP(i, MIN(edk.count, (uint32_t)ED_CHECK_MAX)) {
                 edTrigRef_t const *r = &edk.probs[i];
                 nk_layout_row(nk, NK_STATIC, (float)ed.lay[LAY_LABEL].height, 2, (float[]){ lw * ED_CHECK_PLACE, lw * (1.0f - ED_CHECK_PLACE) });
-                if (nk_select_label(nk, edt.t.triggers[r->trig].name, NK_TEXT_LEFT, nk_false) | nk_select_label(nk, r->row, NK_TEXT_LEFT, nk_false))
-                    pick = (int32_t)i;
+                /* both cells drawn, so a click on either picks the row: || would skip the second's drawing */
+                bool const name = nk_select_label(nk, edt.t.triggers[r->trig].name, NK_TEXT_LEFT, nk_false);
+                bool const use = nk_select_label(nk, r->row, NK_TEXT_LEFT, nk_false);
+                if (name || use) pick = (int32_t)i;
             }
             nk_group_end(nk);
         }
