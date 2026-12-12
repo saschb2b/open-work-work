@@ -7,6 +7,7 @@
  *                   ed_move_obj, ed_delete_obj, ed_unit_prop), lifecycle (ed_undo, ed_redo, ed_save, ed_saveas, ed_open)
  *   ed_ai_terrain.c terrain queries (ed_terrain_query), sculpting/painting (ed_terrain), new map (ed_newmap)
  *   ed_ai_obj.c     Object Editor (ed_obj_list/new/get/set/reset), triggers & JASS (ed_trig_list/new/code, ed_validate)
+ *   ed_ai_scen.c    players (ed_player) and Map Properties' description texts (ed_mapinfo)
  */
 #ifndef ed_ai_h
 #define ed_ai_h
@@ -24,6 +25,8 @@ bool Ed_AIId(cstring_t arg, uint32_t *out);
 cstring_t Ed_AIIdStr(uint32_t id, char out[5]);
 bool Ed_AIFloat(cstring_t arg, float *out);
 bool Ed_AIInt(cstring_t arg, int32_t *out);
+/* The open map's war3map.wts, NULL when it has none: W3_TextOf then gives a field as it stands. */
+wtsFile_t const *Ed_AIWts(void);
 
 void Ed_AIInit(void);
 void Ed_AIShutdown(void);
@@ -31,5 +34,7 @@ void Ed_AITerrainInit(void);
 void Ed_AITerrainShutdown(void);
 void Ed_AIObjInit(void);
 void Ed_AIObjShutdown(void);
+void Ed_AIScenInit(void);
+void Ed_AIScenShutdown(void);
 
 #endif

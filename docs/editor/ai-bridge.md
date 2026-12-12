@@ -47,6 +47,8 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_move_obj` | `<units\|doodads\|regions\|cameras> <index> <x> <y>` | Moves a placed object, region or camera as one undoable edit |
 | `ed_delete_obj` | `<units\|doodads\|regions\|cameras> <index>` | Deletes a placed object, region or camera as one undoable edit |
 | `ed_unit_prop` | `<index> <owner\|hp\|mp\|gold\|level\|str\|agi\|int\|facing> <val>` | Modifies a placed unit's property as one undoable `CMD_MODIFY` edit |
+| `ed_player` | `<number> <user\|computer\|neutral\|rescuable\|none> [race] [name]` | Turns a player slot on or off and sets its controller, race and name, with a start location for a new player ([players and map texts](ai-players.md)) |
+| `ed_mapinfo` | `[<name\|author\|desc\|players> <text>]` | Sets or lists Map Properties' name, author, description and suggested players |
 | `ed_obj_list` | `<kind> [custom\|all] [filter]` | Lists Object Editor entries (`unit`, `item`, `dest`, `doodad`, `ability`, `buff`, `upgrade`) |
 | `ed_obj_new` | `<kind> <base4cc> <name> [id4cc]` | Creates a custom Object Editor entry via `Ed_ObjNew` and replies with its assigned 4CC id |
 | `ed_obj_get` | `<kind> <id4cc> <field4cc\|name> [level]` | Reads one Object Editor field value and modified flag |
