@@ -421,7 +421,9 @@ static void R_W3RebuildSegmentGeometry(mapsegment_t *segment) {
     if (!tr.world || !segment) return;
     fresh = R_BuildMapSegment(tr.world, segment->sx, segment->sy);
     R_FreeMapLayers(&segment->layers);
-    segment->layers = fresh->layers;
+    /* the mask goes with the layers: it kept registration's, water alone on a map without cliffs, and
+     * R_DrawTerrainSegment skipped the cliffs the map editor raised there (issue #410) */
+    segment->layers = fresh->layers, segment->layer_mask = fresh->layer_mask;
     fresh->layers = NULL;
     segment->bbox = (box3_t){ .min = MAKE(vec3_t, FLT_MAX, FLT_MAX, FLT_MAX),
                               .max = MAKE(vec3_t, -FLT_MAX, -FLT_MAX, -FLT_MAX) };
