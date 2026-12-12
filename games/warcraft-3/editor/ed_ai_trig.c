@@ -3,10 +3,12 @@
  * ed_trig_set turns a trigger's Enabled or Initially On on or off and ed_trig_delete deletes it, as the Trigger
  * Editor's context menu does (ed_trigger.c: Ed_TrigSetFlag, Ed_TrigDeleteAt), each one undoable CMD_TRIGGERS edit.
  * Without them an agent could only overwrite a trigger it did not want, such as a new map's Melee Initialization,
- * with an empty custom script.
+ * with an empty custom script. ed_trig_var makes a global variable and ed_trig_header sets the map's custom script
+ * code, so custom-text triggers have state to keep and functions to share.
  */
 #include "ed_ai.h"
 #include "ed_trigger.h"
+#include <stdlib.h>
 
 /* ed_trig_set's flag words. */
 static struct { cstring_t name; edTrigFlag_t flag; } const ed_ai_trig_flags[] = {
@@ -37,12 +39,44 @@ static void Ed_TrigDelete_f(void) {
     Ed_Reply("deleted trigger %d", idx);
 }
 
+/* ed_trig_var <name> <type> [array_size] [initial_value]: a global variable made, or the map's one of that name
+ * changed, as the Variable editor's OK does; array_size 0 or none for no array. */
+static void Ed_TrigVar_f(void) {
+    int32_t size = 0;
+    char why[160] = "";
+    int const argc = ed.ei.Argc();
+    cstring_t const value = argc == 5 ? ed.ei.Argv(4) : "";
+    if (!Ed_AINeedMap("ed_trig_var")) return;
+    if (argc < 3 || argc > 5 || (argc >= 4 && (!Ed_AIInt(ed.ei.Argv(3), &size) || size < 0)))
+        return Ed_ReplyError("usage: ed_trig_var <name> <type> [array_size] [initial_value]");
+    if (!Ed_TrigSetVar(ed.ei.Argv(1), ed.ei.Argv(2), (uint32_t)size, value, why, sizeof(why)))
+        return Ed_ReplyError("ed_trig_var: %s", why);
+    Ed_Reply("variable udg_%s type=%s array=%d value=\"%s\"", ed.ei.Argv(1), ed.ei.Argv(2), size, value);
+}
+
+/* ed_trig_header <jass_file>: the map's custom script code from a file, the functions every trigger can call. */
+static void Ed_TrigHeader_f(void) {
+    if (!Ed_AINeedMap("ed_trig_header")) return;
+    if (ed.ei.Argc() != 2) return Ed_ReplyError("usage: ed_trig_header <jass_file_path>");
+    char *code = Ed_AIReadText("ed_trig_header", ed.ei.Argv(1));
+    if (!code) return;
+    size_t const n = strlen(code);
+    bool const set = Ed_TrigSetHeader(code);
+    free(code);
+    if (!set) return Ed_ReplyError("ed_trig_header: not set: the map's war3map.wct is version 0, which has no custom script code");
+    Ed_Reply("header code=%zu bytes", n);
+}
+
 void Ed_AITrigInit(void) {
     ed.ei.AddCommand("ed_trig_set", Ed_TrigSet_f);
     ed.ei.AddCommand("ed_trig_delete", Ed_TrigDelete_f);
+    ed.ei.AddCommand("ed_trig_var", Ed_TrigVar_f);
+    ed.ei.AddCommand("ed_trig_header", Ed_TrigHeader_f);
 }
 
 void Ed_AITrigShutdown(void) {
     ed.ei.RemoveCommand("ed_trig_set");
     ed.ei.RemoveCommand("ed_trig_delete");
+    ed.ei.RemoveCommand("ed_trig_var");
+    ed.ei.RemoveCommand("ed_trig_header");
 }

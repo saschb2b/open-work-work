@@ -223,6 +223,25 @@ static bool Ed_TvCommitEdit(void) {
     return Ed_TrigCommit(TS_UNDO_MODIFY_VAR, false);
 }
 
+/* ed_trig_var's edit: the Variable editor's form filled in and committed, so a variable made over the bridge is the one
+ * OK makes, checked as the dialog checks it, an array's size refused rather than clamped. */
+bool Ed_TrigSetVar(cstring_t name, cstring_t type, uint32_t size, cstring_t value, char *why, size_t whysz) {
+    int32_t at = -1;
+    uint32_t t = 0;
+    if (!Ed_TrigEnsure()) return snprintf(why, whysz, "the map has no readable war3map.wtg/wct"), false;
+    FOR_LOOP(i, ARRAY_COUNT(edt.t.vars)) if (edt.t.vars[i].name && !strcmp(edt.t.vars[i].name, name)) at = (int32_t)i;
+    Ed_TvLoadTypes();
+    while (t < edtv.num_types && strcmp(edtv.types[t].key, type)) t++;
+    if (strlen(name) >= sizeof(edtv.name) || !Ed_TvNameValid(name, at)) return snprintf(why, whysz, "%s is no JASS name", name), false;
+    if (t >= edtv.num_types) return snprintf(why, whysz, "%s is no type [TriggerTypes] gives a global", type), false;
+    if (size > ED_TV_ARRAY_MAX) return snprintf(why, whysz, "an array holds at most %d", ED_TV_ARRAY_MAX), false;
+    if (strlen(value) >= sizeof(edtv.val_text)) return snprintf(why, whysz, "the value is longer than %zu bytes", sizeof(edtv.val_text) - 1), false;
+    edtv.edit_idx = at, edtv.type_idx = t, edtv.is_array = size ? nk_true : nk_false;
+    snprintf(edtv.name, sizeof(edtv.name), "%s", name), snprintf(edtv.val_text, sizeof(edtv.val_text), "%s", value);
+    snprintf(edtv.size_text, sizeof(edtv.size_text), "%u", size ? size : 1u);
+    return Ed_TvCommitEdit() || (snprintf(why, whysz, "out of memory"), false);
+}
+
 /* Delete the selected variable as one undoable CMD_TRIGGERS edit. */
 static void Ed_TvDelete(void) {
     if (edtv.sel < 0 || (uint32_t)edtv.sel >= ARRAY_COUNT(edt.t.vars)) return;

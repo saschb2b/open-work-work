@@ -28,6 +28,8 @@ bool Ed_AIId(cstring_t arg, uint32_t *out);
 cstring_t Ed_AIIdStr(uint32_t id, char out[5]);
 bool Ed_AIFloat(cstring_t arg, float *out);
 bool Ed_AIInt(cstring_t arg, int32_t *out);
+/* A text file the bridge names, read whole for a command; NULL, with the reply's error for cmd, when it cannot be. */
+char *Ed_AIReadText(cstring_t cmd, cstring_t path);
 /* The open map's war3map.wts, NULL when it has none: W3_TextOf then gives a field as it stands. */
 wtsFile_t const *Ed_AIWts(void);
 

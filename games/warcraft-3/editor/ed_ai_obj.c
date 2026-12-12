@@ -188,23 +188,29 @@ static void Ed_TrigNew_f(void) {
     Ed_Reply("created trigger %d name=\"%s\" custom=%d", idx, ed.ei.Argv(1), custom != 0);
 }
 
+char *Ed_AIReadText(cstring_t cmd, cstring_t path) {
+    FILE *f = fopen(path, "rb");
+    long const sz = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
+    char *buf = sz >= 0 && sz <= ED_AI_CODE_MAX ? malloc((size_t)sz + 1) : NULL;
+    bool const ok = buf && !fseek(f, 0, SEEK_SET) && fread(buf, 1, (size_t)sz, f) == (size_t)sz;
+    if (f) fclose(f);
+    if (!ok) return free(buf), Ed_ReplyError("%s: cannot read %s", cmd, path), NULL;
+    return buf[sz] = '\0', buf;
+}
+
 /* ed_trig_code <trig_idx> <file_path>: replace a trigger's custom JASS code from a file on disk. */
 static void Ed_TrigCode_f(void) {
     int32_t idx = 0;
     if (!Ed_AINeedMap("ed_trig_code")) return;
     if (ed.ei.Argc() != 3 || !Ed_AIInt(ed.ei.Argv(1), &idx) || idx < 0)
         return Ed_ReplyError("usage: ed_trig_code <trigger_idx> <jass_file_path>");
-    FILE *f = fopen(ed.ei.Argv(2), "rb");
-    long const sz = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
-    char *buf = sz >= 0 && sz <= ED_AI_CODE_MAX ? malloc((size_t)sz + 1) : NULL;
-    bool const ok = buf && !fseek(f, 0, SEEK_SET) && fread(buf, 1, (size_t)sz, f) == (size_t)sz;
-    if (f) fclose(f);
-    if (!ok) return free(buf), Ed_ReplyError("ed_trig_code: cannot read %s", ed.ei.Argv(2));
-    buf[sz] = '\0';
+    char *buf = Ed_AIReadText("ed_trig_code", ed.ei.Argv(2));
+    if (!buf) return;
+    size_t const sz = strlen(buf);
     bool const set = Ed_TrigSetCustomCode((uint32_t)idx, buf);
     free(buf);
     if (!set) return Ed_ReplyError("ed_trig_code: trigger %d not updated", idx);
-    Ed_Reply("trigger %d code=%ld bytes", idx, sz);
+    Ed_Reply("trigger %d code=%zu bytes", idx, sz);
 }
 
 /* ed_validate: validate war3map.j with jass_check and return pass or the first error and line number. */
