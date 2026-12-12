@@ -80,7 +80,7 @@ TEST(wc3_loading, initial_layout_resolves_campaign_custom_and_melee_art) {
         memset(&loadcap, 0, sizeof(loadcap));
         UI_WriteLoadingLayout(g_edicts, &info);
         T_EQ(loadcap.opcode, svc_layout); T_EQ(loadcap.layer, LAYER_LOADING); T_EQ(loadcap.sent, 1); T_EQ(loadcap.ready_labels, 1);
-        T_STREQ(loadcap.ready_tip, "Continue playing"); /* one human: the single-player prompt */
+        T_STREQ(loadcap.ready_tip, "PRESS ANY KEY TO CONTINUE"); /* one human: the single-player prompt */
         T_EQ(loadcap.sprites, 2); T_NE(loadcap.bar, 0); T_NE(loadcap.back, 0); T_EQ(loadcap.texts, i == 3 ? 1 : 7);
         T_EQ(loadcap.previews, i == 3 ? 1 : 0);
         T_EQ(loadcap.names, i == 3 ? 2 : 0);
@@ -100,7 +100,8 @@ TEST(wc3_loading, initial_layout_resolves_campaign_custom_and_melee_art) {
     T_EQ(loadcap.previews, 0); T_EQ(loadcap.names, 2);
     info.flags = 0;
     FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE)
-        info.players[i] = (mapPlayer_t){ .used = true, .playerType = kPlayerTypeHuman, .playerName = "Alice" };
+        info.players[i] = (mapPlayer_t){ .used = true, .playerType = kPlayerTypeHuman, .playerName = "Alice",
+                                         .lobbyResolved = true }; /* twelve humans joined in a lobby */
     memset(&loadcap, 0, sizeof(loadcap));
     UI_WriteLoadingLayout(g_edicts, &info);
     T_EQ(loadcap.previews, 1); T_EQ(loadcap.rows, PLAYER_NEUTRAL_AGGRESSIVE);

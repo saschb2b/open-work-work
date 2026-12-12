@@ -54,6 +54,32 @@ the high byte of `uiLabel_t.flags` (protocol 43), which the client hands the ren
 OWW's text is larger than 1.29.2's (an owner decision: readability over retail), so a text wraps into more lines than
 in 1.29.2 and runs further down; positions and widths still come from `Loading.fdf`.
 
+## The loading bar's caption
+
+Once this player has loaded, `LoadingBarText` shows its alternate string: while the key prompt waits
+(`cl_loading_wait`) and while the server holds the start for others
+([multiplayer start](loading-and-assets.md#multiplayer-start)). `UI_WriteLoadingLayout` picks it once, from the
+humans in the game (`loading_humans`):
+
+| Humans who joined | Caption | `GlobalStrings.fdf` key |
+|---|---|---|
+| one | PRESS ANY KEY TO CONTINUE | `LOADING_PRESS_A_KEY` |
+| more than one | WAITING FOR OTHER PLAYERS | `LOADING_WAITING_FOR_PLAYERS` |
+
+- **Count the joined humans, not the map's human slots.** `SV_ApplyLobbySettings` resolves the lobby before the
+  layout is written: a human slot a client took stays `kPlayerTypeHuman` and every player it resolves gets
+  `lobbyResolved`; an open or untaken human slot becomes `kPlayerTypeNone`, and a guest who drops in the lobby frees
+  its slot. A game started without a lobby (`map` on the command line, as 1.29.2's `-loadfile`) has only the local
+  player, whatever `war3map.w3i` says. Counting the w3i's human slots put WAITING FOR OTHER PLAYERS on Sheep Tag 8.0,
+  Cube Defense 5.2 and Legion TD Mega 3.44 in single player, where 1.29.2 says PRESS ANY KEY TO CONTINUE (#519).
+- The single-player caption was `CONTINUE_PLAYING` ("Continue playing") until #519; 1.29.2's is `LOADING_PRESS_A_KEY`.
+- Not measured: what 1.29.2 shows in a LAN game while another player is still loading (no two-instance retail
+  setup). OWW keeps WAITING FOR OTHER PLAYERS, the string 1.29.2 has for it.
+- Test: `wc3_loading.caption_counts_the_humans_who_joined_not_the_maps_human_slots`
+  (`games/warcraft-3/game/tests/t_loading_caption.c`); the lobby side is
+  `server_net.lobby_launch_marks_only_resolved_slots` and
+  `server_net.silent_udp_lobby_guest_times_out_and_frees_its_slot` (`games/warcraft-3/tests/test_server_net.c`).
+
 ## Capturing the loading screen
 
 `+screenshot N` on the command line is deferred until the map has loaded and then discarded, so it never sees the

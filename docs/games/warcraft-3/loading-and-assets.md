@@ -79,8 +79,9 @@ As in the original, a multiplayer game starts for everyone at once. While any pl
 no `begin` yet) and a remote player is in the game, `SV_HoldForLoadingPlayers` (`server/sv_main.c`) advances no
 simulation frame and sends no snapshot, so whoever loaded first stays on the loading screen. Half a second after its
 `begin` without a snapshot, the client shows the status text's alternate string (`CL_LoadingShowsAlternateText`),
-which WC3 sets to `LOADING_WAITING_FOR_PLAYERS` ("WAITING FOR OTHER PLAYERS") when the lobby has more than one human,
-and to `CONTINUE_PLAYING` otherwise. The plaque repaints twice a second while waiting and skips its 2-minute guard.
+which WC3 sets to `LOADING_WAITING_FOR_PLAYERS` ("WAITING FOR OTHER PLAYERS") when more than one human joined the
+game, and to `LOADING_PRESS_A_KEY` ("PRESS ANY KEY TO CONTINUE") otherwise
+([which caption](loading-screen.md#the-loading-bars-caption)). The plaque repaints twice a second while waiting and skips its 2-minute guard.
 
 Each player's row on the loading screen fills with that player's progress. The client reports
 `loading <percent>` in 10% steps, the server publishes everyone's progress as `CS_LOADING_PROGRESS`
