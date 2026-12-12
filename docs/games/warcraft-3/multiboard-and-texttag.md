@@ -186,6 +186,18 @@ Showing a dialog lays nothing out. So (#485):
 - **A relayout while another dialog shows stacks.** With two dialogs and waiting boards, hiding one drew the boards
   below the remaining dialog; destroying the last moved them back up under the resource bar. Retail also moved the
   remaining dialog left into the board column there; we keep it in the corner (#476's row).
+- **The later created draws on top.** Where a multiboard and a timer dialog overlap, the one the map created later
+  covers the other, whichever was shown first. Tree Tag 6.94 creates its "Status" board at start and its "Time left"
+  dialog two seconds later: the dialog covers the board's last column. A probe that created a dialog, then created and
+  showed a board, then showed the dialog drew the board over the dialog's left end. A leaderboard shown with a board
+  hangs below it and overlaps neither.
+
+Stacking, game side: each multiboard and timer dialog takes `serial` from `level.board_serial` when created (saved,
+version 189). `UI_TimerDialogsOnTop` (`hud_timer_dialog.c`) puts the newer of the viewer's drawn board and its newest
+shown dialog into `WC3_LAYER_MULTIBOARD`, the later-drawn layer, and the other into `WC3_LAYER_TIMERDIALOG`; a write
+that finds the order changed sends the other surface too (`hud.timers_on_top_clients`). Team Resources counts as
+older than any map frame (not measured). Tests: `wc3_board_stacking.*`. Probes: `(2)BootyBay.w3m` copies whose script
+runs one step a second (create the dialog / create and show the board / show the dialog, and the Tree Tag order).
 
 Game side, `g_board_layout.c`: each board's `laid_out_clients` (client slots) is set once a frame, after the frame's
 scripts, for viewers who see no dialog (`G_LayOutDisplayedBoards` in `G_RunFrame`), and for every displayed board when

@@ -1419,6 +1419,7 @@ struct gtimer_s {
 struct gtimerdialog_s {
     gtimer_t *timer;
     bool inuse;
+    uint32_t serial; /* level.board_serial at creation: the later of a board and a dialog draws on top */
     bool title_set;
     bool title_color_set;
     bool time_color_set;
@@ -1478,6 +1479,7 @@ struct gmultiboardcell_s {
  * G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
 struct gmultiboard_s {
     bool inuse;
+    uint32_t serial; /* level.board_serial at creation: the later of a board and a dialog draws on top */
     uint32_t displayed_clients;
     uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
     uint32_t minimized_clients;
@@ -3174,6 +3176,7 @@ struct level_locals {
     uint32_t multiboard_suppressed_clients; /* serialized local display suppression */
     uint32_t team_resources_collapsed_clients; /* serialized local Team Resources panel state */
     uint32_t boards_below_timer_clients; /* client slots whose boards were last laid out below a timer dialog row */
+    uint32_t board_serial; /* the last multiboard or timer dialog created; 1.29.2 stacks them in creation order */
     uint32_t timer_dialog_dirty_clients; /* transient: clients whose timer layer must be resent */
     int32_t timer_dialog_shown_seconds[MAX_TIMERDIALOGS]; /* transient: whole seconds each dialog last showed */
     gweather_t weather_effects[MAX_WEATHER_EFFECTS];

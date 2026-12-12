@@ -219,7 +219,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 46: clientCamera_t.rotate gains the point and start target, and holds after the turn (native 186). */
 /* Browser version 47: the boards' laid_out_clients and level.boards_below_timer_clients (native 187). */
 /* Browser version 48: channel_t's cast phase, phase end and resume move, the spell cast point and backswing (native 188). */
-static uint32_t const save_version = 48;
+/* Browser version 49: the boards' and timer dialogs' serial and level.board_serial (native 189). */
+static uint32_t const save_version = 49;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -291,7 +292,9 @@ static uint32_t const save_version = 48;
  * first displayed under a timer dialog waits for the dialog to hide, as 1.29.2 lays it out (#485). */
 /* Version 188 adds channel_t.phase, phase_end, resume, resume_goal and resume_goal_spawn_time: a spell's turn, cast point
  * and backswing are phases of its cast thinker, and an interrupting cast puts the caster's move back after it (#587). */
-static uint32_t const save_version = 188;
+/* Version 189 adds gmultiboard_s and gtimerdialog_s serial and level.board_serial: 1.29.2 draws the later created of
+ * a multiboard and a timer dialog on top. */
+static uint32_t const save_version = 189;
 
 #endif
 
@@ -483,6 +486,7 @@ static field_t const jass_dialog_button_fields[] = {
 static field_t const timer_dialog_fields[] = {
     F(gtimerdialog_s, timer, F_TIMER, 0, FIELD_NONE),
     F(gtimerdialog_s, inuse, F_INT),
+    F(gtimerdialog_s, serial, F_INT),
     F(gtimerdialog_s, title_set, F_INT),
     F(gtimerdialog_s, title_color_set, F_INT),
     F(gtimerdialog_s, time_color_set, F_INT),
@@ -648,6 +652,7 @@ static field_t const multiboard_cell_fields[] = {
 
 static field_t const multiboard_fields[] = {
     F(gmultiboard_s, inuse, F_INT),
+    F(gmultiboard_s, serial, F_INT),
     F(gmultiboard_s, displayed_clients, F_INT),
     F(gmultiboard_s, laid_out_clients, F_INT),
     F(gmultiboard_s, minimized_clients, F_INT),
@@ -798,6 +803,7 @@ static field_t const level_fields[] = {
     F(level_locals, multiboard_suppressed_clients, F_INT),
     F(level_locals, team_resources_collapsed_clients, F_INT),
     F(level_locals, boards_below_timer_clients, F_INT),
+    F(level_locals, board_serial, F_INT),
     F(level_locals, multiboard_items, F_STRUCT, MAX_MULTIBOARD_ITEMS, multiboard_item_fields),
     F(level_locals, texttags, F_STRUCT, MAX_TEXTTAGS, texttag_fields),
     F(level_locals, hashtables, F_STRUCT, MAX_HASHTABLES, hashtable_fields),
