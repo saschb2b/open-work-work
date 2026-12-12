@@ -210,20 +210,27 @@ def stop_on_signals() -> None:
 
 def stop_child(proc: subprocess.Popen, grace: float = 5.0) -> None:
     """End a child and what it started: its process group on POSIX (run_owned starts it in one of its own: make's
-    test programs, the game), the process tree on Windows. SIGTERM first, so a game shuts down; SIGKILL after grace."""
+    test programs, the game), the process tree on Windows. SIGTERM first, so a game shuts down; SIGKILL to what is
+    left of the group after grace, even when the child itself ended: a grandchild may ignore SIGTERM (#422)."""
     if proc.poll() is not None:
         return
+    deadline = time.monotonic() + grace
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
         else:
             os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=grace)
-    except subprocess.TimeoutExpired:
-        if os.name != "nt":
-            os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:  # it ended between the poll and the signal
+    except (subprocess.TimeoutExpired, ProcessLookupError):  # the latter: it ended between the poll and the signal
         pass
+    if os.name != "nt":
+        try:  # the group outlives its leader while a member runs, and its id is not reused until it is empty
+            while time.monotonic() < deadline:
+                os.killpg(proc.pid, 0)
+                time.sleep(0.05)
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:  # the group is empty
+            pass
     proc.kill()  # a no-op for an ended child; Windows, when taskkill could not end it
     proc.wait()
 
