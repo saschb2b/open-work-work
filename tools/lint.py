@@ -61,6 +61,9 @@ AGENTS_MAX_BYTES = 24_000  # bytes; Antigravity caps each rule file at 24,000 by
 RULES_DIR = ".claude/rules/"
 AGY_RULES_DIR = ".agents/rules/"
 SKILLS_DIR = ".claude/skills/"
+# Skills kept verbatim from upstream (docs/vendored-dependencies.md): their links name files in the projects they
+# scaffold, not in this repository, and editing them would break the upstream's signed file manifest.
+VENDORED_SKILLS = (".claude/skills/game-design/",)
 AGY_SKILLS_JSON = ".agents/skills.json"
 RULE_PATHS = re.compile(r'\A---\npaths:\n((?:  - "[^"\n]+"\n)+)---\n')
 AGY_RULE_HEAD = re.compile(r'\A---\ntrigger: glob\nglobs: "([^"\n]+)"\n---\n')
@@ -137,7 +140,7 @@ def check_doc_paths(files):
     tracked = set(files)
     dirs = {str(Path(p).parent) for p in files}
     for path in files:
-        if not path.endswith(".md") and path not in ("mkdocs.yml",):
+        if not path.endswith(".md") and path not in ("mkdocs.yml",) or path.startswith(VENDORED_SKILLS):
             continue
         text = read_text(path)
         if text is None:
