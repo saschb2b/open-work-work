@@ -205,6 +205,13 @@ static int32_t Ed_AIFindSlot(uint32_t const *ids, uint32_t count, cstring_t arg)
     return Ed_AIInt(arg, &slot) && slot >= 0 && (uint32_t)slot < count ? slot : -1;
 }
 
+/* Argument i as a cliff type of the open map's tileset into t->cliff_slot; false, replying the error, if it is not. */
+static bool Ed_AICliff(edAiTerr_t *t, int i) {
+    t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(i));
+    if (t->cliff_slot < 0) return Ed_ReplyError("ed_terrain: cliff %s is not in this map's tileset", ed.ei.Argv(i)), false;
+    return true;
+}
+
 /* ed_terrain_query <x0> <y0> <x1> <y1> [step]: inspect terrain vertices in a world box. */
 static void Ed_TerrainQuery_f(void) {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -296,11 +303,9 @@ static bool Ed_AIParseTerrain(edAiTerr_t *t) {
         if (argc <= arg_i || !Ed_AIFloat(ed.ei.Argv(arg_i), &t->value)) return false;
     } else if (t->op == AT_CLIFF) {
         if (argc <= arg_i || !Ed_AIInt(ed.ei.Argv(arg_i), &t->slot) || t->slot < 0 || t->slot > ED_MAX_LAYER) return false;
-        if (argc > arg_i + 1) t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(arg_i + 1));
+        if (argc > arg_i + 1 && !Ed_AICliff(t, arg_i + 1)) return false;
     } else if (t->op == AT_CLIFFTYPE) { /* the type alone: cliff sets it only with one layer for the whole shape */
-        if (argc <= arg_i) return false;
-        t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(arg_i));
-        if (t->cliff_slot < 0) return Ed_ReplyError("ed_terrain: cliff %s is not in this map's tileset", ed.ei.Argv(arg_i)), false;
+        if (argc <= arg_i || !Ed_AICliff(t, arg_i)) return false;
     } else if (t->op == AT_POND) {
         int tile_i = arg_i; /* [depth] [bed tile], either left out */
         t->value = !strcasecmp(ed.ei.Argv(op_i), "sea") ? ED_AI_SEA : ED_AI_POND, t->slot = -1;
@@ -318,7 +323,7 @@ static bool Ed_AIParseTerrain(edAiTerr_t *t) {
         else if (!strcasecmp(wm, "shallow")) t->water_mode = 1;
         else if (!strcasecmp(wm, "deep")) t->water_mode = 2;
         else return false;
-        if (argc > arg_i + 1) t->cliff_slot = Ed_AIFindSlot(ed.doc.w3e->cliffs, ARRAY_COUNT(ed.doc.w3e->cliffs), ed.ei.Argv(arg_i + 1));
+        if (argc > arg_i + 1 && !Ed_AICliff(t, arg_i + 1)) return false;
     }
     return true;
 }
