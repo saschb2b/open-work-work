@@ -14,7 +14,7 @@
   ],
   "start": {
     "program": ["Open Work Work.app", "openwarcraft3.exe", "Open-Work-Work-x86_64.AppImage", "bin/openwarcraft3"],
-    "args": ["-data", "{input:game}"]
+    "args": ["-data", "{input:game}", "-tft"]
   },
   "prepare": {
     "program": ["Open Work Work.app", "openwarcraft3.exe", "Open-Work-Work-x86_64.AppImage", "bin/openwarcraft3"],
