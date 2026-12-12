@@ -564,7 +564,7 @@ class Driver:
                 del self.attacks[number]
             elif t - at > step.get("patience", self.patience):
                 if step.get("direct", not gates):
-                    commands += [f"select {number}", "unit kill"]
+                    commands.append(f"unit kill {number}")  # never select-then-kill: see unit kill N
                     self.run.direct_kills += 1
                 self.unkillable.add(number)
                 del self.attacks[number]
@@ -574,7 +574,7 @@ class Driver:
         open_targets = [u for u in targets if u.number not in self.attacks and u.number not in self.unkillable]
         if not army and not self.attacks and not gates:
             for unit in open_targets[:20]:  # nobody to send: the player has no units left to order
-                commands += [f"select {unit.number}", "unit kill"]
+                commands.append(f"unit kill {unit.number}")
                 self.run.direct_kills += 1
                 self.unkillable.add(unit.number)
         for unit in free:

@@ -50,7 +50,7 @@ structures, then its units". Steps:
 
 | Step | Does |
 |---|---|
-| `{"destroy": "structures\|units\|all", "players": [..], "rawcodes": [..]}` | Each army unit attacks its own nearest target; a target still standing after `patience` (45 s) is killed directly with `select` + `unit kill` and counted as a direct kill |
+| `{"destroy": "structures\|units\|all", "players": [..], "rawcodes": [..]}` | Each army unit attacks its own nearest target; a target still standing after `patience` (45 s) is killed directly with `unit kill <number>` and counted as a direct kill (never `select` + `unit kill`: with a command armed, `select` is a target click and the kill hits what stayed selected) |
 | `{"destroy": "destructables", "rawcodes": [..]}` | The army attacks those destructables (gates); one out of reach is skipped |
 | `{"goto": "name", "rect": "gg_rct_..."}` or `"x", "y", "radius"` | The army (Heroes first, at most 24 units) moves until one unit is inside, or all with `"all": true` |
 | `{"give": "h003", "items": [..]}` | Selects the first shown unit of that rawcode and gives it the items (`give item`, the normal pickup path) |

@@ -106,9 +106,10 @@ unit health <amount>
 unit mana
 unit mana <amount>
 unit kill
+unit kill <unit number>
 ```
 
-With no amount, the requested current pool is filled independently to each selected unit's current maximum. With an amount, each selected unit is set to that non-negative integer clamped independently to its own current maximum. The commands do not change maximum health/mana. `unit health` affects every selected controllable unit. `unit mana` affects only selected controllable units whose maximum mana is greater than zero; units with no mana pool are skipped without changing their current mana value. `unit kill` invokes the ordinary death callback on every selected unit, including enemy units, so normal death events and cleanup still run. Health and mana changes reject missing or enemy-only selections; `unit kill` rejects an empty selection.
+With no amount, the requested current pool is filled independently to each selected unit's current maximum. With an amount, each selected unit is set to that non-negative integer clamped independently to its own current maximum. The commands do not change maximum health/mana. `unit health` affects every selected controllable unit. `unit mana` affects only selected controllable units whose maximum mana is greater than zero; units with no mana pool are skipped without changing their current mana value. `unit kill` invokes the ordinary death callback on every selected unit, including enemy units, so normal death events and cleanup still run. Health and mana changes reject missing or enemy-only selections; `unit kill` rejects an empty selection. `unit kill <unit number>` kills that one unit, whatever is selected, and leaves the selection as it is; a script that kills by number cannot hit what stayed selected when its `select` was taken as a target click (the [campaign completion check](games/warcraft-3/campaign-completion.md) killed Tyrande so).
 
 For map-start resource testing, `wc3_cheat_starting_resources` is a session-only CVar. Set it before loading the map:
 
@@ -252,7 +253,7 @@ give ability <rawcode>
 give xp <amount>       # hero only
 unit health [amount]
 unit mana [amount]
-unit kill
+unit kill [unit number]
 god                    # toggle selected player unit invulnerability
 kill                   # kill the selected controllable unit
 ```

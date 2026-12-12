@@ -1745,10 +1745,25 @@ CLIENTCOMMAND(Unit) {
         edict_t *selected[WC3_SELECTION_MAX];
         uint32_t const count = G_GetOrderedSelectedUnits(client, selected,
                 sizeof(selected) / sizeof(selected[0]));
-        uint32_t killed = 0;
+        uint32_t killed = 0, number;
 
+        /* `unit kill N` names its unit: a `select N` before a plain `unit kill` is a target click while a command is
+         * armed, and the plain form then kills what stayed selected (the completion check killed Tyrande so). */
+        if (argc == 3) {
+            bool const valid = G_ParseEntityNumber(argv[2], &number) && number < globals.num_edicts;
+            edict_t *unit = valid ? &g_edicts[number] : NULL;
+            if (!unit || !unit->inuse || !unit->die || (unit->svflags & SVF_DEADMONSTER)) {
+                G_CheatPrintf(clent, "WC3: unit kill: %s is no living unit", argv[2]);
+                return;
+            }
+            G_SetUnitFlag(unit, UNIT_FLAG_INVULNERABLE, false);
+            G_SetHealth(unit, 0);
+            unit->die(unit, unit);
+            G_CheatPrintf(clent, "WC3: killed unit %u", (unsigned)number);
+            return;
+        }
         if (argc != 2) {
-            G_CheatPrintf(clent, "WC3: usage: unit kill");
+            G_CheatPrintf(clent, "WC3: usage: unit kill [unit number]");
             return;
         }
         FOR_LOOP(i, count) {

@@ -135,7 +135,7 @@ class DriverTests(unittest.TestCase):
         self.assertFalse(drive.destroy({"kind": "structures"}, 10.0))
         self.assertEqual(game.sent[-1], ["select 10", "smart 22"])
         self.assertFalse(drive.destroy({"kind": "structures"}, 50.0))  # 21 has stood for 50 s: direct kill
-        self.assertIn("unit kill", game.sent[-1])
+        self.assertEqual(game.sent[-1], ["unit kill 21"])  # by number: a `select` can be a target click
         self.assertEqual(drive.run.direct_kills, 1)
         game.units["enemy"] = []
         self.assertTrue(drive.destroy({"kind": "structures"}, 51.0))
