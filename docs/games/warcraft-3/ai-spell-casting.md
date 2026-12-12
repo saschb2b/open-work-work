@@ -123,9 +123,9 @@ Where the cast goes:
 
 - **Around the caster**: where the caster stands (`S_CastNoTargetSpell`).
 - **A point**: for the unit the caster is attacking, and only when that unit counts and stands inside the cast range
-  `Rng` (`S_CastPointTargetSpell`). A round area is put on the unit's position. A line is cast through the unit to
-  the end of the cast range: `S_ShockwaveExecute` ends the wave at the cast point, so a cast on the unit itself would
-  stop there, while retail's wave travels on behind it.
+  `Rng` (`S_CastPointTargetSpell`). A round area is put on the unit's position. A line is cast toward the unit:
+  `S_ShockwaveExecute` sends the wave its full `DataC` distance along that direction, wherever the cast point lies,
+  as retail's wave does.
 
 `BZ_COMPAT_GUESS`: how many units retail wants in an area is not known. The rule (`ai_area_worth`): the area holds
 `AI_CAST_AREA_UNITS` (2) units that count, or one hero. A creep's War Stomp on a lone hero is what is seen in play;
@@ -184,18 +184,12 @@ simple, data-free rules; the tests assert only "casts when of use, not when not"
 
 ## After the cast
 
-Most spells resolve where the caster stands and leave its move and goal alone, so the attack goes on by itself and a
-creep stays in `CREEP_GUARD_COMBAT` (its guard phase only changes when its attack ends).
-
-Thunder Bolt's family (`s_thunderbolt.c`: `AHtb`, `ACtb`, `ACcb`, Firebolt, the campaign Storm Bolt) puts the caster
-into a cast move of its own, `{ "spell", ai_idle, NULL }`, which never ends: after a player's Storm Bolt the hero
-stands in it until its next order. Holy Light (`s_holylight.c`) has a pose too, `{ "stand channel", ai_idle,
-holylight_done }`, whose end only stands the caster. `S_TryUnitAICast` therefore compares the move before and after
-the cast and, when the new one is such a cast pose (thinks `ai_idle`), puts the attack's move and goal back, so
-the cooldown and the target are as they were and the next swing follows. A move that does something, such as
-Devour's walk to its victim, is the spell's own and stays. The
-cast's animation is kept over the cooldown move and repeats until that swing (`/* HACK: */` in the code): a cast
-point and backswing in the cast pipeline would end those moves properly, for a player's cast as well.
+The cast interrupts the attack: the caster turns, waits out its cast point and holds its backswing
+([spell cast phases](spell-cast-phases.md)). `S_TryUnitAICast` wraps the cast in `S_SpellInterrupt`, so the cast
+thinker keeps the attack's move and goal and puts them back after the backswing, while the target lives; the next
+swing follows and a creep stays in `CREEP_GUARD_COMBAT`. A move the spell gives the caster, such as Devour's walk to
+its victim, is the spell's own and stays. Before the cast phases (issue #587) the attack was put back by hand over
+the cast poses of Thunder Bolt and Holy Light, which are gone.
 
 A cast can end the caster (Possession) or take the target out of the fight (Cyclone, Devour, Charm); the attack then
 ends through its usual target check and the unit acquires again.
@@ -277,7 +271,6 @@ Known rough edges of the first class:
 - The caster does not walk into cast range; it casts on what is in range from where it fights or chases.
 - Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the data says that a buff
   breaks on damage.
-- The cast resolves at once: this engine has no cast point for any spell cast, a player's included.
 - Mana is not saved for anything: the first usable spell in the unit's list is cast as soon as it can be.
 
 ## Extending

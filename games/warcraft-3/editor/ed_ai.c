@@ -4,6 +4,7 @@
  * Ed_Delete, Ed_Undo, Ed_Redo) so the user can watch edits live and undo any AI step with Ctrl+Z.
  */
 #include "ed_ai.h"
+#include "ed_agent.h"
 #include "ed_batch.h"
 #include "ed_changes.h"
 #include "ed_control.h"
@@ -33,6 +34,15 @@ static struct { cstring_t name; uint32_t past; } const ed_ai_neutrals[] = {
     { "passive", W3_PASSIVE },
 };
 
+/* The user's palette, chosen objects, Unit palette menus and brush, which ed_spawn's Ed_UnitChoose takes over to
+ * place: put back after the placement, as Unity's and Unreal's scripting never change the active tool. Before, the
+ * user's next click placed the AI's unit. */
+typedef struct {
+    edPaletteKind_t palette;
+    int32_t doodad, unit, tool;
+    uint32_t owner, race, melee, level, cls;
+} edAITool_t;
+
 void Ed_Reply(cstring_t fmt, ...) {
     char line[ED_AI_LINE];
     va_list args;
@@ -52,6 +62,7 @@ void Ed_ReplyError(cstring_t fmt, ...) {
     snprintf(line, sizeof(line), "error: %s", msg);
     fprintf(stderr, "editor: %s\n", line);
     ed.ei.Reply(line);
+    Ed_AgentError(msg); /* the running request's card counts it (ed_agent.c) */
 }
 
 bool Ed_AINeedMap(cstring_t cmd) {
@@ -188,8 +199,18 @@ static bool Ed_AIOwner(cstring_t text, int32_t *out) {
     return Ed_AIInt(text, out);
 }
 
+static edAITool_t Ed_AIToolSave(void) {
+    return (edAITool_t){ .palette = edd.palette, .doodad = edd.object, .unit = edu.object, .tool = ed.brush.tool,
+                         .owner = edu.owner, .race = edu.race, .melee = edu.melee, .level = edu.level, .cls = edu.cls };
+}
+
+static void Ed_AIToolRestore(edAITool_t const *t) {
+    edd.palette = t->palette, edd.object = t->doodad, edu.object = t->unit, ed.brush.tool = t->tool;
+    edu.owner = t->owner, edu.race = t->race, edu.melee = t->melee, edu.level = t->level, edu.cls = t->cls;
+}
+
 /* ed_spawn <id4cc> <player|hostile|passive> <x> <y> [facing]: place a unit, building, hero, item or start location as
- * one undoable edit. */
+ * one undoable edit, leaving the user's palette and brush as they were. */
 static void Ed_Spawn_f(void) {
     uint32_t id = 0;
     int32_t owner_num = 0;
@@ -202,10 +223,12 @@ static void Ed_Spawn_f(void) {
     uint32_t oi = 0;
     while (oi < edu.num_owners && (int32_t)edu.owners[oi].value != owner_num) oi++;
     if (oi >= edu.num_owners) return Ed_ReplyError("ed_spawn: unknown player %d", owner_num);
+    edAITool_t const tool = Ed_AIToolSave();
     if (!Ed_UnitChoose(id, oi)) return Ed_ReplyError("ed_spawn: unit %s is not available for player %d", ed.ei.Argv(1), owner_num);
     float const rad = W3_Radians(deg);
-    if (!Ed_UnitPlaceTurned(x, y, argc == 6 ? &rad : NULL))
-        return Ed_ReplyError("ed_spawn %s: placement failed at %g %g", ed.ei.Argv(1), x, y);
+    bool const placed = Ed_UnitPlaceTurned(x, y, argc == 6 ? &rad : NULL);
+    Ed_AIToolRestore(&tool);
+    if (!placed) return Ed_ReplyError("ed_spawn %s: placement failed at %g %g", ed.ei.Argv(1), x, y);
     edCmd_t const *cmd = Ed_UndoCmd();
     uint32_t const idx = cmd && cmd->layer == LAYER_UNITS ? cmd->index : 0;
     float const *pos = cmd && cmd->layer == LAYER_UNITS ? Ed_Pos(LAYER_UNITS, idx) : (float[]){ x, y, 0 };
@@ -364,19 +387,30 @@ static void Ed_UnitProp_f(void) {
     Ed_Reply("unit %u %s=%s", idx, prop, ed.ei.Argv(3));
 }
 
-/* ed_undo [n], ed_redo [n]: step undo/redo history by n edits (default 1). */
+/* ed_undo [n] [force], ed_redo [n]: step undo/redo history by n edits (default 1). From a bridge request ed_undo stops
+ * at an edit the user made (edCmd_t.req 0, ed_changes' by=user) unless force is given: an AI that counted its own
+ * edits wrong took the user's work back without a word. A command file is the user's own script and is not held. */
 static void Ed_UndoRedo(bool redo) {
-    int32_t n = 1;
+    int32_t n = 1, args = ed.ei.Argc();
     cstring_t const cmd = redo ? "ed_redo" : "ed_undo";
+    bool const force = !redo && args > 1 && !strcmp(ed.ei.Argv(args - 1), "force");
     if (!Ed_AINeedMap(cmd)) return;
-    if (ed.ei.Argc() > 2 || (ed.ei.Argc() == 2 && (!Ed_AIInt(ed.ei.Argv(1), &n) || n < 1)))
-        return Ed_ReplyError("usage: %s [count]", cmd);
+    args -= force;
+    if (args > 2 || (args == 2 && (!Ed_AIInt(ed.ei.Argv(1), &n) || n < 1)))
+        return Ed_ReplyError(redo ? "usage: %s [count]" : "usage: %s [count] [force]", cmd);
     uint32_t done = 0;
     /* An open batch closes first, as Ed_Undo and Ed_Redo close it. Ed_CanRedo refuses while one is open, so the loop
      * never reached Ed_Redo, and ed_redo in a request between ed_begin and ed_end (how tools/oww_editor.py sends every
      * request) replied "redone 0". An empty batch joins nothing and keeps the redo branch; one with edits ends it. */
     Ed_BatchEnd();
-    for (int32_t i = 0; i < n && (redo ? Ed_CanRedo() : Ed_CanUndo()); i++, done++) redo ? Ed_Redo() : Ed_Undo();
+    for (int32_t i = 0; i < n && (redo ? Ed_CanRedo() : Ed_CanUndo()); i++, done++) {
+        if (!redo && !force && ed.ei.BridgeBusy() && !Ed_UndoCmd()->req) {
+            Ed_ReplyError("ed_undo: the next edit to undo is the user's (by=user in ed_changes); %u of %d undone, "
+                          "ed_undo force takes the user's edits back too", done, n);
+            break;
+        }
+        redo ? Ed_Redo() : Ed_Undo();
+    }
     Ed_Reply("%s %u history=%u/%u", redo ? "redone" : "undone", done, ed.doc.done, ed.doc.count);
 }
 static void Ed_Undo_f(void) { Ed_UndoRedo(false); }

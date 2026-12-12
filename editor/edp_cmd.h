@@ -31,7 +31,8 @@ typedef struct {
     void *user;
 } edpCmd_t;
 
-/* One search result emitted by an external Command Palette search provider (e.g. jump to unit/object/map). */
+/* One row of the Command Palette: a command or a provider's hit (jump to an object, a trigger, a placed thing).
+ * category is the row's kind chip ("Command", "Unit type"), tinted with tint (alpha 0: the theme's muted text). */
 typedef struct {
     char category[EDP_CMD_ID_MAX];
     char label[EDP_CMD_TEXT_MAX];
@@ -40,12 +41,17 @@ typedef struct {
     void (*run)(void *user, uint32_t index);
     void *user;
     uint32_t index;
+    struct nk_color tint;
 } edpPaletteHit_t;
 
+/* A search the palette asks at each change of its query: search adds its hits with Edp_PaletteAddHit, which keeps
+ * the best max of any number. open, optional, runs as the palette opens: the provider indexes what it searches then,
+ * so a keystroke only scores the index. */
 typedef struct {
     cstring_t name;
     void (*search)(cstring_t query, edpPaletteHit_t *out, uint32_t *count, uint32_t max, void *user);
     void *user;
+    void (*open)(void *user);
 } edpPaletteProvider_t;
 
 void Edp_CmdInit(void);
@@ -60,6 +66,12 @@ bool Edp_CmdDispatch(SDL_Event const *e, bool typing);
 void Edp_CmdFormatKey(SDL_Keycode key, uint16_t mods, char *out, size_t size);
 int32_t Edp_FuzzyScore(cstring_t query, cstring_t text);
 bool Edp_PaletteRegisterProvider(edpPaletteProvider_t const *provider);
+/* A hit into the list: appended while it has room, else in place of the worst hit when it scores higher. */
+void Edp_PaletteAddHit(edpPaletteHit_t *out, uint32_t *count, uint32_t max, edpPaletteHit_t const *hit);
+/* The query as if typed (a test's, a script's), the ranked list it gives and how many matched in all. */
+void Edp_PaletteSetQuery(cstring_t query);
+edpPaletteHit_t const *Edp_PaletteHits(uint32_t *count);
+uint32_t Edp_PaletteTotal(void);
 void Edp_PaletteOpen(void);
 void Edp_PaletteClose(void);
 bool Edp_PaletteIsOpen(void);

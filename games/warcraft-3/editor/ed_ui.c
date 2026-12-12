@@ -30,6 +30,7 @@
 #include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_search.h"
 #include "ed_tables.h"
 #include "ed_select.h"
 #include "ed_clip.h"
@@ -44,6 +45,8 @@
 #include "ed_status.h"
 #include "ed_fit.h"
 #include "ed_workspace.h"
+#include "ed_batch.h"
+#include "ed_agent.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -66,9 +69,7 @@ typedef struct {
     bool plain;                  /* the key alone, as Delete and the layers' letters */
 } edItem_t;
 
-static void Ed_CmdOpen(void);
 static void Ed_CmdSave(void);
-static void Ed_CmdSaveAs(void);
 static void Ed_CmdQuit(void);
 static void Ed_CmdDelete(void);
 static void Ed_CmdTerrain(void);
@@ -330,7 +331,7 @@ static void Ed_ListMap(cstring_t path, void *user) {
     (void)user;
 }
 
-static void Ed_CmdOpen(void) {
+void Ed_CmdOpen(void) {
     if (!ed.maps && !(ed.maps = malloc(ED_MAX_MAPS * sizeof(*ed.maps)))) {
         Ed_Fail(S_ERROR_SYSTEM, "", "out of memory for the map list");
         return;
@@ -343,7 +344,7 @@ static void Ed_CmdOpen(void) {
 
 /* Save As suggests the map's own path; for a map inside an archive, which is saved as a copy, its name in the folder
  * last saved to (ed_folder.c), below Maps the first time. */
-static void Ed_CmdSaveAs(void) {
+void Ed_CmdSaveAs(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
     if (!ed.doc.disk[0]) Ed_FolderName(ED_FOLDER_SAVE, "Maps", base, ed.name, sizeof(ed.name));
@@ -418,10 +419,13 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
     return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
 }
 
-/* The name as text: a Trigger Editor edit's is one of that module's own strings. */
+/* The name as text: an Object Editor edit's says what it changed (ed_object_undo.c), a Trigger Editor edit's is one of
+ * that module's own strings; an AI request's or a named batch's says so (ed_batch.c). */
 static cstring_t Ed_CmdText(edCmd_t const *cmd) {
-    if (cmd->kind == CMD_OBJECTS && cmd->rec.objs->name[0]) return cmd->rec.objs->name; /* ed_object_undo.c's */
-    return cmd->kind == CMD_TRIGGERS ? Ed_TrigCmdName(cmd->rec.trig) : Ed_Text(Ed_CmdName(cmd));
+    bool const objs = cmd->kind == CMD_OBJECTS && cmd->rec.objs->name[0];
+    cstring_t const name = objs ? cmd->rec.objs->name : cmd->kind == CMD_TRIGGERS ? Ed_TrigCmdName(cmd->rec.trig)
+                         : Ed_Text(Ed_CmdName(cmd));
+    return Ed_BatchText(cmd, name);
 }
 
 /* An item as the menu shows it: its string, then the edit Undo or Redo would apply; its keys as World Editor writes
@@ -741,10 +745,12 @@ static void Ed_StatusBar(void) {
         struct nk_style_window const *s = &nk->style.window;
         float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
         float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
+        float const pill = Ed_AgentPillWidth(); /* "AI working..." while a bridge request runs (ed_agent.c) */
         Ed_StatusInfo(info, sizeof(info));
         nk_fill_rect(nk_window_get_canvas(nk), nk_rect(sr.x, sr.y, sr.w, 1.0f), 0.0f, t->border_subtle);
-        nk_layout_row(nk, NK_STATIC, sr.h - 6.0f, 3, (float[]){ left, all - left - right, right });
+        nk_layout_row(nk, NK_STATIC, sr.h - 6.0f, 4, (float[]){ left, pill, all - left - pill - right - s->spacing.x, right });
         nk_label_colored(nk, info, NK_TEXT_LEFT, t->text_muted);
+        Ed_AgentPill(nk);
         nk_label_colored(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT, ed.status[0] ? t->warning : t->text);
         Ed_ChromeSaved(nk_widget_bounds(nk), doc);
         nk_label_colored(nk, doc, NK_TEXT_RIGHT, t->text_muted);

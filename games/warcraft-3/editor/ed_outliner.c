@@ -30,7 +30,7 @@ void Ed_OutlinerSetQuery(cstring_t query) { snprintf(edo.query, sizeof(edo.query
 void Ed_OutlinerSetFilter(int32_t layer_filter) { edo.filter = layer_filter; }
 uint32_t Ed_OutlinerCount(void) { return edo.count; }
 
-static void Ed_OutFormat(edLayer_t layer, uint32_t index, char tag[8], char out[96]) {
+void Ed_OutFormat(edLayer_t layer, uint32_t index, char tag[8], char out[96]) {
     if (layer == LAYER_UNITS) {
         dooUnit_t const *u = &((unitsFile_t const *)ed.doc.place[LAYER_UNITS])->units[index];
         if (u->id == MAKEFOURCC('s', 'l', 'o', 'c')) {

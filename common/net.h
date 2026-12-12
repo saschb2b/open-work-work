@@ -108,6 +108,10 @@ struct netchan {
     uint32_t dropped;           // packets lost between the last two accepted packets
     uint8_t reliable_sequence, incoming_reliable_sequence, incoming_reliable_acknowledged; // alternating 0/1 bits
     bool ack_owed;              // the last accepted packet carried data the peer is waiting to hear acknowledged
+    /* Optional observer of what the peer receives (the server's replay recorder, server/sv_replay.c): called by
+     * Netchan_BuildPacket with each reliable message the first time it goes out and with each unreliable message, in
+     * the order the peer parses them. Resends are not repeated. NULL for none. */
+    void (*tap)(struct netchan *chan, uint8_t const *data, uint32_t size, bool reliable);
     struct {                    // the fragmented packet being received; a fragment of a newer packet replaces it
         uint32_t sequence, total, received; // its sequence, payload size and payload bytes collected so far
         uint32_t have[(NETCHAN_MAX_FRAGMENTS + 31) / 32]; // one bit per fragment already in, so duplicates don't count

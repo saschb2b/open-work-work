@@ -1,0 +1,117 @@
+/*
+ * replay.h — the replay file: what the server sent each player, recorded so a game can be watched again with seek,
+ * rewind and speed (docs/architecture/replays.md).
+ *
+ * A replay is a fixed-size header (map, date, length, the lobby's players, the recorded perspectives) followed by
+ * one raw-deflate stream of records. A record is an 8-byte head (type, perspective, view, reserved, u32 size) and its
+ * payload: server messages exactly as a client parses them (svc_configstring, svc_frame, svc_layout, ...). The
+ * server writes it (server/sv_replay.c); the client plays it (client/cl_replay.c) and the menu lists it. Nothing in
+ * it is game-specific: a perspective is a connected player, a view is the vision its snapshots were built with.
+ */
+#ifndef replay_h
+#define replay_h
+
+#include "shared.h"
+
+#define BZ_REPLAY_MAGIC MAKEFOURCC('O', 'W', 'R', 'P') // the first four bytes of every replay file
+#define BZ_REPLAY_VERSION 1 // replay file format; v1: the first. A reader refuses any other version.
+#define BZ_REPLAY_HEADER_SIZE 8192 // bytes; padded so closing can rewrite it in place; the largest header is ~5.3 KB
+#define BZ_REPLAY_RECORD_HEAD 8 // bytes; [u8 type][u8 perspective][u8 view][u8 reserved][u32 payload size]
+#define BZ_REPLAY_MAX_PERSPECTIVES 24 // perspectives a file holds; 1.29.2's player count, one per human player
+#define BZ_REPLAY_MAX_PLAYERS 28 // lobby rows a header lists; MAX_PLAYERS, neutrals included
+#define BZ_REPLAY_KEYFRAME_MSEC 10000 // game ms between full snapshots of every view; a seek decodes at most this much
+#define BZ_REPLAY_DIR "replays" // under the home directory (FS_HomePath)
+#define BZ_REPLAY_LAST "LastReplay.owr" // the most recent game, replaced when the next one ends
+#define BZ_REPLAY_EXTENSION ".owr" // Open Work Work replay
+/* The player number a full view's visibility is asked for (game_export.CanSeeEntity): past every real player, so the
+ * game answers as for an observer who sees whatever it shows anyone (WC3: no fog, no stand-in map markers). */
+#define BZ_REPLAY_OBSERVER MAX_PLAYERS // player number; one past the last player, neutrals included
+
+/* The vision a perspective's snapshots were built with. Both views of a perspective share its events (HUD, fog of
+ * war, sounds), so the viewer can switch between them without losing the player's interface. */
+typedef enum {
+    REPLAY_VIEW_FOG,  /* what the player saw: the game's visibility for that player */
+    REPLAY_VIEW_FULL, /* every entity the game shows anyone (PLAYER_OBSERVER), in that player's presentation */
+    REPLAY_NUM_VIEWS
+} replayView_t;
+
+/* Record types in the deflate stream. The time of every record is the game time of the TICK before it. */
+typedef enum {
+    REPLAY_REC_NONE,
+    REPLAY_REC_SIGNON,   /* every configstring and baseline when recording began; perspective-free, first record */
+    REPLAY_REC_TICK,     /* [u32 game time][u32 server frame]: a new server frame starts */
+    REPLAY_REC_BEGIN,    /* a perspective's client began (or rejoined): every configstring at that moment */
+    REPLAY_REC_EVENTS,   /* what the server sent that perspective's client, snapshots excluded */
+    REPLAY_REC_FRAME,    /* one view's snapshot (svc_frame ... svc_packetentities), delta against its previous one */
+    REPLAY_REC_KEYFRAME, /* one view's full snapshot: where a seek starts decoding that view */
+    REPLAY_NUM_RECORDS
+} replayRecord_t;
+
+#define REPLAY_FLAG_COMPLETE 1 // the recording was closed normally; otherwise the stream ends at its last flush
+
+/* One lobby row of the recorded game, for the replay list: the server's lobbySlot_t at the start. */
+typedef struct {
+    uint32_t type, race, team, color, map_player; /* lobbySlotType_t, playerRace_t and the rest as in lobbySlot_t */
+    UINAME name;
+} replayPlayer_t;
+
+/* One recorded perspective: a connected player whose stream and snapshots are in the file. */
+typedef struct {
+    uint32_t player; /* the player number its snapshots were built for (playerState number) */
+    UINAME name;
+} replayPerspective_t;
+
+/* The file header. Written at the start and rewritten in place when the recording closes. */
+typedef struct {
+    uint32_t version, protocol, flags;
+    uint32_t start, duration; /* game time of the first TICK and the game ms from it to the last */
+    uint32_t ticks;
+    int64_t date;             /* seconds since the epoch when recording began */
+    PATHSTR map;              /* the map archive (CS_WORLD) */
+    UINAME map_name;          /* the lobby's map name, empty outside a lobby */
+    uint32_t num_players, num_perspectives;
+    replayPlayer_t players[BZ_REPLAY_MAX_PLAYERS];
+    replayPerspective_t perspectives[BZ_REPLAY_MAX_PERSPECTIVES];
+} replayHeader_t;
+
+/* The writing side: the open file and its deflate stream. Owned by the server's recorder. */
+typedef struct {
+    FILE *file;
+    void *zs;             /* z_stream */
+    uint8_t *out;         /* deflate output buffer */
+    uint64_t written;     /* uncompressed record bytes */
+    bool failed;          /* a write or deflate call failed; the file is dropped at close */
+} replayWriter_t;
+
+/* One record of a loaded replay, in file order. */
+typedef struct {
+    uint32_t offset, size, time; /* payload offset in replay_t.data, its size, the game time of its tick */
+    uint8_t type, perspective, view;
+} replayEntry_t;
+
+/* A replay loaded for playback: the header, every record inflated into memory and indexed. */
+typedef struct {
+    replayHeader_t header;
+    uint8_t *data;
+    uint32_t size;
+    ARRAY(replayEntry_t, entries);
+} replay_t;
+
+/* Called with each payload a client applies, in order. */
+typedef void (*replayVisit_t)(replayEntry_t const *entry, uint8_t const *data, void *ctx);
+
+bool Replay_Create(replayWriter_t *w, cstring_t path, replayHeader_t const *hdr);
+void Replay_Write(replayWriter_t *w, replayRecord_t type, uint32_t perspective, uint32_t view, void const *data,
+                  uint32_t size);
+void Replay_Flush(replayWriter_t *w);
+bool Replay_Close(replayWriter_t *w, replayHeader_t const *hdr);
+
+bool Replay_ReadHeader(cstring_t path, replayHeader_t *hdr);
+bool Replay_Load(replay_t *rp, cstring_t path);
+void Replay_Free(replay_t *rp);
+uint32_t Replay_Seek(replay_t const *rp, uint32_t perspective, uint32_t view, uint32_t time, replayVisit_t visit,
+                     void *ctx);
+uint32_t Replay_Advance(replay_t const *rp, uint32_t cursor, uint32_t perspective, uint32_t view, uint32_t until,
+                        replayVisit_t visit, void *ctx);
+
+#endif

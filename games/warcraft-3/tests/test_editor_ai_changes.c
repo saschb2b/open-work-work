@@ -133,7 +133,7 @@ static void TCH_Step(void) {
     case 6: /* the AI's own move is in the feed as the AI's */
         snprintf(want, sizeof(want), "by=ai act=edit kind=move doodads=#%u", tch.b);
         T_ASSERT(TCH_Has("\"ok\":true") && TCH_Has(want));
-        TCH_Send("ed_undo 3");
+        TCH_Send("ed_undo 3 force"); /* the user's delete is among them: without force ed_undo stops at it (ed_agent.c) */
         break;
     case 7: /* the AI's move, the user's delete and the AI's placements undone: the map as opened */
         T_EQ(TCH_Doodads(), tch.doodads);

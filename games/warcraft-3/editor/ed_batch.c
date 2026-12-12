@@ -6,6 +6,7 @@
  * tab's document that ed_tabs.c swaps in to close it never takes the batch.
  */
 #include "ed_batch.h"
+#include "ed_agent.h"
 #include "ed_ai.h"
 #include "ed_changes.h"
 #include "ed_group.h"
@@ -13,18 +14,27 @@
 
 #define ED_BATCH_GROW 64 // edits; first size of the batch's array, which doubles from there
 
-/* The open batch: its edits in the order they were applied, how many ed_begin deep it is, and the document's
- * war3map.w3e it was opened on. Zero when no batch is open. */
+/* The open batch: its edits in the order they were applied, how many ed_begin deep it is, the document's
+ * war3map.w3e it was opened on, the AI request that opened it (edCmd_t.req, 0 the user) and the name ed_begin gave
+ * it. Zero when no batch is open. */
 static struct {
     ARRAY(edCmd_t, cmds);
-    uint32_t cap, depth;
+    uint32_t cap, depth, req;
     void const *owner;
+    char label[ED_GROUP_LABEL];
 } edb;
 
 bool Ed_BatchOpen(void) { return edb.depth && edb.owner == ed.doc.w3e; }
+edCmd_t const *Ed_BatchLast(void) {
+    return Ed_BatchOpen() && ARRAY_COUNT(edb.cmds) ? &edb.cmds[ARRAY_COUNT(edb.cmds) - 1] : NULL;
+}
 
 bool Ed_BatchTake(edCmd_t const *cmd) {
     if (!Ed_BatchOpen()) return false;
+    /* An edit of someone else ends the batch and lands after it alone: a hand edit after an AI request that left its
+     * batch open joined it, so Ctrl+Z or the Agent panel's Revert took the user's edit back with the AI's. TODO: an
+     * edit by hand while a request runs (its wait, ed_stroke) is the request's: scripted input is SDL's as a hand's. */
+    if (cmd->req != edb.req) return Ed_BatchEnd(), false;
     if (ARRAY_COUNT(edb.cmds) == edb.cap) {
         uint32_t const cap = edb.cap ? edb.cap * 2 : ED_BATCH_GROW;
         edCmd_t *grown = realloc(edb.cmds, cap * sizeof(*grown));
@@ -38,26 +48,42 @@ bool Ed_BatchTake(edCmd_t const *cmd) {
 
 void Ed_BatchEnd(void) {
     if (!Ed_BatchOpen()) return;
-    uint32_t const n = ARRAY_COUNT(edb.cmds);
+    uint32_t const n = ARRAY_COUNT(edb.cmds), req = edb.req;
     edCmd_t *cmds = edb.cmds;
-    edCmdGroup_t *g = n > 1 ? calloc(1, sizeof(*g)) : NULL;
-    edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = edb.depth = 0, edb.owner = NULL; /* the history takes them now */
+    bool const named = edb.label[0], group = n > 1 || (n && named); /* a named batch keeps its name, one edit or many */
+    edCmdGroup_t *g = group ? calloc(1, sizeof(*g)) : NULL;
+    if (g) memcpy(g->label, edb.label, sizeof(g->label));
+    edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = edb.depth = edb.req = 0, edb.owner = NULL; /* the history takes them now */
+    edb.label[0] = '\0';
     /* Ed_History, not Ed_Push: each edit got its revision when it was made (ed_changes.c), joining adds none */
-    if (n == 1) Ed_History(&cmds[0]);
-    else if (g) {
+    if (g) {
         g->cmds = cmds, ARRAY_COUNT(g->cmds) = n, g->name = S_COUNT; /* named after its first edit, as a selection's */
-        return Ed_History(&(edCmd_t){ .kind = CMD_GROUP, .layer = cmds[0].layer, .rec.group = g });
-    } else if (n) {
-        /* HACK: no memory for the group: each edit goes into the history alone, in order, rather than being lost */
-        fprintf(stderr, "editor: out of memory for a batch's group; its %u edits are pushed one by one\n", n);
-        FOR_LOOP(i, n) Ed_History(&cmds[i]);
+        return Ed_History(&(edCmd_t){ .kind = CMD_GROUP, .layer = cmds[0].layer, .rec.group = g, .req = req });
     }
+    /* HACK: no memory for the group: each edit goes into the history alone, in order, rather than being lost */
+    if (group) fprintf(stderr, "editor: out of memory for a batch's group; its %u edits are pushed one by one\n", n);
+    FOR_LOOP(i, n) Ed_History(&cmds[i]);
     free(cmds);
 }
 
 void Ed_BatchBegin(void) {
     if (edb.depth && !Ed_BatchOpen()) Ed_BatchEnd(); /* never: ed_tabs.c ends a batch before its document leaves */
+    if (!edb.depth) edb.req = Ed_AgentReq(); /* the request (or the user) whose batch it is, for its group */
     edb.owner = ed.doc.w3e, edb.depth++;
+}
+
+/* The name of an edit of the history as the Edit menu shows it (ed_ui.c hands its own name for the edit): an AI
+ * request's edit says so, and a named or AI batch says its name and how many edits it holds, "AI: Shop area (3
+ * edits)". The user's edits keep their name. */
+cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name) {
+    static char text[ED_GROUP_LABEL + 2 * ED_MAX_STRING]; /* the label or the name, the prefix and the count */
+    edCmdGroup_t const *g = cmd->kind == CMD_GROUP ? cmd->rec.group : NULL;
+    cstring_t const own = g && g->label[0] ? g->label : name, ai = cmd->req ? "AI: " : "";
+    uint32_t const n = g ? ARRAY_COUNT(g->cmds) : 1;
+    if (!cmd->req && own == name) return name;
+    if (!g) snprintf(text, sizeof(text), "%s%s", ai, own);
+    else snprintf(text, sizeof(text), "%s%s (%u edit%s)", ai, own, n, n == 1 ? "" : "s");
+    return text;
 }
 
 void Ed_BatchClose(void) {
@@ -66,13 +92,18 @@ void Ed_BatchClose(void) {
     edb.depth = 1, Ed_BatchEnd();
 }
 
-/* ed_begin: a batch opens on the open map, or goes one level deeper. Without a map there is nothing to batch, and no
- * error: a request that starts with ed_open or ed_newmap is wrapped too (tools/oww_editor.py), its ed_end then finds
- * no batch. */
+/* ed_begin ["label"]: a batch opens on the open map, or goes one level deeper. Without a map there is nothing to
+ * batch, and no error: a request that starts with ed_open or ed_newmap is wrapped too (tools/oww_editor.py), its
+ * ed_end then finds no batch. The label (its words joined, the outermost level's) names the batch in the Edit menu
+ * and the AI request in the Agent panel. */
 static void Ed_Begin_f(void) {
     if (!ed.doc.open) return Ed_Reply("batch none (no map is open)");
     Ed_BatchBegin();
-    Ed_Reply("batch begin depth=%u", edb.depth);
+    for (int i = 1, n = 0; i < ed.ei.Argc() && edb.depth == 1 && n < (int)sizeof(edb.label); i++)
+        n += snprintf(edb.label + n, sizeof(edb.label) - (size_t)n, "%s%s", i > 1 ? " " : "", ed.ei.Argv(i));
+    if (!edb.label[0]) return Ed_Reply("batch begin depth=%u", edb.depth);
+    Ed_AgentLabel(edb.label);
+    Ed_Reply("batch begin depth=%u label=\"%s\"", edb.depth, edb.label);
 }
 
 /* ed_end: one level of ed_begin closed; the last one puts the batch into the history. No batch: nothing to do. */

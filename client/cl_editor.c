@@ -142,7 +142,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         /* The buffer runs once a frame, so a script's wait holds it to the next frame: a command file that came runs
          * itself (it used to run a second time here, and its first wait went by in the same frame). Then what the
          * commands queued (cl_editor_input.c), so this frame draws it and the line after the input's wait sees it. */
-        CL_EditorBridgePoll();
+        CL_EditorBridgePoll(&ed);
         if (!Com_RunCommandFile()) Cbuf_Execute();
         CL_EditorInputFrame(ed.Event);
         uint32_t const now = SDL_GetTicks();
@@ -150,7 +150,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         open = ed.Frame(now - last);
         if (CL_ScreenshotReady()) re.Screenshot();
         re.EndFrame();
-        CL_EditorBridgeFrame();
+        CL_EditorBridgeFrame(&ed);
         last = now;
         int const limit = Cvar_Integer("com_frame_limit", 0);
         if (limit > 0 && ++frames >= (uint32_t)limit) open = false;

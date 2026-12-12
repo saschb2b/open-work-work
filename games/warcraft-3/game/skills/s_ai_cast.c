@@ -502,28 +502,16 @@ bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai
 
 /* The cast turn of a fighting unit that no player micro-manages (ai_cast_policy_unit). Called from
  * G_TryUnitCombatAutocast, so at the autocast cadence, between two swings or shots of an attack. True when a cast
- * was made; the caller ends its tick. */
+ * was made; the caller ends its tick. The cast interrupts the attack, and the caster takes it up again with its target
+ * after the backswing (S_SpellInterrupt); a creep's guard combat goes on with it. A move the spell gives the caster
+ * (Devour walking up to its victim) is the spell's own. This used to put the attack back by hand over the cast poses
+ * of a few spells, as no cast had a cast point or backswing (issue #587). */
 bool S_TryUnitAICast(edict_t *unit) {
-    umove_t *move;
-    edict_t *goal;
-    animation_t const *anim;
+    bool cast;
 
     if (!ai_cast_policy_unit(unit) || !ai_cast_attack_target(unit)) return false;
-    move = unit->currentmove, goal = unit->goalentity;
-    if (!ai_cast_any(unit, false)) return false;
-    if (!unit->inuse || M_IsDead(unit) || !unit->currentmove || unit->currentmove == move) return true;
-    /* Most spells resolve where the caster stands and leave its move alone. A few put the caster into a cast pose, a
-     * move that only idles: Thunder Bolt's family with no end, Holy Light's with an end that only stands the caster.
-     * Either would end the attack and with it a creep's guard combat. Put the attack back, with its target and
-     * cooldown as they were, so the next swing follows; Holy Light's end is not needed, the attack is where it
-     * would have led. A move that does something (Devour walking up to its victim) is the spell's own and stays.
-     * HACK: the cast's animation is kept over the attack's cooldown move and repeats until the next swing,
-     * because those cast poses have no end of their own; a cast point and backswing in the cast pipeline would
-     * end them, for a player's cast as well. */
-    if (unit->currentmove->think != ai_idle) return true;
-    anim = unit->animation;
-    unit_setmove(unit, move);
-    unit->goalentity = goal;
-    if (anim) unit->animation = anim, unit->s.frame = anim->interval[0];
-    return true;
+    S_SpellInterrupt(unit);
+    cast = ai_cast_any(unit, false);
+    S_SpellInterrupt(NULL);
+    return cast;
 }

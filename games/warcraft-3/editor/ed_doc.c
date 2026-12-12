@@ -26,6 +26,7 @@
 #include "ed_recent.h"
 #include "ed_tabs.h"
 #include "ed_console.h"
+#include "ed_agent.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -265,7 +266,13 @@ bool Ed_Dirty(void) { return ed.doc.open && (ed.doc.saved != (int32_t)ed.doc.don
 /* An open batch is an edit Undo can take back, and the end of the redo branch, which it drops when it joins */
 bool Ed_CanUndo(void) { return ed.doc.open && (ed.doc.done > 0 || Ed_BatchOpen()); }
 bool Ed_CanRedo(void) { return ed.doc.open && ed.doc.done < ed.doc.count && !Ed_BatchOpen(); }
-edCmd_t const *Ed_UndoCmd(void) { return Ed_CanUndo() ? &ed.doc.history[ed.doc.done - 1] : NULL; }
+/* While a batch is open its last edit is the one Undo takes back first: the history's top is an older edit, and on a
+ * map with none yet history[done - 1] was history[-1], read by ed_spawn and the Edit menu (the editor crashed). An
+ * empty batch: Undo ends it and takes back the history's top. */
+edCmd_t const *Ed_UndoCmd(void) {
+    edCmd_t const *last = Ed_BatchLast();
+    return last ? last : ed.doc.open && ed.doc.done > 0 ? &ed.doc.history[ed.doc.done - 1] : NULL;
+}
 edCmd_t const *Ed_RedoCmd(void) { return Ed_CanRedo() ? &ed.doc.history[ed.doc.done] : NULL; }
 
 /* Take record index out of its layer's list into rec, or put rec back at index. */
@@ -328,8 +335,10 @@ bool Ed_Apply(edCmd_t *cmd, bool forward) {
 /* A new edit, already applied: the map is at a new revision (ed_changes.c), and the edit joins ed_begin's batch,
  * which keeps it until ed_end puts them into the history as one (ed_batch.c), or the history itself. */
 void Ed_Push(edCmd_t const *cmd) {
-    Ed_Changed(cmd, CHANGE_EDIT);
-    if (!Ed_BatchTake(cmd)) Ed_History(cmd);
+    edCmd_t own = *cmd;
+    own.req = Ed_AgentReq(); /* which AI request made it, 0 the user (ed_agent.c): Revert and ed_undo read it */
+    Ed_Changed(&own, CHANGE_EDIT);
+    if (!Ed_BatchTake(&own)) Ed_History(&own);
 }
 
 /* An applied edit into the history: it ends the redo branch, and the history forgets its oldest edit when full. The

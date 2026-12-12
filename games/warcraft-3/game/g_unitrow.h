@@ -532,8 +532,6 @@ DestructableData_t const *G_DestructableData(uint32_t id);
 float G_UnitCollision(uint32_t id); /* TFT UnitBalance.collision → ROC UnitData.collision */
 bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, cstring_t wanted); /* TFT UnitBalance.type list → ROC UnitData.type */
 cstring_t G_UnitTypeWord(uint32_t type); /* UNIT_TYPE_* → classification word ("townhall"), NULL for other types */
-float G_UnitCastBackSwing(uint32_t id); /* TFT UnitWeapons.castbsw → ROC UnitData.castbsw */
-float G_UnitCastPoint(uint32_t id); /* TFT UnitWeapons.castpt → ROC UnitData.castpt */
 float G_UnitAttack1LaunchX(uint32_t id); /* TFT UnitWeapons.launchX → ROC UnitData.launchX */
 float G_UnitAttack1LaunchY(uint32_t id); /* TFT UnitWeapons.launchY → ROC UnitData.launchY */
 float G_UnitAttack1LaunchZ(uint32_t id); /* TFT UnitWeapons.launchZ → ROC UnitData.launchZ */

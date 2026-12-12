@@ -15,7 +15,7 @@ viewport immediately, so the user can watch edits happen and undo any AI step wi
   runs (visible window, no `com_frame_limit`, no `com_cmdfile`) default to `auto`, which resolves to
   `<user_dir>/editor-bridge` (`FS_UserPath`). Headless runs and tests keep the bridge off unless they explicitly set
   `ed_bridge`.
-- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":7,"dir":"...","cwd":"..."}`) and
+- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":9,"dir":"...","cwd":"..."}`) and
   removes it on clean exit. `cwd` is the editor's working folder: `screenshot` writes `screenshots/shotNNNN.jpg`
   relative to it (`renderer/r_main.c`), wherever the launcher stood, so `--shot` looks there and nowhere else
   (`editor_bridge_cwd.*`, `games/warcraft-3/tests/test_editor_bridge_cwd.c`). Before, the tools looked in the user
@@ -30,7 +30,9 @@ viewport immediately, so the user can watch edits happen and undo any AI step wi
 {"id":"req-1","ok":true,"lines":["info map=\"Maps\\MyMap.w3x\" ..."]}
 ```
 
-If any command emits an `error:` line, `ok` is `false`.
+If any command emits an `error:` line, `ok` is `false`. The editor learns where each request begins and ends
+(`editorExport_t.BridgeBegin`, `BridgeEnd`) and shows it as a card in its [Agent panel](agent-panel.md), with
+"AI working..." in the status bar while it runs.
 
 **One editor per folder.** An editor started on a folder whose `session.json` names another running process
 (`Sys_ProcessAlive`, `common/sys_parent.c`) leaves it to that one, logs `ai bridge at DIR is served by editor pid N`
@@ -43,7 +45,7 @@ served. A `session.json` of an ended process (a crash) is taken over. Checked by
 ## High-level AI commands
 
 All commands log to `stderr` (`editor: ...`) and emit structured lines to `editorImport_t.Reply` (`EDITOR_API_VERSION`
-7).
+9).
 
 | Command | Arguments | What it does |
 |---|---|---|
@@ -78,8 +80,9 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_trig_var` | `<name> <type> [array_size] [value]` | Makes or changes the global `udg_<name>` as one undoable edit ([variables](ai-trigger-vars.md)) |
 | `ed_trig_header` | `<jass_file>` | Sets the map's custom script code, functions every trigger can call, as one undoable edit ([variables](ai-trigger-vars.md)) |
 | `ed_validate` | | Writes `war3map.j` from changed triggers, as a save does, then runs `jass_check` on it and returns pass or the first error line and message |
-| `ed_undo`, `ed_redo` | `[count]` | Steps the undo or redo history |
-| `ed_begin`, `ed_end` | | The edits between them one step of the undo history; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)) |
+| `ed_undo`, `ed_redo` | `[count]`, `ed_undo` also `[force]` | Steps the undo or redo history; `ed_undo` from the bridge stops at an edit the user made unless its last word is `force` ([the Agent panel](agent-panel.md#who-made-an-edit)) |
+| `ed_begin`, `ed_end` | `ed_begin ["label"]` | The edits between them one step of the undo history, named by the label; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)) |
+| `ed_context` | | The user's selection by creation number and the view's middle, or what the user pinned ([pointing the AI at things](agent-panel.md#pointing-the-ai-at-things)) |
 | `ed_changes` | `[since]` | What the user and the AI changed after a revision, records named by creation number ([working beside the user](ai-changes.md)) |
 | `ed_expect` | `<rev>` | The rest of the request runs only while the map is at `rev` ([working beside the user](ai-changes.md)) |
 | `ed_newmap` | `<w> <h> <tileset> [layer] [none\|shallow\|deep]` | Creates and opens a new map programmatically |
@@ -91,6 +94,8 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
   first) through `tools/oww_editor.py`.
 - **MCP:** `tools/oww_mcp.py` exposes `editor_launch` and `editor_run` (with optional inline `screenshot: true`) so
   MCP-capable AI clients can inspect, sculpt, populate and visually verify maps in the user's open editor window.
+  `intent` (MCP) or `--intent` (CLI) says in a few words what a call does; it names the call's undo step and its card
+  in the [Agent panel](agent-panel.md).
 
 ```bash
 # Connect to your already-open editor window and inspect the map:
@@ -107,7 +112,7 @@ python3 tools/oww.py editor \
 | File | Role |
 |---|---|
 | `client/cl_editor_bridge.c` | Game-neutral atomic mailbox (`session.json`, `request.cmd` -> `response.json`), `ed_bridge` cvar |
-| `client/editor.h`, `client/cl_editor.c` | `EDITOR_API_VERSION` 7 (`Reply`, `BridgeBusy`, `ClearText`), per-frame bridge poll and flush |
+| `client/editor.h`, `client/cl_editor.c` | `EDITOR_API_VERSION` 9 (`Reply`, `BridgeBusy`, `ClearText`; `BridgeBegin`, `BridgeEnd`), per-frame bridge poll and flush |
 | `games/warcraft-3/editor/ed_ai.h`, `ed_ai.c` | Map inspection, placement/edit, region/camera and lifecycle commands |
 | `games/warcraft-3/editor/ed_ai_terrain.c` | `ed_terrain_query`, `ed_terrain` (circle/rect sculpting and painting), `ed_newmap` |
 | `games/warcraft-3/editor/ed_ai_obj.c` | Object Editor (`ed_obj_*`), Trigger Editor (`ed_trig_*`) and `ed_validate` commands |

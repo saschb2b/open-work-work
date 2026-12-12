@@ -13,6 +13,7 @@
 #include "ed_newmap.h"
 #include "ed_workspace.h"
 #include "ed_console.h"
+#include "ed_agent.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -232,6 +233,7 @@ static bool Ed_Init(cstring_t map) {
     nk_style_set_font(ed.nk, &font->handle);
     ed.nk->clip = (struct nk_clipboard){ .paste = Ed_ClipPaste, .copy = Ed_ClipCopy };
     Ed_WorkspaceInit();
+    Ed_AgentInit(); /* its bottom-dock tab beside the Console */
     ed.nk->style.edit.padding.y = ED_EDIT_PAD;
     ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = ed.layers[LAYER_CAMERAS] = true;
     ed.sel.index = -1, ed.brush.tool = -1;
@@ -247,6 +249,7 @@ static bool Ed_Init(cstring_t map) {
 
 static void Ed_Shutdown(void) {
     Ed_ControlShutdown();
+    Ed_AgentShutdown();
     Ed_WorkspaceShutdown();
     Ed_Close();
     Ed_FreeWorldEdit();
@@ -267,5 +270,7 @@ editorExport_t GetEditorAPI(editorImport_t const *import) {
         .Shutdown = Ed_Shutdown,
         .Event = Ed_Event,
         .Frame = Ed_Frame,
+        .BridgeBegin = Ed_AgentBegin,
+        .BridgeEnd = Ed_AgentEnd,
     };
 }

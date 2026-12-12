@@ -256,6 +256,15 @@ Units move using the same system as normal gameplay: JASS scripts issue move ord
 
 Camera follows units via `SetCameraTargetController`. The camera interpolation runs in `G_RunClients()` each frame, lerping position/FOV and other scalar fields between `camera.start_time` and `camera.end_time`. Euler angle components use `CL_GameLerpDegrees()` with WC3 shortest-periodic-arc interpolation rather than raw numeric lerp. This is required because Warcraft-authored angle-of-attack values can represent the same orientation with numbers separated by whole revolutions: for example `CameraSetupSetField(..., 304)` stores pitch `-394`, while `ResetToGameCamera` uses `326`; those differ by `720` degrees but are equivalent modulo `360`. Raw lerp makes the camera rotate under the terrain and back over it during cinematic cleanup. The snapshot carries Euler `viewangles`; the client converts those to quaternions and slerps between 10 Hz samples. The `G_UpdateCameraTarget` function follows `target_controller` unit's position plus offset. When `inheritOrientation` is true, the authoritative camera also follows the unit facing. WC3 entity state stores unit facing in radians, while camera rotation is authored in degrees, so the runtime first converts with `RAD2DEG` and then applies the same authored-camera convention (`viewangles.z = 90 - facingDegrees`). The controller's behaviour is one `cameraTargetMode_t` in `camera.target_mode`: `CAMERA_TARGET_FOLLOW`, `CAMERA_TARGET_FOLLOW_FACING` (`inheritOrientation`), or `CAMERA_TARGET_ORIENT` (`SetCameraOrientController`). Clearing or replacing the target controller resets it to `CAMERA_TARGET_FOLLOW`.
 
+The same two forms decide how a pitch is read back as authored fields (`api_camera.h`). A low AoA (0 to 90, the
+camera under the target looking up) is stored as pitch `90 + AoA` with yaw `270 - rotation`; every other AoA as
+`-90 - AoA` with yaw `450 - rotation`. `G_CameraPitchAbove` tells them apart by the pitch modulo 360 (90 to 180) and
+uses the sign only where both forms overlap. Judging by the sign alone took the default camera's `326` for a low AoA:
+`GetCameraField(CAMERA_FIELD_ANGLE_OF_ATTACK)` read 236 instead of 304, and a map that sets the AoA by itself (Battle
+Tanks sets 305 at the start of a round) read rotation 270, wrote it back and turned the view 180 degrees to face south,
+while the minimap's camera box, traced from the view's corners, stayed over the right place
+(`wc3_camera_default_aoa`). The authored rotation is read back modulo 360, so the default camera reads 90, not 450.
+
 #### SetCameraRotateMode
 
 `SetCameraRotateMode(x, y, radiansToSweep, duration)` (Blizzard.j's `RotateCameraAroundLocBJ`) turns the whole camera

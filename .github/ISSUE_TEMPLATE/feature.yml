@@ -8,8 +8,8 @@ body:
         This form is for things Open Work Work does not do yet. If something it already does behaves differently from
         Warcraft III, crashes or looks wrong, use **Bug report** instead.
 
-        Before you write, look at [what plays and what differs](https://github.com/saschb2b/open-work-work/blob/dev/docs/games/warcraft-3/progress-report.md),
-        which lists what is known to be missing, and at the
+        Before you write, look at the [known differences](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue%20is%3Aopen%20label%3Aparity)
+        from Warcraft III 1.29.2, the [roadmap](https://github.com/saschb2b/open-work-work/issues/577) and the
         [open ideas](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue%20label%3Aenhancement). If your idea
         is already there, add to that issue.
 

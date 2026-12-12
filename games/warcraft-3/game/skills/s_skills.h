@@ -682,6 +682,7 @@ cstring_t S_SpellBuffId(uint32_t code, uint32_t level);
 bool S_SpellCooldownReady(edict_t *caster, uint32_t code);
 bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ignore_cooldown);
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level);
+void S_SpellInterrupt(edict_t *unit); /* casts `unit` starts until S_SpellInterrupt(NULL) resume its order after */
 float S_SpellCooldownRemaining(edict_t *caster, uint32_t code);
 float S_SpellCooldownLength(edict_t *caster, uint32_t code);
 bool S_SpellCooldownWindow(edict_t *caster, uint32_t code, abilityCooldownWindow_t *window);

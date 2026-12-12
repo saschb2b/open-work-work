@@ -354,7 +354,7 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Awrp` | Way Gate | Partial | `Awrp`-derived aliases read authored DataA/DataB as the rectangular entry area; `CAbilityWarp` owns target-order validation, approach/cleanup, and traversal. All five `Waygate*` JASS natives, active `alternate` presentation, static-pathing entrance selection, unstuck relocation, generation guarding, Shift continuation, and save/load are implemented. Ordinary Move/Attack-Move pathfinding does not yet discover portal routes automatically. See [Way Gates](../way-gates.md). |
 | `Awha` | Wisp Harvest | Implemented | Persistent direct DataA lumber income at the attached tree, authored `Rng` reacquisition radius and `Dur` interval (stock 900/8), one-Wisp-per-tree reservation, free-tree retargeting, Smart orders, TargetArt at DataC height, and authored `EffectSoundLooped`; missing required tuning rejects orders instead of borrowing Harvest defaults. No carry/drop-off cycle or tree damage. |
 | `Ahrl` | Harvest Lumber | Partial | Shares the lumber harvest/return state machine with `Ahar`, but remains lumber-only: Smart, the Harvest command, and `autoharvestlumber` target trees; `DataA`/`DataB`/`Rng`/`Dur` are resolved from the worker's actual `Ahrl` (including derived aliases), and gold mining is rejected. The owner's `rlum` research (Improved and Advanced Lumber Harvesting) adds to each trip ([research effects](../research-effect-coverage.md)). Remaining parity is mostly exact target-error/presentation behavior and Undead tree-blight marking. |
-| `ANcl` | Channel | Partial | DataB target type, DataA channel time and the DataC visibility bit work (`channel_*` tests). DataD art duration, DataE disable other abilities, DataF base order ID and the other DataC option bits are not read. |
+| `ANcl` | Channel | Partial | DataB target type, DataA channel time, the DataC visibility bit and the DataF base order ID work (`channel_*` tests). DataD art duration, DataE disable other abilities and the other DataC option bits are not read. |
 | `AUcs`, `ACca`, `ACcv`, `ACc2`, `ACc3` | Carrion Swarm / Crushing Wave | Partial | Finite travelling wave resolves area hits once per target, in spatial order for damage caps, independently of missile art. See [Travelling Waves](../carrion-wave.md). Visual parity and extreme-density performance remain to verify. |
 | `AInv` | Inventory | Partial | Inventory storage and item use exist, but no `AInv` ability type/capacity/drop rules. |
 | `Arep` | Human Repair | Partial | Entity targeting, Smart/Shift orders, completed structure and authored mechanical-unit Repair, Friend + Ancient/Non-Ancient target subset, DataA/DataB costs, floating-target DataE range, owner-only Human DataC/DataD power building, canonical numeric Repair toggle IDs, and nearest-valid Auto Repair are implemented. Complete generic target masks and destructible Repair remain. |
@@ -406,14 +406,16 @@ continue the audit across the remaining autocast abilities.
 The earlier port order (spell plumbing, Thunder Bolt, timed summons, cargo, shops and item modifiers) is done. Open
 items, checked against the code on 2 December 2026:
 
-1. Spell cast point and backswing: `G_UnitCastPoint`/`G_UnitCastBackSwing` are read from the unit data but never
-   called, so spells resolve as soon as the caster is in range.
+1. Spell lifecycle trigger events (`SPELL_CHANNEL`, `CAST`, `FINISH`, `ENDCAST`) on the
+   [cast phases](../spell-cast-phases.md) ([#595](https://github.com/saschb2b/open-work-work/issues/595)).
 2. Mirror Image (`AOmi`): the hero always stays in the middle (no shuffle).
 3. Shops: Shop Sharing (`Aall`) for allies.
 4. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
 5. Repair on destructables and the full target-mask vocabulary.
 
-[What plays and what differs](../progress-report.md) lists the player-visible gaps.
+The player-visible gaps are the issues labelled
+[parity](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3Agameplay)
+([What plays and what differs](../progress-report.md)).
 
 Beastmaster/Rexxar beast summons (`ANsg`, `ANsq`, `ANsw`, `Arsg`, `Arsq`) share Feral Spirit's magical no-blood death presentation on combat death and timed expiry; regular summoned units retain normal death handling.
 

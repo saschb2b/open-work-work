@@ -8,7 +8,7 @@ pushed every edit made before it out of reach. `ed_begin` and `ed_end` make the 
 
 | Command | What it does |
 |---|---|
-| `ed_begin` | Opens a batch on the open map, or one level deeper in an open one. Without a map: `batch none`, no error |
+| `ed_begin ["label"]` | Opens a batch on the open map, or one level deeper in an open one. Without a map: `batch none`, no error. A label (the outermost level's, its words joined, 63 characters) names the batch: `batch begin depth=1 label="Shop area"` |
 | `ed_end` | Closes one level; the last puts the batch's edits into the history as one edit (`batch end edits=N history=done/count`). With no batch open: `batch none` |
 
 Each edit is applied when its command runs, with its pathing, shadows and live viewport update, exactly as alone;
@@ -17,7 +17,9 @@ undo runs back last edit first and redo forward. Any edit can be in a batch: pla
 Object Editor fields, triggers, player and map properties.
 
 `tools/oww.py editor` and the MCP tool `editor_run` wrap every request in `ed_begin` and `ed_end`, so one request is
-one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as they are.
+one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as they are. `--intent` (CLI) or `intent`
+(MCP) becomes the label: the Edit menu then offers `Undo AI: Shop area (3 edits)` instead of the first edit's name,
+and the [Agent panel](agent-panel.md) names the request's card after it.
 
 ## Rules
 
@@ -34,6 +36,20 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
   ran.
 - **A batch nobody closes** is closed by the next of those, so a request that stopped half way still leaves one
   undoable edit.
+- **A batch belongs to its maker.** It keeps the request that opened it (`edCmd_t.req`, 0 for the user), and its
+  group carries it. An edit by anyone else ends the batch first and lands after it alone, so a hand edit after a
+  request that left its batch open is no longer taken back with the AI's edits ([who made an
+  edit](agent-panel.md#who-made-an-edit)).
+- **Its name.** A labelled batch is a group even with one edit, so the label stays (`Ed_BatchText`). An AI batch
+  without a label is `AI: <first edit's name> (N edits)`. The user's groups keep World Editor's names.
+- **The last edit is the batch's.** While a batch is open, `Ed_UndoCmd` (the Edit menu's "Undo ..." and what
+  `ed_spawn` and `ed_place` report) is the batch's last edit (`Ed_BatchLast`), the one Undo takes back first. Before,
+  it read the history's top: on a map with no edit yet that was `history[-1]`, and `ed_begin; ed_spawn ...`, what the
+  MCP server and the CLI send, crashed the editor; on a map with edits `ed_spawn` named an older edit's unit.
+- **A request leaves the user's tool alone.** `ed_spawn` chooses its unit in the Unit palette to place it, then puts
+  back the palette, the chosen doodad and unit, the Unit palette's owner, race and menus and the brush
+  (`Ed_AIToolSave`, `ed_ai.c`), as Unity's and Unreal's scripting never change the active tool. Before, the user's
+  next click placed the AI's unit.
 
 | File | Role |
 |---|---|
@@ -41,7 +57,7 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
 | `games/warcraft-3/editor/ed_doc.c` | `Ed_Push` hands an edit to the batch; undo, redo, write and close end it |
 | `games/warcraft-3/editor/ed_tabs.c` | A tab that leaves ends its map's batch |
 | `games/warcraft-3/editor/ed_group.c` | Runs the batch's group; selects only records a group's moves, placements and deletes hold |
-| `tools/oww_editor.py` | `batched()`: a request between `ed_begin` and `ed_end` |
+| `tools/oww_editor.py` | `batched()`: a request between `ed_begin` and `ed_end`, with the intent as its label |
 
 - **Checks:** `editor_batch.edits_between_ed_begin_and_ed_end_undo_as_one`
   (`games/warcraft-3/tests/test_editor_batch.c`, `make test-commands`) runs batches from the command buffer in the
@@ -50,7 +66,9 @@ one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as the
   by one undo. `editor_ai_redo_batch.ed_redo_between_ed_begin_and_ed_end_redoes`
   (`games/warcraft-3/tests/test_editor_ai_redo_batch.c`) sends wrapped requests through the bridge's real mailbox
   in both editions: a placement undone, then redone by a request of its own, and an edit before `ed_redo` in one
-  request ending the redo branch. `tests/test_oww_editor.py` checks the client's wrapping and `batch: false`.
+  request ending the redo branch. `editor_ai_batch_spawn.*` (`test_editor_ai_batch_spawn.c`) spawns inside a batch
+  on a map with no edit: the last edit is the new unit and the user's terrain brush is still chosen.
+  `tests/test_oww_editor.py` checks the client's wrapping and `batch: false`.
 - **Groups select only records.** A group (a selection's move or delete) selects its edits' records after undo or
   redo by `layer:index`. Groups held only moves, placements and deletes before; a batch's terrain or file edit, read
   as a delete, would have selected whatever record its command's index named, so only moves, modifies, placements and

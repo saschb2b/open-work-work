@@ -16,6 +16,11 @@
 #define EDP_SCORE_CONTIG 8    // fuzzy match bonus for consecutive matched characters
 #define EDP_SCORE_START 16    // fuzzy match bonus for matching the first character of text
 #define EDP_SCORE_BASE 4      // base fuzzy match points per matched character
+#define EDP_SCORE_RUN 24      // the whole query as one run of the text ("gold mine" in "Haunted Gold Mine")
+#define EDP_SCORE_EXACT 32    // the text is the query, letter case and separators aside: "Footman" for "footman"
+#define EDP_SCORE_LEN 8       // characters of text past the query that cost one point: of two equal hits the
+                              // shorter name wins ("Footman" before "Footman Gold Cost")
+#define EDP_CHIP_INSET 4.0f   // pixels; the kind chip's inset from its row's top and bottom
 
 static struct {
     edpCmd_t cmds[EDP_MAX_COMMANDS];
@@ -28,6 +33,9 @@ static struct {
     int32_t sel;
     edpPaletteHit_t hits[EDP_PALETTE_MAX_HITS];
     uint32_t num_hits;
+    uint32_t total;                /* hits of the query in all, those the list had no room for too */
+    char built[EDP_CMD_QUERY_MAX]; /* the query the list was ranked for */
+    bool stale;                    /* the list is ranked again even for the same query: the palette just opened */
 } edp_c;
 
 void Edp_CmdInit(void) { memset(&edp_c, 0, sizeof(edp_c)); }
@@ -102,28 +110,64 @@ void Edp_CmdFormatKey(SDL_Keycode key, uint16_t mods, char *out, size_t size) {
              (m & KMOD_ALT) ? "Alt+" : "", name ? name : "");
 }
 
-/* Case-insensitive subsequence matcher with word-boundary and contiguity weighting; returns < 0 on no match. */
-int32_t Edp_FuzzyScore(cstring_t query, cstring_t text) {
-    if (!query || !*query) return 1;
-    if (!text || !*text) return -1;
+/* A word starts at text[i]: the text's start, after a separator, or a capital after a small letter (GoldBonus). */
+static bool Edp_WordStart(cstring_t text, size_t i) {
+    unsigned char const p = i ? (unsigned char)text[i - 1] : 0, c = (unsigned char)text[i];
+    return !i || strchr(" .-_:/>\\()[]", p) || (islower(p) && isupper(c));
+}
+
+/* One greedy pass of Edp_FuzzyScore: each query letter at its first match past the last one's or, with words, at the
+ * first word start past it when that first match neither starts a word nor follows the last match, so "arch" takes
+ * the A of "Paladin Archer" and not the a of "Paladin". -1: the query is no subsequence of the text. */
+static int32_t Edp_FuzzyPass(cstring_t query, cstring_t text, bool words) {
     int32_t score = 0, prev = -2;
     size_t ti = 0;
     for (size_t qi = 0; query[qi]; qi++) {
         int const qc = tolower((unsigned char)query[qi]);
         if (qc == ' ') continue;
-        bool found = false;
-        for (; text[ti]; ti++) {
-            if (tolower((unsigned char)text[ti]) != qc) continue;
-            score += EDP_SCORE_BASE;
-            if (ti == 0) score += EDP_SCORE_START;
-            else if (strchr(" .-_:/>\\", text[ti - 1])) score += EDP_SCORE_WORD;
-            if ((int32_t)ti == prev + 1) score += EDP_SCORE_CONTIG;
-            prev = (int32_t)ti++, found = true;
-            break;
-        }
-        if (!found) return -1;
+        while (text[ti] && tolower((unsigned char)text[ti]) != qc) ti++;
+        if (!text[ti]) return -1;
+        if (words && (int32_t)ti != prev + 1 && !Edp_WordStart(text, ti))
+            for (size_t w = ti + 1; text[w]; w++)
+                if (tolower((unsigned char)text[w]) == qc && Edp_WordStart(text, w)) { ti = w; break; }
+        score += EDP_SCORE_BASE + (!ti ? EDP_SCORE_START : Edp_WordStart(text, ti) ? EDP_SCORE_WORD : 0);
+        if ((int32_t)ti == prev + 1) score += EDP_SCORE_CONTIG;
+        prev = (int32_t)ti++;
     }
     return score;
+}
+
+/* Where the query runs in the text as one piece, letter case aside, a space of the query matching any run of
+ * separators of the text ("nahkampf init" in "Nahkampf-Initialisierung", "file save" in "File: Save Map"); -1 where
+ * it does not. whole: the run is the whole text. */
+static int32_t Edp_FuzzyRun(cstring_t query, cstring_t text, bool *whole) {
+    for (size_t at = 0; text[at]; at++) {
+        size_t q = 0, t = at;
+        while (query[q] && text[t]) {
+            if (query[q] == ' ' && !isalnum((unsigned char)text[t])) {
+                while (query[q] == ' ') q++;
+                while (text[t] && !isalnum((unsigned char)text[t])) t++;
+            } else if (tolower((unsigned char)query[q]) == tolower((unsigned char)text[t])) q++, t++;
+            else break;
+        }
+        if (!query[q]) return *whole = !at && !text[t], (int32_t)at;
+    }
+    return -1;
+}
+
+/* Case-insensitive subsequence matcher; returns < 0 on no match. Word starts, runs of matched letters, the query as
+ * one run of the text and the whole text weigh in, and a longer text costs a little, so "gold mine" ranks Gold Mine
+ * before Goblin Land Mine and "footman" Footman before Footman's Barracks. */
+int32_t Edp_FuzzyScore(cstring_t query, cstring_t text) {
+    if (!query || !*query) return 1;
+    if (!text || !*text) return -1;
+    int32_t score = MAX(Edp_FuzzyPass(query, text, false), Edp_FuzzyPass(query, text, true));
+    if (score < 0) return -1;
+    bool whole = false;
+    int32_t const run = Edp_FuzzyRun(query, text, &whole);
+    if (run >= 0) score += EDP_SCORE_RUN + (Edp_WordStart(text, (size_t)run) ? EDP_SCORE_WORD : 0) + (whole ? EDP_SCORE_EXACT : 0);
+    size_t const qn = strlen(query), tn = strlen(text);
+    return MAX(1, score - (int32_t)((tn > qn ? tn - qn : 0) / EDP_SCORE_LEN));
 }
 
 bool Edp_PaletteRegisterProvider(edpPaletteProvider_t const *provider) {
@@ -143,33 +187,53 @@ static int Edp_CmpHits(void const *a, void const *b) {
     return strcasecmp(ha->label, hb->label);
 }
 
+void Edp_PaletteAddHit(edpPaletteHit_t *out, uint32_t *count, uint32_t max, edpPaletteHit_t const *hit) {
+    uint32_t worst = 0;
+    edp_c.total++;
+    if (*count < max) {
+        out[(*count)++] = *hit;
+        return;
+    }
+    FOR_LOOP(i, max) if (Edp_CmpHits(&out[i], &out[worst]) > 0) worst = i;
+    if (max && Edp_CmpHits(hit, &out[worst]) < 0) out[worst] = *hit;
+}
+
+/* The list ranked for the query: the commands (as "Category: Label", so "file save" finds them as VS Code's do), then
+ * every provider's hits. A frame draws twice and the query rarely changes, so the same query is not ranked again. */
 static void Edp_PaletteRebuild(void) {
-    edp_c.num_hits = 0;
+    if (!edp_c.stale && !strcmp(edp_c.built, edp_c.query)) return;
+    edp_c.stale = false, edp_c.num_hits = edp_c.total = 0;
+    snprintf(edp_c.built, sizeof(edp_c.built), "%s", edp_c.query);
     FOR_LOOP(i, edp_c.num_cmds) {
         edpCmd_t const *c = &edp_c.cmds[i];
         if (c->can && !c->can(c->user)) continue;
-        char full[2 * EDP_CMD_TEXT_MAX];
-        snprintf(full, sizeof(full), "%s %s", c->category, c->label);
-        int32_t const s = Edp_FuzzyScore(edp_c.query, full);
-        if (s < 0 || edp_c.num_hits >= EDP_PALETTE_MAX_HITS) continue;
-        edpPaletteHit_t *h = &edp_c.hits[edp_c.num_hits++];
-        snprintf(h->category, sizeof(h->category), "%s", c->category);
-        snprintf(h->label, sizeof(h->label), "%s", c->label);
-        Edp_CmdFormatKey(c->key, c->mods, h->detail, sizeof(h->detail));
-        h->score = s + 2, h->run = Edp_RunCmdHit, h->user = NULL, h->index = i;
+        edpPaletteHit_t h = { .category = "Command", .run = Edp_RunCmdHit, .index = i };
+        snprintf(h.label, sizeof(h.label), "%.40s: %.80s", c->category, c->label);
+        if ((h.score = Edp_FuzzyScore(edp_c.query, h.label)) < 0) continue;
+        h.score += 2;
+        Edp_CmdFormatKey(c->key, c->mods, h.detail, sizeof(h.detail));
+        Edp_PaletteAddHit(edp_c.hits, &edp_c.num_hits, EDP_PALETTE_MAX_HITS, &h);
     }
     FOR_LOOP(p, edp_c.num_providers) {
         edp_c.providers[p].search(edp_c.query, edp_c.hits, &edp_c.num_hits, EDP_PALETTE_MAX_HITS, edp_c.providers[p].user);
     }
     if (edp_c.num_hits > 1) qsort(edp_c.hits, edp_c.num_hits, sizeof(*edp_c.hits), Edp_CmpHits);
-    if (edp_c.sel >= (int32_t)edp_c.num_hits) edp_c.sel = edp_c.num_hits ? (int32_t)edp_c.num_hits - 1 : 0;
-    if (edp_c.sel < 0) edp_c.sel = 0;
+    edp_c.sel = 0; /* a new query's best hit is the one Enter takes, as in VS Code's and Unity's search */
 }
 
 void Edp_PaletteOpen(void) {
-    edp_c.open = true, edp_c.focus = true, edp_c.query[0] = '\0', edp_c.sel = 0;
+    edp_c.open = true, edp_c.focus = true, edp_c.query[0] = '\0', edp_c.sel = 0, edp_c.stale = true;
+    FOR_LOOP(p, edp_c.num_providers) if (edp_c.providers[p].open) edp_c.providers[p].open(edp_c.providers[p].user);
     Edp_PaletteRebuild();
 }
+
+void Edp_PaletteSetQuery(cstring_t query) {
+    snprintf(edp_c.query, sizeof(edp_c.query), "%s", query ? query : "");
+    Edp_PaletteRebuild();
+}
+
+edpPaletteHit_t const *Edp_PaletteHits(uint32_t *count) { return *count = edp_c.num_hits, edp_c.hits; }
+uint32_t Edp_PaletteTotal(void) { return edp_c.total; }
 
 void Edp_PaletteClose(void) { edp_c.open = false, edp_c.focus = false; }
 bool Edp_PaletteIsOpen(void) { return edp_c.open; }
@@ -199,6 +263,22 @@ bool Edp_PaletteEvent(SDL_Event const *e) {
         if (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER) return Edp_PaletteCommit(), true;
     }
     return false;
+}
+
+/* A row's kind chip, as Unity Search's: the kind in its tint on a wash of it, inset from the row, so a mixed list
+ * sorts itself by colour. */
+static void Edp_PalChip(struct nk_context *nk, edpPaletteHit_t const *hit, bool active) {
+    edpTheme_t const *t = Edp_Theme();
+    struct nk_color const tint = hit->tint.a ? hit->tint : t->text_muted;
+    struct nk_rect r;
+    if (nk_widget(&r, nk) == NK_WIDGET_INVALID) return;
+    struct nk_command_buffer *cv = nk_window_get_canvas(nk);
+    struct nk_user_font const *f = nk->style.font;
+    float const tw = f->width(f->userdata, f->height, hit->category, (int)strlen(hit->category));
+    struct nk_rect const chip = nk_rect(r.x, r.y + EDP_CHIP_INSET, MIN(r.w, tw + 12.0f), r.h - 2.0f * EDP_CHIP_INSET);
+    nk_fill_rect(cv, chip, EDP_RADIUS_SM, Edp_ColorAlpha(tint, active ? 110 : 44));
+    nk_draw_text(cv, nk_rect(chip.x + 6.0f, r.y + (r.h - f->height) * 0.5f, MAX(0.0f, chip.w - 12.0f), f->height),
+                 hit->category, (int)strlen(hit->category), f, nk_rgba(0, 0, 0, 0), active ? t->text : tint);
 }
 
 /* The palette card's styles, popped on every way out of Edp_PaletteDraw. */
@@ -251,7 +331,7 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
                 edpPaletteHit_t const *hit = &edp_c.hits[i];
                 bool const active = (int32_t)i == edp_c.sel;
                 nk_layout_row(nk, NK_DYNAMIC, EDP_PAL_ROW_H, 3, (float[]){ 0.20f, 0.58f, 0.22f });
-                nk_label_colored(nk, hit->category, NK_TEXT_LEFT, t->text_muted);
+                Edp_PalChip(nk, hit, active);
                 nk_bool chosen = active;
                 if (nk_selectable_label(nk, hit->label, NK_TEXT_LEFT, &chosen)) {
                     edp_c.sel = (int32_t)i;
@@ -260,6 +340,12 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
                     return;
                 }
                 nk_label_colored(nk, hit->detail, NK_TEXT_RIGHT, t->text_muted);
+            }
+            if (edp_c.total > edp_c.num_hits) { /* the list keeps the best; say what it left, as Unity Search counts */
+                char more[EDP_CMD_TEXT_MAX];
+                snprintf(more, sizeof(more), "%u more matches: type more to narrow", edp_c.total - edp_c.num_hits);
+                nk_layout_row_dynamic(nk, EDP_PAL_ROW_H, 1);
+                nk_label_colored(nk, more, NK_TEXT_CENTERED, t->text_muted);
             }
             nk_group_end(nk);
         }

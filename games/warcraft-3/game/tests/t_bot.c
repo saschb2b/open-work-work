@@ -559,9 +559,17 @@ TEST(wc3_bot, build_site_requires_direct_static_route) {
     vec2_t same_side = { 4.0f, 5.0f }, across_wall = { 8.0f, 5.0f };
     FOR_LOOP(y, 10) cells[5 + y * 10] = 2;
     setup_test_pathmap(10, 10, cells);
-    T_ASSERT(G_BotBuildSiteReachable(&worker, &same_side));
-    T_ASSERT(!G_BotBuildSiteReachable(&worker, &across_wall));
-    T_ASSERT(!G_BotBuildSiteReachable(NULL, &same_side));
+    vec2_t from;
+    T_ASSERT(G_BotBuildSiteReachable(&worker, &worker.s.origin2, &same_side));
+    T_ASSERT(!G_BotBuildSiteReachable(&worker, &worker.s.origin2, &across_wall));
+    T_ASSERT(!G_BotBuildSiteReachable(NULL, &worker.s.origin2, &same_side));
+    /* A worker on open ground starts its line where it stands; one inside the wall, at its nearest open cell. */
+    T_ASSERT(G_BotWorkerStart(&worker, &from));
+    T_FEQ(from.x, worker.s.origin2.x, 0.001f);
+    worker.s.origin2 = MAKE(vec2_t, 5.5f, 5.5f);
+    T_ASSERT(G_BotWorkerStart(&worker, &from));
+    T_ASSERT(CM_PointIsPathableForRadius(&from, 0.0f));
+    T_ASSERT(Vector2_distance(&from, &worker.s.origin2) <= 1.5f);
     setup_test_world();
 }
 

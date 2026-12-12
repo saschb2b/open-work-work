@@ -424,6 +424,26 @@ frame text. These labels remain data-driven rather than hardcoded English. Retai
 without requiring commas, so the parser consumes one quoted value token per key while still accepting an optional comma. The
 parser-owned registry is cleared with the FDF template lifecycle so stale strings cannot leak between UI loads.
 
+### Portrait hit points of invulnerable units
+
+The hit points under the portrait show for invulnerable units too, as in 1.29.2: a probe map's Footman with `Avul` added
+and one made invulnerable by `SetUnitInvulnerable` both read `420 / 420` above the red `Invulnerable` armor line, and
+Element TD 3.0's Builder (an Acolyte with `Avul`) reads `220 / 220`. A gold mine (`Agld`) shows none. They used to be
+hidden for every invulnerable unit. Whether other invulnerable neutral buildings (shops, the Fountain) show theirs is not
+measured. Test: `wc3_portrait_invulnerable_health.*`.
+
+### Armor icon of units without an armor upgrade
+
+`war3skins.txt` has two armor icons per type, `InfoPanelIconArmor<Type>` (drawn with the upgrade level box) and
+`InfoPanelIconArmor<Type>Neutral`. A unit with an armor-class upgrade takes the first. Without one, 1.29.2 takes the
+Neutral icon for Small, Medium, Large, Fort and Normal only; Hero, Divine and None keep `InfoPanelIconArmor<Type>`,
+with no level box. Measured with probe maps whose `war3mapSkin.txt` `[CustomSkin]` gives each type's upgradeable key a
+distinct icon: the Peasant (Medium) and a Sheep (Normal) showed the stock Neutral art, a Peon made Hero, an Acolyte
+made Divine and a Wisp made None showed the skinned icons; invulnerability changes nothing. So the stock
+`InfoPanelIconArmorDivineNeutral` (`infocard-armor-divine.blp`) is not used for these units, and Element TD 3.0's
+Divine Builder shows the map's own purple `InfoPanelIconArmorDivine`. Damage icons were not measured. Code:
+`InfoPanelArmorUpgradeArt` in `hud/hud_infopanel.c`; test: `wc3_armor_icon_neutral.*`.
+
 ### Selected unit damage blocks
 
 The panel shows **one damage block per attack the unit can use now**, in attack order: `InfoPanelAttacks`
