@@ -2650,7 +2650,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     };
     static cstring_t const dead[] = {
         "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
-        "AutosaveReplayCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
+        "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
@@ -2658,6 +2658,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
         { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
+        { "AutosaveReplayCheckBox", "sv_replay_autosave", "1" },
         { "SubtitlesCheckBox", "cl_subtitles", "0" },
         { "UnitCheckBox", "s_responses", "0" },
         { "EnviroCheckBox", "s_mono", "1" },
@@ -2689,10 +2690,12 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         frameDef_t const *frame = UI_FindFrame(dead[i]);
         T_ASSERT(frame && frame->hidden);
     }
-    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it. On the Sound page
-     * Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
+    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll; Automatically Save Replays and Game Port follow
+     * it as in the FDF. On the Sound page Mono Audio follows the last row, Subtitles follows it, with Unit Responses
+     * beside it. */
     T_ASSERT(test_hangs_below(health, UI_FindFrame("KeyScrollLabel")));
-    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), health));
+    T_ASSERT(test_hangs_below(UI_FindFrame("AutosaveReplayCheckBox"), health));
+    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), UI_FindFrame("AutosaveReplayCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("EnviroCheckBox"), UI_FindFrame("SoundRowsOcclusionLabel")));
     T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));

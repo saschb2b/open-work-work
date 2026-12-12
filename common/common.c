@@ -772,6 +772,7 @@ typedef struct {
 typedef struct {
     fsSaveListEntry_t *entries;
     uint32_t count;
+    cstring_t ext; /* the files collected: ".sav" for saves, ".owr" for replays */
 } fsSaveListCollect_t;
 
 /* FS_EnumerateDiskDirectory owns this five-argument callback ABI, so it cannot use a local parameter struct. */
@@ -781,9 +782,9 @@ static void FS_CollectSaveEntry(cstring_t name, cstring_t path, bool isDirectory
     size_t len;
 
     (void)isDirectory;
-    if (!collect || !name || !path || !isFile || !FS_HasExtension(name, ".sav")) return;
+    if (!collect || !name || !path || !isFile || !FS_HasExtension(name, collect->ext)) return;
     len = strlen(name);
-    if (len <= 4) return;
+    if (len <= strlen(collect->ext)) return;
     next = realloc(collect->entries, (collect->count + 1) * sizeof(*next));
     if (!next) {
         fprintf(stderr, "FS_ListSaves: cannot grow save-entry list for %s\n", name);
@@ -791,7 +792,7 @@ static void FS_CollectSaveEntry(cstring_t name, cstring_t path, bool isDirectory
     }
     collect->entries = next;
     snprintf(collect->entries[collect->count].name, sizeof(PATHSTR),
-             "%.*s", (int)(len - 4), name);
+             "%.*s", (int)(len - strlen(collect->ext)), name);
     collect->entries[collect->count].modified = 0;
     FS_FileModifiedTime(path, &collect->entries[collect->count].modified);
     collect->count++;
@@ -806,11 +807,11 @@ static int FS_CompareSaveEntries(void const *a, void const *b) {
     return strcasecmp(left->name, right->name);
 }
 
-/* Newest first; equal mtimes use a deterministic case-insensitive sort. */
-uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
-    fsSaveListCollect_t collect = { 0 };
-    if (!FS_EnsureSaveDirectory()) return 0;
-    FS_ForEachDiskEntry(fs_save_dir, FS_CollectSaveEntry, &collect);
+/* The names of a folder's files with one extension, without it. Newest first; equal mtimes use a deterministic
+ * case-insensitive sort. */
+static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t visit, void *context) {
+    fsSaveListCollect_t collect = { .ext = ext };
+    FS_ForEachDiskEntry(dir, FS_CollectSaveEntry, &collect);
     if (collect.count > 1)
         qsort(collect.entries, collect.count, sizeof(*collect.entries), FS_CompareSaveEntries);
     if (visit) {
@@ -818,6 +819,10 @@ uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
     }
     free(collect.entries);
     return collect.count;
+}
+
+uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
+    return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, ".sav", visit, context) : 0;
 }
 
 typedef struct {
@@ -845,6 +850,17 @@ uint32_t FS_ListSaves(string_t out, uint32_t out_size) {
     out[0] = '\0';
     fsSaveNameBuffer_t buffer = { .out = out, .size = out_size };
     FS_VisitSaveNames(FS_AppendSaveName, &buffer);
+    return buffer.written;
+}
+
+/* The same list of a folder below the user's home: the replays the menu offers, the .owr files in <home>/replays. */
+uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {
+    PATHSTR dir;
+    if (!out || !out_size) return 0;
+    out[0] = '\0';
+    fsSaveNameBuffer_t buffer = { .out = out, .size = out_size };
+    FS_UserPath(rel, dir, sizeof(dir));
+    FS_VisitDiskNames(dir, ext, FS_AppendSaveName, &buffer);
     return buffer.written;
 }
 

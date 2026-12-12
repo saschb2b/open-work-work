@@ -1,7 +1,7 @@
 # Replays
 
 Every game the server runs is recorded to `<home>/replays/LastReplay.owr` (issue #552). This page is the recorder,
-the file format, how a viewer seeks and the client's playback. Retail `.w3g` replays are a different thing (a log of player commands
+the file format, how a viewer seeks, the client's playback and the main menu's replay list. Retail `.w3g` replays are a different thing (a log of player commands
 replayed through a deterministic simulation) and are not read.
 
 ## What is recorded
@@ -36,7 +36,7 @@ perspective; full vision shows their units.
 | `SV_SendClientMessages` (`server/sv_main.c`), at its end | `SV_ReplayFrame`: taps every connected client; on a new server frame writes a TICK and both views of every playing perspective |
 | first data a spawned client is sent | the file opens (`LastReplay.owr.part`) with the signon, and that client's perspective begins (BEGIN) |
 | `SV_DropClientNotify` | `SV_ReplayDropClient`: the perspective ends before `svc_disconnect` |
-| `SV_Map` (next map) and `SV_Shutdown` | `SV_ReplayStop`: the header is completed and `.part` renamed to `LastReplay.owr` |
+| `SV_Map` (next map) and `SV_Shutdown` | `SV_ReplayStop`: the header is completed and `.part` renamed to `LastReplay.owr`; with `sv_replay_autosave 1` (Options, Automatically Save Replays) it is also copied to `<YYYY-MM-DD HH.MM.SS> <map>.owr`, the game's start in local time and the map's file name without its folder and extension, which the next game does not replace |
 
 A player who rejoins keeps the perspective of their player number; their new BEGIN starts it again. Everything runs
 on the server thread ([threads](threads.md)); the reader (`Replay_ReadHeader`) uses only stack buffers, so the menu
@@ -112,11 +112,39 @@ console still opens.
 A seek applies every event of the perspective from its BEGIN (only snapshots are skipped up to the keyframe), so it
 costs more the later the time sought; HUD state has no keyframes of its own yet.
 
+## The replay list
+
+Single Player's View Replay button (`menu_view_replay`) opens retail's `ViewReplayScreen.fdf`
+(`games/warcraft-3/menu/screens/view_replay.c`, bound through `generated/view_replay_screen.h`). The menu reads no
+file itself: two `menuImport_t` entries do it in the client.
+
+| Import | Client | What |
+|---|---|---|
+| `ListReplays` | `CL_ReplayList` | `FS_ListUserFiles("replays", ".owr")`: base names, newest first by modification time, as `FS_ListSaves` lists saves |
+| `ReadReplay` | `CL_ReplayReadHeader` | `Replay_ReadHeader` of `<home>/replays/<name>.owr`; a name with a folder or `..` is refused |
+
+| Frame | Filled with |
+|---|---|
+| `FileListFrame` | a `MapListBox` clone of the names; click selects (`menu_replay_select <n>`), double click watches |
+| `MapInfoPaneContainer` | a `MapInfoPane` clone of the header's map, read as the lobby reads it (`LAN_ParseMapInfo`); a map not on this computer shows the header's map name and `UNKNOWNMAP_DESCRIPTION` |
+| `NumPlayersLabel` / `Value` | the header's player count; two copies below carry `COLON_GAME_TIME` (the length) and `COLON_GAME_CREATION_TIME` (the header's date, local time), then one line per player: name, race, team (`TEAM_FORMAT`, as the lobby) |
+| OK | `menu_replay_watch`: `replay "<name>"`, then the [playback](#playback) above; disabled for a replay of another format version, whose rows stay empty and whose pane says `REPLAY_CONFIRM` ("Incompatible Replay!") |
+| Cancel | back to Single Player |
+
+Leaving a replay returns to the main menu, as leaving a game does.
+
 ## Tests
 
 `games/warcraft-3/tests/test_client_replay.c` (`tools/oww.py test core 'replay_playback.*'`) writes a replay of two
 players as the recorder does and plays it through the real parser: the first player from the start, speeds and the
-end, a seek back that clears a configstring set later and plays no sound, full vision, and a player who joined late.
+end, a seek back that clears a configstring set later and plays no sound, full vision, and a player who joined late;
+also that the menu's imports list the replays folder and read a header by name only.
+
+`games/warcraft-3/tests/test_menu_view_replay.c` (`tools/oww.py test menu 'menu_view_replay.*'`) opens the View Replay
+screen from Single Player with two replays, checks the rows of the selected one, OK and double click, and that a
+replay of another version cannot be watched. `test_replay_list.c` (`test commands 'replay_list.*'`) checks
+`FS_ListUserFiles`; `test_server_replay_autosave.c` (`test server-net 'server_replay_autosave.*'`) records a game with
+and without Automatically Save Replays.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

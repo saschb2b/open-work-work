@@ -1778,6 +1778,8 @@ void CL_Init(void) {
         .GetSaveMap = SV_GetSaveMap,
         .DeleteSave = FS_DeleteSave,
         .LoadSavedGame = CL_UI_LoadSavedGame,
+        .ListReplays = CL_ReplayList,
+        .ReadReplay = CL_ReplayReadHeader,
         .MemAlloc = MemAlloc,
         .MemFree = MemFree,
         .ImageIndex = CL_ImageIndex,
