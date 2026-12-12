@@ -1,7 +1,7 @@
 /*
  * ed_outliner.h - searchable Scene Outliner panel for the Left Dock (ed_outliner.c).
- * Lists placed units, doodads, regions and cameras in the active map with layer filters, live text filtering, click
- * selection and double-click camera focus.
+ * Lists every placed unit, doodad, region and camera of the active map with layer filters, live text filtering, owner
+ * badges, click selection (Ctrl, Shift) that brings the Inspector forward, and double-click camera focus.
  */
 #ifndef ed_outliner_h
 #define ed_outliner_h
@@ -10,12 +10,12 @@
 #include "ed_local.h"
 
 #define ED_OUTLINER_QUERY 96  // bytes; live outliner search filter buffer
-#define ED_OUTLINER_MAX 2048  // maximum matched entries indexed per filter pass
 
 void Ed_OutlinerInit(void);
 void Ed_OutlinerSetQuery(cstring_t query);
 void Ed_OutlinerSetFilter(int32_t layer_filter); /* -1: all layers, else edLayer_t */
-uint32_t Ed_OutlinerCount(void);
+uint32_t Ed_OutlinerCount(void);                 /* the rows the last frame listed */
+bool Ed_OutlinerRow(uint32_t i, edPick_t *pick); /* row i's record; false past the last row */
 void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds);
 
 #endif

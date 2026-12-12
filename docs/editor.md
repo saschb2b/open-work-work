@@ -179,6 +179,8 @@ at the same place conflict.
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
 | [The generalized editor platform](editor/platform.md) | Game-neutral `editor/` platform: Obsidian Dark / Light themes, dockable workspace & presets, Command Palette (`Ctrl+K`), Scene Outliner, Live Inspector, Console drawer, multi-tab maps, polymorphic undo stack, 32-bit AA GL backend |
 | [The workspace chrome](editor/chrome.md) | Flush docks with hairlines, tabs that join their panel, segmented workspace switcher, search field, toolbar groups with Test Map at the centre, reflowing palette, Outliner badges, status bar's saved dot |
+| [The Scene Outliner](editor/outliner.md) | Every placed record listed by its palette name, owner badges cut from World Editor's player names in the player's colour, click, Ctrl and Shift selection that brings the Inspector forward |
+| [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
 | [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
 | [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |

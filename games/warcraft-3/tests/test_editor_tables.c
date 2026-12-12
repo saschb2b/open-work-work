@@ -47,6 +47,17 @@ static bool TT_ClickBeside(cstring_t label, float dx) {
     return true;
 }
 
+/* Whether a text containing part is drawn inside the window id: the chooser's own list, not the Outliner behind the
+ * dialog, which names the map's placed units (a start location, a barracks) by their palette names. */
+static bool TT_DrawnIn(cstring_t id, cstring_t part) {
+    struct nk_window const *win = nk_window_find(&te_nk, id);
+    FOR_LOOP(i, win ? te.num_texts : 0) {
+        struct nk_rect const r = te.texts[i].rect, b = win->bounds;
+        if (strstr(te.texts[i].text, part) && r.x >= b.x && r.y >= b.y && r.x < b.x + b.w && r.y < b.y + b.h) return true;
+    }
+    return false;
+}
+
 static w3iFile_t const *TT_Info(w3MapDoc_t *doc) {
     w3MapFile_t const *f = W3Map_Find(doc, "war3map.w3i");
     return f ? f->data : NULL;
@@ -111,7 +122,9 @@ static void TT_StepGroups(void) {
     case 5:
         if (edtb.sub != TBS_PICK || !TE_Find(TT_T("Einheit wählen-#"))) break;
         T_ASSERT(TE_Find(foot) && TE_Find(TT_T("Ritter-#")) && TE_Find(TT_T("Held-#")) && TE_Find(TT_T("Nichts-#")));
-        T_ASSERT(!TE_Drawn("Kaserne") && !TE_Drawn("Ring") && !TE_Drawn("Startposition"));
+        T_ASSERT(nk_window_find(&te_nk, "tablepick"));
+        T_ASSERT(!TT_DrawnIn("tablepick", "Kaserne") && !TT_DrawnIn("tablepick", "Ring"));
+        T_ASSERT(!TT_DrawnIn("tablepick", "Startposition"));
         if (TE_Click(foot)) te.stage++;
         break;
     case 6: if (edtb.pick == TT_FOOT && TE_Click(ok)) te.stage++; break;
