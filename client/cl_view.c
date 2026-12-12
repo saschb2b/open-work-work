@@ -2,6 +2,7 @@
 #include <math.h> // isfinite()
 
 #include "client.h"
+#include "cl_replay.h"
 #include "sound/s_local.h"
 #include "tr_public.h"
 #include "common/map_load_debug.h"
@@ -886,7 +887,7 @@ void V_RenderView(void) {
         /* The world still fills the whole window with that framing, so a window wider than the HUD root shows the
          * map beside the console; SCR_DrawWorldMask keeps the HUD root's own bands black. */
         cl.viewDef.scissor = (rect_t) { 0, 0, 1, 1 };
-        cl.viewDef.rdflags = cl.playerstate.rdflags | RDF_FILL_SCISSOR;
+        cl.viewDef.rdflags = cl.playerstate.rdflags | RDF_FILL_SCISSOR | CL_ReplayViewFlags(); /* full vision: no fog */
         cl.viewDef.player = cl.playerstate.number;
         cl.viewDef.hover_entity = cl.hover_entity;
     
