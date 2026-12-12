@@ -252,6 +252,7 @@ int SV_FontIndex(cstring_t name, uint32_t fontSize);
 void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload);
 void SV_Multicast(vec3_t const *origin, multicast_t to);
 void SV_InitGameProgs(void);
+void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))); /* the game module's gi.error */
 
 // sv_main.c
 uint32_t SV_ConfigStringWireSize(uint32_t index);

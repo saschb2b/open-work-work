@@ -31,11 +31,8 @@ static type *Alloc##Name(void) { \
     } else { \
         if (!member##_used) member##_used = 1; \
         i = member##_used; \
-        if (i >= (POOL_CAP)) { \
-            fprintf(stderr, "WC3 pool %s exhausted\n", #member); \
-            gi.error("WC3 pool %s exhausted", #member); \
-            abort(); \
-        } \
+        if (i >= (POOL_CAP)) \
+            gi.error("WC3 pool %s exhausted", #member); /* drops the session; it used to abort the process */ \
         if (!member##_chunks[i / POOL_CHUNK]) \
             member##_chunks[i / POOL_CHUNK] = gi.MemAlloc(sizeof(member##_slot_t) * POOL_CHUNK); \
         member##_used++; \
@@ -116,7 +113,6 @@ static void *ComponentAlloc(componentId_t id) {
 #undef COMPONENT_ALLOC_CASE
     }
     gi.error("WC3 unknown component type %u", (unsigned)id);
-    abort();
 }
 
 static void ComponentRelease(component_t *record) {
@@ -126,7 +122,6 @@ static void ComponentRelease(component_t *record) {
 #undef COMPONENT_RELEASE_CASE
     }
     gi.error("WC3 unknown component type %u", (unsigned)record->id);
-    abort();
 }
 
 void *G_AllocDetachedComponent(componentId_t id) {

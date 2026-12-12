@@ -810,8 +810,9 @@ static void __attribute__((unused)) CM_ReadUnitDoodads(handle_t archive) {
     SFileCloseFile(file);
 }
 
-/* Reports only: CM_LoadMapFormat raises the error once the half-read map is cleared, since on the client Com_Error
- * unwinds the frame and the map's archive must not stay the first place every file is looked up. */
+/* Reports only: CM_LoadMapFormat raises the error once the half-read map is cleared, since the error unwinds the frame
+ * (Com_Error on the client, gi.error in the game module) and the map's archive must not stay the first place every
+ * file is looked up. */
 static void __attribute__((unused)) CM_ReadHeightmap(handle_t archive) {
     handle_t file;
     if (!SFileOpenFileEx(archive, "war3map.w3e", SFILE_OPEN_FROM_MPQ, &file)) {
@@ -1231,10 +1232,11 @@ void CM_ReadMapScript(handle_t archive) {
                 cm_loaded_map[0] ? cm_loaded_map : "(unknown)");
 }
 
-bool CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield) {
+/* A drop in CM_LoadMapFormat leaves the name and checksum of the map it refused; CM_IsMapLoaded still answers false,
+ * since the half-read map is cleared first, and the next load sets both again. */
+void CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield) {
     handle_t data;
     uint32_t size = 0;
-    bool loaded;
 
     cm_map_checksum = 0;
     snprintf(cm_loaded_map, sizeof(cm_loaded_map), "%s", mapFilename ? mapFilename : "");
@@ -1247,12 +1249,7 @@ bool CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield) {
         if (data) FS_FreeFile(data);
     }
     yield();
-    loaded = CM_LoadMapFormat(mapFilename, yield);
-    if (!loaded) {
-        cm_loaded_map[0] = '\0';
-        cm_map_checksum = 0;
-    }
-    return loaded;
+    CM_LoadMapFormat(mapFilename, yield);
 }
 
 uint32_t CM_GetMapChecksum(void) { return cm_map_checksum; }

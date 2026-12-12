@@ -42,11 +42,9 @@ void G_RestoreDestructableData(edict_t *ent) {
     DestructableData_t const *row;
     assert(ent && dstr);
     row = ent->data.DestructableData;
-    if (!row || !row->file) {
-        fprintf(stderr, "WC3 LoadGame: missing DestructableData %.4s\n", (char const *)&ent->class_id);
-        gi.error("WC3 LoadGame: missing destructable data");
-        return;
-    }
+    /* gi.error drops the load and never returns; it used to return, and a missing placement went on to apply the
+     * destructable's pathing (issue #479). */
+    if (!row || !row->file) gi.error("WC3 LoadGame: missing DestructableData %.4s", (char const *)&ent->class_id);
     dstr->alive_pathtex = M_LoadPathTex(row->pathingTexture);
     dstr->death_pathtex = M_LoadPathTex(row->deathPathingTexture);
     if (dstr->map_placed) {
@@ -58,11 +56,8 @@ void G_RestoreDestructableData(edict_t *ent) {
             found = true;
             break;
         }
-        if (!found) {
-            fprintf(stderr, "WC3 LoadGame: missing destructable placement %u %.4s\n",
-                    dstr->editor_id, (char const *)&ent->class_id);
-            gi.error("WC3 LoadGame: missing destructable placement");
-        }
+        if (!found)
+            gi.error("WC3 LoadGame: missing destructable placement %u %.4s", dstr->editor_id, (char const *)&ent->class_id);
     }
     if (dstr->dead) G_ApplyDestructableDeathPathing(ent);
     else G_ApplyDestructableAlivePathing(ent);

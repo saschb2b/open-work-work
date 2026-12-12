@@ -35,10 +35,9 @@ void Com_PumpMapPresentation(void) {
 }
 void Com_CommitLocalCheckpoint(cstring_t name) { (void)name; }
 void SV_ClearWorld(void) {}
-bool CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield) {
+void CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield) {
     (void)mapFilename;
     cm_loading = true; yield(); cm_loading = false;
-    return true;
 }
 uint32_t CM_GetMapChecksum(void) { return 0x1234; }
 doodad_t *CM_GetDoodads(void) { return NULL; }
@@ -238,9 +237,7 @@ static bool test_load_map(cstring_t mapFilename, mapLoadYield_t yield) {
     }
     if (session_fail_load) return false;
     SV_ModelIndex("World.mdx");
-    if (!CM_LoadMap(mapFilename, yield)) {
-        return false;
-    }
+    CM_LoadMap(mapFilename, yield);
     SV_ApplyLobbySettings((mapInfo_t *)CM_GetMapInfo());
     SV_ClearWorld();
     test_spawn_entities();
