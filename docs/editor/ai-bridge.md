@@ -57,7 +57,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_trig_list` | | Lists trigger categories, triggers and global variables |
 | `ed_trig_new` | `<name> [cat_idx] [custom:0\|1]` | Creates a trigger (or custom-text trigger) as one undoable `CMD_TRIGGERS` edit |
 | `ed_trig_code` | `<trig_idx> <jass_file>` | Replaces a trigger's custom JASS code from disk as one undoable `CMD_TRIGGERS` edit |
-| `ed_validate` | | Runs `jass_check` on `war3map.j` and returns pass or the first error line and message |
+| `ed_validate` | | Writes `war3map.j` from changed triggers, as a save does, then runs `jass_check` on it and returns pass or the first error line and message |
 | `ed_undo`, `ed_redo` | `[count]` | Steps the undo or redo history |
 | `ed_newmap` | `<w> <h> <tileset> [layer] [none\|shallow\|deep]` | Creates and opens a new map programmatically |
 | `ed_open`, `ed_save`, `ed_saveas` | `[path]` | Opens a map, saves in place, or saves to a user map path under `Maps\` |
