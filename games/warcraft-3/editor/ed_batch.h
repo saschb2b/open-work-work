@@ -18,6 +18,10 @@ bool Ed_BatchTake(edCmd_t const *cmd);
  * itself for one edit). Nothing for a batch of another document, which ed_tabs.c closed when it left. */
 void Ed_BatchEnd(void);
 bool Ed_BatchOpen(void);
+/* One level of a batch opened on the open map, and one closed, the last putting it into the history: ed_begin and
+ * ed_end, and a command that makes many edits as one (ed_scatter), inside a request's batch or alone. */
+void Ed_BatchBegin(void);
+void Ed_BatchClose(void);
 void Ed_BatchInit(void);
 void Ed_BatchShutdown(void);
 

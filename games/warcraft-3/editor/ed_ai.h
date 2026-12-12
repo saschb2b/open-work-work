@@ -8,6 +8,7 @@
  *   ed_ai_terrain.c terrain queries (ed_terrain_query), sculpting/painting (ed_terrain), new map (ed_newmap)
  *   ed_ai_obj.c     Object Editor (ed_obj_list/new/get/set/reset), triggers & JASS (ed_trig_list/new/code, ed_validate)
  *   ed_ai_scen.c    players (ed_player) and Map Properties' description texts (ed_mapinfo)
+ *   ed_ai_scatter.c doodads strewn where the ground takes them (ed_scatter)
  */
 #ifndef ed_ai_h
 #define ed_ai_h
@@ -36,5 +37,7 @@ void Ed_AIObjInit(void);
 void Ed_AIObjShutdown(void);
 void Ed_AIScenInit(void);
 void Ed_AIScenShutdown(void);
+void Ed_AIScatterInit(void);
+void Ed_AIScatterShutdown(void);
 
 #endif

@@ -53,6 +53,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_terrain` | `<circle cx cy r \| rect x0 y0 x1 y1> <op> [arg...]` | One undoable `CMD_TERRAIN` edit: `tile <4cc\|slot>`, `blight`, `unblight`, `boundary`, `unboundary`, `height <z>`, `raise <dz>`, `lower <dz>`, `smooth`, `cliff <0..15> [cliff4cc]`, `water <shallow\|deep\|dry> [cliff4cc]`, `ramp`. Lifts standing objects and rebuilds `wpm` and `shd` |
 | `ed_spawn` | `<id4cc> <owner> <x> <y> [facing]` | Places a unit, building, hero, item or start location as one undoable edit |
 | `ed_doodad` | `<id4cc> <x> <y> [facing] [scale] [variation]` | Places a doodad or destructable as one undoable edit |
+| `ed_scatter` | `<id4cc[,id4cc...]> <circle cx cy r \| rect x0 y0 x1 y1> <count> [spacing] [seed]` | Strews doodads over a shape where the ground takes them, as one edit ([scattering doodads](ai-scatter.md)) |
 | `ed_region` | `<name> <minx> <miny> <maxx> <maxy>` | Creates a named region snapped to the 32-unit grid as one undoable edit |
 | `ed_cam_add` | `<name> <x> <y> [dist] [aoa] [rot]` | Creates a named camera as one undoable edit |
 | `ed_move_obj` | `<units\|doodads\|regions\|cameras> <index> <x> <y>` | Moves a placed object, region or camera as one undoable edit |
