@@ -25,10 +25,13 @@ uint32_t SetPlayerStartLocation(jass_t *j) {
     if (whichPlayer) PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
     return 0;
 }
+/* Unlike SetPlayerStartLocation, the lobby's placement keeps a forced location (G_PlaceStartLocations). */
 uint32_t ForcePlayerStartLocation(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t startLocIndex = jass_checkinteger(j, 2);
-    if (whichPlayer) PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
+    if (!whichPlayer) return 0;
+    PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
+    if (PLAYER_NUM(whichPlayer) < 32) level.setup.forced_start_locations |= 1u << PLAYER_NUM(whichPlayer);
     return 0;
 }
 uint32_t SetPlayerColor(jass_t *j) {

@@ -442,6 +442,14 @@ bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
                          (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0;
 }
 
+/* The owner's advanced grant to the viewer. The lobby's Full Shared Unit Control (WC3_MAP_SHARED_ADVANCED_CONTROL)
+ * makes every basic grant a full one: in 1.29.2 its Allies dialog still grants only ALLIANCE_SHARED_CONTROL (measured,
+ * docs/games/warcraft-3/lobby-options.md), so the flag, not a second alliance bit, widens what that grant allows. */
+static bool G_AdvancedControlGranted(uint32_t owner, uint32_t viewer) {
+    uint32_t const full = (level.setup.map_flags & WC3_MAP_SHARED_ADVANCED_CONTROL) ? 1u << ALLIANCE_SHARED_CONTROL : 0;
+    return level.alliances[owner][viewer] & ((1u << ALLIANCE_SHARED_ADVANCED_CONTROL) | full);
+}
+
 /* Full/advanced sharing is required to use another player's production,
  * upgrades and research. Orders to an allied army require only basic control.
  * Resource charges themselves remain owned by the producing unit's player. */
@@ -455,9 +463,7 @@ bool G_CanViewTeamResources(uint32_t viewer, uint32_t owner) {
     if (viewer >= MAX_PLAYERS || owner >= PLAYER_NEUTRAL_AGGRESSIVE ||
         viewer == owner)
         return false;
-    return G_PlayerTreatsPlayerAsAlly(viewer, owner) &&
-           (level.alliances[owner][viewer] &
-            (1u << ALLIANCE_SHARED_ADVANCED_CONTROL)) != 0;
+    return G_PlayerTreatsPlayerAsAlly(viewer, owner) && G_AdvancedControlGranted(owner, viewer);
 }
 
 bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
@@ -467,9 +473,7 @@ bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
     owner = ent->s.player;
     if (owner == client->ps.number) return true;
     /* The owner's advanced grant to the viewer, the same row G_UnitCanControl reads. */
-    return owner < MAX_PLAYERS &&
-           (level.alliances[owner][client->ps.number] &
-            (1u << ALLIANCE_SHARED_ADVANCED_CONTROL)) != 0;
+    return owner < MAX_PLAYERS && G_AdvancedControlGranted(owner, client->ps.number);
 }
 
 void G_UpdateClientSelections(void) {
