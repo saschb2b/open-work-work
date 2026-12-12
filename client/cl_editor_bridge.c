@@ -15,11 +15,14 @@
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
+#include <direct.h>
 #include <process.h>
 #define CL_BRIDGE_PID() ((int)_getpid())
+#define CL_BRIDGE_GETCWD _getcwd
 #else
 #include <unistd.h>
 #define CL_BRIDGE_PID() ((int)getpid())
+#define CL_BRIDGE_GETCWD getcwd
 #endif
 
 #include "client.h"
@@ -62,9 +65,11 @@ static void CL_BridgeClearLines(void) {
     cl_bridge.count = 0, cl_bridge.failed = cl_bridge.overflow = false;
 }
 
-/* Write session.json so an external client can discover this live editor process and bridge directory. */
+/* Write session.json so an external client can discover this live editor process and bridge directory, and the
+ * working folder the renderer's `screenshot` writes screenshots/shotNNNN.jpg under (a relative path): the client
+ * cannot find a picture without it, as the process was started from wherever its launcher stood. */
 static bool CL_BridgeWriteSession(void) {
-    PATHSTR dst, tmp;
+    PATHSTR dst, tmp, cwd;
     if (snprintf(dst, sizeof(dst), "%s/session.json", cl_bridge.dir) >= (int)sizeof(dst) ||
         snprintf(tmp, sizeof(tmp), "%s/session.json.tmp", cl_bridge.dir) >= (int)sizeof(tmp))
         return false;
@@ -72,6 +77,10 @@ static bool CL_BridgeWriteSession(void) {
     if (!f) return false;
     fprintf(f, "{\"pid\":%d,\"api\":%u,\"dir\":", CL_BRIDGE_PID(), EDITOR_API_VERSION);
     CL_BridgeJsonStr(f, cl_bridge.dir);
+    if (CL_BRIDGE_GETCWD(cwd, sizeof(cwd))) {
+        for (string_t p = cwd; *p; p++) if (*p == '\\') *p = '/';
+        fputs(",\"cwd\":", f), CL_BridgeJsonStr(f, cwd);
+    } else fprintf(stderr, "editor: ai bridge cannot name its working folder; --shot will not find screenshots\n");
     fputs("}\n", f);
     if (fclose(f)) return remove(tmp), false;
     remove(dst);

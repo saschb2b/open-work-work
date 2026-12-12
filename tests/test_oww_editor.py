@@ -76,6 +76,33 @@ class EditorBridgeClientTest(unittest.TestCase):
             (bdir / "session.json").write_text(json.dumps({"pid": 99999999, "api": 6}), encoding="utf-8")
             self.assertIsNone(oww_editor.find_session(bdir))
 
+    def test_shot_is_found_under_the_working_folder_session_json_names(self):
+        with tempfile.TemporaryDirectory() as td:
+            bdir, cwd = Path(td) / "bridge", Path(td) / "cwd"
+
+            def responder(cmds):
+                if "screenshot" in cmds:
+                    (cwd / "screenshots").mkdir(parents=True, exist_ok=True)
+                    (cwd / "screenshots" / "shot0000.jpg").write_bytes(b"jpg")
+                return True, ["ok"]
+
+            fake = FakeBridge(bdir, responder)
+            fake.start()
+            try:
+                (bdir / "session.json").write_text(json.dumps({"pid": os.getpid(), "api": 6, "cwd": str(cwd)}),
+                                                   encoding="utf-8")
+                ok, text, pic = oww_editor.run_commands(["ed_info"], bdir, capture=True, home=Path(td) / "home",
+                                                        timeout=3.0)
+                self.assertTrue(ok)
+                self.assertEqual(pic, cwd / "screenshots" / "shot0000.jpg")
+                self.assertIn("screenshot: ", text)
+                (bdir / "session.json").write_text(json.dumps({"pid": os.getpid(), "api": 6}), encoding="utf-8")
+                ok, text, pic = oww_editor.run_commands(["ed_info"], bdir, capture=True, timeout=3.0)
+                self.assertIsNone(pic)
+                self.assertIn("names no working folder", text)
+            finally:
+                fake.close()
+
     def test_send_and_mcp_editor_run_roundtrip(self):
         with tempfile.TemporaryDirectory() as td:
             bdir = Path(td) / "bridge"

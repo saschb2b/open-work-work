@@ -15,8 +15,11 @@ viewport immediately, so the user can watch edits happen and undo any AI step wi
   runs (visible window, no `com_frame_limit`, no `com_cmdfile`) default to `auto`, which resolves to
   `<user_dir>/editor-bridge` (`FS_UserPath`). Headless runs and tests keep the bridge off unless they explicitly set
   `ed_bridge`.
-- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":6,"dir":"..."}`) and removes it on clean
-  exit.
+- **Discovery:** on start the editor writes `session.json` (`{"pid":N,"api":6,"dir":"...","cwd":"..."}`) and
+  removes it on clean exit. `cwd` is the editor's working folder: `screenshot` writes `screenshots/shotNNNN.jpg`
+  relative to it (`renderer/r_main.c`), wherever the launcher stood, so `--shot` looks there and nowhere else
+  (`editor_bridge_cwd.*`, `games/warcraft-3/tests/test_editor_bridge_cwd.c`). Before, the tools looked in the user
+  folder and never found a picture.
 - **Request:** the client writes `request.cmd.tmp` with an optional first line `// id:<token>` followed by one or more
   editor commands, then atomically renames it to `request.cmd`.
 - **Response:** the editor consumes `request.cmd`, runs all commands (including multi-frame commands such as
