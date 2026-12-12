@@ -2020,6 +2020,8 @@ static void G_RunFrame(void) {
     /* After the resource compare pass so Team Resources follows an owner's
      * gold/lumber/food change in the same frame as that owner's console. */
     G_UpdateMultiboards();
+    /* Again: the leaderboard hangs below the multiboard, so a board that changed height this frame re-anchors it. */
+    G_UpdateLeaderboards();
     G_UpdateClientUnitShortcuts();
 
     /* RemovePlayer queues its fallback result UI instead of writing it inline.

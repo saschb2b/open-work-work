@@ -79,12 +79,30 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
 | `MultiboardBackdrop` | `TOPRIGHT` button `BOTTOMRIGHT` +0.0057 up, `TOPLEFT` strip `BOTTOMLEFT` +0.0057 up | the cells' backdrop, no height in the FDF |
 | `MultiboardListContainer` | `TOPLEFT` (0.001, -0.0048), `BOTTOMRIGHT` (-0.001, 0.001) of the backdrop | parent of the cell frames |
 
-- **Placement.** Retail places the board in code, not FDF. `Multiboard` hangs from `hud.corner`, a full-width
-  (`UIFLAG_EXTEND_WIDESCREEN_X`) anchor shared with the timer dialog and leaderboard, at `TOPRIGHT`
-  (-0.006, -(0.035 + timer offset + leaderboard offset)): the Hero shortcuts' inset mirrored to the screen's right edge,
-  below the resource bar, under any timer dialog and leaderboard the viewer sees. On a 16:9 window that is the right
-  edge of the whole screen, not of the centered 4:3 HUD root (confirmed against a 16:9 1.29.2 capture: top border at
-  ~0.0385 FDF, right border ~0.010 from the screen edge, header/body seam at ~0.057 FDF).
+- **Placement.** Retail places the board in code, not FDF. 1.29.2 hangs it right under the resource bar, flush with
+  the bar's right edge, so on a 16:9 window it sits at the centered 4:3 HUD's edge while the timer dialog and the Hero
+  shortcuts take the screen's edges. `Multiboard` hangs from `hud.boards` at `TOPRIGHT` (0, -0.0233)
+  (`HUD_MULTIBOARD_TOP_Y`), or 0.035 plus the timer offset below a timer dialog the viewer sees. `UI_WriteBoardColumn`
+  writes `hud.boards` per viewer: the 4:3 HUD in the Classic HUD, the whole screen (`UIFLAG_EXTEND_WIDESCREEN_X`) in
+  the Modern HUD, which pins the resource bar to the screen's edge, so the board follows the bar in both. `ui_hud`
+  dirties both board layers. The timer dialog keeps `hud.corner`, the full-width anchor.
+- **Leaderboard below.** With both shown, 1.29.2 draws the multiboard on top and the leaderboard below it, whichever
+  was displayed first. The leaderboard's top is `UI_MultiboardBottom` + 0.0044 (`HUD_BOARD_STACK_GAP`), or the stock
+  0.035 when no multiboard shows. `UI_WriteMultiboard` keeps each viewer's board bottom in `hud.multiboard_bottom` and
+  dirties the leaderboard when it changes, and `G_RunFrame` runs `G_UpdateLeaderboards` again after
+  `G_UpdateMultiboards`, so a folded or resized board moves the leaderboard in the same frame. Tests:
+  `wc3_board_stack.*`, `wc3_multiboard_layout.*`.
+- **How the placement was measured** (#466). Probe maps on `(2)BootyBay.w3m` as for the widths below: a Paladin for
+  Player(0), a 4x4 "rc" board, and variants adding a timer dialog, a one-row leaderboard (`LeaderboardSetSizeByItemCount`
+  or it stays hidden), or showing the leaderboard before the board. 1.29.2 ran with `-window` on Xvfb, framebuffer read
+  with `-fbdir`: a 1024x576 screen gives a 640x360 window (600 px per FDF unit), a 2560x1440 screen a 1920x1080 one
+  (1800 px). Border extents in 4:3 FDF coordinates: the board's border 0.0261 down, right edge 0.7967 (0.0033 inside
+  the 4:3 edge); a leaderboard alone 0.0378 down, right edge 0.7917; stacked, the leaderboard's border 0.0111 below the
+  board's. The timer dialog's border is 0.0383 down and 0.010 from the screen's edge. `-graphicsapi OpenGL2` and
+  `Direct3D9` (with `WINEDLLOVERRIDES=d3d9=b`: DXVK presents through Vulkan, which `-fbdir` does not see) and the
+  registry's `fixedaspect` 0 or 1 all draw the same. Our own border art sits about 0.003 inside each frame edge, which
+  the two constants account for. An earlier capture of unknown setup (PR #372's, no widescreen console fillers) showed
+  the board at the screen's edge; no 1.29.2 run here reproduced it.
 - **SetAllPoints keeps the frame's own points.** `stb_fdf.h` fills only the edges a frame's own `SetPoint` lines left
   open. Replacing them laid the title strip over the minimize button; `MultiBoard.fdf` is the only retail frame doing
   both.
@@ -137,7 +155,7 @@ later and `click_at` on the button centre (1258, 56 at 1280x720).
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** cell widths, the 0.03 default and row 0's board width are measured (see [HUD](#hud)); 16:9 corner placement, row pitch (~0.0137 FDF), and unclipped cell text overflow are confirmed against a 1.29.2 capture. Open: the hidden-display captures above drew the board at the right edge of the centered 4:3 area (1020 of a 1024-px window, with widescreen console fillers), where the earlier capture shows it at the screen's edge.
+- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); row pitch (~0.0137 FDF) and unclipped cell text overflow are confirmed against a 1.29.2 capture. Open: a 4-row probe board's body is 0.0617 tall in 1.29.2 and 0.0583 here; and 1.29.2 drew neither the multiboard nor a leaderboard while a timer dialog showed, in whichever order the probe displayed them, where this engine stacks them below it.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 

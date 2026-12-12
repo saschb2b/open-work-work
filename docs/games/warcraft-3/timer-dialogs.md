@@ -52,7 +52,8 @@ UI\\FrameDef\\UI\\TimerDialog.fdf
 ```
 
 Every dialog displayed to a player is drawn, in **one row** at the top-right of `hud.corner`, the full-width HUD
-anchor it shares with the leaderboard and the [multiboard](multiboard-and-texttag.md#hud), which stack below it. This
+anchor: at the screen's edge on a 16:9 screen, while the leaderboard and the
+[multiboard](multiboard-and-texttag.md#hud) hang at the 4:3 HUD's edge under the resource bar and drop below it. This
 is 1.29.2's layout, measured on a probe map (a copy of `(2)BootyBay.w3m` that creates and displays a 90 s "Short"
 dialog, then a 3725 s "Long" one; issue #474):
 

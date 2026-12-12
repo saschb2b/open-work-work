@@ -8,13 +8,12 @@
 #include "shared/test.h"
 
 void CL_ParseLayout(sizeBuf_t *msg);
-bool G_TestAuthorMultiboard(uint32_t cols, bool minimized, uint32_t numbers[6]);
+bool G_TestAuthorMultiboard(uint32_t cols, bool minimized, bool modern, uint32_t numbers[6]);
 
 /* Frames G_TestAuthorMultiboard reports, in its order. */
 typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FRAMES } multiboardTestFrame_t;
 
-#define MB_EDGE 0.006f        // FDF units; HUD_HERO_SHORTCUT_EDGE_X, the board's gap to the screen's right edge
-#define MB_TOP 0.035f         // FDF units; HUD_HERO_SHORTCUT_TOP_Y, below the resource bar and upper buttons
+#define MB_TOP 0.0233f        // FDF units; HUD_MULTIBOARD_TOP_Y, just below the 0.0218-tall resource bar
 #define MB_SQUARE 0.026f      // FDF units; the fixture's Multiboard/minimize button square (retail 0.024)
 #define MB_OVERLAP 0.0061f    // FDF units; the fixture's strip and body overlap into the button (retail 0.0057)
 #define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
@@ -35,7 +34,7 @@ static vec2_t mb_text_size(drawText_t const *text) {
 
 /* Authors the board, hands the layer to the client as svc_layout would and lays it out on a window of `size`.
  * rects[] gets each reported frame's resolved rect in UI units (y down); false when the layer did not arrive. */
-static bool mb_layout(size2_t size, uint32_t cols, bool minimized, rect_t rects[MB_FRAMES]) {
+static bool mb_layout(size2_t size, uint32_t cols, bool minimized, bool modern, rect_t rects[MB_FRAMES]) {
     uint32_t numbers[MB_FRAMES] = { 0 };
     refExport_t const old = re;
     sizeBuf_t const multicast = sv.multicast;
@@ -47,7 +46,7 @@ static bool mb_layout(size2_t size, uint32_t cols, bool minimized, rect_t rects[
     re.GetTextSize = mb_text_size;
     CL_CanvasInit();
     SZ_Init(&sv.multicast, sv.multicast_buf, MAX_MSGLEN);
-    ok = G_TestAuthorMultiboard(cols, minimized, numbers);
+    ok = G_TestAuthorMultiboard(cols, minimized, modern, numbers);
     if (ok) {
         sizeBuf_t msg = sv.multicast;
         msg.readcount = 0;
@@ -69,19 +68,25 @@ static bool mb_layout(size2_t size, uint32_t cols, bool minimized, rect_t rects[
 
 static float mb_right(rect_t r) { return r.x + r.w; }
 
-/* The board hangs from the screen's top-right corner below the resource bar at every aspect: on a 16:9 window the
- * whole screen, not the centered 4:3 HUD root. The title strip ends inside the minimize button, the cells' backdrop
- * spans from the strip's left edge to the button's right edge, and the strip is as wide as the title or the cells. */
-TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) {
-    struct { size2_t size; float width; } const screens[] = { { {1024, 768}, 0.8f }, { {1280, 720}, 1.0666667f } };
+/* The board hangs under the resource bar, flush with its right edge (1.29.2 at 16:9, #466): in the Classic HUD that
+ * is the centered 4:3 HUD's edge, in the Modern HUD, which pins the resource bar to the screen's edge, the screen's.
+ * The title strip ends inside the minimize button, the cells' backdrop spans from the strip's left edge to the
+ * button's right edge, and the strip is as wide as the title or the cells. */
+TEST(wc3_multiboard_layout, board_hangs_under_the_resource_bar_in_classic_and_modern) {
+    struct { size2_t size; float width; bool modern; } const screens[] = {
+        { {1024, 768}, 0.8f, false },
+        { {1280, 720}, 1.0666667f, false },
+        { {1280, 720}, 1.0666667f, true },
+    };
     FOR_LOOP(s, sizeof(screens) / sizeof(screens[0])) {
         rect_t r[MB_FRAMES];
         float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_CORNER_ART;
-        T_ASSERT(mb_layout(screens[s].size, 2, false, r));
+        float const column = screens[s].modern ? screens[s].width : 0.8f;
+        T_ASSERT(mb_layout(screens[s].size, 2, false, screens[s].modern, r));
         T_FEQ(SCR_UICanvasWidth(), screens[s].width, 0.0001f);
-        T_FEQ(r[MB_CORNER].x, 0.0f, MB_EPS);
-        T_FEQ(r[MB_CORNER].w, screens[s].width, MB_EPS);
-        T_FEQ(mb_right(r[MB_ROOT]), screens[s].width - MB_EDGE, MB_EPS);
+        T_FEQ(r[MB_CORNER].x, (screens[s].width - column) / 2.0f, MB_EPS);
+        T_FEQ(r[MB_CORNER].w, column, MB_EPS);
+        T_FEQ(mb_right(r[MB_ROOT]), (screens[s].width + column) / 2.0f, MB_EPS);
         T_FEQ(r[MB_ROOT].y, MB_TOP, MB_EPS);
         T_FEQ(r[MB_ROOT].w, MB_SQUARE, MB_EPS);
         T_FEQ(r[MB_ROOT].h, MB_SQUARE, MB_EPS);
@@ -107,9 +112,9 @@ TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) 
 /* Eight 0.05 cells outgrow the title: the strip widens until the backdrop holds the cells inside its border insets. */
 TEST(wc3_multiboard_layout, wide_cells_widen_the_title_strip_and_backdrop) {
     rect_t r[MB_FRAMES];
-    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 8, false, r));
+    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 8, false, false, r));
     T_FEQ(r[MB_BODY].w - 2.0f * MB_INSET, 8.0f * MB_CELL, MB_EPS);
-    T_FEQ(mb_right(r[MB_ROOT]), 1.0666667f - MB_EDGE, MB_EPS);
+    T_FEQ(mb_right(r[MB_ROOT]), (1.0666667f + 0.8f) / 2.0f, MB_EPS);
     T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
 }
 
@@ -127,7 +132,7 @@ TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
     re.GetTextSize = mb_text_size;
     CL_CanvasInit();
     SZ_Init(&sv.multicast, sv.multicast_buf, MAX_MSGLEN);
-    T_ASSERT(G_TestAuthorMultiboard(4, false, numbers));
+    T_ASSERT(G_TestAuthorMultiboard(4, false, false, numbers));
     {
         sizeBuf_t msg = sv.multicast;
         msg.readcount = 0;
@@ -157,8 +162,8 @@ TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
 /* A minimized board keeps its title strip and button in place and writes no backdrop below. */
 TEST(wc3_multiboard_layout, minimized_board_keeps_the_strip_in_the_corner) {
     rect_t open[MB_FRAMES], folded[MB_FRAMES];
-    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, false, open));
-    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, true, folded));
+    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, false, false, open));
+    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, true, false, folded));
     T_FEQ(folded[MB_STRIP].x, open[MB_STRIP].x, MB_EPS);
     T_FEQ(folded[MB_STRIP].w, open[MB_STRIP].w, MB_EPS);
     T_FEQ(mb_right(folded[MB_ROOT]), mb_right(open[MB_ROOT]), MB_EPS);
