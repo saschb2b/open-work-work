@@ -8,6 +8,8 @@
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
     wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
+    wc3fixturegen.py <dir> weather         the direct launch map in TFT's format with weather in war3map.w3i, in
+                                           war3map.w3r and in its script, as (2)EchoIsles.w3x has it
     wc3fixturegen.py <dir> script          <dir>/war3map.j: the direct launch's script with a timer trigger typed in,
                                            which maptool -script puts in Maps/Launch-script.w3m (docs/editor.md)
     wc3fixturegen.py <dir> newmap-script   <dir>/war3map.j: the script pasted into a map New Map makes, which
@@ -129,6 +131,33 @@ def edited_script():
     return SCRIPT_TRIGGER + script[:end] + SCRIPT_CALL + script[end:]
 
 
+# The weather launch fixture (docs/games/warcraft-3/weather.md): stock (2)EchoIsles.w3x's shape. war3map.w3i names the
+# global weather RAlr and war3map.w3r's region RLlr, and the script creates each as World Editor writes it: the global
+# one over the whole map at the start of main(), the region's in CreateRegions.
+WEATHER_REGION = (-512, -256, -256, 256)
+WEATHER_SCRIPT = (
+    "globals\nrect gg_rct_Rain = null\nendglobals\n"
+    "function CreateRegions takes nothing returns nothing\n"
+    "local weathereffect we\n"
+    "set gg_rct_Rain = Rect( {:.1f}, {:.1f}, {:.1f}, {:.1f} )\n".format(*WEATHER_REGION) +
+    "set we = AddWeatherEffect( gg_rct_Rain, 'RLlr' )\n"
+    "call EnableWeatherEffect( we, true )\n"
+    "endfunction\n")
+WEATHER_MAIN = (
+    "local weathereffect we\n"
+    "set we = AddWeatherEffect( Rect(-2048.0,-2048.0,2048.0,2048.0), 'RAlr' )\n"
+    "call EnableWeatherEffect( we, true )\n"
+    "call CreateRegions(  )\n")
+
+
+def generate_weather(directory):
+    main = "function main takes nothing returns nothing\n"
+    script = WEATHER_SCRIPT + launch_script("direct").replace(main, main + WEATHER_MAIN)
+    generate(directory, "Map launch fixture (weather)", (1, 1, 1, 1, 3), script, weather="RAlr")
+    region = pack("4f", *WEATHER_REGION) + string("Rain") + pack("2I", 0, fourcc("RLlr")) + string("")
+    write_files(directory, {"war3map.w3r": pack("2I", 5, 1) + region + pack("4B", 255, 255, 255, 255)})
+
+
 # What test_editor_newmap.c pastes into the map File > New Map makes (docs/editor/new-map.md), which has no script:
 # config() sets up its one player, main() checks it. maptool -script -j puts the same into Launch-newmap.
 NEWMAP_SCRIPT = (
@@ -141,16 +170,22 @@ NEWMAP_SCRIPT = (
     "endfunction\n")
 
 
-def generate(directory, name, players, script, flags=0x40, races=None, force=3, teams=None):
+def generate(directory, name, players, script, flags=0x40, races=None, force=3, teams=None, weather=None):
     directory.mkdir(parents=True, exist_ok=True)
     # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human;
-    # force is the team's flags (3: allied, allied victory).
-    info = pack("3I", 18, 1, 6060)
+    # force is the team's flags (3: allied, allied victory). weather writes TFT's format 25 instead, whose global
+    # weather is that rawcode, with no loading or prologue model, fog, sound or light environment or water tint.
+    tft = weather is not None
+    info = pack("3I", 25 if tft else 18, 1, 6072 if tft else 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
         info += string(value)
     info += pack("8f4i2IIcI", -1536, -1536, -1536, 1536, 1536, 1536, 1536, -1536,
                  4, 4, 4, 4, 24, 24, flags, b"L", 0xFFFFFFFF)
-    info += b"\0" * 3 + pack("I", 0) + b"\0" * 3 + pack("I", len(players))
+    model = b"\0" if tft else b""
+    info += model + b"\0" * 3 + pack("I", 0) + model + b"\0" * 3
+    if tft:
+        info += pack("I3f4BI", 0, 0, 0, 0, 0, 0, 0, 0, fourcc(weather)) + b"\0\0" + pack("4B", 0, 0, 0, 0)
+    info += pack("I", len(players))
     for number, player_type in enumerate(players):
         info += pack("4I", number, player_type, races[number] if races else 1, 1) + string(f"Player {number + 1}")
         info += pack("2f2I", -256 + number * 512, 0, 0, 0)
@@ -160,7 +195,7 @@ def generate(directory, name, players, script, flags=0x40, races=None, force=3, 
     # teams names each force with its player mask; without it one "Team 1" holds every player.
     teams = teams or (("Team 1", mask),)
     info += pack("I", len(teams)) + b"".join(pack("2I", force, players_in) + string(team) for team, players_in in teams)
-    info += pack("3I", 0, 0, 0)
+    info += pack("3I", 0, 0, 0) + (pack("I", 0) if tft else b"")  # 25 adds the random item tables' count
     (directory / "war3map.w3i").write_bytes(info)
     terrain = b"W3E!" + pack("IcI", 11, b"L", 0)
     terrain += pack("I", 1) + b"Ldrt" + pack("I", 0)
@@ -596,6 +631,8 @@ if __name__ == "__main__":
         write_files(target, {"war3map.w3r": pack("2I", 5, 0), "war3map.w3c": pack("2I", 0, 0)})
     elif kind == "placed":
         generate_placed(target)
+    elif kind == "weather":
+        generate_weather(target)
     elif kind == "script":
         target.mkdir(parents=True, exist_ok=True)
         (target / "war3map.j").write_bytes(edited_script().encode())

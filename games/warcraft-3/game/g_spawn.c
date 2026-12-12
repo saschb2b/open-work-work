@@ -963,7 +963,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     }
     if (mapinfo)
         G_SetCameraBounds(mapinfo->cameraBounds.bounds);
-    G_WeatherInitMap();
+    /* No weather from war3map.w3i or war3map.w3r: as in 1.29.2, the map's weather is what its script creates (World
+     * Editor writes both into main and CreateRegions). Starting them here as well ran each effect twice (issue #430). */
 
     G_PoolsReset();
     globals.num_edicts = game.max_clients;

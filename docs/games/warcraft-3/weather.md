@@ -7,23 +7,44 @@ visual definition is `TerrainArt\Weather.slk`; a weather rawcode such as `RAhr`
 selects one SLK row.  It is not an MDX model entity and it does not change
 pathfinding, fog-of-war simulation, combat, or unit state.
 
-Open Work Work has three sources of weather instances:
+A map's weather has one source, its script: JASS `AddWeatherEffect(rect, id)`
+makes a disabled handle, which becomes visible after
+`EnableWeatherEffect(handle, true)` and is destroyed by
+`RemoveWeatherEffect(handle)`. Creating a weather effect and turning it on are
+separate operations, as in GUI triggers.
 
-1. `war3map.w3i` global `weatherID` -> one enabled effect covering
-   `CM_GetWorldBounds()`;
-2. `war3map.w3r` v5 region weather IDs -> one enabled effect per authored
-   weather region;
-3. JASS `AddWeatherEffect(rect, id)` -> one disabled handle which becomes visible
-   after `EnableWeatherEffect(handle, true)` and is destroyed by
-   `RemoveWeatherEffect(handle)`.
+### Script Weather Only
 
-The explicit enable step matches normal Warcraft GUI/JASS usage: creating a
-weather effect and turning it on are separate operations.
+World Editor stores the map's weather twice: in its own files, and in the
+`war3map.j` it generates from them.
+
+| Authored in | World Editor writes into `war3map.j` | The game reads the file |
+|---|---|---|
+| `war3map.w3i` global weather (TFT format 25+) | `main`: `set we = AddWeatherEffect( Rect(...), 'RAlr' )`, `call EnableWeatherEffect( we, true )` | yes, but not its weather |
+| `war3map.w3r` region weather | `CreateRegions`: the same two lines over `gg_rct_<name>` | no |
+
+Retail 1.29.2 draws only the weather the script creates (issue #430):
+
+- `Warcraft III.exe` names the map files it opens by extension (`.w3e`,
+  `.w3i`, `.doo`, `.wpm`, `.shd`, `.mmp`, `.wts`, the object files); `.w3r`,
+  `.w3c`, `.w3s`, `.wtg` and `.wct` appear only in `World Editor.exe`
+  (`strings -n 3 'Warcraft III.exe' | grep -x '\.w3.'`).
+- A copy of `(2)EchoIsles.w3x` whose `main` names `LRaa` while its
+  `war3map.w3i` still names `RAlr` drew `LRaa` and no `RAlr`-coloured draw in a
+  6 s capture ([alphaMode 1](#alphamode-1-additive)).
+
+So the game starts no weather from `war3map.w3i` or `war3map.w3r`; until
+issue #430 it started both as well, and stock `(2)EchoIsles.w3x` ran two `RAlr`
+effects. A map with no script has no `main` and no weather; the game already
+plays nothing of such a map (its units are the script's too). The map editor
+keeps the script's weather lines in step with Map Properties and the region
+dialog (`W3_MainEnv`, `W3_JassRegions` in `games/warcraft-3/common/`,
+[map script](../../editor/map-script.md)).
 
 ## Data Flow
 
 ```text
-W3I global weather / W3R region weather / JASS weather native
+            JASS weather natives (war3map.j)
                          |
                          v
 games/warcraft-3/game/g_weather.c
@@ -49,12 +70,10 @@ rule in `docs/architecture/server-selected-effects.md`.
 
 ## W3R Weather Fields
 
-`games/warcraft-3/common/world_w3.c` reads the version-5 `war3map.w3r` layout.
-Only bounds and non-zero weather rawcodes are retained because the region name,
-ambient-sound string, editor ID, and colour are not needed by the weather
-renderer.
-
-A v5 disk record is:
+A region's weather is the `weather_id` of its version-5 `war3map.w3r` record.
+Only the map editor reads the file (`games/warcraft-3/common/w3_regions.c`,
+[regions and cameras](../../editor/regions-and-cameras.md)); the game does not
+([Script Weather Only](#script-weather-only)). A v5 disk record is:
 
 ```text
 float left, bottom, right, top
@@ -65,9 +84,7 @@ cstring ambient_sound
 byte blue, green, red, alpha/reserved
 ```
 
-The parser validates version 5 and bounds the allocation from the remaining
-file size before reading map-controlled counts.  Format reference:
-ChiefOfGxBxL/WC3MapSpecification `Regions/5.md`.
+Format reference: ChiefOfGxBxL/WC3MapSpecification `Regions/5.md`.
 
 ## Weather.slk
 
@@ -417,8 +434,8 @@ datagram. The client caches that set in `client_state` and passes it through
 `viewDef`; the renderer reconciles its particle runtime while rendering, so
 packet loss and reconnects converge without a renderer command API.
 
-Map-authored W3I/W3R weather starts enabled.  JASS-created weather starts
-disabled until `EnableWeatherEffect(..., true)`.
+Weather starts disabled until `EnableWeatherEffect(..., true)`; World Editor's
+script enables each effect it creates.
 
 The fixed weather registry and `next_weather_id` are part of WC3 save format
 version 10.  `weathereffect` JASS values snapshot as stable registry-slot
@@ -464,8 +481,7 @@ confirmed strongly enough:
 - `angx`/`angy` currently use the conventional vertical-vector X/Y rotation;
   exact retail sign/order quirks have not been claimed;
 - overlapping weather effects are independently composited; retail edge/fade
-  quirks have not been claimed;
-- only `war3map.w3r` version 5 is accepted by the new region-weather parser.
+  quirks have not been claimed.
 
 These are compatibility follow-ups, not reasons to put guesses into the current
 renderer.
@@ -476,9 +492,14 @@ In-engine tests in `games/warcraft-3/game/tests/t_api.c` cover:
 
 - JASS add/enable preserving rawcode and rectangle;
 - JASS remove releasing the runtime slot;
-- W3I global and W3R-derived region weather starting enabled;
 - weather light-handle save-codec identity and a full save/load round trip of
   rawcode, rectangle, enable state, handle ID, and JASS global identity.
+
+`process_map_launch.weather_*` (`games/warcraft-3/tests/test_map_launch_weather.c`,
+in `make test-wc3-map-launch`) launches `Maps/Launch-weather.w3x`
+(`tools/wc3fixturegen.py ... weather`), EchoIsles' shape: `war3map.w3i` names
+`RAlr`, `war3map.w3r` a region with `RLlr`, and the script creates both as
+World Editor writes them. Each runs once, enabled.
 
 For visual verification, use a map with shipped heavy/light rain and test:
 
@@ -495,8 +516,7 @@ The renderer-level `test-mdx-ui` suite directly exercises weather emission,
 alpha, tail geometry, and rejection of a row with neither primitive flag;
 `tests/test_mdx_ui_weather_blend.inc` holds the traced `alphaMode` blends.
 For a picture, `(2)EchoIsles.w3x` with `RAlr` replaced by `LRaa` in `main`
-(and in `war3map.w3i`, which Open Work Work also reads) shows the rays as
-light shafts that brighten the ground.
+shows the rays as light shafts that brighten the ground.
 
 Do not add weather debug logging to do this; use the authored-map cases above
 as the acceptance checks.

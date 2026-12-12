@@ -272,8 +272,8 @@ TEST(process_map_launch, objects_map_plays_its_custom_units) {
 }
 
 /* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add
- * them (maptool -add -save at fixture time, docs/editor/regions-and-cameras.md): the game reads its war3map.w3r and
- * plays the map as the original. */
+ * them (maptool -add -save at fixture time, docs/editor/regions-and-cameras.md): the map with its war3map.w3r, which
+ * the game leaves to the script as 1.29.2 does (docs/games/warcraft-3/weather.md), plays as the original. */
 TEST(process_map_launch, regions_map_plays_like_the_direct_launch) {
     cstring_t map = "Maps/Launch-regions.w3m";
 

@@ -698,6 +698,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Launch-scenario.w3m",
     "Maps\\Launch-objects.w3m",
     "Maps\\Launch-regions.w3m",
+    "Maps\\Launch-weather.w3x",
     "Maps\\Launch-placed.w3m",
     "Maps\\Launch-units.w3m",
     "Maps\\Launch-resized.w3m",

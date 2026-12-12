@@ -159,7 +159,6 @@ static void CM_ReadDoodads(handle_t archive);
 static void CM_ReadUnitDoodads(handle_t archive);
 static void CM_ReadHeightmap(handle_t archive);
 static void CM_ReadInfo(handle_t archive);
-static void CM_ReadWeather(handle_t archive);
 void CM_ReadUnits(handle_t archive);
 void CM_ReadItems(handle_t archive);
 void CM_ReadAbilities(handle_t archive);
@@ -180,7 +179,6 @@ static struct {
     { CM_ReadHeightmap, "heightmap" },
     { CM_ReadDoodads, "doodads" },
     { CM_ReadUnitDoodads, "unit-doodads" },
-    { CM_ReadWeather, "weather" },
     { CM_ReadUnits, "units" },
     { CM_ReadItems, "items" },
     { CM_ReadAbilities, "abilities" },
@@ -413,85 +411,6 @@ float CM_W3WaterHeight(void) {
 static float CM_GetWar3MapVertexWaterHeight(war3mapVertex_t const *vert) {
     return W3_WaterSurfaceHeight(vert->waterlevel, cm_w3_water_height);
 }
-
-/* war3map.w3r v5 stores editor regions.  Weather is one field on each region;
- * keep only the bounds + weather rawcode in collision-model state because the
- * remaining name/sound/color metadata belongs to other presentation systems. */
-static bool CM_W3SkipCString(handle_t file) {
-    uint8_t ch = 0;
-    do {
-        if (!SFileReadFile(file, &ch, sizeof(ch), NULL, NULL)) return false;
-    } while (ch != 0);
-    return true;
-}
-
-static bool CM_W3ReadWeatherRegions(handle_t archive) {
-    handle_t file;
-    uint32_t version = 0, count = 0, stored = 0;
-    mapWeatherRegion_t *regions = NULL;
-
-    if (!archive || !SFileOpenFileEx(archive, "war3map.w3r", SFILE_OPEN_FROM_MPQ, &file)) return true;
-    if (!SFileReadFile(file, &version, sizeof(version), NULL, NULL) ||
-        !SFileReadFile(file, &count, sizeof(count), NULL, NULL)) {
-        SFileCloseFile(file);
-        return false;
-    }
-    if (version != 5) {
-        SFileCloseFile(file);
-        return false;
-    }
-    /* The smallest v5 record is 30 bytes (two empty C strings); reject corrupt
-     * counts before allocating from map-controlled input. */
-    {
-        uint32_t pos = SFileSetFilePointer(file, 0, 0, FILE_CURRENT);
-        uint32_t size = SFileGetFileSize(file, NULL);
-        uint32_t remaining = pos < size ? size - pos : 0;
-        if (count > remaining / 30u) {
-            SFileCloseFile(file);
-            return false;
-        }
-    }
-    if (count) {
-        regions = MemAlloc(sizeof(*regions) * count);
-        if (!regions) {
-            SFileCloseFile(file);
-            return false;
-        }
-        memset(regions, 0, sizeof(*regions) * count);
-    }
-    FOR_LOOP(i, count) {
-        box2_t bounds;
-        uint32_t region_id, weather_id;
-        uint8_t color[4];
-
-        if (!SFileReadFile(file, &bounds.min.x, sizeof(float), NULL, NULL) ||
-            !SFileReadFile(file, &bounds.min.y, sizeof(float), NULL, NULL) ||
-            !SFileReadFile(file, &bounds.max.x, sizeof(float), NULL, NULL) ||
-            !SFileReadFile(file, &bounds.max.y, sizeof(float), NULL, NULL) ||
-            !CM_W3SkipCString(file) ||
-            !SFileReadFile(file, &region_id, sizeof(region_id), NULL, NULL) ||
-            !SFileReadFile(file, &weather_id, sizeof(weather_id), NULL, NULL) ||
-            !CM_W3SkipCString(file) ||
-            !SFileReadFile(file, color, sizeof(color), NULL, NULL)) {
-            MemFree(regions);
-            SFileCloseFile(file);
-            return false;
-        }
-        (void)region_id;
-        if (!weather_id) continue;
-        regions[stored++] = (mapWeatherRegion_t){ .bounds = bounds, .weatherID = weather_id };
-    }
-    SFileCloseFile(file);
-    if (!stored) {
-        MemFree(regions);
-        regions = NULL;
-    }
-    world.info.weatherRegions = regions;
-    world.info.num_weatherRegions = stored;
-    return true;
-}
-
-static void CM_ReadWeather(handle_t archive) { CM_W3ReadWeatherRegions(archive); }
 
 static void CM_W3FreeUnitOverrides(uint32_t count, unitData_t **units_ptr) {
     unitData_t *units = units_ptr ? *units_ptr : NULL;

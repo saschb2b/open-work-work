@@ -44,20 +44,6 @@ void G_WeatherRemove(gweather_t *effect) {
     memset(effect, 0, sizeof(*effect));
 }
 
-void G_WeatherInitMap(void) {
-    mapInfo_t const *mapinfo = level.mapinfo;
-
-    if (!mapinfo) return;
-    if (mapinfo->weatherID) {
-        box2_t bounds = CM_GetWorldBounds();
-        G_WeatherAdd(&bounds, mapinfo->weatherID, true);
-    }
-    FOR_LOOP(i, mapinfo->num_weatherRegions) {
-        mapWeatherRegion_t const *region = mapinfo->weatherRegions + i;
-        if (region->weatherID) G_WeatherAdd(&region->bounds, region->weatherID, true);
-    }
-}
-
 /* Build the presentation tint for this recipient. Authoritative vertex colour
  * remains unit state. Hero dissipation fades for every viewer; Shadow Meld and
  * invisibility additionally multiply only owner/shared-vision presentation so
