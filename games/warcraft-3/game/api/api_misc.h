@@ -488,9 +488,11 @@ uint32_t ForceEnumAllies(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
     if (!whichForce || !whichPlayer) return 0;
+    /* A player is its own ally (G_PlayerTreatsPlayerAsAlly, as IsPlayerAlly); the alliance table has no entry for a
+     * player and itself, so GetPlayersAllies(Player(0)) left Player 0 out (Cube Defense's host got no gold). */
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_PlayerInMap(player->number) && G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+        if (G_PlayerInMap(player->number) && G_PlayerTreatsPlayerAsAlly(whichPlayer->number, player->number) &&
             jass_evaluateplayerexpr(j, filter, player))
             *whichForce |= 1u << player->number;
     }
@@ -503,7 +505,7 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_PlayerInMap(player->number) && !G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+        if (G_PlayerInMap(player->number) && !G_PlayerTreatsPlayerAsAlly(whichPlayer->number, player->number) &&
             jass_evaluateplayerexpr(j, filter, player))
             *whichForce |= 1u << player->number;
     }
