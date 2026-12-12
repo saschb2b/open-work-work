@@ -18,8 +18,8 @@ Before this page's work the palette matched commands and placed units by their r
 | `Unit type`, `Item type`, `Destructible`, `Doodad type`, `Ability`, `Buff`, `Upgrade` | The Object Editor's objects of all seven tabs, standard and custom, as its tree names them | the name or the four-letter id (`hfoo`; a custom one's detail is `h001 of hfoo`) | opens the Object Editor on that tab with the object chosen and its tree scrolled to it |
 | `Placed` | Placed units and doodads, as the Scene Outliner names them (`Footman (hfoo)`, `Player 1 Start`) | the name and the id in it | chooses it as a click does: the Inspector shows it and the camera goes to it |
 | `Region`, `Camera` | The map's regions and cameras by name | the name | the same |
-| `Trigger`, `Category` | The triggers by name (with their category's name as detail) and the categories | the name | opens the Trigger Editor with that row chosen |
-| `Variable` | The global variables, with their type as the Variables dialog names it | the name | opens the Trigger Editor and its Variables dialog |
+| `Trigger`, `Category` | The triggers by name (with their category's name as detail) and the categories | the name | opens the Trigger Editor with that row chosen, its category opened and the tree scrolled to it (`Ed_TrigReveal`) |
+| `Variable` | The global variables, with their type as the Variables dialog names it | the name | opens the Trigger Editor and its Variables dialog with that variable chosen and scrolled to, the filter emptied (`Ed_TrigVarsChoose`) |
 
 The palette also has the commands World Editor's File menu has and the palette lacked: **Open Map**, **Save Map As**
 (with `Ctrl+Shift+S`, the key Unity, Unreal and Windows programs give it; World Editor 1.29.2 has none), and
@@ -82,5 +82,3 @@ From issue #541, still to do:
 
 - Object fields ("Footman › Gold Cost" opening the value dialog) and the map's texts (`war3map.wts`).
 - Settings ("map name" to Map Properties' page), the brush tools and the Grid as commands; an icon on each row.
-- A picked variable is not yet chosen in the Variables dialog, and a trigger in a category the tree shows closed stays
-  hidden: both need a hook in the Trigger Editor's own files.

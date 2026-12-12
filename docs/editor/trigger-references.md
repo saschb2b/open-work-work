@@ -43,7 +43,9 @@ there.
 
 `Ed_TrigRefsFind(name)` fills the References tab and brings it to the front; `Ed_TrigGoto(trig, func)` opens the
 Trigger Editor at a trigger (`ED_TRIG_ROOT` for the custom script code) and a top-level function (-1 for none).
-The Command Palette's search can call both.
+The Command Palette's search (`ed_search.c`) chooses a trigger or a category with `Ed_TrigReveal(sel)` (its category
+opened, the tree scrolled to it) and a variable with `Ed_TrigVarsChoose(var)` (`ed_trigvars.h`: the Variables dialog
+up on it); `test_editor_trigreveal.c` picks both through Ctrl+K.
 
 ## Code and checks
 

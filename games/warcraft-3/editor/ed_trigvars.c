@@ -120,6 +120,7 @@ static struct {
     edTvType_t types[ED_TV_TYPES];
     uint32_t num_types;
     int32_t sel;       /* selected variable index in edt.t.vars, or -1 */
+    bool reveal;       /* sel was chosen from outside: the list scrolls to it */
     bool editing;      /* [VariableDialog] sub-dialog is up */
     int32_t edit_idx;  /* index being edited, or -1 for a new variable */
     bool focus;
@@ -154,6 +155,13 @@ void Ed_TrigVarsLayout(stbIniCache_t const *ini) {
 }
 
 void Ed_TrigVarsReset(void) { edtv.sel = edtv.edit_idx = -1, edtv.editing = false, edtv.num_types = 0, Ed_TvUseReset(); }
+
+/* Ed_TvUseReset empties the filter, which could hide the variable, and ends a delete question left open. */
+void Ed_TrigVarsChoose(uint32_t var) {
+    if (var >= ARRAY_COUNT(edt.t.vars)) return (void)fprintf(stderr, "editor: no variable %u to choose\n", var);
+    Ed_TrigAskVariables(), Ed_TvUseReset();
+    edtv.sel = (int32_t)var, edtv.reveal = true, edtv.editing = false;
+}
 
 /* Populate eligible global variable types from [TriggerTypes] for the open map's wtg version. */
 static void Ed_TvLoadTypes(void) {
@@ -369,6 +377,7 @@ void Ed_TrigVarsDialog(void) {
         float const bar = b + 3 * (ED_TV_TOOL + b) + b;
         Ed_TvUseBar(bar, b, w - bar - b, ED_TV_TOOL, has_sel ? edtv.sel : -1);
         Ed_Put(b, top, w - 2 * b, h - (float)edt.vars_bottom - top - b);
+        uint32_t shown = 0, at = UINT32_MAX; /* rows drawn, and the chosen one's (after the heading's) */
         if (nk_group_begin(nk, "te_vars", NK_WINDOW_BORDER)) {
             float const cw = nk_window_get_content_region(nk).w;
             float const cols[4] = { cw * ED_TV_NAME, cw * ED_TV_COL, cw * ED_TV_COL, cw * (1.0f - ED_TV_NAME - 2 * ED_TV_COL) };
@@ -379,6 +388,8 @@ void Ed_TrigVarsDialog(void) {
                 char type[3 * ED_MAX_STRING], value[3 * ED_MAX_STRING], uses[16];
                 bool const chosen = edtv.sel == (int32_t)i;
                 if (!Ed_TvUseShown(i)) continue;
+                if (chosen) at = shown + 1;
+                shown++;
                 Ed_TvFormat(&edt.t.vars[i], type, value), Ed_TvUseCount(i, uses, sizeof(uses));
                 nk_layout_row(nk, NK_STATIC, lab, 4, cols);
                 if (nk_select_label(nk, edt.t.vars[i].name, NK_TEXT_LEFT, chosen) != chosen) edtv.sel = (int32_t)i;
@@ -392,6 +403,8 @@ void Ed_TrigVarsDialog(void) {
             }
             nk_group_end(nk);
         }
+        if (edtv.reveal && at != UINT32_MAX) Ed_TuiScroll("te_vars", at, h - (float)edt.vars_bottom - top - b);
+        edtv.reveal = false;
         if (Ed_Buttons(w, h, (edString_t[]){ S_OK }, 1) == 0) ed.dialog = DLG_NONE;
     }
     Ed_DialogEnd(shown);
