@@ -323,10 +323,25 @@ keeps the text in `com_errormsg` and then:
   frame), in the editor's or the launcher's own loop or in a `+test` run is fatal, as Quake 2's "Error during
   initialization". So is a drop in the drop handler itself (the frame is disarmed first) and any error while
   `Com_Error` is still handling one (`recursive error after: ...`, exit 1 without the shutdown).
-- **The game module** maps its own `Com_Error` calls (the world readers it compiles, `games/warcraft-3/game/g_world.c`)
-  to `gi.error`, which reports and returns, so those callers still return after the call. Shared readers that run in
-  both copies (`common/world.c`, `games/warcraft-3/common/world_w3.c`) clean up before raising: a heightmap the client
-  cannot read clears the half-read map and its priority archive first, then drops.
+- **The game module's error** is `gi.error`, Quake 2's `PF_error` (`server/sv_game.c`):
+  `Com_Error(ERR_DROP, "Game Error: %s")`. It never returns; the import is declared
+  `__attribute__((noreturn, format(printf, 1, 2)))` in `server/game.h`, so the compiler checks every game caller. The
+  game runs on the server thread during play, so the drop usually takes the hand-off above. The game maps its own
+  `Com_Error` calls (the world readers it compiles, `games/warcraft-3/game/g_world.c`) to `gi.error`. Shared readers
+  that run in both copies (`common/world.c`, `games/warcraft-3/common/world_w3.c`) clean up before raising: a
+  heightmap that cannot be read clears the half-read map and its priority archive first, then drops. `CM_LoadMap` returns
+  nothing, because a map it cannot load never comes back to its caller. After a drop in the game's map load, the
+  drop's `SV_Shutdown` runs the game's `Shutdown`, which clears the previous map's object-data overrides.
+- **Not every game failure is a `gi.error`.** `G_Spawn` at the edict cap (`MAX_GAME_ENTITIES`) logs
+  `G_Spawn: no free edicts` and returns NULL, unlike Quake 2's `G_Spawn`. About forty callers skip their effect,
+  missile or marker on NULL, and a full table should not end an RTS game. A caller that cannot go on without the
+  edict checks for NULL and raises the error itself (`G_InitWaypoints`). The waypoint ring takes its 1024 slots from
+  `G_SpawnFresh`, which only takes slots past `num_edicts` and never reuses a freed one. Built lazily with
+  `G_Spawn` after frees, the ring was not `base + index`, and the error that reported it went unnoticed while
+  `gi.error` returned. Pool exhaustion (`WC3 pool <name> exhausted`),
+  an unknown component type and a save that names a destructable whose data or map placement is gone do raise
+  `gi.error`. Before issue #479 the import printed and returned, so a load went on to apply that destructable's
+  pathing, and pool exhaustion aborted the process instead of ending the session.
 - **Choosing a code.** `ERR_DROP` for what the session cannot go on with but the program can: a refused server
   message, a map that cannot load. `ERR_FATAL` for a broken program or no memory. A failure the game can live with
   (an optional cursor the platform lacks) is neither: log it and go on.
@@ -334,7 +349,18 @@ keeps the text in `com_errormsg` and then:
   instead of exiting (`games/warcraft-3/tests/test_com_error.c` in `test-commands`). The `test-core` stub
   (`test_client_stubs.c`) unwinds the same way and aborts when no frame is armed, so an unexpected error stops the run;
   `Test_ParseServerMessage` (`test_client_drop.c`) parses a message under a frame and returns the code + 1 of a drop.
-  The server thread's hand-off runs through the real `Main_Frame` in `tests/test_renderer_frame.c`.
+  The server thread's hand-off runs through the real `Main_Frame` in `tests/test_renderer_frame.c`. The game's import
+  is tested in `openwarcraft3-tests`, which links the real `PF_error` and game module:
+  `games/warcraft-3/tests/test_game_error.c` (`game_error.*`) arms the frame and drives a game caller through a helper
+  in `games/warcraft-3/game/tests/t_game_error.c` (`wc3_game_error.*`, which also holds the `G_Spawn` cap test). An
+  in-engine test that reaches `gi.error` without an armed frame ends the `+test` run with exit 1, and the shard
+  prints no test name. Find the test with `gdb -batch -ex 'break PF_error' -ex run -ex bt --args
+  build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'` (with the shard's `TEST_SHARD=N/4`). A
+  save test that puts a destructable record on a class with no DestructableData row in the fixture data (a Peasant,
+  the `B00X` tree) brackets itself with `G_TestPushDestructableRow(id)` and `G_TestPopDestructableRow()`, because a
+  load refuses such a record. The pop rebinds live edicts to the restored table, which is empty in the fixture data:
+  `G_SetSLKRows` now restores a saved empty table. Before, it refused to, and an injected row stayed for every later
+  test, so a later Peasant read as a destructable.
 
 ## Module Boundary
 

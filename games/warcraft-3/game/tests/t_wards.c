@@ -30,6 +30,8 @@ void reset_entities(void);
 void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
+void G_TestPushDestructableRow(uint32_t id); /* t_game_error.c */
+void G_TestPopDestructableRow(void);
 void G_RunEntities(void);
 
 static char const wards_slk[] =
@@ -507,6 +509,7 @@ TEST(wc3_save, sentinel_owl_survives_round_trip_with_tree_and_expiry) {
     ward_setup(&fix);
     rows = parse_slk_string(sentinel_upgrade_slk);
     old = G_SetSLKRows("UpgradeData", rows);
+    G_TestPushDestructableRow(MAKEFOURCC('B','0','0','X')); /* the tree's destructable record needs data to load */
     caster = sentinel_fixture(&fix);
     G_SetPlayerTechResearched(&game.clients[0], research, 1);
     tree = mine_destructable(200, 50, 0, TARG_TREE);
@@ -527,6 +530,7 @@ TEST(wc3_save, sentinel_owl_survives_round_trip_with_tree_and_expiry) {
     ward_tick(2001);
     T_ASSERT(!owl->inuse);
     remove(save);
+    G_TestPopDestructableRow();
     G_SetSLKRows("UpgradeData", old);
     free_slk_rows(rows);
     ward_done(&fix);

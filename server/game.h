@@ -98,7 +98,9 @@ struct game_import {
 
     void (*configstring)(uint32_t index, cstring_t string);
     cstring_t (*GetConfigstring)(uint32_t index);
-    void (*error)(cstring_t fmt, ...);
+    /* Quake 2's: raises Com_Error(ERR_DROP, "Game Error: ...") and never returns (docs/architecture/runtime.md#errors),
+     * so the compiler checks the arguments and treats the code after a call as unreachable. */
+    void (*error)(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
     void (*ApplyLobbySettings)(mapInfo_t *info);
 
     /* Cvar access — allows the game library to read command-line/config values

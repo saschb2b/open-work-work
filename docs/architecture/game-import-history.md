@@ -31,4 +31,6 @@ The four save-event exports came from two real compatibility requirements, not f
 
 Before changing either table, identify who owns the operation. If it is a menu action or rendering effect, keep it out of the server/game ABI. If it arises purely from server lifecycle, handle it in the host after the current game callback returns. Combine slots only when they are phases or variants of the same service; a general-purpose string router or nested table would only hide the size. If a genuinely new cross-boundary capability is needed, document its owner, lifetime, and which clients or modules use it before raising the budget.
 
-`make test-game-abi-boundary` checks both flat tables (at most 30 imports and 28 exports) and rejects the removed presentation imports. It allows only the existing entity data fields in the export table. This is a tripwire, not a replacement for reviewing the contract. Shared compile definitions and runtime module loading remain separate issues #726 and #727.
+`make test-game-abi-boundary` checks both flat tables (at most 30 imports and 28 exports) and rejects the removed presentation imports. It allows only the existing entity data fields in the export table. A slot may end in one `__attribute__((...))`
+(`gi.error` is `noreturn` with a printf format, [errors](runtime.md#errors)); the audit's cases are in
+`tests/test_game_abi_audit.py`, run by the same target. This is a tripwire, not a replacement for reviewing the contract. Shared compile definitions and runtime module loading remain separate issues #726 and #727.
