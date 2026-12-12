@@ -1961,6 +1961,7 @@ static void G_RunFrame(void) {
     G_RunTimers();
     G_RunEvents();
     jass_runevents(level.vm);
+    G_LayOutDisplayedBoards(); /* after the frame's scripts: a dialog shown with the board still hides it (#485) */
     G_UpdateTimerDialogs();
     G_UpdateLeaderboards();
 

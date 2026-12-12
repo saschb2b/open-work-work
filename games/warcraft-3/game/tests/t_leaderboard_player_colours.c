@@ -54,7 +54,7 @@ TEST(wc3_leaderboard_player_colours, rows_take_their_players_colour) {
     if (!first || !fifth || !board) return;
     old_first = first->color; old_fifth = fifth->color;
     first->color = 0; fifth->color = 7; /* a colour that is not the player's number */
-    board->displayed_clients = 1u;
+    board->displayed_clients = board->laid_out_clients = 1u; /* displayed with no timer dialog: drawn (#485) */
     board->show_label = board->show_names = board->show_values = true;
     lpc_item(board, 0, "first row", 11);
     lpc_item(board, 4, "fifth row", 55);

@@ -2,8 +2,8 @@
 /*
  * t_board_stack.c — the top-right board column as 1.29.2 draws it (#466,
  * docs/games/warcraft-3/multiboard-and-texttag.md#hud): the multiboard hangs right under the resource bar, a shown
- * leaderboard drops below it by the board's height whichever was displayed first, a timer dialog in the same column
- * pushes both down, and the column follows the resource bar to the screen's edge in the Modern HUD.
+ * leaderboard drops below it by the board's height whichever was displayed first, and the column follows the resource
+ * bar to the screen's edge in the Modern HUD. Timer dialogs beside the boards are t_board_timer_dialog.c's (#485).
  */
 #include "test.h"
 #include "../g_local.h"
@@ -120,19 +120,6 @@ TEST(wc3_board_stack, leaderboard_follows_the_board_height_in_the_same_frame) {
     globals.RunFrame();
     T_EQ(level.leaderboard_dirty_clients & 1u, 0u);
     T_FEQ(bs_top(&s.root), HUD_MULTIBOARD_TOP_Y + hud.multiboard.Multiboard->Height + HUD_BOARD_STACK_GAP, BS_EPS);
-    bs_unbind(&s);
-}
-
-TEST(wc3_board_stack, timer_dialog_pushes_the_board_column_down) {
-    bsSaved_t s;
-    float timer, top;
-    bs_bind(&s, BS_SCRIPT("true", "  call TimerDialogDisplay(CreateTimerDialog(CreateTimer()), true)\n"));
-    globals.RunFrame();
-    timer = UI_TimerDialogLeaderboardOffset(game.clients[0].ps.number);
-    T_ASSERT(timer >= BS_TIMER_HEIGHT);
-    top = bs_top(hud.multiboard.Multiboard);
-    T_FEQ(top, HUD_HERO_SHORTCUT_TOP_Y + timer, BS_EPS);
-    T_FEQ(bs_top(&s.root), top + bs_board_height() + HUD_BOARD_STACK_GAP, BS_EPS);
     bs_unbind(&s);
 }
 

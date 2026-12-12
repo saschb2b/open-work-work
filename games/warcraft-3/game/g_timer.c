@@ -76,6 +76,7 @@ void G_FreeTimerDialog(timerdialog_t *dialog) {
     dirty = dialog->visible_clients;
     memset(dialog, 0, sizeof(*dialog));
     level.timer_dialog_dirty_clients |= dirty;
+    G_TimerDialogsHidden(dirty);
 }
 
 void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visible) {
@@ -91,6 +92,7 @@ void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visib
     old_mask = dialog->visible_clients;
     dialog->visible_clients = visible ? (old_mask | mask) : (old_mask & ~mask);
     level.timer_dialog_dirty_clients |= mask;
+    G_TimerDialogsHidden(old_mask & ~dialog->visible_clients);
     WC3_TIMERDIALOG_LOG("display dialog=%ld player=%d visible=%d clients=0x%08x->0x%08x timer_running=%d remaining=%u\n",
                         (long)(dialog - level.timer_dialogs), player ? (int)PLAYER_NUM(player) : -1,
                         visible, (unsigned)old_mask, (unsigned)dialog->visible_clients,

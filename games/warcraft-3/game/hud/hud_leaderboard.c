@@ -174,7 +174,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
     backdrop = hud.leaderboard.LeaderboardBackdrop;
     title = hud.leaderboard.LeaderboardTitle;
     container = hud.leaderboard.LeaderboardListContainer;
-    if (!board || !G_IsLeaderboardDisplayed(board, &ent->client->ps) || !root || !container) {
+    /* Displayed under a timer dialog, the board waits for 1.29.2 to lay it out (#485, g_board_layout.c). */
+    if (!board || !G_IsLeaderboardDisplayed(board, &ent->client->ps) || !root || !container ||
+        !(board->laid_out_clients & (1u << (uint32_t)(ent->client - game.clients)))) {
 #ifdef WC3_DEBUG_HUMAN06
         if (WC3_HUMAN06_DEBUG_ENABLED())
             fprintf(stderr, "Human06Diag leaderboard skip client=%u board=%p displayed=%d root=%p container=%p\n",
@@ -185,12 +187,12 @@ void UI_WriteLeaderboard(edict_t *ent) {
         return;
     }
 
-    /* Alone the board keeps the stock top position, below a visible timer dialog when there is one. 1.29.2 hangs a
-     * shown multiboard above it, whichever was displayed first (#466): the leaderboard then sits HUD_BOARD_STACK_GAP
-     * below the multiboard. */
+    /* Alone the board keeps the stock top position, below the timer dialog row when it was laid out while a dialog
+     * showed (#485). 1.29.2 hangs a shown multiboard above it, whichever was displayed first (#466): the leaderboard
+     * then sits HUD_BOARD_STACK_GAP below the multiboard. */
     mb_bottom = UI_MultiboardBottom(ent->client);
     top_y = mb_bottom > 0.0f ? mb_bottom + HUD_BOARD_STACK_GAP
-                             : HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
+                             : HUD_HERO_SHORTCUT_TOP_Y + UI_BoardsBelowTimerOffset(ent->client);
     UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
                 -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06

@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 187 (browser 47) adds `laid_out_clients` to each multiboard and leaderboard and
+`level.boards_below_timer_clients`: a board first displayed under a timer dialog stays undrawn after loading until a
+dialog is hidden, and boards laid out below a dialog stay there
+([boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs)).
+
 Version 186 (browser 46) adds `clientCamera_t.rotate.center` and `start`: the target orbits the point from where it
 was, as 1.29.2 turns it, and the turn stays active after it ends, so a game saved with a turned view loads with it.
 

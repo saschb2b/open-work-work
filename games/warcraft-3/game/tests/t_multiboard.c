@@ -425,6 +425,7 @@ TEST(wc3_multiboard, large_board_reaches_the_client_within_the_layer) {
     if (!board || !mb_fill_board(board, 29, 21, 1)) { T_ASSERT(false); return; }
     G_MultiboardCell(board, 0, 0)->value[0] = '\0';
     G_SetMultiboardDisplayed(board, NULL, true);
+    G_LayOutDisplayedBoards(); /* G_RunFrame's layout pass (#485) */
     saved = mb_install_capture();
     mb_wanted = "r28c20";
     UI_WriteMultiboard(viewer);
@@ -454,6 +455,7 @@ TEST(wc3_multiboard, board_beyond_the_layer_budget_keeps_frames_inside_the_table
         strlcpy(cell->icon, "ReplaceableTextures\\CommandButtons\\BTNHero.blp", sizeof(cell->icon));
     }
     G_SetMultiboardDisplayed(board, NULL, true);
+    G_LayOutDisplayedBoards(); /* G_RunFrame's layout pass (#485) */
     saved = mb_install_capture();
     mb_wanted = "r0c0";
     UI_WriteMultiboard(viewer);
@@ -679,6 +681,7 @@ TEST(wc3_multiboard, minimize_button_folds_the_board_for_the_clicker_only) {
     board = mb_kills_board(false);
     T_NOT_NULL(board);
     if (!board) { mb_unload_skin(skin); return; }
+    G_LayOutDisplayedBoards(); /* G_RunFrame's layout pass (#485) */
 
     saved = mb_install_capture();
     UI_WriteMultiboard(&g_edicts[0]);
@@ -791,6 +794,7 @@ TEST(wc3_multiboard, blank_unsized_row_does_not_bloat_board_width) {
         snprintf(cell->value, sizeof(cell->value), "r%uc%u", (unsigned)r, (unsigned)c);
     }
     G_SetMultiboardDisplayed(board, NULL, true);
+    G_LayOutDisplayedBoards(); /* G_RunFrame's layout pass (#485) */
 
     saved = mb_install_capture();
     UI_WriteMultiboard(viewer);
@@ -827,6 +831,7 @@ bool G_TestAuthorMultiboard(uint32_t cols, bool minimized, bool modern, uint32_t
     }
     G_SetMultiboardDisplayed(board, NULL, true);
     G_SetMultiboardMinimized(board, NULL, minimized);
+    G_LayOutDisplayedBoards(); /* G_RunFrame's layout pass: a displayed board draws from the next frame (#485) */
     gi.unicast = mb_capture_unicast;
     UI_WriteMultiboard(&g_edicts[0]);
     gi.unicast = unicast;

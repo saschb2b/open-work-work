@@ -1444,6 +1444,7 @@ struct gleaderboard_s {
     uint32_t id;
     bool inuse;
     uint32_t displayed_clients;
+    uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
     bool show_label, show_names, show_values, show_icons;
     bool label_color_set, value_color_set;
     color32_t label_color, value_color;
@@ -1474,6 +1475,7 @@ struct gmultiboardcell_s {
 struct gmultiboard_s {
     bool inuse;
     uint32_t displayed_clients;
+    uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
@@ -3159,6 +3161,7 @@ struct level_locals {
     uint32_t multiboard_dirty_clients;
     uint32_t multiboard_suppressed_clients; /* serialized local display suppression */
     uint32_t team_resources_collapsed_clients; /* serialized local Team Resources panel state */
+    uint32_t boards_below_timer_clients; /* client slots whose boards were last laid out below a timer dialog row */
     uint32_t timer_dialog_dirty_clients; /* transient: clients whose timer layer must be resent */
     int32_t timer_dialog_shown_seconds[MAX_TIMERDIALOGS]; /* transient: whole seconds each dialog last showed */
     gweather_t weather_effects[MAX_WEATHER_EFFECTS];
@@ -3629,6 +3632,9 @@ gtimer_t *G_AllocJassTimer(void);
 timerdialog_t *G_AllocTimerDialog(gtimer_t *timer);
 void G_FreeTimerDialog(timerdialog_t *dialog);
 void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visible);
+/* g_board_layout.c: boards beside timer dialogs (#485). */
+void G_LayOutDisplayedBoards(void); /* once a frame: lays out boards displayed while their viewer sees no dialog */
+void G_TimerDialogsHidden(uint32_t players); /* lays out again the boards of players who lost a timer dialog */
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);

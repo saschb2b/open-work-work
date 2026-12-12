@@ -215,6 +215,7 @@ void UI_LoadHudMessage(void);
 void UI_LoadHudTimerDialogs(void);
 void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
+float UI_BoardsBelowTimerOffset(gameClient_t const *client);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_LoadHudCorner(void);
