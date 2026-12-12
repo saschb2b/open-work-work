@@ -24,5 +24,13 @@ void Ed_ChromeMark(struct nk_rect r);
 /* The status bar's dot left of the map's right-aligned text in cell: amber while the map has unsaved edits, green
  * once saved, as an editor's title bar or status bar marks a dirty document. Nothing without a map. */
 void Ed_ChromeSaved(struct nk_rect cell, cstring_t text);
+/* A World Editor UI icon (ReplaceableTextures\WorldEditUI) as the renderer's texture, marked as line art: drawn dark
+ * on Windows' light grey toolbar, the device lifts its lightness on a dark theme (Ed_IconLift). Its GL name. */
+uint32_t Ed_ArtIcon(cstring_t path);
+/* Forgets every mark: the editor's start (Ed_UIInit), as GL names of an earlier context may name other textures. */
+void Ed_ArtIconsReset(void);
+/* How far the device lifts the lightness of texture gl's pixels this frame: the theme's icon_lift for line art, 0 for
+ * every other texture (the game's own icons, the minimap, the font). */
+float Ed_IconLift(int gl);
 
 #endif

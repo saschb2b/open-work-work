@@ -7,6 +7,7 @@
  */
 #include "ed_trigfuncs.h"
 #include "ed_trigger_local.h"
+#include "ed_chrome.h"
 #include "ed_escape.h"
 #include "ed_object.h"
 #include <stdlib.h>
@@ -337,7 +338,7 @@ static bool Ed_TfToolBtn(edTfIcon_t icon, edTfStr_t tip, bool can) {
 void Ed_TrigFuncsToolbar(bool can_edit) {
     if (!edtf.art_loaded) {
         FOR_LOOP(i, TFI_COUNT)
-            edtf.icons[i] = edtf.art[i][0] ? ed.re->GetTextureGLName(ed.re->LoadTexture(edtf.art[i])) : 0;
+            edtf.icons[i] = edtf.art[i][0] ? Ed_ArtIcon(edtf.art[i]) : 0;
         edtf.art_loaded = true;
     }
     if (Ed_TfToolBtn(TFI_EVENT, TF_EVENT, can_edit)) Ed_TfOpen(WTG_EVENT, -1);

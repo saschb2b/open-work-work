@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "test_editor.h"
+#include "games/warcraft-3/editor/ed_chrome.h"
 
 struct nk_context te_nk;
 static struct nk_font_atlas te_atlas;
@@ -37,6 +38,7 @@ void EdGL_Render(void) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
             te.images[te.num_images].id = im->img.handle.id, te.images[te.num_images].alpha = im->col.a;
+            te.images[te.num_images].lift = Ed_IconLift(im->img.handle.id);
             memcpy(te.images[te.num_images].region, im->img.region, sizeof(im->img.region));
             te.images[te.num_images++].rect = nk_rect(im->x, im->y, im->w, im->h);
         }

@@ -59,7 +59,7 @@ void Ed_ToolsInit(stbIniCache_t const *data) {
         cstring_t const icon = data && ed_more[i].art ? Stb_IniCacheFind(data, "WorldEditArt", ed_more[i].art) : NULL;
         if (data && ed_more[i].art && !icon)
             fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [WorldEditArt]\n", ed_more[i].art);
-        edt.gl[i] = icon ? ed.re->GetTextureGLName(ed.re->LoadTexture(icon)) : 0;
+        edt.gl[i] = icon ? Ed_ArtIcon(icon) : 0;
     }
 }
 

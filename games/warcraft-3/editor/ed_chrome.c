@@ -7,6 +7,14 @@
 #define ED_PLAY_TINT 46    // alpha of 255; the success colour's fill under Test Map, enough to read as the primary action
 #define ED_SAVED_R 3.5f    // pixels; the radius of the status bar's saved / unsaved dot
 #define ED_SAVED_GAP 10.0f // pixels; from the dot's centre to the map's text on its right
+#define ED_LINE_ART 128    // textures; World Editor UI icons marked as line art: the toolbar's, the tools' and the
+                           // trigger editor's, about 70 in 1.29.2, with room for more modules
+
+/* The GL names of the textures Ed_ArtIcon marked as line art. */
+static struct {
+    int gl[ED_LINE_ART];
+    uint32_t count;
+} edart;
 
 /* An empty slot of the static row that ends where the next widget should start, at window x; none when the row is
  * already past it. A static row places a widget one spacing after the one before. */
@@ -77,4 +85,21 @@ void Ed_ChromeDocks(edpDock_t *dock) {
         Edp_PanelActivate(dock, "wc3.inspector");
     nk_layout_row_push(nk, w[2]);
     if (Edp_ButtonPill(nk, names[2], dock->bottom_open)) Edp_DockToggle(dock, EDP_SLOT_BOTTOM);
+}
+
+void Ed_ArtIconsReset(void) { edart.count = 0; }
+
+uint32_t Ed_ArtIcon(cstring_t path) {
+    int const gl = (int)ed.re->GetTextureGLName(ed.re->LoadTexture(path));
+    FOR_LOOP(i, edart.count) if (edart.gl[i] == gl) return (uint32_t)gl;
+    if (gl && edart.count == ED_LINE_ART)
+        fprintf(stderr, "editor: %s is not lifted on a dark theme: %d icons are\n", path, ED_LINE_ART);
+    else if (gl)
+        edart.gl[edart.count++] = gl;
+    return (uint32_t)gl;
+}
+
+float Ed_IconLift(int gl) {
+    FOR_LOOP(i, edart.count) if (edart.gl[i] == gl) return Edp_Theme()->icon_lift;
+    return 0.0f;
 }

@@ -68,6 +68,7 @@ typedef struct {
         int id;                  /* the texture's GL name */
         struct nk_rect rect;
         uint8_t alpha;
+        float lift;               /* the lightness ed_gl.c lifts its pixels by (Ed_IconLift): 0 for game art */
         unsigned short region[4]; /* the part of the texture drawn, in its pixels; 0 0 0 0 for the whole */
     } images[TE_MAX_IMAGES];
     uint32_t num_images;

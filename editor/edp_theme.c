@@ -13,6 +13,9 @@
 #define EDP_WIN_SPACE_Y 4.0f       // pixels; vertical gap between adjacent rows
 #define EDP_EDIT_PAD_X 6.0f        // pixels; horizontal text inset inside edit fields
 #define EDP_EDIT_PAD_Y 2.0f        // pixels; vertical text inset inside edit fields
+#define EDP_ICON_LIFT 0.55f        // 0..1 of lightness; dark theme's lift for line-art icons: black strokes become a
+                                   // light grey that reads on its 0.1 surfaces, white fills stay white; 0.45 left
+                                   // the faded (disabled) Undo and Redo arrows barely visible
 #define EDP_SCROLL_W 10.0f         // pixels; slim modern scrollbar track width
 
 static edpTheme_t const edp_presets[EDP_THEME_COUNT] = {
@@ -38,6 +41,7 @@ static edpTheme_t const edp_presets[EDP_THEME_COUNT] = {
         .warning = { 250, 202, 74, 255 },
         .danger = { 244, 102, 92, 255 },
         .scrim = { 8, 10, 14, 148 },
+        .icon_lift = EDP_ICON_LIFT,
     },
     [EDP_THEME_LIGHT] = {
         .id = EDP_THEME_LIGHT,

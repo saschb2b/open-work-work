@@ -11,6 +11,7 @@
 #include "ed_trigger_local.h"
 #include "ed_trigfuncs.h"
 #include "ed_trigvars.h"
+#include "ed_chrome.h"
 #include "ed_escape.h"
 #include "ed_object.h"
 #include "ed_workspace.h"
@@ -330,7 +331,7 @@ static bool Ed_TuiTool(edTrigIcon_t icon, edTrigString_t tip, bool can) {
 
 /* The icons as the renderer's textures, once: a missing file is the renderer's placeholder, which it logs. */
 static void Ed_TuiArt(void) {
-    FOR_LOOP(i, TI_COUNT) edt.icons[i] = edt.art[i][0] ? ed.re->GetTextureGLName(ed.re->LoadTexture(edt.art[i])) : 0;
+    FOR_LOOP(i, TI_COUNT) edt.icons[i] = edt.art[i][0] ? Ed_ArtIcon(edt.art[i]) : 0;
     tui.art = true;
 }
 
