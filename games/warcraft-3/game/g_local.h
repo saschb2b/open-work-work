@@ -4451,6 +4451,8 @@ bool G_TargetTintColor(edict_t const *, edict_t const *, color32_t *);
 void G_CommandErrorReset(void);
 void G_UpdateCommandError(edict_t *);
 cstring_t G_ResolveCommandErrorText(gameClient_t const *, cstring_t);
+cstring_t G_MapSkinText(cstring_t, cstring_t); /* g_map_skin_text.c */
+void G_InitMapSkinTexts(void);
 void G_ShowCommandErrorKey(edict_t *, cstring_t, cstring_t);
 void G_ShowCommandErrorText(edict_t *, cstring_t);
 void G_ShowCommandNotificationText(edict_t *, cstring_t);

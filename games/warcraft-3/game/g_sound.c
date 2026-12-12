@@ -514,7 +514,8 @@ cstring_t G_ResolveCommandErrorText(gameClient_t const *client, cstring_t error_
     uint32_t wanted, index = 0;
 
     if (!error_key || !error_key[0]) return NULL;
-    value = FindConfigValue("Errors", error_key);
+    /* A map's war3mapSkin.txt [Errors] replaces the stock text (Castle Fight's Nofood); this read only the stock. */
+    if (!(value = G_MapSkinText("Errors", error_key))) value = FindConfigValue("Errors", error_key);
     if (!value || !value[0]) return NULL;
     if (!strchr(value, ',')) return G_LevelString(value);
 

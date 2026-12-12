@@ -1171,6 +1171,7 @@ static void G_InitGame(void) {
     InitAbilities();
     MAP_LOAD_LOG("phase=process-abilities ms=%.3f\n",
                      GAME_MAP_LOAD_NOW() - init_unit_data_start);
+    G_InitMapSkinTexts();
     G_ResetSelectionSoundState();
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
