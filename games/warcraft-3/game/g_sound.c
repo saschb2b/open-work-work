@@ -128,34 +128,38 @@ void G_JassSoundPlayback(handle_t handle, jassSoundPlayback_t *playback) {
     }
 }
 
+/* The variant-th non-empty entry of a FileNames list and its length, or NULL past the last with *count set to how
+ * many there are. An empty entry is no file: 1.29.2's UnitCombatSounds.slk ends every MetalHeavy* list with a comma,
+ * which counted as a fourth variant and played the bare directory (nothing) on about one heavy hit in four. */
+static cstring_t G_SoundRowEntry(cstring_t list, uint32_t variant, int *length, uint32_t *count) {
+    uint32_t n = 0;
+    for (cstring_t p = list; p && *p;) {
+        cstring_t comma = strchr(p, ',');
+        int const len = comma ? (int)(comma - p) : (int)strlen(p);
+        if (len && n++ == variant) return *length = len, p;
+        p = comma ? comma + 1 : p + len;
+    }
+    if (count) *count = n;
+    return NULL;
+}
+
 /* Resolve one authored file from a Warcraft sound-data row. */
 static uint32_t G_SoundRowVariantCount(UnitAckSounds_t const *row) {
     uint32_t count = 0;
-    cstring_t p;
-
-    if (!row || !row->FileNames || !row->FileNames[0]) return 0;
-    count = 1;
-    for (p = row->FileNames; (p = strchr(p, ',')) != NULL; p++) count++;
+    int length;
+    if (row) G_SoundRowEntry(row->FileNames, UINT32_MAX, &length, &count);
     return count;
 }
 
 static bool G_SoundRowVariantPath(UnitAckSounds_t const *row, uint32_t variant,
                                   string_t path, size_t path_size) {
-    cstring_t chosen, comma;
+    cstring_t chosen;
     char file[256];
-    uint32_t count;
+    int length;
 
-    if (!path || !path_size || !(count = G_SoundRowVariantCount(row)) || variant >= count)
+    if (!path || !path_size || !row || !(chosen = G_SoundRowEntry(row->FileNames, variant, &length, NULL)))
         return false;
-    chosen = row->FileNames;
-    while (variant--) {
-        chosen = strchr(chosen, ',');
-        if (!chosen) return false;
-        chosen++;
-    }
-    comma = strchr(chosen, ',');
-    snprintf(file, sizeof(file), "%.*s",
-             comma ? (int)(comma - chosen) : (int)strlen(chosen), chosen);
+    snprintf(file, sizeof(file), "%.*s", length, chosen);
     if (row->DirectoryBase && row->DirectoryBase[0]) {
         size_t n = strlen(row->DirectoryBase);
         snprintf(path, path_size, "%s%s%s", row->DirectoryBase,

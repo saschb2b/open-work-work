@@ -30,7 +30,7 @@ Both `UnitAckSounds.slk` and `UnitCombatSounds.slk` share the same column schema
 | Column | Key | Description |
 |--------|-----|-------------|
 | X1 | *(row key)* | Sound label, e.g. `"FootmanYesAttack"` |
-| X2 | `FileNames` | Comma-separated WAV filenames (random selection) |
+| X2 | `FileNames` | Comma-separated WAV filenames (random selection); empty entries are skipped, since 1.29.2 ends every `MetalHeavy*` list in `UnitCombatSounds.slk` with a comma |
 | X3 | `DirectoryBase` | Directory prefix, e.g. `"Units\Human\Footman\"` |
 | X4 | `Volume` | 0–127 integer volume |
 | X5 | `Pitch` | 1.0 = normal |
