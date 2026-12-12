@@ -58,6 +58,9 @@ typedef struct {
 
 void Ed_Standard(uint8_t tileset, edWork_t *w);
 void Ed_CmdModifyTileset(void);
+/* ed_tileset add (add) and remove (!add) of the AI bridge (ed_ai_tileset.c): Modify Tileset's Add Tile or Remove Tile
+ * of ground tile id with Use custom tileset on, then OK, one edit. NULL when made, else why not (nothing changed). */
+cstring_t Ed_TilesetTile(uint32_t id, bool add);
 void Ed_CmdReplaceTiles(void);
 void Ed_CmdReplaceCliffs(void);
 /* Advanced > Reset Texture Variations (ed_terrain.c, docs/editor/tileset.md): every vertex draws its ground variation

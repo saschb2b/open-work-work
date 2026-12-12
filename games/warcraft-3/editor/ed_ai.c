@@ -106,7 +106,7 @@ static bool Ed_AIRef(cstring_t cmd, edLayer_t layer, cstring_t arg, uint32_t *ou
 }
 
 /* Format a comma-separated list of four-character ids (ground tiles or cliff types) into out. */
-static void Ed_AIIdList(uint32_t const *ids, uint32_t count, char *out, size_t size) {
+void Ed_AIIdList(uint32_t const *ids, uint32_t count, char *out, size_t size) {
     size_t n = 0;
     char id[5];
     out[0] = '\0';
@@ -429,9 +429,11 @@ void Ed_AIInit(void) {
     Ed_AIScenInit();
     Ed_AIAtmosInit();
     Ed_AIScatterInit();
+    Ed_AITilesetInit();
 }
 
 void Ed_AIShutdown(void) {
+    Ed_AITilesetShutdown();
     Ed_AIScatterShutdown();
     Ed_AIAtmosShutdown();
     Ed_AIScenShutdown();
