@@ -98,6 +98,7 @@ void UI_SetTexture2(frameDef_t *, cstring_t, bool);
 void UI_InheritFrom(frameDef_t *, cstring_t);
 void UI_LoadTheme(cstring_t fileName);
 void UI_ClearTheme(void);
+void UI_LoadFontFallbacks(void);
 void UI_QueueCommand(cstring_t command);
 frameDef_t const *UI_HitTest(float fdf_x, float fdf_y);
 bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to);

@@ -102,6 +102,7 @@ nav:
     - macOS Build and Packaging: macos-build.md
     - Flatpak And Steam Deck: flatpak-steam-deck.md
   - Renderer Backend: renderer-backend.md
+  - Font Fallback: font-fallback.md
 
 markdown_extensions:
   - tables

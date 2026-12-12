@@ -336,6 +336,7 @@ static font_t *test_load_font(cstring_t name, uint32_t size) {
     (void)size;
     return (font_t *)1;
 }
+static void test_set_font_fallbacks(cstring_t const *files, uint32_t count) { (void)files, (void)count; }
 
 static vec2_t test_get_text_size(drawText_t const *draw_text) {
     if (fake_wide_text && draw_text && draw_text->text && !strcmp(draw_text->text, fake_wide_text) &&
@@ -446,6 +447,7 @@ static refExport_t *test_get_renderer(void) {
         .LoadModel = test_load_model,
         .ReleaseModel = test_release_model,
         .LoadFont = test_load_font,
+        .SetFontFallbacks = test_set_font_fallbacks,
         .GetWindowSize = test_get_window_size,
         .GetUISceneRect = test_get_scene_rect,
         .DrawImageEx = test_draw_image_ex,
