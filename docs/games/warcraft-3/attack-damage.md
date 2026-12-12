@@ -314,7 +314,10 @@ runtime `G_AttackTypeDamageMultiplier` values against the shared stock fallback
 table. If a map overrides any relevant row/column via `war3mapMisc.txt`, the
 HUD **replaces** the fixed stock description with the actual multipliers,
 shown as percentages for each defense or attack type; it does not append
-correct numbers beneath an incorrect stock description. These percentages
+correct numbers beneath an incorrect stock description. When the map also writes
+that type's own text into `war3mapSkin.txt` `[FrameDef]` (`DAMAGETIP_*`,
+`ARMORTIP_*`), the HUD shows the map's text instead, as 1.29.2 does: Pokemon
+Defense FINAL renames every type that way. These percentages
 are type multipliers **before numeric armor reduction** and do not represent
 final damage after armor, Ethereal, or other status modifiers. `ATK_SPELLS`
 uses its own active row. Normal armor's fallback explains its default neutral
