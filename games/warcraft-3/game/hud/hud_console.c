@@ -516,7 +516,9 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
                                     : MAKE(color32_t, 96, 255, 96, 255);
     UI_SetText(hud.res.ResourceBarUpkeepText, "%s", upkeep_text);
     hud.res.ResourceBarUpkeepText->Font.Color = upkeep_color;
-    hud.res.ResourceBarSupplyText->Font.Color = food_used > food_cap
+    /* With no food provided 1.29.2 shows the food used alone, in white (a retail probe map with one Footman drew a
+     * white "2"); red marks food used over a real cap only. Every map without supply showed red before. */
+    hud.res.ResourceBarSupplyText->Font.Color = food_cap > 0 && food_used > food_cap
         ? MAKE(color32_t, 255, 64, 64, 255)
         : COLOR32_WHITE;
 
