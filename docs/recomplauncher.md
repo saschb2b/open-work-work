@@ -23,10 +23,8 @@ to RecompLauncher's standard ([ADD-SUPPORT.md](https://github.com/elripalda/Reco
   setup step and the saves. Without `-roc` or `-tft` a `-data` start plays Reign of Chaos, so each game's argument
   stands in for the edition the skipped launcher remembers. The launcher adds a game's `args` after `start.args` and
   the settings', and the game takes the last of `-roc`/`-tft` (`Cvar_ApplyBooleanCommandLineFlag`, `common/cvar.c`),
-  so an edition setting beside the list could never change anything; the list replaced it. `start.args` ends with
-  `-tft`, which each game's own argument overrides, so launchers older than 0.90 Beta 36, which skip the list and show
-  one tile, play The Frozen Throne as before. The ids are the ones recomplauncher.com lists: keep them, as installs,
-  saves and play time are keyed by them.
+  so an edition setting beside the list could never change anything; the list replaced it. The ids are the ones
+  recomplauncher.com lists: keep them, as installs, saves and play time are keyed by them.
 - **Saves backed up and synced:** `{data}/saves` (every save and campaign workspace), `{data}/profiles.txt` and
   `{data}/config.cfg`, in that order. Backups and cloud saves match entries by position, so a later move keeps the
   number and order ([Moving to `{data}`](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#moving-to-data)).
