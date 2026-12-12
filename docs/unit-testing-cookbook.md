@@ -75,6 +75,8 @@ State that outlived a test and broke another, and where it is reset now:
 | A 2.5 s minimap ping from `net.minimap_ping_packet_reaches_generic_client_state` | the loading-minimap test drew it through a NULL `re.WorldToMinimap` and crashed | test-core's `test_client_reset` (`CL_ClearMinimap`) |
 | Layout layers and open client windows | layout draws called renderer imports the next test never set; console hit tests and `net.screen_layout_draws_client_windows` miscounted | test-core's `test_client_reset` |
 | `cl.selection`, read as the "unchanged" value before `test_client_stubs_init()` zeroed it | `net.set_selection_rejects_*` compared against a stale count | the tests set a selection after the reset and assert what the message leaves |
+| Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
+| `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
 
 ## Warcraft III
 

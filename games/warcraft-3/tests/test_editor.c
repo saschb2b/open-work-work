@@ -350,6 +350,16 @@ bool TE_SameAs(cstring_t saved, cstring_t original) {
     return same;
 }
 
+/* Before each test of this program, what a test before left for the next is dropped (issue #454). The editor's home
+ * folder is emptied: the maps, backups and test-play copies saved there are gone, as on a new player's machine (a
+ * test's own TE_Begin calls share it, so a map saved in one run opens in the next). Before, it lived as long as the
+ * process: once a test had mounted it (FS_AddUserMapsDirectory), File > Open listed what earlier tests had left, and
+ * saves_an_unchanged_map_byte_for_byte saw test-play's Maps\Test\TFT.w3x beside its own map. The command buffer is
+ * emptied: a test that drives the editor without the host's loop leaves ed_recent.c's "seta ed_recent_N" lines
+ * there, and they ran in the next test's first frame, over the recent maps it had just cleared. */
+static void TE_Fresh(void) { Test_FreshDir(Test_TempPath("editor-home")), Cbuf_Clear(); }
+__attribute__((constructor)) static void TE_RegisterFresh(void) { Test_SetBeforeEach(TE_Fresh); }
+
 /* A fresh editor test: the stand-ins, World Editor's data in Reign of Chaos, a scratch home folder for saves, the frame
  * limit as a safety net. */
 void TE_Begin(teStep_t step) {
