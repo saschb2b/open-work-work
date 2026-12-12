@@ -158,9 +158,9 @@ static ability_t abilitylist[] = {
     { "AHtb", CAbilityThunderBolt, AB_SPELL, SPELL_TARGET_UNIT },  /* Storm Bolt */
     { "AHtc", CAbilityThunderClap, AB_SPELL },  /* Thunder Clap */
     { "AHbh", CAbilityPassive, AB_PASSIVE },  /* Bash */
-    { "AHav", CAbilityAvatar, AB_SPELL },  /* Avatar */
+    { "AHav", CAbilityAvatar, AB_SPELL | AB_INSTANT },  /* Avatar */
     { "AHhb", CAbilityHolyBolt, AB_SPELL, SPELL_TARGET_UNIT },  /* Holy Light */
-    { "AHds", CAbilityDivineShield, AB_SPELL },  /* Divine Shield */
+    { "AHds", CAbilityDivineShield, AB_SPELL | AB_INSTANT },  /* Divine Shield */
     { "AHad", CAbilityAuraDevotion, AB_PASSIVE },  /* Devotion Aura */
     { "AHre", CAbilityResurrection, AB_SPELL, SPELL_TARGET_NONE },  /* Resurrection */
     { "Amil", CAbilityMilitia, AB_COMMAND },  /* Call to Arms */
@@ -256,7 +256,7 @@ static ability_t abilitylist[] = {
 
     /* NightElfAbilityStrings.txt */
     { "AEbl", CAbilityBlink, AB_SPELL, SPELL_TARGET_POINT },  /* Blink */
-    { "AEfk", CAbilityFanOfKnives, AB_SPELL },  /* Fan of Knives */
+    { "AEfk", CAbilityFanOfKnives, AB_SPELL | AB_INSTANT },  /* Fan of Knives */
     { "AEsh", CAbilityShadowStrike, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Shadow Strike */
     { "AEsv", CAbilitySpiritOfVengeance, AB_SPELL },  /* Vengeance */
     { "Aeat", CAbilityEatTree, AB_SPELL, SPELL_TARGET_UNIT },  /* Eat Tree */
@@ -268,7 +268,7 @@ static ability_t abilitylist[] = {
     { "AEmb", CAbilityManaBurn, AB_SPELL, SPELL_TARGET_UNIT },  /* Mana Burn */
     { "AEim", CAbilityImmolation, AB_SPELL | AB_TOGGLE | AB_UPDATE },  /* Immolation */
     { "AEev", CAbilityPassive, AB_PASSIVE },  /* Evasion */
-    { "AEme", CAbilityMetamorphosis, AB_SPELL },  /* Metamorphosis */
+    { "AEme", CAbilityMetamorphosis, AB_SPELL | AB_INSTANT },  /* Metamorphosis */
     { "AEer", CAbilityEntanglingRoots, AB_SPELL, SPELL_TARGET_UNIT },  /* Entangling Roots */
     { "Aenr", CAbilityEntanglingRoots, AB_SPELL, SPELL_TARGET_UNIT },  /* Entangling Roots (creep) */
     { "Aenw", CAbilityEntanglingRoots, AB_SPELL, SPELL_TARGET_UNIT },  /* Entangling Seaweed */
@@ -290,10 +290,10 @@ static ability_t abilitylist[] = {
     { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
     { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
     { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
-    { "AOwk", CAbilityWindWalk, AB_SPELL | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
+    { "AOwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
-    { "AOww", CAbilityWhirlwind, AB_SPELL },  /* Bladestorm */
+    { "AOww", CAbilityWhirlwind, AB_SPELL | AB_INSTANT },  /* Bladestorm */
     { "AOcl", CAbilityChainLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Chain Lightning */
     { "AOfs", CAbilityFarSight, AB_SPELL, SPELL_TARGET_POINT },  /* Far Sight */
     { "AOsf", CAbilitySpiritWolf, AB_SPELL },  /* Feral Spirit */
@@ -528,7 +528,7 @@ static ability_t abilitylist[] = {
 
     /* OrcAbilityStrings.txt */
     { "Abof", CAbilityBallsOfFire, AB_PASSIVE },  /* Burning Oil */
-    { "Absk", CAbilityFrenzy, AB_SPELL, SPELL_TARGET_NONE },  /* Berserk */
+    { "Absk", CAbilityFrenzy, AB_SPELL | AB_INSTANT, SPELL_TARGET_NONE },  /* Berserk */
     { "Arbr", CAbilityPassive, AB_PASSIVE },  /* Reinforced Burrows Upgrade */
     { "Aast", CAbilityAncestralSpirit, AB_SPELL, SPELL_TARGET_NONE },  /* Ancestral Spirit */
     { "Adch", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Disenchant */
@@ -633,7 +633,7 @@ static ability_t abilitylist[] = {
     { "ACde", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic (creep) */
     { "ACdm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep) */
     { "ACdr", CAbilityDrainNeutral, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Drain Life (Creep) */
-    { "ACds", CAbilityDivineShield, AB_SPELL },  /* Divine Shield (creep) */
+    { "ACds", CAbilityDivineShield, AB_SPELL | AB_INSTANT },  /* Divine Shield (creep) */
     { "ACen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare (Creep) */
     { "ACes", CAbilityCreepAura, AB_PASSIVE },  /* Evasion (creep 100%) */
     { "ACev", CAbilityCreepAura, AB_PASSIVE },  /* Evasion (creep) */
@@ -696,7 +696,7 @@ static ability_t abilitylist[] = {
     { "ANrn", CAbilityReincarnation, AB_PASSIVE },  /* Mannoroth - Reincarnation */
     { "ANta", CAbilityTaunt, AB_SPELL },  /* Taunt (Creep) */
     { "ANtr", CAbilityTrueSight, AB_PASSIVE },  /* Detect (War Eagle) */
-    { "ANwk", CAbilityWindWalk, AB_SPELL | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
+    { "ANwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
     { "Aap1", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Abomination) */
     { "Aap2", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Plague Ward) */
     { "Aap3", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep) */
@@ -1504,16 +1504,22 @@ bool G_TryUnitAutocast(edict_t *ent) {
 /* The autocast turn of a unit that is attacking or attack-moving, at ai_stand's staggered acquisition cadence.
  * Autocast used to be tried only from ai_stand, so a caster that had acquired a target cast nothing until it died,
  * and an army travelling by attack-move never did. Only abilities on the shared cast processor take this turn:
- * they cast from where the unit stands and leave its move and goal alone, so the attack or the attack-move goes on
- * by itself. Repair and Get Corpse answer with an order of their own, which would replace the attack, and keep to
- * the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the unit.
- * The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
+ * their cast interrupts the attack or the attack-move, which the caster takes up again after its backswing
+ * (S_SpellInterrupt). Repair and Get Corpse answer with an order of their own, which would replace the attack, and
+ * keep to the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the
+ * unit. The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
  * (S_TryUnitAICast): they were never cast by anyone. */
 bool G_TryUnitCombatAutocast(edict_t *ent) {
     if (!ent || !G_ShouldAcquireThisFrame(ent)) return false;
     if (ent->aiflags & AI_AUTOCAST_ACTIVE) {
         abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
-        if (item.ability && (item.ability->flags & AB_SPELL) && G_TryUnitAutocast(ent)) return true;
+        bool cast = false;
+        if (item.ability && (item.ability->flags & AB_SPELL)) {
+            S_SpellInterrupt(ent);
+            cast = G_TryUnitAutocast(ent);
+            S_SpellInterrupt(NULL);
+        }
+        if (cast) return true;
     }
     return S_TryUnitAICast(ent);
 }

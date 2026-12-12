@@ -174,11 +174,9 @@ Open Work Work does not yet expose a confident ability-instance handle for
 `GetSpellAbility()`.
 
 Do **not** fake the rest of the lifecycle. `SPELL_CHANNEL`, `SPELL_CAST`,
-`SPELL_FINISH`, and `SPELL_ENDCAST` remain unsupported until the spell state
-machine has distinct authoritative transitions for them
-([#595](https://github.com/saschb2b/open-work-work/issues/595), after the cast point of
-[#587](https://github.com/saschb2b/open-work-work/issues/587)); event diagnostics continue to report registrations
-for those gaps.
+`SPELL_FINISH`, and `SPELL_ENDCAST` remain unsupported until they fire on the
+[cast phases](spell-cast-phases.md) ([#595](https://github.com/saschb2b/open-work-work/issues/595)); event
+diagnostics continue to report registrations for those gaps.
 
 ## Orders, items, Hero skills, regions and range
 

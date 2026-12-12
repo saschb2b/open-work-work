@@ -1,13 +1,5 @@
 #include "s_skills.h"
 
-void holylight_done(edict_t *self);
-
-static umove_t move_heal = { "stand channel", ai_idle, holylight_done, CAbilityHolyBolt };
-
-void holylight_done(edict_t *self) {
-    self->stand(self);
-}
-
 /* Holy Light has unique target validation: friendlies are healed, undead
  * enemies take half-damage.  All other messages inherit CAbilitySimpleSpell. */
 BZ_ABILITY_PROC(CAbilityHolyBolt) {
@@ -33,7 +25,6 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
         level = S_SpellLevel(ent, spell->code);
         amount = S_SpellData(spell->code, level, 1);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
-        unit_setmove(ent, &move_heal);
         if (S_SpellIsFriend(ent, target))
             S_SpellHeal(target, amount);
         else

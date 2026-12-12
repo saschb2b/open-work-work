@@ -251,7 +251,9 @@ TEST(wc3_spell, death_pact_full_health_command_uses_localized_error) {
     gi.unicast = old_unicast;
 }
 
-TEST(wc3_spell, dark_ritual_requests_caster_spell_animation) {
+/* Dark Ritual's effect leaves the caster's move alone: the cast pipeline holds the caster in its cast pose through
+ * the backswing (t_spell_cast_point.c). It set a pose of its own, which ended the cast's backswing (issue #587). */
+TEST(wc3_spell, dark_ritual_leaves_the_cast_pose_to_the_cast_pipeline) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X3\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
@@ -260,6 +262,7 @@ TEST(wc3_spell, dark_ritual_requests_caster_spell_animation) {
     edict_t *caster, *target;
     abilityitem_t spell;
     spellTarget_t target_arg;
+    umove_t const *move;
 
     reset_entities();
     setup_test_world();
@@ -271,11 +274,9 @@ TEST(wc3_spell, dark_ritual_requests_caster_spell_animation) {
     spell = S_AbilityItem(FS_SLKKey("AUdr"));
     target_arg = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
 
+    move = caster->currentmove;
     T_ASSERT(CAbilityDarkRitual(caster, A_EXECUTE, &(abilityCall_t){ .item = &spell, .target = &target_arg }));
-    T_STREQ(caster->animation_request, "spell");
-    T_NOT_NULL(caster->currentmove->endfunc);
-    caster->currentmove->endfunc(caster);
-    T_ASSERT(strcmp(caster->animation_request, "spell") != 0);
+    T_ASSERT(caster->currentmove == move);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
