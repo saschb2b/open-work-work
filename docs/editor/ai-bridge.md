@@ -70,6 +70,8 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_trig_list` | | Lists trigger categories, triggers and global variables |
 | `ed_trig_new` | `<name> [cat_idx] [custom:0\|1]` | Creates a trigger (or custom-text trigger) as one undoable `CMD_TRIGGERS` edit |
 | `ed_trig_code` | `<trig_idx> <jass_file>` | Replaces a trigger's custom JASS code from disk as one undoable `CMD_TRIGGERS` edit |
+| `ed_trig_set` | `<trig_idx> <enabled\|initially> <0\|1>` | Turns a trigger's Enabled or Initially On off or on as one undoable edit ([triggers](ai-triggers.md)) |
+| `ed_trig_delete` | `<trig_idx>` | Deletes a trigger as one undoable edit ([triggers](ai-triggers.md)) |
 | `ed_validate` | | Writes `war3map.j` from changed triggers, as a save does, then runs `jass_check` on it and returns pass or the first error line and message |
 | `ed_undo`, `ed_redo` | `[count]` | Steps the undo or redo history |
 | `ed_begin`, `ed_end` | | The edits between them one step of the undo history; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)) |
