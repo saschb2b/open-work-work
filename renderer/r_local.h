@@ -576,6 +576,7 @@ void R_SetUIScene(rect_t const *scene);
 
 // r_font.c
 font_t *R_LoadFont(cstring_t filename, uint32_t size);
+void R_SetFontFallbacks(cstring_t const *files, uint32_t count);
 void R_ShutdownFonts(void);
 vec2_t R_GetTextSize(drawText_t const *drawText);
 void R_DrawText(drawText_t const *drawText);
