@@ -248,6 +248,7 @@ struct uiFrameDef_s {
         color32_t ShadowColor;
         vec2_t ShadowOffset;
         float LineHeight; /* not an FDF key: a code-built frame's line advance (UI units), 0 = the renderer's */
+        uint16_t LabelFlags; /* not an FDF key: the UILABEL_* bits code sets on a text frame (uiLabel_t.flags) */
         struct {
             vec2_t Offset;
             uiFontJustificationH_t Horizontal;
