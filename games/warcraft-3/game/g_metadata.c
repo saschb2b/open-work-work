@@ -774,9 +774,10 @@ static slkField_t const dest_schema[] = {
     { "goldRep",          offsetof(DestructableData_t, goldRep),          STB_SLK_INT   }, /* TFT */
     { "lumberRep",        offsetof(DestructableData_t, lumberRep),        STB_SLK_INT   }, /* TFT */
     { "selcircsize",      offsetof(DestructableData_t, selcircsize),      STB_SLK_FLOAT }, /* TFT */
-    { "colorR",           offsetof(DestructableData_t, colorR),           STB_SLK_INT   }, /* TFT */
-    { "colorG",           offsetof(DestructableData_t, colorG),           STB_SLK_INT   }, /* TFT */
-    { "colorB",           offsetof(DestructableData_t, colorB),           STB_SLK_INT   }, /* TFT */
+    /* TFT only: Reign of Chaos's table has no tint, which is white, not black. */
+    { "colorR",           offsetof(DestructableData_t, colorR),           STB_SLK_INT, NULL, "255" },
+    { "colorG",           offsetof(DestructableData_t, colorG),           STB_SLK_INT, NULL, "255" },
+    { "colorB",           offsetof(DestructableData_t, colorB),           STB_SLK_INT, NULL, "255" },
     { "dir",              offsetof(DestructableData_t, dir),              STB_SLK_STR   }, /* ROC */
     { NULL, 0, 0 }
 };
@@ -1169,6 +1170,9 @@ unitMeta_t const UnitsMetaData[] = {
     M("bwal",DestructableData,walkable,BZ_FIELD_BOOL),
     M("bonw",DestructableData,onWater,BZ_FIELD_BOOL),
     M("bonc",DestructableData,onCliffs,BZ_FIELD_BOOL),
+    M("bvcr",DestructableData,colorR,BZ_FIELD_U32),
+    M("bvcg",DestructableData,colorG,BZ_FIELD_U32),
+    M("bvcb",DestructableData,colorB,BZ_FIELD_U32),
     M("uani",UnitProfile,animProps,BZ_FIELD_CSTR),
     M("uico",UnitProfile,art,BZ_FIELD_CSTR),
     M("iico",UnitProfile,itemArt,BZ_FIELD_CSTR),

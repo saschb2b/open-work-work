@@ -447,6 +447,8 @@ static void SP_SpawnDestructable(edict_t *edict) {
     W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation }, NULL, buffer,
                    sizeof(buffer));
     edict->s.model = G_RegisterModel(buffer);
+    /* "Art - Tinting Color" (Castle Fight's red lane walls); the columns were read and never applied. */
+    G_InitializeAuthoredVertexColor(edict, (int32_t const[3]){ row->colorR, row->colorG, row->colorB });
     dstr = G_AddDestructable(edict);
     dstr->occluder_height = row->occluderHeight;
     dstr->alive_pathtex = M_LoadPathTex(path_tex);

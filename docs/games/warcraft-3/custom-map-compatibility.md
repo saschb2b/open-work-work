@@ -171,11 +171,13 @@ maps:
   - The launch offsets `ulpx`/`ulpy`/`ulpz` go to UnitData's ROC columns, while TFT reads UnitWeapons' `launchX`
     first, so on TFT the stock value wins.
 - **Items (`war3map.w3t`).** `iarm` (armor sound) is text and goes to a number. Texts go through `MapItemModString`.
-- **Destructables (`war3map.w3b`).** 27 of 52 fields have no entry: `bsuf`, `btsp`, `blit`, `bflo` (fatLOS),
+- **Destructables (`war3map.w3b`).** 24 of 52 fields have no entry: `bsuf`, `btsp`, `blit`, `bflo` (fatLOS),
   `buch`, `bcpd`, `bclh` (cliff height), `bfxr` (fixed rotation), `bcpr`, `bfra`/`bfvi` (fog radius and
   visibility), `bsmm`, `bmmr`/`bmmg`/`bmmb`, `bumm` (minimap colour), `bbut`/`bret`/`breg`/`brel` (build and repair
-  time, gold and lumber repair cost), `busr`, `bvcr`/`bvcg`/`bvcb` (tint), `bgse`/`bgsc` (selectable, selection
-  circle) and `bgpm` (portrait model).
+  time, gold and lumber repair cost), `busr`, `bgse`/`bgsc` (selectable, selection circle) and `bgpm` (portrait
+  model). The tint `bvcr`/`bvcg`/`bvcb` (TFT's `colorR`/`colorG`/`colorB`, white where Reign of Chaos has no
+  column) applies at spawn through `G_InitializeAuthoredVertexColor` and reaches the client in the entity tints of
+  the game datagram (`wc3_destructable_tint.*`; Castle Fight v1.14b's red "Lava" lane walls).
 - **Doodads (`war3map.w3d`).** Only `dfil` (model) and `dvar` (variations) apply; the other 33 fields do not,
   among them `dmas`/`dmis` (scale), `dvr1`/`dvg1`/`dvb1` (tint), `dptx` (pathing texture), `dwlk` (walkable) and
   `dshd` (shadow).
