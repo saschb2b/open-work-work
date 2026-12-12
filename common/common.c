@@ -414,7 +414,12 @@ void FS_SetMapContainer(cstring_t map) {
     if (archive) fprintf(stderr, "Added map container '%s'.\n", outer);
 }
 
-handle_t FS_GetMapContainer(void) { return container_archive; }
+handle_t FS_GetMapContainer(cstring_t map) {
+    char outer[MAX_PATHLEN * 2];
+    cstring_t inner;
+    bool const inside = map && FS_SplitNestedArchivePath(map, outer, sizeof(outer), &inner);
+    return inside && container_archive && !strcasecmp(outer, container_name) ? container_archive : NULL;
+}
 
 static bool FS_StatPath(cstring_t filename, bool *isDirectory, bool *isFile) {
 #ifdef _WIN32

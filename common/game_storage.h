@@ -10,11 +10,13 @@ typedef enum {
     GAME_ASSET_READ_MAP,
     GAME_ASSET_PROBE,
     GAME_ASSET_LAYERS,
+    GAME_ASSET_CONTAINER,
 } gameAssetMode_t;
 
 typedef void (*gameAssetLayer_t)(handle_t bytes, uint32_t size, void *context);
 typedef struct {
-    handle_t bytes; /* READ/READ_MAP transfer ownership to the caller. */
+    handle_t bytes; /* READ/READ_MAP transfer ownership to the caller; CONTAINER lends the open archive file the
+                     * map at the path is stored in (a custom campaign, FS_SetMapContainer), which the caller never closes. */
     uint32_t size;
     gameAssetLayer_t visit; /* LAYERS borrows the buffer during each visit. */
     void *context;

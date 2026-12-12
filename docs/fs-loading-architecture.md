@@ -31,7 +31,8 @@ the host nor the joiner holds a map of hundreds of MB in memory.
 A map stored inside another archive file (a custom campaign's `Campaigns\X.w3n\Map.w3x`) gets that file as a
 second layer: `SV_Map` calls `FS_SetMapContainer(map)`, which opens the loose outer archive, and `FS_OpenFile`,
 `FS_ReadFileAll` and nested paths search it after the priority archive and before `archives[]`; a map outside every
-archive file and `SESSION_MENU` close it again (`gi.MapContainer` gives the game the handle,
+archive file and `SESSION_MENU` close it again (the game asks for the handle with `gi.AccessAsset(map,
+`GAME_ASSET_CONTAINER)`, a mode of the asset service rather than an import of its own,
 [w3n](games/warcraft-3/file-docs/w3n.md#how-open-work-work-plays-it)).
 `SFileOpenFileEx` also recognizes an archive component inside the requested path and can open
 that file as a nested MPQ. Renderer textures and models resolve through `R_AssetCandidates` in this order: the

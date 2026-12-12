@@ -38,7 +38,10 @@ static inline handle_t G_WorldReadFile(cstring_t filename, uint32_t *size) { ret
 static inline handle_t G_WorldMemAlloc(long size) { return gi.MemAlloc(size); }
 static inline void G_WorldMemFree(handle_t mem) { gi.MemFree(mem); }
 static inline void G_WorldSetPriorityArchive(handle_t archive) { gi.SetPriorityArchive(archive); }
-static inline handle_t G_WorldMapContainer(void) { return gi.MapContainer(); }
+static inline handle_t G_WorldMapContainer(cstring_t map) {
+    gameAssetIO_t io = { 0 };
+    return gi.AccessAsset(map, GAME_ASSET_CONTAINER, &io) ? io.bytes : NULL;
+}
 static inline BOMStatus G_WorldTextRemoveBom(string_t buffer) {
 	size_t len;
 	if (!buffer) return INVALID_BOM;
