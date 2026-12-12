@@ -1,74 +1,84 @@
-# Warcraft III Weather Cells
+# Retail Weather Cells
 
-How retail 1.29.2 turns one weather effect into particle emitters, reconstructed from the hash-checked
-`Warcraft III.exe` (SHA-256 `3f2ed0120d80578bf07e4423296dade1adfb959d59a2d20a7584224559570eed`) and reproduced by
-`games/warcraft-3/renderer/r_weather_cells.c` (issue #473). The weather lifecycle, `Weather.slk` and the particle
-look are in [Weather](weather.md).
+How Warcraft III 1.29.2 turns one weather effect (`AddWeatherEffect(rect, id)`) into particle emitters, traced
+statically in the hash-verified `Warcraft III.exe`
+(`3f2ed0120d80578bf07e4423296dade1adfb959d59a2d20a7584224559570eed`). Open Work Work reproduces it in
+`games/warcraft-3/renderer/r_weather.c` and `r_weather_cells.c` (issue #473). The rest of the weather path is in
+[Weather](weather.md).
 
 ## The rule
 
-1. **A grid of 512-unit cells** (`CWeatherArea`, the float at VA `0x010dd638` is `512.0`) is laid over the terrain
-   from its minimum corner when a map loads (VA `0x00764160`): `int(span / 512) + 1` cells on each axis. The corner and
-   extent are the terrain's vertex grid (`war3map.w3e`'s center offset and size).
-2. **`AddWeatherEffect(rect, id)`** clamps the rectangle to that extent and covers every cell from
-   `int((min - corner) / 512)` to `int((max - corner) / 512)` on each axis, both inclusive (VA `0x00763af0`,
-   `0x00763cf0`). A cell emits over all of itself, even where the rectangle covers only a corner of it.
-3. **One emitter per cell and category** (`CWeatherEmitter`, VA `0x00795670`). The category is the rawcode's first
-   letter (VA `0x0076ea70`): `R` rain, `S` snow, `F`/`W` fog and wind, every other letter (`LRaa`, `LRma`, `MEds`)
-   one shared slot. The first effect of a category to cover a cell creates the emitter with its own row, disabled;
-   later effects of that category only add a reference.
-4. **`EnableWeatherEffect`** switches, in each covered cell, only an emitter its own rawcode created (VA
-   `0x00795ad0`). **`RemoveWeatherEffect`** drops one reference from such an emitter and destroys it at zero (VA
-   `0x007959b0`); it leaves an emitter of another rawcode untouched, reference included. So an emitter outlives its
-   creator while another effect of the category still covers the cell.
-5. **The cell shares its rate.** Each enabled emitter in a cell runs at `emrate / n`, `n` the cell's enabled emitters
-   (VA `0x00795b50`, `0x00796370`). `emrate` is per second (VA `0x0097d170`).
-6. **Position:** a particle spawns anywhere over its cell (`width`, `length` = the cell, VA `0x007963f0`,
-   `0x0097f1c0`), at the row's `height` above the mean height of the cell's terrain vertices (VA `0x007963a0`,
-   `0x00738d60`: 5 x 5 vertices for a 512 cell).
-7. **`particles` is never read.** `CWeatherDB` reads 44 columns (`effectID` plus the table at VA `0x00eb11f0`) and
-   `particles` is not one of them. In every shipped row it is `emrate * lifespan * 20`, World Editor metadata.
-8. **Only visible cells update.** Prologue01's `RLhr` rectangle (-7424,-3840)-(-3840,-256) covers 64 cells of its
-   grid (corner -8192,-4096); the density trace saw 23 emitting, about 1.85K live particles, which is 23 cells at
-   `100 * 0.9` each less what was dying.
+1. **The terrain is a grid of 512-unit cells.** When the map loads, the weather manager (`0x007638b0`) copies the
+   terrain's corner extent from the terrain object (`+0xc4`, written at `0x00734f5b` from the first and the last W3E
+   vertex) and builds `floor(extent / 512) + 1` cells a side (`0x00764160`; the 512 is the float at `0x010dd638`,
+   never written). Cell `(x, y)` spans `min + 512 * (x, y)` to `+512`; the last row and column reach past the map.
+2. **An effect covers every cell its rectangle touches.** `AddWeatherEffect` (`0x00763af0`) clamps the rectangle
+   into the grid, then visits every cell from the one holding its minimum corner to the one holding its maximum
+   corner, both inclusive (`0x00763cf0`, `cvttss2si` of `(corner - min) / 512`). A rectangle wholly outside the map
+   is clamped onto the edge cells.
+3. **A cell has at most one emitter per category, owned by the first effect of that category.** The cell's
+   `AddEffect` (`0x00795670`) looks for an emitter whose category (`+0x1e0`) matches; if there is one it only raises
+   that emitter's reference count (`+0x1d8`), otherwise it builds a `CWeatherEmitter` (`0x00795c50`, 0x230 bytes)
+   for the effect's row. The category is the first letter of the rawcode (`0x0076ea70`): `R` rain 0, `S` snow 1,
+   `F` and `W` 2, every other letter (`L` rays of light, `M` Dalaran shield) -1, one shared slot.
+4. **The emitter covers its whole cell.** It takes the cell's rectangle (`0x007963d0`), sets its width and length
+   to the cell's extent and stands at the cell's centre (`0x007963f0`), not at the effect's rectangle.
+5. **It stands at the cell's mean ground height plus the row's `height`.** `0x00738d60` averages the heights of
+   the terrain vertices inside the cell, both edges included (5 x 5 for a whole cell); `0x007963a0` adds the row's
+   `height` column.
+6. **A cell's enabled emitters share the rate.** Emitters start disabled (`0x0097e5c0(0)`, bit 1 of `+0x194`).
+   After every add, remove and enable, `0x00795b50` counts the cell's enabled emitters `n` and sets each one's rate
+   (`+0xa8`) to `emrate * (1 / n)` (`0x00796370`). The emitter update then accrues that rate per second
+   (`ParticleEmitter_Update`, `0x0097d170`, [rate semantics](weather.md#retail-rain-emission-density)).
+7. **Enable and remove find the emitter by rawcode** (`+0x1dc`; `0x00795ad0`, `0x007959b0`), not by category.
+8. **Only visible cells emit.** Each cell keeps a visibility flag (`+0x24`, `0x00795be0`); emitters of a cell
+   that is not in view do not emit.
+9. **`particles` is not read.** The game's `CWeatherDB` column list (`name`, `texDir`, `texFile`, `alphaMode`,
+   `height`, ... `useFog`, `version`, 44 names beside `"emrate"` at `0x00eb12f4`) has no `particles`; it is
+   World Editor data.
 
-Sheep Tag v8.0 shows rules 3 and 4: `CreateRegions` adds `LRaa` over the pen and then `LRma` over the whole map.
-Both are "other" category, so in the pen's cells `LRaa` owns the slot and `LRma`'s enable finds nothing of its own
-there: the pen shows `LRaa`'s white rays, the rest of the map `LRma`'s blue ones.
+## What it explains
+
+- **Sheep Tag v8.0** (`CreateRegions`): `LRaa` over `gg_rct_Fence_Zone` (-672, -1408 to 128, -544), then `LRaa`
+  is enabled, then `RAlr` over the south and `LRma` over the whole map. `LRaa` and `LRma` share category -1, so the
+  pen's cells keep `LRaa`'s emitters at the full 2 a second each and `LRma` adds none there; every other cell gets
+  an `LRma` emitter at 0.9 a second. One emitter for the whole pen gave about 3 live rays.
+- **Prologue01**: `Starting_Area_Rain` (-7424, -3840 to -3840, -256) on terrain corners (-8192, -4096), 129 x 97
+  vertices, covers cells x 1..8, y 0..7: 64 `RLhr` emitters. The density trace saw 23 of them emitting, the cells
+  the opening camera shows (rule 8).
 
 ## Open Work Work
 
-`r_weather.c` keeps a `weatherGrid_t` (`r_weather_local.h`) laid over `R_W3TerrainExtent` and replays each
-snapshot's changes on it in `R_WeatherSync`: removals, rawcode and rectangle changes, enable switches, then new
-effects joining in handle order (handles count up on the server; snapshot order follows reusable slots).
-`R_WeatherEmit` runs the enabled emitters of the cells inside the camera window that pass the camera frustum; the
-shared particle pool (`MAX_PARTICLES`) is the only cap.
+| Retail | Open Work Work |
+|---|---|
+| Grid from the terrain corners | `R_WeatherGrid`: `tr.world->center` to `+ (width - 1, height - 1) * 128` |
+| Cells an effect covers | `R_WeatherCellRange` |
+| First effect of a category owns a cell | `R_WeatherSources` sorts the effects by handle (creation order); `R_WeatherEmitCell` gives each category to the first |
+| Emitter covers its cell | `R_WeatherSpawn` places particles anywhere in `R_WeatherCellRect` |
+| Mean vertex height | `R_WeatherCellHeight`, cached per cell until the map or the grid changes |
+| `emrate / n` among enabled emitters | `R_WeatherEmitCell`; a disabled owner keeps its category |
+| Fractional credit per emitter | `R_WeatherCellAccumulator`, reset when a cell's owner changes |
+| Visible cells emit | Cells that meet the camera-local window (`R_WeatherEmissionBounds`) emit |
+| No `particles` cap | No cap; a full shared particle pool stops the frame's spawns |
 
-Not reproduced:
+Not reproduced, each a retail quirk of reference counting: removing the owner of a cell's emitter while a later
+effect of its category raised the count leaves the emitter (with the removed effect's row) in retail; Open Work
+Work hands the cell to the later effect. Removing that later effect finds no emitter by its rawcode and leaks the
+count in retail. The camera window is a square around the camera, not retail's per-cell view test.
 
-- Retail's exact visibility test is not traced: the frustum check against the cell from its ground to its highest
-  emitter is ours.
-- An effect removed before a client saw it, or a reload, cannot replay the history rule 4 depends on: such a client
-  rebuilds ownership from the effects still alive, in handle order.
-- Retail clamps an emitter's frame step to 0.5 s (VA `0x0097d170`); emission here follows the whole frame time.
-- Retail rotates each emitter by `angx`/`angy` through a matrix (VA `0x007963f0`, `0x009982d0`, `0x00998330`,
-  `0x00997570`) that also tilts the spawn plane; the direction here uses the conventional rotation, and `LRaa`'s rays
-  lean differently from retail's (see [Deliberate Gaps](weather.md#deliberate-gaps)).
-- `lati` and `long` are both drawn from `[-x, x]` in retail (VA `0x0097f1c0`); with `long=180`, every shipped row's
-  value, that is the full circle the cone here already uses.
+## Tests
 
-## Reproduce
+`tests/test_mdx_ui_weather_cells.inc` (`make test-mdx-ui`): emission per overlapped cell, whole-cell coverage,
+first owner of a category, the rate split and the disabled owner, and the mean vertex height.
 
-Import a copy of the executable into Ghidra 12 (JDK 21) with default auto-analysis, about 10 minutes headless, then
-open the project in the GUI and go to the addresses above:
+## Reproduce the trace
 
 ```sh
-export JAVA_HOME=path/to/jdk-21
-path/to/ghidra_12.1.3_PUBLIC/support/analyzeHeadless /tmp/ghidra proj -import /tmp/war3.exe -max-cpu 12
+objdump -d -M intel --no-show-raw-insn "$WC3DATA/Warcraft III.exe" > war3.asm
+grep -n "0xeb70c4" war3.asm          # CWeatherEmitter vtable stores: its constructor 0x795c50 and destructor
+grep -n "call   0x795670" war3.asm   # the one caller, 0x763cf0, walks an effect's cells
+grep -n "call   0x795580" war3.asm   # CWeatherArea per cell, built in 0x764160
 ```
 
-The strings `.?AVCWeatherEmitter@@`, `.PAVCWeatherArea@@` and `TerrainArt\Weather` lead to the classes; the JASS
-natives register at VA `0x004a0a5a` (`AddWeatherEffect` → `0x00763af0`, `RemoveWeatherEffect` → `0x00764850`,
-`EnableWeatherEffect` → `0x00764be0`).
-
-The regression tests are `tests/test_mdx_ui_weather_cells.inc` (`tools/oww.py test mdx-ui 'mdx_ui.wc3_weather*'`).
+The RTTI names `.?AVCWeatherEmitter@@`, `.PAVCWeatherArea@@` and `.?AVCWeatherDB@@` are in `.data`; the
+complete-object locators lead to the vtables above.

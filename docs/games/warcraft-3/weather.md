@@ -109,6 +109,11 @@ The schema includes:
 - head/tail UV stage fields;
 - `AmbientSound`, `version`.
 
+`particles` is World Editor data only: the game's own `CWeatherDB` column table
+(`Warcraft III.exe` 1.29.2, the name list beside `"emrate"` at VA `0x00eb12f4`)
+holds 44 columns from `name` to `version` and has no `particles`. Open Work
+Work parses it with the rest of the row and caps nothing with it.
+
 Representative shipped rain (`RAhr`) uses `rainTail`, a negative velocity, a
 short lifespan, and `tail=1`; do not hard-code those values.  Community extracts
 of Blizzard's `Weather.slk` document the column names and shipped values; the
@@ -116,13 +121,16 @@ map's SLK remains authoritative at runtime.
 
 ## Particle Rendering
 
-An effect draws through retail's emitter grid: each 512-unit cell its rectangle
-covers gets an emitter at the row's per-second `emrate`, shared with the cell's
-other categories, and only cells in view around the camera emit
-([Weather Cells](weather-cells.md)). Nothing caps by the row's `particles`
-column, which retail never reads.
+`r_weather.c` emits from retail's 512-unit weather cells
+([Retail Weather Cells](#retail-weather-cells)): each cell an effect's
+rectangle touches gets an emitter that covers the whole cell and accrues the
+authored `emrate` per second, shared among the cell's enabled emitters.
+`r_weather_cells.c` holds the grid, the categories, each cell's emitter height
+and the fractional emission credit of each cell's emitters. Only cells that meet
+a camera-local world window emit, so map-wide weather does not allocate
+particles across the entire map.
 
-Spawn height is the mean height of the cell's terrain vertices plus the authored `height`.  `angx`/`angy` rotate
+Spawn height is the cell's emitter height plus the authored `height`.  `angx`/`angy` rotate
 the base vertical direction, `veloc` supplies signed speed, `var` applies the
 same symmetric per-particle speed variation used by WC3 ParticleEmitter2, and
 `lati` spreads each particle inside a cone around that authored direction.
@@ -375,9 +383,10 @@ mostly 80 or 81 per emitter. Sequential per-object sums were 1,845 and 1,858 in
 two captures; these are non-atomic reads, not proof of the exact global cap.
 The roughly 1.85K live-particle total is consistent with the row's
 `particles=1800` value. The 20x row ratio therefore should not be read as an
-engine tick rate; Prologue01 has many concurrent weather emitters. This probe
-does not establish emitter placement, the rule that chooses emitter count, or
-how counts are divided at region edges.
+engine tick rate; Prologue01 has many concurrent weather emitters. Emitter
+count and placement are retail's 512-unit cells
+([Retail Weather Cells](#retail-weather-cells)): `Starting_Area_Rain` covers 64
+cells, of which the 23 the opening camera shows were emitting.
 
 ### Reproduce the density trace
 
@@ -401,9 +410,8 @@ VA `0x0097d170`.
 This confirms the rate semantics for `RLhr` and the shared retail weather
 emitter path. It strongly supports the same interpretation for `RLlr`, though
 that row has not had its own runtime capture. Nominal single-emitter rates are
-100 * 0.9 = 90 live particles for `RLhr` and 40 * 1.1 = 44 for `RLlr` per
-emitter. The 23 emitters are the visible ones of the 64 cells Prologue01's
-rectangle covers ([Weather Cells](weather-cells.md)).
+100 * 0.9 = 90 live particles for `RLhr` and 40 * 1.1 = 44 for `RLlr`, before
+emitter multiplicity; retail reads no effect-wide limit.
 
 `RLlr` also authors `alphaMode=0` and alpha 150. The live alpha trace above used
 Prologue01's `RLhr`; the `RLlr` row has not had a separate runtime capture.
@@ -412,12 +420,21 @@ The shipped `RLlr` row has `head=0,tail=1`; the renderer draws its tail
 primitive. Rows with both flags clear have no authored primitive and are
 skipped with a diagnostic instead of being silently converted to a head.
 
-**Implementation status:** Open Work Work reproduces retail's emitter grid
-([Weather Cells](weather-cells.md), issue #473): one emitter per covered 512-unit
-cell at the authored per-second `emrate`, no cap from `particles`. Do not add a
-fixed ×20 multiplier: the density follows from the cells in view. An `RLlr`
-runtime capture remains outstanding. Keep those questions separate from the confirmed alpha paths
-above (`alphaMode` 0 and 1).
+**Implementation status:** Open Work Work emits the authored per-second
+`emrate` from each of retail's weather cells and caps nothing with `particles`
+([Retail Weather Cells](#retail-weather-cells)). Do not restore a fixed ×20
+multiplier or a per-effect cap. An `RLlr` runtime capture remains outstanding.
+
+## Retail Weather Cells
+
+Retail 1.29.2 tiles the terrain into 512-unit cells. Every cell an effect's
+rectangle touches gets one emitter per weather category (the rawcode's first
+letter: `R`, `S`, `F`/`W`, everything else together), owned by the first effect
+of that category the script added over the cell. The emitter covers its whole
+cell at the cell's mean vertex height plus the row's `height`, and the cell's
+enabled emitters share the rate, `emrate / n` each. The trace, its addresses and
+what Open Work Work does not reproduce are in
+[Retail Weather Cells](weather-cells.md).
 
 ## Lifecycle And Networking
 
@@ -465,17 +482,16 @@ confirmed strongly enough:
 
 - `useFog` is parsed but is not mapped to a new weather-specific fog policy;
   the existing shared particle FOW behavior remains unchanged;
-- `long` is parsed but not used: retail draws it from `[-long, long]` as the
-  second spread angle, which for `long=180`, every shipped row's value, is the
-  full circle the latitude cone already covers;
+- `long` is parsed but not yet used because its exact legacy emitter-extent
+  transform is not verified;
 - `AmbientSound` is parsed but weather ambient audio is not yet wired through
   `AmbienceSounds.slk`;
-- cells emit when they are inside a camera-local window and the camera
-  frustum; retail updates only visible cells, but its exact test is not traced;
-- `angx`/`angy` currently use the conventional vertical-vector X/Y rotation and
-  leave the spawn plane flat; retail rotates both through the emitter matrix
-  ([Weather Cells](weather-cells.md#open-work-work)), and Sheep Tag's `LRaa`
-  rays lean diagonally here where retail's stand near vertical on screen;
+- the camera-local emission window is a bounded renderer performance policy
+  that stands in for retail's per-cell visibility test;
+  the exact retail camera footprint and weather-rectangle edge behavior are not
+  claimed yet;
+- `angx`/`angy` currently use the conventional vertical-vector X/Y rotation;
+  exact retail sign/order quirks have not been claimed;
 - overlapping weather effects are independently composited; retail edge/fade
   quirks have not been claimed.
 
@@ -511,7 +527,7 @@ For visual verification, use a map with shipped heavy/light rain and test:
 The renderer-level `test-mdx-ui` suite directly exercises weather emission,
 alpha, tail geometry, and rejection of a row with neither primitive flag;
 `tests/test_mdx_ui_weather_blend.inc` holds the traced `alphaMode` blends and
-`tests/test_mdx_ui_weather_cells.inc` the emitter grid.
+`tests/test_mdx_ui_weather_cells.inc` the [weather cells](weather-cells.md).
 For a picture, `(2)EchoIsles.w3x` with `RAlr` replaced by `LRaa` in `main`
 shows the rays as light shafts that brighten the ground.
 

@@ -245,6 +245,7 @@ at the same place conflict.
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |
 | [Ponds and seas for the AI bridge](editor/ai-ponds.md) | `ed_terrain ... pond` and `sea`: water in smooth basins under one surface, without cliffs, on a bed tile |
+| [A map's tile list for the AI bridge](editor/ai-tileset.md) | `ed_tileset`: a ground tile of any tileset added or removed as Modify Tileset does, so `ed_terrain` can paint it |
 | [Players and map texts for the AI bridge](editor/ai-players.md) | `ed_player` and `ed_mapinfo`: player slots, controllers, races, names and Map Properties' texts |
 | [Scripted control](editor/scripted-control.md) | Driving the editor's real GUI from a command file, for agents and tests: the `ed_*` commands, `ed_state`, pacing |
 | [Scattering doodads for the AI bridge](editor/ai-scatter.md) | `ed_scatter`: forests, flowers and lily pads strewn where the ground takes them, as one edit |

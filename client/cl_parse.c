@@ -320,13 +320,11 @@ static void CL_ParseConfigString(sizeBuf_t *msg) {
     int const index = MSG_ReadShort(msg);
     if (index < 0 || index >= MAX_CONFIGSTRINGS) {
         Com_Error(ERR_DROP, "configstring %d > MAX_CONFIGSTRINGS", index);
-        return;
     }
     olds[0] = '\0';
     if (index == CS_STATUSBAR) {
         if (!MSG_Read(msg, cl.configstrings[index], sizeof(*cl.configstrings))) {
             Com_Error(ERR_DROP, "Truncated binary configstring %d", index);
-            return;
         }
     } else {
         snprintf(olds, sizeof(olds), "%s", cl.configstrings[index]);
@@ -942,7 +940,6 @@ static void CL_ParseLoadingScreen(sizeBuf_t *netmsg) {
     if (!cl.layout[LAYER_LOADING] || msg.readcount != msg.cursize) {
         MemFree(buf);
         Com_Error(ERR_DROP, "Incomplete loading screen layout");
-        return;
     }
     CL_PrepLoading();
     MemFree(buf);

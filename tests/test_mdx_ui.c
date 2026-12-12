@@ -93,10 +93,6 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
 #include "games/warcraft-3/renderer/r_weather.c"
 #include "games/warcraft-3/renderer/r_weather_cells.c"
 
-/* A flat terrain whose corner puts weather cell 0 at -256..256, so the harness's -100..100 effects fill one cell. */
-bool R_W3TerrainExtent(box2_t *extent) { *extent = (box2_t){ { -256, -256 }, { 1792, 1792 } }; return true; }
-float R_W3TerrainMeanHeight(box2_t const *rect) { (void)rect; return 0.0f; }
-
 void R_RenderView(void) { drawn = tr.viewDef; drawn_frame = tr.viewDef.entities[0].frame; drawn_skin = tr.viewDef.entities[0].skin; drawn_skin_slot = tr.viewDef.entities[0].skin_slot; R_UpdateParticles(); }
 
 mdlx_state_t mdlx;
@@ -106,7 +102,9 @@ void R_LoadTextureMipLevel(texture_t *tex, texMip_t const *mip) { (void)tex; (vo
 void R_LoadShaderState(shaderLoad_t const *load) { (void)load; }
 static texture_t weather_test_texture;
 texture_t *R_LoadTexture(cstring_t path) { (void)path; return &weather_test_texture; }
-float R_GetHeightAtPoint(float x, float y) { (void)x; (void)y; return 0.0f; }
+/* Flat ground unless a weather test tilts it along x. */
+static float weather_test_ground_slope;
+float R_GetHeightAtPoint(float x, float y) { (void)y; return weather_test_ground_slope * x; }
 bool R_MapAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size) { (void)asset; (void)candidate; (void)candidate_size; return false; }
 void R_DeleteShader(shaderProg_t *prog) { (void)prog; }
 void R_UploadShader(shaderProg_t *prog, void const *state) { (void)prog; (void)state; }
@@ -388,13 +386,17 @@ TEST(mdx_ui, particle_billboard_top_samples_top_texture_row) {
 
 static wc3WeatherEffect_t weather_test_state;
 static texture_t weather_test_effect_texture;
+/* Terrain corners from (-256,-256) to (256,256): the test rectangle, -100..100, lies in the first 512-unit weather
+ * cell (docs/games/warcraft-3/weather.md, Retail Weather Cells), so these tests see one emitter. */
+static war3map_t weather_test_world = { .center = { -256.0f, -256.0f }, .width = 5, .height = 5 };
 
 static void weather_test_setup(w3WeatherArt_t const *art) {
-    ri.MemAlloc = calloc_test; ri.MemFree = free; /* the emitter grid is allocated per terrain */
+    ri.MemAlloc = calloc_test; ri.MemFree = free;
     R_ClearParticles();
     R_WeatherInit();
     weather_rng = 0x7f4a7c15u;
-    tr.viewDef = (viewDef_t){ .rdflags = RDF_NOFRUSTUMCULL }; /* no camera: every cell in the window updates */
+    tr.world = &weather_test_world;
+    tr.viewDef = (viewDef_t){0};
     tr.viewDef.num_weather_effects = 1;
     tr.viewDef.weather_effects = &weather_test_state;
     weather_test_state = (wc3WeatherEffect_t){ .handle = 7, .effect_id = art->id, .enabled = 1,
@@ -444,6 +446,21 @@ TEST(mdx_ui, wc3_weather_head_and_tail_count_as_one_logical_particle) {
 
     T_NOT_NULL(p);
     T_NOT_NULL(p->next);
+    T_EQ(R_CountParticlesForEmitter(7), 1);
+}
+
+TEST(mdx_ui, wc3_weather_particle_cap_recovers_after_particle_expiry) {
+    w3WeatherArt_t art = { .id = MAKEFOURCC('T','E','S','T'), .emissionRate = 1.0f,
+        .lifespan = 0.05f, .particles = 1, .head = false, .tail = true,
+        .rows = 1, .columns = 1, .tailLength = 2.0f, .velocity = 10.0f };
+    cparticle_t *p = weather_test_run(&art, 1000, 1);
+
+    T_NOT_NULL(p);
+    tr.viewDef.deltaTime = 51;
+    R_UpdateParticles();
+    T_NULL(active_particles);
+    tr.viewDef.deltaTime = 1000;
+    R_WeatherEmit();
     T_EQ(R_CountParticlesForEmitter(7), 1);
 }
 
@@ -516,11 +533,10 @@ TEST(mdx_ui, wc3_weather_does_not_emit_half_dual_primitive_on_pool_exhaustion) {
 
     static wc3WeatherEffect_t state;
     static texture_t texture;
-    ri.MemAlloc = calloc_test; ri.MemFree = free;
     R_ClearParticles();
     R_WeatherInit();
     weather_rng = 0x7f4a7c15u;
-    tr.viewDef = (viewDef_t){ .rdflags = RDF_NOFRUSTUMCULL };
+    tr.viewDef = (viewDef_t){0};
     tr.viewDef.deltaTime = 1000;
     tr.viewDef.num_weather_effects = 1;
     tr.viewDef.weather_effects = &state;
