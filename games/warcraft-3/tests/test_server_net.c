@@ -1847,6 +1847,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     svs.lobby.game_speed = 3;
     svs.lobby.slot_count = 2;
     svs.lobby.revision = 7;
+    svs.lobby.teams = 4;
     svs.lobby.slots[1].visible = true;
     svs.lobby.slots[1].occupied = true;
     svs.lobby.slots[1].client = 0;
@@ -1857,6 +1858,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     svs.lobby.slots[1].color = 6;
     svs.lobby.slots[1].difficulty = 2;
     svs.lobby.slots[1].handicap = 70;
+    svs.lobby.slots[1].picks = LOBBY_PICK_RACE | LOBBY_PICK_HANDICAP;
     snprintf(svs.lobby.slots[1].name, sizeof(svs.lobby.slots[1].name), "Remote");
 
     SV_LobbyWriteSetup(cl);
@@ -1875,6 +1877,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     T_EQ(MSG_ReadLong(&msg), 7);
     T_EQ(MSG_ReadByte(&msg), 0); /* not starting */
     T_EQ(MSG_ReadByte(&msg), 0); /* no countdown line */
+    T_EQ(MSG_ReadByte(&msg), 4); /* teams a player may pick from */
     FOR_LOOP(i, 1) {
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0);
@@ -1886,6 +1889,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0); /* difficulty */
         T_EQ(MSG_ReadByte(&msg), 0); /* handicap */
+        T_EQ(MSG_ReadByte(&msg), 0); /* picks */
         MSG_ReadString(&msg, text);
         T_STREQ(text, "");
     }
@@ -1899,6 +1903,7 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     T_EQ(MSG_ReadByte(&msg), 6);
     T_EQ(MSG_ReadByte(&msg), 2);
     T_EQ(MSG_ReadByte(&msg), 70);
+    T_EQ(MSG_ReadByte(&msg), LOBBY_PICK_RACE | LOBBY_PICK_HANDICAP);
     MSG_ReadString(&msg, text);
     T_STREQ(text, "Remote");
 }

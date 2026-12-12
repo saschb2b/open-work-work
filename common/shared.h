@@ -1509,8 +1509,18 @@ typedef struct lobbySlot_s {
     uint32_t color;
     uint32_t difficulty; /* computer AI level in the game's own numbering (one byte on the wire); the game checks it */
     uint32_t handicap;   /* percent of their type's hit points this player's units get, 1..100; 100 is none */
+    uint32_t picks;      /* LOBBY_PICK_* the slot's own player may change (lobby_pick), as the host's game decided from
+                          * the map (lobby_picks); lobby_slot keeps it, and the guest's screen enables what it says */
     UINAME name;
 } lobbySlot_t;
+
+/* What a player may change on its own lobby slot (lobbySlot_t.picks), as 1.29.2 lets each player set its race, team,
+ * colour and handicap unless the map fixes them (measured, issue #572). The host's game sets the mask, the server
+ * refuses a guest's lobby_pick outside it, and every screen enables a popup only when its bit is set. */
+#define LOBBY_PICK_RACE 0x1 // bit; the slot's race popup
+#define LOBBY_PICK_TEAM 0x2 // bit; the slot's team, one of lobbyState_t.teams
+#define LOBBY_PICK_COLOR 0x4 // bit; the slot's colour, one no other playing slot holds
+#define LOBBY_PICK_HANDICAP 0x8 // bit; the slot's handicap, 1..100 percent
 
 /* The start countdown of a network lobby, as retail 1.29.2's LAN lobby runs it (measured, issue #517): Start locks the
  * lobby, a step later the first "Game starting in" line, one a step down to 1, and a step after it the map loads. */
@@ -1526,6 +1536,8 @@ typedef struct lobbyState_s {
     UINAME map_name;
     uint32_t game_speed;
     uint32_t slot_count;
+    uint32_t teams;          /* how many teams a player may pick from (lobby_picks, svc_lobby_setup); 0 before the host
+                              * said, when no team can be picked */
     uint32_t revision;
     uint32_t local_slot;
     uint32_t countdown;      /* the last countdown line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first (svc_lobby_setup) */

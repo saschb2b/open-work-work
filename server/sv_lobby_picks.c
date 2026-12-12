@@ -1,0 +1,101 @@
+/*
+ * sv_lobby_picks.c -- what each player sets on its own lobby slot. Retail 1.29.2 lets every player pick its own race,
+ * team, colour and handicap unless the map fixes them, and refuses a colour another player holds (measured, issue
+ * #572; docs/architecture/lobby-picks.md). The host's game decides per slot what its player may pick and how many
+ * teams there are (lobby_picks, after its slots); a guest asks for its own slot with lobby_pick, and the server checks
+ * the request against that, the colours in play and the countdown before every player gets the slot.
+ */
+#include "server.h"
+#include <stdlib.h>
+
+/* The host's game says what each slot's own player may change (LOBBY_PICK_*) and how many teams there are. */
+void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count) {
+    if (!svs.lobby.active || teams > MAX_PLAYERS || count > MAX_PLAYERS) {
+        fprintf(stderr, "SV_LobbySetPicks: refused: %u teams, %u slots (most %u each)\n", (unsigned)teams,
+                (unsigned)count, (unsigned)MAX_PLAYERS);
+        return;
+    }
+    svs.lobby.teams = teams;
+    FOR_LOOP(i, count) svs.lobby.slots[i].picks = picks[i];
+    svs.lobby.revision++;
+}
+
+/* Whether another slot plays in this colour: a computer, or a human slot a player holds. An open slot holds none. */
+static bool SV_LobbyColorHeld(uint32_t slotnum, uint32_t color) {
+    FOR_LOOP(i, svs.lobby.slot_count) {
+        lobbySlot_t const *slot = &svs.lobby.slots[i];
+        bool const plays = slot->type == LOBBY_SLOT_COMPUTER || (slot->type == LOBBY_SLOT_HUMAN && slot->occupied);
+        if (i != slotnum && slot->visible && plays && slot->color == color) return true;
+    }
+    return false;
+}
+
+/* What makes a guest's pick refused, or NULL: each field it changes must be one the host's game left open, the team
+ * one of the lobby's, the colour one nobody else plays and the race one of playerRace_t's. */
+static cstring_t SV_LobbyPickRefusal(uint32_t clientnum, uint32_t slotnum, lobbySlot_t const *pick) {
+    lobbySlot_t const *slot = &svs.lobby.slots[slotnum < MAX_PLAYERS ? slotnum : 0];
+
+    if (sv.state != ss_lobby || !svs.lobby.active || slotnum >= svs.lobby.slot_count || !slot->occupied ||
+        slot->client != clientnum || slot->type != LOBBY_SLOT_HUMAN)
+        return "the player holds no slot in a lobby";
+    if (pick->race != slot->race && (!(slot->picks & LOBBY_PICK_RACE) || pick->race > kPlayerRaceNightElf))
+        return "race";
+    if (pick->team != slot->team && (!(slot->picks & LOBBY_PICK_TEAM) || pick->team >= svs.lobby.teams))
+        return "team";
+    if (pick->color != slot->color && (!(slot->picks & LOBBY_PICK_COLOR) || pick->color >= MAP_WIDE_PLAYER_SLOTS ||
+                                       SV_LobbyColorHeld(slotnum, pick->color)))
+        return "colour";
+    if (pick->handicap != slot->handicap && !(slot->picks & LOBBY_PICK_HANDICAP))
+        return "handicap";
+    return NULL;
+}
+
+/* A guest's own race, team, colour and handicap. SV_LobbySetSlot still checks the handicap's range and the start
+ * countdown's locks; a refused pick leaves the slot as it was, and the guest's screen keeps showing what it got. */
+bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick) {
+    uint32_t const slotnum = clientnum < svs.num_clients ? svs.clients[clientnum].lobby_slot : MAX_PLAYERS;
+    cstring_t const refusal = SV_LobbyPickRefusal(clientnum, slotnum, pick);
+    lobbySlot_t config;
+
+    if (refusal) {
+        fprintf(stderr, "SV_LobbyPick: client %u's pick refused: %s\n", (unsigned)clientnum, refusal);
+        return false;
+    }
+    config = svs.lobby.slots[slotnum];
+    config.race = pick->race, config.team = pick->team, config.color = pick->color, config.handicap = pick->handicap;
+    SV_LobbySetSlot(slotnum, &config);
+    config = svs.lobby.slots[slotnum];
+    return config.race == pick->race && config.team == pick->team && config.color == pick->color &&
+           config.handicap == pick->handicap;
+}
+
+#ifndef TOOL_COMMON_NO_MPQ
+/* lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...: the host's game, after its lobby_slot lines. */
+void SV_LobbyPicks_f(void) {
+    uint32_t picks[MAX_PLAYERS] = { 0 };
+    uint32_t const count = Cmd_Argc() > 2 ? MIN((uint32_t)Cmd_Argc() - 2, MAX_PLAYERS) : 0;
+
+    if (Cmd_Argc() < 2) {
+        fprintf(stderr, "usage: lobby_picks <teams> <picks of slot 0> ...\n");
+        return;
+    }
+    FOR_LOOP(i, count) picks[i] = (uint32_t)strtoul(Cmd_Argv(i + 2), NULL, 0);
+    SV_LobbySetPicks((uint32_t)atoi(Cmd_Argv(1)), picks, count);
+    SV_LobbyBroadcastSetup();
+}
+#endif
+
+/* lobby_pick <race> <team> <color> <handicap>, a guest's command for its own slot (sv_user.c's ucmds). */
+void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv) {
+    lobbySlot_t pick = { 0 };
+
+    if (argc < 5 || !argv || !cl) {
+        fprintf(stderr, "SV_LobbyPickClient_f: lobby_pick needs <race> <team> <color> <handicap>\n");
+        return;
+    }
+    pick.race = (playerRace_t)strtoul(argv[1], NULL, 10);
+    pick.team = (uint32_t)strtoul(argv[2], NULL, 10);
+    pick.color = (uint32_t)strtoul(argv[3], NULL, 10);
+    pick.handicap = (uint32_t)strtoul(argv[4], NULL, 10);
+    if (SV_LobbyPick((uint32_t)(cl - svs.clients), &pick)) SV_LobbyBroadcastSetup();
+}

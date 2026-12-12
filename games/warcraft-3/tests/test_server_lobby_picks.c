@@ -1,0 +1,223 @@
+/* test_server_lobby_picks.c — each player sets its own lobby slot (issue #572). Retail 1.29.2 lets a LAN guest pick its
+ * own race, team, colour and handicap, shows the pick to everyone at once, and refuses a colour another player holds
+ * and what the map fixes. The host's game says per slot what may be picked (SV_LobbySetPicks, lobby_picks); a guest's
+ * lobby_pick arrives as a clc_stringcmd through the server's own parser, and the other guest reads the result from a
+ * real UDP socket (docs/unit-testing-cookbook.md, "Tests on real UDP sockets"). */
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+
+#include "test.h"
+#include "common/shared.h"
+#include "../../../common/net.h"
+#include "server/server.h"
+
+void test_client_stubs_clear_cvars(void);
+void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
+
+#define SLP_MAP "Maps\\Melee\\Test.w3m"
+#define SLP_ALL (LOBBY_PICK_RACE | LOBBY_PICK_TEAM | LOBBY_PICK_COLOR | LOBBY_PICK_HANDICAP) // a melee map's slot
+
+static edict_t slp_edicts[4];
+static struct game_export slp_ge;
+
+typedef struct {
+    int sock;            // the guest's UDP socket
+    netadr_t adr;        // its address as the server sees it
+    struct netchan chan; // the guest's end of the channel, to read sequenced packets
+} slpGuest_t;
+
+static cstring_t slp_theme(cstring_t s) { return s; }
+
+/* A UDP lobby on a port the kernel hands out: the host in slot 0, then three open slots of a four-player melee map. */
+static bool slp_lobby(void) {
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_ANY) };
+    socklen_t length = sizeof(addr);
+    char port[16];
+    int const probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+
+    test_client_stubs_clear_cvars();
+    NET_Shutdown();
+    memset(&sv, 0, sizeof(sv)); memset(&svs, 0, sizeof(svs));
+    memset(&slp_ge, 0, sizeof(slp_ge)); memset(slp_edicts, 0, sizeof(slp_edicts));
+    slp_ge.max_clients = 4; slp_ge.max_edicts = 4; slp_ge.edict_size = sizeof(edict_t);
+    slp_ge.edicts = slp_edicts; slp_ge.num_edicts = 4; slp_ge.GetThemeValue = slp_theme;
+    ge = &slp_ge;
+    if (probe < 0 || bind(probe, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
+        getsockname(probe, (struct sockaddr *)&addr, &length) < 0) return false;
+    close(probe);
+    snprintf(port, sizeof(port), "%u", (unsigned)ntohs(addr.sin_port));
+    test_client_stubs_set_cvar("game_port", port);
+    SV_StartLobby(SLP_MAP);
+    if (sv.state != ss_lobby) return false;
+    SV_LobbySetConfig(2, 4, "Test");
+    FOR_LOOP(i, 4) {
+        lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .map_player = i, .type = i ? LOBBY_SLOT_OPEN :
+                             LOBBY_SLOT_HUMAN, .team = i, .color = i, .difficulty = 1, .handicap = 100 };
+        snprintf(slot.name, sizeof(slot.name), "%s", i ? "Open" : "Host");
+        SV_LobbySetSlot(i, &slot);
+    }
+    return true;
+}
+
+/* A guest on a free loopback port, joined to the lobby; its slot is the first open one. */
+static client_t *slp_join(slpGuest_t *g, cstring_t name) {
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t length = sizeof(addr);
+    char userinfo[64];
+    memset(g, 0, sizeof(*g));
+    g->sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (g->sock < 0 || bind(g->sock, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
+        getsockname(g->sock, (struct sockaddr *)&addr, &length) < 0) return NULL;
+    fcntl(g->sock, F_SETFL, fcntl(g->sock, F_GETFL, 0) | O_NONBLOCK);
+    g->adr = (netadr_t){ .type = NA_IP, .ip = { 127, 0, 0, 1 }, .port = addr.sin_port };
+    g->chan.remote_address = g->adr;
+    snprintf(userinfo, sizeof(userinfo), "\\name\\%s", name);
+    SV_DirectConnect(&g->adr, userinfo, 1);
+    FOR_LOOP(i, svs.num_clients) {
+        client_t *cl = &svs.clients[i];
+        if (cl->state < cs_connected || !NET_CompareAdr(&cl->netchan.remote_address, &g->adr)) continue;
+        snprintf(cl->map_ready_path, sizeof(cl->map_ready_path), "%s", SLP_MAP); /* has the map: Start may run */
+        return cl;
+    }
+    return NULL;
+}
+
+/* The guest's command, through the server's own client-message parser, as a clc_stringcmd arrives. */
+static void slp_command(client_t *cl, cstring_t text) {
+    uint8_t data[256];
+    sizeBuf_t msg;
+    SZ_Init(&msg, data, sizeof(data));
+    MSG_WriteByte(&msg, clc_stringcmd);
+    MSG_WriteString(&msg, text);
+    SV_ParseClientMessage(&msg, cl);
+}
+
+/* The slot `slotnum` and the lobby's team count as the last svc_lobby_setup the guest got says; false without one. */
+static bool slp_read_slot(slpGuest_t *g, uint32_t slotnum, lobbySlot_t *out, uint32_t *teams) {
+    uint8_t buf[MAX_MSGLEN];
+    char text[MAX_PATHLEN];
+    bool found = false;
+    int bytes;
+    SV_Frame(100);
+    usleep(20000);
+    while ((bytes = (int)recv(g->sock, buf, sizeof(buf), 0)) > 0) {
+        sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf), .cursize = (uint32_t)bytes };
+        if ((bytes >= 4 && *(int32_t *)buf == -1) || !Netchan_Process(&g->chan, &msg)) continue;
+        while (msg.readcount < msg.cursize) {
+            int const op = MSG_ReadByte(&msg);
+            if (op == svc_nop) continue;
+            if (op != svc_lobby_setup) break;
+            MSG_ReadStringN(&msg, text, sizeof(text));
+            MSG_ReadStringN(&msg, text, sizeof(text));
+            MSG_ReadByte(&msg);
+            uint32_t const count = (uint32_t)MSG_ReadByte(&msg);
+            MSG_ReadByte(&msg); MSG_ReadLong(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg);
+            *teams = (uint32_t)MSG_ReadByte(&msg);
+            FOR_LOOP(i, count) {
+                lobbySlot_t slot = { 0 };
+                slot.visible = MSG_ReadByte(&msg) != 0;
+                slot.occupied = MSG_ReadByte(&msg) != 0;
+                slot.client = (uint32_t)MSG_ReadByte(&msg);
+                slot.map_player = (uint32_t)MSG_ReadByte(&msg);
+                slot.type = (lobbySlotType_t)MSG_ReadByte(&msg);
+                slot.race = (playerRace_t)MSG_ReadByte(&msg);
+                slot.team = (uint32_t)MSG_ReadByte(&msg);
+                slot.color = (uint32_t)MSG_ReadByte(&msg);
+                slot.difficulty = (uint32_t)MSG_ReadByte(&msg);
+                slot.handicap = (uint32_t)MSG_ReadByte(&msg);
+                slot.picks = (uint32_t)MSG_ReadByte(&msg);
+                MSG_ReadStringN(&msg, slot.name, sizeof(slot.name));
+                if (i == slotnum) *out = slot, found = true;
+            }
+            break;
+        }
+    }
+    return found;
+}
+
+static void slp_teardown(slpGuest_t *a, slpGuest_t *b) {
+    SV_Shutdown();
+    NET_Shutdown();
+    if (a && a->sock > 0) close(a->sock);
+    if (b && b->sock > 0) close(b->sock);
+    SAFE_DELETE(svs.client_entities, MemFree);
+    memset(&sv, 0, sizeof(sv)); memset(&svs, 0, sizeof(svs));
+    ge = NULL;
+}
+
+/* A guest picks Orc, the host's team, a free colour and 50%; the server publishes it and the other guest sees it. */
+TEST(server_lobby_picks, a_guest_sets_its_own_slot_and_every_player_sees_it) {
+    uint32_t const picks[] = { SLP_ALL, SLP_ALL, SLP_ALL, SLP_ALL };
+    slpGuest_t a, b;
+    lobbySlot_t seen = { 0 };
+    uint32_t teams = 0;
+    client_t *alice;
+
+    T_ASSERT(slp_lobby());
+    T_NOT_NULL(alice = slp_join(&a, "Alice"));
+    T_NOT_NULL(slp_join(&b, "Bob"));
+    T_EQ(alice ? alice->lobby_slot : 0, 1);
+    SV_LobbySetPicks(4, picks, 4);
+    slp_command(alice, "lobby_pick 2 0 5 50");
+    T_EQ(svs.lobby.slots[1].race, kPlayerRaceOrc);
+    T_EQ(svs.lobby.slots[1].team, 0);
+    T_EQ(svs.lobby.slots[1].color, 5);
+    T_EQ(svs.lobby.slots[1].handicap, 50);
+    T_ASSERT(slp_read_slot(&b, 1, &seen, &teams));
+    T_EQ(seen.race, kPlayerRaceOrc);
+    T_EQ(seen.team, 0);
+    T_EQ(seen.color, 5);
+    T_EQ(seen.handicap, 50);
+    T_EQ(seen.picks, SLP_ALL);
+    T_EQ(teams, 4);
+    T_STREQ(seen.name, "Alice");
+    slp_teardown(&a, &b);
+}
+
+/* What the host's game fixes, a colour another player holds, a team the lobby lacks and a pick past the countdown's
+ * race lock are refused and leave the slot as it was; an open slot's colour is free, and nobody picks for another. */
+TEST(server_lobby_picks, forbidden_picks_are_refused) {
+    uint32_t const fixed[] = { SLP_ALL, LOBBY_PICK_TEAM, SLP_ALL, SLP_ALL }; /* slot 1: the map fixes all but team */
+    slpGuest_t a, b;
+    client_t *alice, *bob;
+
+    T_ASSERT(slp_lobby());
+    T_NOT_NULL(alice = slp_join(&a, "Alice"));
+    T_NOT_NULL(bob = slp_join(&b, "Bob"));
+    slp_command(alice, "lobby_pick 2 1 1 100"); /* before the host said what may be picked: nothing */
+    T_EQ(svs.lobby.slots[1].race, kPlayerRaceNone);
+    SV_LobbySetPicks(3, fixed, 4);
+    slp_command(alice, "lobby_pick 2 1 1 100");
+    T_EQ(svs.lobby.slots[1].race, kPlayerRaceNone);
+    slp_command(alice, "lobby_pick 0 2 1 100");
+    T_EQ(svs.lobby.slots[1].team, 2);
+    slp_command(alice, "lobby_pick 0 3 1 100"); /* three teams: 0, 1, 2 */
+    T_EQ(svs.lobby.slots[1].team, 2);
+    slp_command(alice, "lobby_pick 0 2 1 50");
+    T_EQ(svs.lobby.slots[1].handicap, 100);
+    SV_LobbySetSlot(1, &svs.lobby.slots[1]); /* the host republishing the slot keeps what its player may pick */
+    T_EQ(svs.lobby.slots[1].picks, LOBBY_PICK_TEAM);
+
+    slp_command(bob, "lobby_pick 0 2 1 100"); /* Alice's colour */
+    T_EQ(svs.lobby.slots[2].color, 2);
+    slp_command(bob, "lobby_pick 0 2 0 100"); /* the host's */
+    T_EQ(svs.lobby.slots[2].color, 2);
+    slp_command(bob, "lobby_pick 0 2 3 100"); /* an open slot's: nobody plays it */
+    T_EQ(svs.lobby.slots[2].color, 3);
+    slp_command(bob, "lobby_pick 0 2 24 100"); /* past the 24 player colours */
+    T_EQ(svs.lobby.slots[2].color, 3);
+    slp_command(bob, "lobby_pick 9 2 3 100"); /* no such race */
+    T_EQ(svs.lobby.slots[2].race, kPlayerRaceNone);
+    T_EQ(svs.lobby.slots[1].team, 2); /* Bob's picks never touched Alice's slot */
+    T_EQ(svs.lobby.slots[1].color, 1);
+
+    T_ASSERT(SV_LobbyStartCountdown());
+    slp_command(bob, "lobby_pick 0 1 3 100"); /* the team locks at Start */
+    T_EQ(svs.lobby.slots[2].team, 2);
+    slp_command(bob, "lobby_pick 3 2 3 100"); /* the race until the "2" line */
+    T_EQ(svs.lobby.slots[2].race, kPlayerRaceUndead);
+    slp_teardown(&a, &b);
+}

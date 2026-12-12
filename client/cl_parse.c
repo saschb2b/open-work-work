@@ -980,6 +980,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
     state.starting = MSG_ReadByte(msg) == 1;
     countdown = MSG_ReadByte(msg); /* read once: MAX(MSG_ReadByte(), 0) read a nonzero count twice */
     state.countdown = (uint32_t)MAX(countdown, 0);
+    state.teams = (uint32_t)MSG_ReadByte(msg);
     if (slot_count < 0) {
         slot_count = 0;
     }
@@ -1005,10 +1006,11 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         slot->color = (uint32_t)MSG_ReadByte(msg);
         slot->difficulty = (uint32_t)MSG_ReadByte(msg);
         slot->handicap = (uint32_t)MSG_ReadByte(msg);
+        slot->picks = (uint32_t)MSG_ReadByte(msg);
         MSG_ReadStringN(msg, slot->name, sizeof(slot->name));
     }
     fprintf(stderr,
-            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u slots=%u local_slot=%u revision=%u starting=%d countdown=%u\n",
+            "CL_ParseLobbySetup: map=\"%s\" name=\"%s\" speed=%u slots=%u local_slot=%u revision=%u starting=%d countdown=%u teams=%u\n",
             state.map_path,
             state.map_name,
             (unsigned)state.game_speed,
@@ -1016,7 +1018,8 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
             (unsigned)state.local_slot,
             (unsigned)state.revision,
             state.starting ? 1 : 0,
-            (unsigned)state.countdown);
+            (unsigned)state.countdown,
+            (unsigned)state.teams);
     FOR_LOOP(i, state.slot_count) {
         lobbySlot_t const *slot = &state.slots[i];
 
@@ -1024,7 +1027,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
             continue;
         }
         fprintf(stderr,
-                "  client lobby slot %u%s: occupied=%d client=%u map_player=%u type=%s race=%s team=%u color=%u difficulty=%u handicap=%u name=\"%s\"\n",
+                "  client lobby slot %u%s: occupied=%d client=%u map_player=%u type=%s race=%s team=%u color=%u difficulty=%u handicap=%u picks=0x%x name=\"%s\"\n",
                 (unsigned)i,
                 i == state.local_slot ? " local" : "",
                 slot->occupied ? 1 : 0,
@@ -1036,6 +1039,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
                 (unsigned)slot->color,
                 (unsigned)slot->difficulty,
                 (unsigned)slot->handicap,
+                (unsigned)slot->picks,
                 slot->name);
     }
     if (!state.map_path[0]) {

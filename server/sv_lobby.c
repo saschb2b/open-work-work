@@ -336,6 +336,7 @@ void SV_LobbyWriteSetup(client_t *cl) {
     MSG_WriteLong(&payload, (int)svs.lobby.revision);
     MSG_WriteByte(&payload, svs.lobby.starting ? 1 : 0);
     MSG_WriteByte(&payload, (int)svs.lobby.countdown);
+    MSG_WriteByte(&payload, (int)svs.lobby.teams);
     FOR_LOOP(i, svs.lobby.slot_count) {
         lobbySlot_t const *slot = &svs.lobby.slots[i];
 
@@ -349,6 +350,7 @@ void SV_LobbyWriteSetup(client_t *cl) {
         MSG_WriteByte(&payload, (int)slot->color);
         MSG_WriteByte(&payload, (int)slot->difficulty);
         MSG_WriteByte(&payload, (int)slot->handicap);
+        MSG_WriteByte(&payload, (int)slot->picks);
         MSG_WriteString(&payload, slot->name);
     }
     SV_WritePayload(&cl->netchan.message, svc_lobby_setup, &payload);
@@ -413,6 +415,7 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
     *slot = *config;
     slot->client = old.client;
     slot->occupied = old.occupied;
+    slot->picks = old.picks; /* only lobby_picks sets what the slot's player may change */
     if (slot->type != LOBBY_SLOT_HUMAN || !old.occupied) {
         slot->occupied = false;
         slot->client = MAX_CLIENTS;
@@ -601,6 +604,7 @@ void SV_LobbyAddCommands(void) {
 #ifndef TOOL_COMMON_NO_MPQ
     Cmd_AddCommand("lobby_config", SV_LobbyConfig_f);
     Cmd_AddCommand("lobby_slot", SV_LobbySlot_f);
+    Cmd_AddCommand("lobby_picks", SV_LobbyPicks_f);
     Cmd_AddCommand("lobby_say", SV_LobbySay_f);
     Cmd_AddCommand("lobby_countdown", SV_LobbyCountdown_f);
 #endif

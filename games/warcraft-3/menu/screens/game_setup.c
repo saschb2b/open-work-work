@@ -76,6 +76,7 @@ typedef struct {
     uint32_t color;
     wc3AiDifficulty_t difficulty; /* a computer's AI level; Normal for the other types */
     uint32_t handicap;            /* percent, read from the chosen HandicapPopupMenuMenu row */
+    uint32_t picks;               /* a guest's: what the server says the slot's own player may change (LOBBY_PICK_*) */
     UINAME name;
 } gameSetupSlotConfig_t;
 
@@ -117,6 +118,7 @@ typedef struct {
     uint32_t countdown;  /* its last line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first */
     uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
     uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
+    uint32_t teams;      /* a guest's: how many teams the host's lobby offers (svc_lobby_setup) */
     gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
     uint32_t num_lines;
     frameDef_t *headers[MAX_PLAYERS]; /* a force's name over its slots, by force; spawned when first shown */
@@ -141,6 +143,8 @@ static void GameSetup_PublishLobby(void);
 static void GameSetup_AppendText(string_t out, size_t out_size, size_t *used, cstring_t text);
 static bool GameSetup_FixedPlayerSettings(void);
 static bool GameSetup_GroupsByForce(void);
+static bool GameSetup_MayPick(uint32_t slot, uint32_t pick);
+static void GameSetup_AppendLobbyPicks(string_t command, size_t command_size, size_t *used, uint32_t slot_count);
 static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, wc3AiDifficulty_t difficulty, cstring_t human_name);
 
 static bool GameSetup_LoadScreen(void) {
@@ -292,24 +296,23 @@ static void GameSetup_UpdateStartButton(void) {
     }
 }
 
+/* A row's popups as 1.29.2's LAN lobby enables them (measured, issue #572): each player its own race, team, colour
+ * and handicap where the map leaves them open (GameSetup_MayPick), the host also every computer's and the name popup
+ * of every slot but its own (open, close, kick). Another player's choices are disabled for the host too. */
 static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
-    bool const host = GameSetup_IsHost() && !setup.starting; /* retail locks the slots at Start, races later */
-    bool const race = GameSetup_IsHost() && !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK);
-    bool const fixed = GameSetup_FixedPlayerSettings();
-    bool local;
+    uint32_t const index = row ? (uint32_t)(row - setup.slots) : MAX_PLAYERS;
+    bool const local = index == setup.local_slot;
 
     if (!row || !row->frames.PlayerSlot || !row->frames.NameMenu) {
         return;
     }
     /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
-    local = (uint32_t)(row - setup.slots) == setup.local_slot;
-    UI_SetEnabled(row->frames.NameMenu, host && !local);
+    UI_SetEnabled(row->frames.NameMenu, GameSetup_IsHost() && !setup.starting && !local);
     UI_SetHidden(UI_FindChildFrame(row->frames.NameMenu, row->frames.NameMenu->Popup.ArrowFrame), local);
-    UI_SetEnabled(row->frames.RaceMenu, race && !fixed);
-    /* Under a force's name the team is the force's: the button only shows its number. */
-    UI_SetEnabled(row->frames.TeamButton, host && !fixed && !GameSetup_GroupsByForce());
-    UI_SetEnabled(row->frames.ColorButton, host && !fixed);
-    UI_SetEnabled(row->frames.HandicapMenu, host);
+    UI_SetEnabled(row->frames.RaceMenu, GameSetup_MayPick(index, LOBBY_PICK_RACE));
+    UI_SetEnabled(row->frames.TeamButton, GameSetup_MayPick(index, LOBBY_PICK_TEAM));
+    UI_SetEnabled(row->frames.ColorButton, GameSetup_MayPick(index, LOBBY_PICK_COLOR));
+    UI_SetEnabled(row->frames.HandicapMenu, GameSetup_MayPick(index, LOBBY_PICK_HANDICAP));
 }
 
 /* One line into GameChatroom's TEXTAREA, which keeps its TextAreaMaxLines (128) and scrolls them (issue #524: a TEXT
@@ -551,6 +554,7 @@ static void GameSetup_PublishLobby(void) {
     FOR_LOOP(i, slot_count) {
         GameSetup_AppendLobbySlot(command, sizeof(command), &used, i);
     }
+    GameSetup_AppendLobbyPicks(command, sizeof(command), &used, slot_count);
     mi.Cmd_ExecuteText(command);
 }
 
@@ -701,6 +705,68 @@ static uint32_t GameSetup_SelectableTeamCount(void) {
         count = GameSetup_CountPlayers(&setup.map_info);
     }
     return MAX(1, count);
+}
+
+/* The teams a player picks from: the host's screen counts the map's, a guest's has the host's count from the server. */
+static uint32_t GameSetup_TeamCount(void) { return GameSetup_IsHost() ? GameSetup_SelectableTeamCount() : MAX(1, setup.teams); }
+
+/* What a slot's own player may change (LOBBY_PICK_*), as 1.29.2 decides it from the map: everything on a free map;
+ * under Fixed Player Settings the handicap, and the race where the W3I marks the player race-selectable (as
+ * w3_jassgen.c's race_selectable). Under a force's name the team is the force's: the button only shows its number
+ * (TODO: retail's team popup lists the forces and moves the player to an open slot of the one picked). The host's
+ * screen works it out and publishes it (lobby_picks); a guest's has it from the server. */
+static uint32_t GameSetup_SlotPicks(uint32_t slot) {
+    gameSetupSlotConfig_t const *config = &setup.configs[slot];
+    mapPlayer_t const *player = config->map_player < MAX_PLAYERS ? &setup.map_info.players[config->map_player] : NULL;
+    bool const fixed = GameSetup_FixedPlayerSettings();
+
+    if (!GameSetup_IsHost()) return config->picks;
+    return LOBBY_PICK_HANDICAP | (!fixed || (player && player->flags & race_selectable) ? LOBBY_PICK_RACE : 0) |
+           (fixed ? 0 : LOBBY_PICK_COLOR) | (fixed || GameSetup_GroupsByForce() ? 0 : LOBBY_PICK_TEAM);
+}
+
+/* Whether this player makes the slot's choices: a guest its own slot, the host every slot but another player's. */
+static bool GameSetup_ChoosesFor(uint32_t slot) {
+    bool const other = setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && slot != setup.local_slot;
+    return GameSetup_IsHost() ? !other : slot == setup.local_slot;
+}
+
+/* Whether this player may change the slot's `pick` now: its choice, left open by the map, and not yet locked by the
+ * start countdown (everything at Start, the race from the BZ_LOBBY_COUNTDOWN_RACE_LOCK line). */
+static bool GameSetup_MayPick(uint32_t slot, uint32_t pick) {
+    bool const locked = pick == LOBBY_PICK_RACE ? GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) : setup.starting;
+    return slot < MAX_PLAYERS && setup.configs[slot].visible && !locked && GameSetup_ChoosesFor(slot) &&
+           (GameSetup_SlotPicks(slot) & pick);
+}
+
+/* The next colour after the slot's own that no other playing slot (a player's or a computer's) shows: 1.29.2 refuses
+ * a colour in use, for the host as for a guest. The slot keeps its colour when every other one is taken. */
+static uint32_t GameSetup_NextFreeColor(uint32_t slot) {
+    FOR_LOOP(step, GAME_SETUP_COLORS) {
+        uint32_t const color = (setup.configs[slot].color + 1 + step) % GAME_SETUP_COLORS;
+        bool held = false;
+        FOR_LOOP(i, MAX_PLAYERS) {
+            gameSetupSlotConfig_t const *other = &setup.configs[i];
+            held |= i != slot && other->visible && other->color == color &&
+                    (other->type == GAME_SETUP_SLOT_HUMAN || other->type == GAME_SETUP_SLOT_COMPUTER);
+        }
+        if (!held) return color;
+    }
+    return setup.configs[slot].color;
+}
+
+/* lobby_picks: the teams there are and what each slot's own player may change, for the server to check a guest's
+ * lobby_pick against and every guest's screen to enable its popups by. */
+static void GameSetup_AppendLobbyPicks(string_t command, size_t command_size, size_t *used, uint32_t slot_count) {
+    char part[24];
+
+    snprintf(part, sizeof(part), "lobby_picks %u", (unsigned)GameSetup_SelectableTeamCount());
+    GameSetup_AppendText(command, command_size, used, part);
+    FOR_LOOP(i, slot_count) {
+        snprintf(part, sizeof(part), " 0x%x", (unsigned)GameSetup_SlotPicks(i));
+        GameSetup_AppendText(command, command_size, used, part);
+    }
+    GameSetup_AppendText(command, command_size, used, "\n");
 }
 
 /* Lines TeamSetupContainer shows at once: its height over a PlayerSlot row's (15 of 0.025 in retail's 0.39). The
@@ -1303,12 +1369,29 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
     GameSetup_PublishSlot(slot);
 }
 
+/* A slot's new race, team, colour or handicap. The host's screen sets and publishes it; a guest's asks the server
+ * (lobby_pick), whose echo redraws the slot, or leaves it as it was when the server refuses the pick. */
+static void GameSetup_Pick(uint32_t slot, gameSetupSlotConfig_t const *want) {
+    char command[64];
+
+    if (GameSetup_IsHost()) {
+        setup.configs[slot] = *want;
+        GameSetup_DrawSlotConfig(slot);
+        GameSetup_PublishSlot(slot);
+        return;
+    }
+    snprintf(command, sizeof(command), "lobby_pick %u %u %u %u\n", (unsigned)want->race, (unsigned)want->team,
+             (unsigned)want->color, (unsigned)want->handicap);
+    mi.ServerCommand(command);
+}
+
 /* A handicap popup row: the percentage its text names (PERCENT_100 ... PERCENT_50). */
 void GameSetup_SetSlotHandicap(uint32_t slot, uint32_t row) {
     uint32_t const percent = slot < MAX_PLAYERS ?
         GameSetup_HandicapRowPercent(setup.slots[slot].frames.HandicapPopupMenuMenu, row) : 0;
+    gameSetupSlotConfig_t want;
 
-    if (!GameSetup_IsHost() || slot >= MAX_PLAYERS || !setup.configs[slot].visible) {
+    if (!GameSetup_MayPick(slot, LOBBY_PICK_HANDICAP)) {
         return;
     }
     if (percent < 1 || percent > 100) {
@@ -1316,48 +1399,38 @@ void GameSetup_SetSlotHandicap(uint32_t slot, uint32_t row) {
                 (unsigned)row, (unsigned)slot);
         return;
     }
-    setup.configs[slot].handicap = percent;
-    GameSetup_DrawSlotConfig(slot);
-    GameSetup_PublishSlot(slot);
+    want = setup.configs[slot], want.handicap = percent;
+    GameSetup_Pick(slot, &want);
 }
 
 void GameSetup_SetSlotRace(uint32_t slot, uint32_t value) {
-    if (!GameSetup_IsHost()) {
+    gameSetupSlotConfig_t want;
+
+    if (!GameSetup_MayPick(slot, LOBBY_PICK_RACE) || value > kPlayerRaceNightElf) {
         return;
     }
-    if (slot >= MAX_PLAYERS || !setup.configs[slot].visible || value > kPlayerRaceNightElf) {
-        return;
-    }
-    setup.configs[slot].race = (playerRace_t)value;
-    GameSetup_DrawSlotConfig(slot);
-    GameSetup_PublishSlot(slot);
+    want = setup.configs[slot], want.race = (playerRace_t)value;
+    GameSetup_Pick(slot, &want);
 }
 
 void GameSetup_CycleSlotTeam(uint32_t slot) {
-    uint32_t max_teams;
+    gameSetupSlotConfig_t want;
 
-    if (!GameSetup_IsHost() ||
-        slot >= MAX_PLAYERS ||
-        !setup.configs[slot].visible ||
-        GameSetup_FixedPlayerSettings() || GameSetup_GroupsByForce()) {
+    if (!GameSetup_MayPick(slot, LOBBY_PICK_TEAM)) {
         return;
     }
-    max_teams = GameSetup_SelectableTeamCount();
-    setup.configs[slot].team = (setup.configs[slot].team + 1) % max_teams;
-    GameSetup_DrawSlotConfig(slot);
-    GameSetup_PublishSlot(slot);
+    want = setup.configs[slot], want.team = (want.team + 1) % GameSetup_TeamCount();
+    GameSetup_Pick(slot, &want);
 }
 
 void GameSetup_CycleSlotColor(uint32_t slot) {
-    if (!GameSetup_IsHost() ||
-        slot >= MAX_PLAYERS ||
-        !setup.configs[slot].visible ||
-        GameSetup_FixedPlayerSettings()) {
+    gameSetupSlotConfig_t want;
+
+    if (!GameSetup_MayPick(slot, LOBBY_PICK_COLOR)) {
         return;
     }
-    setup.configs[slot].color = (setup.configs[slot].color + 1) % GAME_SETUP_COLORS;
-    GameSetup_DrawSlotConfig(slot);
-    GameSetup_PublishSlot(slot);
+    want = setup.configs[slot], want.color = GameSetup_NextFreeColor(slot);
+    GameSetup_Pick(slot, &want);
 }
 
 void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
@@ -1380,7 +1453,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
             sizeof(setup.map_name));
     GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     memset(setup.configs, 0, sizeof(setup.configs));
-    setup.local_slot = state->local_slot;
+    setup.local_slot = state->local_slot, setup.teams = state->teams;
     FOR_LOOP(i, state->slot_count) {
         lobbySlot_t const *slot = &state->slots[i];
 
@@ -1392,6 +1465,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
         setup.configs[i].color = slot->color;
         setup.configs[i].difficulty = (wc3AiDifficulty_t)slot->difficulty;
         setup.configs[i].handicap = slot->handicap;
+        setup.configs[i].picks = slot->picks;
         GameSetup_CopyString(setup.configs[i].name, sizeof(setup.configs[i].name), slot->name);
     }
     if (state->starting && state->countdown && state->countdown != setup.countdown)
