@@ -353,6 +353,10 @@ static void Ed_UndoRedo(bool redo) {
     if (ed.ei.Argc() > 2 || (ed.ei.Argc() == 2 && (!Ed_AIInt(ed.ei.Argv(1), &n) || n < 1)))
         return Ed_ReplyError("usage: %s [count]", cmd);
     uint32_t done = 0;
+    /* An open batch closes first, as Ed_Undo and Ed_Redo close it. Ed_CanRedo refuses while one is open, so the loop
+     * never reached Ed_Redo, and ed_redo in a request between ed_begin and ed_end (how tools/oww_editor.py sends every
+     * request) replied "redone 0". An empty batch joins nothing and keeps the redo branch; one with edits ends it. */
+    Ed_BatchEnd();
     for (int32_t i = 0; i < n && (redo ? Ed_CanRedo() : Ed_CanUndo()); i++, done++) redo ? Ed_Redo() : Ed_Undo();
     Ed_Reply("%s %u history=%u/%u", redo ? "redone" : "undone", done, ed.doc.done, ed.doc.count);
 }
