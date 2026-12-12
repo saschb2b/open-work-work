@@ -2032,6 +2032,7 @@ static void G_RunFrame(void) {
     G_RunConsumedItemFrees();
     G_RunMinimapMarkers();
     G_PerfMark(G_PERF_FOW);
+    G_FowAuthorMask();
     G_FowUpdate();
     G_PerfMark(G_PERF_SELECT);
     G_UpdateClientSelections();
@@ -2672,7 +2673,12 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         !S_UnitIsInvisibleToPlayer(ent, player)) {
         state->renderfx &= ~RF_HIDDEN;
     }
-    wc3MinimapContact_t const minimap_marker = G_WC3_MinimapMarkerForEntity(ent, state);
+    wc3MinimapContact_t minimap_marker = G_WC3_MinimapMarkerForEntity(ent, state);
+    /* A building sent only to be drawn dimmed on never-explored ground (G_FowPlayerSeesMasked) is not known to this
+     * player: its map marker is the contact, and a second icon from the building would double it. */
+    if (minimap_marker != WC3_MINIMAP_CONTACT_NONE && G_MinimapMarkerContact(ent) == WC3_MINIMAP_CONTACT_NONE &&
+        !G_FowPlayerCanSeeEntity(player, ent))
+        minimap_marker = WC3_MINIMAP_CONTACT_NONE;
     state->effect_flags = wc3_minimap_contact_set(state->effect_flags, minimap_marker);
 
     bool const hoverable = (ent->svflags & SVF_MONSTER) &&

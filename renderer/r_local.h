@@ -183,12 +183,25 @@ typedef enum {
     SURFACE_WATER,
 } surfaceKind_t;
 
+/* How never-explored ground draws, as u_fogMask in the world, model, particle and minimap fog programs. The game
+ * authors the choice through the view's rdflags (R_FogMaskMode); the values are the levels 1.29.2 draws (issue #513). */
+typedef enum {
+    R_FOG_MASK_FOGGED, /* FogMaskEnable(false): never-explored ground draws as fogged ground */
+    R_FOG_MASK_BLACK,  /* the black mask: never-explored ground and its models are not drawn */
+    R_FOG_MASK_DARK,   /* war3map.w3i flag 0x0010: never-explored ground and its models draw dimmed */
+} fogMaskMode_t;
+
+/* FogMaskEnable(false) outranks the map's dark mask: a 1.29.2 probe drew never-explored ground as fogged with both. */
+static inline int R_FogMaskMode(uint32_t rdflags) {
+    return (rdflags & RDF_NOFOGMASK) ? R_FOG_MASK_FOGGED : (rdflags & RDF_DARKMASK) ? R_FOG_MASK_DARK : R_FOG_MASK_BLACK;
+}
+
 /* What the lit and fogged programs need from the view besides its lights, set once per view (R_SetSceneLight) and
  * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat. */
 typedef struct {
     int mode;        /* lightingMode_t */
     int water;       /* waterMode_t; read by the default program only */
-    int fogMask;     /* 1 = opaque unexplored mask, 0 = translucent dark shroud (RDF_NOFOGMASK) */
+    int fogMask;     /* fogMaskMode_t: how never-explored ground draws (R_FogMaskMode of the view's rdflags) */
     vec3_t eye;      /* world camera position: the fog's view direction */
     vec3_t toSun;    /* unit vector toward the scene's directional light; zero without one */
     vec3_t sunColor; /* its colour times intensity; zero without one */

@@ -2,7 +2,7 @@
  * g_minimap_markers.c — what every player knows of the map from the start.
  *
  * Retail 1.29.2 draws every gold mine, every neutral building and every creep camp on the minimap from the first
- * frame, before any of the map is explored. The units themselves stay behind the fog of war, so each of these is a
+ * frame, before any of the map is explored, on a map with the dark mask (war3map.w3i flag 0x0010, every melee map). The units themselves stay behind the fog of war, so each of these is a
  * marker edict of its own: the skin's minimap model (war3skins.txt MinimapResource, MinimapNeutral, MinimapCreepCamp,
  * MinimapCreepCampTough), hidden from the world (RF_HIDDEN, EF_NOT_SELECTABLE) and published to the snapshot as a
  * minimap contact only. The markers are derived from the units every frame and never saved.
@@ -85,11 +85,12 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
 }
 
 /* The snapshot's visibility: a camp marker for every player who has the camp display on, a mine or neutral building
- * marker for every player who does not know the building itself (whose own contact is sent once it is explored). */
+ * marker for every player who does not know the building itself (whose own contact is sent once it is explored). A
+ * building drawn dimmed on never-explored ground under the dark mask is not known: its marker stays the contact. */
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
     if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
-    if (!marker) return G_FowPlayerCanSeeEntity(player, ent);
+    if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
     if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP) return !mm_camps_hidden[player];
     return !G_FowPlayerCanSeeEntity(player, marker->source);
@@ -304,8 +305,9 @@ void G_RunMinimapMarkers(void) {
         marker->kept = false;
         if (marker->ent && !marker->ent->inuse) marker->ent = NULL; /* freed by someone else */
     }
-    wanted = mm_want_buildings(data, wanted);
-    wanted = mm_want_camps(data, wanted);
+    /* Only a map with the dark mask has them: on a black-masked map 1.29.2 drew no mine, neutral building or camp icon
+     * over never-explored ground (issue #513 probe), and a map's markers go when it has none. */
+    if (G_FowDarkMask()) wanted = mm_want_camps(data, mm_want_buildings(data, wanted));
     FOR_LOOP(i, wanted) {
         mmMarker_t *marker = mm_match(&mm_wanted[i]);
         if (!marker) {

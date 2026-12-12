@@ -156,6 +156,11 @@ team-colour texture whose level-zero texels are all equal (`texture_t.solid`; re
 texture tinted with that colour, which looks the same and keeps every player's contacts in one batch. With four
 players in a crowd the batch used to flush at almost every contact, one draw each.
 
+Creep camps draw first, every other contact after (`wc3_minimap_contact_layer` in
+`games/warcraft-3/common/minimap.h`, two passes in `R_DrawMinimapEntityMarkers`): 1.29.2 shows a gold mine's or a
+neutral building's icon over the camp guarding it, and on (2)BootyBay the camps' discs hid the Goblin Laboratory
+icons until the order changed (issue 513).
+
 For ordinary unit/building contacts:
 
 - the local player's contacts are white in every ally-filter state;
@@ -193,8 +198,12 @@ markers to a player who turned them off.
 ## Strategic markers: mines, neutral buildings and creep camps
 
 From the first frame of a retail 1.29.2 melee game the minimap shows every gold mine, every neutral building
-(mercenary camp, shop, fountain) and every creep camp, explored or not. Open Work Work authors these in
-`games/warcraft-3/game/g_minimap_markers.c`, once per server frame (`G_RunMinimapMarkers`).
+(mercenary camp, shop, fountain) and every creep camp, explored or not. That belongs to the map's dark mask
+(war3map.w3i flag `0x0010`, which every melee map sets): on a copy of (2)BootyBay with the flag cleared 1.29.2 drew
+none of them over never-explored ground ([never-explored
+ground](fog-and-cinematics.md#the-black-mask-and-the-dark-mask)), so a map without the flag has no
+markers. Open Work Work authors these in `games/warcraft-3/game/g_minimap_markers.c`, once per server frame
+(`G_RunMinimapMarkers`).
 
 **What retail ships.** `UI\war3skins.txt [Default]` names a model per marker: `MinimapResource`
 (`UI\Minimap\MiniMap-Goldmine.mdl`), `MinimapNeutral` (`MiniMap-NeutralBuilding.mdl`), `MinimapCreepCamp`
@@ -232,7 +241,8 @@ the building dies.
 `EF_NOT_SELECTABLE` (never drawn in the world, never picked), its contact in the variant bits, its size in
 `s.scale` and, for a camp, its colour in the per-frame entity tint datagram (`G_WriteClientDatagram`). Snapshot
 visibility goes through `G_SnapshotCanSeeEntity` (`globals.CanSeeEntity`): a mine or neutral-building marker is sent
-to a player who cannot see the building itself, so the real building's contact takes over once explored; a camp
+to a player who cannot see the building itself, so the real building's contact takes over once explored (a Neutral
+Passive building sent only to be drawn dimmed under the dark mask carries no contact, so the icon is not doubled); a camp
 marker is sent to every player whose camp switch is on (default on). No state struct grew. The renderer draws a
 camp from `entity->model`'s first texture, tinted and scaled, at `wc3_minimap_contact_size(CREEP_CAMP)` (0.0155
 canvas units, measured against a 1.29.2 capture).
@@ -278,9 +288,10 @@ of using the local player's team colour.
 The gameplay minimap order is:
 
 1. authored `war3mapMap` image;
-2. live fog overlay: unexplored ground opaque black, explored-but-fogged ground under a black cover of alpha 163
-   (it keeps about 36% of its brightness, measured on a 1.29.2 capture: seen snow 155,191,217, fogged snow
-   54,70,80), visible ground uncovered;
+2. live fog overlay: explored-but-fogged ground keeps 192 of 255, never-explored ground 96 under the dark mask
+   (war3map.w3i flag `0x0010`) and 0 under the black mask, visible ground uncovered (a 1.29.2 probe, see
+   [the black mask and the dark mask](fog-and-cinematics.md#the-black-mask-and-the-dark-mask); the 36% this
+   used to give fogged ground was measured on dark-masked ground);
 3. automatic entity contacts;
 4. camera outline (the bounds of the projected view, see
    [the camera outline](alerts-and-minimap-pings.md#camera-outline-and-portrait-view-ownership)); retail draws no
