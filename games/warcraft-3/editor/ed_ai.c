@@ -6,6 +6,7 @@
 #include "ed_ai.h"
 #include "ed_control.h"
 #include "ed_doodad.h"
+#include "ed_props.h"
 #include "ed_region.h"
 #include "ed_unit.h"
 #include <math.h>
@@ -108,7 +109,7 @@ static void Ed_Info_f(void) {
     players[0] = '\0';
     FOR_EACH_ARRAY(w3iPlayer_t, p, w3i->playerList) if (n < sizeof(players))
         n += (size_t)snprintf(players + n, sizeof(players) - n, "%s%u:%u:%u:%s", n ? "," : "", p->number, p->type,
-                              p->race, p->name ? p->name : "");
+                              p->race, W3_TextOf(Ed_AIWts(), p->name)); /* the name, not its TRIGSTR_ key */
     Ed_Reply("players %s", players);
 }
 
@@ -380,9 +381,11 @@ void Ed_AIInit(void) {
     FOR_LOOP(i, sizeof(ed_ai_cmds) / sizeof(*ed_ai_cmds)) ed.ei.AddCommand(ed_ai_cmds[i].name, ed_ai_cmds[i].func);
     Ed_AITerrainInit();
     Ed_AIObjInit();
+    Ed_AIScenInit();
 }
 
 void Ed_AIShutdown(void) {
+    Ed_AIScenShutdown();
     Ed_AIObjShutdown();
     Ed_AITerrainShutdown();
     FOR_LOOP(i, sizeof(ed_ai_cmds) / sizeof(*ed_ai_cmds)) ed.ei.RemoveCommand(ed_ai_cmds[i].name);
