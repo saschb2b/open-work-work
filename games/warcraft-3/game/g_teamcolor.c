@@ -63,23 +63,23 @@ void G_InitializeUnitTeamColor(edict_t *unit) {
     G_SetUnitTeamColor(unit, color);
 }
 
-/* UnitUI.slk red/green/blue is the authored default vertex tint. Keep the
- * normal white case unset so this presentation extension is only sent for
- * units that actually differ from the renderer's white default. */
-void G_InitializeUnitVertexColor(edict_t *unit) {
-    UnitUI_t const *ui;
+/* An authored default tint: UnitUI.slk red/green/blue, DestructableData.slk colorR/colorG/colorB. Keep the normal
+ * white case unset so this presentation extension is only sent for entities that actually differ from the
+ * renderer's white default; a script's tint (SetUnitVertexColor, SetDestructableVertexColor) is kept. */
+void G_InitializeAuthoredVertexColor(edict_t *ent, int32_t const rgb[3]) {
+    bool white;
 
-    if (!unit || !(ui = unit->data.UnitUI)) return;
-    if (G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET)) return;
-    if (ui->tintRed == 255 && ui->tintGreen == 255 && ui->tintBlue == 255) {
-        unit->vertex_color = COLOR32_WHITE;
-        G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, false);
-        return;
-    }
-    unit->vertex_color = MAKE(color32_t,
-        BZ_CLAMP_U8(ui->tintRed), BZ_CLAMP_U8(ui->tintGreen),
-        BZ_CLAMP_U8(ui->tintBlue), 255);
-    G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, true);
+    if (!ent || G_UnitHasFlag(ent, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET)) return;
+    white = rgb[0] == 255 && rgb[1] == 255 && rgb[2] == 255;
+    ent->vertex_color = white ? COLOR32_WHITE
+                              : MAKE(color32_t, BZ_CLAMP_U8(rgb[0]), BZ_CLAMP_U8(rgb[1]), BZ_CLAMP_U8(rgb[2]), 255);
+    G_SetUnitFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET, !white);
+}
+
+void G_InitializeUnitVertexColor(edict_t *unit) {
+    UnitUI_t const *ui = unit ? unit->data.UnitUI : NULL;
+
+    if (ui) G_InitializeAuthoredVertexColor(unit, (int32_t const[3]){ ui->tintRed, ui->tintGreen, ui->tintBlue });
 }
 
 /* Apply the map placement custom color when the unit type permits authored colors. */
