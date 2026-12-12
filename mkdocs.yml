@@ -49,6 +49,7 @@ nav:
         - Overview: games/warcraft-3/file-docs/readme.md
         - MPQ Archive: games/warcraft-3/file-docs/mpq.md
         - 'W3M / W3X Container': games/warcraft-3/file-docs/w3x-w3m.md
+        - 'W3N Campaign': games/warcraft-3/file-docs/w3n.md
         - Terrain W3E: games/warcraft-3/file-docs/w3e.md
         - Doodads DOO: games/warcraft-3/file-docs/doo.md
         - 'Shadow / Pathing': games/warcraft-3/file-docs/shd-wpm.md

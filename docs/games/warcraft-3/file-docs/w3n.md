@@ -73,3 +73,26 @@ Map record (World Editor: Map Files):
 - The retail screens are `UI\FrameDef\Glue\CustomCampaignMenu.fdf` (the list of `.w3n` files with the campaign's
   name, author, difficulty, mission count, description and minimap picture, and a difficulty pop-up when the
   campaign allows it) and the campaign screen built from the buttons.
+
+## How Open Work Work plays it
+
+A campaign's map is started by its nested path, `Campaigns\Duo.w3n\One.w3m`, which the filesystem opens as the
+inner archive of the loose `.w3n` (`.w3n` is an archive extension beside `.mpq`, `.w3m` and `.w3x` in
+`common/common.c` and `common/mpq.c`).
+
+| What | Where | How |
+|---|---|---|
+| The campaign's files while one of its maps plays | `FS_SetMapContainer` (`common/common.c`), called by `SV_Map`; `SESSION_MENU` closes it | The `.w3n` is searched after the map's own archive and before the data archives, so `war3campaign.*` and the campaign's imports are found ([FS loading](../../../fs-loading-architecture.md)) |
+| Object data | `CM_ReadObjectDataWithSkin` (`common/world.c`) | `war3campaign.w3u` (and `.w3t` ... `.w3q`) first, the map's `war3map.*` over it, the map's skin file over both; `TRIGSTR_` texts of the campaign's files resolve against `war3campaign.wts` |
+| Buttons a script showed or hid | `games/warcraft-3/game/g_custom_campaign.c`, file format in `games/warcraft-3/common/w3_campaign.c` | `campaign-<file>.txt` in the user folder (`campaign-Duo.w3n.txt`), one `<button> <0/1>` line per button a script changed under the header `OWW custom campaign buttons 1`; a button nobody changed shows as `war3campaign.w3f`'s `visible` flag says. Read and written on every native call, so the next map and the next start see it |
+| The next level | `G_CustomCampaignLevel`, from `G_RequestChangeLevel` | A bare name (`ChangeLevel("Two.w3m", ...)`) is looked up in the current map's campaign first, so the campaign stays mounted |
+| Reading `war3campaign.w3f` | `W3N_DecodeInfo` / `W3N_EncodeInfo` (`games/warcraft-3/common/w3_campaign.c`) | The map-file codec grammar of the table above; writing back gives the same bytes |
+
+Outside a campaign the two natives do nothing and `GetCustomCampaignButtonVisible` answers `false`: what 1.29.2 does
+there is not measured. Not yet done: the Custom Campaign button and screens of the single-player menu (#575).
+
+Tests: `games/warcraft-3/game/tests/t_w3n_info.c` (the codec), `t_campaign_objects.c` (the object-data layers) and
+`games/warcraft-3/tests/test_custom_campaign.c`, which plays the generated `Campaigns/Duo.w3n`
+(`tools/wc3fixturegen.py`, kind `campaign`) through `SV_Map`: its first map with the campaign's Footman, the button
+its script shows kept for the second map, which `ChangeLevel("Two.w3m")` starts from inside the campaign
+(`make test-wc3-map-launch`).

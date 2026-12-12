@@ -95,6 +95,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III File Format Specifications](file-docs/readme.md)
 - [MPQ Archive Format](file-docs/mpq.md)
 - [W3M / W3X Map Container](file-docs/w3x-w3m.md)
+- [W3N Custom Campaign](file-docs/w3n.md)
 - [war3map.w3e Terrain](file-docs/w3e.md)
 - [war3map.doo Doodads](file-docs/doo.md)
 - [war3map.shd / war3map.wpm](file-docs/shd-wpm.md)
