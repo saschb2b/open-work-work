@@ -2686,22 +2686,6 @@ bool G_UnitHasClassification(edict_t const *unit, uint32_t type) {
     return word && G_UnitRowsHaveClassification(unit->data.UnitBalance, unit->data.UnitData, word);
 }
 
-/* Cast timings moved from UnitData (ROC) to UnitWeapons (TFT). */
-float G_UnitCastBackSwing(uint32_t id) {
-    UnitWeapons_t const *w = G_UnitWeapons(id);
-    if (w && w->castBackSwing != 0.f) return w->castBackSwing;
-    UnitData_t const *d = G_UnitData(id);
-    return d ? d->castBackSwing : 0.f;
-}
-
-/* Cast point follows the same ROC/TFT split as cast back-swing. */
-float G_UnitCastPoint(uint32_t id) {
-    UnitWeapons_t const *w = G_UnitWeapons(id);
-    if (w && w->castPoint != 0.f) return w->castPoint;
-    UnitData_t const *d = G_UnitData(id);
-    return d ? d->castPoint : 0.f;
-}
-
 bool G_IsReignOfChaosMap(mapInfo_t const *mapinfo) {
     /* Real ROC W3I formats are <= 24.  Treat zero as unknown so synthetic
      * tests/maps without parsed W3I metadata do not silently gain ROC rules. */
