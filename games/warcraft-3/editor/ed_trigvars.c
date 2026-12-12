@@ -7,6 +7,7 @@
  */
 #include "ed_trigvars.h"
 #include "ed_trigger_local.h"
+#include "ed_chrome.h"
 #include "ed_escape.h"
 #include "ed_object.h"
 #include <ctype.h>
@@ -334,7 +335,7 @@ void Ed_TrigVarsDialog(void) {
     struct nk_context *nk = ed.nk;
     if (!edtv.art_loaded) {
         FOR_LOOP(i, TVI_COUNT)
-            edtv.icons[i] = edtv.art[i][0] ? ed.re->GetTextureGLName(ed.re->LoadTexture(edtv.art[i])) : 0;
+            edtv.icons[i] = edtv.art[i][0] ? Ed_ArtIcon(edtv.art[i]) : 0;
         edtv.art_loaded = true;
     }
     if (edtv.editing) return Ed_TvDrawEdit();

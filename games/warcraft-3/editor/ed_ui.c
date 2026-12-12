@@ -279,16 +279,20 @@ void Ed_UIInit(void) {
     char *text = Ed_ReadText("UI\\WorldEditData.txt");
     stbIniCache_t ini = { 0 };
     bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
+    Ed_ArtIconsReset();
     FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
         cstring_t const icon = ok && ed_tools[i].item ? Stb_IniCacheFind(&ini, "WorldEditArt", ed_tools[i].art) : NULL;
         if (ok && ed_tools[i].item && !icon)
             fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [WorldEditArt]\n", ed_tools[i].art);
-        ed.icons[i] = icon ? ed.re->GetTextureGLName(ed.re->LoadTexture(icon)) : 0;
+        ed.icons[i] = icon ? Ed_ArtIcon(icon) : 0;
     }
     Ed_ToolsInit(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini), free(text);
-    FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count)
-        ed.pal[p].rows[i].gl = ed.re->GetTextureGLName(ed.re->LoadTexture(ed.pal[p].rows[i].icon));
+    FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count) { /* tiles are the game's art, the brushes World Editor's */
+        cstring_t const icon = ed.pal[p].rows[i].icon;
+        bool const tile = p == PAL_TEXTURE || p == PAL_CLIFFTYPE;
+        ed.pal[p].rows[i].gl = tile ? ed.re->GetTextureGLName(ed.re->LoadTexture(icon)) : Ed_ArtIcon(icon);
+    }
     FOR_LOOP(i, edd.num_cats) edd.cats[i].b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(edd.cats[i].b.icon));
     edr.icon_gl = edr.icon[0] ? ed.re->GetTextureGLName(ed.re->LoadTexture(edr.icon)) : 0;
     s->text.disabled_factor = s->button.disabled_factor = 1.0f;

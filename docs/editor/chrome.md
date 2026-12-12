@@ -22,6 +22,7 @@ button's colour.
 | Inspector | Category headers with a filled disclosure triangle; number fields' step arrows are quiet glyphs, bright under the pointer | `edp_inspect.c`, `edp_theme.c` |
 | Status bar | A hairline on top; a dot before the map's path, amber with unsaved edits and green once saved | `ed_ui.c`, `ed_chrome.c` |
 | Command Palette | A scrim dims the workspace behind it | `edp_cmd.c` |
+| World Editor's icons | Drawn dark on Windows' light grey bar, so on the dark theme the GL shader lifts their lightness (`icon_lift`, 0.55; 0 on Light): black strokes turn light grey, white stays white, hue is kept. Only textures loaded through `Ed_ArtIcon` are lifted: the toolbar, the tools, the terrain palette's brushes and cliffs, the trigger editor's icons. Tiles, models' icons and the minimap are the game's art and stay as they are | `ed_chrome.c`, `ed_gl.c`, `edp_theme.c` |
 
 ## What to know when changing it
 
@@ -35,10 +36,15 @@ button's colour.
 - **The overlay tests count draw commands.** Square filled rectangles and square outlines are what they search for
   markers and placing previews (`test_editor_gl.c`), and `test_editor_brushmark.c` expects no filled circle in a
   frame without a brush: the status bar's dot is a fully rounded rectangle, not `nk_fill_circle`.
+- **The lift is per draw command.** Nuklear batches by texture, and `EdGL_Render` sets the `Lift` uniform from
+  `Ed_IconLift(texture)` before each batch; the test build's device records the same value per image
+  (`te.images[].lift`). A new World Editor UI icon goes through `Ed_ArtIcon`, or it stays near black on the dark
+  theme. The marks are cleared at `Ed_UIInit`, since GL names of an earlier context may name other textures.
 
 ## Tests
 
 `games/warcraft-3/tests/test_editor_chrome.c` (`editor_chrome.*`): a click on the top bar's Light restyles the
 docked panels with the light surface on the next frames and Dark turns them back, and Test Map's icon stands at the
-toolbar's middle, left of the dock toggles. `test_editor_fit.c` hovers the reflowed palette's rightmost button,
+toolbar's middle, left of the dock toggles; on the dark theme Undo, Test Map and the terrain palette's brushes are
+drawn lifted, on Light none is, and the game's art never is. `test_editor_fit.c` hovers the reflowed palette's rightmost button,
 which reaches the window's right edge, for the tooltip that must stay inside it.

@@ -5,6 +5,7 @@
  * The test build substitutes test_editor_gl.c without a GL context.
  */
 #include "ed_local.h"
+#include "ed_chrome.h"
 
 #if defined(__APPLE__)
 #include <OpenGL/gl3.h>
@@ -34,7 +35,7 @@ static struct {
     struct nk_draw_null_texture null_tex;
     struct nk_buffer cmds, vbuf, ebuf;
     GLuint prog, vs, fs, vao, vbo, ebo, font_tex;
-    GLint u_tex, u_proj;
+    GLint u_tex, u_proj, u_lift;
     uint64_t last_ms;
 } gl;
 
@@ -56,13 +57,21 @@ static void EdGL_CreateDevice(void) {
         "out vec2 Frag_UV;\n"
         "out vec4 Frag_Color;\n"
         "void main() { Frag_UV = TexCoord; Frag_Color = Color; gl_Position = ProjMtx * vec4(Position, 0.0, 1.0); }\n";
+    /* Lift raises a texel's HSL lightness L to Lift + (1 - Lift) * L by adding the same amount to r, g and b, which
+     * keeps its hue and chroma: black strokes turn grey, white stays white (Ed_IconLift; 0 draws the texel as is). */
     static cstring_t const frag_src =
         ED_GLSL_VER
         "uniform sampler2D Texture;\n"
+        "uniform float Lift;\n"
         "in vec2 Frag_UV;\n"
         "in vec4 Frag_Color;\n"
         "out vec4 Out_Color;\n"
-        "void main() { Out_Color = Frag_Color * texture(Texture, Frag_UV); }\n";
+        "void main() {\n"
+        "    vec4 c = texture(Texture, Frag_UV);\n"
+        "    float l = (max(max(c.r, c.g), c.b) + min(min(c.r, c.g), c.b)) * 0.5;\n"
+        "    c.rgb = clamp(c.rgb + Lift * (1.0 - l), 0.0, 1.0);\n"
+        "    Out_Color = Frag_Color * c;\n"
+        "}\n";
     nk_buffer_init_default(&gl.cmds);
     nk_buffer_init_default(&gl.vbuf);
     nk_buffer_init_default(&gl.ebuf);
@@ -75,6 +84,7 @@ static void EdGL_CreateDevice(void) {
     if (!linked) fprintf(stderr, "editor: GL program failed to link\n");
     gl.u_tex = glGetUniformLocation(gl.prog, "Texture");
     gl.u_proj = glGetUniformLocation(gl.prog, "ProjMtx");
+    gl.u_lift = glGetUniformLocation(gl.prog, "Lift");
     GLint const a_pos = glGetAttribLocation(gl.prog, "Position");
     GLint const a_uv = glGetAttribLocation(gl.prog, "TexCoord");
     GLint const a_col = glGetAttribLocation(gl.prog, "Color");
@@ -166,6 +176,7 @@ void EdGL_Render(void) {
     nk_draw_foreach(cmd, &gl.ctx, &gl.cmds) {
         if (!cmd->elem_count) continue;
         glBindTexture(GL_TEXTURE_2D, (GLuint)cmd->texture.id);
+        glUniform1f(gl.u_lift, Ed_IconLift(cmd->texture.id));
         glScissor((GLint)(cmd->clip_rect.x * sx), (GLint)((h - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * sy),
                   (GLint)(cmd->clip_rect.w * sx), (GLint)(cmd->clip_rect.h * sy));
         glDrawElements(GL_TRIANGLES, (GLsizei)cmd->elem_count, GL_UNSIGNED_INT, off);

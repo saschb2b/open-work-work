@@ -50,6 +50,8 @@ typedef struct {
     struct nk_color warning;       /* unsaved/attention indicator */
     struct nk_color danger;        /* destructive action and error indicator */
     struct nk_color scrim;         /* translucent backdrop behind modal dialogs */
+    float icon_lift;               /* 0..1; how far the device lifts the lightness of icons drawn dark on a light bar
+                                    * (a domain marks them as line art), so they read on this theme's surfaces */
 } edpTheme_t;
 
 edpTheme_t const *Edp_Theme(void);
