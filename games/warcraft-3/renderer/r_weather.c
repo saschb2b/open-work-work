@@ -8,7 +8,8 @@
 #define WEATHER_MIN_EMIT_RADIUS 1024.0f
 #define WEATHER_DEG2RAD 0.01745329251994329577f
 
-typedef struct {
+/* Tagged so r_weather_cells.h can point a cell's emitter at its row without the schema. */
+typedef struct w3WeatherArt_s {
     uint32_t id;
     cstring_t name;
     cstring_t texDir;
@@ -46,6 +47,7 @@ typedef struct {
 typedef struct {
     bool inuse;
     bool enabled;
+    bool joined; /* holds a reference on the emitters of the cells its bounds cover */
     uint32_t handle;
     uint32_t effect_id;
     box2_t bounds;
@@ -54,19 +56,16 @@ typedef struct {
     uint32_t seen;
 } renderWeatherEffect_t;
 
-/* One registered effect as R_WeatherEmit walks the cells: its cell range on the terrain grid and its retail
- * category, kept in handle order because the first effect of a category to reach a cell owns that cell's emitter. */
-typedef struct {
-    renderWeatherEffect_t *effect;
-    weatherCellRange_t cells;
-    uint32_t category;
-} weatherSource_t;
+/* The JASS weather calls R_WeatherSync replays on the cell emitters of an effect (R_WeatherApply). */
+typedef enum {
+    WEATHER_JOIN,   /* AddWeatherEffect */
+    WEATHER_ENABLE, /* EnableWeatherEffect with the effect's enabled flag */
+    WEATHER_LEAVE,  /* RemoveWeatherEffect */
+} weatherOp_t;
 
-/* What every cell of one R_WeatherEmit frame shares: the terrain grid, the sources and the frame time. */
+/* What every cell of one R_WeatherEmit frame shares: the terrain grid and the frame time. */
 typedef struct {
     box2_t grid;
-    weatherSource_t const *sources;
-    uint32_t count;
     float seconds;
 } weatherFrame_t;
 
@@ -234,10 +233,52 @@ void R_WeatherRegisterMap(void) {
     R_WeatherCellsReset();
 }
 
-/* Reconcile renderer-owned particle accumulators with the latest client view. */
-static void R_WeatherSync(void) {
-    uint32_t sync = ++weather_sync;
+/* Retail's AddWeatherEffect (VA 0x00795670), EnableWeatherEffect (VA 0x00795ad0) and RemoveWeatherEffect
+ * (VA 0x007959b0) on each cell an effect covers. The first effect of a category to join a cell makes its emitter,
+ * disabled; later ones only add a reference. Enabling and removing act only on an emitter of the effect's own rawcode,
+ * so an emitter outlives its creator while effects of another rawcode hold references, still drawing the creator's row. */
+static void R_WeatherApply(box2_t const *grid, renderWeatherEffect_t *effect, weatherOp_t op) {
+    uint32_t category = R_WeatherCategory(effect->effect_id);
+    weatherCellRange_t cells;
 
+    R_WeatherCellRange(grid, &effect->bounds, &cells);
+    for (int32_t y = cells.y0; y <= cells.y1; y++)
+        for (int32_t x = cells.x0; x <= cells.x1; x++) {
+            weatherEmitter_t *e = R_WeatherCellEmitters(grid, x, y);
+            if (!e) continue;
+            e += category;
+            if (op == WEATHER_JOIN) {
+                if (!e->refs) *e = (weatherEmitter_t){ .effect_id = effect->effect_id, .handle = effect->handle, .art = effect->art, .texture = effect->texture };
+                e->refs++;
+            } else if (e->refs && e->effect_id == effect->effect_id) {
+                if (op == WEATHER_ENABLE) e->enabled = effect->enabled;
+                else if (!--e->refs) memset(e, 0, sizeof(*e));
+            }
+        }
+    effect->joined = op != WEATHER_LEAVE;
+}
+
+/* The resolved, unjoined effect with the smallest handle above prev's: handles grow with creation, so joining in
+ * this order replays the script's AddWeatherEffect order whatever slots the snapshot used. */
+static renderWeatherEffect_t *R_WeatherNextToJoin(renderWeatherEffect_t const *prev) {
+    renderWeatherEffect_t *next = NULL;
+
+    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) {
+        renderWeatherEffect_t *e = weather_effects + i;
+        if (e->inuse && !e->joined && e->art && (!prev || e->handle > prev->handle) && (!next || e->handle < next->handle))
+            next = e;
+    }
+    return next;
+}
+
+/* Reconcile the renderer's effects and the cell emitters they hold with the latest client view. The client sees
+ * states, not calls: a change of rawcode or rectangle under one handle is a removed effect whose handle came back. */
+static void R_WeatherSync(box2_t const *grid) {
+    uint32_t sync = ++weather_sync;
+    renderWeatherEffect_t *next;
+
+    if (!grid) R_WeatherCellsReset();
+    if (!grid || !R_WeatherCellsFit(grid)) FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) weather_effects[i].joined = false;
     FOR_LOOP(i, tr.viewDef.num_weather_effects) {
         wc3WeatherEffect_t const *state = tr.viewDef.weather_effects + i;
         renderWeatherEffect_t *effect = R_WeatherFind(state->handle);
@@ -249,16 +290,27 @@ static void R_WeatherSync(void) {
         }
         if (!effect) continue;
         effect->seen = sync;
+        if (effect->joined && (effect->effect_id != state->effect_id || memcmp(&effect->bounds, &state->bounds, sizeof(box2_t))))
+            R_WeatherApply(grid, effect, WEATHER_LEAVE);
         if (effect->effect_id != state->effect_id) {
             effect->effect_id = state->effect_id;
             R_WeatherResolve(effect);
         }
-        effect->enabled = !!state->enabled;
         effect->handle = state->handle;
         effect->bounds = state->bounds;
+        if (effect->enabled != !!state->enabled && (effect->enabled = !!state->enabled, effect->joined))
+            R_WeatherApply(grid, effect, WEATHER_ENABLE);
     }
-    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS)
-        if (weather_effects[i].inuse && weather_effects[i].seen != sync) memset(weather_effects + i, 0, sizeof(*weather_effects));
+    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) {
+        renderWeatherEffect_t *effect = weather_effects + i;
+        if (!effect->inuse || effect->seen == sync) continue;
+        if (effect->joined) R_WeatherApply(grid, effect, WEATHER_LEAVE);
+        memset(effect, 0, sizeof(*effect));
+    }
+    for (next = NULL; grid && (next = R_WeatherNextToJoin(next));) {
+        R_WeatherApply(grid, next, WEATHER_JOIN);
+        if (next->enabled) R_WeatherApply(grid, next, WEATHER_ENABLE);
+    }
 }
 
 static box2_t R_WeatherEmissionBounds(void) {
@@ -289,7 +341,7 @@ static uint8_t R_WeatherScale(float value) {
 }
 
 /* One particle of a cell's emitter: anywhere in the cell, at the cell's emitter height (base) plus the row's. */
-static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area, float base) {
+static bool R_WeatherSpawn(weatherEmitter_t const *effect, box2_t const *area, float base) {
     w3WeatherArt_t const *art = effect->art;
     cparticle_t *p, *tail_particle = NULL;
     float ax, ay, speed;
@@ -366,70 +418,55 @@ static bool R_WeatherSpawn(renderWeatherEffect_t *effect, box2_t const *area, fl
     return true;
 }
 
-/* The resolved effects with their cell ranges, sorted by handle: handles grow with creation, and retail gives a cell's
- * emitter of a category to the first effect of that category the script added over the cell. */
-static uint32_t R_WeatherSources(box2_t const *grid, weatherSource_t *sources) {
-    uint32_t count = 0, at;
-
-    FOR_LOOP(i, MAX_RENDER_WEATHER_EFFECTS) {
-        renderWeatherEffect_t *effect = weather_effects + i;
-        weatherSource_t source = { .effect = effect, .category = R_WeatherCategory(effect->effect_id) };
-        if (!effect->inuse || !effect->art) continue;
-        R_WeatherCellRange(grid, &effect->bounds, &source.cells);
-        for (at = count; at > 0 && sources[at - 1].effect->handle > effect->handle; at--) sources[at] = sources[at - 1];
-        sources[at] = source;
-        count++;
-    }
-    return count;
+/* Retail updates only the cells in view (Prologue01's trace: 23 of the rain's 64 cells emitted). Its exact test is not
+ * traced: a cell emits here when the box from its ground to its highest emitter meets the camera frustum. */
+static bool R_WeatherCellVisible(box2_t const *cell, float lo, float hi) {
+    box3_t box = { { cell->min.x, cell->min.y, lo }, { cell->max.x, cell->max.y, hi } };
+    return (tr.viewDef.rdflags & RDF_NOFRUSTUMCULL) || Frustum_ContainsAABox(&tr.viewDef.frustum, &box);
 }
 
 /* One cell's emitters for this frame. Retail (VA 0x00795b50) gives each enabled emitter of a cell the rate
- * emrate / (enabled emitters in the cell); a disabled owner still holds its category against later effects. */
+ * emrate / (enabled emitters in the cell); a disabled emitter still holds its category against later effects. */
 static void R_WeatherEmitCell(weatherFrame_t const *frame, int32_t x, int32_t y) {
-    renderWeatherEffect_t *owners[WEATHER_CELL_CATEGORIES] = { 0 };
-    box2_t const *grid = &frame->grid;
+    weatherEmitter_t *emitters = R_WeatherCellEmitters(&frame->grid, x, y);
     uint32_t enabled = 0;
+    float lo = 0.0f, hi = 0.0f, base;
     box2_t cell;
-    float base;
 
-    FOR_LOOP(i, frame->count) {
-        weatherSource_t const *s = frame->sources + i;
-        if (x < s->cells.x0 || x > s->cells.x1 || y < s->cells.y0 || y > s->cells.y1 || owners[s->category]) continue;
-        owners[s->category] = s->effect;
-        enabled += s->effect->enabled;
-    }
+    if (!emitters) return;
+    FOR_LOOP(c, WEATHER_CELL_CATEGORIES)
+        if (emitters[c].enabled) enabled++, lo = MIN(lo, emitters[c].art->height), hi = MAX(hi, emitters[c].art->height);
     if (!enabled) return;
-    cell = R_WeatherCellRect(grid, x, y);
-    base = R_WeatherCellHeight(grid, x, y);
+    cell = R_WeatherCellRect(&frame->grid, x, y);
+    base = R_WeatherCellHeight(&frame->grid, x, y);
+    if (!R_WeatherCellVisible(&cell, base + lo, base + hi)) return;
     FOR_LOOP(c, WEATHER_CELL_CATEGORIES) {
-        renderWeatherEffect_t *effect = owners[c];
-        float *accum = effect && effect->enabled ? R_WeatherCellAccumulator(grid, x, y, c, effect->handle) : NULL;
+        weatherEmitter_t *e = emitters + c;
         uint32_t emit;
-        if (!accum || !effect->texture || effect->art->emissionRate <= 0.0f || effect->art->lifespan <= 0.0f) continue;
-        *accum += effect->art->emissionRate / enabled * frame->seconds;
-        emit = (uint32_t)*accum;
-        *accum -= (float)emit;
+        if (!e->enabled || !e->texture || e->art->emissionRate <= 0.0f || e->art->lifespan <= 0.0f) continue;
+        e->accum += e->art->emissionRate / enabled * frame->seconds;
+        emit = (uint32_t)e->accum;
+        e->accum -= (float)emit;
         while (emit--)
-            if (!R_WeatherSpawn(effect, &cell, base)) break;
+            if (!R_WeatherSpawn(e, &cell, base)) break;
     }
 }
 
-/* Weather emits from retail's 512-unit terrain cells (docs/games/warcraft-3/weather.md, Retail Weather Cells). It
- * used to emit each effect from one emitter at the row's per-emitter emrate, capped by the row's particles, which the
- * game never reads, so sparse rows such as LRaa almost vanished (issue #473). Only cells meeting the camera-local
- * window emit. */
+/* Weather emits from retail's 512-unit terrain cells (docs/games/warcraft-3/weather-cells.md). It used to emit each
+ * effect from one emitter at the row's per-emitter emrate, capped by the row's particles, which the game never reads,
+ * so sparse rows such as LRaa almost vanished (issue #473). Only cells in the camera-local window and in view emit. */
 void R_WeatherEmit(void) {
-    static weatherSource_t sources[MAX_RENDER_WEATHER_EFFECTS];
-    weatherFrame_t frame = { .sources = sources, .seconds = (float)tr.viewDef.deltaTime / 1000.0f };
+    weatherFrame_t frame = { .seconds = (float)tr.viewDef.deltaTime / 1000.0f };
+    bool terrain;
     weatherCellRange_t cells;
     box2_t visible, window;
 
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
-    R_WeatherSync();
-    if (!tr.viewDef.deltaTime || !R_WeatherGrid(&frame.grid)) return;
+    terrain = R_WeatherGrid(&frame.grid);
+    R_WeatherSync(terrain ? &frame.grid : NULL);
+    if (!tr.viewDef.deltaTime || !terrain) return;
     visible = R_WeatherEmissionBounds();
-    if (!R_WeatherIntersect(&visible, &frame.grid, &window) || !(frame.count = R_WeatherSources(&frame.grid, sources)))
-        return;
+    if (!R_WeatherIntersect(&visible, &frame.grid, &window)) return;
     R_WeatherCellRange(&frame.grid, &window, &cells);
     for (int32_t y = cells.y0; y <= cells.y1; y++)
         for (int32_t x = cells.x0; x <= cells.x1; x++)

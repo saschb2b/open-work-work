@@ -53,23 +53,30 @@ statically in the hash-verified `Warcraft III.exe`
 |---|---|
 | Grid from the terrain corners | `R_WeatherGrid`: `tr.world->center` to `+ (width - 1, height - 1) * 128` |
 | Cells an effect covers | `R_WeatherCellRange` |
-| First effect of a category owns a cell | `R_WeatherSources` sorts the effects by handle (creation order); `R_WeatherEmitCell` gives each category to the first |
+| First effect of a category owns a cell | `R_WeatherSync` replays the effects on each cell's `weatherEmitter_t`s (`R_WeatherApply`): new effects join in handle order (creation order), the first of a category makes the emitter, later ones add a reference |
 | Emitter covers its cell | `R_WeatherSpawn` places particles anywhere in `R_WeatherCellRect` |
 | Mean vertex height | `R_WeatherCellHeight`, cached per cell until the map or the grid changes |
-| `emrate / n` among enabled emitters | `R_WeatherEmitCell`; a disabled owner keeps its category |
-| Fractional credit per emitter | `R_WeatherCellAccumulator`, reset when a cell's owner changes |
-| Visible cells emit | Cells that meet the camera-local window (`R_WeatherEmissionBounds`) emit |
+| `emrate / n` among enabled emitters | `R_WeatherEmitCell`; a disabled emitter keeps its category |
+| Enable and remove by rawcode | `R_WeatherApply` enables and drops references only on an emitter of the effect's own rawcode, so an emitter outlives its creator while effects of another rawcode hold it, drawing the creator's row |
+| Fractional credit per emitter | `weatherEmitter_t.accum`, from zero for a new emitter |
+| Visible cells emit | Cells inside the camera-local window (`R_WeatherEmissionBounds`) whose box from ground to highest emitter meets the camera frustum (`R_WeatherCellVisible`) |
 | No `particles` cap | No cap; a full shared particle pool stops the frame's spawns |
 
-Not reproduced, each a retail quirk of reference counting: removing the owner of a cell's emitter while a later
-effect of its category raised the count leaves the emitter (with the removed effect's row) in retail; Open Work
-Work hands the cell to the later effect. Removing that later effect finds no emitter by its rawcode and leaks the
-count in retail. The camera window is a square around the camera, not retail's per-cell view test.
+Not reproduced:
+
+- The client sees the effects' states, not the script's calls. An effect added and removed between two snapshots,
+  or a reload, loses the history an emitter's owner and reference count depend on: such a client rebuilds the cells
+  from the effects alive, in handle order. A change of rawcode or rectangle under one handle is replayed as a removal
+  and a new effect.
+- Retail's per-cell visibility flag (`+0x24`, `0x00795be0`) is not traced; the frustum test against the cell's box
+  stands in for it.
 
 ## Tests
 
 `tests/test_mdx_ui_weather_cells.inc` (`make test-mdx-ui`): emission per overlapped cell, whole-cell coverage,
-first owner of a category, the rate split and the disabled owner, and the mean vertex height.
+first owner of a category, the rate split and the disabled owner, and the mean vertex height;
+`tests/test_mdx_ui_weather_emitters.inc`: an emitter outliving its creator, enabling by rawcode, and only cells in
+view emitting.
 
 ## Reproduce the trace
 

@@ -126,9 +126,10 @@ map's SLK remains authoritative at runtime.
 rectangle touches gets an emitter that covers the whole cell and accrues the
 authored `emrate` per second, shared among the cell's enabled emitters.
 `r_weather_cells.c` holds the grid, the categories, each cell's emitter height
-and the fractional emission credit of each cell's emitters. Only cells that meet
-a camera-local world window emit, so map-wide weather does not allocate
-particles across the entire map.
+and each cell's emitters, which keep the creating effect's row, rawcode and
+reference count between frames. Only cells inside a camera-local world window
+and the camera frustum emit, so map-wide weather does not allocate particles
+across the entire map.
 
 Spawn height is the cell's emitter height plus the authored `height`.  `angx`/`angy` rotate
 the base vertical direction, `veloc` supplies signed speed, `var` applies the
@@ -486,8 +487,8 @@ confirmed strongly enough:
   transform is not verified;
 - `AmbientSound` is parsed but weather ambient audio is not yet wired through
   `AmbienceSounds.slk`;
-- the camera-local emission window is a bounded renderer performance policy
-  that stands in for retail's per-cell visibility test;
+- the camera-local window and a frustum test of each cell stand in for
+  retail's untraced per-cell visibility flag;
   the exact retail camera footprint and weather-rectangle edge behavior are not
   claimed yet;
 - `angx`/`angy` currently use the conventional vertical-vector X/Y rotation;
