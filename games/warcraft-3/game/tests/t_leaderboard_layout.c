@@ -58,7 +58,7 @@ TEST(wc3_leaderboard_layout, keeps_the_fdf_width_left_aligns_the_title_and_cuts_
     T_NOT_NULL(hud.leaderboard.Leaderboard);
     T_NOT_NULL(board = G_AllocLeaderboard());
     if (!hud.leaderboard.Leaderboard || !board) return;
-    board->displayed_clients = 1u;
+    board->displayed_clients = board->laid_out_clients = 1u; /* displayed with no timer dialog: drawn (#485) */
     board->show_label = board->show_names = board->show_values = true;
     strlcpy(board->label, "Sheep Status", sizeof(board->label));
     lbl_item(board, 0, LBL_LONG, 12345);
