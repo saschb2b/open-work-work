@@ -27,21 +27,12 @@ static bool G_ShortcutIsControlledMonster(gameClient_t *client, edict_t const *e
         G_UnitCanControl(client, ent);
 }
 
-bool G_UnitIsWorker(edict_t const *ent) {
-    cstring_t builds;
-
-    if (!ent || !ent->data.UnitProfile) return false;
-    builds = ent->data.UnitProfile->builds;
-    /* Standard workers expose a construction list. Ahar additionally covers
-     * harvest-capable custom workers without a build menu. This avoids
-     * hard-coding race/unit rawcodes while keeping combat-only resource
-     * gatherers out unless their data explicitly makes them builders.
-     * A unit classified Worker ("peon") is one too: Hero Line Wars 9.3's Wisp has neither, its map clears them, and
-     * 1.29.2 still lists it on the idle-worker button; ours did not.
-     * TODO: measure whether a builder or harvester without the Worker classification counts in 1.29.2. */
-    return (builds && *builds) || G_ActorHasSkill((edict_t *)ent, "Ahar") ||
-        G_UnitHasClassification(ent, WC3_UNIT_TYPE_PEON);
-}
+/* A worker is a unit classified Worker ("peon" in its type list, UNIT_TYPE_PEON), whatever it can build or harvest,
+ * as 1.29.2's idle-worker button counts them: Hero Line Wars 9.3's Wisp, its build list and abilities cleared by the
+ * map, is listed; Wintermaul DV 4's builder (a build list, classification cleared), a probe map's Peasant with its
+ * classification cleared and a Ghoul (Harvest only) are not; a Footman classified Worker is. A build list or Ahar
+ * made a worker here before. */
+bool G_UnitIsWorker(edict_t const *ent) { return G_UnitHasClassification(ent, WC3_UNIT_TYPE_PEON); }
 
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
     return G_ShortcutIsControlledMonster(client, ent) && ent->data.UnitBalance &&
