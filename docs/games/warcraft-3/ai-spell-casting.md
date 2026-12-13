@@ -131,6 +131,15 @@ Where the cast goes:
 `AI_CAST_AREA_UNITS` (2) units that count, or one hero. A creep's War Stomp on a lone hero is what is seen in play;
 one footman is not worth a Thunder Clap. For a line the count is taken in the corridor of length `Rng`.
 
+Five spells burn the caster's side too and are marked `own` in `ai_area_classes`: Flame Strike (`CAbilityFlameStrike`,
+`CAbilityFlameStrikeNeutral`), Blizzard, Rain of Fire, Death and Decay and Volcano. For them `ai_area_worth` also
+counts the live units of the caster's side, the caster included, that the row's `targs` let the effect reach
+(`ai_area_own`), and casts only when the units that count outnumber them. Measured in 1.29.2 (#582, a Neutral Hostile
+rank 3 Blood Mage beside a melee of Footmen, units counted within 300 of the target): Flame Strike on 6 enemies beside
+2 of its own and on 3 beside 2; none in 35 s on 2 enemies fighting 6 of its own. Before, the own side was not counted
+and a Blood Mage burned his Footmen with the enemy's. The other classes (War Stomp, Shockwave, Starfall, ...) hurt
+enemies only and ignore the own side.
+
 What this keeps from being wasted, all through the rows' own data:
 
 - War Stomp, Shockwave, Impale and Flame Strike (`targs` without `air`) are not cast for flyers; Cloud
@@ -208,6 +217,14 @@ channel then lasts until its thinker ends it, or until the unit is stunned, sile
 | A creep camp's leash (`G_CreepGuardTick`) | a channelling creep stays in `CREEP_GUARD_COMBAT`; the tick used to see a standing creep, end its combat and walk it home |
 | A computer's army orders (`AttackMoveKill`, `CaptainAttack`, the assault fallback, the defense of an ally in `g_bot.c`) | `G_BotAttackMove` skips a channelling member, which takes the next refresh. A retreat or a flee is a move order and still interrupts it |
 
+A computer's or a creep's area channel (a channelled row of `ai_area_classes`: Blizzard, Rain of Fire, Death and
+Decay, Earthquake, Monsoon, Volcano, Starfall) also ends once no unit that counts for its area (`ai_area_target`)
+stands in it: `S_AIChannelSpent` (`s_ai_cast.c`), asked by `spell_run_frame` every frame, looks around the channel's
+point, or around the caster for Starfall. Measured in 1.29.2 (#582): a Neutral Hostile Archmage's rank 3 Blizzard (10
+waves, one a second) ended 5.4 s after its first wave, 3.4 s after the six Footmen under it ran off.
+`BZ_COMPAT_GUESS`: how often retail looks is not known; the engine looks every frame. Before, the caster channelled
+over nobody until the spell ran out. A human player's channel is the player's to end.
+
 Before, the first hit a channelling unit took started a retaliation under the live channel: it swung at its
 attacker, or walked to it and lost the channel at the first step. That reached a human player's channelling hero too,
 and is fixed for every unit. When the channel ends the unit stands; its next acquisition takes up the fight again
@@ -235,15 +252,13 @@ not cover it.
 
 Known rough edges of the channels and wards:
 
-- Blizzard, Rain of Fire, Death and Decay and Volcano hurt the caster's own units too, and the caster's side is not
-  counted: an Archmage puts his Blizzard on a melee fight, himself included when he fights in melee.
-- A channel is not broken off when its area empties: the caster keeps channelling over nobody until the spell ends.
+- A channel ends as soon as its area holds no enemy, where retail's lasted 3.4 s past that in the one measurement.
 - Serpent Ward and Stasis Trap are placed one at a time; a retail Shadow Hunter keeps several wards up.
 
 Known rough edges of the area class:
 
-- The caster's own side is not counted: a Blood Mage puts Flame Strike on a melee fight and burns his own Footmen
-  with the enemy's.
+- The own side is counted only against the enemies at the attack target: the caster does not look for a point where
+  fewer of his own stand.
 - The point is the attack target's position, not the best point of the fight, and a caster whose attack target does
   not count (a flyer for Flame Strike) casts nothing although land units stand beside it.
 - A line is counted along `Rng`, not along the wave's own distance (`DataC` for Shockwave, `DataB` for Carrion
@@ -254,8 +269,11 @@ Known rough edges of the area class:
 
 Known rough edges of the supporting class:
 
-- Out of a fight only the healing rules run; a buff, a summon or a dispel waits for the next attack. A healer that
-  stands idle out of cast range of the wounded does not walk to them.
+- Out of a fight only the healing rules run; a buff, a summon or a dispel waits for the next attack.
+- A healer that stands idle out of cast range of the wounded does not walk to them, as in 1.29.2 (#582): a Neutral
+  Hostile Paladin left a Footman of its side at 30% of its life 800 away for 35 s, and a computer's Paladin healed a
+  Phoenix in range instead of walking to that Footman. The creep Paladin did not heal the Footman 800 away either,
+  although that is Holy Light's `Rng`; the engine's range check would.
 - Dispel Magic's area also strips the buffs of the caster's own units beside its target, and Anti-magic Shell
   dispels its bearer's own positive buffs before it shields; neither is weighed.
 - Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; the
@@ -349,6 +367,16 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 
 The Blizzard test failed before this change on the retaliation (`order_attack_internal`) and on the army refresh
 (`G_BotAttackMove`), the creep test on the leash (`G_CreepGuardTick`).
+
+`games/warcraft-3/game/tests/t_ai_cast_friends.c` covers the caster's own side
+(`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_friends.*'`):
+
+- a computer's Blood Mage casts no Flame Strike on one enemy Footman beside three of his own, and casts it on four
+  enemies beside himself alone;
+- a computer's Archmage ends his Blizzard within 2 s of the Footmen walking out of it, a human player's storms on;
+- an idle computer Paladin does not walk to a wounded ally 1200 away, nor does a human player's.
+
+The first two failed before this change.
 
 `games/warcraft-3/game/tests/t_ai_heal_idle.c` covers the idle turn
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_heal_idle.*'`):
