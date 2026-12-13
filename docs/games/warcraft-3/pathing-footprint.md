@@ -35,7 +35,8 @@ hall (`wc3_movement.gold_return_reselects_footprint_edge_after_displacement`).
 
 Three runs of `Warcraft III.exe -window -graphicsapi OpenGL2 -loadfile <map>` under Wine (GE-Proton, a private
 prefix, Xvfb), with the results written by `PreloadGenEnd` to the prefix's
-`Documents/Warcraft III/CustomMapData/`. The test map, made with `maptool -newmap`, `-objects` (sixteen custom
+`Documents/Warcraft III/CustomMapData/`. `tools/oww.py retail` runs this now
+([measuring retail](../../retail-measurement.md)). The test map, made with `maptool -newmap`, `-objects` (sixteen custom
 footmen with `ucol` 8 to 64) and `-script`, creates a Forcewall (`Dofw`, 90 degrees) at (-640, 640), which blocks
 [-1024, -256) x [512, 768).
 

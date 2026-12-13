@@ -6,14 +6,14 @@
  * switches; six sliders that way would not fit the dialog. The page is instead a copy of VideoPanel, whose label rows
  * keep their FDF pitch: its four labels and three copies below them, the first where Gamma's label was. Each row's
  * control sits where the FDF puts a read-only value (ResolutionValue: right-aligned at a fixed distance from its
- * label's left edge), so the column lines up whatever the labels say. Subtitles and Unit Responses follow, copied from
- * SoundPanel. A window resolves an anchor only to a frame it wrote before, so every control is copied after the label
- * it hangs from. Output Device, Mono Audio and Sound in Background are the main menu's: the server cannot list the
- * client's devices, and they are set once, not mid-game. The client sets each cvar (local_cvar_slider and _popup,
- * docs/architecture/client-windows.md).
+ * label's left edge), so the column lines up whatever the labels say. The main menu's checkboxes follow, copied from
+ * SoundPanel (common/options_controls.h). A window resolves an anchor only to a frame it wrote before, so every control
+ * is copied after the label it hangs from. Output Device is the main menu's alone: the server cannot list the client's
+ * devices. The client sets each cvar (local_cvar_slider, _popup and _checkbox, docs/architecture/client-windows.md).
  */
 #include "hud_local.h"
 #include "common/sound_options.h"
+#include "common/options_controls.h"
 
 #define ESC_SOUND_PANEL "SoundRowsPanel" // frame name; the copy of VideoPanel shown as the Sound page
 #define ESC_SOUND_ROWS (SOUND_VOLUME_COUNT + 1) // rows; the volume sliders and Audio Mode
@@ -56,25 +56,26 @@ static bool EscSoundLabels(frameDef_t *panel, frameDef_t **label) {
     return true;
 }
 
-/* A checkbox and its label copied from SoundPanel, the box in `slot`'s place hanging from `above`. */
+/* A checkbox and its label copied from SoundPanel, the box in `slot`'s place hanging from `above`; a label the table
+ * names replaces retail's text (Mono Audio on Environmental Effects' box). */
 static frameDef_t *EscSoundCheckBox(frameDef_t *panel, frameDef_t *box, frameDef_t *text, frameDef_t const *slot,
-                                    frameDef_t const *from, frameDef_t const *above, cstring_t cvar) {
-    frameDef_t *copy = EscSoundCopy(panel, box, slot, from, above);
+                                    frameDef_t const *from, frameDef_t const *above, optionsControlId_t id) {
+    frameDef_t *copy = above ? EscSoundCopy(panel, box, slot, from, above) : NULL;
     frameDef_t *label = copy ? EscSoundCopy(panel, text, text, box, copy) : NULL;
     if (!label) return NULL;
-    UI_SetEnabled(copy, true);
-    UI_SetOnClick(copy, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s", cvar);
+    if (options_controls[id].label) UI_SetText(label, "%s", UI_GetString(options_controls[id].label));
+    UI_SetGameMenuOptionsControl(copy, &options_controls[id]);
     return copy;
 }
 
 /* The page, once per load of the Esc FDF (UI_LoadHudMenu); it takes SoundPanel's place as the page Sound shows. */
 void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *o) {
-    frameDef_t *label[ESC_SOUND_ROWS], *panel, *value, *mode, *subs;
+    frameDef_t *label[ESC_SOUND_ROWS], *panel, *value, *mode, *mono, *back, *subs;
     optionsRow_t const *row = &sound_mode_row;
     char action[sizeof(UINAME)];
     int used;
     if (!o->VideoPanel || !o->SoundPanel || !o->SoundVolumeSlider || !o->SubtitlesCheckBox || !o->UnitCheckBox ||
-        !o->EnviroCheckBox || !o->PositionalCheckBox ||
+        !o->EnviroCheckBox || !o->EnviroLabel || !o->PositionalCheckBox || !o->PositionalLabel ||
         !(panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent))) {
         fprintf(stderr, "WC3 menu: EscMenuOptionsPanel has no VideoPanel and SoundPanel to make the Sound page from\n");
         return;
@@ -106,11 +107,14 @@ void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *o) {
         UI_PlacePopupParts(mode, (float)row->count * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
         UI_SetOnClick(mode, "%s", action);
     }
-    /* Subtitles a row step below the last row (clear of Audio Mode's popup, which hangs below its label), Unit
-     * Responses below it as Positional is below Enviro. */
-    subs = EscSoundCheckBox(panel, o->SubtitlesCheckBox, o->SubtitlesLabel, label[1], label[0],
-                            label[ESC_SOUND_ROWS - 1], "cl_subtitles");
-    if (subs) EscSoundCheckBox(panel, o->UnitCheckBox, o->UnitLabel, o->PositionalCheckBox, o->EnviroCheckBox, subs, "s_responses");
+    /* The main menu's order: Mono Audio a row step below the last row (clear of Audio Mode's popup, which hangs below
+     * its label), then Sound in Background, Subtitles and Unit Responses, each below the last as Positional is below
+     * Enviro. */
+    mono = EscSoundCheckBox(panel, o->EnviroCheckBox, o->EnviroLabel, label[1], label[0], label[ESC_SOUND_ROWS - 1], OPTC_MONO);
+    back = EscSoundCheckBox(panel, o->PositionalCheckBox, o->PositionalLabel, o->PositionalCheckBox, o->EnviroCheckBox, mono, OPTC_BACKGROUND);
+    subs = EscSoundCheckBox(panel, o->SubtitlesCheckBox, o->SubtitlesLabel, o->PositionalCheckBox, o->EnviroCheckBox, back, OPTC_SUBTITLES);
+    EscSoundCheckBox(panel, o->UnitCheckBox, o->UnitLabel, o->PositionalCheckBox, o->EnviroCheckBox, subs, OPTC_RESPONSES);
+    hud.options_sound_grow = mono && back ? mono->Height + back->Height : 0.0f; /* the dialog was full at Unit Responses */
     UI_SetHidden(o->SoundPanel, true);
     o->SoundPanel = panel;
 }

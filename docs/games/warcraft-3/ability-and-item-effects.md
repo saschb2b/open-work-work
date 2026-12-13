@@ -150,6 +150,9 @@ The following existing abilities now use the common resolver rather than owning 
 
 - Holy Light: `WC3_EFFECT_TARGET` on the affected unit.
 - Blink: `WC3_EFFECT_SPECIAL` before relocation and `WC3_EFFECT_AREA_EFFECT` after relocation.
+- Immolation (`AEim`, `ACim`, `ANpi`, `Apig`) and Cloak of Flames (`AIcf`): `G_SpawnBuffSpecialArt` spawns the
+  buff's (`BEim`, `BIcf`) `Specialart` as a one-shot at its `Specialattach` on each unit a pulse damages; a unit the
+  pulse does not hurt (spell immune, out of Area) shows none.
 - Devotion Aura and Unholy Aura: the ability `TargetArt` is one persistent `WC3_EFFECT_TARGET` on the owner (the ground pattern). The winning buff `TargetArt` is a second persistent `WC3_EFFECT_TARGET` on each recipient (the soft glow). ROC has no `BuffID` column, so recipients already show the ability art and the owner does not spawn a second copy. See [Aura Targets And Overlays](aura-targets-and-overlays.md).
 - regeneration auras (`Aoar`, `Aabr`, `Aarm`, including Fountain aliases): the
   selected recipient `buffID` supplies persistent `WC3_EFFECT_TARGET` art while the
@@ -331,8 +334,7 @@ Persistent ability state stays in its owning procedure: `CAbilityPermanentInvisi
 
 The following are deliberately outside this implementation slice:
 
-- attachment points beyond the first case-insensitive prefix match and team colour for effects placed on the ground; unit-attached effects and missiles are team-coloured
-  (`g_effects.c`);
+- attachment points beyond the first case-insensitive prefix match (`g_effects.c`);
 - `EffectSound` and `EffectSoundLooped` outside the abilities whose code plays them; neither the generic spell path
   (`spell_execute_unit_target`/`spell_execute_point_target` in `s_spell.c`) nor buff application plays them;
 - Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;

@@ -3611,6 +3611,8 @@ void G_GameOptionsAfterConfig(void);
 
 // g_observers.c
 bool G_PlayerIsObserver(uint32_t player);
+gameClient_t *G_ResourceBarClient(gameClient_t *client);
+void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
 
@@ -4118,6 +4120,7 @@ void G_StopAllTerrainDeformations(void);
 edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *target, cstring_t attach_point, bool temporary);
 edict_t *G_SpawnAbilityEffectAtPoint(uint32_t ability_id, wc3EffectType_t type, uint32_t index, vec2_t const *point, bool temporary);
 edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, uint32_t index, edict_t *target, cstring_t attach_point, bool temporary);
+edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target);
 edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_t attach_point);
 void G_DestroyStatusEffectTarget(uint32_t status_id, edict_t *target);
 void G_DestroyEffect(edict_t *effect);

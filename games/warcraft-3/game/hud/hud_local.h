@@ -104,7 +104,12 @@ typedef struct {
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
     uint32_t options_gameplay_rows; /* popup rows the Gameplay page has below Difficulty (UI_ConfigureGameMenuGameplay) */
+    float options_sound_grow; /* FDF units the Sound page's Mono and Background rows add below retail's dialog */
     bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
+    /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
+     * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
+     * re-authors every bar anyway, so gameClient_t and the save stay as they are. */
+    uint8_t res_view[MAX_CLIENTS];
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;
@@ -298,8 +303,11 @@ typedef enum {
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_video.c: Video and Graphics pages */
-/* hud_menu.c: the Gameplay page's own rows (HUD Layout, Player Colors) below Difficulty; hud.options_gameplay_rows */
+/* hud_menu_gameplay.c: the Gameplay page, its rows and the popup rows below Difficulty; hud.options_gameplay_rows */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
+struct optionsControl_s; /* common/options_controls.h */
+/* hud_menu_gameplay.c: a checkbox's or scroll slider's action naming the cvar it sets on the client. */
+void UI_SetGameMenuOptionsControl(frameDef_t *frame, struct optionsControl_s const *row);
 struct optionsRow_s; /* common/video_options.h */
 /* hud_menu_video.c: an Options popup row's label, items and the cvar its popup sets on the client. */
 void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optionsRow_s const *row);

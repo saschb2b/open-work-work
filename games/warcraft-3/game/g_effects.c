@@ -731,6 +731,10 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
         effect->s.origin.y = point->y;
         effect->s.origin.z = CM_GetHeightAtPoint(point->x, point->y);
         effect->movetype = MOVETYPE_NONE;
+        /* 1.29.2 draws art on the ground in Player 0's colour, sampled here: with Player 0 recoloured green, both an
+         * AddSpecialEffect Footman and the same model as a teal caster's Flame Strike art showed green. This sent no
+         * colour, so the renderer's default red stood for every player (issue #606). */
+        G_SetEntityTeamColor(&effect->s, G_PlayerTeamColor(0));
     }
     if (!asset) return effect;
     effect->think = G_EffectThink;
@@ -746,6 +750,14 @@ edict_t *G_SpawnAbilityEffectAtPoint(uint32_t ability_id, wc3EffectType_t type, 
 edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, uint32_t index,
                                    edict_t *target, cstring_t attach_point, bool temporary) {
     return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, attach_point, temporary);
+}
+
+/* A buff's Specialart is the one-shot on a unit its holder hurts: 1.29.2's Immolation (BEim) and Cloak of Flames
+ * (BIcf) name ImmolationDamage.mdl at Specialattach=head, shown on each unit a pulse damages (issue #607). */
+edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
+    char name[5] = { 0 };
+    memcpy(name, &buff_id, 4);
+    return G_SpawnAbilityEffectTarget(buff_id, WC3_EFFECT_SPECIAL, 0, target, FindConfigValue(name, "Specialattach"), true);
 }
 
 /* Persistent buff/status visuals are presentation entities owned by the

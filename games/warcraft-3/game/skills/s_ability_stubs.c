@@ -58,7 +58,7 @@ static bool immolation_update_passive(edict_t *ent) {
         FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                       S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area)
-            S_SpellDamage(target, ent, (int)damage);
+            if (S_SpellDamage(target, ent, (int)damage)) G_SpawnBuffSpecialArt(status->code, target);
     }
     return true;
 }
@@ -140,7 +140,7 @@ static void item_immolation_update(edict_t *unit, edict_t const *excluded, bool 
         FILTER_EDICTS(target, target != unit && S_SpellIsAliveTarget(target) &&
                       S_SpellAllowsAreaTarget(code, unit, target) &&
                       Vector2_distance(&target->s.origin2, &unit->s.origin2) <= area)
-            S_SpellDamage(target, unit, (int)damage);
+            if (S_SpellDamage(target, unit, (int)damage)) G_SpawnBuffSpecialArt(status->code, target);
     }
 }
 
@@ -195,7 +195,8 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
                               S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                               !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
-                    S_SpellDamage(target, ent, (int)damage);
+                    /* The buff's Specialart burns each unit the pulse damages, as 1.29.2 shows (issue #607). */
+                    if (S_SpellDamage(target, ent, (int)damage)) G_SpawnBuffSpecialArt(status->code, target);
                 }
             }
             /* Damage timing must not depend on DataB. The old variable step

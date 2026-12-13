@@ -41,6 +41,13 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 | Vision: an observer shares every player's sight (not neutral's); its map is explored after `config()` | `G_ObserverSharesVision`, `G_ObserversAfterConfig` in `g_observers.c`, called from `G_FowPlayersShareVision` and `G_GameOptionsAfterConfig` |
 | The end: Blizzard.j's `MeleeRemoveObservers` removes each observer with `PLAYER_GAME_RESULT_NEUTRAL`, which shows "Game over." (`GAMEOVER_NEUTRAL`) over OK (`GAMEOVER_OK`) | `G_RemovePlayerWithResult` in `g_events.c`, `UI_ShowGameResult` in `hud/hud_game_result.c` |
 | The score screen leaves observers out | `G_ScorePlayerEligible` in `g_score.c` |
+| The resource bar shows the viewed player: a player's own, an observer's selected unit's owner's (nobody's, 0/0/0, with nothing of a player's selected) | `G_ResourceBarClient` in `g_observers.c`, `G_RefreshResourceBar` in `hud/hud_infopanel.c` |
+| A player's gold, lumber and food texts are bound to its own stats; an observer's carry the values as text (no stat of its own holds them) and the upkeep slot names the viewed player in white | `UI_SetResourceTexts` in `hud/hud_console.c` |
+| Selecting another player's unit re-sends the observer's bar even when the values match: `hud.res_view` keeps whom each bar showed, runtime-only, so the save is unchanged | `G_RefreshResourceBar` |
+| Quests and Allies have no OnClick for an observer, which writes the FDF's disabled look | `UI_WriteConsoleBackdrop` |
+
+Not measured: what an observer's bar shows with a neutral unit selected (it reads as nothing selected) and what its
+upkeep slot's tooltip says (it follows the viewed player, No Upkeep with nothing selected).
 
 The server stays game-neutral: it never reads the options word. Which rows may watch is the host's `lobby_picks`
 (`LOBBY_PICK_OBSERVE`), and the observer team is one more value of the team byte, so the wire grew no field; a v46 peer
@@ -50,9 +57,8 @@ The observer stat is saved with the client, so a save keeps who watches without 
 
 ## Not done yet
 
-The issue's checklist keeps what remains: the resource bar following the selected unit's owner, Quests and Allies
-disabled, the observer's and referee's game menu, observer chat ([#571](https://github.com/saschb2b/open-work-work/issues/571)),
-Observers on Defeat in game, the LAN list's "(observers)", and two things not measured yet: whether Start refuses a
+The issue's checklist keeps what remains: the observer's and referee's game menu Save and Load (with multiplayer saves,
+[#554](https://github.com/saschb2b/open-work-work/issues/554)), Observers on Defeat in game, the LAN list's "(observers)", and two things not measured yet: whether Start refuses a
 game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
 Observer team.
 
@@ -63,4 +69,5 @@ Observer team.
 | `games/warcraft-3/tests/test_menu_lobby_observers.c` | the host's rows, team cycle, observer row text and the eye icon, a computer kept off the observer team, a guest's own row |
 | `games/warcraft-3/tests/test_server_lobby_picks.c` (`a_guest_watches_where_the_host_lets_it`, `the_lobby_seats_observers_on_their_map_players`) | the server's checks and the seating at load |
 | `games/warcraft-3/game/tests/t_lobby_observers.c` | vision, the explored map, `IsPlayerObserver`, no control, "Game over." and the score screen |
+| `games/warcraft-3/game/tests/t_observer_resource_bar.c` | the observer's 0/0/0 and name, the selected unit's owner's economy through the per-frame refresh, Quests and Allies disabled, a player's bar still bound to its stats |
 | `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end |
