@@ -165,8 +165,8 @@ registry row has another target type is not cast.
 | `ai_cast_heal`, unit target | Holy Light (`AHhb`), Death Coil (`AUdc`, `ACdc`), Healing Wave (`AOhw`, `AChv`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
 | `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
-| `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one |
-| `ai_cast_save`, no target | Divine Shield (`AHds`, `ACds`), Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a quarter) of the caster's life |
+| `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`), Divine Shield (`AHds`, `ACds`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one. Divine Shield goes up as the fight starts, at full life (measured, #677) |
+| `ai_cast_save`, no target | Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a quarter) of the caster's life |
 | `ai_cast_summon`, no target | Water Elemental and Lava Spawn (`AHwe`, `ACwe`, `ANwm`/`Aslp`, `ANlm`), Feral Spirit (`AOsf`, `ACsf`, `ACs7`, `ACs9`), Spirit Beast (`ACs8`), Summon Bear, Quilbeast, Hawk (`ANsg`, `ANsq`, `ANsw`), Phoenix (`AHpx`), Spirit of Vengeance (`AEsv`), Mirror Image (`AOmi`) | when none of the caster's summons from this ability is out (`ai_summon_of`: `summon_ability` is the code; the Phoenix is the row's `UnitID` with the caster as owner; an illusion carries a status whose `source_ability` is the code) |
 | `ai_cast_dispel`, point | Dispel Magic (`Adis`), Disenchant (`Adcn`), Devour Magic (`Advm`) | centred on the nearest unit in cast range, reachable by the area (`S_SpellAllowsAreaTarget`) and visible, for which `S_DispelSense` holds: a positive dispellable buff on an enemy, a negative one on a friend, or an enemy summon the dispel hurts. That is Abolish Magic's autocast sense (`s_campaign_abilities.c`), shared |
 | `ai_cast_heal_ward`, point | Healing Ward (`Ahwd`, `AChw`) | on the friend in cast range (`Rng`, 500) that has lost `AI_CAST_HEAL_MISSING` of its life and has the least left, while none of the caster's wards from the ability lives (`ai_summon_out`). The row has no cooldown in 1.29.2: only the live ward holds a second one back |
@@ -208,7 +208,7 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 | `AI_CAST_HEAL_MISSING`, Holy Light (`AHhb`, heals 600) | a quarter of its life lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | #675 |
 | `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
 | `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
-| `AI_CAST_SAVE_LIFE`, Divine Shield (`AHds`) | at or under 25% | at full life, 1.2 s into a fight with six Footmen and with one | #677 |
+| `ai_cast_self`, Divine Shield (`AHds`) | as the fight starts | at full life, 1.2 s into a fight with six Footmen and with one | matches (#677) |
 | `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under 25% | at 32%, four Footmen around (one sample) | #678 |
 
 So retail has no single threshold per guess: the count and the heal differ per spell. Until those issues land, the
@@ -386,6 +386,9 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 `games/warcraft-3/game/tests/t_ai_cast_area_count.c` (`'wc3_ai_cast_area_count.*'`): a creep Tauren Chieftain does
 not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on two.
 
+`games/warcraft-3/game/tests/t_ai_cast_divine_shield.c` (`'wc3_ai_cast_divine_shield.*'`): a creep Paladin at full
+life raises Divine Shield within 3 s of meeting an enemy, and none without one.
+
 `games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
 
@@ -395,7 +398,7 @@ not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on
 - a computer's Archmage summons one Water Elemental, no second one while it is out, and a new one once it is gone;
 - a Neutral Hostile Furbolg Shaman rejuvenates a wounded Furbolg with `ACr2` (an alias without a cooldown), stays in
   `CREEP_GUARD_COMBAT` and does not cast again while the Furbolg carries `Brej`;
-- Divine Shield is not raised at 60% life and is at 10%;
+- a computer's Paladin raises Divine Shield as his fight starts, at full life, and not again while it lasts;
 - Dispel Magic is not cast while nothing would be removed, and is once the enemy carries a positive buff;
 - Berserk is cast once and not again while it lasts.
 

@@ -129,7 +129,7 @@ TEST(wc3_minimap_buttons, console_write_authors_five_buttons_with_race_skin_art)
     T_ASSERT(mm_art(mm.buttons[0].pushed, "minimap-signal-down.blp"));
     T_ASSERT(mm_art(mm.buttons[0].disabled, "minimap-signal-disabled.blp"));
     T_STREQ(mm.buttons[0].onclick, "signal");
-    /* Terrain and formation have no toggle yet: their current state, drawn disabled. */
+    /* Terrain has no toggle yet: its current state, drawn disabled. */
     T_ASSERT(mm_art(mm.buttons[1].disabled, "minimap-terrain-active-disabled.blp"));
     T_STREQ(mm.buttons[1].onclick, "");
     /* Creep camps are shown by default: the Active art, live. */
@@ -138,7 +138,7 @@ TEST(wc3_minimap_buttons, console_write_authors_five_buttons_with_race_skin_art)
     T_ASSERT(mm_art(mm.buttons[4].normal, "formation-on.blp"));
     T_ASSERT(mm_art(mm.buttons[4].pushed, "formation-on-down.blp"));
     T_ASSERT(mm_art(mm.buttons[4].disabled, "formation-on-disabled.blp"));
-    T_STREQ(mm.buttons[4].onclick, "");
+    T_STREQ(mm.buttons[4].onclick, "formation"); /* formation movement is on by default (t_formation.c) */
     /* Player colours (mode 0) is the Inactive art, as the retail capture shows by default. */
     T_ASSERT(mm_art(mm.buttons[2].normal, "minimap-ally-inactive.blp"));
     T_ASSERT(mm_art(mm.buttons[2].pushed, "minimap-ally-inactive-down.blp"));

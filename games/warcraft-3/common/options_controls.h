@@ -32,6 +32,7 @@ typedef enum {
     OPTC_EDGE_SCROLL,
     OPTC_KEY_SCROLL,
     OPTC_SUBGROUP_ORDER,
+    OPTC_FORMATION_TOGGLE,
     OPTC_CUSTOM_KEYS,
     OPTC_HEALTH_BARS,
     OPTC_AUTOSAVE_REPLAYS,
@@ -47,6 +48,7 @@ static optionsControl_t const options_controls[OPTC_COUNT] = {
     [OPTC_EDGE_SCROLL] = { "cl_camera_edge_scroll", OPT_UNCHECK, 1, NULL },
     [OPTC_KEY_SCROLL] = { "cl_camera_scroll_speed", OPT_SPEED, 1400, NULL },
     [OPTC_SUBGROUP_ORDER] = { "cl_subgroup_order", OPT_CHECK, 0, NULL }, /* Ctrl orders only the Tab subgroup */
+    [OPTC_FORMATION_TOGGLE] = { "cl_formation_toggle", OPT_CHECK, 1, NULL }, /* Alt flips formation for an order */
     [OPTC_CUSTOM_KEYS] = { "cl_custom_keys", OPT_CHECK, 0, NULL }, /* read at map load: read-only in a game */
     [OPTC_HEALTH_BARS] = { "cl_entity_overlay_default", OPT_CHECK, 0, NULL },
     [OPTC_AUTOSAVE_REPLAYS] = { "sv_replay_autosave", OPT_CHECK, 0, "AUTOSAVE_REPLAY" },

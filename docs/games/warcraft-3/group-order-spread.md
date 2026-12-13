@@ -15,7 +15,8 @@ What 1.29.2 does with a group given one `GroupPointOrder` "move", measured on a 
 - **Spacing**, for the group's largest collision `c` (`UnitBalance.slk`): `4c + 64` across the travel, `2c + 80`
   along it. Peasant (16): 128 and 112; Footman (31): 188 and 142; Knight (32): 193 and 145; Tauren and Abomination
   (48): 257 and 176. A Footman and Knight group is spaced as the Knights.
-- **Speed:** the group walks at its slowest member's speed; Knights with Footmen keep to 269.
+- **Speed:** the group walks at its slowest member's speed; Knights with Footmen keep to 269. A player's own group
+  moves do so only while their [formation movement](formation-movement.md) is on.
 - **The issued point** a trigger reads (`GetOrderPointX`, `GetOrderPointY`) is the group's point for every unit, not
   its slot.
 - Each unit stops 10 to 15 short of its slot along the travel, so the grid's centre lies about 12 behind the point;
