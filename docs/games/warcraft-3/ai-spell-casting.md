@@ -56,8 +56,14 @@ So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends 
 Tranquility, until nobody near has lost a quarter of its life. A creep casts no Healing Wave and no Rejuvenation
 idle (#904): with a camp mate at 40% or 50% and no enemy near, 1.29.2's creep Shadow Hunter
 (`tools/parity/probes/ai-heal-pick-4.j`) and Furbolg Shaman (`ai-heal-timing.j`) cast nothing in 12 s, where its
-Paladin lit the mate 3.008 s in, once, to 50% (the beat and the idle threshold are #946). A computer player's healers
-after a fight are not measured and keep the idle turn.
+Paladin lit the mate 3.008 s in. A creep's Holy Light waits for its full mana out of a fight (#946): on Lost Temple
+(`ai-heal-mana.j`, in the AI workers' notes) the creep Paladin, 255 mana, lit a 2000-life camp mate at 40% to 70% at
+full mana, nothing in 10 s at 229, 190 or 127 mana, and a second time only once its mana was set full again, on its
+next idle beat after the cooldown. So it lights once after a fight and keeps the rest of its mana. Its life rule is
+the fight's (a whole light missing). Its Alchemist sprayed 11.7 s after its first idle spray, so Healing Spray needs
+no full mana. Not settled (#946): the idle beat, 3 s from the Paladin's creation (3.008, 6.008, 9.008 s; 3.508 s
+made at 0.5 s), where the Alchemist sprayed at 10.0 s and the Paladin raised at 2.0 s; here the idle turn runs at
+the acquisition cadence. A computer player's healers after a fight are not measured and keep the idle turn.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
 stands idle under `ai_stand` gets the idle turn: a unit under an order or on a script's move, on Hold
 Position, asleep (`AI_SLEEPING`) or walking back to its camp (`CREEP_GUARD_RETURNING`) is never interrupted, and a
@@ -607,6 +613,9 @@ The first two failed before this change.
 
 `games/warcraft-3/game/tests/t_ai_creep_idle_heal.c` (`'wc3_ai_creep_idle_heal.*'`): a creep Shadow Hunter sends no
 Healing Wave in 12 s to a camp mate at half its life (it did before #904), and a creep Paladin lights one at 40%.
+`t_ai_creep_idle_mana.c` (`'wc3_ai_creep_idle_mana.*'`): the creep Paladin at nine tenths of its mana lights nobody,
+at full mana lights the mate once in 12 s, and lights it again once its mana is full again; all three failed before
+#946.
 
 The same file holds the computer heroes' regeneration items ([player AI](player-ai.md#heroes-use-their-items)).
 
