@@ -187,21 +187,20 @@ static aiHostileClass_t const *ai_hostile_class(abilityProc_t proc) {
     return NULL;
 }
 
-/* #1125. The shore Rock Golem stunned a passing Peasant before its first swing. In 1.29.2 it opened
- * with melee alone. The same life band held on Move, Attack and Hold Position. Once fighting back,
- * the target can draw a boulder even from a lone golem.
+/* #1125. The same life band held on Move, Attack and Hold Position, including when hit. */
+static bool ai_boulder_life(edict_t *target) {
+    return G_UnitIsHero(target) || (target->health.value >= AI_BOULDER_MIN && target->health.value <= AI_BOULDER_MAX);
+}
+
+/* A lone golem waits for a hit even after the enemy stops. Only support permits an opener.
  * BZ_COMPAT_GUESS: a camp mate attacking the same unit stands for support. The alert already woke
  * sleepers, so use their permission to sleep at night to distinguish them from an already awake ally. */
 static bool ai_boulder_target(edict_t *caster, edict_t *target) {
-    bool const passing = unit_is_walking(target);
-    bool const hero = G_UnitIsHero(target);
-    if (!passing && !S_UnitAttackTarget(target) && !(target->orders && target->orders->holding_position) &&
-        !(target->hurt_time && unit_affectingcombat(target))) return true;
-    if (!hero && (target->health.value < AI_BOULDER_MIN || target->health.value > AI_BOULDER_MAX)) return false;
-    if (!passing) return true;
+    if (!ai_boulder_life(target)) return false;
     FILTER_EDICTS(ally, ally != caster && ally->inuse && ally->s.player == caster->s.player &&
-                  S_UnitAttackTarget(ally) == target && S_SpellIsAliveTarget(ally)) {
-        if (hero || !G_IsNight() || !G_UnitCanSleep(ally) ||
+                  S_UnitAttackTarget(ally) == target && S_SpellIsAliveTarget(ally) &&
+                  !G_UnitHasFlag(ally, UNIT_FLAG_PAUSED)) {
+        if (G_UnitIsHero(target) || !G_IsNight() || !G_UnitCanSleep(ally) ||
             (game.clients && PLAYER_NEUTRAL_AGGRESSIVE < game.max_clients &&
              game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep)) return true;
     }
@@ -817,6 +816,22 @@ static bool ai_cast_policy_unit(edict_t const *unit) {
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
 }
 
+/* The order followed the hit by 1 ms in 1.29.2. React to the actual attacker on this tick, before
+ * the ordinary retaliation order, without borrowing support or selecting another enemy. */
+static void ai_boulder_reply(edict_t *unit, edict_t *attacker) {
+    uint32_t const code = MAKEFOURCC('A','C','t','b');
+    uint32_t const rank = G_UnitAbilityLevel(unit, code);
+    if (!rank || !ai_boulder_life(attacker) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) ||
+        S_SpellPendingCode(unit)) return;
+    abilityitem_t const item = S_AbilityItem(code);
+    if (!ai_cast_usable(unit, &item, rank) || !ai_cast_target_valid(unit, &item, rank, attacker, true)) return;
+    S_SpellIssues(unit);
+    if (S_UnitAttackTarget(unit)) S_SpellInterrupt(unit);
+    S_CastUnitTargetSpell(unit, code, attacker);
+    S_SpellInterrupt(NULL);
+    S_SpellIssues(NULL);
+}
+
 /* #581. The Walker tries every two seconds, even in an attack windup. Acquisition turns can miss
  * the whole window, so take this turn in the ability update, before the attack advances. */
 void S_AIAncestralSpirit(edict_t *unit) {
@@ -839,6 +854,8 @@ void S_AIAncestralSpirit(edict_t *unit) {
  * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. */
 void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit) {
     if (!ai_cast_policy_unit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
+    if (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE && unit->class_id == MAKEFOURCC('n','g','s','t'))
+        ai_boulder_reply(unit, attacker);
     /* A Footman dealing scripted magic damage still provoked the change. A Sorceress dealing
      * the same damage never did. The attacker matters, even when the hit is not a weapon strike. */
     if (life_before_hit <= AI_DEFENSIVE_LIFE && unit->class_id == MAKEFOURCC('o','s','p','w') &&
