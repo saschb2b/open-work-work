@@ -108,23 +108,31 @@ abilities, all at move speed 350, each ordered "move" on its own:
 | A Footman meets one head-on | the Footman stands 0.3 s, the Shade steps 44 aside | the Shade waits 0.2 s and passes 13 from the Footman | the Footman stands 0.5 s, the Shade steps 18 aside |
 | Two crossing at right angles | one waits 0.1 s | they cross 16 apart | one stands 0.5 s |
 | A Footman meets an idle one | walks through | the same | the same |
-| 35 made on one point, median x 6 s later | 1026 | 1416 | 1223 |
-| The same, at their point | 35 spots | 1 spot | 16 spots |
+| 35 made at 2 s, median x at 6 s | 1026 | 1223 | 884 |
+| The same, median x at 10 s | 1985 | 2299 | 2064 |
+| The same, distinct cells at 27 s | 35 | 4 | 35 |
 
-At their point the 35 still pile up: each stops on its spot, idle ones are no obstacle, and 1.29.2 keeps them apart
-in a way not measured yet.
+The early count of 16 spots was taken while some units were still moving. Running scene D to 27 s
+showed that 32 eventually stood on the exact same point. See [Stopping in a crowd](#stopping-in-a-crowd).
 
 Wintermaul DV 4's left lane, median y of its Shades (`wm.w3m`, the dump described in [Running it](#running-it)):
 
 | Game time | 1.29.2 | Before | Now |
 | --- | --- | --- | --- |
-| 63-65 s | 4688 | 4574 | 4684 |
-| 69-70 s | 4158 | 1133 | 3629 |
-| 75 s | 4092 | -67 | 2720 |
+| 63 s | 4720 | 4684 | 4690 |
+| 65 s | 4688 | 4383 | 4523 |
+| 69 s | 4254 | 3629 | 3927 |
+| 75 s | 4092 | 2720 | 3072 |
+| 90 s | 3525 | -2006 | -1213 |
+| 105 s | 2979 | -1379 | -1533 |
 
-Before, 19 Shades shared a spot by 66 s. Now all 490 hold distinct spots through 75 s, as in 1.29.2. The lane still
-gains about 160 units a second where 1.29.2's gains about 60. These figures predate the change to overtaking
-below. Equal-speed crowds still use the [contact rule](move-yield.md#not-matched-yet).
+The replay logs the first wave spawned at 62 s with the dialog hidden. Before and after the
+column change, 490 Shades held distinct spots through 90 s and 489 at 105 s, against 490 in
+1.29.2 throughout. The x window includes units from other lanes as they enter it. At 75 s it
+contained 128 before, 110 after and 75 in 1.29.2, so the later medians compare different groups.
+Tracking the original 70 by spawn index (0 through 69) gives median y at 105 s of -837 before,
+212 after and 3319 in 1.29.2. The duplicate at 105 s in each native run was two handles returning
+(0,0) with no order, so this sample cannot establish that two live units shared a spot.
 
 ### Overtaking before contact
 
@@ -135,11 +143,34 @@ change and 63, 61, 64, 62 and 60 after it. At 150 and 350 speed the gap closes b
 faster Shade is already turning aside when the slower one stops. The five readings were 47, 41, 42,
 50 and 36. Parallel lines 32 apart let both pass without a stand.
 
-`move_yield_ahead` in `skills/s_move.c` looks up to 64 units beyond a clear step for a slower walker
-of the same owner going the same way, within the pair's 26-unit corridor. It uses the existing 600 ms
-stand. The actual collision check still covers one step. The extra check applies only to pairs of
-zero-collision walkers. Equal-speed pairs 64, 80 and 96 apart kept walking throughout the 6.5-second
-probe. Closer pairs sometimes changed lanes or paused later, which this rule does not predict.
+`move_yield_ahead` in `skills/s_move.c` checks walkers of the same owner going the same way within
+the pair's 26-unit corridor. For a faster follower the 64-unit threshold now uses the gap halfway
+through the tick. A full tick gains 20 at 350, so testing at its end could stop the leader a tick
+early. Gaps at 350 went from 56, 64, 52, 60 and 48 to 36, 44, 52, 40 and 48. At 200 they are now
+58, 61, 59, 57 and 60. The actual collision check still covers one step.
+
+At equal speed 200 the nine followers starting 32 to 64 behind in steps of four all moved at
+least half a cell sideways in the first 0.7 s in 1.29.2. The six-unit columns starting 32, 48, 64
+and 80 apart all paused on the way and finished at 13.3, 12.4, 12.3 and 11.9 s. Open Work Work
+now steers towards the next lane when a step there is clear and asks the leader to stand for
+600 ms when another walker shares the corridor. This approximates the column behaviour. All nine
+followers step aside, but only the tightest column pauses and the four finish at 11.2, 10.7,
+10.7 and 10.6 s. The exact pause trigger remains open.
+
+### Stopping in a crowd
+
+In `zero-collision-columns.j` an idle Shade stands at x 0, halfway up its cell. A second Shade walks
+from x -1024 at speed 200. In 1.29.2 it stopped at x -28.1 for each target from 0 to 24 in steps of
+8. For x 32, the first point in the next cell, it stopped at 34.4. With Ghost on both units it
+reached -10.1 for x 0, and with Locust it reached -4.1 for x 8. The idle unit in scene A of
+`zero-collision-crowd.j` still lets the other walk through it on the way to a farther point.
+
+The distinction matters at the end of a point Move. `move_cell_arrival` checks the same cells as
+`CreateUnit` without changing the order's destination. When a cell is taken the walker stops on
+the approach within one step of the first free ring. If already sharing a cell it walks towards
+a free spot. Through traffic still tests the walking circles. The 35 Shades in scene D occupy 35
+different cells in 1.29.2 by 18 s, with the closest two only 13.8 units apart at 27 s. Here the
+35 occupy separate cells by 16 s, the closest pair 15.6 apart. See `t_zero_collision_column.c`.
 
 ## What still differs
 
@@ -171,6 +202,10 @@ python3 tools/oww.py retail cells.w3x --result cells.txt
 Apply `-obj 'ushd.ucol=0' -obj 'ushd.uabi='` to that map, splice the probe with `route_probe.splice`
 without a map name and pack it with `maptool -script`. Use `python3 tools/oww.py retail MAP --result gap.txt`.
 Each row gives the pair index, decisecond, two x coordinates and two y offsets.
+
+`zero-collision-columns.j` uses that same map and splice with `--result columns.txt`. Read the unit
+index, decisecond, x, y and current order after `COL`. The timer runs to 14 s so a pause and the
+end of the order can be distinguished.
 
 `zero-collision-crowd.j` runs on a flat map whose Shade has collision 0 and no abilities:
 `-obj 'ushd.ucol=0' -obj 'ushd.uabi='` in place of the three edits above. Its rows read
