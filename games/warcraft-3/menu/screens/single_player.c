@@ -71,6 +71,7 @@ typedef struct {
     UINAME header;
     UINAME name;
     UINAME background;
+    UINAME ambient; /* AmbientSound: the AmbienceSounds.slk loop its screen plays (#857) */
     bool default_open, fog_set;
     float fog_style, fog_start, fog_end;
     color32_t fog_color;
@@ -92,6 +93,7 @@ static singlePlayerCampaignField_t const campaign_fields[] = {
     CAMPAIGN_FIELD("Header", header, BZ_FIELD_CHAR_ARRAY),
     CAMPAIGN_FIELD("Name", name, BZ_FIELD_CHAR_ARRAY),
     CAMPAIGN_FIELD("Background", background, BZ_FIELD_CHAR_ARRAY),
+    CAMPAIGN_FIELD("AmbientSound", ambient, BZ_FIELD_CHAR_ARRAY),
     CAMPAIGN_FIELD("Cursor", race, BZ_FIELD_U32),
     CAMPAIGN_FIELD("DefaultOpen", default_open, BZ_FIELD_BOOL),
     CAMPAIGN_FIELD("BackgroundFogStyle", fog_style, BZ_FIELD_FLOAT),
@@ -154,6 +156,7 @@ static uint32_t campaign_order_count;
 static uiMapListState_t campaign_list;
 static uiMapListState_t mission_list;
 static uint32_t campaign_background_model = 0;
+static singlePlayerCampaign_t const *campaign_backdrop; /* whose scene the campaign screen shows, and whose AmbientSound */
 static uiBirthSequence_t campaign_background_birth;
 static bool campaign_background_has_render_time;
 static uint32_t campaign_background_last_render_time;
@@ -708,9 +711,11 @@ static void SinglePlayer_SetView(singlePlayerView_t view) {
     SinglePlayer_SetHidden(single_player.MissionSelectFrame, view != SINGLE_PLAYER_VIEW_MISSION_SELECT);
     SinglePlayer_HideAuthoredRows();
     SinglePlayer_SetHidden(single_player.SlidingDoors, true);
+    UI_PlayAmbient(show_campaign && campaign_backdrop ? campaign_backdrop->ambient : NULL);
 }
 
 static void SinglePlayer_SetCampaignBackdrop(singlePlayerCampaign_t const *campaign) {
+    campaign_backdrop = campaign;
     if (campaign && !campaign->background[0])
         SinglePlayer_Warn("campaign '%s' has no backdrop model; the campaign screen will be black", campaign->key);
     if (single_player.CampaignBackdrop_2 && campaign && campaign->background[0]) {
@@ -1658,6 +1663,7 @@ static void SinglePlayerMenu_Init(void) {
 
 static void SinglePlayerMenu_Shutdown(void) {
     SinglePlayer_ReleaseCampaignBackdropState();
+    UI_PlayAmbient(NULL);
     UI_DialogWar3Hide(&saved_game_delete_dialog);
 }
 

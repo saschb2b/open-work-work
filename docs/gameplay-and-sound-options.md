@@ -52,7 +52,8 @@ a new Gameplay popup is one row there.
 - **Buses.** Each channel plays on one `soundBus_t`, scaled by its volume: a game-sent one-shot by its policy flags
   (`S_PolicyBus`: `SOUND_VOICE` or `SOUND_RESPONSE` voice, `SOUND_INTERFACE` interface, else effects), an entity loop
   by `EF_SOUND_AMBIENT` (`CL_AddEntities`, `client/cl_view.c`), a menu or launcher sound (`S_PlaySound`,
-  `S_PlaySoundFile`) interface. Music and movies are streams with their own volume; the master scales them too.
+  `S_PlaySoundFile`) interface, a menu screen's loop (`CL_MenuAmbient`, [campaign ambient](games/warcraft-3/campaign-ambient.md))
+  ambient. Music and movies are streams with their own volume; the master scales them too.
   `EF_SOUND_EVERYWHERE` plays a loop unpositioned. The flags are bits of existing fields: no wire change.
 - **One block.** `S_MixBlock` sums streams and channels in floats, then `S_FinishMix` applies Mono, Audio Mode, the
   master (ramped across the block from the last block's gain, so a slider or focus change never clicks) and the
