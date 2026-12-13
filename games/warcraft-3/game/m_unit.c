@@ -1244,6 +1244,9 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
         if (!queue) G_ClearUnitOrderQueue(self);
         return G_SetRallyEntity(self, target);
     }
+    /* So is a revival: an Altar's revive order queues the Hero as its button does (s_train.c). A script's
+     * IssueTargetOrderById(altar, 852039, hero) was refused, which 1.29.2 accepts (issue #692). */
+    if (!strcmp(order, "revive")) return G_QueueHeroRevive(self, target);
     if (S_GoldMineWorkerIsInside(self)) {
         /* Only known safe movement/resource orders can be admitted while the
          * miner is hidden. Spells, item pickup, construction and arbitrary

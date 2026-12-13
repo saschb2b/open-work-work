@@ -167,11 +167,28 @@ Choices the data does not settle:
   sale event is published: no unit is sold.
 - **A cap of 0 means free**, read as written ("Max awaken (tavern) cost of a hero").
 
-Not done: the `awaken` order (`852466`) and the Altar's `revive` order (`852039`) for scripts (issue #692), and a
-building that carries `Aawa` but sells no units: the customer rule is the unit shop's, so such a building offers
-nothing.
+Not done: a building that carries `Aawa` but sells no units: the customer rule is the unit shop's, so such a
+building offers nothing.
 
 Tests: `games/warcraft-3/game/tests/t_tavern_awaken.c` (`tools/oww.py test wc3-engine 'wc3_tavern_awaken.*'`).
+
+## Revive and awaken orders
+
+Map scripts and AI scripts bring a Hero back through orders, which 1.29.2 answers so
+(`tools/parity/probes/revive-food.j`, issue #692):
+
+| Order | 1.29.2 and here |
+|---|---|
+| `IssueTargetOrderById(altar, 852039, hero)`, `revive` | true: queued, charged and `EVENT_PLAYER_HERO_REVIVE_START` fired as by the button (`G_QueueHeroRevive`, from `G_IssueUnitTargetOrder`) |
+| `IssueNeutralTargetOrderById(player, tavern, 852466, hero)`, `awaken` | true: the Hero stands at once, through a customer of the player in range (`G_AwakenHero`, from `NeutralTargetOrder` in `api_player.h`) |
+| `IssueImmediateOrderById(altar, 'Hpal' or 852039)`, `IssueNeutralImmediateOrderById(player, tavern, 852466)` | false |
+
+Both are refused without food for the Hero ([Food](#food)). Both used to be refused. The neutral native's third
+argument, named `unitId` in common.j, sits in the order-id column of `api_rawcode.h`: the VM byte-swapped 852466 as a
+rawcode before, and a unit rawcode still converts there.
+
+Tests: `tools/oww.py test wc3-engine 'wc3_revive_orders.*'`; the table's checker is `tests/test_jass_rawcodes.py`
+(`ORDER_SLOTS`).
 
 ## Food
 

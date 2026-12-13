@@ -137,7 +137,7 @@ jassRawcode_t jass_rawcodes[] = {
     { "IssueInstantTargetOrderById", 0, JASS_RAWCODE_ARG(2) },
     { "IssueNeutralImmediateOrderById", JASS_RAWCODE_ARG(3), 0 },
     { "IssueNeutralPointOrderById", JASS_RAWCODE_ARG(3), 0 },
-    { "IssueNeutralTargetOrderById", JASS_RAWCODE_ARG(3), 0 },
+    { "IssueNeutralTargetOrderById", 0, JASS_RAWCODE_ARG(3) }, /* the Tavern's awaken, 852466, is an order id */
     { "IssuePointOrderById", 0, JASS_RAWCODE_ARG(2) },
     { "IssuePointOrderByIdLoc", 0, JASS_RAWCODE_ARG(2) },
     { "IssueTargetOrderById", 0, JASS_RAWCODE_ARG(2) },
