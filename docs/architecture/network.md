@@ -782,6 +782,9 @@ lobby traffic. An Internet game uses the same messages over EOS P2P, with its ow
    not the lobby map Y"); a different CRC is announced ("has a different version of this map").
    `SV_LobbyUpdateWaiting` refreshes the `sv_lobby_waiting` cvar before every lobby broadcast. While it is above
    zero, the host's setup screen keeps Start disabled. `SV_Map` refuses a lobby start as a safety net.
+6. The broadcast after `mapready` names the same path the guest's screen already shows. `GameSetup_UpdateLobbySetup`
+   reads the map again while it has no map info, not only when the path changes. Before #1203 a guest kept the
+   unknown map's empty preview, question marks, missing force headings and bare Open rows until Start.
 
 **Map size.** Neither side holds the map in memory, and the wire fields are 32-bit, so the only bound is
 `BZ_MAPXFER_MAX_SIZE` (2 GiB − 1). It is a sanity check, not a limit on real maps, which reach a few hundred MB: a

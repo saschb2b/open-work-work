@@ -857,6 +857,9 @@ def main() -> int:
             print("     (every download finished before Start could be tried; the gate was not exercised)")
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
+        time.sleep(1)  # the setup after "mapready" reaches the guests: their lobby shows the map without a rejoin (#1203)
+        for inst in [host, *guests]:
+            print(f"     screenshot {inst.name}'s lobby with the map: {inst.screenshot(run_dir, '-lobby') or 'none'}")
         if args.chat:
             team_up(host, guests[0], guests[1], check)
         elif args.on_defeat and guests:
