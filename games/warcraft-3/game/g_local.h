@@ -179,6 +179,15 @@ typedef struct {
     uint32_t reason_size;
 } buildingUpgradeCommandParams_t;
 
+/* What a requirement walk (g_building.c) writes of what a player lacks: the first missing requirement as an order's
+ * error ("Requires Castle"), or, `list`ing, every missing one as a command tooltip's line ("|n - Castle"), which the
+ * command card (hud_unit.c) puts under the button's name. */
+typedef struct {
+    string_t out;
+    uint32_t size;
+    bool list;
+} requirementNote_t;
+
 /* Placement rejection categories shared by construction validation and cursor feedback. */
 typedef enum {
     PLACE_OK,
@@ -251,6 +260,7 @@ enum {
     AI_DEVOURING = 1 << 16, /* owns an active Devour digestion thinker */
     AI_DEVOURED = 1 << 17, /* swallowed living unit: off-world until release or digestion */
     AI_TRANSMUTE_NO_BOUNTY = 1 << 18, /* transient death-policy bit set only during Transmute conversion */
+    AI_CORPSE_FAST_DECAY = 1 << 19, /* corpse lifecycle; iocainepowder was on when decay began: each phase 16x shorter */
 };
 
 /* Authored damage category indexing combat armor multipliers; values match WC3 table order. */
@@ -445,6 +455,15 @@ typedef enum {
     EVENT_PLAYER_LEAVE = 15,
     EVENT_PLAYER_CHAT = 16,
     EVENT_PLAYER_END_CINEMATIC = 17,
+    /* The arrow keys' press and release (g_arrow_keys.c), common.j 261 to 268. */
+    EVENT_PLAYER_ARROW_LEFT_DOWN = 261,
+    EVENT_PLAYER_ARROW_LEFT_UP = 262,
+    EVENT_PLAYER_ARROW_RIGHT_DOWN = 263,
+    EVENT_PLAYER_ARROW_RIGHT_UP = 264,
+    EVENT_PLAYER_ARROW_DOWN_DOWN = 265,
+    EVENT_PLAYER_ARROW_DOWN_UP = 266,
+    EVENT_PLAYER_ARROW_UP_DOWN = 267,
+    EVENT_PLAYER_ARROW_UP_UP = 268,
     EVENT_PLAYER_SYNC_DATA = 309,
     EVENT_PLAYER_UNIT_ATTACKED = 18,
     EVENT_PLAYER_UNIT_RESCUED = 19,
@@ -819,6 +838,14 @@ typedef struct {
  * player's first chat or chat box, which fixes its allies or everyone; chatto picks another. */
 typedef enum { CHAT_TO_UNSET, CHAT_TO_ALL, CHAT_TO_ALLIES, CHAT_TO_OBSERVERS, CHAT_TO_PLAYER, CHAT_TO_COUNT } chatTo_t;
 
+/* What a player's Messaging dialog offers (G_ChatChoices for hud_chat.c): Enter's target, the Send to Player popup's
+ * players by number (the other humans who play) and the one it shows, and whether the player only watches. */
+typedef struct {
+    chatTo_t to;
+    uint32_t players[MAX_PLAYERS], count, shown;
+    bool watches;
+} chatChoices_t;
+
 /* Game-owned player state and HUD authoring caches; the universal client receives only authored results. */
 struct client_s {
     player_t ps;
@@ -837,7 +864,7 @@ struct client_s {
     bool no_control, no_ui;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
-    bool cheat_see_all; /* iseedeadpeople (g_chat_cheats.c): every unit seen, though a script turns fog back on */
+    uint32_t chat_cheats; /* chatCheatFlag_t bits: the chat cheat codes the player turned on (g_chat_cheats.c) */
     uint32_t modal_flags;
     bool quest_dialog_open;
     uint32_t quest_until; /* FlashQuestDialogButton deadline in simulation milliseconds. */
@@ -1049,6 +1076,7 @@ typedef enum {
     A_UNIT_REMOVE,      /* Before freeing the edict: release behavior-owned resources. */
     A_NO_ACQUIRE,       /* Target query: return true to suppress automatic enemy acquisition. */
     A_NO_RETALIATE,     /* Damage query: return true to suppress automatic counter-attacks. */
+    A_NO_SELF_ACQUIRE,  /* Self query: true when the unit acquires no enemy itself; others may still acquire it. */
     A_CANCEL,           /* Explicit cancellation: return to the unit's ordinary idle behavior. */
     A_TARGET_MODE_EXIT, /* Target-selection UI is being cleared; owning ability releases its cursor presentation. */
     A_DEATH,            /* unit_die: ability-owned death behavior on the dying unit. */
@@ -1633,7 +1661,6 @@ typedef struct {
 
 #define WC3_UNIT_COLOR_OVERRIDE_FLAG 0x80000000u // bit; distinguishes explicit PLAYER_COLOR_RED from the zero/default owner-color state
 #define WC3_UNIT_COLOR_VALUE_MASK 0x0000001fu // five-bit playercolor payload; effect_flags reserves zero for "no published override"
-#define WC3_PLAYER_COLOR_LIGHT_GRAY 8 // playercolor index; canonical Neutral Passive presentation color
 
 /* Serializable unit progression snapshot used by campaign StoreUnit/RestoreUnit. */
 typedef struct {
@@ -2444,6 +2471,8 @@ typedef struct {
     bool worker_avoid_active;    /* resource-worker corridor is constraining lateral sidesteps */
     vec2_t egress_target;        /* nearest static-pathable point while leaving a blocked footprint */
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
+    uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
+    uint32_t leg_started;        /* level.time (ms) the leg began; a group waits for a straggler 3.5 s in (#718) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -2687,6 +2716,7 @@ struct edict_s {
     TARGTYPE targtype;
     edict_t *goalentity; /* current behavior target: attacks, spells, missiles and travel share this lifecycle slot */
     edict_t *combatentity;
+    uint32_t hurt_time; /* level.time of the last damage taken (T_Damage), 0 never: the AI heals the friend hit last */
     edict_t *owner;
     edict_t *build;
     animation_t const *animation;
@@ -3177,6 +3207,14 @@ typedef struct {
     uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
 } playerPause_t;
 
+/* Save Game in a multiplayer game (g_mp_save.c, issue #554): who saved, each player once, and the "Saving Game..."
+ * box. Lives in level_locals_t and not in the save, so a loaded game's players may save again (1.29.2 not measured). */
+typedef struct {
+    uint32_t saved;  /* bit per player number: saved once, its Save Game stays disabled */
+    uint32_t splash; /* level.framenum + 1 the box went up on; 0 while it is down */
+    char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
+} playerSave_t;
+
 struct level_locals {
     jass_t *vm;
     ggroup_t **groups;
@@ -3254,6 +3292,7 @@ struct level_locals {
     bool quest_paused;
     bool modal_paused;
     playerPause_t pause;
+    playerSave_t mp_save;
     jassDialog_t dialogs[MAX_JASS_DIALOGS];
     jassDialogButton_t dialog_buttons[MAX_JASS_DIALOG_BUTTONS];
     uint32_t dialog_count, dialog_button_count; /* high-water slot counts; free slots below are reused */
@@ -3324,6 +3363,7 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result);
 bool G_GameResultDebugEnabled(void);
 void G_GameResultDebug(cstring_t format, ...);
 bool G_IsSinglePlayer(void);
+bool G_IsCampaignMapPath(cstring_t path); /* a stock or custom campaign's mission: the difficulty row, EndGame's menu */
 void G_RequestEndGame(bool do_score_screen);
 void G_FlushScoreTransition(void);
 void G_FlushPausedScoreTransition(void);
@@ -3541,6 +3581,7 @@ void G_FowInit(void);
 void G_FowShutdown(void);
 void G_FowConnectPlayer(uint32_t player);
 bool G_FowPointIsVisible(uint32_t player, vec2_t const *point);
+uint32_t G_FowPointState(uint32_t player, vec2_t const *point);
 void G_FowUpdate(void);
 bool G_FowDarkMask(void);
 void G_FowAuthorMask(void);
@@ -3621,13 +3662,25 @@ void G_ObserversAfterConfig(void);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
-void G_PlayerColorName(gameClient_t const *client, char *out, size_t size);
+void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
+#define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
+bool G_PauseReferee(gameClient_t const *client);
 bool G_PauseAllowed(gameClient_t const *client);
 bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);
 void G_ResumeGame(edict_t *ent);
 void G_PauseFlushMessages(void);
+void G_PausedFrame(uint32_t msec);
 void G_PauseMenuShown(edict_t const *ent, bool main);
+
+// g_mp_save.c
+bool G_MultiplayerSaveAllowed(gameClient_t const *client);
+void G_MultiplayerSave(edict_t *ent, cstring_t name);
+void G_RunSaveSplash(void);
+void G_EndSaveSplash(void);
+void G_MultiplayerSaveWritten(cstring_t name);
+void UI_ShowSaveSplash(edict_t *ent, bool saver);
+void UI_HideSaveSplash(edict_t *ent);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -3645,6 +3698,7 @@ void G_BindEntityData(edict_t *);
 void G_BindEntityRuntime(edict_t *);
 void G_FillMapPlacedUnitMana(edict_t *);
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield);
+void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum);
 void G_RunMapConfig(void);
 uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS
@@ -3772,6 +3826,8 @@ bool G_HashtableIndex(hashtable_t const *table, uint32_t *index);
 bool G_HashtableReserve(hashtable_t *table, uint32_t need);
 void G_ClearSaveRegistries(void);
 bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size);
+bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out);
+uint32_t G_MultiplayerSaveRows(lobbySlot_t rows[MAX_PLAYERS]);
 void G_HeroSaveLoadAuditFrame(void);
 void G_FormatHeroSaveSnap(edict_t const *hero, string_t out, uint32_t out_size);
 void G_RunTimers(void);
@@ -3884,6 +3940,7 @@ void unit_changeangle_towards_point_worker(edict_t *, vec2_t const *);
 void unit_changeangle_for_radius(edict_t *, float);
 void unit_changeangle_for_radius_worker(edict_t *, float);
 bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
+bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
@@ -3935,6 +3992,8 @@ void G_SetUnitPlayer(edict_t *unit, uint32_t player);
 uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
 uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
+bool G_TeamColorFilter(cstring_t key, uint32_t *index); /* MiscData's [TeamColorFilter] index; logs a missing one */
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, uint32_t owner, uint32_t color);
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);
@@ -4100,6 +4159,7 @@ bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
 void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
+bool G_TryUnitSwingAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
@@ -4109,9 +4169,10 @@ bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or 
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
 
 /* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
-void G_LoadCustomKeys(void);
-uint32_t G_SetCustomKeys(cstring_t text);
-cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
+void G_ResetCustomKeys(void);
+uint32_t G_SetCustomKeys(uint32_t player, cstring_t text);
+void G_ClientUserText(edict_t *ent, cstring_t text);
+cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key);
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
 bool G_CustomKeysOn(gameClient_t const *client);
 cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
@@ -4130,7 +4191,7 @@ bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstr
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);
 cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, int32_t index);
 cstring_t G_AbilityBuffArt(uint32_t buff_id);
-bool G_BuffHasTargetArt(uint32_t buff_id);
+bool G_BuffHasLastingEffect(uint32_t buff_id);
 uint32_t G_AbilityEffectCode(uint32_t ability_id, uint32_t level);
 uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation);
 void G_StopTerrainDeformation(uint32_t id, uint32_t fade_ms);
@@ -4180,12 +4241,13 @@ void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_st
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+void G_DisableCommandButton(gameCommandButton_t *button, gameClient_t *client, cstring_t reason);
 bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
 #define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
 #define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
 uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
-void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
+uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
 uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildAllEnabled(void);
 bool G_WorkerCanBuild(edict_t *worker, uint32_t building_id);
@@ -4198,6 +4260,7 @@ void G_GetBuildingUpgradeCosts(buildingUpgradeCostParams_t const *params);
 buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker, uint32_t building_id, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
+bool G_UnmetRequirements(gameClient_t *client, uint32_t type_id, int32_t level, requirementNote_t const *note);
 bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
 float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id);
 bool G_UnitTypeIsHero(uint32_t type_id);
@@ -4319,6 +4382,7 @@ void G_InvalidateUnitShortcutsForUnit(edict_t *ent);
 void G_AlertHeroShortcutDamage(edict_t *ent);
 void G_ActivateHeroButton(edict_t *clent, uint32_t number);
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot);
+int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number);
 void G_UpdateClientUnitShortcuts(void);
 void G_ClearUnitShortcutVitals(gameClient_t *client);
@@ -4327,6 +4391,7 @@ void UI_WriteUnitShortcutLayer(edict_t *ent);
 void UI_AddCancelButton(edict_t *);
 void UI_SetGamepadBuildMenu(bool active);
 void UI_WriteCommandButtonFrame(gameCommandButton_t const *button);
+void UI_AppendTooltipRequirement(gameCommandButton_t *button, cstring_t line, bool first);
 void UI_AddCommandButton(cstring_t);
 void UI_AddCommandButtonExtended(cstring_t code, bool research, uint32_t level);
 void UI_WriteTooltipFrame(void);
@@ -4339,6 +4404,7 @@ void UI_WriteCommandError(edict_t *, cstring_t);
 void UI_RecordTransmissionMessage(edict_t *);
 void UI_ClearTextMessages(edict_t *);
 bool UI_FadeTextMessages(gameClient_t *);
+bool UI_AgeTextMessages(gameClient_t *, uint32_t msec);
 float UI_MessageDuration(cstring_t);
 void UI_InvalidateDialoguePresentation(edict_t *);
 void UI_WriteDialoguePresentation(edict_t *);
@@ -4640,6 +4706,7 @@ void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
 void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
 bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);
@@ -4717,10 +4784,32 @@ bool G_MapItemHasInstantRestock(uint32_t id);
 extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event renumbering */
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
 void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
+void G_CameraKeyCommand(edict_t *ent, uint32_t argc, cstring_t argv[]); /* `camera key`: EVENT_PLAYER_ARROW_* */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
 bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
+/* The chat cheat codes that stay on until typed again, bits of gameClient_t.chat_cheats (g_chat_cheats.c); read by
+ * fog of war, damage and spell costs through G_PlayerChatCheat. */
+typedef enum {
+    CHAT_CHEAT_SEE_ALL = 1u << 0, /* iseedeadpeople: every unit seen, though a script turns fog back on */
+    CHAT_CHEAT_GOD = 1u << 1, /* whosyourdaddy: the player's attacks kill in one hit, attacks on its units do nothing */
+    CHAT_CHEAT_NO_MANA = 1u << 2, /* thereisnospoon: the player's spells cost no mana */
+    CHAT_CHEAT_COOLDOWNS = 1u << 3, /* thedudeabides: on or off only; turning it on ended every running cooldown */
+    CHAT_CHEAT_FAST = 1u << 4, /* warpten: training, construction, research and building upgrades 16 times faster */
+    CHAT_CHEAT_FOOD = 1u << 5, /* pointbreak: training goes past the food cap */
+    CHAT_CHEAT_TECH = 1u << 6, /* synergy: a unit's or building's own requirements are lifted */
+    CHAT_CHEAT_NO_VICTORY = 1u << 7, /* itvexesme: IsNoVictoryCheat, which Blizzard.j's AllowVictoryDefeat reads */
+    CHAT_CHEAT_NO_DEFEAT = 1u << 8, /* strengthandhonor: IsNoDefeatCheat, read the same way */
+    CHAT_CHEAT_DECAY = 1u << 9, /* iocainepowder: a corpse that begins to decay gets AI_CORPSE_FAST_DECAY (m_unit.c) */
+} chatCheatFlag_t;
+#define CHAT_CHEAT_RATE 16.0f // times; 1.29.2's warpten (production) and iocainepowder (corpse decay), both measured
+bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
+bool G_ChatCheatOn(chatCheatFlag_t flag); /* any player's: for the natives that name none (IsNoVictoryCheat) */
+float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+void G_ChatChoices(gameClient_t *client, chatChoices_t *out);
+cstring_t G_ChatToName(chatTo_t to);
+void UI_WriteChatDialog(edict_t *ent, bool refresh);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
 cstring_t G_CurrentSyncPrefix(void);
 cstring_t G_CurrentSyncData(void);
@@ -4747,10 +4836,15 @@ bool G_IssuePointOrderById(edict_t *, uint32_t, vec2_t const *); /* an order id,
 bool G_IssueTargetOrderById(edict_t *, uint32_t, edict_t *); /* an order id, or 'ugol' on a gold mine */
 bool G_TransformUnitType(edict_t *, uint32_t);
 bool G_IssueUnitPointOrder(edict_t *, cstring_t, vec2_t const *, bool, uint32_t, float);
-/* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
-bool G_IssueGroupMoveOrder(edict_t *, vec2_t const *slot, bool queued,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal);
+/* Formation movement (g_formation.c): the player's preference and the order Alt flips it for. */
+void G_SetFormationOn(int32_t player, bool on); /* player < 0: every player */
+bool G_FormationOn(uint32_t player);
+gameClient_t const *G_SetFormationFlip(gameClient_t const *client);
+bool G_OrderKeepsFormation(gameClient_t const *client);
+/* A group member's move or attack-move to its pre-reserved slot, kept through Shift FIFO activation. */
+bool G_IssueGroupPointOrder(edict_t *, cstring_t order, vec2_t const *slot, bool queued,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal);
 bool G_IssueUnitTargetOrder(edict_t *, cstring_t, edict_t *, bool, uint32_t);
 bool G_QueueUnitOrder(edict_t *, cstring_t, unitOrderTargetType_t, vec2_t const *, edict_t *, uint32_t, float, uint32_t);
 bool G_UnitHasActiveOrder(edict_t const *);

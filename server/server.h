@@ -148,6 +148,8 @@ extern struct server {
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
     uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
+    uint32_t load_gone;          /* bit per player number: a loaded save's player nobody took, who leaves at the first
+                                  * frame (sv_lobby_load.c) */
     uint32_t keepalive; /* real-time deadline for connected clients without gameplay snapshots */
     entityState_t *baselines;
     sizeBuf_t loading; /* retained compressed loading layout for initial and late connections */
@@ -197,6 +199,17 @@ void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name);
 /* LAN map transfer (sv_lan.c). */
 void SV_MapTransferRequest(netadr_t const *from, uint32_t offset);
 void SV_MapTransferReset(void);
+/* One window of a file sent in the map transfer's pieces (sv_lan.c): the tag, the whole file's size and CRC-32, the
+ * window's offset and length, and its bytes. */
+typedef struct { cstring_t tag; uint32_t size, crc, offset, length; uint8_t const *bytes; } xferWindow_t;
+void SV_XferSend(netadr_t const *to, xferWindow_t const *win);
+client_t *SV_ClientForAddress(netadr_t const *from);
+// sv_savexfer.c
+uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients);
+void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset);
+void SV_StorageTransferDrop(client_t const *client);
+void SV_StorageTransferReset(void);
+void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv);
 bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);
@@ -227,6 +240,11 @@ void SV_LobbyAddCommands(void);
 bool SV_LobbyStartCountdown(void);
 void SV_LobbyCountdown_f(void);
 void SV_LobbyCountdownFrame(void);
+/* server/sv_lobby_load.c */
+bool SV_LobbyLoad(cstring_t name);
+void SV_LobbyLoad_f(void);
+uint32_t SV_LobbyLoadGone(void);
+void SV_LoadedPlayersGone(void);
 bool SV_LobbyCountdownAllows(lobbySlot_t const *old, lobbySlot_t const *config);
 /* Each player's own slot (sv_lobby_picks.c): what the host's game leaves open, a guest's lobby_pick. */
 void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count);
@@ -256,6 +274,7 @@ int SV_SoundIndex(cstring_t name);
 int SV_SoundIndexAlias(cstring_t name, cstring_t alias);
 client_t *SV_ClientForEntityRecipient(edict_t *ent);
 client_t *SV_ClientForEdictRecipient(edict_t *ent);
+bool SV_ClientIsLocal(edict_t const *ent);
 void PF_Unicast(edict_t *ent);
 void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
                          float attenuation, float timeofs, soundPolicy_t const *policy);
@@ -301,7 +320,7 @@ void SV_UnlinkEntity(edict_t *ent);
 uint32_t SV_AreaEdicts(box2_t const *area, edict_t * *list, uint32_t maxcount, bool (*pred)(edict_t const *));
 void SV_ClearWorld(void);
 
-void SV_SaveNamed(cstring_t name);
+void SV_SaveNamed(cstring_t name, bool multiplayer);
 
 // sv_replay.c: the replay recorder (docs/architecture/replays.md)
 void SV_ReplayArm(void);

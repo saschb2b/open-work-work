@@ -50,7 +50,10 @@ The result's `status` is `CM_ROUTE_COMPLETE` only when local A* reached the
 legal navigation endpoint. `CM_ROUTE_PARTIAL` means either search stopped at
 its 2,048-expansion budget / explored only a disconnected component, or the
 output buffer is too short to carry the complete smoothed path. A partial
-route supplies safe forward progress **not** unit/task arrival. `CM_ROUTE_NONE`
+route supplies safe forward progress **not** unit/task arrival. It ends at the
+explored cell nearest the target, on a tie the one with the shorter path: the
+longer one walked a unit round a closed ring to its far face, where 1.29.2
+stops at the near one ([#685](move-unreachable-goal.md#the-rule)). `CM_ROUTE_NONE`
 means the local search cannot supply any valid forward segment; the existing
 resumable shared field may still find a route. A target outside the 48-cell
 local envelope is deliberately deferred to that field.
@@ -147,8 +150,9 @@ Four behaviours keep packed movers from locking up, swaying, or standing still w
   165° (11 rings). The other side is searched only when that half is boxed in, and the facing then follows the new
   side. Straight back (180°) is left to the two-sided search: that step only undoes the last one, the straight
   step is free again from there, and a walker whose facing lagged the 180° swings rocked back and forth for good.
-  A walker still on its line (first contact, head-on traffic) keeps the two-sided ring order, and a faster walker
-  yielding to a slower one keeps its narrow 2-ring search on both passes.
+  A walker still on its line keeps the two-sided ring order, and a faster walker yielding to a slower one keeps its
+  narrow 2-ring search on both passes. A walker bound the other way takes the side away from it instead
+  ([groups crossing](group-crossing.md)).
 - **A deflection eases back one ring a tick.** The search on the kept side starts one 15° ring nearer the goal than
   the facing, not at +15. Taking the smallest free deflection each tick swung a walker along a staggered column of
   Footmen between about 60° and 120° every tick (75, 105, 60, 120, 105 in a scene trace), since each step took it
@@ -357,7 +361,7 @@ Two defects explained the Human01 fence report and units getting stuck behind tr
 1. `CM_LineIsWalkableForRadius()` used ordinary Bresenham stepping. A 45-degree step from one cell to the next checked only those two cells, so the direct shortcut accepted an `ox/xo` arrangement even though both cardinal side cells were blocked. The shortcut now requires both side cells to be legal, matching heatmap expansion and `compute_flow_at()`.
 2. Location steering requested a point-sized route while `move_is_valid()` rejected positions using the unit collision radius. The field could therefore direct a unit through a gap that its body could not occupy. Move, Patrol, and Attack-move now use `self->collision` for the direct line and field; interaction behaviors retain radius zero.
 
-When a clicked destination is in another static connected component, the destination-rooted field reports the mover cell unreachable. `CM_ClosestReachablePointForRadius(from, target, radius)` floods the mover component with the same radius and diagonal rules, then chooses its legal cell nearest the click. The location order retargets its private waypoint once and follows a normal field to that point. This avoids both failure modes of the old behavior: freezing at the order origin and sliding forever along the blocking wall.
+When a clicked destination is in another static connected component, the destination-rooted field reports the mover cell unreachable. `CM_ClosestReachablePointForRadius(from, target, radius)` floods the mover component with the same radius and diagonal rules, heading for the stand cell nearest the click, and takes that cell or, when it is not reached, the reached cell nearest the click; a tie goes to the cell nearer the mover ([moving to an unreachable point](move-unreachable-goal.md#the-rule)). The location order retargets its private waypoint once and follows a normal field to that point. This avoids both failure modes of the old behavior: freezing at the order origin and sliding forever along the blocking wall.
 
 While any structure is under construction, `move_has_active_construction()` keeps a private location waypoint authoritative instead of consuming the order, because a new construction site can temporarily split the route (a scripted Peasant may still be travelling to a broad trigger region). In that state `unit_changeangle()` installs the closest-reachable staging point. `ai_move_walk()` then **snaps onto that point** when it is within one movement step and **waits there in the stand pose** until static pathing changes. Two details matter: the mover must not re-steer at the raw unreachable click on the following tick, and it must not simply keep stepping toward the staging point. Either mistake produces a two-tick cycle: the unit steps one movement distance past the point, the heading flips, it steps back, and it looks like the unit is walking in place (or swaying left and right) forever. The order stays active and resumes when the site completes or is cancelled; once no construction is active the waypoint retarget above resolves it normally. `wc3_collision.location_order_cut_by_construction_waits_without_swaying` covers the wait window, the preserved waypoint, the snap, and the final resolution.
 

@@ -103,7 +103,7 @@ TEST(wc3_hud_retail, inventory_cover_shows_with_nothing_selected) {
     hud_cap_end();
     T_EQ(hcap.layer, LAYER_INVENTORY);
     T_EQ(hcap.image_count, 1);
-    T_STREQ(hcap.images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(hcap.images[0], "TestUI\\Textures\\human-inventory-cover.blp");
 }
 
 /* A 1.29.2 capture at 2560x1440 has the idle-worker button's outer edge at x 12..102 and y 942..1031 px, 2400 px
@@ -174,7 +174,7 @@ TEST(wc3_hud_retail, idle_worker_count_sits_in_the_number_overlay_box) {
     T_ASSERT(box_index);
     FOR_LOOP(i, hcap.count) {
         if (hcap.frames[i].flags.type == FT_TEXTURE && hcap.frames[i].tex.index == box_index) box = &hcap.frames[i];
-        if (hcap.frames[i].flags.type == FT_STRING && !strcmp(hcap.text[i], "1")) count = &hcap.frames[i];
+        if (hcap.frames[i].flags.type == FT_TEXT && !strcmp(hcap.text[i], "1")) count = &hcap.frames[i];
     }
     T_NOT_NULL(box);
     T_NOT_NULL(count);

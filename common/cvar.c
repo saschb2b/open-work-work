@@ -673,7 +673,8 @@ void Cvar_Init(void) {
     Cvar_GetD("com_maxfps",       "0",                 CVAR_ARCHIVE | CVAR_UI, "maximum client frame rate; 0=unlimited");
 #endif
     Cvar_GetD("com_fast_forward", "0",                 0,            "run one fixed server tick per main-loop frame");
-    Cvar_GetD("scr_showfps",      "1",                 CVAR_ARCHIVE, "show FPS counter on screen");
+    Cvar_GetD("scr_showfps",      "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "FPS display: 0=off, 1=simple, 2=medium, 3=full");
     Cvar_GetD("skip_cutscene",    "0",                 0,            "skip intro cutscene on startup");
     Cvar_GetD("vid_mode",         "0",                 CVAR_ARCHIVE, "resolution index: 0=640x480, 1=800x600, 2=1024x768, ...");
     Cvar_GetD("vid_native",       "0",                 CVAR_ARCHIVE, "use the current desktop resolution instead of vid_mode");
@@ -737,6 +738,10 @@ static void Cvar_InitOptions(void) {
               "arrow keys' and gamepad stick's scroll speed, world units per second; config.cfg sets 1400");
     Cvar_GetD("cl_camera_mouse_scroll_speed", "1400",  CVAR_ARCHIVE | CVAR_UI, "screen edge scroll speed, world units per second");
     Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
+    Cvar_GetD("cl_enhanced_tooltips", "1",             CVAR_ARCHIVE | CVAR_UI,
+              "0=tooltips without their detail: no description, no resource-bar tooltip (UI_TOOLTIP_DETAIL_BEGIN)");
+    Cvar_GetD("cl_formation_toggle", "1",              CVAR_ARCHIVE | CVAR_UI,
+              "1=holding Alt on a move order flips formation movement for that order");
     Cvar_GetD("cl_subgroup_order", "0",                CVAR_ARCHIVE | CVAR_UI,
               "1=holding Ctrl gives an order only to the selection's highlighted (Tab) subgroup");
     Cvar_GetD("cl_custom_keys",   "0",                 CVAR_ARCHIVE | CVAR_UI,

@@ -6,6 +6,8 @@
 #include <math.h>
 
 #ifdef BZ_CLIENT_WORLD
+#define CUSTOM_KEYS_HOME "CustomKeyBindings/CustomKeys.txt" // under <home>, as retail's Documents\Warcraft III\...
+#define CUSTOM_KEYS_DATA "CustomKeys.txt" // beside the Warcraft III data, where releases before 1.28 read it
 #define WC3_VS_FIXEDFILEINFO_SIGNATURE 0xFEEF04BDu
 #define WC3_VS_FIXEDFILEINFO_VERSION   0x00010000u
 #define WC3_VS_FIXEDFILEINFO_SIZE      52u
@@ -350,6 +352,42 @@ bool CL_GameCameraPreferences(float *user_default, float *user_maximum) {
     *user_maximum = isfinite(maximum_distance) && maximum_distance >= 0.0f
         ? maximum_distance : WC3_CAMERA_MAX_DISTANCE;
     return true;
+}
+
+/* A file of the player's home, NUL-terminated; NULL when it is not there. */
+static char *CustomKeysReadHome(cstring_t name, uint32_t *size) {
+    PATHSTR path;
+    FILE *f;
+    long len;
+    char *text = NULL;
+    FS_UserPath(name, path, sizeof(path));
+    if (!(f = fopen(path, "rb"))) return NULL;
+    if (!fseek(f, 0, SEEK_END) && (len = ftell(f)) >= 0 && !fseek(f, 0, SEEK_SET) && (text = malloc((size_t)len + 1))) {
+        *size = (uint32_t)fread(text, 1, (size_t)len, f), text[*size] = '\0';
+        fprintf(stderr, "CustomKeys.txt: reading %s\n", path);
+    } else fprintf(stderr, "CustomKeys.txt: cannot read %s\n", path);
+    fclose(f);
+    return text;
+}
+
+/* The player's own CustomKeys.txt (docs/games/warcraft-3/custom-keys.md), which the client sends before begin while
+ * Custom Keyboard Shortcuts (cl_custom_keys) is on: 1.29.2 read each machine's own, and here the host's game authors
+ * every card (g_custom_keys.c). <home>/CustomKeyBindings/CustomKeys.txt, else CustomKeys.txt beside the data, else ""
+ * (the option on without a file). */
+char *CL_GameUserText(uint32_t *size) {
+    handle_t data;
+    char *text;
+    *size = 0;
+    if (!Cvar_Value("cl_custom_keys", 0)) return NULL;
+    if ((text = CustomKeysReadHome(CUSTOM_KEYS_HOME, size))) return text;
+    if ((data = FS_ReadFile(CUSTOM_KEYS_DATA, size)) && (text = malloc(*size + 1)))
+        memcpy(text, data, *size), text[*size] = '\0';
+    if (data) FS_FreeFile(data);
+    if (text) return text;
+    fprintf(stderr, "CustomKeys.txt: Custom Keyboard Shortcuts is on but neither <home>/%s nor %s beside the data "
+                    "is there\n", CUSTOM_KEYS_HOME, CUSTOM_KEYS_DATA);
+    *size = 0;
+    return calloc(1, 1);
 }
 #endif
 

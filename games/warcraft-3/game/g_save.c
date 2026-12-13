@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "g_tournament.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -227,7 +228,13 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 54: the boards' and timer dialogs' serial and level.board_serial (native 194). */
 /* Browser version 55: construction_t.damage, what a site's cancel refund loses (native 195). */
 /* Browser version 56: gameClient_t.cheat_see_all, the iseedeadpeople chat cheat (native 196). */
-static uint32_t const save_version = 56;
+/* Browser version 57: gameClient_t.chat_cheats, the chat cheat codes' bits, in place of cheat_see_all (native 197). */
+/* Browser version 59: chat_cheats' itvexesme, strengthandhonor and iocainepowder bits, AI_CORPSE_FAST_DECAY (199). */
+/* Browser version 60: the header's lobby rows and options, a multiplayer save's load lobby (native 200). */
+/* Browser version 61: movement_t.yield_until, a walker standing aside while another steps round it (native 201). */
+/* Browser version 62: movement_t.leg_started, when a group's leg began, for its wait for a straggler (native 202). */
+/* Browser version 63: edict_t.hurt_time, the last damage a unit took, whom the AI heals (native 203). */
+static uint32_t const save_version = 63;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -314,7 +321,17 @@ static uint32_t const save_version = 56;
 /* Version 195 adds construction_t.damage: the hit points a building under construction lost to damage, which its
  * cancel refund loses (#602). */
 /* Version 196 adds gameClient_t.cheat_see_all: iseedeadpeople keeps every unit seen through a script's fog (#623). */
-static uint32_t const save_version = 196;
+/* Version 197 replaces gameClient_t.cheat_see_all with chat_cheats, the bits of the chat cheat codes that stay on:
+ * iseedeadpeople, whosyourdaddy, thereisnospoon and thedudeabides (#623). */
+/* Version 199 adds the itvexesme, strengthandhonor and iocainepowder bits to gameClient_t.chat_cheats and the
+ * edict's AI_CORPSE_FAST_DECAY (#623). */
+/* Version 200 adds the header's lobby rows and options: the players a multiplayer save's load lobby shows (#554). */
+/* Version 201 adds movement_t.yield_until: the time a walker stands until while another of its owner's walkers steps
+ * round it (#718). */
+/* Version 202 adds movement_t.leg_started: the time the current leg began; a group waits for a member far behind only
+ * once its leg has walked 3.5 s (#718). */
+/* Version 203 adds edict_t.hurt_time: the level.time of a unit's last damage, the friend the AI heals first (#804). */
+static uint32_t const save_version = 203;
 
 #endif
 
@@ -433,6 +450,10 @@ typedef struct {
     uint32_t magic, version, edict_size, num_edicts, max_clients;
     uint32_t script_identity, quests, groups, triggers, timers, events;
     PATHSTR map_path;
+    /* The players as a lobby's rows (G_MultiplayerSaveRows) and the lobby's options, read without loading the game
+     * by a multiplayer save's load lobby; lobby_size rejects a save written with another lobbySlot_t. */
+    uint32_t lobby_size, lobby_options, lobby_count;
+    lobbySlot_t lobby[MAX_PLAYERS];
 } saveHeader_t;
 
 typedef struct { uint32_t checksum, commit; } saveFooter_t;
@@ -1544,22 +1565,36 @@ static bool ReadFooter(FILE *f) {
     return SaveChecksumFinal(&checksum) == footer.checksum && fseek(f, 0, SEEK_SET) == 0;
 }
 
+/* The header of a whole save of this version, which names its map. */
+static bool ReadSaveHeader(cstring_t filename, saveHeader_t *header) {
+    FILE *f = fopen(filename, "rb");
+    uint32_t magic, version;
+    bool const ok = f && ReadFooter(f) && LoadBytes(f, &magic, sizeof(magic)) &&
+                    LoadBytes(f, &version, sizeof(version)) && magic == save_magic && version == save_version &&
+                    !fseek(f, 0, SEEK_SET) && LoadBytes(f, header, sizeof(*header)) &&
+                    header->edict_size == sizeof(edict_t) && header->lobby_size == sizeof(lobbySlot_t) &&
+                    header->lobby_count <= MAX_PLAYERS && header->map_path[0];
+    if (!ok) fprintf(stderr, "WC3 LoadGame: invalid or incompatible save map header %s\n", filename);
+    if (f) fclose(f);
+    return ok;
+}
+
 /* Save files carry the canonical map path so the server can rebuild the map before restoring state. */
 bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size) {
-    FILE *f = fopen(filename, "rb");
     saveHeader_t header;
-    uint32_t magic, version;
-    if (!f || !map || !map_size) { if (f) fclose(f); return false; }
-    if (!ReadFooter(f) || !LoadBytes(f, &magic, sizeof(magic)) || !LoadBytes(f, &version, sizeof(version)) ||
-        magic != save_magic || version != save_version ||
-        fseek(f, 0, SEEK_SET) || !LoadBytes(f, &header, sizeof(header)) ||
-        header.edict_size != sizeof(edict_t) || !header.map_path[0]) {
-        fprintf(stderr, "WC3 LoadGame: invalid or incompatible save map header %s\n", filename);
-        if (f) fclose(f);
-        return false;
-    }
+    if (!map || !map_size || !ReadSaveHeader(filename, &header)) return false;
     strlcpy(map, header.map_path, map_size);
-    fclose(f);
+    return true;
+}
+
+/* A save's lobby: its map, options and saved players, for the load lobby of a multiplayer save. */
+bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out) {
+    saveHeader_t header;
+    if (!out || !ReadSaveHeader(filename, &header)) return false;
+    memset(out, 0, sizeof(*out));
+    strlcpy(out->map, header.map_path, sizeof(out->map));
+    out->options = header.lobby_options, out->count = header.lobby_count;
+    memcpy(out->slots, header.lobby, sizeof(header.lobby[0]) * header.lobby_count);
     return true;
 }
 
@@ -2550,6 +2585,8 @@ static bool WriteClient(FILE *f, gameClient_t const *client) {
         return false;
     }
     *temp = *client;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER] && client->ps.client_ui_state == CLIENT_UI_GAME)
+        temp->ps.uiflags &= ~TV_HIDE_HUD;
 
     /* Client pointers and callbacks are process-owned; text storage remains inline in GAMECLIENT. */
     ClearRuntimeFields(temp, client_fields, FIELD_RUNTIME);
@@ -2917,6 +2954,8 @@ bool WriteGame(cstring_t filename) {
         .events = ActiveEventCount()
     };
     strlcpy(header.map_path, level.map_path, sizeof(header.map_path));
+    header.lobby_size = sizeof(lobbySlot_t), header.lobby_count = G_MultiplayerSaveRows(header.lobby);
+    header.lobby_options = level.mapinfo ? level.mapinfo->lobbyOptions : 0;
 
     if (level.num_groups > MAX_SAVE_GROUP_HANDLES) {
         fprintf(stderr, "WC3 SaveGame: group handle count %u exceeds save safety bound %u\n",
@@ -3008,7 +3047,8 @@ bool ReadGame(cstring_t filename) {
     FILE *f = fopen(filename, "rb");
     if (f) setvbuf(f, NULL, _IOFBF, SAVE_STREAM_BUFFER);
     saveHeader_t header = { 0 };
-    bool current_nonregion_event_slots[MAX_EVENTS] = { 0 };
+    /* One past the generation of each non-region slot main() left live, else 0; static: 64 KB, one load at a time. */
+    static uint32_t main_generation[MAX_EVENTS];
     uint32_t index;
     int targets[MAX_CLIENTS];
 
@@ -3053,16 +3093,21 @@ bool ReadGame(cstring_t filename) {
         }
     }
     FOR_LOOP(i, MAX_EVENTS) {
-        event_t *event = &level.events.handlers[i];
-        current_nonregion_event_slots[i] = event->inuse &&
-            event->type != EVENT_GAME_ENTER_REGION && event->type != EVENT_GAME_LEAVE_REGION;
+        event_t const *event = &level.events.handlers[i];
+        main_generation[i] = event->inuse && event->type != EVENT_GAME_ENTER_REGION &&
+            event->type != EVENT_GAME_LEAVE_REGION ? event->handle_generation + 1 : 0;
     }
     if (!ReadMappedFields(f, level_fields, (uint8_t *)&level)) {
         fprintf(stderr, "WC3 LoadGame: failed at level state\n"); fclose(f); return false;
     }
     G_RebuildEventRegistryCache();
-    FOR_LOOP(i, MAX_EVENTS) if (current_nonregion_event_slots[i] && !level.events.handlers[i].inuse) {
-        fprintf(stderr, "WC3 LoadGame: saved event registry dropped live non-region slot %u\n", (unsigned)i);
+    /* A slot main() filled is live in the save, or the game retired it since (G_RetireEvent moves the generation on):
+     * main()'s unit, trigger or timer went in play. Only region events were let through before, so any save past a
+     * unit main() had registered on was refused (#816). Free at main()'s generation, the save is not this main()'s. */
+    FOR_LOOP(i, MAX_EVENTS) {
+        event_t const *saved = &level.events.handlers[i];
+        if (!main_generation[i] || saved->inuse || saved->generation_exhausted || saved->handle_generation + 1 != main_generation[i]) continue;
+        fprintf(stderr, "WC3 LoadGame: saved event registry dropped live slot %u without retiring it\n", (unsigned)i);
         fclose(f); return false;
     }
     if (ActiveEventCount() != header.events) {
@@ -3141,6 +3186,7 @@ bool ReadGame(cstring_t filename) {
     }
     G_ResetSelectionSoundState();
     G_CommandErrorReset();
+    G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;
     FOR_LOOP(i, game.max_clients) game.clients[i].camera.target_controller = targets[i] < 0 ? NULL : g_edicts + targets[i];
     FOR_LOOP(i, globals.num_edicts) {

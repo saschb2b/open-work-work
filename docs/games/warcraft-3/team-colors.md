@@ -36,7 +36,8 @@ Current inheritance paths are:
 - gameplay/cinematic transmission portraits already carry the explicit `SetCinematicScene` playercolor through `UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR`;
 - the build-placement cursor publishes the configured owner `playerState_t.color` in its cursor entity, matching Warsmash's build-cursor behavior;
 - the rally destination indicator publishes the owning player's configured color;
-- automatic ordinary minimap unit/building contacts render the local player's contacts white in every ally-filter state; in state `0`, non-local contacts use `renderEntity_t.team` so they inherit the resolved unit presentation color instead of re-deriving a player-slot color, while states `1` and `2` use relationship colours for non-local contacts (ally teal, hostile red, neutral/passive black);
+- automatic ordinary minimap unit/building contacts render the local player's contacts white in every ally-filter state; in state `0`, non-local contacts use `renderEntity_t.team` so they inherit the resolved unit presentation color instead of re-deriving a player-slot color, while states `1` (the start state) and `2` use relationship colours for non-local contacts (ally teal, hostile red, the neutral players dark blue), and Neutral Hostile is dark blue in state `0` too ([measured](minimap-markers.md#ordinary-contact-colours));
+- Neutral Passive's colour is 27, black, as 1.29.2's `GetPlayerColor(Player(27))` returns; it was forced to light grey (8) before #824;
 - renderer-created authored attachment children and building-damage fire already inherit their parent `renderEntity_t.team`.
 
 These values are sampled when the transient/derived visual is created. Existing projectile/effect instances are not recolored retroactively if the unit's color changes later.
@@ -59,6 +60,31 @@ holds it.
 `SetPlayerColor` updates the player's configured color and recolors existing units that are still displaying that player's previous color. Units already displaying a different explicit/custom color remain unchanged. This matches the Warsmash behavior used as the current compatibility reference.
 
 `SetUnitOwner(unit, player, changeColor)` always transfers gameplay ownership. When `changeColor` is true, the unit is recolored to the new owner's configured player color. When false, its current visible color is preserved independently of the new owner.
+
+## Ally Color Mode in the world
+
+Ally Color Mode's third state (Alt+A, the minimap button, `SetAllyColorFilterState(2)`) draws units and buildings in
+MiscData's `[TeamColorFilter]` colours for the player who chose it; the other players see their own choice. Measured
+2026-12-13 in 1.29.2 ([#785](https://github.com/saschb2b/open-work-work/issues/785)) on a probe map: Player 1 (red) with paused footmen of players 1, 6, 7, 8, 9,
+Neutral Hostile and Neutral Passive and two Barracks, fog off, the state set by script; shots before and after it.
+
+| Owner, as the viewer sees it | 1.29.2 in the world mode |
+|---|---|
+| The viewer itself, units and buildings | blue, `ColorIndexPlayer` 1 |
+| The viewer's unit after `SetUnitColor(u, PLAYER_COLOR_PURPLE)` | blue as well |
+| A player the viewer is passive toward, whether or not it is passive back | teal, `ColorIndexAlly` 2 |
+| A player passive toward the viewer only, an enemy, its buildings | red, `ColorIndexEnemy` 0 |
+| Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) | maroon (150, 0, 0 in the shot), `ColorIndexCreep` 12 |
+| Neutral Passive | its own colour |
+| The minimap-only mode (1) | every unit in its player colour |
+
+`G_CustomizeEntity` (`g_main.c`) rewrites a unit's colour in each viewer's snapshot with `G_ViewedTeamColor`
+(`g_teamcolor.c`), the rule chat names also use ([chat](chat.md#ally-color-mode-and-the-names-colour)); the unit
+keeps its own colour on the server. Not measured, so kept in the unit's colour: Neutral Victim and Extra, effects
+that take a unit's colour (summon and death art, `G_InheritUnitTeamColor`), the portrait, the selection circle and
+the health bar. Test: `games/warcraft-3/game/tests/t_ally_color_world.c`. The probe sets the state at 20 s from a
+0.02 s periodic timer; ours fires such a timer once per 100 ms frame
+([#811](https://github.com/saschb2b/open-work-work/issues/811)), so our shots set it at once.
 
 ## Lobby behavior
 

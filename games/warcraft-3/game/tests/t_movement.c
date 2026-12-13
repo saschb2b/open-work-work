@@ -374,13 +374,13 @@ TEST(wc3_movement, runtime_added_call_to_arms_exposes_on_and_off_buttons) {
         if (!strcmp(buttons[i].command, "Amic")) {
             found_on = true;
             T_STREQ(buttons[i].tooltip, "Call to Arms");
-            T_EQ(buttons[i].x, 1);
-            T_EQ(buttons[i].y, 1);
+            T_EQ(buttons[i].x, 1); /* Buttonpos=1,2, as 1.29.2's; Repair holds 1,1 */
+            T_EQ(buttons[i].y, 2);
         } else if (!strcmp(buttons[i].command, "Amic:off")) {
             found_off = true;
             T_STREQ(buttons[i].tooltip, "Back to Work");
-            T_EQ(buttons[i].x, 2);
-            T_EQ(buttons[i].y, 1);
+            T_EQ(buttons[i].x, 2); /* UnButtonpos=2,2 */
+            T_EQ(buttons[i].y, 2);
         }
     }
     T_ASSERT(found_on);
@@ -4961,8 +4961,11 @@ TEST(wc3_movement, group_move_formation_centers_on_click_even_with_outlier) {
     avg.y /= 5.0f;
     T_ASSERT(Vector2_distance(&avg, &click) <= 24.0f);
     /* Every member of the main cluster converges around the clicked point rather
-     * than being shifted ~140 units west by the far straggler. */
-    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= 80.0f);
+     * than being shifted ~140 units west by the far straggler: each stands within
+     * the reach of 1.29.2's grid for five collision-16 units (#753), three columns
+     * 4c + 64 apart across and two rows 2c + 80 along, with the slots' mean on the
+     * click (#793): the back row of two 112 * 3 / 5 behind it, hypot(128, 67.2). */
+    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= hypotf(128.0f, 67.2f) + 1.0f);
 }
 
 /* Retail Warcraft III orients a multi-unit formation along the travel vector
@@ -5129,6 +5132,11 @@ TEST(wc3_movement, plain_move_uses_collision_sized_static_route) {
         .min = {-1024.0f, -1024.0f},
         .max = { 1024.0f,  1024.0f}));
 
+    /* The click is walkable but in another region for this footprint, so the order authors the stand point on the
+     * unit's own side (#685, M_MoveStandPoint), not the click it can never reach. */
+    vec2_t authored;
+    T_ASSERT(M_MoveStandPoint(unit, &dest, &authored));
+    T_ASSERT(authored.x < 0.0f);
     T_ASSERT(unit_issueorder(unit, "move", &dest));
     unit->currentmove->think(unit); /* queues the resumable radius field */
     CM_ProcessPathJobs(65536);
@@ -5138,8 +5146,8 @@ TEST(wc3_movement, plain_move_uses_collision_sized_static_route) {
     T_ASSERT(!unit->movement->flow_unreachable ||
              unit->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED);
     /* Corrected navigation must not overwrite the authored per-unit waypoint. */
-    T_FEQ(unit->goalentity->s.origin2.x, dest.x, 0.01f);
-    T_FEQ(unit->goalentity->s.origin2.y, dest.y, 0.01f);
+    T_FEQ(unit->goalentity->s.origin2.x, authored.x, 0.01f);
+    T_FEQ(unit->goalentity->s.origin2.y, authored.y, 0.01f);
     if (unit->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED) {
         T_ASSERT(unit->movement->flow_fallback_approach.x < 0.0f);
         T_ASSERT(unit->movement->flow_fallback_approach.x > unit->s.origin2.x);
@@ -5676,7 +5684,7 @@ TEST(wc3_movement, gold_miner_inside_defers_orders_and_unregisters_once) {
     T_ASSERT(unit_issueorder(worker, "move", &point));
     T_EQ(G_UnitQueuedOrderCount(worker), 1u);
     vec2_t const group_goal = {120, 100};
-    T_ASSERT(G_IssueGroupMoveOrder(worker, &point, false, 0, 190, 42, &group_goal));
+    T_ASSERT(G_IssueGroupPointOrder(worker, "move", &point, false, 0, 190, 42, &group_goal));
     T_EQ(G_UnitQueuedOrderCount(worker), 1u);
     unitOrder_t const *entry = &worker->orders->queue.entries[worker->orders->queue.head];
     T_EQ(entry->group_move_id, 42u);

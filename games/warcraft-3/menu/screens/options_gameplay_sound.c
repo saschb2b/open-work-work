@@ -25,7 +25,9 @@ static optionsMenuControl_t const option_controls[] = {
     OPT_CONTROL(MouseScrollSlider, OPTC_MOUSE_SCROLL),
     OPT_CONTROL(MouseScrollDisableCheckBox, OPTC_EDGE_SCROLL),
     OPT_CONTROL(KeyScrollSlider, OPTC_KEY_SCROLL),
+    OPT_CONTROL(TooltipsCheckBox, OPTC_TOOLTIPS),
     OPT_CONTROL(SubgroupCheckBox, OPTC_SUBGROUP_ORDER),
+    OPT_CONTROL(FormationToggleCheckBox, OPTC_FORMATION_TOGGLE),
     OPT_CONTROL(CustomKeysCheckBox, OPTC_CUSTOM_KEYS),
     OPT_CONTROL(HealthBarsCheckBox, OPTC_HEALTH_BARS),
     OPT_CONTROL(AutosaveReplayCheckBox, OPTC_AUTOSAVE_REPLAYS),
@@ -39,8 +41,6 @@ static optionsMenuControl_t const option_controls[] = {
 
 /* Retail rows with nothing behind them (docs/gameplay-and-sound-options.md#removed-retail-rows). */
 static size_t const option_dead[] = {
-    offsetof(OptionsMenu_t, TooltipsCheckBox), offsetof(OptionsMenu_t, TooltipsLabel),
-    offsetof(OptionsMenu_t, FormationToggleCheckBox), offsetof(OptionsMenu_t, FormationToggleLabel),
     offsetof(OptionsMenu_t, ChatSupportInfoText),
     offsetof(OptionsMenu_t, AmbientCheckBox), offsetof(OptionsMenu_t, AmbientLabel),
     offsetof(OptionsMenu_t, MovementCheckBox), offsetof(OptionsMenu_t, MovementLabel),
@@ -90,21 +90,14 @@ static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *r
     mi.Cvar_Set(row->cvar, text);
 }
 
-/* The rows below a hidden one take its slot: Subgroup order modifier key goes where Enhanced Tooltips was, Custom
- * Keyboard Shortcuts where the Formation toggle was below it; Health Bars, Automatically Save Replays and Game Port
- * hang below that in the FDF and follow. The Sound page places its own rows (options_sound.c). */
-static void OptionsPage_CloseGaps(OptionsMenu_t const *m) {
-    UI_TakePlace(m->SubgroupCheckBox, m->TooltipsCheckBox, NULL, NULL);
-    UI_TakePlace(m->CustomKeysCheckBox, m->FormationToggleCheckBox, NULL, NULL);
-}
-
-/* Each live control shows its cvar; dead rows are hidden. Placing again on a later visit changes nothing. */
+/* Each live control shows its cvar; dead rows are hidden. Every Gameplay row from Enhanced Tooltips down is live, so
+ * each keeps its FDF place; the Sound page places its own rows (options_sound.c). Placing again on a later visit
+ * changes nothing. */
 void OptionsMenu_InitPages(OptionsMenu_t const *m) {
     FOR_LOOP(i, sizeof(option_dead) / sizeof(*option_dead)) {
         frameDef_t *frame = OptionsPage_Frame(m, option_dead[i]);
         if (frame) UI_SetHidden(frame, true);
     }
-    OptionsPage_CloseGaps(m);
     FOR_LOOP(i, OPT_CONTROLS) {
         optionsControl_t const *row = option_controls[i].row;
         frameDef_t *frame = OptionsPage_Frame(m, option_controls[i].control);

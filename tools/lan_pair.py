@@ -194,6 +194,10 @@ class Instance:
             time.sleep(1)
         return False
 
+    def shots(self) -> list[Path]:
+        """This native instance's screenshots, oldest first."""
+        return sorted((self.dir / "screenshots").glob("shot*.jpg"))
+
     def screenshot(self, out: Path, suffix: str = "") -> Path | None:
         self.command("screenshot")
         time.sleep(3)
@@ -201,7 +205,7 @@ class Instance:
         if self.remote:
             subprocess.run(["scp", "-q", f"{self.remote}:{self.rdir}/screenshots/shot0000.jpg", str(target)])
         else:
-            shots = sorted((self.dir / "screenshots").glob("shot*.jpg"))
+            shots = self.shots()
             if shots:
                 shutil.copy(shots[-1], target)
         return target if target.exists() else None
@@ -329,6 +333,10 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
                                                                   host.log())))
     check(f"{guest.name} has no unit to order", not controls_units(host, guest))
     print(f"     screenshot {guest.name} watching: {guest.screenshot(run_dir, '-watching') or 'none'}")
+    for tab in ("stats", "army", "cinema", "close"):
+        guest.command(f"cmd tournament {tab}")
+        time.sleep(2)
+        print(f"     screenshot {guest.name} {tab}: {guest.screenshot(run_dir, '-' + tab) or 'none'}")
     # The roster cheat lists the host's units (in the host's log, where the server runs); selecting one shows its
     # owner's gold, lumber, food and name in the observer's resource bar.
     guest.command("cmd roster")
@@ -343,6 +351,24 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
+
+
+def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """A ninth machine watches a full eight-player game, with no command to turn the director on."""
+    check("the projector has an observer seat", host.wait(r'G_ClientBegin: .* observer=1 name="Projector"', 5))
+    time.sleep(9)
+    print(f"     screenshot next shot: {guest.screenshot(run_dir, '-next') or 'none'}")
+    guest.command("cmd tournament stats")
+    time.sleep(2)
+    print(f"     screenshot all players: {guest.screenshot(run_dir, '-stats') or 'none'}")
+    host.stop()
+    replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
+    if not check("the host closed the game's replay", bool(replays)):
+        return
+    sent = replay_events(replays[0])
+    for label in (b"LIVE   /", b"tournament vision"):
+        recipients = {name for name, events in sent.items() if label in events}
+        check(f"only the projector received {label.decode()}", recipients == {guest.name})
 
 
 REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
@@ -437,13 +463,27 @@ def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Pa
     time.sleep(4)
     for inst in (host, ally, enemy):
         print(f"     screenshot {inst.name} after the chat: {inst.screenshot(run_dir, '-chat') or 'none'}")
+    # F12 (the Chat button's log command) opens the Messaging dialog: Send to Player checked, the enemy in its popup.
+    host.command("cmd log")
+    time.sleep(2)
+    print(f"     screenshot {host.name}'s Messaging dialog: {host.screenshot(run_dir, '-messaging') or 'none'}")
+    # Its controls at 1280x720: the popup opens and closes, Send to Everyone runs chatto all, OK closes; Enter's next
+    # line then reaches everyone.
+    host.command("click_at 715 193")
+    time.sleep(1)
+    print(f"     screenshot {host.name}'s player popup: {host.screenshot(run_dir, '-messaging-popup') or 'none'}")
+    host.command("click_at 715 193", "click_at 461 271")
+    time.sleep(1)
+    print(f"     screenshot {host.name} picked Everyone: {host.screenshot(run_dir, '-messaging-everyone') or 'none'}")
+    host.command("click_at 640 564", "cmd say lanpair-dialog")
+    time.sleep(3)
     host.stop()  # the game ends: LastReplay.owr.part is closed as LastReplay.owr
     replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
     if not check("the host closed the game's replay", bool(replays)):
         return
     sent = replay_events(replays[0])
     lines = {"lanpair-allies": {host.name, ally.name}, "lanpair-everyone": {host.name, ally.name, enemy.name},
-             "lanpair-private": {host.name, enemy.name}}
+             "lanpair-private": {host.name, enemy.name}, "lanpair-dialog": {host.name, ally.name, enemy.name}}
     for line, recipients in lines.items():
         for inst in (host, ally, enemy):
             got = line.encode() in sent.get(inst.name, b"")
@@ -526,6 +566,89 @@ def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> N
     print(f"     screenshot {guest.name} resumed: {shot or 'none'}")
 
 
+SAVE_BURST = 40  # screenshots per instance, a client frame apart: the box lasts about one 100 ms server frame
+SAVE_COPY_SECONDS = 180  # s; a save copied to another machine (tens of MB in pieces of the map transfer) has arrived
+
+
+def mp_save(inst: Instance, name: str) -> Path | None:
+    """The multiplayer save `name` in this native instance's user folder, if it is there."""
+    found = list((inst.dir / "home").glob(f"**/saves/multiplayer/{name}.sav"))
+    return found[0] if found else None
+
+
+def wait_until(probe, seconds: float):
+    """probe()'s first truthy answer within `seconds`, else its last."""
+    deadline = time.time() + seconds
+    while not (found := probe()) and time.time() < deadline:
+        time.sleep(1)
+    return found
+
+
+def save_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """The host saves from its game menu's panel (issue #554): every screen shows the "Saving Game..." box for a
+    moment, white on the host's and green on the guest's, and the save lands in both machines' multiplayer saves
+    folders, as 1.29.2 wrote the host's on each. Then the guest saves, and that one stays on the guest's machine.
+    Each instance takes a burst of screenshots around the host's save; the run keeps them as <name>-saving-<n>.jpg."""
+    burst = [line for _ in range(SAVE_BURST) for line in ("wait", "screenshot")]
+    before = {inst.name: len(inst.shots()) for inst in (host, guest)}
+    guest.command(*burst)
+    host.command("cmd menu_save_named lanpair-save", *burst)
+    time.sleep(8)
+    saved = mp_save(host, "lanpair-save")
+    check("the host's save is in its multiplayer saves folder", bool(saved))
+    for inst in (host, guest):
+        for n, shot in enumerate(inst.shots()[before[inst.name]:]):
+            shutil.copy(shot, run_dir / f"{inst.name}-saving-{n:02d}.jpg")
+        print(f"     screenshots {inst.name} saving: {run_dir}/{inst.name}-saving-*.jpg")
+    if not saved:
+        return
+    # a copy is written as a .part file and renamed once whole, so the name appears with every byte in
+    copy = wait_until(lambda: mp_save(guest, "lanpair-save"), SAVE_COPY_SECONDS)
+    check(f"{guest.name} received the host's save, byte for byte",
+          bool(copy) and copy.read_bytes() == saved.read_bytes())
+    guest.command("cmd menu_save_named lanpair-guest")
+    own = wait_until(lambda: mp_save(guest, "lanpair-guest"), SAVE_COPY_SECONDS)
+    check(f"{guest.name}'s own save is on its machine alone", bool(own) and not mp_save(host, "lanpair-guest"))
+
+
+def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """Both leave the saved game for the main menu. The host opens LAN, Load Game and hosts the lobby of the save it
+    wrote (issue #554 part 3): the saved players' rows, fixed, the host in its own. The guest joins through the LAN
+    list into its saved player's row, the host starts, and both are back in the saved game with nobody gone (a melee
+    save fails to load until issue #816 is fixed). Screenshots: the host's "-lan", "-load-screen" and "-load-lobby",
+    and each instance "-loaded"."""
+    if not mp_save(host, "lanpair-save"):
+        return
+    spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
+    joined, mapped = len(re.findall(rf'name="{guest.name}"', host.log())), host.log().count(f"{guest.name} has the map.")
+    for inst in (guest, host):
+        inst.command("disconnect")
+    check("both back at the main menu", all(inst.wait(r"UI_SetScreen: .* -> main$", 60, count=2) for inst in (host, guest)))
+    check("the host opened LAN", host.click("LocalAreaNetworkButton"))
+    print(f"     screenshot Host's LAN screen: {host.screenshot(run_dir, '-lan') or 'none'}")
+    check("the host opened Load Game", host.click("LoadButton"))
+    host.command("menu_lan_load_select 0")
+    time.sleep(1)
+    print(f"     screenshot Host's Load Game: {host.screenshot(run_dir, '-load-screen') or 'none'}")
+    host.click("OKButton")
+    if not check("the host's lobby loads lanpair-save", host.wait(r"lobby_load: the lobby loads lanpair-save", 20)):
+        return
+    guest.click("LocalAreaNetworkButton")
+    time.sleep(4)
+    guest.click("JoinButton")
+    check(f"{guest.name} joined the loaded game's lobby", host.wait(rf'name="{guest.name}"', 30, count=joined + 1))
+    check(f"{guest.name} has the map", host.wait(rf"{guest.name} has the map\.", 60, count=mapped + 1))
+    print(f"     screenshot Host's load lobby: {host.screenshot(run_dir, '-load-lobby') or 'none'}")
+    host.click("StartGameButton")
+    check("both players spawned in the loaded game", host.wait(r"G_ClientBegin: ", 120, count=spawned + 2))
+    check(f"{guest.name} entered the loaded game", guest.wait(r"CL_SendBegin: sending begin", 60, count=begun + 1))
+    time.sleep(8)
+    check("the save loaded and nobody left", "load: failed to read" not in host.log() and
+          "has left the game." not in host.log() and "has left the game." not in guest.log())
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} loaded: {inst.screenshot(run_dir, '-loaded') or 'none'}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -547,16 +670,27 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--projector", action="store_true",
+                    help="fill eight seats first, then join as Projector and check the recorded observer feed")
     ap.add_argument("--on-defeat", action="store_true",
                     help="Observers on Defeat: the first guest plays the host and a computer, destroys its own town "
                          "hall, and watches once Continue Observing is pressed")
     ap.add_argument("--chat", action="store_true",
                     help="a 2v2 (the host and the first guest against the second and a computer): the host chats to "
-                         "its allies, to everyone and to the second guest alone, and its replay shows which client "
-                         "was sent which line")
+                         "its allies, to everyone and to the second guest alone, opens the Messaging dialog (F12), "
+                         "and its replay shows which client was sent which line")
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
+    ap.add_argument("--save", action="store_true",
+                    help="the host saves from its game menu: the save lands in its multiplayer saves folder, and a "
+                         "burst of screenshots from each instance shows the Saving Game... box (native guest)")
+    ap.add_argument("--keys", action="store_true",
+                    help="the first guest (native) plays with Custom Keyboard Shortcuts on and its own "
+                         "CustomKeys.txt: the host's game must read it for that guest's player (issue #724)")
+    ap.add_argument("--load", action="store_true",
+                    help="after --save, both leave for the main menu, the host loads the save from LAN, Load Game, "
+                         "the first guest joins its saved row, and both are back in the saved game")
     ap.add_argument("--host-blue", action="store_true",
                     help="the host takes blue, the colour of the first open slot, before the guests join; the first "
                          "guest must join on red, the first free colour")
@@ -564,9 +698,13 @@ def main() -> int:
                     help="a map with custom forces: the first guest's team button moves it to an open slot of the "
                          "next force")
     args = ap.parse_args()
+    args.save = args.save or args.load
     maps = Path(oww.data_dir()) / "Maps"
     # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
+    if args.projector:
+        args.observer = True
+        args.map = args.map or str(maps / "(8)GardenOfWar.w3m")
     args.map = args.map or str(forces_map if args.forces else maps / "(4)LostTemple.w3m")
     if not args.guest:
         args.guest = ["native"]
@@ -579,7 +717,8 @@ def main() -> int:
     lan_map = run_dir / f"LAN-{source.stem.replace('(', '').replace(')', '')}{source.suffix}"
     shutil.copy(source, lan_map)
     host = Instance("Host", "native", run_dir, args)
-    guests = [Instance(f"Guest{i + 1}", kind, run_dir, args) for i, kind in enumerate(args.guest)]
+    guests = [Instance("Projector" if args.projector and not i else f"Guest{i + 1}", kind, run_dir, args)
+              for i, kind in enumerate(args.guest)]
     results: list[tuple[str, bool]] = []
 
     def check(label: str, ok: bool) -> bool:
@@ -607,13 +746,24 @@ def main() -> int:
         if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
             host.command("menu_game_setup_slot_color_next 0")
             check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
-        for guest in guests:
-            guest.start()
+        if args.projector:
+            for slot in range(1, 8):
+                host.command(f"menu_game_setup_slot_type {slot} 2")
+                if not check(f"computer in seat {slot}", host.wait(rf'client lobby slot {slot}: .* type=computer ', 15)):
+                    return 1
+        for i, guest in enumerate(guests):
+            keys = args.keys and not i and guest.kind == "native"
+            if keys:  # the guest's home, as <home>/CustomKeyBindings/CustomKeys.txt (custom-keys.md)
+                path = guest.dir / "home/warcraft-3/CustomKeyBindings/CustomKeys.txt"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("[hpea]\r\nHotkey=Z\r\n[CmdStop]\r\nButtonpos=3,2\r\n")
+            guest.start(extra=["+set", "cl_custom_keys", "1"] if keys else None)
         for guest in guests:
             check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
             guest.click("LocalAreaNetworkButton")
         time.sleep(4)
-        if args.observer and guests:  # under Full Observers the row ends in "(observers)", as 1.29.2's does
+        # The row reads "Local Game (Host)", as 1.29.2's does, and under Full Observers ends in "(observers)".
+        if guests:
             print(f"     screenshot {guests[0].name}'s LAN list: {guests[0].screenshot(run_dir, '-lan-list') or 'none'}")
         for guest in guests:
             guest.click("JoinButton")
@@ -635,7 +785,7 @@ def main() -> int:
             team_up(host, guests[0], guests[1], check)
         elif args.on_defeat and guests:
             seat_computer(host, check)
-        elif guests:
+        elif guests and not args.projector:
             (watch_own_slot if args.observer else move_force if args.forces else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
         # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
@@ -665,13 +815,26 @@ def main() -> int:
         check("every player spawned", host.wait(r"G_ClientBegin: ", 90, count=1 + len(guests)))
         for guest in guests:
             check(f"{guest.name} entered the game", guest.wait(r"CL_SendBegin: sending begin", 60))
+        if args.keys and guests:
+            check(f"the host's game has {guests[0].name}'s CustomKeys.txt",
+                  host.wait(r"CustomKeys\.txt: player \d+, 2 keys", 10))
+            check("only that guest sent one (the host's option is off)", host.log().count("CustomKeys.txt: player ") == 1)
+            guests[0].command("cmd idleworker")  # its file's [CmdStop] Buttonpos=3,2: Stop in the card's last cell
+            time.sleep(2)
+            print(f"     screenshot {guests[0].name}'s card: {guests[0].screenshot(run_dir, '-keys-card') or 'none'}")
         time.sleep(8)
         for inst in [host, *guests]:
             shot = inst.screenshot(run_dir)
             print(f"     screenshot {inst.name}: {shot or 'none'}")
         if args.pause and guests:
             pause_and_resume(host, guests[0], run_dir, check)
-        if args.observer and guests:
+        if args.save and guests:
+            save_game(host, guests[0], run_dir, check)
+        if args.load and guests and guests[0].kind == "native":
+            load_game(host, guests[0], run_dir, check)
+        if args.projector and guests:
+            check_projector(host, guests[0], run_dir, check)
+        elif args.observer and guests:
             watch_to_the_end(host, guests[0], run_dir, check)
         if args.on_defeat and guests:
             defeat_and_watch(host, guests[0], run_dir, check)

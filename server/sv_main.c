@@ -57,10 +57,11 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         strlcpy(pending.arg, arg, sizeof(pending.arg));
         break;
     case SESSION_SAVE_NAMED:
+    case SESSION_SAVE_MULTIPLAYER:
 #ifndef TOOL_COMMON_NO_MPQ
         /* Checkpointing is synchronous, like the console save; it never
          * changes the active world while a game callback is on the stack. */
-        SV_SaveNamed(arg);
+        SV_SaveNamed(arg, action == SESSION_SAVE_MULTIPLAYER);
 #endif
         return;
     case SESSION_LOAD:
@@ -455,6 +456,7 @@ static uint32_t SV_TickMsec(void) { return Com_ParseTickMsec(sv.configstrings[CS
 void SV_RunGameFrame(void) {
     sv.framenum++;
     sv.time += FRAMETIME;
+    if (sv.load_gone) SV_LoadedPlayersGone();
     ge->RunFrame();
 }
 
@@ -545,7 +547,10 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
     if (sv.paused || external_clock) {
         sv.pause_msec += msec;
         if (sv.pause_msec >= FRAMETIME) {
+            uint32_t const still = sv.pause_msec - sv.pause_msec % FRAMETIME;
             sv.pause_msec %= FRAMETIME;
+            /* The game used to get nothing while paused, so its text stayed up for the whole pause. */
+            if (sv.paused && !external_clock && sv.state == ss_game) ge->PausedFrame(still);
             SV_SendClientMessages();
         }
         return;

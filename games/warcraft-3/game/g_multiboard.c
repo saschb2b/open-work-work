@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "common/ui_constants.h"
 
 static int32_t multiboard_index(multiboard_t const *board) {
     uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.multiboards;
@@ -258,8 +259,10 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
         if ((tag->visible_clients & (1u << i)) && player < 32)
             visible_players |= 1u << player;
     }
+    /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
+     * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
     font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
-                                     (uint32_t)MAX(1.0f, tag->height * 500.0f + 0.5f));
+                                     (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
     if (!remove && (font <= 0 || font >= MAX_FONTSTYLES)) return;
 
     float const age = MAX(0.0f, tag->age);
@@ -283,8 +286,10 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
         gi.Write(PF_SHORT, &font);
         gi.Write(PF_LONG, &(int32_t){ (int32_t)lifetime_ms });
         gi.Write(PF_LONG, &(int32_t){ (int32_t)fade_ms });
-        gi.Write(PF_FLOAT, &tag->xvel);
-        gi.Write(PF_FLOAT, &tag->yvel);
+        /* The client draws these in canvas units a second; a JASS velocity is the share of the viewport's height a
+         * second (1.29.2: 0.04 rose 35 px/s at 900 lines, issue #739). Sent as it stood, it rose 1/0.6 too fast. */
+        gi.Write(PF_FLOAT, &(float){ tag->xvel * UI_BASE_HEIGHT });
+        gi.Write(PF_FLOAT, &(float){ tag->yvel * UI_BASE_HEIGHT });
         gi.Write(PF_BYTE, &(int32_t){ tag->permanent });
     }
     gi.multicast(&origin, MULTICAST_ALL);

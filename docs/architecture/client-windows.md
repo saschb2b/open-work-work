@@ -195,6 +195,24 @@ transaction like checkboxes, so Cancel and Escape restore them.
 values, no scrolling past the rows the menu shows and no keyboard navigation, an edit past the 32-entry log is applied
 but not restorable, and logged values are truncated to 31 characters.
 
+**Command popups.** `command_popup <command>` (`UI_WINDOW_COMMAND_POPUP_PREFIX`) on an `FT_POPUPMENU` opens and closes
+like a cvar popup, but a pick sends `<command> <value>` to the server: the row's hidden value after a tab
+(`name<TAB>value`, as list rows hide theirs; `CL_WindowListSelectedText`), else its label. It edits no cvar and takes
+no part in a transaction. The client leaves its title as the server wrote it, so the game writes the title text it
+wants and authors the window again once the command took effect. The Messaging dialog's Send to Player popup is one:
+rows `aguest<TAB>1`, action `command_popup chatto player` (`games/warcraft-3/game/hud/hud_chat.c`). The action string
+is all that is new, so the wire format is unchanged; `net.window_command_popup_sends_the_picked_rows_value` in
+`tests/test_net_window_command_popup.c` covers it.
+
+**Command sliders.** `command_slider <command> <position>:<value>...` (`UI_WINDOW_COMMAND_SLIDER_PREFIX`) on an
+`FT_SLIDER` is dragged like a cvar slider but rests only on its stops (`CL_WindowNearestStop`) and edits no cvar. While
+dragged its position is kept with the window as a scroll position is (`CL_WindowRememberScroll`), because each prepare
+decodes the server's value again; on release it sends `<command> <value>` for the stop it rests on. The server's value
+shows until the player moves it, the player's stop after that while the window stays open, so the game writes the
+window again for a change it accepts and leaves a refused one where the player put it. Without stops the action binds
+nothing and is dropped like a refused cvar binding. The in-game Game Speed slider is one
+([Game speed](../gameplay-and-sound-options.md#game-speed)); `tests/test_net_window_command_slider.c` covers it.
+
 ### Client-owned button actions
 
 Most authored window `onclick` strings are sent back to the game server. Besides the `local_cvar_*` actions above, four explicit

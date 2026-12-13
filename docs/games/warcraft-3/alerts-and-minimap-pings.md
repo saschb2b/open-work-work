@@ -36,7 +36,7 @@ A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-
 
 Automatic normal-weapon attack alerts are also produced by the WC3 game module. The resolved primary weapon-hit path calls `G_WC3_AttackAlert()` before applying the hit; direct spell, DoT, splash, and scripted `T_Damage()` callers do not automatically become attack alarms. A qualifying remote alert:
 
-- resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data, with stock fallbacks of 30 seconds and 1250 world units;
+- resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data (`Units\MiscData.txt`: 30 and 1250), with the same stock fallbacks, and waits [1.25 times the delay, at most 18 seconds](#how-often-an-attack-alerts) before the next alert of its kind;
 - resolves the stock `Units\\CommandStrings.txt` advisor text (`Unitattack` / `Townattack`) through the same archive/`TRIGSTR` string path used elsewhere; retail comments out the `[AdvisorStrings]` header, so those keys are read from the active `[Errors]` section, with explicit `[AdvisorStrings]` overrides preferred;
 - resolves allied advisor text through `Allyunderattack` / `Allytownattack` and substitutes the attacked player's current name for the stock `%s` token;
 - presents advisor text through the ordinary transient gameplay-message layer, not the command-error HUD and not the persistent Message Log;
@@ -48,7 +48,8 @@ Automatic normal-weapon attack alerts are also produced by the WC3 game module. 
 The following compatibility choices are deliberately marked in code with `BZ_COMPAT_GUESS` because the available retail-facing data names the feature but does not fully specify the runtime rule:
 
 1. `AttackNotifyRange` is currently interpreted as Euclidean world distance from the recipient's authoritative camera target position to the victim.
-2. All attack-alert classes for a recipient share one `AttackNotifyDelay` cooldown.
+2. Each kind of alert (own unit, own town, an ally's unit, an ally's town) waits apart; own unit and town alerts are
+   [measured](#how-often-an-attack-alerts) apart, an ally's are assumed so.
 3. An authored building (`G_UnitIsBuilding`) is classified as a town alert; other units use the forces alert.
 4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
 5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. This intentionally excludes direct spell/DoT/script damage, but direct retail capture is still needed to decide whether a missed/evaded attack should alarm earlier at swing or projectile-launch time.
@@ -73,21 +74,40 @@ with a spliced script: Player 0 recoloured blue (Player 1 brown), a Farm with a 
 
 Each ping stays visible about 0.2 s past its duration (the two `PingMinimap` calibrate it), so the durations here are
 the visible times less that, in `g_minimap.c`. `PingAdvisorColor` (yellow) and `PingWaypointColor` (white) were not
-seen. What the model shows is not yet reproduced: `Minimap-Ping.mdl` has `Birth` (1.33 s), `Stand` and `Death`
-(0.33 s) and `AllyPing` variants of the three, and the client plays `Stand` only; the attack alert first draws red
-arrows that converge from the minimap's corners, and `PingMinimapEx` with extra effects a `!` and a large expanding
-circle, as the signal ping's birth does. The same attack alerted again 19.2 to 19.6 seconds after the first in all three
-runs, which `AttackNotifyDelay`'s stock 30 does not explain.
+seen. The same attack alerted again 19.2 to 19.6 seconds after the first in all three runs
+([how often an attack alerts](#how-often-an-attack-alerts)).
 
 `wc3_minimap_ping.*` (`games/warcraft-3/game/tests/t_minimap_ping_kinds.c`) holds each kind's colour from a Misc table
 of its own and retail's, and its duration; `net.minimap_ping_model_is_drawn_in_the_ping_color`
 (`tests/test_net_minimap_ping_tint.c`) the tint.
 
+### The ping's model
+
+`Minimap-Ping.mdl` (war3skins `MinimapIndicator`) has six sequences: `Birth` (0–1333 ms), `Stand` (1500–2333),
+`Death` (2500–2833), `AllyPing Birth` (3000–3833), `AllyPing Stand` (4000–4833) and `AllyPing Death` (5000–5333), all
+on its four textures `UI\Minimap\ping2/4/5/6.blp` (`mdxtool --info`). Measured 2026-12-13 on a probe map
+(`tools/oww.py retail --driver`, 800x600, the minimap shot every 0.17 s): `PingMinimap(x, y, 3)`, then
+`PingMinimapEx(x, y, 3, 255, 255, 0, true)`, then a Grunt attacking a Footman far from the camera.
+
+| Ping | 1.29.2 |
+|---|---|
+| `PingMinimap` | a ring with four dots, pulsing (a wider ring every 0.83 s) from the first frame: `Stand` |
+| An attack alert | red wedges converging from the minimap's corners over about 0.5 s around a small ring, then the ring with dots: `Birth`, then `Stand` |
+| `PingMinimapEx` with extra effects | a `!`, a circle expanding from it to about the minimap's size over about 0.7 s, then the `!` in a small pulsing ring: `AllyPing Birth`, then `AllyPing Stand` |
+
+The game says which kind a ping is (`MINIMAP_PING_ALERT`, `MINIMAP_PING_EXTRA_EFFECTS`, which the signal sends too,
+protocol 53) and the game's renderer plays the sequences (`wc3_minimap_ping_anims` in
+`games/warcraft-3/common/minimap_render.h`, `R_DrawMinimapPing`), each from the ping's start on the client's clock.
+Not reproduced: the `Death` sequences (the ping stops at its duration; retail's shows about 0.2 s more) and when
+retail plays `AllyPing` for a ping without extra effects. The signal's opening is inferred from the earlier run's
+"as the signal ping's birth does"; this probe did not Alt-click. Test:
+`games/warcraft-3/game/tests/t_minimap_ping_sequences.c`.
+
 ## JASS Minimap Pings
 
 `PingMinimap(x, y, duration)` sends the generic packet in `PingColor` (green, as measured) but does **not** add an automatic recent-alert entry. In a `GetLocalPlayer()` context Open Work Work targets that represented player; with no local-player context it sends the presentation to all connected game clients, matching a native invoked on every retail client.
 
-`PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. The authored `Minimap-Ping.mdl` (four plain textures, no team colour) is drawn tinted by the packet color through `drawSprite_t.tint`, as 1.29.2 tints it.
+`PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. The authored `Minimap-Ping.mdl` (four plain textures, no team colour) is drawn tinted by the packet color through `drawMinimapPing_t.tint`, as 1.29.2 tints it, in the sequences [its kind plays](#the-pings-model).
 
 ## Minimap Projection And Drawing
 
@@ -123,6 +143,31 @@ Removing view restoration makes all four no-world cases fail. For visual verific
 frame limit, skip its intro via `cinematic stop` after connection with cheats enabled, and capture the HUD with a unit
 selected. See [renderer view ownership](../../renderer-backend.md#view-ownership).
 
+## How often an attack alerts
+
+`Units\MiscData.txt` says `AttackNotifyDelay=30.0` ("seconds between attack notifications"; `MiscMetaData.slk` row
+`ande`, a World Editor gameplay constant a map sets in `war3mapMisc.txt`), yet 1.29.2 alerts again sooner. Measured
+2026-12-13 on a probe map (`tools/oww.py retail --driver`, 800x600, the minimap shot every 0.26 s): six Grunts
+hitting a paused Footman far from the camera, healed every 0.02 s, with `maptool -misc ... -set
+Misc.AttackNotifyDelay=N` for each run. The gaps are between the frames where each alert's converging wedges begin.
+
+| `AttackNotifyDelay` | Gaps between alerts (s) |
+|---|---|
+| 2 | 2.5 to 3.5, mostly 3.1 |
+| 5 | 6.21 to 6.53 |
+| 10 | 12.40 to 13.01 |
+| 20 | 18.23 to 18.71 |
+| 30 (stock, no `war3mapMisc.txt`) | 18.23, 18.65 |
+| 50 | 18.16 to 18.62 |
+
+An alert waits 1.25 times the delay, at most 18 seconds, and comes with the first hit after that: one Grunt, a hit
+every 1.6 s, alerted every 19.0 to 19.3 s (12 swings). The wait counts from the last alert, so a unit hit without
+pause alerts again and again. A Farm attacked 5 s after the Footman alerted at once, and each kept its own rhythm:
+a unit alert and a town alert wait apart. An ally's alerts are not measured; they wait apart from the recipient's
+own here (`G_AttackAlertKind`). Why 1.25 and 18 is not known; the code holds them as
+`WC3_ATTACK_NOTIFY_DELAY_SCALE` and `WC3_ATTACK_NOTIFY_WAIT_MAX` (`g_minimap.c`). Test:
+`games/warcraft-3/game/tests/t_attack_alert_repeat.c`.
+
 ## Recent Alert History And Space
 
 The generic minimap client keeps the latest eight positions from packets carrying `MINIMAP_PING_REMEMBER`. New entries are inserted newest-first and evict the oldest when full.
@@ -157,8 +202,7 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 - under-attack, town-under-attack and allied alert producers/throttling;
 - hero-revive and building-morph completion alert policy;
-- the ping model's `Birth`/`Death` and `AllyPing` sequences, the attack alert's converging arrows and the extra-effects
-  circle ([measured](#measured-in-1292), not drawn);
+- the ping model's `Death` sequences ([the ping's model](#the-pings-model));
 - exact retail precedence between automatic transmission history and `SetCameraQuickPosition`.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.

@@ -284,6 +284,9 @@ enum {
     /* Never-explored ground draws dimmed, not black: the map's war3map.w3i flag 0x0010 ("Masked areas are partially
      * visible"), which the game sets on every view of such a map. RDF_NOFOGMASK (FogMaskEnable(false)) outranks it. */
     FLAG(RDF_DARKMASK, 9),
+    /* The minimap draws no fog though the world view keeps it; the game sets it where its rules say the minimap is
+     * clear (Warcraft III: a see-all cheat that outlasts a script turning fog back on). */
+    FLAG(RDF_NOMINIMAPFOG, 10),
 };
 
 #define MAX_COMMANDS 12
@@ -428,7 +431,8 @@ typedef enum {
 
 /* Transient minimap attention-marker flags. */
 #define MINIMAP_PING_REMEMBER      0x01 // bit; add position to recent-alert history; used by svc_minimap_ping
-#define MINIMAP_PING_EXTRA_EFFECTS 0x02 // bit; draw an additional pulse; used by PingMinimapEx
+#define MINIMAP_PING_EXTRA_EFFECTS 0x02 // bit; the ping's extra effects; PingMinimapEx's flag and the signal's
+#define MINIMAP_PING_ALERT         0x04 // bit; an attack alert, which the game's renderer opens differently
 #define MINIMAP_PING_DURATION_MAX 4294967.0f // seconds; uint32_t millisecond clock ceiling; bounds packet lifetime
 
 /* Sound channels follow Quake 2; high bits select server delivery policy. */
@@ -590,6 +594,13 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "
+/* A popup whose pick is a server command: "<prefix><command>" sends "<command> <value>", the value being the picked
+ * row's hidden text after a tab (as a list row's) or else its label. Its title shows what the server authored. */
+#define UI_WINDOW_COMMAND_POPUP_PREFIX "command_popup "
+/* A slider whose pick is a server command: "<prefix><command> <position>:<value>..." rests on the nearest of its stops
+ * and sends "<command> <value>" when released. It shows the server's value until the player moves it, then the stop
+ * picked while the window stays open: the server answers a change it accepts by writing the window again. */
+#define UI_WINDOW_COMMAND_SLIDER_PREFIX "command_slider "
 
 typedef struct {
     uint32_t id, class_id, flags;
@@ -1058,6 +1069,11 @@ typedef enum {
 #define UIFLAG_TEXT_RANK_SHIFT 22
 #define UIFLAG_TEXT_RANK_MASK (3u << UIFLAG_TEXT_RANK_SHIFT)
 #define UIFLAG_TEXTURE_OVERLAY (1 << 19) // flag bit; draws a texture after the containing layout artwork
+/* A tooltip's detail: the text between these two bytes shows only while the player has Enhanced Tooltips on
+ * (cl_enhanced_tooltips); a BEGIN with no END runs to the text's end, and one inside a detail nests. The game writes
+ * both forms in one text, the client drops the detail (CL_TooltipText), and a tooltip left empty is not drawn. */
+#define UI_TOOLTIP_DETAIL_BEGIN '\x0e' // text byte, ASCII Shift Out: no authored or localized string uses it
+#define UI_TOOLTIP_DETAIL_END '\x0f' // text byte, ASCII Shift In
 #define UIFLAG_MINIMAP_PREVIEW (1 << 15) // flag bit; frame text names a static map preview; excludes fog, camera and input
 #define UIFLAG_ALERT_RED_PULSE (1 << 14) // flag bit; command-button art pulses red until frame.value absolute milliseconds; used for transient alerts
 /* Generic disabled-control state carried in the high bits of uiFrame_t.flagsvalue.
@@ -1518,6 +1534,15 @@ typedef struct lobbySlot_s {
     UINAME name;
 } lobbySlot_t;
 
+/* A multiplayer save's lobby as its game wrote it (game_export.GetSaveLobby): the map, the lobby options and one row
+ * per player of the saved game, each fixed (no picks). The LAN load screen shows it and a lobby made from the save
+ * takes its rows, as 1.29.2's did (docs/games/warcraft-3/multiplayer-save-load.md). */
+typedef struct {
+    PATHSTR map;
+    uint32_t options, count;
+    lobbySlot_t slots[MAX_PLAYERS];
+} saveLobby_t;
+
 /* What a player may change on its own lobby slot (lobbySlot_t.picks), as 1.29.2 lets each player set its race, team,
  * colour and handicap unless the map fixes them (measured, issue #572). The host's game sets the mask, the server
  * refuses a guest's lobby_pick outside it, and every screen enables a popup only when its bit is set. */
@@ -1557,6 +1582,8 @@ typedef struct lobbyState_s {
     uint32_t local_slot;
     uint32_t countdown;      /* the last countdown line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first (svc_lobby_setup) */
     uint32_t countdown_next; /* server only: svs.realtime of the next step, 0 once the map is queued; not on the wire */
+    PATHSTR load;            /* server only: the multiplayer save the countdown loads on the map (lobby_load); not on
+                              * the wire, which carries its rows as any lobby's */
     lobbySlot_t slots[MAX_PLAYERS];
 } lobbyState_t;
 

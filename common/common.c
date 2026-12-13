@@ -648,9 +648,43 @@ void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size) {
     snprintf(out, out_size, "%s/%s%s", fs_save_dir, rel, extension);
 }
 
+/* A multiplayer game's saves keep a folder of their own below the save directory, as 1.29.2 kept
+ * Saved Games\Warcraft III\Multiplayer apart: a single-player Load never lists them, nor the reverse. */
+static bool FS_MultiplayerSaveDirectory(string_t out, uint32_t out_size) {
+    if (!FS_EnsureSaveDirectory() || snprintf(out, out_size, "%s/multiplayer", fs_save_dir) >= (int)out_size) return false;
+    if (FS_CreateDirectoryPath(out)) return true;
+    fprintf(stderr, "FS_MultiplayerSavePath: cannot create %s\n", out);
+    return false;
+}
+
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
+    PATHSTR dir;
+    if (!out || !out_size) return;
+    out[0] = '\0';
+    if (!rel || !FS_MultiplayerSaveDirectory(dir, sizeof(dir))) return;
+    /* a cut path would name another file: none is given (MinGW's -Werror build refused the unchecked call) */
+    if (snprintf(out, out_size, "%s/%s%s", dir, rel, FS_PathHasExtension(rel, ".sav") ? "" : ".sav") >= (int)out_size) {
+        fprintf(stderr, "FS_MultiplayerSavePath: the path of %s is too long\n", rel);
+        out[0] = '\0';
+    }
+}
+
 #include "script_save_impl.inc"
 #include "script_scope_checkpoint.inc"
 #include "script_scope_binding.inc"
+
+/* A multiplayer save sent to the player who made it leaves the host's folder (it has no companions). */
+bool FS_DeleteMultiplayerSave(cstring_t rel) {
+    PATHSTR path;
+    if (!rel || !*rel || !strcmp(rel, ".") || !strcmp(rel, "..") || strpbrk(rel, "/\\")) {
+        fprintf(stderr, "FS_DeleteMultiplayerSave: invalid save basename\n");
+        return false;
+    }
+    FS_MultiplayerSavePath(rel, path, sizeof(path));
+    if (path[0] && !remove(path)) return true;
+    fprintf(stderr, "FS_DeleteMultiplayerSave: cannot remove %s: %s\n", path, strerror(errno));
+    return false;
+}
 
 /* Delete one resolved save slot without exposing unrestricted filesystem removal to game modules. */
 bool FS_DeleteSave(cstring_t rel) {
@@ -816,32 +850,38 @@ void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userDa
 typedef struct {
     PATHSTR name;
     time_t modified;
+    bool folder; /* a subfolder, listed first by name with a trailing '/' */
 } fsSaveListEntry_t;
 
 typedef struct {
     fsSaveListEntry_t *entries;
     uint32_t count;
     cstring_t ext; /* the files collected: ".sav" for saves, ".owr" for replays */
+    bool folders;  /* also the subfolders, as View Replay lists Autosaved */
 } fsSaveListCollect_t;
+
+static fsSaveListCollect_t const fs_save_files = { .ext = ".sav" }; /* a saves folder's list: its saves only */
 
 /* FS_EnumerateDiskDirectory owns this five-argument callback ABI, so it cannot use a local parameter struct. */
 static void FS_CollectSaveEntry(cstring_t name, cstring_t path, bool isDirectory, bool isFile, void *userData) {
     fsSaveListCollect_t *collect = userData;
     fsSaveListEntry_t *next;
-    size_t len;
+    size_t len, cut;
+    bool folder;
 
-    (void)isDirectory;
-    if (!collect || !name || !path || !isFile || !FS_HasExtension(name, collect->ext)) return;
-    len = strlen(name);
-    if (len <= strlen(collect->ext)) return;
+    if (!collect || !name || !path) return;
+    folder = collect->folders && isDirectory && name[0] != '.'; /* a hidden folder stays hidden */
+    if (!folder && (!isFile || !FS_HasExtension(name, collect->ext))) return;
+    len = strlen(name), cut = folder ? 0 : strlen(collect->ext);
+    if (len <= cut) return;
     next = realloc(collect->entries, (collect->count + 1) * sizeof(*next));
     if (!next) {
         fprintf(stderr, "FS_ListSaves: cannot grow save-entry list for %s\n", name);
         return;
     }
     collect->entries = next;
-    snprintf(collect->entries[collect->count].name, sizeof(PATHSTR),
-             "%.*s", (int)(len - strlen(collect->ext)), name);
+    snprintf(collect->entries[collect->count].name, sizeof(PATHSTR), "%.*s%s", (int)(len - cut), name, folder ? "/" : "");
+    collect->entries[collect->count].folder = folder;
     collect->entries[collect->count].modified = 0;
     FS_FileModifiedTime(path, &collect->entries[collect->count].modified);
     collect->count++;
@@ -851,15 +891,16 @@ static int FS_CompareSaveEntries(void const *a, void const *b) {
     fsSaveListEntry_t const *left = a;
     fsSaveListEntry_t const *right = b;
 
+    if (left->folder != right->folder) return left->folder ? -1 : 1;
+    if (left->folder) return strcasecmp(left->name, right->name);
     if (left->modified > right->modified) return -1;
     if (left->modified < right->modified) return 1;
     return strcasecmp(left->name, right->name);
 }
 
-/* The names of a folder's files with one extension, without it. Newest first; equal mtimes use a deterministic
- * case-insensitive sort. */
-static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t visit, void *context) {
-    fsSaveListCollect_t collect = { .ext = ext };
+/* The names of a folder's files with collect.ext, without it, newest first (equal mtimes in a deterministic
+ * case-insensitive order); with collect.folders its subfolders before them, by name. */
+static uint32_t FS_VisitDiskNames(cstring_t dir, fsSaveListCollect_t collect, fsMapListFunc_t visit, void *context) {
     FS_ForEachDiskEntry(dir, FS_CollectSaveEntry, &collect);
     if (collect.count > 1)
         qsort(collect.entries, collect.count, sizeof(*collect.entries), FS_CompareSaveEntries);
@@ -871,7 +912,12 @@ static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t 
 }
 
 uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
-    return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, ".sav", visit, context) : 0;
+    return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, fs_save_files, visit, context) : 0;
+}
+
+uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t visit, void *context) {
+    PATHSTR dir;
+    return FS_MultiplayerSaveDirectory(dir, sizeof(dir)) ? FS_VisitDiskNames(dir, fs_save_files, visit, context) : 0;
 }
 
 typedef struct {
@@ -902,14 +948,24 @@ uint32_t FS_ListSaves(string_t out, uint32_t out_size) {
     return buffer.written;
 }
 
-/* The same list of a folder below the user's home: the replays the menu offers, the .owr files in <home>/replays. */
+/* The multiplayer saves the LAN screen's Load Game lists, as FS_ListSaves the single-player ones. */
+uint32_t FS_ListMultiplayerSaves(string_t out, uint32_t out_size) {
+    if (!out || !out_size) return 0;
+    out[0] = '\0';
+    fsSaveNameBuffer_t buffer = { .out = out, .size = out_size };
+    FS_VisitMultiplayerSaveNames(FS_AppendSaveName, &buffer);
+    return buffer.written;
+}
+
+/* The same list of a folder below the user's home, its subfolders first: the replays and folders View Replay offers
+ * in <home>/replays. */
 uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {
     PATHSTR dir;
     if (!out || !out_size) return 0;
     out[0] = '\0';
     fsSaveNameBuffer_t buffer = { .out = out, .size = out_size };
     FS_UserPath(rel, dir, sizeof(dir));
-    FS_VisitDiskNames(dir, ext, FS_AppendSaveName, &buffer);
+    FS_VisitDiskNames(dir, (fsSaveListCollect_t){ .ext = ext, .folders = true }, FS_AppendSaveName, &buffer);
     return buffer.written;
 }
 
@@ -1699,6 +1755,25 @@ bool FS_PathToFileURL(cstring_t path, string_t out, uint32_t out_size) {
     return true;
 }
 
+#define FS_MAP_HEADER_BYTES 512 // bytes; the HM3W header before a map's or campaign's MPQ: 'HM3W', 4 unused, the name
+#define FS_MAP_HEADER_NAME 8 // bytes; where the header's NUL-terminated name starts
+
+bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size) {
+    char head[FS_MAP_HEADER_BYTES + 1] = { 0 };
+    fsStream_t stream;
+    uint32_t magic;
+    bool ok;
+
+    out[0] = '\0';
+    if (!FS_OpenStream(name, &stream)) return false;
+    ok = stream.size > FS_MAP_HEADER_NAME && FS_ReadStream(&stream, 0, head, MIN(stream.size, FS_MAP_HEADER_BYTES));
+    FS_CloseStream(&stream);
+    memcpy(&magic, head, sizeof(magic));
+    if (!ok || magic != (uint32_t)MAKEFOURCC('H', 'M', '3', 'W')) return false;
+    snprintf(out, out_size, "%s", head + FS_MAP_HEADER_NAME); /* a longer name is cut to the list's row */
+    return true;
+}
+
 bool FS_IsMapHeader(cstring_t disk_path) {
     uint32_t magic = 0;
     FILE *f = disk_path ? fopen(disk_path, "rb") : NULL;
@@ -1837,21 +1912,33 @@ bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size) {
 
 /* The LAN map transfer writes each piece as it arrives: a map of hundreds of MB is never held in memory. This used
  * to be FS_WriteUserMap, which took the whole map as one buffer. */
+FILE *FS_CreatePartFile(cstring_t path) {
+    PATHSTR part;
+    return snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part) ? fopen(part, "wb") : NULL;
+}
+
+bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep) {
+    PATHSTR part;
+    bool const named = snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part);
+    keep = fclose(file) == 0 && keep && named;
+    if (keep) remove(path); /* rename does not replace an existing file on Windows */
+    if (keep && !rename(part, path)) return true;
+    if (named) remove(part);
+    return false;
+}
+
 FILE *FS_CreateUserMap(cstring_t path) {
     PATHSTR file, part;
     string_t slash;
     if (!FS_UserMapFiles(path, file, part)) return NULL;
-    if ((slash = strrchr(file, '/'))) *slash = '\0', FS_CreateDirectoryPath(file);
-    return fopen(part, "wb");
+    if ((slash = strrchr(file, '/'))) *slash = '\0', FS_CreateDirectoryPath(file), *slash = '/';
+    return FS_CreatePartFile(file);
 }
 
 bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep) {
     PATHSTR file, name;
-    bool const named = FS_UserMapFiles(path, file, name);
-    keep = fclose(part) == 0 && keep && named;
-    if (keep) remove(file); /* rename does not replace an existing file on Windows */
-    if (keep && !rename(name, file)) return true;
-    if (named) remove(name);
+    if (FS_UserMapFiles(path, file, name)) return FS_ClosePartFile(file, part, keep);
+    fclose(part);
     return false;
 }
 
@@ -2275,6 +2362,18 @@ static void Com_LoadGame_f(void) {
         CL_ControlGroupsLoad(Cmd_Argv(1));
 }
 
+/* mpload <name>: a LAN lobby made from a multiplayer save starts it, at the countdown's last step (sv_lobby_load.c). */
+static void Com_LoadMultiplayerGame_f(void) {
+    saveLobby_t lobby;
+    if (Cmd_Argc() != 2) { fprintf(stderr, "usage: mpload <name>\n"); return; }
+    if (!SV_ReadMultiplayerSave(Cmd_Argv(1), &lobby)) return;
+    if (!Cvar_Integer("dedicated", 0)) {
+        CL_SetGameplayBindings();
+        CL_BeginLoadingMap(lobby.map);
+    }
+    if (!SV_LoadMultiplayerGame(Cmd_Argv(1), lobby.map)) fprintf(stderr, "mpload: cannot load %s\n", Cmd_Argv(1));
+}
+
 /* Run the in-engine test registry and exit with the failure count.  Tests are
  * compiled into the game module only when it is built with -DBZ_TESTS; in a
  * production build the registry is empty and this reports zero tests. */
@@ -2300,6 +2399,7 @@ void Com_Init(int argc, cstring_t *argv) {
     Key_Init();
     Cmd_AddCommand("map", Com_Map_f);
     Cmd_AddCommand("load", Com_LoadGame_f);
+    Cmd_AddCommand("mpload", Com_LoadMultiplayerGame_f);
     Cmd_AddCommand("maps", Com_Maps_f);
     Cmd_AddCommand("path", Com_Path_f);
     Cmd_AddCommand("dir", Com_Dir_f);

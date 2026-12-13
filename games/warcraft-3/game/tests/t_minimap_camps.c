@@ -372,4 +372,31 @@ TEST(wc3_minimap_camps, markers_stay_out_of_saves_and_come_back_after_a_load) {
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
     mmc_end(&f);
 }
+
+/* A camp's marker stands for creeps out of sight (#848). Measured 2026-12-13 in 1.29.2 (probes mc1 to mc3: three
+ * paused creeps 300 apart, a FOG_OF_WAR_VISIBLE modifier over some of them): the disc stayed while the second or the
+ * third creep was in sight, went while the first one made was, alone or with others, and came back under fog. With
+ * fog off there are no discs (FogEnable(false) makes every unit seen). We sent the disc whatever the player saw. */
+TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_first_creep_is_in_sight) {
+    static UnitBalance_t b3 = { .level = 3 };
+    mmcFixture_t f;
+    edict_t *scout;
+
+    mmc_begin(&f);
+    scout = mmc_scout(0);
+    scout->runtime.sight_radius.day = scout->runtime.sight_radius.night = 150.0f;
+    FOR_LOOP(i, 3) mmc_creep(&b3, 300.0f + 200.0f * (float)i, 300.0f); /* one camp; the first made at x 300 */
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    scout->s.origin.x = 700.0f, scout->s.origin.y = 420.0f; /* sees the third creep only */
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    scout->s.origin.x = 300.0f; /* sees the first */
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 0);
+    scout->s.origin.x = scout->s.origin.y = -900.0f; /* back under fog */
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    mmc_end(&f);
+}
 #endif

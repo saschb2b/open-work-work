@@ -23,16 +23,16 @@
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // BZ_COMPAT_GUESS: retail damage threshold is unknown
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
-#define BOT_HERO_ITEM_SCAN_MS 1000u // BZ_COMPAT_GUESS: retail pickup cadence is unknown
-#define BOT_HERO_ITEM_RADIUS 600.0f // BZ_COMPAT_GUESS: retail ground-item radius is unknown
+#define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
+#define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
-/* BZ_COMPAT_GUESS, all three: retail's computer heroes use their items, but when is in no data file or script.
- * Below half its life a hero wastes little of a stock potion and is still above the 30% it flees at; below a
- * quarter of its mana most heroes cannot pay for a spell; within the base radius IsTowered uses here a fleeing
- * hero is home already and walks instead of spending its Staff of Teleportation. */
-#define BOT_HERO_HEAL_ITEM_FRACTION 0.5f // fraction of maximum life under which a hero uses a healing item
-#define BOT_HERO_MANA_ITEM_FRACTION 0.25f // fraction of maximum mana under which a hero uses a mana item
+/* BZ_COMPAT_GUESS: within the base radius IsTowered uses here a fleeing hero is home already and walks instead of
+ * spending its Staff of Teleportation. */
 #define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a hurt hero teleports home
+/* 1.29.2's computer heroes drank a Potion of Restoration in a fight at 87.5 and 90 hit points and kept it at 105 and
+ * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
+ * points, not a fraction or what the hero misses. BZ_COMPAT_GUESS: the cut between 90 and 101 is not measured closer. */
+#define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero in a fight drinks its Potion of Restoration
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
@@ -74,11 +74,12 @@ typedef enum {
 /* When a computer hero uses an item of one class, read by the hero item policy. The moments of the classes that
  * restore nothing are 1.29.2's, measured (docs/games/warcraft-3/player-ai.md#heroes-use-their-items). */
 typedef enum {
-    BOT_ITEM_RESTORE, /* when it is short of what the item gives back (G_BotUseRestoreItem) */
+    BOT_ITEM_RESTORE, /* when it misses what the item gives back, at its class's moment (G_BotUseRestoreItem) */
     BOT_ITEM_BUFF, /* in a fight, while no status of the class runs on it: with no target, or on itself */
     BOT_ITEM_FOE, /* in a fight, on the enemy it attacks */
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
+    BOT_ITEM_LAST, /* in a fight, under BOT_HERO_LAST_LIFE hit points, with no target */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -93,14 +94,15 @@ typedef struct {
 } botItemClass_t;
 
 /* Never used, as in 1.29.2's measured games: Scroll of Town Portal (AItp), Anti-magic Potion (Aami), Potion of Speed
- * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa). */
+ * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
+ * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
+ * (the engine drank them under a quarter of its mana until #580's measurement). Retail used Scroll of Restoration
+ * (AIra) and Healing Wards (Ahwd) beside an army, not for a hero alone or with three Footmen; when is not measured. */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
-    { MAKEFOURCC('A','I','m','a'), BOT_ITEM_RESTORE, 0, 1 }, /* ItemManaRestore: Potion of Mana, Mana Stone */
-    { MAKEFOURCC('A','I','r','e'), BOT_ITEM_RESTORE, 1, 2 }, /* ItemRestore: Potion of Restoration */
+    { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
     { MAKEFOURCC('A','I','r','g'), BOT_ITEM_RESTORE, 1, 2, 5 }, /* ItemRegenerate: Salve, Clarity, Regeneration */
     { MAKEFOURCC('A','I','h','a'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemAreaHeal: Scroll of Healing */
-    { MAKEFOURCC('A','I','m','r'), BOT_ITEM_RESTORE, 0, 1 }, /* ItemAreaMana: Scroll of Mana */
     { MAKEFOURCC('A','r','o','a'), BOT_ITEM_BUFF }, /* Roar: Scroll of the Beast */
     { MAKEFOURCC('A','I','d','a'), BOT_ITEM_BUFF }, /* ItemDefenseAoe: Scroll of Protection */
     { MAKEFOURCC('A','I','s','a'), BOT_ITEM_BUFF }, /* ItemSpeedAoe: Scroll of Speed */
@@ -2678,50 +2680,59 @@ static bool G_BotUnderItem(edict_t const *unit, uint32_t code) {
     return false;
 }
 
-/* What one use of the `row` item ability `code` gives back to `unit`: what it is short of below
- * BOT_HERO_HEAL_ITEM_FRACTION of its life or BOT_HERO_MANA_ITEM_FRACTION of its mana, up to the row's amounts. */
-static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, uint32_t code) {
-    edictStat_t const *hp = &unit->health, *mp = &unit->mana;
-    float const life = hp->value < hp->max_value * BOT_HERO_HEAL_ITEM_FRACTION ? hp->max_value - hp->value : 0.0f;
-    float const mana = mp->value < mp->max_value * BOT_HERO_MANA_ITEM_FRACTION ? mp->max_value - mp->value : 0.0f;
+/* What one use of the `row` item ability `code` gives back to `unit`: each of the row's amounts that the unit misses
+ * whole, or with `any` its life at any wound. Fix: what it missed under half its life or a quarter of its mana. The
+ * measured heroes of 1.29.2 waited for the whole amount: a Potion of Healing (250) went at 60% of a Mountain King's
+ * 700 life and not at 65%, and at 40% of an Archmage's 450 and not at 45%; Clarity's 200 mana at 25% of 285 and not
+ * at 30%. Only Healing Salve went on at any wound, at 95% (`any`). */
+static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, uint32_t code, bool any) {
+    float const life = row->life ? S_SpellData(code, 1, row->life) : 0.0f;
+    float const mana = row->mana ? S_SpellData(code, 1, row->mana) : 0.0f;
+    float const hurt = unit->health.max_value - unit->health.value, dry = unit->mana.max_value - unit->mana.value;
     if (G_BotUnderItem(unit, 0)) return 0.0f;
-    return (row->life ? MIN(life, S_SpellData(code, 1, row->life)) : 0.0f) +
-           (row->mana ? MIN(mana, S_SpellData(code, 1, row->mana)) : 0.0f);
+    return (life > 0.0f && (any ? hurt > 0.0f : hurt >= life) ? MIN(hurt, life) : 0.0f) +
+           (mana > 0.0f && dry >= mana ? mana : 0.0f);
 }
 
-/* What one use of `item` gives back, 0 for an item of no restore class, one whose cooldown group is running and one
- * that restores nothing wanted. `rest` asks for the items a hit interrupts (the row's dispel field is set: Healing
- * Salve, Clarity Potion, the Replenishment potions and scrolls), the others for the rest. An item with an Area
- * restores the friends inside it, the hero included, and is worth something only when BOT_HERO_AREA_ITEM_UNITS
- * of them want it. */
-static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool rest) {
+/* What one use of `item` gives back, 0 for an item of no restore class, one whose cooldown group is running, one
+ * whose moment has not come and one that restores nothing wanted. The moments are 1.29.2's (#580): an item a hit does
+ * not end (the row's dispel field 0: the healing potions, Scroll of Healing) waits for a fight, `quiet` false, as a
+ * Potion of Healing stayed in the pack of a hero at 15% for 70 s with no enemy near; one a hit ends (Healing Salve,
+ * the Replenishment potions and scrolls, Scroll of Regeneration) waits out a fight if it heals, while Clarity, which
+ * only gives mana, was drunk by an Archmage attacking. Healing Salve, the one-target healing item a hit ends, goes on
+ * at any wound. An item with an Area that a hit ends restores the friends inside it, the hero included, and is worth
+ * something only when BOT_HERO_AREA_ITEM_UNITS of them miss its amount whole: a Scroll of Regeneration was read for
+ * a Mountain King and three Footmen, never for the hero alone. A Scroll of Healing was read in a fight for the hero
+ * alone, so it counts the hero only. */
+static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet) {
     uint32_t const code = G_ItemUseCode(item), group = G_ItemCooldownCode(item, code);
     botItemClass_t const *row = G_BotItemClass(code);
     float const area = row ? S_SpellNumber(code, ABILITY_NUMBER_AREA, 1) : 0.0f;
+    bool const dispel = row && row->dispel && S_SpellData(code, 1, row->dispel) != 0.0f;
+    bool const heals = row && row->life && S_SpellData(code, 1, row->life) > 0.0f;
     float sum = 0.0f;
     uint32_t count = 0;
     if (!row || row->use != BOT_ITEM_RESTORE || (group && !S_SpellCooldownReady(hero, group)) ||
-        (row->dispel && S_SpellData(code, 1, row->dispel) != 0.0f) != rest) return 0.0f;
-    if (!(area > 0.0f)) return G_BotRestoreGain(hero, row, code);
+        (dispel ? heals && !quiet : quiet)) return 0.0f;
+    if (!(area > 0.0f) || !dispel) return G_BotRestoreGain(hero, row, code, dispel && !(area > 0.0f));
     FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SpellIsFriend(hero, unit)) &&
                   Vector2_distance(&unit->s.origin2, &hero->s.origin2) <= area &&
                   S_SpellAllowsAreaTarget(code, hero, unit)) {
-        float const gain = G_BotRestoreGain(unit, row, code);
+        float const gain = G_BotRestoreGain(unit, row, code, false);
         if (gain > 0.0f) sum += gain, count++;
     }
     return count >= BOT_HERO_AREA_ITEM_UNITS ? sum : 0.0f;
 }
 
-/* The hero uses the carried restore item of the `rest` kind that gives back the most; the lower slot wins a tie.
- * One item a scan. BZ_COMPAT_GUESS: retail's computer heroes drink their potions, but neither a data file nor an
- * AI script says when; the fractions in G_BotRestoreGain are this engine's rule. A potion takes no target and
- * Healing Salve a unit, the hero itself: G_OrderUseItem refuses the shape an item does not take before it does
- * anything, so the use is tried without a target and then on the hero. */
-static bool G_BotUseRestoreItem(edict_t *hero, bool rest) {
+/* The hero uses the carried restore item whose moment has come (G_BotRestoreValue: `quiet` is no fight and no enemy
+ * near) that gives back the most; the lower slot wins a tie. One item a scan. A potion takes no target and Healing
+ * Salve a unit, the hero itself: G_OrderUseItem refuses the shape an item does not take before it does anything, so
+ * the use is tried without a target and then on the hero. */
+static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
     float best = 0.0f;
     uint32_t slot = 0;
     FOR_LOOP(i, G_InventoryCapacity(hero)) {
-        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), rest);
+        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet);
         if (value > best) best = value, slot = i;
     }
     return best > 0.0f && (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero));
@@ -2758,6 +2769,9 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_HOME:
             if (escape && far && G_BotUseItem(hero, slot, home)) return true;
             break;
+        case BOT_ITEM_LAST:
+            if (fight && hero->health.value < BOT_HERO_LAST_LIFE && G_BotUseItem(hero, slot, NULL)) return true;
+            break;
         case BOT_ITEM_RESTORE:
             break;
         }
@@ -2775,7 +2789,10 @@ static edict_t *G_BotNearestGroundItem(edict_t *hero) {
         if (!rec || !rec->in_world) continue;
         ItemData_t const *data = G_ItemData(item->class_id);
         float distance = Vector2_distance(&hero->s.origin2, &item->s.origin2);
-        if (!data || distance > BOT_HERO_ITEM_RADIUS || !G_CanPickupItem(hero, item)) continue;
+        /* Fix: the reach was 600 from the hero's centre; 1.29.2's idle Mountain King went for an item 1030 away and
+         * left one 1050 away, 1000 past his collision of 32 (#869). */
+        if (!data || distance > BOT_HERO_ITEM_RADIUS + MAX(0.0f, hero->collision) || !G_CanPickupItem(hero, item))
+            continue;
         /* Fix: a full inventory kept the hero from every item. A tome or rune is used up where it is picked up
          * and needs no slot; only an item that would be carried does. */
         if (full && !G_ItemTypeUsedOnAcquire(hero, item->class_id, item->data.ItemData)) continue;
@@ -2825,8 +2842,8 @@ static bool G_BotBuyBestShopItem(player_t *player, edict_t *hero) {
 }
 
 /* A hero uses a restore item whenever it needs one, in a fight above all; taking and buying do not interrupt
- * combat. BZ_COMPAT_GUESS: scans use 600 world units for ground items and two seconds for purchases;
- * ItemData.prio ranks candidates. */
+ * combat. Ground items are looked for each second within BOT_HERO_ITEM_RADIUS of the hero's edge (measured, #869);
+ * BZ_COMPAT_GUESS: purchases every two seconds. ItemData.prio ranks candidates. */
 void G_BotUpdateHeroItems(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     edict_t *home;
@@ -2845,13 +2862,12 @@ void G_BotUpdateHeroItems(player_t *player) {
         /* Fix: a computer hero only took and bought items and died with its potions unused. Using one is no
          * script setting (common.ai has no call for it), so it runs whatever SetHeroesTakeItems and
          * SetHeroesBuyItems say. */
-        /* Fix: the regeneration items, which a hit interrupts, were never used. Out of combat (no fight, no enemy
-         * in the flee policy's danger radius) a hero uses them first: they are meant for the quiet between fights,
-         * and while one runs (G_BotUnderItem) no potion is spent on top of it. */
+        /* Quiet is no fight and no enemy in the flee policy's danger radius: the regeneration items, which a hit
+         * interrupts, wait for it, and the potions wait for its end (G_BotRestoreValue). While a regeneration item
+         * runs (G_BotUnderItem) nothing is spent on top of it. */
         quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero, false);
         if (G_BotReadingPortal(hero) || G_BotUseCombatItem(player, hero, G_BotUnitAlive(home) ? home : NULL) ||
-            (quiet && G_BotUseRestoreItem(hero, true)) ||
-            G_BotUseRestoreItem(hero, false) || unit_affectingcombat(hero)) continue;
+            G_BotUseRestoreItem(hero, quiet) || unit_affectingcombat(hero)) continue;
         if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
                 continue;

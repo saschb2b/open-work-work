@@ -249,6 +249,8 @@ typedef struct {
     color32_t tint; /* Multiplies the model's colour; zero alpha draws it untinted. */
 } drawSprite_t;
 
+#include "tr_minimap.h"
+
 typedef struct {
     model_t const *model; /* Server-selected asset; NULL uses the menu default. */
     texture_t const *skin;
@@ -293,6 +295,11 @@ typedef struct {
     uint32_t x, y, w, h; /* the records that differ from the file the renderer has: w by h from column x, row y */
 } mapFilePart_t;
 
+/* Renderer submissions since BeginFrame, sampled by the screen overlay and profiler before drawing the cursor. */
+typedef struct {
+    uint64_t draws, vertices, triangles, instances;
+} frameStats_t;
+
 typedef struct {
     void (*Init)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     void (*Shutdown)(void);
@@ -310,7 +317,7 @@ typedef struct {
     rect_t (*GetUISceneRect)(void);
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */
     void (*SetUIScene)(rect_t const *scene);
-    uint32_t (*GetDrawCalls)(void);
+    frameStats_t (*GetFrameStats)(void);
     void (*SetWindowSize)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     /* Minimise, maximise (out of fullscreen first) or restore the window; a hidden window (vid_hidden) keeps its
      * size and state, so scripted shots stay the size they ask for. */
@@ -381,6 +388,8 @@ typedef struct {
     /* A team colour index's RGB in the palette the player chose (alpha 255): what a UIFLAG_TEAM_COLOR text, the
      * gamepad radial's sector and the editor's player boxes draw. Last, so the members before it keep their offsets. */
     color32_t (*TeamColor)(uint32_t team);
+    /* One minimap ping (tr_minimap.h). Last, so the members before it keep their offsets. */
+    void (*DrawMinimapPing)(drawMinimapPing_t const *ping);
 } refExport_t;
 
 

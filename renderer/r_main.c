@@ -1210,15 +1210,10 @@ void R_DrawIndexedBuffer(buffer_t const *buffer, uint32_t num_indices) {
     R_Call(glDrawElements, GL_TRIANGLES, num_indices, GL_UNSIGNED_INT, NULL);
 }
 
-typedef struct {
-    uint64_t draws, vertices, triangles, instances;
-    uint64_t program_requests, program_binds;
-} renderStats_t;
-
-static renderStats_t r_frame_stats, r_stats_accum;
+static frameStats_t r_frame_stats, r_stats_accum;
 static uint32_t r_stats_frames, r_stats_start;
 
-uint32_t R_GetFrameDrawCalls(void) { return (uint32_t)r_frame_stats.draws; }
+static frameStats_t R_GetFrameStats(void) { return r_frame_stats; }
 
 /* Count submitted work at the renderer boundary, including instanced amplification. */
 void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
@@ -1230,13 +1225,15 @@ void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
 
 /* Emit one averaged line per second so profiling logs remain readable. */
 static void R_FinishFrameStats(void) {
+    static uint64_t program_requests, program_binds;
     uint32_t now = SDL_GetTicks(), elapsed;
     uint32_t texture_requests, texture_skipped, texture_binds, texture_units;
     shaderBindStats_t programs = R_GetShaderBindStats();
 
     r_stats_accum.draws += r_frame_stats.draws; r_stats_accum.vertices += r_frame_stats.vertices;
     r_stats_accum.triangles += r_frame_stats.triangles; r_stats_accum.instances += r_frame_stats.instances;
-    r_stats_accum.program_requests += programs.requests; r_stats_accum.program_binds += programs.binds;
+    program_requests += programs.requests;
+    program_binds += programs.binds;
     r_stats_frames++;
     if (!r_stats_start) r_stats_start = now;
     elapsed = now - r_stats_start;
@@ -1247,10 +1244,11 @@ static void R_FinishFrameStats(void) {
                 r_stats_frames * 1000.0 / elapsed, (double)r_stats_accum.draws / r_stats_frames,
                 (double)r_stats_accum.vertices / r_stats_frames, (double)r_stats_accum.triangles / r_stats_frames,
                 (double)r_stats_accum.instances / r_stats_frames, r_stats_frames, elapsed,
-                (double)r_stats_accum.program_requests / r_stats_frames, (double)r_stats_accum.program_binds / r_stats_frames);
+                (double)program_requests / r_stats_frames, (double)program_binds / r_stats_frames);
         fprintf(stderr, "[R_TEXCACHE] requests=%u skipped=%u binds=%u active_calls=%u\n",
                 texture_requests, texture_skipped, texture_binds, texture_units);
     }
+    program_requests = program_binds = 0;
     memset(&r_stats_accum, 0, sizeof(r_stats_accum)); r_stats_frames = 0; r_stats_start = now;
 }
 
@@ -1453,7 +1451,7 @@ refExport_t R_GetAPI(refImport_t imp) {
         .GetWindowSize = R_GetWindowSize,
         .GetUISceneRect = R_UISceneRect,
         .SetUIScene = R_SetUIScene,
-        .GetDrawCalls = R_GetFrameDrawCalls,
+        .GetFrameStats = R_GetFrameStats,
         .SetWindowSize = R_SetWindowSize,
         .SetWindowState = R_SetWindowState,
         .GetWindowState = R_GetWindowState,
@@ -1488,5 +1486,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .UpdateMapFile = R_UpdateMapFile,
         .UpdateMapFilePart = R_UpdateMapFilePart,
         .TeamColor = R_TeamColor,
+        .DrawMinimapPing = R_DrawMinimapPing,
     };
 }

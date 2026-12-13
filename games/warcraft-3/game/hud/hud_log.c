@@ -10,7 +10,10 @@
 void UI_LoadHudLog(void) {
     if (hud.log.LogDialog) return;
     if (!LogDialog_Load(&hud.log)) return;
+    /* LogDialog.fdf gives no anchor; 1.29.2 lifts the Log 0.0485 above the screen's centre, just under the top bar.
+     * It sat centred, about 50 px lower at 800x600, until measured (#815). */
     UI_CenterFrame(hud.log.LogDialog);
+    UI_SetPoint(hud.log.LogDialog, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.0485f);
     UI_SetOnClick(hud.log.LogOkButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
 }
 
@@ -30,7 +33,9 @@ void UI_MessageLogAppend(edict_t *ent, cstring_t text) {
     snprintf(client->message_log.entries[index], WC3_MESSAGE_LOG_ENTRY_SIZE, "%s", text);
 }
 
-static cstring_t MessageLogText(gameClient_t *client) {
+/* The log oldest first, an entry a line, for the Log and the Messaging dialog's history alike. The Log put a blank
+ * line between entries until 1.29.2 was measured without one (#814). */
+cstring_t UI_MessageLogText(gameClient_t const *client) {
     size_t used = 0;
 
     hud.log_text[0] = '\0';
@@ -38,9 +43,8 @@ static cstring_t MessageLogText(gameClient_t *client) {
 
     for (uint32_t i = 0; i < client->message_log.count; i++) {
         uint32_t index = (client->message_log.first + i) % WC3_MESSAGE_LOG_MAX_ENTRIES;
-        cstring_t separator = i ? "|n|n" : "";
         int written = snprintf(hud.log_text + used, sizeof(hud.log_text) - used,
-                               "%s%s", separator, client->message_log.entries[index]);
+                               "%s%s", i ? "|n" : "", client->message_log.entries[index]);
         if (written < 0) break;
         if ((size_t)written >= sizeof(hud.log_text) - used) {
             used = sizeof(hud.log_text) - 1;
@@ -62,7 +66,7 @@ static void UI_WriteLogWindow(edict_t *ent) {
         return;
     }
 
-    UI_SetTextPointer(hud.log.LogArea, MessageLogText(client));
+    UI_SetTextPointer(hud.log.LogArea, UI_MessageLogText(client));
     UI_SetOnClick(hud.log.LogOkButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
     UI_WriteWindow(ent, hud.log.LogDialog, &MAKE(uiWindowDef_t,
         .id = BZ_WC3_WINDOW_LOG, .class_id = BZ_WC3_WINDOW_LOG,

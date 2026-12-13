@@ -14,7 +14,8 @@
  * owns it (unit_spell_code_for_order resolves a unit's concrete alias from it; 0 for every other order, whose spell
  * answers it through its profile Order, S_AbilityOrder). Cold Arrows' three rows name AHca, the AbilityData code of
  * AHca, ACcw and ANfa, whose profiles name no order: retail binds them to the class, and S_ToggleOrder and
- * S_ArrowTargetOrder read them from here (target, on, off; issue #510). A name
+ * S_ArrowTargetOrder read them from here (target, on, off; issue #510). The creeps' Heal (Anhe, Anh1, Anh2) is bound
+ * to "creepheal", "creephealon" and "creephealoff" although its profile names the Priest's "heal" orders (#873). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -230,9 +231,9 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "uncoldarrows", 852245, MAKEFOURCC('A','H','c','a') },
     { "creepanimatedead", 852246, 0 },
     { "creepdevour", 852247, 0 },
-    { "creepheal", 852248, 0 },
-    { "creephealon", 852249, 0 },
-    { "creephealoff", 852250, 0 },
+    { "creepheal", 852248, MAKEFOURCC('A','n','h','e') },
+    { "creephealon", 852249, MAKEFOURCC('A','n','h','e') },
+    { "creephealoff", 852250, MAKEFOURCC('A','n','h','e') },
     { "creepthunderbolt", 852252, 0 },
     { "creepthunderclap", 852253, 0 },
     { "poisonarrowstarg", 852254, 0 },

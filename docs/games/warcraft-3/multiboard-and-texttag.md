@@ -19,7 +19,7 @@ Destroying a multiboard sets `item->board = -1` so outstanding item handles no l
 
 Multiboard (17): create/destroy, display, minimize/`IsMultiboardMinimized`, title, row/column count, get/release item, per-item style/value/color/width/icon, broadcast style/width.
 
-TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity, visibility, permanent, lifespan, fadepoint.
+TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity (a share of the viewport's height a second, [measured](attack-damage.md#combat-text-velocity)), visibility, permanent, lifespan, fadepoint.
 
 `IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered. `MultiboardSetTitleTextColor` is still ignored. Boards take any size; see [Size and storage](#size-and-storage).
 
@@ -156,6 +156,11 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   (`level.team_resources_collapsed_clients`). A folded board writes no backdrop, list or cells, and the button's
   enabled/pushed/disabled-pushed backdrops show `MultiboardMaximizeButton*` (down arrow) instead of
   `MultiboardMinimizeButton*` (up arrow); the disabled backdrop keeps `EscMenuButtonBackground` as the FDF says.
+  A folded strip is as wide as its title, not the cells: probe `mb.w3m` (BootyBay, a 4x3 board of 0.06 cells
+  folded at 21 s, titled "Duel Time : 331", then "AB", then a sentence wider than the cells, opened again at 81 s)
+  drew each folded title in a strip of its own size beside the button, and the cells' width once opened. Poke War
+  v1.2 folds its 6-column "Duel Time" board this way. `MultiboardWrite` sends no least width while folded; the Team
+  Resources board follows the same rule (not probed on its own).
   `MakeButtonBackdrop` keeps a part's own skin key rather than the EscMenu role art.
 - **Team Resources** uses the same writer with synthesized cells: the owner's name in the player color, gold and lumber
   with their skin icons, food `used/cap` red at cap. Its title is a literal "Team Resources" (TODO: GlobalStrings'
@@ -232,6 +237,36 @@ which ends every other session's game in that prefix too.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 
 Do not widen `entityState_t` / `playerState_t` for either widget.
+
+## Text tag layout
+
+1.29.2 draws a text tag in screen space, the same size at every camera distance, standing on its position. Measured
+with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #781); pixels are at 720 lines, so 1200 px make one canvas unit:
+
+| What | 1.29.2 | Here |
+|---|---|---|
+| Font | `TextTagSize2Height(s)` = `s * 0.023 / 10` of the viewport's height: lines 17, 25-26 and 33 px apart at sizes 10, 15 and 20 | registered at `height * 0.6 * 1000` font coordinates (`G_TextTagPresentation`); it was `height * 500`, 5/6 as tall |
+| Line pitch | one em | `lineAdvance` = the registered em (`CL_FontEm`) |
+| Left edge | 33-34 px right of the position, at sizes 10 and 20 and camera distances 1650 and 2500 | `UI_TEXTTAG_INDENT` 0.027 |
+| Bottom | the last line's descenders on the position; more lines grow upwards | `FONT_JUSTIFYBOTTOM` on the position |
+| Wrap | words wrap at about 236 px: a 222 px line of words stayed, 238 px wrapped; a word longer than a line breaks mid-word, and no glyph began past 235 px | `UI_TEXTTAG_WRAP` 0.197, `DRAW_WORD_WRAP` |
+
+`CL_FloatingTextLayout` in `client/cl_tent.c` lays out `TE_TEXT_TAG` labels that way; `TE_FLOATING_TEXT`
+([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
+hung from its position unwrapped, its left edge on it.
+
+Two differences remain, both in the shared text renderer: our FRIZQT glyphs are as wide as 1.29.2's but advance 1-2 px
+more each, so a line runs about 4.5 % longer ("Pick The Hero Of" at size 15: 183 px there, 192 here) and a size 20
+"Of Your Choice!" wraps once more; and 1.29.2 keeps on the line the glyph of a long word that crosses the wrap width,
+where `R_WrapBefore` moves it to the next line (#905, #906). Together they put 11 letters of a size 20 word on a line
+where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
+
+```bash
+build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \
+    -j tools/parity/probes/texttag-layout.j -save build/texttag-layout.w3x
+python3 tools/oww.py retail build/texttag-layout.w3x --result texttag-layout.txt --timeout 120 --size 1280x720 \
+    --fullscreen --driver "ffmpeg -f x11grab -video_size 1280x720 -framerate 1 -i \$DISPLAY -t 75 build/ttl/f%03d.png"
+```
 
 A multiboard displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
 [Map Initialization](leaderboards.md#map-initialization).

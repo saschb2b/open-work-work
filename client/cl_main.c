@@ -40,7 +40,8 @@ menuExport_t menu;
 struct client_static cls;
 struct client_state cl;
 
-#define CL_TIMEOUT_MSEC 10000
+#define CL_TIMEOUT_MSEC 10000 // ms; a host silent this long in the lobby or the game is gone (connect retries too)
+#define CL_LOADING_TIMEOUT_MSEC 120000 // ms; on the loading plaque: Q2's cl_timeout and the plaque's own guard (cl_scrn.c)
 #define CL_LOADING_PUMP_MSEC 16 // milliseconds; one 60 Hz platform pump; bounds checkpoint overhead during loading
 
 typedef struct { cstring_t name; xcommand_t call; } clMenuCommand_t;
@@ -215,7 +216,14 @@ static void CL_SendDisconnect(void) {
 
 static void CL_CancelCinematicSession(void);
 
+/* The menu's screen after leaving: the disconnect notice, the one the menu returns to after a replay (1.29.2's Single
+ * Player menu, where View Replay is), or the main menu. */
+static cstring_t CL_DisconnectMenu(bool notify, bool replay) {
+    return notify ? "menu_disconnected" : replay ? "menu_replay_ended" : "menu_main";
+}
+
 static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu) {
+    bool const replay = CL_ReplayActive();
     Sys_UpdateLoadingPresentation(false, 1.0f, true);
     CL_CancelCinematicSession();
     Cbuf_ClearDefer();
@@ -240,11 +248,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     }
     Cvar_Set("map", "");
     CL_ResumeMenu();
-    if (notify) {
-        CL_MenuCommand("menu_disconnected");
-    } else {
-        CL_MenuCommand("menu_main");
-    }
+    CL_MenuCommand(CL_DisconnectMenu(notify, replay));
 }
 
 void CL_UseLoopback(void) {
@@ -592,6 +596,7 @@ update:
     game->rejoin = rejoin;
     CL_InfoValue(info, "hostname", game->hostname, sizeof(game->hostname));
     CL_InfoValue(info, "mapname", game->mapname, sizeof(game->mapname));
+    CL_InfoValue(info, "host", game->host, sizeof(game->host));
     CL_InfoValue(info, "players", value, sizeof(value));
     game->players = (uint32_t)atoi(value);
     CL_InfoValue(info, "maxplayers", value, sizeof(value));
@@ -1644,6 +1649,13 @@ TEST(client_session, menu_rebuild_defaults_to_main_menu_target) {
             "menu_single_player_campaign");
 }
 
+/* Leaving a replay returns to the menu's screen for it (1.29.2's Single Player menu), a game to the main menu. */
+TEST(client_session, leaving_a_replay_returns_to_the_menus_replay_screen) {
+    T_STREQ(CL_DisconnectMenu(false, true), "menu_replay_ended");
+    T_STREQ(CL_DisconnectMenu(false, false), "menu_main");
+    T_STREQ(CL_DisconnectMenu(true, true), "menu_disconnected");
+}
+
 TEST(client_session, menu_rebuild_clears_world_scope_before_returning_to_menu) {
     clMenuLife_t old_life = cl_menu_life;
     cl_menu_life = CL_MENU_READY;
@@ -1772,6 +1784,7 @@ void CL_Init(void) {
         .FS_FreeFile = FS_FreeFile,
         .FS_IsArchiveMounted = FS_IsArchiveMounted,
         .FS_FileTime = FS_LooseFileTime,
+        .MapHeaderName = FS_MapHeaderName,
         .FS_GetFileList = CL_UI_GetFileList,
         .FS_RegisterArchiveMapSource = FS_RegisterArchiveMapSource,
         .FS_WriteFile = CL_UI_WriteFile,
@@ -1779,6 +1792,8 @@ void CL_Init(void) {
         .UserPath = FS_UserPath,
         .ListSaves = FS_ListSaves,
         .GetSaveMap = SV_GetSaveMap,
+        .ListMultiplayerSaves = FS_ListMultiplayerSaves,
+        .ReadMultiplayerSave = SV_ReadMultiplayerSave,
         .DeleteSave = FS_DeleteSave,
         .LoadSavedGame = CL_UI_LoadSavedGame,
         .ListReplays = CL_ReplayList,
@@ -2077,6 +2092,26 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
 }
 
+/* A LAN reply names its host player ("host", issue #730), after whom the game's browser names the game; a reply
+ * without the key, from a host before it, names no one. */
+TEST(client_session, lan_reply_names_its_host_player) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28120) };
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    CL_TestLanInfo(&a, "info\n\\hostname\\Twin Rivers\\mapname\\Test.w3m\\host\\hosty");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].host, "hosty");
+    T_STREQ(cl_lan_servers[0].hostname, "Twin Rivers");
+    CL_TestLanInfo(&a, "info\n\\hostname\\Twin Rivers\\mapname\\Test.w3m");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].host, "");
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
 /* Periodic LAN refreshes keep answering hosts, tolerate up to CL_LAN_MAX_MISSED missed replies (packet loss),
  * reset the miss counter when a host replies again, and drop a silent host once it misses too many in a row. */
 TEST(client_session, lan_refresh_expires_silent_hosts_after_missed_probes) {
@@ -2236,15 +2271,34 @@ void CL_SendCmd(void) {
     Netchan_Transmit(NS_CLIENT, &cls.netchan);
 }
 
-static void CL_CheckTimeout(void) {
-    if (cls.state < ca_connected || cl_last_packet_time == 0) {
-        return;
-    }
-    if (cl_realtime - cl_last_packet_time <= CL_TIMEOUT_MSEC) {
-        return;
-    }
-    CL_Disconnect("Connection to host timed out.", true);
+/* A host loading the map, and a saved game after it, sends nothing until it is done: on a busy or slow machine that
+ * passed 10 s and every guest left the starting game (#883). On the loading plaque a guest waits as the plaque does. */
+static bool CL_HostTimedOut(void) {
+    uint32_t const limit = cls.disable_screen ? CL_LOADING_TIMEOUT_MSEC : CL_TIMEOUT_MSEC;
+    return cls.state >= ca_connected && cl_last_packet_time && cl_realtime - cl_last_packet_time > limit;
 }
+
+static void CL_CheckTimeout(void) {
+    if (CL_HostTimedOut()) CL_Disconnect("Connection to host timed out.", true);
+}
+
+#ifdef BZ_TESTS
+TEST(client_session, a_loading_guest_waits_for_a_host_still_loading) {
+    struct client_static old_cls = cls;
+    uint32_t old_time = cl_last_packet_time, old_real = cl_realtime;
+    cls.state = ca_connected, cls.disable_screen = 1, cl_last_packet_time = 1000;
+    cl_realtime = cl_last_packet_time + CL_TIMEOUT_MSEC + 5000; /* the host is still loading a save */
+    T_ASSERT(!CL_HostTimedOut());
+    cl_realtime = cl_last_packet_time + CL_LOADING_TIMEOUT_MSEC + 1;
+    T_ASSERT(CL_HostTimedOut());
+    cls.state = ca_active, cls.disable_screen = 0; /* in the game, 10 s of silence still ends it */
+    cl_realtime = cl_last_packet_time + CL_TIMEOUT_MSEC + 1;
+    T_ASSERT(CL_HostTimedOut());
+    cl_realtime = cl_last_packet_time + CL_TIMEOUT_MSEC;
+    T_ASSERT(!CL_HostTimedOut());
+    cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
+}
+#endif
 
 /* Set up the netchan to point at a remote server and send an initial
  * connection request.  The server will respond with an out-of-band

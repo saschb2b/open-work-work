@@ -162,7 +162,7 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
             shortcut_bar_y[kind][shortcut_vital_counts[kind]] = frame->points.y[FPP_MIN].offset;
             shortcut_vital_entities[kind][shortcut_vital_counts[kind]++] = (uint32_t)frame->value;
         }
-    } else if (frame->flags.type == FT_STRING) {
+    } else if (frame->flags.type == FT_TEXT) { /* the count's digit, an overlay caption over its box */
         shortcut_count_parented = true;
         if (frame->text && !strcmp(frame->text, "2")) shortcut_skill_count_seen = true;
     }
@@ -383,7 +383,7 @@ TEST(wc3_shortcuts, hero_function_key_requires_quick_second_press_to_center) {
     T_FEQ(client->camera.state.position.y, 144.0f, 0.001f);
 }
 
-TEST(wc3_shortcuts, hero_buttons_match_multiselect_order) {
+TEST(wc3_shortcuts, hero_buttons_follow_creation_not_multiselect_order) {
     gameClient_t *client = &game.clients[0];
     edict_t *clent;
     edict_t *heroes[3];
@@ -418,10 +418,13 @@ TEST(wc3_shortcuts, hero_buttons_match_multiselect_order) {
         G_SelectEntity(client, heroes[i]);
     }
 
+    /* The multiselect panel orders by priority; the Hero buttons, as in 1.29.2, by the order the Heroes came into
+     * play (here one frame, so edict order). */
     T_EQ(G_GetOrderedSelectedUnits(client, ordered, 3), 3);
     T_ASSERT(ordered[0] == heroes[1]);
     T_ASSERT(ordered[1] == heroes[2]);
     T_ASSERT(ordered[2] == heroes[0]);
+    FOR_LOOP(i, 3) ordered[i] = heroes[i];
 
     shortcut_root_number = 0;
     shortcut_root_extended = false;

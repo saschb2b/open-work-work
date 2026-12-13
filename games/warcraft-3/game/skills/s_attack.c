@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "../g_tournament.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -31,6 +32,7 @@ static bool attack_target_out_of_base_range(edict_t *ent);
 static bool attack_target_too_close(edict_t *ent);
 static bool attack_is_cooling_down(edict_t const *ent);
 static bool attack_cooldown_elapsed(edict_t *ent);
+static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
@@ -814,12 +816,15 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         S_UnitIsCycloned(target) || M_IsDead(target)) {
         return false;
     }
+    /* whosyourdaddy: an attack on the player's unit does nothing (1.29.2, issue #623). */
+    if (is_attack && G_PlayerChatCheat(target->s.player, CHAT_CHEAT_GOD)) return false;
     /* Instant-kill follows the same combat path for units and attackable destructables; the old
      * SVF_MONSTER target gate accidentally excluded gates, trees, and crates from the cheat. */
     instant_kill = attacker && (attacker->svflags & SVF_MONSTER) &&
                    ((target->svflags & SVF_MONSTER) ||
                     (G_IsDestructable(target) && G_DestructableCanBeAttackedBy(attacker, target))) &&
-                   G_PlayerInstantKill(attacker->s.player);
+                   (G_PlayerInstantKill(attacker->s.player) ||
+                    (is_attack && G_PlayerChatCheat(attacker->s.player, CHAT_CHEAT_GOD)));
     /* An illusion's damage dealt factor scales all it deals (primary hit, splash, bonuses included) rather than
      * adding to the percent auras; stock 0 deals nothing, so no on-hit effect follows either. */
     if (attacker && !instant_kill)
@@ -865,6 +870,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     }
     /* Only real post-mitigation unit damage should refresh the owning Hero shortcut's transient attack warning. */
     G_AlertHeroShortcutDamage(target);
+    G_TournamentHit(target, attacker, damage);
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
         if (target->unit_state->statuses[i].level && target->unit_state->statuses[i].code == MAKEFOURCC('B','U','s','l'))
             unit_removestatus(target, target->unit_state->statuses + i, STATUS_REMOVE_SCRIPT);
@@ -891,6 +897,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         return true;
     }
     G_AddHealth(target, -damage);
+    target->hurt_time = level.time;
     G_ConstructionDamaged(target, damage);
     G_CreepGuardDamaged(target);
     /* Only a survivor reacts to the hit. A killing blow goes straight to die();
@@ -1488,6 +1495,12 @@ static void ai_melee(edict_t *ent) {
         attack_walk(ent);
         return;
     }
+    /* Fix: once the hit is dealt (wait spent), the rest of the swing animation is time between two swings, with the
+     * cast turn of ai_melee_cooldown. A unit whose swing outlasts its weapon cooldown starts the next one from the
+     * animation's end (attack_melee_cooldown) without that move, so a creep Blademaster had his turn only as the fight
+     * started and never cast Wind Walk under a third mid-fight; 1.29.2's did 0.3 s after (#819). */
+    if (ent->wait <= 0.0f && G_TryUnitSwingAutocast(ent)) return;
+    if (attack_swing_again(ent)) return;
     unit_facegoal(ent);
     unit_runwait(ent, damage_target);
 }
@@ -1662,6 +1675,18 @@ static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
     attack_backdate(ent, lag);
 }
 
+/* Fix (#874): once a swing's hit is dealt (wait spent) and its weapon cooldown and backswing have run out, the next
+ * swing starts, cutting the rest of the animation, as 1.29.2's does; it waited for the animation's end (the move's
+ * endfunc), so a creep Blademaster whose 1.167 s Attack outlasted his 0.994 s cooldown swung every 1.2 s and missed
+ * every sixth second of 1.29.2's hits. A shot already enters recovery at release (throw_missile). Says whether it took
+ * the tick: it turns first when the target moved. */
+static bool attack_swing_again(edict_t *ent) {
+    int32_t lag;
+    if (ent->wait > 0.0f || attack_is_cooling_down(ent) || attack_backswing_remaining(ent) > 0.0f) return false;
+    if ((lag = attack_turn(ent)) >= 0) attack_swing(ent, attack_melee, lag);
+    return true;
+}
+
 /* Weapon cooldown advances independently of the owning think callback; recovery remains move-local. */
 static bool attack_cooldown_elapsed(edict_t *ent) {
     float const step = FRAMETIME / 1000.0f;
@@ -1676,8 +1701,9 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
-    /* Between two swings the attacker has its autocast turn; it used to get none until the target died. */
-    if (G_TryUnitCombatAutocast(ent)) return;
+    /* Between two swings the attacker has its autocast turn, unless it attacks on an order (G_TryUnitSwingAutocast);
+     * it used to get none until the target died. */
+    if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* follow the target between swings; the next one waits for the turn */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
@@ -1701,7 +1727,7 @@ static void ai_ranged_cooldown(edict_t *ent) {
         return;
     }
     /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
-    if (G_TryUnitCombatAutocast(ent)) return;
+    if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
@@ -1735,7 +1761,12 @@ static void ai_attack_walk(edict_t *ent) {
             return;
         }
         if (!S_UnitCanTranslate(ent)) return;
-        if (ent->goalentity->targtype == TARG_WALL)
+        /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
+         * and a 3x3-cell mover lay inside the room the gate closes (NightElfX01's prison), so every Archer and
+         * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
+         * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
+         * footprint and takes it now; a unit across water still waits on its side. */
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
             unit_changeangle(ent);
         else
             unit_changeangle_for_radius(ent, ent->collision);
@@ -2176,6 +2207,8 @@ static void ai_attackmove_walk(edict_t *ent) {
 
 static umove_t attackmove_move_walk = { "walk", ai_attackmove_walk, NULL, CAbilityAttack, .travel = true };
 
+bool S_AttackMoveWalking(edict_t const *unit) { return unit && unit->currentmove == &attackmove_move_walk; }
+
 /* Begin (or resume, after a kill) attack-moving toward a waypoint. */
 void order_attackmove(edict_t *self, edict_t *waypoint) {
     if (S_GoldMineWorkerIsInside(self) || !waypoint)
@@ -2195,21 +2228,11 @@ void order_attackmove(edict_t *self, edict_t *waypoint) {
     unit_setmove(self, &attackmove_move_walk);
 }
 
+/* The Attack button's ground click: 1.29.2 attack-moves the group in formation, in the move's slots (#792,
+ * docs/games/warcraft-3/formation-movement.md). Each unit used to attack-move to the point itself at its own speed. */
 static bool attackmove_selectlocation(edict_t *clent, vec2_t const *location) {
-    bool any = false;
+    bool const any = S_MovePlayerGroupOrder(clent, location, "attack");
 
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-        vec2_t target = *location;
-        if ((ent->aiflags & AI_IMMOBILE) || ent->data.UnitBalance->speed <= 0) {
-            continue;
-        }
-        CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
-        if (G_IssueUnitPointOrder(ent, "attack", &target,
-                                  clent->client->menu.order_queued,
-                                  clent->client->ps.number, 0.0f)) {
-            any = true;
-        }
-    }
     if (any) {
         G_QueueAttackOrderSound(G_GetMainControllableUnit(clent->client));
         G_SendPointConfirmation(clent, location, true);

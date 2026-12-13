@@ -19,6 +19,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   out, Ctrl-C and SIGTERM included; other scripts get the same from `oww.run_owned` and `oww.stop_on_signals`
   (`tests/test_oww_owned.py`):
   - `doctor`: what this machine has (toolchain, game data, what is built);
+  - `broadcast` (`oww_broadcast.py`) shares a window selected in a browser as a delayed video feed for OBS or
+    late LAN viewers. See [Tournament and Cinema](../docs/games/warcraft-3/observers.md#tournament-and-cinema).
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
     the debug tree as it is;
@@ -49,7 +51,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `retail MAP [--result NAME] [--driver CMD]`, `retail --cleanup`: retail 1.29.2 under Wine on an Xvfb and in a
     Wine prefix of its own, stopped on every way out (`oww_retail.py`,
-    [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`.
+    [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`. `--clicks NAME` clicks what
+    the map asks for in its PreloadGenEnd file NAME (`oww_clicks.py`). `tests/test_oww_clicks.py`.
 - `oww_editor.py`: cross-platform client for the map editor's live AI bridge (`session.json`, `request.cmd` ->
   `response.json`), used by `oww.py editor` and `oww_mcp.py`. `tests/test_oww_editor.py`.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that

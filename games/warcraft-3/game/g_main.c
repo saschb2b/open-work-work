@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
@@ -842,10 +843,11 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_ResetAttackAlerts();
     G_MinimapMarkersReset();
     G_SetCreepCampMarkersShown(-1, true); /* each map starts with the creep camps shown, as retail's does */
+    G_SetFormationOn(-1, true); /* and with formation movement on, as each 1.29.2 game did (g_formation.c) */
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
     G_SetMapUpgradeOverrides(CM_GetMapInfo());
-    G_LoadCustomKeys(); /* after the map's objects, which its sections may name */
+    G_ResetCustomKeys(); /* each client sends its file before begin, after the map's objects its sections may name */
     /* SV_Map already wiped CS_IMAGES/CS_FONTS. Bind every panel once so write
      * paths do not parse FDF on first use. */
     UI_LoadHud();
@@ -1292,6 +1294,20 @@ static box2_t G_CineFilterUV(void) {
                 .max = { LerpNumber(a.max.x, b.max.x, k), LerpNumber(a.max.y, b.max.y, k) });
 }
 
+/* The map's filter, or with none the dim 1.29.2 drew over the world behind a script dialog, the Game Menu, Quests
+ * and the Log (#835, #922: 0.38 of the world stayed). Not under the chat box nor PauseGame, and the Game Menu over a
+ * PauseGame dimmed nothing. Ours drew the world at full brightness under all of them. Written each frame and when a
+ * modal opens or closes, as a modal pauses a single-player game on the same call. */
+static void G_WriteClientCineFilter(gameClient_t *client) {
+    color32_t const color = G_CineFilterColor();
+    bool const dim = !color.a && client->modal_flags && !level.script_paused;
+    client->ps.cinefilter_image = color.a ? level.cinefilter.texture : 0;
+    client->ps.cinefilter_color = dim ? MAKE(color32_t, 0, 0, 0, WC3_DIALOG_DIM_ALPHA) : color;
+    client->ps.cinefilter_blendmode = dim ? BLEND_MODE_BLEND : level.cinefilter.blendmode;
+    client->ps.cinefilter_uv = G_CineFilterUV();
+    client->ps.cinefilter_texmapflags = dim ? TEXMAP_FLAG_NONE : level.cinefilter.texmapflags;
+}
+
 bool G_SkipCutscene(void) {
     cstring_t value;
 
@@ -1596,9 +1612,6 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
 }
 
 static void G_RunClients(void) {
-    color32_t const cinefilter_color = G_CineFilterColor();
-    uint32_t const cinefilter_image = cinefilter_color.a ? level.cinefilter.texture : 0;
-    box2_t const cinefilter_uv = G_CineFilterUV();
     G_UpdateUnitResponsePresentation();
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients+i;
@@ -1653,6 +1666,13 @@ static void G_RunClients(void) {
             client->camera.state.position = client->camera.pan.destination;
             G_ClearCameraPan(client);
         }
+        /* Compose after the ordinary camera. A director never takes ownership
+         * of scripted pans, the player's zoom or a manual camera target. */
+        vec2_t shot;
+        if (G_TournamentShot(client, &shot)) {
+            client->ps.vieworigin = G_MakeCameraOrigin(client, shot.x, shot.y, 0);
+            client->ps.distance = MAX(client->ps.distance, 2200.0f);
+        }
         if (client_ent) client_ent->s.origin = client->ps.vieworigin;
         /* Transmission scene and voice lifetimes are independent. Blizzard.j
          * keeps the portrait scene alive past the voice, so Portrait Talk must
@@ -1677,11 +1697,7 @@ static void G_RunClients(void) {
             client->presentation_dirty = false;
         }
         if (client->connected) UI_UpdateCursorPresentation(client);
-        client->ps.cinefilter_image = cinefilter_image;
-        client->ps.cinefilter_color = cinefilter_color;
-        client->ps.cinefilter_blendmode = level.cinefilter.blendmode;
-        client->ps.cinefilter_uv = cinefilter_uv;
-        client->ps.cinefilter_texmapflags = level.cinefilter.texmapflags;
+        G_WriteClientCineFilter(client);
     }
     G_CameraTraceFrame();
 }
@@ -1838,8 +1854,9 @@ void G_GameResultDebug(cstring_t format, ...) {
 #endif
 }
 
-static bool G_IsCampaignMapPath(cstring_t path);
 #define CUSTOM_CAMPAIGN_MISSIONS "menu_single_player_custom_campaign_missions" /* menu_main.c reopens the campaign */
+/* Any other game goes back to the screen it was made on, which only the menu knows (menu_main.c; measured, #844). */
+#define GAME_ENDED_MENU "menu_game_ended"
 static bool G_IsCustomCampaignMap(cstring_t path) {
     PATHSTR campaign;
     return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
@@ -1875,11 +1892,11 @@ void G_RequestEndGame(bool do_score_screen) {
         else gi.RequestSession(SESSION_MENU, G_CampaignMenuTarget());
         return;
     }
-    if (do_score_screen) G_QueueScoreTransition(SESSION_MENU, "menu_main");
-    else gi.RequestSession(SESSION_MENU, "menu_main");
+    if (do_score_screen) G_QueueScoreTransition(SESSION_MENU, GAME_ENDED_MENU);
+    else gi.RequestSession(SESSION_MENU, GAME_ENDED_MENU);
 }
 
-static bool G_IsCampaignMapPath(cstring_t path) {
+bool G_IsCampaignMapPath(cstring_t path) {
     if (!path) return false;
     if (G_IsCustomCampaignMap(path)) return true; /* a custom campaign's map returns to that campaign's missions */
     /* Campaign prefixes identify single-player maps that should return to the campaign selector. */
@@ -1898,13 +1915,13 @@ void G_RequestQuitGame(void) {
      * the mission list and is reserved for EndGame's legacy campaign route. */
     cstring_t target = single && G_IsCampaignMapPath(map)
         ? (G_IsCustomCampaignMap(map) ? CUSTOM_CAMPAIGN_MISSIONS : "menu_single_player_campaign")
-        : "menu_main";
+        : GAME_ENDED_MENU;
 
-    /* Retail campaign Quit Mission presents the outgoing scores before
-     * returning to campaign selection. Do not bypass the deferred controller;
-     * a missing/invalid FDF still falls through to the destination safely.
-     * Exit Program and non-campaign quit are deliberately separate paths. */
-    if (single && G_IsCampaignMapPath(map))
+    /* Retail Quit Mission presents the outgoing scores before returning to campaign selection, or from a custom game
+     * (a local map against computers, retail-score-experiments.md; #844) to its Custom Game screen: only campaigns
+     * had it before. Do not bypass the deferred controller; a missing/invalid FDF still falls through to the
+     * destination safely. A multiplayer game's Quit Mission keeps its path. */
+    if (single)
         G_QueueScoreTransition(SESSION_MENU, target);
     else
         gi.RequestSession(SESSION_MENU, target);
@@ -2005,6 +2022,7 @@ static void G_RunFrame(void) {
 
     level.framenum++;
     level.time = gi.GetTime();
+    G_RunSaveSplash();
 
     G_PerfBeginFrame();
     G_StartScripts();
@@ -2364,6 +2382,7 @@ void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
     if (!player || !player->client || !modal) return;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
+    G_WriteClientCineFilter(player->client);
     G_RefreshQuestPause();
 }
 
@@ -2371,9 +2390,7 @@ void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
 void G_SetQuestDialogOpen(edict_t *player, bool open) {
     if (!player || !player->client || !player->client->connected) return;
     player->client->quest_dialog_open = !!open;
-    if (open) player->client->modal_flags |= WC3_MODAL_QUEST;
-    else player->client->modal_flags &= ~WC3_MODAL_QUEST;
-    G_RefreshQuestPause();
+    G_SetClientModal(player, WC3_MODAL_QUEST, open);
 }
 
 /* Disconnect clears modal ownership so an abandoned dialog cannot hold pause. */
@@ -2466,6 +2483,7 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         case PLAYER_CONNECTION_GONE:
             if (client->jass.left) return;
             client->jass.left = true;
+            G_SetClientConnected(pent, false); /* a loaded save's player nobody took was saved connected */
             G_PublishEvent(pent, EVENT_PLAYER_LEAVE);
             snprintf(line, sizeof(line), "%s has left the game.", name);
             break;
@@ -2558,6 +2576,8 @@ static void G_ClientBegin(edict_t *edict) {
     client->last_spell_caster = 0;
     client->last_spell_caster_spawn_time = 0;
     client->last_spell_code = 0;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER] && client->ps.name && !strcmp(client->ps.name, "Projector"))
+        G_TournamentCommand(edict, 2, (cstring_t[]){ "tournament", "cinema" });
     UI_WriteUnitShortcutLayer(edict);
     G_SendUnitShortcutVitals(edict, true);
 
@@ -2661,14 +2681,20 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
 
     /* A mine, neutral building or camp marker is a contact and nothing else; it is hidden from the world. */
     if (marker != WC3_MINIMAP_CONTACT_NONE) return marker;
+    /* Locust (Aloc, EF_NOT_SELECTABLE on a unit, G_ApplyUnitAbilityTraits) takes a unit off the minimap altogether,
+     * hero, neutral building or not: Pudge Wars' Locust "Lightpost image" fountains drew neutral-building icons
+     * over never-explored ground here and none in 1.29.2. */
     if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
         (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
-        (state->renderfx & RF_HIDDEN)) {
+        (state->renderfx & RF_HIDDEN) || (state->flags & EF_NOT_SELECTABLE)) {
         return WC3_MINIMAP_CONTACT_NONE;
     }
 
     ui = ent->data.UnitUI;
-    if (G_UnitIsHero(ent) && (!ui || !ui->hideHeroMinimap))
+    /* Only a player's Hero has the Hero symbol; a neutral one is an ordinary contact. Probe mm2.w3m: 1.29.2 drew it
+     * for Player 1's Paladins and for none of Neutral Passive's or Neutral Hostile's, so Hero Arena X's 57 stall
+     * Heroes are dots there; ours drew every Hero's diamond. */
+    if (G_UnitIsHero(ent) && ent->s.player < PLAYER_NEUTRAL_AGGRESSIVE && (!ui || !ui->hideHeroMinimap))
         return WC3_MINIMAP_CONTACT_HERO;
 
     if (ui && ui->hideOnMinimap)
@@ -2706,7 +2732,12 @@ static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
 /* Selection voices are local feedback; suppress them in snapshots for clients
  * that did not select this entity while leaving world sounds unchanged. */
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
+    gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
+    /* Ally Color Mode in the world (mode 2) draws units and buildings in the filter's colours for the viewer that chose
+     * it, as 1.29.2 did (measured, #785), its own even after SetUnitColor; every unit kept its colour before. */
+    if ((ent->svflags & SVF_MONSTER) && (state->effect_flags & EFX_TEAM_COLOR_MASK))
+        G_SetEntityTeamColor(state, G_ViewedTeamColor(viewer, ent->s.player, G_GetUnitTeamColor(ent)));
     /* Faerie Fire shares the target's sight with the caster. Keep the marked
      * model visible even when terrain blockers leave its cell shrouded. */
     if (G_FowFaerieFireRevealsUnit(player, ent))
@@ -3807,6 +3838,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.Init = G_InitGame;
     globals.Shutdown = G_ShutdownGame;
     globals.RunFrame = G_RunFrame;
+    globals.PausedFrame = G_PausedFrame;
 #ifdef WC3_SC2API
     globals.ExternalActive = WC3_SC2API_ExternalActive;
     globals.ExternalOwnsClock = WC3_SC2API_ExternalOwnsClock;
@@ -3818,6 +3850,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientEntity = G_ClientEntity;
     globals.ClientCommand = G_ClientCommand;
     globals.ClientInput = G_ClientInput;
+    globals.ClientUserText = G_ClientUserText;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;
@@ -3831,6 +3864,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.SaveGame = WriteGame;
     globals.LoadGame = ReadGame;
     globals.GetSaveMap = G_GetSaveMap;
+    globals.GetSaveLobby = G_GetSaveLobby;
     globals.Checkpoint = G_Checkpoint;
     globals.GetWorldBounds = CM_GetWorldBounds;
     globals.PathingEntityIsIgnored = entity_is_pathing_ignored;

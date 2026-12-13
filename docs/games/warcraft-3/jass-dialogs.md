@@ -29,9 +29,49 @@ event is drained synchronously so its JASS button action can run without
 waiting for a simulation frame.
 
 The generic interactive window uses `UI_WINDOW_MODAL | UI_WINDOW_UNIQUE |
-UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE`; it captures gameplay input without
-inventing a simulation pause. Text is resolved through `G_LevelString` and the
-existing FDF UI layer.
+UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE`: the client asks for no pause, because
+the game owns it. Text is resolved through `G_LevelString` and the existing FDF
+UI layer.
+
+**A shown dialog pauses a single-player game.** 1.29.2 stops the simulation from the moment
+`DialogDisplay(true)` shows a dialog to the player of a single-player game until the dialog is
+answered, hidden or cleared. Probe `dp.w3m` (BootyBay with a 200 s timer dialog, a `TICK n` line each
+second and `DialogDisplay` at tick 30) stayed at tick 30 and 2:51 in retail; BK's Gem TD v4.0 waits
+at "Level 1 in... 00:00:54" under its difficulty and mode dialogs. `g_dialog.c` sets the player's
+`WC3_MODAL_DIALOG` modal bit on show and on the restore after a load (modal flags are not saved),
+and clears it on a click, `DialogDisplay(false)` of the shown dialog, `DialogClear` and
+`DialogDestroy`. The existing modal policy (`G_RefreshQuestPause`) turns it into a pause only while
+exactly one client is connected, so a LAN game with two players runs on. The click's event runs on
+the next frame, which the cleared bit allows. Test: `wc3_dialog_pause.*`.
+
+**A shown dialog darkens the world behind it, as the pausing windows do.** Measured 2026-12-13 in 1.29.2 (#835,
+#922; probes `tod12`, `dlg1`, `dlg2`, `qm1` and `qm2`: flat Lordaeron ground at noon with fog and the dark mask
+off, single player, 800x600 PNG, each shot against one without the window):
+
+| Shown | World pixels | HUD, minimap |
+|---|---|---|
+| a script dialog | 0.38 to 0.39 of their value without it, evenly across the brightness range | unchanged |
+| the Game Menu (F10) and its Options and Save Game panels, Quests (F9), the Message Log (F12) | the same 0.39 | unchanged |
+| the chat entry box (Enter) | unchanged | unchanged |
+| `PauseGame(true)` alone, and the Game Menu opened under it | unchanged | unchanged |
+
+Ours draws it as the player's cinefilter: `G_WriteClientCineFilter` (`g_main.c`) sends black at
+`WC3_DIALOG_DIM_ALPHA` (157 of 255, 0.384 left) with `BLEND_MODE_BLEND` while the player has any modal bit
+(`WC3_MODAL_DIALOG`; `WC3_MODAL_CLIENT`, which the client sends for the windows without `UI_WINDOW_NO_PAUSE`: the
+Game Menu, Quests and the Log; `WC3_MODAL_QUEST`), the game is not paused by `PauseGame`, and the map shows no
+filter of its own. So it covers the 3D view only and stays under every HUD layer ([cinematics](cinematics.md)). The
+Allies dialog has no allies to show in a single-player game, so it was not measured; ours does not dim under it
+(`UI_WINDOW_NO_PAUSE`), nor under the Messaging dialog. Nor is a multiplayer game measured, where these windows do
+not pause; ours dims there too. The filter is written every frame and also by `G_SetClientModal`, because a modal
+pauses a single-player game on the same call and no frame runs after it; the paused server still sends player
+states. A
+map's own filter wins over the dim (how 1.29.2 stacks the two is not measured), and so does a skipped cutscene's
+hidden one. Whether retail fades the dim in was not measured; ours shows it at once. This was BK's Gem TD v4.0 at
+its start (#835): its difficulty and mode dialogs made retail's Sunken Ruins ground 46,45,25 where ours drew
+114,113,65. Its `main` runs `SetTimeOfDay(12)` and `UseTimeOfDayBJ(false)` through
+`ConditionalTriggerExecute` before the first frame, and both games start at 0:00 without it
+(`GetFloatGameState(GAME_STATE_TIME_OF_DAY)` read 0.000 in both), so the clock was not the cause.
+Test: `wc3_dialog_dim.*`.
 
 ## Layout
 
@@ -65,6 +105,15 @@ Both frames carry `UIFLAG_SIZE_TO_CONTENT` (see
 [client-measured sizes](../../architecture/ui-payloads.md#client-measured-structural-widths)).
 A one-line title keeps exactly the geometry it had; an older client draws
 that geometry for every title.
+
+### Script text is shown as written
+
+The title and button texts are the script's strings, never looked up as `GlobalStrings.fdf` keys. Hero Line Wars 9.3
+adds the buttons "EASY", "NORMAL", "HARD" and "INSANE", which are all keys there ("Easy", ...), and 1.29.2 draws them in
+capitals; a probe map (BootyBay with `DialogSetMessage "NORMAL"` and `DialogAddButton "EASY"`) showed both as written.
+`UI_JassDialogShow` therefore points the frames at the dialog's own text (`UI_SetTextPointer`); `UI_SetText` would
+look its text up. Leaderboard titles follow the same rule ([leaderboards](leaderboards.md#hud)). Test:
+`wc3_script_text_literal.*`.
 
 ### Button text alignment (retail 1.29.2)
 

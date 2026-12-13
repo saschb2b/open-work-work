@@ -45,7 +45,7 @@ Successful in-game quick saves and saves submitted from the save menu display a 
 - a `W3OK` commit footer and a checksum over the complete preceding payload. Since version 74 the checksum folds native 64-bit words into four FNV-style lanes. The previous byte-wise FNV-1a dominated save/load time at about 6 MB per file.
 
 `WriteGame()` removes the destination when any record or footer write fails. `ReadGame()` validates the commit footer, checksum, format, script identity, and quest/group/trigger/timer/event registry counts before mutating clients or entities. A truncated or rejected partial write therefore cannot become a loadable artifact or clear the live world. A header mismatch names the failing field and prints saved versus live counts; do not treat a generic `header mismatch` line as complete.
-Quest objects and items are restored in place so the running JASS VM's light handles keep their object identity. Events use `MAX_EVENTS` fixed slots, quests use `MAX_QUESTS` slots, and each quest owns `MAX_QUESTITEMS` item slots; `inuse` marks lifecycle state without moving live pointers during removal. Event references use physical slot IDs, so retired region-event slots may leave holes; the loader checks that a referenced slot is in use instead of assuming active slots form a dense prefix. Map startup can recreate a region registration that the saved state had removed, and the saved event table restores that removal. Quest state is restored from its fixed slots even when the pre-load active quest count differs. Loading completely reloads the saved map first, then applies state.
+Quest objects and items are restored in place so the running JASS VM's light handles keep their object identity. Events use `MAX_EVENTS` fixed slots, quests use `MAX_QUESTS` slots, and each quest owns `MAX_QUESTITEMS` item slots; `inuse` marks lifecycle state without moving live pointers during removal. Event references use physical slot IDs, so retired region-event slots may leave holes; the loader checks that a referenced slot is in use instead of assuming active slots form a dense prefix. Map startup recreates every registration `main()` made, also those play retired since (`G_RetireEvent`: the unit was freed, the trigger or timer destroyed, the region removed), and the saved event table restores that retirement, a later registration in the slot included. A region registration the save holds free is always accepted. For any other, the loader tells a retired slot by its handle generation, which retirement moves on (a map load starts every slot at 0): a slot `main()` filled that the save holds free at `main()`'s generation never was retired, so the save is not this `main()`'s and is refused (`dropped live slot N without retiring it`). Until #816 only region events were let through, which refused every save past a unit `main()` had registered events on, such as any Lost Temple game 25 s in. Tests: `t_save_retired_events.c`. Quest state is restored from its fixed slots even when the pre-load active quest count differs. Loading completely reloads the saved map first, then applies state.
 
 The versioned layout retains the authoritative `level.timeofday` record and game-state event condition fields (`state`, `limitop`, `limitval`) and the client removal/pending-result fields used by victory/defeat presentation. Quest and event records are written by the recursive field schema. Counted descriptors write the count followed by the array prefix. Since version 13 the dynamic JASS group registry is written immediately after the level-field stream: every handle ordinal through `level.num_groups` writes `ggroup_t.inuse`, `num_units`, and that many `F_EDICT` indexes. Inactive holes remain serialized so higher live handle ordinals do not shift. Version 14 adds `GAMEEVENT.value`, the scalar callback payload used by research events, and pairs it with JASS snapshot format 3 so a sleeping callback preserves `JASSCONTEXT.eventValue` across save/load. Version 17 adds `GAMEEVENT.point` / `has_point` and pairs it with JASS snapshot format 4 so point-target spell response context survives unread event queues and yielded trigger coroutines. Version 60 appends a disabled-ability count and that many rawcodes after each client record and camera-target index. The list stores `SetPlayerAbilityAvailable(..., false)` state; capacity and pointer remain runtime allocations. Version 90 adds the inline Warcraft player-score counters to `gameClient_t`, so completed training/construction, kills, gathered resources/upkeep, food maxima, item acquisition, and mercenary hires survive save/load. The exact-version reader rejects version 89 and earlier rather than migrating their shorter client layout.
 
@@ -68,6 +68,31 @@ verification limits.
 ### Save compatibility policy
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
+
+Version 203 (browser 63) adds `edict_t.hurt_time`: the `level.time` of the last damage a unit took, 0 never. The AI's
+heal goes to the friend hit last ([who gets the heal](ai-spell-casting.md#who-gets-the-heal)), so a loaded game keeps
+it in the raw edict record.
+
+Version 202 (browser 62) adds `movement_t.leg_started`: the `level.time` the unit's current leg began. A group
+waits for a member far behind only once its leg has walked 3.5 s
+([waiting for a straggler](formation-movement.md#waiting-for-a-straggler)), so a loaded game keeps that clock
+instead of starting it again.
+
+Version 201 (browser 61) adds `movement_t.yield_until`: the `level.time` a walker stands until while another of its
+owner's walkers steps round it ([walkers standing aside](move-yield.md)). It is saved with the movement record, so a
+loaded game keeps a stand that was under way.
+
+Version 200 (browser 60) adds the header's lobby rows (`lobbySlot_t` per player, checked by `lobby_size`) and the
+lobby's options: what a multiplayer save's load lobby shows, read without loading the game (`G_GetSaveLobby`,
+[multiplayer save and load](multiplayer-save-load.md)).
+
+Version 199 (browser 59) adds the `itvexesme`, `strengthandhonor` and `iocainepowder` bits to
+`gameClient_t.chat_cheats`, and `AI_CORPSE_FAST_DECAY` to a corpse's `aiflags`.
+
+Version 198 (browser 58) adds the `warpten`, `pointbreak` and `synergy` bits to `gameClient_t.chat_cheats`.
+
+Version 197 (browser 57) replaces `gameClient_t.cheat_see_all` with `chat_cheats`, a bit for each chat cheat code that
+stays on until typed again (`chatCheatFlag_t`: `iseedeadpeople`, `whosyourdaddy`, `thereisnospoon`, `thedudeabides`).
 
 Version 196 (browser 56) adds `gameClient_t.cheat_see_all`: a loaded single-player game keeps the `iseedeadpeople`
 chat cheat on ([chat cheat codes](chat-cheats.md)).
@@ -764,7 +789,7 @@ Open the in-game console with the backtick/tilde key and enter `save chapter-01`
 build/bin/openwarcraft3 -data "data/Warcraft III" +load chapter-01
 ```
 
-`FS_SavePath()` resolves saves below the same per-user directory as config: `$XDG_DATA_HOME/warcraft-3/saves/<name>.sav` on Unix when `XDG_DATA_HOME` is set to an absolute path, otherwise `~/.local/share/warcraft-3/saves/<name>.sav`; Windows uses `%APPDATA%/warcraft-3/saves/<name>.sav`. macOS follows the Unix XDG/fallback rule rather than `~/Library/Application Support`. If no writable per-user data directory is available, config and saves fall back to `share/warcraft-3/config/` and `share/warcraft-3/saves/`. The save filename may not contain `/` or `\`.
+`FS_SavePath()` resolves saves below the same per-user directory as config: `$XDG_DATA_HOME/warcraft-3/saves/<name>.sav` on Unix when `XDG_DATA_HOME` is set to an absolute path, otherwise `~/.local/share/warcraft-3/saves/<name>.sav`; Windows uses `%APPDATA%/warcraft-3/saves/<name>.sav`. macOS follows the Unix XDG/fallback rule rather than `~/Library/Application Support`. If no writable per-user data directory is available, config and saves fall back to `share/warcraft-3/config/` and `share/warcraft-3/saves/`. The save filename may not contain `/` or `\`. A multiplayer game saves into `saves/multiplayer/` instead (`FS_MultiplayerSavePath`, `SESSION_SAVE_MULTIPLAYER`), which its panel alone lists: [multiplayer saves](multiplayer-save-load.md).
 
 The ESC Save Game and Load Game panels issue the named `menu_save_named` / `menu_load_named` commands described above. The shipped
 config still binds `F6` to `save quick`; `F9` remains the quest log shortcut. Console `save <name>` / `load <name>` continue to use the

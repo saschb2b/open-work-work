@@ -39,6 +39,7 @@ extern uiScreen_t mapBrowserScreen;
 extern uiScreen_t onlineBrowserScreen;
 extern uiScreen_t customCampaignScreen;
 extern uiScreen_t viewReplayScreen;
+extern uiScreen_t lanLoadScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -50,6 +51,10 @@ void M_ShowOptionsMenu(void);
 void M_ShowCreditsMenu(void);
 void M_ShowLanCreateMenu(void);
 void M_ShowLanBrowserMenu(void);
+void M_ShowSinglePlayerSkirmishMenu(void); /* Custom Game: the single-player lobby with its map list */
+void M_ShowOnlineBrowserMenu(void);
+void M_RememberAfterGame(bool lobby); /* menu_after_game.c: where menu_game_ended returns (#844) */
+void M_GameEnded_f(void);
 void M_ShowGameSetupMenu(void);
 
 void MainMenu_ShowMainPanel(void);
@@ -88,11 +93,13 @@ void SinglePlayerMenu_LaunchMissionIndex(uint32_t index);
 void SinglePlayerMenu_SetDifficulty(uint32_t difficulty);
 void SinglePlayerMenu_SetCustomCampaign(cstring_t campaign); /* the .w3n ShowCustomCampaign opens */
 void SinglePlayerMenu_ShowCustomCampaign(void);
+void SinglePlayerMenu_BindDifficulty(frameDef_t *select); /* a campaign difficulty pop-up's items and title */
 
 /* custom_campaign.c: the Custom Campaign screen (#575) */
 w3nInfo_t *UI_ReadCustomCampaign(cstring_t campaign, mapInfo_t *strings);
 void CustomCampaign_SelectIndex(uint32_t index);
 cstring_t CustomCampaign_Selected(void);
+bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size); /* its campaign screen's model */
 void M_ShowCustomCampaignMenu(void);
 
 void LAN_ShowCreate(void);
@@ -113,6 +120,7 @@ uiMapListState_t *LAN_MapListState(void);
 bool LAN_MapListKeyEvent(int key);
 void LAN_AnimateMapList(int msec);
 void LAN_StartSelectedMap(void);
+void LAN_HostSavedGame(void);
 void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
@@ -136,15 +144,26 @@ void MapBrowser_SetPlayers(uint32_t index);
 void MapBrowser_Get(void);
 frameDef_t *MapBrowser_OpenButton(frameDef_t *parent);
 
-void ViewReplay_Select(uint32_t index);
-void ViewReplay_Watch(void);
+void ViewReplay_RegisterCommands(void); /* menu_view_replay's list commands and menu_replay_ended */
+void LanLoad_Select(uint32_t index);
+void LanLoad_Accept(void);
 
 bool GameSetup_StartGame(void);
 bool GameSetup_IsSkirmish(void);
+/* One lobby row as Start counts it (game_setup_start.c): held by a player or a computer, and its team. */
+typedef struct {
+    bool taken;
+    uint32_t team; /* LOBBY_TEAM_OBSERVER for a row that watches */
+} lobbyStartRow_t;
+cstring_t GameSetup_StartRefusal(lobbyStartRow_t const *rows, uint32_t count, bool free_teams);
+void GameSetup_RefuseStart(frameDef_t *root, cstring_t key);
+void GameSetup_StartOk_f(void);
+frameDef_t const *GameSetup_StartBox(void);
 bool GameSetup_IsLanLobby(void);
 bool GameSetup_IsLanGuest(void);
 void GameSetup_MapSelectionChanged(void);
 void GameSetup_LoadMap(cstring_t map_path);
+void GameSetup_SetLoad(cstring_t name, saveLobby_t const *lobby);
 void GameSetup_UpdateLobbySetup(lobbyState_t const *state);
 void GameSetup_AddChatMessage(cstring_t text, bool own);
 void GameSetup_SetSlotType(uint32_t slot, uint32_t row);

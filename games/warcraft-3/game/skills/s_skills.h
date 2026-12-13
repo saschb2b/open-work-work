@@ -581,6 +581,10 @@ void S_ResolveMissileSplashHitWithArrow(edict_t *attacker, edict_t *primary, vec
 void S_ResolveArtilleryPointHitWithArrow(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                          struct artillery_s const *profile, uint32_t arrow_code, uint32_t arrow_level);
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
+/* The unit walks its attack-move toward the point (s_attack.c), not fighting on the way: its group's pace holds. */
+bool S_AttackMoveWalking(edict_t const *unit);
+/* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
+bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order);
 bool S_ReincarnationOnDeath(edict_t *unit);
 void S_SpawnReincarnationReturnEffect(edict_t *unit, uint32_t ability_id, wc3EffectType_t effect_type);
 bool S_HumanCanAttack(edict_t const *unit);
@@ -683,6 +687,7 @@ uint32_t S_SpellLevel(edict_t const *caster, uint32_t code);
 float S_SpellNumber(uint32_t code, abilityNumber_t field, uint32_t level);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 float S_SpellData(uint32_t code, uint32_t level, uint32_t index);
+uint32_t S_CorpseSpellTargets(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 float S_SpellRange(uint32_t code, uint32_t level);
@@ -694,6 +699,7 @@ bool S_SpellCooldownReady(edict_t *caster, uint32_t code);
 bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ignore_cooldown);
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellInterrupt(edict_t *unit); /* casts `unit` starts until S_SpellInterrupt(NULL) resume its order after */
+void S_SpellIssues(edict_t *unit); /* casts `unit` starts until S_SpellIssues(NULL) issue their spell's order first */
 float S_SpellCooldownRemaining(edict_t *caster, uint32_t code);
 float S_SpellCooldownLength(edict_t *caster, uint32_t code);
 bool S_SpellCooldownWindow(edict_t *caster, uint32_t code, abilityCooldownWindow_t *window);
@@ -757,8 +763,11 @@ bool S_UnitIsDisarmed(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);
+float S_UnitSetMoveSpeed(edict_t const *unit, float speed);
 /* GroupPointOrder's move spreads the group over 1.29.2's grid round the point (s_move.c); other orders go unit by unit. */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point);
+/* Idle flyers with UnitBalance's repulse step apart, once a frame after every unit moved (s_move_repulse.c). */
+void S_MoveRepulse(void);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);

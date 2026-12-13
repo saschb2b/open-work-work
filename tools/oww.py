@@ -13,7 +13,7 @@
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
-  tools/oww.py retail MAP [--result NAME] [--driver CMD] [--timeout S]  retail 1.29.2 under Wine on its own Xvfb
+  tools/oww.py retail MAP [--result NAME] [--driver CMD] [--clicks NAME] [--timeout S]  retail 1.29.2 under Wine
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
   tools/oww.py parity PROBE [--record]              check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
@@ -668,6 +668,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor", help="what this machine has: toolchain, game data, what is built")
+    cast = sub.add_parser("broadcast", help="mirror a chosen observer window to a browser or OBS")
+    cast.add_argument("--delay", type=int, default=30, help="seconds behind live play (0 to 120)")
+    cast.add_argument("--port", type=int, default=8791)
+    cast.add_argument("--lan", help="also accept viewers on this machine's private LAN IPv4 address")
     p = sub.add_parser("parity", help="compare a Probe_Start script with a local retail reference")
     p.add_argument("probe", type=Path, help="JASS probe, e.g. tools/parity/probes/handicap.j")
     p.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
@@ -722,6 +726,8 @@ def main() -> int:
     w.add_argument("--driver", default="",
                    help="shell command run beside the game with DISPLAY and WINEPREFIX set (clicks, screenshots); "
                         "the run ends when it does")
+    w.add_argument("--clicks", default="",
+                   help="PreloadGenEnd file whose CLICK lines the run clicks (tools/oww_clicks.py; use --fullscreen)")
     w.add_argument("--timeout", type=float, default=120.0, help="seconds before the run is stopped")
     w.add_argument("--prefix", default="", help="Wine prefix (default build/retail/wine, one run at a time)")
     w.add_argument("--size", default="1024x768", help="the Xvfb screen")
@@ -735,6 +741,12 @@ def main() -> int:
         return 0 if ok else 1
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
+    if args.cmd == "broadcast":
+        import oww_broadcast
+        try:
+            return oww_broadcast.run(args)
+        except (ValueError, OSError) as exc:
+            ap.error(str(exc))
     if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
@@ -760,7 +772,8 @@ def main() -> int:
         if not args.cleanup and not args.map:
             ap.error("retail needs a MAP or --cleanup")
         ok, text = oww_retail.cleanup_text() if args.cleanup else oww_retail.run(
-            args.map, args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra, args.out)
+            args.map, args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra, args.out,
+            args.clicks)
         print(text)
         return 0 if ok else 1
     if args.cmd == "editor":

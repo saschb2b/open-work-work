@@ -21,10 +21,13 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiCastClass_t;
 
-#define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS: 1.29.2 cast Flame Strike on 2 but War Stomp only on 3 (#584, #674); enemies an area spell must reach
+#define AI_CAST_AREA_UNITS 2 // units; 1.29.2 cast Flame Strike on 2 and not on 1 (#584); BZ_COMPAT_GUESS for the classes not measured; enemies an area spell must reach
+#define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
+#define AI_CAST_IMMOLATION_UNITS 3 // units; 1.29.2's creep Demon Hunter lit Immolation beside 3 and 6 Footmen, never beside 1 or 2 (#581); enemies inside its Area
+#define AI_CAST_SPRAY_LIFE 0.6f // fraction of max life; 1.29.2's creep Alchemist sprayed a Footman of its camp stepped to 59% within 1 s, and never one held at 60% for 3 s, alone or one of four (#581); a friend under it gets Healing Spray
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
-#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light #675, Healing Wave #676); a friend must have lost this much before a heal is spent on it
-#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 raised Divine Shield at full life (#677), Wind Walk at 32% (#678); at or under it a caster raises its self-preservation spell
+#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
+#define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
  * of the cast and which units a cast would reach. */
@@ -34,7 +37,8 @@ typedef enum {
     AI_AREA_LINE,   /* from the caster through the cast point, half-width Area (Shockwave, Carrion Swarm) */
 } aiAreaShape_t;
 
-/* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. AbilityData cannot
+/* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. `units`, when set, is
+ * how many enemies the area must reach, measured for the class; AI_CAST_AREA_UNITS otherwise. AbilityData cannot
  * say this: War Stomp's target list is `ground`, Blizzard's is empty like Far Sight's, and Flame Strike names
  * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
  * map's own included, is cast with it. `own` marks an effect that burns the caster's side as well, which then
@@ -44,6 +48,7 @@ typedef struct {
     abilityProc_t proc;
     aiAreaShape_t shape;
     bool own;
+    uint32_t units;
 } aiAreaClass_t;
 
 /* The area one cast would reach: `from` is the caster for a line and the centre otherwise; `dir` and `len`
@@ -53,6 +58,7 @@ typedef struct {
     vec2_t from, dir;
     float len, radius;
     bool own;
+    uint32_t units;
 } aiArea_t;
 
 /* One behaviour class of unit-target spell whose row names no side although its effect is hostile, read by
@@ -73,9 +79,16 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiSupportClass_t;
 
+/* One toggle a unit switches on by itself, read by ai_cast_toggle: the registered procedure and the rule that says
+ * when the fight calls for it. */
+typedef struct {
+    abilityProc_t proc;
+    bool (*on)(edict_t *unit, abilityitem_t const *item, uint32_t level);
+} aiToggleClass_t;
+
 static aiAreaClass_t const ai_area_classes[] = {
-    { CAbilityStomp, AI_AREA_CASTER },
-    { CAbilityWarStompCampaign, AI_AREA_CASTER },
+    { CAbilityStomp, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
+    { CAbilityWarStompCampaign, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
     { CAbilityThunderClap, AI_AREA_CASTER },
     { CAbilityFanOfKnives, AI_AREA_CASTER },
     { CAbilityHowlOfTerror, AI_AREA_CASTER },
@@ -226,10 +239,10 @@ static bool ai_area_own(edict_t *caster, abilityitem_t const *item, edict_t *uni
         S_SpellAllowsAreaTarget(item->code, caster, unit);
 }
 
-/* BZ_COMPAT_GUESS: how many units retail wants inside an area before it casts is not known; no data or script
- * states it. The rule here: AI_CAST_AREA_UNITS targets, or one hero, which is what a creep's War Stomp on a lone
- * hero shows in play. Fix: the caster's own side was not counted, and a Blood Mage burned his Footmen with the
- * enemy's. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
+/* How many units retail wants inside an area before it casts differs per spell, and no data or script states it:
+ * War Stomp 3, Flame Strike 2 (area->units, measured, #674). BZ_COMPAT_GUESS: the classes not measured take
+ * AI_CAST_AREA_UNITS, and one hero is enough, which is what a creep's War Stomp on a lone hero shows in play.
+ * Fix: the caster's own side was not counted, and a Blood Mage burned his Footmen with the enemy's. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
  * included: 1.29.2's creep Blood Mage cast Flame Strike on 6 enemies beside 2 of its camp and on 3 beside 2, and
  * not in 35 s on 2 enemies fighting 6 of its camp. */
 static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t level, aiArea_t const *area) {
@@ -239,7 +252,7 @@ static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t l
         if (ai_area_target(caster, item, level, unit)) count++, hero |= G_UnitIsHero(unit);
         else if (area->own && ai_area_own(caster, item, unit)) own++;
     }
-    return (hero || count >= AI_CAST_AREA_UNITS) && own < count;
+    return (hero || count >= area->units) && own < count;
 }
 
 /* Area spells that harm enemies: the registered procedure is a row of ai_area_classes and the registry row's
@@ -265,6 +278,7 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
     }
     area.shape = row->shape;
     area.own = row->own;
+    area.units = row->units ? row->units : AI_CAST_AREA_UNITS;
     if (row->shape == AI_AREA_CASTER)
         return ai_area_worth(caster, item, level, &area) && S_CastNoTargetSpell(caster, item->code);
     if (!ai_area_target(caster, item, level, goal)) return false;
@@ -284,18 +298,66 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
 
 static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f; }
 
-/* Heals: the friend, the caster too where the row allows it, that has lost AI_CAST_HEAL_MISSING of its life and has
- * the least left. A row that names no side is for enemies too, and the ability's own validation says which (Holy
- * Light hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it
- * when that validation lets it. BZ_COMPAT_GUESS: retail's threshold and choice are not known. */
-static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    edict_t *best = NULL, *goal = S_UnitAttackTarget(caster);
-    FILTER_EDICTS(target, ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING &&
-                  ai_cast_target_valid(caster, item, level, target, false))
-        if (!best || ai_life(target) < ai_life(best)) best = target;
+/* Has `target` lost enough life for the heal `item` to be spent on it? One rule per heal class, as 1.29.2 differs per
+ * spell (#584). */
+typedef bool (*aiHealNeed_t)(edict_t const *target, abilityitem_t const *item, uint32_t level);
+
+/* BZ_COMPAT_GUESS: AI_CAST_HEAL_MISSING of its life, for the heals not settled (Death Coil, Rejuvenation). */
+static bool ai_heal_share(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    (void)item; (void)level;
+    return ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING;
+}
+
+/* Holy Light: the whole heal, DataA (#675). 1.29.2's creep Paladin, 600 a light, lit no Footman of its camp stepped
+ * down to 29% (298 missing at most) nor a 2000-life one at 80% (400 missing), and lit that one at once at 60%. */
+static bool ai_heal_whole(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    return target->health.max_value - target->health.value >= S_SpellData(item->code, level, 1);
+}
+
+/* Healing Wave: any wound (#676). 1.29.2's creep Shadow Hunter waved at once on a Footman of its camp at 95% and on
+ * itself at 94% and 95%; a smaller wound was not tried. */
+static bool ai_heal_any(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    (void)item; (void)level;
+    return target->health.value < target->health.max_value;
+}
+
+/* Is `a` before `b` in a heal's order when no hit says otherwise: created first (the edict serial), the caster after
+ * every other? */
+static bool ai_heal_first(edict_t const *caster, edict_t const *a, edict_t const *b) {
+    return (a == caster) != (b == caster) ? b == caster : a->serial < b->serial;
+}
+
+/* Heals, 1.29.2's pick (#804, tools/parity/probes/ai-heal-pick*.j): the friend in range an enemy hit last while in a
+ * fight, the caster among them, when `need` says it is worth the heal and the spell can take it; otherwise the friend
+ * created first that is, the caster after every other. Fix: the friend with the least life took it; 1.29.2's
+ * Paladin lit a friend at 50% before one at 30%, and its Shadow Hunter waved on itself at 99% when hit last. A row
+ * that names no side is for enemies too, and the ability's own validation says which (Holy Light hurts the undead,
+ * Death Coil all others): with no friend to heal, the unit the caster is attacking takes it when that validation
+ * lets it. */
+static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t level, aiHealNeed_t need) {
+    edict_t *hurt = NULL, *best = NULL, *goal = S_UnitAttackTarget(caster);
+    float const range = S_SpellRange(item->code, level);
+    FILTER_EDICTS(unit, unit->hurt_time && unit_affectingcombat(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) && S_SpellTargetInRange(caster, unit, range))
+        if (!hurt || unit->hurt_time > hurt->hurt_time) hurt = unit;
+    if (hurt && need(hurt, item, level) && ai_cast_target_valid(caster, item, level, hurt, false))
+        best = hurt;
+    else FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
+        if (!best || ai_heal_first(caster, target, best)) best = target;
     if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
         ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
     return best && S_CastUnitTargetSpell(caster, item->code, best);
+}
+
+static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_share);
+}
+
+static bool ai_cast_holy_light(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_whole);
+}
+
+static bool ai_cast_healing_wave(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_any);
 }
 
 /* Buffs on a friend (Anti-magic Shell): the nearest of the caster and the friends that are fighting, that does not
@@ -326,15 +388,26 @@ static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
-/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar): while it does not carry the buff yet. A row
+/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar, Divine Shield): while it does not carry the buff
+ * yet. A row
  * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return !ai_cast_wasted(item->code, level, caster) && S_CastNoTargetSpell(caster, item->code);
 }
 
-/* Self-preservation (Divine Shield, Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. */
+/* Self-preservation (Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. Divine Shield is
+ * not one: 1.29.2's creep Paladin raised it at full life, 1.2 to 1.3 s into a fight with six Footmen and with one
+ * (#677), so it is cast as the self buffs are. */
 static bool ai_cast_save(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return ai_life(caster) <= AI_CAST_SAVE_LIFE && ai_cast_self(caster, item, level);
+}
+
+/* Corpse spells (Resurrection, Animate Dead): when they can raise as many corpses as one cast raises (DataA). 1.29.2's
+ * creep Paladin and Death Knight cast them 2 s in beside six corpses, in a fight and out of one, and never beside one
+ * to five in 20 s (#581). */
+static bool ai_cast_raise(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return S_CorpseSpellTargets(caster, item) >= (uint32_t)S_SpellData(item->code, level, 1) &&
+        S_CastNoTargetSpell(caster, item->code);
 }
 
 /* Is `unit` alive and made by the caster's `code`? A summon carries the ability that made it (summon_ability), a
@@ -399,6 +472,19 @@ static bool ai_cast_heal_area(edict_t *caster, abilityitem_t const *item, uint32
     return count >= AI_CAST_AREA_UNITS && S_CastNoTargetSpell(caster, item->code);
 }
 
+/* Healing Spray: on the friend in cast range, the caster too, that the spray can reach (`targs`) and that has less
+ * than AI_CAST_SPRAY_LIFE of its life, the one with the least left. BZ_COMPAT_GUESS: retail's point among several
+ * is not known (#804); the spray's Area reaches the units around it. */
+static bool ai_cast_heal_spray(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *best = NULL;
+    float const range = S_SpellRange(item->code, level);
+    FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) &&
+                  ai_life(unit) < AI_CAST_SPRAY_LIFE && S_SpellAllowsAreaTarget(item->code, caster, unit) &&
+                  Vector2_distance(&unit->s.origin2, &caster->s.origin2) <= range)
+        if (!best || ai_life(unit) < ai_life(best)) best = unit;
+    return best && S_CastPointTargetSpell(caster, item->code, &best->s.origin2);
+}
+
 /* Dispels on an area (Dispel Magic, Disenchant, Devour Magic): on the nearest unit in cast range the area could
  * reach that carries what Abolish Magic's autocast would take off it (a positive buff on an enemy, a negative one on
  * a friend) or is an enemy summon it hurts. BZ_COMPAT_GUESS: the area also strips the buffs of the caster's own
@@ -420,9 +506,9 @@ static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t 
  * Dispel Magic's names no side, and `friend` is Invisibility's as much as Rejuvenation's. `type` is the target shape
  * the rule casts with; an alias of another shape is not cast. Left out, with the reasons, in the doc. */
 static aiSupportClass_t const ai_support_classes[] = {
-    { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_holy_light },
     { CAbilityDeathCoil, SPELL_TARGET_UNIT, ai_cast_heal },
-    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_healing_wave },
     { CAbilityRejuvination, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityAntiMagicShell, SPELL_TARGET_UNIT, ai_cast_buff },
     { CAbilitySpiritLink, SPELL_TARGET_UNIT, ai_cast_ally_buff },
@@ -431,7 +517,7 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityBattleRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityAvatar, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_save },
+    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
     { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },
@@ -447,6 +533,9 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilitySerpentWard, SPELL_TARGET_POINT, ai_cast_enemy_ward },
     { CAbilityStasisTrap, SPELL_TARGET_POINT, ai_cast_enemy_ward },
     { CAbilityTranquility, SPELL_TARGET_NONE, ai_cast_heal_area },
+    { CAbilityHealingSpray, SPELL_TARGET_POINT, ai_cast_heal_spray },
+    { CAbilityResurrection, SPELL_TARGET_NONE, ai_cast_raise },
+    { CAbilityAnimateDead, SPELL_TARGET_NONE, ai_cast_raise },
 };
 
 /* Spells that support the caster's side: heals, buffs, summons, dispels and self-preservation. The registered
@@ -478,22 +567,71 @@ static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t le
         G_UnitAbilityResearchAvailable(unit, item->code) && S_SpellCanActivate(unit, item->code, level, false);
 }
 
-/* Is the ability's support class one that heals (a friend, through a ward's aura, around a channelling caster)?
- * The only spells an idle unit casts (S_TryUnitAIIdleCast). */
-static bool ai_cast_heals(ability_t const *ability) {
+/* Is a live unit attacking `unit` with a Piercing weapon? 1.29.2's creep Footman switched Defend on at a Rifleman's
+ * first shot and kept it on, and never switched it on against Footmen (#581). */
+static bool ai_toggle_pierced(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    (void)item, (void)level;
+    FILTER_EDICTS(foe, foe->inuse && S_UnitAttackTarget(foe) == unit &&
+                  ((S_UnitAttackSlotEnabled(foe, 0) && foe->unit_state->attack1.type == ATK_PIERCE) ||
+                   (S_UnitAttackSlotEnabled(foe, 1) && foe->unit_state->attack2.type == ATK_PIERCE)))
+        return true;
+    return false;
+}
+
+/* Are AI_CAST_IMMOLATION_UNITS enemies inside the toggle's Area around `unit`, by the area classes' rule for whom an
+ * effect reaches (ai_area_target)? 1.29.2's creep Demon Hunter lit Immolation as three or six Footmen reached him and
+ * never beside one or two in 15-20 s (#581). */
+static bool ai_toggle_crowd(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    float const area = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level);
+    uint32_t count = 0;
+    FILTER_EDICTS(foe, ai_area_target(unit, item, level, foe) &&
+                  Vector2_distance(&foe->s.origin2, &unit->s.origin2) <= area)
+        count++;
+    return count >= AI_CAST_IMMOLATION_UNITS;
+}
+
+/* The toggles (AB_TOGGLE) a unit switches on by itself in a fight, each with the rule that says when, read by
+ * ai_cast_toggle. A toggle that is not a row (Mana Shield, Bear Form, Stone Form) is never switched. */
+static aiToggleClass_t const ai_toggle_classes[] = {
+    { CAbilityDefend, ai_toggle_pierced },
+    { CAbilityImmolation, ai_toggle_crowd },
+};
+
+/* A toggle's turn: switched on with its own order (retail's "defend"), so the order events fire, while it is off and
+ * its row's rule holds; the order checks the research and the mana it needs. Never switched off: 1.29.2's creep kept
+ * Defend on to the end of the fight (it re-issued "undefend" and "defend" at one instant, which this leaves out).
+ * TODO: when retail puts Immolation out is not measured (#581); here only its mana running out does. True when the
+ * toggle went on. */
+static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    abilityCall_t const call = { .item = item };
+    FOR_LOOP(i, sizeof(ai_toggle_classes) / sizeof(*ai_toggle_classes))
+        if (ai_toggle_classes[i].proc == item->ability->proc)
+            return level && !S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
+                ai_toggle_classes[i].on(unit, item, level) &&
+                G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, true)));
+    return false;
+}
+
+/* Is the ability's support class one that heals (a friend, through a ward's aura or a spray, around a channelling
+ * caster) or raises corpses? The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
+ * sprayed and its Paladin and Death Knight raised with no enemy near (#581). */
+static bool ai_cast_idle(ability_t const *ability) {
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
-            return cast == ai_cast_heal || cast == ai_cast_heal_ward || cast == ai_cast_heal_area;
+            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_healing_wave ||
+                cast == ai_cast_heal_ward || cast == ai_cast_heal_area || cast == ai_cast_heal_spray ||
+                cast == ai_cast_raise;
     }
     return false;
 }
 
-/* One spell's turn: every class in a fight, the healing support classes only for an `idle` unit. */
+/* One spell's turn: every class in a fight, the support classes ai_cast_idle names only for an `idle` unit. */
 static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
-    if ((idle && !ai_cast_heals(item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
+    if (!idle && item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level);
+    if ((idle && !ai_cast_idle(item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
         if (ai_cast_classes[i].cast(unit, &item, level)) return true;
@@ -505,6 +643,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
 static bool ai_cast_any(edict_t *unit, bool idle) {
     uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES], count = 0;
     uint32_t const capacity = sizeof(codes) / sizeof(*codes), *added = unit->unit_state->overrides.added;
+    bool cast = false;
 
     if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment)
@@ -514,9 +653,11 @@ static bool ai_cast_any(edict_t *unit, bool idle) {
         if (added[i] && count < capacity) codes[count++] = added[i];
     FOR_LOOP(i, MAX_HERO_ABILITIES)
         if (unit->unit_state->ranks[i].level && count < capacity) codes[count++] = unit->unit_state->ranks[i].code;
+    S_SpellIssues(unit); /* its casts issue their orders first, as 1.29.2's do (#872) */
     FOR_LOOP(i, count)
-        if (ai_cast_code(unit, codes[i], idle)) return true;
-    return false;
+        if ((cast = ai_cast_code(unit, codes[i], idle))) break;
+    S_SpellIssues(NULL);
+    return cast;
 }
 
 /* Is `unit` one no player micro-manages: a unit of a computer player whose AI script runs, or of Neutral Hostile?
@@ -527,8 +668,8 @@ static bool ai_cast_policy_unit(edict_t const *unit) {
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
 }
 
-/* The idle turn of such a unit: the healing classes only, so after a fight its healers top the army or the creep
- * camp up with the same choice of target and the same "wounded enough" rule as in the fight. Called from ai_stand
+/* The idle turn of such a unit: the healing and corpse classes only (ai_cast_idle), so after a fight its healers top
+ * the army or the creep camp up with the same choice of target and the same "wounded enough" rule as in the fight. Called from ai_stand
  * at its acquisition cadence when there is no enemy to engage, so only a unit that stands idle gets it: one under an
  * order, on a script's move, on Hold Position, asleep or walking back to its camp does not. Fix: healing ran only
  * in a fight, and a computer's Paladin stood beside wounded allies once it was over. True when a cast was made. */

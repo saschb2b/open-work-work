@@ -18,6 +18,7 @@ bool G_UnitIsHero(edict_t const *ent);
 #define UNIT_DEATH_TYPE_RAISE (1 << 0)
 #define UNIT_DEATH_TYPE_DECAY (1 << 1)
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
+#define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
 
 /* One strongest-only family while unit_status_modifier_total resolves a channel. */
 typedef struct {
@@ -73,15 +74,18 @@ static float unit_decay_wait(float seconds) {
     return MAX(seconds, FRAMETIME / 1000.0f);
 }
 
-static float unit_decay_flesh_duration(edict_t const *self) {
-    (void)self;
-    return unit_decay_wait(game.constants.decayTime);
+/* A corpse that began to decay under iocainepowder keeps 1/16 of each phase to its end, the code turned off or not
+ * (1.29.2: a footman gone 5.6 s after its death animation in place of 90 s; corpses already decaying kept theirs). */
+static float unit_corpse_wait(edict_t const *self, float seconds) {
+    return unit_decay_wait(self->aiflags & AI_CORPSE_FAST_DECAY ? seconds / CHAT_CHEAT_RATE : seconds);
 }
+
+static float unit_decay_flesh_duration(edict_t const *self) { return unit_corpse_wait(self, game.constants.decayTime); }
 
 static float unit_decay_bone_duration(edict_t const *self) {
     if (G_UnitIsStructure(self))
-        return unit_decay_wait(game.constants.structureDecayTime);
-    return unit_decay_wait(game.constants.boneDecayTime);
+        return unit_corpse_wait(self, game.constants.structureDecayTime);
+    return unit_corpse_wait(self, game.constants.boneDecayTime);
 }
 
 static float unit_dissipate_duration(edict_t const *self) {
@@ -110,7 +114,7 @@ static void unit_set_decay_move(edict_t *self, umove_t *move) {
 
 static void unit_begin_bone_decay(edict_t *self) {
     unit_set_decay_move(self, &unit_move_decay_bones);
-    self->wait = unit_decay_wait(game.constants.boneDecayTime);
+    self->wait = unit_decay_bone_duration(self);
 }
 
 /* Retail cargo preserves corpses indefinitely while stored, but dropping a
@@ -120,7 +124,7 @@ static void unit_begin_bone_decay(edict_t *self) {
 void G_RestartCorpseBoneDecayAfterCargo(edict_t *corpse) {
     if (!corpse || !corpse->inuse || corpse->currentmove != &unit_move_decay_bones ||
         G_UnitIsHero(corpse) || G_UnitIsStructure(corpse)) return;
-    corpse->wait = unit_decay_wait(game.constants.boneDecayTime);
+    corpse->wait = unit_decay_bone_duration(corpse);
 }
 
 static void unit_decay_flesh_think(edict_t *self) {
@@ -160,13 +164,16 @@ void unit_begin_decay(edict_t *self) {
         self->wait = FRAMETIME / 1000.0f;
         return;
     }
+    /* Set or cleared at each decay: a unit raised from its corpse dies again with the code as it is then. A Hero's
+     * dissipation under the code was not measured and keeps its time. */
+    SET_FLAG(self->aiflags, AI_CORPSE_FAST_DECAY, G_PlayerChatCheat(self->s.player, CHAT_CHEAT_DECAY));
     if (G_UnitIsStructure(self)) {
         unit_set_decay_move(self, &unit_move_decay_bones);
-        self->wait = unit_decay_wait(game.constants.structureDecayTime);
+        self->wait = unit_decay_bone_duration(self);
         return;
     }
     unit_set_decay_move(self, &unit_move_decay_flesh);
-    self->wait = unit_decay_wait(game.constants.decayTime);
+    self->wait = unit_decay_flesh_duration(self);
 }
 
 /* Ordinary corpses are removed. Heroes instead finish their dissipation timer,
@@ -781,9 +788,10 @@ static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
         G_OrderDefinitionInfo(i, NULL, &name, &code);
         /* A toggle whose registry row names no orders answers its table rows itself: its on and off orders through
          * unit_toggle_order (A_ORDER) and an arrow's target order through A_ISSUED_TARGET_ORDER. A cast here would
-         * flip it whatever the order says (Cold Arrows' "coldarrows", "uncoldarrows", "coldarrowstarg"; issue #510). */
+         * flip it whatever the order says (Cold Arrows' "coldarrows", "uncoldarrows", "coldarrowstarg"; issue #510).
+         * An autocast's on and off rows are no cast either: unit_toggle_order switches it ("creephealoff", #873). */
         if (code && !strcmp(order, name) && (owner = S_SpellAbilityForCode(code)) &&
-            (!(owner->flags & AB_TOGGLE) || owner->orders)) {
+            (!(owner->flags & AB_TOGGLE) || owner->orders) && S_ToggleOrderState(code, order) < 0) {
             uint32_t const resolved = unit_spell_code_for_base(unit, G_AbilityCode(code));
             if (resolved && S_SpellAbilityForCode(resolved)) return resolved;
         }
@@ -1201,8 +1209,9 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
 
     target = *point;
+    /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
     if (!G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
-        CM_ClosestPathablePointForRadiusFlags(point, self->collision, M_UnitStaticPathingFlags(self), &target);
+        M_MoveStandPoint(self, point, &target);
     waypoint = Waypoint_addShared(&target);
     if (!waypoint) return false;
     if (!strcmp(order, "patrol")) {
@@ -1217,6 +1226,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     }
     if (!strcmp(order, "attack")) {
         order_attackmove(self, waypoint);
+        self->movement->group_speed = group_speed; /* #792: a group's attack-move keeps formation; it dropped the cap */
         return true;
     }
     return false;
@@ -1236,6 +1246,9 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
         if (!queue) G_ClearUnitOrderQueue(self);
         return G_SetRallyEntity(self, target);
     }
+    /* So is a revival: an Altar's revive order queues the Hero as its button does (s_train.c). A script's
+     * IssueTargetOrderById(altar, 852039, hero) was refused, which 1.29.2 accepts (issue #692). */
+    if (!strcmp(order, "revive")) return G_QueueHeroRevive(self, target);
     if (S_GoldMineWorkerIsInside(self)) {
         /* Only known safe movement/resource orders can be admitted while the
          * miner is hidden. Spells, item pickup, construction and arbitrary
@@ -1432,10 +1445,10 @@ bool G_IssueUnitPointOrder(edict_t *self, cstring_t order, vec2_t const *point,
                                   group_speed, 0, NULL);
 }
 
-bool G_IssueGroupMoveOrder(edict_t *self, vec2_t const *slot, bool queue,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal) {
-    return group_goal && unit_issue_point_order(self, "move", slot, queue, issuer_player,
+bool G_IssueGroupPointOrder(edict_t *self, cstring_t order, vec2_t const *slot, bool queue,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal) {
+    return group_goal && unit_issue_point_order(self, order, slot, queue, issuer_player,
                                                group_speed, group_move_id, group_goal);
 }
 
@@ -1446,7 +1459,7 @@ static bool unit_start_next_queued_order(edict_t *self) {
     while (unit_queue_pop(self, &queued)) {
         if (queued.target_type == UNIT_ORDER_TARGET_POINT) {
             if (unit_issueorder_now(self, queued.order, &queued.point, queued.group_speed)) {
-                if (!strcmp(queued.order, "move") && self->movement) {
+                if ((!strcmp(queued.order, "move") || !strcmp(queued.order, "attack")) && self->movement) {
                     self->movement->group_move_id = queued.group_move_id;
                     self->movement->group_goal = queued.group_goal;
                     self->movement->group_speed_checked = false;
@@ -1635,16 +1648,37 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
 }
 
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
- * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. It is instant: the unit keeps
- * its current order. Unhandled when the unit has no toggle with that order. Refused before (issue #480). */
+ * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
+ * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
+ * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
+ * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
+ * Unhandled when the unit has neither with that order. Toggles were refused before issue #480, autocasts before #709. */
 static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    bool const on = S_ToggleOrderState(toggle, order) == 1;
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
-    if (!S_AbilityMessage(self, A_ORDER, &call)) return ABILITY_ORDER_REJECTED;
+    if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
+        G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     return ABILITY_ORDER_ACCEPTED;
+}
+
+/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing and spends
+ * nothing, but takes the order when the spell could be cast now (researched, off cooldown, paid for) and the unit
+ * stops: a walking Sorceress given "slow" stood and GetUnitCurrentOrder read 0. A unit already on that order keeps
+ * it, as a Priest healing by autocast given "heal" did (raise-dead.md#script-orders). The engine refused every such
+ * order before issue #711, as it still refuses one the spell could not cast. */
+static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t order) {
+    if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
+        return false;
+    if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
+    G_ClearUnitOrderQueue(self);
+    order_stop(self);
+    G_ClearActiveUnitOrder(self);
+    G_EndCurrentOrder(self);
+    return true;
 }
 
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
@@ -1724,6 +1758,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
                     spell_code ? (cstring_t)&spell_code : "----",
                     self->mana.value, self->mana.max_value);
         }
+        if (spell_code && S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
+            return unit_targetless_spell_order(self, spell_code, order);
         if (spell_code) {
             bool const accepted = S_CastNoTargetSpell(self, spell_code);
             if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
@@ -1788,6 +1824,9 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 
     if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
+    /* The Cancel button's order has an id but no name in 1.29.2's table. A building under construction takes it as
+     * the button: refunded and removed; it was refused and the site kept building (issue #700). */
+    if (id == ORDER_ID_CANCEL) return G_CancelStructureConstruction(self);
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
         G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
@@ -2575,7 +2614,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             }
             unit_status_track_timed_slot(ent, status);
             if (status_replaced) S_HumanStatusApplied(ent, status);
-            if (G_BuffHasTargetArt(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
+            if (G_BuffHasLastingEffect(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
                 G_SpawnStatusEffectTarget(status->code, ent, "origin");
             unit_refreshstatusflags(ent);
@@ -2609,8 +2648,9 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     unit_status_track_timed_slot(ent, slot);
     S_HumanStatusApplied(ent, slot);
     /* 1.29.2 shows every buff's authored TargetArt while it lasts, whichever ability applied it; only buffs whose
-     * producer asked for it with unit_status_enabletargetart showed it here, so Earthquake's BOeq showed nothing. */
-    if (G_BuffHasTargetArt(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
+     * producer asked for it with unit_status_enabletargetart showed it here, so Earthquake's BOeq showed nothing. A
+     * buff with only a loop sound carries an effect for it too (issue #756). */
+    if (G_BuffHasLastingEffect(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
         G_SpawnStatusEffectTarget(slot->code, ent, "origin");
     unit_refreshstatusflags(ent);

@@ -695,24 +695,19 @@ uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_
         uint32_t building_id = 0;
         buildCommandState_t state;
         char reason[128];
-        size_t used;
 
         if (strlen(build) != 4 || count >= max_buttons) continue;
         memcpy(&building_id, build, sizeof(building_id));
         state = G_GetBuildCommandState(owner, ent, building_id, reason, sizeof(reason));
         if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
         if (!G_BuildCommandButton(ent, build, false, 0, &buttons[count])) continue;
-        if (state == BUILD_COMMAND_DISABLED) {
-            buttons[count].disabled = 1;
-            used = strlen(buttons[count].ubertip);
-            snprintf(buttons[count].ubertip + used, sizeof(buttons[count].ubertip) - used,
-                     "%s|cffffcc00%s|r", used ? "|n" : "", reason);
-        }
+        /* Fix: the reason used to be appended to the ubertip, so it was hidden with Enhanced Tooltips off and named
+         * only the first missing building; the card's buttons list them all (issue #779). */
+        if (state == BUILD_COMMAND_DISABLED) G_DisableCommandButton(&buttons[count], owner, reason);
         count++;
     }
     if (G_BuildCommandButton(ent, STR_CmdCancel, false, 0, &cancel)) taken = G_CommandButtonCellBit(&cancel);
-    G_ResolveCommandButtonCollisions(buttons, count, taken);
-    return count;
+    return G_ResolveCommandButtonCollisions(buttons, count, taken);
 }
 
 void ui_builds(gameClient_t *client) {

@@ -13,7 +13,6 @@
 #include "common/player_colors.h"
 
 #define WC3_PAUSE_TIMEOUTS 3 // pauses; each player's in a multiplayer game, 1.29.2's <2, <1, <0 timeouts remaining>
-#define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused: 1.29.2's world pixels fell to 0.40 of theirs
 
 /* What orders or selects, which a paused game refuses: 1.29.2 took no click into the world while paused. */
 static cstring_t const pause_refused[] = {
@@ -46,18 +45,20 @@ static cstring_t const pause_refused[] = {
 };
 
 /* A referee: an observer of a lobby whose Observers popup said Referees. */
-static bool G_PauseReferee(gameClient_t const *client) {
+bool G_PauseReferee(gameClient_t const *client) {
     return client->ps.stats[PLAYERSTATE_OBSERVER] && (level.setup.map_flags & WC3_MAP_REFEREES);
 }
 
-/* The name in its player's colour, as 1.29.2 drew it in chat and in the pause lines; an observer's stays plain.
+/* The name in the colour `viewer` sees its player in (G_ViewedTeamColor; its player colour without a viewer), as
+ * 1.29.2 drew it in chat and in the pause lines; an observer's stays plain.
  * TODO: the colour is the default palette's, so a player on r_player_colors Classic sees Reforged's shade of it. */
-void G_PlayerColorName(gameClient_t const *client, char *out, size_t size) {
+void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]) {
     cstring_t const name = client->ps.name && *client->ps.name ? client->ps.name : "Player";
+    uint32_t const color = viewer ? G_ViewedTeamColor(viewer, client->ps.number, client->ps.color) : client->ps.color;
     if (client->ps.stats[PLAYERSTATE_OBSERVER])
-        snprintf(out, size, "%s", name);
+        snprintf(out, G_COLOR_NAME_LEN, "%s", name);
     else
-        snprintf(out, size, "|cff%06x%s|r", WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, client->ps.color), name);
+        snprintf(out, G_COLOR_NAME_LEN, "|cff%06x%s|r", WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, color), name);
 }
 
 /* Whether `client` may press the menu's Pause Game, or its Resume Game while a pause holds. */
@@ -76,10 +77,11 @@ bool G_PauseRefuses(edict_t const *ent, cstring_t command) {
     return false;
 }
 
-/* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. */
+/* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. The name keeps its
+ * player colour for every viewer: whether Ally Color Mode recoloured it in 1.29.2 is not measured. */
 static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t left) {
     char name[G_COLOR_NAME_LEN], line[256];
-    G_PlayerColorName(client, name, sizeof(name));
+    G_PlayerColorName(client, NULL, name);
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
     snprintf(line, sizeof(line), UI_GetString(key), name, left);
     FOR_LOOP(i, game.max_clients) {
@@ -92,6 +94,7 @@ static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t 
 static void G_PauseSet(gameClient_t const *by) {
     level.pause.by = by ? (uint8_t)(by->ps.number + 1) : 0;
     level.pause.referee = by && G_PauseReferee(by);
+    G_EndSaveSplash(); /* no frame runs while paused to take the box down; the pause's dim replaces the save's */
     FOR_LOOP(i, game.max_clients) game.clients[i].ps.cinefade = by ? WC3_PAUSE_DIM : 0.0f;
     G_RefreshPauseState();
     FOR_LOOP(i, game.max_clients) {
@@ -126,8 +129,7 @@ void G_ResumeGame(edict_t *ent) {
 /* A paused game runs no frame, and the frame writes each player's messages (G_RunFrame), so a line given while a
  * player pause holds, the pause line or chat, is written after the command that gave it: 1.29.2 showed both while
  * paused. */
-void G_PauseFlushMessages(void) {
-    if (!level.pause.by) return;
+static void PauseWriteMessages(void) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         edict_t *ent = G_GetPlayerEntityByNumber(client->ps.number);
@@ -135,6 +137,16 @@ void G_PauseFlushMessages(void) {
         UI_WriteDialoguePresentation(ent);
         client->presentation_dirty = false;
     }
+}
+void G_PauseFlushMessages(void) { if (level.pause.by) PauseWriteMessages(); }
+
+/* The server's call every FRAMETIME of real time while paused (game_export PausedFrame). 1.29.2 times its text
+ * messages out on real time whatever paused the game: PauseGame, a script dialog, the F10 menu (#809). They used to
+ * stay up for the whole pause, since the game ran nothing then. */
+void G_PausedFrame(uint32_t msec) {
+    FOR_LOOP(i, game.max_clients)
+        if (UI_AgeTextMessages(game.clients + i, msec)) game.clients[i].presentation_dirty = true;
+    PauseWriteMessages();
 }
 
 /* The game menu was written for `ent`: on its main panel (where Pause Game is) or on another one. A menu the player

@@ -723,7 +723,7 @@ static cstring_t LAN_ObserverTag(uint32_t options) {
 
 static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint32_t index) {
     cstring_t const key = LAN_ObserverTag(game->options);
-    char tag[64] = "";
+    char tag[64] = "", name[sizeof(item->name)];
     PATHSTR path;
     bool path_changed;
 
@@ -742,8 +742,11 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
     snprintf(item->path, sizeof(item->path), "%s", path);
     /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c); the row says so. */
     if (key) snprintf(tag, sizeof(tag), LAN_TAG_GOLD "%s|r", UI_GetString(key));
-    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" : "%s%s",
-             game->hostname[0] ? game->hostname : game->address, tag);
+    /* 1.29.2 names a LAN game after its host, GlobalStrings' GAMENAME ("Local Game (hosty)", measured, issue #730); a
+     * host that does not say its name (before the LAN reply's "host" key) keeps the game's own. */
+    if (game->host[0]) snprintf(name, sizeof(name), UI_GetString("GAMENAME"), game->host);
+    else snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->address);
+    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" : "%s%s", name, tag);
     item->players = game->slots ? game->slots : game->maxPlayers;
     item->flags = index;
 
@@ -841,10 +844,11 @@ static void LAN_UpdateBrowserControls(void) {
         menuLanGame_t game;
 
         if (LAN_Game(item->flags, &game)) {
-            cstring_t const host = game.hostname[0] ? game.hostname : game.address;
-            /* The row carries its tags (LAN_CopyGame); Game Creator and the map pane's title name the host alone. */
-            LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", host);
-            LAN_SetTextIfPresent(lan.game_map_info_pane.MapNameValue, "%s", host);
+            cstring_t const title = game.hostname[0] ? game.hostname : game.address;
+            /* The row carries the game's name and tags (LAN_CopyGame); Game Creator names the host player and the
+             * map pane's title the game's own name, the map's (the LAN reply's "host" and "hostname"). */
+            LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", game.host[0] ? game.host : title);
+            LAN_SetTextIfPresent(lan.game_map_info_pane.MapNameValue, "%s", title);
             LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, "%s", LAN_GameSpeedValueText(game.speed));
         }
     }
@@ -902,6 +906,7 @@ static bool LAN_BuildBrowserFrames(void) {
 
     LAN_InitPlayerNameEditBox();
     UI_SetOnClick(lan.join_frames.CreateButton, "menu_startserver");
+    UI_SetOnClick(lan.join_frames.LoadButton, "menu_lan_load"); /* LocalMultiplayerLoad.fdf, screens/lan_load.c */
     UI_SetOnClick(lan.join_button, "menu_lan_join");
     UI_SetOnClick(lan.join_frames.CancelButton, "menu_main");
     return true;
@@ -1177,10 +1182,17 @@ static void LAN_ClearConnectTarget(void) {
     }
 }
 
+/* Host a lobby made from a multiplayer save (screens/lan_load.c, which has given it to GameSetup_SetLoad). */
+void LAN_HostSavedGame(void) {
+    LAN_ClearConnectTarget();
+    M_ShowGameSetupMenu();
+}
+
 void LAN_StartSelectedMap(void) {
     if (!LAN_SelectedMapPath() || (LAN_Internet() && (!mi.Online_Ready || !mi.Online_Ready()))) {
         return;
     }
+    GameSetup_SetLoad(NULL, NULL); /* a new game, whatever lobby was loaded before */
     LAN_ClearConnectTarget();
     M_ShowGameSetupMenu();
 }

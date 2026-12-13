@@ -294,19 +294,20 @@ TEST(wc3_ai_heal_idle, computer_hero_drinks_clarity_out_of_combat) {
     hi_end(w);
 }
 
-/* A Scroll of Healing is not read for the hero and one ally; it is read once a third friend nearby is wounded, and
- * heals each of them by the row's amount. */
-TEST(wc3_ai_heal_idle, computer_hero_reads_a_scroll_of_healing_for_a_wounded_group) {
+/* A Scroll of Healing is not read out of combat for the hero and two wounded allies (1.29.2's Mountain King kept it
+ * with three Footmen down to 10%); it is read once the hero is in a fight, and heals each of them by the row's
+ * amount. The engine read it for three wounded friends out of combat until #580's measurement. */
+TEST(wc3_ai_heal_idle, computer_hero_reads_a_scroll_of_healing_in_a_fight) {
     hiWorld_t w = hi_begin();
     edict_t *hero = hi_hero(0, HI_BOT, false, 0), *scroll = hi_give(hero, &hi_scroll);
-    edict_t *one = hi_unit(HI('h', 'f', 'o', 'o'), 0, 200, HI_BOT, false, NULL), *two;
+    edict_t *one = hi_unit(HI('h', 'f', 'o', 'o'), 0, 200, HI_BOT, false, NULL);
+    edict_t *two = hi_unit(HI('h', 'f', 'o', 'o'), 0, -200, HI_BOT, false, NULL);
 
     T_NOT_NULL(scroll);
-    hero->health.value = one->health.value = HI_LOW;
+    hero->health.value = one->health.value = two->health.value = HI_LOW;
     hi_run(HI_WAIT);
     T_EQ(hi_charges(hero, scroll), 1);
-    two = hi_unit(HI('h', 'f', 'o', 'o'), 0, -200, HI_BOT, false, NULL);
-    two->health.value = HI_LOW;
+    unit_entercombat(hero, hi_unit(HI('h', 'f', 'o', 'o'), 1000, 0, HI_FOE, false, NULL));
     hi_run(HI_WAIT);
     T_EQ(hi_charges(hero, scroll), 0);
     T_FEQ(hero->health.value, HI_LOW + HI_SCROLL, HI_REGEN);

@@ -172,8 +172,9 @@ static bool PF_StoragePath(gameStorageKind_t kind, gameStorageAccess_t access,
     switch (kind) {
     case GAME_STORAGE_USER: FS_UserPath(name, out, size); return out[0] != '\0';
     case GAME_STORAGE_SAVE:
+    case GAME_STORAGE_MULTIPLAYER_SAVE:
         if (!strcmp(name, ".") || !strcmp(name, "..") || strpbrk(name, "/\\")) return false;
-        FS_SavePath(name, out, size);
+        (kind == GAME_STORAGE_SAVE ? FS_SavePath : FS_MultiplayerSavePath)(name, out, size);
         return out[0] != '\0';
     case GAME_STORAGE_SCRIPT_SAVE:
         return access == GAME_STORAGE_WRITE && FS_ScriptSavePath(name, out, size);
@@ -190,6 +191,8 @@ static bool PF_EditStorage(gameStorageKind_t kind, gameStorageEdit_t edit,
     if (!name || !*name) return false;
     if (kind == GAME_STORAGE_SAVE)
         return edit == GAME_STORAGE_REMOVE && !destination && FS_DeleteSave(name);
+    if (kind == GAME_STORAGE_MULTIPLAYER_SAVE)
+        return edit == GAME_STORAGE_REMOVE && !destination && FS_DeleteMultiplayerSave(name);
     if (kind != GAME_STORAGE_SCRIPT_SAVE) return false;
     switch (edit) {
     case GAME_STORAGE_COPY: return destination && FS_ScriptCopySave(name, destination);
@@ -204,14 +207,12 @@ static uint32_t PF_VisitCatalog(gameCatalogKind_t kind, gameCatalogVisit_t visit
     switch (kind) {
     case GAME_CATALOG_MAPS: return FS_ListMaps(visit, context);
     case GAME_CATALOG_SAVES: return FS_VisitSaveNames(visit, context);
+    case GAME_CATALOG_MULTIPLAYER_SAVES: return FS_VisitMultiplayerSaveNames(visit, context);
     default: return 0;
     }
 }
 
-static bool PF_ClientIsLocal(edict_t *ent) {
-    client_t const *client = SV_ClientForEdictRecipient(ent);
-    return client && client->netchan.remote_address.type == NA_LOOPBACK;
-}
+static bool PF_ClientIsLocal(edict_t *ent) { return SV_ClientIsLocal(ent); }
 
 void SV_InitGameProgs(void) {
     struct game_import import = { 0 };
@@ -248,6 +249,7 @@ void SV_InitGameProgs(void) {
     import.VisitCatalog = PF_VisitCatalog;
     import.ScriptScopeIdentity = FS_ScriptScopeIdentity;
     import.ClientIsLocal = PF_ClientIsLocal;
+    import.SendStorage = SV_SendStorage;
 
     ge = GetGameAPI(&import);
     ge->Init();

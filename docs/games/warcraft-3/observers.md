@@ -16,6 +16,8 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 | Lobby rows under Observers on Defeat | the map's rows only; nobody can pick Observer |
 | A human's team popup | the map's teams, then Observer (Referee under Referees) |
 | A computer's team popup | the map's teams only; a computer cannot sit on an observer row |
+| A map with forces and fixed settings (WarChasers) | the player's popup lists the forces, then Observer, which moves it to the first open observer row under "Observers:"; that row's popup lists the forces again |
+| Start with an observing host and one computer | refused: "There must be at least two non-observer players to start the game." ([Start](../../architecture/lobby-picks.md#start)) |
 | An observer's row | race "Observer", team "Observer" (still a popup), an eye icon for colour (disabled), handicap "N/A" |
 | An observer's colour | none: the colour it had is free for the players |
 | In game: vision | every player's sight together; the rest fogged but explored (no black mask), whatever Visibility says |
@@ -32,10 +34,18 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 The LAN list's tag: the host's LAN reply carries the lobby's options word (the `options` key, `SV_LanInfoText` in
 `server/sv_lan.c`, read by no one on the server), the client keeps it in `menuLanGame_t.options` (`CL_AddLANServer`
 in `client/cl_main.c`), and the browser ends the row in GlobalStrings' `GAMELIST_OBSERVERS` or `GAMELIST_REFEREES`
-in the glue gold (`LAN_ObserverTag` in `games/warcraft-3/menu/screens/lan_join.c`). Game Creator and the map pane's
-title name the host alone. Not matched yet: retail names the row "Local Game (hosty)" (`GAMENAME`) and adds the players count in gold,
-"(1/2)" on Booty Bay, "(13/24)" under Full Observers or Referees with one player in; the row here names the map
-([#730](https://github.com/saschb2b/open-work-work/issues/730)).
+in the glue gold (`LAN_ObserverTag` in `games/warcraft-3/menu/screens/lan_join.c`).
+
+The row's name is 1.29.2's: GlobalStrings' `GAMENAME` with the host player's name, "Local Game (hosty)", and the
+lobby's Game Name reads the same. The LAN reply's `host` key names the loopback client, the host's own
+(`SV_LanHostName`); `hostname` stays the map's name, which the map pane shows as its title, and Game Creator names
+the host. A host from before the key, or a dedicated server, names no one, and its row keeps the map's name. In the
+lobby a guest takes the host from the row of client 0 (`GameSetup_ShowGameName` in `game_setup.c`). Tests:
+`server_lan_host.*`, `client_session.lan_reply_names_its_host_player`, `menu_lan_game_name.*`.
+
+Not matched yet: retail adds the players count in gold, "(1/2)" on Booty Bay and "(1/4)" on a four-player map with
+the host alone, "(13/24)" under Full Observers or Referees. What counts (a computer, a closed slot) needs a
+two-instance measurement ([#730](https://github.com/saschb2b/open-work-work/issues/730)).
 
 ## Data flow
 
@@ -63,6 +73,59 @@ would read team 255, hence protocol 47.
 
 The observer stat is saved with the client, so a save keeps who watches without a new save version.
 
+## Tournament and Cinema
+
+For a wall display, connect the projector to a computer running a separate copy of the game. Set its LAN name to
+`Projector` (case sensitive). The host enables **Full Observers** or **Referees** in Advanced Options. Fill the
+playing seats first and join from the projector before starting. On an eight-player map the ninth connection
+then gets an observer row. Check the eye icon. The name only starts Cinema for a seat already allowed to watch.
+Use Full Observers for a public display so the screen has no referee pause privilege.
+
+Any observer can click **Cinema** or enter `cmd tournament cinema`. The timer and both banks of player names stay on
+screen while the camera visits one scene at a time. Gold appears beside supply, or lumber if the player has no food
+capacity. The map keeps its own timers and boards. Clicking the lower caption opens Stats. **Close** returns to the
+regular HUD. Commands and camera choices apply to one viewer. The projector is live, so keep it out of the players'
+line of sight in a competitive match.
+
+| Observer control | What it shows |
+|---|---|
+| Tournament or `cmd tournament stats` | Race, gold, lumber, supply and actions per minute. Click a name for that player's shared sight and **Show all players' vision** to restore combined sight. The map remains explored. |
+| Heroes | Living heroes, levels, HP, mana and inventory icons. Click a portrait to follow and **Free camera** to release. |
+| Production | The producer's current item, progress and waiting icons, including research and upgrades. |
+| Army | Workers and live non-worker unit count with total gold and lumber costs. Click a player for counts by unit type. |
+| Trends | Gross resources gathered over the last minute and five-second samples of cumulative gold mined and current army gold cost. Each graph uses its own peak. |
+| `cmd tournament series 5 2 1 "Club final"` | In Cinema, show the event name, best of three or five and the two scores. Set them manually for each game. |
+
+The shortcuts scheduler updates the open board once per game second. `game/g_tournament.c` counts dispatched
+selection and gameplay inputs once per command, even when the order reaches a group or fails validation. Camera,
+chat and automated AI decisions do not count. APM is a match average. Army cost uses the unit table, excluding
+buildings, illusions and unfinished training. The view and history reset at map load. `game/hud/hud_tournament.c`
+unicasts the observer's shortcut layer, leaving player shortcuts and custom boards alone. An [OWR replay](../../architecture/replays.md)
+records the observer's actual panels and camera. Choose that perspective to watch them back. Panel clicks are live only.
+
+### Choosing shots
+
+`game/g_director.c` uses damage after mitigation, with extra weight for attacks on heroes and structures and for
+finishing blows. The director holds a shot for at least four game seconds. After eight seconds it favors the active
+lane shown least recently, so two busy lanes cannot monopolize the screen. Tower fire belongs to the tower owner's
+lane even when the target is a neutral creep.
+At cuts the director also searches near buildings for groups of moving enemies, so a wave can appear before its
+first hit. A quiet tour rotates between players with live units, favoring a hero or town hall. This works from units,
+alliances and movement. A map's scripted wave number, paths, leaks and lives are only available if the map displays them.
+
+### Delayed video and OBS
+
+Run `python3 tools/oww.py broadcast --delay 30` on the observer computer. Open the first local URL in a browser
+that supports sharing a single window. Choose the observer window and leave that tab open. The second URL goes in
+an OBS Browser Source or a viewer's browser. For other computers on a trusted LAN, add `--lan 192.168.1.20` with
+the observer computer's own private IPv4 address. Without it the viewer is local only. Anyone with the viewer URL
+can see the chosen window, including chat. Traffic is plain HTTP. Keep the link private and off the public internet.
+
+Viewers can join mid-match without a game seat. They receive the same video-only feed with a delay of 0–120 seconds,
+without camera controls. The local game window always stays live. The relay holds at most 192 MiB of pending JPEGs,
+reducing frame rate for long delays or complex scenes. **Stop sharing** clears pending frames too. For a delayed finish
+keep the window shared through the delay, then stop sharing and exit the relay with Ctrl+C.
+
 ## Observers on Defeat
 
 Measured on 2026-12-13 with the method above on `(4)LostTemple.w3m` with a timer that runs Blizzard.j's
@@ -87,19 +150,20 @@ keeps its score screen row (`G_ScorePlayerEligible`). A defeated computer become
 was not measured. Tests: `games/warcraft-3/game/tests/t_observers_on_defeat.c`; the whole path is
 `tools/lan_pair.py --guest native --on-defeat`, where the guest destroys its own town hall.
 
-## Not done yet
-
-The issue's checklist keeps what remains: the observer's and referee's game menu Save and Load (with multiplayer saves,
-[#554](https://github.com/saschb2b/open-work-work/issues/554)), and two things not measured yet: whether Start refuses a game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
-Observer team.
+The observer's game menu greys Pause, Save and Load; a referee's Pause is unlimited and it saves
+([multiplayer saves](multiplayer-save-load.md)).
 
 ## Tests
 
 | Test | What |
 |---|---|
 | `games/warcraft-3/tests/test_menu_lobby_observers.c` | the host's rows, team cycle, observer row text and the eye icon, a computer kept off the observer team, a guest's own row |
+| `games/warcraft-3/tests/test_menu_lobby_start.c`, `test_server_lobby_observer_seats.c` | Start's refusals, and the observers' seat on a map's forces |
 | `games/warcraft-3/tests/test_server_lobby_picks.c` (`a_guest_watches_where_the_host_lets_it`, `the_lobby_seats_observers_on_their_map_players`) | the server's checks and the seating at load |
 | `games/warcraft-3/game/tests/t_lobby_observers.c` | vision, the explored map, `IsPlayerObserver`, no control, "Game over." and the score screen |
+| `games/warcraft-3/game/tests/t_tournament.c` | Recipient isolation, tabs, vision, camera rotation, combat, and two lanes with neutral runners |
+| `python3 tools/lan_pair.py --guest native --projector` | Eight seats on Garden of War and a ninth observer, automatic camera shots and replay recipient checks |
+| `python3 tests/test_broadcast.py` | Delay, bounded buffering, late viewers and the separate local publisher URL |
 | `games/warcraft-3/game/tests/t_observer_resource_bar.c` | the observer's 0/0/0 and name, the selected unit's owner's economy through the per-frame refresh, Quests and Allies disabled, a player's bar still bound to its stats |
 | `games/warcraft-3/tests/test_server_lan_options.c`, `test_menu_lan_options.c` | the LAN reply's options word; the row's tag for each Observers popup row, Game Creator and the map pane without it |
 | `games/warcraft-3/game/tests/t_observers_on_defeat.c` | Observers on Defeat: who becomes an observer for each Observers choice, what JASS answers, the defeated observer's own bar and score row |

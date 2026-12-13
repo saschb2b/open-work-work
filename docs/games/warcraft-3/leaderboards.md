@@ -24,7 +24,8 @@ All 27 leaderboard natives registered by `api_module.c` are backed by state:
 
 - create/destroy, display/query, item count, requested row sizing;
 - add/remove/remove-player/clear;
-- stable sort by value, player, or label in either direction;
+- sort by value, player, or label in either direction, with tied rows in 1.29.2's order (see
+  [Sort order of tied rows](#sort-order-of-tied-rows));
 - player-item membership/index lookup;
 - board label get/set;
 - per-player assignment get/set;
@@ -32,6 +33,19 @@ All 27 leaderboard natives registered by `api_module.c` are backed by state:
 - item value/label/style and item label/value colors.
 
 Strings pass through `G_LevelString()` on mutation, so map `TRIGSTR_` strings follow the existing WTS path. Native item indexes are zero-based.
+
+### Sort order of tied rows
+
+1.29.2's `LeaderboardSortItemsBy*` is not stable. It is a selection sort that fills the board from its last row:
+for p from the last row down to row 1, it takes the first row of 0..p that belongs last (the first largest when
+ascending, the first smallest when descending) and swaps it with row p (`leaderboard_sort` in
+`games/warcraft-3/game/api/api_leaderboard.h`). Five tied rows A-E come out B C D E A in either direction. Cube
+Defense adds the player's row, then a "Round" row, both 0, and sorts descending: "Round" is on top.
+
+Measured with probes `lb.w3m` and `lb2.w3m` (BootyBay, `LeaderboardAddItemBJ` for Players 1-6 labelled A-F, then
+`LeaderboardSortItemsBJ` by value): all ten boards matched this model. A Lomuto quicksort fitted the first four and
+failed three of the next six. Sorting by player has no ties, and ties under the label sort are not measured.
+Test: `wc3_leaderboard_tie_order.*`.
 
 ## HUD
 
@@ -42,7 +56,9 @@ whatever its text, as 1.29.2 does ([#496](https://github.com/saschb2b/open-work-
 text frames parented to `LeaderboardListContainer`, written value first: the value right-aligned at its own
 client-measured width, then the label, which runs from the board's left inset to just before that value and carries
 `UILABEL_CUT_AT_WRAP`, so the client draws only the first line it would wrap to there. Row height follows the title
-font (`Font.Size * 1.25`) with a fallback.
+font (`Font.Size * 1.25`) with a fallback. The title is the script's label as written, never a `GlobalStrings.fdf` key
+lookup: 1.29.2 draws `CreateLeaderboardBJ(..., "HARD")` as "HARD" though GlobalStrings has HARD "Hard" (probe map,
+test `wc3_script_text_literal.*`), as it does script dialog texts ([JASS dialogs](jass-dialogs.md)).
 
 The geometry, measured in retail on probe maps at 960 px per UI unit (constants in `hud_leaderboard.c`):
 
@@ -110,7 +126,7 @@ These limits do not block the counted-objective path where a campaign script cre
 
 ## Regression Coverage
 
-Tests cover creation, labels, item insertion/update, stable sorting/player lookup, assignment/display state, and save/load restoration of handle alias identity and item/color state. `wc3_custom_maps.leaderboards_have_no_count_limit` makes 40 boards the Sheep Tag way and reuses a destroyed slot; `wc3_save.leaderboard_registry_round_trips_any_number_of_boards` saves 40 with a destroyed one among them, and `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` rejects a player set to a board the save does not hold.
+Tests cover creation, labels, item insertion/update, sorting with 1.29.2's tie order/player lookup, assignment/display state, and save/load restoration of handle alias identity and item/color state. `wc3_custom_maps.leaderboards_have_no_count_limit` makes 40 boards the Sheep Tag way and reuses a destroyed slot; `wc3_save.leaderboard_registry_round_trips_any_number_of_boards` saves 40 with a destroyed one among them, and `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` rejects a player set to a board the save does not hold.
 
 ## Compact HUD Placement
 

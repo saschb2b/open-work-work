@@ -39,8 +39,6 @@ static uiScreen_t *ui_current_screen = NULL;
 static bool ui_menu_commands_registered;
 
 static void UI_ClearScreen(void);
-static void M_ShowSinglePlayerSkirmishMenu(void);
-static void M_ShowOnlineBrowserMenu(void);
 static void M_ShowMapBrowser(void);
 static void UI_MenuMapSiteSelect_f(void);
 static void UI_MenuMapImported_f(void);
@@ -51,7 +49,8 @@ static void UI_MenuOnlineSort_f(void);
 static void UI_MenuOnlineSlots_f(void);
 static void UI_MenuOnlineMaps_f(void);
 static void M_ShowViewReplay(void);
-static void UI_MenuReplaySelect_f(void);
+static void UI_MenuLanLoadSelect_f(void);
+static void M_ShowLanLoad(void);
 
 #if BZ_COMPAT_WORKAROUNDS
 static void UI_RegisterClassicInstallerMaps(void) {
@@ -167,6 +166,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_credits", M_ShowCreditsMenu },
     { "menu_quit", UI_MenuQuit_f },
     { "menu_disconnected", UI_MenuDisconnected_f },
+    { "menu_game_ended", M_GameEnded_f },
     { "menu_realm_select", UI_MenuRealmSelect_f },
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
@@ -197,7 +197,11 @@ static const menucommand_t menu_commands[] = {
     { "menu_lan_activate", LAN_ActivateSelectedMap },
     { "menu_lan_start", LAN_StartSelectedMap },
     { "menu_lan_join", LAN_JoinSelectedGame },
+    { "menu_lan_load", M_ShowLanLoad },
+    { "menu_lan_load_ok", LanLoad_Accept },
+    { "menu_lan_load_select", UI_MenuLanLoadSelect_f },
     { "menu_game_setup_start", UI_MenuGameSetupStart_f },
+    { "menu_game_setup_start_ok", GameSetup_StartOk_f },
     { "menu_ingame", UI_ClearScreen },
     { "menu_edition", MainMenu_BeginEditionSwitch },
     { "menu_single_player_campaign_back", SinglePlayerMenu_BackCampaign },
@@ -241,8 +245,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_online_refresh", OnlineBrowser_RefreshNow },
     { "menu_online_join", OnlineBrowser_Join },
     { "menu_view_replay", M_ShowViewReplay },
-    { "menu_replay_select", UI_MenuReplaySelect_f },
-    { "menu_replay_watch", ViewReplay_Watch },
 };
 
 /* Some classic/pre-widescreen skin tables expose only one of the paired
@@ -366,13 +368,13 @@ void M_ShowLanCreateMenu(void) {
 }
 
 /* One screen holds the map list, the player slots and the map info, as in the original client. */
-static void M_ShowSinglePlayerSkirmishMenu(void) {
+void M_ShowSinglePlayerSkirmishMenu(void) {
     if (ui_state.transition_action) return; /* the request would be refused: leave the list state alone */
     LAN_PrepareSkirmish();
     UI_RequestScreen(&gameSetupScreen, (glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 }, NULL);
 }
 
-static void M_ShowOnlineBrowserMenu(void) {
+void M_ShowOnlineBrowserMenu(void) {
     if (mi.Online_Leave) mi.Online_Leave();
     if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "1");
     if (mi.Online_Begin) mi.Online_Begin();
@@ -391,6 +393,11 @@ static void M_ShowMapBrowser(void) {
 /* View Replay (screens/view_replay.c), from the single-player menu. */
 static void M_ShowViewReplay(void) {
     if (!ui_state.transition_action) UI_RequestScreen(&viewReplayScreen, viewReplayScreen.glue, NULL);
+}
+
+/* The LAN screen's Load Game (screens/lan_load.c). */
+static void M_ShowLanLoad(void) {
+    if (!ui_state.transition_action) UI_RequestScreen(&lanLoadScreen, lanLoadScreen.glue, NULL);
 }
 
 void M_ShowLanBrowserMenu(void) {
@@ -514,6 +521,7 @@ static void UI_MenuCustomCampaignMissions_f(void) {
 /* A network lobby stays on screen through the start countdown; its map command (CL_BeginLoadingMap) ends it. */
 static void UI_MenuGameSetupStart_f(void) {
     if (GameSetup_StartGame() && GameSetup_IsSkirmish()) {
+        M_RememberAfterGame(true); /* the lobby is gone before the map load suspends the menu */
         UI_ClearScreen();
     }
 }
@@ -524,6 +532,7 @@ void UI_RegisterMenuCommands(void) {
     if (ui_menu_commands_registered) return;
     FOR_LOOP(i, sizeof(menu_commands) / sizeof(menu_commands[0]))
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
+    ViewReplay_RegisterCommands();
     ui_menu_commands_registered = true;
 }
 
@@ -612,6 +621,7 @@ void M_Init(void) {
 }
 
 void M_Shutdown(void) {
+    if (ui_current_screen) M_RememberAfterGame(ui_current_screen == &gameSetupScreen); /* a map load suspends it */
     UI_ClearScreen();
     UI_ReleaseGlueSceneModels();
     UI_ReleaseAssets();
@@ -824,7 +834,7 @@ static bool UI_MenuNumbers(uint32_t *nums, int count) {
     return false;
 }
 
-static void UI_MenuIndex(void (*func)(uint32_t)) {
+void UI_MenuIndex(void (*func)(uint32_t)) {
     uint32_t num;
     if (UI_MenuNumbers(&num, 1)) func(num);
 }
@@ -869,7 +879,7 @@ static void UI_MenuOnlineSelect_f(void) { UI_MenuIndex(OnlineBrowser_Select); }
 static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
 static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
 static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
-static void UI_MenuReplaySelect_f(void) { UI_MenuIndex(ViewReplay_Select); }
+static void UI_MenuLanLoadSelect_f(void) { UI_MenuIndex(LanLoad_Select); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }

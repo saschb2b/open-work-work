@@ -64,6 +64,7 @@ bool FS_FindClose(handle_t find) {
 
 static void test_run_frame(void) {
 }
+static void test_paused_frame(uint32_t msec) { (void)msec; }
 
 static cstring_t test_theme_value(cstring_t filename) {
     return filename;
@@ -282,6 +283,7 @@ static void reset_server_state(int max_players) {
     test_ge.edicts = test_edicts;
     test_ge.num_edicts = max_players;
     test_ge.RunFrame = test_run_frame;
+    test_ge.PausedFrame = test_paused_frame;
     test_ge.ClientEntity = test_client_entity;
     test_ge.ClientInput = test_set_camera;
     test_ge.GetThemeValue = test_theme_value;
@@ -808,7 +810,7 @@ static unsigned short use_free_game_port(void) {
 
 /* Opens both UDP sockets, the server's on a free port; returns that port, or 0 when the server socket did not open.
  * Another process can take the free port before the server binds it, so that is tried again with another one. */
-static unsigned short bind_server_socket(void) {
+unsigned short bind_server_socket(void) { /* also test_server_replay_autosave.c's LAN game */
     FOR_LOOP(attempt, 8) {
         unsigned short const port = use_free_game_port();
         if (!port) continue;
@@ -4065,7 +4067,8 @@ static void xfer_pump(void) {
 
 /* <machine>/Maps/Download/Big Map.w3x<suffix> on disk. */
 static void xfer_file(cstring_t machine, cstring_t suffix, string_t out) {
-    snprintf(out, MAX_PATHLEN, "%s/Maps/Download/Big Map.w3x%s", machine, suffix);
+    /* checked: an unchecked snprintf failed the -O2 -Werror build of this suite (format-truncation) */
+    T_ASSERT(snprintf(out, MAX_PATHLEN, "%s/Maps/Download/Big Map.w3x%s", machine, suffix) < MAX_PATHLEN);
 }
 
 /* The host's map: every byte depends on its offset, so a piece stored at the wrong place changes the CRC. */

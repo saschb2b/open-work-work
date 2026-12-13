@@ -43,6 +43,26 @@ static char const opt_gameplay_fdf[] =
 
 #define OPT_GAMEPLAY_FRAME(NAME) .NAME = UI_FindFrame(#NAME)
 
+/* Parses the fixture and points `o` at its frames, as UI_LoadHudMenu does; t_difficulty_row.c shares it. */
+bool opt_gameplay_load(EscMenuOptionsPanel_t *o) {
+    char fdf[sizeof(opt_gameplay_fdf)];
+    UI_ClearTemplates();
+    memcpy(fdf, opt_gameplay_fdf, sizeof(fdf)); /* the parser writes into its buffer */
+    if (!UI_ParseFDF_Buffer("t_options_gameplay.fdf", fdf)) return false;
+    *o = (EscMenuOptionsPanel_t){
+        OPT_GAMEPLAY_FRAME(EscMenuOptionsPanel), OPT_GAMEPLAY_FRAME(GameplayPanel), OPT_GAMEPLAY_FRAME(GameSpeedSlider),
+        OPT_GAMEPLAY_FRAME(MouseScrollSlider), OPT_GAMEPLAY_FRAME(MouseScrollDisable),
+        OPT_GAMEPLAY_FRAME(KeyScrollSlider), OPT_GAMEPLAY_FRAME(TooltipsCheckBox), OPT_GAMEPLAY_FRAME(TooltipsLabel),
+        OPT_GAMEPLAY_FRAME(SubgroupCheckBox), OPT_GAMEPLAY_FRAME(SubgroupLabel),
+        OPT_GAMEPLAY_FRAME(FormationToggleCheckBox), OPT_GAMEPLAY_FRAME(FormationToggleLabel),
+        OPT_GAMEPLAY_FRAME(HealthBarsCheckBox), OPT_GAMEPLAY_FRAME(HealthBarsLabel),
+        OPT_GAMEPLAY_FRAME(CustomKeysLabel), OPT_GAMEPLAY_FRAME(CustomKeysValue),
+        OPT_GAMEPLAY_FRAME(DifficultyLabel), OPT_GAMEPLAY_FRAME(DifficultyValue),
+        OPT_GAMEPLAY_FRAME(EscOptionsShadowsMenu),
+    };
+    return true;
+}
+
 /* The shown frame under root whose action is `action`. */
 static frameDef_t *opt_gameplay_action(frameDef_t const *root, cstring_t action) {
     frameDef_t const *tree[128];
@@ -76,30 +96,16 @@ static bool opt_gameplay_below(frameDef_t const *frame, frameDef_t const *above)
 
 /* Esc, Options, Gameplay: every main-menu Gameplay row but Game Port changes its client cvar in a game, the same cvar
  * and scale as the main menu's (common/options_controls.h): the scroll sliders, Disable Mouse Scroll (checked is 0),
- * Subgroup order modifier key, Always show Health Bars below it, Automatically Save Replays below that, then Custom
- * Keyboard Shortcuts, Difficulty and the popup rows. The rows with nothing behind them yet are hidden and the rows
- * below close up. */
+ * Enhanced Tooltips, Subgroup order modifier key below it, the Formation toggle below that, Always show Health Bars
+ * below that, Automatically Save Replays below Health Bars, then Custom Keyboard Shortcuts, Difficulty and the popup
+ * rows. */
 TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
     uint32_t old_rows = hud.options_gameplay_rows;
-    char fdf[sizeof(opt_gameplay_fdf)];
-    frameDef_t *mouse, *edge, *keys, *subs, *health, *replays, *popup, *diff;
+    frameDef_t *mouse, *edge, *keys, *tips, *subs, *form, *health, *replays, *popup, *diff;
 
     setup_test_world();
-    UI_ClearTemplates();
-    memcpy(fdf, opt_gameplay_fdf, sizeof(fdf)); /* the parser writes into its buffer */
-    T_ASSERT(UI_ParseFDF_Buffer("t_options_gameplay.fdf", fdf));
-    *o = (EscMenuOptionsPanel_t){
-        OPT_GAMEPLAY_FRAME(EscMenuOptionsPanel), OPT_GAMEPLAY_FRAME(GameplayPanel), OPT_GAMEPLAY_FRAME(GameSpeedSlider),
-        OPT_GAMEPLAY_FRAME(MouseScrollSlider), OPT_GAMEPLAY_FRAME(MouseScrollDisable),
-        OPT_GAMEPLAY_FRAME(KeyScrollSlider), OPT_GAMEPLAY_FRAME(TooltipsCheckBox), OPT_GAMEPLAY_FRAME(TooltipsLabel),
-        OPT_GAMEPLAY_FRAME(SubgroupCheckBox), OPT_GAMEPLAY_FRAME(SubgroupLabel),
-        OPT_GAMEPLAY_FRAME(FormationToggleCheckBox), OPT_GAMEPLAY_FRAME(FormationToggleLabel),
-        OPT_GAMEPLAY_FRAME(HealthBarsCheckBox), OPT_GAMEPLAY_FRAME(HealthBarsLabel),
-        OPT_GAMEPLAY_FRAME(CustomKeysLabel), OPT_GAMEPLAY_FRAME(CustomKeysValue),
-        OPT_GAMEPLAY_FRAME(DifficultyLabel), OPT_GAMEPLAY_FRAME(DifficultyValue),
-        OPT_GAMEPLAY_FRAME(EscOptionsShadowsMenu),
-    };
+    T_ASSERT(opt_gameplay_load(o));
 
     UI_ConfigureGameMenuGameplay(o);
     UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_GAMEPLAY);
@@ -107,25 +113,31 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     mouse = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_SLIDER_PREFIX "cl_camera_mouse_scroll_speed 0:200 1:2600");
     keys = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_SLIDER_PREFIX "cl_camera_scroll_speed 0:200 1:2600");
     edge = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_camera_edge_scroll 1 0");
+    tips = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_enhanced_tooltips");
     subs = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_subgroup_order");
+    form = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_formation_toggle");
     health = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_entity_overlay_default");
     replays = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "sv_replay_autosave");
     popup = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
     T_ASSERT(mouse == UI_FindFrame("MouseScrollSlider") && !mouse->disabled);
     T_ASSERT(keys == UI_FindFrame("KeyScrollSlider") && !keys->disabled);
     T_ASSERT(edge == UI_FindFrame("MouseScrollDisable") && !edge->disabled);
+    T_ASSERT(tips == UI_FindFrame("TooltipsCheckBox") && !tips->disabled && !UI_FindFrame("TooltipsLabel")->hidden);
     T_ASSERT(subs == UI_FindFrame("SubgroupCheckBox") && !subs->disabled && !UI_FindFrame("SubgroupLabel")->hidden);
+    T_ASSERT(form == UI_FindFrame("FormationToggleCheckBox") && !form->disabled && !form->hidden);
+    T_ASSERT(!UI_FindFrame("FormationToggleLabel")->hidden);
     T_ASSERT(health == UI_FindFrame("HealthBarsCheckBox") && !health->disabled);
     T_NOT_NULL(replays);
     T_NOT_NULL(popup);
     T_ASSERT(UI_FindFrame("GameSpeedSlider")->disabled); /* the game's speed, not a client cvar */
 
-    /* Enhanced Tooltips and Formation are hidden; Subgroup takes Enhanced Tooltips' place, Health Bars Subgroup's, and the
-     * read-only Custom Keyboard Shortcuts row (a copy, the original hidden) hangs below Automatically Save Replays. */
-    T_ASSERT(UI_FindFrame("TooltipsCheckBox")->hidden && UI_FindFrame("TooltipsLabel")->hidden);
-    T_ASSERT(UI_FindFrame("FormationToggleCheckBox")->hidden && UI_FindFrame("CustomKeysLabel")->hidden);
-    T_ASSERT(opt_gameplay_below(subs, UI_FindFrame("KeyScrollLabel")));
-    T_ASSERT(opt_gameplay_below(health, subs));
+    /* Every checkbox row keeps its place; the read-only Custom Keyboard Shortcuts row (a copy, the original hidden)
+     * hangs below Automatically Save Replays. */
+    T_ASSERT(UI_FindFrame("CustomKeysLabel")->hidden);
+    T_ASSERT(opt_gameplay_below(tips, UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(opt_gameplay_below(subs, tips));
+    T_ASSERT(opt_gameplay_below(form, subs));
+    T_ASSERT(opt_gameplay_below(health, form));
     T_ASSERT(opt_gameplay_below(replays, health) && !replays->disabled);
     T_ASSERT(o->CustomKeysLabel && !o->CustomKeysLabel->hidden && opt_gameplay_below(o->CustomKeysLabel, replays));
     T_ASSERT(o->CustomKeysValue && !o->CustomKeysValue->hidden && opt_gameplay_below(o->CustomKeysValue, o->CustomKeysLabel));

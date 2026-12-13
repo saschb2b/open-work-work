@@ -277,12 +277,33 @@ descriptions and message history are not constrained by the one-byte typed paylo
 
 ## Modal Behavior
 
-`QuestDialog` and `LogDialog` are centered on the UI root when their FDF is
-loaded. The dialogs do not currently pause the simulation. An earlier attempt
+No FDF anchors these dialogs; 1.29.2 places each in code, and each differently.
+Ours centres each on the UI root and lifts it by the measured amount: `LogDialog`
+0.0485 (`UI_LoadHudLog`, #815), `QuestDialog` 0.063 (`UI_LoadHudQuests`, #876) and
+the Game Menu's `EscMenuMainPanel` with its `EscMenuBackdrop` 0.06 (`MenuPlace` in
+`hud_menu.c`, #876), whichever panel shows. Tests: `t_log_dialog_position.c`,
+`t_quests_menu_position.c`. Measured 2026-12-13 at 800x600 (probes ml3 and qm1,
+each dialog's visible edges against a shot without it):
+
+| Dialog (FDF size) | 1.29.2's box, y top to bottom | Its centre above the screen's |
+|---|---|---|
+| Message Log, F12 (0.384 x 0.432) | 38 to 464 | 49 px |
+| Quests, F9 (0.48 x 0.41875) | 31 to 444; 30 to 443 | 62.5 px; 63.5 px |
+| Game Menu, F10 (0.288 x 0.384) | 52 to 430; 50 to 429 | 59 px; 60.5 px |
+| its Options panel (same size) | 50 to 429 | 60.5 px |
+| its Save Game panel | 98 to 381 | 60.5 px |
+
+No one anchor (a top offset or a centre lift) fits all three dialogs, but the
+Game Menu's panels share one centre whatever their height.
+
+The dialogs do not currently pause the simulation. An earlier attempt
 paused by changing the server frame clock; that broke normal network/frame
 cadence, could trigger disconnect timeouts during a long-open dialog, and could
 crash/freeze when Done/OK resumed the server. Do not reintroduce UI pause by
 mutating `SV_Frame` scheduling.
+
+While Quests or the Log is open, 1.29.2 darkens the world to 0.39 (#922); ours does it through the modal bit the
+client sends ([JASS dialogs](jass-dialogs.md)).
 
 On the client, an active Quest/Log window consumes gameplay hit testing across
 the world. Mouse and layout-key dispatch are restricted to the topmost modal window, lower

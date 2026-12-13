@@ -112,6 +112,10 @@ struct game_import {
     bool (*EditStorage)(gameStorageKind_t kind, gameStorageEdit_t edit,
                         cstring_t name, cstring_t destination);
     uint32_t (*VisitCatalog)(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context);
+    /* Copy a stored file (GAME_STORAGE_MULTIPLAYER_SAVE) to the machines of the clients in the mask, a bit per client
+     * index: each fetches it from this host, which reads it once now. A client on this machine is skipped, the file
+     * being here already. Returns how many transfers began. */
+    uint32_t (*SendStorage)(gameStorageKind_t kind, cstring_t name, uint32_t clients);
     cstring_t (*ScriptScopeIdentity)(void);
     /* Whether a client entity's player plays on this machine (the loopback connection): what this machine's own
      * files say (a player's key bindings) is about that player only, never about one playing elsewhere. */
@@ -252,6 +256,7 @@ typedef struct {
     uint8_t active;
     uint8_t engaged; /* ability is active; drives the command button's edge glow */
     uint8_t disabled;
+    uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */
     uint8_t indicator; /* passive ability art; render as a plain texture, never a disabled button */
     uint8_t indicator_dimmed; /* indicator is unavailable until its research is completed */
     uint32_t number; /* optional command-button numeric overlay; 0 hides it */
@@ -301,6 +306,10 @@ struct game_export {
     void (*Init)(void);
     void (*Shutdown)(void);
     void (*RunFrame)(void);
+    /* Every FRAMETIME of real time while the simulation is paused (never under an external clock): `msec` real
+     * milliseconds stood still since the last call. Presentation only, such as text that times out on real time;
+     * the simulation clock does not move. */
+    void (*PausedFrame)(uint32_t msec);
     /*Optional external-controller hooks. The server polls ExternalFrame even
      *while the simulation clock is externally owned; returned steps are
      *advanced by the server through the normal RunFrame boundary. */
@@ -315,6 +324,8 @@ struct game_export {
     edict_t *(*ClientEntity)(uint32_t playernum);
     void (*ClientCommand)(edict_t *ent, uint32_t argc, cstring_t argv[]);
     void (*ClientInput)(edict_t *ent, inputCmd_t const *cmd);
+    /* A text of the player's own that its client sent before begin (CL_GameUserText; WC3: CustomKeys.txt). */
+    void (*ClientUserText)(edict_t *ent, cstring_t text);
     /* Read destination metadata and write the loading layout into the multicast buffer, before LoadMap. */
     bool (*PrepareMap)(cstring_t mapFilename);
     void (*ClientBegin)(edict_t *ent);
@@ -339,6 +350,8 @@ struct game_export {
     bool (*SaveGame)(cstring_t filename);
     bool (*LoadGame)(cstring_t filename);
     bool (*GetSaveMap)(cstring_t filename, string_t map, uint32_t map_size);
+    /* A save's map, lobby options and saved players, read from its header alone (a multiplayer save's load lobby). */
+    bool (*GetSaveLobby)(cstring_t filename, saveLobby_t *out);
     /* Optional checkpoint notification. Only BEFORE_SAVE can veto I/O.
      * name is the virtual filename, borrowed for the duration of the call.
      * A scripted restore is not a user restore: it uses live zone storage. */

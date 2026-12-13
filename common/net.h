@@ -12,7 +12,18 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 51 // v51: TE_FLOATING_TEXT's two velocities are a share of the viewport's height per
+#define BZ_PROTOCOL_VERSION 56 // v56: playerState_t.rdflags may hold RDF_NOMINIMAPFOG, a minimap without fog under a
+                               // fogged world view (issue #761); a v55 client fogs its minimap there;
+                               // v55: a tooltip's text may hold UI_TOOLTIP_DETAIL_BEGIN and _END around the detail
+                               // the client hides while cl_enhanced_tooltips is 0 (issue #561); a v54 client draws
+                               // the two bytes as boxes and always shows the detail;
+                               // v54: clc_user_text, a player's own CustomKeys.txt sent before begin (issue #724);
+                               // a v53 server would stop at the message;
+                               // v53: svc_minimap_ping's flags may hold MINIMAP_PING_ALERT, and the signal's carry
+                               // MINIMAP_PING_EXTRA_EFFECTS (issue #749); a v52 client opens both as plain pings;
+                               // v52: svc_save_offer, and a multiplayer save's bytes fetched with "getsave" and
+                               // sent as BZ_SAVEXFER_TAG pieces (issue #554); a v51 client would stop at the message;
+                               // v51: TE_FLOATING_TEXT's two velocities are a share of the viewport's height per
                                // second, the data's own *TextVelocity (issue #591); a v50 client reads them as
                                // pixels and the text barely moves;
                                // v50: a slot's picks may hold LOBBY_PICK_SEAT, and its lobby_pick of another team then
@@ -204,6 +215,10 @@ static inline mapXferPace_t NET_MapXferPace(netadrtype_t type) {
     return type == NA_EOS ? (mapXferPace_t){ BZ_MAPXFER_CHUNK_EOS, BZ_MAPXFER_WINDOW_EOS, BZ_MAPXFER_RETRY_EOS }
                           : (mapXferPace_t){ BZ_MAPXFER_CHUNK, BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK, BZ_MAPXFER_RETRY };
 }
+/* A stored file the host sends one client (a multiplayer save, docs/games/warcraft-3/multiplayer-save-load.md): the
+ * reliable svc_save_offer names it, the client asks "getsave <protocol> <offset>" and the host answers with pieces of
+ * the map transfer's shape under this tag, paced the same; "saveready <crc>" then lets the host forget it. */
+#define BZ_SAVEXFER_TAG "savedata"
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
 
 /* LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player gets svc_rejoin when it begins; a connect

@@ -31,6 +31,7 @@ static bool command_tests_initialized;
 static bool late_command_called;
 static bool save_map_readable;
 static bool load_game_ok;
+static bool load_multiplayer; /* the last load was a multiplayer save's (SV_LoadMultiplayerGame) */
 static uint32_t control_groups_load_calls;
 static PATHSTR last_control_groups_load;
 static unsigned short last_connect_port;
@@ -86,7 +87,21 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size) {
 bool SV_LoadGame(cstring_t name, cstring_t map) {
     snprintf(last_load_name, sizeof(last_load_name), "%s", name ? name : "");
     snprintf(last_load_map, sizeof(last_load_map), "%s", map ? map : "");
+    load_multiplayer = false;
     return load_game_ok;
+}
+
+bool SV_ReadMultiplayerSave(cstring_t name, saveLobby_t *out) {
+    (void)name;
+    memset(out, 0, sizeof(*out));
+    strlcpy(out->map, "Maps\\Download\\Two Rivers.w3x", sizeof(out->map));
+    return save_map_readable;
+}
+
+bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map) {
+    bool const ok = SV_LoadGame(name, map);
+    load_multiplayer = true;
+    return ok;
 }
 
 void SV_Shutdown(void) {
@@ -583,6 +598,7 @@ TEST(commands, dash_cvars_are_not_command_line_cvars) {
     Cvar_ApplyCommandLine(2, argv);
 
     T_STREQ(Cvar_String("scr_showfps", NULL), "1");
+    Cvar_Set("scr_showfps", "0");
 }
 
 TEST(commands, display_modes_require_explicit_flag) {
@@ -622,7 +638,6 @@ TEST(commands, plus_cvars_apply_immediately) {
 
     T_STREQ(Cvar_String("game_port", NULL), "28010");
     T_STREQ(Cvar_String("scr_showfps", NULL), "0");
-    Cvar_Set("scr_showfps", "1");
 }
 
 TEST(commands, obsolete_r_module_is_ignored) {
@@ -804,6 +819,24 @@ TEST(commands, load_command_accepts_quoted_save_name_with_spaces) {
 
     T_STREQ(last_load_name, "Night Elf 04 custom save");
     T_STREQ(last_load_map, "Maps\\Campaign\\Human02.w3m");
+}
+
+/* A LAN lobby made from a multiplayer save starts it with mpload (server/sv_lobby_load.c): the loading screen of the
+ * save's map, then the server loads it; an unreadable save starts nothing. */
+TEST(commands, mpload_loads_a_multiplayer_save_on_its_map) {
+    setup_command_tests();
+    reset_map_handoff();
+    Cvar_Set("dedicated", "0");
+    Cmd_ExecuteString("mpload \"Two Rivers 2\"");
+    T_STREQ(last_loading_map, "Maps\\Download\\Two Rivers.w3x");
+    T_STREQ(last_load_name, "Two Rivers 2");
+    T_STREQ(last_load_map, "Maps\\Download\\Two Rivers.w3x");
+    T_ASSERT(load_multiplayer);
+    reset_map_handoff();
+    save_map_readable = false;
+    Cmd_ExecuteString("mpload broken");
+    T_STREQ(last_loading_map, "");
+    T_STREQ(last_load_name, "");
 }
 
 TEST(commands, load_command_stops_when_save_map_is_unreadable) {

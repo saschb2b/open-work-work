@@ -20,8 +20,10 @@ void SV_Frame(DWORD msec) {
     svs.realtime += msec;
     SV_ReadPackets();    // network remains live even while simulation is paused
     if (sv.paused) {
-        if (paused_keepalive_due)
+        if (paused_keepalive_due) {
+            ge->PausedFrame(msec_still); // presentation only, e.g. text timing out on real time
             SV_SendClientMessages(); // frozen frame/time; prevents timeout
+        }
         return;                       // do not advance ge->RunFrame()
     }
     if (svs.realtime < sv.next_frame_msec)
@@ -92,7 +94,7 @@ The server fills this struct and passes it to `GetGameAPI`. It provides:
 | `SetModel` | Assign a model by name to an entity |
 | `MemAlloc` / `MemFree` | Server heap |
 | `SetPaused` | Gate authoritative simulation while keeping server transport alive |
-| `ClientIsLocal` | Whether a client entity's player plays on this machine (its connection is the loopback one): settings read from this machine's files, such as WC3's `CustomKeys.txt`, apply to that player only |
+| `ClientIsLocal` | Whether a client entity's player plays on this machine (its connection is the loopback one): settings read from this machine's files, such as WC3's `CustomKeys.txt`, apply to that player only. It answers from the client's connect on, through the client's lobby player (`SV_ClientIsLocal`, `sv_send.c`), because a map script asks in its first frames, before the client spawns (WC3's game-cache host stores) |
 | `WriteXxx` | Network message write helpers |
 
 ### `game_export_t` — entry points exported by the game library
@@ -103,6 +105,7 @@ The server fills this struct and passes it to `GetGameAPI`. It provides:
 | `Shutdown` | Called when the server shuts down |
 | `SpawnEntities` | Parse map entities and place initial units |
 | `RunFrame` | Advance simulation by one `FRAMETIME` tick |
+| `PausedFrame` | Every `FRAMETIME` of real time while paused (never under an external clock), with the milliseconds stood still: presentation only, the simulation clock stays (WC3: text messages time out on real time, `G_PausedFrame`) |
 | `ClientConnect` | Called when a new client slot is allocated |
 | `ClientBegin` | Called when a client finishes loading the map |
 | `ClientDisconnect` | Quake 2 contract: called once from `SV_DropClient` for a client that had reached `ClientBegin` (`cs_spawned`). The game releases connection-scoped state (WC3: `connected`, modal/pause ownership) and keeps the player's simulation state. Reached by the client's `disconnect` stringcmd (`SV_Disconnect_f`) or a server-side drop. Remote slots then sit in `cs_zombie` for `BZ_CLIENT_ZOMBIE_MSEC`; loopback slots are freed at once. |

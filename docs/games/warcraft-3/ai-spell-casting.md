@@ -24,8 +24,9 @@ Not touched, by design:
 ## When a unit gets its turn
 
 `G_TryUnitCombatAutocast` (`s_skills.c`) is the cast turn of a fighting unit: every 300 ms, staggered by entity,
-between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_attack.c`) and on the attack-move walk.
-It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which acts only when all hold:
+between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_attack.c`, and `ai_melee` once its hit is
+dealt) and on the attack-move walk. It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which
+acts only when all hold:
 
 1. the owner is Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) or a player with a running bot;
 2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
@@ -39,10 +40,12 @@ walking into hammer range first. A spell that puts the caster into a cast pose r
 The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
 (`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
 
-An idle unit gets a turn of its own for healing only. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
+An idle unit gets a turn of its own for healing and raising only. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
 after the unit's autocast turn and when it finds no enemy to engage, calls `S_TryUnitAIIdleCast`, which holds for the same owners (rule 1,
-`ai_cast_policy_unit`) and tries only the healing rules of the supporting class (`ai_cast_heals`: `ai_cast_heal`,
-`ai_cast_heal_ward`, `ai_cast_heal_area`) with the same targets and the same "wounded enough" rule as in a fight.
+`ai_cast_policy_unit`) and tries only the healing and corpse rules of the supporting class (`ai_cast_idle`: the heals,
+`ai_cast_heal_ward`, `ai_cast_heal_area`, `ai_cast_heal_spray`, `ai_cast_raise`) with the same targets and the same
+"wounded enough" rule as in a fight; 1.29.2's creep Alchemist sprayed and its Paladin and Death Knight raised the
+dead with no enemy near (#581).
 So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends his Healing Wave, a Keeper channels
 Tranquility and a creep camp's Furbolg Shaman rejuvenates the camp, until nobody near has lost a quarter of its life.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
@@ -127,9 +130,11 @@ Where the cast goes:
   `S_ShockwaveExecute` sends the wave its full `DataC` distance along that direction, wherever the cast point lies,
   as retail's wave does.
 
-`BZ_COMPAT_GUESS`: how many units retail wants in an area is not known. The rule (`ai_area_worth`): the area holds
-`AI_CAST_AREA_UNITS` (2) units that count, or one hero. A creep's War Stomp on a lone hero is what is seen in play;
-one footman is not worth a Thunder Clap. For a line the count is taken in the corridor of length `Rng`.
+How many units retail wants in an area differs per spell, and no data or script states it (`ai_area_worth`): the
+area holds the class's `units` that count, or one hero. War Stomp (`CAbilityStomp`, `CAbilityWarStompCampaign`) wants
+`AI_CAST_STOMP_UNITS` (3), measured (#674); Flame Strike `AI_CAST_AREA_UNITS` (2), measured. `BZ_COMPAT_GUESS`: the
+classes not measured take `AI_CAST_AREA_UNITS`, and the lone hero, which is what a creep's War Stomp on a lone hero
+shows in play; one footman is not worth a Thunder Clap. For a line the count is taken in the corridor of length `Rng`.
 
 Five spells burn the caster's side too and are marked `own` in `ai_area_classes`: Flame Strike (`CAbilityFlameStrike`,
 `CAbilityFlameStrikeNeutral`), Blizzard, Rain of Fire, Death and Decay and Volcano. For them `ai_area_worth` also
@@ -160,16 +165,20 @@ registry row has another target type is not cast.
 
 | Rule | Procedures (stock rows) | When, on whom |
 | --- | --- | --- |
-| `ai_cast_heal`, unit target | Holy Light (`AHhb`), Death Coil (`AUdc`, `ACdc`), Healing Wave (`AOhw`, `AChv`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
+| `ai_cast_holy_light`, unit target | Holy Light (`AHhb`) | as `ai_cast_heal`, but the friend must have lost the whole heal, `DataA` (`ai_heal_whole`, measured, #675) |
+| `ai_cast_healing_wave`, unit target | Healing Wave (`AOhw`, `ANhw`, `AChv`) | as `ai_cast_heal`, but any wound is enough (`ai_heal_any`, measured, #676) |
+| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | a friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`), picked as [who gets the heal](#who-gets-the-heal) says. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
 | `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
-| `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one |
-| `ai_cast_save`, no target | Divine Shield (`AHds`, `ACds`), Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a quarter) of the caster's life |
+| `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`), Divine Shield (`AHds`, `ACds`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one. Divine Shield goes up as the fight starts, at full life (measured, #677) |
+| `ai_cast_save`, no target | Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a third, measured, #678) of the caster's life |
 | `ai_cast_summon`, no target | Water Elemental and Lava Spawn (`AHwe`, `ACwe`, `ANwm`/`Aslp`, `ANlm`), Feral Spirit (`AOsf`, `ACsf`, `ACs7`, `ACs9`), Spirit Beast (`ACs8`), Summon Bear, Quilbeast, Hawk (`ANsg`, `ANsq`, `ANsw`), Phoenix (`AHpx`), Spirit of Vengeance (`AEsv`), Mirror Image (`AOmi`) | when none of the caster's summons from this ability is out (`ai_summon_of`: `summon_ability` is the code; the Phoenix is the row's `UnitID` with the caster as owner; an illusion carries a status whose `source_ability` is the code) |
 | `ai_cast_dispel`, point | Dispel Magic (`Adis`), Disenchant (`Adcn`), Devour Magic (`Advm`) | centred on the nearest unit in cast range, reachable by the area (`S_SpellAllowsAreaTarget`) and visible, for which `S_DispelSense` holds: a positive dispellable buff on an enemy, a negative one on a friend, or an enemy summon the dispel hurts. That is Abolish Magic's autocast sense (`s_campaign_abilities.c`), shared |
 | `ai_cast_heal_ward`, point | Healing Ward (`Ahwd`, `AChw`) | on the friend in cast range (`Rng`, 500) that has lost `AI_CAST_HEAL_MISSING` of its life and has the least left, while none of the caster's wards from the ability lives (`ai_summon_out`). The row has no cooldown in 1.29.2: only the live ward holds a second one back |
 | `ai_cast_enemy_ward`, point | Serpent Ward (`AOwd`, `Arsw`), Stasis Trap (`Asta`) | on the unit the caster is attacking, when it stands inside cast range, while none of the caster's wards from the ability lives. Stasis Trap has no cooldown and a 150 s ward |
 | `ai_cast_heal_area`, no target | Tranquility (`AEtq`), channelled | when `AI_CAST_AREA_UNITS` (2) units of the caster's side inside `Area`, the caster included, have lost `AI_CAST_HEAL_MISSING` of their life |
+| `ai_cast_heal_spray`, point | Healing Spray (`ANhs`), channelled | on the friend in cast range, the caster too, that the spray reaches (`targs`) and has less than `AI_CAST_SPRAY_LIFE` (60%, measured, #581) of its life, the one with the least left |
+| `ai_cast_raise`, no target | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`) | when the spell's own choice of corpse (`S_CorpseSpellTargets`, `s_requested_abilities.c`) finds as many as one cast raises (`DataA`, six): 1.29.2's creeps never raised five (#581) |
 
 A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it as it finds a
 Water Elemental.
@@ -178,8 +187,27 @@ The class casts in a fight, where the turn is the attack's, so a healer heals wh
 also cast from an idle stand (above). An explicit order (move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
 a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does not go berserk again.
 
-`BZ_COMPAT_GUESS`: retail's thresholds and choices are not known. `AI_CAST_HEAL_MISSING` and `AI_CAST_SAVE_LIFE` are
-simple, data-free rules; the tests assert only "casts when of use, not when not".
+`BZ_COMPAT_GUESS`: `AI_CAST_HEAL_MISSING` is a simple, data-free rule for the heals not measured; the tests assert only
+"casts when of use, not when not". `AI_CAST_SAVE_LIFE` is measured (a third, below).
+
+### Toggles (`ai_cast_toggle`)
+
+A toggle (`AB_TOGGLE`) is switched on with its own order (`S_ToggleOrder`, "defend", "immolation"), so the order
+events fire and the order checks the research and the mana, while it is off (`A_TOGGLE_ON`) and the rule of its row
+in `ai_toggle_classes` holds. It gets the fight's turn, as the other classes do, and never the idle one.
+
+| Rule | Procedures (stock rows) | When |
+| --- | --- | --- |
+| `ai_toggle_pierced` | Defend (`Adef`) | a live unit attacks the caster with a Piercing weapon (`attack1` or `attack2`, whichever is enabled). 1.29.2's creep Footmen switched it on at a Rifleman's first shot and never against Footmen (#581) |
+| `ai_toggle_crowd` | Immolation (`AEim`, `ACim`) | `AI_CAST_IMMOLATION_UNITS` (3) enemies the effect reaches (`ai_area_target`) stand inside `Area` around the caster. 1.29.2's creep Demon Hunter lit it beside three and six Footmen, never beside one or two (#581) |
+
+Nothing switches a toggle off: 1.29.2's creep Footmen kept Defend on to the end of the fight (retail re-issued
+"undefend" and "defend" at the same instant a few times, which is left out). `TODO`: when retail puts Immolation out
+is not measured; here only its mana running out does. Mana Shield, Bear Form and Stone Form are not rows ("Left out").
+
+`games/warcraft-3/game/tests/t_ai_cast_toggle.c` (`'wc3_ai_cast_toggle.*'`): a creep Footman shot by a Piercing
+attacker switches Defend on and fights on, one fighting Normal attackers does not, nor does a human player's; a creep
+with Immolation does not light it beside two enemies and lights it beside three.
 
 ### What counts as wasted
 
@@ -201,16 +229,74 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 
 | Guess | Engine | Retail | Issue |
 | --- | --- | --- | --- |
-| `AI_CAST_AREA_UNITS`, War Stomp (`AOws`) | 2 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | #674 |
+| `AI_CAST_STOMP_UNITS`, War Stomp (`AOws`) | 3 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | matches (#674) |
 | `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
-| `AI_CAST_HEAL_MISSING`, Holy Light (`AHhb`, heals 600) | a quarter of its life lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | #675 |
-| `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
+| `ai_heal_whole`, Holy Light (`AHhb`, heals 600) | the whole heal lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | matches (#675) |
+| `ai_heal_any`, Healing Wave (`AOhw`) | any wound | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | matches (#676); retail chose itself at 94%, hit last, over the Footman stepped down to about 80%: [who gets the heal](#who-gets-the-heal) |
 | `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
-| `AI_CAST_SAVE_LIFE`, Divine Shield (`AHds`) | at or under 25% | at full life, 1.2 s into a fight with six Footmen and with one | #677 |
-| `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under 25% | at 32%, four Footmen around (one sample) | #678 |
+| `ai_cast_self`, Divine Shield (`AHds`) | as the fight starts | at full life, 1.2 s into a fight with six Footmen and with one | matches (#677) |
+| `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under a third | at 32%, four Footmen around; then (below) at 33.1-33.2%, never at 33.5% or 34% | matches (#678) |
 
-So retail has no single threshold per guess: the count and the heal differ per spell. Until those issues land, the
-engine keeps its guesses.
+So retail has no single threshold per guess: the count and the heal differ per spell.
+
+### Who gets the heal
+
+`ai_cast_heal_if` (Holy Light, Healing Wave, Death Coil, Rejuvenation) takes, among the friends in cast range and the
+caster, the one an enemy hit last while still in a fight (`edict_t.hurt_time`, set by `T_Damage`, and
+`unit_affectingcombat`), when its rule says it is worth the heal and the spell can take it. Otherwise it takes the
+friend created first that is (`edict_t.serial`), the caster after every other. Healing Ward and Healing Spray still
+take the one with the least life: not measured.
+
+Measured with `tools/parity/probes/ai-heal-pick.j`, `-2.j`, `-3.j` and `-4.j` (#804): a creep Paladin (Holy Light rank
+1) or Shadow Hunter (Healing Wave rank 1) in a fight, two paused creep Ogres of 2000 life beside it, X created before
+Y, 30 scenes, each heal logged with every unit's life.
+
+- With no friend hit, every heal went to X: at 50% before Y at 30%, 600 away before Y 200 away, at 80% before Y at
+  51% of a smaller pool, twice in a row. So neither life, distance nor what is missing decides; the order of creation
+  does. The first heal of every fight went to X, though Y had taken its first hit by then in 7 scenes (the decision
+  came before that hit).
+- A friend under attack took the later heal at 47%, 67% and 37% against X at 60%, 50% and 67%, and the Shadow Hunter,
+  hit by its own Footman, waved on itself at 99% over X at 37% and Y at 50%.
+- Hit last, a Paladin cannot light himself (`notself`): he lit X at 50%, not Y at 57% whom another Footman was
+  hitting. Of two friends both under attack either took the later heal (Y at 37% once, X at 62% once): whoever was
+  hit last.
+- With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine heals from an idle
+  stand (#904).
+
+1.29.2 seems to decide a heal on each hit a friend takes, the first at the fight's start; the engine decides on the
+cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn. The
+engine's first turn of a fight comes after the enemy's first hit, so the probes' native runs send the first wave on
+the caster (or a friend hit first) where 1.29.2 healed the friend created first (#912). Native after the change:
+probe 1 has 7 differences (was 12), 2 has 6 (6), 3 has 9 (9), 4 has 9 (12), all of them first heals, which of two
+units hit within a turn, and the idle heal of #904.
+
+`tools/parity/probes/ai-cast-wind-walk.j` (#678) set a creep Blademaster's life lower in steps while he fought
+Footmen of 50000 life, which outlast a scene (a first try with 1500-life Footmen lost them before the low steps):
+
+| Scene | Steps | Wind Walk |
+| --- | --- | --- |
+| One Footman | 40% down in 1% every 3 s | 0.3 s after the step to 33.0%, at 33.1% (his regeneration); none in the 3 s at 34% |
+| Three Footmen | the same | at 33.2%, 1.6 s after the step to 36%, their hits having taken the rest |
+| One Footman | 34.5% down in 0.5% every 3 s | at 33.1%, 2 s after the step to 33.5%, a hit having taken it under a third; none at 33.5% before |
+
+So the line is a third of his life, whatever the number of enemies. The probe's 30 s form for
+`python3 tools/oww.py parity tools/parity/probes/ai-cast-wind-walk.j --record` gave the same twice (33.1%, 32.9%,
+33.1%). The engine's Blademaster once got his cast turn only as a fight started (#819): his swing animation outlasts
+his weapon cooldown, so `attack_melee_cooldown` starts the next swing from the animation's end and the "stand ready"
+move, where the turn was, never ran. The turn now also comes in the swing once its hit is dealt (`ai_melee`), which is
+time between two swings as well; a swing's windup, before the hit, still has none (not measured). Ranged attackers
+enter "stand ready" at release (`throw_missile`) and always had it. Test: `t_ai_cast_swing_chain.c`.
+
+After the cast, `tools/parity/probes/ai-cast-wind-walk-after.j` (one Footman, the Blademaster held at 30%, recorded
+twice): 1.29.2's Blademaster lands one more hit in that second and then, for the 33 s left, has no order, keeps the
+Wind Walk buff, stands where he was, hits nothing and casts nothing. The engine's took his attack up again, broke
+the Wind Walk and cast it again each 5 s cooldown, until the cast ended his attack and Wind Walk held his acquisition
+([invisibility](invisibility.md#wind-walk-lifecycle), #875). `tools/parity/probes/wind-walk-acquire.j` found the
+same of a player's Blademaster: no order after a Wind Walk cast mid-attack, and no attack on a creep Footman that came
+150 from him while it lasted.
+The same probe has the engine's Blademaster missing a hit every sixth second, his swing waiting for its animation
+([#874](https://github.com/saschb2b/open-work-work/issues/874)); and 1.29.2 publishes each AI cast as an issued
+order first (`order windwalk`), the engine does not ([#872](https://github.com/saschb2b/open-work-work/issues/872)).
 
 ## After the cast
 
@@ -223,6 +309,19 @@ the cast poses of Thunder Bolt and Holy Light, which are gone.
 
 A cast can end the caster (Possession) or take the target out of the fight (Cyclone, Devour, Charm); the attack then
 ends through its usual target check and the unit acquires again.
+
+### The order it issues
+
+Each cast, in a fight or idle, issues the spell's order before the cast begins, as a player's click does
+([issued-order events](issued-target-order-events.md#command-card-spell-clicks)). `ai_cast_any` wraps its turn in
+`S_SpellIssues`, so `spell_cast_begin` (`s_spell.c`) publishes the immediate, target or point event with
+`S_AbilityOrder`'s order, once the cast is accepted. 1.29.2's creep Blademaster logged `order windwalk` and then
+`cast Wind Walk` at one instant, three times (`tools/parity/probes/ai-cast-wind-walk.j`). Its creep Paladin,
+Shadow Hunter and Shadow Priest logged `holybolt`, `healingwave` and `creepheal` at their targets, 0.3 to 0.9 s
+before each heal took effect (`tools/parity/probes/ai-heal-timing.j`). Before (#872), only the spell's own events
+fired, so a trigger on `GetIssuedOrderId` missed every computer's and creep's spell. A toggle goes on through its
+order native, which publishes its own event. Not measured: what `GetUnitCurrentOrder` reads once the caster has
+taken its attack back up. Here it reads the spell's order until the unit stands idle.
 
 ### Holding a channel
 
@@ -259,16 +358,16 @@ not cover it.
 | What | Stock examples | Why not yet |
 | --- | --- | --- |
 | A summon at a point | Tornado (`ANto`) | 1.29.2's creep Sea Witch never cast it (#581), so it stays left out |
-| Channelled support spells | Big Bad Voodoo (`AOvd`), Healing Spray (`ANhs`), Cannibalize (`Acan`, `Acn2`) | 1.29.2's creeps never cast Big Bad Voodoo or Cannibalize (#581); Healing Spray needs a point among the wounded, and retail waited 34 s with four friends at half life, a threshold not measured yet |
+| Channelled support spells | Big Bad Voodoo (`AOvd`), Cannibalize (`Acan`, `Acn2`) | 1.29.2's creeps never cast them (#581) |
 | Other summons at a point | Sentry Ward (`Aeye`), Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | Sentry Ward is for scouting, not a fight; Force of Nature needs trees to turn |
-| Corpse spells | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`), Ancestral Spirit (`Aast`) | their validation accepts one corpse; a 180 s ultimate on one corpse is a waste, so they need a count of the corpses worth raising, and no helper counts the raisable corpses in an area yet |
+| Corpse spells | Ancestral Spirit (`Aast`) | 1.29.2's creep Spirit Walker ordered it every 2 s beside one dead Tauren of its camp, in a fight and out of one, and no effect followed in 20 s; why the order failed is not known (#581) |
 | Point spells for no one | Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | no enemy and no friend in need |
 | Buffs whose use needs judgement | Invisibility (`Aivs`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | 1.29.2's creeps never cast Invisibility or Lightning Shield (#581); Dark Ritual and Death Pact kill their own unit |
 | Unit spells whose `targs` name no side, not yet classed | Frost Nova's `ACbf` and `Afrb` | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish, Drain and Doom are rows now |
 | Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
 | Both sides | Spell Steal | `enemy` and `friend` together |
-| Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | a morph needs a rule for turning back, and a Gargoyle in Stone Form cannot attack |
-| Toggles | Immolation (`AEim`, `ACim`), Mana Shield (`ANms`, `ACmf`), Defend | `AB_TOGGLE`: nothing would switch them off. Immolation drains mana every second, and a Mana Shield turns the mana the caster's spells need into a second life bar |
+| Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | Bear Form shares Metamorphosis's procedure, which 1.29.2's creeps never cast, so its row needs the rawcode; Stone Form's threshold is not pinned down (both measured below, #581) |
+| Toggles | Mana Shield (`ANms`, `ACmf`) | 1.29.2's creep Sea Witch never raised it (#581); a Mana Shield turns the mana the caster's spells need into a second life bar |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
 
 ### Measured in 1.29.2
@@ -282,16 +381,30 @@ Heroes were level 10 with the spell learned; the units' upgrades were researched
 | Bladestorm, Stampede | cast 1.2 s and 0.5 s into a fight with six Footmen | area class (above) |
 | Doom | cast 10 s in, on a Footman at 9% of its life | `ai_hostile_classes` |
 | Spirit Link, Unholy Frenzy | cast every 2 to 3 s on fighting friends (Footmen, heroes, Skeletons, a Doom Guard), never on the caster | `ai_cast_ally_buff` |
-| Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | not yet |
-| Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | not yet |
+| Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | `ai_cast_heal_spray` |
+| Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | `ai_cast_raise` |
 | Ancestral Spirit | ordered 2 s in, beside the dead Tauren; no effect followed (the other casts took the corpses) | not yet |
-| Immolation | turned on 4 s into a fight; turned off only when the scene removed its Demon Hunter | not yet |
-| Defend | turned on and off again and again against Riflemen | not yet |
+| Immolation | turned on 4 s into a fight; turned off only when the scene removed its Demon Hunter | `ai_toggle_crowd` (below) |
+| Defend | turned on and off again and again against Riflemen | `ai_toggle_pierced` (below) |
 | Bear Form | cast 4 s into the fight | not yet |
 | Stone Form | cast by a Gargoyle at 33% of its life | not yet |
 | Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | not yet |
 | Tornado, Mana Shield, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
 | Cannibalize | never: a Ghoul and an Abomination at 40% beside three corpses, no enemy | not cast |
+
+`tools/parity/probes/ai-cast-left-out-2.j` (#581, part 2) puts one rule at a time to the test: 23 scenes of 10 to
+30 s, the same creeps and enemies, and life stepped down where a threshold is sought.
+
+| Spell | Retail | Engine |
+| --- | --- | --- |
+| Defend | two creep Footmen: on 0.5 s into a fight with two Riflemen, at the first shot, and kept on for 25 s; never in 25 s against two Footmen | `ai_toggle_pierced` |
+| Immolation | a creep Demon Hunter: lit as three or six Footmen reached him (1.1 s and 1.3 s in), never in 15 to 20 s beside one or two | `ai_toggle_crowd` |
+| Resurrection | a creep Paladin, level 10: cast 2.0 s in beside six dead Footmen of its camp, in a fight and out of one; never in 20 s beside one to five | `ai_cast_raise` |
+| Animate Dead | a creep Death Knight, level 10: the same, 2.0 s in beside six, never beside one to five | `ai_cast_raise` |
+| Healing Spray | a creep Alchemist, level 10, beside paused Footmen of its camp: in a fight, sprayed within 1 s of a Footman stepped to 59% (alone, from 61% or 62%) or 55% (one of four, from 90% in steps of 5), never while it stood at 60% for 3 s; then again every 6 to 9 s while one stayed under 60%. Out of a fight, at 10.0 s and 21.7 s with the Footman under 60% since 6 s: the idle turn is slower | `ai_cast_heal_spray`; the engine's idle turn runs at the acquisition cadence |
+| Ancestral Spirit | a creep Spirit Walker (Spirit Walker Master Training researched) beside one dead Tauren of its camp: ordered every 2 s from 2.0 s, in a fight and out of one, with no effect in 20 s. Without the research, never ordered | left out |
+| Stone Form | a creep Gargoyle: out of a fight, cast 1.0 s in at 70% of its life, never in 10 to 15 s at 80%, 90% or full life; in a fight with a Rifleman, cast at 31.3%, 35% and 36.2% (whole seconds into the scene), never in 20 s stepped from 44% down to 38% | left out: the fight's threshold lies between 36% and 38%, the calm one between 70% and 80% |
+| Bear Form | Druids of the Claw (Mark of the Claw researched) against one or three Footmen or two Riflemen: one Druid never transformed, two gave one bear, three gave two, 0.1 to 0.4 s in, before the first hit; two Druids alone, none. No bear turned back in 15 to 25 s | left out (Transforms) |
 
 Known rough edges of the channels and wards:
 
@@ -319,8 +432,9 @@ Known rough edges of the supporting class:
   although that is Holy Light's `Rng`; the engine's range check would.
 - Dispel Magic's area also strips the buffs of the caster's own units beside its target, and Anti-magic Shell
   dispels its bearer's own positive buffs before it shields; neither is weighed.
-- Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; the
-  computer's retreat (`g_bot.c`) decides whether the hero then flees.
+- After a Wind Walk the caster stands invisible, as 1.29.2's creep Blademaster did
+  ([invisibility](invisibility.md#wind-walk-lifecycle)); the computer's retreat (`g_bot.c`) decides whether the hero
+  then flees.
 - Holy Light's and Death Coil's hostile use is tried only on the attack target, after no friend needs healing.
 - A summon's "out" check reads `owner`, which a recycled caster slot could match; the Phoenix's own replacement uses
   `phoenix_owner_spawn_time` for that.
@@ -342,7 +456,7 @@ with the rule it follows (a new rule is a function beside `ai_cast_heal`). A uni
 whose effect is hostile is one row of `ai_hostile_classes`. A channelled spell needs nothing more: its channel is
 held as [Holding a channel](#holding-a-channel) says. A spell whose execute replaces
 the caster's move is already put back into its attack by `S_TryUnitAICast`. A unit that is not attacking reaches the policy only through
-`S_TryUnitAIIdleCast` from `ai_stand`, which casts the rules `ai_cast_heals` names; a new idle rule is one more name
+`S_TryUnitAIIdleCast` from `ai_stand`, which casts the rules `ai_cast_idle` names; a new idle rule is one more name
 there.
 
 No state is stored on the unit and nothing is saved; the save format is unchanged.
@@ -370,8 +484,8 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 `games/warcraft-3/game/tests/t_ai_cast_area.c` does the same for the area class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_area.*'`):
 
-- a Neutral Hostile Centaur Khan with two enemy land units inside its War Stomp stuns both, pays the row's cost and
-  stays in `CREEP_GUARD_COMBAT` with its attack;
+- a Neutral Hostile Centaur Khan with three enemy land units inside its War Stomp stuns all three, pays the row's cost
+  and stays in `CREEP_GUARD_COMBAT` with its attack;
 - a computer's Tauren Chieftain sends Shockwave through the hero he fights: the unit 310 behind the hero on the same
   line takes the row's damage, the unit beside the line none;
 - with only flyers in the fight neither War Stomp nor Shockwave is cast;
@@ -380,6 +494,40 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
+
+`games/warcraft-3/game/tests/t_ai_cast_order_event.c` (`'wc3_ai_cast_order_event.*'`): a creep Blademaster's Wind
+Walk, a creep Paladin's Holy Light and a creep Archmage's Blizzard each fire their immediate, target or point
+issued-order event, with the spell's order and target, before the spell's effect.
+
+`games/warcraft-3/game/tests/t_ai_cast_area_count.c` (`'wc3_ai_cast_area_count.*'`): a creep Tauren Chieftain does
+not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on two.
+
+`games/warcraft-3/game/tests/t_ai_cast_divine_shield.c` (`'wc3_ai_cast_divine_shield.*'`): a creep Paladin at full
+life raises Divine Shield within 3 s of meeting an enemy, and none without one.
+
+`games/warcraft-3/game/tests/t_ai_cast_healing_wave.c` (`'wc3_ai_cast_healing_wave.*'`): a creep Shadow Hunter
+waves on a friend at 95% and sends no wave while no one is wounded.
+
+`games/warcraft-3/game/tests/t_ai_heal_pick.c` (`'wc3_ai_heal_pick.*'`): the first Holy Light and the first Healing
+Wave of a fight go to the friend created first, though another or the caster has less life; the caster takes its own
+wave with no friend wounded; a friend hit last takes the light at 70%, the caster hit last its wave at 99%; hit last
+himself, or with the friend hit last nearly whole, the Paladin lights the friend created first.
+
+`games/warcraft-3/game/tests/t_ai_cast_holy_light.c` (`'wc3_ai_cast_holy_light.*'`): a creep Paladin does not light
+a friend missing 150 of 400 (more than a quarter, less than the heal) and lights one missing 220 of 5000.
+
+`games/warcraft-3/game/tests/t_ai_cast_raise.c` (`'wc3_ai_cast_raise.*'`): a creep Paladin beside five corpses casts
+no Resurrection and beside six raises all six, in a fight and out of one; a creep Death Knight's Animate Dead the same.
+
+`games/warcraft-3/game/tests/t_ai_cast_spray.c` (`'wc3_ai_cast_spray.*'`): a creep Alchemist does not spray a friend
+at 62% and sprays one at 58%, in a fight and out of one.
+
+`games/warcraft-3/game/tests/t_ai_cast_wind_walk.c` (`'wc3_ai_cast_wind_walk.*'`): a creep Blademaster held at 34%
+of his life for 3 s of a fight casts no Wind Walk, and at 33% casts it at once.
+
+`games/warcraft-3/game/tests/t_ai_cast_swing_chain.c` (`'wc3_ai_cast_swing_chain.*'`): with a swing animation longer
+than the weapon cooldown, so the swings chain, a creep Blademaster whose life is set to 33% mid-fight casts Wind Walk
+within 0.6 s, and at 34% none in 3 s; a creep Paladin heals a fellow creep wounded mid-fight by 400.
 
 `games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
@@ -390,7 +538,7 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - a computer's Archmage summons one Water Elemental, no second one while it is out, and a new one once it is gone;
 - a Neutral Hostile Furbolg Shaman rejuvenates a wounded Furbolg with `ACr2` (an alias without a cooldown), stays in
   `CREEP_GUARD_COMBAT` and does not cast again while the Furbolg carries `Brej`;
-- Divine Shield is not raised at 60% life and is at 10%;
+- a computer's Paladin raises Divine Shield as his fight starts, at full life, and not again while it lasts;
 - Dispel Magic is not cast while nothing would be removed, and is once the enemy carries a positive buff;
 - Berserk is cast once and not again while it lasts.
 

@@ -21,6 +21,7 @@ and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
 | A colour another slot shows (a player's or a computer's) | refused without a message, for the guest and the host alike |
 | Fixed Player Settings (WarChasers) | the handicap stays open; the race where the W3I marks the player race selectable; colour disabled for everyone |
 | Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
+| A popup the player cannot change (#827) | a plain box without its arrow: the guest's own name, every other row and Open slot on a guest's screen, every row of a saved game's lobby |
 
 Retail's two instances need separate network namespaces: the LAN list always listens on UDP 6112, so setting
 `netgameport` alone leaves the second instance with "Could not connect to the network". Each instance runs in its own
@@ -52,7 +53,8 @@ other choices as they are. The screen does not change until the server's `svc_lo
 - another playing slot shows the colour;
 - the start countdown has locked the field: everything at Start, the race from line 2.
 
-The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
+A disabled popup, and the team and colour buttons when disabled, hide their arrow (`GameSetup_UpdateArrow`), as do the
+race popups under Random Races and an observer's race. The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
 show. `svc_lobby_setup` carries `[byte teams]` after the countdown and each slot's `picks` byte after its handicap, so
 a guest's screen enables the same popups the server will accept.
 
@@ -65,6 +67,7 @@ a guest's screen enables the same popups the server will accept.
   `menu_lobby_picks.the_host_leaves_a_guests_choices_to_the_guest_and_publishes_them` (`make test-menu`) check
   which popups each side enables, what a guest's clicks send and what the host publishes for
   `Maps\Transport.w3m` and `Maps\FixedSettings.w3m`.
+- `menu_lobby_arrows.*` (`make test-menu`) checks which arrows a guest, the host and a saved game's lobby show.
 - `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
   that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
 
@@ -101,3 +104,25 @@ Tests: `server_lobby_seats.*` (`make test-server-net`) and `menu_lobby_seats.*` 
 `(10)ExtremeCandyWar2004` (The Horde and The Alliance, five players and a computer each) and has the guest move to
 the other force (`client lobby slot N: occupied=1 ... team=M ... name="Guest1"` in the host's log). WarChasers'
 second force is one computer, so there a guest has nowhere to move.
+
+Under Full Observers or Referees the observers are a seat too, as in 1.29.2 on WarChasers (measured 2026-12-13, a
+fixed-settings map): the observer rows follow the forces under GlobalStrings' `COLON_OBSERVERS` ("Observers:"),
+whatever force the W3I's masks give their map players (`GameSetup_BuildLines`); a player's popup lists the forces,
+then Observer, which moves it to the first open observer row, and that row's popup lists the forces again. The host marks a force's slot `LOBBY_PICK_OBSERVE` as well, and an
+observer row `LOBBY_PICK_TEAM | LOBBY_PICK_SEAT | LOBBY_PICK_OBSERVE`; the button steps through the forces and then
+the observers, each only with an open slot, and the server moves the player there as for a force. A free map's
+observer row still offers nothing. Tests: `server_lobby_observer_seats.*` (`make test-server-net`) and
+`menu_lobby_start.a_forces_map_*` (`make test-menu`).
+
+## Start
+
+A LAN or Internet host's Start is refused with a box (red icon, OK) until the lobby can play, as 1.29.2's is
+(measured 2026-12-13 on Booty Bay): with fewer than two rows a player or a computer holds, GlobalStrings'
+`NEED_MORE_THAN_ONE` ("You must have an opponent in order to start the game."); with fewer than two of them off the
+observers' team, `NEED_AT_LEAST_TWO`; on a map whose players pick their teams, with all of them on one team,
+`NEED_MORE_TEAMS`. OK only closes the box and the lobby stays as it was. A single-player Custom Game starts with the
+player alone, and a saved game's lobby seats whom its save holds. `GameSetup_StartRefusal`
+(`games/warcraft-3/menu/screens/game_setup_start.c`) decides, `GameSetup_StartGame` asks it before the countdown, and
+the lobby draws the box as one of its roots (`GameSetup_StartBox`). Not measured: whether 1.29.2 refuses a map whose
+forces seat every player together (WarChasers and Azure Tower Defense each keep a computer force); here such a game
+starts. Tests: `menu_lobby_start.*` (`make test-menu`).

@@ -411,7 +411,7 @@ static ability_t abilitylist[] = {
     // TODO: ANss a_bounce  /* Spell Shield */
     { "ANse", CAbilitySpellShieldAoe, AB_ITEM | AB_POWERUP }, /* Rune of Shielding */
     // TODO: Aspb a_bounce  /* Spell Book */
-    { "AIrd", CAbilityRaiseDead, AB_SPELL },  /* Raise Dead (Item) */
+    { "AIrd", CAbilityRaiseDead, AB_SPELL | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Item) */
     { "ANsa", CAbilityItemSanctuary, AB_SPELL | AB_STATUS_EVENTS | AB_UPDATE, SPELL_TARGET_UNIT },  /* Staff of Sanctuary */
     { "APsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Rune of Speed */
     { "AIsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Scroll of Haste / Speed AOE */
@@ -1072,7 +1072,7 @@ bool S_UnitAbilityEventWithCall(edict_t *ent, abilityMsg_t msg, abilityCall_t co
     if (msg == A_MOVE_LEAVE || msg == A_DEATH || msg == A_UNIT_REMOVE)
         return unit_dispatch_authored_abilities(ent, msg, payload, false,
                                                  msg != A_DEATH, msg == A_MOVE_LEAVE) != 0;
-    if (msg == A_NATURAL_MANA_REGEN_BLOCKED)
+    if (msg == A_NATURAL_MANA_REGEN_BLOCKED || msg == A_NO_SELF_ACQUIRE) /* a learned Wind Walk is no innate ability */
         return unit_dispatch_authored_abilities(ent, msg, payload, true, false, false) != 0;
 
     FOR_LOOP(i, num_innate) {
@@ -1123,22 +1123,28 @@ static uint32_t ability_class_orders(uint32_t code, cstring_t rows[3]) {
     return n;
 }
 
+/* A profile field of the ability's own id, else of its AbilityData code. NULL when the order table binds the class
+ * to orders of its own and the profile's is none of them: those rows are retail's orders. Fix (#873): the creeps'
+ * Heal took its profile's "heal", "healon" and "healoff", the Priest's, so Lost Temple's IssueImmediateOrder(u,
+ * "healoff") switched its Shadow Priests' Heal off; 1.29.2 refused it and orders "creepheal" for that Heal. */
+static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
+    cstring_t order = G_AbilityProfileText(code, field), rows[3];
+    uint32_t n;
+    if (!order) order = G_AbilityProfileText(G_AbilityCode(code), field);
+    if (!order || !(n = ability_class_orders(code, rows))) return order;
+    FOR_LOOP(i, n) if (G_OrderId(rows[i]) == G_OrderId(order)) return order;
+    return NULL;
+}
+
 cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
-    uint32_t const base = G_AbilityCode(code);
     cstring_t order, rows[3];
     if (!item.ability) return NULL;
     if ((order = (cstring_t)S_AbilityMessage(ent, A_BASE_ORDER, &call))) return order;
-    if ((order = G_AbilityProfileText(code, "Order")) || (order = G_AbilityProfileText(base, "Order"))) return order;
+    if ((order = ability_profile_order(code, "Order"))) return order;
     if (ability_class_orders(code, rows)) return rows[0];
     return item.ability->orders ? *item.ability->orders : NULL;
-}
-
-/* A profile field of the ability's own id, else of its AbilityData code, as S_AbilityOrder reads Order. */
-static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
-    cstring_t const order = G_AbilityProfileText(code, field);
-    return order ? order : G_AbilityProfileText(G_AbilityCode(code), field);
 }
 
 /* The order that turns toggle or autocast `code` on (on) or off: the stock profile's Orderon and Orderoff, else its
@@ -1188,14 +1194,15 @@ cstring_t S_ArrowTargetOrder(uint32_t code) {
 }
 
 /* One ability of S_UnitAbilityForOrder: its rawcode when the unit has the spell and it answers the order, compared
- * by id as retail resolves the string. A spell answers S_AbilityOrder's; a toggle (`toggle`) its on and its off
- * order (S_ToggleOrder), which its own procedure answers (A_ORDER) since a cast would flip a toggle already on. */
+ * by id as retail resolves the string. A spell answers S_AbilityOrder's; for `toggle` a toggle or an autocast spell
+ * its on and its off order (S_ToggleOrder): a toggle's own procedure answers them (A_ORDER) since a cast would flip
+ * one already on, an autocast's switch them as its right-click does. Before issue #709 only a toggle answered. */
 static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code, bool toggle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const id = G_OrderId(order);
-    uint32_t const kind = toggle ? AB_SPELL | AB_TOGGLE : AB_SPELL;
+    uint32_t const flags = item.ability ? item.ability->flags : 0;
     cstring_t own;
-    if (!id || !item.ability || (item.ability->flags & (AB_SPELL | AB_TOGGLE)) != kind ||
+    if (!id || !(flags & AB_SPELL) || (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
         !G_UnitAbilityLevel(ent, code)) return 0;
     if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);
@@ -1522,6 +1529,19 @@ bool G_TryUnitCombatAutocast(edict_t *ent) {
         if (cast) return true;
     }
     return S_TryUnitAICast(ent);
+}
+
+/* The turn between two swings or shots (ai_melee_cooldown, ai_ranged_cooldown). 1.29.2 casts no autocast there while
+ * the unit attacks the unit its player's or script's Attack or right-click (smart) named: a Sorceress, Banshee, Druid
+ * of the Talon, Shaman, Priest, Necromancer and Lich so ordered onto an enemy in reach cast nothing for 12 s, and cast
+ * as usual on a target they acquired themselves, on attack-move and on Patrol (autocast.md#on-an-attack-order). The
+ * chase keeps its turn (ai_attack_walk: a Priest healed while chasing), and so do a computer's or a creep's own spells
+ * (S_TryUnitAICast). Every attack had the autocast turn before issue #736. */
+bool G_TryUnitSwingAutocast(edict_t *ent) {
+    uint32_t const order = G_GetCurrentOrderId(ent);
+    if ((order != G_OrderId("attack") && order != G_OrderId("smart")) || !ent->goalentity ||
+        G_GetIssuedOrderTarget(ent) != ent->goalentity) return G_TryUnitCombatAutocast(ent);
+    return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
 }
 
 uint32_t FindAbilityIndex(cstring_t classname) {

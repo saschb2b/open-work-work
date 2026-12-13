@@ -41,6 +41,63 @@ class GameStatus(unittest.TestCase):
             thread.join()
 
 
+class SaveGame(unittest.TestCase):
+    def run_save(self, run: Path, host_keeps_guest_save: bool = False):
+        """save_game against two made-up games: each takes the command file it is handed, takes a screenshot on every
+        sleep and saves when told; the guest gets the host's save as a copy. Returns the checks, the command files."""
+        host = instance(run)
+        guest = lan_pair.Instance("Guest1", "native", run, argparse.Namespace(slow_guest=0, keep=False))
+        folders = {}
+        for inst in (host, guest):
+            (inst.dir / "screenshots").mkdir()
+            (inst.dir / "screenshots" / "shot0000.jpg").write_bytes(b"before")
+            folders[inst.name] = inst.dir / "home" / "warcraft-3" / "saves" / "multiplayer"
+            folders[inst.name].mkdir(parents=True)
+        taken = {host.name: [], guest.name: []}
+
+        def games_run(seconds):
+            for inst in (host, guest):
+                cmd = inst.dir / "cmd"
+                if cmd.exists():
+                    taken[inst.name].append(cmd.read_text(encoding="utf-8").splitlines())
+                    cmd.unlink()
+                (inst.dir / "screenshots" / "shot0001.jpg").write_bytes(b"box")
+                for lines in taken[inst.name]:
+                    if lines[0].startswith("cmd menu_save_named "):
+                        (folders[inst.name] / f"{lines[0].split()[-1]}.sav").write_bytes(b"save")
+            if (folders[host.name] / "lanpair-save.sav").exists():
+                (folders[guest.name] / "lanpair-save.sav").write_bytes(b"save")
+            if host_keeps_guest_save and (folders[guest.name] / "lanpair-guest.sav").exists():
+                (folders[host.name] / "lanpair-guest.sav").write_bytes(b"save")
+        results = []
+        with mock.patch.object(lan_pair.time, "sleep", side_effect=games_run):
+            lan_pair.save_game(host, guest, run, lambda label, ok: results.append(ok) or ok)
+        return results, taken
+
+    def test_host_saves_both_machines_keep_it_and_the_guests_stays_its_own(self):
+        """--save: the host's command file saves before its burst, the guest's is the burst alone; the host's save is
+        looked for on both machines, then the guest's own on the guest's alone; only the screenshots taken since are
+        kept."""
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            results, taken = self.run_save(run)
+            self.assertEqual(results, [True, True, True])
+            host_cmd, guest_cmd = taken["Host"][0], taken["Guest1"][0]
+            self.assertEqual(host_cmd[0], "cmd menu_save_named lanpair-save")
+            self.assertEqual(host_cmd[1:], guest_cmd)
+            self.assertEqual(guest_cmd[:2], ["wait", "screenshot"])
+            self.assertEqual(len(guest_cmd), 2 * lan_pair.SAVE_BURST)
+            self.assertEqual(taken["Guest1"][1], ["cmd menu_save_named lanpair-guest"])
+            self.assertEqual(sorted(p.name for p in run.glob("*-saving-*.jpg")),
+                             ["Guest1-saving-00.jpg", "Host-saving-00.jpg"])
+            self.assertEqual((run / "Guest1-saving-00.jpg").read_bytes(), b"box")
+
+    def test_a_guests_save_left_on_the_host_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results, _ = self.run_save(Path(tmp), host_keeps_guest_save=True)
+            self.assertEqual(results, [True, True, False])
+
+
 class CommandFile(unittest.TestCase):
     def test_waits_until_the_game_took_the_last_file(self):
         """The game deletes the file after running it; replacing an unread one dropped its commands."""

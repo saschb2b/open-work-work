@@ -36,55 +36,26 @@ static uint32_t blight_growth_ability(edict_t *ent) {
     return 0;
 }
 
+/* The first step is due at once: 1.29.2 lays it in the frame CreateUnit makes the unit and the next one interval
+ * later (issue #768, tools/parity/probes/create-blight.j). It was due one interval later, so a Ziggurat removed at
+ * once left no Blight. */
 static void blight_growth_reset(edict_t *ent, uint32_t code, uint32_t now) {
-    uint32_t const level = code ? MAX(1u, G_UnitAbilityLevel(ent, code)) : 0;
-    float const interval = level ? S_SpellDuration(code, level, false) : 0.0f;
-
     if (!code) { G_FreeBlightGrowth(ent); return; }
     blightGrowth_t *growth = G_AddBlightGrowth(ent);
     growth->ability = code;
     growth->radius = 0.0f;
-    growth->next_update = now + (uint32_t)(MAX(0.0f, interval) * 1000.0f);
+    growth->next_update = now;
 }
 
-/* Retail 1.29.2 Abli (AbilityMetaData Bli1/Bli2): DataA is the radius grown
- * each Duration interval (64 in stock rows), DataB selects create (1) vs
- * dispel (0), and Area is the maximum radius.  This is a passive unit update;
- * there is no command-card cursor or active cast.
- * A_UNIT_INIT/A_ENABLE cache the concrete alias so units without Blight Growth
- * do not parse their ability lists every simulation frame. */
-BZ_ABILITY_PROC(CAbilityBlightGrowth) {
+/* One growth step when it is due: DataA more radius each Duration up to Area, painted with Blight when DataB is 1. */
+static bool blight_growth_step(edict_t *ent, blightGrowth_t *growth) {
     uint32_t code, level, now;
     float interval, expansion, max_radius;
-    blightGrowth_t *growth = G_GetBlightGrowth(ent);
-
-    if (!ent) return false;
-    switch (msg) {
-    case A_UNIT_INIT:
-        code = blight_growth_ability(ent);
-        blight_growth_reset(ent, code, G_Time());
-        return code != 0;
-    case A_ENABLE:
-        code = call && call->item ? call->item->code : 0;
-        if (code) blight_growth_reset(ent, code, G_Time());
-        return code != 0;
-    case A_DISABLE:
-        code = call && call->item ? call->item->code : 0;
-        if (growth && (!code || growth->ability == code))
-            G_FreeBlightGrowth(ent);
-        return true;
-    case A_UNIT_REMOVE:
-        G_FreeBlightGrowth(ent);
-        return true;
-    case A_UPDATE:
-        break;
-    default:
-        return false;
-    }
 
     if (!ent->inuse || !growth || M_IsDead(ent) || !(code = growth->ability)) return false;
     /* Construction owns the building's incomplete lifecycle.  Passive Abli
-     * ticks resume only after the structure is complete. */
+     * ticks resume only after the structure is complete; 1.29.2 lays no Blight under a Necropolis site
+     * (tools/parity/probes/build-blight.j). */
     if (G_GetConstruction(ent)) return false;
     if (!G_IsUnitAbilityAvailable(ent, code)) return false;
     level = G_UnitAbilityLevel(ent, code);
@@ -112,4 +83,44 @@ BZ_ABILITY_PROC(CAbilityBlightGrowth) {
     }
     growth->next_update = now + (uint32_t)(interval * 1000.0f);
     return true;
+}
+
+/* Retail 1.29.2 Abli (AbilityMetaData Bli1/Bli2): DataA is the radius grown
+ * each Duration interval (64 in stock rows), DataB selects create (1) vs
+ * dispel (0), and Area is the maximum radius.  This is a passive unit update;
+ * there is no command-card cursor or active cast.
+ * A_UNIT_INIT/A_ENABLE cache the concrete alias so units without Blight Growth
+ * do not parse their ability lists every simulation frame. */
+BZ_ABILITY_PROC(CAbilityBlightGrowth) {
+    uint32_t code;
+    blightGrowth_t *growth = G_GetBlightGrowth(ent);
+
+    if (!ent) return false;
+    switch (msg) {
+    case A_UNIT_INIT:
+        code = blight_growth_ability(ent);
+        blight_growth_reset(ent, code, G_Time());
+        return code != 0;
+    case A_ENABLE:
+        code = call && call->item ? call->item->code : 0;
+        if (code) blight_growth_reset(ent, code, G_Time());
+        return code != 0;
+    case A_DISABLE:
+        code = call && call->item ? call->item->code : 0;
+        if (growth && (!code || growth->ability == code))
+            G_FreeBlightGrowth(ent);
+        return true;
+    case A_UNIT_REMOVE:
+        G_FreeBlightGrowth(ent);
+        return true;
+    case A_UNIT_STAND:
+        /* CreateUnit stands the unit it made, and a finished site stands: the due first step lands then, in that
+         * frame, not at the next unit update. Never claims the stand. */
+        blight_growth_step(ent, growth);
+        return false;
+    case A_UPDATE:
+        return blight_growth_step(ent, growth);
+    default:
+        return false;
+    }
 }

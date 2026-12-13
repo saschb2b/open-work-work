@@ -165,6 +165,9 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);
 /* The object a handle names even after its lifetime ended (a removed unit): its identity, which retail keeps, for
  * GetHandleId. Every native that acts on the object uses jass_checkhandle, which gives NULL then. */
 handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
+/* An enum handle's integer (a Convert* native's gamespeed, playercolor, eventid, ...): GetHandleId answers it, as
+ * 1.29.2 does. NULL for any other handle. */
+int32_t const *jass_tovaluehandle(jass_t *j, int index);
 /* Mark a VM-owned, correctly typed handle unusable across all aliases. */
 void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
 uint32_t  jass_pushnull(jass_t *j);

@@ -35,12 +35,14 @@ static inline rect_t wc3_minimap_marker_rect(vec2_t const *point, wc3MinimapCont
     return wc3_minimap_marker_rect_sized(point, wc3_minimap_contact_size(contact));
 }
 
+#define WC3_MINIMAP_NEUTRAL_RGB 0x000032u // 0xRRGGBB; 1.29.2's minimap colour of a neutral player (#824)
+
 typedef enum {
     WC3_MINIMAP_COLOR_SELF_WHITE,
     WC3_MINIMAP_COLOR_TEAM,
     WC3_MINIMAP_COLOR_ALLY_TEAL,
     WC3_MINIMAP_COLOR_ENEMY_RED,
-    WC3_MINIMAP_COLOR_NEUTRAL_BLACK,
+    WC3_MINIMAP_COLOR_NEUTRAL,
 } wc3MinimapColorKind_t;
 
 typedef struct {
@@ -48,17 +50,31 @@ typedef struct {
     bool hostile;
 } wc3MinimapColorParams_t;
 
-/* Selection's EF_NEUTRAL includes passive allies. Minimap relationship colors
- * classify only neutral player slots as black, enemies as red, and other owners
- * as teal. */
+/* Selection's EF_NEUTRAL includes passive allies. Minimap relationship colors classify only neutral player slots as
+ * neutral (WC3_MINIMAP_NEUTRAL_RGB), enemies as red, and other owners as teal. With player colours Neutral Hostile
+ * keeps that dark blue while Neutral Passive is its colour, black, as 1.29.2 drew them (#824); the neutrals were black
+ * in every state before. */
 static inline wc3MinimapColorKind_t wc3_minimap_ordinary_color_kind(wc3MinimapColorParams_t const *p) {
     if (!p) return WC3_MINIMAP_COLOR_TEAM;
     if (p->owner == p->viewer) return WC3_MINIMAP_COLOR_SELF_WHITE;
-    if (p->filter < WC3_MINIMAP_ALLY_COLOR_MINIMAP) return WC3_MINIMAP_COLOR_TEAM;
+    if (p->filter < WC3_MINIMAP_ALLY_COLOR_MINIMAP)
+        return p->owner == PLAYER_NEUTRAL_AGGRESSIVE ? WC3_MINIMAP_COLOR_NEUTRAL : WC3_MINIMAP_COLOR_TEAM;
     if (p->owner >= PLAYER_NEUTRAL_AGGRESSIVE && p->owner < MAX_PLAYERS)
-        return WC3_MINIMAP_COLOR_NEUTRAL_BLACK;
+        return WC3_MINIMAP_COLOR_NEUTRAL;
     if (p->hostile) return WC3_MINIMAP_COLOR_ENEMY_RED;
     return WC3_MINIMAP_COLOR_ALLY_TEAL;
+}
+
+/* The sequences of the MinimapIndicator model (Minimap-Ping.mdl) a ping plays: `birth` once from its start (NULL for
+ * none), then `stand` in a loop. Measured in 1.29.2 (#749, docs/games/warcraft-3/alerts-and-minimap-pings.md): a plain
+ * ping loops Stand from its first frame; an attack alert opens with Birth, red wedges converging from the minimap's
+ * corners; extra effects (PingMinimapEx, the signal) open with AllyPing Birth, a "!" a large circle expands from,
+ * then loop AllyPing Stand. Read by R_DrawMinimapPing. */
+typedef struct { cstring_t birth, stand; } wc3MinimapPingAnims_t;
+
+static inline wc3MinimapPingAnims_t wc3_minimap_ping_anims(uint32_t flags) {
+    if (flags & MINIMAP_PING_EXTRA_EFFECTS) return (wc3MinimapPingAnims_t){ "AllyPing Birth", "AllyPing Stand" };
+    return (wc3MinimapPingAnims_t){ flags & MINIMAP_PING_ALERT ? "Birth" : NULL, "Stand" };
 }
 
 static inline cstring_t wc3_minimap_skin_key(wc3MinimapContact_t contact) {

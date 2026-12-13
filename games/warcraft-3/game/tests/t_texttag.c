@@ -251,13 +251,13 @@ TEST(wc3_api, texttag_updates_and_removal_match_client_wire_contract) {
     T_EQ(texttag_capture.types[13], PF_LONG);
     T_EQ(texttag_capture.integral[13], 1000);
     T_EQ(texttag_capture.types[14], PF_FLOAT);
-    T_FEQ(texttag_capture.real[14], 0.03f, 0.0001f);
+    T_FEQ(texttag_capture.real[14], 0.03f * 0.6f, 0.0001f); /* canvas units a second (issue #739) */
     T_EQ(texttag_capture.types[15], PF_FLOAT);
     T_FEQ(texttag_capture.real[15], 0.0f, 0.0001f);
     T_EQ(texttag_capture.types[16], PF_BYTE);
     T_EQ(texttag_capture.integral[16], 0);
     T_STREQ(texttag_capture.font_name, "Fonts\\FRIZQT__.TTF");
-    T_EQ(texttag_capture.font_size, 12);
+    T_EQ(texttag_capture.font_size, 14); /* 0.024 of a 600-coordinate canvas (#781) */
     T_EQ(texttag_capture.multicast_count, 1);
     T_EQ(texttag_capture.multicast_to, MULTICAST_ALL);
     T_FEQ(texttag_capture.multicast_origin.z, 43.0f, 0.001f);

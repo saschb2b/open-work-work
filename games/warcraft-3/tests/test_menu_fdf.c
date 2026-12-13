@@ -116,6 +116,8 @@ void CL_Shutdown(void) {}
 void SV_Map(cstring_t path) { (void)path; }
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t size) { (void)name; (void)map; (void)size; return false; }
 bool SV_LoadGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
+bool SV_ReadMultiplayerSave(cstring_t name, saveLobby_t *out) { (void)name; (void)out; return false; }
+bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
 void SV_Shutdown(void) {}
 void Sys_Quit(void) {}
 
@@ -140,6 +142,7 @@ static void test_command_imports(void) {
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
+    mi.MapHeaderName = FS_MapHeaderName;
     mi.FontIndex = test_font_index;
     mi.AudioDevice = test_audio_device;
     mi.SetTextInput = test_set_text_input;
@@ -441,7 +444,8 @@ static void test_render_frame(viewDef_t const *view) {
     captured_glue_view = *view;
     captured_glue_views++;
 }
-static refExport_t *test_get_renderer(void) {
+/* The suite's renderer: records what the menu loads and draws (test_menu_custom_campaign_screen.c uses it too). */
+refExport_t *test_get_renderer(void) {
     static refExport_t renderer = {
         .LoadTexture = test_load_texture,
         .ReleaseTexture = test_release_texture,
@@ -2610,11 +2614,16 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
         mi = saved;
         return;
     }
-    /* Video: FPS Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
+    /* Video: FPS Limit in the first slot, FPS Display in the fifth, the remaining slots hidden. */
     T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
-    T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);
+    T_ASSERT(!UI_FindFrame("LightsBackdrop")->hidden && UI_FindFrame("ShadowsBackdrop")->hidden);
+    T_STREQ(UI_FindFrame("LightsLabel")->Text, "FPS Display:");
+    frameDef_t *fps = UI_FindFrame("LightsPopupMenuMenu");
+    T_STREQ(fps->OnClick, "seta scr_showfps %u");
+    T_EQ(fps->Menu.ItemCount, 4);
+    FOR_LOOP(i, fps->Menu.ItemCount) T_EQ(fps->Menu.Items[i].value, i);
     /* Graphics: Particles in its first slot, Lighting the third, Water the fourth, Sharpening the last of all seven. */
     T_STREQ(particles->OnClick, "seta r_particles %u");
     T_EQ(particles->Menu.ItemCount, 3);
@@ -2649,14 +2658,16 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
     static cstring_t const dead[] = {
-        "TooltipsCheckBox", "TooltipsLabel", "FormationToggleCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
+        "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
         { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
         { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
         { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
+        { "TooltipsCheckBox", "cl_enhanced_tooltips", "0" },
         { "SubgroupCheckBox", "cl_subgroup_order", "1" },
+        { "FormationToggleCheckBox", "cl_formation_toggle", "0" },
         { "CustomKeysCheckBox", "cl_custom_keys", "1" },
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
         { "AutosaveReplayCheckBox", "sv_replay_autosave", "1" },
@@ -2691,12 +2702,17 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         frameDef_t const *frame = UI_FindFrame(dead[i]);
         T_ASSERT(frame && frame->hidden);
     }
-    /* Subgroup order modifier key takes Enhanced Tooltips' slot below Keyboard Scroll, Custom Keyboard Shortcuts the
-     * Formation toggle's below it; Health Bars, Automatically Save Replays and Game Port follow as in the FDF. On the
+    /* Every Gameplay row keeps its FDF slot: Enhanced Tooltips below Keyboard Scroll, then Subgroup order modifier key,
+     * the Formation toggle, Custom Keyboard Shortcuts, Health Bars, Automatically Save Replays and Game Port. On the
      * Sound page Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
-    T_ASSERT(test_hangs_below(UI_FindFrame("SubgroupCheckBox"), UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("TooltipsCheckBox"), UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(!UI_FindFrame("TooltipsCheckBox")->hidden && !UI_FindFrame("TooltipsLabel")->hidden);
+    T_ASSERT(test_hangs_below(UI_FindFrame("SubgroupCheckBox"), UI_FindFrame("TooltipsCheckBox")));
     T_ASSERT(!UI_FindFrame("SubgroupCheckBox")->hidden && !UI_FindFrame("SubgroupLabel")->hidden);
-    T_ASSERT(test_hangs_below(UI_FindFrame("CustomKeysCheckBox"), UI_FindFrame("SubgroupCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("FormationToggleCheckBox"), UI_FindFrame("SubgroupCheckBox")));
+    T_ASSERT(!UI_FindFrame("FormationToggleCheckBox")->hidden && !UI_FindFrame("FormationToggleLabel")->hidden);
+    T_ASSERT(UI_FindFrame("FormationToggleCheckBox")->ui_flags & UIFLAG_CHECKED); /* on unless the player turned it off */
+    T_ASSERT(test_hangs_below(UI_FindFrame("CustomKeysCheckBox"), UI_FindFrame("FormationToggleCheckBox")));
     T_ASSERT(!UI_FindFrame("CustomKeysCheckBox")->hidden);
     T_ASSERT(test_hangs_below(health, UI_FindFrame("CustomKeysCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("AutosaveReplayCheckBox"), health));
@@ -5639,7 +5655,8 @@ TEST(menu_fdf, lan_lobby_echo_shows_ai_difficulty_and_handicap) {
 }
 
 /* The LAN host lobby shares the rows: its own slot is the plain name field, the map's other User slot stays Open for
- * a player to join, and a guest's echo marks the guest's own slot instead. */
+ * a player to join (as the lobby publishes it), and a guest's echo marks the guest's own slot instead. The host alone
+ * may not start (NEED_MORE_THAN_ONE, test_menu_lobby_start.c). */
 TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     menuImport_t saved = mi;
     lobbyState_t echo = {
@@ -5659,10 +5676,13 @@ TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     test_glue_tick(1000);
     /* After Create, which applies the LAN name box (left from an earlier test's screen) to `name`. */
     snprintf(test_player_name, sizeof(test_player_name), "host");
+    captured_command[0] = '\0';
     Cmd_ExecuteString("menu_lan_start");
     test_glue_tick(667);
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_OPEN);
     own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
     other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
     T_NOT_NULL(own);
@@ -5672,10 +5692,7 @@ TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Open");
     T_ASSERT(!other->disabled);
     T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Random");
-    captured_command[0] = '\0';
-    T_ASSERT(GameSetup_StartGame());
-    test_start_slot(1, &type, &race);
-    T_EQ(type, LOBBY_SLOT_OPEN);
+    T_ASSERT(!GameSetup_StartGame());
     /* A lobby echo names the recipient's own slot. */
     GameSetup_UpdateLobbySetup(&echo);
     T_ASSERT(!own->disabled);
@@ -6062,7 +6079,10 @@ TEST(menu_fdf, guest_leaving_ignores_late_lobby_packets) {
 
 TEST(menu_fdf, explicit_host_lobby_opens_setup_from_main_menu) {
     menuImport_t saved = mi;
-    lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m" };
+    /* The host and a computer on another team: Start needs an opponent (NEED_MORE_THAN_ONE). */
+    lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2,
+        .slots = { { .visible = true, .occupied = true, .type = LOBBY_SLOT_HUMAN, .name = "host" },
+                   { .visible = true, .type = LOBBY_SLOT_COMPUTER, .map_player = 1, .team = 1, .color = 1 } } };
 
     test_glue_setup();
     mi.Cvar_Set = test_cvar_set;
@@ -6905,6 +6925,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_NOT_NULL(chat_api.LobbyChat);
     chat_api.LobbyChat("Zażółć; \"gęślą\" // jaźń", false);
     T_ASSERT(strstr(chat->Text, "|cffffcc00Zażółć; \"gęślą\" // jaźń|r") != NULL);
+    Cmd_ExecuteString("menu_game_setup_slot_type 0 3"); /* the closed slot 0 plays again: Start needs two players */
     captured_command[0] = 0;
     Cmd_ExecuteString("menu_game_setup_start");
     /* The lobby stays through the server's countdown; the map command that follows it ends the screen. */

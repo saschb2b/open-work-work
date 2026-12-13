@@ -1193,13 +1193,15 @@ static wc3MinimapColorKind_t R_MinimapColorKind(renderEntity_t const *entity) {
     return wc3_minimap_ordinary_color_kind(&params);
 }
 
+/* An opaque colour from 0xRRGGBB, the form of the palettes and the measured minimap colours. */
+static color32_t R_ColorRGB(uint32_t rgb) { return MAKE(color32_t, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, 255); }
+
 /* A team colour index's RGB in the palette the player picked (r_player_colors, docs/games/warcraft-3/team-colors.md),
  * read at every call so a change shows on the next frame: the names the game marks UIFLAG_TEAM_COLOR, the gamepad
  * radial, the editor's player boxes and the minimap's ally colours. Each LAN player's own, never sent to the server. */
 color32_t R_TeamColor(uint32_t team) {
     cstring_t const name = ri.CvarString("r_player_colors", "");
-    uint32_t const rgb = WC3_PlayerColorRGB(*name ? (wc3PlayerColors_t)atoi(name) : WC3_PLAYER_COLORS_DEFAULT, team);
-    return MAKE(color32_t, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+    return R_ColorRGB(WC3_PlayerColorRGB(*name ? (wc3PlayerColors_t)atoi(name) : WC3_PLAYER_COLORS_DEFAULT, team));
 }
 
 /* Ally Color Mode's enemy red and ally teal: Player 1's and Player 3's colours, taken once per minimap draw that uses
@@ -1211,7 +1213,7 @@ static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
     switch (kind) {
     case WC3_MINIMAP_COLOR_SELF_WHITE: return COLOR32_WHITE;
     case WC3_MINIMAP_COLOR_ENEMY_RED: return minimap_enemy_color;
-    case WC3_MINIMAP_COLOR_NEUTRAL_BLACK: return MAKE(color32_t, 0, 0, 0, 255);
+    case WC3_MINIMAP_COLOR_NEUTRAL: return R_ColorRGB(WC3_MINIMAP_NEUTRAL_RGB); /* black until #824 */
     case WC3_MINIMAP_COLOR_ALLY_TEAL: return minimap_ally_color;
     case WC3_MINIMAP_COLOR_TEAM:
     default:
@@ -1302,10 +1304,13 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
         if (entity->tint_valid) color = entity->tint;
         size *= entity->scale;
         break;
-    case WC3_MINIMAP_CONTACT_HERO:
+    case WC3_MINIMAP_CONTACT_HERO: {
+        vec2_t const span = R_WorldSize(); /* the whole terrain: the probe's playable area did not change the size */
         texture = minimap_special[contact];
+        size = wc3_minimap_hero_size(MAX(span.x, span.y) / TILE_SIZE);
         if (R_MinimapUsesAllianceColors()) color = R_MinimapAllianceColor(entity);
         break;
+    }
     case WC3_MINIMAP_CONTACT_GOLD_MINE:
     case WC3_MINIMAP_CONTACT_GOLD_ENTANGLED:
     case WC3_MINIMAP_CONTACT_GOLD_HAUNTED:
@@ -2852,6 +2857,17 @@ bool R_GetModelAnimationDuration(model_t const *model, cstring_t anim, uint32_t 
 
 void R_DrawSprite(drawSprite_t const *sprite) {
     MDLX_DrawSpriteInstance(sprite, sprite->tint); /* zero alpha draws untinted */
+}
+
+/* A ping plays its birth once from its start, then loops its stand from the birth's end (wc3_minimap_ping_anims, as
+ * 1.29.2 plays Minimap-Ping.mdl, #749). It looped Stand on the scene clock for every kind. */
+void R_DrawMinimapPing(drawMinimapPing_t const *ping) {
+    wc3MinimapPingAnims_t const anims = wc3_minimap_ping_anims(ping->flags);
+    uint32_t length = 0;
+    bool const born = !anims.birth || !R_GetModelAnimationDuration(ping->model, anims.birth, &length) ||
+        tr.viewDef.time - ping->start_time >= length;
+    cstring_t const anim = born ? anims.stand : anims.birth;
+    R_DrawSprite(&MAKE(drawSprite_t, .model = ping->model, .anim = anim, .x = ping->x, .y = ping->y, .start_time = ping->start_time + (born ? length : 0), .id = ping->id, .tint = ping->tint));
 }
 
 /* Warcraft III can replace the platform cursor with its authored animated MDX cursor. */

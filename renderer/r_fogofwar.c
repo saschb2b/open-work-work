@@ -500,9 +500,10 @@ uint32_t R_GetFogOfWarTexture(void) {
     return tr.texture[TEX_WHITE]->texid;
 }
 
-/* Minimap fog respects RDF_NOFOG just like world fog (FogEnable(false) clears both in retail). */
+/* Minimap fog respects RDF_NOFOG just like world fog (FogEnable(false) clears both in retail), and RDF_NOMINIMAPFOG
+ * clears the minimap alone. */
 uint32_t R_SelectMinimapFogTexture(uint32_t rdflags, uint32_t active_tex, uint32_t white_tex) {
-    return !(rdflags & RDF_NOFOG) && active_tex ? active_tex : white_tex;
+    return !(rdflags & (RDF_NOFOG | RDF_NOMINIMAPFOG)) && active_tex ? active_tex : white_tex;
 }
 
 uint32_t R_GetMinimapFogOfWarTexture(void) {

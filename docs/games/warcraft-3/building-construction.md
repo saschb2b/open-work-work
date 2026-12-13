@@ -4,7 +4,7 @@
 
 Construction is server-authoritative. `UnitProfile.Builds` remains the source of which structures a worker can offer; a client cannot select an arbitrary unit rawcode and bypass that list. Training follows the same authority rule through `UnitProfile.Trains`. In-place structure tier upgrades follow it through `UnitProfile.Upgrade` (`uupt`): the command card and the eventual `upgrade <rawcode>` request both re-evaluate the authored target list, per-player technology maximum, normal requirements, and owner resources before the upgrade can begin. `games/warcraft-3/game/g_building.c` owns the shared technology/requirement checks as well as building resource availability, structure-upgrade lifecycle, and placement validation.
 
-The build menu (`G_BuildMenuButtons` in `skills/s_build.c`, written by `ui_builds`) places each button at its structure's `Buttonpos` from the unit profile (a map's `ubpx`/`ubpy` included). Buttons that share a cell are spread as the card spreads trained units (`G_ResolveCommandButtonCollisions` in `hud/hud_unit.c`): the first in the Builds list keeps its cell, each later one takes the first free cell row by row, and the Cancel button's cell is never given away. Custom maps rely on it: Wintermaul's Fire Minion builds four towers on the Orc Watch Tower's cell (`wc3_custom_maps.build_menu_moves_towers_that_share_a_button_place`).
+The build menu (`G_BuildMenuButtons` in `skills/s_build.c`, written by `ui_builds`) places each button at its structure's `Buttonpos` from the unit profile (a map's `ubpx`/`ubpy` included). Buttons that share a cell are spread as on every card ([command card layout](command-card-layout.md), `G_ResolveCommandButtonCollisions` in `hud/hud_unit.c`): the first in the Builds list keeps its cell, each later one takes the first free cell after its own, then the nearest one before it, and the Cancel button's cell is never given away. Custom maps rely on it: Wintermaul's Fire Minion builds four towers on the Orc Watch Tower's cell (`wc3_custom_maps.build_menu_moves_towers_that_share_a_button_place`).
 
 Command-card activation is independent of JASS `EnableUserUI`. `button CmdBuild`, `button <unit rawcode>`, and other gameplay button commands must continue through `CMD_Button()` when `EnableUserUI(false)` is recorded; that native suppresses presentation affordances, not gameplay command authorization. A rebase briefly special-cased `client->no_ui` inside `CMD_Button()`, which made the button animate client-side while silently discarding both the Peasant Build submenu and Town Hall training requests.
 
@@ -414,6 +414,13 @@ validate live controlled construction
 ```
 
 The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()`, which reads `ConstructionRefundRate` through `G_CancelRefund` ([Cancel refund rates](#cancel-refund-rates)).
+
+A script cancels the same way: `IssueImmediateOrderById(site, 851976)`, the Cancel button's order, returns true,
+refunds and removes the site, as 1.29.2 does for every Barracks and Altar site of
+`tools/parity/probes/construct-refund.j` (issue #700). 851976 has no name in 1.29.2's order table (`OrderId("cancel")`
+is 0), so `G_IssueImmediateOrderById` answers the id itself (`ORDER_ID_CANCEL`) before the production orders; it fell
+through to them and was refused. On anything but a site the id is refused, as before; whether 1.29.2 cancels a
+training queue, a research or an upgrade by it is not measured. Tests: `wc3_construction_cancel_order.*`.
 
 `G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.
 

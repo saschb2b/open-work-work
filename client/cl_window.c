@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_replay.h"
 #include "menu_text_input.h"
 #include <ctype.h>
 #include <SDL2/SDL.h>
@@ -97,7 +98,7 @@ static bool CL_WindowDebugEnabled(void) {
 }
 
 /* How a control edits its cvar, chosen by its action prefix (common/shared.h). */
-typedef enum { WINDOW_CVAR_CHECKBOX, WINDOW_CVAR_SLIDER, WINDOW_CVAR_POPUP } windowCvarKind_t;
+typedef enum { WINDOW_CVAR_CHECKBOX, WINDOW_CVAR_SLIDER, WINDOW_CVAR_POPUP, WINDOW_COMMAND_SLIDER } windowCvarKind_t;
 /* A decoded binding. stops map a control position to the cvar's value: (row, value) for a popup, (0..1 travel, value)
  * for a slider, piecewise-linear between them. With none the position is the value (row n is n, the slider 0..1). */
 typedef struct {
@@ -110,6 +111,7 @@ static struct { cstring_t prefix; windowCvarKind_t kind; } const window_cvar_pre
     { UI_WINDOW_CVAR_CHECKBOX_PREFIX, WINDOW_CVAR_CHECKBOX },
     { UI_WINDOW_CVAR_SLIDER_PREFIX, WINDOW_CVAR_SLIDER },
     { UI_WINDOW_CVAR_POPUP_PREFIX, WINDOW_CVAR_POPUP },
+    { UI_WINDOW_COMMAND_SLIDER_PREFIX, WINDOW_COMMAND_SLIDER },
 };
 
 /* Decode "<prefix><cvar>[ <stop>...]" from a control's action; a stop is "<value>" (the next row's) or
@@ -137,7 +139,21 @@ static bool CL_WindowCvarBinding(uiFrame_t const *frame, windowCvar_t *out) {
         if (sscanf(rest, " %f%n", &stop->y, &used) != 1) break;
         stop->x = (float)out->count;
     }
-    return (Cvar_Flags(out->name) & CVAR_UI) != 0;
+    return out->kind == WINDOW_COMMAND_SLIDER ? out->count > 0 : (Cvar_Flags(out->name) & CVAR_UI) != 0;
+}
+
+/* A command slider (UI_WINDOW_COMMAND_SLIDER_PREFIX): its name is the command and it needs no CVAR_UI, since it edits
+ * nothing on the client and the server decides what the command does. */
+static bool CL_WindowCommandSlider(uiFrame_t const *frame, windowCvar_t *out) {
+    return CL_WindowCvarBinding(frame, out) && out->kind == WINDOW_COMMAND_SLIDER;
+}
+
+/* The stop nearest a command slider's position: it rests only on the positions the server authored. */
+static vec2_t const *CL_WindowNearestStop(windowCvar_t const *binding, float pos) {
+    vec2_t const *best = binding->stops;
+    FOR_LOOP(i, binding->count)
+        if (fabsf(binding->stops[i].x - pos) < fabsf(best->x - pos)) best = &binding->stops[i];
+    return best;
 }
 
 /* The cvar value at a control position (a popup row, a slider's 0..1 travel), through the authored stops. */
@@ -162,12 +178,13 @@ static float CL_WindowCvarPosOf(windowCvar_t const *binding, float value) {
     return fabsf(value - stop->y) <= fabsf(value - last->y) ? stop->x : last->x;
 }
 
-/* Any action the client consumes as a cvar edit or transaction step, whether or not the binding is permitted. */
+/* Any action the client consumes as a cvar edit or transaction step, whether or not the binding is permitted; a
+ * command slider's too, whose command goes only with a stop. */
 static bool CL_WindowIsCvarAction(cstring_t action) {
     static cstring_t const prefixes[] = {
         UI_WINDOW_CVAR_CHECKBOX_PREFIX, UI_WINDOW_CVAR_SLIDER_PREFIX, UI_WINDOW_CVAR_POPUP_PREFIX,
         UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX,
-        UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX,
+        UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, UI_WINDOW_COMMAND_SLIDER_PREFIX,
     };
 
     if (!action) return false;
@@ -176,9 +193,11 @@ static bool CL_WindowIsCvarAction(cstring_t action) {
     return false;
 }
 
+/* A slider the player drags: one bound to a cvar or a command slider. */
 static bool CL_WindowCvarIsSlider(uiFrame_t const *frame) {
     windowCvar_t binding;
-    return CL_WindowCvarBinding(frame, &binding) && binding.kind == WINDOW_CVAR_SLIDER;
+    return CL_WindowCvarBinding(frame, &binding) &&
+           (binding.kind == WINDOW_CVAR_SLIDER || binding.kind == WINDOW_COMMAND_SLIDER);
 }
 
 /* Remember a cvar's value the first time an open transaction edits it. */
@@ -754,8 +773,16 @@ static uiFrame_t *CL_WindowPopupTitle(uiFrame_t const *popup, uiFrame_t const *m
     return button;
 }
 
-/* Popup controls bound to a cvar: the cvar is the chosen row's value and the title shows that row. The menu keeps its
- * authored place (UI_PlacePopupParts hangs it under the popup) while open and has no area while closed. */
+/* A popup whose pick is a server command (UI_WINDOW_COMMAND_POPUP_PREFIX); its suffix is the command. */
+static cstring_t CL_WindowPopupCommand(uiFrame_t const *frame) {
+    size_t const len = sizeof(UI_WINDOW_COMMAND_POPUP_PREFIX) - 1;
+    return frame && frame->onclick && !strncmp(frame->onclick, UI_WINDOW_COMMAND_POPUP_PREFIX, len)
+        ? frame->onclick + len : NULL;
+}
+
+/* Popup controls bound to a cvar: the cvar is the chosen row's value and the title shows that row. A command popup's
+ * title keeps the server's text. The menu keeps its authored place (UI_PlacePopupParts hangs it under the popup) while
+ * open and has no area while closed. */
 static void CL_WindowApplyPopups(clientWindow_t const *window) {
     static UINAME titles[MAX_WINDOW_POPUPS];
     uint32_t count = 0;
@@ -766,8 +793,11 @@ static void CL_WindowApplyPopups(clientWindow_t const *window) {
         windowCvar_t binding;
         uint32_t rows;
         int row;
-        if (!CL_WindowCvarBinding(popup, &binding) || binding.kind != WINDOW_CVAR_POPUP) continue;
-        if (count >= MAX_WINDOW_POPUPS || !(menu = CL_WindowPopupMenu(popup))) continue;
+        bool const cvar = CL_WindowCvarBinding(popup, &binding) && binding.kind == WINDOW_CVAR_POPUP;
+        if ((!cvar && !CL_WindowPopupCommand(popup)) || !(menu = CL_WindowPopupMenu(popup))) continue;
+        at = SCR_LayoutRect(menu);
+        if (window->open_popup != popup->number) SCR_LayoutPlaceFrame(menu, &MAKE(rect_t, at->x, at->y, 0, 0));
+        if (!cvar || count >= MAX_WINDOW_POPUPS) continue;
         list = menu->buffer.data;
         rows = CL_WindowMenuRows(menu);
         row = (int)roundf(CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f)));
@@ -779,26 +809,33 @@ static void CL_WindowApplyPopups(clientWindow_t const *window) {
             title->text = titles[count];
             title->textLength = (uint32_t)strlen(titles[count]);
         }
-        at = SCR_LayoutRect(menu);
-        if (window->open_popup != popup->number) SCR_LayoutPlaceFrame(menu, &MAKE(rect_t, at->x, at->y, 0, 0));
         count++;
     }
 }
 
-/* A click while a popup is open picks the row under it, or only closes the popup, as retail menus do. */
+/* A click while a popup is open picks the row under it, or only closes the popup, as retail menus do. A cvar popup
+ * stores the row; a command popup sends its command with the row's value. */
 static void CL_WindowPopupPick(clientWindow_t *window, vec2_t const *point) {
     uiFrame_t *popup = SCR_Frame(window->open_popup), *menu = popup ? CL_WindowPopupMenu(popup) : NULL;
+    cstring_t const command = CL_WindowPopupCommand(popup);
     windowCvar_t binding;
     uiListBox_t const *list;
     rect_t rows;
     int row;
+    char value[CMDARG_LEN], text[CMDARG_LEN * 2];
     window->open_popup = 0;
-    if (!menu || !CL_WindowCvarBinding(popup, &binding)) return;
+    if (!menu || (!command && !CL_WindowCvarBinding(popup, &binding))) return;
     list = menu->buffer.data;
     rows = Rect_inset(SCR_LayoutRect(menu), list->border);
     row = list->itemHeight > 0.0f ? (int)floorf((point->y - rows.y) / list->itemHeight) : -1;
-    if (Rect_contains(&rows, point) && row >= 0 && row < (int)CL_WindowMenuRows(menu))
+    if (!Rect_contains(&rows, point) || row < 0 || row >= (int)CL_WindowMenuRows(menu)) return;
+    if (!command) {
         CL_WindowSetCvar(&binding, (float)row);
+        return;
+    }
+    CL_WindowListSelectedText(menu, (int16_t)row, &MAKE(windowTextOut_t, .data = value, .size = sizeof(value)));
+    snprintf(text, sizeof(text), "%s %s", command, value);
+    Cmd_ForwardToServer(text);
 }
 
 static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
@@ -1009,17 +1046,21 @@ static void CL_WindowActivateFrame(clientWindow_t *window, uiFrame_t const *fram
     windowCvar_t binding;
     if (!window || !frame || window->blackout) return;
     if (CL_WindowRunCvarTransactionCommand(window, frame->onclick)) return;
-    if (CL_WindowCvarBinding(frame, &binding)) {
-        if (binding.kind == WINDOW_CVAR_POPUP)
-            window->open_popup = window->open_popup == frame->number ? 0 : frame->number;
-        else
-            CL_WindowSetCvar(&binding, binding.kind == WINDOW_CVAR_SLIDER ? frame->value
-                                                                         : (frame->value < 0.5f ? 1.0f : 0.0f));
+    bool const cvar = CL_WindowCvarBinding(frame, &binding);
+    if (CL_WindowPopupCommand(frame) || (cvar && binding.kind == WINDOW_CVAR_POPUP)) {
+        window->open_popup = window->open_popup == frame->number ? 0 : frame->number;
+        return;
+    }
+    if (cvar && binding.kind == WINDOW_COMMAND_SLIDER) return; /* it sends its command when the drag ends */
+    if (cvar) {
+        CL_WindowSetCvar(&binding, binding.kind == WINDOW_CVAR_SLIDER ? frame->value
+                                                                     : (frame->value < 0.5f ? 1.0f : 0.0f));
         return;
     }
     if (CL_WindowIsCvarAction(frame->onclick)) {
         /* A rejected binding is dropped: forwarding it would hand the server an action it never authored as a command. */
-        fprintf(stderr, "CL_WindowActivateFrame: \"%s\" names a cvar without CVAR_UI\n", frame->onclick);
+        fprintf(stderr, "CL_WindowActivateFrame: \"%s\" names a cvar without CVAR_UI or a slider without stops\n",
+                frame->onclick);
         return;
     }
     if (!strcmp(frame->onclick, UI_WINDOW_CLOSE_ACTION) ||
@@ -1257,7 +1298,10 @@ void CL_WindowDraw(void) {
             re.DrawFill(&screen, MAKE(color32_t, 0, 0, 0, alpha));
             if (alpha == 255 && !window->blackout_command_sent) {
                 window->blackout_command_sent = true;
-                Cmd_ForwardToServer(window->blackout_command);
+                /* A replay has no server to take the presentation's next step: its OK leaves the replay, which
+                 * returns to the Single Player menu, as 1.29.2's score screen at a replay's end does (#845). */
+                if (CL_ReplayActive()) Cbuf_AddText("disconnect\n");
+                else Cmd_ForwardToServer(window->blackout_command);
             }
         }
     }
@@ -1269,13 +1313,29 @@ static void CL_WindowSliderSetFromPoint(clientWindow_t *window, uiFrame_t *slide
     float value;
 
     if (!window || !slider || !point || slider->flags.type != FT_SLIDER) return;
-    if (!CL_WindowCvarBinding(slider, &binding) || binding.kind != WINDOW_CVAR_SLIDER) return;
+    if (!CL_WindowCvarBinding(slider, &binding) || binding.kind == WINDOW_CVAR_CHECKBOX) return;
     rect = SCR_LayoutRect(slider);
     if (!rect || rect->w <= 0.0f || rect->h <= 0.0f) return;
     value = (point->x - rect->x) / rect->w;
     value = MIN(1.0f, MAX(0.0f, value));
+    if (binding.kind == WINDOW_COMMAND_SLIDER) {
+        /* kept with the window, as a scroll position is: the next prepare decodes the server's value again */
+        slider->value = CL_WindowNearestStop(&binding, value)->x;
+        CL_WindowRememberScroll(window, slider->number, slider->value);
+        return;
+    }
+    if (binding.kind != WINDOW_CVAR_SLIDER) return;
     slider->value = value;
     CL_WindowSetCvar(&binding, value);
+}
+
+/* The end of a command slider's drag: "<command> <value>" for the stop it rests on. */
+static void CL_WindowCommandSliderRelease(uiFrame_t const *slider) {
+    windowCvar_t binding;
+    char text[CMDARG_LEN * 2];
+    if (!CL_WindowCommandSlider(slider, &binding)) return;
+    snprintf(text, sizeof(text), "%s %g", binding.name, (double)CL_WindowNearestStop(&binding, slider->value)->y);
+    Cmd_ForwardToServer(text);
 }
 
 static void CL_WindowEditPointer(clientWindow_t *window, uint32_t frame_number,
@@ -1326,8 +1386,10 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
         if (event == MENU_MOUSE_MOVE && slider && slider->flags.type == FT_SLIDER)
             CL_WindowSliderSetFromPoint(cl_windows.slider_drag, slider, &point);
         else if (event == MENU_MOUSE_UP && param == 1) {
-            if (slider && slider->flags.type == FT_SLIDER)
+            if (slider && slider->flags.type == FT_SLIDER) {
                 CL_WindowSliderSetFromPoint(cl_windows.slider_drag, slider, &point);
+                CL_WindowCommandSliderRelease(slider);
+            }
             CL_WindowEndSliderDrag();
         }
         return true;

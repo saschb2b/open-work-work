@@ -1904,9 +1904,10 @@ TEST(wc3_game, hero_primary_attribute_icon_shows_attribute_bonuses) {
     UI_TestSetHeroAttributesTooltip(&icon, "INT");
 
     T_STREQ(icon.Tip, "Hero Attributes:");
-    T_ASSERT(icon.Ubertip && strstr(icon.Ubertip, "Strength:\n - Each point increases hit points by 25") != NULL);
+    /* \x0e (UI_TOOLTIP_DETAIL_BEGIN) opens each effect line: it shows with Enhanced Tooltips only. */
+    T_ASSERT(icon.Ubertip && strstr(icon.Ubertip, "Strength:\x0e\n - Each point increases hit points by 25") != NULL);
     T_ASSERT(strstr(icon.Ubertip, " - Each point increases hit point regeneration") != NULL);
-    T_ASSERT(strstr(icon.Ubertip, "Agility:\n - Every 3 points increase armor by 1") != NULL);
+    T_ASSERT(strstr(icon.Ubertip, "Agility:\x0e\n - Every 3 points increase armor by 1") != NULL);
     T_ASSERT(strstr(icon.Ubertip, " - Each point increases attack speed") != NULL);
     T_ASSERT(strstr(icon.Ubertip, "Intelligence:") != NULL);
     T_ASSERT(strstr(icon.Ubertip, " - Primary Attribute") != NULL);
@@ -7834,6 +7835,9 @@ TEST(wc3_save, restores_triggers_and_events_created_after_main) {
     remove(filename);
 }
 
+/* A timer paused before its expiry runs no expiration action. Expiries run at their own moment in the frame
+ * (G_RunTimers, issue #811), so the pause comes from another timer that expires earlier in the same frame; it was a
+ * pause between a queued action and the frame's pass, a window that no longer exists. */
 TEST(wc3_jass, paused_timer_drops_queued_expiration_action) {
     T_ASSERT(run_test_jass(
         "globals\n"
@@ -7843,22 +7847,22 @@ TEST(wc3_jass, paused_timer_drops_queued_expiration_action) {
         "function ExpireAction takes nothing returns nothing\n"
         "  set timerFired = timerFired + 1\n"
         "endfunction\n"
+        "function PausePending takes nothing returns nothing\n"
+        "  call PauseTimer(pendingTimer)\n"
+        "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
         "  set pendingTimer = CreateTimer()\n"
         "  call TriggerAddAction(t, function ExpireAction)\n"
         "  call TriggerRegisterTimerExpireEvent(t, pendingTimer)\n"
-        "  call TimerStart(pendingTimer, 0.0, true, null)\n"
-        "endfunction\n"
-        "function PausePending takes nothing returns nothing\n"
-        "  call PauseTimer(pendingTimer)\n"
+        "  call TimerStart(pendingTimer, 0.05, true, null)\n"
+        "  call TimerStart(CreateTimer(), 0.01, false, function PausePending)\n"
         "endfunction\n"
         "function VerifyDropped takes nothing returns nothing\n"
         "  call BJassAssert(timerFired == 0, \"paused timer expiration action still ran\")\n"
         "endfunction\n"));
 
     G_RunTimers();
-    jass_callbyname(level.vm, "PausePending", false);
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "VerifyDropped", false);
     T_ASSERT(!jass_rterror_pending(level.vm));

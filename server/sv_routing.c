@@ -97,6 +97,8 @@ typedef struct {
     uint32_t head;
     uint32_t tail;
     uint32_t work_done;
+    int max_price; /* a cell's walk plus its straight distance to 'toward' is at most this (INT_MAX: no bound) */
+    point2_t toward;
 } heatmapJob_t;
 
 typedef struct {
@@ -127,13 +129,17 @@ static uint32_t path_search_stamp = 0;
  * an ordinary moving unit temporarily occupies a cell. Zero is reserved. */
 static uint32_t path_map_revision = 0;
 
-/* The walkable regions of the static pathmap for one mover size (radius_cells), for footprint approach points: a
- * worker is sent only to a side of a building its own region touches. Owned by the pathmap (CM_SetupPathMap). */
+#define PATH_FOOTPRINT_MAX_CELLS 4 // pathing cells per side; collision 48 and up all stand on 4x4 cells in 1.29.2
+
+/* The walkable regions of the static pathmap, one labelling per mover size (radius_cells - 1), for footprint approach
+ * points (a worker is sent only to a side of a building its own region touches) and Move's stand point (a point in
+ * another region is out of reach). Each is built on its first query after a static change and kept: one labelling for
+ * every size was rebuilt whenever orders alternated between sizes, a flood of the whole map per order once every Move
+ * asked. Owned by the pathmap (CM_SetupPathMap). */
 static struct {
-    uint32_t *label;   /* region per cell, 1-based; 0 = not pathable for radius_cells */
+    uint32_t *label;   /* region per cell, 1-based; 0 = not pathable for this size; NULL until first asked */
     uint32_t revision; /* path_map_revision the labels describe; 0 = none yet */
-    int radius_cells;
-} static_components;
+} static_components[PATH_FOOTPRINT_MAX_CELLS];
 
 uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
@@ -153,19 +159,21 @@ static void heatmap_job_cancel(void) {
 /* Per-call perf counters; only tracked in test builds to avoid overhead. */
 static struct {
     uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
+    uint32_t region_labels; /* floods of label_static_components */
 } g_perf;
 
 void CM_ResetTestPathPerfStats(void) { memset(&g_perf, 0, sizeof(g_perf)); }
 
 typedef struct routePerfStats_s {
     uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
+    uint32_t region_labels; /* floods of label_static_components */
 } routePerfStats_t;
 
 routePerfStats_t CM_GetTestPathPerfStats(void) {
     return (routePerfStats_t){
         g_perf.cache_hits, g_perf.cache_misses,
         g_perf.heatmap_iterations, g_perf.pathability_checks,
-        g_perf.flow_cells_computed, g_perf.closest_reachable_calls,
+        g_perf.flow_cells_computed, g_perf.closest_reachable_calls, g_perf.region_labels,
     };
 }
 #define PERF_INC(field) g_perf.field++
@@ -314,8 +322,10 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     SAFE_DELETE(pathmap.nowater_prefix, MemFree);
     SAFE_DELETE(pathmap.walk_water_prefix, MemFree);
     SAFE_DELETE(pathmap.approach_mask, MemFree);
-    SAFE_DELETE(static_components.label, MemFree);
-    static_components.revision = 0;
+    FOR_LOOP(i, PATH_FOOTPRINT_MAX_CELLS) {
+        SAFE_DELETE(static_components[i].label, MemFree);
+        static_components[i].revision = 0;
+    }
     SAFE_DELETE(heatmap_pending, MemFree);
     heatmap_pending_count = heatmap_pending_capacity = 0;
     FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
@@ -341,7 +351,6 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     pathmap.nowater_prefix = MemAlloc((width + 1) * (height + 1) * sizeof(uint32_t));
     pathmap.walk_water_prefix = MemAlloc((width + 1) * (height + 1) * sizeof(uint32_t));
     pathmap.approach_mask = MemAlloc(n);
-    static_components.label = MemAlloc(n * sizeof(uint32_t));
 
     if (cells) {
         memcpy(pathmap.terrain, cells, n);
@@ -364,6 +373,9 @@ static point2_t LocationToPathMap(vec2_t const *location);
 static int const dx[] = {-1, 1, 0, 0, -1, -1, 1, 1};
 static int const dy[] = {0, 0, -1, 1, -1, 1, -1, 1};
 static int const gv[] = {10, 10, 10, 10, 14, 14, 14, 14};
+
+/* The straight distance from cell (x, y) to cell t, in the flood's price units (gv[0] per cell). */
+static float cell_price_to(int x, int y, point2_t t) { return gv[0] * hypotf((float)(x - t.x), (float)(y - t.y)); }
 
 
 
@@ -437,6 +449,7 @@ static void begin_heatmap_build(heatmapJob_t *job, point2_t target, int radius_c
     job->head = 0;
     job->tail = 1;
     job->work_done = 0;
+    job->max_price = INT_MAX;
     job->started = true;
     pathmap.heatmap[ti].price = 0;
     pathmap.heatmap[ti].closed = true;
@@ -480,6 +493,10 @@ static bool step_heatmap_build(heatmapJob_t *job, uint32_t work_budget) {
             uint32_t const v = (uint32_t)nx + (uint32_t)ny * width;
             routeNode_t *const vn = &pathmap.heatmap[v];
             int const np = up + gv[i];
+            /* 0.99: Euclidean distance drops 14.14 over a diagonal step that costs 14, so scaled down it never grows
+             * a predecessor's bound past its successor's, and no cell inside the bound is cut off behind one outside. */
+            if (job->max_price != INT_MAX && np + 0.99f * cell_price_to(nx, ny, job->toward) > job->max_price)
+                continue;
             if (np < vn->price) {
                 vn->price = np;
                 if (!vn->closed) {
@@ -503,8 +520,6 @@ static float pathmap_cell_world_size(void);
 static uint32_t collision_radius_cells(float collision) {
     return MAX(1, (uint32_t)ceilf(collision / pathmap_cell_world_size()));
 }
-
-#define PATH_FOOTPRINT_MAX_CELLS 4 // pathing cells per side; collision 48 and up all stand on 4x4 cells in 1.29.2
 
 /* The square of pathing cells a mover of this collision radius needs free, cells per side ("radius_cells" below is
  * this count). 1.29.2 sorts collision into classes of half a cell: under 16 one cell, 16-31 two, 32-47 three, 48 and
@@ -982,41 +997,43 @@ static bool closest_pathable_node_original_flags(vec2_t const *location, float r
 static void label_static_components(int radius_cells) {
     uint32_t const n = pathmap.width * pathmap.height;
     static point2_t const steps[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-    uint32_t next = 0;
+    uint32_t next = 0, *label = static_components[radius_cells - 1].label;
 
-    memset(static_components.label, 0, n * sizeof(uint32_t));
+    PERF_INC(region_labels);
+    memset(label, 0, n * sizeof(uint32_t));
     FOR_LOOP(seed, n) {
         uint32_t head = 0, tail = 0;
-        if (static_components.label[seed] ||
+        if (label[seed] ||
             !is_pathable_node_original_for_radius_cells(seed % pathmap.width, seed / pathmap.width, radius_cells))
             continue;
-        static_components.label[seed] = ++next;
+        label[seed] = ++next;
         pathmap.pathheap[tail++] = seed;
         while (head < tail) {
             uint32_t const cell = pathmap.pathheap[head++];
             FOR_LOOP(i, 4) {
                 int const x = (int)(cell % pathmap.width) + steps[i].x, y = (int)(cell / pathmap.width) + steps[i].y;
-                if (!is_valid_point(x, y) || static_components.label[x + y * pathmap.width] ||
+                if (!is_valid_point(x, y) || label[x + y * pathmap.width] ||
                     !is_pathable_node_original_for_radius_cells(x, y, radius_cells))
                     continue;
-                static_components.label[x + y * pathmap.width] = next;
+                label[x + y * pathmap.width] = next;
                 pathmap.pathheap[tail++] = x + y * pathmap.width;
             }
         }
     }
-    static_components.revision = path_map_revision;
-    static_components.radius_cells = radius_cells;
+    static_components[radius_cells - 1].revision = path_map_revision;
 }
 
 /* The walkable region a mover of this size at this point is in (its closest pathable cell's), 0 for none. The labels
  * are rebuilt on the first query after a static footprint change, not on every query. */
 static uint32_t static_component_of(vec2_t const *location, float radius, int radius_cells) {
     point2_t cell;
-    if (!static_components.label || !closest_pathable_node_original_flags(location, radius, CM_PATHING_UNWALKABLE, &cell))
+    if (!pathmap.original || !closest_pathable_node_original_flags(location, radius, CM_PATHING_UNWALKABLE, &cell))
         return 0;
-    if (static_components.revision != path_map_revision || static_components.radius_cells != radius_cells)
+    if (!static_components[radius_cells - 1].label)
+        static_components[radius_cells - 1].label = MemAlloc(pathmap.width * pathmap.height * sizeof(uint32_t));
+    if (static_components[radius_cells - 1].revision != path_map_revision)
         label_static_components(radius_cells);
-    return static_components.label[cell.x + cell.y * pathmap.width];
+    return static_components[radius_cells - 1].label[cell.x + cell.y * pathmap.width];
 }
 
 /* The walkable region a mover of this size at this point is in, 0 for none: two points of one region are joined by
@@ -1231,7 +1248,7 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
     point2_t start, target;
     uint32_t heap_count = 0, expanded = 0, cells = pathmap.width * pathmap.height;
     uint32_t best_index, start_index, target_index;
-    int radius_cells, best_h = INT_MAX, best_g = -1;
+    int radius_cells, best_h = INT_MAX, best_g = INT_MAX;
     uint8_t blocked_flags;
 
     if (!params || !params->from || !params->target || !end_index || !complete ||
@@ -1265,8 +1282,10 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
         node = &pathmap.pathnodes[current];
         node->closed = true;
         /* Deterministic closest explored progress, breaking equal-distance
-         * ties by actual path length, then stable heap/neighbor order. */
-        if (h < best_h || (h == best_h && node->g > best_g)) {
+         * ties by the shorter path, then stable heap/neighbor order. The
+         * longer path used to win, which walked a unit round a closed shape
+         * to its far face; 1.29.2 stops at the face toward it (#685). */
+        if (h < best_h || (h == best_h && node->g < best_g)) {
             best_h = h;
             best_g = node->g;
             best_index = current;
@@ -1761,7 +1780,7 @@ static bool find_approach_point_to_footprint_for_radius(
              * Resources took the nearest inner-ring cell, which a row of Farms can seal into a pocket by the hall;
              * the workers walked in place at the end of a partial route and the hall's open faces were never used.
              * With no reachable cell at all the nearest one is kept, as before. */
-            reach = !from_region || static_components.label[x + y * pathmap.width] == from_region;
+            reach = !from_region || static_components[radius_cells - 1].label[x + y * pathmap.width] == from_region;
             candidate = CM_GetDenormalizedMapPosition((x + 0.5f) / pathmap.width,
                                                        (y + 0.5f) / pathmap.height);
             dxw = candidate.x - from->x;
@@ -1965,27 +1984,72 @@ static bool resolve_heatmap_request(vec2_t const *location, float radius, uint8_
     return true;
 }
 
-/* Resolve a click to the closest legal point in the mover's static connected
- * component.  This is used only after destination-rooted routing proves the
- * mover cannot reach that component, so the whole-component flood is paid once
- * for an exceptional order rather than on every ordinary right click. */
-bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
-                                            uint8_t blocked_flags, vec2_t *out) {
+/* One stand-point query of CM_ClosestReachablePointWithinForRadiusFlags: the target's cell, the centre of the mover's
+ * cell (not its exact point: on a cell border 1.29.2 still ties the two faces), its footprint and blocking flags. */
+typedef struct {
+    point2_t goal;
+    vec2_t from;
+    int radius_cells;
+    uint8_t flags;
+} standQuery_t;
+
+/* Whether cell c beats cell b (b.x < 0: none yet): nearer the goal cell, then nearer the mover in a straight line,
+ * then the higher y, then the higher x; 1.29.2's choice on every face of the #685 probe. */
+static bool stand_cell_better(standQuery_t const *q, point2_t c, point2_t b) {
+    int const d = (c.x - q->goal.x) * (c.x - q->goal.x) + (c.y - q->goal.y) * (c.y - q->goal.y);
+    int const bd = (b.x - q->goal.x) * (b.x - q->goal.x) + (b.y - q->goal.y) * (b.y - q->goal.y);
+    float const u = hypotf(c.x + 0.5f - q->from.x, c.y + 0.5f - q->from.y);
+    float const bu = hypotf(b.x + 0.5f - q->from.x, b.y + 0.5f - q->from.y);
+    if (b.x < 0 || d != bd)
+        return b.x < 0 || d < bd;
+    return u != bu ? u < bu : c.y != b.y ? c.y > b.y : c.x > b.x;
+}
+
+/* The static cell nearest the goal cell that the mover can stand on, reachable or not: rings out from the goal until
+ * no farther ring can hold a nearer cell (a Chebyshev ring's corners lie farther out than the next ring's sides). */
+static bool nearest_stand_cell(standQuery_t const *q, point2_t *out) {
+    int const maxr = (int)MAX(pathmap.width, pathmap.height);
+    point2_t best = { -1, -1 }, c;
+    for (int r = 0; r <= maxr && (best.x < 0 || r * r <= (best.x - q->goal.x) * (best.x - q->goal.x) +
+                                                (best.y - q->goal.y) * (best.y - q->goal.y)); r++)
+        for (c.y = q->goal.y - r; c.y <= q->goal.y + r; c.y++)
+            for (c.x = q->goal.x - r; c.x <= q->goal.x + r; c.x += (!r || abs(c.y - q->goal.y) == r) ? 1 : 2 * r)
+                if (is_pathable_node_original_for_radius_cells_flags(c.x, c.y, q->radius_cells, q->flags) &&
+                    stand_cell_better(q, c, best))
+                    best = c;
+    *out = best;
+    return best.x >= 0;
+}
+
+/* Resolve a click to the closest legal point in the mover's static connected component, as 1.29.2 does (#685,
+ * move-unreachable-goal.md): an A* search from the mover heads for the stand cell nearest the target and, when it
+ * gets there, that cell is the answer; when it cannot (another component, or reach), the answer is the cell nearest
+ * the target the search touched. reach (world units, 0 for none) caps the search: a cell's walk plus its straight
+ * distance to that stand cell stays within it, so a long walk round a wall is not taken. Ties go by
+ * stand_cell_better. Without reach the whole component is flooded, so callers pay it for an exceptional order. */
+bool CM_ClosestReachablePointWithinForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
+                                                  uint8_t blocked_flags, float reach, vec2_t *out) {
     vec2_t n;
-    point2_t start;
+    point2_t start, stand, best = { -1, -1 }, c;
     heatmapJob_t job = { 0 };
-    float tx, ty, best_dist = FLT_MAX;
-    int radius_cells, target_x, target_y, best_x = -1, best_y = -1;
+    standQuery_t q;
+    int price;
 
     if (!from || !target || !out || !pathmap.original || !pathmap.heatmap)
         return false;
     PERF_INC(closest_reachable_calls);
-    radius_cells = footprint_cells(radius);
     blocked_flags = normalize_blocked_flags(blocked_flags);
     if (!closest_pathable_node_original_flags(from, radius, blocked_flags, &start))
         return false;
-
-    begin_heatmap_build(&job, start, radius_cells, blocked_flags);
+    n = CM_GetNormalizedMapPosition(target->x, target->y);
+    q = MAKE(standQuery_t, .goal = { (int)floorf(n.x * pathmap.width), (int)floorf(n.y * pathmap.height) },
+             .from = { start.x + 0.5f, start.y + 0.5f }, .radius_cells = footprint_cells(radius), .flags = blocked_flags);
+    if (!nearest_stand_cell(&q, &stand))
+        stand = q.goal;
+    begin_heatmap_build(&job, start, q.radius_cells, blocked_flags);
+    job.toward = stand;
+    if (reach > 0.0f)
+        job.max_price = (int)(reach * gv[0] / pathmap_cell_world_size());
     while (!step_heatmap_build(&job, UINT_MAX)) {
         /* UINT_MAX is already effectively unbounded for WC3 pathmap sizes. */
     }
@@ -1993,37 +2057,27 @@ bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *ta
      * publish a field rooted here instead of at its own goal, which sent its movers the wrong way; it now starts
      * over. */
     heatmap_job.started = false;
-    n = CM_GetNormalizedMapPosition(target->x, target->y);
-    tx = n.x * pathmap.width;
-    ty = n.y * pathmap.height;
-    target_x = (int)floorf(tx);
-    target_y = (int)floorf(ty);
-    if (is_valid_point(target_x, target_y) &&
-        pathmap.heatmap[target_x + target_y * pathmap.width].price != INT_MAX &&
-        is_pathable_node_original_for_radius_cells_flags(target_x, target_y, radius_cells, blocked_flags)) {
-        *out = *target;
-        return true;
-    }
-    FOR_LOOP(y, pathmap.height) {
-        FOR_LOOP(x, pathmap.width) {
-            float dxw, dyw, dist;
-            if (pathmap.heatmap[x + y * pathmap.width].price == INT_MAX)
-                continue;
-            dxw = (float)x + 0.5f - tx;
-            dyw = (float)y + 0.5f - ty;
-            dist = dxw * dxw + dyw * dyw;
-            if (dist < best_dist) {
-                best_dist = dist;
-                best_x = x;
-                best_y = y;
-            }
-        }
-    }
-    if (best_x < 0)
+    price = is_valid_point(stand.x, stand.y) ? pathmap.heatmap[stand.x + stand.y * pathmap.width].price : INT_MAX;
+    if (price != INT_MAX && price <= job.max_price &&
+        is_pathable_node_original_for_radius_cells_flags(stand.x, stand.y, q.radius_cells, blocked_flags))
+        best = stand;
+    else
+        for (c.y = 0; c.y < (int)pathmap.height; c.y++)
+            for (c.x = 0; c.x < (int)pathmap.width; c.x++)
+                if ((price = pathmap.heatmap[c.x + c.y * pathmap.width].price) != INT_MAX &&
+                    (job.max_price == INT_MAX || price + cell_price_to(c.x, c.y, stand) <= job.max_price) &&
+                    stand_cell_better(&q, c, best))
+                    best = c;
+    if (best.x < 0)
         return false;
-    *out = CM_GetDenormalizedMapPosition(((float)best_x + 0.5f) / pathmap.width,
-                                         ((float)best_y + 0.5f) / pathmap.height);
+    *out = best.x == q.goal.x && best.y == q.goal.y ? *target :
+        CM_GetDenormalizedMapPosition((best.x + 0.5f) / pathmap.width, (best.y + 0.5f) / pathmap.height);
     return true;
+}
+
+bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
+                                            uint8_t blocked_flags, vec2_t *out) {
+    return CM_ClosestReachablePointWithinForRadiusFlags(from, target, radius, blocked_flags, 0.0f, out);
 }
 
 bool CM_ClosestReachablePointForRadius(vec2_t const *from, vec2_t const *target, float radius, vec2_t *out) {

@@ -36,6 +36,12 @@ static optionsMenuItem_t const opt_fps[] = {
     { "240", 240 },
     { "Unlimited", 0 },
 };
+static optionsMenuItem_t const opt_fps_display[] = {
+    { "OFF", 0 },
+    { "Simple", 1 },
+    { "MEDIUM", 2 },
+    { "Full", 3 },
+};
 static optionsMenuItem_t const opt_toggle[] = {
     { "OFF", 0 },
     { "ON", 1 },
@@ -103,6 +109,7 @@ static optionsRow_t const video_rows[] = {
     OPT_ROW("Render Scale:", "r_render_scale", opt_scale, 0),
 #endif
     OPT_ROW("Upscaling:", "r_upscale", opt_upscale, 0),
+    OPT_ROW("FPS Display:", "scr_showfps", opt_fps_display, 0),
 };
 /* Graphics: the image settings. */
 static optionsRow_t const graphics_rows[] = {

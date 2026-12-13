@@ -86,6 +86,20 @@ client_t *SV_ClientForEdictRecipient(edict_t *ent) {
     return NULL;
 }
 
+/* Whether ent is the player of the server's own (loopback) client, from that client's connect on. The game asks
+ * before the client has spawned (a map script's first frames run then), when SV_ClientForEdictRecipient finds no
+ * client and signon has not assigned the edict yet; the edict is the game's for the client's lobby player, as signon
+ * assigns it. Asking only spawned clients made a script 0.01 s in find no host (Troll And Elves' map chooser). */
+bool SV_ClientIsLocal(edict_t const *ent) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *cl = &svs.clients[i];
+        if (ent && cl->state >= cs_connected && cl->netchan.remote_address.type == NA_LOOPBACK &&
+            cl->playernum < MAX_PLAYERS && ge->ClientEntity(cl->playernum) == ent)
+            return true;
+    }
+    return false;
+}
+
 client_t *SV_ClientForEntityRecipient(edict_t *ent) {
     client_t *client = SV_ClientForEdictRecipient(ent);
 

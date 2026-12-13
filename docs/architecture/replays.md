@@ -36,7 +36,7 @@ perspective; full vision shows their units.
 | `SV_SendClientMessages` (`server/sv_main.c`), at its end | `SV_ReplayFrame`: taps every connected client; on a new server frame writes a TICK and both views of every playing perspective |
 | first data a spawned client is sent | the file opens (`LastReplay.owr.part`) with the signon, and that client's perspective begins (BEGIN) |
 | `SV_DropClientNotify` | `SV_ReplayDropClient`: the perspective ends before `svc_disconnect` |
-| `SV_Map` (next map) and `SV_Shutdown` | `SV_ReplayStop`: the header is completed and `.part` renamed to `LastReplay.owr`; with `sv_replay_autosave 1` (Options, Automatically Save Replays) it is also copied to `<YYYY-MM-DD HH.MM.SS> <map>.owr`, the game's start in local time and the map's file name without its folder and extension, which the next game does not replace |
+| `SV_Map` (next map) and `SV_Shutdown` | `SV_ReplayStop`: the header is completed and `.part` renamed to `LastReplay.owr`; with `sv_replay_autosave 1` (Options, Automatically Save Replays) it is also copied to `Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr`, or `Autosaved/Multiplayer/...` when the server opened the network port (a LAN game), named by the local time it is saved, which the next game does not replace ([measured in 1.29.2](#automatically-saved-replays-in-1292)) |
 
 A player who rejoins keeps the perspective of their player number; their new BEGIN starts it again. Everything runs
 on the server thread ([threads](threads.md)); the reader (`Replay_ReadHeader`) uses only stack buffers, so the menu
@@ -87,7 +87,7 @@ moves as in a game, `CL_ReplayActive()` is true) and `CL_ReplayFrame`, called in
 
 | Step | What happens |
 |---|---|
-| `replay [file]` (`CL_ReplayStart`) | a name in `<home>/replays` or a path, `LastReplay.owr` without one; refused during a game. `CL_ClearState`, then only the SIGNON records: `CS_WORLD` starts the loading screen, the recorded loading screen lets `CL_PrepRefresh` load the map, and playback sets `cl.precache_ready` (a server's signon ends with a "precache" the recording starts after) |
+| `replay [file]` (`CL_ReplayStart`) | a name in `<home>/replays`, its folders included (`Autosaved/Custom/Replay_2026_12_13_0901`: relative, `/` only, no `..`), or any other path (absolute, or with `\` or `..`), `LastReplay.owr` without one; refused during a game. `CL_ClearState`, then only the SIGNON records: `CS_WORLD` starts the loading screen, the recorded loading screen lets `CL_PrepRefresh` load the map, and playback sets `cl.precache_ready` (a server's signon ends with a "precache" the recording starts after) |
 | map loaded (`cl.refresh_prepped`) | the first perspective is shown from its BEGIN (`CL_ReplayShow`); its first snapshot makes the client active as in a game |
 | every frame | the replay clock advances by the frame's milliseconds times the speed (0.5x carries half milliseconds), and `cl.time` is set to it, so snapshots interpolate towards it at any speed; at the end it stops, paused |
 | seek, other player, fog/full (`CL_ReplayShow`) | `CL_ReplayReset` clears what records rebuild (HUD layers but the loading one, windows, fog planes, minimap pings, temp entities, music, sounds, frame history, every configstring that is not an asset registration) and `Replay_Seek` applies the records again with `cl_replay.seeking` set, so `CL_ParseSound` plays nothing; a player who joined later is shown from their BEGIN |
@@ -123,31 +123,61 @@ client.
 
 | Import | Client | What |
 |---|---|---|
-| `ListReplays` | `CL_ReplayList` | `FS_ListUserFiles("replays", ".owr")`: base names, newest first by modification time, as `FS_ListSaves` lists saves |
-| `ReadReplay` | `CL_ReplayReadHeader` | `Replay_ReadHeader` of `<home>/replays/<name>.owr`; a name with a folder or `..` is refused |
+| `ListReplays(dir)` | `CL_ReplayList` | `FS_ListUserFiles("replays/<dir>", ".owr")`: the folder's folders by name, each with a trailing `/` (hidden ones left out), then the base names newest first by modification time, as `FS_ListSaves` lists saves; `dir` is `""` or a folder such as `Autosaved/Custom`, and one that leaves the replays folder is refused |
+| `ReadReplay` | `CL_ReplayReadHeader` | `Replay_ReadHeader` of `<home>/replays/<name>.owr`, `name` relative to the replays folder (`Autosaved/Custom/Replay_...`); an absolute path, `\` or `..` is refused |
 
 | Frame | Filled with |
 |---|---|
-| `FileListFrame` | a `MapListBox` clone of the names; click selects (`menu_replay_select <n>`), double click watches |
-| `MapInfoPaneContainer` | a `MapInfoPane` clone of the header's map, read as the lobby reads it (`LAN_ParseMapInfo`); a map not on this computer shows the header's map name and `UNKNOWNMAP_DESCRIPTION` |
+| `FileListFrame` | a `MapListBox` clone of the folder shown: in a folder first `UP_ONE_LEVEL` ("(up one level)", `icon-folder-up.blp`), then its folders (`icon-folder.blp`), then its replays (`icon-file-melee.blp` with no player count, as retail); the first row is selected. Click selects (`menu_replay_select <n>`); double click or Return (`menu_replay_open`) opens a folder with "(up one level)" selected, goes up with the folder left selected, or watches a replay. Each visit starts in the replays folder |
+| `MapInfoPaneContainer` | a `MapInfoPane` clone of the header's map, read as the lobby reads it (`LAN_ParseMapInfo`); a map not on this computer shows the header's map name and `UNKNOWNMAP_DESCRIPTION`; a folder or an unreadable replay leaves it empty and hides `MaxPlayersIcon`, as retail shows no icon without a map |
 | `NumPlayersLabel` / `Value` | the header's player count; two copies below carry `COLON_GAME_TIME` (the length) and `COLON_GAME_CREATION_TIME` (the header's date, local time), then one line per player: name, race, team (`TEAM_FORMAT`, as the lobby) |
-| OK | `menu_replay_watch`: `replay "<name>"`, then the [playback](#playback) above; disabled for a replay of another format version, whose rows stay empty and whose pane says `REPLAY_CONFIRM` ("Incompatible Replay!") |
-| Cancel | back to Single Player |
+| OK (`KEY_VIEW_REPLAY`, "View Replay") | `menu_replay_watch`: `replay "<folder/name>"`, then the [playback](#playback) above; disabled for a folder, whose pane stays empty, and for a replay of another format version, whose rows stay empty and whose pane says `REPLAY_CONFIRM` ("Incompatible Replay!"). Retail keeps the button on a folder and answers it with "The replay file could not be loaded." |
+| Cancel (`KEY_BACK`, "Back") | back to Single Player |
 
-Leaving a replay returns to the main menu, as leaving a game does.
+Leaving a replay returns to the Single Player menu, as in 1.29.2: `CL_Disconnect` runs `menu_replay_ended` instead of
+`menu_main` when a replay was playing (`CL_DisconnectMenu`), and the menu shows Single Player for it.
+
+A replay of a game that ended on the score screen ends on that score screen, recorded like any window, with OK only
+(the game hides Save Replay), as 1.29.2's does (#845). The replay's controls take every input, but while a
+presentation window is open its mouse goes to the window (`CL_ReplayWindowMouse`), never to the HUD or the world. OK
+fades to black like in the game; with no server to take the next step, `CL_WindowDraw` queues `disconnect` instead of
+forwarding `scorescreen_continue`, and the replay returns to Single Player. A replay of a game that ended without a
+score screen still stops, paused, at its end; 1.29.2 went back to Single Player within seconds (not timed yet).
+
+### Automatically saved replays in 1.29.2
+
+Measured with `tools/oww.py retail` (2026-12-13), what the replay list follows:
+
+| What | 1.29.2 |
+|---|---|
+| Automatically Save Replays | off by default (no `Gameplay\autosaveReplay` value in the registry) |
+| Where | `Replay\Autosaved\Custom` after a single-player custom game, `Replay\Autosaved\Multiplayer` after a LAN game (one human and a computer was enough); `LastReplay.w3g` is written too |
+| Name | `Replay_YYYY_MM_DD_HHMM.w3g`, the minute the file was saved: games of 0:37 and 0:42 saved at 09:01:23 and 09:06:18 were named `0901` and `0906`, though both began the minute before |
+| View Replay list | folders first with the folder icon, then replays by name without the extension, with the map icon; the first row is selected and a folder shows an empty map pane |
+| Opening a folder | double click; its first row "(up one level)" (`icon-folder-up`) is selected |
+| Delete | none on View Replay (its FDF has only View Replay and Back; Delete does nothing); deleting is in the score screen's Save Replay panel |
+| After a replay | its end shows the score screen with OK only; OK leads to the Single Player menu |
+| After a game | the score screen's OK leads back to where the game was made: Custom Game, or the LAN screen |
+
+Not measured: the folder of a campaign mission's replay.
 
 ## Tests
 
 `games/warcraft-3/tests/test_client_replay.c` (`tools/oww.py test core 'replay_playback.*'`) writes a replay of two
 players as the recorder does and plays it through the real parser: the first player from the start, speeds and the
 end, a seek back that clears a configstring set later and plays no sound, full vision, and a player who joined late;
-also that the menu's imports list the replays folder and read a header by name only.
+also that the menu's imports list the replays folder and read a header by name only. `test_client_replay_folders.c`
+(`test core 'replay_playback.*'`) lists, reads and plays a replay in `Autosaved/Custom` by its name there and refuses
+a folder that leaves the replays folder. `test_client_replay_score.c` (`test core 'replay_playback.the_score*'`)
+clicks the score screen's OK through the replay's input: in a replay it disconnects, in a game it tells the server.
 
 `games/warcraft-3/tests/test_menu_view_replay.c` (`tools/oww.py test menu 'menu_view_replay.*'`) opens the View Replay
 screen from Single Player with two replays, checks the rows of the selected one, OK and double click, and that a
-replay of another version cannot be watched. `test_replay_list.c` (`test commands 'replay_list.*'`) checks
-`FS_ListUserFiles`; `test_server_replay_autosave.c` (`test server-net 'server_replay_autosave.*'`) records a game with
-and without Automatically Save Replays.
+replay of another version cannot be watched; `test_menu_view_replay_folders.c` opens `Autosaved` and `Custom`, goes
+back up, watches a replay in a folder and returns to Single Player after a replay. `test_replay_list.c` and
+`test_replay_folders.c` (`test commands 'replay_list.*'`) check `FS_ListUserFiles`; `test_server_replay_autosave.c`
+(`test server-net 'server_replay_autosave.*'`) records a game on this computer, a LAN game (the server's port open)
+and one without Automatically Save Replays.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

@@ -49,8 +49,21 @@ void G_SendOwnerMinimapAlert(edict_t *ent) {
 }
 
 
-/* Automatic attack-alert policy is WC3 game logic, not a generic minimap feature. */
-static uint32_t wc3_attack_alert_until[MAX_PLAYERS];
+/* How long an attack alert waits before the next of its kind, measured in 1.29.2 with a unit hit every 0.3 s or so
+ * (alerts-and-minimap-pings.md#how-often-an-attack-alerts, #750): a map's AttackNotifyDelay of 2, 5 and 10 waited
+ * 3.1, 6.3 and 12.7 s, and 20, 30 (the stock Units\MiscData.txt value) and 50 all 18.2 to 18.7 s. Every alert
+ * waited the whole AttackNotifyDelay here, 30 s in a stock game. */
+#define WC3_ATTACK_NOTIFY_DELAY_SCALE 1.25f // share of AttackNotifyDelay an alert waits; 10 s waited 12.7
+#define WC3_ATTACK_NOTIFY_WAIT_MAX 18.0f    // seconds; the longest wait, whatever the delay; 30 and 50 waited 18.4
+
+/* Automatic attack-alert policy is WC3 game logic, not a generic minimap feature. Each recipient waits for each kind
+ * of alert apart (G_AttackAlertKind): a Farm attacked 5 s after a Footman alerted at once, and each repeated on its
+ * own rhythm (measured, #750); every kind shared one wait. */
+static uint32_t wc3_attack_alert_until[MAX_PLAYERS][4];
+
+/* An alert's kind, its index into wc3_attack_alert_until: town or not, own or an ally's, each with its own sound and
+ * advisor text. BZ_COMPAT_GUESS: only own unit and town alerts were measured apart; an ally's are assumed apart too. */
+static uint32_t G_AttackAlertKind(bool allied, bool town) { return (allied ? 2 : 0) + town; }
 
 void G_ResetAttackAlerts(void) {
     memset(wc3_attack_alert_until, 0, sizeof(wc3_attack_alert_until));
@@ -65,22 +78,20 @@ static bool G_AttackAlertRecipientInRange(gameClient_t const *recipient, vec2_t 
     return Vector2_distance(&recipient->camera.state.position, position) < range;
 }
 
-static bool G_AttackAlertCanNotify(gameClient_t const *recipient, vec2_t const *position) {
-    uint32_t player, now;
+static bool G_AttackAlertCanNotify(gameClient_t const *recipient, vec2_t const *position, uint32_t kind) {
+    uint32_t player, until;
     if (!recipient || !recipient->connected || !position) return false;
     player = recipient->ps.number;
     if (player >= MAX_PLAYERS || G_AttackAlertRecipientInRange(recipient, position)) return false;
-    now = G_Time();
-    return !wc3_attack_alert_until[player] || now >= wc3_attack_alert_until[player];
+    until = wc3_attack_alert_until[player][kind];
+    return !until || G_Time() >= until;
 }
 
-static void G_AttackAlertCommitCooldown(gameClient_t const *recipient) {
-    float delay;
-    uint32_t millis;
+static void G_AttackAlertCommitCooldown(gameClient_t const *recipient, uint32_t kind) {
+    float wait;
     if (!recipient || recipient->ps.number >= MAX_PLAYERS) return;
-    delay = MAX(0.0f, game.constants.attackNotifyDelay);
-    millis = (uint32_t)MIN((double)UINT32_MAX, (double)delay * 1000.0);
-    wc3_attack_alert_until[recipient->ps.number] = G_Time() + millis;
+    wait = MIN(MAX(0.0f, game.constants.attackNotifyDelay) * WC3_ATTACK_NOTIFY_DELAY_SCALE, WC3_ATTACK_NOTIFY_WAIT_MAX);
+    wc3_attack_alert_until[recipient->ps.number][kind] = G_Time() + (uint32_t)(wait * 1000.0f);
 }
 
 /* Retail CommandStrings comments out its [AdvisorStrings] header, leaving the
@@ -156,11 +167,14 @@ static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool to
 
 static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool allied, bool town) {
     color32_t const color = G_MinimapPingColor("PingAttackColor");
-    if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2)) return;
+    uint32_t const kind = G_AttackAlertKind(allied, town);
+    if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2, kind)) return;
     G_AttackAlertPlaySound(recipient, allied, town);
     G_AttackAlertShowAdvisor(recipient, G_GetPlayerClientByNumber(victim->s.player), allied, town);
-    G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, MINIMAP_PING_REMEMBER);
-    G_AttackAlertCommitCooldown(recipient);
+    /* An alert opens with the converging wedges (MINIMAP_PING_ALERT, measured, #749); it opened as a plain ping. */
+    uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_ALERT;
+    G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, flags);
+    G_AttackAlertCommitCooldown(recipient, kind);
 }
 
 /* BZ_COMPAT_GUESS: use the resolved normal-weapon hit as the alarm producer. Retail
@@ -207,12 +221,7 @@ uint32_t G_SignalColorImage(gameClient_t *client) {
     }
     color %= count;
     if (client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] == WC3_MINIMAP_ALLY_COLOR_WORLD) {
-        cstring_t index = Stb_IniCacheFind(&game.config.misc, "TeamColorFilter", "ColorIndexPlayer");
-        if (!index || !*index) {
-            fprintf(stderr, "WC3 signal: missing TeamColorFilter.ColorIndexPlayer\n");
-            return 0;
-        }
-        color = strtoul(index, NULL, 10);
+        if (!G_TeamColorFilter("ColorIndexPlayer", &color)) return 0;
         if (color >= count) {
             fprintf(stderr, "WC3 signal: ColorIndexPlayer %u exceeds TeamColors %u\n", color, count);
             return 0;
@@ -253,10 +262,12 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
      * white for one second (issue #574). */
     rgb = WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, G_PlayerTeamColor(client->ps.number));
     color = MAKE(color32_t, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255);
+    /* It opens with the "!" and the expanding circle, as PingMinimapEx's extra effects (#749); it opened plain. */
+    uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_EXTRA_EFFECTS;
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *recipient = game.clients + i;
         if (recipient == client || G_GetPlayerAlliance(&client->ps, &recipient->ps, ALLIANCE_PASSIVE))
-            G_SendMinimapPing(recipient, &position, WC3_SIGNAL_PING_DURATION, color, MINIMAP_PING_REMEMBER);
+            G_SendMinimapPing(recipient, &position, WC3_SIGNAL_PING_DURATION, color, flags);
     }
     return true;
 }

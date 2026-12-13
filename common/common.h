@@ -89,6 +89,7 @@ enum svc_ops {
     svc_loading_screen,          // [long total] [long offset] [long size] [size bytes of zlib loading layout]
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
     svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
+    svc_save_offer,              // [byte gameStorageKind_t] [string name] a stored file to fetch with "getsave"
 };
 
 // client to server
@@ -101,7 +102,10 @@ enum clc_ops {
 
     clc_request_unit_ui = 3, // [byte num_selected] [num_selected * short entity_nums]
     clc_input = 4,           // typed focus/view/movement input; see MSG_ReadInput
+    clc_user_text = 5,       // [long size] [size bytes]: a text of the player's own, before begin (CL_GameUserText)
 };
+
+#define BZ_USER_TEXT_MAX (128 * 1024) // bytes; clc_user_text's largest text: CustomKeysSample.txt, every section, is 60 KB
 
 typedef enum t_attrib_id {
     attrib_position,
@@ -201,6 +205,7 @@ bool FS_MapDataPath(cstring_t name, string_t out, uint32_t out_size);
 bool FS_CreateDirectoryPath(cstring_t dir);
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size);
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size); /* <save dir>/multiplayer/<rel>.sav */
 /* JASS-only filesystem API: engine-scoped sandbox, not the manual save area. */
 void FS_ResetScriptSaveScope(void);
 bool FS_BindScriptSaveScope(cstring_t manual_name);
@@ -214,8 +219,10 @@ bool FS_ScriptCopySave(cstring_t source, cstring_t target);
 bool FS_ScriptRenameDirectory(cstring_t source, cstring_t target);
 bool FS_ScriptRemoveDirectory(cstring_t name);
 uint32_t FS_ListSaves(string_t out, uint32_t out_size);
-uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size); /* NUL-delimited, newest first */
+/* NUL-delimited: the folder's folders by name, each with a trailing '/', then its files newest first */
+uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size);
 bool FS_DeleteSave(cstring_t rel);
+bool FS_DeleteMultiplayerSave(cstring_t rel);
 void FS_Shutdown(void);
 BOMStatus PF_TextRemoveBom(string_t buffer);
 
@@ -289,6 +296,8 @@ handle_t FS_FindFirstFile(cstring_t mask, sfileFindData_t *findData);
 bool FS_FindNextFile(handle_t find, sfileFindData_t *findData);
 bool FS_FindClose(handle_t find);
 uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
+uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t func, void *userData);
+uint32_t FS_ListMultiplayerSaves(string_t out, uint32_t out_size);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
@@ -302,6 +311,10 @@ bool FS_IsMapHeader(cstring_t disk_path);
 bool FS_ImportUserMap(cstring_t src_disk_path, cstring_t subdir, string_t out_rel_path, uint32_t out_size);
 /* <home>/<path> for a path FS_UserMapPathValid accepts, its folders created (the editor's Save As). */
 bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size);
+/* A file received in pieces: FS_CreatePartFile opens <path>.part for writing; FS_ClosePartFile closes it and, with
+ * keep, renames it to <path> (false when that fails), else deletes it. */
+FILE *FS_CreatePartFile(cstring_t path);
+bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep);
 /* A received map is written to <home>/<path>.part as it arrives and renamed into place only once complete, so a
  * broken transfer never looks like a map. NULL for a path FS_UserMapPathValid refuses or a file that cannot be made. */
 FILE *FS_CreateUserMap(cstring_t path);
@@ -319,6 +332,9 @@ bool FS_OpenStream(cstring_t name, fsStream_t *out);
 bool FS_ReadStream(fsStream_t *stream, uint32_t offset, void *buf, uint32_t len); /* false unless all len bytes came */
 bool FS_CrcStream(fsStream_t *stream, uint32_t *crc); /* CRC-32 (zlib's) of the whole file */
 void FS_CloseStream(fsStream_t *stream);
+/* The name in the 512-byte HM3W header World Editor writes before a map's or a campaign's archive, read through a
+ * stream as FS_OpenStream finds the file; false, out empty, for a file without one (1.29.2 lists no such .w3n). */
+bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size);
 void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData);
 uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max);
 fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size);
@@ -348,6 +364,7 @@ void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);
 void CL_FrameRender(uint32_t msec);
 void CL_SendCameraPreference(void);
+void CL_SendUserText(void);
 bool CL_LocalServerWorkerReady(void); /* Client has completed local world loading and begin handshake. */
 void CL_Shutdown(void);
 
@@ -400,6 +417,8 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadGame(cstring_t name, cstring_t map);
 bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadScriptGame(cstring_t name, cstring_t map);
+bool SV_ReadMultiplayerSave(cstring_t name, saveLobby_t *out); /* a multiplayer save's lobby (server/sv_lobby_load.c) */
+bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map);
 void SV_LobbyBroadcastChat(cstring_t sender, cstring_t text);
 void SV_LobbyBroadcastChatFrom(uint32_t sender_client, cstring_t sender, cstring_t text);
 
@@ -445,6 +464,8 @@ bool CM_ClosestPathablePointForRadiusFlags(vec2_t const *location, float radius,
 bool CM_ClosestReachablePointForRadius(vec2_t const *from, vec2_t const *target, float radius, vec2_t *out);
 bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
                                             uint8_t blocked_flags, vec2_t *out);
+bool CM_ClosestReachablePointWithinForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
+                                                  uint8_t blocked_flags, float reach, vec2_t *out);
 bool CM_FindDirectApproachPointForRadius(vec2_t const *from, vec2_t const *target, float range, float radius, vec2_t *out);
 float CM_PathCellWorldSize(void);
 bool CM_FindApproachPointToFootprintForRadius(struct edict_s const *target, vec2_t const *from, float range, float radius, vec2_t *out);
@@ -482,6 +503,9 @@ bool CL_GameDefaultCamera(gameCamera_t *camera);
 /* The selected game may expose player-local zoom preferences to the universal
  * client for input prediction and its typed signon preference message. */
 bool CL_GameCameraPreferences(float *user_default, float *user_maximum);
+/* The selected game may give the universal client a text of the player's own to send before begin, which the game
+ * reads for that player (WC3: CustomKeys.txt); NULL for none. The client frees it with free(). */
+char *CL_GameUserText(uint32_t *size);
 typedef struct {
     float minimum, default_distance, maximum;
 } gameCameraZoomPolicy_t;

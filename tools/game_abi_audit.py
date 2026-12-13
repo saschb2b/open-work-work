@@ -61,10 +61,14 @@ def audit(source, table, budget, data=(), forbidden=()):
 def main():
     source = re.sub(r"/\*.*?\*/|//[^\n]*", "", HEADER.read_text(), flags=re.S)
     for table, budget, data, forbidden in (
-        # 31: ClientIsLocal, whether a player plays at this machine, so CustomKeys.txt changes only that player's card.
-        ("game_import", 31, (), FORBIDDEN_IMPORTS),
+        # 31: ClientIsLocal, whether a player plays at this machine (a multiplayer save's copy on it).
+        # 32: SendStorage, a multiplayer save copied to the guests' machines, as 1.29.2 wrote the host's on each.
+        ("game_import", 32, (), FORBIDDEN_IMPORTS),
         # 29: PlayerConnection (LAN rejoin), one export for the lost/returned/gone family, as Checkpoint is for saves.
-        ("game_export", 29, EXPORT_DATA, ()),
+        # 30: GetSaveLobby, a multiplayer save's players read for the lobby that loads it, as 1.29.2's load lobby.
+        # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
+        # 32: PausedFrame, the real time a paused game stands still, so its text messages time out as 1.29.2's do.
+        ("game_export", 32, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

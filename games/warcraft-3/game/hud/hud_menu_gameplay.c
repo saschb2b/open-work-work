@@ -41,10 +41,9 @@ static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *s
     return copy;
 }
 
-/* Subgroup order in Enhanced Tooltips' place, Health Bars below it in Subgroup's (the Formation toggle's slot, which
- * hangs from Subgroup), Automatically Save Replays below that, then Custom Keyboard Shortcuts and Difficulty in their
- * own places below: the copies then stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's
- * value and the popup rows follow. */
+/* Enhanced Tooltips, Subgroup order, the Formation toggle and Health Bars in their own places, Automatically Save
+ * Replays below Health Bars, then Custom Keyboard Shortcuts and Difficulty in their own places below: the copies then
+ * stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's value and the popup rows follow. */
 static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
     frameDef_t *box, *text, *keys, *kval, *label, *value;
     if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->FormationToggleCheckBox || !o->HealthBarsCheckBox ||
@@ -53,11 +52,11 @@ static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
         fprintf(stderr, "WC3 menu: GameplayPanel has no checkbox rows to place Automatically Save Replays among\n");
         return;
     }
-    UI_TakePlace(o->SubgroupCheckBox, o->TooltipsCheckBox, NULL, NULL);
-    UI_TakePlace(o->HealthBarsCheckBox, o->FormationToggleCheckBox, NULL, NULL);
+    UI_SetGameMenuOptionsControl(o->TooltipsCheckBox, &options_controls[OPTC_TOOLTIPS]);
     UI_SetGameMenuOptionsControl(o->SubgroupCheckBox, &options_controls[OPTC_SUBGROUP_ORDER]);
+    UI_SetGameMenuOptionsControl(o->FormationToggleCheckBox, &options_controls[OPTC_FORMATION_TOGGLE]);
     UI_SetGameMenuOptionsControl(o->HealthBarsCheckBox, &options_controls[OPTC_HEALTH_BARS]);
-    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->FormationToggleCheckBox, o->SubgroupCheckBox, o->HealthBarsCheckBox)) ||
+    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->HealthBarsCheckBox, o->FormationToggleCheckBox, o->HealthBarsCheckBox)) ||
         !(text = EscGameplayCopy(o, o->HealthBarsLabel, o->HealthBarsLabel, o->HealthBarsCheckBox, box)) ||
         !(keys = EscGameplayCopy(o, o->CustomKeysLabel, o->CustomKeysLabel, o->HealthBarsCheckBox, box)) ||
         !(kval = EscGameplayCopy(o, o->CustomKeysValue, o->CustomKeysValue, o->CustomKeysLabel, keys)) ||
@@ -76,16 +75,27 @@ void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *cli
     if (o->CustomKeysValue) UI_SetText(o->CustomKeysValue, "%s", UI_GetString(G_CustomKeysOn(client) ? "ON" : "OFF"));
 }
 
+/* The read-only Difficulty row, at each open: the map is known only after the HUD loads (G_LoadMap). 1.29.2 shows none
+ * in a melee game (issue #706); a campaign mission's shows the difficulty it plays at (GetGameDifficulty). The first
+ * popup row takes its place where it is hidden, since a window resolves no anchor on a hidden frame. */
+void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *o) {
+    static cstring_t const names[] = { "EASY", "NORMAL", "HARD", "INSANE" }; /* GlobalStrings, by gamedifficulty */
+    /* TODO: a campaign mission's row is unmeasured: its intro does not skip under Wine (#706); this is the guess. */
+    bool const shown = G_IsCampaignMapPath(level.map_path);
+    frameDef_t *row = o->GameplayPanel ? UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label") : NULL;
+    if (!o->DifficultyLabel || !o->DifficultyValue || !o->CustomKeysLabel) return;
+    UI_SetHidden(o->DifficultyLabel, !shown), UI_SetHidden(o->DifficultyValue, !shown);
+    if (shown) UI_SetText(o->DifficultyValue, "%s", UI_GetString(names[MIN(level.setup.difficulty, 3u)]));
+    if (row)
+        UI_SetPoint(row, FRAMEPOINT_TOPLEFT, shown ? o->DifficultyLabel : o->CustomKeysLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
+}
+
 /* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). gameplay_rows (HUD Layout, Player Colors), the
  * client's popups, go below Difficulty: each a copy of DifficultyLabel and of EscOptionsShadowsMenu (race-themed art),
  * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
-    frameDef_t *const dead[] = { /* nothing behind them yet (docs/gameplay-and-sound-options.md#removed-retail-rows) */
-        o->TooltipsCheckBox, o->TooltipsLabel, o->FormationToggleCheckBox, o->FormationToggleLabel,
-    };
     frameDef_t *above;
     UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */
-    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) UI_SetHidden(dead[i], true);
     UI_SetGameMenuOptionsControl(o->MouseScrollSlider, &options_controls[OPTC_MOUSE_SCROLL]);
     UI_SetGameMenuOptionsControl(o->MouseScrollDisable, &options_controls[OPTC_EDGE_SCROLL]);
     UI_SetGameMenuOptionsControl(o->KeyScrollSlider, &options_controls[OPTC_KEY_SCROLL]);

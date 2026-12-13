@@ -4,7 +4,7 @@ Open Work Work implements ordinary Warcraft III mission countdowns as a JASS tim
 
 ## Runtime Ownership
 
-The simulation timer remains authoritative:
+The simulation timer remains authoritative ([JASS timers](jass-timers.md) has how it counts and expires):
 
 ```text
 CreateTimer / TimerStart

@@ -137,6 +137,14 @@ static void CL_ReplayKey(SDL_Keycode sym) {
     }
 }
 
+/* A presentation the replay recorded, the score screen at its end, takes the mouse as in the game (#845): its OK
+ * leaves the replay (cl_window.c). The HUD and the world under it still never see a click. */
+static bool CL_ReplayWindowMouse(menuMouseEvent_t type, int x, int y, int32_t button) {
+    if (!CL_WindowPresentationActive()) return false;
+    CL_WindowMouseEvent(type, x, y, button);
+    return true;
+}
+
 /* Take every input while a replay plays, except what opens and feeds the console and what the window needs. */
 bool CL_ReplayInputEvent(union SDL_Event const *event) {
     barLayout_t lay;
@@ -151,9 +159,11 @@ bool CL_ReplayInputEvent(union SDL_Event const *event) {
     case SDL_MOUSEMOTION:
         mouse.origin = (vec2_t){ event->motion.x, event->motion.y };
         bar.drag_x = event->motion.x;
+        CL_ReplayWindowMouse(MENU_MOUSE_MOVE, event->motion.x, event->motion.y, 0);
         return true;
     case SDL_MOUSEBUTTONDOWN:
         mouse.origin = (vec2_t){ event->button.x, event->button.y };
+        if (CL_ReplayWindowMouse(MENU_MOUSE_DOWN, event->button.x, event->button.y, event->button.button)) return true;
         if (event->button.button != SDL_BUTTON_LEFT || cls.state != ca_active) return true;
         CL_ReplayBarLayout(&lay);
         FOR_LOOP(i, BAR_NUM_ITEMS) {
@@ -164,6 +174,8 @@ bool CL_ReplayInputEvent(union SDL_Event const *event) {
         return true;
     case SDL_MOUSEBUTTONUP:
         mouse.origin = (vec2_t){ event->button.x, event->button.y };
+        if (!bar.dragging && CL_ReplayWindowMouse(MENU_MOUSE_UP, event->button.x, event->button.y, event->button.button))
+            return true;
         if (bar.dragging && event->button.button == SDL_BUTTON_LEFT) {
             CL_ReplayBarLayout(&lay);
             bar.dragging = false;

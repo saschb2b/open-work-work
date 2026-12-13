@@ -9,8 +9,6 @@
 bool scr_initialized;
 static void SCR_GamepadDrawOverlay(void);
 
-#define SCR_FPS_HEIGHT 8
-#define SCR_FPS_BOTTOM_MARGIN 4
 #define SCR_ALERT_PULSE_HALF_MS 250 // milliseconds; triangle-wave half period for transient command-button alert tint
 #define SCR_ALERT_PULSE_MIN_GB 80 // color channel value; preserves portrait detail at the red peak of a transient alert
 #define UI_CLIP_FIT_EPS 0.0005f // UI units; a third of a 0.015 message line: float slack when 16 lines exactly fill the box
@@ -34,37 +32,6 @@ vec2_t SCR_ScreenToUI(int x, int y) {
     }
 
     return MAKE(vec2_t, nx * canvas->scene.w, ny * canvas->scene.h);
-}
-
-static void SCR_DrawString(int x, int y, cstring_t string) {
-    if (string) re.DrawString(x, y, string);
-}
-
-static void SCR_DrawFPS(uint32_t msec) {
-    static uint32_t elapsed = 0;
-    static uint32_t frames_drawn = 0;
-    static uint32_t fps = 0;
-    char text[64];
-    size2_t window = re.GetWindowSize();
-    uint32_t inset = SCR_FPS_HEIGHT + SCR_FPS_BOTTOM_MARGIN;
-    uint32_t y = window.height > inset ? window.height - inset : 0;
-
-    elapsed += msec;
-    frames_drawn++;
-    if (elapsed >= 500) {
-        fps = frames_drawn * 1000 / elapsed;
-        elapsed = 0;
-        frames_drawn = 0;
-    } else if (!fps && msec > 0) {
-        fps = 1000 / msec;
-    }
-
-    if (fps) {
-        snprintf(text, sizeof(text), "FPS %u  Drawcalls %u", (unsigned)fps, (unsigned)re.GetDrawCalls());
-    } else {
-        snprintf(text, sizeof(text), "FPS --  Drawcalls %u", (unsigned)re.GetDrawCalls());
-    }
-    SCR_DrawString(10, y, text);
 }
 
 /* Pair with com_profile's stage timings so bounded gameplay runs emit usable
@@ -91,7 +58,7 @@ static void SCR_ProfileFPS(void) {
         frames = 0;
     }
     frames++;
-    drawcalls += re.GetDrawCalls();
+    drawcalls += re.GetFrameStats().draws;
     Uint64 const frequency = SDL_GetPerformanceFrequency();
     Uint64 const elapsed = now - start;
     if (frequency && elapsed >= frequency) {
@@ -225,6 +192,9 @@ void SCR_DrawWorldMask(void) {
     rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
     float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
     if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || CL_Canvas()->full_width) return;
+    /* The backing belongs to the background layer. Keeping it when that layer
+     * was hidden left black rectangles across an otherwise full-screen world. */
+    if (cl.playerstate.uiflags & (1u << LAYER_BACKGROUND)) return;
     re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
     re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
 }
@@ -273,7 +243,7 @@ void SCR_DrawScreenField(uint32_t msec) {
                 char line[256];
                 size2_t const size = re.GetWindowSize();
                 snprintf(line, sizeof(line), "> %s_", CL_ChatText());
-                SCR_DrawString(10, (int)(size.height * 0.68f), line);
+                re.DrawString(10, (int)(size.height * 0.68f), line);
             }
 #endif
         }
@@ -282,9 +252,7 @@ void SCR_DrawScreenField(uint32_t msec) {
 
     CON_DrawConsole();
     SCR_ProfileFPS();
-    if (Cvar_Integer("scr_showfps", 0)) {
-        SCR_DrawFPS(msec);
-    }
+    SCR_DrawFPS(msec);
 
     SCR_GamepadDrawOverlay();
 
@@ -368,6 +336,7 @@ void SCR_UpdateScreen(uint32_t msec) {
 
 static void SCR_GamepadDrawOverlay(void);
 static cstring_t active_tooltip = NULL;
+static rect_t active_tooltip_source; /* the hovered frame that owns active_tooltip, where a brief tooltip goes */
 
 #define GAMEPAD_RADIAL_SLOTS 10
 #define GAMEPAD_RADIAL_PAGES 6
@@ -1907,11 +1876,36 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
     }
 }
 
+/* The tooltip as the player shows it: without its detail (UI_TOOLTIP_DETAIL_BEGIN to _END) unless `details`, and
+ * without the marker bytes either way. NULL when nothing but blanks is left, so no empty box is drawn. */
+cstring_t CL_TooltipText(cstring_t text, bool details) {
+    static char out[2048];
+    uint32_t n = 0, depth = 0;
+    for (; text && *text && n + 1 < sizeof(out); text++) {
+        if (*text == UI_TOOLTIP_DETAIL_BEGIN) depth++;
+        else if (*text == UI_TOOLTIP_DETAIL_END) depth -= depth > 0;
+        else if (details || !depth) out[n++] = *text;
+    }
+    out[n] = '\0';
+    return strspn(out, " \n") == n ? NULL : out;
+}
+
+/* Where a brief tooltip goes: with Enhanced Tooltips off 1.29.2 puts its box's bottom-left on the hovered frame's
+ * top-right, and moves it left or down only as far as it must to stay on the screen (issue #778). */
+rect_t CL_BriefTooltipRect(rect_t const *source, vec2_t size, vec2_t canvas) {
+    return (rect_t){ .x = MIN(source->x + source->w, canvas.x - size.x), .y = MAX(0.0f, source->y - size.y),
+                     .w = size.x, .h = size.y };
+}
+
 /* Same renderer for ordinary mouse hover and focused radial-menu commands.
- * The tooltip's image/font/layout still originate from WC3's authored frame. */
-static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, cstring_t tooltip) {
-    if (!tooltip || !*tooltip || !frame || !frame->buffer.data ||
-        frame->buffer.size < sizeof(uiTooltip_t)) return;
+ * The tooltip's image/font/layout still originate from WC3's authored frame. The detail shown, the text fills the
+ * bottom of the authored box; hidden, it gets a box of its own as wide as its text beside the hovered `source`, wrapped
+ * at the authored box's width. The radial menu has no source and keeps the authored box. */
+static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, rect_t const *source,
+                                    cstring_t tooltip) {
+    bool const details = Cvar_Integer("cl_enhanced_tooltips", 1); /* registered in Cvar_InitOptions */
+    tooltip = CL_TooltipText(tooltip, details);
+    if (!tooltip || !frame || !frame->buffer.data || frame->buffer.size < sizeof(uiTooltip_t)) return;
     uiTooltip_t const *tt = frame->buffer.data;
     float const PAD = 0.005f;
     rect_t screen = *scrn;
@@ -1919,8 +1913,13 @@ static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, 
     dt.flags |= DRAW_WORD_WRAP;
     vec2_t tsz = re.GetTextSize(&dt);
     tsz.y    += PAD * 2;
-    screen.y += screen.h - tsz.y;
-    screen.h  = tsz.y;
+    if (!details && source) {
+        screen = CL_BriefTooltipRect(source, MAKE(vec2_t, tsz.x + PAD * 2, tsz.y),
+                                     MAKE(vec2_t, SCR_UICanvasWidth(), UI_BASE_HEIGHT));
+    } else {
+        screen.y += screen.h - tsz.y;
+        screen.h  = tsz.y;
+    }
     rect_t text = Rect_inset(&screen, PAD);
     SCR_LayoutDrawBackdrop(frame, &screen);
     dt = SCR_GetDrawText(frame, text.w, tooltip, &tt->text);
@@ -1939,7 +1938,7 @@ void SCR_LayoutDrawTooltip(uiFrame_t const *frame, rect_t const *scrn) {
     } else if (layout_current_window || layout_current_layer != layout_hovered_layer) {
         return;
     }
-    SCR_DrawAuthoredTooltip(frame, scrn, active_tooltip);
+    SCR_DrawAuthoredTooltip(frame, scrn, &active_tooltip_source, active_tooltip);
 }
 
 typedef struct { FRAMETYPE type; void (*func)(uiFrame_t const *, rect_t const *); } drawer_t;
@@ -2007,8 +2006,10 @@ void SCR_LayoutUpdateFrame(uiFrame_t const *frame) {
     /* Tooltip ownership is a generic frame contract, not a command-button
      * behavior. Resource-bar labels/icons and other passive HUD frames may
      * carry tooltip text without becoming clickable controls. */
-    if (SCR_LayoutFrameIsHovered(frame) && frame->tooltip && *frame->tooltip)
+    if (SCR_LayoutFrameIsHovered(frame) && frame->tooltip && *frame->tooltip) {
         active_tooltip = SCR_GetTooltipText(frame);
+        active_tooltip_source = *screen;
+    }
 
     FOR_LOOP(j, sizeof(updaters)/sizeof(*updaters)) {
         if (updaters[j].type == frame->flags.type) {
@@ -2367,7 +2368,7 @@ static void SCR_GamepadRadialDraw(void) {
             tip.y = canvas->scene.y + center.y * ui_scale_y - tip.h * 0.5f;
             tip.y = MAX(canvas->scene.y + margin_y,
                         MIN(canvas->scene.y + canvas->scene.h - tip.h - margin_y, tip.y));
-            SCR_DrawAuthoredTooltip(&gamepad_radial_tooltip.frame, &tip, tooltip);
+            SCR_DrawAuthoredTooltip(&gamepad_radial_tooltip.frame, &tip, NULL, tooltip);
         }
     }
 }
@@ -2605,12 +2606,18 @@ static int SCR_LayoutModalLayer(void) {
 
 bool SCR_LayoutModalActive(void) { return SCR_LayoutModalLayer() >= 0; }
 
-/* The words held modifiers (KEY_MOD_*) add to an order: Shift queues it, " queue"; Ctrl narrows it to the selection's
- * Tab subgroup, " subgroup", always last, when the player turned Subgroup order modifier key on (cl_subgroup_order),
- * as 1.29.2 does (docs/games/warcraft-3/selection-rules.md#subgroup-orders). The game decides what both mean. */
+/* The words held modifiers (KEY_MOD_*) add to an order: Shift queues it, " queue"; Alt flips formation movement for
+ * it, " formation", when the player's Formation toggle option is on (cl_formation_toggle); Ctrl narrows it to the
+ * selection's Tab subgroup, " subgroup", always last, when the player turned Subgroup order modifier key on
+ * (cl_subgroup_order), as 1.29.2 does (docs/games/warcraft-3/selection-rules.md#subgroup-orders,
+ * docs/games/warcraft-3/formation-movement.md). The game decides what the words mean. */
 cstring_t CL_OrderModifierWords(uint32_t mods) {
+    static char words[32];
+    bool const flip = (mods & KEY_MOD_ALT) && Cvar_Integer("cl_formation_toggle", 1);
     bool const sub = (mods & KEY_MOD_CTRL) && Cvar_Integer("cl_subgroup_order", 0);
-    return mods & KEY_MOD_SHIFT ? (sub ? " queue subgroup" : " queue") : sub ? " subgroup" : "";
+    snprintf(words, sizeof(words), "%s%s%s", mods & KEY_MOD_SHIFT ? " queue" : "", flip ? " formation" : "",
+             sub ? " subgroup" : "");
+    return words;
 }
 
 /* A command button's order takes the held modifiers' words (CL_OrderModifierWords): Shift only where the game marked

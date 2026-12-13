@@ -2,6 +2,7 @@
  * hud_shortcuts.c -- Persistent Warcraft III Hero and idle-worker controls.
  */
 #include "hud_local.h"
+#include "../g_tournament.h"
 
 /* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` dims a dead Hero and
  * pulses a damaged one, `art` is the icon it shows. */
@@ -39,15 +40,18 @@ static void UI_SetShortcutRect(uiFrame_t *frame, uint32_t parent,
 
 /* Retail frames a button's count in the skin's CommandButtonNumberOverlay, a 32-texel box drawn 0.0135 square flush
  * in the button's bottom-right corner (its gold edge 3 texels in), with the digit centred inside. The count used to
- * be bare text right-aligned on the icon. */
+ * be bare text right-aligned on the icon. The box is an overlay texture and the digit an overlay caption, so the
+ * client paints icon, box, digit: as a plain texture the box went in the background pass under the icon and only the
+ * digit showed (#652, docs/games/warcraft-3/unit-shortcuts.md#count-box). */
 static void UI_WriteShortcutNumber(uint32_t parent, float x, float y, float w, float h, uint32_t number) {
     float const size = 0.0135f;
     uiFrame_t box = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND, .color = COLOR32_WHITE };
-    uiFrame_t frame = { .flags.type = FT_STRING, .color = COLOR32_WHITE };
+    uiFrame_t frame = { .flags.type = FT_TEXT, .color = COLOR32_WHITE };
     uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
     char text[16];
 
     if (!number) return;
+    box.flagsvalue |= UIFLAG_TEXTURE_OVERLAY, frame.flagsvalue |= UIFLAG_TEXT_OVERLAY; /* flagsvalue shares flags' bits */
     /* A proxy frame registers a file path: resolve the skin key for this recipient first. */
     box.tex.index = GI_ImageIndex(&gi, UI_ThemeImagePath("CommandButtonNumberOverlay"));
     box.tex.coord[1] = box.tex.coord[3] = 0xff;
@@ -121,6 +125,11 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     char tooltip[512]; /* a map's IDLE_PEON and IDLE_PEON_DESC with their colour codes */
 
     if (!clent || !(client = clent->client)) return;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER]) {
+        G_ClearUnitShortcutVitals(client);
+        UI_WriteTournament(clent);
+        return;
+    }
 
     heroes = gi.MemAlloc(MAX(1u, globals.num_edicts) * sizeof(*heroes));
     UI_SetCurrentClient(client);
@@ -129,8 +138,8 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
 
     /* One entity pass per dirty rebuild: collect Hero buttons while also
      * counting workers and choosing the next cycle target. Hero emission is
-     * deferred so the roster can use the exact same stable ordering as the
-     * multiselect status panel. */
+     * deferred so the roster can be sorted in the order the Heroes came into
+     * play, as F1-F7 are (G_CompareHeroShortcutOrder). */
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *unit = &globals.edicts[i];
 
@@ -138,7 +147,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
             uint32_t insert = hero_count++;
 
             heroes[insert] = unit;
-            while (insert > 0 && G_CompareSelectionOrder(heroes[insert], heroes[insert - 1]) < 0) {
+            while (insert > 0 && G_CompareHeroShortcutOrder(heroes[insert], heroes[insert - 1]) < 0) {
                 edict_t *swap = heroes[insert - 1];
                 heroes[insert - 1] = heroes[insert];
                 heroes[insert] = swap;

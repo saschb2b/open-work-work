@@ -138,7 +138,7 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
 
     UI_ConfigureGameMenuVideo(o);
 
-    /* Video: Gamma's notch is r_gamma 1, a fifth of its travel here; the four popups carry the display rows. */
+    /* Video: Gamma's notch is r_gamma 1, a fifth of its travel here. FPS Display follows Upscaling. */
     T_STREQ(o->GammaSlider->OnClick, UI_WINDOW_CVAR_SLIDER_PREFIX "r_gamma 0:0.5 0.2:1 1:2.2");
     T_ASSERT(!o->GammaSlider->disabled);
     T_STREQ(UI_FindChildFrame(video, "EscOptionsParticlesMenu")->OnClick,
@@ -148,6 +148,13 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_STREQ(UI_FindChildFrame(video, "EscOptionsShadowsMenu")->OnClick,
             UI_WINDOW_CVAR_POPUP_PREFIX "r_render_scale 100 90 80 75 67 50");
     T_STREQ(UI_FindChildFrame(video, "EscOptionsOcclusionMenu")->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "r_upscale 0 1");
+    frameDef_t *fps = opt_popup(video, "scr_showfps");
+    T_NOT_NULL(fps);
+    T_ASSERT(opt_below(fps, opt_popup(video, "r_upscale")));
+    if (fps) {
+        T_STREQ(fps->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "scr_showfps 0 1 2 3");
+        T_EQ(UI_PopupMenuFrame(fps)->Menu.ItemCount, 4);
+    }
     T_EQ(UI_PopupMenuFrame(UI_FindChildFrame(video, "EscOptionsParticlesMenu"))->Menu.ItemCount, 8);
     T_ASSERT(UI_FindChildFrame(video, "ResolutionLabel")->hidden && UI_FindChildFrame(video, "ResolutionValue")->hidden);
 

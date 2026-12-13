@@ -565,8 +565,9 @@ host address across refreshes while that host remains listed.
 
 The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\value` list: `hostname`, `mapname`,
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
-reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), and for a running game
-`game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
+reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), `host` (the host player's
+name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), and for a
+running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
 as 0, so a key is added without a protocol bump: an older client skips it and an older host's games read as 0.
 
 Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
@@ -678,6 +679,20 @@ The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TE
 the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
 chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
 
+## Minimap without fog (protocol 56)
+
+`playerState_t.rdflags` may hold `RDF_NOMINIMAPFOG`: the minimap draws no fog while the world view keeps it. Warcraft
+III sets it under `iseedeadpeople` ([chat cheats](../games/warcraft-3/chat-cheats.md#iseedeadpeople)). A v55 client
+fogs its minimap there.
+
+## Tooltip detail (protocol 55)
+
+A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the
+part the client hides while the player's `cl_enhanced_tooltips` is 0 ([Enhanced
+Tooltips](../gameplay-and-sound-options.md#enhanced-tooltips)). The game writes both forms in one text, so each
+player's client chooses for itself and the server needs no setting of the player's. A v54 client draws the bytes as
+boxes and shows the detail.
+
 ## Window refresh (protocol 49)
 
 A window's flags may hold `UI_WINDOW_REFRESH`: the client replaces the open window of that id (or unique class) and
@@ -685,6 +700,34 @@ drops the packet when none is open, so the server can update a dialog another pl
 reopening one its player closed. A multiplayer pause uses it to turn every open game menu's Pause Game into Resume
 Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
+
+## Minimap ping kinds (protocol 53)
+
+`svc_minimap_ping`'s flags byte may hold `MINIMAP_PING_ALERT` (an attack alert), and a signal ping now carries
+`MINIMAP_PING_EXTRA_EFFECTS` as `PingMinimapEx(..., true)`'s does. The client hands both to `re.DrawMinimapPing`, whose
+game renderer picks the ping model's sequences
+([the ping's model](../games/warcraft-3/alerts-and-minimap-pings.md#the-pings-model)). A v52 client opens both as
+plain pings.
+
+## Save transfer (protocol 52)
+
+The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]`)
+on that client's reliable stream; the client fetches the bytes with the connectionless `getsave <protocol> <offset>`,
+answered with `savedata\n` pieces shaped as the map transfer's below (`SV_XferSend`, one receiver in
+`client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole. The game decides who gets which
+save (`gi.SendStorage`); the flow, retail's rule and the tests are in
+[multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
+would stop at the message.
+
+## User text (protocol 54)
+
+A game may give the universal client a text of the player's own to send before `begin`: `CL_GameUserText` returns
+it, and `CL_SendUserText` (`client/cl_user_text.c`) writes `clc_user_text` (`[long size] [size bytes]`) on the reliable
+stream beside the camera preference; a text over `BZ_USER_TEXT_MAX` (128 KB) is logged and not sent. The server hands
+it to the game for the client's player (`ge->ClientUserText`); a size past the message's end or the cap ends the
+message, as a truncated input does, and a client with no player yet has the text skipped. Warcraft III sends the
+player's `CustomKeys.txt`, which 1.29.2 read on each machine and the host's game needs for a guest's card
+([custom keys](../games/warcraft-3/custom-keys.md#where-it-is-read)). A v53 server would stop at the message.
 
 ## LAN map transfer (protocol 27)
 
@@ -780,7 +823,11 @@ games. Only the token's owner can take the slot: a connect needs this game's id,
 
 **Lost players.** `SV_CheckTimeouts` now covers games too: a playing (`cs_spawned`) UDP client that sent nothing for
 `BZ_GAME_TIMEOUT_MSEC` (20 s; it acknowledges ten snapshots a second) is dropped. A client still loading is never
-timed out (a big map keeps it busy). `SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
+timed out (a big map keeps it busy). The other way round, a guest on the loading plaque waits for its host up to
+`CL_LOADING_TIMEOUT_MSEC` (2 minutes, as long as the plaque itself) instead of 10 s: the host loads the map, and a
+saved game after it, on its main thread and sends nothing meanwhile, which on a busy machine passed 10 s and made
+every guest leave the starting game (#883; `client_session.a_loading_guest_waits_for_a_host_still_loading`).
+`SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
 timeout and a `disconnect` (the window closed, Quit) both leave the slot waiting (`rejoinSlot_t.away`) for
 `sv_rejoin_minutes` (default 10, archived). The game hears `ge->PlayerConnection(player, PLAYER_CONNECTION_LOST,
 minutes)` after its usual `ClientDisconnect`. A guest lost before it ever began has no token and can never come

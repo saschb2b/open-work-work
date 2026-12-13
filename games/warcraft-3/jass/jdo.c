@@ -1490,11 +1490,13 @@ bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const 
     return jass_calltriggerevent_ex(j, trigger, event, true);
 }
 
+/* A timer's expiry triggers run their actions now, at the expiry's own moment in the frame (G_RunTimers): 1.29.2's
+ * expiries each saw their own game time (issue #811); queued, they all ran at the frame's end. */
 bool jass_calltriggerwithtimer(jass_t *j, trigger_t *trigger, handle_t timer) {
     bool queued;
     jassTriggerContextParams_t params = { .trigger = trigger, .timer = timer, .timer_pending = true };
     currenttimer = timer;
-    queued = jass_calltriggercontext(j, &params);
+    queued = jass_calltriggercontext_ex(j, &params, true);
     currenttimer = NULL;
     return queued;
 }
@@ -1908,7 +1910,9 @@ static jassVar_t *jass_handlebucket(jass_t *root, int32_t id) {
  * `return null` in a function returning a handle type handed back the handle with that id (I2H). Patch 1.24 closed
  * it and 1.29.2 refuses such scripts; maps built before it (DotA 6.61c, JDay 1.99b) index handle pools and game
  * cache records by it. The VM ignored the declared type: H2I gave the handle, arithmetic read it as 0, and DotA's
- * group pool never got a group back. The id is the one GetHandleId gives. */
+ * group pool never got a group back. The id is the one GetHandleId gives, except for an enum.
+ * TODO: H2I of an enum gives its handle number, not its integer as GetHandleId does (issue #836), so I2H finds the enum
+ * again without colliding with a unit of that number; retail's I2H of an enum is not measured. */
 static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func) {
     jass_t *const root = jass_root(j);
     jassType_t const *want;
@@ -2050,6 +2054,14 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
 handle_t jass_checkidentity(jass_t *j, int index, cstring_t type) {
     jassVar_t const *var = jass_stackvalue(j, index);
     return jass_handleended(var) ? var->value : jass_checkhandle(j, index, type);
+}
+
+/* The type the handle was pushed with decides, not the `handle` parameter it was passed through (jassref_t.type). */
+int32_t const *jass_tovaluehandle(jass_t *j, int index) {
+    jassVar_t const *var = jass_stackvalue(j, index);
+    jassType_t const *type = var->ref && var->ref->type ? var->ref->type : var->type;
+    bool value = type && (jass_valuehandle(type->name) || jass_eventid_family(type->name));
+    return value && var->value && var->ref && var->ref->size >= sizeof(int32_t) ? var->value : NULL;
 }
 
 bool jass_popboolean(jass_t *j) {

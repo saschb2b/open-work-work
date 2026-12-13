@@ -128,7 +128,7 @@ A swing starts only once the attacker faces its target within `Units\MiscData.tx
 
 Before melee damage or a projectile is committed at damage point, the target is rechecked against the **true**, unbuffered weapon range and minimum range. A target that escapes during windup cancels the pending launch and returns the attacker to chase; a projectile already launched remains owned by the projectile system.
 
-Runtime attacks now retain the authored `backSw1`/`backSw2` value as `backswingPoint`. Direct Attack and Attack Ground post-damage recovery wait for whichever gate is longer: remaining weapon cooldown (`cooldown - damagePoint`) or authored backswing. This prevents custom data with backswing longer than the remaining cooldown from starting the next swing early. Animation presentation is still driven by the existing model-sequence state machine; this change does not introduce a separate global surround or combat-animation scheduler. Attack profile timing/range fields and the active cooldown marker and timer are included in game saves.
+Runtime attacks now retain the authored `backSw1`/`backSw2` value as `backswingPoint`. Direct Attack and Attack Ground post-damage recovery wait for whichever gate is longer: remaining weapon cooldown (`cooldown - damagePoint`) or authored backswing. This prevents custom data with backswing longer than the remaining cooldown from starting the next swing early. The attack animation's end does not hold the next swing: a melee swing whose animation outlasts both gates starts the next one when they run out ([how often a unit swings](attack-swing-rate.md)). Attack profile timing/range fields and the active cooldown marker and timer are included in game saves.
 
 The displayed permanent range is:
 
@@ -301,6 +301,10 @@ So x and y are the share of the viewport's height crossed per second (0.04 × 90
 about 2.5% behind the wall clock, from the 2-second JASS timer's spacing). The client multiplies by the canvas height
 (`UI_BASE_HEIGHT`, `client/cl_tent.c`). The third value is 100 in every key and was not measured. The horizontal unit
 is taken to be the same as the vertical one; every stock key has x = 0.
+
+A text tag travels in `TE_TEXT_TAG`, whose velocities the client draws in canvas units a second, so
+`G_TextTagPresentation` (`g_multiboard.c`) writes `SetTextTagVelocity`'s values times `UI_BASE_HEIGHT`. It sent them
+as they stood until issue #739, and text tags rose 1/0.6 times too fast (`wc3_texttag_velocity.*`).
 
 A Mountain King's Bash (`AHbh` with the chance at 100%: 25 bonus damage and a stun on every hit) showed **no** text in
 the same run, although the data has `BashTextColor=255,0,0,255` (opaque blue) and the other `BashText*` keys: Bash
