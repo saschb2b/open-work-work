@@ -838,6 +838,30 @@ static void CL_WindowPopupPick(clientWindow_t *window, vec2_t const *point) {
     Cmd_ForwardToServer(text);
 }
 
+/* A button an edit box or a list gates (uiEditBox_t.enables, uiListBox_t.enables) is enabled only while every gate on it
+ * holds, its box some text and its list a selected row, as 1.29.2 greyed Save Replay's Save and Delete (#843). The
+ * layout is the server's copy and the typed text and picked row are the client's, so this runs after they are written
+ * in, before every draw and hit test. A gated button's enabled state is its gates'. */
+static void CL_WindowApplyGates(void) {
+    FOR_LOOP(pass, 2) FOR_LOOP(i, SCR_NumFrames()) {
+        uiFrame_t const *frame = SCR_Frame(i), *text;
+        uiFrame_t *button;
+        uint32_t target = 0;
+        bool open = false;
+        if (CL_WindowIsEditBox(frame) && frame->buffer.data && frame->buffer.size >= sizeof(uiEditBox_t)) {
+            text = CL_WindowEditTextFrame(frame);
+            target = ((uiEditBox_t const *)frame->buffer.data)->enables, open = text && text->text && *text->text;
+        } else if (frame && frame->flags.type == FT_LISTBOX && frame->buffer.data &&
+                   frame->buffer.size >= sizeof(uiListBox_t)) {
+            uiListBox_t const *list = frame->buffer.data;
+            target = list->enables, open = list->selectedIndex >= 0 && frame->text && *frame->text;
+        }
+        if (!target || !(button = SCR_Frame(target))) continue;
+        if (!pass) button->flagsvalue &= ~UIFRAME_DISABLED;
+        else if (!open) button->flagsvalue |= UIFRAME_DISABLED;
+    }
+}
+
 static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
     if (!window) return;
     SCR_WindowPrepare(window->layout, root);
@@ -860,6 +884,7 @@ static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
         if (frame && frame->buffer.data && frame->buffer.size >= sizeof(uiListBox_t))
             ((uiListBox_t *)frame->buffer.data)->selectedIndex = value->selected;
     }
+    CL_WindowApplyGates();
     CL_WindowApplyCvarBindings();
     CL_WindowApplyPopups(window);
 }
@@ -1579,7 +1604,20 @@ bool CL_WindowKeyEvent(int key, uint32_t mods) {
                 value->anchor = ti.anchor;
                 return true;
             }
-            if (key == K_ENTER || key == K_TAB) { CL_WindowBlurEdit(); return true; }
+            if (key == K_ENTER) {
+                /* Enter clicks the box's enterTarget, as it saved in 1.29.2's Save Replay panel (#843). */
+                uiFrame_t const *edit, *target = NULL;
+                root = CL_WindowRoot(window);
+                CL_WindowPrepareState(window, &root);
+                edit = SCR_Frame(cl_windows.edit_frame);
+                if (edit && edit->buffer.data && edit->buffer.size >= sizeof(uiEditBox_t))
+                    target = SCR_Frame(((uiEditBox_t const *)edit->buffer.data)->enterTarget);
+                CL_WindowBlurEdit();
+                if (target && target->number && SCR_LayoutFrameHasClickCommand(target))
+                    CL_WindowActivateFrame(window, target);
+                return true;
+            }
+            if (key == K_TAB) { CL_WindowBlurEdit(); return true; }
             if (key == K_ESCAPE) { CL_WindowBlurEdit(); return true; }
             /* Printable keys belong to the focused edit control, not to
              * button hotkeys (for example Save/Load's A, S and D). SDL's

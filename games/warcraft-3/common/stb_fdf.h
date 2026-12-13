@@ -301,6 +301,7 @@ struct uiFrameDef_s {
         UINAME ScrollBar;
         UINAME FetchCommand;
         frameDef_t const *EditTarget;
+        frameDef_t const *Enables; /* a button enabled only while a row is selected (uiListBox_t.enables) */
     } ListBox;
     uiMapListControl_t MapListControl;
     struct {
@@ -325,6 +326,8 @@ struct uiFrameDef_s {
         color32_t TextColor;
         UINAME TextFrame;
         vec2_t TextOffset;
+        frameDef_t const *EnterTarget; /* the button Enter in the box clicks (uiEditBox_t.enterTarget) */
+        frameDef_t const *Enables;     /* a button enabled only while the box holds text (uiEditBox_t.enables) */
     } Edit;
     struct {
         UINAME ArrowFrame;
