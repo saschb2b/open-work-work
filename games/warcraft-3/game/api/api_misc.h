@@ -2120,12 +2120,9 @@ uint32_t Cheat(jass_t *j) {
     //cstring_t cheatStr = jass_checkstring(j, 1);
     return 0;
 }
-uint32_t IsNoVictoryCheat(jass_t *j) {
-    return jass_pushboolean(j, 0);
-}
-uint32_t IsNoDefeatCheat(jass_t *j) {
-    return jass_pushboolean(j, 0);
-}
+/* itvexesme and strengthandhonor typed into single-player chat (g_chat_cheats.c). */
+uint32_t IsNoVictoryCheat(jass_t *j) { return jass_pushboolean(j, G_ChatCheatOn(CHAT_CHEAT_NO_VICTORY)); }
+uint32_t IsNoDefeatCheat(jass_t *j) { return jass_pushboolean(j, G_ChatCheatOn(CHAT_CHEAT_NO_DEFEAT)); }
 /* Native asset preloading is not modeled; the call is recorded for PreloadGenEnd (g_preload.c). */
 uint32_t Preload(jass_t *j) {
     G_PreloadRecord(jass_checkstring(j, 1));

@@ -73,15 +73,18 @@ static float unit_decay_wait(float seconds) {
     return MAX(seconds, FRAMETIME / 1000.0f);
 }
 
-static float unit_decay_flesh_duration(edict_t const *self) {
-    (void)self;
-    return unit_decay_wait(game.constants.decayTime);
+/* A corpse that began to decay under iocainepowder keeps 1/16 of each phase to its end, the code turned off or not
+ * (1.29.2: a footman gone 5.6 s after its death animation in place of 90 s; corpses already decaying kept theirs). */
+static float unit_corpse_wait(edict_t const *self, float seconds) {
+    return unit_decay_wait(self->aiflags & AI_CORPSE_FAST_DECAY ? seconds / CHAT_CHEAT_RATE : seconds);
 }
+
+static float unit_decay_flesh_duration(edict_t const *self) { return unit_corpse_wait(self, game.constants.decayTime); }
 
 static float unit_decay_bone_duration(edict_t const *self) {
     if (G_UnitIsStructure(self))
-        return unit_decay_wait(game.constants.structureDecayTime);
-    return unit_decay_wait(game.constants.boneDecayTime);
+        return unit_corpse_wait(self, game.constants.structureDecayTime);
+    return unit_corpse_wait(self, game.constants.boneDecayTime);
 }
 
 static float unit_dissipate_duration(edict_t const *self) {
@@ -110,7 +113,7 @@ static void unit_set_decay_move(edict_t *self, umove_t *move) {
 
 static void unit_begin_bone_decay(edict_t *self) {
     unit_set_decay_move(self, &unit_move_decay_bones);
-    self->wait = unit_decay_wait(game.constants.boneDecayTime);
+    self->wait = unit_decay_bone_duration(self);
 }
 
 /* Retail cargo preserves corpses indefinitely while stored, but dropping a
@@ -120,7 +123,7 @@ static void unit_begin_bone_decay(edict_t *self) {
 void G_RestartCorpseBoneDecayAfterCargo(edict_t *corpse) {
     if (!corpse || !corpse->inuse || corpse->currentmove != &unit_move_decay_bones ||
         G_UnitIsHero(corpse) || G_UnitIsStructure(corpse)) return;
-    corpse->wait = unit_decay_wait(game.constants.boneDecayTime);
+    corpse->wait = unit_decay_bone_duration(corpse);
 }
 
 static void unit_decay_flesh_think(edict_t *self) {
@@ -160,13 +163,16 @@ void unit_begin_decay(edict_t *self) {
         self->wait = FRAMETIME / 1000.0f;
         return;
     }
+    /* Set or cleared at each decay: a unit raised from its corpse dies again with the code as it is then. A Hero's
+     * dissipation under the code was not measured and keeps its time. */
+    SET_FLAG(self->aiflags, AI_CORPSE_FAST_DECAY, G_PlayerChatCheat(self->s.player, CHAT_CHEAT_DECAY));
     if (G_UnitIsStructure(self)) {
         unit_set_decay_move(self, &unit_move_decay_bones);
-        self->wait = unit_decay_wait(game.constants.structureDecayTime);
+        self->wait = unit_decay_bone_duration(self);
         return;
     }
     unit_set_decay_move(self, &unit_move_decay_flesh);
-    self->wait = unit_decay_wait(game.constants.decayTime);
+    self->wait = unit_decay_flesh_duration(self);
 }
 
 /* Ordinary corpses are removed. Heroes instead finish their dissipation timer,
