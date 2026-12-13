@@ -718,7 +718,9 @@ answered with `savedata\n` pieces shaped as the map transfer's below (`SV_XferSe
 `client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole. The game decides who gets which
 save (`gi.SendStorage`); the flow, retail's rule and the tests are in
 [multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
-would stop at the message.
+would stop at the message. The same offer carries the game's replay (`GAME_STORAGE_REPLAY` "LastReplay"), which a
+guest stores as its `<home>/replays/LastReplay.owr` ([replays](replays.md#what-is-recorded)); a client that knows only
+multiplayer saves logs the offer and refuses it, so the kind needed no protocol bump.
 
 ## User text (protocol 54)
 

@@ -92,7 +92,10 @@ Quests and the Log share the dim and so the noon light. Test: `wc3_dialog_light.
 0.288 x 0.112 `DIALOG`, its backdrop, and `ScriptDialogText` (inherits
 `EscMenuTitleTextTemplate`, 0.015 font, `SetPoint TOP, "ScriptDialog", TOP, 0.0,
 -0.03`, no width or height). Rows are cloned `ScriptDialogButton`s, the first
-hung 0.016 below the title's bottom, the next 0.004 apart.
+hung 0.016 below the title's bottom, the next 0.004 apart. With an empty message the first row hangs directly
+from the dialog's top at −0.0375, leaving the spare space below the last choice. The first choice opens with
+`EscMenuButtonTextTemplate`'s `FontHighlightColor` (white), the rest with `FontColor` (gold). A map's inline
+colours still apply. This sets the initial appearance only.
 
 The dialog is centred 0.055 above the screen's middle (`SetPoint CENTER` to the screen, y +0.055), and the client
 grows it about that centre. Retail 1.29.2 measured (probe maps on Booty Bay, 1024x576 window, 960 px per UI unit): a
@@ -100,11 +103,16 @@ title and two or five buttons, or no title and two or five buttons, all centre t
 (0.0547) above the middle; Element TD 3.0's host dialog does the same. Test: `wc3_dialog_centre.*`. Whether the
 escape menu, the allies dialog and the log follow the same rule is not measured (they still centre on the middle).
 
-Retail differences the same probes showed and that remain (#537): a dialog without a message puts its first button
-near the top and leaves the space below the last one (ours keeps an empty title line above the buttons); box heights
-differ (inner border 155, 247, 109 and 247 px in retail for the four probes, 115, 227, 115 and 227 in ours); retail
-draws the first button's text highlighted (keyboard focus); and retail greys out the four top-bar buttons while a
-dialog is shown.
+The upper bar belongs to the viewer's cached console. `G_SetClientModal` invalidates and refreshes it immediately
+when `WC3_MODAL_DIALOG` changes, since the pause can prevent another tick. `UI_WriteConsoleBackdrop` clears all
+four commands while the dialog shows. This selects the FDF's disabled art and plain keys (`QUESTS`, `MENU`,
+`ALLIES`, and `LOG` in single player, where the fourth button shares the Chat frame). BattleShips PRO renames
+only the enabled `KEY_*` strings and shows stock names under a vote. Fight Of Characters overrides `QUESTS` too.
+Test with `wc3_dialog_choices.*`.
+
+The box height rule remains open (#537). At 1024×576, titled dialogs with 2, 3, 4 and 5 buttons measured
+155, 201, 201 and 247 px between gold borders in 1.29.2. Untitled dialogs with 2 and 5 measured 109 and 247 px.
+The one-line minimum still applies to both here (115 and 227 px for 2 and 5).
 
 The title is measured by the client, the only side with font metrics:
 

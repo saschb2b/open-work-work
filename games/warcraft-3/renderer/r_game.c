@@ -1431,6 +1431,20 @@ void R_RegisterMap(cstring_t mapFileName) {
 #endif
 }
 
+/* 1.29.2 lights a cine filter's colour as flat ground under the terrain DNC light: colour x (sun x intensity x the
+ * sun's height + ambient x its intensity), clamped. A white filter read (125, 176, 234) at 21:00 on Lordaeron, the
+ * terrain light's value with the sun 0.616 high, and the unit light's 0.3 ambient missed (cinefilter-tint.j, #1005).
+ * Without a light the colour stays as authored. */
+color32_t R_W3LitViewBlend(environLight_t const *light, color32_t color) {
+    uint8_t *rgb[3] = { &color.r, &color.g, &color.b };
+    if (!light->valid) return color;
+    float const sun = MAX(0.0f, light->dir.z) * light->intensity, amb = light->ambient_intensity;
+    float const lit[3] = { light->color.x * sun + light->ambient.x * amb, light->color.y * sun + light->ambient.y * amb,
+                           light->color.z * sun + light->ambient.z * amb };
+    FOR_LOOP(i, 3) *rgb[i] = (uint8_t)MIN(255.0f, *rgb[i] * lit[i] + 0.5f);
+    return color;
+}
+
 void R_SetupEnvironmentLighting(void) {
     rModelLight_t light;
     tr.viewDef.terrainLight = (environLight_t){0};
@@ -1439,6 +1453,9 @@ void R_SetupEnvironmentLighting(void) {
         tr.viewDef.terrainLight = R_EnvironLightFromModel(&light);
     if (MDLX_SampleFirstLight(tr.viewDef.entityLightModel, tr.viewDef.environmentPhase, &light))
         tr.viewDef.entityLight = R_EnvironLightFromModel(&light);
+    /* Fix (#1005): the filter drew at its authored colour, where 1.29.2 darkens and tints it with the time of day.
+     * tr.viewDef is this view's own copy, so the colour is lit once a view. */
+    tr.viewDef.blend.color = R_W3LitViewBlend(&tr.viewDef.terrainLight, tr.viewDef.blend.color);
 }
 
 /* Matrix reuse is independent of MDX pose reuse: opaque-only entities and
@@ -2861,15 +2878,26 @@ void R_DrawSprite(drawSprite_t const *sprite) {
     MDLX_DrawSpriteInstance(sprite, sprite->tint); /* zero alpha draws untinted */
 }
 
-/* A ping plays its birth once from its start, then loops its stand from the birth's end (wc3_minimap_ping_anims, as
- * 1.29.2 plays Minimap-Ping.mdl, #749). It looped Stand on the scene clock for every kind. */
-void R_DrawMinimapPing(drawMinimapPing_t const *ping) {
+/* A ping plays its birth once from its start, then loops its stand from the birth's end, then plays its death once
+ * from its end (wc3_minimap_ping_anims, as 1.29.2 plays Minimap-Ping.mdl, #749). Answers whether anything of the
+ * ping was left to draw: false once its death has played, at once for a model without one. The client dropped every
+ * ping at its duration, so the death never showed. */
+bool R_DrawMinimapPing(drawMinimapPing_t const *ping) {
     wc3MinimapPingAnims_t const anims = wc3_minimap_ping_anims(ping->flags);
-    uint32_t length = 0;
-    bool const born = !anims.birth || !R_GetModelAnimationDuration(ping->model, anims.birth, &length) ||
-        tr.viewDef.time - ping->start_time >= length;
-    cstring_t const anim = born ? anims.stand : anims.birth;
-    R_DrawSprite(&MAKE(drawSprite_t, .model = ping->model, .anim = anim, .x = ping->x, .y = ping->y, .start_time = ping->start_time + (born ? length : 0), .id = ping->id, .tint = ping->tint));
+    uint32_t const now = tr.viewDef.time;
+    uint32_t length = 0, start;
+    cstring_t anim;
+    if ((int32_t)(now - ping->end_time) >= 0) {
+        if (!R_GetModelAnimationDuration(ping->model, anims.death, &length) || now - ping->end_time >= length)
+            return false;
+        anim = anims.death, start = ping->end_time;
+    } else {
+        bool const born = !anims.birth || !R_GetModelAnimationDuration(ping->model, anims.birth, &length) ||
+            now - ping->start_time >= length;
+        anim = born ? anims.stand : anims.birth, start = ping->start_time + (born ? length : 0);
+    }
+    R_DrawSprite(&MAKE(drawSprite_t, .model = ping->model, .anim = anim, .x = ping->x, .y = ping->y, .start_time = start, .id = ping->id, .tint = ping->tint));
+    return true;
 }
 
 /* Warcraft III can replace the platform cursor with its authored animated MDX cursor. */

@@ -26,6 +26,8 @@ static void test_client_reset(void) {
     CL_MapTransferReset();
     test_client_stubs_clear_cvars();
     test_client_stubs_init();
+    /* Clearing the layers leaves decoded children behind. A later edit box could draw a freed text frame. */
+    SCR_Clear(NULL);
     CL_ControlGroupsReset();
 }
 

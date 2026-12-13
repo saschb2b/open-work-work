@@ -13,8 +13,9 @@ static struct {
     uint32_t code, frame, time;
 } cast_sound;
 
-/* A cast reached its effect: play its ability's one-shot at a unit target, a point target or else the caster. Where
- * 1.29.2 places it is not measured; the handlers that played it before used the same places. */
+/* A cast reached its effect, or an item ability was used without a cast (a powerup's pickup, an instant item, #756):
+ * play its ability's one-shot at a unit target, a point target or else the caster. Where 1.29.2 places a cast's is
+ * not measured; the handlers that played it before used the same places. A pickup's plays at the picker. */
 void G_CastEffectSound(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     vec2_t const *at = st->type == SPELL_TARGET_UNIT && st->entity ? &st->entity->s.origin2 :
                        st->type == SPELL_TARGET_POINT ? &st->point : &caster->s.origin2;

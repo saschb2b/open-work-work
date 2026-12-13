@@ -128,6 +128,7 @@ void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
 void LAN_PickMap(cstring_t map_path);
+uint32_t LAN_CountMapPlayers(mapInfo_t const *info);
 bool LAN_ParseMapInfo(uiMapListItem_t *item);
 
 void OnlineBrowser_Select(uint32_t index);

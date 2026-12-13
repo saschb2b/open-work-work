@@ -1600,6 +1600,13 @@ void layout_text(uiFrame_t const *frame, rect_t const *screen, cstring_t text) {
             return;
         dt.flags |= DRAW_CLIP;
         dt.clip = *box;
+        /* A tight line advance left the clip at the baseline, cutting off descenders (#1045).
+         * Allow the last line its full font height and shadow without changing how many lines fit. */
+        if (dt.lineAdvance > 0) {
+            float const height = re.GetTextSize(&MAKE(drawText_t, .font = dt.font, .text = "")).y;
+            float const shadow = dt.shadowColor.a ? MAX(0.0f, dt.shadowOffset.y) : 0.0f;
+            dt.clip.h += MAX(0.0f, height + shadow - dt.lineAdvance);
+        }
     }
     re.DrawText(&dt);
 }
@@ -1878,7 +1885,7 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
             .color      = frame->color.a ? frame->color : COLOR32_WHITE,
             .halign     = FONT_JUSTIFYLEFT,
             .valign     = FONT_JUSTIFYMIDDLE,
-            .icons      = cl.pics,
+            .icons      = lb->text.flags & UILABEL_ICONS ? cl.pics : NULL,
             .lineHeight = 1.33,
             .textWidth  = row.w,
             /* A list row owns only its row rectangle.  Row-local clipping is

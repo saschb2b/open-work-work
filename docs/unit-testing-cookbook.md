@@ -87,9 +87,23 @@ State that outlived a test and broke another, and where it is reset now:
 | `gamepad_unready_reset`, spent by an earlier frame that was not ready | the release frame was skipped | the test that needs it sets it |
 | A 2.5 s minimap ping from `net.minimap_ping_packet_reaches_generic_client_state` | the loading-minimap test drew it through a NULL `re.WorldToMinimap` and crashed | test-core's `test_client_reset` (`CL_ClearMinimap`) |
 | Layout layers and open client windows | layout draws called renderer imports the next test never set; console hit tests and `net.screen_layout_draws_client_windows` miscounted | test-core's `test_client_reset` |
+| Decoded frames in `cl_layout.c` | In reverse order, `edit_art_ignores_selection_colour` found a text child from the wrapped text test after its layer was freed | `SCR_Clear(NULL)` in `test_client_reset` after the stub canvas is ready |
 | `cl.selection`, read as the "unchanged" value before `test_client_stubs_init()` zeroed it | `net.set_selection_rejects_*` compared against a stale count | the tests set a selection after the reset and assert what the message leaves |
 | Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
 | `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
+
+**JASS fixture declarations.** `run_test_jass`, `run_test_jass_error` and `run_test_jass_reforged` check map names
+before evaluating global initializers or calling `main`. A message such as
+`war3map.j:2 UNDECLARED_IDENTIFIER EVENT_NOT_DECLARED_ANYWHERE` points into the test's script, including code
+that never runs. Check spelling and declaration order first. Add missing Warcraft declarations to
+`games/warcraft-3/tests/resources-src/Scripts/common.j` using the matching values from `common.j`. A missing
+event constant used to pass null to the registration and make a negative assertion pass for the wrong reason.
+
+`JASS_MODE_CHECK_NAMES` reuses the editor's identifier checks with the globals and functions in the fixture VM,
+including the optional Reforged additions. Direct calls can also name a native registered by the host, as in
+`VM_EvalCall`. A `function Name` reference needs a script declaration. Runtime argument checks still run in the VM.
+Ordinary map loading keeps its existing mode. Run `python3 tools/oww.py test wc3-engine 'wc3_jass_identifiers.*'`
+to check the harness.
 
 ## Tests on real UDP sockets
 

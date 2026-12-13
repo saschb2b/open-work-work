@@ -675,6 +675,9 @@ bool G_PickupItem(edict_t *unit, edict_t *item) {
          * keep their consume-on-touch behavior even when no target qualifies. */
         if (!used && (powerup.ability->proc == CAbilityItemResurrection ||
                       powerup.ability->proc == CAbilityItemRebirth)) return false;
+        /* 1.29.2 plays the powerup ability's Effectsound (ReceiveGold, PowerupSound) at the pickup; it went
+         * through the cast path only, which a powerup never takes, so pickups were silent (#756). */
+        if (used) G_CastEffectSound(unit, powerup.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
         G_QueueOwnerSoundAlias(unit, "ItemGet");
         G_CompletePowerupUse(unit, item);
         return true;
@@ -1201,8 +1204,11 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
         }
 
         if (succeeded) {
-            if (ability->flags & AB_ITEM)
+            if (ability->flags & AB_ITEM) {
                 G_StartItemCooldown(unit, item, ability_item.code, 1);
+                /* An instant item use is no cast either: it plays its Effectsound here, as a pickup does (#756). */
+                G_CastEffectSound(unit, ability_item.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+            }
             G_CompleteItemUse(unit, item);
         }
         return;

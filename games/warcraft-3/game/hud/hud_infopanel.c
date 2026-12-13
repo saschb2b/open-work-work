@@ -1860,12 +1860,12 @@ static void WritePortraitText(cstring_t text, color32_t color, float bottom, uin
      * 0.0835, wide enough for "150000 / 150000", which 1.29.2 drops. */
     frame.size.width = 0.0765625f;
     frame.size.height = 0.01640625f;
-    label.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
+    /* Larger than the other HUD text, as 1.29.2's: at HUD_FONT_SIZE "20000 / 20000" fit the bar (#1035). */
+    label.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_PORTRAIT_FONT_SIZE);
     label.textalignx = FONT_JUSTIFYCENTER;
     label.textaligny = FONT_JUSTIFYBOTTOM;
-    /* 1.29.2 draws no "100000 / 100000" under the portrait: a text wider than its bar is dropped, not cut (#732,
-     * tools/parity/probes/portrait-hp.j). TODO: 1.29.2 spaces glyphs by their ink, so it also drops "20000 / 20000"
-     * and keeps "111111 / 111111"; our font spaces every digit alike (#953). */
+    /* 1.29.2 draws no "100000 / 100000" or "20000 / 20000" under the portrait: a text wider than its bar is dropped,
+     * not cut (#732, tools/parity/probes/portrait-hp.j). */
     label.flags = UILABEL_HIDE_OVERFLOW;
     /* The string has natural text width. Anchor its midpoint to the portrait
      * midpoint and its bottom edge to the Warsmash UnitPortrait offsets. */
