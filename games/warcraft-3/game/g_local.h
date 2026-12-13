@@ -3887,6 +3887,7 @@ void ai_stand(edict_t *);
 void ai_pain(edict_t *);
 void ai_idle(edict_t *);
 void unit_runwait(edict_t *, void (*callback)(edict_t * ));
+float unit_waittick(float wait);
 void unit_stand(edict_t *);
 void unit_stand_no_queue(edict_t *);
 void unit_entercombat(edict_t *, edict_t *);
