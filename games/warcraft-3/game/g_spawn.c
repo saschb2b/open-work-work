@@ -620,6 +620,7 @@ static uint32_t G_LocalMapPlayerNumber(mapInfo_t const *mapinfo) {
 void G_ResolveMapPlayers(mapInfo_t *info) {
     gi.ApplyLobbySettings(info);
     FOR_LOOP(i, MAX_PLAYERS) if (info->players[i].lobbyResolved) return;
+    if (G_TestMapPlayers(info)) return; /* the editor's Test Map seats every slot itself (g_test_map.c) */
     uint32_t const local = G_LocalMapPlayerNumber(info);
     if (info->players[local].playerType != kPlayerTypeHuman) return;
     bool const adjustable = !(info->flags & fixed_player_setting_for_custom_forces);

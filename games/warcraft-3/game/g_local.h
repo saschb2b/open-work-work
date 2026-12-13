@@ -4874,6 +4874,14 @@ void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or
 void G_CameraKeyCommand(edict_t *ent, uint32_t argc, cstring_t argv[]); /* `camera key`: EVENT_PLAYER_ARROW_* */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
 bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
+void G_SeeAll(gameClient_t *client, bool on); /* g_chat_cheats.c: iseedeadpeople's effect, on or off */
+/* g_test_map.c: the editor's Test Map switches (w3_testmap.h). Players: each slot's control and race, false when the
+ * switch is not given or refused; Start: after main(), the user's cheats; TextLine: a DisplayText line for stderr
+ * while the log switch is on; Text: it written. */
+bool G_TestMapPlayers(mapInfo_t *info);
+void G_TestMapStart(void);
+bool G_TestMapTextLine(char *out, size_t size, cstring_t text, cstring_t func);
+void G_TestMapText(jass_t *j, cstring_t text);
 /* The chat cheat codes that stay on until typed again, bits of gameClient_t.chat_cheats (g_chat_cheats.c); read by
  * fog of war, damage and spell costs through G_PlayerChatCheat. */
 typedef enum {
