@@ -1,7 +1,7 @@
 #ifdef BZ_TESTS
 /*
  * t_construction_damage_refund.c — a damaged building under construction refunds less, as 1.29.2 measures it
- * (tools/parity/probes/construct-refund.j, docs/games/warcraft-3/building-construction.md#cancel-refund-rates).
+ * (tools/parity/probes/construct-refund.j, docs/games/warcraft-3/building-construction/cancel-refund-rates.md).
  *
  * Units\MiscGame.txt's ConstructionDamageRefundPenalty=1 takes the share of the site's full life that damage took
  * while it was built off the refund: paid * ConstructionRefundRate * (1 - damage / max life), the share in single

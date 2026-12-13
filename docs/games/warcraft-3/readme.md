@@ -226,7 +226,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Research And Upgrades](research-and-upgrades.md)
 - [Research Effects: Attack Speed, Armor Type, Auras, Ultravision, Lumber, Coverage](research-effect-coverage.md)
 
-- [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
+- [Building construction](building-construction.md) — the index of the construction pages: shared build/train tech availability, structure upgrades, cancel refunds, placement validation, Human construction and power building, Repair.
 - [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
 - [Where CreateUnit puts a unit next to units](unit-placement-cells.md) — squares of pathing cells, collision 0, Ghost and Locust, measured in 1.29.2.
 
