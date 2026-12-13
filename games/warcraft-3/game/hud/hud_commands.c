@@ -116,9 +116,35 @@ static void UI_FormatTooltipLevel(cstring_t code, cstring_t tip, cstring_t ubert
             ? "Returns 5 damage plus 50% of the attacker's attack damage to melee attackers of Orc buildings."
             : "Returns 5 damage plus 20% of the attacker's attack damage to melee attackers of Orc buildings.";
     }
-    if (ubertip && *ubertip) {
+    /* The description is the detail: with Enhanced Tooltips off 1.29.2 shows the name and the cost line only. An
+     * ubertip with a requirement marks its own (UI_AppendTooltipRequirement), because the requirement shows too. */
+    if (ubertip && *ubertip && strchr(ubertip, UI_TOOLTIP_DETAIL_BEGIN))
         snprintf(out + strlen(out), out_size - strlen(out), "|n%s", ubertip);
-    }
+    else if (ubertip && *ubertip)
+        snprintf(out + strlen(out), out_size - strlen(out), "%c|n%s%c", UI_TOOLTIP_DETAIL_BEGIN, ubertip,
+                 UI_TOOLTIP_DETAIL_END);
+}
+
+/* A requirement line ("Requires: Blacksmith", the reason a button is disabled) shows with Enhanced Tooltips off too, as
+ * in 1.29.2, so it stays outside the detail the formatter would make of the whole ubertip: the description becomes
+ * detail here, and the requirement goes `first` (before it, as 1.29.2 lists a missing research) or after it. */
+void UI_AppendTooltipRequirement(gameCommandButton_t *button, cstring_t line, bool first) {
+    char desc[sizeof(button->ubertip)];
+    string_t const out = button->ubertip;
+    uint32_t const size = sizeof(button->ubertip);
+    int n;
+
+    strlcpy(desc, out, sizeof(desc));
+    if (strchr(desc, UI_TOOLTIP_DETAIL_BEGIN))
+        n = first ? snprintf(out, size, "%s|n%s", line, desc) : snprintf(out, size, "%s|n%s", desc, line);
+    else if (first)
+        n = snprintf(out, size, "%s%c%s%s%c", line, UI_TOOLTIP_DETAIL_BEGIN, *desc ? "|n" : "", desc,
+                     UI_TOOLTIP_DETAIL_END);
+    else
+        n = snprintf(out, size, "%c%s%s%c%s", UI_TOOLTIP_DETAIL_BEGIN, desc, *desc ? "|n" : "", UI_TOOLTIP_DETAIL_END,
+                     line);
+    if (n < 0 || (uint32_t)n >= size) /* the ubertip has room for the data's longest; say so when it had not */
+        fprintf(stderr, "UI_AppendTooltipRequirement: %s's tooltip is cut short\n", button->command);
 }
 
 void UI_FormatTooltip(cstring_t code, cstring_t tip, cstring_t ubertip, float manacost, string_t out, uint32_t out_size) {

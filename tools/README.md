@@ -51,7 +51,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `retail MAP [--result NAME] [--driver CMD]`, `retail --cleanup`: retail 1.29.2 under Wine on an Xvfb and in a
     Wine prefix of its own, stopped on every way out (`oww_retail.py`,
-    [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`.
+    [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`. `--clicks NAME` clicks what
+    the map asks for in its PreloadGenEnd file NAME (`oww_clicks.py`). `tests/test_oww_clicks.py`.
 - `oww_editor.py`: cross-platform client for the map editor's live AI bridge (`session.json`, `request.cmd` ->
   `response.json`), used by `oww.py editor` and `oww_mcp.py`. `tests/test_oww_editor.py`.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that

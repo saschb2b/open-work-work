@@ -25,16 +25,18 @@ bool G_TeamColorFilter(cstring_t key, uint32_t *index) {
     return true;
 }
 
-/* The colour `viewer` sees `player` in: its player colour, or with Ally Color Mode in the world (mode 2) the filter's
- * colour for the viewer itself, an ally or an enemy, as 1.29.2 drew a chat line's name (blue for its own). The
- * minimap-only mode keeps player colours, as measured; an observer, with no allies or enemies, keeps them too. */
-uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player) {
-    uint32_t index = player->ps.color;
+/* The colour `viewer` sees `owner`'s `color` in: unchanged, or with Ally Color Mode in the world (mode 2) the filter's
+ * colour for the viewer itself, an owner it is passive toward (whatever the owner's alliance back), an enemy or Neutral
+ * Hostile, as 1.29.2 drew a chat line's name, units and buildings (measured, #785). The minimap-only mode keeps player
+ * colours, as measured; so do an observer, with no allies or enemies, and Neutral Passive (measured); Neutral Victim
+ * and Extra were not measured and keep theirs. */
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, uint32_t owner, uint32_t color) {
     if (viewer->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] != WC3_MINIMAP_ALLY_COLOR_WORLD ||
-        viewer->ps.stats[PLAYERSTATE_OBSERVER]) return index;
-    cstring_t const key = viewer == player ? "ColorIndexPlayer"
-        : G_GetPlayerAlliance(&viewer->ps, &player->ps, ALLIANCE_PASSIVE) ? "ColorIndexAlly" : "ColorIndexEnemy";
-    return G_TeamColorFilter(key, &index) ? index : player->ps.color;
+        viewer->ps.stats[PLAYERSTATE_OBSERVER] || owner >= PLAYER_NEUTRAL_VICTIM) return color;
+    G_TeamColorFilter(owner == viewer->ps.number ? "ColorIndexPlayer" : owner == PLAYER_NEUTRAL_AGGRESSIVE
+        ? "ColorIndexCreep" : G_PlayerTreatsPlayerAsAlly(viewer->ps.number, owner) ? "ColorIndexAlly"
+        : "ColorIndexEnemy", &color);
+    return color;
 }
 
 /* Return whether authored unit data owns the resolved color instead of the player slot. */

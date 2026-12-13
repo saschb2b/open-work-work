@@ -2853,7 +2853,7 @@ void InitUnitData(void) {
 uint32_t G_AbilityDataGeneration(void) { return ability_data_generation; }
 
 void ShutdownUnitData(void) {
-    G_SetCustomKeys(NULL);
+    G_ResetCustomKeys();
     G_SetMapUnitOverrides(NULL);
     G_SetMapAbilityOverrides(NULL);
     G_SetMapUpgradeOverrides(NULL);

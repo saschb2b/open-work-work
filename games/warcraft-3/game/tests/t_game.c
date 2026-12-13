@@ -1904,9 +1904,10 @@ TEST(wc3_game, hero_primary_attribute_icon_shows_attribute_bonuses) {
     UI_TestSetHeroAttributesTooltip(&icon, "INT");
 
     T_STREQ(icon.Tip, "Hero Attributes:");
-    T_ASSERT(icon.Ubertip && strstr(icon.Ubertip, "Strength:\n - Each point increases hit points by 25") != NULL);
+    /* \x0e (UI_TOOLTIP_DETAIL_BEGIN) opens each effect line: it shows with Enhanced Tooltips only. */
+    T_ASSERT(icon.Ubertip && strstr(icon.Ubertip, "Strength:\x0e\n - Each point increases hit points by 25") != NULL);
     T_ASSERT(strstr(icon.Ubertip, " - Each point increases hit point regeneration") != NULL);
-    T_ASSERT(strstr(icon.Ubertip, "Agility:\n - Every 3 points increase armor by 1") != NULL);
+    T_ASSERT(strstr(icon.Ubertip, "Agility:\x0e\n - Every 3 points increase armor by 1") != NULL);
     T_ASSERT(strstr(icon.Ubertip, " - Each point increases attack speed") != NULL);
     T_ASSERT(strstr(icon.Ubertip, "Intelligence:") != NULL);
     T_ASSERT(strstr(icon.Ubertip, " - Primary Attribute") != NULL);

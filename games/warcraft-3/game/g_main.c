@@ -847,7 +847,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
     G_SetMapUpgradeOverrides(CM_GetMapInfo());
-    G_LoadCustomKeys(); /* after the map's objects, which its sections may name */
+    G_ResetCustomKeys(); /* each client sends its file before begin, after the map's objects its sections may name */
     /* SV_Map already wiped CS_IMAGES/CS_FONTS. Bind every panel once so write
      * paths do not parse FDF on first use. */
     UI_LoadHud();
@@ -2722,7 +2722,12 @@ static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
 /* Selection voices are local feedback; suppress them in snapshots for clients
  * that did not select this entity while leaving world sounds unchanged. */
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
+    gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
+    /* Ally Color Mode in the world (mode 2) draws units and buildings in the filter's colours for the viewer that chose
+     * it, as 1.29.2 did (measured, #785), its own even after SetUnitColor; every unit kept its colour before. */
+    if ((ent->svflags & SVF_MONSTER) && (state->effect_flags & EFX_TEAM_COLOR_MASK))
+        G_SetEntityTeamColor(state, G_ViewedTeamColor(viewer, ent->s.player, G_GetUnitTeamColor(ent)));
     /* Faerie Fire shares the target's sight with the caster. Keep the marked
      * model visible even when terrain blockers leave its cell shrouded. */
     if (G_FowFaerieFireRevealsUnit(player, ent))
@@ -3834,6 +3839,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientEntity = G_ClientEntity;
     globals.ClientCommand = G_ClientCommand;
     globals.ClientInput = G_ClientInput;
+    globals.ClientUserText = G_ClientUserText;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;

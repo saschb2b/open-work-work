@@ -102,7 +102,10 @@ enum clc_ops {
 
     clc_request_unit_ui = 3, // [byte num_selected] [num_selected * short entity_nums]
     clc_input = 4,           // typed focus/view/movement input; see MSG_ReadInput
+    clc_user_text = 5,       // [long size] [size bytes]: a text of the player's own, before begin (CL_GameUserText)
 };
+
+#define BZ_USER_TEXT_MAX (128 * 1024) // bytes; clc_user_text's largest text: CustomKeysSample.txt, every section, is 60 KB
 
 typedef enum t_attrib_id {
     attrib_position,
@@ -357,6 +360,7 @@ void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);
 void CL_FrameRender(uint32_t msec);
 void CL_SendCameraPreference(void);
+void CL_SendUserText(void);
 bool CL_LocalServerWorkerReady(void); /* Client has completed local world loading and begin handshake. */
 void CL_Shutdown(void);
 
@@ -495,6 +499,9 @@ bool CL_GameDefaultCamera(gameCamera_t *camera);
 /* The selected game may expose player-local zoom preferences to the universal
  * client for input prediction and its typed signon preference message. */
 bool CL_GameCameraPreferences(float *user_default, float *user_maximum);
+/* The selected game may give the universal client a text of the player's own to send before begin, which the game
+ * reads for that player (WC3: CustomKeys.txt); NULL for none. The client frees it with free(). */
+char *CL_GameUserText(uint32_t *size);
 typedef struct {
     float minimum, default_distance, maximum;
 } gameCameraZoomPolicy_t;

@@ -1875,11 +1875,25 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
     }
 }
 
+/* The tooltip as the player shows it: without its detail (UI_TOOLTIP_DETAIL_BEGIN to _END) unless `details`, and
+ * without the marker bytes either way. NULL when nothing but blanks is left, so no empty box is drawn. */
+cstring_t CL_TooltipText(cstring_t text, bool details) {
+    static char out[2048];
+    uint32_t n = 0, depth = 0;
+    for (; text && *text && n + 1 < sizeof(out); text++) {
+        if (*text == UI_TOOLTIP_DETAIL_BEGIN) depth++;
+        else if (*text == UI_TOOLTIP_DETAIL_END) depth -= depth > 0;
+        else if (details || !depth) out[n++] = *text;
+    }
+    out[n] = '\0';
+    return strspn(out, " \n") == n ? NULL : out;
+}
+
 /* Same renderer for ordinary mouse hover and focused radial-menu commands.
  * The tooltip's image/font/layout still originate from WC3's authored frame. */
 static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, cstring_t tooltip) {
-    if (!tooltip || !*tooltip || !frame || !frame->buffer.data ||
-        frame->buffer.size < sizeof(uiTooltip_t)) return;
+    tooltip = CL_TooltipText(tooltip, Cvar_Integer("cl_enhanced_tooltips", 1)); /* registered in Cvar_InitOptions */
+    if (!tooltip || !frame || !frame->buffer.data || frame->buffer.size < sizeof(uiTooltip_t)) return;
     uiTooltip_t const *tt = frame->buffer.data;
     float const PAD = 0.005f;
     rect_t screen = *scrn;

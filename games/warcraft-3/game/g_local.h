@@ -3968,7 +3968,7 @@ uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
 uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
 bool G_TeamColorFilter(cstring_t key, uint32_t *index); /* MiscData's [TeamColorFilter] index; logs a missing one */
-uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player);
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, uint32_t owner, uint32_t color);
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);
@@ -4143,9 +4143,10 @@ bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or 
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
 
 /* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
-void G_LoadCustomKeys(void);
-uint32_t G_SetCustomKeys(cstring_t text);
-cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
+void G_ResetCustomKeys(void);
+uint32_t G_SetCustomKeys(uint32_t player, cstring_t text);
+void G_ClientUserText(edict_t *ent, cstring_t text);
+cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key);
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
 bool G_CustomKeysOn(gameClient_t const *client);
 cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
@@ -4164,7 +4165,7 @@ bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstr
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);
 cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, int32_t index);
 cstring_t G_AbilityBuffArt(uint32_t buff_id);
-bool G_BuffHasTargetArt(uint32_t buff_id);
+bool G_BuffHasLastingEffect(uint32_t buff_id);
 uint32_t G_AbilityEffectCode(uint32_t ability_id, uint32_t level);
 uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation);
 void G_StopTerrainDeformation(uint32_t id, uint32_t fade_ms);
@@ -4362,6 +4363,7 @@ void UI_WriteUnitShortcutLayer(edict_t *ent);
 void UI_AddCancelButton(edict_t *);
 void UI_SetGamepadBuildMenu(bool active);
 void UI_WriteCommandButtonFrame(gameCommandButton_t const *button);
+void UI_AppendTooltipRequirement(gameCommandButton_t *button, cstring_t line, bool first);
 void UI_AddCommandButton(cstring_t);
 void UI_AddCommandButtonExtended(cstring_t code, bool research, uint32_t level);
 void UI_WriteTooltipFrame(void);
@@ -4809,10 +4811,10 @@ void G_SetFormationOn(int32_t player, bool on); /* player < 0: every player */
 bool G_FormationOn(uint32_t player);
 gameClient_t const *G_SetFormationFlip(gameClient_t const *client);
 bool G_OrderKeepsFormation(gameClient_t const *client);
-/* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
-bool G_IssueGroupMoveOrder(edict_t *, vec2_t const *slot, bool queued,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal);
+/* A group member's move or attack-move to its pre-reserved slot, kept through Shift FIFO activation. */
+bool G_IssueGroupPointOrder(edict_t *, cstring_t order, vec2_t const *slot, bool queued,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal);
 bool G_IssueUnitTargetOrder(edict_t *, cstring_t, edict_t *, bool, uint32_t);
 bool G_QueueUnitOrder(edict_t *, cstring_t, unitOrderTargetType_t, vec2_t const *, edict_t *, uint32_t, float, uint32_t);
 bool G_UnitHasActiveOrder(edict_t const *);

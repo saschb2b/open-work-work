@@ -29,9 +29,20 @@ event is drained synchronously so its JASS button action can run without
 waiting for a simulation frame.
 
 The generic interactive window uses `UI_WINDOW_MODAL | UI_WINDOW_UNIQUE |
-UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE`; it captures gameplay input without
-inventing a simulation pause. Text is resolved through `G_LevelString` and the
-existing FDF UI layer.
+UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE`: the client asks for no pause, because
+the game owns it. Text is resolved through `G_LevelString` and the existing FDF
+UI layer.
+
+**A shown dialog pauses a single-player game.** 1.29.2 stops the simulation from the moment
+`DialogDisplay(true)` shows a dialog to the player of a single-player game until the dialog is
+answered, hidden or cleared. Probe `dp.w3m` (BootyBay with a 200 s timer dialog, a `TICK n` line each
+second and `DialogDisplay` at tick 30) stayed at tick 30 and 2:51 in retail; BK's Gem TD v4.0 waits
+at "Level 1 in... 00:00:54" under its difficulty and mode dialogs. `g_dialog.c` sets the player's
+`WC3_MODAL_DIALOG` modal bit on show and on the restore after a load (modal flags are not saved),
+and clears it on a click, `DialogDisplay(false)` of the shown dialog, `DialogClear` and
+`DialogDestroy`. The existing modal policy (`G_RefreshQuestPause`) turns it into a pause only while
+exactly one client is connected, so a LAN game with two players runs on. The click's event runs on
+the next frame, which the cleared bit allows. Test: `wc3_dialog_pause.*`.
 
 ## Layout
 
