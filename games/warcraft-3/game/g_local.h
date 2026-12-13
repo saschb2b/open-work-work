@@ -4707,6 +4707,7 @@ extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event 
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
 void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
+bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);

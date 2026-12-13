@@ -1,0 +1,102 @@
+/*
+ * g_chat_cheats.c - the cheat codes 1.29.2 takes typed into a single-player game's chat (issue #623, measured in
+ * docs/games/warcraft-3/chat-cheats.md). A code is the line's first word, in any case. Its line reaches no one and no
+ * EVENT_PLAYER_CHAT trigger; the player reads "name: Cheat enabled!" (GlobalStrings CHEATENABLED), or "Cheat
+ * disabled!" (CHEATDISABLED) when a toggle went off, as a chat line of its own. A multiplayer game's line is chat.
+ */
+
+#include "g_local.h"
+
+#define CHEAT_AMOUNT 500 // gold or lumber; what greedisgood, keysersoze and leafittome give without a number (measured)
+#define CHEAT_DIGITS 9 // digits; the most of a number read, below INT32_MAX; 1.29.2 gave 1000000, more not measured
+
+/* A code's effect, given the number typed after it and whether one was. Returns whether its message is "enabled". */
+typedef bool (*chatCheatRun_t)(edict_t *ent, uint32_t number, bool typed);
+
+/* One code: the word typed and its effect. */
+typedef struct {
+    cstring_t word;
+    chatCheatRun_t run;
+} chatCheat_t;
+
+static void cheat_give(edict_t *ent, uint32_t state, uint32_t number, bool typed) {
+    G_AddResource(&ent->client->ps, state, typed ? number : CHEAT_AMOUNT);
+    G_InvalidateCommands(ent->client);
+}
+
+static bool cheat_greed(edict_t *ent, uint32_t number, bool typed) {
+    cheat_give(ent, PLAYERSTATE_RESOURCE_GOLD, number, typed);
+    cheat_give(ent, PLAYERSTATE_RESOURCE_LUMBER, number, typed);
+    return true;
+}
+static bool cheat_gold(edict_t *ent, uint32_t number, bool typed) {
+    cheat_give(ent, PLAYERSTATE_RESOURCE_GOLD, number, typed);
+    return true;
+}
+static bool cheat_lumber(edict_t *ent, uint32_t number, bool typed) {
+    cheat_give(ent, PLAYERSTATE_RESOURCE_LUMBER, number, typed);
+    return true;
+}
+
+/* riseandshine and lightsout set the clock to the authored dawn and dusk, 6:00 and 18:00 as measured. */
+static bool cheat_dawn(edict_t *ent, uint32_t number, bool typed) {
+    (void)ent; (void)number; (void)typed;
+    G_SetTimeOfDay(game.constants.dawnTimeGameHours);
+    return true;
+}
+static bool cheat_dusk(edict_t *ent, uint32_t number, bool typed) {
+    (void)ent; (void)number; (void)typed;
+    G_SetTimeOfDay(game.constants.duskTimeGameHours);
+    return true;
+}
+
+/* daylightsavings N sets the hour N, 0:00 for a number past the day's last hour (25, 30, and 12.5 read as 125);
+ * alone it stops the clock, enabled, or starts it again, disabled. */
+static bool cheat_daylight(edict_t *ent, uint32_t number, bool typed) {
+    (void)ent;
+    if (!typed) {
+        G_SuspendTimeOfDay(!level.timeofday.suspended);
+        return level.timeofday.suspended;
+    }
+    G_SetTimeOfDay(number < game.constants.gameDayHours ? (float)number : 0.0f);
+    return true;
+}
+
+static chatCheat_t const chat_cheats[] = {
+    { "daylightsavings", cheat_daylight },
+    { "greedisgood", cheat_greed },
+    { "keysersoze", cheat_gold },
+    { "leafittome", cheat_lumber },
+    { "lightsout", cheat_dusk },
+    { "riseandshine", cheat_dawn },
+};
+
+/* The number after a code as 1.29.2 read it: the second word's digits, a minus sign and letters dropped ("-100" gave
+ * 100, "12abc" 12); none when a third word follows ("greedisgood 1 2" gave nothing). */
+static uint32_t cheat_number(cstring_t args, bool *typed) {
+    char word[64] = "", more[2] = "";
+    uint32_t number = 0, digits = 0;
+    int const words = sscanf(args, "%63s %1s", word, more);
+    *typed = words >= 1;
+    if (words != 1) return 0;
+    for (cstring_t c = word; *c && digits < CHEAT_DIGITS; c++)
+        if (*c >= '0' && *c <= '9') number = number * 10 + (uint32_t)(*c - '0'), digits++;
+    return number;
+}
+
+bool G_ChatCheat(edict_t *ent, cstring_t text) {
+    char code[32];
+    int skip = 0;
+    if (!G_IsSinglePlayer() || sscanf(text, " %31s%n", code, &skip) != 1) return false;
+    FOR_LOOP(i, sizeof(chat_cheats) / sizeof(*chat_cheats)) {
+        bool typed;
+        uint32_t number;
+        if (strcasecmp(code, chat_cheats[i].word)) continue;
+        number = cheat_number(text + skip, &typed);
+        UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+        cstring_t const key = chat_cheats[i].run(ent, number, typed) ? "CHEATENABLED" : "CHEATDISABLED";
+        G_ChatDeliver(ent, UI_GetString(key), false);
+        return true;
+    }
+    return false;
+}
