@@ -158,7 +158,7 @@ ability_t const *S_SpellAbilityForCode(uint32_t code) {
     return ability && (ability->flags & AB_SPELL) && ability->proc ? ability : NULL;
 }
 
-uint32_t S_SpellLevel(edict_t *caster, uint32_t code) {
+uint32_t S_SpellLevel(edict_t const *caster, uint32_t code) {
     if (!caster) {
         return 1;
     }
@@ -1268,7 +1268,7 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
 /* The caster's cast point or backswing in ms: its UnitWeapons castpt or castbsw (The Frozen Throne), else its
  * UnitData's (Reign of Chaos). Measured in 1.29.2 (spell-cast-phases.md): an item's use has neither; an instant
  * spell has no cast point, and a backswing only when its profile names a cast animation (Fan of Knives' spell,slam,
- * not Divine Shield). */
+ * not Divine Shield); Blink's cast point is its own Dur1 (0.33 s), not the Warden's 0.5 s castpt (issue #620). */
 static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t const *item, bool backswing) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     UnitWeapons_t const *w = caster->data.UnitWeapons;
@@ -1283,6 +1283,8 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
         anim = FindConfigValue(name, "Animnames");
         if (!backswing || !anim || !*anim) return 0;
     }
+    if (spell && spell->proc == CAbilityBlink && !backswing)
+        return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
