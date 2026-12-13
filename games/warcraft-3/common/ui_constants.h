@@ -23,6 +23,8 @@
 #define BZ_WC3_WINDOW_RESULT MAKEFOURCC('R','S','L','T') // opaque class/instance ID; identifies the singleton victory/defeat result window
 #define BZ_WC3_WINDOW_SCORE MAKEFOURCC('S','C','O','R') // opaque WC3 score-screen modal; no client WC3 policy
 #define BZ_WC3_WINDOW_SAVE_SPLASH MAKEFOURCC('S','A','V','E') // opaque class/instance ID; the "Saving Game..." box
+#define BZ_WC3_WINDOW_SAVE_REPLAY MAKEFOURCC('R','P','L','Y') // opaque class/instance ID; the score screen's Save Replay panel
+#define BZ_WC3_WINDOW_REPLAY_ASK MAKEFOURCC('R','P','L','Q') // opaque class/instance ID; its overwrite/delete Yes/No box
 #define WC3_MODAL_QUEST  (1u << 0) // modal owner bit; retained for the Quest/JASS ownership compatibility path
 #define WC3_MODAL_CLIENT (1u << 1) // modal owner bit; tracks whether the client has any open modal window
 #define WC3_MODAL_DIALOG (1u << 2) // modal owner bit; a script dialog is shown to this player (g_dialog.c)

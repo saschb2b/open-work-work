@@ -3376,6 +3376,8 @@ void G_ScoreTransitionScroll(edict_t *player, float position);
 void G_ScoreTransitionSort(edict_t *player, uint32_t column);
 void G_ScoreTransitionToggleTeams(edict_t *player);
 void G_ScoreTransitionToggleAllyColors(edict_t *player);
+void G_ScoreTransitionShow(edict_t *player);
+struct wc3ScoreView_s *G_ScoreViewer(edict_t *player, uint32_t *slot); /* NULL unless the score screen awaits them */
 #ifdef BZ_TESTS
 bool G_ScoreTransitionPending(void);
 void G_TestResetScoreTransition(void);
@@ -3682,6 +3684,9 @@ void G_EndSaveSplash(void);
 void G_MultiplayerSaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
+bool UI_ShowSaveReplay(edict_t *ent, cstring_t name); /* hud/hud_save_replay.c: the score screen's Save Replay */
+void UI_HideSaveReplay(edict_t *ent);
+bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -4711,6 +4716,9 @@ void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_statu
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
+void CMD_ScoreScreenReplay(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
+void CMD_ScoreScreenReplaySave(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
+void CMD_ScoreScreenReplayDelete(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
 bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);

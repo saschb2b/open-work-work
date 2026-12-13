@@ -3707,6 +3707,9 @@ clientCommand_t clientCommands[] = {
     { "scorescreen_sort", CMD_ScoreScreenSort },
     { "scorescreen_teams", CMD_ScoreScreenTeams },
     { "scorescreen_allycolors", CMD_ScoreScreenAllyColors },
+    { "scorescreen_replay", CMD_ScoreScreenReplay },
+    { "scorescreen_replay_save", CMD_ScoreScreenReplaySave },
+    { "scorescreen_replay_delete", CMD_ScoreScreenReplayDelete },
     { "allycolors", CMD_MinimapAllyColors },
     { "creepcamps", CMD_MinimapCreepCamps },
     { "formation", CMD_Formation },
@@ -3778,12 +3781,7 @@ static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[
      * The read-only `status` stays: a scripted driver must see the score screen to pass it. */
     if (G_ScoreTransitionTerminal() &&
         (!argc || !argv || !argv[0] ||
-         (strcmp(argv[0], "scorescreen_continue") && strcmp(argv[0], "status") &&
-          strcmp(argv[0], "scorescreen_tab") &&
-          strcmp(argv[0], "scorescreen_sort") &&
-          strcmp(argv[0], "scorescreen_scroll") &&
-          strcmp(argv[0], "scorescreen_teams") &&
-          strcmp(argv[0], "scorescreen_allycolors")))) return;
+         (strncmp(argv[0], "scorescreen_", strlen("scorescreen_")) && strcmp(argv[0], "status")))) return;
     /* A multiplayer pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
     if (argc && argv && G_PauseRefuses(ent, argv[0])) return;
     /* Victory/defeat buttons can execute synchronous Blizzard.j after the
