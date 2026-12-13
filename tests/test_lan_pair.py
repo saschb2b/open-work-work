@@ -41,6 +41,41 @@ class GameStatus(unittest.TestCase):
             thread.join()
 
 
+@unittest.skipUnless(sys.platform.startswith("linux"), "reads the stopped state from /proc")
+class StallHost(unittest.TestCase):
+    def run_stall(self, guest_line: str) -> tuple[list[bool], str]:
+        """--slow-host against a made-up host (a sleeping child) and a guest on its loading screen that logs
+        guest_line while the host is frozen. Returns the checks and the host's state during the stall."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = instance(Path(tmp))
+            guest = lan_pair.Instance("Guest1", "native", Path(tmp), argparse.Namespace(slow_guest=0, keep=False))
+            (guest.dir / "log.txt").write_text("UI_SetScreen: game-setup -> (null)\n", encoding="utf-8")
+            host.proc = lan_pair.subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            seen = []
+
+            def stalled(seconds):
+                seen.append(Path(f"/proc/{host.proc.pid}/stat").read_text().split()[2])
+                with open(guest.dir / "log.txt", "a", encoding="utf-8") as log:
+                    log.write(guest_line)
+            results = []
+            try:
+                with mock.patch.object(lan_pair.time, "sleep", side_effect=stalled):
+                    lan_pair.stall_host(host, [guest], 15, lambda label, ok: results.append(ok) or ok)
+                running = Path(f"/proc/{host.proc.pid}/stat").read_text().split()[2]
+            finally:
+                host.proc.kill()
+                host.proc.wait()
+            return results, seen[0] + ("T" if running == "T" else "-")
+
+    def test_the_host_is_frozen_and_the_guest_waits(self):
+        """T: stopped during the stall; -: running again (R or S) after it."""
+        self.assertEqual(self.run_stall("CL_SendBegin: sending begin\n"), ([True, True], "T-"))
+
+    def test_a_guest_that_timed_out_fails(self):
+        results, _ = self.run_stall("CL_Disconnect: Connection to host timed out.\n")
+        self.assertEqual(results, [True, False])
+
+
 class SaveGame(unittest.TestCase):
     def run_save(self, run: Path, host_keeps_guest_save: bool = False):
         """save_game against two made-up games: each takes the command file it is handed, takes a screenshot on every
