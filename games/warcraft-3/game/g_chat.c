@@ -126,18 +126,33 @@ static bool G_ChatPrivateTarget(gameClient_t const *client, uint32_t player) {
     return target && target != client && G_ChatPlays(target) && G_ChatSlot(target)->playerType == kPlayerTypeHuman;
 }
 
+cstring_t G_ChatToName(chatTo_t to) { return to > CHAT_TO_UNSET && to < CHAT_TO_COUNT ? chat_targets[to].name : ""; }
+
+/* The Messaging dialog's choices: the popup shows the private target while Enter chats to it, else the first player. */
+void G_ChatChoices(gameClient_t *client, chatChoices_t *out) {
+    *out = (chatChoices_t){ .to = G_ChatTarget(client), .watches = G_ChatWatches(client), .shown = MAX_PLAYERS };
+    FOR_LOOP(player, MAX_PLAYERS)
+        if (!out->watches && G_ChatPrivateTarget(client, player)) out->players[out->count++] = player;
+    if (out->to == CHAT_TO_PLAYER && G_ChatPrivateTarget(client, client->chat.player)) out->shown = client->chat.player;
+    else if (out->count) out->shown = out->players[0];
+}
+
 /* chatto all|allies|observers|player N: the target Enter chats to from now on, as 1.29.2's chat dialog picks it. An
- * observer keeps the observers, the only target its dialog takes; a refused pick keeps the last good one. */
+ * observer keeps the observers, the only target its dialog takes; a refused pick keeps the last good one. The
+ * Messaging dialog is authored again for a client that has it open. */
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     gameClient_t *client = ent ? ent->client : NULL;
     uint32_t to = CHAT_TO_ALL, player = 0;
     if (!client || argc < 2) return;
     while (to < CHAT_TO_COUNT && strcmp(argv[1], chat_targets[to].name)) to++;
     if (to == CHAT_TO_PLAYER) player = argc > 2 ? (uint32_t)strtoul(argv[2], NULL, 10) : MAX_PLAYERS;
-    if (to == CHAT_TO_COUNT || G_ChatWatches(client) || (to == CHAT_TO_PLAYER && !G_ChatPrivateTarget(client, player))) {
+    /* An observer's dialog checks Observers and runs it; only another target is refused. */
+    if (to == CHAT_TO_COUNT || (G_ChatWatches(client) && to != CHAT_TO_OBSERVERS) ||
+        (to == CHAT_TO_PLAYER && !G_ChatPrivateTarget(client, player))) {
         fprintf(stderr, "WC3 chat: player %u may not chat to %s %s\n", client->ps.number, argv[1], argc > 2 ? argv[2] : "");
         return;
     }
     client->chat.to = (uint8_t)to, client->chat.player = (uint8_t)player;
     UI_WriteMessageInputLayout(ent);
+    UI_WriteChatDialog(ent, true);
 }

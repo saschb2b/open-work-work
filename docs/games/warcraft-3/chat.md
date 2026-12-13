@@ -36,7 +36,13 @@ guest and computers, then with the guest on the Observer team ([observers](obser
 | The game authors one prompt per line editor: two `UI_STAT_CLIENT_MESSAGE_TEXT` strings, frame value 0 for `messagemode`, 1 for `messagemode2`; the client draws the open editor's | `UI_WriteMessageInputLayout` in `game/hud/hud_multiboard.c`, `SCR_GetStringValue` in `client/cl_layout.c` |
 | `say` goes to the player's target, `say_all` to everyone; an observer's both go to the observers | `CMD_Say`, `CMD_SayAll` in `g_commands.c`, `G_ChatTarget` in `g_chat.c` |
 | The target starts unset and resolves on use: Allies when another playing player is allied (passive), else All; All in a single-player game | `G_ChatDefault`, `G_ChatTarget` |
-| `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog will, and authors the prompts again | `G_ChatToCommand` |
+| `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog does, and authors the prompts and the open Messaging dialog again | `G_ChatToCommand` |
+| F12 and the Chat button run `log`: a single-player game's Message Log, a multiplayer game's Messaging dialog | `CMD_Log` in `g_commands.c` |
+| The Messaging dialog (`ChatDialog.fdf`): a radio button per target, Enter's checked, each running `chatto`; Send to Player's names the player its popup shows | `UI_WriteChatDialog` in `game/hud/hud_chat.c`, `G_ChatChoices` |
+| The Send to Player popup: the other humans who play, rows `name<TAB>number`, action `command_popup chatto player` (the client sends `chatto player N`); its title is the private target while Enter chats to it, else the first player | `ChatPlayerPopup`, [command popups](../../architecture/client-windows.md#server-authored-cvar-controls) |
+| The history is the player's message log, a line each (the Log puts a blank line between entries); OK closes | `UI_MessageLogText` in `game/hud/hud_log.c` |
+| An observer's dialog takes only Send to Observers; the other buttons and the popup are disabled | `UI_WriteChatDialog` |
+| `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
 | The line (tag from `CHAT_RECIPIENT_*`, the name in its player colour) goes to each connected recipient's message area only | `G_ChatLine`, `G_ChatDeliver` |
 | Chat triggers (`TriggerRegisterPlayerChatEvent`) fire for every target | `G_PlayerChat` |
 | The target is saved with the client (`gameClient_t.chat`, save version 193) | `g_save.c` |
@@ -55,13 +61,20 @@ format string.
 - `wc3_save.chat_target_round_trips`: a private target survives a save.
 - `client_input.message_mode_two_has_its_own_prompt_and_command`: Shift+Enter's editor draws its own prompt and sends
   `say_all`.
+- `wc3_chat_dialog.*` in `game/tests/t_chat_dialog.c`: the Chat button opens the Messaging dialog with Enter's target
+  checked, the popup lists the other humans who play, a pick refreshes the open dialog, an observer may only pick the
+  observers, the history, and a single-player game's Log. The fixture `ChatDialog.fdf` in
+  `tests/resources-src/TestUI/FrameDef/UI/` names and nests the frames as 1.29.2's does.
+- `net.window_command_popup_sends_the_picked_rows_value`: the client side of the player popup.
 - `tools/lan_pair.py --chat`: a 2v2 on LAN; the host chats to its allies, to everyone and privately to an enemy, and
   the host's replay (what the server sent each client, recorded at the netchan) shows which client was sent which line.
 
 ## Not done
 
-- The Messaging dialog (F12, the Chat button): its radio buttons, player popup and Chat History. Until then `chatto`
-  is the way to pick a target.
+- Not measured in 1.29.2, so the dialog does what its controls say: a radio button takes effect at its click (retail
+  has no Cancel, only OK, and Escape was not tried); a pick in the popup also checks Send to Player; whether the Chat
+  History lists the game's text messages (`DisplayTextToPlayer`) besides chat lines, as the single-player Log does; and
+  the Send to Player button and popup with no other human in the game (disabled here).
 - The name's colour comes from the default palette; a viewer with Ally Color Mode on sees it in that palette in
   retail.
 - Squelch.

@@ -385,6 +385,10 @@ def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Pa
     time.sleep(4)
     for inst in (host, ally, enemy):
         print(f"     screenshot {inst.name} after the chat: {inst.screenshot(run_dir, '-chat') or 'none'}")
+    # F12 (the Chat button's log command) opens the Messaging dialog: Send to Player checked, the enemy in its popup.
+    host.command("cmd log")
+    time.sleep(2)
+    print(f"     screenshot {host.name}'s Messaging dialog: {host.screenshot(run_dir, '-messaging') or 'none'}")
     host.stop()  # the game ends: LastReplay.owr.part is closed as LastReplay.owr
     replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
     if not check("the host closed the game's replay", bool(replays)):
@@ -497,8 +501,8 @@ def main() -> int:
                          "ends the game, which shows the guest Game over")
     ap.add_argument("--chat", action="store_true",
                     help="a 2v2 (the host and the first guest against the second and a computer): the host chats to "
-                         "its allies, to everyone and to the second guest alone, and its replay shows which client "
-                         "was sent which line")
+                         "its allies, to everyone and to the second guest alone, opens the Messaging dialog (F12), "
+                         "and its replay shows which client was sent which line")
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
