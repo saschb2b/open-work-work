@@ -314,20 +314,23 @@ def row_team(inst: Instance, row: str) -> int | None:
 
 def step_team(inst: Instance, row: str, want: int | None) -> bool:
     """Step row's team button on inst until inst's lobby shows team `want`. A step carries the row's choices as inst
-    last saw them, so each waits for inst's own lobby to show the step before the next."""
+    last saw them, so each waits until inst's newest line for the row shows it (an older line of another team in the
+    log once ended the wait at once, and the extra steps overshot)."""
     for _ in range(12):  # a map has at most 12 teams
         team = row_team(inst, row)
         if team is None or want is None or team == want:
             break
         inst.command(f"menu_game_setup_slot_team_next {row}")
-        inst.wait(rf'client lobby slot {row}(?: local)?: .* team=(?!{team}\b)\d+ ', 10)
+        end = time.time() + 10
+        while row_team(inst, row) == team and time.time() < end:
+            time.sleep(0.5)
     return want is not None and row_team(inst, row) == want
 
 
 def team_up(host: Instance, ally: Instance, enemy: Instance, check) -> None:
     """A 2v2 for --chat: the ally steps its team button to the host's team, and the host seats a computer in the last
     open row and steps it to the enemy's team."""
-    rows = {inst.name: re.findall(rf'client lobby slot (\d+): .*name="{inst.name}"', host.log())
+    rows = {inst.name: re.findall(rf'client lobby slot (\d+)(?: local)?: .*name="{inst.name}"', host.log())
             for inst in (host, ally, enemy)}
     if not check("the host's lobby shows the three players", all(rows.values())):
         return
@@ -342,6 +345,9 @@ def team_up(host: Instance, ally: Instance, enemy: Instance, check) -> None:
     host.command(f"menu_game_setup_slot_type {row} 2")
     check("the host seats a computer", host.wait(rf'client lobby slot {row}: .* type=computer ', 15))
     check(f"the computer joined {enemy.name}'s team", step_team(host, row, row_team(host, rows[enemy.name][-1])))
+    time.sleep(2)  # a late step would show here: the 2v2 must hold until Start
+    teams = [row_team(host, r) for r in (rows[host.name][-1], rows[ally.name][-1], rows[enemy.name][-1], row)]
+    check(f"the lobby holds the 2v2 (teams {teams})", teams[0] == teams[1] and teams[2] == teams[3] != teams[0])
 
 
 def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Path, check) -> None:
