@@ -30,8 +30,9 @@ authored `EscMenuOptionsPanel` Sound page, whose checkboxes and sliders edit cli
 [server-authored cvar controls](../../architecture/client-windows.md#server-authored-cvar-controls); OK accepts, while Cancel
 and Escape restore the values from before the page was opened. Help and Tips remain visibly disabled. Open Work Work enables the authored `RestartButton` for single-player missions, labels it `Restart Mission`, and
 routes it through the existing deferred current-map reload used by `RestartGame`; multiplayer keeps the button visible but disabled.
-Current Warsmash disables `PauseButton`. Open Work Work hides that duplicate control and keeps `ReturnButton` as the menu's single
-resume action.
+Current Warsmash disables `PauseButton`. In single player Open Work Work hides it, the open menu already pausing, and
+keeps `ReturnButton` as the menu's single resume action. In a multiplayer game it is 1.29.2's Pause Game, Resume Game
+while a pause holds ([multiplayer pause](pause-and-modal-ui.md#multiplayer-pause)).
 
 ## Open Work Work Data Flow
 
@@ -160,7 +161,8 @@ from the following client frame after the callback has returned.
 - The overwrite-confirm panel remains disabled. Saving an existing name overwrites it immediately.
 - Help and Tips remain disabled. Only the Sound page of Options is functional; its other pages and category toggles are disabled.
 - Restart Mission is enabled only in single-player and reloads the current `map` cvar through `G_RequestRestartGame(false)`.
-- The in-game pause button is an Open Work Work extension over the cited current Warsmash behavior: both Pause and Return resume/close.
+- The single-player menu shows no Pause button: Return to Game resumes. The multiplayer menu's Pause Game and Resume
+  Game follow 1.29.2 ([multiplayer pause](pause-and-modal-ui.md#multiplayer-pause)).
 - F10 opens the menu through the established Open Work Work binding. Current Warsmash Java itself wires the upper menu button but not its
   keyboard F10 route.
 

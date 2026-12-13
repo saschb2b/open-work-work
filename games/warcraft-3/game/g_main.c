@@ -54,7 +54,6 @@ static bool entity_is_pathing_ignored(edict_t const *ent);
 extern jassModule_t jass_funcs[];
 
 static void G_StartScripts(void);
-static void G_RefreshPauseState(void);
 static void G_CheckTimeOfDayEvents(float before, float after);
 static void InitConstants(void);
 static void G_ApplyMapGameDataSet(mapInfo_t const *mapinfo);
@@ -2328,8 +2327,10 @@ void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name) {
     G_InvalidateUnitShortcutsForUnit(ent);
 }
 
-static void G_RefreshPauseState(void) {
-    gi.SetPaused(level.script_paused || level.modal_paused || score_transition.terminal);
+/* Every reason the simulation stops, combined: a map's PauseGame, a single player's open modal, a finished game, and a
+ * multiplayer Pause Game (level.pause, g_pause.c). */
+void G_RefreshPauseState(void) {
+    gi.SetPaused(level.script_paused || level.modal_paused || score_transition.terminal || level.pause.by);
 }
 
 /* Quest presentation is local, so only a single connected client may promote
