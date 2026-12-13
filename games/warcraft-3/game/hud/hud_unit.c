@@ -609,7 +609,7 @@ static bool G_HasCommandRawcode(gameCommandButton_t const *buttons, uint8_t coun
 static void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_t research,
                                             int32_t required_level) {
     char code[5] = {0};
-    char description[sizeof(button->ubertip)];
+    char line[256];
     cstring_t name;
 
     if (!button || !research) return;
@@ -618,16 +618,8 @@ static void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_
     if (!name || !*name) name = FindConfigValue(code, STR_TIP);
     if (!name || !*name) name = code;
     name = G_CleanTooltipString(G_StringForLevel(name, (uint32_t)MAX(1, required_level)), 0);
-    strlcpy(description, button->ubertip, sizeof(description));
-    button->ubertip[0] = '\0';
-    strlcpy(button->ubertip, "|cffffcc00Requires:|r|n|cffffcc00 - ",
-            sizeof(button->ubertip));
-    strlcat(button->ubertip, name, sizeof(button->ubertip));
-    strlcat(button->ubertip, "|r", sizeof(button->ubertip));
-    if (description[0]) {
-        strlcat(button->ubertip, "|n", sizeof(button->ubertip));
-        strlcat(button->ubertip, description, sizeof(button->ubertip));
-    }
+    snprintf(line, sizeof(line), "|cffffcc00Requires:|r|n|cffffcc00 - %s|r", name);
+    UI_AppendTooltipRequirement(button, line, true);
 }
 
 static void G_AddMagicSentryIndicator(edict_t *ent, gameCommandButton_t *buttons,
@@ -950,14 +942,13 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
 }
 
 static void G_DisableCommandButton(gameCommandButton_t *button, cstring_t reason) {
-    size_t used;
+    char line[256];
 
     if (!button) return;
     button->disabled = 1;
     if (!reason || !*reason) return;
-    used = strlen(button->ubertip);
-    snprintf(button->ubertip + used, sizeof(button->ubertip) - used,
-             "%s|cffffcc00%s|r", used ? "|n" : "", reason);
+    snprintf(line, sizeof(line), "|cffffcc00%s|r", reason);
+    UI_AppendTooltipRequirement(button, line, false);
 }
 
 /* One dead Hero's button on an Altar's card (its Revivetip, "revive:<entity>") or a Tavern's (its Awakentip,

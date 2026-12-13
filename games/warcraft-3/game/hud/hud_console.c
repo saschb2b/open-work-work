@@ -196,6 +196,19 @@ void UI_TestFormatUpkeepLegend(string_t out, uint32_t out_size, cstring_t info, 
     if (out && out_size) out[0] = '\0';
     UI_FormatUpkeepLegend(out, out_size, info, use_wood_info);
 }
+
+static void UI_SetResourceTooltip(frameDef_t *frame, resourceTooltipText_t *storage,
+                                  cstring_t label_key, cstring_t label_fallback, cstring_t ubertip_key);
+
+/* The gold tooltip as the wire carries it: its Tip, a newline and its Ubertip (UI_CopyFrameBase). */
+cstring_t UI_TestResourceTooltip(void) {
+    static char text[RESOURCE_TOOLTIP_TIP_SIZE + RESOURCE_TOOLTIP_UBERTIP_SIZE + 2];
+    resourceTooltipText_t storage;
+    frameDef_t frame = { 0 };
+    UI_SetResourceTooltip(&frame, &storage, "COLON_GOLD", "Gold:", "RESOURCE_UBERTIP_GOLD");
+    snprintf(text, sizeof(text), "%s\n%s", frame.Tip, frame.Ubertip ? frame.Ubertip : "");
+    return text;
+}
 #endif
 
 static void UI_SetResourceTooltip(frameDef_t *frame, resourceTooltipText_t *storage,
@@ -210,7 +223,8 @@ static void UI_SetResourceTooltip(frameDef_t *frame, resourceTooltipText_t *stor
     /* {value} is expanded on the client from this frame's Stat binding. This
      * deliberately follows the same replicated playerstate used to draw the
      * resource bar instead of freezing the value into an older layout packet. */
-    snprintf(storage->tip, sizeof(storage->tip), "%s {value}", label);
+    /* All detail: with Enhanced Tooltips off 1.29.2 shows no resource tooltip. */
+    snprintf(storage->tip, sizeof(storage->tip), "%c%s {value}", UI_TOOLTIP_DETAIL_BEGIN, label);
     snprintf(storage->ubertip, sizeof(storage->ubertip), "%s", body ? body : "");
     frame->Tip = storage->tip;
     frame->Ubertip = storage->ubertip[0] ? storage->ubertip : NULL;
@@ -230,7 +244,7 @@ static void UI_SetUpkeepTooltip(frameDef_t *frame, resourceTooltipText_t *storag
     /* UPKEEP_* strings carry their own Warcraft color prefix and intentionally
      * omit the reset. Close it before the income-rate line so the following
      * authored text does not inherit the tier color. */
-    snprintf(storage->tip, sizeof(storage->tip), "%s %s|R|n%s %ld%%",
+    snprintf(storage->tip, sizeof(storage->tip), "%c%s %s|R|n%s %ld%%", UI_TOOLTIP_DETAIL_BEGIN,
              upkeep_prefix, upkeep_label, income_prefix, (long)gold_rate);
     UI_FormatUpkeepUbertip(storage->ubertip, sizeof(storage->ubertip));
     frame->Tip = storage->tip;
