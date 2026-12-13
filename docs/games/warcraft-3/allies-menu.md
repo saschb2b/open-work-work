@@ -26,6 +26,30 @@ changes feed the existing fog and command-authority paths. Gold/lumber transfer
 fields remain presentation-only until there is an authoritative resource-transfer
 operation with map-flag and balance validation.
 
+## Race icons
+
+Beside each name, before the Ally checkbox, a row shows the player's race, as Reforged 2.0 does (#567; 1.29.2 shows
+none). `AllianceSlot.fdf` has no frame for it, so `hud_allies.c` spawns one texture per row, anchored to the row's
+`AllyCheckBox`.
+
+- **What it shows.** A player allied toward the viewer (`ALLIANCE_PASSIVE` from that player to the viewer) shows the
+  race it plays. A player who picked Random (`RACE_PREF_RANDOM`, which `jass.race_pref` keeps after the start draws a
+  race) shows the Random icon to everyone else, for the whole game, also under the lobby's Random Races. A player who
+  picked a race shows it to everyone, as the lobby already did.
+- **Why the whole game.** Reforged's rule for a Random enemy is unmeasured. Revealing the race once a unit has been
+  seen would need per-viewer state and a save field. It would add nothing scouting had not already told the player.
+  The icon says what is true, that the player picked Random, and the drawn race never reaches an enemy's client:
+  its path is not even registered for that window. Chosen through the `game-design` skill: honest information,
+  scouting kept as a skill.
+- **Art.** The Battle.net chat icons `UI\Widgets\BattleNet\chaticons\tier2-<race>.blp`. The score screen's
+  `scorescreen-player-<race>.blp` are the same portraits framed, and there is no Random one; `tier2-random.blp` is
+  the only Random race icon in the 1.29.2 archives. A chat icon's portrait is the opaque 36x36 texels at (0,14) of
+  its 64x64 texture, so the frame's texture coordinates crop to it; drawn whole, the icon shrinks to a dim smudge.
+- **Tests.** `t_allies_race.c` writes the dialog of a 2v2 (a Random ally, a Random enemy, a Night Elf enemy) and
+  reads the race icon of each row from the window it sends, from both sides. The fixtures
+  `TestUI/FrameDef/UI/AllianceDialog.fdf` and `AllianceSlot.fdf` are synthetic copies of the stock frame names and
+  anchors.
+
 ## Layout and scrolling
 
 `AllianceBackdrop` is pinned to both corners of `AllianceDialog` because the
