@@ -90,6 +90,47 @@ script_paused || quest_paused
 
 Quest pause is intentionally single-client-only. A local campaign Quest dialog may freeze its simulation, but one player's F9/Quest UI must not globally stop a multi-client match.
 
+A third source, `level.pause.by`, is a player's Pause Game in a multiplayer game
+([Multiplayer pause](#multiplayer-pause)). `G_RefreshPauseState` (`g_main.c`) ORs it with the others.
+
+## Multiplayer pause
+
+Measured in 1.29.2 on LAN (two instances, Booty Bay, 2026-12-13, issue
+[#554](https://github.com/saschb2b/open-work-work/issues/554)):
+
+| What | 1.29.2 |
+|---|---|
+| Game menu in a multiplayer game | Pause Game first, Save Game, Load Game disabled; End Game's Restart Mission disabled |
+| Pause | `PAUSE_GAME_NOTIFY`: "aguesty paused the game. <2 timeouts remaining>" to everyone, the name in its player colour |
+| Timeouts | 3 a player: <2, <1, <0; then that player's Pause Game is disabled |
+| Resume | any player resumes any pause, even one with no timeouts left: `RESUME_GAME_NOTIFY` "ahosty has resumed the game." |
+| Referee | pauses with `PAUSE_GAME_NOTIFY_NO_TIMEOUT` ("obsy paused the game."), no count; the players' Resume is disabled during it |
+| Observer | Pause and Resume disabled |
+| While paused | every world dims to 0.40 of its brightness, the HUD does not; no selection and no order takes; chat works |
+| The menu | stays open on the pauser's screen with Resume Game; open menus elsewhere turn Pause Game into Resume Game and back |
+| F10 / Return to Game | closes the menu; the game stays paused |
+| Auto-resume | none within 75 seconds |
+| Score screen | Elapsed Time leaves the paused time out |
+
+How it runs here:
+
+| Piece | Where |
+|---|---|
+| `menu_pause_game` / `menu_resume_game` (the button), the timeouts, the lines, the dim | `games/warcraft-3/game/g_pause.c` |
+| Who may press it (`G_PauseAllowed`): observers never, referees always, a player while it has timeouts | `g_pause.c` |
+| Orders and selection refused while paused (`G_PauseRefuses`, a list of commands) | `g_pause.c`, called first in `G_ClientCommand` |
+| Lines given while paused (the pause line, chat) written after the command, since the frame that writes messages does not run (`G_PauseFlushMessages`) | `g_pause.c`, called last in `G_ClientCommand` |
+| The button: hidden in single player, Pause Game or Resume Game in multiplayer | `MenuConfigurePause` in `hud/hud_menu.c` |
+| Open menus rewritten on pause and resume: `level.pause.menu_main` marks clients whose menu was last written on its main panel, and the rewrite carries `UI_WINDOW_REFRESH`, which the client drops when that window is closed | `G_PauseMenuShown`, `UI_RefreshMainMenu`, `client/cl_window.c` |
+| The dim: `player_t.cinefade` 0.6, the black overlay the client draws over the 3D view only (`SCR_SetupViewBlend`), already on the wire | `g_pause.c` |
+
+`level.pause` is not saved, so a loaded game starts unpaused with every player's three pauses. Whether 1.29.2 keeps the
+count across a loaded multiplayer save is not measured (a guest could not join a loaded game under Wine).
+
+Tests: `wc3_lan_pause.*` (`games/warcraft-3/game/tests/t_lan_pause.c`), `client_window.refresh_*`
+(`games/warcraft-3/tests/test_client_window_refresh.c`); between two processes
+`tools/lan_pair.py --guest native --pause`.
+
 Each WC3 client tracks `quest_dialog_open`. Disconnect clears that ownership and recomputes pause state, preventing an abandoned modal from leaving the server paused.
 
 ## Modal Window Input

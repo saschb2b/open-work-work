@@ -271,9 +271,12 @@ static void MenuConfigureMainSaveLoad(void) {
 /* Localized GlobalStrings label (with its hotkey colour codes), English fallback. */
 static cstring_t HudMenuString(cstring_t key, cstring_t fallback) {
     static uint32_t warned;
-    cstring_t value = UI_GetString(key);
+    cstring_t value;
     uint32_t bit;
 
+    /* The KEY_* labels are GlobalStrings.fdf's; a menu written before another HUD part loaded it read none. */
+    UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+    value = UI_GetString(key);
     if (value && *value && strcmp(value, key)) return value;
     if (!strcmp(key, "KEY_RESUME_GAME")) bit = 1u;
     else if (!strcmp(key, "KEY_RETURN_TO_GAME")) bit = 2u;
@@ -446,7 +449,21 @@ static uint32_t MenuWindowFlags(edict_t const *ent) {
            (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0);
 }
 
-static void MenuWrite(edict_t *ent, menuPanel_t panel) {
+/* Pause Game in a multiplayer game (g_pause.c): Resume Game while a pause holds, enabled as G_PauseAllowed says, as
+ * 1.29.2's menu showed it to players, observers and referees. A single-player game pauses while its menu is open, so
+ * there the button stays hidden and Return to Game resumes. */
+static void MenuConfigurePause(edict_t const *ent) {
+    bool const paused = level.pause.by;
+    UI_SetHidden(hud.menu.PauseButton, G_IsSinglePlayer());
+    if (G_IsSinglePlayer()) return;
+    cstring_t const label = paused ? HudMenuString("KEY_RESUME_GAME", "Resume Game")
+                                   : HudMenuString("KEY_PAUSE_GAME", "Pause Game");
+    UI_SetText(hud.menu.PauseButtonText, "%s", label);
+    MenuSetButton(hud.menu.PauseButton, G_PauseAllowed(ent->client), paused ? "menu_resume_game" : "menu_pause_game");
+}
+
+/* `extra` adds window flags: UI_WINDOW_REFRESH rewrites a menu only where it is still open (UI_RefreshMainMenu). */
+static void MenuWrite(edict_t *ent, menuPanel_t panel, uint32_t extra) {
     if (!ent || !ent->client || !ent->client->connected) return;
     /* Decorated Esc-menu art is resolved while the FDF is first loaded, so
      * establish the recipient's race skin before entering the template cache. */
@@ -461,8 +478,10 @@ static void MenuWrite(edict_t *ent, menuPanel_t panel) {
     UI_SetEnabled(hud.menu.RestartButton, G_IsSinglePlayer());
     UI_SetEnabled(hud.menu.ReturnButton, !MenuReturnLocked(ent));
     MenuSelectPanel(panel);
+    MenuConfigurePause(ent);
+    G_PauseMenuShown(ent, panel == MENU_PANEL_MAIN);
     UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
-        .id = BZ_WC3_WINDOW_MENU, .class_id = BZ_WC3_WINDOW_MENU, .flags = MenuWindowFlags(ent)));
+        .id = BZ_WC3_WINDOW_MENU, .class_id = BZ_WC3_WINDOW_MENU, .flags = MenuWindowFlags(ent) | extra));
     UI_SetCurrentClient(NULL);
 }
 
@@ -528,6 +547,7 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
 
     UI_SetCurrentClient(ent->client);
     MenuSelectSavePanel(panel);
+    G_PauseMenuShown(ent, false);
     /* Reuse the same unique menu identity as MainPanel. Replacing the window
      * preserves modal ownership while Main <-> Save/Load transitions occur. */
     UI_WriteWindowStart(&MAKE(uiWindowDef_t, .id = BZ_WC3_WINDOW_MENU, .class_id = BZ_WC3_WINDOW_MENU, .flags = MenuWindowFlags(ent)));
@@ -581,21 +601,27 @@ static void MenuWriteOptions(edict_t *ent, menuOptionsPanel_t panel) {
     if (!ent || !ent->client || !ent->client->connected || !hud.options.EscMenuOptionsPanel) return;
     UI_SetCurrentClient(ent->client);
     MenuSelectOptionsPanel(panel);
+    G_PauseMenuShown(ent, false);
     UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
         .id = BZ_WC3_WINDOW_MENU, .class_id = BZ_WC3_WINDOW_MENU, .flags = MenuWindowFlags(ent)));
     UI_SetCurrentClient(NULL);
 }
 
 void UI_ShowMainMenu(edict_t *ent) {
-    MenuWrite(ent, MENU_PANEL_MAIN);
+    MenuWrite(ent, MENU_PANEL_MAIN, 0);
+}
+
+/* A pause or a resume changed the main panel's Pause/Resume button; a player who closed the menu keeps it closed. */
+void UI_RefreshMainMenu(edict_t *ent) {
+    MenuWrite(ent, MENU_PANEL_MAIN, UI_WINDOW_REFRESH);
 }
 
 void UI_ShowGameMenuEndGame(edict_t *ent) {
-    MenuWrite(ent, MENU_PANEL_END_GAME);
+    MenuWrite(ent, MENU_PANEL_END_GAME, 0);
 }
 
 void UI_ShowGameMenuConfirmExit(edict_t *ent) {
-    MenuWrite(ent, MENU_PANEL_CONFIRM_QUIT);
+    MenuWrite(ent, MENU_PANEL_CONFIRM_QUIT, 0);
 }
 
 void UI_ShowGameMenuSave(edict_t *ent) {
