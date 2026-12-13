@@ -3052,7 +3052,6 @@ void G_BotShutdown(void) {
     FOR_LOOP(player, MAX_PLAYERS) G_BotStop(player);
 }
 
-/* Each bot gets a private JASS root because common.ai stores all policy state in globals. */
 /* 1.29.2's computer sends its new units to the middle of its main hall and that town's Gold Mine (#1008): S + (256,
  * 288) on Plunder Isle, from the hall at S and the mine at S + (512, 576), and S + (-320, -224) with the start
  * locations swapped and the mine at S + (-640, -448). No melee script calls SetCaptainHome, so it is both captains'
@@ -3070,6 +3069,7 @@ static void G_BotTownHome(bot_t *bot) {
     }
 }
 
+/* Each bot gets a private JASS root because common.ai stores all policy state in globals. */
 bool G_BotStart(player_t *player, cstring_t script, botMode_t mode) {
     bot_t *bot;
     char path[MAX_PATHLEN];
