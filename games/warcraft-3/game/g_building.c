@@ -746,11 +746,13 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
             }
         } else if (effect == ID_UPGRADE_EFFECT_HIT_POINTS || effect == ID_UPGRADE_EFFECT_HIT_POINT_PERCENT) {
             /* rhpo (Imbued Masonry, Glyph of Fortification) is a share of the type's own hit points, as rmov is of
-             * its speed; it was ignored before, so X Hero Siege's castle kept 10000 of its 19000.
-             * TODO: whether retail rounds a fractional share (an Arcane Vault's 485 * 0.1) has not been measured. */
+             * its speed; it was ignored before, so X Hero Siege's castle kept 10000 of its 19000. Either takes the
+             * owner's handicap when it applies, rounded: 1.29.2 gives an Arcane Vault 49 of 48.5 at 100%, 24 at 50%,
+             * and a Knight 75 of Animal War Training's 150 at 50%; whole hit points used to be added at any handicap.
+             * TODO: a level taken back after SetPlayerHandicap removes its share at the new handicap; retail is not
+             * measured there. */
             float const scale = effect == ID_UPGRADE_EFFECT_HIT_POINT_PERCENT ? unit->data.UnitBalance->maxHealth : 1.0f;
-            float const delta = scale * (G_UpgradeEffectValue(upgrade, i, new_level) -
-                                         G_UpgradeEffectValue(upgrade, i, old_level));
+            float const delta = G_HandicapLife(unit, scale * (G_UpgradeEffectValue(upgrade, i, new_level) - G_UpgradeEffectValue(upgrade, i, old_level)));
             if (delta != 0.0f) {
                 G_ApplyPermanentMaxHealthBonus(unit, delta);
                 changed = true;

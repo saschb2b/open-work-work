@@ -3984,6 +3984,7 @@ void G_SetHealth(edict_t *, float);
 void G_AddHealth(edict_t *, float);
 
 float G_UnitHandicap(edict_t const *);
+float G_HandicapLife(edict_t const *, float amount);
 void G_SetPlayerHandicap(gameClient_t *, float);
 void G_ApplyPermanentMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxHealthBonus(edict_t *, float);

@@ -282,12 +282,16 @@ static void unit_apply_health_cap_delta(edict_t *ent, float amount, float *ledge
     G_InvalidateUnitInfoPanel(ent);
 }
 
-/* The owner's handicap multiplier on a unit type's own hit points (GlobalStrings HANDICAP_TIP: "Units for this player
- * will have their maximum hit points adjusted by this percentage"). Neutral and unowned units have none.
- * TODO: item, upgrade and ability bonuses stay whole; whether retail scales them too has not been measured. */
+/* The owner's handicap multiplier on hit points (GlobalStrings HANDICAP_TIP: "Units for this player will have their
+ * maximum hit points adjusted by this percentage"). Neutral and unowned units have none. */
 float G_UnitHandicap(edict_t const *ent) {
     return ent->s.player < game.max_clients ? game.clients[ent->s.player].jass.handicap : 1.0f;
 }
+
+/* The handicap's share of hit points from the unit type, a Hero's strength over its base or an upgrade, rounded to
+ * whole hit points as 1.29.2 does when it applies them (835 at 75% is 626, at 50% 418); items and abilities add
+ * whole (docs/games/warcraft-3/game-difficulty.md, "Player handicap"). */
+float G_HandicapLife(edict_t const *ent, float amount) { return roundf(amount * G_UnitHandicap(ent)); }
 
 /* SetPlayerHandicap: the player's living units take the new share of their type's hit points at once and keep their
  * life fraction; units spawned later get it from SP_SpawnUnit, Heroes from G_RecomputeHeroStats. */
@@ -300,7 +304,7 @@ void G_SetPlayerHandicap(gameClient_t *client, float value) {
     FILTER_EDICTS(ent, ent->inuse && ent->s.player == client->ps.number && (ent->svflags & SVF_MONSTER) &&
                        ent->data.UnitBalance && ent->health.value > 0.0f) {
         if (G_UnitIsHero(ent)) G_RecomputeHeroStats(ent);
-        else unit_apply_health_cap_delta(ent, ent->data.UnitBalance->maxHealth * (value - old), &scaled);
+        else unit_apply_health_cap_delta(ent, G_HandicapLife(ent, ent->data.UnitBalance->maxHealth) - roundf(ent->data.UnitBalance->maxHealth * old), &scaled);
     }
 }
 
@@ -2964,7 +2968,9 @@ void G_RecomputeHeroStats(edict_t *ent) {
     float const manaBase = base_columns ? balance->baseMana + baseInt * manaPerInt : balance->maxMana;
     float const armorBase = base_columns ? balance->baseArmor + baseAgi * agiDefenseBonus + agiDefenseBase
                                          : balance->armor;
-    float const newMaxHP = (hpBase + ((int32_t)ent->unit_state->hero.str - baseStr) * hpPerStr) * G_UnitHandicap(ent) +
+    /* The base and the strength over it are rounded apart, as 1.29.2 measures: a Paladin at 75% has 488 of 650, and
+     * ten more strength give 188 of 187.5 (676), not 675 of the whole 900. */
+    float const newMaxHP = G_HandicapLife(ent, hpBase) + G_HandicapLife(ent, ((int32_t)ent->unit_state->hero.str - baseStr) * hpPerStr) +
                            ent->unit_state->permanent_health_bonus + ent->unit_state->temporary_health_bonus;
     float const newMaxMana = manaBase + ((int32_t)ent->unit_state->hero.intel - baseInt) * manaPerInt +
                              G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_MAX_MANA) +
