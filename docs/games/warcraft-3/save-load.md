@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 205 (browser 65) requires pending issued-order events and their JASS contexts to retain the order ID
+and any point at acceptance (#981). Older saves left these fields empty. The queue and coroutine serializers
+already store the fields. `wc3_event_issued_order.pending_orders_survive_a_save` reloads before dispatch.
+
 Version 204 (browser 64) adds `event_t.since`: the event queue's `write` ordinal when a trigger event was
 registered. An event queued before it never reaches that registration
 ([a trigger registered late](trigger-events.md#a-trigger-registered-late)), so a loaded game keeps it with the

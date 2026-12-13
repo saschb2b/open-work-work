@@ -752,23 +752,17 @@ uint32_t GetOrderedUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
 }
 uint32_t GetIssuedOrderId(jass_t *j) {
-    return jass_pushinteger(j, G_GetIssuedOrderId(jass_getcontext(j)->unit));
+    return jass_pushinteger(j, jass_getcontext(j)->eventValue);
 }
 uint32_t GetOrderPointX(jass_t *j) {
-    vec2_t point = { 0.0f, 0.0f };
-    G_GetIssuedOrderPoint(jass_getcontext(j)->unit, &point);
-    return jass_pushnumber(j, point.x);
+    return jass_pushnumber(j, jass_getcontext(j)->point.x);
 }
 uint32_t GetOrderPointY(jass_t *j) {
-    vec2_t point = { 0.0f, 0.0f };
-    G_GetIssuedOrderPoint(jass_getcontext(j)->unit, &point);
-    return jass_pushnumber(j, point.y);
+    return jass_pushnumber(j, jass_getcontext(j)->point.y);
 }
 uint32_t GetOrderPointLoc(jass_t *j) {
-    vec2_t point = { 0.0f, 0.0f };
     API_ALLOC(vec2_t, location);
-    G_GetIssuedOrderPoint(jass_getcontext(j)->unit, &point);
-    *location = point;
+    *location = jass_getcontext(j)->point;
     return 1;
 }
 uint32_t GetOrderTarget(jass_t *j) {
