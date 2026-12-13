@@ -1493,6 +1493,11 @@ static void ai_melee(edict_t *ent) {
         attack_walk(ent);
         return;
     }
+    /* Fix: once the hit is dealt (wait spent), the rest of the swing animation is time between two swings, with the
+     * cast turn of ai_melee_cooldown. A unit whose swing outlasts its weapon cooldown starts the next one from the
+     * animation's end (attack_melee_cooldown) without that move, so a creep Blademaster had his turn only as the fight
+     * started and never cast Wind Walk under a third mid-fight; 1.29.2's did 0.3 s after (#819). */
+    if (ent->wait <= 0.0f && G_TryUnitSwingAutocast(ent)) return;
     unit_facegoal(ent);
     unit_runwait(ent, damage_target);
 }
