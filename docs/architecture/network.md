@@ -659,6 +659,13 @@ Each player picks its own race, team, colour and handicap: a guest sends `lobby_
 what the host's game allows for that slot (`lobby_picks`) and the colours in play. The retail measurements, the wire
 bytes, what is refused and the tests are in [lobby picks](lobby-picks.md).
 
+## Lobby observers (protocol 47)
+
+Under Full Observers or Referees a slot's team byte may be `LOBBY_TEAM_OBSERVER` (255) and its picks
+`LOBBY_PICK_OBSERVE`: the observer and referee rows. The load seats such a player on its map player in no team, and
+the game makes it an observer. Retail's behaviour and the flow are in
+[observers and referees](../games/warcraft-3/observers.md).
+
 ## LAN map transfer (protocol 27)
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the

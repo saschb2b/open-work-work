@@ -221,8 +221,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 48: channel_t's cast phase, phase end and resume move, the spell cast point and backswing (native 188). */
 /* Browser version 49: shockwave_wave_think, Shockwave's travelling wave on a carrionWave_t (native 189). */
 /* Browser version 50: channel_t's target, point and has_point, what a cut channel's SPELL_ENDCAST names (native 190). */
-/* Browser version 51: the boards' and timer dialogs' serial and level.board_serial (native 191). */
-static uint32_t const save_version = 51;
+/* Browser version 51: Aeth's two runtime.flags bits, Ghost (Visible) collision and placement (native 191). */
+/* Browser version 52: the boards' and timer dialogs' serial and level.board_serial (native 192). */
+static uint32_t const save_version = 52;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -298,9 +299,11 @@ static uint32_t const save_version = 51;
  * its presentation-only missile move is gone (#589). */
 /* Version 190 adds channel_t.target, point and has_point: a channeling caster keeps its target, which SPELL_ENDCAST
  * names when the channel is cut (#595). */
-/* Version 191 adds gmultiboard_s and gtimerdialog_s serial and level.board_serial: 1.29.2 draws the later created of
+/* Version 191 gives unitbalance_t.flags UNIT_BALANCE_GHOST_VISIBLE and UNIT_BALANCE_NO_BUILD_BLOCK: a Ghost (Visible)
+ * holder lets units through and buildings over it (#596). */
+/* Version 192 adds gmultiboard_s and gtimerdialog_s serial and level.board_serial: 1.29.2 draws the later created of
  * a multiboard and a timer dialog on top. */
-static uint32_t const save_version = 191;
+static uint32_t const save_version = 192;
 
 #endif
 

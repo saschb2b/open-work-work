@@ -87,6 +87,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
 | WC3 multiboard/texttag JASS registries, single visible board, suppression, HUD limitations | [docs/games/warcraft-3/multiboard-and-texttag.md](games/warcraft-3/multiboard-and-texttag.md) |
 | WC3 campaign map bulk runtime and static difficulty-source audit, per-map reports, commands | [docs/games/warcraft-3/map-audit.md](games/warcraft-3/map-audit.md) |
+| WC3 campaign completion check: playing every mission to its end headless, plans, results, the driver's cheats | [docs/games/warcraft-3/campaign-completion.md](games/warcraft-3/campaign-completion.md) |
 | WC3 custom-map sweep: running popular maps in bulk, what was fixed, open gaps | [docs/games/warcraft-3/custom-map-compatibility.md](games/warcraft-3/custom-map-compatibility.md) |
 | WC3 hero siege maps (X Hero Siege): steps from hero pick to victory, castle damage, the end-game chain, driving a run | [docs/games/warcraft-3/hero-siege.md](games/warcraft-3/hero-siege.md) |
 | WC3 DotA custom-map playability, protected-MPQ load, hashtable demand | [docs/games/warcraft-3/dota-map-playability.md](games/warcraft-3/dota-map-playability.md) |
@@ -95,6 +96,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 campaign game cache, persisted Hero progression, `StoreUnit`/`RestoreUnit` | [docs/games/warcraft-3/campaign-game-cache.md](games/warcraft-3/campaign-game-cache.md) |
 | WC3 Human09 cinematic lifecycle, selection/region diagnostics, and campaign failure evidence | [docs/games/warcraft-3/human09-cinematic-lifecycle.md](games/warcraft-3/human09-cinematic-lifecycle.md) |
 | WC3 campaign unlocks, completed-difficulty tracking, ORCP migration, selector visibility | [docs/games/warcraft-3/campaign-progress.md](games/warcraft-3/campaign-progress.md) |
+| WC3 custom campaigns: the `.w3n` file, war3campaign.w3f, its object data, button unlocks | [docs/games/warcraft-3/file-docs/w3n.md](games/warcraft-3/file-docs/w3n.md) |
 | WC3 difficulty preference, fresh-map initialization and JASS difficulty state | [docs/games/warcraft-3/game-difficulty.md](games/warcraft-3/game-difficulty.md) |
 | WC3 optional travel/waypoints, retained orders, player records, interned animation strings and ability payload | [docs/games/warcraft-3/state-review.md](games/warcraft-3/state-review.md) |
 | WC3 sparse edict state and components: lookup, allocation, release and persistence | [docs/games/warcraft-3/pooled-entity-state.md](games/warcraft-3/pooled-entity-state.md) |
@@ -243,6 +245,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Config load order, cvar registry, `bind SHIFT+N` modifiers, `fs_basepath`/`fs_homepath`, `share/<game>/` + `~/.<game>/` layout | [docs/architecture/runtime.md](architecture/runtime.md) |
 | LAN lobby start countdown: retail 1.29.2's 5..1 lines, locks and timing, `svc_lobby_setup`'s countdown bytes, `sv_lobby_countdown.c`, driving retail under Wine | [docs/architecture/lobby-start-countdown.md](architecture/lobby-start-countdown.md) |
 | LAN lobby picks: which slot popups each player gets in retail 1.29.2, `lobby_picks` and `lobby_pick`, what `sv_lobby_picks.c` refuses, two retail instances in network namespaces | [docs/architecture/lobby-picks.md](architecture/lobby-picks.md) |
+| WC3 observers and referees: the lobby's observer rows and team 255, an observer's vision, orders, "Game over." and score screen in 1.29.2 (measured), what is not done | [docs/games/warcraft-3/observers.md](games/warcraft-3/observers.md) |
 | WC3 lobby Advanced Options: the map flags each control sets in 1.29.2 (measured), `lobby_options`, lobby teams, drawn and Teams Together start locations, visibility, Lock Teams in the Allies dialog | [docs/games/warcraft-3/lobby-options.md](games/warcraft-3/lobby-options.md) |
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
 | Replays: the server-side recorder, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |

@@ -28,6 +28,12 @@ the host nor the joiner holds a map of hundreds of MB in memory.
 `FS_ReadLooseFile`. `FS_OpenFile` consults an optional `FS_SetPriorityArchive` handle before `archives[]` — WC3
 `CM_LoadMapFormat` mounts the open map MPQ there so sheet/INI loaders see map-imported members. Clear with
 `FS_SetPriorityArchive(NULL)` on map teardown (`gi.SetPriorityArchive` from the game module).
+A map stored inside another archive file (a custom campaign's `Campaigns\X.w3n\Map.w3x`) gets that file as a
+second layer: `SV_Map` calls `FS_SetMapContainer(map)`, which opens the loose outer archive, and `FS_OpenFile`,
+`FS_ReadFileAll` and nested paths search it after the priority archive and before `archives[]`; a map outside every
+archive file and `SESSION_MENU` close it again (the game asks for the handle with `gi.AccessAsset(map,
+`GAME_ASSET_CONTAINER)`, a mode of the asset service rather than an import of its own,
+[w3n](games/warcraft-3/file-docs/w3n.md#how-open-work-work-plays-it)).
 `SFileOpenFileEx` also recognizes an archive component inside the requested path and can open
 that file as a nested MPQ. Renderer textures and models resolve through `R_AssetCandidates` in this order: the
 generic map-asset scope `<map/archive path>\<asset>`, then the game's optional archive layer

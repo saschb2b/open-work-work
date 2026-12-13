@@ -965,8 +965,9 @@ void spell_run_frame(edict_t *ent) {
     if (!cast || !cast->code)
         return;
 
-    /* Stun or death interrupts channel. */
-    if (unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsSilenced(ent) || M_IsDead(ent)) {
+    /* Stun or death interrupts channel; a computer's or a creep's area channel ends with no enemy left in it. */
+    if (unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsSilenced(ent) || M_IsDead(ent) ||
+        S_AIChannelSpent(ent)) {
         S_SpellCancelChannel(ent);
         return;
     }

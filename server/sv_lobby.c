@@ -454,13 +454,31 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
     svs.lobby.revision++;
 }
 
+/* The lobby's name for a map player, over the W3I's ("Player 1"); an empty name keeps the map's. */
+static void SV_LobbyNamePlayer(mapPlayer_t *player, cstring_t name) {
+    if (!name[0]) return;
+    SAFE_DELETE(player->playerName, MemFree);
+    player->playerName = MemAlloc(strlen(name) + 1);
+    memcpy(player->playerName, name, strlen(name) + 1);
+}
+
+/* A slot on LOBBY_TEAM_OBSERVER: its player watches from the slot's map player, which spawns nothing (type none, in
+ * no team), and the game reads lobbyObserver. An open observer row seats nobody. */
+static void SV_LobbySeatObserver(mapInfo_t *info, lobbySlot_t const *slot) {
+    mapPlayer_t *player = &info->players[slot->map_player];
+    SV_LobbyClearPlayerTeams(info, slot->map_player);
+    player->playerType = kPlayerTypeNone, player->lobbyResolved = true;
+    player->lobbyObserver = SV_LobbySlotPlayerType(slot) == kPlayerTypeHuman;
+    if (player->lobbyObserver) SV_LobbyNamePlayer(player, slot->name);
+}
+
 void SV_ApplyLobbySettings(mapInfo_t *info) {
     if (!info) {
         return;
     }
     FOR_LOOP(i, MAX_PLAYERS) {
         info->players[i].color = i;
-        info->players[i].lobbyResolved = false;
+        info->players[i].lobbyResolved = info->players[i].lobbyObserver = false;
         info->players[i].handicap = info->players[i].difficulty = 0; /* no slot chose: the game's defaults */
     }
     info->lobbyOptions = 0; /* no lobby: the map plays with no option set */
@@ -486,8 +504,8 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
             continue;
         }
         player = &info->players[slot->map_player];
-        if (!player->used) {
-            continue;
+        if (!player->used && slot->team != LOBBY_TEAM_OBSERVER) {
+            continue; /* an observer's row may hold a map player the map does not use */
         }
         type = SV_LobbySlotPlayerType(slot);
         fprintf(stderr,
@@ -505,17 +523,17 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
                 (unsigned)slot->difficulty,
                 (unsigned)slot->handicap,
                 slot->name);
+        if (slot->team == LOBBY_TEAM_OBSERVER) {
+            SV_LobbySeatObserver(info, slot);
+            continue;
+        }
         player->playerType = type;
         player->lobbyResolved = true;
         player->playerRace = slot->race;
         player->color = slot->color % MAX_CLIENTS;
         player->handicap = slot->handicap;
         player->difficulty = slot->difficulty;
-        if (slot->name[0]) {
-            SAFE_DELETE(player->playerName, MemFree);
-            player->playerName = MemAlloc(strlen(slot->name) + 1);
-            memcpy(player->playerName, slot->name, strlen(slot->name) + 1);
-        }
+        SV_LobbyNamePlayer(player, slot->name);
         if (type == kPlayerTypeNone) {
             SV_LobbyClearPlayerTeams(info, slot->map_player);
         } else {

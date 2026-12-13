@@ -33,6 +33,9 @@
                                  // TextAreaMaxLines decides how many lines it keeps
 #define GAME_SETUP_COLORS MAP_WIDE_PLAYER_SLOTS // team colours; a slot steps through TeamColor00-23, one per player of a
                                                 // 1.29 map; the neutrals' 24-27 are not offered
+#define GAME_SETUP_WATCH_ROWS 12 // lobby rows; 1.29.2's LAN lobby under Full Observers or Referees has 12, the map's
+                                 // players' and then rows for observers (measured on 2- and 4-player maps)
+#define GAME_SETUP_WATCH_ICON "UI\\Widgets\\EscMenu\\Human\\observer-icon.blp" // an observer's colour button: the eye
 
 typedef struct {
     PlayerSlot_t frames;
@@ -119,6 +122,8 @@ typedef struct {
     uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
     uint32_t teams;      /* a guest's: how many teams the host's lobby offers (svc_lobby_setup) */
     uint32_t options;    /* a guest's lobby options from svc_lobby_setup; the host reads its own (advanced_options.c) */
+    uint32_t watch_at;   /* the host's first observer row (GameSetup_PopulateSlots appends them after the map's, so
+                          * never row 0), 0: none */
     gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
     uint32_t num_lines;
     frameDef_t *headers[MAX_PLAYERS]; /* a force's name over its slots, by force; spawned when first shown */
@@ -297,9 +302,19 @@ static void GameSetup_UpdateStartButton(void) {
 }
 
 /* The lobby's Random Races: 1.29.2's lobby then shows every slot's race as Random, without the popup's arrow. */
-static bool GameSetup_RandomRaces(void) {
-    return (GameSetup_IsHost() ? AdvancedOptions_Bits() : setup.options) & WC3_MAP_RANDOM_RACES;
+static uint32_t GameSetup_Options(void) { return GameSetup_IsHost() ? AdvancedOptions_Bits() : setup.options; }
+static bool GameSetup_RandomRaces(void) { return GameSetup_Options() & WC3_MAP_RANDOM_RACES; }
+
+/* Full Observers and Referees seat players who watch (Observers on Defeat seats nobody in the lobby): the lobby grows
+ * to GAME_SETUP_WATCH_ROWS rows and a player's team button gains the observers' entry, named for the option. */
+static bool GameSetup_Watches(void) { return GameSetup_Options() & (WC3_MAP_OBSERVERS | WC3_MAP_REFEREES); }
+static cstring_t GameSetup_WatcherName(void) {
+    return UI_GetString(GameSetup_Options() & WC3_MAP_REFEREES ? "REFEREE" : "OBSERVER");
 }
+
+/* A row the host's lobby appended past the map's players: whoever takes it only watches. Counted from the rows the
+ * lobby made, not from the map's players, so a lobby without map info has none. */
+static bool GameSetup_WatchRow(uint32_t slot) { return setup.watch_at && slot >= setup.watch_at; }
 
 /* A row's popups as 1.29.2's LAN lobby enables them (measured, issue #572): each player its own race, team, colour
  * and handicap where the map leaves them open (GameSetup_MayPick), the host also every computer's and the name popup
@@ -657,14 +672,11 @@ static bool GameSetup_FixedPlayerSettings(void) {
            (setup.map_info.flags & fixed_player_setting_for_custom_forces) != 0;
 }
 
-static uint32_t GameSetup_VisibleSlotCount(void) {
+/* The map's player rows: a lobby's observer rows add no team (1.29.2: "Team 1..4, Referee" on 4 + 8 rows). */
+static uint32_t GameSetup_PlayerRowCount(void) {
     uint32_t count = 0;
 
-    FOR_LOOP(i, MAX_PLAYERS) {
-        if (setup.configs[i].visible) {
-            count++;
-        }
-    }
+    FOR_LOOP(i, MAX_PLAYERS) count += setup.configs[i].visible && !GameSetup_WatchRow(i);
     return count;
 }
 
@@ -709,7 +721,7 @@ static uint32_t GameSetup_SlotLine(uint32_t slot) {
 }
 
 static uint32_t GameSetup_SelectableTeamCount(void) {
-    uint32_t count = GameSetup_VisibleSlotCount();
+    uint32_t count = GameSetup_PlayerRowCount();
 
     if (count == 0 && setup.have_map_info) {
         count = GameSetup_CountPlayers(&setup.map_info);
@@ -724,17 +736,21 @@ static uint32_t GameSetup_TeamCount(void) { return GameSetup_IsHost() ? GameSetu
  * under Fixed Player Settings the handicap, and the race where the W3I marks the player race-selectable (as
  * w3_jassgen.c's race_selectable); under the lobby's Random Races no race. Under a force's name the team is the
  * force's: the button only shows its number (TODO: retail's team popup lists the forces and moves the player to an
- * open slot of the one picked, issue #634). The host's screen works it out and publishes it (lobby_picks); a guest's
- * has it from the server. */
+ * open slot of the one picked, issue #634). Under Full Observers or Referees a player who picks its team may also
+ * watch (TODO: where the map fixes the team, retail's offer of the observers' entry is not measured; such a map's
+ * observers take the observer rows). An observer row's player only watches. The host's screen works it out and
+ * publishes it (lobby_picks); a guest's has it from the server. */
 static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     gameSetupSlotConfig_t const *config = &setup.configs[slot];
     mapPlayer_t const *player = config->map_player < MAX_PLAYERS ? &setup.map_info.players[config->map_player] : NULL;
     bool const fixed = GameSetup_FixedPlayerSettings();
     bool const race = !GameSetup_RandomRaces() && (!fixed || (player && player->flags & race_selectable));
+    bool const team = !fixed && !GameSetup_GroupsByForce();
 
     if (!GameSetup_IsHost()) return config->picks;
+    if (GameSetup_WatchRow(slot)) return 0;
     return LOBBY_PICK_HANDICAP | (race ? LOBBY_PICK_RACE : 0) | (fixed ? 0 : LOBBY_PICK_COLOR) |
-           (fixed || GameSetup_GroupsByForce() ? 0 : LOBBY_PICK_TEAM);
+           (team ? LOBBY_PICK_TEAM : 0) | (team && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
 }
 
 /* Whether this player makes the slot's choices: a guest its own slot, the host every slot but another player's. */
@@ -744,27 +760,45 @@ static bool GameSetup_ChoosesFor(uint32_t slot) {
 }
 
 /* Whether this player may change the slot's `pick` now: its choice, left open by the map, and not yet locked by the
- * start countdown (everything at Start, the race from the BZ_LOBBY_COUNTDOWN_RACE_LOCK line). */
+ * start countdown (everything at Start, the race from the BZ_LOBBY_COUNTDOWN_RACE_LOCK line). An observer has only
+ * its team button (1.29.2: race, colour and handicap show Observer, the eye and N/A). */
 static bool GameSetup_MayPick(uint32_t slot, uint32_t pick) {
     bool const locked = pick == LOBBY_PICK_RACE ? GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) : setup.starting;
+    bool const watching = slot < MAX_PLAYERS && setup.configs[slot].team == LOBBY_TEAM_OBSERVER;
     return slot < MAX_PLAYERS && setup.configs[slot].visible && !locked && GameSetup_ChoosesFor(slot) &&
-           (GameSetup_SlotPicks(slot) & pick);
+           (GameSetup_SlotPicks(slot) & pick) && (!watching || pick == LOBBY_PICK_TEAM);
 }
 
-/* The next colour after the slot's own that no other playing slot (a player's or a computer's) shows: 1.29.2 refuses
- * a colour in use, for the host as for a guest. The slot keeps its colour when every other one is taken. */
+/* Whether another playing slot (a player's or a computer's) shows the colour; an observer plays no colour. */
+static bool GameSetup_ColorHeld(uint32_t slot, uint32_t color) {
+    FOR_LOOP(i, MAX_PLAYERS) {
+        gameSetupSlotConfig_t const *other = &setup.configs[i];
+        if (i != slot && other->visible && other->color == color && other->team != LOBBY_TEAM_OBSERVER &&
+            (other->type == GAME_SETUP_SLOT_HUMAN || other->type == GAME_SETUP_SLOT_COMPUTER))
+            return true;
+    }
+    return false;
+}
+
+/* The next colour after the slot's own that no other playing slot shows: 1.29.2 refuses a colour in use, for the host
+ * as for a guest. The slot keeps its colour when every other one is taken. */
 static uint32_t GameSetup_NextFreeColor(uint32_t slot) {
     FOR_LOOP(step, GAME_SETUP_COLORS) {
         uint32_t const color = (setup.configs[slot].color + 1 + step) % GAME_SETUP_COLORS;
-        bool held = false;
-        FOR_LOOP(i, MAX_PLAYERS) {
-            gameSetupSlotConfig_t const *other = &setup.configs[i];
-            held |= i != slot && other->visible && other->color == color &&
-                    (other->type == GAME_SETUP_SLOT_HUMAN || other->type == GAME_SETUP_SLOT_COMPUTER);
-        }
-        if (!held) return color;
+        if (!GameSetup_ColorHeld(slot, color)) return color;
     }
     return setup.configs[slot].color;
+}
+
+/* The team after the slot's: the map's next, then the observers' for a player where the lobby has them (1.29.2's team
+ * popup lists them last, for a human and never for a computer), then the first again. */
+static uint32_t GameSetup_NextTeam(uint32_t slot) {
+    gameSetupSlotConfig_t const *config = &setup.configs[slot];
+    bool const watch = config->type == GAME_SETUP_SLOT_HUMAN && (GameSetup_SlotPicks(slot) & LOBBY_PICK_OBSERVE);
+
+    if (config->team == LOBBY_TEAM_OBSERVER) return 0;
+    return config->team + 1 < GameSetup_TeamCount() || !watch ? (config->team + 1) % GameSetup_TeamCount()
+                                                               : LOBBY_TEAM_OBSERVER;
 }
 
 /* lobby_picks: the teams there are and what each slot's own player may change, for the server to check a guest's
@@ -848,21 +882,30 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     if (!GameSetup_PlaceLine(row->frames.PlayerSlot, GameSetup_SlotLine(row_index)))
         return;
 
-    snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
+    /* An observer's row, as 1.29.2 draws it: Observer (Referee under Referees) for race and team, the eye for its
+     * colour, N/A for its handicap. */
+    bool const watcher = config->team == LOBBY_TEAM_OBSERVER;
+
+    if (watcher)
+        snprintf(team, sizeof(team), "%s", GameSetup_WatcherName());
+    else
+        snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
                                "%s",
                                GameSetup_SlotTypeName(config->type, config->difficulty, config->name));
-    GameSetup_SetTextIfPresent(row->race_text, "%s",
+    GameSetup_SetTextIfPresent(row->race_text, "%s", watcher ? GameSetup_WatcherName() :
                                GameSetup_RaceName(row, GameSetup_RandomRaces() ? kPlayerRaceNone : config->race));
     if (row->frames.RaceMenu)
-        UI_SetHidden(UI_FindChildFrame(row->frames.RaceMenu, row->frames.RaceMenu->Popup.ArrowFrame), GameSetup_RandomRaces());
-    GameSetup_SetTextIfPresent(row->handicap_text, "%s", GameSetup_HandicapName(row, config->handicap));
+        UI_SetHidden(UI_FindChildFrame(row->frames.RaceMenu, row->frames.RaceMenu->Popup.ArrowFrame),
+                     GameSetup_RandomRaces() || watcher);
+    GameSetup_SetTextIfPresent(row->handicap_text, "%s",
+                               watcher ? UI_GetString("NA") : GameSetup_HandicapName(row, config->handicap));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
     if (row->frames.ColorButtonValue) {
         snprintf(color_path, sizeof(color_path),
                  "ReplaceableTextures\\TeamColor\\TeamColor%02u.blp",
                  (unsigned)(config->color % GAME_SETUP_COLORS));
-        GameSetup_SetBackdropTexture(row->frames.ColorButtonValue, color_path, false);
+        GameSetup_SetBackdropTexture(row->frames.ColorButtonValue, watcher ? GAME_SETUP_WATCH_ICON : color_path, false);
     }
     GameSetup_UpdateSlotControlState(row);
     UI_SetHidden(row->frames.PlayerSlot, false);
@@ -908,7 +951,7 @@ static void GameSetup_PopulateSlots(void) {
 
     GameSetup_ClearSlots();
     memset(setup.configs, 0, sizeof(setup.configs));
-    setup.local_slot = MAX_PLAYERS;
+    setup.local_slot = MAX_PLAYERS, setup.watch_at = 0;
     setup.scroll = 0;
     if (!setup.have_map_info) {
         GameSetup_DrawSlotConfigs(); /* no slots: the last map's force names and scrollbar go too */
@@ -951,6 +994,15 @@ static void GameSetup_PopulateSlots(void) {
         setup.configs[visible].color = i;
         GameSetup_CopyString(setup.configs[visible].name, sizeof(setup.configs[visible].name), name);
         visible++;
+    }
+    /* Then the observer rows, open, each on a map player the map does not use, up to GAME_SETUP_WATCH_ROWS rows. */
+    if (GameSetup_Watches() && visible < GAME_SETUP_WATCH_ROWS) setup.watch_at = visible;
+    for (uint32_t p = 0; GameSetup_Watches() && visible < GAME_SETUP_WATCH_ROWS && p < MAP_WIDE_PLAYER_SLOTS; p++) {
+        if (!setup.map_info.players[p].used)
+            setup.configs[visible++] = MAKE(gameSetupSlotConfig_t, .visible = true, .map_player = p,
+                                            .type = GAME_SETUP_SLOT_OPEN, .team = LOBBY_TEAM_OBSERVER, .color = p,
+                                            .difficulty = WC3_AI_DIFFICULTY_NORMAL,
+                                            .handicap = GAME_SETUP_HANDICAP_NONE);
     }
     GameSetup_DrawSlotConfigs();
 }
@@ -1357,8 +1409,15 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
     if (!GameSetup_IsHost() || slot >= MAX_PLAYERS || !config->visible || row >= sizeof(slot_rows) / sizeof(*slot_rows)) {
         return;
     }
+    if (slot_rows[row].type == GAME_SETUP_SLOT_COMPUTER && GameSetup_WatchRow(slot)) {
+        mi.Printf("GameSetup_SetSlotType: observer row %u cannot seat a computer\n", (unsigned)slot);
+        return; /* it has no start location: 1.29.2 lists observers for humans only */
+    }
     config->type = slot_rows[row].type;
     config->difficulty = slot_rows[row].difficulty;
+    /* A player row whose observer left goes back to its own team: no computer or open slot watches. */
+    if (config->team == LOBBY_TEAM_OBSERVER && !GameSetup_WatchRow(slot))
+        config->team = GameSetup_DefaultTeamForSlot(&setup.map_info, config->map_player, slot);
     if (config->map_player < MAX_PLAYERS)
         GameSetup_SlotName(&setup.map_info.players[config->map_player], config, config->name, sizeof(config->name));
     GameSetup_DrawSlotConfig(slot);
@@ -1415,7 +1474,10 @@ void GameSetup_CycleSlotTeam(uint32_t slot) {
     if (!GameSetup_MayPick(slot, LOBBY_PICK_TEAM)) {
         return;
     }
-    want = setup.configs[slot], want.team = (want.team + 1) % GameSetup_TeamCount();
+    want = setup.configs[slot], want.team = GameSetup_NextTeam(slot);
+    /* An observer held no colour: back on a team it takes the next free one if another player took its own. */
+    if (setup.configs[slot].team == LOBBY_TEAM_OBSERVER && GameSetup_ColorHeld(slot, want.color))
+        want.color = GameSetup_NextFreeColor(slot);
     GameSetup_Pick(slot, &want);
 }
 

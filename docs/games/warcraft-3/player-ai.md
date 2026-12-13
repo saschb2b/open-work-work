@@ -712,7 +712,9 @@ revival as the only thing a Hero request does.
 ### Heroes Use Their Items
 
 A Hero of a computer player whose script runs drinks its healing and mana potions, uses its regeneration items and
-area scrolls between fights, reads its Scroll of Town Portal when it flees, and takes a tome with a full inventory. The policy is in the hero item functions of
+area scrolls between fights, reads its buff scrolls and wands in a fight, drinks its escape potions or uses its Staff
+of Teleportation when it is nearly dead, and takes a tome with a full inventory. It never reads Scroll of Town
+Portal. The policy is in the hero item functions of
 `games/warcraft-3/game/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
 script are never touched.
 
@@ -721,8 +723,32 @@ script are never touched.
   `SetHeroesTakeItems(true)`, and `common.ai` keeps `gold_buffer = 0 // usually for potion money`.
   `Units\ItemData.slk` ranks the consumables high in `prio`, the column the take and buy policies rank by (Scroll of
   Town Portal `stwp` 123, Potion of Greater Healing `pghe` 121, Potion of Healing `phea` 74, Potion of Mana `pman`
-  66), all `usable=1`. So using them is the engine's part. **When** retail uses one is in no data file or script:
-  every threshold below is `BZ_COMPAT_GUESS`, defined beside the other guesses at the top of `g_bot.c`.
+  66), all `usable=1`. So using them is the engine's part. **When** retail uses one is in no data file or script;
+  the moments of the items that restore nothing are measured (below), and every threshold is `BZ_COMPAT_GUESS`,
+  defined beside the other guesses at the top of `g_bot.c`.
+- **Measured in 1.29.2 (#580).** `tools/parity/probes/ai-hero-items.j` gives a Human computer's first Hero (a
+  Paladin, on `(2)PlunderIsle.w3m` under Wine) six items, then a quiet spell at half its life, a fight with four Ogre
+  Warriors and a flight at 15%, logging each use with the Hero's life; runs E and F instead put four Ogres beside it at
+  20% of its life three times. Six runs:
+
+  | Item | When retail used it |
+  |---|---|
+  | Scroll of the Beast, Scroll of Protection, Scroll of Speed | 0.4 s, 2.4 s and 0.9 s after a fight began, at full life; Speed also at 20% when ambushed |
+  | Wand of the Wind | 0.2 s into the fight, then 1 s and 7 s later: all three charges |
+  | Wand of Lightning Shield | 9 s into the fight; its second charge never |
+  | Healing Wards | quiet at 55% of its life, in the fight at 81% and 52% |
+  | Potion of Invisibility | at 20% with an enemy at it; with Healing and Speed in the same frame |
+  | Potion of Invulnerability | at 14% and 15% with an enemy at it, never while invisible |
+  | Staff of Teleportation | at 18%, attacked, far from home; not while it had the two potions |
+  | Potion of Healing, of Greater Healing | at 20% and 48% in a fight; kept at 50% quiet and through 25 s at 15% with nothing near |
+  | Scroll of Healing, Scroll of Regeneration | quiet, at 57% and 53% |
+  | Scroll of Restoration | in the fight at 77% life and 14% mana |
+  | Scroll of Town Portal | never: kept through six flights, one invulnerable 1640 from its hall with a ready Staff |
+  | Anti-magic Potion, Potion of Speed, Wand of Negation, Wand of Illusion, Staff of Sanctuary | never |
+
+  Several of the restore results do not fit the fractions below (a Scroll of Healing at 57%, mana untouched at 13%
+  for 18 s); they are #580's open part. The use events log the Hero's life after an instant item: the Potion of
+  Healing's 128 became 378.
 - **Which items.** An item is known by what its ability does in data, never by its rawcode, so a map's own potion
   is used like the stock one. `G_ItemUseCode` (`g_item_order.c`) takes the ability `G_UseItem` would run (the first of
   `ItemData.abilList` that the inventory can use) and looks at its class, the `code` column of
@@ -737,6 +763,14 @@ script are never touched.
   | `AIrg` ItemRegenerate | Healing Salve (`AIrl`), Clarity Potion (`AIpr`), Lesser Clarity Potion (`AIpl`), the Replenishment potions (`AIp1`-`AIp4`), the Replenishment scrolls (`AIp5`, `AIp6`), Scroll of Regeneration (`AIsl`) | `DataA`: life over the duration, `DataB`: mana, `DataE`: Dispel On Attack, `Area`: the scrolls' reach |
   | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area` |
   | `AImr` ItemAreaMana | Scroll of Mana | `DataA`: mana to each friend in `Area` |
+  | `Aroa`, `AIda`, `AIsa`, `Alsh` | Scrolls of the Beast, Protection and Speed, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
+  | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
+  | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
+  | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
+
+  These are the rows of `bot_item_classes`; the moments of the last four groups are the measured ones above, their
+  fraction and radius the flee policy's guesses (`BOT_INDIVIDUAL_FLEE_*`). One item a scan, slot order first:
+  retail used three in one frame.
 
 - **Potions.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero below half its life
   (`BOT_HERO_HEAL_ITEM_FRACTION`) wants life, and one below a quarter of its mana (`BOT_HERO_MANA_ITEM_FRACTION`)
@@ -747,7 +781,7 @@ script are never touched.
   Attack: 1 for every stock regeneration item) is ended by a hit, so it is used only out of combat: the Hero is in no
   fight (`unit_affectingcombat`) and no enemy stands within the flee policy's danger radius (`G_BotHostileNear`,
   800). Out of combat these are tried first, with the same two fractions as the potions; while one runs on the Hero
-  (a status whose `source_ability` is of a dispel class, `G_BotRegenerating`) neither a second one nor a potion is
+  (a status whose `source_ability` is of a dispel class, `G_BotUnderItem`) neither a second one nor a potion is
   used for it. In a fight they stay in the pack. Healing Salve is a unit-target item: `G_OrderUseItem` refuses
   a shape the item does not take before doing anything, so the use is tried without a target, then on the Hero.
 - **Area items.** An item whose ability row has an `Area` (Scroll of Healing, Scroll of Mana, the Replenishment and
@@ -755,9 +789,9 @@ script are never touched.
   same fractions, and only when `BOT_HERO_AREA_ITEM_UNITS` (3, the Hero included) of them want it. Scroll of Healing
   and Scroll of Mana are not dispelled and are read in a fight as well; the regeneration scrolls only out of combat.
 - **Town Portal.** `SetHeroesFlee` sends a Hero below 30% life with an enemy near to the primary town
-  (`G_BotUpdateIndividualFlee`). A Hero that carries an item of class `AItp` and is farther than 1024 from that hall
-  (`BOT_HERO_PORTAL_MIN_DISTANCE`) reads it at the hall instead of walking; when the cast is refused (a silenced
-  Hero, a hall that is no town hall in `UnitData.buffType`) it walks as before. Neither the flee order nor an item order breaks a cast that has begun.
+  (`G_BotUpdateIndividualFlee`), and it walks there with its Scroll of Town Portal in its pack, as retail's did in
+  all six runs. The engine read the scroll at that moment until #580's measurement. The walk order breaks no
+  teleport already begun (`G_BotReadingPortal`: a channel of Mass Teleport's procedure, the Staff's included).
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
@@ -767,14 +801,16 @@ script are never touched.
   client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
-- **Not used yet.** Everything else a Hero can carry stays in its pack: area scrolls of other classes (Restoration,
-  Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of
-  Teleportation, wands, summoning items and every offensive item. Units other than Heroes use no items.
+- **Not used yet.** Scroll of Restoration (`AIra`) and Healing Wards (`Ahwd`), which retail uses, summoning items
+  and the offensive items not probed. Units other than Heroes use no items.
 - **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
   not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
   click either.
 - **Tests.** `wc3_bot_items.*` (`games/warcraft-3/game/tests/t_bot_items.c`), with potions of non-stock amounts:
-  `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`. `wc3_ai_heal_idle.*`
+  `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`. `wc3_bot_items_combat.*`
+  (`t_bot_items_combat.c`): the buff scrolls and wands in a fight and not out of one, the escape potions and the
+  Staff at a fifth of the Hero's life with an enemy at it and not alone or lightly hurt, Invulnerability kept while
+  invisible, Anti-magic and Speed potions kept, a person's Hero using none. `wc3_ai_heal_idle.*`
   (`games/warcraft-3/game/tests/t_ai_heal_idle.c`): a wounded computer Hero uses one Healing Salve charge out of
   combat and waits for it to run; keeps it while an enemy is near and while in a fight, and uses it once both are
   over; drinks Clarity low on mana; reads Scroll of Healing only once three friends nearby are wounded, each healed by

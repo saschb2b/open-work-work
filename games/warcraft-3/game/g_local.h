@@ -1589,6 +1589,8 @@ typedef struct {
 #define UNIT_BALANCE_PERMANENT_INVISIBLE 0x2 // bit; cached Apiv classification for hot per-viewer FOW checks
 #define UNIT_BALANCE_GHOST_INVISIBLE 0x4 // bit; Agho persistent invisibility; detection reveals without breaking it
 #define UNIT_BALANCE_RESTATED 0x8 // bit; bounty, level and attribute gains above are this unit's own (G_RestatUnit)
+#define UNIT_BALANCE_GHOST_VISIBLE 0x10 // bit; Aeth: other units walk through this one (s_move.c filter_blockers)
+#define UNIT_BALANCE_NO_BUILD_BLOCK 0x20 // bit; Aeth's Does Not Block Buildings: placement ignores this unit
 
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
@@ -3306,6 +3308,7 @@ void G_RequestEndGame(bool do_score_screen);
 void G_FlushScoreTransition(void);
 void G_FlushPausedScoreTransition(void);
 bool G_ScoreTransitionTerminal(void);
+bool G_ScoreTransitionAwaiting(edict_t const *player); /* the score screen waits for this player's Continue */
 void G_ScoreTransitionContinue(edict_t *player);
 void G_ScoreTransitionSelectTab(edict_t *player, uint32_t tab);
 void G_ScoreTransitionScroll(edict_t *player, float position);
@@ -3338,6 +3341,9 @@ bool G_CampaignProgressRecordVictory(uint32_t player_num);
 bool G_CampaignProgressSetTutorialCleared(bool cleared);
 bool G_CampaignProgressSetCampaignAvailable(int32_t campaign, bool available);
 bool G_CampaignProgressSetMissionAvailable(int32_t campaign, int32_t mission, bool available);
+bool G_CustomCampaignSetButtonVisible(int32_t button, bool visible);
+bool G_CustomCampaignButtonVisible(int32_t button);
+bool G_CustomCampaignLevel(cstring_t map, string_t out, uint32_t size);
 void G_SetScriptPaused(bool paused);
 void G_SetClientModal(edict_t *player, uint32_t modal, bool open);
 void G_SetQuestDialogOpen(edict_t *player, bool open);
@@ -3576,6 +3582,11 @@ void G_GameSpeedInitMap(void);
 // g_game_options.c
 void G_GameOptionsInitMap(mapInfo_t const *mapinfo);
 void G_GameOptionsAfterConfig(void);
+
+// g_observers.c
+bool G_PlayerIsObserver(uint32_t player);
+bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
+void G_ObserversAfterConfig(void);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -4553,6 +4564,12 @@ void G_QueueSelectionSound(edict_t *, bool);
 void G_QueueAttackOrderSound(edict_t *);
 void G_ClientCommand(edict_t *, uint32_t, cstring_t[]);
 bool G_CheatsEnabled(void);
+/* A cheat's result line: stderr, and the issuer's console when connected (g_commands.c). */
+void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
+void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);
 

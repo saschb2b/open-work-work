@@ -174,6 +174,10 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result) {
     }
 
     client->ps.stats[PLAYERSTATE_GAME_RESULT] = (uint16_t)game_result;
+    /* Lifecycle: the player's game ended. A credits map's CustomVictoryBJ(p, false, false) returns to the menu in
+     * the same frame, so a scripted run learns the result from this line, not from a later look (#576). */
+    fprintf(stderr, "WC3: player %u removed: %s\n", (unsigned)player_num,
+            (cstring_t[]){ "victory", "defeat", "tie", "neutral" }[game_result]);
     client->jass.removed = true;
     client->jass.pending_game_result = 0;
     client->jass.pending_game_result_event = level.events.read;
@@ -205,6 +209,11 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result) {
         BZ_WC3_SCORE_LOG("RemovePlayer queued DEFEAT player=%u wait_event=%u events=%u/%u",
             (unsigned)player_num, (unsigned)client->jass.pending_game_result_event,
             (unsigned)level.events.read, (unsigned)level.events.write);
+    } else if (game_result == 3) {
+        /* PLAYER_GAME_RESULT_NEUTRAL, which MeleeRemoveObservers gives each observer when a melee game ends: 1.29.2
+         * shows it "Game over." with OK and no event (measured, issue #556). Kept as result + 1 like the others. */
+        client->jass.pending_game_result = 4;
+        client->jass.pending_game_result_event = level.events.write;
     } else {
         BZ_WC3_SCORE_LOG("RemovePlayer player=%u result=%u records removal only; no victory/defeat UI",
             (unsigned)player_num, (unsigned)game_result);

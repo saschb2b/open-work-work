@@ -193,7 +193,7 @@ Showing a dialog lays nothing out. So (#485):
   hangs below it and overlaps neither.
 
 Stacking, game side: each multiboard and timer dialog takes `serial` from `level.board_serial` when created (saved,
-version 191). `UI_TimerDialogsOnTop` (`hud_timer_dialog.c`) puts the newer of the viewer's drawn board and its newest
+version 192). `UI_TimerDialogsOnTop` (`hud_timer_dialog.c`) puts the newer of the viewer's drawn board and its newest
 shown dialog into `WC3_LAYER_MULTIBOARD`, the later-drawn layer, and the other into `WC3_LAYER_TIMERDIALOG`; a write
 that finds the order changed sends the other surface too (`hud.timers_on_top_clients`). Team Resources counts as
 older than any map frame (not measured). Tests: `wc3_board_stacking.*`. Probes: `(2)BootyBay.w3m` copies whose script

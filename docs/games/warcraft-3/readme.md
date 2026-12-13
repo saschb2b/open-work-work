@@ -95,6 +95,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III File Format Specifications](file-docs/readme.md)
 - [MPQ Archive Format](file-docs/mpq.md)
 - [W3M / W3X Map Container](file-docs/w3x-w3m.md)
+- [W3N Custom Campaign](file-docs/w3n.md)
 - [war3map.w3e Terrain](file-docs/w3e.md)
 - [war3map.doo Doodads](file-docs/doo.md)
 - [war3map.shd / war3map.wpm](file-docs/shd-wpm.md)
@@ -111,6 +112,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
 - [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
+- [Observers and referees](observers.md): the lobby's observer rows, an observer's vision, orders and end in 1.29.2
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
@@ -154,6 +156,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Implemented Ability Verification Review](ability-verification-review.md): reproduced failures, lifecycle fixes, and permanent regression coverage.
 - [Wave Spell Timing](wave-spell-timing.md): Blizzard and Rain of Fire waves one `Cast` apart, channel length, the other wave spells' intervals.
 - [Campaign Map Audit](map-audit.md): bounded bulk runtime sweeps with per-map errors and retained logs.
+- [Campaign completion check](campaign-completion.md): every mission played to its end headless, per-mission result.
 - [Save/Load](save-load.md): versioned game serializer, Hero walk/save/load campaign diagnostic.
 - [JASS location-handle lifecycle](jass-location-lifecycle.md): safe removal, alias invalidation and snapshot treatment.
 - [Score Screen](score-screen.md): authoritative player-score accounting, `GetPlayerScore`, save contract, and remaining retail-FDF/result-transition work.

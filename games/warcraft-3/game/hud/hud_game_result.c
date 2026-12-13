@@ -119,18 +119,18 @@ static cstring_t GameResultString(cstring_t key, cstring_t fallback) {
 /* This fallback exposes only result actions the current engine can execute.
  * Full Warcraft result policy belongs to Blizzard.j + ScriptDialog. */
 void UI_ShowGameResult(edict_t *ent, uint32_t result) {
-    bool victory, single_player, can_reduce;
+    bool victory, neutral, single_player, can_reduce;
 
     BZ_WC3_SCORE_LOG("hud show enter ent=%p number=%ld client=%p result=%u",
         (void *)ent, ent ? (long)ent->s.number : -1L,
         ent ? (void *)ent->client : NULL, (unsigned)result);
-    if (!ent || !ent->client || result > 1) {
+    if (!ent || !ent->client || (result > 1 && result != 3)) {
         BZ_WC3_SCORE_LOG("hud show abort reason=invalid_args");
         return;
     }
-    victory = result == 0;
+    victory = result == 0, neutral = result == 3;
     single_player = G_IsSinglePlayer();
-    can_reduce = !victory && single_player &&
+    can_reduce = !victory && !neutral && single_player &&
         (level.setup.difficulty == 1 || level.setup.difficulty == 2);
 
     if (!hud.result.GameResultDialog) {
@@ -138,11 +138,11 @@ void UI_ShowGameResult(edict_t *ent, uint32_t result) {
         return;
     }
 
-    UI_SetText(hud.result.GameResultText, "%s", GameResultString(
-        victory ? "GAMEOVER_VICTORY_MSG" : "GAMEOVER_DEFEAT_MSG",
-        victory ? "Victory!" : "Defeat!"));
+    /* The neutral result (an observer at a melee game's end) reads "Game over." over one OK button in 1.29.2. */
+    UI_SetText(hud.result.GameResultText, "%s", neutral ? GameResultString("GAMEOVER_NEUTRAL", "Game over.") :
+        GameResultString(victory ? "GAMEOVER_VICTORY_MSG" : "GAMEOVER_DEFEAT_MSG", victory ? "Victory!" : "Defeat!"));
 
-    UI_SetHidden(hud.result.GameResultContinueButton, !victory && !single_player);
+    UI_SetHidden(hud.result.GameResultContinueButton, neutral || (!victory && !single_player));
     UI_SetText(hud.result.GameResultContinueButtonText, "%s", GameResultString(
         victory
             ? (single_player ? "GAMEOVER_CONTINUE" : "GAMEOVER_CONTINUE_GAME")
@@ -153,7 +153,7 @@ void UI_ShowGameResult(edict_t *ent, uint32_t result) {
             ? UI_WINDOW_CLOSE_COMMAND_PREFIX "gameresult_load"
             : UI_WINDOW_CLOSE_COMMAND_PREFIX "hidegameresult");
 
-    UI_SetHidden(hud.result.GameResultRestartButton, victory || !single_player);
+    UI_SetHidden(hud.result.GameResultRestartButton, victory || neutral || !single_player);
     UI_SetText(hud.result.GameResultRestartButtonText, "%s",
         GameResultString("GAMEOVER_RESTART", "Restart"));
     UI_SetOnClick(hud.result.GameResultRestartButton,
@@ -166,9 +166,9 @@ void UI_ShowGameResult(edict_t *ent, uint32_t result) {
     }
 
     UI_SetHidden(hud.result.GameResultQuitButton, false);
-    UI_SetText(hud.result.GameResultQuitButtonText, "%s", GameResultString(
-        single_player ? "GAMEOVER_QUIT_MISSION" : "GAMEOVER_QUIT_GAME",
-        single_player ? "Quit Mission" : "Quit Game"));
+    UI_SetText(hud.result.GameResultQuitButtonText, "%s", neutral ? GameResultString("GAMEOVER_OK", "OK") :
+        GameResultString(single_player ? "GAMEOVER_QUIT_MISSION" : "GAMEOVER_QUIT_GAME",
+                         single_player ? "Quit Mission" : "Quit Game"));
     UI_SetOnClick(hud.result.GameResultQuitButton,
         UI_WINDOW_CLOSE_COMMAND_PREFIX "gameresult_quit");
     if (victory) {

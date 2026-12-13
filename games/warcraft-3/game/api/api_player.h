@@ -238,9 +238,11 @@ uint32_t IsPlayerInForce(jass_t *j) {
     uint32_t *whichForce = jass_checkhandle(j, 2, "force");
     return jass_pushboolean(j, whichPlayer && whichForce && ((*whichForce) & (1 << PLAYER_NUM(whichPlayer))));
 }
+/* A lobby observer or referee (g_observers.c); it answered false for everyone before, so Blizzard.j's melee end never
+ * gave an observer its Game over. */
 uint32_t IsPlayerObserver(jass_t *j) {
-    //player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushboolean(j, 0);
+    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
+    return jass_pushboolean(j, whichPlayer && whichPlayer->stats[PLAYERSTATE_OBSERVER]);
 }
 uint32_t IsVisibleToPlayer(jass_t *j) {
     //float x = jass_checknumber(j, 1);

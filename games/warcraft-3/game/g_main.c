@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
@@ -181,6 +182,12 @@ static void G_CompleteScoreTransition(void) {
 
 bool G_ScoreTransitionTerminal(void) { return score_transition.terminal; }
 
+/* The score screen is up and Continue from this player would be accepted (G_ScoreTransitionContinue). */
+bool G_ScoreTransitionAwaiting(edict_t const *player) {
+    uint32_t const slot = player && player->client ? (uint32_t)(player->client - game.clients) : MAX_CLIENTS;
+    return score_transition.pending && score_transition.shown && slot < MAX_CLIENTS && score_transition.awaiting[slot];
+}
+
 void G_ScoreTransitionContinue(edict_t *player) {
     uint32_t slot;
     if (!score_transition.pending || !score_transition.shown || !player || !player->client) return;
@@ -274,6 +281,13 @@ bool G_ScoreTransitionPending(void) { return score_transition.pending; }
  * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
 static void G_ResetDifficultyTransition(void);
 void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
+/* The fixture MPQ has no score FDF, so UI_ShowScoreScreen cannot present: mark the pending transition shown to
+ * client 0 as G_FlushScoreTransition does after a successful presentation. */
+void G_TestPresentScoreTransition(void) {
+    G_FreezePendingScoreSnapshot();
+    score_transition.shown = score_transition.awaiting[0] = true;
+    G_EnterScorePresentation();
+}
 #endif
 
 void G_FlushScoreTransition(void) {
@@ -1822,6 +1836,11 @@ void G_GameResultDebug(cstring_t format, ...) {
 }
 
 static bool G_IsCampaignMapPath(cstring_t path);
+#define CUSTOM_CAMPAIGN_MISSIONS "menu_single_player_custom_campaign_missions" /* menu_main.c reopens the campaign */
+static bool G_IsCustomCampaignMap(cstring_t path) {
+    PATHSTR campaign;
+    return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
+}
 
 /* SetCampaignMenuRace is the legacy map-selected destination after a campaign
  * session. Resolve it in the game module and dispatch only generic menu names. */
@@ -1834,6 +1853,7 @@ static cstring_t G_CampaignMenuTarget(void) {
         "menu_single_player_campaign_night_elf"
     };
     int32_t race = level.campaign_menu_race;
+    if (G_IsCustomCampaignMap(level.map_path)) return CUSTOM_CAMPAIGN_MISSIONS;
     if (race < 1 || race > 4) race = 0;
     return targets[race];
 }
@@ -1858,6 +1878,7 @@ void G_RequestEndGame(bool do_score_screen) {
 
 static bool G_IsCampaignMapPath(cstring_t path) {
     if (!path) return false;
+    if (G_IsCustomCampaignMap(path)) return true; /* a custom campaign's map returns to that campaign's missions */
     /* Campaign prefixes identify single-player maps that should return to the campaign selector. */
     FOR_LOOP(i, sizeof(wc3_campaign_paths) / sizeof(wc3_campaign_paths[0]))
         if (!strncasecmp(path, wc3_campaign_paths[i], strlen(wc3_campaign_paths[i]))) return true;
@@ -1873,7 +1894,7 @@ void G_RequestQuitGame(void) {
     /* Quit Mission returns to the selector. A race-specific command opens
      * the mission list and is reserved for EndGame's legacy campaign route. */
     cstring_t target = single && G_IsCampaignMapPath(map)
-        ? "menu_single_player_campaign"
+        ? (G_IsCustomCampaignMap(map) ? CUSTOM_CAMPAIGN_MISSIONS : "menu_single_player_campaign")
         : "menu_main";
 
     /* Retail campaign Quit Mission presents the outgoing scores before
@@ -1887,7 +1908,9 @@ void G_RequestQuitGame(void) {
 }
 
 void G_RequestChangeLevel(cstring_t map, bool do_score_screen) {
+    PATHSTR inside;
     if (G_ScoreTransitionOwnsExit()) return;
+    if (G_CustomCampaignLevel(map, inside, sizeof(inside))) map = inside; /* the next map of a custom campaign */
     BZ_WC3_SCORE_LOG("request ChangeLevel map=%s score_screen=%u", map ? map : "(null)", (unsigned)do_score_screen);
     if (!map || !*map || strlen(map) >= MAX_PATHLEN) return;
     if (script_save_rejected || script_standalone_load[0] || script_save_request.load_game) {
@@ -2496,7 +2519,8 @@ static void G_ClientBegin(edict_t *edict) {
     }
     G_ApplyClientCameraPreference(client);
     fprintf(stderr,
-            "G_ClientBegin: edict=%u player=%u team=%u race=%u color=%u start_location=%ld origin=(%.1f %.1f) name=\"%s\"\n",
+            "G_ClientBegin: edict=%u player=%u team=%u race=%u color=%u start_location=%ld origin=(%.1f %.1f) "
+            "observer=%u name=\"%s\"\n",
             (unsigned)(edict - globals.edicts),
             (unsigned)client->ps.number,
             (unsigned)client->ps.team,
@@ -2505,6 +2529,7 @@ static void G_ClientBegin(edict_t *edict) {
             (long)client->ps.start_location,
             client->ps.vieworigin.x,
             client->ps.vieworigin.y,
+            (unsigned)client->ps.stats[PLAYERSTATE_OBSERVER],
             client->ps.name ? client->ps.name : "");
     level.started = true;
     G_StartScripts();

@@ -1866,6 +1866,8 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
         float x, y;
         /* Construction can later displace friendly mobile units; mode changes can require a strict clear footprint. */
         if (ent == builder || ent == build_on || ent->collision <= 0.0f) continue;
+        /* Aeth's Does Not Block Buildings: 1.29.2 placed a Farm over an own and an enemy Sentry Ward. */
+        if (ent->runtime.flags & UNIT_BALANCE_NO_BUILD_BLOCK) continue;
         x = MAX(footprint->min.x, MIN(footprint->max.x, ent->s.origin2.x));
         y = MAX(footprint->min.y, MIN(footprint->max.y, ent->s.origin2.y));
         vec2_t nearest = { x, y };
