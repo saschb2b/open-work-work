@@ -218,6 +218,8 @@ TEST(wc3_minimap_camps, a_neutral_building_outside_vision_is_a_contact_at_start)
     mmc_end(&f);
 }
 
+#include "t_minimap_camp_tints.inc"
+
 /* One circle per camp, whatever its size, coloured and sized by the sum of its creeps' levels. */
 TEST(wc3_minimap_camps, each_camp_is_one_marker_coloured_by_its_total_level) {
     static UnitBalance_t b2 = { .level = 2 }, b3 = { .level = 3 }, b4 = { .level = 4 }, b6 = { .level = 6 },

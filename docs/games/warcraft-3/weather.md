@@ -470,8 +470,10 @@ dissipation presentation alpha without mutating authoritative vertex colours.
 The server evaluates each entity's presentation tint **once** per datagram,
 staging eligible entries directly into the outgoing buffer after the weather
 and admitted lightning sections. It reserves the terrain mask's minimum bytes
-before staging. As before, either the complete tint list fits and is sent, or
-no tint section is sent; a pending terrain section retains its prior priority.
+before staging. If the full list overflows, `G_StageTints` retries just the camp markers without evaluating
+unit colours again. The entire visible camp set must fit. Otherwise the writer omits the tint section.
+This keeps a pending terrain section's priority. In DotA 6.83c the full snapshot needed 13676 bytes
+against 8192 available, turning every camp disc grey (#1096).
 An untinted non-fading entity without an invisibility or Shadow Meld candidate
 skips the expensive player-specific FoW and detector checks entirely. This
 change does not alter the datagram wire format, protocol version, or save state.

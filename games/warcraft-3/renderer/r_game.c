@@ -1221,6 +1221,24 @@ static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
     }
 }
 
+/* The fog quad is already down when contacts draw. A remembered Barracks keeps 192/255 of its colour
+ * (#1096, minimap-start.j). Sample the authoritative terrain grid at its centre so the whole square
+ * has one shade, including where a sight edge crosses it. */
+static color32_t R_MinimapBuildingColor(renderEntity_t const *entity, color32_t color) {
+    uint32_t const width = tr.viewDef.fow_width, height = tr.viewDef.fow_height;
+    if (!(entity->flags & RF_BUILDING) || !tr.world || !tr.viewDef.fow_data || !width || !height ||
+        (tr.viewDef.rdflags & (RDF_NOFOG | RDF_NOMINIMAPFOG))) return color;
+    vec2_t const uv = GetWar3MapPosition(tr.world, entity->origin.x, entity->origin.y);
+    if (uv.x < 0 || uv.y < 0 || uv.x >= 1 || uv.y >= 1) return color;
+    uint32_t const cell = (uint32_t)(uv.y * height) * width + (uint32_t)(uv.x * width);
+    if (tr.viewDef.fow_data[cell] == 128) {
+        color.r = (color.r * 192 + 127) / 255;
+        color.g = (color.g * 192 + 127) / 255;
+        color.b = (color.b * 192 + 127) / 255;
+    }
+    return color;
+}
+
 static texture_t const *R_MinimapOrdinaryContactTexture(renderEntity_t const *entity, color32_t *color) {
     wc3MinimapColorKind_t const kind = R_MinimapColorKind(entity);
     if (kind == WC3_MINIMAP_COLOR_TEAM) {
@@ -1228,13 +1246,13 @@ static texture_t const *R_MinimapOrdinaryContactTexture(renderEntity_t const *en
         /* A solid team-colour image (retail's are) draws the same as a white quad of its colour, and white
          * quads of every player share one batch: 2,000 contacts of four players were 2,000 draws. */
         if (team && team->solid && tr.texture[TEX_WHITE]) {
-            *color = team->first_pixel;
+            *color = R_MinimapBuildingColor(entity, team->first_pixel);
             return tr.texture[TEX_WHITE];
         }
-        *color = COLOR32_WHITE;
+        *color = R_MinimapBuildingColor(entity, COLOR32_WHITE);
         return team;
     }
-    *color = R_MinimapAllianceColor(entity);
+    *color = R_MinimapBuildingColor(entity, R_MinimapAllianceColor(entity));
     return tr.texture[TEX_WHITE];
 }
 

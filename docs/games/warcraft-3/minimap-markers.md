@@ -197,8 +197,14 @@ Players 2, 13, 14, 21 and 9, Neutral Hostile and Neutral Passive, fog off, the s
 Units and buildings take the same colour. Ours started in state `0`, drew Neutral Passive light grey there (its colour
 was forced to 8; `GetPlayerColor(Player(27))` is 27 in 1.29.2) and the neutrals black in states `1` and `2`; Pudge
 Wars' Neutral Passive lamps were grey squares where retail drew dark blue ones. Not measured: Neutral Victim and
-Extra (25 and 26 keep their black colours in state `0`), an ally's colour, and whether retail's enemy red follows the
+Extra (25 and 26 keep their black colours in state `0`) and whether retail's enemy red follows the
 Player Colors palette (ours does: palette entry 0). Test: `wc3_minimap_neutral_color.*`.
+
+In the [startup reveal probe](fog-and-cinematics.md#measured-in-1292) a visible Barracks was (255,0,0)
+and both enemy Barracks in fog were (192,0,0). `R_MinimapBuildingColor` samples the snapshot fog grid
+at the building centre and applies that ratio to the selected palette. The default Reforged palette gives
+(248,4,2) and (187,3,2). For #1096 lossless DotA 6.83c pixels give ally teal (26,228,181) here versus
+(0,248,208) in the retail capture. These are [palette choices](team-colors.md), independent of JPEG encoding.
 
 `G_SelectionRelation()` and `EF_NEUTRAL` retain their selection/hover meaning:
 an allied player without shared control can still be selection-neutral. The

@@ -1295,11 +1295,10 @@ void G_FogModifierDestroy(fogModifier_t *mod) {
 
 static void G_FowApplyModifierForPlayer(uint32_t player, fogModifier_t const *mod);
 
-/* Start is observable immediately in Warcraft scripts. This matters for the
- * common reveal pattern that starts and destroys/stops a VISIBLE modifier in
- * the same trigger turn: exploration must still be recorded even if the
- * modifier is gone before the next simulation fog update. */
-static void G_FowApplyModifierImmediately(fogModifier_t const *mod) {
+/* 1.29.2 writes once as soon as the shape is known, even before Start (#1096). Applying only on Start
+ * lost exploration when DotA created and immediately destroyed a shared reveal. Only Start registers
+ * a persistent sight source for later updates. */
+void G_FowApplyModifierImmediately(fogModifier_t const *mod) {
     if (!mod || !G_FowReady() || !G_FowStateValid(mod->state) ||
         mod->player >= MAX_PLAYERS) {
         return;

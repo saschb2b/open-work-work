@@ -89,8 +89,10 @@ reveal therefore works through the generic sight pipeline rather than a Tichondr
 
 ## Fog Modifiers
 
-`CreateFogModifierRect`, `CreateFogModifierRadius`, and `CreateFogModifierRadiusLoc` create disabled modifier handles.
-`FogModifierStart` applies the modifier once immediately and then makes it participate in `G_FowUpdate()`; `FogModifierStop` removes it. The synchronous first application is required for map scripts that start and stop/destroy a `VISIBLE` modifier in the same trigger turn to permanently explore an area without holding current sight open.
+`CreateFogModifierRect`, `CreateFogModifierRadius` and `CreateFogModifierRadiusLoc` write once as soon as the
+native has filled in the shape. `FogModifierStart` writes again and registers the handle for future
+`G_FowUpdate()` calls. `FogModifierStop` and `DestroyFogModifier` remove that registration. Neither undoes
+the first write. The initial write reaches the owner's shared-vision recipients when requested.
 
 Started modifiers apply the same three-state cell writer after normal unit sight:
 
@@ -100,6 +102,28 @@ Started modifiers apply the same three-state cell writer after normal unit sight
 
 Stopping a `VISIBLE` modifier stops forcing current vision but does not erase the exploration it already created, so the normal
 `VISIBLE -> FOGGED` transition is preserved.
+
+### Measured in 1.29.2
+
+DotA 6.83c immediately destroys the visible rectangles and circles it creates for the two base owners.
+It never starts those modifiers. The shared rectangle from (-7040, -7680) to (7040, 7168) leaves most
+of the battlefield explored. The Scourge buildings therefore use the ordinary fogged building rule.
+
+For #1096, pack `tools/parity/probes/minimap-start.j` onto `(4)Borderlands.w3m` with `maptool -script`
+and run it with `python3 tools/oww.py retail`. Read `CustomMapData/minimap-ready.txt` after two seconds.
+Player 6 shares vision with Player 0 and reveals the Barracks of Player 7, absent from the map's player list.
+
+| Player 0 at the Barracks | 1.29.2 and Open Work Work |
+| --- | --- |
+| Before creation | Masked |
+| Immediately after creation and after destruction | Visible |
+| Two seconds later, also at the separate location-based radius | Fogged |
+
+Both the absent and listed enemy's Barracks draw red squares. The two groups of script-created wolves
+draw green [camp markers](minimap-markers.md#strategic-markers-mines-neutral-buildings-and-creep-camps).
+On this classic map `PLAYER_NEUTRAL_AGGRESSIVE` and slot 12 name the same owner.
+Run `python3 tools/oww.py test wc3-engine 'wc3_minimap_start.*'` to check the native calls,
+the next fog update and the viewer's building contact.
 
 ## Camera And Consumers
 

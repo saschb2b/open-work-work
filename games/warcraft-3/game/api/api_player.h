@@ -645,6 +645,7 @@ uint32_t CreateFogModifierRect(jass_t *j) {
     if (mod && where) {
         mod->is_rect = true;
         mod->rect = *where;
+        G_FowApplyModifierImmediately(mod);
     }
     return 1;
 }
@@ -661,6 +662,7 @@ uint32_t CreateFogModifierRadius(jass_t *j) {
     if (mod) {
         mod->center = MAKE(vec2_t, centerx, centerY);
         mod->radius = radius;
+        G_FowApplyModifierImmediately(mod);
     }
     return 1;
 }
@@ -676,6 +678,7 @@ uint32_t CreateFogModifierRadiusLoc(jass_t *j) {
     if (mod && center) {
         mod->center = *center;
         mod->radius = radius;
+        G_FowApplyModifierImmediately(mod);
     }
     return 1;
 }

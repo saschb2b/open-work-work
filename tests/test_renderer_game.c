@@ -1897,6 +1897,8 @@ TEST(renderer_game, minimap_solid_team_colours_share_the_white_batch) {
     tr = saved;
 }
 
+#include "test_renderer_minimap_building.inc"
+
 /* The minimap's own war3mapMap draws: blended R_DrawImage calls are counted apart from opaque batches. */
 static uint32_t test_minimap_blended, test_minimap_opaque;
 static texture_t const *test_minimap_texture;
