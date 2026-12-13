@@ -214,7 +214,7 @@ bool LAN_ParseMapInfo(uiMapListItem_t *item) {
     if (!item) {
         return false;
     }
-    if (!UI_ReadMapInfo(item->path, &info)) {
+    if (!UI_ReadMapInfo(item->path, &info, false)) {
         return false;
     }
 
