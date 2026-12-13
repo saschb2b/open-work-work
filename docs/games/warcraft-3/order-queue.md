@@ -147,6 +147,16 @@ entity spawn_time still matches
 
 Only then does it run the existing order resolver. A stale or no-longer-accepted order is discarded and the next queued order is tried. This mirrors the important Warsmash property that delayed orders are validated when they actually begin rather than assumed valid forever.
 
+**The current order ends there too** ([#683](https://github.com/saschb2b/open-work-work/issues/683)). When neither a
+queued order, a Patrol leg nor an ability (Hold Position, Wander) takes the stand over, `unit_install_stand_move`
+calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an unreachable point.
+`GetUnitCurrentOrder` (`G_GetCurrentOrderId`) then reads 0, as 1.29.2 does for every unit of the route traces once it
+stopped and for a builder after Build or Repair. The issued record stays: `GetIssuedOrderId` and `GetOrderPointX`
+read it in a trigger's response. The next published order clears the mark. Not measured: whether 1.29.2 reads
+`stop` or 0 right after a Stop (Open Work Work: `stop`, as the order is published after the unit stands), and the
+order of an idle unit that auto-acquires a target (Open Work Work: 0). The mark is not saved; neither is the issued
+record, so a loaded game reads 0 for every unit.
+
 ## Replacement, Stop, Hold, and death
 
 A normal queue-aware Move/Attack/Smart order clears the pending FIFO before starting. This gives the expected replacement behavior:

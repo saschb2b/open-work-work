@@ -4727,6 +4727,8 @@ void G_PublishIssuedPointOrder(edict_t *, uint32_t, vec2_t const *, uint32_t, cs
 void G_PublishIssuedImmediateOrder(edict_t *, uint32_t, uint32_t, cstring_t );
 void G_PublishIssuedTargetOrder(edict_t *, uint32_t, edict_t *, uint32_t, cstring_t);
 uint32_t G_GetIssuedOrderId(edict_t const *);
+uint32_t G_GetCurrentOrderId(edict_t const *);
+void G_EndCurrentOrder(edict_t *);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);
 void G_ClearIssuedOrderState(edict_t *);

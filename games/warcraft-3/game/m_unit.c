@@ -223,6 +223,7 @@ static void unit_install_stand_move(edict_t *self) {
         self->currentmove->think == ai_stand && self->animation_request &&
         !strcasecmp(self->animation_request, "stand second"))
         return;
+    G_EndCurrentOrder(self);
     unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
@@ -800,6 +801,10 @@ static bool issued_order_point_valid[MAX_ENTITIES];
 static uint32_t issued_order_target_numbers[MAX_ENTITIES];
 static uint32_t issued_order_target_spawn_times[MAX_ENTITIES];
 static bool issued_order_target_valid[MAX_ENTITIES];
+/* The issued order above has ended and the unit stands idle: GetUnitCurrentOrder reads 0 (1.29.2 measured, #683)
+ * while the issued record stays for the event responses (GetIssuedOrderId, GetOrderPointX). Set by
+ * G_EndCurrentOrder, cleared by every published order. */
+static bool issued_order_ended[MAX_ENTITIES];
 
 /*SC2 Raw Unit.orders describes the command currently being executed, while
  *Warcraft's issued-order event state above intentionally remembers the last
@@ -897,12 +902,23 @@ void G_ClearIssuedOrderState(edict_t *self) {
     issued_order_target_numbers[number] = 0;
     issued_order_target_spawn_times[number] = 0;
     issued_order_target_valid[number] = false;
+    issued_order_ended[number] = false;
     G_ClearActiveUnitOrder(self);
 }
 
 uint32_t G_GetIssuedOrderId(edict_t const *self) {
     if (!unit_issued_order_lifetime_valid(self)) return 0;
     return issued_order_ids[self->s.number];
+}
+
+/* GetUnitCurrentOrder: the issued order while the unit carries it out, 0 once it has ended. */
+uint32_t G_GetCurrentOrderId(edict_t const *self) {
+    return unit_issued_order_lifetime_valid(self) && !issued_order_ended[self->s.number] ? issued_order_ids[self->s.number] : 0;
+}
+
+/* The unit's order is done and it falls back to idle: no queued order, Patrol leg or ability took the stand over. */
+void G_EndCurrentOrder(edict_t *self) {
+    if (unit_issued_order_lifetime_valid(self)) issued_order_ended[self->s.number] = true;
 }
 
 bool G_GetIssuedOrderPoint(edict_t const *self, vec2_t *point) {
@@ -933,6 +949,7 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
     if (!self || self->s.number >= MAX_ENTITIES || !point) return;
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
+    issued_order_ended[self->s.number] = false;
     issued_order_target_valid[self->s.number] = false;
     issued_order_points[self->s.number] = *point;
     issued_order_point_valid[self->s.number] = true;
@@ -952,6 +969,7 @@ void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
     if (!self || self->s.number >= MAX_ENTITIES) return;
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
+    issued_order_ended[self->s.number] = false;
     issued_order_target_valid[self->s.number] = false;
     issued_order_point_valid[self->s.number] = false;
     G_PublishEvent(self, EVENT_PLAYER_UNIT_ISSUED_ORDER);
@@ -963,6 +981,7 @@ void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *targe
     if (!self || self->s.number >= MAX_ENTITIES) return;
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
+    issued_order_ended[self->s.number] = false;
     issued_order_point_valid[self->s.number] = false;
     issued_order_target_valid[self->s.number] = false;
     if (target && target->s.number < globals.num_edicts &&

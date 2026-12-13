@@ -2559,6 +2559,7 @@ static void move_hold(edict_t *ent) {
     ent->s.ability = 0;
     ent->movement->last_distance = 0;
     ent->movement->blocked_frames = 0;
+    G_EndCurrentOrder(ent); /* 1.29.2 reads 0 for a unit stopped short of an unreachable point (#683) */
     unit_setmove(ent, &move_move_hold);
 }
 

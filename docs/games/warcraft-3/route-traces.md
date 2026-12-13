@@ -46,6 +46,8 @@ for a 32-wide gap got none.
 
 - **Route and speed.** Up to 300 from the point the paths are the same length within 1% (means of 6861 and 6851 in s1,
   4986 and 4982 in s2 on EchoIsles, 4999 and 4979 in s7) and take the same time within a second (s1: 26.2 and 25.4 s).
+- **The order after arrival.** `GetUnitCurrentOrder` reads 0 for every stopped unit in both games
+  ([#683](https://github.com/saschb2b/open-work-work/issues/683)).
 - **Gaps and corners.** Neither game lets the Knight through the 64 gap: both walk round the row (3082 and 3208
   units). The Footman's walk through it and both corner walks end within 21 units of each other.
 - **Trees.** Behind a tree line and into a forest, both games end within 16 units of each other.
@@ -60,8 +62,6 @@ for a 32-wide gap got none.
   12 Footmen end 224 from their centre on average in 1.29.2, out to 320 and not in the block's shape; ordered one by
   one, 86. Open Work Work: 102 and 94, since `GroupPointOrder` gives every unit the same point. The groups of eight in
   s5: 184 and 183 against 78 and 91.
-- **The order after arrival** ([#683](https://github.com/saschb2b/open-work-work/issues/683)). `GetUnitCurrentOrder`
-  reads 0 for every stopped unit in 1.29.2 and 851986 (`move`) in Open Work Work.
 - **Structures snap** ([#684](https://github.com/saschb2b/open-work-work/issues/684)). 1.29.2 keeps the corners of
   the footprint on the 64 grid, rounding the centre up: a Farm (4x4 cells) asked for at (-3560, -3256) stands at
   (-3520, -3200), a Ziggurat (6x6) asked for at (-3152, -2928) at (-3168, -2912). A Lumber Mill whose snapped place
