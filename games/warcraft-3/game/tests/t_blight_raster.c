@@ -111,15 +111,19 @@ TEST(wc3_blight_raster, set_blight_point_takes_the_corner_a_c_cast_rounds_to) {
     T_ASSERT(!br_blighted(-250.0f, -300.0f));
 }
 
-TEST(wc3_blight_raster, unblighting_a_corner_keeps_the_tiles_its_neighbours_cover) {
+/* Unblighting a corner clears the four tiles round it, the ones its blighted neighbour shares too, as 1.29.2 does
+ * (tools/parity/probes/create-dispel-grid.j's point, #1029); the neighbour keeps its other two. */
+TEST(wc3_blight_raster, unblighting_a_corner_clears_the_tiles_it_shares_with_its_neighbour) {
     setup_test_world();
     G_SetBlightPoint(&MAKE(vec2_t, 0.0f, 0.0f), true);
     G_SetBlightPoint(&MAKE(vec2_t, 128.0f, 0.0f), true);
     T_ASSERT(br_blighted(200.0f, 64.0f));
+    T_ASSERT(br_blighted(64.0f, 64.0f));
     G_SetBlightPoint(&MAKE(vec2_t, 128.0f, 0.0f), false);
     T_ASSERT(br_blighted(-64.0f, 64.0f));
-    T_ASSERT(br_blighted(64.0f, 64.0f)); /* the tile both corners covered */
-    T_ASSERT(br_blighted(64.0f, -64.0f));
+    T_ASSERT(br_blighted(-64.0f, -64.0f));
+    T_ASSERT(!br_blighted(64.0f, 64.0f)); /* the tile both corners covered */
+    T_ASSERT(!br_blighted(64.0f, -64.0f));
     T_ASSERT(!br_blighted(200.0f, 64.0f));
     T_ASSERT(!br_blighted(200.0f, -64.0f));
 }

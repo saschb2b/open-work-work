@@ -6685,7 +6685,8 @@ TEST(renderer_terrain, blight_preserves_cliff_corners) {
     T_ASSERT(R_BlightTileCacheUpdate(&view));
     FOR_LOOP(y, 5) {
         T_EQ(blight_tiles.corners[1+y*5], 0); T_EQ(blight_tiles.corners[2+y*5], 0);
-        T_EQ(blight_tiles.corners[3+y*5], 1);
+        /* The corner row past the last cell has no cell of its own; cell row 15 is a tile's read (#1029). */
+        T_EQ(blight_tiles.corners[3+y*5], y < 4);
     }
     /* A later network generation must preserve the boundary too. */
     view.terrain_mask.generation++; T_ASSERT(R_BlightTileCacheUpdate(&view));

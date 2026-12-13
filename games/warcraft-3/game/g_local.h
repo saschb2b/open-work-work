@@ -2986,7 +2986,8 @@ typedef struct {
 typedef struct {
     uint32_t width, height;
     box2_t bounds;
-    uint8_t *cells; /* mutable current Blight, one byte per 32-unit pathing cell */
+    uint8_t *cells; /* mutable current Blight, one byte per 32-unit pathing cell: its tile's read, but the cell on a
+                     * tile's south-west corner holds that corner for the texture (WC3_IsBlightedAt) */
     uint32_t *dirty_rows; /* one client bit per row; changed rows are sent once per client */
     uint32_t sweep_row[MAX_PLAYERS]; /* per-client background resync cursor; next row to sweep */
 } blightGrid_t;

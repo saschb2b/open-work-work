@@ -90,6 +90,12 @@ Version 208 (browser 68) adds `unitState_t.unpaused`: the `level.time` a script'
 0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
 release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
 
+Version 213 (browser 73) changes what the saved Blight cells mean (#1029): each 32-unit cell holds its tile's read,
+which removing a corner clears for the four tiles round it, and the cell on a tile's south-west corner holds that
+corner, which the terrain texture draws. Each cell held its nearest corner's Blight before, so a version 212 raster
+read back would be wrong; its size is unchanged.
+`wc3_pathfinding.blight_world_state_uses_wpm_seed_and_survives_static_rebuild` round-trips it.
+
 Version 207 (browser 67) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
 does, the neutrals at 24-27 rather than 12-15 ([player slots](reforged-maps.md#player-slots)), so a player id an
 older save holds in a global would name another player. Nothing in the layout moved.

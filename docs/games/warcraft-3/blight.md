@@ -16,7 +16,7 @@ Blight is global terrain state. The JASS setter natives validate their `player` 
 
 ## Rasterization and pathing ownership
 
-WC3 Blight is authored on 128-world-unit terrain corners. The plane stores each corner's Blight in the 4x4 32-unit cells round it, which is also what the client draws a blighted corner from; a point reads blighted when any corner of its tile is ([What one corner covers](#what-one-corner-covers)). `G_BlightInit()` samples the initial shared pathing flags into `level.blight.cells`. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
+WC3 Blight is authored on 128-world-unit terrain corners and read per 32-unit cell. The plane, `level.blight.cells`, holds both: the cell on a tile's south-west corner holds that corner, which the client draws the terrain texture from, and the tile's other 15 cells hold its read, which `IsPointBlighted` returns ([What one corner covers](#what-one-corner-covers)). `G_BlightInit()` lays each corner the shared pathing flags mark blighted (each cell carries its nearest corner's Blight, `w3_pathing.c`) as `SetBlight` lays one. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
 
 `G_SetBlightPoint`, `G_SetBlightRadius`, and `G_SetBlightRect` aggregate the
 number of actually changed 32-unit cells returned by `G_SetBlightCorner`.
@@ -37,10 +37,15 @@ The shared `pathmap.terrain`, `pathmap.original`, and `pathmap.data` stay untouc
 Measured in 1.29.2 with `tools/parity/probes/blight-grid.j` (packed as below; both sites, every offset), and covered by
 `games/warcraft-3/game/tests/t_blight_raster.c` ([#932](https://github.com/saschb2b/open-work-work/issues/932)):
 
-- **Reading.** `IsPointBlighted` is true when any of the four corners of the point's tile is blighted, so one corner
-  reads blighted over the 256x256 of the four tiles round it. `WC3_IsBlightedAt`
-  (`games/warcraft-3/common/terrain.h`) reads the plane so for the server and for the client's placement preview.
-  Unblighting a corner leaves the tiles its blighted neighbours cover.
+- **Reading.** Blighting a corner blights the 256x256 of the four tiles round it. `WC3_IsBlightedAt`
+  (`games/warcraft-3/common/terrain.h`) reads the cell under the point (in a tile's corner cell, the cell east of it)
+  for the server and for the client's placement preview.
+- **Removing** (`create-dispel-grid.j`, [#1029](https://github.com/saschb2b/open-work-work/issues/1029)).
+  `SetBlight(..., false)`, `SetBlightPoint(..., false)` and a Blight Dispel step clear the four tiles round each corner
+  they take, even where a corner of those tiles stays blighted: radius 64 inside a disc leaves a 256x256 hole round
+  the nearest corner, radius 192 the union of its circle's holes. The terrain texture still follows the corners, so the
+  corners round a hole keep drawing Blight over ground that reads clear. Until #1029 a point read blighted while any
+  corner of its tile was, so a corner removed inside a disc left no hole.
 - **`SetBlightPoint`** takes the corner `(int)(p / 128 + 0.5)` on each axis, a C cast in world coordinates: a point
   west or south of world 0 moves one corner up, even one on a corner. (-512, -1024) blights the corner (-384, -896).
 - **`SetBlight`** takes the corner nearest the point, halves rounded away from zero, and round it a filled midpoint
@@ -90,8 +95,9 @@ asserts 448 after 0.5 s and the 768 cap after 1 s.
 
 A Blight Dispel step (`DataB` 0: `Abds` on the Farm, Lumber Mill and Barracks, `Abdl` on the Town Hall) and magical
 dispel clear through `G_DispelBlightRadius`. It clears the corners of `SetBlight`'s circle for its radius but keeps
-every corner that a living Blight Growth source (`DataB` non-zero) still paints. The sources are gathered once per
-call (`G_BlightKeepers`), not once per corner.
+every corner that a living Blight Growth source (`DataB` non-zero) still paints, and every tile with such a corner:
+a Farm growing beside a Ziggurat leaves the tiles on the rim of its Blight, though their outer corners are the Farm's.
+The sources are gathered once per call (`G_BlightKeepers`), not once per corner.
 
 Measured with `create-dispel-grid.j` ([#984](https://github.com/saschb2b/open-work-work/issues/984)):
 
@@ -102,12 +108,11 @@ Measured with `create-dispel-grid.j` ([#984](https://github.com/saschb2b/open-wo
   This is `structure.j`'s "zero" scene ([CreateUnit snap](create-structure-snap.md#measured)).
 - One second later, a Lumber Mill made at that point clears the corner.
 
-A dispeller's first step comes in its creating frame, as a creator's does (`A_UNIT_STAND`). 1.29.2 removes Blight per
-pathing cell: removing a corner clears the four tiles round it even where a neighbour corner stays blighted
-([#1029](https://github.com/saschb2b/open-work-work/issues/1029)). Ours clears the corner alone, so a dispeller's
-first visible hole comes at radius 192 instead of 64, and its circle ends one corner short. The same holds for
-`SetBlight(..., false)` and `SetBlightPoint(..., false)`. `games/warcraft-3/game/tests/t_create_dispel.c` covers the
-living source, the source removed in the same frame, and the source that is gone.
+A dispeller's first step comes in its creating frame, as a creator's does (`A_UNIT_STAND`), and clears the four tiles
+round its corner ([What one corner covers](#what-one-corner-covers)). `games/warcraft-3/game/tests/t_create_dispel.c`
+covers the living source, the source removed in the same frame, and the source that is gone;
+`t_blight_remove_tiles.c` replays `create-dispel-grid.j`'s removal scenes row for row and the tiles a living source
+keeps.
 
 ## Measured in 1.29.2
 
