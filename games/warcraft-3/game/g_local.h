@@ -3153,7 +3153,7 @@ typedef struct {
     falseTimeofday_t false_time;
 } timeOfDay_t;
 
-/* Authored terrain-fog equation selector passed to generic renderer fog presentation. */
+/* Authored terrain-fog equation selector; CS_SCENE_FOG's style, generic fogEquation_t + 1 (environmental-fog.md). */
 typedef enum {
     WC3_ENV_FOG_NONE = 0,
     WC3_ENV_FOG_LINEAR,

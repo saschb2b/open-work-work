@@ -30,18 +30,22 @@
 
 /* One depth/colour equation keeps terrain, models and alpha-composited shadows in the same fog. Both modes keep the
  * form mix(haze, col, visibility) with haze and visibility independent of col: a shadow splat, drawn black after the
- * terrain, then lands on exactly the shadowed terrain's fogged colour. */
+ * terrain, then lands on exactly the shadowed terrain's fogged colour. u_fogParams is (start, end, density, equation):
+ * fogEquation_t 0 is linear from start to end, 1 exp(-density depth), 2 exp(-(density depth)^2), the curves 1.29.2
+ * draws for SetTerrainFogEx styles 0, 1 and 2 at the same depth (fog-exp.j, #991). Enhanced reshapes the linear ramp's
+ * corners only; the exponential curves have none. */
 #define BZ_SCENE_FOG_GLSL \
     "  if (u_fogEnable) {\n" \
     "    float fogRange = u_fogParams.y - u_fogParams.x;\n" \
     "    float depth = gl_FragCoord.z / gl_FragCoord.w;\n" \
-    "    float fogFactor = abs(fogRange) > 0.0001 ?\n" \
-    "      clamp((u_fogParams.y - depth) / fogRange, 0.0, 1.0) :\n" \
+    "    float fogDense = u_fogParams.z * depth;\n" \
+    "    float fogFactor = u_fogParams.w > 1.5 ? exp(-fogDense * fogDense) : u_fogParams.w > 0.5 ? exp(-fogDense) :\n" \
+    "      abs(fogRange) > 0.0001 ? clamp((u_fogParams.y - depth) / fogRange, 0.0, 1.0) :\n" \
     "      (depth <= u_fogParams.x ? 1.0 : 0.0);\n" \
     "    vec3 haze = u_fogColor;\n" \
     "#ifndef BZ_CLASSIC_ONLY\n" \
     "    if (u_lightMode == LIGHTING_ENHANCED) {\n" \
-    "      fogFactor = enh_fog_visibility(depth, u_fogParams);\n" \
+    "      if (u_fogParams.w < 0.5) fogFactor = enh_fog_visibility(depth, u_fogParams.xy);\n" \
     "      haze = enh_fog_color(u_fogColor, normalize(v_worldPos - u_eye), u_toSun, u_sunColor);\n" \
     "    }\n" \
     "#endif\n" \

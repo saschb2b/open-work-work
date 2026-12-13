@@ -110,36 +110,6 @@ static void V_UpdateSceneWaterColor(viewDef_t *view, bool world) {
     };
 }
 
-static void V_UpdateSceneFog(viewDef_t *view, bool world) {
-    static bool invalid_logged;
-    int style = 0;
-    float start = 0.0f, end = 0.0f, density = 0.0f;
-    float red = 0.0f, green = 0.0f, blue = 0.0f;
-
-    if (!view) return;
-    view->fogEnable = false;
-    view->fogStart = view->fogEnd = 0.0f;
-    view->fogColor = (vec3_t){0};
-    if (!world || !*cl.configstrings[CS_SCENE_FOG]) {
-        invalid_logged = false;
-        return;
-    }
-    if (sscanf(cl.configstrings[CS_SCENE_FOG], "%d %f %f %f %f %f %f",
-               &style, &start, &end, &density, &red, &green, &blue) != 7) {
-        if (!invalid_logged) fprintf(stderr, "CL: invalid scene fog configstring\n");
-        invalid_logged = true;
-        return;
-    }
-    invalid_logged = false;
-    (void)density;
-    if (style <= 0) return;
-
-    view->fogEnable = true;
-    view->fogStart = start;
-    view->fogEnd = end;
-    view->fogColor = (vec3_t){ red, green, blue };
-}
-
 /* Client copies sampling inputs and the light-phase stat, which the game may hold apart from the clock it shows. The
  * game renderer evaluates those into viewDef.terrainLight / entityLight; this path must not include a game header or
  * compile-guard the clock slot. */

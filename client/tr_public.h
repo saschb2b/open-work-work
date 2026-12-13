@@ -211,13 +211,11 @@ typedef struct {
     uint8_t const *fow_data;
     terrainMask_t terrain_mask;
     frustum3_t frustum;
-    /* Generic linear scene-distance fog. Game renderers decide which world
-     * surfaces consume it; producers that carry richer style/density state
-     * reduce that state to this start/end/color contract until the renderer
-     * exposes additional equations. */
+    /* Generic scene-distance fog: fogEquation picks the curve, linear from fogStart to fogEnd or exponential in
+     * fogDensity (per world unit). Game renderers decide which world surfaces consume it. */
     bool fogEnable;
-    float fogStart;
-    float fogEnd;
+    fogEquation_t fogEquation;
+    float fogStart, fogEnd, fogDensity;
     vec3_t fogColor;
     /* Generic runtime tint consumed by renderers that draw water surfaces. */
     vec4_t waterBaseColor;

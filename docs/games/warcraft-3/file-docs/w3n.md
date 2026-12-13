@@ -94,7 +94,7 @@ inner archive of the loose `.w3n` (`.w3n` is an archive extension beside `.mpq`,
 
 Outside a campaign the two natives do nothing and `GetCustomCampaignButtonVisible` answers `false`: what 1.29.2 does
 there is not measured, nor where 1.29.2 keeps a custom campaign's game caches. Not yet done: a custom campaign's
-ambient sound and exponential fog (#857).
+ambient sound (#857).
 
 ### The Custom Campaigns screen in 1.29.2
 
@@ -137,6 +137,8 @@ in its fog, each opened with Play Campaign (#857).
 | Style 1 or 2, end 6000, density 0.5 or 0.05 | The town fully fogged: exponential, saturated at either density |
 
 No style value turns the fog off; a w3f with an end at its start fogs nothing. Open Work Work gives the scene the w3f's
-fog in `SinglePlayerMenu_ShowCustomCampaign` (`menu/screens/single_player.c`); the renderer draws linear fog only, so
-styles 1 and 2 show no fog and log it (#991). Not measured: the alpha byte, and the exponential styles' density scale.
+fog in `SinglePlayerMenu_ShowCustomCampaign` (`menu/screens/single_player.c`), styles 1 and 2 as exp(-density x depth)
+and exp(-(density x depth)^2), the curves `SetTerrainFogEx` measured in game
+([environmental fog](../environmental-fog.md#exponential-styles-in-1292)): at the table's densities 0.05 and 0.5,
+anything 100 or more away is fogged to within 1 %, the saturation the table shows. Not measured: the alpha byte.
 
