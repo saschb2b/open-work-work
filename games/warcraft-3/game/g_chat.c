@@ -89,8 +89,14 @@ void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
         gameClient_t const *other = game.clients + i;
         if (!other->connected || !G_ChatReaches(sender, to, other)) continue;
         G_PlayerColorName(sender, other, name);
+        edict_t *const to = G_GetPlayerEntityByNumber(other->ps.number);
         snprintf(line, sizeof(line), "%s %s: %s", tag, name, text);
-        UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
+        /* The history is the Messaging dialog's Chat History in a multiplayer game; a single-player game's is the
+         * Message Log, which 1.29.2 kept for the game's text, never a chat line (measured, #786). Both were kept. */
+        if (G_IsSinglePlayer())
+            UI_ShowTransientText(to, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
+        else
+            UI_ShowText(to, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
 }
 
