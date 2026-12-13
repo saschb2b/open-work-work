@@ -113,6 +113,9 @@ typedef struct {
     bool (*GetSaveMap)(cstring_t name, string_t map, uint32_t map_size); /* Reject unreadable/mismatched headers */
     bool (*DeleteSave)(cstring_t name);
     void (*LoadSavedGame)(cstring_t name); /* Queue the client session-boundary load */
+    /* Multiplayer saves, which a LAN host loads into a lobby: listed as saves are, each read as its saved lobby. */
+    uint32_t (*ListMultiplayerSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
+    bool (*ReadMultiplayerSave)(cstring_t name, saveLobby_t *out);      /* false for an unreadable save */
     /* Replays are listed and read by the engine as saves are (docs/architecture/replays.md); `replay <name>` plays. */
     uint32_t (*ListReplays)(string_t out, uint32_t out_size); /* NUL-delimited names in <home>/replays, newest first */
     bool (*ReadReplay)(cstring_t name, replayHeader_t *out);  /* false for an unreadable file or another version */

@@ -129,6 +129,9 @@ typedef struct {
     frameDef_t *headers[MAX_PLAYERS]; /* a force's name over its slots, by force; spawned when first shown */
     gameSetupSlotRow_t slots[MAX_PLAYERS];
     gameSetupSlotConfig_t configs[MAX_PLAYERS];
+    PATHSTR load;        /* the host's: the multiplayer save this lobby loads (screens/lan_load.c), "" for a new game;
+                          * its rows and options are load_lobby's, fixed (GameSetup_PopulateSavedSlots) */
+    saveLobby_t load_lobby;
 } gameSetupState_t;
 
 static cstring_t const setup_lf[] = {
@@ -302,7 +305,9 @@ static void GameSetup_UpdateStartButton(void) {
 }
 
 /* The lobby's Random Races: 1.29.2's lobby then shows every slot's race as Random, without the popup's arrow. */
-static uint32_t GameSetup_Options(void) { return GameSetup_IsHost() ? AdvancedOptions_Bits() : setup.options; }
+static uint32_t GameSetup_Options(void) {
+    return !GameSetup_IsHost() ? setup.options : setup.load[0] ? setup.load_lobby.options : AdvancedOptions_Bits();
+}
 static bool GameSetup_RandomRaces(void) { return GameSetup_Options() & WC3_MAP_RANDOM_RACES; }
 
 /* Full Observers and Referees seat players who watch (Observers on Defeat seats nobody in the lobby): the lobby grows
@@ -330,7 +335,7 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     }
     index = (uint32_t)(row - setup.slots), local = index == setup.local_slot;
     /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
-    UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local);
+    UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local && !setup.load[0]); /* a save's rows are fixed */
     UI_SetHidden(UI_FindChildFrame(name, name->Popup.ArrowFrame), local);
     UI_SetEnabled(row->frames.RaceMenu, GameSetup_MayPick(index, LOBBY_PICK_RACE));
     UI_SetEnabled(row->frames.TeamButton, GameSetup_MayPick(index, LOBBY_PICK_TEAM));
@@ -520,7 +525,7 @@ static void GameSetup_AppendLobbyConfig(string_t command, size_t command_size, s
     GameSetup_AppendQuotedValue(command, command_size, used,
                                 setup.map_name[0] ? setup.map_name : setup.map_path);
     /* The host's Advanced Options (advanced_options.c) as 1.29.2's map flags; every guest's lobby carries them. */
-    snprintf(text, sizeof(text), "\nlobby_options 0x%x\n", (unsigned)AdvancedOptions_Bits());
+    snprintf(text, sizeof(text), "\nlobby_options 0x%x\n", (unsigned)GameSetup_Options());
     GameSetup_AppendText(command, command_size, used, text);
 }
 
@@ -538,7 +543,8 @@ static void GameSetup_AppendLobbySlot(string_t command, size_t command_size, siz
              (unsigned)(config->visible ? 1 : 0),
              (unsigned)config->map_player,
              (unsigned)config->type,
-             (unsigned)(GameSetup_RandomRaces() ? kPlayerRaceNone : config->race), /* Random Races: every slot Random */
+             /* Random Races: every slot Random, but a saved game's races were drawn when it began */
+             (unsigned)(GameSetup_RandomRaces() && !setup.load[0] ? kPlayerRaceNone : config->race),
              (unsigned)config->team,
              (unsigned)config->color,
              (unsigned)config->difficulty,
@@ -580,6 +586,11 @@ static void GameSetup_PublishLobby(void) {
         GameSetup_AppendLobbySlot(command, sizeof(command), &used, i);
     }
     GameSetup_AppendLobbyPicks(command, sizeof(command), &used, slot_count);
+    if (setup.load[0]) { /* after lobby_prepare, which starts a new lobby: the save it loads (server/sv_lobby_load.c) */
+        GameSetup_AppendText(command, sizeof(command), &used, "lobby_load ");
+        GameSetup_AppendQuotedValue(command, sizeof(command), &used, setup.load);
+        GameSetup_AppendText(command, sizeof(command), &used, "\n");
+    }
     mi.Cmd_ExecuteText(command);
 }
 
@@ -749,7 +760,7 @@ static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     bool const team = !fixed && !seat;
 
     if (!GameSetup_IsHost()) return config->picks;
-    if (GameSetup_WatchRow(slot)) return 0;
+    if (GameSetup_WatchRow(slot) || setup.load[0]) return 0; /* 1.29.2's load lobby locks every row */
     return LOBBY_PICK_HANDICAP | (race ? LOBBY_PICK_RACE : 0) | (fixed ? 0 : LOBBY_PICK_COLOR) |
            (team || seat ? LOBBY_PICK_TEAM : 0) | (seat ? LOBBY_PICK_SEAT : 0) |
            (team && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
@@ -973,6 +984,35 @@ static void GameSetup_FollowScrollBar(void) {
     GameSetup_DrawSlotConfigs();
 }
 
+/* A save's lobby: its rows as the game wrote them (G_MultiplayerSaveRows), none of them changeable. The host plays
+ * the saved player of its own name, else the first saved player; each other saved player's row is Open for whoever
+ * joins, and a computer stays a computer, as 1.29.2's load lobby showed them. */
+static void GameSetup_PopulateSavedSlots(void) {
+    saveLobby_t const *lobby = &setup.load_lobby;
+    cstring_t const own = mi.Cvar_String("name", "");
+    uint32_t const count = MIN(lobby->count, (uint32_t)MAX_PLAYERS);
+
+    FOR_LOOP(i, count) {
+        bool const player = lobby->slots[i].type == LOBBY_SLOT_HUMAN && lobby->slots[i].team != LOBBY_TEAM_OBSERVER;
+        if (player && setup.local_slot == MAX_PLAYERS) setup.local_slot = i;
+        if (player && own && !strcmp(lobby->slots[i].name, own)) {
+            setup.local_slot = i;
+            break;
+        }
+    }
+    FOR_LOOP(i, count) {
+        lobbySlot_t const *row = &lobby->slots[i];
+        gameSetupSlotType_t const type = i == setup.local_slot ? GAME_SETUP_SLOT_HUMAN :
+                                         row->type == LOBBY_SLOT_COMPUTER ? GAME_SETUP_SLOT_COMPUTER : GAME_SETUP_SLOT_OPEN;
+        setup.configs[i] = MAKE(gameSetupSlotConfig_t, .visible = true, .map_player = row->map_player, .type = type,
+                                .race = row->race, .team = row->team, .color = row->color,
+                                .difficulty = row->difficulty, .handicap = row->handicap);
+        if (row->team == LOBBY_TEAM_OBSERVER && !setup.watch_at) setup.watch_at = i;
+        if (type == GAME_SETUP_SLOT_HUMAN) GameSetup_SlotName(NULL, &setup.configs[i], setup.configs[i].name, sizeof(UINAME));
+        else GameSetup_CopyString(setup.configs[i].name, sizeof(UINAME), GameSetup_SlotTypeName(type, row->difficulty, NULL));
+    }
+}
+
 static void GameSetup_PopulateSlots(void) {
     uint32_t visible = 0;
     bool first_human = true;
@@ -981,7 +1021,8 @@ static void GameSetup_PopulateSlots(void) {
     memset(setup.configs, 0, sizeof(setup.configs));
     setup.local_slot = MAX_PLAYERS, setup.watch_at = 0;
     setup.scroll = 0;
-    if (!setup.have_map_info) {
+    if (!setup.have_map_info || setup.load[0]) {
+        if (setup.load[0]) GameSetup_PopulateSavedSlots();
         GameSetup_DrawSlotConfigs(); /* no slots: the last map's force names and scrollbar go too */
         return;
     }
@@ -1162,11 +1203,8 @@ static void GameSetup_LoadSelectedMap(void) {
     }
 }
 
-void GameSetup_LoadMap(cstring_t map_path) {
-    if (!map_path || !map_path[0]) {
-        return;
-    }
-
+/* The map at map_path as the lobby's: its info and title. */
+static void GameSetup_ReadMap(cstring_t map_path) {
     if (setup.have_map_info) {
         UI_FreeMapInfo(&setup.map_info);
         setup.have_map_info = false;
@@ -1175,6 +1213,19 @@ void GameSetup_LoadMap(cstring_t map_path) {
     snprintf(setup.map_name, sizeof(setup.map_name), "%s", GameSetup_BaseName(map_path));
     setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info);
     GameSetup_UseResolvedMapTitle();
+}
+
+/* The next host's lobby loads this multiplayer save (screens/lan_load.c), or, with no name, starts a new game. */
+void GameSetup_SetLoad(cstring_t name, saveLobby_t const *lobby) {
+    GameSetup_CopyString(setup.load, sizeof(setup.load), name && lobby ? name : "");
+    setup.load_lobby = lobby && name ? *lobby : (saveLobby_t){ 0 };
+}
+
+void GameSetup_LoadMap(cstring_t map_path) {
+    if (!map_path || !map_path[0]) {
+        return;
+    }
+    GameSetup_ReadMap(map_path);
     GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
@@ -1341,12 +1392,14 @@ static void GameSetup_Init(void) {
         return;
     }
     setup.skirmish = LAN_IsSinglePlayerCreate();
+    if (setup.skirmish || !GameSetup_IsHost()) GameSetup_SetLoad(NULL, NULL); /* only a LAN host loads a save */
     if (setup.skirmish) AdvancedOptions_Bind(setup.skirmish_frames.AdvancedOptionsPaneContainer, false);
     setup.starting = false, setup.countdown = 0; /* a new lobby; its server says when it starts */
     UI_SetEnabled(setup.cancel_button, true);
     GameSetup_ApplyLayout();
     UI_SetOnClick(setup.cancel_button, GameSetup_IsLanGuest() ? "menu_lobby_leave" : setup.skirmish ? "menu_game" : "menu_startserver");
-    GameSetup_LoadSelectedMap();
+    if (setup.load[0]) GameSetup_ReadMap(setup.load_lobby.map);
+    else GameSetup_LoadSelectedMap();
     GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
@@ -1355,6 +1408,7 @@ static void GameSetup_Init(void) {
 }
 
 static void GameSetup_Shutdown(void) {
+    GameSetup_SetLoad(NULL, NULL); /* the save is the server's once the lobby has it; the next lobby is a new game */
     /* A guest leaving the lobby must not stay a guest for late lobby packets. */
     if (setup.ready && !setup.skirmish && !GameSetup_IsHost() && mi.Cvar_Set) {
         mi.Cvar_Set("connect", "");

@@ -902,6 +902,7 @@ static bool LAN_BuildBrowserFrames(void) {
 
     LAN_InitPlayerNameEditBox();
     UI_SetOnClick(lan.join_frames.CreateButton, "menu_startserver");
+    UI_SetOnClick(lan.join_frames.LoadButton, "menu_lan_load"); /* LocalMultiplayerLoad.fdf, screens/lan_load.c */
     UI_SetOnClick(lan.join_button, "menu_lan_join");
     UI_SetOnClick(lan.join_frames.CancelButton, "menu_main");
     return true;
@@ -1177,10 +1178,17 @@ static void LAN_ClearConnectTarget(void) {
     }
 }
 
+/* Host a lobby made from a multiplayer save (screens/lan_load.c, which has given it to GameSetup_SetLoad). */
+void LAN_HostSavedGame(void) {
+    LAN_ClearConnectTarget();
+    M_ShowGameSetupMenu();
+}
+
 void LAN_StartSelectedMap(void) {
     if (!LAN_SelectedMapPath() || (LAN_Internet() && (!mi.Online_Ready || !mi.Online_Ready()))) {
         return;
     }
+    GameSetup_SetLoad(NULL, NULL); /* a new game, whatever lobby was loaded before */
     LAN_ClearConnectTarget();
     M_ShowGameSetupMenu();
 }

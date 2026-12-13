@@ -343,6 +343,8 @@ struct game_export {
     bool (*SaveGame)(cstring_t filename);
     bool (*LoadGame)(cstring_t filename);
     bool (*GetSaveMap)(cstring_t filename, string_t map, uint32_t map_size);
+    /* A save's map, lobby options and saved players, read from its header alone (a multiplayer save's load lobby). */
+    bool (*GetSaveLobby)(cstring_t filename, saveLobby_t *out);
     /* Optional checkpoint notification. Only BEFORE_SAVE can veto I/O.
      * name is the virtual filename, borrowed for the duration of the call.
      * A scripted restore is not a user restore: it uses live zone storage. */

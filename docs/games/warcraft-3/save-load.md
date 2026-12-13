@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 199 (browser 59) adds the header's lobby rows (`lobbySlot_t` per player, checked by `lobby_size`) and the
+lobby's options: what a multiplayer save's load lobby shows, read without loading the game (`G_GetSaveLobby`,
+[multiplayer save and load](multiplayer-save-load.md)).
+
 Version 198 (browser 58) adds the `warpten`, `pointbreak` and `synergy` bits to `gameClient_t.chat_cheats`.
 
 Version 197 (browser 57) replaces `gameClient_t.cheat_see_all` with `chat_cheats`, a bit for each chat cheat code that

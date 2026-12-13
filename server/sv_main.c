@@ -456,6 +456,7 @@ static uint32_t SV_TickMsec(void) { return Com_ParseTickMsec(sv.configstrings[CS
 void SV_RunGameFrame(void) {
     sv.framenum++;
     sv.time += FRAMETIME;
+    if (sv.load_gone) SV_LoadedPlayersGone();
     ge->RunFrame();
 }
 

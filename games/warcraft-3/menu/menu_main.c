@@ -52,6 +52,8 @@ static void UI_MenuOnlineSlots_f(void);
 static void UI_MenuOnlineMaps_f(void);
 static void M_ShowViewReplay(void);
 static void UI_MenuReplaySelect_f(void);
+static void UI_MenuLanLoadSelect_f(void);
+static void M_ShowLanLoad(void);
 
 #if BZ_COMPAT_WORKAROUNDS
 static void UI_RegisterClassicInstallerMaps(void) {
@@ -197,6 +199,9 @@ static const menucommand_t menu_commands[] = {
     { "menu_lan_activate", LAN_ActivateSelectedMap },
     { "menu_lan_start", LAN_StartSelectedMap },
     { "menu_lan_join", LAN_JoinSelectedGame },
+    { "menu_lan_load", M_ShowLanLoad },
+    { "menu_lan_load_ok", LanLoad_Accept },
+    { "menu_lan_load_select", UI_MenuLanLoadSelect_f },
     { "menu_game_setup_start", UI_MenuGameSetupStart_f },
     { "menu_ingame", UI_ClearScreen },
     { "menu_edition", MainMenu_BeginEditionSwitch },
@@ -391,6 +396,11 @@ static void M_ShowMapBrowser(void) {
 /* View Replay (screens/view_replay.c), from the single-player menu. */
 static void M_ShowViewReplay(void) {
     if (!ui_state.transition_action) UI_RequestScreen(&viewReplayScreen, viewReplayScreen.glue, NULL);
+}
+
+/* The LAN screen's Load Game (screens/lan_load.c). */
+static void M_ShowLanLoad(void) {
+    if (!ui_state.transition_action) UI_RequestScreen(&lanLoadScreen, lanLoadScreen.glue, NULL);
 }
 
 void M_ShowLanBrowserMenu(void) {
@@ -870,6 +880,7 @@ static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
 static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
 static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
 static void UI_MenuReplaySelect_f(void) { UI_MenuIndex(ViewReplay_Select); }
+static void UI_MenuLanLoadSelect_f(void) { UI_MenuIndex(LanLoad_Select); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }

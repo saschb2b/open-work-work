@@ -116,6 +116,8 @@ void CL_Shutdown(void) {}
 void SV_Map(cstring_t path) { (void)path; }
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t size) { (void)name; (void)map; (void)size; return false; }
 bool SV_LoadGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
+bool SV_ReadMultiplayerSave(cstring_t name, saveLobby_t *out) { (void)name; (void)out; return false; }
+bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
 void SV_Shutdown(void) {}
 void Sys_Quit(void) {}
 

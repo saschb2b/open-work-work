@@ -2,7 +2,8 @@
 
 Retail 1.29.2 lets the players of a LAN game save it and load it into a new lobby. Open Work Work saves a LAN game
 as 1.29.2 does (issue [#554](https://github.com/saschb2b/open-work-work/issues/554) part 2), the host's save on every
-machine and a guest's on the guest's; loading one into a lobby is still to come. Pausing a LAN game is done:
+machine and a guest's on the guest's, and loads one into a new LAN lobby (part 3,
+[Loading into a lobby](#loading-into-a-lobby)). Pausing a LAN game is done:
 [Multiplayer pause](pause-and-modal-ui.md#multiplayer-pause).
 
 ## What 1.29.2 does
@@ -82,6 +83,38 @@ Not done:
 - A save while a pause holds shows no box: no frame runs then to take it down (`TODO` in `G_MultiplayerSave`); what
   1.29.2 shows then was not measured.
 - 1.29.2 showed the box as long as its synchronous save took; here it stays for one server frame.
+
+## Loading into a lobby
+
+The LAN screen's Load Game makes a lobby from a save; its Start loads the save instead of the map.
+
+| What | Where |
+|---|---|
+| Each multiplayer save's header holds its players as fixed lobby rows (map player, Human or Computer, race, team or the observers' team, colour, AI level, handicap, name) and the lobby's options: the players a map uses (an empty slot was made type none at the start) and every watcher | `G_MultiplayerSaveRows` (`g_mp_save.c`), `saveHeader_t.lobby` (`g_save.c`, save version 199) |
+| The engine reads them without loading the game: `game_export.GetSaveLobby` into a `saveLobby_t` (`common/shared.h`) | `G_GetSaveLobby` (`g_save.c`), `SV_ReadMultiplayerSave` (`server/sv_lobby_load.c`) |
+| Load Game (`LoadButton`) opens `LocalMultiplayerLoad.fdf`: the saves' folder in its file list, newest first, and the selected save's map in the map pane; Load Game, Return or a double click hosts the lobby, Back returns. A save whose map is not on this computer cannot be loaded (retail's "map not found" text) | `screens/lan_load.c` (`menu_lan_load`, `menu_lan_load_select`, `menu_lan_load_ok`), `mi.ListMultiplayerSaves`, `mi.ReadMultiplayerSave` |
+| The host's lobby is on the save's map with the save's rows and options: the host in the saved player of its own name, else the first saved player; each other saved player's row Open, a computer still a computer; the races as drawn (Random Races shows no Random); every popup locked, the host's name popups too | `GameSetup_SetLoad`, `GameSetup_PopulateSavedSlots`, `GameSetup_SlotPicks` (`screens/game_setup.c`) |
+| The host publishes the lobby as any other, picks all zero, then `lobby_load "<name>"`; the server checks that the save is a game on the lobby's map and keeps its name (`lobbyState_t.load`, server only: guests get the rows as any lobby's) | `GameSetup_PublishLobby`, `SV_LobbyLoad` (`server/sv_lobby_load.c`) |
+| A guest joins through the LAN list into the first Open row, its saved player's when one is open; the server maps a client to its game player by player number, so it plays the units of that row | `SV_LobbyAssignClient` (`server/sv_lobby.c`) |
+| At the countdown's end the server queues `mpload "<name>"` in place of `map`: the loading screen of the save's map, `SV_Map` with the lobby's players, the game read from the save, `GAME_CHECKPOINT_USER_RESTORED` (the map's game-loaded triggers) | `SV_LobbyCountdownFrame` (`server/sv_lobby_countdown.c`), `Com_LoadMultiplayerGame_f` (`common/common.c`), `SV_LoadMultiplayerGame` (`server/sv_init.c`) |
+| A saved player whose row is still Open at Start leaves at the first frame: "has left the game.", the map's leave triggers, and the player is no longer connected (it was saved connected) | `SV_LobbyLoadGone`, `SV_LoadedPlayersGone` (from `SV_RunGameFrame`), `G_PlayerConnection` (`g_main.c`) |
+
+Tests: `wc3_mp_load.*` (`games/warcraft-3/game/tests/t_mp_load.c`: the rows a save keeps, a gone player
+disconnected), `server_lobby_load.*` (`games/warcraft-3/tests/test_server_lobby_load.c`: the save must be of the lobby's
+map, the countdown loads it, the gone players leave before the first frame runs), `menu_lan_load.*`
+(`games/warcraft-3/tests/test_menu_lan_load.c`: the list, a missing map, the fixed rows the host publishes, a later
+lobby being a new game) and `commands.mpload_loads_a_multiplayer_save_on_its_map`. Two game processes:
+`tools/lan_pair.py --guest native --load` saves, sends both back to the main menu, loads the host's save into a lobby,
+joins the guest and starts it.
+
+Not done, or not measurable in 1.29.2 under Wine:
+
+- How 1.29.2 matches a joining guest to a saved row (by name, or the first open one) could not be measured: its guest
+  left a loaded game's lobby at once every time. Here a guest takes the first Open row, which may be another saved
+  player's.
+- The guest's copy of the save plays no part here: the host's server loads its own.
+- Whether a loaded game lets each player save again, and whether pause time limits carry over, were not measured;
+  here both start afresh (`level.mp_save` and the pause state are not saved).
 
 ## How to measure it again
 
