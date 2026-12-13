@@ -133,13 +133,23 @@ For rectangular Warcraft maps, world-space minimap content must **not** be stret
 
 ### Camera outline and portrait view ownership
 
-`R_DrawMinimapCameraRect()` projects the gameplay viewport corners onto the ground plane and outlines their
-axis-aligned bounds (`Rect_bounds`), not the four corners themselves. Retail 1.29.2 draws a rectangle even under the
-tilted camera; the earlier trapezoid traced the perspective footprint. There is no grey frame around the minimap
+`R_DrawMinimapCameraRect()` centres an upright rectangle on the camera target. For each viewport corner,
+measure the XY displacement from the start of its screen ray (clip-space depth zero) to the target-height
+plane. Take the axis-aligned span of those four vectors, centre it, then clip to the playable area.
+Using the four absolute ground hits makes the box too wide and pulls it towards the far edge. A ray cut
+short by the far clip contributes the vector from the far endpoint back to the eye. There is no grey frame around the minimap
 either: retail's minimap meets the console art directly, so `R_DrawMinimapBorder()` was removed. It skips views marked
 `RDF_NOWORLDMODEL` or `RDF_NOFRUSTUMCULL`. The selected-unit portrait can render before the minimap, so
 `R_RenderFrame()` in `renderer/r_view.c` must restore the previous `tr.viewDef` after a no-world scene, including
 the entity-camera early return. World renders retain their new view for later HUD consumers.
+
+The 1.29.2 check is `tools/parity/probes/minimap-outline.j` on Borderlands (#1141). The four Barracks
+stay put as distance, rotation, field of view, tilt and target change every three seconds. At 800×600
+the default outline spans x=62…95, y=514…533. At 1280×720 it spans x=229…280, y=617…639.
+To enlarge the measurement, narrow the displayed world to 5376 units square at 1920×1080.
+At distances 825, 1650 and 2475 the differences between opposite line coordinates were 58×25,
+129×55 and 200×84 pixels. A quarter turn gave 55×128. Adding 500 to the camera height left the
+outline in place. Far clips of 500, 1000 and 2000 gave 34×12, 68×24 and 136×92.
 
 A bounded Human02 trace confirmed the missing outline was caused by the portrait leaving flags `0x2d` and its small
 viewport in `tr.viewDef`; the minimap returned before projecting any corners. Minimap clicks still moved the camera.
