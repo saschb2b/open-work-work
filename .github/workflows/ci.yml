@@ -43,7 +43,7 @@ jobs:
           code=false
           while IFS= read -r f; do
             case "$f" in
-              docs/*|*.md|mkdocs.yml|requirements-docs.txt|LICENSE|.github/ISSUE_TEMPLATE/*|.github/FUNDING.yml) ;;
+              docs/*|web/*|*.md|mkdocs.yml|requirements-docs.txt|LICENSE|.github/ISSUE_TEMPLATE/*|.github/FUNDING.yml) ;;
               *) code=true; echo "builds needed: $f"; break ;;
             esac
           done <<< "$files"
@@ -92,7 +92,9 @@ jobs:
           cache-dependency-path: requirements-docs.txt
       - run: python -m pip install -r requirements-docs.txt
       - name: Build the docs site (broken nav or links fail)
-        run: mkdocs build --strict
+        run: mkdocs build --strict -d site/docs
+      - name: Check product pages against the built wiki
+        run: SITE_DOCS=site/docs python3 tests/test_site.py
 
   test:
     name: build and test (Linux)

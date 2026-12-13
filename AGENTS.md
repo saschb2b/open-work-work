@@ -109,6 +109,7 @@ skills through `.agents/skills.json`), and any other agent reads the file before
 | `vendor/` | Vendored third-party code | | [docs/vendored-dependencies.md](docs/vendored-dependencies.md) |
 | `port/`, `packaging/`, `dist-scripts/` | Browser port, Android/iPad, Flatpak/PortMaster packaging, the release's AppImage and Windows installer (`dist-scripts/*/package.sh`) | | [docs/platform/browser.md](docs/platform/browser.md) |
 | `docs/` | The knowledge base | [docs](.claude/rules/docs.md) | [docs/reading-map.md](docs/reading-map.md) |
+| `web/` | Product and download pages | | [docs/website.md](docs/website.md) |
 
 A new top-level directory or subsystem gets a row here and a doc; a new set of rules for one part of the tree gets
 a file in `.claude/rules/` with its `paths:`, a matching `.agents/rules/` wrapper (`make lint` checks sync), and a

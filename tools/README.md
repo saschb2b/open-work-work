@@ -5,6 +5,9 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 ## Repository checks and agent tools
 
+- `build_site.py`: assembles the [product and download pages](../docs/website.md) beside the wiki and browser port.
+  Run `make test-site` to check the published links and filenames.
+
 - `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
   their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.

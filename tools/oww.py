@@ -332,7 +332,7 @@ def linux_volume() -> str:
     return "oww-linux-" + hashlib.sha1(str(ROOT).lower().encode()).hexdigest()[:10]
 
 
-DOC_PICTURES = re.compile(r"^docs/.*\.(jpe?g|png|gif)$", re.I)  # 20 of the checkout's 52 MiB; no build or test reads one
+DOC_PICTURES = re.compile(r"^docs/.*\.(jpe?g|png|gif)$", re.I)
 
 
 def source_tar(out, pictures: bool = True) -> int:
@@ -420,7 +420,7 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     started = time.time()
     code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args, options=["-v", f"{volume}:/src", "--tmpfs", "/tmp/in"],
-                             pictures=False)
+                             pictures=any(arg in ("test", "test-site") for arg in args))
     log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
            f"log {log} (the build tree is the Docker volume {volume})"
