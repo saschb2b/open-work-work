@@ -46,6 +46,32 @@ The game log is `build/logs/retail.log`.
 GE-Proton 11-17 a SIGKILLed run's Xvfb, game, `explorer.exe` and wineserver were all gone within three seconds; only
 its record stayed for `--cleanup`.
 
+## Two instances on one LAN
+
+A lobby, a guest's rights, chat, pause or a multiplayer save needs a host and a guest. `--lan` runs both:
+
+```sh
+python3 tools/oww.py retail --lan --fullscreen --driver "sh drive.sh" --timeout 600 [MAP]
+```
+
+| What | Host | Guest |
+|---|---|---|
+| Wine prefix | `--prefix` (`build/retail/wine`) | `--guest-prefix` (the host's with `-guest`) |
+| Screen, in the driver's environment | `DISPLAY` | `OWW_RETAIL_GUEST_DISPLAY` (`OWW_RETAIL_GUEST_PREFIX` names its prefix) |
+| Network | `10.66.0.1` in a namespace of its own | `10.66.0.2` in another, joined to the host's by a veth pair |
+| Start | The main menu; MAP, if given, in `Documents\Warcraft III\Maps\Download` | The same |
+| Game log | `build/logs/retail.log` | `build/logs/retail-guest.log` |
+
+Why namespaces: 1.29.2's LAN list always listens on UDP 6112, so two instances on one network stack cannot both see
+games, and `netgameport` does not change that. The tool makes the namespaces itself without root (`unshare --user
+--map-current-user`; the uid stays the user's so Wine finds its prefix and wineserver), and both Xvfbs stay outside
+them: an Xvfb started inside a new network namespace finds the desktop's abstract `:0` socket free, takes display 0
+and replaces the desktop's `/tmp/.X11-unix/X0` (2026-12-13). So **never wrap `tools/oww.py retail` in `unshare`,
+`nsenter` or another namespace**; Wine inside reaches its Xvfb through the path socket. Where user namespaces are not
+allowed (`kernel.apparmor_restrict_unprivileged_userns` without a profile for `unshare`), `--lan` stops with that
+error. `tests/test_oww_retail.py` checks the wiring with fakes and, where namespaces are allowed, that a broadcast on
+UDP 6112 crosses from host to guest.
+
 ## A probe map
 
 1. Make an empty map: `build/bin/maptool -newmap -data War3.mpq -data War3x.mpq -data War3xLocal.mpq -save new.w3x`

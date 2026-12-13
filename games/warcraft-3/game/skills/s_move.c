@@ -406,7 +406,8 @@ static wc3MovementClass_t unit_movement_class(edict_t const *ent) {
     cstring_t const movetp = unit_movement_type_name(ent);
 
     if (unit_is_flying(ent)) return WC3_MOVE_AIR;
-    if (!movetp || !*movetp) return WC3_MOVE_GROUND;
+    /* A map clearing umvt supplies "" (none), like the stock "_". Only an absent cell defaults to foot. */
+    if (!movetp) return WC3_MOVE_GROUND;
     FOR_LOOP(i, sizeof(movement_types) / sizeof(*movement_types))
         if (!strcmp(movetp, movement_types[i].name)) return movement_types[i].movement_class;
     return WC3_MOVE_DISABLED;
