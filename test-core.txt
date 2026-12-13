@@ -1,2 +1,0 @@
-make test-core: ok in 6s; log /tmp/claude-1000/s/662987578304/scratchpad/wt767/build/logs/make-test-core.log
-=== 4131/4131 assertions passed in 324 test(s) ===

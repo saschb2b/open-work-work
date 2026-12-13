@@ -1,2 +1,0 @@
-wc3-engine 'wc3_chat*': ok in 0s; log /tmp/claude-1000/s/662987578304/scratchpad/wt767/build/logs/test-wc3-engine.log
-=== 149/149 assertions passed in 26 test(s) ===
