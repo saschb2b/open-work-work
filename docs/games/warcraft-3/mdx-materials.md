@@ -34,6 +34,22 @@ filters 3 and 4 restores the authored overlay composition without modifying asse
 colors, alpha or blend factors. Local Warsmash `SetupGroups.java` independently uses
 priority then filter ordering (with an additional authored-height tie-break).
 
+## Layer alpha (#959)
+
+A layer's alpha (static alpha times `KMTA`, times the material's) reaches the frame once. Blend (2) and Add Alpha
+(4) weigh the colour by the source alpha in the blend (`GL_SRC_ALPHA`, `MDLX_SetLayerBlend`), so only the fragment's
+alpha carries the layer alpha there; Additive (3, `GL_ONE, GL_ONE`) and the other modes have no source alpha in their
+blend, so the colour carries it. `MDLX_LayerColorFade` gives the colour's share; the single draw puts the rest into
+`u_geosetColor.w`, the instanced draw into the record's colour alpha.
+
+Both paths used to fade colour and alpha alike, squaring the layer alpha of Blend and Add Alpha layers.
+`buildings\other\CircleOfPower\CircleOfPower.mdx` shows it: geoset 3 is an Add Alpha layer on
+`Textures\AuraRune8.blp` (white rune lines, alpha following them) whose `KMTA` runs on global sequence 2 (5000 ms),
+Bezier from 0.45 down to 0.13 and back. 1.29.2 shows the rune star plainly at every phase (probe cop1, `ncop` and
+`ncp2` on qm1's dirt, 800x600, eight shots 0.7 s apart); ours added 0.13 squared of it and showed a faint haze in six
+of eight shots. Pillow's BLP reader decodes this texture's JPEG as raw inverted CMYK unless converted to RGB: read it
+through `renderer/r_blp1.c`'s decode, which matches retail, before blaming the texture.
+
 ## Verification
 
 `make test-mdx-geoset` runs the production material submission path with only GPU
