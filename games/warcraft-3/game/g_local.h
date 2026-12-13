@@ -3186,6 +3186,14 @@ typedef struct {
     uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
 } playerPause_t;
 
+/* Save Game in a multiplayer game (g_mp_save.c, issue #554): who saved, each player once, and the "Saving Game..."
+ * box. Lives in level_locals_t and not in the save, so a loaded game's players may save again (1.29.2 not measured). */
+typedef struct {
+    uint32_t saved;  /* bit per player number: saved once, its Save Game stays disabled */
+    uint32_t splash; /* level.framenum + 1 the box went up on; 0 while it is down */
+    char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
+} playerSave_t;
+
 struct level_locals {
     jass_t *vm;
     ggroup_t **groups;
@@ -3263,6 +3271,7 @@ struct level_locals {
     bool quest_paused;
     bool modal_paused;
     playerPause_t pause;
+    playerSave_t mp_save;
     jassDialog_t dialogs[MAX_JASS_DIALOGS];
     jassDialogButton_t dialog_buttons[MAX_JASS_DIALOG_BUTTONS];
     uint32_t dialog_count, dialog_button_count; /* high-water slot counts; free slots below are reused */
@@ -3631,12 +3640,23 @@ void G_ObserversAfterConfig(void);
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
+#define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
+bool G_PauseReferee(gameClient_t const *client);
 bool G_PauseAllowed(gameClient_t const *client);
 bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);
 void G_ResumeGame(edict_t *ent);
 void G_PauseFlushMessages(void);
 void G_PauseMenuShown(edict_t const *ent, bool main);
+
+// g_mp_save.c
+bool G_MultiplayerSaveAllowed(gameClient_t const *client);
+void G_MultiplayerSave(edict_t *ent, cstring_t name);
+void G_RunSaveSplash(void);
+void G_EndSaveSplash(void);
+void G_MultiplayerSaveWritten(cstring_t name);
+void UI_ShowSaveSplash(edict_t *ent, bool saver);
+void UI_HideSaveSplash(edict_t *ent);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -3893,6 +3913,7 @@ void unit_changeangle_towards_point_worker(edict_t *, vec2_t const *);
 void unit_changeangle_for_radius(edict_t *, float);
 void unit_changeangle_for_radius_worker(edict_t *, float);
 bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
+bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
@@ -4330,6 +4351,7 @@ void G_InvalidateUnitShortcutsForUnit(edict_t *ent);
 void G_AlertHeroShortcutDamage(edict_t *ent);
 void G_ActivateHeroButton(edict_t *clent, uint32_t number);
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot);
+int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number);
 void G_UpdateClientUnitShortcuts(void);
 void G_ClearUnitShortcutVitals(gameClient_t *client);

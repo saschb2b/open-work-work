@@ -131,6 +131,9 @@ Unique Cast (bit 16) decides who casts from the command card. Measured with prob
 | Three Footmen, Channel Visible (DataC 1) | all three, in the same frame |
 | Three Footmen, Channel Visible and Unique Cast (DataC 17) | one, the first made (B0), whether selected first or last |
 | B1 and B2 of them, Unique Cast | B1 |
+| B0 made, then B1 on a removed Footman's handle (`GetHandleId` 1048689, B0 1048690), then B2; selected B2, B0, B1 | B1: the lowest handle, not the first made |
+| The same three, selected by a box (a mouse drag) | B1 |
+| The same box, B0 at 300 life, B1 at 200, B2 at 100 | B1; the portrait shows B1 (208/420); the panel lists B1, B2, B0 ([#806](https://github.com/saschb2b/open-work-work/issues/806)) |
 | Three Paladins, Channel Visible | one: each hero is a subgroup of its own |
 | Three Mountain Giants, stock Taunt | one |
 
@@ -145,9 +148,16 @@ new cast (`spell_cast_begin`, `spell_begin_target_approach`, which items, autoca
 refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t`, `s_skills.h`). The command card's
 no-target cast (`spell_no_target_execute`) goes to the main selected unit, and for a Channel without Unique Cast to
 every other controllable selected unit of its type that has it, never to another hero; it went to the main unit alone
-before. The main unit is the first selected, not retail's first made
-([#743](https://github.com/saschb2b/open-work-work/issues/743)). Tests:
-`games/warcraft-3/game/tests/t_channel_options.c`, `games/warcraft-3/game/tests/t_channel_unique_cast.c`.
+before. The main unit is the focused subgroup's lowest handle, as in 1.29.2 (measured 2026-12-13 with the rows
+above, [#743](https://github.com/saschb2b/open-work-work/issues/743)): our unit handles are edict numbers, so
+`G_SelectEntity` (`g_commands.c`) moves the focus to a newly selected unit of the focused unit's type with a lower
+number, and a box selection focuses the first unit of the multiselect order, whose ties are edict order. It took
+the first selected before. A click on a unit in the multiselect panel still focuses that exact unit (Warsmash's
+behaviour, not measured). The portrait shows the same unit, in 1.29.2 and here (`Get_Portrait_f` reads the main
+unit). Tests:
+`games/warcraft-3/game/tests/t_channel_options.c`, `games/warcraft-3/game/tests/t_channel_unique_cast.c`,
+`games/warcraft-3/game/tests/t_main_unit_order.c`. The probes (`uc4.j`, `uc5.j`) use the Preload harness of
+[measuring retail](../../retail-measurement.md#a-probe-map) with a custom Channel `A000` (Visible and Unique Cast).
 
 ### Not yet modelled
 

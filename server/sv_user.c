@@ -212,6 +212,7 @@ ucmd_t ucmds[] = {
     { "lobby_pick", SV_LobbyPickClient_f },
     { "mapready", SV_MapReady_f },
     { "mapprogress", SV_MapProgress_f },
+    { "saveready", SV_SaveReady_f },
     { "loading", SV_Loading_f },
     { NULL }
 };

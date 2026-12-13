@@ -1473,6 +1473,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_rejoin:
                 CL_ParseRejoin(msg);
                 break;
+            case svc_save_offer: /* a replay recorded the offer but has no host to fetch it from */
+                CL_ParseSaveOffer(msg, !CL_ReplayActive());
+                break;
             case svc_fogofwar:
                 CL_ParseFogOfWar(msg);
                 break;
