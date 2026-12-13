@@ -4290,6 +4290,8 @@ typedef struct {
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
 void G_AttackMissEvent(edict_t const *attacker);
 void G_CombatFloatingText(edict_t const *unit, cstring_t name, cstring_t text); // hud/hud_miss_text.c
+uint32_t G_UnitTextViewers(edict_t const *unit, edict_t **viewers);
+void G_DenyEvent(edict_t const *victim, edict_t const *killer); // hud/hud_deny_text.c
 void G_ResourceGainEvent(edict_t *source, uint32_t recipient, uint32_t resource_state, int32_t amount);
 void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_state, int32_t amount);
 

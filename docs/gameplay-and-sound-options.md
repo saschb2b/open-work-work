@@ -18,6 +18,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
 | Gameplay | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); in both Options screens, below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
+| Gameplay | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Player Colors ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |

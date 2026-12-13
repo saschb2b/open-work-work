@@ -20,20 +20,26 @@ void G_CombatFloatingText(edict_t const *unit, cstring_t name, cstring_t text) {
         .fallback_height = MISS_TEXT_HEIGHT,
     };
     edict_t *viewers[MAX_CLIENTS];
-    uint32_t viewer_count = 0;
 
     if (!unit || !name || !text || !*text) return;
     FOR_LOOP(i, sizeof(keys) / sizeof(*keys)) {
         snprintf(key, sizeof(key), "%sText%s", name, keys[i]);
         if (!Stb_IniCacheFind(&game.config.misc, "Misc", key)) return;
     }
+    G_MiscFloatingText(&tag, viewers, G_UnitTextViewers(unit, viewers));
+}
+
+/* Every connected player who sees `unit` (fog, invisibility), into `viewers` (MAX_CLIENTS long): the audience of a
+ * text over it, so a player who cannot see the unit is not told where it stands. Returns how many. */
+uint32_t G_UnitTextViewers(edict_t const *unit, edict_t **viewers) {
+    uint32_t count = 0;
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         gameClient_t *client = &game.clients[i];
         edict_t *ent = client->connected ? G_GetPlayerEntityByNumber(client->ps.number) : NULL;
         if (!ent || ent->client != client || !G_FowPlayerCanSeeEntity(client->ps.number, unit)) continue;
-        viewers[viewer_count++] = ent;
+        viewers[count++] = ent;
     }
-    G_MiscFloatingText(&tag, viewers, viewer_count);
+    return count;
 }
 
 void G_AttackMissEvent(edict_t const *attacker) {

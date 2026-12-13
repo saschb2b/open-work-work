@@ -739,6 +739,8 @@ static void Cvar_InitOptions(void) {
               "arrow keys' and gamepad stick's scroll speed, world units per second; config.cfg sets 1400");
     Cvar_GetD("cl_camera_mouse_scroll_speed", "1400",  CVAR_ARCHIVE | CVAR_UI, "screen edge scroll speed, world units per second");
     Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
+    Cvar_GetD("cl_deny_indicator", "0",                CVAR_ARCHIVE | CVAR_UI,
+              "1=draw the game's floating texts marked with this option (UI_TEXT_OPTION), a unit's own side's kill");
     Cvar_GetD("cl_enhanced_tooltips", "1",             CVAR_ARCHIVE | CVAR_UI,
               "0=tooltips without their detail: no description, no resource-bar tooltip (UI_TOOLTIP_DETAIL_BEGIN)");
     Cvar_GetD("cl_formation_toggle", "1",              CVAR_ARCHIVE | CVAR_UI,
