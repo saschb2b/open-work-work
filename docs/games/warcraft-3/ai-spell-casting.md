@@ -46,7 +46,7 @@ walking into hammer range first. A spell that puts the caster into a cast pose r
 The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
 (`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
 
-An idle unit gets a turn of its own for healing, raising and Stone Form. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
+An idle unit gets a turn of its own for healing, raising, Stone Form and Corporeal Form. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
 after the unit's autocast turn and when it finds no enemy to engage, calls `S_TryUnitAIIdleCast`, which holds for the same owners (rule 1,
 `ai_cast_policy_unit`) and tries the rules allowed by `ai_cast_idle`. The heals and corpse spells use the same targets
 as in a fight. Stone Form has its own idle threshold. In 1.29.2 the creep Alchemist sprayed and the Paladin and
@@ -208,10 +208,21 @@ registry row has another target type is not cast.
 | `ai_cast_corpse`, no target | Ancestral Spirit (`Aast`) | every two seconds with a raisable Tauren or Spirit Walker in range. The immediate order precedes a target order and revival if the corpse fits the food cap |
 | `ai_cast_corpse`, no target | Cannibalize (`Acan`, `Acn2`) | every two seconds at half life when idle or a quarter in combat. A hit also triggers a check at half life. The ability's own command handles approaching the corpse |
 | `ai_cast_stone`, no target | Stone Form (`Astn`) | every second at 100 HP missing while idle or 150 HP left in combat. Leave at full life |
+| `ai_cast_walker`, no target | Corporeal Form (`Acpf`) | every two seconds while ethereal and off cooldown |
 | `ai_cast_bear`, no target | Bear Form (`Abrf`) | in combat with another nearby Druid of the same owner still in caster form. The code check matches the shared Metamorphosis procedure |
 
 A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it as it finds a
 Water Elemental.
+
+Both Spirit Walker forms list `Acpf`. In 1.29.2, ethereal Walkers ordered `corporealform` two seconds
+after creation, with or without a corpse, Master Training or mana. A Footman, Rifleman or Sorceress 180
+away made no difference, even when attacking. Ethereal units cannot start a weapon attack, so the idle turn
+must run even with a hostile unit nearby. The shared spell handles the transformation and cooldown.
+
+The reverse is a damage reaction. Hold a solid Walker at 99, 100, 101 or 102 HP and apply a scripted hit.
+At both 500 and 1000 maximum life, a Footman or Rifleman triggered `uncorporealform` at 99 or 100 HP
+before the hit. Even a scripted Magic attack from a Footman worked, while a Sorceress never provoked it.
+Low life alone left the Walker solid. `wc3_ai_cast_walker.*` checks both directions and human control (#1109).
 
 The class casts in a fight, where the turn is the attack's, so a healer heals while it attacks; its healing rules
 also cast from an idle stand (above). An explicit order (move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
