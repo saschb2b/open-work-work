@@ -165,6 +165,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 Deny Indicator: a floating "Denied" over a unit killed by its own side, fog, the per-player option (`UI_TEXT_OPTION`), not measured against Reforged | [docs/games/warcraft-3/deny-indicator.md](games/warcraft-3/deny-indicator.md) |
 | WC3 command card: buttons that share a Buttonpos cell, where each goes, which is not shown, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
+| WC3 Options Hotkeys page: Classic, Grid and Custom layouts, rebinding a card's buttons, conflicts, the CustomKeys.txt it writes | [docs/games/warcraft-3/hotkey-editor.md](games/warcraft-3/hotkey-editor.md) |
 | WC3 building construction: the index of the construction pages below | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | WC3 build menu authority, `wc3_build_all`, tech maxima, training queues | [docs/games/warcraft-3/building-construction/build-menu.md](games/warcraft-3/building-construction/build-menu.md) |
 | WC3 in-place `uupt` structure upgrades, unit-to-unit upgrades, upgrade cancel and occupant displacement | [docs/games/warcraft-3/building-construction/structure-upgrades.md](games/warcraft-3/building-construction/structure-upgrades.md) |
