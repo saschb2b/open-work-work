@@ -278,6 +278,16 @@ static bool DialogApplyBackdrop(frameDef_t *root, frameDef_t *backdrop) {
     return true;
 }
 
+/* ScriptDialog.fdf has no row anchors. With no message, 1.29.2 starts the choices 0.0375 below
+ * the frame top (#537). Hanging them below an empty line put all the spare space above them.
+ * The minimum box height still reserves the same space, now below the choices. */
+static float DialogPlaceRow(frameDef_t *button, frameDef_t const *previous, frameDef_t const *message) {
+    float const gap = previous ? 0.004f : 0.016f;
+    if (!previous && message->hidden) UI_SetPoint(button, FRAMEPOINT_TOP, button->Parent, FRAMEPOINT_TOP, 0, -0.0375f);
+    else UI_SetPoint(button, FRAMEPOINT_TOP, previous ? previous : message, FRAMEPOINT_BOTTOM, 0, -gap);
+    return gap + button->Height;
+}
+
 /* Client windows accept a server-authored FDF frame tree. The ScriptDialog
  * template provides Warcraft styling when it is present in the game archives. */
 void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
@@ -338,6 +348,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
     if (!message->AnyPointsSet || !message->Points.y[FPP_MIN].used)
         UI_SetPoint(message, FRAMEPOINT_TOP, root, FRAMEPOINT_TOP, 0, -0.03f);
     DialogTitleBox(root, message);
+    UI_SetHidden(message, !dialog->message[0]);
     content_height = -message->Points.y[FPP_MIN].offset + message->Height;
     FOR_LOOP(i, level.dialog_button_count) {
         jassDialogButton_t const *entry = &level.dialog_buttons[i];
@@ -362,10 +373,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
             /* TODO: this fallback applies only when no button dimensions exist in the loaded stock FDF. */
             UI_SetSize(button, 0.159f, 0.031f);
         }
-        /* HACK: ScriptDialog FDF supplies a button template but no row container or dynamic anchors. */
-        if (previous) UI_SetPoint(button, FRAMEPOINT_TOP, previous, FRAMEPOINT_BOTTOM, 0, -0.004f);
-        else UI_SetPoint(button, FRAMEPOINT_TOP, message, FRAMEPOINT_BOTTOM, 0, -0.016f);
-        content_height += (previous ? 0.004f : 0.016f) + button->Height;
+        content_height += DialogPlaceRow(button, previous, message);
         previous = button;
         text = stock_button ? button_frames.ScriptDialogButtonText : NULL;
         if (!text) text = UI_Spawn(FT_TEXT, button);
@@ -376,6 +384,8 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         snprintf(text->Name, sizeof(text->Name), "JassChoiceButtonText%u", n);
         UI_SetPoint(text, FRAMEPOINT_CENTER, button, FRAMEPOINT_CENTER, 0, 0);
         DialogStyleText(text);
+        /* Retail opens with the first choice highlighted even with the mouse outside the window. */
+        if (!n && text->Font.HighlightColor.a) text->Font.Color = text->Font.HighlightColor;
         UI_SetTextPointer(text, entry->text); /* as written, like the title: Hero Line Wars' "EASY" stays in capitals */
         snprintf(button->Button.NormalText.frame, sizeof(button->Button.NormalText.frame), "%s", text->Name);
         UI_SetOnClick(button, UI_WINDOW_CLOSE_COMMAND_PREFIX "jassdialog %u %u", dialog->id, entry->id);
@@ -385,7 +395,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         ++n;
     }
     if (omitted) fprintf(stderr, "WC3 JASS dialog %u: omitted %u button(s); UI capacity is %d\n", dialog->id, omitted, MAX_JASS_DIALOG_UI_BUTTONS);
-    /* HACK: expand the template around its generated rows; stock FDF has no variable-height choice layout. The
+    /* TODO: #537's exact height steps still need measurement. Keep the one-line minimum even without a title. The
      * client grows it further by the title's measured extra lines, keeping the same bottom padding below the last
      * row (0.004 row gap and 0.012 margin). */
     root->Value = 0.016f;

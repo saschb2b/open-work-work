@@ -271,7 +271,7 @@ static void ignore_jass_error(cstring_t message) { (void)message; }
  * C-level game state (level.quests, level.events) after the call returns.
  * The VM is closed automatically by reset_test_state() before the next test.
  *
- * Returns true if no JASS runtime error occurred. The test host captures VM
+ * Returns true if loading and running both succeed. The test host captures VM
  * errors so callers can distinguish expected failures from test failures.
  */
 static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged) {
@@ -309,11 +309,13 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         gi.MemFree(buf);
         return false;
     }
-    jass_dobuffer(level.vm, buf);
+    bool const ready = jass_dobuffer_ex(level.vm, buf, JASS_MODE_CHECK_NAMES);
     gi.MemFree(buf);
 
-    jass_callbyname(level.vm, "main", true);
-    jass_runevents(level.vm);
+    if (ready) {
+        jass_callbyname(level.vm, "main", true);
+        jass_runevents(level.vm);
+    }
 
     if (expected)
         return jass_rterror_pending(level.vm) && !strcmp(jass_rterror_message(level.vm), expected);

@@ -66,10 +66,17 @@ it falls back asleep 4 s later. An earlier probe with the ambient group muted to
 `AmbienceSounds.slk` (channel 10, Looping Ambient), not `AbilitySounds.slk`, so the loop takes the player's ambient
 volume. Sleep's `BUsl` names the same row and sounds through its buff art on the effects bus (not measured).
 
+**Aerial Shackles, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav`: a Dragonhawk Rider shackling a
+paused Wind Rider, told to Stop 10 s later; music and the unit, movement, combat, fire and ambient volume groups at
+0): during the channel `GetUnitAbilityLevel(caster, 'Bmlc')` is 1 beside the victim's `Bmlt`, and
+`MagicLariatLoop1.wav` (3.23 s, its period plain in the loudness) loops from about 1.5 s after the cast's one-shot
+until about 1 s after Stop. So `aerial_shackles_execute` puts the `BuffID` pair's first buff on the caster for the
+channel's duration with its target art enabled, and the art-less marker sounds the loop; `shackles_unmark` takes it
+off when the channel ends, unless a replacing cast of the same caster still channels. Only `Bmlt` locks movement and
+attacks (`S_HumanCanAttack`, `S_HumanMoveFactor`).
+
 ## Not played yet
 
-- **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
-  (`aerial_shackles_execute`), so the caster carries nothing to sound from.
 - **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), Renew (`Aren`), Restore
   (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
 - **Abilities that are not cast:** loading and unloading (`LoadUnload`), Acolyte mining (`Aaha`, `AcolyteMining`).
@@ -83,4 +90,6 @@ nothing play nothing. `t_buff_loop_without_art.c` (`wc3_buff_loop_without_art.*`
 sounds it from an effect without a model until it expires. `t_item_use_effect_sound.c`
 (`wc3_item_use_effect_sound.*`): Gold Coins picked up, and an item with the same ability used from the inventory,
 play its one-shot once at the unit; a powerup whose rows name nothing plays none. `t_creep_sleep_snore.c` (`wc3_creep_sleep_snore.*`): a
-creep asleep at night snores on the ambient bus until it wakes.
+creep asleep at night snores on the ambient bus until it wakes. `t_shackles_caster_loop.c`
+(`wc3_shackles_caster_loop.*`): the caster carries `Bmlc` and its loop until the channel ends, and a replacing cast
+keeps its marker when the old thinker ends.

@@ -31,6 +31,7 @@ typedef struct {
     token_t const *fn;
     uint32_t source, count, max;
     jassCheckError_t *errors;
+    jass_t *vm; /* name checks only, with the fixture's previously loaded globals and functions */
 } jassCheck_t;
 
 /* The types the language has without a declaration. */
@@ -75,6 +76,8 @@ static jassSym_t *check_slot(jassCheck_t const *c, cstring_t name) {
 }
 
 static void check_error(jassCheck_t *c, jassCheckCode_t code, uint32_t line, cstring_t name) {
+    /* The VM tests deliberately exercise runtime argument checks and opaque handle types. */
+    if (c->vm && code != JASS_ERR_UNDECLARED && code != JASS_ERR_UNKNOWN) return;
     if (c->count++ >= c->max) return;
     c->errors[c->count - 1] = (jassCheckError_t){ .code = code, .source = c->source, .line = line };
     snprintf(c->errors[c->count - 1].name, JASS_CHECK_NAME, "%s", name ? name : "");
@@ -107,12 +110,15 @@ static bool check_variable(jassCheck_t const *c, cstring_t name) {
     for (token_t const *l = c->fn ? c->fn->body : NULL; l; l = l->next)
         if (l->type == TT_VARDECL && l->secondary && !strcmp(l->secondary, name)) return true;
     jassSym_t const *s = check_slot(c, name);
-    return s->name && s->kind == SYM_GLOBAL;
+    return s->name ? s->kind == SYM_GLOBAL : c->vm && jass_hasglobal(c->vm, name);
 }
 
 /* A function by name, called with args arguments, or referred to (function Name) when args is NULL. */
 static void check_function(jassCheck_t *c, token_t const *t, token_t const *args, bool call) {
     jassSym_t const *s = check_slot(c, t->primary);
+    /* VM_EvalCall also accepts the host's registered natives. A code reference needs a script declaration. */
+    if (!s->name && c->vm && (jass_hasfunction(c->vm, t->primary) || (call && jass_hasnative(c->vm, t->primary))))
+        return;
     if (!s->name || s->kind != SYM_FUNCTION) check_error(c, JASS_ERR_UNDECLARED, t->line, t->primary);
     else if (call && check_length(args) != s->args) check_error(c, JASS_ERR_ARG_COUNT, t->line, t->primary);
 }
@@ -184,6 +190,25 @@ static void check_program(jassCheck_t *c, token_t const *program) {
     }
 }
 
+/* Keep enough empty slots that a probe always terminates, even for an empty source. */
+static void check_table(jassCheck_t *c, uint32_t decls) {
+    uint32_t size = 1;
+    while (size < 2 * decls + JASS_CHECK_SLACK) size <<= 1;
+    c->mask = size - 1;
+    c->syms = calloc(size, sizeof(*c->syms));
+}
+
+/* Check the already parsed map in declaration order. The VM has the exact base scripts, including any
+ * missing-only additions, so there is no need to parse the libraries again for each test. */
+bool jass_checknames(jass_t *vm, token_t const *program, jassCheckError_t *error) {
+    jassCheck_t c = { .vm = vm, .errors = error, .max = 1 };
+    check_table(&c, check_length(program));
+    if (!c.syms) check_error(&c, JASS_ERR_UNKNOWN, 0, NULL);
+    else check_program(&c, program);
+    free(c.syms);
+    return !c.count;
+}
+
 /* One source parsed as the VM parses it; NULL, with World Editor's code and line in err, when it does not parse. */
 static token_t *check_parse(jassSource_t const *src, jassParseError_t *err) {
     string_t buf = malloc((size_t)src->size + 1);
@@ -201,11 +226,10 @@ uint32_t jass_check(jassSource_t const *sources, uint32_t count, jassCheckError_
     token_t **programs = calloc(count ? count : 1, sizeof(*programs));
     jassParseError_t *parse = calloc(count ? count : 1, sizeof(*parse));
     uint32_t const bases = sizeof(check_base_types) / sizeof(*check_base_types);
-    uint32_t decls = bases, size = 1;
+    uint32_t decls = bases;
     jassCheck_t c = { .errors = errors, .max = max };
     FOR_LOOP(i, programs && parse ? count : 0) decls += check_length(programs[i] = check_parse(&sources[i], &parse[i]));
-    while (size < 2 * decls + JASS_CHECK_SLACK) size <<= 1;
-    c.syms = programs && parse ? calloc(size, sizeof(*c.syms)) : NULL, c.mask = size - 1;
+    if (programs && parse) check_table(&c, decls);
     if (!c.syms) fprintf(stderr, "jass_check: out of memory for %u declarations\n", decls);
     if (!c.syms) check_error(&c, JASS_ERR_UNKNOWN, 0, NULL); /* a check that could not run never passes */
     FOR_LOOP(i, c.syms ? bases : 0) *check_slot(&c, check_base_types[i]) = (jassSym_t){ check_base_types[i], SYM_TYPE };

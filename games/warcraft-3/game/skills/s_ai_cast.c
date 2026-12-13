@@ -25,6 +25,7 @@ typedef struct {
 #define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
 #define AI_CAST_IMMOLATION_UNITS 3 // units; 1.29.2's creep Demon Hunter lit Immolation beside 3 and 6 Footmen, never beside 1 or 2 (#581); enemies inside its Area
 #define AI_CAST_SPRAY_LIFE 0.6f // fraction of max life; 1.29.2's creep Alchemist sprayed a Footman of its camp stepped to 59% within 1 s, and never one held at 60% for 3 s, alone or one of four (#581); a friend under it gets Healing Spray
+#define AI_IDLE_BEAT 3000 // ms; 1.29.2's idle Holy Light came 3.008 s after its creep Paladin was made and on 3 s multiples after (#946); the idle turn's beat
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
@@ -612,6 +613,16 @@ static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t le
     return false;
 }
 
+/* Is it the unit's idle beat: a whole number of AI_IDLE_BEAT since it was made or a script let it go, and not 0?
+ * The idle turn comes on the acquisition frames (ai_stand), one in each AI_ACQUIRE_INTERVAL, so exactly one falls in
+ * the window. Fix (#946): 1.29.2's creep Paladin ordered its idle light 3.008 s after it was made, also when its mate
+ * was wounded at 1.5 s or a script stopped it then, and with its mana kept full at 9.008, 15.008 and 21.008 s; a
+ * computer's at 6.008 and 12.008 s. The engine lit at its first scan, then after each cooldown. */
+static bool ai_idle_beat(edict_t const *unit) {
+    uint32_t const t = level.time - MAX(unit->spawn_time, unit->unit_state->unpaused);
+    return t >= AI_IDLE_BEAT && t % AI_IDLE_BEAT < AI_ACQUIRE_INTERVAL;
+}
+
 /* Is the ability's support class one that heals (a friend, through a ward's aura or a spray, around a channelling
  * caster) or raises corpses? The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
  * sprayed, its Paladin lit a wounded camp mate and its Paladin and Death Knight raised with no enemy near (#581).
@@ -625,7 +636,8 @@ static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t le
  * Hunter after a fight too, and its Paladin lit the Footman at full mana and not at half. */
 static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
     if (ability && ability->proc == CAbilityRejuvination) return false;
-    if (ability && ability->proc == CAbilityHolyBolt && unit->mana.value < unit->mana.max_value) return false;
+    if (ability && ability->proc == CAbilityHolyBolt && (unit->mana.value < unit->mana.max_value || !ai_idle_beat(unit)))
+        return false;
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
