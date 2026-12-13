@@ -15,8 +15,8 @@ static void TutorialTextDebugContextPlayer(jass_t *j, int32_t *trigger_ordinal, 
 uint32_t SetPlayerTeam(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t whichTeam = jass_checkinteger(j, 2);
-    /* A null player (an unused 24-slot map slot) has no team to set. */
-    if (whichPlayer) whichPlayer->team = whichTeam;
+    /* The four built-in neutrals stay on team zero. An ordinary slot with neutral control can change teams. */
+    if (whichPlayer && whichPlayer->number < PLAYER_NEUTRAL_AGGRESSIVE) whichPlayer->team = whichTeam;
     return 0;
 }
 uint32_t SetPlayerStartLocation(jass_t *j) {
@@ -114,7 +114,8 @@ uint32_t SetPlayerOnScoreScreen(jass_t *j) {
 }
 uint32_t GetPlayerTeam(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushinteger(j, whichPlayer ? whichPlayer->team : 0);
+    if (!whichPlayer || whichPlayer->number >= PLAYER_NEUTRAL_AGGRESSIVE) return jass_pushinteger(j, 0);
+    return jass_pushinteger(j, whichPlayer->team == UINT8_MAX ? -1 : whichPlayer->team);
 }
 uint32_t GetPlayerStartLocation(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
