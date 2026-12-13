@@ -19,7 +19,7 @@ Destroying a multiboard sets `item->board = -1` so outstanding item handles no l
 
 Multiboard (17): create/destroy, display, minimize/`IsMultiboardMinimized`, title, row/column count, get/release item, per-item style/value/color/width/icon, broadcast style/width.
 
-TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity, visibility, permanent, lifespan, fadepoint.
+TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity (a share of the viewport's height a second, [measured](attack-damage.md#combat-text-velocity)), visibility, permanent, lifespan, fadepoint.
 
 `IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered. `MultiboardSetTitleTextColor` is still ignored. Boards take any size; see [Size and storage](#size-and-storage).
 
