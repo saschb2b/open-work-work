@@ -1407,7 +1407,16 @@ void G_FowSetStateRadius(fogWrite_t const *fog, vec2_t const *center, float radi
 static void G_FowApplyModifierForPlayer(uint32_t player, fogModifier_t const *mod) {
     fowPlayerGrid_t *grid = &level.fow.players[player];
     if (mod->is_rect) {
-        G_FowSetBoxState(grid, &mod->rect, mod->state);
+        /* 1.29.2 snaps both edges down to terrain tiles, excluding the upper edge (#1115).
+         * The grid writer includes its last cell. A sub-tile rectangle can cover no tiles. */
+        box2_t const box = {
+            .min = { floorf(mod->rect.min.x / TILE_SIZE) * TILE_SIZE,
+                     floorf(mod->rect.min.y / TILE_SIZE) * TILE_SIZE },
+            .max = { floorf(mod->rect.max.x / TILE_SIZE) * TILE_SIZE - FOW_CELL_SIZE,
+                     floorf(mod->rect.max.y / TILE_SIZE) * TILE_SIZE - FOW_CELL_SIZE },
+        };
+        if (box.min.x <= box.max.x && box.min.y <= box.max.y)
+            G_FowSetBoxState(grid, &box, mod->state);
     } else {
         uint32_t cx = G_FowWorldToCellX(mod->center.x);
         uint32_t cy = G_FowWorldToCellY(mod->center.y);

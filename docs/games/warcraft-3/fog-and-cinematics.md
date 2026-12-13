@@ -125,6 +125,27 @@ On this classic map `PLAYER_NEUTRAL_AGGRESSIVE` and slot 12 name the same owner.
 Run `python3 tools/oww.py test wc3-engine 'wc3_minimap_start.*'` to check the native calls,
 the next fog update and the viewer's building contact.
 
+### Disabled modifiers and small rectangles
+
+Pack `tools/parity/probes/fog-modifier-create.j` onto `(2)BootyBay.w3m`. Run
+`python3 tools/oww.py retail MAP --result modifier-create.txt`. The first three groups each test a rectangle,
+a radius and a location-based radius with both flags off, then with both on. None is started.
+
+| Before creation | Requested | Immediately | At 1 s and 5 s |
+| --- | --- | --- | --- |
+| Masked | FOGGED | Fogged | Fogged |
+| Visible | MASKED | Masked | Masked |
+| Masked | VISIBLE | Visible | Fogged |
+
+For #1115 a 102×204 rectangle centred at (-4096,1024) leaves its own centre masked but reveals
+(-4160,960). Moving the centre east in steps of 528 varies the alignment by 16 per step. Across
+16 rectangles every centre stayed masked and only samples 4 and 12 (zero-based) missed at offset
+(-64,-64). All 256×512 controls revealed their centres. With width 192 and height 512, started
+and unstarted modifiers agreed at the centres. Sampling every 16 units located the lit interval.
+Both ends round down to multiples of 128 and the upper end is excluded. Thus negative coordinates
+need floor division, and a rectangle whose edges snap together writes nothing. The internal fog
+writer takes inclusive 64-unit cells. Direct `SetFogStateRect` is a separate path.
+
 ## Camera And Consumers
 
 Camera movement does not call the fog API, and fog state changes do not call camera APIs. Maps that want a cinematic pan and reveal must
