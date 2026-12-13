@@ -391,20 +391,20 @@ uint32_t TimerStart(jass_t *j) {
     bool periodic = jass_checkboolean(j, 3);
     /* Warcraft accepts null to start/reset a timer without an expiration callback. */
     jassFunc_t const *handlerFunc = jass_toboolean(j, 4) ? jass_checkcode(j, 4) : NULL;
-    if (whichTimer) G_TimerStart(whichTimer, (uint32_t)(MAX(0.0f, timeout) * 1000.0f), periodic, handlerFunc);
+    if (whichTimer) G_TimerStart(whichTimer, G_TimerTicks(timeout), periodic, handlerFunc);
     return 0;
 }
 uint32_t TimerGetElapsed(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
-    return jass_pushnumber(j, whichTimer ? (whichTimer->duration - G_TimerRemaining(whichTimer)) / 1000.0f : 0.0f);
+    return jass_pushnumber(j, whichTimer ? G_TimerSeconds(whichTimer->duration - G_TimerRemaining(whichTimer)) : 0.0f);
 }
 uint32_t TimerGetRemaining(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
-    return jass_pushnumber(j, G_TimerRemaining(whichTimer) / 1000.0f);
+    return jass_pushnumber(j, G_TimerSeconds(G_TimerRemaining(whichTimer)));
 }
 uint32_t TimerGetTimeout(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
-    return jass_pushnumber(j, whichTimer ? whichTimer->duration / 1000.0f : 0.0f);
+    return jass_pushnumber(j, whichTimer ? G_TimerSeconds(whichTimer->duration) : 0.0f);
 }
 uint32_t PauseTimer(jass_t *j) {
     G_TimerPause(jass_checkhandle(j, 1, "timer")); return 0;

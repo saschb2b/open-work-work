@@ -84,8 +84,8 @@ static int32_t tdr_used_y(uiFrame_t const *frame) {
 }
 
 TEST(wc3_timer_dialog_row, every_displayed_dialog_is_drawn_side_by_side_first_one_rightmost) {
-    gtimer_t short_timer = { .remaining = 39u * 1000u, .running = true };
-    gtimer_t long_timer = { .remaining = 3674u * 1000u, .running = true };
+    gtimer_t short_timer = { .remaining = 39u * 1000u * TIMER_TICKS_PER_MS, .running = true };
+    gtimer_t long_timer = { .remaining = 3674u * 1000u * TIMER_TICKS_PER_MS, .running = true };
     uiFrame_t const *roots[4];
     uiFrame_t const *short_title, *long_title, *short_value, *long_value;
     tdrSaved_t saved;
@@ -125,8 +125,8 @@ TEST(wc3_timer_dialog_row, every_displayed_dialog_is_drawn_side_by_side_first_on
 }
 
 TEST(wc3_timer_dialog_row, a_tick_of_any_displayed_dialog_resends_the_row) {
-    gtimer_t first_timer = { .remaining = 90u * 1000u, .running = true };
-    gtimer_t second_timer = { .remaining = 3725u * 1000u, .running = true };
+    gtimer_t first_timer = { .remaining = 90u * 1000u * TIMER_TICKS_PER_MS, .running = true };
+    gtimer_t second_timer = { .remaining = 3725u * 1000u * TIMER_TICKS_PER_MS, .running = true };
     tdrSaved_t saved;
 
     setup_test_world();
@@ -140,20 +140,20 @@ TEST(wc3_timer_dialog_row, a_tick_of_any_displayed_dialog_resends_the_row) {
 
     /* No whole second changed: nothing is resent. */
     tdr_unicasts = 0;
-    first_timer.remaining -= 100u;
+    first_timer.remaining -= 100u * TIMER_TICKS_PER_MS;
     G_UpdateTimerDialogs();
     T_EQ(tdr_unicasts, 0);
 
     /* Only the second dialog crosses a second: the row is resent all the same. */
-    second_timer.remaining -= 1000u;
+    second_timer.remaining -= 1000u * TIMER_TICKS_PER_MS;
     G_UpdateTimerDialogs();
     T_EQ(tdr_unicasts, 1);
     tdr_restore(saved);
 }
 
 TEST(wc3_timer_dialog_row, the_leaderboard_stays_one_dialog_row_below) {
-    gtimer_t first_timer = { .remaining = 90u * 1000u, .running = true };
-    gtimer_t second_timer = { .remaining = 3725u * 1000u, .running = true };
+    gtimer_t first_timer = { .remaining = 90u * 1000u * TIMER_TICKS_PER_MS, .running = true };
+    gtimer_t second_timer = { .remaining = 3725u * 1000u * TIMER_TICKS_PER_MS, .running = true };
     uint32_t player;
     tdrSaved_t saved;
 

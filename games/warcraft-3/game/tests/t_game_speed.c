@@ -97,8 +97,8 @@ TEST(wc3_game_speed, normal_vs_fast_timer_and_unit_travel_over_real_time) {
     uint32_t (*old_time)(void) = gi.GetTime;
     uint8_t cells[64 * 64] = { 0 };
     float travel[3] = { 0.0f, 0.0f, 0.0f };
-    uint32_t rem_at_1s[3] = { 0, 0, 0 };
-    uint32_t rem_at_2s[3] = { 0, 0, 0 };
+    uint64_t rem_at_1s[3] = { 0, 0, 0 };
+    uint64_t rem_at_2s[3] = { 0, 0, 0 };
     vec2_t const goal = { 700.0f, 0.0f };
 
     gi.configstring = gs_capture_configstring;
@@ -116,7 +116,7 @@ TEST(wc3_game_speed, normal_vs_fast_timer_and_unit_travel_over_real_time) {
         gtimer_t *timer = G_AllocJassTimer();
         T_NOT_NULL(timer);
         if (!timer) continue;
-        G_TimerStart(timer, 1000, false, NULL);
+        G_TimerStart(timer, 1000 * TIMER_TICKS_PER_MS, false, NULL);
         edict_t *unit = alloc_test_unit(MAKEFOURCC('h', 'f', 'o', 'o'), 0.0f, 0.0f);
         T_NOT_NULL(unit);
         unit->svflags |= SVF_MONSTER;
@@ -138,8 +138,8 @@ TEST(wc3_game_speed, normal_vs_fast_timer_and_unit_travel_over_real_time) {
     }
 
     T_EQ(rem_at_1s[2], 0u);
-    T_EQ(rem_at_1s[1], 200u);
-    T_EQ(rem_at_1s[0], 400u);
+    T_EQ(rem_at_1s[1], 200u * TIMER_TICKS_PER_MS);
+    T_EQ(rem_at_1s[0], 400u * TIMER_TICKS_PER_MS);
     T_EQ(rem_at_2s[2], 0u);
     T_EQ(rem_at_2s[1], 0u);
     T_EQ(rem_at_2s[0], 0u);

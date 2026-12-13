@@ -229,7 +229,7 @@ uint32_t TriggerRegisterTimerEvent(jass_t *j) {
     gtimer_t *timer;
     event_t *evt;
     if (!whichTrigger || !(timer = G_AllocJassTimer())) return jass_pushnullhandle(j, "event");
-    G_TimerStart(timer, (uint32_t)(MAX(0.0f, timeout) * 1000.0f), periodic, NULL);
+    G_TimerStart(timer, G_TimerTicks(timeout), periodic, NULL);
     if (!(evt = G_MakeEvent(EVENT_GAME_TIMER_EXPIRED))) return jass_pushnullhandle(j, "event");
     evt->trigger = whichTrigger; evt->timer = timer;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_TIMER_EXPIRED, NULL, "timer");
