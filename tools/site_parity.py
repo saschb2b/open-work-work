@@ -4,6 +4,8 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import quote
 
+from site_history import history
+
 ISSUES = "https://github.com/saschb2b/open-work-work/issues?q="
 AREAS = {"gameplay": "Gameplay", "ui": "Interface", "ai": "Computer players",
          "jass": "Map scripts", "network": "Multiplayer", "sound": "Sound", "renderer": "Rendering"}
@@ -44,12 +46,28 @@ def timeline(issues):
     """
 
 
+def reports(pages):
+    for page in pages:
+        if isinstance(page, list):
+            # Existing offline snapshots are paginated REST responses.
+            yield from (i for i in page if "pull_request" not in i)
+            continue
+        repo = page["data"]["repository"]
+        for issue in repo["issues"]["nodes"]:
+            events = issue["timelineItems"]["nodes"]
+            closer = events[-1]["closer"] if events and issue["closed_at"] else None
+            if (closer and closer.get("mergedAt") and closer["baseRefName"] == "dev"
+                    and closer["repository"]["nameWithOwner"] == repo["nameWithOwner"]):
+                issue["closing_pr"] = closer
+            yield dict(issue, labels=issue["labels"]["nodes"])
+
+
 def snapshot(path):
     if path is None:
         link = f'<a href="{search()}">View open reports on GitHub →</a>'
-        return link, "<p>This build has no GitHub snapshot.</p>", ""
+        return link, "<p>This build has no GitHub snapshot.</p>", "", []
     pages = json.loads(path.read_text(encoding="utf-8"))
-    issues = [i for page in pages for i in page if "pull_request" not in i]
+    issues = list(reports(pages))
     active = [{label["name"] for label in i["labels"]} for i in issues if not i["closed_at"]]
 
     def count(*labels):
@@ -79,11 +97,11 @@ def snapshot(path):
     <p class="fine">Select a count to see the reports. All bars use the same scale.
       One report can cover several areas.</p>
     """
-    return summary, timeline(issues), matrix
+    return summary, timeline(issues), matrix, issues
 
 
 def fragments(root, path):
-    summary, graph, areas = snapshot(path)
+    summary, graph, areas, issues = snapshot(path)
     audit = (root / "docs/games/warcraft-3/map-audit.md").read_text(encoding="utf-8")
     table = audit.split("## Completion results", 1)[1].split("| Mission | Result | Notes |")[-1]
     rows = re.findall(r"^\| [^|]+ \| ([^|]+?) \|", table.split("\n\n")[0], re.MULTILINE)
@@ -95,4 +113,4 @@ def fragments(root, path):
                   for source in game.rglob("*.c") if "tests" not in source.relative_to(game).parts)
     return {"__REPORTS__": summary, "__TIMELINE__": graph, "__AREAS__": areas,
             "__FINISHED__": str(len(rows)), "__OWN__": str(own), "__SCRIPTED__": str(len(rows) - own),
-            "__GUESSES__": str(guesses)}
+            "__GUESSES__": str(guesses), **history(root, issues, AREAS)}

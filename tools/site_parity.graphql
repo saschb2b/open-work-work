@@ -1,0 +1,30 @@
+query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    nameWithOwner
+    issues(first: 50, after: $endCursor, labels: ["parity"], orderBy: {field: CREATED_AT, direction: ASC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number
+        title
+        created_at: createdAt
+        closed_at: closedAt
+        labels(first: 100) { nodes { name } }
+        timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
+          nodes {
+            ... on ClosedEvent {
+              closer {
+                ... on PullRequest {
+                  number
+                  mergedAt
+                  baseRefName
+                  repository { nameWithOwner }
+                  files(first: 50) { nodes { path } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

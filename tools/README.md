@@ -8,6 +8,7 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `build_site.py`: assembles the [product and download pages](../docs/website.md) beside the wiki and browser port.
   Run `make test-site` to check the published links and filenames.
 - `site_parity.py`: builds the [parity evidence](../docs/website.md#parity-evidence) for both the homepage and report.
+- `site_history.py`: combines [reviewed cases and GitHub reports](../docs/website.md#parity-history) into the history chart.
 
 - `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
   their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
