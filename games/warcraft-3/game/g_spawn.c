@@ -1401,7 +1401,25 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
     return gi.BoxEdicts(&area, blockers, MAX_REPOSITION_BLOCKERS, G_RepositionBlocker) == 0;
 }
 
-static bool G_UnitFitsAt(void *unit, vec2_t const *spot) { return G_CanRepositionUnitAt(unit, spot); }
+/* The free-spot search's unit and the cliff level of the point it starts from. */
+typedef struct {
+    edict_t *unit;
+    int32_t level;
+} unitSpotCtx_t;
+
+/* The cliff level 1.29.2 reads at a point: its nearest terrain corner's. GetTerrainCliffLevel on Wintermaul DV 4 read
+ * level 2 at 48 east of a level 2 corner and level 1 at 64 east of it, the level 1 corner 128 east. */
+static int32_t G_NearestCliffLevel(vec2_t const *p) {
+    return CM_GetCliffLevelAtPoint(p->x + TILE_SIZE / 2, p->y + TILE_SIZE / 2);
+}
+
+/* A spot on another cliff level than the search's start does not fit, even on a ramp: 1.29.2 skipped such cells
+ * though one was only 16 lower than a cell it took, so it compares levels, not heights (#968). Open Work Work put
+ * Wintermaul's last five Shades of a wave on the ramp beside its east spawns. */
+static bool G_UnitFitsAt(void *ctx, vec2_t const *spot) {
+    unitSpotCtx_t const *spotctx = ctx;
+    return G_NearestCliffLevel(spot) == spotctx->level && G_CanRepositionUnitAt(spotctx->unit, spot);
+}
 
 /* The free-spot search of 1.29.2's CreateUnit and SetUnitPosition, which share it: CreateUnit through
  * 0x687ca0 and SetUnitPosition through unit vtable 0x180 (0x66bef0 -> 0x6bdf50) both reach unit vtable 0xdc
@@ -1417,7 +1435,8 @@ bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *o
     *out = *requested;
     if (G_CanRepositionUnitAt(unit, requested)) return true;
     vec2_t const cell = G_UnstuckCellCenter(requested);
-    return G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, G_UnitFitsAt, unit, out);
+    unitSpotCtx_t ctx = { unit, G_NearestCliffLevel(requested) };
+    return G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, G_UnitFitsAt, &ctx, out);
 }
 
 /* The ring walk of 0x8bf620 (scanner 0x8c06e0, mode 2), shared by the unit search above in 32-unit cells and by
