@@ -106,7 +106,25 @@ map, and Legion TD Mega 3.44, whose "LEGION" banner lies inside its playable are
 #513 settled it with the same probe, flag set and cleared:
 [the black mask and the dark mask](fog-and-cinematics.md#the-black-mask-and-the-dark-mask).
 
-## Not settled here
+## Edge lines
 
-- **A grey outline** two pixels wide runs along the band's top and bottom edges in the probe capture (60, 60, 70 over
-  magenta). A square map's band fills the frame, so the line coincides with the frame's own border there.
+1.29.2 draws a one-pixel line in `UI\MiscData.txt` `[Minimap]` `MinimapColorBorder` (60,60,70) along each long edge
+of the band, across the whole frame: a wide map's top and bottom, a tall map's left and right (#1205). A square map
+gets none, and neither does a nearly square one. Retail 1.29.2 shots (1280x800 PNG, the playable area's short/long
+side ratio):
+
+| Map | Playable cells | Ratio | Lines |
+| --- | --- | --- | --- |
+| BootyBay probe, `cmem.w3m` | 160x72 | 0.450 | top and bottom |
+| Hero Line Wars 9.3, Map Tong Hop | 64x96 | 0.667 | sides |
+| Battleships Crossfire 4.70 | 126x116 | 0.921 | top and bottom |
+| Footman Frenzy 5.0 | 56x52 | 0.929 | top and bottom |
+| Fight of Characters 9.1a | 84x88 | 0.955 | none |
+| Cube Defense 5.2 | 120x116 | 0.967 | none |
+| DotA 6.83c | 118x120 | 0.983 | none |
+
+The lines sit at the exact ratio wherever they show (Battleships Crossfire's band is 123 of 134 px, 0.918).
+`R_DrawMinimapLetterbox` in `games/warcraft-3/renderer/r_game.c` draws them below `R_MINIMAP_EDGE_SQUARE` 0.94, the
+middle of the bracket; the exact cutoff is #1265. Tests: `tests/test_renderer_minimap_border.inc`
+(`tools/oww.py test renderer-model 'renderer_game.minimap_edges*'`). To find the lines in a shot, count pixels of
+exactly (60,60,70) per row and column of the minimap.

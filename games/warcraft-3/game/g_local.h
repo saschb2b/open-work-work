@@ -2695,6 +2695,9 @@ struct edict_s {
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
+    /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+    uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -3548,6 +3551,7 @@ edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
 bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
+edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
 edict_t *G_BotExpansionMine(player_t *);
@@ -5468,6 +5472,10 @@ void G_SeedRandom(uint32_t seed);
 void G_DirectSeed(uint32_t seed);
 uint32_t G_DirectDraw(void);
 int32_t G_DirectInteger(int32_t low, int32_t high);
+/* How many integers GetRandomInt(low, high) picks from: |high - low| + 1, reversed bounds too (1.29.2, #1198). */
+static inline uint64_t G_RandomWidth(int32_t low, int32_t high) {
+    return (uint64_t)(high >= low ? (int64_t)high - low : (int64_t)low - high) + 1;
+}
 
 extern unitMeta_t const UnitsMetaData[];
 

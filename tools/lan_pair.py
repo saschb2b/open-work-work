@@ -226,47 +226,83 @@ def controls_units(host: Instance, guest: Instance) -> bool:
     return False
 
 
+LOBBY_PICK_SEAT = 0x20  # common/shared.h: the slot's team is a force whose slots the player moves between
+
+
+def shoot_pair(host: Instance, guest: Instance, suffix: str, what: str) -> None:
+    """Both lobbies, redrawn after a move: the seats and each player's controls before Start."""
+    time.sleep(1)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} {what}: {inst.screenshot(inst.dir.parent, suffix) or 'none'}")
+
+
+def shoot_team_popup(guest: Instance, slot: str) -> None:
+    """The guest's team popup, open over its lobby (the button's click), then closed again by a second click."""
+    guest.command(f"menu_game_setup_slot_team_menu {slot}")
+    time.sleep(1)
+    print(f"     screenshot {guest.name}'s team popup: {guest.screenshot(guest.dir.parent, '-popup') or 'none'}")
+    guest.command(f"menu_game_setup_slot_team_menu {slot}")
+
+
+def move_within_force(host: Instance, guest: Instance, slot: str, team: str, check) -> None:
+    """The guest picks its own force in its team popup and moves to that force's next open slot (issue #1204)."""
+    guest.command(f"menu_game_setup_slot_team {slot} {team}")
+    if check(f"the host sees {guest.name} move to the next open slot of force {int(team) + 1}",
+             host.wait(rf'client lobby slot (?!{slot}\b)\d+: occupied=1 .* team={team} .*name="{guest.name}"', 15)):
+        shoot_pair(host, guest, "-moved", "after the move")
+
+
 def pick_own_slot(host: Instance, guest: Instance, check) -> None:
-    """The guest picks Orc, then the next team, on its own slot, and the host's lobby shows each (issue #572). One
-    pick at a time: a pick carries the slot's other choices as the guest last saw them."""
-    own = re.findall(rf'client lobby slot (\d+) local: .* team=(\d+) .*name="{guest.name}"', guest.log())
+    """The guest picks Orc, then a team, on its own slot, and the host's lobby shows each (issue #572): another team
+    on a free map; on a map's custom forces (WarChasers) its own force, which moves it to the force's next open slot
+    (issue #1204). One pick at a time: a pick carries the slot's other choices as the guest last saw them."""
+    own = re.findall(rf'client lobby slot (\d+) local: .* team=(\d+) .*picks=(0x[0-9a-f]+) name="{guest.name}"',
+                     guest.log())
     if not check(f"{guest.name} sees its own slot", bool(own)):
         return
-    slot, team = own[-1]
+    slot, team, picks = own[-1]
     guest.command(f"menu_game_setup_slot_race {slot} 2")
     check(f"the host sees {guest.name} pick Orc",
           host.wait(rf'client lobby slot {slot}: .* race=orc .*name="{guest.name}"', 15))
     guest.wait(rf'client lobby slot {slot} local: .* race=orc ', 15)
-    guest.command(f"menu_game_setup_slot_team_next {slot}")
+    if int(picks, 16) & LOBBY_PICK_SEAT:
+        shoot_team_popup(guest, slot)
+        move_within_force(host, guest, slot, team, check)
+        return
+    guest.command(f"menu_game_setup_slot_team {slot} {1 if team == '0' else 0}")
     check(f"the host sees {guest.name} move from team {int(team) + 1}",
           host.wait(rf'client lobby slot {slot}: .* race=orc team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
 
 
 def move_force(host: Instance, guest: Instance, check) -> None:
-    """On a map with custom forces the guest's team button moves it to an open slot of the next force (issue #634):
-    the host's lobby shows the guest on another slot of another force."""
+    """On a map with custom forces the guest picks the other force in its team popup and moves to its first open slot
+    (issue #634), then picks that force again and moves to its next open slot (issue #1204)."""
     own = re.findall(rf'client lobby slot (\d+) local: .* team=(\d+) .*name="{guest.name}"', guest.log())
     if not check(f"{guest.name} sees its own slot", bool(own)):
         return
     slot, team = own[-1]
-    guest.command(f"menu_game_setup_slot_team_next {slot}")
-    check(f"the host sees {guest.name} move from force {int(team) + 1} to another force's slot",
-          host.wait(rf'client lobby slot (?!{slot}\b)\d+: occupied=1 .* team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
+    other = "1" if team == "0" else "0"
+    shoot_team_popup(guest, slot)
+    guest.command(f"menu_game_setup_slot_team {slot} {other}")
+    moved = rf'client lobby slot (?!{slot}\b)(\d+): occupied=1 .* team={other} .*name="{guest.name}"'
+    if not check(f"the host sees {guest.name} move from force {int(team) + 1} to another force's slot",
+                 host.wait(moved, 15)):
+        return
+    guest.wait(rf'client lobby slot \d+ local: .* team={other} .*name="{guest.name}"', 15)
+    shoot_pair(host, guest, "-crossed", "after the move to the other force")
+    move_within_force(host, guest, re.findall(moved, host.log())[-1], other, check)
 
 
 def watch_own_slot(host: Instance, guest: Instance, check) -> None:
-    """Under Full Observers the guest steps its team button to Observer (issue #556) and the host's lobby shows it;
+    """Under Full Observers the guest picks Observer in its team popup (issue #556) and the host's lobby shows it;
     the host seats a computer in the next open row, so two players play while the guest watches."""
     own = re.findall(rf'client lobby slot (\d+) local: .*name="{guest.name}"', guest.log())
     if not check(f"{guest.name} sees its own slot", bool(own)):
         return
     slot = own[-1]
-    watching = rf'client lobby slot {slot}: .* team=255 .*name="{guest.name}"'
-    for _ in range(13):  # a map's teams (at most 12), then Observer
-        guest.command(f"menu_game_setup_slot_team_next {slot}")
-        if host.wait(watching, 5):
-            break
-    check(f"the host sees {guest.name} watch", bool(re.search(watching, host.log())))
+    guest.command(f"menu_game_setup_slot_team {slot} 255")
+    check(f"the host sees {guest.name} watch",
+          host.wait(rf'client lobby slot {slot}: .* team=255 .*name="{guest.name}"', 15))
     seat_computer(host, check)
 
 
@@ -356,11 +392,16 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
 def replay_to_guest(host: Instance, guest: Instance, check) -> None:
     """The host ends the game with the result dialog's Quit (gameresult_quit), which shows every player the score
     screen and so ends the replay; the host then sends the LastReplay.owr it recorded to the guest, which keeps it as
-    its own, as 1.29.2's guest wrote its own (issue #948)."""
+    its own, as 1.29.2's guest wrote its own (issue #948). The offer first closes the guest's own recording of its
+    perspective (issue #637), which the guest's Automatically Save Replays keeps in Autosaved/Multiplayer."""
     host.command("cmd gameresult_quit")
     if not check("the host offered its replay to the guest",
                  host.wait(rf"SV_SendStorage: offering LastReplay \(\d+ bytes\) to {re.escape(guest.name)}", 30)):
         return
+    own = guest.wait(r"Replay: saved .*LastReplay\.owr", 30)
+    copies = sorted((guest.dir / "home").glob("**/replays/Autosaved/Multiplayer/*.owr"))
+    check(f"{guest.name} recorded its own perspective ({copies[-1] if copies else 'no autosaved copy'})",
+          bool(own and copies) and replay_flags(copies[-1]) & REPLAY_FLAG_GUEST != 0)
     if not check(f"{guest.name} received the replay", guest.wait(r"CL_SaveTransfer: received .*LastReplay\.owr", 30)):
         return
     mine = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
@@ -376,7 +417,8 @@ def replay_to_guest(host: Instance, guest: Instance, check) -> None:
     guest.command("click_at 653 666")
     time.sleep(2)
     print(f"     guest panel: {guest.screenshot(guest.dir.parent, '-panel')}")
-    guest.command("click_at 490 262", "wait 5", "click_at 492 475")
+    # The list's first row (y 262) is the Autosaved folder the guest's own recording made; GuestOnly is the next.
+    guest.command("click_at 490 286", "wait 5", "click_at 492 475")
     time.sleep(2)
     print(f"     guest overwrite: {guest.screenshot(guest.dir.parent, '-overwrite')}")
     check("the guest waits for confirmation", older.read_bytes() == b"previous game")
@@ -407,6 +449,13 @@ def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> No
 
 REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
 REPLAY_EVENTS = 4  # REPLAY_REC_EVENTS: what the server sent a perspective's client, snapshots excluded
+REPLAY_FLAG_GUEST = 2  # recorded by a guest's client: its own perspective, fog only
+
+
+def replay_flags(path: Path) -> int:
+    """A replay header's flags (common/replay.h): the fourth little-endian long, after magic, version and protocol."""
+    data = path.read_bytes()
+    return struct.unpack_from("<I", data, 12)[0] if len(data) >= 16 else 0
 
 
 def replay_events(path: Path) -> dict[str, bytes]:
@@ -448,14 +497,11 @@ def row_team(inst: Instance, row: str) -> int | None:
 
 
 def step_team(inst: Instance, row: str, want: int | None) -> bool:
-    """Step row's team button on inst until inst's lobby shows team `want`. A step carries the row's choices as inst
-    last saw them, so each waits until inst's newest line for the row shows it (an older line of another team in the
-    log once ended the wait at once, and the extra steps overshot)."""
-    for _ in range(12):  # a map has at most 12 teams
-        team = row_team(inst, row)
-        if team is None or want is None or team == want:
-            break
-        inst.command(f"menu_game_setup_slot_team_next {row}")
+    """Pick team `want` in row's team popup on inst and wait until inst's newest line for the row shows it (an older
+    line of another team in the log once ended the wait at once)."""
+    team = row_team(inst, row)
+    if team is not None and want is not None and team != want:
+        inst.command(f"menu_game_setup_slot_team {row} {want}")
         end = time.time() + 10
         while row_team(inst, row) == team and time.time() < end:
             time.sleep(0.5)
@@ -463,8 +509,8 @@ def step_team(inst: Instance, row: str, want: int | None) -> bool:
 
 
 def team_up(host: Instance, ally: Instance, enemy: Instance, check) -> None:
-    """A 2v2 for --chat: the ally steps its team button to the host's team, and the host seats a computer in the last
-    open row and steps it to the enemy's team."""
+    """A 2v2 for --chat: the ally picks the host's team in its team popup, and the host seats a computer in the last
+    open row and puts it on the enemy's team."""
     rows = {inst.name: re.findall(rf'client lobby slot (\d+)(?: local)?: .*name="{inst.name}"', host.log())
             for inst in (host, ally, enemy)}
     if not check("the host's lobby shows the three players", all(rows.values())):
@@ -762,14 +808,15 @@ def main() -> int:
                     help="the host ends the game to the score screen, which ends the replay; the first guest (native) "
                          "must then hold the host's LastReplay.owr as its own (issue #948)")
     ap.add_argument("--forces", action="store_true",
-                    help="a map with custom forces: the first guest's team button moves it to an open slot of the "
-                         "next force")
+                    help="a map with custom forces: the first guest picks the other force in its team popup and "
+                         "moves to its first open slot, then that force again and moves to its next open slot")
     args = ap.parse_args()
     args.save = args.save or args.load
     if args.slow_host and not hasattr(signal, "SIGSTOP"):
         ap.error("--slow-host freezes the host with SIGSTOP, which Windows does not have")
     maps = Path(oww.data_dir()) / "Maps"
-    # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
+    # WarChasers has custom forces too, but its second force is one computer: a guest moves only within its own
+    # force there, which the default run's pick_own_slot checks with --map "(4)WarChasers.w3m".
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
     if args.rejoin_pause:
         args.rejoin = True
@@ -831,7 +878,9 @@ def main() -> int:
                 path = guest.dir / "home/warcraft-3/CustomKeyBindings/CustomKeys.txt"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("[hpea]\r\nHotkey=Z\r\n[CmdStop]\r\nButtonpos=3,2\r\n")
-            guest.start(extra=["+set", "cl_custom_keys", "1"] if keys else None)
+            replay = args.replay and not i and guest.kind == "native"  # keeps its own recording beside the host's
+            guest.start(extra=(["+set", "cl_custom_keys", "1"] if keys else []) +
+                        (["+set", "sv_replay_autosave", "1"] if replay else []))
         for guest in guests:
             check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
             guest.click("LocalAreaNetworkButton")

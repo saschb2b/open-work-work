@@ -13,7 +13,7 @@
 
 #define LT_WINDOW_W 1280  // pixels; the stand-in's window, 16:9 like most screens
 #define LT_WINDOW_H 720   // pixels
-#define LT_MAX_FRAMES 900 // launcher frames (16 ms each) before a test closes the window itself: a stuck step fails
+#define LT_MAX_FRAMES 900 // launcher frames on the stand-in clock before the window closes itself: a stuck step fails
 #define LT_MAX_TEXTS 192  // texts the stand-in keeps from one frame; the page draws about 70 with their shadows
 #define LT_CHAR_W 0.0062f // FDF units per character in the stand-in's measure, about the launcher's body font
 #define LT_LINE_H 0.015f  // FDF units per line in the stand-in's measure
@@ -68,6 +68,7 @@ extern cstring_t const lt_plain[];
 void LT_Begin(ltStep_t step);
 launchResult_t LT_Run(int argc, cstring_t *argv);
 void LT_Install(cstring_t name, bool tft, string_t out);
+void LT_Feed(cstring_t tag, cstring_t title); /* update.json in the feed: a release, its title and two entries */
 ltText_t const *LT_Find(cstring_t text);
 bool LT_DrawnPart(cstring_t part);
 bool LT_Chooser(void);

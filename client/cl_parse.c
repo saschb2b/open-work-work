@@ -925,6 +925,7 @@ static void CL_ParseLoadingScreen(sizeBuf_t *netmsg) {
     MSG_Read(netmsg, cl.loading.data + pos, len);
     cl.loading.cursize += len;
     if (cl.loading.cursize < total) return;
+    CL_RecordLoadingScreen(cl.loading.data, total);
     /* A full loading layout may be up to MAX_MSGLEN bytes after inflate.
      * Keep this scratch buffer off the limited WebAssembly pthread stack. */
     buf = MemAlloc(MAX_MSGLEN);
@@ -1051,6 +1052,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         return;
     }
     CL_MapTransferLobby(state.map_path);
+    CL_RecordLobby(&state);
     if (CL_MenuActive()) menu.UpdateLobbySetup(&state);
 }
 
@@ -1413,7 +1415,11 @@ static void CL_ParseUIWindow(sizeBuf_t *msg) {
  * stops processing and prints an error to stderr. */
 void CL_ParseServerMessage(sizeBuf_t *msg) {
     uint8_t pack_id = 0;
-    while (MSG_Read(msg, &pack_id, 1)) {
+    uint32_t start; /* where the command being handled begins: a guest's replay cuts there */
+    bool applied;
+    CL_RecordMessage(msg);
+    while (start = msg->readcount, MSG_Read(msg, &pack_id, 1)) {
+        CL_RecordCommand(pack_id, start);
         switch (pack_id) {
             case svc_nop:
                 break;
@@ -1426,7 +1432,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 CL_ParseBaseline(msg);
                 break;
             case svc_packetentities:
+                applied = !cl_frame_discard;
                 CL_ReadPacketEntities(msg);
+                CL_RecordSnapshot(applied);
                 break;
             case svc_loading_screen:
                 CL_ParseLoadingScreen(msg);
@@ -1510,6 +1518,7 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
         }
     }
 done:
+    CL_RecordMessageEnd();
     cl_frame_discard = false; /* a discarded frame never reaches into the next message */
     return;
 }

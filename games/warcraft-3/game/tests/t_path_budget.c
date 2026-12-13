@@ -91,7 +91,7 @@ TEST(wc3_path_budget, a_hundred_start_in_batches_the_last_ordered_first) {
     FOR_LOOP(i, PB_MAX - 1) T_ASSERT(first[i] >= first[i + 1]);
 }
 
-/* A request still waiting at a save is runtime state (movement_t.path_request, save version 218): loading clears
+/* A request still waiting at a save is runtime state (movement_t.path_request, save version 219): loading clears
  * it, so after the load the whole crowd walks in the first tick. */
 TEST(wc3_path_budget, a_load_serves_the_requests_pending_at_the_save) {
     cstring_t const filename = Test_TempPath("wc3-save-path-budget.bin");

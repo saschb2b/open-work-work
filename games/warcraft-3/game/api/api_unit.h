@@ -1506,6 +1506,14 @@ uint32_t RecycleGuardPosition(jass_t *j) {
     if (unit) G_BotRecycleGuardPosition(unit);
     return 0;
 }
+/* 1.29.2 runs the order triggers of the unit a script creates before the native returns: a computer's unit logged
+ * stop and 851974, a Priest healon, ahead of the script's next line (#1256). Queued for the frame's pass, they ran
+ * after it, so a trigger saw the script's later state. Earlier queued events go first, as with KillUnit. */
+static edict_t *api_create_unit(uint32_t player, uint32_t type, vec2_t const *at, float facing) {
+    edict_t *unit = unit_create(player, type, at, facing);
+    G_RunEventsNow();
+    return unit;
+}
 uint32_t CreateUnit(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     uint32_t unitid = jass_checkinteger(j, 2);
@@ -1514,7 +1522,7 @@ uint32_t CreateUnit(jass_t *j) {
     if (!player) {
         return jass_pushnullhandle(j, "unit");
     }
-    edict_t *unit = unit_create(PLAYER_NUM(player), unitid, &location, facing);
+    edict_t *unit = api_create_unit(PLAYER_NUM(player), unitid, &location, facing);
     return jass_pushlighthandle(j, unit, "unit");
 }
 uint32_t BlzCreateUnitWithSkin(jass_t *j) {
@@ -1523,7 +1531,7 @@ uint32_t BlzCreateUnitWithSkin(jass_t *j) {
     vec2_t location = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
     float facing = jass_checknumber(j, 5);
     (void)jass_checkinteger(j, 6); /* presentation skin alias */
-    edict_t *unit = player ? unit_create(PLAYER_NUM(player), unitid, &location, facing) : NULL;
+    edict_t *unit = player ? api_create_unit(PLAYER_NUM(player), unitid, &location, facing) : NULL;
     return jass_pushlighthandle(j, unit, "unit");
 }
 /* CreateUnit with the type named by its UnitUI name ("footman"); a name no unit has gives null, as in retail. */
@@ -1532,7 +1540,7 @@ uint32_t CreateUnitByName(jass_t *j) {
     uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
     vec2_t location = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
     float facing = jass_checknumber(j, 5);
-    edict_t *unit = player && type ? unit_create(PLAYER_NUM(player), type, &location, facing) : NULL;
+    edict_t *unit = player && type ? api_create_unit(PLAYER_NUM(player), type, &location, facing) : NULL;
     return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateUnitAtLoc(jass_t *j) {
@@ -1543,7 +1551,7 @@ uint32_t CreateUnitAtLoc(jass_t *j) {
     if (!player || !location) {
         return jass_pushnullhandle(j, "unit");
     }
-    edict_t *unit = unit_create(PLAYER_NUM(player), unitid, location, facing);
+    edict_t *unit = api_create_unit(PLAYER_NUM(player), unitid, location, facing);
     return jass_pushlighthandle(j, unit, "unit");
 }
 /* CreateUnitAtLoc with the type named by its UnitUI name; null for a name no unit has. */
@@ -1552,7 +1560,7 @@ uint32_t CreateUnitAtLocByName(jass_t *j) {
     uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
     vec2_t const *location = jass_checkhandle(j, 3, "location");
     float facing = jass_checknumber(j, 4);
-    edict_t *unit = player && type && location ? unit_create(PLAYER_NUM(player), type, location, facing) : NULL;
+    edict_t *unit = player && type && location ? api_create_unit(PLAYER_NUM(player), type, location, facing) : NULL;
     return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateCorpse(jass_t *j) {

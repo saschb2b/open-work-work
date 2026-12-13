@@ -35,6 +35,7 @@
 #include "ed_misc.h"
 #include "ed_status.h"
 #include "ed_object.h"
+#include "ed_object_pick.h"
 #include "ed_import.h"
 #include "ed_sound.h"
 #include "ed_testmap.h"
@@ -524,6 +525,7 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     if (ok) Ed_LoadTerrainData(&ini, strings), Ed_LoadCategories(&ini, strings), Ed_DoodadDefault(&ini);
     Ed_LoadModels(ok ? &ini : NULL);
     Ed_LoadUnits(strings, ok ? &ini : NULL);
+    Ed_PickLoad(ok ? &ini : NULL, strings);
     Ed_LoadTilesets(ok ? text : NULL, strings);
     Stb_IniCacheFree(&ini);
     free(text);
@@ -686,6 +688,7 @@ void Ed_LoadWorldEdit(void) {
 void Ed_FreeWorldEdit(void) {
     Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen(), Ed_FreeSound(), Ed_FreeMisc();
     Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = NULL;
+    Ed_PickFree();
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }

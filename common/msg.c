@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <stdarg.h>
 
 #include "common.h"
@@ -516,6 +517,75 @@ void MSG_ReadDeltaEntity(sizeBuf_t *msg,
 {
     edict->number = number;
     MSG_ReadFields(msg, edict, entityStateFields, bits, false);
+}
+
+/* INT_MAX is the merge sentinel for an exhausted old or new entity list: above every real entity number. It was 9999
+ * while entities went up to MAX_GAME_ENTITIES (16000), which hung or crashed the delta once numbers passed it. */
+_Static_assert(MAX_GAME_ENTITIES < INT_MAX, "the delta merge sentinel must exceed every entity number");
+
+static entityState_t const *MSG_ListEntity(entityList_t const *list, int i) {
+    return i < (int)list->count ? &list->ring[(list->first + (uint32_t)i) % list->size] : NULL;
+}
+
+/* svc_packetentities from one entity list to the next, as Quake II's SV_EmitPacketEntities: an entity in both is a
+ * delta, a new one is written against its baseline (forced: the client starts a full snapshot empty and draws only
+ * what the snapshot names), a gone one gets U_REMOVE. The server writes its clients' snapshots with it and a guest's
+ * client its replay's (client/cl_replay_record.c), each from its own copy of the entity lists. */
+void MSG_WritePacketEntities(sizeBuf_t *msg, packetEntities_t const *pe) {
+    entityState_t const nullstate = { 0 };
+    int added = 0, removed = 0, changed = 0;
+    MSG_WriteByte(msg, svc_packetentities);
+    for (int newindex = 0, oldindex = 0; newindex < (int)pe->to.count || oldindex < (int)pe->from.count;) {
+        entityState_t const *newent = MSG_ListEntity(&pe->to, newindex), *oldent = MSG_ListEntity(&pe->from, oldindex);
+        int const newnum = newent ? newent->number : INT_MAX, oldnum = oldent ? oldent->number : INT_MAX;
+        if (newnum == oldnum) {
+            if (pe->debug && (oldent->model != newent->model || oldent->class_id != newent->class_id)) {
+                fprintf(stderr, "%s entity change frame=%u ent=%d model=%u->%u class=%u->%u\n", pe->tag,
+                        (unsigned)pe->frame, newnum, (unsigned)oldent->model, (unsigned)newent->model,
+                        (unsigned)oldent->class_id, (unsigned)newent->class_id);
+                changed++;
+            }
+            MSG_WriteDeltaEntity(msg, oldent, newent, false);
+            oldindex++, newindex++;
+        } else if (newnum < oldnum) {
+            entityState_t const *base = pe->baseline((uint32_t)newnum);
+            if (pe->debug) {
+                fprintf(stderr, "%s entity add frame=%u ent=%d model=%u class=%u origin=(%.1f %.1f %.1f) radius=%.1f\n",
+                        pe->tag, (unsigned)pe->frame, newnum, (unsigned)newent->model, (unsigned)newent->class_id,
+                        newent->origin.x, newent->origin.y, newent->origin.z, newent->radius);
+                added++;
+            }
+            MSG_WriteDeltaEntity(msg, base ? base : &nullstate, newent, true);
+            newindex++;
+        } else {
+            if (pe->debug) {
+                fprintf(stderr, "%s entity remove frame=%u ent=%d model=%u class=%u origin=(%.1f %.1f %.1f)\n", pe->tag,
+                        (unsigned)pe->frame, oldnum, (unsigned)oldent->model, (unsigned)oldent->class_id,
+                        oldent->origin.x, oldent->origin.y, oldent->origin.z);
+                removed++;
+            }
+            MSG_WriteLong(msg, 1u << U_REMOVE);
+            MSG_WriteShort(msg, oldnum);
+            oldindex++;
+        }
+    }
+    MSG_WriteEntityBits(msg, 0, 0); // end of packetentities
+    if (pe->debug > 1 && (added || removed || changed))
+        fprintf(stderr, "%s entity summary frame=%u add=%d remove=%d change=%d to=%u from=%u\n", pe->tag,
+                (unsigned)pe->frame, added, removed, changed, (unsigned)pe->to.count, (unsigned)pe->from.count);
+}
+
+/* The bytes svc_configstring takes for `value`: a fixed binary slot for CS_STATUSBAR, a string for every other. */
+uint32_t MSG_ConfigStringWireSize(uint32_t index, cstring_t value) {
+    return 1 + 2 + (index == CS_STATUSBAR ? (uint32_t)sizeof(PATHSTR) : (uint32_t)strlen(value) + 1);
+}
+
+/* svc_configstring as a client parses it (CL_ParseConfigString); the server's and a recorder's configstrings. */
+void MSG_WriteConfigString(sizeBuf_t *msg, uint32_t index, cstring_t value) {
+    MSG_WriteByte(msg, svc_configstring);
+    MSG_WriteShort(msg, (int)index);
+    if (index == CS_STATUSBAR) MSG_Write(msg, value, sizeof(PATHSTR));
+    else MSG_WriteString(msg, value);
 }
 
 void MSG_WriteDeltaUIFrame(sizeBuf_t *msg,

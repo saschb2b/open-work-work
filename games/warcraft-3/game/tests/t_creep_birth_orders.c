@@ -3,7 +3,7 @@
  * Lost Temple (ai-heal-beat-2.j, in the AI workers' notes): inside CreateUnit a Neutral Hostile Ogre ran a trigger
  * for 851972 (stop) and then 851974, which has no name, and a creep Shadow Priest for its creephealon first; a
  * player's Footman and a Neutral Passive Sheep ran none, and each unit had no current order once made. The engine
- * issued nothing. Each run here counts the creep's orders; which one a run reads is #981's.
+ * issued nothing, and then ran the creep's triggers after CreateUnit returned (#1256). Each run here counts the creep's orders; which one a run reads is #981's.
  */
 #ifdef BZ_TESTS
 #include "test.h"
@@ -40,7 +40,7 @@ TEST(wc3_creep_birth_orders, a_creep_issues_stop_and_851974_as_it_is_made) {
         "endfunction\n"
         "function CB_Verify takes nothing returns nothing\n"
         "  local string a = I2S(PLAYER_NEUTRAL_AGGRESSIVE)\n"
-        "  call BJassAssert(cb_log == \" |\" + a + \"=0 |0=0 |\" + I2S(PLAYER_NEUTRAL_PASSIVE) + \"=0 \" + a + \" \" + a, \"the orders: \" + cb_log)\n"
+        "  call BJassAssert(cb_log == \" \" + a + \" \" + a + \" |\" + a + \"=0 |0=0 |\" + I2S(PLAYER_NEUTRAL_PASSIVE) + \"=0\", \"the orders: \" + cb_log)\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  call CB_Register(Player(PLAYER_NEUTRAL_AGGRESSIVE))\n"

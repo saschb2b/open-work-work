@@ -1,8 +1,8 @@
-/* test_menu_lobby_seats.c — the team button under a map's custom forces (issue #634). Retail 1.29.2 (WarChasers) lists
- * the forces; picking one moves the player to an open slot of that force, and a force with no open slot is refused. The
- * host publishes such slots with LOBBY_PICK_SEAT; the button asks the server for the next force with an open slot,
- * the host's own as client 0, since a move changes two slots and the client's seat. test_server_lobby_seats.c is the
- * server's side. */
+/* test_menu_lobby_seats.c — the team popup under a map's custom forces (issues #634, #1204). Retail 1.29.2 (WarChasers)
+ * lists the forces; picking one moves the player to an open slot of that force, and a force with no open slot is
+ * refused. The host publishes such slots with LOBBY_PICK_SEAT; a popup row asks the server for a seat in its force
+ * (lobby_seat), the host's own as client 0, since a move changes two slots and the client's seat.
+ * test_server_lobby_seats.c and test_server_lobby_seat_cycle.c are the server's side. */
 #include <string.h>
 
 #include "test.h"
@@ -38,9 +38,9 @@ static cstring_t mls_click(cstring_t command) {
     return mls_sent;
 }
 
-/* The host's lobby on the forces map: every slot may move between the two forces, and the host's button asks the
- * server for the move once Spawns has an open slot. A computer's button stays disabled. */
-TEST(menu_lobby_seats, the_host_moves_to_an_open_slot_of_the_next_force) {
+/* The host's lobby on the forces map: every slot may move between the two forces, and the host's popup asks the
+ * server for each move, its own force's too; the server refuses a full force. A computer's button stays disabled. */
+TEST(menu_lobby_seats, the_host_asks_for_a_slot_of_the_force_it_picks) {
     menuImport_t saved = mi;
 
     test_glue_setup();
@@ -55,17 +55,18 @@ TEST(menu_lobby_seats, the_host_moves_to_an_open_slot_of_the_next_force) {
     T_ASSERT(!mls_disabled(0));
     T_ASSERT(mls_disabled(2) && mls_disabled(3)); /* the computers' */
     captured_command[0] = '\0';
-    T_STREQ(mls_click("menu_game_setup_slot_team_next 0"), ""); /* both Spawns slots hold computers */
-    T_STREQ(captured_command, "");
+    T_STREQ(mls_click("menu_game_setup_slot_team 0 0"), "lobby_seat 0\n"); /* the own force: its next open slot */
+    T_STREQ(captured_command, ""); /* the host's screen changes nothing itself */
     Cmd_ExecuteString("menu_game_setup_slot_type 3 0"); /* the second computer's slot opens */
-    T_STREQ(mls_click("menu_game_setup_slot_team_next 0"), "lobby_pick 0 1 0 100\n");
+    T_STREQ(mls_click("menu_game_setup_slot_team 0 1"), "lobby_seat 1\n");
+    T_STREQ(mls_click("menu_game_setup_slot_team 2 0"), ""); /* a computer has nobody to move */
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
 
-/* A guest's button asks for the next force with an open slot, its other choices as they are; with none it asks
- * nothing. */
-TEST(menu_lobby_seats, a_guest_asks_for_a_slot_of_the_next_force) {
+/* A guest's popup asks for a seat in the force it picks, its own included; a team the lobby lacks, the observers
+ * without an observer pick and another player's row ask nothing, and a race pick never moves. */
+TEST(menu_lobby_seats, a_guest_asks_for_a_slot_of_the_force_it_picks) {
     menuImport_t saved = mi;
     lobbyState_t state = { .active = true, .map_path = MLS_MAP, .slot_count = 4, .teams = 2, .local_slot = 1,
         .slots = {
@@ -91,10 +92,12 @@ TEST(menu_lobby_seats, a_guest_asks_for_a_slot_of_the_next_force) {
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     T_ASSERT(!mls_disabled(1) && mls_disabled(0));
-    T_STREQ(mls_click("menu_game_setup_slot_team_next 1"), "lobby_pick 2 1 1 90\n");
-    state.slots[3].type = LOBBY_SLOT_COMPUTER; /* Spawns is full */
-    api.UpdateLobbySetup(&state);
-    T_STREQ(mls_click("menu_game_setup_slot_team_next 1"), "");
+    T_STREQ(mls_click("menu_game_setup_slot_team 1 1"), "lobby_seat 1\n");
+    T_STREQ(mls_click("menu_game_setup_slot_team 1 0"), "lobby_seat 0\n");
+    T_STREQ(mls_click("menu_game_setup_slot_team 1 2"), ""); /* two forces */
+    T_STREQ(mls_click("menu_game_setup_slot_team 1 255"), ""); /* no observers in this lobby */
+    T_STREQ(mls_click("menu_game_setup_slot_team 0 1"), ""); /* the host's row */
+    T_STREQ(mls_click("menu_game_setup_slot_race 1 3"), "lobby_pick 3 0 1 90\n");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

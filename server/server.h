@@ -256,6 +256,8 @@ bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick);
 uint32_t SV_LobbyFreeColor(uint32_t slotnum);
 void SV_LobbyPicks_f(void);
 void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv);
+bool SV_LobbySeat(uint32_t clientnum, uint32_t team);
+void SV_LobbySeatClient_f(client_t *cl, int argc, cstring_t *argv);
 void SV_BuildClientFrame(client_t *client);
 void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);
@@ -297,6 +299,7 @@ void SV_InitGameProgs(void);
 void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))); /* the game module's gi.error */
 
 // sv_main.c
+cstring_t SV_ConfigStringValue(uint32_t index);
 uint32_t SV_ConfigStringWireSize(uint32_t index);
 void SV_WriteConfigString(sizeBuf_t *msg, uint32_t i);
 void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i);

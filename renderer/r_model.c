@@ -107,6 +107,13 @@ void R_ReleaseRegisteredModel(model_t *model) {
     R_ReleaseModel(model);
 }
 
+/* A file of that name has new bytes (R_ForgetFile): the entry loses its name, so the next load reads the file again,
+ * while whoever holds the model keeps a valid one. Unnamed, it leaves residency as any other once its references are
+ * released, at the next registration boundary (R_FreeUnusedModels). */
+void R_ForgetModel(cstring_t name) {
+    FOR_LOOP(i, MAX_MOD_KNOWN) if (mod_known[i].model && !strcasecmp(mod_known[i].name, name)) mod_known[i].name[0] = '\0';
+}
+
 /* End-of-registration cleanup mirrors Mod_FreeUnused: only unreferenced, unmarked models leave residency. */
 static void R_FreeUnusedModels(bool shutdown) {
     FOR_LOOP(i, MAX_MOD_KNOWN) {

@@ -17,10 +17,6 @@
 
 #define VISUAL_DISTANCE 1500
 #define SNAPSHOT_NEAR_ENTITY_DISTANCE 256 // world units; nearby world presentation outranks distant contacts under saturation
-/* Merge sentinel for an exhausted old or new entity list: above every real entity number. It was 9999 while
- * entities went up to MAX_GAME_ENTITIES (16000), which hung or crashed the delta once numbers passed it. */
-#define HIGH_NUMBER INT_MAX
-_Static_assert(MAX_GAME_ENTITIES < HIGH_NUMBER, "the delta merge sentinel must exceed every entity number");
 /* A full snapshot (no delta base) of MAX_PACKET_ENTITIES must fit one message with room for the header, player state
  * and game datagram; an entity delta never exceeds its state plus the change mask and number. */
 _Static_assert((sizeof(entityState_t) + 8) * MAX_PACKET_ENTITIES + 16 * 1024 <= MAX_MSGLEN,
@@ -251,113 +247,18 @@ void SV_BuildClientFrame(client_t *client) {
     }
 }
 
-/* Write the delta-compressed entity list for this frame.
- * Entities present in both old and new frames are written as deltas.
- * New entities are written against the server baseline.
- * Entities removed since the last frame receive a U_REMOVE flag. */
+static entityState_t const *SV_Baseline(uint32_t number) {
+    return sv.baselines && number < (uint32_t)ge->max_edicts ? &sv.baselines[number] : NULL;
+}
+
+/* Write the delta-compressed entity list of this frame (MSG_WritePacketEntities) from the client's previous frame,
+ * or in full without one; both lists live in svs.client_entities. */
 void SV_EmitPacketEntities(clientFrame_t const *from, clientFrame_t const *to, sizeBuf_t *msg) {
-    int const from_num_entities = from ? from->num_entities : 0;
-    entityState_t nullstate = { 0 };
-    int debug_entities = Cvar_Integer("sv_debug_entities", 0);
-    int added = 0;
-    int removed = 0;
-    int changed = 0;
-
-    MSG_WriteByte (msg, svc_packetentities);
-
-    for (int newindex = 0, oldindex = 0;
-         newindex < to->num_entities ||
-         oldindex < from_num_entities;)
-    {
-        entityState_t *newent = NULL;
-        entityState_t *oldent = NULL;
-        int newnum = 0, oldnum = 0;
-        if (newindex >= to->num_entities) {
-            newnum = HIGH_NUMBER;
-        } else{
-            newent = &svs.client_entities[(to->first_entity+newindex)%svs.num_client_entities];
-            newnum = newent->number;
-        }
-        if (oldindex >= from_num_entities) {
-            oldnum = HIGH_NUMBER;
-        } else {
-            oldent = &svs.client_entities[(from->first_entity+oldindex)%svs.num_client_entities];
-            oldnum = oldent->number;
-        }
-        if (newnum == oldnum) {
-            if (debug_entities && oldent && newent &&
-                (oldent->model != newent->model ||
-                 oldent->class_id != newent->class_id)) {
-                fprintf(stderr,
-                        "SV entity change frame=%u ent=%d model=%u->%u class=%u->%u\n",
-                        (unsigned)sv.framenum,
-                        newnum,
-                        (unsigned)oldent->model,
-                        (unsigned)newent->model,
-                        (unsigned)oldent->class_id,
-                        (unsigned)newent->class_id);
-                changed++;
-            }
-            MSG_WriteDeltaEntity(msg, oldent, newent, false);
-            oldindex++;
-            newindex++;
-            continue;
-        }
-        if (newnum < oldnum) { // this is a new entity, send it from the baseline
-            entityState_t const *base = &nullstate;
-            if (sv.baselines && newnum >= 0 && newnum < ge->max_edicts) {
-                base = &sv.baselines[newnum];
-            }
-            if (debug_entities && newent) {
-                fprintf(stderr,
-                        "SV entity add frame=%u ent=%d model=%u class=%u origin=(%.1f %.1f %.1f) radius=%.1f\n",
-                        (unsigned)sv.framenum,
-                        newnum,
-                        (unsigned)newent->model,
-                        (unsigned)newent->class_id,
-                        newent->origin.x,
-                        newent->origin.y,
-                        newent->origin.z,
-                        newent->radius);
-                added++;
-            }
-            /* Forced, as Quake II does: an entity unchanged since its baseline is still listed, because the client
-             * starts a full snapshot empty and draws only what the snapshot names. Unforced, it wrote nothing for such
-             * an entity, so the client had to keep every baseline and never dropped one this player may not see. */
-            MSG_WriteDeltaEntity(msg, base, newent, true);
-            newindex++;
-            continue;
-        }
-        if (newnum > oldnum) { // the old entity isn't present in the new message
-            if (debug_entities && oldent) {
-                fprintf(stderr,
-                        "SV entity remove frame=%u ent=%d model=%u class=%u origin=(%.1f %.1f %.1f)\n",
-                        (unsigned)sv.framenum,
-                        oldnum,
-                        (unsigned)oldent->model,
-                        (unsigned)oldent->class_id,
-                        oldent->origin.x,
-                        oldent->origin.y,
-                        oldent->origin.z);
-                removed++;
-            }
-            MSG_WriteLong(msg, 1u << U_REMOVE);
-            MSG_WriteShort(msg, oldnum);
-            oldindex++;
-            continue;
-        }
-    }
-    MSG_WriteEntityBits(msg, 0, 0);    // end of packetentities
-    if (debug_entities > 1 && (added || removed || changed)) {
-        fprintf(stderr,
-                "SV entity summary frame=%u add=%d remove=%d change=%d to=%u from=%d\n",
-                (unsigned)sv.framenum,
-                added,
-                removed,
-                changed,
-                (unsigned)to->num_entities,
-                from_num_entities);
-    }
+    packetEntities_t const pe = {
+        .from = { svs.client_entities, svs.num_client_entities, from ? from->first_entity : 0, from ? from->num_entities : 0 },
+        .to = { svs.client_entities, svs.num_client_entities, to->first_entity, to->num_entities },
+        .baseline = SV_Baseline, .debug = Cvar_Integer("sv_debug_entities", 0), .frame = sv.framenum, .tag = "SV" };
+    MSG_WritePacketEntities(msg, &pe);
 }
 
 void SV_WritePlayerstateToClient(clientFrame_t const *from, clientFrame_t const *to, sizeBuf_t *msg) {
