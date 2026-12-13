@@ -2479,6 +2479,7 @@ typedef struct {
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
     uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
     uint32_t leg_started;        /* level.time (ms) the leg began; a group waits for a straggler 3.5 s in (#718) */
+    uint32_t path_request;       /* level.paths.seq of this walker's unserved path request, 0 once served (#1228) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -3324,6 +3325,10 @@ struct level_locals {
     blightGrid_t blight;
     ARRAY(terrainPathEdit_t, terrain_paths); /* SetTerrainPathable edits; G_SetTerrainPathable */
     cineFilter_t cinefilter;
+    /* Move's shared path-request budget (s_move.c, #1228): seq numbers requests, served is the level.time of the last
+     * service pass and left what that pass's budget still hands out. Not saved: requests pending at a save are served
+     * at once after loading. */
+    struct { uint32_t seq, served, left; } paths;
     uint32_t framenum;
     uint32_t time;
     bool script_paused;
