@@ -96,7 +96,7 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
 
 /* Ancestral Spirit raises original Tauren and both Spirit Walker forms;
  * resurrection retains the corpse edict and hence its authored form. */
-edict_t *S_AncestralSpiritTarget(edict_t *caster, abilityitem_t const *spell) {
+edict_t *S_AncestralSpiritTarget(edict_t *caster, abilityitem_t const *spell, bool ai) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float range = S_SpellRange(spell->code, level), nearest = 0.0f;
     edict_t *selected = NULL;
@@ -106,24 +106,17 @@ edict_t *S_AncestralSpiritTarget(edict_t *caster, abilityitem_t const *spell) {
                    target->class_id == MAKEFOURCC('o','s','p','w')) && !G_UnitIsHero(target) &&
                   target->s.player == caster->s.player) {
         float distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
-        if ((range <= 0.0f || distance <= range) && (!selected || distance < nearest)) {
+        float reach = range + (ai ? MAX(0.0f, target->collision) : 0.0f);
+        if ((range <= 0.0f || distance <= reach) && (!selected || distance < nearest)) {
             nearest = distance; selected = target;
         }
     }
     return selected;
 }
 
-/* Reject an empty cast before the common spell path spends the authored 250 mana. */
-static bool ancestral_spirit_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    (void)st;
-    return S_AncestralSpiritTarget(caster, spell) != NULL;
-}
-
 /* Revive the original edict so JASS handles, owner, unit type and runtime identity remain authoritative. */
-static void ancestral_spirit_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    edict_t *target = S_AncestralSpiritTarget(caster, spell);
+static void ancestral_spirit_execute(edict_t *caster, edict_t *target, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
-    (void)st;
     if (!target) return;
     G_ReviveCorpse(target, S_SpellData(spell->code, level, 1));
     /* Aast DataB is the percentage of maximum mana restored by revival.
@@ -135,7 +128,21 @@ static void ancestral_spirit_execute(edict_t *caster, spellTarget_t st, abilityi
     S_SpawnReincarnationReturnEffect(target, spell->code, WC3_EFFECT_TARGET);
 }
 
-BZ_VALIDATED_SPELL_PROC(AbilityAncestralSpirit, ancestral_spirit_validate, ancestral_spirit_execute)
+BZ_ABILITY_PROC(CAbilityAncestralSpirit) {
+    if (msg == A_UPDATE) {
+        S_AIAncestralSpirit(ent);
+        return true;
+    }
+    if (msg == A_VALIDATE || msg == A_EXECUTE) {
+        /* Only the AI orders an explicit corpse. Manual casts still search by centre distance. */
+        edict_t *aim = call->target ? call->target->entity : NULL;
+        edict_t *corpse = S_AncestralSpiritTarget(ent, call->item, aim != NULL);
+        if (!corpse || (aim && aim != corpse)) return false;
+        if (msg == A_EXECUTE) ancestral_spirit_execute(ent, corpse, call->item);
+        return true;
+    }
+    return CAbilitySimpleSpell(ent, msg, call);
+}
 
 /* ---- Purge (Aprg / Apg2 / AIlp) ---------------------------------------------
  * Name=Purge

@@ -232,7 +232,7 @@ registry row has another target type is not cast.
 | `ai_cast_heal_area`, no target | Tranquility (`AEtq`), channelled | when `AI_CAST_AREA_UNITS` (2) units of the caster's side inside `Area`, the caster included, have lost `AI_CAST_HEAL_MISSING` of their life |
 | `ai_cast_heal_spray`, point | Healing Spray (`ANhs`), channelled | on the friend in cast range, the caster too, that the spray reaches (`targs`) and has less than `AI_CAST_SPRAY_LIFE` (60%, measured, #581) of its life, the one with the least left |
 | `ai_cast_raise`, no target | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`) | when the spell's own choice of corpse (`S_CorpseSpellTargets`, `s_requested_abilities.c`) finds as many as one cast raises (`DataA`, six): 1.29.2's creeps never raised five (#581) |
-| `ai_cast_corpse`, no target | Ancestral Spirit (`Aast`) | every two seconds with a raisable Tauren or Spirit Walker in range. The immediate order precedes a target order and revival if the corpse fits the food cap |
+| `S_AIAncestralSpirit`, ability update | Ancestral Spirit (`Aast`) | every two seconds with a raisable Tauren or Spirit Walker in range. The immediate order precedes a target order and revival if the corpse fits the food cap |
 | `ai_cast_corpse`, no target | Cannibalize (`Acan`, `Acn2`) | every two seconds at half life when idle or a quarter in combat. A hit also triggers a check at half life. The ability's own command handles approaching the corpse |
 | `ai_cast_stone`, no target | Stone Form (`Astn`) | every second at 100 HP missing while idle or 150 HP left in combat. Leave at full life |
 | `ai_cast_walker`, no target | Corporeal Form (`Acpf`) | every two seconds while ethereal and off cooldown |
@@ -458,12 +458,12 @@ Heroes were level 10 with the spell learned. The initial probe omitted Cannibali
 | Spirit Link, Unholy Frenzy | cast every 2 to 3 s on fighting friends (Footmen, heroes, Skeletons, a Doom Guard), never on the caster | `ai_cast_ally_buff` |
 | Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | `ai_cast_heal_spray` |
 | Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | `ai_cast_raise` |
-| Ancestral Spirit | ordered 2 s in beside the dead Tauren | `ai_cast_corpse` |
+| Ancestral Spirit | ordered 2 s in beside the dead Tauren | `S_AIAncestralSpirit` |
 | Immolation | turned on 4 s into a fight and stayed lit under attack | `ai_toggle_crowd` (below) |
 | Defend | turned on and off again and again against Riflemen | `ai_toggle_pierced` (below) |
 | Bear Form | cast 4 s into the fight | `ai_cast_bear` |
 | Stone Form | cast by a Gargoyle at 33% of its life | `ai_cast_stone` |
-| Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | not yet |
+| Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | `auto=Asps` enables the existing Spell Steal autocast |
 | Tornado, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
 | Mana Shield | never in this scene. The low-life hit probe above found the trigger | `ai_cast_hit` |
 | Cannibalize | never without research. With `Ruac` and a corpse, Ghouls and Abominations ate at 170/340 and 587.5/1175 when idle or hit, at 85 and 293.75 while fighting a paused enemy, never one HP higher. A ready corpse triggered at 2 s and a freshly killed Footman at 4 s | `ai_cast_corpse` and `ai_cast_hit` |
@@ -478,9 +478,9 @@ Heroes were level 10 with the spell learned. The initial probe omitted Cannibali
 | Resurrection | a creep Paladin, level 10: cast 2.0 s in beside six dead Footmen of its camp, in a fight and out of one; never in 20 s beside one to five | `ai_cast_raise` |
 | Animate Dead | a creep Death Knight, level 10: the same, 2.0 s in beside six, never beside one to five | `ai_cast_raise` |
 | Healing Spray | a creep Alchemist, level 10, beside paused Footmen of its camp: in a fight, sprayed within 1 s of a Footman stepped to 59% (alone, from 61% or 62%) or 55% (one of four, from 90% in steps of 5), never while it stood at 60% for 3 s; then again every 6 to 9 s while one stayed under 60%. Out of a fight, at 10.0 s and 21.7 s with the Footman under 60% since 6 s: the idle turn is slower | `ai_cast_heal_spray`; the engine's idle turn runs at the acquisition cadence |
-| Ancestral Spirit | Give a Master Spirit Walker 600 mana and kill a friendly Tauren 120 away. Set the food cap a second later, once used food settles. At one to four spare, immediate order 852490 every two seconds with no mana lost. At five and six, the same order also targeted the corpse that instant and the effect followed 0.681 s later. No order without training, at 100 mana or for a Footman | `ai_cast_corpse` uses the ordinary spell's corpse selector |
+| Ancestral Spirit | Give a Master Spirit Walker 600 mana and kill a friendly Tauren 120 away. Set the food cap a second later, once used food settles. At one to four spare, immediate order 852490 every two seconds with no mana lost. At five and six, the same order also targeted the corpse that instant and the effect followed 0.681 s later. No order without training, at 100 mana or for a Footman | `S_AIAncestralSpirit` checks [the corpse edge and retry time](ancestral-spirit.md) |
 | Stone Form | Hold Gargoyles at fixed HP with 410 or 1000 maximum. At 1 s idle, 310 and 900 transformed, 311 and 901 did not. With an enemy Rifleman 220 away both transformed at 150 and stayed aloft at 151. Heal a statue to 410 three seconds later and it immediately orders `unstoneform`. Eight statues healed to 354–410 all waited for full HP | `ai_cast_stone` clears the entry cooldown so the inverse is available |
-| Bear Form | One to seven trained Druids spaced 70 apart beside a Rifleman gave zero to six bears, leaving one caster. A paused partner counted at 331, but a partner at 335 did not. Two Druids alone stayed casters | `ai_cast_bear` approximates the reach with 300 plus caster collision |
+| Bear Form | One to seven trained Druids spaced 70 apart beside a Rifleman gave zero to six bears, leaving one caster. A paused partner counted at 332 but not 333. Setting both Druids’ collision to 16 moved those limits to 316 and 317. Two Druids alone stayed casters | `ai_cast_bear` uses 300 plus collision. Both Druids have the same unit type in these controls |
 
 Known rough edges of the channels and wards:
 
