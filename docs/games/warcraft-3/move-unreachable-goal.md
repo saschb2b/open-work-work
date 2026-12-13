@@ -138,6 +138,27 @@ and the Peasant goes north: whatever bounds the walk counts the straight distanc
 for the Peasant. Where 1.29.2 walks round, it ends at the face's middle, never at the bar's corner, which rules out a
 bound on each cell's own walk (that picks the nearest corner cell the bound still lets in).
 
+### Offsetting the square
+
+`tools/parity/probes/move-square-offset.j` repeats c47 to c51, then shifts the whole scene 128 east
+(including the start and goal), then moves just the start 128 west of the original. Each Knight is created
+one second before the order. The table gives its position relative to the square centre when the order
+first reads zero. All 15 stopped in both engines.
+
+| Cells | 1.29.2 original | 1.29.2 shifted east | 1.29.2 start farther west | Open Work Work in all three |
+| --- | --- | --- | --- | --- |
+| 32 | (4, 560) | (4, 559) | (10, 560) | (16, 560) |
+| 40 | (-688, 3) | (2, 687) | (5, 687) | (16, 688) |
+| 48 | (0, 815) | (0, 816) | (6, 815) | (16, 816) |
+| 56 | (-945, 2) | (-948, 2) | (7, 943) | (16, 944) |
+| 64 | (-1072, 2) | (-1072, 3) | (6, 1071) | (16, 1072) |
+
+The 40-cell case changes face even though the relative geometry stays the same. In all 15 scenes, the sign
+of y just 1.6 seconds into the walk predicted the face in 1.29.2. Every Knight heading slightly south kept
+the west face and every Knight heading north walked round. The difference thus shows up before contact.
+The offset and scene order both changed, so these rows alone cannot tell a map grid effect from the state
+left by earlier searches.
+
 ### The walled pit
 
 `tools/parity/probes/move-into-pit.j` (December 2026) orders one Peasant at a time into the pit on (4)LostTemple: x
@@ -162,6 +183,43 @@ Each scene is 24 s; "before" is Open Work Work with the capped search, from a 13
   reaches (-2704, 624), where 1.29.2 ends, within its cap of 2490, so its static map has a shorter way there than
   the walk round the tree line's west end that 1.29.2 takes (3626 units, 2.9 times the straight distance, beyond
   the flat map's cap of 2). The Peasant does not find that way: it stands at (-1632, 1000) from 3 s on.
+
+### The shore
+
+`tools/parity/probes/move-shore.j` isolates the water order from s4 on (4)LostTemple. It removes the map's
+non-structures as s4 does, then creates one Peasant at a time and orders it immediately. Each row below is the
+first whole second at which the order reads zero. The goal's y is always -7024.
+
+| Scene | Start | Goal x | 1.29.2 | Open Work Work |
+| --- | --- | ---: | --- | --- |
+| 0 | (1600, -6400) | 3728 | (2118, -7217) | (2352, -7312) |
+| 1 | same | 3344 | (2098, -7206) | (2296, -7300) |
+| 2 | same | 2960 | (2053, -7181) | (2314, -7306) |
+| 3 | same | 2576 | (2278, -7182) | (2288, -7184) |
+| 4 | same | 2192 | (1953, -6848) | (2192, -7056) |
+| 5 | (1600, -6624) | 3728 | (1957, -6976) | (2333, -7308) |
+| 6 | (1600, -6848) | 3728 | (2095, -7144) | (2345, -7329) |
+| 7 | (1600, -7072) requested | 3728 | (2073, -7208) | (2278, -7304) |
+| 8 | (1600, -7296) | 3728 | (2082, -7463) | (2333, -7316) |
+| 9 | (1803, -6735) | 3728 | (2116, -7171) | (2333, -7313) |
+| 10 | (2352, -7312) | 3728 | (2352, -7312) | (2226, -7310) |
+
+Scene 0 has s4's coordinates, yet 1.29.2 walks past s4's stop. Starting at that stop (9) also lets it
+walk on. Starting at Open Work Work's stop (10) leaves it there. A single fixed shore point for this goal
+cannot explain these orders. In scene 7, CreateUnit itself moved the start to (1648, -7088) in 1.29.2
+([#1098](https://github.com/saschb2b/open-work-work/issues/1098)).
+
+`tools/parity/probes/move-shore-repeat.j` keeps scene 0's coordinates for five consecutive trials in 1.29.2.
+Alone, the Peasant stops at (2118, -7217) when ordered immediately and (2098, -7206) after a one-second
+delay. With the three other s4 orders, both timings give (2068, -7189). Repeating the first trial at the
+end gives (2103, -7209). Neither delay nor simultaneous orders reproduce the full route trace's early stop.
+The next comparison should keep s4's 160-second lead-in and vary which earlier scenes issue orders.
+
+For the shore and square offset probes, use `route_probe.splice` without the third argument so it calls
+`Probe_Start()`. For the shore, take `war3map.j` from `Maps/(4)LostTemple.w3m` and pack into a copy of that
+map. For the squares, use the generated flat map [above](#running-it). Run each packed map through
+`python3 tools/oww.py retail MAP --result NAME --timeout 310` with `water.txt`, `delay.txt` (repeat)
+or `squares.txt`.
 
 ## The rule
 
