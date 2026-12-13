@@ -10,6 +10,7 @@
 #define BZ_WC3_MB_ROW_GAP 0.001f // FDF units; below each row, Warcraft III.exe 0x65e94e; a 0.014 pitch with the row
 #define BZ_WC3_MB_LIST_TOP 0.001f // FDF units; the list's top inset in MultiboardListContainer, Warcraft III.exe 0x65e924
 #define BZ_WC3_MB_BODY_PAD 0.011f // FDF units; added to the rows and list insets for the body's height, 0x65e042
+#define BZ_WC3_MB_SIDE 0.012f // FDF units per side; mb1's 9 px margin plus 3 px of border art at 800x600 (#531)
 #define BZ_WC3_MB_DEFAULT_ITEM_WIDTH 0.03f // FDF units; an unsized cell, 30 px steps on 1.29.2 probe boards at 962 px a unit
 #define BZ_WC3_MB_ICON_INSET 0.001f // FDF units; keeps a cell icon inside its row above and below
 #define BZ_WC3_MB_ICON_GAP 0.001f // FDF units; between a cell icon and its text
@@ -31,7 +32,7 @@ typedef struct {
 /* Board geometry in FDF units, from the FDF anchors and the cells; pure so the stacking offset can reuse it. */
 typedef struct {
     float row;      /* one cell row's height; rows step BZ_WC3_MB_ROW_GAP further */
-    float list;     /* widest row of cells */
+    float list;     /* width of row 0 */
     float body;     /* MultiboardBackdrop's height, border and list insets included */
     float strip;    /* MultiboardTitleBackdrop's least width, so the backdrop below spans the cells */
     float cell_x;   /* left offset inside MultiboardListContainer to clear MultiboardBackdrop's left border inset */
@@ -58,37 +59,33 @@ static float MultiboardItemWidth(struct gmultiboardcell_s const *cell) {
     return cell->width > 0.0f ? cell->width : BZ_WC3_MB_DEFAULT_ITEM_WIDTH;
 }
 
-/* MultiBoard.fdf puts MultiboardListContainer 0.001 inside MultiboardBackdrop on the left and right while the border
- * art uses 0.005 BackdropBackgroundInsets; cells clear whichever is larger so text stays inside the gold border. The
- * height is 1.29.2's code rule (BZ_WC3_MB_ROW_HEIGHT above), not the larger of list offset and border inset on the
- * top and bottom with 1.25 title fonts a row, which drew a 4-row body 0.0031 short (#515). Offsets are read from the
- * parsed points (y up in FDF). */
+/* The list's FDF anchor already covers part of the measured margin. Taking only the backdrop art's 0.005 inset
+ * left just 2 px inside the gold border and made mb1's body 14 px too narrow at 800x600 (#531). */
 static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
     MultiBoard_t const *mb = &hud.multiboard;
-    framePoint_t const *list = mb->MultiboardListContainer->Points.x;
-    float const *insets = mb->MultiboardBackdrop->Backdrop.BackgroundInsets;
-    float const left = MAX(list[FPP_MIN].offset, insets[3]);
-    float const right = MAX(-list[FPP_MAX].offset, insets[0]);
-    multiboardMetrics_t m = { .row = BZ_WC3_MB_ROW_HEIGHT, .cell_x = left - list[FPP_MIN].offset,
+    float const left = mb->MultiboardListContainer->Points.x[FPP_MIN].offset;
+    multiboardMetrics_t m = { .row = BZ_WC3_MB_ROW_HEIGHT, .cell_x = BZ_WC3_MB_SIDE - left,
                               .cell_y = BZ_WC3_MB_LIST_TOP };
     /* Row 0 alone sizes the board, as in 1.29.2: a 0.10 cell in row 0 widened a probe board by 0.07 while 0.10 and
      * 0.08 cells further down ran past its border. The widest row sized it before, so Castle Fight's "Round Time"
      * row of 7% + 4 x 2% + 3% stretched a board its other rows draw at 6 x 0.03. */
     if (view->rows) FOR_LOOP(c, view->cols) m.list += MultiboardItemWidth(&view->cells[c]);
     m.body = view->rows * (BZ_WC3_MB_ROW_HEIGHT + BZ_WC3_MB_ROW_GAP) + BZ_WC3_MB_LIST_TOP + BZ_WC3_MB_BODY_PAD;
-    m.strip = MAX(0.0f, m.list + left + right - mb->Multiboard->Width +
+    m.strip = MAX(0.0f, m.list + 2.0f * BZ_WC3_MB_SIDE - mb->Multiboard->Width +
                         mb->MultiboardTitleBackdrop->Points.x[FPP_MAX].offset);
     return m;
 }
 
 /* One cell: its icon (MultiboardDefaultIcon when the style shows one the map never set), then its text; a hidden or
- * empty part writes no frame. The text is one line sized by the client, as a retail item draws: given the cell's width
- * the client wrapped "Deaths" in BattleShips' 3.7% column, and retail lets overflowing cell text run on without
- * clipping. The client keeps at most MAX_LAYOUT_OBJECTS frames per layer (cl_layout.c drops higher numbers, and
- * camera-event keys pack the number in 10 bits), so a cell whose frames would number past it is not written and false
- * tells the caller the layer is full. */
+ * empty part writes no frame. The text is the first line it wraps to in the rest of the cell's width, a word wider
+ * than that cut at its first letter that does not fit (UILABEL_CUT_AT_WRAP), as 1.29.2 drew "Free Time Before Waves:"
+ * in a 0.10 cell as "Free Time Before" and "Deathsdeathsdeaths" in 0.03 as "Death", the last column too (#974). Ours
+ * used to send no width, so a long label ran over the next cells. The client keeps at most MAX_LAYOUT_OBJECTS frames
+ * per layer (cl_layout.c drops higher numbers, and camera-event keys pack the number in 10 bits), so a cell whose
+ * frames would number past it is not written and false tells the caller the layer is full. */
 static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gmultiboardcell_s const *cell) {
     bool const icon = cell->show_icon, text = cell->show_value && cell->value[0];
+    float const right = x + MultiboardItemWidth(cell);
     if (ui_next_frame_number + icon + text > MAX_LAYOUT_OBJECTS) return false;
     if (icon) {
         float const size = row - 2.0f * BZ_WC3_MB_ICON_INSET;
@@ -104,10 +101,10 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
     if (text) {
         uiFrame_t frame = { .flags.type = FT_STRING, .parent = list, .text = cell->value };
         uiLabel_t label = { .font = MultiboardFont(), .textalignx = FONT_JUSTIFYLEFT,
-                            .textaligny = FONT_JUSTIFYMIDDLE };
+                            .textaligny = FONT_JUSTIFYMIDDLE, .flags = UILABEL_CUT_AT_WRAP };
         frame.color = cell->value_color_set && cell->value_color.a ? cell->value_color : COLOR32_WHITE;
         if (cell->value_team_color) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
-        UI_SetFrameRect(&frame, x, y, 0.0f, row);
+        UI_SetFrameRect(&frame, x, y, MAX(0.0f, right - x), row);
         frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
     }

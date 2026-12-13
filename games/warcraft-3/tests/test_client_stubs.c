@@ -367,6 +367,14 @@ void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
         test_fs_path(name, ".sav", path))
         snprintf(out, out_size, "%s", path);
 }
+/* A replay sent to a guest's machine (#948): <machine>/replays, a folder the test made (common.c's makes it). */
+void FS_ReplayPath(cstring_t name, bool create, string_t out, uint32_t out_size) {
+    PATHSTR rel, path;
+    (void)create;
+    out[0] = '\0';
+    if (snprintf(rel, sizeof(rel), "replays/%s", name) < (int)sizeof(rel) && test_fs_path(rel, ".owr", path))
+        snprintf(out, out_size, "%s", path);
+}
 /* cl_rejoin.c is not linked: no rejoin waits for a map in these suites. */
 void CL_RejoinMapReady(void) {}
 /* cl_rejoin.c keeps tokens in the user folder; these suites only need the message consumed. */

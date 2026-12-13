@@ -175,6 +175,13 @@ The client grows each message frame to its wrapped lines, so a two-line message 
 lines, and draws a message only while it fits in the box whole (`layout_text`, `client/cl_scrn.c`). Newest first
 matters: an anchor resolves only to a frame already written in the layer.
 
+The line advance controls stacking. The last line still needs the font's full height to draw. With an explicit
+`lineAdvance`, `R_GetTextSize` counts even the last line at that advance (stock 0.015). Clipping there cut the
+tails off “paused the game” (#1045). After the whole-message fit check, `layout_text` measures an empty line
+without the override (0.018 for size 15 FRIZQT) and extends only the bottom of the clip by the excess height,
+including any downward shadow. The box and anchors stay put. Run
+`python3 tools/oww.py test core 'client_layout.*'` to check both the clip and the line limit.
+
 Retail drops an older message whole as soon as newer ones push any of its lines above the 16: measured with
 `DisplayTimedTextToPlayer` probes in 1.29.2, 12 + 4 lines show both messages, 13 + 4 and 15 + 3 only the newer one.
 Burbenog TD's welcome wraps to 14 lines, so its 4-line vote result removes it at once; cutting only the lines above

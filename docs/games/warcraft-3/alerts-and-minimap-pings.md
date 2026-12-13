@@ -95,13 +95,23 @@ on its four textures `UI\Minimap\ping2/4/5/6.blp` (`mdxtool --info`). Measured 2
 | An attack alert | red wedges converging from the minimap's corners over about 0.5 s around a small ring, then the ring with dots: `Birth`, then `Stand` |
 | `PingMinimapEx` with extra effects | a `!`, a circle expanding from it to about the minimap's size over about 0.7 s, then the `!` in a small pulsing ring: `AllyPing Birth`, then `AllyPing Stand` |
 
+The end, measured 2026-12-13 with the minimap recorded at 60 frames a second (`tools/oww.py retail --video
+F.mkv --video-crop 160x150+0+450 --video-fps 60`, then the frames counted): 2 s pings of each kind keep their
+`Stand` or `AllyPing Stand` for exactly 2.0 s, then shrink and fade out over about 0.2 s (2.18 to 2.23 s visible in
+all): the model's `Death` and `AllyPing Death`, whose last 0.1 s is fully transparent. That is the "about 0.2 s past
+its duration" above. `PingMinimapEx(..., false)` is the plain ring in the given colour (`Stand`, no `!`, no circle):
+only extra effects play the `AllyPing` sequences.
+
 The game says which kind a ping is (`MINIMAP_PING_ALERT`, `MINIMAP_PING_EXTRA_EFFECTS`, which the signal sends too,
 protocol 53) and the game's renderer plays the sequences (`wc3_minimap_ping_anims` in
 `games/warcraft-3/common/minimap_render.h`, `R_DrawMinimapPing`), each from the ping's start on the client's clock.
-Not reproduced: the `Death` sequences (the ping stops at its duration; retail's shows about 0.2 s more) and when
-retail plays `AllyPing` for a ping without extra effects. The signal's opening is inferred from the earlier run's
-"as the signal ping's birth does"; this probe did not Alt-click. Test:
-`games/warcraft-3/game/tests/t_minimap_ping_sequences.c`.
+The client hands the renderer the ping's end (`drawMinimapPing_t.end_time`) and keeps the slot while
+`re.DrawMinimapPing` answers that something is left to draw: the death plays from the end, and a model without one
+ends there. The client dropped every ping at its duration until #749. The signal's opening is inferred from the
+earlier run's "as the signal ping's birth does"; this probe did not Alt-click. Tests:
+`games/warcraft-3/game/tests/t_minimap_ping_sequences.c`, `renderer_game.minimap_ping_fades_out_*`
+(`tests/test_renderer_minimap_ping.inc`) and `net.minimap_ping_stays_while_the_renderer_draws_its_end`
+(`tests/test_net_minimap_ping_death.c`).
 
 ## JASS Minimap Pings
 
@@ -202,7 +212,6 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 - under-attack, town-under-attack and allied alert producers/throttling;
 - hero-revive and building-morph completion alert policy;
-- the ping model's `Death` sequences ([the ping's model](#the-pings-model));
 - exact retail precedence between automatic transmission history and `SetCameraQuickPosition`.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.

@@ -61,6 +61,9 @@ layout.
 
 - In `games/warcraft-3/menu/screens/*.c`, prefer `UI_FRAME(...)` and `UI_CHILD_FRAME(...)` for readability and FDF-name coupling.
 - Use `UI_FindChildFrame(...)` when it is clearly shorter or cleaner than introducing temporary macro-bound locals.
+- In the menu, `SetAllPoints` stores a null anchor target. Resolve it against the current parent after binding or
+  cloning. Only a root fills the scene. The lobby summary uses this twice, for the display inside its container
+  and for each right-aligned value inside its label. Check both rectangles in `menu_lobby_summary.*`.
 - Avoid excessive pointer null-check noise in screen controllers. Prefer one scene-level readiness gate (early return) over repeated per-widget checks.
 - If a required root frame is missing, fail fast for that screen and skip further scene setup/update work.
 - Keep frame names data-driven by FDF; avoid hardcoded lookup strings when macro-based lookup can use the frame identifier directly.
@@ -114,6 +117,12 @@ capture at 2560x1440 (issue #42), in pane units from the pane's top-left:
 | Preview | authored `0.13125` image, top `0.0327` below the pane top, centred (measured from (2)BootyBay's `war3map.mmp` gold mines; `0.03125` drew it 3.5 px high) |
 | Metadata rows | first at `0.174`, pitch `0.0148`; each label row spans the pane, label left-justified, value right-justified on the same row |
 | Description | label `0.0075` below the last row and as tall as its `0.013` font (retail sizes a lone text line to its font); text `0.002` below it, pane width, down to the pane bottom |
+
+**Player badge.** The map list and lobby use `LAN_CountMapPlayers` for `MaxPlayersValue`. Count the W3I User slots
+even when the host assigns a computer to one. In 1.29.2 the WarChasers badge reads 4 with the host observing.
+Dungeon Denizens (player 11) is a Computer slot and still has its own row and team. `GameSetup_CountPlayers`
+includes that row for team selection. Suggested Players comes separately from `playersRecommended`.
+Check with `python3 tools/oww.py test menu 'menu_lobby_badge.*'`.
 
 **Blizzard seal.** `AuthIcon` shows for a map whose MPQ strong signature verifies: the last 260 bytes are `NGIS` and a
 2048-bit RSA block that Blizzard's Warcraft III map key must decrypt to the SHA-1 of the map and its upper-case file

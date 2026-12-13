@@ -46,7 +46,7 @@ static void magic_setup(magicFix_t *fix, bool second_attack) {
     fix->mage = fix->foe = NULL;
     fix->ok = run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call CreateUnit(Player(12), 'hfoo', 0.0, 0.0, 0.0)\n" /* Neutral Hostile on a 12-player map */
+        "  call CreateUnit(Player(24), 'hfoo', 0.0, 0.0, 0.0)\n" /* Neutral Hostile on every map (#899) */
         "  call CreateUnit(Player(0), 'hpea', 150.0, 0.0, 0.0)\n"
         "endfunction\n");
     FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','f','o','o')) fix->mage = ent;

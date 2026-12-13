@@ -195,11 +195,11 @@ static void LAN_SetMapDisplayName(uiMapListItem_t *item,
     }
 }
 
-static uint32_t LAN_CountMapPlayers(mapInfo_t const *info) {
+/* The map list and lobby badges both show the map's User slots. */
+uint32_t LAN_CountMapPlayers(mapInfo_t const *info) {
     uint32_t count = 0;
 
     FOR_LOOP(i, MAX_PLAYERS) {
-        /* The list badge counts user slots only; computer and neutral slots are not selectable players. */
         if (info && info->players[i].used && info->players[i].playerType == kPlayerTypeHuman) {
             count++;
         }
@@ -216,7 +216,7 @@ bool LAN_ParseMapInfo(uiMapListItem_t *item) {
     if (!item) {
         return false;
     }
-    if (!UI_ReadMapInfo(item->path, &info)) {
+    if (!UI_ReadMapInfo(item->path, &info, false)) {
         return false;
     }
 
