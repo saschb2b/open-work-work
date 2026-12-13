@@ -119,7 +119,6 @@ MATH_FUNC(Acos, acos, number, number);
 MATH_FUNC(Atan, atan, number, number);
 MATH_FUNC(SquareRoot, sqrt, number, number);
 MATH_FUNC(I2R, (float), integer, number);
-MATH_FUNC(R2I, (int32_t), number, integer);
 MATH_FUNC2(Pow, pow, number);
 MATH_FUNC2(Atan2, atan2, number);
 uint32_t OrderId(jass_t *j) {
@@ -184,7 +183,15 @@ static float G_StringToReal(cstring_t s) {
     x = G_TruncFloat(x * tenth);
     return (float)(neg ? -x : x);
 }
-MATH_FUNC(S2I, atoi, string, integer);
+/* 1.29.2 clamps before narrowing. atoi could wrap and a direct real cast could overflow.
+ * Double represents both integer bounds exactly, whereas float rounds INT32_MAX up to 2^31. */
+static int32_t G_ClampJassInteger(double x) {
+    return (int32_t)MIN(MAX(x, INT32_MIN), INT32_MAX);
+}
+uint32_t S2I(jass_t *j) {
+    return jass_pushinteger(j, G_ClampJassInteger(strtol(jass_checkstring(j, 1), NULL, 10)));
+}
+MATH_FUNC(R2I, G_ClampJassInteger, number, integer);
 MATH_FUNC(S2R, G_StringToReal, string, number);
 
 uint32_t I2S(jass_t *j) {
