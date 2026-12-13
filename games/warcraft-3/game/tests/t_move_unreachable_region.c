@@ -1,19 +1,19 @@
 #ifdef BZ_TESTS
 /*
- * t_move_unreachable_region.c — a unit ordered to a point it could stand on, in a pocket closed to it, stops (issue
- * #685, docs/games/warcraft-3/move-unreachable-goal.md).
+ * t_move_unreachable_region.c — a unit ordered to a point it could stand on, in a pocket closed to it, walks round to
+ * its own ground's cell nearest the point and stops there (issue #685, docs/games/warcraft-3/move-unreachable-goal.md).
  *
- * Measured in 1.29.2 (route probe scene s4, docs/games/warcraft-3/route-traces.md): a Peasant ordered into the walled
- * pit on (4)LostTemple stops 7.6 s later, its order done. Open Work Work's walked to the pit's wall and on for good: the
- * point is walkable, so the order kept it, and the move chased the walkable cell nearest it on the pit's far side,
- * reachable only the long way round, along a partial route that ended at the same corner each time. The Peasant went
- * back and forth between two cells for the rest of the scene.
+ * Measured in 1.29.2 (tools/parity/probes/move-into-pit.j): a Peasant ordered into the walled pit on (4)LostTemple
+ * walks the long way round to the pit's far side and stops at the cell nearest the point, from the north-east after
+ * 4100 units. Open Work Work's first walked on for good (the order kept the walkable point and the move chased it back
+ * and forth), then, once orders knew regions, stopped at the near wall: the search for a stand point was capped at
+ * twice the straight distance, as it is for a point inside a solid shape.
  *
  * Covered (IssuePointOrder through the JASS native, then the real G_RunFrame scheduler) on a flat map with a pocket of
  * the pit's shape: a thick wall toward the unit, a thin one on the far side, and a barrier on from the thick wall that
- * makes the far side a long walk round. The unit stops with its order done, on its own side of the pocket. Every
- * order now asks the walkable region of its unit's size, so the labels for each size are kept: orders that alternate
- * between a Peasant and a Rifleman flood the map once per size, not once per order.
+ * makes the far side a long walk round. The unit walks round and stops with its order done against the far wall.
+ * Every order asks the walkable region of its unit's size, so the labels for each size are kept: orders that
+ * alternate between a Peasant and a Rifleman flood the map once per size, not once per order.
  */
 
 #include <math.h>
@@ -31,7 +31,7 @@ extern struct routePerfStats_s CM_GetTestPathPerfStats(void);
 
 #define UR_CELLS 128 // pathmap cells per side; 4096 world units, -2048 .. 2048
 #define UR_CELL 32.0f // world units; one pathing cell
-#define UR_RUN_TICKS 300 // ticks of 100 ms; 30 s, the route probe's scene
+#define UR_RUN_TICKS 300 // ticks of 100 ms; 30 s, time for the 3400-unit walk round at the Peasant's 190
 #define UR_SPEED 190.0f // world units/s; the Peasant's speed
 
 static uint8_t ur_cells[UR_CELLS * UR_CELLS];
@@ -55,7 +55,7 @@ static void ur_pocket(void) {
     ur_rect(128, -1600, 384, -384, true);
 }
 
-TEST(wc3_move_unreachable_region, a_peasant_ordered_into_a_closed_pocket_stops) {
+TEST(wc3_move_unreachable_region, a_peasant_ordered_into_a_closed_pocket_walks_round_to_its_far_wall) {
     edict_t *unit = NULL;
     vec2_t const goal = { -64.0f, 0.0f };
     float walked = 0.0f;
@@ -94,8 +94,10 @@ TEST(wc3_move_unreachable_region, a_peasant_ordered_into_a_closed_pocket_stops) 
     fprintf(stderr, "wc3_move_unreachable_region: stopped %d after %d ticks, %.0f walked, at (%.0f, %.0f), %.0f from the "
             "point\n", !unit->movement, tick, walked, unit->s.origin2.x, unit->s.origin2.y,
             Vector2_distance(&unit->s.origin2, &goal));
-    T_NULL(unit->movement); /* the order ended, as 1.29.2's did after 7.6 s */
-    T_ASSERT(unit->s.origin2.x > 384.0f); /* on its own side: the far side is a long walk round */
+    T_NULL(unit->movement); /* the order ended at the wall */
+    T_ASSERT(unit->s.origin2.x < -320.0f); /* the far side's west wall, the ground nearest the point */
+    T_ASSERT(fabsf(unit->s.origin2.y) < 64.0f);
+    T_ASSERT(walked > 3000.0f); /* round the barrier, not through the pocket */
 }
 
 TEST(wc3_move_unreachable_region, orders_of_two_unit_sizes_label_the_map_once_each) {
@@ -115,7 +117,7 @@ TEST(wc3_move_unreachable_region, orders_of_two_unit_sizes_label_the_map_once_ea
     CM_ResetTestPathPerfStats();
     FOR_LOOP(i, 8) {
         T_ASSERT(M_MoveStandPoint(i & 1 ? large : small, &goal, &out));
-        T_ASSERT(out.x > 128.0f); /* out of the pocket, for both sizes */
+        T_ASSERT(out.x < -320.0f); /* the far wall, outside the pocket, for both sizes */
     }
     T_EQ(CM_GetTestPathPerfStats().region_labels, 2); /* one flood per size; it was one per order */
 }

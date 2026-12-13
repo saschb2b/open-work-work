@@ -20,16 +20,22 @@
  * order onto the unit's own spot still caps the search. A walker's point in another walkable region (a walled pit) is
  * one it cannot get to: it used to keep the point, and the move chased the region's nearest cell on the pit's far side
  * along a partial route that ended at the same corner each time, back and forth for good (#685, route probe s4). The
- * region labels know walking only, so other movers keep the point. */
+ * region labels know walking only, so other movers keep the point.
+ * Fix (#685): such a point is searched without the cap, so the unit walks round to its own region's cell nearest the
+ * point however long the walk, as 1.29.2's Peasant does into LostTemple's pit from the north-east (4100 units, 5.4
+ * times the straight distance), the south-east, the south and the west. The capped search stopped it at the near
+ * wall. A Peasant alone from the east stops on the way in 1.29.2 (tools/parity/probes/move-into-pit.j): not matched. */
 bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out) {
     uint8_t const flags = M_UnitStaticPathingFlags((edict_t *)ent);
-    float const reach = MAX(1.0f, MOVE_STAND_REACH * Vector2_distance(&ent->s.origin2, point));
+    float reach = MAX(1.0f, MOVE_STAND_REACH * Vector2_distance(&ent->s.origin2, point));
     uint32_t const here = flags == CM_PATHING_UNWALKABLE ? CM_StaticRegionForRadius(&ent->s.origin2, ent->collision) : 0;
 
     *out = *point;
-    if (CM_PointIsPathableForRadiusFlags(point, ent->collision, flags) &&
-        (!here || CM_StaticRegionForRadius(point, ent->collision) == here))
-        return true;
+    if (CM_PointIsPathableForRadiusFlags(point, ent->collision, flags)) {
+        if (!here || CM_StaticRegionForRadius(point, ent->collision) == here)
+            return true;
+        reach = 0.0f;
+    }
     if (CM_ClosestReachablePointWithinForRadiusFlags(&ent->s.origin2, point, ent->collision, flags, reach, out))
         return true;
     return CM_ClosestPathablePointForRadiusFlags(point, ent->collision, flags, out);
