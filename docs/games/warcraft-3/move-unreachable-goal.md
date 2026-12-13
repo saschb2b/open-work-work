@@ -142,7 +142,11 @@ bound on each cell's own walk (that picks the nearest corner cell the bound stil
 `M_MoveStandPoint` (`games/warcraft-3/game/skills/s_move_stand.c`) resolves a Move order's point, from JASS and from
 a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`server/sv_routing.c`) does the search:
 
-1. A point the unit can stand on is kept as it is.
+1. A point the unit can stand on and get to is kept as it is. A walker's point in another walkable region
+   (`CM_StaticRegionForRadius`: a walled pit, the far side of a gap narrower than its footprint) is not one it can
+   get to, and goes through the steps below; other movers keep the point, since the region labels know walking
+   only. The labels of each footprint size are kept until the pathing changes, so orders that alternate between
+   sizes do not flood the map each time.
 2. Otherwise the target is the **stand cell nearest the goal's cell**, distance measured from the goal cell's centre
    with the unit's footprint (`1 + floor(collision / 16)` cells, `x - n/2 .. x + (n-1)/2`). From the goal cell's
    centre a square's faces then tie for an even footprint (Peasant, Footman, Tauren) and the + side is a cell nearer
@@ -154,10 +158,12 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
 4. Not reached, the point is the searched cell nearest the goal's cell, with the same ties: the face toward the start.
 
 The cap was fitted on a walk model of the probe (octile walk on 32-unit cells with the same footprint): every bar and
-face scene fits 1.86 to 2.03 times the straight distance, so 2.0. A pathable goal inside a closed ring has no stand
-cell in reach, and the router's partial route (`path_search_bounded_filtered`) takes it to the explored cell nearest
-the goal; its tie now goes to the shorter walk, so the unit stops at the face toward it (c5, c31, c32).
-`games/warcraft-3/game/tests/t_move_unreachable_goal.c` asserts parts 1 to 3 except the three squares below.
+face scene fits 1.86 to 2.03 times the straight distance, so 2.0. A pathable goal inside a closed ring is in another region, so the
+capped search takes the unit to the face toward it (c5, c31, c32). Before step 1 knew regions the order kept that
+goal, and the router's partial route (`path_search_bounded_filtered`) reached the same face only where the region's
+nearest cell was on that side: in LostTemple's pit it was on the far side, a long walk round, and the Peasant went
+back and forth at the near wall's corner for good. `games/warcraft-3/game/tests/t_move_unreachable_goal.c` asserts
+parts 1 to 3 except the three squares below; `t_move_unreachable_region.c` a pocket of the pit's shape.
 
 ## Open
 
@@ -165,6 +171,7 @@ the goal; its tie now goes to the shorter walk, so the unit stops at the face to
   48-cell squares to the north. No bound on the walk, on the walk plus the distance left, or on each cell's walk fits
   that order; the rule takes the north face for all five.
 - **The stock-map scenes.** Into the enclosed pit on (4)LostTemple 1.29.2 stops 916 from the point after 7.6 s and
-  1369 units, farther than its start (884); Open Work Work walks 3971 units (5237 before the rule) and is still
-  walking at 30 s, at (-2011, 1440). Into deep water 1.29.2 stops 1953 from the point after 401 units at
+  1369 units, farther than its start (884): it walks south round the pit toward its far side and stops on the way,
+  at (-2261, 324). Open Work Work stops at the near wall, (-2000, 1232), after 2.7 s and 500 units (it walked on for
+  good before the region test, 5237 units before the rule). Into deep water 1.29.2 stops 1953 from the point after 401 units at
   (1803, -6735); Open Work Work walks 1240 units to (2352, -7312), as before ([route traces](route-traces.md)).

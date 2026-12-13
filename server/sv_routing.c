@@ -129,13 +129,17 @@ static uint32_t path_search_stamp = 0;
  * an ordinary moving unit temporarily occupies a cell. Zero is reserved. */
 static uint32_t path_map_revision = 0;
 
-/* The walkable regions of the static pathmap for one mover size (radius_cells), for footprint approach points: a
- * worker is sent only to a side of a building its own region touches. Owned by the pathmap (CM_SetupPathMap). */
+#define PATH_FOOTPRINT_MAX_CELLS 4 // pathing cells per side; collision 48 and up all stand on 4x4 cells in 1.29.2
+
+/* The walkable regions of the static pathmap, one labelling per mover size (radius_cells - 1), for footprint approach
+ * points (a worker is sent only to a side of a building its own region touches) and Move's stand point (a point in
+ * another region is out of reach). Each is built on its first query after a static change and kept: one labelling for
+ * every size was rebuilt whenever orders alternated between sizes, a flood of the whole map per order once every Move
+ * asked. Owned by the pathmap (CM_SetupPathMap). */
 static struct {
-    uint32_t *label;   /* region per cell, 1-based; 0 = not pathable for radius_cells */
+    uint32_t *label;   /* region per cell, 1-based; 0 = not pathable for this size; NULL until first asked */
     uint32_t revision; /* path_map_revision the labels describe; 0 = none yet */
-    int radius_cells;
-} static_components;
+} static_components[PATH_FOOTPRINT_MAX_CELLS];
 
 uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
@@ -155,19 +159,21 @@ static void heatmap_job_cancel(void) {
 /* Per-call perf counters; only tracked in test builds to avoid overhead. */
 static struct {
     uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
+    uint32_t region_labels; /* floods of label_static_components */
 } g_perf;
 
 void CM_ResetTestPathPerfStats(void) { memset(&g_perf, 0, sizeof(g_perf)); }
 
 typedef struct routePerfStats_s {
     uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
+    uint32_t region_labels; /* floods of label_static_components */
 } routePerfStats_t;
 
 routePerfStats_t CM_GetTestPathPerfStats(void) {
     return (routePerfStats_t){
         g_perf.cache_hits, g_perf.cache_misses,
         g_perf.heatmap_iterations, g_perf.pathability_checks,
-        g_perf.flow_cells_computed, g_perf.closest_reachable_calls,
+        g_perf.flow_cells_computed, g_perf.closest_reachable_calls, g_perf.region_labels,
     };
 }
 #define PERF_INC(field) g_perf.field++
@@ -316,8 +322,10 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     SAFE_DELETE(pathmap.nowater_prefix, MemFree);
     SAFE_DELETE(pathmap.walk_water_prefix, MemFree);
     SAFE_DELETE(pathmap.approach_mask, MemFree);
-    SAFE_DELETE(static_components.label, MemFree);
-    static_components.revision = 0;
+    FOR_LOOP(i, PATH_FOOTPRINT_MAX_CELLS) {
+        SAFE_DELETE(static_components[i].label, MemFree);
+        static_components[i].revision = 0;
+    }
     SAFE_DELETE(heatmap_pending, MemFree);
     heatmap_pending_count = heatmap_pending_capacity = 0;
     FOR_LOOP(i, HEATMAP_CACHE_SLOTS) {
@@ -343,7 +351,6 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     pathmap.nowater_prefix = MemAlloc((width + 1) * (height + 1) * sizeof(uint32_t));
     pathmap.walk_water_prefix = MemAlloc((width + 1) * (height + 1) * sizeof(uint32_t));
     pathmap.approach_mask = MemAlloc(n);
-    static_components.label = MemAlloc(n * sizeof(uint32_t));
 
     if (cells) {
         memcpy(pathmap.terrain, cells, n);
@@ -513,8 +520,6 @@ static float pathmap_cell_world_size(void);
 static uint32_t collision_radius_cells(float collision) {
     return MAX(1, (uint32_t)ceilf(collision / pathmap_cell_world_size()));
 }
-
-#define PATH_FOOTPRINT_MAX_CELLS 4 // pathing cells per side; collision 48 and up all stand on 4x4 cells in 1.29.2
 
 /* The square of pathing cells a mover of this collision radius needs free, cells per side ("radius_cells" below is
  * this count). 1.29.2 sorts collision into classes of half a cell: under 16 one cell, 16-31 two, 32-47 three, 48 and
@@ -992,41 +997,43 @@ static bool closest_pathable_node_original_flags(vec2_t const *location, float r
 static void label_static_components(int radius_cells) {
     uint32_t const n = pathmap.width * pathmap.height;
     static point2_t const steps[] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-    uint32_t next = 0;
+    uint32_t next = 0, *label = static_components[radius_cells - 1].label;
 
-    memset(static_components.label, 0, n * sizeof(uint32_t));
+    PERF_INC(region_labels);
+    memset(label, 0, n * sizeof(uint32_t));
     FOR_LOOP(seed, n) {
         uint32_t head = 0, tail = 0;
-        if (static_components.label[seed] ||
+        if (label[seed] ||
             !is_pathable_node_original_for_radius_cells(seed % pathmap.width, seed / pathmap.width, radius_cells))
             continue;
-        static_components.label[seed] = ++next;
+        label[seed] = ++next;
         pathmap.pathheap[tail++] = seed;
         while (head < tail) {
             uint32_t const cell = pathmap.pathheap[head++];
             FOR_LOOP(i, 4) {
                 int const x = (int)(cell % pathmap.width) + steps[i].x, y = (int)(cell / pathmap.width) + steps[i].y;
-                if (!is_valid_point(x, y) || static_components.label[x + y * pathmap.width] ||
+                if (!is_valid_point(x, y) || label[x + y * pathmap.width] ||
                     !is_pathable_node_original_for_radius_cells(x, y, radius_cells))
                     continue;
-                static_components.label[x + y * pathmap.width] = next;
+                label[x + y * pathmap.width] = next;
                 pathmap.pathheap[tail++] = x + y * pathmap.width;
             }
         }
     }
-    static_components.revision = path_map_revision;
-    static_components.radius_cells = radius_cells;
+    static_components[radius_cells - 1].revision = path_map_revision;
 }
 
 /* The walkable region a mover of this size at this point is in (its closest pathable cell's), 0 for none. The labels
  * are rebuilt on the first query after a static footprint change, not on every query. */
 static uint32_t static_component_of(vec2_t const *location, float radius, int radius_cells) {
     point2_t cell;
-    if (!static_components.label || !closest_pathable_node_original_flags(location, radius, CM_PATHING_UNWALKABLE, &cell))
+    if (!pathmap.original || !closest_pathable_node_original_flags(location, radius, CM_PATHING_UNWALKABLE, &cell))
         return 0;
-    if (static_components.revision != path_map_revision || static_components.radius_cells != radius_cells)
+    if (!static_components[radius_cells - 1].label)
+        static_components[radius_cells - 1].label = MemAlloc(pathmap.width * pathmap.height * sizeof(uint32_t));
+    if (static_components[radius_cells - 1].revision != path_map_revision)
         label_static_components(radius_cells);
-    return static_components.label[cell.x + cell.y * pathmap.width];
+    return static_components[radius_cells - 1].label[cell.x + cell.y * pathmap.width];
 }
 
 /* The walkable region a mover of this size at this point is in, 0 for none: two points of one region are joined by
@@ -1773,7 +1780,7 @@ static bool find_approach_point_to_footprint_for_radius(
              * Resources took the nearest inner-ring cell, which a row of Farms can seal into a pocket by the hall;
              * the workers walked in place at the end of a partial route and the hall's open faces were never used.
              * With no reachable cell at all the nearest one is kept, as before. */
-            reach = !from_region || static_components.label[x + y * pathmap.width] == from_region;
+            reach = !from_region || static_components[radius_cells - 1].label[x + y * pathmap.width] == from_region;
             candidate = CM_GetDenormalizedMapPosition((x + 0.5f) / pathmap.width,
                                                        (y + 0.5f) / pathmap.height);
             dxw = candidate.x - from->x;

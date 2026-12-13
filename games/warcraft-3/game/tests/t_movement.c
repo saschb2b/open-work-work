@@ -5132,6 +5132,11 @@ TEST(wc3_movement, plain_move_uses_collision_sized_static_route) {
         .min = {-1024.0f, -1024.0f},
         .max = { 1024.0f,  1024.0f}));
 
+    /* The click is walkable but in another region for this footprint, so the order authors the stand point on the
+     * unit's own side (#685, M_MoveStandPoint), not the click it can never reach. */
+    vec2_t authored;
+    T_ASSERT(M_MoveStandPoint(unit, &dest, &authored));
+    T_ASSERT(authored.x < 0.0f);
     T_ASSERT(unit_issueorder(unit, "move", &dest));
     unit->currentmove->think(unit); /* queues the resumable radius field */
     CM_ProcessPathJobs(65536);
@@ -5141,8 +5146,8 @@ TEST(wc3_movement, plain_move_uses_collision_sized_static_route) {
     T_ASSERT(!unit->movement->flow_unreachable ||
              unit->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED);
     /* Corrected navigation must not overwrite the authored per-unit waypoint. */
-    T_FEQ(unit->goalentity->s.origin2.x, dest.x, 0.01f);
-    T_FEQ(unit->goalentity->s.origin2.y, dest.y, 0.01f);
+    T_FEQ(unit->goalentity->s.origin2.x, authored.x, 0.01f);
+    T_FEQ(unit->goalentity->s.origin2.y, authored.y, 0.01f);
     if (unit->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED) {
         T_ASSERT(unit->movement->flow_fallback_approach.x < 0.0f);
         T_ASSERT(unit->movement->flow_fallback_approach.x > unit->s.origin2.x);
