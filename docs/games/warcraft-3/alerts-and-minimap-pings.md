@@ -32,7 +32,7 @@ The following high-confidence gameplay completions also call `G_SendOwnerMinimap
 | unit training completes | completed unit `s.origin2` |
 | research completes | researching producer `s.origin2` |
 
-The completion path currently uses a one-second alert-ping lifetime. That is an implementation default, not a measured retail constant; do not treat it as proven Warcraft timing.
+A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-in-1292) for a finished building; training and research share the call and are not measured.
 
 Automatic normal-weapon attack alerts are also produced by the WC3 game module. The resolved primary weapon-hit path calls `G_WC3_AttackAlert()` before applying the hit; direct spell, DoT, splash, and scripted `T_Damage()` callers do not automatically become attack alarms. A qualifying remote alert:
 
@@ -42,7 +42,7 @@ Automatic normal-weapon attack alerts are also produced by the WC3 game module. 
 - presents advisor text through the ordinary transient gameplay-message layer, not the command-error HUD and not the persistent Message Log;
 - uses the recipient's race/map skin `UnderAttackSound` or `TownAttackSound`;
 - uses `AllyUnderAttackSound` / `AllyTownUnderAttackSound` for passive allies for whom the attacked owner has `ALLIANCE_HELP_REQUEST`;
-- emits a transient opaque-red minimap attention signal with `MINIMAP_PING_REMEMBER`, using the recipient's `MinimapIndicator` model, so only notifications which survive range/cooldown filtering enter the existing eight-entry Space history;
+- emits a `PingAttackColor` (red) ping for 2.8 seconds ([measured](#measured-in-1292)) with `MINIMAP_PING_REMEMBER`, using the recipient's `MinimapIndicator` model, so only notifications which survive range/cooldown filtering enter the existing eight-entry Space history;
 - never changes the ordinary minimap contact, fog, selection, or camera position.
 
 The following compatibility choices are deliberately marked in code with `BZ_COMPAT_GUESS` because the available retail-facing data names the feature but does not fully specify the runtime rule:
@@ -50,17 +50,44 @@ The following compatibility choices are deliberately marked in code with `BZ_COM
 1. `AttackNotifyRange` is currently interpreted as Euclidean world distance from the recipient's authoritative camera target position to the victim.
 2. All attack-alert classes for a recipient share one `AttackNotifyDelay` cooldown.
 3. An authored building (`G_UnitIsBuilding`) is classified as a town alert; other units use the forces alert.
-4. The attacked signal currently uses opaque red and the recipient's normally authored `MinimapIndicator`, with the existing one-second alert lifetime. Warcraft exposes a dedicated attacked-signal color, but the underlying raw Misc field and exact retail lifetime/animation have not yet been recovered in-tree.
+4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
 5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. This intentionally excludes direct spell/DoT/script damage, but direct retail capture is still needed to decide whether a missed/evaded attack should alarm earlier at swing or projectile-launch time.
 6. Advisor text uses the existing gameplay-message overlay's automatic duration rule (message length / 6 + 5 seconds) and no dedicated fade. The retail `[AdvisorStrings]` keys/wording are data-backed; the exact retail advisor position, lifetime, and fade curve still need direct capture.
 
 These guesses are confined to the attack-alert call site and `g_minimap.c`; replacing any of them after direct retail capture must not require changes to generic damage or ordinary minimap contact rendering. The generic ping packet intentionally retains its stable position/lifetime/RGBA/flags layout; matching a unit, building, or Hero alert to its WC3 contact footprint would require an approved wire-format change. Hero-revive and building-morph completion alerts remain separate work.
 
+## Measured in 1.29.2
+
+Retail 1.29.2 under Wine, the minimap recorded with `ffmpeg -f x11grab` at 30 frames a second from Xvfb, Echo Isles
+with a spliced script: Player 0 recoloured blue (Player 1 brown), a Farm with a 3-second build time (`maptool -objects
+... -obj hhou.ubld=3`), a Player 1 Grunt attacking a Footman far from the camera, `PingMinimap` at 1 and 3 seconds,
+`PingMinimapEx(..., 3, 255, 255, 0, true)`, and an Alt-click on the world sent through XTest.
+
+| Ping | Colour | Visible | Duration here |
+|---|---|---|---|
+| A building finished | green, `[PingColor] PingColor=255,0,255,0` | 1.53 s | 1.35 s |
+| An attack far from the camera | red, `PingAttackColor=255,255,0,0`, not the owner's blue | 2.95 s, twice | 2.8 s |
+| Alt-click (signal) | the pinging player's colour (blue) | 5.13 s | 5 s |
+| `PingMinimap(x, y, 1)` / `(x, y, 3)` | green, `PingColor` | 1.2 s / 3.17 s | as given |
+| `PingMinimapEx(..., 3, 255, 255, 0, true)` | the given yellow | 3.27 s | as given |
+
+Each ping stays visible about 0.2 s past its duration (the two `PingMinimap` calibrate it), so the durations here are
+the visible times less that, in `g_minimap.c`. `PingAdvisorColor` (yellow) and `PingWaypointColor` (white) were not
+seen. What the model shows is not yet reproduced: `Minimap-Ping.mdl` has `Birth` (1.33 s), `Stand` and `Death`
+(0.33 s) and `AllyPing` variants of the three, and the client plays `Stand` only; the attack alert first draws red
+arrows that converge from the minimap's corners, and `PingMinimapEx` with extra effects a `!` and a large expanding
+circle, as the signal ping's birth does. The same attack alerted again 19.2 to 19.6 seconds after the first in all three
+runs, which `AttackNotifyDelay`'s stock 30 does not explain.
+
+`wc3_minimap_ping.*` (`games/warcraft-3/game/tests/t_minimap_ping_kinds.c`) holds each kind's colour from a Misc table
+of its own and retail's, and its duration; `net.minimap_ping_model_is_drawn_in_the_ping_color`
+(`tests/test_net_minimap_ping_tint.c`) the tint.
+
 ## JASS Minimap Pings
 
-`PingMinimap(x, y, duration)` sends the generic packet but does **not** add an automatic recent-alert entry. In a `GetLocalPlayer()` context Open Work Work targets that represented player; with no local-player context it sends the presentation to all connected game clients, matching a native invoked on every retail client.
+`PingMinimap(x, y, duration)` sends the generic packet in `PingColor` (green, as measured) but does **not** add an automatic recent-alert entry. In a `GetLocalPlayer()` context Open Work Work targets that represented player; with no local-player context it sends the presentation to all connected game clients, matching a native invoked on every retail client.
 
-`PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. An authored model draws its own materials and animation, so packet tint does not override that model.
+`PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. The authored `Minimap-Ping.mdl` (four plain textures, no team colour) is drawn tinted by the packet color through `drawSprite_t.tint`, as 1.29.2 tints it.
 
 ## Minimap Projection And Drawing
 
@@ -130,7 +157,8 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 - under-attack, town-under-attack and allied alert producers/throttling;
 - hero-revive and building-morph completion alert policy;
-- verified retail timing/animation choice and ping-relative MDX animation phase for automatic completion pings;
+- the ping model's `Birth`/`Death` and `AllyPing` sequences, the attack alert's converging arrows and the extra-effects
+  circle ([measured](#measured-in-1292), not drawn);
 - exact retail precedence between automatic transmission history and `SetCameraQuickPosition`.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.
@@ -160,6 +188,5 @@ generic point-routing flag and do not recenter/drag the camera. Signal cursor
 color follows the player's skin-resolved TeamColor image; see
 [cursor mode and color evidence](cursor-rendering.md#signal-overlay-and-dynamic-color).
 
-This currently reuses the one-second white ping service. Retail ping lifetime,
-player tint on the ping model, and HUD signal-button wiring are not established
-by the cursor tests and remain separate presentation work.
+The ping is the pinging player's colour for 5 seconds ([measured](#measured-in-1292)), on its own and each passive
+ally's minimap. HUD signal-button wiring remains separate presentation work.
