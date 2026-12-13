@@ -151,8 +151,8 @@ Only then does it run the existing order resolver. A stale or no-longer-accepted
 queued order, a Patrol leg nor an ability (Hold Position, Wander) takes the stand over, `unit_install_stand_move`
 calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an unreachable point.
 `GetUnitCurrentOrder` (`G_GetCurrentOrderId`) then reads 0, as 1.29.2 does for every unit of the route traces once it
-stopped and for a builder after Build or Repair. The issued record stays: `GetIssuedOrderId` and `GetOrderPointX`
-read it in a trigger's response. The next published order clears the mark. Not measured: whether 1.29.2 reads
+stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
+clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows). Not measured: whether 1.29.2 reads
 `stop` or 0 right after a Stop (Open Work Work: `stop`, as the order is published after the unit stands), and the
 order of an idle unit that auto-acquires a target (Open Work Work: 0). The mark is not saved; neither is the issued
 record, so a loaded game reads 0 for every unit.
