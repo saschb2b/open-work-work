@@ -266,7 +266,7 @@ Queued dispatch still differs from retail in order: a trigger that reads state
 changed later in the same call (for example a unit's level after
 `SetHeroLevel` returns) sees the final state, not the state at its event.
 `GetIssuedOrderId` is such state: it reads the unit's last issued order, so a
-trigger for an earlier order queued in the same call reads the later one.
+trigger for an earlier order queued in the same call reads the later one (#981).
 
 ## A trigger registered late
 

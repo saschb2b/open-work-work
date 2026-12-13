@@ -169,7 +169,6 @@ from the following client frame after the callback has returned.
 
 - The overwrite-confirm panel remains disabled. Saving an existing name overwrites it immediately.
 - Only the Sound page of Options is functional; its other pages and category toggles are disabled.
-- Escape on Help or Tips closes the whole menu; 1.29.2 goes back to the main panel (probe ht1, #966).
 - Restart Mission is enabled only in single-player and reloads the current `map` cvar through `G_RequestRestartGame(false)`.
 - The single-player menu shows no Pause button: Return to Game resumes. The multiplayer menu's Pause Game and Resume
   Game follow 1.29.2 ([multiplayer pause](pause-and-modal-ui.md#multiplayer-pause)).
@@ -214,7 +213,7 @@ Measured in 1.29.2 on 2026-12-13 (probes ht1 to ht3, a single-player map at 800x
 | Tips | `TipsPanel`, title "Warcraft III Tips"; `TipsTextArea` shows `[General] Tip<N>` of `UI\TipStrings.txt` without its quotes, opening on Tip1 | the same (`UI_ShowGameMenuTips`) |
 | Back, Next | step one tip; Back on Tip1 shows Tip60 (`TipCount`), Next on Tip60 Tip1 | `menu_tips -1`, `menu_tips 1`, wrapping at `TipCount` |
 | Reopened Tips | shows the tip last seen, for the rest of the session | `hud.menu_tip[client]`, runtime only, cleared with the HUD |
-| Escape | back to the main panel | closes the menu (Known Gaps) |
+| Escape | back to the main panel | the same ([Escape](#escape)) |
 
 Both files are in `War3Local.mpq` and `War3xLocal.mpq` (and `War3x.mpq`) alike: 3791 and 12006 bytes in 1.29.2, the
 longest tip 450 bytes. The text area is read with `UI_AddText`, not `UI_SetText`, which would cut it at 1024 bytes and
@@ -224,12 +223,48 @@ Both text areas inherit `EscMenuTextAreaTemplate`, the only TEXTAREA template th
 `FrameFont` (its `FrameFont` line is commented out in the FDF). The layout's `uiTextArea_t` carries that backdrop
 (`background`, protocol v58) and `SCR_LayoutDrawTextArea` draws it under the text; a TEXTAREA without a font gets
 MasterFont at `HUD_TEXTAREA_FONT` (0.013), which sets 1.29.2's Tip1 in the same six lines (about 5.9 px a character at
-800x600; 0.011 set 5.1 px). Our lines still sit 21 px apart where 1.29.2 keeps `TextAreaLineHeight` 0.015, 15 px: the
-TEXTAREA does not send its line height yet (#965).
+800x600; 0.011 set 5.1 px).
+
+A TEXTAREA's lines sit `TextAreaLineHeight` + `TextAreaLineGap` apart: `uiTextArea_t.lineheight` (protocol v59, #965),
+which `SCR_LayoutDrawTextArea` and the scroll range both use. Measured in 1.29.2 at 800x600 (probes ht1/ht2 for Help
+and Tips, lh3 for the Log; the lh3 shot is of a 1024x768 screen, 14.7 px there):
+
+| Text area | `TextAreaLineHeight` + gap | 1.29.2 | Before v59 |
+|---|---|---|---|
+| Help, Tips (`EscMenuTextAreaTemplate`) | 0.015 | 15 px; Tip1 fits without a scrollbar, Help shows down to "Alt-F4" | 21 px |
+| Message Log (`LogArea`) | 0.01 + 0.0015 | 11.5 px | the font's own advance |
+
+Without `TextAreaLineHeight` the field is 0 and the renderer's own advance for the font applies. The Log keeps
+`DisplayTextToPlayer` text shown from a timer, not text shown from the map's `Init`, nor cheat confirmations (lh2, lh1).
 
 Tests: `t_menu_help_tips.c` (Help and Tips enabled, Help's text, Tips wrapping both ways and kept, Load Game with no
-save) and `test_client_textarea_backdrop.c` (a TEXTAREA's backdrop under its text, none without one).
+save), `test_client_textarea_backdrop.c` (a TEXTAREA's backdrop under its text, none without one),
+`t_textarea_line_height.c` (the payload's line height plus gap) and `test_client_textarea_line_height.c` (drawn and
+measured that far apart).
 
+### Escape
+
+Measured in 1.29.2 on 2026-12-13 (probe ht4, a single-player map at 800x600): Escape on Help, Tips, Options, Save Game,
+Load Game and End Game Options goes back to the main Game Menu panel, and a second Escape closes the menu. Ours closed
+the whole menu from every page (#966).
+
+Each page's window now carries `UI_WINDOW_ESCAPE_BACK`; the client then sends `window_escape <id>` instead of closing
+it ([client windows](../../architecture/client-windows.md)). `MenuSetBack` keeps, per client in `hud.menu_back`, the
+command of the page's own back button, and `UI_GameMenuEscape` runs it:
+
+| Page | Escape runs | Measured |
+|---|---|---|
+| Main panel | nothing: no flag, the client closes the menu | yes |
+| Help, Tips | OK: `menu` | yes |
+| End Game Options | Previous Menu: `menu` | yes |
+| Save Game, Load Game | Cancel: `menu` | yes |
+| Options categories | Previous Menu: `menu` | yes |
+| Gameplay, Video, Sound | Cancel, after the client cancelled its cvar transaction | no (TODO in `MenuWriteOptions`) |
+| Confirm Quit | Cancel: `menu_endgame` | no |
+
+A single-player client removed with a result keeps `UI_WINDOW_NO_ESCAPE`, which wins: Escape does nothing there.
+Tests: `t_menu_escape_back.c` (each page's flag and where its Escape goes) and `client_windows.escape_back_*` in
+`client/cl_window.c` (the forwarded command, the window kept open).
 
 ### Save/Load chooser layout
 

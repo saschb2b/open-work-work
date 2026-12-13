@@ -34,6 +34,37 @@ filters 3 and 4 restores the authored overlay composition without modifying asse
 colors, alpha or blend factors. Local Warsmash `SetupGroups.java` independently uses
 priority then filter ordering (with an additional authored-height tie-break).
 
+## Particle priority planes (#940)
+
+A `PRE2` emitter's `PriorityPlane` is a signed draw order: lower draws first, behind. BloodElfBall names it with
+`BlizParticleFireBack` (-10) and `BlizParticleFireFront` (100). In 1.29.2 an emitter of a negative plane draws before
+its model's blended layers of plane 0. The Wisp (`units\nightelf\Wisp\Wisp.mdx`) shows why it matters:
+
+| Emitter or layer | Filter | Plane | Stand |
+|---|---|---|---|
+| `BlizParticle01`, team glow (`ReplaceableId` 2), tail | Additive | 0 | the red star's rays |
+| `BlizParticleBlack`, black `CloudSingleFlat`, tail, alpha 0/215/0 | Blend | -100 | a dark halo on the ground |
+| three geoset layers (`star2_32`, `Shockwave10`, team glow) | Additive | 0 | the bright core |
+
+Both emitters' `KP2V` tracks have no key inside `stand` (33 to 700), so both show there, as retail's picture confirms
+(a dark halo round a bright core). Open Work Work drew every particle after every model, so the black cloud covered
+the core layers. Now:
+
+- `cparticle_t.priority` carries the emitter's plane; `R_AgeParticles` keeps the list ordered by it, stably.
+- A view that draws particles opens its pass (`R_OpenParticlePass`, `renderer/r_main.c` and `renderer/r_view.c`).
+- The game's alpha pass (`R_DrawAlphaSurfaces`) calls `R_DrawParticlesBehind` after water, lightning and weather and
+  before the models' blended layers. It draws the negative planes.
+- `R_DrawParticles` draws the rest afterwards and closes the pass. The list ages once per view.
+
+Not matched: retail sorts per model, against each layer's own material priority. Here every negative-plane particle
+of the view draws under every model's blended layers, and planes of 0 or more draw over them. `RIBB` ribbons keep
+their own pass.
+
+The pictures come from `tools/parity/probes/wisp-shot.j` (two Wisps and a Footman at night), packed onto a flat map
+with `maptool -script FLAT.w3x ... -j wisp-shot.j -save wisp-shot.w3x`. Ours: `tools/oww.py shot Maps/wisp-shot.w3x
+--home HOME` with the map in `HOME/warcraft-3/Maps`. Retail: `STEP_SHOTS=DIR STEP_READY=wisp-ready.txt STEP_COUNT=2
+tools/oww.py retail wisp-shot.w3x --result wisp-done.txt --driver "python3 tools/parity/probes/step-shots-driver.py"`.
+
 ## Verification
 
 `make test-mdx-geoset` runs the production material submission path with only GPU

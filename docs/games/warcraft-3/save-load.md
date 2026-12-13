@@ -69,9 +69,14 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 205 (browser 65) adds `unitState_t.unpaused`: the `level.time` a script's `PauseUnit` last let the unit go,
+Version 207 (browser 67) adds `unitState_t.unpaused`: the `level.time` a script's `PauseUnit` last let the unit go,
 0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
 release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
+
+Version 205 (browser 65) counts a JASS timer's `duration` and `remaining` (`gtimer_s`) in tenths of a millisecond,
+64 bits wide, where they were 32-bit milliseconds. 1.29.2 runs a periodic timer as often as every 0.1 ms
+([the period floor](jass-timers.md#measured-in-1292)), so a loaded timer keeps the tenth it had left; 32 bits of
+tenths would hold only 119 hours.
 
 Version 204 (browser 64) adds `event_t.since`: the event queue's `write` ordinal when a trigger event was
 registered. An event queued before it never reaches that registration

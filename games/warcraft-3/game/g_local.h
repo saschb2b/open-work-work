@@ -1444,7 +1444,7 @@ struct gtrigger_s {
 /* JASS timer identity, callback and simulation countdown owned by the timer registry. */
 struct gtimer_s {
     struct jass_function const *handler;
-    uint32_t duration, remaining;
+    uint64_t duration, remaining; /* TIMER_TICKS_PER_MS ticks; 64 bits, as 32 hold only 119 hours of them */
     uint32_t generation;
     bool periodic, paused, running;
     bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
@@ -3377,6 +3377,8 @@ void G_ScoreTransitionScroll(edict_t *player, float position);
 void G_ScoreTransitionSort(edict_t *player, uint32_t column);
 void G_ScoreTransitionToggleTeams(edict_t *player);
 void G_ScoreTransitionToggleAllyColors(edict_t *player);
+void G_ScoreTransitionShow(edict_t *player);
+struct wc3ScoreView_s *G_ScoreViewer(edict_t *player, uint32_t *slot); /* NULL unless the score screen awaits them */
 #ifdef BZ_TESTS
 bool G_ScoreTransitionPending(void);
 void G_TestResetScoreTransition(void);
@@ -3683,6 +3685,9 @@ void G_EndSaveSplash(void);
 void G_MultiplayerSaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
+bool UI_ShowSaveReplay(edict_t *ent, cstring_t name); /* hud/hud_save_replay.c: the score screen's Save Replay */
+void UI_HideSaveReplay(edict_t *ent);
+bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -3847,12 +3852,15 @@ void S_ImpaleLiftUpdate(edict_t *unit);
 bool S_ImpaleIsAirborne(edict_t const *unit);
 bool S_ImpaleAirborneVulnerable(edict_t const *unit);
 bool G_StartProjectileDeathPresentation(edict_t *ent);
-void G_TimerStart(gtimer_t *timer, uint32_t timeout, bool periodic, struct jass_function const *handler);
+#define TIMER_TICKS_PER_MS 10 // timer countdown ticks per millisecond; 0.1 ms, 1.29.2's period floor (#879)
+void G_TimerStart(gtimer_t *timer, uint64_t ticks, bool periodic, struct jass_function const *handler);
+uint64_t G_TimerTicks(float seconds);
+float G_TimerSeconds(uint64_t ticks);
 void G_TimerPause(gtimer_t *timer);
 void G_TimerResume(gtimer_t *timer);
 void G_TimerDestroy(gtimer_t *timer);
 bool G_TimerCoroutineValid(handle_t timer, uint32_t generation);
-uint32_t G_TimerRemaining(gtimer_t const *timer);
+uint64_t G_TimerRemaining(gtimer_t const *timer);
 
 edict_t *Waypoint_add(vec2_t const *);
 /* Point orders: reuses a live waypoint already at exactly this spot, so a wave ordered to one point holds one slot. */
@@ -4424,6 +4432,7 @@ void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
 void UI_ShowGameMenuHelp(edict_t *);
 void UI_ShowGameMenuTips(edict_t *, int32_t step);
+void UI_GameMenuEscape(edict_t *, uint32_t id);
 void UI_ShowGameMenuSave(edict_t *);
 bool UI_ShowGameMenuLoad(edict_t *);
 void UI_ShowRealmSelect(edict_t *, bool);
@@ -4712,6 +4721,9 @@ void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_statu
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
+void CMD_ScoreScreenReplay(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
+void CMD_ScoreScreenReplaySave(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
+void CMD_ScoreScreenReplayDelete(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
 bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);

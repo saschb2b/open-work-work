@@ -235,8 +235,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 62: movement_t.leg_started, when a group's leg began, for its wait for a straggler (native 202). */
 /* Browser version 63: edict_t.hurt_time, the last damage a unit took, whom the AI heals (native 203). */
 /* Browser version 64: event_t.since, the queue ordinal a trigger registration starts at (native 204). */
-/* Browser version 65: unitState_t.unpaused, the time PauseUnit last let a unit go (native 205). */
-static uint32_t const save_version = 65;
+/* Browser version 65: gtimer_s duration and remaining in 64-bit tenths of a millisecond (native 205). */
+/* Browser version 67: unitState_t.unpaused, the time PauseUnit last let a unit go (native 207). */
+static uint32_t const save_version = 67;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -335,8 +336,9 @@ static uint32_t const save_version = 65;
 /* Version 203 adds edict_t.hurt_time: the level.time of a unit's last damage, the friend the AI heals first (#804). */
 /* Version 204 adds event_t.since: the event queue's ordinal when a trigger event was registered; an event queued
  * before it never reaches it (#937). */
-/* Version 205 adds unitState_t.unpaused: the time PauseUnit last let a unit go, which its idle beat counts from. */
-static uint32_t const save_version = 205;
+/* Version 205 counts gtimer_s duration and remaining in 64-bit tenths of a millisecond, 1.29.2's period floor (#879). */
+/* Version 207 adds unitState_t.unpaused: the time PauseUnit last let a unit go, which its idle beat counts from. */
+static uint32_t const save_version = 207;
 
 #endif
 

@@ -1481,7 +1481,12 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
     FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
-    if (code) G_SetUnitAutocast(ent, code, true);
+    if (!code || !G_SetUnitAutocast(ent, code, true)) return;
+    /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
+     * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
+     * issued nothing. A trigger registered later does not hear it (#937). */
+    G_PublishIssuedImmediateOrder(ent, G_OrderId(S_ToggleOrder(code, true)), ent->s.player, S_ToggleOrder(code, true));
+    G_EndCurrentOrder(ent);
 }
 
 /* Keeping the alias through the UI and scheduler preserves authored cost, range and effect data. */

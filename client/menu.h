@@ -173,6 +173,9 @@ typedef struct {
     cstring_t (*AudioDevice)(uint32_t index); /* the index-th sound output device's name, NULL past the last */
     void (*PlayMusic)(cstring_t playlist);
     void (*StopMusic)(void);
+    /* A screen's looping sound on the ambient bus, in place of the last, while the menu owns presentation; NULL stops
+     * it. volume 0..1. */
+    void (*PlayAmbient)(cstring_t path, float volume);
 
     /* Full-screen pre-rendered movie playback. Returns false when unsupported or unavailable. */
     bool (*PlayMovie)(cstring_t path);

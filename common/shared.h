@@ -576,6 +576,9 @@ typedef enum {
 #define UI_WINDOW_FREE_CURSOR (1u << 6) // flag bit; lets the pointer leave the game window; game menu and result screens
 #define UI_WINDOW_REFRESH (1u << 7) // flag bit; replaces the open window of its id or unique class, dropped when
                                     // none is open; another player's action changed a dialog (protocol 49)
+#define UI_WINDOW_ESCAPE_BACK (1u << 8) // flag bit; Escape sends UI_WINDOW_ESCAPE_COMMAND instead of dismissing: a
+                                        // page the game takes back itself, as a Game Menu page (protocol 60, #966)
+#define UI_WINDOW_ESCAPE_COMMAND "window_escape" // "window_escape <window id>": Escape on a UI_WINDOW_ESCAPE_BACK window
 #define MAX_LAYOUT_LAYERS 18
 _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER needs a client layout slot");
 #define UI_WINDOW_CLOSE_ACTION "close_window" // client action; closes the owning window without a server command
@@ -1308,6 +1311,7 @@ typedef struct {
 /* A TEXTAREA's layout payload (hud.c writes it, SCR_LayoutDrawTextArea draws it). */
 typedef struct {
     RESOURCE font;
+    uint16_t lineheight; /* TextAreaLineHeight + TextAreaLineGap in UI_FRAMEPOINT_SCALE units; 0 = the font's (#965) */
     float inset;
     uiBackdrop_t background; /* its ControlBackdrop art, drawn over its whole rectangle under the text (#929) */
 } uiTextArea_t;
@@ -1498,6 +1502,7 @@ typedef struct particle_s {
     uint16_t uv_mid;
     uint16_t uv_end;
     bool use_uv_curve;
+    int32_t priority;   /* authored draw order: a lower value draws first, under a higher one */
     float size_value_scale;
     float size_time_scale;
     float time;

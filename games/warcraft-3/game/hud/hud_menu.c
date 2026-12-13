@@ -44,6 +44,31 @@ static frameDef_t *MenuPanel(menuPanel_t panel) {
     }
 }
 
+/* The button that leaves a panel, whose command Escape runs there (#966); the main panel has none. */
+static frameDef_t *MenuPanelBack(menuPanel_t panel) {
+    switch (panel) {
+        case MENU_PANEL_END_GAME: return hud.menu.PreviousButton;
+        case MENU_PANEL_CONFIRM_QUIT: return hud.menu.ConfirmQuitCancelButton; /* TODO: not measured in 1.29.2 */
+        case MENU_PANEL_HELP: return hud.menu.HelpOKButton;
+        case MENU_PANEL_TIPS: return hud.menu.TipsOKButton;
+        case MENU_PANEL_MAIN:
+        default: return NULL;
+    }
+}
+
+/* Remember the back button of the page about to be written for this client: Escape runs its command, as 1.29.2 goes
+ * back from Help, Tips, Options, Save Game, Load Game and End Game Options to the main panel (probe ht4, #966). An
+ * Options page's Cancel is a client transaction action; the client cancels it on Escape and the game runs its suffix. */
+static void MenuSetBack(gameClient_t const *client, frameDef_t const *button) {
+    size_t const prefix = strlen(UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX);
+    cstring_t command = button ? button->OnClick : "";
+    char *back = hud.menu_back[client - game.clients];
+    if (!strncmp(command, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, prefix)) command += prefix;
+    if (snprintf(back, sizeof(hud.menu_back[0]), "%s", command) >= (int)sizeof(hud.menu_back[0]))
+        fprintf(stderr, "WC3: Game Menu back command \"%s\" is too long; Escape will close the menu\n", command),
+        back[0] = '\0';
+}
+
 static frameDef_t *MenuSaveListBox(void) {
     return hud.save_list.inuse && hud.save_list.Parent == hud.save_list_art.MapListBox ? &hud.save_list : NULL;
 }
@@ -86,20 +111,6 @@ static bool MenuSavePanelReady(void) {
            hud.save_menu.SaveGameFileEditBox && hud.save_menu.SaveGameFileEditBoxText &&
            hud.save_menu.SaveGameSaveButton && hud.save_menu.SaveGameCancelButton &&
            hud.save_menu.LoadGameLoadButton && hud.save_menu.LoadGameCancelButton;
-}
-
-static bool MenuSaveNameSafe(cstring_t name) {
-    uint32_t len;
-
-    if (!name || !*name) return false;
-    len = (uint32_t)strlen(name);
-    if (len >= CMDARG_LEN || !strcmp(name, ".") || !strcmp(name, "..") ||
-        name[len - 1] == '.') return false;
-    for (uint32_t i = 0; name[i]; i++) {
-        unsigned char ch = (unsigned char)name[i];
-        if (ch < 0x20 || strchr("\\/:*?\"<>|\t\r\n", ch)) return false;
-    }
-    return true;
 }
 
 static bool MenuAppendSaveRow(menuSaveRows_t *rows, cstring_t display, cstring_t value) {
@@ -164,7 +175,7 @@ static uint32_t MenuBuildSaveList(void) {
         PATHSTR map = { 0 };
         cstring_t display;
 
-        if (!MenuSaveNameSafe(name)) {
+        if (!UI_FileNameSafe(name)) {
             if (MenuSaveDebugLevel())
                 fprintf(stderr, "WC3_SAVE_MENU enumerate skip name=\"%s\" reason=unsafe\n", name);
             continue;
@@ -259,34 +270,10 @@ void UI_LoadHudMenu(void) {
      * the rest of the pause menu. Retail Warcraft data provides this panel. */
     EscMenuSaveGamePanel_Load(&hud.save_menu);
     EscMenuOptionsPanel_Load(&hud.options);
-    if (hud.save_menu.FileListFrame && MapListBox_Load(&hud.save_list_art)) {
-        frameDef_t *root = UI_CloneFrameTree(hud.save_list_art.MapListBox, hud.save_menu.FileListFrame);
-        if (!root || !MapListBox_Bind(&hud.save_list_art, root)) {
-            fprintf(stderr, "WC3 menu: failed to instantiate MapListBox in FileListFrame\n");
-        } else {
-            UI_SetPoint(root, FRAMEPOINT_TOPLEFT, hud.save_menu.FileListFrame, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-            UI_SetPoint(root, FRAMEPOINT_BOTTOMRIGHT, hud.save_menu.FileListFrame, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-            /* Retail supplies list state inside this chooser; using only the empty slot lost its backdrop and scrollbar. */
-            UI_InitFrame(&hud.save_list, FT_LISTBOX);
-            snprintf(hud.save_list.Name, sizeof(hud.save_list.Name), "SaveFileList");
-            UI_SetParent(&hud.save_list, root);
-            UI_SetPoint(&hud.save_list, FRAMEPOINT_TOPLEFT, root, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-            /* The native chooser stops above the adjacent filename box; the old full-height child left only a 0.002 gap. */
-            UI_SetPoint(&hud.save_list, FRAMEPOINT_BOTTOMRIGHT, root, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.010f);
-            /* CONTROL art is embedded during serialization, so copy its authored backdrop onto the native list payload. */
-            hud.save_list.Texture = hud.save_list_art.MapListBoxBackdrop->Texture;
-            FOR_LOOP(i, 4)
-                hud.save_list.ListBox.Border = MAX(hud.save_list.ListBox.Border,
-                                                   hud.save_list_art.MapListBoxBackdrop->Backdrop.BackgroundInsets[i]);
-            hud.save_list.ListBox.EditTarget = hud.save_menu.SaveGameFileEditBox;
-            UI_SetParent(hud.save_list_art.MapListScrollBar, &hud.save_list);
-            /* MapListBox.fdf supplies only TOPRIGHT; retail list setup stretches the scrollbar to the chooser height. */
-            UI_SetPoint(hud.save_list_art.MapListScrollBar, FRAMEPOINT_TOPRIGHT, &hud.save_list, FRAMEPOINT_TOPRIGHT, 0.0f, 0.0f);
-            UI_SetPoint(hud.save_list_art.MapListScrollBar, FRAMEPOINT_BOTTOMRIGHT, &hud.save_list, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-            if (hud.save_menu.SaveGameFileEditBoxText)
-                hud.save_list.Font = hud.save_menu.SaveGameFileEditBoxText->Font;
-        }
-    }
+    if (hud.save_menu.FileListFrame)
+        UI_MakeFileList(&MAKE(uiFileList_t, .list = &hud.save_list, .art = &hud.save_list_art,
+                              .slot = hud.save_menu.FileListFrame, .edit = hud.save_menu.SaveGameFileEditBox,
+                              .text = hud.save_menu.SaveGameFileEditBoxText, .name = "SaveFileList"));
 
     UI_SetParent(hud.menu.EscMenuBackdrop, hud.menu.EscMenuMainPanel);
     /* The separate backdrop root loads after the panels. Nest all Esc-menu
@@ -417,7 +404,8 @@ static bool MenuReturnLocked(edict_t const *ent) {
  * (docs/architecture/cursor-confinement.md). */
 static uint32_t MenuWindowFlags(edict_t const *ent) {
     return UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_FREE_CURSOR |
-           (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0);
+           (MenuReturnLocked(ent) ? UI_WINDOW_NO_ESCAPE : 0) |
+           (hud.menu_back[ent->client - game.clients][0] ? UI_WINDOW_ESCAPE_BACK : 0);
 }
 
 /* Pause Game in a multiplayer game (g_pause.c): Resume Game while a pause holds, enabled as G_PauseAllowed says, as
@@ -449,6 +437,7 @@ static void MenuWrite(edict_t *ent, menuPanel_t panel, uint32_t extra) {
     UI_SetEnabled(hud.menu.RestartButton, G_IsSinglePlayer());
     UI_SetEnabled(hud.menu.ReturnButton, !MenuReturnLocked(ent));
     MenuSelectPanel(ent->client, panel);
+    MenuSetBack(ent->client, MenuPanelBack(panel));
     MenuConfigurePause(ent);
     G_PauseMenuShown(ent, panel == MENU_PANEL_MAIN);
     UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
@@ -519,6 +508,8 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
 
     UI_SetCurrentClient(ent->client);
     MenuSelectSavePanel(panel);
+    MenuSetBack(ent->client, panel == MENU_SAVE_PANEL_SAVE ? hud.save_menu.SaveGameCancelButton
+                                                            : hud.save_menu.LoadGameCancelButton);
     G_PauseMenuShown(ent, false);
     /* Reuse the same unique menu identity as MainPanel. Replacing the window
      * preserves modal ownership while Main <-> Save/Load transitions occur. */
@@ -573,6 +564,10 @@ static void MenuWriteOptions(edict_t *ent, menuOptionsPanel_t panel) {
     if (!ent || !ent->client || !ent->client->connected || !hud.options.EscMenuOptionsPanel) return;
     UI_SetCurrentClient(ent->client);
     MenuSelectOptionsPanel(panel);
+    /* TODO: Escape on Gameplay, Video and Sound was not measured in 1.29.2; it runs their Cancel, as Escape on the
+     * Options categories (measured, probe ht4) runs Previous Menu. */
+    MenuSetBack(ent->client, panel == MENU_OPTIONS_CATEGORIES ? hud.options.OptionsPreviousButton
+                                                              : hud.options.OptionsCancelButton);
     UI_ShowGameMenuCustomKeys(&hud.options, ent->client);
     UI_ShowGameMenuDifficulty(&hud.options);
     UI_ShowGameMenuGameSpeed(&hud.options);
@@ -650,6 +645,22 @@ void UI_ShowGameMenuTips(edict_t *ent, int32_t step) {
     MenuWrite(ent, MENU_PANEL_TIPS, 0);
 }
 
+/* Escape on the client's open window `id` (UI_WINDOW_ESCAPE_COMMAND): on a Game Menu page, run its back button's
+ * command as a click on it would (MenuSetBack, #966). The main panel sets no back; its window closed on the client. */
+void UI_GameMenuEscape(edict_t *ent, uint32_t id) {
+    char command[sizeof(hud.menu_back[0])];
+    char words[3][sizeof(command)];
+    cstring_t argv[3];
+    int argc;
+
+    if (!ent || !ent->client || id != BZ_WC3_WINDOW_MENU) return;
+    snprintf(command, sizeof(command), "%s", hud.menu_back[ent->client - game.clients]);
+    argc = sscanf(command, "%31s %31s %31s", words[0], words[1], words[2]);
+    if (argc <= 0) return;
+    FOR_LOOP(i, (uint32_t)argc) argv[i] = words[i];
+    G_ClientCommand(ent, (uint32_t)argc, argv);
+}
+
 void UI_ShowGameMenuSave(edict_t *ent) {
     MenuWriteSavePanel(ent, MENU_SAVE_PANEL_SAVE);
 }
@@ -693,9 +704,9 @@ TEST(wc3_menu, save_default_uses_map_basename_without_extension) {
 }
 
 TEST(wc3_menu, save_names_with_spaces_are_valid) {
-    T_ASSERT(MenuSaveNameSafe("Night Elf 04 custom save"));
-    T_ASSERT(MenuSaveNameSafe("NightElf04_2026-09-20_21-30-30"));
-    T_ASSERT(!MenuSaveNameSafe("../outside"));
+    T_ASSERT(UI_FileNameSafe("Night Elf 04 custom save"));
+    T_ASSERT(UI_FileNameSafe("NightElf04_2026-09-20_21-30-30"));
+    T_ASSERT(!UI_FileNameSafe("../outside"));
 }
 
 TEST(wc3_menu, options_page_switcher_reveals_gameplay_panel_only_for_gameplay) {

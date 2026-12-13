@@ -11,6 +11,7 @@ void CL_MusicPlayMenu(cstring_t playlist);
 void CL_MusicStopMenu(void);
 void CL_MusicUpdate(void);
 void CL_SoundFrame(void); /* cl_sound.c: the s_* cvars into the mixer, every frame */
+void CL_MenuAmbient(cstring_t path, float volume); /* cl_sound.c: menu.h's PlayAmbient */
 void CL_MusicSetMap(cstring_t playlist, bool random, int32_t index, uint32_t session_id);
 void CL_MusicClearMap(void);
 void CL_MusicPlay(cstring_t playlist, bool random, int32_t index, int32_t start_ms, int32_t fade_ms,
