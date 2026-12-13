@@ -107,16 +107,31 @@ Base Order ID, and unit-target ones cast at a spell-immune Footman (`ACmi`) and 
 | Universal Spell (DataC bit 8) | Targets the spell-immune Footman, which a plain Channel and a Physical one could not. |
 | Physical Spell (DataC bit 4) | Cannot target the banished Footman, which a plain Channel and a Universal one could. |
 
-Unique Cast (bit 16), Targeting Image (bit 2) and Art Duration (DataD) act on the command card, the cursor and the
-effect art, which a probe map cannot read
+Unique Cast (bit 16) decides who casts from the command card. Measured with probe maps that select units with
+`SelectUnit` and press the button's hotkey with `ForceUIKey`, a no-target Channel with a 1 s follow-through:
+
+| Selected, button pressed | Who cast (`SPELL_CHANNEL`) |
+|---|---|
+| Three Footmen, Channel Visible (DataC 1) | all three, in the same frame |
+| Three Footmen, Channel Visible and Unique Cast (DataC 17) | one, the first made (B0), whether selected first or last |
+| B1 and B2 of them, Unique Cast | B1 |
+| Three Paladins, Channel Visible | one: each hero is a subgroup of its own |
+| Three Mountain Giants, stock Taunt | one |
+
+Targeting Image (bit 2) and Art Duration (DataD) act on the cursor and the effect art, which a probe map cannot read
+back; they are still to be measured by hand in the game
 ([#647](https://github.com/saschb2b/open-work-work/issues/647)).
 
 The engine: `S_SpellOrdersLocked` (`s_spell.c`) holds while the caster's channel, or its cast in its cast point, is
 a Channel with DataE set. The order entries of `m_unit.c` (`unit_issueimmediateorder`, which takes the stop and does
 nothing, `G_IssueUnitTargetOrder`, `unit_issue_point_order`), the player's move (`move_collect_selected`) and every
 new cast (`spell_cast_begin`, `spell_begin_target_approach`, which items, autocasts and computer casts go through)
-refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t`, `s_skills.h`). Tests:
-`games/warcraft-3/game/tests/t_channel_options.c`.
+refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t`, `s_skills.h`). The command card's
+no-target cast (`spell_no_target_execute`) goes to the main selected unit, and for a Channel without Unique Cast to
+every other controllable selected unit of its type that has it, never to another hero; it went to the main unit alone
+before. The main unit is the first selected, not retail's first made
+([#743](https://github.com/saschb2b/open-work-work/issues/743)). Tests:
+`games/warcraft-3/game/tests/t_channel_options.c`, `games/warcraft-3/game/tests/t_channel_unique_cast.c`.
 
 ### Not yet modelled
 
