@@ -10,6 +10,7 @@ StringList {
     RESUME_GAME_NOTIFY "Fixture %s resumed",
     KEY_PAUSE_GAME "Fixture Pause Game",
     KEY_RESUME_GAME "Fixture Resume Game",
+    SAVING_GAME "Fixture Saving Game...",
     CRIPPLE_TIMER_HUMAN "Fixture Human reveal countdown",
     CRIPPLE_WARNING_HUMAN "Fixture: raise a Town Hall or be revealed.",
     CRIPPLE_REVEALING_PREFIX "Fixture reveals ",

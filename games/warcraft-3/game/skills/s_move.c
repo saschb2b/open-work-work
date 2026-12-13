@@ -1089,6 +1089,22 @@ static float unit_worker_desired_heading(edict_t *self, float goal_angle, float 
     return goal_angle;
 }
 
+/* The side away from a walker crossing this one's way, +1 (left of the goal heading) or -1 (right), or 0 when the
+ * blocker is not a walker bound the other way (issue #686). Two Footmen of groups crossing head-on each kept the side
+ * its facing held: one turned left, the other right, which is the same way across the map, so they walked side by
+ * side for up to 1400 units, each standing in the other's straight step. Passing on the side away from each other
+ * parts them, and the rule agrees for both. */
+static int move_crossing_side(edict_t const *self, edict_t const *b, float goal_angle) {
+    if (!b || !b->goalentity || !unit_is_walking(b))
+        return 0;
+    vec2_t const fwd = { cosf(goal_angle), sinf(goal_angle) };
+    vec2_t const theirs = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
+    vec2_t const off = Vector2_sub(&b->s.origin2, &self->s.origin2);
+    if (Vector2_dot(&fwd, &theirs) >= 0.0f)
+        return 0;
+    return fwd.x * off.y - fwd.y * off.x > 0.0f ? -1 : 1;
+}
+
 /* Pick the heading the unit actually wants to move along this tick.  Generic
  * units retain speed-priority block-and-slide; resource workers use the
  * queue/pass-right policy above. */
@@ -1113,9 +1129,10 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     }
     int const wide = max_rings == MOVE_SLIDE_RINGS ? MOVE_SLIDE_RINGS * 2 : max_rings;
     float const turned = angle_wrap(self->s.angle - goal_angle);
+    int const facing = fabsf(turned) < MOVE_SIDE_DEADZONE ? 0 : turned > 0.0f ? 1 : -1;
+    int const away = move_crossing_side(self, b, goal_angle);
     routeSlide_t slide = { .ent = self, .angle = goal_angle, .dist = dist, .rings = wide,
-        .side = fabsf(turned) < MOVE_SIDE_DEADZONE ? 0 : turned > 0.0f ? 1 : -1,
-        .valid = collision_policy == MOVE_IGNORE_UNITS ? move_static_is_valid : move_is_valid };
+        .side = away ? away : facing, .valid = collision_policy == MOVE_IGNORE_UNITS ? move_static_is_valid : move_is_valid };
     /* Keep the side the unit is already turned to. The search used to start over each tick with +15, -15,
      * +30, ...: against a line of standing allies the left fan was blocked to +90 while -90 (back and to
      * the right) was free, and from there the left was free again, so the walker stepped left, right, left
@@ -1131,7 +1148,8 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
      * for good; straight back is left to the search on both sides below. */
     if (slide.side) {
         int const last = MIN(wide, MOVE_SLIDE_RINGS * 2 - 1);
-        int const held = MIN(MAX((int)(fabsf(turned) / MOVE_SLIDE_STEP + 0.5f) - 2, 0), last - 1);
+        /* A walker crossing on the facing's side turns the search to the other side, from straight ahead (#686). */
+        int const held = slide.side != facing ? 0 : MIN(MAX((int)(fabsf(turned) / MOVE_SLIDE_STEP + 0.5f) - 2, 0), last - 1);
         slide.angle = goal_angle + slide.side * held * MOVE_SLIDE_STEP;
         slide.rings = last - held;
         float const angle = CM_SlideRoute(&slide);

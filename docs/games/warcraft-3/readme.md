@@ -122,6 +122,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
+- [Command card layout: buttons that share a cell](command-card-layout.md)
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
@@ -129,6 +130,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point,
   and the rule Open Work Work follows.
 - [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group in.
+- [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
@@ -210,6 +212,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Research Effects: Attack Speed, Armor Type, Auras, Ultravision, Lumber, Coverage](research-effect-coverage.md)
 
 - [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
+- [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 

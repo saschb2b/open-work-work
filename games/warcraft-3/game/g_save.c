@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "g_tournament.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -226,7 +227,10 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 53: gameClient_t.chat, the target Enter chats to (native 193). */
 /* Browser version 54: the boards' and timer dialogs' serial and level.board_serial (native 194). */
 /* Browser version 55: construction_t.damage, what a site's cancel refund loses (native 195). */
-static uint32_t const save_version = 55;
+/* Browser version 56: gameClient_t.cheat_see_all, the iseedeadpeople chat cheat (native 196). */
+/* Browser version 57: gameClient_t.chat_cheats, the chat cheat codes' bits, in place of cheat_see_all (native 197). */
+/* Browser version 59: chat_cheats' itvexesme, strengthandhonor and iocainepowder bits, AI_CORPSE_FAST_DECAY (199). */
+static uint32_t const save_version = 59;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -312,7 +316,12 @@ static uint32_t const save_version = 55;
  * a multiboard and a timer dialog on top. */
 /* Version 195 adds construction_t.damage: the hit points a building under construction lost to damage, which its
  * cancel refund loses (#602). */
-static uint32_t const save_version = 195;
+/* Version 196 adds gameClient_t.cheat_see_all: iseedeadpeople keeps every unit seen through a script's fog (#623). */
+/* Version 197 replaces gameClient_t.cheat_see_all with chat_cheats, the bits of the chat cheat codes that stay on:
+ * iseedeadpeople, whosyourdaddy, thereisnospoon and thedudeabides (#623). */
+/* Version 199 adds the itvexesme, strengthandhonor and iocainepowder bits to gameClient_t.chat_cheats and the
+ * edict's AI_CORPSE_FAST_DECAY (#623). */
+static uint32_t const save_version = 199;
 
 #endif
 
@@ -2548,6 +2557,8 @@ static bool WriteClient(FILE *f, gameClient_t const *client) {
         return false;
     }
     *temp = *client;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER] && client->ps.client_ui_state == CLIENT_UI_GAME)
+        temp->ps.uiflags &= ~TV_HIDE_HUD;
 
     /* Client pointers and callbacks are process-owned; text storage remains inline in GAMECLIENT. */
     ClearRuntimeFields(temp, client_fields, FIELD_RUNTIME);
@@ -3139,6 +3150,7 @@ bool ReadGame(cstring_t filename) {
     }
     G_ResetSelectionSoundState();
     G_CommandErrorReset();
+    G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;
     FOR_LOOP(i, game.max_clients) game.clients[i].camera.target_controller = targets[i] < 0 ? NULL : g_edicts + targets[i];
     FOR_LOOP(i, globals.num_edicts) {

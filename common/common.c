@@ -648,6 +648,27 @@ void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size) {
     snprintf(out, out_size, "%s/%s%s", fs_save_dir, rel, extension);
 }
 
+/* A multiplayer game's saves keep a folder of their own below the save directory, as 1.29.2 kept
+ * Saved Games\Warcraft III\Multiplayer apart: a single-player Load never lists them, nor the reverse. */
+static bool FS_MultiplayerSaveDirectory(string_t out, uint32_t out_size) {
+    if (!FS_EnsureSaveDirectory() || snprintf(out, out_size, "%s/multiplayer", fs_save_dir) >= (int)out_size) return false;
+    if (FS_CreateDirectoryPath(out)) return true;
+    fprintf(stderr, "FS_MultiplayerSavePath: cannot create %s\n", out);
+    return false;
+}
+
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
+    PATHSTR dir;
+    if (!out || !out_size) return;
+    out[0] = '\0';
+    if (!rel || !FS_MultiplayerSaveDirectory(dir, sizeof(dir))) return;
+    /* a cut path would name another file: none is given (MinGW's -Werror build refused the unchecked call) */
+    if (snprintf(out, out_size, "%s/%s%s", dir, rel, FS_PathHasExtension(rel, ".sav") ? "" : ".sav") >= (int)out_size) {
+        fprintf(stderr, "FS_MultiplayerSavePath: the path of %s is too long\n", rel);
+        out[0] = '\0';
+    }
+}
+
 #include "script_save_impl.inc"
 #include "script_scope_checkpoint.inc"
 #include "script_scope_binding.inc"
@@ -872,6 +893,11 @@ static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t 
 
 uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
     return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, ".sav", visit, context) : 0;
+}
+
+uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t visit, void *context) {
+    PATHSTR dir;
+    return FS_MultiplayerSaveDirectory(dir, sizeof(dir)) ? FS_VisitDiskNames(dir, ".sav", visit, context) : 0;
 }
 
 typedef struct {

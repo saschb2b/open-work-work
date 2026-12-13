@@ -52,7 +52,10 @@ static bool G_DispatchSaveLoadEvent(EVENTTYPE type, cstring_t name) {
     return ok;
 }
 
+/* A single-player save's confirmation. 1.29.2 showed none after a multiplayer save, whose box was all it showed
+ * (G_MultiplayerSave), so a LAN game's save no longer tells every player "Game saved.". */
 static void G_NotifySaveCommitted(void) {
+    if (!G_IsSinglePlayer()) return;
     FOR_LOOP(i, game.max_clients) {
         edict_t *clent = G_GetPlayerEntityByNumber(i);
         if (clent && clent->client && clent->client->connected)

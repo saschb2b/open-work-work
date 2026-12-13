@@ -1,0 +1,115 @@
+// The Messaging dialog's frames as 1.29.2's UI\FrameDef\UI\ChatDialog.fdf names and nests them, with plain inline
+// fonts instead of its EscMenuTemplates (t_chat_dialog.c binds them through generated/chat_dialog.h).
+Frame "FRAME" "ChatDialog" {
+    Width 0.384f,
+    Height 0.432f,
+    Frame "BACKDROP" "ChatBackdrop" {
+        SetAllPoints,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+    }
+    Frame "TEXT" "ChatTitle" {
+        SetPoint TOP, "ChatDialog", TOP, 0.0, -0.03,
+        FrameFont "MasterFont", 0.013, "",
+        Text "MESSAGING",
+    }
+    Frame "GLUECHECKBOX" "ChatPlayerRadioButton" {
+        Width 0.016, Height 0.016,
+        SetPoint TOPLEFT, "ChatDialog", TOPLEFT, 0.035, -0.070375,
+    }
+    Frame "GLUECHECKBOX" "ChatAlliesRadioButton" {
+        Width 0.016, Height 0.016,
+        SetPoint TOP, "ChatPlayerRadioButton", BOTTOM, 0.0, -0.012,
+    }
+    Frame "GLUECHECKBOX" "ChatObserversRadioButton" {
+        Width 0.016, Height 0.016,
+        SetPoint TOP, "ChatAlliesRadioButton", BOTTOM, 0.0, -0.002,
+    }
+    Frame "GLUECHECKBOX" "ChatEveryoneRadioButton" {
+        Width 0.016, Height 0.016,
+        SetPoint TOP, "ChatObserversRadioButton", BOTTOM, 0.0, -0.002,
+    }
+    Frame "TEXT" "ChatPlayerLabel" {
+        SetPoint LEFT, "ChatPlayerRadioButton", RIGHT, 0.005, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+        Text "COLON_SEND_TO_PLAYER",
+    }
+    Frame "TEXT" "ChatAlliesLabel" {
+        SetPoint LEFT, "ChatAlliesRadioButton", RIGHT, 0.005, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+        Text "SEND_TO_ALLIES",
+    }
+    Frame "TEXT" "ChatObserversLabel" {
+        SetPoint LEFT, "ChatObserversRadioButton", RIGHT, 0.005, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+        Text "SEND_TO_OBSERVERS",
+    }
+    Frame "TEXT" "ChatEveryoneLabel" {
+        SetPoint LEFT, "ChatEveryoneRadioButton", RIGHT, 0.005, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+        Text "SEND_TO_EVERYONE",
+    }
+    Frame "POPUPMENU" "ChatPlayerMenu" {
+        Width 0.19625,
+        Height 0.03,
+        PopupButtonInset 0.01,
+        SetPoint RIGHT, "ChatDialog", TOPRIGHT, -0.031, -0.0765,
+        ControlBackdrop "EscMenuPopupMenuBackdropTemplate",
+        Frame "BACKDROP" "EscMenuPopupMenuBackdropTemplate" {
+            BackdropBackground "TestUI\Textures\solid_white.blp",
+        }
+        ControlDisabledBackdrop "EscMenuPopupMenuDisabledBackdropTemplate",
+        Frame "BACKDROP" "EscMenuPopupMenuDisabledBackdropTemplate" {
+            BackdropBackground "TestUI\Textures\solid_white.blp",
+        }
+        PopupTitleFrame "PopupMenuTitleTemplate",
+        Frame "GLUETEXTBUTTON" "PopupMenuTitleTemplate" {
+        }
+        PopupArrowFrame "PopupMenuArrowTemplate",
+        Frame "BUTTON" "PopupMenuArrowTemplate" {
+            Width 0.011, Height 0.011,
+        }
+        PopupMenuFrame "PopupMenuMenuTemplate",
+        Frame "MENU" "PopupMenuMenuTemplate" {
+            MenuBorder 0.009,
+            MenuItemHeight 0.014,
+            FrameFont "MasterFont", 0.011, "",
+        }
+    }
+    Frame "GLUETEXTBUTTON" "ChatAcceptButton" {
+        Width 0.13, Height 0.031,
+        SetPoint BOTTOM, "ChatDialog", BOTTOM, 0.0, 0.03,
+        ButtonText "ChatAcceptButtonText",
+        Frame "TEXT" "ChatAcceptButtonText" {
+            FrameFont "MasterFont", 0.013, "",
+            Text "OK",
+        }
+    }
+    Frame "BACKDROP" "ChatHistoryDisplayBackdrop" {
+        Width 0.32,
+        Height 0.1475,
+        SetPoint BOTTOM, "ChatAcceptButton", TOP, 0.0, 0.04875,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+        Frame "TEXTAREA" "ChatHistoryDisplay" {
+            Height 0.1325,
+            Width 0.30675,
+            SetPoint LEFT, "ChatHistoryDisplayBackdrop", LEFT, 0.00725, -0.000625,
+            FrameFont "MasterFont", 0.011, "",
+            TextAreaLineHeight 0.01,
+            TextAreaScrollBar "ChatHistoryScrollBar",
+            Frame "SCROLLBAR" "ChatHistoryScrollBar" {
+                Width 0.012,
+            }
+        }
+    }
+    Frame "TEXT" "ChatHistoryLabel" {
+        SetPoint BOTTOMLEFT, "ChatHistoryDisplayBackdrop", TOPLEFT, 0.0, 0.005,
+        FrameFont "MasterFont", 0.011, "",
+        Text "CHAT_HISTORY",
+    }
+    Frame "TEXT" "ChatInfoText" {
+        Width 0.32,
+        SetPoint TOP, "ChatHistoryDisplayBackdrop", BOTTOM, 0.0, -0.00825,
+        FrameFont "MasterFont", 0.011, "",
+        Text "CHAT_INFO_TEXT",
+    }
+}

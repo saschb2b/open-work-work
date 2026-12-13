@@ -4,6 +4,7 @@
 
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "g_tournament.h"
 #include "skills/s_skills.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
@@ -36,6 +37,13 @@ static cheatToggleValue_t const cheat_toggle_values[] = {
  * gameplay relationship. Keep it out of GAMECLIENT so save compatibility does
  * not depend on which multiselect subgroup happened to own the HUD. */
 static uint32_t selection_focus[MAX_CLIENTS];
+/* The Tab subgroup one command's orders are narrowed to (the command ended in "subgroup"): set and cleared around
+ * that dispatch in G_ClientCommand, so like the focus it is input state and never saved. */
+typedef struct {
+    gameClient_t const *client; /* the ordering player; NULL while no command narrows */
+    uint32_t class_id;          /* the focused unit's type when the command came */
+} orderSubgroup_t;
+static orderSubgroup_t order_subgroup;
 #ifdef BZ_TESTS
 static uint32_t test_selection_checks;
 void G_ResetTestSelectionChecks(void) { test_selection_checks = 0; }
@@ -252,6 +260,13 @@ bool G_FocusSelectedUnit(gameClient_t *client, edict_t *ent) {
     if (!focus || !G_IsEntitySelected(client, ent)) return false;
     *focus = ent->s.number;
     return true;
+}
+
+/* Whether the order in dispatch reaches this unit: every selected unit, unless the command ended in "subgroup" (Ctrl
+ * with Subgroup order modifier key on), which narrows it to the focused unit's type, the Tab subgroup, as 1.29.2 does
+ * (selection-rules.md#subgroup-orders). */
+bool G_OrderSubgroupAdmits(gameClient_t const *client, edict_t const *ent) {
+    return order_subgroup.client != client || ent->class_id == order_subgroup.class_id;
 }
 
 bool G_CycleSelectionSubgroup(gameClient_t *client) {
@@ -2366,8 +2381,10 @@ CLIENTCOMMAND(Players) {
     }
 }
 
+/* F12 and the Chat button: a single-player game's Message Log, a multiplayer game's Messaging dialog (1.29.2). */
 CLIENTCOMMAND(Log) {
-    UI_ShowLog(clent);
+    if (G_IsSinglePlayer()) UI_ShowLog(clent);
+    else UI_WriteChatDialog(clent, false);
 }
 
 CLIENTCOMMAND(HideGameResult) {
@@ -2581,13 +2598,12 @@ static bool MenuNormalizeSaveName(cstring_t input, string_t out, uint32_t out_si
 CLIENTCOMMAND(MenuSaveNamed) {
     char name[CMDARG_LEN] = { 0 };
 
-    (void)clent;
-    if (!G_IsSinglePlayer() || argc < 2 ||
-        !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
+    if (argc < 2 || !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
         fprintf(stderr, "WC3 menu: invalid save name\n");
         return;
     }
-    gi.RequestSession(SESSION_SAVE_NAMED, name);
+    if (!G_IsSinglePlayer()) G_MultiplayerSave(clent, name);
+    else gi.RequestSession(SESSION_SAVE_NAMED, name);
 }
 
 CLIENTCOMMAND(MenuLoadNamed) {
@@ -2616,7 +2632,8 @@ CLIENTCOMMAND(MenuDeleteNamed) {
 
 CLIENTCOMMAND(MenuSaveQuick) {
     cstring_t args[] = { "menu_save_named", "Quick Save" };
-    CMD_MenuSaveNamed(clent, 2, args);
+    /* A multiplayer game saves only through its menu's panel: a quick save there was not measured in 1.29.2. */
+    if (G_IsSinglePlayer()) CMD_MenuSaveNamed(clent, 2, args);
 }
 
 CLIENTCOMMAND(MenuLoadQuick) {
@@ -3594,6 +3611,7 @@ clientCommand_t clientCommands[] = {
     { "say", CMD_Say },
     { "say_all", CMD_SayAll },
     { "chatto", G_ChatToCommand },
+    { "tournament", G_TournamentCommand },
     { "give", CMD_Give },
     { "god", CMD_God },
     { "kill", CMD_Kill },
@@ -3700,7 +3718,22 @@ clientCommand_t clientCommands[] = {
     { NULL }
 };
 
+static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+
+/* The client ends an order in "subgroup" when Ctrl is held and its Subgroup order modifier key option is on
+ * (cl_subgroup_order); the handlers never see the word, they see the narrowed selection through
+ * FOR_CONTROLLABLE_SELECTED_UNITS for this one command. */
 void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    bool const narrow = argc > 1 && argv && argv[argc - 1] && !strcmp(argv[argc - 1], "subgroup");
+    edict_t *main = narrow && ent && ent->client ? G_GetMainSelectedUnit(ent->client) : NULL;
+    orderSubgroup_t const outer = order_subgroup; /* a command a command runs keeps the outer one's narrowing */
+
+    if (main) order_subgroup.client = ent->client, order_subgroup.class_id = main->class_id;
+    G_DispatchClientCommand(ent, narrow ? argc - 1 : argc, argv);
+    order_subgroup = outer;
+}
+
+static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     /* Completed single-player gameplay has no valid simulation commands.
      * Leave score-window interactions on the normal validated game-owned
      * dispatcher; never pass the command through the minimap signal overlay.
@@ -3728,6 +3761,7 @@ void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     for (clientCommand_t const *cmd = clientCommands; cmd->name; cmd++) {
         if (!strcmp(cmd->name, argv[0])) {
             uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
+            if (player < MAX_PLAYERS) G_TournamentAction(ent->client, cmd->name);
             cmd->func(ent, argc, argv);
             /* Load/leave commands may replace client storage; resolve the live
              * player again before publishing derived presentation. */

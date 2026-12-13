@@ -301,7 +301,7 @@ void SV_UnlinkEntity(edict_t *ent);
 uint32_t SV_AreaEdicts(box2_t const *area, edict_t * *list, uint32_t maxcount, bool (*pred)(edict_t const *));
 void SV_ClearWorld(void);
 
-void SV_SaveNamed(cstring_t name);
+void SV_SaveNamed(cstring_t name, bool multiplayer);
 
 // sv_replay.c: the replay recorder (docs/architecture/replays.md)
 void SV_ReplayArm(void);

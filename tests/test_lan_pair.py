@@ -41,6 +41,39 @@ class GameStatus(unittest.TestCase):
             thread.join()
 
 
+class SaveGame(unittest.TestCase):
+    def test_host_saves_and_both_take_a_burst_of_screenshots(self):
+        """--save: the host's command file saves before its burst, the guest's is the burst alone; the save is looked
+        for in the host's multiplayer saves folder and only the screenshots taken since are kept."""
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            host = instance(run)
+            guest = lan_pair.Instance("Guest1", "native", run, argparse.Namespace(slow_guest=0, keep=False))
+            for inst in (host, guest):
+                (inst.dir / "screenshots").mkdir()
+                (inst.dir / "screenshots" / "shot0000.jpg").write_bytes(b"before")
+            saves = host.dir / "home" / "warcraft-3" / "saves" / "multiplayer"
+            saves.mkdir(parents=True)
+            (saves / "lanpair-save.sav").write_bytes(b"save")
+
+            def games_take_shots(seconds):
+                for inst in (host, guest):
+                    (inst.dir / "screenshots" / "shot0001.jpg").write_bytes(b"box")
+            results = []
+            with mock.patch.object(lan_pair.time, "sleep", side_effect=games_take_shots):
+                lan_pair.save_game(host, guest, run, lambda label, ok: results.append(ok) or ok)
+            self.assertEqual(results, [True])
+            host_cmd = (host.dir / "cmd").read_text(encoding="utf-8").splitlines()
+            guest_cmd = (guest.dir / "cmd").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(host_cmd[0], "cmd menu_save_named lanpair-save")
+            self.assertEqual(host_cmd[1:], guest_cmd)
+            self.assertEqual(guest_cmd[:2], ["wait", "screenshot"])
+            self.assertEqual(len(guest_cmd), 2 * lan_pair.SAVE_BURST)
+            self.assertEqual(sorted(p.name for p in run.glob("*-saving-*.jpg")),
+                             ["Guest1-saving-00.jpg", "Host-saving-00.jpg"])
+            self.assertEqual((run / "Guest1-saving-00.jpg").read_bytes(), b"box")
+
+
 class CommandFile(unittest.TestCase):
     def test_waits_until_the_game_took_the_last_file(self):
         """The game deletes the file after running it; replacing an unread one dropped its commands."""

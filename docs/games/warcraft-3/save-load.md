@@ -69,6 +69,17 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 199 (browser 59) adds the `itvexesme`, `strengthandhonor` and `iocainepowder` bits to
+`gameClient_t.chat_cheats`, and `AI_CORPSE_FAST_DECAY` to a corpse's `aiflags`.
+
+Version 198 (browser 58) adds the `warpten`, `pointbreak` and `synergy` bits to `gameClient_t.chat_cheats`.
+
+Version 197 (browser 57) replaces `gameClient_t.cheat_see_all` with `chat_cheats`, a bit for each chat cheat code that
+stays on until typed again (`chatCheatFlag_t`: `iseedeadpeople`, `whosyourdaddy`, `thereisnospoon`, `thedudeabides`).
+
+Version 196 (browser 56) adds `gameClient_t.cheat_see_all`: a loaded single-player game keeps the `iseedeadpeople`
+chat cheat on ([chat cheat codes](chat-cheats.md)).
+
 Version 195 (browser 55) adds `construction_t.damage`: the hit points a building under construction lost to damage,
 which its cancel refund loses ([cancel refund rates](building-construction.md#cancel-refund-rates)).
 
@@ -761,7 +772,7 @@ Open the in-game console with the backtick/tilde key and enter `save chapter-01`
 build/bin/openwarcraft3 -data "data/Warcraft III" +load chapter-01
 ```
 
-`FS_SavePath()` resolves saves below the same per-user directory as config: `$XDG_DATA_HOME/warcraft-3/saves/<name>.sav` on Unix when `XDG_DATA_HOME` is set to an absolute path, otherwise `~/.local/share/warcraft-3/saves/<name>.sav`; Windows uses `%APPDATA%/warcraft-3/saves/<name>.sav`. macOS follows the Unix XDG/fallback rule rather than `~/Library/Application Support`. If no writable per-user data directory is available, config and saves fall back to `share/warcraft-3/config/` and `share/warcraft-3/saves/`. The save filename may not contain `/` or `\`.
+`FS_SavePath()` resolves saves below the same per-user directory as config: `$XDG_DATA_HOME/warcraft-3/saves/<name>.sav` on Unix when `XDG_DATA_HOME` is set to an absolute path, otherwise `~/.local/share/warcraft-3/saves/<name>.sav`; Windows uses `%APPDATA%/warcraft-3/saves/<name>.sav`. macOS follows the Unix XDG/fallback rule rather than `~/Library/Application Support`. If no writable per-user data directory is available, config and saves fall back to `share/warcraft-3/config/` and `share/warcraft-3/saves/`. The save filename may not contain `/` or `\`. A multiplayer game saves into `saves/multiplayer/` instead (`FS_MultiplayerSavePath`, `SESSION_SAVE_MULTIPLAYER`), which its panel alone lists: [multiplayer saves](multiplayer-save-load.md).
 
 The ESC Save Game and Load Game panels issue the named `menu_save_named` / `menu_load_named` commands described above. The shipped
 config still binds `F6` to `save quick`; `F9` remains the quest log shortcut. Console `save <name>` / `load <name>` continue to use the

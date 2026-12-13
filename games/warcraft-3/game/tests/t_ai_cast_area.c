@@ -154,16 +154,19 @@ static bool aa_gets(edict_t *target, uint32_t status) {
     return unit_findstatus(target, status) != NULL;
 }
 
-/* A Centaur Khan of Neutral Hostile with two enemy land units inside its War Stomp stuns both, pays the row's
- * cost, and goes on with its attack in its guard's combat phase. */
-TEST(wc3_ai_cast_area, creep_centaur_khan_stomps_two_enemies_and_stays_in_combat) {
+/* A Centaur Khan of Neutral Hostile with three enemy land units inside its War Stomp, the fewest 1.29.2 stomps
+ * (#674, t_ai_cast_area_count.c), stuns all three, pays the row's cost, and goes on with its attack in its guard's
+ * combat phase. */
+TEST(wc3_ai_cast_area, creep_centaur_khan_stomps_three_enemies_and_stays_in_combat) {
     aaWorld_t w = aa_begin();
     edict_t *khan = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_khan), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
+    edict_t *three = aa_foe(60, -120);
     float hits;
 
     T_ASSERT(aa_first_hit(khan, one));
     T_ASSERT(aa_gets(one, AA_STUN));
     T_NOT_NULL(unit_findstatus(two, AA_STUN));
+    T_NOT_NULL(unit_findstatus(three, AA_STUN));
     T_FEQ(khan->mana.value, AA_MANA - AA_STOMP_COST, 0.5f);
     T_ASSERT(!S_SpellCooldownReady(khan, AA_STOMP));
     T_EQ(khan->orders->creep_guard_phase, CREEP_GUARD_COMBAT);

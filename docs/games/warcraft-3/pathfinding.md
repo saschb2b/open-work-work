@@ -150,8 +150,9 @@ Four behaviours keep packed movers from locking up, swaying, or standing still w
   165° (11 rings). The other side is searched only when that half is boxed in, and the facing then follows the new
   side. Straight back (180°) is left to the two-sided search: that step only undoes the last one, the straight
   step is free again from there, and a walker whose facing lagged the 180° swings rocked back and forth for good.
-  A walker still on its line (first contact, head-on traffic) keeps the two-sided ring order, and a faster walker
-  yielding to a slower one keeps its narrow 2-ring search on both passes.
+  A walker still on its line keeps the two-sided ring order, and a faster walker yielding to a slower one keeps its
+  narrow 2-ring search on both passes. A walker bound the other way takes the side away from it instead
+  ([groups crossing](group-crossing.md)).
 - **A deflection eases back one ring a tick.** The search on the kept side starts one 15° ring nearer the goal than
   the facing, not at +15. Taking the smallest free deflection each tick swung a walker along a staggered column of
   Footmen between about 60° and 120° every tick (75, 105, 60, 120, 105 in a scene trace), since each step took it

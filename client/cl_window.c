@@ -754,8 +754,16 @@ static uiFrame_t *CL_WindowPopupTitle(uiFrame_t const *popup, uiFrame_t const *m
     return button;
 }
 
-/* Popup controls bound to a cvar: the cvar is the chosen row's value and the title shows that row. The menu keeps its
- * authored place (UI_PlacePopupParts hangs it under the popup) while open and has no area while closed. */
+/* A popup whose pick is a server command (UI_WINDOW_COMMAND_POPUP_PREFIX); its suffix is the command. */
+static cstring_t CL_WindowPopupCommand(uiFrame_t const *frame) {
+    size_t const len = sizeof(UI_WINDOW_COMMAND_POPUP_PREFIX) - 1;
+    return frame && frame->onclick && !strncmp(frame->onclick, UI_WINDOW_COMMAND_POPUP_PREFIX, len)
+        ? frame->onclick + len : NULL;
+}
+
+/* Popup controls bound to a cvar: the cvar is the chosen row's value and the title shows that row. A command popup's
+ * title keeps the server's text. The menu keeps its authored place (UI_PlacePopupParts hangs it under the popup) while
+ * open and has no area while closed. */
 static void CL_WindowApplyPopups(clientWindow_t const *window) {
     static UINAME titles[MAX_WINDOW_POPUPS];
     uint32_t count = 0;
@@ -766,8 +774,11 @@ static void CL_WindowApplyPopups(clientWindow_t const *window) {
         windowCvar_t binding;
         uint32_t rows;
         int row;
-        if (!CL_WindowCvarBinding(popup, &binding) || binding.kind != WINDOW_CVAR_POPUP) continue;
-        if (count >= MAX_WINDOW_POPUPS || !(menu = CL_WindowPopupMenu(popup))) continue;
+        bool const cvar = CL_WindowCvarBinding(popup, &binding) && binding.kind == WINDOW_CVAR_POPUP;
+        if ((!cvar && !CL_WindowPopupCommand(popup)) || !(menu = CL_WindowPopupMenu(popup))) continue;
+        at = SCR_LayoutRect(menu);
+        if (window->open_popup != popup->number) SCR_LayoutPlaceFrame(menu, &MAKE(rect_t, at->x, at->y, 0, 0));
+        if (!cvar || count >= MAX_WINDOW_POPUPS) continue;
         list = menu->buffer.data;
         rows = CL_WindowMenuRows(menu);
         row = (int)roundf(CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f)));
@@ -779,26 +790,33 @@ static void CL_WindowApplyPopups(clientWindow_t const *window) {
             title->text = titles[count];
             title->textLength = (uint32_t)strlen(titles[count]);
         }
-        at = SCR_LayoutRect(menu);
-        if (window->open_popup != popup->number) SCR_LayoutPlaceFrame(menu, &MAKE(rect_t, at->x, at->y, 0, 0));
         count++;
     }
 }
 
-/* A click while a popup is open picks the row under it, or only closes the popup, as retail menus do. */
+/* A click while a popup is open picks the row under it, or only closes the popup, as retail menus do. A cvar popup
+ * stores the row; a command popup sends its command with the row's value. */
 static void CL_WindowPopupPick(clientWindow_t *window, vec2_t const *point) {
     uiFrame_t *popup = SCR_Frame(window->open_popup), *menu = popup ? CL_WindowPopupMenu(popup) : NULL;
+    cstring_t const command = CL_WindowPopupCommand(popup);
     windowCvar_t binding;
     uiListBox_t const *list;
     rect_t rows;
     int row;
+    char value[CMDARG_LEN], text[CMDARG_LEN * 2];
     window->open_popup = 0;
-    if (!menu || !CL_WindowCvarBinding(popup, &binding)) return;
+    if (!menu || (!command && !CL_WindowCvarBinding(popup, &binding))) return;
     list = menu->buffer.data;
     rows = Rect_inset(SCR_LayoutRect(menu), list->border);
     row = list->itemHeight > 0.0f ? (int)floorf((point->y - rows.y) / list->itemHeight) : -1;
-    if (Rect_contains(&rows, point) && row >= 0 && row < (int)CL_WindowMenuRows(menu))
+    if (!Rect_contains(&rows, point) || row < 0 || row >= (int)CL_WindowMenuRows(menu)) return;
+    if (!command) {
         CL_WindowSetCvar(&binding, (float)row);
+        return;
+    }
+    CL_WindowListSelectedText(menu, (int16_t)row, &MAKE(windowTextOut_t, .data = value, .size = sizeof(value)));
+    snprintf(text, sizeof(text), "%s %s", command, value);
+    Cmd_ForwardToServer(text);
 }
 
 static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
@@ -1009,12 +1027,14 @@ static void CL_WindowActivateFrame(clientWindow_t *window, uiFrame_t const *fram
     windowCvar_t binding;
     if (!window || !frame || window->blackout) return;
     if (CL_WindowRunCvarTransactionCommand(window, frame->onclick)) return;
-    if (CL_WindowCvarBinding(frame, &binding)) {
-        if (binding.kind == WINDOW_CVAR_POPUP)
-            window->open_popup = window->open_popup == frame->number ? 0 : frame->number;
-        else
-            CL_WindowSetCvar(&binding, binding.kind == WINDOW_CVAR_SLIDER ? frame->value
-                                                                         : (frame->value < 0.5f ? 1.0f : 0.0f));
+    bool const cvar = CL_WindowCvarBinding(frame, &binding);
+    if (CL_WindowPopupCommand(frame) || (cvar && binding.kind == WINDOW_CVAR_POPUP)) {
+        window->open_popup = window->open_popup == frame->number ? 0 : frame->number;
+        return;
+    }
+    if (cvar) {
+        CL_WindowSetCvar(&binding, binding.kind == WINDOW_CVAR_SLIDER ? frame->value
+                                                                     : (frame->value < 0.5f ? 1.0f : 0.0f));
         return;
     }
     if (CL_WindowIsCvarAction(frame->onclick)) {

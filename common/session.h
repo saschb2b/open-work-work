@@ -15,6 +15,7 @@ typedef enum {
     SESSION_MOVIE,
     SESSION_MODEL_CINEMATIC,
     SESSION_SAVE_NAMED, /* synchronous; never changes the world inline */
+    SESSION_SAVE_MULTIPLAYER, /* the same into the multiplayer saves' folder, without single-player companions */
 } sessionAction_t;
 
 typedef struct {
