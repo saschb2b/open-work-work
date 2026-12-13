@@ -106,8 +106,9 @@ the other force (`client lobby slot N: occupied=1 ... team=M ... name="Guest1"` 
 second force is one computer, so there a guest has nowhere to move.
 
 Under Full Observers or Referees the observers are a seat too, as in 1.29.2 on WarChasers (measured 2026-12-13, a
-fixed-settings map): a player's popup lists the forces, then Observer, which moves it to the first open observer
-row, and that row's popup lists the forces again. The host marks a force's slot `LOBBY_PICK_OBSERVE` as well, and an
+fixed-settings map): the observer rows follow the forces under GlobalStrings' `COLON_OBSERVERS` ("Observers:"),
+whatever force the W3I's masks give their map players (`GameSetup_BuildLines`); a player's popup lists the forces,
+then Observer, which moves it to the first open observer row, and that row's popup lists the forces again. The host marks a force's slot `LOBBY_PICK_OBSERVE` as well, and an
 observer row `LOBBY_PICK_TEAM | LOBBY_PICK_SEAT | LOBBY_PICK_OBSERVE`; the button steps through the forces and then
 the observers, each only with an open slot, and the server moves the player there as for a force. A free map's
 observer row still offers nothing. Tests: `server_lobby_observer_seats.*` (`make test-server-net`) and

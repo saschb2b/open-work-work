@@ -132,8 +132,9 @@ TEST(menu_lobby_start, a_custom_game_starts_alone) {
     mi = saved;
 }
 
-/* Under Full Observers a forces map's players may watch: with Spawns full the host's team button asks the server for
- * an observer row, and an observer row's player may move back to a force with an open slot. */
+/* Under Full Observers a forces map's players may watch: the observer rows follow the forces under "Observers:" (1.29.2
+ * on WarChasers), with Spawns full the host's team button asks the server for an observer row, and an observer row's
+ * player may move back to a force with an open slot. */
 TEST(menu_lobby_start, a_forces_map_seats_its_observers_on_the_observer_rows) {
     menuImport_t saved = mi;
     lobbyState_t state = { .active = true, .map_path = MLT_FORCES, .slot_count = 5, .teams = 2, .local_slot = 4,
@@ -150,9 +151,20 @@ TEST(menu_lobby_start, a_forces_map_seats_its_observers_on_the_observer_rows) {
             { .visible = true, .occupied = true, .client = 1, .map_player = 4, .type = LOBBY_SLOT_HUMAN,
               .team = LOBBY_TEAM_OBSERVER, .color = 4, .handicap = 100, .picks = 0x32, .name = "Guest" },
         } };
+    rect_t container, rect;
+    frameDef_t const *header;
+
     test_glue_setup();
     mlt_host(MLT_FORCES, MLT_FULL_OBSERVERS);
     T_NOT_NULL(strstr(captured_command, "lobby_picks 2 0x3f 0x3f 0x3f 0x3f 0x32 "));
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    header = UI_FindFrame("CreateGameForce2");
+    T_STREQ(header ? header->Text : "", "Fixture Observers:");
+    T_ASSERT(header && UI_FrameLaidOutRect(header, &rect));
+    T_FEQ(rect.y, container.y + 6 * 0.025f, 0.0001f); /* Defenders and its two slots, Spawns and its two, Observers: */
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot4"), &rect));
+    T_FEQ(rect.y, container.y + 7 * 0.025f, 0.0001f);
     mlt_sent[0] = '\0';
     Cmd_ExecuteString("menu_game_setup_slot_team_next 0"); /* both Spawns slots hold computers */
     T_STREQ(mlt_sent, "lobby_pick 0 255 0 100\n");

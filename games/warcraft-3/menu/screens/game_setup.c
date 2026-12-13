@@ -729,23 +729,26 @@ static uint32_t GameSetup_DefaultTeamForSlot(mapInfo_t const *info, uint32_t map
 }
 
 /* The slot list from top to bottom: each force that has a slot, its name first, then the slots of no force (none
- * in a map's own lobby; a plain list is all of them). */
+ * in a map's own lobby; a plain list is all of them). Under forces the observer rows come last under "Observers:", as
+ * 1.29.2's WarChasers lobby shows them (2026-12-13), whichever force the W3I's masks give their map players; their
+ * header is line group `forces`, which the slots of no force never head. A free map's observer rows have no header. */
 static void GameSetup_BuildLines(void) {
     uint32_t const forces = GameSetup_GroupsByForce() ? MIN(setup.map_info.num_teams, MAX_PLAYERS) : 0;
 
     setup.num_lines = 0;
-    FOR_LOOP(force, forces + 1) {
+    FOR_LOOP(force, forces + 2) {
         bool headed = force == forces;
 
         FOR_LOOP(i, MAX_PLAYERS) {
             uint32_t const mask = 1u << setup.configs[i].map_player;
+            bool const watch = forces && forces < MAX_PLAYERS && setup.configs[i].team == LOBBY_TEAM_OBSERVER;
             uint32_t own = 0;
 
             while (own < forces && !(setup.map_info.teams[own].playerMasks & mask)) own++;
-            if (!setup.configs[i].visible || own != force)
+            if (!setup.configs[i].visible || (watch ? forces + 1 : own) != force)
                 continue;
             if (!headed)
-                setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .header = true, .index = force);
+                setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .header = true, .index = MIN(force, forces));
             headed = true;
             setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .index = i);
         }
@@ -910,8 +913,9 @@ static bool GameSetup_PlaceLine(frameDef_t *frame, uint32_t line) {
     return shown;
 }
 
-/* A force's name over its slots, as the W3I names it. The original has no FDF for this line; it is a label text
- * (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
+/* A force's name over its slots, as the W3I names it, or "Observers:" over the observer rows (GameSetup_BuildLines;
+ * TODO: "Referees:" under Referees is GlobalStrings' COLON_REFEREES, not measured). The original has no FDF for this
+ * line; it is a label text (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
 static void GameSetup_DrawHeader(uint32_t line) {
     uint32_t const force = setup.lines[line].index;
     frameDef_t const *template = UI_FindFrame("StandardLabelTextTemplate"), *row = setup.slots[0].frames.PlayerSlot;
@@ -932,7 +936,10 @@ static void GameSetup_DrawHeader(uint32_t line) {
     }
     if (!GameSetup_PlaceLine(text, line))
         return;
-    GameSetup_ResolveMapString(setup.map_info.teams[force].name, name, sizeof(name));
+    if (force < setup.map_info.num_teams)
+        GameSetup_ResolveMapString(setup.map_info.teams[force].name, name, sizeof(name));
+    else
+        snprintf(name, sizeof(name), "%s", UI_GetString(GameSetup_Options() & WC3_MAP_REFEREES ? "COLON_REFEREES" : "COLON_OBSERVERS"));
     UI_SetText(text, "%s", name);
 }
 

@@ -42,6 +42,7 @@ StringList {
     GAMENAME "Fixture Local Game (%s)",
     GAMELIST_REFEREES " (fixture referees)",
     OBSERVER "Fixture Observer",
+    COLON_OBSERVERS "Fixture Observers:",
     REFEREE "Fixture Referee",
     NA "Fixture N/A",
     NEED_AT_LEAST_TWO "Fixture At least two non-observer players",
