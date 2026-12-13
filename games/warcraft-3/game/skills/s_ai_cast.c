@@ -643,6 +643,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
 static bool ai_cast_any(edict_t *unit, bool idle) {
     uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES], count = 0;
     uint32_t const capacity = sizeof(codes) / sizeof(*codes), *added = unit->unit_state->overrides.added;
+    bool cast = false;
 
     if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment)
@@ -652,9 +653,11 @@ static bool ai_cast_any(edict_t *unit, bool idle) {
         if (added[i] && count < capacity) codes[count++] = added[i];
     FOR_LOOP(i, MAX_HERO_ABILITIES)
         if (unit->unit_state->ranks[i].level && count < capacity) codes[count++] = unit->unit_state->ranks[i].code;
+    S_SpellIssues(unit); /* its casts issue their orders first, as 1.29.2's do (#872) */
     FOR_LOOP(i, count)
-        if (ai_cast_code(unit, codes[i], idle)) return true;
-    return false;
+        if ((cast = ai_cast_code(unit, codes[i], idle))) break;
+    S_SpellIssues(NULL);
+    return cast;
 }
 
 /* Is `unit` one no player micro-manages: a unit of a computer player whose AI script runs, or of Neutral Hostile?
