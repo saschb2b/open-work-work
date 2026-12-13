@@ -8,8 +8,9 @@ void setup_test_world(void);
 
 static float strip, text_x, icon_x;
 
-/* Capture both kinds of first cell, relative to MultiboardListContainer. */
-static void capture(pfWriteType_t type, void const *data) {
+/* Capture both kinds of first cell, relative to MultiboardListContainer. Prefixed: the test library is one unity
+ * build, where t_dialog_choices.c's capture and discard share the scope. */
+static void mbi_capture(pfWriteType_t type, void const *data) {
     uiFrame_t const *f = data;
     if (type != PF_UIFRAME || !f) return;
     if (f->flags.type == FT_FRAME && (f->flagsvalue & UIFLAG_SIZE_TO_CONTENT))
@@ -20,7 +21,7 @@ static void capture(pfWriteType_t type, void const *data) {
         icon_x = f->points.x[FPP_MIN].offset / (float)UI_FRAMEPOINT_SCALE;
 }
 
-static void discard(edict_t *ent) { (void)ent; }
+static void mbi_discard(edict_t *ent) { (void)ent; }
 
 TEST(wc3_multiboard_insets, first_icon_and_plain_text_share_the_body_margin) {
     void (*write)(pfWriteType_t, void const *) = gi.Write;
@@ -43,7 +44,7 @@ TEST(wc3_multiboard_insets, first_icon_and_plain_text_share_the_body_margin) {
     G_SetMultiboardDisplayed(board, NULL, true);
     G_LayOutDisplayedBoards();
     strip = text_x = icon_x = 0;
-    gi.Write = capture, gi.unicast = discard;
+    gi.Write = mbi_capture, gi.unicast = mbi_discard;
     UI_WriteMultiboard(&g_edicts[0]);
     gi.Write = write, gi.unicast = send;
     G_ClearMultiboardRegistry();

@@ -17,6 +17,9 @@ The harness, fixtures and worked examples are in `CONTRIBUTING.md` and
 - **A new test goes in a new file.** `games/warcraft-3/game/tests/t_<topic>.c` (in-engine) and
   `games/warcraft-3/tests/test_editor_<topic>.c` (the editor) are found by name: no makefile line, no list to
   extend. Adding to a file that other open pull requests also add to is what makes them conflict.
+- **Prefix a test file's `static` names** (`mbi_capture`, `cmnn_find_unit`): the in-engine test library is one unity
+  build, so every `t_*.c` shares one file scope. Two pull requests that each add a `static void capture` pass alone
+  and break `dev` together.
 - **Run only what you are writing.** `tools/oww.py test wc3-engine 'wc3_save.rejects*'` builds the test program and
   runs the matching tests (The Frozen Throne's data; `--roc` for Reign of Chaos);
   `tools/oww.py test commands 'editor.*'` does the same for a unit suite. The answer is the failing assertions with
