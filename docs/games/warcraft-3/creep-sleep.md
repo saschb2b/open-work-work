@@ -126,10 +126,11 @@ a placeholder. `CAbilitySleepAlways` currently supplies shared exit behavior to
 ## Player-wide creep sleep switch
 
 Warcraft's `EnableCreepSleepBJ` writes
-`PLAYER_STATE_NO_CREEP_SLEEP` on `PLAYER_NEUTRAL_AGGRESSIVE`.  Open Work Work already
-allows that playerstate index through the generic 32-slot player-state storage;
-natural sleep now consumes it when deciding whether an idle hostile creep may
-enter sleep.
+`PLAYER_STATE_NO_CREEP_SLEEP` on `PLAYER_NEUTRAL_AGGRESSIVE`. Natural sleep reads
+that player's `jass.no_creep_sleep` before an idle hostile creep can enter sleep.
+`G_PlayerStateSlot` maps state 25 there for every player. The HUD writes the
+cursor model to `ps.stats[25]` each frame for connected players, which hid the
+collision in tests that only exercised Neutral Hostile.
 
 The Blizzard.j disable path also explicitly wakes Neutral Hostile units after
 setting the state.  That wake-all behavior is supplied by the script's

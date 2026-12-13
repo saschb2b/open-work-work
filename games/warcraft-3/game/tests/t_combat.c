@@ -405,7 +405,7 @@ TEST(wc3_effects, natural_creep_sleep_uses_persistent_acsp_overhead_target_art) 
     target->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
     ((sleep_t *)G_AddSleep(target))->can_sleep = true;
     target->s.radius = 32.0f;
-    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] = 0;
+    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep = 0;
 
     G_SetTimeOfDay(game.constants.duskTimeGameHours);
     G_UpdateTimeOfDay();
@@ -454,7 +454,7 @@ TEST(wc3_combat, positive_damage_wakes_natural_creep_sleep) {
     target->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
     ((sleep_t *)G_AddSleep(target))->can_sleep = true;
     attacker->s.player = 0;
-    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] = 0;
+    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep = 0;
 
     G_SetTimeOfDay(game.constants.duskTimeGameHours);
     G_UpdateTimeOfDay();

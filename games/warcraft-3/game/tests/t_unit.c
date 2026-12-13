@@ -1243,7 +1243,7 @@ TEST(wc3_unit, neutral_creep_natural_sleep_tracks_night_and_wakes_at_dawn) {
     reset_test_entities();
     setup_test_world();
     edict_t *creep = make_unit(0, 0);
-    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
+    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep;
     UnitData_t data = *creep->data.UnitData;
     UnitBalance_t balance = *creep->data.UnitBalance;
     UnitUI_t ui = *creep->data.UnitUI;
@@ -1288,7 +1288,7 @@ TEST(wc3_unit, no_creep_sleep_player_state_blocks_new_natural_sleep) {
     reset_test_entities();
     setup_test_world();
     edict_t *creep = make_unit(0, 0);
-    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
+    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep;
 
     G_InitUnitOrders(creep);
 
@@ -1329,7 +1329,7 @@ TEST(wc3_unit, unit_add_sleep_policy_is_neutral_only_and_wakes_when_disabled) {
     T_ASSERT(!G_UnitCanSleep(player_unit));
     T_ASSERT(!G_GetSleep(player_unit) || !G_GetSleep(player_unit)->can_sleep);
 
-    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] = 0;
+    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep = 0;
     G_SetTimeOfDay(game.constants.duskTimeGameHours);
     G_UpdateTimeOfDay();
     ai_stand(neutral);

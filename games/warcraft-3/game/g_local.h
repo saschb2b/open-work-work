@@ -726,6 +726,7 @@ typedef struct {
 /* Persistent player-native state, initialized by spawn and consumed by JASS, score, economy and HUD. */
 typedef struct {
     uint32_t race_pref, controller;
+    uint32_t no_creep_sleep; /* playerstate 25, independent of the connected player's cursor */
     uint8_t tax[MAX_PLAYERS][PLAYERSTATE_LUMBER_GATHERED + 1];
     float handicap; /* SetPlayerHandicap / lobby slot: multiplier on unit types' hit points, 1 = authored */
     float handicap_xp;
@@ -4045,7 +4046,6 @@ void G_SetUnitColorOverride(edict_t *unit, uint32_t color);
 void G_ClearUnitColorOverride(edict_t *unit);
 void G_RecomputePlayerUpkeep(gameClient_t *client);
 void G_PlayerScoreObserveFood(gameClient_t *client);
-void G_PlayerScoreSetGathered(gameClient_t *client, uint32_t state);
 void G_PlayerScoreUnitTrained(edict_t *unit);
 void G_PlayerScoreSnapshotHeroes(wc3ScorePlayerSnapshot_t *player);
 void G_PlayerScoreExperienceGained(edict_t *hero, uint32_t amount);
@@ -4862,6 +4862,7 @@ cstring_t G_CurrentSyncData(void);
 bool G_EventSubjectIsCurrent(event_t *);
 void G_UnitPositionChanged(edict_t *, vec2_t const *);
 void G_JassVariableChanged(cstring_t, float, float);
+uint32_t *G_PlayerStateSlot(gameClient_t *client, uint32_t state);
 float G_PlayerStateValue(uint32_t player, uint32_t state);
 void G_CheckPlayerStateEvents(void);
 bool G_LimitMatches(uint32_t, float, float);
