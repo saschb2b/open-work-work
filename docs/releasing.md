@@ -11,23 +11,28 @@ walks an agent through the same steps.
    what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, opens a fresh empty `## Unreleased` above it
    and deletes the files. Order the entries by what matters to players, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
    says. Merge that release commit through a pull request once CI passes.
-2. Fast-forward `main` to `dev`, then push an annotated tag:
+2. Record the full SHA of the candidate on `dev`. Start [full CI](checks.md#ci-is-the-gate) unless a nightly
+   run already passed for that SHA. Confirm the run's head SHA if another merge landed during dispatch.
 
    ```sh
-   git fetch origin
-   git merge-base --is-ancestor origin/main origin/dev
-   git push origin origin/dev:refs/heads/main
-   git tag -a vX.Y.Z -m "Open Work Work X.Y.Z" origin/dev
-   git push origin vX.Y.Z
+   git fetch origin dev
+   candidate=$(git rev-parse origin/dev)
+   gh workflow run ci.yml --ref dev
+   gh run list --workflow ci.yml --branch dev --commit "$candidate"
+   # Once full CI passes and publication is authorized
+   python3 tools/oww.py release-check "$candidate" --promote X.Y.Z
    ```
 
-   This needs no checkout of `main`. If `origin/main` is not an ancestor of `origin/dev`, `main` has commits `dev`
-   lacks; stop and resolve that instead of forcing.
+   Without `--promote` the command only checks CI. It requires the latest manual or nightly run on this commit
+   to pass, including each platform job. A skipped job cannot qualify. Promotion checks that the commit descends
+   from `origin/main` and belongs to `origin/dev`, then atomically pushes that SHA to `main` and the annotated
+   tag. Later merges stay on `dev`. Stop on an ancestry failure. Never force a push.
 3. The tag triggers [release.yml](https://github.com/saschb2b/open-work-work/blob/main/.github/workflows/release.yml).
+   Before publication, `candidate` verifies the tagged commit again and pins all checkouts to it.
    Its `linux`, `windows` and `macos` jobs build with `OWW_VERSION=X.Y.Z` (the version the game reports and its updater
    compares, [The game's own updates](updates.md)), check that the build carries it, and package it with
    `dist-scripts/linux/package.sh`, `dist-scripts/windows/package.sh` and `dist-scripts/macos/package.sh` (the same
-   scripts CI runs on every push).
+   scripts used by full CI).
    The `publish` job then writes `update.json` (`tools/update_manifest.py`) and `SHA256SUMS.txt` and publishes
    the release as GitHub's latest. Its notes are the players' page `docs/releases/<tag>.md` with its pictures at
    the tag, else the `## X.Y.Z` section of `CHANGELOG.md` (`tools/release_notes.py`). It fails if there is
@@ -145,7 +150,7 @@ same runner images, and a tag should not fail because a runner's compiler change
 
 A Linux program needs the glibc it was built against or a newer one, so the Linux files are built on an old system:
 `release.yml`'s `linux` job runs in the `ubuntu:22.04` container (glibc 2.35; the runner's own Ubuntu 24.04 has 2.39),
-and CI's `release build (Linux)` job builds and packages in the same image on every push. Both install
+and full CI's `release build (Linux)` job builds and packages in the same image. Both install
 `tools/ci/apt-packages.txt` with plain `apt-get` (the container starts bare and as root, without `sudo` or the
 `linux-deps` cache); the release job first installs `git` and `openssh-client` for its checkouts. The AppImage
 bundles that image's SDL2 (2.0.20). The other CI jobs and `tools/ci/Dockerfile` stay on Ubuntu 24.04.
@@ -178,8 +183,9 @@ with a bounded `+com_frame_limit` run; install `Open-Work-Work-X.Y.Z-Setup.exe` 
 menu. A copy of the previous release started without
 `+com_frame_limit` offers the update in its main menu.
 
-To rebuild an existing tag after fixing the workflow, dispatch it manually. `publish=true` uploads the assets to
-that tag's release (replacing those with the same name); `publish=false` only builds:
+To rebuild an existing tag after fixing the workflow, dispatch it manually. `publish=true` requires the same
+full CI evidence on the tagged commit and replaces matching assets. Use `publish=false` for a diagnostic build,
+including on older tags without qualifying CI records.
 
 ```sh
 gh workflow run release.yml --repo saschb2b/open-work-work --ref main -f tag=vX.Y.Z -f publish=true

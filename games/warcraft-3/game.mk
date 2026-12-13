@@ -334,6 +334,7 @@ test-update-manifest:
 .PHONY: test-pr-merge
 test-pr-merge:
 	python3 tests/test_pr_merge.py
+	python3 tests/test_ci_policy.py
 
 # Retail runs under Wine (tools/oww_retail.py) leave no Xvfb or Wine process behind, against fake Xvfb and Wine.
 .PHONY: test-oww-retail

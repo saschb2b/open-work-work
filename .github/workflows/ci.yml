@@ -1,31 +1,34 @@
 name: CI
 
-# Every push to main or dev and every pull request. CI is the gate (AGENTS.md, "Build and verify"):
-# warnings fail every build (WERROR=1), make lint's baselines only shrink, the whole test suite runs, and the docs
-# build strictly. CI never has Warcraft III data; checks that need it stay local (tools/oww.py shot).
+# The default branch is dev. Full runs there qualify a commit for release (tools/oww_release.py).
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
+  schedule:
+    - cron: '37 2 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # A pull request's newer push cancels its older run; every main/dev commit runs to the end.
-  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  # Finish the current dev test and keep only the newest pending push. Never displace a release check.
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
+    # Keep the existing required check name, including for documentation-only PRs.
     name: changes (docs only?)
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      full: ${{ steps.filter.outputs.full }}
     steps:
       - id: filter
         env:
@@ -34,23 +37,31 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           CHANGED: ${{ github.event.pull_request.changed_files }}
         run: |
-          # Pushes to main/dev and manual runs build everything; a pull request that only touches
-          # documentation skips the builds and tests (lint and the docs build still run).
-          if [ "$EVENT" != "pull_request" ] || [ "${CHANGED:-0}" -ge 3000 ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          # The PR files API caps results at 3000. Include both sides of renames.
+          if [ "$EVENT" != "pull_request" ] || [ "${CHANGED:-3000}" -ge 3000 ]; then
+            printf 'code=true\nfull=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')
           code=false
+          full=false
           while IFS= read -r f; do
             case "$f" in
+              Makefile|*.mk|.github/workflows/*|.github/actions/*|tools/ci/*|tools/build-*|tools/oww_release.py|\
+              dist-scripts/*|packaging/*|port/*|common/macos.c|*.m|*.mm|*.rc|*.nsi|recomplauncher.json)
+                code=true
+                full=true
+                break ;;
               docs/*|web/*|*.md|mkdocs.yml|requirements-docs.txt|LICENSE|.github/ISSUE_TEMPLATE/*|.github/FUNDING.yml) ;;
-              *) code=true; echo "builds needed: $f"; break ;;
+              *) code=true ;;
             esac
           done <<< "$files"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          printf 'code=%s\nfull=%s\n' "$code" "$full" >> "$GITHUB_OUTPUT"
 
   scripts:
     name: scripts (shellcheck, actionlint)
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -69,6 +80,7 @@ jobs:
 
   lint:
     name: lint (make lint)
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -80,6 +92,7 @@ jobs:
 
   docs:
     name: docs (mkdocs --strict)
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -107,7 +120,7 @@ jobs:
   browser:
     name: browser (WebAssembly)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -125,7 +138,8 @@ jobs:
   test:
     name: build and test (Linux)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # The classifier is skipped on dev pushes, which always test the integrated tree.
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -151,10 +165,9 @@ jobs:
   release-linux:
     name: release build (Linux)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    # The release's own image (release.yml, linux): every push proves the oldest system a tag builds for still
-    # compiles and packages. Bare and root, so the packages come from apt-get, not linux-deps' cache.
+    # Match the release's oldest supported system. Packaging needs apt's installed package metadata.
     container: ubuntu:22.04
     steps:
       - uses: actions/checkout@v7
@@ -165,7 +178,7 @@ jobs:
           apt-get update
           grep -v '^#' tools/ci/apt-packages.txt | xargs env DEBIAN_FRONTEND=noninteractive \
             apt-get install -y --no-install-recommends
-      # The release's LGPL FFmpeg (dist-scripts/ffmpeg/build.sh), so every push proves what a tag will ship.
+      # Use the release's LGPL FFmpeg.
       - name: LGPL FFmpeg
         run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (BUILD=release; -O2 adds warnings the debug build lacks)
@@ -188,7 +201,7 @@ jobs:
   windows:
     name: release build (Windows)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -244,7 +257,7 @@ jobs:
   macos:
     name: release build (macOS)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -260,7 +273,7 @@ jobs:
           key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
       - name: Pinned shared SDL2
         run: bash dist-scripts/macos/deps.sh
-      # The release's LGPL FFmpeg (dist-scripts/ffmpeg/build.sh), so every push proves what a tag will ship.
+      # Use the release's LGPL FFmpeg.
       - name: LGPL FFmpeg
         run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (BUILD=release, Apple Clang warns where GCC doesn't)
