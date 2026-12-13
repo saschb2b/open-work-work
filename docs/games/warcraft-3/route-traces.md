@@ -50,8 +50,11 @@ for a 32-wide gap got none.
   4986 and 4982 in s2 on EchoIsles, 4999 and 4979 in s7) and take the same time within a second (s1: 26.2 and 25.4 s).
 - **The order after arrival.** `GetUnitCurrentOrder` reads 0 for every stopped unit in both games
   ([#683](https://github.com/saschb2b/open-work-work/issues/683)).
-- **Gaps and corners.** Neither game lets the Knight through the 64 gap: both walk round the row (3082 and 3208
+- **Gaps and corners.** Neither game lets the Knight through the 64 gap: both walk round the row (3082 and 3031
   units). The Footman's walk through it and both corner walks end within 21 units of each other.
+- **Pit.** With the camp cleared, the Peasant walks southwest first. Taking the
+  [shared route around the pit](pathfinding.md#wc3-mover-owned-retained-routes-patch-2) cut the walk from
+  4366 units in 23.0 s to 3582 in 19.1 s, against 3580 in 19.4 s in 1.29.2.
 - **Trees.** Behind a tree line and into a forest, both games end within 16 units of each other.
 - **Arrival.** Once within 300 of a crowded point, a unit stops 1 to 4 s later in 1.29.2 and 1.0 to 2.4 s later in
   Open Work Work ([arriving at a crowd](move-crowd-arrival.md), issue
