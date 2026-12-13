@@ -1896,10 +1896,16 @@ void G_BotSetCaptainHome(player_t *player, int32_t which, float x, float y) {
     vec2_t home;
     if (!bot) return;
     home = MAKE(vec2_t, x, y);
-    if (which == 1 || which == 3) bot->captains[BOT_CAPTAIN_ATTACK].home = home;
-    if (which == 2 || which == 3) bot->captains[BOT_CAPTAIN_DEFENSE].home = home;
-    bot->captains[BOT_CAPTAIN_ATTACK].home_valid |= which == 1 || which == 3;
-    bot->captains[BOT_CAPTAIN_DEFENSE].home_valid |= which == 2 || which == 3;
+    /* A captain's target widget takes one ground cell. Keep the requested point for AImove (#1165). */
+    edict_t marker = MAKE(edict_t, .svflags = SVF_MONSTER);
+    vec2_t widget;
+    G_FindUnitUnstuckPosition(&marker, &home, &widget);
+    FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
+        if (which != 3 && which != (int32_t)i + 1) continue;
+        bot->captains[i].home = home;
+        bot->captains[i].home_widget = widget;
+        bot->captains[i].home_valid = true;
+    }
 }
 
 /* BZ_COMPAT_GUESS: TeleportCaptain relocates the *attack captain's logical*
@@ -3083,9 +3089,9 @@ static void G_BotTownHome(bot_t *bot) {
     FOR_LOOP(i, ARRAY_COUNT(bot->towns)) {
         edict_t *hall = bot->towns[i].hall, *mine = hall ? G_BotTownMine(bot->player, i) : NULL;
         if (!hall) continue;
-        FOR_LOOP(c, mine ? BOT_CAPTAIN_COUNT : 0) {
-            bot->captains[c].home = Vector2_lerp(&hall->s.origin2, &mine->s.origin2, 0.5f);
-            bot->captains[c].home_valid = true;
+        if (mine) {
+            vec2_t home = Vector2_lerp(&hall->s.origin2, &mine->s.origin2, 0.5f);
+            G_BotSetCaptainHome(bot->player, 3, home.x, home.y);
         }
         return;
     }

@@ -28,6 +28,23 @@ folder of the AI workers' notes, with their logs.
 - **The other melee scripts** also sent Ghoul, Shade, Kodo Beast, Grunt, Archer and Crypt Fiend walking.
   Peon, Acolyte and Wisp did not walk. Orc used (256, 288). Night Elf used (288, 352) with its Tree of Life
   at (64, 128). Undead gathered at (256, 288) but the walk widget stood at (240, 336) (#1165).
+
+### A walk target can differ from the gathering point
+
+The Undead offset depended on the starting workers. Moving the Acolytes and Ghoul away before
+`MeleeStartingAI` put the widget at (256, 288). Placing Human Peasants at the three Acolyte positions
+(257, 304), (341, 304) and (299, 368) reproduced (240, 336) with a Human AI. The first free single
+cell in the [placement search](unit-placement-cells.md) is centred there. Later workers crossing the
+point do not continually replace the target. Both runs gathered at (256, 288).
+
+Adding and removing a Farm near this start after the AI began left the target unchanged. At the opposite
+start, use a Footman **east** of the hall at (1500, 500). The west spot is an isolated pocket and gave
+repeated point orders. Both Human and Undead returned a target at (-320, -224) from the east, then
+(-336, -272) in the scenes after a Farm at (-320, -192). The gathering point remained (-320, -224).
+The timing of that later displacement still needs a separate control (#1165).
+
+### Units and their orders on the walk
+
 - **Which units walk**: Footman, Knight, Rifleman, Priest, Sorceress, Paladin, Gryphon Rider, Siege Engine, Flying
   Machine, Water Elemental, a Grunt and a Sheep given to the Human computer. Not a Peasant or Militia: the AI sends them to harvest instead (a new Peasant issues
   851974, `harvest`, `stop`, 851974, `harvest` on the mine). Not artillery: a Mortar Team, Catapult, Meat Wagon or
@@ -111,7 +128,7 @@ Footman at 40% beside it and a stop at 1 s, the Paladin ordered its **own** Holy
 - while the player's AI script runs and its defence captain has a home, a unit that is no structure and no worker
   (`G_UnitIsWorker`, the Peon classification) joins `bot_t.homing`;
 - of those, one that does not harvest gold (`S_HarvestGathers`) and has no `artillery` or `aline` first weapon
-  publishes a target order `move` on a shared waypoint at the home and walks there (`order_move`, as the captains'
+  publishes a target order `move` on a shared waypoint at the home widget and walks there (`order_move`, as the captains'
   other moves do: the script path refuses a `move` on a widget that is no unit).
 
 `G_BotGatherHome`, from `G_BotRunFrame`, drops dead units from `homing`, publishes 851974 twice for a gathered unit
@@ -124,8 +141,9 @@ walkable cell beside the trees even when the requested point is blocked. Patrol 
 the order. `ai_stand` tells `G_BotIdleCast` when a Hero cast on its own, so a scripted spell with the same order
 ID does not cause a return.
 
-`G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine)
-and marks it `home_valid`, as `SetCaptainHome` does. With no hall and mine the AI has no home and nothing walks.
+`G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine).
+`G_BotSetCaptainHome` keeps this point for gathering and places `home_widget` once with
+`G_FindUnitUnstuckPosition`. With no hall and mine the AI has no home and nothing walks.
 The stock `common.ai` calls `CreateCaptains` during `StandardAI`. Clearing their orders and membership erased
 both destinations, so `G_BotCreateCaptains` must initialise the town home again. The old `test_idle.ai`
 fixture skipped that call. `test_create_captains.ai` exercises it.
