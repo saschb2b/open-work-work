@@ -72,6 +72,11 @@ WC3 object data is evaluated on the game side before the renderer sees a
 contact:
 
 - `hideOnMinimap` (`uhom`) controls the ordinary unit/building representation.
+- Only a player's Hero (owner below Neutral Hostile, 24) gets the Hero marker. A Hero of Neutral Hostile, Neutral
+  Passive or the other two neutral players is an ordinary contact. Probe `mm2.w3m` (BootyBay, fog and mask off,
+  six Paladins: Player 1's, Neutral Passive's and Neutral Hostile's, each running and paused): 1.29.2 drew the Hero
+  glow only on Player 1's two, paused or not. Hero Arena X's 57 Neutral Passive stall Heroes are small dots in
+  1.29.2. Test: `wc3_minimap_neutral_hero.*`.
 - `hideHeroMinimap` (`uhhm`) independently controls the dedicated Hero marker.
   With only the Hero marker disabled, the entity falls through to its ordinary
   representation; when the generic minimap display is also hidden, no automatic
