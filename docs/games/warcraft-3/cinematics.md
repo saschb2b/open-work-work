@@ -59,11 +59,28 @@ Cinematic filters use five player-state fields: `cinefilter_image`,
 `CinematicFadeBJ` and `CinematicFilterGenericBJ` call sets a mask texture
 (`White_mask`, `Black_mask`, `DreamFilter_Mask`, ...), so all WC3 fades go
 through this path; WC3 no longer writes `cinefade`. `G_RunClients()`
-interpolates the authored RGBA. Plain fade masks (`White_mask`, `Black_mask`
-have no alpha channel) keep the authored alpha, so a fade to black reaches
-opaque. `SetCineFilterTexture` reads the mask's image header; masks with their
-own alpha (`DreamFilter_Mask`) draw at half the authored alpha, which matches
-the lighter retail vignette in footage of the Gul'dan glyph scenes. Alpha 0 means hidden (not displayed, or cutscene skipped).
+interpolates the authored RGBA and publishes it as it is, whether or not the
+texture has an alpha channel, so a fade to black reaches opaque. Alpha 0 means
+hidden (not displayed, or cutscene skipped).
+
+**1.29.2 multiplies the texture's own alpha by the authored alpha, nothing
+more** (#891). Measured 2026-12-13 at 800x600 (probes `bl1` and `bl2`, BLEND,
+white at alpha 255, each filter against a shot without it):
+
+| Filter texture | Its header and alpha band | 1.29.2 drew it |
+|---|---|---|
+| Battleships Crossfire's `BSCFX.blp`, 1024x512 JPEG | `alphaBits` 0, 8 and 9 (patched copies), band 255 | opaque, the same three times |
+| that map's `war3mapMap.blp`, 256x256 JPEG | `alphaBits` 0, 8 and 9 (patched copies), band 255 | opaque, the same three times |
+| `DreamFilter_Mask.blp`, 64x64 JPEG | `alphaBits` 8, band 0 to 228 | each world pixel moved toward white by about the band's alpha at that point (0.78 to 0.74-0.79, 0.46 to 0.42-0.46) |
+
+Ours halved the alpha of any filter whose header declared alpha bits, a rule
+taken from footage of the Gul'dan glyph scenes; it showed `BSCFX.blp` as a
+pale, see-through overlay over the sea. The header's `alphaBits` changes
+nothing in 1.29.2's drawing of a JPEG BLP. A 4-band JPEG without an Adobe
+marker decodes to its raw bands (ours: `STBI_WARCRAFT3_BLP_JPEG_RGBA_BANDS`);
+Pillow assumes Adobe's inverted CMYK for such a file and shows its bands as
+a negative, which is not what the file holds. Test:
+`wc3_cinefilter_mask_alpha.*`.
 `SetCineFilterBlendMode` maps the JASS `blendmode` constants onto `BLEND_MODE`
 with `G_BlendModeFromJass()`: JASS has no ADDALPHA entry, so its MODULATE and
 MODULATE_2X values are one below the engine's. The start/end UV boxes are
