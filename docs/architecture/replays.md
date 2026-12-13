@@ -199,14 +199,15 @@ list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_lis
 | Control | Command | What |
 |---|---|---|
 | Save Replay | `scorescreen_replay` | the panel, its list the replays folder's replays (`GAME_CATALOG_REPLAYS`, newest first), its name box empty |
-| a row | (client) | fills the name box (`EditTarget`) |
+| a row | (client) | fills the name box (`EditTarget`); none is selected when the panel opens |
+| the name box, the list | (client) | Save is greyed until the box holds a name and Delete until a row is selected; Enter in the box clicks Save ([gated buttons](client-windows.md)) |
 | Save | `scorescreen_replay_save "<name>"` | copies `LastReplay.owr` to `<name>.owr` (`GAME_STORAGE_REPLAY`, the replays folder's top level only); a name a replay has, its case aside, asks first in Glue\DialogWar3.fdf's box (`OVERWRITE_REPLAY_MESSAGE`, `BZ_WC3_WINDOW_REPLAY_ASK`), whose Yes sends the command again with `yes` and saves over that replay's own spelling; then the panel closes and the score screen shows Replay Saved, greyed |
 | Delete | `scorescreen_replay_delete "<name>"` | asks (`DELETE_REPLAY_MESSAGE`), then removes the replay and shows the panel again with an empty name box |
 | Cancel, the box's No | `close_window` | closes the panel, or only the box |
 
-Not done yet (#843's second part): the `Autosaved` folder and "(up one level)" in the list, Save greyed until a name
-is typed and Delete until a row is selected, and Enter in the name box saving. For the shared chooser's borders
-and initial selection see [the in-game menu](../games/warcraft-3/in-game-menu.md).
+Not done yet (#843's second part): the `Autosaved` folder and "(up one level)" in the list, a double click opening a
+folder, and the rows' folder and replay icons. For the shared chooser's borders and initial selection see
+[the in-game menu](../games/warcraft-3/in-game-menu.md).
 
 ### Save Replay in 1.29.2
 
@@ -256,6 +257,9 @@ with the score screen queued and checks that the score screen is in `LastReplay.
 `games/warcraft-3/game/tests/t_score_replay.c` (`tools/oww.py test wc3-engine 'wc3_score_replay.*'`) drives the Save
 Replay panel through the real commands and the replays folder: its rows, a save, the overwrite and delete boxes, a
 refused name, and no panel without a replay or for another machine's player.
+`games/warcraft-3/game/tests/t_save_replay_gates.c` (`'wc3_save_replay_gates.*'`) checks that the panel names Save
+and Delete as its box's and list's gated buttons and Save as Enter's, with no row selected;
+`tests/test_net_window_gates.c` (`tools/oww.py test core 'net.window_gates*'`) checks the client keeps them current.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

@@ -35,7 +35,7 @@ Read a map's sizes with `mpqtool -mpq <map> cat war3map.j` (or `scripts\war3map.
 - `gmultiboard_s.cells` (`ARRAY`, count `rows * cols`) is one `gi.MemAlloc` block, row-major with stride `cols`,
   `NULL` when empty. `G_ResizeMultiboard` is its only owner: it keeps the cells both sizes share, starts new cells
   shown and empty, and refuses (logged) only more than `MAX_MULTIBOARD_CELLS`, the most cells one `MemAlloc(long)`
-  block holds where `long` is 32 bits (Windows), about 5.6 million. `G_FreeMultiboard` and
+  block holds where `long` is 32 bits (Windows). The limit is `INT32_MAX` divided by the cell size. `G_FreeMultiboard` and
   `G_ClearMultiboardRegistry` (map replacement, shutdown) release it.
 - A cell's value holds 1023 bytes with its colour codes (`MAX_MULTIBOARD_VALUE`); a longer one keeps its first bytes
   and is logged. Probe `mbv3.w3m` (2026-12-13): 1.29.2 drew a 26-letter gradient (338 bytes) and values of 101 to

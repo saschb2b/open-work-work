@@ -1800,6 +1800,7 @@ void G_BotRemoveGuardPosition(edict_t *unit) {
     bot_t *bot;
     uint32_t count;
     if (!unit) return;
+    G_BotRemoveHome(unit);
     bot = G_BotState(unit->s.player);
     if (!bot) return;
     count = ARRAY_COUNT(bot->guards);
@@ -1890,6 +1891,8 @@ void G_BotSetCaptainHome(player_t *player, int32_t which, float x, float y) {
     home = MAKE(vec2_t, x, y);
     if (which == 1 || which == 3) bot->captains[BOT_CAPTAIN_ATTACK].home = home;
     if (which == 2 || which == 3) bot->captains[BOT_CAPTAIN_DEFENSE].home = home;
+    bot->captains[BOT_CAPTAIN_ATTACK].home_valid |= which == 1 || which == 3;
+    bot->captains[BOT_CAPTAIN_DEFENSE].home_valid |= which == 2 || which == 3;
 }
 
 /* BZ_COMPAT_GUESS: TeleportCaptain relocates the *attack captain's logical*
@@ -2986,6 +2989,7 @@ void G_BotUnitReady(edict_t *unit) {
     bot_t *bot = unit && unit->s.player < MAX_PLAYERS ? G_BotState(unit->s.player) : NULL;
     G_BotApplyRepairToUnit(bot, unit);
     if (G_UnitIsHero(unit)) G_BotHeroChooseSkill(bot, unit);
+    G_BotSendHome(unit);
 }
 
 /* AI script paths are normally basenames; preserve an explicit archive path when a map supplies one.
@@ -3034,6 +3038,7 @@ void G_BotStop(uint32_t player) {
     if (bot->harvesters) gi.MemFree(bot->harvesters);
     if (bot->guards) gi.MemFree(bot->guards);
     if (bot->towns) gi.MemFree(bot->towns);
+    if (bot->homing) gi.MemFree(bot->homing);
     memset(bot, 0, sizeof(*bot));
 }
 
@@ -3045,6 +3050,23 @@ void G_BotRequestStop(uint32_t player) {
 
 void G_BotShutdown(void) {
     FOR_LOOP(player, MAX_PLAYERS) G_BotStop(player);
+}
+
+/* 1.29.2's computer sends its new units to the middle of its main hall and that town's Gold Mine (#1008): S + (256,
+ * 288) on Plunder Isle, from the hall at S and the mine at S + (512, 576), and S + (-320, -224) with the start
+ * locations swapped and the mine at S + (-640, -448). No melee script calls SetCaptainHome, so it is both captains'
+ * home until a script does. A player with no hall and mine as its AI starts has no home. */
+static void G_BotTownHome(bot_t *bot) {
+    G_BotTowns(bot->player);
+    FOR_LOOP(i, ARRAY_COUNT(bot->towns)) {
+        edict_t *hall = bot->towns[i].hall, *mine = hall ? G_BotTownMine(bot->player, i) : NULL;
+        if (!hall) continue;
+        FOR_LOOP(c, mine ? BOT_CAPTAIN_COUNT : 0) {
+            bot->captains[c].home = Vector2_lerp(&hall->s.origin2, &mine->s.origin2, 0.5f);
+            bot->captains[c].home_valid = true;
+        }
+        return;
+    }
 }
 
 /* Each bot gets a private JASS root because common.ai stores all policy state in globals. */
@@ -3102,6 +3124,7 @@ bool G_BotStart(player_t *player, cstring_t script, botMode_t mode) {
     }
     G_BOT_TRACE(playernum, NULL, "script_main_started", "entry=main");
     fprintf(stderr, "WC3 AI: player %u started %s\n", playernum, path);
+    G_BotTownHome(bot);
     return true;
 }
 
@@ -3142,5 +3165,6 @@ void G_BotRunFrame(void) {
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
+        G_BotGatherHome(bot);
     }
 }

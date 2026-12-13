@@ -726,6 +726,7 @@ typedef struct {
 /* Persistent player-native state, initialized by spawn and consumed by JASS, score, economy and HUD. */
 typedef struct {
     uint32_t race_pref, controller;
+    uint32_t no_creep_sleep; /* playerstate 25, independent of the connected player's cursor */
     uint8_t tax[MAX_PLAYERS][PLAYERSTATE_LUMBER_GATHERED + 1];
     float handicap; /* SetPlayerHandicap / lobby slot: multiplier on unit types' hit points, 1 = authored */
     float handicap_xp;
@@ -1511,7 +1512,7 @@ struct gmultiboardcell_s {
 /* Retail documents no multiboard size limit (docs/games/warcraft-3/multiboard-and-texttag.md#size-and-storage). One
  * board's cells are one gi.MemAlloc(long) block, and long is 32 bits on Windows, so this is the most cells a board can
  * hold on every platform; G_ResizeMultiboard refuses more and saves bound a corrupt count with it. */
-#define MAX_MULTIBOARD_CELLS ((uint32_t)(INT32_MAX / sizeof(struct gmultiboardcell_s))) // cells; ~5.6 million
+#define MAX_MULTIBOARD_CELLS ((uint32_t)(INT32_MAX / sizeof(struct gmultiboardcell_s)))
 
 /* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. Cells live in one block
  * of exactly rows*cols (ARRAY_COUNT(cells)), row-major with stride cols, NULL when empty; G_ResizeMultiboard owns it,
@@ -3041,6 +3042,7 @@ typedef struct {
     vec2_t home, goal;
     vec2_t position; /* TeleportCaptain logical control position, not world unit coordinates */
     bool position_valid;
+    bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
     uint32_t desired;
     uint32_t disadvantage_since; /* group-flee persistence timer; valid while disadvantage_active */
     bool disadvantage_active;
@@ -3103,6 +3105,24 @@ typedef enum {
     BOT_DISABLE_PATHING = 1 << 17, /* AI policy only; never ignore collision in orders */
 } botFlag_t;
 
+/* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
+ * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again. */
+typedef enum {
+    BOT_HOMING_OUT,
+    BOT_HOMING_GATHERED,
+    BOT_HOMING_HOME,
+} botHomingState_t;
+
+/* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
+ * the AI's end. Bot state is not saved. */
+typedef struct {
+    edict_t *unit;
+    uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
+    uint32_t look; /* level.time of the AI's first look at the unit; 0 once looked */
+    botHomingState_t state;
+    bool back; /* walking home at that look: the next order of its own that ends sends it home again */
+} botHoming_t;
+
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
 typedef struct {
     jass_t *vm;
@@ -3122,6 +3142,7 @@ typedef struct {
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
+    ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3155,7 +3176,7 @@ typedef struct {
     falseTimeofday_t false_time;
 } timeOfDay_t;
 
-/* Authored terrain-fog equation selector passed to generic renderer fog presentation. */
+/* Authored terrain-fog equation selector; CS_SCENE_FOG's style, generic fogEquation_t + 1 (environmental-fog.md). */
 typedef enum {
     WC3_ENV_FOG_NONE = 0,
     WC3_ENV_FOG_LINEAR,
@@ -3210,6 +3231,7 @@ typedef struct {
     bool referee;              /* a referee holds it: no timeout was counted and only a referee may resume */
     uint8_t used[MAX_PLAYERS]; /* pauses each player number has taken, out of WC3_PAUSE_TIMEOUTS */
     uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
+    uint32_t waiting;          /* player numbers holding an automatic LAN pause, one bit per missing guest */
 } playerPause_t;
 
 /* Save Game in a multiplayer game (g_mp_save.c, issue #554): who saved, each player once, and the "Saving Game..."
@@ -3266,6 +3288,7 @@ struct level_locals {
         char name[MAX_PATHLEN], description[MAX_TRIGSTR_LENGTH];
         uint32_t teams, players, game_types, game_type, map_flags;
         uint32_t placement, speed, difficulty, default_difficulty, resource_density, creature_density;
+        bool campaign_session; /* keeps the Gameplay difficulty row across mission changes and saves */
         uint32_t forced_start_locations;
         startLocationPriorities_t start_prio[MAX_PLAYERS], enemy_start_prio[MAX_PLAYERS];
     } setup;
@@ -3368,7 +3391,7 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result);
 bool G_GameResultDebugEnabled(void);
 void G_GameResultDebug(cstring_t format, ...);
 bool G_IsSinglePlayer(void);
-bool G_IsCampaignMapPath(cstring_t path); /* a stock or custom campaign's mission: the difficulty row, EndGame's menu */
+bool G_IsCampaignMapPath(cstring_t path); /* a stock or custom campaign's mission for EndGame's menu */
 void G_RequestEndGame(bool do_score_screen);
 void G_FlushScoreTransition(void);
 void G_FlushPausedScoreTransition(void);
@@ -3405,6 +3428,7 @@ void G_RequestRestartGame(bool do_score_screen);
 /* A one-shot map replacement carries difficulty only for a scripted level
  * transition or restart. Fresh menu launches use their profile preference. */
 bool G_HasPendingDifficultyTransition(void);
+void G_InitMapDifficulty(cstring_t map);
 bool G_TakeDifficultyTransition(cstring_t map, uint32_t *current, uint32_t *original_default);
 void G_RequestLoadGameMenu(void);
 void G_RequestLoadGameNamed(cstring_t name);
@@ -3544,6 +3568,9 @@ void G_BotFillGuardPosts(player_t *);
 void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
+void G_BotSendHome(edict_t *);
+void G_BotRemoveHome(edict_t *);
+void G_BotGatherHome(bot_t *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
 uint32_t G_BotCommandsWaiting(player_t *);
 int32_t G_BotLastCommand(player_t *);
@@ -3672,6 +3699,7 @@ void G_ObserversAfterConfig(void);
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
 #define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
 bool G_PauseReferee(gameClient_t const *client);
+bool G_RejoinPause(gameClient_t const *client, playerConnection_t state);
 bool G_PauseAllowed(gameClient_t const *client);
 bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);
@@ -4021,7 +4049,6 @@ void G_SetUnitColorOverride(edict_t *unit, uint32_t color);
 void G_ClearUnitColorOverride(edict_t *unit);
 void G_RecomputePlayerUpkeep(gameClient_t *client);
 void G_PlayerScoreObserveFood(gameClient_t *client);
-void G_PlayerScoreSetGathered(gameClient_t *client, uint32_t state);
 void G_PlayerScoreUnitTrained(edict_t *unit);
 void G_PlayerScoreSnapshotHeroes(wc3ScorePlayerSnapshot_t *player);
 void G_PlayerScoreExperienceGained(edict_t *hero, uint32_t amount);
@@ -4596,6 +4623,7 @@ uint32_t G_SoundIndexDuration(int);
 int G_UISoundIndex(cstring_t);
 void G_PlayUISoundForPlayer(edict_t *, cstring_t);
 int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped);
+uint32_t G_AbilityLoopSoundFlags(uint32_t ability_id);
 void G_PlayAbilityEffectSound(uint32_t ability_id, vec2_t const *point);
 void G_CastEffectSound(edict_t *caster, uint32_t code, spellTarget_t const *st); /* g_ability_sound.c */
 bool G_CastEffectSoundPlayed(uint32_t code);
@@ -4837,6 +4865,7 @@ cstring_t G_CurrentSyncData(void);
 bool G_EventSubjectIsCurrent(event_t *);
 void G_UnitPositionChanged(edict_t *, vec2_t const *);
 void G_JassVariableChanged(cstring_t, float, float);
+uint32_t *G_PlayerStateSlot(gameClient_t *client, uint32_t state);
 float G_PlayerStateValue(uint32_t player, uint32_t state);
 void G_CheckPlayerStateEvents(void);
 bool G_LimitMatches(uint32_t, float, float);
@@ -5001,6 +5030,7 @@ void order_stop(edict_t *);
 void order_stop_cleanup(edict_t *);
 void order_stop_queued(edict_t *);
 void G_CreepGuardInit(edict_t *);
+void G_PublishGuardOrders(edict_t *);
 void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
 void G_CreepGuardDamaged(edict_t *);

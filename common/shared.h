@@ -319,8 +319,7 @@ enum {
     CS_ENTITY_LIGHT_MODEL = 10, // decimal CS_MODELS index; optional entity environment light model
     CS_ORDER_MARKER = 11, // model path; server-authored point-order confirmation
     CS_ASSET_SCOPE = 12, // archive/directory scope for map-owned media, available before world registration
-    /* Generic scene-distance fog: "style start end density r g b".  Style 0 disables;
-     * positive styles currently share the renderer's linear start/end path. */
+    /* Generic scene-distance fog: "style start end density r g b". Style 0 disables; style - 1 is its fogEquation_t. */
     CS_SCENE_FOG = 13,
     /* Generic scene water tint: "r g b a" as normalized floats. Empty means neutral white. */
     CS_SCENE_WATER_COLOR = 14,
@@ -339,6 +338,14 @@ enum {
     CS_GENERAL = (CS_PLAYERSKINS+MAX_CLIENTS),
     MAX_CONFIGSTRINGS = (CS_GENERAL+MAX_GENERAL),
 };
+
+/* How scene fog thins with depth d, OpenGL's fixed-function fog modes: visibility (end - d) / (end - start), exp(-density
+ * d) or exp(-(density d)^2). CS_SCENE_FOG's style - 1; viewDef_t carries it to the fog shaders' u_fogParams.w. */
+typedef enum {
+    FOG_LINEAR,
+    FOG_EXP,
+    FOG_EXP2,
+} fogEquation_t;
 
 /* Parse CS_TICK_MSEC (real-time milliseconds per simulation tick), defaulting to FRAMETIME when unset or invalid. */
 static inline uint32_t Com_ParseTickMsec(char const *value) {
@@ -1336,6 +1343,8 @@ typedef struct {
     color32_t cursorColor;
     uint32_t maxChars;
     UINAME id;
+    uint32_t enterTarget; /* frame number of the button Enter in this box clicks, 0 none (protocol 62) */
+    uint32_t enables;     /* frame number of a button enabled only while this box holds text, 0 none (protocol 62) */
 } uiEditBox_t;
 
 typedef struct {
@@ -1347,6 +1356,7 @@ typedef struct {
     UINAME id;
     UINAME fetchCommand;
     uint32_t editTarget;
+    uint32_t enables; /* frame number of a button enabled only while a row is selected, 0 none (protocol 62) */
 } uiListBox_t;
 
 typedef struct {
@@ -1382,6 +1392,7 @@ typedef struct {
     uiBackdrop_t disabledPushed;
     uiHighlight_t highlight;
     vec2_t pushedTextOffset;
+    color32_t disabledText; /* FDF FontDisabledColor for the label while a gate disables the button, 0 none (protocol 62) */
 } uiGlueTextButton_t;
 
 typedef struct {

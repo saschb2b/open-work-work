@@ -308,6 +308,7 @@ static uiGlueTextButton_t MakeGlueTextButton(frameDef_t const *frame) {
         .disabledPushed = MakeButtonBackdrop(frame, UI_ButtonStateName(disabled_pushed, disabled)),
         .highlight = MakeButtonHighlight(frame, highlight),
         .pushedTextOffset = frame->Button.PushedTextOffset,
+        .disabledText = UI_ButtonDisabledText(frame),
     };
 
     if (!result.pushed.Background && !result.pushed.EdgeFile) result.pushed = result.normal;
@@ -637,6 +638,8 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
                     : (text_frame ? text_frame->Font.Color : frame->Font.Color),
                 .cursorColor = frame->Edit.CursorColor.a ? frame->Edit.CursorColor : COLOR32_WHITE,
                 .maxChars = frame->Edit.MaxChars ? frame->Edit.MaxChars : 255,
+                .enterTarget = UI_WrittenTarget(frame, frame->Edit.EnterTarget),
+                .enables = UI_WrittenTarget(frame, frame->Edit.Enables),
             };
             if (!data.background.Background && !data.background.EdgeFile)
                 data.background = MakeBackdrop(frame);
@@ -657,6 +660,7 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
                 .border = frame->ListBox.Border,
                 .itemHeight = frame->Font.Size > 0.0f ? frame->Font.Size * 1.33f : 0.018f,
                 .editTarget = FindFrameNumber(frame->ListBox.EditTarget, 0),
+                .enables = UI_WrittenTarget(frame, frame->ListBox.Enables),
             };
             strlcpy(data.id, frame->Name, sizeof(data.id));
             strlcpy(data.fetchCommand, frame->ListBox.FetchCommand, sizeof(data.fetchCommand));

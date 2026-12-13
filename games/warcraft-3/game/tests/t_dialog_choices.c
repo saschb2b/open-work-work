@@ -13,7 +13,7 @@ static char labels[4][64];
 static uint32_t count;
 
 /* The four upper buttons are the first simple buttons of the console. */
-static void capture(pfWriteType_t type, void const *data) {
+static void CaptureDialogChoices(pfWriteType_t type, void const *data) {
     uiFrame_t const *f = data;
     if (type == PF_UIFRAME && f->flags.type == FT_SIMPLEBUTTON && count < 4) {
         snprintf(labels[count++], sizeof(labels[0]), "%s", f->text ? f->text : "");
@@ -25,7 +25,7 @@ static void capture(pfWriteType_t type, void const *data) {
     else solo = f->color;
 }
 
-static void discard(edict_t *ent) { (void)ent; }
+static void DiscardDialogChoices(edict_t *ent) { (void)ent; }
 
 TEST(wc3_dialog_choices, empty_title_initial_highlight_and_upper_bar) {
     void (*write)(pfWriteType_t, void const *) = gi.Write;
@@ -48,7 +48,7 @@ TEST(wc3_dialog_choices, empty_title_initial_highlight_and_upper_bar) {
     button = G_JassDialogAddButton(dialog, "Vote", NULL);
     T_NOT_NULL(button);
     T_NOT_NULL(G_JassDialogAddButton(dialog, "Solo", NULL));
-    gi.Write = capture, gi.unicast = discard;
+    gi.Write = CaptureDialogChoices, gi.unicast = DiscardDialogChoices;
     G_RefreshResourceBar(g_edicts);
     first = (uiFrame_t){ 0 };
     memset(labels, 0, sizeof(labels));

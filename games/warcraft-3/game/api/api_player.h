@@ -201,13 +201,16 @@ uint32_t IssueNeutralTargetOrder(jass_t *j) {
 uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     return jass_pushboolean(j, NeutralTargetOrder(j, (uint32_t)jass_checkinteger(j, 3)));
 }
-/* JASS numbers players as 1.29 does on every map, players 0-23 and the neutrals 24-27: 1.29.2 answered Player(n) with
- * GetPlayerId n for all 28 on a classic map too, and CreateUnit made units for each (#899). Translating a classic
- * map's numbers made Player(16-23) null and Player(12-15) the neutrals. Its map data still names the neutrals 12-15
- * (G_MapSlotPlayer). A number past 27 gives null, and natives given null do nothing. */
+/* JASS numbers players in the map's own layout (G_MapSlotPlayer): a classic map's Player(12-15) are the neutrals, which
+ * Player(24-27) also name, and a 1.29 map's 12-23 are players. A classic map's Player(16-23) are players 16-23, empty
+ * slots that still own what CreateUnit makes for them. 1.29.2 answered so on a classic map; #899 measured the 1.29
+ * numbering on maps saved by 1.29's editor and gave it to every map, so Tong Hop's Player(15) rings wore player 16's
+ * colour. A number past 27 gives null, and natives given null do nothing. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
-    if (number >= 0 && number < MAX_PLAYERS) return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
+    uint32_t slot = (uint32_t)number, engine;
+    if (number >= 0 && (G_MapSlotPlayer(slot, &engine) || (engine = slot) < PLAYER_NEUTRAL_AGGRESSIVE))
+        return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
     return jass_pushnullhandle(j, "player");
 }
 /* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
@@ -272,7 +275,7 @@ uint32_t GetPlayerRace(jass_t *j) {
 }
 uint32_t GetPlayerId(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushinteger(j, whichPlayer ? (int32_t)whichPlayer->number : 0);
+    return jass_pushinteger(j, whichPlayer ? (int32_t)G_PlayerMapSlot(whichPlayer->number) : 0);
 }
 uint32_t GetPlayerUnitCount(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
@@ -402,7 +405,8 @@ uint32_t GetPlayerState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    return jass_pushinteger(j, client && whichPlayerState ? client->ps.stats[*whichPlayerState] : 0);
+    uint32_t const *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
+    return jass_pushinteger(j, slot ? *slot : 0);
 }
 uint32_t GetPlayerAlliance(jass_t *j) {
     player_t *sourcePlayer = jass_checkhandle(j, 1, "player");
@@ -496,11 +500,11 @@ uint32_t SetPlayerState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     int32_t value = jass_checkinteger(j, 3);
-    gameClient_t *client;
+    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
+    uint32_t *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
     bool resource;
 
-    if (!whichPlayer || !whichPlayerState || *whichPlayerState >= MAX_STATS) return 0;
-    client = PLAYER_CLIENT(whichPlayer);
+    if (!slot) return 0;
     resource = *whichPlayerState == PLAYERSTATE_RESOURCE_GOLD || *whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER;
     if (resource &&
         client->mapplayer && client->mapplayer->playerType == kPlayerTypeHuman &&
@@ -508,19 +512,17 @@ uint32_t SetPlayerState(jass_t *j) {
         fprintf(stderr,
             "WC3_CHEAT_RESOURCES SetPlayerState player=%u state=%ld before=%u requested=%ld\n",
             (unsigned)whichPlayer->number, (long)*whichPlayerState,
-            (unsigned)client->ps.stats[*whichPlayerState], (long)value);
+            (unsigned)*slot, (long)value);
     }
     /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
      * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
-    client->ps.stats[*whichPlayerState] = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
+    *slot = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
     }
-    if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED ||
-        *whichPlayerState == PLAYERSTATE_LUMBER_GATHERED) {
-        G_PlayerScoreSetGathered(client, *whichPlayerState);
-    }
+    if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED)
+        client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
         G_RecomputePlayerUpkeep(client);
     }

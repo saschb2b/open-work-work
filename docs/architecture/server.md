@@ -94,7 +94,7 @@ The server fills this struct and passes it to `GetGameAPI`. It provides:
 | `SetModel` | Assign a model by name to an entity |
 | `MemAlloc` / `MemFree` | Server heap |
 | `SetPaused` | Gate authoritative simulation while keeping server transport alive |
-| `ClientIsLocal` | Whether a client entity's player plays on this machine (its connection is the loopback one): settings read from this machine's files, such as WC3's `CustomKeys.txt`, apply to that player only. It answers from the client's connect on, through the client's lobby player (`SV_ClientIsLocal`, `sv_send.c`), because a map script asks in its first frames, before the client spawns (WC3's game-cache host stores) |
+| `ClientIsLocal` | Whether a client entity's player plays on this machine (its connection is the loopback one): settings read from this machine's files, such as WC3's `CustomKeys.txt`, apply to that player only. It answers from the client's connect on, through the client's lobby player (`SV_ClientIsLocal`, `sv_send.c`), because a map script asks in its first frames, before the client spawns (WC3's game-cache host stores); a client without a lobby player (a game started by `map`) is player 0, as signon plays it (`SV_ClientPlayerNumber`), or such a game's score screen offered no Save Replay (#1007) |
 | `WriteXxx` | Network message write helpers |
 
 ### `game_export_t` — entry points exported by the game library

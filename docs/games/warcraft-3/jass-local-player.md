@@ -21,8 +21,8 @@ makes a single run behave like every machine's run where the script asks who the
 - A lane runs only for one of the map's players. The host's `GetPlayerByNumber` is `G_GetLanePlayer`, NULL for a
   number the map has no player for (a classic map's engine players 12-23; [player slots](reforged-maps.md#player-slots)).
   Such a lane runs no per-player code (`jass_enterlane`), holds null, and agrees with every value in `jass_collapse`
-  and `jass_truthmask`. Without it a classic map's script saw lanes for its empty players 12-23 beside its neutrals
-  (24-27; `wc3_custom_maps.local_player_lanes_are_the_maps_players`).
+  and `jass_truthmask`. Without it a classic map's script saw ids 16-23 and a second 12-15 beside its neutrals
+  (`wc3_custom_maps.local_player_lanes_are_the_maps_players`).
 
 | Construct | Shared context | A player's context |
 | --- | --- | --- |
@@ -95,7 +95,9 @@ and every machine has the host's player. Troll And Elves 9.0 VN picks its map ch
 could choose the map. Without a sync, retail machines read different values (a desync); ours answers the host's.
 The map asks 0.01 s in, before the host's client has spawned, so `gi.ClientIsLocal` answers from the client's
 connect on (`SV_ClientIsLocal`, `server/sv_send.c`); it used to ask only spawned clients, and then no lane was the
-host's. Tests: `wc3_gamecache_host_sync.*`, `server_client_local.*` (`test-server-net`).
+host's. A game started without a lobby (`map`, `+map`, `tools/oww.py shot`) leaves the host's client with no lobby
+player; it is player 0, as signon plays it, and was nobody's until #1007. Tests: `wc3_gamecache_host_sync.*`,
+`server_client_local.*` (`test-server-net`).
 
 Ours has no arrow-key player events (`EVENT_PLAYER_ARROW_*`) yet (#865), so the host still cannot step through
 Troll And Elves' maps with the arrow keys.
@@ -114,7 +116,7 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 
 - A native that answers nothing and gets a per-player argument that is not a player runs once per player. If it
   changes one shared object, the object keeps the last player's value. `MultiboardSetTitleText(mb, s)` with a
-  per-player `s` (DotA's per-player kill/death title) shows the last lane's (Neutral Passive's) title to everyone;
+  per-player `s` (DotA's per-player kill/death title) shows the last lane's (Neutral Passive's, 15 on a classic map) title to everyone;
   retail shows each machine its own. Natives addressed to the player (`DisplayTextToPlayer(GetLocalPlayer(), ...)`) and natives that route on
   `currentplayer` are exact. Per-player storage on shared objects (multiboard title and cells, leaderboard labels,
   texttag text) is the follow-up.

@@ -94,6 +94,7 @@ static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t 
 static void G_PauseSet(gameClient_t const *by) {
     level.pause.by = by ? (uint8_t)(by->ps.number + 1) : 0;
     level.pause.referee = by && G_PauseReferee(by);
+    if (!by) level.pause.waiting = 0; /* Resume Game ends the wait, leaving the server's slots intact. */
     G_EndSaveSplash(); /* no frame runs while paused to take the box down; the pause's dim replaces the save's */
     FOR_LOOP(i, game.max_clients) game.clients[i].ps.cinefade = by ? WC3_PAUSE_DIM : 0.0f;
     G_RefreshPauseState();
@@ -102,6 +103,23 @@ static void G_PauseSet(gameClient_t const *by) {
         if (other->connected && (level.pause.menu_main & (1u << i)))
             UI_RefreshMainMenu(G_GetPlayerEntityByNumber(other->ps.number));
     }
+}
+
+/* Only a hold started here may end on return or expiry. A player's or referee's own pause stays theirs.
+ * The server measures the slot timeout in real time even when the simulation is stopped. */
+bool G_RejoinPause(gameClient_t const *client, playerConnection_t state) {
+    uint32_t const bit = 1u << client->ps.number;
+    if (state != PLAYER_CONNECTION_LOST) {
+        if (!(level.pause.waiting & bit)) return false;
+        level.pause.waiting &= ~bit;
+        if (!level.pause.waiting) G_PauseSet(NULL);
+        return false;
+    }
+    if (client->jass.removed || client->ps.stats[PLAYERSTATE_OBSERVER] || G_IsSinglePlayer() ||
+        (level.pause.by && !level.pause.waiting) || !atoi(gi.CvarString("sv_rejoin_pause", "0"))) return false;
+    level.pause.waiting |= bit;
+    if (!level.pause.by) G_PauseSet(client);
+    return true;
 }
 
 /* menu_pause_game: the Pause Game button. A click that lost a race (another player paused first, the timeouts ran

@@ -30,8 +30,10 @@ Every object seen so far has one set with flag 0. A set with another flag is app
 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27), and the engine uses 1.29's
 layout: players 0-23, then `PLAYER_NEUTRAL_AGGRESSIVE` 24, `_VICTIM` 25, `_EXTRA` 26 and `_PASSIVE` 27
 (`common/mapinfo.h`), `MAX_PLAYERS` 28, and a game client for every number (`MAX_CLIENTS`). A map uses the 24-slot
-layout when its w3i is format 28+ or lists a player past slot 11 (`MapInfo_NeutralSlot`, `mapInfo_t.wideSlots`). A
-classic map's data keeps its own 12-slot numbers, translated where it meets the engine; its script does not (below):
+layout when its w3i is format 28+, was saved by 1.29's World Editor (editor version 6060+, `MAP_WIDE_EDITOR`, even in
+format 25) or lists a player past slot 11 (`MapInfo_NeutralSlot`, `mapInfo_t.wideSlots`; the editor's
+`W3_NeutralSlot` reads the same three). A classic map keeps its own 12-slot numbers, translated where map data and
+JASS meet the engine:
 
 | Map slot | 12-slot map | 24-slot map |
 |---|---|---|
@@ -43,15 +45,23 @@ classic map's data keeps its own 12-slot numbers, translated where it meets the 
 - `G_MapSlotPlayer` / `G_PlayerMapSlot` (`g_main.c`) and `W3_SlotPlayer` (map tools, editor) translate.
   `G_PlayerInMap` says whether an engine player is one of the map's, so `ForceEnumPlayers*` skip players 12-23 of a
   classic map. Tests: `wc3_reforged.map_slots_*`, `client_world.reads_w3i_format_33_with_24_player_slots`.
-- **JASS numbers players as 1.29 does on every map**: `Player(n)` is the engine's player n for 0-27, the neutrals are
-  24-27, `GetBJMaxPlayers` is 24 and `GetBJMaxPlayerSlots` 28, classic map or not. 1.29.2 answered so on two classic
-  maps (w3i version 25, one with 12 player slots): `GetPlayerId(Player(n))` was n for all 28, `CreateUnit` made a
-  Footman for each, players 12-23 were empty slots (`PLAYER_SLOT_STATE_EMPTY`, `MAP_CONTROL_NONE`) and the neutrals'
-  constants were 24 and 27 (issue #899, `tools/parity/probes/player-numbers.j` packed with `maptool -script` onto
-  the map, `tools/oww.py retail MAP --result player-numbers.txt`). Until then a classic map's script saw its own
-  numbering here: `Player(16)`-`Player(23)` null and the neutrals at 12-15. A map's 1.29.2 `common.j` reads the
-  neutral constants from `GetPlayerNeutralAggressive` and `GetPlayerNeutralPassive`, so those natives decide them
-  (`wc3_classic_map_player_numbers.*`, `wc3_reforged.jass_*`).
+- **JASS answers in the map's numbering**, measured with `tools/parity/probes/player-numbers.j` (packed with
+  `maptool -script` onto the map, `tools/oww.py retail MAP --result player-numbers.txt`):
+
+  | 1.29.2 answered | w3i 18 (editor 6030), Tong Hop V49 (w3i 25, editor 6052) | w3i 25, editor 6060 (#899) |
+  |---|---|---|
+  | `PLAYER_NEUTRAL_AGGRESSIVE`, `_PASSIVE` | 12, 15 | 24, 27 |
+  | `bj_MAX_PLAYERS`, `bj_MAX_PLAYER_SLOTS` | 12, 16 | 24, 28 |
+  | `Player(12)`-`Player(15)` | the neutrals: ids 12-15, colours 24-27, creep controller | players 12-15, empty |
+  | `Player(16)`-`Player(23)` | players 16-23, empty slots, own their `CreateUnit` units | players 16-23, empty |
+  | `Player(24)`-`Player(27)` | the same four neutrals, ids 12-15 | the neutrals, ids 24-27 |
+
+  So a classic map's `Player(16)`-`Player(23)` are the engine's 16-23 (`Player` in `api_player.h`), not null, and
+  its neutrals are 12-15 (`GetPlayerId` through `G_PlayerMapSlot`). #899 measured only maps our editor had saved
+  (editor 6060) and gave every map the 1.29 numbering, so Map Tong Hop's `Player(15)` waygate rings wore player 16's
+  violet. A map's 1.29.2 `common.j` reads the neutral constants from `GetPlayerNeutralAggressive` and
+  `GetPlayerNeutralPassive`, so those natives decide them (`wc3_classic_map_neutral_numbers.*`,
+  `wc3_classic_map_player_numbers.*`, `wc3_reforged.jass_*`).
 - Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`, `TriggerRegisterPlayer*Event`, fog
   modifiers); a fog modifier for a null player used to fall back to player 0 and reveal for Red.
 - Placements owned by slots 16-23 of a classic map are skipped with one summary line.

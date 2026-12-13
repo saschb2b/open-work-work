@@ -168,7 +168,7 @@ void MDLX_SetViewState(modelProg_t *shader) {
     shader->state.fogEnable = tr.viewDef.fogEnable ? 1 : 0;
     if (tr.viewDef.fogEnable) {
         shader->state.fogColor = (vec3_t){ tr.viewDef.fogColor.x, tr.viewDef.fogColor.y, tr.viewDef.fogColor.z };
-        shader->state.fogParams = (vec2_t){ tr.viewDef.fogStart, tr.viewDef.fogEnd };
+        shader->state.fogParams = R_SceneFogParams(&tr.viewDef);
     }
 }
 
