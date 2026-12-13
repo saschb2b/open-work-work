@@ -150,7 +150,8 @@ TEST(wc3_custom_maps, return_bug_turns_a_handle_into_its_id) {
 /* Legend of the Dragon sets heroes to level 2900 at init, Dark Deeds makes 4400 units in one frame and JDay stacks
  * circles of power: each publishes thousands of events in one burst. Retail runs their triggers inside the call;
  * they wait in the event queue here, and a queue of 4096 dropped the rest. The queue grows, so every level-up of
- * 240 heroes raised to the fixture's MaxHeroLevel 10 (4320 events) reaches both triggers in the frame that drains. */
+ * 240 heroes raised to the fixture's MaxHeroLevel 10 (4320 events) reaches both triggers in the frame that drains.
+ * The heroes are made first: CreateUnit runs the queued events before it returns (#1256). */
 TEST(wc3_custom_maps, event_burst_past_the_queue_size_reaches_every_trigger) {
     reset_entities();
     setup_test_world();
@@ -159,6 +160,7 @@ TEST(wc3_custom_maps, event_burst_past_the_queue_size_reaches_every_trigger) {
         "globals\n"
         "    integer player_levels = 0\n"
         "    integer unit_levels = 0\n"
+        "    unit array heroes\n"
         "endglobals\n"
         "function OnPlayerLevel takes nothing returns nothing\n"
         "    set player_levels = player_levels + 1\n"
@@ -173,16 +175,20 @@ TEST(wc3_custom_maps, event_burst_past_the_queue_size_reaches_every_trigger) {
         "function main takes nothing returns nothing\n"
         "    local trigger p = CreateTrigger()\n"
         "    local trigger u = CreateTrigger()\n"
-        "    local unit hero\n"
         "    local integer i = 0\n"
         "    call TriggerRegisterPlayerUnitEvent(p, Player(0), EVENT_PLAYER_HERO_LEVEL, null)\n"
         "    call TriggerAddAction(p, function OnPlayerLevel)\n"
         "    call TriggerAddAction(u, function OnUnitLevel)\n"
         "    loop\n"
         "        exitwhen i == 240\n"
-        "        set hero = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
-        "        call TriggerRegisterUnitEvent(u, hero, EVENT_UNIT_HERO_LEVEL)\n"
-        "        call SetHeroLevel(hero, 10, false)\n"
+        "        set heroes[i] = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
+        "        call TriggerRegisterUnitEvent(u, heroes[i], EVENT_UNIT_HERO_LEVEL)\n"
+        "        set i = i + 1\n"
+        "    endloop\n"
+        "    set i = 0\n"
+        "    loop\n"
+        "        exitwhen i == 240\n"
+        "        call SetHeroLevel(heroes[i], 10, false)\n"
         "        set i = i + 1\n"
         "    endloop\n"
         "endfunction\n"));
