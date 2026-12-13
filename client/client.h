@@ -329,6 +329,7 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                          cstring_t text,
                          uiLabel_t const *label);
 void SCR_UpdateScreen(uint32_t msec);
+void SCR_DrawFPS(uint32_t msec);
 void SCR_BeginLoadingPlaque(void);
 void SCR_UpdateLoadingPlaque(void);
 void SCR_EndLoadingPlaque(void);
