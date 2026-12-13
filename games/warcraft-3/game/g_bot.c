@@ -29,14 +29,13 @@
 /* BZ_COMPAT_GUESS, all three: retail's computer heroes use their items, but when is in no data file or script.
  * Below half its life a hero wastes little of a stock potion and is still above the 30% it flees at; below a
  * quarter of its mana most heroes cannot pay for a spell; within the base radius IsTowered uses here a fleeing
- * hero is home already and walks instead of spending its Town Portal. */
+ * hero is home already and walks instead of spending its Staff of Teleportation. */
 #define BOT_HERO_HEAL_ITEM_FRACTION 0.5f // fraction of maximum life under which a hero uses a healing item
 #define BOT_HERO_MANA_ITEM_FRACTION 0.25f // fraction of maximum mana under which a hero uses a mana item
-#define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a fleeing hero portals
+#define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a hurt hero teleports home
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
-#define BOT_ITEM_TOWN_PORTAL MAKEFOURCC('A','I','t','p') // AbilityData class of Scroll of Town Portal's ability
 #define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
 #ifdef WC3_TRACE_AI
@@ -72,22 +71,44 @@ typedef enum {
     BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
 } botHeroRequest_t;
 
-/* An AbilityData class (the `code` column) whose item a computer hero uses, with the Data fields of the item's own
- * row (1 = DataA) that hold the hit points and the mana one use restores and the one that says a hit ends the
- * effect (AIrg's Dispel On Attack), 0 for none. An item whose row has an Area restores every friend inside it.
- * Rows of bot_restore_classes, owned by the hero item policy and read by G_BotRestoreValue. */
+/* When a computer hero uses an item of one class, read by the hero item policy. The moments of the classes that
+ * restore nothing are 1.29.2's, measured (docs/games/warcraft-3/player-ai.md#heroes-use-their-items). */
+typedef enum {
+    BOT_ITEM_RESTORE, /* when it is short of what the item gives back (G_BotUseRestoreItem) */
+    BOT_ITEM_BUFF, /* in a fight, while no status of the class runs on it: with no target, or on itself */
+    BOT_ITEM_FOE, /* in a fight, on the enemy it attacks */
+    BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
+    BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
+} botItemUse_t;
+
+/* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
+ * Data fields of the item's own row (1 = DataA) that hold the hit points and the mana one use restores and the one
+ * that says a hit ends the effect (AIrg's Dispel On Attack), 0 for none; an item whose row has an Area restores
+ * every friend inside it. Rows of bot_item_classes, owned by the hero item policy (G_BotUseRestoreItem,
+ * G_BotUseCombatItem). */
 typedef struct {
     uint32_t code;
+    botItemUse_t use;
     uint8_t life, mana, dispel;
-} botRestoreClass_t;
+} botItemClass_t;
 
-static botRestoreClass_t const bot_restore_classes[] = {
-    { MAKEFOURCC('A','I','h','e'), 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
-    { MAKEFOURCC('A','I','m','a'), 0, 1 }, /* ItemManaRestore: Potion of Mana, Mana Stone */
-    { MAKEFOURCC('A','I','r','e'), 1, 2 }, /* ItemRestore: Potion of Restoration */
-    { MAKEFOURCC('A','I','r','g'), 1, 2, 5 }, /* ItemRegenerate: Healing Salve, Clarity, Replenishment, Regeneration */
-    { MAKEFOURCC('A','I','h','a'), 1, 0 }, /* ItemAreaHeal: Scroll of Healing */
-    { MAKEFOURCC('A','I','m','r'), 0, 1 }, /* ItemAreaMana: Scroll of Mana */
+/* Never used, as in 1.29.2's measured games: Scroll of Town Portal (AItp), Anti-magic Potion (Aami), Potion of Speed
+ * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa). */
+static botItemClass_t const bot_item_classes[] = {
+    { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
+    { MAKEFOURCC('A','I','m','a'), BOT_ITEM_RESTORE, 0, 1 }, /* ItemManaRestore: Potion of Mana, Mana Stone */
+    { MAKEFOURCC('A','I','r','e'), BOT_ITEM_RESTORE, 1, 2 }, /* ItemRestore: Potion of Restoration */
+    { MAKEFOURCC('A','I','r','g'), BOT_ITEM_RESTORE, 1, 2, 5 }, /* ItemRegenerate: Salve, Clarity, Regeneration */
+    { MAKEFOURCC('A','I','h','a'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemAreaHeal: Scroll of Healing */
+    { MAKEFOURCC('A','I','m','r'), BOT_ITEM_RESTORE, 0, 1 }, /* ItemAreaMana: Scroll of Mana */
+    { MAKEFOURCC('A','r','o','a'), BOT_ITEM_BUFF }, /* Roar: Scroll of the Beast */
+    { MAKEFOURCC('A','I','d','a'), BOT_ITEM_BUFF }, /* ItemDefenseAoe: Scroll of Protection */
+    { MAKEFOURCC('A','I','s','a'), BOT_ITEM_BUFF }, /* ItemSpeedAoe: Scroll of Speed */
+    { MAKEFOURCC('A','l','s','h'), BOT_ITEM_BUFF }, /* Lightning Shield: Wand of Lightning Shield */
+    { MAKEFOURCC('A','c','y','c'), BOT_ITEM_FOE }, /* Cyclone: Wand of the Wind */
+    { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
+    { MAKEFOURCC('A','I','v','i'), BOT_ITEM_ESCAPE }, /* ItemInvis: Potion of Invisibility */
+    { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
 };
 
 static bot_t *G_BotState(uint32_t player) {
@@ -2583,10 +2604,13 @@ static bool G_BotIndividualFleeCandidate(edict_t *unit, bool hero_policy) {
     return unit->health.value / unit->health.max_value < BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION;
 }
 
-static bool G_BotHostileNear(player_t *player, edict_t *unit) {
+/* Is an enemy within BOT_INDIVIDUAL_FLEE_DANGER_RADIUS of `unit`; with `seen`, one that can see it (not an invisible
+ * unit it has not detected)? */
+static bool G_BotHostileNear(player_t *player, edict_t *unit, bool seen) {
     FILTER_EDICTS(enemy, G_BotUnitAlive(enemy) && (enemy->svflags & SVF_MONSTER) &&
         G_BotIsHostile(player, enemy) &&
-        Vector2_distance(&unit->s.origin2, &enemy->s.origin2) <= BOT_INDIVIDUAL_FLEE_DANGER_RADIUS)
+        Vector2_distance(&unit->s.origin2, &enemy->s.origin2) <= BOT_INDIVIDUAL_FLEE_DANGER_RADIUS &&
+        (!seen || !S_UnitIsInvisibleToPlayer(unit, enemy->s.player)))
         return true;
     return false;
 }
@@ -2600,22 +2624,12 @@ static bool G_BotUseItem(edict_t *hero, uint32_t slot, edict_t *target) {
     return G_OrderUseItem(hero, G_InventoryItem(hero, slot), &aim);
 }
 
-/* Is the unit inside Town Portal's cast? Neither the flee order nor an item order may break it. */
+/* Is the unit inside a teleport's cast (Scroll of Town Portal, Staff of Teleportation, Mass Teleport)? Neither the
+ * flee order nor an item order may break it. */
 static bool G_BotReadingPortal(edict_t const *unit) {
     channel_t const *cast = G_GetChannel(unit);
-    return cast && cast->code && G_AbilityCode(cast->code) == BOT_ITEM_TOWN_PORTAL;
-}
-
-/* A fleeing hero with an item of Town Portal's class reads it at its primary hall instead of walking there.
- * BZ_COMPAT_GUESS: that retail's computer heroes portal home when badly hurt is seen in play; when exactly is in no
- * data file or script. Here it is the moment the hero-flee policy would send the hero home, unless the hall is
- * within BOT_HERO_PORTAL_MIN_DISTANCE. */
-static bool G_BotReadPortal(edict_t *hero, edict_t *home) {
-    if (Vector2_distance(&hero->s.origin2, &home->s.origin2) <= BOT_HERO_PORTAL_MIN_DISTANCE) return false;
-    FOR_LOOP(slot, G_InventoryCapacity(hero))
-        if (G_AbilityCode(G_ItemUseCode(G_InventoryItem(hero, slot))) == BOT_ITEM_TOWN_PORTAL)
-            return G_BotUseItem(hero, slot, home);
-    return false;
+    abilityitem_t const item = cast && cast->code ? S_AbilityItem(cast->code) : MAKE(abilityitem_t, 0);
+    return item.ability && item.ability->proc == CAbilityMassTeleport;
 }
 
 void G_BotUpdateIndividualFlee(player_t *player) {
@@ -2632,43 +2646,45 @@ void G_BotUpdateIndividualFlee(player_t *player) {
     FILTER_EDICTS(unit, unit->s.player == PLAYER_NUM(player) &&
         (((bot->flags & BOT_HEROES_FLEE) && G_BotIndividualFleeCandidate(unit, true)) ||
          ((bot->flags & BOT_UNITS_FLEE) && G_BotIndividualFleeCandidate(unit, false)))) {
-        if (!G_BotHostileNear(player, unit)) continue;
+        if (!G_BotHostileNear(player, unit, false)) continue;
         if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
             unit->goalentity->inuse &&
             Vector2_distance(&unit->goalentity->s.origin2, &home->s.origin2) <= 1.0f) continue;
-        /* Fix: a hero with a Town Portal scroll walked home through the enemy with it. It reads the scroll now,
-         * and the walk order no longer breaks a cast already begun. */
-        if (G_BotReadingPortal(unit) || (G_UnitIsHero(unit) && G_BotReadPortal(unit, home))) continue;
+        /* The walk order breaks no teleport already begun (the Staff of Teleportation's, G_BotUseCombatItem). Fix:
+         * the hero read its Scroll of Town Portal here; 1.29.2's computer heroes never did in six measured
+         * flights, one invulnerable 1640 from its hall with the scroll and a ready Staff in its pack. */
+        if (G_BotReadingPortal(unit)) continue;
         unit_leavecombat(unit);
         order_move(unit, Waypoint_addShared(&home->s.origin2));
     }
 }
 
-/* The restore class of an item ability's rawcode, or NULL. */
-static botRestoreClass_t const *G_BotRestoreClass(uint32_t code) {
-    FOR_LOOP(i, code ? sizeof(bot_restore_classes) / sizeof(*bot_restore_classes) : 0)
-        if (bot_restore_classes[i].code == G_AbilityCode(code)) return bot_restore_classes + i;
+/* The item class of an item ability's rawcode, or NULL. */
+static botItemClass_t const *G_BotItemClass(uint32_t code) {
+    FOR_LOOP(i, code ? sizeof(bot_item_classes) / sizeof(*bot_item_classes) : 0)
+        if (bot_item_classes[i].code == G_AbilityCode(code)) return bot_item_classes + i;
     return NULL;
 }
 
-/* Is a regeneration item's effect still running on `unit`? A unit carrying one waits for it to run out instead of
- * being given a second item; a hit ends it anyway. */
-static bool G_BotRegenerating(edict_t const *unit) {
+/* Does a status run on `unit` that an item ability of `code`'s class gave it, or, with `code` 0, one that a hit
+ * would end (a regeneration item's)? A unit under a regeneration item waits for it to run out instead of being given
+ * a second item, and a buff item is not read again while its buff lasts. */
+static bool G_BotUnderItem(edict_t const *unit, uint32_t code) {
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = unit->unit_state->statuses + i;
-        botRestoreClass_t const *row = status->level ? G_BotRestoreClass(status->source_ability) : NULL;
-        if (row && row->dispel) return true;
+        botItemClass_t const *row = status->level ? G_BotItemClass(status->source_ability) : NULL;
+        if (row && (code ? row->code == G_AbilityCode(code) : row->dispel != 0)) return true;
     }
     return false;
 }
 
 /* What one use of the `row` item ability `code` gives back to `unit`: what it is short of below
  * BOT_HERO_HEAL_ITEM_FRACTION of its life or BOT_HERO_MANA_ITEM_FRACTION of its mana, up to the row's amounts. */
-static float G_BotRestoreGain(edict_t const *unit, botRestoreClass_t const *row, uint32_t code) {
+static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, uint32_t code) {
     edictStat_t const *hp = &unit->health, *mp = &unit->mana;
     float const life = hp->value < hp->max_value * BOT_HERO_HEAL_ITEM_FRACTION ? hp->max_value - hp->value : 0.0f;
     float const mana = mp->value < mp->max_value * BOT_HERO_MANA_ITEM_FRACTION ? mp->max_value - mp->value : 0.0f;
-    if (G_BotRegenerating(unit)) return 0.0f;
+    if (G_BotUnderItem(unit, 0)) return 0.0f;
     return (row->life ? MIN(life, S_SpellData(code, 1, row->life)) : 0.0f) +
            (row->mana ? MIN(mana, S_SpellData(code, 1, row->mana)) : 0.0f);
 }
@@ -2680,11 +2696,11 @@ static float G_BotRestoreGain(edict_t const *unit, botRestoreClass_t const *row,
  * of them want it. */
 static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool rest) {
     uint32_t const code = G_ItemUseCode(item), group = G_ItemCooldownCode(item, code);
-    botRestoreClass_t const *row = G_BotRestoreClass(code);
+    botItemClass_t const *row = G_BotItemClass(code);
     float const area = row ? S_SpellNumber(code, ABILITY_NUMBER_AREA, 1) : 0.0f;
     float sum = 0.0f;
     uint32_t count = 0;
-    if (!row || (group && !S_SpellCooldownReady(hero, group)) ||
+    if (!row || row->use != BOT_ITEM_RESTORE || (group && !S_SpellCooldownReady(hero, group)) ||
         (row->dispel && S_SpellData(code, 1, row->dispel) != 0.0f) != rest) return 0.0f;
     if (!(area > 0.0f)) return G_BotRestoreGain(hero, row, code);
     FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SpellIsFriend(hero, unit)) &&
@@ -2709,6 +2725,44 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool rest) {
         if (value > best) best = value, slot = i;
     }
     return best > 0.0f && (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero));
+}
+
+/* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
+ * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
+ * Protection and Speed and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
+ * life, and drank its Potion of Invulnerability or Invisibility or used its Staff of Teleportation at 14% to 20% of
+ * its life once an enemy came at it, having walked 25 s that hurt with nothing near; invisible, it kept its
+ * Invulnerability until it was found again, so an escape waits while no enemy near sees the hero or it is
+ * invulnerable. BZ_COMPAT_GUESS: the fraction and the danger radius it is read with are
+ * the flee policy's, not measured. */
+static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
+    bool const danger = G_BotHostileNear(player, hero, false), fight = danger && unit_affectingcombat(hero);
+    bool const escape = hero->health.value < hero->health.max_value * BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION &&
+        !S_UnitInvulnerable(hero) && G_BotHostileNear(player, hero, true);
+    edict_t *foe = hero->currentmove && hero->currentmove->proc == CAbilityAttack ? hero->goalentity : NULL;
+    bool const far = home && Vector2_distance(&hero->s.origin2, &home->s.origin2) > BOT_HERO_PORTAL_MIN_DISTANCE;
+    FOR_LOOP(slot, danger ? G_InventoryCapacity(hero) : 0) {
+        uint32_t const code = G_ItemUseCode(G_InventoryItem(hero, slot));
+        botItemClass_t const *row = G_BotItemClass(code);
+        switch (row ? row->use : BOT_ITEM_RESTORE) {
+        case BOT_ITEM_BUFF:
+            if (fight && !G_BotUnderItem(hero, code) &&
+                (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero))) return true;
+            break;
+        case BOT_ITEM_FOE:
+            if (fight && foe && G_BotUseItem(hero, slot, foe)) return true;
+            break;
+        case BOT_ITEM_ESCAPE:
+            if (escape && G_BotUseItem(hero, slot, NULL)) return true;
+            break;
+        case BOT_ITEM_HOME:
+            if (escape && far && G_BotUseItem(hero, slot, home)) return true;
+            break;
+        case BOT_ITEM_RESTORE:
+            break;
+        }
+    }
+    return false;
 }
 
 static edict_t *G_BotNearestGroundItem(edict_t *hero) {
@@ -2775,11 +2829,13 @@ static bool G_BotBuyBestShopItem(player_t *player, edict_t *hero) {
  * ItemData.prio ranks candidates. */
 void G_BotUpdateHeroItems(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
+    edict_t *home;
     uint32_t now;
     bool buy_due;
     if (!bot) return;
     now = G_Time();
     if ((uint32_t)(now - bot->item_policy_last_scan) < BOT_HERO_ITEM_SCAN_MS) return;
+    home = G_BotMainHall(player);
     bot->item_policy_last_scan = now;
     buy_due = (bot->flags & BOT_HEROES_BUY_ITEMS) &&
         (uint32_t)(now - bot->hero_buy_last_scan) >= BOT_HERO_BUY_SCAN_MS;
@@ -2791,9 +2847,10 @@ void G_BotUpdateHeroItems(player_t *player) {
          * SetHeroesBuyItems say. */
         /* Fix: the regeneration items, which a hit interrupts, were never used. Out of combat (no fight, no enemy
          * in the flee policy's danger radius) a hero uses them first: they are meant for the quiet between fights,
-         * and while one runs (G_BotRegenerating) no potion is spent on top of it. */
-        quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero);
-        if (G_BotReadingPortal(hero) || (quiet && G_BotUseRestoreItem(hero, true)) ||
+         * and while one runs (G_BotUnderItem) no potion is spent on top of it. */
+        quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero, false);
+        if (G_BotReadingPortal(hero) || G_BotUseCombatItem(player, hero, G_BotUnitAlive(home) ? home : NULL) ||
+            (quiet && G_BotUseRestoreItem(hero, true)) ||
             G_BotUseRestoreItem(hero, false) || unit_affectingcombat(hero)) continue;
         if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
