@@ -10,7 +10,8 @@ minute too early, costs one save, not the map: rename the backup to get the map 
 kept a folder of them; this is the first usability item of the saving list in the editor's research (2026-12-06).
 It adds no text and no control: World Editor's window is unchanged.
 
-- **One backup per map,** the file of before the last save; the save before that is gone. A first save of a new
+- **One backup per map,** the file of before the last save; the save before that is gone. The map as it came is
+  kept apart, once, as [`<name>.orig.w3x`](original-map.md). A first save of a new
   name has nothing to keep and leaves none.
 - **A copy, not a rename.** The map's own file stays in place until the save replaces it, so a save that fails
   after the backup leaves the map as it was.

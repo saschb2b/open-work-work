@@ -150,7 +150,7 @@ Version 196 (browser 56) adds `gameClient_t.cheat_see_all`: a loaded single-play
 chat cheat on ([chat cheat codes](chat-cheats.md)).
 
 Version 195 (browser 55) adds `construction_t.damage`: the hit points a building under construction lost to damage,
-which its cancel refund loses ([cancel refund rates](building-construction.md#cancel-refund-rates)).
+which its cancel refund loses ([cancel refund rates](building-construction/cancel-refund-rates.md)).
 
 Version 194 (browser 54) adds `serial` to each multiboard and timer dialog and `level.board_serial`: after loading,
 the later created of a board and a dialog still draws on top

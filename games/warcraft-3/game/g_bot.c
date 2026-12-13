@@ -3067,6 +3067,7 @@ void G_BotStop(uint32_t player) {
     if (bot->guards) gi.MemFree(bot->guards);
     if (bot->towns) gi.MemFree(bot->towns);
     if (bot->homing) gi.MemFree(bot->homing);
+    G_BotClearRemovedGuards(bot);
     memset(bot, 0, sizeof(*bot));
 }
 
@@ -3164,6 +3165,7 @@ void G_BotPause(uint32_t player, bool paused) {
 void G_BotRunFrame(void) {
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
+        if (!bot->vm && ARRAY_COUNT(bot->homing)) G_BotReturnToSpawn(bot);
         if (!bot->vm) continue;
         if (bot->stop_requested) { G_BotStop(player); continue; }
         if (bot->paused) continue;

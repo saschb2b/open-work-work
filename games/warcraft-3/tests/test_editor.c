@@ -198,6 +198,8 @@ editorImport_t const te_import = {
     .Reply = CL_EditorBridgeReply,
     .BridgeBusy = CL_EditorBridgeBusy,
     .ClearText = Cbuf_Clear,
+    .PickMapFile = CL_EditorPickMap,
+    .ImportMap = CL_EditorImportMap,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
