@@ -2707,6 +2707,7 @@ struct edict_s {
     TARGTYPE targtype;
     edict_t *goalentity; /* current behavior target: attacks, spells, missiles and travel share this lifecycle slot */
     edict_t *combatentity;
+    uint32_t hurt_time; /* level.time of the last damage taken (T_Damage), 0 never: the AI heals the friend hit last */
     edict_t *owner;
     edict_t *build;
     animation_t const *animation;
@@ -3660,6 +3661,7 @@ bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);
 void G_ResumeGame(edict_t *ent);
 void G_PauseFlushMessages(void);
+void G_PausedFrame(uint32_t msec);
 void G_PauseMenuShown(edict_t const *ent, bool main);
 
 // g_mp_save.c
@@ -4393,6 +4395,7 @@ void UI_WriteCommandError(edict_t *, cstring_t);
 void UI_RecordTransmissionMessage(edict_t *);
 void UI_ClearTextMessages(edict_t *);
 bool UI_FadeTextMessages(gameClient_t *);
+bool UI_AgeTextMessages(gameClient_t *, uint32_t msec);
 float UI_MessageDuration(cstring_t);
 void UI_InvalidateDialoguePresentation(edict_t *);
 void UI_WriteDialoguePresentation(edict_t *);

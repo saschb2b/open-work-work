@@ -365,6 +365,27 @@ void CL_AddMissiles(void) {
 }
 
 
+/* The canvas height of one em of a registered font: the size its configstring names, 0 if it names none. */
+static float CL_FontEm(int32_t font) {
+    cstring_t split = strchr(cl.configstrings[CS_FONTS + font], ',');
+    return split ? atoi(split + 1) / UI_FONT_COORD_SCALE : 0.0f;
+}
+
+/* Where a floating text sits on the canvas, its projected position at `screen`. A JASS text tag stands on it: its
+ * block's bottom-left corner UI_TEXTTAG_INDENT to the right, words wrapped at UI_TEXTTAG_WRAP, lines one em apart,
+ * so more lines grow upwards (1.29.2, issue #781, docs/games/warcraft-3/multiboard-and-texttag.md#text-tag-layout);
+ * it hung from its position unwrapped before. Other floating texts hang from theirs, on one line. */
+static drawText_t CL_FloatingTextLayout(floatingText_t const *text, vec2_t screen) {
+    bool const tag = text->is_texttag;
+    float const width = tag ? UI_TEXTTAG_WRAP : SCR_UICanvasWidth();
+    float const left = tag ? screen.x + UI_TEXTTAG_INDENT : screen.x, top = tag ? screen.y - UI_BASE_HEIGHT : screen.y;
+    rect_t const rect = MAKE(rect_t, left, top, width, UI_BASE_HEIGHT);
+    return MAKE(drawText_t, .font = cl.fonts[text->font], .text = text->text, .rect = rect, .textWidth = width,
+                .flags = tag ? DRAW_WORD_WRAP : 0, .lineAdvance = tag ? CL_FontEm(text->font) : 0.0f,
+                .halign = FONT_JUSTIFYLEFT,
+                .valign = tag ? FONT_JUSTIFYBOTTOM : FONT_JUSTIFYTOP);
+}
+
 /* Draw generic world labels after the 3D frame so they remain presentation
  * overlays while still projecting from a stable world-space spawn point. */
 void CL_DrawTEnts(void) {
@@ -378,7 +399,7 @@ void CL_DrawTEnts(void) {
         uint32_t age;
         float seconds, alpha = 1.0f;
         color32_t color, shadow;
-        rect_t rect;
+        drawText_t draw;
 
         if (!text->active) continue;
         age = cl.time - text->starttime;
@@ -417,18 +438,12 @@ void CL_DrawTEnts(void) {
         /* Warsmash's built-in gain labels are left-origin text with a small
          * dark drop shadow; the game, not this generic client path, supplies
          * resource-specific colour/font/timing. */
-        rect = MAKE(rect_t, screen.x + 3.0f * pixel_x, screen.y + 1.0f * pixel_y,
-                    SCR_UICanvasWidth(), UI_BASE_HEIGHT);
-        re.DrawText(&MAKE(drawText_t,
-            .font = cl.fonts[text->font], .text = text->text, .rect = rect,
-            .color = shadow, .textWidth = SCR_UICanvasWidth(),
-            .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYTOP));
-        rect.x = screen.x;
-        rect.y = screen.y;
-        re.DrawText(&MAKE(drawText_t,
-            .font = cl.fonts[text->font], .text = text->text, .rect = rect,
-            .color = color, .textWidth = SCR_UICanvasWidth(),
-            .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYTOP));
+        draw = CL_FloatingTextLayout(text, screen);
+        draw.rect.x += 3.0f * pixel_x, draw.rect.y += 1.0f * pixel_y, draw.color = shadow;
+        re.DrawText(&draw);
+        draw = CL_FloatingTextLayout(text, screen);
+        draw.color = color;
+        re.DrawText(&draw);
     }
 }
 
@@ -545,6 +560,33 @@ TEST(client_tent, texttag_updates_keep_identity_and_ignore_stale_removal) {
 
     memcpy(tents.texts, saved_texts, sizeof(saved_texts));
     cl.time = old_time;
+}
+
+/* A text tag stands on its position, indented and word-wrapped as 1.29.2's (issue #781); a floating text hangs from
+ * its position on one line. */
+TEST(client_tent, a_texttag_stands_on_its_position_wrapped) {
+    floatingText_t text = { .is_texttag = true, .font = 1, .text = "Pick The Hero Of Your Choice!" };
+    vec2_t const at = { 0.3f, 0.2f };
+    PATHSTR saved;
+    strlcpy(saved, cl.configstrings[CS_FONTS + 1], sizeof(saved));
+    strlcpy(cl.configstrings[CS_FONTS + 1], "Fonts\\FRIZQT__.TTF,21", sizeof(saved));
+    drawText_t draw = CL_FloatingTextLayout(&text, at);
+    T_FEQ(draw.lineAdvance, 0.021f, 0.0001f); /* lines one em apart, as 1.29.2's */
+    T_FEQ(draw.rect.x, 0.3f + UI_TEXTTAG_INDENT, 0.0001f);
+    T_FEQ(draw.rect.y + draw.rect.h, 0.2f, 0.0001f);
+    T_EQ(draw.halign, FONT_JUSTIFYLEFT);
+    T_EQ(draw.valign, FONT_JUSTIFYBOTTOM);
+    T_FEQ(draw.textWidth, UI_TEXTTAG_WRAP, 0.0001f);
+    T_ASSERT(draw.flags & DRAW_WORD_WRAP);
+    text.is_texttag = false;
+    draw = CL_FloatingTextLayout(&text, at);
+    T_FEQ(draw.rect.x, 0.3f, 0.0001f);
+    T_FEQ(draw.rect.y, 0.2f, 0.0001f);
+    T_EQ(draw.valign, FONT_JUSTIFYTOP);
+    T_FEQ(draw.textWidth, SCR_UICanvasWidth(), 0.0001f);
+    T_ASSERT(!(draw.flags & DRAW_WORD_WRAP));
+    T_FEQ(draw.lineAdvance, 0.0f, 0.0001f);
+    strlcpy(cl.configstrings[CS_FONTS + 1], saved, sizeof(saved));
 }
 
 /* The client is a pure courier for terrain-deformation events: it decodes the game's field order and hands

@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 203 (browser 63) adds `edict_t.hurt_time`: the `level.time` of the last damage a unit took, 0 never. The AI's
+heal goes to the friend hit last ([who gets the heal](ai-spell-casting.md#who-gets-the-heal)), so a loaded game keeps
+it in the raw edict record.
+
 Version 202 (browser 62) adds `movement_t.leg_started`: the `level.time` the unit's current leg began. A group
 waits for a member far behind only once its leg has walked 3.5 s
 ([waiting for a straggler](formation-movement.md#waiting-for-a-straggler)), so a loaded game keeps that clock

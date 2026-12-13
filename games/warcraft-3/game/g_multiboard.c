@@ -259,8 +259,10 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
         if ((tag->visible_clients & (1u << i)) && player < 32)
             visible_players |= 1u << player;
     }
+    /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
+     * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
     font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
-                                     (uint32_t)MAX(1.0f, tag->height * 500.0f + 0.5f));
+                                     (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
     if (!remove && (font <= 0 || font >= MAX_FONTSTYLES)) return;
 
     float const age = MAX(0.0f, tag->age);

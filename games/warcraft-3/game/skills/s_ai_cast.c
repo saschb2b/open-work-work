@@ -321,14 +321,28 @@ static bool ai_heal_any(edict_t const *target, abilityitem_t const *item, uint32
     return target->health.value < target->health.max_value;
 }
 
-/* Heals: the friend, the caster too where the row allows it, that `need` says is worth the heal and has the least
- * life left. A row that names no side is for enemies too, and the ability's own validation says which (Holy Light
- * hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it when
- * that validation lets it. BZ_COMPAT_GUESS: which friend retail picks among several is not known. */
+/* Is `a` before `b` in a heal's order when no hit says otherwise: created first (the edict serial), the caster after
+ * every other? */
+static bool ai_heal_first(edict_t const *caster, edict_t const *a, edict_t const *b) {
+    return (a == caster) != (b == caster) ? b == caster : a->serial < b->serial;
+}
+
+/* Heals, 1.29.2's pick (#804, tools/parity/probes/ai-heal-pick*.j): the friend in range an enemy hit last while in a
+ * fight, the caster among them, when `need` says it is worth the heal and the spell can take it; otherwise the friend
+ * created first that is, the caster after every other. Fix: the friend with the least life took it; 1.29.2's
+ * Paladin lit a friend at 50% before one at 30%, and its Shadow Hunter waved on itself at 99% when hit last. A row
+ * that names no side is for enemies too, and the ability's own validation says which (Holy Light hurts the undead,
+ * Death Coil all others): with no friend to heal, the unit the caster is attacking takes it when that validation
+ * lets it. */
 static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t level, aiHealNeed_t need) {
-    edict_t *best = NULL, *goal = S_UnitAttackTarget(caster);
-    FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
-        if (!best || ai_life(target) < ai_life(best)) best = target;
+    edict_t *hurt = NULL, *best = NULL, *goal = S_UnitAttackTarget(caster);
+    float const range = S_SpellRange(item->code, level);
+    FILTER_EDICTS(unit, unit->hurt_time && unit_affectingcombat(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) && S_SpellTargetInRange(caster, unit, range))
+        if (!hurt || unit->hurt_time > hurt->hurt_time) hurt = unit;
+    if (hurt && need(hurt, item, level) && ai_cast_target_valid(caster, item, level, hurt, false))
+        best = hurt;
+    else FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
+        if (!best || ai_heal_first(caster, target, best)) best = target;
     if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
         ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
     return best && S_CastUnitTargetSpell(caster, item->code, best);
