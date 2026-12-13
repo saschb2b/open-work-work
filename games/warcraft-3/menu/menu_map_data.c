@@ -293,25 +293,80 @@ void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info) {
         mi.MemFree(entry);
 }
 
-static void UI_ReadStringsInto(handle_t archive, mapInfo_t *info) {
+/* Read a text member of the selected map while its archive is open. */
+static string_t UI_MapText(handle_t archive, cstring_t name) {
     handle_t file;
-    uint32_t size;
+    uint32_t size, got;
     string_t buffer;
 
-    if (!archive || !info || !SFileOpenFileEx(archive, "war3map.wts", SFILE_OPEN_FROM_MPQ, &file))
-        return;
+    if (!SFileOpenFileEx(archive, name, SFILE_OPEN_FROM_MPQ, &file)) return NULL;
     size = SFileGetFileSize(file, NULL);
-    buffer = mi.MemAlloc(size + 1);
-    if (!buffer) {
-        SFileCloseFile(file);
+    buffer = size < INT32_MAX ? mi.MemAlloc(size + 1) : NULL;
+    if (!buffer || !SFileReadFile(file, buffer, size, &got, NULL) || got != size) {
+        fprintf(stderr, "UI_MapText: cannot read %s\n", name);
+        if (buffer) mi.MemFree(buffer);
+        buffer = NULL;
+    } else {
+        buffer[size] = '\0';
+    }
+    SFileCloseFile(file);
+    return buffer;
+}
+
+/* Only World Editor's literal calls belong in the lobby. Follow the slot initializer at its call site so a
+ * later config() call wins. Never run map code here or take a race change from main() or a trigger. */
+static void UI_RaceCalls(mapInfo_t *info, cstring_t body, cstring_t slots) {
+    char line[256], value[6];
+    unsigned depth = 0;
+    while (body && *body) {
+        unsigned id;
+        int end = 0;
+        UI_ReadLine(&body, line, sizeof(line));
+        cstring_t p = UI_SkipSpace(line);
+        if (!strncmp(p, "endfunction", 11)) break;
+        /* TODO: Computed choices need a config evaluator. Never apply both branches as unconditional picks. */
+        if (!strncmp(p, "if", 2) || !strncmp(p, "loop", 4)) depth++;
+        if (depth && (!strncmp(p, "endif", 5) || !strncmp(p, "endloop", 7))) depth--;
+        if (depth) {
+            if (strstr(p, "SetPlayerRaceSelectable") || strstr(p, "InitCustomPlayerSlots"))
+                fprintf(stderr, "UI_RaceCalls: cannot evaluate conditional race setting in config()\n");
+            continue;
+        }
+        if (!strncmp(p, "return", 6)) break;
+        if (slots) {
+            sscanf(p, "call InitCustomPlayerSlots ( )%n", &end);
+            if (end) {
+                UI_RaceCalls(info, slots, NULL);
+                continue;
+            }
+        }
+        sscanf(p, "call SetPlayerRaceSelectable ( Player ( %2u ) , %5[a-z] )%n", &id, value, &end);
+        if (!end || id >= MapInfo_NeutralSlot(info) || !info->players[id].used) continue;
+        if (!strcmp(value, "true")) info->players[id].flags |= race_selectable;
+        else if (!strcmp(value, "false")) info->players[id].flags &= ~race_selectable;
+    }
+}
+
+/* WarChasers' v18 W3I has only fixed starts, yet config() enables all five race picks (#1019).
+ * Keep the W3I bit for players without a script setting. Map player IDs need not be consecutive. */
+static void UI_ReadLobbyRaces(handle_t archive, mapInfo_t *info) {
+    string_t script = UI_MapText(archive, "war3map.j");
+    if (!script) script = UI_MapText(archive, "scripts\\war3map.j");
+    if (!script) {
+        fprintf(stderr, "UI_ReadLobbyRaces: missing map script, keeping W3I race settings\n");
         return;
     }
-    SFileReadFile(file, buffer, size, NULL, NULL);
-    buffer[size] = '\0';
-    SFileCloseFile(file);
-
-    UI_ParseTrigStrings(buffer, info);
-    mi.MemFree(buffer);
+    cstring_t config = NULL, slots = NULL;
+    char line[256], name[32];
+    UI_MapRemoveBom(script);
+    for (cstring_t p = script; *p && !(config && slots);) {
+        UI_ReadLine(&p, line, sizeof(line));
+        if (*UI_SkipSpace(line) != 'f' || sscanf(line, " function %31s", name) != 1) continue;
+        if (!strcmp(name, "config")) config = p;
+        if (!strcmp(name, "InitCustomPlayerSlots")) slots = p;
+    }
+    UI_RaceCalls(info, config, slots);
+    mi.MemFree(script);
 }
 
 /* Reads the map file and opens it as an archive; returns its size in bytes, 0 when it cannot. */
@@ -352,7 +407,8 @@ static bool UI_MapSealed(cstring_t mapFilename, handle_t mapArchive, uint32_t si
     return seal->sealed = SFileVerifyStrongSignature(mapArchive, mapFilename);
 }
 
-bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
+/* Only the lobby needs the script. Browsing a folder should not decompress every map's JASS. */
+static bool UI_LoadMapInfo(cstring_t mapFilename, mapInfo_t *info, bool lobby) {
     handle_t mapArchive;
     void *mapData;
     uint32_t size;
@@ -367,12 +423,20 @@ bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
         mi.FS_FreeFile(mapData);
         return false;
     }
-    UI_ReadStringsInto(mapArchive, info);
+    string_t strings = UI_MapText(mapArchive, "war3map.wts");
+    if (strings) {
+        UI_ParseTrigStrings(strings, info);
+        mi.MemFree(strings);
+    }
+    if (lobby && (info->flags & fixed_player_setting_for_custom_forces)) UI_ReadLobbyRaces(mapArchive, info);
     info->strongSigned = UI_MapSealed(mapFilename, mapArchive, size);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
     return true;
 }
+
+bool UI_ReadMapInfo(cstring_t path, mapInfo_t *info) { return UI_LoadMapInfo(path, info, false); }
+bool UI_ReadLobbyMapInfo(cstring_t path, mapInfo_t *info) { return UI_LoadMapInfo(path, info, true); }
 
 /* The picture every map-info screen (Custom Game, LAN, map browser) shows for a map on disk: none when its W3I hides
  * the minimap in preview screens, else the first of wc3_map_pictures with any bytes. The screens used to check the

@@ -775,8 +775,8 @@ static uint32_t GameSetup_SelectableTeamCount(void) {
 static uint32_t GameSetup_TeamCount(void) { return GameSetup_IsHost() ? GameSetup_SelectableTeamCount() : MAX(1, setup.teams); }
 
 /* What a slot's own player may change (LOBBY_PICK_*), as 1.29.2 decides it from the map: everything on a free map;
- * under Fixed Player Settings the handicap, and the race where the W3I marks the player race-selectable (as
- * w3_jassgen.c's race_selectable); under the lobby's Random Races no race. Under a force's name the team is the
+ * under Fixed Player Settings the handicap, and the race where config() permits it (UI_ReadLobbyRaces);
+ * under the lobby's Random Races no race. Under a force's name the team is the
  * slot's force, and picking another moves the player to an open slot of it (LOBBY_PICK_SEAT; 1.29.2 on WarChasers,
  * fixed settings or not, issue #634). Under Full Observers or Referees a player who picks its team or force may also
  * watch. Under forces watching is a seat too: 1.29.2 on WarChasers (2026-12-13, issue #556) moves the player to the
@@ -810,6 +810,9 @@ static bool GameSetup_ChoosesFor(uint32_t slot) {
 static bool GameSetup_MayPick(uint32_t slot, uint32_t pick) {
     bool const locked = pick == LOBBY_PICK_RACE ? GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) : setup.starting;
     bool const watching = slot < MAX_PLAYERS && setup.configs[slot].team == LOBBY_TEAM_OBSERVER;
+    /* WarChasers leaves the race to the joining player. Publish the pick but keep the Open row plain. */
+    if (pick == LOBBY_PICK_RACE && slot < MAX_PLAYERS && setup.configs[slot].type == GAME_SETUP_SLOT_OPEN &&
+        GameSetup_FixedPlayerSettings()) return false;
     /* A move between forces needs a player in the slot: an open slot or a computer has nobody to move. */
     bool const seated = pick != LOBBY_PICK_TEAM || !(GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) ||
                         setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN;
@@ -1234,7 +1237,7 @@ static void GameSetup_LoadSelectedMap(void) {
     }
 
     if (setup.map_path[0]) {
-        setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info);
+        setup.have_map_info = UI_ReadLobbyMapInfo(setup.map_path, &setup.map_info);
         GameSetup_UseResolvedMapTitle();
     }
 }
@@ -1247,7 +1250,7 @@ static void GameSetup_ReadMap(cstring_t map_path) {
     }
     snprintf(setup.map_path, sizeof(setup.map_path), "%s", map_path);
     snprintf(setup.map_name, sizeof(setup.map_name), "%s", GameSetup_BaseName(map_path));
-    setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info);
+    setup.have_map_info = UI_ReadLobbyMapInfo(setup.map_path, &setup.map_info);
     GameSetup_UseResolvedMapTitle();
 }
 
