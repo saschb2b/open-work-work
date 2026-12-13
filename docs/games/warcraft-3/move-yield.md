@@ -58,7 +58,7 @@ tie. A unit that is not walking is not made to stand aside (w9).
 | v2 (the same through a lane 128 wide), Footmen that stood on the way | 11 of 12, 37 stands | 0 | 11 of 12, 36 stands |
 | v2, mean time to 300 from the point | 13.2 s (7) | 12.6 s (12) | 13.1 s (7) |
 | s7 (EchoIsles, ordered one by one), mean time to 300 | 21.9 s | 18.7 s | 22.3 s |
-| s2 (the same block by `GroupPointOrder`), mean time to 300 | 20.7 s | 19.0 s | 19.6 s |
+| s2 (the same block by `GroupPointOrder`), mean time to 300 | 20.7 s | 19.0 s | 19.6 s; 20.7 s with the group's wait for a straggler |
 
 ## Not matched yet
 
@@ -66,9 +66,11 @@ tie. A unit that is not walking is not made to stand aside (w9).
   w7), and a Footman whose line is 60 aside, which never touches the Peasant, still stops it (w3): the stand follows
   its path, not its contact. Open Work Work's starts when the side step is taken, at contact (50 to 70 apart).
 - **Allies and enemies.** Only walkers of one player were measured; the rule leaves other players' walkers alone.
-- **s2, the block by `GroupPointOrder`**, is still 1.1 s early (19.6 s against 20.7 s). It is not this rule: 1.29.2's
-  group leaves the base about 500 farther west (x near -5000 against -4500) and 9 of its 12 Footmen stop together
-  for about 2 s, 7.8 to 9.9 s after the order, near (-5000, 450). Open Work Work's group walks on there.
+- **s2, the block by `GroupPointOrder`**, was still 1.1 s early (19.6 s against 20.7 s) with this rule alone: 9 of
+  1.29.2's 12 Footmen stop together for about 2 s, 7.8 to 9.9 s after the order, while the west column catches up.
+  That is the group's wait for a straggler ([formation movement](formation-movement.md#waiting-for-a-straggler)),
+  which brought s2 to 20.7 s. 1.29.2's group also leaves the base about 500 farther west (x near -5000 against
+  -4500); that path difference stays.
 
 ## Running it
 

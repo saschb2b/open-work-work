@@ -61,6 +61,11 @@ for a 32-wide gap got none.
   in Open Work Work; the groups of eight in s5 184 and 183 against 194 and 206
   ([how a group order spreads](group-order-spread.md), [#682](https://github.com/saschb2b/open-work-work/issues/682)).
   Ordered one by one: 86 against 117.
+- **A block converging on one point.** The 12 Footmen come within 300 of the point after 21.9 s on average in 1.29.2
+  and 22.3 s in Open Work Work ordered one by one (s7), 20.7 s in both by `GroupPointOrder` (s2):
+  [walkers standing aside](move-yield.md) and a group's
+  [wait for a straggler](formation-movement.md#waiting-for-a-straggler)
+  ([#718](https://github.com/saschb2b/open-work-work/issues/718)).
 - **Structures snap.** All 24 structures of s6 stand where 1.29.2 put them: a Farm (4x4 cells) asked for at
   (-3560, -3256) at (-3520, -3200), a Ziggurat (6x6) asked for at (-3152, -2928) at (-3168, -2912), and a Lumber Mill
   whose snapped place overlapped unbuildable ground at (-3936, -2656) from (-3968, -2560)

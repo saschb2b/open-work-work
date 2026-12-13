@@ -48,6 +48,33 @@ Distance from the start 5 s after the order:
 - **The back row waits.** With formation on the Riflemen behind the Footmen stood still for the first second after
   either order, then walked at 270; with it off they started at once.
 
+### Waiting for a straggler
+
+Four Footmen side by side 72 apart at x -1500 and a fifth on the line behind them, given one `GroupPointOrder` to
+(3000, 0), with `tools/parity/probes/group-regroup.j` (scenes q1 to q9) and the r scenes of the same layout 2000 west
+(December 2026, [#718](https://github.com/saschb2b/open-work-work/issues/718)). The gap is the front's centre ahead of
+the fifth once the front walked on again; the fifth's slot is a rank (about 105) behind theirs, so its lag behind its
+own slot is the gap less 105.
+
+| Scene | Fifth behind | Front stood | Gap after (1.29.2) | Gap after (Open Work Work) |
+|---|---:|---|---:|---:|
+| r1, r2 | 300, 600 | no (r2: one Footman 0.1 s) | | |
+| q1 | 700 | 0.6 to 0.8 s, from 3.6 s | 530 | 572 |
+| q2 | 800 | 0.7 to 1.3 s, from 3.5 s | 591 | 578 |
+| q3 | 900 | 1.0 to 1.6 s, from 3.5 s | 587 | 577 |
+| q4 | 1000 | 0.7 to 1.9 s, from 3.6 s | 592 | 589 |
+| q9 (ordered to (500, 0)) | 1200 | 1.4 to 2.6 s, from 3.6 s | 599 | 573 |
+| q5, q6 | 1500, 1800 | no | | no wait (q5) |
+| q7 (one Footman in front) | 1200 | 2.6 s, from 3.9 s | 487 (same rank) | 471 |
+| q8 (eight in front, two rows) | 1200 | 1.6 to 2.2 s, from 3.8 s | 646 (slot 155 behind) | 631 |
+
+- **The front walks 3.5 s first**, whatever the gap and wherever the point: the wait never starts at the order.
+- **It waits while a groupmate lags about 490 behind its slot**, and walks on once it has closed to that: 482 to 494
+  in every scene that waited, with one, four or eight in front.
+- **Not for one far off.** 1201 apart when the wait would start, the front waited (q7); 1431 apart, it never did (q5).
+- **The speed holds.** The whole group walks the slowest member's speed throughout; `SetUnitMoveSpeed(f0, 100)` gave
+  150 (the floor) and the group walked 150.
+
 ## How Open Work Work does it
 
 - **The preference** is per player and on at each map's start (`g_formation.c`, `G_FormationOn`, `G_SetFormationOn`,
@@ -67,6 +94,12 @@ Distance from the start 5 s after the order:
   goes through `G_IssueGroupPointOrder`, which publishes the clicked point as every unit's issued point. The cap holds
   while a unit walks the leg (`move_on_group_leg`: a move's walk or `S_AttackMoveWalking`). A queued leg keeps what
   its order decided.
+- **Waiting for a straggler.** `move_regroup` (`skills/s_move.c`), run by the 100 ms group refresh, makes a member
+  whose leg began (`movement_t.leg_started`) at least `MOVE_REGROUP_AFTER` (3.5 s) ago stand while a groupmate within
+  `MOVE_REGROUP_REACH` (1300) of it is more than `MOVE_REGROUP_GAP` (490) farther from its own slot. The stand is the
+  walker's yield stand (`movement_t.yield_until`, [walkers standing aside](move-yield.md)), held one refresh at a
+  time, so it ends on the first refresh that finds no laggard. A laggard blocked for a second (`blocked_frames`) is
+  not waited for: not measured, a guard so a member that cannot get on does not hold the group for good.
 - **The Options row.** Enable Formation Movement toggle is live on both Options pages (`OPTC_FORMATION_TOGGLE`,
   [Gameplay and Sound options](../../gameplay-and-sound-options.md)).
 
@@ -77,6 +110,8 @@ Distance from the start 5 s after the order:
 - An attack-moving unit that stops to fight leaves the group's pace, and attack-moves on at its own speed after the
   fight (`order_attackmove` starts a fresh leg). What 1.29.2 does after a fight is not measured.
 - The back row's one-second wait with formation on is not modelled: everyone starts at once.
+- Only a move's walk waits for a straggler; an attack-moving group does not, and 1.29.2's attack-move is not measured.
+  Whether the 3.5 s is time or the distance walked (about 950 at 270) is not settled: every scene walked 270.
 - Whether 1.29.2 keeps the preference between games (an unwritten registry value `formations` exists in the
   executable) is not measured.
 
@@ -88,5 +123,7 @@ Distance from the start 5 s after the order:
 - `games/warcraft-3/game/tests/t_formation_attack_move.c`: an attack-move keeps formation by default, walks at each
   unit's own speed with it off, the word flips it for one order, the group stands in the move's slots, and a queued
   attack-move leg keeps its group.
+- `games/warcraft-3/game/tests/t_group_regroup.c`: four Footmen wait 3.5 s into the walk for a fifth 1000 behind and
+  walk on 589 ahead of it (1.29.2: 592), never for one 1500 behind, and a save keeps the leg's start.
 - `tests/test_net_formation_word.c`: the client's words for each mix of Shift, Alt and Ctrl and the two options.
 - `t_minimap_buttons.c` (the button's click), `t_options_gameplay.c` and `test_menu_fdf.c` (the Options rows).
