@@ -511,6 +511,7 @@ endif
 
 TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_advanced_options.c \
+	$(WC3_TEST_DIR)/test_menu_after_game.c \
 	$(WC3_TEST_DIR)/test_menu_custom_campaign.c \
 	$(WC3_TEST_DIR)/test_menu_custom_campaign_screen.c \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \

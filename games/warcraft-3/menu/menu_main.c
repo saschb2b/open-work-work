@@ -39,8 +39,6 @@ static uiScreen_t *ui_current_screen = NULL;
 static bool ui_menu_commands_registered;
 
 static void UI_ClearScreen(void);
-static void M_ShowSinglePlayerSkirmishMenu(void);
-static void M_ShowOnlineBrowserMenu(void);
 static void M_ShowMapBrowser(void);
 static void UI_MenuMapSiteSelect_f(void);
 static void UI_MenuMapImported_f(void);
@@ -168,6 +166,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_credits", M_ShowCreditsMenu },
     { "menu_quit", UI_MenuQuit_f },
     { "menu_disconnected", UI_MenuDisconnected_f },
+    { "menu_game_ended", M_GameEnded_f },
     { "menu_realm_select", UI_MenuRealmSelect_f },
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
@@ -368,13 +367,13 @@ void M_ShowLanCreateMenu(void) {
 }
 
 /* One screen holds the map list, the player slots and the map info, as in the original client. */
-static void M_ShowSinglePlayerSkirmishMenu(void) {
+void M_ShowSinglePlayerSkirmishMenu(void) {
     if (ui_state.transition_action) return; /* the request would be refused: leave the list state alone */
     LAN_PrepareSkirmish();
     UI_RequestScreen(&gameSetupScreen, (glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 }, NULL);
 }
 
-static void M_ShowOnlineBrowserMenu(void) {
+void M_ShowOnlineBrowserMenu(void) {
     if (mi.Online_Leave) mi.Online_Leave();
     if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "1");
     if (mi.Online_Begin) mi.Online_Begin();
@@ -521,6 +520,7 @@ static void UI_MenuCustomCampaignMissions_f(void) {
 /* A network lobby stays on screen through the start countdown; its map command (CL_BeginLoadingMap) ends it. */
 static void UI_MenuGameSetupStart_f(void) {
     if (GameSetup_StartGame() && GameSetup_IsSkirmish()) {
+        M_RememberAfterGame(true); /* the lobby is gone before the map load suspends the menu */
         UI_ClearScreen();
     }
 }
@@ -620,6 +620,7 @@ void M_Init(void) {
 }
 
 void M_Shutdown(void) {
+    if (ui_current_screen) M_RememberAfterGame(ui_current_screen == &gameSetupScreen); /* a map load suspends it */
     UI_ClearScreen();
     UI_ReleaseGlueSceneModels();
     UI_ReleaseAssets();
