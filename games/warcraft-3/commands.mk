@@ -5,7 +5,7 @@ COMMAND_SRCS := tests/test_runner.c tests/test_home.c tests/test_sys_log.c tests
 	$(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_gameplay_options_cvars.c \
 	$(WC3_TEST_DIR)/test_argv_limit.c $(WC3_TEST_DIR)/test_com_error.c $(WC3_TEST_DIR)/test_threads.c \
 	$(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_replay_list.c $(WC3_TEST_DIR)/test_replay_folders.c \
-	$(WC3_TEST_DIR)/test_replay_transfer_path.c \
+	$(WC3_TEST_DIR)/test_replay_transfer_path.c $(WC3_TEST_DIR)/test_part_file.c \
 	$(WC3_TEST_DIR)/test_wc3data.c $(TEST_LAUNCHER_SRCS) $(TEST_EDITOR_SRCS) \
 	$(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c common/wc3prepare.c \
 	client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_pad.c \

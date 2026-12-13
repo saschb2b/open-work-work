@@ -1967,7 +1967,21 @@ FILE *FS_CreatePartFile(cstring_t path) {
     if (snprintf(part, sizeof(part), "%s.part", path) >= (int)sizeof(part)) return NULL;
     /* Discard stale partial downloads without ever opening a link to a player's other files for writing. */
     if (!FS_PlainEntry(part, false) || (remove(part) && errno != ENOENT)) return NULL;
-    return fopen(part, "wbx");
+    /* The Windows CRT used by MINGW64 rejects "wbx". Create exclusively on the descriptor, then
+     * wrap that same descriptor so a link inserted after remove cannot redirect the transfer. */
+#ifdef _WIN32
+    int fd = _open(part, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (fd < 0) return NULL;
+    FILE *file = _fdopen(fd, "wb");
+    if (!file) _close(fd);
+#else
+    int fd = open(part, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (fd < 0) return NULL;
+    FILE *file = fdopen(fd, "wb");
+    if (!file) close(fd);
+#endif
+    if (!file) remove(part);
+    return file;
 }
 
 bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep) {
