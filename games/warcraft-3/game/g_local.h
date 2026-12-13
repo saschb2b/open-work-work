@@ -3546,6 +3546,7 @@ edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
 bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
+edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
 edict_t *G_BotExpansionMine(player_t *);

@@ -90,10 +90,10 @@ TEST(menu_lobby_start, a_lan_host_needs_an_opponent_on_another_team) {
     Cmd_ExecuteString(captured_command);
     T_ASSERT(!mlt_box());
     Cmd_ExecuteString("menu_game_setup_slot_type 1 3"); /* Computer (Normal), on its row's team 1 */
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 1"); /* the host's team 0 */
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 0"); /* the host's team 0 */
     T_STREQ(mlt_start(), "Fixture All players are on the same team");
     Cmd_ExecuteString("menu_game_setup_start_ok");
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 1");
     T_STREQ(mlt_start(), "");
     mlt_end(&saved);
 }
@@ -104,8 +104,7 @@ TEST(menu_lobby_start, an_observing_host_needs_two_players) {
 
     test_glue_setup();
     mlt_host(MLT_PLAIN, MLT_FULL_OBSERVERS);
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 0");
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 0"); /* Team 1, Team 2, Observer */
+    Cmd_ExecuteString("menu_game_setup_slot_team 0 255"); /* Team 1, Team 2, Observer */
     Cmd_ExecuteString("menu_game_setup_slot_type 1 3");
     T_STREQ(mlt_start(), "Fixture At least two non-observer players");
     Cmd_ExecuteString("menu_game_setup_start_ok");
@@ -166,8 +165,8 @@ TEST(menu_lobby_start, a_forces_map_seats_its_observers_on_the_observer_rows) {
     T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot4"), &rect));
     T_FEQ(rect.y, container.y + 7 * 0.025f, 0.0001f);
     mlt_sent[0] = '\0';
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 0"); /* both Spawns slots hold computers */
-    T_STREQ(mlt_sent, "lobby_pick 0 255 0 100\n");
+    Cmd_ExecuteString("menu_game_setup_slot_team 0 255"); /* the observers' rows: a seat like a force's */
+    T_STREQ(mlt_sent, "lobby_seat 255\n");
 
     /* A guest on an observer row asks for Defenders, the force with an open slot. */
     mlt_cvar = mi.Cvar_String, mi.Cvar_String = mlt_guest_cvar;
@@ -179,8 +178,8 @@ TEST(menu_lobby_start, a_forces_map_seats_its_observers_on_the_observer_rows) {
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     mlt_sent[0] = '\0';
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 4");
-    T_STREQ(mlt_sent, "lobby_pick 0 0 4 100\n");
+    Cmd_ExecuteString("menu_game_setup_slot_team 4 0");
+    T_STREQ(mlt_sent, "lobby_seat 0\n");
     Cmd_ExecuteString("menu_ingame");
     mlt_end(&saved);
 }

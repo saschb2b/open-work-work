@@ -600,6 +600,9 @@ def generate_pathtex(directory):
     # The Sound Editor's sound files (docs/editor/sound-editor.md): half a second and a quarter, in two folders.
     files["Sound\\Fixture\\Horn.wav"] = fixture_wav(4000)
     files["Sound\\Fixture\\Deep\\Drum.wav"] = fixture_wav(2000)
+    # The Object Editor's icon picker's game data (docs/editor/asset-picker.md): two command buttons.
+    for name, color in (("BTNTestKnight", (200, 40, 40)), ("BTNTestArcher", (40, 200, 40))):
+        files[f"ReplaceableTextures\\CommandButtons\\{name}.blp"] = blp1(4, 4, [color] * 16)
     write_files(directory, files)
 
 

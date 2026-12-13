@@ -135,13 +135,18 @@ static void G_BotWalkBack(botHoming_t *it, botCaptain_t const *captain) {
  * a target that is no unit, except a building, a unit that harvests (1.29.2 sent its Peasant and Militia harvesting
  * instead) and artillery (its Mortar Team, Catapult, Meat Wagon and Glaive Thrower went nowhere; its Siege Engine and
  * Flying Machine walked, so the weapon type decides, not the siege attack). Every unit but a worker joins the AI's
- * gathering, the Militia and the Mortar Team that did not walk too. */
+ * gathering, the Militia and the Mortar Team that did not walk too. A new worker takes its job around those orders
+ * instead (G_BotNewWorkerJob, #1191). */
+static bool G_BotNewWorkerJob(edict_t *unit, edict_t **job);
+static void G_BotWorkerOrders(edict_t *unit, edict_t *job);
 void G_BotSendHome(edict_t *unit) {
     gameClient_t const *client = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
     botCaptain_t const *captain;
     uint32_t weapon;
+    edict_t *job;
     if (!client || client->jass.controller != BOT_CONTROL_COMPUTER || !unit->unit_state) return;
-    G_PublishGuardOrders(unit);
+    if (G_UnitIsStructure(unit) || !G_BotNewWorkerJob(unit, &job)) G_PublishGuardOrders(unit);
+    else G_BotWorkerOrders(unit, job);
     if (G_BotSpawnGuard(unit)) unit->orders->creep_guard_origin = unit->s.origin2;
     if (!(captain = G_BotHomeCaptain(unit)) || G_UnitIsStructure(unit)) return;
     if (!G_UnitIsWorker(unit)) G_BotTrackHome(unit);
@@ -226,21 +231,44 @@ bool G_BotGatherer(edict_t *unit, edict_t *target) {
     return unit_issuetargetorder(unit, wood ? "smart" : "harvest", target);
 }
 
+/* A worker's job around its guard orders: 851974 and the job, stop, 851974 and the job again; with no job only the
+ * 851974s. 1.29.2 gave a new worker this (#1191) and a recycled gold worker the same after a first stop (#1170). */
+static void G_BotWorkerOrders(edict_t *unit, edict_t *job) {
+    cstring_t const order = job && job->targtype == TARG_TREE ? "smart" : "harvest";
+    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    if (job) unit_issuetargetorder(unit, order, job);
+    G_PublishGuardOrders(unit);
+    if (job) unit_issuetargetorder(unit, order, job);
+}
+
+static edict_t *G_BotWorkerMine(edict_t *unit) {
+    player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
+    int32_t town = G_BotTownWithMine(player);
+    return town >= 0 ? G_BotTownMine(player, town) : NULL;
+}
+
+/* A new worker's job, as measured on a Human base with and without the melee script: a Peasant or Peon harvests the
+ * town's Gold Mine, a Wisp takes a tree, an Acolyte has none. False where it was not measured: a Haunted or Entangled
+ * Mine, whose new workers keep the plain guard orders. */
+static bool G_BotNewWorkerJob(edict_t *unit, edict_t **job) {
+    edict_t *mine = G_BotWorkerMine(unit);
+    if (mine && S_GoldMineIsOverlay(mine)) return false;
+    if (G_BotGoldWorker(unit)) *job = mine;
+    else if (S_WispHarvestCanLumber(unit)) *job = G_BotTownTree(&G_GetPlayerClientByNumber(unit->s.player)->ps, 0);
+    else if (G_UnitIsWorker(unit)) *job = NULL;
+    else return false;
+    return true;
+}
+
 /* In 1.29.2 a Peasant or Peon recycled with or without a script takes two guard assignments, each
  * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone, but the
  * worker is no longer one the AI sent: its next harvest pass assigns it again, a woodcutter back to a tree. */
 static void G_BotRecycleGoldWorker(edict_t *unit) {
-    player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
-    int32_t town = G_BotTownWithMine(player);
-    edict_t *mine = town >= 0 ? G_BotTownMine(player, town) : NULL;
     bot_t *bot = &level.bots[unit->s.player];
     G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, false);
     if (!G_BotSetGuardRemoved(unit, false)) unit_issueimmediateorder(unit, "stop");
-    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
-    G_EndCurrentOrder(unit);
-    if (mine) unit_issuetargetorder(unit, "harvest", mine);
-    G_PublishGuardOrders(unit);
-    if (mine) unit_issuetargetorder(unit, "harvest", mine);
+    G_BotWorkerOrders(unit, G_BotWorkerMine(unit));
 }
 
 /* RemoveGuardPosition: 1.29.2 stopped a computer's new unit on its walk home, near or far, and the AI never gathered

@@ -198,8 +198,9 @@ The white, teal, red, dark blue and the fog share are 1.29.2's `UI\MiscData.txt`
 With the **Reforged** Player Colors palette ([team colours](team-colors.md#player-color-setting)) allies and enemies
 take its player colours 2 and 0 instead, (26,228,181) and (248,4,2). Not drawn yet: `FogColorResource`
 (32,128,128), `FogColorItem` (240,240,0), `FogColorHero` (255,255,128), `FogColorDestructable` (0,160,128),
-`FogColorDarkMaskAlpha` 96 and `FogColorBlackMaskAlpha` 0. The same file's `[Minimap]` has `MinimapColorBorder`
-(60,60,70). **Look a colour up in the data first** (`mpqtool -mpq War3x.mpq grep Color "UI\MiscData.txt"`) before
+`FogColorDarkMaskAlpha` 96 and `FogColorBlackMaskAlpha` 0. The same file's `[Minimap]` `MinimapColorBorder`
+(60,60,70) draws the band's [edge lines](minimap-playable-area.md#edge-lines). **Look a colour up in the data
+first** (`mpqtool -mpq War3x.mpq grep Color "UI\MiscData.txt"`) before
 measuring it: the red, the dark blue and the 192 below were measured from shots before they were found here, and our
 teal was a palette colour that is not retail's.
 
@@ -452,11 +453,12 @@ The gameplay minimap order is:
    (war3map.w3i flag `0x0010`) and 0 under the black mask, visible ground uncovered (a 1.29.2 probe, see
    [the black mask and the dark mask](fog-and-cinematics.md#the-black-mask-and-the-dark-mask); the 36% this
    used to give fogged ground was measured on dark-masked ground);
-3. automatic entity contacts;
-4. camera outline (the bounds of the projected view, see
-   [the camera outline](alerts-and-minimap-pings.md#camera-outline-and-portrait-view-ownership)); retail draws no
-   border;
-5. client transient pings/alerts (`CL_DrawMinimapPings`).
+3. the band's [edge lines](minimap-playable-area.md#edge-lines) in `MinimapColorBorder`, for a map that is not
+   nearly square; nothing goes round the frame itself;
+4. automatic entity contacts;
+5. camera outline (the bounds of the projected view, see
+   [the camera outline](alerts-and-minimap-pings.md#camera-outline-and-portrait-view-ownership));
+6. client transient pings/alerts (`CL_DrawMinimapPings`).
 
 Pings are one-shot attention events and do not use the automatic-contact
 variant. Scripted `minimapicon` handles will need their own texture/tint,
