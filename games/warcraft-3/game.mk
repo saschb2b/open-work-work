@@ -346,6 +346,7 @@ test-mkdocs-editor-nav:
 .PHONY: test-site
 test-site:
 	python3 tests/test_site.py
+	python3 tests/test_site_parity.py
 
 .PHONY: test-windows-bundle
 test-windows-bundle:

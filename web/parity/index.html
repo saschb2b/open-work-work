@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en" data-edition="tft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Warcraft III 1.29.2 parity · Open Work Work</title>
+  <meta name="description" content="Compare Open Work Work with Warcraft III 1.29.2. Explore campaign tests, measured differences, open reports and questions still to investigate.">
+  <link rel="canonical" href="https://saschb2b.github.io/open-work-work/parity/">
+  <link rel="icon" href="../images/open-work-work-icon.png" type="image/png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/parity.css">
+  <script defer async src="https://umami.saschb2b.com/script.js" data-website-id="36f41165-fdc5-492d-8d50-a4403efc5134"
+    data-domains="saschb2b.github.io" data-exclude-hash="true" data-exclude-search="true"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="../">
+      <img class="brand-icon" src="../images/open-work-work-icon.png" alt="" width="34" height="34">
+      <span class="brand-name">Open Work Work</span>
+      <span class="brand-ver" data-live-version>__LATEST_TAG__</span>
+    </a>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../">Home</a>
+      <a href="../#compare">Compare</a>
+      <a href="./" aria-current="page">Parity</a>
+      <a class="mobile-download" href="../download/">Download</a>
+      <a href="../docs/">Docs</a>
+      <a href="https://github.com/saschb2b/open-work-work">GitHub</a>
+    </nav>
+    <div class="header-controls">
+      <div class="edition-switch" role="group" aria-label="Launcher accent theme">
+        <button class="edition-btn" type="button" data-set-edition="tft" aria-pressed="true">
+          <i class="edition-dot tft" aria-hidden="true"></i>TFT
+        </button>
+        <button class="edition-btn" type="button" data-set-edition="roc" aria-pressed="false">
+          <i class="edition-dot roc" aria-hidden="true"></i>RoC
+        </button>
+      </div>
+      <a class="btn btn-primary btn-sm header-dl-btn" href="../download/">Download</a>
+      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap parity">
+  <div class="section-kicker">Warcraft III · 1.29.2 Legacy</div>
+  <h1 class="section-title">How closely does it play?</h1>
+  <p class="section-lead">A mission can end in victory while a side quest stays broken.
+    We compare specific moments in both engines. Each comparison can uncover more questions.</p>
+
+  <section class="glass-card crowned reports" aria-labelledby="history">
+    <div>
+      <h2 id="history">Parity reports</h2>
+      __REPORTS__
+      <p>High priority and measurement counts can overlap. More reports can mean more testing.</p>
+    </div>
+    <div>
+      __TIMELINE__
+      <p>Totals use the filing and latest closing dates of issues labelled parity.
+        Closing a report alone doesn’t verify a match.</p>
+    </div>
+  </section>
+  __AREAS__
+
+  <section id="evidence">
+    <div class="section-kicker">Evidence by scenario</div>
+    <h2 class="section-title">What the tests tell us</h2>
+    <div class="evidence-grid">
+      <article class="glass-card">
+        <h3>Campaign endings</h3>
+        <p>__FINISHED__ entries reached an ending on Normal, including interludes and credits.
+          The automated runs used cheats and fast-forward.</p>
+        <div class="campaign-bar" aria-hidden="true">
+          <span style="flex: __OWN__"></span><span style="flex: __SCRIPTED__"></span>
+        </div>
+        <div class="plot-key"><b>__OWN__ own endings</b><b>__SCRIPTED__ scripted wins</b></div>
+        <p>In Rise of the Naga the mission ended, yet the rescue quest stayed open because
+          units couldn’t damage the <a href="https://github.com/saschb2b/open-work-work/issues/629">north prison gate</a>.</p>
+        <a href="../docs/games/warcraft-3/map-audit/#completion-results">Review every campaign result →</a>
+      </article>
+      <article class="glass-card">
+        <h3>When does the AI cast?</h3>
+        <p>In 40-second tests against Footmen, two spells used the same rule in Open Work Work.
+          The original game treated them differently.</p>
+        <table>
+          <thead><tr><th>Spell</th><th>2c1216a</th><th>1.29.2</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><th>Flame Strike</th><td>2 foes</td><td>2 foes</td><td class="match">Match</td></tr>
+            <tr><th>War Stomp</th><td>2 foes</td><td>3 foes</td><td><a class="gap" href="https://github.com/saschb2b/open-work-work/issues/674">Differs</a></td></tr>
+            <tr><th>Wind Walk</th><td>≤25% life</td><td>32% once</td><td><a class="uncertain" href="https://github.com/saschb2b/open-work-work/issues/678">Retest</a></td></tr>
+          </tbody>
+        </table>
+        <a href="https://github.com/saschb2b/open-work-work/blob/2c1216aca5d1e7dd7215c5165534c7c9b5198d6a/docs/games/warcraft-3/ai-spell-casting.md#thresholds-measured-in-1292">All seven observations at build 2c1216a →</a>
+      </article>
+    </div>
+  </section>
+
+  <section class="unknown" id="unknown">
+    <div class="section-kicker">Beyond the tests</div>
+    <h2 class="section-title">What’s still unknown?</h2>
+    <p>The game code marks <strong>__GUESSES__ assumptions</strong> with <code>BZ_COMPAT_GUESS</code>.
+      These are places to investigate. Nobody knows how many untested interactions remain,
+      so there’s no overall completion percentage.</p>
+    <p>For example, testing <a href="https://github.com/saschb2b/open-work-work/issues/660">Divine Shield</a>
+      turned up differences in <a href="https://github.com/saschb2b/open-work-work/issues/717">healing spell-immune allies</a>
+      and <a href="https://github.com/saschb2b/open-work-work/issues/725">Death Coil against invulnerable enemies</a>.
+      Each needs its own comparison.</p>
+    <a class="btn btn-pill" href="https://github.com/saschb2b/open-work-work/issues/new/choose">Report a difference →</a>
+  </section>
+  <p><strong>Different by design</strong> · Open Work Work uses its own save and replay formats.
+    <a href="../docs/games/warcraft-3/progress-report/#by-design">See intentional differences →</a></p>
+</main>
+<footer class="site-footer">
+  <nav class="wrap footer-links" aria-label="Footer">
+    <a href="../">Open Work Work</a>
+    <a href="../download/">Download</a>
+    <a href="../docs/">Documentation</a>
+    <a href="https://github.com/saschb2b/open-work-work">GitHub</a>
+    <a href="../LICENSE.txt">MIT License</a>
+  </nav>
+</footer>
+<script src="../assets/analytics.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

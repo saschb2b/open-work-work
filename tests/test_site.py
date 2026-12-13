@@ -42,7 +42,8 @@ class SiteTest(unittest.TestCase):
             (folder / "index.html").write_text("existing", encoding="utf-8", newline="\n")
         (cls.site / "play/index.wasm").write_bytes(b"fixture")
         subprocess.run([sys.executable, ROOT / "tools/build_site.py", cls.site], check=True)
-        cls.pages = {name: Page(cls.site / name) for name in ("index.html", "download/index.html", "404.html")}
+        cls.pages = {name: Page(cls.site / name) for name in
+                     ("index.html", "download/index.html", "parity/index.html", "404.html")}
 
     def test_analytics(self):
         for page in self.pages.values():

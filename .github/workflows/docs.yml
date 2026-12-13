@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      issues: read
       pages: read
     steps:
       - uses: actions/checkout@v4
@@ -63,8 +64,11 @@ jobs:
         if: steps.web.outcome == 'success'
         run: python3 port/web/publish-pages.py build/web/engine site/play
       - name: Assemble product pages and check links
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/build_site.py site
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?labels=parity&state=all&per_page=100&direction=asc&sort=created" > "$RUNNER_TEMP/parity.json"
+          python3 tools/build_site.py site --issues "$RUNNER_TEMP/parity.json"
           SITE_DOCS=site/docs python3 tests/test_site.py
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
