@@ -52,16 +52,29 @@ class StallHost(unittest.TestCase):
             (guest.dir / "log.txt").write_text("UI_SetScreen: game-setup -> (null)\n", encoding="utf-8")
             host.proc = lan_pair.subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
             seen = []
+            real_sleep = time.sleep  # The simulated stall replaces sleep on the shared time module.
+
+            def wait_state(expected: str) -> str:
+                # kill() can return before the child has handled SIGSTOP or SIGCONT.
+                stat = Path(f"/proc/{host.proc.pid}/stat")
+                deadline = time.monotonic() + 2
+                while True:
+                    state = stat.read_text().rsplit(")", 1)[1].split()[0]
+                    if state in expected:
+                        return state
+                    if time.monotonic() >= deadline:
+                        self.fail(f"host stayed in {state}, expected one of {expected}")
+                    real_sleep(.001)
 
             def stalled(seconds):
-                seen.append(Path(f"/proc/{host.proc.pid}/stat").read_text().split()[2])
+                seen.append(wait_state("T"))
                 with open(guest.dir / "log.txt", "a", encoding="utf-8") as log:
                     log.write(guest_line)
             results = []
             try:
                 with mock.patch.object(lan_pair.time, "sleep", side_effect=stalled):
                     lan_pair.stall_host(host, [guest], 15, lambda label, ok: results.append(ok) or ok)
-                running = Path(f"/proc/{host.proc.pid}/stat").read_text().split()[2]
+                running = wait_state("RS")
             finally:
                 host.proc.kill()
                 host.proc.wait()
