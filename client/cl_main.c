@@ -157,6 +157,7 @@ static void CL_UI_LoadSavedGame(cstring_t name) {
 static void CL_SuspendMenu(void) {
     if (cl_menu_life != CL_MENU_READY) return;
     menu.Shutdown();
+    CL_MenuAmbient(NULL, 0); /* a screen's loop does not come back with the menu after a game */
     cl_menu_life = CL_MENU_SUSPENDED;
 }
 
@@ -1834,6 +1835,7 @@ void CL_Init(void) {
         .AudioDevice = S_DeviceName,
         .PlayMusic = CL_MusicPlayMenu,
         .StopMusic = CL_MusicStopMenu,
+        .PlayAmbient = CL_MenuAmbient,
         .PlayMovie = CL_PlayMovie,
         .MapSiteStatus = CL_MapSiteStatus,
         .MapSiteRow = CL_MapSiteRow,

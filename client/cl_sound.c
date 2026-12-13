@@ -4,7 +4,36 @@
  * Every s_* cvar is read each frame and handed over whole, so a slider applies while it moves; the mixer ramps the
  * master so a change never clicks. The output device is reopened only when s_device names another one.
  */
+#include <SDL2/SDL.h>
+
 #include "client.h"
+#include "sound/s_local.h"
+
+#define CL_MENU_AMBIENT_ENTITY 0xFFFFFFFFu // the mixer's loop key for menu.h's PlayAmbient; no entity number reaches it
+
+/* The menu screen's looping sound (menu.h PlayAmbient), a Quake 2 loop sound the client feeds the mixer each frame
+ * the menu owns presentation; `on` is whether the mixer has it, so the first frame of a world or a load stops it. */
+static struct {
+    PATHSTR path;
+    float   volume;
+    bool    on;
+} cl_menu_ambient;
+
+void CL_MenuAmbient(cstring_t path, float volume) {
+    snprintf(cl_menu_ambient.path, sizeof(cl_menu_ambient.path), "%s", path ? path : "");
+    cl_menu_ambient.volume = volume;
+}
+
+/* The menu has no entities, so its loop is the only one: Begin/End reap it the frame it is gone. A movie silences it
+ * as it suspends the music. */
+static void CL_MenuAmbientFrame(void) {
+    bool const play = CL_MenuActive() && !CL_MovieActive() && cl_menu_ambient.path[0];
+    if (!play && !cl_menu_ambient.on) return;
+    S_BeginLoopingSounds();
+    if (play) S_UpdateLoopingSound(CL_MENU_AMBIENT_ENTITY, cl_menu_ambient.path, NULL, cl_menu_ambient.volume, 0, S_BUS_AMBIENT);
+    S_EndLoopingSounds();
+    cl_menu_ambient.on = play;
+}
 
 /* The mixer's bus volumes from their cvars. A slider at zero is retail's unchecked Sound or Music box. */
 static void CL_SoundMix(soundMix_t *mix) {
@@ -26,6 +55,7 @@ void CL_SoundFrame(void) {
     static char device[256]; /* the device the output is open on; "" the system's default */
     cstring_t const want = Cvar_String("s_device", "");
     soundMix_t mix;
+    CL_MenuAmbientFrame();
     CL_SoundMix(&mix);
     S_SetMix(&mix);
     /* Silent speech is refused rather than played at zero, so a unit's portrait does not talk without a voice. */

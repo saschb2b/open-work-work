@@ -94,6 +94,7 @@ static void test_capture_map_archive_source(cstring_t archive, cstring_t manifes
 void test_glue_tick(uint32_t msec);
 
 static void test_play_music(cstring_t playlist) { (void)playlist; }
+static void test_play_ambient(cstring_t path, float volume) { (void)path, (void)volume; }
 static void test_stop_music(void) {}
 static bool test_text_input_active;
 static uint32_t test_text_input_calls;
@@ -140,6 +141,7 @@ static void test_command_imports(void) {
     mi.Cmd_ArgsFrom = Cmd_ArgsFrom;
     mi.PlayMusic = test_play_music;
     mi.StopMusic = test_stop_music;
+    mi.PlayAmbient = test_play_ambient;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
     mi.MapHeaderName = FS_MapHeaderName;

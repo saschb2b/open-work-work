@@ -60,6 +60,7 @@ enum { UI_GLUE_OPTIONS_TALL = 2 };
 
 
 void UI_ResetGlueSceneModels(void);
+void UI_PlayAmbient(cstring_t name); /* menu_ambient.c: an AmbienceSounds.slk loop for the screen; NULL stops it */
 void UI_ResetGlueTransitions(void);
 void UI_ReleaseGlueSceneModels(void);
 void UI_PreloadGlueSceneModels(void);
