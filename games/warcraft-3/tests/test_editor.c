@@ -62,22 +62,30 @@ static bool TE_HasFile(cstring_t name) {
     return n >= 0;
 }
 
+static bool TE_Loadable(cstring_t name) {
+    PATHSTR stem;
+    snprintf(stem, sizeof(stem), "%s", name);
+    char *end = strrchr(stem, '.') ? strrchr(stem, '.') : stem + strlen(stem);
+    if (end > stem && end[-1] >= '0' && end[-1] <= '9') end--;
+    snprintf(end, sizeof(stem) - (size_t)(end - stem), ".mdx");
+    return TE_HasFile(name) || TE_HasFile(stem);
+}
+
 static model_t *TE_LoadModel(cstring_t name) {
     uint32_t i = 0;
     while (i < te.num_models && strcmp(te.models[i], name)) i++;
     T_ASSERT(i < TE_MAX_MODELS);
     if (i == TE_MAX_MODELS) i--;
-    if (i == te.num_models) {
-        PATHSTR stem;
-        snprintf(stem, sizeof(stem), "%s", name);
-        char *end = strrchr(stem, '.') ? strrchr(stem, '.') : stem + strlen(stem);
-        if (end > stem && end[-1] >= '0' && end[-1] <= '9') end--;
-        snprintf(end, sizeof(stem) - (size_t)(end - stem), ".mdx");
-        snprintf(te.models[te.num_models++], sizeof(PATHSTR), "%s", name);
-        te.loadable[i] = TE_HasFile(name) || TE_HasFile(stem);
-    }
+    if (i == te.num_models) snprintf(te.models[te.num_models++], sizeof(PATHSTR), "%s", name), te.loadable[i] = TE_Loadable(name);
     te.loads[i]++, te.refs[i]++;
     return (model_t *)(te_model_block + i + 1);
+}
+
+/* refExport_t.ForgetFile, which the host's FS_Changed calls: as the renderer (R_ForgetFile), the stand-in reads a
+ * model of that name again, and whether it loads is what the file system holds now. */
+static void TE_ForgetFile(cstring_t name) {
+    te.forgets++;
+    FOR_LOOP(i, te.num_models) if (!strcasecmp(te.models[i], name)) te.loadable[i] = TE_Loadable(name);
 }
 
 static uint32_t TE_ModelIndex(model_t const *model) { return (uint32_t)((char const *)model - te_model_block) - 1; }
@@ -202,6 +210,8 @@ editorImport_t const te_import = {
     .ClearText = Cbuf_Clear,
     .PickMapFile = CL_EditorPickMap,
     .ImportMap = CL_EditorImportMap,
+    .FS_SetOverlay = FS_SetOverlay,
+    .FS_Changed = CL_EditorFileChanged,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
@@ -398,13 +408,14 @@ void TE_Begin(teStep_t step) {
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
                         .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart,
-                        .SetWindowState = TE_SetWindowState, .TeamColor = TE_TeamColor };
+                        .SetWindowState = TE_SetWindowState, .TeamColor = TE_TeamColor,
+                        .ForgetFile = TE_ForgetFile };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.desktop = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
     te.parts = 0;
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0', te.strays = 0;
-    free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
+    free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = te.forgets = 0;
     memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
     te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0, te.button = SDL_BUTTON_LEFT, te.clicks = 1;
     snprintf(te.home, sizeof(te.home), "%s", Test_TempPath("editor-home"));

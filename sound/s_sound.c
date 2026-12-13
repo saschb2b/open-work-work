@@ -1003,6 +1003,19 @@ void S_PlaySoundFile(cstring_t path) {
     S_StartSound(S_LoadSfx(sfx), 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE);
 }
 
+/* A sound file has new bytes, or is gone (the map editor's import): its decoded sound, and a failure remembered for
+ * it, are let go so the next play reads the file again. A channel playing the old sound ends first, under the mixer's
+ * lock, so the mixer never reads freed samples. */
+void S_ForgetFile(cstring_t path) {
+    sfx_t *sfx = path ? S_FindSfx(path, false) : NULL;
+    if (!sfx) return;
+    if (s.initialized) S_Lock();
+    FOR_LOOP(ch, S_MAX_CHANNELS)
+        if (sfx->cache && s.channels[ch].sc == sfx->cache) S_EndChannel(ch), s.channels[ch].sc = NULL;
+    free(sfx->cache), sfx->cache = NULL, sfx->load_attempted = false;
+    if (s.initialized) S_Unlock();
+}
+
 /* Play a positional sound at a 2D world origin (distance attenuation + stereo pan). */
 void S_PlaySoundAt(cstring_t path, vec2_t const *origin) {
     if (!s.initialized || !path || !*path) return;

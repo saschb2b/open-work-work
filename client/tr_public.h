@@ -385,6 +385,10 @@ typedef struct {
     /* One minimap ping (tr_minimap.h); answers whether anything of it was left to draw, which past its end_time is
      * the game's fade-out. Last, so the members before it keep their offsets. */
     bool (*DrawMinimapPing)(drawMinimapPing_t const *ping);
+    /* A file has new bytes, or is gone (the map editor's import): the models and textures cached under its name are
+     * let go, so the next LoadModel or LoadTexture reads it again; a model or texture handed out before stays valid
+     * for its holder. Last, so the members before it keep their offsets. */
+    void (*ForgetFile)(cstring_t name);
 } refExport_t;
 
 

@@ -30,6 +30,7 @@
 #include "ed_console.h"
 #include "ed_trigcheck.h"
 #include "ed_agent.h"
+#include "ed_assets.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -83,6 +84,7 @@ void Ed_Close(void) {
     Ed_BatchEnd(); /* an open batch of this map joins its history, which goes with it */
     FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
     Ed_ClipClose(); /* its records are of this map's file versions */
+    Ed_AssetsClose();
     W3Map_Free(&doc->map);
     free(doc->orig);
     free(ed.brush.before);
@@ -124,6 +126,7 @@ static bool Ed_OpenArchive(cstring_t path, uint8_t *orig, uint32_t size) {
     edDoc_t *doc = &ed.doc;
     doc->map = map, doc->orig = orig, ARRAY_COUNT(doc->orig) = (uint32_t)size;
     snprintf(doc->path, sizeof(doc->path), "%s", path);
+    Ed_AssetsOpen(); /* before the terrain and the renderer read anything of it */
     if (!ed.ei.FS_LoosePath(path, doc->disk, sizeof(doc->disk))) doc->disk[0] = '\0';
     doc->unnamed = map.held > ARRAY_COUNT(map.files) + map.dropped ? map.held - ARRAY_COUNT(map.files) - map.dropped : 0;
     FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
