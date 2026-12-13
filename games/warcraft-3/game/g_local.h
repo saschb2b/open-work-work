@@ -2599,6 +2599,7 @@ typedef struct {
     float health_regen_bonus; /* researched/permanent HP regeneration modifiers */
     float mana_regen_bonus; /* research/permanent mana regeneration modifiers */
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
+    uint32_t unpaused; /* level.time PauseUnit last let the unit go, 0 never: its idle beat counts from there (#946) */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
     cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
@@ -5133,7 +5134,11 @@ void move_reset_progress(edict_t *);
 edict_t *G_FindNearestEnemy(edict_t *, float);
 float G_AcquisitionRange(edict_t const *);
 float G_FollowStopRange(edict_t const *follower, edict_t const *target);
+/* Throttle target re-acquisition: units scan only a few times per second, staggered by entity index, instead of
+ * every sim tick. */
+#define AI_ACQUIRE_INTERVAL 300 // ms; three 100 ms frames, so one acquisition frame in any three in a row
 bool G_ShouldAcquireThisFrame(edict_t const *);
+void G_PauseUnit(edict_t *, bool);
 
 // p_jass.c
 jass_t *jass_newstate(void);
