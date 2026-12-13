@@ -9,23 +9,25 @@ unreachable points differ, each with its issue below.
 ```bash
 python3 tools/parity/route_probe.py build
 python3 tools/parity/route_probe.py oww
-python3 tools/parity/route_probe.py compare RETAIL/routes-lt.txt build/parity/routes/oww/routes-lt.txt
+python3 tools/oww.py retail build/parity/routes/routes-lt.w3m --result routes-lt.txt --timeout 310
+python3 tools/parity/route_probe.py compare build/retail/routes-lt.txt build/parity/routes/oww/routes-lt.txt
 ```
 
 - `build` splices `tools/parity/probes/routes.j` into a copy of each map's `war3map.j` (`maptool -script`), into
   `build/parity/routes/`: `(4)LostTemple.w3m` as `routes-lt.w3m`, `(2)EchoIsles.w3x` as `routes-echo.w3x`. The map's
   own triggers are dropped; no map copy is committed.
-- The probe removes the map's units, sets the fastest game speed and gives its orders at fixed game seconds. Through
+- The probe removes non-structures from every slot through `bj_MAX_PLAYER_SLOTS`, sets the fastest game speed
+  and gives its orders at fixed game seconds. Through
   `Preload` it records each probe unit's position every 0.1 s (when it moved more than 1), each order's point, and at
-  a scene's end each unit's place and `GetUnitCurrentOrder`. `PreloadGenEnd` writes `routes-<map>.txt` to
+  a scene's end each unit's place, `GetUnitCurrentOrder` and life. Intermediate scenes write `routes-<map>-part.txt`
+  so the runner waits for the last scene. `PreloadGenEnd` writes `routes-<map>.txt` to
   `CustomMapData` ([Preload files](preload-files.md)); a line reads `PROBE t=<s> <scene> <P|O|E|B|S> <unit> ...`.
 - `oww` plays both copies hidden in Open Work Work with a private home in `build/parity/routes/oww-home` and copies the
-  traces to `build/parity/routes/oww/`. Retail plays the same copies under Wine as in
-  [pathing footprint](pathing-footprint.md#measured-in-1292); its trace is in that prefix's
-  `Documents/Warcraft III/CustomMapData/`.
+  traces to `build/parity/routes/oww/`. For Echo Isles use `routes-echo.w3x` and `routes-echo.txt` above.
 - `compare` prints for each unit and order the seconds to come within 300 of the point, the seconds to its last move,
   the path length, the end point and the widest distance between the two paths; for each group given one order, how
   far its end points lie from their centre on average; for each structure, where it stands.
+  It reports a dead unit and fails the comparison. Older traces lack life and cannot distinguish death from arrival.
 
 ## Scenes
 
@@ -71,10 +73,14 @@ for a 32-wide gap got none.
   whose snapped place overlapped unbuildable ground at (-3936, -2656) from (-3968, -2560)
   ([where CreateUnit puts a structure](create-structure-snap.md), [#684](https://github.com/saschb2b/open-work-work/issues/684)).
 
-## What differs
+## Checking the original endpoints
 
-- **Unreachable points** ([#685](https://github.com/saschb2b/open-work-work/issues/685)). Into the pit, retail stops
-  after 7.6 s and 1369 units, 916 from the point, on its way round to the far side; in other runs and from other
-  starts it gets there, and so does Open Work Work ([the walled pit](move-unreachable-goal.md#the-walled-pit)).
-  Into deep water: 2.3 s and 401 units against 6.6 s and 1240. On a flat map Open Work Work follows its rule:
-  [moving to an unreachable point](move-unreachable-goal.md#the-rule).
+The original s4 probe cleared only slots 0 to 15. On this copy of Lost Temple, Neutral Hostile is
+[slot 24](reforged-maps.md#player-slots). Replaying the full sequence with life recorded reproduced both early
+endpoints in 1.29.2. The pit Peasant at (-2261.3, 324.3) and the shore Peasant at (1803.0, -6734.7) both had
+**zero life**. The two tree orders ended with 220 life each. See the [shore controls](move-unreachable-goal.md#the-shore)
+and [remaining square cases](move-unreachable-goal.md#open) for [#685](https://github.com/saschb2b/open-work-work/issues/685).
+
+Clearing all slots before s1 left all four Peasants alive with full health and order zero at second 192.
+The water paths measured 1241 units in 1.29.2 and 1240 here. The pit endpoints were 13 units apart,
+though the walks to them were 3580 and 4366 units respectively.

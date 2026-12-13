@@ -3,8 +3,9 @@
 Where a unit ordered to a point it cannot reach stops, measured in 1.29.2 on a flat map (December 2026,
 [#685](https://github.com/saschb2b/open-work-work/issues/685)), and [the rule](#the-rule) Open Work Work follows
 from it: 48 of the probe's 51 scenes end within 16 units of 1.29.2. Into the walled pit on (4)LostTemple the unit
-walks round to the pit's far side as 1.29.2's does ([the walled pit](#the-walled-pit)). Three squares, two pit scenes
-and the water scene of the [route traces](route-traces.md) still differ ([open](#open)).
+walks round to the pit's far side as 1.29.2's does ([the walled pit](#the-walled-pit)). Three squares
+still differ ([open](#open)). The early pit and shore endpoints in the original [route traces](route-traces.md)
+were deaths.
 
 ## Running it
 
@@ -164,9 +165,10 @@ left by earlier searches.
 `tools/parity/probes/move-into-pit.j` (December 2026) orders one Peasant at a time into the pit on (4)LostTemple: x
 -2864 to -2192, y 784 to 1456, walkable but closed by cliffs. The ground outside nearest the point (-2384, 1232) is
 (-2592, 1456), on the far side; from the east it is 3300 to 4100 units round the west, past the tree line at y 560.
-Each scene is 24 s; "before" is Open Work Work with the capped search, from a 13.5 s run.
+Each scene is 24 s. The historical table below includes the map's original camps and records position
+without life. "Before" is Open Work Work with the capped search, from a 13.5 s run.
 
-| Scene | Start, point | 1.29.2 | Open Work Work before | now |
+| Scene | Start, point | 1.29.2 | Open Work Work before | after the region search |
 | --- | --- | --- | --- | --- |
 | q1 | (-1500, 1232), (-2384, 1232) | stops on the way at (-2952, 560) after 12 s and 2129 units | (-1760, 1224), at the tree column | (-2576, 1456), 4243 units |
 | q2 | (-2000, 1900), the same | (-2592, 1456) after 23 s and 4063 units | (-2000, 1232), the near wall | (-2576, 1456), 4140 |
@@ -177,49 +179,48 @@ Each scene is 24 s; "before" is Open Work Work with the capped search, from a 13
   from the north-east (q2). A 40 s run of q1 to q3 and of q1 with three other Peasants ordered in the same frame, as
   the route probe's s4 does: q2 and q3 stop at (-2592, 1456) after 22.5 s and 18 s, and so does the Peasant ordered
   with the others, after 3556 units. From the south (-2384, 200) and the west (-3300, 1400) it gets there too.
-- **A Peasant alone from the east stops on the way**, at (-2952, 560), in three runs (q1), and stays. In the route
-  probe's s4, ordered a second after it was made, it stopped at (-2261, 324) after 7.6 s. What stops it is not known.
+- **Check life before inferring a stop.** Three runs of q1 ended at (-2952, 560) with life unknown.
+  In the route probe's s4, ordered a second after creation, the Peasant died at (-2261, 324).
 - **q4's point is not walkable** (inside the pit's south cliff), so it takes the capped search. Open Work Work's
   reaches (-2704, 624), where 1.29.2 ends, within its cap of 2490, so its static map has a shorter way there than
   the walk round the tree line's west end that 1.29.2 takes (3626 units, 2.9 times the straight distance, beyond
-  the flat map's cap of 2). The Peasant does not find that way: it stands at (-1632, 1000) from 3 s on.
+  the flat map's cap of 2). The old trace stayed at (-1632, 1000) from 3 s on.
+
+With the camp removed and a one-second wait before each order, the Peasant from the east ended q1 at
+(-2589, 1455) in 1.29.2 and (-2576, 1456) here. On q4 the endpoints were (-2714, 624) and (-2704, 624).
+All four had order zero and 220 life at second 25.
 
 ### The shore
 
-`tools/parity/probes/move-shore.j` isolates the water order from s4 on (4)LostTemple. It removes the map's
-non-structures as s4 does, then creates one Peasant at a time and orders it immediately. Each row below is the
-first whole second at which the order reads zero. The goal's y is always -7024.
+`tools/parity/probes/move-shore.j` isolates the water order from s4 on (4)LostTemple. The original loop
+over players 0 to 15 left three trolls and a golem in slot 24. With that camp present, seven of the first
+eight retail Peasants died, including scene 0 at (2118, -7217). Only scene 3 survived, with 31 life.
+All eight lived here ([#1114](https://github.com/saschb2b/open-work-work/issues/1114)).
 
-| Scene | Start | Goal x | 1.29.2 | Open Work Work |
-| --- | --- | ---: | --- | --- |
-| 0 | (1600, -6400) | 3728 | (2118, -7217) | (2352, -7312) |
-| 1 | same | 3344 | (2098, -7206) | (2296, -7300) |
-| 2 | same | 2960 | (2053, -7181) | (2314, -7306) |
-| 3 | same | 2576 | (2278, -7182) | (2288, -7184) |
-| 4 | same | 2192 | (1953, -6848) | (2192, -7056) |
-| 5 | (1600, -6624) | 3728 | (1957, -6976) | (2333, -7308) |
-| 6 | (1600, -6848) | 3728 | (2095, -7144) | (2345, -7329) |
-| 7 | (1600, -7072) requested | 3728 | (2073, -7208) | (2278, -7304) |
-| 8 | (1600, -7296) | 3728 | (2082, -7463) | (2333, -7316) |
-| 9 | (1803, -6735) | 3728 | (2116, -7171) | (2333, -7313) |
-| 10 | (2352, -7312) | 3728 | (2352, -7312) | (2226, -7310) |
+**Why scene 7 started in different places** ([#1098](https://github.com/saschb2b/open-work-work/issues/1098)).
+After seven approaches, one troll stood at (1550, -7126) in 1.29.2. Here the three
+trolls still stood at their starting points. Both games reported all 11 by 11 walk cells around
+(1600, -7072) open and no trees within the surrounding 400 by 400 square. On a fresh map all six
+placement requests agreed, both before and after removing the camp.
 
-Scene 0 has s4's coordinates, yet 1.29.2 walks past s4's stop. Starting at that stop (9) also lets it
-walk on. Starting at Open Work Work's stop (10) leaves it there. A single fixed shore point for this goal
-cannot explain these orders. In scene 7, CreateUnit itself moved the start to (1648, -7088) in 1.29.2
-([#1098](https://github.com/saschb2b/open-work-work/issues/1098)).
+`shore-placement.j` removes the camp and puts back one paused unit at a time. Both games place the
+Peasant requested at (1600, -7072) as follows, sampled immediately after `CreateUnit` without an order.
 
-`tools/parity/probes/move-shore-repeat.j` keeps scene 0's coordinates for five consecutive trials in 1.29.2.
-Alone, the Peasant stops at (2118, -7217) when ordered immediately and (2098, -7206) after a one-second
-delay. With the three other s4 orders, both timings give (2068, -7189). Repeating the first trial at the
-end gives (2103, -7209). Neither delay nor simultaneous orders reproduce the full route trace's early stop.
-The next comparison should keep s4's 160-second lead-in and vary which earlier scenes issue orders.
+| Blocker | Position | Peasant in both games |
+| --- | --- | --- |
+| Golem at map start | (1538.6, -7131.2) | (1648, -7088) |
+| Troll before retail scene 7 | (1550, -7126) | (1648, -7088) |
+| Troll at map start | (1446, -7310) | (1600, -7072) |
+| None | | (1600, -7072) |
+
+With the camp removed, the one-second delay trial from (1600, -6400) to (3728, -7024) ended at
+(2340, -7311) in 1.29.2 and (2352, -7312) here. Both Peasants had 220 life and order zero.
 
 For the shore and square offset probes, use `route_probe.splice` without the third argument so it calls
 `Probe_Start()`. For the shore, take `war3map.j` from `Maps/(4)LostTemple.w3m` and pack into a copy of that
 map. For the squares, use the generated flat map [above](#running-it). Run each packed map through
 `python3 tools/oww.py retail MAP --result NAME --timeout 310` with `water.txt`, `delay.txt` (repeat)
-or `squares.txt`.
+or `squares.txt`. Use `shore-placement.txt` for the blocker control and `move-into-pit.txt` for the pit.
 
 ## The rule
 
@@ -255,8 +256,3 @@ parts 1 to 3 except the three squares below; `t_move_unreachable_region.c` a poc
 - **Squares of 40, 56 and 64 cells** (c48, c50, c51): 1.29.2 stays on the west face, but walks round the 32- and
   48-cell squares to the north. No bound on the walk, on the walk plus the distance left, or on each cell's walk fits
   that order; the rule takes the north face for all five.
-- **The walled pit's q1 and q4** ([the walled pit](#the-walled-pit)): 1.29.2's Peasant alone from the east stops on
-  the way round, Open Work Work's walks on to the far side; into the cliff by the pit (q4) Open Work Work's does not
-  get round the tree line to the point it picked, which is 1.29.2's.
-- **The water scene.** Into deep water 1.29.2 stops 1953 from the point after 401 units at
-  (1803, -6735); Open Work Work walks 1240 units to (2352, -7312), as before ([route traces](route-traces.md)).
