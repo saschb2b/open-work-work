@@ -15,8 +15,9 @@ extern unsigned int test_sdl_ticks;
 
 static void crs_draw_text(drawText_t const *text) { (void)text; }
 
-/* The score screen as the game sends it: a modal presentation whose one button is OK at the canvas' top left. */
-static void crs_score_screen(void) {
+/* The score screen as the game sends it: a modal presentation whose one button is OK at the canvas' top left; also
+ * test_client_replay_exit.c's. */
+void crs_score_screen(void) {
     uint8_t buf[512], arena[128] = { 0 };
     sizeBuf_t sb;
     uiFrame_t empty = { 0 }, frame = { .number = 1, .flags = { .type = FT_TEXT } };
