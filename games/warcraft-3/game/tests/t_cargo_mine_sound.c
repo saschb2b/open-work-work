@@ -130,6 +130,26 @@ TEST(wc3_cargo_mine_sound, an_acolyte_sounds_its_start_and_the_mine_its_dome_whi
     cms_done(&fix);
 }
 
+/* A Haunted Gold Mine being built sounds its construction loop from the same slot (G_SetConstructionLoopSound); the
+ * think that minds the dome must neither take nor clear a loop it does not own. */
+#define CMS_BUILD 7 // sound index standing for the mine's construction loop
+TEST(wc3_cargo_mine_sound, a_mine_under_construction_keeps_its_construction_loop) {
+    static UnitAbilities_t const gld = { .abilList = "Agld" }, bgm = { .abilList = "Abgm" };
+    cmsFix_t fix;
+    edict_t *parent, *mine;
+    cms_setup(&fix);
+    parent = cms_unit(MAKEFOURCC('n','g','o','l'), 0, &gld);
+    mine = cms_unit(MAKEFOURCC('u','g','o','l'), 0, &bgm);
+    parent->resources = 5000, parent->health.value = parent->health.max_value = 9600.0f;
+    mine->health.value = mine->health.max_value = 1000.0f;
+    T_ASSERT(S_MineOverlayBind(mine, parent));
+    G_AddConstruction(mine);
+    mine->s.sound = CMS_BUILD;
+    blight_mine_think(mine);
+    T_EQ(mine->s.sound, CMS_BUILD);
+    cms_done(&fix);
+}
+
 /* The mine that runs dry dies in the think that took its last gold: its dome loop ends with it. */
 TEST(wc3_cargo_mine_sound, a_depleted_mine_stops_its_dome) {
     static UnitAbilities_t const gld = { .abilList = "Agld" }, bgm = { .abilList = "Abgm" }, aha = { .abilList = "Aaha" };

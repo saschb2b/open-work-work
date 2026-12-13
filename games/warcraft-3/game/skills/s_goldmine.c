@@ -668,6 +668,7 @@ BZ_ABILITY_PROC(CAbilityGoldMine) {
 /* ---- Racial Gold Mine overlays ------------------------------------------ */
 
 static void haunted_mine_remove_effects(edict_t *mine);
+static void haunted_mine_dome(edict_t *mine, bool on);
 static void entangle_remove_caster_effects(edict_t *overlay);
 
 /* Validate and return a mine's live parent, clearing stale saved relationships. */
@@ -888,7 +889,7 @@ void S_MineOverlayRelease(edict_t *overlay) {
      * removal and mine death. Do this before clearing the overlay identity so
      * the effect-owner markers remain available to the cleanup scan. */
     haunted_mine_remove_effects(overlay);
-    overlay->s.sound = 0; /* the Haunted Mine's dome loop (blight_mine_think) ends with its Acolytes, at death too */
+    haunted_mine_dome(overlay, false); /* the dome loop ends with the Acolytes released below, at death too */
     entangle_remove_caster_effects(overlay);
     /* A Haunted Mine owns fixed Acolyte relationships. Retiring the mine must
      * free those slots before its edict can be reused. */
@@ -1030,6 +1031,17 @@ static void haunted_mine_remove_effects(edict_t *mine) {
             G_DestroyEffect(effect);
         }
     }
+}
+
+/* 1.29.2 sounds Abgm's Effectsoundlooped (MineDomeLoop) from the mine while Acolytes work it and not while it stands
+ * alone (#756, measured); nothing played it before. The slot is the building's, which its construction loop also
+ * uses, so only the dome's own index is taken or cleared. */
+static void haunted_mine_dome(edict_t *mine, bool on) {
+    uint16_t loop;
+    if (on ? mine->s.sound != 0 : !mine->s.sound) return;
+    loop = (uint16_t)G_AbilityEffectSoundIndex(haunted_mine_alias(mine), true);
+    if (on) mine->s.sound = loop;
+    else if (mine->s.sound == loop) mine->s.sound = 0;
 }
 
 /* Test whether an Acolyte already owns a particular mining-ring slot. */
@@ -1226,9 +1238,7 @@ void blight_mine_think(edict_t *mine) {
      * mines the same presentation without a second unit-lifecycle hook. */
     haunted_mine_ensure_effects(mine);
     active = haunted_active_miners(mine);
-    /* 1.29.2 sounds Abgm's Effectsoundlooped (MineDomeLoop) from the mine while Acolytes work it and not while it
-     * stands alone (#756, measured); nothing played it before. The mine holds no other loop. */
-    mine->s.sound = active ? (uint16_t)G_AbilityEffectSoundIndex(haunted_mine_alias(mine), true) : 0;
+    haunted_mine_dome(mine, active > 0);
     if (G_GetConstruction(mine) || !(alias = haunted_mine_alias(mine))) return;
     parent = mineoverlay_parent(mine);
     if (!parent) return;
