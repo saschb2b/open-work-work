@@ -49,16 +49,15 @@ for a 32-wide gap got none.
 - **Gaps and corners.** Neither game lets the Knight through the 64 gap: both walk round the row (3082 and 3208
   units). The Footman's walk through it and both corner walks end within 21 units of each other.
 - **Trees.** Behind a tree line and into a forest, both games end within 16 units of each other.
+- **Arrival.** Once within 300 of a crowded point, a unit stops 1 to 4 s later in 1.29.2 and 1.0 to 2.4 s later in
+  Open Work Work ([arriving at a crowd](move-crowd-arrival.md), issue
+  [#681](https://github.com/saschb2b/open-work-work/issues/681)).
 
 ## What differs
 
-- **Arrival** ([#681](https://github.com/saschb2b/open-work-work/issues/681)). Once within 300 of an occupied or
-  crowded point, a retail unit walks 220 to 430 units more and stops 1 to 4 s later. Open Work Work's units walk 2800
-  to 4400 more, until the scene ends: Move's near-goal settle only takes a unit within a step and its radius of the
-  goal, which the outer units of a crowd never reach.
 - **Group orders spread** ([#682](https://github.com/saschb2b/open-work-work/issues/682)). After a group order the
   12 Footmen end 224 from their centre on average in 1.29.2, out to 320 and not in the block's shape; ordered one by
-  one, 86. Open Work Work: 102 and 94, since `GroupPointOrder` gives every unit the same point. The groups of eight in
+  one, 86. Open Work Work: 117 and 109, since `GroupPointOrder` gives every unit the same point. The groups of eight in
   s5: 184 and 183 against 78 and 91.
 - **The order after arrival** ([#683](https://github.com/saschb2b/open-work-work/issues/683)). `GetUnitCurrentOrder`
   reads 0 for every stopped unit in 1.29.2 and 851986 (`move`) in Open Work Work.
