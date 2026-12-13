@@ -1819,6 +1819,7 @@ static void G_StartScripts(void) {
     level.scriptsStarted = true;
     jass_runevents(level.vm);
     g_running_main = false;
+    G_TestMapStart(); /* after main(): a script's own FogEnable there would turn the test's reveal back */
 
     /* Optional offline capture for map-runtime research. The game module opens
      * the configured path after map initialization. */

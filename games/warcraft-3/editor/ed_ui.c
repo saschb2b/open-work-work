@@ -21,7 +21,9 @@
 #include "ed_objprops.h"
 #include "ed_openlist.h"
 #include "ed_overwrite.h"
+#include "ed_playlog.h"
 #include "ed_props.h"
+#include "ed_testmap.h"
 #include "ed_newmap.h"
 #include "ed_nudge.h"
 #include "ed_object.h"
@@ -405,7 +407,7 @@ void Ed_TestPlay(void) {
         return;
     }
     if (!Ed_WriteCopy(test) || !Ed_TestPlayArgs(test, &args, &count)) return;
-    if (ed.ei.StartGame(args, count)) ed.status[0] = '\0';
+    if (ed.ei.StartGame(args, count)) ed.status[0] = '\0', Ed_PlayLogStart(test); /* its log in the Play tab */
     else Ed_Fail(S_ERROR_CANTEXECUTE, test, "the game did not start");
 }
 
@@ -564,8 +566,9 @@ static void Ed_Toolbar(void) {
     if (nk_begin(nk, "toolbar", dock->rects.toolbar, Ed_BarFlags())) {
         uint32_t const play = ED_TOOLBAR_SLOTS - 1;
         edItem_t const *it = ed_tools[play].item;
-        /* the gap before Test Map becomes the spacer that centres it (ed_chrome.c); the dock toggles take 4 slots */
-        nk_layout_row_begin(nk, NK_STATIC, ED_TOOL_W, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE + 4);
+        /* the gap before Test Map becomes the spacer that centres it (ed_chrome.c); its options' arrow takes 1 slot
+         * (ed_testmap.c), the dock toggles 4 */
+        nk_layout_row_begin(nk, NK_STATIC, ED_TOOL_W, ED_TOOLBAR_SLOTS + ED_TOOLS_MORE + 1 + 4);
         FOR_LOOP(i, play - 1) {
             nk_layout_row_push(nk, ed_tools[i].item ? ED_TOOL_W : ED_TOOL_GAP);
             if (ed_tools[i].item) Ed_Tool(i, modal);
@@ -574,6 +577,7 @@ static void Ed_Toolbar(void) {
         /* World Editor's order: the Selection Brush and the modules after Redo; Test Map, its last, at the centre */
         Ed_ToolsMore(modal);
         if (Ed_ChromePlay(ed.icons[play], Ed_Text(ed_tools[play].tip), !modal && (!it->can || it->can()))) it->run();
+        Ed_TestMapButton(!modal && (!it->can || it->can()));
         Ed_ChromeDocks(dock);
         nk_layout_row_end(nk);
         struct nk_rect const r = dock->rects.toolbar;
@@ -945,6 +949,7 @@ void Ed_UIFrame(void) {
     Ed_WorkspaceDrawChrome();
     Ed_Toolbar();
     Ed_WorkspaceDrawDocks();
+    Ed_TestMapFrame(); /* the options' pop-over, over the docks it hangs across */
     Ed_Palette();
     Ed_MiniWindow();
     Ed_MenuBar();

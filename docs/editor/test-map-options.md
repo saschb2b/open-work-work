@@ -1,38 +1,108 @@
-# Test Map options (not built)
+# Test Map options and the Play tab
 
 Part of the [map editor](../editor.md), milestone [M5: the map script](script.md), whose page has test-play.
 
-Map makers ask for a test run they can shape: the game's speed, no fog of war, no victory or defeat, the players
-and computer opponents already set. This page holds what was found when the request was looked at (2026-12-06),
-so the work can start from it. Nothing of it is built: Test Map (Ctrl+F9) saves a copy and starts the game on it
-with the player's own settings.
+Test Map (Ctrl+F9, the green button at the toolbar's centre) saves a copy of the map as `Maps\Test\<name>` in the
+user's folder and starts the game on it as a process of its own. The arrow beside the button opens its options; the
+Play tab of the bottom dock shows what the test game writes while it runs, as Unreal's Output Log follows Play in
+Editor (issue #549).
 
-## What World Editor 1.29.2 has
+## The options
 
-File > Preferences, the page Test Map (`WESTRING_PREFTAB_TESTMAP`), laid out by `[PrefsDialog]` and
-`[Prefs_TestMap]` in `UI\WorldEditLayout.txt`:
+World Editor 1.29.2 has two places that shape a test run. File > Preferences > Test Map (`[Prefs_TestMap]` in
+`UI\WorldEditLayout.txt`) holds the difficulty, the player profile, a fixed random seed and the copied file's name.
+The AI Editor's Test Configuration (`WESTRING_AITAB_TESTCONFIG`, `[AIPaneTestConfig]`) sets up a whole test game:
+a Players table (Slot, Control, Race, Team, Color, Handicap, AI, AI Difficulty), Game Speed, and the Game Options
+Disable Fog of War and Disable Victory/Defeat Conditions. The editor's pop-over is the second one's, for the map that
+is open, with its strings:
 
-| Control | String | Part |
+| Option | Strings | What the game does |
 |---|---|---|
-| Difficulty, a drop-down | `WESTRING_PREFS_TESTMAPDIFFICULTY` | `DifficultyLabel`, `DifficultyMenu` |
-| Player profile, a text | `WESTRING_PREFS_TESTMAPPROFILE` | `ProfileLabel`, `ProfileEdit` |
-| Use fixed random seed, a check box | `WESTRING_PREFS_TESTMAPFIXEDSEED` | `FixedSeedCheck` |
-| Copied map file, a text | `WESTRING_PREFS_TESTMAPCOPYFILE` | `CopyFileLabel`, `CopyFileEdit` |
-| Reset to defaults | `WESTRING_PREFTAB_TESTMAP_RESET` | |
+| A slot's Control: User, Computer, None | `WESTRING_AIE_TC_PLAYERS`, `_TC_P_SLOT`, `_TC_P_CONTROL`, `WESTRING_AIE_CONTROL_*` | the user plays that slot, a computer (Normal) plays it, or it stays empty |
+| A slot's Race | `_TC_P_RACE`, `WESTRING_AIE_RACE_RANDOM`, `WESTRING_RACE_*` | the race, Random drawn at the start |
+| Game Speed: Slow, Normal, Fast | `WESTRING_AIE_TC_GAMESPEED`, `WESTRING_GAMESPEED_SLOW`, `_NORMAL`, `_FAST` | `sv_game_speed` 0 to 2 (`g_game_speed.c`) |
+| Disable Fog of War | `WESTRING_AIE_TC_SHOWMAP` | the user's `iseedeadpeople`, after `main()` |
+| Disable Victory/Defeat Conditions | `WESTRING_AIE_TC_NOVICDEF` | the user's `itvexesme` and `strengthandhonor` |
 
-It has no game speed, fog, victory or player presets for a test; `WESTRING_GAMESPEED_SLOWEST` to `_FASTEST` are the
-Map Properties' and the AI Editor's. Those four would go beyond World Editor 1.29.2.
+The slots list the map's User and Computer players. They come up as the game seats a test without options
+(`G_ResolveMapPlayers`): the first User slot is the user and, on a map without Fixed Player Settings, the next slot
+that can play is a Random computer; under Fixed Player Settings the authored computers keep their races. Left as they
+come up, Test Map plays as it always did. Exactly one slot is the user, so the pop-over offers no test the game would
+refuse (`WESTRING_ERROR_TESTAI_NOUSER`, `_TOOMANYUSERS` are World Editor's answers to that): stepping another slot
+to User makes the old user a computer, and the user's own Control is greyed. Team, Color, Handicap and the AI columns
+are left out (the game seats them from the map).
 
-## What is missing
+Each value is a stepper: the arrows step back and on, a click on the value steps on. The pop-over closes on Escape,
+on a press outside it (which the map does not get, as with a drop-down) and on the arrow again; the Command Palette
+opens it as Test Map Options. The options last the editor's session; the slots follow the map that is open.
 
-- **The editor has no Preferences dialog.** The page above needs it first; it is also where "Allow negative real
-  values in the Object Editor" lives (`WESTRING_PREFS_NEGATIVEVALUES`).
-- **The game has no switch a test run could be started with.** `sv_game_speed` is only the lobby's label,
-  `r_fogofwar` only the renderer's overlay (units stay hidden by the game's own visibility), there is no cvar that
-  holds back victory and defeat, none for the random seed, and no way to give slots a race, a team or a computer
-  player from the command line. `name` (the profile) and `sv_cheats` exist.
+These choices come from the `game-design` skill's interface references: the button keeps its one click with the last
+options (respect the player's time, `menus-and-screens.md`), and error prevention beats a refusal message
+(`guidance-and-feedback.md`).
 
-So the order is: the game module reads new cvars at map start (speed, fog revealed, no victory or defeat, seed,
-slot presets), each with its test in `games/warcraft-3/game/tests/`; the editor's test-play passes them
-(`ed_ui.c` hands `StartGame` its arguments); then the Preferences page shows World Editor's four controls and,
-said to be additions, the others. The game module work is outside `libeditor` and comes first.
+## How the game gets them
+
+The editor passes them as `+set` arguments after `+map` (`Cbuf_AddEarlyCommands` applies every `+set` before the
+map loads, wherever it stands). The names are in `games/warcraft-3/common/w3_testmap.h`; none is archived, so a test
+never changes the player's own settings:
+
+| Cvar | Value | Read by |
+|---|---|---|
+| `wc3_test_players` | one word per map player, comma-separated: a control letter (`n`one, `c`omputer, `u`ser) and the race digit of `playerRace_t` (0 Random to 4 Night Elf), `u0,c2,n0`; only once a slot was changed | `G_TestMapPlayers`, from `G_ResolveMapPlayers` when no lobby seated the game |
+| `sv_game_speed` | 0, 1 or 2; only when not Fast | `G_GameSpeedInitMap` |
+| `wc3_test_reveal` | 1 | `G_TestMapStart`, after `main()` |
+| `wc3_test_novicdef` | 1 | `G_TestMapStart` |
+| `wc3_test_log` | 1, always | `G_TestMapText`, from `DisplayTextToPlayer`, `DisplayTimedTextToPlayer`, `DisplayTimedTextFromPlayer` |
+
+A `wc3_test_players` with a word that is not a letter and a digit, or with no user or two, is refused whole and
+logged; the game then seats the test its own way. A User slot past the last word is left out, so no second user
+appears.
+
+## The Play tab
+
+`StartGame` starts the test game with its stdout and stderr in a pipe (`CL_StartSelfLogged`, `client/cl_process.c`:
+`posix_spawn` with the write end on 1 and 2, `CreateProcessW` with `STARTF_USESTDHANDLES` on Windows). The editor
+reads it every frame without waiting (`editorImport_t.GameLog`, `EDITOR_API_VERSION` 10), at most 16 reads of 4 KiB
+a frame, and echoes it to its own stderr, so the terminal still shows the game's lines. The editor ignores `SIGPIPE`
+before the start, which the game inherits: once the editor closes, the game's writes fail instead of killing it.
+
+A test empties the tab and brings it to the front. Each line is a row, sorted by the first mark it holds
+(`ed_play_marks` in `ed_playlog.c`):
+
+| Tag | Line |
+|---|---|
+| TEXT | `DisplayText: <text> (in <function>)`, the map script's text, shown without the mark |
+| JASS | `JASS runtime error` (the VM's), `JASS test FAILED`, `Parser Error` |
+| ERR, WARN | the words error and warning |
+| LOG | the rest |
+
+A row whose line names a trigger's function (`Trig_<name>_Actions`, `InitTrig_<name>`, as World Editor's script
+names them, through `W3_VarName`) opens that trigger in the Trigger Editor when clicked. A JASS VM error names its
+function when the VM knows it (`invalid native argument ... (KillUnit in Trig_Spawn_Actions)`); one that does not is
+a row without a link. When the game ends the tab says so. All and Errors filter the rows; Clear empties them.
+
+## Trying it for real
+
+A real run starts a game window, so run the editor on an X server of its own: `Xvfb :93`, then the editor with
+`DISPLAY=:93 SDL_VIDEODRIVER=x11` and no `WAYLAND_DISPLAY` (the test game inherits them and opens there too), on a
+copy of a map in a scratch home (`tools/oww_editor.py`'s `launch(..., home=build/tm-home)`). Over the bridge,
+`ed_key F9` presses Test Map ([scripted control](scripted-control.md)) and `screenshot` captures the Play tab. Stop
+the test game (`pgrep -f Maps.Test.<name>`), the editor and the Xvfb afterwards.
+
+## Not built
+
+- World Editor's Preferences page (difficulty, player profile, fixed random seed, copied file name): the editor has no
+  Preferences dialog, and the game has no cvar for a random seed.
+- Team, Color, Handicap and AI difficulty per slot.
+- A trigger-to-text dump for readable diffs (`maptool -trigtext`), the third part of issue #549.
+
+## Code and tests
+
+| File | What |
+|---|---|
+| `games/warcraft-3/editor/ed_testmap.c` | the options, the pop-over, the arguments |
+| `games/warcraft-3/editor/ed_playlog.c` | the Play tab |
+| `games/warcraft-3/game/g_test_map.c` | the game's side of the switches and the DisplayText lines |
+| `client/cl_process.c` | the logged start and its non-blocking read |
+| `games/warcraft-3/tests/test_editor_testmap.c` | the pop-over seats the slots and gives the arguments; a fake game's output in the Play tab, JASS marked and linked |
+| `games/warcraft-3/game/tests/t_test_map.c` | the players switch, its refusal, reveal and no victory or defeat, the DisplayText line |

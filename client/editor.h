@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 9 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 10 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -22,7 +22,8 @@
                              // editorImport_t gained Reply, structured line output for the live AI bridge; 7:
                              // editorImport_t gained BridgeBusy and ClearText, for ed_changes and ed_expect; 8:
                              // refExport_t gained TeamColor, the player's palette for the player boxes; 9:
-                             // editorExport_t gained BridgeBegin and BridgeEnd, for the editor's Agent panel
+                             // editorExport_t gained BridgeBegin and BridgeEnd, for the editor's Agent panel; 10:
+                             // editorImport_t gained GameLog, the test game's output for the Play tab
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -39,8 +40,12 @@ typedef struct {
      * it there again by that path. False for a path that is not a map below Maps. */
     bool (*FS_UserMapPath)(cstring_t name, string_t out, uint32_t size);
     cstring_t (*CvarString)(cstring_t name, cstring_t def);
-    /* Start this program again as a separate process with these arguments; does not wait for it. */
+    /* Start this program again as a separate process with these arguments; does not wait for it. Its stdout and
+     * stderr come to GameLog. */
     bool (*StartGame)(cstring_t const *args, uint32_t count);
+    /* What the last StartGame's process wrote since the last call, up to size bytes, without waiting: the bytes, 0 for
+     * none yet, -1 once it ended (or none was started). */
+    int (*GameLog)(char *buf, uint32_t size);
     /* The console's commands, for scripted control (docs/editor/scripted-control.md), as Quake 3's cgame adds its own:
      * the module adds its commands at Init and removes them at Shutdown; Argc and Argv read the one running;
      * InsertText puts lines before the rest of the command buffer, as Quake 2's exec does, so a command hands its
