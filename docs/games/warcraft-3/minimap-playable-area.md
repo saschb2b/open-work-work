@@ -34,6 +34,26 @@ The target stays at (0,0). The left upper Barracks stays at (-1800,1800).
 copies the four world coordinates into `viewDef_t.minimapWorld`. Loading republishes the rectangle
 from the saved camera bounds. Neither the W3I nor the authored map picture changes.
 
+## Console inset
+
+The Human console on `(4)Borderlands.w3m` uses a 223 by 221 opening at (15, 728) on a
+1280 by 960 canvas (#1126). Scale both axes by the window height divided by 960 and centre
+the classic canvas horizontally. `UI_WriteMinimapFrame` supplies this rectangle for the
+picture, overlays and click mapping. Scripted camera bounds only change the world rectangle.
+
+Set `WIDTH` and `HEIGHT` in `tools/parity/probes/minimap-inset.j`, pack it with `maptool -script`
+and run `python3 tools/oww.py retail MAP --size WIDTHxHEIGHT --fullscreen --clicks inset-click.txt --result inset-result.txt`.
+A selected Peasant reports each right-click's world point. The map spans −4480 to 4480 on both axes.
+Divide 8960 by the change in world units per pixel to get each dimension, then use the order at
+any known pixel to recover the origin. Two runs at each size agreed to 0.001 pixel. Individual
+clicks on the border sometimes missed, so use the issued coordinates to fit the rectangle.
+
+| Screen | Left, top | Width, height | Pixel | Ordered point |
+| --- | --- | --- | --- | --- |
+| 800×600 | 9.375, 455 | 139.375, 138.125 | 113, 558 | 2181.738, −2201.484 |
+| 1280×720 | 171.25, 546 | 167.25, 165.75 | 212, 587 | −2296.921, 2263.652 |
+| 1920×1080 | 256.875, 819 | 250.875, 248.625 | 443, 1005 | 2167.454, −2223.107 |
+
 ## How it was measured
 
 Issue #509. `(2)BootyBay.w3m` (terrain 192x96 tiles from (-12544, -6400), margins 18 14 8 16, playable 160x72,
