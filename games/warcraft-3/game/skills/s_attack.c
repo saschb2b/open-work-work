@@ -1681,8 +1681,9 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
-    /* Between two swings the attacker has its autocast turn; it used to get none until the target died. */
-    if (G_TryUnitCombatAutocast(ent)) return;
+    /* Between two swings the attacker has its autocast turn, unless it attacks on an order (G_TryUnitSwingAutocast);
+     * it used to get none until the target died. */
+    if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* follow the target between swings; the next one waits for the turn */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
@@ -1706,7 +1707,7 @@ static void ai_ranged_cooldown(edict_t *ent) {
         return;
     }
     /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
-    if (G_TryUnitCombatAutocast(ent)) return;
+    if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
