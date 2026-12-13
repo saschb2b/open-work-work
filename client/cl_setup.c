@@ -22,6 +22,7 @@
 #endif
 
 #define SETUP_MAX_ROWS 5
+#define SETUP_TEXT_H 720u // window pixels; the reference layout's height, the least one text bakes for (CL_SetupLayout)
 
 enum { BUTTON_PLAY, BUTTON_BROWSE, BUTTON_RESCAN, BUTTON_QUIT, NUM_BUTTONS };
 
@@ -60,7 +61,8 @@ static void CL_BrowseOpen(cstring_t dir);
 
 /* Layout is in FDF units over the whole window (height 0.6, width look.wf). Shapes are drawn in that scene, as the
  * game's menus are, so the glue borders tile exactly as in-game. Text switches to a scene of one unit per 2000 window
- * pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. */
+ * pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K; below 720 the scene is the
+ * reference's, drawn smaller (CL_SetupLayout). */
 void CL_SceneFDF(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf, 0.6f }); }
 static void CL_SceneText(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf * look.k, 0.6f * look.k }); }
 static float CL_FX(float fdf) { return look.ox + fdf; } /* x on the centred 0.8 x 0.6 canvas */
@@ -70,12 +72,16 @@ static font_t *CL_SetupFont(cstring_t file, float fdf_size, uint32_t window_heig
     return re.LoadFont(file, (uint32_t)MAX(8.0f, roundf(fdf_size / 0.6f * window_height / 2.0f)));
 }
 
-/* The window's measures for this frame, and fonts made for its height; false while it has no size. */
+/* The window's measures for this frame, and fonts made for its height; false while it has no size. Text bakes for at
+ * least the 720-pixel reference height: a shorter window (down to its 800x450 minimum) draws the reference text
+ * scaled down with the rest of the page. Fonts made for the window itself stopped at the renderer's least size (9,
+ * R_LoadFont) and this file's 8, 1.8 times too large for their boxes at 450 pixels: the chooser's empty state ran
+ * under its buttons in the AppImage catalog's 800x600 test. */
 bool CL_SetupLayout(size2_t window) {
-    uint32_t const h = (uint32_t)window.height;
+    uint32_t const h = MAX((uint32_t)window.height, SETUP_TEXT_H);
     if (window.width <= 0 || window.height <= 0) return false;
     look.px = 0.6f / window.height;          /* FDF units per window pixel, for the mouse */
-    look.k = window.height / 2000.0f / 0.6f; /* text scene units per FDF unit */
+    look.k = h / 2000.0f / 0.6f;             /* text scene units per FDF unit */
     look.wf = 0.6f * window.width / window.height;
     look.ox = (look.wf - 0.8f) / 2;
     if (look.font_height != h || !look.body) {
@@ -241,7 +247,8 @@ bool CL_SetupDrawPage(float W) {
 #ifndef _WIN32
     if (CL_BrowseDraw(W)) return true;
 #endif
-    dialog = setup.dialog = CL_SetupDialog(setup.count ? "Select Warcraft III" : "Warcraft III Not Found",
+    /* Nothing found is the first start's normal state, not an error: the title says what to do, as the list's does. */
+    dialog = setup.dialog = CL_SetupDialog(setup.count ? "Select Warcraft III" : "Find Warcraft III",
                                            "Open Work Work plays your own copy of Warcraft III.", SETUP_GREY, &y);
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.05f - y };

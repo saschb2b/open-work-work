@@ -44,11 +44,33 @@ first wave is 490 Shades from 14 spawns, created in one frame at 62 s:
 | --- | --- | --- | --- |
 | 1.29.2 | 490 | 1 | |
 | Circles (before) | 14 | 35 | 14 |
-| Squares (now) | 490 | 1 | 480 |
+| Squares | 490 | 1 | 480 |
+| Squares on one cliff level (now) | 490 | 1 | 490 |
 
-The 10 that differ are the last five of the two east spawns. We put them in the ring's east column at x=5072. 1.29.2
-skips that column, though the map's pathing (`war3map.wpm`) marks it walkable and no doodad or placed unit stands
-there ([#968](https://github.com/saschb2b/open-work-work/issues/968)).
+With squares alone, 10 Shades differed: the last five of each east spawn went to the ring's east column at x=5072.
+That column is the top of a ramp, on the next cliff level down
+([#968](https://github.com/saschb2b/open-work-work/issues/968), [the cliff level](#the-search-keeps-to-one-cliff-level)).
+
+## The search keeps to one cliff level
+
+The free-spot search takes no cell whose cliff level differs from that of the point it starts from. The level of a
+spot is its nearest terrain corner's. A requested point that is free is kept on any level.
+
+December 2026, `tools/parity/probes/free-spot-cliff-level.j` in Wintermaul DV 4's own script. A ramp runs east of
+its east spawn (4960,-592): terrain corner x=4992 is cliff level 2, x=5120 level 1, and the height falls 8 every 16
+units from x=5008. `GetTerrainCliffLevel` read 2 up to x=5040 and 1 from x=5056, so it rounds to the nearest
+corner. Ours floors to the corner below
+([#1076](https://github.com/saschb2b/open-work-work/issues/1076)); the search rounds as 1.29.2 does.
+
+- **Pile A**, twelve Shades made on (5040,-592), 48 east of the level 2 corner, took the cells round it in ring
+  order but skipped every cell at x=5072. Such a cell is 16 lower than the point. The cells at x=5008, also 16 off
+  in height but on level 2, were taken.
+- **Pile B**, on (5072,-592), level 1, skipped every cell at x=5040 and took the ring's east side and then ring 2.
+- **Pile C**, on flat level 4 ground, took the rings in order.
+- One Shade made on (5072,-592) or (5104,-592) with no other unit there stayed on its point.
+
+The rule is `G_UnitFitsAt` (`games/warcraft-3/game/g_spawn.c`), and its test `t_free_spot_cliff_level.c` stacks piles
+A and B on a test map with a cliff edge.
 
 ## In the engine
 
@@ -61,15 +83,52 @@ Not measured yet, so still circles: an item placed off a unit, and a unit off a 
 structure also holds its pathing footprint in the static map). Flying units use the same squares among themselves;
 1.29.2's air placement is not measured.
 
-Tests in `games/warcraft-3/game/tests/` include `t_zero_collision_cells.c` and `t_no_movement_type.c`.
+Tests in `games/warcraft-3/game/tests/` include `t_zero_collision_cells.c`, `t_zero_collision_walk.c` and
+`t_no_movement_type.c`.
 The latter applies the map edits to a Footman because the fixture has no Knight row.
+
+## Walking
+
+A walking unit of collision 0 and no Ghost meets other walkers as one of collision 13 would
+(`MOVE_ZERO_COLLISION_WALK`, `move_walker_radius` in `games/warcraft-3/game/skills/s_move.c`). It is no obstacle while
+it stands. When two walkers meet, the [stand-aside rule](move-yield.md#the-rule) decides which one stands. Static
+pathing still takes collision 0, so such a unit fits any gap.
+
+December 2026, `tools/parity/probes/zero-collision-crowd.j`, on a flat map whose Shade has collision 0 and no
+abilities, all at move speed 350, each ordered "move" on its own:
+
+| Scene | 1.29.2 | Before | Now |
+| --- | --- | --- | --- |
+| A walker meets an idle one on its line | walks through, 14 from its centre | the same | the same |
+| Two head-on, lines 0 to 24 apart | one stands 0.5 to 0.6 s | they walk through each other | one stands 0.5 s |
+| Two head-on, lines 28 to 48 apart | neither stands | the same | the same |
+| One slowed to 150, overtaken | it stands 0.5 s | walked through | it stands 0.5 s |
+| A Footman meets one head-on | the Footman stands 0.3 s, the Shade steps 44 aside | the Shade waits 0.2 s and passes 13 from the Footman | the Footman stands 0.5 s, the Shade steps 18 aside |
+| Two crossing at right angles | one waits 0.1 s | they cross 16 apart | one stands 0.5 s |
+| A Footman meets an idle one | walks through | the same | the same |
+| 35 made on one point, median x 6 s later | 1026 | 1416 | 1223 |
+| The same, at their point | 35 spots | 1 spot | 16 spots |
+
+At their point the 35 still pile up: each stops on its spot, idle ones are no obstacle, and 1.29.2 keeps them apart
+in a way not measured yet.
+
+Wintermaul DV 4's left lane, median y of its Shades (`wm.w3m`, the dump described in [Running it](#running-it)):
+
+| Game time | 1.29.2 | Before | Now |
+| --- | --- | --- | --- |
+| 63-65 s | 4688 | 4574 | 4684 |
+| 69-70 s | 4158 | 1133 | 3629 |
+| 75 s | 4092 | -67 | 2720 |
+
+Before, 19 Shades shared a spot by 66 s. Now all 490 hold distinct spots through 75 s, as in 1.29.2. The lane still
+gains about 160 units a second where 1.29.2's gains about 60. Here a walker stands aside only once another steps
+round it, at contact. In 1.29.2 it stands as soon as the other's path comes near
+([move-yield.md](move-yield.md#not-matched-yet)), so a dense column stands more often there.
 
 ## What still differs
 
-- **Walking.** 1.29.2's Shades crowd each other on the way: the left lane's median advanced about 50 units a second
-  between 65 s and 120 s, at a move speed of 200, in heaps of 5 to 8. Ours walk through each other at full speed: at
-  75 s the lane's median is at y=-2056, 1.29.2's at y=4092
-  ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
+- **Walking.** Wintermaul's left lane (x from -4300 to -3300) still walks faster than in 1.29.2, though it now
+  crowds (see [Walking](#walking)) ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
 - **Order timing.** In 1.29.2, ten stock Shades given `IssuePointOrder` "attack" one by one walk as two stacks 21
   units apart, because two start a frame late; here they walk as one stack. "move" gives one stack in both games, and
   one `GroupPointOrder` spreads them into a formation in both (`zero-collision-walk.j`).
@@ -91,6 +150,10 @@ build/bin/maptool -script flat-col0.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq"
     -j tools/parity/probes/zero-collision-cells.j -save cells.w3x
 python3 tools/oww.py retail cells.w3x --result cells.txt
 ```
+
+`zero-collision-crowd.j` runs on a flat map whose Shade has collision 0 and no abilities:
+`-obj 'ushd.ucol=0' -obj 'ushd.uabi='` in place of the three edits above. Its rows read
+`PW <scene> <who> t=.. x=.. y=..`.
 
 Our side runs the same map with `+map Maps/cells.w3x` and writes `cells.txt` to `CustomMapData`. Each row reads
 `PC <batch> <n> x=.. y=..`.

@@ -69,7 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 208 (browser 68) changes what the saved Blight cells mean (#1029): each 32-unit cell holds its tile's read,
+Version 208 (browser 68) adds `unitState_t.unpaused`: the `level.time` a script's `PauseUnit` last let the unit go,
+0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
+release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
+
+Version 209 (browser 69) changes what the saved Blight cells mean (#1029): each 32-unit cell holds its tile's read,
 which removing a corner clears for the four tiles round it, and the cell on a tile's south-west corner holds that
 corner, which the terrain texture draws. Each cell held its nearest corner's Blight before, so a version 207 raster
 read back would be wrong; its size is unchanged.
