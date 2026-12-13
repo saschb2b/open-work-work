@@ -43,9 +43,9 @@ typedef struct {
     char *minimap;       /* picture on the custom campaign screen, or empty */
     int32_t ambient;     /* 0 none, -1 the imported sound, >0 a preset */
     char *sound;         /* imported ambient sound, or empty */
-    uint32_t fog;        /* 0: no terrain fog, else the World Editor fog style */
+    uint32_t fog;        /* fog style: 0 and 3 linear, 1 and 2 exponential; any fogs the scene (measured #857) */
     float fogz[2], density;
-    uint8_t fogcolor[4]; /* red, green, blue, alpha */
+    uint8_t fogcolor[4]; /* blue, green, red, alpha (measured #857) */
     uint32_t race;       /* cursor and interface race: 0 human, 1 orc, 2 undead, 3 night elf */
     ARRAY(w3nButton_t, buttons);
     ARRAY(w3nMap_t, maps);

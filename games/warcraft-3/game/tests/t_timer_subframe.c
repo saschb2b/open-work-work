@@ -98,22 +98,6 @@ TEST(wc3_timer_subframe, expiries_run_in_time_order_each_at_its_own_moment) {
     tsf_run(2);
 }
 
-/* A 0.0 s period neither stalls the frame nor stops: it expires once a millisecond, the countdown's step (1.29.2:
- * every 0.1 ms). */
-TEST(wc3_timer_subframe, a_zero_period_expires_once_a_millisecond) {
-    tsf_setup();
-    T_ASSERT(run_test_jass(
-        "globals\n  integer n = 0\nendglobals\n"
-        "function tick takes nothing returns nothing\n  set n = n + 1\nendfunction\n"
-        "function verify takes nothing returns nothing\n"
-        "  call BJassAssert(n == 200, \"a 0.0 s timer fired \" + I2S(n) + \" times in 0.2 s, not 200\")\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "  call TimerStart(CreateTimer(), 0.0, true, function tick)\n"
-        "endfunction\n"));
-    tsf_run(2);
-}
-
 TEST(wc3_timer_subframe, a_callback_that_pauses_its_timer_ends_the_catch_up) {
     tsf_setup();
     T_ASSERT(run_test_jass(

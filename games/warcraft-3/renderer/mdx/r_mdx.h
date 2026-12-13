@@ -355,7 +355,7 @@ typedef struct mdxParticleEmitter_s {
     mdxParticleAnimation_t TailDecayUVAnim;
     uint32_t TextureID;
     uint32_t Squirt;
-    uint32_t PriorityPlane;
+    int32_t PriorityPlane; // signed draw order, lower behind: the Wisp's black backdrop is -100 (#940)
     uint32_t ReplaceableId;
 
     struct {

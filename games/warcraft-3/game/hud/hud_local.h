@@ -118,6 +118,9 @@ typedef struct {
     /* Runtime-only, by client slot: the Game Menu tip (from 0) that client's Tips page shows, kept while the menu is
      * closed as 1.29.2 keeps it (UI_ShowGameMenuTips). */
     uint16_t menu_tip[MAX_CLIENTS];
+    /* Runtime-only, by client slot: the command of the back button on the Game Menu page that client has open, which
+     * Escape runs as 1.29.2's does (UI_GameMenuEscape, #966); "" on the main panel, where Escape closes the menu. */
+    char menu_back[MAX_CLIENTS][32];
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;

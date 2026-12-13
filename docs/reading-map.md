@@ -90,6 +90,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
 | WC3 multiboard/texttag JASS registries, single visible board, suppression, HUD limitations | [docs/games/warcraft-3/multiboard-and-texttag.md](games/warcraft-3/multiboard-and-texttag.md) |
 | WC3 campaign map bulk runtime and static difficulty-source audit, per-map reports, commands | [docs/games/warcraft-3/map-audit.md](games/warcraft-3/map-audit.md) |
+| WC3 campaign screen ambient sound: CampaignStrings `AmbientSound`, AmbienceSounds.slk, the menu's loop | [docs/games/warcraft-3/campaign-ambient.md](games/warcraft-3/campaign-ambient.md) |
 | WC3 campaign completion check: playing every mission to its end headless, plans, results, the driver's cheats | [docs/games/warcraft-3/campaign-completion.md](games/warcraft-3/campaign-completion.md) |
 | WC3 custom-map sweep: running popular maps in bulk, what was fixed, open gaps | [docs/games/warcraft-3/custom-map-compatibility.md](games/warcraft-3/custom-map-compatibility.md) |
 | WC3 hero siege maps (X Hero Siege): steps from hero pick to victory, castle damage, the end-game chain, driving a run | [docs/games/warcraft-3/hero-siege.md](games/warcraft-3/hero-siege.md) |
@@ -119,7 +120,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 regeneration auras and Fountain health/mana alias/data flow | [docs/games/warcraft-3/regeneration-auras.md](games/warcraft-3/regeneration-auras.md) |
 | WC3 aura target masks, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
-| WC3 mutable Blight world state, Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
+| WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
 | WC3 camera viewport/bounds, cinematic camera state, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 Reforged player camera zoom, W3I force min/default/max policy, F5/reset controls | [docs/games/warcraft-3/camera-zoom.md](games/warcraft-3/camera-zoom.md) |

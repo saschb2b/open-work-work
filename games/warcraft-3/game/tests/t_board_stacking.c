@@ -87,7 +87,7 @@ static void bst_restore(bstSaved_t saved) {
 /* The "Time left" dialog for every player, not displayed yet. */
 static timerdialog_t *bst_dialog(void) {
     timerdialog_t *dialog;
-    bst_timer = (gtimer_t){ .remaining = 1800u * 1000u, .running = true };
+    bst_timer = (gtimer_t){ .remaining = 1800u * 1000u * TIMER_TICKS_PER_MS, .running = true };
     if (!(dialog = G_AllocTimerDialog(&bst_timer))) return NULL;
     dialog->title_set = true;
     strlcpy(dialog->title, "Time left", sizeof(dialog->title));

@@ -609,12 +609,11 @@ uint32_t SelectHeroSkill(jass_t *j) {
 uint32_t GetUnitAbilityLevel(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     int32_t abilcode = jass_checkinteger(j, 2);
-    /* Retail answers a buff rawcode with the buff's level, a common map test
-     * for "is this unit affected". */
-    if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode)) {
-        heroabilitystatus_t const *status = unit_findstatus(whichUnit, (uint32_t)abilcode);
-        if (status) return jass_pushinteger(j, (int32_t)MAX(1u, status->level));
-    }
+    /* A buff rawcode answers 1 while the unit has it, a common map test for "is this unit affected". 1.29.2 read 1
+     * for buffs of rank 2 and 3 abilities (auras, Wind Walk, Frost Armor; #886); this returned the rank. */
+    if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
+        unit_findstatus(whichUnit, (uint32_t)abilcode))
+        return jass_pushinteger(j, 1);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }
 uint32_t SetUnitAbilityLevel(jass_t *j) {
