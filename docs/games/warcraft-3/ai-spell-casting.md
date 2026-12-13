@@ -46,12 +46,11 @@ walking into hammer range first. A spell that puts the caster into a cast pose r
 The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
 (`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
 
-An idle unit gets a turn of its own for healing and raising only. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
+An idle unit gets a turn of its own for healing, raising and Stone Form. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
 after the unit's autocast turn and when it finds no enemy to engage, calls `S_TryUnitAIIdleCast`, which holds for the same owners (rule 1,
-`ai_cast_policy_unit`) and tries only the healing and corpse rules of the supporting class (`ai_cast_idle`: the heals,
-`ai_cast_heal_ward`, `ai_cast_heal_area`, `ai_cast_heal_spray`, `ai_cast_raise`) with the same targets and the same
-"wounded enough" rule as in a fight; 1.29.2's creep Alchemist sprayed and its Paladin and Death Knight raised the
-dead with no enemy near (#581).
+`ai_cast_policy_unit`) and tries the rules allowed by `ai_cast_idle`. The heals and corpse spells use the same targets
+as in a fight. Stone Form has its own idle threshold. In 1.29.2 the creep Alchemist sprayed and the Paladin and
+Death Knight raised the dead with no enemy near (#581).
 So after a fight a computer's or a creep's Paladin lights the wounded and a Keeper channels Tranquility, until nobody
 near has lost a quarter of its life. Healing Wave and Rejuvenation are not cast idle (#904): with a mate at 40% or 50%
 and no enemy near, 1.29.2's creep Shadow Hunter (`tools/parity/probes/ai-heal-pick-4.j`) and Furbolg Shaman
@@ -63,7 +62,7 @@ at 229, 190 or 127 mana, and a second time only once its mana was set full again
 cooldown; the computer's Paladin (`ai-heal-computer-3.j`) lit its Footman at 40% at full mana and nothing in 16 s at
 half. So it lights once after a fight and keeps the rest of its mana. Its life rule is the fight's (a whole light
 missing). Its Alchemist sprayed 11.7 s after its first idle spray, so Healing Spray needs no full mana.
-The idle Holy Light comes on a 3 s beat (`AI_IDLE_BEAT`, `ai_idle_beat`, #946), counted from the Paladin's creation
+The idle Holy Light comes on a 3 s beat (`AI_IDLE_BEAT`, `ai_cast_beat`, #946), counted from the Paladin's creation
 or from the moment a script's `PauseUnit` let it go (`unitState_t.unpaused`, set by `G_PauseUnit`): on the first
 acquisition frame at or after each whole multiple, never at 0. On Lost Temple (`ai-heal-beat-2.j`, `-3.j`) the creep
 Paladin ordered its light 3.008 s after it was made, 3.508 s when made at 0.5 s, 3.008 s too when its mate was
@@ -72,7 +71,7 @@ kept full at 3.008, 9.008, 15.008 and 21.008 s, each after the 5 s cooldown; the
 and, its mana set full, at 12.008 s. Not done: made far from its town, the computer's Paladin lit nothing at
 3.008 s, because 1.29.2 sends a computer's new unit walking to its town at once
 ([a computer's units walk to its town](player-ai-unit-homing.md), #1008); here it stands and lights on the first
-beat. The other idle casts keep the acquisition cadence: the creep Alchemist sprayed at 10.0 and 21.7 s
+beat. Stone Form checks every second and Ancestral Spirit every two. The other idle casts keep the acquisition cadence. The creep Alchemist sprayed at 10.0 and 21.7 s
 in one scene and not at all in 25 s in another, and the Paladin raised six corpses at 2.0 s and two at no time in
 20 s, so neither follows the 3 s beat.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
@@ -206,6 +205,10 @@ registry row has another target type is not cast.
 | `ai_cast_heal_area`, no target | Tranquility (`AEtq`), channelled | when `AI_CAST_AREA_UNITS` (2) units of the caster's side inside `Area`, the caster included, have lost `AI_CAST_HEAL_MISSING` of their life |
 | `ai_cast_heal_spray`, point | Healing Spray (`ANhs`), channelled | on the friend in cast range, the caster too, that the spray reaches (`targs`) and has less than `AI_CAST_SPRAY_LIFE` (60%, measured, #581) of its life, the one with the least left |
 | `ai_cast_raise`, no target | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`) | when the spell's own choice of corpse (`S_CorpseSpellTargets`, `s_requested_abilities.c`) finds as many as one cast raises (`DataA`, six): 1.29.2's creeps never raised five (#581) |
+| `ai_cast_corpse`, no target | Ancestral Spirit (`Aast`) | every two seconds with a raisable Tauren or Spirit Walker in range. The immediate order precedes a target order and revival if the corpse fits the food cap |
+| `ai_cast_corpse`, no target | Cannibalize (`Acan`, `Acn2`) | every two seconds at half life when idle or a quarter in combat. A hit also triggers a check at half life. The ability's own command handles approaching the corpse |
+| `ai_cast_stone`, no target | Stone Form (`Astn`) | every second at 100 HP missing while idle or 150 HP left in combat. Leave at full life |
+| `ai_cast_bear`, no target | Bear Form (`Abrf`) | in combat with another nearby Druid of the same owner still in caster form. The code check matches the shared Metamorphosis procedure |
 
 A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it as it finds a
 Water Elemental.
@@ -221,16 +224,24 @@ a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does 
 
 A toggle (`AB_TOGGLE`) is switched on with its own order (`S_ToggleOrder`, "defend", "immolation"), so the order
 events fire and the order checks the research and the mana, while it is off (`A_TOGGLE_ON`) and the rule of its row
-in `ai_toggle_classes` holds. It gets the fight's turn, as the other classes do, and never the idle one.
+in `ai_toggle_classes` holds. Activation requires a fight. Either turn can end Immolation.
 
 | Rule | Procedures (stock rows) | When |
 | --- | --- | --- |
 | `ai_toggle_pierced` | Defend (`Adef`) | a live unit attacks the caster with a Piercing weapon (`attack1` or `attack2`, whichever is enabled). 1.29.2's creep Footmen switched it on at a Rifleman's first shot and never against Footmen (#581) |
 | `ai_toggle_crowd` | Immolation (`AEim`, `ACim`) | `AI_CAST_IMMOLATION_UNITS` (3) enemies the effect reaches (`ai_area_target`) stand inside `Area` around the caster. 1.29.2's creep Demon Hunter lit it beside three and six Footmen, never beside one or two (#581) |
 
-Nothing switches a toggle off: 1.29.2's creep Footmen kept Defend on to the end of the fight (retail re-issued
-"undefend" and "defend" at the same instant a few times, which is left out). `TODO`: when retail puts Immolation out
-is not measured; here only its mana running out does. Mana Shield, Bear Form and Stone Form are not rows ("Left out").
+1.29.2's creep Footmen kept Defend on to the end of the fight (retail re-issued "undefend" and "defend"
+at the same instant a few times, which is left out). Immolation needs a hit. Three paused Footmen stood beside
+a Demon Hunter without lighting it. A single scripted hit lit it immediately, then `unimmolation` came exactly
+5 s later even with all three still there. Removing active attackers at different times gave the same 5 s
+from the last damage event. One attacker continuing to hit kept it lit for 40 s. The AI checks `hurt_time`
+on its next cast turn, so an order can arrive later than the damage event or the five-second mark.
+
+Mana Shield waits for an enemy hit. `S_TryUnitAIHitCast` checks the life just **before** the hit on a survivor.
+A level 10 Sea Witch, with 925 or 2000 maximum life and full mana, raised it at 97 through 100 HP, never at
+101 through 104. A paused Footman and a paused Sorceress dealing a single scripted hit gave the same result.
+Neither low life alone nor attacking the paused enemy triggered the order.
 
 `games/warcraft-3/game/tests/t_ai_cast_toggle.c` (`'wc3_ai_cast_toggle.*'`): a creep Footman shot by a Piercing
 attacker switches Defend on and fights on, one fighting Normal attackers does not, nor does a human player's; a creep
@@ -387,23 +398,20 @@ not cover it.
 | What | Stock examples | Why not yet |
 | --- | --- | --- |
 | A summon at a point | Tornado (`ANto`) | 1.29.2's creep Sea Witch never cast it (#581), so it stays left out |
-| Channelled support spells | Big Bad Voodoo (`AOvd`), Cannibalize (`Acan`, `Acn2`) | 1.29.2's creeps never cast them (#581) |
+| Channelled support spells | Big Bad Voodoo (`AOvd`) | 1.29.2's creeps never cast it (#581) |
 | Other summons at a point | Sentry Ward (`Aeye`), Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | Sentry Ward is for scouting, not a fight; Force of Nature needs trees to turn |
-| Corpse spells | Ancestral Spirit (`Aast`) | 1.29.2's creep Spirit Walker ordered it every 2 s beside one dead Tauren of its camp, in a fight and out of one, and no effect followed in 20 s; why the order failed is not known (#581) |
 | Point spells for no one | Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | no enemy and no friend in need |
 | Buffs whose use needs judgement | Invisibility (`Aivs`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | 1.29.2's creeps never cast Invisibility or Lightning Shield (#581); Dark Ritual and Death Pact kill their own unit |
 | Unit spells whose `targs` name no side, not yet classed | Frost Nova's `ACbf` and `Afrb` | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish, Drain and Doom are rows now |
 | Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
-| Both sides | Spell Steal | `enemy` and `friend` together |
-| Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | Bear Form shares Metamorphosis's procedure, which 1.29.2's creeps never cast, so its row needs the rawcode; Stone Form's threshold is not pinned down (both measured below, #581) |
-| Toggles | Mana Shield (`ANms`, `ACmf`) | 1.29.2's creep Sea Witch never raised it (#581); a Mana Shield turns the mana the caster's spells need into a second life bar |
+| Transforms | Metamorphosis (`AEme`) | Even groups of eight level 10 creep Demon Hunters never used it against a Rifleman (#581) |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
 
 ### Measured in 1.29.2
 
 `tools/parity/probes/ai-cast-left-out.j` (#581) put Neutral Hostile casters, with no AI script anywhere, into eight
 40 s scenes against player 0's Footmen (1500 life) or Riflemen and logged every spell effect and order of theirs.
-Heroes were level 10 with the spell learned; the units' upgrades were researched.
+Heroes were level 10 with the spell learned. The initial probe omitted Cannibalize research (`Ruac`).
 
 | Spell | Retail | Engine |
 | --- | --- | --- |
@@ -412,14 +420,15 @@ Heroes were level 10 with the spell learned; the units' upgrades were researched
 | Spirit Link, Unholy Frenzy | cast every 2 to 3 s on fighting friends (Footmen, heroes, Skeletons, a Doom Guard), never on the caster | `ai_cast_ally_buff` |
 | Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | `ai_cast_heal_spray` |
 | Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | `ai_cast_raise` |
-| Ancestral Spirit | ordered 2 s in, beside the dead Tauren; no effect followed (the other casts took the corpses) | not yet |
-| Immolation | turned on 4 s into a fight; turned off only when the scene removed its Demon Hunter | `ai_toggle_crowd` (below) |
+| Ancestral Spirit | ordered 2 s in beside the dead Tauren | `ai_cast_corpse` |
+| Immolation | turned on 4 s into a fight and stayed lit under attack | `ai_toggle_crowd` (below) |
 | Defend | turned on and off again and again against Riflemen | `ai_toggle_pierced` (below) |
-| Bear Form | cast 4 s into the fight | not yet |
-| Stone Form | cast by a Gargoyle at 33% of its life | not yet |
+| Bear Form | cast 4 s into the fight | `ai_cast_bear` |
+| Stone Form | cast by a Gargoyle at 33% of its life | `ai_cast_stone` |
 | Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | not yet |
-| Tornado, Mana Shield, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
-| Cannibalize | never: a Ghoul and an Abomination at 40% beside three corpses, no enemy | not cast |
+| Tornado, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
+| Mana Shield | never in this scene. The low-life hit probe above found the trigger | `ai_cast_hit` |
+| Cannibalize | never without research. With `Ruac` and a corpse, Ghouls and Abominations ate at 170/340 and 587.5/1175 when idle or hit, at 85 and 293.75 while fighting a paused enemy, never one HP higher. A ready corpse triggered at 2 s and a freshly killed Footman at 4 s | `ai_cast_corpse` and `ai_cast_hit` |
 
 `tools/parity/probes/ai-cast-left-out-2.j` (#581, part 2) puts one rule at a time to the test: 23 scenes of 10 to
 30 s, the same creeps and enemies, and life stepped down where a threshold is sought.
@@ -431,9 +440,9 @@ Heroes were level 10 with the spell learned; the units' upgrades were researched
 | Resurrection | a creep Paladin, level 10: cast 2.0 s in beside six dead Footmen of its camp, in a fight and out of one; never in 20 s beside one to five | `ai_cast_raise` |
 | Animate Dead | a creep Death Knight, level 10: the same, 2.0 s in beside six, never beside one to five | `ai_cast_raise` |
 | Healing Spray | a creep Alchemist, level 10, beside paused Footmen of its camp: in a fight, sprayed within 1 s of a Footman stepped to 59% (alone, from 61% or 62%) or 55% (one of four, from 90% in steps of 5), never while it stood at 60% for 3 s; then again every 6 to 9 s while one stayed under 60%. Out of a fight, at 10.0 s and 21.7 s with the Footman under 60% since 6 s: the idle turn is slower | `ai_cast_heal_spray`; the engine's idle turn runs at the acquisition cadence |
-| Ancestral Spirit | a creep Spirit Walker (Spirit Walker Master Training researched) beside one dead Tauren of its camp: ordered every 2 s from 2.0 s, in a fight and out of one, with no effect in 20 s. Without the research, never ordered | left out |
-| Stone Form | a creep Gargoyle: out of a fight, cast 1.0 s in at 70% of its life, never in 10 to 15 s at 80%, 90% or full life; in a fight with a Rifleman, cast at 31.3%, 35% and 36.2% (whole seconds into the scene), never in 20 s stepped from 44% down to 38% | left out: the fight's threshold lies between 36% and 38%, the calm one between 70% and 80% |
-| Bear Form | Druids of the Claw (Mark of the Claw researched) against one or three Footmen or two Riflemen: one Druid never transformed, two gave one bear, three gave two, 0.1 to 0.4 s in, before the first hit; two Druids alone, none. No bear turned back in 15 to 25 s | left out (Transforms) |
+| Ancestral Spirit | Give a Master Spirit Walker 600 mana and kill a friendly Tauren 120 away. Set the food cap a second later, once used food settles. At one to four spare, immediate order 852490 every two seconds with no mana lost. At five and six, the same order also targeted the corpse that instant and the effect followed 0.681 s later. No order without training, at 100 mana or for a Footman | `ai_cast_corpse` uses the ordinary spell's corpse selector |
+| Stone Form | Hold Gargoyles at fixed HP with 410 or 1000 maximum. At 1 s idle, 310 and 900 transformed, 311 and 901 did not. With an enemy Rifleman 220 away both transformed at 150 and stayed aloft at 151. Heal a statue to 410 three seconds later and it immediately orders `unstoneform`. Eight statues healed to 354–410 all waited for full HP | `ai_cast_stone` clears the entry cooldown so the inverse is available |
+| Bear Form | One to seven trained Druids spaced 70 apart beside a Rifleman gave zero to six bears, leaving one caster. A paused partner counted at 331, but a partner at 335 did not. Two Druids alone stayed casters | `ai_cast_bear` approximates the reach with 300 plus caster collision |
 
 Known rough edges of the channels and wards:
 
@@ -548,6 +557,9 @@ himself, or with the friend hit last nearly whole, the Paladin lights the friend
 
 `games/warcraft-3/game/tests/t_ai_cast_holy_light.c` (`'wc3_ai_cast_holy_light.*'`): a creep Paladin does not light
 a friend missing 150 of 400 (more than a quarter, less than the heal) and lights one missing 220 of 5000.
+
+`games/warcraft-3/game/tests/t_ai_cast_forms.c` (`'wc3_ai_cast_forms.*'`) covers the life, group and food
+boundaries above through the ordinary idle and combat thinkers, including human control.
 
 `games/warcraft-3/game/tests/t_ai_cast_raise.c` (`'wc3_ai_cast_raise.*'`): a creep Paladin beside five corpses casts
 no Resurrection and beside six raises all six, in a fight and out of one; a creep Death Knight's Animate Dead the same.
