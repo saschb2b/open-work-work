@@ -69,7 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 208 (browser 68) adds `playerScript_t.no_creep_sleep` to the saved client. Player state 16 uses the
+Version 208 (browser 68) adds `unitState_t.unpaused`: the `level.time` a script's `PauseUnit` last let the unit go,
+0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
+release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
+
+Version 209 (browser 69) adds `playerScript_t.no_creep_sleep` to the saved client. Player state 16 uses the
 saved lumber score. The old slots 16 and 25 contain the HUD clock and cursor model, which change each frame.
 `wc3_player_state_slots.income_and_sleep_survive_save` checks both values after loading.
 

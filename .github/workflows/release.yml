@@ -122,6 +122,7 @@ jobs:
           compression-level: 0
           path: |
             dist/Open-Work-Work-${{ env.VERSION }}-x86_64.AppImage
+            dist/Open-Work-Work-${{ env.VERSION }}-x86_64.AppImage.zsync
             dist/open-work-work-${{ env.VERSION }}-linux-x86_64.tar.gz
             dist/ffmpeg-*-source.tar.xz
           if-no-files-found: error
