@@ -16,6 +16,7 @@
 #include "ed_console.h"
 #include "ed_agent.h"
 #include "ed_assets.h"
+#include "ed_playlog.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -177,6 +178,7 @@ static bool Ed_Frame(uint32_t msec) {
     Ed_WorkspaceBeginFrame(msec);
     Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
+    Ed_PlayLogPump(); /* every frame, the Play tab shown or not: the test game's pipe must not fill */
     Ed_UIFrame();
     EdGL_Render();
     return !ed.quit;

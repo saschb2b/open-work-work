@@ -81,7 +81,7 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_trig_header` | `<jass_file>` | Sets the map's custom script code, functions every trigger can call, as one undoable edit ([variables](ai-trigger-vars.md)) |
 | `ed_validate` | | Writes `war3map.j` from changed triggers, as a save does, then runs `jass_check` on it and returns pass or the first error line and message |
 | `ed_undo`, `ed_redo` | `[count]`, `ed_undo` also `[force]` | Steps the undo or redo history; `ed_undo` from the bridge stops at an edit the user made unless its last word is `force` ([the Agent panel](agent-panel.md#who-made-an-edit)) |
-| `ed_begin`, `ed_end` | `ed_begin ["label"]` | The edits between them one step of the undo history, named by the label; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)) |
+| `ed_begin`, `ed_end` | `ed_begin ["label"]` | The edits between them one step of the undo history, named by the label; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)); a batch the request leaves open ends with the request |
 | `ed_context` | | The user's selection by creation number and the view's middle, or what the user pinned ([pointing the AI at things](agent-panel.md#pointing-the-ai-at-things)) |
 | `ed_changes` | `[since]` | What the user and the AI changed after a revision, records named by creation number ([working beside the user](ai-changes.md)) |
 | `ed_expect` | `<rev>` | The rest of the request runs only while the map is at `rev` ([working beside the user](ai-changes.md)) |

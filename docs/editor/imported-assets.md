@@ -12,7 +12,7 @@ map is saved.
 ## How it works
 
 The editor holds the open map in memory (`w3MapDoc_t`), unsaved imports among its files, so nothing on disk has them.
-`editorImport_t.FS_SetOverlay` (version 11) hands the engine a function that answers a file name with the open map's
+`editorImport_t.FS_SetOverlay` (version 12) hands the engine a function that answers a file name with the open map's
 bytes. The engine's `FS_ReadFile` and `FS_FileExists` ask it before every mounted archive, so the renderer, the mixer
 and the editor's own reads all see the map first, as the game does. The overlay is a generic "read these files first"
 hook in `common/`; which files it answers is the editor's business (`ed_assets.c`):
