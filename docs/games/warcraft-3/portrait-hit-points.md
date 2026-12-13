@@ -51,18 +51,21 @@ larger than the 0.010 of the rest of the HUD. That is 14 pixels to the em at 102
 | --- | --- | --- | --- |
 | `00`, `65`, `99` | 9 | 8 | 9 |
 | `33`, `35`, `36` | 8 | 8 | 8 |
-| `53`, `55` | 7 | 8 | 9 |
+| `53`, `55` | 7 | 8 | 7 |
 
 Digits are 10 pixels tall in 1.29.2 and 9 to 10 here. At 0.010, `20000 / 20000` was 91 pixels, so `20000 / 20000`, `50000 / 50000`,
 `88888 / 88888` and `99999 / 99999` showed where 1.29.2 drops them
 ([#1035](https://github.com/saschb2b/open-work-work/issues/1035)). Now they drop. `10000 / 10000` is 90 pixels
 (1.29.2 92), `19999 / 19999` 89 and `33333 / 33333` 91 (1.29.2 93).
 
-One glyph still differs: 1.29.2 steps `5` by 7 pixels, its ink 5 pixels wide, though its glyf box rounds out to 9.
-So `65535 / 65535` and `65536 / 65536`, which 1.29.2 draws 93 pixels wide, are too wide for the bar here and drop
-([#1083](https://github.com/saschb2b/open-work-work/issues/1083)). Sizes are whole thousandths of the UI height. Every other
-pair steps as 1.29.2's at 0.011, so the `5` is most likely 1.29.2's hinting at 14 pixels, not a size between 0.010
-and 0.011.
+The [glyph rounding](../../text-glyph-spacing.md) matters at both edges of `5`
+([#1083](https://github.com/saschb2b/open-work-work/issues/1083)). Its 71..570 box at 14.08 pixels per em
+spans 0.99968..8.0256, nine pixels rounded out. At a 14-pixel em the edges are 0.994 and 7.98.
+Rounding them to 1/64 pixel first gives 1 and 7.984375, seven pixels rounded out. This also predicts the
+8-pixel step of `3` and the 9-pixel steps of `0`, `6` and `9`. At 1600×900 the measured steps of
+`2`, `3`, `4`, `5`, `6`, `8`, `9` are 11, 9, 11, 9, 11, 11, 11, as at 17 pixels per em.
+In the 1024×768 retail frames the green ink above half intensity spans x 279..367 for `65535 / 65535`
+and 277..369 for `65536 / 65536`. Both fit. `50000 / 50000` still exceeds the 98-pixel bar.
 
 ## How it was measured
 

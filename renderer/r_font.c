@@ -22,6 +22,7 @@
 #define REPLACEMENT_CODE 0xFFFD // code point; U+FFFD, what a malformed UTF-8 sequence decodes as
 #define MAX_CACHED_FONTS 64
 #define FONT_SCALE 2
+#define FONT_SUBPIXELS 64.0f // units per pixel in 26.6 glyph coordinates, before rounding bitmap edges out
 #define INV_SCALE_X(x) ((x) / (FONT_SCALE * UI_FONT_COORD_SCALE))
 #define INV_SCALE_Y(y) (INV_SCALE_X(y) * UI_PIXEL_ASPECT)
 #define TEXT_BATCH_VERTICES 1020
@@ -61,6 +62,7 @@ typedef struct {
     uint32_t count;
     font_t *pick;
     float pixels; // screen pixels per baked glyph pixel, 0 with no screen yet (the font tests): what steps round to
+    float subpixels; // 26.6 units per baked pixel at the nearest whole-pixel em, shared by every face in this run
 } textRun_t;
 
 static font_t *r_fonts;
@@ -286,6 +288,8 @@ static textRun_t R_TextRun(font_t *font, cstring_t text) {
     rect_t const scene = R_UISceneRect();
     textRun_t run = { .font = font };
     if (scene.w > 0.0f) run.pixels = tr.drawableSize.width / scene.w / (FONT_SCALE * UI_FONT_COORD_SCALE);
+    if (run.pixels > 0.0f && font->size > 0.0f)
+        run.subpixels = FONT_SUBPIXELS * MAX(1.0f, roundf(font->size * run.pixels)) / font->size;
     uint32_t hits[MAX_FONT_FALLBACKS] = { 0 }, best = 0;
     bool loaded = false;
     for (cstring_t p = text; p && *p;) {
@@ -334,8 +338,13 @@ static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     float const px = run->pixels > 0.0f ? run->pixels : 1.0f, *ink = set->ink[cp & 0xff];
     if (ink[1] <= ink[0])
         step = floorf(step * px) / px;
-    else if (run->pixels > 0.0f)
-        step = (ceilf(ink[1] * px) - floorf(ink[0] * px)) / px;
+    else if (run->subpixels > 0.0f) {
+        /* Taking the box at fractional em size added a pixel on each side of near-integer edges (#1083).
+         * At 14 px the left edge 0.994 becomes 1 in 26.6 before we take the bitmap's floor. */
+        float const left = roundf(ink[0] * run->subpixels) / FONT_SUBPIXELS;
+        float const right = roundf(ink[1] * run->subpixels) / FONT_SUBPIXELS;
+        step = (ceilf(right) - floorf(left)) / px;
+    }
     if (*next && *next != '|' && (utf8_to_codepoint(next, &nc), R_GlyphFont(run, nc) == from) &&
         (kern = stbtt_GetCodepointKernAdvance(&from->stbfont, (int)cp, (int)nc)))
         step += kern * stbtt_ScaleForMappingEmToPixels(&from->stbfont, from->size);

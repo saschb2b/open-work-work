@@ -24,6 +24,7 @@ typedef struct {
     uint8_t data[FB_FONT_BYTES];
     uint32_t size;
     int16_t kern;
+    int16_t left, width; /* optional box in font units, default x = 50..450 */
 } fbFont_t;
 
 static fbFont_t *fb_table;
@@ -47,10 +48,11 @@ static void fb_build(fbFont_t *f) {
     FOR_LOOP(i, ncodes) fb_put(t + 28 + 12 * i, f->codes[i], 4), fb_put(t + 32 + 12 * i, f->codes[i], 4),
         fb_put(t + 36 + 12 * i, 1, 4);
     lens[0] = 28 + 12 * ncodes;
-    t = tables[1]; /* glyf: glyph 1 is a 400 x 700 box, four on-curve points */
-    fb_put(t, 1, 2), fb_put(t + 2, 50, 2), fb_put(t + 6, 450, 2), fb_put(t + 8, 700, 2), fb_put(t + 10, 3, 2);
+    t = tables[1]; /* glyf: glyph 1 is a box with four on-curve points */
+    int16_t const left = f->width ? f->left : 50, width = f->width ? f->width : 400;
+    fb_put(t, 1, 2), fb_put(t + 2, left, 2), fb_put(t + 6, left + width, 2), fb_put(t + 8, 700, 2), fb_put(t + 10, 3, 2);
     FOR_LOOP(i, 4) t[14 + i] = 1;
-    int16_t const xs[] = { 50, 400, 0, -400 }, ys[] = { 0, 0, 700, 0 };
+    int16_t const xs[] = { left, width, 0, -width }, ys[] = { 0, 0, 700, 0 };
     FOR_LOOP(i, 4) fb_put(t + 18 + 2 * i, (uint16_t)xs[i], 2), fb_put(t + 26 + 2 * i, (uint16_t)ys[i], 2);
     lens[1] = 34;
     t = tables[2]; /* head: 1000 units per em, short loca */
@@ -61,7 +63,7 @@ static void fb_build(fbFont_t *f) {
     fb_put(t + 34, 2, 2);
     lens[3] = 36;
     t = tables[4]; /* hmtx: .notdef advances 300, the box f->advance */
-    fb_put(t, 300, 2), fb_put(t + 4, (uint16_t)f->advance, 2), fb_put(t + 6, 50, 2);
+    fb_put(t, 300, 2), fb_put(t + 4, (uint16_t)f->advance, 2), fb_put(t + 6, left, 2);
     lens[4] = 8;
     t = tables[5]; /* loca: .notdef is empty, the box is glyf's 34 bytes */
     fb_put(t + 4, 17, 2);
