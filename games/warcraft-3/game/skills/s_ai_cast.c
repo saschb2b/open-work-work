@@ -614,8 +614,12 @@ static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t le
 
 /* Is the ability's support class one that heals (a friend, through a ward's aura or a spray, around a channelling
  * caster) or raises corpses? The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
- * sprayed and its Paladin and Death Knight raised with no enemy near (#581). */
-static bool ai_cast_idle(ability_t const *ability) {
+ * sprayed, its Paladin lit a wounded camp mate and its Paladin and Death Knight raised with no enemy near (#581).
+ * Fix (#904): a creep's Healing Wave and Rejuvenation wait for a fight; 1.29.2's creep Shadow Hunter and Furbolg
+ * Shaman left a camp mate at half its life for 12 s, where the engine healed it at once. */
+static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
+    if (ability && unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE &&
+        (ability->proc == CAbilityHealingWave || ability->proc == CAbilityRejuvination)) return false;
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
@@ -631,7 +635,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
     if (!idle && item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level);
-    if ((idle && !ai_cast_idle(item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
+    if ((idle && !ai_cast_idle(unit, item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
         if (ai_cast_classes[i].cast(unit, &item, level)) return true;
@@ -643,6 +647,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
 static bool ai_cast_any(edict_t *unit, bool idle) {
     uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES], count = 0;
     uint32_t const capacity = sizeof(codes) / sizeof(*codes), *added = unit->unit_state->overrides.added;
+    bool cast = false;
 
     if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment)
@@ -652,9 +657,11 @@ static bool ai_cast_any(edict_t *unit, bool idle) {
         if (added[i] && count < capacity) codes[count++] = added[i];
     FOR_LOOP(i, MAX_HERO_ABILITIES)
         if (unit->unit_state->ranks[i].level && count < capacity) codes[count++] = unit->unit_state->ranks[i].code;
+    S_SpellIssues(unit); /* its casts issue their orders first, as 1.29.2's do (#872) */
     FOR_LOOP(i, count)
-        if (ai_cast_code(unit, codes[i], idle)) return true;
-    return false;
+        if ((cast = ai_cast_code(unit, codes[i], idle))) break;
+    S_SpellIssues(NULL);
+    return cast;
 }
 
 /* Is `unit` one no player micro-manages: a unit of a computer player whose AI script runs, or of Neutral Hostile?

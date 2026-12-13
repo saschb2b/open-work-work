@@ -16,6 +16,8 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 | Lobby rows under Observers on Defeat | the map's rows only; nobody can pick Observer |
 | A human's team popup | the map's teams, then Observer (Referee under Referees) |
 | A computer's team popup | the map's teams only; a computer cannot sit on an observer row |
+| A map with forces and fixed settings (WarChasers) | the player's popup lists the forces, then Observer, which moves it to the first open observer row under "Observers:"; that row's popup lists the forces again |
+| Start with an observing host and one computer | refused: "There must be at least two non-observer players to start the game." ([Start](../../architecture/lobby-picks.md#start)) |
 | An observer's row | race "Observer", team "Observer" (still a popup), an eye icon for colour (disabled), handicap "N/A" |
 | An observer's colour | none: the colour it had is free for the players |
 | In game: vision | every player's sight together; the rest fogged but explored (no black mask), whatever Visibility says |
@@ -148,17 +150,15 @@ keeps its score screen row (`G_ScorePlayerEligible`). A defeated computer become
 was not measured. Tests: `games/warcraft-3/game/tests/t_observers_on_defeat.c`; the whole path is
 `tools/lan_pair.py --guest native --on-defeat`, where the guest destroys its own town hall.
 
-## Not done yet
-
-The issue's checklist keeps what remains: the observer's and referee's game menu Save and Load (with multiplayer saves,
-[#554](https://github.com/saschb2b/open-work-work/issues/554)), and two things not measured yet: whether Start refuses a game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
-Observer team.
+The observer's game menu greys Pause, Save and Load; a referee's Pause is unlimited and it saves
+([multiplayer saves](multiplayer-save-load.md)).
 
 ## Tests
 
 | Test | What |
 |---|---|
 | `games/warcraft-3/tests/test_menu_lobby_observers.c` | the host's rows, team cycle, observer row text and the eye icon, a computer kept off the observer team, a guest's own row |
+| `games/warcraft-3/tests/test_menu_lobby_start.c`, `test_server_lobby_observer_seats.c` | Start's refusals, and the observers' seat on a map's forces |
 | `games/warcraft-3/tests/test_server_lobby_picks.c` (`a_guest_watches_where_the_host_lets_it`, `the_lobby_seats_observers_on_their_map_players`) | the server's checks and the seating at load |
 | `games/warcraft-3/game/tests/t_lobby_observers.c` | vision, the explored map, `IsPlayerObserver`, no control, "Game over." and the score screen |
 | `games/warcraft-3/game/tests/t_tournament.c` | Recipient isolation, tabs, vision, camera rotation, combat, and two lanes with neutral runners |

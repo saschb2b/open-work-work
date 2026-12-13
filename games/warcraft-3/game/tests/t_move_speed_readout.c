@@ -162,8 +162,9 @@ TEST(wc3_move_speed_readout, endurance_aura_reads_fast_by_the_data_bounds) {
 }
 
 /* GetUnitMoveSpeed is the base with and without a bonus, and GetUnitDefaultMoveSpeed the type's spd. A script that
- * saves the speed, halves it and restores it leaves the Footman under Endurance Aura moving at the 297 it had: a
- * getter returning the 297 would have stored it as the base, and the aura would then take the unit to 326.7. */
+ * saves the speed, lowers it to 60% (162, inside 1.29.2's 150..400 a set speed is held to, t_set_unit_move_speed.c)
+ * and restores it leaves the Footman under Endurance Aura moving at the 297 it had: a getter returning the 297 would
+ * have stored it as the base, and the aura would then take the unit to 326.7. */
 TEST(wc3_move_speed_readout, script_save_slow_restore_keeps_the_speed) {
     readoutFix_t fix;
     edict_t *foot, *plain;
@@ -197,8 +198,8 @@ TEST(wc3_move_speed_readout, script_save_slow_restore_keeps_the_speed) {
         "  call BJassAssert(near(GetUnitMoveSpeed(u), 270.0), \"under the aura: the getter is still the base\")\n"
         "  call BJassAssert(near(GetUnitDefaultMoveSpeed(u), 270.0), \"the default is the type's spd\")\n"
         "  set s = GetUnitMoveSpeed(u)\n"
-        "  call SetUnitMoveSpeed(u, s * 0.5)\n"
-        "  call BJassAssert(near(GetUnitMoveSpeed(u), 135.0), \"the getter returns the set base\")\n"
+        "  call SetUnitMoveSpeed(u, s * 0.6)\n"
+        "  call BJassAssert(near(GetUnitMoveSpeed(u), 162.0), \"the getter returns the set base\")\n"
         "  call SetUnitMoveSpeed(u, s)\n"
         "endfunction\n", foot->s.origin2.x, foot->s.origin2.y, plain->s.origin2.x, plain->s.origin2.y);
     T_ASSERT(run_test_jass(src));

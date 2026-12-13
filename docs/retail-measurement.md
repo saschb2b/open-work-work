@@ -25,6 +25,8 @@ The game log is `build/logs/retail.log`.
   command run beside the game with `DISPLAY` and `WINEPREFIX` set to the run's, for XTest clicks (`libXtst` through
   `ctypes`) and screenshots (`ffmpeg -f x11grab -i $DISPLAY`). The run ends when the driver does, or at `--timeout`.
   Use `--fullscreen` for clicks: in windowed mode 1.29.2 maps the mouse wrongly, and fullscreen clicks land 1:1.
+  A probe that shows one scene every few seconds gets one frame of each from `tools/parity/probes/step-shots-driver.py`
+  ([portrait hit points](games/warcraft-3/portrait-hit-points.md#how-it-was-measured) has the command).
 - **Clicks the map asks for** need no driver: with `--clicks NAME` the run reads the map's `PreloadGenEnd("NAME")`
   file at every poll and clicks each `CLICK <n> <button> <x> <y>` line numbered above the last one done (button 1
   left, 3 right, screen pixels; `tools/oww_clicks.py`). A probe sets up a scene, asks for the click, and logs what the

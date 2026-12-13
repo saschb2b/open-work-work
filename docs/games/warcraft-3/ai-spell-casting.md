@@ -32,6 +32,12 @@ acts only when all hold:
 2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
    `attack_target_spawn_time` matches. An attack-move walk has a waypoint as goal, so nothing is cast on the way.
 
+The fight's first turn comes as the unit takes the enemy on: `ai_stand` (`g_ai.c`) calls `S_TryUnitAICast` right
+after its acquisition scan has ordered the attack, before the first swing (#912). 1.29.2's creep healers ordered their
+first heal 0.04 to 0.45 s into a fight, before anyone was hit (0.53 to 0.77 s), and 0.41 s in while the Footman was
+still walking in some 600 away (`tools/parity/probes/ai-heal-timing.j`); its Druids of the Claw took Bear Form 0.1 to
+0.4 s in, before the first hit. The engine gave the first turn only once the unit's own first swing had hit.
+
 The chase toward an attack target (`ai_attack_walk` in `s_attack.c`) calls `S_TryUnitAICast` too, on the same
 300 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. That is the opening cast:
 a computer's Mountain King who acquires an enemy hero 500 away throws Storm Bolt (range 600) from there instead of
@@ -46,8 +52,12 @@ after the unit's autocast turn and when it finds no enemy to engage, calls `S_Tr
 `ai_cast_heal_ward`, `ai_cast_heal_area`, `ai_cast_heal_spray`, `ai_cast_raise`) with the same targets and the same
 "wounded enough" rule as in a fight; 1.29.2's creep Alchemist sprayed and its Paladin and Death Knight raised the
 dead with no enemy near (#581).
-So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends his Healing Wave, a Keeper channels
-Tranquility and a creep camp's Furbolg Shaman rejuvenates the camp, until nobody near has lost a quarter of its life.
+So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends his Healing Wave and a Keeper channels
+Tranquility, until nobody near has lost a quarter of its life. A creep casts no Healing Wave and no Rejuvenation
+idle (#904): with a camp mate at 40% or 50% and no enemy near, 1.29.2's creep Shadow Hunter
+(`tools/parity/probes/ai-heal-pick-4.j`) and Furbolg Shaman (`ai-heal-timing.j`) cast nothing in 12 s, where its
+Paladin lit the mate 3.008 s in, once, to 50% (the beat and the idle threshold are #946). A computer player's healers
+after a fight are not measured and keep the idle turn.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
 stands idle under `ai_stand` gets the idle turn: a unit under an order or on a script's move, on Hold
 Position, asleep (`AI_SLEEPING`) or walking back to its camp (`CREEP_GUARD_RETURNING`) is never interrupted, and a
@@ -260,15 +270,17 @@ Y, 30 scenes, each heal logged with every unit's life.
 - Hit last, a Paladin cannot light himself (`notself`): he lit X at 50%, not Y at 57% whom another Footman was
   hitting. Of two friends both under attack either took the later heal (Y at 37% once, X at 62% once): whoever was
   hit last.
-- With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine heals from an idle
-  stand (#904).
+- With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine healed from an idle
+  stand until #904.
 
-1.29.2 seems to decide a heal on each hit a friend takes, the first at the fight's start; the engine decides on the
-cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn. The
-engine's first turn of a fight comes after the enemy's first hit, so the probes' native runs send the first wave on
-the caster (or a friend hit first) where 1.29.2 healed the friend created first (#912). Native after the change:
-probe 1 has 7 differences (was 12), 2 has 6 (6), 3 has 9 (9), 4 has 9 (12), all of them first heals, which of two
-units hit within a turn, and the idle heal of #904.
+1.29.2 decides a heal on each hit a friend takes once the spell is ready (`ai-heal-timing.j`: each later wave and
+light was ordered at the instant of a hit, 0.0 to 0.01 s after it), the first at the fight's start; the engine decides
+on the cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn.
+The engine's first turn of a fight came after the enemy's first hit, so the probes' native runs sent the first wave on
+the caster (or a friend hit first) where 1.29.2 healed the friend created first; it now comes as the fight starts
+(#912, [When a unit gets its turn](#when-a-unit-gets-its-turn)). Native after #804: probe 1 had 7 differences (was
+12), 2 had 6 (6), 3 had 9 (9), 4 had 9 (12), all of them first heals, which of two units hit within a turn, and the
+idle heal of #904.
 
 `tools/parity/probes/ai-cast-wind-walk.j` (#678) set a creep Blademaster's life lower in steps while he fought
 Footmen of 50000 life, which outlast a scene (a first try with 1500-life Footmen lost them before the low steps):
@@ -309,6 +321,19 @@ the cast poses of Thunder Bolt and Holy Light, which are gone.
 
 A cast can end the caster (Possession) or take the target out of the fight (Cyclone, Devour, Charm); the attack then
 ends through its usual target check and the unit acquires again.
+
+### The order it issues
+
+Each cast, in a fight or idle, issues the spell's order before the cast begins, as a player's click does
+([issued-order events](issued-target-order-events.md#command-card-spell-clicks)). `ai_cast_any` wraps its turn in
+`S_SpellIssues`, so `spell_cast_begin` (`s_spell.c`) publishes the immediate, target or point event with
+`S_AbilityOrder`'s order, once the cast is accepted. 1.29.2's creep Blademaster logged `order windwalk` and then
+`cast Wind Walk` at one instant, three times (`tools/parity/probes/ai-cast-wind-walk.j`). Its creep Paladin,
+Shadow Hunter and Shadow Priest logged `holybolt`, `healingwave` and `creepheal` at their targets, 0.3 to 0.9 s
+before each heal took effect (`tools/parity/probes/ai-heal-timing.j`). Before (#872), only the spell's own events
+fired, so a trigger on `GetIssuedOrderId` missed every computer's and creep's spell. A toggle goes on through its
+order native, which publishes its own event. Not measured: what `GetUnitCurrentOrder` reads once the caster has
+taken its attack back up. Here it reads the spell's order until the unit stands idle.
 
 ### Holding a channel
 
@@ -482,6 +507,14 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
 
+`games/warcraft-3/game/tests/t_ai_heal_first.c` (`'wc3_ai_heal_first.*'`): a creep Shadow Hunter orders its first
+Healing Wave, on the friend created first, before anyone is hit when a Footman beside him attacks, and while the
+Footman walking in from 700 away is still more than 300 away.
+
+`games/warcraft-3/game/tests/t_ai_cast_order_event.c` (`'wc3_ai_cast_order_event.*'`): a creep Blademaster's Wind
+Walk, a creep Paladin's Holy Light and a creep Archmage's Blizzard each fire their immediate, target or point
+issued-order event, with the spell's order and target, before the spell's effect.
+
 `games/warcraft-3/game/tests/t_ai_cast_area_count.c` (`'wc3_ai_cast_area_count.*'`): a creep Tauren Chieftain does
 not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on two.
 
@@ -570,8 +603,10 @@ The first two failed before this change.
 - after a fight is won, a computer's Paladin lights the ally that came out of it wounded once, and spends nothing more
   once that ally is above three quarters of its life;
 - the same Paladin on a move order walks on past a wounded ally, and a human player's Paladin heals nobody by himself;
-- an idle Neutral Hostile Furbolg Shaman rejuvenates the wounded Furbolg of its camp once, stays where it is, and casts
-  no second Rejuvenation after the first has healed it.
+- an idle Neutral Hostile Furbolg Shaman leaves the wounded Furbolg of its camp be and stays where it is.
+
+`games/warcraft-3/game/tests/t_ai_creep_idle_heal.c` (`'wc3_ai_creep_idle_heal.*'`): a creep Shadow Hunter sends no
+Healing Wave in 12 s to a camp mate at half its life (it did before #904), and a creep Paladin lights one at 40%.
 
 The same file holds the computer heroes' regeneration items ([player AI](player-ai.md#heroes-use-their-items)).
 

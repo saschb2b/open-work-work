@@ -1,8 +1,7 @@
 #ifdef BZ_TESTS
 
-/* Between fights a computer player's army and a creep camp heal up: its Paladin lights the wounded, a creep healer
- * rejuvenates its camp, its heroes drink their Healing Salves and Clarity Potions and read a Scroll of Healing over
- * a wounded group. Healing ran only in a fight (the attack loop's cast turn) and the regeneration items, which a hit
+/* Between fights a computer player's army heals up: its Paladin lights the wounded, its heroes drink their Healing
+ * Salves and Clarity Potions and read a Scroll of Healing over a wounded group. Healing ran only in a fight (the attack loop's cast turn) and the regeneration items, which a hit
  * interrupts, were never used, so a computer's Paladin stood beside wounded allies after a battle. The tests end a
  * fight or stage the quiet after one and run simulation frames through the ordinary thinkers and the bots' own frame
  * entry: no test calls the policy itself (docs/games/warcraft-3/ai-spell-casting.md, player-ai.md). */
@@ -21,7 +20,6 @@
 #define HI_LOW 400.0f // hit points; a hero under half its life, wounded enough for a healing item
 #define HI_LIGHT_COST 67.0f // mana; the fixture's Holy Light, not the stock 65
 #define HI_LIGHT_HEAL 210.0f // hit points; the fixture's Holy Light, not the stock 200
-#define HI_REJUV_COST 141.0f // mana; the fixture's Furbolg Rejuvenation, not the stock 150
 #define HI_SCROLL 130.0f // hit points; the fixture's Scroll of Healing, not the stock 150
 #define HI_SALVE_USES 3 // charges; Healing Salve's ItemData uses in 1.29.2
 #define HI_REGEN 10.0f // hit points; more than a fixture unit's own regeneration over HI_WAIT
@@ -223,22 +221,19 @@ TEST(wc3_ai_heal_idle, human_players_paladin_does_not_heal_by_itself) {
     hi_end(w);
 }
 
-/* A Furbolg Shaman at its camp rejuvenates the wounded Furbolg beside it once; when the rejuvenation has run its
- * twelve seconds the Furbolg is whole and gets no second one. */
-TEST(wc3_ai_heal_idle, creep_healer_rejuvenates_its_camp) {
+/* A Furbolg Shaman at its camp leaves the wounded Furbolg beside it be: 1.29.2's creep Furbolg Shaman cast no
+ * Rejuvenation in 12 s on a camp mate at 40% with no enemy near (tools/parity/probes/ai-heal-timing.j, #904). This
+ * test asserted the opposite before that measurement. */
+TEST(wc3_ai_heal_idle, creep_healer_waits_for_a_fight) {
     hiWorld_t w = hi_begin();
     edict_t *shaman = hi_unit(HI('n', 'f', 'r', 's'), 0, 0, PLAYER_NEUTRAL_AGGRESSIVE, true, &hi_shaman);
     edict_t *furbolg = hi_unit(HI('n', 'f', 'r', 'l'), 0, 200, PLAYER_NEUTRAL_AGGRESSIVE, false, NULL);
 
     G_CreepGuardInit(shaman);
     furbolg->health.value = HI_HURT;
-    hi_run(HI_WAIT);
-    T_NOT_NULL(unit_findstatus(furbolg, HI('B', 'r', 'e', 'j')));
-    T_FEQ(shaman->mana.value, HI_MANA - HI_REJUV_COST, 0.5f);
     hi_run(HI_LONG);
     T_NULL(unit_findstatus(furbolg, HI('B', 'r', 'e', 'j')));
-    T_ASSERT(furbolg->health.value > HI_HURT + 300.0f);
-    T_FEQ(shaman->mana.value, HI_MANA - HI_REJUV_COST, 0.5f);
+    T_FEQ(shaman->mana.value, HI_MANA, 0.001f);
     T_FEQ(shaman->s.origin2.x, 0.0f, 0.001f);
     hi_end(w);
 }

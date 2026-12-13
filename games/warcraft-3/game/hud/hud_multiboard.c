@@ -179,11 +179,12 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t
     UI_WriteBoardColumn(ent->client);
     UI_WriteFrame(mb->Multiboard);
     UI_WriteFrame(mb->MultiboardMinimizeButton);
-    /* The strip's width is the client-measured title or the cells' width, whichever is wider; the title text centers
-     * in it clear of the backdrop's corner art. */
+    /* The strip's width is the client-measured title or, open, the cells' width, whichever is wider; the title text
+     * centers in it clear of the backdrop's corner art. Folded, 1.29.2 fits the strip to the title alone (probe
+     * mb.w3m: "AB" in a strip of its own size over three 0.06 cells); ours kept the cells' width. */
     UI_WriteFrameWithChildrenSizedToText(&(uiSizeToTextParams_t){
         .frame = &hud.multiboard_width, .measure_text = mb->MultiboardTitle->Text, .font = MultiboardFont(),
-        .padding_x = mb->MultiboardTitleBackdrop->Backdrop.CornerSize, .min_width = m.strip,
+        .padding_x = mb->MultiboardTitleBackdrop->Backdrop.CornerSize, .min_width = view->minimized ? 0.0f : m.strip,
     });
     UI_WriteFrame(mb->MultiboardTitleBackdrop);
     UI_WriteFrame(mb->MultiboardTitle);

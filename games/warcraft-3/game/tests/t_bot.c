@@ -2145,7 +2145,8 @@ TEST(wc3_bot, convert_units_finds_authored_added_and_ranked_abilities) {
     }
 }
 
-TEST(wc3_bot, individual_flee_policy_moves_damaged_combat_unit_home) {
+/* The unit steps BOT_FLEE_UNIT_STEP straight away from the Ogre, not to its hall (#868). */
+TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     player_t *player = &game.clients[2].ps;
     edict_t *hall, *unit, *enemy;
     reset_entities();
@@ -2170,7 +2171,7 @@ TEST(wc3_bot, individual_flee_policy_moves_damaged_combat_unit_home) {
     T_NOT_NULL(unit->currentmove);
     T_EQ(unit->currentmove->proc, CAbilityMove);
     T_NOT_NULL(unit->goalentity);
-    T_ASSERT(Vector2_distance(&unit->goalentity->s.origin2, &hall->s.origin2) < 1.0f);
+    if (unit->goalentity) T_FEQ(unit->goalentity->s.origin2.x, 500.0f - 189.0f, 1.0f);
     T_NOT_NULL(enemy);
 }
 

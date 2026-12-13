@@ -2897,7 +2897,6 @@ typedef struct {
     uint32_t texture;
     BLEND_MODE blendmode;
     TEXMAP_FLAGS texmapflags;
-    bool masked; /* texture has its own alpha channel (vignettes), not a plain fade mask */
     /* Independently authored filter endpoints for server-time interpolation. */
     struct {
         box2_t uv;
@@ -3424,7 +3423,6 @@ cstring_t G_HeroDisplayName(edict_t const *ent);
 void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
-bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);
 vec2_t G_ClampCameraPosition(gameClient_t *client, vec2_t const *position);
 vec3_t G_MakeServerOrigin(float x, float y, float z_offset);
 void G_SetCameraBounds(float const bounds[8]);

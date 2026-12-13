@@ -45,13 +45,14 @@ structure spawns, so its own footprint is not baked under the search. The ring w
 | s6 of the [route traces](route-traces.md) | 24 Farms, Ziggurats and Lumber Mills on (4)LostTemple | snapped, a Lumber Mill moved off a cliff | 24 of 24 |
 
 The four "zero" rows that differ are Ziggurats. In 1.29.2 they went to Blight that the grid scene's Ziggurats had left
-about 1000 away, although each was removed the moment it was created. Open Work Work grows a structure's Blight from
-radius 0 on a timer, so there is none, and the Ziggurat keeps its snapped centre
-([#768](https://github.com/saschb2b/open-work-work/issues/768)).
+about 1000 away, although each was removed the moment it was created. Open Work Work lays that first step of Blight
+too ([#768](https://github.com/saschb2b/open-work-work/issues/768)), but reads one blighted corner over one tile where
+1.29.2 reads the four tiles round it, so a Ziggurat does not fit on it and keeps its snapped centre
+([#932](https://github.com/saschb2b/open-work-work/issues/932)).
 
 ## Not matched yet
 
-- **Blight at creation** ([#768](https://github.com/saschb2b/open-work-work/issues/768)), above.
+- **The Blight one corner covers** ([#932](https://github.com/saschb2b/open-work-work/issues/932)), above.
 - **Not measured:** a structure that fits nowhere (kept at its snapped centre, as a unit is), Naga structures in
   shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
   Haunted Gold Mine without a mine stands where it snapped in both games).

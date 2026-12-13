@@ -2,8 +2,9 @@
 
 Where a unit ordered to a point it cannot reach stops, measured in 1.29.2 on a flat map (December 2026,
 [#685](https://github.com/saschb2b/open-work-work/issues/685)), and [the rule](#the-rule) Open Work Work follows
-from it: 48 of the probe's 51 scenes end within 16 units of 1.29.2. Three squares and the pit and water scenes of the
-[route traces](route-traces.md) still differ ([open](#open)).
+from it: 48 of the probe's 51 scenes end within 16 units of 1.29.2. Into the walled pit on (4)LostTemple the unit
+walks round to the pit's far side as 1.29.2's does ([the walled pit](#the-walled-pit)). Three squares, two pit scenes
+and the water scene of the [route traces](route-traces.md) still differ ([open](#open)).
 
 ## Running it
 
@@ -137,6 +138,31 @@ and the Peasant goes north: whatever bounds the walk counts the straight distanc
 for the Peasant. Where 1.29.2 walks round, it ends at the face's middle, never at the bar's corner, which rules out a
 bound on each cell's own walk (that picks the nearest corner cell the bound still lets in).
 
+### The walled pit
+
+`tools/parity/probes/move-into-pit.j` (December 2026) orders one Peasant at a time into the pit on (4)LostTemple: x
+-2864 to -2192, y 784 to 1456, walkable but closed by cliffs. The ground outside nearest the point (-2384, 1232) is
+(-2592, 1456), on the far side; from the east it is 3300 to 4100 units round the west, past the tree line at y 560.
+Each scene is 24 s; "before" is Open Work Work with the capped search, from a 13.5 s run.
+
+| Scene | Start, point | 1.29.2 | Open Work Work before | now |
+| --- | --- | --- | --- | --- |
+| q1 | (-1500, 1232), (-2384, 1232) | stops on the way at (-2952, 560) after 12 s and 2129 units | (-1760, 1224), at the tree column | (-2576, 1456), 4243 units |
+| q2 | (-2000, 1900), the same | (-2592, 1456) after 23 s and 4063 units | (-2000, 1232), the near wall | (-2576, 1456), 4140 |
+| q3 | (-1600, 700), the same | (-2592, 1456) at 18 s, then on to (-2200, 1840) | (-2000, 1232) | (-2576, 1456), 3017 |
+| q4 | (-1500, 1232), (-2700, 900) | (-2712, 624) after 21 s and 3626 units | (-1480, 1080) | the same |
+
+- **1.29.2 walks round to the far side**, the region's ground nearest the point, 5.4 times the straight distance
+  from the north-east (q2). A 40 s run of q1 to q3 and of q1 with three other Peasants ordered in the same frame, as
+  the route probe's s4 does: q2 and q3 stop at (-2592, 1456) after 22.5 s and 18 s, and so does the Peasant ordered
+  with the others, after 3556 units. From the south (-2384, 200) and the west (-3300, 1400) it gets there too.
+- **A Peasant alone from the east stops on the way**, at (-2952, 560), in three runs (q1), and stays. In the route
+  probe's s4, ordered a second after it was made, it stopped at (-2261, 324) after 7.6 s. What stops it is not known.
+- **q4's point is not walkable** (inside the pit's south cliff), so it takes the capped search. Open Work Work's
+  reaches (-2704, 624), where 1.29.2 ends, within its cap of 2490, so its static map has a shorter way there than
+  the walk round the tree line's west end that 1.29.2 takes (3626 units, 2.9 times the straight distance, beyond
+  the flat map's cap of 2). The Peasant does not find that way: it stands at (-1632, 1000) from 3 s on.
+
 ## The rule
 
 `M_MoveStandPoint` (`games/warcraft-3/game/skills/s_move_stand.c`) resolves a Move order's point, from JASS and from
@@ -144,8 +170,9 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
 
 1. A point the unit can stand on and get to is kept as it is. A walker's point in another walkable region
    (`CM_StaticRegionForRadius`: a walled pit, the far side of a gap narrower than its footprint) is not one it can
-   get to, and goes through the steps below; other movers keep the point, since the region labels know walking
-   only. The labels of each footprint size are kept until the pathing changes, so orders that alternate between
+   get to, and goes through the steps below without step 3's cap: the unit walks round to its own region's cell
+   nearest the goal however long the walk ([the walled pit](#the-walled-pit)). Other movers keep the point, since
+   the region labels know walking only. The labels of each footprint size are kept until the pathing changes, so orders that alternate between
    sizes do not flood the map each time.
 2. Otherwise the target is the **stand cell nearest the goal's cell**, distance measured from the goal cell's centre
    with the unit's footprint (`1 + floor(collision / 16)` cells, `x - n/2 .. x + (n-1)/2`). From the goal cell's
@@ -159,7 +186,7 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
 
 The cap was fitted on a walk model of the probe (octile walk on 32-unit cells with the same footprint): every bar and
 face scene fits 1.86 to 2.03 times the straight distance, so 2.0. A pathable goal inside a closed ring is in another region, so the
-capped search takes the unit to the face toward it (c5, c31, c32). Before step 1 knew regions the order kept that
+uncapped search takes the unit to the face toward it (c5, c31, c32): the faces tie and the tie goes to the start. Before step 1 knew regions the order kept that
 goal, and the router's partial route (`path_search_bounded_filtered`) reached the same face only where the region's
 nearest cell was on that side: in LostTemple's pit it was on the far side, a long walk round, and the Peasant went
 back and forth at the near wall's corner for good. `games/warcraft-3/game/tests/t_move_unreachable_goal.c` asserts
@@ -170,8 +197,8 @@ parts 1 to 3 except the three squares below; `t_move_unreachable_region.c` a poc
 - **Squares of 40, 56 and 64 cells** (c48, c50, c51): 1.29.2 stays on the west face, but walks round the 32- and
   48-cell squares to the north. No bound on the walk, on the walk plus the distance left, or on each cell's walk fits
   that order; the rule takes the north face for all five.
-- **The stock-map scenes.** Into the enclosed pit on (4)LostTemple 1.29.2 stops 916 from the point after 7.6 s and
-  1369 units, farther than its start (884): it walks south round the pit toward its far side and stops on the way,
-  at (-2261, 324). Open Work Work stops at the near wall, (-2000, 1232), after 2.7 s and 500 units (it walked on for
-  good before the region test, 5237 units before the rule). Into deep water 1.29.2 stops 1953 from the point after 401 units at
+- **The walled pit's q1 and q4** ([the walled pit](#the-walled-pit)): 1.29.2's Peasant alone from the east stops on
+  the way round, Open Work Work's walks on to the far side; into the cliff by the pit (q4) Open Work Work's does not
+  get round the tree line to the point it picked, which is 1.29.2's.
+- **The water scene.** Into deep water 1.29.2 stops 1953 from the point after 401 units at
   (1803, -6735); Open Work Work walks 1240 units to (2352, -7312), as before ([route traces](route-traces.md)).

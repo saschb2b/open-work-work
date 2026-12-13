@@ -729,23 +729,26 @@ static uint32_t GameSetup_DefaultTeamForSlot(mapInfo_t const *info, uint32_t map
 }
 
 /* The slot list from top to bottom: each force that has a slot, its name first, then the slots of no force (none
- * in a map's own lobby; a plain list is all of them). */
+ * in a map's own lobby; a plain list is all of them). Under forces the observer rows come last under "Observers:", as
+ * 1.29.2's WarChasers lobby shows them (2026-12-13), whichever force the W3I's masks give their map players; their
+ * header is line group `forces`, which the slots of no force never head. A free map's observer rows have no header. */
 static void GameSetup_BuildLines(void) {
     uint32_t const forces = GameSetup_GroupsByForce() ? MIN(setup.map_info.num_teams, MAX_PLAYERS) : 0;
 
     setup.num_lines = 0;
-    FOR_LOOP(force, forces + 1) {
+    FOR_LOOP(force, forces + 2) {
         bool headed = force == forces;
 
         FOR_LOOP(i, MAX_PLAYERS) {
             uint32_t const mask = 1u << setup.configs[i].map_player;
+            bool const watch = forces && forces < MAX_PLAYERS && setup.configs[i].team == LOBBY_TEAM_OBSERVER;
             uint32_t own = 0;
 
             while (own < forces && !(setup.map_info.teams[own].playerMasks & mask)) own++;
-            if (!setup.configs[i].visible || own != force)
+            if (!setup.configs[i].visible || (watch ? forces + 1 : own) != force)
                 continue;
             if (!headed)
-                setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .header = true, .index = force);
+                setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .header = true, .index = MIN(force, forces));
             headed = true;
             setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .index = i);
         }
@@ -775,10 +778,11 @@ static uint32_t GameSetup_TeamCount(void) { return GameSetup_IsHost() ? GameSetu
  * under Fixed Player Settings the handicap, and the race where the W3I marks the player race-selectable (as
  * w3_jassgen.c's race_selectable); under the lobby's Random Races no race. Under a force's name the team is the
  * slot's force, and picking another moves the player to an open slot of it (LOBBY_PICK_SEAT; 1.29.2 on WarChasers,
- * fixed settings or not, issue #634). Under Full Observers or Referees a player who picks its team may also watch
- * (TODO: where the map fixes the team, retail's offer of the observers' entry is not measured; such a map's
- * observers take the observer rows). An observer row's player only watches. The host's screen works it out and
- * publishes it (lobby_picks) for whoever takes the slot; a guest's has it from the server. */
+ * fixed settings or not, issue #634). Under Full Observers or Referees a player who picks its team or force may also
+ * watch. Under forces watching is a seat too: 1.29.2 on WarChasers (2026-12-13, issue #556) moves the player to the
+ * first open observer row, whose team popup lists the forces again; on a free map's observer row the player only
+ * watches. The host's screen works it out and publishes it (lobby_picks) for whoever takes the slot; a guest's has it
+ * from the server. */
 static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     gameSetupSlotConfig_t const *config = &setup.configs[slot];
     mapPlayer_t const *player = config->map_player < MAX_PLAYERS ? &setup.map_info.players[config->map_player] : NULL;
@@ -787,10 +791,11 @@ static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     bool const team = !fixed && !seat;
 
     if (!GameSetup_IsHost()) return config->picks;
-    if (GameSetup_WatchRow(slot) || setload.name[0]) return 0; /* 1.29.2's load lobby locks every row */
+    if (setload.name[0]) return 0; /* 1.29.2's load lobby locks every row */
+    if (GameSetup_WatchRow(slot)) return seat ? LOBBY_PICK_TEAM | LOBBY_PICK_SEAT | LOBBY_PICK_OBSERVE : 0;
     return LOBBY_PICK_HANDICAP | (race ? LOBBY_PICK_RACE : 0) | (fixed ? 0 : LOBBY_PICK_COLOR) |
            (team || seat ? LOBBY_PICK_TEAM : 0) | (seat ? LOBBY_PICK_SEAT : 0) |
-           (team && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
+           ((team || seat) && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
 }
 
 /* Whether this player makes the slot's choices: a guest its own slot, the host every slot but another player's. */
@@ -850,19 +855,22 @@ static bool GameSetup_OpenSeat(uint32_t team) {
 
 /* The team after the slot's: the map's next, then the observers' for a player where the lobby has them (1.29.2's team
  * popup lists them last, for a human and never for a computer), then the first again. Under forces the next force
- * with an open slot, or the slot's own when every other is full (1.29.2 refuses a full force). */
+ * with an open slot, the observers' among them, or the slot's own when every other is full (1.29.2 refuses a full
+ * force). */
 static uint32_t GameSetup_NextTeam(uint32_t slot) {
     gameSetupSlotConfig_t const *config = &setup.configs[slot];
     bool const watch = config->type == GAME_SETUP_SLOT_HUMAN && (GameSetup_SlotPicks(slot) & LOBBY_PICK_OBSERVE);
+    uint32_t const count = GameSetup_TeamCount(), cycle = count + watch; /* the observers' after the last force */
+    uint32_t const at = config->team == LOBBY_TEAM_OBSERVER ? count : config->team;
 
-    if (config->team == LOBBY_TEAM_OBSERVER) return 0;
     if (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) {
-        FOR_LOOP(step, GameSetup_TeamCount() - 1) {
-            uint32_t const team = (config->team + 1 + step) % GameSetup_TeamCount();
+        FOR_LOOP(step, cycle - 1) {
+            uint32_t const next = (at + 1 + step) % cycle, team = next < count ? next : LOBBY_TEAM_OBSERVER;
             if (GameSetup_OpenSeat(team)) return team;
         }
         return config->team;
     }
+    if (config->team == LOBBY_TEAM_OBSERVER) return 0;
     return config->team + 1 < GameSetup_TeamCount() || !watch ? (config->team + 1) % GameSetup_TeamCount()
                                                                : LOBBY_TEAM_OBSERVER;
 }
@@ -905,8 +913,9 @@ static bool GameSetup_PlaceLine(frameDef_t *frame, uint32_t line) {
     return shown;
 }
 
-/* A force's name over its slots, as the W3I names it. The original has no FDF for this line; it is a label text
- * (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
+/* A force's name over its slots, as the W3I names it, or "Observers:" over the observer rows (GameSetup_BuildLines;
+ * TODO: "Referees:" under Referees is GlobalStrings' COLON_REFEREES, not measured). The original has no FDF for this
+ * line; it is a label text (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
 static void GameSetup_DrawHeader(uint32_t line) {
     uint32_t const force = setup.lines[line].index;
     frameDef_t const *template = UI_FindFrame("StandardLabelTextTemplate"), *row = setup.slots[0].frames.PlayerSlot;
@@ -927,7 +936,10 @@ static void GameSetup_DrawHeader(uint32_t line) {
     }
     if (!GameSetup_PlaceLine(text, line))
         return;
-    GameSetup_ResolveMapString(setup.map_info.teams[force].name, name, sizeof(name));
+    if (force < setup.map_info.num_teams)
+        GameSetup_ResolveMapString(setup.map_info.teams[force].name, name, sizeof(name));
+    else
+        snprintf(name, sizeof(name), "%s", UI_GetString(GameSetup_Options() & WC3_MAP_REFEREES ? "COLON_REFEREES" : "COLON_OBSERVERS"));
     UI_SetText(text, "%s", name);
 }
 
@@ -1448,12 +1460,13 @@ static void GameSetup_Refresh(int msec) {
 }
 
 static void GameSetup_Draw(void) {
-    frameDef_t const *roots[] = { setup.root, setup.skirmish_frames.MapInfoPanel, setup.skirmish_frames.AdvancedOptionsPanel };
+    frameDef_t const *roots[] = { setup.root, setup.skirmish_frames.MapInfoPanel, setup.skirmish_frames.AdvancedOptionsPanel,
+                                  GameSetup_StartBox() };
 
     if (!setup.ready) {
         return;
     }
-    /* Hidden roots are skipped, so the lobby draws GameChatroom alone. */
+    /* Hidden and absent roots are skipped, so the lobby draws GameChatroom alone, and Start's box over it. */
     UI_DrawFrames(roots, sizeof(roots) / sizeof(roots[0]));
 }
 
@@ -1475,12 +1488,31 @@ static void GameSetup_KeyEvent(int key, bool down) {
     }
 }
 
+/* Why a network lobby may not start yet (game_setup_start.c), or NULL. A Custom Game starts alone, and a saved game's
+ * lobby seats the players its save holds. */
+static cstring_t GameSetup_StartRefused(void) {
+    lobbyStartRow_t rows[MAX_PLAYERS];
+
+    if (setup.skirmish || setload.name[0]) return NULL;
+    FOR_LOOP(i, MAX_PLAYERS) {
+        gameSetupSlotConfig_t const *config = &setup.configs[i];
+        bool const held = config->type == GAME_SETUP_SLOT_HUMAN || config->type == GAME_SETUP_SLOT_COMPUTER;
+        rows[i] = (lobbyStartRow_t){ .taken = config->visible && held, .team = config->team };
+    }
+    return GameSetup_StartRefusal(rows, MAX_PLAYERS, !GameSetup_GroupsByForce());
+}
+
 bool GameSetup_StartGame(void) {
     char command[8192];
     uint32_t slot_count;
     size_t used = 0;
+    cstring_t refusal;
 
     if (!GameSetup_CanStart() || !setup.map_path[0]) {
+        return false;
+    }
+    if ((refusal = GameSetup_StartRefused())) {
+        GameSetup_RefuseStart(setup.root, refusal);
         return false;
     }
     if (setup.skirmish && !setup.have_map_info) {

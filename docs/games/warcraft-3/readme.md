@@ -106,6 +106,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
 - [Terrain Deformation](terrain-deformation.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
+- [Portrait Hit Points](portrait-hit-points.md): when the portrait's hit points and mana show.
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
 - [Unit Vertex Color](unit-vertex-color.md)
@@ -133,6 +134,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
+- [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
+  at the attack animation's end.
 - [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group and a
   player's right-clicked selection in.
 - [How flying units push each other apart](flyer-repulse.md): idle flyers drift to 150 or 205 apart (`repulse`).

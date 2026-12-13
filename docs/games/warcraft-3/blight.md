@@ -47,6 +47,25 @@ The implementation intentionally does not erase Blight when the source dies or d
 
 Growth is suspended while the unit carries a construction component (`G_GetConstruction(ent)`). If authored `Area` data is reduced while a source is alive, its stored progress is clamped for future growth; previously painted world cells are not removed.
 
+The first step is due when the unit is made, and the next one Duration later. CreateUnit stands the unit it made, and the stand takes the due step (`A_UNIT_STAND` in `CAbilityBlightGrowth`), so a Ziggurat made and removed in one trigger leaves its first step's Blight, as in 1.29.2. A construction site lays none until it is finished: its stand comes at completion. A map-placed unit takes its first step at its first update. `games/warcraft-3/game/tests/t_create_blight.c` covers both steps.
+
+## Measured in 1.29.2
+
+Three probes in `tools/parity/probes/`, each packed into a flat map and run in retail ([measuring retail](../../retail-measurement.md)):
+
+```sh
+D=$(python3 -c "import sys; sys.path.insert(0,'tools'); import oww; print(oww.data_dir())")
+build/bin/maptool -newmap -data "$D/War3.mpq" -data "$D/War3x.mpq" -data "$D/War3xLocal.mpq" -save flat.w3x
+build/bin/maptool -script flat.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq" -j tools/parity/probes/create-blight.j -save create-blight.w3x
+python3 tools/oww.py retail create-blight.w3x --result create-blight.txt
+```
+
+Each row walks `IsPointBlighted` along the four axes from a point and gives the first distance that is not blighted.
+
+- **`create-blight.j`**: a Ziggurat, a Necropolis and a Haunted Gold Mine made by `CreateUnit`, and a second Ziggurat made and removed at once. In the creating frame each has the Blight of its nearest terrain corner: 128 / 144 / 128 / 144 (+x / -x / +y / -y, 16-unit steps) round the Necropolis at a corner, 160 / 112 / 96 / 176 round the Ziggurat 32 units off one. The removed Ziggurat's Blight stays. Nothing changes through 0.12 s; from 0.16 s it reaches one more corner every 0.16 s, up to Area.
+- **`build-blight.j`**: an Acolyte starts a Necropolis on unblighted ground. Its site has no Blight at the construct-start event, nor in the 10 s after.
+- **`blight-raster.j`**: `SetBlight` and `SetBlightPoint` once per site. One blighted corner reads blighted over the four tiles round it, and `SetBlight` radii up to 128 take only the nearest corner. Open Work Work reads one tile's worth ([#932](https://github.com/saschb2b/open-work-work/issues/932)) and grows 64 per 100 ms server frame instead of per 0.08 s ([#933](https://github.com/saschb2b/open-work-work/issues/933)).
+
 ## Placement and regeneration
 
 Building placement already evaluates every used authored pathing-texture cell. Missing the `blighted` required bit now returns `PLACE_REQUIRES_BLIGHT`, and construction feedback uses the Warcraft `Offblight` key with a fallback message. Arrival-time build revalidation uses the same evaluator, so Blight removed while a worker travels can invalidate the order before payment/spawn.

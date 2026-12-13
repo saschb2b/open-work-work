@@ -55,6 +55,10 @@ Channel's Base Order ID). A trigger on "a unit is issued an order" therefore see
 events, as in retail. A click the spell refuses issues nothing. Before, the click cast by rawcode and published no
 issued-order event, so `GetIssuedOrderId` stayed 0 (issue #463). Tests: `wc3_spell.button_click_*`.
 
+A computer's or a creep's own cast issues its order the same way, from `spell_cast_begin` while its turn holds
+`S_SpellIssues` ([the order it issues](ai-spell-casting.md#the-order-it-issues), issue #872). Tests:
+`wc3_ai_cast_order_event.*`.
+
 A toggle's click issues its on or off order (`defend`, `undefend`) once the flip took, and a right-click on an
 autocast its on or off order (`flamingarrows`, `healoff`); see
 [Toggle orders](ability-procedures.md#toggle-orders) (issue #480). Tests: `wc3_spell.toggle_*`.

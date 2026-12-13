@@ -1856,11 +1856,17 @@ static void WritePortraitText(cstring_t text, color32_t color, float bottom, uin
     frame.color = color;
     frame.stat = stat;
     frame.textLength = 20; /* Warsmash UnitPortraitTextTemplate */
-    frame.size.width = 0.0835f; /* Keep 9999 / 9999 inside the portrait width. */
+    /* The portrait's text bar, 98 px of 1024 in 1.29.2 as here: a text wider than it is not drawn (#732). It was
+     * 0.0835, wide enough for "150000 / 150000", which 1.29.2 drops. */
+    frame.size.width = 0.0765625f;
     frame.size.height = 0.01640625f;
     label.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
     label.textalignx = FONT_JUSTIFYCENTER;
     label.textaligny = FONT_JUSTIFYBOTTOM;
+    /* 1.29.2 draws no "100000 / 100000" under the portrait: a text wider than its bar is dropped, not cut (#732,
+     * tools/parity/probes/portrait-hp.j). TODO: 1.29.2 spaces glyphs by their ink, so it also drops "20000 / 20000"
+     * and keeps "111111 / 111111"; our font spaces every digit alike (#953). */
+    label.flags = UILABEL_HIDE_OVERFLOW;
     /* The string has natural text width. Anchor its midpoint to the portrait
      * midpoint and its bottom edge to the Warsmash UnitPortrait offsets. */
     UI_SetFramePoint(&frame.points.x[FPP_MID], FPP_MIN, 0, 0.25275f, false);
@@ -1894,8 +1900,10 @@ static void WritePortraitStats(edict_t *ent) {
      * retail MPQ FDF, but uses the same final WC3-space geometry. */
     /* Move both baselines up by roughly two pixels while preserving their gap. */
     /* 1.29.2 shows an invulnerable unit's hit points (a Footman with Avul or SetUnitInvulnerable, Element TD's
-     * Builder) and none for a gold mine; they were hidden for every invulnerable unit. */
-    if (!S_UnitTypeIsGoldMine(ent->class_id))
+     * Builder) and none for a gold mine; they were hidden for every invulnerable unit. An invulnerable building shows
+     * none either (a Farm with Avul or SetUnitInvulnerable, the Circle of Power, a shop, the Fountain of Health), and
+     * a Farm without shows its own (#732, tools/parity/probes/portrait-hp.j). */
+    if (!S_UnitTypeIsGoldMine(ent->class_id) && !(G_UnitIsStructure(ent) && S_UnitInvulnerable(ent)))
         WritePortraitText(health, PortraitHealthColor(ent), 0.584f, UI_STAT_SELECTION_HEALTH_TEXT);
     WritePortraitText(mana, COLOR32_WHITE, 0.5985f, UI_STAT_SELECTION_MANA_TEXT);
 }

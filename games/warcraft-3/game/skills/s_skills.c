@@ -1123,22 +1123,28 @@ static uint32_t ability_class_orders(uint32_t code, cstring_t rows[3]) {
     return n;
 }
 
+/* A profile field of the ability's own id, else of its AbilityData code. NULL when the order table binds the class
+ * to orders of its own and the profile's is none of them: those rows are retail's orders. Fix (#873): the creeps'
+ * Heal took its profile's "heal", "healon" and "healoff", the Priest's, so Lost Temple's IssueImmediateOrder(u,
+ * "healoff") switched its Shadow Priests' Heal off; 1.29.2 refused it and orders "creepheal" for that Heal. */
+static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
+    cstring_t order = G_AbilityProfileText(code, field), rows[3];
+    uint32_t n;
+    if (!order) order = G_AbilityProfileText(G_AbilityCode(code), field);
+    if (!order || !(n = ability_class_orders(code, rows))) return order;
+    FOR_LOOP(i, n) if (G_OrderId(rows[i]) == G_OrderId(order)) return order;
+    return NULL;
+}
+
 cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     abilityitem_t const item = S_AbilityItem(code);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
-    uint32_t const base = G_AbilityCode(code);
     cstring_t order, rows[3];
     if (!item.ability) return NULL;
     if ((order = (cstring_t)S_AbilityMessage(ent, A_BASE_ORDER, &call))) return order;
-    if ((order = G_AbilityProfileText(code, "Order")) || (order = G_AbilityProfileText(base, "Order"))) return order;
+    if ((order = ability_profile_order(code, "Order"))) return order;
     if (ability_class_orders(code, rows)) return rows[0];
     return item.ability->orders ? *item.ability->orders : NULL;
-}
-
-/* A profile field of the ability's own id, else of its AbilityData code, as S_AbilityOrder reads Order. */
-static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
-    cstring_t const order = G_AbilityProfileText(code, field);
-    return order ? order : G_AbilityProfileText(G_AbilityCode(code), field);
 }
 
 /* The order that turns toggle or autocast `code` on (on) or off: the stock profile's Orderon and Orderoff, else its

@@ -214,8 +214,9 @@ TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
     bi_restore(f);
 }
 
-/* The hero-flee policy sends a badly hurt hero home. With a Town Portal scroll in its pack it still walks there
- * and keeps the scroll: 1.29.2's Paladin did at a fifth of its life 1990 from its hall with four Ogres at it. */
+/* The hero-flee policy walks a badly hurt hero away from the enemy, here toward its hall (#868). With a Town Portal
+ * scroll in its pack it still walks and keeps the scroll: 1.29.2's Paladin did at a fifth of its life 1990 from its
+ * hall with four Ogres at it. */
 TEST(wc3_bot_items, fleeing_hero_keeps_its_town_portal_scroll) {
     biFix_t f = bi_install();
     edict_t *hall = bi_hall(-1600, BI_BOT), *hero = bi_hero(600, BI_BOT), *foe = bi_unit(BI_FOE, 700, BI_ENEMY);
@@ -229,13 +230,14 @@ TEST(wc3_bot_items, fleeing_hero_keeps_its_town_portal_scroll) {
     T_NOT_NULL(hero->currentmove);
     if (hero->currentmove) T_EQ(hero->currentmove->proc, CAbilityMove);
     T_NOT_NULL(hero->goalentity);
-    if (hero->goalentity) T_ASSERT(Vector2_distance(&hero->goalentity->s.origin2, &hall->s.origin2) < 1.0f);
+    if (hero->goalentity) T_ASSERT(hero->goalentity->s.origin2.x < hero->s.origin2.x - 300.0f); /* away, homeward */
+    T_NOT_NULL(hall);
     T_ASSERT(bi_carries(hero, scroll));
     bi_restore(f);
 }
 
-/* Without a scroll the hero walks home the same way. */
-TEST(wc3_bot_items, fleeing_hero_without_a_scroll_walks_home) {
+/* Without a scroll the hero walks away the same way. */
+TEST(wc3_bot_items, fleeing_hero_without_a_scroll_walks_away) {
     biFix_t f = bi_install();
     edict_t *hall = bi_hall(-800, BI_BOT), *hero = bi_hero(600, BI_BOT), *foe = bi_unit(BI_FOE, 700, BI_ENEMY);
 
@@ -245,7 +247,8 @@ TEST(wc3_bot_items, fleeing_hero_without_a_scroll_walks_home) {
     T_NOT_NULL(hero->currentmove);
     if (hero->currentmove) T_EQ(hero->currentmove->proc, CAbilityMove);
     T_NOT_NULL(hero->goalentity);
-    if (hero->goalentity) T_ASSERT(Vector2_distance(&hero->goalentity->s.origin2, &hall->s.origin2) < 1.0f);
+    if (hero->goalentity) T_ASSERT(hero->goalentity->s.origin2.x < hero->s.origin2.x - 300.0f); /* away, homeward */
+    T_NOT_NULL(hall);
     bi_restore(f);
 }
 
