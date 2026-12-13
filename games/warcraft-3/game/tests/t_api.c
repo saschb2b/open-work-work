@@ -5389,9 +5389,11 @@ TEST(wc3_api, debug_statements_parse_but_do_not_execute_in_release) {
     currentplayer = &gc->ps;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
+        "local integer marker = 0\n"
         "call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 6)\n"
-        "debug call MissingDebug()\n"
-        "debug set bj_forLoopAIndex = 7\n"
+        "debug call BJassAssert(false, \"debug call ran\")\n"
+        "debug set marker = 7\n"
+        "call BJassAssert(marker == 0, \"debug set ran\")\n"
         "debug if true then\n"
         "call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 8)\n"
         "endif\n"
@@ -7879,6 +7881,7 @@ TEST(wc3_api, player_handicap_scales_unit_hit_points) {
         "  local unit other = CreateUnit(Player(1), 'hfoo', 128.0, 64.0, 0.0)\n"
         "  local real base = GetUnitState(u, UNIT_STATE_MAX_LIFE)\n"
         "  local unit later\n"
+        "  call BJassAssert(base > 0, \"positive starting hit points\")\n"
         "  call BJassAssert(GetPlayerHandicap(Player(0)) == 1.0, \"default multiplier\")\n"
         "  call BJassAssert(GetPlayerHandicapBJ(Player(0)) == 100.0, \"default percent\")\n"
         "  call SetUnitState(u, UNIT_STATE_LIFE, base * 0.5)\n"

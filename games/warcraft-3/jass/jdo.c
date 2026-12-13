@@ -157,6 +157,7 @@ typedef struct {
 static const jassSyntax_t jass_syntax[] = {
     [JASS_MODE_JASS] = { JASS_DELIMITERS, JASS_ParseTokens },
     [JASS_MODE_JASS_MISSING] = { JASS_DELIMITERS, JASS_ParseTokens },
+    [JASS_MODE_CHECK_NAMES] = { JASS_DELIMITERS, JASS_ParseTokens },
 };
 
 
@@ -1560,6 +1561,9 @@ static jassVar_t *find_global(jass_t const *j, cstring_t name) {
     return NULL;
 }
 
+bool jass_hasglobal(jass_t *vm, cstring_t name) { return find_global(vm, name) != NULL; }
+bool jass_hasnative(jass_t *vm, cstring_t name) { return find_cfunction(vm, name) != NULL; }
+
 static jassType_t const *find_type(jass_t const *j, cstring_t name) {
     FOR_LOOP(i, sizeof(jass_types)/sizeof(*jass_types)) {
         if (!strcmp(jass_types[i].name, name)) {
@@ -2932,6 +2936,15 @@ bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
         return false;
     }
     if (mode == JASS_MODE_JASS_MISSING) program = jass_dropdeclared(j, program);
+    /* A missing constant used to evaluate as null, so a test could quietly register no event. */
+    jassCheckError_t error;
+    if (mode == JASS_MODE_CHECK_NAMES && !jass_checknames(j, program, &error)) {
+        char message[256];
+        snprintf(message, sizeof(message), "war3map.j:%u %s %s", error.line, jass_checkname(error.code), error.name);
+        JASS_FreeTokens(program);
+        jass_setruntimeerror(j, message);
+        return false;
+    }
     jassprogram_t *owned = JASSALLOC(jassprogram_t);
     owned->tokens = program;
     ADD_TO_LIST(owned, jass_root(j)->programs);
