@@ -48,13 +48,7 @@ a computer to a User slot. Only the former locks the name. Both lock the handica
 the race for player 11. For fixed maps the lobby reads literal `SetPlayerRaceSelectable(Player(n), true/false)`
 calls in these two functions in call order. This covers World Editor output without executing JASS in the menu.
 Computed choices and other helpers remain outside this reader (#1019). Unspecified choices keep the W3I bit.
-
-The host publishes `lobby_picks` when setting up the lobby. Changing a User slot to a computer or reopening it
-sends only `lobby_slot`, so the mask must keep the handicap bit for a future human. `GameSetup_MayPick` checks
-the current occupant for both the arrow and the command. Under fixed settings, Open and Closed allow neither
-race nor handicap, and a computer can pick a race if the map permits it. Test with `menu_lobby_computer.*`
-and `menu_lobby_fixed_cpu.*`.
-
+An open User row shows the choice once occupied. Test with `menu_lobby_fixed_cpu.*`.
 The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
 takes the race away from everyone. Custom forces keep the team, which the force decides.
 
@@ -77,6 +71,12 @@ Every 1.29.2 map with Fixed Player Settings also has custom forces and none has 
 of the two shows them; the code keys on Fixed Player Settings, which give the slot the race and colour it shows. The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
 show. `svc_lobby_setup` carries `[byte teams]` after the countdown and each slot's `picks` byte after its handicap, so
 a guest's screen enables the same popups the server will accept.
+
+The host publishes `lobby_picks` when setting up the lobby. Changing a User slot to a computer or reopening it
+sends only `lobby_slot`, so the mask must keep the handicap bit for a future human. `GameSetup_MayPick` checks
+the current occupant for both the arrow and the command. Under fixed settings, Open and Closed allow neither
+race nor handicap, and a computer can pick a race if the map permits it. Test with `menu_lobby_computer.*`
+and `menu_lobby_fixed_cpu.*`.
 
 ## Tests
 
