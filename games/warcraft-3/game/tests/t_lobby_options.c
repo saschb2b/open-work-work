@@ -159,8 +159,9 @@ TEST(wc3_lobby_options, teams_together_seats_teammates_on_near_locations) {
     }
 }
 
-/* A custom map's ForcePlayerStartLocation, and players no lobby seated (a direct +map, a campaign), keep the location
- * config() gave them. */
+/* A custom map's ForcePlayerStartLocation keeps the location config() gave. A direct +map seats nobody through a
+ * lobby, and 1.29.2 still shuffled its unforced locations from the locked Test Map stream (#1190): the same
+ * permutation every launch, not the script's own. */
 TEST(wc3_lobby_options, forced_and_unseated_players_keep_their_start_location) {
     FOR_LOOP(run, LO_RUNS) {
         lo_launch(WC3_MAP_FOG_DEFAULT, true,
@@ -181,10 +182,20 @@ TEST(wc3_lobby_options, forced_and_unseated_players_keep_their_start_location) {
         T_ASSERT(lo_start(1) == 1 || lo_start(1) == 3);
         lo_end();
     }
-    lo_launch(WC3_MAP_FOG_DEFAULT, false, NULL);
-    FOR_LOOP(p, LO_PLAYERS) T_EQ(lo_start(p), (int32_t)p);
-    T_EQ(level.alliances[0][1] & 0xFFu, 0u); /* and no lobby teams either */
-    lo_end();
+    int32_t first[LO_PLAYERS];
+    FOR_LOOP(run, 2) {
+        uint32_t seen = 0;
+        lo_launch(WC3_MAP_FOG_DEFAULT, false, NULL);
+        FOR_LOOP(p, LO_PLAYERS) {
+            T_ASSERT(lo_start(p) >= 0 && lo_start(p) < LO_PLAYERS);
+            seen |= 1u << lo_start(p);
+            if (!run) first[p] = lo_start(p);
+            else T_EQ(lo_start(p), first[p]);
+        }
+        T_EQ(seen, 0xFu);
+        T_EQ(level.alliances[0][1] & 0xFFu, 0u); /* and no lobby teams either */
+        lo_end();
+    }
 }
 
 /* Full Shared Unit Control: 1.29.2's Allies dialog grants only ALLIANCE_SHARED_CONTROL (measured), and the flag lets

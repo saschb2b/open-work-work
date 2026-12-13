@@ -2542,6 +2542,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_ProcessSessionRequest();
     CL_Input();
     CL_CanvasWindowChanged();
+    CL_SendUserinfo(false);
     CL_MovieUpdate();
     CL_ReadPackets();
     CL_ReplayFrame(msec);

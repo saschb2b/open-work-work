@@ -46,6 +46,7 @@ static slkField_t const w3_unitbalance_schema[] = {
     { "tilesets", offsetof(w3UnitRow_t, tilesets), STB_SLK_STR },
     { "HP", offsetof(w3UnitRow_t, hp), STB_SLK_INT },
     { "manaN", offsetof(w3UnitRow_t, mana), STB_SLK_INT },
+    { "level", offsetof(w3UnitRow_t, level), STB_SLK_INT },
     { "STR", offsetof(w3UnitRow_t, stats[0]), STB_SLK_INT },
     { "AGI", offsetof(w3UnitRow_t, stats[1]), STB_SLK_INT },
     { "INT", offsetof(w3UnitRow_t, stats[2]), STB_SLK_INT },

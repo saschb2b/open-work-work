@@ -47,32 +47,47 @@ TEST(wc3_zero_collision_column, close_followers_change_lane) {
 }
 
 /* zero-collision-crowd.j D, translated to the fixture map. Spawn all 35 at one point before any step. */
-TEST(wc3_zero_collision_column, a_wave_stops_in_35_distinct_cells) {
-    edict_t *units[35];
-    vec2_t const start = { -1280, 0 }, goal = { 1280, 0 };
+static bool zcc_wave(edict_t **units, vec2_t start, vec2_t goal, bool centered) {
+    static uint8_t cells[256 * 256];
+    int const width = centered ? 256 : OY_CELLS;
+    float const half = width * 16;
+    char script[256];
+    snprintf(script, sizeof(script), "function main takes nothing returns nothing\n"
+             "call CreateUnit(Player(0),'hfoo',%.1f,%.1f,0.)\nendfunction\n", start.x, start.y);
     reset_entities();
     setup_test_world();
-    memset(oy_cells, 0, sizeof(oy_cells));
-    CM_SetupTestPathmap(OY_CELLS, OY_CELLS, oy_cells);
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-2560, -2560}, .max = {2560, 2560}));
+    memset(cells, 0, sizeof(cells));
+    CM_SetupTestPathmap(width, width, cells);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-half, -half}, .max = {half, half}));
     gi.ClearWorld();
-    level.time = 1000;
+    /* The timer issues its orders before the walk pass at 2000 ms. oy_frame advances first. */
+    level.time = centered ? 2000 - FRAMETIME : 1000;
     FOR_LOOP(i, 35) {
-        T_ASSERT(run_test_jass("function main takes nothing returns nothing\n"
-                               "call CreateUnit(Player(0),'hfoo',-1280.,0.,0.)\nendfunction\n"));
+        T_ASSERT(run_test_jass(script));
         edict_t *u = NULL;
         FOR_LOOP(j, globals.num_edicts)
             if (g_edicts[j].inuse && g_edicts[j].class_id == MAKEFOURCC('h','f','o','o') && !g_edicts[j].movement)
                 u = &g_edicts[j];
         T_NOT_NULL(u);
-        if (!u) return;
+        if (!u) return false;
         units[i] = u;
         u->collision = 0;
         u->unitinfo.MoveSpeed = 350;
+        if (centered) {
+            u->unitinfo.TurnSpeed = 0.6f;
+            u->unitinfo.PropWindow = DEG2RAD(61);
+        }
         T_ASSERT(G_FindUnitUnstuckPosition(u, &start, &u->s.origin2));
         gi.LinkEntity(u);
         T_ASSERT(unit_issueorder(u, "move", &goal));
     }
+    return true;
+}
+
+TEST(wc3_zero_collision_column, a_wave_stops_in_35_distinct_cells) {
+    edict_t *units[35];
+    vec2_t const start = { -1280, 0 }, goal = { 1280, 0 };
+    if (!zcc_wave(units, start, goal, false)) return;
     FOR_LOOP(tick, 40) oy_frame();
     int passed = 0;
     FOR_LOOP(i, 35)

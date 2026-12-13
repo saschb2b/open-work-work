@@ -650,6 +650,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* Bounty and Hero XP are not awarded when a unit reincarnates via AOre/Ankh. */
     if (!will_reincarnate) {
         if (!(self->aiflags & AI_TRANSMUTE_NO_BOUNTY)) G_AwardKillBounty(self, attacker);
+        G_DenyEvent(self, attacker); /* Deny Indicator: a kill by the unit's own side (hud_deny_text.c) */
         if (attacker && attacker != self && attacker->s.player != self->s.player)
             G_GrantKillXP(self, attacker);
     }

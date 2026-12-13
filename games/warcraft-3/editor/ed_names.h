@@ -12,8 +12,9 @@
 #define ED_TAG 8 // bytes; an owner's badge: "P24" and its end, with room for a first letter of two UTF-8 bytes
 
 /* World Editor's strings ed_names.c resolves (ed_name_keys): the four neutral players from Neutral Hostile on, the
- * Default toggle beside a value war3mapUnits.doo may leave to the unit's own, and the Object Editor's "Edit %s". */
-typedef enum { EN_HOSTILE, EN_VICTIM, EN_EXTRA, EN_PASSIVE, EN_DEFAULT, EN_EDIT, EN_COUNT } edNameText_t;
+ * Default toggle beside a value war3mapUnits.doo may leave to the unit's own, the Object Editor's "Edit %s" and the
+ * Unit palette's "Random Item", which names a random item of a drop list (ed_drops.c). */
+typedef enum { EN_HOSTILE, EN_VICTIM, EN_EXTRA, EN_PASSIVE, EN_DEFAULT, EN_EDIT, EN_RANDITEM, EN_COUNT } edNameText_t;
 
 void Ed_LoadNames(stbIniCache_t const *strings);
 cstring_t Ed_NameText(edNameText_t text);

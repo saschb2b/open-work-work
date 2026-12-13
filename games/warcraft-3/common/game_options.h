@@ -19,6 +19,7 @@
 #define WC3_MAP_LOCK_ALLIANCE_CHANGES 0x400u // mapflag; MAP_LOCK_ALLIANCE_CHANGES, Lock Teams
 #define WC3_MAP_ALLIANCE_CHANGES_HIDDEN 0x800u // mapflag; MAP_ALLIANCE_CHANGES_HIDDEN, a map's own (no lobby control)
 #define WC3_MAP_LOCK_SPEED 0x4000u // mapflag; MAP_LOCK_SPEED = ConvertMapFlag(8192*2), a map's own
+#define WC3_MAP_LOCK_RANDOM_SEED 0x8000u // mapflag; MAP_LOCK_RANDOM_SEED, set by Test Map
 #define WC3_MAP_SHARED_ADVANCED_CONTROL 0x10000u // mapflag; MAP_SHARED_ADVANCED_CONTROL, Full Shared Unit Control
 #define WC3_MAP_RANDOM_HERO 0x20000u // mapflag; MAP_RANDOM_HERO, Random Hero (Blizzard.j's melee start reads it)
 #define WC3_MAP_RANDOM_RACES 0x40000u // mapflag; MAP_RANDOM_RACES, Random Races

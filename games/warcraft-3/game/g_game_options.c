@@ -19,7 +19,16 @@
 #define G_PLACEMENT_FIXED 1 // placement; MAP_PLACEMENT_FIXED, player n on start location n
 #define G_PLACEMENT_USE_MAP_SETTINGS 2 // placement; MAP_PLACEMENT_USE_MAP_SETTINGS, what the script set
 
-void G_GameOptionsInitMap(mapInfo_t const *mapinfo) { level.setup.map_flags = mapinfo ? mapinfo->lobbyOptions : 0; }
+void G_GameOptionsInitMap(mapInfo_t const *mapinfo) {
+    level.setup.map_flags = mapinfo ? mapinfo->lobbyOptions : 0;
+    level.setup.direct_random = false;
+    if (!mapinfo || level.setup.campaign_session || (globals.ExternalActive && globals.ExternalActive())) return;
+    FOR_LOOP(i, MAX_PLAYERS) if (mapinfo->players[i].lobbyResolved) return;
+    /* A direct launch locks the sequence before race selection. An external session owns its seed. */
+    level.setup.direct_random = true;
+    level.setup.map_flags |= WC3_MAP_LOCK_RANDOM_SEED;
+    G_DirectSeed(0x77617233u); /* 'war3', recovered from the 1.29.2 launch stream */
+}
 
 /* A player the lobby seated (a human or a computer slot) on this map; a campaign or a direct +map seats nobody. */
 static bool G_LobbySeated(gameClient_t const *client) {
@@ -112,6 +121,56 @@ static void G_StartAt(gameClient_t *client, mapInfo_t const *mapinfo, uint32_t l
     client->camera.state.position = pos;
 }
 
+/* Each direct team shuffles the still available locations in map order, even a team with only forced players.
+ * The number of draws also determines where main() begins in the shared stream. */
+static uint32_t G_ShuffleDirectStarts(bool const *available, uint32_t *order) {
+    uint32_t count = 0;
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE) {
+        if (!available[i]) continue;
+        uint32_t const j = count ? (uint32_t)G_DirectInteger(0, (int32_t)count) : 0;
+        if (j != count) order[count] = order[j];
+        order[j] = i;
+        count++;
+    }
+    return count;
+}
+
+static void G_PlaceDirectStarts(mapInfo_t const *info) {
+    bool available[MAX_PLAYERS] = { 0 }, seated[MAX_CLIENTS] = { 0 }, fixed[MAX_CLIENTS] = { 0 };
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE)
+        available[i] = info->players[i].used && info->players[i].playerType != kPlayerTypeNeutral;
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        mapPlayer_t const *slot = client->mapplayer;
+        if (!slot || client->ps.number >= PLAYER_NEUTRAL_AGGRESSIVE || !slot->used) continue;
+        seated[i] = slot->playerType == kPlayerTypeHuman || slot->playerType == kPlayerTypeComputer;
+        /* config() owns the forced positions. World Editor emits ForcePlayerStartLocation for the W3I bit. */
+        fixed[i] = (level.setup.forced_start_locations & (1u << client->ps.number)) ||
+                   level.setup.placement == G_PLACEMENT_FIXED || level.setup.placement == G_PLACEMENT_USE_MAP_SETTINGS;
+        uint32_t const loc = (uint32_t)client->ps.start_location;
+        if (!fixed[i] || loc >= MAX_PLAYERS) continue;
+        available[loc] = false;
+        if (seated[i]) G_StartAt(client, info, loc);
+    }
+    FOR_LOOP(i, game.max_clients) {
+        if (!seated[i]) continue;
+        uint32_t order[MAX_PLAYERS], next = 0, count = G_ShuffleDirectStarts(available, order);
+        for (uint32_t j = i; j < game.max_clients; j++) {
+            gameClient_t *client = game.clients + j;
+            if (!seated[j] || client->ps.team != game.clients[i].ps.team) continue;
+            seated[j] = false;
+            if (fixed[j]) continue;
+            if (next == count) {
+                fprintf(stderr, "G_PlaceDirectStarts: no free start for player %u\n", (unsigned)client->ps.number);
+                continue;
+            }
+            uint32_t const loc = order[next++];
+            available[loc] = false;
+            G_StartAt(client, info, loc);
+        }
+    }
+}
+
 /* 1.29.2 draws a lobby game's start locations: a melee map's players (config(): SetGamePlacement Teams Together)
  * started on random ones in every measured run, whatever its SetPlayerStartLocation said. Teams Together seats each
  * team on locations the map ranks as near (G_PickStartLoc). */
@@ -181,7 +240,8 @@ void G_GameOptionsAfterConfig(void) {
         if (slot->playerType != kPlayerTypeHuman && slot->playerType != kPlayerTypeComputer)
             client->ps.team = UINT8_MAX;
     }
-    G_PlaceStartLocations(mapinfo);
+    if (level.setup.direct_random) G_PlaceDirectStarts(mapinfo);
+    else G_PlaceStartLocations(mapinfo);
     G_ApplyStartVisibility();
     G_ObserversAfterConfig();
 }

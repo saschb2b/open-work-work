@@ -2,3 +2,4 @@
 // locations take, 270 degrees as in retail.
 [Misc]
 BuildingAngle=270
+CreepCampPathingCellDistance=10

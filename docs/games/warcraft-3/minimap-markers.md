@@ -325,8 +325,8 @@ to a player who cannot see the building itself, so the real building's contact t
 Passive building sent only to be drawn dimmed under the dark mask carries no contact, so the icon is not doubled); a camp
 marker is sent to every player whose camp switch is on (default on) and who does not see the camp's first creep in
 edict order (its `source`). No state struct grew. The renderer draws a
-camp from `entity->model`'s first texture, tinted and scaled, at `wc3_minimap_contact_size(CREEP_CAMP)` (0.0155
-canvas units, measured against a 1.29.2 capture).
+camp from `entity->model`'s first texture, tinted, at the model's own quad times the marker's `scale`
+([camp discs take their model's size](#camp-discs-take-their-models-size)).
 
 The variant value 2 meant `BUILDING` before and means `CREEP_CAMP` now. The bit layout is the same and
 `BZ_PROTOCOL_VERSION` was not bumped; a client from before this change would draw camp markers as buildings.
@@ -350,7 +350,7 @@ The current screenshot-calibrated FDF sizes are therefore:
 |---|---:|
 | ordinary unit | 0.002 x 0.002 |
 | ordinary building (`RF_BUILDING`) | 0.005 x 0.005 |
-| creep camp, times the marker's `scale` | 0.0155 x 0.0155 |
+| creep camp, times the marker's `scale` | its model's quad: 0.012 (weak, middle) or 0.016 (tough) |
 | Gold/Entangled/Haunted/neutral special | 0.0105 x 0.0105 |
 | Hero | 1.13 / the map's tiles, each side (`wc3_minimap_hero_size`) |
 
@@ -359,6 +359,24 @@ centered-rectangle path used by the renderer. `wc3_minimap.marker_sizes_match_re
 locks the values and rectangle geometry into an automated test. These values are capture-derived Open Work Work
 calibration, not independently recovered retail engine constants; like-for-like
 retail captures may refine them later without changing the snapshot contract.
+
+### Camp discs take their model's size
+
+The camp models are UI-space quads, and their coordinates are UI canvas units: `MiniMap-CreepLoc-Small.mdx`
+(weak and middle camps) spans -0.006..0.006 and `MiniMap-CreepLoc-Large.mdx` (tough) -0.008..0.008, in the GEOS
+vertices and the geoset extent alike (read with a short chunk walk over the files from `War3.mpq`; `mdxtool --info`
+prints only the MODL bounds radius, 0.008 and 0.011). A middle camp's small quad times `MinimapMiddleCampScale` 1.3
+is 0.0156, almost the tough one. `R_MinimapModelSize` (`r_game.c`) reads the side from the model's first geoset
+extent (`default_bounds.box`), times the marker's `scale`.
+
+Measured for #1096 with DotA 6.83c at 90 s and the `camp-memory.j` probe, in retail's 1024x576 game view, where the
+minimap is 159 px wide: the lit core of a weak disc is 4 px and of Roshan's tough disc 7 px. One 0.0155 for both
+had matched the tough disc (0.043 of the minimap's width against retail's 0.044) and drawn weak ones 1.4 times too
+wide (0.035 against 0.025). Test: `renderer_game.minimap_camp_discs_take_their_models_size` (`make
+test-renderer-model`).
+
+The other skin models are quads too: `MiniMap-Goldmine.mdx` spans -0.003..0.003 and `MiniMap-NeutralBuilding.mdx`
+-0.006..0.006. Those markers draw their own textures at 0.0105 instead (`minimap_special`), not from the models.
 
 ### The Hero marker follows the map's size
 
