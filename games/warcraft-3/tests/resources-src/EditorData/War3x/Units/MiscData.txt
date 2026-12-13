@@ -2,3 +2,4 @@
 // locations take, 180 degrees, not retail's 270, so XOdd's 2 by 6 texture turns.
 [Misc]
 BuildingAngle=180
+CreepCampPathingCellDistance=12

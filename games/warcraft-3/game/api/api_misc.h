@@ -984,9 +984,8 @@ uint32_t StringCase(jass_t *j) {
 uint32_t GetEventDetectingPlayer(jass_t *j) {
     return jass_pushnullhandle(j, "player");
 }
-uint32_t GetEventTargetUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+/* ACQUIRED_TARGET's and TARGET_IN_RANGE's target is the event source; it returned the triggering unit (#1216). */
+uint32_t GetEventTargetUnit(jass_t *j) { return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit"); }
 uint32_t GetWidgetLife(jass_t *j) {
     edict_t *whichWidget = jass_checkhandle(j, 1, "widget");
     return jass_pushnumber(j, whichWidget ? whichWidget->health.value : 0);
@@ -1498,12 +1497,19 @@ uint32_t GetRandomInt(jass_t *j) {
     int32_t lowBound = jass_checkinteger(j, 1);
     int32_t highBound = jass_checkinteger(j, 2);
     if (lowBound >= highBound) return jass_pushinteger(j, lowBound);
+    if (level.setup.direct_random) return jass_pushinteger(j, G_DirectInteger(lowBound, highBound));
     return jass_pushinteger(j, lowBound + G_Rand() % (highBound - lowBound + 1));
 }
 uint32_t GetRandomReal(jass_t *j) {
     float lowBound = jass_checknumber(j, 1);
     float highBound = jass_checknumber(j, 2);
     if (lowBound >= highBound) return jass_pushnumber(j, lowBound);
+    if (level.setup.direct_random) {
+        /* Real draws use the same word's low 23 mantissa bits. Retail truncates each real operation. */
+        double const fraction = (G_DirectDraw() & 0x7fffffu) / 8388608.0;
+        double const range = G_TruncFloat((double)highBound - lowBound);
+        return jass_pushnumber(j, (float)G_TruncFloat(lowBound + G_TruncFloat(fraction * range)));
+    }
     float t = (float)G_Rand() / (float)G_RAND_MAX;
     return jass_pushnumber(j, lowBound + t * (highBound - lowBound));
 }
@@ -1753,6 +1759,10 @@ uint32_t ChooseRandomItemEx(jass_t *j) {
 uint32_t SetRandomSeed(jass_t *j) {
     int32_t seed = jass_checkinteger(j, 1);
     G_SeedRandom((unsigned int)seed);
+    if (level.setup.direct_random) {
+        G_DirectSeed((uint32_t)seed);
+        G_DirectDraw(); /* SetRandomSeed advances once before returning, unlike the initial map seed. */
+    }
     return 0;
 }
 uint32_t SetTerrainFog(jass_t *j) {

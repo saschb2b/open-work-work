@@ -1919,6 +1919,7 @@ void R_DrawImageEx(drawImage_t const *draw) { (void)draw; test_minimap_blended++
 void R_DrawMinimapCameraRect(rect_t const *screen) { (void)screen; }
 uint32_t R_GetMinimapFogOfWarTexture(void) { return 0; }
 #include "test_renderer_minimap_contacts.inc"
+#include "test_renderer_minimap_camp_size.inc"
 static int test_preview_read(cstring_t path, void **buffer) {
     static char const blp[] = "BLP1";
     if (!strstr(path, "war3mapMap.blp")) { *buffer = NULL; return -1; }

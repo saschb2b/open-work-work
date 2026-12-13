@@ -153,6 +153,8 @@ typedef struct cvar_s {
 enum {
     FLAG(CVAR_ARCHIVE, 0),
     FLAG(CVAR_UI, 1), /* preference that server-authored UI controls may edit; see docs/architecture/client-windows.md */
+    FLAG(CVAR_USERINFO, 2), /* preference the game is told: "userinfo <name> <value>" before begin and on each change
+                             * in a game (client/cl_userinfo.c, Quake 2's userinfo cvars) */
 };
 
 typedef struct model {
@@ -372,6 +374,7 @@ void CL_FramePrepare(uint32_t msec);
 void CL_FrameRender(uint32_t msec);
 void CL_SendCameraPreference(void);
 void CL_SendUserText(void);
+void CL_SendUserinfo(bool begin);
 bool CL_LocalServerWorkerReady(void); /* Client has completed local world loading and begin handshake. */
 void CL_Shutdown(void);
 
