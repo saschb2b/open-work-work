@@ -1,5 +1,5 @@
 // The storm scene uses the same camera as the island. Material numbers
-// distinguish rock, turf, grass, timber, brass, cloth and the round shield.
+// distinguish rock, turf, grass, timber, brass, cloth, boards, ruins and iron.
 export function stormMesh(random) {
   const vertices = [];
   const { cos, sin, PI } = Math;
@@ -18,10 +18,24 @@ export function stormMesh(random) {
   for (let i = 0; i < 48; i++) {
     const x = random() * 32 - 16;
     const z = -7 - random() * 6;
-    const height = 1.8 + random() * 1.4;
+    const height = 1.5 + random() * 1.15;
     const r = .3 + random() * .85;
     const ring = y => [[x-r,y,z], [x+r,y,z], [x+r,y,z+r], [x-r,y,z+r]];
-    join(ring(0), ring(height), 0);
+    join(ring(0), ring(height), 7);
+    // Break the skyline with collapsed parapets and scattered watchtowers.
+    for (let j = 0; j < 5; j++) {
+      const u = x - r + j * r * .4;
+      const y = height + .07 + .23 * Math.abs(sin(x * 7 + j*3.1 + z));
+      quad([u,height,z+r], [u+r*.22,height,z+r], [u+r*.22,y,z+r], [u,y,z+r], 7);
+    }
+    if (i % 5 === 0) {
+      const h = height + r + .6;
+      const tower = (y, radius) => Array.from({length: 8}, (_, k) =>
+        [x + radius*cos(k*turn/8), y, z + radius*sin(k*turn/8)]);
+      join(tower(height, .37), tower(h,.37), 7);
+      join(tower(h,.48), tower(h+1.12,0), 7);
+      join(tower(h+1.1,.035), tower(h+1.44,.012), 7);
+    }
   }
   for (let i = 0; i < 30; i++) {
     const x = (random() < .5 ? -1 : 1) * (3.4 + random() * 5);
@@ -48,8 +62,12 @@ export function stormMesh(random) {
   for (let i = 0; i < 4600; i++) {
     const x = random()*14 - 7, z = random()*9 - 4.5;
     const y = hill(x, z) - .04;
-    const tip = [x + random()*.23, y + .14 + random()*.53, z];
-    vertices.push(x-.026,y,z,2, x+.026,y,z,2, ...tip,2);
+    // Turn the blades across the slope so a flash picks out individual clumps.
+    const lean = random();
+    const angle = 2.4 * (lean - .5) + .42 * sin(4*x + z);
+    const dx = .028 * cos(angle), dz = .028 * sin(angle);
+    const tip = [x + lean*.23, y + .14 + random()*.53, z + .14*sin(angle)];
+    vertices.push(x-dx,y,z-dz,2, x+dx,y,z+dz,2, ...tip,2);
   }
 
   // Turned timber and metal bands around the upright and crosspiece.
@@ -75,11 +93,41 @@ export function stormMesh(random) {
     }
   }
 
-  // A convex wooden shield half buried in the grass.
-  const circle = r => Array.from({length: 64}, (_, i) => {
-    const a = turn*i/64;
-    return [1.32 + r*cos(a), 1.01 + r*sin(a)*.78, 3.1 - .45*r*sin(a) - .25*r*r];
-  });
-  for (let i = 0; i < 12; i++) join(circle(i/12), circle((i+1)/12), 6);
+  // Revolve the shield profile. Raised bands, rivets and the iron boss
+  // have their own normals, so reflections move across them independently.
+  const brass = 4, boards = 6, iron = 8;
+  function circle(r, lift, x = 0, y = 0, sides = 72) {
+    return Array.from({length: sides}, (_, i) => {
+      const a = turn*i/sides;
+      const u = x + r*cos(a), v = y + r*sin(a);
+      return [1.32 + u, 1.01 + .78*v, 3.1 - .45*v - .25*(u*u + v*v) + lift];
+    });
+  }
+  let last = circle(0, .245);
+  function band(radius, lift, material) {
+    const next = circle(radius, lift);
+    join(last, next, material);
+    last = next;
+  }
+  for (let i = 1; i <= 12; i++) {
+    const a = PI*i/24;
+    band(.235*sin(a), .065 + .18*cos(a), iron);
+  }
+  band(.26,.09,brass);
+  band(.30,.06,brass);
+  band(.34,0,iron);
+  for (let i = 1; i <= 6; i++) band(.34 + .076*i,0,boards);
+  band(.82,.05,brass);
+  band(.86,.06,iron);
+  band(.94,.06,iron);
+  band(.97,.045,iron);
+  band(.99,.035,brass);
+  band(1,-.04,iron);
+  for (let i = 0; i < 24; i++) {
+    const x = .9*cos(turn*i/24), y = .9*sin(turn*i/24);
+    const stud = (r, lift) => circle(r,lift,x,y,8);
+    join(stud(.043,.056), stud(.031,.088), brass);
+    join(stud(.031,.088), stud(0,.1), brass);
+  }
   return new Float32Array(vertices);
 }

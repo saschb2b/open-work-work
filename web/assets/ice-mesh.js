@@ -2,7 +2,7 @@
 // The water plane is y = 0. The camera looks towards -z from the near shore.
 export function iceMesh(random) {
   const vertices = [];
-  const ice = 0, rock = 1, snow = 2, iron = 3;
+  const ice = 0, rock = 1, snow = 2, iron = 3, glaze = 4;
   const { cos, sin, PI } = Math;
   const turn = 2 * PI;
   function quad(a, b, c, d, material) {
@@ -84,10 +84,13 @@ export function iceMesh(random) {
     const base = polar(t - .045 - random() * .02, angle, r * .83);
     if (i) {
       quad(prev.inner, prev.edge, edge, inner, snow);
-      quad(prev.edge, prev.lip, lip, edge, snow);
+      quad(prev.edge, prev.lip, lip, edge, glaze);
       quad(prev.lip, prev.base, base, lip, rock);
     }
-    if (i % 3 === 0) spire(...lip, -.07 - random() * .29, .035, 0, ice);
+    if (random() < .46) {
+      const size = random();
+      spire(...lip, -.048 - .35 * size * size, .017 + .022 * size, 0, glaze);
+    }
     prev = { inner, edge, lip, base };
   }
   for (let i = 0; i < 12; i++) {
@@ -105,15 +108,20 @@ export function iceMesh(random) {
       const y = 4.34 - 2.84 * t - 3.3 * t * (1 - t);
       const z = .15 + 1.55 * t;
       const angle = Math.atan2(6.6 * t - 6.14, side * 2.36);
-      const width = i % 2 ? .017 : .044;
+      const width = i % 2 ? .021 : .044;
       const length = Math.hypot(2.36, 6.6 * t - 6.14) / 65 + .016;
       for (let j = 0; j <= 10; j++) {
         const a = turn * j / 10;
-        const link = [0, .018].map(inset => {
+        // A raised bevel catches the blue summit light along each link.
+        const link = [0, .009, .018].map(inset => {
           const u = (length - inset) * cos(a), v = (width - inset) * sin(a);
-          return [x + u * cos(angle) - v * sin(angle), y + u * sin(angle) + v * cos(angle), z];
+          return [x + u * cos(angle) - v * sin(angle), y + u * sin(angle) + v * cos(angle),
+            z + (inset === .009 ? .011 : 0)];
         });
-        if (j) quad(...prev, link[1], link[0], iron);
+        if (j) {
+          quad(prev[0], prev[1], link[1], link[0], iron);
+          quad(prev[1], prev[2], link[2], link[1], iron);
+        }
         prev = link;
       }
     }

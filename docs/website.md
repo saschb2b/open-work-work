@@ -55,6 +55,23 @@ the storm frame to texture unit 2, draws the ice, then blends the storm back thr
 Noise and water reflections use units 0 and 1. At the midpoint `editionchange` tells `site.js` to
 update the poster, launcher screenshot and lightbox link. There is no stored edition preference.
 
+`hero-weather.mjs` uses that same clock for strikes at 14.20 and 20.25 seconds in each 26-second cycle.
+The `thunder` uniform carries the camera offset in units of canvas height, the flash intensity and the
+signed bolt intensity. The sign selects the side of the sky. Apply the offset to both the sky and the
+projected geometry. It starts 220 ms after the light and leaves the page controls stationary.
+
+Check the grass at 14.28 and 20.33 seconds. Each blade is one triangle with two roots and a tip,
+in that order. The vertex shader uses the corner index for the wind and the root-to-tip gradient.
+Vary the base angle so the blades catch different amounts of light. Keep the soil out of the wet
+rock highlight or it shines through the grass. The flag uses the wind-deformed surface normal and
+an approximation of light absorption through dyed fabric. The seams and embroidery transmit less.
+The shield mesh gives the boards, iron and brass separate faces so only metal reflects the sky sharply.
+
+At four seconds check the summit glow, chain bevels and moving reflection. The spiral has a snow top,
+a clear ice lip with icicles and a rock underside. The ice shader estimates thickness from the material
+and cracks. Both scenes use the same orbit for view-dependent highlights. In the water pass, mirror the
+camera height too so glints line up with the reflected geometry.
+
 `hero-motion.mjs` waits until the hero is visible and caps rendering at 30 frames per second. It stops while
 offscreen or in a hidden tab. Reduced motion skips WebGL setup. Context loss and shader failures reveal
 the ice JPEG. Keep `hero-tft.jpg` and `hero-roc.jpg` aligned with the canvas by capturing each scene at
