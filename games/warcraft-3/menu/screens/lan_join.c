@@ -29,6 +29,7 @@
 #include "../generated/local_multiplayer_create.h"
 #include "../generated/map_list_box.h"
 #include "../generated/map_info_pane.h"
+#include "../generated/advanced_options_display.h"
 #include "common/game_options.h"
 
 #define LAN_VISIBLE_MAPS 14
@@ -59,6 +60,7 @@ typedef struct lan_join_state_s {
     PATHSTR last_map;
     PATHSTR preview_map;        /* the map whose preview `preview` names ("" if none); reset on entry and rescan */
     PATHSTR preview;
+    bool game_map_known;
     PATHSTR pick;               /* a map to open the next list at (the map browser's Use Map), then cleared */
     frameDef_t *browse_button;  /* Online Maps, above the LAN create list */
     frameDef_t *folder_button;  /* Maps Folder, below the LAN create list */
@@ -71,6 +73,7 @@ typedef struct lan_join_state_s {
     MapListBox_t create_map_list_box;
     MapInfoPane_t map_info_template;
     MapInfoPane_t game_map_info_pane;
+    AdvancedOptionsDisplay_t summary;
     MapInfoPane_t create_map_info_pane;
     frameDef_t *game_speed_slider;
     frameDef_t *game_speed_value;
@@ -109,11 +112,13 @@ static bool LANJoin_LoadScreen(void) {
     bool ok = true;
 
     ok = UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && ok;
+    ok = UI_EnsureFDF("UI\\FrameDef\\NetworkStrings.fdf") && ok;
     ok = UI_EnsureFDF("UI\\FrameDef\\Glue\\StandardTemplates.fdf") && ok;
     ok = LocalMultiplayerJoin_Load(&lan.join_frames) && ok;
     ok = LocalMultiplayerCreate_Load(&lan.create_frames) && ok;
     ok = MapListBox_Load(&lan.map_list_template) && ok;
     ok = MapInfoPane_Load(&lan.map_info_template) && ok;
+    ok = AdvancedOptionsDisplay_Load(&lan.summary) && ok;
     ok = AdvancedOptions_Load() && ok;
     return ok;
 }
@@ -639,35 +644,19 @@ static void LAN_CreateMapListFrame(frameDef_t *container,
     UI_BindMapList(list_box->MapListBox, state, label, visible_rows, "menu_lan_select %u");
 }
 
-static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
-    uiMapListItem_t *item;
-
-    if (!pane || !items) {
-        return;
-    }
-    if (items->count == 0 || items->selected >= items->count) {
-        UI_SetHidden(pane->MinimapImage, true);
+static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListItem_t const *item) {
+    if (!item || item->kind != UI_MAP_ITEM_MAP) {
+        /* Blank an empty selection or a folder. A selected game without a local map has unknown values. */
+        bool const unknown = !item && (pane == &lan.create_map_info_pane || lan.games.selected < lan.games.count);
+        UI_ShowMapPreview(pane->MinimapImage, unknown && pane == &lan.game_map_info_pane ? BZ_MAP_UNKNOWN : "");
         LAN_SetTextIfPresent(pane->MaxPlayersValue, " ");
         LAN_SetTextIfPresent(pane->MapNameValue, " ");
         UI_ShowMapInfoAuth(pane, false);
-        LAN_SetTextIfPresent(pane->SuggestedPlayersValue, "%s", UI_GetString("UNKNOWNMAP_SUGGESTEDPLAYERS"));
-        LAN_SetTextIfPresent(pane->MapSizeValue, "%s", UI_GetString("UNKNOWNMAP_MAPSIZE"));
-        LAN_SetTextIfPresent(pane->MapTilesetValue, "%s", UI_GetString("UNKNOWNMAP_TILESET"));
-        LAN_SetTextIfPresent(pane->MapDescValue, "%s", UI_GetString("UNKNOWNMAP_DESCRIPTION"));
-        return;
-    }
-
-    item = &items->items[items->selected];
-    if (item->kind != UI_MAP_ITEM_MAP) {
-        /* Folder rows carry no map data: keep the labels, blank the values. */
-        UI_SetHidden(pane->MinimapImage, true);
-        LAN_SetTextIfPresent(pane->MaxPlayersValue, " ");
-        LAN_SetTextIfPresent(pane->MapNameValue, " ");
-        UI_ShowMapInfoAuth(pane, false);
-        LAN_SetTextIfPresent(pane->SuggestedPlayersValue, " ");
-        LAN_SetTextIfPresent(pane->MapSizeValue, " ");
-        LAN_SetTextIfPresent(pane->MapTilesetValue, " ");
-        LAN_SetTextIfPresent(pane->MapDescValue, " ");
+        LAN_SetTextIfPresent(pane->SuggestedPlayersValue, "%s",
+                             unknown ? UI_GetString("UNKNOWNMAP_SUGGESTEDPLAYERS") : " ");
+        LAN_SetTextIfPresent(pane->MapSizeValue, "%s", unknown ? UI_GetString("UNKNOWNMAP_MAPSIZE") : " ");
+        LAN_SetTextIfPresent(pane->MapTilesetValue, "%s", unknown ? UI_GetString("UNKNOWNMAP_TILESET") : " ");
+        LAN_SetTextIfPresent(pane->MapDescValue, "%s", unknown ? UI_GetString("UNKNOWNMAP_DESCRIPTION") : " ");
         return;
     }
     if (pane->MinimapImage) {
@@ -688,33 +677,19 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
     LAN_SetTextIfPresent(pane->MapDescValue, "%s", item->description);
 }
 
-static void LAN_CopyGameMapInfo(uiMapListItem_t *item, menuLanGame_t const *game) {
-    uiMapListItem_t map_item;
-
-    if (!item || !game) {
-        return;
-    }
-
-    memset(&map_item, 0, sizeof(map_item));
-    snprintf(map_item.path, sizeof(map_item.path), "%s", item->path);
-    if (LAN_ParseMapInfo(&map_item)) {
-        snprintf(item->description, sizeof(item->description), "%s", map_item.description);
-        snprintf(item->suggestedPlayers, sizeof(item->suggestedPlayers), "%s", map_item.suggestedPlayers);
-        snprintf(item->mapSize, sizeof(item->mapSize), "%s", map_item.mapSize);
-        snprintf(item->tileset, sizeof(item->tileset), "%s", map_item.tileset);
-        item->players = map_item.players ? map_item.players : item->players;
-        item->strongSigned = map_item.strongSigned;
-        return;
-    }
-
-    snprintf(item->description, sizeof(item->description), "%s", game->address);
-    snprintf(item->suggestedPlayers,
-             sizeof(item->suggestedPlayers),
-             "%u/%u",
-             (unsigned)game->players,
-             (unsigned)game->maxPlayers);
-    snprintf(item->mapSize, sizeof(item->mapSize), "%s", UI_GetString("UNKNOWNMAP_MAPSIZE"));
-    snprintf(item->tileset, sizeof(item->tileset), "%s", UI_GetString("UNKNOWNMAP_TILESET"));
+/* The row reports lobby occupancy. Only the guest's map supplies the badge and suggested players.
+ * The old fallback showed the transport capacity (1/28) for a map still to be downloaded. */
+static void LAN_ShowGameMap(cstring_t path) {
+    MapInfoPane_t *pane = &lan.game_map_info_pane;
+    uiMapListItem_t map = { 0 };
+    if (!pane->MaxPlayersIcon || (path[0] && !strcmp(lan.preview_map, path))) return;
+    strlcpy(map.path, path, sizeof(map.path));
+    bool const known = LAN_ParseMapInfo(&map);
+    lan.game_map_known = known;
+    pane->MaxPlayersIcon->Backdrop.Background = known ? lan.map_info_template.MaxPlayersIcon->Backdrop.Background
+        : UI_LoadTexture("UI\\Widgets\\Glues\\Icon-Map-Unknown.blp", false);
+    LAN_UpdateMapInfo(pane, known ? &map : NULL);
+    if (!known) strlcpy(lan.preview_map, path, sizeof(lan.preview_map));
 }
 
 /* 1.29.2 ends a LAN game's row with what its Observers option lets people do, measured: Full Observers
@@ -737,22 +712,17 @@ static void LAN_CountText(menuLanGame_t const *game, string_t out, uint32_t size
 static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint32_t index) {
     cstring_t const key = LAN_ObserverTag(game->options);
     char tag[96] = "", name[sizeof(item->name)];
-    PATHSTR path;
-    bool path_changed;
-
     if (!item || !game) {
         return;
     }
 
-    snprintf(path, sizeof(path), "%s", game->mapname);
-    for (char *p = path; *p; p++) {
+    strlcpy(item->path, game->mapname, sizeof(item->path));
+    for (char *p = item->path; *p; p++) {
         if (*p == '/') {
             *p = '\\';
         }
     }
 
-    path_changed = strcmp(item->path, path) != 0;
-    snprintf(item->path, sizeof(item->path), "%s", path);
     /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c); the row says so. */
     LAN_CountText(game, tag, sizeof(tag));
     if (key) snprintf(tag + strlen(tag), sizeof(tag) - strlen(tag), LAN_TAG_GOLD "%s|r", UI_GetString(key));
@@ -761,12 +731,8 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
     if (game->host[0]) snprintf(name, sizeof(name), UI_GetString("GAMENAME"), game->host);
     else snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->address);
     snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" : "%s%s", name, tag);
-    item->players = game->slots ? game->slots : game->maxPlayers;
+    item->kind = UI_MAP_ITEM_TEXT;
     item->flags = index;
-
-    if (path_changed || !item->tileset[0]) {
-        LAN_CopyGameMapInfo(item, game);
-    }
 }
 
 static bool LAN_Internet(void) {
@@ -780,8 +746,8 @@ static bool LAN_Game(uint32_t index, menuLanGame_t *out) {
 }
 
 static void LAN_LoadGames(void) {
-    uint32_t count, selected = 0;
-    bool changed, kept = false;
+    uint32_t count, selected = UINT32_MAX;
+    bool changed;
 
     if (!mi.LAN_NumServers) {
         return;
@@ -810,62 +776,47 @@ static void LAN_LoadGames(void) {
         LAN_CopyGame(item, &game, i);
         changed |= strcmp(prev_name, item->name) != 0 || strcmp(prev_path, item->path) != 0 || prev_flags != item->flags;
         /* Keep the player's selection on the same host across refreshes even if earlier rows drop. */
-        if (!kept && lan.selected_game[0] && !strcmp(game.address, lan.selected_game)) selected = i, kept = true;
+        if (lan.selected_game[0] && !strcmp(game.address, lan.selected_game)) selected = i;
     }
     if (lan.games.count > count) {
         memset(&lan.games.items[count], 0, sizeof(lan.games.items[0]) * (lan.games.count - count));
         lan.games.count = count;
     }
     lan.games.generation += changed;
-    if (kept) lan.games.selected = selected;
-    else if (lan.games.selected >= lan.games.count) lan.games.selected = lan.games.count ? lan.games.count - 1 : 0;
-    if (lan.games.count) {
-        menuLanGame_t game;
-        snprintf(lan.selected_game, sizeof(lan.selected_game), "%s",
-                 LAN_Game(lan.games.items[lan.games.selected].flags, &game) ? game.address : "");
-    } else {
+    /* Discovery never chooses a game for the player, even if a different host replaces the same row. */
+    lan.games.selected = selected;
+    if (selected == UINT32_MAX) {
         lan.selected_game[0] = '\0';
+        lan.games.scroll = 0;
+        return;
     }
-    if (lan.games.scroll > lan.games.selected) lan.games.scroll = lan.games.selected;
-    if (lan.games.selected >= lan.games.scroll + LAN_VISIBLE_GAMES)
-        lan.games.scroll = lan.games.selected - LAN_VISIBLE_GAMES + 1;
+    LAN_EnsureRowVisible(&lan.games, LAN_VISIBLE_GAMES);
 }
 
 static void LAN_UpdateBrowserControls(void) {
-    uiMapListItem_t *item;
-
-    if (lan.join_button) {
-        UI_SetEnabled(lan.join_button, lan.games.count > 0);
-        if (lan.games.count > 0) {
-            UI_SetOnClick(lan.join_button, "menu_lan_join");
-        } else {
-            lan.join_button->OnClick[0] = '\0';
-        }
-    }
-
-    if (lan.games.count == 0 || lan.games.selected >= lan.games.count) {
+    bool const selected = lan.games.selected < lan.games.count;
+    UI_SetHidden(lan.join_frames.AdvancedOptionsContainer, !selected);
+    UI_SetHidden(lan.game_map_info_pane.MaxPlayersIcon, !selected);
+    if (!selected) {
+        lan.preview_map[0] = '\0';
         LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, " ");
         LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, " ");
-        LAN_UpdateMapInfo(&lan.game_map_info_pane, &lan.games);
+        LAN_UpdateMapInfo(&lan.game_map_info_pane, NULL);
         return;
     }
 
-    item = &lan.games.items[lan.games.selected];
-    LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", item->name);
-    LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, "%s", LAN_GameSpeedValueText(2));
-    LAN_UpdateMapInfo(&lan.game_map_info_pane, &lan.games);
-    {
-        menuLanGame_t game;
-
-        if (LAN_Game(item->flags, &game)) {
-            cstring_t const title = game.hostname[0] ? game.hostname : game.address;
-            /* The row carries the game's name and tags (LAN_CopyGame); Game Creator names the host player and the
-             * map pane's title the game's own name, the map's (the LAN reply's "host" and "hostname"). */
-            LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", game.host[0] ? game.host : title);
-            LAN_SetTextIfPresent(lan.game_map_info_pane.MapNameValue, "%s", title);
-            LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, "%s", LAN_GameSpeedValueText(game.speed));
-        }
-    }
+    uiMapListItem_t const *item = &lan.games.items[lan.games.selected];
+    menuLanGame_t game;
+    if (!LAN_Game(item->flags, &game)) return;
+    LAN_ShowGameMap(item->path);
+    /* Host options are known even before download. For an unknown map 1.29.2 titles the pane with its file. */
+    AdvancedOptions_Summary(&lan.summary, game.options);
+    cstring_t const title = game.hostname[0] ? game.hostname : game.address;
+    cstring_t const slash = strrchr(item->path, '\\');
+    cstring_t const file = slash ? slash + 1 : item->path;
+    LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", game.host[0] ? game.host : title);
+    LAN_SetTextIfPresent(lan.game_map_info_pane.MapNameValue, "%s", lan.game_map_known || !*file ? title : file);
+    LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, "%s", LAN_GameSpeedValueText(game.speed));
 }
 
 static void LAN_UpdateControls(void) {
@@ -888,7 +839,8 @@ static void LAN_UpdateControls(void) {
         }
     }
     LAN_UpdateGameSpeed();
-    LAN_UpdateMapInfo(&lan.create_map_info_pane, &lan.maps);
+    LAN_UpdateMapInfo(&lan.create_map_info_pane,
+                      lan.maps.selected < lan.maps.count ? &lan.maps.items[lan.maps.selected] : NULL);
 }
 
 static void LAN_RequestServerRefresh(void) {
@@ -917,6 +869,8 @@ static bool LAN_BuildBrowserFrames(void) {
                            &lan.games,
                            LAN_VISIBLE_GAMES);
     LAN_BindMapInfoPane(lan.join_frames.MapInfoPaneContainer, &lan.game_map_info_pane);
+    UI_SetParent(lan.summary.AdvancedOptionsDisplay, lan.join_frames.AdvancedOptionsContainer);
+    UI_SetAllPoints(lan.summary.AdvancedOptionsDisplay);
 
     LAN_InitPlayerNameEditBox();
     UI_SetOnClick(lan.join_frames.CreateButton, "menu_startserver");
@@ -992,6 +946,7 @@ static void LANJoin_Init(void) {
         return;
     }
     if (lan.mode == LAN_MODE_BROWSER) {
+        lan.selected_game[0] = '\0';
         LAN_RequestServerRefresh();
         LAN_LoadGames();
     } else {
@@ -1060,7 +1015,7 @@ static void LANJoin_KeyEvent(int key, bool down) {
         UI_ClearEditFocus();
         return;
     }
-    if (!lan.ready || lan.mode == LAN_MODE_BROWSER || UI_EditHasFocus(lan.join_frames.PlayerNameEditBox)) {
+    if (!lan.ready || UI_DialogWar3Visible(&lan_dialog) || UI_EditHasFocus(lan.join_frames.PlayerNameEditBox)) {
         return;
     }
     if (!LAN_MapListKeyEvent(key) && key == LAN_KEY_ESCAPE && lan.mode == LAN_MODE_CREATE) {
@@ -1082,42 +1037,40 @@ void LAN_ActivateSelectedMap(void) {
 
 /* Enter opens a folder or accepts a map, Up/Down move the selection. Returns true when the key was used. */
 bool LAN_MapListKeyEvent(int key) {
-    if (!LAN_MapsAvailable()) {
+    bool const browser = lan.mode == LAN_MODE_BROWSER;
+    uiMapListState_t const *list = browser ? &lan.games : &lan.maps;
+    uint32_t const rows = browser ? LAN_VISIBLE_GAMES : LAN_MapRows();
+    if (!LAN_MapsAvailable() || list->selected >= list->count) {
         return false;
     }
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
-        if (lan.maps.selected < lan.maps.count && lan.maps.items[lan.maps.selected].kind == UI_MAP_ITEM_MAP) {
-            LAN_ActivateSelectedMap();
-            return true;
-        }
-        LAN_OpenSelectedFolder();
+        if (browser) LAN_JoinSelectedGame();
+        else if (list->items[list->selected].kind == UI_MAP_ITEM_MAP) LAN_ActivateSelectedMap();
+        else LAN_OpenSelectedFolder();
         return true;
     }
     if (key == LAN_KEY_UP) {
-        if (lan.maps.selected > 0) LAN_SelectMapIndex(lan.maps.selected - 1);
+        if (list->selected > 0) LAN_SelectMapIndex(list->selected - 1);
         return true;
     }
     if (key == LAN_KEY_DOWN) {
-        LAN_SelectMapIndex(lan.maps.selected + 1);
+        LAN_SelectMapIndex(list->selected + 1);
         return true;
-    }
-    if (lan.maps.count == 0) {
-        return false;
     }
     if (key == LAN_KEY_HOME) {
         LAN_SelectMapIndex(0);
         return true;
     }
     if (key == LAN_KEY_END) {
-        LAN_SelectMapIndex(lan.maps.count - 1);
+        LAN_SelectMapIndex(list->count - 1);
         return true;
     }
     if (key == LAN_KEY_PAGEUP) {
-        LAN_SelectMapIndex(lan.maps.selected > LAN_MapRows() ? lan.maps.selected - LAN_MapRows() : 0);
+        LAN_SelectMapIndex(list->selected > rows ? list->selected - rows : 0);
         return true;
     }
     if (key == LAN_KEY_PAGEDOWN) {
-        LAN_SelectMapIndex(MIN(lan.maps.selected + LAN_MapRows(), lan.maps.count - 1));
+        LAN_SelectMapIndex(MIN(list->selected + rows, list->count - 1));
         return true;
     }
     return false;
@@ -1228,12 +1181,7 @@ void LAN_SelectMapIndex(uint32_t index) {
         menuLanGame_t game;
         snprintf(lan.selected_game, sizeof(lan.selected_game), "%s", LAN_Game(list->items[index].flags, &game) ? game.address : "");
     }
-    if (list->selected < list->scroll) {
-        list->scroll = list->selected;
-    }
-    if (list->selected >= list->scroll + visible_rows) {
-        list->scroll = list->selected - visible_rows + 1;
-    }
+    LAN_EnsureRowVisible(list, visible_rows);
     LAN_RememberSelection();
     LAN_UpdateControls();
     GameSetup_MapSelectionChanged();
@@ -1244,6 +1192,14 @@ void LAN_JoinSelectedGame(void) {
         return;
     }
     if (lan.games.count == 0 || lan.games.selected >= lan.games.count) {
+        uiDialogWar3Init_t const init = { .modal_name = "LanJoinErrorModal", .template_name = "DialogWar3" };
+        uiDialogWar3Config_t const config = {
+            .message = UI_GetString("NETERROR_NOGAMESPECIFIED"),
+            .icon = UI_DIALOG_WAR3_ICON_ERROR,
+            .buttons = UI_DIALOG_WAR3_BUTTONS_OK,
+            .ok_command = "menu_multiplayer",
+        };
+        if (UI_DialogWar3Init(&lan_dialog, lan.root, &init)) UI_DialogWar3Show(&lan_dialog, &config);
         return;
     }
     LAN_ApplyPlayerName();

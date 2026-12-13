@@ -6379,12 +6379,16 @@ TEST(menu_fdf, lan_browser_refreshes_periodically_keeps_selection_and_drops_canc
     Cmd_ExecuteString("menu_lan_join");
     T_EQ(menu_test_connected, 0u); /* Beta shifted to slot 0 and stayed selected */
 
-    /* Beta cancels too: the next automatic refresh drops it and disables Join without reopening the list. */
+    /* Beta cancels too. Retail still accepts a click on Join, but cannot connect to the departed host. */
     test_lan_live.drop_all_after = true;
     FOR_LOOP(i, 4) test_glue_tick(600);
     T_ASSERT(test_lan_live.refreshes >= initial + 2u);
     T_EQ(test_lan_live.count, 0u);
-    if (join) T_ASSERT(join->ui_flags & UIFLAG_DISABLED);
+    if (join) T_ASSERT(!(join->ui_flags & UIFLAG_DISABLED));
+    menu_test_connected = UINT32_MAX;
+    Cmd_ExecuteString("menu_lan_join");
+    T_EQ(menu_test_connected, UINT32_MAX);
+    T_ASSERT(!UI_FindFrame("DialogWar3")->hidden);
 
     M_Shutdown();
     Cmd_ExecuteString("menu_ingame");

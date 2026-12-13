@@ -523,6 +523,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_lan_after_game.c $(WC3_TEST_DIR)/test_menu_lan_count.c $(WC3_TEST_DIR)/test_menu_lan_game_name.c $(WC3_TEST_DIR)/test_menu_lan_options.c $(WC3_TEST_DIR)/test_menu_lobby_chat.c $(WC3_TEST_DIR)/test_menu_lobby_open_rows.c \
+	$(WC3_TEST_DIR)/test_menu_lan_details.c \
 	$(WC3_TEST_DIR)/test_menu_lan_load.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_after_game.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_arrows.c \

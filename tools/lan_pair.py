@@ -551,6 +551,7 @@ def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str 
         check("the game ran while the guest was away", bool(first and later and not later[1] and later[0] > first[0]))
     guest.click("LocalAreaNetworkButton")
     time.sleep(4)
+    guest.command("menu_lan_select 0")
     guest.click("JoinButton")
     check(f"{guest.name} rejoined from the LAN list", guest.wait(r"CL_Connect: rejoining the game at", 20))
     if drop_map and guest.kind == "native":
@@ -677,6 +678,7 @@ def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
         return
     guest.click("LocalAreaNetworkButton")
     time.sleep(4)
+    guest.command("menu_lan_select 0")
     guest.click("JoinButton")
     check(f"{guest.name} joined the loaded game's lobby", host.wait(rf'name="{guest.name}"', 30, count=joined + 1))
     check(f"{guest.name} has the map", host.wait(rf"{guest.name} has the map\.", 60, count=mapped + 1))
@@ -814,7 +816,9 @@ def main() -> int:
             check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
             guest.click("LocalAreaNetworkButton")
         time.sleep(4)
-        # The row reads "Local Game (Host)", as 1.29.2's does, and under Full Observers ends in "(observers)".
+        # Discovery leaves the row unselected. Choose it before the screenshot and Join, as in 1.29.2.
+        for guest in guests:
+            guest.command("menu_lan_select 0")
         if guests:
             print(f"     screenshot {guests[0].name}'s LAN list: {guests[0].screenshot(run_dir, '-lan-list') or 'none'}")
         for guest in guests:
