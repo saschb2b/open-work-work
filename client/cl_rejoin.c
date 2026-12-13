@@ -1,5 +1,6 @@
 /*
- * cl_rejoin.c - LAN rejoin, client side (docs/architecture/network.md, "LAN rejoin").
+ * cl_rejoin.c - LAN and Internet rejoin, client side (docs/architecture/network.md, "LAN rejoin";
+ * docs/architecture/internet-rejoin.md). The Internet list offers the newest kept Internet game (CL_RejoinOnline).
  *
  * A LAN host hands every remote player the game's id and a token when the player begins (svc_rejoin). The client
  * keeps them, with the host's address, the map and the name it joined with, in <home>/rejoin.txt: newest first, the
@@ -59,9 +60,24 @@ bool CL_RejoinFind(cstring_t game, clRejoin_t *out) {
     return false;
 }
 
-/* Put this game's entry first; older games after it, up to BZ_REJOIN_KEEP. Written to a .part file and renamed, so a
- * crash while writing cannot cost the tokens already kept. */
-void CL_RejoinStore(clRejoin_t const *entry) {
+/* The newest kept game whose host is an Internet (EOS) one: the Internet list offers it as a rejoin. A LAN game is
+ * only offered when its host answers, so a newer LAN game does not hide it. */
+bool CL_RejoinOnline(clRejoin_t *out) {
+    clRejoin_t entries[BZ_REJOIN_KEEP];
+    uint32_t const count = CL_RejoinLoad(entries);
+    netadr_t adr;
+
+    FOR_LOOP(i, count) {
+        if (!NET_StringToAdr(entries[i].host, 0, &adr) || adr.type != NA_EOS) continue;
+        *out = entries[i];
+        return true;
+    }
+    return false;
+}
+
+/* Put entry (if any) first and keep the other games but skip, up to BZ_REJOIN_KEEP. Written to a .part file and
+ * renamed, so a crash while writing cannot cost the tokens already kept. */
+static void CL_RejoinWrite(clRejoin_t const *entry, cstring_t skip) {
     clRejoin_t entries[BZ_REJOIN_KEEP];
     uint32_t const count = CL_RejoinLoad(entries);
     uint32_t written = 0;
@@ -70,16 +86,15 @@ void CL_RejoinStore(clRejoin_t const *entry) {
     FILE *out;
     bool ok = true;
 
-    if (!CL_RejoinHexId(entry->game) || !CL_RejoinHexId(entry->token)) return;
     FS_UserPath("rejoin.txt", path, sizeof(path));
     snprintf(part, sizeof(part), "%s.part", path);
     if (!(out = fopen(part, "w"))) {
         fprintf(stderr, "CL_Rejoin: cannot write %s\n", part);
         return;
     }
-    for (int i = -1; i < (int)count && written < BZ_REJOIN_KEEP; i++) {
+    for (int i = entry ? -1 : 0; i < (int)count && written < BZ_REJOIN_KEEP; i++) {
         clRejoin_t const *e = i < 0 ? entry : &entries[i];
-        if (i >= 0 && !strcmp(e->game, entry->game)) continue;
+        if (i >= 0 && !strcmp(e->game, skip)) continue;
         ok &= fprintf(out, "%s\t%s\t%s\t%s\t%s\n", e->game, e->token, e->host, e->name, e->map) > 0;
         written++;
     }
@@ -89,6 +104,20 @@ void CL_RejoinStore(clRejoin_t const *entry) {
         fprintf(stderr, "CL_Rejoin: cannot write %s\n", path);
         remove(part);
     }
+}
+
+void CL_RejoinStore(clRejoin_t const *entry) {
+    if (CL_RejoinHexId(entry->game) && CL_RejoinHexId(entry->token)) CL_RejoinWrite(entry, entry->game);
+}
+
+/* An Internet rejoin the host refused or never answered forgets its game: the Internet list offers a kept game
+ * without asking its host first (CL_RejoinOnline), so one that ended leaves the list this way. A LAN game keeps its
+ * token: the LAN list only shows it while its host answers. */
+void CL_RejoinFailed(void) {
+    if (!cl_rejoin.game[0] || cls.netchan.remote_address.type != NA_EOS) return;
+    fprintf(stderr, "CL_Rejoin: the Internet game %s is not there any more; forgetting it\n", cl_rejoin.game);
+    CL_RejoinWrite(NULL, cl_rejoin.game);
+    CL_RejoinSelect(NULL);
 }
 
 /* svc_rejoin: the host's game id, this player's token and its name as the host compares it (sanitized there), kept
@@ -219,6 +248,36 @@ TEST(client_rejoin, svc_rejoin_is_kept_with_host_and_map) {
     T_STREQ(found.token, "fedcba9876543210"); T_STREQ(found.name, "Frank 'the tank'");
     T_STREQ(found.host, "192.168.1.20:27910"); T_STREQ(found.map, "Maps\\Download\\FF.w3x");
     strlcpy(cl.configstrings[CS_WORLD], old_world, sizeof(cl.configstrings[CS_WORLD]));
+    FS_SetHomeDirectory(old_home);
+    cls = old_cls;
+}
+
+/* The Internet list's game is the newest kept Internet one, even behind a newer LAN game. A failed rejoin forgets an
+ * Internet game (its list does not ask the host first) but keeps a LAN one (its list only shows answering hosts). */
+TEST(client_rejoin, a_failed_internet_rejoin_forgets_its_game_and_a_lan_one_keeps_it) {
+    struct client_static const old_cls = cls;
+    PATHSTR old_home;
+    clRejoin_t online = { .game = "00000000000000a1", .token = "00000000000000a2", .host = "eos:0002eeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                          .name = "Ida", .map = "Maps\\Download\\A.w3x" };
+    clRejoin_t lan = { .game = "00000000000000b1", .token = "00000000000000b2", .host = "10.0.0.2:27910", .name = "Ida",
+                       .map = "Maps\\Download\\B.w3x" }, found;
+
+    strlcpy(old_home, FS_HomePath(), sizeof(old_home));
+    FS_SetHomeDirectory(Test_TempPath("rejoin-online-home"));
+    T_ASSERT(!CL_RejoinOnline(&found));
+    CL_RejoinStore(&online);
+    CL_RejoinStore(&lan);
+    T_ASSERT(CL_RejoinOnline(&found)); T_STREQ(found.game, online.game); T_STREQ(found.host, online.host);
+    CL_RejoinSelect(&lan);
+    T_ASSERT(NET_StringToAdr(lan.host, PORT_SERVER, &cls.netchan.remote_address));
+    CL_RejoinFailed();
+    T_ASSERT(CL_RejoinFind(lan.game, NULL));
+    CL_RejoinSelect(&online);
+    T_ASSERT(NET_StringToAdr(online.host, 0, &cls.netchan.remote_address));
+    CL_RejoinFailed();
+    T_ASSERT(!CL_RejoinFind(online.game, NULL)); T_ASSERT(!CL_RejoinOnline(&found));
+    T_ASSERT(CL_RejoinFind(lan.game, NULL));
+    CL_RejoinSelect(NULL);
     FS_SetHomeDirectory(old_home);
     cls = old_cls;
 }

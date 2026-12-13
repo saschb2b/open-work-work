@@ -110,6 +110,8 @@ bool CL_StartSelf(cstring_t const *args, uint32_t count) {
     if (lt.close_on_start) SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
     return true;
 }
+bool CL_StartSelfLogged(cstring_t const *args, uint32_t count) { return CL_StartSelf(args, count); }
+int CL_ReadSelfLog(char *buf, uint32_t size) { (void)buf, (void)size; return -1; } /* no process: no output */
 void CL_ReapProcesses(void) {}
 uint32_t CL_ProcessRunning(bool editor) { return editor ? lt.running_editor : lt.running_game; }
 bool CL_ProcessTakeFailure(bool *editor, int *code) {

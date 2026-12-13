@@ -150,6 +150,7 @@ void Key_Event(keyCode_t key, uint32_t mods, bool down, uint32_t time) {
     kb = Key_FindBinding(key, mods);
     if (!kb || !*kb) {
         if (down) SCR_LayoutKeyEvent(key, mods);
+        else CL_QuickCastRelease(key, mods);
         return;
     }
 

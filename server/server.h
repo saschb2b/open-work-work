@@ -109,6 +109,7 @@ typedef struct {
     uint32_t lobby_slot;        // restored on the rejoining client_t
     uint32_t client;            // index of the client_t holding the slot (playing or rejoining), MAX_CLIENTS if none
     uint32_t since;             // svs.realtime when lost or last claimed by a rejoin; the hold counts from it
+    netadr_t address;           // where it last began from; an Internet (NA_EOS) player's transport admits it while held
     bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
 } rejoinSlot_t;
 
@@ -215,7 +216,9 @@ bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);
 void SV_MapProgress_f(client_t *client, int argc, cstring_t *argv);
-/* LAN rejoin (sv_lan.c): slots held for players whose game crashed, and the tokens that take them back. */
+/* LAN and Internet rejoin (sv_lan.c): slots held for players whose game crashed, and the tokens that take them back.
+ * A remote player on UDP (LAN) or EOS P2P (Internet) holds a slot; loopback is the host's own player. */
+static inline bool SV_RejoinRemote(netadr_t const *a) { return a->type == NA_IP || a->type == NA_EOS; }
 void SV_RejoinReset(bool new_game);
 bool SV_RejoinRequested(cstring_t userinfo);
 uint32_t SV_RejoinFind(cstring_t userinfo, cstring_t *reason);

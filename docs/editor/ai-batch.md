@@ -35,7 +35,8 @@ and the [Agent panel](agent-panel.md) names the request's card after it.
   refuses while a batch is open, and the batch `ed_begin` had opened still was, so `Ed_Redo`, which closes it, never
   ran.
 - **A batch nobody closes** is closed by the next of those, so a request that stopped half way still leaves one
-  undoable edit.
+  undoable edit. A bridge request's batch closes when the request ends ([the Agent panel](agent-panel.md#who-made-an-edit)),
+  so a batch never spans two requests.
 - **A batch belongs to its maker.** It keeps the request that opened it (`edCmd_t.req`, 0 for the user), and its
   group carries it. An edit by anyone else ends the batch first and lands after it alone, so a hand edit after a
   request that left its batch open is no longer taken back with the AI's edits ([who made an

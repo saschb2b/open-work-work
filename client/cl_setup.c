@@ -376,6 +376,8 @@ bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
         [PICK_FOLDER] = L"Choose your Warcraft III folder (the one with War3.mpq)",
         [PICK_MAP] = L"Choose a map file (.w3m or .w3x)",
     };
+    /* A named array: a compound literal's comma split the SetFileTypes macro's arguments in MinGW's shobjidl.h. */
+    static COMDLG_FILTERSPEC const map_types[] = { { L"Maps", L"*.w3m;*.w3x" } };
     IFileOpenDialog *dialog = NULL;
     IShellItem *item = NULL;
     PWSTR wide = NULL;
@@ -386,7 +388,7 @@ bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
     if (SUCCEEDED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_ALL, &IID_IFileOpenDialog, (void **)&dialog))) {
         IFileOpenDialog_GetOptions(dialog, &options);
         IFileOpenDialog_SetOptions(dialog, options | FOS_FORCEFILESYSTEM | (pick == PICK_FOLDER ? FOS_PICKFOLDERS : 0));
-        if (pick == PICK_MAP) IFileOpenDialog_SetFileTypes(dialog, 1, &(COMDLG_FILTERSPEC){ L"Maps", L"*.w3m;*.w3x" });
+        if (pick == PICK_MAP) IFileOpenDialog_SetFileTypes(dialog, 1, map_types);
         IFileOpenDialog_SetTitle(dialog, titles[pick]);
         if (SUCCEEDED(IFileOpenDialog_Show(dialog, NULL)) && SUCCEEDED(IFileOpenDialog_GetResult(dialog, &item)) &&
             SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, &wide))) {

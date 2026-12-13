@@ -37,6 +37,7 @@
 #include "ed_object.h"
 #include "ed_import.h"
 #include "ed_sound.h"
+#include "ed_testmap.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -167,6 +168,8 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_GAMEINTERFACE] = "WESTRING_MENU_GAMEINTERFACE",
     [S_MISCDATA] = "WESTRING_MISCDATADLG_TITLE",
     [S_SKINDATA] = "WESTRING_SKINDATADLG_TITLE",
+    [S_UNDO_TERRAIN_FLIP] = "WESTRING_UNDO_TERRAIN_FLIP",
+    [S_UNDO_TERRAIN_ROTATE] = "WESTRING_UNDO_TERRAIN_ROTATE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -620,6 +623,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNames(ini);
+    Ed_LoadTestMap(ini);
     Ed_LoadCamps();
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);

@@ -56,7 +56,11 @@ user's edits keep World Editor's names. A named batch is a group even with one e
   without a word. The guard replies an error, `ed_undo: the next edit to undo is the user's ...; 0 of 1 undone`, and
   the request is `ok:false`. `ed_undo [count] force` takes the user's edits back too. A command file
   (`com_cmdfile`) is the user's own script and is not held.
-- **A hand edit ends an AI batch left open.** An edit by someone other than the batch's maker (`req` differs) closes
+- **A request's batch ends with the request.** A request that opened a batch and never sent `ed_end` (it failed half
+  way, or its script lacked the line) has its batch put into the history when the host ends it (`Ed_AgentEnd` calls
+  `Ed_BatchEndReq`). Its card shows its errors, its partial edits are one undo step named after its label, and Revert
+  works at once. Before, the batch stayed open until the user's next edit, and Revert was greyed meanwhile.
+- **A hand edit ends an AI batch left open** (by a command file, or a request of an older host). An edit by someone other than the batch's maker (`req` differs) closes
   the batch first and lands after it alone (`Ed_BatchTake`). Before, a request that left its batch open swallowed
   the user's next edit, and Ctrl+Z or Revert took it back with the AI's.
 - **Still the request's: hand edits while it runs.** During a request's `wait`, `ed_stroke` or `ed_click` frames, an
@@ -111,6 +115,10 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 - `editor_agent_context.ed_context_tells_the_selection_and_pin_keeps_it`
   (`games/warcraft-3/tests/test_editor_agent_context.c`): two selected doodads by creation number and the view's
   middle; pinned, they stay after the user selects nothing; unpinned, they go.
+- `editor_agent_history.a_failed_request_is_one_step_and_the_history_panel_jumps`
+  (`games/warcraft-3/tests/test_editor_agent_history.c`): a named request of 3 edits is one step with its label; a
+  hand edit after it keeps World Editor's name; a request that fails after 2 edits without `ed_end` is `1 error`, its
+  2 edits one step, and Revert takes back exactly those. The [History panel](history-panel.md) then lists them.
 - `tests/test_oww_editor.py`: `intent` reaches `ed_begin` from the CLI function and the MCP tool, made harmless and
   cut, and not with `batch: false`.
 
@@ -118,5 +126,4 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 
 - **Ask before applying:** a request's edits pending, outlined on the map, until Accept or Reject.
 - **An Outliner filter "Last AI request"** (the Outliner's own work; the cards' records are there to hook it to).
-- **A History panel with ai/user badges** (`editor/edp_history.c` supports named groups).
 - **Splitting a batch on a hand edit while its request runs** (see [who made an edit](#who-made-an-edit)).
