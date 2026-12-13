@@ -3801,6 +3801,8 @@ bool G_HashtableIndex(hashtable_t const *table, uint32_t *index);
 bool G_HashtableReserve(hashtable_t *table, uint32_t need);
 void G_ClearSaveRegistries(void);
 bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size);
+bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out);
+uint32_t G_MultiplayerSaveRows(lobbySlot_t rows[MAX_PLAYERS]);
 void G_HeroSaveLoadAuditFrame(void);
 void G_FormatHeroSaveSnap(edict_t const *hero, string_t out, uint32_t out_size);
 void G_RunTimers(void);

@@ -65,8 +65,9 @@ def main():
         # 32: SendStorage, a multiplayer save copied to the guests' machines, as 1.29.2 wrote the host's on each.
         ("game_import", 32, (), FORBIDDEN_IMPORTS),
         # 29: PlayerConnection (LAN rejoin), one export for the lost/returned/gone family, as Checkpoint is for saves.
-        # 30: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
-        ("game_export", 30, EXPORT_DATA, ()),
+        # 30: GetSaveLobby, a multiplayer save's players read for the lobby that loads it, as 1.29.2's load lobby.
+        # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
+        ("game_export", 31, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

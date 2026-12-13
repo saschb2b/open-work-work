@@ -73,3 +73,26 @@ void G_MultiplayerSaveWritten(cstring_t name) {
         !gi.EditStorage(GAME_STORAGE_MULTIPLAYER_SAVE, GAME_STORAGE_REMOVE, name, NULL))
         fprintf(stderr, "WC3 save: %s went to its player but stays in the host's folder too\n", name);
 }
+
+/* The saved game's players as a lobby's rows, fixed, for the save's header: a lobby made from the save (1.29.2's load
+ * lobby) shows each player's name, race, team and colour as they were, a computer as a computer. */
+uint32_t G_MultiplayerSaveRows(lobbySlot_t rows[MAX_PLAYERS]) {
+    uint32_t count = 0;
+
+    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_PLAYERS)) {
+        gameClient_t const *client = game.clients + i;
+        mapPlayer_t const *player = client->mapplayer;
+        bool const watch = player && player->lobbyObserver;
+        if (!player || client->ps.number >= MAX_PLAYERS || count >= MAX_PLAYERS ||
+            !(watch || (player->used && (player->playerType == kPlayerTypeHuman ||
+                                         player->playerType == kPlayerTypeComputer)))) continue;
+        rows[count] = MAKE(lobbySlot_t, .visible = true, .client = MAX_CLIENTS, .map_player = client->ps.number,
+            .type = player->playerType == kPlayerTypeComputer && !watch ? LOBBY_SLOT_COMPUTER : LOBBY_SLOT_HUMAN,
+            /* the lobby's pick, Random for a drawn race: 1.29.2's load lobby showed "Random", not what was drawn */
+            .race = player->playerRace, .team = watch ? LOBBY_TEAM_OBSERVER : client->ps.team,
+            .color = client->ps.color, .difficulty = client->jass.ai_difficulty,
+            .handicap = (uint32_t)MIN(MAX(lroundf(client->jass.handicap * 100.0f), 1L), 100L));
+        strlcpy(rows[count++].name, client->jass.name, sizeof(rows[0].name));
+    }
+    return count;
+}

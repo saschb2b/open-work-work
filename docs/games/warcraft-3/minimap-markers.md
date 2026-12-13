@@ -81,6 +81,10 @@ contact:
   that both switches are required to remove a Hero from the minimap completely.
 - `neutralBuildingMinimapIcon` (`unbm` / `nbmmIcon`) selects the special neutral
   building contact.
+- Locust (`Aloc`, which spawn turns into `EF_NOT_SELECTABLE`) removes every contact: Hero, ordinary, and the
+  neutral building's strategic marker. Pudge Wars Advanced 1.25's Locust "Lightpost image" (Fountain of Health based,
+  `nbmmIcon` 1) shows nowhere on 1.29.2's minimap, not even over never-explored ground on its dark-masked map; ours
+  drew four neutral-building icons there before. Test: `wc3_minimap_locust.*`.
 
 Gold-mine classification is data/ability driven. Natural resource mines use the
 Gold Mine contact. Overlay mines carrying `Aegm` or `Abgm` select Entangled or

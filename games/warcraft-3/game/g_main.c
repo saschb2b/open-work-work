@@ -2476,6 +2476,7 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         case PLAYER_CONNECTION_GONE:
             if (client->jass.left) return;
             client->jass.left = true;
+            G_SetClientConnected(pent, false); /* a loaded save's player nobody took was saved connected */
             G_PublishEvent(pent, EVENT_PLAYER_LEAVE);
             snprintf(line, sizeof(line), "%s has left the game.", name);
             break;
@@ -2673,9 +2674,12 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
 
     /* A mine, neutral building or camp marker is a contact and nothing else; it is hidden from the world. */
     if (marker != WC3_MINIMAP_CONTACT_NONE) return marker;
+    /* Locust (Aloc, EF_NOT_SELECTABLE on a unit, G_ApplyUnitAbilityTraits) takes a unit off the minimap altogether,
+     * hero, neutral building or not: Pudge Wars' Locust "Lightpost image" fountains drew neutral-building icons
+     * over never-explored ground here and none in 1.29.2. */
     if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
         (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
-        (state->renderfx & RF_HIDDEN)) {
+        (state->renderfx & RF_HIDDEN) || (state->flags & EF_NOT_SELECTABLE)) {
         return WC3_MINIMAP_CONTACT_NONE;
     }
 
@@ -3844,6 +3848,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.SaveGame = WriteGame;
     globals.LoadGame = ReadGame;
     globals.GetSaveMap = G_GetSaveMap;
+    globals.GetSaveLobby = G_GetSaveLobby;
     globals.Checkpoint = G_Checkpoint;
     globals.GetWorldBounds = CM_GetWorldBounds;
     globals.PathingEntityIsIgnored = entity_is_pathing_ignored;

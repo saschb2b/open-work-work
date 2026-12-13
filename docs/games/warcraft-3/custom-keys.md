@@ -35,7 +35,7 @@ reads
    read it;
 3. else nothing: it sends an empty text, so the option still shows On.
 
-and sends the text before `begin` (`clc_user_text`, [network](../../architecture/network.md#user-text-protocol-53),
+and sends the text before `begin` (`clc_user_text`, [network](../../architecture/network.md#user-text-protocol-54),
 at most `BZ_USER_TEXT_MAX`, 128 KB; retail's `CustomKeysSample.txt`, every section, is 60 KB). The server hands it to
 the game (`ClientUserText`), which checks and keeps it for that player. A map load (`G_LoadMap`, after the map's
 object data is installed) forgets every player's file, so turning the option off takes effect at the next map, as
@@ -58,7 +58,7 @@ above is.
 ## Whose card it changes
 
 Only its own player's: the game keeps one set per player and answers with the set of the player the HUD is written for
-(`ui_current_client`). A player whose client sent nothing (the option off, or a client older than protocol 53) keeps
+(`ui_current_client`). A player whose client sent nothing (the option off) keeps
 the data's card, and the in-game Options row says Off for that player. `tools/lan_pair.py --guest native --keys`
 gives the guest a file and checks the host's game read it for the guest's player alone.
 

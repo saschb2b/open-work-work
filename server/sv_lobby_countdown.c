@@ -33,7 +33,9 @@ void SV_LobbyCountdownFrame(void) {
     svs.lobby.countdown_next += BZ_LOBBY_COUNTDOWN_STEP_MSEC;
     if (svs.lobby.countdown == 1) {
         svs.lobby.countdown_next = 0;
-        snprintf(command, sizeof(command), "map \"%s\"\n", svs.lobby.map_path);
+        /* a lobby made from a multiplayer save loads it on the same map (sv_lobby_load.c) */
+        snprintf(command, sizeof(command), "%s \"%s\"\n", svs.lobby.load[0] ? "mpload" : "map",
+                 svs.lobby.load[0] ? svs.lobby.load : svs.lobby.map_path);
         Cbuf_AddText(command);
         return;
     }

@@ -428,7 +428,8 @@ typedef enum {
 
 /* Transient minimap attention-marker flags. */
 #define MINIMAP_PING_REMEMBER      0x01 // bit; add position to recent-alert history; used by svc_minimap_ping
-#define MINIMAP_PING_EXTRA_EFFECTS 0x02 // bit; draw an additional pulse; used by PingMinimapEx
+#define MINIMAP_PING_EXTRA_EFFECTS 0x02 // bit; the ping's extra effects; PingMinimapEx's flag and the signal's
+#define MINIMAP_PING_ALERT         0x04 // bit; an attack alert, which the game's renderer opens differently
 #define MINIMAP_PING_DURATION_MAX 4294967.0f // seconds; uint32_t millisecond clock ceiling; bounds packet lifetime
 
 /* Sound channels follow Quake 2; high bits select server delivery policy. */
@@ -1521,6 +1522,15 @@ typedef struct lobbySlot_s {
     UINAME name;
 } lobbySlot_t;
 
+/* A multiplayer save's lobby as its game wrote it (game_export.GetSaveLobby): the map, the lobby options and one row
+ * per player of the saved game, each fixed (no picks). The LAN load screen shows it and a lobby made from the save
+ * takes its rows, as 1.29.2's did (docs/games/warcraft-3/multiplayer-save-load.md). */
+typedef struct {
+    PATHSTR map;
+    uint32_t options, count;
+    lobbySlot_t slots[MAX_PLAYERS];
+} saveLobby_t;
+
 /* What a player may change on its own lobby slot (lobbySlot_t.picks), as 1.29.2 lets each player set its race, team,
  * colour and handicap unless the map fixes them (measured, issue #572). The host's game sets the mask, the server
  * refuses a guest's lobby_pick outside it, and every screen enables a popup only when its bit is set. */
@@ -1560,6 +1570,8 @@ typedef struct lobbyState_s {
     uint32_t local_slot;
     uint32_t countdown;      /* the last countdown line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first (svc_lobby_setup) */
     uint32_t countdown_next; /* server only: svs.realtime of the next step, 0 once the map is queued; not on the wire */
+    PATHSTR load;            /* server only: the multiplayer save the countdown loads on the map (lobby_load); not on
+                              * the wire, which carries its rows as any lobby's */
     lobbySlot_t slots[MAX_PLAYERS];
 } lobbyState_t;
 

@@ -686,6 +686,14 @@ reopening one its player closed. A multiplayer pause uses it to turn every open 
 Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
 
+## Minimap ping kinds (protocol 53)
+
+`svc_minimap_ping`'s flags byte may hold `MINIMAP_PING_ALERT` (an attack alert), and a signal ping now carries
+`MINIMAP_PING_EXTRA_EFFECTS` as `PingMinimapEx(..., true)`'s does. The client hands both to `re.DrawMinimapPing`, whose
+game renderer picks the ping model's sequences
+([the ping's model](../games/warcraft-3/alerts-and-minimap-pings.md#the-pings-model)). A v52 client opens both as
+plain pings.
+
 ## Save transfer (protocol 52)
 
 The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]`)
@@ -696,7 +704,7 @@ save (`gi.SendStorage`); the flow, retail's rule and the tests are in
 [multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
 would stop at the message.
 
-## User text (protocol 53)
+## User text (protocol 54)
 
 A game may give the universal client a text of the player's own to send before `begin`: `CL_GameUserText` returns
 it, and `CL_SendUserText` (`client/cl_user_text.c`) writes `clc_user_text` (`[long size] [size bytes]`) on the reliable
@@ -704,7 +712,7 @@ stream beside the camera preference; a text over `BZ_USER_TEXT_MAX` (128 KB) is 
 it to the game for the client's player (`ge->ClientUserText`); a size past the message's end or the cap ends the
 message, as a truncated input does, and a client with no player yet has the text skipped. Warcraft III sends the
 player's `CustomKeys.txt`, which 1.29.2 read on each machine and the host's game needs for a guest's card
-([custom keys](../games/warcraft-3/custom-keys.md#where-it-is-read)). A v52 server would stop at the message.
+([custom keys](../games/warcraft-3/custom-keys.md#where-it-is-read)). A v53 server would stop at the message.
 
 ## LAN map transfer (protocol 27)
 

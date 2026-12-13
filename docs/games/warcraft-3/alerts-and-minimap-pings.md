@@ -73,21 +73,40 @@ with a spliced script: Player 0 recoloured blue (Player 1 brown), a Farm with a 
 
 Each ping stays visible about 0.2 s past its duration (the two `PingMinimap` calibrate it), so the durations here are
 the visible times less that, in `g_minimap.c`. `PingAdvisorColor` (yellow) and `PingWaypointColor` (white) were not
-seen. What the model shows is not yet reproduced: `Minimap-Ping.mdl` has `Birth` (1.33 s), `Stand` and `Death`
-(0.33 s) and `AllyPing` variants of the three, and the client plays `Stand` only; the attack alert first draws red
-arrows that converge from the minimap's corners, and `PingMinimapEx` with extra effects a `!` and a large expanding
-circle, as the signal ping's birth does. The same attack alerted again 19.2 to 19.6 seconds after the first in all three
-runs, which `AttackNotifyDelay`'s stock 30 does not explain.
+seen. The same attack alerted again 19.2 to 19.6 seconds after the first in all three runs, which
+`AttackNotifyDelay`'s stock 30 does not explain.
 
 `wc3_minimap_ping.*` (`games/warcraft-3/game/tests/t_minimap_ping_kinds.c`) holds each kind's colour from a Misc table
 of its own and retail's, and its duration; `net.minimap_ping_model_is_drawn_in_the_ping_color`
 (`tests/test_net_minimap_ping_tint.c`) the tint.
 
+### The ping's model
+
+`Minimap-Ping.mdl` (war3skins `MinimapIndicator`) has six sequences: `Birth` (0–1333 ms), `Stand` (1500–2333),
+`Death` (2500–2833), `AllyPing Birth` (3000–3833), `AllyPing Stand` (4000–4833) and `AllyPing Death` (5000–5333), all
+on its four textures `UI\Minimap\ping2/4/5/6.blp` (`mdxtool --info`). Measured 2026-12-13 on a probe map
+(`tools/oww.py retail --driver`, 800x600, the minimap shot every 0.17 s): `PingMinimap(x, y, 3)`, then
+`PingMinimapEx(x, y, 3, 255, 255, 0, true)`, then a Grunt attacking a Footman far from the camera.
+
+| Ping | 1.29.2 |
+|---|---|
+| `PingMinimap` | a ring with four dots, pulsing (a wider ring every 0.83 s) from the first frame: `Stand` |
+| An attack alert | red wedges converging from the minimap's corners over about 0.5 s around a small ring, then the ring with dots: `Birth`, then `Stand` |
+| `PingMinimapEx` with extra effects | a `!`, a circle expanding from it to about the minimap's size over about 0.7 s, then the `!` in a small pulsing ring: `AllyPing Birth`, then `AllyPing Stand` |
+
+The game says which kind a ping is (`MINIMAP_PING_ALERT`, `MINIMAP_PING_EXTRA_EFFECTS`, which the signal sends too,
+protocol 53) and the game's renderer plays the sequences (`wc3_minimap_ping_anims` in
+`games/warcraft-3/common/minimap_render.h`, `R_DrawMinimapPing`), each from the ping's start on the client's clock.
+Not reproduced: the `Death` sequences (the ping stops at its duration; retail's shows about 0.2 s more) and when
+retail plays `AllyPing` for a ping without extra effects. The signal's opening is inferred from the earlier run's
+"as the signal ping's birth does"; this probe did not Alt-click. Test:
+`games/warcraft-3/game/tests/t_minimap_ping_sequences.c`.
+
 ## JASS Minimap Pings
 
 `PingMinimap(x, y, duration)` sends the generic packet in `PingColor` (green, as measured) but does **not** add an automatic recent-alert entry. In a `GetLocalPlayer()` context Open Work Work targets that represented player; with no local-player context it sends the presentation to all connected game clients, matching a native invoked on every retail client.
 
-`PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. The authored `Minimap-Ping.mdl` (four plain textures, no team colour) is drawn tinted by the packet color through `drawSprite_t.tint`, as 1.29.2 tints it.
+`PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. The authored `Minimap-Ping.mdl` (four plain textures, no team colour) is drawn tinted by the packet color through `drawMinimapPing_t.tint`, as 1.29.2 tints it, in the sequences [its kind plays](#the-pings-model).
 
 ## Minimap Projection And Drawing
 
@@ -157,8 +176,7 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 - under-attack, town-under-attack and allied alert producers/throttling;
 - hero-revive and building-morph completion alert policy;
-- the ping model's `Birth`/`Death` and `AllyPing` sequences, the attack alert's converging arrows and the extra-effects
-  circle ([measured](#measured-in-1292), not drawn);
+- the ping model's `Death` sequences ([the ping's model](#the-pings-model));
 - exact retail precedence between automatic transmission history and `SetCameraQuickPosition`.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.

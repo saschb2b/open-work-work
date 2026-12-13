@@ -1,4 +1,4 @@
-/* test_server_user_text.c — clc_user_text (protocol 53, issue #724): a text of the player's own that its client sends
+/* test_server_user_text.c — clc_user_text (protocol 54, issue #724): a text of the player's own that its client sends
  * before begin, which the server hands to the game for that player (Warcraft III: the player's CustomKeys.txt, which
  * 1.29.2 read on each machine and the host's game now needs for a guest's card). */
 #include <string.h>
