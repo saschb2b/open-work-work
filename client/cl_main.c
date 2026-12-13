@@ -215,7 +215,14 @@ static void CL_SendDisconnect(void) {
 
 static void CL_CancelCinematicSession(void);
 
+/* The menu's screen after leaving: the disconnect notice, the one the menu returns to after a replay (1.29.2's Single
+ * Player menu, where View Replay is), or the main menu. */
+static cstring_t CL_DisconnectMenu(bool notify, bool replay) {
+    return notify ? "menu_disconnected" : replay ? "menu_replay_ended" : "menu_main";
+}
+
 static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu) {
+    bool const replay = CL_ReplayActive();
     Sys_UpdateLoadingPresentation(false, 1.0f, true);
     CL_CancelCinematicSession();
     Cbuf_ClearDefer();
@@ -240,11 +247,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     }
     Cvar_Set("map", "");
     CL_ResumeMenu();
-    if (notify) {
-        CL_MenuCommand("menu_disconnected");
-    } else {
-        CL_MenuCommand("menu_main");
-    }
+    CL_MenuCommand(CL_DisconnectMenu(notify, replay));
 }
 
 void CL_UseLoopback(void) {
@@ -1643,6 +1646,13 @@ TEST(client_session, menu_rebuild_defaults_to_main_menu_target) {
     T_STREQ(CL_RebuildMenuTarget("menu_main"), "menu_main");
     T_STREQ(CL_RebuildMenuTarget("menu_single_player_campaign"),
             "menu_single_player_campaign");
+}
+
+/* Leaving a replay returns to the menu's screen for it (1.29.2's Single Player menu), a game to the main menu. */
+TEST(client_session, leaving_a_replay_returns_to_the_menus_replay_screen) {
+    T_STREQ(CL_DisconnectMenu(false, true), "menu_replay_ended");
+    T_STREQ(CL_DisconnectMenu(false, false), "menu_main");
+    T_STREQ(CL_DisconnectMenu(true, true), "menu_disconnected");
 }
 
 TEST(client_session, menu_rebuild_clears_world_scope_before_returning_to_menu) {

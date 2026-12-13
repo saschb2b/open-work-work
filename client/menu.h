@@ -117,7 +117,9 @@ typedef struct {
     uint32_t (*ListMultiplayerSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
     bool (*ReadMultiplayerSave)(cstring_t name, saveLobby_t *out);      /* false for an unreadable save */
     /* Replays are listed and read by the engine as saves are (docs/architecture/replays.md); `replay <name>` plays. */
-    uint32_t (*ListReplays)(string_t out, uint32_t out_size); /* NUL-delimited names in <home>/replays, newest first */
+    /* NUL-delimited names in dir, a folder of <home>/replays ("" for itself): its folders first, each with a trailing
+     * '/', then its replays newest first */
+    uint32_t (*ListReplays)(cstring_t dir, string_t out, uint32_t out_size);
     bool (*ReadReplay)(cstring_t name, replayHeader_t *out);  /* false for an unreadable file or another version */
     
     /* Memory allocation */

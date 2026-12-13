@@ -39,8 +39,11 @@ static srpWorld_t srp_marks[SRP_MARKS];
 
 /* The replay directory of these tests (FS_UserPath and FS_CreateDirectoryPath live in common.c, not linked here). */
 void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size) { snprintf(out, out_size, "%s/%s", Test_TempPath("replay-home"), rel); }
-bool FS_CreateDirectoryPath(cstring_t dir) {
+bool FS_CreateDirectoryPath(cstring_t dir) { /* every folder of the path, as common.c's (replays/Autosaved/Custom) */
+    PATHSTR part;
     mkdir(Test_TempPath("replay-home"), 0755);
+    for (cstring_t p = strchr(dir + 1, '/'); p; p = strchr(p + 1, '/'))
+        snprintf(part, sizeof(part), "%.*s", (int)(p - dir), dir), mkdir(part, 0755);
     return !mkdir(dir, 0755) || errno == EEXIST;
 }
 

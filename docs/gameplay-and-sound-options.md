@@ -15,7 +15,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Enable Formation Movement toggle | `cl_formation_toggle` | checkbox, on by default: holding Alt on a move order flips formation movement for that order ([Formation movement](games/warcraft-3/formation-movement.md)) |
 | Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
-| Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/<date> <map>.owr` ([Replays](architecture/replays.md#the-replay-list)) |
+| Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
 | Gameplay | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); in both Options screens, below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
