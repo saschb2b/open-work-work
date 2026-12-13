@@ -856,10 +856,9 @@ void V_RenderView(void) {
         world_view_built = true;
         cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / (float)Com_ParseTickMsec(cl.configstrings[CS_TICK_MSEC]);
         cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
-        /* Warcraft III's 3D world occupies the area above the command console.
-         * Use that rectangle as the real projection viewport rather than drawing a
-         * full-window camera and merely clipping it afterwards. */
-        cl.viewDef.viewport = (rect_t) { 0, 0.22, 1, 0.76 };
+        /* Project into the same band as the view blend. The rounded window fractions shifted the target up. */
+        cl.viewDef.viewport = (rect_t){ 0, 1.0f - UI_VIEW_BLEND_BOTTOM / UI_BASE_HEIGHT, 1,
+                                        (UI_VIEW_BLEND_BOTTOM - UI_VIEW_BLEND_TOP) / UI_BASE_HEIGHT };
         /* The world still fills the whole window with that framing, so a window wider than the HUD root shows the
          * map beside the console; SCR_DrawWorldMask keeps the HUD root's own bands black. */
         cl.viewDef.scissor = (rect_t) { 0, 0, 1, 1 };

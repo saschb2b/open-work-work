@@ -304,13 +304,13 @@ static float Ed_Degrees(float a) { return a - 360.0f * floorf(a / 360.0f); }
 
 /* The view as a camera (the Camera palette's Create Camera and Set to Current View) and a camera as the view (View
  * Camera): rotation 90 - yaw and angle of attack 270 - pitch, as the game turns war3map.w3c's angles into a view's
- * (api_camera.h), its field of view horizontal (W3_CameraHorizontalFov), roll the view's. TODO: the view's target sits
+ * (api_camera.h), its field of view in authored degrees (W3_CameraAuthoredFov), roll the view's. TODO: the target sits
  * ED_TARGET_DROP below the ground and its far plane is Ed_FarPlane's whatever the camera's: a camera from the view has z
  * offset 0 and far clipping ED_CAM_FAR, and World Editor 1.29.2's own view is not compared. */
 void Ed_ViewCamera(w3cCamera_t *out) {
     *out = (w3cCamera_t){ .target = { ed.cam.pos.x, ed.cam.pos.y }, .rotation = Ed_Degrees(90 - ed.cam.angles.z),
                           .aoa = Ed_Degrees(270 - ed.cam.angles.x), .distance = ed.cam.dist, .roll = ed.cam.angles.y,
-                          .fov = W3_CameraHorizontalFov(ed.cam.fov), .farz = ED_CAM_FAR, .nearz = ED_CAM_NEAR };
+                          .fov = W3_CameraAuthoredFov(ed.cam.fov), .farz = ED_CAM_FAR, .nearz = ED_CAM_NEAR };
 }
 
 void Ed_SetView(w3cCamera_t const *c) {

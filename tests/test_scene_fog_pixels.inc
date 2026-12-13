@@ -1,4 +1,4 @@
-/* The scene fog's three equations in BZ_SCENE_FOG_GLSL (#991). A white surface at window depth 0.5 under black fog
+/* The scene fog's three equations in BZ_SCENE_FOG_GLSL (#991). A white surface at eye depth 0.5 under black fog
  * reads its visibility: (end - d) / (end - start) linear, exp(-density d) and exp(-(density d)^2), the curves 1.29.2
  * draws for SetTerrainFogEx styles 0, 1 and 2 (fog-exp.j). Ours drew every style linear. */
 typedef struct {
@@ -16,7 +16,8 @@ static shader_desc_t const sd_fog_pixel = {
         UNIFORM(fogParams, UT_FLOAT_VEC4, PRECISION_HIGH),
     },
     .Attributes = { ATTRIB(position, attrib_position, UT_FLOAT_VEC3) },
-    .VertexBody = "vec4 vert() { return vec4(a_position.xy, 0.0, 1.0); }\n",
+    /* Hold eye depth at 0.5 with window depth 0.75. Including window depth would fog at 0.375 (#1058). */
+    .VertexBody = "vec4 vert() { return vec4(a_position.xy * 0.5, 0.25, 0.5); }\n",
     .FragmentBody =
         "vec4 frag() {\n"
         "  vec4 col = vec4(1.0);\n"

@@ -71,8 +71,7 @@ STEP_SHOTS=build/tint STEP_READY=tint-ready.txt STEP_SECONDS=2 STEP_COUNT=4 \
 
 ## Not matched or not measured
 
-- The world's own camera viewport is still `{0, 0.22, 1, 0.76}` (`client/cl_view.c`), 0.012 to 0.468 of the canvas
-  from the top, against the filter's 0.02 to 0.47. Whether 1.29.2's camera uses the same world frame is unmeasured.
+- The [camera measurements](environmental-fog.md#measured-in-1292) confirm that the world and filter share the same band.
 - Cinematic mode (letterbox) was not measured; the filter keeps the same rectangle there.
 
 ## Tests

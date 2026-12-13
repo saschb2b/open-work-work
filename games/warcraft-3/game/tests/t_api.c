@@ -2513,7 +2513,7 @@ TEST(wc3_api, camera_field_setters_preserve_authored_angle_mapping) {
 
     gc->ps.number = 0;
     gc->camera.state.viewangles = (vec3_t){ pitch, 0.0f, G_CameraAuthoredToYaw(90.0f, pitch) };
-    gc->camera.state.fov = G_CameraHorizontalToVerticalFov(70.0f);
+    gc->camera.state.fov = W3_CameraVerticalFov(70.0f);
     gc->camera.old_state = gc->camera.state;
     gc->camera.start_time = gc->camera.end_time = 100;
     level.time = 100;
@@ -2529,7 +2529,7 @@ TEST(wc3_api, camera_field_setters_preserve_authored_angle_mapping) {
     pitch = G_CameraAuthoredToPitch(270.0f);
     T_FEQ(gc->camera.state.viewangles.x, pitch, 0.001f);
     T_FEQ(gc->camera.state.viewangles.z, G_CameraAuthoredToYaw(105.0f, pitch), 0.001f);
-    T_FEQ(gc->camera.state.fov, G_CameraHorizontalToVerticalFov(80.0f), 0.001f);
+    T_FEQ(gc->camera.state.fov, W3_CameraVerticalFov(80.0f), 0.001f);
     currentplayer = NULL;
 }
 

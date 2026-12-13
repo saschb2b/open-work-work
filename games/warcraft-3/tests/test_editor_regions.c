@@ -137,7 +137,7 @@ TEST(editor, new_regions_and_cameras_follow_world_editor) {
     T_STREQ(c.name, "Kamera 001");
     free(c.name);
     T_EQ(W3_CameraCheck(&view), (1u << W3_CR_NEAR) | (1u << W3_CR_ROLL));
-    T_ASSERT(fabsf(W3_CameraHorizontalFov(W3_CameraVerticalFov(70)) - 70) < 0.001f);
+    T_ASSERT(fabsf(W3_CameraAuthoredFov(W3_CameraVerticalFov(70)) - 70) < 0.001f);
 }
 
 /* Each edition's strings, dialog layouts, Add button and RegionIcon come from its own World Editor files: a field
@@ -477,7 +477,9 @@ static void TR_StepCameras(void) {
     case 7:
         T_ASSERT(ed.cam.pos.x == TR_Camera(1)->target[0] && ed.cam.pos.y == TR_Camera(1)->target[1]);
         T_ASSERT(ed.cam.dist == 1650 && ed.cam.angles.z == 0); /* rotation 90: yaw 0 */
-        if (TR_At(-300, 300, &p)) TE_Down(p.x, p.y), te.stage++; /* no camera there: a pan */
+        T_FEQ(ed.cam.fov, 34.3f, 0.001f);
+        /* Pan on empty ground inside the tighter 70° camera. (-300,300) now lies under the palette. */
+        if (TR_At(-100, 100, &p)) TE_Down(p.x, p.y), te.stage++;
         break;
     case 8:
         T_EQ(ed.drag, DRAG_PAN);
