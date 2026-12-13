@@ -25,7 +25,7 @@ typedef struct {
 #define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light below, Healing Wave #676); a friend must have lost this much before a heal is spent on it
-#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 cast Wind Walk at 32% (#678, one sample); at or under it a caster raises its self-preservation spell
+#define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
  * of the cast and which units a cast would reach. */

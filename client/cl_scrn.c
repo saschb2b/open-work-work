@@ -2573,12 +2573,18 @@ static int SCR_LayoutModalLayer(void) {
 
 bool SCR_LayoutModalActive(void) { return SCR_LayoutModalLayer() >= 0; }
 
-/* The words held modifiers (KEY_MOD_*) add to an order: Shift queues it, " queue"; Ctrl narrows it to the selection's
- * Tab subgroup, " subgroup", always last, when the player turned Subgroup order modifier key on (cl_subgroup_order),
- * as 1.29.2 does (docs/games/warcraft-3/selection-rules.md#subgroup-orders). The game decides what both mean. */
+/* The words held modifiers (KEY_MOD_*) add to an order: Shift queues it, " queue"; Alt flips formation movement for
+ * it, " formation", when the player's Formation toggle option is on (cl_formation_toggle); Ctrl narrows it to the
+ * selection's Tab subgroup, " subgroup", always last, when the player turned Subgroup order modifier key on
+ * (cl_subgroup_order), as 1.29.2 does (docs/games/warcraft-3/selection-rules.md#subgroup-orders,
+ * docs/games/warcraft-3/formation-movement.md). The game decides what the words mean. */
 cstring_t CL_OrderModifierWords(uint32_t mods) {
+    static char words[32];
+    bool const flip = (mods & KEY_MOD_ALT) && Cvar_Integer("cl_formation_toggle", 1);
     bool const sub = (mods & KEY_MOD_CTRL) && Cvar_Integer("cl_subgroup_order", 0);
-    return mods & KEY_MOD_SHIFT ? (sub ? " queue subgroup" : " queue") : sub ? " subgroup" : "";
+    snprintf(words, sizeof(words), "%s%s%s", mods & KEY_MOD_SHIFT ? " queue" : "", flip ? " formation" : "",
+             sub ? " subgroup" : "");
+    return words;
 }
 
 /* A command button's order takes the held modifiers' words (CL_OrderModifierWords): Shift only where the game marked

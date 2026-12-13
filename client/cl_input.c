@@ -1542,7 +1542,8 @@ uint32_t CL_EntityOverlayMask(void) {
 /* The order words (CL_OrderModifierWords) for the modifiers held now, for orders the mouse gives in the world. */
 static cstring_t CL_HeldOrderWords(void) {
     SDL_Keymod const m = SDL_GetModState();
-    return CL_OrderModifierWords((m & KMOD_SHIFT ? KEY_MOD_SHIFT : 0) | (m & KMOD_CTRL ? KEY_MOD_CTRL : 0));
+    return CL_OrderModifierWords((m & KMOD_SHIFT ? KEY_MOD_SHIFT : 0) | (m & KMOD_CTRL ? KEY_MOD_CTRL : 0) |
+                                 (m & KMOD_ALT ? KEY_MOD_ALT : 0));
 }
 
 static bool CL_IsShiftKey(int sym) {
