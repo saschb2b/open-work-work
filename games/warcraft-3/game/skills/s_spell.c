@@ -633,22 +633,32 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
            !spell_pierces_immunity(ability, caster, target) && S_UnitSpellImmune(target);
 }
 
-/* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211,
- * spell-target-refusals.md), in its order: self before the mask, a building before its owner. NULL for a reason
- * not measured yet: a hero or nonhero, a ward, an ally or a neutral side, or an air-only spell on a ground unit. */
+/* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211, #1259,
+ * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. TODO: NULL
+ * for a hero-only spell on a non-Hero and a nonhero spell on a resistant creep, not measured (no stock Hero spell
+ * takes Heroes only). */
 static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
     abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
     cstring_t const targs = row ? row->targs : NULL;
     if (!target || !targs) return NULL;
     if (target == caster && !S_SpellTargetHasToken(targs, "self", NULL)) return "Notself";
+    if (target->targtype == TARG_WARD && !S_SpellTargetHasToken(targs, "ward", NULL)) return "Targetunit";
     if (spell_immunity_blocks(code, caster, target)) return "Immunetomagic";
     if (S_UnitInvulnerable(target) && !S_SpellTargetHasToken(targs, "invu", "invulnerable")) return "Notinvulnerable";
     if (G_UnitIsStructure(target) && !strstr(targs, "structure")) return "Nostructure";
     if (G_UnitTargetType(target) == TARG_AIR && !strstr(targs, "air") && strstr(targs, "ground")) return "Targetground";
+    if (G_UnitTargetType(target) != TARG_AIR && strstr(targs, "air") && !strstr(targs, "ground")) return "Targetair";
+    if (G_UnitIsHero(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") && !S_SpellTargetHasToken(targs, "hero", NULL))
+        return "Nohero";
     if (strstr(targs, "organic") && G_UnitIsMechanical(target)) return "Notmechanical";
     if (caster && target->s.player == caster->s.player && !strstr(targs, "player") && !strstr(targs, "friend"))
         return "Notowned";
-    return S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy") ? "Notenemy" : NULL;
+    if (S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy")) return "Notenemy";
+    /* Neutral Passive is passive towards every player (G_InitPlayerAlliances) but is refused as neutral, not friendly. */
+    if (target->s.player < MAX_PLAYERS && level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)
+        return S_SpellIsEnemy(caster, target) || strstr(targs, "neutral") ? NULL : "Notneutral";
+    return caster && target->s.player != caster->s.player && S_SpellIsFriend(caster, target) && !strstr(targs, "friend") &&
+           !strstr(targs, "ally") ? "Notfriendly" : NULL;
 }
 
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -704,7 +714,11 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
         if (target == caster) return true;
         if (!spell_targets_side(targets)) return false;
     }
-    if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) {
+    /* Fix (#1259): Neutral Passive is passive towards every player, so it passed as a friend; 1.29.2 refused Healing
+     * Wave on it as neutral ("Unable to target neutral units."). */
+    if (strstr(targets, "friend") && S_SpellIsFriend(caster, target) &&
+        !(target->s.player != caster->s.player && target->s.player < MAX_PLAYERS && level.mapinfo &&
+          level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)) {
         return true;
     }
     if (strstr(targets, "player") && caster && target->s.player == caster->s.player) {
