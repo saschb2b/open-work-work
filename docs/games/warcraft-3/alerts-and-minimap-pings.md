@@ -36,7 +36,7 @@ A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-
 
 Automatic normal-weapon attack alerts are also produced by the WC3 game module. The resolved primary weapon-hit path calls `G_WC3_AttackAlert()` before applying the hit; direct spell, DoT, splash, and scripted `T_Damage()` callers do not automatically become attack alarms. A qualifying remote alert:
 
-- resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data, with stock fallbacks of 30 seconds and 1250 world units;
+- resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data (`Units\MiscData.txt`: 30 and 1250), with the same stock fallbacks, and waits [1.25 times the delay, at most 18 seconds](#how-often-an-attack-alerts) before the next alert of its kind;
 - resolves the stock `Units\\CommandStrings.txt` advisor text (`Unitattack` / `Townattack`) through the same archive/`TRIGSTR` string path used elsewhere; retail comments out the `[AdvisorStrings]` header, so those keys are read from the active `[Errors]` section, with explicit `[AdvisorStrings]` overrides preferred;
 - resolves allied advisor text through `Allyunderattack` / `Allytownattack` and substitutes the attacked player's current name for the stock `%s` token;
 - presents advisor text through the ordinary transient gameplay-message layer, not the command-error HUD and not the persistent Message Log;
@@ -48,7 +48,8 @@ Automatic normal-weapon attack alerts are also produced by the WC3 game module. 
 The following compatibility choices are deliberately marked in code with `BZ_COMPAT_GUESS` because the available retail-facing data names the feature but does not fully specify the runtime rule:
 
 1. `AttackNotifyRange` is currently interpreted as Euclidean world distance from the recipient's authoritative camera target position to the victim.
-2. All attack-alert classes for a recipient share one `AttackNotifyDelay` cooldown.
+2. Each kind of alert (own unit, own town, an ally's unit, an ally's town) waits apart; own unit and town alerts are
+   [measured](#how-often-an-attack-alerts) apart, an ally's are assumed so.
 3. An authored building (`G_UnitIsBuilding`) is classified as a town alert; other units use the forces alert.
 4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
 5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. This intentionally excludes direct spell/DoT/script damage, but direct retail capture is still needed to decide whether a missed/evaded attack should alarm earlier at swing or projectile-launch time.
@@ -77,7 +78,7 @@ seen. What the model shows is not yet reproduced: `Minimap-Ping.mdl` has `Birth`
 (0.33 s) and `AllyPing` variants of the three, and the client plays `Stand` only; the attack alert first draws red
 arrows that converge from the minimap's corners, and `PingMinimapEx` with extra effects a `!` and a large expanding
 circle, as the signal ping's birth does. The same attack alerted again 19.2 to 19.6 seconds after the first in all three
-runs, which `AttackNotifyDelay`'s stock 30 does not explain.
+runs ([how often an attack alerts](#how-often-an-attack-alerts)).
 
 `wc3_minimap_ping.*` (`games/warcraft-3/game/tests/t_minimap_ping_kinds.c`) holds each kind's colour from a Misc table
 of its own and retail's, and its duration; `net.minimap_ping_model_is_drawn_in_the_ping_color`
@@ -122,6 +123,31 @@ cameras, missing model cameras, empty entity-camera scenes, ordinary no-world sc
 Removing view restoration makes all four no-world cases fail. For visual verification, load Human02 with a bounded
 frame limit, skip its intro via `cinematic stop` after connection with cheats enabled, and capture the HUD with a unit
 selected. See [renderer view ownership](../../renderer-backend.md#view-ownership).
+
+## How often an attack alerts
+
+`Units\MiscData.txt` says `AttackNotifyDelay=30.0` ("seconds between attack notifications"; `MiscMetaData.slk` row
+`ande`, a World Editor gameplay constant a map sets in `war3mapMisc.txt`), yet 1.29.2 alerts again sooner. Measured
+2026-12-13 on a probe map (`tools/oww.py retail --driver`, 800x600, the minimap shot every 0.26 s): six Grunts
+hitting a paused Footman far from the camera, healed every 0.02 s, with `maptool -misc ... -set
+Misc.AttackNotifyDelay=N` for each run. The gaps are between the frames where each alert's converging wedges begin.
+
+| `AttackNotifyDelay` | Gaps between alerts (s) |
+|---|---|
+| 2 | 2.5 to 3.5, mostly 3.1 |
+| 5 | 6.21 to 6.53 |
+| 10 | 12.40 to 13.01 |
+| 20 | 18.23 to 18.71 |
+| 30 (stock, no `war3mapMisc.txt`) | 18.23, 18.65 |
+| 50 | 18.16 to 18.62 |
+
+An alert waits 1.25 times the delay, at most 18 seconds, and comes with the first hit after that: one Grunt, a hit
+every 1.6 s, alerted every 19.0 to 19.3 s (12 swings). The wait counts from the last alert, so a unit hit without
+pause alerts again and again. A Farm attacked 5 s after the Footman alerted at once, and each kept its own rhythm:
+a unit alert and a town alert wait apart. An ally's alerts are not measured; they wait apart from the recipient's
+own here (`G_AttackAlertKind`). Why 1.25 and 18 is not known; the code holds them as
+`WC3_ATTACK_NOTIFY_DELAY_SCALE` and `WC3_ATTACK_NOTIFY_WAIT_MAX` (`g_minimap.c`). Test:
+`games/warcraft-3/game/tests/t_attack_alert_repeat.c`.
 
 ## Recent Alert History And Space
 
