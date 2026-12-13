@@ -740,6 +740,8 @@ static void Cvar_InitOptions(void) {
     Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
     Cvar_GetD("cl_enhanced_tooltips", "1",             CVAR_ARCHIVE | CVAR_UI,
               "0=tooltips without their detail: no description, no resource-bar tooltip (UI_TOOLTIP_DETAIL_BEGIN)");
+    Cvar_GetD("cl_formation_toggle", "1",              CVAR_ARCHIVE | CVAR_UI,
+              "1=holding Alt on a move order flips formation movement for that order");
     Cvar_GetD("cl_subgroup_order", "0",                CVAR_ARCHIVE | CVAR_UI,
               "1=holding Ctrl gives an order only to the selection's highlighted (Tab) subgroup");
     Cvar_GetD("cl_custom_keys",   "0",                 CVAR_ARCHIVE | CVAR_UI,

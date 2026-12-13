@@ -76,14 +76,14 @@ static bool opt_gameplay_below(frameDef_t const *frame, frameDef_t const *above)
 
 /* Esc, Options, Gameplay: every main-menu Gameplay row but Game Port changes its client cvar in a game, the same cvar
  * and scale as the main menu's (common/options_controls.h): the scroll sliders, Disable Mouse Scroll (checked is 0),
- * Enhanced Tooltips, Subgroup order modifier key below it, Always show Health Bars below that, Automatically Save
- * Replays below that, then Custom Keyboard Shortcuts, Difficulty and the popup rows. The rows with nothing behind them
- * yet are hidden and the rows below close up. */
+ * Enhanced Tooltips, Subgroup order modifier key below it, the Formation toggle below that, Always show Health Bars
+ * below that, Automatically Save Replays below Health Bars, then Custom Keyboard Shortcuts, Difficulty and the popup
+ * rows. */
 TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
     uint32_t old_rows = hud.options_gameplay_rows;
     char fdf[sizeof(opt_gameplay_fdf)];
-    frameDef_t *mouse, *edge, *keys, *tips, *subs, *health, *replays, *popup, *diff;
+    frameDef_t *mouse, *edge, *keys, *tips, *subs, *form, *health, *replays, *popup, *diff;
 
     setup_test_world();
     UI_ClearTemplates();
@@ -109,6 +109,7 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     edge = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_camera_edge_scroll 1 0");
     tips = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_enhanced_tooltips");
     subs = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_subgroup_order");
+    form = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_formation_toggle");
     health = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "cl_entity_overlay_default");
     replays = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_CHECKBOX_PREFIX "sv_replay_autosave");
     popup = opt_gameplay_action(o->GameplayPanel, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
@@ -117,17 +118,20 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     T_ASSERT(edge == UI_FindFrame("MouseScrollDisable") && !edge->disabled);
     T_ASSERT(tips == UI_FindFrame("TooltipsCheckBox") && !tips->disabled && !UI_FindFrame("TooltipsLabel")->hidden);
     T_ASSERT(subs == UI_FindFrame("SubgroupCheckBox") && !subs->disabled && !UI_FindFrame("SubgroupLabel")->hidden);
+    T_ASSERT(form == UI_FindFrame("FormationToggleCheckBox") && !form->disabled && !form->hidden);
+    T_ASSERT(!UI_FindFrame("FormationToggleLabel")->hidden);
     T_ASSERT(health == UI_FindFrame("HealthBarsCheckBox") && !health->disabled);
     T_NOT_NULL(replays);
     T_NOT_NULL(popup);
     T_ASSERT(UI_FindFrame("GameSpeedSlider")->disabled); /* the game's speed, not a client cvar */
 
-    /* Formation is hidden and Health Bars takes its place below Subgroup; the read-only Custom Keyboard Shortcuts row
-     * (a copy, the original hidden) hangs below Automatically Save Replays. */
-    T_ASSERT(UI_FindFrame("FormationToggleCheckBox")->hidden && UI_FindFrame("CustomKeysLabel")->hidden);
+    /* Every checkbox row keeps its place; the read-only Custom Keyboard Shortcuts row (a copy, the original hidden)
+     * hangs below Automatically Save Replays. */
+    T_ASSERT(UI_FindFrame("CustomKeysLabel")->hidden);
     T_ASSERT(opt_gameplay_below(tips, UI_FindFrame("KeyScrollLabel")));
     T_ASSERT(opt_gameplay_below(subs, tips));
-    T_ASSERT(opt_gameplay_below(health, subs));
+    T_ASSERT(opt_gameplay_below(form, subs));
+    T_ASSERT(opt_gameplay_below(health, form));
     T_ASSERT(opt_gameplay_below(replays, health) && !replays->disabled);
     T_ASSERT(o->CustomKeysLabel && !o->CustomKeysLabel->hidden && opt_gameplay_below(o->CustomKeysLabel, replays));
     T_ASSERT(o->CustomKeysValue && !o->CustomKeysValue->hidden && opt_gameplay_below(o->CustomKeysValue, o->CustomKeysLabel));

@@ -1935,15 +1935,13 @@ static void WriteInventoryCharge(float x, float y, float w, float h, uint32_t ch
 }
 
 /* WC3's classic inventory cover has no usable ROC FDF definition, so construct
- * the native frame directly and send its symbolic war3skins key to the client. */
+ * the native frame directly. Its art is the recipient's race skin (the caller makes it ui_current_client), as the
+ * console tiles are: the bare war3skins key was sent before and reached the client unresolved, which drew the
+ * Default section's Human cover for a Night Elf, Orc or Undead player too. */
 static void WriteInventoryCover(edict_t *player) {
     static FRAMEDEF frame;
-    cstring_t art = "ConsoleInventoryCoverTexture";
+    cstring_t art = UI_ThemeImagePath("ConsoleInventoryCoverTexture");
 
-    if (!art || !*art) {
-        fprintf(stderr, "WriteInventoryCover: missing ConsoleInventoryCoverTexture for player skin\n");
-        return;
-    }
     UI_InitFrame(&frame, FT_TEXTURE);
     /* The 256x512 cover BLP is painted over ConsoleTexture02/03 texel for texel, so it is drawn at the
      * console's 0.0005 per texel (ConsoleUI.fdf: 0.256 per 512-texel tile, 0.176 for V 0.3125..1). Rows

@@ -12,6 +12,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Keyboard Scroll | `cl_camera_scroll_speed` | slider as Mouse Scroll; the arrow keys and the gamepad stick |
 | Gameplay | Enhanced Tooltips | `cl_enhanced_tooltips` | checkbox, on by default: off shows each tooltip's short form, as 1.29.2 does ([Enhanced Tooltips](#enhanced-tooltips)) |
 | Gameplay | Subgroup order modifier key | `cl_subgroup_order` | checkbox, off by default: holding Ctrl gives a right-click, a target click or a command only to the Tab subgroup ([Subgroup orders](games/warcraft-3/selection-rules.md#subgroup-orders)) |
+| Gameplay | Enable Formation Movement toggle | `cl_formation_toggle` | checkbox, on by default: holding Alt on a move order flips formation movement for that order ([Formation movement](games/warcraft-3/formation-movement.md)) |
 | Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/<date> <map>.owr` ([Replays](architecture/replays.md#the-replay-list)) |
@@ -158,10 +159,8 @@ volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy fla
 
 ## Removed retail rows
 
-Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with
-`UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Custom Keyboard Shortcuts takes the
-Formation toggle's slot below Subgroup order modifier key; Always show Health Bars, Automatically Save Replays and
-Game Port hang below that in the FDF and follow.
+Retail rows that set nothing the engine has are hidden. Every Gameplay row is live and keeps its FDF place; the Sound
+page places its own rows with `UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)).
 
 The main menu's Sound page lists its settings as the Video page does, "Label: control" per row. Its rows are a copy of
 the Video page's (`OptionsGfx_CopyVideoPanel`, renamed `SoundRows<name>`): Display's row moved into Gamma's place,
@@ -171,7 +170,6 @@ and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles 
 
 | Row | Why it is gone |
 |---|---|
-| Enable Formation Movement toggle | Group moves always keep formation; the minimap's formation button has no preference behind it either (`hud_minimap_buttons.c`). |
 | Chat Support | Picked an IME language for 2002's chat box; read nowhere. Its cvar `ui_chat_support` is deleted. |
 | Ambient Sounds | An on/off switch; the Ambience slider replaces it ([Ambient and movement sounds](#ambient-and-movement-sounds)). |
 | Movement Sounds | Movement loops always play, on the effects bus; the Sound Effects slider covers them. |
@@ -190,9 +188,9 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
 - **Scroll sliders.** `MouseScrollSlider` and `KeyScrollSlider` carry `local_cvar_slider <cvar> 0:200 1:2600`, the main
   menu's linear scale, so either screen shows what the other set.
 - **Disable Mouse Scroll** carries `local_cvar_checkbox cl_camera_edge_scroll 1 0`: checked stores 0.
-- **Checkboxes.** Enhanced Tooltips and Subgroup order modifier key keep their places; Formation toggle is hidden
-  ([Removed retail rows](#removed-retail-rows)) and Always show Health Bars takes its slot, which hangs from Subgroup.
-  Automatically Save Replays is a copy of Health Bars below it, its label `AUTOSAVE_REPLAY` (retail's main-menu string).
+- **Checkboxes.** Enhanced Tooltips, Subgroup order modifier key, the Formation toggle and Always show Health Bars
+  keep their places. Automatically Save Replays is a copy of Health Bars below it, its label `AUTOSAVE_REPLAY`
+  (retail's main-menu string).
 - **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
   own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
   original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`, so HUD Layout and Player

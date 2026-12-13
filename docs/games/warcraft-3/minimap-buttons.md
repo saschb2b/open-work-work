@@ -49,7 +49,7 @@ their own. The frames stay in the 4:3 area like the minimap; they do not extend 
 | Terrain | `MiniMapTerrainButtonActive`, disabled | none: the minimap always draws terrain; there is no toggle yet |
 | Ally Color Mode | by `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` | `allycolors`, also Alt-A: players, minimap, world, players |
 | Creep Display | `MiniMapCreepButtonActive` while camps show, `MiniMapCreepButtonInactive` while hidden | `creepcamps`, also Alt-R: hides or shows this player's [creep camp markers](minimap-markers.md) |
-| Formation | `MiniMapFormationOnButton`, disabled | none: group moves always keep formation; there is no preference yet |
+| Formation | `MiniMapFormationOnButton` while formation movement is on, `MiniMapFormationOffButton` while off | `formation`, also Alt-F: turns this player's [formation movement](formation-movement.md) off or on |
 
 The ally filter's art: player colours (mode 0) is `MiniMapAllyButtonInactive`, minimap ally colours (1) is
 `MiniMapAllyButtonActive` and minimap and world (2) is `MiniMapAllyButtonOff`. Mode 0 against Inactive is measured:
@@ -66,9 +66,12 @@ The camp switch is `G_SetCreepCampMarkersShown` (game/g_minimap_markers.c), writ
 by the JASS native `SetCreepCampFilterState`. Like the ally filter it drops the affected consoles' cache, so a script
 change re-sends the button's art on the next frame.
 
-Terrain and Formation carry `/* TODO: */` notes in `UI_WriteMinimapButtons`; each becomes a command and a pair of
-states (`Active`/`Inactive`, `On`/`Off`) when the feature behind it exists, with its retail hotkey (Alt-T, Alt-F)
-bound in `share/config.cfg` next to Alt-G, Alt-A and Alt-R.
+The formation switch is `G_SetFormationOn` (game/g_formation.c), written by the `formation` command; it drops the
+affected consoles' cache the same way.
+
+Terrain carries a `/* TODO: */` note in `UI_WriteMinimapButtons`; it becomes a command and a pair of states
+(`Active`/`Inactive`) when the feature behind it exists, with its retail hotkey (Alt-T) bound in `share/config.cfg`
+next to Alt-G, Alt-A, Alt-R and Alt-F.
 
 ## Tests
 
