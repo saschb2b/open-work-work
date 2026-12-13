@@ -175,6 +175,13 @@ from the following client frame after the callback has returned.
 - F10 opens the menu through the established Open Work Work binding. Current Warsmash Java itself wires the upper menu button but not its
   keyboard F10 route.
 
+Save Game and [Save Replay](../../architecture/replays.md#save-replay) share `UI_MakeFileList` (#952).
+Copy the cloned MapListBoxBackdrop's `Backdrop` into the native list. Its separate `Texture` holds neither
+the fill nor the edge. The edit's ControlBackdrop already travels in `uiEditBox_t.background`. The client
+draws it white because the frame colour carries the selection highlight, which defaults to transparent.
+Both panels write their edit before the list, so a resolved `editTarget` starts with selection −1.
+Load Game hides SaveOnly and retains row zero for a nonempty list.
+
 ## Validation
 
 Do not validate this from the front-end menu: `svc_window` requires an active game connection. On a campaign map, verify:
