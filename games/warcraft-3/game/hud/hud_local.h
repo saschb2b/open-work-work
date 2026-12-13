@@ -136,6 +136,7 @@ typedef struct {
     LeaderBoard_t leaderboard;
     color32_t leaderboard_default_title_color;
     color32_t leaderboard_default_item_color;
+    float leaderboard_width; /* LeaderBoard.fdf's, which a board hung from the dialog row gives up (#521) */
     MultiBoard_t multiboard;
     /* Native frame the client sizes to the multiboard title; MultiboardTitleBackdrop's left edge follows it. */
     FRAMEDEF multiboard_width;
@@ -210,6 +211,7 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
                        struct wc3ScoreView_s const *view);
 void UI_LoadHudCinematic(void);
 void UI_LoadHudMessage(void);
+float UI_TimerDialogRowWidth(uint32_t player_num);
 void UI_LoadHudTimerDialogs(void);
 void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);

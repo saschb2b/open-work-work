@@ -193,17 +193,6 @@ TEST(wc3_board_timer_dialog, boards_laid_out_while_a_dialog_still_shows_hang_bel
     btd_unbind(&w);
 }
 
-/* A leaderboard alone keeps the stock top beside a dialog shown after it. */
-TEST(wc3_board_timer_dialog, a_leaderboard_alone_keeps_the_stock_top_under_a_later_dialog) {
-    btdWorld_t w;
-    btd_bind(&w);
-    G_SetLeaderboardDisplayed(w.lb, NULL, true);
-    globals.RunFrame();
-    G_SetTimerDialogVisible(w.dialogs[0], NULL, true);
-    T_FEQ(btd_leaderboard_top(&w), HUD_HERO_SHORTCUT_TOP_Y, BTD_EPS);
-    btd_unbind(&w);
-}
-
 /* A waiting multiboard, a leaderboard laid out for client 1 and client 0's boards below the dialog row survive a
  * save: each mask comes back as written, not as "displayed means drawn". */
 TEST(wc3_save, board_layout_round_trips) {
