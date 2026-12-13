@@ -161,7 +161,8 @@ registry row has another target type is not cast.
 | Rule | Procedures (stock rows) | When, on whom |
 | --- | --- | --- |
 | `ai_cast_holy_light`, unit target | Holy Light (`AHhb`) | as `ai_cast_heal`, but the friend must have lost the whole heal, `DataA` (`ai_heal_whole`, measured, #675) |
-| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Healing Wave (`AOhw`, `AChv`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`) and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
+| `ai_cast_healing_wave`, unit target | Healing Wave (`AOhw`, `ANhw`, `AChv`) | as `ai_cast_heal`, but any wound is enough (`ai_heal_any`, measured, #676) |
+| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`) and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
 | `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
 | `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one |
@@ -205,7 +206,7 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 | `AI_CAST_AREA_UNITS`, War Stomp (`AOws`) | 2 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | #674 |
 | `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
 | `ai_heal_whole`, Holy Light (`AHhb`, heals 600) | the whole heal lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | matches (#675) |
-| `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
+| `ai_heal_any`, Healing Wave (`AOhw`) | any wound | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | matches (#676); retail chose itself at 94% over the Footman stepped down to about 80%: which friend a heal goes to is #804 |
 | `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
 | `AI_CAST_SAVE_LIFE`, Divine Shield (`AHds`) | at or under 25% | at full life, 1.2 s into a fight with six Footmen and with one | #677 |
 | `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under 25% | at 32%, four Footmen around (one sample) | #678 |
@@ -381,6 +382,9 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
+
+`games/warcraft-3/game/tests/t_ai_cast_healing_wave.c` (`'wc3_ai_cast_healing_wave.*'`): a creep Shadow Hunter
+waves on a friend at 95% and sends no wave while no one is wounded.
 
 `games/warcraft-3/game/tests/t_ai_cast_holy_light.c` (`'wc3_ai_cast_holy_light.*'`): a creep Paladin does not light
 a friend missing 150 of 400 (more than a quarter, less than the heal) and lights one missing 220 of 5000.

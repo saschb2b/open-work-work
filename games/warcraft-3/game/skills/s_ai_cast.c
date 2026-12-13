@@ -23,7 +23,7 @@ typedef struct {
 
 #define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS: 1.29.2 cast Flame Strike on 2 but War Stomp only on 3 (#584, #674); enemies an area spell must reach
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
-#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light below, Healing Wave #676); a friend must have lost this much before a heal is spent on it
+#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 raised Divine Shield at full life (#677), Wind Walk at 32% (#678); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
@@ -288,7 +288,7 @@ static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f
  * spell (#584). */
 typedef bool (*aiHealNeed_t)(edict_t const *target, abilityitem_t const *item, uint32_t level);
 
-/* BZ_COMPAT_GUESS: AI_CAST_HEAL_MISSING of its life, for the heals not measured (Death Coil, Rejuvenation). */
+/* BZ_COMPAT_GUESS: AI_CAST_HEAL_MISSING of its life, for the heals not settled (Death Coil, Rejuvenation). */
 static bool ai_heal_share(edict_t const *target, abilityitem_t const *item, uint32_t level) {
     (void)item; (void)level;
     return ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING;
@@ -298,6 +298,13 @@ static bool ai_heal_share(edict_t const *target, abilityitem_t const *item, uint
  * down to 29% (298 missing at most) nor a 2000-life one at 80% (400 missing), and lit that one at once at 60%. */
 static bool ai_heal_whole(edict_t const *target, abilityitem_t const *item, uint32_t level) {
     return target->health.max_value - target->health.value >= S_SpellData(item->code, level, 1);
+}
+
+/* Healing Wave: any wound (#676). 1.29.2's creep Shadow Hunter waved at once on a Footman of its camp at 95% and on
+ * itself at 94% and 95%; a smaller wound was not tried. */
+static bool ai_heal_any(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    (void)item; (void)level;
+    return target->health.value < target->health.max_value;
 }
 
 /* Heals: the friend, the caster too where the row allows it, that `need` says is worth the heal and has the least
@@ -319,6 +326,10 @@ static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t le
 
 static bool ai_cast_holy_light(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return ai_cast_heal_if(caster, item, level, ai_heal_whole);
+}
+
+static bool ai_cast_healing_wave(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_any);
 }
 
 /* Buffs on a friend (Anti-magic Shell): the nearest of the caster and the friends that are fighting, that does not
@@ -445,7 +456,7 @@ static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t 
 static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_holy_light },
     { CAbilityDeathCoil, SPELL_TARGET_UNIT, ai_cast_heal },
-    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_healing_wave },
     { CAbilityRejuvination, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityAntiMagicShell, SPELL_TARGET_UNIT, ai_cast_buff },
     { CAbilitySpiritLink, SPELL_TARGET_UNIT, ai_cast_ally_buff },
@@ -507,8 +518,8 @@ static bool ai_cast_heals(ability_t const *ability) {
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
-            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_heal_ward ||
-                cast == ai_cast_heal_area;
+            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_healing_wave ||
+                cast == ai_cast_heal_ward || cast == ai_cast_heal_area;
     }
     return false;
 }
