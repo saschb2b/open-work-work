@@ -111,7 +111,7 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_ARMOR_TYPE MAKEFOURCC('r', 'a', 'r', 't') // fourcc; "Armor Type", steps up the defType order
 #define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
 
-static uint8_t G_PlacementFlags(cstring_t list) {
+uint8_t G_PlacementFlags(cstring_t list) {
     uint8_t flags = 0;
     cstring_t p = list;
 
@@ -153,7 +153,7 @@ static uint8_t G_PlacementFlags(cstring_t list) {
     return flags;
 }
 
-static bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water) {
+bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water) {
     uint8_t simple = prevented & (uint8_t)~(WC3_PATH_UNAMPH | WC3_PATH_NAGA_SHALLOW);
 
     /* Some shallow-water WPM cells carry UNBUILDABLE without the same
@@ -168,7 +168,7 @@ static bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool
            (pathing & CM_PATHING_UNSWIMMABLE);
 }
 
-static bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required) {
+bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required) {
     uint8_t const simple = required & (uint8_t)~WC3_PATH_UNAMPH;
     if ((pathing & simple) != simple) return false;
     if (!(required & WC3_PATH_UNAMPH)) return true;

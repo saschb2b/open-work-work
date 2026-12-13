@@ -289,8 +289,9 @@ void UI_LoadHudConsole(void) {
 static void UI_SetResourceTexts(gameClient_t *client, int32_t food_used, int32_t food_cap) {
     frameDef_t *const texts[3] = { hud.res.ResourceBarGoldText, hud.res.ResourceBarLumberText, hud.res.ResourceBarSupplyText };
     uint32_t const stats[3] = { PLAYERSTATE_RESOURCE_GOLD, PLAYERSTATE_RESOURCE_LUMBER, PLAYERSTATE_RESOURCE_FOOD_USED };
-    bool const observer = client->ps.stats[PLAYERSTATE_OBSERVER];
     gameClient_t const *view = G_ResourceBarClient(client), *named = view ? view : client;
+    /* The bar shows another's economy, or nobody's; a defeated observer's own is a player's bar (observers.md). */
+    bool const observer = view != client;
 
     FOR_LOOP(i, 3) texts[i]->Stat = observer ? 0 : stats[i], UI_SetTextPointer(texts[i], NULL);
     if (!observer) return;
@@ -482,7 +483,6 @@ void UI_WriteMinimapFrame(void) {
 void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t food_cap) {
     uint32_t upkeep_tier;
     cstring_t upkeep_text;
-    color32_t upkeep_color;
     int32_t gold_rate;
     gameClient_t *view;
 
@@ -533,11 +533,11 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
 
     upkeep_tier = G_GetPlayerUpkeepTier(view);
     upkeep_text = UI_UpkeepLabel(upkeep_tier);
-    upkeep_color = upkeep_tier > 1 ? MAKE(color32_t, 255, 64, 64, 255)
-                 : upkeep_tier == 1 ? MAKE(color32_t, 255, 200, 64, 255)
-                                    : MAKE(color32_t, 96, 255, 96, 255);
     UI_SetText(hud.res.ResourceBarUpkeepText, "%s", upkeep_text);
-    hud.res.ResourceBarUpkeepText->Font.Color = upkeep_color;
+    /* The string carries its colour (GlobalStrings.fdf's UPKEEP_NONE "|Cff00ff00No Upkeep") and ResourceBar.fdf
+     * sets none, so the text is white under it: DotA v6.83c's UPKEEP_NONE=v6.83c is white in 1.29.2. It was tinted
+     * by tier here, which turned a map's uncoloured text green. */
+    hud.res.ResourceBarUpkeepText->Font.Color = COLOR32_WHITE;
     /* With no food provided 1.29.2 shows the food used alone, in white (a retail probe map with one Footman drew a
      * white "2"); red marks food used over a real cap only. Every map without supply showed red before. */
     hud.res.ResourceBarSupplyText->Font.Color = food_cap > 0 && food_used > food_cap

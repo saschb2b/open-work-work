@@ -189,13 +189,14 @@ void G_SetMapUpgradeOverrides(mapInfo_t const *info) {
 }
 
 /* The base's value of a profile key: a custom upgrade's base's (the map's, when the map changes the base too), a
- * changed standard upgrade's own from the profile files. */
+ * changed standard upgrade's own from the profile files. It is composed with the map's edits for every player, so
+ * the player's own CustomKeys.txt is not read (G_DataConfigValue). */
 static cstring_t UpgradeBaseText(mapUpgrade_t const *u, cstring_t key) {
     char code[5] = { 0 };
     uint32_t const was = map_upgrade_asking;
     memcpy(code, &u->base, 4);
     if (u->base == u->row.id) map_upgrade_asking = u->base;
-    cstring_t const value = FindConfigValue(code, key);
+    cstring_t const value = G_DataConfigValue(code, key);
     map_upgrade_asking = was;
     return value;
 }

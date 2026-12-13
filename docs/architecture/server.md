@@ -92,6 +92,7 @@ The server fills this struct and passes it to `GetGameAPI`. It provides:
 | `SetModel` | Assign a model by name to an entity |
 | `MemAlloc` / `MemFree` | Server heap |
 | `SetPaused` | Gate authoritative simulation while keeping server transport alive |
+| `ClientIsLocal` | Whether a client entity's player plays on this machine (its connection is the loopback one): settings read from this machine's files, such as WC3's `CustomKeys.txt`, apply to that player only |
 | `WriteXxx` | Network message write helpers |
 
 ### `game_export_t` — entry points exported by the game library

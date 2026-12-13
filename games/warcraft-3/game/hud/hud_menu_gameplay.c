@@ -8,8 +8,9 @@
  * local_cvar_checkbox, docs/architecture/client-windows.md), from the table both Options screens share
  * (common/options_controls.h). Rows with nothing behind them are hidden, and the rows below take their places
  * (UI_TakePlace). A window resolves an anchor only to a frame it wrote before, so what hangs below a copy is copied
- * after it: Automatically Save Replays is a copy of Health Bars, Difficulty a copy of itself below that, and the
- * client's popup rows (gameplay_rows) copies of Difficulty's label and the Shadows popup below it.
+ * after it: Automatically Save Replays is a copy of Health Bars, Custom Keyboard Shortcuts and Difficulty copies of
+ * themselves below that, and the client's popup rows (gameplay_rows) copies of Difficulty's label and the Shadows popup
+ * below it.
  */
 #include "hud_local.h"
 #include "common/video_options.h"
@@ -40,26 +41,39 @@ static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *s
     return copy;
 }
 
-/* Health Bars in Enhanced Tooltips' place, Automatically Save Replays below it in Subgroup's, and Difficulty below
- * that in Custom Keys' place: the copy then stands for Difficulty (o->DifficultyLabel) so the popup rows follow. */
+/* Subgroup order in Enhanced Tooltips' place, Health Bars below it in Subgroup's (the Formation toggle's slot, which
+ * hangs from Subgroup), Automatically Save Replays below that, then Custom Keyboard Shortcuts and Difficulty in their
+ * own places below: the copies then stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's
+ * value and the popup rows follow. */
 static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
-    frameDef_t *box, *text, *label, *value;
-    if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->HealthBarsCheckBox || !o->HealthBarsLabel ||
-        !o->CustomKeysLabel || !o->DifficultyLabel || !o->DifficultyValue) {
+    frameDef_t *box, *text, *keys, *kval, *label, *value;
+    if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->FormationToggleCheckBox || !o->HealthBarsCheckBox ||
+        !o->HealthBarsLabel ||
+        !o->CustomKeysLabel || !o->CustomKeysValue || !o->DifficultyLabel || !o->DifficultyValue) {
         fprintf(stderr, "WC3 menu: GameplayPanel has no checkbox rows to place Automatically Save Replays among\n");
         return;
     }
-    UI_TakePlace(o->HealthBarsCheckBox, o->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(o->SubgroupCheckBox, o->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(o->HealthBarsCheckBox, o->FormationToggleCheckBox, NULL, NULL);
+    UI_SetGameMenuOptionsControl(o->SubgroupCheckBox, &options_controls[OPTC_SUBGROUP_ORDER]);
     UI_SetGameMenuOptionsControl(o->HealthBarsCheckBox, &options_controls[OPTC_HEALTH_BARS]);
-    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->SubgroupCheckBox, o->TooltipsCheckBox, o->HealthBarsCheckBox)) ||
+    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->FormationToggleCheckBox, o->SubgroupCheckBox, o->HealthBarsCheckBox)) ||
         !(text = EscGameplayCopy(o, o->HealthBarsLabel, o->HealthBarsLabel, o->HealthBarsCheckBox, box)) ||
-        !(label = EscGameplayCopy(o, o->DifficultyLabel, o->CustomKeysLabel, o->HealthBarsCheckBox, box)) ||
+        !(keys = EscGameplayCopy(o, o->CustomKeysLabel, o->CustomKeysLabel, o->HealthBarsCheckBox, box)) ||
+        !(kval = EscGameplayCopy(o, o->CustomKeysValue, o->CustomKeysValue, o->CustomKeysLabel, keys)) ||
+        !(label = EscGameplayCopy(o, o->DifficultyLabel, o->DifficultyLabel, o->CustomKeysLabel, keys)) ||
         !(value = EscGameplayCopy(o, o->DifficultyValue, o->DifficultyValue, o->DifficultyLabel, label)))
         return;
     UI_SetGameMenuOptionsControl(box, &options_controls[OPTC_AUTOSAVE_REPLAYS]);
     UI_SetText(text, "%s", UI_GetString(options_controls[OPTC_AUTOSAVE_REPLAYS].label));
+    UI_SetHidden(o->CustomKeysLabel, true), UI_SetHidden(o->CustomKeysValue, true);
     UI_SetHidden(o->DifficultyLabel, true), UI_SetHidden(o->DifficultyValue, true);
-    o->DifficultyLabel = label, o->DifficultyValue = value;
+    o->CustomKeysLabel = keys, o->CustomKeysValue = kval, o->DifficultyLabel = label, o->DifficultyValue = value;
+}
+
+/* The read-only Custom Keyboard Shortcuts row: the option as this player's map loaded with it (g_custom_keys.c). */
+void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *client) {
+    if (o->CustomKeysValue) UI_SetText(o->CustomKeysValue, "%s", UI_GetString(G_CustomKeysOn(client) ? "ON" : "OFF"));
 }
 
 /* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). gameplay_rows (HUD Layout, Player Colors), the
@@ -67,8 +81,7 @@ static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
  * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
     frameDef_t *const dead[] = { /* nothing behind them yet (docs/gameplay-and-sound-options.md#removed-retail-rows) */
-        o->TooltipsCheckBox, o->TooltipsLabel, o->SubgroupCheckBox, o->SubgroupLabel, o->FormationToggleCheckBox,
-        o->FormationToggleLabel, o->CustomKeysLabel, o->CustomKeysValue,
+        o->TooltipsCheckBox, o->TooltipsLabel, o->FormationToggleCheckBox, o->FormationToggleLabel,
     };
     frameDef_t *above;
     UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */

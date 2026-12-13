@@ -298,7 +298,7 @@ Four cheats exist for the campaign completion check
 ([campaign completion](games/warcraft-3/campaign-completion.md)), which plays missions headless through `com_cmdfile`:
 
 ```
-status                                 # STATUS map= t= player= ui= control= paused= result= score=, DIALOG lines
+status                                 # STATUS map= t= player= ui= control= paused= result= score= observer=, DIALOG lines
 roster [own|friend|neutral|enemy]      # ROSTER <entity> <rawcode> player= rel= kind= x= y= hidden= inv= life= [items=]
 roster destructable <rawcode> ...      # the living destructables of those rawcodes (a prison gate)
 fog on|off                             # FogEnable/FogMaskEnable for the issuer
@@ -313,8 +313,8 @@ the one command besides the score screen's own that the single-player score scre
 and pass it. `roster` writes its lines to stderr only (a campaign map has over a thousand units, more than the
 reliable channel carries) and `ROSTER_END <count>` to the console; `items=` lists a unit's carried items in slot
 order. `fog off` sets the same flags as a script's `FogEnable(false)`/`FogMaskEnable(false)`, so a later script call
-undoes it: a driver repeats it (1.29.2's `iseedeadpeople` survives the script; the chat cheat codes are not
-implemented). `god all` sets the same invulnerability flag as `god`, on every living unit, so units trained or
+undoes it: a driver repeats it (the `iseedeadpeople` chat cheat keeps units seen through a script's fog; the chat
+cheat codes are in [chat cheat codes](games/warcraft-3/chat-cheats.md)). `god all` sets the same invulnerability flag as `god`, on every living unit, so units trained or
 rescued later need it again.
 
 ## Console ownership

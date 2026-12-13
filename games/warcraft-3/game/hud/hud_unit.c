@@ -398,11 +398,18 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         FindConfigValue(art_code, G_ResearchField(STR_HOTKEY, research && !upgrade_research)),
         toggle_on ? FindConfigValue(art_code, STR_UNHOTKEY) : NULL, toggle_on);
     if (unit) {
+        /* The player's CustomKeys.txt between the data and the map's edits, a coordinate at a time (g_custom_keys.c) */
+        cstring_t const ck_x = G_CustomKeyUnitText(ability_code, STR_BUTTONPOS, MAKEFOURCC('u','b','p','x'));
+        cstring_t const ck_y = G_CustomKeyUnitText(ability_code, STR_BUTTONPOS, MAKEFOURCC('u','b','p','y'));
+        cstring_t const ck_tip = G_CustomKeyUnitText(ability_code, STR_TIP, MAKEFOURCC('u','t','i','p'));
+        cstring_t const ck_hotkey = G_CustomKeyUnitText(ability_code, STR_HOTKEY, MAKEFOURCC('u','h','o','t'));
         art = unit->art && *unit->art ? unit->art : art;
-        tip = unit->tip && *unit->tip ? unit->tip : tip;
+        tip = ck_tip ? ck_tip : unit->tip && *unit->tip ? unit->tip : tip;
         ubertip = unit->uberTip && *unit->uberTip ? unit->uberTip : ubertip;
-        hotkey = unit->hotkey && *unit->hotkey ? unit->hotkey : hotkey;
+        hotkey = ck_hotkey ? ck_hotkey : unit->hotkey && *unit->hotkey ? unit->hotkey : hotkey;
         buttonpos = NULL, x = unit->buttonPos[0], y = unit->buttonPos[1];
+        if (ck_x) sscanf(ck_x, "%u", &x);
+        if (ck_y) sscanf(ck_y, "%*u,%u", &y);
     }
     UI_CopyString(art_level, sizeof(art_level), research ? G_StringForLevel(art, level) : art);
     art_path = G_UIArtPath(art_level);
@@ -973,6 +980,10 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
         hero->data.UnitProfile->art : FindConfigValue(code, STR_ART);
     tip = hero->data.UnitProfile ? hero->data.UnitProfile->reviveTip : NULL;
     if (awaken) tip = hero->data.UnitProfile ? hero->data.UnitProfile->awakenTip : NULL;
+    /* The player's CustomKeys.txt (Revivetip, Awakentip) unless the map edits it (utpr, uawt). */
+    cstring_t const ck_tip = awaken ? G_CustomKeyUnitText(hero->class_id, "Awakentip", MAKEFOURCC('u','a','w','t')) :
+                                      G_CustomKeyUnitText(hero->class_id, "Revivetip", MAKEFOURCC('u','t','p','r'));
+    if (ck_tip) tip = ck_tip;
     ubertip = hero->data.UnitProfile ? hero->data.UnitProfile->uberTip : NULL;
     if (!art || !*art) {
         fprintf(stderr, "G_BuildHeroReturnButton: %s has no Art, no %s button\n", code, awaken ? "awaken" : "revive");

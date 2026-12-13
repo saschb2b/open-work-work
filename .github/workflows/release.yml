@@ -45,7 +45,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates openssh-client
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ env.TAG }}
@@ -68,7 +68,7 @@ jobs:
         run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
       - name: EOS SDK mirror
         if: vars.EOS_SDK_REPOSITORY != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ vars.EOS_SDK_REPOSITORY }}
           ref: ${{ vars.EOS_SDK_REF }}
@@ -116,9 +116,10 @@ jobs:
         # The LGPL's offer of the exact source, from the same place as the binaries: an asset of the release. "source"
         # in its name, the name build.sh's SOURCE.txt gives, so launchers never take it for the game's Linux build.
         run: for f in build/ffmpeg-src/ffmpeg-*.tar.xz; do cp "$f" "dist/$(basename "$f" .tar.xz)-source.tar.xz"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
+          compression-level: 0
           path: |
             dist/Open-Work-Work-${{ env.VERSION }}-x86_64.AppImage
             dist/open-work-work-${{ env.VERSION }}-linux-x86_64.tar.gz
@@ -131,7 +132,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ env.TAG }}
@@ -161,7 +162,7 @@ jobs:
         run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
       - name: EOS SDK mirror
         if: vars.EOS_SDK_REPOSITORY != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ vars.EOS_SDK_REPOSITORY }}
           ref: ${{ vars.EOS_SDK_REF }}
@@ -192,9 +193,10 @@ jobs:
       - name: Package
         # The installer players download and the zip every Windows copy updates from (dist-scripts/windows/package.sh).
         run: bash dist-scripts/windows/package.sh "$VERSION" dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
+          compression-level: 0
           path: |
             dist/Open-Work-Work-${{ env.VERSION }}-Setup.exe
             dist/open-work-work-${{ env.VERSION }}-windows-x64.zip
@@ -203,7 +205,7 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ env.TAG }}
@@ -215,7 +217,7 @@ jobs:
         run: |
           command -v cmake >/dev/null || brew install cmake
           command -v pkg-config >/dev/null || brew install pkgconf
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: build/macos-deps
           key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
@@ -227,7 +229,7 @@ jobs:
         run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
       - name: EOS SDK mirror
         if: vars.EOS_SDK_REPOSITORY != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ vars.EOS_SDK_REPOSITORY }}
           ref: ${{ vars.EOS_SDK_REF }}
@@ -262,9 +264,10 @@ jobs:
         run: >-
           "build/package/macos/app/Open Work Work.app/Contents/MacOS/openwarcraft3" -version
           | grep -qx -- "$VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
+          compression-level: 0
           path: |
             dist/Open-Work-Work-${{ env.VERSION }}-macos-arm64.dmg
             dist/open-work-work-${{ env.VERSION }}-macos-arm64.zip
@@ -277,11 +280,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ env.TAG }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

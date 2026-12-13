@@ -1539,8 +1539,10 @@ uint32_t CL_EntityOverlayMask(void) {
     return mask;
 }
 
-static bool CL_OrderQueueModifierDown(void) {
-    return (SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT)) != 0;
+/* The order words (CL_OrderModifierWords) for the modifiers held now, for orders the mouse gives in the world. */
+static cstring_t CL_HeldOrderWords(void) {
+    SDL_Keymod const m = SDL_GetModState();
+    return CL_OrderModifierWords((m & KMOD_SHIFT ? KEY_MOD_SHIFT : 0) | (m & KMOD_CTRL ? KEY_MOD_CTRL : 0));
 }
 
 static bool CL_IsShiftKey(int sym) {
@@ -1902,8 +1904,7 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
 
 static void CL_SendSmartPointCommand(float x, float y) {
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    SZ_Printf(&cls.netchan.message, CL_OrderQueueModifierDown()
-        ? "smartpoint %d %d queue" : "smartpoint %d %d", (int)x, (int)y);
+    SZ_Printf(&cls.netchan.message, "smartpoint %d %d%s", (int)x, (int)y, CL_HeldOrderWords());
 }
 
 static void CL_SendSmartCommand(float x, float y) {
@@ -1932,11 +1933,9 @@ static void CL_SendSmartCommand(float x, float y) {
         have_point = re.TraceLocation(&cl.viewDef, x, y, &point);
         MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
         if (have_point)
-            SZ_Printf(&cls.netchan.message, CL_OrderQueueModifierDown()
-                ? "smart %d %d %d queue" : "smart %d %d %d", entnum, (int)point.x, (int)point.y);
+            SZ_Printf(&cls.netchan.message, "smart %d %d %d%s", entnum, (int)point.x, (int)point.y, CL_HeldOrderWords());
         else
-            SZ_Printf(&cls.netchan.message, CL_OrderQueueModifierDown()
-                ? "smart %d queue" : "smart %d", entnum);
+            SZ_Printf(&cls.netchan.message, "smart %d%s", entnum, CL_HeldOrderWords());
     } else if ((have_point = re.TraceLocation(&cl.viewDef, x, y, &point))) {
         CL_SendSmartPointCommand(point.x, point.y);
     }
@@ -2453,7 +2452,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 if (cls.state != ca_active) break;
                 if (CL_WindowMouseEventWithMods(MENU_MOUSE_DOWN, event.button.x, event.button.y,
                                                 event.button.button, CL_BindMods(SDL_GetModState()))) break;
-                if (SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_DOWN, event.button.x, event.button.y, event.button.button, (CL_BindMods(SDL_GetModState()) & KEY_MOD_SHIFT) != 0 })) break;
+                if (SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_DOWN, event.button.x, event.button.y, event.button.button, CL_BindMods(SDL_GetModState()) })) break;
                 if (event.button.button == SDL_BUTTON_LEFT) {
                     mouse.event = UI_LEFT_MOUSE_DOWN;
                 } else if (event.button.button == SDL_BUTTON_RIGHT) {
@@ -2472,7 +2471,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 if (cls.state != ca_active) break;
                 if (CL_WindowMouseEventWithMods(MENU_MOUSE_UP, event.button.x, event.button.y,
                                                 event.button.button, CL_BindMods(SDL_GetModState()))) break;
-                if (SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_UP, event.button.x, event.button.y, event.button.button, (CL_BindMods(SDL_GetModState()) & KEY_MOD_SHIFT) != 0 })) break;
+                if (SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_UP, event.button.x, event.button.y, event.button.button, CL_BindMods(SDL_GetModState()) })) break;
                 if (event.button.button == SDL_BUTTON_LEFT) {
                     mouse.event = UI_LEFT_MOUSE_UP;
                 } else if (event.button.button == SDL_BUTTON_RIGHT) {
@@ -2490,7 +2489,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 if (cls.state != ca_active) break;
                 if (CL_WindowMouseEventWithMods(MENU_MOUSE_MOVE, event.motion.x, event.motion.y, 0,
                                                 CL_BindMods(SDL_GetModState()))) break;
-                SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_MOVE, event.motion.x, event.motion.y, 0, false });
+                SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_MOVE, event.motion.x, event.motion.y, 0, 0 });
                 /* Only the touch midpoint may drive an active touch pan.
                  * Real mouse hover remains available without moving that camera. */
                 if (!touch_pan.gesture) CL_MouseMotion(&event.motion);
@@ -2514,7 +2513,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                     if (cls.state != ca_active) break;
                     if (CL_WindowMouseEventWithMods(MENU_MOUSE_SCROLL, x, y,
                             MENU_MOUSE_PARAM(event.wheel.x, event.wheel.y), CL_BindMods(SDL_GetModState()))) break;
-                    SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_SCROLL, x, y, MENU_MOUSE_PARAM(event.wheel.x, event.wheel.y), false });
+                    SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_SCROLL, x, y, MENU_MOUSE_PARAM(event.wheel.x, event.wheel.y), 0 });
                     /* Discrete wheel ticks are bindable keys (MWHEELUP / MWHEELDOWN). */
                     if (cls.key_dest == key_console || event.wheel.y == 0)
                         break;
@@ -2765,8 +2764,7 @@ void IN_SelectUp(void) {
             if (re.TraceLocation(&cl.viewDef, r.x, r.y, &point)) {
                 CL_ResetSelectClickChain();
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                SZ_Printf(&cls.netchan.message, queue ? "point %d %d queue" : "point %d %d",
-                          (int)point.x, (int)point.y);
+                SZ_Printf(&cls.netchan.message, "point %d %d%s", (int)point.x, (int)point.y, CL_HeldOrderWords());
             } else {
                 CL_ResetSelectClickChain();
             }
@@ -2801,8 +2799,7 @@ void IN_SelectUp(void) {
         } else if (re.TraceLocation(&cl.viewDef, r.x, r.y, &point)){
             CL_ResetSelectClickChain();
             MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-            SZ_Printf(&cls.netchan.message, queue ? "point %d %d queue" : "point %d %d",
-                      (int)point.x, (int)point.y);
+            SZ_Printf(&cls.netchan.message, "point %d %d%s", (int)point.x, (int)point.y, CL_HeldOrderWords());
         } else {
             CL_ResetSelectClickChain();
         }
@@ -4141,10 +4138,18 @@ TEST(client_input, minimap_sdl_click_drag_release_over_hud) {
     T_EQ(cls.netchan.message.cursize, 0);
 
     /* Minimap right-click bypasses the HUD blocker and uses the normal Smart
-     * point-order path. Shift preserves the existing queued-order suffix. */
+     * point-order path. Shift preserves the existing queued-order suffix; Ctrl, with Subgroup order modifier key on,
+     * narrows the order to the Tab subgroup (selection-rules.md#subgroup-orders). */
     FOR_LOOP(j, 2) { cl.viewDef.camerastate[j].origin.x = 111; cl.viewDef.camerastate[j].origin.y = 222; }
-    FOR_LOOP(i, 2) {
-        SDL_SetModState(i ? KMOD_LSHIFT : KMOD_NONE);
+    FOR_LOOP(i, 4) {
+        static cstring_t const expect[4] = {
+            "smartpoint 300 400",
+            "smartpoint 300 400 queue",
+            "smartpoint 300 400 subgroup",
+            "smartpoint 300 400",
+        };
+        Cvar_Set("cl_subgroup_order", i == 2 ? "1" : "0");
+        SDL_SetModState(i >= 2 ? KMOD_LCTRL : i ? KMOD_LSHIFT : KMOD_NONE);
         SZ_Init(&cls.netchan.message, data, sizeof(data));
         event = (SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_RIGHT, .x = 10, .y = 20 } };
         T_EQ(SDL_PushEvent(&event), 1);
@@ -4153,7 +4158,7 @@ TEST(client_input, minimap_sdl_click_drag_release_over_hud) {
         CL_Input(); Cbuf_Execute();
         T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
         MSG_ReadString(&cls.netchan.message, command);
-        T_STREQ(command, i ? "smartpoint 300 400 queue" : "smartpoint 300 400");
+        T_STREQ(command, expect[i]);
         T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
         FOR_LOOP(j, 2) {
             T_FEQ(cl.viewDef.camerastate[j].origin.x, 111, 0.001f);
@@ -4161,6 +4166,7 @@ TEST(client_input, minimap_sdl_click_drag_release_over_hud) {
         }
     }
     SDL_SetModState(KMOD_NONE);
+    Cvar_Set("cl_subgroup_order", "0");
     SZ_Init(&cls.netchan.message, data, sizeof(data));
 
     /* Other HUD pixels must not become world selection, camera focus, or Smart orders. */

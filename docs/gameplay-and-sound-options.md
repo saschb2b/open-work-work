@@ -10,6 +10,8 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Mouse Scroll | `cl_camera_mouse_scroll_speed` | slider: Slow 200 to Fast 2600 world units per second, 1400 in the middle |
 | Gameplay | Disable Mouse Scroll | `cl_camera_edge_scroll` | checked is `0`: the screen edge does not scroll |
 | Gameplay | Keyboard Scroll | `cl_camera_scroll_speed` | slider as Mouse Scroll; the arrow keys and the gamepad stick |
+| Gameplay | Subgroup order modifier key | `cl_subgroup_order` | checkbox, off by default: holding Ctrl gives a right-click, a target click or a command only to the Tab subgroup ([Subgroup orders](games/warcraft-3/selection-rules.md#subgroup-orders)) |
+| Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/<date> <map>.owr` ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
@@ -124,9 +126,9 @@ volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy fla
 ## Removed retail rows
 
 Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with
-`UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Always show Health Bars
-takes Enhanced Tooltips' slot below Keyboard Scroll; Automatically Save Replays and Game Port hang below it in the FDF
-and follow.
+`UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Subgroup order modifier key takes
+Enhanced Tooltips' slot below Keyboard Scroll and Custom Keyboard Shortcuts the Formation toggle's below it; Always
+show Health Bars, Automatically Save Replays and Game Port hang below that in the FDF and follow.
 
 The main menu's Sound page lists its settings as the Video page does, "Label: control" per row. Its rows are a copy of
 the Video page's (`OptionsGfx_CopyVideoPanel`, renamed `SoundRows<name>`): Display's row moved into Gamma's place,
@@ -137,9 +139,7 @@ and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles 
 | Row | Why it is gone |
 |---|---|
 | Enhanced Tooltips | The HUD's tooltips are the game's "tip, then ubertip" text; a short form would need the game to author it per player. Comes back with that. |
-| Subgroup order modifier key | Orders always go to the whole selection; no subgroup-order mode exists. |
 | Enable Formation Movement toggle | Group moves always keep formation; the minimap's formation button has no preference behind it either (`hud_minimap_buttons.c`). |
-| Custom Keyboard Shortcuts | `CustomKeys.txt` is not read. Comes back with hotkey rebinding. |
 | Chat Support | Picked an IME language for 2002's chat box; read nowhere. Its cvar `ui_chat_support` is deleted. |
 | Ambient Sounds | An on/off switch; the Ambience slider replaces it ([Ambient and movement sounds](#ambient-and-movement-sounds)). |
 | Movement Sounds | Movement loops always play, on the effects bus; the Sound Effects slider covers them. |
@@ -158,12 +158,17 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
 - **Scroll sliders.** `MouseScrollSlider` and `KeyScrollSlider` carry `local_cvar_slider <cvar> 0:200 1:2600`, the main
   menu's linear scale, so either screen shows what the other set.
 - **Disable Mouse Scroll** carries `local_cvar_checkbox cl_camera_edge_scroll 1 0`: checked stores 0.
-- **Checkboxes.** Enhanced Tooltips, Subgroup order and Formation toggle are hidden ([Removed retail
-  rows](#removed-retail-rows)); Always show Health Bars takes Enhanced Tooltips' place. Automatically Save Replays is
-  a copy of Health Bars in Subgroup's place, its label `AUTOSAVE_REPLAY` (retail's main-menu string).
-- **Read-only rows.** Custom Keyboard Shortcuts is hidden; Difficulty is copied below Automatically Save Replays into
-  its place, because a window resolves an anchor only to a frame written before it and the copy is written after the
-  original. The copy becomes `hud.options.DifficultyLabel`, so HUD Layout and Player Colors hang below it.
+- **Checkboxes.** Enhanced Tooltips and Formation toggle are hidden ([Removed retail rows](#removed-retail-rows));
+  Subgroup order modifier key takes Enhanced Tooltips' place and Always show Health Bars Subgroup's (the Formation
+  toggle's slot, which hangs from Subgroup). Automatically Save Replays is a copy of Health Bars below it, its label
+  `AUTOSAVE_REPLAY` (retail's main-menu string).
+- **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
+  own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
+  original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`, so HUD Layout and Player
+  Colors hang below Difficulty. Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
+  each player as the dialog is written (`UI_ShowGameMenuCustomKeys`): the option as their map loaded, `Off` for a
+  player at another machine, whose card keeps the data ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)).
+  The option takes effect at the next map, so a game cannot change it, as in 1.29.2.
 - **Game Speed** stays disabled: it is the game's speed, not a client cvar.
 - Game Port is the main menu's alone: it binds the listening socket at startup.
 

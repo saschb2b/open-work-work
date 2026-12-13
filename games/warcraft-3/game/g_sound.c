@@ -429,7 +429,8 @@ void G_PlayAbilityEffectSound(uint32_t ability_id, vec2_t const *point) {
     cstring_t alias = G_AbilitySoundAlias(ability_id, false);
     UnitAckSounds_t const *row = alias ? G_AbilitySound(alias) : NULL;
     int sound = row ? G_RegisterAbilitySoundRow(row) : 0;
-    if (sound && point) {
+    /* The cast path played this cast's one-shot at its effect (issue #603); its handler's call would be a second. */
+    if (sound && point && !G_CastEffectSoundPlayed(ability_id)) {
         vec3_t origin = { point->x, point->y, CM_GetHeightAtPoint(point->x, point->y) };
         float volume = MAX(0.0f, MIN(1.0f, row->Volume / 127.0f));
         G_PlaySound(&origin, NULL, CHAN_RELIABLE, sound, volume, 1.0f, 0.0f);

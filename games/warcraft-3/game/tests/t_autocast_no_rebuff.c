@@ -4,8 +4,9 @@
  * the next unslowed one, a Priest does not stack Inner Fire. The nearest-unit pick of the shared acquisition used to
  * take a unit whose buff would only be refreshed, so a caster spent its mana on the same nearest unit after every
  * cooldown. Each case below puts two legal targets in range, the nearer one already carrying the ability's buff, and
- * lets the idle thinker cast in simulation frames: no test calls the autocast scheduler itself, except Bloodlust's,
- * whose targets must be attacking. */
+ * lets the idle thinker cast in simulation frames: no test calls the autocast scheduler itself, except Bloodlust's.
+ * The targets fight, an enemy attacking the caster and a friend attacking an enemy, as Slow, Curse, Faerie Fire and
+ * Inner Fire go to no other unit (t_autocast_slow_target.c). */
 
 #include "test.h"
 #include "../skills/s_skills.h"
@@ -138,6 +139,12 @@ static edict_t *nr_unit(float x, uint32_t player, UnitAbilities_t const *abiliti
     return unit;
 }
 
+/* `unit` attacks `victim` in melee: what makes a unit one that Slow or Inner Fire is for. */
+static void nr_fight(edict_t *unit, edict_t *victim) {
+    unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    order_attack(unit, victim);
+}
+
 static void nr_run(uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
@@ -160,8 +167,9 @@ static uint32_t nr_expiry(edict_t *unit, cstring_t buff) {
     return status ? status->timestamp : 0;
 }
 
-/* A caster with the case's autocast on, and two targets of its side, nearer and farther. A friendly ability whose
- * list names `self` may pick the caster, the nearest of all, so the caster carries the buff already. */
+/* A caster with the case's autocast on, and two targets of its side, nearer and farther, both fighting: an enemy
+ * attacks the caster, a friend an enemy between the two. A friendly ability whose list names `self` may pick the
+ * caster, the nearest of all, so the caster carries the buff already. */
 static edict_t *nr_scene(nrCase_t const *c, edict_t **near, edict_t **far) {
     uint32_t const side = c->side == NR_FRIEND ? 0 : 1;
     edict_t *caster = nr_unit(0, 0, &c->abils);
@@ -174,6 +182,9 @@ static edict_t *nr_scene(nrCase_t const *c, edict_t **near, edict_t **far) {
         (*far)->aiflags |= AI_FLYING;
     }
     if (c->side == NR_FRIEND) nr_buff(caster, c->buff);
+    edict_t *victim = c->side == NR_FRIEND ? nr_unit((NR_NEAR + NR_FAR) / 2.0f, 1, NULL) : caster;
+    nr_fight(*near, victim);
+    nr_fight(*far, victim);
     T_ASSERT(G_SetUnitAutocast(caster, c->code, true));
     return caster;
 }
@@ -222,6 +233,7 @@ TEST(wc3_autocast_no_rebuff, another_ability_s_buff_does_not_count) {
     nrWorld_t w = nr_begin();
     edict_t *caster = nr_unit(0, 0, &abils), *near = nr_unit(NR_NEAR, 1, NULL);
     nr_buff(near, "Bslo");
+    nr_fight(near, caster);
     T_ASSERT(G_SetUnitAutocast(caster, NR('A','0','s','l'), true));
     nr_run(NR_WAIT);
     T_ASSERT(G_UnitStatusLevel(near, NR('B','0','s','l')));
@@ -235,6 +247,8 @@ TEST(wc3_autocast_no_rebuff, the_buff_of_another_level_counts) {
     nrWorld_t w = nr_begin();
     edict_t *caster = nr_unit(0, 0, &abils), *near = nr_unit(NR_NEAR, 1, NULL), *far = nr_unit(NR_FAR, 1, NULL);
     uint32_t const held = nr_buff(near, "B0s2");
+    nr_fight(near, caster);
+    nr_fight(far, caster);
     T_ASSERT(G_SetUnitAutocast(caster, NR('A','0','s','2'), true));
     nr_run(NR_WAIT);
     T_ASSERT(G_UnitStatusLevel(far, NR('B','0','s','1')));

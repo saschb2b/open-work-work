@@ -115,16 +115,20 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
 - [Observers and referees](observers.md): the lobby's observer rows, an observer's vision, orders and end in 1.29.2
 - [Chat targets](chat.md): Enter to allies, Shift+Enter to everyone, observers and private lines, who receives each
+- [Chat cheat codes](chat-cheats.md): the codes a single-player game takes in chat, measured in 1.29.2
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
+- [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point.
+- [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group in.
+- [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
@@ -137,6 +141,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Human07 Mission Troubleshooting](human07-troubleshooting.md): mission-end, AI assault, removal, spawn, collision, and Birth regressions.
 - [Neutral Shops And Mercenary Camps](neutral-shops.md)
 - [Ability And Item Effects](ability-and-item-effects.md)
+- [Ability Effect Sounds](ability-effect-sounds.md): `Effectsound` at the cast's effect, a buff's `Effectsoundlooped` from its art.
 - [Eight Item Retail Behavior](eight-item-retail-behavior.md): invulnerability potion, item Immolation, Lion Horn aura, chain dispel, runes, and quest item caveats.
 - [Cyclone](cyclone.md): organic-enemy action lock, ROC BuffID fallback, TFT `organic` targs.
 - [Illusions](illusions.md): Mirror Image and Wand of Illusion; damage dealt/taken factors on the illusion's buff, timed life, dispel death.
@@ -205,6 +210,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Research Effects: Attack Speed, Armor Type, Auras, Ultravision, Lumber, Coverage](research-effect-coverage.md)
 
 - [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
+- [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 

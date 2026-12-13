@@ -36,6 +36,13 @@ static cheatToggleValue_t const cheat_toggle_values[] = {
  * gameplay relationship. Keep it out of GAMECLIENT so save compatibility does
  * not depend on which multiselect subgroup happened to own the HUD. */
 static uint32_t selection_focus[MAX_CLIENTS];
+/* The Tab subgroup one command's orders are narrowed to (the command ended in "subgroup"): set and cleared around
+ * that dispatch in G_ClientCommand, so like the focus it is input state and never saved. */
+typedef struct {
+    gameClient_t const *client; /* the ordering player; NULL while no command narrows */
+    uint32_t class_id;          /* the focused unit's type when the command came */
+} orderSubgroup_t;
+static orderSubgroup_t order_subgroup;
 #ifdef BZ_TESTS
 static uint32_t test_selection_checks;
 void G_ResetTestSelectionChecks(void) { test_selection_checks = 0; }
@@ -252,6 +259,13 @@ bool G_FocusSelectedUnit(gameClient_t *client, edict_t *ent) {
     if (!focus || !G_IsEntitySelected(client, ent)) return false;
     *focus = ent->s.number;
     return true;
+}
+
+/* Whether the order in dispatch reaches this unit: every selected unit, unless the command ended in "subgroup" (Ctrl
+ * with Subgroup order modifier key on), which narrows it to the focused unit's type, the Tab subgroup, as 1.29.2 does
+ * (selection-rules.md#subgroup-orders). */
+bool G_OrderSubgroupAdmits(gameClient_t const *client, edict_t const *ent) {
+    return order_subgroup.client != client || ent->class_id == order_subgroup.class_id;
 }
 
 bool G_CycleSelectionSubgroup(gameClient_t *client) {
@@ -3565,6 +3579,8 @@ void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
     uint32_t number;
 
     if (!ent || !ent->client || !text || !*text) return;
+    /* A single-player game's cheat code is no chat: it reaches no one and no trigger (g_chat_cheats.c, issue #623). */
+    if (G_ChatCheat(ent, text)) return;
     number = ent->client->ps.number;
     G_ChatDeliver(ent, text, all);
     strlcpy(g_chat_text, text, sizeof(g_chat_text));
@@ -3700,7 +3716,22 @@ clientCommand_t clientCommands[] = {
     { NULL }
 };
 
+static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+
+/* The client ends an order in "subgroup" when Ctrl is held and its Subgroup order modifier key option is on
+ * (cl_subgroup_order); the handlers never see the word, they see the narrowed selection through
+ * FOR_CONTROLLABLE_SELECTED_UNITS for this one command. */
 void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    bool const narrow = argc > 1 && argv && argv[argc - 1] && !strcmp(argv[argc - 1], "subgroup");
+    edict_t *main = narrow && ent && ent->client ? G_GetMainSelectedUnit(ent->client) : NULL;
+    orderSubgroup_t const outer = order_subgroup; /* a command a command runs keeps the outer one's narrowing */
+
+    if (main) order_subgroup.client = ent->client, order_subgroup.class_id = main->class_id;
+    G_DispatchClientCommand(ent, narrow ? argc - 1 : argc, argv);
+    order_subgroup = outer;
+}
+
+static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     /* Completed single-player gameplay has no valid simulation commands.
      * Leave score-window interactions on the normal validated game-owned
      * dispatcher; never pass the command through the minimap signal overlay.

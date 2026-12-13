@@ -42,6 +42,11 @@ Warcraft III assets and game data, plus the repository's own checks.
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
   - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
+  - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
+    worktrees (`oww_queue.py`). [Queue](../docs/retail-measurement.md#queue).
+  - `parity PROBE.j [--record]`: run both engines on one generated map or replay the saved retail observations
+    (`oww_parity.py`). [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
+    `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `retail MAP [--result NAME] [--driver CMD]`, `retail --cleanup`: retail 1.29.2 under Wine on an Xvfb and in a
     Wine prefix of its own, stopped on every way out (`oww_retail.py`,
     [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`.

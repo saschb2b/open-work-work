@@ -114,7 +114,7 @@ shadow splats (`sd_shadow_splat`, `wc3_shadow_splat`) read it; UI and unshaded l
   particles). The renderer copies it into the default, shadow-splat and particle programs, `MDLX_SetViewState` into
   the model programs, `R_W3ShadowShader` into the game's splats. Its uniforms are `u_lightMode`, `u_eye`, `u_toSun`,
   `u_sunColor` (`BZ_SCENE_UNIFORMS`; `UNIFORM_AT` in `renderer/shader_desc.h` names nested members).
-- **Light** (`enh_lighting`, `BZ_ENHANCED_LIGHT_GLSL` in `renderer/r_shader.h`). The packed lights are display-scale
+- **Light** (`enh_lighting`, `BZ_ENHANCED_LIGHT_GLSL` in `renderer/r_enhanced.h`). The packed lights are display-scale
   multipliers tuned against Classic's clip, so they are summed on that scale as Classic sums them, then:
   - a soft terminator: Classic's `max(N.L, 0)` with its corner replaced by a parabola over N.L in -0.25..0.25;
   - light 0, the sun with the scene ambient folded in, trades fill for key: the fill is tinted cool
@@ -126,15 +126,22 @@ shadow splats (`sd_shadow_splat`, `wc3_shadow_splat`) read it; UI and unshaded l
 
   `enh_tone` then takes 12 % of the saturation off bright pixels (sunlit grass loses its neon), rolls the brightest
   channel off from 0.84 on screen with the hue kept, and encodes. Pure team red in sun becomes (.91 .15 .15). At
-  night lit faces are no darker than Classic; shaded walls are about 27 % darker. ACES and AgX were measured and
-  darkened dusk and night by 30 to 60 %. The real-time shadow scales the key, as in Classic.
+  night the weaker key contributes less reflected light. ACES and AgX were measured and darkened dusk and night
+  by 30 to 60 %.
+
+  **Indirect light** approximates light reflected from the environment. Where the key falls short of its flat,
+  sunlit value, up to 28 % of the difference returns as cool skylight on upward faces and warm ground light
+  underneath. The fraction scales with the brightness of the key. Fully lit flat ground retains its calibration.
+  [Real-time shadows](architecture/model-shader.md#real-time-shadows) soften with caster distance before this step.
 - **Material** (`enh_material`, `enh_relief`). Classic art has only colour textures, so the material is derived: a rim
   of extra light at grazing views of up-facing faces (zero on flat ground from the game camera), a broad sun sheen
   gated by the texel's darkest channel (pale stone, metal and bone shine; grass, cloth, gold and team colour do not),
-  and painted relief, Mikkelsen's derivative bump of the texel's luma read with a mip bias of 1.5 so it does not
-  flicker when the camera pans. Models get relief everywhere; terrain only where `u_surface` (`surfaceKind_t`, set
-  per layer in `R_DrawTerrainSegment`) says cliff, since on ground tiles the taps would read the neighbouring atlas
-  tile at cell edges.
+  and painted relief from the change in texel brightness across the surface. Models and cliffs sample a smoother
+  mip with a bias of 1.5. Ground tiles share a texture atlas, so that wider footprint could cross a tile edge.
+  `_W3M_DrawWorld` sets `SURFACE_ATLAS` for ground and blight and restores `SURFACE_PLAIN` before splats.
+  Atlas relief uses the existing colour sample at 65 % height. The alpha mask fades the slope at transitions
+  and never contributes to height. The driver test in `tests/test_terrain_relief.inc` checks opposite slopes,
+  a mask-only edge, plain splats and Classic lighting.
 - **Water** (`r_water`, its own Graphics row; `enh_water`, `BZ_ENHANCED_WATER_GLSL`, `u_surface` water and
   `u_waterMode`). It is independent of Lighting: Enhanced water runs under Classic lighting too (the water surface
   alone goes through the Enhanced light), and Classic water under Enhanced lighting is the plain textured surface lit

@@ -16,11 +16,13 @@
 /* Layout frame draw function pointer */
 typedef void (*layoutDrawFunc_t)(uiFrame_t const *frame, rect_t const *screen);
 
+/* One mouse event for the authored layout; mods are the KEY_MOD_* bits held with it, which a command button's order
+ * turns into words (CL_OrderModifierWords). */
 typedef struct {
     menuMouseEvent_t event;
     int x, y;
     int32_t param;
-    bool shift_held;
+    uint32_t mods;
 } layoutMouseEvent_t;
 
 /* Layout system functions (implemented in cl_unit_layout.c) */
@@ -54,7 +56,8 @@ void SCR_DrawLoadingLayout(void);
 bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *event);
 bool SCR_LayoutScrollTextAreaAt(handle_t layout, vec2_t const *point, int wheel_y);
 float SCR_LayoutTextAreaMaxScroll(uiFrame_t const *frame);
-bool SCR_LayoutKeyEvent(int key, bool shift_held);
+bool SCR_LayoutKeyEvent(int key, uint32_t mods);
+cstring_t CL_OrderModifierWords(uint32_t mods);
 
 /* Gamepad presentation reuses server-authored command frames and modal hit targets. */
 void SCR_GamepadBeginUIFrame(void);

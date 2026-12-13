@@ -610,6 +610,8 @@ static void Cvar_Alias_f(void) {
 /* Alias migration may retire old cvars only before modules retain cvar pointers. */
 void Cvar_EndConfig(void) { aliases_open = false; }
 
+static void Cvar_InitOptions(void);
+
 void Cvar_Init(void) {
     aliases_open = true;
     Cmd_AddCommand("cvar_alias", Cvar_Alias_f);
@@ -710,7 +712,13 @@ void Cvar_Init(void) {
     Cvar_GetD("r_fxaa",           "0",                 CVAR_ARCHIVE | CVAR_UI, "FXAA on the 3D view: 0=off, 1=on");
     Cvar_GetD("r_gamma",          "1",                 CVAR_ARCHIVE | CVAR_UI,
               "display gamma over the whole frame: 1=unchanged, above 1 brighter, below darker");
-    Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");
+    Cvar_InitOptions();
+}
+
+/* The Options screens' Sound and Gameplay settings: archived, and offered to a game's in-game Options dialog (CVAR_UI),
+ * which edits them through server-authored cvar controls (docs/gameplay-and-sound-options.md). */
+static void Cvar_InitOptions(void) {
+    Cvar_GetD("s_volume",        "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");
     Cvar_GetD("s_responses",      "1",                 CVAR_ARCHIVE | CVAR_UI, "play unit responses (spoken replies)");
     Cvar_GetD("s_mastervolume",   "1",                 CVAR_ARCHIVE | CVAR_UI, "volume of everything heard: 0.0..1.0");
     Cvar_GetD("s_voicevolume",    "1",                 CVAR_ARCHIVE | CVAR_UI, "speech volume (dialogue, unit responses): 0.0..1.0");
@@ -729,6 +737,10 @@ void Cvar_Init(void) {
               "arrow keys' and gamepad stick's scroll speed, world units per second; config.cfg sets 1400");
     Cvar_GetD("cl_camera_mouse_scroll_speed", "1400",  CVAR_ARCHIVE | CVAR_UI, "screen edge scroll speed, world units per second");
     Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
+    Cvar_GetD("cl_subgroup_order", "0",                CVAR_ARCHIVE | CVAR_UI,
+              "1=holding Ctrl gives an order only to the selection's highlighted (Tab) subgroup");
+    Cvar_GetD("cl_custom_keys",   "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "1=read the player's own hotkeys and button positions (CustomKeys.txt) at each map load");
     Cvar_GetD("r_player_colors",  "1",                 CVAR_ARCHIVE | CVAR_UI,
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
 }
