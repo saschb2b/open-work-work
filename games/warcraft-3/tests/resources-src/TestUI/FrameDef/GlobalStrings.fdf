@@ -56,4 +56,6 @@ StringList {
     COLON_MESSAGE_OBSERVERS "Fixture To Observers:",
     COLON_MESSAGE_PLAYER "Fixture To %s:",
     COLON_MESSAGE_SINGLEPLAYER "Message:",
+    CHEATENABLED "Fixture Cheat enabled!",
+    CHEATDISABLED "Fixture Cheat disabled!",
 }
