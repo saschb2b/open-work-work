@@ -128,7 +128,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point.
-- [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group in.
+- [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group and a player's right-clicked selection in.
 - [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
