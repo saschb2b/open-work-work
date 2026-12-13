@@ -78,7 +78,8 @@ the scene viewport and scissor are still bound, so it covers exactly the 3D
 view, stays below every HUD layer, and is unaffected by `r_hud`. Mask
 textures keep their own alpha: `DreamFilter_Mask` is a JPEG BLP whose alpha is
 0 at the centre and about 38% on average, which gives the Gul'dan vignette
-its clear centre.
+its clear centre. The same fields carry the dim behind a script dialog when the
+map shows no filter ([JASS dialogs](jass-dialogs.md)).
 
 This is a network protocol change; protocol 23 rejects older peers. The
 portrait meaning change is part of the serialized player contract, so the WC3
