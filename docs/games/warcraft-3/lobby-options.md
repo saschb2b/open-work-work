@@ -53,8 +53,9 @@ options live for the process; whether 1.29.2 keeps them between games is not mea
 The read-only lobby summary is a separate tree. `GameChatroom.fdf` supplies an empty `AdvancedOptionsContainer`
 below the map. Bind `AdvancedOptionsDisplay.fdf` there and fill it from `GameSetup_Options()` on each map or lobby
 update so guests and saved lobbies see the host's settings. Checkbox values use GlobalStrings' YES and NO.
-Observers and Visibility use the same localized rows as the create screen. Single-player Custom Game hides the
-container. In the lobby a W3I with `hide_minimap_in_preview_screens` shows `Minimap-Unknown.blp` in the preview
+Observers and Visibility use the same localized rows as the create screen. The summary stays hidden while every
+option it lists is at a new game's default (Lock Teams and Teams Together on, No Observers, Visibility Default),
+as 1.29.2 does (#1277). Single-player Custom Game hides the container. In the lobby a W3I with `hide_minimap_in_preview_screens` shows `Minimap-Unknown.blp` in the preview
 frame even when the map contains a picture (WarChasers, #1011). See `menu_lobby_summary.*`.
 
 ## Measured in 1.29.2
@@ -98,6 +99,9 @@ the mouse wrongly), a copy of `(4)Adrenaline.w3x` whose `war3map.j` adds a 5 s p
 - **LAN lobby display:** with Random Races every race reads Random without the popup arrow; with Full Observers or
   Referees the lobby grows to 12 rows and the team popup adds Observer or Referee; the right pane shows
   `AdvancedOptionsDisplay.fdf` (Yes/No per option) under the map info.
+- **Summary only for changed options** (#1277, the host on Booty Bay): with all defaults the map panel ends after
+  Tileset. Ticking Random Hero, or unticking Lock Teams, shows all seven rows. The guest's view of a default lobby
+  is not measured separately; it gets the same transmitted options.
 - Start is refused while every player is on one team ("All players are currently on the same team...").
 
 ## What the game does

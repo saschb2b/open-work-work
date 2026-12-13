@@ -53,6 +53,12 @@ static void AdvancedOptions_Rows(uint32_t bits, frameDef_t *observers, frameDef_
 
 /* The lobby shows the host's transmitted flags independently of the local create screen's checkboxes. */
 void AdvancedOptions_Summary(AdvancedOptionsDisplay_t const *display, uint32_t bits) {
+    uint32_t shown = WC3_MAP_OBSERVER_MASK | WC3_MAP_FOG_MASK;
+
+    FOR_LOOP(i, WC3_OPT_CHECKS) shown |= wc3_option_checks[i].flags;
+    /* 1.29.2 shows the summary only once an option it lists differs from a new game's (#1277: none with defaults,
+     * there with Random Hero or without Lock Teams); it was always shown. */
+    UI_SetHidden(display->AdvancedOptionsDisplay, (bits & shown) == WC3_GAME_OPTIONS_DEFAULT);
     FOR_LOOP(i, WC3_OPT_CHECKS) {
         wc3GameOptionCheck_t const *check = &wc3_option_checks[i];
         frameDef_t *value = UI_FindChildFrame(display->AdvancedOptionsDisplay, check->label);
