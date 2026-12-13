@@ -565,8 +565,9 @@ host address across refreshes while that host remains listed.
 
 The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\value` list: `hostname`, `mapname`,
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
-reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), and for a running game
-`game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
+reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), `host` (the host player's
+name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), and for a
+running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
 as 0, so a key is added without a protocol bump: an older client skips it and an older host's games read as 0.
 
 Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
