@@ -101,7 +101,7 @@ class SaveGame(unittest.TestCase):
 class ReplayToGuest(unittest.TestCase):
     def run_replay(self, run: Path, guest_bytes: bytes):
         """replay_to_guest against two made-up games: the host's log has the offer, the guest's the received replay;
-        each home holds a LastReplay.owr. Returns the checks and the host's command files."""
+        each home holds a LastReplay.owr. Only Yes on the guest replaces its named file."""
         host = instance(run)
         guest = lan_pair.Instance("Guest1", "native", run, argparse.Namespace(slow_guest=0, keep=False))
         (host.dir / "log.txt").write_text("SV_SendStorage: offering LastReplay (4 bytes) to Guest1\n",
@@ -117,6 +117,12 @@ class ReplayToGuest(unittest.TestCase):
             if (host.dir / "cmd").exists():
                 taken.append((host.dir / "cmd").read_text(encoding="utf-8").splitlines())
                 (host.dir / "cmd").unlink()
+            cmd = guest.dir / "cmd"
+            if cmd.exists():
+                lines = cmd.read_text(encoding="utf-8").splitlines()
+                cmd.unlink()
+                if lines == ["click_at 548 429"]:
+                    (guest.dir / "home/warcraft-3/replays/GuestOnly.owr").write_bytes(guest_bytes)
         results = []
         with mock.patch.object(lan_pair.time, "sleep", side_effect=game_runs):
             lan_pair.replay_to_guest(host, guest, lambda label, ok: results.append(ok) or ok)
@@ -127,7 +133,7 @@ class ReplayToGuest(unittest.TestCase):
         """--replay: the host ends the game to the score screen, and the guest's file must be the host's."""
         with tempfile.TemporaryDirectory() as tmp:
             results, taken = self.run_replay(Path(tmp), b"game")
-            self.assertEqual(results, [True, True, True])
+            self.assertEqual(results, [True, True, True, True, True, True])
             self.assertEqual(taken, [["cmd gameresult_quit"]])
 
     def test_another_replay_on_the_guest_fails(self):

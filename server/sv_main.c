@@ -109,7 +109,7 @@ bool SV_TakeSessionPresentation(sessionRequest_t *request) {
 }
 
 bool SV_TakeSessionTransition(sessionRequest_t *request) {
-    if (sv_session_transition.type == SESSION_NONE) return false;
+    if (sv_session_transition.type == SESSION_NONE || SV_ReplayTransferPending()) return false;
     *request = sv_session_transition;
     sv_session_transition.type = SESSION_NONE;
     return true;

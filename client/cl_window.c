@@ -1,7 +1,9 @@
 #include "client.h"
 #include "cl_replay.h"
+#include "common/replay_chooser.h"
 #include "menu_text_input.h"
 #include <ctype.h>
+#include <errno.h>
 #include <SDL2/SDL.h>
 
 #define MAX_WINDOW_SCROLL_VALUES 32 // entries; bounds retained scroll state; used per transient window
@@ -52,6 +54,7 @@ typedef struct clientWindow_s {
     uint32_t num_edit_values;
     clientWindowList_t list_values[MAX_WINDOW_LIST_VALUES];
     uint32_t num_list_values;
+    struct localReplay_s *files; /* only a guest's private replay chooser */
     uint32_t open_popup; /* frame number of the cvar popup whose menu is open; 0 = none */
     struct clientWindow_s *prev, *next;
 } clientWindow_t;
@@ -591,6 +594,8 @@ static cstring_t CL_WindowListSelectedText(uiFrame_t const *frame, int16_t selec
     return out->data;
 }
 
+#include "cl_window_replay.inc"
+
 /* Only a chooser with a fetch command treats a trailing slash as navigation, never as an editable file. */
 static bool CL_WindowFolder(uiFrame_t const *frame, int16_t row, char name[CMDARG_LEN]) {
     uiListBox_t const *list = frame->buffer.data;
@@ -604,11 +609,16 @@ static void CL_WindowPickRow(clientWindow_t *window, uiFrame_t const *frame, cli
     char selected_text[CMDARG_LEN];
     uint32_t const now = SDL_GetTicks();
     bool const twice = pick->clicked && pick->selected == row && now - pick->click_ms < 500;
+    if (window->files && frame->number != window->files->list) return;
     pick->selected = row;
     pick->clicked = !twice;
     pick->click_ms = now;
     if (CL_WindowFolder(frame, row, selected_text)) {
         if (twice) {
+            if (window->files) {
+                CL_LocalReplayBrowse(window, selected_text);
+                return;
+            }
             char cmd[sizeof(wire->fetchCommand) + CMDARG_LEN + 4];
             snprintf(cmd, sizeof(cmd), "%s \"%s\"", wire->fetchCommand, selected_text);
             Cmd_ForwardToServer(cmd);
@@ -632,6 +642,7 @@ static void CL_WindowPickRow(clientWindow_t *window, uiFrame_t const *frame, cli
 
 static bool CL_WindowControlValue(clientWindow_t *window, cstring_t id, windowTextOut_t *out) {
     if (!window || !id || !*id || !out || !out->data || out->size == 0) return false;
+    if (window->files) return false; /* private control values never expand into a server command */
     FOR_LOOP(i, SCR_NumFrames()) {
         uiFrame_t const *frame = SCR_Frame(i);
         if (!frame || !frame->buffer.data) continue;
@@ -918,6 +929,7 @@ static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
         if (frame && frame->buffer.data && frame->buffer.size >= sizeof(uiListBox_t))
             ((uiListBox_t *)frame->buffer.data)->selectedIndex = value->selected;
     }
+    CL_LocalReplayDisplay(window);
     CL_WindowApplyGates();
     CL_WindowApplyCvarBindings();
     CL_WindowApplyPopups(window);
@@ -1104,6 +1116,7 @@ static void CL_WindowActivateFrame(clientWindow_t *window, uiFrame_t const *fram
     size_t const blackout_command_len = sizeof(UI_WINDOW_BLACKOUT_COMMAND_PREFIX) - 1;
     windowCvar_t binding;
     if (!window || !frame || window->blackout) return;
+    if (CL_LocalReplayAction(window, frame->onclick)) return;
     if (CL_WindowRunCvarTransactionCommand(window, frame->onclick)) return;
     bool const cvar = CL_WindowCvarBinding(frame, &binding);
     if (CL_WindowPopupCommand(frame) || (cvar && binding.kind == WINDOW_CVAR_POPUP)) {
@@ -1216,6 +1229,7 @@ void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout) {
         }
         if (cl_windows.edit_window == window) CL_WindowBlurEdit();
         if (cl_windows.slider_drag == window) CL_WindowEndSliderDrag();
+        CL_LocalReplayRelease(window);
         SAFE_DELETE(window->layout, MemFree);
     }
     window->camera_namespace = CL_WindowNewCameraNamespace();
@@ -1233,6 +1247,7 @@ void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout) {
     {
         rect_t root = CL_WindowRoot(window);
         CL_WindowPrepareState(window, &root);
+        CL_LocalReplayOpen(window);
         FOR_LOOP(i, SCR_NumFrames()) {
             uiFrame_t const *frame = SCR_Frame(i);
             if (CL_WindowIsEditBox(frame)) {
@@ -1268,6 +1283,7 @@ void CL_WindowClose(uint32_t id) {
     }
     if (cl_windows.slider_drag == window) CL_WindowEndSliderDrag();
     SCR_ReleaseWindowCameraEvents(window->camera_namespace);
+    CL_LocalReplayRelease(window);
     CL_WindowUnlink(window);
     SAFE_DELETE(window->layout, MemFree);
     MemFree(window);

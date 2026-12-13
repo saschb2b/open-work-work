@@ -5,6 +5,7 @@
 #include "../client/client.h"
 #include "../client/ui_layout.h"
 #include "keys.h"
+#include "common/replay_chooser.h"
 
 void test_client_stubs_init(void);
 void test_client_stubs_clear_cvars(void);
@@ -24,7 +25,12 @@ void Test_WindowChooser(uint32_t id, cstring_t rows, cstring_t fetch) {
     uiEditBox_t edit = { .textColor = COLOR32_WHITE, .cursorColor = COLOR32_WHITE, .maxChars = 63, .enterTarget = 2,
                          .enables = 2 };
     uiListBox_t list = { .itemHeight = 0.05f, .selectedIndex = -1, .editTarget = 4, .enables = 3 };
-    cstring_t const strings[] = { "save \"{GateEditBox}\"", "delete \"{GateList}\"", "", rows };
+    bool const local = !strncmp(fetch, UI_REPLAY_LOCAL, strlen(UI_REPLAY_LOCAL));
+    bool const ask = !strcmp(fetch, UI_REPLAY_CONFIRM);
+    cstring_t const strings[] = {
+        ask ? UI_REPLAY_CONFIRM : local ? UI_REPLAY_SAVE : "save \"{GateEditBox}\"",
+        local ? UI_REPLAY_DELETE : "delete \"{GateList}\"", ask ? UI_REPLAY_NAME : "", rows
+    };
     strlcpy(list.fetchCommand, fetch, sizeof(list.fetchCommand));
     uint32_t at[4], used = 1;
     FOR_LOOP(i, 4) at[i] = used, used += (uint32_t)strlcpy((string_t)arena + used, strings[i], sizeof(arena) - used) + 1;

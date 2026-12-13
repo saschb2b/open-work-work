@@ -330,6 +330,8 @@ struct game_export {
     void (*ClientInput)(edict_t *ent, inputCmd_t const *cmd);
     /* A text of the player's own that its client sent before begin (CL_GameUserText; WC3: CustomKeys.txt). */
     void (*ClientUserText)(edict_t *ent, cstring_t text);
+    /* The recipient acknowledged the bytes offered by SendStorage with their matching checksum. */
+    void (*ClientStorageReady)(edict_t *ent, gameStorageKind_t kind);
     /* Read destination metadata and write the loading layout into the multicast buffer, before LoadMap. */
     bool (*PrepareMap)(cstring_t mapFilename);
     void (*ClientBegin)(edict_t *ent);

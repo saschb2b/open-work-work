@@ -81,6 +81,8 @@ static inline bool WC3_ScoreCellValue(wc3ScorePlayerSnapshot_t const *p,
 typedef enum {
     WC3_SCORE_REPLAY_NONE,  /* no button: the game was not recorded here, or a replay's own score screen */
     WC3_SCORE_REPLAY_OFFER, /* Save Replay, which opens the Save Replay panel */
+    WC3_SCORE_REPLAY_WAITING, /* still receiving this recording */
+    WC3_SCORE_REPLAY_GUEST, /* the panel edits only the guest's local files */
     WC3_SCORE_REPLAY_SAVED, /* Replay Saved, greyed, after the panel saved one */
 } wc3ScoreReplay_t;
 

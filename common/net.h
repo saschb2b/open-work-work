@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 64 // v64: chooser fetchCommand opens directory rows on double click. v63 edits them as files.
+#define BZ_PROTOCOL_VERSION 65 // v65: local replay chooser actions. v64 would forward them instead of editing local files.
+                               // v64: chooser fetchCommand opens directory rows on double click. v63 edits them as files.
                                // v63: a terrain mask's cell on a tile's south-west corner holds that corner and its
                                // other cells the tile's read (WC3_IsBlightedAt, issue #1029); a v62 client read every
                                // cell as the corner nearest it;

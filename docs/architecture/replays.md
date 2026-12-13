@@ -33,9 +33,10 @@ A LAN guest still ends up with the game's replay, as 1.29.2's guest wrote its ow
 `LastReplay.owr` to every player's machine (`G_SendScoreReplay` in `g_score_replay.c`, `gi.SendStorage` with
 `GAME_STORAGE_REPLAY`), where it replaces that machine's `LastReplay.owr`. It goes as a multiplayer save does
 ([save transfer](network.md#save-transfer-protocol-52)): the guest fetches it while its score screen or end dialog shows.
-A guest that leaves before the last piece keeps its previous `LastReplay.owr`; the host's copy holds every player's
-view, so the guest watches it from its own seat as the host would. `tools/lan_pair.py --guest native --replay` checks
-it end to end (the host loses, quits to its score screen, and the guest's file must equal the host's).
+The host's copy holds every player's view. The first OK queues the session transition while the server finishes
+serving the recording. Each guest releases its offer with a matching `saveready`, a disconnect or 30 seconds
+without progress on a pending exit. A guest disconnected before installation keeps its previous recording.
+`tools/lan_pair.py --guest native --replay` compares the two files and saves a named copy on the guest alone.
 
 ## Lifecycle
 
@@ -188,10 +189,9 @@ Not measured: the folder of a campaign mission's replay.
 
 ## Save Replay
 
-Once the replay has ended with the score screen, the game shows Save Replay on the score screen of each player whose
-client is on this machine (`G_OfferScoreReplay` in `g_main.c`, the per-viewer `wc3ScoreView_t.replay`); a LAN guest
-gets the replay (see [who is recorded](#what-is-recorded)) but no Save Replay yet: its panel would list and write the
-guest's own replays folder, which the game on the host cannot see (#948). The panel is ScoreScreen.fdf's `SaveReplayPanel` in a window of its own
+Once recording ends, `G_OfferScoreReplay` in `g_main.c` offers Save Replay to local score viewers. A LAN guest's
+`wc3ScoreView_t.replay` stays in WAITING until `ClientStorageReady` confirms receipt of this game's replay.
+The panel is ScoreScreen.fdf's `SaveReplayPanel` in a window of its own
 (`hud/hud_save_replay.c`, `BZ_WC3_WINDOW_SAVE_REPLAY`, a presentation window, so it draws over the score screen), its
 list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_list.c`). The commands are
 `g_score_replay.c`'s and answer only the viewer the button was offered to:
@@ -210,6 +210,12 @@ Each score viewer owns a relative folder ending in `/` or empty at the root. The
 `FS_ReplayDirectory` checks every directory component for links before listing or editing. The chooser uses the same
 icons as View Replay, with `UILABEL_ICONS` on the visible label only. Its hidden value keeps the trailing slash.
 Protocol 64 gives a list with a fetch command two clicks on that value within 500 ms to request its children.
+For guests, protocol 65 sends `local_replays scorescreen_replay` as the fetch command and only the three icon
+indices and parent label as list data. The receiving client fills the rows, navigates, edits and confirms in
+`client/cl_window_replay.inc`. The game gets only `overwrite`, `delete` or `saved` after the command name.
+The client fills the translated question's placeholder with its pending choice. Yes uses that choice alone.
+Guest commands cannot reach the host's file handlers, and private controls never expand into outgoing commands.
+
 For the shared chooser's borders and initial selection see
 [the in-game menu](../games/warcraft-3/in-game-menu.md).
 
@@ -255,6 +261,9 @@ A guest's copy: `games/warcraft-3/game/tests/t_score_replay_guests.c` (`test wc3
 checks the game sends `LastReplay` to every player's machine once a recorded game's score screen is up, and nothing
 for an unrecorded one; `test_server_save_transfer.c` (`test server-net 'server_save_transfer.the_hosts_replay*'`)
 carries the host's replay to the guest's machine through the real server and client, over the guest's last one.
+`test_server_client_local_replay.c` covers an early OK, a stale receipt, an idle transfer and a forbidden destination.
+`t_score_replay_guest_panel.c` checks the guest cannot edit host files. `test_net_window_guest_replay.c` drives
+the private panel through save, overwrite and delete with an installed recording.
 
 `games/warcraft-3/tests/test_server_replay_finish.c` (`test server-net 'server_replay_finish.*'`) ends a recording
 with the score screen queued and checks that the score screen is in `LastReplay.owr` and what is sent after is not.

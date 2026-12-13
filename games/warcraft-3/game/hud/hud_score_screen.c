@@ -482,8 +482,10 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
             ? (float)start / (float)max_scroll : 0.0f;
     }
 
-    if (score->ScoreScreenSaveReplayButton)
-        UI_SetHidden(score->ScoreScreenSaveReplayButton, !view || view->replay != WC3_SCORE_REPLAY_OFFER);
+    if (score->ScoreScreenSaveReplayButton) {
+        bool const offer = view && (view->replay == WC3_SCORE_REPLAY_OFFER || view->replay == WC3_SCORE_REPLAY_GUEST);
+        UI_SetHidden(score->ScoreScreenSaveReplayButton, !offer);
+    }
     if (score->ScoreScreenReplaySavedButton)
         UI_SetHidden(score->ScoreScreenReplaySavedButton, !view || view->replay != WC3_SCORE_REPLAY_SAVED);
     elapsed = score->ScoreScreenElapsedValue ? score->ScoreScreenElapsedValue : hud.score_elapsed;

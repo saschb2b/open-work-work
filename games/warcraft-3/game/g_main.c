@@ -260,18 +260,28 @@ void G_ScoreTransitionShow(edict_t *player) {
 
 /* The replay ends with the score screen just sent (gi.FinishReplay), so what follows is not in it and a replay's own
  * score screen shows OK only, as 1.29.2's did; it goes to the players on other machines as their LastReplay (#948),
- * and each player on this machine is offered Save Replay (#843).
- * TODO: a LAN guest's score screen offers no Save Replay (#948): its panel lists and writes the guest's own replays
- * folder, which the game on the host cannot see. */
+ * and each player on this machine is offered Save Replay (#843). Guests wait for the transfer receipt. */
 static void G_OfferScoreReplay(void) {
     if (!gi.FinishReplay()) return;
     G_SendScoreReplay();
     FOR_LOOP(i, game.max_clients) {
         edict_t *ent = G_GetPlayerEntityByNumber(game.clients[i].ps.number);
-        if (!score_transition.awaiting[i] || !game.clients[i].connected || !ent || !gi.ClientIsLocal(ent)) continue;
+        if (!score_transition.awaiting[i] || !game.clients[i].connected || !ent) continue;
+        if (!gi.ClientIsLocal(ent)) {
+            score_transition.view[i].replay = WC3_SCORE_REPLAY_WAITING;
+            continue;
+        }
         score_transition.view[i].replay = WC3_SCORE_REPLAY_OFFER;
         G_ScoreTransitionShow(ent);
     }
+}
+
+/* A guest must never save its previous LastReplay while the new recording is still in flight. */
+static void G_ClientStorageReady(edict_t *ent, gameStorageKind_t kind) {
+    wc3ScoreView_t *view = G_ScoreViewer(ent, NULL);
+    if (kind != GAME_STORAGE_REPLAY || !view || view->replay != WC3_SCORE_REPLAY_WAITING) return;
+    view->replay = WC3_SCORE_REPLAY_GUEST;
+    G_ScoreTransitionShow(ent);
 }
 
 void G_ScoreTransitionScroll(edict_t *player, float position) {
@@ -3931,6 +3941,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientCommand = G_ClientCommand;
     globals.ClientInput = G_ClientInput;
     globals.ClientUserText = G_ClientUserText;
+    globals.ClientStorageReady = G_ClientStorageReady;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;

@@ -9,6 +9,7 @@
 #include <ctype.h>
 
 #include "g_local.h"
+#include "common/replay_chooser.h"
 #include "hud/score_screen_table.h"
 
 #define REPLAY_LAST_NAME "LastReplay" // GAME_STORAGE_REPLAY name; the game the server just recorded (BZ_REPLAY_LAST)
@@ -70,12 +71,29 @@ static void ReplayAsk(edict_t *ent, cstring_t key, cstring_t command, cstring_t 
 
 static bool ReplayConfirmed(uint32_t argc, cstring_t argv[]) { return argc > 2 && !strcmp(argv[2], REPLAY_YES); }
 
+/* The remote panel reports only intent or success. No guest request ever selects a file on the host. */
+static void GuestReplay(edict_t *ent, wc3ScoreView_t *view, cstring_t action) {
+    if (!action) UI_ShowSaveReplay(ent, NULL);
+    else if (!strcmp(action, "saved")) {
+        view->replay = WC3_SCORE_REPLAY_SAVED;
+        UI_HideSaveReplay(ent);
+        G_ScoreTransitionShow(ent);
+    } else if (!strcmp(action, "delete") || !strcmp(action, "overwrite")) {
+        cstring_t key = !strcmp(action, "delete") ? "DELETE_REPLAY_MESSAGE" : "OVERWRITE_REPLAY_MESSAGE";
+        UI_AskSaveReplay(ent, key, UI_REPLAY_NAME, NULL);
+    }
+}
+
 /* Start at the root on every visit. Navigation takes one listed child or strips one component locally.
  * The parent row is never passed to storage as a path. */
 void CMD_ScoreScreenReplay(edict_t *clent, uint32_t argc, cstring_t argv[]) {
-    wc3ScoreView_t *view = ReplayViewer(clent);
+    wc3ScoreView_t *view = G_ScoreViewer(clent, NULL);
     char child[CMDARG_LEN];
-    if (!view) return;
+    if (view && view->replay == WC3_SCORE_REPLAY_GUEST) {
+        GuestReplay(clent, view, argc > 1 ? argv[1] : NULL);
+        return;
+    }
+    if (!view || view->replay != WC3_SCORE_REPLAY_OFFER) return;
     if (argc == 1) view->folder[0] = '\0';
     else if (!strcmp(argv[1], "../")) {
         if (!*view->folder) return;

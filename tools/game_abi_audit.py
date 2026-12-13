@@ -69,7 +69,8 @@ def main():
         # 30: GetSaveLobby, a multiplayer save's players read for the lobby that loads it, as 1.29.2's load lobby.
         # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
         # 32: PausedFrame, the real time a paused game stands still, so its text messages time out as 1.29.2's do.
-        ("game_export", 32, EXPORT_DATA, ()),
+        # 33: ClientStorageReady, the receipt that lets a guest keep a named copy of this game's replay.
+        ("game_export", 33, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

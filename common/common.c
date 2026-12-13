@@ -671,7 +671,7 @@ void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
 }
 
 /* Existing chooser entries must be plain files or directories. A link could redirect Save or Delete outside home. */
-static bool FS_ReplayEntry(cstring_t path, bool directory) {
+static bool FS_PlainEntry(cstring_t path, bool directory) {
 #ifdef _WIN32
     DWORD attr = GetFileAttributesA(path);
     if (attr == INVALID_FILE_ATTRIBUTES) return !directory && GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -690,7 +690,7 @@ bool FS_ReplayDirectory(cstring_t dir, string_t rel, uint32_t size) {
     if (strlcpy(rel, BZ_REPLAY_DIR, size) >= size || strpbrk(dir, "\\:")) return false;
     for (;;) {
         FS_UserPath(rel, path, sizeof(path));
-        if (strlen(path) + 1 >= sizeof(path) || !FS_ReplayEntry(path, true)) return false;
+        if (strlen(path) + 1 >= sizeof(path) || !FS_PlainEntry(path, true)) return false;
         if (!*dir) return true;
         end = strchr(dir, '/');
         if (!end || end == dir || *dir == '.' || end[-1] == '.' || end[-1] == ' ') return false;
@@ -716,7 +716,7 @@ void FS_ReplayPath(cstring_t name, bool create, string_t out, uint32_t out_size)
     if (snprintf(out, out_size, "%s/%s%s", dir, name, ext) >= (int)out_size) {
         fprintf(stderr, "FS_ReplayPath: the path of %s is too long\n", name);
         out[0] = '\0';
-    } else if (!FS_ReplayEntry(out, false)) out[0] = '\0';
+    } else if (!FS_PlainEntry(out, false)) out[0] = '\0';
 }
 
 #include "script_save_impl.inc"
@@ -1964,7 +1964,24 @@ bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size) {
  * to be FS_WriteUserMap, which took the whole map as one buffer. */
 FILE *FS_CreatePartFile(cstring_t path) {
     PATHSTR part;
-    return snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part) ? fopen(part, "wb") : NULL;
+    if (snprintf(part, sizeof(part), "%s.part", path) >= (int)sizeof(part)) return NULL;
+    /* Discard stale partial downloads without ever opening a link to a player's other files for writing. */
+    if (!FS_PlainEntry(part, false) || (remove(part) && errno != ENOENT)) return NULL;
+    /* The Windows CRT used by MINGW64 rejects "wbx". Create exclusively on the descriptor, then
+     * wrap that same descriptor so a link inserted after remove cannot redirect the transfer. */
+#ifdef _WIN32
+    int fd = _open(part, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (fd < 0) return NULL;
+    FILE *file = _fdopen(fd, "wb");
+    if (!file) _close(fd);
+#else
+    int fd = open(part, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (fd < 0) return NULL;
+    FILE *file = fdopen(fd, "wb");
+    if (!file) close(fd);
+#endif
+    if (!file) remove(part);
+    return file;
 }
 
 bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep) {

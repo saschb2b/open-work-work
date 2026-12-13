@@ -24,6 +24,12 @@ catalog from these archives and optional loose-map metadata, without C map-name 
 The LAN map transfer ([network](architecture/network.md#lan-map-transfer-protocol-27)) uses the last two, so neither
 the host nor the joiner holds a map of hundreds of MB in memory.
 
+`FS_CreatePartFile` also stages imported maps, saves and guest replays. Reject links and other non-file entries,
+remove stale partial downloads, then create the new file exclusively. MINGW64's CRT rejected `fopen("wbx")`
+even for a fresh path (#1107). Use `_open` with `_O_CREAT | _O_EXCL | _O_BINARY` on Windows and `open` with
+`O_CREAT | O_EXCL` on POSIX. Wrap the descriptor as a binary stream without reopening the path. The
+`user_maps` and `replay_list` command tests cover fresh transfers, retries, byte preservation and staging links.
+
 `FS_ReadFile` tries MPQ archives first (`FS_OpenFile` → the in-tree `common/mpq.c` reader), then falls back to
 `FS_ReadLooseFile`. `FS_OpenFile` consults an optional `FS_SetPriorityArchive` handle before `archives[]` — WC3
 `CM_LoadMapFormat` mounts the open map MPQ there so sheet/INI loaders see map-imported members. Clear with

@@ -121,6 +121,37 @@ static void sx_end(void) {
     memset(&svs, 0, sizeof(svs));
 }
 
+/* A finished game in a separate host home, offered to the remote client but not yet fetched. */
+uint32_t Test_OfferReplay(void) {
+    uint32_t crc = sx_begin();
+    char path[MAX_PATHLEN + 32];
+    PATHSTR save;
+    snprintf(path, sizeof(path), "%s/replays", sx.host);
+    mkdir(path, 0755);
+    snprintf(path, sizeof(path), "%s/replays/LastReplay.owr", sx.host);
+    sx_file(sx.host, "", save);
+    T_EQ(rename(save, path), 0);
+    test_client_stubs_set_fs_root(sx.host);
+    T_EQ(SV_SendStorage(GAME_STORAGE_REPLAY, "LastReplay", 2), 1u);
+    remove(path);
+    return crc;
+}
+
+void Test_EndReplayOffer(void) { sx_end(); }
+
+/* A host controls the offered label. The guest must refuse arbitrary replay names before requesting any bytes. */
+void Test_ReplayGuestOffer(cstring_t name) {
+    uint8_t bytes[128];
+    sizeBuf_t msg;
+    sx_begin();
+    test_client_stubs_set_fs_root(sx.guest);
+    SZ_Init(&msg, bytes, sizeof(bytes));
+    MSG_WriteByte(&msg, GAME_STORAGE_REPLAY);
+    MSG_WriteString(&msg, name);
+    CL_ParseSaveOffer(&msg, true);
+    T_EQ(sx.count, 0u);
+}
+
 /* The guest reads what the host queued on its reliable stream: the offer, as the client's parser hands it on. */
 static void sx_offer_reaches_the_guest(void) {
     sizeBuf_t *stream = &svs.clients[1].netchan.message;
@@ -239,10 +270,13 @@ TEST(server_save_transfer, the_hosts_replay_becomes_the_guests_last_replay) {
     T_EQ(SV_SendStorage(GAME_STORAGE_REPLAY, "LastReplay", 0x3u), 1u); /* the host's own player is skipped */
     T_EQ(svs.clients[0].netchan.message.cursize, 0u);
     sx_offer_reaches_the_guest();
+    T_ASSERT(!CL_ReceivedReplay());
     sx_pump();
+    T_ASSERT(CL_ReceivedReplay());
     sx_copy(replay[1], &size, &got);
     T_EQ(size, (uint32_t)SX_SIZE);
     T_EQ(got, crc);
     FOR_LOOP(i, 2) remove(replay[i]);
     sx_end();
+    T_ASSERT(!CL_ReceivedReplay());
 }
