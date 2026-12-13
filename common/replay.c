@@ -166,6 +166,25 @@ bool Replay_Close(replayWriter_t *w, replayHeader_t const *hdr) {
     return ok;
 }
 
+/* A copy of a finished replay: Automatically Save Replays' (server/sv_replay.c) and Save Replay's (issue #843). A name
+ * that differs only in case is the same file on Windows and macOS, and a copy onto itself would empty it, so that is
+ * nothing to do. A copy cut short is removed. */
+bool Replay_Copy(cstring_t from, cstring_t to) {
+    char buf[16384];
+    FILE *in, *out;
+    size_t n;
+    bool ok;
+    if (!strcasecmp(from, to)) return true;
+    if (!(in = fopen(from, "rb"))) return fprintf(stderr, "Replay_Copy: cannot read %s\n", from), false;
+    if (!(out = fopen(to, "wb"))) return fclose(in), fprintf(stderr, "Replay_Copy: cannot write %s\n", to), false;
+    while ((n = fread(buf, 1, sizeof(buf), in)) && fwrite(buf, 1, n, out) == n) {}
+    ok = !ferror(in) && feof(in); /* a short write stops the loop before the end */
+    fclose(in);
+    ok = !fclose(out) && ok;
+    if (!ok) remove(to), fprintf(stderr, "Replay_Copy: cannot write %s\n", to);
+    return ok;
+}
+
 bool Replay_ReadHeader(cstring_t path, replayHeader_t *hdr) {
     uint8_t head[BZ_REPLAY_HEADER_SIZE];
     FILE *file = fopen(path, "rb");

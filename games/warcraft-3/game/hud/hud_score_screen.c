@@ -206,12 +206,11 @@ void UI_LoadHudScoreScreen(void) {
         UI_SetSize(button, 0.0205f, 0.0185f);
         UI_SetOnClick(button, "scorescreen_allycolors");
     }
-    /* Replay recording/saving is not implemented: do not expose a button
-     * with a false-success or inert action. Restore it with a real backend. */
+    /* Each viewer's replay state picks one of the two (UI_ShowScoreScreen); Replay Saved is greyed and inert. */
     if (score->ScoreScreenSaveReplayButton)
-        UI_SetHidden(score->ScoreScreenSaveReplayButton, true);
+        UI_SetOnClick(score->ScoreScreenSaveReplayButton, "scorescreen_replay");
     if (score->ScoreScreenReplaySavedButton)
-        UI_SetHidden(score->ScoreScreenReplaySavedButton, true);
+        UI_SetEnabled(score->ScoreScreenReplaySavedButton, false);
 
     FOR_LOOP(i, WC3_SCORE_VISIBLE_ROWS) {
         if (!ScoreScreenMakeRow(i)) {
@@ -483,6 +482,10 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
             ? (float)start / (float)max_scroll : 0.0f;
     }
 
+    if (score->ScoreScreenSaveReplayButton)
+        UI_SetHidden(score->ScoreScreenSaveReplayButton, !view || view->replay != WC3_SCORE_REPLAY_OFFER);
+    if (score->ScoreScreenReplaySavedButton)
+        UI_SetHidden(score->ScoreScreenReplaySavedButton, !view || view->replay != WC3_SCORE_REPLAY_SAVED);
     elapsed = score->ScoreScreenElapsedValue ? score->ScoreScreenElapsedValue : hud.score_elapsed;
     if (elapsed) {
         seconds = snapshot->elapsed_ms / 1000u;

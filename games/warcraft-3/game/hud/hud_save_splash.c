@@ -31,9 +31,5 @@ void UI_ShowSaveSplash(edict_t *ent, bool saver) {
 }
 
 void UI_HideSaveSplash(edict_t *ent) {
-    if (!ent || !ent->client) return;
-    gi.Write(PF_BYTE, &(int32_t){svc_window});
-    gi.Write(PF_BYTE, &(int32_t){UI_WINDOW_CLOSE});
-    gi.Write(PF_LONG, &(uint32_t){BZ_WC3_WINDOW_SAVE_SPLASH});
-    gi.unicast(ent);
+    if (ent && ent->client) UI_CloseWindow(ent, BZ_WC3_WINDOW_SAVE_SPLASH);
 }
