@@ -37,14 +37,16 @@ void UI_LoadHudCinematic(void) {
  *   and the portrait. The font is MessageFont at MiscUI.txt's WorldFrameUnitMessage height (stock 0.015), with a black
  *   shadow at (0.001, -0.001) (0x5e8650).
  * - Its lines advance one font height; it holds trunc(0.25 / 0.015) = 16 of them (0x88b9be). A message scrolls the
- *   stack up by its own (wrapped) line count; lines above the top are gone (0x88b570). An expired line leaves its
+ *   stack up by its own (wrapped) line count; an older message is gone whole, not cut, once the stack pushes any of
+ *   its lines past the top (0x88b570; measured: 12 + 4 lines show both, 13 + 4 only the 4). An expired line leaves its
  *   slot empty: nothing moves down until the next message.
  * - A line stays opaque for its duration, then fades linearly to nothing over 3.0 s (constructor 0x88b3ce, update
  *   0x88bc30); duration 0 is never removed (0x88b5f9).
  * - JASS x,y move the BOTTOM of the whole box: from its default toward (0.8, 0.452) by max(x, 0) and max(y, 0)
  *   (0x5f4860).
- * Here each message is an FT_TEXT sized to its wrapped text, hung under the next newer one, in a box that clips to its
- * whole lines (UIFLAG_CLIP_CHILDREN); a faded message stays as an invisible spacer until it scrolls out.
+ * Here each message is an FT_TEXT sized to its wrapped text, hung under the next newer one, in a box of 16 whole lines
+ * that draws only the messages that fit in it whole (UIFLAG_CLIP_CHILDREN); a faded message stays as an invisible
+ * spacer until it scrolls out.
  */
 #define WC3_MESSAGE_FADE_MS 3000 // ms; retail's message fade after a line's duration (CMessageFrame default 3.0 s)
 

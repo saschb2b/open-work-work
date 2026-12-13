@@ -132,7 +132,9 @@ TEST(wc3_spell, dark_ranger_silence_area_and_overhead_art_refresh_and_expiry) {
     FILTER_EDICTS(effect, effect->status_effect_code == DR_SILENCE_BUFF &&
                   effect->goalentity == fix.enemy) {
         T_EQ(effect->s.model, target_model);
-        T_ASSERT(!(effect->s.flags & EF_NAMED_ATTACHMENT));
+        /* Overhead art names the model's Overhead socket; the raised origin is the fallback (issue #605). */
+        T_ASSERT(effect->s.flags & EF_NAMED_ATTACHMENT);
+        T_EQ(effect->s.name, G_NameConfigstring("Overhead"));
         T_ASSERT(effect->s.origin.z > fix.enemy->s.origin.z);
     }
     /* Refresh must not accumulate status-owned models. */

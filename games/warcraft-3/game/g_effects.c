@@ -564,6 +564,21 @@ cstring_t G_AbilityBuffArt(uint32_t buff_id) {
     return NULL;
 }
 
+/* Whether a buff names a lasting model of its own: 1.29.2 shows a buff's TargetArt at its Targetattach while the
+ * buff lasts (117 sections of the *AbilityFunc.txt do). Only TargetArt counts: a buff's EffectArt is a one-shot, such
+ * as a summon's expiry puff, and an empty or "_" entry names no art. An ability rawcode that an ability keeps as its
+ * own status marker is no buff: its section's TargetArt is the spell's one-shot impact art. */
+bool G_BuffHasTargetArt(uint32_t buff_id) {
+    char name[5] = { 0 };
+    cstring_t value;
+    AbilityBuffData_t const *row = G_AbilityBuffData(buff_id);
+    if (!buff_id || G_AbilityData(buff_id)->id == buff_id) return false;
+    memcpy(name, &buff_id, 4);
+    if (!(value = FindConfigValue(name, "TargetArt"))) value = FindConfigValue(name, "Targetart");
+    if (!value && row->id == buff_id) value = row->targetArt;
+    return W3_AssetPath(value) != NULL;
+}
+
 void G_EffectValidateTarget(edict_t *effect) {
     if (!effect->goalentity || !effect->goalentity->inuse ||
         effect->goalentity->spawn_time != effect->damage) {
@@ -648,8 +663,10 @@ static void G_EffectSetAttachment(edict_t *effect, edict_t *target, cstring_t at
     char socket[64];
     size_t out = 0;
     bool capitalize = true;
-    if (!effect || !target || !attach_point || !*attach_point ||
-        !strcasecmp(attach_point, "origin") || !strcasecmp(attach_point, "overhead")) return;
+    /* "overhead" names a socket too: unit models carry their own ("OverHead Ref" in Footman.mdx), and art there sat
+     * at the unit's radius x 2.5 instead, too high on short models and inside tall ones (issue #605). The caller keeps
+     * that height in the effect's origin, where the renderer leaves it on a model without the socket. */
+    if (!effect || !target || !attach_point || !*attach_point || !strcasecmp(attach_point, "origin")) return;
     for (size_t i = 0; attach_point[i] && out + 1 < sizeof(socket); i++) {
         unsigned char c = (unsigned char)attach_point[i];
         if (c == ',') c = ' ';
@@ -729,6 +746,14 @@ edict_t *G_SpawnAbilityEffectAtPoint(uint32_t ability_id, wc3EffectType_t type, 
 edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, uint32_t index,
                                    edict_t *target, cstring_t attach_point, bool temporary) {
     return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, attach_point, temporary);
+}
+
+/* A buff's Specialart is the one-shot on a unit its holder hurts: 1.29.2's Immolation (BEim) and Cloak of Flames
+ * (BIcf) name ImmolationDamage.mdl at Specialattach=head, shown on each unit a pulse damages (issue #607). */
+edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
+    char name[5] = { 0 };
+    memcpy(name, &buff_id, 4);
+    return G_SpawnAbilityEffectTarget(buff_id, WC3_EFFECT_SPECIAL, 0, target, FindConfigValue(name, "Specialattach"), true);
 }
 
 /* Persistent buff/status visuals are presentation entities owned by the

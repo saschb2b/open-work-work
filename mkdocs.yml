@@ -91,6 +91,7 @@ nav:
     - Pull Requests: pull-requests.md
     - What to Run Before a Change Is Done: checks.md
     - Running the Game from a Script: running-the-game.md
+    - Measuring Retail 1.29.2: retail-measurement.md
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md

@@ -1,0 +1,5 @@
+// Cloak of Flames' buff: the burn on each unit a pulse damages (t_immolation_damage_art.c). Retail names
+// ImmolationTarget.mdl as Targetart and ImmolationDamage.mdl at head as Specialart.
+[BIcf]
+Specialart=TestUI\Models\anim_oneshot.mdx
+Specialattach=head

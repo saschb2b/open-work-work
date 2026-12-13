@@ -795,6 +795,13 @@ static uint32_t GameSetup_NextFreeColor(uint32_t slot) {
     return setup.configs[slot].color;
 }
 
+/* The first colour no other playing slot shows, for a slot that gets a new player; its own when all are taken. */
+static uint32_t GameSetup_FreeColor(uint32_t slot) {
+    FOR_LOOP(color, GAME_SETUP_COLORS)
+        if (!GameSetup_ColorHeld(slot, color)) return color;
+    return setup.configs[slot].color;
+}
+
 /* Whether the team (a force) has an open player slot to move into. */
 static bool GameSetup_OpenSeat(uint32_t team) {
     FOR_LOOP(i, MAX_PLAYERS)
@@ -1434,6 +1441,11 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
         mi.Printf("GameSetup_SetSlotType: observer row %u cannot seat a computer\n", (unsigned)slot);
         return; /* it has no start location: 1.29.2 lists observers for humans only */
     }
+    /* A computer seated in an open or closed slot gets the first colour nobody plays, as 1.29.2 gives it the colour a
+     * player left (issue #635); a map that fixes the colours keeps the slot's. */
+    if (slot_rows[row].type == GAME_SETUP_SLOT_COMPUTER && config->type != GAME_SETUP_SLOT_COMPUTER &&
+        (GameSetup_SlotPicks(slot) & LOBBY_PICK_COLOR))
+        config->color = GameSetup_FreeColor(slot);
     config->type = slot_rows[row].type;
     config->difficulty = slot_rows[row].difficulty;
     /* A player row whose observer left goes back to its own team: no computer or open slot watches. */

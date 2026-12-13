@@ -230,6 +230,7 @@ bool SV_LobbyCountdownAllows(lobbySlot_t const *old, lobbySlot_t const *config);
 /* Each player's own slot (sv_lobby_picks.c): what the host's game leaves open, a guest's lobby_pick. */
 void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count);
 bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick);
+uint32_t SV_LobbyFreeColor(uint32_t slotnum);
 void SV_LobbyPicks_f(void);
 void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv);
 void SV_BuildClientFrame(client_t *client);

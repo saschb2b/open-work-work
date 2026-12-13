@@ -192,10 +192,10 @@ void UI_WriteLeaderboard(edict_t *ent) {
 
     /* 1.29.2 hangs a shown multiboard above the board, whichever was displayed first (#466): the leaderboard then
      * sits HUD_BOARD_STACK_GAP below the multiboard. Alone it hangs from the timer dialog row its viewer sees, its
-     * left edge at the row's left end and its right edge kept, so at 16:9, where the row stands right of the board
-     * column, it shrinks to its title's first letters and its values (Map Tong Hop's "zMidouz" under "Duel in:",
-     * #521); with no dialog it is at the stock top, LeaderBoard.fdf's width. It kept that place and width under a
-     * dialog before, and covered the dialog's title.
+     * left edge at the row's left end and its right edge on the board column's, without its own inset, so at 16:9,
+     * where the row stands right of the board column, it shrinks to its title's first letters and its values (Map
+     * Tong Hop's "zMidouz" under "Duel in:", #521; Burbenog TD's "Welcome" under "Voting Time": 7 px wider at 1280
+     * than with the inset, which it kept here too); with no dialog it is at the stock top, LeaderBoard.fdf's width.
      * TODO: past a 1.87:1 screen the row's left end is right of the Classic HUD's board column and the span is
      * negative; retail is not measured there. */
     mb_bottom = UI_MultiboardBottom(ent->client);
@@ -205,7 +205,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
     ResetFramePoints(root);
     root->Width = hud.leaderboard_width; /* both anchors below make it anchor-sized (UI_ApplyFramePoints) */
     if (row > 0.0f) UI_SetPoint(root, FRAMEPOINT_TOPLEFT, &hud.corner, FRAMEPOINT_TOPRIGHT, -row, -top_y);
-    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
+    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, row > 0.0f ? 0.0f : -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06
     if (WC3_HUMAN06_DEBUG_ENABLED())
         fprintf(stderr, "Human06Diag leaderboard draw client=%u board=%p items=%u label=\"%s\" displayed=0x%08x\n",

@@ -75,6 +75,8 @@ the same commands as tools and returns pictures inline.
   quoting, tabs and line endings and cost more round trips than they save.
 - Commands over about 30 s (`make test`, release builds, map shots) run in the background with output in a file
   under `build/`; read the result when they finish instead of polling with `sleep`.
+- **Retail 1.29.2 runs only through `tools/oww.py retail`**: never `xvfb-run` or `wine` by hand, never Wine on the
+  desktop's display ([measuring retail](docs/retail-measurement.md)).
 - Batch independent reads and searches into one round trip.
 - A handoff says what changed and what ran, with the commands.
 - **If a tool fails repeatedly, stop and notify the user.** When a tool fails more than 2-3 times with the same error, do not keep retrying blindly. Inform the user what is failing and why, propose a workaround, and ask whether to continue or wait for help.

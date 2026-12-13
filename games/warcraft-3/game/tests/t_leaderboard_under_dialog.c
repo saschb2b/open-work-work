@@ -4,8 +4,9 @@
  * (#521, docs/games/warcraft-3/multiboard-and-texttag.md#boards-and-timer-dialogs).
  *
  * 1.29.2 hangs such a leaderboard from the dialog row: its left edge at the row's left end, its top below the row, its
- * right edge where it was. At 16:9 the row stands right of the board column, so the board is squeezed to its title's
- * first letters and its values. Map Tong Hop 49 shows its "zMidouz" leaderboard at 2 s and a "Duel in:" dialog at
+ * right edge on the board column's edge, without the 0.006 inset it has at its own place (Burbenog TD and Map Tong Hop
+ * at 16:9: 7 px further right at 1280 than the board alone). At 16:9 the row stands right of the board column, so the
+ * board is squeezed to its title's first letters and its values. Map Tong Hop 49 shows its "zMidouz" leaderboard at 2 s and a "Duel in:" dialog at
  * 10 s; retail then draws the board squeezed below the dialog, and a probe that hid the dialog got the whole board back
  * at the top. A probe that showed the dialog first drew the board squeezed too. We left the board at the top under
  * the dialog, and did not draw one first displayed under a dialog.
@@ -83,7 +84,8 @@ static void lud_expect_top(ludWorld_t const *w) {
     T_FEQ(w->root.Points.y[FPP_MIN].offset, -HUD_HERO_SHORTCUT_TOP_Y, LUD_EPS);
 }
 
-/* The board hung from a row of `dialogs` dialogs: left at the row's left end, top below it, right edge unmoved. */
+/* The board hung from a row of `dialogs` dialogs: left at the row's left end, top below it, right edge flush with the
+ * board column. */
 static void lud_expect_under(ludWorld_t const *w, uint32_t dialogs) {
     float const top = -(HUD_HERO_SHORTCUT_TOP_Y + LUD_TD_HEIGHT + BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP);
     T_ASSERT(w->root.Points.x[FPP_MIN].used);
@@ -91,7 +93,7 @@ static void lud_expect_under(ludWorld_t const *w, uint32_t dialogs) {
     T_FEQ(w->root.Points.x[FPP_MIN].offset, -(HUD_HERO_SHORTCUT_EDGE_X + dialogs * LUD_TD_WIDTH), LUD_EPS);
     T_ASSERT(w->root.Points.x[FPP_MAX].used);
     T_ASSERT(w->root.Points.x[FPP_MAX].relativeTo == &hud.boards);
-    T_FEQ(w->root.Points.x[FPP_MAX].offset, -HUD_HERO_SHORTCUT_EDGE_X, LUD_EPS);
+    T_FEQ(w->root.Points.x[FPP_MAX].offset, 0.0f, LUD_EPS);
     T_FEQ(w->root.Points.y[FPP_MIN].offset, top, LUD_EPS);
 }
 

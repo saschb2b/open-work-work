@@ -1,0 +1,63 @@
+# Measuring retail 1.29.2
+
+Retail Warcraft III 1.29.2 is the spec. When a doc or an issue says `needs-measurement`, run retail on a probe map
+and write what it did into the subsystem's doc. Every retail run goes through one command:
+
+```bash
+python3 tools/oww.py retail probe.w3x --result probe.txt
+```
+
+It runs `Warcraft III.exe -window -graphicsapi OpenGL2 -loadfile probe.w3x` from the data folder (`$WC3DATA` or
+`.wc3data`, which must be the full 1.29.2 install, not only its MPQs) under Wine. It waits for the map's
+`PreloadGenEnd("probe.txt")` and copies that file to `build/retail/probe.txt`. Then it stops everything it started.
+The game log is `build/logs/retail.log`.
+
+## Rules
+
+- **Never start Wine or Xvfb by hand** for a retail run: no `xvfb-run`, no `wine "Warcraft III.exe"` in a script of
+  your own. On 2026-12-13 such scripts opened a Wine desktop on the owner's screen (Wine on `DISPLAY=:0`) and left
+  thirteen Xvfb servers running for hours after the scripts that started them had gone.
+- **Never use the desktop's display** (`DISPLAY=:0`, `WAYLAND_DISPLAY`). The command starts an Xvfb of its own and
+  removes `WAYLAND_DISPLAY` from Wine's environment.
+- **Never `wineserver -k` a prefix you did not make.** The command's prefix is `build/retail/wine` (`build/` belongs
+  to one checkout, so to one session), or `--prefix DIR`. One run at a time uses a prefix; a second is refused.
+- **A run that asks the player something** (a lobby, a dialog, clicks) passes the clicks as `--driver CMD`: a shell
+  command run beside the game with `DISPLAY` and `WINEPREFIX` set to the run's, for XTest clicks (`libXtst` through
+  `ctypes`) and screenshots (`ffmpeg -f x11grab -i $DISPLAY`). The run ends when the driver does, or at `--timeout`.
+  Use `--fullscreen` for clicks: in windowed mode 1.29.2 maps the mouse wrongly, and fullscreen clicks land 1:1.
+- Arguments after `--` go to the game, for example `-- -nativefullscr`.
+
+## What stops what
+
+| Way out | What ends the run's processes |
+|---|---|
+| The result came, the time ran out, the game or the driver ended | `wineserver -k` in the run's prefix, then the launcher's and the driver's process groups, then the Xvfb |
+| An exception, Ctrl-C, SIGTERM, SIGHUP | The same, from the `finally` (`oww.stop_on_signals()` turns the signals into an exception) |
+| SIGKILL of the tool (no `finally` runs) | The kernel kills the Xvfb, the launcher and the driver with it (`PR_SET_PDEATHSIG`); Wine's processes lose their display and end |
+| Anything still left | Each run keeps a record in `build/retail/runs/` while it lasts. The next run, `tools/oww.py retail --cleanup` and `tools/oww.py doctor` find the records of runs that are gone and stop that prefix's Wine processes and that Xvfb, matched by pid and start time so a reused pid is never hit |
+
+`tests/test_oww_retail.py` (`make test-oww-retail`) checks each row with fake Xvfb, Wine and wineserver. With
+GE-Proton 11-17 a SIGKILLed run's Xvfb, game, `explorer.exe` and wineserver were all gone within three seconds; only
+its record stayed for `--cleanup`.
+
+## A probe map
+
+1. Make an empty map: `build/bin/maptool -newmap -data War3.mpq -data War3x.mpq -data War3xLocal.mpq -save new.w3x`
+   (the archives from the data folder). `-objects` adds custom units; see [pathing footprint](games/warcraft-3/pathing-footprint.md#measured-in-1292)
+   for one with sixteen custom footmen.
+2. Write the probe as `war3map.j`: create the units, issue the orders, and log what happens with `Preload(text)` lines
+   and the game time. End with `PreloadGenEnd("probe.txt")`, which writes the file the command waits for. The file's
+   format is in [Preload files](games/warcraft-3/preload-files.md).
+3. Put the script in: `build/bin/maptool -script new.w3x -data War3.mpq -data War3x.mpq -j war3map.j -save probe.w3x`
+   checks the script and packs it.
+4. Run it and read the result: `grep -o 'PR [^"]*' build/retail/probe.txt` when each `Preload` line starts with `PR`.
+
+Write the measured values into the subsystem's doc under a "Measured in 1.29.2" heading, with the probe described
+well enough to repeat it, and the open questions as `needs-measurement` issues.
+
+## Wine
+
+The command takes `$OWW_WINE`, else the newest GE-Proton under Steam's `compatibilitytools.d`, else `wine` on `PATH`,
+and `$OWW_XVFB` or `Xvfb`. A new prefix is made with `wineboot -i` on the first run (a minute or more).
+`tools/oww.py doctor` names both and says when ended runs left processes behind. Linux only: on Windows,
+`Warcraft III.exe` runs as it is, and macOS has neither Xvfb nor `PR_SET_PDEATHSIG`.

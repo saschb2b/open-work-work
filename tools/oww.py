@@ -13,6 +13,8 @@
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
+  tools/oww.py retail MAP [--result NAME] [--driver CMD] [--timeout S]  retail 1.29.2 under Wine on its own Xvfb
+  tools/oww.py retail --cleanup                     stop what ended retail runs left behind
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -494,6 +496,8 @@ def doctor() -> tuple[bool, str]:
         else:
             lines.append(f"linux suites: tools/oww.py linux test-<suite> (Docker image {LINUX_IMAGE}, "
                          f"volume {linux_volume()})")
+    import oww_retail
+    lines.append(oww_retail.doctor_line())
     lines.append(f"logs: {LOGS}; shots: {SHOTS}")
     return ok, "\n".join(lines)
 
@@ -701,6 +705,18 @@ def main() -> int:
     e.add_argument("--intent", default="",
                    help="what the request does, naming its undo step and Agent panel card (docs/editor/agent-panel.md)")
     e.add_argument("commands", nargs="*", help="editor commands (e.g. 'ed_info' 'ed_list units')")
+    w = sub.add_parser("retail", help="retail 1.29.2 under Wine on an Xvfb of its own (docs/retail-measurement.md)")
+    w.add_argument("map", nargs="?", help="map to load with -loadfile; extra game arguments follow --")
+    w.add_argument("--result", default="", help="PreloadGenEnd file to wait for; copied to build/retail/NAME")
+    w.add_argument("--out", default="", help="where to copy the result instead")
+    w.add_argument("--driver", default="",
+                   help="shell command run beside the game with DISPLAY and WINEPREFIX set (clicks, screenshots); "
+                        "the run ends when it does")
+    w.add_argument("--timeout", type=float, default=120.0, help="seconds before the run is stopped")
+    w.add_argument("--prefix", default="", help="Wine prefix (default build/retail/wine, one run at a time)")
+    w.add_argument("--size", default="1024x768", help="the Xvfb screen")
+    w.add_argument("--fullscreen", action="store_true", help="without -window: clicks land 1:1 on the screen")
+    w.add_argument("--cleanup", action="store_true", help="only stop what ended retail runs left behind")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
@@ -716,6 +732,14 @@ def main() -> int:
         return 0 if ok else 1
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
         ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "retail":
+        import oww_retail
+        if not args.cleanup and not args.map:
+            ap.error("retail needs a MAP or --cleanup")
+        ok, text = oww_retail.cleanup_text() if args.cleanup else oww_retail.run(
+            args.map, args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra, args.out)
         print(text)
         return 0 if ok else 1
     if args.cmd == "editor":
