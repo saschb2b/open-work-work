@@ -82,13 +82,15 @@ static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
 }
 
 /* One cell: its icon (MultiboardDefaultIcon when the style shows one the map never set), then its text; a hidden or
- * empty part writes no frame. The text is one line sized by the client, as a retail item draws: given the cell's width
- * the client wrapped "Deaths" in BattleShips' 3.7% column, and retail lets overflowing cell text run on without
- * clipping. The client keeps at most MAX_LAYOUT_OBJECTS frames per layer (cl_layout.c drops higher numbers, and
- * camera-event keys pack the number in 10 bits), so a cell whose frames would number past it is not written and false
- * tells the caller the layer is full. */
+ * empty part writes no frame. The text is the first line it wraps to in the rest of the cell's width, a word wider
+ * than that cut at its first letter that does not fit (UILABEL_CUT_AT_WRAP), as 1.29.2 drew "Free Time Before Waves:"
+ * in a 0.10 cell as "Free Time Before" and "Deathsdeathsdeaths" in 0.03 as "Death", the last column too (#974). Ours
+ * used to send no width, so a long label ran over the next cells. The client keeps at most MAX_LAYOUT_OBJECTS frames
+ * per layer (cl_layout.c drops higher numbers, and camera-event keys pack the number in 10 bits), so a cell whose
+ * frames would number past it is not written and false tells the caller the layer is full. */
 static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gmultiboardcell_s const *cell) {
     bool const icon = cell->show_icon, text = cell->show_value && cell->value[0];
+    float const right = x + MultiboardItemWidth(cell);
     if (ui_next_frame_number + icon + text > MAX_LAYOUT_OBJECTS) return false;
     if (icon) {
         float const size = row - 2.0f * BZ_WC3_MB_ICON_INSET;
@@ -104,10 +106,10 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
     if (text) {
         uiFrame_t frame = { .flags.type = FT_STRING, .parent = list, .text = cell->value };
         uiLabel_t label = { .font = MultiboardFont(), .textalignx = FONT_JUSTIFYLEFT,
-                            .textaligny = FONT_JUSTIFYMIDDLE };
+                            .textaligny = FONT_JUSTIFYMIDDLE, .flags = UILABEL_CUT_AT_WRAP };
         frame.color = cell->value_color_set && cell->value_color.a ? cell->value_color : COLOR32_WHITE;
         if (cell->value_team_color) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
-        UI_SetFrameRect(&frame, x, y, 0.0f, row);
+        UI_SetFrameRect(&frame, x, y, MAX(0.0f, right - x), row);
         frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
     }
