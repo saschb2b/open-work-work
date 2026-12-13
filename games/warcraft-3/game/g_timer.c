@@ -1,6 +1,11 @@
 #include "g_local.h"
 #include "jass/jass.h"
 
+/* A countdown never starts or reloads below this, so a callback that restarts its timer at 0 s cannot stall the
+ * frame. 1.29.2 floors a period at 0.1 ms (a 0.0 s and a 0.00005 s periodic timer both expired 10002 times a second,
+ * measured for issue #811); the countdown here counts whole milliseconds. */
+#define TIMER_MIN_PERIOD 1 // ms; the smallest countdown step; TODO: 0.1 ms, as 1.29.2, needs a finer countdown unit (#879)
+
 static uint32_t TimerDialogPlayerMask(void) {
     uint32_t mask = 0;
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
@@ -131,7 +136,7 @@ uint32_t G_TimerRemaining(gtimer_t const *timer) { return timer ? timer->remaini
 void G_TimerStart(gtimer_t *timer, uint32_t timeout, bool periodic, jassFunc_t const *handler) {
     if (!timer) return;
     timer->generation++;
-    timer->handler = handler; timer->duration = timeout; timer->remaining = timeout;
+    timer->handler = handler; timer->duration = timeout; timer->remaining = MAX(timeout, TIMER_MIN_PERIOD);
     timer->periodic = periodic; timer->paused = false; timer->running = true;
     FOR_LOOP(i, MAX_TIMERDIALOGS) if (level.timer_dialogs[i].inuse && level.timer_dialogs[i].timer == timer)
         WC3_TIMERDIALOG_LOG("start dialog=%d duration=%u periodic=%d visible=0x%08x\n",
@@ -188,25 +193,56 @@ void G_UpdateTimerDialogs(void) {
     }
 }
 
-/* Timer callbacks enter the same coroutine/event path as authored map triggers. */
-void G_RunTimers(void) {
+/* One expiry: the timer's callback and its expiry triggers, run now (until they finish or wait), so each sees the
+ * timers as they stand at its own moment and what an earlier expiry of the frame did, as in 1.29.2. */
+static void G_TimerExpire(gtimer_t *timer) {
+    timer->remaining = timer->periodic ? MAX(timer->duration, TIMER_MIN_PERIOD) : 0;
+    timer->running = timer->periodic;
+    if (timer->handler)
+        jass_resume(level.vm, jass_startcoroutine(level.vm, &MAKE(jassContext_t,
+            .func = timer->handler, .timer = timer,
+            .timer_generation = timer->generation, .timer_pending = true)));
+    jass_settimercontext(timer);
+    FOR_EACH_EVENT(event)
+        if (event->type == EVENT_GAME_TIMER_EXPIRED && event->timer == timer)
+            jass_calltriggerwithtimer(level.vm, event->trigger, timer);
+    jass_settimercontext(NULL);
+}
+
+/* The counting timer that expires first within `left` ms, the lowest slot on a tie (1.29.2 fires the timer started
+ * first), or NULL. */
+static gtimer_t *G_NextTimer(uint32_t left) {
+    gtimer_t *next = NULL;
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *timer = &level.timers[i];
-        if (!timer->running || timer->paused) continue;
-        /* Countdown rather than a level.time deadline: a save carries no clock-absolute
-         * state, so a loaded timer resumes with exactly the time it had left. */
-        timer->remaining = timer->remaining > FRAMETIME ? timer->remaining - FRAMETIME : 0;
-        if (timer->remaining) continue;
-        timer->remaining = timer->periodic ? timer->duration : 0;
-        timer->running = timer->periodic;
-        if (timer->handler)
-            jass_startcoroutine(level.vm, &MAKE(jassContext_t,
-                .func = timer->handler, .timer = timer,
-                .timer_generation = timer->generation, .timer_pending = true));
-        jass_settimercontext(timer);
-        FOR_EACH_EVENT(event)
-            if (event->type == EVENT_GAME_TIMER_EXPIRED && event->timer == timer)
-                jass_calltriggerwithtimer(level.vm, event->trigger, timer);
-        jass_settimercontext(NULL);
+        if (timer->running && !timer->paused && timer->remaining <= left && (!next || timer->remaining < next->remaining))
+            next = timer;
     }
+    return next;
+}
+
+/* Count every running timer down by `ms`. */
+static void G_AdvanceTimers(uint32_t ms) {
+    FOR_LOOP(i, level.num_timers) {
+        gtimer_t *timer = &level.timers[i];
+        if (timer->running && !timer->paused) timer->remaining = timer->remaining > ms ? timer->remaining - ms : 0;
+    }
+}
+
+/* Run this frame's FRAMETIME through the timers in time order: every expiry that falls in it fires at its own moment,
+ * with the other timers counted down to that moment, as 1.29.2 does (issue #811: its 0.02 s periodic timer counted
+ * 1000 in exactly 20 s, each expiry saw its own TimerGetElapsed, and a 0.03 s and a 0.05 s timer interleaved by time).
+ * Taking one frame off each timer and firing it at most once ran every short period at 10 Hz. A timer a callback
+ * starts, pauses or resumes counts from that moment. Countdown rather than a level.time deadline: a save carries no
+ * clock-absolute state, so a loaded timer resumes with exactly the time it had left. */
+void G_RunTimers(void) {
+    uint32_t left = FRAMETIME;
+    gtimer_t *timer;
+    while ((timer = G_NextTimer(left))) {
+        uint32_t const at = timer->remaining;
+        G_AdvanceTimers(at);
+        left -= at;
+        G_TimerExpire(timer);
+    }
+    G_AdvanceTimers(left);
 }
