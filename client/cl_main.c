@@ -19,6 +19,7 @@
 #endif
 #include "client.h"
 #include "cl_update.h"
+#include "cl_statistics.h"
 #include "cl_mapsite.h"
 #include "cl_control_groups.h"
 #include "cl_input_local.h"
@@ -1845,6 +1846,7 @@ void CL_Init(void) {
     cls.state = ca_disconnected;
     scr_initialized = true;
     CL_MenuCommand(Cvar_String("cl_start_menu", "menu_main"));
+    CL_StatisticsEvent(STATS_GAME);
 }
 
 void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
@@ -2409,6 +2411,7 @@ TEST(client_session, udp_connect_request_is_resent_until_answered) {
 /* Quitting (the window closed, Alt+F4, "quit") tells the server too, as Q2's CL_Quit_f does: a LAN guest that quit
  * from the host's lobby used to keep its slot until the host's lobby timeout. */
 void CL_Shutdown(void) {
+    CL_StatisticsShutdown();
     CL_UpdateShutdown();
     CL_MapSiteShutdown();
     CL_SendDisconnect();

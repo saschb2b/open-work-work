@@ -234,6 +234,15 @@ void CL_SetupRescan(void);
 bool CL_SetupHovering(void);
 void CL_SetupClearHover(void);
 
+/* cl_launcher_statistics.c */
+bool CL_StatsVisible(void);
+bool CL_StatsEnabled(void);
+bool CL_StatsHover(void);
+void CL_StatsOpen(bool startup);
+void CL_StatsStartPending(void);
+void CL_StatsDraw(float width);
+void CL_StatsInput(SDL_Event const *event);
+
 /* cl_launcher.c */
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
 bool CL_LauncherDirectArg(cstring_t arg);

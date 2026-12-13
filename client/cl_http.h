@@ -1,5 +1,5 @@
 /*
- * cl_http.h — HTTPS GET for the updater (docs/updates.md) and the map browser (docs/map-browser.md): libcurl on
+ * cl_http.h — HTTPS for the updater, map browser and optional statistics: libcurl on
  * Linux, WinHTTP on Windows, every redirect checked against the request's allowed hosts. Called on their threads,
  * never on the main thread; both may run at once.
  */
@@ -11,7 +11,7 @@
 
 #include "common/update.h"
 
-/* A GET: the body goes to file when set, else into buf (cap bytes, kept NUL-terminated). */
+/* GET responses go to file when set, else into buf. A JSON POST discards the response and refuses redirects. */
 typedef struct {
     FILE *file;
     char *buf;
@@ -24,6 +24,7 @@ typedef struct {
     void (*progress)(uint64_t got, uint64_t total, void *user);
     void *user;
     bool (*allowed)(cstring_t url); /* the hosts this request and its redirects may reach; NULL: UPD_UrlAllowed */
+    cstring_t json;
 } httpRequest_t;
 
 /* What every request says it is: the project and where to find it, so a site's operator can reach us. */
@@ -31,5 +32,6 @@ typedef struct {
 
 bool HTTP_Available(void);
 bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz);
+bool HTTP_PostJSON(cstring_t url, httpRequest_t *req, char err[256]);
 
 #endif
