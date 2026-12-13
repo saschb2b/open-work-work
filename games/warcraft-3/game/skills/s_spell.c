@@ -2012,22 +2012,35 @@ bool S_SpellPointTargetEntity(edict_t *clent, edict_t *target) {
 }
 
 /* No-target (self-cast / instant) execute in-place. */
-static void spell_no_target_execute(edict_t *clent) {
-    edict_t *caster = G_GetMainSelectedUnit(clent->client);
-    uint32_t code = S_SpellCurrentCode(clent, 0);
-    uint32_t level = S_SpellLevel(caster, code);
+/* The command card's no-target cast by `caster`, from its inventory `source_item` if the click came from one. */
+static void spell_no_target_cast(edict_t *clent, edict_t *caster, uint32_t code, edict_t *source_item) {
+    uint32_t const level = S_SpellLevel(caster, code), source_item_spawn_time = clent->client->menu.ability_item_spawn_time;
     ability_t const *spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
-    edict_t *source_item = clent->client->menu.ability_item;
-    uint32_t source_item_spawn_time = clent->client->menu.ability_item_spawn_time;
+    spellTarget_t st = { .type = SPELL_TARGET_NONE, .entity = NULL };
 
     if (!spell || !spell_item_source_valid(caster, source_item, source_item_spawn_time)) return;
     if (!spell_validate(clent, caster, code, level, NULL, 0.0f, source_item)) return;
-    spellTarget_t st = { .type = SPELL_TARGET_NONE, .entity = NULL };
     if (!spell_message(caster, A_VALIDATE, &item, &st)) return;
     spell_issue_order(caster, code, &st, source_item);
     spell_cast_begin(&MAKE(spellCast_t, .clent = clent, .caster = caster, .code = code, .item = source_item,
                            .item_spawn = source_item_spawn_time));
+}
+
+/* A no-target command-card cast goes to the main selected unit, and a Channel without Unique Cast to every selected
+ * unit of its type too: 1.29.2 cast a Visible Channel with each of three selected Footmen and a Unique Cast one with
+ * one of them, a Taunt with one of three Mountain Giants and a Channel with one of three Paladins, as each hero is a
+ * subgroup of its own (spell-cast-phases.md#channel-options). The main unit alone cast it before (issue #647). */
+static void spell_no_target_execute(edict_t *clent) {
+    edict_t *caster = G_GetMainSelectedUnit(clent->client), *source_item = clent->client->menu.ability_item;
+    uint32_t const code = S_SpellCurrentCode(clent, 0);
+    uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
+
+    spell_no_target_cast(clent, caster, code, source_item);
+    if (source_item || !options || (options & CHANNEL_UNIQUE_CAST) || G_UnitIsHero(caster)) return;
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent)
+        if (ent != caster && ent->class_id == caster->class_id && G_UnitAbilityLevel(ent, code))
+            spell_no_target_cast(clent, ent, code, NULL);
 }
 
 bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
