@@ -104,8 +104,8 @@ void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]) {
 }
 
 /* `fog on|off`: FogEnable and FogMaskEnable for the issuer alone, so a driver can see, select and target units
- * anywhere. TODO: 1.29.2's iseedeadpeople keeps a flag of its own that a script's FogEnable(true) does not undo;
- * this one is the script's flag, so a driver repeats it after cinematics (issue #623). */
+ * anywhere. These are the script's flags, so a driver repeats it after cinematics; the iseedeadpeople chat cheat
+ * (g_chat_cheats.c) keeps units seen through a script's fog in a single-player game. */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]) {
     bool const off = argc == 2 && !strcasecmp(argv[1], "off");
 

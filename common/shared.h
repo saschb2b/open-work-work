@@ -128,7 +128,8 @@ for (type *property = name; property - name < ARRAY_COUNT(name); property++)
 #define DEG2RAD(ANGLE) ((ANGLE) / 180.0 * M_PI)
 #define RAD2DEG(ANGLE) ((ANGLE) / M_PI * 180.0)
 
-#define SET_FLAG(VAR, FLAG, VALUE) if (VALUE) { VAR |= FLAG; } else { VAR &= ~FLAG; }
+/* FLAG is parenthesised: `~A | B` cleared only A, so SET_FLAG(x, A | B, false) left B set. */
+#define SET_FLAG(VAR, FLAG, VALUE) if (VALUE) { (VAR) |= (FLAG); } else { (VAR) &= ~(FLAG); }
 
 #define PUSH_BACK(TYPE, VAR, LIST) \
 if (LIST) { \

@@ -313,8 +313,8 @@ the one command besides the score screen's own that the single-player score scre
 and pass it. `roster` writes its lines to stderr only (a campaign map has over a thousand units, more than the
 reliable channel carries) and `ROSTER_END <count>` to the console; `items=` lists a unit's carried items in slot
 order. `fog off` sets the same flags as a script's `FogEnable(false)`/`FogMaskEnable(false)`, so a later script call
-undoes it: a driver repeats it (1.29.2's `iseedeadpeople` survives the script and is not taken yet; the chat cheat
-codes are in [chat cheat codes](games/warcraft-3/chat-cheats.md)). `god all` sets the same invulnerability flag as `god`, on every living unit, so units trained or
+undoes it: a driver repeats it (the `iseedeadpeople` chat cheat keeps units seen through a script's fog; the chat
+cheat codes are in [chat cheat codes](games/warcraft-3/chat-cheats.md)). `god all` sets the same invulnerability flag as `god`, on every living unit, so units trained or
 rescued later need it again.
 
 ## Console ownership

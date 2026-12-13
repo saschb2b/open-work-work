@@ -837,6 +837,7 @@ struct client_s {
     bool no_control, no_ui;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
+    bool cheat_see_all; /* iseedeadpeople (g_chat_cheats.c): every unit seen, though a script turns fog back on */
     uint32_t modal_flags;
     bool quest_dialog_open;
     uint32_t quest_until; /* FlashQuestDialogButton deadline in simulation milliseconds. */
