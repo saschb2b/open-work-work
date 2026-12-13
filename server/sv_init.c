@@ -307,6 +307,18 @@ bool SV_LoadGame(cstring_t name, cstring_t map) {
     return SV_RestoreSaveFile(path, name, map, GAME_CHECKPOINT_USER_RESTORED);
 }
 
+/* A LAN lobby made from a multiplayer save starts it: the save's map with the lobby's players, then the save. A saved
+ * player's row nobody took (still Open) leaves at the first frame, as 1.29.2's "has left the game.". */
+bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map) {
+    PATHSTR path;
+    uint32_t const gone = SV_LobbyLoadGone(); /* before SV_Map seats the lobby's players */
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
+    FS_MultiplayerSavePath(name, path, sizeof(path));
+    if (!path[0] || !SV_RestoreSaveFile(path, name, map, GAME_CHECKPOINT_USER_RESTORED)) return false;
+    sv.load_gone = gone;
+    return true;
+}
+
 bool SV_LoadScriptGame(cstring_t name, cstring_t map) {
     PATHSTR path, actual_map;
     if (!SV_ScriptSavePath(name, path) ||

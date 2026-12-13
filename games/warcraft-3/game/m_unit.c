@@ -2582,7 +2582,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             }
             unit_status_track_timed_slot(ent, status);
             if (status_replaced) S_HumanStatusApplied(ent, status);
-            if (G_BuffHasTargetArt(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
+            if (G_BuffHasLastingEffect(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
                 G_SpawnStatusEffectTarget(status->code, ent, "origin");
             unit_refreshstatusflags(ent);
@@ -2616,8 +2616,9 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     unit_status_track_timed_slot(ent, slot);
     S_HumanStatusApplied(ent, slot);
     /* 1.29.2 shows every buff's authored TargetArt while it lasts, whichever ability applied it; only buffs whose
-     * producer asked for it with unit_status_enabletargetart showed it here, so Earthquake's BOeq showed nothing. */
-    if (G_BuffHasTargetArt(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
+     * producer asked for it with unit_status_enabletargetart showed it here, so Earthquake's BOeq showed nothing. A
+     * buff with only a loop sound carries an effect for it too (issue #756). */
+    if (G_BuffHasLastingEffect(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
         G_SpawnStatusEffectTarget(slot->code, ent, "origin");
     unit_refreshstatusflags(ent);
