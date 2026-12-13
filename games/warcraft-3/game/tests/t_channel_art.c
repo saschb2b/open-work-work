@@ -50,7 +50,13 @@ static void cha_press(int shape, int flags) {
     spell_cmd(clent);
     gi.Write = write;
     T_EQ(!!clent->client->menu.on_entity_selected, shape != 2);
-    T_EQ(!!clent->client->menu.on_location_selected, shape != 1);
+    /* A unit-only mode also answers a ground click, by refusing it and staying open (#1211). */
+    T_ASSERT(clent->client->menu.on_location_selected != NULL);
+    if (shape == 1) {
+        G_ClientCommand(clent, 3, (cstring_t[]){ "point", "512", "700" });
+        T_EQ(G_GetIssuedOrderId(u), 0);
+        T_ASSERT(clent->client->menu.on_entity_selected != NULL);
+    }
     T_FEQ(cha_radius, flags == 3 ? 250.0f : 0.0f, 0.01f);
     G_CancelTargetMode(clent);
     G_SetSLKRows("AbilityData", old);

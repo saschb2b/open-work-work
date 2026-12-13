@@ -83,18 +83,18 @@ static void OptionsGfx_Rename(frameDef_t *panel, cstring_t prefix) {
 /* Row 0 takes Display's slot, row N the place AnimQuality has below ModelDetail; both models are read before their
  * own frames move, and moving AnimQuality onto its own place changes nothing. Row 0's popup stays on the hidden
  * Display label, as Display's own does, so the column lines up with the Video page's whatever the labels say. */
-static void OptionsGfx_PlaceRows(frameDef_t *panel) {
+void OptionsGfx_PlaceRows(frameDef_t *panel, cstring_t prefix) {
     frameDef_t *label[OPT_SLOTS], *back[OPT_SLOTS];
-    frameDef_t const *res_label = OptionsGfx_Find(panel, OPTIONS_COPY, "Resolution", "Label");
-    frameDef_t const *res_back = OptionsGfx_Find(panel, OPTIONS_COPY, "Resolution", "Backdrop");
-    frameDef_t const *step_label = OptionsGfx_Find(panel, OPTIONS_COPY, "AnimQuality", "Label");
-    frameDef_t const *step_back = OptionsGfx_Find(panel, OPTIONS_COPY, "AnimQuality", "Backdrop");
-    frameDef_t const *top_label = OptionsGfx_Find(panel, OPTIONS_COPY, "ModelDetail", "Label");
-    frameDef_t const *top_back = OptionsGfx_Find(panel, OPTIONS_COPY, "ModelDetail", "Backdrop");
+    frameDef_t const *res_label = OptionsGfx_Find(panel, prefix, "Resolution", "Label");
+    frameDef_t const *res_back = OptionsGfx_Find(panel, prefix, "Resolution", "Backdrop");
+    frameDef_t const *step_label = OptionsGfx_Find(panel, prefix, "AnimQuality", "Label");
+    frameDef_t const *step_back = OptionsGfx_Find(panel, prefix, "AnimQuality", "Backdrop");
+    frameDef_t const *top_label = OptionsGfx_Find(panel, prefix, "ModelDetail", "Label");
+    frameDef_t const *top_back = OptionsGfx_Find(panel, prefix, "ModelDetail", "Backdrop");
 
     FOR_LOOP(i, OPT_SLOTS) {
-        label[i] = OptionsGfx_Find(panel, OPTIONS_COPY, opt_slots[i], "Label");
-        back[i] = OptionsGfx_Find(panel, OPTIONS_COPY, opt_slots[i], "Backdrop");
+        label[i] = OptionsGfx_Find(panel, prefix, opt_slots[i], "Label");
+        back[i] = OptionsGfx_Find(panel, prefix, opt_slots[i], "Backdrop");
         UI_TakePlace(label[i], i ? step_label : res_label, i ? top_label : NULL, i ? label[i - 1] : NULL);
         UI_TakePlace(back[i], i ? step_back : res_back, i ? top_back : NULL, i ? back[i - 1] : NULL);
     }
@@ -152,7 +152,7 @@ static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m) {
         mi.Printf("Options: no VideoPanel and SoundBackdrop to make the Graphics page from\n");
         return NULL;
     }
-    OptionsGfx_PlaceRows(panel);
+    OptionsGfx_PlaceRows(panel, OPTIONS_COPY);
     if ((title = OptionsGfx_Find(panel, OPTIONS_COPY, "VideoOptionsTitle", ""))) UI_SetText(title, "Graphics Options");
     return panel;
 }

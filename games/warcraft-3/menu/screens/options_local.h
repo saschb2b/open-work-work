@@ -23,6 +23,12 @@ void OptionsMenu_RefreshPages(OptionsMenu_t const *menu);
 extern cstring_t const opt_slots[OPT_SLOTS];
 frameDef_t *OptionsGfx_Find(frameDef_t *root, cstring_t prefix, cstring_t slot, cstring_t part);
 frameDef_t *OptionsGfx_CopyVideoPanel(OptionsMenu_t const *menu, cstring_t prefix, frameDef_t *parent);
+void OptionsGfx_PlaceRows(frameDef_t *panel, cstring_t prefix);
+
+/* options_hotkeys.c: the Hotkeys page (docs/games/warcraft-3/hotkey-editor.md). */
+void OptionsMenu_InitHotkeys(OptionsMenu_t const *menu);
+void OptionsMenu_OpenHotkeys(void);
+bool OptionsMenu_HotkeysKey(int key);
 
 /* options_sound.c: the Sound page (docs/gameplay-and-sound-options.md). */
 void OptionsMenu_InitSound(OptionsMenu_t const *menu);

@@ -1,0 +1,91 @@
+# Hotkey editor (Options, Hotkeys page)
+
+The main menu's Options has a **Hotkeys** tab below Sound (issue
+[#570](https://github.com/saschb2b/open-work-work/issues/570)). It edits the player's
+[CustomKeys.txt](custom-keys.md), the file the game reads at each map, so players need no hand-edited file.
+1.29.2 has no such page; Reforged added one with a Grid layout.
+
+Code: `games/warcraft-3/common/hotkeys.c` (game knowledge: which files hold the buttons, the Grid, a unit's cards,
+edits of the file's text; pure, shared by the menu and the tests), `games/warcraft-3/menu/screens/options_hotkeys.c`
+(the page). Tests: `games/warcraft-3/tests/test_hotkeys.c` (`tools/oww.py test core 'hotkeys.*'`),
+`test_menu_hotkeys.c` (`tools/oww.py test menu 'menu_hotkeys.*'`), `games/warcraft-3/game/tests/t_hotkeys_grid.c`
+(`tools/oww.py test wc3-engine 'wc3_hotkeys_grid.*'`: the game's own card under a Grid file).
+
+## The page
+
+| Row | Items | Does |
+|---|---|---|
+| Layout | Classic, Grid, Custom | Classic: Custom Keyboard Shortcuts (`cl_custom_keys`) off, the data's keys. Grid: writes the Grid file, option on. Custom: the player's own file, option on (a Grid file becomes Custom; no file: an empty one) |
+| Race (`COLON_RACE`) | Human, Orc, Undead, Night Elf | the race whose `Units\<Race>UnitFunc.txt` lists the units |
+| Units | Heroes (`SCORESCREEN_TAB2`), Units (`SCORESCREEN_TAB1`), Buildings | a hero's rawcode starts with a capital; a building has `isbldg` in `UnitBalance.slk` (TFT) or `UnitUI.slk` (RoC). The split keeps each popup under its 32 items (`UI_MAX_MENU_ITEMS`; a race file has 40 to 45 units) |
+| Unit | the race's units of that kind, by `Name` | |
+| Card | the unit (its command card), the Build button's name (build menu), Hero Abilities (learn menu) | only the cards the unit has |
+
+Below the rows the card is drawn as the 4 by 3 command card: each button's icon (`Art`, `Researchart` on the learn
+menu; the commands' `Art` is a `war3skins.txt` key such as `CommandMove`) and its key in the corner. A click on a
+button shows `?` and waits for a key: a letter or a digit binds it, Esc keeps the old one (`menu_hotkeys cell N`,
+then `OptionsMenu_HotkeysKey`). A key that another button of the same card also has is shown red on both and the note
+below the card names the other button: CustomKeyInfo.txt says only one of them works. The binding is kept anyway
+(act, then warn): the player may be about to move the other one.
+
+Every change is written at once to `<home>/CustomKeyBindings/CustomKeys.txt` (`mi.FS_WriteFile`, which makes the
+folder), the first file the client reads ([where it is read](custom-keys.md#where-it-is-read)); it applies from
+the next map, as an edit of the file always did. The game data folder is never written.
+
+Design (the `game-design` skill): own tab, since key bindings are set once and the Gameplay page is full
+(`menus-and-screens.md`, chunk by frequency); a card-shaped view, since the Grid's point is that a key is where the
+button sits; act-then-warn on conflicts and a backup instead of a confirm dialog (`guidance-and-feedback.md`, undo
+beats confirm); a conflict is marked by colour and named in text, not by colour alone (`accessibility.md`).
+
+## The Grid
+
+QWER, ASDF, ZXCV on the card's three rows (`Hotkeys_GridKey`). `Hotkeys_Grid` gives every button of the files in
+`hotkeys_files` (Command, Common, the four races' and Neutral's Unit, Ability and Upgrade Func and Strings files:
+CustomKeysSample.txt's scope plus the Taverns and shops) the letter of the cell its data names:
+
+- `Buttonpos` gives `Hotkey`, `Unbuttonpos` gives `Unhotkey`, `Researchbuttonpos` gives `Researchhotkey`; a comma
+  list of levels keeps its length (`Hotkey=W,W,W`).
+- Only buttons whose data has a key: Esc (`512`, every Cancel) and passive buttons are left alone.
+- The tooltip's old letter loses its highlight (`Train |cffffcc00F|rootman` becomes `Train Footman`) and each
+  tooltip, each level's of a quoted list, ends in the new key: `Train Footman (|cffffcc00Q|r)`.
+- Campaign and item buttons keep the data's keys.
+
+With 1.29.2's TFT data the file is 59 KB (`BZ_USER_TEXT_MAX` is 128 KB) and the game's reader keeps all of its 1728
+lines (`CustomKeys.txt: player 0, 1728 keys`, no `ignored` line). The file starts with
+`// Open Work Work hotkeys: Grid`, which is how the page knows it wrote it (`Hotkeys_LayoutOf`); a rebind changes the
+line to `Custom`.
+
+## A rebind
+
+`Hotkeys_Bind` sets one button's key (every level) and its tooltip, made from the data's tooltip (the file's may
+already end in a key), through `Hotkeys_Set`, which replaces the key wherever the section assigns it, else adds it
+below the section's header, else appends the section, and keeps every other line and comment of the player's file.
+The base of the change:
+
+- Grid or Custom: the current file (Grid's first line becomes `Custom`).
+- Classic: the data's keys, so the player's own file, which is off, does not come back with the change.
+
+## The player's own file
+
+Before the page replaces a file it did not write as Grid (Grid chosen, or a rebind under Classic), it copies it to
+`CustomKeyBindings/CustomKeys.bak.txt` and the note says so. Choosing Custom with an own file only turns the option
+on.
+
+## A unit's cards
+
+`Hotkeys_Card` builds a card from the data as `G_GetCommandButtons` does, in that order: Move, Stop, Hold Position,
+Attack and Patrol for a unit that is not a building; the race's Build button for a builder; Hero Abilities for a hero;
+the `abilList` and `heroAbilList` of `UnitAbilities.slk`; `Trains`, `Researches` and `Upgrade` of the profile. The
+build menu holds `Builds`, the learn menu the hero abilities by their research keys; both keep 3,2 for Cancel. Buttons
+that share a cell are laid out by `CommandCard_Place` (`games/warcraft-3/common/command_card.h`), the rule the game's
+cards use ([command card layout](command-card-layout.md)). The player's file (not under Classic) is asked before the
+data for each key and position (`Hotkeys_Value`).
+
+Not covered: a building's own attack commands (a tower's Attack and Stop), which the page does not list; buttons a
+map adds.
+
+## Not yet
+
+- A per-ability Quick Cast toggle (the rest of #570) waits on Quick Cast itself
+  ([PR #1224](https://github.com/saschb2b/open-work-work/pull/1224)).
+- The in-game Esc dialog has no Hotkeys page: the file is the client's, and the server authors that dialog.

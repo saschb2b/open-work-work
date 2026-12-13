@@ -112,6 +112,7 @@ static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsGameplay_f(void);
 static void UI_MenuOptionsSound_f(void);
 static void UI_MenuOptionsGraphics_f(void);
+static void UI_MenuOptionsHotkeys_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSoundDevice_f(void);
@@ -171,6 +172,8 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
+    { "menu_options_hotkeys", UI_MenuOptionsHotkeys_f },
+    { "menu_hotkeys", OptionsMenu_Hotkeys },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
     { "menu_single_player_custom_campaign", M_ShowCustomCampaignMenu },
@@ -478,15 +481,12 @@ static void UI_MenuOptionsGameplay_f(void) {
     UI_RequestScreen(&optionsMenuScreen, optionsMenuScreen.glue, OptionsMenu_ShowGameplay);
 }
 
-static void UI_MenuOptionsSound_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 2, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowSound);
-}
-
-/* Graphics is the options screen's page of image settings (screens/options_graphics.c); page 3 gives it its own glue
- * transition. */
-static void UI_MenuOptionsGraphics_f(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 3, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowGraphics);
-}
+/* Sound, Graphics (screens/options_graphics.c) and Hotkeys (screens/options_hotkeys.c) are the options screen's pages
+ * 2 to 4; a page of its own gives each its own glue transition. */
+#define OPTIONS_PAGE(n) ((glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = (n), .right = UI_GLUE_OPTIONS_TALL }) // glue destination of options page n
+static void UI_MenuOptionsSound_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(2), OptionsMenu_ShowSound); }
+static void UI_MenuOptionsGraphics_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(3), OptionsMenu_ShowGraphics); }
+static void UI_MenuOptionsHotkeys_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(4), OptionsMenu_ShowHotkeys); }
 
 static void UI_MenuOptionsApply_f(void) {
     OptionsMenu_Apply();

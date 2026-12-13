@@ -414,6 +414,7 @@ void R_ReclaimStreamedTextures(uint32_t keep_recent);
 int R_ReadTextureFile(cstring_t name, string_t path, void **buffer);
 texture_t *R_FindLoadedTexture(cstring_t name);
 void R_CacheLoadedTexture(cstring_t name, texture_t *texture);
+void R_ForgetTexture(cstring_t name);
 void R_ReleaseTexture(texture_t *texture);
 void R_ShutdownTextureCache(void);
 void R_ShutdownDrawBuffers(void);
@@ -520,6 +521,8 @@ model_t *R_LoadModel(cstring_t modelFilename);
 void R_ReleaseModel(model_t *model);
 model_t *R_LoadRegisteredModel(cstring_t modelFilename);
 void R_ReleaseRegisteredModel(model_t *model);
+void R_ForgetModel(cstring_t name);
+void R_ForgetFile(cstring_t name);
 void R_RegisterMapAssets(cstring_t mapFileName);
 bool R_MapAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size);
 typedef struct {

@@ -474,6 +474,14 @@ texture_t *R_LoadTexture(cstring_t textureFilename) {
     return tr.texture[TEX_PLACEHOLDER];
 }
 
+/* refExport_t.ForgetFile: the models and textures cached under every name a load of this file tries (the map's scoped
+ * one, the game layer's, the plain one) are let go, so the next load reads the new bytes. */
+void R_ForgetFile(cstring_t name) {
+    assetCandidates_t candidates;
+    R_AssetCandidates(name, &candidates);
+    FOR_LOOP(i, candidates.count) R_ForgetModel(candidates.path[i]), R_ForgetTexture(candidates.path[i]);
+}
+
 rendertarget_t *R_AllocateRenderTexture(GLsizei width,
                         GLsizei height,
                         GLenum format,
@@ -1489,5 +1497,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .UpdateMapFilePart = R_UpdateMapFilePart,
         .TeamColor = R_TeamColor,
         .DrawMinimapPing = R_DrawMinimapPing,
+        .ForgetFile = R_ForgetFile,
     };
 }

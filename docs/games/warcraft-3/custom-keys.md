@@ -81,4 +81,5 @@ with `maptool -obj hpea.ubpx=1 -obj hpea.uhot=X`; the file in the prefix's
 | `[CmdRally] Buttonpos=1,2` | no change on the Town Hall: its Rally button is the `ARal` ability's (`Buttonpos=3,1` in `CommonAbilityFunc.txt`) |
 | `[Ahar] Buttonpos=0,2` (Build's cell) with Stop moved away | Gather at 1,2 and Call to Arms (1,2 in the data) at 2,2, leaving 1,0 free: a colliding button takes the next free cell to its right, not the card's first free cell ([command card layout](command-card-layout.md)) |
 
-The in-game Options' Gameplay page shows the option as a read-only `Custom Keyboard Shortcuts: Off/On` row.
+The in-game Options' Gameplay page shows the option as a read-only `Custom Keyboard Shortcuts: Off/On` row. The main
+menu's Options Hotkeys page writes the file and sets the option ([hotkey editor](hotkey-editor.md)).

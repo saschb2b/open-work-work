@@ -4,6 +4,7 @@
  * and redo put each file's other state back: its bytes decoded again, the file added or taken out of the archive.
  */
 #include "ed_filecmd.h"
+#include "ed_assets.h"
 
 static struct edFiles ed_fc_work; /* the edit under way: state[0] and held[0] taken by Ed_FilesBegin */
 static bool ed_fc_open;           /* between Begin and End */
@@ -74,6 +75,7 @@ void Ed_FilesEnd(edString_t title) {
     }
     *kept = *w, *w = (struct edFiles){ 0 };
     Ed_FcRebind();
+    FOR_LOOP(i, kept->count) Ed_AssetChanged(kept->file[i].name); /* an imported model draws at once (ed_assets.c) */
     Ed_Push(&(edCmd_t){ .kind = CMD_FILES, .rec.files = kept });
 }
 
@@ -118,6 +120,7 @@ void Ed_FilesApply(struct edFiles const *f, bool forward) {
     FOR_LOOP(i, f->count) if (!f->file[i].held[side]) Ed_FcPut(f->file[i].name, &f->file[i].state[side], false);
     FOR_LOOP(i, f->count) if (f->file[i].held[side]) Ed_FcPut(f->file[i].name, &f->file[i].state[side], true);
     Ed_FcRebind();
+    FOR_LOOP(i, f->count) Ed_AssetChanged(f->file[i].name);
 }
 
 bool Ed_FilesTouched(void) { return ed_fc_touched; }

@@ -168,8 +168,8 @@ TEST(wc3_quick_cast, cancel_while_held_drops_the_release) {
 }
 
 /* A target the click refuses is refused the same way: Storm Bolt's hotkey over the caster's own footman issues no
- * order, and the target mode stays open for a click; over an enemy without the mana it plays the click's error sound.
- * (The click names no error for a refused unit yet: issue #1211.) */
+ * order, plays the click's error sound and keeps the target mode open (its line: t_spell_refusal.c, #1211); over an
+ * enemy without the mana it plays the error sound again. */
 TEST(wc3_quick_cast, invalid_target_fails_as_the_click_and_keeps_targeting) {
     qcWorld_t w = qc_begin("-");
     edict_t *own = qc_unit(0, 200), *foe = qc_unit(PLAYER_NEUTRAL_AGGRESSIVE, -200);
@@ -177,6 +177,7 @@ TEST(wc3_quick_cast, invalid_target_fails_as_the_click_and_keeps_targeting) {
     snprintf(number, sizeof(number), "%d", own->s.number);
     qc_press(&w, number, "200", "0", QC_BOLT);
     T_EQ(G_GetIssuedOrderId(w.caster), 0);
+    T_EQ(qc_error_sounds, 1);
     T_ASSERT(qc_targeting(&w));
     G_ClientCommand(w.player, 2, (cstring_t[]){ "button", "CmdCancel" });
 
@@ -184,7 +185,7 @@ TEST(wc3_quick_cast, invalid_target_fails_as_the_click_and_keeps_targeting) {
     snprintf(number, sizeof(number), "%d", foe->s.number);
     qc_press(&w, number, "-200", "0", QC_BOLT);
     T_EQ(G_GetIssuedOrderId(w.caster), 0);
-    T_EQ(qc_error_sounds, 1);
+    T_EQ(qc_error_sounds, 2);
     T_ASSERT(qc_targeting(&w));
     qc_end(&w);
 }
