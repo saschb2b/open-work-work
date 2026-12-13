@@ -330,3 +330,5 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
     T_ASSERT(!test_crowd_submit(&entities[1], &t.model)); /* view ended */
     MDLX_InstanceShutdown();
 }
+
+#include "test_mdx_layer_alpha.inc"
