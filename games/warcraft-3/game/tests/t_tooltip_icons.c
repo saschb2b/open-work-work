@@ -6,8 +6,7 @@
 
 static bool icons;
 
-/* Prefixed: the test library is one unity build, where other files' capture helpers share the scope. */
-static void tti_capture(pfWriteType_t type, void const *data) {
+static void CaptureTooltipIcons(pfWriteType_t type, void const *data) {
     uiFrame_t const *f = data;
     if (type == PF_UIFRAME && f->flags.type == FT_TOOLTIPTEXT)
         icons = ((uiTooltip_t const *)f->buffer.data)->text.flags & UILABEL_ICONS;
@@ -16,7 +15,7 @@ static void tti_capture(pfWriteType_t type, void const *data) {
 TEST(wc3_tooltip_icons, cost_line_accepts_inline_icons) {
     void (*write)(pfWriteType_t, void const *) = gi.Write;
     icons = false;
-    gi.Write = tti_capture;
+    gi.Write = CaptureTooltipIcons;
     UI_WriteStart(LAYER_COMMANDBAR);
     UI_WriteTooltipFrame();
     UI_WriteEnd(NULL);
