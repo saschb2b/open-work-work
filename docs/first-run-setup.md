@@ -81,7 +81,9 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
   (`title`, `entries`; see [updates.md](updates.md#whats-new)). Shows as many entries as fit, then "and N more in the
   release notes" using the release's full entry count. **Release Notes**, a pill under them, opens
   `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All Releases** and opens
-  the releases page.
+  the releases page. **Buy me a coffee** is a quiet text link beside either label. Right from the release button
+  focuses it, and Left returns. Only activating it opens the README's fixed
+  [support URL](https://buymeacoffee.com/saschb2b) in the system browser. The release feed cannot change the URL.
 - **Editor**: a pill left of Change Folder, shown only when the editor's module is there: `libeditor.dll`/`.so`/
   `.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It
   opens the editor in this window once the data is mounted. Development builds and releases (as a preview) have the
