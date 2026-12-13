@@ -103,7 +103,7 @@ TEST(wc3_hud_retail, inventory_cover_shows_with_nothing_selected) {
     hud_cap_end();
     T_EQ(hcap.layer, LAYER_INVENTORY);
     T_EQ(hcap.image_count, 1);
-    T_STREQ(hcap.images[0], "ConsoleInventoryCoverTexture");
+    T_STREQ(hcap.images[0], "TestUI\\Textures\\human-inventory-cover.blp");
 }
 
 /* A 1.29.2 capture at 2560x1440 has the idle-worker button's outer edge at x 12..102 and y 942..1031 px, 2400 px

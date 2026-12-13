@@ -2974,13 +2974,15 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
         move_orient_formation(&form, units, &center);
         move_sort_formation(units, &form, &center);
     }
-    /* A multi-unit move travels at the slowest member's speed so the group
-     * stays together (WC3).  A lone unit keeps its own speed (cap 0). */
-    float const group_speed = num_units > 1 ? move_group_speed(units, num_units) : 0;
+    /* A multi-unit move travels at the slowest member's speed so the group stays together (WC3), while the player's
+     * formation preference, flipped by Alt, is on (g_formation.c); off, and for a lone unit, each keeps its own speed
+     * (cap 0) and no group. The slots stay: the units still spread round the point. */
+    bool const formation = num_units > 1 && G_OrderKeepsFormation(clent->client);
+    float const group_speed = formation ? move_group_speed(units, num_units) : 0;
     /* Per-map monotonic IDs are saved with queued legs; no pointer-based group
      * registry survives unit removal or save/load. A single unit needs no ID. */
     uint32_t group_id = 0;
-    if (num_units > 1) {
+    if (formation) {
         group_id = ++level.next_group_move_id;
         if (!group_id) group_id = ++level.next_group_move_id;
     }
@@ -2991,7 +2993,9 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
         vec2_t preferred = move_formation_slot(&form, i);
         vec2_t target;
 
-        if (!move_find_reserved_slot(location,
+        if (num_units == 1) {
+            M_MoveStandPoint(ent, location, &target); /* #685: a lone unit resolves an unreachable click from itself */
+        } else if (!move_find_reserved_slot(location,
                                      &preferred,
                                      ent->collision,
                                      M_UnitStaticPathingFlags(ent),

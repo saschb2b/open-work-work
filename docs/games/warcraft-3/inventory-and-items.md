@@ -376,7 +376,11 @@ The focused unit authors one of three states:
 - capacity `6`: leave all six normal slots visible.
 
 Both texture keys come from `UI\war3skins.txt`, using the local player's race
-section with `Default` fallback. Classic ROC data used by Open Work Work does not
+section with `Default` fallback. The game resolves the cover's key to its path for each recipient
+(`UI_ThemeImagePath`, as the console tiles are) before registering the image: it used to send the bare key, which
+the client drew as the `Default` section's Human cover (lion and crest) for every race, where 1.29.2 shows a Night
+Elf player Footman Frenzy's `NightElfUITile-InventoryCover` (owl over two rune pillars). Test:
+`wc3_inventory_cover_race.*`. Classic ROC data used by Open Work Work does not
 provide a usable inventory-cover FDF, so the cover is one of the WC3 native
 frames constructed in C: a static `FRAMEDEF` owns the confirmed texture crop,
 `ALPHAKEY` mode, `0.128 x 0.1585` size, and bottom-right anchor at `(0.600, 0)`
