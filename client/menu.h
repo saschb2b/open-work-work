@@ -104,7 +104,7 @@ typedef struct {
     int (*FS_GetFileList)(cstring_t path, cstring_t extension, char *listbuf, int bufsize);
     void (*FS_RegisterArchiveMapSource)(cstring_t archive, cstring_t manifest,
                                         cstring_t virtual_prefix, cstring_t archive_prefix);
-    void (*FS_WriteFile)(cstring_t path, void const *data, int size); /* Write to local disk */
+    bool (*FS_WriteFile)(cstring_t path, void const *data, int size); /* Write to local disk, its folder made; false, logged, on failure */
     /* The modification time of the file FS_ReadFile reads, false when none is on disk (in an archive): keys the
      * menu's per-map caches, such as the map pane's verified strong signature. */
     bool (*FS_FileTime)(cstring_t fileName, int64_t *mtime);

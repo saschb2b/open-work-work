@@ -125,6 +125,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Command card layout: buttons that share a cell](command-card-layout.md)
+- [Hotkey editor (Options, Hotkeys page)](hotkey-editor.md)
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
