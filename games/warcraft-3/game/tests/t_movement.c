@@ -4963,8 +4963,9 @@ TEST(wc3_movement, group_move_formation_centers_on_click_even_with_outlier) {
     /* Every member of the main cluster converges around the clicked point rather
      * than being shifted ~140 units west by the far straggler: each stands within
      * the reach of 1.29.2's grid for five collision-16 units (#753), three columns
-     * 4c + 64 apart across and two rows 2c + 80 along, hypot(128, 56). */
-    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= hypotf(128.0f, 56.0f) + 1.0f);
+     * 4c + 64 apart across and two rows 2c + 80 along, with the slots' mean on the
+     * click (#793): the back row of two 112 * 3 / 5 behind it, hypot(128, 67.2). */
+    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= hypotf(128.0f, 67.2f) + 1.0f);
 }
 
 /* Retail Warcraft III orients a multi-unit formation along the travel vector

@@ -184,9 +184,9 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder or a player's right-click (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, the rule Open Work Work follows, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
-| How 1.29.2 spreads a group given one GroupPointOrder (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
 | How idle flyers push each other apart (UnitBalance repulse, 150 or 205 by repulseParam), measured in 1.29.2 | [docs/games/warcraft-3/flyer-repulse.md](games/warcraft-3/flyer-repulse.md) |
 | Formation movement: the player's on/off preference (minimap button, Alt-F), Alt flipping one order, the Options toggle row | [docs/games/warcraft-3/formation-movement.md](games/warcraft-3/formation-movement.md) |
+| Formation ranks: where each UnitData formation rank of a mixed group stands (melee in front), columns, rank gap, centre, measured in 1.29.2 | [docs/games/warcraft-3/formation-ranks.md](games/warcraft-3/formation-ranks.md) |
 | How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
 | WC3 unit altitude, `moveHeight`, water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |

@@ -95,17 +95,20 @@ static uint32_t pg_targets(vec2_t *out, edict_t **units) {
     return n;
 }
 
-/* The targets are the grid's points, one each: rows rows along x, depth apart and centred on the click, of cols columns
- * across, side apart; a shorter back row (the smallest x) stands on the full row's outer places. */
+/* The targets are the grid's points, one each: rows rows along x, depth apart, of cols columns across, side apart; a
+ * shorter back row (the smallest x) stands on the full row's outer places. The slots' mean is the click, as 1.29.2's
+ * (#793: 5 and 7 Footmen stood 1.29.2's rows there, not the rows' middle). */
 static void pg_expect_grid(vec2_t const *targets, uint32_t n, uint32_t cols, float side, float depth) {
     uint32_t const rows = (n + cols - 1) / cols;
     bool used[16] = { false };
+    float mean = 0;
     T_ASSERT(n <= 16);
+    FOR_LOOP(r, rows) mean += (float)r * (float)(r == 0 ? n - (rows - 1) * cols : cols) / (float)n;
     FOR_LOOP(r, rows) {
         uint32_t const in_row = r == 0 ? n - (rows - 1) * cols : cols;
         FOR_LOOP(c, in_row) {
             float const place = in_row > 1 ? (float)c * (float)(cols - 1) / (float)(in_row - 1) : (cols - 1) * 0.5f;
-            vec2_t const want = { PG_CLICK_X + ((float)r - (rows - 1) * 0.5f) * depth,
+            vec2_t const want = { PG_CLICK_X + ((float)r - mean) * depth,
                                   (place - (cols - 1) * 0.5f) * side };
             bool found = false;
             FOR_LOOP(i, n) {
