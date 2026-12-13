@@ -564,11 +564,12 @@ cstring_t G_AbilityBuffArt(uint32_t buff_id) {
     return NULL;
 }
 
-/* Whether a buff names a lasting model of its own: 1.29.2 shows a buff's TargetArt at its Targetattach while the
- * buff lasts (117 sections of the *AbilityFunc.txt do). Only TargetArt counts: a buff's EffectArt is a one-shot, such
- * as a summon's expiry puff, and an empty or "_" entry names no art. An ability rawcode that an ability keeps as its
- * own status marker is no buff: its section's TargetArt is the spell's one-shot impact art. */
-bool G_BuffHasTargetArt(uint32_t buff_id) {
+/* Whether a buff carries a lasting effect on its holder: 1.29.2 shows a buff's TargetArt at its Targetattach while the
+ * buff lasts (117 sections of the *AbilityFunc.txt do) and sounds its Effectsoundlooped, from an effect that shows
+ * nothing when the buff has no art (G_SpawnStatusEffectTarget). Of the art only TargetArt counts: a buff's EffectArt
+ * is a one-shot, such as a summon's expiry puff, and an empty or "_" entry names no art. An ability rawcode that an
+ * ability keeps as its own status marker is no buff: its section's TargetArt is the spell's one-shot impact art. */
+bool G_BuffHasLastingEffect(uint32_t buff_id) {
     char name[5] = { 0 };
     cstring_t value;
     AbilityBuffData_t const *row = G_AbilityBuffData(buff_id);
@@ -576,7 +577,7 @@ bool G_BuffHasTargetArt(uint32_t buff_id) {
     memcpy(name, &buff_id, 4);
     if (!(value = FindConfigValue(name, "TargetArt"))) value = FindConfigValue(name, "Targetart");
     if (!value && row->id == buff_id) value = row->targetArt;
-    return W3_AssetPath(value) != NULL;
+    return W3_AssetPath(value) != NULL || G_AbilityEffectSoundIndex(buff_id, true);
 }
 
 void G_EffectValidateTarget(edict_t *effect) {
@@ -773,7 +774,7 @@ edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_
         ? MAKEFOURCC('B','P','S','E') : status_id;
     bool const ground_anchored = status_id == MAKEFOURCC('B','c','y','c') ||
                                  status_id == MAKEFOURCC('B','c','y','2');
-    uint32_t count = 1;
+    uint32_t count = 1, loop;
     uint32_t i;
     if (!status_id || !target || !target->inuse) return NULL;
     FILTER_EDICTS(existing, existing->status_effect_code == status_id &&
@@ -816,8 +817,13 @@ edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_
         }
     }
     /* The buff's Effectsoundlooped sounds while it lasts and stops with its art (G_DestroyEffect clears it); no
-     * code played it, so Banish's BanishLoop and Liquid Fire's LiquidFireLoop were silent (issue #603). */
-    if (effect) effect->s.sound = (uint16_t)G_AbilityEffectSoundIndex(status_id, true);
+     * code played it, so Banish's BanishLoop and Liquid Fire's LiquidFireLoop were silent (issue #603). A buff with
+     * no lasting art sounds it from an effect on its holder that shows nothing; Aerial Shackles' Bmlc and Tornado's
+     * BNto were silent (issue #756). */
+    loop = G_AbilityEffectSoundIndex(status_id, true);
+    if (!effect && loop && (effect = G_SpawnModelEffect("", NULL, target, "origin", false)))
+        effect->status_effect_code = status_id;
+    if (effect) effect->s.sound = (uint16_t)loop;
     return effect;
 }
 
