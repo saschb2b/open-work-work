@@ -45,7 +45,7 @@ typedef struct {
     uint32_t slots;
     char game[17];              /* a running game's id (LAN "game" key); empty for a lobby */
     bool rejoin;                /* running, and this player holds a token for it (client/cl_rejoin.c) */
-    char host[32];              /* the host player's name (Internet rows); "" when the host did not say */
+    char host[32];              /* the host player's name (Internet rows, LAN "host" key); "" when the host did not say */
     uint32_t created;           /* Unix seconds the game was created (Internet rows); 0 when unknown */
     uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
     uint32_t options;           /* the host's game options word (LAN "options" key), which the game's menu reads */
