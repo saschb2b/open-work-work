@@ -53,7 +53,7 @@ jobs:
     name: scripts (shellcheck, actionlint)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: shellcheck
@@ -71,7 +71,7 @@ jobs:
     name: lint (make lint)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
@@ -82,10 +82,10 @@ jobs:
     name: docs (mkdocs --strict)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -110,7 +110,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: emscripten-core/setup-emsdk@v16
@@ -128,7 +128,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
@@ -142,7 +142,7 @@ jobs:
         run: make WERROR=1 FFMPEG=1 test
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit
           path: build/tests/junit/
@@ -157,7 +157,7 @@ jobs:
     # compiles and packages. Bare and root, so the packages come from apt-get, not linux-deps' cache.
     container: ubuntu:22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install build dependencies
@@ -176,9 +176,10 @@ jobs:
         # The runner has no FUSE: the AppImage unpacks itself and runs.
         run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-dev-x86_64.AppImage -version)" = dev
       - name: Upload Linux build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openwarcraft3-linux-x64
+          compression-level: 0
           path: |
             dist/Open-Work-Work-dev-x86_64.AppImage
             dist/open-work-work-dev-linux-x86_64.tar.gz
@@ -193,7 +194,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: msys2/setup-msys2@v2
@@ -221,9 +222,10 @@ jobs:
       - name: Package the installer and the zip, as a release does
         run: bash dist-scripts/windows/package.sh dev dist
       - name: Upload Windows build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openwarcraft3-windows-x64
+          compression-level: 0
           path: |
             dist/Open-Work-Work-dev-Setup.exe
             dist/open-work-work-dev-windows-x64.zip
@@ -233,7 +235,7 @@ jobs:
         run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 test-windows
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-windows
           path: build/tests/junit/
@@ -245,14 +247,14 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build tools
         run: |
           command -v cmake >/dev/null || brew install cmake
           command -v pkg-config >/dev/null || brew install pkgconf
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: build/macos-deps
           key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
@@ -273,9 +275,10 @@ jobs:
           zipinfo -1 dist/open-work-work-dev-macos-arm64.zip | grep -qx 'recomplauncher.json'
           zipinfo -1 dist/open-work-work-dev-macos-arm64.zip | grep -qx 'Open Work Work.app/Contents/Info.plist'
       - name: Upload macOS build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openwarcraft3-macos-arm64
+          compression-level: 0
           path: |
             dist/Open-Work-Work-dev-macos-arm64.dmg
             dist/open-work-work-dev-macos-arm64.zip
@@ -287,7 +290,7 @@ jobs:
           make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1 test-macos
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-macos
           path: build/tests/junit/
