@@ -2975,7 +2975,9 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
         vec2_t preferred = move_formation_slot(&form, i);
         vec2_t target;
 
-        if (!move_find_reserved_slot(location,
+        if (num_units == 1) {
+            M_MoveStandPoint(ent, location, &target); /* #685: a lone unit resolves an unreachable click from itself */
+        } else if (!move_find_reserved_slot(location,
                                      &preferred,
                                      ent->collision,
                                      M_UnitStaticPathingFlags(ent),
