@@ -441,11 +441,14 @@ TEST(wc3_spell, sentinel_owl_provides_shared_day_night_vision_and_one_charge) {
     {
         vec2_t const revealed = { 320.0f, 0.0f };
         vec2_t const near_radius_edge = { 390.0f, 0.0f };
-        vec2_t const beyond_radius = { 500.0f, 0.0f };
+        /* 350 sight reaches three whole tiles from x=50 (#1152, open-disk.j). */
+        vec2_t const last_tile = { 500.0f, 0.0f };
+        vec2_t const beyond_radius = { 512.0f, 0.0f };
         G_FowUpdate();
         T_ASSERT(G_FowPointIsVisible(0, &revealed));
         /* The tree at the source cell cannot occlude the owl's authored disk. */
         T_ASSERT(G_FowPointIsVisible(0, &near_radius_edge));
+        T_ASSERT(G_FowPointIsVisible(0, &last_tile));
         T_ASSERT(!G_FowPointIsVisible(0, &beyond_radius));
     }
     T_ASSERT(!G_UnitAbilityLevel(caster, code));

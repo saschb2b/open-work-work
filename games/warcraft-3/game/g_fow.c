@@ -512,7 +512,7 @@ static uint32_t G_FowPerfTypeSlot(uint32_t code, uint8_t kind) {
     return FOW_PERF_TYPES - 1; /* bounded overflow bucket */
 }
 
-/* Circular trigger/modifier state writes reuse the ordinary fog-grid rasterization. */
+/* Circular trigger/modifier state writes use the fine fog grid. */
 static void G_FowSetDiskState(fowPlayerGrid_t *grid, fogDisk_t const *disk) {
     int const radius_sq = disk->cells * disk->cells;
     int const min_y = MAX(0, (int)disk->y - disk->cells);
@@ -1196,6 +1196,42 @@ static void G_FowRebuildBlockers(void) {
     }
 }
 
+static void G_FowSightRow(uint32_t viewers, int x, int y, int left, int right) {
+    int const scale = FOW_CELLS_PER_TILE_SIDE;
+    int const first = MAX(0, y * scale);
+    int const end = MIN((int)level.fow.height, (y + 1) * scale);
+    int const x0 = MAX(0, (x - left) * scale);
+    int const x1 = MIN((int)level.fow.width, (x + right + 1) * scale) - 1;
+    while (viewers) {
+        fowPlayerGrid_t *grid = &level.fow.players[__builtin_ctz(viewers)];
+        viewers &= viewers - 1;
+        for (int row = first; row < end; row++)
+            G_FowMarkVisibleSpan(grid, row, x0, x1);
+    }
+}
+
+/* The open-ground footprint advances in whole terrain tiles (#1152, open-disk.j).
+ * A midpoint circle includes (x,y) when the nearer half-step along the major axis
+ * falls inside the radius. Ground sight omits the trailing tile of each octant
+ * run. The northwest quadrant is the transpose of the northeast, not its mirror. */
+static void G_FowOpenSight(uint32_t viewers, int cx, int cy, int r, bool flying) {
+    int const scale = FOW_CELLS_PER_TILE_SIDE;
+    int const x = cx / scale, y = cy / scale;
+    int width = r;
+    G_FowSightRow(viewers, x, y, r, r);
+    for (int dy = 1; dy <= r; dy++) {
+        while (width > 0 && width * width + dy * dy >= r * r + MAX(width, dy))
+            width--;
+        int east = width, west = width;
+        if (!flying) {
+            if (width > 0 && width < dy) east--;
+            if (width > dy && width * width + (dy + 1) * (dy + 1) >= r * r + width) west--;
+        }
+        G_FowSightRow(viewers, x, y + dy, west, east);
+        G_FowSightRow(viewers, x, y - dy, east, west);
+    }
+}
+
 /* Reveal directly into viewer grids. Occluded sources shadowcast once across all viewers. */
 static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t viewers) {
     uint32_t perf_type = UINT32_MAX;
@@ -1256,9 +1292,8 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
 #ifdef BZ_TESTS
     double const disk_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 #endif
-    FOR_LOOP(viewer, MAX_PLAYERS)
-        if (viewers & (1u << viewer))
-            G_FowRevealDisk(&level.fow.players[viewer], cx, cy, radius_cells);
+    int const tiles = (int)roundf(radius / TILE_SIZE);
+    G_FowOpenSight(viewers, cx, cy, tiles, unobstructed);
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled)
         g_fow_test_perf_disk_ms += gi.MonotonicMilliseconds() - disk_start;

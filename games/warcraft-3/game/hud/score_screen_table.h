@@ -71,11 +71,6 @@ static inline bool WC3_ScoreCellValue(wc3ScorePlayerSnapshot_t const *p,
     return true;
 }
 
-/* Interactions are controller policy, NOT confirmed retail ordering semantics.
- * GUESS: default descending numeric columns, repeat click reverses direction;
- * unknown/dash values always sort after known values. Teams groups by numeric
- * team id before sorting within each team, with the snapshot order as a stable
- * tie break. Never mutate the outgoing immutable snapshot. */
 /* The score screen's replay button for one viewer (g_score_replay.c, docs/architecture/replays.md): set when the
  * replay ends with the score screen, so the score screen inside a replay shows OK only. */
 typedef enum {
@@ -87,8 +82,7 @@ typedef enum {
 } wc3ScoreReplay_t;
 
 typedef struct wc3ScoreView_s {
-    uint8_t column;     /* 0..4, or WC3_SCORE_NO_SORT */
-    bool descending;
+    uint8_t column[4];  /* Each page remembers its own header. Teams overrides all four. */
     bool teams;
     bool ally_colors;
     uint8_t replay;     /* wc3ScoreReplay_t */
@@ -98,8 +92,8 @@ typedef struct wc3ScoreView_s {
 
 static inline void WC3_ScoreSortColumn(wc3ScoreView_t *view, uint32_t tab, uint32_t col) {
     if (!view || tab >= 4 || col >= WC3_ScoreColumns(tab)) return;
-    if (view->column == col) view->descending = !view->descending;
-    else { view->column = (uint8_t)col; view->descending = true; }
+    view->teams = false;
+    view->column[tab] = (uint8_t)col;
 }
 
 static inline int WC3_ScoreCompare(wc3ScoreSnapshot_t const *snapshot,
@@ -108,14 +102,14 @@ static inline int WC3_ScoreCompare(wc3ScoreSnapshot_t const *snapshot,
     wc3ScorePlayerSnapshot_t const *pa = &snapshot->players[a], *pb = &snapshot->players[b];
     int32_t va = 0, vb = 0;
     bool ha, hb;
-    if (view->teams && pa->team != pb->team) return pa->team < pb->team ? -1 : 1;
-    if (view->column >= WC3_ScoreColumns(tab)) return 0;
-    ha = WC3_ScoreCellValue(pa, tab, view->column, &va, NULL);
-    hb = WC3_ScoreCellValue(pb, tab, view->column, &vb, NULL);
+    if (view->teams) return (pa->team > pb->team) - (pa->team < pb->team);
+    uint32_t const column = view->column[tab];
+    if (column >= WC3_ScoreColumns(tab)) return 0;
+    ha = WC3_ScoreCellValue(pa, tab, column, &va, NULL);
+    hb = WC3_ScoreCellValue(pb, tab, column, &vb, NULL);
     if (ha != hb) return ha ? -1 : 1; /* unknown values stay last */
     if (!ha || va == vb) return 0;
-    if (view->descending) return va > vb ? -1 : 1;
-    return va < vb ? -1 : 1;
+    return va > vb ? -1 : 1;
 }
 
 static inline void WC3_ScoreOrderedPlayers(wc3ScoreSnapshot_t const *snapshot,

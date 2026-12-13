@@ -12,7 +12,8 @@ function site(hostname = 'saschb2b.github.io') {
   const document = { addEventListener(name, fn) { handlers[name] = fn; } };
   const script = fs.readFileSync(path.join(__dirname, '../web/assets/analytics.js'), 'utf8');
   vm.runInNewContext(script, { document, window, location: { hostname }, console });
-  return { events, window, click: target => handlers.click?.({ target }) };
+  return { events, window, click: target => handlers.click?.({ target }),
+    toggle: target => handlers.toggle?.({ target }) };
 }
 
 function download(slot) {
@@ -54,6 +55,8 @@ test('separate a hero visit, a wiki link and a coffee click from the dialog', ()
   for (const [url, container] of [
     ['https://saschb2b.github.io/open-work-work/download/#linux', '.hero'],
     ['https://saschb2b.github.io/open-work-work/play/', '.hero'],
+    ['https://saschb2b.github.io/open-work-work/play/', '.site-header'],
+    ['https://recomplauncher.com', '.hero'],
     ['https://saschb2b.github.io/open-work-work/docs/editor/', 'footer'],
     ['https://buymeacoffee.com/saschb2b', '#thanks'],
   ]) {
@@ -66,7 +69,18 @@ test('separate a hero visit, a wiki link and a coffee click from the dialog', ()
   assert.deepEqual(events, [
     ['go-download', { from: 'hero', platform: 'linux' }],
     ['go-play', { from: 'hero' }],
+    ['go-play', { from: 'nav' }],
+    ['outbound', { from: 'hero', to: 'recomplauncher' }],
     ['go-wiki', { from: 'footer', page: 'editor/' }],
     ['outbound', { from: 'thanks', to: 'coffee' }],
   ]);
+});
+
+test('opening Explore does not count as reading system requirements', () => {
+  const { toggle, events } = site();
+  const details = { open: true, tagName: 'DETAILS' };
+  toggle({ ...details, closest: selector => selector === '.site-nav' });
+  assert.deepEqual(events, []);
+  toggle({ ...details, closest: () => null });
+  assert.deepEqual(events, [['requirements', {}]]);
 });

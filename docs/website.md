@@ -38,21 +38,31 @@ the platform list uses secondary buttons. Check both the recommended and unrecog
 On the homepage, inspect the performance cards at four, two and one column. Keep padding on every side
 and room between the number, label and supporting text.
 
+The homepage pairs the direct download with the README's
+[dark RecompLauncher badge](https://recomplauncher.com/assets/press/launcher/badge-dark.svg).
+Keep the SVG in `web/assets/recomplauncher.svg` so loading a page makes no request to the launcher.
+The link counts as an `outbound` event with `from=hero` and `to=recomplauncher`. The top bar on all
+three pages keeps browser play separate and groups homepage sections under Explore.
+
 ## Animated homepage backgrounds
 
 The homepage runs original WebGL 2 scenes without starting the [browser engine](platform/browser-github-pages.md)
 or accessing local game files. Under `web/assets/`, `hero.js` owns the camera, shader setup and ice scene.
 `storm.js` draws the windblown banner, rain and meteors. The two mesh modules build geometry once per edition.
-`site.js` selects the corresponding still and signals `editionchange` to redraw even when paused.
+`hero-motion.mjs` holds each scene for nine seconds and blends between them for four. Its clock also
+drives the blue to amber accent. Only during the transition does `hero.js` draw both scenes. It copies
+the storm frame to texture unit 2, draws the ice, then blends the storm back through drifting mist.
+Noise and water reflections use units 0 and 1. At the midpoint `editionchange` tells `site.js` to
+update the poster, launcher screenshot and lightbox link. There is no stored edition preference.
 
 `hero-motion.mjs` waits until the hero is visible and caps rendering at 30 frames per second. It stops while
 offscreen or in a hidden tab. Reduced motion skips WebGL setup. Context loss and shader failures reveal
-the edition's JPEG. Keep `hero-tft.jpg` and `hero-roc.jpg` aligned with the canvas by capturing the first
-1280 × 720 frame at time zero with `canvas.toDataURL('image/jpeg', 0.89)` immediately after drawing, before
+the ice JPEG. Keep `hero-tft.jpg` and `hero-roc.jpg` aligned with the canvas by capturing each scene at
+1280 × 720 and time zero (weight 0 or 1) with `canvas.toDataURL('image/jpeg', 0.89)` immediately after drawing, before
 the browser clears the buffer. Capture the canvas alone so the page gradients apply only once.
 
-Run `node --test tests/test_site_*.cjs` and check both editions on desktop and phone. Switch editions while
-paused and with reduced motion enabled. With WebGL disabled the still should fill the same space and the
+Run `node --test tests/test_site_*.cjs` and check both editions on desktop and phone. Pause midway through
+a transition and resume it. With reduced motion or WebGL disabled the still should fill the same space and the
 playback control should stay hidden.
 
 ## Parity evidence
@@ -120,7 +130,7 @@ to update links, sizes and checksums. If packaging names change, update both the
 `web/download/index.html`. Keep the actual release filenames in the test as independent examples.
 
 `python3 tools/oww.py build test-site` checks a temporary build against the Markdown sources. CI sets
-`SITE_DOCS` to validate the generated wiki URLs and anchors. Test the edition buttons, feature tabs and gallery
+`SITE_DOCS` to validate the generated wiki URLs and anchors. Test Explore, the pause button, feature tabs and gallery
 at desktop and phone widths. Try the four platform fragments (`#windows`, `#linux`, `#deck`, `#macos`).
 Check that the download starts independently of the thank-you dialog, that Escape returns focus to the link
 and that going back restores a pending dialog only until dismissal or the ten-minute timeout.
@@ -142,7 +152,7 @@ are separate builds. The product pages count links to them without adding tracki
 | `thanks-open` | The dialog appeared after a click or on return. Filter `on=download` to exclude restored dialogs. |
 | `outbound` | External destination and placement. Filter `to=coffee` and `from=thanks` for the support prompt. |
 | `navigate`, `go-wiki`, `go-play` | Section navigation, documentation visits from product links and browser port clicks |
-| `feature`, `edition`, `screenshot` | Feature tab changes, theme choices and screenshot opens |
+| `feature`, `screenshot` | Feature tab changes and screenshot opens |
 | `requirements`, `install-guide` | Expanded prerequisites and platform instructions |
 
 Use the direct event API in `web/assets/analytics.js`. Umami's automatic link tracking cancels the original

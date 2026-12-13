@@ -155,6 +155,8 @@ static void G_QueueScoreTransition(sessionAction_t action, cstring_t argument) {
     if (G_ScoreTransitionOwnsExit()) return; /* first exit owns destination */
     G_ResetScoreTransition();
     score_transition.pending = true;
+    /* Retail opens Overview on Total Score, Units on Largest Army, Heroes in player order and Resources on Gold. */
+    FOR_LOOP(i, MAX_CLIENTS) score_transition.view[i] = (wc3ScoreView_t){ .column = { 3, 4, WC3_SCORE_NO_SORT, 0 } };
     score_transition.action = action;
     strlcpy(score_transition.argument, argument ? argument : "", sizeof(score_transition.argument));
     /* Not yet frozen: JASS, queued removals and scripted saves can still
@@ -206,7 +208,6 @@ void G_ScoreTransitionSelectTab(edict_t *player, uint32_t tab) {
     slot = (uint32_t)(player->client - game.clients);
     if (slot >= MAX_CLIENTS || !score_transition.awaiting[slot]) return;
     score_transition.tab[slot] = (uint8_t)tab;
-    score_transition.view[slot].column = WC3_SCORE_NO_SORT;
     /* Retain the viewport position when changing tabs. */
     UI_ShowScoreScreen(player, &score_transition.frozen, tab, score_transition.scroll[slot],
                        &score_transition.view[slot]);
@@ -237,7 +238,7 @@ void G_ScoreTransitionToggleTeams(edict_t *player) {
     uint32_t slot;
     wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
     if (!view) return;
-    view->teams = !view->teams;
+    view->teams = true;
     score_transition.scroll[slot] = 0;
     UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot], 0, view);
 }
@@ -350,7 +351,6 @@ void G_FlushScoreTransition(void) {
         if (!ent) {
             continue;
         }
-        score_transition.view[i].column = WC3_SCORE_NO_SORT;
         bool shown = UI_ShowScoreScreen(ent, &score_transition.frozen, 0, 0, &score_transition.view[i]);
         if (shown) {
             score_transition.awaiting[i] = true;
@@ -3405,7 +3405,7 @@ TEST(wc3_score_postgame, terminal_page_controls_use_frozen_data_and_one_shot_ok)
     G_ClientCommand(&g_edicts[0], 2, (cstring_t[]){ "scorescreen_tab", "1" });
     T_EQ(score_transition.tab[0], 1u);
     G_ClientCommand(&g_edicts[0], 2, (cstring_t[]){ "scorescreen_sort", "0" });
-    T_EQ(score_transition.view[0].column, 0u);
+    T_EQ(score_transition.view[0].column[1], 0u);
     G_ClientCommand(&g_edicts[0], 2, (cstring_t[]){ "scorescreen_scroll", "1" });
     T_EQ(score_transition.scroll[0], 3u);
     G_ClientCommand(&g_edicts[1], 2, (cstring_t[]){ "scorescreen_tab", "3" });

@@ -16,7 +16,7 @@
 
   function placement(link) {
     if (link.closest('#thanks')) return 'thanks';
-    if (link.closest('header')) return 'nav';
+    if (link.closest('.site-header')) return 'nav';
     if (link.closest('footer')) return 'footer';
     if (link.closest('.hero')) return 'hero';
     if (link.closest('.cta-card')) return 'cta';
@@ -61,7 +61,7 @@
   document.addEventListener('toggle', event => {
     const details = event.target;
     if (!details.open || details.tagName !== 'DETAILS') return;
-    if (details.closest('.history')) return;
+    if (details.closest('.history') || details.closest('.site-nav')) return;
     const row = details.closest('.os-row');
     if (row) {
       track('install-guide', { platform: row.dataset.os, slot: details.closest('#best') ? 'best' : 'list' });

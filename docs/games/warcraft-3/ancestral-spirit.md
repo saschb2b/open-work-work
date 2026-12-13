@@ -4,7 +4,7 @@
 
 `Aast` is the TFT Spirit Walker ability Ancestral Spirit. The TFT class registry maps it to
 `CAbilityAncestralSpirit` with parent `AAcs` (`CAbilityClosestTargetSpell`). Casting is implicit:
-the ability selects the nearest eligible corpse instead of entering unit-target mode.
+the player's command selects the nearest eligible corpse without entering unit-target mode.
 
 An eligible corpse is:
 
@@ -24,6 +24,18 @@ On successful revival, `Aast` plays its authored `ReincarnationTarget.mdl`
 target art using the Death flare sequence used by the Elder Sage's
 Reincarnation return. This is presentation only and does not change the
 restored unit state.
+
+In 1.29.2 the AI measures to the edge of the corpse (#581). At 350 range a Walker with collision
+32 ordered and raised a Tauren with collision 48 at 398 centre distance, but did nothing at 399.
+Swapping the two collision sizes moved the cutoff to 382 and 383. The manual command keeps its
+own centre-distance check.
+
+The AI checks every two seconds from spawn or unpause, including during an attack windup.
+With four food spare, a Walker that started attacking at 1.870 s issued immediate order 852490
+at 2.000 and started a new swing at 2.260. The next attempts came at 4.000 and 6.000.
+With enough food it issued both the immediate and corpse orders at 2.000. The effect followed
+at 2.680 facing the corpse and at 2.800 after turning away from the enemy. The AI passes the
+corpse to the cast thinker so the turn and cast point run against the ordered target.
 
 ## Authoritative Data
 

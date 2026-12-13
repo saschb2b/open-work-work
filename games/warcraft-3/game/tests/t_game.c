@@ -4207,7 +4207,9 @@ TEST(wc3_game, fow_revealer_marks_visible_and_explored) {
 /* Ultravision is a player-owned research effect consumed by the normal fog
  * rasterizer, not a permanent mutation of the unit's authored night sight. */
 static bool fow_ultravision_probe(uint32_t player) {
-    uint32_t const x = G_FowWorldToCellX(320.0f);
+    /* From x=128, sight 64 reaches the whole next tile including x=320.
+     * The day-only tile for sight 192 begins at x=384 (#1152). */
+    uint32_t const x = G_FowWorldToCellX(384.0f);
     uint32_t const y = G_FowWorldToCellY(128.0f);
     return level.fow.players[player].visible[y * level.fow.width + x] != 0;
 }
@@ -4238,6 +4240,7 @@ TEST(wc3_game, fow_ultravision_research_expands_only_night_sight) {
 
     G_FowUpdate();
     T_ASSERT(!fow_ultravision_probe(0));
+    T_ASSERT(G_FowPointIsVisible(0, &(vec2_t){ 320, 128 }));
     G_SetPlayerTechResearched(&game.clients[0], research, 1);
     G_FowUpdate();
     T_ASSERT(fow_ultravision_probe(0));
@@ -4246,7 +4249,7 @@ TEST(wc3_game, fow_ultravision_research_expands_only_night_sight) {
     G_FowUpdate();
     T_ASSERT(!fow_ultravision_probe(0));
     T_ASSERT(level.fow.players[0].explored[
-        G_FowWorldToCellY(128.0f) * level.fow.width + G_FowWorldToCellX(320.0f)]);
+        G_FowWorldToCellY(128.0f) * level.fow.width + G_FowWorldToCellX(384.0f)]);
 
     fow_ultravision_clock(false);
     G_FowUpdate();

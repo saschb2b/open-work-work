@@ -6,8 +6,6 @@
 #include "renderer/r_game.h"
 #include "games/warcraft-3/renderer/mdx/r_mdx.h"
 
-color32_t R_W3LitViewBlend(environLight_t const *light, color32_t color);
-
 #define VBL_TOLERANCE 2 // 0-255; retail's rounding against ours
 
 /* DNCLordaeronTerrain's light: sun toward (-0.676, -0.406, 0.616), intensity 1.3, ambient intensity 0.2. */
@@ -19,10 +17,10 @@ static environLight_t vbl_light(vec3_t color, vec3_t ambient) {
 TEST(renderer_view_blend, a_filter_is_lit_as_flat_ground_under_the_terrain_light) {
     environLight_t const night = vbl_light((vec3_t){ 0.542f, 0.734f, 0.925f }, (vec3_t){ 0.282f, 0.525f, 0.902f });
     environLight_t const noon = vbl_light((vec3_t){ 0.996f, 0.996f, 0.996f }, (vec3_t){ 0.84f, 0.84f, 0.98f });
-    color32_t c = R_W3LitViewBlend(&night, MAKE(color32_t, 255, 255, 255, 200));
+    color32_t c = R_W3LitColor(&night, MAKE(color32_t, 255, 255, 255, 200));
     T_ASSERT(abs(c.r - 125) <= VBL_TOLERANCE && abs(c.g - 176) <= VBL_TOLERANCE && abs(c.b - 234) <= VBL_TOLERANCE);
     T_EQ(c.a, 200);
-    c = R_W3LitViewBlend(&noon, MAKE(color32_t, 255, 0, 0, 255));
+    c = R_W3LitColor(&noon, MAKE(color32_t, 255, 0, 0, 255));
     T_ASSERT(abs(c.r - 245) <= VBL_TOLERANCE && c.g == 0 && c.b == 0);
 }
 
@@ -32,9 +30,9 @@ TEST(renderer_view_blend, a_bright_light_clamps_and_no_light_keeps_the_colour) {
     environLight_t const none = { 0 };
     color32_t c;
     bright.dir = (vec3_t){ 0.0f, 0.0f, 1.0f };
-    c = R_W3LitViewBlend(&bright, MAKE(color32_t, 200, 100, 50, 255));
+    c = R_W3LitColor(&bright, MAKE(color32_t, 200, 100, 50, 255));
     T_ASSERT(c.r == 255 && c.g == 150 && c.b == 75);
-    c = R_W3LitViewBlend(&none, MAKE(color32_t, 200, 100, 50, 255));
+    c = R_W3LitColor(&none, MAKE(color32_t, 200, 100, 50, 255));
     T_ASSERT(c.r == 200 && c.g == 100 && c.b == 50);
 }
 

@@ -530,7 +530,7 @@ static ability_t abilitylist[] = {
     { "Abof", CAbilityBallsOfFire, AB_PASSIVE },  /* Burning Oil */
     { "Absk", CAbilityFrenzy, AB_SPELL | AB_INSTANT, SPELL_TARGET_NONE },  /* Berserk */
     { "Arbr", CAbilityPassive, AB_PASSIVE },  /* Reinforced Burrows Upgrade */
-    { "Aast", CAbilityAncestralSpirit, AB_SPELL, SPELL_TARGET_NONE },  /* Ancestral Spirit */
+    { "Aast", CAbilityAncestralSpirit, AB_SPELL | AB_UPDATE, SPELL_TARGET_NONE },  /* Ancestral Spirit */
     { "Adch", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Disenchant */
     { "Acpf", CAbilitySpiritWalkerForm, AB_SPELL, SPELL_TARGET_NONE, spirit_walker_form_orders },  /* Corporeal Form */
     { "Aetf", CAbilitySpiritWalkerForm, AB_SPELL, SPELL_TARGET_NONE, spirit_walker_form_orders },  /* Ethereal Form */

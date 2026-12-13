@@ -937,7 +937,11 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
 
 /* The unit's order is done and it falls back to idle: no queued order, Patrol leg or ability took the stand over. */
 void G_EndCurrentOrder(edict_t *self) {
-    if (unit_issued_order_lifetime_valid(self)) issued_order_ended[self->s.number] = true;
+    if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
+    uint32_t const number = self->s.number;
+    issued_order_ended[number] = true;
+    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move"))
+        G_BotMoveEnded(self);
 }
 
 bool G_GetIssuedOrderPoint(edict_t const *self, vec2_t *point) {

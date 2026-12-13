@@ -122,8 +122,8 @@ The same row frames are reused as players move, so the badge updates with the na
 The bar models select one of
 their twelve stock colour sequences by sequence index, because animation names
 do not follow the player-colour order. The original FDF's separate `ScoreScreenBarTop`
-is hidden because it was painting over the column headings. The player ordering is the
-frozen score snapshot order; retail's exact order/grouping rules are unknown.
+is hidden because it was painting over the column headings. The score interactions below
+determine the order of the rows for each viewer.
 
 The initial Patch 2 pages followed the keys from `GlobalStrings.fdf`; see the corrective section below for expanded columns:
 
@@ -178,16 +178,17 @@ Open Work Work art. No local compilation or runtime validation was performed.
 The original four- and five-column **FDF checkbox buttons** now dispatch
 `scorescreen_sort <column>` intents. Sorting is **per recipient** over a temporary
 index array into the immutable match snapshot; it never mutates source scores.
-Clicking a column first sorts descending, clicking it again ascending. Missing
-statistics always follow real scores and ties retain prior snapshot order.
-Changing tabs returns to the snapshot order (sort selection clears) but retains
-the viewer's scroll offset. Header checked states display the active column;
-blank Units headers are hidden rather than clickable.
+Overview opens on Total Score. Units opens on Largest Army, Heroes in player order and Resources
+on Gold Mined. A second click on an active header keeps high scores first. Equal values retain
+snapshot order, even after sorting by another column. Each tab remembers its header. In the 1.29.2
+Monolith probe, switching between Unit Score on Overview and Lumber Harvested on Resources restored
+each choice. Changing tabs retains the viewer's scroll offset.
 
-The retail `ScoreScreenTeamsButton` checkbox groups players by numeric team ID
-when enabled. **GUESS:** sorting within each team uses the selected column,
-while the initial order uses the outgoing snapshot. This is provisional: exact
-retail grouping, team totals and tie rules require retail runtime evidence.
+The probe gave player 6 5000 gold gathered, player 4 1000 and player 7 one Paladin. Overview opened
+in order 6, 4, 7, 0, 5. Unit Score showed 7, 0, 4, 5, 6 twice, and Hero Score showed 0, 4, 5, 6, 7.
+Teams showed 6, 0, 7, 4, 5 even after another Teams click or changing pages. It groups by ascending
+team number with no secondary score sort. Selecting a numeric header leaves Teams on all pages.
+
 The optional ally-colour FDF control uses the candidate name
 `ScoreScreenTeamColorButton`; the agent's report did not give its exact name,
 so if absent no replacement visual control is invented. When present it toggles
@@ -247,10 +248,9 @@ Continue; do not unmount/reset it merely because the world is not rendered.
 - Compare guessed aggregate values against retail under controlled matches.
 - With more than ten eligible players, wheel and drag the scrollbar; verify
   the server displays precisely the expected page without stale hidden rows.
-- Click each page's populated column headers twice and verify descending then
-  ascending score order, stable ties, missing values last, and per-player views.
-- Toggle Teams and the ally-colour control (if the FDF binds it), and compare
-  the provisional grouping/palette against controlled retail teams.
+- Click each page's populated column headers twice and verify descending score order on both clicks,
+  stable ties, missing values last and per-player views.
+- Choose Teams, change pages, then choose a score header. Check grouping and the ally-colour palette.
 - Press O on the score screen; it should trigger the same OK action once.
 - Compare each Heroes Used portrait/level pair with retail after transfers,
   hiding, death, revival and removal. Verify the frozen snapshot survives tab

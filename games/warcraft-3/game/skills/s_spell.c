@@ -1617,7 +1617,8 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
     }
     if (!caster || M_IsDead(caster) || !target || !spell ||
         !spell_item_source_valid(caster, source_item, thinker_cast->source_item_spawn_time) ||
-        (!point_target && !entity_point_target && !tree_approach && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
+        (!point_target && !entity_point_target && !tree_approach && spell->proc != CAbilityAncestralSpirit &&
+         S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
          S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)) {
         if (caster && caster->goalentity == move_goal) {
             caster->goalentity = NULL;
@@ -2162,10 +2163,12 @@ bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
     if (!spell) return false;
-    if (S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT) return false;
+    /* Aast has no player cursor. Its AI order names a corpse and checks its edge in A_VALIDATE. */
+    bool const spirit = spell->proc == CAbilityAncestralSpirit;
+    if (!spirit && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT) return false;
     if (!S_AbilityHasCommand(spell)) return false;
     level = S_SpellLevel(caster, code);
-    if (!spell_validate(NULL, caster, code, level, unit, S_SpellRange(code, level), NULL)) return false;
+    if (!spell_validate(NULL, caster, code, level, unit, spirit ? 0.0f : S_SpellRange(code, level), NULL)) return false;
     if (!S_SpellAllowsTarget(code, caster, unit)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));

@@ -1,5 +1,5 @@
 /* Open Work Work — shared site behaviors:
- *  - Edition theme switcher (The Frozen Throne Ice / Reign of Chaos Gold)
+ *  - Match the launcher screenshot and poster to the homepage scene
  *  - Visitor OS detection (Windows, macOS, Steam Deck, Linux)
  *  - Mobile navigation toggle
  *  - Hero showcase switcher & screenshot lightbox
@@ -9,7 +9,6 @@
 
 window.OWW = (() => {
   const REPO = 'saschb2b/open-work-work';
-  const EDITION_KEY = 'oww-edition';
 
   const PLATFORMS = { windows: 'Windows', macos: 'macOS', deck: 'Steam Deck', linux: 'Linux' };
 
@@ -24,12 +23,8 @@ window.OWW = (() => {
     return null;
   }
 
-  function applyEdition(edition, persist) {
-    const ed = edition === 'roc' ? 'roc' : 'tft';
-    document.documentElement.dataset.edition = ed;
-    for (const btn of document.querySelectorAll('[data-set-edition]')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.setEdition === ed));
-    }
+  document.addEventListener('editionchange', () => {
+    const ed = document.documentElement.dataset.edition;
     for (const img of document.querySelectorAll('img[data-tft-src][data-roc-src]')) {
       img.src = ed === 'roc' ? img.dataset.rocSrc : img.dataset.tftSrc;
       const link = img.closest('a[data-lightbox]');
@@ -38,44 +33,43 @@ window.OWW = (() => {
         img.alt = ed === 'roc' ? img.dataset.rocAlt : img.dataset.tftAlt;
       }
     }
-    if (persist) {
-      try { localStorage.setItem(EDITION_KEY, ed); } catch (_) { /* storage unavailable */ }
-      document.dispatchEvent(new Event('editionchange'));
-    }
-  }
+  });
 
-  function initEdition() {
-    let saved = 'tft';
-    try { saved = localStorage.getItem(EDITION_KEY) || 'tft'; } catch (_) { /* default tft */ }
-    applyEdition(saved, false);
-    document.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-set-edition]');
-      if (!btn) return;
-      applyEdition(btn.dataset.setEdition, true);
-      window.trackSiteEvent?.('edition', { edition: btn.dataset.setEdition });
-    });
-  }
-
-  function initMobileNav() {
+  function initNavigation() {
     const toggle = document.querySelector('.nav-toggle');
     const nav = document.getElementById('site-nav');
     if (!toggle || !nav) return;
+    const explore = nav.querySelector('details');
+    const summary = explore.querySelector('summary');
+
+    function close() {
+      explore.open = false;
+      nav.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    }
     toggle.addEventListener('click', () => {
-      const open = nav.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', String(open));
-      if (open) nav.querySelector('a').focus();
+      if (nav.classList.contains('open')) return close();
+      nav.classList.add('open');
+      toggle.setAttribute('aria-expanded', 'true');
+      summary.focus();
     });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && nav.classList.contains('open')) {
-        toggle.click();
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      if (explore.open) {
+        explore.open = false;
+        summary.focus();
+      } else if (nav.classList.contains('open')) {
+        close();
         toggle.focus();
       }
     });
-    nav.addEventListener('click', (e) => {
-      if (e.target.closest('a')) {
-        nav.classList.remove('open');
-        toggle.setAttribute('aria-expanded', 'false');
-      }
+    document.addEventListener('click', event => {
+      if (toggle.contains(event.target) || summary.contains(event.target)) return;
+      close();
+    });
+    document.addEventListener('focusin', event => {
+      if (!nav.contains(event.target) && event.target !== toggle) close();
+      else if (!explore.contains(event.target)) explore.open = false;
     });
   }
 
@@ -175,8 +169,7 @@ window.OWW = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    initEdition();
-    initMobileNav();
+    initNavigation();
     initHeroOsCta();
     initShowcaseTabs();
     initLightbox();
