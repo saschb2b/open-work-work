@@ -67,6 +67,7 @@ for a 32-wide gap got none.
   overlapped unwalkable ground was moved to (-3936, -2656) from (-3968, -2560). Open Work Work keeps the asked point.
 - **Unreachable points** ([#685](https://github.com/saschb2b/open-work-work/issues/685)). Into the pit, retail stops
   after 7.6 s and 1369 units, 916 from the point; Open Work Work walks 5237 units and is still walking at 30 s. Into
-  deep water: 2.3 s and 401 units against 6.9 s and 1240. Retail does not end at the closest reachable point.
+  deep water: 2.3 s and 401 units against 6.9 s and 1240. Retail does not end at the closest reachable point. On a
+  flat map it does: [moving to an unreachable point](move-unreachable-goal.md).
 - **Crossing groups** ([#686](https://github.com/saschb2b/open-work-work/issues/686)). Up to 300 from their points,
   the two groups of eight walk 2253 units on average in 1.29.2 and 3022 in Open Work Work.
