@@ -2738,7 +2738,9 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     if ((state->flags & EF_RESOURCE_SOURCE) && S_GoldMineIsMine(ent))
         return WC3_MINIMAP_CONTACT_GOLD_MINE;
 
-    if (ui && ui->neutralBuildingMinimapIcon)
+    /* Only Neutral Passive's: probes nbm and nbm2 drew a player's, Neutral Hostile's and the other neutrals' merchants
+     * and taverns as plain squares in 1.29.2; ours gave every nbmmIcon unit the house (BattleShips PRO's Red shops). */
+    if (ui && ui->neutralBuildingMinimapIcon && ent->s.player == PLAYER_NEUTRAL_PASSIVE)
         return WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING;
 
     /* A structure is an ordinary contact too: its snapshot's EF_BUILDING gives the renderer the building size. */
