@@ -2495,7 +2495,7 @@ static void G_CameraToStartLocation(gameClient_t *client) {
     client->camera.start_time = client->camera.end_time = G_Time();
 }
 
-/* A LAN player's connection mid-game (server/sv_lan.c). While it is away the game runs on and its slot stays a playing
+/* A LAN player's connection mid-game (server/sv_lan.c). Whether running or paused, its slot stays a playing
  * slot: units keep their orders, nothing is handed to allies and no leave trigger fires, so a returning player finds
  * what it left. GONE is retail's "player left": GetPlayerSlotState says LEFT and EVENT_PLAYER_LEAVE runs the map's own
  * leave rules (Blizzard.j melee shares units with allies or defeats the player; custom maps do their own thing). */
@@ -2507,10 +2507,13 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
 
     if (!client || !pent) return;
     name = client->ps.name && *client->ps.name ? client->ps.name : "A player";
+    bool const waiting = G_RejoinPause(client, state);
     switch (state) {
         case PLAYER_CONNECTION_LOST:
             /* A player whose game was already decided only leaves; there is nothing to come back to. */
             if (client->jass.removed) snprintf(line, sizeof(line), "%s has left the game.", name);
+            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from Local Area Network. "
+                                       "Waiting up to %u min. Choose Resume Game to play on.", name, (unsigned)hold_minutes);
             else snprintf(line, sizeof(line), "%s has lost the connection. Their slot is held for %u minutes; they can "
                           "rejoin from the Local Area Network game list.", name, (unsigned)hold_minutes);
             break;

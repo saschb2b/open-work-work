@@ -234,6 +234,7 @@ All cvars registered in `Cvar_Init()`:
 | `ed_backup` | `"1"` | 0 | The map editor keeps the file a save replaces as `<name>.bak` ([a backup on every save](../editor/backup.md)); `0` saves without one |
 | `sv_lobby_waiting` | `"0"` | 0 | Set by the server: LAN lobby players still without the map; the host's Start stays disabled while it is above zero |
 | `sv_rejoin_minutes` | `"10"` | CVAR_ARCHIVE | Minutes a LAN game holds a lost player's slot for a rejoin before the map's leave rules apply; `0` gives the slot up at once ([LAN rejoin](network.md#lan-rejoin-protocol-29)) |
+| `sv_rejoin_pause` | `"0"` | CVAR_ARCHIVE | Set to `1` on the host to pause while disconnected LAN players can [rejoin](network.md#lan-rejoin-protocol-29). Resume Game ends the pause early and keeps their slots. |
 | `ed_open_folder`, `ed_save_folder` | `""` | CVAR_ARCHIVE | The map editor's last folders, as game paths (`Maps\Mine`): where Open's field starts and where Save As suggests a new map ([last folder](../editor/last-folder.md)) |
 | `cl_reject_reason` | `""` | 0 | Set by the client when a host refuses a rejoin; the main menu's disconnected box shows it once, then clears it |
 | `scr_showfps` | `"0"` | CVAR_ARCHIVE, CVAR_UI | [FPS Display](../video-and-graphics-options.md) (0 Off, 1 Simple, 2 Medium, 3 Full) |
