@@ -82,7 +82,7 @@ splat_shader_t *R_W3ShadowShader(texture_t const *texture) {
     target->state.textureSize = (vec2_t){ texture->width, texture->height };
     target->state.base.fogEnable = tr.viewDef.fogEnable && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL);
     target->state.base.fogColor = tr.viewDef.fogColor;
-    target->state.base.fogParams = (vec2_t){tr.viewDef.fogStart, tr.viewDef.fogEnd};
+    target->state.base.fogParams = R_SceneFogParams(&tr.viewDef);
     target->state.base.scene = tr.scene;
     return R_SPLAT_SHADER(target);
 }

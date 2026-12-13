@@ -60,8 +60,8 @@ opaque white filter on `White_mask.blp` (`tools/parity/probes/cinefilter-tint.j`
 
 Ours reads a JPEG shot, so a step or two of noise is expected. The unit light (ambient intensity 0.3) would give (88, 150, 224)
 at midnight, so the terrain light is the one used. A black fade stays black at any hour; a white fade at night turns blue. The
-probe calls `SetDayNightModels` itself: 1.29.2 lights a map whose script sets no models with Lordaeron's, ours with
-none ([#1041](https://github.com/saschb2b/open-work-work/issues/1041)).
+probe calls `SetDayNightModels` itself; a map whose script sets no models is lit with Lordaeron's in both games
+([DNC lighting](time-of-day.md#dnc-lighting)).
 
 ```sh
 STEP_SHOTS=build/tint STEP_READY=tint-ready.txt STEP_SECONDS=2 STEP_COUNT=4 \

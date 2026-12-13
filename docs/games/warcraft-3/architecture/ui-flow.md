@@ -329,10 +329,10 @@ Defaults from the map's W3I: the first User slot is the local player's (`setup.l
 with `NameMenu` disabled (its `ControlDisabledBackdrop`) and its arrow hidden. The other User slots stay Open in a LAN
 lobby and become Computer (Normal) in the single-player Custom Game. A lobby echo replaces `local_slot` with
 `lobbyState_t.local_slot`. Races start at Random and the race popup is free unless the W3I sets Fixed Player Settings
-(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled. The handicap stays
-available to the player. On an Open row, `GameSetup_MayPick` disables the handicap popup and refuses its
-command (#930, WarChasers with Full Observers). Keep `LOBBY_PICK_HANDICAP` in `GameSetup_SlotPicks` because
-the host publishes those choices for the player who joins.
+(`0x0020`). Then the map controls race selection and only human players can change their own handicap.
+On an Open row, `GameSetup_MayPick` always disables the handicap popup and refuses its command (#930).
+Under fixed settings it also blocks the handicap on Closed and Computer rows. The host can still replace
+a computer added to a User slot. See [lobby picks](../../../architecture/lobby-picks.md) for the published mask.
 Picking a name row renames the slot after it, so the started game names the computer "Computer (Insane)" as the row
 reads. Every slot starts at 100% and Normal. The host's choices go out with `lobby_slot` (difficulty and handicap
 before the name; [network](../../../architecture/network.md)) and reach the game's `GetAIDifficulty`,

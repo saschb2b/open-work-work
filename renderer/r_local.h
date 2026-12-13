@@ -196,6 +196,11 @@ static inline int R_FogMaskMode(uint32_t rdflags) {
     return (rdflags & RDF_NOFOGMASK) ? R_FOG_MASK_FOGGED : (rdflags & RDF_DARKMASK) ? R_FOG_MASK_DARK : R_FOG_MASK_BLACK;
 }
 
+/* The fog shaders' u_fogParams, one uniform for every fog curve (BZ_SCENE_FOG_GLSL). */
+static inline vec4_t R_SceneFogParams(viewDef_t const *view) {
+    return (vec4_t){ view->fogStart, view->fogEnd, view->fogDensity, (float)view->fogEquation };
+}
+
 /* What the lit and fogged programs need from the view besides its lights, set once per view (R_SetSceneLight) and
  * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat. */
 typedef struct {
@@ -217,7 +222,7 @@ typedef struct spritestate_s {
     float radialShade;
     bool fogEnable;
     vec3_t fogColor;
-    vec2_t fogParams;
+    vec4_t fogParams; /* start, end, density, fogEquation_t: R_SceneFogParams */
     sceneLight_t scene; /* shadow splats only: their fog must match the terrain's */
 } spriteState_t;
 
@@ -245,7 +250,7 @@ typedef struct defaultState_s {
     int fogOfWar;
     bool fogEnable;
     vec3_t fogColor;
-    vec2_t fogParams;
+    vec4_t fogParams; /* start, end, density, fogEquation_t: R_SceneFogParams */
     vec4_t baseColor;
     int shadowMode; /* BZ_SHADOW_NONE/RECEIVE/BAKED (r_shader.h); terrain casts through the model-less cliff pass */
     int surface;    /* surfaceKind_t; plain unless the layer being drawn says otherwise */
@@ -293,7 +298,7 @@ typedef struct modelState_s {
     bool unshaded;
     bool fogEnable;
     vec3_t fogColor;
-    vec2_t fogParams;
+    vec4_t fogParams; /* start, end, density, fogEquation_t: R_SceneFogParams */
     int shadowMode; /* BZ_SHADOW_* (r_shader.h): this pass's role in the real-time shadow map */
     int instances; /* sampler unit of the instance texture (instanced variant) */
     int instanceBase; /* texel index of the first draw record of an instanced draw */

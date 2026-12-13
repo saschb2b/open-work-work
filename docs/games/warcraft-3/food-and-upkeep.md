@@ -159,7 +159,9 @@ The JASS rawcode natives `GetFoodMade(unitId)` and `GetFoodUsed(unitId)` read ge
 
 - Queue cancellation now covers ordinary trained-unit entries and producer death/removal. Research/upgrade queues and altar-specific Hero revival are separate production systems and still need their own cancellation/cost lifecycles.
 - Food-block feedback now resolves `Nofood`/`Maxsupply` through `Units\CommandStrings.txt` and the active race skin, using the dedicated replacing command-error HUD layer without entering Message Log history.
-- `PLAYERSTATE_GOLD_GATHERED` / `PLAYERSTATE_LUMBER_GATHERED` remain storage/API states. This patch does not guess whether their Warcraft-compatible cumulative semantics are gross harvested or net credited.
+- `G_PlayerScoreResourceIncome` adds gross income to both gathered totals. Retail's gross versus net treatment remains unmeasured.
+  `G_PlayerStateSlot` maps states 0 through 15 to `ps.stats` and state 16 directly to `WC3_PLAYER_SCORE_LUMBER_TOTAL`
+  for JASS reads, writes and trigger limits. Only gold needs a second increment in `ps.stats`. Slot 16 carries the HUD clock.
 - Retail clamps a `FoodCeiling` read from Misc data to 1..999 and reads ten entries of each upkeep list whenever the key exists (missing entries become 0). Open Work Work takes the Misc values as written: a `FoodCeiling=0` still means no limit, and a short list keeps its length.
 - `war3map.w3u` unit-object overrides remain subject to the existing normalized object-data merge limitations documented elsewhere.
 - Classic data sets that embed multiple numeric tier ranges directly inside `RESOURCE_UBERTIP_UPKEEP` remain authored text. Data sets without an embedded table get generated rows from the active upkeep constants, using split `RESOURCE_UBERTIP_UPKEEP_INFO[_WOOD]` strings when available and a compact fallback row format otherwise.

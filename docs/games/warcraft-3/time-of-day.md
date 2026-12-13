@@ -141,6 +141,28 @@ Open Work Work now follows that ownership contract:
 5. Missing/unloaded DNC models or DNC models without a light leave `valid == 0`, so the previous fixed terrain/unit lighting remains.
    Portraits deliberately retain the separate portrait-lighting path.
 
+### A script that sets no models
+
+A script that never calls `SetDayNightModels` (DotA, protected maps whose `main()` was rewritten, hand-written probes)
+is lit with Lordaeron's models in 1.29.2, whatever the map's tileset and its w3i light setting
+([#1041](https://github.com/saschb2b/open-work-work/issues/1041)). `G_StartScripts` publishes
+`DNCLordaeronTerrain.mdl` and `DNCLordaeronUnit.mdl` (`DNC_DEFAULT_*` in `g_main.c`) through `G_SetDayNightModels`
+just before `main()` runs, so the script's own call replaces them. Before, ours published nothing and such a map was
+unlit at every hour: DotA's trees stayed bright green at night.
+
+Measured with `tools/parity/probes/default-dnc-tint.j` packed onto DotA v6.83c (Felwood tileset, w3i light 0): an opaque
+white cine filter at midnight, retail 1.29.2 windowed at 1280x800, `retail_steps.sh` (this setup reads about 10% brighter
+than the 800x600 table in [cine filter](cine-filter.md#the-colour-under-the-daynight-light)):
+
+| `SetDayNightModels` in the probe | 1.29.2 at 0:00 | 1.29.2 at 12:00 |
+| --- | --- | --- |
+| none | 87, 149, 223 | 255, 255, 255 |
+| Lordaeron's | 87, 149, 223 | 255, 255, 255 |
+| Felwood's (the tileset's, World Editor's `[TerrainLights]` C) | 72, 186, 173 | 255, 255, 255 |
+
+`wc3_default_dnc` in `games/warcraft-3/game/tests/t_default_dnc.c` checks both configstrings after the frame that starts
+the scripts, with and without the script's own call.
+
 See [Environment Lighting](../../architecture/environment-lighting.md) for the engine sample contract.
 
 The DNC light uses the authored MDX color, intensity, ambient color/intensity, attenuation, node orientation, and animated key tracks.

@@ -12,9 +12,12 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 62 // v62: a terrain mask's cell on a tile's south-west corner holds that corner and its
-                               // other cells the tile's read (WC3_IsBlightedAt, issue #1029); a v61 client read every
+#define BZ_PROTOCOL_VERSION 63 // v63: a terrain mask's cell on a tile's south-west corner holds that corner and its
+                               // other cells the tile's read (WC3_IsBlightedAt, issue #1029); a v62 client read every
                                // cell as the corner nearest it;
+                               // v62: uiEditBox_t.enterTarget and .enables, uiListBox_t.enables: a button Enter in an
+                               // edit box clicks, and buttons enabled only while a box holds text or a list has a
+                               // row selected (issue #843); a v61 client reads shorter edit and list buffers;
                                // v61: UILABEL_ICONS enables inline images. A v60 client consumes literal map text
                                // as image tags even on unmarked labels (#534).
                                // v60: UI_WINDOW_ESCAPE_BACK, a window whose Escape the client sends to the game as

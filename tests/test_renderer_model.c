@@ -3689,9 +3689,10 @@ TEST(renderer_shader, shadow_fog_uploads_colour_range_and_disable) {
     shader.state.fogColor = (vec3_t){0.2f, 0.3f, 0.4f};
     R_ApplyShader(&shader); T_EQ(upload.calls, 2); T_EQ(upload.width, 3);
     T_FEQ(upload.data[0], 0.2f, 0.0001f); T_FEQ(upload.data[2], 0.4f, 0.0001f);
-    shader.state.fogParams = (vec2_t){800, 3500};
-    R_ApplyShader(&shader); T_EQ(upload.calls, 3); T_EQ(upload.width, 2);
+    shader.state.fogParams = (vec4_t){800, 3500, 0.0002f, FOG_EXP};
+    R_ApplyShader(&shader); T_EQ(upload.calls, 3); T_EQ(upload.width, 4);
     T_EQ(upload.data[0], 800); T_EQ(upload.data[1], 3500);
+    T_FEQ(upload.data[2], 0.0002f, 1e-9f); T_EQ(upload.data[3], FOG_EXP);
     R_ApplyShader(&shader); T_EQ(upload.calls, 3);
     shader.state.fogEnable = false;
     R_ApplyShader(&shader); T_EQ(upload.calls, 4); T_EQ(upload.integer, 0);

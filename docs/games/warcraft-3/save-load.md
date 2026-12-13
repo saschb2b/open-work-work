@@ -69,13 +69,26 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 211 (browser 71) adds `playerScript_t.no_creep_sleep` to the saved client. Player state 16 uses the
+saved lumber score. The old slots 16 and 25 contain the HUD clock and cursor model, which change each frame.
+`wc3_player_state_slots.income_and_sleep_survive_save` checks both values after loading.
+
+Version 210 (browser 70) saves `setup.campaign_session` with the current and default difficulty. The same mission
+can start directly or through Campaign. Its path alone cannot restore the [Gameplay options](../../gameplay-and-sound-options.md#in-game-options)
+Difficulty row after a load.
+
+Version 209 (browser 69) restores classic player numbering for maps saved before 1.29's World Editor
+(w3i editor version below 6060). Their scripts use neutral slots 12-15 again, as in 1.29.2
+([player slots](reforged-maps.md#player-slots)).
+Nothing in the layout moved.
+
 Version 208 (browser 68) adds `unitState_t.unpaused`: the `level.time` a script's `PauseUnit` last let the unit go,
 0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
 release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
 
-Version 209 (browser 69) changes what the saved Blight cells mean (#1029): each 32-unit cell holds its tile's read,
+Version 212 (browser 72) changes what the saved Blight cells mean (#1029): each 32-unit cell holds its tile's read,
 which removing a corner clears for the four tiles round it, and the cell on a tile's south-west corner holds that
-corner, which the terrain texture draws. Each cell held its nearest corner's Blight before, so a version 207 raster
+corner, which the terrain texture draws. Each cell held its nearest corner's Blight before, so a version 211 raster
 read back would be wrong; its size is unchanged.
 `wc3_pathfinding.blight_world_state_uses_wpm_seed_and_survives_static_rebuild` round-trips it.
 

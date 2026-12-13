@@ -938,7 +938,6 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     mapInfo_t const *mapinfo = CM_GetMapInfo();
     doodad_t const *entities = CM_GetDoodads();
     uint32_t local_player = G_LocalMapPlayerNumber(mapinfo);
-    uint32_t difficulty, original_default;
 
     /* Map replacement must release script roots before level pointers are cleared. */
     G_BotShutdown();
@@ -973,10 +972,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     level.setup.game_type = 4;
     G_GameSpeedInitMap();
     G_GameOptionsInitMap(mapinfo); /* before the players: G_StartRace reads Random Races */
-    if (!G_TakeDifficultyTransition(map_path, &difficulty, &original_default))
-        original_default = difficulty = G_StartDifficulty(map_path);
-    level.setup.difficulty = difficulty;
-    level.setup.default_difficulty = original_default;
+    G_InitMapDifficulty(map_path);
     level.setup.resource_density = level.setup.creature_density = 2;
     if (mapinfo) {
         strlcpy(level.setup.name, G_LevelString(mapinfo->mapName ? mapinfo->mapName : ""), sizeof(level.setup.name));

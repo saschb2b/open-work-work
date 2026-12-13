@@ -125,7 +125,7 @@ const shader_desc_t sd_shadow_splat = {
         UNIFORM(texture,        UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(fogEnable,      UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogColor,       UT_FLOAT_VEC3, PRECISION_LOW),
-        UNIFORM(fogParams,      UT_FLOAT_VEC2, PRECISION_HIGH),
+        UNIFORM(fogParams,      UT_FLOAT_VEC4, PRECISION_HIGH),
         BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
@@ -266,7 +266,7 @@ const shader_desc_t sd_default = {
         UNIFORM(fogOfWar,       UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(fogEnable,      UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogColor,       UT_FLOAT_VEC3, PRECISION_LOW),
-        UNIFORM(fogParams,      UT_FLOAT_VEC2, PRECISION_LOW),
+        UNIFORM(fogParams,      UT_FLOAT_VEC4, PRECISION_HIGH),
         UNIFORM(baseColor,      UT_FLOAT_VEC4, PRECISION_LOW),
         UNIFORM(shadowMode,     UT_INT,        PRECISION_LOW),
         UNIFORM(surface,        UT_INT,        PRECISION_LOW),
@@ -452,7 +452,7 @@ const shader_desc_t sd_model = {
         UNIFORM(unshaded,                  UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogEnable,                 UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogColor,                  UT_FLOAT_VEC3, PRECISION_LOW),
-        UNIFORM(fogParams,                 UT_FLOAT_VEC2, PRECISION_LOW),
+        UNIFORM(fogParams,                 UT_FLOAT_VEC4, PRECISION_HIGH),
         UNIFORM(shadowMode,                UT_INT,        PRECISION_LOW),
         /* Instanced variant only: float32 matrices need a highp sampler on GLES (the prologue's default is lowp). */
         UNIFORM(instances,                 UT_SAMPLER_2D, PRECISION_HIGH),

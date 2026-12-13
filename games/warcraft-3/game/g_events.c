@@ -127,10 +127,20 @@ void G_JassVariableChanged(cstring_t name, float before, float after) {
     }
 }
 
-/* GetPlayerState's value: the replicated player stat. */
+/* Only states 0..15 have matching replicated slots. The HUD overwrote 16 and 25 on each frame.
+ * The score already tracks gross lumber, including scripted writes, so income needs no second copy. */
+uint32_t *G_PlayerStateSlot(gameClient_t *client, uint32_t state) {
+    if (state <= PLAYERSTATE_GOLD_GATHERED) return &client->ps.stats[state];
+    if (state == PLAYERSTATE_LUMBER_GATHERED) return &client->score.values[WC3_PLAYER_SCORE_LUMBER_TOTAL];
+    if (state == WC3_PLAYERSTATE_NO_CREEP_SLEEP) return &client->jass.no_creep_sleep;
+    return NULL;
+}
+
+/* Trigger limits compare the same value GetPlayerState reads. */
 float G_PlayerStateValue(uint32_t player, uint32_t state) {
-    gameClient_t const *client = G_GetPlayerClientByNumber(player);
-    return state < MAX_STATS && client->ps.number == player ? (float)client->ps.stats[state] : 0.0f;
+    gameClient_t *client = G_GetPlayerClientByNumber(player);
+    uint32_t const *slot = client->ps.number == player ? G_PlayerStateSlot(client, state) : NULL;
+    return slot ? (float)*slot : 0.0f;
 }
 
 /* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so

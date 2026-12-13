@@ -33,15 +33,6 @@ void G_PlayerScoreObserveFood(gameClient_t *client) {
         MAX(client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED], used);
 }
 
-void G_PlayerScoreSetGathered(gameClient_t *client, uint32_t state) {
-    if (!client) return;
-    if (state == PLAYERSTATE_GOLD_GATHERED) {
-        client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = client->ps.stats[state];
-    } else if (state == PLAYERSTATE_LUMBER_GATHERED) {
-        client->score.values[WC3_PLAYER_SCORE_LUMBER_TOTAL] = client->ps.stats[state];
-    }
-}
-
 /* Score units only when they enter play. Callers own the lifecycle:
  * preplaced map units, immediate JASS CreateUnit, or finished training.
  * Never call at generic SP_SpawnUnit time: transformations reuse it and
@@ -201,7 +192,6 @@ void G_PlayerScoreResourceIncome(player_t *player, uint32_t resource_state,
     } else if (resource_state == PLAYERSTATE_RESOURCE_LUMBER) {
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_LUMBER_TOTAL, gross);
         G_PlayerScoreAdd(client, WC3_PLAYER_SCORE_LUMBER_LOST_UPKEEP, lost);
-        G_PlayerScoreAddGatheredState(player, PLAYERSTATE_LUMBER_GATHERED, gross);
     }
 }
 

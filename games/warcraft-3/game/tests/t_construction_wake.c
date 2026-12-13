@@ -54,7 +54,7 @@ static void build_camp(buildCamp_t *f) {
     f->misc = game.config.misc;
     game.config.misc = (stbIniCache_t){0};
     f->hour = G_GetTimeOfDay();
-    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] = 0;
+    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep = 0;
     G_SetTimeOfDay(game.constants.duskTimeGameHours);
     G_UpdateTimeOfDay();
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman; /* an empty slot is nobody's enemy */

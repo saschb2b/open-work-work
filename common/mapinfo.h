@@ -13,6 +13,8 @@
 #define MAP_CLASSIC_PLAYER_SLOTS 12 // playable slots of a map saved before 1.29; its neutrals follow at 12-15
 #define MAP_WIDE_PLAYER_SLOTS 24 // playable slots of a map saved by 1.29+; its neutrals follow at 24-27, not 12-15
 #define MAP_WIDE_INFO_FORMAT 28 // first w3i format (1.31) whose maps always use the 24-slot layout
+#define MAP_WIDE_EDITOR 6060 // war3map.w3i editor version of 1.29's World Editor: 1.29.2 gave the maps it saved (format
+                             // 25) the 24-slot layout, and maps of editor 6052 and before neutrals 12-15 (#899)
 
 typedef struct {
     float bounds[8];
@@ -303,8 +305,8 @@ struct mapInfo_s {
 /* 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27). The engine numbers players the
  * 1.29 way; a map keeps its own numbering, which its JASS and placements use. The first neutral slot in that numbering. */
 static inline uint32_t MapInfo_NeutralSlot(mapInfo_t const *info) {
-    return info && (info->fileFormat >= MAP_WIDE_INFO_FORMAT || info->wideSlots) ? MAP_WIDE_PLAYER_SLOTS
-                                                                                  : MAP_CLASSIC_PLAYER_SLOTS;
+    bool wide = info && (info->fileFormat >= MAP_WIDE_INFO_FORMAT || info->editorVersion >= MAP_WIDE_EDITOR || info->wideSlots);
+    return wide ? MAP_WIDE_PLAYER_SLOTS : MAP_CLASSIC_PLAYER_SLOTS;
 }
 
 /* W3I lists only playable slots, so a number past 11 is the 24-slot layout; its slots 12-23 are players like 0-11. */

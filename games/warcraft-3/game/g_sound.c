@@ -425,6 +425,15 @@ int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped) {
     return alias ? G_RegisterAbilitySoundRow(G_AbilitySound(alias)) : 0;
 }
 
+/* The entity flags an ability's Effectsoundlooped asks for: a row of AmbienceSounds.slk (creep sleep's
+ * CreepSleepSnoreLoop) is on 1.29.2's ambient volume group (muting it silenced the snore, #756), so its loop plays on
+ * the ambient bus. */
+uint32_t G_AbilityLoopSoundFlags(uint32_t ability_id) {
+    cstring_t alias = G_AbilitySoundAlias(ability_id, true);
+    UnitAckSounds_t const *row = alias ? G_AbilitySound(alias) : NULL;
+    return row && row >= g_AmbienceSounds && row < g_AmbienceSounds + g_AmbienceSoundsCount ? EF_SOUND_AMBIENT : 0;
+}
+
 void G_PlayAbilityEffectSound(uint32_t ability_id, vec2_t const *point) {
     cstring_t alias = G_AbilitySoundAlias(ability_id, false);
     UnitAckSounds_t const *row = alias ? G_AbilitySound(alias) : NULL;

@@ -133,7 +133,7 @@ covers Blizzard.j's `UnitAddIndicatorBJ`, whose wrapper calls the generic `AddIn
 
 `SetUnitVertexColor` now retains a persistent clamped RGBA override in WC3 game state and publishes visible overrides through the existing per-frame game datagram rather than widening `entityState_t`. The client keeps an explicit-validity tint cache so alpha `0` is distinct from the renderer's historical "unset tint" sentinel, then the MDX renderer reuses its existing per-instance geoset-colour multiply and translucent-layer path. Authored `UnitUI.slk` RGB defaults and invisibility-alpha parity remain separate gaps; implemented JASS texttag presentation is described in [Multiboard And TextTag](../../docs/games/warcraft-3/multiboard-and-texttag.md). `SetWaterBaseColor` is implemented via a generic scene color contract; see [Water Base Color](../../docs/games/warcraft-3/water-base-color.md). See [Unit Vertex Color](../../docs/games/warcraft-3/unit-vertex-color.md).
 
-`SetTerrainFogEx` and `ResetTerrainFog` now own persistent WC3 environmental distance-fog state and publish it through the generic `CS_SCENE_FOG` presentation contract. `SetTerrainFogEx` retains style/start/end/density/RGB, while `ResetTerrainFog` restores the merged `[DefaultZFog]` RoC/TFT row. The renderer currently uses Warsmash-compatible linear start/end blending for every enabled style; legacy `SetTerrainFog`, true exponential equations, and particle fog remain separate gaps. See [Environmental Terrain Fog](../../docs/games/warcraft-3/environmental-fog.md).
+`SetTerrainFogEx` and `ResetTerrainFog` now own persistent WC3 environmental distance-fog state and publish it through the generic `CS_SCENE_FOG` presentation contract. `SetTerrainFogEx` retains style/start/end/density/RGB, while `ResetTerrainFog` restores the merged `[DefaultZFog]` RoC/TFT row. Style 0 draws linear from start to end, styles 1 and 2 the exponential curves in the density, as 1.29.2 does (#991); legacy `SetTerrainFog` and particle fog remain separate gaps. See [Environmental Terrain Fog](../../docs/games/warcraft-3/environmental-fog.md).
 
 Coverage is not conformance. `SetUnitAnimation` now resolves the unit type's Required Animation Names and
 `AddUnitAnimationProperties` mutates the same per-unit tag set before reselecting the logical animation; see
@@ -373,9 +373,9 @@ Automatic melee start assignment using these priorities remains unimplemented.
   keyed by resource `playerstate`; `GetPlayerTaxRate` reads the same cell.
 - `SetPlayerOnScoreScreen` controls score-screen inclusion only. It is not a
   generic connected/playing flag.
-- `SetPlayerState` and `GetPlayerState` use `ps.stats[]` for the declared WC3
-  player-state indices. Values needed only by server simulation should not be
-  added to the network contract automatically.
+- `SetPlayerState`, `GetPlayerState` and trigger limits use `G_PlayerStateSlot`.
+  States 0 through 15 use `ps.stats[]`, 16 uses the lumber score and 25 uses
+  `jass.no_creep_sleep`. The HUD owns stat slots 16 and up.
 - `GetPlayerSlotState` distinguishes empty, playing, and left. Deriving only
   empty/playing from W3I cannot represent a player that left at runtime.
   A LAN player whose connection is lost stays `PLAYER_SLOT_STATE_PLAYING` while the host holds the slot for a

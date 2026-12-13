@@ -183,7 +183,7 @@ TEST(wc3_monster_lure_repeat, a_saved_ward_keeps_its_beat) {
 TEST(wc3_monster_lure_repeat, a_sleeping_camp_wakes_and_comes) {
     mlrFix_t fix; edict_t *creep;
     mlr_setup(&fix, mlr_stock);
-    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] = 0;
+    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep = 0;
     G_SetTimeOfDay(game.constants.duskTimeGameHours); G_UpdateTimeOfDay();
     creep = mlr_creep(1100, true);
     T_ASSERT(G_UnitIsSleeping(creep));

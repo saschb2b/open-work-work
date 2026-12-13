@@ -287,8 +287,8 @@ TEST(wc3_custom_maps, stored_local_player_values_differ_per_player) {
 }
 
 /* GetLocalPlayer() has a lane only for the map's own players. A classic map's engine players 12-23 have no machine, so
- * no per-player code runs for them; its neutrals' ids are 24-27, as 1.29.2 numbers them on every map (#899). On a 1.29
- * map all 28 lanes run. */
+ * no per-player code runs for them; its neutrals (engine 24-27) read their ids as 12-15, as 1.29.2 numbers them on a
+ * map saved before 1.29's editor (t_classic_map_neutral_numbers.c). On a 1.29 map all 28 lanes run. */
 TEST(wc3_custom_maps, local_player_lanes_are_the_maps_players) {
     static mapInfo_t wide = { .fileFormat = 33 };
     cstring_t const script =
@@ -299,8 +299,8 @@ TEST(wc3_custom_maps, local_player_lanes_are_the_maps_players) {
     T_STREQ(player_messages(11), "id 11");
     T_STREQ(player_messages(12), "");
     T_STREQ(player_messages(23), "");
-    T_STREQ(player_messages(PLAYER_NEUTRAL_AGGRESSIVE), "id 24");
-    T_STREQ(player_messages(PLAYER_NEUTRAL_PASSIVE), "id 27");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_AGGRESSIVE), "id 12");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_PASSIVE), "id 15");
     T_NULL(currentplayer);
 
     FOR_LOOP(i, MAX_PLAYERS) game.clients[i].message_log.count = 0;
@@ -499,7 +499,7 @@ TEST(wc3_custom_maps, shared_object_given_per_player_value_keeps_the_last_player
         "function main takes nothing returns nothing\n"
         "    local multiboard mb = CreateMultiboard()\n"
         "    call MultiboardSetTitleText(mb, \"player \" + I2S(GetPlayerId(GetLocalPlayer())))\n"
-        "    call BJassAssert(MultiboardGetTitleText(mb) == \"player 27\", \"the last player's title stays\")\n"
+        "    call BJassAssert(MultiboardGetTitleText(mb) == \"player 15\", \"the last player's title stays\")\n"
         "endfunction\n"));
 }
 

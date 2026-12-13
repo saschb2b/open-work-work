@@ -60,6 +60,9 @@ static void InitConstants(void);
 static void G_ApplyMapGameDataSet(mapInfo_t const *mapinfo);
 
 #define WC3_CHEAT_STARTING_RESOURCE_BONUS 5000 /* gold/lumber units added once when map gameplay becomes controllable */
+/* The day/night models 1.29.2 lights a map with when its script never calls SetDayNightModels (#1041). */
+#define DNC_DEFAULT_TERRAIN "Environment\\DNC\\DNCLordaeron\\DNCLordaeronTerrain\\DNCLordaeronTerrain.mdl"
+#define DNC_DEFAULT_UNIT "Environment\\DNC\\DNCLordaeron\\DNCLordaeronUnit\\DNCLordaeronUnit.mdl"
 /* Pending scripted save and dependent map change are transient and deliberately
  * excluded from the full-game snapshot. A restored zone must not execute its
  * old outgoing ChangeLevel a second time. */
@@ -356,10 +359,11 @@ void G_FlushScoreTransition(void) {
 
 
 /* SV_Map keeps game.dll alive across ordinary map replacements, while
- * G_SpawnEntities clears the old level. Capture only the two difficulty
- * scalars; never retain pointers into a destroyed level or JASS VM. */
+ * G_SpawnEntities clears the old level. Capture the difficulty and campaign
+ * session without retaining pointers into a destroyed level or JASS VM. */
 typedef struct {
     bool pending;
+    bool campaign_session;
     char target[MAX_PATHLEN];
     uint32_t current;
     uint32_t original_default;
@@ -391,6 +395,7 @@ static bool G_StageDifficultyTransition(cstring_t map) {
     strlcpy(difficulty_transition.target, resolved, sizeof(difficulty_transition.target));
     difficulty_transition.current = current;
     difficulty_transition.original_default = original_default;
+    difficulty_transition.campaign_session = level.setup.campaign_session;
     difficulty_transition.pending = true;
     return true;
 }
@@ -420,6 +425,7 @@ bool G_TakeDifficultyTransition(cstring_t map, uint32_t *current, uint32_t *orig
         return false;
     *current = staged.current;
     *original_default = staged.original_default;
+    level.setup.campaign_session = staged.campaign_session;
     return true;
 }
 
@@ -695,6 +701,25 @@ void G_SetTimeOfDay(float value) {
 
 void G_SuspendTimeOfDay(bool suspended) {
     level.timeofday.suspended = suspended;
+}
+
+/* The day/night models that light the terrain and the units (SetDayNightModels). Both go through the ordinary model
+ * configstring pool; only their compact indices are published, and the client turns them back into model handles
+ * whose first animated lights the WC3 renderer samples. An empty path publishes no light. */
+void G_SetDayNightModels(cstring_t terrain, cstring_t unit) {
+    int terrain_model = 0, unit_model = 0;
+    char value[16];
+
+    if (gi.RegisterMedia) {
+        if (terrain && *terrain) terrain_model = GI_ModelIndex(&gi, terrain);
+        if (unit && *unit) unit_model = GI_ModelIndex(&gi, unit);
+    }
+    if (gi.configstring) {
+        snprintf(value, sizeof(value), "%d", terrain_model);
+        gi.configstring(CS_TERRAIN_LIGHT_MODEL, value);
+        snprintf(value, sizeof(value), "%d", unit_model);
+        gi.configstring(CS_ENTITY_LIGHT_MODEL, value);
+    }
 }
 
 static void G_SetFalseTimeOfDayValue(float value) {
@@ -1799,6 +1824,10 @@ static void G_StartScripts(void) {
      */
     G_SetDestructableScriptBinding(true);
 
+    /* 1.29.2 lights a map whose script never calls SetDayNightModels with Lordaeron's models, whatever its tileset
+     * (#1041, tools/parity/probes/default-dnc-tint.j on Felwood terrain); we published none, so DotA stayed unlit.
+     * World Editor's main() calls it first, so a script's own call replaces these. */
+    G_SetDayNightModels(DNC_DEFAULT_TERRAIN, DNC_DEFAULT_UNIT);
     g_running_main = true; /* main() is a coroutine: it runs in jass_runevents, not in jass_callbyname */
     jass_callbyname(level.vm, "main", true);
     level.scriptsStarted = true;
@@ -1891,6 +1920,14 @@ void G_GameResultDebug(cstring_t format, ...) {
 static bool G_IsCustomCampaignMap(cstring_t path) {
     PATHSTR campaign;
     return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
+}
+
+void G_InitMapDifficulty(cstring_t map) {
+    if (G_TakeDifficultyTransition(map, &level.setup.difficulty, &level.setup.default_difficulty)) return;
+    level.setup.difficulty = level.setup.default_difficulty = G_StartDifficulty(map);
+    /* Direct stock maps keep their script difficulty but have no campaign row (#1014). Keep W3N behaviour. */
+    level.setup.campaign_session = G_IsCustomCampaignMap(map) ||
+        (WC3_IsCampaignMap(map) && atoi(gi.CvarString(WC3_CAMPAIGN_LAUNCH_CVAR, "0")) != 0);
 }
 
 /* SetCampaignMenuRace is the legacy map-selected destination after a campaign
@@ -2177,9 +2214,9 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
-/* Map data names players by the map's own slot numbers (MapInfo_NeutralSlot); the engine and JASS number them as 1.29
- * does, 24 players and the neutrals at 24-27 (Player in api_player.h). Placement owners 24-27 are the neutrals in
- * either layout. Slots 16-23 of a classic map have no player: false. */
+/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine numbers them as 1.29
+ * does, 24 players and the neutrals at 24-27. Placement owners 24-27 are the neutrals in either layout. Slots 16-23
+ * of a classic map have no player of its own: false (JASS's Player still gives the engine's 16-23). */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
     return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
@@ -2495,7 +2532,7 @@ static void G_CameraToStartLocation(gameClient_t *client) {
     client->camera.start_time = client->camera.end_time = G_Time();
 }
 
-/* A LAN player's connection mid-game (server/sv_lan.c). While it is away the game runs on and its slot stays a playing
+/* A LAN player's connection mid-game (server/sv_lan.c). Whether running or paused, its slot stays a playing
  * slot: units keep their orders, nothing is handed to allies and no leave trigger fires, so a returning player finds
  * what it left. GONE is retail's "player left": GetPlayerSlotState says LEFT and EVENT_PLAYER_LEAVE runs the map's own
  * leave rules (Blizzard.j melee shares units with allies or defeats the player; custom maps do their own thing). */
@@ -2507,10 +2544,13 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
 
     if (!client || !pent) return;
     name = client->ps.name && *client->ps.name ? client->ps.name : "A player";
+    bool const waiting = G_RejoinPause(client, state);
     switch (state) {
         case PLAYER_CONNECTION_LOST:
             /* A player whose game was already decided only leaves; there is nothing to come back to. */
             if (client->jass.removed) snprintf(line, sizeof(line), "%s has left the game.", name);
+            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from Local Area Network. "
+                                       "Waiting up to %u min. Choose Resume Game to play on.", name, (unsigned)hold_minutes);
             else snprintf(line, sizeof(line), "%s has lost the connection. Their slot is held for %u minutes; they can "
                           "rejoin from the Local Area Network game list.", name, (unsigned)hold_minutes);
             break;

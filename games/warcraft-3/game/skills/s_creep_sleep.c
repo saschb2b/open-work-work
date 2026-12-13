@@ -52,6 +52,10 @@ static void add_creep_sleep_overlay(edict_t *unit, uint32_t code) {
     }
     effect->owner = unit;
     effect->summon_ability = BZ_CREEP_SLEEP;
+    /* 1.29.2 snores the ability's Effectsoundlooped (CreepSleepSnoreLoop) while the creep sleeps (#756, measured);
+     * the overlay was silent. G_DestroyEffect ends it with the sleep. */
+    if ((effect->s.sound = (uint16_t)G_AbilityEffectSoundIndex(code, true)))
+        effect->s.flags |= G_AbilityLoopSoundFlags(code);
 }
 
 /* Restrict automatic sleep to authored neutral-creep candidates. */
@@ -64,8 +68,7 @@ static bool unit_is_neutral_sleep_candidate(edict_t const *unit) {
 static bool neutral_hostile_sleep_disabled(void) {
     if (!game.clients || PLAYER_NEUTRAL_AGGRESSIVE >= game.max_clients)
         return false;
-    return game.clients[PLAYER_NEUTRAL_AGGRESSIVE]
-               .ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] != 0;
+    return game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep != 0;
 }
 
 /* Report whether a unit retains the runtime permission to enter natural sleep. */

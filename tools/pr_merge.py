@@ -5,7 +5,7 @@
   python3 tools/pr_merge.py N            check pull request N, then merge it now
   python3 tools/pr_merge.py --check N    only say whether it could merge now, and what is missing
 
---arm is the normal way. dev's ruleset requires every CI job on the head commit, so GitHub's auto-merge waits for
+--arm is the normal way. dev's ruleset names the required CI jobs, so GitHub's auto-merge waits for
 the checks of the last push, however late it comes; nobody has to stay to press merge. --arm refuses a closed
 pull request, a draft, another base, an open "Decision for the owner" and a red dev, then runs
 `gh pr merge N --auto --merge`. A conflict does not block arming: the pull request merges once the conflict is
@@ -123,7 +123,7 @@ def problems(number: int, run=gh, overlap=both_changed, owner_decided: bool = Fa
 
 def red_dev(run, fixes_dev: bool) -> list[str]:
     """Why nothing may merge onto dev now: its last CI run failed and this is not the fix."""
-    runs = json.loads(run("run", "list", "--branch", BASE, "--workflow", "CI", "--limit", "1", "--json",
+    runs = json.loads(run("run", "list", "--branch", BASE, "--workflow", "CI", "--event", "push", "--limit", "1", "--json",
                           "conclusion,headSha,url"))
     if runs and runs[0].get("conclusion") == "failure" and not fixes_dev:
         return [f"{BASE} is red at {runs[0]['headSha'][:8]} ({runs[0].get('url', '')}): nothing merges onto it "
@@ -148,7 +148,7 @@ def merge(number: int, run=gh, overlap=both_changed, **allow) -> tuple[bool, str
         return False, "\n".join(found)
     run("pr", "merge", str(number), "--merge", "--match-head-commit", pr["headRefOid"])
     return True, (f"#{number} merged into {BASE} at {pr['headRefOid'][:8]}: {pr['title']}\n"
-                  f"Watch {BASE}'s run for this merge (`gh run list --branch {BASE} --workflow CI --limit 1`): if it "
+                  f"Watch {BASE}'s run (`gh run list --branch {BASE} --event push --workflow CI --limit 1`): if it "
                   f"goes red, fix forward at once")
 
 
