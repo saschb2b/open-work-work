@@ -178,7 +178,7 @@ gave none in all six. At midnight the troll was asleep at arrival in all twelve 
 
 From 585 east, walking northwest, west or southwest gave the same split at noon. A Paladin on
 each route drew a throw even with an explicit order on the troll. Both units walking east out of
-contact drew none. Prior alertness is still approximated from the hour and sleep permission.
+contact drew none; native creeps still acquire them (#1201). Prior alertness is still approximated from the hour and sleep permission.
 
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
