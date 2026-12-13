@@ -62,6 +62,13 @@ Selection does not call `0x60d5d0`, and no code path keeps an order target lit f
 - Only Smart flashes its target. Targeted command-card orders (Attack, Repair, Harvest, Follow and targeted spells) that retail may flash through `0x627cd0`/`0x627d80`, and queued waypoint flashes (`0x617570`), are not attributed well enough to wire up.
 - A unit flag (`[unit+0x168] & 1`) makes retail use `ColorNeutral` for a non-friendly unit; its meaning is unknown and it is not reproduced.
 
+## Quick Cast
+
+A [Quick Cast](quick-cast.md) cast sends the same `select` or `point` command as the click it replaces, so it gets
+the same confirmation and the same error feedback: green `Confirmation.mdx` for an accepted point spell, the click's
+error message and sound for a refusal it reports. A refused unit target names no error yet, for the click or Quick
+Cast ([#1211](https://github.com/saschb2b/open-work-work/issues/1211)).
+
 ## Persistent command-state markers
 
 Rally uses the generic world-indicator protocol documented in [server-selected-effects.md](../../architecture/server-selected-effects.md) and the gameplay/presentation contract in [rally-points.md](rally-points.md). It is rebuilt from authoritative Rally state instead of being kept alive by the original mouse click.

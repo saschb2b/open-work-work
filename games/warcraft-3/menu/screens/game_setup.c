@@ -1707,7 +1707,9 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
     }
     changed_map = strcmp(setup.map_path, state->map_path) != 0;
     setup.applying_lobby = true;
-    if (changed_map || !setup.ready) {
+    /* A guest's download lands at the lobby's own path, so the setup after "mapready" names the same map: read it
+     * while its info is missing, not only when the path changes (#1203 kept the unknown map until Start). */
+    if (changed_map || !setup.ready || !setup.have_map_info) {
         GameSetup_LoadMap(state->map_path);
     }
     snprintf(setup.map_path, sizeof(setup.map_path), "%s", state->map_path);

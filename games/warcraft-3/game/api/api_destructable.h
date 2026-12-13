@@ -171,6 +171,13 @@ uint32_t GetDestructableTypeId(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     return jass_pushinteger(j, d ? (int32_t)d->class_id : 0);
 }
+/* Unimplemented, it stopped the calling trigger; 1.29.2 gave "Summer Tree Wall" for a Plunder Isle tree (#1222). */
+uint32_t GetDestructableName(jass_t *j) {
+    edict_t *d = jass_checkhandle(j, 1, "destructable");
+    char buf[MAX_PATHLEN];
+    cstring_t name = d ? G_DestructableName(d, buf, sizeof(buf)) : NULL;
+    return jass_pushstring(j, name ? name : "");
+}
 uint32_t GetDestructableX(jass_t *j) {
     edict_t *d = jass_checkhandle(j, 1, "destructable");
     return jass_pushnumber(j, d ? d->s.origin.x : 0);

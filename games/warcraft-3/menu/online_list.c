@@ -97,13 +97,22 @@ bool OnlineList_Joinable(menuLanGame_t const *game) {
  * The name and host are cut to what their columns show, so the whole row fits uiMapListItem_t.name with every
  * cell's colour. */
 void OnlineList_Row(menuLanGame_t const *game, uint32_t now, string_t out, size_t size) {
-    char age[16];
+    char age[16], count[24], name[sizeof(game->mapname) + 32];
     cstring_t const tint = game->map == MENU_GAME_MAP_MISSING ? ONLINE_LIST_BLUE
                          : game->map == MENU_GAME_MAP_DIFFERENT || game->map == MENU_GAME_MAP_UNSAFE ? ONLINE_LIST_ORANGE : "";
+    cstring_t const slash = strrchr(game->mapname, '\\');
     bool const full = game->slots && game->players >= game->slots;
     OnlineList_Age(game->created, now, age, sizeof(age));
-    snprintf(out, size, "%s%u/%u\t%s%.48s\t%s%.20s\t%s%s", full ? ONLINE_LIST_RED : tint, game->players, game->slots, tint,
-             game->hostname[0] ? game->hostname : game->mapname, tint, game->host[0] ? game->host : "?", tint, age);
+    /* A game in progress this player can rejoin (client/cl_rejoin.c) is known only by its map, as the LAN list says */
+    if (game->rejoin) {
+        snprintf(count, sizeof(count), "-");
+        snprintf(name, sizeof(name), "%s (in progress - rejoin)", slash ? slash + 1 : game->mapname);
+    } else {
+        snprintf(count, sizeof(count), "%u/%u", game->players, game->slots);
+        snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->mapname);
+    }
+    snprintf(out, size, "%s%s\t%s%.48s\t%s%.20s\t%s%s", full ? ONLINE_LIST_RED : tint, count, tint, name, tint,
+             game->host[0] ? game->host : "?", tint, age);
 }
 
 /* The header row's titles, the sorted column in white. */

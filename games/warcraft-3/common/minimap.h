@@ -29,12 +29,12 @@ static inline wc3MinimapContact_t wc3_minimap_contact_get(uint16_t flags) {
 
 #define WC3_MINIMAP_BUILDING_SIZE 0.005f // UI canvas units; an ordinary contact that is a building
 
-/* Capture-calibrated UI-canvas footprint shared by minimap contacts and their alerts. A creep camp's is its weakest
- * tier's; the entity's scale grows it. The Hero's follows the map's size: wc3_minimap_hero_size. */
+/* Capture-calibrated UI-canvas footprint shared by minimap contacts and their alerts. A creep camp's is its model's
+ * quad times the entity's scale (r_game.c R_MinimapModelSize). The Hero's follows the map's size:
+ * wc3_minimap_hero_size. */
 static inline float wc3_minimap_contact_size(wc3MinimapContact_t contact) {
     switch (contact) {
     case WC3_MINIMAP_CONTACT_UNIT: return 0.002f;
-    case WC3_MINIMAP_CONTACT_CREEP_CAMP: return 0.0155f;
     case WC3_MINIMAP_CONTACT_GOLD_MINE:
     case WC3_MINIMAP_CONTACT_GOLD_ENTANGLED:
     case WC3_MINIMAP_CONTACT_GOLD_HAUNTED:
