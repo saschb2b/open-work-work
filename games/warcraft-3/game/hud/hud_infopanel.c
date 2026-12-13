@@ -2225,19 +2225,27 @@ void G_UpdateClientInfoPanels(void) {
 
 /* Re-send LAYER_CONSOLE only when resource display/tooltip state changed. */
 void G_RefreshResourceBar(edict_t *ent) {
-    player_t *ps;
+    static player_t const nobody; /* an observer's bar with no player's unit selected reads 0/0/0 */
+    player_t const *ps;
+    gameClient_t *view;
     int32_t gold, lumber, food_u, food_c, gold_rate, lumber_rate;
+    uint8_t viewnum;
 
     if (!ent || !ent->client) return;
-    ps          = &ent->client->ps;
+    /* The bar shows the viewed player's economy: the player's own, or an observer's selected unit's owner's. */
+    view        = G_ResourceBarClient(ent->client);
+    ps          = view ? &view->ps : &nobody;
+    viewnum     = view ? (uint8_t)view->ps.number : MAX_PLAYERS;
     gold        = (int32_t)ps->stats[PLAYERSTATE_RESOURCE_GOLD];
     lumber      = (int32_t)ps->stats[PLAYERSTATE_RESOURCE_LUMBER];
     food_u      = (int32_t)ps->stats[PLAYERSTATE_RESOURCE_FOOD_USED];
-    food_c      = G_GetEffectiveFoodCap(ent->client);
+    food_c      = G_GetEffectiveFoodCap(view);
     gold_rate   = (int32_t)ps->stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
     lumber_rate = (int32_t)ps->stats[PLAYERSTATE_LUMBER_UPKEEP_RATE];
 
     if (ent->client->quest_until <= level.time) ent->client->quest_until = 0;
+    if (ent->client->ps.number < MAX_CLIENTS && hud.res_view[ent->client->ps.number] != viewnum)
+        ent->client->resourcebar.gold = -1, hud.res_view[ent->client->ps.number] = viewnum;
     if (ent->client->quest_until == ent->client->resourcebar.quest_until &&
         gold        == ent->client->resourcebar.gold        &&
         lumber      == ent->client->resourcebar.lumber      &&
@@ -2251,7 +2259,7 @@ void G_RefreshResourceBar(edict_t *ent) {
      * viewers on real changes, not on every frame.  Computer and departed
      * owners have no console to redraw, but their cached values still feed
      * the panels of allies holding advanced control. */
-    G_MarkMultiboardPlayerDirty(ps->number);
+    G_MarkMultiboardPlayerDirty(ent->client->ps.number);
 
     if (ent->client->connected) {
         UI_WriteStart(LAYER_CONSOLE);
