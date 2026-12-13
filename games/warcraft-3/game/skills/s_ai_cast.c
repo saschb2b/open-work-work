@@ -200,7 +200,11 @@ static bool ai_boulder_target(edict_t *caster, edict_t *target) {
     FILTER_EDICTS(ally, ally != caster && ally->inuse && ally->s.player == caster->s.player &&
                   S_UnitAttackTarget(ally) == target && S_SpellIsAliveTarget(ally) &&
                   !G_UnitHasFlag(ally, UNIT_FLAG_PAUSED)) {
-        if (G_UnitIsHero(target) || !G_IsNight() || !G_UnitCanSleep(ally) ||
+        if (G_UnitIsHero(target)) return true;
+        /* A troll acquiring the Peasant enabled a throw. Ordering the troll onto him explicitly
+         * did not, even when it struck him first. A passing Paladin drew both throws (#1125). */
+        if (G_GetCurrentOrderId(ally) == G_OrderId("attack") && G_GetIssuedOrderTarget(ally) == target) continue;
+        if (!G_IsNight() || !G_UnitCanSleep(ally) ||
             (game.clients && PLAYER_NEUTRAL_AGGRESSIVE < game.max_clients &&
              game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep)) return true;
     }

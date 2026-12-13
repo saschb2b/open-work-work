@@ -156,11 +156,16 @@ the attacker on the hit itself, without requiring support. The automatic Attack 
 pending throw. On the midnight shore the native Footman hit and drew the order at 6.000 s, with the
 effect at 6.400. The first melee hit still depends on the chase (#1149).
 
-For a non-Hero the opener still approximates prior alertness from the hour and sleep permission.
-A paused troll or one occupied with a different enemy gave no help. In a separate control, wake
-the troll by damaging it from a second Footman two seconds before the Peasant arrives. Even ordering
-the troll onto the passing Peasant as that Footman dies gave no throw at noon or midnight. Matching
-the present target alone cannot distinguish that case from a fresh acquisition.
+For a non-Hero the opener requires a camp mate that acquired the target itself. A paused troll
+or one occupied with a different enemy gave no help. Put a Berserker 100 east and 100 south of the
+golem, with a paused Footman 200 east and 300 south damaging it two seconds before the Peasant
+arrives. Kill the Footman at arrival or 0.45, 0.90, 1.35 or 1.80 s earlier. At noon all five cases
+and a sixth without the Footman gave a throw. Explicitly ordering the troll to attack the Peasant
+gave none in all six. At midnight the troll was asleep at arrival in all twelve trials.
+
+From 585 east, walking northwest, west or southwest gave the same split at noon. A Paladin on
+each route drew a throw even with an explicit order on the troll. Both units walking east out of
+contact drew none. Prior alertness is still approximated from the hour and sleep permission.
 
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
