@@ -27,8 +27,11 @@ static void multiboard_set_width_cell(struct gmultiboardcell_s *cell, void *ud) 
     cell->width = *(float *)ud;
 }
 
+/* A value past MAX_MULTIBOARD_VALUE keeps its first bytes, and says so: 1.29.2 drew every value a script literal holds. */
 static void multiboard_set_value_cell(struct gmultiboardcell_s *cell, void *ud) {
-    strlcpy(cell->value, ud, sizeof(cell->value));
+    if (strlcpy(cell->value, ud, sizeof(cell->value)) >= sizeof(cell->value))
+        fprintf(stderr, "WC3 multiboard: a %zu-byte cell value keeps its first %zu bytes\n", strlen(ud),
+                sizeof(cell->value) - 1);
 }
 
 static void multiboard_set_value_color_cell(struct gmultiboardcell_s *cell, void *ud) {
@@ -174,7 +177,7 @@ uint32_t MultiboardSetItemValue(jass_t *j) {
     struct gmultiboardcell_s *cell = multiboard_item_cell(item);
     multiboard_t *board = G_MultiboardItemBoard(item);
     if (cell) {
-        strlcpy(cell->value, G_LevelString(value ? value : ""), sizeof(cell->value));
+        multiboard_set_value_cell(cell, (void *)G_LevelString(value ? value : ""));
         G_MarkMultiboardDirty(board);
     }
     return 0;
