@@ -126,9 +126,9 @@ The issue's three questions (#576):
 | NightElfX01 (Rise of the Naga) | finished | Own victory. The start is closed by an Elven Gate (`LTe1`) the script creates at 20% life; the plan breaks it, reaches both villages, the waterfall, both Watcher prisons (`DTg1`, `DTg3`) and the Naga town. The harbour lies across water. Units never damage the north prison gate `DTg1`, so the optional "Search and Rescue" quest stays open ([#629](https://github.com/saschb2b/open-work-work/issues/629)). |
 | OrcX01 to OrcX02 (Rexxar's stash) | finished | OrcX01 stores the three items the plan puts into the stash (`h003`); OrcX02, started from the menu, gives them back. This was a blocker until the game cache of a campaign map moved to the user folder ([#625](https://github.com/saschb2b/open-work-work/issues/625)). |
 
-Every mission (zone maps such as `OrcX01_02` are played inside their mission's run, so they have no row). NightElf02
-is from a rerun: the sweep's run killed Tyrande, because the driver's `select` was taken as a target click, until the
-check killed units by number (`unit kill <number>`). "Not yet run" missions follow from the same sweep.
+Every mission: 84 finished, 51 by their own victory and 33 by a scripted win. No mission is
+blocked by the game. Zone maps such as `OrcX01_02` are played inside their mission's run, so they have no row. Rows
+marked "rerun" come from a second run after a fix to the check or the game; the sweep's own result is in the note.
 
 | Mission | Result | Notes |
 |---|---|---|
@@ -146,7 +146,7 @@ check killed units by number (`unit kill <number>`). "Not yet run" missions foll
 | Human08 | finished | Human09.w3m loads; 5.9 simulated min |
 | Human09 | finished, scripted win | back to the menu; 8.5 simulated min |
 | NightElf01 | finished | NightElf02.w3m loads; 1.3 simulated min |
-| NightElf02 | finished, scripted win | NightElf03.w3m loads; 25.0 simulated min |
+| NightElf02 | finished, scripted win | NightElf03.w3m loads; 25.0 simulated min; rerun: the sweep's run lost Tyrande to the old select-then-kill |
 | NightElf03 | finished, scripted win | NightElf04.w3m loads; 11.8 simulated min |
 | NightElf04 | finished, scripted win | NightElf05.w3m loads; 13.2 simulated min |
 | NightElf05 | finished | NightElf06.w3m loads; 1.6 simulated min |
@@ -178,44 +178,44 @@ check killed units by number (`unit kill <number>`). "Not yet run" missions foll
 | WarCraftIIICredits | finished | back to the menu; 0.3 simulated min |
 | HumanX01 | finished, scripted win | HumanX02.w3x loads; 8.6 simulated min |
 | HumanX02 | finished | HumanX03.w3x loads; 1.1 simulated min |
-| HumanX03 | not yet run | |
-| HumanX03Interlude | not yet run | |
-| HumanX03Secret | not yet run | |
-| HumanX04 | not yet run | |
-| HumanX04Interlude | not yet run | |
-| HumanX05 | not yet run | |
-| HumanX06 | not yet run | |
-| HumanX06Finale | not yet run | |
-| NightElfX01 | finished | Own victory in a run of its own (the question above); NightElfX02 loads. The sweep has not reached it yet |
-| NightElfX02 | not yet run | |
-| NightElfX03 | not yet run | |
-| NightElfX04 | not yet run | |
-| NightElfX04Interlude | not yet run | |
-| NightElfX05 | not yet run | |
-| NightElfX06 | not yet run | |
-| NightElfX06Interlude | not yet run | |
-| NightElfX07 | not yet run | |
-| NightElfX08 | not yet run | |
-| NightElfX08Finale | not yet run | |
-| OrcX01 | finished, scripted win | back to the menu; 1.7 simulated min |
-| OrcX02 | finished, scripted win | OrcX03a.w3x loads; 6.1 simulated min |
-| OrcX03a | not yet run | |
-| OrcX03b | not yet run | |
-| UndeadX01 | not yet run | |
-| UndeadX01Interlude | not yet run | |
-| UndeadX02 | not yet run | |
-| UndeadX02Interlude | not yet run | |
-| UndeadX03 | not yet run | |
-| UndeadX04 | not yet run | |
-| UndeadX05 | not yet run | |
-| UndeadX06 | not yet run | |
-| UndeadX07a | not yet run | |
-| UndeadX07b | not yet run | |
-| UndeadX07c | not yet run | |
-| UndeadX07Interlude | not yet run | |
-| UndeadX08 | not yet run | |
-| War3XBonusCredits | not yet run | |
-| War3XRegularCreditsIce | not yet run | |
+| HumanX03 | finished, scripted win | HumanX03Interlude.w3x loads (the script also names HumanX03Secret.w3x, the secret level, played in its own row); 25.0 simulated min |
+| HumanX03Interlude | finished | HumanX04.w3x loads; 0.3 simulated min |
+| HumanX03Secret | finished | HumanX03Interlude.w3x loads; 15.3 simulated min |
+| HumanX04 | finished | HumanX04Interlude.w3x loads; 3.1 simulated min |
+| HumanX04Interlude | finished | HumanX05.w3x loads; 0.3 simulated min |
+| HumanX05 | finished, scripted win | HumanX06.w3x loads; 9.0 simulated min |
+| HumanX06 | finished | HumanX06Finale.w3x loads; 4.2 simulated min |
+| HumanX06Finale | finished | back to the menu; 0.3 simulated min |
+| NightElfX01 | finished | NightElfX02.w3x loads; 7.6 simulated min; the sweep's run; own victory in a run of its own too (the question above) |
+| NightElfX02 | finished | NightElfX03.w3x loads; 4.7 simulated min |
+| NightElfX03 | finished, scripted win | NightElfX04.w3x loads; 11.8 simulated min |
+| NightElfX04 | finished, scripted win | NightElfX04Interlude.w3x loads; 10.3 simulated min |
+| NightElfX04Interlude | finished | NightElfX05.w3x loads; 0.3 simulated min |
+| NightElfX05 | finished | NightElfX06.w3x loads; 1.9 simulated min |
+| NightElfX06 | finished, scripted win | NightElfX06Interlude.w3x loads; 2.4 simulated min; rerun with a plan of its own, an escort: the default plan leaves the caravan to die at about 110 s, the map's defeat |
+| NightElfX06Interlude | finished | NightElfX07.w3x loads; 0.4 simulated min |
+| NightElfX07 | finished | NightElfX08.w3x loads; 1.8 simulated min |
+| NightElfX08 | finished | NightElfX08Finale.w3x loads; 2.2 simulated min |
+| NightElfX08Finale | finished | back to the menu; 0.3 simulated min |
+| OrcX01 | finished, scripted win | back to the menu; 1.7 simulated min; rerun, with its stash plan |
+| OrcX02 | finished, scripted win | OrcX03a.w3x loads; 6.1 simulated min; rerun: the stash comes back (#625, fixed by #632); the sweep's build was older |
+| OrcX03a | finished | OrcX03b.w3x loads; 4.5 simulated min |
+| OrcX03b | finished | back to the menu; 6.9 simulated min |
+| UndeadX01 | finished | Undeadx01Interlude.w3x loads; 6.8 simulated min |
+| UndeadX01Interlude | finished | UndeadX02.w3x loads; 0.3 simulated min |
+| UndeadX02 | finished, scripted win | UndeadX02Interlude.w3x loads; 25.1 simulated min; rerun: the sweep's run, with the old select-then-kill, ended in defeat |
+| UndeadX02Interlude | finished | UndeadX03.w3x loads; 0.1 simulated min |
+| UndeadX03 | finished | UndeadX04.w3x loads; 2.5 simulated min |
+| UndeadX04 | finished, scripted win | UndeadX05.w3x loads; 15.4 simulated min |
+| UndeadX05 | finished | UndeadX06.w3x loads; 3.1 simulated min |
+| UndeadX06 | finished | UndeadX07a.w3x loads; 2.3 simulated min |
+| UndeadX07a | finished, scripted win | UndeadX07b.w3x loads; 10.2 simulated min |
+| UndeadX07b | finished | UndeadX07c.w3x loads; 1.3 simulated min |
+| UndeadX07c | finished, scripted win | UndeadX07Interlude.w3x loads; 4.0 simulated min; rerun with a plan of its own: it heads for the exit and stops at the first pressure-plate puzzle; a destroy plan loses to the 600 s cave collapse |
+| UndeadX07Interlude | finished | UndeadX08.w3x loads; 0.2 simulated min |
+| UndeadX08 | finished, scripted win | War3XBonusCredits.w3x loads; 14.0 simulated min |
+| War3XBonusCredits | finished | back to the menu; 0.2 simulated min |
+| War3XRegularCreditsIce | finished | back to the menu; 0.2 simulated min |
 
 ## Custom Maps
 

@@ -28,5 +28,18 @@
       {"destroy": "structures"},
       {"destroy": "units"}
     ]
+  },
+  "NightElfX06.w3x": {
+    "note": "An escort: the Blood Elf caravan (Player(0): four wagons hbew and Kael) follows its route, and the map's defeat fires when the wagons are down to one or Kael dies. Destroying the Undead bases first leaves the caravan alone and it is lost at about 110 s; the plan keeps the army with it, and the scripted win checks the hand-over to the Interlude.",
+    "idle_limit": 20,
+    "steps": [
+      {"wait": 120}
+    ]
+  },
+  "UndeadX07c.w3x": {
+    "note": "The cave collapses 600 s after the start (CaveCollapseTimer, the map's defeat); the victory is a unit of the player's entering gg_rct_Exit_to_Snow. Arthas stops at the first pressure-plate puzzle (gg_rct_Plate_01), which the plan does not solve, so the step's timeout brings the scripted win before the timer runs out.",
+    "steps": [
+      {"goto": "Exit", "rect": "gg_rct_Exit_to_Snow", "unit": "Uear", "timeout": 240}
+    ]
   }
 }
