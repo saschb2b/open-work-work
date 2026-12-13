@@ -69,6 +69,12 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 207 (browser 67) changes what the saved Blight cells mean (#1029): each 32-unit cell holds its tile's read,
+which removing a corner clears for the four tiles round it, and the cell on a tile's south-west corner holds that
+corner, which the terrain texture draws. Each cell held its nearest corner's Blight before, so a version 206 raster
+read back would be wrong; its size is unchanged.
+`wc3_pathfinding.blight_world_state_uses_wpm_seed_and_survives_static_rebuild` round-trips it.
+
 Version 206 (browser 66) requires pending issued-order events and their JASS contexts to retain the order ID
 and any point at acceptance (#981). Older saves left these fields empty. The queue and coroutine serializers
 already store the fields. `wc3_event_issued_order.pending_orders_survive_a_save` reloads before dispatch.

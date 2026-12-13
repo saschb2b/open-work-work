@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 60 // v60: UI_WINDOW_ESCAPE_BACK, a window whose Escape the client sends to the game as
+#define BZ_PROTOCOL_VERSION 61 // v61: a terrain mask's cell on a tile's south-west corner holds that corner and its
+                               // other cells the tile's read (WC3_IsBlightedAt, issue #1029); a v60 client read every
+                               // cell as the corner nearest it;
+                               // v60: UI_WINDOW_ESCAPE_BACK, a window whose Escape the client sends to the game as
                                // UI_WINDOW_ESCAPE_COMMAND (issue #966); a v59 client closes it;
                                // v59: uiTextArea_t.lineheight, a TEXTAREA's TextAreaLineHeight + TextAreaLineGap, fills
                                // the padding after its font (issue #965); a v58 client spaces those lines by the

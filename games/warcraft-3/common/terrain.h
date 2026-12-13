@@ -24,22 +24,21 @@
 #define BLIGHT_LOG(...) ((void)0)
 #endif
 
-/* Whether a point reads blighted in a Blight raster. The raster holds each terrain corner's Blight in the cells within
- * half a tile round it (the server writes it so, the renderer reads a corner from the cell at its north-east with
- * TerrainMask_CornerValue); 1.29.2 reads a point blighted when any of the four corners of its tile is
- * (tools/parity/probes/blight-grid.j, #932). The server's IsPointBlighted and the client's placement preview share
- * it. */
+/* Whether a point reads blighted in a Blight raster of 32-unit cells, four to a tile side. 1.29.2 keeps Blight per
+ * cell and changes it a terrain corner at a time: blighting a corner blights the four tiles round it and removing it
+ * clears them, even where a corner of them stays blighted, while the terrain texture follows the corners
+ * (tools/parity/probes/blight-grid.j and create-dispel-grid.j, #932, #1029). So the raster holds each tile's read in
+ * its cells but the one on its south-west corner, which holds that corner, where the renderer reads it
+ * (TerrainMask_CornerValue); a point in that cell reads the cell east of it, in the same tile. The server's
+ * IsPointBlighted and the client's placement preview share it. */
 static inline bool WC3_IsBlightedAt(terrainMask_t const *mask, vec2_t const *point) {
     uint32_t const per = (uint32_t)(TILE_SIZE / mask->cell_size + 0.5f);
     uint32_t x, y;
     if (!mask->cells || !per) return false;
     if (!TerrainMask_CellForPoint(mask->origin, mask->cell_size, mask->width, mask->height, point, &x, &y))
         return false;
-    x /= per, y /= per;
-    FOR_LOOP(i, 4)
-        if (TerrainMask_CornerValue(mask->cells, mask->width, mask->height, per, x + (i & 1), y + (i >> 1)))
-            return true;
-    return false;
+    if (!(x % per) && !(y % per)) x = MIN(x + 1, mask->width - 1);
+    return mask->cells[x + y * mask->width] != 0;
 }
 
 /* Water surface Z: the W3E water level plus the tileset's TerrainArt\Water.slk "<tileset>Sha" height, in tiles

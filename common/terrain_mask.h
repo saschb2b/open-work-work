@@ -41,10 +41,9 @@ static inline bool TerrainMask_CellForPoint(vec2_t origin, float cell_size, uint
 }
 
 static inline uint8_t TerrainMask_CornerValue(uint8_t const *cells, uint32_t width, uint32_t height, uint32_t cells_per_tile, uint32_t cx, uint32_t cy) {
-    uint32_t mx, my;
-    if (!cells || !width || !height || !cells_per_tile) return 0;
-    mx = MIN(width - 1, cx * cells_per_tile); my = MIN(height - 1, cy * cells_per_tile);
-    return cells[mx + my * width] != 0;
+    uint32_t const mx = cx * cells_per_tile, my = cy * cells_per_tile;
+    /* A corner past the last cell has no cell: the one before it belongs to another corner's tile. */
+    return cells && mx < width && my < height && cells[mx + my * width] != 0;
 }
 
 static inline uint32_t TerrainMask_TileMask(uint8_t const *corners, uint32_t stride, uint32_t tx, uint32_t ty) {

@@ -447,7 +447,8 @@ TEST(wc3_sc2api, map_state_maps_fog_categories_and_blight_to_creep_bits) {
     level.fow.players[0].explored[0] = 1;
     level.fow.players[0].explored[1] = 1;
     level.fow.players[0].visible[1] = 1;
-    level.blight.cells[0] = 1;
+    /* Read cells (#1029): cell 0 is the south-west corner's, which reads as the cell east of it. */
+    level.blight.cells[2] = 1;
     level.blight.cells[7] = 1;
 
     T_ASSERT(WC3_SC2API_FillMapState(0, visibility, visibility_size,
@@ -461,7 +462,7 @@ TEST(wc3_sc2api, map_state_maps_fog_categories_and_blight_to_creep_bits) {
     T_EQ(map_state.visibility.data[8], 0);
     T_ASSERT(map_state.has_creep);
     T_EQ(map_state.creep.bits_per_pixel, 1);
-    T_EQ(map_state.creep.data[0], 0x81);
+    T_EQ(map_state.creep.data[0], 0x21);
 
     free(visibility);
     free(creep);

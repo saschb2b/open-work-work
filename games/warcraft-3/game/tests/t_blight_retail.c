@@ -67,7 +67,7 @@ TEST(wc3_blight_retail, dispel_clears_blight_and_does_not_protect_corners) {
     uint32_t const abds = MAKEFOURCC('A','b','d','s');
     slkTestData_t *rows = parse_slk_string(blight_retail_slk);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
-    vec2_t center = { 0.0f, 0.0f }, ring = { 128.0f, 0.0f };
+    vec2_t center = { 0.0f, 0.0f }, ring = { 128.0f, 0.0f }, east = { 288.0f, 0.0f };
     edict_t *farm;
 
     setup_test_world(); level.time = 0;
@@ -81,21 +81,22 @@ TEST(wc3_blight_retail, dispel_clears_blight_and_does_not_protect_corners) {
     T_ASSERT(S_UnitAbilityEvent(farm, A_UNIT_INIT));
 
     /* Abds has DataA1=64, DataB1=0: each 0.08s tick dispels 64 more radius, the first at once. Up to 128 that is the
-     * centre corner alone, and the centre's tile still has three blighted corners (#932). */
+     * centre corner alone, which clears the four tiles round it though their other corners stay blighted, as a Lumber
+     * Mill made in a disc does in 1.29.2 (create-dispel-grid.j's disc, #1029); the ring's tile is east of them. */
     level.time = 0; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(farm)->radius, 64.0f, 0.001f);
-    T_ASSERT(G_IsPointBlighted(&center));
-    T_ASSERT(G_IsPointBlighted(&ring));
-
-    /* 192 clears the corners round the centre but the one two to the east, which keeps the ring's tile. */
-    level.time = 160; G_RunEntities();
-    T_FEQ(G_GetBlightGrowth(farm)->radius, 192.0f, 0.001f);
     T_ASSERT(!G_IsPointBlighted(&center));
     T_ASSERT(G_IsPointBlighted(&ring));
 
+    /* 192 clears the corners round the centre but the one two to the east, which keeps the tile east of it. */
+    level.time = 160; G_RunEntities();
+    T_FEQ(G_GetBlightGrowth(farm)->radius, 192.0f, 0.001f);
+    T_ASSERT(!G_IsPointBlighted(&ring));
+    T_ASSERT(G_IsPointBlighted(&east));
+
     level.time = 320; G_RunEntities(); /* 320 rounds to the 3 corners the Blight was painted with */
     T_FEQ(G_GetBlightGrowth(farm)->radius, 320.0f, 0.001f);
-    T_ASSERT(!G_IsPointBlighted(&ring));
+    T_ASSERT(!G_IsPointBlighted(&east));
 
     /* A Blight Dispel building (DataB1=0) must NOT protect blight from G_DispelBlightRadius. */
     G_SetBlightPoint(&center, true);
