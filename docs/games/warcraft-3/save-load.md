@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 207 (browser 67) adds `playerScript_t.no_creep_sleep` to the saved client. Player state 16 uses the
+saved lumber score. The old slots 16 and 25 contain the HUD clock and cursor model, which change each frame.
+`wc3_player_state_slots.income_and_sleep_survive_save` checks both values after loading.
+
 Version 206 (browser 66) requires pending issued-order events and their JASS contexts to retain the order ID
 and any point at acceptance (#981). Older saves left these fields empty. The queue and coroutine serializers
 already store the fields. `wc3_event_issued_order.pending_orders_survive_a_save` reloads before dispatch.

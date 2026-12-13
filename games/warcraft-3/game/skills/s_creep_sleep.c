@@ -64,8 +64,7 @@ static bool unit_is_neutral_sleep_candidate(edict_t const *unit) {
 static bool neutral_hostile_sleep_disabled(void) {
     if (!game.clients || PLAYER_NEUTRAL_AGGRESSIVE >= game.max_clients)
         return false;
-    return game.clients[PLAYER_NEUTRAL_AGGRESSIVE]
-               .ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] != 0;
+    return game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep != 0;
 }
 
 /* Report whether a unit retains the runtime permission to enter natural sleep. */

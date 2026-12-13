@@ -373,9 +373,9 @@ Automatic melee start assignment using these priorities remains unimplemented.
   keyed by resource `playerstate`; `GetPlayerTaxRate` reads the same cell.
 - `SetPlayerOnScoreScreen` controls score-screen inclusion only. It is not a
   generic connected/playing flag.
-- `SetPlayerState` and `GetPlayerState` use `ps.stats[]` for the declared WC3
-  player-state indices. Values needed only by server simulation should not be
-  added to the network contract automatically.
+- `SetPlayerState`, `GetPlayerState` and trigger limits use `G_PlayerStateSlot`.
+  States 0 through 15 use `ps.stats[]`, 16 uses the lumber score and 25 uses
+  `jass.no_creep_sleep`. The HUD owns stat slots 16 and up.
 - `GetPlayerSlotState` distinguishes empty, playing, and left. Deriving only
   empty/playing from W3I cannot represent a player that left at runtime.
   A LAN player whose connection is lost stays `PLAYER_SLOT_STATE_PLAYING` while the host holds the slot for a

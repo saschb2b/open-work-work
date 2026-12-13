@@ -237,7 +237,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 64: event_t.since, the queue ordinal a trigger registration starts at (native 204). */
 /* Browser version 65: gtimer_s duration and remaining in 64-bit tenths of a millisecond (native 205). */
 /* Browser version 66: queued orders and their JASS contexts carry the accepted order ID and point (native 206). */
-static uint32_t const save_version = 66;
+/* Browser version 67: playerScript_t.no_creep_sleep, separate from the cursor (native 207). */
+static uint32_t const save_version = 67;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -338,7 +339,8 @@ static uint32_t const save_version = 66;
  * before it never reaches it (#937). */
 /* Version 205 counts gtimer_s duration and remaining in 64-bit tenths of a millisecond, 1.29.2's period floor (#879). */
 /* Version 206 requires the accepted ID and point in pending order events and their JASS contexts (#981). */
-static uint32_t const save_version = 206;
+/* Version 207 stores playerstate 25 in playerScript_t and reads 16 from the lumber score (#1022). */
+static uint32_t const save_version = 207;
 
 #endif
 

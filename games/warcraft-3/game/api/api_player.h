@@ -403,7 +403,8 @@ uint32_t GetPlayerState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    return jass_pushinteger(j, client && whichPlayerState ? client->ps.stats[*whichPlayerState] : 0);
+    uint32_t const *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
+    return jass_pushinteger(j, slot ? *slot : 0);
 }
 uint32_t GetPlayerAlliance(jass_t *j) {
     player_t *sourcePlayer = jass_checkhandle(j, 1, "player");
@@ -497,11 +498,11 @@ uint32_t SetPlayerState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     int32_t value = jass_checkinteger(j, 3);
-    gameClient_t *client;
+    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
+    uint32_t *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
     bool resource;
 
-    if (!whichPlayer || !whichPlayerState || *whichPlayerState >= MAX_STATS) return 0;
-    client = PLAYER_CLIENT(whichPlayer);
+    if (!slot) return 0;
     resource = *whichPlayerState == PLAYERSTATE_RESOURCE_GOLD || *whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER;
     if (resource &&
         client->mapplayer && client->mapplayer->playerType == kPlayerTypeHuman &&
@@ -509,19 +510,17 @@ uint32_t SetPlayerState(jass_t *j) {
         fprintf(stderr,
             "WC3_CHEAT_RESOURCES SetPlayerState player=%u state=%ld before=%u requested=%ld\n",
             (unsigned)whichPlayer->number, (long)*whichPlayerState,
-            (unsigned)client->ps.stats[*whichPlayerState], (long)value);
+            (unsigned)*slot, (long)value);
     }
     /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
      * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
-    client->ps.stats[*whichPlayerState] = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
+    *slot = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
     }
-    if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED ||
-        *whichPlayerState == PLAYERSTATE_LUMBER_GATHERED) {
-        G_PlayerScoreSetGathered(client, *whichPlayerState);
-    }
+    if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED)
+        client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
         G_RecomputePlayerUpkeep(client);
     }
