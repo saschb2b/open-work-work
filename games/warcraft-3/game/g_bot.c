@@ -894,6 +894,9 @@ edict_t *G_BotTownMine(player_t *player, int32_t town) {
     return G_BotHarvestTarget(player, town, RETURN_RESOURCE_GOLD);
 }
 
+/* The tree a town's woodcutters go to; 1.29.2 spreads them over several (#1226). */
+edict_t *G_BotTownTree(player_t *player, int32_t town) { return G_BotHarvestTarget(player, town, RETURN_RESOURCE_LUMBER); }
+
 int32_t G_BotTownWithMine(player_t *player) {
     for (int32_t town = 0, count = G_BotTownCount(player); town < count; town++)
         if (G_BotTownMine(player, town)) return town;
