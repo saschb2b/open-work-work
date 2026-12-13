@@ -42,6 +42,30 @@ least one beetle was successfully created. `DataE` counts living beetles whose
 `summon_ability` belongs to this Carrion Beetles ability and whose summoning
 owner is the Crypt Lord. A zero-duration summon receives no timed-life status.
 
+## Tests
+
+`games/warcraft-3/game/tests/t_carrion_beetles.c` drives the ordered cast, the
+`DataE` cap and switched-on autocast through the real scheduler with
+off-stock `DataA`, `DataC` and `DataE`, in ROC and TFT. `DataC` names the
+peasant there because the fixture archive has no beetle stats, and a summon
+with no life is dead at once. `t_autocast_default_on.c` checks that autocast
+starts off.
+
+## Maps that replace it
+
+A map can give its Crypt Lord another ability in place of `AUcb` through the
+hero's `uhab` field in `war3map.w3u`. Retail shows the same replacement, so it
+is the map's design and not an engine fault. Two Footman Frenzy maps do it:
+
+| Map | Crypt Lord | Replacement | Base | What it does |
+| --- | --- | --- | --- | --- |
+| Footman Frenzy v5.0 AI | `U005` | `A01C` "Summon Beatels" | `ANsq` Summon Quilbeast | No target or corpse: 2–15 beetles (`ucs1`–`ucs3`) by rank |
+| Footmen Frenzy Solo v1.7-4 | `U005`, `U019` | `A029` | `ACs7` Feral Spirit | No target or corpse: 3–9 custom beetles for 50 s |
+
+v5.0 also changes the `AUcb` row (6 ranks and custom beetles), but no hero in
+the map carries it. To check a map, extract `war3map.w3u` with `mpqtool -mpq
+<map> cat war3map.w3u` and read the hero's `uhab` modification.
+
 ## Data inspection
 
 The local rows were inspected with:
