@@ -624,11 +624,14 @@ void G_ResolveMapPlayers(mapInfo_t *info) {
     if (info->players[local].playerType != kPlayerTypeHuman) return;
     bool const adjustable = !(info->flags & fixed_player_setting_for_custom_forces);
     bool opponent = adjustable;
+    /* Test Map chooses Random for both seats on adjustable maps, even with an authored race. */
+    if (adjustable) info->players[local].playerRace = kPlayerRaceNone;
     FOR_LOOP(i, MAX_PLAYERS) {
         mapPlayer_t *player = info->players + i;
         if (i == local || !player->used) continue;
         if (player->playerType != kPlayerTypeHuman && !(adjustable && player->playerType == kPlayerTypeComputer)) continue;
         player->directOpponent = opponent;
+        if (opponent) player->playerRace = kPlayerRaceNone;
         player->playerType = opponent ? kPlayerTypeComputer : kPlayerTypeNone;
         opponent = false;
     }
@@ -663,12 +666,13 @@ static uint32_t G_MapControl(mapPlayer_t const *player) {
     }
 }
 
-/* Whether a player's race is drawn at the start: a seated lobby slot left at Random, or every seated slot under the
- * lobby's Random Races. Without a lobby (a campaign, a direct +map) the W3I race stands as it is. */
+/* Monolith's Random User slots get races even when empty under Test Map. A lobby draws seated players only. */
 static bool G_RaceDrawn(mapPlayer_t const *player) {
-    bool const plays = player && (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
-    return plays && player->lobbyResolved &&
-           (player->playerRace == kPlayerRaceNone || (level.setup.map_flags & WC3_MAP_RANDOM_RACES));
+    if (!player) return false;
+    bool const plays = player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer;
+    if (player->lobbyResolved)
+        return plays && (player->playerRace == kPlayerRaceNone || (level.setup.map_flags & WC3_MAP_RANDOM_RACES));
+    return player->used && (plays || player->playerType == kPlayerTypeNone) && player->playerRace == kPlayerRaceNone;
 }
 
 /* Race preferences are bit flags, unlike the sequential W3I race enum. A drawn race keeps RACE_PREF_RANDOM. */

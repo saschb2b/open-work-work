@@ -46,6 +46,12 @@ the mouse wrongly), a copy of `(4)Adrenaline.w3x` whose `war3map.j` adds a 5 s p
 
 - **Defaults:** Lock Teams and Teams Together checked, No Observers, Visibility Default (`WC3_GAME_OPTIONS_DEFAULT`,
   0x648). A `-loadfile` run without a lobby sets only 32768 `MAP_LOCK_RANDOM_SEED`.
+- **Direct launches and races:** Monolith with fixed settings gives its Random User slots real races, including
+  the empty ones. `IsPlayerRacePrefSet(p, RACE_PREF_RANDOM)` still holds. In 1.29.2 the four named computers kept
+  Night Elf. Setting the first User to Orc in W3I and `config()` kept Orc whether selection was enabled or disabled.
+  Clearing fixed settings made both occupied seats Random in both variants. Lost Temple and Worm War likewise
+  started with two Random preferences despite the authored races. `G_ResolveMapPlayers` applies that choice
+  before loading and `G_StartRace` draws a race once at spawn. The score snapshot uses that race for its icon.
 - **Which are offered:** single player's custom game disables Random Races and Observers; the LAN create screen enables
   all seven, also for maps with fixed player settings ((4)WarChasers, (1)TheDeathSheep): no map flag locks an option.
 - **Teams:** a lobby's Team 1 is team 0. Teammates ally each other both ways with alliance bits 0..5 (63: passive,
