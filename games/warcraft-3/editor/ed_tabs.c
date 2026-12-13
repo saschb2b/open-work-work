@@ -17,6 +17,7 @@
 #include "ed_filecmd.h"
 #include "ed_newmap.h"
 #include "ed_clip.h"
+#include "ed_assets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +54,7 @@ static void Ed_TabStashActive(edTabSlot_t *slot) {
     slot->sel = ed.sel, slot->stored = true;
     /* Detach ed.doc without freeing its heap allocations (now owned by slot->doc). */
     Ed_ClipClose();
+    Ed_AssetsClose(); /* the next map must not draw this one's imports */
     Ed_TerrainClose();
     Ed_ScriptReset(), Ed_MapScriptReset(), Ed_FilesSaved(), Ed_ImportReset(), Ed_SoundReset();
     Ed_ModelsClose();
@@ -71,6 +73,7 @@ static void Ed_TabRestore(edTabSlot_t *slot) {
     ed.cam.dist = slot->cam_dist, ed.cam.fov = slot->cam_fov;
     memcpy(ed.layers, slot->layers, sizeof(ed.layers));
     ed.sel = slot->sel;
+    Ed_AssetsOpen();
     ed.re->RegisterMap(ed.doc.path);
     Ed_TerrainOpen();
     Ed_PaletteOpen(), Ed_DoodadOpen(), Ed_UnitOpen(), Ed_ObjList();

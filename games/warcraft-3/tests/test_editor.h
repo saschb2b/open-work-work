@@ -104,6 +104,7 @@ typedef struct {
     PATHSTR models[TE_MAX_MODELS]; /* LoadModel's names; model i is i + 1 bytes into a stand-in block */
     uint32_t num_models, loads[TE_MAX_MODELS], refs[TE_MAX_MODELS]; /* LoadModel calls; references held */
     bool loadable[TE_MAX_MODELS]; /* the data holds the file as the renderer looks for it: GetModelInfo answers */
+    uint32_t forgets;             /* FS_Changed calls: files whose cached models, textures and sounds were let go */
     renderEntity_t ents[TE_MAX_ENTITIES]; /* the last render's entities, the first TE_MAX_ENTITIES */
     uint32_t num_ents;
     PATHSTR home;
