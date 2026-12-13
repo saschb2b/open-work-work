@@ -229,14 +229,27 @@ def controls_units(host: Instance, guest: Instance) -> bool:
 LOBBY_PICK_SEAT = 0x20  # common/shared.h: the slot's team is a force whose slots the player moves between
 
 
+def shoot_pair(host: Instance, guest: Instance, suffix: str, what: str) -> None:
+    """Both lobbies, redrawn after a move: the seats and each player's controls before Start."""
+    time.sleep(1)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} {what}: {inst.screenshot(inst.dir.parent, suffix) or 'none'}")
+
+
+def shoot_team_popup(guest: Instance, slot: str) -> None:
+    """The guest's team popup, open over its lobby (the button's click), then closed again by a second click."""
+    guest.command(f"menu_game_setup_slot_team_menu {slot}")
+    time.sleep(1)
+    print(f"     screenshot {guest.name}'s team popup: {guest.screenshot(guest.dir.parent, '-popup') or 'none'}")
+    guest.command(f"menu_game_setup_slot_team_menu {slot}")
+
+
 def move_within_force(host: Instance, guest: Instance, slot: str, team: str, check) -> None:
     """The guest picks its own force in its team popup and moves to that force's next open slot (issue #1204)."""
     guest.command(f"menu_game_setup_slot_team {slot} {team}")
     if check(f"the host sees {guest.name} move to the next open slot of force {int(team) + 1}",
              host.wait(rf'client lobby slot (?!{slot}\b)\d+: occupied=1 .* team={team} .*name="{guest.name}"', 15)):
-        time.sleep(1)  # both lobbies redrawn: the seats and each player's controls before Start
-        for inst in (host, guest):
-            print(f"     screenshot {inst.name} after the move: {inst.screenshot(inst.dir.parent, '-moved') or 'none'}")
+        shoot_pair(host, guest, "-moved", "after the move")
 
 
 def pick_own_slot(host: Instance, guest: Instance, check) -> None:
@@ -253,6 +266,7 @@ def pick_own_slot(host: Instance, guest: Instance, check) -> None:
           host.wait(rf'client lobby slot {slot}: .* race=orc .*name="{guest.name}"', 15))
     guest.wait(rf'client lobby slot {slot} local: .* race=orc ', 15)
     if int(picks, 16) & LOBBY_PICK_SEAT:
+        shoot_team_popup(guest, slot)
         move_within_force(host, guest, slot, team, check)
         return
     guest.command(f"menu_game_setup_slot_team {slot} {1 if team == '0' else 0}")
@@ -268,12 +282,14 @@ def move_force(host: Instance, guest: Instance, check) -> None:
         return
     slot, team = own[-1]
     other = "1" if team == "0" else "0"
+    shoot_team_popup(guest, slot)
     guest.command(f"menu_game_setup_slot_team {slot} {other}")
     moved = rf'client lobby slot (?!{slot}\b)(\d+): occupied=1 .* team={other} .*name="{guest.name}"'
     if not check(f"the host sees {guest.name} move from force {int(team) + 1} to another force's slot",
                  host.wait(moved, 15)):
         return
     guest.wait(rf'client lobby slot \d+ local: .* team={other} .*name="{guest.name}"', 15)
+    shoot_pair(host, guest, "-crossed", "after the move to the other force")
     move_within_force(host, guest, re.findall(moved, host.log())[-1], other, check)
 
 
