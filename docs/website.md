@@ -67,6 +67,11 @@ rock highlight or it shines through the grass. The flag uses the wind-deformed s
 an approximation of light absorption through dyed fabric. The seams and embroidery transmit less.
 The shield mesh gives the boards, iron and brass separate faces so only metal reflects the sky sharply.
 
+For the flag, the mesh stores local coordinates and a resting depth just ahead of the widest band.
+`clothPoint` keeps the top seam at that depth and smoothly limits backward motion for the rest
+of the fabric. The same constraint applies to the samples used to compute the fold normal.
+Check the strong gust at 15.03 seconds. Both wind frequencies repeat together after 20π seconds.
+
 At four seconds check the summit glow, chain bevels and moving reflection. The spiral has a snow top,
 a clear ice lip with icicles and a rock underside. The ice shader estimates thickness from the material
 and cracks. Both scenes use the same orbit for view-dependent highlights. In the water pass, mirror the

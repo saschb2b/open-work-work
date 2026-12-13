@@ -76,9 +76,13 @@ flat out float material;
 vec3 clothPoint(float u, float v) {
   float wave = 6.*u + 8.*v - time*3.1;
   float gust = sin(4.*v - time*1.6);
+  // Keep the hem pinned. A smooth positive part of the free displacement
+  // lets folds settle against the pole without snapping or crossing it.
+  float drift = v*(.31 + .21*sin(wave) + .17*gust) + .05*sin(17.*u)*smoothstep(0.,.16,v);
+  float lift = .5 * (drift + length(vec2(drift,.035*v)));
   return vec3(-1.4 + u*1.15 + v*(.78 + .19*gust),
               4.72 - .092*u - 3.17*v + .1*v*sin(wave),
-              2.12 + v*(.31 + .21*sin(wave) + .17*gust) + .05*sin(17.*u));
+              vertex.z + lift);
 }
 void main() {
   world = vertex.xyz;
@@ -88,7 +92,7 @@ void main() {
   if (material == 5.) {
     float u = local.x, v = local.y;
     world = clothPoint(u,v);
-    fold = normalize(cross(clothPoint(u,v+.03) - clothPoint(u,v-.03),
+    fold = normalize(cross(clothPoint(u,v+.03) - clothPoint(u,max(0.,v-.03)),
                            clothPoint(u+.05,v) - clothPoint(u-.05,v)));
   }
   if (material == 2.) {

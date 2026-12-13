@@ -71,25 +71,28 @@ export function stormMesh(random) {
   }
 
   // Turned timber and metal bands around the upright and crosspiece.
+  const poleDepth = 2, bandRadius = .104;
   function pole(start, end, r, cross, material) {
     const ring = t => Array.from({length: 12}, (_, i) => {
       const a = i * turn / 12;
-      return cross ? [-1.4 + t, 4.72 + r*cos(a) - .08*t, 2 + r*sin(a)]
-        : [-.62 - .165*t + r*cos(a), t, 2 + r*sin(a)];
+      const z = poleDepth + r*sin(a);
+      return cross ? [-1.4 + t, 4.72 + r*cos(a) - .08*t, z]
+        : [-.62 - .165*t + r*cos(a), t, z];
     });
     join(ring(start), ring(end), material);
   }
   pole(0, 5.12, .085, false, 3);
   pole(-1.48, 1.48, .07, true, 3);
-  for (const y of [.72, 1.35, 4.51, 4.85, 5.02]) pole(y, y+.1, .104, false, 4);
+  for (const y of [.72, 1.35, 4.51, 4.85, 5.02]) pole(y, y+.1, bandRadius, false, 4);
   for (const x of [-1.48,-1.3,-1,-.62,-.13,.53,.9,1.21,1.39]) pole(x, x+.1, .09, true, 4);
-  // A cloth grid in local coordinates. Its top edge stays on the crosspiece.
+  // Cloth uses local u,v and the resting depth just in front of the bands.
+  const rest = poleDepth + bandRadius + .006;
   for (let i = 0; i < 60; i++) {
     const u = i/30 - 1, v = u + 1/30;
     const rows = 32 + Math.floor(5*cos(8*u) + random()*5);
     for (let j = 0; j < rows; j++) {
       const a = j / 39, b = (j+1) / 39;
-      quad([u,a,0], [v,a,0], [v,b,0], [u,b,0], 5);
+      quad([u,a,rest], [v,a,rest], [v,b,rest], [u,b,rest], 5);
     }
   }
 
