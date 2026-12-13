@@ -120,11 +120,16 @@ Focused in-engine coverage lives in `games/warcraft-3/game/tests/t_api.c`, `t_co
 ## Player color setting
 
 **Options → Gameplay → Player Colors** picks the RGB of the colours the HUD and the minimap draw as flat tints:
-**Reforged** (the default) or **Classic** (1.29.2). It is the archived cvar `r_player_colors` (`1` Reforged, `0`
-Classic), registered in `common/cvar.c` and offered in both Options screens (`gameplay_rows` in
+**Classic** (1.29.2, the default) or **Reforged**. It is the archived cvar `r_player_colors` (`0` Classic, `1`
+Reforged), registered in `common/cvar.c` and offered in both Options screens (`gameplay_rows` in
 `games/warcraft-3/common/video_options.h`, below HUD Layout). It is each player's own display preference: it is never
 sent to the server, saves do not store it, and in a LAN game every player sees their own choice. The renderer reads it
 on every lookup, so a change shows from the next frame, in game too.
+
+Classic became the default on 2026-12-13 (the owner's choice: 1.29.2's own colours out of the box); it was Reforged.
+`writeconfig` saves every archived cvar, so a `config.cfg` written before keeps `seta r_player_colors "1"` and stays
+on Reforged until the player picks Classic. Colours the game bakes into chat lines (`G_PlayerColorName`) and the
+Alt-click ping use the default palette, whatever the viewer picked.
 
 Both tables are in `games/warcraft-3/common/player_colors.h` (`WC3_PlayerColorRGB(palette, index)`), 28 entries each,
 one per `PLAYER_COLOR_*`. Classic is measured from 1.29.2's own `ReplaceableTextures\TeamColor\TeamColor00-27.blp`
@@ -141,7 +146,9 @@ palette (`re.TeamColor`, `R_TeamColor` in `games/warcraft-3/renderer/r_game.c`):
   (`client/cl_layout.c`) swaps in the palette's colour and keeps the frame's alpha. Leaderboard rows
   (`hud_leaderboard.c`) and the Team Resources multiboard's names (`hud_multiboard.c`, the cell's
   `value_team_color`) use it. This needed protocol 42.
-- **Minimap Ally Color Mode**: the ally teal and enemy red markers are palette entries 2 and 0.
+- **Minimap Ally Color Mode**: with Reforged the ally teal and enemy red markers are its entries 2 and 0; with
+  Classic they are 1.29.2's own minimap colours, `UI\MiscData.txt` `FogColorAlly` and `FogColorEnemy`
+  ([ordinary contact colours](minimap-markers.md#ordinary-contact-colours)), which are not player colours.
 - **The gamepad's radial menu** and **the editor's Scenario player boxes** (`Ed_SCColor`) ask `re.TeamColor` directly.
 
 The setting does not change what comes from the game data: unit and building `TeamColor`/`TeamGlow` textures,
