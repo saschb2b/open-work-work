@@ -24,6 +24,8 @@ typedef struct {
 void Ed_LoadGrid(stbIniCache_t const *ini);
 void Ed_GridMenu(void);
 void Ed_SetGrid(edGrid_t size, bool bounds);
+cstring_t Ed_GridName(edGrid_t size);
+void Ed_GridChoose(edGrid_t size);
 void Ed_DrawGrid(struct nk_command_buffer *out);
 edGridDrawn_t const *Ed_GridDrawn(void);
 

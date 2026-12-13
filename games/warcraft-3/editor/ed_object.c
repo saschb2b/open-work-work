@@ -319,12 +319,14 @@ static w3ObjEffect_t const *Ed_ObjEffectOf(w3ObjKind_t kind, edObj_t const *o, w
 
 /* How many levels an object of a kind with levels has: its levels field's value (an upgrade's glvl), from 1 to the
  * field's maxVal; 1 for any other kind. */
-uint32_t Ed_ObjLevels(edObj_t const *o) {
-    w3ObjField_t const *f = W3_ObjField(&edoe.data[edoe.tab], w3_obj_kinds[edoe.tab].levels);
+uint32_t Ed_ObjLevelsFor(w3ObjKind_t kind, edObj_t const *o) {
+    w3ObjField_t const *f = W3_ObjField(&edoe.data[kind], w3_obj_kinds[kind].levels);
     char value[W3O_MAX_VALUE];
-    if (!f || !Ed_ObjValueOf(edoe.tab, o, f, 0, value, sizeof(value))) return 1;
+    if (!f || !Ed_ObjValueOf(kind, o, f, 0, value, sizeof(value))) return 1;
     return (uint32_t)MAX(1, MIN(atoi(value), f->maxv && atoi(f->maxv) > 0 ? atoi(f->maxv) : 1));
 }
+
+uint32_t Ed_ObjLevels(edObj_t const *o) { return Ed_ObjLevelsFor(edoe.tab, o); }
 
 bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *out, size_t size) {
     return Ed_ObjValueOf(edoe.tab, o, f, level, out, size);
@@ -372,11 +374,24 @@ bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level) {
  * TODO: whether World Editor 1.29.2 hides some fields in a Reign of Chaos map is not compared. A value field of an
  * upgrade effect shows when the object's effect has that value (Ed_ObjEffectOf), which then names it. TODO: that World
  * Editor 1.29.2 hides the others is not compared; its displayName "Effect 1 - %s" has no name to take without one. */
-bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) {
-    w3ObjData_t const *d = &edoe.data[edoe.tab];
+bool Ed_ObjFieldFor(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const *f) {
+    w3ObjData_t const *d = &edoe.data[kind];
     /* An ability's own fields (what its Data A to Data I are) and the fields it alone lacks, by its base. */
     if (!W3_ObjFieldFor(f, o->use) || !W3_ObjFieldOf(d, f, o->base)) return false;
-    return !W3_ObjEffectField(d, f) || Ed_ObjEffectOf(edoe.tab, o, f);
+    return !W3_ObjEffectField(d, f) || Ed_ObjEffectOf(kind, o, f);
+}
+
+bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) { return Ed_ObjFieldFor(edoe.tab, o, f); }
+
+/* Search and the window both need the actual upgrade effect name in place of the metadata's placeholder. */
+cstring_t Ed_ObjBaseLabel(w3ObjKind_t k, edObj_t const *o, uint32_t field, char *out) {
+    cstring_t label = edoe.labels[k][field];
+    w3ObjEffect_t const *e = o ? Ed_ObjEffectOf(k, o, &edoe.data[k].fields[field]) : NULL;
+    if (!e) return label;
+    char named[ED_MAX_STRING];
+    Ed_Resolve(Ed_Strings(), e->display ? e->display : "", named);
+    Ed_ObjFill(out, ED_OBJ_LABEL + ED_MAX_STRING, label, named);
+    return out;
 }
 
 /* A field of the chosen object as the list names it: its "Category - Name", an effect's value field with the effect's
@@ -386,11 +401,9 @@ bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) {
 void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size) {
     w3ObjData_t const *d = &edoe.data[edoe.tab];
     w3ObjField_t const *f = &d->fields[field];
-    w3ObjEffect_t const *e = edoe.sel >= 0 ? Ed_ObjEffectOf(edoe.tab, &edoe.objs[edoe.sel], f) : NULL;
-    char var[ED_MAX_STRING], num[16], named[ED_MAX_STRING], label[ED_OBJ_LABEL + ED_MAX_STRING];
+    char var[ED_MAX_STRING], num[16], text[ED_OBJ_LABEL + ED_MAX_STRING];
+    cstring_t label = Ed_ObjBaseLabel(edoe.tab, edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL, field, text);
     snprintf(num, sizeof(num), "%u", level);
-    if (e) Ed_Resolve(Ed_Strings(), e->display ? e->display : "", named);
-    Ed_ObjFill(label, sizeof(label), e ? edoe.labels[edoe.tab][field] : "%s", e ? named : edoe.labels[edoe.tab][field]);
     if (W3_ObjLeveled(d, f)) {
         Ed_ObjFill(var, sizeof(var), edoe.text[edoe.tab][OK_LEVEL], num);
         snprintf(out, size, "%s - %s", var, label);

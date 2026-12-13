@@ -10,7 +10,6 @@
 
 #define EDP_PAL_W 540.0f      // pixels; Command Palette floating overlay width
 #define EDP_PAL_TOP 56.0f     // pixels; vertical offset from top of window
-#define EDP_PAL_ROW_H 28.0f   // pixels; height of each result row in the Command Palette
 #define EDP_PAL_MAX_SHOW 10   // rows; visible results before scrolling
 #define EDP_SCORE_WORD 12     // fuzzy match bonus at word boundaries (' ', '.', '-', '_', ':')
 #define EDP_SCORE_CONTIG 8    // fuzzy match bonus for consecutive matched characters
@@ -20,7 +19,6 @@
 #define EDP_SCORE_EXACT 32    // the text is the query, letter case and separators aside: "Footman" for "footman"
 #define EDP_SCORE_LEN 8       // characters of text past the query that cost one point: of two equal hits the
                               // shorter name wins ("Footman" before "Footman Gold Cost")
-#define EDP_CHIP_INSET 4.0f   // pixels; the kind chip's inset from its row's top and bottom
 
 static struct {
     edpCmd_t cmds[EDP_MAX_COMMANDS];
@@ -265,22 +263,6 @@ bool Edp_PaletteEvent(SDL_Event const *e) {
     return false;
 }
 
-/* A row's kind chip, as Unity Search's: the kind in its tint on a wash of it, inset from the row, so a mixed list
- * sorts itself by colour. */
-static void Edp_PalChip(struct nk_context *nk, edpPaletteHit_t const *hit, bool active) {
-    edpTheme_t const *t = Edp_Theme();
-    struct nk_color const tint = hit->tint.a ? hit->tint : t->text_muted;
-    struct nk_rect r;
-    if (nk_widget(&r, nk) == NK_WIDGET_INVALID) return;
-    struct nk_command_buffer *cv = nk_window_get_canvas(nk);
-    struct nk_user_font const *f = nk->style.font;
-    float const tw = f->width(f->userdata, f->height, hit->category, (int)strlen(hit->category));
-    struct nk_rect const chip = nk_rect(r.x, r.y + EDP_CHIP_INSET, MIN(r.w, tw + 12.0f), r.h - 2.0f * EDP_CHIP_INSET);
-    nk_fill_rect(cv, chip, EDP_RADIUS_SM, Edp_ColorAlpha(tint, active ? 110 : 44));
-    nk_draw_text(cv, nk_rect(chip.x + 6.0f, r.y + (r.h - f->height) * 0.5f, MAX(0.0f, chip.w - 12.0f), f->height),
-                 hit->category, (int)strlen(hit->category), f, nk_rgba(0, 0, 0, 0), active ? t->text : tint);
-}
-
 /* The palette card's styles, popped on every way out of Edp_PaletteDraw. */
 static void Edp_PalPopStyle(struct nk_context *nk) {
     nk_style_pop_float(nk), nk_style_pop_color(nk), nk_style_pop_style_item(nk);
@@ -292,7 +274,7 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
     Edp_PaletteRebuild();
     uint32_t const rows = MIN(edp_c.num_hits, EDP_PAL_MAX_SHOW);
     float const w = MIN(EDP_PAL_W, win_w - 32.0f);
-    float const list_h = MAX(1, rows) * (EDP_PAL_ROW_H + 3.0f) + 8.0f;
+    float const list_h = MAX(1, rows) * (EDP_ROW_H + nk->style.window.spacing.y) + 8.0f;
     float const h = MIN(win_h - EDP_PAL_TOP - 24.0f, 52.0f + list_h);
     struct nk_rect const box = nk_rect((win_w - w) * 0.5f, EDP_PAL_TOP, w, h);
     /* Clicking outside the palette closes it cleanly. */
@@ -324,27 +306,24 @@ void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h) {
         nk_layout_row_dynamic(nk, h - 46.0f, 1);
         if (nk_group_begin(nk, "edp_pal_list", 0)) {
             if (!edp_c.num_hits) {
-                nk_layout_row_dynamic(nk, EDP_PAL_ROW_H, 1);
+                nk_layout_row_dynamic(nk, EDP_ROW_H, 1);
                 nk_label_colored(nk, "No matching commands or assets", NK_TEXT_CENTERED, t->text_muted);
             }
+            float const column = Edp_PaletteColumn(nk, edp_c.hits, edp_c.num_hits);
             FOR_LOOP(i, edp_c.num_hits) {
                 edpPaletteHit_t const *hit = &edp_c.hits[i];
                 bool const active = (int32_t)i == edp_c.sel;
-                nk_layout_row(nk, NK_DYNAMIC, EDP_PAL_ROW_H, 3, (float[]){ 0.20f, 0.58f, 0.22f });
-                Edp_PalChip(nk, hit, active);
-                nk_bool chosen = active;
-                if (nk_selectable_label(nk, hit->label, NK_TEXT_LEFT, &chosen)) {
+                if (Edp_PaletteRow(nk, hit, active, column)) {
                     edp_c.sel = (int32_t)i;
                     nk_group_end(nk), nk_end(nk), Edp_PalPopStyle(nk);
                     Edp_PaletteCommit();
                     return;
                 }
-                nk_label_colored(nk, hit->detail, NK_TEXT_RIGHT, t->text_muted);
             }
             if (edp_c.total > edp_c.num_hits) { /* the list keeps the best; say what it left, as Unity Search counts */
                 char more[EDP_CMD_TEXT_MAX];
                 snprintf(more, sizeof(more), "%u more matches: type more to narrow", edp_c.total - edp_c.num_hits);
-                nk_layout_row_dynamic(nk, EDP_PAL_ROW_H, 1);
+                nk_layout_row_dynamic(nk, EDP_ROW_H, 1);
                 nk_label_colored(nk, more, NK_TEXT_CENTERED, t->text_muted);
             }
             nk_group_end(nk);

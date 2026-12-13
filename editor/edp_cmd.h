@@ -31,6 +31,11 @@ typedef struct {
     void *user;
 } edpCmd_t;
 
+/* Small line icons drawn inside the palette's kind chips. */
+typedef enum {
+    EDP_ICON_COMMAND, EDP_ICON_OBJECT, EDP_ICON_POINT, EDP_ICON_TEXT, EDP_ICON_FIELD
+} edpPaletteIcon_t;
+
 /* One row of the Command Palette: a command or a provider's hit (jump to an object, a trigger, a placed thing).
  * category is the row's kind chip ("Command", "Unit type"), tinted with tint (alpha 0: the theme's muted text). */
 typedef struct {
@@ -42,6 +47,7 @@ typedef struct {
     void *user;
     uint32_t index;
     struct nk_color tint;
+    edpPaletteIcon_t icon;
 } edpPaletteHit_t;
 
 /* A search the palette asks at each change of its query: search adds its hits with Edp_PaletteAddHit, which keeps
@@ -77,5 +83,7 @@ void Edp_PaletteClose(void);
 bool Edp_PaletteIsOpen(void);
 bool Edp_PaletteEvent(SDL_Event const *e);
 void Edp_PaletteDraw(struct nk_context *nk, float win_w, float win_h);
+bool Edp_PaletteRow(struct nk_context *nk, edpPaletteHit_t const *hit, bool active, float column);
+float Edp_PaletteColumn(struct nk_context *nk, edpPaletteHit_t const *hits, uint32_t count);
 
 #endif

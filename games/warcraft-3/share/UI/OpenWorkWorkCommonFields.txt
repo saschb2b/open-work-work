@@ -1,0 +1,10 @@
+// Object Editor rows pinned above the alphabetical list, in display order.
+// Each tab uses the IDs from its metadata. Only fields the object has appear.
+[Common]
+war3map.w3u=unam,ugol,uabi,ulum,uhpm,umpm,umvs,ubld,umdl,uico
+war3map.w3t=unam,igol,ilum,iuse,iabi,ifil,iico
+war3map.w3b=bnam,bfil,bhps,bptx
+war3map.w3d=dnam,dfil,dvar,dmis,dmas
+war3map.w3a=anam,alev,aher,aite,aart,ahky
+war3map.w3h=fnam,ftip,fart
+war3map.w3q=glvl,gglb,gglm,glmb,glmm,gtib,gtim

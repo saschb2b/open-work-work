@@ -20,10 +20,15 @@ Before this page's work the palette matched commands and placed units by their r
 | `Region`, `Camera` | The map's regions and cameras by name | the name | the same |
 | `Trigger`, `Category` | The triggers by name (with their category's name as detail) and the categories | the name | opens the Trigger Editor with that row chosen, its category opened and the tree scrolled to it (`Ed_TrigReveal`) |
 | `Variable` | The global variables, with their type as the Variables dialog names it | the name | opens the Trigger Editor and its Variables dialog with that variable chosen and scrolled to, the filter emptied (`Ed_TrigVarsChoose`) |
+| `Field` | Object Editor fields across all seven tabs | object and field names or ids, or a field prefix alone | selects the object, clears old filters and opens the value dialog |
+| `Map text` | Nonempty strings in `war3map.wts` | full text or `TRIGSTR_010` | copies the original text, including line breaks, to the clipboard |
+| `Setting` | Map Properties pages | terms such as `map name`, `map size` and `prologue` | opens the matching page |
 
 The palette also has the commands World Editor's File menu has and the palette lacked: **Open Map**, **Save Map As**
 (with `Ctrl+Shift+S`, the key Unity, Unreal and Windows programs give it; World Editor 1.29.2 has none), and
-**Toggle Pathing View** (also `P`). An empty query lists the commands only, not every object of the map.
+**Toggle Pathing View** (also `P`). With a map open, type `grid` for the four grid choices or `brush` for the
+terrain palette's tools, including ground tiles, shapes and the current shape's sizes. A grid change preserves
+Camera Bounds. Selecting a brush again keeps it armed. An empty query lists registered commands only.
 
 ## Ranking
 
@@ -76,9 +81,23 @@ To look at it on a map, [scripted control](scripted-control.md) drives the palet
 map in a scratch home: `ed_key ctrl+k`, then `ed_type "gold mine"`, then `screenshot` (written under the working
 folder's `screenshots/`); `ed_key Return` takes the best row.
 
-## Not yet
+## Finding a field
 
-From issue #541, still to do:
+Type `footman gold` or `hfoo ugol` and press Enter to edit Gold Cost. A field name prefix of three or more
+characters or a four-letter field id also works on its own. Add the level or variation after a repeated field,
+as in `RXhw greq 3` on the test map. The list shows the field id at the right. Each kind has a text chip and
+a symbol so colour is optional.
 
-- Object fields ("Footman › Gold Cost" opening the value dialog) and the map's texts (`war3map.wts`).
-- Settings ("map name" to Map Properties' page), the brush tools and the Grid as commands; an icon on each row.
+`ed_search_fields.c` uses each indexed object's tab, id, base and use flags. It checks metadata and levels
+without changing the active Object Editor tab or building an index of every possible level. The longest matching
+object prefix leaves the rest of the query for the field. The hit keeps the metadata row and level until Enter,
+when `Ed_ObjEditField` checks the current object again. `ed_search_extras.c` reads map texts and brush names at
+query time. Text rows preview one line and identify the copy action by string number.
+
+Run `python3 tools/oww.py test commands 'editor_field_search.*'` to exercise these destinations on both pathing
+maps. The fixtures include translated labels, three upgrade levels, a nonexistent fourth level and a match on
+the second line of a map string. The click test picks the field id at the right edge.
+
+`editor/edp_palette.c` draws a result as one clickable row with a full-width selection highlight. Icons fit
+inside the kind badges, sized independently of the row height. The widest badge in the results sets the start
+of the aligned names. Detail text keeps its own space on the right, and hovering a clipped name shows it in full.

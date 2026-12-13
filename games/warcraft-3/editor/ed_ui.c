@@ -660,6 +660,23 @@ static bool Ed_PalChosen(edPalSection_t p, uint32_t i) {
     }
 }
 
+/* Ctrl+K arms a brush even if it is already selected. Clicking the selected palette button toggles it off. */
+static void Ed_PalChoose(edPalSection_t p, uint32_t i) {
+    if (p == PAL_CLIFFTYPE) ed.brush.cliff = i;
+    else if (p == PAL_SHAPE) ed.brush.shape = i;
+    else if (p == PAL_SIZE_CIRCLE || p == PAL_SIZE_SQUARE) ed.brush.size = i;
+    else {
+        edBrush_t const tool = p == PAL_HEIGHT ? (edBrush_t)i
+                             : p == PAL_CLIFF || Ed_MiscRow(i) ? (edBrush_t)ed.pal[p].rows[i].value : BRUSH_TILE;
+        ed.brush.tool = (int32_t)tool, ed.brush.ground = i, ed.sel.index = -1;
+    }
+}
+
+void Ed_SearchBrush(edPalSection_t p, uint32_t i) {
+    Ed_CmdTerrain();
+    Ed_PalChoose(p, i);
+}
+
 /* The section a palette row shows: the sizes are the chosen shape's. */
 static edPalSection_t Ed_PalRow(uint32_t row) {
     edPalSection_t const p = ed_palette_rows[row].pal;
@@ -711,15 +728,9 @@ static void Ed_Palette(void) {
             nk_layout_row_static(nk, b, (int)b, (int)cols);
             FOR_LOOP(i, ed.pal[p].count) {
                 bool const chosen = Ed_PalChosen(p, i);
-                edBrush_t const tool = p == PAL_HEIGHT                    ? (edBrush_t)i
-                                     : p == PAL_CLIFF || Ed_MiscRow(i) ? (edBrush_t)ed.pal[p].rows[i].value
-                                                                       : BRUSH_TILE;
                 if (!Ed_PalButton(&ed.pal[p].rows[i], chosen)) continue;
-                if (p == PAL_HEIGHT || p == PAL_TEXTURE || p == PAL_CLIFF)
-                    ed.brush.tool = chosen ? -1 : (int32_t)tool, ed.brush.ground = i, ed.sel.index = -1;
-                else if (p == PAL_CLIFFTYPE) ed.brush.cliff = i;
-                else if (p == PAL_SHAPE) ed.brush.shape = i;
-                else ed.brush.size = i;
+                Ed_PalChoose(p, i);
+                if (chosen && (p == PAL_HEIGHT || p == PAL_TEXTURE || p == PAL_CLIFF)) ed.brush.tool = -1;
             }
         }
     }

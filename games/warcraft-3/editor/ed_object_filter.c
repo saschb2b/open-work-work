@@ -12,6 +12,7 @@
 #include "ed_object_find.h"
 #include "ed_own.h"
 #include "editor/edp_theme.h"
+#include <stdlib.h>
 #include <string.h>
 
 #define ED_OBJ_FILTER 64     // bytes; the filter's text: a label is "Category - Name", rarely past 40 bytes
@@ -38,9 +39,46 @@ typedef struct {
 
 static edObjFilter_t edof;
 
+/* Move each available common field once. The rest keep their localized order, and navigation, selection and
+ * filtering still walk one list. Editions and custom metadata can legitimately have different sets of fields. */
+static void Ed_ObjPinFields(stbIniCache_t const *ini, w3ObjKind_t tab) {
+    cstring_t file = w3_obj_kinds[tab].file, ids = Stb_IniCacheFind(ini, "Common", file);
+    uint32_t *order = edoe.order[tab], next = 0;
+    if (!ids) fprintf(stderr, "editor: no common fields listed for %s\n", file);
+    while (order && ids && *ids) {
+        size_t const len = strcspn(ids, ",");
+        uint32_t id;
+        if (len != sizeof(id)) {
+            fprintf(stderr, "editor: invalid common field in %s: %.*s\n", file, (int)len, ids);
+        } else {
+            memcpy(&id, ids, sizeof(id));
+            for (uint32_t i = next; i < ARRAY_COUNT(edoe.data[tab].fields); i++) {
+                uint32_t const at = order[i];
+                if (edoe.data[tab].fields[at].id != id) continue;
+                memmove(order + next + 1, order + next, (i - next) * sizeof(*order));
+                order[next++] = at;
+                break;
+            }
+        }
+        ids += len + (ids[len] == ',');
+    }
+}
+
 void Ed_ObjFilterLoad(void) {
+    char *text = Ed_ReadText("UI\\OpenWorkWorkCommonFields.txt");
+    stbIniCache_t ini = { 0 };
+    if (text && Stb_IniCacheLoadBuffer(&ini, text)) {
+        FOR_LOOP(k, W3O_KINDS) Ed_ObjPinFields(&ini, (w3ObjKind_t)k);
+    } else fprintf(stderr, "editor: cannot load common fields, keeping alphabetical order\n");
+    Stb_IniCacheFree(&ini), free(text);
     edof = (edObjFilter_t){ 0 };
     Ed_OwnTexts(ed_obj_filter_keys, edof.text, OF_COUNT);
+}
+
+/* A palette jump must reveal its target even after a previous search for a different object or field. */
+void Ed_ObjFilterClear(void) {
+    edof.query[0] = '\0';
+    edof.tree = edof.modified = edof.focus = edof.typing = false;
 }
 
 cstring_t Ed_ObjFilterText(edObjFilterText_t t) { return edof.text[t]; }
