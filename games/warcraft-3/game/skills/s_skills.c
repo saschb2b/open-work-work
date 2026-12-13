@@ -1044,6 +1044,15 @@ bool S_UnitAbilityEventWithCall(edict_t *ent, abilityMsg_t msg, abilityCall_t co
     bool handled = false;
 
     if (!ent) return false;
+    /* A spell already winding up can own the reaction to this hit (#1125). */
+    if (msg == A_NO_RETALIATE) {
+        uint32_t const code = S_SpellPendingCode(ent);
+        if (code) {
+            abilityitem_t const item = S_AbilityItem(code);
+            abilityCall_t const call = { .item = &item };
+            if (S_AbilityMessage(ent, msg, &call)) return true;
+        }
+    }
     if (msg == A_AUTO_COMBAT_START || msg == A_AUTO_COMBAT_END || msg == A_UNIT_STAND || msg == A_DAMAGED)
         handled |= unit_dispatch_engine_event_abilities(ent, msg, payload);
     if (msg == A_DAMAGED) {

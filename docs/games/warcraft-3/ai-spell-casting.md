@@ -145,11 +145,22 @@ Paladin to draw a boulder. Disabling the trolls' sleep at midnight reproduced th
 With the same three trolls, order Attack on the golem or Hold Position instead of Move. For either order
 the Footman drew a boulder at 150, 220 and 250 HP. At 103, 149, 251 and 420 it drew none in three seconds.
 
-`ai_boulder_target` checks this life band for a neutral Rock Golem's `ACtb` on a non-Hero moving, holding
-or in combat. During Move the golem also looks for camp mates attacking that same unit. For a non-Hero
-it approximates which mates were awake before the alert from their sleep permission and the hour. The
-support check ends with Move so even a lone golem can stun a Hero fighting back. `wc3_ai_cast_boulder.*`
-covers the orders, support and HP boundaries.
+At noon, place one Footman 130 east of a lone Rock Golem. At 220 HP, Attack and Hold Position gave
+the first hit on the golem at 0.717 and 0.836 s and order 852252 at 0.718 and 0.837. The effect came
+0.470 s after each order. Neither 149 nor 420 HP drew a throw. At 90 east a paused or disarmed
+Footman at 149, 220 or 5000 HP drew only melee. With a Forest Troll Berserker beside the golem, both
+the paused and disarmed Footmen drew a throw at 220 only. Run these fights separately (#1174).
+
+`ai_boulder_target` requires support for an opener even after Move ends. `ai_boulder_reply` checks
+the attacker on the hit itself, without requiring support. The automatic Attack cannot cancel the
+pending throw. On the midnight shore the native Footman hit and drew the order at 6.000 s, with the
+effect at 6.400. The first melee hit still depends on the chase (#1149).
+
+For a non-Hero the opener still approximates prior alertness from the hour and sleep permission.
+A paused troll or one occupied with a different enemy gave no help. In a separate control, wake
+the troll by damaging it from a second Footman two seconds before the Peasant arrives. Even ordering
+the troll onto the passing Peasant as that Footman dies gave no throw at noon or midnight. Matching
+the present target alone cannot distinguish that case from a fresh acquisition.
 
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and

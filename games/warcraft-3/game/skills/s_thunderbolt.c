@@ -75,9 +75,14 @@ void S_StormBoltCampaignLaunch(edict_t *caster, spellTarget_t st, abilityitem_t 
     missile->wait = duration;
 }
 
+/* A Rock Golem can answer a hit with Hurl Boulder. The automatic Attack following that hit
+ * would cancel the very throw it triggered (#1125). Only the pending bolt gets this query. */
 #define BZ_BOLT_PROC(NAME, SPEED) \
     BZ_ABILITY_PROC(C##NAME) { \
         switch (msg) { \
+        case A_NO_RETALIATE: \
+            return ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE && ent->class_id == MAKEFOURCC('n','g','s','t') && \
+                call->item->code == MAKEFOURCC('A','C','t','b'); \
         case A_INIT: if (call && S_AbilityClass(call)) SPEED = ConfigNumber(S_AbilityClass(call), "Missilespeed"); return true; \
         case A_EXECUTE: \
             if (!call || !call->item || !call->target) return false; \

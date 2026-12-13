@@ -1493,6 +1493,16 @@ static bool spell_cast_begin(spellCast_t const *c) {
     return true;
 }
 
+/* The spell being aimed or wound up, excluding a completed cast's backswing. */
+uint32_t S_SpellPendingCode(edict_t *unit) {
+    if (!spell_cast_holds(unit)) return 0;
+    FILTER_EDICTS(t, t->inuse && t->owner == unit && t->think == S_SpellTargetApproachThink) {
+        channel_t const *cast = G_GetChannel(t);
+        if (cast && (cast->phase == CAST_TURN || cast->phase == CAST_POINT)) return t->class_id;
+    }
+    return 0;
+}
+
 /* A Channel with Disable Other Abilities (DataE) locks its caster from its cast point to its end: 1.29.2 refused every
  * order meanwhile, other spells, items, move, attack and a recast, and took a stop that changed nothing
  * (spell-cast-phases.md#channel-options). The cast point is found on the thinker of the caster in its cast pose. */
@@ -1501,9 +1511,7 @@ bool S_SpellOrdersLocked(edict_t *unit) {
     uint32_t code = cast ? cast->code : 0;
     ability_t const *spell;
 
-    if (!code && unit->currentmove == &spell_cast_move)
-        FILTER_EDICTS(t, t->inuse && t->owner == unit && t->think == S_SpellTargetApproachThink &&
-                      G_GetChannel(t)->phase == CAST_POINT) code = t->class_id;
+    if (!code && unit->currentmove == &spell_cast_move) code = S_SpellPendingCode(unit);
     spell = code ? S_SpellAbilityForCode(code) : NULL;
     return spell && spell->proc == CAbilityChannel && S_SpellData(code, S_SpellLevel(unit, code), 5) != 0.0f;
 }
