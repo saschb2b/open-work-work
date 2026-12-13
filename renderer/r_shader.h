@@ -15,7 +15,7 @@
 /* lightingMode_t and surfaceKind_t in GLSL; C enums cannot be stringified, so the values are checked in r_shader.c. */
 #define BZ_LIGHTING_MODES_GLSL "const int LIGHTING_ENHANCED = 1;\n"
 #define BZ_SURFACES_GLSL "const int SURFACE_PLAIN = 0;\nconst int SURFACE_RELIEF = 1;\nconst int SURFACE_WATER = 2;\n" \
-    "const int WATER_ENHANCED = 1;\n"
+    "const int SURFACE_ATLAS = 3;\nconst int WATER_ENHANCED = 1;\n"
 
 #include "renderer/r_enhanced.h"
 
@@ -97,19 +97,22 @@ shaderBindStats_t R_GetShaderBindStats(void);
 #define BZ_SHADOW_BAKED 3 // shadowMode value (terrain only); darken by the baked map's alpha on unit 1 at v_texcoord2
 
 /* Shared comparison/PCF contract; callers supply the shadow sampler (unit 1) and light-space position.
- * 3x3 nearest taps: GLES 3 cannot linearly filter depth textures, and GLSL 1.20 has no textureSize. */
+ * Nearest taps: GLES 3 cannot linearly filter depth textures, and GLSL 1.20 has no textureSize. */
 #define BZ_SHADOW_GLSL \
     "const int SHADOW_RECEIVE = " R_GLSL_INT(BZ_SHADOW_RECEIVE) ";\n" \
     "const int SHADOW_CAST = " R_GLSL_INT(BZ_SHADOW_CAST) ";\n" \
     "const int SHADOW_BAKED = " R_GLSL_INT(BZ_SHADOW_BAKED) ";\n" \
     "#ifndef BZ_CLASSIC_ONLY\n" \
+    "const float SHADOW_BIAS = 0.0005;\n" /* depth offset in the fitted light volume, shared by both filters */ \
+    BZ_ENHANCED_SHADOW_GLSL \
     "float shadow_visibility(sampler2D depths, vec4 lightpos) {\n" \
     "    vec3 p = lightpos.xyz / lightpos.w * 0.5 + 0.5;\n" \
     "    if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;\n" \
     "    float texel = 1.0 / " R_GLSL_INT(SHADOW_TEXSIZE) ".0;\n" \
+    "    if (u_lightMode == LIGHTING_ENHANCED) return enh_shadow(depths, p, texel);\n" \
     "    float lit = 0.0;\n" \
     "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)\n" \
-    "        lit += step(p.z - 0.0005, texture(depths, p.xy + vec2(float(x), float(y)) * texel).r);\n" \
+    "        lit += step(p.z - SHADOW_BIAS, texture(depths, p.xy + vec2(float(x), float(y)) * texel).r);\n" \
     "    return lit / 9.0;\n" \
     "}\n" \
     "#endif\n"

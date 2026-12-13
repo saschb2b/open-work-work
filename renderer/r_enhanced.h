@@ -37,6 +37,29 @@
     "  return min(x, start) + range * over / (over + range);\n" \
     "}\n"
 
+/* Accumulate two circular PCF kernels in one pass. Distances are from the actual receiver to texel centres,
+ * so a tap enters at zero weight as the footprint crosses the grid. Only blockers determine the penumbra.
+ * The fitted orthographic depth range changes with zoom, keeping the softness bounded in shadow texels. */
+#define BZ_ENHANCED_SHADOW_GLSL \
+    "const vec2 ENH_SHADOW_RADII = vec2(1.25, 2.5);\n" /* texels, contact and distant support radii */ \
+    "const vec2 ENH_SHADOW_GAP = vec2(0.003, 0.045);\n" /* light depth, contact to overhead canopy */ \
+    "float enh_shadow(sampler2D depths, vec3 p, float texel) {\n" \
+    "  vec2 phase = fract(p.xy / texel) - 0.5;\n" \
+    "  vec2 total = vec2(0.0), blocked = vec2(0.0);\n" \
+    "  float gap = 0.0;\n" \
+    "  for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {\n" \
+    "    vec2 d = vec2(float(x), float(y)) - phase;\n" \
+    "    vec2 w = max(1.0 - dot(d, d) / (ENH_SHADOW_RADII * ENH_SHADOW_RADII), 0.0);\n" \
+    "    float dz = max(p.z - SHADOW_BIAS - texture(depths, p.xy + d * texel).r, 0.0);\n" \
+    "    total += w;\n" \
+    "    blocked += w * sign(dz);\n" \
+    "    gap += w.y * dz;\n" \
+    "  }\n" \
+    "  float spread = smoothstep(ENH_SHADOW_GAP.x, ENH_SHADOW_GAP.y, gap / max(blocked.y, 0.0001));\n" \
+    "  vec2 shade = blocked / total;\n" \
+    "  return 1.0 - mix(shade.x, shade.y, spread);\n" \
+    "}\n"
+
 /* Enhanced lighting and materials, per pixel, for programs with u_lights/u_lightCount
  * (docs/video-and-graphics-options.md#enhanced-lighting). After BZ_ENHANCED_FOG_GLSL (ENH_LUMA, LIGHTING_ENHANCED).
  * - enh_lighting: the lights summed on the display scale they were authored on, as Classic sums them, with a soft
@@ -48,7 +71,7 @@
  *   ACES and AgX darkened dusk and night by 30 to 60 % and were rejected.
  * - enh_material: a sky rim at grazing views and a broad sun sheen on pale, unsaturated texels (stone, metal, bone),
  *   none on grass, cloth or team colour. enh_relief: Mikkelsen's derivative bump from the texel's luma, read with a mip
- *   bias so it does not flicker; models and cliffs only, ground tiles would read the next atlas tile at cell edges.
+ *   bias on models and cliffs. Atlas tiles use a shallower slope from the original sample to avoid adjacent cells.
  * Water is BZ_ENHANCED_WATER_GLSL. */
 #define BZ_ENHANCED_LIGHT_GLSL \
     BZ_ENHANCED_KNEE_GLSL \
@@ -60,6 +83,8 @@
     "const float ENH_FILL_SHARE = 0.22;\n" /* target ambient share of flat lit ground; flatter maps are deepened */ \
     "const float ENH_FILL_MIN = 0.65;\n" /* shade is never deepened by more than 35 % */ \
     "const vec3 ENH_SKY_TINT = vec3(0.8, 1.0, 1.45);\n" /* cool fill of luma 1: same brightness, bluer shade */ \
+    "const vec3 ENH_BOUNCE = vec3(1.2, 0.95, 0.75);\n" /* warm ground reflection on downward faces */ \
+    "const float ENH_INDIRECT = 0.28;\n" /* share of flat sunlight scattered into full shade */ \
     "const float ENH_SUN_MIN_Z = 0.25;\n" /* lowest sun height the calibration follows; keeps the key gain < 2 */ \
     "const float ENH_KEY_CONTRAST = 1.5;\n" /* N.L exponent around flat ground: sun-facing brighter, grazing darker */ \
     "const float ENH_KNEE_START = 0.85;\n" /* display light sum where Classic's clip becomes a shoulder */ \
@@ -77,6 +102,7 @@
     "const float ENH_SHEEN_HIGH = 0.7;\n" /* darkest channel where it is full: pale stone, metal, bone */ \
     "const float ENH_RELIEF_BIAS = 1.5;\n" /* mip bias of the height tap: smooth over ~3 pixels, no flicker */ \
     "const float ENH_RELIEF_HEIGHT = 2.0;\n" /* world units of height per unit of texel luma */ \
+    "const float ENH_ATLAS_RELIEF = 0.65;\n" /* finer detail without mip bias needs less height */ \
     "const float ENH_RELIEF_SLOPE = 0.4;\n" /* steepest relief (22 degrees): one hard texel edge cannot flip it */ \
     "const vec3 ENH_LUMINANCE = vec3(0.2126, 0.7152, 0.0722);\n" /* Rec. 709 weights, for linear light */ \
     "float enh_wrap(float ndl) {\n" \
@@ -107,6 +133,9 @@
     "        fill = mix(ambient * (deep * ENH_GROUND), sky, up);\n" \
     "        direct = max(direct + (ambient - sky) / level, 0.0);\n" \
     "        lobe = level * pow(lobe / level, ENH_KEY_CONTRAST) * shadow;\n" \
+    /* Return daylight to the unlit side. Multiplying by sun again limits the lift under moonlight. */ \
+    "        vec3 bounce = mix(ENH_BOUNCE, ENH_SKY_TINT, up);\n" \
+    "        fill += bounce * direct * (ENH_INDIRECT * sun * max(level - lobe, 0.0));\n" \
     "      }\n" \
     "    } else if (type == ENH_LIGHT_OMNI) {\n" \
     "      vec3 delta = light[0].xyz - worldPos;\n" \

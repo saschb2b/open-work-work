@@ -2,7 +2,8 @@
 #include "r_shader.h"
 
 _Static_assert(LIGHTING_ENHANCED == 1, "BZ_LIGHTING_MODES_GLSL writes lightingMode_t's values into GLSL");
-_Static_assert(SURFACE_PLAIN == 0 && SURFACE_RELIEF == 1 && SURFACE_WATER == 2 && WATER_ENHANCED == 1,
+_Static_assert(SURFACE_PLAIN == 0 && SURFACE_RELIEF == 1 && SURFACE_WATER == 2 &&
+               SURFACE_ATLAS == 3 && WATER_ENHANCED == 1,
                "BZ_SURFACES_GLSL writes surfaceKind_t's and waterMode_t's values into GLSL");
 
 /* -----------------------------------------------------------------------
@@ -386,10 +387,16 @@ const shader_desc_t sd_default = {
         "    vec3 n = normalize(v_normal), view = normalize(v_worldPos - u_eye), toSun, sunColor;\n"
         "    float shadow = get_shadow();\n"
         "    enh_key(toSun, sunColor);\n"
-        /* Ground tiles keep the geometric normal: the relief's taps would read the next atlas tile at cell edges. */
-        "    float relief = water ? ENH_WATER_RELIEF : u_surface == SURFACE_RELIEF ? 1.0 : 0.0;\n"
-        "    float height = enh_height(texture(u_texture, v_texcoord, ENH_RELIEF_BIAS));\n"
-        "    vec3 bump = enh_relief(n, v_worldPos, height, relief);\n"
+        "    vec3 bump = n;\n"
+        /* Atlas tiles cannot take a wider mip tap. Differentiate the paint already sampled, keeping the
+         * blend mask out of the height and fading the slope where a neighbour is transparent. */
+        "    if (u_surface == SURFACE_ATLAS) {\n"
+        "      float opaque = clamp(texel.a - fwidth(texel.a), 0.0, 1.0);\n"
+        "      bump = enh_relief(n, v_worldPos, dot(texel.rgb, ENH_LUMA), opaque * ENH_ATLAS_RELIEF);\n"
+        "    } else if (water || u_surface == SURFACE_RELIEF) {\n"
+        "      float height = enh_height(texture(u_texture, v_texcoord, ENH_RELIEF_BIAS));\n"
+        "      bump = enh_relief(n, v_worldPos, height, water ? ENH_WATER_RELIEF : 1.0);\n"
+        "    }\n"
         "    vec3 light = enh_lighting(bump, v_worldPos, shadow);\n"
         "    if (water) {\n"
         /* v_color.a is the Water.slk depth tint's alpha: 0 at the dry rim, rising with depth. */
@@ -595,8 +602,8 @@ const shader_desc_t sd_model = {
         "}\n"
         "#endif\n"
         BZ_FOW_OBJECT_GLSL
-        BZ_SHADOW_GLSL
         BZ_ENHANCED_FOG_GLSL
+        BZ_SHADOW_GLSL
         "#ifndef BZ_CLASSIC_ONLY\n"
         BZ_ENHANCED_LIGHT_GLSL
         "#endif\n"
@@ -751,7 +758,7 @@ static modelProg_t instanced_shader;
 static bool model_shader_loaded;
 static bool instanced_shader_loaded;
 
-/* Classic-only compiled programs: strip Enhanced PBR, relief derivatives, Enhanced water, and 9-tap PCF
+/* Classic-only compiled programs: strip Enhanced PBR, relief derivatives, Enhanced water, and PCF
  * shadows so default Classic draws keep low VGPR pressure and skip unused uniforms in gs_apply. */
 static shaderProg_t default_shader_classic;
 static shaderProg_t shadow_splat_classic;
