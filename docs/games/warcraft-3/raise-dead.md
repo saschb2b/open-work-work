@@ -80,8 +80,10 @@ The Rod of Necromancy's `AIrd` carries the flag too, and `G_OrderUseItem` (`g_it
 (`G_UseItemSelected` from the `inventory` command) still raises. Before issue #710 a script used the rod as the click
 does. Test: `games/warcraft-3/game/tests/t_rod_script_use.c`.
 
-Still different: a script's `raisedeadon` is refused
-([#709](https://github.com/saschb2b/open-work-work/issues/709)), and `slow` without a target returns false
+Their autocast on and off orders are not refused: `raisedeadon` from a script returned true in 1.29.2 and turned
+the autocast on, and does so here ([script orders](autocast.md#script-orders)); it was refused before issue #709.
+
+Still different: `slow` without a target returns false
 ([#711](https://github.com/saschb2b/open-work-work/issues/711)).
 
 ## The engine
