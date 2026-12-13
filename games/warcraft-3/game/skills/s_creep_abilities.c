@@ -461,7 +461,30 @@ BZ_ABILITY_PROC(CAbilityGhost) {
 /* Ghost (Visible) keeps its distinct Warcraft ability class.  Its exact
  * asymmetric collision/building-blocking policy remains intentionally
  * separate until that retail behavior is pinned down. */
-BZ_ABILITY_PROC(CAbilityGhostVisible) { return CAbilityPassive(ent, msg, call); }
+/* Ghost (Visible), on the wards and any unit a map gives it: other units walk through its holder, and with Does Not
+ * Block Buildings (DataB) a building can be placed over it, as measured in 1.29.2 (invisibility.md). Immune to Morph
+ * Effects (DataA) changed nothing measurable: Polymorph and Hex took its holder. It did nothing before. */
+BZ_ABILITY_PROC(CAbilityGhostVisible) {
+    uint32_t const code = call && call->item ? call->item->code : 0;
+    switch (msg) {
+    case A_UNIT_INIT:
+    case A_ENABLE:
+    case A_LEVEL_CHANGED:
+        if (!ent) return true;
+        ent->runtime.flags |= UNIT_BALANCE_GHOST_VISIBLE;
+        if (code && S_SpellData(code, S_SpellLevel(ent, code), 2) != 0.0f)
+            ent->runtime.flags |= UNIT_BALANCE_NO_BUILD_BLOCK;
+        else
+            ent->runtime.flags &= ~UNIT_BALANCE_NO_BUILD_BLOCK;
+        return true;
+    case A_DISABLE:
+    case A_UNIT_REMOVE:
+        if (ent) ent->runtime.flags &= ~(UNIT_BALANCE_GHOST_VISIBLE | UNIT_BALANCE_NO_BUILD_BLOCK);
+        return true;
+    default:
+        return CAbilityPassive(ent, msg, call);
+    }
+}
 BZ_ABILITY_PROC(CAbilityEthereal) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityScout) {
     if (msg == A_EXECUTE) {

@@ -112,6 +112,111 @@ Warnings and runtime errors remain listed even when the process reaches its
 frame limit. Visual correctness requires a rendered pass or human inspection;
 mission completion requires scripted milestones or human play.
 
+## Completion results
+
+The [campaign completion check](campaign-completion.md) plays each mission to its end; what each result means is in
+[What the results mean](campaign-completion.md#what-the-results-mean). Results with retail 1.29.2 data, Normal
+difficulty, `make audit-wc3-campaign-complete`, December 2026.
+
+The issue's three questions (#576):
+
+| Mission | Result | Notes |
+|---|---|---|
+| Human07 (The Culling) | finished | Own victory; Human08 loads. |
+| NightElfX01 (Rise of the Naga) | finished | Own victory. The start is closed by an Elven Gate (`LTe1`) the script creates at 20% life; the plan breaks it, reaches both villages, the waterfall, both Watcher prisons (`DTg1`, `DTg3`) and the Naga town. The harbour lies across water. Units never damage the north prison gate `DTg1`, so the optional "Search and Rescue" quest stays open ([#629](https://github.com/saschb2b/open-work-work/issues/629)). |
+| OrcX01 to OrcX02 (Rexxar's stash) | finished | OrcX01 stores the three items the plan puts into the stash (`h003`); OrcX02, started from the menu, gives them back. This was a blocker until the game cache of a campaign map moved to the user folder ([#625](https://github.com/saschb2b/open-work-work/issues/625)). |
+
+Every mission (zone maps such as `OrcX01_02` are played inside their mission's run, so they have no row). NightElf02
+is from a rerun: the sweep's run killed Tyrande, because the driver's `select` was taken as a target click, until the
+check killed units by number (`unit kill <number>`). "Not yet run" missions follow from the same sweep.
+
+| Mission | Result | Notes |
+|---|---|---|
+| BonusCredits | finished | back to the menu; 0.5 simulated min |
+| Human01 | finished, scripted win | Human02.w3m loads; 6.1 simulated min |
+| Human02 | finished, scripted win | Human02Interlude.w3m loads; 6.8 simulated min |
+| Human02Interlude | finished | Human03.w3m loads; 0.4 simulated min |
+| Human03 | finished, scripted win | Human04.w3m loads; 8.5 simulated min |
+| Human04 | finished | Human05.w3m loads; 1.8 simulated min |
+| Human05 | finished | Human05Interlude.w3m loads; 3.4 simulated min |
+| Human05Interlude | finished | Human06.w3m loads; 0.3 simulated min |
+| Human06 | finished, scripted win | Human06Interlude.w3m loads; 10.3 simulated min |
+| Human06Interlude | finished | Human07.w3m loads; 0.5 simulated min |
+| Human07 | finished | Human08.w3m loads; 2.3 simulated min |
+| Human08 | finished | Human09.w3m loads; 5.9 simulated min |
+| Human09 | finished, scripted win | back to the menu; 8.5 simulated min |
+| NightElf01 | finished | NightElf02.w3m loads; 1.3 simulated min |
+| NightElf02 | finished, scripted win | NightElf03.w3m loads; 25.0 simulated min |
+| NightElf03 | finished, scripted win | NightElf04.w3m loads; 11.8 simulated min |
+| NightElf04 | finished, scripted win | NightElf05.w3m loads; 13.2 simulated min |
+| NightElf05 | finished | NightElf06.w3m loads; 1.6 simulated min |
+| NightElf06 | finished | NightElf06Interlude.w3m loads; 3.8 simulated min |
+| NightElf06Interlude | finished | NightElf07.w3m loads; 0.1 simulated min |
+| NightElf07 | finished, scripted win | BonusCredits.w3m loads; 7.2 simulated min |
+| Orc01 | finished, scripted win | Orc02.w3m loads; 7.1 simulated min |
+| Orc02 | finished, scripted win | Orc02Interlude.w3m loads; 8.5 simulated min |
+| Orc02Interlude | finished | Orc03.w3m loads; 0.2 simulated min |
+| Orc03 | finished, scripted win | Orc04.w3m loads; 11.6 simulated min |
+| Orc04 | finished | Orc04Interlude.w3m loads; 3.5 simulated min |
+| Orc04Interlude | finished | Orc05.w3m loads; 0.2 simulated min |
+| Orc05 | finished | Orc06.w3m loads; 0.8 simulated min |
+| Orc06 | finished | Orc07.w3m loads; 2.4 simulated min |
+| Orc07 | finished, scripted win | Orc08.w3m loads; 16.2 simulated min |
+| Orc08 | finished, scripted win | back to the menu; 9.2 simulated min |
+| Prologue01 | finished, scripted win | Prologue02.w3m loads; 5.5 simulated min |
+| Prologue02 | finished | back to the menu; 1.9 simulated min |
+| Undead01 | finished, scripted win | Undead02.w3m loads; 9.2 simulated min |
+| Undead02 | finished, scripted win | Undead02Interlude.w3m loads; 8.7 simulated min |
+| Undead02Interlude | finished | Undead03.w3m loads; 0.2 simulated min |
+| Undead03 | finished | Undead04.w3m loads; 2.7 simulated min |
+| Undead04 | finished, scripted win | Undead05.w3m loads; 15.3 simulated min |
+| Undead05 | finished, scripted win | Undead05Interlude.w3m loads; 9.3 simulated min |
+| Undead05interlude | finished | Undead06.w3m loads; 0.3 simulated min |
+| Undead06 | finished | Undead07.w3m loads; 2.5 simulated min |
+| Undead07 | finished | Undead08.w3m loads; 3.4 simulated min |
+| Undead08 | finished, scripted win | back to the menu; 9.6 simulated min |
+| WarCraftIIICredits | finished | back to the menu; 0.3 simulated min |
+| HumanX01 | finished, scripted win | HumanX02.w3x loads; 8.6 simulated min |
+| HumanX02 | finished | HumanX03.w3x loads; 1.1 simulated min |
+| HumanX03 | not yet run | |
+| HumanX03Interlude | not yet run | |
+| HumanX03Secret | not yet run | |
+| HumanX04 | not yet run | |
+| HumanX04Interlude | not yet run | |
+| HumanX05 | not yet run | |
+| HumanX06 | not yet run | |
+| HumanX06Finale | not yet run | |
+| NightElfX01 | finished | Own victory in a run of its own (the question above); NightElfX02 loads. The sweep has not reached it yet |
+| NightElfX02 | not yet run | |
+| NightElfX03 | not yet run | |
+| NightElfX04 | not yet run | |
+| NightElfX04Interlude | not yet run | |
+| NightElfX05 | not yet run | |
+| NightElfX06 | not yet run | |
+| NightElfX06Interlude | not yet run | |
+| NightElfX07 | not yet run | |
+| NightElfX08 | not yet run | |
+| NightElfX08Finale | not yet run | |
+| OrcX01 | finished, scripted win | back to the menu; 1.7 simulated min |
+| OrcX02 | finished, scripted win | OrcX03a.w3x loads; 6.1 simulated min |
+| OrcX03a | not yet run | |
+| OrcX03b | not yet run | |
+| UndeadX01 | not yet run | |
+| UndeadX01Interlude | not yet run | |
+| UndeadX02 | not yet run | |
+| UndeadX02Interlude | not yet run | |
+| UndeadX03 | not yet run | |
+| UndeadX04 | not yet run | |
+| UndeadX05 | not yet run | |
+| UndeadX06 | not yet run | |
+| UndeadX07a | not yet run | |
+| UndeadX07b | not yet run | |
+| UndeadX07c | not yet run | |
+| UndeadX07Interlude | not yet run | |
+| UndeadX08 | not yet run | |
+| War3XBonusCredits | not yet run | |
+| War3XRegularCreditsIce | not yet run | |
+
 ## Custom Maps
 
 Pass `--loose-map` for a disk-resident scenario under the data tree (typically

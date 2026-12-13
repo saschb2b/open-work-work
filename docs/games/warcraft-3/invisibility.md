@@ -65,25 +65,31 @@ No new edict pointer or callback field is introduced. Ghost uses an existing per
 
 ## Planned compatibility decisions for unresolved retail details
 
-The remaining retail evidence is not precise enough to recover every low-level collision or animation-frame boundary. The rules below are the documented implementation policy for the still-unimplemented `Aeth` and `Abur` work; they are not claims that those mechanics are already present in the runtime. Keep each policy centralized so later corrections remain local.
+The remaining retail evidence is not precise enough to recover every low-level collision or animation-frame boundary. The rules below are the documented implementation policy for the still-unimplemented `Abur` work (`Aeth` is measured and implemented); they are not claims that those mechanics are already present in the runtime. Keep each policy centralized so later corrections remain local.
 
 ### `Aeth` Ghost (Visible)
 
-`Aeth` does **not** grant invisibility and never enters the detector-gated visibility path. It grants a Ghost collision policy only.
+`Aeth` does **not** grant invisibility and never enters the detector-gated visibility path. Measured in 1.29.2 with
+probe maps (a Footman walking past each holder, a Peasant's `IssueBuildOrderById` of a Farm over it, a Sorceress's
+Polymorph and a Shadow Hunter's Hex on a Footman given `Aeth` by `UnitAddAbility`):
 
-Use an asymmetric dynamic-unit blocking rule:
+| Holder | A Footman walking through | A Farm placed over it |
+|---|---|---|
+| own Sentry Ward (`Adt1,Aeth`) | straight through | placed |
+| enemy Sentry Ward | straight through | placed |
+| own Footman given `Aeth` | straight through | |
+| own Sentry Ward with `Aeth` removed | about 75 around it | refused |
+| own Footman, enemy Footman (no `Aeth`) | about 67 around it | refused |
 
-```text
-normal mover -> Ghost Visible blocker : does not block
-Ghost Visible mover -> normal blocker : normal unit collision still blocks
-Ghost Visible mover -> Ghost Visible blocker : does not block
-```
+Polymorph and Hex took the units given `Aeth` and put `Bply`/`BOhx` on them, so Immune to Morph Effects (DataA, 1)
+does not shield from them. Not measured: what DataA does, a holder with DataB 0, and whether a holder walks through
+other units (the walker never had `Aeth`).
 
-In other words, the Ghost/Ghost-Visible property belongs to the potential **blocker**: a unit carrying that policy does not obstruct other moving units, but carrying the policy does not itself grant Wind-Walk-style phasing through ordinary blockers. This preserves the repeated editor/community description that other units can pass through Ghost units while avoiding the stronger and less-supported claim that Ghost movement is identical to Wind Walk.
-
-The policy affects dynamic unit collision only. Terrain, cliffs, static blockers, map bounds, and building footprints remain authoritative unless a separate authored field says otherwise. Do not implement this by zeroing the unit collision radius; combat, proximity, targeting, overlays, and other radius consumers still need the authored radius.
-
-For building placement, honor `Aeth`'s authored **Does Not Block Buildings** behavior when the normalized ability data exposes it. When enabled, the unit does not invalidate a prospective building footprint solely because its dynamic unit body overlaps the site. This exception must stay in placement policy; it does not remove static pathing or make the unit globally non-solid. If the field cannot be recovered for a particular data version, default to normal building blocking rather than assuming the exception.
+The engine: `CAbilityGhostVisible` (`s_creep_abilities.c`) sets `UNIT_BALANCE_GHOST_VISIBLE` on its holder on
+`A_UNIT_INIT`/`A_ENABLE`/`A_LEVEL_CHANGED`, and `UNIT_BALANCE_NO_BUILD_BLOCK` when its DataB (Does Not Block
+Buildings) is not 0; `A_DISABLE`/`A_UNIT_REMOVE` clear both. `filter_blockers` (`s_move.c`) skips a holder, so no mover
+collides with it, and `G_LiveUnitBlocksBuild` (`g_building.c`) skips a unit with the second bit. The collision radius
+stays for combat, targeting and overlays. Tests: `games/warcraft-3/game/tests/t_ghost_visible.c`.
 
 ### `Abur` Burrow
 
@@ -127,7 +133,7 @@ Fully burrowed units are treated as stationary modal units, not merely invisible
 
 ### Confidence and future correction
 
-High-confidence retail behavior remains authoritative: `Aeth` is visible Ghost-style behavior; Burrow grants invisibility, prevents attacking, changes regeneration, does not stack normal Blight regeneration, and excludes aura effects. The asymmetric `Aeth` blocker rule and the exact Burrow transition boundaries are explicit Open Work Work compatibility decisions based on the best available feedback rather than claimed retail facts. If controlled retail testing later disproves either choice, update this section and the single owning policy/state machine together.
+High-confidence retail behavior remains authoritative: Burrow grants invisibility, prevents attacking, changes regeneration, does not stack normal Blight regeneration, and excludes aura effects. The exact Burrow transition boundaries are explicit Open Work Work compatibility decisions based on the best available feedback rather than claimed retail facts. If controlled retail testing later disproves that choice, update this section and the single owning policy/state machine together.
 
 ## Verification
 

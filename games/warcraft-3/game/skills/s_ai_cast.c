@@ -37,19 +37,22 @@ typedef enum {
 /* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. AbilityData cannot
  * say this: War Stomp's target list is `ground`, Blizzard's is empty like Far Sight's, and Flame Strike names
  * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
- * map's own included, is cast with it. Channelled classes (Blizzard, Starfall) hold for their duration: see
- * ai_cast_usable. */
+ * map's own included, is cast with it. `own` marks an effect that burns the caster's side as well, which then
+ * counts against the cast (ai_area_worth). Channelled classes (Blizzard, Starfall) hold while enemies stay in
+ * their area: see ai_cast_usable and S_AIChannelSpent. */
 typedef struct {
     abilityProc_t proc;
     aiAreaShape_t shape;
+    bool own;
 } aiAreaClass_t;
 
 /* The area one cast would reach: `from` is the caster for a line and the centre otherwise; `dir` and `len`
- * describe a line only. */
+ * describe a line only; `own` as the class's. */
 typedef struct {
     aiAreaShape_t shape;
     vec2_t from, dir;
     float len, radius;
+    bool own;
 } aiArea_t;
 
 /* One behaviour class of unit-target spell whose row names no side although its effect is hostile, read by
@@ -79,8 +82,8 @@ static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityTaunt, AI_AREA_CASTER },
     { CAbilityLocustSwarm, AI_AREA_CASTER },
     { CAbilityWhirlwind, AI_AREA_CASTER },
-    { CAbilityFlameStrike, AI_AREA_POINT },
-    { CAbilityFlameStrikeNeutral, AI_AREA_POINT },
+    { CAbilityFlameStrike, AI_AREA_POINT, true },
+    { CAbilityFlameStrikeNeutral, AI_AREA_POINT, true },
     { CAbilitySilence, AI_AREA_POINT },
     { CAbilityClusterRockets, AI_AREA_POINT },
     { CAbilityCloudOfFog, AI_AREA_POINT },
@@ -95,12 +98,12 @@ static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityBreathOfFireCampaign, AI_AREA_LINE },
     { CAbilityImpale, AI_AREA_LINE },
     { CAbilityStarfall, AI_AREA_CASTER },
-    { CAbilityBlizzard, AI_AREA_POINT },
-    { CAbilityRainOfFire, AI_AREA_POINT },
-    { CAbilityDeathAndDecay, AI_AREA_POINT },
+    { CAbilityBlizzard, AI_AREA_POINT, true },
+    { CAbilityRainOfFire, AI_AREA_POINT, true },
+    { CAbilityDeathAndDecay, AI_AREA_POINT, true },
     { CAbilityEarthquake, AI_AREA_POINT },
     { CAbilityMonsoon, AI_AREA_POINT },
-    { CAbilityVolcano, AI_AREA_POINT },
+    { CAbilityVolcano, AI_AREA_POINT, true },
 };
 
 /* Purge is cast on an enemy only when it would strip something from it, the sense Dispel Magic's rule asks
@@ -217,14 +220,33 @@ static bool ai_area_target(edict_t *caster, abilityitem_t const *item, uint32_t 
         !ai_cast_wasted(item->code, level, target);
 }
 
+/* The area class of a registered procedure, or NULL. */
+static aiAreaClass_t const *ai_area_class(abilityProc_t proc) {
+    FOR_LOOP(i, sizeof(ai_area_classes) / sizeof(*ai_area_classes))
+        if (ai_area_classes[i].proc == proc) return ai_area_classes + i;
+    return NULL;
+}
+
+/* A unit of the caster's side, the caster too, that an effect burning its own side would reach. */
+static bool ai_area_own(edict_t *caster, abilityitem_t const *item, edict_t *unit) {
+    return S_SpellIsAliveTarget(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) &&
+        S_SpellAllowsAreaTarget(item->code, caster, unit);
+}
+
 /* BZ_COMPAT_GUESS: how many units retail wants inside an area before it casts is not known; no data or script
  * states it. The rule here: AI_CAST_AREA_UNITS targets, or one hero, which is what a creep's War Stomp on a lone
- * hero shows in play. */
+ * hero shows in play. Fix: the caster's own side was not counted, and a Blood Mage burned his Footmen with the
+ * enemy's. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
+ * included: 1.29.2's creep Blood Mage cast Flame Strike on 6 enemies beside 2 of its camp and on 3 beside 2, and
+ * not in 35 s on 2 enemies fighting 6 of its camp. */
 static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t level, aiArea_t const *area) {
-    uint32_t count = 0;
-    FILTER_EDICTS(target, ai_area_covers(area, target) && ai_area_target(caster, item, level, target))
-        if (G_UnitIsHero(target) || ++count >= AI_CAST_AREA_UNITS) return true;
-    return false;
+    uint32_t count = 0, own = 0;
+    bool hero = false;
+    FILTER_EDICTS(unit, ai_area_covers(area, unit)) {
+        if (ai_area_target(caster, item, level, unit)) count++, hero |= G_UnitIsHero(unit);
+        else if (area->own && ai_area_own(caster, item, unit)) own++;
+    }
+    return (hero || count >= AI_CAST_AREA_UNITS) && own < count;
 }
 
 /* Area spells that harm enemies: the registered procedure is a row of ai_area_classes and the registry row's
@@ -235,14 +257,12 @@ static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t l
  * position, a line through it to the end of the cast range, as the wave travels on behind its target. Either is
  * cast only when the area is worth it (ai_area_worth). The caster does not walk to a better point. */
 static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    aiAreaClass_t const *row = NULL;
+    aiAreaClass_t const *row = ai_area_class(item->ability->proc);
     edict_t *goal = ai_cast_attack_target(caster);
     float const range = S_SpellRange(item->code, level);
     aiArea_t area = { .from = caster->s.origin2, .radius = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level) };
     vec2_t point;
 
-    FOR_LOOP(i, sizeof(ai_area_classes) / sizeof(*ai_area_classes))
-        if (ai_area_classes[i].proc == item->ability->proc) row = ai_area_classes + i;
     {
         spellTargetType_t const ttype = S_SpellTargetTypeForCode(item->ability, item->code);
         bool const valid_target = row && (row->shape == AI_AREA_CASTER
@@ -251,6 +271,7 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
         if (!valid_target) return false;
     }
     area.shape = row->shape;
+    area.own = row->own;
     if (row->shape == AI_AREA_CASTER)
         return ai_area_worth(caster, item, level, &area) && S_CastNoTargetSpell(caster, item->code);
     if (!ai_area_target(caster, item, level, goal)) return false;
@@ -534,4 +555,22 @@ bool S_TryUnitAICast(edict_t *unit) {
     cast = ai_cast_any(unit, false);
     S_SpellInterrupt(NULL);
     return cast;
+}
+
+/* Has the channel of such a unit lost its purpose: an area channel of the enemy area class (Blizzard, Rain of Fire,
+ * Starfall) with no enemy that counts (ai_area_target) left in its area, around its point or around the caster?
+ * spell_run_frame (s_spell.c) then ends it. Fix: the caster channelled over nobody until the spell ran out. 1.29.2's
+ * creep Archmage ended its ten-wave Blizzard (rank 3) 5.4 s after its first wave, 3.4 s after the Footmen under it
+ * ran; BZ_COMPAT_GUESS: how often retail checks is not known, this checks every frame. A human player's channel is
+ * the player's to end. */
+bool S_AIChannelSpent(edict_t *unit) {
+    channel_t const *cast = G_GetChannel(unit);
+    abilityitem_t const item = cast && cast->code ? S_AbilityItem(cast->code) : MAKE(abilityitem_t, 0);
+    aiAreaClass_t const *row = item.ability ? ai_area_class(item.ability->proc) : NULL;
+    uint32_t const level = row ? G_UnitAbilityLevel(unit, cast->code) : 0;
+    aiArea_t const area = { .shape = AI_AREA_POINT, .from = row && cast->has_point ? cast->point : unit->s.origin2,
+        .radius = row ? S_SpellNumber(cast->code, ABILITY_NUMBER_AREA, level) : 0.0f };
+    if (!row || row->shape == AI_AREA_LINE || !ai_cast_policy_unit(unit) || !(area.radius > 0.0f)) return false;
+    FILTER_EDICTS(target, ai_area_covers(&area, target) && ai_area_target(unit, &item, level, target)) return false;
+    return true;
 }

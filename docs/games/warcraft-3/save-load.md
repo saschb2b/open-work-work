@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 191 (browser 51) gives `runtime.flags` two bits, `UNIT_BALANCE_GHOST_VISIBLE` and
+`UNIT_BALANCE_NO_BUILD_BLOCK`: a Ghost (Visible) holder lets units through and buildings over it
+([invisibility](invisibility.md#aeth-ghost-visible)).
+
 Version 190 (browser 50) adds `channel_t.target`, `point` and `has_point`: a channeling caster keeps its target, which
 the `SPELL_ENDCAST` of a cut channel names ([spell cast phases](spell-cast-phases.md#trigger-events)).
 
