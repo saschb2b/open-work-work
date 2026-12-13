@@ -54,26 +54,46 @@ w3nInfo_t *UI_ReadCustomCampaign(cstring_t campaign, mapInfo_t *strings) {
     return info;
 }
 
-/* The model of the campaign screen 1.29.2 shows for a custom campaign: the one World Editor's [CampaignScreens] row
- * `background` names in UI\WorldEditData.txt ("expansion,WESTRING_CAMPAIGNSCREEN_*,0,model"; 1 the Human campaign's
- * scene, 2 the Orc one's, as measured), else, at -1, the w3f's own bgpath; false, logged, when neither names one. */
-bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size) {
+/* Both campaign scene and sound presets use the last field of the numbered WorldEditData row. */
+static bool campaign_preset(cstring_t section, int index, string_t out, uint32_t size) {
     stbIniCache_t ini = { 0 };
     void *buffer = NULL;
     char key[16];
-    cstring_t row = NULL, model;
+    cstring_t row = NULL, value;
 
-    if (info->background >= 0 && mi.FS_ReadFile("UI\\WorldEditData.txt", &buffer) > 0 && buffer) {
+    if (mi.FS_ReadFile("UI\\WorldEditData.txt", &buffer) > 0 && buffer) {
         Stb_IniCacheLoadBuffer(&ini, buffer);
-        snprintf(key, sizeof(key), "%02d", (int)info->background);
-        row = Stb_IniCacheFind(&ini, "CampaignScreens", key);
+        snprintf(key, sizeof(key), "%02d", index);
+        row = Stb_IniCacheFind(&ini, section, key);
     }
-    model = row ? strrchr(row, ',') : NULL;
-    snprintf(out, size, "%s", model ? model + 1 : info->background < 0 ? info->bgpath : "");
+    value = row ? strrchr(row, ',') : NULL;
+    if (strlcpy(out, value ? value + 1 : "", size) >= size) out[0] = 0;
     Stb_IniCacheFree(&ini);
     if (buffer) mi.FS_FreeFile(buffer);
-    if (!out[0]) fprintf(stderr, "Custom campaign: background %d names no model in UI\\WorldEditData.txt\n", (int)info->background);
+    if (!out[0]) fprintf(stderr, "Custom campaign: invalid [%s] row %d in UI\\WorldEditData.txt\n", section, index);
     return out[0] != '\0';
+}
+
+bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size) {
+    if (info->background >= 0) return campaign_preset("CampaignScreens", info->background, out, size);
+    snprintf(out, size, "%s", info->bgpath);
+    if (!out[0]) fprintf(stderr, "Custom campaign: missing imported background\n");
+    return out[0] != '\0';
+}
+
+/* The mission screen used to ignore the w3f sound. Even zero names a preset (Tutorial, measured #857).
+ * A -1 selects an audio file in this campaign, resolved through the same nested path as its maps. */
+void CustomCampaign_Ambient(w3nInfo_t const *info, cstring_t campaign, PATHSTR out) {
+    if (info->ambient != -1) {
+        campaign_preset("AmbientSounds", info->ambient, out, MAX_PATHLEN);
+        return;
+    }
+    out[0] = 0;
+    if (!info->sound[0]) return;
+    if (snprintf(out, MAX_PATHLEN, "%s\\%s", campaign, info->sound) >= MAX_PATHLEN) {
+        fprintf(stderr, "Custom campaign: sound path too long in %s\n", campaign);
+        out[0] = 0;
+    }
 }
 
 /* The selected campaign's pane, as 1.29.2 shows it: "Variable" for a campaign whose player picks the difficulty, the

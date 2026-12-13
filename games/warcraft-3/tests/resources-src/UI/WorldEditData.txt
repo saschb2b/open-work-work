@@ -2,6 +2,12 @@
 00=WESTRING_LOADINGSCREEN_HUMAN01,0,UI\Glues\Loading\Backgrounds\Campaigns\LordaeronBackground.mdl
 01=1,WESTRING_LOADINGSCREEN_HUMANX01,6,UI\Glues\Loading\Backgrounds\Campaigns\LordaeronExpansionBackground.mdl
 
+[AmbientSounds]
+NumSounds=3
+00=0,WESTRING_AMBIENTSOUND_TUTORIAL,UndeadGlueScreenLoop
+01=0,WESTRING_AMBIENTSOUND_HUMAN,HumanGlueScreenLoop
+02=1,WESTRING_AMBIENTSOUND_CUSTOM,UndeadGlueScreenLoop
+
 [CampaignScreens]
 NumScreens=3
 00=0,WESTRING_CAMPAIGNSCREEN_TUTORIAL,0,UI\Glues\SinglePlayer\TutorialCampaign3D\TutorialCampaign3D.mdl

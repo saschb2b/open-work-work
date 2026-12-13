@@ -41,7 +41,7 @@ typedef struct {
     int32_t background;  /* campaign screen background preset, -1 for none or bgpath */
     char *bgpath;        /* custom background model, or empty */
     char *minimap;       /* picture on the custom campaign screen, or empty */
-    int32_t ambient;     /* 0 none, -1 the imported sound, >0 a preset */
+    int32_t ambient;     /* -1 the imported sound, otherwise the zero-based AmbientSounds row */
     char *sound;         /* imported ambient sound, or empty */
     uint32_t fog;        /* fog style: 0 and 3 linear, 1 and 2 exponential; any fogs the scene (measured #857) */
     float fogz[2], density;

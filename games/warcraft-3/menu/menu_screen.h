@@ -103,6 +103,7 @@ cstring_t CustomCampaign_Selected(void);
 void CustomCampaign_SetMissionDifficulty(void); /* what the selected campaign's missions play at, for the game */
 void CustomCampaign_RegisterCommands(void); /* its list's and difficulty pop-up's */
 bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size); /* its campaign screen's model */
+void CustomCampaign_Ambient(w3nInfo_t const *info, cstring_t campaign, PATHSTR out);
 void M_ShowCustomCampaignMenu(void);
 
 void LAN_ShowCreate(void);

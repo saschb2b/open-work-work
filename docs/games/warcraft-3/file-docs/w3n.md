@@ -36,7 +36,7 @@ has been compared byte for byte yet.
 | int | background | Campaign screen background preset, `-1` for none or the custom path |
 | string | bgpath | Custom background, or empty |
 | string | minimap | Picture on the custom campaign screen, or empty |
-| int | ambient | `0` none, `-1` the imported sound, above 0 a preset (Tutorial, Human, Orc, Undead, Night Elf, Expansion Night Elf, Expansion Human, Expansion Undead in `WorldEditStrings.txt` order) |
+| int | ambient | `-1` the imported sound, otherwise the zero-based `[AmbientSounds]` row of `UI\WorldEditData.txt` (`00` Tutorial through `07` Expansion Undead, [measured in 1.29.2](../campaign-ambient.md#custom-campaigns-in-1292)) |
 | string | sound | Imported ambient sound, or empty |
 | int | fog | Fog style of the campaign screen's scene: `0` and `3` linear, `1` and `2` exponential ([measured](#the-w3fs-fog-in-1292)); no value turns it off |
 | float × 2 | fogz | Fog start and end distance |
@@ -93,8 +93,7 @@ inner archive of the loose `.w3n` (`.w3n` is an archive extension beside `.mpq`,
 | Game caches | `G_GameCachePath` (`game/g_gamecache.c`) | In the user folder, as a retail campaign's: `campaign-<file>-gamecache-<cache>.orcgc` (`W3N_UserFile`), so they last from one mission to the next started from the campaign screen and stay apart from the retail campaigns' `Campaigns.w3v` and every other custom campaign's |
 
 Outside a campaign the two natives do nothing and `GetCustomCampaignButtonVisible` answers `false`: what 1.29.2 does
-there is not measured, nor where 1.29.2 keeps a custom campaign's game caches. Not yet done: a custom campaign's
-ambient sound (#857).
+there is not measured, nor where 1.29.2 keeps a custom campaign's game caches.
 
 ### The Custom Campaigns screen in 1.29.2
 
