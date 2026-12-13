@@ -1525,6 +1525,19 @@ bool G_TryUnitCombatAutocast(edict_t *ent) {
     return S_TryUnitAICast(ent);
 }
 
+/* The turn between two swings or shots (ai_melee_cooldown, ai_ranged_cooldown). 1.29.2 casts no autocast there while
+ * the unit attacks the unit its player's or script's Attack or right-click (smart) named: a Sorceress, Banshee, Druid
+ * of the Talon, Shaman, Priest, Necromancer and Lich so ordered onto an enemy in reach cast nothing for 12 s, and cast
+ * as usual on a target they acquired themselves, on attack-move and on Patrol (autocast.md#on-an-attack-order). The
+ * chase keeps its turn (ai_attack_walk: a Priest healed while chasing), and so do a computer's or a creep's own spells
+ * (S_TryUnitAICast). Every attack had the autocast turn before issue #736. */
+bool G_TryUnitSwingAutocast(edict_t *ent) {
+    uint32_t const order = G_GetCurrentOrderId(ent);
+    if ((order != G_OrderId("attack") && order != G_OrderId("smart")) || !ent->goalentity ||
+        G_GetIssuedOrderTarget(ent) != ent->goalentity) return G_TryUnitCombatAutocast(ent);
+    return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
+}
+
 uint32_t FindAbilityIndex(cstring_t classname) {
     FOR_LOOP(i, game.num_abilities) {
         if (!abilitylist[i].classname)

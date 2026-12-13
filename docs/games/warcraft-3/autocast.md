@@ -247,6 +247,28 @@ A buff is not cast again on a unit that carries it ([Not on a unit that has the 
 
 Which enemy a Sorceress slows is the subject of [Who a debuff goes to](#who-a-debuff-goes-to).
 
+### On an attack order
+
+A unit that attacks the unit its player's or a script's Attack or right-click named casts no autocast between its
+swings. Measured in 1.29.2 with probe maps `aq.j`, `aq2.j` and `aq3.j` (in the spells workers' notes, run through
+`tools/oww.py retail`), each caster of player 0 beside two enemy Footmen, 12 s a scene:
+
+| Caster, autocast | On `IssueTargetOrder` "attack" onto an enemy in reach | Target acquired by itself |
+| --- | --- | --- |
+| Sorceress, Slow | none (also on "smart", the right-click) | Slow every 1.6 s |
+| Banshee, Curse; Druid of the Talon, Faerie Fire; Shaman, Bloodlust | none | cast from 1.6-3.7 s |
+| Priest, Inner Fire; Priest, Heal on a Footman at 50% | none | cast every 1.5 s |
+| Necromancer, Raise Dead beside two corpses; Lich, Frost Armor | none | cast at 0.6 s, 1.4 s |
+| Sorceress on attack-move or Patrol | Slow at 0.7 s on both | |
+
+A Priest ordered to attack a Footman 2500 away healed the wounded Footman beside her every 1.5 s, as in the chase
+above; whether a Sorceress slows while she chases was not settled (the probe's chase did not happen).
+`G_TryUnitSwingAutocast` (`s_skills.c`), called by `ai_melee_cooldown` and `ai_ranged_cooldown`, skips the
+autocast while the unit's current order (`G_GetCurrentOrderId`) is `attack` or `smart` and its issued target
+(`G_GetIssuedOrderTarget`) is the unit it attacks; a target it acquired after the ordered one died, attack-move and
+Patrol (whose orders are other or carry a point) keep the turn, and so does `S_TryUnitAICast`. Before issue #736
+every attack had it. Test: `t_autocast_attack_order.c`.
+
 ## The shared acquisition
 
 `s_spell.c` has one acquisition for unit-target autocast spells, `autocast_acquire`, with two entries. Both take the spell's own target list (`targs`), range, mana cost and cooldown, run the ability's ordinary `A_VALIDATE`, pick the nearest unit that passes and cast through `S_CastUnitTargetSpell`, so an autocast can do nothing a player's cast could not.
@@ -291,9 +313,10 @@ than the caster with an attack target. The engine took any unit of the side in r
   rule (they keep the side filter).
 - The cast follows quickly: a Sorceress made 0.5, 1.0 or 2.0 s into the game slowed a Footman ordered to attack
   her Peasant 0.1 s after the order; after a Slow she slowed the next enemy as soon as its 1 s cooldown allowed.
-- Still different: a Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked
-  that was attacking her Peasant ([#736](https://github.com/saschb2b/open-work-work/issues/736)); one made in the
-  map's initialization first slowed at 3.1 s ([#737](https://github.com/saschb2b/open-work-work/issues/737)).
+- A Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked that was attacking her
+  Peasant: [On an attack order](#on-an-attack-order).
+- Still different: one made in the map's initialization first slowed at 3.1 s
+  ([#737](https://github.com/saschb2b/open-work-work/issues/737)).
 
 ### Not on a unit that has the buff
 
