@@ -3,6 +3,20 @@
  */
 #include "hud_local.h"
 
+/* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` dims a dead Hero and
+ * pulses a damaged one, `art` is the icon it shows. */
+typedef struct {
+    uint32_t parent;
+    float x, y, size;
+    edict_t const *unit;
+    cstring_t art;
+    cstring_t command;
+    cstring_t tooltip;
+    bool damage_alert;
+    bool gamepad_status_icon;
+    bool gamepad_hud_shortcut;
+} shortcutButton_t;
+
 static uint32_t UI_WriteShortcutRoot(void) {
     uiFrame_t frame;
     uint32_t number = ui_next_frame_number;
@@ -46,29 +60,27 @@ static void UI_WriteShortcutNumber(uint32_t parent, float x, float y, float w, f
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
-static void UI_WriteUnitShortcutButton(uint32_t parent, float x, float y, float size, edict_t const *unit,
-                                       cstring_t command, cstring_t tooltip, bool damage_alert,
-                                       bool gamepad_status_icon, bool gamepad_hud_shortcut) {
+static void UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
+    edict_t const *unit = button->unit;
     uiFrame_t frame;
-    cstring_t art;
 
-    if (!unit || !unit->data.UnitProfile || !(art = unit->data.UnitProfile->art) || !*art) return;
+    if (!unit || !button->art || !*button->art) return;
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_COMMANDBUTTON;
     /* Dead Heroes stay in the roster so their button can still locate the
      * corpse. Dim the portrait while dead and restore it on revival. */
     frame.color = G_UnitIsHero(unit) && M_IsDead(unit)
         ? MAKE(color32_t, 128, 128, 128, 255) : COLOR32_WHITE;
-    frame.tex.index = GI_ImageIndex(&gi, art);
-    frame.onclick = command;
-    frame.tooltip = tooltip;
-    if (gamepad_status_icon) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
-    if (gamepad_hud_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_HUD_SHORTCUT;
-    if (damage_alert && unit->unit_state->shortcut_alert_until > G_Time()) {
+    frame.tex.index = GI_ImageIndex(&gi, button->art);
+    frame.onclick = button->command;
+    frame.tooltip = button->tooltip;
+    if (button->gamepad_status_icon) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
+    if (button->gamepad_hud_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_HUD_SHORTCUT;
+    if (button->damage_alert && unit->unit_state->shortcut_alert_until > G_Time()) {
         frame.flagsvalue |= UIFLAG_ALERT_RED_PULSE;
         frame.value = (float)unit->unit_state->shortcut_alert_until;
     }
-    UI_SetShortcutRect(&frame, parent, x, y, size, size);
+    UI_SetShortcutRect(&frame, button->parent, button->x, button->y, button->size, button->size);
     UI_WriteProxyFrame(&frame, NULL, 0);
 }
 
@@ -158,12 +170,17 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         bool const owned = unit->s.player == client->ps.number;
         /* The icon names the Hero as the info panel and world hover do, so a script-given proper name shows here too. */
         cstring_t name = G_HeroDisplayName(unit);
+        shortcutButton_t const button = {
+            .parent = shortcut_root, .x = x, .y = y, .size = 0.0340f, .unit = unit, .command = command,
+            .tooltip = tooltip, .art = unit->data.UnitProfile ? unit->data.UnitProfile->art : NULL,
+            .damage_alert = owned, .gamepad_status_icon = true, .gamepad_hud_shortcut = true,
+        };
 
         if (client->shortcuts.vitals)
             client->shortcuts.vitals[hero_slot] = (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };
         snprintf(command, sizeof(command), "herobutton %u", (unsigned)number);
         snprintf(tooltip, sizeof(tooltip), "Select %s", name && *name ? name : "Hero");
-        UI_WriteUnitShortcutButton(shortcut_root, x, y, 0.0340f, unit, command, tooltip, owned, true, true);
+        UI_WriteUnitShortcutButton(&button);
         UI_WriteShortcutNumber(shortcut_root, x, y, 0.0340f, 0.0340f, unit->unit_state->hero.skillpoints);
         /* Two passive bars always exist; a zero-max-mana Hero hides its mana
          * bar at render time, so a later acquired mana pool needs no rebuild. */
@@ -174,12 +191,19 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     if (!next_idle) next_idle = wrap_idle;
     if (idle_count && next_idle) {
         uint32_t number = (uint32_t)(next_idle - globals.edicts);
+        /* 1.29.2 shows the viewer's race skin IdlePeon (war3skins.txt: Human BTNPeasant, Night Elf BTNWisp), or a
+         * map's war3mapSkin.txt one, whatever the idle unit is: Footman Wars X's Wisp builder shows a Human player the
+         * Peasant. The idle unit's own icon showed before. */
+        shortcutButton_t const button = {
+            .parent = shortcut_root, .x = WC3_HUD_IDLE_WORKER_X, .y = WC3_HUD_IDLE_WORKER_Y,
+            .size = WC3_HUD_IDLE_WORKER_SIZE, .unit = next_idle, .art = UI_ThemeImagePath("IdlePeon"),
+            .command = command, .tooltip = tooltip, .gamepad_hud_shortcut = true,
+        };
         snprintf(command, sizeof(command), "idleworker %u", (unsigned)number);
         /* GlobalStrings.fdf's "tip\nubertip", which a map's war3mapSkin.txt may rename; this was a fixed English
          * "Select Idle Worker". */
         snprintf(tooltip, sizeof(tooltip), "%s\n%s", UI_GetString("IDLE_PEON"), UI_GetString("IDLE_PEON_DESC"));
-        UI_WriteUnitShortcutButton(shortcut_root, WC3_HUD_IDLE_WORKER_X, WC3_HUD_IDLE_WORKER_Y, WC3_HUD_IDLE_WORKER_SIZE,
-                                   next_idle, command, tooltip, false, false, true);
+        UI_WriteUnitShortcutButton(&button);
         UI_WriteShortcutNumber(shortcut_root, WC3_HUD_IDLE_WORKER_X, WC3_HUD_IDLE_WORKER_Y,
                                WC3_HUD_IDLE_WORKER_SIZE, WC3_HUD_IDLE_WORKER_SIZE, idle_count);
     }
