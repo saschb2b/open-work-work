@@ -147,9 +147,28 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   and the list's vtable (`0xe9ad98`) slots 0x13c, 0x140 and 0x144 store the insets (+0x210..+0x21c), row height
   (+0x240) and gap (+0x244).
 - **Cells.** Icons (`MultiboardDefaultIcon` when the style shows an icon the map never set) fill the row height less
-  0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white. The
-  client wraps any text it is given a width for, which split "Deaths" in BattleShips' 3.7 % column, so cells send no
-  width; a 1.29.2 capture confirms retail also lets overflowing cell text run on without clipping.
+  0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white.
+  The text ends at the cell's right edge
+  ([#974](https://github.com/saschb2b/open-work-work/issues/974)): it is the first line the text wraps to in the
+  rest of the cell's width, and a word wider than that is cut at its first letter that does not fit. The game sends
+  the text frame that width with `UILABEL_CUT_AT_WRAP` (`MultiboardCell`), as the leaderboard's labels do. Probe
+  `mb1` (8x3 board of label, "54", "Z" rows on qm1, 1.29.2 at 800x600, 2026-12-13) drew:
+
+  | Label | Cell | Retail drew |
+  |---|---|---|
+  | `Free Time Before Waves:` | 0.10 | `Free Time Before` |
+  | `Gold Income` | 0.04 | `Gold` |
+  | `Aa Bb Cccccccccccc` | 0.05 | `Aa Bb` |
+  | `Deathsdeathsdeaths` | 0.03 | `Death`, up against the next cell's "54" |
+  | `Last Column Wide Label`, last column | 0.03 | `Last`, although the board had room |
+  | `Lots of tiny words in a row here` | 0.06 | `Lots of tiny` |
+  | `Free Time Before Waves:` | 0.30 | all of it, 124 px (ours 115 px) |
+
+  Ours drew every label whole over the next cells. The doc used to say retail lets cell text run on: that was
+  BattleShips' "Deaths" in a 3.7 % column, which fits once widths are FDF units, not the 0.8 share it was cut to
+  then. Team Resources' name column is an estimate (`BZ_WC3_MB_NAME_CHAR_WIDTH` per byte, at least
+  `BZ_WC3_MB_NAME_MIN_WIDTH`), so a name of wide letters past it is cut at the column rather than running into the
+  gold column. Test: `wc3_multiboard_cell_clip.*`.
 - **Title color.** `MultiboardSetTitleTextColor` is still a stub, so the FDF's gold `FontColor` stands.
 - **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
   `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
@@ -232,7 +251,7 @@ which ends every other session's game in that prefix too.
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); the body's height and row pitch come from 1.29.2's executable and are measured (see [HUD](#hud)); unclipped cell text overflow is confirmed against a 1.29.2 capture. Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: the remaining dialog's move into the board column after another dialog hides.
+- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); the body's height and row pitch come from 1.29.2's executable and are measured (see [HUD](#hud)); cell text ending at the cell's right edge is measured (probe `mb1`, see [HUD](#hud)). Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: the remaining dialog's move into the board column after another dialog hides.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 
