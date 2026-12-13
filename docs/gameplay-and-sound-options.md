@@ -169,8 +169,32 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
   each player as the dialog is written (`UI_ShowGameMenuCustomKeys`): the option as their map loaded, `Off` for a
   player at another machine, whose card keeps the data ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)).
   The option takes effect at the next map, so a game cannot change it, as in 1.29.2.
-- **Game Speed** stays disabled: it is the game's speed, not a client cvar.
+- **Game Speed** changes the game's speed in a single-player game ([Game speed](#game-speed)).
 - Game Port is the main menu's alone: it binds the listening socket at startup.
+
+### Game speed
+
+The slider is the game's state, not a client cvar, so it is a command slider (`hud_menu_speed.c`,
+[the action](architecture/client-windows.md#server-authored-cvar-controls)): `command_slider wc3_game_speed 0:0 0.5:1
+1:2`, retail's `SliderMinValue 0` to `SliderMaxValue 2` in steps of 1. As the page is written the game sets the slider
+to its speed (`level.setup.speed`: Slow 0.6x, Normal 0.8x, Fast 1.0x, `g_game_speed.c`) and
+`GameSpeedValue` to GlobalStrings' `SLOW`, `NORMAL` or `FAST`. The client moves the slider between those stops and,
+on release, sends `wc3_game_speed N`; `CMD_GameSpeed` applies it through `G_SetGameSpeed` and writes the page again
+when the speed changed.
+
+Measured 2026-12-13 in 1.29.2 (`tools/oww.py retail`, a probe map showing `GetGameSpeed` and a counter of game
+seconds, 800x600):
+
+| Case | Slider | Game seconds per 10 s | Page opened again |
+|---|---|---|---|
+| Single player, at start | Fast, live | 10 (`GetGameSpeed` 2) | |
+| Dragged to the left end, OK | Slow | 6 (`GetGameSpeed` 0) | Slow |
+| `SetMapFlag(MAP_LOCK_SPEED, true)`, dragged to Slow | moves to Slow | 10 (still 2) | Fast |
+
+So the slider is a request the game may refuse: `MAP_LOCK_SPEED` refuses it and the slider stays where the player
+left it until the page opens anew. A LAN game was not measured; there the slider stays disabled and the command does
+nothing, since the host chose the speed for everyone in the lobby (`BZ_COMPAT_GUESS` in `hud_menu_speed.c`). Tests:
+`games/warcraft-3/game/tests/t_game_speed_menu.c` and `tests/test_net_window_command_slider.c`.
 
 The Sound page (`hud_menu_sound.c`) offers the six sliders, Audio Mode, then the main menu's four checkboxes in its
 order: Mono Audio and Sound in Background (copies of retail's Environmental Effects and 3D Positional Audio boxes,

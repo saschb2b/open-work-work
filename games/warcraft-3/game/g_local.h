@@ -4675,6 +4675,7 @@ void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
 void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
 bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);
