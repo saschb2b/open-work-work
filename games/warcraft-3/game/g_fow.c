@@ -1944,6 +1944,7 @@ void G_FowUpdate(void) {
         g_fow_test_perf_frames++;
     }
 #endif
+    level.fow.updates++;
     if (g_fow_perf_enabled) G_FowPerfRecordUpdate(viewers, perf_update_start);
 }
 
