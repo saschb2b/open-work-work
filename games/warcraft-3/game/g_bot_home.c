@@ -114,10 +114,65 @@ static bool G_BotDropHome(edict_t *unit) {
     return found;
 }
 
+/* A loaded edict can have both the same address and the same spawn time as one from the old game.
+ * The bot's runtime assignments are not saved, even when there is no AI script. */
+void G_BotClearRemovedGuards(bot_t *bot) {
+    if (bot->removed_guards) gi.MemFree(bot->removed_guards);
+    bot->removed_guards = NULL;
+    ARRAY_COUNT(bot->removed_guards) = 0;
+}
+
+static bool G_BotGoldWorker(edict_t *unit) {
+    gameClient_t const *client = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
+    return client && client->jass.controller == BOT_CONTROL_COMPUTER && G_UnitIsWorker(unit) && S_HarvestCanGold(unit);
+}
+
+/* Remember only the exceptions. Recycle restores a removed guard and skips its first stop. */
+static bool G_BotSetGuardRemoved(edict_t *unit, bool remove) {
+    bot_t *bot = &level.bots[unit->s.player];
+    bool found = false;
+    uint32_t kept = 0;
+    FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards) {
+        if (!it->unit->inuse || it->unit->spawn_time != it->spawn_time) continue;
+        if (it->unit == unit) {
+            found = true;
+            if (!remove) continue;
+        }
+        bot->removed_guards[kept++] = *it;
+    }
+    if (remove && !found) {
+        botHoming_t *list = gi.MemAlloc((kept + 1) * sizeof(*list));
+        if (kept) memcpy(list, bot->removed_guards, kept * sizeof(*list));
+        if (bot->removed_guards) gi.MemFree(bot->removed_guards);
+        bot->removed_guards = list;
+        list[kept++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
+    }
+    ARRAY_COUNT(bot->removed_guards) = kept;
+    return found;
+}
+
+/* In 1.29.2 a Peasant or Peon recycled with or without a script takes two guard assignments, each
+ * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone. */
+static void G_BotRecycleGoldWorker(edict_t *unit) {
+    player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
+    int32_t town = G_BotTownWithMine(player);
+    edict_t *mine = town >= 0 ? G_BotTownMine(player, town) : NULL;
+    if (!G_BotSetGuardRemoved(unit, false)) unit_issueimmediateorder(unit, "stop");
+    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    if (mine) unit_issuetargetorder(unit, "harvest", mine);
+    G_PublishGuardOrders(unit);
+    if (mine) unit_issuetargetorder(unit, "harvest", mine);
+}
+
 /* RemoveGuardPosition: 1.29.2 stopped a computer's new unit on its walk home, near or far, and the AI never gathered
  * it (guard probe s1, s3, s4); a paused one no longer held the gathering back (s10). */
 void G_BotRemoveHome(edict_t *unit) {
     botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
+    if (G_BotGoldWorker(unit)) {
+        if (!G_BotSetGuardRemoved(unit, true)) unit_issueimmediateorder(unit, "stop");
+        return;
+    }
     if (!captain) return;
     if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
         Vector2_distance(&unit->goalentity->s.origin2, &captain->home_widget) <= 1.0f)
@@ -128,7 +183,12 @@ void G_BotRemoveHome(edict_t *unit) {
 /* RecycleGuardPosition starts a fresh walk even after arrival. A removed guard skips the first stop.
  * The Footman lowers Defend before taking the new guard position, even when it was already down. */
 void G_BotRecycleHome(edict_t *unit) {
-    if (!G_BotUnitAlive(unit) || !G_BotHomeCaptain(unit) || G_UnitIsStructure(unit) || G_UnitIsWorker(unit)) return;
+    if (!G_BotUnitAlive(unit) || G_UnitIsStructure(unit)) return;
+    if (G_BotGoldWorker(unit)) {
+        G_BotRecycleGoldWorker(unit);
+        return;
+    }
+    if (!G_BotHomeCaptain(unit) || G_UnitIsWorker(unit)) return;
     if (G_BotDropHome(unit)) unit_issueimmediateorder(unit, "stop");
     if (S_UnitAbilityForOrder(unit, "undefend", true)) unit_issueimmediateorder(unit, "undefend");
     G_BotSendHome(unit);
