@@ -3679,6 +3679,8 @@ clientCommand_t clientCommands[] = {
     { "herokey", CMD_HeroKey },
     { "idleworker", CMD_IdleWorker },
     { "point", CMD_Point },
+    { "quickcast", CMD_QuickCast },
+    { "-quickcast", CMD_QuickCastRelease },
     { "orderqueuerelease", CMD_OrderQueueRelease },
     { "smart", CMD_Smart },
     { "smartpoint", CMD_SmartPoint },

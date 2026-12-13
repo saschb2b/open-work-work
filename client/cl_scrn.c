@@ -2800,7 +2800,8 @@ bool SCR_LayoutKeyEvent(int key, uint32_t mods) {
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
                 SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                SZ_Printf(&cls.netchan.message, "%s", command);
+                SZ_Printf(&cls.netchan.message, "%s%s",
+                          is_cancel || frame->flags.type != FT_COMMANDBUTTON ? "" : CL_QuickCastPrefix(key), command);
                 return true;
             }
         }

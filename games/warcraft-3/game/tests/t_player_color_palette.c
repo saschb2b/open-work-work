@@ -94,7 +94,7 @@ TEST(wc3_player_color_palette, ingame_gameplay_page_offers_player_colors) {
     popup = UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow1Menu");
     menu = UI_PopupMenuFrame(popup);
 
-    T_EQ(hud.options_gameplay_rows, 2);
+    T_EQ(hud.options_gameplay_rows, GAMEPLAY_ROW_COUNT); /* every row of gameplay_rows, Quick Cast's after it */
     T_NOT_NULL(hud_label);
     T_NOT_NULL(label);
     T_NOT_NULL(menu);

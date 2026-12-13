@@ -126,6 +126,7 @@ static optionsRow_t const graphics_rows[] = {
 static optionsRow_t const gameplay_rows[] = {
     OPT_ROW("HUD Layout:", "ui_hud_mode", opt_hud_layout, 0),
     OPT_ROW("Player Colors:", "r_player_colors", opt_player_colors, 1), /* each player's own palette (issue #490) */
+    OPT_ROW("Quick Cast:", "cl_quick_cast", opt_toggle, 0), /* a spell's hotkey casts at the cursor (issue #569) */
 };
 
 #define VIDEO_ROW_COUNT (sizeof(video_rows) / sizeof(*video_rows)) // rows; the Video page's popups below Gamma

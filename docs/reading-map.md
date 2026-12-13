@@ -158,6 +158,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 12/24 selection policy, authoritative trimming, compact HUD and client-side cap | [docs/games/warcraft-3/selection-limit.md](games/warcraft-3/selection-limit.md) |
 | WC3 Shift command queuing, per-unit FIFO orders, target revalidation, replacement/Stop semantics | [docs/games/warcraft-3/order-queue.md](games/warcraft-3/order-queue.md) |
 | WC3 point-order confirmation markers, transient feedback, support-surface grounding | [docs/games/warcraft-3/command-feedback.md](games/warcraft-3/command-feedback.md) |
+| Quick Cast option: a spell's hotkey casts at the cursor, area spells on release; client reports the cursor, game finishes the target mode | [docs/games/warcraft-3/quick-cast.md](games/warcraft-3/quick-cast.md) |
 | WC3 issued target/point-order JASS events, order/target/point callback context, campaign tutorial compatibility | [docs/games/warcraft-3/issued-target-order-events.md](games/warcraft-3/issued-target-order-events.md) |
 | WC3 persistent Hero and idle-worker HUD shortcuts, event-driven invalidation, F1-F8 cycling | [docs/games/warcraft-3/unit-shortcuts.md](games/warcraft-3/unit-shortcuts.md) |
 | WC3 arrow key player events (`EVENT_PLAYER_ARROW_*`): a press and a release each, no repeats, none from the chat box, measured 1.29.2 | [docs/games/warcraft-3/arrow-key-events.md](games/warcraft-3/arrow-key-events.md) |

@@ -4763,6 +4763,10 @@ bool G_CheatsEnabled(void);
 /* A cheat's result line: stderr, and the issuer's console when connected (g_commands.c). */
 void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
 void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+/* Quick Cast (g_quick_cast.c): a hotkey's press and release with the cursor's target, and the cursor area sent. */
+void CMD_QuickCast(edict_t *clent, uint32_t argc, cstring_t argv[]);
+void CMD_QuickCastRelease(edict_t *clent, uint32_t argc, cstring_t argv[]);
+void G_QuickCastArea(edict_t const *clent, float radius);
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
