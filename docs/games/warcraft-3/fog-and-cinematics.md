@@ -62,6 +62,20 @@ Open Work Work:
   measured x 0.32 to 0.49 against the shader's `(64,64,96)/255`.
 - Tests: `games/warcraft-3/game/tests/t_fog_dark_mask.c`, `tests/test_renderer_fog_dark_mask.c`.
 
+## Sight through neighboring trees
+
+On `(4)LostTemple.w3m`, pack `tools/parity/probes/forest.j` and use
+`python3 tools/oww.py retail MAP --fullscreen --result forest.txt` (#1142). A Peasant at
+(1600, −6400) checks every 16 units east after one second. The cliff level is 4 throughout.
+In 1.29.2 the first hidden point was 576 units away at midnight and noon. Clearing the grove
+except the tree at (2048, −6336) kept both readings. Removing that last tree moved the edge
+to 704 at midnight and 832 at noon. Open-ground cell rounding is tracked in #1152.
+
+The shadowcast lights the near face of an obstacle. The pass that lights the rest of the rim
+used to treat each newly lit cell as another source. That let neighboring trees carry light
+to the sight limit in scan order. A rim cell now looks back toward the viewer for direct sight
+within one tile plus the two canopy margins. Cached spans still contain only runs of visible cells.
+
 ## Direct Trigger Reveals
 
 `SetFogStateRect`, `SetFogStateRadius`, and `SetFogStateRadiusLoc` write directly into the authoritative player fog grid through

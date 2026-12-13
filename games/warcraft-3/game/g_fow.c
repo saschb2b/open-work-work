@@ -689,9 +689,23 @@ static void G_FowCaptureShadowcast(uint32_t cx, uint32_t cy, int radius_cells, u
     }
 }
 
+/* Look back toward the viewer through at most one tree footprint, including its canopy
+ * halo. Only direct sight (1) can light a rim (2), so neighboring trees cannot relay
+ * light in scan order (#1142). Span extraction accepts either value. */
+static void G_FowLightRimCell(uint8_t *cell, int stride, int dx, int dy) {
+    int const width = TILE_SIZE / FOW_CELL_SIZE + 2 * FOW_TREE_DILATION_CELLS;
+    int const distance = MAX(abs(dx), abs(dy));
+    int const step = abs(dx) >= abs(dy) ? (dx > 0 ? -1 : 1) : (dy > 0 ? -stride : stride);
+    for (int i = 1; i < width && i <= distance; i++) {
+        if (cell[i * step] == 1) {
+            *cell = 2;
+            return;
+        }
+    }
+}
+
 /* Reveal front-facing blockers on same/lower cliff levels into the padded scratch buffer so cached
- * spans include the rim and cache hits pay zero blocker-rim cost. The 1-cell zero border removes
- * all neighbor bounds checks. */
+ * spans include the rim and cache hits pay zero blocker-rim cost. */
 static void G_FowCaptureBlockerRim(uint32_t cx, uint32_t cy, int radius_cells, uint8_t viewer_level,
                                    fowScratch_t const *sc) {
     int const max_r = radius_cells + FOW_BLOCKER_LIGHT_MARGIN_CELLS;
@@ -717,8 +731,7 @@ static void G_FowCaptureBlockerRim(uint32_t cx, uint32_t cy, int radius_cells, u
                     bits &= bits - 1;
                     if (dx * dx + dy * dy > max_r_sq || lrow[lx]) continue;
                     if (g_fow_has_cliffs && g_fow_cliff_levels[row + (uint32_t)x] > viewer_level) continue;
-                    if (lrow[lx - 1] | lrow[lx + 1] | lrow[lx - stride] | lrow[lx + stride])
-                        lrow[lx] = 1;
+                    G_FowLightRimCell(lrow + lx, stride, dx, dy);
                 }
             }
         } else {
@@ -728,8 +741,7 @@ static void G_FowCaptureBlockerRim(uint32_t cx, uint32_t cy, int radius_cells, u
                 uint32_t const idx = row + (uint32_t)x;
                 if (!level.fow.blocked[idx] || dx * dx + dy * dy > max_r_sq || lrow[lx]) continue;
                 if (g_fow_has_cliffs && g_fow_cliff_levels[idx] > viewer_level) continue;
-                if (lrow[lx - 1] | lrow[lx + 1] | lrow[lx - stride] | lrow[lx + stride])
-                    lrow[lx] = 1;
+                G_FowLightRimCell(lrow + lx, stride, dx, dy);
             }
         }
     }
