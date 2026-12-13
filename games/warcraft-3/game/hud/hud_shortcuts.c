@@ -2,6 +2,7 @@
  * hud_shortcuts.c -- Persistent Warcraft III Hero and idle-worker controls.
  */
 #include "hud_local.h"
+#include "../g_tournament.h"
 
 /* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` dims a dead Hero and
  * pulses a damaged one, `art` is the icon it shows. */
@@ -121,6 +122,11 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     char tooltip[512]; /* a map's IDLE_PEON and IDLE_PEON_DESC with their colour codes */
 
     if (!clent || !(client = clent->client)) return;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER]) {
+        G_ClearUnitShortcutVitals(client);
+        UI_WriteTournament(clent);
+        return;
+    }
 
     heroes = gi.MemAlloc(MAX(1u, globals.num_edicts) * sizeof(*heroes));
     UI_SetCurrentClient(client);

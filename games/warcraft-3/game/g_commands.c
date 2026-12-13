@@ -4,6 +4,7 @@
 
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "g_tournament.h"
 #include "skills/s_skills.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
@@ -3608,6 +3609,7 @@ clientCommand_t clientCommands[] = {
     { "say", CMD_Say },
     { "say_all", CMD_SayAll },
     { "chatto", G_ChatToCommand },
+    { "tournament", G_TournamentCommand },
     { "give", CMD_Give },
     { "god", CMD_God },
     { "kill", CMD_Kill },
@@ -3757,6 +3759,7 @@ static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[
     for (clientCommand_t const *cmd = clientCommands; cmd->name; cmd++) {
         if (!strcmp(cmd->name, argv[0])) {
             uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
+            if (player < MAX_PLAYERS) G_TournamentAction(ent->client, cmd->name);
             cmd->func(ent, argc, argv);
             /* Load/leave commands may replace client storage; resolve the live
              * player again before publishing derived presentation. */
