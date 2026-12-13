@@ -309,6 +309,7 @@ def defeat_and_watch(host: Instance, guest: Instance, run_dir: Path, check) -> N
         guest.command("cmd status")
         time.sleep(2)
         check("Continue Observing closed the dialog", "DIALOG " not in host.log()[mark:])
+        check(f"{guest.name} observes", bool(re.search(r"STATUS .* observer=1\b", host.log()[mark:])))
         print(f"     screenshot {guest.name} observing: {guest.screenshot(run_dir, '-observing') or 'none'}")
     guest.command("cmd roster")
     time.sleep(2)

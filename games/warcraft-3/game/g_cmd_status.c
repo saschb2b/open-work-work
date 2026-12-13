@@ -25,12 +25,13 @@ void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]) {
     if (!client) return;
     player = client->ps.number;
     paused = level.script_paused || level.modal_paused || level.pause.by;
-    G_CheatPrintf(clent, "STATUS map=%s t=%.1f player=%u ui=%s control=%u paused=%u result=%d score=%u",
+    /* observer: the PLAYER_STATE_OBSERVER stat, a lobby observer's or a defeated player's (lan_pair.py --on-defeat) */
+    G_CheatPrintf(clent, "STATUS map=%s t=%.1f player=%u ui=%s control=%u paused=%u result=%d score=%u observer=%u",
                   level.map_path[0] ? level.map_path : "-", level.time / 1000.0, (unsigned)player,
                   client->ps.client_ui_state == CLIENT_UI_CINEMATIC ? "cinematic" : "game",
                   (unsigned)!client->no_control, (unsigned)paused,
                   client->jass.removed ? (int)client->ps.stats[PLAYERSTATE_GAME_RESULT] : -1,
-                  (unsigned)G_ScoreTransitionAwaiting(clent));
+                  (unsigned)G_ScoreTransitionAwaiting(clent), (unsigned)client->ps.stats[PLAYERSTATE_OBSERVER]);
     if (player >= 32) return; /* visible_players holds client player numbers below 32 */
     FOR_LOOP(i, level.dialog_count) {
         jassDialog_t const *dialog = &level.dialogs[i];

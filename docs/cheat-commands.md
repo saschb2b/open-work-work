@@ -298,7 +298,7 @@ Four cheats exist for the campaign completion check
 ([campaign completion](games/warcraft-3/campaign-completion.md)), which plays missions headless through `com_cmdfile`:
 
 ```
-status                                 # STATUS map= t= player= ui= control= paused= result= score=, DIALOG lines
+status                                 # STATUS map= t= player= ui= control= paused= result= score= observer=, DIALOG lines
 roster [own|friend|neutral|enemy]      # ROSTER <entity> <rawcode> player= rel= kind= x= y= hidden= inv= life= [items=]
 roster destructable <rawcode> ...      # the living destructables of those rawcodes (a prison gate)
 fog on|off                             # FogEnable/FogMaskEnable for the issuer
