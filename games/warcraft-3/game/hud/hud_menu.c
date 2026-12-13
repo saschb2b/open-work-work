@@ -382,12 +382,12 @@ void UI_LoadHudMenu(void) {
 }
 
 /* The FDF gives the Game Menu no anchor; 1.29.2 lifts its main, Options and Save Game panels alike 0.06 above the
- * screen's centre. They sat centred, about 60 px lower at 800x600, until measured (#876). */
+ * screen's centre. They sat centred, about 60 px lower at 800x600, until measured (#876). The backdrop is the
+ * panel's child (UI_LoadHudMenu), so centred it follows the lift. */
 static void MenuPlace(void) {
     UI_CenterFrame(hud.menu.EscMenuMainPanel);
     UI_CenterFrame(hud.menu.EscMenuBackdrop);
     UI_SetPoint(hud.menu.EscMenuMainPanel, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.06f);
-    UI_SetPoint(hud.menu.EscMenuBackdrop, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.06f);
 }
 
 static void MenuSelectPanel(gameClient_t const *client, menuPanel_t panel) {

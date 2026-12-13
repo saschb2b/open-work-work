@@ -57,7 +57,8 @@ TEST(wc3_quests_menu_position, the_game_menu_sits_0_06_above_the_screen_centre) 
     hud.menu.ReturnButton = UI_Spawn(FT_GLUETEXTBUTTON, hud.menu.MainPanel);
     G_ClientCommand(player, 1, (cstring_t[]){ "menu" });
     qmp_assert_lifted(hud.menu.EscMenuMainPanel, 0.06f);
-    qmp_assert_lifted(hud.menu.EscMenuBackdrop, 0.06f);
+    /* The backdrop is the panel's child: centred on it, it follows the lift once, not twice. */
+    qmp_assert_lifted(hud.menu.EscMenuBackdrop, 0.0f);
     gi.Write = old_write; gi.unicast = old_unicast;
     UI_ClearTemplates();
     UI_ResetHud();
