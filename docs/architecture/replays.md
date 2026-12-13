@@ -1,7 +1,8 @@
 # Replays
 
-Every game the server runs is recorded to `<home>/replays/LastReplay.owr` (issue #552). This page is the recorder,
-the file format, how a viewer seeks, the client's playback and the main menu's replay list. Retail `.w3g` replays are a different thing (a log of player commands
+Every game the server runs is recorded to `<home>/replays/LastReplay.owr` (issue #552), and a LAN guest records its
+own perspective of the game it joins (issue #637). This page is the recorders, the file format, how a viewer seeks,
+the client's playback and the main menu's replay list. Retail `.w3g` replays are a different thing (a log of player commands
 replayed through a deterministic simulation) and are not read.
 
 ## What is recorded
@@ -25,17 +26,50 @@ frame, kept by `SV_ReplayDatagram`: `ge->WriteClientDatagram` changes per-player
 it runs once per client and frame and the recorder must not call it again.
 
 Who is recorded: the players whose clients are in the game on the machine that runs the server. A LAN host records
-every human player; a LAN guest records nothing (its game runs on the host). AI players have no client and so no
-perspective; full vision shows their units.
+every human player; a LAN guest's client records its own player ([below](#recording-on-a-guest)). AI players have
+no client and so no perspective; full vision shows their units.
+
+### Recording on a guest
+
+A guest's client (`client/cl_replay_record.c`) records what the host sent it, in the host's format, so the viewer
+plays it: one perspective, its own fog view, no full view (`REPLAY_FLAG_GUEST`, which the viewer's Full vision then
+refuses). The client is not told anything new and decodes nothing for it: `CL_ParseServerMessage` calls four hooks
+(`CL_RecordMessage`, `CL_RecordCommand` before each command, `CL_RecordSnapshot` after `svc_packetentities`,
+`CL_RecordMessageEnd`), and the recorder cuts the message at the command boundaries they give.
+
+| What | How the guest records it |
+|---|---|
+| Events | every received message with its snapshot (`svc_frame` to the end of `svc_packetentities`) cut out, as the server's tap records them |
+| Snapshots | written again after the parser applied them: the host deltas against the newest frame this client acknowledged, which a viewer that sought to a keyframe never decoded. Each is the client's entity table (`active_entities` and `modelless_entities`) and player state, delta against the last one written and in full every `BZ_REPLAY_KEYFRAME_MSEC`, with the game datagram's bytes as they came. A snapshot the parser discarded (its base no longer held) is not written |
+| Signon | built when the first snapshot opens the file: the client's configstrings, the signon's loading screen (kept, compressed, when `CL_ParseLoadingScreen` completes it) and every baseline the signon gave |
+| Header | the last lobby setup's players (`Replay_LobbyPlayers`, as the host's), the map, one perspective: the player's number and `name` |
+
+It runs when `sv_replay` is on, the option that controls the host's recorder, for a game on another machine
+(not loopback, not a replay being watched). It starts with the first message after the map is loaded
+(`cl.refresh_prepped`); what arrives before the first snapshot waits in memory until that snapshot opens
+`LastReplay.owr.part`. It ends, and becomes `LastReplay.owr` with the autosaved copy in `Autosaved/Multiplayer`
+(`sv_replay_autosave`), when:
+
+- the host offers its replay (`svc_save_offer` of `GAME_STORAGE_REPLAY`): the host's recording ended with the score
+  screen just sent, so the guest's ends there too and the score screen it shows offers OK only;
+- the client leaves the game (`CL_ClearState`: a disconnect, a dropped link, a reconnect) or quits (`CL_Shutdown`).
+
+A guest that rejoins starts a new recording, which replaces the first one's `LastReplay.owr` when it ends (the
+autosaved copies keep both). The shared parts of both recorders, the file, its ticks, signon and configstring records
+and closing it, are `common/replay_record.c` (`replayRecording_t`); the entity delta is `MSG_WritePacketEntities`,
+which the server's snapshots use too.
+
+### The host's copy on the guest
 
 A LAN guest still ends up with the game's replay, as 1.29.2's guest wrote its own `LastReplay.w3g` (measured with
 `tools/oww.py retail --lan`, #948): once the replay has ended with the score screen, the game sends the host's
 `LastReplay.owr` to every player's machine (`G_SendScoreReplay` in `g_score_replay.c`, `gi.SendStorage` with
 `GAME_STORAGE_REPLAY`), where it replaces that machine's `LastReplay.owr`. It goes as a multiplayer save does
 ([save transfer](network.md#save-transfer-protocol-52)): the guest fetches it while its score screen or end dialog shows.
-The host's copy holds every player's view. The first OK queues the session transition while the server finishes
+The host's copy holds every player's view and full vision, so it replaces the guest's own recording, which its
+offer has just closed; the guest's autosaved copy stays. The first OK queues the session transition while the server finishes
 serving the recording. Each guest releases its offer with a matching `saveready`, a disconnect or 30 seconds
-without progress on a pending exit. A guest disconnected before installation keeps its previous recording.
+without progress on a pending exit. A guest disconnected before installation keeps its own recording of the game.
 `tools/lan_pair.py --guest native --replay` compares the two files and saves a named copy on the guest alone.
 
 ## Lifecycle
@@ -55,12 +89,14 @@ can list replays while a game records.
 
 ## The file
 
-`common/replay.h` holds the format; `BZ_REPLAY_VERSION` (1) is bumped whenever it changes, and a file of another
+`common/replay.h` holds the format; `BZ_REPLAY_VERSION` (2) is bumped whenever it changes, and a file of another
 version, or one recorded with another `BZ_PROTOCOL_VERSION`, is refused with the reason on stderr, never misread.
+Version 2 added `REPLAY_FLAG_GUEST`: a file may hold its perspective's fog view alone, which a version 1 viewer would
+offer full vision of and show nothing.
 
 | Part | Layout |
 |---|---|
-| Header | `BZ_REPLAY_HEADER_SIZE` (8192) bytes, written at the start and rewritten at the end: magic `OWRP`, version, protocol, flags (`REPLAY_FLAG_COMPLETE`), start and duration (game ms), ticks, date (Unix time, two longs), map path, lobby map name, the lobby's players (type, race, team, color, map player, name) and the perspectives (player number, name). `MSG_Write*` encoding, zero padded |
+| Header | `BZ_REPLAY_HEADER_SIZE` (8192) bytes, written at the start and rewritten at the end: magic `OWRP`, version, protocol, flags (`REPLAY_FLAG_COMPLETE`, `REPLAY_FLAG_GUEST`), start and duration (game ms), ticks, date (Unix time, two longs), map path, lobby map name, the lobby's players (type, race, team, color, map player, name) and the perspectives (player number, name). `MSG_Write*` encoding, zero padded |
 | Records | one raw-deflate stream (zlib, no wrapper): records of an 8-byte head (type, perspective, view, pad, uint32 size) and the payload |
 
 | Record | Payload |
@@ -103,7 +139,7 @@ moves as in a game, `CL_ReplayActive()` is true) and `CL_ReplayFrame`, called in
 | every frame | the replay clock advances by the frame's milliseconds times the speed (0.5x carries half milliseconds), and `cl.time` is set to it, so snapshots interpolate towards it at any speed; at the end it stops, paused |
 | seek, other player, fog/full (`CL_ReplayShow`) | `CL_ReplayReset` clears what records rebuild (HUD layers but the loading one, windows, fog planes, minimap pings, temp entities, music, sounds, frame history, every configstring that is not an asset registration) and `Replay_Seek` applies the records again with `cl_replay.seeking` set, so `CL_ParseSound` plays nothing; a player who joined later is shown from their BEGIN |
 | what the client sends | `CL_SendCmd` clears the message and the reliable stream: orders, `begin`, sound receipts and chat go nowhere; `CL_SendDisconnect` sends nothing |
-| full vision | `CL_ReplayViewFlags` adds `RDF_NOFOG` and `RDF_NOFOGMASK` to the view, so neither the world nor the minimap draws fog |
+| full vision | `CL_ReplayViewFlags` adds `RDF_NOFOG` and `RDF_NOFOGMASK` to the view, so neither the world nor the minimap draws fog; a guest's recording (`REPLAY_FLAG_GUEST`) has none, and `CL_ReplaySetView` refuses it |
 
 `client/cl_replay_bar.c` draws the controls below the HUD's top bar (`CL_ReplayDraw` after the HUD in
 `SCR_DrawScreenField`) and takes every input first (`CL_ReplayInputEvent` in `CL_InputEvents`), so the HUD, the
@@ -273,6 +309,14 @@ refused name, and no panel without a replay or for another machine's player.
 `games/warcraft-3/game/tests/t_save_replay_gates.c` (`'wc3_save_replay_gates.*'`) checks that the panel names Save
 and Delete as its box's and list's gated buttons and Save as Enter's, with no row selected;
 `tests/test_net_window_gates.c` (`tools/oww.py test core 'net.window_gates*'`) checks the client keeps them current.
+
+`games/warcraft-3/tests/test_server_replay_guest.c` (`tools/oww.py test server-net 'server_replay_guest.*'`) runs a
+game on the host through `SV_Frame` for a guest on a simulated LAN: every packet crosses into the guest's real
+netchan and `CL_ParseServerMessage`, one in 23 is lost, and the guest acknowledges what it got, so the host deltas
+against older frames as over UDP. The host's replay offer ends the guest's recording; its `LastReplay.owr` holds one
+perspective with no full view, and each seek, decoded by the same parser on a cleared client, gives what the guest's
+client held then, never the enemy the host kept in its fog. It also checks that `sv_replay 0` records nothing and
+that a guest leaving early keeps its file.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back
