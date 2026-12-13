@@ -2308,14 +2308,15 @@ uint32_t IsItemIdSellable(jass_t *j) {
 // 1.29 additions
 // **************
 
-/* 1.29's layout on every map, as 1.29.2 answered on a classic one too (#899): 24 players, the neutrals 24-27, 28 slots.
- * They used to name a classic map's own slots, 12 players and neutrals 12-15. */
-uint32_t GetPlayerNeutralPassive(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_PASSIVE); }
-uint32_t GetPlayerNeutralAggressive(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_AGGRESSIVE); }
-uint32_t GetBJMaxPlayers(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_AGGRESSIVE); }
-uint32_t GetBJPlayerNeutralVictim(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_VICTIM); }
-uint32_t GetBJPlayerNeutralExtra(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_EXTRA); }
-uint32_t GetBJMaxPlayerSlots(jass_t *j) { return jass_pushinteger(j, MAX_PLAYERS); }
+/* These name slots in the map's own layout, as 1.29.2 answered (t_classic_map_neutral_numbers.c): 12 players, neutrals
+ * 12-15 and 16 slots for a map saved before 1.29's editor; 24, 24-27 and 28 for one saved by it. Since #899 they had
+ * named 1.29's on every map, so a classic map's neutral constants met players 24-27 nothing else called neutral. */
+uint32_t GetPlayerNeutralPassive(jass_t *j) { return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_PASSIVE)); }
+uint32_t GetPlayerNeutralAggressive(jass_t *j) { return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE)); }
+uint32_t GetBJMaxPlayers(jass_t *j) { return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo)); }
+uint32_t GetBJPlayerNeutralVictim(jass_t *j) { return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM)); }
+uint32_t GetBJPlayerNeutralExtra(jass_t *j) { return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_EXTRA)); }
+uint32_t GetBJMaxPlayerSlots(jass_t *j) { return jass_pushinteger(j, G_PlayerMapSlot(MAX_PLAYERS - 1) + 1); }
 uint32_t ConvertVersion(jass_t *j) {
     API_ALLOC(uint32_t, version);
     *version = jass_checkinteger(j, 1);

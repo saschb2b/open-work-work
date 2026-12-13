@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 208 (browser 68) changes it back for a map saved before 1.29's World Editor (w3i editor version below 6060):
+its script has its neutrals at 12-15 again, as 1.29.2 numbers them ([player slots](reforged-maps.md#player-slots)).
+Nothing in the layout moved.
+
 Version 207 (browser 67) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
 does, the neutrals at 24-27 rather than 12-15 ([player slots](reforged-maps.md#player-slots)), so a player id an
 older save holds in a global would name another player. Nothing in the layout moved.
