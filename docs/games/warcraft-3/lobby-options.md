@@ -5,6 +5,37 @@ The custom game and LAN/Internet create screens have Warcraft III's Advanced Opt
 Random Hero, Observers and Visibility. In 1.29.2 each one sets map flags that `IsMapFlagSet` answers, and the engine
 applies some of them itself between `config()` and `main()`. Open Work Work does the same (issue #555).
 
+## Direct map seed and start locations
+
+Test Map sets `MAP_LOCK_RANDOM_SEED`. Opening Monolith twice in 1.29.2 gave races 1, 3, 4, 4 in the first
+four slots. At the first instruction of `main`, `GetRandomInt(0,9999)` returned 8185. A probe inserted with
+`oww_parity.prepare` runs after the nine `RandomDistChoose` calls in `InitRandomGroups` and saw 8704, 7940,
+452, 7275 instead. The direct stream covers race draws, placement and the integer and real JASS natives.
+The lobby, campaign sessions and external agents retain their existing random source. Replays play recorded
+messages and snapshots. They do not repeat these draws.
+
+The [published JASS generator analysis](https://www.hiveworkshop.com/threads/jass-prng-reverse-engineered.364064/)
+and [PyJASSPrng](https://github.com/huntergregal/PyJASSPrng) describe the four cycles. To reproduce the
+equivalent feedback words in `g_direct_random.c` from JASS alone, call `SetRandomSeed(0)` and log 270 calls
+to `GetRandomInt(-2147483647,2147483647)`. Add 2³¹ to each observed result to recover the unsigned draw.
+The first result is step 2 because an explicit seed advances once. For each consecutive difference modulo
+2³² ending at step n, form 32 binary equations. Output bit b is the XOR of bits b, b−3, b−2, b−1 (mod 32)
+from words at −7n mod 61, −6n mod 59, −3n mod 53 and −n mod 47. Eliminate highest numbered bits first
+(word × 32 + bit). Rank is 1949. Set the three free bits to zero. The next 210 draws and independent
+positive and negative seeds check the result. Real draws use the low 23 bits divided by 2²³.
+
+To find the initial seed, match a pair of launch draws' difference against all four phases and walk the
+accumulator and phases backwards until the value modulo each period equals its phase. Monolith gives
+`0x77617233` (war3) with no initial advance. Each ordinary slot with no assigned race takes one draw,
+including unused slots through number 23 on classic maps.
+
+After `config`, reserve every forced start, including those of empty slots. Each occupied team in turn
+shuffles the available locations in ascending order by swapping each new entry i with a draw from 0 to i.
+The first entry needs no draw. Give the team's unforced players these locations in order. Even teams
+with only forced players shuffle. Removing the four force calls in Monolith produced 2 for the human and
+6, 7, 1, 0 for the computer team. Putting all five on team 0 gave 2, 3, 7, 4, 1. On Lost Temple the two
+seats drew 1 and 0, or 0 and 2 with the first player forced to 0. Empty users kept their script locations.
+
 ## Data flow
 
 | Step | Where |

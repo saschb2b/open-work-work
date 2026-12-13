@@ -246,7 +246,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 73: Blight cells hold each tile's read, the cell on a tile's south-west corner that corner (213). */
 /* Browser version 74: players who remember each building (native 214). */
 /* Browser version 75: gameClient_t.chat_cheats includes whoisjohngalt (native 215). */
-static uint32_t const save_version = 75;
+/* Browser version 76: map flags and direct launch random stream (native 216). */
+static uint32_t const save_version = 76;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -359,7 +360,8 @@ static uint32_t const save_version = 75;
  * cell held its nearest corner's Blight (#1029). */
 /* Version 214: visibility_t.seen preserves building knowledge separately from the explored terrain. */
 /* Version 215 adds the whoisjohngalt toggle to gameClient_t.chat_cheats (#623). */
-static uint32_t const save_version = 215;
+/* Version 216 keeps map flags and the next direct launch draw across a load (#1176). */
+static uint32_t const save_version = 216;
 
 #endif
 
@@ -818,6 +820,10 @@ static field_t const level_fields[] = {
     F(level_locals, setup.difficulty, F_INT),
     F(level_locals, setup.default_difficulty, F_INT),
     F(level_locals, setup.campaign_session, F_INT),
+    F(level_locals, setup.map_flags, F_INT),
+    F(level_locals, setup.direct_random, F_INT),
+    F(level_locals, setup.random_value, F_INT),
+    F(level_locals, setup.random_phase, F_INT),
     F(level_locals, alliances, F_INT),
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),

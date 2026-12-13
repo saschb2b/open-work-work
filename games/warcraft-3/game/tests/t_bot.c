@@ -908,7 +908,9 @@ TEST(wc3_bot, harvest_pass_reserves_workers_across_gold_and_wood_then_clears) {
     G_BotHarvest(&game.clients[2].ps, 0, 1, true);
     G_BotHarvest(&game.clients[2].ps, 0, 1, false);
     T_EQ(ARRAY_COUNT(bot->harvesters), 2); T_EQ(bot->harvesters[0], first); T_EQ(bot->harvesters[1], second);
-    T_EQ(first->currentmove, &gold_move); T_EQ(first->goalentity, mine); T_EQ(second->goalentity, tree);
+    /* first was at the mine but not sent by the AI: 1.29.2 gave it the AI's own harvest order (#1170). */
+    T_ASSERT(first->currentmove != &gold_move); T_EQ(G_GetIssuedOrderId(first), G_OrderId("harvest"));
+    T_EQ(first->goalentity, mine); T_EQ(second->goalentity, tree);
     G_BotHarvest(&game.clients[2].ps, 1, 2, true);
     T_EQ(ARRAY_COUNT(bot->harvesters), 2);
     G_BotClearHarvest(&game.clients[2].ps);

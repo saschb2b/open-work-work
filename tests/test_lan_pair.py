@@ -54,6 +54,8 @@ class StallHost(unittest.TestCase):
             seen = []
 
             def stalled(seconds):
+                # SIGSTOP lands asynchronously: wait (leaving it waitable) until the kernel reports the child stopped.
+                os.waitid(os.P_PID, host.proc.pid, os.WSTOPPED | os.WNOWAIT)
                 seen.append(Path(f"/proc/{host.proc.pid}/stat").read_text().split()[2])
                 with open(guest.dir / "log.txt", "a", encoding="utf-8") as log:
                     log.write(guest_line)
@@ -61,6 +63,7 @@ class StallHost(unittest.TestCase):
             try:
                 with mock.patch.object(lan_pair.time, "sleep", side_effect=stalled):
                     lan_pair.stall_host(host, [guest], 15, lambda label, ok: results.append(ok) or ok)
+                os.waitid(os.P_PID, host.proc.pid, os.WCONTINUED | os.WNOWAIT)  # SIGCONT lands asynchronously too
                 running = Path(f"/proc/{host.proc.pid}/stat").read_text().split()[2]
             finally:
                 host.proc.kill()

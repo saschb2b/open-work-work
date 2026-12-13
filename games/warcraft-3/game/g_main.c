@@ -2081,6 +2081,7 @@ static void G_RunFrame(void) {
     G_PerfBeginFrame();
     G_StartScripts();
     G_UpdateTimeOfDay();
+    UI_UpdateGameTimers();
     G_CheckPlayerStateEvents();
     G_RunTimers();
     G_RunEvents();
@@ -2144,6 +2145,7 @@ static void G_RunFrame(void) {
     /* Again: the leaderboard hangs below the multiboard, so a board that changed height this frame re-anchors it. */
     G_UpdateLeaderboards();
     G_UpdateClientUnitShortcuts();
+    G_UpdateMineWorkerLabels();
 
     /* RemovePlayer queues its fallback result UI instead of writing it inline.
      * This gives victory/defeat event handlers a chance to enter cinematic mode
@@ -2629,6 +2631,7 @@ static void G_ClientBegin(edict_t *edict) {
     UI_WriteLeaderboard(edict);
     UI_WriteMultiboard(edict);
     UI_JassDialogRestore(edict);
+    G_ResendMineWorkerLabels();
 
     G_AccumulatePlayerFood(client);
     /* Invalidate cache so the initial resource bar write always fires. */
@@ -2796,6 +2799,23 @@ static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     return G_WC3_MinimapMarkerForEntity(ent, &state) != WC3_MINIMAP_CONTACT_NONE;
 }
 
+/* A destructable type's Name, for the hover and GetDestructableName: a WESTRING_ key resolves through
+ * WorldEditStrings, whose cached values keep their authored quotes; a map's own name is kept. NULL without one. */
+cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
+    cstring_t name = ent->data.DestructableData ? ent->data.DestructableData->displayName : NULL;
+    if (name && !strncmp(name, "WESTRING_", 9)) {
+        cstring_t resolved = FindConfigValue("WorldEditStrings", name);
+        if (resolved) name = resolved;
+        else fprintf(stderr, "WC3: unresolved destructable name %s\n", name);
+    }
+    size_t len = name ? strlen(name) : 0;
+    if (len >= 2 && name[0] == '"' && name[len - 1] == '"') {
+        snprintf(buf, size, "%.*s", (int)(len - 2), name + 1);
+        name = buf;
+    }
+    return name;
+}
+
 /* Selection voices are local feedback; suppress them in snapshots for clients
  * that did not select this entity while leaving world sounds unchanged. */
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
@@ -2872,19 +2892,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
             !(state->flags & EF_NOT_SELECTABLE) &&
             !(state->renderfx & RF_HIDDEN) && G_FowPlayerCanHoverEntity(player, ent)) {
             char localized[MAX_PATHLEN];
-            cstring_t name = ent->data.DestructableData->displayName;
-            if (name && !strncmp(name, "WESTRING_", 9)) {
-                cstring_t resolved = FindConfigValue("WorldEditStrings", name);
-                if (resolved) name = resolved;
-                else fprintf(stderr, "WC3: unresolved destructable name %s\n", name);
-            }
-            /* INI cache values retain their authored surrounding quotes. */
-            size_t len = name ? strlen(name) : 0;
-            if (len >= 2 && name[0] == '"' && name[len - 1] == '"') {
-                snprintf(localized, sizeof(localized), "%.*s", (int)(len - 2), name + 1);
-                name = localized;
-            }
-            state->name = G_NameConfigstring(G_LevelString(name));
+            state->name = G_NameConfigstring(G_LevelString(G_DestructableName(ent, localized, sizeof(localized))));
             state->stats[ENT_HEALTH] = compress_stat(&ent->health);
             state->flags |= EF_NEUTRAL;
             /* TFT authors breakable selectability explicitly. ROC predates

@@ -173,6 +173,32 @@ mines can display zero); the already-authored
 the remaining gold from their still-bound hidden parent mine, so replacing the visible mine model does not create a second
 reservoir. Invulnerable mines continue to omit the health bar while retaining the name/gold hover frame.
 
+### Gold Mine Workers
+
+An option beyond 1.29.2, Reforged 2.0's counter (issue #565): with Options, Gameplay, Gold Mine Workers on
+(`cl_mine_workers 1`, off by default) a white number over each mine says how many of the player's own workers harvest
+it. It counts every worker assigned to the mine, not `goldMine_t.peonsinside`, which holds the one occupant at a time.
+`S_GoldMineOfWorker` (`s_goldmine.c`) names the mine a worker works:
+
+- a Peasant or Peon whose move is `CAbilityGoldMine` with a valid remembered `resource_goal` (walking there, inside,
+  waiting, or carrying gold back);
+- an Acolyte whose move is `CAbilityAcolyteHarvest` on a Haunted Gold Mine overlay;
+- a Wisp loaded into an Entangled Gold Mine, or boarding one (`CAbilityBattlestations` towards an overlay).
+
+A worker sent elsewhere drops out at once; a dead one does not count.
+
+The client's cvar is a `CVAR_USERINFO` preference ([game timer](time-of-day.md#game-timer) has the path): the game
+keeps one bit per client (`hud_mine_workers.c`, not saved) and counts only for players who turned it on. Each
+(mine, player) pair with workers gets a permanent text tag, sent with `G_SendTextTag` to that player alone, attached to
+the mine 210 units over its origin (just above a Gold Mine's roof) at height 0.03 of the viewport, larger than the
+0.024 gain texts. Ids sit above `MAX_TEXTTAGS`, so script text tags never collide. A tag is sent only when its count
+changes; at 0 it is removed, so an empty mine shows nothing. `G_ClientBegin` resends every label. 64 labels are kept
+(24 players on two mines each, with room); past that one log line names the mine.
+
+Look follows interface.md's spatial-label rule: a bare number, no "/5", because saturation differs with the distance
+to the hall and the race. Only the player's own workers count, so an enemy's or an ally's mine shows nothing; whether
+Reforged also shows allies' mines is unmeasured. Tests: `t_mine_workers.c` (`wc3_mine_workers.*`).
+
 ### Mine hover/model/pathing mismatch diagnostics
 
 A Gold Mine has three independent pieces of geometry that can disagree on custom maps:
