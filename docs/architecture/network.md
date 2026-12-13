@@ -867,6 +867,16 @@ original did. The game hears `PLAYER_CONNECTION_GONE` once, and later rejoins ar
 
 **What the game does** (`G_PlayerConnection`, `games/warcraft-3/game/g_main.c`):
 
+By default the match keeps running. Set `sv_rejoin_pause 1` in the host console before a disconnect to
+wait for active players. The game pauses when the host detects the loss. Observers and players whose
+game is already decided never start a wait. With `sv_rejoin_minutes 0` the server skips LOST entirely.
+The map decides unit control when the slot expires.
+
+`G_RejoinPause` in `g_pause.c` tracks missing player numbers in `level.pause.waiting`. The last RETURNED
+or GONE ends this pause. Slot timeouts use real time, so they keep counting. **F10 → Resume Game**
+clears the wait early without releasing any slots. Waiting uses no player timeouts and cannot end
+a manual or scripted pause. The table describes the default setting.
+
 | Report | What the players see | Game state |
 |---|---|---|
 | `LOST` | "X has lost the connection. Their slot is held for N minutes; they can rejoin from the Local Area Network game list." (a player already defeated or victorious: "X has left the game.") | The slot stays a playing slot. Units keep their orders and keep fighting; nothing is handed to allies; `GetPlayerSlotState` stays `PLAYER_SLOT_STATE_PLAYING`; no `EVENT_PLAYER_LEAVE` |
@@ -894,6 +904,8 @@ Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 `wc3_jass_map.lan_player_leaves_only_when_its_slot_is_given_up`. End to end, `tools/lan_pair.py --rejoin` kills the
 first guest with SIGKILL mid-game, checks that the host holds the slot, restarts the guest with the same user
 folder, rejoins through the LAN menu and checks that the guest controls its own units again.
+Run `tools/lan_pair.py --guest native --rejoin-pause` to check the same path with a frozen game clock
+until the guest returns. The `wc3_rejoin_pause.*` engine tests cover early resume and overlapping losses.
 
 ## Player-stat deltas (protocol 14, 32-bit values since 33)
 

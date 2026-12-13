@@ -16,8 +16,9 @@ The generic wire value is:
 style start end density red green blue
 ```
 
-`style == 0` disables scene fog. Positive styles are enabled. The client deliberately does not know Warcraft style names; it currently
-feeds every positive style through the renderer's existing linear start/end path.
+`style == 0` disables scene fog. A positive style is the generic `fogEquation_t` (`common/shared.h`) plus one:
+`FOG_LINEAR`, `FOG_EXP`, `FOG_EXP2`. The client (`client/cl_scene_fog.c`) copies the equation, range, density and colour
+into `viewDef_t`; it does not know Warcraft style names.
 
 ## JASS Mapping And State
 
@@ -27,13 +28,12 @@ The supplied Warsmash reference maps the integer passed to `SetTerrainFogEx` thr
 | ---: | ---: | --- |
 | `-1` | `0` | none |
 | `0` | `1` | linear |
-| `1` | `2` | exponential 1 identifier |
-| `2` | `3` | exponential 2 identifier |
+| `1` | `2` | exp(-density x depth) |
+| `2` | `3` | exp(-(density x depth)^2) |
 | other | `0` | disabled |
 
 `SetTerrainFogEx(style, start, end, density, r, g, b)` stores all seven values and republishes `CS_SCENE_FOG`. RGB inputs stay
-normalized floats; they are not interpreted as 0..255 values. The style and density remain on the wire even though the generic
-renderer does not yet consume density or distinguish the two exponential identifiers.
+normalized floats; they are not interpreted as 0..255 values.
 
 `level.environment_fog` contains `active`, `defaults`, and a `defaults_valid` latch. On map initialization, `active` starts disabled. This matches the
 supplied Warsmash tree: loading `DefaultZFog` does not automatically copy it into `worldScene.fogSettings`. `ResetTerrainFog()` copies
@@ -59,22 +59,26 @@ The ownership path is:
 JASS SetTerrainFogEx / ResetTerrainFog
     -> level.environment_fog
     -> CS_SCENE_FOG
-    -> client V_UpdateSceneFog()
-    -> viewDef.fogEnable / fogStart / fogEnd / fogColor
+    -> client V_UpdateSceneFog() (client/cl_scene_fog.c)
+    -> viewDef.fogEnable / fogEquation / fogStart / fogEnd / fogDensity / fogColor
+    -> u_fogParams = (start, end, density, equation), R_SceneFogParams (renderer/r_local.h)
     -> WC3 terrain + MDX renderers + shared shadow-splat shader
 ```
 
 The WC3 W3M renderer copies the view fog state into `shader_default` before its ground/cliff pass and again before its alpha water
-pass. The default shader then applies the same linear blend convention already used by the model shader:
+pass. Every fog shader shares `BZ_SCENE_FOG_GLSL` (`renderer/r_shader.h`):
 
 ```text
-clarity = clamp((end - depth) / (end - start), 0, 1)
+clarity = clamp((end - depth) / (end - start), 0, 1)   FOG_LINEAR
+clarity = exp(-density * depth)                        FOG_EXP
+clarity = exp(-(density * depth)^2)                    FOG_EXP2
 result  = mix(fogColor, shadedColor, clarity)
 ```
 
-A zero-length range is guarded in the shader so malformed `start == end` input cannot produce a division-by-zero NaN/Inf. The existing
-Open Work Work depth expression remains unchanged; changing depth-space semantics requires a separate retail/rendering comparison rather
-than being bundled into the JASS wiring change.
+A zero-length range is guarded in the shader so malformed `start == end` input cannot produce a division-by-zero NaN/Inf.
+The exponential curves ignore start and end. Enhanced lighting reshapes the linear ramp's corners only. The depth is
+`gl_FragCoord.z / gl_FragCoord.w`, which is not 1.29.2's eye depth; with the game camera's framing it is
+[#1058](https://github.com/saschb2b/open-work-work/issues/1058).
 
 MDX layers apply environmental fog only when all of these are true:
 
@@ -85,6 +89,31 @@ MDX layers apply environmental fog only when all of these are true:
 Additive/modulate-style layers retain the pre-existing exclusion because blending those transparent effects toward an opaque fog
 colour produces solid fog-coloured quads. `MODEL_GEO_UNSHADED` controls lighting only; environmental fog is applied after that lighting
 branch, so `Unshaded` no longer accidentally means `Unfogged`.
+
+## Exponential styles in 1.29.2
+
+`tools/parity/probes/fog-exp.j` draws red fog over flat ground from a fixed camera, one scene every 2 s: none, linear
+0..6000 and 1000..6000, then styles 1 and 2 at densities 0.00005, 0.0002, 0.001 and 0.005, then density 0.0002 with
+end 12000 and with start 1000. Linear fog gives each pixel's depth d; the other scenes fit it (800x600, x 400):
+
+| Row | d from linear | Style 1 fit, density 0.0002 / 0.001 | Style 2 fit, density 0.0002 / 0.001 |
+| ---: | ---: | ---: | ---: |
+| 80 | 1951 | 1939 / 1946 | 1939 / 1958 |
+| 240 | 1651 | 1656 / 1656 | 1647 / 1657 |
+| 400 | 1436 | 1439 / 1440 | 1439 / 1442 |
+
+A fit is the depth that the measured visibility gives: -ln(v) / density for style 1, sqrt(-ln(v)) / density for
+style 2. So style 1 is exp(-density x d) and style 2 exp(-(density x d)^2), with d in world units, the same depth
+linear fog uses. Linear 1000..6000 gives the same d. End 12000 and start 1000 leave both exponential styles' pixels
+unchanged: they ignore start and end. The centre row's 1651 is the camera distance (1650).
+
+```sh
+STEP_SHOTS=build/fog STEP_READY=fog-ready.txt STEP_SECONDS=2 STEP_COUNT=15 \
+  tools/oww.py retail fog.w3x --fullscreen --size 800x600 --result fog-done.txt \
+  --driver "python3 tools/parity/probes/step-shots-driver.py"
+```
+
+The probe needs `FogMaskEnable(false)`: without it the unexplored ground is black and the ratios are noise.
 
 ## Ground Shadow Composition
 
@@ -122,9 +151,8 @@ format version bump.
 - `SetTerrainFog` remains a placeholder. The supplied Warsmash implementation does not implement that legacy native, so this patch does
   not infer its contract.
 - `SetUnitFog` remains unrelated and unimplemented.
-- `EXPONENTIAL_1`, `EXPONENTIAL_2`, and `density` are stored faithfully but currently render with the same linear start/end equation.
-  This deliberately matches the supplied Warsmash shader path, which also uploads density/style but uses one linear fog calculation for
-  every enabled style. True retail exponential equations require separate verification.
+- The fog depth and the game camera's vertical framing differ from 1.29.2: ours reads 1257..1936 down the probe's
+  rows where 1.29.2 reads 1436..1951 ([#1058](https://github.com/saschb2b/open-work-work/issues/1058)).
 - Generic `cparticle_t` particles/ribbons do not yet carry an authored MDX `Unfogged` bit or environmental-fog state. Extending that
   path requires a deliberate generic particle contract rather than WC3-specific fields in engine particle structures.
 - W3I environmental-fog fields remain parsed metadata rather than an independent runtime source until precedence is established.
@@ -133,7 +161,9 @@ format version bump.
 
 Automated WC3 API tests cover `SetTerrainFogEx` state/wire publication, `ResetTerrainFog` restoration, and invalid style disabling. The
 renderer tests also cover shadow fog uniform uploads, unchanged-state caching, fog disable/re-enable, updated colour/range,
-and no-world/portrait isolation. Renderer behavior can be checked visually without debug logging.
+and no-world/portrait isolation. `tests/test_net_scene_fog.c` checks the client's style-to-equation copy,
+`tests/test_renderer_view_fog.c` the upload of density and equation, and `tests/test_scene_fog_pixels.inc`
+(`make test-renderer-shadow-pixels`, needs a GL display) draws the three curves. Renderer behavior can be checked visually without debug logging.
 
 Useful runtime checks are:
 

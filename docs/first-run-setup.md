@@ -322,6 +322,11 @@ A folder none of them dates (bare archives, the test fixtures) is let through.
 
 ## Testing it
 
+The [test clock](unit-testing-cookbook.md#commands-and-editor-tests) lets Play and the status line render on
+the same tick as a successful start. Store that tick unchanged and keep a separate validity flag. Rounding
+an even tick up by one made the unsigned elapsed time wrap, briefly hiding the starting state and disabling
+the double-click guard.
+
 `make test-commands` runs the launcher through its real entry point `CL_Launcher` (`launcher.*` in
 `games/warcraft-3/tests/test_launcher.c` and `games/warcraft-3/tests/test_launcher_behavior.c`): clicks, keys and
 controller buttons go through SDL's event queue, the

@@ -445,11 +445,14 @@ TEST(commands, cursor_defaults_to_native_sdl) {
 
 TEST(commands, cursor_allows_game_authored_override) {
     cstring_t argv[] = { "test_commands", "+r_cursor", "1" };
+    PATHSTR old;
 
     setup_command_tests();
+    snprintf(old, sizeof(old), "%s", Cvar_String("r_cursor", ""));
     COM_InitArgv(3, argv);
     Cbuf_AddEarlyCommands(true);
     T_STREQ(Cvar_String("r_cursor", NULL), "1");
+    Cvar_Set("r_cursor", old); /* the default cursor check may run after this override */
 }
 
 TEST(commands, data_command_line_sets_data_cvar) {

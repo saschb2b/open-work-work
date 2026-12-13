@@ -248,6 +248,9 @@ bool CON_SetReturnKeyDest(keydest_t dest);
 void CON_TextInput(cstring_t text);
 void CON_KeyEvent(int key, bool down);
 
+// cl_scene_fog.c
+void V_UpdateSceneFog(viewDef_t *view, bool world);
+
 // cl_view.c
 //void Matrix4_getLightMatrix(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output);
 void Matrix4_getCameraMatrix(mat4_t *output);

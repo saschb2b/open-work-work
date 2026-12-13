@@ -670,6 +670,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor", help="what this machine has: toolchain, game data, what is built")
+    release = sub.add_parser("release-check", help="verify full CI on an exact dev commit")
+    release.add_argument("sha", help="full release candidate commit SHA")
+    release.add_argument("--promote", metavar="X.Y.Z", help="also fast-forward main and push the annotated tag")
     cast = sub.add_parser("broadcast", help="mirror a chosen observer window to a browser or OBS")
     cast.add_argument("--delay", type=int, default=30, help="seconds behind live play (0 to 120)")
     cast.add_argument("--port", type=int, default=8791)
@@ -752,6 +755,13 @@ def main() -> int:
         return 0 if ok else 1
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
+    if args.cmd == "release-check":
+        import oww_release
+        if args.promote is None:
+            oww_release.verify(args.sha)
+        else:
+            oww_release.promote(args.sha, args.promote)
+        return 0
     if args.cmd == "broadcast":
         import oww_broadcast
         try:

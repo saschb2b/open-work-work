@@ -74,8 +74,7 @@ void G_EnvironmentFogPublish(void) {
     wc3EnvironmentFogState_t const *fog = &level.environment_fog.active;
     char value[MAX_PATHLEN];
 
-    /* Keep style/density on the wire even though the generic renderer currently
-     * renders all enabled styles with its Warsmash-compatible linear path. */
+    /* The style is the generic fogEquation_t + 1 (0 off), so the client draws each style's own curve. */
     snprintf(value, sizeof(value), "%d %.9g %.9g %.9g %.9g %.9g %.9g",
              fog->style,
              (double)fog->start, (double)fog->end, (double)fog->density,

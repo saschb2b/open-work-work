@@ -201,13 +201,16 @@ uint32_t IssueNeutralTargetOrder(jass_t *j) {
 uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     return jass_pushboolean(j, NeutralTargetOrder(j, (uint32_t)jass_checkinteger(j, 3)));
 }
-/* JASS numbers players as 1.29 does on every map, players 0-23 and the neutrals 24-27: 1.29.2 answered Player(n) with
- * GetPlayerId n for all 28 on a classic map too, and CreateUnit made units for each (#899). Translating a classic
- * map's numbers made Player(16-23) null and Player(12-15) the neutrals. Its map data still names the neutrals 12-15
- * (G_MapSlotPlayer). A number past 27 gives null, and natives given null do nothing. */
+/* JASS numbers players in the map's own layout (G_MapSlotPlayer): a classic map's Player(12-15) are the neutrals, which
+ * Player(24-27) also name, and a 1.29 map's 12-23 are players. A classic map's Player(16-23) are players 16-23, empty
+ * slots that still own what CreateUnit makes for them. 1.29.2 answered so on a classic map; #899 measured the 1.29
+ * numbering on maps saved by 1.29's editor and gave it to every map, so Tong Hop's Player(15) rings wore player 16's
+ * colour. A number past 27 gives null, and natives given null do nothing. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
-    if (number >= 0 && number < MAX_PLAYERS) return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
+    uint32_t slot = (uint32_t)number, engine;
+    if (number >= 0 && (G_MapSlotPlayer(slot, &engine) || (engine = slot) < PLAYER_NEUTRAL_AGGRESSIVE))
+        return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
     return jass_pushnullhandle(j, "player");
 }
 /* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
@@ -272,7 +275,7 @@ uint32_t GetPlayerRace(jass_t *j) {
 }
 uint32_t GetPlayerId(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushinteger(j, whichPlayer ? (int32_t)whichPlayer->number : 0);
+    return jass_pushinteger(j, whichPlayer ? (int32_t)G_PlayerMapSlot(whichPlayer->number) : 0);
 }
 uint32_t GetPlayerUnitCount(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");

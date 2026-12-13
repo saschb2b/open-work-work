@@ -239,8 +239,10 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 66: queued orders and their JASS contexts carry the accepted order ID and point (native 206). */
 /* Browser version 67: a classic map's saved JASS player ids are 1.29's, the neutrals 24-27 (native 207). */
 /* Browser version 68: unitState_t.unpaused, the time PauseUnit last let a unit go (native 208). */
-/* Browser version 69: playerScript_t.no_creep_sleep, separate from the cursor (native 209). */
-static uint32_t const save_version = 69;
+/* Browser version 69: a map saved before 1.29's editor has its neutrals' JASS ids at 12-15 again (native 209). */
+/* Browser version 70: keep the campaign session across a load (native 210). */
+/* Browser version 71: playerScript_t.no_creep_sleep, separate from the cursor (native 211). */
+static uint32_t const save_version = 71;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -344,8 +346,11 @@ static uint32_t const save_version = 69;
 /* Version 207: a classic map's script numbers players as 1.29 does, so the player ids its saved JASS values hold
  * (GetPlayerId results, Player(n) arguments) mean other players than before: the neutrals are 24-27 (#899). */
 /* Version 208 adds unitState_t.unpaused: the time PauseUnit last let a unit go, which its idle beat counts from. */
-/* Version 209 stores playerstate 25 in playerScript_t and reads 16 from the lumber score (#1022). */
-static uint32_t const save_version = 209;
+/* Version 209: only a map saved by 1.29's editor (w3i editor 6060+) numbers players so; one saved before has its
+ * neutrals at 12-15 again, as 1.29.2 numbers them, so its saved JASS player ids change meaning back. */
+/* Version 210 keeps the campaign session with the current and default difficulty (#1014). */
+/* Version 211 stores player state 25 in playerScript_t and reads 16 from the lumber score (#1022). */
+static uint32_t const save_version = 211;
 
 #endif
 
@@ -803,6 +808,7 @@ static field_t const level_fields[] = {
     F(level_locals, setup.enemy_start_prio, F_STRUCT, MAX_PLAYERS, start_priority_fields),
     F(level_locals, setup.difficulty, F_INT),
     F(level_locals, setup.default_difficulty, F_INT),
+    F(level_locals, setup.campaign_session, F_INT),
     F(level_locals, alliances, F_INT),
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),
@@ -3391,21 +3397,27 @@ TEST(wc3_save, current_and_default_difficulty_round_trip_independently) {
     setup_test_world();
     level.setup.difficulty = 1; /* Normal after a reduced-difficulty restart */
     level.setup.default_difficulty = 2; /* Original Hard campaign selection */
+    level.setup.campaign_session = true;
     T_ASSERT(WriteGame(filename));
 
+    level.setup.campaign_session = false;
     level.setup.difficulty = 0;
     level.setup.default_difficulty = 0;
     T_ASSERT(ReadGame(filename));
+    T_ASSERT(level.setup.campaign_session);
     T_EQ(level.setup.difficulty, 1u);
     T_EQ(level.setup.default_difficulty, 2u);
 
     /* Neither getter is inferred from the other, including the Insane handle. */
+    level.setup.campaign_session = false;
     level.setup.difficulty = 3;
     level.setup.default_difficulty = 0;
     T_ASSERT(WriteGame(filename));
+    level.setup.campaign_session = true;
     level.setup.difficulty = 1;
     level.setup.default_difficulty = 1;
     T_ASSERT(ReadGame(filename));
+    T_ASSERT(!level.setup.campaign_session);
     T_EQ(level.setup.difficulty, 3u);
     T_EQ(level.setup.default_difficulty, 0u);
     remove(filename);

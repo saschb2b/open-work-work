@@ -171,11 +171,23 @@ static void repair_promote_primary(edict_t *building, edict_t const *exclude) {
     }
 }
 
+/* The repair ability's Effectsoundlooped (Renew's WispRenewLoop, Restore's AcolyteRestoreLoop) sounds from the
+ * worker while it works on the building, as 1.29.2 plays it; it was silent (#756). Like the movement loop it never
+ * takes or clears a slot another loop holds. */
+static void repair_loop_sound(edict_t *ent, bool on) {
+    buildwork_t const *work = G_GetBuildwork(ent);
+    uint16_t const loop = work ? (uint16_t)G_AbilityEffectSoundIndex(work->ability, true) : 0;
+    if (!loop) return;
+    if (on && !ent->s.sound) ent->s.sound = loop;
+    else if (!on && ent->s.sound == loop) ent->s.sound = 0;
+}
+
 static void repair_release(edict_t *ent) {
     edict_t *building;
     bool was_primary;
     buildwork_t *work = G_GetBuildwork(ent);
     if (!work) return;
+    repair_loop_sound(ent, false);
     building = ent->build;
     was_primary = work->primary;
     construction_t *site = G_GetConstruction(building);
@@ -400,6 +412,7 @@ static void repair_set_work(edict_t *ent) {
         unit_setmove(ent, &repair_generic_move_work);
     else
         unit_setmove(ent, &repair_move_work);
+    repair_loop_sound(ent, true); /* after the move, whose pose ends the walk's movement loop */
 }
 
 /* A candidate interaction point is claimed when another worker assigned to the
@@ -518,6 +531,7 @@ static bool repair_set_walk(edict_t *ent) {
         repair_stop_reason(ent, "no_approach");
         return false;
     }
+    repair_loop_sound(ent, false); /* walking back into range is not work */
     if (repair_handler(G_GetBuildwork(ent)->ability) == CAbilityRepairGeneric)
         unit_setmove(ent, &repair_generic_move_walk);
     else
