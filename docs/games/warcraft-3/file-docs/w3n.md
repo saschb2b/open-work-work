@@ -38,10 +38,10 @@ has been compared byte for byte yet.
 | string | minimap | Picture on the custom campaign screen, or empty |
 | int | ambient | `0` none, `-1` the imported sound, above 0 a preset (Tutorial, Human, Orc, Undead, Night Elf, Expansion Night Elf, Expansion Human, Expansion Undead in `WorldEditStrings.txt` order) |
 | string | sound | Imported ambient sound, or empty |
-| int | fog | `0` no terrain fog, else the fog style |
-| float × 2 | fogz | Fog start and end height |
+| int | fog | Fog style of the campaign screen's scene: `0` and `3` linear, `1` and `2` exponential ([measured](#the-w3fs-fog-in-1292)); no value turns it off |
+| float × 2 | fogz | Fog start and end distance |
 | float | density | Fog density |
-| byte × 4 | fogcolor | Red, green, blue, alpha |
+| byte × 4 | fogcolor | Blue, green, red, alpha ([measured](#the-w3fs-fog-in-1292)) |
 | int | race | Cursor and interface race: 0 Human, 1 Orc, 2 Undead, 3 Night Elf |
 | int | buttons | Number of campaign screen buttons, then that many button records |
 | int | maps | Number of entries of the Map Files list, then that many map records |
@@ -93,8 +93,8 @@ inner archive of the loose `.w3n` (`.w3n` is an archive extension beside `.mpq`,
 | Game caches | `G_GameCachePath` (`game/g_gamecache.c`) | In the user folder, as a retail campaign's: `campaign-<file>-gamecache-<cache>.orcgc` (`W3N_UserFile`), so they last from one mission to the next started from the campaign screen and stay apart from the retail campaigns' `Campaigns.w3v` and every other custom campaign's |
 
 Outside a campaign the two natives do nothing and `GetCustomCampaignButtonVisible` answers `false`: what 1.29.2 does
-there is not measured, nor where 1.29.2 keeps a custom campaign's game caches. Not yet done: the campaign screen's
-ambient sound and the w3f's fog (#857).
+there is not measured, nor where 1.29.2 keeps a custom campaign's game caches. Not yet done: a custom campaign's
+ambient sound and exponential fog (#857).
 
 ### The Custom Campaigns screen in 1.29.2
 
@@ -119,6 +119,24 @@ Tests: `games/warcraft-3/game/tests/t_w3n_info.c` (the codec), `t_campaign_objec
 its script shows kept for the second map, which `ChangeLevel("Two.w3m")` starts from inside the campaign
 (`make test-wc3-map-launch`). The menu side is `games/warcraft-3/tests/test_menu_custom_campaign.c` (the list, the pane, the
 missions before and after a script shows a button, Back and the return route, `make test-menu`) and
-`test_menu_custom_campaign_screen.c` (the measured screen above, its difficulty, the scene and `FS_MapHeaderName`);
+`test_menu_custom_campaign_screen.c` (the measured screen above, its difficulty, the scene and `FS_MapHeaderName`),
+`test_menu_custom_campaign_fog.c` (the scene's fog);
 the game side's return route, caches and start difficulty are `t_custom_campaign_return.c`,
 `t_custom_campaign_cache.c` and `t_custom_campaign_difficulty.c`.
+
+### The w3f's fog in 1.29.2
+
+Measured with `tools/oww.py retail` (2026-12-13): campaigns on the Human scene (background 1) whose w3f differs only
+in its fog, each opened with Play Campaign (#857).
+
+| w3f fog | Scene |
+|---|---|
+| Style 0, 1, 2 or 3, start 0, end 1000, bytes 255,0,0,255 | Everything past the arch fully blue: the colour bytes are blue, green, red, alpha (0,255,0,255 gives green, not the magenta A,R,G,B would) |
+| Style 0, end 6000, density 0.5 or 0.05 | The town tinted more with distance, the same at either density: linear from start to end |
+| Style 3, end 6000 | As style 0 |
+| Style 1 or 2, end 6000, density 0.5 or 0.05 | The town fully fogged: exponential, saturated at either density |
+
+No style value turns the fog off; a w3f with an end at its start fogs nothing. Open Work Work gives the scene the w3f's
+fog in `SinglePlayerMenu_ShowCustomCampaign` (`menu/screens/single_player.c`); the renderer draws linear fog only, so
+styles 1 and 2 show no fog and log it (#991). Not measured: the alpha byte, and the exponential styles' density scale.
+

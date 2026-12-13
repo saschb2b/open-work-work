@@ -65,19 +65,19 @@ TEST(wc3_game, timer_dialog_formats_zero_padded_countdown) {
     gtimer_t timer = {0};
     char value[32];
 
-    timer.remaining = 30u * 60u * 1000u;
+    timer.remaining = 30u * 60u * 1000u * TIMER_TICKS_PER_MS;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
     T_STREQ(value, "00:30:00");
 
-    timer.remaining = 9u * 60u * 1000u + 7u * 1000u;
+    timer.remaining = (9u * 60u * 1000u + 7u * 1000u) * TIMER_TICKS_PER_MS;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
     T_STREQ(value, "00:09:07");
 
-    timer.remaining = 64u * 1000u;
+    timer.remaining = 64u * 1000u * TIMER_TICKS_PER_MS;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
     T_STREQ(value, "00:01:04");
 
-    timer.remaining = 9u * 1000u;
+    timer.remaining = 9u * 1000u * TIMER_TICKS_PER_MS;
     G_FormatTimerDialogValue(&timer, value, sizeof(value));
     T_STREQ(value, "00:00:09");
 
@@ -1280,7 +1280,7 @@ TEST(wc3_game, timer_dialog_update_uses_player_number_not_client_slot) {
     FRAMEDEF timer_frame = { .Type = FT_SIMPLEFRAME, .Height = 0.022f };
     FRAMEDEF title_frame = { .Type = FT_STRING };
     FRAMEDEF value_frame = { .Type = FT_STRING };
-    gtimer_t timer = { .remaining = 65u * 1000u };
+    gtimer_t timer = { .remaining = 65u * 1000u * TIMER_TICKS_PER_MS };
     TimerDialog_t old_timer_binding = hud.timer_dialog;
     timerdialog_t old_dialog = level.timer_dialogs[0];
     uint32_t old_dirty = level.timer_dialog_dirty_clients;
@@ -5425,7 +5425,7 @@ TEST(wc3_timer, registry_enforces_capacity_and_reuses_the_oldest_destroyed_slot)
     first = G_AllocJassTimer();
     T_NOT_NULL(first);
     if (!first) return;
-    G_TimerStart(first, 1000, false, NULL);
+    G_TimerStart(first, 1000 * TIMER_TICKS_PER_MS, false, NULL);
     FOR_LOOP(i, MAX_TIMERS - 1) {
         timer = G_AllocJassTimer();
         T_NOT_NULL(timer);
@@ -5457,8 +5457,8 @@ TEST(wc3_save, load_restores_server_clock_onto_saved_time) {
     level.time = 20800;
     level.framenum = level.time / FRAMETIME;
     T_ASSERT((timer = G_AllocJassTimer()) != NULL);
-    G_TimerStart(timer, 2000, false, NULL);
-    T_EQ(G_TimerRemaining(timer), 2000u);
+    G_TimerStart(timer, 2000 * TIMER_TICKS_PER_MS, false, NULL);
+    T_EQ(G_TimerRemaining(timer), 2000u * TIMER_TICKS_PER_MS);
     T_ASSERT(WriteGame(filename));
 
     /* Emulate the post-SV_Map state: engine clock back near zero, live timer wiped. */
@@ -5469,9 +5469,9 @@ TEST(wc3_save, load_restores_server_clock_onto_saved_time) {
     T_EQ(gi.GetTime(), 20800u);
     timer = &level.timers[level.num_timers - 1];
     T_ASSERT(timer->running && !timer->paused);
-    T_EQ(G_TimerRemaining(timer), 2000u);
+    T_EQ(G_TimerRemaining(timer), 2000u * TIMER_TICKS_PER_MS);
     G_RunTimers();
-    T_EQ(G_TimerRemaining(timer), 2000u - FRAMETIME);
+    T_EQ(G_TimerRemaining(timer), (2000u - FRAMETIME) * TIMER_TICKS_PER_MS);
     remove(filename);
 }
 
@@ -7775,12 +7775,12 @@ TEST(wc3_save, round_trip_jass_timers) {
         "  call TriggerRegisterTimerExpireEvent(timerTrigger, runningTimer)\n"
         "endfunction\n"));
     level.time = 100;
-    level.timers[1].duration = 4 * FRAMETIME; level.timers[1].remaining = 4 * FRAMETIME;
+    level.timers[1].duration = level.timers[1].remaining = 4 * FRAMETIME * TIMER_TICKS_PER_MS;
     T_ASSERT(WriteGame(filename));
     jass_callbyname(level.vm, "mutate", false);
     T_ASSERT(ReadGame(filename));
     T_EQ(level.time, 100);
-    T_EQ(G_TimerRemaining(&level.timers[1]), 4 * FRAMETIME);
+    T_EQ(G_TimerRemaining(&level.timers[1]), 4 * FRAMETIME * TIMER_TICKS_PER_MS);
     jass_callbyname(level.vm, "verifyRestored", false);
     /* Countdown timers ignore level.time entirely: only elapsed frames expire them. */
     FOR_LOOP(i, 4) G_RunTimers();

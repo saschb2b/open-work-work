@@ -13,7 +13,9 @@ periods shorter than the server frame. Timer dialogs, the HUD countdowns that sh
 | Natives (`TimerStart`, `TimerGetElapsed`, `PauseTimer`, ...) | `games/warcraft-3/game/api/api_misc.h` |
 | Expiry triggers (`TriggerRegisterTimerExpireEvent`) | `jass_calltriggerwithtimer` in `games/warcraft-3/jass/jdo.c` |
 
-A timer is a countdown in whole milliseconds: `duration` is the period, `remaining` the time left. `G_TimerStart`,
+A timer is a countdown in ticks of 0.1 ms (`TIMER_TICKS_PER_MS`, 64 bits): `duration` is the period, `remaining`
+the time left. `G_TimerTicks` turns a script's seconds into ticks, rounded to the nearest one, and `G_TimerSeconds`
+turns them back for `TimerGetElapsed`, `TimerGetRemaining` and `TimerGetTimeout`. `G_TimerStart`,
 `G_TimerPause` and `G_TimerDestroy` bump `generation`, which drops a callback queued for an older run. A save
 stores the countdown as it is, so a loaded timer resumes with exactly the time it had left; there is no
 clock-absolute deadline to rebase.
@@ -32,8 +34,8 @@ in time order:
    immediately). A callback that starts, pauses or destroys a timer changes what step 1 finds next.
 4. Repeat; then count the rest of the frame off every timer.
 
-A period never reloads below `TIMER_MIN_PERIOD` (1 ms), so a 0.0 s periodic timer expires once a millisecond
-instead of stalling the frame.
+A period never reloads below `TIMER_MIN_PERIOD`, one tick (0.1 ms), so a 0.0 s or a 0.00005 s periodic timer expires
+10000 times a second, as in 1.29.2, instead of stalling the frame.
 
 Units, missiles and buffs still move once a frame: a map that slides a unit on a 0.02 s timer moves it five times
 between two frames, and the client draws the last position. That is the same picture retail gives at 10 frames a
@@ -60,9 +62,9 @@ A 0.05 s timer (`b`, started first) and a 0.03 s timer (`a`) expired in this ord
 elapsed time: `a0.0300 b0.0500 a0.0601 a0.0900 b0.1000 a0.1201 b0.1500 a0.1500 a0.1801 b0.2000 a0.2100 a0.2401`.
 Retail runs each expiry at its own moment, in time order, and the timer started first goes first on a tie.
 
-Open Work Work matches all of this except the floor: 1 ms here against 0.1 ms in retail, so a 0.0 s timer fires
-1000 times a second rather than 10000. Matching it needs the countdown in tenths of a millisecond, which changes
-the saved meaning of `remaining` (issue #879).
+Open Work Work matches all of this (`t_timer_subframe.c`, and `t_timer_floor.c` for the 0.1 ms floor). Retail's
+two extra expiries per second (10002 rather than 10000) are not modelled. Until issue #879 the countdown was in whole
+milliseconds and a 0.0 s timer fired 1000 times a second here.
 
 Run them again with:
 

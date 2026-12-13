@@ -58,7 +58,7 @@ static void btd_bind(btdWorld_t *w) {
     T_NOT_NULL(w->lb = G_AllocLeaderboard());
     G_SetPlayerLeaderboard(game.clients[0].ps.number, w->lb);
     FOR_LOOP(i, 2) {
-        btd_timers[i] = (gtimer_t){ .remaining = 600u * 1000u, .running = true };
+        btd_timers[i] = (gtimer_t){ .remaining = 600u * 1000u * TIMER_TICKS_PER_MS, .running = true };
         T_NOT_NULL(w->dialogs[i] = G_AllocTimerDialog(&btd_timers[i]));
     }
 }

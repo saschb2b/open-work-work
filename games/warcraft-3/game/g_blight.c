@@ -3,6 +3,13 @@
 
 #define WC3_BLIGHT_PATH_CELL 32.0f // world units; authoritative Blight cell width; used by simulation and network mask
 #define WC3_BLIGHT_TERRAIN_CELL 128.0f // world units; authored terrain-corner spacing; used by Blight rasterization
+#define WC3_BLIGHT_MAX_CIRCLE 1024 // corners; widest SetBlight circle walked, 131072 units: past any map's side
+
+/* The corners a SetBlight radius takes: a centre corner, in world corner units, and a circle of n corners round it.
+ * Built by G_BlightCircle, walked row by row with G_BlightCircleSpan by SetBlight and Blight dispel. */
+typedef struct {
+    int32_t cx, cy, n;
+} blightCircle_t;
 
 static uint32_t G_BlightCellCount(void) { return level.blight.width * level.blight.height; }
 
@@ -46,6 +53,44 @@ static uint32_t G_SetBlightCorner(float x, float y, bool add, uint32_t mask) {
 
 static float G_SnapBlightCorner(float value, float minimum) {
     return minimum + floorf((value - minimum) / WC3_BLIGHT_TERRAIN_CELL) * WC3_BLIGHT_TERRAIN_CELL;
+}
+
+/* The corner i, j in world corner units (corner i at x = 128 i, as on every map: their corner grids start at a
+ * multiple of 128), snapped onto the grid's own corners. */
+static uint32_t G_SetBlightCornerAt(int32_t i, int32_t j, bool add, uint32_t mask) {
+    float const x = G_SnapBlightCorner((float)i * WC3_BLIGHT_TERRAIN_CELL, level.blight.bounds.min.x);
+    float const y = G_SnapBlightCorner((float)j * WC3_BLIGHT_TERRAIN_CELL, level.blight.bounds.min.y);
+    return G_SetBlightCorner(x, y, add, mask);
+}
+
+/* Which corners SetBlight takes, measured in 1.29.2 (tools/parity/probes/blight-grid.j, #932): round the corner
+ * nearest the point, halves away from zero, a filled midpoint circle of n = round(radius / 128) corners, corner for
+ * corner for n = 3 to 9. Radii under 192 take the centre alone, and n = 2 the corners within two of the centre but
+ * the one two to the east. */
+static blightCircle_t G_BlightCircle(vec2_t const *point, float radius) {
+    int32_t const n = (int32_t)(radius / WC3_BLIGHT_TERRAIN_CELL + 0.5f);
+    if (n > WC3_BLIGHT_MAX_CIRCLE)
+        fprintf(stderr, "G_BlightCircle: radius %.0f walked as %d corners\n", radius, WC3_BLIGHT_MAX_CIRCLE);
+    return MAKE(blightCircle_t, .cx = (int32_t)roundf(point->x / WC3_BLIGHT_TERRAIN_CELL),
+                .cy = (int32_t)roundf(point->y / WC3_BLIGHT_TERRAIN_CELL), .n = MIN(n, WC3_BLIGHT_MAX_CIRCLE));
+}
+
+/* Row j's corners lo..hi in a circle; false when the row has none. The midpoint walk gives each row its half-width:
+ * row y takes the widest x of its points, row x the y of its one point. */
+static bool G_BlightCircleSpan(blightCircle_t const *c, int32_t j, int32_t *lo, int32_t *hi) {
+    int32_t const dy = abs(j - c->cy);
+    int32_t w = -1, x = 0, y = c->n, d = 1 - c->n;
+    if (dy > c->n || (c->n < 2 && dy)) return false;
+    if (c->n < 3)
+        w = c->n < 2 ? 0 : 2 - dy;
+    else for (; x <= y; x++) {
+        if (y == dy) w = x;
+        if (x == dy) w = MAX(w, y);
+        if (d < 0) d += 2 * x + 3;
+        else d += 2 * (x - y) + 5, y--;
+    }
+    *lo = c->cx - w; *hi = c->cx + w - (c->n == 2 && !dy);
+    return true;
 }
 
 static bool G_BlightDestructableFootprintBlighted(edict_t const *ent) {
@@ -152,81 +197,79 @@ void G_BlightInit(void) {
 }
 
 bool G_IsPointBlighted(vec2_t const *point) {
-    uint32_t x, y;
-    return G_BlightCell(point, &x, &y) && level.blight.cells[x + y * level.blight.width] != 0;
+    terrainMask_t const mask = { .width = level.blight.width, .height = level.blight.height,
+                                 .origin = level.blight.bounds.min, .cell_size = WC3_BLIGHT_PATH_CELL,
+                                 .cells = level.blight.cells };
+    /* Fix (#932): a blighted corner reads over the four tiles round it, as in 1.29.2; the cell under the point gave
+     * it one tile's worth. */
+    return point && WC3_IsBlightedAt(&mask, point);
 }
 
 void G_SetBlightPoint(vec2_t const *point, bool add) {
-    float x, y;
-    uint32_t mask;
+    int32_t i, j;
+    uint32_t changed;
     if (!point || !level.blight.cells) return;
-    mask = G_BlightConnectedMask();
-    x = G_SnapBlightCorner(point->x, level.blight.bounds.min.x);
-    y = G_SnapBlightCorner(point->y, level.blight.bounds.min.y);
-    uint32_t const changed = G_SetBlightCorner(x, y, add, mask);
+    /* Fix (#932): 1.29.2 takes corner (int)(p / 128 + 0.5) on each axis, a C cast, so a point west or south of world 0
+     * moves one corner up, even one on a corner (blight-grid.j); this took the corner below the point. */
+    i = (int32_t)(point->x / WC3_BLIGHT_TERRAIN_CELL + 0.5f); j = (int32_t)(point->y / WC3_BLIGHT_TERRAIN_CELL + 0.5f);
+    changed = G_SetBlightCornerAt(i, j, add, G_BlightConnectedMask());
     if (add && changed) {
-        box2_t region = { { x - WC3_BLIGHT_TERRAIN_CELL, y - WC3_BLIGHT_TERRAIN_CELL },
-                        { x + WC3_BLIGHT_TERRAIN_CELL, y + WC3_BLIGHT_TERRAIN_CELL } };
+        box2_t region = { { i * WC3_BLIGHT_TERRAIN_CELL, j * WC3_BLIGHT_TERRAIN_CELL },
+                          { i * WC3_BLIGHT_TERRAIN_CELL, j * WC3_BLIGHT_TERRAIN_CELL } };
         G_BlightUpdateDestructables(&region);
     }
 }
 
 void G_SetBlightRadius(vec2_t const *point, float radius, bool add) {
-    float min_x, min_y, max_x, max_y;
+    blightCircle_t c;
+    int32_t lo, hi;
     uint32_t mask, changed = 0;
     if (!point || !level.blight.cells || radius < 0.0f) return;
-    mask = G_BlightConnectedMask();
-    min_x = G_SnapBlightCorner(point->x - radius, level.blight.bounds.min.x);
-    min_y = G_SnapBlightCorner(point->y - radius, level.blight.bounds.min.y);
-    max_x = point->x + radius; max_y = point->y + radius;
-    for (float y = min_y; y <= max_y; y += WC3_BLIGHT_TERRAIN_CELL)
-        for (float x = min_x; x <= max_x; x += WC3_BLIGHT_TERRAIN_CELL) {
-            float const dx = x - point->x, dy = y - point->y;
-            if (dx * dx + dy * dy <= radius * radius)
-                changed += G_SetBlightCorner(x, y, add, mask);
-        }
+    /* Fix (#932): the corners 1.29.2 takes (G_BlightCircle); every corner within the radius of the point took a disc
+     * one corner short at 192 and 256 and too wide at 128. */
+    mask = G_BlightConnectedMask(); c = G_BlightCircle(point, radius);
+    for (int32_t j = c.cy - c.n; j <= c.cy + c.n; j++)
+        if (G_BlightCircleSpan(&c, j, &lo, &hi))
+            for (int32_t i = lo; i <= hi; i++) changed += G_SetBlightCornerAt(i, j, add, mask);
     if (add && changed) {
-        box2_t region = { { point->x - radius, point->y - radius },
-                        { point->x + radius, point->y + radius } };
+        float const reach = (float)c.n * WC3_BLIGHT_TERRAIN_CELL;
+        box2_t region = { { c.cx * WC3_BLIGHT_TERRAIN_CELL - reach, c.cy * WC3_BLIGHT_TERRAIN_CELL - reach },
+                          { c.cx * WC3_BLIGHT_TERRAIN_CELL + reach, c.cy * WC3_BLIGHT_TERRAIN_CELL + reach } };
         G_BlightUpdateDestructables(&region);
     }
 }
 
-/* Magical dispel clears loose Blight. Unlike a blind G_SetBlightRadius(false),
- * preserve corners still maintained by a living Abli source. The raster has no
- * source provenance, so unmaintained pre-placed Blight shares the loose-blight
- * rule; strict Sacrificial Skull-only removal needs authored source tracking. */
+/* Whether a living Abli source that creates Blight keeps corner i, j: it is in the circle the source paints. */
+static bool G_BlightCornerMaintained(int32_t i, int32_t j) {
+    int32_t lo, hi;
+    FILTER_EDICTS(source, source->inuse && !M_IsDead(source)) {
+        blightGrowth_t const *growth = G_GetBlightGrowth(source);
+        blightCircle_t c;
+        if (!growth || !growth->ability || growth->radius <= 0.0f ||
+            !G_IsUnitAbilityAvailable(source, growth->ability) ||
+            /* Retail Bli2 (DataB) selects Creates Blight; Abds/Abdl (DataB=0) must not protect corners. */
+            S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 2) == 0.0f)
+            continue;
+        c = G_BlightCircle(&source->s.origin2, growth->radius);
+        if (G_BlightCircleSpan(&c, j, &lo, &hi) && i >= lo && i <= hi) return true;
+    }
+    return false;
+}
+
+/* Magical dispel clears loose Blight over the corners a SetBlight of its radius would take. Unlike a blind
+ * G_SetBlightRadius(false), preserve corners still maintained by a living Abli source. The raster has no source
+ * provenance, so unmaintained pre-placed Blight shares the loose-blight rule; strict Sacrificial Skull-only removal
+ * needs authored source tracking. */
 void G_DispelBlightRadius(vec2_t const *point, float radius) {
-    float min_x, min_y, max_x, max_y;
+    blightCircle_t c;
+    int32_t lo, hi;
     uint32_t mask;
     if (!point || !level.blight.cells || !(radius >= 0.0f)) return;
-    mask = G_BlightConnectedMask();
-    min_x = G_SnapBlightCorner(point->x - radius, level.blight.bounds.min.x);
-    min_y = G_SnapBlightCorner(point->y - radius, level.blight.bounds.min.y);
-    max_x = point->x + radius; max_y = point->y + radius;
-    for (float y = min_y; y <= max_y; y += WC3_BLIGHT_TERRAIN_CELL)
-        for (float x = min_x; x <= max_x; x += WC3_BLIGHT_TERRAIN_CELL) {
-            float dx = x - point->x, dy = y - point->y;
-            bool maintained = false;
-            if (dx * dx + dy * dy > radius * radius) continue;
-            FILTER_EDICTS(source, source->inuse && !M_IsDead(source)) {
-                blightGrowth_t const *growth = G_GetBlightGrowth(source);
-                if (!growth || !growth->ability || growth->radius <= 0.0f ||
-                    !G_IsUnitAbilityAvailable(source, growth->ability) ||
-                    /* Retail Bli2 (DataB) selects Creates Blight; Abds/Abdl (DataB=0) must not protect corners. */
-                    S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 2) == 0.0f)
-                    continue;
-                dx = x - source->s.origin2.x; dy = y - source->s.origin2.y;
-                /* Corner rasterisation can extend up to two pathing cells
-                 * beyond the author's radial centre. Fail closed nearby. */
-                if (dx * dx + dy * dy <= (growth->radius + WC3_BLIGHT_PATH_CELL * 2.0f) *
-                                      (growth->radius + WC3_BLIGHT_PATH_CELL * 2.0f)) {
-                    maintained = true;
-                    break;
-                }
-            }
-            if (!maintained) G_SetBlightCorner(x, y, false, mask);
-        }
+    mask = G_BlightConnectedMask(); c = G_BlightCircle(point, radius);
+    for (int32_t j = c.cy - c.n; j <= c.cy + c.n; j++)
+        if (G_BlightCircleSpan(&c, j, &lo, &hi))
+            for (int32_t i = lo; i <= hi; i++)
+                if (!G_BlightCornerMaintained(i, j)) G_SetBlightCornerAt(i, j, false, mask);
 }
 
 void G_SetBlightRect(box2_t const *rect, bool add) {
