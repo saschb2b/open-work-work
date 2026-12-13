@@ -205,7 +205,9 @@ TEST(wc3_custom_maps, pathing_texture_named_blp_reads_the_tga_and_none_reads_not
     if (!barracks || !farm) return;
     T_NOT_NULL(barracks->pathtex);
     T_EQ(barracks->pathtex ? barracks->pathtex->width : 0, 4);
-    T_EQ(asset_reads_tga, 1);
+    /* Read twice through the .tga: once to place the Barracks on the build grid (G_PlaceCreatedStructure, #684), once
+     * for its footprint when it spawns. */
+    T_EQ(asset_reads_tga, 2);
     T_ASSERT(farm->pathtex == NULL);
     T_EQ(asset_reads_none, 0);
 }
