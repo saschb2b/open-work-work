@@ -16,7 +16,7 @@ TEST(wc3_custom_maps, a_player_is_its_own_ally) {
         "    call BJassAssert(IsPlayerAlly(Player(0), Player(0)), \"Player 0 is its own ally\")\n"
         "    call BJassAssert(IsPlayerAlly(Player(5), Player(5)), \"Player 5 is its own ally\")\n"
         "    call BJassAssert(not IsPlayerEnemy(Player(0), Player(0)), \"Player 0 is not its own enemy\")\n"
-        "    call BJassAssert(IsPlayerEnemy(Player(0), Player(12)), \"creeps stay enemies\")\n" /* neutral hostile */
+        "    call BJassAssert(IsPlayerEnemy(Player(0), Player(24)), \"creeps stay enemies\")\n" /* Neutral Hostile on every map (#899) */
         "endfunction\n"));
 }
 

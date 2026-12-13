@@ -704,6 +704,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Transport.w3m",
     "Maps\\FixedSettings.w3m",
     "Maps\\SlotList-forces.w3m",
+    "Maps\\SlotList-fixedcpu.w3m",
     "Maps\\SlotList-plain.w3m",
     "Maps\\Launch-lobby.w3m",
     "Maps\\Launch-direct.w3m",

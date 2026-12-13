@@ -42,9 +42,37 @@ The game log is `build/logs/retail.log`.
 | SIGKILL of the tool (no `finally` runs) | The kernel kills the Xvfb, the launcher and the driver with it (`PR_SET_PDEATHSIG`); Wine's processes lose their display and end |
 | Anything still left | Each run keeps a record in `build/retail/runs/` while it lasts. The next run, `tools/oww.py retail --cleanup` and `tools/oww.py doctor` find the records of runs that are gone and stop that prefix's Wine processes and that Xvfb, matched by pid and start time so a reused pid is never hit |
 
+The recorders of [Recording the screen and the sound](#recording-the-screen-and-the-sound) stop first, so their files
+are finished, and their PipeWire sink goes with them; a SIGKILLed run's recorders die with it the same way.
+
 `tests/test_oww_retail.py` (`make test-oww-retail`) checks each row with fake Xvfb, Wine and wineserver. With
 GE-Proton 11-17 a SIGKILLed run's Xvfb, game, `explorer.exe` and wineserver were all gone within three seconds; only
 its record stayed for `--cleanup`.
+
+## Recording the screen and the sound
+
+Motion (a ping's Birth and Death, an effect's fade) and sound (when a one-shot plays, whether a loop runs) need a
+recording instead of a screenshot:
+
+```sh
+python3 tools/oww.py retail probe.w3x --fullscreen --size 800x600 --timeout 40 \
+    --video build/retail/probe.mkv --video-crop 400x300+400+0 --audio build/retail/probe.wav
+```
+
+| Option | What it does |
+|---|---|
+| `--video FILE` | ffmpeg records the run's Xvfb (`x11grab`, H.264, `-crf 18`) from before the game starts; the container follows the extension, and `.mkv` stays readable after a killed run. Log: `build/logs/retail-video.log` |
+| `--video-crop WxH+X+Y` | Only that part of the screen; an odd size is padded to even |
+| `--video-fps N` | Frames a second, 30 by default |
+| `--audio FILE` | The game's sound as a 48 kHz stereo WAV. An interactive `pw-cli` makes a PipeWire null sink of the run's own (`oww-retail-PID`, without `object.linger`), Wine plays into it through `PULSE_SINK` (winepulse is a libpulse client), and `pw-record` records its monitor. Log: `build/logs/retail-audio.log` |
+
+The run's answer names each file and its size, and says when a recorder ended early. With `--lan` only the host is
+recorded. PipeWire removes a sink without `object.linger` when the client that made it goes, so the sink ends with
+its `pw-cli`: at the end of the run (end of its input), and when the kernel kills it with a SIGKILLed tool. A run
+without `--audio` plays its sound on the desktop's default output. Checked 2026-12-13 with GE-Proton 11-17 and
+PipeWire 1.6.2: a probe on qm1 recorded its music rising to about -16 dBFS over 15 s, and `pw-cli ls Node` listed no
+`oww-retail` sink afterwards. Find an event in the WAV by its level over time (Python's `wave` module), and step the
+video with `ffmpeg -i probe.mkv -vf fps=10 frame%03d.png`.
 
 ## Two instances on one LAN
 

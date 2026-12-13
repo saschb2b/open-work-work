@@ -243,14 +243,9 @@ static float UI_NormalizeAnchorOffset(framePoint_t const *p, bool is_x_axis) {
 }
 
 static rect_t const *UI_GetRelativeRect(frameDef_t const *frame, frameDef_t const *relativeTo) {
-    if (!relativeTo) {
-        /* Anchor to root scene */
-        return &root_rect;
-    }
-    if (relativeTo == frame->Parent) {
-        return UI_LayoutBase(frame->Parent);
-    }
-    return UI_LayoutBase(relativeTo);
+    /* SetAllPoints leaves the target implicit. Filling the scene for nested frames stacked every lobby
+     * option over the same rectangle. Follow the current parent after binding or cloning the FDF tree. */
+    return UI_LayoutBase(relativeTo ? relativeTo : frame->Parent);
 }
 
 static float UI_GetAnchor(frameDef_t const *frame,
