@@ -65,7 +65,9 @@ static void melee_status_execute(edict_t *caster, spellTarget_t st, abilityitem_
     }
     else if (status && (status->code == MAKEFOURCC('B','U','h','f') ||
                         status->code == MAKEFOURCC('B','u','h','f'))) {
-        status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
+        /* Positive in 1.29.2: an enemy's Abolish Magic takes it and an ally's leaves it (dispel-magic.md). It was
+         * marked negative, the other way round. */
+        status->buff_flags |= WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL;
         unit_status_enabletargetart(st.entity, status, "origin");
     }
 }
@@ -281,7 +283,9 @@ BZ_ABILITY_PROC(CAbilityFrenzy) {
             if (!buff) return false;
             status = S_SpellApplyTimedStatusFromAbility(ent, code, level, buff,
                 S_SpellHeroDuration(code, level, ent));
-            if (status) status->buff_flags |= WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL;
+            /* No side: 1.29.2's Abolish Magic leaves Berserk on an enemy and on an ally (dispel-magic.md); it was
+             * marked positive, so an enemy's Abolish took it. */
+            if (status) status->buff_flags |= WC3_STATUS_BUFF_MAGICAL;
             return status != NULL;
         }
         default: return CAbilitySimpleSpell(ent, msg, call);
