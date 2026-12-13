@@ -75,7 +75,10 @@ static void QuestUpdateListLayout(frameDef_t *container, bool required, uint32_t
 void UI_LoadHudQuests(void) {
     if (hud.quest.QuestDialog) return;
     if (!QuestDialog_Load(&hud.quest)) return;
+    /* QuestDialog.fdf gives no anchor; 1.29.2 lifts Quests 0.063 above the screen's centre. It sat centred, about
+     * 62 px lower at 800x600, until measured (#876). */
     UI_CenterFrame(hud.quest.QuestDialog);
+    UI_SetPoint(hud.quest.QuestDialog, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.063f);
     hud.quest_row = UI_FindFrame("QuestListItem");
     hud.quest_item = UI_FindFrame("QuestItemListItem");
     QuestPrepareScrollableList(hud.quest.QuestMainContainer, "QuestMainScrollBar");

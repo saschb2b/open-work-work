@@ -150,6 +150,15 @@ void LanLoad_Accept(void);
 
 bool GameSetup_StartGame(void);
 bool GameSetup_IsSkirmish(void);
+/* One lobby row as Start counts it (game_setup_start.c): held by a player or a computer, and its team. */
+typedef struct {
+    bool taken;
+    uint32_t team; /* LOBBY_TEAM_OBSERVER for a row that watches */
+} lobbyStartRow_t;
+cstring_t GameSetup_StartRefusal(lobbyStartRow_t const *rows, uint32_t count, bool free_teams);
+void GameSetup_RefuseStart(frameDef_t *root, cstring_t key);
+void GameSetup_StartOk_f(void);
+frameDef_t const *GameSetup_StartBox(void);
 bool GameSetup_IsLanLobby(void);
 bool GameSetup_IsLanGuest(void);
 void GameSetup_MapSelectionChanged(void);

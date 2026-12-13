@@ -5655,7 +5655,8 @@ TEST(menu_fdf, lan_lobby_echo_shows_ai_difficulty_and_handicap) {
 }
 
 /* The LAN host lobby shares the rows: its own slot is the plain name field, the map's other User slot stays Open for
- * a player to join, and a guest's echo marks the guest's own slot instead. */
+ * a player to join (as the lobby publishes it), and a guest's echo marks the guest's own slot instead. The host alone
+ * may not start (NEED_MORE_THAN_ONE, test_menu_lobby_start.c). */
 TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     menuImport_t saved = mi;
     lobbyState_t echo = {
@@ -5675,10 +5676,13 @@ TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     test_glue_tick(1000);
     /* After Create, which applies the LAN name box (left from an earlier test's screen) to `name`. */
     snprintf(test_player_name, sizeof(test_player_name), "host");
+    captured_command[0] = '\0';
     Cmd_ExecuteString("menu_lan_start");
     test_glue_tick(667);
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_OPEN);
     own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
     other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
     T_NOT_NULL(own);
@@ -5688,10 +5692,7 @@ TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Open");
     T_ASSERT(!other->disabled);
     T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Random");
-    captured_command[0] = '\0';
-    T_ASSERT(GameSetup_StartGame());
-    test_start_slot(1, &type, &race);
-    T_EQ(type, LOBBY_SLOT_OPEN);
+    T_ASSERT(!GameSetup_StartGame());
     /* A lobby echo names the recipient's own slot. */
     GameSetup_UpdateLobbySetup(&echo);
     T_ASSERT(!own->disabled);
@@ -6078,7 +6079,10 @@ TEST(menu_fdf, guest_leaving_ignores_late_lobby_packets) {
 
 TEST(menu_fdf, explicit_host_lobby_opens_setup_from_main_menu) {
     menuImport_t saved = mi;
-    lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m" };
+    /* The host and a computer on another team: Start needs an opponent (NEED_MORE_THAN_ONE). */
+    lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2,
+        .slots = { { .visible = true, .occupied = true, .type = LOBBY_SLOT_HUMAN, .name = "host" },
+                   { .visible = true, .type = LOBBY_SLOT_COMPUTER, .map_player = 1, .team = 1, .color = 1 } } };
 
     test_glue_setup();
     mi.Cvar_Set = test_cvar_set;
@@ -6921,6 +6925,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_NOT_NULL(chat_api.LobbyChat);
     chat_api.LobbyChat("Zażółć; \"gęślą\" // jaźń", false);
     T_ASSERT(strstr(chat->Text, "|cffffcc00Zażółć; \"gęślą\" // jaźń|r") != NULL);
+    Cmd_ExecuteString("menu_game_setup_slot_type 0 3"); /* the closed slot 0 plays again: Start needs two players */
     captured_command[0] = 0;
     Cmd_ExecuteString("menu_game_setup_start");
     /* The lobby stays through the server's countdown; the map command that follows it ends the screen. */

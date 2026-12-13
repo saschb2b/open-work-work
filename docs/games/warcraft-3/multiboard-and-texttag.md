@@ -156,6 +156,11 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   (`level.team_resources_collapsed_clients`). A folded board writes no backdrop, list or cells, and the button's
   enabled/pushed/disabled-pushed backdrops show `MultiboardMaximizeButton*` (down arrow) instead of
   `MultiboardMinimizeButton*` (up arrow); the disabled backdrop keeps `EscMenuButtonBackground` as the FDF says.
+  A folded strip is as wide as its title, not the cells: probe `mb.w3m` (BootyBay, a 4x3 board of 0.06 cells
+  folded at 21 s, titled "Duel Time : 331", then "AB", then a sentence wider than the cells, opened again at 81 s)
+  drew each folded title in a strip of its own size beside the button, and the cells' width once opened. Poke War
+  v1.2 folds its 6-column "Duel Time" board this way. `MultiboardWrite` sends no least width while folded; the Team
+  Resources board follows the same rule (not probed on its own).
   `MakeButtonBackdrop` keeps a part's own skin key rather than the EscMenu role art.
 - **Team Resources** uses the same writer with synthesized cells: the owner's name in the player color, gold and lumber
   with their skin icons, food `used/cap` red at cap. Its title is a literal "Team Resources" (TODO: GlobalStrings'

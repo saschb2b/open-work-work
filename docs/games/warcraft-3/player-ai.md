@@ -398,9 +398,14 @@ through `tools/oww.py retail`; #584) settles part of the guesses above:
   walked home, as the engine's units do ([#868](https://github.com/saschb2b/open-work-work/issues/868)). Idle Footmen
   held at 10% were all walked to the start, an enemy near or not, so the danger radius is not settled.
 - **Item pickup.** A Potion of Healing created 1000, 800, 500 and 350 from an idle Mountain King near its start was
-  ordered taken 0.008 s after it appeared (the next frame). One created 650 away while the Hero walked home from the
-  last pickup was never taken in 20 s, though the Hero then stood idle about 940 from it. The engine looks once a
-  second within 600 ([#869](https://github.com/saschb2b/open-work-work/issues/869)).
+  ordered taken 0.008 s after it appeared. That is the AI's 1 s tick, not a reaction to the item: the probe's timers
+  fire on whole seconds and the tick at x.008, and a Hero that could not reach an item was sent again at x.008 every
+  second. One created 650 away while the Hero walked home from the last pickup was never taken in 20 s, though the
+  Hero then stood idle about 940 from it. Items 1200, 1500 and 2000 away were left 20 s each; one moved
+  (`SetItemPosition`) 1190 away and 20 closer every 3 s was left at 1050 and taken at 1030: 1000 past the Mountain
+  King's collision of 32. The engine looks each second (`BOT_HERO_ITEM_SCAN_MS`) within `BOT_HERO_ITEM_RADIUS` (1000)
+  of the Hero's edge (`G_BotNearestGroundItem`, `t_bot_item_pickup_reach.c`;
+  [#869](https://github.com/saschb2b/open-work-work/issues/869)).
 
 With these startup APIs, bounded TFT Booty Bay launches start all four unchanged race scripts without a JASS runtime
 error: `Scripts/human.ai`, `Scripts/orc.ai`, `Scripts/undead.ai`, and `Scripts/elf.ai`. Keep slot type fixed at `2`

@@ -455,6 +455,15 @@ typedef enum {
     EVENT_PLAYER_LEAVE = 15,
     EVENT_PLAYER_CHAT = 16,
     EVENT_PLAYER_END_CINEMATIC = 17,
+    /* The arrow keys' press and release (g_arrow_keys.c), common.j 261 to 268. */
+    EVENT_PLAYER_ARROW_LEFT_DOWN = 261,
+    EVENT_PLAYER_ARROW_LEFT_UP = 262,
+    EVENT_PLAYER_ARROW_RIGHT_DOWN = 263,
+    EVENT_PLAYER_ARROW_RIGHT_UP = 264,
+    EVENT_PLAYER_ARROW_DOWN_DOWN = 265,
+    EVENT_PLAYER_ARROW_DOWN_UP = 266,
+    EVENT_PLAYER_ARROW_UP_DOWN = 267,
+    EVENT_PLAYER_ARROW_UP_UP = 268,
     EVENT_PLAYER_SYNC_DATA = 309,
     EVENT_PLAYER_UNIT_ATTACKED = 18,
     EVENT_PLAYER_UNIT_RESCUED = 19,
@@ -4775,6 +4784,7 @@ bool G_MapItemHasInstantRestock(uint32_t id);
 extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event renumbering */
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
 void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
+void G_CameraKeyCommand(edict_t *ent, uint32_t argc, cstring_t argv[]); /* `camera key`: EVENT_PLAYER_ARROW_* */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
 bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
 /* The chat cheat codes that stay on until typed again, bits of gameClient_t.chat_cheats (g_chat_cheats.c); read by

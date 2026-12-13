@@ -1974,14 +1974,24 @@ static void IN_SmartUp(void) {
     CL_SendSmartCommand(mouse.origin.x, mouse.origin.y);
 }
 
-static void IN_CamWestDown(void) { cam_west = true; }
-static void IN_CamWestUp(void) { cam_west = false; }
-static void IN_CamEastDown(void) { cam_east = true; }
-static void IN_CamEastUp(void) { cam_east = false; }
-static void IN_CamNorthDown(void) { cam_north = true; }
-static void IN_CamNorthUp(void) { cam_north = false; }
-static void IN_CamSouthDown(void) { cam_south = true; }
-static void IN_CamSouthUp(void) { cam_south = false; }
+/* The game hears each camera key's press and release as `camera key <dir> <1|0>`, once per change (a second key on
+ * the same direction or a held key adds nothing), and decides what it means; the client only scrolls. */
+static void IN_CamKey(bool *held, cstring_t dir, bool down) {
+    char cmd[32];
+    if (*held != down && cls.state == ca_active) {
+        snprintf(cmd, sizeof(cmd), "camera key %s %d", dir, down);
+        Cmd_ForwardToServer(cmd);
+    }
+    *held = down;
+}
+static void IN_CamWestDown(void) { IN_CamKey(&cam_west, "west", true); }
+static void IN_CamWestUp(void) { IN_CamKey(&cam_west, "west", false); }
+static void IN_CamEastDown(void) { IN_CamKey(&cam_east, "east", true); }
+static void IN_CamEastUp(void) { IN_CamKey(&cam_east, "east", false); }
+static void IN_CamNorthDown(void) { IN_CamKey(&cam_north, "north", true); }
+static void IN_CamNorthUp(void) { IN_CamKey(&cam_north, "north", false); }
+static void IN_CamSouthDown(void) { IN_CamKey(&cam_south, "south", true); }
+static void IN_CamSouthUp(void) { IN_CamKey(&cam_south, "south", false); }
 
 /* `camera edge` is client-local input state. Other camera subcommands belong
  * to the game module, so forward them through the normal server command
@@ -3676,6 +3686,33 @@ TEST(client_input, quick_arrow_press_is_sampled_before_release) {
     if (add_up) Cmd_RemoveCommand("-camwest");
     Key_SetBinding(K_LEFTARROW, 0, old_bind);
     CL_TestWorldBounds(false);
+}
+
+/* The camera keys reach the game as `camera key <dir> <1|0>` once per change: a held key or a second press of the same
+ * direction adds nothing, as 1.29.2 fires one EVENT_PLAYER_ARROW_*_DOWN per press (issue #865). */
+TEST(client_input, camera_keys_tell_the_game_each_press_and_release) {
+    uint8_t data[256];
+    char command[64];
+    sizeBuf_t old_msg = cls.netchan.message;
+    int old_state = cls.state;
+    bool old_west = cam_west;
+    cstring_t const want[] = { "camera key west 1", "camera key west 0" };
+
+    cls.state = ca_active, cam_west = false;
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    IN_CamWestDown(); IN_CamWestDown(); IN_CamWestUp(); IN_CamWestUp();
+    cls.netchan.message.readcount = 0;
+    FOR_LOOP(i, 2) {
+        T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+        MSG_ReadString(&cls.netchan.message, command);
+        T_STREQ(command, want[i]);
+    }
+    T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
+    cls.state = ca_connected;
+    SZ_Clear(&cls.netchan.message);
+    IN_CamWestDown(); IN_CamWestUp();
+    T_EQ(cls.netchan.message.cursize, 0);
+    cls.netchan.message = old_msg, cls.state = old_state, cam_west = old_west;
 }
 
 /* Minimap focus is shared input: selection capacity cannot change its packet or drag lifecycle. */

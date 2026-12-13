@@ -32,6 +32,7 @@ static bool attack_target_out_of_base_range(edict_t *ent);
 static bool attack_target_too_close(edict_t *ent);
 static bool attack_is_cooling_down(edict_t const *ent);
 static bool attack_cooldown_elapsed(edict_t *ent);
+static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
@@ -1499,6 +1500,7 @@ static void ai_melee(edict_t *ent) {
      * animation's end (attack_melee_cooldown) without that move, so a creep Blademaster had his turn only as the fight
      * started and never cast Wind Walk under a third mid-fight; 1.29.2's did 0.3 s after (#819). */
     if (ent->wait <= 0.0f && G_TryUnitSwingAutocast(ent)) return;
+    if (attack_swing_again(ent)) return;
     unit_facegoal(ent);
     unit_runwait(ent, damage_target);
 }
@@ -1671,6 +1673,18 @@ static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
     start(ent);
     if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag;
     attack_backdate(ent, lag);
+}
+
+/* Fix (#874): once a swing's hit is dealt (wait spent) and its weapon cooldown and backswing have run out, the next
+ * swing starts, cutting the rest of the animation, as 1.29.2's does; it waited for the animation's end (the move's
+ * endfunc), so a creep Blademaster whose 1.167 s Attack outlasted his 0.994 s cooldown swung every 1.2 s and missed
+ * every sixth second of 1.29.2's hits. A shot already enters recovery at release (throw_missile). Says whether it took
+ * the tick: it turns first when the target moved. */
+static bool attack_swing_again(edict_t *ent) {
+    int32_t lag;
+    if (ent->wait > 0.0f || attack_is_cooling_down(ent) || attack_backswing_remaining(ent) > 0.0f) return false;
+    if ((lag = attack_turn(ent)) >= 0) attack_swing(ent, attack_melee, lag);
+    return true;
 }
 
 /* Weapon cooldown advances independently of the owning think callback; recovery remains move-local. */

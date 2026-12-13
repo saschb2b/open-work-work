@@ -1,0 +1,83 @@
+// The Quests dialog's frames as 1.29.2's UI\FrameDef\UI\QuestDialog.fdf names, sizes and nests them, with plain inline
+// fonts instead of its EscMenuTemplates (t_quests_menu_position.c loads it through generated/quest_dialog.h).
+Frame "FRAME" "QuestDialog" {
+    Width  0.48f,
+    Height 0.41875f,
+    Frame "BACKDROP" "QuestBackdrop" {
+        SetAllPoints,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+    }
+    Frame "TEXT" "QuestTitleValue" {
+        SetPoint TOP, "QuestDialog", TOP, 0.0, -0.03,
+        FrameFont "MasterFont", 0.011, "",
+    }
+    Frame "TEXT" "QuestSubtitleValue" {
+        SetPoint TOP, "QuestTitleValue", BOTTOM, 0.0, -0.002,
+        FrameFont "MasterFont", 0.015, "",
+    }
+    Frame "TEXT" "QuestMainTitle" {
+        Width 0.2,
+        SetPoint TOPLEFT, "QuestBackdrop", TOPLEFT, 0.033, -0.06475,
+        FrameFont "MasterFont", 0.015, "",
+        Text "QUESTSMAIN",
+    }
+    Frame "FRAME" "QuestMainContainer" {
+        Height 0.11f,
+        Width  0.21f,
+        SetPoint TOPLEFT, "QuestMainTitle", BOTTOMLEFT, -0.003, -0.002,
+    }
+    Frame "TEXT" "QuestOptionalTitle" {
+        Width 0.2,
+        SetPoint TOPLEFT, "QuestMainTitle", TOPLEFT, 0.212, 0.0,
+        FrameFont "MasterFont", 0.015, "",
+        Text "QUESTSOPTIONAL",
+    }
+    Frame "FRAME" "QuestOptionalContainer" {
+        Height 0.11f,
+        Width  0.21f,
+        SetPoint TOPLEFT, "QuestMainContainer", TOPRIGHT, 0.003, 0.00,
+    }
+    Frame "BACKDROP" "QuestDisplayBackdrop" {
+        Height 0.15f,
+        Width  0.417f,
+        SetPoint TOPLEFT, "QuestMainContainer", BOTTOMLEFT, 0.001, -0.015,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+        Frame "TEXT" "QuestDetailsTitle" {
+            Width 0.25,
+            SetPoint BOTTOMLEFT, "QuestDisplayBackdrop", TOPLEFT, 0.002, -0.001,
+            FrameFont "MasterFont", 0.013, "",
+            Text "A Quest",
+        }
+        Frame "FRAME" "QuestItemListContainer" {
+            SetPoint TOPLEFT, "QuestDetailsTitle", BOTTOMLEFT, 0.0, -0.013,
+            Height 0.057,
+            Width  0.39,
+        }
+        Frame "TEXTAREA" "QuestDisplay" {
+            SetPoint TOPLEFT, "QuestItemListContainer", BOTTOMLEFT, 0.003, 0.000,
+            SetPoint BOTTOMRIGHT, "QuestDisplayBackdrop", BOTTOMRIGHT, -0.01, 0.02,
+            FrameFont "MasterFont", 0.011, "",
+            TextAreaScrollBar "QuestDisplayScrollBar",
+            Frame "SCROLLBAR" "QuestDisplayScrollBar" {
+            }
+        }
+    }
+    Frame "GLUETEXTBUTTON" "QuestAcceptButton" {
+        Width  0.15f,
+        Height 0.03f,
+        SetPoint BOTTOM, "QuestDialog", BOTTOM, 0.0, 0.03,
+        ButtonText "QuestAcceptButtonText",
+        Frame "TEXT" "QuestAcceptButtonText" {
+            FrameFont "MasterFont", 0.013, "",
+            Text "QUESTACCEPT",
+        }
+    }
+}
+Frame "FRAME" "QuestListItem" {
+    Height 0.033,
+    Width  0.08,
+}
+Frame "FRAME" "QuestItemListItem" {
+    Height 0.012,
+    Width  0.39,
+}
