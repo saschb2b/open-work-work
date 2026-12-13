@@ -51,19 +51,21 @@ notes page and its pictures. Run `make lint` and
 
 ## 4. main and the tag
 
-Without switching branches (other sessions may share the checkout):
+Record the candidate SHA after merging the release PR. Request full CI unless the nightly run already passed
+on that SHA. Confirm the run covers the intended release commit before promotion.
 
 ```bash
-git fetch origin
-git merge-base --is-ancestor origin/main origin/dev   # main only ever fast-forwards
-git push origin origin/dev:refs/heads/main
-git tag -a vX.Y.Z -m "Open Work Work X.Y.Z" origin/dev
-git push origin vX.Y.Z
+git fetch origin dev
+candidate=$(git rev-parse origin/dev)
+gh workflow run ci.yml --ref dev
+gh run list --workflow ci.yml --branch dev --commit "$candidate"
+# After full CI passes and publication is authorized
+python3 tools/oww.py release-check "$candidate" --promote X.Y.Z
 ```
 
-If `origin/main` is not an ancestor of `origin/dev`, main has commits dev lacks: stop and ask the owner; never
-force. Pushing main also runs `docs.yml`, which deploys the documentation site and the browser build to GitHub
-Pages.
+The command verifies all platforms on that SHA, checks ancestry and pushes main and the annotated tag
+atomically. Stop on failure. Never force or substitute a newer untested commit. Pushing main also runs
+`docs.yml` for changes that affect the site or browser build.
 
 ## 5. Check what was published
 

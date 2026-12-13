@@ -16,10 +16,11 @@ and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
 | A guest's own row | race, team, colour and handicap popups enabled; the name is a plain field |
 | Every other row, for a guest | disabled, open slots too |
 | A human guest's row, for the host | only the name popup (open, close, kick); race, team, colour and handicap disabled |
-| A computer's row and its own, for the host | every popup |
+| A computer on a free map, for the host | every popup, including handicap |
 | A guest picks Orc, team 1, teal, 50% | the host sees each at once; Lock Teams (on by default) does not stop it |
 | A colour another slot shows (a player's or a computer's) | refused without a message, for the guest and the host alike |
-| Fixed Player Settings (WarChasers) | a player's handicap stays open and config permits race selection. Colour is disabled for everyone |
+| Fixed Player Settings (WarChasers) | only human players can pick their own handicap. Colour is disabled for everyone |
+| The Heroes (#1028, #1052) | the host can replace Computer (Easy) and change its race. Closed has no race arrow. Both show a plain 100% |
 | Dungeon Denizens (#1010) | the host can pick the computer's race. Computer (Normal) and 100% have no arrow |
 | Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
 | A popup the player cannot change (#827) | a plain box without its arrow: the guest's own name, every other row and Open slot on a guest's screen, every row of a saved game's lobby |
@@ -42,14 +43,22 @@ lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
 Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`,
 observe `0x10` ([observers](../games/warcraft-3/observers.md)), seat `0x20` ([moving between forces](#moving-between-forces-protocol-50)). A
 free map gives the first four. Under Fixed Player Settings, distinguish the W3I Computer type from a host adding
-a computer to a User slot. Only the former locks the name and handicap. WarChasers' fifth row is map player 11
+a computer to a User slot. Only the former locks the name. Both lock the handicap. WarChasers' fifth row is map player 11
 (`maptool -scenario`), whose W3I flags are 1. Its `config` calls `InitCustomPlayerSlots`, which explicitly enables
 the race for player 11. For fixed maps the lobby reads literal `SetPlayerRaceSelectable(Player(n), true/false)`
 calls in these two functions in call order. This covers World Editor output without executing JASS in the menu.
-Computed choices and other helpers remain outside this reader (#1019). Unspecified choices keep the W3I bit.
+The lobby reads `war3map.j`, then `scripts\war3map.j` if absent. Folder browsing skips this read.
+The reader skips branches and loops and stops at a top-level return. Otherwise even a call under `if false`
+could undo a choice. Computed arguments and other helpers remain outside this reader (#1019).
+Unspecified choices keep the W3I bit. W3I still supplies the initial race.
 An open User row shows the choice once occupied. Test with `menu_lobby_fixed_cpu.*`.
 The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
 takes the race away from everyone. Custom forces keep the team, which the force decides.
+
+Across 187 shipped 1.29.2 maps, 11 use fixed settings. Comparing `maptool -scenario` with
+`mpqtool -mpq <map> cat war3map.j` gave 97 players. The eight disagreements were all five in WarChasers
+(players 0, 1, 5, 6 and 11) and all three in TheDeathSheep, both version 18. The other nine maps use version 25
+and agree for every player.
 
 A guest's popups send its pick as a client command, `lobby_pick <race> <team> <color> <handicap>`, with its slot's
 other choices as they are. The screen does not change until the server's `svc_lobby_setup` comes back.
@@ -71,6 +80,12 @@ of the two shows them; the code keys on Fixed Player Settings, which give the sl
 show. `svc_lobby_setup` carries `[byte teams]` after the countdown and each slot's `picks` byte after its handicap, so
 a guest's screen enables the same popups the server will accept.
 
+The host publishes `lobby_picks` when setting up the lobby. Changing a User slot to a computer or reopening it
+sends only `lobby_slot`, so the mask must keep the handicap bit for a future human. `GameSetup_MayPick` checks
+the current occupant for both the arrow and the command. Under fixed settings, Open and Closed allow neither
+race nor handicap, and a computer can pick a race if the map permits it. Test with `menu_lobby_computer.*`
+and `menu_lobby_fixed_cpu.*`.
+
 ## Tests
 
 - `server_lobby_picks.a_guest_sets_its_own_slot_and_every_player_sees_it` and
@@ -83,6 +98,8 @@ a guest's screen enables the same popups the server will accept.
 - `menu_lobby_arrows.*` (`make test-menu`) checks which arrows a guest, the host and a saved game's lobby show.
 - `menu_lobby_open_rows.*` (`make test-menu`) checks that an Open or Closed row shows its name alone on a free map and
   plain picks under Fixed Player Settings.
+- `menu_lobby_races.*` loads the same W3I with and without script overrides, checking the published masks,
+  the computer's arrow and the host's race commands.
 - `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
   that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
 

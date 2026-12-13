@@ -1,9 +1,8 @@
 #include "server.h"
 #include <stdlib.h>
 
-static uint32_t SV_ClientPlayerNumber(client_t *cl) {
-    return cl->playernum < MAX_PLAYERS ? cl->playernum : 0;
-}
+/* The map player a client plays: its lobby player, or player 0 for a client without one (a game started by `map`). */
+uint32_t SV_ClientPlayerNumber(client_t const *cl) { return cl->playernum < MAX_PLAYERS ? cl->playernum : 0; }
 
 /* The game owns the mapping between lobby player numbers and client entities. */
 static edict_t *SV_ClientEdict(client_t *cl) {

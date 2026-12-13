@@ -1,5 +1,5 @@
 /* test_net_window_gates.c — buttons a server-authored edit box or list gates, and the button Enter in the box clicks
- * (uiEditBox_t.enables and .enterTarget, uiListBox_t.enables; protocol 61), as 1.29.2's Save Replay panel greyed Save
+ * (uiEditBox_t.enables and .enterTarget, uiListBox_t.enables in protocol 62), as 1.29.2's Save Replay panel greyed Save
  * until its name box held a name and Delete until a replay was picked, and saved on Enter (issue #843). */
 #include "test.h"
 #include "../client/client.h"

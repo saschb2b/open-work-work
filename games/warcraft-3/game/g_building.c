@@ -2625,6 +2625,7 @@ void G_CompleteConstruction(edict_t *building) {
     G_PlayerScoreStructureBuilt(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_FINISH);
     G_PublishEvent(building, EVENT_UNIT_CONSTRUCT_FINISH);
+    G_BotUnitReady(building); /* a computer's Farm and Altar issued stop and 851974 here in 1.29.2 (#1008) */
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         food_t const *ledger = G_GetFood(building); /* Buildings without food supply own no ledger. */
         fprintf(stderr,

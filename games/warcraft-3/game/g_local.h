@@ -3038,6 +3038,7 @@ typedef struct {
     vec2_t home, goal;
     vec2_t position; /* TeleportCaptain logical control position, not world unit coordinates */
     bool position_valid;
+    bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
     uint32_t desired;
     uint32_t disadvantage_since; /* group-flee persistence timer; valid while disadvantage_active */
     bool disadvantage_active;
@@ -3152,7 +3153,7 @@ typedef struct {
     falseTimeofday_t false_time;
 } timeOfDay_t;
 
-/* Authored terrain-fog equation selector passed to generic renderer fog presentation. */
+/* Authored terrain-fog equation selector; CS_SCENE_FOG's style, generic fogEquation_t + 1 (environmental-fog.md). */
 typedef enum {
     WC3_ENV_FOG_NONE = 0,
     WC3_ENV_FOG_LINEAR,
@@ -3541,6 +3542,8 @@ void G_BotFillGuardPosts(player_t *);
 void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
+void G_BotSendHome(edict_t *);
+bool G_BotWalksHome(edict_t const *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
 uint32_t G_BotCommandsWaiting(player_t *);
 int32_t G_BotLastCommand(player_t *);
@@ -4998,6 +5001,7 @@ void order_stop(edict_t *);
 void order_stop_cleanup(edict_t *);
 void order_stop_queued(edict_t *);
 void G_CreepGuardInit(edict_t *);
+void G_PublishGuardOrders(edict_t *);
 void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
 void G_CreepGuardDamaged(edict_t *);

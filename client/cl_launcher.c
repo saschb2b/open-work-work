@@ -13,6 +13,7 @@
 #include "client.h"
 #include "client/cl_editor.h"
 #include "client/cl_launcher.h"
+#include "client/cl_launcher_start.h"
 #include "client/cl_process.h"
 #include "client/cl_statistics.h"
 
@@ -102,8 +103,7 @@ static struct {
     bool dirty;             /* a choice config.cfg keeps */
     rect_t rects[NUM_LN], srects[NUM_LS], wrects[NUM_WC], sdialog;
     int whover;             /* the window control under the mouse (windowControl_t); -1: none */
-    uint32_t started;       /* SDL_GetTicks of the last start (Play or Editor); 0: none yet */
-    bool started_editor;    /* that start was the editor's */
+    launcherStart_t start;  /* most recent Play or Editor launch */
     bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
     bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
     SDL_Cursor *hand;       /* the pointer over a control, as a desktop app shows it */
@@ -123,8 +123,6 @@ static struct {
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
 
-#define LN_START_HOLD 1500 // milliseconds; a second Play or Editor this soon after a start is a double click: ignored
-#define LN_START_SHOW 8000 // milliseconds; how long Play and the status line say the game or the editor is starting
 #define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
 #define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
 #define LN_BG_MS 250       // milliseconds; poll interval while paused behind a running child in Steam Deck Game Mode
@@ -261,12 +259,12 @@ static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
  * are written first, so the started program reads them from config.cfg. */
 static void CL_LauncherStart(bool editor) {
     cstring_t const args[] = { editor ? "-editor" : "-play", "-data", ln.install.path, ln.tft ? "-tft" : "-roc" };
-    if (ln.started && SDL_GetTicks() - ln.started < LN_START_HOLD) return; /* a double click starts one */
+    if (CL_StartRecent(ln.start, SDL_GetTicks(), LN_START_HOLD)) return; /* a double click starts one */
     Cvar_Set("data", ln.install.path);
     Cmd_ExecuteString("writeconfig"), ln.dirty = false;
     ln.notice[0] = '\0';
     if (CL_StartSelf(args, sizeof(args) / sizeof(*args))) {
-        ln.started = SDL_GetTicks() | 1, ln.started_editor = editor;
+        ln.start = (launcherStart_t){ .tick = SDL_GetTicks(), .valid = true, .editor = editor };
         CL_StatisticsEvent(editor ? STATS_EDITOR : STATS_PLAY);
     } else
         snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
@@ -274,7 +272,7 @@ static void CL_LauncherStart(bool editor) {
 
 /* A start a moment ago, of the editor or of the game: Play and the status line say so for LN_START_SHOW. */
 static bool CL_LauncherStarting(bool editor) {
-    return ln.started && ln.started_editor == editor && SDL_GetTicks() - ln.started < LN_START_SHOW;
+    return ln.start.editor == editor && CL_StartRecent(ln.start, SDL_GetTicks(), LN_START_SHOW);
 }
 
 static void CL_LauncherActivate(int item) {
@@ -365,7 +363,7 @@ static void CL_LauncherDrawFooter(float x, float y, float w, updateStatus_t cons
     updVersion_t ver;
     bool const is_rel = UPD_ParseVersion(status->current, &ver);
 
-    if (starting) strlcpy(label, ln.started_editor ? "Starting the editor..." : "Starting Warcraft III...", sizeof(label));
+    if (starting) strlcpy(label, ln.start.editor ? "Starting the editor..." : "Starting Warcraft III...", sizeof(label));
     else if (running && !view->banner)
         strlcpy(label, run_game && run_ed ? "Game and editor running"
                      : run_ed ? "The editor is running" : "Warcraft III is running", sizeof(label));
@@ -902,7 +900,7 @@ static void CL_LauncherFrame(void) {
     if (!ln.idle && !ln.hidden) CL_LauncherStickStep(&ln.stick, SDL_GetTicks());
     CL_ReapProcesses(); /* a game or an editor it started that ended */
     if (CL_ProcessTakeFailure(&fail_ed, &fail_code)) {
-        if (ln.started && ln.started_editor == fail_ed) ln.started = 0;
+        if (ln.start.editor == fail_ed) ln.start.valid = false;
         snprintf(ln.notice, sizeof(ln.notice), "%s exited with an error (code %d). Check the log.",
                  fail_ed ? "The editor" : "Warcraft III", fail_code);
     }

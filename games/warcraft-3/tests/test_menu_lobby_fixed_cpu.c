@@ -17,7 +17,7 @@ static void check_popup(frameDef_t *row, cstring_t name, bool enabled) {
     T_ASSERT(arrow && !arrow->hidden == enabled);
 }
 
-TEST(menu_lobby_fixed_cpu, only_the_authored_computer_locks_name_and_handicap) {
+TEST(menu_lobby_fixed_cpu, both_handicaps_lock_but_only_the_map_computer_locks_its_name) {
     menuImport_t saved = mi;
     frameDef_t *row;
 
@@ -47,7 +47,7 @@ TEST(menu_lobby_fixed_cpu, only_the_authored_computer_locks_name_and_handicap) {
     row = UI_FindFrame("CreateGamePlayerSlot1");
     check_popup(row, "NameMenu", true);
     check_popup(row, "RaceMenu", false);
-    check_popup(row, "HandicapMenu", true);
+    check_popup(row, "HandicapMenu", false);
     Cmd_ExecuteString("menu_game_setup_slot_type 0 0");
     check_popup(UI_FindFrame("CreateGamePlayerSlot0"), "RaceMenu", false);
     Cmd_ExecuteString("menu_startserver");

@@ -5,6 +5,7 @@
 # package here must exist under the same name in 22.04 too.
 build-essential
 ca-certificates
+ccache
 curl
 git
 libavcodec-dev

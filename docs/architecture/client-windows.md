@@ -126,7 +126,7 @@ retained arena; it does not duplicate strings.
   returning from the console to gameplay restores it when the edit is still focused.
 - Transient `FT_LISTBOX` selection is also client-owned. The client retains the selected row and scroll fraction. List rows may use
   `display\thidden-value`: drawing hides the suffix, while command placeholder expansion returns it.
-- **Gated buttons and Enter (protocol 61, #843).** `uiEditBox_t.enables` and `uiListBox_t.enables` name a button (by its
+- **Gated buttons and Enter (protocol 62, #843).** `uiEditBox_t.enables` and `uiListBox_t.enables` name a button (by its
   frame number) that is enabled only while the box holds text or the list has a row selected; `uiEditBox_t.enterTarget`
   names the button Enter in the box clicks, when that button is enabled (Tab, and Enter in a box without one, only blur).
   `CL_WindowApplyGates` sets or clears the button's `UIFRAME_DISABLED` at the end of `CL_WindowPrepareState`, after the

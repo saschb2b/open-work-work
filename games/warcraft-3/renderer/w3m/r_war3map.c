@@ -1166,7 +1166,7 @@ void _W3M_DrawShadowCasters(void) {
 static void _W3M_SetSceneFog(void) {
     tr.shader_default.state.fogEnable = tr.viewDef.fogEnable;
     tr.shader_default.state.fogColor = tr.viewDef.fogColor;
-    tr.shader_default.state.fogParams = (vec2_t){ tr.viewDef.fogStart, tr.viewDef.fogEnd };
+    tr.shader_default.state.fogParams = R_SceneFogParams(&tr.viewDef);
 }
 
 void _W3M_DrawWorld(void) {
