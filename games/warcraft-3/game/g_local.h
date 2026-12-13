@@ -3875,6 +3875,13 @@ multiboard_t *G_MultiboardItemBoard(multiboardItem_t const *item);
 texttag_t *G_AllocTextTag(void);
 void G_FreeTextTag(texttag_t *tag);
 void G_TextTagPresentation(texttag_t *tag, bool remove);
+/* One text tag message: id names it on the client (the script's below MAX_TEXTTAGS, the game's own above), players
+ * is the mask of player numbers that see it. */
+void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t players, bool remove);
+/* hud_mine_workers.c: the Gold Mine Workers labels (docs/games/warcraft-3/economy-and-unit-presentation.md). */
+void G_UpdateMineWorkerLabels(void);
+void G_ResendMineWorkerLabels(void);
+void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
@@ -5094,6 +5101,7 @@ float S_GoldMineMiningDuration(edict_t const *);
 uint32_t S_GoldMineCapacity(edict_t const *);
 bool S_GoldMineCanHarvest(edict_t const *);
 bool S_GoldMineWorkerIsInside(edict_t const *);
+edict_t *S_GoldMineOfWorker(edict_t const *);
 bool S_MilitiaTargetOrder(edict_t *, cstring_t, edict_t *);
 void S_CancelMilitiaPairing(edict_t *);
 void S_MilitiaExpire(edict_t *);

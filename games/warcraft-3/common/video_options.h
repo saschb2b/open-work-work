@@ -127,6 +127,7 @@ static optionsRow_t const gameplay_rows[] = {
     OPT_ROW("HUD Layout:", "ui_hud_mode", opt_hud_layout, 0),
     OPT_ROW("Player Colors:", "r_player_colors", opt_player_colors, 1), /* each player's own palette (issue #490) */
     OPT_ROW("Game Timer:", "cl_game_timer", opt_toggle, 0), /* the elapsed game time under the clock (issue #564) */
+    OPT_ROW("Gold Mine Workers:", "cl_mine_workers", opt_toggle, 0), /* the worker count over a mine (issue #565) */
 };
 
 #define VIDEO_ROW_COUNT (sizeof(video_rows) / sizeof(*video_rows)) // rows; the Video page's popups below Gamma
