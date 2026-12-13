@@ -2174,9 +2174,9 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
-/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine numbers them as 1.29
- * does, 24 players and the neutrals at 24-27. Placement owners 24-27 are the neutrals in either layout. Slots 16-23 of
- * a classic map have no player: false. */
+/* Map data names players by the map's own slot numbers (MapInfo_NeutralSlot); the engine and JASS number them as 1.29
+ * does, 24 players and the neutrals at 24-27 (Player in api_player.h). Placement owners 24-27 are the neutrals in
+ * either layout. Slots 16-23 of a classic map have no player: false. */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
     return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
