@@ -2004,8 +2004,7 @@ void unit_statusdeath(edict_t *ent) {
      * attached target art must not keep following the dead unit. */
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *slot = ent->unit_state->statuses + i;
-        if (slot->level && (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART))
-            G_DestroyStatusEffectTarget(slot->code, ent);
+        if (slot->level) G_DestroyStatusEffectTarget(slot->code, ent);
     }
 }
 
@@ -2283,18 +2282,18 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
     origin = status->source_ability ? status->source_ability : status->data;
     UnitDispatchStatus(ent, status, origin, A_STATUS_REMOVE, reason);
     /* Callback can remove its own TargetArt; this second cleanup is safe and
-     * ensures ordinary expiry/dispel/replacement also retires owned visuals. */
-    if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART) FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
+     * ensures ordinary expiry/dispel/replacement also retires owned visuals.
+     * The art's status tag is its ownership: a producer that rewrites buff_flags after applying (Faerie Fire)
+     * must not leave the art on the unit, so the flag no longer gates the cleanup. */
+    FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *other = ent->unit_state->statuses + i;
         if (other != status && other->level && other->code == status->code &&
-            (other->buff_flags & WC3_STATUS_BUFF_TARGET_ART) &&
             (!other->timestamp || other->timestamp > G_Time())) {
             other_targetart_owner = true;
             break;
         }
     }
-    if ((status->buff_flags & WC3_STATUS_BUFF_TARGET_ART) && !other_targetart_owner)
-        G_DestroyStatusEffectTarget(status->code, ent);
+    if (!other_targetart_owner) G_DestroyStatusEffectTarget(status->code, ent);
     memset(status, 0, sizeof(*status));
     unit_status_track_timed_slot(ent, status);
     status_removal_stack = guard.previous;
@@ -2528,6 +2527,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             }
             unit_status_track_timed_slot(ent, status);
             if (status_replaced) S_HumanStatusApplied(ent, status);
+            if (G_BuffHasTargetArt(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
                 G_SpawnStatusEffectTarget(status->code, ent, "origin");
             unit_refreshstatusflags(ent);
@@ -2560,6 +2560,9 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     slot->next_tick = 0;
     unit_status_track_timed_slot(ent, slot);
     S_HumanStatusApplied(ent, slot);
+    /* 1.29.2 shows every buff's authored TargetArt while it lasts, whichever ability applied it; only buffs whose
+     * producer asked for it with unit_status_enabletargetart showed it here, so Earthquake's BOeq showed nothing. */
+    if (G_BuffHasTargetArt(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
         G_SpawnStatusEffectTarget(slot->code, ent, "origin");
     unit_refreshstatusflags(ent);

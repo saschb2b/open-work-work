@@ -564,6 +564,21 @@ cstring_t G_AbilityBuffArt(uint32_t buff_id) {
     return NULL;
 }
 
+/* Whether a buff names a lasting model of its own: 1.29.2 shows a buff's TargetArt at its Targetattach while the
+ * buff lasts (117 sections of the *AbilityFunc.txt do). Only TargetArt counts: a buff's EffectArt is a one-shot, such
+ * as a summon's expiry puff, and an empty or "_" entry names no art. An ability rawcode that an ability keeps as its
+ * own status marker is no buff: its section's TargetArt is the spell's one-shot impact art. */
+bool G_BuffHasTargetArt(uint32_t buff_id) {
+    char name[5] = { 0 };
+    cstring_t value;
+    AbilityBuffData_t const *row = G_AbilityBuffData(buff_id);
+    if (!buff_id || G_AbilityData(buff_id)->id == buff_id) return false;
+    memcpy(name, &buff_id, 4);
+    if (!(value = FindConfigValue(name, "TargetArt"))) value = FindConfigValue(name, "Targetart");
+    if (!value && row->id == buff_id) value = row->targetArt;
+    return W3_AssetPath(value) != NULL;
+}
+
 void G_EffectValidateTarget(edict_t *effect) {
     if (!effect->goalentity || !effect->goalentity->inuse ||
         effect->goalentity->spawn_time != effect->damage) {
