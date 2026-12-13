@@ -1,0 +1,37 @@
+// The Message Log's frames as 1.29.2's UI\FrameDef\UI\LogDialog.fdf names, sizes and nests them, with plain inline
+// fonts instead of its EscMenuTemplates (t_log_dialog_position.c binds them through generated/log_dialog.h).
+Frame "FRAME" "LogDialog" {
+    Width 0.384f,
+    Height 0.432f,
+    Frame "BACKDROP" "LogBackdrop" {
+        SetAllPoints,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+    }
+    Frame "TEXT" "LogTitle" {
+        SetPoint TOP, "LogDialog", TOP, 0.0, -0.03,
+        FrameFont "MasterFont", 0.013, "",
+        Text "MESSAGE_LOG",
+    }
+    Frame "GLUETEXTBUTTON" "LogOkButton" {
+        Width 0.13, Height 0.035,
+        SetPoint BOTTOM, "LogDialog", BOTTOM, 0.0, 0.03,
+        ButtonText "LogOkButtonText",
+        Frame "TEXT" "LogOkButtonText" {
+            FrameFont "MasterFont", 0.013, "",
+            Text "OK",
+        }
+    }
+    Frame "BACKDROP" "LogAreaBackdrop" {
+        Width 0.32, Height 0.295,
+        SetPoint BOTTOM, "LogOkButton", TOP, 0.0, 0.01125,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+        Frame "TEXTAREA" "LogArea" {
+            Width 0.30675, Height 0.265,
+            SetPoint LEFT, "LogAreaBackdrop", LEFT, 0.00725, -0.000625,
+            FrameFont "MasterFont", 0.011, "",
+            TextAreaScrollBar "LogAreaScrollBar",
+            Frame "SCROLLBAR" "LogAreaScrollBar" {
+            }
+        }
+    }
+}

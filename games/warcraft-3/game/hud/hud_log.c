@@ -10,7 +10,10 @@
 void UI_LoadHudLog(void) {
     if (hud.log.LogDialog) return;
     if (!LogDialog_Load(&hud.log)) return;
+    /* LogDialog.fdf gives no anchor; 1.29.2 lifts the Log 0.0485 above the screen's centre, just under the top bar.
+     * It sat centred, about 50 px lower at 800x600, until measured (#815). */
     UI_CenterFrame(hud.log.LogDialog);
+    UI_SetPoint(hud.log.LogDialog, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.0485f);
     UI_SetOnClick(hud.log.LogOkButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
 }
 

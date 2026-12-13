@@ -173,11 +173,11 @@ TEST(wc3_chat_dialog, history_lists_the_lines_and_single_player_keeps_the_log) {
             "[Fixture Allies] " CD_HOST ": push mid|n[Fixture All] " CD_HOST ": gg");
     cd_end();
 
-    /* The fixture has no LogDialog.fdf, so the Log writes nothing here; what matters is no Messaging dialog. */
     cd_seat(true);
+    UI_LoadHudLog(); /* the test world loads no HUD; UI_LoadHud would */
     T_ASSERT(G_IsSinglePlayer());
     cd_command(0, 1, (cstring_t[]){ "log" });
-    T_NE(cd_window, BZ_WC3_WINDOW_CHAT);
+    T_EQ(cd_window, BZ_WC3_WINDOW_LOG);
     cd_command(0, 2, (cstring_t[]){ "chatto", "all" });
     T_NE(cd_window, BZ_WC3_WINDOW_CHAT);
     cd_end();
