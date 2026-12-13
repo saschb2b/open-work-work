@@ -100,7 +100,8 @@ typedef struct {
     frameDef_t *required_rows[MAX_UI_CLASSES], *optional_rows[MAX_UI_CLASSES], *quest_item_rows[MAX_UI_CLASSES];
     uint32_t required_row_count, optional_row_count, quest_item_row_count;
     LogDialog_t log;
-    char log_text[WC3_MESSAGE_LOG_TEXT_SIZE];
+    ChatDialog_t chat; /* a multiplayer game's Messaging dialog (hud_chat.c), F12's instead of the Log */
+    char log_text[WC3_MESSAGE_LOG_TEXT_SIZE]; /* the Log's text, or the Messaging dialog's history (hud_log.c) */
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
     uint32_t options_gameplay_rows; /* popup rows the Gameplay page has below Difficulty (UI_ConfigureGameMenuGameplay) */
@@ -285,6 +286,7 @@ void UI_ShowQuests(edict_t *ent);
 
 /* Message log (hud_log.c) */
 void UI_MessageLogAppend(edict_t *ent, cstring_t text);
+cstring_t UI_MessageLogText(gameClient_t const *client, cstring_t separator);
 void UI_ShowLog(edict_t *ent);
 void UI_ShowAllies(edict_t *ent);
 void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type);

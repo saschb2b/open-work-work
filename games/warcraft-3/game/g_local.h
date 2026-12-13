@@ -820,6 +820,14 @@ typedef struct {
  * player's first chat or chat box, which fixes its allies or everyone; chatto picks another. */
 typedef enum { CHAT_TO_UNSET, CHAT_TO_ALL, CHAT_TO_ALLIES, CHAT_TO_OBSERVERS, CHAT_TO_PLAYER, CHAT_TO_COUNT } chatTo_t;
 
+/* What a player's Messaging dialog offers (G_ChatChoices for hud_chat.c): Enter's target, the Send to Player popup's
+ * players by number (the other humans who play) and the one it shows, and whether the player only watches. */
+typedef struct {
+    chatTo_t to;
+    uint32_t players[MAX_PLAYERS], count, shown;
+    bool watches;
+} chatChoices_t;
+
 /* Game-owned player state and HUD authoring caches; the universal client receives only authored results. */
 struct client_s {
     player_t ps;
@@ -4742,6 +4750,9 @@ bool G_ChatCheatOn(chatCheatFlag_t flag); /* any player's: for the natives that 
 float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+void G_ChatChoices(gameClient_t *client, chatChoices_t *out);
+cstring_t G_ChatToName(chatTo_t to);
+void UI_WriteChatDialog(edict_t *ent, bool refresh);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
 cstring_t G_CurrentSyncPrefix(void);
 cstring_t G_CurrentSyncData(void);
