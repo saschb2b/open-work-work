@@ -149,23 +149,35 @@ uint32_t I2S(jass_t *j) {
     snprintf(buffer, sizeof(buffer), "%d", i);
     return jass_pushstring(j, buffer);
 }
+/* A real as 1.29.2's R2S and R2SW print it, measured on probe r2s.w3m (2026-12-13, custom-map-script-contracts.md):
+ * halves round away from zero (R2SW(2.5,0,0) is "3.0"), the decimals are counted in float (R2SW(1.2345678,0,9) is
+ * "1.234567760"), at least one decimal is printed (R2SW(53,0,0) is "53.0", a negative precision counts as 0), and
+ * width pads with spaces after the sign until the integer digits and the requested decimals fill it
+ * (R2SW(53.25,8,2) is "    53.25", R2SW(-0.5,5,0) is "-    1.0"). printf's "%*.*f" did none of that. */
+static void G_FormatReal(char *out, size_t size, float r, int32_t width, int32_t precision) {
+    static uint32_t const scales[] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000 };
+    /* TODO: precisions past 9, infinities and NaN are not measured; 9 is the most decimals a uint32_t scale holds. */
+    int32_t const prec = precision < 0 ? 0 : MIN(precision, 9);
+    char digits[48];
+    if (!isfinite(r)) {
+        snprintf(out, size, "%f", (double)r);
+        return;
+    }
+    float const a = fabsf(r), ipart = floorf(a), scaled = (a - ipart) * (float)scales[prec];
+    double whole = ipart;
+    uint32_t frac = (uint32_t)(scaled + 0.5f);
+    if (frac >= scales[prec]) whole += 1.0, frac -= scales[prec];
+    int const n = snprintf(digits, sizeof(digits), "%.0f", whole);
+    snprintf(out, size, "%s%*s%s.%0*u", r < 0 ? "-" : "", MAX(width - n - prec, 0), "", digits, MAX(prec, 1), frac);
+}
 uint32_t R2S(jass_t *j) {
-    float r = jass_checknumber(j, 1);
-    char buffer[64] = { 0 };
-    snprintf(buffer, sizeof(buffer), "%f", r);
+    char buffer[64];
+    G_FormatReal(buffer, sizeof(buffer), jass_checknumber(j, 1), 0, 3);
     return jass_pushstring(j, buffer);
 }
 uint32_t R2SW(jass_t *j) {
-    float r = jass_checknumber(j, 1);
-    int32_t width = jass_checkinteger(j, 2);
-    int32_t precision = jass_checkinteger(j, 3);
-    /* Clamp to safe values so the formatted float fits in the 64-byte buffer.
-     * A floating-point number needs at most ~25 chars; add width up to 32
-     * and precision up to 16 for a safe upper bound well within 64 bytes. */
-    if (width < 0 || width > 32) width = 0;
-    if (precision < 0 || precision > 16) precision = 6;
     char buffer[64];
-    snprintf(buffer, sizeof(buffer), "%*.*f", (int)width, (int)precision, (double)r);
+    G_FormatReal(buffer, sizeof(buffer), jass_checknumber(j, 1), jass_checkinteger(j, 2), jass_checkinteger(j, 3));
     return jass_pushstring(j, buffer);
 }
 uint32_t SubString(jass_t *j) {
