@@ -3749,7 +3749,7 @@ int32_t G_NearestCliffLevel(vec2_t const *p);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
 /* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
 typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);
-bool G_WalkFreeSpotRings(vec2_t const *centre, float step, freeSpotFits_t fits, void *ctx, vec2_t *out);
+bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out);
 void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point);
 bool SP_FindUnitExitPosition(edict_t *producer, edict_t *unit, vec2_t *out, float *angle);
 edict_t *SP_SpawnAtLocation(uint32_t, uint32_t, vec2_t const *);

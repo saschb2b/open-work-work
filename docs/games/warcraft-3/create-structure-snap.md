@@ -23,13 +23,14 @@ kept the asked point exactly. A player's build order snaps through `G_SnapBuildi
    the south row, north up the east column, west along the north row and south down the west column, testing each spot
    after its step. The first spot that fits is taken: (0, -64), (64, -64), (64, 0), (64, 64), (0, 64), (-64, 64),
    (-64, 0), (-64, -64), then the second ring from (-64, -128).
-4. **No spot.** Up to 31 rings, as the unit search. A structure that fits nowhere keeps the snapped centre: a Ziggurat
-   on a map without Blight stands where it snapped.
+4. **Search limit.** A structure searches at most 16 rings of 64. On each axis, truncate the candidate centre
+   toward zero to a multiple of 64. It must be within 1024 of the snapped request. A structure with no fitting
+   spot inside this limit keeps its snapped centre. Walking units still search 31 rings of 32.
 
 `G_PlaceCreatedStructure` (`games/warcraft-3/game/g_create_structure.c`) does this in `unit_create` before the
 structure spawns, so its own footprint is not baked under the search. The ring walk is `G_WalkFreeSpotRings`
 (`games/warcraft-3/game/g_spawn.c`), shared with the unit search. The test is
-`games/warcraft-3/game/tests/t_create_structure_snap.c`.
+`games/warcraft-3/game/tests/t_create_structure_snap.c`, with the boundary cases in `t_create_structure_spot_limit.c`.
 
 ## Measured
 
@@ -53,9 +54,30 @@ frame, keep it: a removed Ziggurat still counts as a living Blight source until 
 ([#984](https://github.com/saschb2b/open-work-work/issues/984),
 [Blight](blight.md#blight-dispel-keeps-a-living-sources-blight)).
 
+### The last ring in 1.29.2
+
+`tools/parity/probes/create-structure-limit.j` leaves exactly one buildable footprint. This prevents a Ziggurat's
+own Blight changing the next trial. Run it on the generated flat map with `route_probe.splice` without a map name,
+then `python3 tools/oww.py retail MAP --result spot.txt`. The probe requests a structure from each cardinal and
+diagonal direction at 14 through 18 steps. Change the four probe globals to repeat these runs. Each coordinate
+applies to both axes.
+
+| kind | centre | size | blight | Requests that reached the site on ring 16 |
+| --- | ---: | ---: | ---: | --- |
+| uzig | 1056 | 6 | 1024 | west, south and south-west |
+| uzig | 32 | 6 | 0 | west, south and south-west |
+| uzig | -992 | 6 | -1152 | east, north and north-east |
+| hhou | 0 | 4 | unused | all eight |
+
+All reached the site on rings 14 and 15. None reached it on 17 or 18. The negative Blight point paints
+corner -1024 because of [the cast in SetBlightPoint](blight.md). These observations fit the per-axis limit
+above. At site 1056 the grid coordinate is 1024. It lies 992 from a request at 32, but 1056 from one at
+2080. That explains why the Ziggurat in `create-dispel-grid.j` stays at (2080, 2080) even though a Ziggurat
+near zero can reach the same patch ([#1077](https://github.com/saschb2b/open-work-work/issues/1077)).
+
 ## Not matched yet
 
-- **Not measured:** a structure that fits nowhere (kept at its snapped centre, as a unit is), Naga structures in
+- **Not measured:** Naga structures in
   shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
   Haunted Gold Mine without a mine stands where it snapped in both games).
 

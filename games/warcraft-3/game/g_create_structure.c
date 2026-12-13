@@ -8,11 +8,13 @@
 #define CREATE_GRID 64.0f // world units; the build grid a created structure's footprint corners stay on
 #define CREATE_CELL 32.0f // world units; one pathing cell, one path-texture texel, half a grid step
 #define CREATE_BLOCKERS 4 // entities; bounded broad-phase results, any hit rejects the spot
+#define CREATE_RINGS 16 // build grid steps; 1.29.2 reaches a Farm site 1024 away on either axis but not 1088 (#1077)
 
 /* One CreateUnit structure placement: the type's path texture and its preventPlace and requirePlace flags. */
 typedef struct {
     pathTex_t *pt;
     uint8_t prevent, require;
+    vec2_t centre; // snapped request, kept throughout the ring walk
 } createPlace_t;
 
 static box2_t create_footprint; /* the footprint G_CreatedStructureBlocker tests units against */
@@ -36,6 +38,13 @@ static bool G_CreatedStructureFits(void *ctx, vec2_t const *at) {
     createPlace_t const *place = ctx;
     pathTex_t const *pt = place->pt;
     edict_t *blockers[CREATE_BLOCKERS];
+    /* #1077: the unit search's 31 rings sent structures too far. On the last build ring, compare the
+     * candidate's grid coordinate truncated toward zero with the snapped request. A site at 1056 is in
+     * reach from 32 but not 2080. At negative sites the asymmetry reverses. */
+    float const gx = truncf(at->x / CREATE_GRID), gy = truncf(at->y / CREATE_GRID);
+    if (fabsf(gx - place->centre.x / CREATE_GRID) > CREATE_RINGS ||
+        fabsf(gy - place->centre.y / CREATE_GRID) > CREATE_RINGS)
+        return false;
     FOR_LOOP(y, pt->height) FOR_LOOP(x, pt->width) {
         vec2_t const cell = { at->x + ((float)x + 0.5f - (float)pt->width * 0.5f) * CREATE_CELL,
                               at->y + ((float)y + 0.5f - (float)pt->height * 0.5f) * CREATE_CELL };
@@ -60,21 +69,20 @@ static float G_CreatedStructureSnap(float v, uint32_t texels) {
 
 /* CreateUnit's place for a structure with a path texture: the snapped centre, or when its footprint does not fit
  * there, the first spot that fits on rings of grid steps round it, walked as the unit free-spot search walks its
- * cells (G_WalkFreeSpotRings). A structure that fits nowhere keeps the snapped centre and overlaps, as a unit does;
- * that case is not measured in 1.29.2. */
+ * cells (G_WalkFreeSpotRings). A structure that fits nowhere keeps the snapped centre and overlaps. */
 void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point) {
     pathTex_t *pt = G_UnitIsBuilding(building_id) ? M_LoadPathTex(G_UnitData(building_id)->pathingTexture) : NULL;
     UnitBalance_t const *balance = G_UnitBalance(building_id);
     UnitUI_t const *ui = G_UnitUI(building_id);
     createPlace_t place = { pt, G_PlacementFlags(balance->preventPlace ? balance->preventPlace : ui->preventPlace),
                             G_PlacementFlags(balance->requirePlace ? balance->requirePlace : ui->requirePlace) };
-    vec2_t snapped;
     if (!pt) return;
-    snapped = MAKE(vec2_t, G_CreatedStructureSnap(point->x, pt->width), G_CreatedStructureSnap(point->y, pt->height));
-    *point = snapped;
-    if (!G_CreatedStructureFits(&place, &snapped) &&
-        !G_WalkFreeSpotRings(&snapped, CREATE_GRID, G_CreatedStructureFits, &place, point) && ++level.spawn_overlaps == 1)
+    place.centre = MAKE(vec2_t, G_CreatedStructureSnap(point->x, pt->width), G_CreatedStructureSnap(point->y, pt->height));
+    *point = place.centre;
+    if (!G_CreatedStructureFits(&place, point) &&
+        !G_WalkFreeSpotRings(&place.centre, CREATE_GRID, CREATE_RINGS, G_CreatedStructureFits, &place, point) &&
+        ++level.spawn_overlaps == 1)
         fprintf(stderr, "WC3 CreateUnit: no clear place for structure %.4s near (%.1f, %.1f); placed overlapping, later "
-                "ones on this map are not logged\n", (cstring_t)&building_id, snapped.x, snapped.y);
+                "ones on this map are not logged\n", (cstring_t)&building_id, point->x, point->y);
     gi.MemFree(pt);
 }

@@ -1436,16 +1436,16 @@ bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *o
     if (G_CanRepositionUnitAt(unit, requested)) return true;
     vec2_t const cell = G_UnstuckCellCenter(requested);
     unitSpotCtx_t ctx = { unit, G_NearestCliffLevel(requested) };
-    return G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, G_UnitFitsAt, &ctx, out);
+    return G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, UNSTUCK_RINGS, G_UnitFitsAt, &ctx, out);
 }
 
 /* The ring walk of 0x8bf620 (scanner 0x8c06e0, mode 2), shared by the unit search above in 32-unit cells and by
- * CreateUnit's structures in 64-unit steps (G_PlaceCreatedStructure, #684): up to UNSTUCK_RINGS rings round CENTRE,
+ * CreateUnit's structures in 64-unit steps (G_PlaceCreatedStructure, #684): each search sets its own ring limit,
  * each from its south-west corner east along the south row, north up the east column, west along the north row and
  * south down the west column, testing each spot after its step. OUT is written only when a spot fits. */
-bool G_WalkFreeSpotRings(vec2_t const *centre, float step, freeSpotFits_t fits, void *ctx, vec2_t *out) {
+bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out) {
     static int const dir[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
-    for (int ring = 1; ring <= UNSTUCK_RINGS; ring++) {
+    for (int ring = 1; ring <= rings; ring++) {
         int x = -ring, y = -ring;
         FOR_LOOP(side, 4) FOR_LOOP(i, 2 * ring) {
             vec2_t spot;
