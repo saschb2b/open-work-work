@@ -51,6 +51,7 @@ window.OWW = (() => {
       const btn = e.target.closest('[data-set-edition]');
       if (!btn) return;
       applyEdition(btn.dataset.setEdition, true);
+      window.trackSiteEvent?.('edition', { edition: btn.dataset.setEdition });
     });
   }
 
@@ -87,7 +88,10 @@ window.OWW = (() => {
 
   function initShowcaseTabs() {
     const tabs = [...document.querySelectorAll('.stage-tab')];
-    function activate(current) {
+    function activate(current, initial = false) {
+      if (!initial && current.getAttribute('aria-selected') !== 'true') {
+        window.trackSiteEvent?.('feature', { tab: current.getAttribute('aria-controls') });
+      }
       for (const tab of tabs) {
         const active = tab === current;
         tab.setAttribute('aria-selected', String(active));
@@ -95,7 +99,7 @@ window.OWW = (() => {
         document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
       }
     }
-    if (tabs.length) activate(tabs[0]);
+    if (tabs.length) activate(tabs[0], true);
     tabs.forEach((tab, index) => {
       tab.addEventListener('click', () => activate(tab));
       tab.addEventListener('keydown', (event) => {
@@ -128,6 +132,10 @@ window.OWW = (() => {
       img.alt = srcImg.alt || '';
       cap.textContent = trigger.dataset.caption || srcImg.alt || '';
       dialog.showModal();
+      window.trackSiteEvent?.('screenshot', {
+        file: trigger.pathname.split('/').pop(),
+        from: trigger.closest('#gallery') ? 'gallery' : 'features',
+      });
     });
 
     closeBtn.addEventListener('click', () => dialog.close());

@@ -37,3 +37,24 @@ and that going back restores a pending dialog only until dismissal or the ten-mi
 Keep the data requirement aligned with [first-run setup](first-run-setup.md), compatibility claims with
 [what plays](games/warcraft-3/progress-report.md) and frame rates with the
 [benchmark conditions](games/warcraft-3/performance.md).
+
+## Umami events
+
+The homepage, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
+Page views are limited to `saschb2b.github.io` and omit queries and fragments. The wiki and browser engine
+are separate builds. The product pages count links to them without adding tracking inside the game.
+
+| Event | How to read it |
+| --- | --- |
+| `go-download` | Which link led to downloads (`from`) and which platform it suggested |
+| `download` | A file click, with `platform`, release `version`, `file` and `slot` (`best` or `list`). The browser cannot confirm installation or completion. |
+| `thanks-open` | The dialog appeared after a click or on return. Filter `on=download` to exclude restored dialogs. |
+| `outbound` | External destination and placement. Filter `to=coffee` and `from=thanks` for the support prompt. |
+| `navigate`, `go-wiki`, `go-play` | Section navigation, documentation visits from product links and browser port clicks |
+| `feature`, `edition`, `screenshot` | Feature tab changes, theme choices and screenshot opens |
+| `requirements`, `install-guide` | Expanded prerequisites and platform instructions |
+
+Use the direct event API in `web/assets/analytics.js`. Umami's automatic link tracking cancels the original
+click and navigates itself, which interferes with the download dialog and lightbox. Keep navigation independent
+of analytics. Run `node --test tests/test_site_analytics.cjs` for local checks with a recording stub.
+For browser testing, intercept the collector's `/api/send` requests locally to avoid recording test traffic.

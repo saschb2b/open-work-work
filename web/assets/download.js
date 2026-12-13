@@ -111,8 +111,8 @@
     let opener = null;
     let pressedOutside = false;
 
-    const owe = (file) => {
-      try { sessionStorage.setItem(KEY, JSON.stringify({ file, at: Date.now() })); } catch (_) { /* ignore */ }
+    const owe = (file, platform) => {
+      try { sessionStorage.setItem(KEY, JSON.stringify({ file, platform, at: Date.now() })); } catch (_) { /* ignore */ }
     };
     const settle = () => {
       try { sessionStorage.removeItem(KEY); } catch (_) { /* ignore */ }
@@ -128,7 +128,7 @@
       return null;
     };
 
-    function openThanks(fileName) {
+    function openThanks(fileName, platform, on) {
       if (dialog.open) return;
       if (fileBadge) {
         if (fileName) {
@@ -139,6 +139,7 @@
         }
       }
       dialog.showModal();
+      window.trackSiteEvent?.('thanks-open', { platform, on });
     }
 
     document.addEventListener('click', (e) => {
@@ -146,14 +147,15 @@
       if (!link || dialog.open || e.defaultPrevented) return;
       opener = link;
       const fileName = link.pathname.split('/').pop();
-      owe(fileName);
-      setTimeout(() => openThanks(fileName), 60);
+      const platform = link.closest('.os-row').dataset.os;
+      owe(fileName, platform);
+      setTimeout(() => openThanks(fileName, platform, 'download'), 60);
     });
 
     window.addEventListener('pageshow', () => {
       const kept = owed();
       if (!kept || dialog.open) return;
-      openThanks(kept.file || '');
+      openThanks(kept.file || '', kept.platform || 'unknown', 'return');
     });
 
     const closeBtn = dialog.querySelector('.thanks-close');

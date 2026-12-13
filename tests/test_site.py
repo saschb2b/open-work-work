@@ -44,6 +44,20 @@ class SiteTest(unittest.TestCase):
         subprocess.run([sys.executable, ROOT / "tools/build_site.py", cls.site], check=True)
         cls.pages = {name: Page(cls.site / name) for name in ("index.html", "download/index.html", "404.html")}
 
+    def test_analytics(self):
+        for page in self.pages.values():
+            scripts = [attrs for tag, attrs in page.tags if tag == "script"]
+            trackers = [s for s in scripts if s.get("src") == "https://umami.saschb2b.com/script.js"]
+            self.assertEqual(len(trackers), 1)
+            tracker = trackers[0]
+            self.assertEqual(tracker["data-website-id"], "36f41165-fdc5-492d-8d50-a4403efc5134")
+            self.assertEqual(tracker["data-domains"], "saschb2b.github.io")
+            self.assertEqual(tracker["data-exclude-hash"], "true")
+            self.assertEqual(tracker["data-exclude-search"], "true")
+            self.assertIn("defer", tracker)
+            self.assertEqual(sum(s.get("src", "").endswith("/analytics.js") for s in scripts), 1)
+            self.assertNotIn("data-umami-event", page.html)
+
     def test_layout(self):
         for folder in ("docs", "play"):
             self.assertEqual((self.site / folder / "index.html").read_text(encoding="utf-8"), "existing")

@@ -95,6 +95,8 @@ jobs:
         run: mkdocs build --strict -d site/docs
       - name: Check product pages against the built wiki
         run: SITE_DOCS=site/docs python3 tests/test_site.py
+      - name: Check website interactions without sending analytics
+        run: node --test tests/test_site_analytics.cjs
 
   test:
     name: build and test (Linux)
