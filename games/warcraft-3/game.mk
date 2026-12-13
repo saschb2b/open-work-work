@@ -525,6 +525,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_arrows.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_computer.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_countdown.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_fixed_cpu.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_handicap.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_join.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_observers.c \
@@ -682,7 +683,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/FixedSettings.w3m pack "$$@"
 	@# The lobby's slot list: Forces.w3m names two forces over their slots, Plain.w3m has none (wc3fixturegen.py).
-	@for kind in forces plain; do \
+	@for kind in forces fixedcpu plain; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/SlotListMap-$$kind $$kind || exit 1; \
 		set --; for f in $(TESTS_RES_DIR)/SlotListMap-$$kind/*; do \
 			set -- "$$@" "$$f" "$${f##*/}"; done; \

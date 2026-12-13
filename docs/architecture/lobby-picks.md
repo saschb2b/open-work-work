@@ -19,7 +19,8 @@ and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
 | A computer's row and its own, for the host | every popup |
 | A guest picks Orc, team 1, teal, 50% | the host sees each at once; Lock Teams (on by default) does not stop it |
 | A colour another slot shows (a player's or a computer's) | refused without a message, for the guest and the host alike |
-| Fixed Player Settings (WarChasers) | the handicap stays open; the race where the W3I marks the player race selectable; colour disabled for everyone |
+| Fixed Player Settings (WarChasers) | a player's handicap stays open and config permits race selection. Colour is disabled for everyone |
+| Dungeon Denizens (#1010) | the host can pick the computer's race. Computer (Normal) and 100% have no arrow |
 | Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
 | A popup the player cannot change (#827) | a plain box without its arrow: the guest's own name, every other row and Open slot on a guest's screen, every row of a saved game's lobby |
 
@@ -38,8 +39,14 @@ lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
 
 Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`,
 observe `0x10` ([observers](../games/warcraft-3/observers.md)), seat `0x20` ([moving between forces](#moving-between-forces-protocol-50)). A
-free map gives the first four. Fixed Player Settings leaves the handicap, and the race where the W3I player has the race
-selectable flag (the same rule `w3_jassgen.c` follows). The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
+free map gives the first four. Under Fixed Player Settings, distinguish the W3I Computer type from a host adding
+a computer to a User slot. Only the former locks the name and handicap. WarChasers' fifth row is map player 11
+(`maptool -scenario`), whose W3I flags are 1. Its `config` calls `InitCustomPlayerSlots`, which explicitly enables
+the race for player 11. For fixed maps the lobby reads literal `SetPlayerRaceSelectable(Player(n), true/false)`
+calls in these two functions in call order. This covers World Editor output without executing JASS in the menu.
+Computed choices and other helpers remain outside this reader (#1019). Unspecified choices keep the W3I bit.
+An open User row shows the choice once occupied. Test with `menu_lobby_fixed_cpu.*`.
+The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
 takes the race away from everyone. Custom forces keep the team, which the force decides.
 
 A guest's popups send its pick as a client command, `lobby_pick <race> <team> <color> <handicap>`, with its slot's
