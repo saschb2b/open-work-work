@@ -255,11 +255,11 @@ with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #7
 ([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
 hung from its position unwrapped, its left edge on it.
 
-Two differences remain, both in the shared text renderer: our FRIZQT glyphs are as wide as 1.29.2's but advance 1-2 px
+One difference remains, in the shared text renderer: our FRIZQT glyphs are as wide as 1.29.2's but advance 1-2 px
 more each, so a line runs about 4.5 % longer ("Pick The Hero Of" at size 15: 183 px there, 192 here) and a size 20
-"Of Your Choice!" wraps once more; and 1.29.2 keeps on the line the glyph of a long word that crosses the wrap width,
-where `R_WrapBefore` moves it to the next line (#905, #906). Together they put 11 letters of a size 20 word on a line
-where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
+"Of Your Choice!" wraps once more (#905). Until #906 `R_WrapBefore` also moved the glyph of a long word that crosses
+the wrap width to the next line, where 1.29.2 keeps it ([text line breaking](../../text-line-breaking.md)); together
+they put 11 letters of a size 20 word on a line where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
 
 ```bash
 build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \
