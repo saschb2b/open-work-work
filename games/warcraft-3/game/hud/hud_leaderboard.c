@@ -144,6 +144,7 @@ void UI_LoadHudLeaderboards(void) {
 
     /* The board column, at the TimerDialog's top and edge inset; UI_WriteLeaderboard moves it below a multiboard. */
     if (hud.leaderboard.Leaderboard) {
+        hud.leaderboard_width = hud.leaderboard.Leaderboard->Width;
         ResetFramePoints(hud.leaderboard.Leaderboard);
         UI_SetPoint(hud.leaderboard.Leaderboard,
                     FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
@@ -166,7 +167,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
     leaderboard_t *board;
     frameDef_t *root, *backdrop, *title, *container;
     leaderboardLayout_t layout;
-    float top_y, mb_bottom;
+    float top_y, mb_bottom, row;
     uint32_t player, parent;
 
     if (!ent || !ent->client) return;
@@ -189,14 +190,22 @@ void UI_WriteLeaderboard(edict_t *ent) {
         return;
     }
 
-    /* Alone the board keeps the stock top position, below the timer dialog row when it was laid out while a dialog
-     * showed (#485). 1.29.2 hangs a shown multiboard above it, whichever was displayed first (#466): the leaderboard
-     * then sits HUD_BOARD_STACK_GAP below the multiboard. */
+    /* 1.29.2 hangs a shown multiboard above the board, whichever was displayed first (#466): the leaderboard then
+     * sits HUD_BOARD_STACK_GAP below the multiboard. Alone it hangs from the timer dialog row its viewer sees, its
+     * left edge at the row's left end and its right edge kept, so at 16:9, where the row stands right of the board
+     * column, it shrinks to its title's first letters and its values (Map Tong Hop's "zMidouz" under "Duel in:",
+     * #521); with no dialog it is at the stock top, LeaderBoard.fdf's width. It kept that place and width under a
+     * dialog before, and covered the dialog's title.
+     * TODO: past a 1.87:1 screen the row's left end is right of the Classic HUD's board column and the span is
+     * negative; retail is not measured there. */
     mb_bottom = UI_MultiboardBottom(ent->client);
+    row = mb_bottom > 0.0f ? 0.0f : UI_TimerDialogRowWidth(player);
     top_y = mb_bottom > 0.0f ? mb_bottom + HUD_BOARD_STACK_GAP
-                             : HUD_HERO_SHORTCUT_TOP_Y + UI_BoardsBelowTimerOffset(ent->client);
-    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT,
-                -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
+                             : HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
+    ResetFramePoints(root);
+    root->Width = hud.leaderboard_width; /* both anchors below make it anchor-sized (UI_ApplyFramePoints) */
+    if (row > 0.0f) UI_SetPoint(root, FRAMEPOINT_TOPLEFT, &hud.corner, FRAMEPOINT_TOPRIGHT, -row, -top_y);
+    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06
     if (WC3_HUMAN06_DEBUG_ENABLED())
         fprintf(stderr, "Human06Diag leaderboard draw client=%u board=%p items=%u label=\"%s\" displayed=0x%08x\n",
@@ -239,6 +248,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(WC3_LAYER_LEADERBOARD);
     UI_WriteBoardColumn(ent->client);
+    if (row > 0.0f) UI_WriteFrame(&hud.corner);
     /* The board keeps LeaderBoard.fdf's width; it was sized to its widest text, so long labels widened it (#496). */
     UI_WriteFrameWithChildren(root, &hud.boards);
     parent = UI_GetWrittenFrameNumber(container);

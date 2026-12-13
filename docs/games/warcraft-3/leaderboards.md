@@ -55,6 +55,7 @@ The geometry, measured in retail on probe maps at 960 px per UI unit (constants 
 | Long label | "This is a really long leaderboard label for width" with 12345 draws "This is a really", then 12345: cut 0.004-0.009 before the value's text |
 | Word wider than the column | cut at its first letter that does not fit ("WWWW...") |
 | `\|n` in a label | both lines draw, centred on the row, over the neighbouring rows |
+| Below a timer dialog, no multiboard | left edge at the dialog row's left end, right edge kept: at 16:9 about 30 px wide, the title's first letters, each row's value and no letter of its label ([Boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs)) |
 
 The probes are copies of `Maps/(2)BootyBay.w3m` whose `main` starts a 0.5 s timer that builds the board with
 `CreateLeaderboardBJ` and `LeaderboardAddItemBJ`; retail ran under GE-Proton's Wine on a hidden display, as in

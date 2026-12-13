@@ -26,27 +26,36 @@ static uint32_t TimerDialogSlots(void) {
     return PlayerSlots(players);
 }
 
-/* Lays out every displayed board for the client slots in `slots`. */
-static void LayOutBoards(uint32_t slots) {
+/* Client slots that see a map multiboard. */
+static uint32_t MultiboardSlots(void) {
+    uint32_t slots = 0;
+    FOR_LOOP(i, MAX_MULTIBOARDS) if (level.multiboards[i].inuse) slots |= level.multiboards[i].displayed_clients;
+    return slots & ~level.multiboard_suppressed_clients;
+}
+/* Lays out every displayed board for the client slots in `slots`, and the leaderboards of those in `lone` too. */
+static void LayOutBoards(uint32_t slots, uint32_t lone) {
     FOR_LOOP(i, MAX_MULTIBOARDS) {
         multiboard_t *board = &level.multiboards[i];
         if (board->inuse) board->laid_out_clients |= board->displayed_clients & slots;
     }
     FOR_LOOP(i, ARRAY_COUNT(level.leaderboards)) {
         leaderboard_t *board = level.leaderboards[i];
-        if (board->inuse) board->laid_out_clients |= board->displayed_clients & slots;
+        if (board->inuse) board->laid_out_clients |= board->displayed_clients & (slots | lone);
     }
 }
 
 /* A displayed board not laid out with a dialog showing is one displayed since the last frame, or one that waits for
  * the dialog: every hide lays waiting boards out (G_TimerDialogsHidden), so only the first kind meets no dialog here.
  * Its viewer's layer is already dirty from the display. */
-void G_LayOutDisplayedBoards(void) { LayOutBoards(~TimerDialogSlots()); }
+/* A leaderboard with no multiboard does not wait: 1.29.2 draws it below the dialog row at once (#521's probe 11). */
+void G_LayOutDisplayedBoards(void) { LayOutBoards(~TimerDialogSlots(), ~MultiboardSlots()); }
+/* A leaderboard alone hangs from the dialog row (UI_WriteLeaderboard), so a dialog shown moves it. */
+void G_TimerDialogsShown(uint32_t players) { level.leaderboard_dirty_clients |= PlayerSlots(players); }
 
 void G_TimerDialogsHidden(uint32_t players) {
     uint32_t const slots = PlayerSlots(players), timer = TimerDialogSlots();
     if (!slots) return;
-    LayOutBoards(slots);
+    LayOutBoards(slots, 0);
     level.boards_below_timer_clients = (level.boards_below_timer_clients & ~slots) | (slots & timer);
     level.multiboard_dirty_clients |= slots;
     level.leaderboard_dirty_clients |= slots;
