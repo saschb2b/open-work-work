@@ -110,12 +110,15 @@ uint32_t BlzGroupRemoveGroupFast(jass_t *j) {
     }
     return jass_pushinteger(j, removed);
 }
-/* Whether ent is a live unit the query names, before the filter decides. */
+/* Whether ent is a live unit the query names, before the filter decides. The range and rect queries skip a hidden
+ * unit (ShowUnit(false), the Gold Mine under an entangled one) and the player query lists it, as 1.29.2 does
+ * (tools/parity/probes/entangled-mine.j, issue #769); they listed it. */
 static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
     if (!IS_UNIT(ent) || G_IsDeferredFree(ent)) return false;
     switch (q->kind) {
-        case GROUPENUM_RANGE: return Vector2_distance(&ent->s.origin2, &q->center) <= q->radius;
-        case GROUPENUM_RECT: return Box2_containsPoint(q->rect, &ent->s.origin2);
+        case GROUPENUM_RANGE:
+            return !(ent->s.renderfx & RF_HIDDEN) && Vector2_distance(&ent->s.origin2, &q->center) <= q->radius;
+        case GROUPENUM_RECT: return !(ent->s.renderfx & RF_HIDDEN) && Box2_containsPoint(q->rect, &ent->s.origin2);
         case GROUPENUM_PLAYER: return ent->s.player == q->player;
         case GROUPENUM_TYPE: return ent->class_id == q->type;
         case GROUPENUM_SELECTED: return ent->selected & (1u << q->player);
