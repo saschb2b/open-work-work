@@ -52,6 +52,10 @@ static void add_creep_sleep_overlay(edict_t *unit, uint32_t code) {
     }
     effect->owner = unit;
     effect->summon_ability = BZ_CREEP_SLEEP;
+    /* 1.29.2 snores the ability's Effectsoundlooped (CreepSleepSnoreLoop) while the creep sleeps (#756, measured);
+     * the overlay was silent. G_DestroyEffect ends it with the sleep. */
+    if ((effect->s.sound = (uint16_t)G_AbilityEffectSoundIndex(code, true)))
+        effect->s.flags |= G_AbilityLoopSoundFlags(code);
 }
 
 /* Restrict automatic sleep to authored neutral-creep candidates. */
