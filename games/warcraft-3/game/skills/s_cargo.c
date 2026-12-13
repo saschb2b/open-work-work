@@ -176,6 +176,9 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     unit->s.renderfx |= RF_HIDDEN;
     G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, true);
     G_InvalidateUnitShortcutsForUnit(unit);
+    /* 1.29.2 sounds the hold's Effectsound (LoadUnload) at the transport for each unit it takes and lets out (#756,
+     * measured with a Zeppelin); nothing played it before, as the hold is never cast. */
+    G_PlayAbilityEffectSound(cargo_hold_alias(transport), &transport->s.origin2);
     cargo_update_burrow_attacks(transport);
     cargo_update_entangled_animation(transport, old_count);
     G_InvalidateUnitInfoPanel(transport);
@@ -220,6 +223,7 @@ static edict_t *cargo_drop_unit(edict_t *transport, uint32_t index) {
         unit->aiflags &= ~AI_CORPSE_IN_CARGO;
         if (was_corpse) G_RestartCorpseBoneDecayAfterCargo(unit);
     }
+    G_PlayAbilityEffectSound(cargo_hold_alias(transport), &transport->s.origin2); /* as cargo_add_unit */
     G_InvalidateUnitShortcutsForUnit(unit);
     cargo_update_burrow_attacks(transport);
     cargo_update_entangled_animation(transport, old_count);
