@@ -3410,6 +3410,7 @@ bool G_CampaignProgressSetMissionAvailable(int32_t campaign, int32_t mission, bo
 bool G_CustomCampaignSetButtonVisible(int32_t button, bool visible);
 bool G_CustomCampaignButtonVisible(int32_t button);
 bool G_CustomCampaignLevel(cstring_t map, string_t out, uint32_t size);
+uint32_t G_StartDifficulty(cstring_t map); /* a fresh map's difficulty: its campaign screen's, else Normal */
 void G_SetScriptPaused(bool paused);
 void G_RefreshPauseState(void);
 void G_SetClientModal(edict_t *player, uint32_t modal, bool open);

@@ -455,8 +455,10 @@ the template-state tests still cover camera icons in that configuration.
 
 The menu's Easy/Normal/Hard selection writes `wc3_campaign_difficulty` (`0`, `1`, or `2`). For stock ROC/TFT campaign
 map paths, `G_SpawnEntities` uses that value as the initial `GetGameDifficulty()` state before `war3map.j`
-initialization; non-campaign maps retain the existing Normal default. Map script calls to `SetGameDifficulty` may
-still change it later.
+initialization; non-campaign maps retain the existing Normal default. A custom campaign's missions start at
+`wc3_custom_campaign_difficulty` instead, which the Custom Campaign screen's own pop-up sets
+([difficulty](../game-difficulty.md#custom-campaigns-in-1292)). Map script calls to `SetGameDifficulty` may still
+change it later.
 
 ### Single Player profiles
 
