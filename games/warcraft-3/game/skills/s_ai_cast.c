@@ -117,13 +117,6 @@ static aiHostileClass_t const ai_hostile_classes[] = {
     { CAbilityDoom, NULL },
 };
 
-/* The enemy unit `unit` is attacking now, or NULL: an attack-move's waypoint and a stale goal are no target. */
-static edict_t *ai_cast_attack_target(edict_t const *unit) {
-    edict_t *goal = unit->goalentity;
-    if (!unit->currentmove || unit->currentmove->proc != CAbilityAttack || !S_SpellIsAliveTarget(goal)) return NULL;
-    return unit->unit_state->attack_target_spawn_time == goal->spawn_time ? goal : NULL;
-}
-
 /* Would the cast only repeat what the target already suffers? True when the target carries one of the buffs the
  * spell's row names in BuffID (a stun on a stunned unit, Hex on a hexed one). G_UnitStatusBuffCode gives each
  * status its retail buff, so the engine's own stun status counts as the rows' BPSE. */
@@ -186,7 +179,7 @@ static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint
 static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     cstring_t const targs = G_AbilityLevel(item->code, level)->targs;
     aiHostileClass_t const *hostile = ai_hostile_class(item->ability->proc);
-    edict_t *best = ai_cast_attack_target(caster);
+    edict_t *best = S_UnitAttackTarget(caster);
     float best_dist = FLT_MAX;
 
     if (S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_UNIT || !targs) return false;
@@ -258,7 +251,7 @@ static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t l
  * cast only when the area is worth it (ai_area_worth). The caster does not walk to a better point. */
 static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     aiAreaClass_t const *row = ai_area_class(item->ability->proc);
-    edict_t *goal = ai_cast_attack_target(caster);
+    edict_t *goal = S_UnitAttackTarget(caster);
     float const range = S_SpellRange(item->code, level);
     aiArea_t area = { .from = caster->s.origin2, .radius = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level) };
     vec2_t point;
@@ -296,7 +289,7 @@ static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f
  * Light hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it
  * when that validation lets it. BZ_COMPAT_GUESS: retail's threshold and choice are not known. */
 static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    edict_t *best = NULL, *goal = ai_cast_attack_target(caster);
+    edict_t *best = NULL, *goal = S_UnitAttackTarget(caster);
     FILTER_EDICTS(target, ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING &&
                   ai_cast_target_valid(caster, item, level, target, false))
         if (!best || ai_life(target) < ai_life(best)) best = target;
@@ -310,7 +303,7 @@ static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t le
 static bool ai_cast_buff(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     edict_t *best = NULL;
     float best_dist = FLT_MAX;
-    FILTER_EDICTS(target, (target == caster || ai_cast_attack_target(target)) &&
+    FILTER_EDICTS(target, (target == caster || S_UnitAttackTarget(target)) &&
                   ai_cast_target_valid(caster, item, level, target, false)) {
         float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
         if (dist < best_dist) best = target, best_dist = dist;
@@ -325,7 +318,7 @@ static bool ai_cast_buff(edict_t *caster, abilityitem_t const *item, uint32_t le
 static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     edict_t *best = NULL;
     float best_dist = FLT_MAX;
-    FILTER_EDICTS(target, target != caster && ai_cast_attack_target(target) &&
+    FILTER_EDICTS(target, target != caster && S_UnitAttackTarget(target) &&
                   ai_cast_target_valid(caster, item, level, target, false)) {
         float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
         if (dist < best_dist) best = target, best_dist = dist;
@@ -391,7 +384,7 @@ static bool ai_cast_heal_ward(edict_t *caster, abilityitem_t const *item, uint32
  * has no cooldown and a 150 s ward, so the live ward is what spaces the casts. BZ_COMPAT_GUESS: retail's point and
  * count are not known. */
 static bool ai_cast_enemy_ward(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    edict_t *goal = ai_cast_attack_target(caster);
+    edict_t *goal = S_UnitAttackTarget(caster);
     return goal && !ai_summon_out(caster, item->code, level) &&
         S_CastPointTargetSpell(caster, item->code, &goal->s.origin2);
 }
@@ -550,7 +543,7 @@ bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai
 bool S_TryUnitAICast(edict_t *unit) {
     bool cast;
 
-    if (!ai_cast_policy_unit(unit) || !ai_cast_attack_target(unit)) return false;
+    if (!ai_cast_policy_unit(unit) || !S_UnitAttackTarget(unit)) return false;
     S_SpellInterrupt(unit);
     cast = ai_cast_any(unit, false);
     S_SpellInterrupt(NULL);
