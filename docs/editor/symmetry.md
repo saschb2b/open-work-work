@@ -1,0 +1,93 @@
+# Symmetry and brush size keys
+
+Part of the [map editor](../editor.md). The first part of
+[issue #550](https://github.com/saschb2b/open-work-work/issues/550) (melee maps): a melee map is fair because it is
+symmetric, and World Editor 1.29.2 only mirrors a pasted selection. The Symmetry tool copies the part of the map a
+maker built, a half or a quarter, over the rest, mirrored or turned about the map's centre, as one edit. `[` and `]`
+step the brush size.
+
+## What a map maker does
+
+| Input | What it does |
+|---|---|
+| Advanced menu, the five rows after World Editor's items; or the Command Palette (`Ctrl+K`, "Symmetry") | Chooses a mode. A toast says to click the part of the map to copy; the half or quarter under the pointer is tinted in the palettes' chosen colour |
+| A left click on the map | Copies that part over the rest as **one edit**, and the tool is put away |
+| Escape, or another brush, palette object, Paste or region | Puts the tool away without an edit |
+| `[`, `]` | The terrain brush one size smaller or larger, stopping at the shape's first and last `[BrushSizes]` row |
+
+| Mode (menu row) | Part copied | Copies |
+|---|---|---|
+| Mirror Terrain (left \| right) | the half left or right of the centre | one, mirrored across the vertical axis |
+| Mirror Terrain (top \| bottom) | the half below or above | one, mirrored across the horizontal axis |
+| Mirror Terrain (4 quarters) | the quarter | three: each axis's mirror and both |
+| Rotate Terrain (180) | the half left or right | one, turned half way about the centre |
+| Rotate Terrain (90, 4 quarters) | the quarter | three, turned a quarter, a half and three quarters; square maps only (greyed otherwise) |
+
+- **What is copied.** Every `war3map.w3e` vertex of the part as its bytes are (height, ground tile and variation,
+  cliff layer and type, water, ramp, blight and boundary flags), onto the copy's vertex. Every doodad, destructable,
+  unit, item and start location of the part as a whole record (`W3_CopyRecord`), at the copied place, facing the
+  mirrored or turned way, as high over the ground as the original, with a creation number of its own.
+- **What is removed.** Every doodad and unit outside the part. Regions and cameras are left as they are.
+- **The centre** is the middle of the vertex grid, the boundary included: on an odd side the middle column of vertices
+  is the axis. A mirror keeps what stands on its axis and makes no copy of it; a turn keeps what stands on its centre.
+- **Owners.** A copy of a player's unit belongs to the player whose start location the copy of the first player's
+  start location lands nearest (that start location is removed, its player now starts on the copy). Where no start
+  location is left to land on, the first player of `war3map.w3i`'s list, then of the 24, that has no start location;
+  turning that player on in the Players page keeps the start location that stands ([start locations](start-locations.md)).
+  Neutral units and players with no start location in the part keep their owner. A unit coloured as its owner takes
+  the new owner's colour. A start location moved this way takes its `war3map.w3i` player's start along, as a placed
+  one does.
+- **Undo** takes the whole symmetry back in one step; the Edit menu names it `WESTRING_UNDO_TERRAIN_FLIP` ("Mirror
+  Terrain") for the mirrors, `WESTRING_UNDO_TERRAIN_ROTATE` ("Rotate Terrain") for the turns. The copies are the
+  selection afterwards, as a paste's are.
+
+## World Editor
+
+From its data (`UI\WorldEditStrings.txt` 1.29.2): the undo names `WESTRING_UNDO_TERRAIN_FLIP` and
+`WESTRING_UNDO_TERRAIN_ROTATE`, which the menu rows start with; Edit's `WESTRING_MENU_PASTE_FLIPH`, `_FLIPV`,
+`_ROTCW`, `_ROTCCW` (mirrored and turned pastes) and `WESTRING_MENU_FLIPH`, `_FLIPV`, `WESTRING_MENU_ROTATE180`,
+`_ROTATE90CW`, `_ROTATE90CCW` (the selection mirrored or turned in place); `WESTRING_WECOMMAND_BRUSHSIZE1` to `5`
+("Tools - Set Brush Size - 1" to "- 5"), keys of its accelerator table, not in its data.
+
+**Beyond retail, the editor's own** (the `game-design` skill's interface layer,
+`references/interface/guidance-and-feedback.md`, *feedforward*: the tinted part shows what a click copies before it
+commits; one click, one undo step). World Editor has no whole-map symmetry: a maker copies a selection and pastes it
+mirrored, terrain and objects apart, and sets owners by hand. The menu rows' qualifiers ("left | right", "180") and
+the toast are English, World Editor having no strings for them. `[` and `]` are Photoshop's and Unreal Editor's brush
+keys, not World Editor's.
+
+**Not built** (issue #550): an axis or point other than the centre (by eyedropper), the mirrored and turned pastes
+of a selection with terrain on the clipboard ([cut, copy and paste](clipboard.md)), regions and cameras, a
+building's facing kept (a copy faces the mirrored way even where the game draws buildings at a fixed angle).
+
+## Brush size
+
+The keys run Command Palette entries, "Brush Size -" and "Brush Size +" (`brush.smaller`, `brush.larger`, World
+Editor's `WESTRING_BRUSHSIZE`), so they are found there and can be bound again. They act while the map has the
+keyboard: not under a dialog, the Trigger Editor's or the Object Editor's window. The palette's chosen size button
+and the brush circle on the map follow at once.
+
+## Scripts
+
+`ed_symmetry <mirror_x | mirror_y | mirror_4 | point | rotate_4> [x y]`: with a world point, that mode applied with
+the part holding the point as the one copied; the answer is `symmetry <mode> removed=N placed=N history=done/count`.
+Without a point the tool is armed, as from the menu. `rotate_4` on a map that is not square is an error.
+
+| Code | What it holds |
+|---|---|
+| `games/warcraft-3/editor/ed_sym.c`, `ed_sym.h` | The modes as transforms of (dx, dy) about the centre; the part a point picks (`Ed_SymIn`, kept apart from its copies, so no copy writes over the part or another copy); the vertices as one `CMD_TERRAIN` (`Ed_TerrainPush`), the removals and copies as one `CMD_GROUP`, both inside one named batch; owners by start location; the tint; the menu rows, the palette entries and `ed_symmetry` |
+| `ed_brushsize.c`, `ed_brushsize.h` | `[` and `]` as Command Palette entries with keys |
+| `ed_batch.c` | `Ed_BatchName`: a batch named with a World Editor string, so the Edit menu says "Mirror Terrain" rather than the first edit's name |
+| `ed_ui.c`, `ed_view.c`, `ed_control.c` | Hook lines: the Advanced menu's rows and Escape; the press and the tint; the init |
+
+- **Checks** (`make test-commands`; alone: `tools/oww.py test commands 'editor_symmetry.*'`).
+  `editor_symmetry.mirror_and_rotate_the_map_as_one_edit_and_step_the_brush_size` (`test_editor_symmetry.c`), on the
+  pathing maps of both editions with a start location and a footman of player 0 added in the lower left: Mirror
+  left | right from the Command Palette and a click makes every vertex right of the centre its left mirror's, removes
+  what stood right of it and copies what stood left of it with mirrored facings, player 0's copies player 1's (whose
+  start location they land on), as one edit named with the edition's `WESTRING_UNDO_TERRAIN_FLIP`; one Undo restores
+  vertices, records and `war3map.w3i` starts; `ed_symmetry rotate_4` turns the lower left quarter three times with
+  facings, player 0's copies players 1, 2 and 4 (the fixture's `war3map.w3i` players), each with its start moved
+  there; `[` and `]` stop at the first and last size.
+- On a copy of the retail (2)Echo Isles (2,491 doodads) in a scratch user folder, a mirror removed 1,352 objects and
+  placed 1,235 copies; the whole scripted run (start the editor, four edits, the mirror, a screenshot) took 8 s.
