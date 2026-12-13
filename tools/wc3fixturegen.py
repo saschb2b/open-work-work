@@ -6,7 +6,7 @@
     wc3fixturegen.py <dir> forces          four players in two named forces, two users and two computers
     wc3fixturegen.py <dir> fixedcpu        two users against two computers under Fixed Player Settings
     wc3fixturegen.py <dir> plain           the transport map without Use Custom Forces
-    wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
+    wc3fixturegen.py <dir> lobby|direct|adjustable    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
     wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
     wc3fixturegen.py <dir> weather         the direct launch map in TFT's format with weather in war3map.w3i, in
@@ -51,15 +51,15 @@ LAUNCH_CONFIG = (
 
 # What main() must see. The lobby launch uses slots Human (occupied),
 # Computer, Closed and Open (unoccupied) for players 0-3 and offers no slot
-# for the Neutral player 4. The direct launch has no lobby at all: as 1.29.2's
-# -loadfile (World Editor's Test Map) starts a map, the local player takes the
-# first User slot and the other User slots stay empty, keeping config()'s
-# controller.
+# for the Neutral player 4. On direct launch, fixed settings keep the other User
+# slots empty. Without that bit, Test Map seats one Normal computer.
 LAUNCH_EXPECT = {
     "lobby": (("USER", "PLAYING"), ("COMPUTER", "PLAYING"), ("NONE", "EMPTY"),
               ("NONE", "EMPTY"), ("CREEP", "EMPTY")),
     "direct": (("USER", "PLAYING"), ("USER", "EMPTY"), ("USER", "EMPTY"),
                ("USER", "EMPTY"), ("CREEP", "EMPTY")),
+    "adjustable": (("USER", "PLAYING"), ("COMPUTER", "PLAYING"), ("USER", "EMPTY"),
+                   ("USER", "EMPTY"), ("CREEP", "EMPTY")),
 }
 
 pack = lambda fmt, *values: struct.pack("<" + fmt, *values)
@@ -157,7 +157,7 @@ WEATHER_MAIN = (
 def generate_weather(directory):
     main = "function main takes nothing returns nothing\n"
     script = WEATHER_SCRIPT + launch_script("direct").replace(main, main + WEATHER_MAIN)
-    generate(directory, "Map launch fixture (weather)", (1, 1, 1, 1, 3), script, weather="RAlr")
+    generate(directory, "Map launch fixture (weather)", (1, 1, 1, 1, 3), script, flags=0x60, weather="RAlr")
     region = pack("4f", *WEATHER_REGION) + string("Rain") + pack("2I", 0, fourcc("RLlr")) + string("")
     write_files(directory, {"war3map.w3r": pack("2I", 5, 1) + region + pack("4B", 255, 255, 255, 255)})
 
@@ -223,7 +223,7 @@ def generate(directory, name, players, script, flags=0x40, races=None, force=3, 
 # -set changes them as the Unit Properties dialog does (docs/editor/object-properties.md); test-wc3-map-launch plays
 # both maps with wc3_load_units_from_map_data 1, as its script creates no units.
 def generate_placed(directory):
-    generate(directory, "Map launch fixture (placed)", (1, 1, 1, 1, 3), launch_script("direct"))
+    generate(directory, "Map launch fixture (placed)", (1, 1, 1, 1, 3), launch_script("direct"), flags=0x60)
     data = b"W3do" + pack("3I", 8, 11, 2)
     for n, (code, player, x, angle) in enumerate((("hfoo", 0, -256, 1.0), ("ngol", 27, 320, 4.712389))):
         data += pack("2I3ff3f", fourcc(code), 0, x, 128, 0, angle, 1, 1, 1) + pack("BI2B", 2, player, 0, 0)
@@ -676,14 +676,15 @@ if __name__ == "__main__":
         generate(target, "No forces fixture", (1, 1), TRANSPORT_SCRIPT, 0)
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
-        generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
+        generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind),
+                 flags=0x60 if kind == "direct" else 0x40)
     elif kind == "scenario":
-        # Two User slots in a team without alliances, no custom forces: maptool -scenario makes the rest.
-        generate(target, "Scenario launch fixture", (1, 1), scenario_script(), 0, None, 0)
+        # Fixed players so the computer added by maptool -scenario keeps its authored slot at launch.
+        generate(target, "Scenario launch fixture", (1, 1), scenario_script(), 0x60, None, 0)
     elif kind == "regions":
         # The direct launch map with war3map.w3r and war3map.w3c, empty as World Editor saves a map without regions or
         # cameras: games/warcraft-3/game.mk adds one of each with maptool -add (docs/editor/regions-and-cameras.md).
-        generate(target, "Map launch fixture (regions)", (1, 1, 1, 1, 3), launch_script("direct"))
+        generate(target, "Map launch fixture (regions)", (1, 1, 1, 1, 3), launch_script("direct"), flags=0x60)
         write_files(target, {"war3map.w3r": pack("2I", 5, 0), "war3map.w3c": pack("2I", 0, 0)})
     elif kind == "placed":
         generate_placed(target)

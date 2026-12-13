@@ -41,6 +41,7 @@ static void G_ApplyLobbyTeams(mapInfo_t const *mapinfo) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (G_LobbySeated(client)) client->ps.team = G_MapPlayerTeam(mapinfo, client->ps.number);
+        else if (client->mapplayer && client->mapplayer->directOpponent) client->ps.team = 1;
     }
     FOR_LOOP(a, game.max_clients) FOR_LOOP(b, game.max_clients) {
         player_t const *pa = &game.clients[a].ps, *pb = &game.clients[b].ps;
@@ -167,8 +168,7 @@ static void G_ApplyStartVisibility(void) {
     }
 }
 
-/* What 1.29.2 applies between config() and main(). Teams and placement touch only the players a lobby seated, so a
- * campaign or a direct +map plays as its script says. */
+/* Between config() and main(), Test Map also assigns a team to its computer unless custom forces choose it. */
 void G_GameOptionsAfterConfig(void) {
     mapInfo_t const *mapinfo = level.mapinfo;
     if (!mapinfo) return;

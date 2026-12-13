@@ -78,7 +78,7 @@ stopping early on terminal results. Realtime Observation can wait for a requeste
 Create accepts local map paths, optional random seed and realtime. Inline map data, Battle.net maps
 and fog-cheat options are rejected. PlayerSetup is bounded and matched to the loaded W3I's authored
 human/computer slots and races. Create uses the [direct launch roster](../../running-the-game.md#command-conventions)
-with one human, plus a Normal opponent on adjustable melee maps. It cannot rewrite campaign player numbers, controllers, starts or
+with one human, plus a Normal computer on maps with adjustable player settings. It cannot rewrite campaign player numbers, controllers, starts or
 alliances. Unsupported SC2 AI difficulty/build settings are rejected. Join selects a compatible
 human slot, or an authored participant's observer perspective. Join registers the represented
 player through `G_FowConnectPlayer` and the normal authoritative fog update.
