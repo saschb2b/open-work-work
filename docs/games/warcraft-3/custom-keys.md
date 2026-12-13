@@ -4,6 +4,10 @@ A player's own hotkeys, command-card positions and tooltips, read from a `Custom
 Gameplay option **Custom Keyboard Shortcuts** (`cl_custom_keys`) is on. Code: `games/warcraft-3/game/g_custom_keys.c`;
 tests: `games/warcraft-3/game/tests/t_custom_keys.c` (`tools/oww.py test wc3-engine 'wc3_custom_keys.*'`).
 
+The test's storage stub maps the game's normal `CustomKeyBindings/CustomKeys.txt` lookup to
+`Test_TempPath("t_custom_keys.txt")`. Setup, read and teardown use the same process-private path, so parallel
+Reign of Chaos and Frozen Throne shards cannot delete each other's fixture.
+
 ## The file
 
 Retail's own description is `CustomKeyInfo.txt` in the Warcraft III folder, with a full grid of every section in
