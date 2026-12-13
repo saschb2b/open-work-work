@@ -411,7 +411,7 @@ static ability_t abilitylist[] = {
     // TODO: ANss a_bounce  /* Spell Shield */
     { "ANse", CAbilitySpellShieldAoe, AB_ITEM | AB_POWERUP }, /* Rune of Shielding */
     // TODO: Aspb a_bounce  /* Spell Book */
-    { "AIrd", CAbilityRaiseDead, AB_SPELL },  /* Raise Dead (Item) */
+    { "AIrd", CAbilityRaiseDead, AB_SPELL | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Item) */
     { "ANsa", CAbilityItemSanctuary, AB_SPELL | AB_STATUS_EVENTS | AB_UPDATE, SPELL_TARGET_UNIT },  /* Staff of Sanctuary */
     { "APsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Rune of Speed */
     { "AIsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Scroll of Haste / Speed AOE */

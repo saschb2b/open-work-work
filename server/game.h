@@ -256,6 +256,7 @@ typedef struct {
     uint8_t active;
     uint8_t engaged; /* ability is active; drives the command button's edge glow */
     uint8_t disabled;
+    uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */
     uint8_t indicator; /* passive ability art; render as a plain texture, never a disabled button */
     uint8_t indicator_dimmed; /* indicator is unavailable until its research is completed */
     uint32_t number; /* optional command-button numeric overlay; 0 hides it */
@@ -319,6 +320,8 @@ struct game_export {
     edict_t *(*ClientEntity)(uint32_t playernum);
     void (*ClientCommand)(edict_t *ent, uint32_t argc, cstring_t argv[]);
     void (*ClientInput)(edict_t *ent, inputCmd_t const *cmd);
+    /* A text of the player's own that its client sent before begin (CL_GameUserText; WC3: CustomKeys.txt). */
+    void (*ClientUserText)(edict_t *ent, cstring_t text);
     /* Read destination metadata and write the loading layout into the multicast buffer, before LoadMap. */
     bool (*PrepareMap)(cstring_t mapFilename);
     void (*ClientBegin)(edict_t *ent);

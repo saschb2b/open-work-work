@@ -71,6 +71,9 @@ bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
     if (!client || !rec || !aim || rec->carrier != unit || rec->in_world || rec->inventory_slot < 0 ||
         G_InventoryItem(unit, rec->inventory_slot) != item || (aim->type == SPELL_TARGET_UNIT && !aim->entity) ||
         !(ability = G_ItemUseAbility(item, &code)) || !G_ItemUseFits(ability, code, aim->type)) return false;
+    /* An item spell 1.29.2 lets no script order (AB_NO_SCRIPT_ORDER): UnitUseItem of a Rod of Necromancy returned
+     * false beside a corpse, where the click raises (#710); this path used it as the click does. */
+    if (ability->flags & AB_NO_SCRIPT_ORDER) return false;
     main = G_GetMainSelectedUnit(client);
     count = G_GetOrderedSelectedUnits(client, old, WC3_SELECTION_MAX);
     menu = client->menu;

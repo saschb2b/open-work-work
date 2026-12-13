@@ -75,9 +75,13 @@ the order natives (and the group natives through them) call; the command card (`
 SC2API agent (`unit_issueimmediateorder` directly) still cast. Before issue #656 a script cast all three as the
 button does. Test: `games/warcraft-3/game/tests/t_raise_dead_order.c`.
 
+The Rod of Necromancy's `AIrd` carries the flag too, and `G_OrderUseItem` (`g_item_order.c`), the path of
+`UnitUseItem` and its point and target forms, refuses an item whose ability has it; the inventory click
+(`G_UseItemSelected` from the `inventory` command) still raises. Before issue #710 a script used the rod as the click
+does. Test: `games/warcraft-3/game/tests/t_rod_script_use.c`.
+
 Still different: a script's `raisedeadon` is refused
-([#709](https://github.com/saschb2b/open-work-work/issues/709)), `UnitUseItem` of a Rod of Necromancy raises
-([#710](https://github.com/saschb2b/open-work-work/issues/710)), and `slow` without a target returns false
+([#709](https://github.com/saschb2b/open-work-work/issues/709)), and `slow` without a target returns false
 ([#711](https://github.com/saschb2b/open-work-work/issues/711)).
 
 ## The engine

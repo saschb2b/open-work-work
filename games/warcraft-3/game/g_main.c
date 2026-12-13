@@ -847,7 +847,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
     G_SetMapUpgradeOverrides(CM_GetMapInfo());
-    G_LoadCustomKeys(); /* after the map's objects, which its sections may name */
+    G_ResetCustomKeys(); /* each client sends its file before begin, after the map's objects its sections may name */
     /* SV_Map already wiped CS_IMAGES/CS_FONTS. Bind every panel once so write
      * paths do not parse FDF on first use. */
     UI_LoadHud();
@@ -2684,7 +2684,10 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     }
 
     ui = ent->data.UnitUI;
-    if (G_UnitIsHero(ent) && (!ui || !ui->hideHeroMinimap))
+    /* Only a player's Hero has the Hero symbol; a neutral one is an ordinary contact. Probe mm2.w3m: 1.29.2 drew it
+     * for Player 1's Paladins and for none of Neutral Passive's or Neutral Hostile's, so Hero Arena X's 57 stall
+     * Heroes are dots there; ours drew every Hero's diamond. */
+    if (G_UnitIsHero(ent) && ent->s.player < PLAYER_NEUTRAL_AGGRESSIVE && (!ui || !ui->hideHeroMinimap))
         return WC3_MINIMAP_CONTACT_HERO;
 
     if (ui && ui->hideOnMinimap)
@@ -3839,6 +3842,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientEntity = G_ClientEntity;
     globals.ClientCommand = G_ClientCommand;
     globals.ClientInput = G_ClientInput;
+    globals.ClientUserText = G_ClientUserText;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;

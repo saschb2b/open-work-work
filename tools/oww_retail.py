@@ -204,10 +204,12 @@ def doctor_line() -> str:
 
 
 def wait_for(prefix: Path, result: str, game: subprocess.Popen, driver: subprocess.Popen | None,
-             timeout: float) -> tuple[Path | None, str]:
-    """The result file once its size holds still for one poll; else why the wait ended."""
+             timeout: float, each=None) -> tuple[Path | None, str]:
+    """The result file once its size holds still for one poll; else why the wait ended. each() runs every poll."""
     deadline, size = time.monotonic() + timeout, -1
     while time.monotonic() < deadline:
+        if each:
+            each()
         found = result_files(prefix, result) if result else []
         if found:
             now = found[0].stat().st_size
@@ -224,7 +226,7 @@ def wait_for(prefix: Path, result: str, game: subprocess.Popen, driver: subproce
 
 def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "", size: str = "1024x768",
         fullscreen: bool = False, driver: str = "", game_args: list[str] | None = None,
-        out: str = "") -> tuple[bool, str]:
+        out: str = "", clicks: str = "") -> tuple[bool, str]:
     """One retail run; see the module's text. Answers whether the result came (or the time ran out with no result
     asked for) and what to read."""
     if not linux():
@@ -250,7 +252,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
         return False, f"retail: another run uses the prefix {pfx}; wait for it or pass --prefix"
     wineserver, log = find_wineserver(wine), oww.LOGS / "retail.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    xvfb = game = drv = record = None
+    xvfb = game = drv = record = clicker = None
     started = time.monotonic()
     try:
         xvfb, display = start_xvfb(size)
@@ -266,7 +268,13 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
         with open(log, "w", encoding="utf-8") as sink:
             game = owned(cmd, cwd=data, env=env, stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT)
             drv = owned(["/bin/sh", "-c", driver], env=env, stdin=subprocess.DEVNULL) if driver else None
-            found, why = wait_for(pfx, result, game, drv, timeout)
+            if clicks:  # the clicks the map asks for (tools/oww_clicks.py)
+                import oww_clicks
+                for old in result_files(pfx, clicks):
+                    old.unlink()
+                clicker = oww_clicks.Clicker(display)
+                asks = oww_clicks.Requests(lambda: result_files(pfx, clicks), clicker.click)
+            found, why = wait_for(pfx, result, game, drv, timeout, asks.poll if clicks else None)
         target = None
         if found:
             target = Path(out).resolve() if out else RETAIL / result
@@ -276,6 +284,8 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
         if game:
             end_wine(wineserver, str(pfx))
             oww.stop_child(game)
+        if clicker:
+            clicker.close()
         for child in (drv, xvfb):
             if child:
                 oww.stop_child(child)

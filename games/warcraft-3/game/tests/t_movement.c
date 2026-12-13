@@ -4961,8 +4961,10 @@ TEST(wc3_movement, group_move_formation_centers_on_click_even_with_outlier) {
     avg.y /= 5.0f;
     T_ASSERT(Vector2_distance(&avg, &click) <= 24.0f);
     /* Every member of the main cluster converges around the clicked point rather
-     * than being shifted ~140 units west by the far straggler. */
-    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= 80.0f);
+     * than being shifted ~140 units west by the far straggler: each stands within
+     * the reach of 1.29.2's grid for five collision-16 units (#753), three columns
+     * 4c + 64 apart across and two rows 2c + 80 along, hypot(128, 56). */
+    FOR_LOOP(i, 4) T_ASSERT(Vector2_distance(&members[i]->goalentity->s.origin2, &click) <= hypotf(128.0f, 56.0f) + 1.0f);
 }
 
 /* Retail Warcraft III orients a multi-unit formation along the travel vector
@@ -5676,7 +5678,7 @@ TEST(wc3_movement, gold_miner_inside_defers_orders_and_unregisters_once) {
     T_ASSERT(unit_issueorder(worker, "move", &point));
     T_EQ(G_UnitQueuedOrderCount(worker), 1u);
     vec2_t const group_goal = {120, 100};
-    T_ASSERT(G_IssueGroupMoveOrder(worker, &point, false, 0, 190, 42, &group_goal));
+    T_ASSERT(G_IssueGroupPointOrder(worker, "move", &point, false, 0, 190, 42, &group_goal));
     T_EQ(G_UnitQueuedOrderCount(worker), 1u);
     unitOrder_t const *entry = &worker->orders->queue.entries[worker->orders->queue.head];
     T_EQ(entry->group_move_id, 42u);

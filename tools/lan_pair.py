@@ -685,6 +685,9 @@ def main() -> int:
     ap.add_argument("--save", action="store_true",
                     help="the host saves from its game menu: the save lands in its multiplayer saves folder, and a "
                          "burst of screenshots from each instance shows the Saving Game... box (native guest)")
+    ap.add_argument("--keys", action="store_true",
+                    help="the first guest (native) plays with Custom Keyboard Shortcuts on and its own "
+                         "CustomKeys.txt: the host's game must read it for that guest's player (issue #724)")
     ap.add_argument("--load", action="store_true",
                     help="after --save, both leave for the main menu, the host loads the save from LAN, Load Game, "
                          "the first guest joins its saved row, and both are back in the saved game")
@@ -748,13 +751,19 @@ def main() -> int:
                 host.command(f"menu_game_setup_slot_type {slot} 2")
                 if not check(f"computer in seat {slot}", host.wait(rf'client lobby slot {slot}: .* type=computer ', 15)):
                     return 1
-        for guest in guests:
-            guest.start()
+        for i, guest in enumerate(guests):
+            keys = args.keys and not i and guest.kind == "native"
+            if keys:  # the guest's home, as <home>/CustomKeyBindings/CustomKeys.txt (custom-keys.md)
+                path = guest.dir / "home/warcraft-3/CustomKeyBindings/CustomKeys.txt"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("[hpea]\r\nHotkey=Z\r\n[CmdStop]\r\nButtonpos=3,2\r\n")
+            guest.start(extra=["+set", "cl_custom_keys", "1"] if keys else None)
         for guest in guests:
             check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
             guest.click("LocalAreaNetworkButton")
         time.sleep(4)
-        if args.observer and guests:  # under Full Observers the row ends in "(observers)", as 1.29.2's does
+        # The row reads "Local Game (Host)", as 1.29.2's does, and under Full Observers ends in "(observers)".
+        if guests:
             print(f"     screenshot {guests[0].name}'s LAN list: {guests[0].screenshot(run_dir, '-lan-list') or 'none'}")
         for guest in guests:
             guest.click("JoinButton")
@@ -806,6 +815,13 @@ def main() -> int:
         check("every player spawned", host.wait(r"G_ClientBegin: ", 90, count=1 + len(guests)))
         for guest in guests:
             check(f"{guest.name} entered the game", guest.wait(r"CL_SendBegin: sending begin", 60))
+        if args.keys and guests:
+            check(f"the host's game has {guests[0].name}'s CustomKeys.txt",
+                  host.wait(r"CustomKeys\.txt: player \d+, 2 keys", 10))
+            check("only that guest sent one (the host's option is off)", host.log().count("CustomKeys.txt: player ") == 1)
+            guests[0].command("cmd idleworker")  # its file's [CmdStop] Buttonpos=3,2: Stop in the card's last cell
+            time.sleep(2)
+            print(f"     screenshot {guests[0].name}'s card: {guests[0].screenshot(run_dir, '-keys-card') or 'none'}")
         time.sleep(8)
         for inst in [host, *guests]:
             shot = inst.screenshot(run_dir)

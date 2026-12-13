@@ -576,6 +576,7 @@ static void MenuWriteOptions(edict_t *ent, menuOptionsPanel_t panel) {
     UI_SetCurrentClient(ent->client);
     MenuSelectOptionsPanel(panel);
     UI_ShowGameMenuCustomKeys(&hud.options, ent->client);
+    UI_ShowGameMenuGameSpeed(&hud.options);
     G_PauseMenuShown(ent, false);
     UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
         .id = BZ_WC3_WINDOW_MENU, .class_id = BZ_WC3_WINDOW_MENU, .flags = MenuWindowFlags(ent)));
