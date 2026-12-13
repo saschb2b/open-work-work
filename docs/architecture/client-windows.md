@@ -135,14 +135,14 @@ Options-style pages are authored by the game module but edit preferences that li
 | Piece | Owner | Role |
 |-------|-------|------|
 | `CVAR_UI` flag | the subsystem that registers the cvar | Declares "server-authored UI may edit this". Set at `Cvar_Get` time, e.g. `s_volume`/`s_mastervolume` in `common/cvar.c`, `s_musicvolume` in `CL_MusicInit`. |
-| Control table | the authoring game module | One `{ control, cvar, checkbox\|slider }` row per control. WC3 Sound page: `options_cvar_controls[]` in `games/warcraft-3/game/hud/hud_menu.c`. Each row becomes the control's `onclick`. The Video and Graphics pages' gamma slider and popups are set up by `games/warcraft-3/game/hud/hud_menu_video.c` from the rows both Options screens share (`games/warcraft-3/common/video_options.h`). |
+| Control table | the authoring game module | One `{ cvar, checkbox\|inverted checkbox\|slider }` row per control. WC3 Gameplay and Sound pages: `options_controls[]` in `games/warcraft-3/common/options_controls.h`, shared with the main menu; `UI_SetGameMenuOptionsControl` (`games/warcraft-3/game/hud/hud_menu_gameplay.c`) makes each row the control's `onclick`. The Video and Graphics pages' gamma slider and popups are set up by `games/warcraft-3/game/hud/hud_menu_video.c` from the rows both Options screens share (`games/warcraft-3/common/video_options.h`). |
 | Binding + transaction | `client/cl_window.c` | Decodes the action, checks the flag, applies the edit live, and logs previous values for Cancel. |
 
 **Actions** (all defined in `common/shared.h`, all consumed locally):
 
 | Action | Effect |
 |--------|--------|
-| `local_cvar_checkbox <cvar>` | Click toggles the cvar between `0` and `1`. |
+| `local_cvar_checkbox <cvar>[ <unchecked> <checked>]` | Click toggles the cvar between `0` and `1`, or between the two values given (`cl_camera_edge_scroll 1 0`: checked stores 0, for "Disable Mouse Scroll"); the box shows checked while the cvar holds the checked value. |
 | `local_cvar_slider <cvar>[ <pos>:<value>...]` | Click/drag on an `FT_SLIDER` stores the `0..1` position as `%.3f`; with stops, the value piecewise-linear between them (`r_gamma 0:0.5 0.217:1 1:2.2`). |
 | `local_cvar_popup <cvar>[ <value>...]` | On an `FT_POPUPMENU`: a click opens its `FT_MENU` child, a click on a row stores that row's value (`%g`; the row index when no values are given) and closes it. |
 | `local_cvar_begin_command <cmd>` | Opens an edit transaction, then forwards `<cmd>` to the server. |

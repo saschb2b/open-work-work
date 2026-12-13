@@ -724,6 +724,11 @@ void Cvar_Init(void) {
     Cvar_GetD("sv_replay_autosave", "0",               CVAR_ARCHIVE | CVAR_UI,
               "keep a dated copy of every recorded game beside replays/LastReplay.owr");
     Cvar_GetD("ui_hud_mode",      "0",                 CVAR_ARCHIVE | CVAR_UI, "HUD layout: 0=classic, 1=modern (full-width edge-anchored)");
+    Cvar_GetD("cl_camera_edge_scroll", "0",            CVAR_ARCHIVE | CVAR_UI, "1=the camera scrolls when the mouse touches the screen's edge");
+    Cvar_GetD("cl_camera_scroll_speed", "0",           CVAR_ARCHIVE | CVAR_UI,
+              "arrow keys' and gamepad stick's scroll speed, world units per second; config.cfg sets 1400");
+    Cvar_GetD("cl_camera_mouse_scroll_speed", "1400",  CVAR_ARCHIVE | CVAR_UI, "screen edge scroll speed, world units per second");
+    Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
     Cvar_GetD("r_player_colors",  "1",                 CVAR_ARCHIVE | CVAR_UI,
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
 }

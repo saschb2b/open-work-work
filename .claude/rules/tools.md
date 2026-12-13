@@ -30,6 +30,10 @@ is in [tools/README.md](../../tools/README.md).
   leave a game in the background. The engine backs this up: a hidden run and the test program quit when their parent
   is gone (`com_exit_with_parent`); set it to `0` only for a run meant to outlive the script. The pattern is in
   [docs/running-the-game.md](../../docs/running-the-game.md#a-script-owns-the-games-it-starts).
+- **Retail 1.29.2 runs only through `tools/oww.py retail`** (`oww_retail.run`): its own Xvfb, its own Wine prefix,
+  both stopped on every way out, SIGKILL included. A script never starts `xvfb-run`, `Xvfb` or `wine` for the game
+  itself, and never puts Wine on the desktop's display. What the command does not cover yet becomes an option of
+  it, not a script beside it ([measuring retail](../../docs/retail-measurement.md)).
 - **Standard library only**, so a tool runs where the build runs. Pillow is optional where a picture is shrunk.
 - **Retail data never comes from a default path.** Take it from `oww.data_dir()` (`$WC3DATA`, `.wc3data`, the main
   checkout's `.wc3data`) or an argument, and never write into it.

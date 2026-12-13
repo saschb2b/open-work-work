@@ -127,7 +127,9 @@ TEST(wc3_spell, charm_higher_level_player_unit_uses_transient_target_art) {
         T_ASSERT(effect->movetype == MOVETYPE_LINK);
         T_EQ(effect->damage, fix.target->spawn_time);
         T_ASSERT(effect->s.origin.z > fix.target->s.origin.z);
-        T_ASSERT(!(effect->s.flags & EF_NAMED_ATTACHMENT));
+        /* Overhead art names the model's Overhead socket; the raised origin is the fallback (issue #605). */
+        T_ASSERT(effect->s.flags & EF_NAMED_ATTACHMENT);
+        T_EQ(effect->s.name, G_NameConfigstring("Overhead"));
     }
     T_EQ(visual_count, 1u);
     T_NOT_NULL(visual);

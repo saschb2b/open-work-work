@@ -7,6 +7,8 @@ raisable ordinary corpse and consumes it to create permanent beetle summons.
 The spell supports manual corpse targeting and right-click autocast. Autocast
 chooses the nearest valid corpse within authored range. Each Crypt Lord is
 limited to its authored maximum of living beetles; dead beetles no longer count.
+A script cannot order it: 1.29.2 refuses `carrionscarabs` from every order native
+([Raise Dead's script orders](raise-dead.md#script-orders)).
 
 ## Object data
 

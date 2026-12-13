@@ -307,7 +307,7 @@ static ability_t abilitylist[] = {
     /* UndeadAbilityStrings.txt */
     { "AUim", CAbilityImpale, AB_SPELL, SPELL_TARGET_POINT },  /* Impale */
     { "AUts", CAbilityPassive, AB_PASSIVE },  /* Spiked Carapace */
-    { "AUcb", CAbilityCarrionScarabs, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Carrion Beetles */
+    { "AUcb", CAbilityCarrionScarabs, AB_SPELL | AB_AUTOCAST | AB_NO_SCRIPT_ORDER, SPELL_TARGET_UNIT },  /* Carrion Beetles */
     { "AUls", CAbilityLocustSwarm, AB_SPELL },  /* Locust Swarm continues while its caster acts */
     { "Aaha", CAbilityAcolyteHarvest, AB_COMMAND },  /* Gather */
     { "AUdc", CAbilityDeathCoil, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Coil */
@@ -574,7 +574,7 @@ static ability_t abilitylist[] = {
     { "Agyd", CAbilityGraveyard, AB_PASSIVE | AB_UPDATE },  /* Create Corpse */
     { "Alam", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
     { "Asac", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Sacrificial Pit) */
-    { "Acan", CAbilityCannibalize, AB_SPELL | AB_CHANNEL },  /* Cannibalize */
+    { "Acan", CAbilityCannibalize, AB_SPELL | AB_CHANNEL | AB_NO_SCRIPT_ORDER },  /* Cannibalize */
     { "Aspa", CAbilitySpiderAttack, AB_PASSIVE },  /* Spider Attack */
     { "Aweb", CAbilityWeb, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Web */
     { "Astn", CAbilityStoneForm, AB_SPELL, SPELL_TARGET_NONE, stone_form_orders },  /* Stone Form */
@@ -585,7 +585,7 @@ static ability_t abilitylist[] = {
     { "Afrb", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Frost Breath: on-hit cold attack (Frost Wyrm / Blue Dragons) */
     { "Afra", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Frost Attack */
     { "Afrz", CAbilityPassive, AB_PASSIVE },  /* Freezing Breath: Frost Wyrm attacks disable enemy buildings */
-    { "Arai", CAbilityRaiseDead, AB_SPELL | AB_AUTOCAST },  /* Raise Dead */
+    { "Arai", CAbilityRaiseDead, AB_SPELL | AB_AUTOCAST | AB_NO_SCRIPT_ORDER },  /* Raise Dead */
     { "Auhf", CAbilityUnholyFrenzy, AB_SPELL, SPELL_TARGET_UNIT },  /* Unholy Frenzy */
     { "Acrs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse */
     { "Aams", CAbilityAntiMagicShell, AB_SPELL, SPELL_TARGET_UNIT },  /* Anti-magic Shell */
@@ -623,7 +623,7 @@ static ability_t abilitylist[] = {
     { "ACce", CAbilityCleavingAttack, AB_PASSIVE },  /* Cleaving Attack (Creep) */
     { "ACch", CAbilityCharm, AB_SPELL, SPELL_TARGET_UNIT },  /* Charm */
     { "ACcl", CAbilityChainLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Chain Lightning (creep) */
-    { "ACcn", CAbilityCannibalize, AB_SPELL | AB_CHANNEL },  /* Cannibalize (creep) */
+    { "ACcn", CAbilityCannibalize, AB_SPELL | AB_CHANNEL | AB_NO_SCRIPT_ORDER },  /* Cannibalize (creep) */
     { "ACcr", CAbilityCripple, AB_SPELL, SPELL_TARGET_UNIT },  /* Cripple (creep) */
     { "ACcs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse (creep) */
     { "ACct", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike (creep) */
@@ -664,7 +664,7 @@ static ability_t abilitylist[] = {
     { "ACpv", CAbilityPulverize, AB_PASSIVE },  /* Pulverize (Sea Giant) */
     { "ACr1", CAbilityRoar, AB_SPELL },  /* Roar (Skeletal Orc) */
     { "ACr2", CAbilityRejuvination, AB_SPELL, SPELL_TARGET_UNIT },  /* Rejuvenation (Furbolg) */
-    { "ACrd", CAbilityRaiseDead, AB_SPELL | AB_AUTOCAST },  /* Raise Dead (Creep) */
+    { "ACrd", CAbilityRaiseDead, AB_SPELL | AB_AUTOCAST | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Creep) */
     { "ACrf", CAbilityRainOfFire, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Rain of Fire (creep) */
     { "ACrg", CAbilityRainOfFire, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Rain of Fire (creep, greater) */
     { "ACrj", CAbilityRejuvination, AB_SPELL, SPELL_TARGET_UNIT },  /* Rejuvenation (creep) */

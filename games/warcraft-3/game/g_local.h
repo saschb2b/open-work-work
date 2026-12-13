@@ -944,6 +944,7 @@ typedef enum {
 #define AB_POWERUP      (1u << 14) // bit 14; item ability consumed on pickup without an inventory slot
 #define AB_INSTANT      (1u << 15) // bit 15; retail's instant spells: no turn or cast point (s_spell.c cast phases)
 #define AB_SEPARATE_OFF (1u << 16) // bit 16; preserves the existing explicit off-button policy; used in ability flags
+#define AB_NO_SCRIPT_ORDER (1u << 17) // bit 17; 1.29.2 refuses a script's order of this cast (raise-dead.md); m_unit.c
 
 /* Spell target types: maps to WarSmash's unit-target / point-target / no-target
  * base classes.  SPELL_TARGET_UNIT_OR_POINT allows either (e.g. Carrion Swarm). */
@@ -2042,6 +2043,7 @@ typedef struct {
     bool paid;
     uint32_t payer;
     int32_t gold, lumber;
+    float damage; /* hit points damage took while building, never given back; ConstructionDamageRefundPenalty */
 } construction_t;
 
 /* Producer-owned queued research progress and authored upgrade identity. */
@@ -3609,6 +3611,8 @@ void G_GameOptionsAfterConfig(void);
 
 // g_observers.c
 bool G_PlayerIsObserver(uint32_t player);
+gameClient_t *G_ResourceBarClient(gameClient_t *client);
+void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
 
@@ -4118,6 +4122,7 @@ bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstr
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);
 cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, int32_t index);
 cstring_t G_AbilityBuffArt(uint32_t buff_id);
+bool G_BuffHasTargetArt(uint32_t buff_id);
 uint32_t G_AbilityEffectCode(uint32_t ability_id, uint32_t level);
 uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation);
 void G_StopTerrainDeformation(uint32_t id, uint32_t fade_ms);
@@ -4125,6 +4130,7 @@ void G_StopAllTerrainDeformations(void);
 edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *target, cstring_t attach_point, bool temporary);
 edict_t *G_SpawnAbilityEffectAtPoint(uint32_t ability_id, wc3EffectType_t type, uint32_t index, vec2_t const *point, bool temporary);
 edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, uint32_t index, edict_t *target, cstring_t attach_point, bool temporary);
+edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target);
 edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_t attach_point);
 void G_DestroyStatusEffectTarget(uint32_t status_id, edict_t *target);
 void G_DestroyEffect(edict_t *effect);
@@ -4231,6 +4237,7 @@ void G_SetConstructionProgress(edict_t *building, float fraction);
 void G_UpdateConstructionAnimation(edict_t *building);
 void G_StopConstruction(edict_t *building);
 bool G_CancelStructureConstruction(edict_t *building);
+void G_ConstructionDamaged(edict_t *building, int damage);
 void G_CompleteConstruction(edict_t *building);
 bool G_UnitHasHumanRepair(edict_t *ent);
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred);
@@ -5012,6 +5019,7 @@ void jass_runevents(jass_t *);
 // g_events.c
 void G_RunEntities(void);
 void G_RunEvents(void);
+void G_RunEventsNow(void);
 /* Host save/restore lifecycle; the basic filename is only visible during these callbacks. */
 bool G_Checkpoint(gameCheckpointPhase_t phase, cstring_t name);
 cstring_t G_GetSaveBasicFilename(void);

@@ -276,6 +276,17 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     check(f"{guest.name} entered as an observer", bool(re.search(rf'G_ClientBegin: .* observer=1 name="{name}"',
                                                                   host.log())))
     check(f"{guest.name} has no unit to order", not controls_units(host, guest))
+    print(f"     screenshot {guest.name} watching: {guest.screenshot(run_dir, '-watching') or 'none'}")
+    # The roster cheat lists the host's units (in the host's log, where the server runs); selecting one shows its
+    # owner's gold, lumber, food and name in the observer's resource bar.
+    guest.command("cmd roster")
+    time.sleep(2)
+    units = re.findall(r"ROSTER (\d+) \w{4} player=0 \S+ kind=unit ", host.log())
+    if check("the roster lists a unit of the host", bool(units)):
+        guest.command(f"cmd select {units[-1]}")
+        time.sleep(2)
+        print(f"     screenshot {guest.name} with a unit of the host selected: "
+              f"{guest.screenshot(run_dir, '-selected') or 'none'}")
     host.command("cmd lose")
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
@@ -491,6 +502,9 @@ def main() -> int:
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
+    ap.add_argument("--host-blue", action="store_true",
+                    help="the host takes blue, the colour of the first open slot, before the guests join; the first "
+                         "guest must join on red, the first free colour")
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest's team button moves it to an open slot of the "
                          "next force")
@@ -533,6 +547,9 @@ def main() -> int:
         if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
                      host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
             return 1
+        if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
+            host.command("menu_game_setup_slot_color_next 0")
+            check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
         for guest in guests:
             guest.start()
         for guest in guests:
@@ -542,6 +559,9 @@ def main() -> int:
         for guest in guests:
             guest.click("JoinButton")
             check(f"{guest.name} found the game and joined", host.wait(rf'name="{guest.name}"', 30))
+        if args.host_blue and guests:
+            check(f"{guests[0].name} joined on red, the first free colour",
+                  host.wait(rf'client lobby slot \d+: occupied=1 .* color=0 .*name="{guests[0].name}"', 15))
         pending = [g.name for g in guests if f"{g.name} has the map." not in host.log()]
         if pending:
             host.command("click StartGameButton")

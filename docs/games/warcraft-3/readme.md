@@ -124,6 +124,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
+- [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
