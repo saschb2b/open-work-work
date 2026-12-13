@@ -7,6 +7,10 @@ keeps it for the player; tests: `games/warcraft-3/game/tests/t_custom_keys.c` an
 (`tools/oww.py test wc3-engine 'wc3_custom_keys*'`), `client_user_text.*` (wc3-engine) and `server_user_text.*`
 (server-net).
 
+The test's storage stub maps the game's normal `CustomKeyBindings/CustomKeys.txt` lookup to
+`Test_TempPath("t_custom_keys.txt")`. Setup, read and teardown use the same process-private path, so parallel
+Reign of Chaos and Frozen Throne shards cannot delete each other's fixture.
+
 ## The file
 
 Retail's own description is `CustomKeyInfo.txt` in the Warcraft III folder, with a full grid of every section in
