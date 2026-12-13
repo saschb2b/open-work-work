@@ -109,36 +109,38 @@ static void fr_scene(uint32_t const *counts, int32_t const *ranks, float const *
 #define FR_R 2 // Rifleman, ranged
 #define FR_P 4 // Peasant, worker
 
-/* 8 Footmen and 4 Riflemen (c 32): four columns 192 apart, two Footman rows 142 apart (their own c 31), the Riflemen
- * 176 behind; 1.29.2 stopped them at 142, 0 and -176 along. */
+/* 8 Footmen and 4 Riflemen (c 32): four columns, the Riflemen 192 apart and the Footmen out to the same edge, 289
+ * (#856), two Footman rows 142 apart (their own c 31), the Riflemen 176 behind; 1.29.2 stopped them at 142, 0 and -176
+ * along, 288 and 287 out. */
 TEST(wc3_formation_ranks, eight_footmen_stand_two_rows_before_four_riflemen) {
     uint32_t const counts[] = { 8, 4 };
     int32_t const ranks[] = { FR_F, FR_R };
     float const coll[] = { 31.0f, 32.0f };
     frSlot_t slots[12];
     FOR_LOOP(c, 4) {
-        float const across = -288.0f + 192.0f * (float)c;
-        slots[c] = (frSlot_t){ FR_F, 153.33f, across };
-        slots[4 + c] = (frSlot_t){ FR_F, 11.33f, across };
+        float const across = -288.0f + 192.0f * (float)c, footman = across * 289.0f / 288.0f;
+        slots[c] = (frSlot_t){ FR_F, 153.33f, footman };
+        slots[4 + c] = (frSlot_t){ FR_F, 11.33f, footman };
         slots[8 + c] = (frSlot_t){ FR_R, -164.67f, across };
     }
     fr_scene(counts, ranks, coll, 2, slots);
 }
 
-/* 9 Footmen and 3 Riflemen: the ninth Footman alone in the middle of a row of its own, the Riflemen on a full row's
- * outer places and centre behind it; 1.29.2: 175, 35, -110 and -288 along. */
+/* 9 Footmen and 3 Riflemen: the ninth Footman alone in the middle of a row of its own, the Riflemen behind it as wide
+ * as the Footmen's rows of four, 188 apart (their own c 31): 282 out and 281 (#856); 1.29.2: 175, 35, -110 and -288
+ * along, the Footmen 281 out and the Riflemen 280. */
 TEST(wc3_formation_ranks, a_ninth_footman_keeps_its_own_row) {
     uint32_t const counts[] = { 9, 3 };
     int32_t const ranks[] = { FR_F, FR_R };
     float const coll[] = { 31.0f, 32.0f };
     frSlot_t slots[12];
     FOR_LOOP(c, 4) {
-        float const across = -288.0f + 192.0f * (float)c;
+        float const across = -282.0f + 188.0f * (float)c;
         slots[c] = (frSlot_t){ FR_F, 186.0f, across };
         slots[4 + c] = (frSlot_t){ FR_F, 44.0f, across };
     }
     slots[8] = (frSlot_t){ FR_F, -98.0f, 0.0f };
-    FOR_LOOP(c, 3) slots[9 + c] = (frSlot_t){ FR_R, -274.0f, -288.0f + 288.0f * (float)c };
+    FOR_LOOP(c, 3) slots[9 + c] = (frSlot_t){ FR_R, -274.0f, -281.0f + 281.0f * (float)c };
     fr_scene(counts, ranks, coll, 2, slots);
 }
 
@@ -151,7 +153,7 @@ TEST(wc3_formation_ranks, four_footmen_and_four_riflemen_stand_two_rows_of_four)
     frSlot_t slots[8];
     FOR_LOOP(c, 4) {
         float const across = -288.0f + 192.0f * (float)c;
-        slots[c] = (frSlot_t){ FR_F, 88.0f, across };
+        slots[c] = (frSlot_t){ FR_F, 88.0f, across * 289.0f / 288.0f };
         slots[4 + c] = (frSlot_t){ FR_R, -88.0f, across };
     }
     fr_scene(counts, ranks, coll, 2, slots);
@@ -170,8 +172,8 @@ TEST(wc3_formation_ranks, seven_riflemen_widen_the_grid_behind_one_footman) {
 }
 
 /* 2 Tauren (c 48) and 5 Headhunters (c 32): the Headhunters' two rows stand 144 apart, their own 2c + 80, not the
- * Tauren's 176, and 176 behind the Tauren; 1.29.2: 156, -23 and -164 along. Only the rows are checked: 1.29.2 spaced
- * the columns 192 apart, where Open Work Work takes the Tauren's 256 (formation-ranks.md, "Not matched yet"). */
+ * Tauren's 176, and 176 behind the Tauren; 1.29.2: 156, -23 and -164 along. Only the rows are checked here; the widths
+ * of such ranks are t_formation_widths.c's. */
 TEST(wc3_formation_ranks, each_rank_keeps_its_own_row_depth) {
     vec2_t const click = { FR_CLICK_X, 0.0f };
     float const rows[] = { 166.86f, -9.14f, -153.14f };
@@ -201,11 +203,11 @@ TEST(wc3_formation_ranks, three_ranks_stand_front_to_back) {
     frSlot_t slots[10];
     FOR_LOOP(c, 4) {
         float const across = -288.0f + 192.0f * (float)c;
-        slots[c] = (frSlot_t){ FR_F, 140.8f, across };
+        slots[c] = (frSlot_t){ FR_F, 140.8f, across * 289.0f / 288.0f };
         slots[4 + c] = (frSlot_t){ FR_R, -35.2f, across };
     }
-    slots[8] = (frSlot_t){ FR_P, -211.2f, -288.0f };
-    slots[9] = (frSlot_t){ FR_P, -211.2f, 288.0f };
+    slots[8] = (frSlot_t){ FR_P, -211.2f, -304.0f }; /* the Riflemen's edge, 320, less the Peasant's 16 (#856) */
+    slots[9] = (frSlot_t){ FR_P, -211.2f, 304.0f };
     fr_scene(counts, ranks, coll, 3, slots);
 }
 
@@ -215,7 +217,7 @@ TEST(wc3_formation_ranks, two_footmen_lead_six_riflemen) {
     uint32_t const counts[] = { 2, 6 };
     int32_t const ranks[] = { FR_F, FR_R };
     float const coll[] = { 31.0f, 32.0f };
-    frSlot_t slots[8] = { { FR_F, 186.0f, -192.0f }, { FR_F, 186.0f, 192.0f } };
+    frSlot_t slots[8] = { { FR_F, 186.0f, -193.0f }, { FR_F, 186.0f, 193.0f } }; /* the Riflemen's edge, 224 (#856) */
     FOR_LOOP(c, 3) {
         slots[2 + c] = (frSlot_t){ FR_R, 10.0f, -192.0f + 192.0f * (float)c };
         slots[5 + c] = (frSlot_t){ FR_R, -134.0f, -192.0f + 192.0f * (float)c };
@@ -228,7 +230,7 @@ TEST(wc3_formation_ranks, two_and_two_stand_in_two_ranks) {
     uint32_t const counts[] = { 2, 2 };
     int32_t const ranks[] = { FR_F, FR_R };
     float const coll[] = { 31.0f, 32.0f };
-    frSlot_t const slots[4] = { { FR_F, 88.0f, -96.0f }, { FR_F, 88.0f, 96.0f },
+    frSlot_t const slots[4] = { { FR_F, 88.0f, -97.0f }, { FR_F, 88.0f, 97.0f }, /* the Riflemen's edge, 128 */
                                 { FR_R, -88.0f, -96.0f }, { FR_R, -88.0f, 96.0f } };
     fr_scene(counts, ranks, coll, 2, slots);
 }

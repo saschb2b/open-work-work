@@ -109,11 +109,11 @@ static void fc_scene(uint32_t const *counts, int32_t const *ranks, float const *
 #define FC_F 0 // UnitData formation; Footman, melee
 #define FC_R 2 // Rifleman, ranged
 
-/* Rows of slots for one rank: n units across in a group cols wide 192 apart, a short row on the outer places. */
-static uint32_t fc_row(fcSlot_t *slots, uint32_t at, int32_t rank, float along, uint32_t n, uint32_t cols) {
+/* A row of n slots of one rank at along, its outer units half out from the centre line: the Riflemen's rows reach
+ * 192 or 288 at their 192 apart, and the Footmen's outer units stand their own 31 inside the same edge (#856). */
+static uint32_t fc_row(fcSlot_t *slots, uint32_t at, int32_t rank, float along, uint32_t n, float half) {
     FOR_LOOP(c, n)
-        slots[at + c] = (fcSlot_t){ rank, along, n > 1 ? -96.0f * (float)(cols - 1) + 192.0f * (float)(cols - 1) *
-                                    (float)c / (float)(n - 1) : 0.0f };
+        slots[at + c] = (fcSlot_t){ rank, along, n > 1 ? half * (2.0f * (float)c / (float)(n - 1) - 1.0f) : 0.0f };
     return at + n;
 }
 
@@ -123,10 +123,10 @@ TEST(wc3_formation_columns, five_footmen_and_five_riflemen_stand_three_columns) 
     int32_t const ranks[] = { FC_F, FC_R };
     float const coll[] = { 31.0f, 32.0f };
     fcSlot_t slots[10];
-    uint32_t n = fc_row(slots, 0, FC_F, 216.2f, 3, 3);
-    n = fc_row(slots, n, FC_F, 74.2f, 2, 3);
-    n = fc_row(slots, n, FC_R, -101.8f, 3, 3);
-    fc_row(slots, n, FC_R, -245.8f, 2, 3);
+    uint32_t n = fc_row(slots, 0, FC_F, 216.2f, 3, 193.0f);
+    n = fc_row(slots, n, FC_F, 74.2f, 2, 193.0f);
+    n = fc_row(slots, n, FC_R, -101.8f, 3, 192.0f);
+    fc_row(slots, n, FC_R, -245.8f, 2, 192.0f);
     fc_scene(counts, ranks, coll, 2, slots);
 }
 
@@ -136,10 +136,10 @@ TEST(wc3_formation_columns, five_footmen_and_six_riflemen_stand_three_columns) {
     int32_t const ranks[] = { FC_F, FC_R };
     float const coll[] = { 31.0f, 32.0f };
     fcSlot_t slots[11];
-    uint32_t n = fc_row(slots, 0, FC_F, 238.55f, 3, 3);
-    n = fc_row(slots, n, FC_F, 96.55f, 2, 3);
-    n = fc_row(slots, n, FC_R, -79.45f, 3, 3);
-    fc_row(slots, n, FC_R, -223.45f, 3, 3);
+    uint32_t n = fc_row(slots, 0, FC_F, 238.55f, 3, 193.0f);
+    n = fc_row(slots, n, FC_F, 96.55f, 2, 193.0f);
+    n = fc_row(slots, n, FC_R, -79.45f, 3, 192.0f);
+    fc_row(slots, n, FC_R, -223.45f, 3, 192.0f);
     fc_scene(counts, ranks, coll, 2, slots);
 }
 
@@ -150,9 +150,9 @@ TEST(wc3_formation_columns, four_riflemen_widen_five_footmen) {
     int32_t const ranks[] = { FC_F, FC_R };
     float const coll[] = { 31.0f, 32.0f };
     fcSlot_t slots[9];
-    uint32_t n = fc_row(slots, 0, FC_F, 172.89f, 3, 4);
-    n = fc_row(slots, n, FC_F, 30.89f, 2, 4);
-    fc_row(slots, n, FC_R, -145.11f, 4, 4);
+    uint32_t n = fc_row(slots, 0, FC_F, 172.89f, 3, 289.0f);
+    n = fc_row(slots, n, FC_F, 30.89f, 2, 289.0f);
+    fc_row(slots, n, FC_R, -145.11f, 4, 288.0f);
     fc_scene(counts, ranks, coll, 2, slots);
 }
 
@@ -163,7 +163,7 @@ TEST(wc3_formation_columns, three_footmen_and_four_riflemen_stand_one_row_each) 
     int32_t const ranks[] = { FC_F, FC_R };
     float const coll[] = { 31.0f, 32.0f };
     fcSlot_t slots[7];
-    fc_row(slots, fc_row(slots, 0, FC_F, 100.57f, 3, 4), FC_R, -75.43f, 4, 4);
+    fc_row(slots, fc_row(slots, 0, FC_F, 100.57f, 3, 289.0f), FC_R, -75.43f, 4, 288.0f);
     fc_scene(counts, ranks, coll, 2, slots);
 }
 #endif

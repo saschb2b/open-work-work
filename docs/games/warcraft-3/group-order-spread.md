@@ -12,7 +12,9 @@ by `group_point_order` in `games/warcraft-3/game/api/api_group.h`) and `move_sel
   of 12 Footmen all end in the same grid. Rows run across the travel and the columns along it; the travel is from the
   group's centre to the point.
 - **Columns:** one row of two or three units, then `ceil(sqrt(n))` columns. 4 units stand 2 x 2, 6 in 3 x 2, 8 in
-  three rows (two in the back row, on the row's outer places), 9 in 3 x 3, 12 in 4 columns of 3.
+  three rows (two in the back row, on the row's outer places), 9 in 3 x 3, 12 in 4 columns of 3. A row never reaches
+  farther than 320 from the middle, so units of collision 33 to 51, Tauren among them, stand at most three to a row
+  ([formation ranks](formation-ranks.md)).
 - **Spacing**, for the group's largest collision `c` (`UnitBalance.slk`): `4c + 64` across the travel, `2c + 80`
   along it. Peasant (16): 128 and 112; Footman (31): 188 and 142; Knight (32): 193 and 145; Tauren and Abomination
   (48): 257 and 176. A Footman and Knight group is spaced as the Knights. Flyers (collision 8) arrive 96 apart and
@@ -24,8 +26,8 @@ by `group_point_order` in `games/warcraft-3/game/api/api_group.h`) and `move_sel
 - **The slots' mean is the point**, not the middle of the rows: 7 Footmen's rows of 3, 3 and 1 stand 101, -41 and
   -183 along ([formation ranks](formation-ranks.md)). Each unit stops 10 to 15 short of its slot along the travel,
   so the units average about 12 behind the point; a lone Footman stops 15 short. Open Work Work stops on the slot.
-- **Several kinds** stand in ranks, melee in front: each `UnitData` `formation` rank in rows of its own, with more
-  columns where the ranks' rows would outnumber them ([formation ranks](formation-ranks.md)).
+- **Several kinds** stand in ranks, melee in front: each `UnitData` `formation` rank in rows of its own and its own
+  spacing, the group as wide as its widest rank's rows ([formation ranks](formation-ranks.md)).
 
 ## Measured
 

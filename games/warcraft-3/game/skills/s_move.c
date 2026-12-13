@@ -28,6 +28,7 @@
 #define MOVE_GROUP_DEPTH_BASE 80.0f // world units; that spacing's constant
 #define MOVE_GROUP_RANK_GAP 176.0f // world units; the next formation rank (UnitData formation) stands this far behind the last row of the one before, whatever the collisions: 1.29.2 measured 171 to 179 for Sorceresses and Peasants (16), Footmen and Riflemen (32), Tauren and Headhunters (48) (#793)
 #define MOVE_GROUP_ROW_MAX 3u // units; 1.29.2 stands two or three units of a group move in one row across the travel, four in two rows
+#define MOVE_GROUP_REACH 320.0f // world units; no unit of a group move's row stands farther from the group's centre line than this, its radius included: 1.29.2 stood four Headhunters (32) 192 apart, out to 288 + 32, and never more than three Tauren (48) to a row, even ten alone (#856); any reach from 320 to 431 fits, and within it only creeps of collision 47 and 64 would stand otherwise (not measured)
 #define MOVE_GROUP_RANK_ROW 4u // units; in a group of several formation ranks, a rank of up to this many stands one row and a larger one the fewest columns that hold it in two rows, at most this many: 1.29.2's 5 or 6 stood three across, 7 to 10 four (#855)
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
@@ -49,19 +50,21 @@ typedef struct {
     float radius;
 } moveSlot_t;
 
-/* Group formation frame: centered on the clicked point, oriented along travel. spacing parts the columns across the
- * travel; front is how far ahead of the point the front row stands, set once the units are sorted
- * (move_sort_formation). */
+/* Group formation frame: centered on the clicked point, oriented along travel. spacing is the group's widest column
+ * spacing, which the slot search rings by; extent is how far the widest rank's rows reach across from the centre line
+ * to their outer units' edge (#856); front is how far ahead of the point the front row stands, set once the units are
+ * sorted (move_sort_formation). */
 typedef struct {
     vec2_t loc, fwd, right;
-    float spacing, front;
+    float spacing, extent, front;
     uint32_t count, cols;
 } moveFormation_t;
 
-/* One row of a sorted formation: its first slot index, how many stand in it, how far behind the front row. */
+/* One row of a sorted formation: its first slot index, how many stand in it, how far behind the front row, and its
+ * rank's largest collision, which its outer units stand inside the formation's extent by. */
 typedef struct {
     uint32_t start, len;
-    float back;
+    float back, coll;
 } moveFormationRow_t;
 
 #define MOVE_SLIDE_STEP BZ_ROUTE_SLIDE_STEP
@@ -2144,6 +2147,14 @@ static float move_unit_lateral(edict_t const *ent, vec2_t const *center, vec2_t 
  * MOVE_GROUP_RANK_ROW, else the fewest columns that hold it in two rows, at most MOVE_GROUP_RANK_ROW. */
 static uint32_t move_rank_cols(uint32_t n) { return n <= MOVE_GROUP_RANK_ROW ? n : MIN(MOVE_GROUP_RANK_ROW, (n + 1) / 2); }
 
+/* How many units of a rank of n, largest collision c, stand in one of its rows: the group's columns for a group of
+ * one rank, the rank's own (move_rank_cols) among several, and never more than reach MOVE_GROUP_REACH at the rank's
+ * own spacing (#856): 1.29.2 stands Tauren three to a row where four Headhunters stand. */
+static uint32_t move_rank_width(moveFormation_t const *form, uint32_t n, float c, bool alone) {
+    float const fit = 1.0f + floorf(2.0f * (MOVE_GROUP_REACH - c) / (MOVE_GROUP_SIDE_SCALE * c + MOVE_GROUP_SIDE_BASE));
+    return MAX(1u, MIN(alone ? form->cols : MIN(form->cols, move_rank_cols(n)), (uint32_t)MAX(1.0f, fit)));
+}
+
 /* The row of slot index in a formation sorted front rank first (#793, 1.29.2 measured): each formation rank starts
  * rows of its own; a rank's rows stand 2c + 80 apart for that rank's largest collision c (Headhunters 141 behind
  * Tauren), and the next rank MOVE_GROUP_RANK_GAP behind its last row. Ranks shared rows before, so 9 Footmen and 3
@@ -2156,10 +2167,10 @@ static moveFormationRow_t move_formation_row(moveFormation_t const *form, edict_
         int32_t const rank = move_unit_formation_rank(units[s]);
         float c = 0;
         for (e = s; e < form->count && move_unit_formation_rank(units[e]) == rank; e++) c = MAX(c, units[e]->collision);
-        uint32_t const width = !s && e == form->count ? form->cols : MIN(form->cols, move_rank_cols(e - s));
+        uint32_t const width = move_rank_width(form, e - s, c, !s && e == form->count);
         for (uint32_t r = s; r < e; r += width) {
             if (r) row.back += r == s ? MOVE_GROUP_RANK_GAP : MOVE_GROUP_DEPTH_SCALE * c + MOVE_GROUP_DEPTH_BASE;
-            row.start = r, row.len = MIN(width, e - r);
+            row.start = r, row.len = MIN(width, e - r), row.coll = c;
             if (index < r + row.len) return row;
         }
     }
@@ -2232,6 +2243,22 @@ static moveFormation_t move_setup_formation(edict_t *const *units, uint32_t coun
     form.cols = move_ranks_cols(units, count);
     if (!form.cols)
         form.cols = count <= MOVE_GROUP_ROW_MAX ? MAX(count, 1u) : (uint32_t)ceilf(sqrtf((float)count));
+    /* #856: the group is as wide as its widest rank's rows, each at its own spacing. Every row was spaced at the
+     * group's largest collision, so 4 Tauren and 4 Headhunters stood two rows of four 256 apart. */
+    FOR_LOOP(i, count) {
+        int32_t const rank = move_unit_formation_rank(units[i]);
+        uint32_t n = 0, w;
+        float c = 0;
+        bool first = true;
+        FOR_LOOP(j, count) {
+            bool const same = move_unit_formation_rank(units[j]) == rank;
+            first &= !(same && j < i), n += same, c = same ? MAX(c, units[j]->collision) : c;
+        }
+        if (!first)
+            continue;
+        w = move_rank_width(&form, n, c, n == count);
+        form.extent = MAX(form.extent, (float)(w - 1) * 0.5f * (MOVE_GROUP_SIDE_SCALE * c + MOVE_GROUP_SIDE_BASE) + c);
+    }
     return form;
 }
 
@@ -2253,11 +2280,11 @@ static vec2_t move_formation_slot(moveFormation_t const *form, edict_t *const *u
     if (form->count <= 1) return form->loc;
     moveFormationRow_t const row = move_formation_row(form, units, index);
     uint32_t const col = index - row.start;
-    /* A short row stands on the full row's outer places, as 1.29.2's do, not centred. */
-    float const place = row.len > 1 ? (float)col * (float)(form->cols - 1) / (float)(row.len - 1) :
-        (float)(form->cols - 1) * 0.5f;
+    /* A row's outer units stand their rank's collision inside the formation's extent, a short row's too, as 1.29.2's
+     * do (#856): Headhunters behind three Tauren 272 out, Peasants 288, Tauren behind four Headhunters 272. */
+    float const half = form->extent - row.coll;
+    float const side = row.len > 1 ? half * (2.0f * (float)col / (float)(row.len - 1) - 1.0f) : 0.0f;
     float const depth = form->front - row.back;
-    float const side = (place - (float)(form->cols - 1) * 0.5f) * form->spacing;
     return MAKE(vec2_t, form->loc.x + form->fwd.x * depth + form->right.x * side,
                         form->loc.y + form->fwd.y * depth + form->right.y * side);
 }
