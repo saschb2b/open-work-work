@@ -6774,6 +6774,14 @@ static int test_picture_map_read(cstring_t name, void **buf) {
     return test_picture_map_size;
 }
 
+/* Share the in-memory archive with the lobby screen test. */
+void test_lobby_picture(bool hide) {
+    test_build_picture_map(hide ? hide_minimap_in_preview_screens : 0, 4, 4);
+    mi.FS_ReadFile = test_picture_map_read;
+}
+
+void test_lobby_picture_free(void) { free(test_picture_map); test_picture_map = NULL; }
+
 /* Every map-info screen (Custom Game, LAN, map browser) shows the picture UI_FindMapPreviewTexture names. Uther Party
  * ships a zero-byte war3mapMap.blp: an empty member is no picture, so the next one is taken, and a map whose only
  * picture is empty has none. A W3I that hides the minimap in preview screens has none either; the map browser used to

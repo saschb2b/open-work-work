@@ -178,6 +178,8 @@ void GameSetup_ShowAdvancedOptions(uint32_t show);
 
 // advanced_options.c: the Advanced Options pane of the custom game and LAN/Internet create screens
 bool AdvancedOptions_Load(void);
+struct AdvancedOptionsDisplay_s;
+void AdvancedOptions_Summary(struct AdvancedOptionsDisplay_s const *display, uint32_t bits);
 void AdvancedOptions_Bind(frameDef_t *container, bool multiplayer);
 uint32_t AdvancedOptions_Bits(void);
 void AdvancedOptions_Check(uint32_t index);

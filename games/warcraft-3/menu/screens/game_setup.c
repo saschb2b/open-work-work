@@ -21,6 +21,7 @@
 #include "../menu_local.h"
 #include "../menu_screen.h"
 #include "../generated/game_chatroom.h"
+#include "../generated/advanced_options_display.h"
 #include "../generated/map_info_pane.h"
 #include "../generated/map_list_box.h"
 #include "../generated/player_slot.h"
@@ -95,6 +96,7 @@ typedef struct {
     TeamSetup_t team_setup; /* TeamSetup.fdf over TeamSetupContainer: its scrollbar moves the slot list */
     PlayerSlot_t slot_template;
     MapInfoPane_t map_info_template;
+    AdvancedOptionsDisplay_t summary;
     MapInfoPane_t map_info_pane;
     MapListBox_t list_template;
     MapListBox_t list_box;
@@ -156,6 +158,7 @@ static void GameSetup_AppendText(string_t out, size_t out_size, size_t *used, cs
 static bool GameSetup_FixedPlayerSettings(void);
 static bool GameSetup_GroupsByForce(void);
 static bool GameSetup_MayPick(uint32_t slot, uint32_t pick);
+static bool GameSetup_FixedComputer(uint32_t slot);
 static void GameSetup_AppendLobbyPicks(string_t command, size_t command_size, size_t *used, uint32_t slot_count);
 static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, wc3AiDifficulty_t difficulty, cstring_t human_name);
 
@@ -171,6 +174,7 @@ static bool GameSetup_LoadScreen(void) {
         memset(&setup, 0, sizeof(setup));
     }
     ok = GameChatroom_Load(&setup.frames) && ok;
+    ok = AdvancedOptionsDisplay_Load(&setup.summary) && ok;
     ok = TeamSetup_Load(&setup.team_setup) && ok;
     ok = PlayerSlot_Load(&setup.slot_template) && ok;
     ok = MapInfoPane_Load(&setup.map_info_template) && ok;
@@ -358,7 +362,8 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     }
     index = (uint32_t)(row - setup.slots), local = index == setup.local_slot;
     /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
-    UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local && !setload.name[0]); /* a save's rows are fixed */
+    bool const fixed = setload.name[0] || GameSetup_FixedComputer(index);
+    UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local && !fixed);
     UI_SetEnabled(row->frames.RaceMenu, GameSetup_MayPick(index, LOBBY_PICK_RACE));
     UI_SetEnabled(row->frames.TeamButton, GameSetup_MayPick(index, LOBBY_PICK_TEAM));
     UI_SetEnabled(row->frames.ColorButton, GameSetup_MayPick(index, LOBBY_PICK_COLOR));
@@ -710,6 +715,14 @@ static bool GameSetup_FixedPlayerSettings(void) {
            (setup.map_info.flags & fixed_player_setting_for_custom_forces) != 0;
 }
 
+/* 1.29.2 locks the map computer's name and handicap but leaves its race to config (#1010).
+ * A computer the host adds to a User slot still follows the User rules we used to apply to both. */
+static bool GameSetup_FixedComputer(uint32_t slot) {
+    uint32_t const p = setup.configs[slot].map_player;
+    return GameSetup_FixedPlayerSettings() && p < MAX_PLAYERS &&
+           setup.map_info.players[p].playerType == kPlayerTypeComputer;
+}
+
 /* The map's player rows: a lobby's observer rows add no team (1.29.2: "Team 1..4, Referee" on 4 + 8 rows). */
 static uint32_t GameSetup_PlayerRowCount(void) {
     uint32_t count = 0;
@@ -776,7 +789,7 @@ static uint32_t GameSetup_TeamCount(void) { return GameSetup_IsHost() ? GameSetu
 
 /* What a slot's own player may change (LOBBY_PICK_*), as 1.29.2 decides it from the map: everything on a free map;
  * under Fixed Player Settings the handicap, and the race where the W3I marks the player race-selectable (as
- * w3_jassgen.c's race_selectable); under the lobby's Random Races no race. Under a force's name the team is the
+ * amended by config), except that a fixed computer has no handicap pick. Random Races locks every race. The team is the
  * slot's force, and picking another moves the player to an open slot of it (LOBBY_PICK_SEAT; 1.29.2 on WarChasers,
  * fixed settings or not, issue #634). Under Full Observers or Referees a player who picks its team or force may also
  * watch. Under forces watching is a seat too: 1.29.2 on WarChasers (2026-12-13, issue #556) moves the player to the
@@ -793,6 +806,7 @@ static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     if (!GameSetup_IsHost()) return config->picks;
     if (setload.name[0]) return 0; /* 1.29.2's load lobby locks every row */
     if (GameSetup_WatchRow(slot)) return seat ? LOBBY_PICK_TEAM | LOBBY_PICK_SEAT | LOBBY_PICK_OBSERVE : 0;
+    if (GameSetup_FixedComputer(slot)) return race ? LOBBY_PICK_RACE : 0;
     return LOBBY_PICK_HANDICAP | (race ? LOBBY_PICK_RACE : 0) | (fixed ? 0 : LOBBY_PICK_COLOR) |
            (team || seat ? LOBBY_PICK_TEAM : 0) | (seat ? LOBBY_PICK_SEAT : 0) |
            ((team || seat) && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
@@ -813,6 +827,9 @@ static bool GameSetup_MayPick(uint32_t slot, uint32_t pick) {
     if (pick == LOBBY_PICK_HANDICAP && setup.configs[slot].type == GAME_SETUP_SLOT_OPEN) return false;
     bool const locked = pick == LOBBY_PICK_RACE ? GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) : setup.starting;
     bool const watching = setup.configs[slot].team == LOBBY_TEAM_OBSERVER;
+    /* A fixed User row offers its scripted race choice only once someone takes the seat. */
+    if (pick == LOBBY_PICK_RACE && GameSetup_FixedPlayerSettings() &&
+        setup.configs[slot].type == GAME_SETUP_SLOT_OPEN) return false;
     /* A move between forces needs a player in the slot: an open slot or a computer has nobody to move. */
     bool const seated = pick != LOBBY_PICK_TEAM || !(GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) ||
                         setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN;
@@ -1153,6 +1170,8 @@ static void GameSetup_UpdateMapInfo(void) {
     char value[512];
     cstring_t tileset;
 
+    /* GameChatroom left the summary container empty. The lobby's options also cover a guest and a loaded game. */
+    if (!setup.skirmish) AdvancedOptions_Summary(&setup.summary, GameSetup_Options());
     if (!setup.have_map_info) {
         if (setup.map_info_pane.MinimapImage) {
             UI_SetHidden(setup.map_info_pane.MinimapImage, true);
@@ -1204,7 +1223,11 @@ static void GameSetup_UpdateMapInfo(void) {
     if (setup.map_info_pane.MinimapImage) {
         PATHSTR preview = "";
 
-        UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview)); /* "" when the W3I hides it */
+        /* A hidden map still has a picture in the lobby (#1011). An empty preview hid the question mark too. */
+        if (!setup.skirmish && (setup.map_info.flags & hide_minimap_in_preview_screens))
+            strlcpy(preview, BZ_MAP_UNKNOWN, sizeof(preview));
+        else
+            UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview));
         UI_ShowMapPreview(setup.map_info_pane.MinimapImage, preview);
     }
 }
@@ -1237,7 +1260,7 @@ static void GameSetup_LoadSelectedMap(void) {
     }
 
     if (setup.map_path[0]) {
-        setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info);
+        setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info, true);
         GameSetup_UseResolvedMapTitle();
     }
 }
@@ -1250,7 +1273,7 @@ static void GameSetup_ReadMap(cstring_t map_path) {
     }
     snprintf(setup.map_path, sizeof(setup.map_path), "%s", map_path);
     snprintf(setup.map_name, sizeof(setup.map_name), "%s", GameSetup_BaseName(map_path));
-    setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info);
+    setup.have_map_info = UI_ReadMapInfo(setup.map_path, &setup.map_info, true);
     GameSetup_UseResolvedMapTitle();
 }
 
@@ -1371,6 +1394,7 @@ static void GameSetup_ApplyLayout(void) {
     UI_SetHidden(setup.frames.ChatScrollBar, skirmish);
     UI_SetHidden(setup.frames.GameNameLabel, skirmish);
     UI_SetHidden(setup.frames.GameNameValue, skirmish);
+    UI_SetHidden(setup.frames.AdvancedOptionsContainer, skirmish);
     GameSetup_SwapMapPanels(false); /* each visit opens on the map info, as in retail */
 }
 
@@ -1415,6 +1439,8 @@ static void GameSetup_BuildFrames(void) {
     UI_SetPoint(setup.team_setup.TeamSetup, FRAMEPOINT_TOPLEFT, setup.team_container, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
     UI_SetPoint(setup.team_setup.TeamSetup, FRAMEPOINT_BOTTOMRIGHT, setup.team_container, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
     GameSetup_BindMapInfoPane(setup.frames.MapInfoPaneContainer);
+    UI_SetParent(setup.summary.AdvancedOptionsDisplay, setup.frames.AdvancedOptionsContainer);
+    UI_SetAllPoints(setup.summary.AdvancedOptionsDisplay);
     GameSetup_BindAdvancedOptions();
 
     GameSetup_UpdateStartButton();
@@ -1550,6 +1576,7 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
     if (!GameSetup_IsHost() || slot >= MAX_PLAYERS || !config->visible || row >= sizeof(slot_rows) / sizeof(*slot_rows)) {
         return;
     }
+    if (GameSetup_FixedComputer(slot)) return;
     if (slot_rows[row].type == GAME_SETUP_SLOT_COMPUTER && GameSetup_WatchRow(slot)) {
         mi.Printf("GameSetup_SetSlotType: observer row %u cannot seat a computer\n", (unsigned)slot);
         return; /* it has no start location: 1.29.2 lists observers for humans only */

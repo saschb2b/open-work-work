@@ -155,7 +155,7 @@ TEST(wc3_ai_idle_beat, a_paused_paladin_counts_from_its_release) {
     ib_end(w);
 }
 
-/* The release time is the unit's own and survives a save (version 207). */
+/* The release time is the unit's own and survives a save (version 208). */
 TEST(wc3_ai_idle_beat, the_release_time_round_trips_a_save) {
     cstring_t filename = Test_TempPath("wc3-ai-idle-beat-save.bin");
     ibWorld_t w = ib_begin();

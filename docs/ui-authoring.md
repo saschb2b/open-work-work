@@ -61,6 +61,9 @@ layout.
 
 - In `games/warcraft-3/menu/screens/*.c`, prefer `UI_FRAME(...)` and `UI_CHILD_FRAME(...)` for readability and FDF-name coupling.
 - Use `UI_FindChildFrame(...)` when it is clearly shorter or cleaner than introducing temporary macro-bound locals.
+- In the menu, `SetAllPoints` stores a null anchor target. Resolve it against the current parent after binding or
+  cloning. Only a root fills the scene. The lobby summary uses this twice, for the display inside its container
+  and for each right-aligned value inside its label. Check both rectangles in `menu_lobby_summary.*`.
 - Avoid excessive pointer null-check noise in screen controllers. Prefer one scene-level readiness gate (early return) over repeated per-widget checks.
 - If a required root frame is missing, fail fast for that screen and skip further scene setup/update work.
 - Keep frame names data-driven by FDF; avoid hardcoded lookup strings when macro-based lookup can use the frame identifier directly.

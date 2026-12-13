@@ -293,25 +293,67 @@ void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info) {
         mi.MemFree(entry);
 }
 
-static void UI_ReadStringsInto(handle_t archive, mapInfo_t *info) {
+/* Both WTS and the lobby's map script are optional text members, owned by the caller. */
+static string_t UI_MapText(handle_t archive, cstring_t path) {
     handle_t file;
-    uint32_t size;
+    uint32_t size, read;
     string_t buffer;
 
-    if (!archive || !info || !SFileOpenFileEx(archive, "war3map.wts", SFILE_OPEN_FROM_MPQ, &file))
-        return;
+    if (!SFileOpenFileEx(archive, path, SFILE_OPEN_FROM_MPQ, &file)) return NULL;
     size = SFileGetFileSize(file, NULL);
-    buffer = mi.MemAlloc(size + 1);
-    if (!buffer) {
-        SFileCloseFile(file);
-        return;
+    buffer = size < UINT32_MAX ? mi.MemAlloc(size + 1) : NULL;
+    if (!buffer || !SFileReadFile(file, buffer, size, &read, NULL) || read != size) {
+        mi.Printf("UI_MapText: cannot read %s\n", path);
+        if (buffer) mi.MemFree(buffer);
+        buffer = NULL;
+    } else {
+        buffer[size] = '\0';
     }
-    SFileReadFile(file, buffer, size, NULL, NULL);
-    buffer[size] = '\0';
     SFileCloseFile(file);
+    return buffer;
+}
 
-    UI_ParseTrigStrings(buffer, info);
-    mi.MemFree(buffer);
+/* World Editor emits literal calls in config and its InitCustomPlayerSlots helper. Only follow the helper
+ * when called, in order. Never run map code in the menu or take calls from main or triggers. */
+static void UI_RaceCalls(mapInfo_t *info, cstring_t body, cstring_t slots) {
+    char line[256], value[6];
+    unsigned p;
+
+    while (body && *body) {
+        int end = 0;
+        UI_ReadLine(&body, line, sizeof(line));
+        cstring_t const s = UI_SkipSpace(line);
+        if (!strncmp(s, "endfunction", 11)) break;
+        if (slots) sscanf(s, "call InitCustomPlayerSlots ( )%n", &end);
+        if (end) {
+            UI_RaceCalls(info, slots, NULL);
+            continue;
+        }
+        if (sscanf(s, "call SetPlayerRaceSelectable ( Player ( %2u ) , %5[a-z] )%n", &p, value, &end) != 2 ||
+            !end || p >= MAX_PLAYERS) continue;
+        if (!strcmp(value, "true")) info->players[p].flags |= race_selectable;
+        else if (!strcmp(value, "false")) info->players[p].flags &= ~race_selectable;
+    }
+}
+
+/* WarChasers' v18 W3I lacks the selectable bit even on players its config explicitly unlocks (#1010, #1019). */
+static void UI_ReadRaceChoices(handle_t archive, mapInfo_t *info) {
+    string_t script = UI_MapText(archive, "war3map.j");
+    cstring_t slots = NULL, config = NULL;
+    char name[32], line[256];
+
+    if (!script) script = UI_MapText(archive, "scripts\\war3map.j");
+    if (!script) return;
+    UI_MapRemoveBom(script);
+    for (cstring_t s = script; *s;) {
+        UI_ReadLine(&s, line, sizeof(line));
+        if (sscanf(UI_SkipSpace(line), "function %31s", name) != 1) continue;
+        if (!strcmp(name, "InitCustomPlayerSlots")) slots = s;
+        if (!strcmp(name, "config")) config = s;
+        if (slots && config) break;
+    }
+    UI_RaceCalls(info, config, slots);
+    mi.MemFree(script);
 }
 
 /* Reads the map file and opens it as an archive; returns its size in bytes, 0 when it cannot. */
@@ -352,7 +394,7 @@ static bool UI_MapSealed(cstring_t mapFilename, handle_t mapArchive, uint32_t si
     return seal->sealed = SFileVerifyStrongSignature(mapArchive, mapFilename);
 }
 
-bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
+bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info, bool lobby) {
     handle_t mapArchive;
     void *mapData;
     uint32_t size;
@@ -367,7 +409,12 @@ bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
         mi.FS_FreeFile(mapData);
         return false;
     }
-    UI_ReadStringsInto(mapArchive, info);
+    string_t strings = UI_MapText(mapArchive, "war3map.wts");
+    if (strings) {
+        UI_ParseTrigStrings(strings, info);
+        mi.MemFree(strings);
+    }
+    if (lobby && (info->flags & fixed_player_setting_for_custom_forces)) UI_ReadRaceChoices(mapArchive, info);
     info->strongSigned = UI_MapSealed(mapFilename, mapArchive, size);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
