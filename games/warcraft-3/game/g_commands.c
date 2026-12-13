@@ -2571,6 +2571,16 @@ CLIENTCOMMAND(MenuConfirmExit) {
     UI_ShowGameMenuConfirmExit(clent);
 }
 
+CLIENTCOMMAND(MenuHelp) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuHelp(clent);
+}
+
+/* menu_tips [step]: the Game Menu's Tips page, `step` tips on from the last one seen (Next 1, Back -1). */
+CLIENTCOMMAND(MenuTips) {
+    UI_ShowGameMenuTips(clent, argc > 1 ? atoi(argv[1]) : 0);
+}
+
 CLIENTCOMMAND(MenuSaveGame) {
     (void)argc; (void)argv;
     UI_ShowGameMenuSave(clent);
@@ -3720,6 +3730,8 @@ clientCommand_t clientCommands[] = {
     { "menu_restart", CMD_MenuRestart },
     { "menu_quit_game", CMD_MenuQuitGame },
     { "menu_confirm_exit", CMD_MenuConfirmExit },
+    { "menu_help", CMD_MenuHelp },
+    { "menu_tips", CMD_MenuTips },
     { "menu_save_game", CMD_MenuSaveGame },
     { "menu_load_game", CMD_MenuLoadGame },
     { "menu_save_named", CMD_MenuSaveNamed },

@@ -8,11 +8,14 @@
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
 #define HUD_OPTIONS_GAMEPLAY_ROW_HEIGHT 0.048f // FDF units; the dialog grows this much per Gameplay row below Difficulty
                                                // so OK and Cancel stay clear of the row's popup
+#define MENU_TIP_TEXT 1024 // bytes; one tip without its quotes; TipStrings.txt's longest 1.29.2 line is 450
 
 typedef enum {
     MENU_PANEL_MAIN,
     MENU_PANEL_END_GAME,
     MENU_PANEL_CONFIRM_QUIT,
+    MENU_PANEL_HELP,
+    MENU_PANEL_TIPS,
 } menuPanel_t;
 
 typedef enum {
@@ -34,6 +37,8 @@ static frameDef_t *MenuPanel(menuPanel_t panel) {
     switch (panel) {
         case MENU_PANEL_END_GAME: return hud.menu.EndGamePanel;
         case MENU_PANEL_CONFIRM_QUIT: return hud.menu.ConfirmQuitPanel;
+        case MENU_PANEL_HELP: return hud.menu.HelpPanel;
+        case MENU_PANEL_TIPS: return hud.menu.TipsPanel;
         case MENU_PANEL_MAIN:
         default: return hud.menu.MainPanel;
     }
@@ -193,37 +198,18 @@ static void MenuSetButton(frameDef_t *button, bool enabled, cstring_t command) {
     else UI_SetOnClick(button, "");
 }
 
-/* Main-menu availability is intentionally independent of the authored list
- * control and save-header parser. A save directory entry is enough to offer
- * the Load panel; that panel performs the stricter readable-save filtering
- * before enabling its Load action. */
-static bool MenuAnySaveExists(void) {
-    char names[MENU_SAVE_ENUM_TEXT] = { 0 };
-
-    MenuListSaveNames(names, sizeof(names));
-    for (cstring_t name = names; *name; name += strlen(name) + 1) {
-        if (UI_FileNameSafe(name)) return true;
-    }
-    return false;
-}
-
 /* Save Game and Load Game for `client`'s menu (NULL while the menu loads). A multiplayer game enables Save Game for a
- * player or a referee who has not saved yet (g_mp_save.c) and keeps Load Game disabled, as 1.29.2's did. */
+ * player or a referee who has not saved yet (g_mp_save.c) and keeps Load Game disabled, as 1.29.2's did. A
+ * single-player game offers Load Game with no save at all, an empty list whose Load is disabled (probe ht1, #929); it
+ * used to stay greyed until a save existed. */
 static void MenuConfigureMainSaveLoad(gameClient_t const *client) {
     bool const ready = MenuSavePanelReady(), available = ready && G_IsSinglePlayer();
     bool const save = available || (ready && client && G_MultiplayerSaveAllowed(client));
 
     MenuSetButton(hud.menu.SaveGameButton, save, "menu_save_game");
-    {
-        bool any_save = MenuAnySaveExists();
-        MenuSetButton(hud.menu.LoadGameButton,
-                      available && any_save,
-                      "menu_load_game");
-        if (MenuSaveDebugLevel())
-            fprintf(stderr,
-                    "WC3_SAVE_MENU main-buttons available=%d anySave=%d saveEnabled=%d loadEnabled=%d\n",
-                    available, any_save, save, available && any_save);
-    }
+    MenuSetButton(hud.menu.LoadGameButton, available, "menu_load_game");
+    if (MenuSaveDebugLevel())
+        fprintf(stderr, "WC3_SAVE_MENU main-buttons available=%d saveEnabled=%d\n", available, save);
 }
 /* Localized GlobalStrings label (with its hotkey colour codes), English fallback. */
 static cstring_t HudMenuString(cstring_t key, cstring_t fallback) {
@@ -289,8 +275,6 @@ void UI_LoadHudMenu(void) {
                   hud.options.EscMenuOptionsPanel
                       ? UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options"
                       : NULL);
-    UI_SetEnabled(hud.menu.HelpButton, false);
-    UI_SetEnabled(hud.menu.TipsButton, false);
 
     if (hud.options.EscMenuOptionsPanel) {
         UI_SetOnClick(hud.options.OptionsPreviousButton, "menu");
@@ -356,13 +340,21 @@ static void MenuSelectPanel(gameClient_t const *client, menuPanel_t panel) {
     frameDef_t *active = MenuPanel(panel);
 
     MenuConfigureMainSaveLoad(client);
+    /* 1.29.2 enables Help and Tips (probe ht1, a single-player game; a multiplayer one was not measured, #929); both
+     * were greyed. Tips' Back and Next step one tip (UI_ShowGameMenuTips); each page's OK goes back to this menu. */
+    MenuSetButton(hud.menu.HelpButton, true, "menu_help");
+    MenuSetButton(hud.menu.TipsButton, true, "menu_tips");
+    MenuSetButton(hud.menu.HelpOKButton, true, "menu");
+    MenuSetButton(hud.menu.TipsBackButton, true, "menu_tips -1");
+    MenuSetButton(hud.menu.TipsNextButton, true, "menu_tips 1");
+    MenuSetButton(hud.menu.TipsOKButton, true, "menu");
     UI_SetHidden(hud.menu.EscMenuMainPanel, false);
     UI_SetHidden(hud.menu.EscMenuBackdrop, false);
     UI_SetHidden(hud.menu.MainPanel, panel != MENU_PANEL_MAIN);
     UI_SetHidden(hud.menu.EndGamePanel, panel != MENU_PANEL_END_GAME);
     UI_SetHidden(hud.menu.ConfirmQuitPanel, panel != MENU_PANEL_CONFIRM_QUIT);
-    UI_SetHidden(hud.menu.HelpPanel, true);
-    UI_SetHidden(hud.menu.TipsPanel, true);
+    UI_SetHidden(hud.menu.HelpPanel, panel != MENU_PANEL_HELP);
+    UI_SetHidden(hud.menu.TipsPanel, panel != MENU_PANEL_TIPS);
     UI_SetHidden(hud.save_menu.EscMenuSaveGamePanel, true);
     if (hud.options.EscMenuOptionsPanel) UI_SetHidden(hud.options.EscMenuOptionsPanel, true);
 
@@ -567,6 +559,57 @@ void UI_ShowGameMenuEndGame(edict_t *ent) {
 
 void UI_ShowGameMenuConfirmExit(edict_t *ent) {
     MenuWrite(ent, MENU_PANEL_CONFIRM_QUIT, 0);
+}
+
+/* A Help or Tips text area's text as given: no string-table lookup and no UI_SetText 1024-byte cut (1.29.2's
+ * HelpStrings.txt has 3791 bytes). */
+static void MenuSetAreaText(frameDef_t *area, cstring_t text) {
+    UI_SetTextPointer(area, NULL);
+    UI_AddText(area, text);
+}
+
+/* Help shows UI\HelpStrings.txt, colour codes and all, in its scrolling text area, as 1.29.2 does (probe ht1). */
+void UI_ShowGameMenuHelp(edict_t *ent) {
+    uint32_t size = 0;
+    string_t text = Game_ReadFile("UI\\HelpStrings.txt", &size);
+
+    if (!text) fprintf(stderr, "UI_ShowGameMenuHelp: no UI\\HelpStrings.txt\n");
+    MenuSetAreaText(hud.menu.HelpTextArea, text ? text : "");
+    if (text) gi.MemFree(text);
+    MenuWrite(ent, MENU_PANEL_HELP, 0);
+}
+
+/* Tips shows the tip `step` on from the one `ent` saw last (Next 1, Back -1, 0 to open), wrapping at either end of
+ * UI\TipStrings.txt's [General] TipCount: 1.29.2 opens on Tip1, Back there shows Tip60 and Next from Tip60 Tip1, and
+ * a reopened Tips shows the tip last seen (probes ht2, ht3). Each tip is one quoted string. */
+void UI_ShowGameMenuTips(edict_t *ent, int32_t step) {
+    stbIniCache_t ini = { 0 };
+    char key[16], text[MENU_TIP_TEXT] = { 0 };
+    cstring_t value;
+    int32_t count;
+    uint16_t *tip;
+    size_t len;
+
+    if (!ent || !ent->client) return;
+    tip = hud.menu_tip + (ent->client - game.clients);
+    Stb_IniCacheLoad(&ini, "UI\\TipStrings.txt");
+    value = Stb_IniCacheFind(&ini, "General", "TipCount");
+    count = value ? MIN(atoi(value), UINT16_MAX) : 0;
+    if (count > 0) {
+        *tip = (uint16_t)(((int32_t)*tip % count + step % count + count) % count);
+        snprintf(key, sizeof(key), "Tip%d", *tip + 1);
+        value = Stb_IniCacheFind(&ini, "General", key);
+        len = value ? strlen(value) : 0;
+        if (len >= 2 && value[0] == '"' && value[len - 1] == '"') value++, len -= 2;
+        if (len >= sizeof(text)) fprintf(stderr, "UI_ShowGameMenuTips: %s cut to %u bytes\n", key, MENU_TIP_TEXT - 1);
+        if (!value) fprintf(stderr, "UI_ShowGameMenuTips: UI\\TipStrings.txt has no %s\n", key);
+        else snprintf(text, sizeof(text), "%.*s", (int)MIN(len, sizeof(text) - 1), value);
+    } else {
+        fprintf(stderr, "UI_ShowGameMenuTips: UI\\TipStrings.txt has no [General] TipCount\n");
+    }
+    Stb_IniCacheFree(&ini);
+    MenuSetAreaText(hud.menu.TipsTextArea, text);
+    MenuWrite(ent, MENU_PANEL_TIPS, 0);
 }
 
 void UI_ShowGameMenuSave(edict_t *ent) {

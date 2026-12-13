@@ -375,13 +375,14 @@ autocast path, so authored target categories, alliances, acquisition range, reso
 rules remain authoritative. Existing dirty-policy reconciliation applies changes to current units, and unit-ready handling
 applies the policy to newly trained or created workers.
 
-`SetHeroesFlee` and `SetUnitsFlee` return qualifying low-health combat units toward the primary town when a hostile is
-nearby. `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
+`SetHeroesFlee` and `SetUnitsFlee` step qualifying low-health combat units straight away from the enemy hitting them
+(the nearest one attacking them, else the nearest) when a hostile is nearby: 189 for a unit, 1200 for a Hero
+(`G_BotUpdateIndividualFlee`, `BOT_FLEE_*_STEP`; measured below). `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
 `ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
 within an accessible shop's activation range. A Hero uses the potions and the Town Portal scroll it carries whatever
 these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
 attacked, mutually allied player's position and returns it to its authored home after the threat ends. `BZ_COMPAT_GUESS`:
-flee threshold/radius/cadence, primary-town retreat destination, item scan radius/cadence and `ItemData.prio` ranking,
+flee threshold/radius/cadence, item scan radius/cadence and `ItemData.prio` ranking,
 purchase cadence/ranking, allied-defense scan cadence, and first-threat selection are isolated in `g_bot.c`; retail engine
 policy for these details is not established. These policies use the normal order, item, and shop systems, preserving their
 target, inventory, stock, access, and resource checks.
@@ -395,8 +396,18 @@ through `tools/oww.py retail`; #584) settles part of the guesses above:
   5% lower every 3 s. A Mountain King was first ordered to move at 30% (not 35%), about 1100 away and away from its
   attacker, its hall lying the other way, and to attack again 1 s later, every 2 s down to 5%. A Footman stepped about
   190 back at 35% (not 40%) and attacked again in the same frame. A Rifleman stepped about 180 back from 75% on. None
-  walked home, as the engine's units do ([#868](https://github.com/saschb2b/open-work-work/issues/868)). Idle Footmen
+  walked home, as the engine's units did until [#868](https://github.com/saschb2b/open-work-work/issues/868). Idle Footmen
   held at 10% were all walked to the start, an enemy near or not, so the danger radius is not settled.
+- **Flee, measured again** (a second splice, every issued order logged with its distance and its direction; each unit
+  of the computer fought by an adjacent Peasant while its life fell 1% every 2 s from 45%): a Footman's, a Knight's
+  and a Rifleman's first flee order was a move 189 straight away from the Peasant (cosine 0.99) at 35%, 37% and 39%;
+  a Mountain King's at 44% the same, and from 33% down a move 1200 away at each life step. From about 29% each move
+  was followed in the same frame by an attack-move, and no unit left the Peasant. Some were also sent toward their
+  start (a Rifleman 2751, a Mountain King 1809). `G_BotUpdateIndividualFlee` gives the first part: under 30% with an
+  enemy within 800, a move `BOT_FLEE_UNIT_STEP` (189) or `BOT_FLEE_HERO_STEP` (1200) straight away from the nearest
+  enemy that attacks the unit (else the nearest), renewed once the unit stops walking away. Not settled
+  ([#868](https://github.com/saschb2b/open-work-work/issues/868)): the per-type thresholds, the attack-move's point,
+  why some were sent home. Tests: `t_bot_flee_away.c`, `t_bot.c` (`individual_flee_policy_steps_damaged_combat_unit_away`).
 - **Item pickup.** A Potion of Healing created 1000, 800, 500 and 350 from an idle Mountain King near its start was
   ordered taken 0.008 s after it appeared. That is the AI's 1 s tick, not a reaction to the item: the probe's timers
   fire on whole seconds and the tick at x.008, and a Hero that could not reach an item was sent again at x.008 every
@@ -808,6 +819,7 @@ script are never touched.
   | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area` |
   | `Aroa`, `AIda`, `AIsa`, `Alsh` | Scrolls of the Beast, Protection and Speed, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
   | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
+  | `AUin` Inferno | Inferno Stone (`AIin`) | in a fight, on the ground where the enemy the Hero attacks stands |
   | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
 
@@ -836,10 +848,10 @@ script are never touched.
   hit ends, is read in a fight for the Hero alone, as retail's was.
 - **Potion of Restoration** (`BOT_ITEM_LAST`) is drunk in a fight under `BOT_HERO_LAST_LIFE` (100) hit points:
   retail's Mountain King and Archmage drank it at 87.5 and 90 though they missed more than it gives long before.
-- **Town Portal.** `SetHeroesFlee` sends a Hero below 30% life with an enemy near to the primary town
-  (`G_BotUpdateIndividualFlee`), and it walks there with its Scroll of Town Portal in its pack, as retail's did in
-  all six runs. The engine read the scroll at that moment until #580's measurement. The walk order breaks no
-  teleport already begun (`G_BotReadingPortal`: a channel of Mass Teleport's procedure, the Staff's included).
+- **Town Portal.** `SetHeroesFlee` walks a Hero below 30% life away from an enemy near
+  (`G_BotUpdateIndividualFlee`) with its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
+  engine read the scroll at that moment until #580's measurement. The walk order breaks no teleport already begun
+  (`G_BotReadingPortal`: a channel of Mass Teleport's procedure, the Staff's included).
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
@@ -851,7 +863,17 @@ script are never touched.
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used.** The Potions of Mana and Greater Mana, Mana Stone and Scroll of Mana, kept by the measured Heroes.
   Scroll of Restoration (`AIra`) and Healing Wards (`Ahwd`), which retail used beside an army and not for a Hero
-  alone, summoning items and the offensive items not probed. Units other than Heroes use no items.
+  alone, and the summoning items. Units other than Heroes use no items.
+- **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
+  its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
+  at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's
+  three charges at 1.1, 2.8 and 5.7 s; his life never fell under 99% and the Red Drake Egg, Wand of Negation, Healing
+  Wards and Scroll of Restoration stayed for 50 s. A fight from 70% with four Footmen: the Demonic Figurine at 34%
+  (18.4 s in), Healing Wards at 28% and again at 24% (22.0 s, 37.0 s), the Spiked Collar at 25% (39.3 s), the Red
+  Drake Egg at 38% (59.5 s); the Scroll of Restoration, the Book of the Dead and the third ward never in 60 s. The
+  engine uses the Inferno Stone as the Wand of the Wind (`BOT_ITEM_FOE`, aimed at the ground for a point-target
+  item: `G_BotUseItemAt`; test `t_bot_items_inferno.c`). Not settled: what decides the summons' moments, whether a
+  live ward holds the next back, and whether Restoration needs wounded units around the Hero.
 - **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
   not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
   click either.

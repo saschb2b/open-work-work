@@ -77,11 +77,16 @@ static bool blight_growth_step(edict_t *ent, blightGrowth_t *growth) {
     if (growth->radius < max_radius) {
         /* Retail Bli2 (DataB) is Creates Blight (1 for Abgs/Abgl, 0 for Abds/Abdl). */
         bool const creates = S_SpellData(code, level, 2) != 0.0f;
-        growth->radius = MIN(max_radius, growth->radius + expansion);
+        /* Fix (#933): every step the frame owes, each an interval after the one before. One step a frame, the next
+         * an interval after the frame, made stock Abgs (0.08 s) grow 64 per 100 ms frame, 640 a second, where 1.29.2
+         * grows 800 (tools/parity/probes/create-blight.j). One paint of the last radius covers the ones before. */
+        uint32_t const step = (uint32_t)(interval * 1000.0f);
+        do growth->radius = MIN(max_radius, growth->radius + expansion), growth->next_update += step;
+        while (growth->radius < max_radius && now >= growth->next_update);
         G_SetBlightRadius(&ent->s.origin2, growth->radius, creates);
         BLIGHT_LOG("growth tick radius=%.3f max=%.3f\n", growth->radius, max_radius);
     }
-    growth->next_update = now + (uint32_t)(interval * 1000.0f);
+    if (now >= growth->next_update) growth->next_update = now + (uint32_t)(interval * 1000.0f);
     return true;
 }
 

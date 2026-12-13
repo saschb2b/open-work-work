@@ -45,6 +45,13 @@ natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name
   rect (`InRect*`), a null location (`InRangeOfLoc*`), a null player (`OfPlayer`, `Selected`), or a unit name no
   row has (`OfType*` looks it up with `0x4770C0` before the group). `Selected` clears once its player resolves, so
   a player with nothing selected gets an empty group.
+- **Hidden units are in the player's enum only.** The range and rect enumerators skip a hidden unit (`ShowUnit(false)`
+  and the Gold Mine under an Entangled Gold Mine, both measured); `OfPlayer` still lists it. Open Work Work tests
+  `RF_HIDDEN`, so a worker inside a mine, site or transport is skipped too; that is not measured in 1.29.2.
+  Measured with `tools/parity/probes/entangled-mine.j` on a flat map (`python3 tools/oww.py retail`). The kept
+  handle of an entangled `ngol` stays alive and an `ngol`, with its gold, hidden at its point; the enums round it
+  list the `egol` and the Tree of Life. Once the Tree dies the mine is shown and listed again. Before this, every
+  enumerator listed hidden units (`t_entangled_mine_enum.c`, issue #769).
 - The filter is evaluated with each candidate as `GetFilterUnit()`; a null boolexpr accepts every candidate. It runs on
   the calling thread's own VM state, without a copy of the VM per candidate
   ([boolexpr filters](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/jass-native-coverage.md#boolexpr-filters)).

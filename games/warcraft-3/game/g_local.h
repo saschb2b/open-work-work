@@ -1604,7 +1604,8 @@ struct gquest_s {
     bool inuse;
 };
 
-/* Quest rows are present in the journal only while both server visibility gates are enabled. */
+/* A quest shows its own title and description only while both server visibility gates are enabled; an enabled one
+ * not yet discovered is listed and selectable as "Undiscovered Quest" (hud_quests.c). */
 static inline bool QuestIsVisible(quest_t const *quest) { return quest && quest->enabled && quest->discovered; }
 
 /* Mutable per-unit balance overrides used when abilities/JASS diverge from authored tables. */
@@ -2897,7 +2898,6 @@ typedef struct {
     uint32_t texture;
     BLEND_MODE blendmode;
     TEXMAP_FLAGS texmapflags;
-    bool masked; /* texture has its own alpha channel (vignettes), not a plain fade mask */
     /* Independently authored filter endpoints for server-time interpolation. */
     struct {
         box2_t uv;
@@ -3426,7 +3426,6 @@ cstring_t G_HeroDisplayName(edict_t const *ent);
 void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
-bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);
 vec2_t G_ClampCameraPosition(gameClient_t *client, vec2_t const *position);
 vec3_t G_MakeServerOrigin(float x, float y, float z_offset);
 void G_SetCameraBounds(float const bounds[8]);
@@ -3892,6 +3891,7 @@ void ai_stand(edict_t *);
 void ai_pain(edict_t *);
 void ai_idle(edict_t *);
 void unit_runwait(edict_t *, void (*callback)(edict_t * ));
+float unit_waittick(float wait);
 void unit_stand(edict_t *);
 void unit_stand_no_queue(edict_t *);
 void unit_entercombat(edict_t *, edict_t *);
@@ -4424,6 +4424,8 @@ void UI_ShowGameMenuOptionsGraphics(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
+void UI_ShowGameMenuHelp(edict_t *);
+void UI_ShowGameMenuTips(edict_t *, int32_t step);
 void UI_ShowGameMenuSave(edict_t *);
 bool UI_ShowGameMenuLoad(edict_t *);
 void UI_ShowRealmSelect(edict_t *, bool);

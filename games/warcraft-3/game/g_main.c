@@ -1296,8 +1296,9 @@ static color32_t G_CineFilterColor(void) {
                 (uint8_t)LerpNumber(level.cinefilter.start.color.r, level.cinefilter.end.color.r, k),
                 (uint8_t)LerpNumber(level.cinefilter.start.color.g, level.cinefilter.end.color.g, k),
                 (uint8_t)LerpNumber(level.cinefilter.start.color.b, level.cinefilter.end.color.b, k),
-                (uint8_t)(LerpNumber(level.cinefilter.start.color.a, level.cinefilter.end.color.a, k) *
-                          (level.cinefilter.masked ? 0.5f : 1.0f)));
+                /* At the authored alpha, texture alpha channel or not, as 1.29.2 draws it (probes bl1, bl2). Ours
+                 * halved it for a texture whose header declared alpha, so BSCFX.blp showed see-through (#891). */
+                (uint8_t)LerpNumber(level.cinefilter.start.color.a, level.cinefilter.end.color.a, k));
 }
 
 /* Natives that never set UVs leave an empty box; draw those with full UVs. */

@@ -1264,6 +1264,7 @@ typedef struct {
 } uiLabel_t;
 
 #define UILABEL_CUT_AT_WRAP (1u << 0) // label flag; a line that would wrap at the frame's width ends there (#496)
+#define UILABEL_HIDE_OVERFLOW (1u << 1) // label flag; a text wider than its frame is not drawn at all (#732)
 #define UILABEL_LINES_SHIFT 8 // bits; the high byte of uiLabel_t.flags is the most lines drawn, 0 = all (#516)
 #define UILABEL_MAX_LINES(n) ((uint16_t)((n) << UILABEL_LINES_SHIFT)) /* flags for at most n lines, wrapped counted */
 
@@ -1272,11 +1273,6 @@ typedef struct {
 _Static_assert(offsetof(uiLabel_t, font) == 6, "uiLabel_t.font must sit at byte 6 on every platform's wire");
 _Static_assert(offsetof(uiLabel_t, shadow) == 14, "uiLabel_t.shadow must sit at byte 14 on every platform's wire");
 _Static_assert(sizeof(uiLabel_t) == 20, "uiLabel_t must stay 20 bytes on the wire");
-
-typedef struct {
-    RESOURCE font;
-    float inset;
-} uiTextArea_t;
 
 typedef struct {
     RESOURCE alphaFile;
@@ -1308,6 +1304,13 @@ typedef struct {
     bool Opaque:1; /* background ignores texture alpha; zero keeps Q2 Draw_Pic blending */
     bool Mirrored:1;
 } uiBackdrop_t;
+
+/* A TEXTAREA's layout payload (hud.c writes it, SCR_LayoutDrawTextArea draws it). */
+typedef struct {
+    RESOURCE font;
+    float inset;
+    uiBackdrop_t background; /* its ControlBackdrop art, drawn over its whole rectangle under the text (#929) */
+} uiTextArea_t;
 
 /* Optional buffer for FT_TEXTURE frames that need float-precision UV or flip.
  * When present, SCR_LayoutDrawTexture uses these values instead of tex.coord. */

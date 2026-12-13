@@ -53,8 +53,6 @@ too ([#768](https://github.com/saschb2b/open-work-work/issues/768)), but reads o
 ## Not matched yet
 
 - **The Blight one corner covers** ([#932](https://github.com/saschb2b/open-work-work/issues/932)), above.
-- **The Gold Mine under an entangled mine** is listed by `GroupEnumUnitsInRange` in Open Work Work, not in 1.29.2
-  ([#769](https://github.com/saschb2b/open-work-work/issues/769)).
 - **Not measured:** a structure that fits nowhere (kept at its snapped centre, as a unit is), Naga structures in
   shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
   Haunted Gold Mine without a mine stands where it snapped in both games).

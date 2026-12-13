@@ -3,7 +3,7 @@
  * and one made invulnerable by SetUnitInvulnerable both read "420 / 420" over the red "Invulnerable" armor line, as
  * does Element TD 3.0's Builder (Acolyte with Avul, "220 / 220"). A gold mine shows none. We hid them for every
  * invulnerable unit. See
- * docs/games/warcraft-3/economy-and-unit-presentation.md#portrait-hit-points-of-invulnerable-units. */
+ * docs/games/warcraft-3/portrait-hit-points.md. */
 #include "test.h"
 #include "../g_local.h"
 

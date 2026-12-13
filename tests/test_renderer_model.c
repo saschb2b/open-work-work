@@ -4447,7 +4447,8 @@ TEST(renderer_terrain, ground_batch_resizes_a_slice_whose_tile_count_changed) {
     ri.MemAlloc = test_alloc; ri.MemFree = test_free;
     memset(verts, 0, sizeof(verts));
     FOR_LOOP(i, W * H) verts[i].accurate_height = 8192;
-    verts[12 + 12 * W].ground = 2; /* four tiles of the last segment in layers 1 and 2 */
+    /* four tiles of the last segment in layers 1 and 2: a ground draws only at its own corners (issue #911) */
+    verts[12 + 12 * W].ground = 2, verts[14 + 14 * W].ground = 1;
     R_ResetGroundTextures();
     FOR_LOOP(l, 3) g_groundTextures[l] = &texture, layers[l] = R_BuildGroundLayerGlobal(&map, l);
     FOR_LOOP(l, 3) T_NOT_NULL(layers[l]);
@@ -4456,9 +4457,9 @@ TEST(renderer_terrain, ground_batch_resizes_a_slice_whose_tile_count_changed) {
     T_EQ(g_groundBatches[1].first[3], 0);
     memset(&ground_update, 0, sizeof(ground_update));
 
-    /* ground 2 on the corner (3, 3) of the first segment: its four tiles join layers 1 and 2 there, and the last
-     * segment's slice moves behind them; layer 0 keeps every tile and is overwritten in place */
-    verts[3 + 3 * W].ground = 2;
+    /* ground 2 on the corner (3, 3) and ground 1 on (5, 5) of the first segment: four tiles join layers 1 and 2
+     * there, and the last segment's slice moves behind them; layer 0 keeps every tile and is overwritten in place */
+    verts[3 + 3 * W].ground = 2, verts[5 + 5 * W].ground = 1;
     R_UpdateGroundSegment(&map, 0, 0);
     T_EQ(ground_update.splices, 2);
     FOR_LOOP(l, 2) {
@@ -4469,8 +4470,8 @@ TEST(renderer_terrain, ground_batch_resizes_a_slice_whose_tile_count_changed) {
     T_EQ(layers[0]->num_vertices, (W - 1) * (H - 1) * TILE);
     FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
 
-    /* ground 1 on (4, 3) beside it: two more tiles in layer 1's first slice only */
-    verts[4 + 3 * W].ground = 1;
+    /* ground 1 on (5, 4) beside it: two more tiles in layer 1's first slice only */
+    verts[5 + 4 * W].ground = 1;
     R_UpdateGroundSegment(&map, 0, 0);
     T_EQ(ground_update.splices, 3);
     T_EQ(layers[1]->num_vertices, 10 * TILE);
@@ -4478,8 +4479,8 @@ TEST(renderer_terrain, ground_batch_resizes_a_slice_whose_tile_count_changed) {
     T_EQ(layers[2]->num_vertices, 8 * TILE);
     FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
 
-    /* both ground 2 corners painted with ground 1: layer 2 loses all its tiles, layer 1 keeps its count in place */
-    verts[3 + 3 * W].ground = verts[12 + 12 * W].ground = 1;
+    /* both ground 2 corners painted with ground 0: layer 2 loses all its tiles, layer 1 keeps its count in place */
+    verts[3 + 3 * W].ground = verts[12 + 12 * W].ground = 0;
     R_UpdateGroundSegment(&map, 0, 0);
     T_EQ(ground_update.splices, 5);
     T_EQ(layers[2]->num_vertices, 0);

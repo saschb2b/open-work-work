@@ -6,8 +6,9 @@
 simple spell (`AB_SPELL`, `SPELL_TARGET_POINT`) with **no** `AB_CHANNEL`. After
 cast, a delayed impact thinker owns the blast; the caster may walk away.
 
-TFT `AUin` (`CAbilityDreadLordInferno`, parent `ANin`), `SNin`, and item `AIin`
-are separate aliases and are not registered here. Do **not** treat the stale
+TFT `AUin` (`CAbilityDreadLordInferno`, parent `ANin`) is registered on its own row; the Inferno Stone's item
+`AIin` is an alias of it (`code` `AUin` in 1.29.2's `AbilityData.slk`), which a computer Hero uses in a fight
+([player AI](player-ai.md#heroes-use-their-items)). `SNin` is not registered. Do **not** treat the stale
 `tools/ability_map.c` `CAbilityCreepThunderBolt` label as permission to reuse
 `CAbilityThunderBolt` (unit-target missile). Inferno is a point blast + summon.
 

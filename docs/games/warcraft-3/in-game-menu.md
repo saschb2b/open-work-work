@@ -13,6 +13,8 @@ The current reachable flow is:
 Menu/F10 -> MainPanel
   Save Game    -> EscMenuSaveGamePanel / editable name -> menu_save_named <name>
   Load Game    -> EscMenuSaveGamePanel / selectable save list -> menu_load_named <name>
+  Help         -> HelpPanel / UI\HelpStrings.txt -> OK: MainPanel
+  Tips         -> TipsPanel / UI\TipStrings.txt Tip<N> -> Back, Next: menu_tips -1, 1; OK: MainPanel
   Pause/Return -> close menu / resume
   End Game     -> EndGamePanel
     Restart    -> reload current mission
@@ -28,7 +30,8 @@ name in `SaveGameFileEditBox`; the Load panel enumerates `.sav` files from the w
 one file has a readable Open Work Work map header. The legacy `quick.sav` row is displayed as `Quick Save`. Options opens the
 authored `EscMenuOptionsPanel` Sound page, whose checkboxes and sliders edit client audio cvars through
 [server-authored cvar controls](../../architecture/client-windows.md#server-authored-cvar-controls); OK accepts, while Cancel
-and Escape restore the values from before the page was opened. Help and Tips remain visibly disabled. Open Work Work enables the authored `RestartButton` for single-player missions, labels it `Restart Mission`, and
+and Escape restore the values from before the page was opened. Help and Tips are enabled, as in 1.29.2
+([Help and Tips](#help-and-tips)). Open Work Work enables the authored `RestartButton` for single-player missions, labels it `Restart Mission`, and
 routes it through the existing deferred current-map reload used by `RestartGame`; multiplayer keeps the button visible but disabled.
 Current Warsmash disables `PauseButton`. In single player Open Work Work hides it, the open menu already pausing, and
 keeps `ReturnButton` as the menu's single resume action. In a multiplayer game it is 1.29.2's Pause Game, Resume Game
@@ -49,6 +52,8 @@ G_ClientCommand
   menu_restart      -> G_RequestRestartGame(false), single-player only
   menu_quit_game    -> G_RequestQuitGame -> campaign selector for campaign maps, otherwise main menu
   menu_confirm_exit -> UI_ShowGameMenuConfirmExit
+  menu_help         -> UI_ShowGameMenuHelp
+  menu_tips [step]  -> UI_ShowGameMenuTips, `step` tips on from the client's last (Back -1, Next 1)
   menu_save_game    -> UI_ShowGameMenuSave
   menu_load_game    -> UI_ShowGameMenuLoad
   menu_save_named <name> -> WriteGame(<save-dir>/<name>.sav)
@@ -163,7 +168,8 @@ from the following client frame after the callback has returned.
 ## Known Gaps
 
 - The overwrite-confirm panel remains disabled. Saving an existing name overwrites it immediately.
-- Help and Tips remain disabled. Only the Sound page of Options is functional; its other pages and category toggles are disabled.
+- Only the Sound page of Options is functional; its other pages and category toggles are disabled.
+- Escape on Help or Tips closes the whole menu; 1.29.2 goes back to the main panel (probe ht1, #966).
 - Restart Mission is enabled only in single-player and reloads the current `map` cvar through `G_RequestRestartGame(false)`.
 - The single-player menu shows no Pause button: Return to Game resumes. The multiplayer menu's Pause Game and Resume
   Game follow 1.29.2 ([multiplayer pause](pause-and-modal-ui.md#multiplayer-pause)).
@@ -192,7 +198,37 @@ Do not validate this from the front-end menu: `svc_window` requires an active ga
 
 ### Load availability
 
-The ESC-panel **Load Game** entry is enabled when the writable save directory contains at least one safe `.sav` basename. This top-level availability check deliberately does not depend on rendering the authored save list or parsing a save header. The Load panel performs the stricter readable-save filtering before enabling its inner **Load** action, so a UI-layout or save-version mismatch cannot incorrectly disable the top-level menu entry.
+The ESC-panel **Load Game** entry is enabled in every single-player game, with or without a save: 1.29.2 enabled it in
+a Wine prefix with no `Save` folder at all and opened an empty list whose Load was disabled and Cancel enabled (probe
+ht1, 2026-12-13, #929). It used to be enabled only when the save directory held a safe `.sav` basename. The Load panel
+still enables its inner **Load** only for a save whose header names a readable map. A multiplayer game keeps Load Game
+disabled ([multiplayer save and load](multiplayer-save-load.md)).
+
+### Help and Tips
+
+Measured in 1.29.2 on 2026-12-13 (probes ht1 to ht3, a single-player map at 800x600, `tools/oww.py retail`):
+
+| Page | 1.29.2 | Ours |
+|---|---|---|
+| Help | `HelpPanel`, title "Help"; `HelpTextArea` shows `UI\HelpStrings.txt` whole, colour codes and CRLF breaks as written ("MENU COMMANDS", F9 to F12, Alt-F4), scrolling; OK back to the main panel | the same (`UI_ShowGameMenuHelp`) |
+| Tips | `TipsPanel`, title "Warcraft III Tips"; `TipsTextArea` shows `[General] Tip<N>` of `UI\TipStrings.txt` without its quotes, opening on Tip1 | the same (`UI_ShowGameMenuTips`) |
+| Back, Next | step one tip; Back on Tip1 shows Tip60 (`TipCount`), Next on Tip60 Tip1 | `menu_tips -1`, `menu_tips 1`, wrapping at `TipCount` |
+| Reopened Tips | shows the tip last seen, for the rest of the session | `hud.menu_tip[client]`, runtime only, cleared with the HUD |
+| Escape | back to the main panel | closes the menu (Known Gaps) |
+
+Both files are in `War3Local.mpq` and `War3xLocal.mpq` (and `War3x.mpq`) alike: 3791 and 12006 bytes in 1.29.2, the
+longest tip 450 bytes. The text area is read with `UI_AddText`, not `UI_SetText`, which would cut it at 1024 bytes and
+look it up in the string table.
+
+Both text areas inherit `EscMenuTextAreaTemplate`, the only TEXTAREA template that names a `ControlBackdrop` and no
+`FrameFont` (its `FrameFont` line is commented out in the FDF). The layout's `uiTextArea_t` carries that backdrop
+(`background`, protocol v58) and `SCR_LayoutDrawTextArea` draws it under the text; a TEXTAREA without a font gets
+MasterFont at `HUD_TEXTAREA_FONT` (0.013), which sets 1.29.2's Tip1 in the same six lines (about 5.9 px a character at
+800x600; 0.011 set 5.1 px). Our lines still sit 21 px apart where 1.29.2 keeps `TextAreaLineHeight` 0.015, 15 px: the
+TEXTAREA does not send its line height yet (#965).
+
+Tests: `t_menu_help_tips.c` (Help and Tips enabled, Help's text, Tips wrapping both ways and kept, Load Game with no
+save) and `test_client_textarea_backdrop.c` (a TEXTAREA's backdrop under its text, none without one).
 
 
 ### Save/Load chooser layout

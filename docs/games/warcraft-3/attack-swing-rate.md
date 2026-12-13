@@ -42,11 +42,36 @@ so the Blademaster swung every 1.2 s and a second without a hit came every 6 s.
 animation swings every 1.0 s and hits three times in 3 s; agility brings it to 0.994 s; a backswing past the cooldown
 still holds the next swing; an animation shorter than the cooldown stands ready between swings.
 
+## Whole ticks
+
+A swing's damage point and its recovery are `wait`s in float seconds, counted down once per 100 ms tick by
+`unit_waittick` (`games/warcraft-3/game/g_ai.c`, through `unit_runwait` and `attack_cooldown_elapsed`). It compares
+what is left in whole milliseconds, so a wait runs out on tick `ceil(wait / 0.1)`: a 0.3 s damage point on the third,
+0.33 s on the fourth. Before ([#923](https://github.com/saschb2b/open-work-work/issues/923)) it compared floats, and
+`0.3f - 0.1f - 0.1f` is still above `0.1f`: the hit landed on the fourth tick, a 0.6 s recovery took seven, and a
+missile weapon of 1.0 s cooldown shot every 1.1 s. With a 0.4 s animation the hit due at 0.3 s came after the
+animation's end and was lost.
+
+`tools/parity/probes/attack-tick-wait.j` (December 2026) times swings (`EVENT_PLAYER_UNIT_ATTACKED`) and hits
+(`EVENT_UNIT_DAMAGED`) of a Forest Troll (`nftr`: missile, Cool1 1.6, dmgpt1 0.3) and a Grunt (`ogru`: Cool1 1.6,
+dmgpt1 0.33) on a paused Footman 128 away, in hundredths of a second:
+
+| | 1.29.2 | Before | Now |
+| --- | --- | --- | --- |
+| Troll, swing to swing | 1.60 | 1.60 | 1.60 |
+| Troll, swing to hit | 0.41 | 0.50 to 0.60 | 0.40 to 0.50 |
+| Grunt, swing to swing | 1.60 | 1.60 | 1.60 |
+| Grunt, swing to hit | 0.33 | 0.40 | 0.40 |
+
+1.29.2 times both on a finer clock than our tick: its first swing came 0.08 and 0.15 s after the order. The Troll's
+1.2 s recovery happened to count down exactly, so its cadence was right before; its release was a tick late.
+`games/warcraft-3/game/tests/t_attack_tick_wait.c` asserts the hit on the third tick, a missile shot every tenth, and
+a short swing waiting out its recovery in six ticks.
+
 ## Not matched yet
 
 - **Swings start on a tick.** 1.29.2's Blademaster swings every 0.994 s, ours on every tenth tick, 1.0 s.
-- **A wait counted in float seconds drifts a tick late** for some values: a 0.3 s damage point lands at 0.4 s, and a
-  1.0 s missile cooldown with a 0.3 s damage point shoots every 1.1 s
-  ([#923](https://github.com/saschb2b/open-work-work/issues/923)).
+- **Damage points round up to a tick**: a Grunt's 0.33 s hit lands at 0.4 s, 1.29.2's at 0.33 s
+  ([whole ticks](#whole-ticks)).
 - **How retail plays the cut animation** (sped up by the attack-speed bonus, or cut) is not measured; Open Work Work
   plays it at its own speed and cuts it.

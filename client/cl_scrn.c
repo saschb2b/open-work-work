@@ -1619,6 +1619,12 @@ void SCR_LayoutDrawString(uiFrame_t const *frame, rect_t const *screen) {
                        parent->flags.type == FT_SLASHCHATBOX))
             return;
     }
+    /* A UILABEL_HIDE_OVERFLOW text wider than its frame is not drawn: 1.29.2 drops a portrait's "150000 / 150000"
+     * whole. It was drawn centred and cut at both ends (#732). */
+    if (label && (label->flags & UILABEL_HIDE_OVERFLOW)) {
+        drawText_t const line = SCR_GetDrawText(frame, screen->w, value, label);
+        if (re.GetTextSize(&line).x > screen->w) return;
+    }
     /* Label offsets share the fixed-point wire scale used by anchors; FDF Y points up while screen Y points down. */
     rect_t scr = { screen->x + label->offsetx / UI_FRAMEPOINT_SCALE,
                  screen->y - label->offsety / UI_FRAMEPOINT_SCALE, screen->w, screen->h };
@@ -1650,6 +1656,7 @@ void SCR_LayoutDrawTextArea(uiFrame_t const *frame, rect_t const *screen) {
     float full_height = view.h;
     float max_scroll = 0.0f;
 
+    SCR_LayoutDrawBackdropPart(frame, screen, &ta->background);
     dt.flags |= DRAW_WORD_WRAP;
     if (re.GetTextSize && view.w > 0.0f && view.h > 0.0f) {
         full_height = MAX(view.h, re.GetTextSize(&dt).y);

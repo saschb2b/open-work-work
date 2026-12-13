@@ -1,0 +1,56 @@
+# Portrait hit points
+
+The hit points and mana under the selected unit's portrait (`WritePortraitStats` in
+`games/warcraft-3/game/hud/hud_infopanel.c`), as Warcraft III 1.29.2 draws them.
+
+## Which units show them
+
+| Unit | 1.29.2 |
+| --- | --- |
+| A unit, invulnerable or not (a Footman with `Avul` or `SetUnitInvulnerable`, Element TD 3.0's Builder) | shown, `420 / 420` |
+| A building (a Farm, a Circle of Power without `Avul`) | shown, `500 / 500` |
+| An invulnerable building: a Farm with `Avul` or `SetUnitInvulnerable`, the Circle of Power, a Goblin Merchant, the Fountain of Health | none |
+| A gold mine | none |
+
+`SetUnitInvulnerable(u, true)` adds `Avul` in 1.29.2 (`GetUnitAbilityLevel(u, 'Avul')` reads 1), so the two are one
+case. The game leaves the health string out for a gold mine and for a structure that `S_UnitInvulnerable` reports.
+Before issue #732 an invulnerable building showed its hit points, and DotA's Circle of Power its `150000 / 150000`.
+
+## Text too wide for the portrait
+
+A hit point or mana text wider than the portrait's text bar is not drawn at all; a shorter one is. The bar is 98
+pixels of a 1024-wide screen in 1.29.2 and here (x 275 to 372), 0.0765625 of the 0.8-wide UI.
+
+| Shown | Not drawn |
+| --- | --- |
+| `10000 / 10000`, `11111 / 11111`, `19999 / 19999`, `33333 / 33333`, `65535 / 65535`, `65536 / 65536`, `111111 / 111111`, `24 / 99999` | `20000 / 20000`, `50000 / 50000`, `88888 / 88888`, `99999 / 99999`, `100000 / 100000`, `150000 / 150000` |
+| mana `19747 / 19999` | mana `20000 / 20000`, `99999 / 99999` |
+
+It is the width that counts, not the number, and 1.29.2 measures it its own way. `Fonts\FRIZQT__.TTF` gives every
+digit the same advance (640 of 1000 units), yet 1.29.2 draws `11111 / 11111` 54 pixels wide and `10000 / 10000` 92:
+it spaces glyphs by their ink box. Summed that way, every shown text above is at most 6117 units and every dropped
+one at least 6417, so the rule is exact. `19999 / 19999` reaches 93 of the bar's 98 pixels.
+
+The game sets `UILABEL_HIDE_OVERFLOW` on both portrait labels, and the client (`SCR_LayoutDrawString` in
+`client/cl_scrn.c`) skips such a label when its one-line width is more than its frame's. Before issue #732 the client
+drew it centred and cut at both ends, in a frame 0.0835 wide. The flag is protocol 57.
+
+Our renderer spaces glyphs by their advance, so every `NNNNN / NNNNN` is as wide as every other (87 pixels) and every
+`NNNNNN / NNNNNN` 103: we show all five-digit pairs, `20000 / 20000` too, and drop all six-digit ones, `111111 /
+111111` too. Spacing glyphs as 1.29.2 does is [issue #953](https://github.com/saschb2b/open-work-work/issues/953).
+
+## How it was measured
+
+`tools/parity/probes/portrait-hp.j` on a flat map selects 35 units, one every 3 s, and
+`tools/parity/probes/step-shots-driver.py` takes a frame of each:
+
+```sh
+D=$(python3 -c "import sys; sys.path.insert(0,'tools'); import oww; print(oww.data_dir())")
+build/bin/maptool -newmap -data "$D/War3.mpq" -data "$D/War3x.mpq" -data "$D/War3xLocal.mpq" -save flat.w3x
+build/bin/maptool -script flat.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq" -j tools/parity/probes/portrait-hp.j -save portrait-hp.w3x
+STEP_SHOTS=shots STEP_READY=portrait-ready.txt STEP_SECONDS=3 STEP_COUNT=35 python3 tools/oww.py retail portrait-hp.w3x \
+    --result portrait-hp.txt --fullscreen --driver "python3 tools/parity/probes/step-shots-driver.py"
+```
+
+Tests: `wc3_portrait_invulnerable_health.*`, `wc3_portrait_building_health.*` and
+`client_layout.hide_overflow_drops_a_text_wider_than_its_frame`.
