@@ -57,12 +57,14 @@ playback control should stay hidden.
 
 ## Parity evidence
 
-The Pages job takes a snapshot at publication. To reproduce it locally, run these commands after building the wiki.
+The Pages job takes a snapshot at publication. For the mandatory [parity release check](releasing.md#parity-release-check),
+use these commands in place of the offline assembly step after building the wiki.
 
 ```sh
+mkdir -p build
 gh api graphql --paginate --slurp -F owner='{owner}' -F name='{repo}' \
-  -f query="$(cat tools/site_parity.graphql)" > parity.json
-python3 tools/build_site.py site --issues parity.json
+  -f query="$(cat tools/site_parity.graphql)" > build/parity.json &&
+  python3 tools/build_site.py site --issues build/parity.json
 ```
 
 Keep the API response outside the published directory. Without `--issues`, the offline build links readers

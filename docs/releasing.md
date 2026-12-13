@@ -10,7 +10,7 @@ walks an agent through the same steps.
 1. On a branch from `dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds every `changelog.d/` file and
    what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, opens a fresh empty `## Unreleased` above it
    and deletes the files. Order the entries by what matters to players, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
-   says. Merge that release commit through a pull request once CI passes.
+   says. Include the [parity evidence review](#parity-release-check) in the release PR. Merge once CI passes.
 2. Record the full SHA of the candidate on `dev`. Start [full CI](checks.md#ci-is-the-gate) unless a nightly
    run already passed for that SHA. Confirm the run's head SHA if another merge landed during dispatch.
 
@@ -19,7 +19,7 @@ walks an agent through the same steps.
    candidate=$(git rev-parse origin/dev)
    gh workflow run ci.yml --ref dev
    gh run list --workflow ci.yml --branch dev --commit "$candidate"
-   # Once full CI passes and publication is authorized
+   # Only after the parity release check, full CI and publication approval
    python3 tools/oww.py release-check "$candidate" --promote X.Y.Z
    ```
 
@@ -40,6 +40,43 @@ walks an agent through the same steps.
 4. Every copy of the game that looks for updates finds the release at its next start
    (`releases/latest/download/update.json`) and offers it. LAN players need the same network protocol, so a
    release that changes `BZ_PROTOCOL_VERSION` says so in its notes; the game's offer says it too.
+
+## Parity release check
+
+**In the release PR**, review the merged PRs and parity issues since the last tag, including comparisons
+that needed no code change. Reconcile them with the [case history](website.md#parity-history) in
+`web/parity/history/*.csv`. Record missing gaps, changes and measured 1.29.2 matches with dates and source
+links. A closed issue or passing regression test alone cannot establish a match. Review campaign results
+and examples in `web/parity/index.html` too. Keep historical measurements tied to their build and show
+the current outcome alongside them when newer evidence supersedes them.
+
+**Before promotion**, check that `git rev-parse HEAD` equals `$candidate` in a clean checkout. Follow
+[Build and check](website.md#build-and-check) in a fresh output directory using the
+[paginated GitHub snapshot](website.md#parity-evidence) for assembly.
+Run `python3 tools/oww.py build test-site`. The offline build omits the issue chart and area table.
+Check the generated homepage and `/parity/` against the snapshot and reviewed sources. Both pages must
+agree on the case count, open reports, high priority and measurement totals. Check the UTC snapshot date,
+issue chart, area table, history totals, new release marker and changed cases with their proof links.
+Stop if any input is missing or stale, or a check fails. Fix source errors through `dev` and repeat the
+checks on the new candidate.
+
+**Before declaring the release complete**, confirm both jobs of `docs.yml` succeeded for that SHA on
+`main`. Fetch the published HTML directly. The version badge can update from GitHub independently of
+the static report.
+
+```sh
+gh run list --workflow docs.yml --branch main --commit "$candidate"
+base=https://saschb2b.github.io/open-work-work
+curl -fsSL "$base/?check=$candidate" -o build/live-home.html
+curl -fsSL "$base/parity/?check=$candidate" -o build/live-parity.html
+diff -q site/index.html build/live-home.html
+diff -q site/parity/index.html build/live-parity.html
+```
+
+Investigate differences against a fresh snapshot. Issues can change between the local build and deployment.
+If Pages skipped the release or served stale data, confirm `origin/main` still points at the candidate,
+run `gh workflow run docs.yml --ref main` and verify again. Keep the release check open until both pages
+agree with the deployment's evidence. Report the Pages run URL, snapshot date and totals.
 
 ## What a release holds
 
