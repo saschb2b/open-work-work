@@ -2081,6 +2081,7 @@ static void G_RunFrame(void) {
     G_PerfBeginFrame();
     G_StartScripts();
     G_UpdateTimeOfDay();
+    UI_UpdateGameTimers();
     G_CheckPlayerStateEvents();
     G_RunTimers();
     G_RunEvents();
