@@ -1,8 +1,8 @@
 # A computer's units walk to its town
 
 What 1.29.2 does with a computer player's new unit, measured for #1006 and #1008, and how much of it Open Work Work
-does. The engine issues the guard orders and sends the unit walking home ([In the engine](#in-the-engine)); the AI's
-gathering with `AImove` and the walk back after an order are still missing.
+does. The engine issues the guard orders, sends the unit walking home and gathers it there with `AImove`
+([In the engine](#in-the-engine)); the walk back after an order is still missing.
 
 ## Measured in 1.29.2
 
@@ -48,8 +48,8 @@ The walk is the AI's guard position: the natives that remove it end the walk.
 
 - **The AI gathers its units near the home with `AImove` (851988)**, a point order to the home, on its tick at whole
   game seconds + 0.008 s: a unit made at 0.5 s got it at 1.008 s. It takes a unit once it is within one distance of
-  the home, somewhere between 850 (taken) and 875 (not); a trained Footman walking in got it at 25.008 s, 731 away.
-  On arrival the unit issues 851974 twice.
+  the home: a Footman stopped 852 or 855 away got it, one 858, 861 or more away did not (`range`); a trained Footman
+  walking in got it at 25.008 s, 731 away. Each unit gets it once. On arrival the unit issues 851974 twice.
 - **It takes** Sorceress, Rifleman, Knight, Gryphon Rider, Mortar Team, Water Elemental, Militia, Grunt, Paladin,
   Priest, even a Sheep; never a Peasant. A script's `stop` or `move` at creation does not keep a unit out: `AImove`
   at 0.008 s overrides the script's move.
@@ -74,21 +74,31 @@ The walk is the AI's guard position: the natives that remove it end the walk.
 
 - a unit or building of a player whose `jass.controller` is `MAP_CONTROL_COMPUTER` issues `stop` and 851974 through
   `G_PublishGuardOrders` (`g_monster.c`), the creeps' call;
-- while the player's AI script runs and its defence captain has a home, a unit that is no structure, does not harvest
-  gold (`S_HarvestGathers`) and has no `artillery` or `aline` first weapon publishes a target order `move` on a shared
-  waypoint at the home and walks there (`order_move`, as the captains' other moves do: the script path refuses a
-  `move` on a widget that is no unit).
+- while the player's AI script runs and its defence captain has a home, a unit that is no structure and no worker
+  (`G_UnitIsWorker`, the Peon classification) joins `bot_t.homing`;
+- of those, one that does not harvest gold (`S_HarvestGathers`) and has no `artillery` or `aline` first weapon
+  publishes a target order `move` on a shared waypoint at the home and walks there (`order_move`, as the captains'
+  other moves do: the script path refuses a `move` on a widget that is no unit).
+
+`G_BotGatherHome`, from `G_BotRunFrame`, drops dead units from `homing`, publishes 851974 twice for a gathered unit
+whose `AImove` has ended (`G_GetCurrentOrderId` 0), and on the frame that starts each game second (`level.time % 1000
+< FRAMETIME`) gives every unit not yet gathered and nearer the home than `BOT_GATHER_RANGE` (856) a published point
+order `AImove` and a move there, unless one of them is paused. A gathered unit ordered elsewhere is done with.
 
 `G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine)
 and marks it `home_valid`, as `SetCaptainHome` does; without a hall and mine the AI has no home and nothing walks.
-`G_BotRemoveGuardPosition` stops a unit on that walk (`G_BotWalksHome`). The bot's state is not saved.
+`G_BotRemoveGuardPosition` stops a unit on its way home and drops it from `homing` (`G_BotRemoveHome`). The bot's
+state is not saved.
 
-Tests: `t_computer_unit_walk.c` (no AI, AI walk, worker and artillery, `RemoveGuardPosition`, trained, built).
+Tests: `t_computer_unit_walk.c` (no AI, AI walk, worker and artillery, `RemoveGuardPosition`, trained, built) and
+`t_computer_unit_gather.c` (range and the second tick, arrival, a worker, a paused unit with and without its guard
+position).
 
 ## Not settled
 
-- The gathering (`AImove` on the second tick, the distance between 850 and 875, 851974 twice on arrival, a paused
-  walker holding it back) is not in the bot yet; neither is `RecycleGuardPosition` restarting the walk.
+- `RecycleGuardPosition` restarting the walk (its `stop`, `undefend`, `stop`, 851974, `move`) is not in the bot. What a
+  gathered unit does when a script orders it elsewhere, and whether an arrived one is ever gathered again, is
+  unmeasured: the engine gathers each unit once.
 - Which orders end in the walk back (#1006): the samples above do not split by order kind or by time alone; the next
   probe should log `GetUnitCurrentOrder` every 0.1 s around the end of each order and the AI tick.
 - Which captain's home the walk reads (both are the same in melee), whether the home follows a lost or rebuilt main
