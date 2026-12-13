@@ -6,17 +6,28 @@ const common = `#version 300 es
 precision highp float;
 uniform float time;
 uniform sampler2D grain;
+uniform vec4 thunder;
 const float aspect = 16. / 9.;
-const float horizon = .435;
-const float eye = 1.94;
-const float lens = 1.56;
+const float horizon = .396;
+const float eye = 1.64;
+const float lens = 1.365;
 const vec3 summit = vec3(0., 5.42, 0.);
 
+float orbit() {
+  return .105 * sin(time * .21);
+}
+
+vec3 camera(float mirror) {
+  float a = orbit();
+  return vec3(13.*sin(a), eye*mirror, 13.*cos(a));
+}
+
 vec4 project(vec3 p) {
-  float a = .105 * sin(time * .21);
+  float a = orbit();
   p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
   float d = 13. - p.z;
-  return vec4(2. * lens * vec2(p.x / aspect, p.y - eye) + vec2(0., 2.*horizon-1.) * d,
+  vec2 center = vec2(0., 2.*horizon-1.) + 2. * thunder.xy / vec2(aspect, 1.);
+  return vec4(2. * lens * vec2(p.x / aspect, p.y - eye) + center * d,
               d - 2., d);
 }
 
@@ -44,31 +55,63 @@ void main() {
 const facets = `
 in vec3 world;
 flat in float material;
+uniform float mirror;
 out vec4 color;
+
+// The summit shines through the fractured core. A layer of clear ice
+// along the path has a shorter optical path and a sharper reflection.
+vec3 crystalIce(vec3 n, vec3 view, vec3 light, vec2 p, float strata) {
+  float rim = pow(1. - clamp(dot(view,n),0.,1.), 3.);
+  float cracks = abs(clouds(p * vec2(15., 4.) + strata * .65) - .48);
+  float vein = 1. - smoothstep(.0,.044,cracks);
+  float pulse = .5 + .5*cos(world.y*3. - time*1.35);
+  float depth = material == 4. ? .25 : 1.41 - .78*strata - .35*vein;
+  vec3 transmit = exp(-vec3(3.9,1.56,.84) * depth);
+  float back = max(0.,dot(-n,light));
+  float direct = max(0.,dot(n,light));
+  vec3 c = vec3(.012,.036,.13) + transmit * (.36 + .58*back + .41*direct);
+  c += vec3(.025,.35,.32) * back * (.45 + .55*pulse) * strata;
+  c += vec3(.18,.84,1.) * (rim*.48 + vein*(.074+.23*pulse));
+  vec3 reflected = reflect(-view,n);
+  float sky = smoothstep(.04,.8,reflected.y);
+  float glint = pow(max(0.,dot(reflected,light)),56.);
+  c += vec3(.14,.46,.74) * (sky*(.16+.42*rim) + pow(direct,5.)*.49);
+  return c + vec3(.65,.94,1.) * glint;
+}
+
 void main() {
   vec3 n = normalize(cross(dFdx(world), dFdy(world)));
   if (world.y < 0.) discard;
-  if (n.z < 0.) n = -n;
+  vec3 view = normalize(camera(mirror) - world);
+  if (dot(n,view) < 0.) n = -n;
   vec3 light = normalize(summit - world);
   float diffuse = max(dot(n, light), 0.);
-  float rim = pow(1. - abs(n.z), 3.);
   vec2 p = vec2(world.x + .55 * world.z, world.y - .23 * world.x);
   float strata = clouds(p * vec2(8., 21.));
-  float cracks = abs(clouds(p * vec2(15., 4.) + strata * .65) - .48);
-  float frost = smoothstep(.56, 1., n.y + strata * .56);
-  vec3 base = vec3(.035,.12,.23);
-  vec3 edge = vec3(.35,.91,1.);
-  vec3 c = base + vec3(.09,.28,.46) * (strata + .7 * diffuse);
-  c += edge * (.37 * rim + .15 * (1. - smoothstep(.0, .06, cracks)));
-  c += vec3(.1,.45,.58) * pow(diffuse, 5.);
-  if (material == 1.) c *= vec3(.46,.51,.64);
-  c = mix(c, vec3(.48,.73,.96) * (.48 + .6 * strata + .42 * diffuse), frost);
-  if (material == 2.) c = vec3(.52,.81,1.) * (.62 + .5 * strata + .24 * n.y);
-  if (material == 3.) c = vec3(.024,.043,.09);
+  vec3 c;
+  if (material == 3.) {
+    vec3 reflected = reflect(-view,n);
+    float glint = pow(max(0.,dot(reflected,light)),24.);
+    c = vec3(.011,.022,.046) + vec3(.21,.41,.58) * pow(max(0.,reflected.y),4.);
+    c += vec3(.66,.93,1.) * (glint + .18*pow(diffuse,4.));
+  } else {
+    float frost = smoothstep(.56, 1., n.y + strata * .56);
+    vec3 snow = vec3(.53,.74,.96) * (.5 + .34*strata + .45*diffuse + .12*n.y);
+    if (material == 2.) {
+      c = snow;
+    } else {
+      vec3 rock = vec3(.047,.12,.24) * (.19 + 1.26*strata + .55*diffuse);
+      c = material == 1. ? rock : crystalIce(n,view,light,p,strata);
+      if (material != 4.) c = mix(c,snow,frost);
+    }
+  }
   float haze = smoothstep(0., 8., -world.z);
-  c = mix(c, vec3(.28,.61,.89), .92 * haze);
-  c += vec3(.24,.56,.82) * exp(-1.6 * world.y) * (1. - smoothstep(-4., 2., world.z));
-  c += vec3(.24,.62,1.) * .27 / (.07 + dot(world-summit, world-summit));
+  float bank = clouds(vec2(world.x*.7 - time*.25, world.y*2.7 + world.z*.6));
+  float mist = exp(-1.9 * abs(world.y - .48)) * smoothstep(.24,.79,bank);
+  c = mix(c, vec3(.29,.38,.63) + vec3(.24,.26,.34)*bank, .85*haze);
+  c = mix(c, vec3(.62,.71,.97), .14*smoothstep(.35,4.,world.y));
+  c += vec3(.18,.46,.73) * mist * (1. - smoothstep(1.,4.,world.z));
+  c += vec3(.24,.62,1.) * (.25 + .045*sin(time*1.8)) / (.07 + dot(world-summit, world-summit));
   color = vec4(c, 1.);
 }`;
 
@@ -90,16 +133,21 @@ void main() {
   float r = length(q);
   float sky = clouds(p * vec2(6., 11.) + vec2(t, 0.));
   float veil = clouds(p * vec2(12., 3.) - vec2(.7*t, t));
-  vec3 c = mix(vec3(.026,.06,.17), vec3(.23,.58,.86), sky * .94 + .24 - p.y);
-  c += vec3(.22,.38,.55) * pow(veil, 2.);
-  c += vec3(.25,.36,.61) * exp(-abs(p.y - .14) * 5.);
+  vec3 c = mix(vec3(.072,.086,.22), vec3(.32,.47,.77), sky * .94 + .24 - p.y);
+  c += vec3(.21,.25,.4) * pow(veil, 2.);
+  c += vec3(.48,.49,.69) * exp(-abs(p.y - .13) * 5.);
+  c += vec3(.19,.16,.29) * exp(-3.3*r);
   // Wind folds the luminous curtains above the mountains.
-  float x = p.x - p.y * .26 + .07 * sin(7.*p.x + t);
-  float silk = noiseAt(vec2(48.*x + t, t*.6)) * noiseAt(vec2(9.*x, t));
-  c += vec3(.07,.59,.56) * silk * smoothstep(.1,.43,p.y);
+  float x = p.x - p.y * .24 + .046 * sin(8.*p.x + t);
+  float silk = noiseAt(vec2(78.*x + t, t*.6)) * noiseAt(vec2(9.*x, t));
+  float fold = p.y - .33 - .065*sin(x*9.+t) - .026*sin(x*21.-t);
+  float curtain = smoothstep(-.04,.02,fold) * exp(-5.*abs(fold));
+  c += vec3(.045,.57,.53) * curtain * (.19 + 1.12*silk);
+  c += vec3(.22,.09,.43) * silk * smoothstep(.24,.55,p.y);
   float a = atan(q.y, q.x);
   float ray = pow(abs(cos(3.*a + t)), 28.) + pow(abs(cos(4.*a - .6*t)), 52.);
-  c += vec3(.19,.42,1.) * (.32 + .75 * ray) * exp(-r * 11.);
+  c += vec3(.19,.48,1.) * (.4 + .95 * ray) * exp(-r * 9.);
+  c += vec3(.21,.56,.91) * exp(-abs(q.x)*124. - abs(q.y)*7.);
   c += vec3(.56,.82,1.) * (.9 + .1 * sin(5.*t)) * .009 / (.001 + r*r*5.);
   if (p.y < 0.) {
     vec2 sea = vec2(p.x, lens) * eye / -p.y;
@@ -108,8 +156,13 @@ void main() {
     vec2 ripple = vec2(foam-.5, wave-.5) * vec2(.015, .105) * (-p.y * 3.);
     vec4 reflected = texture(reflection, uv + ripple);
     vec3 deep = mix(vec3(.015,.07,.15), vec3(.12,.42,.65), wave);
-    c = mix(deep, mix(c, reflected.rgb, reflected.a), .48);
+    float fresnel = .35 + .53*pow(1. + p.y/lens,5.);
+    c = mix(deep, mix(c, reflected.rgb, reflected.a), fresnel);
+    float gleam = exp(-abs(p.x + ripple.x) * 14.) * smoothstep(.42,.85,wave + .24*foam);
+    c += vec3(.22,.69,.97) * gleam;
     c += vec3(.22,.65,.95) * smoothstep(.7,.95,wave*.65 + foam*.35);
+    float fog = clouds(p*vec2(4.,44.) + vec2(t,.1*t));
+    c += vec3(.32,.39,.55) * smoothstep(.38,.83,fog) * exp(-abs(p.y+.15)*14.);
   }
   color = vec4(c, 1.);
 }`;
@@ -122,9 +175,10 @@ void main() {
   float t = time * (.29 + .32 * seed.w);
   vec3 p = seed.xyz;
   p.y = mod(p.y - t, 8.);
-  p.x = mod(p.x + .56*t + .32*sin(t + p.z), 14.) - 7.;
+  float gust = .7*sin(time*.89 + .4*p.z);
+  p.x = mod(p.x + .78*t + gust + .32*sin(t + p.z), 14.) - 7.;
   gl_Position = project(p);
-  gl_PointSize = max(1., (.014 + .05 * seed.w) * height / gl_Position.w);
+  gl_PointSize = max(1., (.014 + .062 * seed.w) * height / gl_Position.w);
   opacity = (.38 + .62 * seed.w) * smoothstep(0., .6, p.y);
 }`;
 
@@ -155,9 +209,11 @@ function createScene(canvas) {
         gl.getProgramInfoLog(result));
     }
     const clock = gl.getUniformLocation(result, 'time');
-    return time => {
+    const thunder = gl.getUniformLocation(result, 'thunder');
+    return (time, weather) => {
       gl.useProgram(result);
       gl.uniform1f(clock, time);
+      if (weather) gl.uniform4f(thunder, weather.x, weather.y, weather.flash, weather.bolt);
       return result;
     };
   }
@@ -272,6 +328,8 @@ function createIce({ gl, program, geometry, random, screen }) {
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 480, 270, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
   const depth = gl.createRenderbuffer();
   gl.bindRenderbuffer(gl.RENDERBUFFER, depth);

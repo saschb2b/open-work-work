@@ -61,7 +61,7 @@
   inset: 0;
   background:
     linear-gradient(90deg, var(--bg-page) 23%, #101317ef 39%, #10131799 52%, transparent 70%),
-    linear-gradient(0deg, var(--bg-page), transparent 32%, transparent 76%, #10131766),
+    linear-gradient(0deg, var(--bg-page), transparent 20%, transparent 76%, #10131766),
     linear-gradient(90deg, transparent 90%, #10131780);
 }
 
@@ -679,7 +679,7 @@
 
   .hero-backdrop :is(canvas, img) {
     left: 50%;
-    height: 282px;
+    height: 262px;
   }
 
   .hero-motion {
@@ -688,7 +688,7 @@
   }
 
   .hero-backdrop::after {
-    background: linear-gradient(0deg, var(--bg-page) calc(100% - 282px), transparent calc(100% - 100px)),
+    background: linear-gradient(0deg, var(--bg-page) calc(100% - 262px), transparent calc(100% - 199px)),
       linear-gradient(90deg, var(--bg-page), transparent 20%, transparent 80%, var(--bg-page));
   }
 

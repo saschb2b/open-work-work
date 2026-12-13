@@ -1299,6 +1299,14 @@ static texture_t const *R_MinimapModelTexture(model_t const *model) {
     return cache[next++ % 4].texture;
 }
 
+/* A camp disc's side in UI units is its model's quad: 1.29.2's MiniMap-CreepLoc-Small.mdx spans +-0.006 (weak and
+ * middle camps), -Large.mdx +-0.008 (tough). One 0.0155 for both drew weak camps 1.3 times too wide (#1096). A model
+ * without a geoset gives 0 and is not drawn. */
+static float R_MinimapModelSize(model_t const *model) {
+    mdxGeoset_t const *quad = model->mdx->geosets;
+    return quad ? quad->default_bounds.box.max.x - quad->default_bounds.box.min.x : 0.0f;
+}
+
 /* Draw one automatic WC3 contact from recipient-authored snapshot metadata.
  * Shared/client code carries the game variant opaquely; only this WC3 renderer
  * assigns minimap semantics to it. The game publishes no contact for a unit hidden
@@ -1325,7 +1333,7 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
     case WC3_MINIMAP_CONTACT_CREEP_CAMP:
         texture = R_MinimapModelTexture(entity->model);
         if (entity->tint_valid) color = entity->tint;
-        size *= entity->scale;
+        size = texture ? R_MinimapModelSize(entity->model) * entity->scale : 0.0f;
         break;
     case WC3_MINIMAP_CONTACT_HERO: {
         vec2_t const span = R_WorldSize(); /* the whole terrain: the probe's playable area did not change the size */

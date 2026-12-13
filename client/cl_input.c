@@ -380,6 +380,34 @@ static void CL_ClickAt_f(void) {
     }
 }
 
+/* Moves the pointer to window pixels without a click: a scripted run aims a spell's preview with it (OWW_UI_TEST). */
+static void CL_MouseAt_f(void) {
+    if (Cmd_Argc() != 3) {
+        fprintf(stderr, "usage: mouse_at <x> <y>\n");
+        return;
+    }
+    SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = atoi(Cmd_Argv(1)), .y = atoi(Cmd_Argv(2)) } });
+}
+
+/* Presses (1) or lets go (0) of one letter or digit key the way a player does, so a scripted run reaches hotkeys and
+ * their release (Quick Cast) through the real key path (OWW_UI_TEST). */
+static void CL_KeyPress_f(void) {
+    bool const down = Cmd_Argc() == 3 && atoi(Cmd_Argv(2));
+    if (Cmd_Argc() != 3 || strlen(Cmd_Argv(1)) != 1 || !isalnum((unsigned char)Cmd_Argv(1)[0])) {
+        fprintf(stderr, "usage: key_press <letter or digit> <1 down|0 up>\n");
+        return;
+    }
+    SDL_PushEvent(&(SDL_Event){ .key = { .type = down ? SDL_KEYDOWN : SDL_KEYUP, .state = down ? SDL_PRESSED : SDL_RELEASED,
+                                         .keysym = { .sym = tolower((unsigned char)Cmd_Argv(1)[0]) } } });
+}
+
+/* The pointer and key commands a scripted run drives the window with, only under OWW_UI_TEST=1. */
+static void CL_AddUITestCommands(void) {
+    Cmd_AddCommand("click_at", CL_ClickAt_f);
+    Cmd_AddCommand("mouse_at", CL_MouseAt_f);
+    Cmd_AddCommand("key_press", CL_KeyPress_f);
+}
+
 /* A controller's final A-up can be queued immediately before its device-removal
  * event. If removal follows before the synthetic mouse-up is consumed, move
  * that release off all controls so it clears the press without activating it. */
@@ -2986,7 +3014,7 @@ void CL_InitInput(void) {
             Cmd_AddCommand(gamepad_cmd_names[1][i], CL_GamepadCommand_f);
         }
     }
-    if (getenv("OWW_UI_TEST") && !strcmp(getenv("OWW_UI_TEST"), "1")) Cmd_AddCommand("click_at", CL_ClickAt_f);
+    if (getenv("OWW_UI_TEST") && !strcmp(getenv("OWW_UI_TEST"), "1")) CL_AddUITestCommands();
     Cmd_AddCommand("+attack", IN_AttackDown); Cmd_AddCommand("-attack", IN_AttackUp);
     Cmd_AddCommand("+look", IN_LookDown); Cmd_AddCommand("-look", IN_LookUp);
     Cmd_AddCommand("+forward", IN_ForwardDown); Cmd_AddCommand("-forward", IN_ForwardUp);

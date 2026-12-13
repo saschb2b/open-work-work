@@ -465,6 +465,8 @@ globals
     constant gameevent EVENT_GAME_SAVE = ConvertGameEvent(259)
     constant unitevent EVENT_UNIT_DAMAGED = ConvertUnitEvent(52)
     constant unitevent EVENT_UNIT_DEATH = ConvertUnitEvent(53)
+    constant unitevent EVENT_UNIT_ACQUIRED_TARGET = ConvertUnitEvent(60)
+    constant unitevent EVENT_UNIT_TARGET_IN_RANGE = ConvertUnitEvent(61)
     constant unitevent EVENT_UNIT_IN_RANGE = ConvertUnitEvent(61)
     constant unitevent EVENT_UNIT_ATTACKED = ConvertUnitEvent(62)
     constant unitevent EVENT_UNIT_CONSTRUCT_CANCEL = ConvertUnitEvent(64)

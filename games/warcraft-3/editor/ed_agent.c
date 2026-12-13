@@ -11,6 +11,7 @@
 #include "ed_context.h"
 #include "ed_fit.h"
 #include "ed_group.h"
+#include "ed_history.h"
 #include "ed_select.h"
 #include "ed_viewsel.h"
 #include "ed_workspace.h"
@@ -126,6 +127,9 @@ void Ed_AgentEnd(bool ok) {
     edAgentCard_t *c = &eda.cards[0];
     /* an error the module did not reply itself, such as the host's unreadable request */
     if (!ok && !c->errors) c->errors = 1, snprintf(c->error, sizeof(c->error), "the request failed");
+    /* A batch the request opened and never closed ends with it: one that failed half way, or a script without
+     * ed_end. Before, it stayed open until the user's next edit, so the card's Revert was greyed meanwhile. */
+    Ed_BatchEndReq(c->serial);
     c->state = AGENT_DONE, eda.busy = false;
     if (Ed_AgentSeen(c)) return;
     free(c->refs), eda.queries++; /* it only read: counted, no card */
@@ -232,7 +236,7 @@ static uint32_t Ed_AgentChips(edAgentCard_t const *c, char chips[ED_AGENT_CHIPS]
 }
 
 /* A chip: text on a rounded fill, in the next cell of the row. */
-static void Ed_AgentChip(struct nk_context *nk, cstring_t text, struct nk_color fg, struct nk_color bg) {
+void Ed_AgentChip(struct nk_context *nk, cstring_t text, struct nk_color fg, struct nk_color bg) {
     struct nk_rect r;
     if (!nk_widget(&r, nk)) return;
     struct nk_user_font const *f = nk->style.font;
@@ -381,6 +385,7 @@ void Ed_AgentInit(void) {
         .id = "wc3.agent", .title = "Agent", .slot = EDP_SLOT_BOTTOM, .order = 1, .open = true,
         .draw = Ed_AgentPanelDraw,
     });
+    Ed_HistoryPanelInit(); /* its tab after the Agent's */
 }
 
 void Ed_AgentShutdown(void) {

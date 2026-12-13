@@ -181,7 +181,8 @@ at the same place conflict.
 | [Search everywhere (Ctrl+K)](editor/search.md) | The Command Palette finds object types, placed things, triggers, variables and commands by name, each row with its kind; word starts rank first, no cap |
 | [The workspace chrome](editor/chrome.md) | Flush docks with hairlines, tabs that join their panel, segmented workspace switcher, search field, toolbar groups with Test Map at the centre, reflowing palette, Outliner badges, status bar's saved dot |
 | [The Scene Outliner](editor/outliner.md) | Every placed record listed by its palette name, owner badges cut from World Editor's player names in the player's colour, click, Ctrl and Shift selection that brings the Inspector forward |
-| [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind |
+| [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind, Items Dropped by name |
+| [Creep camps](editor/creep-camps.md) | Neutral Hostile units grouped by the game's own camp rule: a camp row over its creeps in the Outliner, a label on the map, level and drop level in World Editor's words, the minimap's difficulty colour |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
 | [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
 | [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |
@@ -242,7 +243,7 @@ at the same place conflict.
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
-| [Test Map options (not built)](editor/test-map-options.md) | What World Editor's Preferences offer for a test run and what the game lacks for speed, fog, victory and player presets |
+| [Test Map options and the Play tab](editor/test-map-options.md) | The slots, speed, fog and victory options of a test run, as the AI Editor's Test Configuration has them, and the test game's log in the bottom dock |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
 | [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
@@ -267,6 +268,7 @@ at the same place conflict.
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 | [Working beside the user](editor/ai-changes.md) | `ed_changes`, `ed_expect` and `#N`: the map's revision, what the user and the AI changed since one, and placed records named by creation number |
 | [The Agent panel](editor/agent-panel.md) | Watching, reviewing and steering AI requests: a card per request with chips, Show, Revert, Restore and Keep; the "AI working..." pill; named undo steps; `ed_undo` sparing the user's edits; `ed_context` and Pin selection |
+| [The History panel](editor/history-panel.md) | Every undo step newest first with an AI or You badge, the undone ones marked; a click undoes or redoes to a step |
 
 ## Testing
 

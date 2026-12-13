@@ -20,6 +20,7 @@
 #include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_names.h"
+#include "ed_camps.h"
 #include "ed_props.h"
 #include "ed_region.h"
 #include "ed_scen.h"
@@ -36,6 +37,7 @@
 #include "ed_object.h"
 #include "ed_import.h"
 #include "ed_sound.h"
+#include "ed_testmap.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -619,6 +621,8 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNames(ini);
+    Ed_LoadTestMap(ini);
+    Ed_LoadCamps();
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
     Ed_LoadNudge(ini);

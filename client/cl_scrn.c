@@ -1914,6 +1914,20 @@ cstring_t CL_TooltipText(cstring_t text, bool details) {
     return strspn(out, " \n") == n ? NULL : out;
 }
 
+/* A text marked with the viewer's option (UI_TEXT_OPTION): the text after the marker while that cvar is on, NULL while
+ * it is off, unset or the marker is malformed. An unmarked text is itself. */
+cstring_t CL_OptionText(cstring_t text) {
+    char cvar[64];
+    cstring_t end = text && *text == UI_TEXT_OPTION ? strchr(text + 1, UI_TEXT_OPTION) : NULL;
+    if (!text || *text != UI_TEXT_OPTION) return text;
+    if (!end || end - text - 1 >= (ptrdiff_t)sizeof(cvar)) {
+        fprintf(stderr, "CL_OptionText: a text with an unclosed or overlong option marker: %.32s\n", text + 1);
+        return NULL;
+    }
+    snprintf(cvar, sizeof(cvar), "%.*s", (int)(end - text - 1), text + 1);
+    return Cvar_Integer(cvar, 0) ? end + 1 : NULL;
+}
+
 /* Where a brief tooltip goes: with Enhanced Tooltips off 1.29.2 puts its box's bottom-left on the hovered frame's
  * top-right, and moves it left or down only as far as it must to stay on the screen (issue #778). */
 rect_t CL_BriefTooltipRect(rect_t const *source, vec2_t size, vec2_t canvas) {
@@ -2800,7 +2814,8 @@ bool SCR_LayoutKeyEvent(int key, uint32_t mods) {
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
                 SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                SZ_Printf(&cls.netchan.message, "%s", command);
+                SZ_Printf(&cls.netchan.message, "%s%s",
+                          is_cancel || frame->flags.type != FT_COMMANDBUTTON ? "" : CL_QuickCastPrefix(key), command);
                 return true;
             }
         }

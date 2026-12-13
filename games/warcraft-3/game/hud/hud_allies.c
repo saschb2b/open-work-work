@@ -4,6 +4,7 @@
 #include "../generated/alliance_slot.h"
 
 #define ALLIES_MAX_TARGETS PLAYER_NEUTRAL_AGGRESSIVE
+#define ALLIES_RACE_PREF_RANDOM 32 // common.j's RACE_PREF_RANDOM bit; jass.race_pref keeps it after a race is drawn
 
 typedef struct {
     bool active;
@@ -13,7 +14,18 @@ typedef struct {
     bool allied_victory;
 } alliesDraft_t;
 
+/* Reforged 2.0's race icon beside each name (#567), from the Battle.net chat icon set: the score screen's race
+ * portraits come from it framed, and only this set has a Random sibling. Indexed by playerRace_t; none is Random. */
+static cstring_t const allies_race_icons[] = {
+    "UI\\Widgets\\BattleNet\\chaticons\\tier2-random.blp",
+    "UI\\Widgets\\BattleNet\\chaticons\\tier2-human.blp",
+    "UI\\Widgets\\BattleNet\\chaticons\\tier2-orc.blp",
+    "UI\\Widgets\\BattleNet\\chaticons\\tier2-undead.blp",
+    "UI\\Widgets\\BattleNet\\chaticons\\tier2-nightelf.blp",
+};
+
 static AllianceSlot_t alliance_slots[ALLIES_MAX_TARGETS];
+static frameDef_t *alliance_races[ALLIES_MAX_TARGETS]; /* each row's race icon, spawned beside its slot's frames */
 static alliesDraft_t allies_drafts[MAX_PLAYERS];
 static bool alliance_loaded;
 
@@ -198,7 +210,14 @@ static bool AlliesEnsureLoaded(void) {
 
     FOR_LOOP(i, ALLIES_MAX_TARGETS) {
         frameDef_t *root = UI_CloneFrameTree(slot_template.AllianceSlot, hud.allies.AllianceDialog);
-        if (!root || !AllianceSlot_Bind(&alliance_slots[i], root)) return false;
+        if (!root || !AllianceSlot_Bind(&alliance_slots[i], root) || !(alliance_races[i] = UI_Spawn(FT_TEXTURE, root)))
+            return false;
+        /* AllianceSlot.fdf has no race frame: an icon as tall as the colour square with its border closes the name
+         * column, before Ally. A chat icon's portrait is the opaque 36x36 texels at (0,14) of its 64x64 texture; the
+         * rest is transparent. */
+        UI_SetSize(alliance_races[i], 0.020f, 0.020f);
+        UI_SetPoint(alliance_races[i], FRAMEPOINT_RIGHT, alliance_slots[i].AllyCheckBox, FRAMEPOINT_LEFT, -0.008f, 0.0f);
+        alliance_races[i]->Texture.TexCoord = (box2_t){ { 0.0f, 0.21875f }, { 0.5625f, 0.78125f } };
         AlliesSetSlotPosition(&alliance_slots[i], i);
         UI_SetHidden(root, true);
     }
@@ -283,6 +302,16 @@ static void AlliesSetTradeControl(frameDef_t *backdrop, frameDef_t *text, int32_
     }
 }
 
+/* The race a row shows. A player who picked Random shows Random to everyone it is not allied with, for the whole
+ * game: the drawn race is what scouting finds out, and keeping it off the wire is what keeps it secret (#567). A race
+ * past the four (none drawn, a map's custom race slot) shows no icon. */
+static cstring_t AlliesRaceIcon(uint32_t viewer, gameClient_t const *target) {
+    bool const ally = level.alliances[target->ps.number][viewer] & (1u << ALLIANCE_PASSIVE);
+    uint32_t const race = target->ps.race;
+    if (!ally && target->jass.race_pref & ALLIES_RACE_PREF_RANDOM) return allies_race_icons[kPlayerRaceNone];
+    return race > kPlayerRaceNone && race <= kPlayerRaceNightElf ? allies_race_icons[race] : NULL;
+}
+
 static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t viewer, uint32_t target,
                                alliesDraft_t const *draft, bool controls_visible,
                                bool controls_enabled) {
@@ -295,9 +324,13 @@ static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t viewer, uint32_t t
         ? target_client->jass.name
         : target_client && target_client->ps.name ? target_client->ps.name : "";
     uint32_t color = target_client ? target_client->ps.color : target;
+    frameDef_t *race = alliance_races[slot - alliance_slots];
+    cstring_t icon = target_client ? AlliesRaceIcon(viewer, target_client) : NULL;
 
     UI_SetHidden(slot->AllianceSlot, false);
     UI_SetText(slot->PlayerNameLabel, "%s", name);
+    UI_SetHidden(race, !icon);
+    if (icon) UI_SetTexture(race, icon, false);
     snprintf(color_art, sizeof(color_art), "ReplaceableTextures\\TeamColor\\TeamColor%02u.blp",
              (unsigned)color);
     slot->ColorBackdrop->Backdrop.Background = UI_LoadTexture(color_art, false);

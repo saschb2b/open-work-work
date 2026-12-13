@@ -15,13 +15,6 @@
 #define RESOURCE_TOOLTIP_UBERTIP_SIZE 2048
 #define TIME_OF_DAY_TOOLTIP_SIZE 512
 
-/* The four 0.085-wide upper buttons end at x=0.342.  The resource bar starts
- * at x=0.46171875, leaving the retail clock/mouse-listener strip between them. */
-#define TIME_OF_DAY_HOVER_X 0.342f
-#define TIME_OF_DAY_HOVER_Y 0.0f
-#define TIME_OF_DAY_HOVER_W 0.11971875f
-#define TIME_OF_DAY_HOVER_H 0.060f
-
 typedef struct {
     char tip[RESOURCE_TOOLTIP_TIP_SIZE];
     char ubertip[RESOURCE_TOOLTIP_UBERTIP_SIZE];
@@ -459,6 +452,7 @@ static void UI_WriteModernConsole(gameClient_t *client) {
     if (hud.upper.UpperButtonBarFrame) UI_WriteFrameWithChildren(hud.upper.UpperButtonBarFrame, &wide_root);
     if (hud.res.ResourceBarFrame) UI_WriteFrameWithChildren(hud.res.ResourceBarFrame, &wide_root);
     UI_WriteTimeOfDayIndicator(client, center_num);
+    UI_WriteGameTimer(client, center_num);
     UI_WriteQuestIndicator(client);
     UI_WriteMinimapButtons(client);
 }
@@ -582,6 +576,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     } else {
         UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
         UI_WriteTimeOfDayIndicator(client, UI_GetWrittenFrameNumber(hud.console.ConsoleUI));
+        UI_WriteGameTimer(client, UI_GetWrittenFrameNumber(hud.console.ConsoleUI));
         UI_WriteQuestIndicator(client);
         UI_WriteMinimapButtons(client);
     }

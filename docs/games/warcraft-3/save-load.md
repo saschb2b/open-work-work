@@ -69,6 +69,16 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 217 (browser 77) saves the creep camp discs players remember after the creeps went (#1197), right after the
+FOW exploration: a count, then one `campMemory_t` each (spot, scale, tint, per-player remember bits, tough model,
+owner). `WriteGame` first runs `G_RunMinimapMarkers` so a camp cleared in the saved frame is among them; `ReadGame`
+makes them again as sourceless markers after `G_MinimapMarkersReset`, and the next frame keeps each for the players
+who have not seen its spot. The other minimap markers still come back from the units.
+
+Version 216 (browser 76) saves the script-visible map flags and the direct launch generator's enabled bit,
+accumulator and four phases (#1176). Loading continues with the next draw, even after `SetRandomSeed`.
+Lobby games and external sessions keep this generator disabled.
+
 Version 215 (browser 75) assigns a bit in `gameClient_t.chat_cheats` to `whoisjohngalt` (#623).
 After loading, typing it again switches the saved toggle off.
 
