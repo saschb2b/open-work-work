@@ -812,10 +812,11 @@ static uint32_t GameSetup_SlotPicks(uint32_t slot) {
            ((team || seat) && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
 }
 
-/* Whether this player makes the slot's choices: a guest its own slot, the host every slot but another player's. */
+/* Whether this player makes the slot's choices: each player its own slot, the host also every computer's. Nobody
+ * picks for an Open or a Closed slot (1.29.2, measured #930; the host here once set an Open slot's handicap and race):
+ * its player, once one takes it, picks for it. */
 static bool GameSetup_ChoosesFor(uint32_t slot) {
-    bool const other = setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && slot != setup.local_slot;
-    return GameSetup_IsHost() ? !other : slot == setup.local_slot;
+    return slot == setup.local_slot || (GameSetup_IsHost() && setup.configs[slot].type == GAME_SETUP_SLOT_COMPUTER);
 }
 
 /* Whether this player may change the slot's `pick` now: its choice, left open by the map, and not yet locked by the
@@ -1002,6 +1003,13 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
                  (unsigned)(config->color % GAME_SETUP_COLORS));
         GameSetup_SetBackdropTexture(row->frames.ColorButtonValue, watcher ? GAME_SETUP_WATCH_ICON : color_path, false);
     }
+    /* 1.29.2 shows an Open or a Closed row as its name popup alone, unless Fixed Player Settings give its slot a race,
+     * team and colour, which it then shows (measured on Booty Bay and WarChasers, #930). */
+    bool const bare = (config->type == GAME_SETUP_SLOT_OPEN || config->type == GAME_SETUP_SLOT_CLOSED) &&
+                      !GameSetup_FixedPlayerSettings();
+    frameDef_t *const picks[] = { row->frames.RaceMenu, row->frames.TeamButton, row->frames.ColorButton,
+                                  row->frames.HandicapMenu };
+    FOR_LOOP(i, sizeof(picks) / sizeof(picks[0])) UI_SetHidden(picks[i], bare);
     GameSetup_UpdateSlotControlState(row);
     UI_SetHidden(row->frames.PlayerSlot, false);
 }
@@ -1194,7 +1202,8 @@ static void GameSetup_UpdateMapInfo(void) {
         return;
     }
 
-    GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)GameSetup_CountPlayers(&setup.map_info));
+    /* The team count included map computers, giving WarChasers five places on a four-player badge. */
+    GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)LAN_CountMapPlayers(&setup.map_info));
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : setup.map_path);
     UI_ShowMapInfoAuth(&setup.map_info_pane, setup.map_info.strongSigned);
 

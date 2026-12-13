@@ -77,12 +77,15 @@ TEST(wc3_minimap_ping_sequences, the_renderer_opens_each_kind_with_its_birth) {
     wc3MinimapPingAnims_t anims = wc3_minimap_ping_anims(0);
     T_ASSERT(anims.birth == NULL);
     T_STREQ(anims.stand, "Stand");
+    T_STREQ(anims.death, "Death");
     anims = wc3_minimap_ping_anims(MINIMAP_PING_ALERT | MINIMAP_PING_REMEMBER);
     T_STREQ(anims.birth, "Birth");
     T_STREQ(anims.stand, "Stand");
+    T_STREQ(anims.death, "Death");
     anims = wc3_minimap_ping_anims(MINIMAP_PING_EXTRA_EFFECTS);
     T_STREQ(anims.birth, "AllyPing Birth");
     T_STREQ(anims.stand, "AllyPing Stand");
+    T_STREQ(anims.death, "AllyPing Death"); /* each fades out past its duration (#749, test_renderer_minimap_ping) */
 }
 
 #endif

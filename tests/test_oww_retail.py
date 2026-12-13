@@ -43,6 +43,7 @@ if sys.argv[1] == "wineboot":
         os.makedirs(os.path.join(prefix, "drive_c", "users", user, "Documents"), exist_ok=True)
     sys.exit(0)
 open(os.path.join(prefix, "display"), "w").write(os.environ["DISPLAY"] + " " + os.environ.get("WAYLAND_DISPLAY", "-"))
+open(os.path.join(prefix, "pulse"), "w").write(os.environ.get("PULSE_SINK", "-"))
 open(os.path.join(prefix, "argv"), "w").write(" ".join(sys.argv[1:]))
 desk = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True)
 open(os.path.join(prefix, "pids"), "a").write(f"{desk.pid}\\n")
@@ -76,6 +77,49 @@ what = rest[2] if rest[0] == "sh" else rest[0]
 open(os.environ["FAKE_LOG"] + ".ns", "a").write(f"{os.path.basename(sys.argv[0])} {os.getpid()} {' '.join(args[:cut])} | {what}\\n")
 if rest[0] == "sh": sys.exit(0)
 os.execvp(rest[0], rest)
+"""
+
+# ffmpeg: notes its pid and arguments, waits for the `q` (or end of input) that stops it, then writes its file.
+FAKE_FFMPEG = """
+import os, sys
+open(os.environ["FAKE_LOG"] + ".ffmpeg", "a").write(f"{os.getpid()} {' '.join(sys.argv[1:])}\\n")
+sys.stdin.read(1)
+open(sys.argv[-1], "w").write("video")
+"""
+
+# pw-cli: `ls Node` lists the sinks whose interactive pw-cli still runs, as PipeWire removes a sink made without
+# object.linger with its client; interactive, it makes the sink a create-node line names and runs to its end of input.
+FAKE_PW_CLI = """
+import os, sys
+sinks = os.environ["FAKE_LOG"] + ".sinks"
+if sys.argv[1:] == ["ls", "Node"]:
+    for line in open(sinks).read().splitlines() if os.path.exists(sinks) else []:
+        pid, name = line.split()
+        state = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0] if os.path.exists(f"/proc/{pid}") else "X"
+        if state not in ("Z", "X"): print(f'node.name = "{name}"')
+    sys.exit(0)
+for line in sys.stdin:
+    if "support.null-audio-sink" in line:
+        open(sinks, "a").write(f"{os.getpid()} {line.split('node.name=')[1].split()[0]}\\n")
+"""
+
+# pw-record: notes its pid and arguments and writes its file at SIGINT.
+FAKE_PW_RECORD = """
+import os, signal, sys, time
+open(os.environ["FAKE_LOG"] + ".record", "a").write(f"{os.getpid()} {' '.join(sys.argv[1:])}\\n")
+def done(*_): open(sys.argv[-1], "w").write("RIFF"); sys.exit(0)
+signal.signal(signal.SIGINT, done)
+while True: time.sleep(1)
+"""
+
+# A tool process recording video (argv 5) and sound (argv 6) until it is killed.
+TOOL_CAPTURE = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import oww_retail
+from pathlib import Path
+oww_retail.RETAIL = Path(sys.argv[2]); oww_retail.RUNS = oww_retail.RETAIL / "runs"
+oww_retail.run(sys.argv[3], timeout=600, prefix=sys.argv[4], capture=oww_retail.Capture(sys.argv[5], "", 30, sys.argv[6]))
 """
 
 # A tool process: runs oww_retail.run until it is killed (with --lan when a fifth argument says so).
@@ -298,6 +342,73 @@ class RetailRunTest(unittest.TestCase):
             ok, text = oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
         self.assertFalse(ok)
         self.assertIn("another run uses the prefix", text)
+
+    def capture_fakes(self):
+        """Fake ffmpeg, pw-cli and pw-record first on PATH; whatever of them a failed test leaves is killed."""
+        for name, body in (("ffmpeg", FAKE_FFMPEG), ("pw-cli", FAKE_PW_CLI), ("pw-record", FAKE_PW_RECORD)):
+            path = self.tmp / "bin" / name
+            path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8", newline="\n")
+            path.chmod(0o755)
+        self.addCleanup(lambda: [os.kill(pid, signal.SIGKILL) for pid in self.recorder_pids() if alive(pid)])
+
+    def capture_lines(self, what: str) -> list[str]:
+        path = Path(f"{self.log}.{what}")
+        return path.read_text().splitlines() if path.exists() else []
+
+    def recorder_pids(self) -> list[int]:
+        """ffmpeg's, pw-record's and the sinks' pw-cli's."""
+        return [int(line.split()[0]) for what in ("ffmpeg", "record", "sinks") for line in self.capture_lines(what)]
+
+    def test_capture_records_screen_and_sound_and_removes_the_sink(self):
+        self.capture_fakes()
+        video, audio = self.tmp / "shots" / "run.mkv", self.tmp / "run.wav"
+        cap = oww_retail.Capture(str(video), "320x200+10+20", 25, str(audio))
+        ok, text = oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix), capture=cap)
+        self.assertTrue(ok, text)
+        self.assertEqual((video.read_text(), audio.read_text()), ("video", "RIFF"), text)
+        self.assertIn(f"video {video} (5 bytes)", text)
+        self.assertIn("-f x11grab -framerate 25 -video_size 320x200 -i :57+10,20", self.capture_lines("ffmpeg")[0])
+        sink = (self.prefix / "pulse").read_text()
+        self.assertTrue(sink.startswith("oww-retail-"), "the game's sound must go to the run's own sink")
+        self.assertEqual([line.split()[1] for line in self.capture_lines("sinks")], [sink])
+        self.assertIn(f"--target {sink} ", self.capture_lines("record")[0])
+        for pid in self.recorder_pids():
+            self.assertTrue(gone(pid), f"{pid} outlived the run (the sink's pw-cli takes the sink with it)")
+        self.assert_nothing_left([])
+
+    def test_without_capture_no_recorder_starts(self):
+        self.capture_fakes()
+        oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
+        self.assertEqual(self.recorder_pids(), [])
+        self.assertEqual((self.prefix / "pulse").read_text(), "-")
+
+    def test_a_bad_crop_stops_the_sink_it_made(self):
+        self.capture_fakes()
+        cap = oww_retail.Capture(str(self.tmp / "run.mkv"), "half the screen", 30, str(self.tmp / "run.wav"))
+        with self.assertRaises(SystemExit) as stop:
+            oww_retail.run(str(self.map), timeout=5, prefix=str(self.prefix), capture=cap)
+        self.assertIn("--video-crop half the screen", str(stop.exception))
+        self.assertEqual(len(self.capture_lines("sinks")), 1, "the sound starts before the video")
+        for pid in self.recorder_pids():
+            self.assertTrue(gone(pid), f"{pid} outlived the failed run")
+        self.assert_nothing_left([])
+
+    def test_killed_tool_takes_its_recorders_and_sink(self):
+        self.capture_fakes()
+        tool = subprocess.Popen([sys.executable, "-c", TOOL_CAPTURE, str(TOOLS), str(oww_retail.RETAIL), str(self.map),
+                                 str(self.prefix), str(self.tmp / "run.mkv"), str(self.tmp / "run.wav")])
+        try:
+            deadline = time.monotonic() + 30
+            while not (self.desktop_pids() and self.capture_lines("ffmpeg")) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertEqual(len(self.recorder_pids()), 3, "ffmpeg, pw-record and the sink's pw-cli")
+            tool.kill()  # SIGKILL: no finally runs
+            tool.wait()
+        finally:
+            tool.kill()
+        for pid in self.recorder_pids():
+            self.assertTrue(gone(pid), f"{pid} outlived a SIGKILLed tool (PR_SET_PDEATHSIG)")
+        oww_retail.cleanup()
 
 
 def namespaces_allowed() -> bool:
