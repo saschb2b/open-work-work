@@ -15,6 +15,8 @@
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
   tools/oww.py retail MAP [--result NAME] [--driver CMD] [--timeout S]  retail 1.29.2 under Wine on its own Xvfb
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
+  tools/oww.py parity PROBE [--record]              check a deterministic probe against retail
+  tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -670,6 +672,14 @@ def main() -> int:
     cast.add_argument("--delay", type=int, default=30, help="seconds behind live play (0 to 120)")
     cast.add_argument("--port", type=int, default=8791)
     cast.add_argument("--lan", help="also accept viewers on this machine's private LAN IPv4 address")
+    p = sub.add_parser("parity", help="compare a Probe_Start script with a local retail reference")
+    p.add_argument("probe", type=Path, help="JASS probe, e.g. tools/parity/probes/handicap.j")
+    p.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
+    p.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
+    q = sub.add_parser("queue", help="list or claim a group of related GitHub issues")
+    action = q.add_mutually_exclusive_group()
+    action.add_argument("--claim", choices="auto ui jass ai gameplay measure network tools other".split())
+    action.add_argument("--release", action="store_true", help="return this worktree's group")
     b = sub.add_parser("build", help="run make and print only the complaints")
     b.add_argument("what", nargs="*", default=["build"],
                    help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
@@ -744,6 +754,17 @@ def main() -> int:
         ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
         print(text)
         return 0 if ok else 1
+    if args.cmd in ("parity", "queue"):
+        import sqlite3
+        try:
+            if args.cmd == "parity":
+                import oww_parity
+                return oww_parity.run(args)
+            import oww_queue
+            return oww_queue.run(args)
+        except (OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired) as error:
+            print(f"{args.cmd}: {error}", file=sys.stderr)
+            return 2
     if args.cmd == "retail":
         import oww_retail
         if not args.cleanup and not args.map:
