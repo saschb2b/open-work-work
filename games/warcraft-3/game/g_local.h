@@ -3120,9 +3120,8 @@ typedef enum {
 typedef struct {
     edict_t *unit;
     uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
-    uint32_t look; /* level.time of the AI's first look at the unit; 0 once looked */
+    uint32_t idle_order; /* the Hero's own cast to resume from, cleared by a different order */
     botHomingState_t state;
-    bool back; /* walking home at that look: the next order of its own that ends sends it home again */
 } botHoming_t;
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
@@ -3575,6 +3574,7 @@ void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
+void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
 void G_BotGatherHome(bot_t *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
