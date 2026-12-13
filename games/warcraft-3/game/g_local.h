@@ -4726,8 +4726,12 @@ typedef enum {
     CHAT_CHEAT_GOD = 1u << 1, /* whosyourdaddy: the player's attacks kill in one hit, attacks on its units do nothing */
     CHAT_CHEAT_NO_MANA = 1u << 2, /* thereisnospoon: the player's spells cost no mana */
     CHAT_CHEAT_COOLDOWNS = 1u << 3, /* thedudeabides: on or off only; turning it on ended every running cooldown */
+    CHAT_CHEAT_FAST = 1u << 4, /* warpten: training, construction, research and building upgrades 16 times faster */
+    CHAT_CHEAT_FOOD = 1u << 5, /* pointbreak: training goes past the food cap */
+    CHAT_CHEAT_TECH = 1u << 6, /* synergy: a unit's or building's own requirements are lifted */
 } chatCheatFlag_t;
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
+float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);

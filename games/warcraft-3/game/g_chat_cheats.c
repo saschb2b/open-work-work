@@ -8,6 +8,7 @@
 #include "g_local.h"
 
 #define CHEAT_AMOUNT 500 // gold or lumber; what greedisgood, keysersoze and leafittome give without a number (measured)
+#define CHEAT_WORK_RATE 16.0f // times; 1.29.2's warpten: footman 20 s in 1.26 s, farm 35 s in 2.2 s, Keep 140 s in 8.75
 #define CHEAT_DIGITS 9 // digits; the most of a number read, below INT32_MAX; 1.29.2 gave 1000000, more not measured
 
 /* A code's effect, given the number typed after it and whether one was. Returns whether its message is "enabled". */
@@ -102,6 +103,21 @@ static bool cheat_cooldowns(edict_t *ent, uint32_t number, bool typed) {
     return on;
 }
 
+/* warpten, pointbreak and synergy: production 16 times faster, training past the food cap, requirements lifted
+ * (g_building.c, s_train.c, s_repair.c, g_food.c). */
+static bool cheat_fast(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_FAST);
+}
+static bool cheat_food(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_FOOD);
+}
+static bool cheat_tech(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_TECH);
+}
+
 static chatCheat_t const chat_cheats[] = {
     { "daylightsavings", cheat_daylight },
     { "greedisgood", cheat_greed },
@@ -109,9 +125,12 @@ static chatCheat_t const chat_cheats[] = {
     { "keysersoze", cheat_gold },
     { "leafittome", cheat_lumber },
     { "lightsout", cheat_dusk },
+    { "pointbreak", cheat_food },
     { "riseandshine", cheat_dawn },
+    { "synergy", cheat_tech },
     { "thedudeabides", cheat_cooldowns },
     { "thereisnospoon", cheat_mana },
+    { "warpten", cheat_fast },
     { "whosyourdaddy", cheat_god },
 };
 
@@ -149,3 +168,5 @@ bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag) {
     gameClient_t *client = player < MAX_PLAYERS ? G_GetPlayerClientByNumber(player) : NULL;
     return client && (client->chat_cheats & flag);
 }
+
+float G_PlayerWorkRate(uint32_t player) { return G_PlayerChatCheat(player, CHAT_CHEAT_FAST) ? CHEAT_WORK_RATE : 1.0f; }
