@@ -817,7 +817,11 @@ games. Only the token's owner can take the slot: a connect needs this game's id,
 
 **Lost players.** `SV_CheckTimeouts` now covers games too: a playing (`cs_spawned`) UDP client that sent nothing for
 `BZ_GAME_TIMEOUT_MSEC` (20 s; it acknowledges ten snapshots a second) is dropped. A client still loading is never
-timed out (a big map keeps it busy). `SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
+timed out (a big map keeps it busy). The other way round, a guest on the loading plaque waits for its host up to
+`CL_LOADING_TIMEOUT_MSEC` (2 minutes, as long as the plaque itself) instead of 10 s: the host loads the map, and a
+saved game after it, on its main thread and sends nothing meanwhile, which on a busy machine passed 10 s and made
+every guest leave the starting game (#883; `client_session.a_loading_guest_waits_for_a_host_still_loading`).
+`SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
 timeout and a `disconnect` (the window closed, Quit) both leave the slot waiting (`rejoinSlot_t.away`) for
 `sv_rejoin_minutes` (default 10, archived). The game hears `ge->PlayerConnection(player, PLAYER_CONNECTION_LOST,
 minutes)` after its usual `ClientDisconnect`. A guest lost before it ever began has no token and can never come
