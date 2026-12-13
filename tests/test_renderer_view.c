@@ -148,6 +148,8 @@ void R_ClearParticleScene(particleScene_t *scene) {
     *scene = (particleScene_t){0};
     particle_scene_clears++;
 }
+static int particle_pass_opens;
+void R_OpenParticlePass(void) { particle_pass_opens++; }
 void R_DrawParticles(void) {
     drawn = tr.viewDef;
     particle_draws++;
@@ -230,6 +232,7 @@ TEST(renderer_view, entity_camera_draws_transparent_layers_before_particles) {
     camera = true;
     alpha_draws = 0;
     camera_pass_order = 0;
+    particle_pass_opens = 0;
     capture_camera_pass_order = true;
     tr.render_phase = RENDER_PHASE_ALPHA; /* A borrowed camera must establish its own solid pass. */
     R_RenderFrame(&view);
@@ -237,7 +240,11 @@ TEST(renderer_view, entity_camera_draws_transparent_layers_before_particles) {
     T_EQ(alpha_draws, 1);
     T_EQ(alpha_phase, RENDER_PHASE_ALPHA);
     T_EQ(camera_pass_order, 1234);
+    T_EQ(particle_pass_opens, 1); /* its alpha pass may draw the particles behind blended layers (#940) */
     capture_camera_pass_order = false;
+    view.rdflags &= ~RDF_ISOLATED_PARTICLES; /* draws no particles, so its alpha pass draws none either */
+    R_RenderFrame(&view);
+    T_EQ(alpha_draws, 2); T_EQ(particle_pass_opens, 1);
     T_EQ(tr.render_phase, RENDER_PHASE_ALPHA);
     tr.render_phase = saved_phase;
 }

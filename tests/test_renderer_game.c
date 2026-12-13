@@ -395,6 +395,8 @@ void MDLX_InstanceShutdown(void) { test_instance_shutdowns++; }
 void R_TestWaterAlphaSurfacePass(void) {
     test_water_alpha_order = ++test_alpha_draw_order;
 }
+static uint32_t test_behind_particles_order;
+void R_DrawParticlesBehind(void) { test_behind_particles_order = ++test_alpha_draw_order; }
 void R_TestLightningDraw(void) {}
 void R_TestWeatherEmit(void) {}
 
@@ -759,6 +761,9 @@ TEST(renderer_game, unit_alpha_models_draw_after_the_water_alpha_pass) {
 
     T_ASSERT(test_water_alpha_order > 0);
     T_ASSERT(test_unit_alpha_order > test_water_alpha_order);
+    /* Particles of a negative priority draw over water and under the models' blended layers (#940). */
+    T_ASSERT(test_behind_particles_order > test_water_alpha_order);
+    T_ASSERT(test_unit_alpha_order > test_behind_particles_order);
     /* Instanced blended layers draw after the alpha entity loop, then the view's batches end. */
     T_ASSERT(test_instance_flush_order > test_unit_alpha_order);
     T_ASSERT(test_instance_end_order > test_instance_flush_order);

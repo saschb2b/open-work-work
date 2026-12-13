@@ -167,10 +167,12 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
         R_ProfileStage(RP_ENTITIES);
         R_DrawEntityCameraEventSpawns(entity->model, entity->instance_id);
         R_DrawEntities();
+        bool const particles = isolated_particles && !(tr.viewDef.rdflags & RDF_NOPARTICLES);
         tr.render_phase = RENDER_PHASE_ALPHA;
         R_ProfileStage(RP_ALPHA);
+        if (particles) R_OpenParticlePass(); /* the alpha pass may draw the particles behind its blended layers */
         R_DrawAlphaSurfaces();
-        if (isolated_particles && !(tr.viewDef.rdflags & RDF_NOPARTICLES)) {
+        if (particles) {
             R_ProfileStage(RP_PARTICLES);
             R_DrawParticles();
         }

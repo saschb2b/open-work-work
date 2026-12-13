@@ -1444,7 +1444,7 @@ struct gtrigger_s {
 /* JASS timer identity, callback and simulation countdown owned by the timer registry. */
 struct gtimer_s {
     struct jass_function const *handler;
-    uint32_t duration, remaining;
+    uint64_t duration, remaining; /* TIMER_TICKS_PER_MS ticks; 64 bits, as 32 hold only 119 hours of them */
     uint32_t generation;
     bool periodic, paused, running;
     bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
@@ -3851,12 +3851,15 @@ void S_ImpaleLiftUpdate(edict_t *unit);
 bool S_ImpaleIsAirborne(edict_t const *unit);
 bool S_ImpaleAirborneVulnerable(edict_t const *unit);
 bool G_StartProjectileDeathPresentation(edict_t *ent);
-void G_TimerStart(gtimer_t *timer, uint32_t timeout, bool periodic, struct jass_function const *handler);
+#define TIMER_TICKS_PER_MS 10 // timer countdown ticks per millisecond; 0.1 ms, 1.29.2's period floor (#879)
+void G_TimerStart(gtimer_t *timer, uint64_t ticks, bool periodic, struct jass_function const *handler);
+uint64_t G_TimerTicks(float seconds);
+float G_TimerSeconds(uint64_t ticks);
 void G_TimerPause(gtimer_t *timer);
 void G_TimerResume(gtimer_t *timer);
 void G_TimerDestroy(gtimer_t *timer);
 bool G_TimerCoroutineValid(handle_t timer, uint32_t generation);
-uint32_t G_TimerRemaining(gtimer_t const *timer);
+uint64_t G_TimerRemaining(gtimer_t const *timer);
 
 edict_t *Waypoint_add(vec2_t const *);
 /* Point orders: reuses a live waypoint already at exactly this spot, so a wave ordered to one point holds one slot. */
@@ -4428,6 +4431,7 @@ void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
 void UI_ShowGameMenuHelp(edict_t *);
 void UI_ShowGameMenuTips(edict_t *, int32_t step);
+void UI_GameMenuEscape(edict_t *, uint32_t id);
 void UI_ShowGameMenuSave(edict_t *);
 bool UI_ShowGameMenuLoad(edict_t *);
 void UI_ShowRealmSelect(edict_t *, bool);

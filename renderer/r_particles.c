@@ -68,6 +68,16 @@ cparticle_t *active_particles, *free_particles;
 cparticle_t particles[MAX_PARTICLES];
 int cl_numparticles = MAX_PARTICLES;
 static uint32_t particle_generation;
+
+/* Where one view's particle draws stand. A view that draws particles opens its alpha pass with R_OpenParticlePass;
+ * R_DrawParticlesBehind may then draw the negative priorities under the models' blended layers, and R_DrawParticles
+ * draws the rest over them and closes the pass (#940). */
+typedef enum {
+    PARTICLE_PASS_CLOSED, /* R_DrawParticles ages and draws every particle */
+    PARTICLE_PASS_OPEN,   /* the view draws particles and has drawn none yet */
+    PARTICLE_PASS_BEHIND, /* aged, and the negative priorities drawn: R_DrawParticles draws the rest */
+} particlePass_t;
+static particlePass_t particle_pass;
 /* Standalone billboards can run between models; retain their shadow and fog bindings on units 1 and 2. */
 static int const particle_texunits[BZ_PARTICLE_TEXTURES] = {0, 3, 4, 5};
 
@@ -118,6 +128,7 @@ cparticle_t *R_SpawnParticle(void) {
     p->tail = (vec3_t){0};
     p->quad_right = p->quad_up = (vec3_t){0};
     p->use_uv_curve = false;
+    p->priority = 0;
     p->uv_start = p->uv_mid = p->uv_end = 0;
     p->size_value_scale = p->size_time_scale = 1.0f;
     return p;
@@ -291,21 +302,44 @@ particleVertex_t *R_AddParticle(particleVertex_t *buffer,
     return R_AddParticleQuad(buffer, &quad, PARTICLE_UV_BILLBOARD);
 }
 
-void R_UpdateParticles(void) {
+/* Authored draw priority: a lower value draws first, under a higher one, and equal values keep the list's order, as
+ * BloodElfBall's FireBack (-10) and FireFront (100) name it. Fix (#940): the list was drawn in spawn order, so each
+ * frame's spawns landed over the frames before whatever their priority. One scene holds few distinct values: one
+ * stable pass each. */
+static cparticle_t *R_SortParticlesByPriority(cparticle_t *list) {
+    cparticle_t *out = NULL, **tail = &out;
+    while (list) {
+        int32_t lo = list->priority;
+        FOR_EACH_LIST(cparticle_t const, p, list) lo = MIN(lo, p->priority);
+        for (cparticle_t **link = &list; *link;) {
+            cparticle_t *p = *link;
+            if (p->priority != lo) {
+                link = &p->next;
+                continue;
+            }
+            *link = p->next, p->next = NULL, *tail = p, tail = &p->next;
+        }
+    }
+    return out;
+}
+
+/* Age the view's particles, free the expired ones and order the rest by priority. */
+static void R_AgeParticles(float seconds) {
     cparticle_t *active = NULL;
     cparticle_t *tail = NULL;
     cparticle_t *next = NULL;
-    float frameTime = tr.viewDef.deltaTime / 1000.f;
-    
+    bool mixed = false;
+
     for (cparticle_t *p = active_particles; p; p = next) {
         next = p->next;
-        p->time += frameTime;
+        p->time += seconds;
         if (p->time > p->lifespan) {
             p->next = free_particles;
             free_particles = p;
             continue;
         }
         p->next = NULL;
+        mixed |= active && p->priority != active->priority;
         if (!tail) {
             active = tail = p;
         } else {
@@ -313,8 +347,10 @@ void R_UpdateParticles(void) {
             tail = p;
         }
     }
-    active_particles = active;
+    active_particles = mixed ? R_SortParticlesByPriority(active) : active;
 }
+
+void R_UpdateParticles(void) { R_AgeParticles(tr.viewDef.deltaTime / 1000.f); }
 
 static inline float R_ParticleLerp(float a, float b, float t) {
     return a * (1.0f - t) + b * t;
@@ -482,18 +518,17 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
 
 static particleBatch_t particle_batches[MAX_PARTICLES];
 
-void R_DrawParticles(void) {
+/* Draw the aged list's particles of one side, behind (a negative priority) or not, or all of them: one upload. */
+static void R_DrawParticleRun(bool all, bool behind) {
     mat4_t matrix;
     particleVertex_t *pv = particles_resources.vertices;
     particlePerf_t stats = {0};
     uint32_t num_batches = 0;
 
-    if (!active_particles) return;
-    R_UpdateParticles();
-    if (!active_particles) return;
     Matrix4_identity(&matrix);
     particleBatch_t batch = {0};
     FOR_EACH_LIST(cparticle_t const, p, active_particles) {
+        if (!all && (p->priority < 0) != behind) continue;
         uint32_t slot = R_ParticleTextureSlot(&batch, p);
         if (slot == BZ_PARTICLE_TEXTURES) {
             stats.blends += batch.blend_mode != p->blend_mode;
@@ -545,6 +580,7 @@ void R_DrawParticles(void) {
         batch.count += NUM_PARTICLE_VERTICES;
         stats.alive++;
     }
+    if (!stats.alive) return;
     particle_batches[num_batches++] = batch;
     stats.batches++; stats.texsum += batch.texcount;
     R_UploadParticles(pv);
@@ -555,6 +591,27 @@ void R_DrawParticles(void) {
     stats.bytes = (uint64_t)stats.alive * NUM_PARTICLE_VERTICES * sizeof(particleVertex_t);
     R_ProfileParticles(&stats);
     R_SetAlphaKeyState(false);
+}
+
+void R_OpenParticlePass(void) { particle_pass = PARTICLE_PASS_OPEN; }
+
+/* 1.29.2 draws an emitter of a negative PriorityPlane before its model's blended layers of plane 0: the Wisp's black
+ * backdrop (-100) darkens the ground under its additive glow instead of covering it (#940). The game's alpha pass
+ * calls this between water and those layers; it ages the list, so R_DrawParticles then only draws the rest. */
+void R_DrawParticlesBehind(void) {
+    if (particle_pass != PARTICLE_PASS_OPEN || !active_particles) return;
+    R_UpdateParticles();
+    particle_pass = PARTICLE_PASS_BEHIND;
+    R_DrawParticleRun(false, true);
+}
+
+void R_DrawParticles(void) {
+    bool const aged = particle_pass == PARTICLE_PASS_BEHIND;
+    particle_pass = PARTICLE_PASS_CLOSED;
+    if (!active_particles) return;
+    /* Particles spawned since the behind draw are new: no time to add, only an order to keep. */
+    R_AgeParticles(aged ? 0.0f : tr.viewDef.deltaTime / 1000.f);
+    if (active_particles) R_DrawParticleRun(!aged, false);
 }
 
 /* Draw a single camera-facing (billboarded) sprite at a world position, reusing the particle

@@ -625,6 +625,8 @@ void R_ReleaseGameEntityCameraEvents(uintptr_t instance_id);
 void R_ClearEntityCameraParticleScenes(void);
 void R_InitParticles(void);
 void R_ShutdownParticles(void);
+void R_OpenParticlePass(void);
+void R_DrawParticlesBehind(void);
 void R_DrawParticles(void);
 cparticle_t *R_SpawnParticle(void);
 void R_DiscardParticle(cparticle_t *particle);
