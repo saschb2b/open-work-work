@@ -127,6 +127,7 @@ static optionsRow_t const gameplay_rows[] = {
     OPT_ROW("HUD Layout:", "ui_hud_mode", opt_hud_layout, 0),
     OPT_ROW("Player Colors:", "r_player_colors", opt_player_colors, 1), /* each player's own palette (issue #490) */
     OPT_ROW("Game Timer:", "cl_game_timer", opt_toggle, 0), /* the elapsed game time under the clock (issue #564) */
+    OPT_ROW("Deny Indicator:", "cl_deny_indicator", opt_toggle, 0), /* "Denied" over a unit its own side killed (#566) */
     OPT_ROW("Quick Cast:", "cl_quick_cast", opt_toggle, 0), /* a spell's hotkey casts at the cursor (issue #569) */
 };
 
