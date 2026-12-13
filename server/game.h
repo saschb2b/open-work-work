@@ -113,6 +113,9 @@ struct game_import {
                         cstring_t name, cstring_t destination);
     uint32_t (*VisitCatalog)(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context);
     cstring_t (*ScriptScopeIdentity)(void);
+    /* Whether a client entity's player plays on this machine (the loopback connection): what this machine's own
+     * files say (a player's key bindings) is about that player only, never about one playing elsewhere. */
+    bool (*ClientIsLocal)(edict_t *ent);
 };
 
 #ifdef BZ_TESTS

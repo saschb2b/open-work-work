@@ -97,6 +97,30 @@ jobs:
         run: SITE_DOCS=site/docs python3 tests/test_site.py
       - name: Check website interactions without sending analytics
         run: node --test tests/test_site_analytics.cjs
+      - name: Check browser startup, file import and Pages packaging
+        run: |
+          make test-browser
+          python3 -m unittest discover -s port/web/tests -p 'test_*.py'
+          cc -std=c11 -Wall -Wextra -Werror port/web/tests/test_archive_reads.c -o "$RUNNER_TEMP/archive-reads"
+          "$RUNNER_TEMP/archive-reads"
+
+  browser:
+    name: browser (WebAssembly)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: "4.0.21"
+      - name: Link and package the browser engine
+        run: |
+          make font
+          make web-warcraft3-engine
+          python3 port/web/publish-pages.py build/web/engine site/play
 
   test:
     name: build and test (Linux)

@@ -15,6 +15,7 @@
 #include "test.h"
 #include "../../../client/client.h"
 #include "../../../client/cl_replay.h"
+#include "../../../client/cl_statistics.h"
 
 #define TCR_TICKS 20      // server frames recorded, 100 ms apart from 100 ms on
 #define TCR_LATE_TICK 5   // the frame the second player begins at
@@ -23,6 +24,11 @@
 
 extern uint32_t test_sound_packets; /* test_client_stubs.c */
 extern char test_console_message[MAX_CONSOLE_MESSAGE_LEN];
+
+static unsigned replay_starts;
+void CL_StatisticsEvent(statsEvent_t event) {
+    if (event == STATS_REPLAY) replay_starts++;
+}
 static uint32_t tcr_stops;
 
 /* What client/cl_main.c and the sound and music modules do here; test-core links neither. */
@@ -133,6 +139,7 @@ static bool tcr_walker_at(float x) {
 }
 
 TEST(replay_playback, plays_the_first_player_from_the_start_to_the_end) {
+    replay_starts = 0;
     tcr_start();
     T_EQ(cls.state, ca_active);
     T_EQ(cl_replay.time, 100u);
@@ -158,6 +165,7 @@ TEST(replay_playback, plays_the_first_player_from_the_start_to_the_end) {
     T_ASSERT(cl_replay.paused); /* it stops, paused, at the last frame */
     T_ASSERT(tcr_walker_at(TCR_TICKS * 10.0f));
     T_STREQ(cl.configstrings[CS_NAME], "Late");
+    T_EQ(replay_starts, 1u);
     CL_ReplayStop();
     T_ASSERT(!CL_ReplayActive());
 }

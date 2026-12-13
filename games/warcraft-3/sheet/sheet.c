@@ -576,6 +576,18 @@ uint32_t Stb_IniCacheKeys(stbIniCache_t const *cache, cstring_t section, stbIniP
     return 0;
 }
 
+/* A section's fields are kept last-first (see Stb_IniCacheKeys): visit the rest of the list before this one. */
+static void Stb_IniVisitFields(cstring_t section, sheetField_t const *field, stbIniVisit_t visit, void *context) {
+    if (!field) return;
+    Stb_IniVisitFields(section, field->next, visit, context);
+    visit(section, field->name, field->value, context);
+}
+
+void Stb_IniCacheVisit(stbIniCache_t const *cache, stbIniVisit_t visit, void *context) {
+    for (sheetTable_t const *t = cache ? cache->source : NULL; t; t = t->next)
+        FOR_EACH_LIST(sheetRow_t const, row, t->rows) Stb_IniVisitFields(row->name, row->fields, visit, context);
+}
+
 void Stb_IniCacheFree(stbIniCache_t *cache) {
     sheetTable_t *table = cache ? cache->source : NULL;
     while (table) {

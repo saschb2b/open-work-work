@@ -21,9 +21,10 @@ const DISC_ARCHIVES = Object.freeze({
 let cancelled = false;
 let active = false;
 let scanController = null;
-const allowed = name => /\.(mpq|w3m|w3x)$/i.test(name);
+const mapName = name => /^[a-z0-9(][a-z0-9 _().-]{0,200}\.w3[mx]$/i.test(name);
 const isoName = name => /\.iso$/i.test(name);
-const cleanName = name => typeof name === 'string' && /^[a-z0-9][a-z0-9 _().-]{0,200}$/i.test(name) && name !== '.' && name !== '..';
+const cleanName = name => typeof name === 'string' &&
+  (mapName(name) || /^[a-z0-9][a-z0-9 _().-]{0,196}\.(mpq|iso)$/i.test(name));
 function checkCancelled() {
   if (cancelled) throw new Error('Import cancelled');
 }
@@ -37,7 +38,6 @@ async function selectSources(files) {
     throw new Error('Too many ISO images in one import (maximum 8)');
   }
   if (files.some(f => !f || !cleanName(f.name) ||
-                       (!isoName(f.name) && !allowed(f.name)) ||
                        !Number.isSafeInteger(f.size) || f.size < 0 ||
                        typeof f.slice !== 'function')) {
     throw new Error('Select only ISO, MPQ, W3M or W3X files with safe filenames');
@@ -67,7 +67,7 @@ async function selectSources(files) {
     checkCancelled();
     if (!isoName(file.name)) {
       if (/^setup\.mpq$/i.test(file.name)) setups.push({blob:file, source:file.name});
-      else add(file.name, file, file.name);
+      else add(mapName(file.name) ? 'Maps/' + file.name : file.name, file, file.name);
       continue;
     }
     postMessage({type:'phase', phase:'scanning', source:file.name});
@@ -105,7 +105,7 @@ async function selectSources(files) {
         // RetailMaps/. Store them in the regular Maps/ search directory.
         if (isDemo && entry.path.toLowerCase().startsWith('retailmaps/') &&
             entry.path.slice('retailmaps/'.length).indexOf('/') === -1 &&
-            /^[a-z0-9(][a-z0-9 _().-]{0,200}\.w3[mx]$/i.test(entry.name)) {
+            mapName(entry.name)) {
           add('Maps/' + entry.name, file.slice(entry.offset, entry.offset + entry.size), file.name);
         }
         continue;

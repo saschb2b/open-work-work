@@ -120,10 +120,12 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Shift Order Queue](order-queue.md)
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
+- [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
+- [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)

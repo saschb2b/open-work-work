@@ -42,7 +42,8 @@ class SiteTest(unittest.TestCase):
             (folder / "index.html").write_text("existing", encoding="utf-8", newline="\n")
         (cls.site / "play/index.wasm").write_bytes(b"fixture")
         subprocess.run([sys.executable, ROOT / "tools/build_site.py", cls.site], check=True)
-        cls.pages = {name: Page(cls.site / name) for name in ("index.html", "download/index.html", "404.html")}
+        cls.pages = {name: Page(cls.site / name) for name in
+                     ("index.html", "download/index.html", "parity/index.html", "404.html")}
 
     def test_analytics(self):
         for page in self.pages.values():
@@ -75,6 +76,8 @@ class SiteTest(unittest.TestCase):
 
     def test_showcase(self):
         tags = self.pages["index.html"].tags
+        self.assertIn('href="play/"', self.pages["index.html"].html)
+        self.assertIn('href="../play/"', self.pages["download/index.html"].html)
         tabs = [attrs for _, attrs in tags if attrs.get("role") == "tab"]
         panels = {attrs["id"]: attrs for _, attrs in tags if attrs.get("role") == "tabpanel"}
         self.assertEqual(len(tabs), 4)

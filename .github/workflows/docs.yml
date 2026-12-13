@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
       pages: read
     steps:
       - uses: actions/checkout@v4
@@ -63,8 +65,12 @@ jobs:
         if: steps.web.outcome == 'success'
         run: python3 port/web/publish-pages.py build/web/engine site/play
       - name: Assemble product pages and check links
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/build_site.py site
+          gh api graphql --paginate --slurp -F owner='{owner}' -F name='{repo}' \
+            -f query="$(cat tools/site_parity.graphql)" > "$RUNNER_TEMP/parity.json"
+          python3 tools/build_site.py site --issues "$RUNNER_TEMP/parity.json"
           SITE_DOCS=site/docs python3 tests/test_site.py
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

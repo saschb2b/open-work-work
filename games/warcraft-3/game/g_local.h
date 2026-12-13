@@ -4096,7 +4096,18 @@ bool G_TryUnitCombatAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
+/* FindConfigValue without the player's CustomKeys.txt: what a map's composed texts start from, kept for every player */
+cstring_t G_DataConfigValue(cstring_t, cstring_t);
+bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or command by this name */
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
+
+/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
+void G_LoadCustomKeys(void);
+uint32_t G_SetCustomKeys(cstring_t text);
+cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
+cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
+bool G_CustomKeysOn(gameClient_t const *client);
+cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
 #ifdef BZ_TESTS
 bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
@@ -4151,6 +4162,7 @@ typedef struct {
     color32_t fallback_color;
     float fallback_lifetime, fallback_fade_start; /* seconds */
     float fallback_height;                         /* WC3 UI units */
+    vec2_t fallback_velocity;                      /* share of the viewport's height per second; +y rises */
 } miscText_t;
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
 void G_AttackMissEvent(edict_t const *attacker);
@@ -4552,6 +4564,7 @@ void G_QueueOwnerUISound(edict_t *, cstring_t);
 void G_SendMinimapPing(gameClient_t *, vec2_t const *, float, color32_t, uint32_t);
 void G_SetMinimapAllyColor(gameClient_t *client, uint32_t mode);
 wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *, entityState_t const *);
+color32_t G_MinimapPingColor(cstring_t key); /* a [PingColor] key of UI\MiscData.txt */
 void G_SendOwnerMinimapAlert(edict_t *);
 void G_ResetAttackAlerts(void);
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker);

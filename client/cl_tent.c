@@ -44,8 +44,8 @@ typedef struct {
     uint32_t starttime;
     uint32_t lifetime;    /* ms */
     uint32_t fade_start;  /* ms from spawn */
-    float velocity_x;  /* screen pixels per second */
-    float velocity_y;  /* screen pixels per second; positive rises */
+    float velocity_x;  /* UI units per second (ui_velocity) or share of the viewport height per second */
+    float velocity_y;  /* the same; positive rises */
     uint32_t texttag_id, texttag_generation;
     uint32_t visible_clients;
     uint32_t attached_entity;
@@ -405,8 +405,10 @@ void CL_DrawTEnts(void) {
             screen.x += text->velocity_x * seconds;
             screen.y -= text->velocity_y * seconds;
         } else {
-            screen.x += text->velocity_x * seconds * pixel_x;
-            screen.y -= text->velocity_y * seconds * pixel_y;
+            /* A share of the viewport's height per second, the unit the game sends since protocol v51; it was window
+             * pixels, which made the rise depend on the resolution. */
+            screen.x += text->velocity_x * seconds * UI_BASE_HEIGHT;
+            screen.y -= text->velocity_y * seconds * UI_BASE_HEIGHT;
         }
         color = text->color;
         color.a = (uint8_t)(color.a * MAX(0.0f, MIN(1.0f, alpha)));

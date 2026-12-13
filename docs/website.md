@@ -1,6 +1,7 @@
 # Website and downloads
 
-The [homepage](https://saschb2b.github.io/open-work-work/) and
+The [homepage](https://saschb2b.github.io/open-work-work/),
+[parity report](https://saschb2b.github.io/open-work-work/parity/) and
 [downloads](https://saschb2b.github.io/open-work-work/download/) are static files from `web/`.
 The Pages workflow publishes from `main` or a manual run. Merging into `dev` alone does not deploy.
 
@@ -15,11 +16,70 @@ SITE_DOCS=site/docs python3 tests/test_site.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open the server root and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
+Open the server root, `/parity/` and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
 named `open-work-work`. MkDocs cleans its own destination. Pointing it at the root would erase the other pages.
 The assembler copies the screenshots listed in `IMAGES` from the wiki and writes redirects for the old wiki
 page paths, preserving query strings and headings. The [browser publisher](platform/browser-github-pages.md)
-owns `/play/`. Run it before assembly. If the optional engine build fails, that path offers desktop downloads.
+owns `/play/`. Run it before assembly. For the complete site, run `make font` and
+`make web-warcraft3-engine` with the pinned Emscripten SDK, then
+`python3 port/web/publish-pages.py build/web/engine site/play`. Serve the result under the
+`/open-work-work/` prefix so the game-scoped service worker can enable cross-origin isolation.
+If the optional engine build fails, the browser path offers desktop downloads.
+
+## Parity evidence
+
+The Pages job takes a snapshot at publication. To reproduce it locally, run these commands after building the wiki.
+
+```sh
+gh api graphql --paginate --slurp -F owner='{owner}' -F name='{repo}' \
+  -f query="$(cat tools/site_parity.graphql)" > parity.json
+python3 tools/build_site.py site --issues parity.json
+```
+
+Keep the API response outside the published directory. Without `--issues`, the offline build links readers
+to GitHub and omits the issue chart and matrix. The historical sample still builds. A supplied file must parse
+successfully. Older paginated REST snapshots still work without automatic PR links.
+
+`tools/site_parity.py` excludes pull requests and counts the same open issues on both pages. Areas and
+priority or measurement labels overlap. The chart reconstructs filing and latest closure times for issues
+currently labelled `parity`. Reopened issues lose their previous closure in this view. A closure alone says
+nothing about whether a particular test matched Warcraft III.
+
+The [campaign audit](games/warcraft-3/map-audit.md#completion-results) supplies the final mission table.
+The assembler stops if it encounters an unfamiliar result so the text can explain it. The game code count
+covers `BZ_COMPAT_GUESS:` markers in production C sources under `games/warcraft-3/game/`. A marker identifies
+an assumption and cannot estimate the number of undiscovered differences. Keep the example spell results
+in `web/parity/index.html` pinned to the commit that records their measurements.
+
+## Parity history
+
+The chart counts distinct cases in a reviewed sample, with the inherited
+[OpenRealm baseline](https://github.com/saschb2b/open-work-work/blob/01d7074dcf3ab0a1995ea4a471ee3a5bcead070d/docs/games/warcraft-3/progress-report.md)
+outside the totals. The backfill screened 479 merged PRs and 66 issues before the first labelled report.
+The [December 2 report](https://github.com/saschb2b/open-work-work/pull/14) and
+[December 7 review](https://github.com/saschb2b/open-work-work/pull/285) establish earlier dates for cases
+later moved into [GitHub issues](https://github.com/saschb2b/open-work-work/pull/609). A PR can cover several
+behaviors. Documentation, tools, editor-only changes and unrelated improvements do not earn credit for matching
+the game. The sample is incomplete. Never subtract two curves to estimate the remaining work.
+
+`tools/site_history.py` reads `web/parity/history/*.csv`. Add a file with the same header for new cases.
+Update an existing row when evidence changes. Use UTC dates for GitHub events. Release markers use the
+published dates in `CHANGELOG.md` and can share a day. Each row represents one observable behavior.
+
+- `documented` is the earliest record cited here. `source` names a PR (`P14`) or issue (`I308`).
+  Put the linked issue number alone in `issue`, including for an issue filed during migration.
+- `area` and `behavior` identify the scenario. Keep it narrow enough to test. Record a `gap` date for
+  an explicit difference in a report or direct comparison. Leave it empty for a question or change alone.
+- `merged` is the merge date of the implementation PR in `change`. `matched` is the merge date of the
+  comparison PR in `proof`, with a matching retail capture or measured result. A regression test alone cannot
+  establish a retail match. Leave `merged` and `change` empty for a match that required no fix. The comparison
+  and implementation can also land together in the same PR.
+
+Pages imports new `parity` issues once by number. An issue can supply a missing change date when GitHub
+links its latest closure to a merged PR targeting this repository's `dev` and the first 50 changed files
+include runtime C or headers outside tests. Other cases need review. The importer never infers a gap or
+retail match. Preserve confirmed results in the CSV so removing a label or reopening an issue cannot
+erase that history. Keep pending work on GitHub.
 
 ## Release links
 
@@ -40,7 +100,7 @@ Keep the data requirement aligned with [first-run setup](first-run-setup.md), co
 
 ## Umami events
 
-The homepage, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
+The homepage, parity page, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
 Page views are limited to `saschb2b.github.io` and omit queries and fragments. The wiki and browser engine
 are separate builds. The product pages count links to them without adding tracking inside the game.
 

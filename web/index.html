@@ -21,6 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
   <link rel="stylesheet" href="assets/home.css">
+  <link rel="stylesheet" href="assets/parity.css">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -58,6 +59,7 @@
       <a href="#performance">Performance</a>
       <a href="#editor">Map Editor</a>
       <a href="#compare">Compare</a>
+      <a href="parity/">Parity</a>
       <a href="#gallery">Gallery</a>
       <a class="mobile-download" href="download/">Download</a>
       <a href="docs/">Docs</a>
@@ -106,7 +108,10 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </a>
           </div>
-          <a class="btn btn-pill btn-lg" href="#compare">Compare with Legacy</a>
+          <a class="btn btn-pill btn-lg" href="play/">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>
+            Play in browser
+          </a>
         </div>
         <p class="hero-requirement">Free · Requires <a href="docs/first-run-setup/">Warcraft III 1.29.2 Legacy</a> files</p>
       </div>
@@ -317,6 +322,16 @@
           <a href="docs/games/warcraft-3/progress-report/">See what plays and what differs →</a>
         </div>
       </div>
+      <aside class="parity-preview glass-card" aria-labelledby="parity-heading">
+        <div>
+          <div class="section-kicker">Warcraft III 1.29.2</div>
+          <h3 id="parity-heading">How closely does it play?</h3>
+          <p>All __FINISHED__ campaign entries reached an ending in automated runs.
+            __SCRIPTED__ used a scripted win. See where the two engines still differ.</p>
+          <a class="btn btn-pill" href="parity/">Explore __CASE_COUNT__ tracked cases →</a>
+        </div>
+        <div>__REPORTS__</div>
+      </aside>
     </div>
   </section>
 
@@ -422,6 +437,7 @@
       </a>
       <nav class="footer-links" aria-label="Footer">
         <a href="download/">Download</a>
+        <a href="parity/">Parity</a>
         <a href="docs/">Documentation</a>
         <a href="docs/editor/">Map Editor</a>
         <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" rel="noopener">Releases</a>
