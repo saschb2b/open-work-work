@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Package a Linux build into the release's Linux files (docs/releasing.md#what-a-release-holds):
 #   Open-Work-Work-<version>-x86_64.AppImage      the download: one file that starts on any desktop and the Steam Deck
+#   Open-Work-Work-<version>-x86_64.AppImage.zsync  what AppImageUpdate and other AppImage tools update it from
 #   open-work-work-<version>-linux-x86_64.tar.gz  what copies unpacked from a tarball update from (docs/updates.md)
 # Run from the checkout after `make BUILD=release FFMPEG=1 build`, with tools/ci/apt-packages.txt installed:
 #   bash dist-scripts/linux/package.sh <version> <out dir>
@@ -57,6 +58,16 @@ echo "$runtime_sha256  $runtime" | sha256sum -c --quiet
 rm -f build/package/AppDir.squashfs
 mksquashfs "$appdir" build/package/AppDir.squashfs -root-owned -noappend -comp zstd -quiet
 cat "$runtime" build/package/AppDir.squashfs > "$appimage"
+# Update information, as appimagetool -u writes it: the runtime's .upd_info section names the latest release's .zsync,
+# so AppImageUpdate, AppImageLauncher and Gear Lever update the file too (docs/updates.md#an-appimage). zsyncmake then
+# describes the finished file; its relative URL is the AppImage beside it in the release.
+update_info="gh-releases-zsync|saschb2b|open-work-work|latest|Open-Work-Work-*-x86_64.AppImage.zsync"
+section=$(readelf -SW "$runtime" | sed -nE 's/.*\] \.upd_info +PROGBITS +[0-9a-f]+ ([0-9a-f]+) ([0-9a-f]+) .*/\1 \2/p')
+[[ $section ]] || { echo "package.sh: $runtime has no .upd_info section" >&2; exit 1; }
+read -r offset size <<< "$section"
+(( ${#update_info} < 16#$size )) || { echo "package.sh: the update information is longer than .upd_info" >&2; exit 1; }
+printf '%s' "$update_info" | dd of="$appimage" bs=1 seek=$((16#$offset)) conv=notrunc status=none
 chmod 755 "$appimage"
+zsyncmake -u "$(basename "$appimage")" -o "$appimage.zsync" "$appimage"
 echo "package.sh: $version"
-ls -l "$tarball" "$appimage"
+ls -l "$tarball" "$appimage" "$appimage.zsync"
