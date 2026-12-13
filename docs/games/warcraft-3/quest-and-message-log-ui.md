@@ -89,6 +89,7 @@ qm1, qm3, qm4 and qm6, 800x600, 2026-12-13; test `wc3_quest_dialog_text.*`, #877
 | `QuestSubtitleValue` (larger, white) | that subtitle when both are set; else `QUESTS` ("Quests"), whichever one alone is set |
 | `QuestDetailsTitle` (gold, over the box) | the selected quest's title; `UNDISCOVERED_QUEST` for one not yet discovered. The FDF's "A Quest" says "filled in by game code" |
 | `QuestDisplay` | its description; `QUESTNOTDISCOVERED` ("Quest Not Yet Discovered") for one not yet discovered |
+| `QuestItemListContainer` | its objectives; none for one not yet discovered (probe qm7: a hidden quest's "Secret objective" is not listed) |
 | `QuestListItemIconContainer` | the `QuestSetIconPath` art; a plain green square (0,255,0) for a discovered quest with no icon path or one naming no file; `UndiscoveredQuestIcon`'s "?" only for an undiscovered quest |
 
 The map's name is never shown. Ours draws the green square as `Textures\white.blp`

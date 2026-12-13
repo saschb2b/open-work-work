@@ -419,7 +419,8 @@ void UI_ShowQuest(edict_t *ent, quest_t const *quest) {
 
     PopulateQuestList(hud.quest.QuestMainContainer, true, quest);
     PopulateQuestList(hud.quest.QuestOptionalContainer, false, quest);
-    PopulateQuestItems(hud.quest.QuestItemListContainer, quest);
+    /* 1.29.2 lists no objectives under an undiscovered quest, only "Quest Not Yet Discovered" (probe qm7). */
+    PopulateQuestItems(hud.quest.QuestItemListContainer, QuestIsVisible(quest) ? quest : NULL);
 
     if (ent->client->connected)
         UI_WriteWindow(ent, hud.quest.QuestDialog, &MAKE(uiWindowDef_t,

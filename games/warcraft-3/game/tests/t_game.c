@@ -3568,7 +3568,9 @@ static frameDef_t *quest_test_frame(FRAMETYPE type, frameDef_t *parent, cstring_
     return frame;
 }
 
-TEST(wc3_game, hud_quest_button_opens_placeholder_journal_before_discovery) {
+/* 1.29.2 opens an undiscovered required quest as "Undiscovered Quest" over "Quest Not Yet Discovered", with no
+ * objectives, and never shows its title, description or objectives (probes qm4, qm7, #877). */
+TEST(wc3_game, hud_quest_button_opens_an_undiscovered_quest_without_its_secrets) {
     __typeof__(gi.Write) old_write = gi.Write;
     __typeof__(gi.unicast) old_unicast = gi.unicast;
     frameDef_t *display_backdrop, *row_title, *item_title, *placeholder_title;
@@ -3607,10 +3609,12 @@ TEST(wc3_game, hud_quest_button_opens_placeholder_journal_before_discovery) {
 
     T_EQ(quest_dialog_open_writes, 1); T_EQ(quest_dialog_unicasts, 1);
     T_STREQ(hud.quest.QuestTitleValue->Text, " ");
-    T_STREQ(hud.quest.QuestDisplay->Text, " ");
+    T_STREQ(hud.quest.QuestDetailsTitle->Text, "UNDISCOVERED_QUEST");
+    T_STREQ(hud.quest.QuestDisplay->Text, "QUESTNOTDISCOVERED");
     placeholder_title = UI_FindChildFrame(hud.quest.QuestMainContainer, "QuestListItemTitle");
     T_NOT_NULL(placeholder_title);
-    if (placeholder_title) T_STREQ(placeholder_title->Text, "UNDISCOVERED_QUEST");
+    if (placeholder_title) T_ASSERT(placeholder_title->Text && strstr(placeholder_title->Text, "UNDISCOVERED_QUEST"));
+    if (placeholder_title) T_ASSERT(!strstr(placeholder_title->Text ? placeholder_title->Text : "", "SECRET"));
     T_EQ(hud.quest_item_row_count, 0);
     T_ASSERT(!row_title->Text || !strstr(row_title->Text, "SECRET"));
     T_STREQ(item_title->Text ? item_title->Text : "", "");
