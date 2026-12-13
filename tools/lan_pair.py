@@ -264,6 +264,17 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     check(f"{guest.name} entered as an observer", bool(re.search(rf'G_ClientBegin: .* observer=1 name="{name}"',
                                                                   host.log())))
     check(f"{guest.name} has no unit to order", not controls_units(host, guest))
+    print(f"     screenshot {guest.name} watching: {guest.screenshot(run_dir, '-watching') or 'none'}")
+    # The roster cheat lists the host's units (in the host's log, where the server runs); selecting one shows its
+    # owner's gold, lumber, food and name in the observer's resource bar.
+    guest.command("cmd roster")
+    time.sleep(2)
+    units = re.findall(r"ROSTER (\d+) \w{4} player=0 \S+ kind=unit ", host.log())
+    if check("the roster lists a unit of the host", bool(units)):
+        guest.command(f"cmd select {units[-1]}")
+        time.sleep(2)
+        print(f"     screenshot {guest.name} with a unit of the host selected: "
+              f"{guest.screenshot(run_dir, '-selected') or 'none'}")
     host.command("cmd lose")
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")

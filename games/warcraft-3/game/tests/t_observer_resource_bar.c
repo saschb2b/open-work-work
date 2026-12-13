@@ -191,4 +191,27 @@ TEST(wc3_observer_resource_bar, a_players_bar_keeps_its_own_stats_and_an_observe
     orb_end();
 }
 
+/* The name the bar shows is the one the map load gives: a lobby observer sits on a slot that spawns nothing (type
+ * none), on the map's own row or one past the map's players, and keeps its lobby name; an empty slot is "Player N".
+ * A LAN game's observer was "Player 2" when every type-none slot was named so. */
+TEST(wc3_observer_resource_bar, a_lobby_observer_keeps_its_lobby_name) {
+    mapPlayer_t const on_row = { .used = true, .playerType = kPlayerTypeNone, .lobbyObserver = true };
+    mapPlayer_t const past = { .playerType = kPlayerTypeNone, .lobbyObserver = true };
+    mapPlayer_t const open = { .used = true, .playerType = kPlayerTypeNone };
+    gameClient_t *client = &game.clients[ORB_OBSERVER];
+    char expected[64];
+
+    setup_test_world();
+    client->ps.number = 1;
+    G_PlayerSlotName(client, &on_row, "Guest1");
+    T_STREQ(client->jass.name, "Guest1");
+    client->ps.number = 6;
+    G_PlayerSlotName(client, &past, "obsy");
+    T_STREQ(client->jass.name, "obsy");
+    G_PlayerSlotName(client, &open, "Open");
+    snprintf(expected, sizeof(expected), "%s 7", UI_GetString("PLAYER"));
+    T_STREQ(client->jass.name, expected);
+    client->ps.number = ORB_OBSERVER, client->jass.name[0] = '\0';
+}
+
 #endif

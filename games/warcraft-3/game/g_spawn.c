@@ -758,14 +758,23 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
         cstring_t profile_name = gi.CvarString("name", "");
         if (profile_name && *profile_name) name = profile_name;
     }
-    /* An empty slot or a player the map does not list is GlobalStrings' PLAYER and its number, as 1.29.2's
-     * GetPlayerName says ("Player 3", Neutral Hostile "Player 25"), even when the W3I names the slot (Tree Tag's
-     * "Tony"). The lobby's "Open" or "Closed" label, the W3I name or nothing at all was the name before. */
-    if (!player || !player->used || player->playerType == kPlayerTypeNone)
-        snprintf(clent->client->jass.name, sizeof(clent->client->jass.name), "%s %u", UI_GetString("PLAYER"), playernum + 1);
-    else
-        strlcpy(clent->client->jass.name, name ? name : "", sizeof(clent->client->jass.name));
+    G_PlayerSlotName(clent->client, player, name);
     ps->name = clent->client->jass.name;
+}
+
+/* A player's name at the start, before a script renames it. An empty slot or a player the map does not list is
+ * GlobalStrings' PLAYER and its number, as 1.29.2's GetPlayerName says ("Player 3", Neutral Hostile "Player 25"),
+ * even when the W3I names the slot (Tree Tag's "Tony"). A lobby observer is a person on a slot that spawns nothing
+ * (type none, often past the map's players) and keeps its lobby name, which its resource bar and chat show; it was
+ * "Player N" too. Writes client->jass.name for the player numbered client->ps.number. */
+void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name) {
+    char *const out = client->jass.name;
+    if (player && !player->lobbyObserver && (!player->used || player->playerType == kPlayerTypeNone))
+        player = NULL;
+    if (player)
+        strlcpy(out, name ? name : "", sizeof(client->jass.name));
+    else
+        snprintf(out, sizeof(client->jass.name), "%s %u", UI_GetString("PLAYER"), client->ps.number + 1);
 }
 
 /* Special war3map.doo XY is the lower-left terrain cell of the pathing
