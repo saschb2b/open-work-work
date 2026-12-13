@@ -100,7 +100,5 @@ format string.
   an observer's own dialog (only Send to Observers enabled here, as its chat reaches only the observers).
 - The name's colour is the default palette's RGB, so a player on `r_player_colors` Classic sees Reforged's shade of
   it (1.29.2 has one palette). The pause lines keep player colours in every mode (not measured).
-- Ally Color Mode recolours chat names and the minimap but not yet the units in the world
-  ([#785](https://github.com/saschb2b/open-work-work/issues/785)).
 - The single-player Message Log lists chat lines too ([#786](https://github.com/saschb2b/open-work-work/issues/786)).
 - Squelch.
