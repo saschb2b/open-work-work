@@ -356,11 +356,16 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
 def replay_to_guest(host: Instance, guest: Instance, check) -> None:
     """The host ends the game with the result dialog's Quit (gameresult_quit), which shows every player the score
     screen and so ends the replay; the host then sends the LastReplay.owr it recorded to the guest, which keeps it as
-    its own, as 1.29.2's guest wrote its own (issue #948)."""
+    its own, as 1.29.2's guest wrote its own (issue #948). The offer first closes the guest's own recording of its
+    perspective (issue #637), which the guest's Automatically Save Replays keeps in Autosaved/Multiplayer."""
     host.command("cmd gameresult_quit")
     if not check("the host offered its replay to the guest",
                  host.wait(rf"SV_SendStorage: offering LastReplay \(\d+ bytes\) to {re.escape(guest.name)}", 30)):
         return
+    own = guest.wait(r"Replay: saved .*LastReplay\.owr", 30)
+    copies = sorted((guest.dir / "home").glob("**/replays/Autosaved/Multiplayer/*.owr"))
+    check(f"{guest.name} recorded its own perspective ({copies[-1] if copies else 'no autosaved copy'})",
+          bool(own and copies) and replay_flags(copies[-1]) & REPLAY_FLAG_GUEST != 0)
     if not check(f"{guest.name} received the replay", guest.wait(r"CL_SaveTransfer: received .*LastReplay\.owr", 30)):
         return
     mine = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
@@ -376,7 +381,8 @@ def replay_to_guest(host: Instance, guest: Instance, check) -> None:
     guest.command("click_at 653 666")
     time.sleep(2)
     print(f"     guest panel: {guest.screenshot(guest.dir.parent, '-panel')}")
-    guest.command("click_at 490 262", "wait 5", "click_at 492 475")
+    # The list's first row (y 262) is the Autosaved folder the guest's own recording made; GuestOnly is the next.
+    guest.command("click_at 490 286", "wait 5", "click_at 492 475")
     time.sleep(2)
     print(f"     guest overwrite: {guest.screenshot(guest.dir.parent, '-overwrite')}")
     check("the guest waits for confirmation", older.read_bytes() == b"previous game")
@@ -407,6 +413,13 @@ def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> No
 
 REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
 REPLAY_EVENTS = 4  # REPLAY_REC_EVENTS: what the server sent a perspective's client, snapshots excluded
+REPLAY_FLAG_GUEST = 2  # recorded by a guest's client: its own perspective, fog only
+
+
+def replay_flags(path: Path) -> int:
+    """A replay header's flags (common/replay.h): the fourth little-endian long, after magic, version and protocol."""
+    data = path.read_bytes()
+    return struct.unpack_from("<I", data, 12)[0] if len(data) >= 16 else 0
 
 
 def replay_events(path: Path) -> dict[str, bytes]:
@@ -831,7 +844,9 @@ def main() -> int:
                 path = guest.dir / "home/warcraft-3/CustomKeyBindings/CustomKeys.txt"
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("[hpea]\r\nHotkey=Z\r\n[CmdStop]\r\nButtonpos=3,2\r\n")
-            guest.start(extra=["+set", "cl_custom_keys", "1"] if keys else None)
+            replay = args.replay and not i and guest.kind == "native"  # keeps its own recording beside the host's
+            guest.start(extra=(["+set", "cl_custom_keys", "1"] if keys else []) +
+                        (["+set", "sv_replay_autosave", "1"] if replay else []))
         for guest in guests:
             check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
             guest.click("LocalAreaNetworkButton")

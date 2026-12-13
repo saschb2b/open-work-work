@@ -86,10 +86,11 @@ void CL_ReplaySeek(uint32_t time) {
 }
 
 /* Watch another player, or switch between their fog and full vision, at the time shown. A player who had not joined
- * yet is shown from when they did. */
+ * yet is shown from when they did. A guest's recording has its player's fog alone. */
 bool CL_ReplaySetView(uint32_t perspective, replayView_t view) {
     if (!cl_replay.active || !cl_replay_shown || perspective >= cl_replay.rp.header.num_perspectives ||
-        view >= REPLAY_NUM_VIEWS || Replay_BeginTime(&cl_replay.rp, perspective) == UINT32_MAX)
+        view >= REPLAY_NUM_VIEWS || Replay_BeginTime(&cl_replay.rp, perspective) == UINT32_MAX ||
+        (view == REPLAY_VIEW_FULL && (cl_replay.rp.header.flags & REPLAY_FLAG_GUEST)))
         return false;
     cl_replay.perspective = perspective, cl_replay.view = view;
     CL_ReplayShow(cl_replay.time);
