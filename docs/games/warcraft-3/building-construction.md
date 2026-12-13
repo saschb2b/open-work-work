@@ -126,7 +126,26 @@ Every player cancel refunds through one function, `G_CancelRefund(key, stock, pa
 
 A hero bought with a hero token gives the token back, not a share of it. Before these were read, the engine used constants equal to the stock rates, so only a map that changes one played differently. Tests: `wc3_refund_rates.*` (`t_refund_rates.c`).
 
-`ConstructionDamageRefundPenalty=1` is not modeled: it is a `bool` (`Units\MiscMetaData.slk`) labelled "Gameplay - Construction Damage Refund Penalty", with no comment in `MiscGame.txt` and no neighbouring key that gives the penalty's size, so the data does not say by how much a damaged site refunds less. A damaged building under construction refunds as an undamaged one until retail is observed.
+`ConstructionDamageRefundPenalty=1` (a `bool` in `Units\MiscMetaData.slk`, "Gameplay - Construction Damage Refund Penalty") makes a damaged site refund less. The data gives no formula; 1.29.2 measures it (`tools/parity/probes/construct-refund.j`, Barracks of 160 gold, 60 lumber and 1500 life, Altars of 180, 50 and 900):
+
+`refund = floor(paid * ConstructionRefundRate * (1 - float(damage / max life)))`
+
+| Site | Damage | Refund |
+| --- | ---: | --- |
+| Barracks | none, or its life set to half by `SetWidgetLife` | 120 gold, 45 lumber |
+| Barracks | 150 | 107, 40 |
+| Barracks | 300, or two hits of 150, or 300 then its life set back | 95, 35 |
+| Barracks | 750 | 60, 22 |
+| Barracks | 900 | 47, 17 |
+| Barracks | 100 at 10 s, cancelled at 47 s | 111, 41 |
+| Altar | 175 | 108, 30 |
+| any, map key at 0 | any | 120, 45 (Altar 135, 37) |
+
+- **Damage is what the site lost to damage while it was built** (`construction_t.damage`, added in `T_DamageInternal` through `G_ConstructionDamaged`). Healing does not give it back and life a script takes does not count; the life the site gains by building does not matter.
+- **The share is a single-precision division and the product is rounded down once**, in `G_ConstructionCancelRefund`: 300 of 1500 is `0.200000003`, so 120 * 0.79999999 = 95, not the exact 96, and the Altar's 37.5 lumber becomes 30, not 37 first and then 29. Without damage the refund goes through `G_CancelRefund` as before (with its epsilon).
+- **A map's `war3mapMisc.txt`** sets the key: 0 refunds as if undamaged. The penalty scales whatever `ConstructionRefundRate` the map sets.
+
+Tests: `wc3_construction_damage_refund.*` (`t_construction_damage_refund.c`).
 
 Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to same-family building->building morphs. Cross-family unit<->building transforms remain rejected. For buildings the helper releases the old pathing texture, binds and spawns the target unit data on the same edict, preserves health/mana ratios and temporary combat modifiers, reapplies food, links the entity, and rebuilds static obstacles so the target footprint becomes authoritative. After the transform, mobile units overlapped by the new footprint are moved to distinct legal exits in entity order, using the same sequential placement policy as construction start/completion. Selection/JASS references keep the same edict identity; no destroy-and-respawn substitution is used.
 

@@ -891,6 +891,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         return true;
     }
     G_AddHealth(target, -damage);
+    G_ConstructionDamaged(target, damage);
     G_CreepGuardDamaged(target);
     /* Only a survivor reacts to the hit. A killing blow goes straight to die();
      * dispatching first would let Awan start a flee Move that death tears down. */

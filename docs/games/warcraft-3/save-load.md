@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 195 (browser 55) adds `construction_t.damage`: the hit points a building under construction lost to damage,
+which its cancel refund loses ([cancel refund rates](building-construction.md#cancel-refund-rates)).
+
 Version 194 (browser 54) adds `serial` to each multiboard and timer dialog and `level.board_serial`: after loading,
 the later created of a board and a dialog still draws on top
 ([boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs)).
