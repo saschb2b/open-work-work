@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 201 (browser 61) adds `movement_t.yield_until`: the `level.time` a walker stands until while another of its
+owner's walkers steps round it ([walkers standing aside](move-yield.md)). It is saved with the movement record, so a
+loaded game keeps a stand that was under way.
+
 Version 200 (browser 60) adds the header's lobby rows (`lobbySlot_t` per player, checked by `lobby_size`) and the
 lobby's options: what a multiplayer save's load lobby shows, read without loading the game (`G_GetSaveLobby`,
 [multiplayer save and load](multiplayer-save-load.md)).

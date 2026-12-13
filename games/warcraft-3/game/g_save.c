@@ -231,7 +231,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 57: gameClient_t.chat_cheats, the chat cheat codes' bits, in place of cheat_see_all (native 197). */
 /* Browser version 59: chat_cheats' itvexesme, strengthandhonor and iocainepowder bits, AI_CORPSE_FAST_DECAY (199). */
 /* Browser version 60: the header's lobby rows and options, a multiplayer save's load lobby (native 200). */
-static uint32_t const save_version = 60;
+/* Browser version 61: movement_t.yield_until, a walker standing aside while another steps round it (native 201). */
+static uint32_t const save_version = 61;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -323,7 +324,9 @@ static uint32_t const save_version = 60;
 /* Version 199 adds the itvexesme, strengthandhonor and iocainepowder bits to gameClient_t.chat_cheats and the
  * edict's AI_CORPSE_FAST_DECAY (#623). */
 /* Version 200 adds the header's lobby rows and options: the players a multiplayer save's load lobby shows (#554). */
-static uint32_t const save_version = 200;
+/* Version 201 adds movement_t.yield_until: the time a walker stands until while another of its owner's walkers steps
+ * round it (#718). */
+static uint32_t const save_version = 201;
 
 #endif
 

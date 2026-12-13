@@ -2462,6 +2462,7 @@ typedef struct {
     bool worker_avoid_active;    /* resource-worker corridor is constraining lateral sidesteps */
     vec2_t egress_target;        /* nearest static-pathable point while leaving a blocked footprint */
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
+    uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */

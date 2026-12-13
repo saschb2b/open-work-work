@@ -27,6 +27,8 @@
 #define MOVE_GROUP_DEPTH_SCALE 2.0f // per unit of the largest collision; and rows 2c + 80 apart along it: Peasant 112, Footman 142, Knight 145, Tauren 176
 #define MOVE_GROUP_DEPTH_BASE 80.0f // world units; that spacing's constant
 #define MOVE_GROUP_ROW_MAX 3u // units; 1.29.2 stands two or three units of a group move in one row across the travel, four in two rows
+#define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
+#define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
@@ -1108,6 +1110,20 @@ static int move_crossing_side(edict_t const *self, edict_t const *b, float goal_
     return fwd.x * off.y - fwd.y * off.x > 0.0f ? -1 : 1;
 }
 
+/* 1.29.2 (#718, docs/games/warcraft-3/move-yield.md): a walker whose step is blocked by another of its owner's walkers
+ * and that steps round it makes that one stand still for MOVE_YIELD_TIME while it passes. A Peasant a Footman
+ * overtakes stands 0.6 s, so does a Footman a Knight overtakes and the first of two Footmen at a crossing; a 4 x 3
+ * block filing into a column stood 22 times on the way. Open Work Work's walkers never stood, so the block arrived
+ * 3.7 s before 1.29.2's. A faster walker never stands for a slower one: the overtaken Peasant stepping back round
+ * the Footman passing it did not stop the Footman. Only a point Move stands (ai_move_walk); a follow or an approach
+ * walks on. Returns angle, the heading the stepping walker took. */
+static float move_step_round(edict_t const *self, edict_t *b, float angle) {
+    if (b && b->movement && b->s.player == self->s.player && move_is_active_order_walk(b) && G_UnitIsMoving(b) &&
+        unit_current_speed(b) <= unit_current_speed(self) && level.time >= b->movement->yield_until + MOVE_YIELD_REST)
+        b->movement->yield_until = level.time + MOVE_YIELD_TIME;
+    return angle;
+}
+
 /* Pick the heading the unit actually wants to move along this tick.  Generic
  * units retain speed-priority block-and-slide; resource workers use the
  * queue/pass-right policy above. */
@@ -1126,7 +1142,8 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
 
     int max_rings = MOVE_SLIDE_RINGS;
     edict_t *const b = trymove_blocker;
-    if (b && unit_is_walking(self) && unit_is_walking(b) &&
+    /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
+    if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
         unit_current_speed(self) > unit_current_speed(b)) {
         max_rings = MOVE_SLIDE_RINGS_YIELD;
     }
@@ -1157,7 +1174,7 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         slide.rings = last - held;
         float const angle = CM_SlideRoute(&slide);
         if (angle != slide.angle)
-            return angle;
+            return move_step_round(self, b, angle);
         slide.angle = goal_angle;
         slide.side = 0;
     }
@@ -1173,7 +1190,7 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         slide.rings = wide;
         angle = CM_SlideRoute(&slide);
     }
-    return angle;
+    return angle == goal_angle ? angle : move_step_round(self, b, angle);
 }
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {
@@ -2775,6 +2792,15 @@ static void ai_move_walk(edict_t *ent) {
             ent->movement->last_distance >= 0 && distance > ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f) &&
             move_at_goal_crowd(ent, distance);
         blocked = move_count_blocked(ent, distance, move_distance, crowd);
+        /* Another walker is stepping round this one (move_step_round): stand and keep the order. The stand counts as
+         * a stalled step does, so one standing at the crowd on its goal settles there as a blocked one would. */
+        if (ent->movement->yield_until > level.time) {
+            if (blocked && crowd)
+                move_finish_arrival(ent);
+            else
+                move_stand_without_translation(ent);
+            return;
+        }
 
         /* Plain Move owns a private destination, so location-aware steering
          * uses the mover footprint and retargets a disconnected click before
