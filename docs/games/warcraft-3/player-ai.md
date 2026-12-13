@@ -386,6 +386,22 @@ purchase cadence/ranking, allied-defense scan cadence, and first-threat selectio
 policy for these details is not established. These policies use the normal order, item, and shop systems, preserving their
 target, inventory, stock, access, and resource checks.
 
+#### Flee and item pickup, measured
+
+One run of `tools/parity/probes/ai-flee-pickup.j` in 1.29.2 (Plunder Isle, the Human computer at normal difficulty,
+through `tools/oww.py retail`; #584) settles part of the guesses above:
+
+- **Flee.** Each unit 1100-2400 from the computer's start had an enemy Peasant with 20000 life at it, its own life set
+  5% lower every 3 s. A Mountain King was first ordered to move at 30% (not 35%), about 1100 away and away from its
+  attacker, its hall lying the other way, and to attack again 1 s later, every 2 s down to 5%. A Footman stepped about
+  190 back at 35% (not 40%) and attacked again in the same frame. A Rifleman stepped about 180 back from 75% on. None
+  walked home, as the engine's units do ([#868](https://github.com/saschb2b/open-work-work/issues/868)). Idle Footmen
+  held at 10% were all walked to the start, an enemy near or not, so the danger radius is not settled.
+- **Item pickup.** A Potion of Healing created 1000, 800, 500 and 350 from an idle Mountain King near its start was
+  ordered taken 0.008 s after it appeared (the next frame). One created 650 away while the Hero walked home from the
+  last pickup was never taken in 20 s, though the Hero then stood idle about 940 from it. The engine looks once a
+  second within 600 ([#869](https://github.com/saschb2b/open-work-work/issues/869)).
+
 With these startup APIs, bounded TFT Booty Bay launches start all four unchanged race scripts without a JASS runtime
 error: `Scripts/human.ai`, `Scripts/orc.ai`, `Scripts/undead.ai`, and `Scripts/elf.ai`. Keep slot type fixed at `2`
 (computer) and vary the race argument from `1` through `4` when reproducing the matrix. Blizzard's physical ROC scripts
