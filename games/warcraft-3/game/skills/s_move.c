@@ -1182,34 +1182,51 @@ static float move_step_round(edict_t const *self, edict_t *b, float angle) {
     return angle;
 }
 
-/* #969: an overtaken walker used to stand only at contact. Look along the clear step's continuation for the
- * nearest slower walker in the same lane. Keep the actual swept test short so a clear step stays legal.
- * Only the zero-collision pair has a measured lead distance (move-yield-gap.j). */
-static void move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
+/* Ghost and Locust don't hold a cell. Keep those units out of both the column and arrival tests. */
+static bool move_cell_walker(edict_t const *unit) {
+    return !unit->collision && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
+           !(unit->runtime.flags & (UNIT_BALANCE_GHOST_INVISIBLE | UNIT_BALANCE_GHOST_VISIBLE)) &&
+           !G_ActorHasSkill(unit, "Aloc");
+}
+
+/* #969: look along the clear step's continuation. Equal-speed walkers used to stay exactly in line.
+ * The follower changes lanes even at 64 apart. In a column the walkers also stand aside. */
+static float move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
     float const reach = MOVE_YIELD_AHEAD + 2 * MOVE_ZERO_COLLISION_WALK;
     box2_t const box = { { step->x - reach, step->y - reach }, { step->x + reach, step->y + reach } };
     vec2_t const dir = { cosf(angle), sinf(angle) };
     edict_t *first = NULL;
-    float best = MIN(MOVE_YIELD_AHEAD, Vector2_distance(step, &self->goalentity->s.origin2));
+    float best = MIN(reach, Vector2_distance(step, &self->goalentity->s.origin2));
+    int neighbours = 0;
+    float side = 0;
     trymove_self = self;
     uint32_t const count = gi.BoxEdicts(&box, trymove_colliders, MAX_MOVE_COLLIDERS, filter_blockers);
     FOR_LOOP(i, count) {
         edict_t *b = trymove_colliders[i];
-        if (b->collision || b->s.player != self->s.player || !move_is_active_order_walk(b) || !b->goalentity ||
-            G_UnitHasFlag(b, UNIT_FLAG_NO_PATHING))
+        if (b->s.player != self->s.player || !move_is_active_order_walk(b) || !b->goalentity || !move_cell_walker(b))
             continue;
         vec2_t const off = Vector2_sub(&b->s.origin2, step);
         float const ahead = Vector2_dot(&dir, &off);
-        if (ahead <= 0 || ahead > best || fabsf(dir.x * off.y - dir.y * off.x) >= 2 * MOVE_ZERO_COLLISION_WALK)
-            continue;
+        float const across = dir.x * off.y - dir.y * off.x;
         vec2_t const path = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
-        if (Vector2_dot(&dir, &path) <= 0 || unit_current_speed(b) >= unit_current_speed(self))
+        if (Vector2_dot(&dir, &path) <= 0 || fabsf(across) >= 2 * MOVE_ZERO_COLLISION_WALK)
             continue;
-        if (CM_LineIsPathableForRadiusFlags(step, &b->s.origin2, self->collision, M_UnitStaticPathingFlags(self)))
-            first = b, best = ahead;
+        if (!CM_LineIsPathableForRadiusFlags(step, &b->s.origin2, self->collision, M_UnitStaticPathingFlags(self)))
+            continue;
+        neighbours++;
+        if (ahead > 0 && ahead <= best && unit_current_speed(b) <= unit_current_speed(self))
+            first = b, best = ahead, side = across;
     }
-    if (first)
-        move_step_round(self, first, angle);
+    if (!first) return angle;
+    /* Sample the gap halfway through the tick. Testing the end alone starts a fast pass a tick early. */
+    float const gain = unit_movedistance(self) - unit_movedistance(first);
+    if (gain > 0)
+        return best + gain * 0.5f <= MOVE_YIELD_AHEAD ? move_step_round(self, first, angle) : angle;
+    float const turn = atan2f(CM_PathCellWorldSize(), best);
+    float const lane = angle + (side > 0 ? -turn : turn);
+    vec2_t const next = Vector2_mad(&self->s.origin2, unit_movedistance(self), &MAKE(vec2_t, cosf(lane), sinf(lane)));
+    if (!move_is_valid(self, &next)) return angle;
+    return neighbours > 1 ? move_step_round(self, first, lane) : lane;
 }
 
 /* Pick the heading the unit actually wants to move along this tick.  Generic
@@ -1226,9 +1243,9 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     if (policy == MOVE_AVOID_RESOURCE_WORKER)
         return unit_worker_desired_heading(self, goal_angle, dist);
     if (move_is_valid_policy(self, &straight, collision_policy, true)) {
-        if (!self->collision && self->goalentity && collision_policy == MOVE_COLLIDE_UNITS && move_is_active_order_walk(self) &&
-            !G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) && !(self->runtime.flags & UNIT_BALANCE_GHOST_VISIBLE))
-            move_yield_ahead(self, &straight, goal_angle);
+        if (self->goalentity && collision_policy == MOVE_COLLIDE_UNITS && move_is_active_order_walk(self) &&
+            move_cell_walker(self))
+            return move_yield_ahead(self, &straight, goal_angle);
         return goal_angle;
     }
 
@@ -2886,6 +2903,27 @@ static void move_finish_arrival(edict_t *ent) {
     ent->stand(ent);
 }
 
+/* A collision-zero walker can pass straight through an idle one, but cannot end its point order in
+ * the same cell (#969). Keep the shared waypoint intact. Stop on the approach in a free cell of the
+ * nearest available ring, or walk out to a free cell if the current one is already taken. */
+static bool move_cell_arrival(edict_t *ent, float distance, float step) {
+    vec2_t const *goal = &ent->goalentity->s.origin2, *at = &ent->s.origin2;
+    vec2_t spot, here;
+    if (distance > MOVE_CROWD_REACH || !move_goal_is_waypoint(ent->goalentity) || !move_cell_walker(ent))
+        return false;
+    if (!CM_LineIsPathableForRadiusFlags(at, goal, 0, M_UnitStaticPathingFlags(ent)) ||
+        !G_FindUnitUnstuckPosition(ent, goal, &spot) || Vector2_distance(&spot, goal) < 0.01f)
+        return false;
+    if (distance > Vector2_distance(&spot, goal) + step) return false;
+    if (G_FindUnitUnstuckPosition(ent, at, &here) && Vector2_distance(at, &here) < 0.01f) {
+        move_finish_arrival(ent);
+        return true;
+    }
+    unit_changeangle_towards_point(ent, &spot);
+    unit_moveindirection(ent);
+    return true;
+}
+
 static void ai_move_walk(edict_t *ent) {
     /* Move's destination may be a private waypoint or an interaction entity.
      * Reused edict slots must not silently become this order's destination. */
@@ -2947,6 +2985,7 @@ static void ai_move_walk(edict_t *ent) {
         return;
     }
 
+    if (move_cell_arrival(ent, distance, move_distance)) return;
     if (move_should_arrive(ent, move_distance)) {
         if (move_arrival_turn_pending(ent, &ent->goalentity->s.origin2)) {
             if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING))

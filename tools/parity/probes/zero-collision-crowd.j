@@ -13,7 +13,7 @@
 //   X (y=1600): a Shade walks east from (256,1600); another walks north from (512,1344) to (512,2112): they cross.
 //   C (y=1920 + 640): 10 Shades made on (0,2560) walk to (2048,2560).
 //   D (y=-2560): 35 Shades made on (0,-2560), one Wintermaul spawn, walk to (2560,-2560).
-// Rows "PW <scene> <who> t=.. x=.. y=..", every 0.1 s for the pairs and every 0.5 s for C and D, for 10 s, then
+// Rows "PW <scene> <who> t=.. x=.. y=..", every 0.1 s for the pairs and every 0.5 s for C and D, for 25 s, then
 // "PW bounds ..". The result is in crowd.txt and docs/games/warcraft-3/unit-placement-cells.md.
 //===========================================================================
 globals
@@ -41,7 +41,7 @@ function Tick takes nothing returns nothing
         set i = i + 1
     endloop
     set ticks = ticks + 1
-    if ticks > 100 then
+    if ticks > 250 then
         call Preload("PW bounds " + R2S(GetRectMinX(bj_mapInitialPlayableArea)) + " " + R2S(GetRectMaxX(bj_mapInitialPlayableArea)) + " " + R2S(GetRectMinY(bj_mapInitialPlayableArea)) + " " + R2S(GetRectMaxY(bj_mapInitialPlayableArea)))
         call PreloadGenEnd("crowd.txt")
         call PauseTimer(GetExpiredTimer())
