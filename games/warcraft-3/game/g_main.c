@@ -843,6 +843,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_ResetAttackAlerts();
     G_MinimapMarkersReset();
     G_SetCreepCampMarkersShown(-1, true); /* each map starts with the creep camps shown, as retail's does */
+    G_SetFormationOn(-1, true); /* and with formation movement on, as each 1.29.2 game did (g_formation.c) */
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
     G_SetMapUpgradeOverrides(CM_GetMapInfo());
