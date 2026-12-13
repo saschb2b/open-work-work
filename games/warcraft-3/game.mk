@@ -296,6 +296,7 @@ test-render-harness: fdfbindgen mpqtool
 	python3 tests/test_parity_launcher.py
 	python3 tests/test_parity_drive.py
 	python3 tests/test_parity_maps.py
+	python3 tests/test_route_probe.py
 	python3 tests/test_fdfbindgen.py
 	python3 tests/test_frida_weather_alpha.py
 

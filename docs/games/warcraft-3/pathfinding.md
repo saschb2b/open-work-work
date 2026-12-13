@@ -429,6 +429,15 @@ with the flow flood instead of allowing a direct order or a long simulation step
 to squeeze through a diagonal wall corner. With no loaded path map, line tests
 remain permissive, matching the existing no-map movement behavior.
 
+## Routes measured against 1.29.2
+
+Traced on stock melee maps with `tools/parity/route_probe.py` ([routes traced against 1.29.2](route-traces.md)): up to
+the goal the routes match within 1% of length and a second; arrival in a crowd
+([#681](https://github.com/saschb2b/open-work-work/issues/681)), group-order spread
+([#682](https://github.com/saschb2b/open-work-work/issues/682)), unreachable points
+([#685](https://github.com/saschb2b/open-work-work/issues/685)) and crossing groups
+([#686](https://github.com/saschb2b/open-work-work/issues/686)) differ.
+
 ## Retail Lumber Fallback
 
 Retail Warcraft III continues lumber gathering when the explicitly clicked tree is alive but buried inside an unreachable group of trees.

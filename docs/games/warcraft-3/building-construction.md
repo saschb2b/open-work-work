@@ -440,7 +440,8 @@ registers `EVENT_PLAYER_UNIT_CONSTRUCT_START`/`_FINISH` and prints `GetUnitState
 prefix holding Proton's `libvkd3d*.dll`, and grab frames with `ffmpeg -f x11grab`.
 
 **TODO:** `GetUnitCurrentOrder` keeps the last issued order after the order ends (`G_ClearIssuedOrderState` runs only
-at spawn); retail returns 0 once a builder is idle, also after a Repair finishes.
+at spawn); retail returns 0 once a builder is idle, also after a Repair finishes, and once a move has ended
+([#683](https://github.com/saschb2b/open-work-work/issues/683)).
 
 Mobile units already inside the footprint are placed at legal exits when the real construction obstacle begins blocking routes and again when the building completes. The second pass is needed because units may enter during construction. Occupants are moved in entity order so each selected exit becomes a dynamic blocker for the next search; multiple units therefore receive distinct legal positions. The Human primary builder and a worker hidden inside an Orc or Night Elf construction are excluded from these moves: the builder works from its own site, and a hidden worker follows its race-specific release or consume lifecycle.
 
