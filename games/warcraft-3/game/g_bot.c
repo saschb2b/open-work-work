@@ -23,8 +23,8 @@
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // BZ_COMPAT_GUESS: retail damage threshold is unknown
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
-#define BOT_HERO_ITEM_SCAN_MS 1000u // BZ_COMPAT_GUESS: retail pickup cadence is unknown
-#define BOT_HERO_ITEM_RADIUS 600.0f // BZ_COMPAT_GUESS: retail ground-item radius is unknown
+#define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
+#define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
 /* BZ_COMPAT_GUESS: within the base radius IsTowered uses here a fleeing hero is home already and walks instead of
  * spending its Staff of Teleportation. */
@@ -2789,7 +2789,10 @@ static edict_t *G_BotNearestGroundItem(edict_t *hero) {
         if (!rec || !rec->in_world) continue;
         ItemData_t const *data = G_ItemData(item->class_id);
         float distance = Vector2_distance(&hero->s.origin2, &item->s.origin2);
-        if (!data || distance > BOT_HERO_ITEM_RADIUS || !G_CanPickupItem(hero, item)) continue;
+        /* Fix: the reach was 600 from the hero's centre; 1.29.2's idle Mountain King went for an item 1030 away and
+         * left one 1050 away, 1000 past his collision of 32 (#869). */
+        if (!data || distance > BOT_HERO_ITEM_RADIUS + MAX(0.0f, hero->collision) || !G_CanPickupItem(hero, item))
+            continue;
         /* Fix: a full inventory kept the hero from every item. A tome or rune is used up where it is picked up
          * and needs no slot; only an item that would be carried does. */
         if (full && !G_ItemTypeUsedOnAcquire(hero, item->class_id, item->data.ItemData)) continue;
@@ -2839,8 +2842,8 @@ static bool G_BotBuyBestShopItem(player_t *player, edict_t *hero) {
 }
 
 /* A hero uses a restore item whenever it needs one, in a fight above all; taking and buying do not interrupt
- * combat. BZ_COMPAT_GUESS: scans use 600 world units for ground items and two seconds for purchases;
- * ItemData.prio ranks candidates. */
+ * combat. Ground items are looked for each second within BOT_HERO_ITEM_RADIUS of the hero's edge (measured, #869);
+ * BZ_COMPAT_GUESS: purchases every two seconds. ItemData.prio ranks candidates. */
 void G_BotUpdateHeroItems(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     edict_t *home;
