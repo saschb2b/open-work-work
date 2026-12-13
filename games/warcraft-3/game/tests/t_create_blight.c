@@ -49,7 +49,9 @@ TEST(wc3_create_blight, a_created_unit_blights_its_point_at_once_and_keeps_it_wh
     free_slk_rows(units), free_slk_rows(abils);
 }
 
-/* The next step is one interval after creation: radius 128 at 0.08 s, which reaches the next terrain corner. */
+/* The next step is one interval after creation: radius 128 at 0.08 s, still the one corner (SetBlight takes
+ * round(radius / 128) corners, #932), then 192 at 0.16 s, which reaches the next terrain corner, as 1.29.2 does
+ * (create-blight.j). */
 TEST(wc3_create_blight, the_next_step_comes_one_interval_later) {
     slkTestData_t *units = parse_slk_string(cbl_units), *abils = parse_slk_string(cbl_abilities), *old_units, *old_abils;
     vec2_t const at = { 0.0f, 0.0f }, next = { 128.0f, 0.0f };
@@ -65,6 +67,9 @@ TEST(wc3_create_blight, the_next_step_comes_one_interval_later) {
     T_FEQ(G_GetBlightGrowth(unit)->radius, 64.0f, 0.001f);
     level.time = 1080, G_RunEntities();
     T_FEQ(G_GetBlightGrowth(unit)->radius, 128.0f, 0.001f);
+    T_ASSERT(!G_IsPointBlighted(&next));
+    level.time = 1160, G_RunEntities();
+    T_FEQ(G_GetBlightGrowth(unit)->radius, 192.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&next));
     reset_entities();
     G_SetSLKRows("UnitAbilities", old_units), G_SetSLKRows("AbilityData", old_abils);

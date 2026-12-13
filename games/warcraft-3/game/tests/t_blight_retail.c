@@ -51,9 +51,13 @@ TEST(wc3_blight_retail, growth_expands_by_dataA_and_creates_by_dataB) {
     T_ASSERT(G_IsPointBlighted(&near_pt));
     T_ASSERT(!G_IsPointBlighted(&mid_pt));
 
-    /* Two ticks reach 128 and paint the adjacent terrain corner. */
+    /* Two ticks reach 128, still the centre corner alone: SetBlight takes round(radius / 128) corners and none under
+     * 192 (#932). Three reach 192 and the corners round it. */
     level.time = 80; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(ziggurat)->radius, 128.0f, 0.001f);
+    T_ASSERT(!G_IsPointBlighted(&mid_pt));
+    level.time = 160; G_RunEntities();
+    T_FEQ(G_GetBlightGrowth(ziggurat)->radius, 192.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&mid_pt));
 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
@@ -76,14 +80,21 @@ TEST(wc3_blight_retail, dispel_clears_blight_and_does_not_protect_corners) {
     farm->unit_state->overrides.added[0] = abds; ARRAY_COUNT(farm->unit_state->overrides.added) = 1;
     T_ASSERT(S_UnitAbilityEvent(farm, A_UNIT_INIT));
 
-    /* Abds has DataA1=64, DataB1=0: each 0.08s tick dispels 64 more radius, the first at once. */
+    /* Abds has DataA1=64, DataB1=0: each 0.08s tick dispels 64 more radius, the first at once. Up to 128 that is the
+     * centre corner alone, and the centre's tile still has three blighted corners (#932). */
     level.time = 0; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(farm)->radius, 64.0f, 0.001f);
+    T_ASSERT(G_IsPointBlighted(&center));
+    T_ASSERT(G_IsPointBlighted(&ring));
+
+    /* 192 clears the corners round the centre but the one two to the east, which keeps the ring's tile. */
+    level.time = 160; G_RunEntities();
+    T_FEQ(G_GetBlightGrowth(farm)->radius, 192.0f, 0.001f);
     T_ASSERT(!G_IsPointBlighted(&center));
     T_ASSERT(G_IsPointBlighted(&ring));
 
-    level.time = 80; G_RunEntities();
-    T_FEQ(G_GetBlightGrowth(farm)->radius, 128.0f, 0.001f);
+    level.time = 320; G_RunEntities(); /* 320 rounds to the 3 corners the Blight was painted with */
+    T_FEQ(G_GetBlightGrowth(farm)->radius, 320.0f, 0.001f);
     T_ASSERT(!G_IsPointBlighted(&ring));
 
     /* A Blight Dispel building (DataB1=0) must NOT protect blight from G_DispelBlightRadius. */

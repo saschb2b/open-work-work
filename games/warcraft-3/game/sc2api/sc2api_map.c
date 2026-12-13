@@ -2,6 +2,7 @@
 
 #include "sc2api_map.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/w3_pathing.h"
 
 /* SC2 feature/raw visibility images use the same categorical values:
  * 0=Hidden, 1=Fogged, 2=Visible. */
@@ -236,7 +237,10 @@ bool WC3_SC2API_FillMapState(uint32_t player,
                                  (uint32_t)(((uint64_t)(2u *x + 1u) *level.blight.width) / (2u *width)));
             uint32_t const sy = MIN(level.blight.height - 1,
                                  (uint32_t)(((uint64_t)(2u *y + 1u) *level.blight.height) / (2u *height)));
-            if (level.blight.cells[sx + sy *level.blight.width]) {
+            /* The cell centre as IsPointBlighted reads it: a blighted corner covers the four tiles round it (#932). */
+            vec2_t const at = { level.blight.bounds.min.x + (sx + 0.5f) * W3_PATH_CELL,
+                                level.blight.bounds.min.y + (sy + 0.5f) * W3_PATH_CELL };
+            if (G_IsPointBlighted(&at)) {
                 sc2api_set_bit(creep_data, x + y *width);
             }
         }

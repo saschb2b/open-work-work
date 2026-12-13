@@ -16,7 +16,7 @@ Blight is global terrain state. The JASS setter natives validate their `player` 
 
 ## Rasterization and pathing ownership
 
-WC3/Warsmash Blight is authored on 128-world-unit terrain corners, with each changed corner projecting to the surrounding 4x4 32-unit pathing cells. Open Work Work follows that shape for point/radius/rect operations. `G_BlightInit()` samples the initial shared pathing flags into `level.blight.cells`. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
+WC3 Blight is authored on 128-world-unit terrain corners. The plane stores each corner's Blight in the 4x4 32-unit cells round it, which is also what the client draws a blighted corner from; a point reads blighted when any corner of its tile is ([What one corner covers](#what-one-corner-covers)). `G_BlightInit()` samples the initial shared pathing flags into `level.blight.cells`. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
 
 `G_SetBlightPoint`, `G_SetBlightRadius`, and `G_SetBlightRect` aggregate the
 number of actually changed 32-unit cells returned by `G_SetBlightCorner`.
@@ -31,6 +31,37 @@ normal spawn path, so a no-op add does not need to rescan them. The
 regressions cover unchanged additions and clear/re-add transitions.
 
 The shared `pathmap.terrain`, `pathmap.original`, and `pathmap.data` stay untouched by runtime Blight. WC3 building placement samples shared pathing, then replaces only the Blight predicate with `G_IsPointBlighted()` before applying `preventPlace` / `requirePlace`. Blight does not block movement, so changing it cannot invalidate shared movement heatmaps.
+
+## What one corner covers
+
+Measured in 1.29.2 with `tools/parity/probes/blight-grid.j` (packed as below; both sites, every offset), and covered by
+`games/warcraft-3/game/tests/t_blight_raster.c` ([#932](https://github.com/saschb2b/open-work-work/issues/932)):
+
+- **Reading.** `IsPointBlighted` is true when any of the four corners of the point's tile is blighted, so one corner
+  reads blighted over the 256x256 of the four tiles round it. `WC3_IsBlightedAt`
+  (`games/warcraft-3/common/terrain.h`) reads the plane so for the server and for the client's placement preview.
+  Unblighting a corner leaves the tiles its blighted neighbours cover.
+- **`SetBlightPoint`** takes the corner `(int)(p / 128 + 0.5)` on each axis, a C cast in world coordinates: a point
+  west or south of world 0 moves one corner up, even one on a corner. (-512, -1024) blights the corner (-384, -896).
+- **`SetBlight`** takes the corner nearest the point, halves rounded away from zero, and round it a filled midpoint
+  circle of n = `(int)(radius / 128 + 0.5)` corners. Radii under 192 take the centre alone; n = 2 takes the 12
+  corners within two of the centre but the one two to the east. Half-widths of the rows of corners, centre row first:
+
+| n (radius) | 1.29.2 |
+| --- | --- |
+| 2 (192 to 319) | -2..1, 1, 0 |
+| 3 (320 to 447) | 3, 3, 2, 1 |
+| 4 (448 to 575) | 4, 4, 3, 3, 1 |
+| 5 (576 to 703) | 5, 5, 5, 4, 3, 2 |
+| 6 (704 to 831) | 6, 6, 6, 5, 4, 3, 2 |
+| 7 | 7, 7, 7, 6, 6, 5, 4, 2 |
+| 8 | 8, 8, 8, 7, 7, 6, 5, 4, 2 |
+| 9 (1088 to 1215) | 9, 9, 9, 8, 8, 7, 7, 6, 4, 2 |
+
+From n = 3 these are the integer midpoint circle (`d = 1 - n`), corner for corner. Blight Growth paints through
+`SetBlight`'s rule, so stock 64-unit steps reach a new ring of corners every second step, as `create-blight.j` shows.
+Not measured: `SetBlightRect` (it takes the corners inside the rectangle), map-authored Blight (read by the same rule),
+and Dispel Magic's radius (`G_DispelBlightRadius` takes `SetBlight`'s circle).
 
 ## Blight Growth (`Abli`)
 
@@ -70,7 +101,8 @@ Each row walks `IsPointBlighted` along the four axes from a point and gives the 
 
 - **`create-blight.j`**: a Ziggurat, a Necropolis and a Haunted Gold Mine made by `CreateUnit`, and a second Ziggurat made and removed at once. In the creating frame each has the Blight of its nearest terrain corner: 128 / 144 / 128 / 144 (+x / -x / +y / -y, 16-unit steps) round the Necropolis at a corner, 160 / 112 / 96 / 176 round the Ziggurat 32 units off one. The removed Ziggurat's Blight stays. Nothing changes through 0.12 s; from 0.16 s it reaches one more corner every 0.16 s, up to Area.
 - **`build-blight.j`**: an Acolyte starts a Necropolis on unblighted ground. Its site has no Blight at the construct-start event, nor in the 10 s after.
-- **`blight-raster.j`**: `SetBlight` and `SetBlightPoint` once per site. One blighted corner reads blighted over the four tiles round it, and `SetBlight` radii up to 128 take only the nearest corner. Open Work Work reads one tile's worth ([#932](https://github.com/saschb2b/open-work-work/issues/932)); it grew 64 per 100 ms server frame instead of per 0.08 s until [#933](https://github.com/saschb2b/open-work-work/issues/933).
+- **`blight-raster.j`**: `SetBlight` and `SetBlightPoint` once per site. One blighted corner reads blighted over the four tiles round it, and `SetBlight` radii up to 128 take only the nearest corner. Open Work Work read one tile's worth until [#932](https://github.com/saschb2b/open-work-work/issues/932); it grew 64 per 100 ms server frame instead of per 0.08 s until [#933](https://github.com/saschb2b/open-work-work/issues/933).
+- **`blight-grid.j`**: the tiles `SetBlight` radii 0 to 1200 and `SetBlightPoint` blight, on and off a corner, at a corner on each side of world 0 ([What one corner covers](#what-one-corner-covers)). It has its own `main`, so it is packed with `maptool -script` as above, without a splice.
 
 ## Placement and regeneration
 

@@ -184,17 +184,14 @@ TEST(wc3_create_structure_snap, unwalkable_ground_alone_keeps_it) {
     css_restore(f);
 }
 
-/* A structure that requires Blight goes to the first spot on the rings whose footprint is all Blight: with Blight from
- * x 960 to 1216 and y 832 to 1088 (terrain corners 1024 and 1152 by 896 and 1024), a Ziggurat asked for at (8, -8)
- * takes (1056, 928) on the 16th ring, before (1056, 992) after it. A Farm, which requires nothing, keeps (0, 0). In
- * 1.29.2 a Ziggurat asked for at (8, -8) went to the Blight an earlier Ziggurat had left at (1056, 1056). */
+/* A structure that requires Blight goes to the first spot on the rings whose footprint is all Blight. In 1.29.2 a
+ * Ziggurat asked for at (8, -8) went to (1056, 992), on the Blight an earlier Ziggurat at (1056, 1056) had left: its
+ * first step, terrain corner (1024, 1024), which reads blighted over the four tiles round it, x and y 896 to 1152
+ * (#932). A Farm, which requires nothing, keeps (0, 0). */
 TEST(wc3_create_structure_snap, a_blight_structure_goes_to_blight) {
     cssFix_t f = css_install();
-    G_SetBlightPoint(&MAKE(vec2_t, 1024.0f, 896.0f), true);
     G_SetBlightPoint(&MAKE(vec2_t, 1024.0f, 1024.0f), true);
-    G_SetBlightPoint(&MAKE(vec2_t, 1152.0f, 896.0f), true);
-    G_SetBlightPoint(&MAKE(vec2_t, 1152.0f, 1024.0f), true);
-    CSS_AT(CSS_ZIG, 8.0f, -8.0f, 1056.0f, 928.0f);
+    CSS_AT(CSS_ZIG, 8.0f, -8.0f, 1056.0f, 992.0f);
     CSS_AT(CSS_FARM, 8.0f, -8.0f, 0.0f, 0.0f);
     css_restore(f);
 }
