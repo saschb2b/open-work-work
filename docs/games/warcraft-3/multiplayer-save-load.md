@@ -13,7 +13,7 @@ Measured 2026-12-13 with two 1.29.2 instances under Wine (host "ahosty", guest "
 |---|---|
 | Save Game in the game menu | enabled for every player (host and guest); a referee's too; an observer's disabled |
 | The Save panel | lists only multiplayer saves (empty at first), an empty name box; the game runs on while it is open |
-| Saving | every screen dims for a moment under a "Saving Game..." box (`SAVING_GAME`): white text for the saver, green for the others |
+| Saving | every screen dims for a moment under a "Saving Game..." box (`SAVING_GAME`): white text for the saver, green for the others; no "Game saved." line follows |
 | The file | `<user>/Saved Games/Warcraft III/Multiplayer/<name>.w3z` |
 | Where it lands | the host's save was written on both machines (1380113 and 1377777 bytes); a guest's save only on the guest's |
 | How often | after one save that player's Save Game stayed disabled (still four minutes later) |
@@ -35,8 +35,9 @@ survive a load are open.
 | Save Game enabled for a player or a referee who has not saved yet, disabled for an observer; Load Game disabled | `G_MultiplayerSaveAllowed` (`games/warcraft-3/game/g_mp_save.c`), `MenuConfigureMainSaveLoad` (`game/hud/hud_menu.c`) |
 | The panel lists the multiplayer saves' folder alone, with an empty name and Delete disabled; the game runs on | `MenuSaveStorage`, `MenuSelectSavePanel` (`hud_menu.c`); `GAME_CATALOG_MULTIPLAYER_SAVES`, `GAME_STORAGE_MULTIPLAYER_SAVE` (`common/game_storage.h`) |
 | `menu_save_named` marks the saver in `level.mp_save.saved`, shows every connected client the box and dims every world (`ps.cinefade`, the pause's 0.6), then asks the engine for `SESSION_SAVE_MULTIPLAYER` | `G_MultiplayerSave` (`g_mp_save.c`) |
-| The box: `GameSaveSplashDialog.fdf`, centred 0.1 above the screen's centre, white text for the saver, green (0,255,0) for the others; window `BZ_WC3_WINDOW_SAVE_SPLASH` | `UI_ShowSaveSplash`, `UI_HideSaveSplash` (`game/hud/hud_save_splash.c`) |
+| The box: `GameSaveSplashDialog.fdf`, centred 0.1 above the screen's centre, its unanchored `DialogBackdrop` pinned to the dialog, white text for the saver, green (0,255,0) for the others; window `BZ_WC3_WINDOW_SAVE_SPLASH` | `UI_ShowSaveSplash`, `UI_HideSaveSplash` (`game/hud/hud_save_splash.c`) |
 | The box comes down at the second frame after the save (the first carries it to every client) or when a pause starts | `G_RunSaveSplash` (from `G_RunFrame`), `G_EndSaveSplash` (from `G_PauseSet`) |
+| No "Game saved." line after it, on any screen (single player keeps its confirmation) | `G_NotifySaveCommitted` (`g_events.c`) |
 | The engine writes `<save dir>/multiplayer/<name>.sav` with the game's save alone: no local control groups, no campaign zone storage | `SV_SaveNamed(name, true)` (`server/sv_init.c`), `FS_MultiplayerSavePath` (`common/common.c`) |
 
 `level.mp_save` lives in `level_locals_t` and is not saved: each map starts with nobody having saved, and a loaded game

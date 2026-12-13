@@ -32,6 +32,7 @@ static char ms_arg[64];
 static uint32_t ms_state, ms_op, ms_id;
 static uint32_t ms_opens[MS_PLAYERS], ms_closes[MS_PLAYERS];
 static color32_t ms_color[MS_PLAYERS];
+static uint32_t ms_sends; /* every unicast, the box's and any other */
 
 static void ms_set_paused(bool paused) { (void)paused; }
 static void ms_session(sessionAction_t action, cstring_t arg) {
@@ -53,7 +54,7 @@ static void ms_unicast(edict_t *ent) {
         if (ms_op == UI_WINDOW_OPEN) ms_opens[player]++, ms_color[player] = UI_FindFrame("GameSaveSplashText")->Font.Color;
         else if (ms_op == UI_WINDOW_CLOSE) ms_closes[player]++;
     }
-    ms_state = 0;
+    ms_state = 0, ms_sends++;
 }
 
 /* Two humans playing and a third player watching, each with the game menu's Save and Load buttons and a ready save
@@ -198,6 +199,16 @@ TEST(wc3_mp_save, saving_shows_every_screen_the_box_until_the_frame_after) {
     FOR_LOOP(i, MS_PLAYERS) T_EQ(ms_closes[i], 1u);
     FOR_LOOP(i, MS_PLAYERS) T_ASSERT(game.clients[i].ps.cinefade == 0.0f);
     level.started = level.scriptsStarted = false;
+    ms_end();
+}
+
+TEST(wc3_mp_save, a_written_save_tells_no_one_game_saved) {
+    /* 1.29.2's screens showed no "Game saved." after a multiplayer save, neither the saver's nor the others'. */
+    ms_seat(0);
+    ms_save(0, "ms-quiet");
+    ms_sends = 0;
+    T_ASSERT(G_Checkpoint(GAME_CHECKPOINT_SAVE_COMMITTED, "ms-quiet"));
+    T_EQ(ms_sends, 0u);
     ms_end();
 }
 
