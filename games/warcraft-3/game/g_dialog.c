@@ -324,7 +324,9 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
     }
     snprintf(message->Name, sizeof(message->Name), "JassChoiceMessage");
     DialogStyleText(message);
-    UI_SetText(message, "%s", dialog->message);
+    /* A script's text shows as written: 1.29.2 draws DialogSetMessage "NORMAL" so though GlobalStrings has NORMAL
+     * "Normal". UI_SetText looked it up as a string key. The dialog outlives this write, so its text can be pointed at. */
+    UI_SetTextPointer(message, dialog->message);
     /* The native fallback text has no authored anchor; give it the stock title position so rows can hang from it. */
     if (!message->AnyPointsSet || !message->Points.y[FPP_MIN].used)
         UI_SetPoint(message, FRAMEPOINT_TOP, root, FRAMEPOINT_TOP, 0, -0.03f);
@@ -367,7 +369,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         snprintf(text->Name, sizeof(text->Name), "JassChoiceButtonText%u", n);
         UI_SetPoint(text, FRAMEPOINT_CENTER, button, FRAMEPOINT_CENTER, 0, 0);
         DialogStyleText(text);
-        UI_SetText(text, "%s", entry->text);
+        UI_SetTextPointer(text, entry->text); /* as written, like the title: Hero Line Wars' "EASY" stays in capitals */
         snprintf(button->Button.NormalText.frame, sizeof(button->Button.NormalText.frame), "%s", text->Name);
         UI_SetOnClick(button, UI_WINDOW_CLOSE_COMMAND_PREFIX "jassdialog %u %u", dialog->id, entry->id);
         DialogDebug("ui_button dialog=%u player=%u button=%u label=\"%s\" disabled=%u ui_flags=0x%08x onclick=\"%s\"",
