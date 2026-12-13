@@ -1400,7 +1400,8 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
      * Elf expansion's Wisps stood by a mine they cannot enter. BZ_COMPAT_GUESS: when 1.29.2 entangles is unknown. */
     if (gold && town && !S_GoldMineIsOverlay(target)) S_EntangleGoldMine(town, target);
     FILTER_EDICTS(unit, peons > 0 && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        G_BotHarvesting(unit, resource) && !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
+        G_BotHarvesting(unit, resource) && G_BotGatherer(unit, NULL) && !G_BotHarvesterReserved(bot, unit) &&
+        !G_BotCaptainHasUnit(bot, unit)) {
         G_BotReserveHarvester(bot, unit); peons--;
     }
     while (peons-- > 0) {
@@ -1412,7 +1413,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
          * as undead.ai splits its Ghouls into those of the attack wave and those on wood. */
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
-            !G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) && !G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER) &&
+            !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
             (!unit->currentmove || unit->currentmove->proc != CAbilityRepair) && S_HarvestGathers(unit, resource) &&
             !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
             float dist = Vector2_distance(&origin, &unit->s.origin2);
@@ -1420,6 +1421,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         }
         if (!best) return;
         G_BotReserveHarvester(bot, best);
+        if (G_BotGatherer(best, target)) continue;
         if ((best->harvest ? best->harvest->gold : 0))
             harvest_gold_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_GOLD));
         else if ((best->harvest ? best->harvest->lumber : 0))
@@ -3165,6 +3167,7 @@ void G_BotPause(uint32_t player, bool paused) {
 void G_BotRunFrame(void) {
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
+        if (!bot->vm && ARRAY_COUNT(bot->homing)) G_BotReturnToSpawn(bot);
         if (!bot->vm) continue;
         if (bot->stop_requested) { G_BotStop(player); continue; }
         if (bot->paused) continue;

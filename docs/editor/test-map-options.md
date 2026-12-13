@@ -62,7 +62,7 @@ appears.
 
 `StartGame` starts the test game with its stdout and stderr in a pipe (`CL_StartSelfLogged`, `client/cl_process.c`:
 `posix_spawn` with the write end on 1 and 2, `CreateProcessW` with `STARTF_USESTDHANDLES` on Windows). The editor
-reads it every frame without waiting (`editorImport_t.GameLog`, `EDITOR_API_VERSION` 10), at most 16 reads of 4 KiB
+reads it every frame without waiting (`editorImport_t.GameLog`, `EDITOR_API_VERSION` 11), at most 16 reads of 4 KiB
 a frame, and echoes it to its own stderr, so the terminal still shows the game's lines. The editor ignores `SIGPIPE`
 before the start, which the game inherits: once the editor closes, the game's writes fail instead of killing it.
 

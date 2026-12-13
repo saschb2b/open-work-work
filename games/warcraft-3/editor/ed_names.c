@@ -18,6 +18,7 @@ static cstring_t const ed_name_keys[EN_COUNT] = {
     [EN_PASSIVE] = "WESTRING_PLAYER_NP",
     [EN_DEFAULT] = "WESTRING_EAX_DEFAULT", /* "Default": World Editor names no default of a placed unit's field */
     [EN_EDIT] = "WESTRING_UE_EDITITEM",    /* "&Edit %s" */
+    [EN_RANDITEM] = "WESTRING_RANDOM_ITEM",
 };
 
 static char ed_name_text[EN_COUNT][ED_MAX_STRING];

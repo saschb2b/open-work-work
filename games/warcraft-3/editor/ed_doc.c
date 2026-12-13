@@ -24,6 +24,7 @@
 #include "ed_select.h"
 #include "ed_clip.h"
 #include "ed_backup.h"
+#include "ed_orig.h"
 #include "ed_recent.h"
 #include "ed_tabs.h"
 #include "ed_console.h"
@@ -214,7 +215,7 @@ static bool Ed_Write(cstring_t disk, bool backup) {
     if (Ed_TrigStale()) Ed_MapScriptSave();
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
     ed.status[0] = '\0'; /* before the script is written: what that says stays on the status bar after the save */
-    if (backup && !Ed_Backup(disk)) return false;
+    if (backup && !(Ed_Orig(disk) && Ed_Backup(disk))) return false; /* the first save over a foreign map keeps it */
     /* World Editor writes the script on every save: a changed map's generated parts follow its files, and a map
      * without a script (New Map's) gets the whole one (ed_mapscript.c) */
     if (!Ed_Unchanged() || Ed_ScriptMissing()) Ed_MapScriptSave();

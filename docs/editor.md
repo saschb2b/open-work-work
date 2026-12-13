@@ -181,7 +181,8 @@ at the same place conflict.
 | [Search everywhere (Ctrl+K)](editor/search.md) | The Command Palette finds object types, placed things, triggers, variables and commands by name, each row with its kind; word starts rank first, no cap |
 | [The workspace chrome](editor/chrome.md) | Flush docks with hairlines, tabs that join their panel, segmented workspace switcher, search field, toolbar groups with Test Map at the centre, reflowing palette, Outliner badges, status bar's saved dot |
 | [The Scene Outliner](editor/outliner.md) | Every placed record listed by its palette name, owner badges cut from World Editor's player names in the player's colour, click, Ctrl and Shift selection that brings the Inspector forward |
-| [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind |
+| [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind, Items Dropped by name |
+| [Creep camps](editor/creep-camps.md) | Neutral Hostile units grouped by the game's own camp rule: a camp row over its creeps in the Outliner, a label on the map, level and drop level in World Editor's words, the minimap's difficulty colour |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
 | [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
 | [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |
@@ -191,7 +192,9 @@ at the same place conflict.
 | [Moving a dialog](editor/dialogs.md) | Every dialog dragged by its title bar and kept within the window |
 | [Open Map by keyboard](editor/open-list.md) | The Open dialog's list: one row is chosen, Up and Down move it, Return and OK open it |
 | [A backup on every save](editor/backup.md) | Save and Save As keep the file they replace as `<name>.bak`; `ed_backup` |
+| [The original map, kept once](editor/original-map.md) | The first save over a map the editor did not write keeps it as `<name>.orig.w3x`, never overwritten |
 | [Recent maps](editor/recent-maps.md) | The last eight maps below the File menu's items and first in Open's list, then the user's own folder; `ed_recent_0` to `_7` |
+| [The Start panel](editor/start-page.md) | With no map open: recent maps, New, Open, Open Map File (the system's picker), a map file dropped onto the window |
 | [New Map](editor/new-map.md) | File > New Map: World Editor's Create New Map dialog, the map it builds, `maptool -newmap` |
 | [Open and Save As remember the last folder](editor/last-folder.md) | Open's field starts in the folder last opened from, Save As in the one last saved to; `ed_open_folder`, `ed_save_folder` |
 | [Panning with the arrow keys](editor/viewport-keys.md) | The arrows move the view at a speed that follows the zoom, Shift faster; who has the keyboard |

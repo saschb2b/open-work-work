@@ -45,6 +45,7 @@
 #include "ed_sound.h"
 #include "ed_misc.h"
 #include "ed_status.h"
+#include "ed_start.h"
 #include "ed_fit.h"
 #include "ed_workspace.h"
 #include "ed_batch.h"
@@ -949,6 +950,7 @@ void Ed_UIFrame(void) {
     Ed_WorkspaceDrawChrome();
     Ed_Toolbar();
     Ed_WorkspaceDrawDocks();
+    Ed_StartFrame(); /* the centre while no map is open (ed_start.c) */
     Ed_TestMapFrame(); /* the options' pop-over, over the docks it hangs across */
     Ed_Palette();
     Ed_MiniWindow();

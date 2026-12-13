@@ -3614,7 +3614,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
 
     if (!ent || !ent->client || !text || !*text) return;
     /* A single-player game's cheat code is no chat: it reaches no one and no trigger (g_chat_cheats.c, issue #623). */
-    if (G_ChatCheat(ent, text)) return;
+    if (G_ChatCheat(ent, text) || UI_ChatGameTimer(ent, text)) return; /* "/time" is no chat either (#564) */
     number = ent->client->ps.number;
     G_ChatDeliver(ent, text, all);
     strlcpy(g_chat_text, text, sizeof(g_chat_text));
@@ -3749,6 +3749,7 @@ clientCommand_t clientCommands[] = {
     { "menu_pause_game", CMD_MenuPauseGame },
     { "menu_resume_game", CMD_MenuResumeGame },
     { "ui_hud", CMD_UIHud },
+    { "userinfo", G_UserinfoCommand },
     { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },

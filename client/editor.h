@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 10 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 11 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -23,6 +23,7 @@
                              // editorImport_t gained BridgeBusy and ClearText, for ed_changes and ed_expect; 8:
                              // refExport_t gained TeamColor, the player's palette for the player boxes; 9:
                              // editorExport_t gained BridgeBegin and BridgeEnd, for the editor's Agent panel; 10:
+                             // editorImport_t gained PickMapFile and ImportMap, for the Start panel; 11:
                              // editorImport_t gained GameLog, the test game's output for the Play tab
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
@@ -67,6 +68,11 @@ typedef struct {
     bool (*BridgeBusy)(void);
     /* Drop the rest of the command buffer: the lines of a request after one that refused it (ed_expect). */
     void (*ClearText)(void);
+    /* The system's picker for a map file anywhere on disk: its disk path into out; false when cancelled or there is
+     * none. Such a file, or one dropped onto the window, into the user's Maps folder: its game path into out, the
+     * file it came from untouched; a file already in a folder the game reads gives its own path. */
+    bool (*PickMapFile)(string_t out, uint32_t size);
+    bool (*ImportMap)(cstring_t disk, string_t out, uint32_t size);
 } editorImport_t;
 
 /* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */

@@ -591,6 +591,15 @@ map player 1. Nested coroutines inherit both values independently. Never seed
 `currentplayer` from the triggering unit owner; doing so turns local-player
 branches into event-owner branches and silently suppresses campaign cinematics.
 
+`EVENT_UNIT_ACQUIRED_TARGET` and `EVENT_UNIT_TARGET_IN_RANGE` carry the target as the
+event source, read by `GetEventTargetUnit()`. Measured in 1.29.2 (#1216): ACQUIRED_TARGET
+fires when the unit picks its target itself, standing, on attack-move, alerted by its camp
+or answering a script hit from 900 away, before its attack order. An explicit Attack order
+never fires it. TARGET_IN_RANGE fires at every swing, on the tick of
+`EVENT_PLAYER_UNIT_ATTACKED`, for ordered and acquired attacks alike. The engine publishes
+them from `order_attack_internal` and `attack_publish_attacked` in `skills/s_attack.c`
+(`wc3_acquired_target_event.*`).
+
 Trigger ownership is split deliberately:
 
 - `TRIGGER` owns enabled/wait-on-sleep state plus condition and action lists.

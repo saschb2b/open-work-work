@@ -32,6 +32,54 @@ void G_BotIdleCast(edict_t *unit) {
             it->idle_order = G_GetIssuedOrderId(unit);
 }
 
+static void G_BotTrackHome(edict_t *unit) {
+    bot_t *bot = &level.bots[unit->s.player];
+    botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
+    if (bot->homing) memcpy(list, bot->homing, ARRAY_COUNT(bot->homing) * sizeof(*list)), gi.MemFree(bot->homing);
+    bot->homing = list;
+    bot->homing[ARRAY_COUNT(bot->homing)++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
+}
+
+static bool G_BotSpawnGuard(edict_t *unit) {
+    if (!G_BotUnitAlive(unit) || unit->s.player >= MAX_PLAYERS || level.bots[unit->s.player].vm ||
+        G_UnitIsWorker(unit) || G_UnitIsStructure(unit) || !unit->orders || unit->orders->creep_guard_enabled)
+        return false;
+    gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
+    return client && client->jass.controller == BOT_CONTROL_COMPUTER;
+}
+
+static void G_BotArrived(edict_t *unit) {
+    FOR_LOOP(i, 2) {
+        G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+        G_EndCurrentOrder(unit);
+    }
+}
+
+/* Finish installing the stand move before issuing the attack back to the unit's own guard point.
+ * A fresh order between those steps or during the return takes precedence. */
+void G_BotReturnToSpawn(bot_t *bot) {
+    uint32_t kept = 0;
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
+        edict_t *unit = it->unit;
+        if (unit->spawn_time != it->spawn_time || !G_BotSpawnGuard(unit) || &level.bots[unit->s.player] != bot) continue;
+        if (it->state == BOT_HOMING_OUT) {
+            if (G_GetIssuedOrderId(unit) != BOT_ORDER_HOME ||
+                !unit_issueorder(unit, "attack", &unit->orders->creep_guard_origin)) continue;
+            it->state = BOT_HOMING_GATHERED;
+        } else {
+            vec2_t point;
+            if (G_GetIssuedOrderId(unit) != G_OrderId("attack") || !G_GetIssuedOrderPoint(unit, &point) ||
+                Vector2_distance(&point, &unit->orders->creep_guard_origin) > 1.0f) continue;
+            if (!G_GetCurrentOrderId(unit)) {
+                G_BotArrived(unit);
+                continue;
+            }
+        }
+        bot->homing[kept++] = *it;
+    }
+    ARRAY_COUNT(bot->homing) = kept;
+}
+
 static bool G_BotBlockedPoint(edict_t const *unit) {
     vec2_t point;
     return G_GetIssuedOrderPoint(unit, &point) && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
@@ -52,6 +100,12 @@ void G_BotMoveEnded(edict_t *unit) {
     }
     G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
     G_EndCurrentOrder(unit);
+    if (G_BotSpawnGuard(unit)) {
+        bot_t *bot = &level.bots[unit->s.player];
+        FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards)
+            if (it->unit == unit && it->spawn_time == unit->spawn_time) return;
+        G_BotTrackHome(unit);
+    }
 }
 
 /* The old timer mistook a move into trees for a late order. Removing the trees at the same point removed
@@ -84,19 +138,13 @@ static void G_BotWalkBack(botHoming_t *it, botCaptain_t const *captain) {
  * gathering, the Militia and the Mortar Team that did not walk too. */
 void G_BotSendHome(edict_t *unit) {
     gameClient_t const *client = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
-    bot_t *bot;
     botCaptain_t const *captain;
     uint32_t weapon;
     if (!client || client->jass.controller != BOT_CONTROL_COMPUTER || !unit->unit_state) return;
     G_PublishGuardOrders(unit);
+    if (G_BotSpawnGuard(unit)) unit->orders->creep_guard_origin = unit->s.origin2;
     if (!(captain = G_BotHomeCaptain(unit)) || G_UnitIsStructure(unit)) return;
-    bot = &level.bots[unit->s.player];
-    if (!G_UnitIsWorker(unit)) {
-        botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
-        if (bot->homing) memcpy(list, bot->homing, ARRAY_COUNT(bot->homing) * sizeof(*list)), gi.MemFree(bot->homing);
-        bot->homing = list;
-        bot->homing[ARRAY_COUNT(bot->homing)++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
-    }
+    if (!G_UnitIsWorker(unit)) G_BotTrackHome(unit);
     weapon = unit->unit_state->attack1.weapon;
     if (S_HarvestGathers(unit, RETURN_RESOURCE_GOLD) || weapon == WPN_ARTILLERY || weapon == WPN_ALINE) return;
     G_BotWalkHome(unit, captain);
@@ -117,9 +165,11 @@ static bool G_BotDropHome(edict_t *unit) {
 /* A loaded edict can have both the same address and the same spawn time as one from the old game.
  * The bot's runtime assignments are not saved, even when there is no AI script. */
 void G_BotClearRemovedGuards(bot_t *bot) {
+    if (!bot->vm) ARRAY_COUNT(bot->homing) = 0;
     if (bot->removed_guards) gi.MemFree(bot->removed_guards);
-    bot->removed_guards = NULL;
-    ARRAY_COUNT(bot->removed_guards) = 0;
+    if (bot->gatherers) gi.MemFree(bot->gatherers);
+    bot->removed_guards = bot->gatherers = NULL;
+    ARRAY_COUNT(bot->removed_guards) = ARRAY_COUNT(bot->gatherers) = 0;
 }
 
 static bool G_BotGoldWorker(edict_t *unit) {
@@ -127,36 +177,64 @@ static bool G_BotGoldWorker(edict_t *unit) {
     return client && client->jass.controller == BOT_CONTROL_COMPUTER && G_UnitIsWorker(unit) && S_HarvestCanGold(unit);
 }
 
-/* Remember only the exceptions. Recycle restores a removed guard and skips its first stop. */
-static bool G_BotSetGuardRemoved(edict_t *unit, bool remove) {
-    bot_t *bot = &level.bots[unit->s.player];
+/* Add or drop the unit in one of the bot's runtime lists, pruning dead and reused edicts; true when it was there. */
+static bool G_BotListSet(botHoming_t **list, uint32_t *count, edict_t *unit, bool add) {
     bool found = false;
     uint32_t kept = 0;
-    FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards) {
-        if (!it->unit->inuse || it->unit->spawn_time != it->spawn_time) continue;
-        if (it->unit == unit) {
+    FOR_LOOP(i, *count) {
+        botHoming_t const it = (*list)[i];
+        if (!it.unit->inuse || it.unit->spawn_time != it.spawn_time) continue;
+        if (it.unit == unit) {
             found = true;
-            if (!remove) continue;
+            if (!add) continue;
         }
-        bot->removed_guards[kept++] = *it;
+        (*list)[kept++] = it;
     }
-    if (remove && !found) {
-        botHoming_t *list = gi.MemAlloc((kept + 1) * sizeof(*list));
-        if (kept) memcpy(list, bot->removed_guards, kept * sizeof(*list));
-        if (bot->removed_guards) gi.MemFree(bot->removed_guards);
-        bot->removed_guards = list;
-        list[kept++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
+    if (add && !found) {
+        botHoming_t *grown = gi.MemAlloc((kept + 1) * sizeof(*grown));
+        if (kept) memcpy(grown, *list, kept * sizeof(*grown));
+        if (*list) gi.MemFree(*list);
+        *list = grown;
+        grown[kept++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
     }
-    ARRAY_COUNT(bot->removed_guards) = kept;
+    *count = kept;
     return found;
 }
 
+/* Remember only the exceptions. Recycle restores a removed guard and skips its first stop. */
+static bool G_BotSetGuardRemoved(edict_t *unit, bool remove) {
+    bot_t *bot = &level.bots[unit->s.player];
+    return G_BotListSet(&bot->removed_guards, &ARRAY_COUNT(bot->removed_guards), unit, remove);
+}
+
+/* 1.29.2's harvest passes count only workers the AI itself sent to work: one the map or a recycle ordered to the
+ * mine is assigned again (#1170). Without a target, asks whether the AI sent the unit. With one, marks it, and for
+ * a Peasant without cargo publishes 851974 then smart on the tree or harvest on the mine, as 1.29.2 did; the old
+ * silent start left map triggers without either. False leaves the order to the caller. */
+bool G_BotGatherer(edict_t *unit, edict_t *target) {
+    bot_t *bot = &level.bots[unit->s.player];
+    bool const wood = target && target->targtype == TARG_TREE;
+    if (!target) {
+        FOR_EACH_ARRAY(botHoming_t, it, bot->gatherers) if (it->unit == unit && it->spawn_time == unit->spawn_time) return true;
+        return false;
+    }
+    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, true);
+    if ((unit->harvest && (unit->harvest->gold || unit->harvest->lumber)) ||
+        !(wood ? S_HarvestCanLumber(unit) : !S_GoldMineIsOverlay(target) && S_HarvestCanGold(unit))) return false;
+    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    return unit_issuetargetorder(unit, wood ? "smart" : "harvest", target);
+}
+
 /* In 1.29.2 a Peasant or Peon recycled with or without a script takes two guard assignments, each
- * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone. */
+ * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone, but the
+ * worker is no longer one the AI sent: its next harvest pass assigns it again, a woodcutter back to a tree. */
 static void G_BotRecycleGoldWorker(edict_t *unit) {
     player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
     int32_t town = G_BotTownWithMine(player);
     edict_t *mine = town >= 0 ? G_BotTownMine(player, town) : NULL;
+    bot_t *bot = &level.bots[unit->s.player];
+    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, false);
     if (!G_BotSetGuardRemoved(unit, false)) unit_issueimmediateorder(unit, "stop");
     G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
     G_EndCurrentOrder(unit);
@@ -169,7 +247,8 @@ static void G_BotRecycleGoldWorker(edict_t *unit) {
  * it (guard probe s1, s3, s4); a paused one no longer held the gathering back (s10). */
 void G_BotRemoveHome(edict_t *unit) {
     botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
-    if (G_BotGoldWorker(unit)) {
+    if (G_BotGoldWorker(unit) || G_BotSpawnGuard(unit)) {
+        G_BotDropHome(unit);
         if (!G_BotSetGuardRemoved(unit, true)) unit_issueimmediateorder(unit, "stop");
         return;
     }
@@ -210,7 +289,7 @@ void G_BotGatherHome(bot_t *bot) {
         if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);
         if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
         if (it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
-            FOR_LOOP(i, 2) G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, ""), G_EndCurrentOrder(unit);
+            G_BotArrived(unit);
             it->state = BOT_HOMING_HOME;
         }
         held |= it->state == BOT_HOMING_OUT && G_UnitHasFlag(unit, UNIT_FLAG_PAUSED);

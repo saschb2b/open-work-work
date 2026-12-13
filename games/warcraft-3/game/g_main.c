@@ -2082,6 +2082,7 @@ static void G_RunFrame(void) {
     G_PerfBeginFrame();
     G_StartScripts();
     G_UpdateTimeOfDay();
+    UI_UpdateGameTimers();
     G_CheckPlayerStateEvents();
     G_RunTimers();
     G_RunEvents();
@@ -2145,6 +2146,7 @@ static void G_RunFrame(void) {
     /* Again: the leaderboard hangs below the multiboard, so a board that changed height this frame re-anchors it. */
     G_UpdateLeaderboards();
     G_UpdateClientUnitShortcuts();
+    G_UpdateMineWorkerLabels();
 
     /* RemovePlayer queues its fallback result UI instead of writing it inline.
      * This gives victory/defeat event handlers a chance to enter cinematic mode
@@ -2629,6 +2631,7 @@ static void G_ClientBegin(edict_t *edict) {
     UI_WriteLeaderboard(edict);
     UI_WriteMultiboard(edict);
     UI_JassDialogRestore(edict);
+    G_ResendMineWorkerLabels();
 
     G_AccumulatePlayerFood(client);
     /* Invalidate cache so the initial resource bar write always fires. */

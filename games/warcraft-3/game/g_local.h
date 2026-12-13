@@ -2969,6 +2969,9 @@ typedef struct {
     uint32_t num_blocked;
     ARRAY(uint32_t, rim_cells);
     fowPlayerGrid_t players[MAX_PLAYERS];
+    /* G_FowUpdate runs since G_FowInit; 0 while the visible planes hold only what fog modifiers wrote at creation,
+     * which is no one's sight (g_minimap_markers.c's camp memory reads it). Not saved: a load starts it at 0. */
+    uint32_t updates;
 } fowGrid_t;
 
 #define BLIGHT_SWEEP_INTERVAL 100 // frames; resync cadence for undelivered rows; used by background sweep
@@ -3146,6 +3149,7 @@ typedef struct {
     ARRAY(botHoming_t, removed_guards); /* guard removals on units outside the combat gathering list */
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
+    ARRAY(botHoming_t, gatherers); /* workers the AI's own harvest passes sent to work, across ClearHarvestAI */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3290,6 +3294,8 @@ struct level_locals {
     struct {
         char name[MAX_PATHLEN], description[MAX_TRIGSTR_LENGTH];
         uint32_t teams, players, game_types, game_type, map_flags;
+        bool direct_random; /* Test Map owns this stream even if a script changes its map flags */
+        uint32_t random_value, random_phase[4];
         uint32_t placement, speed, difficulty, default_difficulty, resource_density, creature_density;
         bool campaign_session; /* keeps the Gameplay difficulty row across mission changes and saves */
         uint32_t forced_start_locations;
@@ -3576,7 +3582,9 @@ void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
+bool G_BotGatherer(edict_t *, edict_t *target);
 void G_BotMoveEnded(edict_t *);
+void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
@@ -3871,6 +3879,13 @@ multiboard_t *G_MultiboardItemBoard(multiboardItem_t const *item);
 texttag_t *G_AllocTextTag(void);
 void G_FreeTextTag(texttag_t *tag);
 void G_TextTagPresentation(texttag_t *tag, bool remove);
+/* One text tag message: id names it on the client (the script's below MAX_TEXTTAGS, the game's own above), players
+ * is the mask of player numbers that see it. */
+void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t players, bool remove);
+/* hud_mine_workers.c: the Gold Mine Workers labels (docs/games/warcraft-3/economy-and-unit-presentation.md). */
+void G_UpdateMineWorkerLabels(void);
+void G_ResendMineWorkerLabels(void);
+void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
@@ -4292,6 +4307,8 @@ typedef struct {
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
 void G_AttackMissEvent(edict_t const *attacker);
 void G_CombatFloatingText(edict_t const *unit, cstring_t name, cstring_t text); // hud/hud_miss_text.c
+uint32_t G_UnitTextViewers(edict_t const *unit, edict_t **viewers);
+void G_DenyEvent(edict_t const *victim, edict_t const *killer); // hud/hud_deny_text.c
 void G_ResourceGainEvent(edict_t *source, uint32_t recipient, uint32_t resource_state, int32_t amount);
 void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_state, int32_t amount);
 
@@ -4502,6 +4519,10 @@ void UI_LoadHud(void);
 void UI_LoadHudLoading(void);
 void UI_LoadHudTimerDialogs(void);
 void UI_WriteTimerDialogs(edict_t *ent);
+/* hud_game_timer.c: the optional elapsed-game timer (issue #564) */
+void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+bool UI_ChatGameTimer(edict_t *ent, cstring_t text);
+void UI_UpdateGameTimers(void);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_WriteLoadingLayout(edict_t *ent, mapInfo_t const *info);
@@ -5094,6 +5115,7 @@ float S_GoldMineMiningDuration(edict_t const *);
 uint32_t S_GoldMineCapacity(edict_t const *);
 bool S_GoldMineCanHarvest(edict_t const *);
 bool S_GoldMineWorkerIsInside(edict_t const *);
+edict_t *S_GoldMineOfWorker(edict_t const *);
 bool S_MilitiaTargetOrder(edict_t *, cstring_t, edict_t *);
 void S_CancelMilitiaPairing(edict_t *);
 void S_MilitiaExpire(edict_t *);
@@ -5435,6 +5457,9 @@ static inline uint32_t G_Time(void) { return level.time; }
 #define G_RAND_MAX 0x7fffffff // largest G_Rand() result; glibc's RAND_MAX, so rand() % n and rand() / RAND_MAX callers kept their ranges
 int G_Rand(void);
 void G_SeedRandom(uint32_t seed);
+void G_DirectSeed(uint32_t seed);
+uint32_t G_DirectDraw(void);
+int32_t G_DirectInteger(int32_t low, int32_t high);
 
 extern unitMeta_t const UnitsMetaData[];
 
