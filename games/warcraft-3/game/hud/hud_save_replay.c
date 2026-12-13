@@ -100,7 +100,8 @@ bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes
     /* HACK: the FDF gives its DialogBackdrop no anchors, as GameSaveSplashDialog's (hud_save_splash.c); the client
      * draws a backdrop by its own bounds only, so it is pinned to the dialog's. */
     if (!box.DialogBackdrop->AnyPointsSet) UI_SetAllPoints(box.DialogBackdrop);
-    UI_SetTexture(box.DialogIcon, REPLAY_ASK_ICON, false);
+    /* A BACKDROP: its image is its background, as the glue's DialogWar3 sets it (menu_dialog.c). */
+    box.DialogIcon->Backdrop.Background = UI_LoadTexture(REPLAY_ASK_ICON, false);
     UI_SetHidden(box.DialogButtonOKBackdrop, true);
     UI_SetHidden(box.DialogButtonYesBackdrop, false);
     UI_SetHidden(box.DialogButtonNoBackdrop, false);

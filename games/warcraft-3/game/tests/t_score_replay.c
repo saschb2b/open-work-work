@@ -28,6 +28,7 @@ static __typeof__(gi.RequestSession) svr_old_session;
 static uint32_t svr_state, svr_op, svr_id;
 static uint32_t svr_opens, svr_closes, svr_asks; /* the panel opened and closed, the box opened */
 static char svr_rows[1024], svr_name[64], svr_ask[128], svr_yes[128];
+static uint32_t svr_icon; /* the box's DialogIcon image as sent */
 
 static bool svr_finish(void) { return svr_finished; }
 static bool svr_is_local(edict_t *ent) { (void)ent; return svr_local; }
@@ -53,6 +54,7 @@ static void svr_unicast(edict_t *ent) {
         svr_asks++;
         snprintf(svr_ask, sizeof(svr_ask), "%s", UI_FindFrame("DialogText")->Text);
         snprintf(svr_yes, sizeof(svr_yes), "%s", UI_FindFrame("DialogButtonYes")->OnClick);
+        svr_icon = UI_FindFrame("DialogIcon")->Backdrop.Background;
     }
     svr_state = 0;
 }
@@ -90,7 +92,7 @@ static void svr_begin(bool finished, bool local) {
     gi.FinishReplay = svr_finish, gi.ClientIsLocal = svr_is_local, gi.Write = svr_write, gi.unicast = svr_unicast;
     gi.RequestSession = svr_session;
     svr_finished = finished, svr_local = local;
-    svr_state = svr_opens = svr_closes = svr_asks = 0;
+    svr_state = svr_opens = svr_closes = svr_asks = svr_icon = 0;
     svr_rows[0] = svr_name[0] = svr_ask[0] = svr_yes[0] = '\0';
     svr_file(SVR_LAST, "this game");
     svr_file(SVR_OLD, "an older game");
@@ -153,6 +155,8 @@ TEST(wc3_score_replay, saving_over_a_replay_asks_first) {
     svr_command(2, save);
     T_EQ(svr_asks, 1u);
     T_STREQ(svr_ask, "Fixture overwrite replay '" SVR_OLD "'?"); /* the replay's own name, whatever its case typed */
+    T_EQ(svr_icon, UI_LoadTexture("UI\\Widgets\\Glues\\dialogbox-question.blp", false));
+    T_ASSERT(svr_icon != 0);
     T_STREQ(svr_yes, UI_WINDOW_CLOSE_COMMAND_PREFIX "scorescreen_replay_save \"" SVR_OLD "\" yes");
     T_STREQ(svr_read(SVR_OLD), "an older game");
     T_EQ(svr_closes, 0u);
