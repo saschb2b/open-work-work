@@ -26,10 +26,17 @@ Issue [#553](https://github.com/saschb2b/open-work-work/issues/553).
    (`Online_HoldPeer(..., false)`), and a released peer outside the room is closed like any departed member.
 3. **Loss.** The P2P close marks the peer closed; `SV_ReapZombieClients` sees `Online_ConnectionLost` and drops the
    client, and `SV_RejoinDrop` holds the slot (LOST) exactly as a LAN timeout does.
-4. **The list.** `CL_OnlineRefresh` (each Internet search) reads the newest `rejoin.txt` entry whose host is an
-   `eos:` address (`CL_RejoinOnline`); `CL_OnlineGame` lists it after the service's rooms with `rejoin` set, and
-   `OnlineList_Row` shows `<map file> (in progress - rejoin)` with `-` for players. Its map state is Yes when the
-   map is here, Downloads on join otherwise (the rejoin fetches it first, `CL_RejoinSignon`).
+4. **The list.** `CL_OnlineRefresh` (each Internet search, every 15 s) reads the newest `rejoin.txt` entry whose
+   host is an `eos:` address (`CL_RejoinOnline`) and asks that host: `Online_Probe(host)` opens a P2P path to its
+   Product User ID outside any room (`online.probing`; Join, Host, Rejoin and Leave end it, a closed path ends only
+   the probe), and the client sends the connectionless `info`. The host's server answers every `info`
+   (`SV_LanInfo`), but its transport admits only a held player, so an answer means the game runs and waits for this
+   player. `CL_ReadPacketMessage` lets that answer through while disconnected, and `CL_OnlineRejoinInfo` lists the
+   row when its `game` key is the kept id, with the answer's `hostname`, `host`, `players` and `slots`; `OnlineList_Row`
+   shows `<game name> (in progress - rejoin)` and `players/slots`, and Join takes it even when the game is full
+   (`OnlineList_Joinable`). A search keeps a listed row while it asks again; a question unanswered by the next search
+   drops it, so a game that ended leaves the list within one refresh. Its map state is Yes when the map is here,
+   Downloads on join otherwise (the rejoin fetches it first, `CL_RejoinSignon`).
 5. **Rejoin.** Join on that row runs `CL_ConnectRejoin` with the stored entry. Over EOS it calls
    `Online_Rejoin(host)` instead of requiring a room: the guest's adapter opens P2P to the host's Product User ID
    alone (`online.rejoining`; `Online_InLobby` is true for it, so `CL_FramePrepare` does not drop the connect). EOS
@@ -39,16 +46,16 @@ Issue [#553](https://github.com/saschb2b/open-work-work/issues/553).
    every other connect over EOS after Start. EOS resends the connect every second until answered; each copy is a new
    claim on the same map player, in order, before the guest's `new` (`server_rejoin_eos.*` checks one holder).
 7. **Refusal.** The client takes `client_reject` with attempt 0 from an EOS host. A refused or unanswered Internet
-   rejoin forgets its game (`CL_RejoinFailed`), since the list does not ask the host first; a LAN rejoin keeps its
-   token.
+   rejoin forgets its game (`CL_RejoinFailed`), so the next search asks about an older kept Internet game (the list
+   asks only the newest one's host); a LAN rejoin keeps its token.
 
 No wire message changed: `svc_rejoin`, the connect userinfo and `client_reject` are protocol 29's. Lobby attributes
 did not change either.
 
 ## Not covered yet
 
-- The row is the newest stored Internet game, not one its host confirmed: a game that ended stays listed until a
-  rejoin of it fails ([#1236](https://github.com/saschb2b/open-work-work/issues/1236)).
+- Only the newest kept Internet game's host is asked: a newer game that ended without a failed rejoin hides an older
+  one that still runs.
 - No Rejoin button on the disconnect screen ([#1237](https://github.com/saschb2b/open-work-work/issues/1237)).
 - A rejoin from another install (another Product User ID) is not admitted: the host holds the ID that began.
 - The adapter half was not built against the SDK or run live: this fork's CI has no EOS job
@@ -59,9 +66,9 @@ did not change either.
 | Command | What it covers |
 | --- | --- |
 | `tools/oww.py test server-net 'server_rejoin_eos.*'` | An `NA_EOS` guest gets a token, its loss holds the slot (LOST), its mid-game connect with the token takes map player 1 back through `SV_ConnectionlessPacket` (repeats included), `begin` gives RETURNED; a wrong token is refused with attempt 0, a connect without one is still dropped |
-| `tools/oww.py test wc3-engine 'client_session.internet_list*'` | The rejoin row, and a refusal over EOS ending the connect with the host's reason and forgetting the game |
+| `tools/oww.py test wc3-engine 'client_session.internet_*'` | The row only after its host's `info` names the kept game (not another host's answer, not another game, not a lobby), with the answer's name, host and players; kept while the next search asks, dropped when that goes unanswered; a refusal over EOS ending the connect with the host's reason and forgetting the game |
 | `tools/oww.py test wc3-engine 'client_rejoin.a_failed*'` | `CL_RejoinOnline` picks the newest Internet game behind a newer LAN one; `CL_RejoinFailed` forgets an Internet game and keeps a LAN one |
-| `tools/oww.py test menu 'online_list.a_rejoin*'` | The row's text and Join |
+| `tools/oww.py test menu 'online_list.a_rejoin*'` | The row's text (the map's file without an answer's name, the game name and players with one) and Join, a full game included |
 
 End to end there is no local run: an Internet game needs the EOS SDK and the deployment's credentials
 ([live acceptance](epic-online-services.md#github-eos-checks)). `tools/lan_pair.py --guest native --rejoin` runs
