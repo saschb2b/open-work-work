@@ -337,6 +337,13 @@ static cstring_t GameSetup_WatcherName(void) {
  * lobby made, not from the map's players, so a lobby without map info has none. */
 static bool GameSetup_WatchRow(uint32_t slot) { return setup.watch_at && slot >= setup.watch_at; }
 
+/* 1.29.2 draws a popup the player cannot change as a plain box, without its arrow (measured, #827): its own name, the
+ * other players' rows and the Open rows on a guest's screen, every row of a saved game's lobby; and a race under
+ * Random Races or an observer's. `arrow` is the popup's own (PopupArrowFrame) when NULL. */
+static void GameSetup_UpdateArrow(frameDef_t *popup, frameDef_t *arrow, bool hide) {
+    if (popup) UI_SetHidden(arrow ? arrow : UI_FindChildFrame(popup, popup->Popup.ArrowFrame), popup->disabled || hide);
+}
+
 /* A row's popups as 1.29.2's LAN lobby enables them (measured, issue #572): each player its own race, team, colour
  * and handicap where the map leaves them open (GameSetup_MayPick), the host also every computer's and the name popup
  * of every slot but its own (open, close, kick). Another player's choices are disabled for the host too. */
@@ -352,11 +359,16 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     index = (uint32_t)(row - setup.slots), local = index == setup.local_slot;
     /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
     UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local && !setload.name[0]); /* a save's rows are fixed */
-    UI_SetHidden(UI_FindChildFrame(name, name->Popup.ArrowFrame), local);
     UI_SetEnabled(row->frames.RaceMenu, GameSetup_MayPick(index, LOBBY_PICK_RACE));
     UI_SetEnabled(row->frames.TeamButton, GameSetup_MayPick(index, LOBBY_PICK_TEAM));
     UI_SetEnabled(row->frames.ColorButton, GameSetup_MayPick(index, LOBBY_PICK_COLOR));
     UI_SetEnabled(row->frames.HandicapMenu, GameSetup_MayPick(index, LOBBY_PICK_HANDICAP));
+    GameSetup_UpdateArrow(name, NULL, false);
+    GameSetup_UpdateArrow(row->frames.RaceMenu, NULL,
+                          GameSetup_RandomRaces() || setup.configs[index].team == LOBBY_TEAM_OBSERVER);
+    GameSetup_UpdateArrow(row->frames.TeamButton, row->frames.TeamButtonArrow, false);
+    GameSetup_UpdateArrow(row->frames.ColorButton, row->frames.ColorButtonArrow, false);
+    GameSetup_UpdateArrow(row->frames.HandicapMenu, NULL, false);
 }
 
 /* One line into GameChatroom's TEXTAREA, which keeps its TextAreaMaxLines (128) and scrolls them (issue #524: a TEXT
@@ -949,9 +961,6 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
                                GameSetup_SlotTypeName(config->type, config->difficulty, config->name));
     GameSetup_SetTextIfPresent(row->race_text, "%s", watcher ? GameSetup_WatcherName() :
                                GameSetup_RaceName(row, GameSetup_RandomRaces() ? kPlayerRaceNone : config->race));
-    if (row->frames.RaceMenu)
-        UI_SetHidden(UI_FindChildFrame(row->frames.RaceMenu, row->frames.RaceMenu->Popup.ArrowFrame),
-                     GameSetup_RandomRaces() || watcher);
     GameSetup_SetTextIfPresent(row->handicap_text, "%s",
                                watcher ? UI_GetString("NA") : GameSetup_HandicapName(row, config->handicap));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
