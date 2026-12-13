@@ -27,11 +27,23 @@ for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mp
 | Field | Of | Plays | Code |
 |---|---|---|---|
 | `Effectsound` | the cast ability | once, when the cast takes effect: after its `EVENT_PLAYER_UNIT_SPELL_EFFECT` triggers, unless they cut the cast | `spell_effect_due` (`skills/s_spell.c`) calls `G_CastEffectSound` (`g_ability_sound.c`) |
+| `Effectsound` | an item ability used without a cast (`A_ITEM_USE`) | once, at the unit, when a powerup is picked up or an instant item is used from the inventory and its use succeeds | `G_PickupItem`, `G_UseItemWithController` (`g_items.c`) call `G_CastEffectSound` |
 | `Effectsoundlooped` | a buff | from the buff's art entity (`s.sound`) while the buff lasts, or from an effect on its holder that shows nothing when the buff has no `TargetArt`; it stops with the buff | `G_BuffHasLastingEffect`, `G_SpawnStatusEffectTarget` (`g_effects.c`) |
 | both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
 
 The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
-before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment are not measured.
+before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment for a cast are not
+measured.
+
+**Powerups, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav`, a Paladin told to pick up Gold Coins,
+Bundle of Lumber and Glyph of Ultravision four seconds apart, music and the unit, ambient and combat volume groups at
+0, then the same with the UI group at 0 too; onsets from the WAV's 10 ms loudness): each pickup sounds within about
+0.1 s, and the sound is the ability's: `ReceiveGold.wav` (0.59 s), `BundleOfLumber.wav` (1.35 s), `Tomes.wav` for
+`AIgu`'s `PowerupSound` (1.77 s), matched by length and envelope. Muting the UI group leaves them as loud (a spell
+sound, `WANT3D` in `AbilitySounds.slk`); with it on, the quiet `ItemGet` (`PickUpItem.wav`, volume 60) starts just
+before. The item abilities that name a one-shot are `AIgo`, `AIlu`, `AIgu`, `AIgf`, `AIrb`, `AIrv` (powerups),
+`AIpz` and `AIxk`. Whether a rune that finds no target (Rebirth with no corpse) still sounds is not measured: ours
+plays only when the use succeeds.
 
 **A handler that plays the same one-shot is not a second play.** Twelve skill files play their ability's sound
 themselves, most in `A_EXECUTE`, just after the cast path played it. `G_CastEffectSound` remembers the ability, frame
@@ -45,14 +57,20 @@ this way. Of the stock buffs only four name a loop and no `TargetArt` in their `
 `Bcyc`/`Bcy2` (whose art is `AbilityBuffData.slk`'s), Tornado's `BNto` on the Tornado (`TornadoLoop`) and Aerial
 Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect (issue #756).
 
+**Aerial Shackles, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav`: a Dragonhawk Rider shackling a
+paused Wind Rider, told to Stop 10 s later; music and the unit, movement, combat, fire and ambient volume groups at
+0): during the channel `GetUnitAbilityLevel(caster, 'Bmlc')` is 1 beside the victim's `Bmlt`, and
+`MagicLariatLoop1.wav` (3.23 s, its period plain in the loudness) loops from about 1.5 s after the cast's one-shot
+until about 1 s after Stop. So `aerial_shackles_execute` puts the `BuffID` pair's first buff on the caster for the
+channel's duration with its target art enabled, and the art-less marker sounds the loop; `shackles_unmark` takes it
+off when the channel ends, unless a replacing cast of the same caster still channels. Only `Bmlt` locks movement and
+attacks (`S_HumanCanAttack`, `S_HumanMoveFactor`).
+
 ## Not played yet
 
-- **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
-  (`aerial_shackles_execute`), so the caster carries nothing to sound from.
 - **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
   Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
-- **Abilities that are not cast:** item powerups used on pickup (`A_ITEM_USE`, `PowerupSound`, `ReceiveGold`),
-  loading and unloading (`LoadUnload`), Acolyte mining.
+- **Abilities that are not cast:** loading and unloading (`LoadUnload`), Acolyte mining (`Aaha`, `AcolyteMining`).
 - **A buff's one-shot** (`BNsl`, `SoulPreservation`).
 
 ## Tests
@@ -60,4 +78,8 @@ Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect
 `games/warcraft-3/game/tests/t_ability_effect_sound.c` (`wc3_ability_effect_sound.*`): a cast plays its one-shot
 once and its buff's loop sounds until expiry; Disenchant, whose handler plays its own, plays it once; rows that name
 nothing play nothing. `t_buff_loop_without_art.c` (`wc3_buff_loop_without_art.*`): a buff with a loop and no art
-sounds it from an effect without a model until it expires.
+sounds it from an effect without a model until it expires. `t_item_use_effect_sound.c`
+(`wc3_item_use_effect_sound.*`): Gold Coins picked up, and an item with the same ability used from the inventory,
+play its one-shot once at the unit; a powerup whose rows name nothing plays none. `t_shackles_caster_loop.c`
+(`wc3_shackles_caster_loop.*`): the caster carries `Bmlc` and its loop until the channel ends, and a replacing cast
+keeps its marker when the old thinker ends.

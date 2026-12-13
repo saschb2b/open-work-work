@@ -39,6 +39,7 @@
 #define MOVE_REGROUP_STUCK 10 // ticks of 100 ms; not measured: a laggard blocked this long is not waited for, so a member that cannot get on does not hold the group for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
+#define MOVE_ZERO_COLLISION_WALK 13.0f // world units; the radius a walking unit of collision 0 meets other walkers with: of 1.29.2's Shades of collision 0 walking head-on, one stood on lines up to 24 apart and neither on lines 28 apart, so a pair meets within 24 to 28 (#969)
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
 #define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
 #define MOVE_TURN_STEP 30 // ms; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030): one global timer turns every mover by at most its turnRate once per update, 3 or 4 updates a 100 ms tick
@@ -478,13 +479,22 @@ bool M_UnitMoveDisabled(edict_t const *ent) {
     return unit_movement_class(ent) == WC3_MOVE_DISABLED;
 }
 
+/* The radius a unit meets a walker with. A unit of collision 0 and no Ghost is no obstacle while it stands, but a
+ * walking one meets other walkers as one of collision MOVE_ZERO_COLLISION_WALK does: in 1.29.2 a Shade of collision 0
+ * walked straight through an idle one, yet of two walking head-on one stood 0.7 s while the other stepped round it, and
+ * an overtaken one stood 0.6 s (#969, unit-placement-cells.md). They walked through each other here, so Wintermaul's
+ * waves never crowded in their lanes. */
+static float move_walker_radius(edict_t const *ent) {
+    return ent->collision > 0.0f ? ent->collision : unit_is_walking(ent) ? MOVE_ZERO_COLLISION_WALK : 0.0f;
+}
+
 /* BoxEdicts predicate: solid units/buildings sharing this mover's collision
- * layer.  Excludes self, hollow entities, zero-collision entities (waypoints,
- * effects, missiles), and the opposite air/ground layer (flyers and ground
- * units pass through each other). */
+ * layer.  Excludes self, hollow entities, zero-collision entities that are not
+ * walking (waypoints, effects, missiles, an idle unit of collision 0), and the
+ * opposite air/ground layer (flyers and ground units pass through each other). */
 static bool filter_blockers(edict_t const *ent) {
     destructable_t const *dstr;
-    if (ent == trymove_self || IS_HOLLOW(ent) || ent->collision <= 0.0f)
+    if (ent == trymove_self || IS_HOLLOW(ent) || move_walker_radius(ent) <= 0.0f)
         return false;
     /* Ghost (Visible) Aeth: 1.29.2's units walked straight through a ward and through a unit given it. */
     if (ent->runtime.flags & UNIT_BALANCE_GHOST_VISIBLE)
@@ -678,7 +688,8 @@ static bool move_is_valid_policy(edict_t *self, vec2_t const *cand,
      * the unit jump clean over it.  BoxEdicts tests each entity's bounds (which
      * already extend by its own collision radius), so inflating by self's radius
      * is enough to catch any blocker within rr of the corridor. */
-    float const reach = self->collision + 1.0f;
+    float const reach = move_walker_radius(self) + MOVE_ZERO_COLLISION_WALK + 1.0f;  /* a walker of collision 0 links
+                                                                                    * as a point but meets this wide */
     float const ox = self->s.origin2.x, oy = self->s.origin2.y;
     box2_t const box = {
         { (ox < cand->x ? ox : cand->x) - reach, (oy < cand->y ? oy : cand->y) - reach },
@@ -688,7 +699,7 @@ static bool move_is_valid_policy(edict_t *self, vec2_t const *cand,
     uint32_t const num = gi.BoxEdicts(&box, trymove_colliders, MAX_MOVE_COLLIDERS, filter_blockers);
     FOR_LOOP(i, num) {
         edict_t *const b = trymove_colliders[i];
-        float const rr = self->collision + b->collision;
+        float const rr = move_walker_radius(self) + move_walker_radius(b);
         /* Swept test: the unit's whole PATH this tick (origin -> cand) must
          * clear b, not just the endpoint — otherwise a fast unit (step ~one
          * cell) jumps clean over a smaller unit between ticks.  Mirrors WC3's

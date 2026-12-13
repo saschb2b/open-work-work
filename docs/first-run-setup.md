@@ -186,8 +186,9 @@ first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at th
 - **Drag and drop**: dropping the folder, or a file inside it such as `War3.mpq`, onto the window uses that folder.
 - **Messages** say exactly what is wrong. For a folder without `War3.mpq`: "There is no War3.mpq in …, choose the
   folder that contains War3.mpq". For Reforged: "That is Warcraft III: Reforged …".
-- **Nothing found**: the title reads "Warcraft III Not Found", and an empty state explains which folder is needed and
-  where Battle.net, copied-folder and Steam Deck users find it (1.29.2; the discs' own versions are refused).
+- **Nothing found**: the title reads "Find Warcraft III" (the first start's normal state, not an error: the AppImage
+  catalog's screenshot check reads "Not Found" as one), and an empty state explains which folder is needed and where
+  Battle.net, copied-folder and Steam Deck users find it (1.29.2; the discs' own versions are refused).
 
 Controller: D-pad, A select, X choose folder, Y search again, B back or quit.
 
@@ -258,7 +259,11 @@ written in Noto Sans, the accent blue, and nothing plays.
 Layout is in FDF units (screen height 0.6) on a 720-pixel reference grid (`SETUP_PX(n)`, `client/cl_launcher.h`),
 so the page scales with the window. Dialogs (the chooser, Settings) are bordered cards on a centred 0.8-wide canvas;
 a dialog dims the page under it, the title bar stays lit. Text switches to a scene of one unit per 2000 window
-pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. **TODO:** lay out in screen pixels
+pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. Text has a least size of 8 font
+units (16 pixels) at 720 pixels high and above; a shorter window, down to its 800 by 450 minimum, scales that floor
+with it (`CL_SetupFont`), so the page is the 720 layout made smaller and its text stays inside its boxes. (A fixed
+floor made the text 1.8 times too large at 450 pixels, the AppImage catalog's 800 by 600 test screen: the empty
+state ran under the buttons. `launcher.small_window_scales_the_reference_fonts` holds it.) **TODO:** lay out in screen pixels
 at the desktop's scale, as the editor does ([UI scale](editor/ui-scale.md)), so the page reflows instead of growing
 with the window.
 

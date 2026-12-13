@@ -169,6 +169,13 @@ Such a copy:
 - stages nothing, so the next start has nothing to apply. **Restart** `execv`s the AppImage again, and the
   runtime mounts the new one.
 
+AppImage tools update the same file without the game. `dist-scripts/linux/package.sh` writes the update information
+`gh-releases-zsync|saschb2b|open-work-work|latest|Open-Work-Work-*-x86_64.AppImage.zsync` into the runtime's
+`.upd_info` section (at its offset in the file, as `appimagetool -u` would; the build has no appimagetool) and runs
+`zsyncmake` on the finished AppImage, so each release carries `Open-Work-Work-X.Y.Z-x86_64.AppImage.zsync` beside it.
+`./Open-Work-Work-X.Y.Z-x86_64.AppImage --appimage-updateinformation` prints the string; AppImageUpdate, AppImageLauncher
+and Gear Lever read it and download only the changed blocks. The AppImage catalog's test asks for it.
+
 ### HTTPS
 
 Neither client follows a redirect by itself. Every hop is checked by `UPD_UrlAllowed`: HTTPS on the default port,

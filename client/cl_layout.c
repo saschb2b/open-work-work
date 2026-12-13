@@ -446,7 +446,8 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .color = color,
                 .halign = label->textalignx,
                 .valign = label->textaligny,
-                .icons = cl.pics,
+                /* An unconditional icon table turned a map's literal <Icon,1> into a picture (#534). */
+                .icons = label->flags & UILABEL_ICONS ? cl.pics : NULL,
                 .lineHeight = 1.33,
                 .lineAdvance = label->lineheight / UI_FRAMEPOINT_SCALE,
                 /* FDF shadow offsets point up for positive y; the screen's y points down. */
