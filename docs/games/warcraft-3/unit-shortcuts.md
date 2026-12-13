@@ -46,7 +46,11 @@ The button art uses `UnitProfile.art`, the same unit icon source used by train/r
 
 - is alive, visible, in use, and a monster unit;
 - is not a building or training-queue entity;
-- has worker capability from authored unit data: a non-empty construction list, or `Ahar` for harvest-only/custom workers;
+- has worker capability from authored unit data: a non-empty construction list, `Ahar` for harvest-only/custom workers,
+  or the Worker classification (`peon` in UnitBalance's `type`, `UNIT_TYPE_PEON`). Hero Line Wars 9.3's Wisp has only
+  the last (its map clears its abilities and build list) and 1.29.2 lists it on the button, count 1, while it stands.
+  Whether a builder or harvester without the classification counts in 1.29.2 is not measured.
+  Test: `wc3_idle_worker_classification.*`;
 - is not inside a Gold Mine;
 - is not holding position;
 - is in a plain `stand` move with no active ability.
