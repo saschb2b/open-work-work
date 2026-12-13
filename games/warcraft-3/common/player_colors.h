@@ -12,7 +12,8 @@ typedef enum {
     WC3_PLAYER_COLORS_COUNT,
 } wc3PlayerColors_t;
 
-#define WC3_PLAYER_COLORS_DEFAULT WC3_PLAYER_COLORS_REFORGED // palette; r_player_colors' default and any unknown value
+/* 1.29.2's own colours by default, the owner's choice of 2026-12-13; it was Reforged. */
+#define WC3_PLAYER_COLORS_DEFAULT WC3_PLAYER_COLORS_CLASSIC // palette; r_player_colors' default and any unknown value
 #define WC3_PLAYER_COLOR_COUNT 28u // colour IDs; 1.29's 24 players (red to peanut), then the 4 neutral players' black
 
 /* A colour ID's 0xRRGGBB in a palette; an ID past the table draws as the first, as the renderer's TEAM_INDEX does. */
