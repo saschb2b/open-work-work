@@ -48,6 +48,7 @@
 #include "ed_workspace.h"
 #include "ed_batch.h"
 #include "ed_agent.h"
+#include "ed_history.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -422,7 +423,7 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
 
 /* The name as text: an Object Editor edit's says what it changed (ed_object_undo.c), a Trigger Editor edit's is one of
  * that module's own strings; an AI request's or a named batch's says so (ed_batch.c). */
-static cstring_t Ed_CmdText(edCmd_t const *cmd) {
+cstring_t Ed_CmdText(edCmd_t const *cmd) {
     bool const objs = cmd->kind == CMD_OBJECTS && cmd->rec.objs->name[0];
     cstring_t const name = objs ? cmd->rec.objs->name : cmd->kind == CMD_TRIGGERS ? Ed_TrigCmdName(cmd->rec.trig)
                          : Ed_Text(Ed_CmdName(cmd));
