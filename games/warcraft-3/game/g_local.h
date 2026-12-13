@@ -3577,6 +3577,7 @@ void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
 void G_BotMoveEnded(edict_t *);
+void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
