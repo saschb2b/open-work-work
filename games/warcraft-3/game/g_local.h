@@ -2888,6 +2888,7 @@ struct gevent_s {
     float limitval;
     float limit_seen; /* player-state events: the state as the last frame's check saw it (G_CheckPlayerStateEvents) */
     cstring_t variable;
+    uint32_t since; /* level.events.write when registered: an event queued before it never reaches it (#937) */
     bool inuse;
     uint32_t handle_generation;
     uint8_t generation_exhausted;

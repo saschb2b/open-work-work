@@ -204,7 +204,7 @@ event_t *G_MakeEvent(EVENTTYPE type) {
         event_t *evt = &level.events.handlers[i];
         uintptr_t generation = evt->handle_generation;
         memset(evt, 0, sizeof(*evt)); evt->handle_generation = generation;
-        evt->inuse = true; evt->type = type;
+        evt->inuse = true; evt->type = type; evt->since = level.events.write;
         uint64_t *mask = G_EventTypeMask(type);
         if (i >= level.events.registry_high_water) level.events.registry_high_water = i + 1;
         if (mask) mask[i / 64] |= UINT64_C(1) << (i % 64);

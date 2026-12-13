@@ -265,6 +265,24 @@ replacement and shutdown free it (`G_FreeEventQueue`). Tests:
 Queued dispatch still differs from retail in order: a trigger that reads state
 changed later in the same call (for example a unit's level after
 `SetHeroLevel` returns) sees the final state, not the state at its event.
+`GetIssuedOrderId` is such state: it reads the unit's last issued order, so a
+trigger for an earlier order queued in the same call reads the later one.
+
+## A trigger registered late
+
+A trigger registered after an event was queued never runs for it (#937). Each
+registration (`G_MakeEvent`) keeps `event_t.since`, the queue's `write` ordinal
+when it was made, and `G_ExecuteEvent` passes over a registration whose `since`
+is after the event's ordinal. Measured in 1.29.2 on Lost Temple
+(`ai-heal-beat.j`, in the AI workers' notes): in `main`, Footman F was ordered
+`stop`, a Priest was made (its `healon`), then T1 was registered on player 0's
+`EVENT_PLAYER_UNIT_ISSUED_ORDER`, then F was ordered `holdposition`, and T1 ran
+for `holdposition` only; in a timer, F was ordered `stop` and T2 registered
+right after, and only T1 ran for it. The engine ran T1 three times and T2 for
+the `stop`: every trigger registered before the frame's pass heard every event
+queued in it, so issued-order triggers registered in a map's `main` heard the
+orders its preplaced units were given there. The ordinal is saved with the
+registration (save version 204). Test: `t_event_registered_late.c`.
 
 ## Diagnostics
 

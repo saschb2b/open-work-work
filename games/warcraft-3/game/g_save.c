@@ -234,7 +234,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 61: movement_t.yield_until, a walker standing aside while another steps round it (native 201). */
 /* Browser version 62: movement_t.leg_started, when a group's leg began, for its wait for a straggler (native 202). */
 /* Browser version 63: edict_t.hurt_time, the last damage a unit took, whom the AI heals (native 203). */
-static uint32_t const save_version = 63;
+/* Browser version 64: event_t.since, the queue ordinal a trigger registration starts at (native 204). */
+static uint32_t const save_version = 64;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -331,7 +332,9 @@ static uint32_t const save_version = 63;
 /* Version 202 adds movement_t.leg_started: the time the current leg began; a group waits for a member far behind only
  * once its leg has walked 3.5 s (#718). */
 /* Version 203 adds edict_t.hurt_time: the level.time of a unit's last damage, the friend the AI heals first (#804). */
-static uint32_t const save_version = 203;
+/* Version 204 adds event_t.since: the event queue's ordinal when a trigger event was registered; an event queued
+ * before it never reaches it (#937). */
+static uint32_t const save_version = 204;
 
 #endif
 
@@ -587,6 +590,7 @@ static field_t const save_event_fields[] = {
     F(gevent_s, limitval, F_FLOAT),
     F(gevent_s, limit_seen, F_FLOAT),
     F(gevent_s, variable, F_LSTRING),
+    F(gevent_s, since, F_INT),
     F(gevent_s, inuse, F_INT),
     F(gevent_s, handle_generation, F_INT),
     F(gevent_s, generation_exhausted, F_INT),
