@@ -2861,15 +2861,26 @@ void R_DrawSprite(drawSprite_t const *sprite) {
     MDLX_DrawSpriteInstance(sprite, sprite->tint); /* zero alpha draws untinted */
 }
 
-/* A ping plays its birth once from its start, then loops its stand from the birth's end (wc3_minimap_ping_anims, as
- * 1.29.2 plays Minimap-Ping.mdl, #749). It looped Stand on the scene clock for every kind. */
-void R_DrawMinimapPing(drawMinimapPing_t const *ping) {
+/* A ping plays its birth once from its start, then loops its stand from the birth's end, then plays its death once
+ * from its end (wc3_minimap_ping_anims, as 1.29.2 plays Minimap-Ping.mdl, #749). Answers whether anything of the
+ * ping was left to draw: false once its death has played, at once for a model without one. The client dropped every
+ * ping at its duration, so the death never showed. */
+bool R_DrawMinimapPing(drawMinimapPing_t const *ping) {
     wc3MinimapPingAnims_t const anims = wc3_minimap_ping_anims(ping->flags);
-    uint32_t length = 0;
-    bool const born = !anims.birth || !R_GetModelAnimationDuration(ping->model, anims.birth, &length) ||
-        tr.viewDef.time - ping->start_time >= length;
-    cstring_t const anim = born ? anims.stand : anims.birth;
-    R_DrawSprite(&MAKE(drawSprite_t, .model = ping->model, .anim = anim, .x = ping->x, .y = ping->y, .start_time = ping->start_time + (born ? length : 0), .id = ping->id, .tint = ping->tint));
+    uint32_t const now = tr.viewDef.time;
+    uint32_t length = 0, start;
+    cstring_t anim;
+    if ((int32_t)(now - ping->end_time) >= 0) {
+        if (!R_GetModelAnimationDuration(ping->model, anims.death, &length) || now - ping->end_time >= length)
+            return false;
+        anim = anims.death, start = ping->end_time;
+    } else {
+        bool const born = !anims.birth || !R_GetModelAnimationDuration(ping->model, anims.birth, &length) ||
+            now - ping->start_time >= length;
+        anim = born ? anims.stand : anims.birth, start = ping->start_time + (born ? length : 0);
+    }
+    R_DrawSprite(&MAKE(drawSprite_t, .model = ping->model, .anim = anim, .x = ping->x, .y = ping->y, .start_time = start, .id = ping->id, .tint = ping->tint));
+    return true;
 }
 
 /* Warcraft III can replace the platform cursor with its authored animated MDX cursor. */

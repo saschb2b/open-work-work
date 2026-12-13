@@ -2308,27 +2308,14 @@ uint32_t IsItemIdSellable(jass_t *j) {
 // 1.29 additions
 // **************
 
-/* These name slots in the map's own layout: 12 players and neutrals 12-15, or 24 and 24-27 for a 1.29+ map. */
-uint32_t GetPlayerNeutralPassive(jass_t *j) {
-    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_PASSIVE));
-}
-uint32_t GetPlayerNeutralAggressive(jass_t *j) {
-    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE));
-}
-/* A map's own player count: 24 for a 1.29+ map, 12 for a classic one, whose Blizzard.j loops then stop at its last
- * player instead of reaching slots 12-23 it does not have. */
-uint32_t GetBJMaxPlayers(jass_t *j) {
-    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo));
-}
-uint32_t GetBJPlayerNeutralVictim(jass_t *j) {
-    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM));
-}
-uint32_t GetBJPlayerNeutralExtra(jass_t *j) {
-    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_EXTRA));
-}
-uint32_t GetBJMaxPlayerSlots(jass_t *j) {
-    return jass_pushinteger(j, G_PlayerMapSlot(MAX_PLAYERS - 1) + 1);
-}
+/* 1.29's layout on every map, as 1.29.2 answered on a classic one too (#899): 24 players, the neutrals 24-27, 28 slots.
+ * They used to name a classic map's own slots, 12 players and neutrals 12-15. */
+uint32_t GetPlayerNeutralPassive(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_PASSIVE); }
+uint32_t GetPlayerNeutralAggressive(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_AGGRESSIVE); }
+uint32_t GetBJMaxPlayers(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_AGGRESSIVE); }
+uint32_t GetBJPlayerNeutralVictim(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_VICTIM); }
+uint32_t GetBJPlayerNeutralExtra(jass_t *j) { return jass_pushinteger(j, PLAYER_NEUTRAL_EXTRA); }
+uint32_t GetBJMaxPlayerSlots(jass_t *j) { return jass_pushinteger(j, MAX_PLAYERS); }
 uint32_t ConvertVersion(jass_t *j) {
     API_ALLOC(uint32_t, version);
     *version = jass_checkinteger(j, 1);

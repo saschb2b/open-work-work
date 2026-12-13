@@ -66,15 +66,17 @@ static inline wc3MinimapColorKind_t wc3_minimap_ordinary_color_kind(wc3MinimapCo
 }
 
 /* The sequences of the MinimapIndicator model (Minimap-Ping.mdl) a ping plays: `birth` once from its start (NULL for
- * none), then `stand` in a loop. Measured in 1.29.2 (#749, docs/games/warcraft-3/alerts-and-minimap-pings.md): a plain
- * ping loops Stand from its first frame; an attack alert opens with Birth, red wedges converging from the minimap's
- * corners; extra effects (PingMinimapEx, the signal) open with AllyPing Birth, a "!" a large circle expands from,
- * then loop AllyPing Stand. Read by R_DrawMinimapPing. */
-typedef struct { cstring_t birth, stand; } wc3MinimapPingAnims_t;
+ * none), then `stand` in a loop until its duration is over, then `death` once. Measured in 1.29.2 (#749,
+ * docs/games/warcraft-3/alerts-and-minimap-pings.md): a plain ping loops Stand from its first frame; an attack alert
+ * opens with Birth, red wedges converging from the minimap's corners; extra effects (PingMinimapEx(..., true), the
+ * signal) open with AllyPing Birth, a "!" a large circle expands from, then loop AllyPing Stand; PingMinimapEx(...,
+ * false) is a plain ping. Each fades out past its duration (Death, AllyPing Death). Read by R_DrawMinimapPing. */
+typedef struct { cstring_t birth, stand, death; } wc3MinimapPingAnims_t;
 
 static inline wc3MinimapPingAnims_t wc3_minimap_ping_anims(uint32_t flags) {
-    if (flags & MINIMAP_PING_EXTRA_EFFECTS) return (wc3MinimapPingAnims_t){ "AllyPing Birth", "AllyPing Stand" };
-    return (wc3MinimapPingAnims_t){ flags & MINIMAP_PING_ALERT ? "Birth" : NULL, "Stand" };
+    if (flags & MINIMAP_PING_EXTRA_EFFECTS)
+        return (wc3MinimapPingAnims_t){ "AllyPing Birth", "AllyPing Stand", "AllyPing Death" };
+    return (wc3MinimapPingAnims_t){ flags & MINIMAP_PING_ALERT ? "Birth" : NULL, "Stand", "Death" };
 }
 
 static inline cstring_t wc3_minimap_skin_key(wc3MinimapContact_t contact) {

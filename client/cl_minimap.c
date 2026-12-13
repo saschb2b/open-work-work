@@ -98,14 +98,17 @@ static void CL_DrawMinimapPings(void) {
         rect_t marker;
         float pulse;
         if (!ping->active) continue;
-        if ((int32_t)(cl.time - ping->end_time) >= 0) { ping->active = false; continue; }
-        if (!re.WorldToMinimap(&ping->position, &screen)) continue;
+        bool const over = (int32_t)(cl.time - ping->end_time) >= 0;
+        if (!re.WorldToMinimap(&ping->position, &screen)) { ping->active = !over; continue; }
         if (cl.minimap_model) {
             /* Tinted as 1.29.2 tints the plain-textured Minimap-Ping.mdl (issue #574); the game's renderer picks the
-             * sequences from the flags (#749). One id per slot, so two pings keep their own animation. */
-            re.DrawMinimapPing(&MAKE(drawMinimapPing_t, .model = cl.minimap_model, .x = screen.x, .y = screen.y, .tint = ping->color, .flags = ping->flags, .start_time = ping->start_time, .id = ping));
+             * sequences from the flags (#749). One id per slot, so two pings keep their own animation. The slot
+             * stays past the duration while the renderer still draws the ping's end: 1.29.2 fades each ping out
+             * after its duration, and dropping it at the duration cut that off (#749). */
+            ping->active = re.DrawMinimapPing(&MAKE(drawMinimapPing_t, .model = cl.minimap_model, .x = screen.x, .y = screen.y, .tint = ping->color, .flags = ping->flags, .start_time = ping->start_time, .end_time = ping->end_time, .id = ping));
             continue;
         }
+        if (over) { ping->active = false; continue; }
         pulse = 3.0f + (float)((cl.time - ping->start_time) % 500) / 250.0f;
         marker = MAKE(rect_t, screen.x - pulse, screen.y - 1.0f, pulse * 2.0f, 2.0f);
         re.DrawFill(&marker, ping->color);
