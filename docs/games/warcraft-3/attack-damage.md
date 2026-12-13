@@ -304,7 +304,7 @@ is taken to be the same as the vertical one; every stock key has x = 0.
 
 A Mountain King's Bash (`AHbh` with the chance at 100%: 25 bonus damage and a stun on every hit) showed **no** text in
 the same run, although the data has `BashTextColor=255,0,0,255` (opaque blue) and the other `BashText*` keys: Bash
-sends none. The probe was a script spliced into Echo Isles (`tools/maptool -objects ... -obj AHbh.Hbh1:1=100
+sends none. The probe was a script spliced into Echo Isles (`maptool -objects ... -obj AHbh.Hbh1:1=100
 -obj AOcr.Ocr1:1=100`), the targets healed every 0.2 seconds, captured with `ffmpeg -f x11grab` from Xvfb.
 
 `wc3_combat_text.*` (`games/warcraft-3/game/tests/t_combat_text.c`) captures the writes: a table's own critical strike
