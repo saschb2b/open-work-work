@@ -3,8 +3,8 @@
  * (docs/video-and-graphics-options.md#in-game-options).
  *
  * EscMenuOptionsPanel.fdf's VideoPanel has the Gamma slider, four popup rows (Particles to Occlusion) and five
- * read-only text rows. Video keeps Gamma and puts video_rows in the popups; Graphics is a copy of VideoPanel with
- * graphics_rows in the same places and three more rows copied from Occlusion, each one step below the last.
+ * read-only text rows. Video keeps Gamma and Graphics is a copy of VideoPanel. Both pages extend the popup
+ * column with copies of Occlusion, each one step below the last.
  * The tab is a copy of VideoButton where Sound was, Sound one step down. Every position comes from the FDF's anchors
  * (UI_TakePlace).
  * The client sets each cvar (local_cvar_popup / local_cvar_slider, docs/architecture/client-windows.md).
@@ -26,7 +26,7 @@ static cstring_t const esc_text_rows[] = { "Resolution", "ModelDetail", "AnimQua
 static cstring_t const esc_gamma[] = { "GammaSlider", "GammaNotch", "GammaDarkLabel", "GammaBrightLabel" };
 
 #define ESC_SLOTS (sizeof(esc_slots) / sizeof(*esc_slots))
-_Static_assert(VIDEO_ROW_COUNT <= ESC_SLOTS, "the Video page has four popup rows");
+_Static_assert(VIDEO_ROW_COUNT <= ESC_ROWS, "the Video page fits at most seven popup rows");
 _Static_assert(GRAPHICS_ROW_COUNT <= ESC_ROWS, "the Graphics page has four popup rows and three copied below them");
 
 static frameDef_t *EscFind(frameDef_t *root, cstring_t prefix, cstring_t name, cstring_t suffix) {
@@ -35,9 +35,20 @@ static frameDef_t *EscFind(frameDef_t *root, cstring_t prefix, cstring_t name, c
     return root ? UI_FindChildFrame(root, text) : NULL;
 }
 
-/* A page's four FDF popup rows, from the top. */
-static void EscRows(frameDef_t *panel, escRow_t *rows) {
+/* Copy the last FDF row and its spacing before configuring any popup, so each copy starts from the original. */
+static void EscRows(frameDef_t *panel, optionsRow_t const *opts, uint32_t count) {
+    escRow_t rows[ESC_ROWS];
     FOR_LOOP(i, ESC_SLOTS) rows[i] = (escRow_t){ EscFind(panel, "", esc_slots[i], "Label"), EscFind(panel, "EscOptions", esc_slots[i], "Menu") };
+    for (uint32_t i = ESC_SLOTS; i < count; i++) {
+        rows[i] = (escRow_t){ UI_CloneFrameTree(rows[3].label, panel), UI_CloneFrameTree(rows[3].popup, panel) };
+        UI_TakePlace(rows[i].label, rows[3].label, rows[2].label, rows[i - 1].label);
+        UI_TakePlace(rows[i].popup, rows[3].popup, rows[2].popup, rows[i - 1].popup);
+    }
+    FOR_LOOP(i, MAX(count, ESC_SLOTS)) {
+        UI_SetHidden(rows[i].label, i >= count);
+        UI_SetHidden(rows[i].popup, i >= count);
+        if (i < count) UI_SetGameMenuOptionsRow(rows[i].label, rows[i].popup, &opts[i]);
+    }
 }
 
 /* One row: its label, its items, and the popup's action naming the cvar and each row's value for the client. */
@@ -64,14 +75,9 @@ void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, optionsRow_t
 
 /* Video: Gamma, the main menu's piecewise scale (Dark end, the FDF's "1.0" notch, Bright end), and video_rows. */
 static void EscConfigureVideo(EscMenuOptionsPanel_t *o) {
-    escRow_t rows[ESC_SLOTS];
-    EscRows(o->VideoPanel, rows);
+    EscRows(o->VideoPanel, video_rows, VIDEO_ROW_COUNT);
     UI_SetEnabled(o->GammaSlider, true);
     UI_SetOnClick(o->GammaSlider, UI_WINDOW_CVAR_SLIDER_PREFIX "r_gamma 0:%g %g:1 1:%g", OPTIONS_GAMMA_DARK, OptionsGammaNotch(o->GammaNotch, o->GammaSlider), OPTIONS_GAMMA_BRIGHT);
-    FOR_LOOP(i, ESC_SLOTS) {
-        UI_SetHidden(rows[i].label, i >= VIDEO_ROW_COUNT), UI_SetHidden(rows[i].popup, i >= VIDEO_ROW_COUNT);
-        if (i < VIDEO_ROW_COUNT) UI_SetGameMenuOptionsRow(rows[i].label, rows[i].popup, &video_rows[i]);
-    }
 }
 
 /* The Graphics page: a copy of VideoPanel without Gamma or the text rows, its rows where the Video page has them and
@@ -79,25 +85,15 @@ static void EscConfigureVideo(EscMenuOptionsPanel_t *o) {
  * stays in its FDF place, not Gamma's: there its popup touched the title, and the rows of the two pages line up. */
 static frameDef_t *EscBuildGraphics(EscMenuOptionsPanel_t *o) {
     frameDef_t *panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent), *title;
-    escRow_t rows[ESC_ROWS];
     if (!panel) {
         fprintf(stderr, "WC3 menu: could not copy VideoPanel for the Graphics page\n");
         return NULL;
     }
     snprintf(panel->Name, sizeof(panel->Name), ESC_GRAPHICS_PANEL);
-    EscRows(panel, rows);
-    for (uint32_t i = ESC_SLOTS; i < ESC_ROWS; i++) {
-        rows[i] = (escRow_t){ UI_CloneFrameTree(rows[3].label, panel), UI_CloneFrameTree(rows[3].popup, panel) };
-        UI_TakePlace(rows[i].label, rows[3].label, rows[2].label, rows[i - 1].label);
-        UI_TakePlace(rows[i].popup, rows[3].popup, rows[2].popup, rows[i - 1].popup);
-    }
+    EscRows(panel, graphics_rows, GRAPHICS_ROW_COUNT);
     FOR_LOOP(i, sizeof(esc_gamma) / sizeof(*esc_gamma)) UI_SetHidden(EscFind(panel, "", esc_gamma[i], ""), true);
     if ((title = EscFind(panel, "", "GammaLabel", ""))) UI_SetText(title, "%s", "");
     if ((title = EscFind(panel, "", "VideoTitleText", ""))) UI_SetText(title, "Graphics Options");
-    FOR_LOOP(i, ESC_ROWS) {
-        UI_SetHidden(rows[i].label, i >= GRAPHICS_ROW_COUNT), UI_SetHidden(rows[i].popup, i >= GRAPHICS_ROW_COUNT);
-        if (i < GRAPHICS_ROW_COUNT) UI_SetGameMenuOptionsRow(rows[i].label, rows[i].popup, &graphics_rows[i]);
-    }
     return panel;
 }
 

@@ -26,6 +26,7 @@ guest and computers, then with the guest on the Observer team ([observers](obser
 | An observer's Enter and Shift+Enter | both "To Observers:"; the line reads `[Observers] name: text` and reaches the observers only |
 | Ally chat and an observer | an observer never sees `[Allies]` lines; it sees `[All]` lines |
 | The Send to Player popup | lists the other players, never an observer |
+| The dialog with no other human playing (the host against a computer, an observer watching; the [pause](pause-and-modal-ui.md#multiplayer-pause) measurement's game) | Send to Player and its empty popup greyed; Allies, Observers and Everyone enabled, Everyone checked |
 | A single-player game | Enter and Shift+Enter open "Message:"; the line reads `[All] name: text` all the same (a cheat's confirmation alone has no tag, [chat cheats](chat-cheats.md)) |
 
 ### Ally Color Mode and the name's colour
@@ -53,7 +54,13 @@ not seen.
 | The game authors one prompt per line editor: two `UI_STAT_CLIENT_MESSAGE_TEXT` strings, frame value 0 for `messagemode`, 1 for `messagemode2`; the client draws the open editor's | `UI_WriteMessageInputLayout` in `game/hud/hud_multiboard.c`, `SCR_GetStringValue` in `client/cl_layout.c` |
 | `say` goes to the player's target, `say_all` to everyone; an observer's both go to the observers | `CMD_Say`, `CMD_SayAll` in `g_commands.c`, `G_ChatTarget` in `g_chat.c` |
 | The target starts unset and resolves on use: Allies when another playing player is allied (passive), else All; All in a single-player game | `G_ChatDefault`, `G_ChatTarget` |
-| `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog will, and authors the prompts again | `G_ChatToCommand` |
+| `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog does, and authors the prompts and the open Messaging dialog again | `G_ChatToCommand` |
+| F12 and the Chat button run `log`: a single-player game's Message Log, a multiplayer game's Messaging dialog | `CMD_Log` in `g_commands.c` |
+| The Messaging dialog (`ChatDialog.fdf`): a radio button per target, Enter's checked, each running `chatto`; Send to Player's names the player its popup shows | `UI_WriteChatDialog` in `game/hud/hud_chat.c`, `G_ChatChoices` |
+| The Send to Player popup: the other humans who play, rows `name<TAB>number`, action `command_popup chatto player` (the client sends `chatto player N`); its title is the private target while Enter chats to it, else the first player | `ChatPlayerPopup`, [command popups](../../architecture/client-windows.md#server-authored-cvar-controls) |
+| The history is the player's message log, a line each (the Log puts a blank line between entries); OK closes | `UI_MessageLogText` in `game/hud/hud_log.c` |
+| An observer's dialog takes only Send to Observers; the other buttons and the popup are disabled | `UI_WriteChatDialog` |
+| `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
 | The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in | `G_ChatDeliver` |
 | That colour: the player colour, or with the viewer's Ally Color Mode in the world MiscData's `TeamColorFilter` index for itself, an ally (passive) or an enemy; an observer keeps player colours (not measured) | `G_PlayerColorName` in `g_pause.c`, `G_ViewedTeamColor` in `g_teamcolor.c` |
 | Chat triggers (`TriggerRegisterPlayerChatEvent`) fire for every target | `G_PlayerChat` |
@@ -76,13 +83,21 @@ format string.
 - `wc3_save.chat_target_round_trips`: a private target survives a save.
 - `client_input.message_mode_two_has_its_own_prompt_and_command`: Shift+Enter's editor draws its own prompt and sends
   `say_all`.
+- `wc3_chat_dialog.*` in `game/tests/t_chat_dialog.c`: the Chat button opens the Messaging dialog with Enter's target
+  checked, the popup lists the other humans who play, a pick refreshes the open dialog, an observer may only pick the
+  observers, Send to Player greyed with no other human, the history, and a single-player game's Log. The fixture
+  `games/warcraft-3/tests/resources-src/TestUI/FrameDef/UI/ChatDialog.fdf` names and nests the frames as 1.29.2's
+  does.
+- `net.window_command_popup_sends_the_picked_rows_value`: the client side of the player popup.
 - `tools/lan_pair.py --chat`: a 2v2 on LAN; the host chats to its allies, to everyone and privately to an enemy, and
   the host's replay (what the server sent each client, recorded at the netchan) shows which client was sent which line.
 
 ## Not done
 
-- The Messaging dialog (F12, the Chat button): its radio buttons, player popup and Chat History. Until then `chatto`
-  is the way to pick a target.
+- Not measured in 1.29.2, so the dialog does what its controls say: a radio button takes effect at its click (retail
+  has no Cancel, only OK, and Escape was not tried); a pick in the popup also checks Send to Player; whether the Chat
+  History lists the game's text messages (`DisplayTextToPlayer`) besides chat lines, as the single-player Log does; and
+  an observer's own dialog (only Send to Observers enabled here, as its chat reaches only the observers).
 - The name's colour is the default palette's RGB, so a player on `r_player_colors` Classic sees Reforged's shade of
   it (1.29.2 has one palette). The pause lines keep player colours in every mode (not measured).
 - Ally Color Mode recolours chat names and the minimap but not yet the units in the world

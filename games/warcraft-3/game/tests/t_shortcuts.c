@@ -383,7 +383,7 @@ TEST(wc3_shortcuts, hero_function_key_requires_quick_second_press_to_center) {
     T_FEQ(client->camera.state.position.y, 144.0f, 0.001f);
 }
 
-TEST(wc3_shortcuts, hero_buttons_match_multiselect_order) {
+TEST(wc3_shortcuts, hero_buttons_follow_creation_not_multiselect_order) {
     gameClient_t *client = &game.clients[0];
     edict_t *clent;
     edict_t *heroes[3];
@@ -418,10 +418,13 @@ TEST(wc3_shortcuts, hero_buttons_match_multiselect_order) {
         G_SelectEntity(client, heroes[i]);
     }
 
+    /* The multiselect panel orders by priority; the Hero buttons, as in 1.29.2, by the order the Heroes came into
+     * play (here one frame, so edict order). */
     T_EQ(G_GetOrderedSelectedUnits(client, ordered, 3), 3);
     T_ASSERT(ordered[0] == heroes[1]);
     T_ASSERT(ordered[1] == heroes[2]);
     T_ASSERT(ordered[2] == heroes[0]);
+    FOR_LOOP(i, 3) ordered[i] = heroes[i];
 
     shortcut_root_number = 0;
     shortcut_root_extended = false;

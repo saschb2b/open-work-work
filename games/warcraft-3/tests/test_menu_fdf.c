@@ -2612,11 +2612,16 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
         mi = saved;
         return;
     }
-    /* Video: FPS Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
+    /* Video: FPS Limit in the first slot, FPS Display in the fifth, the remaining slots hidden. */
     T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
-    T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);
+    T_ASSERT(!UI_FindFrame("LightsBackdrop")->hidden && UI_FindFrame("ShadowsBackdrop")->hidden);
+    T_STREQ(UI_FindFrame("LightsLabel")->Text, "FPS Display:");
+    frameDef_t *fps = UI_FindFrame("LightsPopupMenuMenu");
+    T_STREQ(fps->OnClick, "seta scr_showfps %u");
+    T_EQ(fps->Menu.ItemCount, 4);
+    FOR_LOOP(i, fps->Menu.ItemCount) T_EQ(fps->Menu.Items[i].value, i);
     /* Graphics: Particles in its first slot, Lighting the third, Water the fourth, Sharpening the last of all seven. */
     T_STREQ(particles->OnClick, "seta r_particles %u");
     T_EQ(particles->Menu.ItemCount, 3);

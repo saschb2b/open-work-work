@@ -590,6 +590,9 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "
+/* A popup whose pick is a server command: "<prefix><command>" sends "<command> <value>", the value being the picked
+ * row's hidden text after a tab (as a list row's) or else its label. Its title shows what the server authored. */
+#define UI_WINDOW_COMMAND_POPUP_PREFIX "command_popup "
 
 typedef struct {
     uint32_t id, class_id, flags;

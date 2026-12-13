@@ -15,6 +15,7 @@
 #define BZ_WC3_WINDOW_LOG   MAKEFOURCC('L','O','G',' ') // opaque class/instance ID; identifies the singleton Message Log window
 #define BZ_WC3_WINDOW_MENU  MAKEFOURCC('M','E','N','U') // opaque class/instance ID; identifies the singleton pause menu window
 #define BZ_WC3_WINDOW_ALLIES MAKEFOURCC('A','L','L','Y') // opaque class/instance ID; identifies the singleton Allies window
+#define BZ_WC3_WINDOW_CHAT MAKEFOURCC('C','H','A','T') // opaque class/instance ID; identifies the singleton Messaging window
 #define BZ_WC3_WINDOW_RESULT MAKEFOURCC('R','S','L','T') // opaque class/instance ID; identifies the singleton victory/defeat result window
 #define BZ_WC3_WINDOW_SCORE MAKEFOURCC('S','C','O','R') // opaque WC3 score-screen modal; no client WC3 policy
 #define BZ_WC3_WINDOW_SAVE_SPLASH MAKEFOURCC('S','A','V','E') // opaque class/instance ID; the "Saving Game..." box

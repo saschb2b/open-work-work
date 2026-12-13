@@ -251,6 +251,7 @@ enum {
     AI_DEVOURING = 1 << 16, /* owns an active Devour digestion thinker */
     AI_DEVOURED = 1 << 17, /* swallowed living unit: off-world until release or digestion */
     AI_TRANSMUTE_NO_BOUNTY = 1 << 18, /* transient death-policy bit set only during Transmute conversion */
+    AI_CORPSE_FAST_DECAY = 1 << 19, /* corpse lifecycle; iocainepowder was on when decay began: each phase 16x shorter */
 };
 
 /* Authored damage category indexing combat armor multipliers; values match WC3 table order. */
@@ -818,6 +819,14 @@ typedef struct {
 /* Who a player's Enter chat line reaches (g_chat.c, issue #571): the targets of 1.29.2's chat dialog. UNSET until the
  * player's first chat or chat box, which fixes its allies or everyone; chatto picks another. */
 typedef enum { CHAT_TO_UNSET, CHAT_TO_ALL, CHAT_TO_ALLIES, CHAT_TO_OBSERVERS, CHAT_TO_PLAYER, CHAT_TO_COUNT } chatTo_t;
+
+/* What a player's Messaging dialog offers (G_ChatChoices for hud_chat.c): Enter's target, the Send to Player popup's
+ * players by number (the other humans who play) and the one it shows, and whether the player only watches. */
+typedef struct {
+    chatTo_t to;
+    uint32_t players[MAX_PLAYERS], count, shown;
+    bool watches;
+} chatChoices_t;
 
 /* Game-owned player state and HUD authoring caches; the universal client receives only authored results. */
 struct client_s {
@@ -4209,7 +4218,7 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
 #define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
 uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
-void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
+uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
 uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildAllEnabled(void);
 bool G_WorkerCanBuild(edict_t *worker, uint32_t building_id);
@@ -4343,6 +4352,7 @@ void G_InvalidateUnitShortcutsForUnit(edict_t *ent);
 void G_AlertHeroShortcutDamage(edict_t *ent);
 void G_ActivateHeroButton(edict_t *clent, uint32_t number);
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot);
+int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number);
 void G_UpdateClientUnitShortcuts(void);
 void G_ClearUnitShortcutVitals(gameClient_t *client);
@@ -4753,11 +4763,19 @@ typedef enum {
     CHAT_CHEAT_FAST = 1u << 4, /* warpten: training, construction, research and building upgrades 16 times faster */
     CHAT_CHEAT_FOOD = 1u << 5, /* pointbreak: training goes past the food cap */
     CHAT_CHEAT_TECH = 1u << 6, /* synergy: a unit's or building's own requirements are lifted */
+    CHAT_CHEAT_NO_VICTORY = 1u << 7, /* itvexesme: IsNoVictoryCheat, which Blizzard.j's AllowVictoryDefeat reads */
+    CHAT_CHEAT_NO_DEFEAT = 1u << 8, /* strengthandhonor: IsNoDefeatCheat, read the same way */
+    CHAT_CHEAT_DECAY = 1u << 9, /* iocainepowder: a corpse that begins to decay gets AI_CORPSE_FAST_DECAY (m_unit.c) */
 } chatCheatFlag_t;
+#define CHAT_CHEAT_RATE 16.0f // times; 1.29.2's warpten (production) and iocainepowder (corpse decay), both measured
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
+bool G_ChatCheatOn(chatCheatFlag_t flag); /* any player's: for the natives that name none (IsNoVictoryCheat) */
 float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+void G_ChatChoices(gameClient_t *client, chatChoices_t *out);
+cstring_t G_ChatToName(chatTo_t to);
+void UI_WriteChatDialog(edict_t *ent, bool refresh);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
 cstring_t G_CurrentSyncPrefix(void);
 cstring_t G_CurrentSyncData(void);
