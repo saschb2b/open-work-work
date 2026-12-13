@@ -191,6 +191,26 @@ simple, data-free rules; the tests assert only "casts when of use, not when not"
   "Must target a unit with mana." (`Units\CommandStrings.txt`), and `mana_burn_validate` (`s_ability_stubs.c`) now
   refuses it for players too.
 
+### Thresholds measured in 1.29.2
+
+`tools/parity/probes/ai-cast-thresholds.j` and `ai-cast-thresholds-b.j` (#584) put one Neutral Hostile caster, with no
+AI script anywhere, into 40 s scenes against player 0's Footmen (1500 life where one or two fight) and logged every
+spell effect with the life of caster and target. Heroes were level 10 with rank 3 of the spell. In the heal scenes a
+paused Footman of the caster's side stood 300 from the fight with its life set, the caster fighting one Footman.
+
+| Guess | Engine | Retail | Issue |
+| --- | --- | --- | --- |
+| `AI_CAST_AREA_UNITS`, War Stomp (`AOws`) | 2 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | #674 |
+| `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
+| `AI_CAST_HEAL_MISSING`, Holy Light (`AHhb`, heals 600) | a quarter of its life lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | #675 |
+| `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
+| `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
+| `AI_CAST_SAVE_LIFE`, Divine Shield (`AHds`) | at or under 25% | at full life, 1.2 s into a fight with six Footmen and with one | #677 |
+| `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under 25% | at 32%, four Footmen around (one sample) | #678 |
+
+So retail has no single threshold per guess: the count and the heal differ per spell. Until those issues land, the
+engine keeps its guesses.
+
 ## After the cast
 
 The cast interrupts the attack: the caster turns, waits out its cast point and holds its backswing
