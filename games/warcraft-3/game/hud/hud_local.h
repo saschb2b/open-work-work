@@ -211,11 +211,11 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
                        struct wc3ScoreView_s const *view);
 void UI_LoadHudCinematic(void);
 void UI_LoadHudMessage(void);
+float UI_TimerDialogRowWidth(uint32_t player_num);
 void UI_LoadHudTimerDialogs(void);
 void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
 float UI_BoardsBelowTimerOffset(gameClient_t const *client);
-float UI_TimerDialogRowWidth(uint32_t player_num);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_LoadHudCorner(void);
