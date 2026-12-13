@@ -1,0 +1,1 @@
+- **Open lobby slots show a grey handicap without an arrow.** Players can choose their handicap once they join.
