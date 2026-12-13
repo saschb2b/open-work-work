@@ -34,8 +34,8 @@ glyphs ends the pair. Measuring, wrapping and drawing all step through
 `R_RunAdvance`, so they agree. Tests: `tests/test_renderer_font_spacing.c` (`renderer_font_spacing.*`), with a kern
 pair in the in-memory test font (`tests/test_font_build.h`).
 
-The rule is the renderer's, so it holds for every font and every text: text tags, frames, tooltips, chat. Only
-FRIZQT was measured.
+The renderer uses this rule for text tags, frames, tooltips and chat. The retail measurements below use
+FRIZQT except for the synthetic font control.
 
 ## Measured in 1.29.2
 
@@ -74,11 +74,52 @@ The engine's size 20 tags at 1280x720 step `H` 24, `o` 19, `I` 8 and `H H` 32, a
 alone, without rounding, `I` and `H H` were 6.8 and 31.4, and by the advance all four were 26.5, 21.0, 10.2 and
 34.8.
 
+## Separating the base step from the kern
+
+Run the map recipe below with `tools/parity/probes/kern-pairs.j` at 1280x720 and 1024x768. The multiboard title
+uses the portrait's MasterFont at 0.011. The tags below it show sizes 30, **reference height 0.05**, 24, 20, 18,
+15, 12, 10, 9, 8 and **height 0.011 / 0.6** in that order. The selected Footman shows the same six ones as the
+title's last sample. The probe also signals `step-ready.txt` for `tools/parity/probes/step-shots-driver.py`.
+
+Measure D between the left stems of the two Hs in each cell. Neither digit kerns with H in either direction.
+Subtract D(HH) from D(H1H) or D(H7H) to get the digit's isolated step. Subtract D(HH) and both isolated steps
+from each pair's distance to get the signed adjustment. All values are pixels. The first ten rows are 1280x720,
+the last two 1024x768.
+
+| Sample | HH | H1H | H11H | H7H | H17H | H71H | Base 1 | Kern 11 | Kern 17 | Kern 71 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.05 | 26 | 37 | 44 | 45 | 52 | 53 | 11 | -4 | -4 | -3 |
+| 8 | 9 | 13 | 16 | 16 | 19 | 19 | 4 | -1 | -1 | -1 |
+| 9 | 11 | 16 | 19 | 19 | 22 | 23 | 5 | -2 | -2 | -1 |
+| 10 | 12 | 17 | 20 | 21 | 24 | 25 | 5 | -2 | -2 | -1 |
+| 12 | 14 | 20 | 24 | 25 | 29 | 29 | 6 | -2 | -2 | -2 |
+| 15 | 18 | 26 | 31 | 31 | 36 | 37 | 8 | -3 | -3 | -2 |
+| 18 | 22 | 31 | 37 | 38 | 44 | 44 | 9 | -3 | -3 | -3 |
+| 20 | 24 | 34 | 40 | 41 | 47 | 49 | 10 | -4 | -4 | -2 |
+| 24 | 29 | 41 | 49 | 50 | 58 | 59 | 12 | -4 | -4 | -3 |
+| 30 | 36 | 51 | 61 | 62 | 72 | 73 | 15 | -5 | -5 | -4 |
+| 0.011 / 0.6 | 10 | 14 | 17 | 17 | 20 | 20 | 4 | -1 | -1 | -1 |
+| Title | 11 | 16 | 20 | 19 | 23 | 23 | 5 | -1 | -1 | -1 |
+
+At 720 lines, the 0.05 tag is 36 px high. Its steps for H, 1 and 7 are 26, 11 and 19. The first digits
+in 11, 17 and 71 step 7, 7 and 16. For each requested tag height in screen pixels, round the height first,
+then multiply each **combined** step by that integer divided by 36 and round to the nearest pixel. This predicts
+all 54 distances for sizes 8 through 30. Size 20 gives a 33 px height and a repeated 17 period of 6 + 15 = 21.
+The label needs its own measurement. At 1024x768 its repeated 1 steps 4 px, confirmed by D(H111111H) = 36,
+while the tag at the equivalent nominal height steps 3 px.
+
+**Control for the font.** A generated MasterFont with identical rectangular digits and letters A through F
+(1000 units per em, x 157 to 439, y 0 to 700, advance 640) isolates the pair from glyph geometry. Set every
+pair to -162, import the font via `war3mapSkin.txt` under `[CustomSkin]` and show `00    01    10    11    17    71    BB`
+in the title. At 1024x768 each pair covers 7 ink columns except 11, which covers 8. At 1920x1080 the counts
+are 8 and 9. With all kerns zero and the cmap entries of 1 and B swapped, the 1024x768 counts are 9 and 10.
+The extra pixel follows the character pair even with no font kern. A global kern multiplier cannot explain it.
+
 ## Differences that remain
 
-- 1.29.2 kerns `11` by less than the table at small sizes: about 0.68 of it at size 20, 0.57 at size 12, and at the
-  portrait's size (`11111 / 11111` 54 px wide, 58 by the box alone) hardly at all. Here every size kerns in full,
-  so a run of `1`s is a few pixels narrower. Other pairs follow the table
+- The renderer adds the fractional font kern directly at the requested size. It lacks the whole-pixel pair
+  adjustment and the tag scaling above. For FRIZQT `11` at the portrait's 14 px em, 1.29.2's measured adjustment
+  matches truncating -162 × 14 / 1000 toward zero and adding one pixel, giving -1. Here a run of ones is narrower
   ([#1016](https://github.com/saschb2b/open-work-work/issues/1016)).
 - A glyph draws its ink from the pen, where 1.29.2 draws its bitmap there, so the ink sits up to a pixel left of
   1.29.2's; the steps, and so a line's width, are the same.
