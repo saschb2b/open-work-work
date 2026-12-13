@@ -410,4 +410,5 @@ TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_first_creep_is_in_sight) {
 }
 
 #include "t_minimap_camp_memory.inc"
+#include "t_minimap_camp_memory_save.inc"
 #endif

@@ -802,6 +802,7 @@ void S_SpellCursorSplat(edict_t *clent, float radius) {
     } else {
         radius = 0.0f;
     }
+    G_QuickCastArea(clent, radius);
     gi.Write(PF_BYTE, &(int32_t){ svc_cursor_splat });
     gi.Write(PF_SHORT, &image);
     gi.Write(PF_FLOAT, &radius);
@@ -2021,6 +2022,15 @@ static bool spell_ability_entity_target_selected(edict_t *clent, edict_t *target
 bool S_SpellPointTargetMode(edict_t *clent) {
     return clent && clent->client && !clent->client->menu.on_entity_selected &&
            clent->client->menu.on_location_selected == spell_point_target_selected;
+}
+
+/* Whether the open target mode is one spell_cmd opened (a spell's or an item's), the only kind Quick Cast finishes
+ * (g_quick_cast.c): Attack, Move, the harvest and build commands keep their click. */
+bool S_SpellTargetModeOpen(edict_t const *clent) {
+    menu_t const *menu = clent && clent->client ? &clent->client->menu : NULL;
+    return menu && (menu->on_entity_selected == spell_unit_target_selected ||
+                    menu->on_entity_selected == spell_ability_entity_target_selected ||
+                    menu->on_location_selected == spell_point_target_selected);
 }
 
 bool S_SpellEntityTargetMode(edict_t *clent) {
