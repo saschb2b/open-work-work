@@ -23,6 +23,7 @@
 /* One file coming from the host in pieces. */
 typedef struct {
     bool active;
+    bool replay; /* only the fixed LastReplay destination can enable a local replay chooser */
     PATHSTR path;          /* the lobby map's relative path, or the save's disk path */
     FILE *part;            /* its .part file once the first piece came */
     uint32_t size, crc;    /* as the host states them */
@@ -52,6 +53,7 @@ typedef enum {
 static clXferKind_t const cl_map_kind = { "getmap", FS_CreateUserMap, FS_CloseUserMap };
 static clXferKind_t const cl_save_kind = { "getsave", FS_CreatePartFile, FS_ClosePartFile };
 static clXfer_t cl_mapxfer, cl_savexfer;
+static bool cl_received_replay;
 static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed on this connection */
 
 static uint32_t CL_MapXferLong(uint8_t const *in) {
@@ -133,7 +135,10 @@ static void CL_MapXferReset(void) {
 }
 
 /* A new connection or none: neither file is coming any more. */
+bool CL_ReceivedReplay(void) { return cl_received_replay; }
+
 void CL_MapTransferReset(void) {
+    cl_received_replay = false;
     CL_MapXferReset();
     CL_XferStop(&cl_savexfer, &cl_save_kind);
 }
@@ -201,6 +206,7 @@ static void CL_SaveTransferPiece(sizeBuf_t const *msg) {
         fprintf(stderr, "CL_SaveTransfer: received %s (%u bytes, crc %08x)\n", x->path, (unsigned)x->size,
                 (unsigned)x->sum);
         CL_MapXferCommand("saveready %08x", (unsigned)x->sum);
+        if (x->replay) cl_received_replay = true;
         memset(x, 0, sizeof(*x));
         break;
     default:
@@ -217,7 +223,9 @@ void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch) {
 
     MSG_ReadStringN(msg, name, sizeof(name));
     if (!fetch || cls.netchan.remote_address.type == NA_LOOPBACK) return;
-    if ((kind != GAME_STORAGE_MULTIPLAYER_SAVE && kind != GAME_STORAGE_REPLAY) || !name[0] || !strcmp(name, ".") || !strcmp(name, "..") ||
+    /* A host can supply this recording, never the name of a guest's personal replay to replace. */
+    if ((kind != GAME_STORAGE_MULTIPLAYER_SAVE && kind != GAME_STORAGE_REPLAY) ||
+        (kind == GAME_STORAGE_REPLAY && strcmp(name, "LastReplay")) || !name[0] || !strcmp(name, ".") || !strcmp(name, "..") ||
         strpbrk(name, "/\\:")) {
         fprintf(stderr, "CL_SaveTransfer: refusing the offered file %s (kind %u)\n", name, (unsigned)kind);
         return;
@@ -225,7 +233,11 @@ void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch) {
     if (cl_savexfer.active) fprintf(stderr, "CL_SaveTransfer: %s replaces %s before it arrived\n", name, cl_savexfer.path);
     CL_XferStop(&cl_savexfer, &cl_save_kind);
     /* the host's replay replaces this machine's LastReplay, as 1.29.2's guest wrote its own (#948) */
-    if (kind == GAME_STORAGE_REPLAY) FS_ReplayPath(name, true, cl_savexfer.path, sizeof(cl_savexfer.path));
+    if (kind == GAME_STORAGE_REPLAY) {
+        cl_received_replay = false;
+        cl_savexfer.replay = true;
+        FS_ReplayPath(name, true, cl_savexfer.path, sizeof(cl_savexfer.path));
+    }
     else FS_MultiplayerSavePath(name, cl_savexfer.path, sizeof(cl_savexfer.path));
     if (!cl_savexfer.path[0]) {
         fprintf(stderr, "CL_SaveTransfer: no folder to keep %s in\n", name);

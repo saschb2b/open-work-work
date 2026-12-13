@@ -12,9 +12,12 @@
 
 #include <zlib.h>
 
+#define REPLAY_IDLE_MS 30000 // ms without progress, the LAN harness's transfer deadline, before allowing a pending exit
+
 /* One file's bytes and the number of offers that still hold them. */
 typedef struct {
     uint32_t refs, size, crc;
+    gameStorageKind_t kind;
     PATHSTR name;
     uint8_t bytes[];
 } svStoredFile_t;
@@ -24,6 +27,7 @@ typedef struct {
 static struct {
     netadr_t to;
     svStoredFile_t *file;
+    uint32_t progress, offset; /* server real time and furthest request, independent of simulation pause */
 } sv_offers[MAX_CLIENTS];
 
 static void SV_ClearOffer(uint32_t i) {
@@ -33,6 +37,17 @@ static void SV_ClearOffer(uint32_t i) {
 }
 
 void SV_StorageTransferReset(void) { FOR_LOOP(i, MAX_CLIENTS) SV_ClearOffer(i); }
+
+/* The first Continue used to tear down the server mid-transfer. Keep servicing getsave until receipt, drop or stall. */
+bool SV_ReplayTransferPending(void) {
+    FOR_LOOP(i, MAX_CLIENTS) {
+        if (!sv_offers[i].file || sv_offers[i].file->kind != GAME_STORAGE_REPLAY) continue;
+        if (svs.realtime - sv_offers[i].progress < REPLAY_IDLE_MS) return true;
+        fprintf(stderr, "SV_StorageTransfer: timed out waiting for %s's replay receipt\n", svs.clients[i].name);
+        SV_ClearOffer(i);
+    }
+    return false;
+}
 
 void SV_StorageTransferDrop(client_t const *client) {
     if (client >= svs.clients && client < svs.clients + MAX_CLIENTS) SV_ClearOffer((uint32_t)(client - svs.clients));
@@ -54,7 +69,7 @@ static svStoredFile_t *SV_ReadStoredFile(gameStorageKind_t kind, cstring_t name)
     if (!fseek(disk, 0, SEEK_END) && (size = ftell(disk)) > 0 && (unsigned long)size <= BZ_MAPXFER_MAX_SIZE &&
         !fseek(disk, 0, SEEK_SET) && (file = MemAlloc((long)sizeof(*file) + size)) &&
         fread(file->bytes, 1, (size_t)size, disk) == (size_t)size) {
-        file->refs = 0, file->size = (uint32_t)size;
+        file->refs = 0, file->size = (uint32_t)size, file->kind = kind;
         file->crc = (uint32_t)crc32(crc32(0, NULL, 0), file->bytes, (uInt)size);
         snprintf(file->name, sizeof(file->name), "%s", name);
     } else {
@@ -87,6 +102,7 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
             fprintf(stderr, "SV_SendStorage: %s replaces %s for %s before it arrived\n", name, sv_offers[i].file->name,
                     client->name);
         SV_ClearOffer(i);
+        sv_offers[i].progress = svs.realtime;
         sv_offers[i].to = client->netchan.remote_address, sv_offers[i].file = file, file->refs++;
         MSG_WriteByte(&client->netchan.message, svc_save_offer);
         MSG_WriteByte(&client->netchan.message, kind);
@@ -103,6 +119,8 @@ void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset) {
     FOR_LOOP(i, MAX_CLIENTS) {
         svStoredFile_t const *file = sv_offers[i].file;
         if (!file || !NET_CompareAdr(from, &sv_offers[i].to)) continue;
+        if (offset > sv_offers[i].offset && offset < file->size)
+            sv_offers[i].progress = svs.realtime, sv_offers[i].offset = offset;
         uint32_t const want = offset < file->size ? MIN(NET_MapXferPace(from->type).window, file->size - offset) : 0;
         SV_XferSend(from, &(xferWindow_t){ BZ_SAVEXFER_TAG, file->size, file->crc, offset, want, file->bytes + MIN(offset, file->size) });
         return;
@@ -117,10 +135,13 @@ void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv) {
     svStoredFile_t const *file = i < MAX_CLIENTS ? sv_offers[i].file : NULL;
 
     if (!file || argc < 2) return;
-    if ((uint32_t)strtoul(argv[1], NULL, 16) == file->crc)
-        fprintf(stderr, "SV_StorageTransfer: %s has the save %s\n", client->name, file->name);
-    else
+    if ((uint32_t)strtoul(argv[1], NULL, 16) != file->crc) {
         fprintf(stderr, "SV_StorageTransfer: %s stored %s with crc %s, not %08x\n", client->name, file->name, argv[1],
                 (unsigned)file->crc);
+        return;
+    }
+    gameStorageKind_t kind = file->kind;
+    fprintf(stderr, "SV_StorageTransfer: %s has the save %s\n", client->name, file->name);
     SV_ClearOffer(i);
+    if (client->edict) ge->ClientStorageReady(client->edict, kind);
 }

@@ -483,7 +483,7 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
     }
 
     if (score->ScoreScreenSaveReplayButton)
-        UI_SetHidden(score->ScoreScreenSaveReplayButton, !view || view->replay != WC3_SCORE_REPLAY_OFFER);
+        UI_SetHidden(score->ScoreScreenSaveReplayButton, !view || (view->replay != WC3_SCORE_REPLAY_OFFER && view->replay != WC3_SCORE_REPLAY_GUEST));
     if (score->ScoreScreenReplaySavedButton)
         UI_SetHidden(score->ScoreScreenReplaySavedButton, !view || view->replay != WC3_SCORE_REPLAY_SAVED);
     elapsed = score->ScoreScreenElapsedValue ? score->ScoreScreenElapsedValue : hud.score_elapsed;

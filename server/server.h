@@ -209,6 +209,7 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
 void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset);
 void SV_StorageTransferDrop(client_t const *client);
 void SV_StorageTransferReset(void);
+bool SV_ReplayTransferPending(void);
 void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv);
 bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
