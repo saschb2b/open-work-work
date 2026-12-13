@@ -60,6 +60,8 @@ static umove_t spell_turn_move = { "stand", ai_idle, NULL, NULL };
 static umove_t spell_cast_move = { "spell", ai_idle, NULL, NULL };
 /* The unit whose casts interrupt its current order for the length of one call (S_SpellInterrupt). */
 static edict_t *spell_interrupter;
+/* The unit whose casts issue their spell's order for the length of one call (S_SpellIssues). */
+static edict_t *spell_issuer;
 /* The thinker whose cast point just ended, while its effect runs (S_SpellTargetApproachThink); NULL while an instant
  * cast's does (spell_cast_now). An EFFECT trigger that cuts this cast stops its effect (spell_effect_due). */
 static edict_t *spell_effect_cast;
@@ -1425,6 +1427,13 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
     return thinker;
 }
 
+/* What a cast is aimed at: its point, its unit or tree, or nothing. */
+static spellTarget_t spell_cast_aim(spellCast_t const *c) {
+    return c->point ? MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *c->point) :
+        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target) :
+        MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+}
+
 /* A cast with nothing to wait for (an item's use, Divine Shield's kind, a caster facing its target with no cast point
  * or backswing) takes effect inside its order, which replaces the caster's order as any cast does (1.29.2 stopped a
  * walking Paladin), unless it interrupts one (S_SpellInterrupt) or begins a channel. True when it took. */
@@ -1432,9 +1441,7 @@ static bool spell_cast_now(spellCast_t const *c) {
     edict_t *caster = c->caster;
     ability_t const *spell = S_SpellAbilityForCode(c->code);
     uint32_t const level = S_SpellLevel(caster, c->code);
-    spellTarget_t const st = c->point ? MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *c->point) :
-        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target) :
-        MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    spellTarget_t const st = spell_cast_aim(c);
     edict_t *const outer = spell_effect_cast;
     umove_t const *move;
     spellTake_t take;
@@ -1468,9 +1475,13 @@ static bool spell_cast_now(spellCast_t const *c) {
 static bool spell_cast_begin(spellCast_t const *c) {
     ability_t const *spell = S_SpellAbilityForCode(c->code);
     vec2_t const *at = c->point ? c->point : c->target && c->target != c->caster ? &c->target->s.origin2 : NULL;
+    spellTarget_t const aim = spell_cast_aim(c);
     edict_t *thinker;
 
     if (S_SpellOrdersLocked(c->caster)) return false;
+    /* Fix (#872): a computer's or a creep's own cast published its spell's events alone; 1.29.2 issued the order
+     * first, `order windwalk` and the Wind Walk at one instant, so GetIssuedOrderId saw it. */
+    if (spell_issuer == c->caster) S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
         spell_cast_faces(c->caster, c->code, c->item, at))
         return spell_cast_now(c);
@@ -1500,6 +1511,10 @@ bool S_SpellOrdersLocked(edict_t *unit) {
 /* A computer's or an autocast's cast in the middle of an attack or an attack-move interrupts it, and the caster
  * takes it up again after the backswing: every cast `unit` starts until S_SpellInterrupt(NULL) remembers its order. */
 void S_SpellInterrupt(edict_t *unit) { spell_interrupter = unit; }
+
+/* A computer's or a creep's own cast issues its spell's order before it begins, as a player's click does
+ * (spell_issue_order): every cast `unit` starts until S_SpellIssues(NULL) publishes it (#872). */
+void S_SpellIssues(edict_t *unit) { spell_issuer = unit; }
 
 /* The range a cast must reach: the approach's, Eat Tree's to the tree's edge. Force of Nature has no custom
  * approach-range override. */
