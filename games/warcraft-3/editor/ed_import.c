@@ -235,14 +235,13 @@ static uint8_t *Ed_ImRead(cstring_t disk, uint32_t *size) {
     return *size = (uint32_t)len, bytes;
 }
 
-/* Import File's OK: the disk file joins the map under war3mapImported\ by its name, as World Editor puts it; the
- * dialog stays up with World Editor's error on the status bar when it does not. */
-static void Ed_ImImport(void) {
+bool Ed_ImportDisk(cstring_t disk) {
     char name[W3_IMPORT_PATH];
-    cstring_t const base = Ed_ImBase(edim.value);
+    cstring_t const base = Ed_ImBase(disk);
     uint32_t size = 0;
-    uint8_t *bytes = Ed_ImRead(edim.value, &size);
-    if (!bytes) return Ed_ModSay(edim.text[IK_ERR_MISSING], edim.value);
+    uint8_t *bytes = Ed_ImRead(disk, &size);
+    bool ok = false;
+    if (!bytes) return Ed_ModSay(edim.text[IK_ERR_MISSING], disk), false;
     /* a name that does not fit an archive path is refused here, as W3_ImportAdd would refuse it */
     if (snprintf(name, sizeof(name), "%s%s", W3_IMPORT_DIR, base) >= (int)sizeof(name)) {
         Ed_ModSay(edim.text[IK_ERR_LONG], base);
@@ -250,9 +249,14 @@ static void Ed_ImImport(void) {
         w3ImpResult_t const r = W3_ImportAdd(&ed.doc.map, base, false, bytes, size);
         Ed_FilesEnd(S_MENU_IMPORTMANAGER);
         if (r != W3_IMP_OK) Ed_ModSay(edim.text[ed_imp_errors[r]], base);
-        else edim.sel = (int32_t)Ed_ImportCount() - 1, Ed_ImDone();
+        else edim.sel = (int32_t)Ed_ImportCount() - 1, ok = true;
     }
-    free(bytes);
+    return free(bytes), ok;
+}
+
+/* Import File's OK: the dialog stays up with World Editor's error on the status bar when the file does not join. */
+static void Ed_ImImport(void) {
+    if (Ed_ImportDisk(edim.value)) Ed_ImDone();
 }
 
 /* Export File's OK: the chosen file's bytes to the disk path. */
