@@ -13,7 +13,7 @@
 
 /* The client that plays `player`, or NULL; G_GetPlayerClientByNumber answers the last client for a number no client
  * has, which would make a missing number an observer whenever that client is one. */
-static gameClient_t const *G_ObserverClient(uint32_t player) {
+static gameClient_t *G_ObserverClient(uint32_t player) {
     FOR_LOOP(i, game.max_clients) if (game.clients[i].ps.number == player) return game.clients + i;
     return NULL;
 }
@@ -21,6 +21,17 @@ static gameClient_t const *G_ObserverClient(uint32_t player) {
 bool G_PlayerIsObserver(uint32_t player) {
     gameClient_t const *client = player < MAX_PLAYERS ? G_ObserverClient(player) : NULL;
     return client && client->ps.stats[PLAYERSTATE_OBSERVER];
+}
+
+/* Whose economy `client`'s resource bar shows: a player's own; an observer's, as 1.29.2 measured, the selected unit's
+ * owner while that owner plays, else nobody's (NULL: 0/0/0 under the observer's own name). A neutral unit selected
+ * is not measured and reads as nothing selected. */
+gameClient_t *G_ResourceBarClient(gameClient_t *client) {
+    edict_t *unit;
+    if (!client->ps.stats[PLAYERSTATE_OBSERVER]) return client;
+    unit = G_GetMainSelectedUnit(client);
+    if (!unit || unit->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || G_PlayerIsObserver(unit->s.player)) return NULL;
+    return G_ObserverClient(unit->s.player);
 }
 
 /* An observer sees what the players see, all of them together: their units' sight and what they share. The neutrals'

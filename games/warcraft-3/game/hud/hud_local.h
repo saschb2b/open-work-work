@@ -105,6 +105,10 @@ typedef struct {
     EscMenuOptionsPanel_t options;
     uint32_t options_gameplay_rows; /* popup rows the Gameplay page has below Difficulty (UI_ConfigureGameMenuGameplay) */
     bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
+    /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
+     * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
+     * re-authors every bar anyway, so gameClient_t and the save stay as they are. */
+    uint8_t res_view[MAX_CLIENTS];
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;

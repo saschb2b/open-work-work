@@ -3609,6 +3609,7 @@ void G_GameOptionsAfterConfig(void);
 
 // g_observers.c
 bool G_PlayerIsObserver(uint32_t player);
+gameClient_t *G_ResourceBarClient(gameClient_t *client);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
 
