@@ -577,6 +577,24 @@ void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size) {
     }
 }
 
+/* <user folder>/CustomMapData/<name> with its folders created: where a map's script writes files (PreloadGenEnd), as
+ * Warcraft III writes them below Documents\Warcraft III\CustomMapData, subfolders included. A name that would leave that
+ * folder (absolute, a drive, "..") or holds a character no file name may is refused. */
+bool FS_MapDataPath(cstring_t name, string_t out, uint32_t out_size) {
+    PATHSTR rel, root;
+    string_t slash;
+    if (!name || !*name || strstr(name, "..") || strchr("/\\", name[0])) return false;
+    for (cstring_t p = name; *p; p++)
+        if ((unsigned char)*p < 32 || strchr(":*?\"<>|", *p)) return false;
+    if (snprintf(rel, sizeof(rel), "CustomMapData/%s", name) >= (int)sizeof(rel)) return false;
+    for (string_t p = rel; *p; p++)
+        if (*p == '\\') *p = '/';
+    FS_UserPath(rel, out, out_size);
+    if (!out[0] || strlen(out) + 1 >= out_size || snprintf(root, sizeof(root), "%s", out) >= (int)sizeof(root)) return false;
+    if ((slash = strrchr(root, '/'))) *slash = '\0';
+    return FS_CreateDirectoryPath(root);
+}
+
 /* Resolve a writable per-game configuration file beside autoexec.cfg. */
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size) {
     if (fs_home_dir[0]) {

@@ -3325,6 +3325,12 @@ bool G_RequestScriptLoadGame(cstring_t name);
 bool G_ScriptSavePending(void);
 void G_FlushScriptSave(void);
 void G_ResetScriptSave(void);
+/* g_preload.c: Preload's record, written to CustomMapData by PreloadGenEnd in 1.29.2's text. */
+void G_PreloadRecord(cstring_t path);
+void G_PreloadGenClear(void);
+void G_PreloadGenStart(void);
+bool G_PreloadGenEnd(cstring_t name);
+void G_PreloadReset(void);
 void G_RequestRestartGame(bool do_score_screen);
 /* A one-shot map replacement carries difficulty only for a scripted level
  * transition or restart. Fresh menu launches use their profile preference. */

@@ -197,6 +197,7 @@ void FS_SetHomeDirectory(cstring_t dir);
 cstring_t FS_BasePath(void);
 cstring_t FS_HomePath(void);
 void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size);
+bool FS_MapDataPath(cstring_t name, string_t out, uint32_t out_size);
 bool FS_CreateDirectoryPath(cstring_t dir);
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size);
