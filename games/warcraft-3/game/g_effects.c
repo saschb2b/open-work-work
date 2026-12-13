@@ -815,6 +815,9 @@ edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_
             if (attached) attached->status_effect_code = status_id;
         }
     }
+    /* The buff's Effectsoundlooped sounds while it lasts and stops with its art (G_DestroyEffect clears it); no
+     * code played it, so Banish's BanishLoop and Liquid Fire's LiquidFireLoop were silent (issue #603). */
+    if (effect) effect->s.sound = (uint16_t)G_AbilityEffectSoundIndex(status_id, true);
     return effect;
 }
 
