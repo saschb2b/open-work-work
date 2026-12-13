@@ -163,7 +163,8 @@ registry row has another target type is not cast.
 | Rule | Procedures (stock rows) | When, on whom |
 | --- | --- | --- |
 | `ai_cast_holy_light`, unit target | Holy Light (`AHhb`) | as `ai_cast_heal`, but the friend must have lost the whole heal, `DataA` (`ai_heal_whole`, measured, #675) |
-| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Healing Wave (`AOhw`, `AChv`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`) and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
+| `ai_cast_healing_wave`, unit target | Healing Wave (`AOhw`, `ANhw`, `AChv`) | as `ai_cast_heal`, but any wound is enough (`ai_heal_any`, measured, #676) |
+| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`) and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
 | `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
 | `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`), Divine Shield (`AHds`, `ACds`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one. Divine Shield goes up as the fight starts, at full life (measured, #677) |
@@ -183,6 +184,25 @@ a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does 
 
 `BZ_COMPAT_GUESS`: `AI_CAST_HEAL_MISSING` is a simple, data-free rule for the heals not measured; the tests assert only
 "casts when of use, not when not". `AI_CAST_SAVE_LIFE` is measured (a third, below).
+
+### Toggles (`ai_cast_toggle`)
+
+A toggle (`AB_TOGGLE`) is switched on with its own order (`S_ToggleOrder`, "defend", "immolation"), so the order
+events fire and the order checks the research and the mana, while it is off (`A_TOGGLE_ON`) and the rule of its row
+in `ai_toggle_classes` holds. It gets the fight's turn, as the other classes do, and never the idle one.
+
+| Rule | Procedures (stock rows) | When |
+| --- | --- | --- |
+| `ai_toggle_pierced` | Defend (`Adef`) | a live unit attacks the caster with a Piercing weapon (`attack1` or `attack2`, whichever is enabled). 1.29.2's creep Footmen switched it on at a Rifleman's first shot and never against Footmen (#581) |
+| `ai_toggle_crowd` | Immolation (`AEim`, `ACim`) | `AI_CAST_IMMOLATION_UNITS` (3) enemies the effect reaches (`ai_area_target`) stand inside `Area` around the caster. 1.29.2's creep Demon Hunter lit it beside three and six Footmen, never beside one or two (#581) |
+
+Nothing switches a toggle off: 1.29.2's creep Footmen kept Defend on to the end of the fight (retail re-issued
+"undefend" and "defend" at the same instant a few times, which is left out). `TODO`: when retail puts Immolation out
+is not measured; here only its mana running out does. Mana Shield, Bear Form and Stone Form are not rows ("Left out").
+
+`games/warcraft-3/game/tests/t_ai_cast_toggle.c` (`'wc3_ai_cast_toggle.*'`): a creep Footman shot by a Piercing
+attacker switches Defend on and fights on, one fighting Normal attackers does not, nor does a human player's; a creep
+with Immolation does not light it beside two enemies and lights it beside three.
 
 ### What counts as wasted
 
@@ -207,7 +227,7 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 | `AI_CAST_STOMP_UNITS`, War Stomp (`AOws`) | 3 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | matches (#674) |
 | `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
 | `ai_heal_whole`, Holy Light (`AHhb`, heals 600) | the whole heal lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | matches (#675) |
-| `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
+| `ai_heal_any`, Healing Wave (`AOhw`) | any wound | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | matches (#676); retail chose itself at 94% over the Footman stepped down to about 80%: which friend a heal goes to is #804 |
 | `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
 | `ai_cast_self`, Divine Shield (`AHds`) | as the fight starts | at full life, 1.2 s into a fight with six Footmen and with one | matches (#677) |
 | `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under a third | at 32%, four Footmen around; then (below) at 33.1-33.2%, never at 33.5% or 34% | matches (#678) |
@@ -284,7 +304,7 @@ not cover it.
 | Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
 | Both sides | Spell Steal | `enemy` and `friend` together |
 | Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | a morph needs a rule for turning back, and a Gargoyle in Stone Form cannot attack |
-| Toggles | Immolation (`AEim`, `ACim`), Mana Shield (`ANms`, `ACmf`), Defend | `AB_TOGGLE`: nothing would switch them off. Immolation drains mana every second, and a Mana Shield turns the mana the caster's spells need into a second life bar |
+| Toggles | Mana Shield (`ANms`, `ACmf`) | 1.29.2's creep Sea Witch never raised it (#581); a Mana Shield turns the mana the caster's spells need into a second life bar |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
 
 ### Measured in 1.29.2
@@ -301,13 +321,21 @@ Heroes were level 10 with the spell learned; the units' upgrades were researched
 | Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | not yet |
 | Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | not yet |
 | Ancestral Spirit | ordered 2 s in, beside the dead Tauren; no effect followed (the other casts took the corpses) | not yet |
-| Immolation | turned on 4 s into a fight; turned off only when the scene removed its Demon Hunter | not yet |
-| Defend | turned on and off again and again against Riflemen | not yet |
+| Immolation | turned on 4 s into a fight; turned off only when the scene removed its Demon Hunter | `ai_toggle_crowd` (below) |
+| Defend | turned on and off again and again against Riflemen | `ai_toggle_pierced` (below) |
 | Bear Form | cast 4 s into the fight | not yet |
 | Stone Form | cast by a Gargoyle at 33% of its life | not yet |
 | Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | not yet |
 | Tornado, Mana Shield, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
 | Cannibalize | never: a Ghoul and an Abomination at 40% beside three corpses, no enemy | not cast |
+
+`tools/parity/probes/ai-cast-left-out-2.j` (#581, part 2) puts one rule at a time to the test: 23 scenes of 10 to
+30 s, the same creeps and enemies, and life stepped down where a threshold is sought.
+
+| Spell | Retail | Engine |
+| --- | --- | --- |
+| Defend | two creep Footmen: on 0.5 s into a fight with two Riflemen, at the first shot, and kept on for 25 s; never in 25 s against two Footmen | `ai_toggle_pierced` |
+| Immolation | a creep Demon Hunter: lit as three or six Footmen reached him (1.1 s and 1.3 s in), never in 15 to 20 s beside one or two | `ai_toggle_crowd` |
 
 Known rough edges of the channels and wards:
 
@@ -402,6 +430,9 @@ not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on
 
 `games/warcraft-3/game/tests/t_ai_cast_divine_shield.c` (`'wc3_ai_cast_divine_shield.*'`): a creep Paladin at full
 life raises Divine Shield within 3 s of meeting an enemy, and none without one.
+
+`games/warcraft-3/game/tests/t_ai_cast_healing_wave.c` (`'wc3_ai_cast_healing_wave.*'`): a creep Shadow Hunter
+waves on a friend at 95% and sends no wave while no one is wounded.
 
 `games/warcraft-3/game/tests/t_ai_cast_holy_light.c` (`'wc3_ai_cast_holy_light.*'`): a creep Paladin does not light
 a friend missing 150 of 400 (more than a quarter, less than the heal) and lights one missing 220 of 5000.

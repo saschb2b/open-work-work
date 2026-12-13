@@ -11,6 +11,29 @@ void SV_ParseCameraPosition(sizeBuf_t *msg, client_t *client) {
     ge->ClientInput(clent, &(inputCmd_t){ .action = BZ_INPUT_FOCUS, .focus = {x, y} });
 }
 
+/* A text of the player's own its client sends before begin (CL_GameUserText): the game reads it for the player. One
+ * that claims more than the packet holds or BZ_USER_TEXT_MAX ends the message, as a truncated input does. */
+static bool SV_ParseUserText(sizeBuf_t *msg, client_t *client) {
+    int32_t const size = MSG_ReadLong(msg);
+    char *text;
+    if (size < 0 || size > BZ_USER_TEXT_MAX || (uint32_t)size > msg->cursize - msg->readcount) {
+        fprintf(stderr, "SV_ParseUserText: client %ld sent %d bytes; %u left in the message\n", (long)(client - svs.clients),
+                size, (unsigned)(msg->cursize - msg->readcount));
+        return false;
+    }
+    if (!client->edict) {
+        fprintf(stderr, "SV_ParseUserText: client %ld has no player yet; %d bytes dropped\n", (long)(client - svs.clients), size);
+        msg->readcount += size;
+        return true;
+    }
+    if (!(text = MemAlloc(size + 1))) return false;
+    MSG_Read(msg, text, (uint32_t)size);
+    text[size] = '\0';
+    ge->ClientUserText(client->edict, text);
+    MemFree(text);
+    return true;
+}
+
 void SV_ParseClientMessage(sizeBuf_t *msg, client_t *client) {
     uint8_t pack_id = 0;
     while (MSG_Read(msg, &pack_id, 1)) {
@@ -36,6 +59,10 @@ void SV_ParseClientMessage(sizeBuf_t *msg, client_t *client) {
             case clc_stringcmd:
                 SV_ExecuteUserCommand(msg, client);
                 break;
+            case clc_user_text:
+                if (SV_ParseUserText(msg, client)) break;
+                msg->readcount = msg->cursize;
+                return;
                 
             // Phase 8: Unit UI data requests
             case clc_request_unit_ui:

@@ -23,8 +23,9 @@ typedef struct {
 
 #define AI_CAST_AREA_UNITS 2 // units; 1.29.2 cast Flame Strike on 2 and not on 1 (#584); BZ_COMPAT_GUESS for the classes not measured; enemies an area spell must reach
 #define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
+#define AI_CAST_IMMOLATION_UNITS 3 // units; 1.29.2's creep Demon Hunter lit Immolation beside 3 and 6 Footmen, never beside 1 or 2 (#581); enemies inside its Area
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
-#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light below, Healing Wave #676); a friend must have lost this much before a heal is spent on it
+#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
@@ -76,6 +77,13 @@ typedef struct {
     spellTargetType_t type;
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiSupportClass_t;
+
+/* One toggle a unit switches on by itself, read by ai_cast_toggle: the registered procedure and the rule that says
+ * when the fight calls for it. */
+typedef struct {
+    abilityProc_t proc;
+    bool (*on)(edict_t *unit, abilityitem_t const *item, uint32_t level);
+} aiToggleClass_t;
 
 static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityStomp, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
@@ -293,7 +301,7 @@ static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f
  * spell (#584). */
 typedef bool (*aiHealNeed_t)(edict_t const *target, abilityitem_t const *item, uint32_t level);
 
-/* BZ_COMPAT_GUESS: AI_CAST_HEAL_MISSING of its life, for the heals not measured (Death Coil, Rejuvenation). */
+/* BZ_COMPAT_GUESS: AI_CAST_HEAL_MISSING of its life, for the heals not settled (Death Coil, Rejuvenation). */
 static bool ai_heal_share(edict_t const *target, abilityitem_t const *item, uint32_t level) {
     (void)item; (void)level;
     return ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING;
@@ -303,6 +311,13 @@ static bool ai_heal_share(edict_t const *target, abilityitem_t const *item, uint
  * down to 29% (298 missing at most) nor a 2000-life one at 80% (400 missing), and lit that one at once at 60%. */
 static bool ai_heal_whole(edict_t const *target, abilityitem_t const *item, uint32_t level) {
     return target->health.max_value - target->health.value >= S_SpellData(item->code, level, 1);
+}
+
+/* Healing Wave: any wound (#676). 1.29.2's creep Shadow Hunter waved at once on a Footman of its camp at 95% and on
+ * itself at 94% and 95%; a smaller wound was not tried. */
+static bool ai_heal_any(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    (void)item; (void)level;
+    return target->health.value < target->health.max_value;
 }
 
 /* Heals: the friend, the caster too where the row allows it, that `need` says is worth the heal and has the least
@@ -324,6 +339,10 @@ static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t le
 
 static bool ai_cast_holy_light(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return ai_cast_heal_if(caster, item, level, ai_heal_whole);
+}
+
+static bool ai_cast_healing_wave(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_any);
 }
 
 /* Buffs on a friend (Anti-magic Shell): the nearest of the caster and the friends that are fighting, that does not
@@ -453,7 +472,7 @@ static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t 
 static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_holy_light },
     { CAbilityDeathCoil, SPELL_TARGET_UNIT, ai_cast_heal },
-    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_healing_wave },
     { CAbilityRejuvination, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityAntiMagicShell, SPELL_TARGET_UNIT, ai_cast_buff },
     { CAbilitySpiritLink, SPELL_TARGET_UNIT, ai_cast_ally_buff },
@@ -509,14 +528,59 @@ static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t le
         G_UnitAbilityResearchAvailable(unit, item->code) && S_SpellCanActivate(unit, item->code, level, false);
 }
 
+/* Is a live unit attacking `unit` with a Piercing weapon? 1.29.2's creep Footman switched Defend on at a Rifleman's
+ * first shot and kept it on, and never switched it on against Footmen (#581). */
+static bool ai_toggle_pierced(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    (void)item, (void)level;
+    FILTER_EDICTS(foe, foe->inuse && S_UnitAttackTarget(foe) == unit &&
+                  ((S_UnitAttackSlotEnabled(foe, 0) && foe->unit_state->attack1.type == ATK_PIERCE) ||
+                   (S_UnitAttackSlotEnabled(foe, 1) && foe->unit_state->attack2.type == ATK_PIERCE)))
+        return true;
+    return false;
+}
+
+/* Are AI_CAST_IMMOLATION_UNITS enemies inside the toggle's Area around `unit`, by the area classes' rule for whom an
+ * effect reaches (ai_area_target)? 1.29.2's creep Demon Hunter lit Immolation as three or six Footmen reached him and
+ * never beside one or two in 15-20 s (#581). */
+static bool ai_toggle_crowd(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    float const area = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level);
+    uint32_t count = 0;
+    FILTER_EDICTS(foe, ai_area_target(unit, item, level, foe) &&
+                  Vector2_distance(&foe->s.origin2, &unit->s.origin2) <= area)
+        count++;
+    return count >= AI_CAST_IMMOLATION_UNITS;
+}
+
+/* The toggles (AB_TOGGLE) a unit switches on by itself in a fight, each with the rule that says when, read by
+ * ai_cast_toggle. A toggle that is not a row (Mana Shield, Bear Form, Stone Form) is never switched. */
+static aiToggleClass_t const ai_toggle_classes[] = {
+    { CAbilityDefend, ai_toggle_pierced },
+    { CAbilityImmolation, ai_toggle_crowd },
+};
+
+/* A toggle's turn: switched on with its own order (retail's "defend"), so the order events fire, while it is off and
+ * its row's rule holds; the order checks the research and the mana it needs. Never switched off: 1.29.2's creep kept
+ * Defend on to the end of the fight (it re-issued "undefend" and "defend" at one instant, which this leaves out).
+ * TODO: when retail puts Immolation out is not measured (#581); here only its mana running out does. True when the
+ * toggle went on. */
+static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    abilityCall_t const call = { .item = item };
+    FOR_LOOP(i, sizeof(ai_toggle_classes) / sizeof(*ai_toggle_classes))
+        if (ai_toggle_classes[i].proc == item->ability->proc)
+            return level && !S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
+                ai_toggle_classes[i].on(unit, item, level) &&
+                G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, true)));
+    return false;
+}
+
 /* Is the ability's support class one that heals (a friend, through a ward's aura, around a channelling caster)?
  * The only spells an idle unit casts (S_TryUnitAIIdleCast). */
 static bool ai_cast_heals(ability_t const *ability) {
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
-            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_heal_ward ||
-                cast == ai_cast_heal_area;
+            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_healing_wave ||
+                cast == ai_cast_heal_ward || cast == ai_cast_heal_area;
     }
     return false;
 }
@@ -525,6 +589,7 @@ static bool ai_cast_heals(ability_t const *ability) {
 static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
+    if (!idle && item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level);
     if ((idle && !ai_cast_heals(item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
