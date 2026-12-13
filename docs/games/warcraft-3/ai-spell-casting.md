@@ -286,7 +286,7 @@ Each cast, in a fight or idle, issues the spell's order before the cast begins, 
 `S_SpellIssues`, so `spell_cast_begin` (`s_spell.c`) publishes the immediate, target or point event with
 `S_AbilityOrder`'s order, once the cast is accepted. 1.29.2's creep Blademaster logged `order windwalk` and then
 `cast Wind Walk` at one instant, three times (`tools/parity/probes/ai-cast-wind-walk.j`). Its creep Paladin,
-Shadow Hunter and Shadow Priest logged `holybolt`, `healingwave` and `creepheal` at their targets, 0.3 to 0.8 s
+Shadow Hunter and Shadow Priest logged `holybolt`, `healingwave` and `creepheal` at their targets, 0.3 to 0.9 s
 before each heal took effect (`tools/parity/probes/ai-heal-timing.j`). Before (#872), only the spell's own events
 fired, so a trigger on `GetIssuedOrderId` missed every computer's and creep's spell. A toggle goes on through its
 order native, which publishes its own event. Not measured: what `GetUnitCurrentOrder` reads once the caster has
