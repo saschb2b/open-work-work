@@ -90,7 +90,10 @@ without the ordinary target move. The combat response is distinct from a script'
 
 A user's unit and a Neutral Hostile unit issued no 851974 after a clear move or a scripted Holy Light. Moving
 into the trees gave the user's unit none either, but Neutral Hostile issued 851974 then attack. After
-`RemoveGuardPosition` the computer's blocked move gave 851974 alone (#1164).
+`RemoveGuardPosition` the computer's blocked move gave 851974 alone (#1164). Repeating the move to
+(-998, 426) without a melee script also gave 851974. A Neutral Hostile Footman issued attack towards
+S after **both** destinations, at 2.313 s after the blocked move and 1.813 s after the clear one.
+Only the blocked move emitted 851974 (2.305 s). The attack is a separate response.
 
 The older Footman sample (`order-ends-computer-3.j` s7) reproduced. After the move at 0.5 s it stood at
 (-1195, 473), 1463 from home, outside gathering range. The second move at 4 s aimed at (-995, 473) among trees.
@@ -119,7 +122,12 @@ whose `AImove` has ended (`G_GetCurrentOrderId` 0), and on the frame that starts
 < FRAMETIME`) gives every unit not yet gathered and nearer the home than `BOT_GATHER_RANGE` (856) a published point
 order `AImove` and a move there, unless one of them is paused. A gathered unit ordered elsewhere is done with.
 
-`G_BotWalkBack` checks the issued point against the unit's pathing radius. The resolved waypoint can be a
+`G_EndCurrentOrder` notifies `G_BotMoveEnded` once for a point move. A blocked move outside the active
+homing list publishes 851974 for a computer or creep, ending that order immediately. An active guard
+leaves the event to `G_BotWalkBack`, which pairs it with the walk after the unit has entered stand.
+`t_ai_blocked_move.c` counts both events and checks the clear ground and user controls.
+
+`G_BotBlockedPoint` checks the issued point against the unit's pathing radius. The resolved waypoint can be a
 walkable cell beside the trees even when the requested point is blocked. Patrol changes legs without ending
 the order. `ai_stand` tells `G_BotIdleCast` when a Hero cast on its own, so a scripted spell with the same order
 ID does not cause a return.
