@@ -334,8 +334,7 @@ Persistent ability state stays in its owning procedure: `CAbilityPermanentInvisi
 
 The following are deliberately outside this implementation slice:
 
-- attachment points beyond the first case-insensitive prefix match and team colour for effects placed on the ground; unit-attached effects and missiles are team-coloured
-  (`g_effects.c`);
+- attachment points beyond the first case-insensitive prefix match (`g_effects.c`);
 - `EffectSound` and `EffectSoundLooped` outside the abilities whose code plays them; neither the generic spell path
   (`spell_execute_unit_target`/`spell_execute_point_target` in `s_spell.c`) nor buff application plays them;
 - Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;

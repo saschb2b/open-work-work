@@ -731,6 +731,10 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
         effect->s.origin.y = point->y;
         effect->s.origin.z = CM_GetHeightAtPoint(point->x, point->y);
         effect->movetype = MOVETYPE_NONE;
+        /* 1.29.2 draws art on the ground in Player 0's colour, sampled here: with Player 0 recoloured green, both an
+         * AddSpecialEffect Footman and the same model as a teal caster's Flame Strike art showed green. This sent no
+         * colour, so the renderer's default red stood for every player (issue #606). */
+        G_SetEntityTeamColor(&effect->s, G_PlayerTeamColor(0));
     }
     if (!asset) return effect;
     effect->think = G_EffectThink;

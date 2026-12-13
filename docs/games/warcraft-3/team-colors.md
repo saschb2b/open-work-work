@@ -29,7 +29,9 @@ Current inheritance paths are:
 
 - ranged attack missile edicts copy `G_GetUnitTeamColor(attacker)` at launch;
 - Storm Bolt / Fire Bolt ability missiles copy the caster's resolved color at launch;
-- model effects attached to a unit through `G_SpawnModelEffect(..., target, ...)` copy the target unit's resolved color; point-only effects have no owning unit and therefore keep the renderer default unless some future API supplies a color explicitly;
+- model effects attached to a unit through `G_SpawnModelEffect(..., target, ...)` copy the target unit's resolved color;
+  effects placed at a point take Player 0's configured color (`G_PlayerTeamColor(0)`) when they spawn, whoever cast
+  them ([measured](#ground-effects-measured-in-1292));
 - the selected-unit portrait serializes `G_GetUnitTeamColor(selected)` in the portrait frame `stat`, so `SCR_LayoutDrawPortrait()` uses the same MDX replaceable texture color as the world model;
 - gameplay/cinematic transmission portraits already carry the explicit `SetCinematicScene` playercolor through `UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR`;
 - the build-placement cursor publishes the configured owner `playerState_t.color` in its cursor entity, matching Warsmash's build-cursor behavior;
@@ -38,6 +40,17 @@ Current inheritance paths are:
 - renderer-created authored attachment children and building-damage fire already inherit their parent `renderEntity_t.team`.
 
 These values are sampled when the transient/derived visual is created. Existing projectile/effect instances are not recolored retroactively if the unit's color changes later.
+
+### Ground effects measured in 1.29.2
+
+Retail 1.29.2 under Wine (the harness of [pathing-footprint](pathing-footprint.md#measured-in-1292)), Echo Isles with a
+spliced script, the local player in slot 0: `SetPlayerColor(Player(0), PLAYER_COLOR_GREEN)`, then
+`AddSpecialEffect("units\human\Footman\Footman.mdl", ...)`, and Player 2's (teal) Blood Mage casting Flame Strike whose
+`Effectart` and `Specialart` were set to the same model (`maptool -objects -obj AHfs.aeat=... -obj AHfs.asat=...`).
+Both footman effects showed green team colour, beside a green Player 0 and a blue Player 1 Footman: ground art takes
+Player 0's color, not its caster's. Not separated by this run: whether that is slot 0's color or the local player's,
+since the local player was slot 0 (`maptool -scenario` cannot yet make slot 0 a computer). `t_ground_effect_team_color.c`
+holds it.
 
 ## Runtime color changes
 
