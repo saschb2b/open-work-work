@@ -157,8 +157,39 @@ first reads zero. All 15 stopped in both engines.
 The 40-cell case changes face even though the relative geometry stays the same. In all 15 scenes, the sign
 of y just 1.6 seconds into the walk predicted the face in 1.29.2. Every Knight heading slightly south kept
 the west face and every Knight heading north walked round. The difference thus shows up before contact.
-The offset and scene order both changed, so these rows alone cannot tell a map grid effect from the state
-left by earlier searches.
+
+**Order and layout controls, December 2026.** In the same probe set `scene = 14` and `stride = -1` to play
+the layouts backwards. For a fresh map per order, set `remaining = 1` and start at each scene from 0 to 14.
+Repack after each change. Each entry below lists the faces in order of increasing side length (32, 40,
+48, 56, 64 cells), even for the reverse run. N means north and W west. Every order ended.
+
+| Layout | Forward | Reverse | Fresh | Fresh facing 0.1 s after order (degrees) |
+| --- | --- | --- | --- | --- |
+| Original | N W N W W | N N W W W | N N W W W | 6.85, 6.85, 4.30, 3.38, 6.85 |
+| 128 east | N N N W W | N W W W W | N N W W W | 3.38, 6.85, 6.85, 4.30, 3.38 |
+| Start 128 farther west | N N N N N | N W W W W | N W W W W | 6.81, 4.30, 3.38, 2.75, 6.81 |
+
+Reversing the sequence changes eight faces. Open Work Work still goes north in all 15 reverse scenes.
+The first order at 40 cells ends at (2.7, 688.0) both at the origin and translated east, but at
+(-694.0, 17.6) with the longer approach. At 48 cells the first order ends at (-827.0, 22.3) at the
+origin, opposite the forward run's c49. Six identical orders at 40 cells without reopening the square
+(`scene = 1`, `remaining = 6`, `fixedLayout = true`) all ended north, x 2.6 to 4.1.
+Reopening and repainting it each time (`stride = 0`, four trials) gave the same first four endpoints.
+Painting and clearing the 32-cell square without walking there first (`skipOrder = 0`, `remaining = 2`)
+also sent the Knight north to (2.7, 688.0). Keeping that first Knight idle through tick 85 instead
+(`idleTicks = 85`, matching the first walk) gave (2.6, 688.0). The preceding walk matters even
+when the paint operations and their timing match.
+
+On unchanged 48- and 56-cell layouts, **all 14 orders ended west** as the gap grew from 816 to 1584
+(`scene = 2` or `3`, `fixedLayout = true`, `gapStep = 128.`, `remaining = 7`). On the 56-cell layout
+the six gaps from 816 down to 176 also gave west (`gapStep = -128.`). Turning the starting Knight around
+(`facing = 180.`, `remaining = 5`, other defaults) preserved all five original forward faces.
+
+The early turn cannot identify the face. Every fresh order started towards positive y. In reverse
+scene 11 the Knight reached y 217.6 at 1.6 s and then returned to the west face at (-697, 24.9).
+In reverse scene 5 it started towards negative y but ended north. Read the order and final position
+together. Tick 10 samples immediately before the order, ticks 11 to 13 sample the turn, and the last
+column is `GetUnitFacing`, which lags the change in travel direction.
 
 ### The walled pit
 
@@ -253,6 +284,8 @@ parts 1 to 3 except the three squares below; `t_move_unreachable_region.c` a poc
 
 ## Open
 
-- **Squares of 40, 56 and 64 cells** (c48, c50, c51): 1.29.2 stays on the west face, but walks round the 32- and
-  48-cell squares to the north. No bound on the walk, on the walk plus the distance left, or on each cell's walk fits
-  that order; the rule takes the north face for all five.
+- **Squares of 40, 56 and 64 cells** (c48, c50, c51) differ in the original sequence. The
+  [layout controls](#offsetting-the-square) also reverse c49. A distance cap or a function of the current
+  grid alone gives the same answer in both orders and would break measured controls. To separate a
+  previous route from the act of moving, keep scene 0's duration fixed and vary its destination
+  between a reachable point, the same unreachable point and an unrelated blocked point.
