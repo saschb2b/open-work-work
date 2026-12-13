@@ -491,6 +491,9 @@ def main() -> int:
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
+    ap.add_argument("--host-blue", action="store_true",
+                    help="the host takes blue, the colour of the first open slot, before the guests join; the first "
+                         "guest must join on red, the first free colour")
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest's team button moves it to an open slot of the "
                          "next force")
@@ -533,6 +536,9 @@ def main() -> int:
         if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
                      host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
             return 1
+        if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
+            host.command("menu_game_setup_slot_color_next 0")
+            check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
         for guest in guests:
             guest.start()
         for guest in guests:
@@ -542,6 +548,9 @@ def main() -> int:
         for guest in guests:
             guest.click("JoinButton")
             check(f"{guest.name} found the game and joined", host.wait(rf'name="{guest.name}"', 30))
+        if args.host_blue and guests:
+            check(f"{guests[0].name} joined on red, the first free colour",
+                  host.wait(rf'client lobby slot \d+: occupied=1 .* color=0 .*name="{guests[0].name}"', 15))
         pending = [g.name for g in guests if f"{g.name} has the map." not in host.log()]
         if pending:
             host.command("click StartGameButton")

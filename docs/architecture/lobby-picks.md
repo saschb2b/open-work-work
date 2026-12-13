@@ -68,6 +68,20 @@ a guest's screen enables the same popups the server will accept.
 - `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
   that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
 
+## A new player's colour and team
+
+Retail (Adrenaline, the #572 run): the host on red, a joining guest got blue and Team 2; after the guest moved to teal,
+a computer added in the fourth slot got the freed blue and Team 4. So a new player takes the first colour no playing
+slot shows, and the team of the slot it takes (Team 2 and Team 4 are those slots' own; a "next free team" would have
+given the computer Team 2).
+
+Here an open slot shows a colour another player may have taken meanwhile (the host may pick it: an open slot holds
+none). When a client takes an open slot, `SV_LobbyAssignClientToSlot` (`server/sv_lobby.c`) gives it
+`SV_LobbyFreeColor`, the first colour `SV_LobbyColorHeld` does not find; the host's `GameSetup_SetSlotType` does the
+same for a computer seated in an open or closed slot (`GameSetup_FreeColor`). A slot without `LOBBY_PICK_COLOR`
+(Fixed Player Settings) keeps its map player's colour, and an observer row has none. Tests:
+`server_lobby_join.*` (`make test-server-net`), `menu_lobby_join.*` (`make test-menu`).
+
 ## Moving between forces (protocol 50)
 
 On a map with custom forces the lobby lists each force's slots under its name, and a slot's team is its force. The
@@ -87,7 +101,3 @@ Tests: `server_lobby_seats.*` (`make test-server-net`) and `menu_lobby_seats.*` 
 `(10)ExtremeCandyWar2004` (The Horde and The Alliance, five players and a computer each) and has the guest move to
 the other force (`client lobby slot N: occupied=1 ... team=M ... name="Guest1"` in the host's log). WarChasers'
 second force is one computer, so there a guest has nowhere to move.
-
-## Not yet
-
-- A joining guest keeps the colour and team the host's slot had; retail gives it the next free colour and team.

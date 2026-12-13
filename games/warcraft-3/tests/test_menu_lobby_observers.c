@@ -123,13 +123,14 @@ TEST(menu_lobby_observers, full_observers_add_observer_rows_and_the_observer_tea
     Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
     Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
     T_ASSERT(mlo_slot(1, v) && v[4] == 1);
+    T_EQ(v[5], 0u); /* seated on the first free colour: the observing host's red (issue #635) */
     captured_command[0] = '\0';
     Cmd_ExecuteString("menu_game_setup_slot_type 5 2");
     T_STREQ(captured_command, "");
 
-    /* The observer holds no colour: the computer steps through all 24, the host's 0 too, and the host back on Team 1
-     * takes the next free colour. */
-    FOR_LOOP(step, 23) Cmd_ExecuteString("menu_game_setup_slot_color_next 1");
+    /* The observer holds no colour: the computer steps through all 24 back to the host's 0, and the host back on
+     * Team 1 takes the next free colour. */
+    FOR_LOOP(step, 24) Cmd_ExecuteString("menu_game_setup_slot_color_next 1");
     T_ASSERT(mlo_slot(1, v) && v[5] == 0);
     Cmd_ExecuteString("menu_game_setup_slot_team_next 0");
     T_ASSERT(mlo_slot(0, v) && v[4] == 0 && v[5] == 1);

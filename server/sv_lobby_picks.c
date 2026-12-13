@@ -32,6 +32,13 @@ static bool SV_LobbyColorHeld(uint32_t slotnum, uint32_t color) {
     return false;
 }
 
+/* The first player colour no other slot plays, for a slot that gets a new player; its own when all are taken. */
+uint32_t SV_LobbyFreeColor(uint32_t slotnum) {
+    FOR_LOOP(color, MAP_WIDE_PLAYER_SLOTS)
+        if (!SV_LobbyColorHeld(slotnum, color)) return color;
+    return svs.lobby.slots[slotnum].color;
+}
+
 /* Whether the slot's player may move to `team`: one of the lobby's teams with LOBBY_PICK_TEAM, the observers' with
  * LOBBY_PICK_OBSERVE. */
 static bool SV_LobbyMayJoinTeam(lobbySlot_t const *slot, uint32_t team) {
