@@ -33,9 +33,12 @@ made invulnerable by `SetUnitInvulnerable` and a bare Footman or Paladin. 1 mean
 | Ally Inner Fire, Bloodlust, Frost Armor, Unholy Frenzy, Invisibility | 0 | 0 | 0 | | 0 | 1 |
 | Ally or enemy Purge | 0 | 0 | 0 | | | 1 |
 | Enemy Death Coil | 0 | 0 | 0 | 0 | 0 | 1 |
+| Ally Death Coil on an undead (Ghoul) | | | | | 1 | 1 |
+| Enemy Holy Light on an undead (Ghoul) | | | | | 0 | 1 |
 | Enemy Slow, Storm Bolt, Frost Nova, Curse, Faerie Fire, Hex, Ensnare | 0 | | 0 (Slow) | | 0 | 1 |
 
-A blank cell was not probed. Divine Shield answered as spell immunity in every row; plain invulnerability (the potion,
+A blank cell was not probed. The two Ghoul rows come from probe `aq.j`, run through `tools/oww.py retail`: the
+ally's Death Coil healed the invulnerable Ghoul from 50% to 100%. Divine Shield answered as spell immunity in every row; plain invulnerability (the potion,
 `SetUnitInvulnerable`) did not refuse Abolish Magic. Mind a probe's autocasts: a Priest's autocast Heal on a target
 makes a second `heal` order on it return false while the buff lasts, which first read as a Divine Shield refusal.
 
@@ -55,7 +58,10 @@ on a shielded unit. The readers of spell immunity outside targeting (magic attac
 nothing to an invulnerable unit. Area effects whose `targs` admit invulnerable units (item area heals, Tranquility)
 now pass a shielded unit by, as they pass an Avatar; 1.29.2 was not probed for those.
 
-Still different: an enemy's Death Coil is taken on a unit made invulnerable by script or potion
-([#725](https://github.com/saschb2b/open-work-work/issues/725)).
+Death Coil and Holy Light carry `invu` in their `targs`, which `S_SpellAllowsAreaTarget` reads as "an invulnerable
+unit may be the target", so their own validators keep it to the friendly branch: `death_coil_validate`
+(`s_requested_abilities.c`) and Holy Light's `A_VALIDATE` (`s_holylight.c`) refuse an enemy for which
+`S_UnitInvulnerable` holds, whatever made it so (script, potion, Divine Shield). Before issue #725 both enemy casts
+were taken on a unit made invulnerable by script or potion. Test: `games/warcraft-3/game/tests/t_invulnerable_coil.c`.
 
 Tests: `games/warcraft-3/game/tests/t_spell_immune_heals.c`, `games/warcraft-3/game/tests/t_divine_shield_targeting.c`.

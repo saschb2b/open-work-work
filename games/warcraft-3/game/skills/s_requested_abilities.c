@@ -456,7 +456,9 @@ static bool death_coil_validate(edict_t *caster, spellTarget_t st, abilityitem_t
     if (!S_SpellIsAliveTarget(st.entity) || st.entity == caster) return false;
     if (G_UnitIsUndead(st.entity) && S_SpellIsFriend(caster, st.entity))
         return st.entity->health.value < st.entity->health.max_value;
-    return !G_UnitIsUndead(st.entity) && S_SpellIsEnemy(caster, st.entity);
+    /* targs' "invu" admits an invulnerable undead ally; 1.29.2 refused the enemy coil on an invulnerable unit
+     * (spell-immunity.md), which was taken before issue #725. */
+    return !G_UnitIsUndead(st.entity) && S_SpellIsEnemy(caster, st.entity) && !S_UnitInvulnerable(st.entity);
 }
 
 static float death_coil_missile_speed(uint32_t code) {
