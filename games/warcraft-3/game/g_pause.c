@@ -78,7 +78,7 @@ bool G_PauseRefuses(edict_t const *ent, cstring_t command) {
 
 /* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. */
 static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t left) {
-    char name[96], line[256];
+    char name[G_COLOR_NAME_LEN], line[256];
     G_PlayerColorName(client, name, sizeof(name));
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
     snprintf(line, sizeof(line), UI_GetString(key), name, left);

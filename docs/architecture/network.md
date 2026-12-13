@@ -666,12 +666,18 @@ Under Full Observers or Referees a slot's team byte may be `LOBBY_TEAM_OBSERVER`
 the game makes it an observer. Retail's behaviour and the flow are in
 [observers and referees](../games/warcraft-3/observers.md).
 
-## Window refresh (protocol 48)
+## Chat targets (protocol 48)
+
+The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TEXT` strings whose frame value names
+the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
+chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
+
+## Window refresh (protocol 49)
 
 A window's flags may hold `UI_WINDOW_REFRESH`: the client replaces the open window of that id (or unique class) and
 drops the packet when none is open, so the server can update a dialog another player's action changed without
 reopening one its player closed. A multiplayer pause uses it to turn every open game menu's Pause Game into Resume
-Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v47 client would open the
+Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
 
 ## LAN map transfer (protocol 27)

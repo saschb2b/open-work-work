@@ -180,6 +180,7 @@ static bool PF_StoragePath(gameStorageKind_t kind, gameStorageAccess_t access,
     case GAME_STORAGE_SCRIPT_CACHE:
         return access == GAME_STORAGE_WRITE ? FS_ScriptCachePath(name, out, size) :
                                               FS_ScriptCacheReadPath(name, out, size);
+    case GAME_STORAGE_MAP_DATA: return access == GAME_STORAGE_WRITE && FS_MapDataPath(name, out, size);
     default: return false;
     }
 }

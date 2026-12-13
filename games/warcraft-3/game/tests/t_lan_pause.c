@@ -206,9 +206,10 @@ TEST(wc3_lan_pause, open_menus_turn_pause_game_into_resume_game) {
     T_STREQ(hud.menu.PauseButtonText->Text, "Fixture Resume Game");
     T_STREQ(hud.menu.PauseButton->OnClick, "menu_resume_game");
 
-    /* One human: the single-player menu pauses by being open, and its Pause Game stays hidden. */
+    /* One human (an observer counts as one, G_IsSinglePlayer): the single-player menu pauses by being open, and its
+     * Pause Game stays hidden. */
     lp_command(0, "menu_resume_game");
-    lp_info.players[1].used = false;
+    lp_info.players[1].used = lp_info.players[LP_WATCHER].lobbyObserver = false;
     lp_command(0, "menu");
     T_ASSERT(hud.menu.PauseButton->hidden);
 

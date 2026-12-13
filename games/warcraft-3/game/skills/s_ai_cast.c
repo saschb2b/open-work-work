@@ -21,10 +21,10 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiCastClass_t;
 
-#define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS, retail's count is unknown; enemies an area spell must reach
+#define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS: 1.29.2 cast Flame Strike on 2 but War Stomp only on 3 (#584, #674); enemies an area spell must reach
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
-#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS, retail's is unknown; a friend must have lost this much before a heal is spent on it
-#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS, retail's is unknown; at or under it a caster raises its self-preservation spell
+#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light #675, Healing Wave #676); a friend must have lost this much before a heal is spent on it
+#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 raised Divine Shield at full life (#677), Wind Walk at 32% (#678); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
  * of the cast and which units a cast would reach. */
@@ -81,6 +81,7 @@ static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityHowlOfTerror, AI_AREA_CASTER },
     { CAbilityTaunt, AI_AREA_CASTER },
     { CAbilityLocustSwarm, AI_AREA_CASTER },
+    { CAbilityWhirlwind, AI_AREA_CASTER },
     { CAbilityFlameStrike, AI_AREA_POINT, true },
     { CAbilityFlameStrikeNeutral, AI_AREA_POINT, true },
     { CAbilitySilence, AI_AREA_POINT },
@@ -88,6 +89,7 @@ static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityCloudOfFog, AI_AREA_POINT },
     { CAbilityInferno, AI_AREA_POINT },
     { CAbilityDreadLordInferno, AI_AREA_POINT },
+    { CAbilityStampede, AI_AREA_POINT },
     { CAbilityShockwave, AI_AREA_LINE },
     { CAbilityShockwaveCairne, AI_AREA_LINE },
     { CAbilityShockwaveCampaign, AI_AREA_LINE },
@@ -112,6 +114,7 @@ static aiHostileClass_t const ai_hostile_classes[] = {
     { CAbilityBanish, NULL },
     { CAbilityDrain, NULL },
     { CAbilityDrainNeutral, NULL },
+    { CAbilityDoom, NULL },
 };
 
 /* The enemy unit `unit` is attacking now, or NULL: an attack-move's waypoint and a stale goal are no target. */
@@ -315,6 +318,21 @@ static bool ai_cast_buff(edict_t *caster, abilityitem_t const *item, uint32_t le
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
+/* Buffs on a friend fighting beside the caster, never the caster itself (Spirit Link, Unholy Frenzy): the nearest such
+ * friend that does not carry the buff yet. 1.29.2's creep Spirit Walker and Necromancer cast them that way again and
+ * again in a fight, on Footmen, heroes and summons around them, and not once on themselves. BZ_COMPAT_GUESS: which
+ * friend retail picks is not known. */
+static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *best = NULL;
+    float best_dist = FLT_MAX;
+    FILTER_EDICTS(target, target != caster && ai_cast_attack_target(target) &&
+                  ai_cast_target_valid(caster, item, level, target, false)) {
+        float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
+        if (dist < best_dist) best = target, best_dist = dist;
+    }
+    return best && S_CastUnitTargetSpell(caster, item->code, best);
+}
+
 /* Buffs the caster casts around or on itself (Berserk, Roar, Avatar): while it does not carry the buff yet. A row
  * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
@@ -414,6 +432,8 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityRejuvination, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityAntiMagicShell, SPELL_TARGET_UNIT, ai_cast_buff },
+    { CAbilitySpiritLink, SPELL_TARGET_UNIT, ai_cast_ally_buff },
+    { CAbilityUnholyFrenzy, SPELL_TARGET_UNIT, ai_cast_ally_buff },
     { CAbilityFrenzy, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityBattleRoar, SPELL_TARGET_NONE, ai_cast_self },

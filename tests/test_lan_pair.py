@@ -1,11 +1,13 @@
 """tools/lan_pair.py's control of a local game: command files and how a native instance starts (no game is run)."""
 import argparse
 import os
+import struct
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -91,6 +93,25 @@ class NativeStart(unittest.TestCase):
                 popen.call_args.kwargs["stdout"].close()
                 found = cmd[cmd.index("com_exit_with_parent") + 1] if "com_exit_with_parent" in cmd else None
                 self.assertEqual(found, wanted)
+
+
+class ReplayEvents(unittest.TestCase):
+    def test_sorts_each_records_bytes_to_its_perspectives_player(self):
+        """--chat checks the wire through the host's replay: header (common/replay.c), then raw deflate records."""
+        def text(s: str) -> bytes:
+            return s.encode() + b"\0"
+        head = struct.pack("<9i", 0x52574F, 1, 48, 0, 0, 0, 0, 0, 0) + text("Maps\\A.w3m") + text("A")
+        head += struct.pack("<i", 1) + struct.pack("<5i", 1, 2, 0, 0, 0) + text("Host")
+        head += struct.pack("<i", 2) + struct.pack("<i", 0) + text("Host") + struct.pack("<i", 2) + text("Guest2")
+        records = b""
+        for kind, persp, data in ((lan_pair.REPLAY_EVENTS, 1, b"to-guest"), (5, 0, b"snapshot"),
+                                  (lan_pair.REPLAY_EVENTS, 0, b"to-host"), (lan_pair.REPLAY_EVENTS, 1, b"+more")):
+            records += struct.pack("<BBBBI", kind, persp, 0, 0, len(data)) + data
+        deflate = zlib.compressobj(wbits=-15)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "LastReplay.owr"
+            path.write_bytes(head.ljust(lan_pair.REPLAY_HEADER, b"\0") + deflate.compress(records) + deflate.flush())
+            self.assertEqual(lan_pair.replay_events(path), {"Host": b"to-host", "Guest2": b"to-guest+more"})
 
 
 if __name__ == "__main__":

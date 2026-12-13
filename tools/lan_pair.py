@@ -35,9 +35,11 @@ import re
 import shlex
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -268,6 +270,112 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
 
 
+REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
+REPLAY_EVENTS = 4  # REPLAY_REC_EVENTS: what the server sent a perspective's client, snapshots excluded
+
+
+def replay_events(path: Path) -> dict[str, bytes]:
+    """What the server sent each player's client, by player name: the EVENTS records of a replay (common/replay.h),
+    which the host records from its netchan tap before a message leaves, so a line missing here never went out."""
+    data = path.read_bytes()
+    at = 4 * 9  # magic, version, protocol, flags, start, duration, ticks, the date's two halves
+
+    def long() -> int:
+        nonlocal at
+        at += 4
+        return struct.unpack_from("<i", data, at - 4)[0]
+
+    def text() -> str:
+        nonlocal at
+        end = data.index(b"\0", at)
+        value, at = data[at:end].decode("utf-8", "replace"), end + 1
+        return value
+
+    text(), text()  # the map and its lobby name
+    for _ in range(long()):  # the lobby rows: type, race, team, colour, map player, name
+        [long() for _ in range(5)], text()
+    names = [(long(), text())[1] for _ in range(long())]
+    stream = zlib.decompressobj(-15).decompress(data[REPLAY_HEADER:])
+    sent = {name: b"" for name in names}
+    at = 0
+    while at + 8 <= len(stream):
+        kind, persp, _view, _reserved, size = struct.unpack_from("<BBBBI", stream, at)
+        if kind == REPLAY_EVENTS and persp < len(names):
+            sent[names[persp]] += stream[at + 8:at + 8 + size]
+        at += 8 + size
+    return sent
+
+
+def row_team(inst: Instance, row: str) -> int | None:
+    """The team inst's lobby last showed for row `row`, or None."""
+    found = re.findall(rf'client lobby slot {row}(?: local)?: .* team=(\d+) ', inst.log())
+    return int(found[-1]) if found else None
+
+
+def step_team(inst: Instance, row: str, want: int | None) -> bool:
+    """Step row's team button on inst until inst's lobby shows team `want`. A step carries the row's choices as inst
+    last saw them, so each waits until inst's newest line for the row shows it (an older line of another team in the
+    log once ended the wait at once, and the extra steps overshot)."""
+    for _ in range(12):  # a map has at most 12 teams
+        team = row_team(inst, row)
+        if team is None or want is None or team == want:
+            break
+        inst.command(f"menu_game_setup_slot_team_next {row}")
+        end = time.time() + 10
+        while row_team(inst, row) == team and time.time() < end:
+            time.sleep(0.5)
+    return want is not None and row_team(inst, row) == want
+
+
+def team_up(host: Instance, ally: Instance, enemy: Instance, check) -> None:
+    """A 2v2 for --chat: the ally steps its team button to the host's team, and the host seats a computer in the last
+    open row and steps it to the enemy's team."""
+    rows = {inst.name: re.findall(rf'client lobby slot (\d+)(?: local)?: .*name="{inst.name}"', host.log())
+            for inst in (host, ally, enemy)}
+    if not check("the host's lobby shows the three players", all(rows.values())):
+        return
+    mine = row_team(host, rows[host.name][-1])
+    step_team(ally, rows[ally.name][-1], mine)
+    check(f"the host sees {ally.name} join its team",
+          host.wait(rf'client lobby slot {rows[ally.name][-1]}: .* team={mine} .*name="{ally.name}"', 15))
+    open_rows = re.findall(r'client lobby slot (\d+): .* type=open ', host.log())
+    if not check("the host has an open row for a computer", bool(open_rows)):
+        return
+    row = open_rows[-1]
+    host.command(f"menu_game_setup_slot_type {row} 2")
+    check("the host seats a computer", host.wait(rf'client lobby slot {row}: .* type=computer ', 15))
+    check(f"the computer joined {enemy.name}'s team", step_team(host, row, row_team(host, rows[enemy.name][-1])))
+    time.sleep(2)  # a late step would show here: the 2v2 must hold until Start
+    teams = [row_team(host, r) for r in (rows[host.name][-1], rows[ally.name][-1], rows[enemy.name][-1], row)]
+    check(f"the lobby holds the 2v2 (teams {teams})", teams[0] == teams[1] and teams[2] == teams[3] != teams[0])
+
+
+def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Path, check) -> None:
+    """In the 2v2 the host chats with Enter's say (its allies, by default in a team game), with Shift+Enter's say_all
+    (everyone) and, after chatto, privately to the enemy (issue #571). Then the host ends the game, and its replay,
+    the server's record of what it sent each client, says which client was ever sent which line."""
+    enemy_player = re.findall(rf'G_ClientBegin: .* player=(\d+) .* name="{re.escape(enemy.name)}"', host.log())
+    if not check(f"{enemy.name} has a player number", bool(enemy_player)):
+        return
+    host.command("cmd say lanpair-allies", "cmd say_all lanpair-everyone",
+                 f"cmd chatto player {enemy_player[-1]}", "cmd say lanpair-private")
+    time.sleep(4)
+    for inst in (host, ally, enemy):
+        print(f"     screenshot {inst.name} after the chat: {inst.screenshot(run_dir, '-chat') or 'none'}")
+    host.stop()  # the game ends: LastReplay.owr.part is closed as LastReplay.owr
+    replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
+    if not check("the host closed the game's replay", bool(replays)):
+        return
+    sent = replay_events(replays[0])
+    lines = {"lanpair-allies": {host.name, ally.name}, "lanpair-everyone": {host.name, ally.name, enemy.name},
+             "lanpair-private": {host.name, enemy.name}}
+    for line, recipients in lines.items():
+        for inst in (host, ally, enemy):
+            got = line.encode() in sent.get(inst.name, b"")
+            check(f"{inst.name}'s client was {'' if inst.name in recipients else 'never '}sent {line}",
+                  got == (inst.name in recipients))
+
+
 def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str = "") -> None:
     """Kill the guest's game mid-game, restart it with the same user folder and rejoin through the LAN list. With
     drop_map the guest's downloaded copy of that map is deleted first, so the rejoin has to fetch it again."""
@@ -363,12 +471,18 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--chat", action="store_true",
+                    help="a 2v2 (the host and the first guest against the second and a computer): the host chats to "
+                         "its allies, to everyone and to the second guest alone, and its replay shows which client "
+                         "was sent which line")
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
     args = ap.parse_args()
     if not args.guest:
         args.guest = ["native"]
+    if args.chat:
+        args.guest += ["native"] * max(0, 2 - len(args.guest))
 
     run_dir = ROOT / "build" / "lan" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -418,7 +532,9 @@ def main() -> int:
             print("     (every download finished before Start could be tried; the gate was not exercised)")
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
-        if guests:
+        if args.chat:
+            team_up(host, guests[0], guests[1], check)
+        elif guests:
             (watch_own_slot if args.observer else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
         # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
@@ -456,6 +572,8 @@ def main() -> int:
             pause_and_resume(host, guests[0], run_dir, check)
         if args.observer and guests:
             watch_to_the_end(host, guests[0], run_dir, check)
+        if args.chat:
+            chat_to_targets(host, guests[0], guests[1], run_dir, check)
         if args.rejoin or args.rejoin_without_map:
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
     finally:

@@ -3557,18 +3557,14 @@ static bool G_ChatMatches(event_t const *evt, cstring_t text) {
     return false;
 }
 
-/* A chat line is visible to everyone and drives the sender's EVENT_PLAYER_CHAT triggers. */
-void G_PlayerChat(edict_t *ent, cstring_t text) {
-    char line[320];
+/* A chat line reaches its recipients (g_chat.c: Enter's target, or everyone) and drives the sender's
+ * EVENT_PLAYER_CHAT triggers whoever it went to. */
+void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
     uint32_t number;
 
     if (!ent || !ent->client || !text || !*text) return;
     number = ent->client->ps.number;
-    snprintf(line, sizeof(line), "%s: %s", ent->client->ps.name ? ent->client->ps.name : "Player", text);
-    FOR_LOOP(i, game.max_clients) {
-        gameClient_t *other = game.clients + i;
-        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
-    }
+    G_ChatDeliver(ent, text, all);
     strlcpy(g_chat_text, text, sizeof(g_chat_text));
     FOR_LOOP(i, MAX_EVENTS) {
         event_t *evt = level.events.handlers + i;
@@ -3580,17 +3576,22 @@ void G_PlayerChat(edict_t *ent, cstring_t text) {
     }
 }
 
-static void CMD_Say(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+/* say (Enter, the client's messagemode) chats to the player's target, say_all (Shift+Enter, messagemode2) to everyone. */
+static void G_SayCommand(edict_t *ent, uint32_t argc, cstring_t argv[], bool all) {
     char text[256] = "";
     for (uint32_t i = 1; i < argc; i++) {
         if (i > 1) strlcat(text, " ", sizeof(text));
         strlcat(text, argv[i], sizeof(text));
     }
-    G_PlayerChat(ent, text);
+    G_PlayerChat(ent, text, all);
 }
+static void CMD_Say(edict_t *ent, uint32_t argc, cstring_t argv[]) { G_SayCommand(ent, argc, argv, false); }
+static void CMD_SayAll(edict_t *ent, uint32_t argc, cstring_t argv[]) { G_SayCommand(ent, argc, argv, true); }
 
 clientCommand_t clientCommands[] = {
     { "say", CMD_Say },
+    { "say_all", CMD_SayAll },
+    { "chatto", G_ChatToCommand },
     { "give", CMD_Give },
     { "god", CMD_God },
     { "kill", CMD_Kill },

@@ -9,7 +9,7 @@ The server owns a window's instance ID, opaque game-local class ID, flags, frame
 z-order, keyboard focus, pointer capture, and the local drag offset. Updating an existing instance preserves its drag offset.
 Opening a `UI_WINDOW_UNIQUE` class replaces and focuses its existing instance. A window sent with `UI_WINDOW_REFRESH`
 only replaces an open instance (by ID, or by unique class) and is dropped when none is open: the server updates a dialog
-the player may have closed without reopening it (protocol 48; a multiplayer pause rewrites the open game menus).
+the player may have closed without reopening it (protocol 49; a multiplayer pause rewrites the open game menus).
 
 Portrait cameras in transient layouts use a client-assigned namespace per open
 window instance, combined with the frame number. Replacing or closing a window

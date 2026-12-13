@@ -12,8 +12,11 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 48 // v48: a window's flags may hold UI_WINDOW_REFRESH, which updates the open window and
-                               // never opens one (a multiplayer pause's menus, issue #554); a v47 client would open it;
+#define BZ_PROTOCOL_VERSION 49 // v49: a window's flags may hold UI_WINDOW_REFRESH, which updates the open window and
+                               // never opens one (a multiplayer pause's menus, issue #554); a v48 client would open it;
+                               // v48: the chat box has a prompt frame per line editor (UI_STAT_CLIENT_MESSAGE_TEXT,
+                               // value 0 or 1) and messagemode2 sends say_all (issue #571); a v47 client would draw
+                               // both prompts at once and its host would not know say_all;
                                // v47: a slot's team byte may be LOBBY_TEAM_OBSERVER and its picks LOBBY_PICK_OBSERVE,
                                // the observer and referee slots (issue #556); a v46 peer would read team 255;
                                // v46: svc_lobby_setup carries the team count ([byte teams] after the countdown) and

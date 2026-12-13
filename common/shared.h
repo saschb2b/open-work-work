@@ -570,7 +570,7 @@ typedef enum {
 #define UI_WINDOW_PRESENTATION (1u << 5) // replaces gameplay world/HUD and other windows while active; client owns generic render isolation
 #define UI_WINDOW_FREE_CURSOR (1u << 6) // flag bit; lets the pointer leave the game window; game menu and result screens
 #define UI_WINDOW_REFRESH (1u << 7) // flag bit; replaces the open window of its id or unique class, dropped when
-                                    // none is open; another player's action changed a dialog (protocol 48)
+                                    // none is open; another player's action changed a dialog (protocol 49)
 #define MAX_LAYOUT_LAYERS 18
 _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER needs a client layout slot");
 #define UI_WINDOW_CLOSE_ACTION "close_window" // client action; closes the owning window without a server command
@@ -616,7 +616,8 @@ typedef enum {
      * inside the reserved high-byte range and below 251 so the established
      * selection/context bindings retain their values. */
     UI_STAT_LOADING_PLAYER_PROGRESS = 223, /* 223..246: loading progress of player 0..23 (CS_LOADING_PROGRESS) */
-    UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor */
+    UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor value names (0
+                                        * messagemode, 1 messagemode2); drawn only while that editor is open */
     UI_STAT_LOADING_STATUS_TEXT = 248, /* text while busy, tooltip text while awaiting acknowledgement */
     UI_STAT_LOADING_PROGRESS = 249, /* client-local normalized resource registration progress */
     UI_STAT_SELECTION_TIMED_STATUS = 250, /* statusbar binding; reads normalized selected-unit timer player stat */

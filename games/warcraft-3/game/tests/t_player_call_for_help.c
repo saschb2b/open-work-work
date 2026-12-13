@@ -7,7 +7,8 @@
  * beyond his neighbours' acquisition range fought alone while they stood beside him. Covered: an idle unit of the
  * victim's player inside the radius attacks the attacker and walks back to its Stop point afterwards; a unit beyond
  * the radius, on Hold Position, under an explicit order, already fighting, unable to hit the attacker, or owned by
- * an ally stays as it is; a gathering worker keeps gathering; the radius is the Misc value, which a map can change.
+ * a passive ally stays as it is; a gathering worker keeps gathering; the radius is the Misc value, which a map can
+ * change. What 1.29.2 measured for allies, workers and acquisition range 0 is in t_ally_call_for_help.c.
  */
 #include "test.h"
 #include "../skills/s_skills.h"
@@ -156,17 +157,15 @@ TEST(wc3_player_call_for_help, explicit_order_and_running_fight_are_kept) {
     ch_done(&fix);
 }
 
-/* The same checks automatic acquisition makes: a ground weapon does not answer an attacker in the air, and an
- * unarmed unit or one whose acquisition range a script set to 0 answers nobody. */
+/* The same target checks automatic acquisition makes: a ground weapon does not answer an attacker in the air, and an
+ * unarmed unit answers nobody. A script's acquisition range of 0 does not keep a unit out (t_ally_call_for_help.c). */
 TEST(wc3_player_call_for_help, unit_that_cannot_hit_the_attacker_stays) {
     helpFix_t fix;
-    edict_t *mate, *unarmed, *passive;
+    edict_t *mate, *unarmed;
     ch_setup(&fix, NULL);
     mate = ch_unit(CH_NEAR, CH_OWNER, 30.0f);
     unarmed = ch_unit(CH_NEAR - 100.0f, CH_OWNER, 30.0f);
     unarmed->unit_state->attack1 = (unitAttack_t){ 0 };
-    passive = ch_unit(CH_NEAR - 200.0f, CH_OWNER, 30.0f);
-    passive->runtime.acquisition_range = 0.0f;
     fix.enemy->targtype = TARG_AIR;
     ch_hit(&fix);
     T_ASSERT(!ch_attacks(mate, fix.enemy));
@@ -175,12 +174,11 @@ TEST(wc3_player_call_for_help, unit_that_cannot_hit_the_attacker_stays) {
     ch_hit(&fix);
     T_ASSERT(ch_attacks(mate, fix.enemy));
     T_ASSERT(!ch_attacks(unarmed, fix.enemy));
-    T_ASSERT(!ch_attacks(passive, fix.enemy));
     ch_done(&fix);
 }
 
-/* Only the victim's own player answers; what retail does for allies is not established. Friendly damage calls
- * nobody. */
+/* An ally with a passive alliance alone does not answer (one that answers help requests does:
+ * t_ally_call_for_help.c). Friendly damage calls nobody. */
 TEST(wc3_player_call_for_help, only_the_victims_own_units_answer_an_enemy) {
     helpFix_t fix;
     edict_t *mate, *ally;
@@ -246,7 +244,8 @@ TEST(wc3_player_call_for_help, gathering_worker_keeps_gathering) {
     ch_hit(&fix);
     T_ASSERT(!ch_attacks(worker, fix.enemy));
     T_ASSERT(worker->currentmove == gather);
-    /* The same worker type with nothing to do is an idle armed unit like any other. */
+    /* A unit with Harvest but no UNIT_TYPE_PEON classification and nothing to do is an idle armed unit like any
+     * other; a real worker (a Peasant, type "peon") never answers (t_ally_call_for_help.c). */
     T_ASSERT(ch_attacks(idle, fix.enemy));
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);

@@ -946,6 +946,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     memset(&level, 0, sizeof(level));
     G_ResetSelectionSoundState();
     G_CommandErrorReset();
+    G_PreloadReset();
     G_ResetHeroPassiveCaches();
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;
     G_ResetStartingResourceCheat();

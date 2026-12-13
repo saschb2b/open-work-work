@@ -2126,8 +2126,9 @@ uint32_t IsNoVictoryCheat(jass_t *j) {
 uint32_t IsNoDefeatCheat(jass_t *j) {
     return jass_pushboolean(j, 0);
 }
+/* Native asset preloading is not modeled; the call is recorded for PreloadGenEnd (g_preload.c). */
 uint32_t Preload(jass_t *j) {
-    //cstring_t filename = jass_checkstring(j, 1);
+    G_PreloadRecord(jass_checkstring(j, 1));
     return 0;
 }
 uint32_t PreloadEnd(jass_t *j) {
@@ -2135,13 +2136,17 @@ uint32_t PreloadEnd(jass_t *j) {
     return 0;
 }
 uint32_t PreloadGenClear(jass_t *j) {
+    (void)j;
+    G_PreloadGenClear();
     return 0;
 }
 uint32_t PreloadGenStart(jass_t *j) {
+    (void)j;
+    G_PreloadGenStart();
     return 0;
 }
 uint32_t PreloadGenEnd(jass_t *j) {
-    //cstring_t filename = jass_checkstring(j, 1);
+    G_PreloadGenEnd(jass_checkstring(j, 1));
     return 0;
 }
 uint32_t PreloadRefresh(jass_t *j) {
