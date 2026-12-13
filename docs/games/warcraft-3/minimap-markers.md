@@ -272,8 +272,28 @@ Creeps whose guard positions lie within `CreepCampPathingCellDistance` cells of 
 The camp's level is the sum of its creeps' levels (a hero's hero level); at or above the tough threshold it is red
 on the large disc, at or above the middle threshold orange on the small disc scaled by `MinimapMiddleCampScale`,
 else green on the small disc. The marker sits at the camp's centre. Level and colour follow the living creeps
-every frame, and the marker goes when the last creep dies. A gold mine's or a neutral building's marker goes when
-the building dies.
+every frame. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
+(below). A gold mine's or a neutral building's marker goes when the building dies.
+
+**A camp gone out of sight keeps its disc.** Measured 2026-12-13 in 1.29.2 (#1096; `tools/parity/probes/camp-memory.j`
+packed onto `(2)BootyBay.w3m`, a player with no unit, camps of three paused wolves, the game clock printed on
+screen):
+
+| Camp | 1.29.2's disc at 111 s |
+|---|---|
+| made and removed inside `main()` | shown |
+| removed, or killed, at 30 s | shown |
+| made at 30 s, removed at 31 s | shown |
+| removed at 30 s, then shown by a `FOG_OF_WAR_VISIBLE` modifier from 60 to 90 s | gone, and not back under fog |
+
+So the disc stands for the last camp the player knew of, until the player sees the spot. DotA 6.83c relies on it:
+its `main()` makes and removes a creep at each camp's spawn rect, so the camps have discs before the first creeps come,
+30 s after the pre-game countdown. Ours keeps a marker whose creeps went (`mm_remember`): a bit per player who did not
+see its spot, cleared as each one sees it; a live camp within the link distance takes the spot over, which also
+keeps one disc when a camp's first creep dies. A creep made since the last rebuild (`edict_t.serial` past the
+rebuild's) makes `G_FreeEdict` run the rebuild before the creep goes (`G_MinimapMarkersUnitRemoved`), so one made and
+removed between two frames still marks its camp. The remembered discs are not saved: a load forgets them (#1197).
+Tests: `t_minimap_camp_memory.inc`.
 
 **A camp in sight has no disc.** Measured 2026-12-13 in 1.29.2 (#848; probes mc1 to mc3 on a dark-masked map: two
 camps of three paused Frost Wolves 300 apart, a `FOG_OF_WAR_VISIBLE` fog modifier over some of them, PNG shots):

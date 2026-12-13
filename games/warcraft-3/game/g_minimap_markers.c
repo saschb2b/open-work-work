@@ -21,10 +21,13 @@ typedef enum { MM_CAMP_WEAK, MM_CAMP_MIDDLE, MM_CAMP_TOUGH, MM_CAMP_TIERS } mmCa
 
 typedef struct {
     edict_t *ent;             /* the marker edict */
-    edict_t const *source;    /* the mine or neutral building, or the camp's lowest-numbered creep */
+    edict_t const *source;    /* the mine or neutral building, or the camp's lowest-numbered creep; NULL once gone */
     uint32_t source_spawn;    /* the source's spawn_time: a recycled slot is another source */
     wc3MinimapContact_t contact;
     color32_t tint;           /* a camp's difficulty colour; unused for mines and neutral buildings */
+    /* A camp whose creeps went: bit p while player p has not seen its spot since (mm_remember).
+     * TODO: not saved, as the markers are not (g_save.c): a load forgets these discs (#1197). */
+    uint32_t remember;
     bool kept;                /* matched by this frame's rebuild */
 } mmMarker_t;
 
@@ -48,6 +51,7 @@ typedef struct {
 
 static mmMarker_t mm_markers[WC3_MINIMAP_MARKERS_MAX];
 static uint32_t mm_marker_count;
+static uint32_t mm_known_serial; /* level.edict_serial at the last rebuild: a creep past it has no marker yet */
 static uint16_t mm_slot[MAX_GAME_ENTITIES]; /* mm_markers index + 1, by edict number; 0 = no marker */
 static bool mm_camps_hidden[MAX_PLAYERS];   /* the creep-camp display is on unless a player turned it off */
 static mmData_t mm_data;
@@ -59,7 +63,7 @@ void G_MinimapMarkersReset(void) {
     memset(mm_markers, 0, sizeof(mm_markers));
     memset(mm_slot, 0, sizeof(mm_slot));
     memset(&mm_data, 0, sizeof(mm_data));
-    mm_marker_count = 0;
+    mm_marker_count = mm_known_serial = 0;
 }
 
 static mmMarker_t const *mm_marker(edict_t const *ent) {
@@ -88,13 +92,15 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
  * first creep, a mine or neutral building marker for every player who does not know the building itself (whose own
  * contact is sent once it is explored). A building drawn dimmed on never-explored ground under the dark mask is not
  * known: its marker stays the contact. 1.29.2 dropped a camp's disc while its first creep was in sight and brought it
- * back under fog (#848); we sent it whatever the player saw, also with fog off. */
+ * back under fog (#848); we sent it whatever the player saw, also with fog off. A camp whose creeps went is sent to
+ * the players who have not seen its spot since (mm_remember). */
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
     if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
     if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && mm_camps_hidden[player]) return false;
+    if (!marker->source) return marker->remember & (1u << player);
     return !G_FowPlayerCanSeeEntity(player, marker->source);
 }
 
@@ -296,12 +302,40 @@ static mmMarker_t *mm_match(mmWanted_t const *wanted) {
     return NULL;
 }
 
-/* Rebuild the wanted markers from the units, keep the marker edicts that still match, free the rest. A marker keeps
- * its edict while its source lives, so the client sees it stay rather than leave and come back. */
+/* 1.29.2 kept a camp's disc after its creeps went, removed or killed, for each player who had not seen them go, until
+ * that player saw the spot, which then stayed empty under fog (#1096, tools/parity/probes/camp-memory.j). DotA 6.83c
+ * marks its camps that way before their first creeps come; a live camp there takes over the disc. A marker that
+ * lost its source keeps its edict, model and tint for the players still remembering it. */
+static bool mm_remember(mmMarker_t *marker, uint32_t wanted) {
+    vec2_t const spot = marker->ent->s.origin2;
+    uint32_t seen = 0;
+    if (marker->contact != WC3_MINIMAP_CONTACT_CREEP_CAMP || !G_FowDarkMask()) return false;
+    FOR_LOOP(i, wanted) {
+        float const dx = mm_wanted[i].origin.x - spot.x, dy = mm_wanted[i].origin.y - spot.y;
+        if (mm_wanted[i].contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && dx * dx + dy * dy <= mm_data.link * mm_data.link)
+            return false;
+    }
+    FOR_LOOP(p, MAX_PLAYERS) if (G_FowPointIsVisible(p, &spot)) seen |= 1u << p;
+    marker->remember = (marker->source ? (1u << MAX_PLAYERS) - 1 : marker->remember) & ~seen;
+    marker->source = NULL;
+    return marker->remember;
+}
+
+/* A creep made since the last rebuild has no marker yet, and 1.29.2 still drew the disc of one made and removed at once
+ * (DotA 6.83c's main() does so at each camp): rebuild while it is here, so the next rebuild remembers its camp. */
+void G_MinimapMarkersUnitRemoved(edict_t const *ent) {
+    if (ent->inuse && (ent->svflags & SVF_MONSTER) && ent->serial > mm_known_serial &&
+        ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE && G_FowDarkMask())
+        G_RunMinimapMarkers();
+}
+
+/* Rebuild the wanted markers from the units, keep the marker edicts that still match, remember gone camps, free the
+ * rest. A marker keeps its edict while its source lives, so the client sees it stay rather than leave and come back. */
 void G_RunMinimapMarkers(void) {
     mmData_t const *data = mm_load();
     uint32_t wanted = 0, kept = 0;
 
+    mm_known_serial = level.edict_serial;
     FOR_LOOP(i, mm_marker_count) {
         mmMarker_t *marker = &mm_markers[i];
         marker->kept = false;
@@ -324,7 +358,7 @@ void G_RunMinimapMarkers(void) {
     FOR_LOOP(i, mm_marker_count) {
         mmMarker_t marker = mm_markers[i];
         if (!marker.ent) continue;
-        if (!marker.kept) {
+        if (!marker.kept && !mm_remember(&marker, wanted)) {
             G_FreeEdict(marker.ent);
             continue;
         }
