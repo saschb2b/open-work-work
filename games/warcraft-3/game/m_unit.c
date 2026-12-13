@@ -1645,15 +1645,17 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
  * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
  * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
- * as 1.29.2 takes them from a script (autocast.md#script-orders). It is instant: the unit keeps its current order.
+ * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
+ * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
  * Unhandled when the unit has neither with that order. Toggles were refused before issue #480, autocasts before #709. */
 static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    bool const on = S_ToggleOrderState(toggle, order) == 1;
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
-        !G_SetUnitAutocast(self, toggle, S_ToggleOrderState(toggle, order) == 1)) return ABILITY_ORDER_REJECTED;
+        G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     return ABILITY_ORDER_ACCEPTED;
 }
