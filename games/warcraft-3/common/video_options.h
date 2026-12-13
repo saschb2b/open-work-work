@@ -129,6 +129,7 @@ static optionsRow_t const gameplay_rows[] = {
     OPT_ROW("Game Timer:", "cl_game_timer", opt_toggle, 0), /* the elapsed game time under the clock (issue #564) */
     OPT_ROW("Deny Indicator:", "cl_deny_indicator", opt_toggle, 0), /* "Denied" over a unit its own side killed (#566) */
     OPT_ROW("Gold Mine Workers:", "cl_mine_workers", opt_toggle, 0), /* the worker count over a mine (issue #565) */
+    OPT_ROW("Quick Cast:", "cl_quick_cast", opt_toggle, 0), /* a spell's hotkey casts at the cursor (issue #569) */
 };
 
 #define VIDEO_ROW_COUNT (sizeof(video_rows) / sizeof(*video_rows)) // rows; the Video page's popups below Gamma

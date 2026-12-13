@@ -21,6 +21,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Game Timer | `cl_game_timer` | OFF (0, the default, 1.29.2's HUD) or ON (1): the elapsed game time under the day/night clock, as Reforged 2.0 added; in both Options screens, below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
 | Gameplay | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
 | Gameplay | Gold Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; in both Options screens, below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
+| Gameplay | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Gold Mine Workers ([Quick Cast](games/warcraft-3/quick-cast.md)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |

@@ -243,7 +243,7 @@ at the same place conflict.
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
-| [Test Map options (not built)](editor/test-map-options.md) | What World Editor's Preferences offer for a test run and what the game lacks for speed, fog, victory and player presets |
+| [Test Map options and the Play tab](editor/test-map-options.md) | The slots, speed, fog and victory options of a test run, as the AI Editor's Test Configuration has them, and the test game's log in the bottom dock |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
 | [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
@@ -268,6 +268,7 @@ at the same place conflict.
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 | [Working beside the user](editor/ai-changes.md) | `ed_changes`, `ed_expect` and `#N`: the map's revision, what the user and the AI changed since one, and placed records named by creation number |
 | [The Agent panel](editor/agent-panel.md) | Watching, reviewing and steering AI requests: a card per request with chips, Show, Revert, Restore and Keep; the "AI working..." pill; named undo steps; `ed_undo` sparing the user's edits; `ed_context` and Pin selection |
+| [The History panel](editor/history-panel.md) | Every undo step newest first with an AI or You badge, the undone ones marked; a click undoes or redoes to a step |
 
 ## Testing
 
