@@ -1864,6 +1864,8 @@ TEST(renderer_model, mdx_ribbon_entity_reuse_after_gap_drops_old_edges) {
     tr.viewDef = saved;
 }
 
+#include "tests/test_renderer_ribbon_views.inc"
+
 TEST(renderer_model, mdx_detached_ribbon_waits_one_frame_then_fades_out) {
     mdxRibbonEmitter_t ribbon = { .heightAbove = 10, .heightBelow = 10,
         .color = { 1, 1, 1 }, .lifespan = 0.5f, .emissionRate = 20, .rows = 1, .columns = 1 };

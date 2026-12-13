@@ -1728,9 +1728,6 @@ void R_DrawAlphaSurfaces(void) {
     /* MDX blended geosets must composite over water. Opaque geosets were
      * already rendered during the ordinary entity pass; RENDER_PHASE_ALPHA
      * selects only transparent model layers and the alpha of tinted units. */
-    /* Detached ribbon trails need their once-per-time tick even if every
-     * alpha entity is filtered out before R_RenderModel. */
-    MDLX_TickDetachedRibbons();
     bool const cull_results_valid = R_SolidVisibilityMatchesView();
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *entity = tr.viewDef.entities + i;
@@ -1757,6 +1754,10 @@ void R_DrawAlphaSurfaces(void) {
     } else if (!(tr.viewDef.rdflags & RDF_NOWORLDMODEL)) {
         R_W3DrawEventSpawns(false, NULL, 0);
     }
+    /* A ribbon's owner updates its stamp during the alpha draw. Only now can an old stamp mean
+     * the owner disappeared. A portrait has its own camera and says nothing about world trails. */
+    if (!(tr.viewDef.rdflags & (RDF_NOWORLDMODEL | RDF_USE_ENTITY_CAMERA)))
+        MDLX_TickDetachedRibbons();
     MDLX_ViewPoseEnd(); /* no entries can outlive this view or a model reload */
     MDLX_InstanceEnd();
     R_W3ViewMatricesEnd();
@@ -2607,7 +2608,6 @@ void R_RenderModel(renderEntity_t const *entity) {
     if (!entity || !entity->model || entity->model->modeltype != ID_MDLX) {
         return;
     }
-    MDLX_TickDetachedRibbons(); /* fade trails whose entity stopped drawing before this model draws */
     /* The alpha pass uses the exact solid model matrix and pose when the
      * scene entity and view are unchanged. Terrain-fitted special models are
      * re-resolved normally since map-owned meshes can be replaced. */
