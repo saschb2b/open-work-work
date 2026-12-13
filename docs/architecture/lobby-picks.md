@@ -41,7 +41,7 @@ lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
 ```
 
 Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`,
-observe `0x10` ([observers](../games/warcraft-3/observers.md)), seat `0x20` ([moving between forces](#moving-between-forces-protocol-50)). A
+observe `0x10` ([observers](../games/warcraft-3/observers.md)), seat `0x20` ([moving between forces](#moving-between-forces)). A
 free map gives the first four. Under Fixed Player Settings, distinguish the W3I Computer type from a host adding
 a computer to a User slot. Only the former locks the name. Both lock the handicap. WarChasers' fifth row is map player 11
 (`maptool -scenario`), whose W3I flags are 1. Its `config` calls `InitCustomPlayerSlots`, which explicitly enables
@@ -100,8 +100,9 @@ and `menu_lobby_fixed_cpu.*`.
   plain picks under Fixed Player Settings.
 - `menu_lobby_races.*` loads the same W3I with and without script overrides, checking the published masks,
   the computer's arrow and the host's race commands.
-- `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
-  that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
+- `tools/lan_pair.py --guest native` has the first guest pick Orc, then another team (on a map's forces its own
+  force, see below), on its own slot and checks that the host's lobby shows each (`client lobby slot N: ... race=orc
+  team=...` in the host's log).
 
 ## A new player's colour and team
 
@@ -117,32 +118,66 @@ same for a computer seated in an open or closed slot (`GameSetup_FreeColor`). A 
 (Fixed Player Settings) keeps its map player's colour, and an observer row has none. Tests:
 `server_lobby_join.*` (`make test-server-net`), `menu_lobby_join.*` (`make test-menu`).
 
-## Moving between forces (protocol 50)
+## The team popup
 
-On a map with custom forces the lobby lists each force's slots under its name, and a slot's team is its force. The
+PlayerSlot.fdf's `TeamButton` is a `BUTTON`, not a `POPUPMENU`, yet 1.29.2 opens a list of the teams under it
+("Team 1", "Team 2", ..., then Observer where the player may watch). Here the button owns a menu made at run time: a
+copy of the row's `NamePopupMenuMenu` named `TeamPopupMenuMenu`, set as the button's `Popup.MenuFrame`
+(`GameSetup_SetupSlotRow`). The click runs `menu_game_setup_slot_team_menu <slot>` (`GameSetup_OpenTeamMenu`: fill
+the rows, place the menu under the button, `UI_TogglePopup`); a row runs `menu_game_setup_slot_team <slot> <team>`
+(`GameSetup_SetSlotTeam`), the team being the row's value (`LOBBY_TEAM_OBSERVER` for Observer). The menu library
+shows a `BUTTON`'s menu while it is the active popup (`UI_UpdatePopupVisibility`). The list holds every team, a full
+force too: picking one the server refuses changes nothing. Until #1204 the button stepped to the next team on each
+click, which could not pick the player's own force while another had room.
+
+## Moving between forces
+
+Protocol 50 added the seat pick, protocol 66 `lobby_seat`. On a map with custom forces the lobby lists each force's slots under its name, and a slot's team is its force. The
 host marks every slot there `LOBBY_PICK_SEAT` (`0x20`) with `LOBBY_PICK_TEAM`, and `lobby_picks` counts the forces as
-the teams. The team button of a player's own slot steps to the next force with an open slot (`GameSetup_NextTeam`);
-with every other force full it does nothing, as retail refuses a full force. The pick goes to the server as
-`lobby_pick` from the host as well, since a move changes two slots and the player's seat: the host is the server's
-client 0. `SV_LobbyMoveSeat` (`server/sv_lobby_picks.c`) seats the player in that force's first open slot and opens
-its old one. The new slot keeps the race, colour and handicap the host set for it. A computer's and an open slot's
-team button stay disabled: nobody is there to move.
+the teams. A team popup row asks the server with `lobby_seat <team>`, from the host as well, since a move changes two
+slots and the player's seat: the host is the server's client 0. `SV_LobbySeat` (`server/sv_lobby_picks.c`) checks
+the player holds its slot, the slot has `LOBBY_PICK_SEAT`, the team is one of the lobby's (or the observers' with
+`LOBBY_PICK_OBSERVE`), and that Start has not locked the lobby; a saved game's lobby has no picks, so nobody moves.
+`SV_LobbyMoveSeat` then seats the player and opens its old slot:
 
-Not measured in retail: whether a player's race and handicap travel with it to the new slot, and whether the host can
-move a computer to another force.
+- **another force**: its first open slot;
+- **its own force**: the next open slot after its own, wrapping;
+- Closed, computer and taken slots are never open; a force without one is refused.
 
-Tests: `server_lobby_seats.*` (`make test-server-net`) and `menu_lobby_seats.*` (`make test-menu`), on
-`Maps\SlotList-forces.w3m`; `tools/lan_pair.py --guest native --forces` hosts TFT's
-`(10)ExtremeCandyWar2004` (The Horde and The Alliance, five players and a computer each) and has the guest move to
-the other force (`client lobby slot N: occupied=1 ... team=M ... name="Guest1"` in the host's log). WarChasers'
-second force is one computer, so there a guest has nowhere to move.
+The new slot keeps the race, colour and handicap the host set for it. A computer's and an open slot's team button
+stay disabled: nobody is there to move. A move is its own command so that a `lobby_pick` of the slot's own team (a
+race, a handicap, the same settings again, or a repeated setup) never moves anyone; a `lobby_pick` of another force
+still moves as in protocol 50.
+
+What retail showed (1.29.2, `tools/oww.py retail`, the host's own Team popup in a LAN lobby, 2026-12-13, #1204):
+
+- WarChasers (The Heroes: four User slots; Dungeon Denizens: one computer): the popup lists Team 1 and Team 2.
+  Team 1 (its own) moved the host 1->2->3->4->1; with slot 2 Closed, 1->3; with slot 4 a computer, 3->1. The new
+  seat kept its fixed race and colour and the old one reopened. Team 2 was refused.
+- Extreme Candy War 2004 (The Horde and The Alliance: five User slots and a computer each): Team 2 moved the host
+  from slot 1 to 7, its first open slot; Team 2 again moved it to 8; with slot 1 Closed, Team 1 put it in slot 2.
+- The Open rows' name popup is the host's slot-type menu (Open, Closed, the computers): there is no "move here"
+  gesture on another row, and no arrows.
+
+Not observed: a guest's own popup. The managed retail run cannot host a second retail client
+(`kernel.apparmor_restrict_unprivileged_userns = 1` blocks the LAN namespace), so the guest side rests on the earlier
+measurement (2026-12-12: a guest's other rows are disabled, its team popup lists the forces, a full force is refused)
+and on the same rule holding for the host, which retail runs as any other player's pick. Also not measured: whether a
+player's race and handicap travel with it to the new slot, and whether the host can move a computer to another force.
+
+Tests: `server_lobby_seats.*` and `server_lobby_seat_cycle.*` (`make test-server-net`), `menu_lobby_seats.*` and
+`menu_lobby_team_popup.*` (`make test-menu`), on `Maps\SlotList-forces.w3m`; `tools/lan_pair.py --guest native
+--forces` hosts TFT's `(10)ExtremeCandyWar2004` and has the guest pick the other force, then that force again
+(`client lobby slot N: occupied=1 ... team=M ... name="Guest1"` in the host's log), and `--map "(4)WarChasers.w3m"`
+has the guest pick its own force, which moves it to the next open slot of The Heroes.
 
 Under Full Observers or Referees the observers are a seat too, as in 1.29.2 on WarChasers (measured 2026-12-13, a
 fixed-settings map): the observer rows follow the forces under GlobalStrings' `COLON_OBSERVERS` ("Observers:"),
 whatever force the W3I's masks give their map players (`GameSetup_BuildLines`); a player's popup lists the forces,
-then Observer, which moves it to the first open observer row, and that row's popup lists the forces again. The host marks a force's slot `LOBBY_PICK_OBSERVE` as well, and an
-observer row `LOBBY_PICK_TEAM | LOBBY_PICK_SEAT | LOBBY_PICK_OBSERVE`; the button steps through the forces and then
-the observers, each only with an open slot, and the server moves the player there as for a force. A free map's
+then Observer, which moves it to the first open observer row, and that row's popup lists the forces again. The host
+marks a force's slot `LOBBY_PICK_OBSERVE` as well, and an observer row `LOBBY_PICK_TEAM | LOBBY_PICK_SEAT |
+LOBBY_PICK_OBSERVE`; the popup lists the forces and then Observer, and the server moves the player there as for a
+force (`lobby_seat 255`). A free map's
 observer row still offers nothing. Tests: `server_lobby_observer_seats.*` (`make test-server-net`) and
 `menu_lobby_start.a_forces_map_*` (`make test-menu`).
 

@@ -90,16 +90,19 @@ static void UI_PositionPopupParts(frameDef_t *popup) {
     UI_PlacePopupParts(popup, height);
 }
 
+/* A popup's menu shows while the popup is the active one. A BUTTON given a menu at run time (Popup.MenuFrame, the
+ * lobby's TeamButton) owns one too; it has no title or arrow parts to lay out, and its screen places the menu. */
 static void UI_UpdatePopupVisibility(frameDef_t const *const *draw_order, uint32_t count) {
     FOR_LOOP(i, count) {
         frameDef_t *frame = (frameDef_t *)draw_order[i];
+        bool const popup = UI_IsPopupFrameType(frame->Type);
 
-        if (!UI_IsPopupFrameType(frame->Type)) {
+        if (!popup && !frame->Popup.MenuFrame[0]) {
             continue;
         }
 
         frameDef_t *menu = UI_PopupMenuFrame(frame);
-        UI_PositionPopupParts(frame);
+        if (popup) UI_PositionPopupParts(frame);
         if (menu) {
             UI_SetHidden(menu, active_popup != frame);
         }
