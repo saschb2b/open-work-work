@@ -444,8 +444,14 @@ bool R_MinimapCameraBounds(rect_t const *screen, line3_t const rays[4], rect_t *
     vec2_t const scale = { r.w / area.w, r.h / area.h };
     float const x0 = r.x + (target.x - area.x - span.w * 0.5f) * scale.x;
     float const y1 = r.y + r.h - (target.y - area.y - span.h * 0.5f) * scale.y;
-    points[0] = (vec2_t){ MAX(screen->x, x0), MAX(screen->y, y1 - span.h * scale.y) };
-    points[1] = (vec2_t){ MIN(screen->x + screen->w, x0 + span.w * scale.x), MIN(screen->y + screen->h, y1) };
+    points[0] = (vec2_t){ x0, y1 - span.h * scale.y };
+    points[1] = (vec2_t){ x0 + span.w * scale.x, y1 };
+    /* Clamp both corners on both sides: a footprint wholly past one edge collapses onto it, instead of
+     * reversing into a line outside the picture. */
+    FOR_LOOP(i, 2) {
+        points[i].x = MAX(screen->x, MIN(screen->x + screen->w, points[i].x));
+        points[i].y = MAX(screen->y, MIN(screen->y + screen->h, points[i].y));
+    }
     *box = Rect_bounds(points, 2);
     return true;
 }

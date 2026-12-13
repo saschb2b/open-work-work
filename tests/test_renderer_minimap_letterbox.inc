@@ -28,3 +28,25 @@ TEST(renderer_minimap, outline_clips_to_the_picture_beyond_the_playable_band) {
     T_FEQ(point.y, 541.25f, 0.1f);
     tr = saved;
 }
+
+/* A footprint wholly past one side under shifted bounds collapses onto that edge of the picture. */
+TEST(renderer_minimap, outline_outside_the_picture_stays_on_its_edge) {
+    struct render_globals saved = tr;
+    war3map_t map = { .width = 65, .height = 65, .center = { -4096, -4096 } };
+    tr.world = &map;
+    rect_t const frame = { 9, 455, 140, 138 };
+    tr.minimapRect = frame;
+    tr.viewDef.minimapWorld = MAKE(rect_t, 512, -1536, 2048, 2048);
+    line3_t rays[4];
+    rect_t box;
+    vec2_t const targets[] = { { 8000, -512 }, { -6000, -512 }, { 1536, 8000 }, { 1536, -8000 } };
+    FOR_LOOP(i, 4) {
+        tr.viewDef.target = (vec3_t){ targets[i].x, targets[i].y, 74 };
+        outline_rays(rays, 1650, 5000, false);
+        T_ASSERT(R_MinimapCameraBounds(&frame, rays, &box));
+        T_ASSERT(box.x >= frame.x && box.x + box.w <= frame.x + frame.w);
+        T_ASSERT(box.y >= frame.y && box.y + box.h <= frame.y + frame.h);
+        T_ASSERT(i < 2 ? box.w == 0 : box.h == 0);
+    }
+    tr = saved;
+}
