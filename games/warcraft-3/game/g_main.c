@@ -2684,7 +2684,10 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     }
 
     ui = ent->data.UnitUI;
-    if (G_UnitIsHero(ent) && (!ui || !ui->hideHeroMinimap))
+    /* Only a player's Hero has the Hero symbol; a neutral one is an ordinary contact. Probe mm2.w3m: 1.29.2 drew it
+     * for Player 1's Paladins and for none of Neutral Passive's or Neutral Hostile's, so Hero Arena X's 57 stall
+     * Heroes are dots there; ours drew every Hero's diamond. */
+    if (G_UnitIsHero(ent) && ent->s.player < PLAYER_NEUTRAL_AGGRESSIVE && (!ui || !ui->hideHeroMinimap))
         return WC3_MINIMAP_CONTACT_HERO;
 
     if (ui && ui->hideOnMinimap)
