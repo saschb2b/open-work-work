@@ -271,8 +271,26 @@ that is not a structure belongs to a camp, at its guard position (`creep_guard_o
 Creeps whose guard positions lie within `CreepCampPathingCellDistance` cells of each other, chained, form one camp.
 The camp's level is the sum of its creeps' levels (a hero's hero level); at or above the tough threshold it is red
 on the large disc, at or above the middle threshold orange on the small disc scaled by `MinimapMiddleCampScale`,
-else green on the small disc. The marker sits at the camp's centre. Level and colour follow the living creeps
-every frame. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
+else green on the small disc. The marker sits at the camp's centre and follows the living creeps every frame.
+
+**The rank is set as `main()` ends** (#1096, measured 2026-12-14; `tools/parity/probes/camp-tier.j` and
+`camp-tier-spot.j` on 64-tile `-newmap` maps). 1.29.2 drew:
+
+| Camp | Disc |
+|---|---|
+| 3 Doom Guards made in `main()` | red |
+| the same from a 0 s timer started in `main()` | green |
+| a Gnoll made in `main()`, 2 Doom Guards from a 1 s timer beside it | green |
+| 2 Doom Guards and a Gnoll made in `main()`, the Doom Guards killed out of sight | orange, before and after |
+| 3 Doom Guards made and removed in `main()`, 3 more there at 1 s | a red remembered disc under a green one |
+
+So only the creeps standing as `main()` returns are summed, the rank stays when they die, and creeps made later
+(even by a 0 s timer, which fires in the same frame) rank weak and add nothing. DotA 6.83c makes its camps from the
+script, so they are all green. `G_StartScripts` calls `G_StampInitialCreepCamps` right after `main()`, before
+`G_RunTimers`: each creep gets `edict_t.camp_tier`, 1 + its camp's tier then (saved with the edict, save 218). Every
+later pass ranks a camp by the highest `camp_tier` among its living creeps, weak if none. Until `main()` returns (and
+before the first frame) the levels are summed directly and creeps waiting for their deferred free still count, so a
+camp made and removed inside `main()`, even one creep after another, keeps its whole rank in memory. Not measured: whether a creep killed in sight lowers the rank. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
 (below). A gold mine's or a neutral building's marker goes when the building dies.
 
 **A camp gone out of sight keeps its disc.** Measured 2026-12-13 in 1.29.2 (#1096; `tools/parity/probes/camp-memory.j`
@@ -289,8 +307,10 @@ screen):
 So the disc stands for the last camp the player knew of, until the player sees the spot. DotA 6.83c relies on it:
 its `main()` makes and removes a creep at each camp's spawn rect, so the camps have discs before the first creeps come,
 30 s after the pre-game countdown. Ours keeps a marker whose creeps went (`mm_remember`): a bit per player who did not
-see its spot, cleared as each one sees it; a live camp within the link distance takes the spot over, which also
-keeps one disc when a camp's first creep dies. A creep made since the last rebuild (`edict_t.serial` past the
+see its spot, cleared as each one sees it. A live camp within the link distance takes the spot over only if it holds
+a creep the marker already knew (`mmWanted_t.oldest` at or below `mmMarker_t.known`, the edict serial when the
+marker was last kept), or while `main()` runs: that keeps one disc when a camp's first creep dies, while later
+creeps draw their own disc over the remembered one, as in the table above. A creep made since the last rebuild (`edict_t.serial` past the
 rebuild's) makes `RemoveUnit` (`G_DeferFreeEdict`) or `G_FreeEdict` run the rebuild before the creep goes
 (`G_MinimapMarkersUnitRemoved`), so one made and removed between two frames still marks its camp; a creep waiting for
 its deferred free is no camp member. Nothing counts as seen before the map's first fog update (`level.fow.updates`):

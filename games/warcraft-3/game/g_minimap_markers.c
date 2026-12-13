@@ -28,6 +28,7 @@ typedef struct {
     /* A camp whose creeps went: bit p while player p has not seen its spot since (mm_remember).
      * TODO: not saved, as the markers are not (g_save.c): a load forgets these discs (#1197). */
     uint32_t remember;
+    uint32_t known;           /* level.edict_serial when a rebuild last kept it: a creep past it came later */
     bool kept;                /* matched by this frame's rebuild */
 } mmMarker_t;
 
@@ -38,6 +39,7 @@ typedef struct {
     uint32_t model;
     float scale;
     color32_t tint;
+    uint32_t oldest;          /* a camp's earliest creep's serial; 0 for mines and neutral buildings */
 } mmWanted_t;
 
 typedef struct {
@@ -212,23 +214,38 @@ static uint32_t mm_find(uint32_t *parent, uint32_t i) {
     return i;
 }
 
+/* Until main() returns every creep is one the map starts with. */
+static bool mm_map_init(void) { return G_RunningMapMain() || !level.scriptsStarted; }
+
+static mmCampTier_t mm_tier(mmData_t const *data, int32_t level) {
+    return level >= data->tough ? MM_CAMP_TOUGH : level >= data->middle ? MM_CAMP_MIDDLE : MM_CAMP_WEAK;
+}
+
 /* BZ_COMPAT_GUESS: Units\MiscData.txt names CreepCampPathingCellDistance (26 in 1.29.2) and no other camp rule.
- * Creeps whose homes lie within that many pathing cells of each other, straight-line and chained, are one camp; the
- * tiers start at the thresholds (a sum of 10 is a middle camp), and the colour follows the creeps still alive. */
-static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
-    static edict_t const *creeps[WC3_MINIMAP_CAMP_CREEPS_MAX];
+ * Creeps whose homes lie within that many pathing cells of each other, straight-line and chained, are one camp. With
+ * `stamp` (once, as main() ends) each creep keeps its camp's tier from the summed levels against the thresholds (a sum
+ * of 10 is a middle camp); every other pass ranks a camp by the highest tier its living creeps kept, weak if none did:
+ * 1.29.2 ranked camps made after main(), even by a 0 s timer, weak whatever their levels, a later creep added no
+ * level, and a camp kept its rank when creeps died out of sight (#1096, measured 2026-12-14). Whether a death in
+ * sight lowers it is not measured. */
+static uint32_t mm_want_camps(mmData_t const *data, uint32_t count, bool stamp) {
+    static edict_t *creeps[WC3_MINIMAP_CAMP_CREEPS_MAX];
     static uint32_t parent[WC3_MINIMAP_CAMP_CREEPS_MAX];
     static int32_t levels[WC3_MINIMAP_CAMP_CREEPS_MAX], members[WC3_MINIMAP_CAMP_CREEPS_MAX];
+    static uint32_t oldest[WC3_MINIMAP_CAMP_CREEPS_MAX];
     static vec2_t sums[WC3_MINIMAP_CAMP_CREEPS_MAX];
     uint32_t n = 0;
     float const link_sq = data->link * data->link;
+    /* A camp made and removed inside main() (DotA's) is remembered with its summed rank. */
+    bool const by_level = stamp || mm_map_init();
 
     if (!data->valid) return count;
     FOR_LOOP(i, globals.num_edicts) {
-        edict_t const *ent = g_edicts + i;
-        /* A removed creep waits for its free hidden (G_DeferFreeEdict), but is gone for the camps. */
+        edict_t *ent = g_edicts + i;
+        /* A removed creep waits for its free hidden (G_DeferFreeEdict), but is gone for the camps, except until
+         * main() returns: 1.29.2 ranked creeps made and removed in turn inside main() as one camp (camp-tier-spot.j). */
         if (!mm_alive_unit(ent) || ent->s.player != PLAYER_NEUTRAL_AGGRESSIVE ||
-            (ent->runtime.flags & UNIT_BALANCE_BUILDING) || G_IsDeferredFree(ent)) continue;
+            (ent->runtime.flags & UNIT_BALANCE_BUILDING) || (G_IsDeferredFree(ent) && !by_level)) continue;
         if (n == WC3_MINIMAP_CAMP_CREEPS_MAX) {
             fprintf(stderr, "WC3 minimap: more than %u creeps; the rest join no camp\n", WC3_MINIMAP_CAMP_CREEPS_MAX);
             break;
@@ -248,10 +265,12 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
     memset(levels, 0, sizeof(levels[0]) * n);
     memset(members, 0, sizeof(members[0]) * n);
     memset(sums, 0, sizeof(sums[0]) * n);
+    memset(oldest, 0xff, sizeof(oldest[0]) * n);
     FOR_LOOP(i, n) {
         uint32_t const root = mm_find(parent, i);
         vec2_t const home = mm_creep_home(creeps[i]);
-        levels[root] += mm_creep_level(creeps[i]);
+        levels[root] = by_level ? levels[root] + mm_creep_level(creeps[i]) : MAX(levels[root], creeps[i]->camp_tier);
+        oldest[root] = MIN(oldest[root], creeps[i]->serial);
         members[root]++;
         sums[root].x += home.x;
         sums[root].y += home.y;
@@ -260,8 +279,12 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
     FOR_LOOP(i, n) {
         uint32_t const root = mm_find(parent, i);
         mmCampTier_t tier;
+        if (stamp) {
+            creeps[i]->camp_tier = (uint8_t)(1 + mm_tier(data, levels[root]));
+            continue;
+        }
         if (!members[root] || count >= WC3_MINIMAP_MARKERS_MAX) continue;
-        tier = levels[root] >= data->tough ? MM_CAMP_TOUGH : levels[root] >= data->middle ? MM_CAMP_MIDDLE : MM_CAMP_WEAK;
+        tier = by_level ? mm_tier(data, levels[root]) : levels[root] ? (mmCampTier_t)(levels[root] - 1) : MM_CAMP_WEAK;
         mm_wanted[count++] = (mmWanted_t){
             .source = creeps[i],
             .contact = WC3_MINIMAP_CONTACT_CREEP_CAMP,
@@ -269,6 +292,7 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
             .model = tier == MM_CAMP_TOUGH ? data->tough_model : data->small_model,
             .scale = tier == MM_CAMP_MIDDLE ? data->middle_scale : 1.0f,
             .tint = data->color[tier],
+            .oldest = oldest[root],
         };
         members[root] = 0;
     }
@@ -281,6 +305,7 @@ static void mm_apply(mmMarker_t *marker, mmWanted_t const *wanted) {
     marker->source_spawn = wanted->source->spawn_time;
     marker->contact = wanted->contact;
     marker->tint = wanted->tint;
+    marker->known = level.edict_serial;
     marker->kept = true;
     ent->s.origin2 = wanted->origin;
     ent->s.origin.x = wanted->origin.x;
@@ -305,15 +330,18 @@ static mmMarker_t *mm_match(mmWanted_t const *wanted) {
 
 /* 1.29.2 kept a camp's disc after its creeps went, removed or killed, for each player who had not seen them go, until
  * that player saw the spot, which then stayed empty under fog (#1096, tools/parity/probes/camp-memory.j). DotA 6.83c
- * marks its camps that way before their first creeps come; a live camp there takes over the disc. A marker that
- * lost its source keeps its edict, model and tint for the players still remembering it. */
+ * marks its camps that way before their first creeps come. A camp still standing there with a creep the marker knew
+ * (one that lost only its first creep) takes over the disc; creeps that came later do not: 1.29.2 drew their weak disc
+ * over the remembered one (#1096, 2026-12-14, three Doom Guards made and removed in main(), three more at 1 s). A
+ * marker that lost its source keeps its edict, model and tint for the players still remembering it. */
 static bool mm_remember(mmMarker_t *marker, uint32_t wanted) {
     vec2_t const spot = marker->ent->s.origin2;
     uint32_t seen = 0;
     if (marker->contact != WC3_MINIMAP_CONTACT_CREEP_CAMP || !G_FowDarkMask()) return false;
     FOR_LOOP(i, wanted) {
         float const dx = mm_wanted[i].origin.x - spot.x, dy = mm_wanted[i].origin.y - spot.y;
-        if (mm_wanted[i].contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && dx * dx + dy * dy <= mm_data.link * mm_data.link)
+        bool const same = mm_wanted[i].oldest <= marker->known || mm_map_init(); /* holds a creep the marker knew */
+        if (mm_wanted[i].contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && same && dx * dx + dy * dy <= mm_data.link * mm_data.link)
             return false;
     }
     /* Nothing is seen before the map's first fog update: 1.29.2 answers masked to fog queries inside main(), and the
@@ -324,6 +352,10 @@ static bool mm_remember(mmMarker_t *marker, uint32_t wanted) {
     marker->source = NULL;
     return marker->remember;
 }
+
+/* The creeps standing when main() ends rank their camps for good (mm_want_camps). G_StartScripts calls this as main()
+ * returns, before the first timer: a 0 s timer's creeps are already later ones. */
+void G_StampInitialCreepCamps(void) { mm_want_camps(mm_load(), 0, true); }
 
 /* A creep made since the last rebuild has no marker yet, and 1.29.2 still drew the disc of one made and removed at once
  * (DotA 6.83c's main() does so at each camp): rebuild while it is here, so the next rebuild remembers its camp. */
@@ -347,7 +379,7 @@ void G_RunMinimapMarkers(void) {
     }
     /* Only a map with the dark mask has them: on a black-masked map 1.29.2 drew no mine, neutral building or camp icon
      * over never-explored ground (issue #513 probe), and a map's markers go when it has none. */
-    if (G_FowDarkMask()) wanted = mm_want_camps(data, mm_want_buildings(data, wanted));
+    if (G_FowDarkMask()) wanted = mm_want_camps(data, mm_want_buildings(data, wanted), false);
     FOR_LOOP(i, wanted) {
         mmMarker_t *marker = mm_match(&mm_wanted[i]);
         if (!marker) {

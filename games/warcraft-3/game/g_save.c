@@ -247,7 +247,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 74: players who remember each building (native 214). */
 /* Browser version 75: gameClient_t.chat_cheats includes whoisjohngalt (native 215). */
 /* Browser version 76: map flags and direct launch random stream (native 216). */
-static uint32_t const save_version = 76;
+/* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
+static uint32_t const save_version = 78;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -361,7 +362,8 @@ static uint32_t const save_version = 76;
 /* Version 214: visibility_t.seen preserves building knowledge separately from the explored terrain. */
 /* Version 215 adds the whoisjohngalt toggle to gameClient_t.chat_cheats (#623). */
 /* Version 216 keeps map flags and the next direct launch draw across a load (#1176). */
-static uint32_t const save_version = 216;
+/* Version 218 adds edict_t.camp_tier: the creep camp rank a creep kept from the end of main() (#1096). */
+static uint32_t const save_version = 218;
 
 #endif
 

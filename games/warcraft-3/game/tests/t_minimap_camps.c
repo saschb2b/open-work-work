@@ -96,10 +96,10 @@ static void mmc_end(mmcFixture_t *f) {
     level.scriptsStarted = false;
 }
 
-/* The game's own frame: the markers are kept by the scheduler, not by a call a test makes. */
+/* The game's own frame: the markers are kept by the scheduler, not by a call a test makes. The first one starts the
+ * map's script (G_StartScripts), so the creeps a test made before it stand in their camps as main() ends. */
 static void mmc_frame(void) {
     level.started = true;
-    level.scriptsStarted = true;
     globals.RunFrame();
 }
 
@@ -273,13 +273,14 @@ TEST(wc3_minimap_camps, each_camp_is_one_marker_coloured_by_its_total_level) {
         T_ASSERT(found);
     }
 
-    /* The colour follows the creeps still alive: the tough camp less its level-7 creep is a weak one. */
+    /* The camp keeps the rank it had as the map started when a creep dies out of sight (#1096: 1.29.2 kept two Doom
+     * Guards and a Gnoll orange after both Doom Guards died; this test expected the colour to follow the survivors). */
     mmc_kill(tough_member);
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 3);
     tough = mmc_contact_at(0, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP);
     T_NOT_NULL(tough);
-    T_ASSERT(G_MinimapMarkerTint(tough, &tint) && mmc_color_is(tint, 1, 201, 2));
+    T_ASSERT(G_MinimapMarkerTint(tough, &tint) && mmc_color_is(tint, 210, 4, 5));
     mmc_end(&f);
 }
 
@@ -410,4 +411,5 @@ TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_first_creep_is_in_sight) {
 }
 
 #include "t_minimap_camp_memory.inc"
+#include "t_minimap_camp_rank.inc"
 #endif
