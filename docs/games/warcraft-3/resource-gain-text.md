@@ -22,8 +22,8 @@ LONG     packed RGBA colour
 SHORT    registered font index
 LONG     lifetime in milliseconds
 LONG     fade-start in milliseconds
-FLOAT    horizontal screen velocity in pixels/second
-FLOAT    vertical screen velocity in pixels/second
+FLOAT    horizontal velocity, share of the viewport's height per second
+FLOAT    vertical velocity, the same; positive rises
 ```
 
 There are deliberately no `TE_GOLD_TEXT` / `TE_LUMBER_TEXT` shared enums and no resource-name table in `client/`. This follows [server-selected-effects.md](../../architecture/server-selected-effects.md): game code resolves game-specific content, while shared/client code transports and renders generic resolved presentation.
@@ -43,6 +43,7 @@ GoldTextColor / LumberTextColor
 GoldTextLifetime / LumberTextLifetime
 GoldTextFadeStart / LumberTextFadeStart
 GoldTextHeight / LumberTextHeight
+GoldTextVelocity / LumberTextVelocity
 ```
 
 `*TextColor` is authored as `alpha,red,green,blue` and is converted to the engine's RGBA `COLOR32`. The label uses the active `MasterFont` skin entry, falling back to `Fonts\\FRIZQT__.TTF`.
@@ -56,7 +57,11 @@ When active data omits a field, the implementation has narrow stock-compatible f
 
 The font-size conversion mirrors Warsmash's built-in text-tag path: Warsmash renders at `TextHeight * 0.5` UI height, while Open Work Work fonts are registered in authored thousandths, so `0.024 * 500 = 12` pixels for stock data.
 
-Warsmash parses `GoldTextVelocity`/`LumberTextVelocity`, but its built-in numeric `spawnTextTag()` currently constructs the tag with a hard-coded `(0, 60)` screen-pixel velocity. Open Work Work intentionally follows that current built-in behavior instead of claiming the parsed velocity is authoritative: labels rise at 60 px/s with no horizontal drift.
+`*TextVelocity` is `x,y,?`: x and y are the share of the viewport's height the text crosses in a second, so the rise
+looks the same at every resolution; the third value, 100 in every stock key, is not measured and not read. A key that is
+missing falls back to the stock `0,0.03`. Measured in 1.29.2 ([combat text velocity](attack-damage.md#combat-text-velocity)):
+a bounty's gold text (`BountyTextVelocity=0,0.03,100`) rose 26 pixels a second in a 900-pixel viewport. Before issue
+#591 every label rose at Warsmash's hard-coded 60 window pixels a second.
 
 ## Client lifecycle
 
@@ -66,7 +71,8 @@ Every frame after the 3D world is rendered:
 
 1. `SCR_ProjectWorldPoint()` projects the stored world anchor through the active view-projection matrix.
 2. If the projected point is outside the world scissor, the label is not drawn that frame.
-3. Screen-space travel is applied; positive vertical velocity moves upward.
+3. Screen-space travel is applied: velocity times the canvas height (`UI_BASE_HEIGHT`) per second; positive vertical
+   velocity moves upward.
 4. Alpha remains at the authored value until fade start, then scales to zero over the remaining lifetime.
 5. A small black shadow is drawn, then the resolved coloured label.
 6. When lifetime expires, the pool slot is released.

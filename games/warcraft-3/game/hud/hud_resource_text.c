@@ -1,8 +1,7 @@
 #include "../g_local.h"
 
 #define RESOURCE_TEXT_WORLD_Z_OFFSET 10.0f /* world units; current Warsmash TextTag constructor lift */
-#define RESOURCE_TEXT_VELOCITY_X 0.0f      /* screen pixels per second; current Warsmash built-in motion */
-#define RESOURCE_TEXT_VELOCITY_Y 60.0f     /* screen pixels per second; positive values rise on the client */
+#define RESOURCE_TEXT_VELOCITY_Y 0.03f     /* share of the viewport height per second; stock Gold/LumberTextVelocity */
 #define RESOURCE_TEXT_FONT_SCALE 500.0f    /* px per WC3 UI-height unit; Warsmash uses TextHeight * 0.5 */
 
 static uint8_t resource_text_byte(int value) {
@@ -40,7 +39,8 @@ static bool resource_text_style(uint32_t resource_state, bool bounty, miscText_t
                 .fallback_color = MAKE(color32_t, 255, 220, 0, 255),
                 .fallback_lifetime = 2.0f,
                 .fallback_fade_start = 1.0f,
-                .fallback_height = 0.024f);
+                .fallback_height = 0.024f,
+                .fallback_velocity = { 0.0f, RESOURCE_TEXT_VELOCITY_Y });
             return true;
         case PLAYERSTATE_RESOURCE_LUMBER:
             *style = MAKE(miscText_t,
@@ -48,21 +48,24 @@ static bool resource_text_style(uint32_t resource_state, bool bounty, miscText_t
                 .fallback_color = MAKE(color32_t, 0, 200, 80, 255),
                 .fallback_lifetime = 2.0f,
                 .fallback_fade_start = 1.0f,
-                .fallback_height = 0.024f);
+                .fallback_height = 0.024f,
+                .fallback_velocity = { 0.0f, RESOURCE_TEXT_VELOCITY_Y });
             return true;
         default:
             return false;
     }
 }
 
-/* The one writer of a Misc-styled floating text (g_local.h's miscText_t): color, lifetime, fade and height from the
- * "<name>Text*" keys, the fallbacks only where the data omits a key. The caller has already decided who may see it;
- * each viewer gets a message of its own and the coordinates are never multicast. */
+/* The one writer of a Misc-styled floating text (g_local.h's miscText_t): color, lifetime, fade, height and rise from
+ * the "<name>Text*" keys, the fallbacks only where the data omits a key. The caller has already decided who may see
+ * it; each viewer gets a message of its own and the coordinates are never multicast. */
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count) {
     char field[64];
     vec3_t origin;
     color32_t color;
     float lifetime, fade_start, height;
+    vec2_t vel;
+    cstring_t vel_text;
     uint32_t color_bits, lifetime_ms, fade_start_ms, font_size;
     int32_t font;
 
@@ -77,6 +80,13 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
     fade_start = resource_text_float(field, tag->fallback_fade_start);
     snprintf(field, sizeof(field), "%sTextHeight", tag->name);
     height = resource_text_float(field, tag->fallback_height);
+    /* "x,y,?" with x and y the share of the viewport's height crossed per second, measured in 1.29.2: 0.04 rose 35
+     * and 0.03 rose 26 pixels a second in a 900-pixel viewport. Every text rose at 60 window pixels, Warsmash's
+     * built-in, whatever its key said (issue #591). The third value (100 in every stock key) is not measured. */
+    snprintf(field, sizeof(field), "%sTextVelocity", tag->name);
+    vel_text = Stb_IniCacheFind(&game.config.misc, "Misc", field);
+    vel = tag->fallback_velocity;
+    if (vel_text && sscanf(vel_text, "%f,%f", &vel.x, &vel.y) != 2) vel = tag->fallback_velocity;
 
     if (lifetime <= 0.0f || height <= 0.0f) return;
     fade_start = MAX(0.0f, MIN(fade_start, lifetime));
@@ -101,8 +111,8 @@ void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t
         gi.Write(PF_SHORT, &font);
         gi.Write(PF_LONG, &(int32_t){ (int32_t)lifetime_ms });
         gi.Write(PF_LONG, &(int32_t){ (int32_t)fade_start_ms });
-        gi.Write(PF_FLOAT, &(float){ RESOURCE_TEXT_VELOCITY_X });
-        gi.Write(PF_FLOAT, &(float){ RESOURCE_TEXT_VELOCITY_Y });
+        gi.Write(PF_FLOAT, &vel.x);
+        gi.Write(PF_FLOAT, &vel.y);
         gi.unicast(viewers[i]);
     }
 }
