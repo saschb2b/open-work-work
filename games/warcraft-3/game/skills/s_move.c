@@ -2401,13 +2401,13 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
  * for a building type (an uprooted Ancient walks at 40), and the unit type's own UnitBalance minSpd/maxSpd where it
  * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt on its MinUnitSpeed: "Maps
  * saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value since it wasn't
- * increased to 150 until Frozen Throne"; the map's w3i format is what we take for that. */
-static float unit_clamp_speed(edict_t const *ent, float speed) {
+ * increased to 150 until Frozen Throne"; the map's w3i format is what we take for that, for `roc` (not measured). */
+static float unit_clamp_speed(edict_t const *ent, float speed, bool roc) {
     UnitBalance_t const *row = ent->data.UnitBalance;
     bool const bldg = row->isBuilding || (ent->data.UnitUI && ent->data.UnitUI->isBuilding);
     float lo = bldg ? game.constants.minBldgSpeed : game.constants.minUnitSpeed;
     float hi = bldg ? game.constants.maxBldgSpeed : game.constants.maxUnitSpeed;
-    if (!bldg && G_IsReignOfChaosMap(level.mapinfo)) lo = ROC_MAP_MIN_UNIT_SPEED;
+    if (!bldg && roc && G_IsReignOfChaosMap(level.mapinfo)) lo = ROC_MAP_MIN_UNIT_SPEED;
     if (row->minSpeed > 0) lo = row->minSpeed;
     if (row->maxSpeed > 0) hi = row->maxSpeed;
     return MAX(lo, MIN(hi, speed));
@@ -2448,10 +2448,18 @@ static float unit_effective_speed(edict_t *ent) {
      * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
      * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */
     if (base <= 0 || (speed <= 0 && !S_UnitCanTranslate(ent))) return 0;
-    return unit_clamp_speed(ent, speed);
+    return unit_clamp_speed(ent, speed, true);
 }
 
 float S_UnitMoveSpeed(edict_t *unit) { return unit_effective_speed(unit); }
+
+/* The base speed SetUnitMoveSpeed stores (#900): held to the unit's limits, the Reign of Chaos 25 aside. It stored the
+ * number as it came, so a Footman set to 0 read 0 and walked on at its type's 270, and one set to 50 read 50, where
+ * 1.29.2's read and walked 150, also on (4)LostTemple.w3m, a Reign of Chaos map; 450 and 600 read 400. A type that
+ * does not move (spd 0) keeps the number: not measured. */
+float S_UnitSetMoveSpeed(edict_t const *unit, float speed) {
+    return unit->data.UnitBalance->speed > 0 ? unit_clamp_speed(unit, speed, false) : speed;
+}
 
 /* Slowest move speed across a group, so the whole group travels at it. */
 static float move_group_speed(edict_t *const *units, uint32_t count) {
