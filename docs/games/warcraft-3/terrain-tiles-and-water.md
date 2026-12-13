@@ -19,6 +19,26 @@ Renderer code: `games/warcraft-3/renderer/w3m/` (`r_war3map.c`, `r_war3map_groun
 checker pattern along HumanX04's plateau edges (issue #597). The extended half is chosen by
 `groundVariation` 0-15; variation 16 selects transition cell 15, and anything higher selects cell 0.
 
+### Which grounds a cell draws (#911)
+
+Grounds are drawn in the order of the w3e tile list (the vertex's 4-bit `ground` index). In one cell, 1.29.2 draws
+the lowest ground of its four corners as the full cell 15 (with variation), and every other ground of those corners
+only at the corners that hold it: the transition cell is the sum of SE 1, SW 2, NE 4 and NW 8 (`GetTile`). A ground on
+none of the corners draws nothing there. HiveWE and the mdx-m3-viewer use the same rule.
+
+`GetTile` used to set a corner's bit when the corner's ground was *at or above* the layer. Every layer between a
+cell's grounds then drew too, and the layers it shares a cell with covered more than their own corners. On
+Legend Of The Dragon's Dalaran checkerboard (Square Tiles 4, Round Tiles 5, Grass 6, Grass Trim 7), Grass bloomed
+under every Grass Trim corner and joined the trim's corner diamonds into X-shaped arms, and Round Tiles covered the
+Square Tiles rim. Measured 2026-12-13: a probe map with that vertex pattern, seen from the same camera in 1.29.2 and
+ours, shows separate diamonds, the Square Tiles rim and the Square Tiles centre in both.
+
+Layer 0 still covers every cell. The ground pass (`r_war3map.c`) draws it first with blending off and depth writes
+on, then blends every other layer over it without depth writes. So layer 0 is each cell's opaque base, and the
+cell's lowest ground covers it with its full cell. A full cell is opaque in 138 of the 143 retail ground atlases. In
+the other five it reaches only alpha 231 to 245 (Barrens Desert, Lordaeron Winter Snow, Northrend Snow, Ruins Dirt,
+Ruins Sand). There a little of layer 0 shows through where that ground is a cell's lowest and is not layer 0 itself.
+
 ## Tileset archives
 
 `War3.mpq` and `War3x.mpq` each contain one nested archive per tileset: `A.mpq`, `L.mpq`, `O.mpq`, ... (ROC has
@@ -205,6 +225,7 @@ build/bin/mpqtool -mpq "data/Warcraft III/Frozen Throne/War3x.mpq" cat TerrainAr
 ## Tests
 
 `make test-renderer-model`: `tile_atlas_cells_follow_texture_shape_not_pixel_size`,
+`renderer_tile_layers.a_cell_draws_only_the_grounds_on_its_corners`,
 `water_depth_color_follows_water_slk_bands`, `water_style_reads_tileset_row_from_water_slk`,
 `water_frames_advance_at_texrate_and_wrap`, `tileset_archive_layers_between_map_imports_and_base_data`
 (fixtures `games/warcraft-3/tests/resources-src/TerrainArt/Water.slk` and the generated `O.mpq` in
