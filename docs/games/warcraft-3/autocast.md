@@ -202,6 +202,26 @@ right-click publishes it. The unit keeps its current order. Raise Dead's and Car
 on and off orders pass, though a script cannot cast them ([script orders](raise-dead.md#script-orders)). Before
 issue #709 a script's autocast orders returned false and changed nothing. Test: `t_script_autocast_order.c`.
 
+### Made with its autocast on
+
+A unit made with its default autocast on issues that autocast's on order as it is made (#938). Measured in 1.29.2 on
+Lost Temple (`ai-heal-autocast.j`, `ai-heal-mana.j`, in the AI workers' notes), each event fired inside `CreateUnit`,
+before it returned:
+
+| Unit made | Orders issued |
+| --- | --- |
+| player 0's Priest, Sorceress, Forest Troll Shadow Priest | `healon`, `slowon`, `creephealon` |
+| player 0's Footman, Paladin (no autocast) | none |
+| Neutral Hostile Shadow Priest, Kobold Geomancer | `creephealon`, `slowon`, then `stop` and an order with no name |
+| Neutral Hostile Paladin, Ogre (no autocast) | `stop` and an order with no name |
+
+`G_ApplyDefaultAutocast` (`s_skills.c`), the last step of a unit's spawn, publishes the on order once it has switched
+the autocast on, and ends it at once (`G_EndCurrentOrder`): `GetIssuedOrderId` reads it, `GetUnitCurrentOrder`
+reads 0. Units placed with the map are made the same way; a trigger registered after them does not hear it
+([a trigger registered late](trigger-events.md#a-trigger-registered-late)). Not done: a creep's `stop` and the
+nameless order (its id was not logged, #982), and whether a trained or summoned unit issues it too (not measured).
+Test: `t_autocast_birth_order.c`.
+
 ### The creeps' Heal orders
 
 The creeps' Heal (`Anhe`, and `Anh1` and `Anh2`, whose AbilityData `code` is `Anhe`) has orders of its own,
