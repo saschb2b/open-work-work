@@ -55,6 +55,11 @@ This excludes workers that are harvesting, waiting for a mine slot, returning re
 
 `G_UnitShowsIdleWorkerShortcut()` then adds the same per-player `G_UnitCanControl()` authority check used elsewhere in Warcraft selection/order code.
 
+The idle-worker button's art is the viewer's race skin `IdlePeon` (`UI_ThemeImagePath`: `war3skins.txt` Human
+`BTNPeasant`, Orc and `[Default]` `BTNPeon`, Night Elf `BTNWisp`, Undead `BTNAcolyte`; a map's `war3mapSkin.txt`
+`IdlePeon` wins when its texture exists), not the idle unit's icon. 1.29.2 shows Footman Wars X's Wisp-based builder
+to a Human player as the Peasant. Test: `wc3_idle_worker_icon.*`.
+
 ## Event-Driven Invalidations
 
 The subsystem does **not** scan all entities each rendered/server frame.
