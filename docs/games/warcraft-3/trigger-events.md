@@ -162,6 +162,13 @@ disabled. Ours queued the death for the frame's pass, after the trigger was enab
 at the start. A death in the simulation (combat, spells) still queues for the frame's pass. Test:
 `wc3_kill_unit_events_now.*`.
 
+`CreateUnit`, `CreateUnitAtLoc`, `CreateUnitByName`, `CreateUnitAtLocByName` and `BlzCreateUnitWithSkin` run the new
+unit's order triggers the same way (`api_create_unit` in `api_unit.h`). In 1.29.2 a computer's new unit logged `stop`
+and 851974, a Priest `healon`, before the script's next line (#1256). The global the script assigns the result to is
+still null while those triggers run, as in retail. The region-enter trigger for the same unit ran on the next tick in
+retail, but ours runs it inside the call (#1275). A script's `Issue*` order still runs its trigger after the native
+returns (#1274). Test: `wc3_create_unit_orders_now.*`.
+
 ## Spell events
 
 The five spell events fire on the [cast phases](spell-cast-phases.md#trigger-events), each in its player form and
