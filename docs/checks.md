@@ -14,6 +14,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Network messages, snapshots, lobby | `make test-core test-server-net`; bump `BZ_PROTOCOL_VERSION` if the wire changed | PR states network impact |
 | LAN play, map transfer, cross-OS | `make test-server-net test-commands`, then `tools/lan_pair.py --guest native` (add `--guest wine` with a Windows build and `--guest ssh:USER@HOST` for another machine) | every check `ok`; the screenshots in `build/lan/<time>/` show each player's base |
 | LAN rejoin, timeouts, held slots | `make test-server-net`, the `client_rejoin.*`/`client_session.*` and `wc3_jass_map.lan*` engine tests, then `tools/lan_pair.py --guest native --rejoin` | every check `ok`; `Host-while-away.jpg` shows the game going on, `*-after-rejoin.jpg` the guest back at its base |
+| Saving a LAN game | the `wc3_mp_save.*` and `server_session.*` engine tests, then `tools/lan_pair.py --guest native --save` | every check `ok`; among `*-saving-*.jpg` a frame with the dimmed world under the Saving Game... box, white on the host's, green on the guest's |
 | Saves | the save/load suites in `make test-wc3-engine` | save version bumped if the format changed |
 | Client UI, FDF, menus, canvas | `make test-menu test-ui-canvas`, then `tools/oww.py shot menu_<scene>` | the picture against retail |
 | Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |

@@ -112,6 +112,10 @@ struct game_import {
     bool (*EditStorage)(gameStorageKind_t kind, gameStorageEdit_t edit,
                         cstring_t name, cstring_t destination);
     uint32_t (*VisitCatalog)(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context);
+    /* Copy a stored file (GAME_STORAGE_MULTIPLAYER_SAVE) to the machines of the clients in the mask, a bit per client
+     * index: each fetches it from this host, which reads it once now. A client on this machine is skipped, the file
+     * being here already. Returns how many transfers began. */
+    uint32_t (*SendStorage)(gameStorageKind_t kind, cstring_t name, uint32_t clients);
     cstring_t (*ScriptScopeIdentity)(void);
     /* Whether a client entity's player plays on this machine (the loopback connection): what this machine's own
      * files say (a player's key bindings) is about that player only, never about one playing elsewhere. */

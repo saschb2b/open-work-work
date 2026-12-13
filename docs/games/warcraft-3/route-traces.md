@@ -69,6 +69,6 @@ for a 32-wide gap got none.
 ## What differs
 
 - **Unreachable points** ([#685](https://github.com/saschb2b/open-work-work/issues/685)). Into the pit, retail stops
-  after 7.6 s and 1369 units, 916 from the point; Open Work Work walks 5237 units and is still walking at 30 s. Into
-  deep water: 2.3 s and 401 units against 6.9 s and 1240. Retail does not end at the closest reachable point. On a
-  flat map it does: [moving to an unreachable point](move-unreachable-goal.md).
+  after 7.6 s and 1369 units, 916 from the point; Open Work Work walks 3971 units and is still walking at 30 s. Into
+  deep water: 2.3 s and 401 units against 6.6 s and 1240. Retail does not end at the closest reachable point. On a
+  flat map Open Work Work follows its rule: [moving to an unreachable point](move-unreachable-goal.md#the-rule).

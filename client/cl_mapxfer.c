@@ -1,28 +1,56 @@
 /*
- * cl_mapxfer.c - LAN and Internet map transfer, joiner side (docs/architecture/network.md, "LAN map transfer";
- * over EOS P2P docs/architecture/epic-online-services.md, "Maps"). Pacing follows the host's address type.
+ * cl_mapxfer.c - files from the host, joiner side: the lobby map (docs/architecture/network.md, "LAN map transfer";
+ * over EOS P2P docs/architecture/epic-online-services.md, "Maps") and a multiplayer save the host offers
+ * (svc_save_offer, "Save transfer"). Pacing follows the host's address type.
  *
  * When the lobby names a map this client does not have, it asks the host for it with connectionless
  * "getmap" requests, collects the bursts in order and writes each piece as it arrives to the map's .part file
  * under the user's Maps folder (the host's relative path), keeping a running CRC-32. With every byte in and the
  * CRC equal to the host's, the file is renamed into place, where the filesystem finds it. Then, or right away
  * when the map was already here, it confirms with the reliable "mapready <crc> <path>" the host waits for.
+ *
+ * An offered save comes the same way, asked with "getsave", into its .part file in the multiplayer saves' folder;
+ * once whole and matching it is renamed into place, and the reliable "saveready <crc>" lets the host forget it.
  */
 
 #include "client.h"
+#include "../common/game_storage.h"
 
 #include <SDL2/SDL_timer.h>
 #include <zlib.h>
 
-static struct {
+/* One file coming from the host in pieces. */
+typedef struct {
     bool active;
-    PATHSTR path;          /* lobby map being received */
-    FILE *part;            /* its .part file once the first piece came (FS_CreateUserMap) */
+    PATHSTR path;          /* the lobby map's relative path, or the save's disk path */
+    FILE *part;            /* its .part file once the first piece came */
     uint32_t size, crc;    /* as the host states them */
     uint32_t sum;          /* CRC-32 of the bytes written so far */
     uint32_t received, requested_end, last_percent;
     uint32_t heard;        /* SDL ticks of the last request or new piece; a re-ask waits for silence since then */
-} cl_mapxfer;
+} clXfer_t;
+
+/* How one kind of file is asked for and stored. */
+typedef struct {
+    cstring_t verb;                                   /* the request: "getmap" or "getsave" */
+    FILE *(*create)(cstring_t path);                  /* opens the .part file for path */
+    bool (*close)(cstring_t path, FILE *part, bool keep);
+} clXferKind_t;
+
+/* What one piece did to a transfer. */
+typedef enum {
+    XFER_PIECE_SKIPPED,    /* malformed, of an older transfer or out of order: nothing changed */
+    XFER_PIECE_TAKEN,      /* written; more to come */
+    XFER_PIECE_REFUSED,    /* the host stated no size (it cannot send the file) or one no file has */
+    XFER_PIECE_UNWRITABLE, /* the .part file could not be made or written */
+    XFER_PIECE_DAMAGED,    /* the last piece came and the CRC differs: asked again from the start */
+    XFER_PIECE_UNSTORED,   /* the last piece came and the file could not be put in place */
+    XFER_PIECE_DONE,       /* the file is in place */
+} xferPiece_t;
+
+static clXferKind_t const cl_map_kind = { "getmap", FS_CreateUserMap, FS_CloseUserMap };
+static clXferKind_t const cl_save_kind = { "getsave", FS_CreatePartFile, FS_ClosePartFile };
+static clXfer_t cl_mapxfer, cl_savexfer;
 static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed on this connection */
 
 static uint32_t CL_MapXferLong(uint8_t const *in) {
@@ -39,26 +67,80 @@ static void CL_MapXferCommand(cstring_t format, ...) {
     MSG_WriteString(&cls.netchan.message, text);
 }
 
-static void CL_MapXferRequest(void) {
-    Netchan_OutOfBandPrint(NS_CLIENT, cls.netchan.remote_address, "getmap %d %u", BZ_PROTOCOL_VERSION,
-                           (unsigned)cl_mapxfer.received);
-    cl_mapxfer.requested_end = cl_mapxfer.received + NET_MapXferPace(cls.netchan.remote_address.type).window;
-    cl_mapxfer.heard = SDL_GetTicks();
+static void CL_XferRequest(clXfer_t *x, clXferKind_t const *kind) {
+    Netchan_OutOfBandPrint(NS_CLIENT, cls.netchan.remote_address, "%s %d %u", kind->verb, BZ_PROTOCOL_VERSION,
+                           (unsigned)x->received);
+    x->requested_end = x->received + NET_MapXferPace(cls.netchan.remote_address.type).window;
+    x->heard = SDL_GetTicks();
 }
 
-/* Drop a transfer and the .part file it wrote; the confirmed map stays confirmed. */
-static void CL_MapXferStop(void) {
-    if (cl_mapxfer.part) FS_CloseUserMap(cl_mapxfer.path, cl_mapxfer.part, false);
-    memset(&cl_mapxfer, 0, sizeof(cl_mapxfer));
+/* Drop a transfer and the .part file it wrote. */
+static void CL_XferStop(clXfer_t *x, clXferKind_t const *kind) {
+    if (x->part) kind->close(x->path, x->part, false);
+    memset(x, 0, sizeof(*x));
 }
 
-void CL_MapTransferReset(void) {
-    CL_MapXferStop();
+/* Re-ask after a lost piece or a quiet host: once no new piece came for the transport's retry time. It counted from
+ * the request alone, which over a slow EOS relay would ask for a window again while the last one was still coming. */
+static void CL_XferFrame(clXfer_t *x, clXferKind_t const *kind) {
+    if (x->active && SDL_GetTicks() - x->heard >= NET_MapXferPace(cls.netchan.remote_address.type).retry)
+        CL_XferRequest(x, kind);
+}
+
+/* Takes one piece of the tagged packet msg for transfer x: only the next piece in order is written, and after the
+ * last the file is checked against the host's CRC and put in place. */
+static xferPiece_t CL_XferPiece(clXfer_t *x, clXferKind_t const *kind, sizeBuf_t const *msg) {
+    uint8_t const *in = msg->data + 4 + BZ_MAPXFER_TAG_SIZE;
+    uint32_t const size = CL_MapXferLong(in), crc = CL_MapXferLong(in + 4), offset = CL_MapXferLong(in + 8);
+    uint32_t const length = (uint32_t)in[12] | ((uint32_t)in[13] << 8);
+    FILE *part;
+
+    if (!size || size > BZ_MAPXFER_MAX_SIZE) return x->size = size, XFER_PIECE_REFUSED;
+    if (length > BZ_MAPXFER_CHUNK || msg->cursize < 4 + BZ_MAPXFER_HEADER + length) return XFER_PIECE_SKIPPED;
+    if (!x->part) {
+        if (!(x->part = kind->create(x->path))) return XFER_PIECE_UNWRITABLE;
+        x->size = size, x->crc = crc, x->sum = (uint32_t)crc32(0, NULL, 0);
+    }
+    /* a piece of another size belongs to an older transfer; only the next piece in order is taken */
+    if (size != x->size || offset != x->received || offset + length > size) return XFER_PIECE_SKIPPED;
+    if (fwrite(in + 14, 1, length, x->part) != length) return XFER_PIECE_UNWRITABLE;
+    x->sum = (uint32_t)crc32(x->sum, in + 14, length);
+    x->received += length;
+    x->heard = SDL_GetTicks();
+    if (x->received < size) {
+        if (x->received >= x->requested_end) CL_XferRequest(x, kind);
+        return XFER_PIECE_TAKEN;
+    }
+    part = x->part, x->part = NULL;
+    if (x->sum != x->crc) {
+        kind->close(x->path, part, false);
+        x->received = 0;
+        CL_XferRequest(x, kind);
+        return XFER_PIECE_DAMAGED;
+    }
+    return kind->close(x->path, part, true) ? XFER_PIECE_DONE : XFER_PIECE_UNSTORED;
+}
+
+/* The map's transfer */
+
+static void CL_MapXferRequest(void) { CL_XferRequest(&cl_mapxfer, &cl_map_kind); }
+
+/* Drop the map's transfer and forget the confirmed map; a save coming in goes on. */
+static void CL_MapXferReset(void) {
+    CL_XferStop(&cl_mapxfer, &cl_map_kind);
     cl_mapxfer_confirmed[0] = '\0';
 }
 
+/* A new connection or none: neither file is coming any more. */
+void CL_MapTransferReset(void) {
+    CL_MapXferReset();
+    CL_XferStop(&cl_savexfer, &cl_save_kind);
+}
+
 static void CL_MapXferConfirm(cstring_t path, uint32_t crc) {
-    snprintf(cl_mapxfer_confirmed, sizeof(cl_mapxfer_confirmed), "%s", path);
+    /* a path is a PATHSTR; GCC sizes the receiver's (a struct member) by the struct and warned of truncation */
+    if (snprintf(cl_mapxfer_confirmed, sizeof(cl_mapxfer_confirmed), "%s", path) >= (int)sizeof(cl_mapxfer_confirmed))
+        fprintf(stderr, "CL_MapTransfer: the map path %s is too long to remember\n", path);
     CL_MapXferCommand("mapready %08x \"%s\"", (unsigned)crc, path);
 }
 
@@ -70,7 +152,7 @@ void CL_MapTransferLobby(cstring_t map_path) {
     if (!map_path || !*map_path || cls.netchan.remote_address.type == NA_LOOPBACK) return;
     if (!strcasecmp(cl_mapxfer_confirmed, map_path)) return;
     if (cl_mapxfer.active && !strcasecmp(cl_mapxfer.path, map_path)) return;
-    CL_MapXferStop();
+    CL_XferStop(&cl_mapxfer, &cl_map_kind);
     if (FS_OpenStream(map_path, &local)) {
         bool const read = FS_CrcStream(&local, &crc);
         FS_CloseStream(&local);
@@ -91,89 +173,117 @@ void CL_MapTransferLobby(cstring_t map_path) {
     CL_MapXferRequest();
 }
 
-/* Re-ask after a lost piece or a quiet host: once no new piece came for the transport's retry time. It counted from
- * the request alone, which over a slow EOS relay would ask for a window again while the last one was still coming. */
 void CL_MapTransferFrame(void) {
-    if (!cl_mapxfer.active || cls.state < ca_connected) return;
-    if (SDL_GetTicks() - cl_mapxfer.heard >= NET_MapXferPace(cls.netchan.remote_address.type).retry) CL_MapXferRequest();
+    if (cls.state < ca_connected) return;
+    CL_XferFrame(&cl_mapxfer, &cl_map_kind);
+    CL_XferFrame(&cl_savexfer, &cl_save_kind);
 }
 
-static void CL_MapXferFinish(void) {
-    FILE *part = cl_mapxfer.part;
-
-    cl_mapxfer.part = NULL;
-    if (cl_mapxfer.sum != cl_mapxfer.crc) {
-        fprintf(stderr, "CL_MapTransfer: %s arrived damaged (crc %08x, host %08x); asking again\n",
-                cl_mapxfer.path, (unsigned)cl_mapxfer.sum, (unsigned)cl_mapxfer.crc);
-        FS_CloseUserMap(cl_mapxfer.path, part, false);
-        cl_mapxfer.received = 0;
-        CL_MapXferRequest();
-        return;
+/* A save piece ("savedata"): the offered save comes in; nothing shows, as 1.29.2's guest showed nothing. */
+static void CL_SaveTransferPiece(sizeBuf_t const *msg) {
+    clXfer_t *x = &cl_savexfer;
+    switch (CL_XferPiece(x, &cl_save_kind, msg)) {
+    case XFER_PIECE_REFUSED:
+        fprintf(stderr, "CL_SaveTransfer: the host cannot send %s (%u bytes)\n", x->path, (unsigned)x->size);
+        CL_XferStop(x, &cl_save_kind);
+        break;
+    case XFER_PIECE_UNWRITABLE:
+    case XFER_PIECE_UNSTORED:
+        fprintf(stderr, "CL_SaveTransfer: cannot write %s\n", x->path);
+        CL_XferStop(x, &cl_save_kind);
+        break;
+    case XFER_PIECE_DAMAGED:
+        fprintf(stderr, "CL_SaveTransfer: %s arrived damaged (crc %08x, host %08x); asking again\n", x->path,
+                (unsigned)x->sum, (unsigned)x->crc);
+        break;
+    case XFER_PIECE_DONE:
+        fprintf(stderr, "CL_SaveTransfer: received %s (%u bytes, crc %08x)\n", x->path, (unsigned)x->size,
+                (unsigned)x->sum);
+        CL_MapXferCommand("saveready %08x", (unsigned)x->sum);
+        memset(x, 0, sizeof(*x));
+        break;
+    default:
+        break;
     }
-    if (!FS_CloseUserMap(cl_mapxfer.path, part, true)) {
-        fprintf(stderr, "CL_MapTransfer: cannot store %s\n", cl_mapxfer.path);
-        CON_printf("The downloaded map could not be saved.");
-        CL_MapTransferReset();
-        return;
-    }
-    fprintf(stderr, "CL_MapTransfer: received %s (%u bytes, crc %08x)\n", cl_mapxfer.path,
-            (unsigned)cl_mapxfer.size, (unsigned)cl_mapxfer.sum);
-    CON_printf("Map download complete.");
-    CL_MapXferConfirm(cl_mapxfer.path, cl_mapxfer.sum);
-    cl_mapxfer.active = false;
-    CL_RejoinMapReady(); /* a rejoin waits for the map before it asks for the game */
 }
 
-/* Handles a "mapdata" packet; returns false for every other connectionless packet. */
+/* svc_save_offer [byte gameStorageKind_t] [string name]: the host offers this machine a multiplayer save (the
+ * host's, or this player's own); fetch is false where the message is only read (a replay). */
+void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch) {
+    uint32_t const kind = (uint32_t)MSG_ReadByte(msg);
+    PATHSTR name;
+
+    MSG_ReadStringN(msg, name, sizeof(name));
+    if (!fetch || cls.netchan.remote_address.type == NA_LOOPBACK) return;
+    if (kind != GAME_STORAGE_MULTIPLAYER_SAVE || !name[0] || !strcmp(name, ".") || !strcmp(name, "..") ||
+        strpbrk(name, "/\\:")) {
+        fprintf(stderr, "CL_SaveTransfer: refusing the offered save %s (kind %u)\n", name, (unsigned)kind);
+        return;
+    }
+    if (cl_savexfer.active) fprintf(stderr, "CL_SaveTransfer: %s replaces %s before it arrived\n", name, cl_savexfer.path);
+    CL_XferStop(&cl_savexfer, &cl_save_kind);
+    FS_MultiplayerSavePath(name, cl_savexfer.path, sizeof(cl_savexfer.path));
+    if (!cl_savexfer.path[0]) {
+        fprintf(stderr, "CL_SaveTransfer: no folder to keep the save %s in\n", name);
+        return;
+    }
+    fprintf(stderr, "CL_SaveTransfer: receiving %s from the host\n", cl_savexfer.path);
+    cl_savexfer.active = true;
+    CL_XferRequest(&cl_savexfer, &cl_save_kind);
+}
+
+/* Handles a "mapdata" or "savedata" packet; returns false for every other connectionless packet. */
 bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg) {
-    uint8_t const *in;
-    uint32_t size, crc, offset, length, percent;
+    clXfer_t *x = &cl_mapxfer;
+    xferPiece_t got;
+    uint32_t percent;
 
-    if (msg->cursize < 4 + BZ_MAPXFER_HEADER || memcmp(msg->data + 4, BZ_MAPXFER_TAG, BZ_MAPXFER_TAG_SIZE)) return false;
-    if (!cl_mapxfer.active || !NET_CompareAdr(from, &cls.netchan.remote_address)) return true;
-    in = msg->data + 4 + BZ_MAPXFER_TAG_SIZE;
-    size = CL_MapXferLong(in);
-    crc = CL_MapXferLong(in + 4);
-    offset = CL_MapXferLong(in + 8);
-    length = (uint32_t)in[12] | ((uint32_t)in[13] << 8);
-    if (!size || size > BZ_MAPXFER_MAX_SIZE) {
-        if (size) fprintf(stderr, "CL_MapTransfer: the host states %u bytes for %s, more than any map (%u); refused\n",
-                          (unsigned)size, cl_mapxfer.path, (unsigned)BZ_MAPXFER_MAX_SIZE);
-        else fprintf(stderr, "CL_MapTransfer: the host cannot send %s\n", cl_mapxfer.path);
-        CON_printf("The host cannot send this map.");
-        CL_MapTransferReset();
+    if (msg->cursize < 4 + BZ_MAPXFER_HEADER) return false;
+    if (!memcmp(msg->data + 4, BZ_SAVEXFER_TAG, BZ_MAPXFER_TAG_SIZE)) {
+        if (cl_savexfer.active && NET_CompareAdr(from, &cls.netchan.remote_address)) CL_SaveTransferPiece(msg);
         return true;
     }
-    if (length > BZ_MAPXFER_CHUNK || msg->cursize < 4 + BZ_MAPXFER_HEADER + length) return true;
-    if (!cl_mapxfer.part) {
-        if (!(cl_mapxfer.part = FS_CreateUserMap(cl_mapxfer.path))) {
-            fprintf(stderr, "CL_MapTransfer: cannot write %s\n", cl_mapxfer.path);
-            CON_printf("The downloaded map could not be saved.");
-            CL_MapTransferReset();
-            return true;
-        }
-        cl_mapxfer.size = size;
-        cl_mapxfer.crc = crc;
-        cl_mapxfer.sum = (uint32_t)crc32(0, NULL, 0);
-    }
-    /* a piece of another size belongs to an older transfer; only the next piece in order is taken */
-    if (size != cl_mapxfer.size || offset != cl_mapxfer.received || offset + length > size) return true;
-    if (fwrite(in + 14, 1, length, cl_mapxfer.part) != length) {
-        fprintf(stderr, "CL_MapTransfer: cannot write %s at %u\n", cl_mapxfer.path, (unsigned)offset);
-        CON_printf("The downloaded map could not be saved.");
-        CL_MapTransferReset();
-        return true;
-    }
-    cl_mapxfer.sum = (uint32_t)crc32(cl_mapxfer.sum, in + 14, length);
-    cl_mapxfer.received += length;
-    cl_mapxfer.heard = SDL_GetTicks();
-    percent = (uint32_t)((uint64_t)cl_mapxfer.received * 100 / size);
-    if (percent / 10 != cl_mapxfer.last_percent / 10) {
-        cl_mapxfer.last_percent = percent;
+    if (memcmp(msg->data + 4, BZ_MAPXFER_TAG, BZ_MAPXFER_TAG_SIZE)) return false;
+    if (!x->active || !NET_CompareAdr(from, &cls.netchan.remote_address)) return true;
+    got = CL_XferPiece(x, &cl_map_kind, msg);
+    /* the lobby hears the progress in steps, the last one before "mapready" */
+    percent = (uint32_t)((uint64_t)x->received * 100 / MAX(x->size, 1u));
+    if ((got == XFER_PIECE_TAKEN || got == XFER_PIECE_DONE) && percent / 10 != x->last_percent / 10) {
+        x->last_percent = percent;
         fprintf(stderr, "CL_MapTransfer: %u%%\n", (unsigned)percent);
         CL_MapXferCommand("mapprogress %u", (unsigned)percent);
     }
-    if (cl_mapxfer.received == size) CL_MapXferFinish();
-    else if (cl_mapxfer.received >= cl_mapxfer.requested_end) CL_MapXferRequest();
-    return true;
+    switch (got) {
+    case XFER_PIECE_REFUSED:
+        if (x->size) fprintf(stderr, "CL_MapTransfer: the host states %u bytes for %s, more than any map (%u); refused\n",
+                             (unsigned)x->size, x->path, (unsigned)BZ_MAPXFER_MAX_SIZE);
+        else fprintf(stderr, "CL_MapTransfer: the host cannot send %s\n", x->path);
+        CON_printf("The host cannot send this map.");
+        CL_MapXferReset();
+        return true;
+    case XFER_PIECE_UNWRITABLE:
+        fprintf(stderr, "CL_MapTransfer: cannot write %s at %u\n", x->path, (unsigned)x->received);
+        CON_printf("The downloaded map could not be saved.");
+        CL_MapXferReset();
+        return true;
+    case XFER_PIECE_DAMAGED:
+        fprintf(stderr, "CL_MapTransfer: %s arrived damaged (crc %08x, host %08x); asking again\n", x->path,
+                (unsigned)x->sum, (unsigned)x->crc);
+        return true;
+    case XFER_PIECE_UNSTORED:
+        fprintf(stderr, "CL_MapTransfer: cannot store %s\n", x->path);
+        CON_printf("The downloaded map could not be saved.");
+        CL_MapXferReset();
+        return true;
+    case XFER_PIECE_DONE:
+        fprintf(stderr, "CL_MapTransfer: received %s (%u bytes, crc %08x)\n", x->path, (unsigned)x->size,
+                (unsigned)x->sum);
+        CON_printf("Map download complete.");
+        CL_MapXferConfirm(x->path, x->sum);
+        x->active = false;
+        CL_RejoinMapReady(); /* a rejoin waits for the map before it asks for the game */
+        return true;
+    default:
+        return true;
+    }
 }

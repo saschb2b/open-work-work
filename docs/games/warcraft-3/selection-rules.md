@@ -10,7 +10,8 @@ the 12/24 limit is in [Selection Limit](selection-limit.md).
 "Controllable" means the player owns the unit, or its owner shares control with the player: the owner called
 `SetPlayerAlliance(owner, player, ALLIANCE_SHARED_CONTROL, true)` (or checked Share Units for that player in the
 Allies dialog). The player's own grant to the owner does not count. "Main unit" is the focused unit of the current
-selection. A unit and a structure are different kinds.
+selection: the lowest handle of the focused subgroup, whatever the order the units were selected in, by a box or
+by script ([which unit acts](spell-cast-phases.md#channel-options)). A unit and a structure are different kinds.
 
 | The player | Retail 1.29.2 selects |
 |---|---|

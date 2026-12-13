@@ -135,8 +135,8 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
 
     /* One entity pass per dirty rebuild: collect Hero buttons while also
      * counting workers and choosing the next cycle target. Hero emission is
-     * deferred so the roster can use the exact same stable ordering as the
-     * multiselect status panel. */
+     * deferred so the roster can be sorted in the order the Heroes came into
+     * play, as F1-F7 are (G_CompareHeroShortcutOrder). */
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *unit = &globals.edicts[i];
 
@@ -144,7 +144,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
             uint32_t insert = hero_count++;
 
             heroes[insert] = unit;
-            while (insert > 0 && G_CompareSelectionOrder(heroes[insert], heroes[insert - 1]) < 0) {
+            while (insert > 0 && G_CompareHeroShortcutOrder(heroes[insert], heroes[insert - 1]) < 0) {
                 edict_t *swap = heroes[insert - 1];
                 heroes[insert - 1] = heroes[insert];
                 heroes[insert] = swap;

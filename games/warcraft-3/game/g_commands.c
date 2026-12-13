@@ -348,6 +348,7 @@ edict_t *G_GetMainControllableUnit(gameClient_t *client) {
 
 void G_SelectEntity(gameClient_t *client, edict_t *ent) {
     bool had_selection = false;
+    uint32_t const *focus;
 
     /* Corpses remain networked while their death/decay presentation runs, but
      * they are no longer valid gameplay selection targets. */
@@ -362,7 +363,14 @@ void G_SelectEntity(gameClient_t *client, edict_t *ent) {
         if (++count >= limit) return;
     }
     ent->selected |= 1u << client->ps.number;
-    if (!had_selection) G_FocusSelectedUnit(client, ent);
+    /* The subgroup's lowest handle acts for it (casts a Unique Cast spell, shows its card), as in 1.29.2 whatever the
+     * order of selection (measured, #743); unit handles are edict numbers. So a unit of the focused unit's type with
+     * a lower number takes the focus; the first selected kept it. A click in the multiselect panel still picks one
+     * exact unit (G_FocusSelectedUnit) until the selection grows. */
+    focus = G_SelectionFocusSlot(client);
+    if (!had_selection || (focus && *focus > ent->s.number && *focus < globals.num_edicts &&
+                           globals.edicts[*focus].class_id == ent->class_id))
+        G_FocusSelectedUnit(client, ent);
 }
 
 void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
@@ -2598,13 +2606,12 @@ static bool MenuNormalizeSaveName(cstring_t input, string_t out, uint32_t out_si
 CLIENTCOMMAND(MenuSaveNamed) {
     char name[CMDARG_LEN] = { 0 };
 
-    (void)clent;
-    if (!G_IsSinglePlayer() || argc < 2 ||
-        !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
+    if (argc < 2 || !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
         fprintf(stderr, "WC3 menu: invalid save name\n");
         return;
     }
-    gi.RequestSession(SESSION_SAVE_NAMED, name);
+    if (!G_IsSinglePlayer()) G_MultiplayerSave(clent, name);
+    else gi.RequestSession(SESSION_SAVE_NAMED, name);
 }
 
 CLIENTCOMMAND(MenuLoadNamed) {
@@ -2633,7 +2640,8 @@ CLIENTCOMMAND(MenuDeleteNamed) {
 
 CLIENTCOMMAND(MenuSaveQuick) {
     cstring_t args[] = { "menu_save_named", "Quick Save" };
-    CMD_MenuSaveNamed(clent, 2, args);
+    /* A multiplayer game saves only through its menu's panel: a quick save there was not measured in 1.29.2. */
+    if (G_IsSinglePlayer()) CMD_MenuSaveNamed(clent, 2, args);
 }
 
 CLIENTCOMMAND(MenuLoadQuick) {

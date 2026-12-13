@@ -1,9 +1,9 @@
 # Moving to an unreachable point
 
 Where a unit ordered to a point it cannot reach stops, measured in 1.29.2 on a flat map (December 2026,
-[#685](https://github.com/saschb2b/open-work-work/issues/685)). The rule is not settled yet, so Open Work Work keeps
-its own: the open questions are at the end. On stock maps the pit and water scenes of the
-[route traces](route-traces.md) differ too.
+[#685](https://github.com/saschb2b/open-work-work/issues/685)), and [the rule](#the-rule) Open Work Work follows
+from it: 48 of the probe's 51 scenes end within 16 units of 1.29.2. Three squares and the pit and water scenes of the
+[route traces](route-traces.md) still differ ([open](#open)).
 
 ## Running it
 
@@ -26,7 +26,7 @@ from `Maps/` of a private home, as `route_probe.py oww` does. `route_probe.py co
 ## Measured
 
 A Peasant (collision 16) unless noted, ordered to (0, 0); the end point after 13 s, and the order then (0 when it
-had stopped):
+had stopped). The Open Work Work columns of parts 1 to 3 are from before [the rule](#the-rule):
 
 | Scene | Shape around the point | Start | 1.29.2 | Open Work Work |
 | --- | --- | --- | --- | --- |
@@ -38,10 +38,13 @@ had stopped):
 | c6 | bar, 48x8 (y -128 to 128) | (-1400, 0) | (2, 176), 0 | (-16, -144) |
 | c7 | the same | (0, -900) | (16, -157), 0 | (-16, -144) |
 | c8 | the same | (-1400, -900) | (5, -151), 0 | (-16, -144) |
-| c9 | 24x24 | (-3000, 0) | (-546, 24), walking west face on | (-623, -389), walking |
-| c10 | solid square, 64x64 | (-2400, 0) | (-1043, 26), 0 | (-323, -1037), walking |
-| c11 | the same | (-2400, -2400) | (-1040, -547), walking up the west face | (-255, -1176) |
+| c9 | 24x24 | (-3000, 0) | (-415, 17), 0 (walking at 13 s) | (-16, -400) |
+| c10 | solid square, 64x64 | (-2400, 0) | (-1043, 26), 0 | (-16, -1040) |
+| c11 | the same | (-2400, -2400) | (-1039, 27), 0 (walking at 13 s) | (-16, -1040) |
 | c12 | 24x24, a Knight | (-1200, 0) | (7, 432), 0, round to the north face | (432, -16) |
+
+c9 and c11 are from the second run, which gave every scene 23 s; the first gave 13, and both were still walking then.
+The Open Work Work column is from the same run, where no unit is still walking at the end.
 
 - **1.29.2 stops against the face nearest the point**, 8 to 26 off the point's axis on the +x or +y side, never at a
   corner of the shape. A closed ring counts as a solid block (c5 ends where c2 does).
@@ -52,15 +55,116 @@ had stopped):
   the north face although the west face faces it and the Peasant from the same start stops there.
 - **Faces on the + side sit one cell farther.** The Peasant stops 23 to 30 from a west or south face, 48 from the
   bar's north face.
-- **Open Work Work** snaps the point to the nearest pathable cell, scanning from low y and low x, whatever the start:
-  the south face for the Peasant, the east face for the Knight (`CM_ClosestPathablePointForRadiusFlags` in
-  `server/sv_routing.c`). Inside the closed ring the point is pathable, so the unit takes the reachable fallback
-  (`CM_ClosestReachablePointForRadiusFlags`), which scans the same way.
+- **Open Work Work snapped** the point to the nearest pathable cell, scanning from low y and low x, whatever the
+  start: the south face for the Peasant, the east face for the Knight (`CM_ClosestPathablePointForRadiusFlags` in
+  `server/sv_routing.c`). Inside the closed ring the point is pathable, so the unit took the router's partial route,
+  whose ties went to the longer walk.
+
+### Part 2: sizes, sides, the bar off its axis
+
+The same probe's scenes c13 to c34, run in December 2026 (`unreachable-part.txt` per scene, `unreachable-flat.txt`
+after the last). The faces of the 24x24 square are at x and y of -384 and 384; the bar's are at y -128 and 128.
+
+| Scene | Shape | Unit | Start | 1.29.2 | Open Work Work |
+| --- | --- | --- | --- | --- | --- |
+| c13 | 24x24 | Peasant | (1200, 0) | (444, 16) | (-16, -400) |
+| c14 | 24x24 | Peasant | (0, 1200) | (16, 445) | (-16, -400) |
+| c15 | 24x24 | Footman (31) | (-1200, 0) | (-406, 26) | (-16, -400) |
+| c16 | 24x24 | Footman | (0, -1200) | (23, -409) | (-16, -400) |
+| c17 | 24x24 | Footman | (1200, 0) | (442, 16) | (-16, -400) |
+| c18 | 24x24 | Footman | (0, 1200) | (16, 441) | (-16, -400) |
+| c19 | 24x24 | Knight (32) | (0, -1200) | (432, 6), round to the east face | (432, -16) |
+| c20 | 24x24 | Knight | (1200, 0) | (447, 16) | (432, -16) |
+| c21 | 24x24 | Knight | (0, 1200) | (16, 446) | (432, -16) |
+| c22 | 24x24 | Tauren (48) | (-1200, 0) | (-432, 7) | (-16, -432) |
+| c23 | 24x24 | Tauren | (0, -1200) | (8, -432) | (-16, -432) |
+| c24 | 24x24 | Tauren | (1200, 0) | (474, 16) | (-16, -432) |
+| c25 | 24x24 | Tauren | (0, 1200) | (16, 472) | (-16, -432) |
+| c26 | bar | Peasant | (-1400, 200) | (3, 177) | (-16, -144) |
+| c27 | bar | Peasant | (-1400, -200) | (5, -145) | (-16, -144) |
+| c28 | bar | Peasant | (1400, 0) | (28, 176) | (-16, -144) |
+| c29 | bar | Peasant | (0, 900) | (16, 192) | (-16, -144) |
+| c30 | bar | Knight | (0, -900) | (28, -181) | (-16, 176) |
+| c31 | ring | Peasant | (1200, 0) | (445, 16) | (-39, -400) |
+| c32 | ring | Peasant | (0, -1200) | (4, -404) | (-16, -400) |
+| c33 | 24x24, to (16, 16) | Peasant | (-1200, 0) | (-406, 26) | (16, -400) |
+| c34 | 24x24, to (16, 16) | Peasant | (1200, 0) | (445, 16) | (16, -400) |
+
+Every unit had stopped (order 0). The probe's first lines read `IsTerrainPathable` across the square's faces in both
+games: `SetTerrainPathable` closed exactly x and y -384 to 384 (open at -388, closed at -384 and 380, open at 384),
+so the offsets below come from the movement, not from the shape.
+
+What part 2 settles and what it suggests:
+
+- **Every size keeps the face toward its start**, Footman and Tauren as the Peasant, from all four sides, and the
+  ring counts as solid from every side (c31, c32). A goal on the cell centre (16, 16) ends where (0, 0) does (c33,
+  c34).
+- **The unit walks to a chosen point, not to the wall.** From the east and the north the end is on the line of the
+  goal cell's centre, y or x 16.0 exactly, at 442 to 447 (Peasant, Footman, Knight) and 472 to 474 (Tauren): the
+  unit replaced the goal with a point there and walked straight to it. On the west and south faces it ends 6 to 26
+  off that line, pressed against the face.
+- **That point is a cell farther out on the + side.** For a Peasant: 448 east of the square and 192 north of the bar,
+  against -416 west and -160 south (c29 and c7 arrive straight, x 15.8 and 15.9). Both fit a footprint of three
+  cells, `[p - 64, p + 32)`, with `p` on a cell corner: the nearest corner whose three cells are open. A Tauren's
+  east point (480) fits four cells.
+- **Measured from the goal cell's centre (16, 16) the two faces tie**: 432 for a Peasant's -416 and 448. That fits
+  "the face toward the start wins a tie", and the bar from its own axis (c6, a tie by path as well) takes the north.
+- **The Knight's walk round is bounded.** It walks round the square to the + side from the west (c12) and the south
+  (c19), but stays south of the bar (c30, which would cost a 1600-unit walk round). Part 3 measures the bound.
+
+### Part 3: bars and squares of growing length
+
+Scenes c35 to c51 (December 2026). The bars are 8 cells tall (y -128 to 128); the Knight's goal is (0, 0), the
+Peasant's (0, 96), a cell nearer the north face. The squares are solid, the Knight starts 816 west of their face.
+
+| Scene | Shape | Unit, start | 1.29.2 | Open Work Work before | now |
+| --- | --- | --- | --- | --- | --- |
+| c35 | bar 8 | Knight, (0, -900) | (176, 0), the east end | (176, -16) | (176, 16) |
+| c36 | bar 16 | Knight | (22, 176), round to the north | (-16, 176) | (16, 176) |
+| c37 | bar 24 | Knight | (23, 176), north | (-16, 176) | (16, 176) |
+| c38 | bar 32 | Knight | (16, -183), stays south | (-16, 176) | (16, -176) |
+| c39, c40 | bars 40, 48 | Knight | (16, -183), south | (-16, 176) | (16, -176) |
+| c41 | bar 8 | Peasant, (0, -900) | (29, 175), north | (-16, 176) | (16, 176) |
+| c42 to c44 | bars 16 to 32 | Peasant | (1, 176), north | (-16, 176) | (16, 176) |
+| c45, c46 | bars 40, 48 | Peasant | (16, -157), south | (-16, 176) | (16, -144) |
+| c47 | square 32 | Knight, (-1328, 0) | (5, 560), north | (560, -16) | (16, 560) |
+| c48 | square 40 | Knight, (-1456, 0) | (-688, 4), west | (688, -16) | (16, 688) |
+| c49 | square 48 | Knight, (-1584, 0) | (1, 816), north | (816, -16) | (16, 816) |
+| c50, c51 | squares 56, 64 | Knight | (-945, 3), (-1072, 3), west | east | north |
+
+The Knight and the Peasant face the same bars and walk round the same distance, yet at bar 32 the Knight stays south
+and the Peasant goes north: whatever bounds the walk counts the straight distance to the goal, which is 96 shorter
+for the Peasant. Where 1.29.2 walks round, it ends at the face's middle, never at the bar's corner, which rules out a
+bound on each cell's own walk (that picks the nearest corner cell the bound still lets in).
+
+## The rule
+
+`M_MoveStandPoint` (`games/warcraft-3/game/skills/s_move_stand.c`) resolves a Move order's point, from JASS and from
+a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`server/sv_routing.c`) does the search:
+
+1. A point the unit can stand on is kept as it is.
+2. Otherwise the target is the **stand cell nearest the goal's cell**, distance measured from the goal cell's centre
+   with the unit's footprint (`1 + floor(collision / 16)` cells, `x - n/2 .. x + (n-1)/2`). From the goal cell's
+   centre a square's faces then tie for an even footprint (Peasant, Footman, Tauren) and the + side is a cell nearer
+   for the Knight's three, which is why the Knight alone walks round. A tie goes to the cell nearer the centre of the
+   unit's own cell, then the higher y, then the higher x.
+3. An A* search from the unit heads there, capped at **twice the straight distance from the unit to the goal**: a
+   cell is searched while its walk plus its straight distance to that stand cell stays within the cap. Reached, the
+   stand cell is the point.
+4. Not reached, the point is the searched cell nearest the goal's cell, with the same ties: the face toward the start.
+
+The cap was fitted on a walk model of the probe (octile walk on 32-unit cells with the same footprint): every bar and
+face scene fits 1.86 to 2.03 times the straight distance, so 2.0. A pathable goal inside a closed ring has no stand
+cell in reach, and the router's partial route (`path_search_bounded_filtered`) takes it to the explored cell nearest
+the goal; its tie now goes to the shorter walk, so the unit stops at the face toward it (c5, c31, c32).
+`games/warcraft-3/game/tests/t_move_unreachable_goal.c` asserts parts 1 to 3 except the three squares below.
 
 ## Open
 
-- The Knight and other sizes from each side, and the bar from starts off its axis.
-- c9 and c11 to their end: the probe now gives a scene 23 s, the measured run gave 13.
-- The stock-map scenes: into the enclosed pit on (4)LostTemple 1.29.2 stops 916 from the point after 7.6 s, into deep
-  water 1953 from it after 2.3 s, both far from the nearest reachable point ([route traces](route-traces.md)).
-- Then the rule, and `t_move_unreachable_goal.c` asserting it.
+- **Squares of 40, 56 and 64 cells** (c48, c50, c51): 1.29.2 stays on the west face, but walks round the 32- and
+  48-cell squares to the north. No bound on the walk, on the walk plus the distance left, or on each cell's walk fits
+  that order; the rule takes the north face for all five.
+- **The stock-map scenes.** Into the enclosed pit on (4)LostTemple 1.29.2 stops 916 from the point after 7.6 s and
+  1369 units, farther than its start (884); Open Work Work walks 3971 units (5237 before the rule) and is still
+  walking at 30 s, at (-2011, 1440). Into deep water 1.29.2 stops 1953 from the point after 401 units at
+  (1803, -6735); Open Work Work walks 1240 units to (2352, -7312), as before ([route traces](route-traces.md)).

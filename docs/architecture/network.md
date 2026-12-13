@@ -686,6 +686,16 @@ reopening one its player closed. A multiplayer pause uses it to turn every open 
 Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
 
+## Save transfer (protocol 52)
+
+The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]`)
+on that client's reliable stream; the client fetches the bytes with the connectionless `getsave <protocol> <offset>`,
+answered with `savedata\n` pieces shaped as the map transfer's below (`SV_XferSend`, one receiver in
+`client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole. The game decides who gets which
+save (`gi.SendStorage`); the flow, retail's rule and the tests are in
+[multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
+would stop at the message.
+
 ## LAN map transfer (protocol 27)
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the
