@@ -425,6 +425,9 @@ static bool filter_blockers(edict_t const *ent) {
     destructable_t const *dstr;
     if (ent == trymove_self || IS_HOLLOW(ent) || ent->collision <= 0.0f)
         return false;
+    /* Ghost (Visible) Aeth: 1.29.2's units walked straight through a ward and through a unit given it. */
+    if (ent->runtime.flags & UNIT_BALANCE_GHOST_VISIBLE)
+        return false;
     /* An alive walkable destructable is a ground surface, not a circle-shaped
      * obstacle. Its authored path texture remains responsible for deck edges.
      * Every spawned destructable carries its record, so one lookup classifies it. */
