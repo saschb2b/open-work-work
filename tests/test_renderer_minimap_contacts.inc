@@ -1,9 +1,10 @@
 static vec2_t contact_world;
+static bool contact_on_map; /* test_renderer_minimap_camp_size.inc: the contact lands at its world point */
 
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *out) {
-    (void)out;
     contact_world = *world;
-    return false;
+    if (contact_on_map) *out = *world;
+    return contact_on_map;
 }
 
 /* Seven stationary Shades in #1187, then offsets of +48 and +96 on each axis. */

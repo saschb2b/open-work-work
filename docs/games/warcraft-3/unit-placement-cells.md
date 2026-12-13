@@ -152,10 +152,15 @@ early. Gaps at 350 went from 56, 64, 52, 60 and 48 to 36, 44, 52, 40 and 48. At 
 At equal speed 200 the nine followers starting 32 to 64 behind in steps of four all moved at
 least half a cell sideways in the first 0.7 s in 1.29.2. The six-unit columns starting 32, 48, 64
 and 80 apart all paused on the way and finished at 13.3, 12.4, 12.3 and 11.9 s. Open Work Work
-now steers towards the next lane when a step there is clear and asks the leader to stand for
-600 ms when another walker shares the corridor. This approximates the column behaviour. All nine
-followers step aside, but only the tightest column pauses and the four finish at 11.2, 10.7,
-10.7 and 10.6 s. The exact pause trigger remains open.
+now steers towards the next lane when a step there is clear, drifting 14 degrees off the line as
+1.29.2's walkers drift 12 to 16, and asks the leader to stand for 600 ms when the lane the follower
+moves into has another walker ahead of or beside it. All nine followers step aside. The four
+columns finish at 13.5, 10.6, 10.7 and 10.7 s, and only the tightest one pauses (1.29.2 paused
+49, 38, 25 and 26 times in the four). Making every pass stand gives 1.29.2's pauses, but then a
+leader that stood 0.6 s comes out 56 behind its passer and passes it back, and the columns
+leapfrog until the timer ends. Allowing passes only in the first 0.7 s of a leg stops that and
+gives 28, 29 and 27 pauses, but the 35-Shade wave then walks in single file and settles 5 s early.
+See [Path requests](#path-requests) for what drives 1.29.2's pauses.
 
 ### Stopping in a crowd
 
@@ -172,10 +177,80 @@ a free spot. Through traffic still tests the walking circles. The 35 Shades in s
 different cells in 1.29.2 by 18 s, with the closest two only 13.8 units apart at 27 s. Here the
 35 occupy separate cells by 16 s, the closest pair 15.6 apart. See `t_zero_collision_column.c`.
 
+### Facing and settling at a shared point
+
+Set `centered` in `zero-collision-crowd.j` to true for 35 separate orders from (−2560,0) to (0,0).
+The camera is fixed at the destination. The clock starts two seconds before the units spawn.
+Count a unit as moving when its position changed by more than one unit in the previous 0.5 s.
+An order can end before the last turn. In 1.29.2 at 15 s there are 16 moving but 15 orders.
+
+| Measurement | Before | After | 1.29.2 |
+|---|---:|---:|---:|
+| Moving at 15 s | 0 | 11 | 16 |
+| Last walker stops | 14.5 s | 18.5 s | 20.0 s |
+| Final x × y span at 27 s | 213 × 166 | 216 × 211 | 202 × 239 |
+| Within 100 of the click | 30 | 26 | 25 |
+| Facing within 45° of the click, excluding the exact centre | 11 | 35 | 35 |
+
+From the south 1.29.2 has 14 moving at 15 s, the last stopping at 19.0 s, and 26 inside 100 in a
+203 × 224 footprint. Here it was 0, 14.5 s, 29 and 140 × 207 before and is 15, 18.6 s, 26 and
+193 × 250. A single cell is still held even when its occupant can be walked through. An arriving
+walker inside the free ring of a deeper crowd walks out of it, respects a yield already in progress
+and faces the original point at its turn rate. `t_zero_collision_gather.c` runs the same wave on
+the test map and gives the same numbers as the live game.
+
+On the way (x < −200, 2.2 to 11 s), walking ticks and stands of the 35 compare as follows:
+
+| On the way | Before | After | 1.29.2 |
+|---|---:|---:|---:|
+| Short steps (closing up on the walker ahead) | 0% | 17% | 20% |
+| Mean heading off the line to the click | 11.1° | 3.1° | 4.2° |
+| Stands of 0.5 s or more | 96 | 106 | 56 |
+| Stands of 0.1 to 0.4 s | 6 | 46 | 118 |
+| Median walker's progress, 3 to 9 s | 264/s | 224/s | 291/s |
+
+A walker blocked by a zero-collision ally walking the same way and no slower now walks up to it
+along its line (`move_partial_step`) instead of swinging up to 120 degrees aside. 1.29.2's start
+block of 35 still leaves faster: all are past x −2300 by 4.2 s there and by 6.2 s here. Around
+8.6 to 15 s 1.29.2 also holds a heap of about 17 Shades standing 420 to 575 west of the click, still
+under their Move orders and turning in place, while the front settles. Nothing here makes that heap.
+
+For Wintermaul DV 4, keep the 70 spawn indices in the left lane at 63 s. A later x filter includes
+walkers from other lanes. Their median y:
+
+| Seconds | Before | After | 1.29.2 |
+|---|---:|---:|---:|
+| 90 | 2009 | 2553 | 3852 |
+| 105 | 212 | −83 | 3319 |
+
+### Path requests
+
+1.29.2 hands out paths from a shared budget. `tools/parity/probes/path-queue.j` makes n Shades 128 apart,
+too far to meet, and orders each 1200 north in one loop. The first step comes in batches 0.06 s apart
+(two movement updates), and the last unit ordered moves first:
+
+| Ordered at once | Batches of first steps |
+|---|---|
+| 25 | all at 0.04 s |
+| 100 | 29, 29, 29 and 13 at 0.04, 0.10, 0.16 and 0.22 s |
+| 200 | six of 29, then 26, the last at 0.40 s |
+| 400 | thirteen of 29, then 23, the last at 0.82 s |
+| 200, each going 3400 | 37, 35, 39, 33, 41 and 15, the last at 0.34 s |
+
+The batch is not a fixed count: the longer straight paths fit more of them. In the column scene of
+`zero-collision-columns.j`, 300 more Shades far away walking north at the same moment delay the
+columns' first step from 0.2 s to 0.7 or 0.8 s and raise their pauses from 49, 38, 25 and 26 to
+97, 70, 69 and 54. The same 300 standing idle change nothing. Open Work Work has no such budget:
+every unit routes in the tick it is ordered. How much a search around walking units costs, and
+whether a blocked walker asks again, is not measured yet; both would explain the heaps above and
+Wintermaul's slow lanes ([#969](https://github.com/saschb2b/open-work-work/issues/969), [#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
+
 ## What still differs
 
 - **Walking.** Wintermaul's left lane (x from -4300 to -3300) still walks faster than in 1.29.2, though it now
-  crowds (see [Walking](#walking)) ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
+  crowds (see [Walking](#walking)), and the 35-Shade wave lacks 1.29.2's waiting heap and pauses less in columns
+  ([#969](https://github.com/saschb2b/open-work-work/issues/969)). The likely cause is the shared path budget of
+  [Path requests](#path-requests), which Open Work Work does not have.
 - **Order timing.** In 1.29.2, ten stock Shades given `IssuePointOrder` "attack" one by one walk as two stacks 21
   units apart, because two start a frame late; here they walk as one stack. "move" gives one stack in both games, and
   one `GroupPointOrder` spreads them into a formation in both (`zero-collision-walk.j`).
@@ -205,11 +280,15 @@ Each row gives the pair index, decisecond, two x coordinates and two y offsets.
 
 `zero-collision-columns.j` uses that same map and splice with `--result columns.txt`. Read the unit
 index, decisecond, x, y and current order after `COL`. The timer runs to 14 s so a pause and the
-end of the order can be distinguished.
+end of the order can be distinguished. Set `traffic = 300` for the distant walkers of
+[Path requests](#path-requests), and `trafficWalks = false` for the idle control.
+
+`path-queue.j` uses the same map and splice with `--result pathqueue.txt`; set `n` and `dist`. Each
+`PQ <index> t=..` row is the first time that Shade left its spot, in hundredths of a second after the orders.
 
 `zero-collision-crowd.j` runs on a flat map whose Shade has collision 0 and no abilities:
 `-obj 'ushd.ucol=0' -obj 'ushd.uabi='` in place of the three edits above. Its rows read
-`PW <scene> <who> t=.. x=.. y=..`.
+`PW <scene> <who> t=.. x=.. y=.. a=.. o=..` with facing in degrees and the current order ID.
 
 Our side runs the same map with `+map Maps/cells.w3x` and writes `cells.txt` to `CustomMapData`. Each row reads
 `PC <batch> <n> x=.. y=..`.

@@ -984,9 +984,8 @@ uint32_t StringCase(jass_t *j) {
 uint32_t GetEventDetectingPlayer(jass_t *j) {
     return jass_pushnullhandle(j, "player");
 }
-uint32_t GetEventTargetUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+/* ACQUIRED_TARGET's and TARGET_IN_RANGE's target is the event source; it returned the triggering unit (#1216). */
+uint32_t GetEventTargetUnit(jass_t *j) { return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit"); }
 uint32_t GetWidgetLife(jass_t *j) {
     edict_t *whichWidget = jass_checkhandle(j, 1, "widget");
     return jass_pushnumber(j, whichWidget ? whichWidget->health.value : 0);

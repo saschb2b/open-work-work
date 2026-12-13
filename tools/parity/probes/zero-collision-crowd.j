@@ -13,10 +13,12 @@
 //   X (y=1600): a Shade walks east from (256,1600); another walks north from (512,1344) to (512,2112): they cross.
 //   C (y=1920 + 640): 10 Shades made on (0,2560) walk to (2048,2560).
 //   D (y=-2560): 35 Shades made on (0,-2560), one Wintermaul spawn, walk to (2560,-2560).
-// Rows "PW <scene> <who> t=.. x=.. y=..", every 0.1 s for the pairs and every 0.5 s for C and D, for 25 s, then
+// Rows "PW <scene> <who> t=.. x=.. y=.. a=.. o=..", every 0.1 s for pairs and centered, 0.5 s for C and D, then
 // "PW bounds ..". The result is in crowd.txt and docs/games/warcraft-3/unit-placement-cells.md.
 //===========================================================================
 globals
+    // Set true for the 35 walkers alone, approaching the camera centre from the west (#969).
+    boolean centered = false
     timer clock = null
     unit array units
     string array names
@@ -32,12 +34,12 @@ endfunction
 function Tick takes nothing returns nothing
     local integer i = 0
     local integer last = pairs
-    if ModuloInteger(ticks, 5) == 0 then
+    if centered or ModuloInteger(ticks, 5) == 0 then
         set last = count
     endif
     loop
         exitwhen i >= last
-        call Preload("PW " + names[i] + " t=" + Now() + " x=" + R2SW(GetUnitX(units[i]), 1, 1) + " y=" + R2SW(GetUnitY(units[i]), 1, 1))
+        call Preload("PW " + names[i] + " t=" + Now() + " x=" + R2SW(GetUnitX(units[i]), 1, 1) + " y=" + R2SW(GetUnitY(units[i]), 1, 1) + " a=" + R2SW(GetUnitFacing(units[i]), 1, 1) + " o=" + I2S(GetUnitCurrentOrder(units[i])))
         set i = i + 1
     endloop
     set ticks = ticks + 1
@@ -64,16 +66,16 @@ function HeadOn takes string what, real y, real off returns nothing
     call Make('ushd', what + " west", 1024.0, y + off, 0.0, y + off)
 endfunction
 
-function Many takes string what, integer n, real y, real tx returns nothing
+function Many takes string what, integer n, real x, real y, real tx returns nothing
     local integer i = 0
     loop
         exitwhen i >= n
-        call Make('ushd', what + " " + I2S(i), 0.0, y, tx, y)
+        call Make('ushd', what + " " + I2S(i), x, y, tx, y)
         set i = i + 1
     endloop
 endfunction
 
-function Start takes nothing returns nothing
+function AllScenes takes nothing returns nothing
     call Make('ushd', "A stand", 512.0, 0.0, 512.0, 0.0)
     call Make('ushd', "A walk", 0.0, 0.0, 1024.0, 0.0)
     call HeadOn("B0", -320.0, 0.0)
@@ -94,8 +96,17 @@ function Start takes nothing returns nothing
     call Make('ushd', "X east", 256.0, 1600.0, 1024.0, 1600.0)
     call Make('ushd', "X north", 512.0, 1344.0, 512.0, 2112.0)
     set pairs = count
-    call Many("C", 10, 2560.0, 2048.0)
-    call Many("D", 35, -2560.0, 2560.0)
+    call Many("C", 10, 0.0, 2560.0, 2048.0)
+    call Many("D", 35, 0.0, -2560.0, 2560.0)
+endfunction
+
+function Start takes nothing returns nothing
+    if centered then
+        call SetCameraPosition(0., 0.)
+        call Many("D", 35, -2560., 0., 0.)
+    else
+        call AllScenes()
+    endif
     call Tick()
     call TimerStart(CreateTimer(), 0.1, true, function Tick)
 endfunction
