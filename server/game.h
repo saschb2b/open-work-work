@@ -120,6 +120,10 @@ struct game_import {
     /* Whether a client entity's player plays on this machine (the loopback connection): what this machine's own
      * files say (a player's key bindings) is about that player only, never about one playing elsewhere. */
     bool (*ClientIsLocal)(edict_t *ent);
+    /* The game is over and its score screen sent: the replay ends with what the players were sent until now, and
+     * whatever the game sends after is not in it (docs/architecture/replays.md). True when this game's replay is
+     * LastReplay.owr (GAME_STORAGE_REPLAY "LastReplay"), false when the game was not recorded. */
+    bool (*FinishReplay)(void);
 };
 
 #ifdef BZ_TESTS

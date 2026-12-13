@@ -1593,14 +1593,14 @@ static cstring_t SinglePlayer_DifficultyName(uint32_t difficulty) {
 
 /* The difficulty a campaign pop-up (CampaignPopupMenuTemplate: the campaign screen's, the Custom Campaign screen's)
  * shows in its title. */
-static void SinglePlayer_UpdateDifficultyTitle(frameDef_t *select, uint32_t difficulty) {
+void SinglePlayerMenu_ShowDifficulty(frameDef_t *select, uint32_t difficulty) {
     frameDef_t *title = select ? UI_FindChildFrame(select, "CampaignPopupMenuTitleTextTemplate") : NULL;
     if (title) UI_SetText(title, "%s", SinglePlayer_DifficultyName(difficulty));
 }
 
-/* A campaign difficulty pop-up: Easy, Normal and Hard, whose pick is the campaign difficulty its missions play at
- * (menu_single_player_difficulty), its title the difficulty set now. */
-void SinglePlayerMenu_BindDifficulty(frameDef_t *select) {
+/* A campaign difficulty pop-up: Easy, Normal and Hard, whose pick runs `command` with the difficulty (the Campaign
+ * screen's menu_single_player_difficulty, the Custom Campaign screen's own), its title `difficulty`. */
+void SinglePlayerMenu_BindDifficulty(frameDef_t *select, cstring_t command, uint32_t difficulty) {
     frameDef_t *menu = select ? UI_FindChildFrame(select, "CampaignPopupMenuMenu") : NULL;
 
     if (menu) {
@@ -1608,11 +1608,11 @@ void SinglePlayerMenu_BindDifficulty(frameDef_t *select) {
         UI_MenuAddItem(menu, UI_GetString("EASY"), 0);
         UI_MenuAddItem(menu, UI_GetString("NORMAL"), 1);
         UI_MenuAddItem(menu, UI_GetString("HARD"), 2);
-        /* Escape %%u so UI_SetOnClick keeps the "%u" placeholder for UI_PopupSelectItem instead of reading varargs. */
-        UI_SetOnClick(menu, "menu_single_player_difficulty %%u");
+        /* Through "%s" so UI_SetOnClick keeps the command's "%u" placeholder for UI_PopupSelectItem. */
+        UI_SetOnClick(menu, "%s", command);
         UI_SetHidden(menu, true);
     }
-    SinglePlayer_UpdateDifficultyTitle(select, WC3_CampaignDifficultyOrNormal(mi.Cvar_String(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT)));
+    SinglePlayerMenu_ShowDifficulty(select, difficulty);
 }
 
 static void SinglePlayer_BindCampaignMenu(void) {
@@ -1626,7 +1626,7 @@ static void SinglePlayer_BindCampaignMenu(void) {
     UI_SetOnClick(single_player.UndeadButton, "menu_single_player_campaign_undead");
     UI_SetOnClick(single_player.NightElfButton, "menu_single_player_campaign_night_elf");
     UI_SetOnClick(single_player.TutorialButton, "menu_single_player_campaign_tutorial");
-    SinglePlayerMenu_BindDifficulty(single_player.DifficultySelect);
+    SinglePlayerMenu_BindDifficulty(single_player.DifficultySelect, "menu_single_player_difficulty %u", WC3_CampaignDifficultyOrNormal(mi.Cvar_String(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT)));
 }
 
 static void SinglePlayerMenu_Init(void) {
@@ -1841,7 +1841,7 @@ void SinglePlayerMenu_SetDifficulty(uint32_t difficulty) {
     if (difficulty > WC3_CAMPAIGN_DIFFICULTY_HARD) {
         return;
     }
-    SinglePlayer_UpdateDifficultyTitle(single_player.DifficultySelect, difficulty);
+    SinglePlayerMenu_ShowDifficulty(single_player.DifficultySelect, difficulty);
     if (mi.Cvar_Set) {
         snprintf(value, sizeof(value), "%u", (unsigned)difficulty);
         mi.Cvar_Set(WC3_CAMPAIGN_DIFFICULTY_CVAR, value);

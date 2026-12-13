@@ -59,8 +59,8 @@ as retail does, and not on script dialogs ([cursor confinement](cursor-confineme
 
 Escape closes the focused window (after cancelling a cvar transaction it owns) unless it has `UI_WINDOW_NO_ESCAPE`.
 A window with `UI_WINDOW_ESCAPE_BACK` stays open: the client sends `window_escape <id>` (`UI_WINDOW_ESCAPE_COMMAND`)
-and the game writes where Escape leads, as a WC3 Game Menu page goes back to the main panel (protocol 59, #966;
-[the in-game menu](../games/warcraft-3/in-game-menu.md#escape)). A v58 client closes such a window.
+and the game writes where Escape leads, as a WC3 Game Menu page goes back to the main panel (protocol 60, #966;
+[the in-game menu](../games/warcraft-3/in-game-menu.md#escape)). A v59 client closes such a window.
 
 ## Wire Format
 

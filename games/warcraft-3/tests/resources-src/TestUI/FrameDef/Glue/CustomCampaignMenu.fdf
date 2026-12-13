@@ -11,7 +11,10 @@ Frame "FRAME" "CustomCampaignMenu" {
             Frame "POPUPMENU" "DifficultySelect" {
                 Frame "BACKDROP" "CampaignPopupMenuBackdropTemplate" {}
                 Frame "BACKDROP" "CampaignPopupMenuDisabledBackdropTemplate" {}
-                Frame "TEXTBUTTON" "CampaignPopupMenuTitle" {}
+                Frame "TEXTBUTTON" "CampaignPopupMenuTitle" {
+                    ButtonText "CampaignPopupMenuTitleTextTemplate",
+                    Frame "TEXT" "CampaignPopupMenuTitleTextTemplate" {}
+                }
                 Frame "BUTTON" "CampaignPopupMenuArrow" {}
                 Frame "MENU" "CampaignPopupMenuMenu" {}
             }

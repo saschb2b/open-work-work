@@ -1,0 +1,102 @@
+/*
+ * g_score_replay.c - the score screen's Save Replay (issue #843), as 1.29.2 measured it
+ * (docs/architecture/replays.md#save-replay): the replay ends with the score screen, Save Replay opens the panel
+ * (hud/hud_save_replay.c), Save copies LastReplay under the typed name, first asking "overwrite?" when a replay has
+ * that name, and leaves the score screen with a greyed Replay Saved; Delete asks, removes the replay and shows the
+ * panel again with its name box empty. Only the viewer whose score screen offers Save Replay is heard.
+ */
+
+#include <ctype.h>
+
+#include "g_local.h"
+#include "hud/score_screen_table.h"
+
+#define REPLAY_LAST_NAME "LastReplay" // GAME_STORAGE_REPLAY name; the game the server just recorded (BZ_REPLAY_LAST)
+#define REPLAY_YES "yes" // command argument; the Yes of the panel's box, after which nothing is asked again
+
+typedef struct {
+    string_t name; /* the name looked for, made the listed replay's own spelling when one matches */
+    uint32_t size;
+    bool found;
+} replayFind_t;
+
+/* The viewer whose score screen offers Save Replay: the panel and its box answer to them alone. */
+static wc3ScoreView_t *ReplayViewer(edict_t *ent) {
+    wc3ScoreView_t *view = G_ScoreViewer(ent, NULL);
+    return view && view->replay == WC3_SCORE_REPLAY_OFFER ? view : NULL;
+}
+
+/* A name from the panel, its spaces trimmed: one the panel's list could show and a command can quote. */
+static bool ReplayName(uint32_t argc, cstring_t argv[], string_t out, uint32_t size) {
+    cstring_t begin = argc > 1 ? argv[1] : "", end;
+    while (isspace((unsigned char)*begin)) begin++;
+    end = begin + strlen(begin);
+    while (end > begin && isspace((unsigned char)end[-1])) end--;
+    if (end - begin >= (ptrdiff_t)size) return false;
+    snprintf(out, size, "%.*s", (int)(end - begin), begin);
+    return UI_FileNameSafe(out) || (fprintf(stderr, "WC3 replay: \"%s\" is not a replay name\n", out), false);
+}
+
+static void ReplayFind(cstring_t name, void *context) {
+    replayFind_t *find = context;
+    if (find->found || strcasecmp(name, find->name)) return;
+    snprintf(find->name, find->size, "%s", name);
+    find->found = true;
+}
+
+/* Whether a replay has this name, case aside as on 1.29.2's Windows; `name` becomes that replay's spelling, so a
+ * save over it replaces it where a folder tells the cases apart. */
+static bool ReplayExists(string_t name, uint32_t size) {
+    replayFind_t find = { .name = name, .size = size };
+    gi.VisitCatalog(GAME_CATALOG_REPLAYS, ReplayFind, &find);
+    return find.found;
+}
+
+/* The box asking `key` about `name`, whose Yes sends `command "name" yes`. */
+static void ReplayAsk(edict_t *ent, cstring_t key, cstring_t command, cstring_t name) {
+    char yes[CMDARG_LEN * 2];
+    snprintf(yes, sizeof(yes), "%s \"%s\" " REPLAY_YES, command, name);
+    UI_AskSaveReplay(ent, key, name, yes);
+}
+
+static bool ReplayConfirmed(uint32_t argc, cstring_t argv[]) { return argc > 2 && !strcmp(argv[2], REPLAY_YES); }
+
+/* scorescreen_replay: the score screen's Save Replay button. */
+void CMD_ScoreScreenReplay(edict_t *clent, uint32_t argc, cstring_t argv[]) {
+    (void)argc; (void)argv;
+    if (ReplayViewer(clent)) UI_ShowSaveReplay(clent, "");
+}
+
+/* scorescreen_replay_save "name" [yes]: the panel's Save, and Yes in its "overwrite?" box. */
+void CMD_ScoreScreenReplaySave(edict_t *clent, uint32_t argc, cstring_t argv[]) {
+    wc3ScoreView_t *view = ReplayViewer(clent);
+    char name[CMDARG_LEN];
+    if (!view || !ReplayName(argc, argv, name, sizeof(name))) return;
+    if (ReplayExists(name, sizeof(name)) && !ReplayConfirmed(argc, argv)) {
+        ReplayAsk(clent, "OVERWRITE_REPLAY_MESSAGE", "scorescreen_replay_save", name);
+        return;
+    }
+    if (!gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_COPY, REPLAY_LAST_NAME, name)) {
+        fprintf(stderr, "WC3 replay: could not save the replay as \"%s\"\n", name);
+        return;
+    }
+    view->replay = WC3_SCORE_REPLAY_SAVED;
+    UI_HideSaveReplay(clent);
+    G_ScoreTransitionShow(clent);
+}
+
+/* scorescreen_replay_delete "name" [yes]: the panel's Delete, and Yes in its "delete?" box. */
+void CMD_ScoreScreenReplayDelete(edict_t *clent, uint32_t argc, cstring_t argv[]) {
+    char name[CMDARG_LEN];
+    if (!ReplayViewer(clent) || !ReplayName(argc, argv, name, sizeof(name))) return;
+    if (!ReplayExists(name, sizeof(name))) {
+        fprintf(stderr, "WC3 replay: no replay \"%s\" to delete\n", name);
+        return;
+    }
+    if (!ReplayConfirmed(argc, argv)) {
+        ReplayAsk(clent, "DELETE_REPLAY_MESSAGE", "scorescreen_replay_delete", name);
+        return;
+    }
+    if (!gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_REMOVE, name, NULL)) return;
+    UI_ShowSaveReplay(clent, "");
+}

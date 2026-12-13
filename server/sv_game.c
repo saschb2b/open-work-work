@@ -2,6 +2,8 @@
 
 #include "server.h"
 
+#define MAX_REPLAY_LIST 16384 // bytes; the replays folder's names, NUL-delimited: some 250 names of 64 bytes
+
 /* UI layout byte tracking (legacy - now handled client-side) */
 uint32_t layoutBytesWritten = 0;
 
@@ -161,6 +163,28 @@ static bool PF_AccessAsset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *
     }
 }
 
+/* A replay in the replays folder's top level (GAME_STORAGE_REPLAY): a plain name, its extension optional; the folder
+ * is made for a replay about to be written. */
+static bool PF_ReplayPath(cstring_t name, bool write, string_t out, uint32_t size) {
+    PATHSTR dir;
+    size_t const len = strlen(name), ext = strlen(BZ_REPLAY_EXTENSION);
+    bool const has_ext = len > ext && !strcasecmp(name + len - ext, BZ_REPLAY_EXTENSION);
+    if (!*name || !strcmp(name, ".") || !strcmp(name, "..") || strpbrk(name, "/\\:")) return false;
+    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
+    if (write) FS_CreateDirectoryPath(dir);
+    return snprintf(out, size, "%s/%s%s", dir, name, has_ext ? "" : BZ_REPLAY_EXTENSION) < (int)size;
+}
+
+/* GAME_CATALOG_REPLAYS: the top level's replays; its folders are left out (FS_ListUserFiles ends them with '/'). */
+static uint32_t PF_VisitReplays(gameCatalogVisit_t visit, void *context) {
+    char names[MAX_REPLAY_LIST];
+    uint32_t count = 0;
+    FS_ListUserFiles(BZ_REPLAY_DIR, BZ_REPLAY_EXTENSION, names, sizeof(names));
+    for (cstring_t name = names; *name; name += strlen(name) + 1)
+        if (name[strlen(name) - 1] != '/') visit(name, context), count++;
+    return count;
+}
+
 static bool PF_StoragePath(gameStorageKind_t kind, gameStorageAccess_t access,
                            cstring_t name, string_t out, uint32_t size) {
     if (!name || !*name) return false;
@@ -182,6 +206,7 @@ static bool PF_StoragePath(gameStorageKind_t kind, gameStorageAccess_t access,
         return access == GAME_STORAGE_WRITE ? FS_ScriptCachePath(name, out, size) :
                                               FS_ScriptCacheReadPath(name, out, size);
     case GAME_STORAGE_MAP_DATA: return access == GAME_STORAGE_WRITE && FS_MapDataPath(name, out, size);
+    case GAME_STORAGE_REPLAY: return PF_ReplayPath(name, access == GAME_STORAGE_WRITE, out, size);
     default: return false;
     }
 }
@@ -193,6 +218,14 @@ static bool PF_EditStorage(gameStorageKind_t kind, gameStorageEdit_t edit,
         return edit == GAME_STORAGE_REMOVE && !destination && FS_DeleteSave(name);
     if (kind == GAME_STORAGE_MULTIPLAYER_SAVE)
         return edit == GAME_STORAGE_REMOVE && !destination && FS_DeleteMultiplayerSave(name);
+    if (kind == GAME_STORAGE_REPLAY) {
+        PATHSTR from, to;
+        if (!PF_ReplayPath(name, false, from, sizeof(from))) return false;
+        if (edit == GAME_STORAGE_REMOVE && !destination)
+            return !remove(from) || (fprintf(stderr, "PF_EditStorage: cannot remove %s\n", from), false);
+        return edit == GAME_STORAGE_COPY && destination && PF_ReplayPath(destination, true, to, sizeof(to)) &&
+               Replay_Copy(from, to);
+    }
     if (kind != GAME_STORAGE_SCRIPT_SAVE) return false;
     switch (edit) {
     case GAME_STORAGE_COPY: return destination && FS_ScriptCopySave(name, destination);
@@ -208,6 +241,7 @@ static uint32_t PF_VisitCatalog(gameCatalogKind_t kind, gameCatalogVisit_t visit
     case GAME_CATALOG_MAPS: return FS_ListMaps(visit, context);
     case GAME_CATALOG_SAVES: return FS_VisitSaveNames(visit, context);
     case GAME_CATALOG_MULTIPLAYER_SAVES: return FS_VisitMultiplayerSaveNames(visit, context);
+    case GAME_CATALOG_REPLAYS: return PF_VisitReplays(visit, context);
     default: return 0;
     }
 }
@@ -249,6 +283,7 @@ void SV_InitGameProgs(void) {
     import.VisitCatalog = PF_VisitCatalog;
     import.ScriptScopeIdentity = FS_ScriptScopeIdentity;
     import.ClientIsLocal = PF_ClientIsLocal;
+    import.FinishReplay = SV_ReplayFinish;
     import.SendStorage = SV_SendStorage;
 
     ge = GetGameAPI(&import);

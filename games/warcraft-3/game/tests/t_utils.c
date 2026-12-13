@@ -124,6 +124,9 @@ static void test_set_paused(bool paused) { (void)paused; }
 /* Parallel shards share the per-user saves directory; game-module save slots
  * (hero_saveload_audit, JASS SaveGame) must stay private to this process. */
 static void test_save_path(cstring_t rel, string_t out, uint32_t out_size) { strlcpy(out, Test_TempPath(rel), out_size); }
+/* The server's own StoragePath, kept before the first reset replaces it, for a test of files in the private home
+ * (tests/test_home.c) that EditStorage and VisitCatalog also reach (t_score_replay.c). */
+__typeof__(gi.StoragePath) test_server_storage_path;
 static bool test_save_path_storage(gameStorageKind_t kind, gameStorageAccess_t access,
                             cstring_t path, string_t out, uint32_t size) {
     if (kind != GAME_STORAGE_SAVE || access == GAME_STORAGE_PROBE || !out || !size) return false;
@@ -248,6 +251,7 @@ static void reset_test_state(void) {
     G_InitPlayerAlliances(level.mapinfo);
     gi.GetTime = test_get_time;
     gi.SetPaused = test_set_paused;
+    if (!test_server_storage_path) test_server_storage_path = gi.StoragePath;
     gi.StoragePath = test_save_path_storage;
     /* No pathing map, as the process starts: a test's small map (wc3_pathfinding's 10x10) walled in every unit a
      * later test moved outside it. */

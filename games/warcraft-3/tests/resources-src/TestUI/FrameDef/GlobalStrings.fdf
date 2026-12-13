@@ -55,6 +55,8 @@ StringList {
     COLON_GAME_TIME "Fixture Game Time:",
     UNKNOWNMAP_DESCRIPTION "Fixture map not found",
     REPLAY_CONFIRM "Fixture Incompatible Replay!",
+    OVERWRITE_REPLAY_MESSAGE "Fixture overwrite replay '%s'?",
+    DELETE_REPLAY_MESSAGE "Fixture delete replay '%s'?",
     UP_ONE_LEVEL "Fixture (up one level)",
     CHAT_RECIPIENT_ALL "[Fixture All]",
     CHAT_RECIPIENT_ALLIES "[Fixture Allies]",

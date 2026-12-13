@@ -302,9 +302,14 @@ void Matrix4_getCameraMatrix(mat4_t *output) {
         cl.viewDef.camerastate[0].eye = eye;
         Matrix4_lookAt(&view, &eye, &direction, &(vec3_t){0, 0, 1});
     } else if (distance > 0.0f && CL_GameCameraUsesWorldUp()) {
-        /* Some game cameras orbit a target and require a world-up basis to keep low shots upright. */
+        /* Some game cameras orbit a target and require a world-up basis to keep low shots upright. Looking straight
+         * down (angle of attack 270) leaves that basis no horizontal direction, and the eye's float noise picked
+         * the facing, often turned 180 degrees (#957); there the orbit's own rotation already holds the facing. */
         vec3_t direction = Vector3_sub(&origin, &cl.viewDef.camerastate[0].eye);
-        Matrix4_lookAt(&view, &cl.viewDef.camerastate[0].eye, &direction, &(vec3_t){0, 0, 1});
+        float const level = sqrtf(direction.x * direction.x + direction.y * direction.y);
+        if (level > 1e-3f * distance) {
+            Matrix4_lookAt(&view, &cl.viewDef.camerastate[0].eye, &direction, &(vec3_t){0, 0, 1});
+        }
     }
     Matrix4_multiply(&proj, &view, output);
 }
@@ -1211,6 +1216,40 @@ TEST(client_camera, rendered_eye_tracks_orbit_distance) {
     Matrix4_getCameraMatrix(&cl.viewDef.viewProjectionMatrix);
 
     T_FEQ(Vector3_distance(&cl.viewDef.target, &cl.viewDef.camerastate[0].eye), 1650.0f, 0.01f);
+    cl.viewDef = saved; re = api; world_loaded = loaded;
+}
+
+/* Where 500 units north and east of the target land on screen (NDC) for the game's `angles` at 2600. */
+static void v_test_facing(vec3_t angles, vec3_t *north, vec3_t *east) {
+    cl.viewDef = (viewDef_t){ .viewport = { 0, 0, 1, 1 } };
+    cl.viewDef.camerastate[1] = (viewCamera_t){
+        .viewangles = angles, .distance = 2600, .fov = 60, .znear = 100, .zfar = 6000
+    };
+    cl.viewDef.camerastate[0] = cl.viewDef.camerastate[1];
+    Matrix4_getCameraMatrix(&cl.viewDef.viewProjectionMatrix);
+    *north = Matrix4_multiply_vector3(&cl.viewDef.viewProjectionMatrix, &(vec3_t){ 0, 500, 0 });
+    *east = Matrix4_multiply_vector3(&cl.viewDef.viewProjectionMatrix, &(vec3_t){ 500, 0, 0 });
+}
+
+/* 1.29.2 at angle of attack 270 looks straight down with the rotation's facing up: rotation 90, north (#957, probe
+ * tg1). The game sends pitch -90 - AoA and yaw 450 - rotation; looking along the world's up left the world-up basis
+ * without a direction, and float noise turned the view 180 degrees. */
+TEST(client_camera, straight_down_keeps_the_rotation_facing_up) {
+    viewDef_t saved = cl.viewDef;
+    refExport_t api = re;
+    bool loaded = world_loaded;
+    vec3_t const views[] = { { -90 - 300, 0, 450 - 90 }, { -90 - 270, 0, 450 - 90 }, { 0, 0, 0 }, { 0, 0, 90 } };
+    vec3_t north, east;
+
+    re.GetWindowSize = v_test_window; re.CameraUsesTerrainHeight = v_test_absolute;
+    world_loaded = true;
+    FOR_LOOP(i, 3) {
+        v_test_facing(views[i], &north, &east);
+        T_ASSERT(north.y > 0.1f && fabsf(north.x) < 0.01f);
+        T_ASSERT(east.x > 0.1f && fabsf(east.y) < 0.01f);
+    }
+    v_test_facing(views[3], &north, &east); /* rotation 0: east up, north to the left */
+    T_ASSERT(east.y > 0.1f && north.x < -0.1f);
     cl.viewDef = saved; re = api; world_loaded = loaded;
 }
 

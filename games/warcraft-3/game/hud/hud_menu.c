@@ -113,20 +113,6 @@ static bool MenuSavePanelReady(void) {
            hud.save_menu.LoadGameLoadButton && hud.save_menu.LoadGameCancelButton;
 }
 
-static bool MenuSaveNameSafe(cstring_t name) {
-    uint32_t len;
-
-    if (!name || !*name) return false;
-    len = (uint32_t)strlen(name);
-    if (len >= CMDARG_LEN || !strcmp(name, ".") || !strcmp(name, "..") ||
-        name[len - 1] == '.') return false;
-    for (uint32_t i = 0; name[i]; i++) {
-        unsigned char ch = (unsigned char)name[i];
-        if (ch < 0x20 || strchr("\\/:*?\"<>|\t\r\n", ch)) return false;
-    }
-    return true;
-}
-
 static bool MenuAppendSaveRow(menuSaveRows_t *rows, cstring_t display, cstring_t value) {
     int written;
 
@@ -189,7 +175,7 @@ static uint32_t MenuBuildSaveList(void) {
         PATHSTR map = { 0 };
         cstring_t display;
 
-        if (!MenuSaveNameSafe(name)) {
+        if (!UI_FileNameSafe(name)) {
             if (MenuSaveDebugLevel())
                 fprintf(stderr, "WC3_SAVE_MENU enumerate skip name=\"%s\" reason=unsafe\n", name);
             continue;
@@ -284,34 +270,10 @@ void UI_LoadHudMenu(void) {
      * the rest of the pause menu. Retail Warcraft data provides this panel. */
     EscMenuSaveGamePanel_Load(&hud.save_menu);
     EscMenuOptionsPanel_Load(&hud.options);
-    if (hud.save_menu.FileListFrame && MapListBox_Load(&hud.save_list_art)) {
-        frameDef_t *root = UI_CloneFrameTree(hud.save_list_art.MapListBox, hud.save_menu.FileListFrame);
-        if (!root || !MapListBox_Bind(&hud.save_list_art, root)) {
-            fprintf(stderr, "WC3 menu: failed to instantiate MapListBox in FileListFrame\n");
-        } else {
-            UI_SetPoint(root, FRAMEPOINT_TOPLEFT, hud.save_menu.FileListFrame, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-            UI_SetPoint(root, FRAMEPOINT_BOTTOMRIGHT, hud.save_menu.FileListFrame, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-            /* Retail supplies list state inside this chooser; using only the empty slot lost its backdrop and scrollbar. */
-            UI_InitFrame(&hud.save_list, FT_LISTBOX);
-            snprintf(hud.save_list.Name, sizeof(hud.save_list.Name), "SaveFileList");
-            UI_SetParent(&hud.save_list, root);
-            UI_SetPoint(&hud.save_list, FRAMEPOINT_TOPLEFT, root, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-            /* The native chooser stops above the adjacent filename box; the old full-height child left only a 0.002 gap. */
-            UI_SetPoint(&hud.save_list, FRAMEPOINT_BOTTOMRIGHT, root, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.010f);
-            /* CONTROL art is embedded during serialization, so copy its authored backdrop onto the native list payload. */
-            hud.save_list.Texture = hud.save_list_art.MapListBoxBackdrop->Texture;
-            FOR_LOOP(i, 4)
-                hud.save_list.ListBox.Border = MAX(hud.save_list.ListBox.Border,
-                                                   hud.save_list_art.MapListBoxBackdrop->Backdrop.BackgroundInsets[i]);
-            hud.save_list.ListBox.EditTarget = hud.save_menu.SaveGameFileEditBox;
-            UI_SetParent(hud.save_list_art.MapListScrollBar, &hud.save_list);
-            /* MapListBox.fdf supplies only TOPRIGHT; retail list setup stretches the scrollbar to the chooser height. */
-            UI_SetPoint(hud.save_list_art.MapListScrollBar, FRAMEPOINT_TOPRIGHT, &hud.save_list, FRAMEPOINT_TOPRIGHT, 0.0f, 0.0f);
-            UI_SetPoint(hud.save_list_art.MapListScrollBar, FRAMEPOINT_BOTTOMRIGHT, &hud.save_list, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-            if (hud.save_menu.SaveGameFileEditBoxText)
-                hud.save_list.Font = hud.save_menu.SaveGameFileEditBoxText->Font;
-        }
-    }
+    if (hud.save_menu.FileListFrame)
+        UI_MakeFileList(&MAKE(uiFileList_t, .list = &hud.save_list, .art = &hud.save_list_art,
+                              .slot = hud.save_menu.FileListFrame, .edit = hud.save_menu.SaveGameFileEditBox,
+                              .text = hud.save_menu.SaveGameFileEditBoxText, .name = "SaveFileList"));
 
     UI_SetParent(hud.menu.EscMenuBackdrop, hud.menu.EscMenuMainPanel);
     /* The separate backdrop root loads after the panels. Nest all Esc-menu
@@ -742,9 +704,9 @@ TEST(wc3_menu, save_default_uses_map_basename_without_extension) {
 }
 
 TEST(wc3_menu, save_names_with_spaces_are_valid) {
-    T_ASSERT(MenuSaveNameSafe("Night Elf 04 custom save"));
-    T_ASSERT(MenuSaveNameSafe("NightElf04_2026-09-20_21-30-30"));
-    T_ASSERT(!MenuSaveNameSafe("../outside"));
+    T_ASSERT(UI_FileNameSafe("Night Elf 04 custom save"));
+    T_ASSERT(UI_FileNameSafe("NightElf04_2026-09-20_21-30-30"));
+    T_ASSERT(!UI_FileNameSafe("../outside"));
 }
 
 TEST(wc3_menu, options_page_switcher_reveals_gameplay_panel_only_for_gameplay) {

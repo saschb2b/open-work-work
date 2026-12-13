@@ -31,6 +31,7 @@ typedef struct {
 static struct {
     bool armed;                            /* SV_Map started a game: clients are tapped, the file opens at the first data */
     bool active, failed;                   /* recording; or the file could not be opened for this game */
+    bool saved;                            /* this game's recording is complete as LastReplay.owr */
     replayWriter_t writer;
     replayHeader_t header;
     uint32_t tick_frame;                   /* sv.framenum of the last TICK written */
@@ -231,6 +232,7 @@ static bool SV_ReplayWriteViews(uint32_t p) {
 /* SV_Map started a game: record it unless sv_replay is 0. Every game starts here, loaded saves included. */
 void SV_ReplayArm(void) {
     SV_ReplayStop();
+    sv_replay.saved = false;
     sv_replay.armed = Cvar_Integer("sv_replay", 1) != 0;
 }
 
@@ -264,11 +266,8 @@ void SV_ReplayFrame(void) {
  * games that began a minute earlier were named by the minute they ended). */
 static void SV_ReplayAutosave(void) {
     time_t const date = time(NULL);
-    char stamp[32], buf[16384], rel[64];
+    char stamp[32], rel[64];
     PATHSTR dir, copy;
-    FILE *in, *out;
-    size_t n;
-    bool ok;
     if (!Cvar_Integer("sv_replay_autosave", 0)) return;
     strftime(stamp, sizeof(stamp), "Replay_%Y_%m_%d_%H%M", localtime(&date));
     snprintf(rel, sizeof(rel), "%s/Autosaved/%s", BZ_REPLAY_DIR, NET_IsConfigured(NS_SERVER) ? "Multiplayer" : "Custom");
@@ -278,18 +277,7 @@ static void SV_ReplayAutosave(void) {
         fprintf(stderr, "SV_Replay: no autosaved copy: cannot make %s or a file in it\n", dir);
         return;
     }
-    if (!(in = fopen(sv_replay.path, "rb")))
-        return (void)fprintf(stderr, "SV_Replay: cannot read %s\n", sv_replay.path);
-    if (!(out = fopen(copy, "wb"))) {
-        fclose(in);
-        return (void)fprintf(stderr, "SV_Replay: cannot write %s\n", copy);
-    }
-    while ((n = fread(buf, 1, sizeof(buf), in)) && fwrite(buf, 1, n, out) == n) {}
-    ok = !ferror(in) && feof(in); /* a short write stops the loop before the end */
-    fclose(in);
-    ok = !fclose(out) && ok;
-    if (!ok) remove(copy);
-    fprintf(stderr, ok ? "SV_Replay: autosaved %s\n" : "SV_Replay: cannot write %s\n", copy);
+    if (Replay_Copy(sv_replay.path, copy)) fprintf(stderr, "SV_Replay: autosaved %s\n", copy);
 }
 
 /* Close the recording and make it LastReplay.owr; called before the server tells its clients the game is over. */
@@ -306,6 +294,7 @@ void SV_ReplayStop(void) {
             fprintf(stderr, "SV_Replay: cannot rename %s to %s\n", sv_replay.part, sv_replay.path);
         } else {
             fprintf(stderr, "SV_Replay: saved %s (%u s)\n", sv_replay.path, sv_replay.header.duration / 1000);
+            sv_replay.saved = true;
             SV_ReplayAutosave();
         }
     } else {
@@ -314,4 +303,21 @@ void SV_ReplayStop(void) {
     }
     FOR_LOOP(p, BZ_REPLAY_MAX_PERSPECTIVES) FOR_LOOP(v, REPLAY_NUM_VIEWS) SAFE_DELETE(sv_replay.persp[p].view[v], MemFree);
     memset(sv_replay.playing, 0, sizeof(sv_replay.playing));
+}
+
+/* The game is over and its score screen sent (the game's FinishReplay, issue #843): the replay ends with what the
+ * players were sent, so the Save Replay button and panel that follow are not in it and a replay's own score screen
+ * offers OK only, as 1.29.2's; and LastReplay.owr (with its autosaved copy) is complete while the score screen shows,
+ * as 1.29.2's autosaved copy was. A reliable message still queued, the score screen's, is recorded as if it went on
+ * the wire now; nothing is recorded after. True when this game's replay was saved. */
+bool SV_ReplayFinish(void) {
+    if (sv_replay.active) {
+        FOR_LOOP(i, svs.num_clients) {
+            client_t *cl = &svs.clients[i];
+            sizeBuf_t const *queued = Netchan_Reliable(&cl->netchan);
+            if (cl->netchan.tap && queued->cursize) cl->netchan.tap(&cl->netchan, queued->data, queued->cursize, true);
+        }
+        SV_ReplayStop();
+    }
+    return sv_replay.saved;
 }

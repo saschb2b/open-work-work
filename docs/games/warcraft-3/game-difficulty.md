@@ -7,6 +7,7 @@ Open Work Work has three distinct difficulty concerns:
 | Value | Owner | Meaning |
 | --- | --- | --- |
 | `wc3_campaign_difficulty` | Warcraft III menu via the client's archived cvar service | Profile preference for a **new campaign map**: `0` Easy, `1` Normal (default), `2` Hard |
+| `wc3_custom_campaign_difficulty` | The Custom Campaign screen (`custom_campaign.c`), not archived | What a **custom campaign's** missions start at: set by Play Campaign to the screen's own pop-up pick for a campaign of variable difficulty, Normal for a fixed one |
 | `level.setup.difficulty` | Warcraft III game module | Current map difficulty returned by `GetGameDifficulty()`; JASS also supports Insane (`3`) |
 | `level.setup.default_difficulty` | Warcraft III game module | Independent default returned by `GetDefaultDifficulty()`; JASS can change it independently |
 
@@ -30,9 +31,28 @@ ownership of live simulation difficulty.
 `level.setup.default_difficulty` together before `G_InitJassHost()` and script
 initialization. For fresh maps in the `Maps\Campaign\` or
 `Maps\FrozenThrone\Campaign\` families (slash or backslash, case-insensitive),
-the initializer reads the profile preference. Other maps start on Normal,
-regardless of that preference. JASS may later change current and default values
-independently, so neither is permanently bound to the profile cvar.
+the initializer reads the profile preference. A custom campaign's mission (a map
+inside a `.w3n`, `Campaigns\X.w3n\Map.w3x`) reads `wc3_custom_campaign_difficulty`
+instead. Other maps start on Normal, regardless of either. `G_StartDifficulty()`
+(`game/g_custom_campaign.c`) makes that choice; `t_custom_campaign_difficulty.c`
+tests it. JASS may later change current and default values independently, so
+neither is permanently bound to the profile cvar.
+
+### Custom campaigns in 1.29.2
+
+Measured with `tools/oww.py retail` (2026-12-13, #859) on a `.w3n` of each kind whose one mission writes
+`GetGameDifficulty()` through `PreloadGenEnd`:
+
+| Case | Mission plays at |
+| --- | --- |
+| Fixed difficulty (w3f flag bit 0 clear) | Normal, also after Hard was picked on another custom campaign and with the Campaign screen on Hard |
+| Variable difficulty, Hard picked | Hard |
+| Variable difficulty, nothing picked, Campaign screen on Hard | Normal |
+
+The Custom Campaign screen's pop-up opens at Normal every time the screen opens, and an Easy pick there leaves the
+Campaign screen's Hard as it was: the two settings are apart. Retail loads a mission only when the `.w3n` stores it
+uncompressed ("The map is unavailable or corrupted" for one `mpqtool pack` compressed) and only a map retail itself
+can load (a `maptool -script` copy of a stock melee map, as `tools/oww.py parity` builds probes).
 
 ## Restart and scripted level transitions
 
