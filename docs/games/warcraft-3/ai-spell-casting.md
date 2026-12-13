@@ -32,6 +32,12 @@ acts only when all hold:
 2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
    `attack_target_spawn_time` matches. An attack-move walk has a waypoint as goal, so nothing is cast on the way.
 
+The fight's first turn comes as the unit takes the enemy on: `ai_stand` (`g_ai.c`) calls `S_TryUnitAICast` right
+after its acquisition scan has ordered the attack, before the first swing (#912). 1.29.2's creep healers ordered their
+first heal 0.04 to 0.45 s into a fight, before anyone was hit (0.53 to 0.77 s), and 0.41 s in while the Footman was
+still walking in some 600 away (`tools/parity/probes/ai-heal-timing.j`); its Druids of the Claw took Bear Form 0.1 to
+0.4 s in, before the first hit. The engine gave the first turn only once the unit's own first swing had hit.
+
 The chase toward an attack target (`ai_attack_walk` in `s_attack.c`) calls `S_TryUnitAICast` too, on the same
 300 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. That is the opening cast:
 a computer's Mountain King who acquires an enemy hero 500 away throws Storm Bolt (range 600) from there instead of
@@ -263,12 +269,14 @@ Y, 30 scenes, each heal logged with every unit's life.
 - With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine heals from an idle
   stand (#904).
 
-1.29.2 seems to decide a heal on each hit a friend takes, the first at the fight's start; the engine decides on the
-cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn. The
-engine's first turn of a fight comes after the enemy's first hit, so the probes' native runs send the first wave on
-the caster (or a friend hit first) where 1.29.2 healed the friend created first (#912). Native after the change:
-probe 1 has 7 differences (was 12), 2 has 6 (6), 3 has 9 (9), 4 has 9 (12), all of them first heals, which of two
-units hit within a turn, and the idle heal of #904.
+1.29.2 decides a heal on each hit a friend takes once the spell is ready (`ai-heal-timing.j`: each later wave and
+light was ordered at the instant of a hit, 0.0 to 0.01 s after it), the first at the fight's start; the engine decides
+on the cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn.
+The engine's first turn of a fight came after the enemy's first hit, so the probes' native runs sent the first wave on
+the caster (or a friend hit first) where 1.29.2 healed the friend created first; it now comes as the fight starts
+(#912, [When a unit gets its turn](#when-a-unit-gets-its-turn)). Native after #804: probe 1 had 7 differences (was
+12), 2 had 6 (6), 3 had 9 (9), 4 had 9 (12), all of them first heals, which of two units hit within a turn, and the
+idle heal of #904.
 
 `tools/parity/probes/ai-cast-wind-walk.j` (#678) set a creep Blademaster's life lower in steps while he fought
 Footmen of 50000 life, which outlast a scene (a first try with 1500-life Footmen lost them before the low steps):
@@ -494,6 +502,10 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
+
+`games/warcraft-3/game/tests/t_ai_heal_first.c` (`'wc3_ai_heal_first.*'`): a creep Shadow Hunter orders its first
+Healing Wave, on the friend created first, before anyone is hit when a Footman beside him attacks, and while the
+Footman walking in from 700 away is still more than 300 away.
 
 `games/warcraft-3/game/tests/t_ai_cast_order_event.c` (`'wc3_ai_cast_order_event.*'`): a creep Blademaster's Wind
 Walk, a creep Paladin's Holy Light and a creep Archmage's Blizzard each fire their immediate, target or point
