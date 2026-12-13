@@ -46,6 +46,8 @@ uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params) {
             G_DisableShopButton(button, "Not enough gold.");
         else if (client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < lumber)
             G_DisableShopButton(button, "Not enough lumber.");
+        else if (!G_PlayerHasFoodFor(client, hero->data.UnitBalance->foodUsed))
+            G_DisableShopButton(button, "Not enough food.");
         count++;
     }
     return count;
@@ -72,6 +74,12 @@ bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero) {
     }
     if (client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < lumber) {
         G_ShowCommandErrorKey(clent, "Nolumber", NULL);
+        return false;
+    }
+    /* 1.29.2 refuses the awakening without food for the Hero (tools/parity/probes/revive-food.j); it used to bring
+     * the Hero back over the cap. */
+    if (!G_PlayerHasFoodFor(client, hero->data.UnitBalance->foodUsed)) {
+        G_ShowCommandErrorKey(clent, G_FoodCommandErrorKey(client, hero->data.UnitBalance->foodUsed), NULL);
         return false;
     }
     if (!SP_FindUnitExitPosition(shop, hero, &origin, &angle)) return false;

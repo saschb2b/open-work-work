@@ -13,6 +13,7 @@ static void SCR_GamepadDrawOverlay(void);
 #define SCR_FPS_BOTTOM_MARGIN 4
 #define SCR_ALERT_PULSE_HALF_MS 250 // milliseconds; triangle-wave half period for transient command-button alert tint
 #define SCR_ALERT_PULSE_MIN_GB 80 // color channel value; preserves portrait detail at the red peak of a transient alert
+#define UI_CLIP_FIT_EPS 0.0005f // UI units; a third of a 0.015 message line: float slack when 16 lines exactly fill the box
 
 float SCR_UICanvasWidth(void) { return CL_Canvas()->scene.w; }
 
@@ -1607,11 +1608,18 @@ void layout_text(uiFrame_t const *frame, rect_t const *screen, cstring_t text) {
     uiFrame_t const *parent = frame->parent < SCR_NumFrames() ? SCR_Frame(frame->parent) : NULL;
     dt.rect   = *screen;
     dt.flags |= DRAW_WORD_WRAP;
-    /* A box with UIFLAG_CLIP_CHILDREN shows only what lies inside it, as a retail message frame drops the lines
-     * scrolled above its top. */
+    /* A box with UIFLAG_CLIP_CHILDREN draws only the children that fit in it whole: retail 1.29.2's message box drops
+     * a message once newer ones push any of its lines out (13 + 4 lines show only the 4). The clip used to cut just the
+     * lines outside and keep the rest. */
     if (parent && (parent->flagsvalue & UIFLAG_CLIP_CHILDREN)) {
+        rect_t const *box = SCR_LayoutRect(parent), *own = SCR_LayoutRect(frame);
+        /* TODO: retail top-aligns a message taller than the box and lets it run on under the console (a 20-line one
+         * shows its first lines); here it stays on the box's bottom, cut to the box. */
+        if (own->h <= box->h + UI_CLIP_FIT_EPS &&
+            (own->y < box->y - UI_CLIP_FIT_EPS || own->y + own->h > box->y + box->h + UI_CLIP_FIT_EPS))
+            return;
         dt.flags |= DRAW_CLIP;
-        dt.clip = *SCR_LayoutRect(parent);
+        dt.clip = *box;
     }
     re.DrawText(&dt);
 }

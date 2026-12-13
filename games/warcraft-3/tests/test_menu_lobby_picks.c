@@ -134,14 +134,15 @@ TEST(menu_lobby_picks, the_host_leaves_a_guests_choices_to_the_guest_and_publish
     Cmd_ExecuteString("menu_game_setup_slot_color_next 0");
     T_NOT_NULL(strstr(captured_command, "lobby_slot 0 1 0 1 1 0 2 "));
 
-    /* What each slot's player may change, from the map: Transport.w3m's one force holds the teams; FixedSettings.w3m
-     * leaves the handicap, and the race of its race-selectable first player. */
+    /* What each slot's player may change, from the map: Transport.w3m's one force is the only team, which a player
+     * may move within (issue #634); FixedSettings.w3m leaves that, the handicap, and the race of its race-selectable
+     * first player. */
     captured_command[0] = '\0';
     Cmd_ExecuteString("menu_game_setup_map \"Maps\\Transport.w3m\"");
-    T_NOT_NULL(strstr(captured_command, "lobby_picks 2 0xd 0xd\n"));
+    T_NOT_NULL(strstr(captured_command, "lobby_picks 1 0x2f 0x2f\n"));
     captured_command[0] = '\0';
     Cmd_ExecuteString("menu_game_setup_map \"Maps\\FixedSettings.w3m\"");
-    T_NOT_NULL(strstr(captured_command, "lobby_picks 2 0x9 0x8\n"));
+    T_NOT_NULL(strstr(captured_command, "lobby_picks 1 0x2b 0x2a\n"));
     T_STREQ(mlp_sent, "");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;

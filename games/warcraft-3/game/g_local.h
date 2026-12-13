@@ -2042,6 +2042,7 @@ typedef struct {
     bool paid;
     uint32_t payer;
     int32_t gold, lumber;
+    float damage; /* hit points damage took while building, never given back; ConstructionDamageRefundPenalty */
 } construction_t;
 
 /* Producer-owned queued research progress and authored upgrade identity. */
@@ -4221,6 +4222,7 @@ void G_SetConstructionProgress(edict_t *building, float fraction);
 void G_UpdateConstructionAnimation(edict_t *building);
 void G_StopConstruction(edict_t *building);
 bool G_CancelStructureConstruction(edict_t *building);
+void G_ConstructionDamaged(edict_t *building, int damage);
 void G_CompleteConstruction(edict_t *building);
 bool G_UnitHasHumanRepair(edict_t *ent);
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred);
@@ -5002,6 +5004,7 @@ void jass_runevents(jass_t *);
 // g_events.c
 void G_RunEntities(void);
 void G_RunEvents(void);
+void G_RunEventsNow(void);
 /* Host save/restore lifecycle; the basic filename is only visible during these callbacks. */
 bool G_Checkpoint(gameCheckpointPhase_t phase, cstring_t name);
 cstring_t G_GetSaveBasicFilename(void);

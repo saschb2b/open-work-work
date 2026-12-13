@@ -1066,7 +1066,7 @@ typedef enum {
 #define UIFLAG_GAMEPAD_STATUS_ICON (1u << 27) // clickable shortcut is included in gamepad status-panel navigation
 #define UIFLAG_GAMEPAD_QUEUE_ITEM (1u << 28) // clickable queue entry is included in gamepad queue navigation
 #define UIFLAG_GAMEPAD_HUD_SHORTCUT (1u << 29) // clickable persistent HUD shortcut stays visible during radial menus
-#define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; the text of this frame's FT_TEXT/FT_STRING children is cut to its rect
+#define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; this frame's FT_TEXT/FT_STRING children draw only if they fit in it whole
 /* UIFLAG_TEAM_COLOR: an FT_TEXT/FT_STRING frame's color.r is a team colour index, not red; the viewer's renderer gives
  * its RGB (re.TeamColor) and color.a stays, so each player sees the palette they chose (protocol 41). */
 #define UIFLAG_TEAM_COLOR (1u << 31) // flag bit; text drawn in the viewer's colour of team color.r
@@ -1525,6 +1525,8 @@ typedef struct lobbySlot_s {
 #define LOBBY_PICK_COLOR 0x4 // bit; the slot's colour, one no other playing slot holds
 #define LOBBY_PICK_HANDICAP 0x8 // bit; the slot's handicap, 1..100 percent
 #define LOBBY_PICK_OBSERVE 0x10 // bit; the slot may take LOBBY_TEAM_OBSERVER as its team (a game's observers)
+#define LOBBY_PICK_SEAT 0x20 // bit; with LOBBY_PICK_TEAM the team belongs to the slot: picking another moves the
+                             // player to an open slot of that team (Warcraft III's custom forces, issue #634)
 
 /* The team of a slot that watches instead of playing: it gets no map player's units, and the game that set
  * LOBBY_PICK_OBSERVE decides what such a player sees and may do (Warcraft III: observers and referees, issue #556).
