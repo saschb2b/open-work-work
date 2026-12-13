@@ -448,6 +448,12 @@ static void test_render_frame(viewDef_t const *view) {
 }
 /* The last scene the menu drew through the suite's renderer (test_menu_custom_campaign_fog.c reads its fog). */
 viewDef_t const *test_glue_view(void) { return &captured_glue_view; }
+/* The animation the glue scene draws its left (0) or right (1) panel in now (test_menu_custom_campaign_panel.c). */
+cstring_t test_glue_sprite_anim(uint32_t side) {
+    captured_sprite_calls = 0;
+    UI_DrawGlueScene();
+    return captured_sprite_anim[MIN(side, 1u)];
+}
 /* The suite's renderer: records what the menu loads and draws (test_menu_custom_campaign_screen.c uses it too). */
 refExport_t *test_get_renderer(void) {
     static refExport_t renderer = {

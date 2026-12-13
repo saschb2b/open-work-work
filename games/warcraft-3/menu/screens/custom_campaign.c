@@ -210,7 +210,10 @@ static cstring_t const custom_campaign_lft[] = {
 uiScreen_t customCampaignScreen = {
     .name = "custom-campaign",
     .left = custom_campaign_lft,
-    .glue = { .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 },
+    /* One tall left panel holding the list and the difficulty, as 1.29.2's: Create Game's pose of TopLeftPanel.mdx
+     * (BattlenetCustomCreate). SinglePlayerSkirmish's, the Custom Game screen's, split it and drew a border across the
+     * list (#977, compared with the retail screen at 800x600). */
+    .glue = { .panel = UI_GLUE_BATTLENET_CUSTOM, .tab = 1 },
     .load = CustomCampaign_Load,
     .init = CustomCampaign_Init,
     .draw = CustomCampaign_Draw,

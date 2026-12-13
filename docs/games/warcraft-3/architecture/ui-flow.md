@@ -191,7 +191,11 @@ MultiplayerPreGameChat Birth/Death, so the right layer reuses `motion_chatnav`; 
 node's translation and scale tracks per sequence for this kind of comparison. The left uses its selected tab's explicit enter/stand/leave
 sequences during full-screen transitions as well as tab changes. Options therefore enters with `Options Morph`, rests at
 `Options Stand Alternate`, and leaves with `Options Morph Alternate`; its base Birth does not animate the alternate left
-panel. SinglePlayerSkirmish has a Morph family, whereas BattlenetCustomCreate uses Birth/Stand/Death. MultiplayerSubmenu
+panel. SinglePlayerSkirmish has a Morph family, whereas BattlenetCustomCreate uses Birth/Stand/Death. The Custom
+Campaigns screen stands in Create Game's pose (BattlenetCustom tab 1): its left panel is one tall frame holding the list
+and the difficulty, as in 1.29.2, where SinglePlayerSkirmish's splits it and drew a border across the list (#977;
+compared by rendering `TopLeftPanel.mdx`'s Stand poses with `mdxtool --front-ortho --anim "<name>" --once -o x.png`
+against the retail screen). MultiplayerSubmenu
 and BattlenetAdvancedOptions lack a Stand sequence and hold their authored Morph endpoint at `@1.0000`.
 See [the extracted sequence inventory](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/menu/panels.txt).
 

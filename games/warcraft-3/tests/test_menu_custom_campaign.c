@@ -111,6 +111,7 @@ TEST(menu_custom_campaign, lists_w3n_files_and_opens_their_missions) {
     /* The w3f shows the first button only. */
     Cmd_ExecuteString("menu_custom_campaign_play");
     test_glue_tick(1000);
+    test_glue_tick(1000); /* Create Game's panel leaves and SinglePlayer's comes (#977), longer than a morph */
     T_ASSERT(UI_GetCurrentScreen() == &singlePlayerMenuScreen);
     if ((frame = UI_FindFrame("MissionName"))) T_STREQ(frame->Text, "Duo Campaign");
     T_STREQ(mcc_launch(1), "");
