@@ -280,13 +280,32 @@ The current screenshot-calibrated FDF sizes are therefore:
 | ordinary building (`RF_BUILDING`) | 0.005 x 0.005 |
 | creep camp, times the marker's `scale` | 0.0155 x 0.0155 |
 | Gold/Entangled/Haunted/neutral special | 0.0105 x 0.0105 |
-| Hero | 0.014 x 0.014 |
+| Hero | 1.13 / the map's tiles, each side (`wc3_minimap_hero_size`) |
 
 `wc3_minimap_marker_size()` and `wc3_minimap_marker_rect()` own the size and
 centered-rectangle path used by the renderer. `wc3_minimap.marker_sizes_match_retail_capture_calibration`
 locks the values and rectangle geometry into an automated test. These values are capture-derived Open Work Work
 calibration, not independently recovered retail engine constants; like-for-like
 retail captures may refine them later without changing the snapshot contract.
+
+### The Hero marker follows the map's size
+
+Measured 2026-12-13 in 1.29.2 (#825; probe mm3: one Paladin on copies of one map resized with
+`maptool -props -resize` to 32, 64 and 128 tiles a side, PNG shots at 800x600, four 0.3 s apart on each):
+
+| Map | Retail's lit diamond | Ours before (0.014 quad) | Ours after |
+|---|---:|---:|---:|
+| 32 tiles | 24 px | 10 px | 25 px |
+| 64 tiles | 12 px | 9 px | 11 px |
+| 128 tiles | 6 px | 8 px | about 7 px |
+
+The diamond's width times the map's width in tiles is constant, 0.768 UI units. It counts the whole terrain, margins
+included: the three maps had 20, 52 and 116 playable tiles, which would not give 4:2:1, and in this probe retail showed
+the same minimap area on all three while the Hero still shrank. Our `MinimapHeroTexture` lights about 0.68 of its quad,
+so the quad is 1.13 over the tiles (`WC3_MINIMAP_HERO_SPAN`, the renderer passing the terrain's larger side). On
+Pudge Wars (about 44 tiles with margins) that gives retail's 0.018 lit. The size does not pulse: the four shots on
+each map caught it white and in its player's red at one size. Test: `wc3_minimap_hero_size.*`. Not measured: a
+map that is not square (ours takes the larger side), and the blink's timing.
 
 `wc3_minimap.ordinary_color_policy_keeps_self_white` likewise records the second
 visual regression found during comparison: self contacts must stay white instead
