@@ -2854,6 +2854,17 @@ void R_DrawSprite(drawSprite_t const *sprite) {
     MDLX_DrawSpriteInstance(sprite, sprite->tint); /* zero alpha draws untinted */
 }
 
+/* A ping plays its birth once from its start, then loops its stand from the birth's end (wc3_minimap_ping_anims, as
+ * 1.29.2 plays Minimap-Ping.mdl, #749). It looped Stand on the scene clock for every kind. */
+void R_DrawMinimapPing(drawMinimapPing_t const *ping) {
+    wc3MinimapPingAnims_t const anims = wc3_minimap_ping_anims(ping->flags);
+    uint32_t length = 0;
+    bool const born = !anims.birth || !R_GetModelAnimationDuration(ping->model, anims.birth, &length) ||
+        tr.viewDef.time - ping->start_time >= length;
+    cstring_t const anim = born ? anims.stand : anims.birth;
+    R_DrawSprite(&MAKE(drawSprite_t, .model = ping->model, .anim = anim, .x = ping->x, .y = ping->y, .start_time = ping->start_time + (born ? length : 0), .id = ping->id, .tint = ping->tint));
+}
+
 /* Warcraft III can replace the platform cursor with its authored animated MDX cursor. */
 bool R_DrawCursor(drawCursor_t const *cursor) {
     if (cursor->game && !cursor->model) return false;
