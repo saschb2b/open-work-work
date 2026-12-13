@@ -24,7 +24,7 @@ typedef struct {
 #define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS: 1.29.2 cast Flame Strike on 2 but War Stomp only on 3 (#584, #674); enemies an area spell must reach
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light #675, Healing Wave #676); a friend must have lost this much before a heal is spent on it
-#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 raised Divine Shield at full life (#677), Wind Walk at 32% (#678); at or under it a caster raises its self-preservation spell
+#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 cast Wind Walk at 32% (#678, one sample); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
  * of the cast and which units a cast would reach. */
@@ -326,13 +326,16 @@ static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
-/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar): while it does not carry the buff yet. A row
+/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar, Divine Shield): while it does not carry the buff
+ * yet. A row
  * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return !ai_cast_wasted(item->code, level, caster) && S_CastNoTargetSpell(caster, item->code);
 }
 
-/* Self-preservation (Divine Shield, Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. */
+/* Self-preservation (Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. Divine Shield is
+ * not one: 1.29.2's creep Paladin raised it at full life, 1.2 to 1.3 s into a fight with six Footmen and with one
+ * (#677), so it is cast as the self buffs are. */
 static bool ai_cast_save(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return ai_life(caster) <= AI_CAST_SAVE_LIFE && ai_cast_self(caster, item, level);
 }
@@ -431,7 +434,7 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityBattleRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityAvatar, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_save },
+    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
     { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },
