@@ -1,11 +1,13 @@
 /*
- * g_bot_home.c -- a computer player's unit as it comes into play: its guard orders and its AI's walk to its town
- * (#1008). The measurements are in docs/games/warcraft-3/player-ai-unit-homing.md.
+ * g_bot_home.c -- a computer player's unit as it comes into play: its guard orders, its AI's walk to its town (#1008)
+ * and the AI gathering it there with AImove. The measurements are in docs/games/warcraft-3/player-ai-unit-homing.md.
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
 
 #define BOT_CONTROL_COMPUTER 1 // JASS mapcontrol; common.j's MAP_CONTROL_COMPUTER, as gameClient_t.jass.controller holds it
+#define BOT_GATHER_RANGE 856.0f // world units from the home; 1.29.2 gathered a Footman 855 away, not one 858 away
+#define BOT_ORDER_HOME 851974 // order id; nameless, issued twice by a gathered unit as it arrives home
 
 /* The captain whose home a computer's new unit walks to while its AI runs: the defence captain's. Melee scripts
  * never set a home, and G_BotStart gives both captains the town's, so which one 1.29.2 reads is unmeasured. */
@@ -18,17 +20,26 @@ static botCaptain_t const *G_BotHomeCaptain(edict_t const *unit) {
  * 851974 with or without an AI script, as 1.29.2's did. With its AI running a unit then walks home, issuing "move" on
  * a target that is no unit, except a building, a unit that harvests (1.29.2 sent its Peasant and Militia harvesting
  * instead) and artillery (its Mortar Team, Catapult, Meat Wagon and Glaive Thrower went nowhere; its Siege Engine and
- * Flying Machine walked, so the weapon type decides, not the siege attack). */
+ * Flying Machine walked, so the weapon type decides, not the siege attack). Every unit but a worker joins the AI's
+ * gathering, the Militia and the Mortar Team that did not walk too. */
 void G_BotSendHome(edict_t *unit) {
     gameClient_t const *client = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
+    bot_t *bot;
     botCaptain_t const *captain;
     edict_t *home;
     uint32_t weapon;
     if (!client || client->jass.controller != BOT_CONTROL_COMPUTER || !unit->unit_state) return;
     G_PublishGuardOrders(unit);
+    if (!(captain = G_BotHomeCaptain(unit)) || G_UnitIsStructure(unit)) return;
+    bot = &level.bots[unit->s.player];
+    if (!G_UnitIsWorker(unit)) {
+        botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
+        if (bot->homing) memcpy(list, bot->homing, ARRAY_COUNT(bot->homing) * sizeof(*list)), gi.MemFree(bot->homing);
+        bot->homing = list;
+        bot->homing[ARRAY_COUNT(bot->homing)++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
+    }
     weapon = unit->unit_state->attack1.weapon;
-    if (!(captain = G_BotHomeCaptain(unit)) || G_UnitIsStructure(unit) || S_HarvestGathers(unit, RETURN_RESOURCE_GOLD) ||
-        weapon == WPN_ARTILLERY || weapon == WPN_ALINE) return;
+    if (S_HarvestGathers(unit, RETURN_RESOURCE_GOLD) || weapon == WPN_ARTILLERY || weapon == WPN_ALINE) return;
     /* A script's "move" on a widget that is no unit is refused (unit_issuetargetorder_now), so the AI's own order
      * publishes its event and walks as the captains' other moves do. */
     home = Waypoint_addShared(&captain->home);
@@ -36,9 +47,49 @@ void G_BotSendHome(edict_t *unit) {
     order_move(unit, home);
 }
 
-/* Whether the unit is on the walk G_BotSendHome sent it on, or another move to its captain's home. */
-bool G_BotWalksHome(edict_t const *unit) {
+/* RemoveGuardPosition: 1.29.2 stopped a computer's new unit on its walk home, near or far, and the AI never gathered
+ * it (guard probe s1, s3, s4); a paused one no longer held the gathering back (s10). */
+void G_BotRemoveHome(edict_t *unit) {
     botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
-    return captain && unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
-           Vector2_distance(&unit->goalentity->s.origin2, &captain->home) <= 1.0f;
+    bot_t *bot;
+    uint32_t kept = 0;
+    if (!captain) return;
+    if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
+        Vector2_distance(&unit->goalentity->s.origin2, &captain->home) <= 1.0f)
+        unit_issueimmediateorder(unit, "stop");
+    bot = &level.bots[unit->s.player];
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
+        if (it->unit != unit) bot->homing[kept++] = *it;
+    ARRAY_COUNT(bot->homing) = kept;
+}
+
+/* The AI's gathering, run every frame. A gathered unit that has arrived issues 851974 twice; one ordered elsewhere
+ * since is done. Then on the first frame of each game second (1.29.2's tick came at whole seconds + 0.008) every unit
+ * not yet gathered and within BOT_GATHER_RANGE of the home gets AImove to it, whatever its order: it overrode a
+ * script's move. While one of those units is paused, nobody is gathered (take s22, back s14, guard s9). */
+void G_BotGatherHome(bot_t *bot) {
+    botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_DEFENSE];
+    uint32_t const aimove = G_OrderId("AImove");
+    uint32_t kept = 0;
+    bool held = false;
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
+        edict_t *unit = it->unit;
+        if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
+        if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
+        if (it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
+            FOR_LOOP(i, 2) G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, ""), G_EndCurrentOrder(unit);
+            it->state = BOT_HOMING_HOME;
+        }
+        held |= it->state == BOT_HOMING_OUT && G_UnitHasFlag(unit, UNIT_FLAG_PAUSED);
+        bot->homing[kept++] = *it;
+    }
+    ARRAY_COUNT(bot->homing) = kept;
+    if (level.time % 1000 >= FRAMETIME || !captain->home_valid) return;
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
+        if (held || it->state != BOT_HOMING_OUT ||
+            Vector2_distance(&it->unit->s.origin2, &captain->home) >= BOT_GATHER_RANGE) continue;
+        G_PublishIssuedPointOrder(it->unit, aimove, &captain->home, it->unit->s.player, "AImove");
+        order_move(it->unit, Waypoint_addShared(&captain->home));
+        it->state = BOT_HOMING_GATHERED;
+    }
 }

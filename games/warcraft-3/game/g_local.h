@@ -3101,6 +3101,22 @@ typedef enum {
     BOT_DISABLE_PATHING = 1 << 17, /* AI policy only; never ignore collision in orders */
 } botFlag_t;
 
+/* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
+ * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again. */
+typedef enum {
+    BOT_HOMING_OUT,
+    BOT_HOMING_GATHERED,
+    BOT_HOMING_HOME,
+} botHomingState_t;
+
+/* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
+ * the AI's end. Bot state is not saved. */
+typedef struct {
+    edict_t *unit;
+    uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
+    botHomingState_t state;
+} botHoming_t;
+
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
 typedef struct {
     jass_t *vm;
@@ -3120,6 +3136,7 @@ typedef struct {
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
+    ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3544,7 +3561,8 @@ void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
-bool G_BotWalksHome(edict_t const *);
+void G_BotRemoveHome(edict_t *);
+void G_BotGatherHome(bot_t *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
 uint32_t G_BotCommandsWaiting(player_t *);
 int32_t G_BotLastCommand(player_t *);

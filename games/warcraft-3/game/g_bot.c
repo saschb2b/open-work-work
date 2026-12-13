@@ -1800,8 +1800,7 @@ void G_BotRemoveGuardPosition(edict_t *unit) {
     bot_t *bot;
     uint32_t count;
     if (!unit) return;
-    /* 1.29.2 stopped a computer's new unit on its walk home, near or far, and it stayed (#1008, guard probe s1/s3/s4) */
-    if (G_BotWalksHome(unit)) unit_issueimmediateorder(unit, "stop");
+    G_BotRemoveHome(unit);
     bot = G_BotState(unit->s.player);
     if (!bot) return;
     count = ARRAY_COUNT(bot->guards);
@@ -3039,6 +3038,7 @@ void G_BotStop(uint32_t player) {
     if (bot->harvesters) gi.MemFree(bot->harvesters);
     if (bot->guards) gi.MemFree(bot->guards);
     if (bot->towns) gi.MemFree(bot->towns);
+    if (bot->homing) gi.MemFree(bot->homing);
     memset(bot, 0, sizeof(*bot));
 }
 
@@ -3165,5 +3165,6 @@ void G_BotRunFrame(void) {
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
+        G_BotGatherHome(bot);
     }
 }
