@@ -62,6 +62,22 @@ Open Work Work:
   measured x 0.32 to 0.49 against the shader's `(64,64,96)/255`.
 - Tests: `games/warcraft-3/game/tests/t_fog_dark_mask.c`, `tests/test_renderer_fog_dark_mask.c`.
 
+## Open ground
+
+On a flat empty map centred at (0,0), `tools/parity/probes/sight-range.j` checks the first
+hidden point every 16 units (#1152). In 1.29.2 a Peasant at x = 0, 48 or 96 loses sight
+at +768 and −656 at midnight, +896 and −784 at noon. Moving to x = 144 shifts both edges
+east by 128. The source and queries use whole terrain tiles, with the low edge included.
+The radius rounds to the nearest tile. Each visible tile fills two rows of two existing fog
+cells, so network rows and direct fog writes retain their resolution.
+
+`tools/parity/probes/open-disk.j` counts visible tiles across all four quadrants for eight
+units by day and night. Flying units cover a midpoint circle. Ground units have fourfold
+rotational symmetry. At night a Mortar Team and a Flying Machine both see nine tiles east.
+Nine rows north, the Mortar Team sees two tiles west but only one east. The Flying Machine
+sees two each way. The ground pattern rotates through the other quadrants. This measurement
+isolates open ground from the separate shadow cast by terrain and trees.
+
 ## Sight through neighboring trees
 
 On `(4)LostTemple.w3m`, pack `tools/parity/probes/forest.j` and use
