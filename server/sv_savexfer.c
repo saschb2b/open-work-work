@@ -1,7 +1,8 @@
 /*
  * sv_savexfer.c - a stored file sent to the machines of some clients (docs/architecture/network.md, "Save
  * transfer"): a multiplayer save the game copies to its players' machines with SendStorage, as 1.29.2 wrote the
- * host's save on every machine and a guest's on that guest's alone. The file is read once, when offered, and its
+ * host's save on every machine and a guest's on that guest's alone, and the game's replay, which 1.29.2's guests
+ * recorded for themselves. The file is read once, when offered, and its
  * bytes are shared by every offer of it, so the game may delete the host's copy at once. Each client fetches its
  * offer with connectionless "getsave" requests, answered as "getmap" is (sv_lan.c), and says "saveready <crc>" once
  * it holds the file, which lets the host forget it.
@@ -37,16 +38,17 @@ void SV_StorageTransferDrop(client_t const *client) {
     if (client >= svs.clients && client < svs.clients + MAX_CLIENTS) SV_ClearOffer((uint32_t)(client - svs.clients));
 }
 
-/* The multiplayer save named, whole; NULL (logged) when it cannot be read or no transfer could carry it. */
-static svStoredFile_t *SV_ReadStoredFile(cstring_t name) {
+/* The multiplayer save or replay named, whole; NULL (logged) when it cannot be read or no transfer could carry it. */
+static svStoredFile_t *SV_ReadStoredFile(gameStorageKind_t kind, cstring_t name) {
     PATHSTR path;
     svStoredFile_t *file = NULL;
     long size = 0;
     FILE *disk;
 
-    FS_MultiplayerSavePath(name, path, sizeof(path));
+    if (kind == GAME_STORAGE_REPLAY) FS_ReplayPath(name, false, path, sizeof(path));
+    else FS_MultiplayerSavePath(name, path, sizeof(path));
     if (!path[0] || !(disk = fopen(path, "rb"))) {
-        fprintf(stderr, "SV_SendStorage: cannot open the save %s\n", name);
+        fprintf(stderr, "SV_SendStorage: cannot open %s\n", path[0] ? path : name);
         return NULL;
     }
     if (!fseek(disk, 0, SEEK_END) && (size = ftell(disk)) > 0 && (unsigned long)size <= BZ_MAPXFER_MAX_SIZE &&
@@ -64,13 +66,13 @@ static svStoredFile_t *SV_ReadStoredFile(cstring_t name) {
     return file;
 }
 
-/* The game's SendStorage: offer the save to each client of the mask that plays on another machine. A new offer
- * replaces one the client has not fetched yet. */
+/* The game's SendStorage: offer the multiplayer save or the replay to each client of the mask that plays on another
+ * machine. A new offer replaces one the client has not fetched yet. */
 uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients) {
     svStoredFile_t *file = NULL;
     uint32_t sent = 0;
 
-    if (kind != GAME_STORAGE_MULTIPLAYER_SAVE || !name || !*name || !strcmp(name, ".") || !strcmp(name, "..") ||
+    if ((kind != GAME_STORAGE_MULTIPLAYER_SAVE && kind != GAME_STORAGE_REPLAY) || !name || !*name || !strcmp(name, ".") || !strcmp(name, "..") ||
         strpbrk(name, "/\\")) {
         fprintf(stderr, "SV_SendStorage: refused to send %s\n", name ? name : "(null)");
         return 0;
@@ -79,7 +81,7 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
         client_t *client = &svs.clients[i];
         if (!(clients & (1u << i)) || client->state < cs_connected ||
             client->netchan.remote_address.type == NA_LOOPBACK) continue;
-        if (!file && !(file = SV_ReadStoredFile(name))) return 0;
+        if (!file && !(file = SV_ReadStoredFile(kind, name))) return 0;
         /* TODO: one offer per client; a second save before the first arrived was not seen (each player saves once). */
         if (sv_offers[i].file)
             fprintf(stderr, "SV_SendStorage: %s replaces %s for %s before it arrived\n", name, sv_offers[i].file->name,

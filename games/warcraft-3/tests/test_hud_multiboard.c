@@ -18,7 +18,7 @@ typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FR
 #define MB_OVERLAP 0.0061f    // FDF units; the fixture's strip and body overlap into the button (retail 0.0057)
 #define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
 #define MB_CELL 0.05f         // FDF units; MultiboardSetItemWidth 0.05, which 1.29.2 draws as FDF units unscaled
-#define MB_INSET 0.005f       // FDF units; MultiboardBackdrop's BackdropBackgroundInsets on all four sides
+#define MB_INSET 0.012f       // FDF units per side; 1.29.2's mb1 has 9 px inside the border at 800x600 (#531)
 #define MB_ROW 0.013f         // FDF units; a cell row, Warcraft III.exe 1.29.2's list (#515), whatever the title font
 #define MB_PITCH 0.014f       // FDF units; a row and the 0.001 gap below it
 #define MB_LIST_TOP 0.001f    // FDF units; the list's top inset inside MultiboardListContainer

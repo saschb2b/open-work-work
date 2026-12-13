@@ -201,14 +201,13 @@ uint32_t IssueNeutralTargetOrder(jass_t *j) {
 uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     return jass_pushboolean(j, NeutralTargetOrder(j, (uint32_t)jass_checkinteger(j, 3)));
 }
-/* JASS numbers players in the map's own layout (G_MapSlotPlayer): 0-27 for a 1.29+ map, 0-15 for a classic one. A
- * number past them gives null, and natives given null do nothing; Player(16-23) of a classic map used to give
- * Neutral Passive. */
+/* JASS numbers players as 1.29 does on every map, players 0-23 and the neutrals 24-27: 1.29.2 answered Player(n) with
+ * GetPlayerId n for all 28 on a classic map too, and CreateUnit made units for each (#899). Translating a classic
+ * map's numbers made Player(16-23) null and Player(12-15) the neutrals. Its map data still names the neutrals 12-15
+ * (G_MapSlotPlayer). A number past 27 gives null, and natives given null do nothing. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
-    uint32_t engine;
-    if (number >= 0 && G_MapSlotPlayer((uint32_t)number, &engine))
-        return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
+    if (number >= 0 && number < MAX_PLAYERS) return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
     return jass_pushnullhandle(j, "player");
 }
 /* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
@@ -273,7 +272,7 @@ uint32_t GetPlayerRace(jass_t *j) {
 }
 uint32_t GetPlayerId(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushinteger(j, whichPlayer ? (int32_t)G_PlayerMapSlot(whichPlayer->number) : 0);
+    return jass_pushinteger(j, whichPlayer ? (int32_t)whichPlayer->number : 0);
 }
 uint32_t GetPlayerUnitCount(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
