@@ -386,6 +386,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
     if (cl->state == cs_spawned && cl->edict) ge->ClientDisconnect(cl->edict);
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
+    SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
     if (notify) {
         MSG_WriteByte(&cl->netchan.message, svc_disconnect);
         Netchan_Transmit(NS_SERVER, &cl->netchan);
@@ -913,6 +914,7 @@ void SV_InitGame(void) {
 void SV_Shutdown(void) {
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_MapTransferReset();
+    SV_StorageTransferReset();
     Cbuf_ClearDefer();
     SV_ReplayStop(); /* before the clients are told the server is going: that is not part of the game */
     if (!svs.initialized) {

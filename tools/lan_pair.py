@@ -553,23 +553,48 @@ def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> N
 
 
 SAVE_BURST = 40  # screenshots per instance, a client frame apart: the box lasts about one 100 ms server frame
+SAVE_COPY_SECONDS = 180  # s; a save copied to another machine (tens of MB in pieces of the map transfer) has arrived
+
+
+def mp_save(inst: Instance, name: str) -> Path | None:
+    """The multiplayer save `name` in this native instance's user folder, if it is there."""
+    found = list((inst.dir / "home").glob(f"**/saves/multiplayer/{name}.sav"))
+    return found[0] if found else None
+
+
+def wait_until(probe, seconds: float):
+    """probe()'s first truthy answer within `seconds`, else its last."""
+    deadline = time.time() + seconds
+    while not (found := probe()) and time.time() < deadline:
+        time.sleep(1)
+    return found
 
 
 def save_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     """The host saves from its game menu's panel (issue #554): every screen shows the "Saving Game..." box for a
-    moment, white on the host's and green on the guest's, and the save lands in the host's multiplayer saves folder.
-    Each instance takes a burst of screenshots around the save; the run keeps every one as <name>-saving-<n>.jpg."""
+    moment, white on the host's and green on the guest's, and the save lands in both machines' multiplayer saves
+    folders, as 1.29.2 wrote the host's on each. Then the guest saves, and that one stays on the guest's machine.
+    Each instance takes a burst of screenshots around the host's save; the run keeps them as <name>-saving-<n>.jpg."""
     burst = [line for _ in range(SAVE_BURST) for line in ("wait", "screenshot")]
     before = {inst.name: len(inst.shots()) for inst in (host, guest)}
     guest.command(*burst)
     host.command("cmd menu_save_named lanpair-save", *burst)
     time.sleep(8)
-    saves = list((host.dir / "home").glob("**/saves/multiplayer/lanpair-save.sav"))
-    check("the host's save is in its multiplayer saves folder", bool(saves))
+    saved = mp_save(host, "lanpair-save")
+    check("the host's save is in its multiplayer saves folder", bool(saved))
     for inst in (host, guest):
         for n, shot in enumerate(inst.shots()[before[inst.name]:]):
             shutil.copy(shot, run_dir / f"{inst.name}-saving-{n:02d}.jpg")
         print(f"     screenshots {inst.name} saving: {run_dir}/{inst.name}-saving-*.jpg")
+    if not saved:
+        return
+    # a copy is written as a .part file and renamed once whole, so the name appears with every byte in
+    copy = wait_until(lambda: mp_save(guest, "lanpair-save"), SAVE_COPY_SECONDS)
+    check(f"{guest.name} received the host's save, byte for byte",
+          bool(copy) and copy.read_bytes() == saved.read_bytes())
+    guest.command("cmd menu_save_named lanpair-guest")
+    own = wait_until(lambda: mp_save(guest, "lanpair-guest"), SAVE_COPY_SECONDS)
+    check(f"{guest.name}'s own save is on its machine alone", bool(own) and not mp_save(host, "lanpair-guest"))
 
 
 def main() -> int:

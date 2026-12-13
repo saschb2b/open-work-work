@@ -4,7 +4,8 @@
  * As 1.29.2 measured on LAN: a player or a referee may save and an observer may not; each saves once, after which
  * its Save Game stays disabled (still 4 minutes later); Load Game stays disabled in the game. Saving dims every
  * screen for a moment under the "Saving Game..." box (hud_save_splash.c), white on the saver's and green on the
- * others'. The save goes to the multiplayer saves' folder (SESSION_SAVE_MULTIPLAYER), on the host's machine.
+ * others'. The save goes to the multiplayer saves' folder (SESSION_SAVE_MULTIPLAYER). The host's was written on
+ * every machine and a guest's on that guest's alone: here the host writes each, then sends it on (SendStorage).
  */
 
 #include "g_local.h"
@@ -38,6 +39,7 @@ void G_MultiplayerSave(edict_t *ent, cstring_t name) {
     gameClient_t *saver = ent->client;
     if (!G_MultiplayerSaveAllowed(saver)) return;
     level.mp_save.saved |= 1u << saver->ps.number;
+    snprintf(level.mp_save.asked[saver->ps.number], sizeof(level.mp_save.asked[0]), "%s", name);
     /* TODO: no frame runs while a pause holds to take the box down, so a paused game saves without it; what 1.29.2
      * shows then was not measured. */
     if (!level.pause.by) {
@@ -49,4 +51,25 @@ void G_MultiplayerSave(edict_t *ent, cstring_t name) {
         }
     }
     gi.RequestSession(SESSION_SAVE_MULTIPLAYER, name);
+}
+
+/* The host wrote the save `name`: the host's own goes to every other machine, a guest's to that guest's and leaves
+ * the host's folder. A save no player asked for (the console's) stays here. */
+void G_MultiplayerSaveWritten(cstring_t name) {
+    edict_t *ent = NULL;
+    uint32_t clients = 0;
+
+    FOR_LOOP(i, MAX_PLAYERS) {
+        if (!level.mp_save.asked[i][0] || strcmp(level.mp_save.asked[i], name)) continue;
+        level.mp_save.asked[i][0] = '\0';
+        ent = G_GetPlayerEntityByNumber(i);
+        break;
+    }
+    if (!ent || !ent->client) return;
+    bool const local = gi.ClientIsLocal(ent);
+    FOR_LOOP(i, game.max_clients)
+        if (game.clients[i].connected && (local || game.clients + i == ent->client)) clients |= 1u << i;
+    if (gi.SendStorage(GAME_STORAGE_MULTIPLAYER_SAVE, name, clients) && !local &&
+        !gi.EditStorage(GAME_STORAGE_MULTIPLAYER_SAVE, GAME_STORAGE_REMOVE, name, NULL))
+        fprintf(stderr, "WC3 save: %s went to its player but stays in the host's folder too\n", name);
 }

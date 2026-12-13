@@ -3182,6 +3182,7 @@ typedef struct {
 typedef struct {
     uint32_t saved;  /* bit per player number: saved once, its Save Game stays disabled */
     uint32_t splash; /* level.framenum + 1 the box went up on; 0 while it is down */
+    char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
 } playerSave_t;
 
 struct level_locals {
@@ -3644,6 +3645,7 @@ bool G_MultiplayerSaveAllowed(gameClient_t const *client);
 void G_MultiplayerSave(edict_t *ent, cstring_t name);
 void G_RunSaveSplash(void);
 void G_EndSaveSplash(void);
+void G_MultiplayerSaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
 
