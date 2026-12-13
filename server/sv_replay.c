@@ -4,9 +4,10 @@
  * Quake 2 recorded demos from what the server sent. Here the server records, for every player who plays from a
  * client, everything that client receives except its snapshots (a netchan tap: HUD layouts, fog of war, sounds,
  * configstrings, chat) and builds that player's snapshots again for the file, twice: with the player's own vision and
- * with full vision. The file's snapshots delta against the previous one of the same view, never against what a lossy
- * link acknowledged, and every BZ_REPLAY_KEYFRAME_MSEC each view is written in full, so the viewer seeks by decoding
- * from the nearest keyframe without simulating anything.
+ * with full vision; and for every computer player of the lobby, whom no client plays, its snapshots with its own
+ * vision and what the game sends its entity (its fog of war). The file's snapshots delta against the previous one of
+ * the same view, never against what a lossy link acknowledged, and every BZ_REPLAY_KEYFRAME_MSEC each view is written
+ * in full, so the viewer seeks by decoding from the nearest keyframe without simulating anything.
  *
  * The recorder runs on the server thread. It writes <home>/replays/LastReplay.owr.part and renames it to
  * LastReplay.owr when the game ends (SV_ReplayStop from SV_Map and SV_Shutdown); common/replay_record.c writes the
@@ -22,6 +23,7 @@ typedef struct {
     bool has_datagram;                     /* datagram is this frame's, not yet written into the views */
     uint32_t player;                       /* player number its snapshots are built for */
     uint32_t next_keyframe;                /* game time from which both views are written in full again */
+    edict_t *computer;                     /* a computer player's entity (no client plays it), NULL for a client's */
 } svReplayPerspective_t;
 
 /* The recorder's state; all of it belongs to the server thread. */
@@ -29,6 +31,7 @@ static struct {
     bool armed;                            /* SV_Map started a game: clients are tapped, the file opens at the first data */
     bool active, failed;                   /* recording; or the file could not be opened for this game */
     bool saved;                            /* this game's recording is complete as LastReplay.owr */
+    bool computers;                        /* the lobby's computer players' perspectives have begun */
     uint32_t framed;                       /* sv.framenum whose snapshots were written */
     uint32_t playing[MAX_CLIENTS];         /* svs.clients index -> perspective + 1 while it plays, 0 otherwise */
     svReplayPerspective_t persp[BZ_REPLAY_MAX_PERSPECTIVES];
@@ -56,7 +59,7 @@ static void SV_ReplayStart(void) {
         sv_replay.failed = true;
         return;
     }
-    sv_replay.active = true, sv_replay.framed = UINT32_MAX;
+    sv_replay.active = true, sv_replay.computers = false, sv_replay.framed = UINT32_MAX;
     memset(sv_replay.playing, 0, sizeof(sv_replay.playing));
     Replay_WriteSignon(&sv_replay.rec, &sv.loading, (uint32_t)ge->num_edicts);
 }
@@ -111,6 +114,63 @@ static void SV_ReplayTap(struct netchan *chan, uint8_t const *data, uint32_t siz
     if (end < size) Replay_Write(&sv_replay.rec.writer, REPLAY_REC_EVENTS, p, 0, data + end, size - end);
 }
 
+/* A perspective per computer player of the lobby, begun with the recording's first frame (#638): a recorder client on
+ * the game's entity of that player builds its snapshots, through the fog test a client's are built with
+ * (SV_BuildClientFrame), and the game is told to send that entity what it sends a client about its world, which
+ * SV_ReplayComputerEvents keeps since no client plays it. It has no full view: every full view shows what it would.
+ * A computer the game has no entity of is left out, with the reason on stderr. */
+static void SV_ReplayBeginComputers(void) {
+    replayHeader_t *hdr = &sv_replay.rec.header;
+    sv_replay.computers = true;
+    FOR_LOOP(i, hdr->num_players) {
+        replayPlayer_t const *pl = &hdr->players[i];
+        uint32_t const p = hdr->num_perspectives;
+        if (pl->type != LOBBY_SLOT_COMPUTER) continue;
+        edict_t *ent = ge->ClientEntity(pl->map_player);
+        if (!ent || !ent->client || ent->client->ps.number != pl->map_player || p == BZ_REPLAY_MAX_PERSPECTIVES) {
+            fprintf(stderr, "SV_Replay: computer player %u is not recorded (%s)\n", pl->map_player,
+                    p == BZ_REPLAY_MAX_PERSPECTIVES ? "no perspective left" : "the game has no entity of it");
+            continue;
+        }
+        hdr->perspectives[p] = (replayPerspective_t){ .player = pl->map_player, .flags = REPLAY_PERSPECTIVE_COMPUTER };
+        snprintf(hdr->perspectives[p].name, sizeof(UINAME), "%s", pl->name);
+        sv_replay.persp[p] = (svReplayPerspective_t){ .player = pl->map_player, .computer = ent };
+        sv_replay.persp[p].view[REPLAY_VIEW_FOG] = SV_ReplayNewView(ent, false);
+        hdr->num_perspectives++;
+        Replay_WriteConfigStrings(&sv_replay.rec, REPLAY_REC_BEGIN, REPLAY_REC_EVENTS, p);
+        ge->RecordPlayer(ent, true);
+    }
+}
+
+/* What the server sends every client (multicasts, configstrings once all clients have them) or the entity of a
+ * computer player (ent; NULL for every computer) is that computer's perspective's events. False when no recorded
+ * computer took it, so PF_Unicast still reports a message nobody receives. HUD layers and windows are taken but not
+ * kept: the game authors a client's HUD when it begins and only refreshes selection panels for a computer, which drew
+ * empty panels over its view; a computer's perspective has no HUD (docs/architecture/replays.md). */
+bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size) {
+    bool const hud = size && (data[0] == svc_layout || data[0] == svc_window);
+    bool taken = false;
+    if (!sv_replay.active || !sv_replay.computers) return false;
+    FOR_LOOP(p, sv_replay.rec.header.num_perspectives) {
+        if (!sv_replay.persp[p].computer || (ent && sv_replay.persp[p].computer != ent)) continue;
+        if (hud) return true;
+        if (!taken) SV_ReplayTick();
+        Replay_Write(&sv_replay.rec.writer, REPLAY_REC_EVENTS, p, 0, data, size);
+        taken = true;
+    }
+    return taken;
+}
+
+/* A configstring every client now has (SV_QueuePendingConfigStrings): the computers' perspectives get it too. */
+void SV_ReplayConfigString(uint32_t index) {
+    uint8_t buf[MAX_MSGLEN];
+    sizeBuf_t msg;
+    if (!sv_replay.active || !sv_replay.computers) return;
+    SZ_Init(&msg, buf, sizeof(buf));
+    SV_AppendConfigString(&msg, index);
+    SV_ReplayComputerEvents(NULL, msg.data, msg.cursize);
+}
+
 void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t size) {
     uint32_t const index = (uint32_t)(client - svs.clients);
     if (!sv_replay.active || client < svs.clients || index >= MAX_CLIENTS || !sv_replay.playing[index]) return;
@@ -137,6 +197,7 @@ static bool SV_ReplayWriteViews(uint32_t p) {
     FOR_LOOP(v, REPLAY_NUM_VIEWS) {
         client_t *view = persp->view[v];
         int32_t base;
+        if (!view) continue; /* a computer's perspective has its fog view alone */
         if (keyframe) SV_ResetDeltaBase(view);
         SV_BuildClientFrame(view);
         SV_QueueFrameWithDatagram(view, persp->datagram, persp->datagram_size);
@@ -171,9 +232,21 @@ void SV_ReplayFrame(void) {
     if (!sv_replay.active || sv.loading_hold || sv.framenum == sv_replay.framed) return;
     bool flush = false;
     SV_ReplayTick();
+    if (!sv_replay.computers) SV_ReplayBeginComputers();
     FOR_LOOP(i, svs.num_clients) {
         uint32_t const p = sv_replay.playing[i];
         if (p && sv_replay.persp[p - 1].has_datagram) flush |= SV_ReplayWriteViews(p - 1);
+    }
+    FOR_LOOP(p, sv_replay.rec.header.num_perspectives) {
+        svReplayPerspective_t *persp = &sv_replay.persp[p];
+        if (!persp->computer) continue;
+        /* No client asks for a computer's game datagram, so its per-player state (blight sweep) advances here. */
+        persp->datagram_size = ge->WriteClientDatagram(persp->computer, persp->datagram, sizeof(persp->datagram));
+        if (persp->datagram_size > sizeof(persp->datagram)) {
+            fprintf(stderr, "SV_ReplayFrame: game datagram too large (%u)\n", (unsigned)persp->datagram_size);
+            persp->datagram_size = 0;
+        }
+        flush |= SV_ReplayWriteViews(p);
     }
     sv_replay.framed = sv.framenum;
     if (flush) Replay_Flush(&sv_replay.rec.writer); /* a crash keeps everything up to the last keyframe */
@@ -188,7 +261,12 @@ void SV_ReplayStop(void) {
     if (!was) return;
     sv_replay.active = false;
     sv_replay.saved = Replay_End(&sv_replay.rec, NET_IsConfigured(NS_SERVER));
-    FOR_LOOP(p, BZ_REPLAY_MAX_PERSPECTIVES) FOR_LOOP(v, REPLAY_NUM_VIEWS) SAFE_DELETE(sv_replay.persp[p].view[v], MemFree);
+    FOR_LOOP(p, BZ_REPLAY_MAX_PERSPECTIVES) {
+        svReplayPerspective_t *persp = &sv_replay.persp[p];
+        if (persp->computer) ge->RecordPlayer(persp->computer, false); /* its fog would reach nothing now */
+        FOR_LOOP(v, REPLAY_NUM_VIEWS) SAFE_DELETE(persp->view[v], MemFree);
+        persp->computer = NULL;
+    }
     memset(sv_replay.playing, 0, sizeof(sv_replay.playing));
 }
 

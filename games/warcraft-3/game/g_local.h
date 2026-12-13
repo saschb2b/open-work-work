@@ -2957,6 +2957,7 @@ typedef struct {
     uint32_t packed_stride;
 #endif
     bool client_connected;
+    bool recorded; /* the replay recorder records this computer: its fog goes to its entity (G_FowRecordPlayer) */
 } fowPlayerGrid_t;
 
 /* Map visibility grid dimensions, sharing and player-owned visibility storage. */
@@ -3643,6 +3644,7 @@ bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent);
 void G_FowMarkBlockersDirty(void);
 void G_FowSendDeltas(void);
 void G_FowSendFull(edict_t *ent);
+void G_FowRecordPlayer(edict_t *ent, bool recorded);
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent);
 bool G_FowFaerieFireRevealsUnit(uint32_t player, edict_t const *ent);
 bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent);
