@@ -24,6 +24,9 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
   since vPREV (or for the first release), every player in a LAN game needs the new release.
 - Version: `0.MINOR.PATCH`. A feature since the last tag is a minor release; only fixes, a patch release.
 - Stale pages are release bugs: README.md and docs/games/warcraft-3/progress-report.md say what the build does.
+- Review every parity change and retail comparison since vPREV against the
+  [parity release check](../../../docs/releasing.md#parity-release-check). Include updated evidence in the
+  release PR. GitHub issue closures alone cannot update the reviewed history or the examples on the page.
 
 ## 2. The notes and their pictures
 
@@ -51,15 +54,22 @@ notes page and its pictures. Run `make lint` and
 
 ## 4. main and the tag
 
-Record the candidate SHA after merging the release PR. Request full CI unless the nightly run already passed
-on that SHA. Confirm the run covers the intended release commit before promotion.
+Record the candidate SHA after merging the release PR. Request full CI unless the nightly run already
+passed on that SHA. Confirm the run covers the intended release commit before promotion.
 
 ```bash
 git fetch origin dev
 candidate=$(git rev-parse origin/dev)
 gh workflow run ci.yml --ref dev
 gh run list --workflow ci.yml --branch dev --commit "$candidate"
-# After full CI passes and publication is authorized
+```
+
+**Before promotion**, rebuild the homepage and `/parity/` from a checkout of `$candidate` with a fresh,
+fully paginated GitHub snapshot. Follow the [parity release check](../../../docs/releasing.md#parity-release-check)
+and record the results. Stop if evidence is stale, incomplete or unavailable. Once parity review and full
+CI pass and publication is authorized, promote that same commit.
+
+```bash
 python3 tools/oww.py release-check "$candidate" --promote X.Y.Z
 ```
 
@@ -69,6 +79,9 @@ atomically. Stop on failure. Never force or substitute a newer untested commit. 
 
 ## 5. Check what was published
 
+- **Before announcing or closing the release**, verify the `docs.yml` deployment for the candidate SHA
+  and compare both live pages with the [parity release check](../../../docs/releasing.md#parity-release-check).
+  Resolve discrepancies and report the Pages run URL, snapshot date and verified totals.
 - `gh run watch ID --exit-status` (in the background) on the Release workflow (`.github/workflows/release.yml`):
   the Linux and Windows jobs (each builds with `OWW_VERSION=X.Y.Z` and checks the build carries it), then
   `publish`, which writes `update.json` and `SHA256SUMS.txt` and takes the notes from `tools/release_notes.py`.
