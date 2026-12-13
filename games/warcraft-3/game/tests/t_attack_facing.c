@@ -26,15 +26,17 @@ void attack_melee_cooldown(edict_t *self);
 #define AF_Y 512.0f // world y; every unit's row
 #define AF_NEAR 64.0f // world units; attacker to an adjacent target, inside the 90 melee range
 #define AF_FAR 300.0f // world units; attacker to a ranged target, inside the 500 missile range
-#define AF_LIMIT 64 // thinks; the bound of every wait loop, above the 8 the slowest turn takes
+#define AF_LIMIT 64 // thinks; the bound of every wait loop, above the 9 the slowest turn takes
 #define AF_STEP 30.0f // ms; retail's movement update period, the time one turnRate of turning takes (t_turn_rate.c)
 
 /* Player 1 attacks player 0 and they are at war. A unit's turn rate lives in its UnitData row, so each attacker gets
  * a row of its own here; af_end puts the test binary's half angle back. */
 typedef struct { float half; UnitData_t rows[2]; uint32_t used; } afFix_t;
 
+/* The turn begins at game time 0 and the first think runs at the end of the first tick, 100 ms, so each think turns
+ * the 30 ms movement updates of the tick it ends (t_turn_rate.c). */
 static void af_begin(afFix_t *fix, float half) {
-    reset_entities(); setup_test_world(); level.time = 0;
+    reset_entities(); setup_test_world(); level.time = FRAMETIME;
     memset(level.alliances, 0, sizeof(level.alliances));
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
@@ -97,19 +99,19 @@ static uint32_t af_attack_tick(edict_t *ent, edict_t *target) {
     return af_swing_tick(ent);
 }
 
-/* Radians a unit of turnRate `rate` turns in one tick: `rate` in each of retail's 30 ms updates. */
-static float af_turn(float rate) { return rate * FRAMETIME / AF_STEP; }
-
-/* Ticks a unit of turnRate `rate` needs from facing straight away until it is within `half` of its target. */
-static uint32_t af_turn_ticks(float rate, float half) { return (uint32_t)ceilf(((float)M_PI - half) / af_turn(rate)); }
+/* Ticks a unit of turnRate `rate` needs from facing straight away until it is within `half` of its target: `rate` in
+ * each of retail's 30 ms updates, the turn ending on the tick its last update falls in. */
+static uint32_t af_turn_ticks(float rate, float half) {
+    return (uint32_t)ceilf(ceilf(((float)M_PI - half) / rate) * AF_STEP / FRAMETIME);
+}
 
 static float af_off(edict_t const *ent, edict_t const *target) {
     vec2_t const d = Vector2_sub(&target->s.origin2, &ent->s.origin2);
     return acosf(cosf(atan2f(d.y, d.x) - ent->s.angle));
 }
 
-/* A Footman (0.6) with its back to an adjacent enemy turns 2 radians a tick: one tick of turning, the swing on the
- * second. */
+/* A Footman (0.6) with its back to an adjacent enemy turns 1.8 radians in the first tick's three updates: one tick
+ * of turning, the swing on the second, at its fifth update. */
 TEST(wc3_attack_facing, a_unit_facing_away_turns_before_its_swing) {
     afFix_t fix;
     edict_t *foot, *enemy;
@@ -120,7 +122,7 @@ TEST(wc3_attack_facing, a_unit_facing_away_turns_before_its_swing) {
     order_attack(foot, enemy);
     af_think(foot);
     T_ASSERT(!af_swinging(foot));
-    T_FEQ(af_off(foot, enemy), (float)M_PI - af_turn(0.6f), 0.001f);
+    T_FEQ(af_off(foot, enemy), (float)M_PI - 3 * 0.6f, 0.001f);
     T_FEQ(foot->s.origin2.x, AF_X, 0.001f); /* it turns on the spot */
     af_think(foot);
     T_ASSERT(af_swinging(foot));
@@ -130,13 +132,14 @@ TEST(wc3_attack_facing, a_unit_facing_away_turns_before_its_swing) {
     af_end(&fix);
 }
 
-/* The wait is the turn: 2 ticks at 0.6, 8 at a slow unit's 0.1, and 7 at 0.1 when a map widens the angle to 1. */
+/* The wait is the turn: 5 updates, 2 ticks, at 0.6; 27 updates, 9 ticks, at a slow unit's 0.1; 22, 7 ticks, at 0.1
+ * when a map widens the angle to 1; 14, 5 ticks, at 0.2. */
 TEST(wc3_attack_facing, the_turn_takes_what_the_turn_rate_and_the_half_angle_say) {
     static struct { float rate, half; uint32_t ticks; } const cases[] = {
         { 0.6f, 0.5f, 2 },
-        { 0.1f, 0.5f, 8 },
+        { 0.1f, 0.5f, 9 },
         { 0.1f, 1.0f, 7 },
-        { 0.2f, 0.5f, 4 },
+        { 0.2f, 0.5f, 5 },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
         afFix_t fix;

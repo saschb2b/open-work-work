@@ -366,6 +366,14 @@ static bool R_WrapBefore(cstring_t p, float room, bool word_start, textRun_t con
     return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint));
 }
 
+/* Whether a line `used` wide breaks before p, or ends there with DRAW_CUT_AT_WRAP. A line keeps its first glyph
+ * whatever the room, so plain wrapping always advances; a cut line keeps it only where it fits, as 1.29.2's squeezed
+ * leaderboard shows no letter of a label (#521): its first glyph drew whatever the room before. */
+static bool R_LineEndsBefore(drawText_t const *arg, cstring_t p, float used, bool word_start, textRun_t const *run) {
+    if (used <= 0.0f) return (arg->flags & DRAW_CUT_AT_WRAP) && R_WrapBefore(p, arg->textWidth, false, run);
+    return R_WrapBefore(p, arg->textWidth - used, word_start, run);
+}
+
 static vec2_t get_position(drawText_t const *arg) {
     vec2_t pos = { 0 };
     vec2_t size = R_GetTextSize(arg);
@@ -622,7 +630,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
         }
         if (word_wrap && !cut) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (cursor.x > line_x && R_WrapBefore(p, arg->textWidth - (cursor.x - line_x), sep || word_start, &run)) {
+            if (R_LineEndsBefore(arg, p, cursor.x - line_x, sep || word_start, &run)) {
                 cut = arg->flags & DRAW_CUT_AT_WRAP;
                 if (!cut && arg->maxLines && line++ >= arg->maxLines) break;
                 if (!cut) {

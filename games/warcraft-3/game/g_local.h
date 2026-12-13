@@ -1595,6 +1595,7 @@ typedef struct {
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
 #define WC3_UNIT_TYPE_POLYMORPHED 22 // handle value; Warcraft Polymorphed type; used by IsUnitType
+#define WC3_UNIT_TYPE_PEON 16 // handle value; UNIT_TYPE_PEON; workers, which never answer a call for help
 #define WC3_UNIT_TYPE_TOWNHALL 18 // handle value; UNIT_TYPE_TOWNHALL; the player AI's towns are these units
 #define WC3_UNIT_STATE_LIFE 0 // handle value; UNIT_STATE_LIFE
 #define WC3_UNIT_STATE_MAX_LIFE 1 // handle value; UNIT_STATE_MAX_LIFE
@@ -3675,6 +3676,7 @@ void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visib
 /* g_board_layout.c: boards beside timer dialogs (#485). */
 void G_LayOutDisplayedBoards(void); /* once a frame: lays out boards displayed while their viewer sees no dialog */
 void G_TimerDialogsHidden(uint32_t players); /* lays out again the boards of players who lost a timer dialog */
+void G_TimerDialogsShown(uint32_t players); /* re-sends the leaderboards of players who gained a timer dialog */
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player);
 bool G_RunningMapMain(void);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
@@ -3841,6 +3843,7 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
+uint32_t unit_turn_lag(edict_t const *self, float off, float tol);
 bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);
 void unit_setmove(edict_t *, umove_t *);
