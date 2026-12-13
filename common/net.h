@@ -12,9 +12,11 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 54 // v54: a tooltip's text may hold UI_TOOLTIP_DETAIL_BEGIN and _END around the detail
-                               // the client hides while cl_enhanced_tooltips is 0 (issue #561); a v53 client draws
+#define BZ_PROTOCOL_VERSION 55 // v55: a tooltip's text may hold UI_TOOLTIP_DETAIL_BEGIN and _END around the detail
+                               // the client hides while cl_enhanced_tooltips is 0 (issue #561); a v54 client draws
                                // the two bytes as boxes and always shows the detail;
+                               // v54: clc_user_text, a player's own CustomKeys.txt sent before begin (issue #724);
+                               // a v53 server would stop at the message;
                                // v53: svc_minimap_ping's flags may hold MINIMAP_PING_ALERT, and the signal's carry
                                // MINIMAP_PING_EXTRA_EFFECTS (issue #749); a v52 client opens both as plain pings;
                                // v52: svc_save_offer, and a multiplayer save's bytes fetched with "getsave" and

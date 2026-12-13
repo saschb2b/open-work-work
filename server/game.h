@@ -319,6 +319,8 @@ struct game_export {
     edict_t *(*ClientEntity)(uint32_t playernum);
     void (*ClientCommand)(edict_t *ent, uint32_t argc, cstring_t argv[]);
     void (*ClientInput)(edict_t *ent, inputCmd_t const *cmd);
+    /* A text of the player's own that its client sent before begin (CL_GameUserText; WC3: CustomKeys.txt). */
+    void (*ClientUserText)(edict_t *ent, cstring_t text);
     /* Read destination metadata and write the loading layout into the multicast buffer, before LoadMap. */
     bool (*PrepareMap)(cstring_t mapFilename);
     void (*ClientBegin)(edict_t *ent);

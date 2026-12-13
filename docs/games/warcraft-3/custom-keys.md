@@ -1,8 +1,11 @@
 # Custom Keyboard Shortcuts (CustomKeys.txt)
 
 A player's own hotkeys, command-card positions and tooltips, read from a `CustomKeys.txt` in retail's format when the
-Gameplay option **Custom Keyboard Shortcuts** (`cl_custom_keys`) is on. Code: `games/warcraft-3/game/g_custom_keys.c`;
-tests: `games/warcraft-3/game/tests/t_custom_keys.c` (`tools/oww.py test wc3-engine 'wc3_custom_keys.*'`).
+Gameplay option **Custom Keyboard Shortcuts** (`cl_custom_keys`) is on. Code: `CL_GameUserText`
+(`games/warcraft-3/common/world_w3.c`) reads the file on the player's machine, `games/warcraft-3/game/g_custom_keys.c`
+keeps it for the player; tests: `games/warcraft-3/game/tests/t_custom_keys.c` and `t_custom_keys_players.c`
+(`tools/oww.py test wc3-engine 'wc3_custom_keys*'`), `client_user_text.*` (wc3-engine) and `server_user_text.*`
+(server-net).
 
 ## The file
 
@@ -23,14 +26,20 @@ and dropped. The last of two assignments of a key wins, as in the data's own fil
 
 ## Where it is read
 
-At each map load (`G_LoadMap`, after the map's object data is installed), when `cl_custom_keys` is 1:
+Each player's own machine reads it, as each machine did in 1.29.2. At each map, when `cl_custom_keys` is 1, the client
+reads
 
 1. `<home>/CustomKeyBindings/CustomKeys.txt`, the place of 1.29.2's
    `Documents\Warcraft III\CustomKeyBindings\CustomKeys.txt`;
 2. else `CustomKeys.txt` beside the Warcraft III data (a loose file of the data folder), where releases before 1.28
-   read it.
+   read it;
+3. else nothing: it sends an empty text, so the option still shows On.
 
-Turning the option off takes effect at the next map, as does an edit of the file.
+and sends the text before `begin` (`clc_user_text`, [network](../../architecture/network.md#user-text-protocol-54),
+at most `BZ_USER_TEXT_MAX`, 128 KB; retail's `CustomKeysSample.txt`, every section, is 60 KB). The server hands it to
+the game (`ClientUserText`), which checks and keeps it for that player. A map load (`G_LoadMap`, after the map's
+object data is installed) forgets every player's file, so turning the option off takes effect at the next map, as
+does an edit of the file. The host's own client sends its file the same way, over the loopback.
 
 ## Precedence
 
@@ -48,10 +57,10 @@ above is.
 
 ## Whose card it changes
 
-The file is this machine's. It answers only while the HUD is written for a player whose client plays on this machine
-(`gi.ClientIsLocal`, the loopback connection; `ui_current_client` names the player). A LAN guest's card keeps the
-data's keys: retail reads each player's own file on their own machine, and a guest's file does not reach the host
-yet ([#724](https://github.com/saschb2b/open-work-work/issues/724)).
+Only its own player's: the game keeps one set per player and answers with the set of the player the HUD is written for
+(`ui_current_client`). A player whose client sent nothing (the option off) keeps
+the data's card, and the in-game Options row says Off for that player. `tools/lan_pair.py --guest native --keys`
+gives the guest a file and checks the host's game read it for the guest's player alone.
 
 ## Measured in 1.29.2
 
