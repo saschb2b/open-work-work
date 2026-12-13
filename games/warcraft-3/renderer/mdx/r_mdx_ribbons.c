@@ -95,9 +95,7 @@ static mdxRibbonEmitter_t *MDLX_RibbonAt(mdxModel_t const *model, uint32_t idx) 
     return NULL;
 }
 
-/* Copy live trails the entity left behind into fading orphans. Runs on the
- * previous completed frame (stamp < model tick) so entities drawn later in the
- * current frame are never mistaken for gone. */
+/* Take over the trails left behind after the world's last live ribbon draw. */
 static void MDLX_DetachStaleInstances(mdxModel_t *model, uint32_t now) {
     FOR_EACH_LIST(mdxRibbonInstance_t, state, model->ribbon_states) {
         if (state->stamp == now) continue;
@@ -121,6 +119,8 @@ static void MDLX_DetachStaleInstances(mdxModel_t *model, uint32_t now) {
                 .trail = state->trails[e], .next = detached_ribbons,
             };
             detached_ribbons = orphan; detached_count++;
+            /* The copy ages from now on. Keeping the original would resurrect it after expiry. */
+            memset(&state->trails[e], 0, sizeof(state->trails[e]));
         }
     }
     model->ribbon_tick = now;
@@ -160,8 +160,11 @@ static void MDLX_DrawDetachedRibbon(mdxDetachedRibbon_t *orphan) {
                                      sizeof(orphan_verts) / sizeof(*orphan_verts));
     MDLX_FadeRibbonVertices(orphan_verts, nverts, &orphan->trail, orphan->lifespan);
     material = MDLX_MaterialAt(orphan->model, orphan->materialId);
-    if (nverts && material)
+    if (nverts && material && mdlx.shader) {
+        /* There may be no live model to replace the preceding portrait's view matrix (#1161). */
+        MDLX_SetViewState(mdlx.shader);
         MDLX_DrawRibbonVerts(orphan->model, orphan_verts, nverts, material, orphan->team);
+    }
 #endif
 }
 

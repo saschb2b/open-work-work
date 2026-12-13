@@ -81,6 +81,28 @@ with `maptool -script FLAT.w3x ... -j wisp-shot.j -save wisp-shot.w3x`. Ours: `t
 --home HOME` with the map in `HOME/warcraft-3/Maps`. Retail: `STEP_SHOTS=DIR STEP_READY=wisp-ready.txt STEP_COUNT=2
 tools/oww.py retail wisp-shot.w3x --result wisp-done.txt --driver "python3 tools/parity/probes/step-shots-driver.py"`.
 
+## World ribbon lifetime (#1161)
+
+A ribbon gets its current timestamp when its owner draws in the alpha pass. Checking for missing
+owners on entry to `R_RenderModel` caught live trails with the previous frame's stamp. The first
+solid model then drew those copies with the preceding view's projection, which could be a HUD
+camera. A Shade has two modulating ribbons. As 35 of them gathered on the flat map the extra
+draws darkened the whole ground. Reading one pixel after each pass showed a steady ground and decal
+value of 62 green dropping to 9 in the entity pass. Turning off shadows or instancing did not help.
+
+`R_DrawAlphaSurfaces` now checks once after the last world model, including attached effects.
+Portraits and UI cameras never run the check. A missing owner's edges pass to the fading trail
+once and that draw binds the world view even when no model drew this frame.
+`test_renderer_ribbon_views.inc` covers the first solid draw, an intervening camera, the frame
+without an owner and the frames after expiry.
+
+To repeat the capture, use [the crowd probe](unit-placement-cells.md#running-it) with only scene D.
+Translate the start to (-2560,0), the destination and camera to (0,0) and keep the two-second
+start delay. Compare every frame through idle. The mean grayscale over x=100..199 and y=150..299
+in a fixed-step 800×600 run fell below 20 on 25 of 270 frames before and none after. The group
+crosses that box, so also check x=600..699 at the same height. Its largest frame-to-frame change
+fell from 39.61 to 0.04. A single Shade kept its trail without darkening the ground.
+
 ## Verification
 
 `make test-mdx-geoset` runs the production material submission path with only GPU

@@ -648,7 +648,7 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
 mdxMaterial_t *MDLX_MaterialAt(mdxModel_t const *model, uint32_t id);
 uint32_t MDLX_EmitRibbonVertices(mdxModel_t *model, renderEntity_t const *entity, mat4_t const *model_matrix,
                                mdxRibbonEmitter_t *ribbon, vertex_t *out, uint32_t max);
-void MDLX_TickDetachedRibbons(void); /* once per frame from R_RenderModel: fade entity-less trails */
+void MDLX_TickDetachedRibbons(void); /* once after the world's alpha draws: fade entity-less trails */
 void MDLX_ForgetRibbonModel(mdxModel_t *model); /* model release: drop registry entry and its orphans */
 uint32_t MDLX_DetachedRibbonCount(void); /* headless lifecycle diagnostic; no material or GL state */
 bool MDLX_SetLayerBlend(mdxMaterialLayer_t const *layer, uint32_t layerID);
