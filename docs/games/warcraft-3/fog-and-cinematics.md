@@ -85,7 +85,15 @@ On `(4)LostTemple.w3m`, pack `tools/parity/probes/forest.j` and use
 (1600, −6400) checks every 16 units east after one second. The cliff level is 4 throughout.
 In 1.29.2 the first hidden point was 576 units away at midnight and noon. Clearing the grove
 except the tree at (2048, −6336) kept both readings. Removing that last tree moved the edge
-to 704 at midnight and 832 at noon. Open-ground cell rounding is tracked in #1152.
+to 704 at midnight and 832 at noon.
+
+For the partial cover check (#1171), set X=1600, Y=−6400 in `sight-range.j`. At x offsets
+0, 48, 96 and 144, the first hidden point north from the fixed origin is always +768 at
+midnight and +896 at noon. West shifts by one tile after the second sample. The east edge
+stays at +576. `grove-grid.j` checks the surrounding 14×13 tiles at two adjacent source
+positions with the full grove, then a single tree and cleared ground. Snap the cast origin
+before looking up the cached spans. Cast far enough to include the last tile, then intersect
+the shadow mask with the same footprint used on an empty map.
 
 The shadowcast lights the near face of an obstacle. The pass that lights the rest of the rim
 used to treat each newly lit cell as another source. That let neighboring trees carry light

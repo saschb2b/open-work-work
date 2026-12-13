@@ -283,13 +283,15 @@ TEST(wc3_minimap_camps, each_camp_is_one_marker_coloured_by_its_total_level) {
     mmc_end(&f);
 }
 
-TEST(wc3_minimap_camps, a_cleared_camp_leaves_the_minimap) {
+/* Cleared out of sight, a camp keeps its disc until the player sees the spot (#1096, measured in 1.29.2; this test
+ * used to expect the disc gone with the last creep, which retail does not do). */
+TEST(wc3_minimap_camps, a_cleared_camp_leaves_the_minimap_once_its_spot_is_seen) {
     static UnitBalance_t b3 = { .level = 3 };
     mmcFixture_t f;
-    edict_t *a, *b;
+    edict_t *scout, *a, *b;
 
     mmc_begin(&f);
-    mmc_scout(0);
+    scout = mmc_scout(0);
     a = mmc_creep(&b3, 600.0f, 600.0f);
     b = mmc_creep(&b3, 650.0f, 650.0f);
     mmc_frame();
@@ -298,6 +300,11 @@ TEST(wc3_minimap_camps, a_cleared_camp_leaves_the_minimap) {
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
     mmc_kill(b);
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    scout->runtime.sight_radius.day = scout->runtime.sight_radius.night = 150.0f;
+    scout->s.origin.x = scout->s.origin.y = 650.0f;
+    mmc_frame();
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 0);
     mmc_end(&f);
@@ -401,4 +408,6 @@ TEST(wc3_minimap_camps, a_camp_marker_hides_while_its_first_creep_is_in_sight) {
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
     mmc_end(&f);
 }
+
+#include "t_minimap_camp_memory.inc"
 #endif

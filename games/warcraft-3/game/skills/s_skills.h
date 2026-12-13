@@ -651,6 +651,7 @@ typedef enum {
     CHANNEL_UNIQUE_CAST = 16,
 } channelOption_t;
 bool S_SpellOrdersLocked(edict_t *unit);
+uint32_t S_SpellPendingCode(edict_t *unit);
 
 float AB_Data(cstring_t classname, uint32_t level, uint32_t index);
 uint32_t AB_DataId(cstring_t classname, uint32_t level, uint32_t index);

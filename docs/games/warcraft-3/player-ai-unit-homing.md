@@ -28,6 +28,23 @@ folder of the AI workers' notes, with their logs.
 - **The other melee scripts** also sent Ghoul, Shade, Kodo Beast, Grunt, Archer and Crypt Fiend walking.
   Peon, Acolyte and Wisp did not walk. Orc used (256, 288). Night Elf used (288, 352) with its Tree of Life
   at (64, 128). Undead gathered at (256, 288) but the walk widget stood at (240, 336) (#1165).
+
+### A walk target can differ from the gathering point
+
+The Undead offset depended on the starting workers. Moving the Acolytes and Ghoul away before
+`MeleeStartingAI` put the widget at (256, 288). Placing Human Peasants at the three Acolyte positions
+(257, 304), (341, 304) and (299, 368) reproduced (240, 336) with a Human AI. The first free single
+cell in the [placement search](unit-placement-cells.md) is centred there. Later workers crossing the
+point do not continually replace the target. Both runs gathered at (256, 288).
+
+Adding and removing a Farm near this start after the AI began left the target unchanged. At the opposite
+start, use a Footman **east** of the hall at (1500, 500). The west spot is an isolated pocket and gave
+repeated point orders. Both Human and Undead returned a target at (-320, -224) from the east, then
+(-336, -272) in the scenes after a Farm at (-320, -192). The gathering point remained (-320, -224).
+The timing of that later displacement still needs a separate control (#1165).
+
+### Units and their orders on the walk
+
 - **Which units walk**: Footman, Knight, Rifleman, Priest, Sorceress, Paladin, Gryphon Rider, Siege Engine, Flying
   Machine, Water Elemental, a Grunt and a Sheep given to the Human computer. Not a Peasant or Militia: the AI sends them to harvest instead (a new Peasant issues
   851974, `harvest`, `stop`, 851974, `harvest` on the mine). Not artillery: a Mortar Team, Catapult, Meat Wagon or
@@ -51,6 +68,18 @@ The walk is the AI's guard position: the natives that remove it end the walk.
   the guard first omitted the leading stop. Paladin and Grunt omitted `undefend`, and the Mortar Team
   issued two stops and 851974 without a walk.
 - **`RemoveAllGuardPositions(Player 2)`** before `CreateUnit` changes nothing: the unit walks and is gathered (s11).
+
+### Recycling a gold worker
+
+On Plunder Isle a computer's Peasant stopped at 0.5 s and recycled at 1.5 s issued
+`stop`, 851974 and `harvest` on the Gold Mine **twice** at 1.5 s. A Peon gave the same sequence.
+Removing the guard at 0.25 s skipped the first stop. Removing the mine instead left two pairs of
+`stop` and 851974. All three controls gave the same orders with `MeleeStartingAI` disabled (#1170).
+
+`G_BotRecycleGoldWorker` asks the town for its mine and orders the worker directly. It does not change
+the script's harvester reservations or add the worker to the combat gathering list. The runtime list of
+removed guards checks the edict's spawn time. Bot shutdown and a successful load clear the list, since
+loading can restore the same edict address and spawn time. `t_ai_worker_recycle.c` exercises both resets.
 
 ### Gathering at the home
 
@@ -91,9 +120,15 @@ without the ordinary target move. The combat response is distinct from a script'
 A user's unit and a Neutral Hostile unit issued no 851974 after a clear move or a scripted Holy Light. Moving
 into the trees gave the user's unit none either, but Neutral Hostile issued 851974 then attack. After
 `RemoveGuardPosition` the computer's blocked move gave 851974 alone (#1164). Repeating the move to
-(-998, 426) without a melee script also gave 851974. A Neutral Hostile Footman issued attack towards
-S after **both** destinations, at 2.313 s after the blocked move and 1.813 s after the clear one.
-Only the blocked move emitted 851974 (2.305 s). The attack is a separate response.
+(-998, 426) without a melee script gave 851974 and a point `attack` back to the computer Footman's own
+spawn at 2.305 s, then two 851974 on arrival at 4.102 s (#1181). Moving the spawn to (-1300, 200) or
+(-1400, 350) moved the target with it. A clear move gave neither order. `G_BotReturnToSpawn` waits until
+the stand transition finishes so it cannot overwrite the attack. A new order cancels the return.
+
+A Neutral Hostile Footman issued attack towards S after **both** destinations, at 2.313 s after the blocked
+move and 1.813 s after the clear one. Only the blocked move emitted 851974 (2.305 s). With no starting units
+there was no attack. A lone enemy Town Hall at (-320, 64) drew an attack to its position even before a move.
+Putting that hall at (512, 64) instead gave no attack. This acquisition is independent of the spawn return.
 
 The older Footman sample (`order-ends-computer-3.j` s7) reproduced. After the move at 0.5 s it stood at
 (-1195, 473), 1463 from home, outside gathering range. The second move at 4 s aimed at (-995, 473) among trees.
@@ -114,7 +149,7 @@ Footman at 40% beside it and a stop at 1 s, the Paladin ordered its **own** Holy
 - while the player's AI script runs and its defence captain has a home, a unit that is no structure and no worker
   (`G_UnitIsWorker`, the Peon classification) joins `bot_t.homing`;
 - of those, one that does not harvest gold (`S_HarvestGathers`) and has no `artillery` or `aline` first weapon
-  publishes a target order `move` on a shared waypoint at the home and walks there (`order_move`, as the captains'
+  publishes a target order `move` on a shared waypoint at the home widget and walks there (`order_move`, as the captains'
   other moves do: the script path refuses a `move` on a widget that is no unit).
 
 `G_BotGatherHome`, from `G_BotRunFrame`, drops dead units from `homing`, publishes 851974 twice for a gathered unit
@@ -132,8 +167,9 @@ walkable cell beside the trees even when the requested point is blocked. Patrol 
 the order. `ai_stand` tells `G_BotIdleCast` when a Hero cast on its own, so a scripted spell with the same order
 ID does not cause a return.
 
-`G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine)
-and marks it `home_valid`, as `SetCaptainHome` does. With no hall and mine the AI has no home and nothing walks.
+`G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine).
+`G_BotSetCaptainHome` keeps this point for gathering and places `home_widget` once with
+`G_FindUnitUnstuckPosition`. With no hall and mine the AI has no home and nothing walks.
 The stock `common.ai` calls `CreateCaptains` during `StandardAI`. Clearing their orders and membership erased
 both destinations, so `G_BotCreateCaptains` must initialise the town home again. The old `test_idle.ai`
 fixture skipped that call. `test_create_captains.ai` exercises it.

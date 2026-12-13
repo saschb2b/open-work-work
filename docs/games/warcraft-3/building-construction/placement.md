@@ -1,0 +1,35 @@
+# Placement
+
+Part of [Building construction](../building-construction.md).
+
+`G_SnapBuildingPoint()` implements the WC3 pathing-grid alignment used by both authoritative placement and the client ghost:
+
+```text
+base lattice = 64 world units
+odd half-pathing-map dimension -> +32 on that axis
+no authored pathing texture -> 32-unit fallback grid
+```
+
+The placement cursor carries its authored pathing-texture width/height in dedicated `entityState_t.pathing_width` / `pathing_height` fields. `client/cl_view.c:CL_AddBuilding()` uses those dimensions for the same visual snap. Cursor metadata also carries the authoritative prevented/required pathing-bit masks and the builder entity number to exclude from live-occupancy preview checks. These fields are delta-serialized and have an explicit network round-trip test; world-position fields remain world position only.
+
+`G_EvaluateBuildPlacement()` checks:
+
+- building classification;
+- snapped pathing footprint inside the map path grid;
+- `UNBUILDABLE` and `UNWALKABLE` static pathing;
+- normalized `preventPlace` predicates (`unwalkable`, `unbuildable`, `unflyable`, `blockvision`, `blighted`, `unfloat`, `unamph`);
+- normalized `requirePlace` for the same predicates; `unamph` is the compound `UNWALKABLE && UNSWIMMABLE` condition rather than a raw terrain bit;
+- the WC3 Gold Mine exclusion rule: a building whose unit abilities accept returned gold (`Argd`, `Argl`, or `Artn` data with gold enabled) must be at least 512 world units centre-to-centre from every live `Agld`-class Gold Mine;
+- static building/destructable footprints already baked into `pathmap.original`;
+- live unit-circle occupancy, excluding the builder and non-blocking Construction Site Indicators;
+- exact build-on-target presence when `isBuildOn` requires a `canBuildOn` structure.
+
+The common collision-model contract exposes `CM_GetPathingFlagsAt()` so the generic client can sample immutable terrain + baked-static pathing without reaching into WC3 routing internals or mutating movement's dynamic path map. WC3 implements the byte-mask query in `server/sv_routing.c`; game backends without this style of pathing grid return `false`, which suppresses cell classification rather than leaving a cross-game unresolved symbol.
+
+A declared pathing texture that fails to load is a placement failure. Do not silently degrade such a structure to a one-cell footprint; `M_LoadPathTex()` already reports the missing asset.
+
+Placement is checked once when the player confirms the ghost and again when the worker reaches the site. An accepted worker order creates a server-side Construction Site Indicator at the snapped point in both RoC and TFT modes. The indicator uses the normal building `Stand` presentation, freezes its first frame, and applies white vertex colour with alpha 128; it does not use the building's `Birth` animation. It is private order presentation: `s.player` identifies the issuing player and `SVF_OWNER_ONLY` keeps it out of every ally/opponent snapshot, while the real construction entity uses normal world visibility once the worker arrives. The indicator has zero gameplay collision and does not bake static pathing, so units can walk through it and multiple workers can reserve the same visual point. Resources are charged only after the arrival-time validation passes. Construction removes the winning worker's indicator and spawns the real building at the stored snapped waypoint, not at the worker's current position. The real building then owns the normal `Birth`/construction presentation. If another construction has won the point first, a later worker fails the arrival check and receives `Unable to build there.`; its indicator is removed and no structure is spawned. Generic placement rejection uses the plain UI message `Unable to build there.`; the Gold Mine exclusion result uses `Unable to build so close to the gold mine.` and resolves its UI sound through the Warcraft `Tooclosetomine` skin key. Requirement/resource failures remain separate command-state messages. `G_LevelString()` resolves only exact `TRIGSTR_<id>` tokens. Previously it parsed arbitrary UI text as trigger-string ID 0, so Human02's WTS entry 0 (the map name) replaced ordinary errors with `Human02`.
+
+When construction materializes over a friendly mobile unit, the unit is moved to a legal exit without replacing its current order. A Peasant already walking to build a Barracks therefore resumes that Barracks order after being moved clear of the Town Hall footprint.
+
+Once a placement is accepted, the immediate `G_IssueBuildOrder()` path and the player-facing `G_IssueUnitBuildOrder()` path both publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. The builder is `GetOrderedUnit()`, `GetIssuedOrderId()` is the building rawcode, and `GetOrderPointX/Y/Loc()` expose the accepted snapped build point. Shift-queued sites publish at insertion time and do not publish again when their delayed execution begins. Arrival-time revalidation and construct-start/finish are later, separate events. Prologue02 relies on this exact point-order handoff to advance from Burrow placement into the lumber tutorial. See [Issued Target and Point Order Events](../issued-target-order-events.md).

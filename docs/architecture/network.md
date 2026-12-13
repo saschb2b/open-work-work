@@ -847,6 +847,13 @@ timed out (a big map keeps it busy). The other way round, a guest on the loading
 `CL_LOADING_TIMEOUT_MSEC` (2 minutes, as long as the plaque itself) instead of 10 s: the host loads the map, and a
 saved game after it, on its main thread and sends nothing meanwhile, which on a busy machine passed 10 s and made
 every guest leave the starting game (#883; `client_session.a_loading_guest_waits_for_a_host_still_loading`).
+`SV_Map` sends every guest the loading screen and `CS_WORLD` (`SV_SendLoadingScreen`) before `ge->LoadMap`; the
+guest's `CL_BeginLoadingMap` starts the plaque (its log: `UI_SetScreen: game-setup -> (null)`), which selects the
+long limit. The host's `Com_PumpMapPresentation` during the load only draws its own plaque and services no guest, and
+its `SV_CheckTimeouts` runs after `SV_ReadPackets`, so the guests' packets queued meanwhile count. A large map does
+the same as a busy machine: (4)WarChasers' guest left this way before the fix (#695). `tools/lan_pair.py --guest
+native --slow-host 15` freezes the host (SIGSTOP) for 15 s once every guest is on its plaque and checks that they
+wait and spawn; with the 10 s limit on the plaque the guest logs `Connection to host timed out.`
 `SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
 timeout and a `disconnect` (the window closed, Quit) both leave the slot waiting (`rejoinSlot_t.away`) for
 `sv_rejoin_minutes` (default 10, archived). The game hears `ge->PlayerConnection(player, PLAYER_CONNECTION_LOST,

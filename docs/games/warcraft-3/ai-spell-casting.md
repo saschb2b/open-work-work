@@ -126,6 +126,19 @@ A target is taken only when everything the order checks holds for it (`ai_cast_e
 the spell's cast range from where the caster stands, `S_SpellAllowsTarget` (the `targs` list, magic immunity,
 invulnerability, visibility) and the ability's own `A_VALIDATE`; and when the cast would not be wasted.
 
+**Shared interval for neutral bolts (#1174).** Isolate fights when measuring AI spell choices.
+At fixed noon put two Neutral Hostile Rock Golems 4000 apart. For each golem, put a separate
+paused enemy Footman 585 east with current and maximum HP 220. Have each Footman deal 10 normal
+damage to its golem. In 1.29.2 the second golem issued no Hurl Boulder order at a hit spacing
+of 0.999 or 1.000 s. From 1.001 through 1.010 s both ordered, each 0.001 s after its hit.
+
+Removing the first caster, even killing it before the effect, did not release the second one.
+An order issued by the script or a first golem without mana left the second one free to cast.
+At 0.600 s spacing, replacing either bolt with Firebolt (`ACfb`) or giving Hurl Boulder (`ACtb`)
+to a Grunt as the second caster still suppressed the second order. Both cast at 1.200 s.
+The AI order path stores the interval on Neutral Hostile's player edict, separate from the
+caster's own cooldown. These controls cover only those two spells and that owner.
+
 **Hurl Boulder on a passing unit (#1125).** Give a lone unit a Move from (1600, -6400) toward (3728, -7024)
 on Lost Temple with TFT data. Leave the Rock Golem (`ngst`) at (1538, -7131) and its camp intact. In separate
 1.29.2 runs the golem chose these attacks. Times are seconds from creation to the first spell effect or melee hit.
@@ -145,11 +158,27 @@ Paladin to draw a boulder. Disabling the trolls' sleep at midnight reproduced th
 With the same three trolls, order Attack on the golem or Hold Position instead of Move. For either order
 the Footman drew a boulder at 150, 220 and 250 HP. At 103, 149, 251 and 420 it drew none in three seconds.
 
-`ai_boulder_target` checks this life band for a neutral Rock Golem's `ACtb` on a non-Hero moving, holding
-or in combat. During Move the golem also looks for camp mates attacking that same unit. For a non-Hero
-it approximates which mates were awake before the alert from their sleep permission and the hour. The
-support check ends with Move so even a lone golem can stun a Hero fighting back. `wc3_ai_cast_boulder.*`
-covers the orders, support and HP boundaries.
+At noon, place one Footman 130 east of a lone Rock Golem. At 220 HP, Attack and Hold Position gave
+the first hit on the golem at 0.717 and 0.836 s and order 852252 at 0.718 and 0.837. The effect came
+0.470 s after each order. Neither 149 nor 420 HP drew a throw. At 90 east a paused or disarmed
+Footman at 149, 220 or 5000 HP drew only melee. With a Forest Troll Berserker beside the golem, both
+the paused and disarmed Footmen drew a throw at 220 only. Run these fights separately (#1174).
+
+`ai_boulder_target` requires support for an opener even after Move ends. `ai_boulder_reply` checks
+the attacker on the hit itself, without requiring support. The automatic Attack cannot cancel the
+pending throw. On the midnight shore the native Footman hit and drew the order at 6.000 s, with the
+effect at 6.400. The first melee hit still depends on the chase (#1149).
+
+For a non-Hero the opener requires a camp mate that acquired the target itself. A paused troll
+or one occupied with a different enemy gave no help. Put a Berserker 100 east and 100 south of the
+golem, with a paused Footman 200 east and 300 south damaging it two seconds before the Peasant
+arrives. Kill the Footman at arrival or 0.45, 0.90, 1.35 or 1.80 s earlier. At noon all five cases
+and a sixth without the Footman gave a throw. Explicitly ordering the troll to attack the Peasant
+gave none in all six. At midnight the troll was asleep at arrival in all twelve trials.
+
+From 585 east, walking northwest, west or southwest gave the same split at noon. A Paladin on
+each route drew a throw even with an explicit order on the troll. Both units walking east out of
+contact drew none; native creeps still acquire them (#1201). Prior alertness is still approximated from the hour and sleep permission.
 
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and

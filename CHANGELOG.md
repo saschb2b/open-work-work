@@ -1309,7 +1309,7 @@ release, and saves from 0.3.0 no longer load.
 - **Buildings keep the space round a Town Hall clear, as in Warcraft III.** A Farm or any other building can no longer
   be placed flush against a Town Hall or a Gold Mine: the strip round them that units walk through stays unbuildable,
   so players and computer opponents always leave the workers a way round the hall
-  ([placement](docs/games/warcraft-3/building-construction.md#unbuildable-footprint-texels)).
+  ([placement](docs/games/warcraft-3/building-construction/unbuildable-footprint-texels.md)).
 - **Hiring from a guarded neutral building provokes its guards.** Mercenaries, Goblin Laboratory units and Tavern
   heroes could be bought beside a sleeping or idle camp with no reaction. The creeps within 600 of the building now
   wake and attack the unit that bought, as the game's own data asks; buying an item still disturbs nobody

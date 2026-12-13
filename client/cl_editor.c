@@ -89,6 +89,8 @@ uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, voi
 }
 
 static void CL_EditorListMaps(void (*callback)(cstring_t path, void *user), void *user) { FS_ListMaps(callback, user); }
+bool CL_EditorPickMap(string_t out, uint32_t size) { return CL_PickPath(PICK_MAP, out, size); }
+bool CL_EditorImportMap(cstring_t disk, string_t out, uint32_t size) { return FS_ImportUserMap(disk, "", out, size); }
 
 /* Run the editor in this window until it closes; get is the module's entry point. Returns the exit status. */
 int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
@@ -114,6 +116,8 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .Reply = CL_EditorBridgeReply,
         .BridgeBusy = CL_EditorBridgeBusy,
         .ClearText = Cbuf_Clear,
+        .PickMapFile = CL_EditorPickMap,
+        .ImportMap = CL_EditorImportMap,
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();
@@ -138,6 +142,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
                 event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || event.window.event == SDL_WINDOWEVENT_MOVED))
                 re.WindowChanged();
             ed.Event(&event);
+            if (event.type == SDL_DROPFILE) SDL_free(event.drop.file); /* SDL hands the dropped path to the program */
         }
         /* The buffer runs once a frame, so a script's wait holds it to the next frame: a command file that came runs
          * itself (it used to run a second time here, and its first wait went by in the same frame). Then what the

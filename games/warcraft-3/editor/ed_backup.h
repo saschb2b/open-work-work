@@ -13,5 +13,7 @@
  * file yet, or ed_backup is 0) or the copy was written; false, with World Editor's error on the status bar, when it
  * was not: the save then does not happen, and the file stays as it was. */
 bool Ed_Backup(cstring_t disk);
+/* The file at disk copied to to, byte for byte; false when either side fails (ed_orig.c copies with it too). */
+bool Ed_BackupCopy(cstring_t disk, cstring_t to);
 
 #endif
