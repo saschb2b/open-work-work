@@ -189,11 +189,16 @@ with probe maps `ims2.j` and `aq.j` (in the spells workers' notes, run through `
 | `slowoff` at 0 s, `slowon` at 6 s (Sorceress beside two enemy Footmen) | true, true | no Slow until 6.48 s, then every 1.6 s |
 | `healoff` at 0 s, `healon` at 5 s (Priest beside a wounded Footman) | true, true | no Heal until 5.52 s, then every 1.5 s |
 | `curseoff`/`curseon`, `faeriefireoff`/`faeriefireon`, `bloodlustoff`/`bloodluston`, `innerfireon` | true | the spell cast by autocast within 4 s |
+| `healon` (Priest, Heal on from birth), `innerfireoff` (Inner Fire off) | false | nothing (probe `aq2.j`) |
+
+Each order that returned true changed the state: the units' `auto` cell turns Slow, Heal, Curse, Faerie Fire and
+Bloodlust on at birth, and Inner Fire and Raise Dead start off. One that would change nothing is refused.
 
 `unit_issueimmediateorder` (`m_unit.c`) hands an order no spell casts to `unit_toggle_order`, which finds the unit's
 toggle or `AB_SPELL` autocast that names it on or off (`S_UnitAbilityForOrder` with `toggle`, `S_ToggleOrder`). A
-toggle's own procedure answers it; an autocast goes to `G_SetUnitAutocast`, the right-click's switch, and the order
-is published as the right-click publishes it. The unit keeps its current order. Raise Dead's and Carrion Beetles'
+toggle's own procedure answers it; an autocast is refused when `G_UnitAutocastIsOn` already answers as the order
+asks, and otherwise goes to `G_SetUnitAutocast`, the right-click's switch, and the order is published as the
+right-click publishes it. The unit keeps its current order. Raise Dead's and Carrion Beetles'
 on and off orders pass, though a script cannot cast them ([script orders](raise-dead.md#script-orders)). Before
 issue #709 a script's autocast orders returned false and changed nothing. Test: `t_script_autocast_order.c`.
 

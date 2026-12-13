@@ -1224,6 +1224,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     }
     if (!strcmp(order, "attack")) {
         order_attackmove(self, waypoint);
+        self->movement->group_speed = group_speed; /* #792: a group's attack-move keeps formation; it dropped the cap */
         return true;
     }
     return false;
@@ -1439,10 +1440,10 @@ bool G_IssueUnitPointOrder(edict_t *self, cstring_t order, vec2_t const *point,
                                   group_speed, 0, NULL);
 }
 
-bool G_IssueGroupMoveOrder(edict_t *self, vec2_t const *slot, bool queue,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal) {
-    return group_goal && unit_issue_point_order(self, "move", slot, queue, issuer_player,
+bool G_IssueGroupPointOrder(edict_t *self, cstring_t order, vec2_t const *slot, bool queue,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal) {
+    return group_goal && unit_issue_point_order(self, order, slot, queue, issuer_player,
                                                group_speed, group_move_id, group_goal);
 }
 
@@ -1453,7 +1454,7 @@ static bool unit_start_next_queued_order(edict_t *self) {
     while (unit_queue_pop(self, &queued)) {
         if (queued.target_type == UNIT_ORDER_TARGET_POINT) {
             if (unit_issueorder_now(self, queued.order, &queued.point, queued.group_speed)) {
-                if (!strcmp(queued.order, "move") && self->movement) {
+                if ((!strcmp(queued.order, "move") || !strcmp(queued.order, "attack")) && self->movement) {
                     self->movement->group_move_id = queued.group_move_id;
                     self->movement->group_goal = queued.group_goal;
                     self->movement->group_speed_checked = false;
@@ -1644,15 +1645,17 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
  * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
  * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
- * as 1.29.2 takes them from a script (autocast.md#script-orders). It is instant: the unit keeps its current order.
+ * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
+ * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
  * Unhandled when the unit has neither with that order. Toggles were refused before issue #480, autocasts before #709. */
 static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    bool const on = S_ToggleOrderState(toggle, order) == 1;
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
-        !G_SetUnitAutocast(self, toggle, S_ToggleOrderState(toggle, order) == 1)) return ABILITY_ORDER_REJECTED;
+        G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     return ABILITY_ORDER_ACCEPTED;
 }

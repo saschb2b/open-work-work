@@ -25,6 +25,10 @@ The game log is `build/logs/retail.log`.
   command run beside the game with `DISPLAY` and `WINEPREFIX` set to the run's, for XTest clicks (`libXtst` through
   `ctypes`) and screenshots (`ffmpeg -f x11grab -i $DISPLAY`). The run ends when the driver does, or at `--timeout`.
   Use `--fullscreen` for clicks: in windowed mode 1.29.2 maps the mouse wrongly, and fullscreen clicks land 1:1.
+- **Clicks the map asks for** need no driver: with `--clicks NAME` the run reads the map's `PreloadGenEnd("NAME")`
+  file at every poll and clicks each `CLICK <n> <button> <x> <y>` line numbered above the last one done (button 1
+  left, 3 right, screen pixels; `tools/oww_clicks.py`). A probe sets up a scene, asks for the click, and logs what the
+  player's order did: [a selection's move](games/warcraft-3/group-order-spread.md) is measured this way.
 - Arguments after `--` go to the game, for example `-- -nativefullscr`.
 
 ## What stops what

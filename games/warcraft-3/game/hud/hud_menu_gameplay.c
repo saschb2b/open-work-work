@@ -41,10 +41,9 @@ static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *s
     return copy;
 }
 
-/* Subgroup order in Enhanced Tooltips' place, the Formation toggle and Health Bars in their own below it, Automatically
- * Save Replays below Health Bars, then Custom Keyboard Shortcuts and Difficulty in their own places below: the copies
- * then stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's value and the popup rows
- * follow. */
+/* Enhanced Tooltips, Subgroup order, the Formation toggle and Health Bars in their own places, Automatically Save
+ * Replays below Health Bars, then Custom Keyboard Shortcuts and Difficulty in their own places below: the copies then
+ * stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's value and the popup rows follow. */
 static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
     frameDef_t *box, *text, *keys, *kval, *label, *value;
     if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->FormationToggleCheckBox || !o->HealthBarsCheckBox ||
@@ -53,7 +52,7 @@ static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
         fprintf(stderr, "WC3 menu: GameplayPanel has no checkbox rows to place Automatically Save Replays among\n");
         return;
     }
-    UI_TakePlace(o->SubgroupCheckBox, o->TooltipsCheckBox, NULL, NULL);
+    UI_SetGameMenuOptionsControl(o->TooltipsCheckBox, &options_controls[OPTC_TOOLTIPS]);
     UI_SetGameMenuOptionsControl(o->SubgroupCheckBox, &options_controls[OPTC_SUBGROUP_ORDER]);
     UI_SetGameMenuOptionsControl(o->FormationToggleCheckBox, &options_controls[OPTC_FORMATION_TOGGLE]);
     UI_SetGameMenuOptionsControl(o->HealthBarsCheckBox, &options_controls[OPTC_HEALTH_BARS]);
@@ -80,12 +79,8 @@ void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *cli
  * client's popups, go below Difficulty: each a copy of DifficultyLabel and of EscOptionsShadowsMenu (race-themed art),
  * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
-    frameDef_t *const dead[] = { /* nothing behind them yet (docs/gameplay-and-sound-options.md#removed-retail-rows) */
-        o->TooltipsCheckBox, o->TooltipsLabel,
-    };
     frameDef_t *above;
     UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */
-    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) UI_SetHidden(dead[i], true);
     UI_SetGameMenuOptionsControl(o->MouseScrollSlider, &options_controls[OPTC_MOUSE_SCROLL]);
     UI_SetGameMenuOptionsControl(o->MouseScrollDisable, &options_controls[OPTC_EDGE_SCROLL]);
     UI_SetGameMenuOptionsControl(o->KeyScrollSlider, &options_controls[OPTC_KEY_SCROLL]);

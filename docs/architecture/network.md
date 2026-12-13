@@ -565,8 +565,9 @@ host address across refreshes while that host remains listed.
 
 The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\value` list: `hostname`, `mapname`,
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
-reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), and for a running game
-`game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
+reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), `host` (the host player's
+name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), and for a
+running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
 as 0, so a key is added without a protocol bump: an older client skips it and an older host's games read as 0.
 
 Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
@@ -677,6 +678,14 @@ the game makes it an observer. Retail's behaviour and the flow are in
 The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TEXT` strings whose frame value names
 the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
 chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
+
+## Tooltip detail (protocol 55)
+
+A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the
+part the client hides while the player's `cl_enhanced_tooltips` is 0 ([Enhanced
+Tooltips](../gameplay-and-sound-options.md#enhanced-tooltips)). The game writes both forms in one text, so each
+player's client chooses for itself and the server needs no setting of the player's. A v54 client draws the bytes as
+boxes and shows the detail.
 
 ## Window refresh (protocol 49)
 

@@ -4,9 +4,11 @@
  * maps ims2.j and aq.j (docs/games/warcraft-3/autocast.md#script-orders): IssueImmediateOrder(necro, "raisedeadon")
  * returned true and the Necromancer then raised a corpse by autocast; "slowoff", "slowon", "healoff", "healon",
  * "curseoff", "curseon", "faeriefireoff", "faeriefireon", "bloodlustoff", "bloodluston" and "innerfireon" all
- * returned true, a Sorceress whose Slow a script turned off cast nothing until "slowon", and a Priest whose Heal it
- * turned off healed again 0.5 s after "healon". The engine refused them. Each test orders through the natives' entry
- * point (G_IssueImmediateOrderById with G_StringOrderId's id). */
+ * returned true, each switching the autocast, a Sorceress whose Slow a script turned off cast nothing until "slowon",
+ * and a Priest whose Heal it turned off healed again 0.5 s after "healon". An order that would change nothing was
+ * refused (probe aq2.j): "healon" on a Priest whose Heal is on from birth and "innerfireoff" on one whose Inner Fire
+ * is off returned false. The engine refused them all. Each test orders through the natives' entry point
+ * (G_IssueImmediateOrderById with G_StringOrderId's id). */
 
 #include "test.h"
 #include "../skills/s_skills.h"
@@ -76,15 +78,16 @@ TEST(wc3_script_autocast_order, raisedeadon_and_off_switch_the_autocast) {
     sao_end(&fix);
 }
 
-/* slowoff is taken on a Sorceress whose Slow is off, as the right-click's switch takes it; slowon turns it on and
- * slowoff off again. */
+/* slowon turns Slow's autocast on and slowoff off; each is refused when the autocast already is so. */
 TEST(wc3_script_autocast_order, slowoff_and_on_switch_the_autocast) {
     saoFix_t fix;
     edict_t *sorc = sao_begin(&fix, SAO('h', 's', 'o', 'r'), &sao_sorc);
     G_SetUnitAutocast(sorc, SAO_SLOW, false);
-    T_ASSERT(G_IssueImmediateOrderById(sorc, G_StringOrderId("slowoff")));
+    T_ASSERT(!G_IssueImmediateOrderById(sorc, G_StringOrderId("slowoff")));
     T_EQ(sao_autocast(sorc), 0);
     T_ASSERT(G_IssueImmediateOrderById(sorc, G_StringOrderId("slowon")));
+    T_EQ(sao_autocast(sorc), SAO_SLOW);
+    T_ASSERT(!G_IssueImmediateOrderById(sorc, G_StringOrderId("slowon")));
     T_EQ(sao_autocast(sorc), SAO_SLOW);
     T_ASSERT(G_IssueImmediateOrderById(sorc, G_StringOrderId("slowoff")));
     T_EQ(sao_autocast(sorc), 0);
