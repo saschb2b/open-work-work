@@ -1207,8 +1207,9 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
 
     target = *point;
+    /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
     if (!G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
-        CM_ClosestPathablePointForRadiusFlags(point, self->collision, M_UnitStaticPathingFlags(self), &target);
+        M_MoveStandPoint(self, point, &target);
     waypoint = Waypoint_addShared(&target);
     if (!waypoint) return false;
     if (!strcmp(order, "patrol")) {

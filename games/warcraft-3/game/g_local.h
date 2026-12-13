@@ -3913,6 +3913,7 @@ void unit_changeangle_towards_point_worker(edict_t *, vec2_t const *);
 void unit_changeangle_for_radius(edict_t *, float);
 void unit_changeangle_for_radius_worker(edict_t *, float);
 bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
+bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
