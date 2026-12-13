@@ -278,8 +278,7 @@ TEST(wc3_ai_cast_area, channelled_blizzard_is_cast_and_held) {
     edict_t *caster = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_snow), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
 
     (void)two;
-    T_ASSERT(aa_first_hit(caster, one));
-    aa_run(AA_WAIT);
+    aa_run(AA_WAIT); /* it casts as it takes the Footmen on, before its first swing (#912) */
     T_FEQ(caster->mana.value, AA_MANA - AA_SNOW_COST, 0.5f);
     T_ASSERT(S_SpellIsChanneling(caster));
     T_ASSERT(!aa_attacks(caster, one));

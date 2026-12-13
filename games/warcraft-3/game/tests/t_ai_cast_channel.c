@@ -190,8 +190,7 @@ TEST(wc3_ai_cast_channel, computer_archmage_holds_blizzard_for_its_duration) {
 
     level.bots[AK_BOT].player = &game.clients[AK_BOT].ps;
     captain->units = gi.MemAlloc(sizeof(edict_t *)); ARRAY_COUNT(captain->units) = 1; captain->units[0] = mage;
-    T_ASSERT(ak_first_hit(mage, one));
-    T_ASSERT(ak_spent(mage, AK_MANA));
+    T_ASSERT(ak_spent(mage, AK_MANA)); /* as he takes the Footman on, before his first swing (#912) */
     T_FEQ(mage->mana.value, AK_MANA - AK_SNOW_COST, 0.5f);
     T_ASSERT(S_SpellIsChanneling(mage));
 
@@ -208,12 +207,14 @@ TEST(wc3_ai_cast_channel, computer_archmage_holds_blizzard_for_its_duration) {
     T_FEQ(Vector2_distance(&mage->s.origin2, &spot), 0.0f, 0.5f);
     T_ASSERT(!S_SpellIsChanneling(mage));
 
-    /* Back from the channel he acquires again; his next Blizzard may follow at once, its cooldown is long over. */
+    /* Back from the channel he acquires again; his next Blizzard may follow at once, its cooldown is long over, as
+     * he takes the Footmen on (#912): either he attacks or he storms them again for the row's cost. */
     FOR_LOOP(i, AK_FIGHT) {
-        if (mage->currentmove && mage->currentmove->proc == CAbilityAttack) break;
+        if ((mage->currentmove && mage->currentmove->proc == CAbilityAttack) || S_SpellIsChanneling(mage)) break;
         ak_run(1);
     }
-    T_ASSERT(mage->currentmove && mage->currentmove->proc == CAbilityAttack);
+    T_ASSERT((mage->currentmove && mage->currentmove->proc == CAbilityAttack) ||
+             (S_SpellIsChanneling(mage) && fabsf(mage->mana.value - (AK_MANA - 2.0f * AK_SNOW_COST)) < 0.5f));
     gi.MemFree(captain->units); captain->units = NULL; ARRAY_COUNT(captain->units) = 0;
     ak_end(w);
 }
@@ -224,8 +225,7 @@ TEST(wc3_ai_cast_channel, creep_blizzard_keeps_its_guard_in_combat) {
     edict_t *one, *two, *mage = ak_blizzard_scene(PLAYER_NEUTRAL_AGGRESSIVE, &one, &two);
 
     G_CreepGuardInit(mage);
-    T_ASSERT(ak_first_hit(mage, one));
-    T_ASSERT(ak_spent(mage, AK_MANA));
+    T_ASSERT(ak_spent(mage, AK_MANA)); /* as it takes the Footman on, before its first swing (#912) */
     T_ASSERT(S_SpellIsChanneling(mage));
     ak_run(30);
     T_ASSERT(S_SpellIsChanneling(mage));

@@ -304,6 +304,10 @@ void ai_stand(edict_t *self) {
     order_attack(self, best);
     if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack)
         G_CreepGuardAutoCombat(self);
+    /* Fix (#912): a computer's or a creep's first cast turn of a fight came once its own first swing had hit, after
+     * the enemy's first hit as often as not. 1.29.2's creep healers ordered their first heal 0.04 to 0.45 s into the
+     * fight, before anyone was hit: the fight's first turn is the one that takes the enemy on. */
+    S_TryUnitAICast(self);
 }
 
 void ai_birth(edict_t *self) {
