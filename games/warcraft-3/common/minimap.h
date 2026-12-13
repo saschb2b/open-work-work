@@ -30,18 +30,24 @@ static inline wc3MinimapContact_t wc3_minimap_contact_get(uint16_t flags) {
 #define WC3_MINIMAP_BUILDING_SIZE 0.005f // UI canvas units; an ordinary contact that is a building
 
 /* Capture-calibrated UI-canvas footprint shared by minimap contacts and their alerts. A creep camp's is its weakest
- * tier's; the entity's scale grows it. */
+ * tier's; the entity's scale grows it. The Hero's follows the map's size: wc3_minimap_hero_size. */
 static inline float wc3_minimap_contact_size(wc3MinimapContact_t contact) {
     switch (contact) {
     case WC3_MINIMAP_CONTACT_UNIT: return 0.002f;
     case WC3_MINIMAP_CONTACT_CREEP_CAMP: return 0.0155f;
-    case WC3_MINIMAP_CONTACT_HERO: return 0.014f;
     case WC3_MINIMAP_CONTACT_GOLD_MINE:
     case WC3_MINIMAP_CONTACT_GOLD_ENTANGLED:
     case WC3_MINIMAP_CONTACT_GOLD_HAUNTED:
     case WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING: return 0.0105f;
     default: return 0.0f;
     }
+}
+
+/* The Hero marker's side in UI units on a map `map_tiles` across (the terrain's larger side, margins included): 1.29.2
+ * drew it 24, 12 and 6 px wide at 800x600 on maps of 32, 64 and 128 tiles (#825); it was 0.014 on every map. */
+#define WC3_MINIMAP_HERO_SPAN 1.13f // UI units x tiles; retail's lit 0.768 over our texture's lit 0.68 of its quad
+static inline float wc3_minimap_hero_size(float map_tiles) {
+    return map_tiles > 0.0f ? WC3_MINIMAP_HERO_SPAN / map_tiles : 0.0f;
 }
 
 /* Which pass draws a contact: a creep camp's disc first, under the mine or neutral building beside it, as a 1.29.2

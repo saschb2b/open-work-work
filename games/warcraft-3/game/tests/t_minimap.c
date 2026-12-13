@@ -22,7 +22,6 @@ TEST(wc3_minimap, marker_sizes_match_retail_capture_calibration) {
     vec2_t const building = { WC3_MINIMAP_BUILDING_SIZE, WC3_MINIMAP_BUILDING_SIZE };
     vec2_t const camp = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_CREEP_CAMP);
     vec2_t const special = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_GOLD_MINE);
-    vec2_t const hero = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_HERO);
 
     T_FEQ(unit.x, 0.002f, 0.000001f);
     T_FEQ(unit.y, 0.002f, 0.000001f);
@@ -30,16 +29,15 @@ TEST(wc3_minimap, marker_sizes_match_retail_capture_calibration) {
     T_FEQ(building.y, 0.005f, 0.000001f);
     T_FEQ(special.x, 0.0105f, 0.000001f);
     T_FEQ(special.y, 0.0105f, 0.000001f);
-    T_FEQ(hero.x, 0.014f, 0.000001f);
-    T_FEQ(hero.y, 0.014f, 0.000001f);
     T_FEQ(camp.x, 0.0155f, 0.000001f);
     T_FEQ(camp.y, 0.0155f, 0.000001f);
+    /* The Hero's follows the map's size: t_minimap_hero_size.c. */
 
-    rect_t const marker = wc3_minimap_marker_rect(&(vec2_t){ 0.5f, 0.25f }, WC3_MINIMAP_CONTACT_HERO);
-    T_FEQ(marker.x, 0.493f, 0.000001f);
-    T_FEQ(marker.y, 0.243f, 0.000001f);
-    T_FEQ(marker.w, 0.014f, 0.000001f);
-    T_FEQ(marker.h, 0.014f, 0.000001f);
+    rect_t const marker = wc3_minimap_marker_rect(&(vec2_t){ 0.5f, 0.25f }, WC3_MINIMAP_CONTACT_GOLD_MINE);
+    T_FEQ(marker.x, 0.49475f, 0.000001f);
+    T_FEQ(marker.y, 0.24475f, 0.000001f);
+    T_FEQ(marker.w, 0.0105f, 0.000001f);
+    T_FEQ(marker.h, 0.0105f, 0.000001f);
 }
 
 TEST(wc3_minimap, ordinary_color_policy_keeps_self_white) {

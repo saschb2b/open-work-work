@@ -1304,10 +1304,13 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
         if (entity->tint_valid) color = entity->tint;
         size *= entity->scale;
         break;
-    case WC3_MINIMAP_CONTACT_HERO:
+    case WC3_MINIMAP_CONTACT_HERO: {
+        vec2_t const span = R_WorldSize(); /* the whole terrain: the probe's playable area did not change the size */
         texture = minimap_special[contact];
+        size = wc3_minimap_hero_size(MAX(span.x, span.y) / TILE_SIZE);
         if (R_MinimapUsesAllianceColors()) color = R_MinimapAllianceColor(entity);
         break;
+    }
     case WC3_MINIMAP_CONTACT_GOLD_MINE:
     case WC3_MINIMAP_CONTACT_GOLD_ENTANGLED:
     case WC3_MINIMAP_CONTACT_GOLD_HAUNTED:
