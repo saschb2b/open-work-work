@@ -260,7 +260,8 @@ float UI_MultiboardBottom(gameClient_t *client);
 void UI_WriteFrameValue(frameDef_t const *frame, float value);
 void UI_WriteFrameWithChildrenSizedToText(uiSizeToTextParams_t const *params);
 uint32_t UI_GetWrittenFrameNumber(frameDef_t const *frame);
-uint32_t UI_WrittenTarget(frameDef_t const *frame, frameDef_t const *target); /* hud_frame_target.c */
+uint32_t UI_WrittenTarget(frameDef_t const *frame, frameDef_t const *target); /* hud_gates.c */
+color32_t UI_ButtonDisabledText(frameDef_t const *button); /* hud_gates.c */
 
 /* Theme (hud_write.c) */
 cstring_t Theme_String(cstring_t key, cstring_t def);

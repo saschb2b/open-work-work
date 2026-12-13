@@ -12,12 +12,14 @@ extern char test_forwarded_command[128];
 
 /* The panel (frame 1, the window's area), Save (2) and Delete (3) buttons, the name box (4) with its text (5) and a
  * two-row list (6) filling the box, laid out in canvas units at x 0.05..0.25: Save y 0.05, Delete 0.10, the box 0.15,
- * the rows 0.22 and 0.27. */
+ * the rows 0.22 and 0.27; Save's text (7) is white and greys to WG_GREY while Save is disabled. */
+#define WG_GREY MAKE(color32_t, 128, 128, 128, 255) // the Save button's disabledText, its FDF FontDisabledColor
+
 static void wg_send(uint32_t id) {
     uint8_t buf[4096], arena[256] = { 0 };
     sizeBuf_t sb;
     uiFrame_t empty = { 0 };
-    uiGlueTextButton_t button = { 0 };
+    uiGlueTextButton_t button = { .disabledText = WG_GREY };
     uiLabel_t label = { 0 };
     uiEditBox_t edit = { .textColor = COLOR32_WHITE, .cursorColor = COLOR32_WHITE, .maxChars = 63, .enterTarget = 2,
                          .enables = 2 };
@@ -37,6 +39,8 @@ static void wg_send(uint32_t id) {
           &label, sizeof(label), 0.15f, 0.04f },
         { { .number = 6, .flags = { .type = FT_LISTBOX }, .text = (cstring_t)(uintptr_t)at[3] },
           &list, sizeof(list), 0.22f, 0.10f },
+        { { .number = 7, .parent = 2, .flags = { .type = FT_TEXT }, .color = COLOR32_WHITE },
+          &label, sizeof(label), 0.05f, 0.04f },
     };
     SZ_Init(&sb, buf, sizeof(buf));
     MSG_WriteByte(&sb, svc_window); MSG_WriteByte(&sb, UI_WINDOW_OPEN);
@@ -71,6 +75,7 @@ TEST(net, window_gates_grey_save_until_a_name_and_delete_until_a_row) {
     test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
     wg_send(71);
     T_ASSERT(!wg_enabled(SAVE)); /* the box is empty */
+    T_EQ(SCR_Frame(7)->color.r, WG_GREY.r);
     T_ASSERT(!wg_enabled(DELETE)); /* no row is picked at first */
     T_STREQ(wg_click(0.07f), "");
     T_STREQ(wg_click(0.12f), "");
@@ -96,6 +101,7 @@ TEST(net, window_gates_typing_enables_save_only_and_enter_saves) {
     T_ASSERT(CL_WindowTextInput("Mine"));
     wg_click(0.40f); /* elsewhere: lays the window out again */
     T_ASSERT(wg_enabled(SAVE));
+    T_EQ(SCR_Frame(7)->color.r, 255); /* its own colour again */
     T_ASSERT(!wg_enabled(DELETE)); /* typing picks no replay */
     wg_click(0.17f);
     test_forwarded_command[0] = '\0';

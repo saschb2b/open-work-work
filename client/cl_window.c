@@ -838,6 +838,18 @@ static void CL_WindowPopupPick(clientWindow_t *window, vec2_t const *point) {
     Cmd_ForwardToServer(text);
 }
 
+/* A glue button a gate disables draws its text in the colour the game sent for it, as the game itself paints the text of
+ * a button it disables; the layout is parsed again before each draw, so enabling it again restores the label's own. */
+static void CL_WindowGreyLabel(uiFrame_t const *button) {
+    uiGlueTextButton_t const *wire = button->buffer.data;
+    if (button->flags.type != FT_GLUETEXTBUTTON || !wire || button->buffer.size < sizeof(*wire) ||
+        !(wire->disabledText.r | wire->disabledText.g | wire->disabledText.b | wire->disabledText.a)) return;
+    FOR_LOOP(i, SCR_NumFrames()) {
+        uiFrame_t *label = SCR_Frame(i);
+        if (label && label->parent == button->number && label->flags.type == FT_TEXT) label->color = wire->disabledText;
+    }
+}
+
 /* A button an edit box or a list gates (uiEditBox_t.enables, uiListBox_t.enables) is enabled only while every gate on it
  * holds, its box some text and its list a selected row, as 1.29.2 greyed Save Replay's Save and Delete (#843). The
  * layout is the server's copy and the typed text and picked row are the client's, so this runs after they are written
@@ -858,7 +870,7 @@ static void CL_WindowApplyGates(void) {
         }
         if (!target || !(button = SCR_Frame(target))) continue;
         if (!pass) button->flagsvalue &= ~UIFRAME_DISABLED;
-        else if (!open) button->flagsvalue |= UIFRAME_DISABLED;
+        else if (!open) button->flagsvalue |= UIFRAME_DISABLED, CL_WindowGreyLabel(button);
     }
 }
 

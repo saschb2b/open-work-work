@@ -308,6 +308,7 @@ static uiGlueTextButton_t MakeGlueTextButton(frameDef_t const *frame) {
         .disabledPushed = MakeButtonBackdrop(frame, UI_ButtonStateName(disabled_pushed, disabled)),
         .highlight = MakeButtonHighlight(frame, highlight),
         .pushedTextOffset = frame->Button.PushedTextOffset,
+        .disabledText = UI_ButtonDisabledText(frame),
     };
 
     if (!result.pushed.Background && !result.pushed.EdgeFile) result.pushed = result.normal;

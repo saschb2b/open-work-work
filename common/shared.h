@@ -1384,6 +1384,7 @@ typedef struct {
     uiBackdrop_t disabledPushed;
     uiHighlight_t highlight;
     vec2_t pushedTextOffset;
+    color32_t disabledText; /* its text child's FDF FontDisabledColor, drawn while a gate disables it; 0 none (protocol 61) */
 } uiGlueTextButton_t;
 
 typedef struct {
