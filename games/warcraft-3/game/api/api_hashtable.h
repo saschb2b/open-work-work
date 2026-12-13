@@ -154,9 +154,12 @@ uint32_t G_JassHandleSerial(handle_t value) {
     return hashtable_is_edict(value, NULL) ? (ent->inuse ? ent->serial : ~ent->serial) : 0;
 }
 
-/* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. */
+/* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum
+ * answers its integer, as 1.29.2 does: GetHandleId(GetGameSpeed()) is 2 at Fast. It answered a handle number made
+ * from the payload's address (issue #836). */
 uint32_t GetHandleId(jass_t *j) {
-    return jass_pushinteger(j, (int32_t)hashtable_handle_id(jass_checkidentity(j, 1, "handle")));
+    int32_t const *value = jass_tovaluehandle(j, 1);
+    return jass_pushinteger(j, value ? *value : (int32_t)hashtable_handle_id(jass_checkidentity(j, 1, "handle")));
 }
 
 uint32_t StringHash(jass_t *j) {
