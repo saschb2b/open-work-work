@@ -14,7 +14,7 @@ and current order every 0.02 s (`PreloadGenEnd`), the method of
 |---|---|
 | Turn | A caster facing away from its target turns at its `turnRate`, which is radians per 0.03 s movement update. The cast starts on the update that brings its facing within **11.7 degrees** of the target: 11.6 degrees cast at once and 11.8 turned first. The tolerance was the same at turn rates 0.3, 0.5 and 0.6. It is not the attack's half angle. A caster already within it starts inside the order call. |
 | Cast point | The effect comes the caster's `castpt` after the cast starts: Paladin 0.5 s, Archmage 0.3 s, Mountain King and Lich 0.4 s. A caster still outside the tolerance keeps turning meanwhile. |
-| Effect | Mana is spent and the cooldown starts at the effect, not at the order. |
+| Effect | The `SPELL_EFFECT` triggers run, then the mana is spent and the cooldown starts and the effect lands, not at the order ([what an EFFECT trigger sees](#what-an-effect-trigger-sees-and-does)). |
 | Backswing | The order stays the spell's for the caster's `castbsw` after the effect: Paladin 1.67 s, Mountain King 0.5 s, Lich 1.1 s. Then the caster stands and its order is 0. |
 | A stop or a new order in the cast point | No effect, no mana spent. |
 | A new order in the backswing | Cuts it: the unit moves at once. |
@@ -44,9 +44,35 @@ run out and once stopped:
 | A Channel (`ANcl`) with no target, ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
-whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none. The mana is
-spent after the `SPELL_EFFECT` handlers ran: Divine Shield's caster had 255 mana at its EFFECT and 230 at its
-FINISH ([#643](https://github.com/saschb2b/open-work-work/issues/643): the engine spends it before).
+whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
+
+### What an EFFECT trigger sees and does
+
+The `SPELL_EFFECT` handlers run before anything of the effect happens, then the mana is spent. Measured with
+`GetUnitState(UNIT_STATE_MANA)`, `BlzGetUnitAbilityCooldownRemaining`, the caster's `BHds` level and the target's
+life read inside the handlers (probe maps `e643*.j`):
+
+| Case | At `SPELL_EFFECT` | After the handlers |
+|---|---|---|
+| Divine Shield (instant) | 300 mana, cooldown 0, no `BHds` | 275 mana, 35 s cooldown, `BHds` |
+| Holy Light (cast point) | 300 mana, cooldown 0, the target at 100 life | 235 mana, the target at 300 |
+| Storm Bolt | 270 mana, cooldown 0 | 195 mana, 8.5 s cooldown |
+| A handler sets the caster's mana to 10 | | 0 mana (not below, not refused); the effect and the cooldown happen |
+| A handler kills the caster (Divine Shield, Holy Light) | | `ENDCAST` alone at once; the mana is spent; no effect, no cooldown; the order native still returned true |
+| A handler stops a cast-point caster (Holy Light, Blizzard) | | `ENDCAST` alone inside the stop; the mana is spent; no effect, no cooldown |
+| A handler stops an instant caster (Divine Shield) | | `ENDCAST` alone inside the stop; the mana is spent, the shield and the cooldown happen |
+| A handler removes Storm Bolt's target | | the mana is spent and the cooldown starts |
+
+The engine does the same ([#643](https://github.com/saschb2b/open-work-work/issues/643)): `spell_effect_due`
+(`s_spell.c`) publishes `SPELL_EFFECT` and runs the queued triggers at once through `G_RunEventsNow` (`g_events.c`),
+which dispatches the queue in order with each trigger's actions run inside the dispatch
+(`jass_calltriggerevent_now`), so earlier queued events, an instant spell's `CHANNEL` and `CAST`, still come first.
+It works from inside another trigger's action too (a spell cast by a trigger) and stops nesting at 16 casts deep.
+Then `spell_pay` spends the cost down to 0, and the cast goes on to its cooldown (`spell_commit`) and its effect
+unless the caster died or was removed, or, for a cast-point cast (`spell_effect_cast`, the resolving thinker), the
+caster left its cast pose or goal; such a cast ends with `ENDCAST` alone and the order stays taken (`SPELL_CUT`). A
+unit target a handler removed, or killed when the spell does not take the dead, gets no `A_EXECUTE`; the cooldown
+still starts (the killed target is not measured).
 
 ### Instant spells
 
@@ -97,8 +123,8 @@ refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t
 - Blink took effect 0.33 s after the order, its `Dur1`, not the Warden's 0.5 s `castpt`.
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
   `Animnames`.
-- The mana is spent before the `SPELL_EFFECT` handlers run, not after
-  ([#643](https://github.com/saschb2b/open-work-work/issues/643)).
+- An instant spell whose `SPELL_EFFECT` handler stops its caster fires `FINISH` and `ENDCAST` after its effect;
+  1.29.2 fires `ENDCAST` alone, inside the stop.
 - A stop or a new order during the cast point or the backswing fires `ENDCAST` on the next frame (the thinker sees
   the order then), not inside the order; a cut channel fires it inside the order.
 
@@ -137,4 +163,5 @@ A computer's cast or an autocast in the middle of an attack interrupts it: `S_Tr
 All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188), and a
 channeling caster's target (version 190).
 
-Tests: `games/warcraft-3/game/tests/t_spell_cast_point.c`, `games/warcraft-3/game/tests/t_spell_lifecycle_events.c`.
+Tests: `games/warcraft-3/game/tests/t_spell_cast_point.c`, `games/warcraft-3/game/tests/t_spell_lifecycle_events.c`,
+`games/warcraft-3/game/tests/t_spell_effect_mana.c` (what an EFFECT trigger sees and does).
