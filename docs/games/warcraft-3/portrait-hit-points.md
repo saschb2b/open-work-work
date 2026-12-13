@@ -35,9 +35,10 @@ The game sets `UILABEL_HIDE_OVERFLOW` on both portrait labels, and the client (`
 `client/cl_scrn.c`) skips such a label when its one-line width is more than its frame's. Before issue #732 the client
 drew it centred and cut at both ends, in a frame 0.0835 wide. The flag is protocol 57.
 
-Our renderer spaces glyphs by their advance, so every `NNNNN / NNNNN` is as wide as every other (87 pixels) and every
-`NNNNNN / NNNNNN` 103: we show all five-digit pairs, `20000 / 20000` too, and drop all six-digit ones, `111111 /
-111111` too. Spacing glyphs as 1.29.2 does is [issue #953](https://github.com/saschb2b/open-work-work/issues/953).
+The renderer spaces glyphs by their ink box too ([text glyph spacing](../../text-glyph-spacing.md)). Before
+[issue #953](https://github.com/saschb2b/open-work-work/issues/953) it spaced them by their advance, so every
+`NNNNN / NNNNN` was as wide as every other (87 pixels) and every `NNNNNN / NNNNNN` 103: it showed all five-digit pairs,
+`20000 / 20000` too, and dropped all six-digit ones, `111111 / 111111` too.
 
 ## How it was measured
 

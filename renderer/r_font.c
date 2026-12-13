@@ -116,10 +116,20 @@ retry:
         goto retry;
     }
 
-    /* adjust glyph yoffsets and xadvance */
+    /* Lift glyphs onto the baseline and step each by its ink box. 1.29.2 sets a glyph by its glyf box, xMin to xMax,
+     * drawn from the pen, not by its advance; only a glyph without an outline, a space, steps by its advance
+     * (#905, #953; docs/text-glyph-spacing.md). Every glyph stepped by its advance here, so FRIZQT text ran 5-10 %
+     * wider than 1.29.2's and each digit took a 640-unit cell where '1' has 282 units of ink. */
+    float const scale = stbtt_ScaleForPixelHeight(&font->stbfont, px_height);
     for (int i = 0; i < 256; i++) {
-        set->glyphs[i].yoff += font->ascent;
-        set->glyphs[i].xadvance = floor(set->glyphs[i].xadvance);
+        stbtt_bakedchar *g = &set->glyphs[i];
+        int x0 = 0, x1 = 0;
+        g->yoff += font->ascent;
+        stbtt_GetGlyphBox(&font->stbfont, stbtt_FindGlyphIndex(&font->stbfont, idx * 256 + i), &x0, NULL, &x1, NULL);
+        if (x1 > x0)
+            g->xoff -= x0 * scale, g->xadvance = (x1 - x0) * scale;
+        else
+            g->xadvance = floor(g->xadvance);
     }
     if (idx == 0) {
         /* make tab and newline glyphs invisible */
@@ -306,10 +316,19 @@ static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t
     return &(*set)->glyphs[cp & 0xff];
 }
 
-static float R_RunAdvance(textRun_t const *run, unsigned cp) {
+/* The pen's step past cp when next follows it: cp's ink box (R_LoadGlyphSet), moved by the font's kern for the pair
+ * where both glyphs come from it, as 1.29.2 kerns FRIZQT's "11" and "AV". A colour code or line break between two
+ * glyphs ends the pair. */
+static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     glyphSet_t *set;
     font_t *from;
-    return INV_SCALE_X(R_RunGlyph(run, cp, &set, &from)->xadvance);
+    unsigned nc;
+    int kern;
+    float step = R_RunGlyph(run, cp, &set, &from)->xadvance;
+    if (*next && *next != '|' && (utf8_to_codepoint(next, &nc), R_GlyphFont(run, nc) == from) &&
+        (kern = stbtt_GetCodepointKernAdvance(&from->stbfont, (int)cp, (int)nc)))
+        step += kern * stbtt_ScaleForMappingEmToPixels(&from->stbfont, from->size);
+    return INV_SCALE_X(step);
 }
 
 float R_GetFontWidth(font_t *font, cstring_t text) {
@@ -319,7 +338,7 @@ float R_GetFontWidth(font_t *font, cstring_t text) {
     unsigned codepoint;
     while (*p) {
         p = utf8_to_codepoint(p, &codepoint);
-        x += R_RunAdvance(&run, codepoint);
+        x += R_RunAdvance(&run, codepoint, p);
     }
     return x;
 }
@@ -343,12 +362,12 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
     for (; *p && !isspace(*p) && *p != '|';) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        width -= R_RunAdvance(run, codepoint);
+        width -= R_RunAdvance(run, codepoint, p);
     }
     for (; *p && isspace(*p) && !line_break_len(p);) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        width -= R_RunAdvance(run, codepoint);
+        width -= R_RunAdvance(run, codepoint, p);
     }
     /* Measurement and drawing subtract the same advances in different orders; tolerate sub-pixel residue. */
     return R_TextFitsWidth(width);
@@ -362,8 +381,8 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
 static bool R_WrapBefore(cstring_t p, float room, bool word_start, textRun_t const *run) {
     unsigned codepoint;
     if (word_start) return !will_word_fit(p, room, run);
-    utf8_to_codepoint(p, &codepoint);
-    return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint));
+    cstring_t const next = utf8_to_codepoint(p, &codepoint);
+    return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint, next));
 }
 
 /* Whether a line `used` wide breaks before p, or ends there with DRAW_CUT_AT_WRAP. A line keeps its first glyph
@@ -535,7 +554,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        w += R_RunAdvance(&run, codepoint);
+        w += R_RunAdvance(&run, codepoint, p);
     }
     return w;
 }
@@ -659,7 +678,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             rect_t const under = Rect_offset(&screen, &arg->shadowOffset);
             add_text_glyph(batch, arg, set->image, shadow ? &under : &screen, &uv_rect, shadow ? shade : color);
         }
-        cursor.x += INV_SCALE_X(g->xadvance);
+        cursor.x += R_RunAdvance(&run, codepoint, p);
         max_cursor_x = MAX(max_cursor_x, cursor.x);
         max_cursor_y = MAX(max_cursor_y, cursor.y);
     }
