@@ -2673,9 +2673,12 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
 
     /* A mine, neutral building or camp marker is a contact and nothing else; it is hidden from the world. */
     if (marker != WC3_MINIMAP_CONTACT_NONE) return marker;
+    /* Locust (Aloc, EF_NOT_SELECTABLE on a unit, G_ApplyUnitAbilityTraits) takes a unit off the minimap altogether,
+     * hero, neutral building or not: Pudge Wars' Locust "Lightpost image" fountains drew neutral-building icons
+     * over never-explored ground here and none in 1.29.2. */
     if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
         (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
-        (state->renderfx & RF_HIDDEN)) {
+        (state->renderfx & RF_HIDDEN) || (state->flags & EF_NOT_SELECTABLE)) {
         return WC3_MINIMAP_CONTACT_NONE;
     }
 

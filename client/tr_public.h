@@ -249,6 +249,8 @@ typedef struct {
     color32_t tint; /* Multiplies the model's colour; zero alpha draws it untinted. */
 } drawSprite_t;
 
+#include "tr_minimap.h"
+
 typedef struct {
     model_t const *model; /* Server-selected asset; NULL uses the menu default. */
     texture_t const *skin;
@@ -386,6 +388,8 @@ typedef struct {
     /* A team colour index's RGB in the palette the player chose (alpha 255): what a UIFLAG_TEAM_COLOR text, the
      * gamepad radial's sector and the editor's player boxes draw. Last, so the members before it keep their offsets. */
     color32_t (*TeamColor)(uint32_t team);
+    /* One minimap ping (tr_minimap.h). Last, so the members before it keep their offsets. */
+    void (*DrawMinimapPing)(drawMinimapPing_t const *ping);
 } refExport_t;
 
 
