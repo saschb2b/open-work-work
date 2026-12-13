@@ -677,8 +677,8 @@ static void ai_repair_legacy(edict_t *ent) {
     if (G_PlayerInstantBuild(building->s.player))
         G_SetHealth(building, hp->max_value);
     else
-        G_AddHealth(building, hp->max_value * (float)FRAMETIME /
-                    ((float)building->data.UnitBalance->buildTime * 1000.0f));
+        G_AddHealth(building, hp->max_value * (float)FRAMETIME * G_PlayerWorkRate(building->s.player) /
+                    ((float)building->data.UnitBalance->buildTime * 1000.0f)); /* warpten: 16 times */
     if (hp->value >= hp->max_value) {
         G_SetHealth(building, hp->max_value);
         if (WC3_TUTORIAL_DEBUG_ENABLED()) {

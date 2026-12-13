@@ -11,6 +11,7 @@
  */
 
 #include "g_local.h"
+#include "g_tournament.h"
 #include "common/game_options.h"
 
 /* The client that plays `player`, or NULL; G_GetPlayerClientByNumber answers the last client for a number no client
@@ -55,7 +56,9 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client) {
 /* An observer sees what the players see, all of them together: their units' sight and what they share. The neutrals'
  * creeps lend it nothing, as they lend no player anything. */
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner) {
-    return owner < PLAYER_NEUTRAL_AGGRESSIVE && G_PlayerIsObserver(viewer) && !G_PlayerIsObserver(owner);
+    if (owner >= PLAYER_NEUTRAL_AGGRESSIVE || !G_PlayerIsObserver(viewer) || G_PlayerIsObserver(owner)) return false;
+    uint32_t focus = tournament.views[viewer].vision;
+    return !focus || (!G_PlayerIsObserver(focus - 1) && G_FowPlayersShareVision(focus - 1, owner));
 }
 
 /* The observer's view at the start: the whole map explored, fogged where no player sees (no black mask), as 1.29.2's
