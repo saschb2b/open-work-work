@@ -2,6 +2,7 @@
 #include "online.h"
 
 #include "mpq.h"
+#include "replay.h"
 #include "sys_lock.h"
 #include "test.h"
 #include <errno.h>
@@ -665,6 +666,20 @@ void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
     /* a cut path would name another file: none is given (MinGW's -Werror build refused the unchecked call) */
     if (snprintf(out, out_size, "%s/%s%s", dir, rel, FS_PathHasExtension(rel, ".sav") ? "" : ".sav") >= (int)out_size) {
         fprintf(stderr, "FS_MultiplayerSavePath: the path of %s is too long\n", rel);
+        out[0] = '\0';
+    }
+}
+
+/* A replay in the replays folder's top level, its extension optional in `name`, the folder made when `create`: the
+ * game's replays (PF_ReplayPath), and the LastReplay the host sends a guest (sv_savexfer.c reads it, cl_mapxfer.c
+ * stores it). The name is the caller's to check; out is empty when the path would not fit. */
+void FS_ReplayPath(cstring_t name, bool create, string_t out, uint32_t out_size) {
+    PATHSTR dir;
+    cstring_t const ext = FS_PathHasExtension(name, BZ_REPLAY_EXTENSION) ? "" : BZ_REPLAY_EXTENSION;
+    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
+    if (create) FS_CreateDirectoryPath(dir);
+    if (snprintf(out, out_size, "%s/%s%s", dir, name, ext) >= (int)out_size) {
+        fprintf(stderr, "FS_ReplayPath: the path of %s is too long\n", name);
         out[0] = '\0';
     }
 }

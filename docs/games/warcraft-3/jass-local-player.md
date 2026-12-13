@@ -21,8 +21,8 @@ makes a single run behave like every machine's run where the script asks who the
 - A lane runs only for one of the map's players. The host's `GetPlayerByNumber` is `G_GetLanePlayer`, NULL for a
   number the map has no player for (a classic map's engine players 12-23; [player slots](reforged-maps.md#player-slots)).
   Such a lane runs no per-player code (`jass_enterlane`), holds null, and agrees with every value in `jass_collapse`
-  and `jass_truthmask`. Without it a classic map's script saw ids 16-23 and a second 12-15 beside its neutrals
-  (`wc3_custom_maps.local_player_lanes_are_the_maps_players`).
+  and `jass_truthmask`. Without it a classic map's script saw lanes for its empty players 12-23 beside its neutrals
+  (24-27; `wc3_custom_maps.local_player_lanes_are_the_maps_players`).
 
 | Construct | Shared context | A player's context |
 | --- | --- | --- |
@@ -114,8 +114,8 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 
 - A native that answers nothing and gets a per-player argument that is not a player runs once per player. If it
   changes one shared object, the object keeps the last player's value. `MultiboardSetTitleText(mb, s)` with a
-  per-player `s` (DotA's per-player kill/death title) shows player 15's title to everyone; retail shows each machine
-  its own. Natives addressed to the player (`DisplayTextToPlayer(GetLocalPlayer(), ...)`) and natives that route on
+  per-player `s` (DotA's per-player kill/death title) shows the last lane's (Neutral Passive's) title to everyone;
+  retail shows each machine its own. Natives addressed to the player (`DisplayTextToPlayer(GetLocalPlayer(), ...)`) and natives that route on
   `currentplayer` are exact. Per-player storage on shared objects (multiboard title and cells, leaderboard labels,
   texttag text) is the follow-up.
 - `exitwhen` and conditions the engine evaluates itself (a `ForceEnumPlayers` filter) take "true when any player's

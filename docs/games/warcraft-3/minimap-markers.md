@@ -85,7 +85,11 @@ contact:
   unit/building/Hero minimap display. Historical editor guidance likewise notes
   that both switches are required to remove a Hero from the minimap completely.
 - `neutralBuildingMinimapIcon` (`unbm` / `nbmmIcon`) selects the special neutral
-  building contact.
+  building contact, and only for a unit of Neutral Passive. Probes `nbm.w3m` and `nbm2.w3m` (2026-12-13, BootyBay,
+  fog and mask off): 1.29.2 drew Goblin Merchants and Taverns of Player 1, Player 2, Neutral Hostile and players 13
+  and 14 as plain squares in their colours, and the house only for Neutral Passive's; ours drew the house for all.
+  BattleShips PRO 1.187's Red-owned shops are red squares there. A player's such unit therefore gets no strategic
+  marker either. Test: `wc3_minimap_neutral_building_owner.*`.
 - Locust (`Aloc`, which spawn turns into `EF_NOT_SELECTABLE`) removes every contact: Hero, ordinary, and the
   neutral building's strategic marker. Pudge Wars Advanced 1.25's Locust "Lightpost image" (Fountain of Health based,
   `nbmmIcon` 1) shows nowhere on 1.29.2's minimap, not even over never-explored ground on its dark-masked map; ours

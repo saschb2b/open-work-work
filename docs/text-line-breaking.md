@@ -9,7 +9,8 @@ and how that was measured. Chinese and Japanese are written without spaces; befo
 1.29.2 breaks a line only at a space (and at `|n`, `\n`, `\r` or `\r\n`: [Text line breaks](text-line-breaks.md)):
 
 1. A word that does not fit the rest of the line moves, whole, to the next line.
-2. A word wider than a whole line breaks before its first character that does not fit.
+2. A word wider than a whole line breaks after the character that crosses the line's end: a character that begins
+   inside the line stays on it, even where it ends past it ([#906](https://github.com/saschb2b/open-work-work/issues/906)).
 3. No character is a break point of its own. Han, kana, Hangul, `。`, `，` and `「` count as letters, so Chinese and
    Japanese wrap by rule 2: at any character, with no kinsoku (a line may start with `。`).
 
@@ -18,19 +19,22 @@ and how that was measured. Chinese and Japanese are written without spaces; befo
 `R_WrapBefore` in `renderer/r_font.c` decides before each glyph. A word is measured whole where it starts
 (`will_word_fit`: the word and the spaces after it): after a space, a line break, the game's icon tag (`<Icon,N>`,
 [angle brackets in text](text-angle-brackets.md)) or a colour code (`|c`, `|r`), since `will_word_fit` stops at a
-`|`. Inside a word each glyph is checked alone, so each glyph is measured at most twice. `process_text` (drawing and `R_GetTextSize`) and `measure_line_width` (each line's own width
+`|`. Inside a word each glyph is checked alone, by where it begins, so each glyph is measured at most twice. `process_text` (drawing and `R_GetTextSize`) and `measure_line_width` (each line's own width
 for centred and right-aligned text) use the same function.
 
 Before #424 the engine measured the rest of the word at every glyph: a word wider than the line went one glyph per
-line until its rest fitted.
+line until its rest fitted. Before #906 it moved the crossing glyph to the next line, so a size 20 text tag held 11
+letters of a long word where 1.29.2 holds 13.
 
 ## Cut at the wrap
 
 With `DRAW_CUT_AT_WRAP` (a text frame whose `uiLabel_t.flags` has `UILABEL_CUT_AT_WRAP`) a line ends where it would
 wrap: the rest of it, up to its next `|n`, is not drawn or measured, while colour codes there still take effect. A
 `|n` still starts a line. A cut line keeps its first glyph only where it fits, so a label with no room draws nothing
-(a leaderboard squeezed below a timer dialog shows its values alone, [#521](https://github.com/saschb2b/open-work-work/issues/521));
-plain wrapping keeps a line's first glyph whatever the room, so it always advances. 1.29.2's leaderboard draws its
+(a leaderboard squeezed below a timer dialog shows its values alone, [#521](https://github.com/saschb2b/open-work-work/issues/521)),
+and a cut word ends before its first glyph that does not fit whole, where wrapping keeps the crossing glyph (a
+leaderboard cuts "WWWW..." at its first letter that does not fit); plain wrapping keeps a line's first glyph whatever
+the room, so it always advances. 1.29.2's leaderboard draws its
 labels and title that way
 ([leaderboards](games/warcraft-3/leaderboards.md#hud), [#496](https://github.com/saschb2b/open-work-work/issues/496)).
 `process_text` sets its `cut` state at the wrap and clears it at the line break; `renderer_font_cut_at_wrap.*` tests
@@ -59,6 +63,15 @@ with `build/bin/maptool -script copy.w3m -data War3.mpq -j probe.j -save probe.w
 | `a:` + eight ten-letter groups, `AAAAAAAAAABBBBBBBBBB...` | inside the sixth group, between its ninth and tenth `F` |
 | the same groups with `甲`, `あ`, `한`, `。` or `「` between them | at the same letter: no break point at any of them |
 
+Where the break falls inside a long word (#906) comes from `tools/parity/probes/message-long-word.j`: four game
+messages, each one word of 120 `W`, 300 `i`, 120 `M` or 300 `l`, at 1280x720 (`tools/oww.py retail MAP --size
+1280x720 --fullscreen --driver "sleep 30; ffmpeg ... -frames:v 1 shot.png"`). The last glyph of each first line
+begins at x 818 (`W`, 17 px a step), 823 (`i`, 4 px), 815 (`M`, 16 px) and 823 (`l`), and the `W` and `M` lines end
+at 832 and 827, past the `i` line's 826. So the line's end lies between 823 and 827 and each line keeps the glyph that
+begins before it: had the crossing glyph moved on, the `W` line could not end past the `i` line. Text tags break the
+same way: their long words keep a glyph that begins at 226-235 px of a 236 px line
+([text tag layout](games/warcraft-3/multiboard-and-texttag.md#text-tag-layout)).
+
 The enUS client draws no CJK in map text. `MasterFont` and `MessageFont` are `Fonts\FRIZQT__.TTF`, which has none of
 these characters, and retail drops them with no advance. They are still in the string, so a break point at any of
 them would have shown in the last row. This assumes the localized clients break lines with the same code: the
@@ -79,5 +92,6 @@ What did not make retail draw CJK (a localized client would):
 ## Tests
 
 `tools/oww.py test renderer-font 'renderer_font_wrap.*'` (`tests/test_renderer_font_wrap.c`): unspaced Chinese and
-kana, an over-long Latin word, a word moved whole and then broken, and right-aligned lines of a broken word. The
+kana, an over-long Latin word, a word moved whole and then broken, and right-aligned lines of a broken word;
+`renderer_font_long_word.*` the crossing glyph, kept by wrapping and dropped by a cut line. The
 fonts are tiny TrueType files built in memory by `tests/test_font_build.h`, as for the other font suites.
