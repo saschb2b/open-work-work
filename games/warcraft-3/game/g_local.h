@@ -4979,6 +4979,7 @@ void jass_runevents(jass_t *);
 // g_events.c
 void G_RunEntities(void);
 void G_RunEvents(void);
+void G_RunEventsNow(void);
 /* Host save/restore lifecycle; the basic filename is only visible during these callbacks. */
 bool G_Checkpoint(gameCheckpointPhase_t phase, cstring_t name);
 cstring_t G_GetSaveBasicFilename(void);
