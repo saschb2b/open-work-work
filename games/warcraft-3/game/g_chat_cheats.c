@@ -8,6 +8,7 @@
 #include "g_local.h"
 
 #define CHEAT_AMOUNT 500 // gold or lumber; what greedisgood, keysersoze and leafittome give without a number (measured)
+#define CHEAT_WORK_RATE 16.0f // times; 1.29.2's warpten: footman 20 s in 1.26 s, farm 35 s in 2.2 s, Keep 140 s in 8.75
 #define CHEAT_DIGITS 9 // digits; the most of a number read, below INT32_MAX; 1.29.2 gave 1000000, more not measured
 
 /* A code's effect, given the number typed after it and whether one was. Returns whether its message is "enabled". */
@@ -18,6 +19,9 @@ typedef struct {
     cstring_t word;
     chatCheatRun_t run;
 } chatCheat_t;
+
+/* Turns a code that stays on until typed again on or off; returns whether it is on now. */
+static bool cheat_toggle(edict_t *ent, chatCheatFlag_t flag) { return (ent->client->chat_cheats ^= flag) & flag; }
 
 static void cheat_give(edict_t *ent, uint32_t state, uint32_t number, bool typed) {
     G_AddResource(&ent->client->ps, state, typed ? number : CHEAT_AMOUNT);
@@ -67,11 +71,51 @@ static bool cheat_daylight(edict_t *ent, uint32_t number, bool typed) {
  * the script had set, and leaves the map explored. */
 static bool cheat_seeall(edict_t *ent, uint32_t number, bool typed) {
     gameClient_t *client = ent->client;
-    bool const on = client->cheat_see_all = !client->cheat_see_all;
+    bool const on = cheat_toggle(ent, CHAT_CHEAT_SEE_ALL);
     (void)number; (void)typed;
     SET_FLAG(client->ps.rdflags, RDF_NOFOG | RDF_NOFOGMASK, on);
     if (on) G_FowSetStateRect(&(fogWrite_t){ client->ps.number, WC3_FOG_STATE_VISIBLE, false }, &level.fow.bounds);
     return on;
+}
+
+/* whosyourdaddy: the player's attacks kill in one hit and attacks on its units do nothing (s_attack.c); measured
+ * with attacks only, so spell damage is untouched. */
+static bool cheat_god(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_GOD);
+}
+
+/* thereisnospoon: the player's spells cost no mana (s_spell.c); the mana is not filled. */
+static bool cheat_mana(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_NO_MANA);
+}
+
+/* thedudeabides on ends every running cooldown of the player's units; 1.29.2 cooled a later Holy Light down for its
+ * 5 s as before, on or off, so the flag changes nothing else. */
+static bool cheat_cooldowns(edict_t *ent, uint32_t number, bool typed) {
+    bool const on = cheat_toggle(ent, CHAT_CHEAT_COOLDOWNS);
+    (void)number; (void)typed;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *unit = g_edicts + i;
+        if (on && unit->inuse && unit->s.player == ent->client->ps.number) S_SpellResetCooldowns(unit);
+    }
+    return on;
+}
+
+/* warpten, pointbreak and synergy: production 16 times faster, training past the food cap, requirements lifted
+ * (g_building.c, s_train.c, s_repair.c, g_food.c). */
+static bool cheat_fast(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_FAST);
+}
+static bool cheat_food(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_FOOD);
+}
+static bool cheat_tech(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_TECH);
 }
 
 static chatCheat_t const chat_cheats[] = {
@@ -81,7 +125,13 @@ static chatCheat_t const chat_cheats[] = {
     { "keysersoze", cheat_gold },
     { "leafittome", cheat_lumber },
     { "lightsout", cheat_dusk },
+    { "pointbreak", cheat_food },
     { "riseandshine", cheat_dawn },
+    { "synergy", cheat_tech },
+    { "thedudeabides", cheat_cooldowns },
+    { "thereisnospoon", cheat_mana },
+    { "warpten", cheat_fast },
+    { "whosyourdaddy", cheat_god },
 };
 
 /* The number after a code as 1.29.2 read it: the second word's digits, a minus sign and letters dropped ("-100" gave
@@ -113,3 +163,10 @@ bool G_ChatCheat(edict_t *ent, cstring_t text) {
     }
     return false;
 }
+
+bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag) {
+    gameClient_t *client = player < MAX_PLAYERS ? G_GetPlayerClientByNumber(player) : NULL;
+    return client && (client->chat_cheats & flag);
+}
+
+float G_PlayerWorkRate(uint32_t player) { return G_PlayerChatCheat(player, CHAT_CHEAT_FAST) ? CHEAT_WORK_RATE : 1.0f; }

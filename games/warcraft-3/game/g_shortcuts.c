@@ -7,6 +7,7 @@
  * events rather than simulation hot paths.
  */
 #include "g_local.h"
+#include "g_tournament.h"
 
 #define WC3_HERO_FUNCTION_KEYS 7
 #define WC3_HERO_BUTTON_DOUBLE_CLICK_MS 500 // milliseconds; matches the existing Hero shortcut double-activation window
@@ -34,8 +35,12 @@ bool G_UnitIsWorker(edict_t const *ent) {
     /* Standard workers expose a construction list. Ahar additionally covers
      * harvest-capable custom workers without a build menu. This avoids
      * hard-coding race/unit rawcodes while keeping combat-only resource
-     * gatherers out unless their data explicitly makes them builders. */
-    return (builds && *builds) || G_ActorHasSkill((edict_t *)ent, "Ahar");
+     * gatherers out unless their data explicitly makes them builders.
+     * A unit classified Worker ("peon") is one too: Hero Line Wars 9.3's Wisp has neither, its map clears them, and
+     * 1.29.2 still lists it on the idle-worker button; ours did not.
+     * TODO: measure whether a builder or harvester without the Worker classification counts in 1.29.2. */
+    return (builds && *builds) || G_ActorHasSkill((edict_t *)ent, "Ahar") ||
+        G_UnitHasClassification(ent, WC3_UNIT_TYPE_PEON);
 }
 
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
@@ -357,6 +362,7 @@ static void G_SendUnitShortcutVitalSweep(edict_t *clent) {
 }
 
 void G_UpdateClientUnitShortcuts(void) {
+    G_TournamentFrame();
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         edict_t *clent;
