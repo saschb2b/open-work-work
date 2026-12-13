@@ -6121,16 +6121,17 @@ TEST(wc3_api, customize_entity_marks_enemy_hover_relation_hostile) {
     T_ASSERT(!(state.flags & EF_NEUTRAL));
 }
 
-TEST(wc3_api, customize_entity_publishes_minimap_relation_when_not_hoverable) {
+/* A non-selectable unit is a Locust one (G_ApplyUnitAbilityTraits): 1.29.2 gives it no minimap contact, so it has
+ * no hover and no relation either. This test expected a contact and EF_HOSTILE until Pudge Wars' Locust lamps showed
+ * retail draws none (t_minimap_locust.c). */
+TEST(wc3_api, customize_entity_publishes_no_minimap_contact_for_a_locust_unit) {
     entityState_t state = { .number = 7, .model = 11, .flags = EF_NOT_SELECTABLE };
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = 2 } };
     ent.health.value = 100.0f;
 
     globals.CustomizeEntity(0, &ent, &state);
-    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
-    T_ASSERT(!(state.flags & EF_HOVER_HEALTH));
-    T_ASSERT(state.flags & EF_HOSTILE);
-    T_ASSERT(!(state.flags & EF_NEUTRAL));
+    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_NONE);
+    T_ASSERT(!(state.flags & (EF_HOVER_HEALTH | EF_HOSTILE | EF_NEUTRAL | EF_ALLIED)));
 }
 
 TEST(wc3_api, customize_entity_marks_passive_ally_hover_relation_neutral) {
