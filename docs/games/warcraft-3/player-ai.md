@@ -683,6 +683,14 @@ revival as the only thing a Hero request does.
   queued and nothing is trained instead, with or without the type limit; the native still answers true, so the
   build order goes on behind the Hero ([What SetProduce Answers](player-ai-setproduce.md)). With no dead Hero of the type, a Hero type is
   trained only while `BOT_NEW_HEROES` is set; `G_BotStart` sets it.
+- **No Tavern awakening (measured, #579).** A computer awakens no Hero at a Tavern, in 1.29.2 or here. The probe
+  `tools/parity/probes/ai-tavern-awaken.j` on `(2)PlunderIsle.w3m`, player 2 a Human computer: when its first Hero
+  is trained the probe removes its Altar and forbids another (`SetPlayerTechMaxAllowed(..., 'halt', 0)`), gives it
+  2000 gold and 1000 lumber, puts up a Tavern in its base beside the Hero, adds one of its Footmen there and kills the
+  Hero. The level 1 Paladin stayed dead for the 324 s the probe ran on (it had dissipated, so the Tavern offered it):
+  no revive or sale event came, and the gold grew to 5190. An earlier run with the Tavern across the map from the
+  base saw the same. `G_BotReviveHero` offers a dead Hero to Altars only, which matches;
+  `wc3_bot_awaken.*` (`games/warcraft-3/game/tests/t_bot_awaken.c`) pins it.
 - **Counts.** A Hero in a revive queue is `GetUnitCount == 1` and `GetUnitCountDone == 0` (`BotUnitCount` in
   `games/warcraft-3/game/api/api_ai.h`), as a queued trainee is: `StartUnit` computes `have_qty` from `TownCount`,
   which is `GetUnitCount`, and would ask again on every pass otherwise; the melee scripts' `c_hero1_done =

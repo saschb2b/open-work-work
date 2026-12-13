@@ -240,4 +240,6 @@ inspection.
   (in `tools/imgdiff.c`; standalone, stb-only).
 - `golden/` — committed reference PNGs (regenerate with `--update`).
 - `probes/` — JASS probes spliced into a copy of a melee map to measure retail 1.29.2 (`ai-hero-cost.j`: what a
-  computer pays for its Hero, [player-ai-hero-cost.md](../../docs/games/warcraft-3/player-ai-hero-cost.md#measured-in-1292)).
+  computer pays for its Hero, [player-ai-hero-cost.md](../../docs/games/warcraft-3/player-ai-hero-cost.md#measured-in-1292);
+  `ai-tavern-awaken.j`: whether a computer awakens its dead Hero at a Tavern,
+  [player-ai.md](../../docs/games/warcraft-3/player-ai.md#hero-revival-and-new-heroes)).
