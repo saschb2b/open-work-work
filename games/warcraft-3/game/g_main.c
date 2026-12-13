@@ -3832,6 +3832,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.Init = G_InitGame;
     globals.Shutdown = G_ShutdownGame;
     globals.RunFrame = G_RunFrame;
+    globals.PausedFrame = G_PausedFrame;
 #ifdef WC3_SC2API
     globals.ExternalActive = WC3_SC2API_ExternalActive;
     globals.ExternalOwnsClock = WC3_SC2API_ExternalOwnsClock;

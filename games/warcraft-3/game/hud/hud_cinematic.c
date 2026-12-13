@@ -102,11 +102,11 @@ static FRAMEDEF MessageBox(vec2_t const *pos) {
 
 /* Opacity of a message line now: opaque until its end, then a linear fade over retail's 3 s; 0 once faded. */
 static uint8_t MessageAlpha(messageLine_t const *line) {
-    uint32_t const now = G_Time();
+    int32_t const past = (int32_t)(G_Time() - line->end_time); /* signed: a pause can move an end before time 0 */
 
-    if (line->end_time == WC3_MESSAGE_PERMANENT || now < line->end_time) return 255;
-    if (now >= line->end_time + WC3_MESSAGE_FADE_MS) return 0;
-    return (uint8_t)((line->end_time + WC3_MESSAGE_FADE_MS - now) * 255u / WC3_MESSAGE_FADE_MS);
+    if (line->end_time == WC3_MESSAGE_PERMANENT || past < 0) return 255;
+    if (past >= WC3_MESSAGE_FADE_MS) return 0;
+    return (uint8_t)((WC3_MESSAGE_FADE_MS - past) * 255 / WC3_MESSAGE_FADE_MS);
 }
 
 static bool HasTransmission(gameClient_t *client) {
@@ -344,6 +344,21 @@ bool UI_FadeTextMessages(gameClient_t *client) {
         line->alpha = alpha;
     }
     return changed;
+}
+
+/* `msec` of a pause off every showing message's remaining time, then the fade: the game clock stands still while
+ * paused, so a message's end moves back instead (G_PausedFrame). Early in a game the end may go before time 0,
+ * which MessageAlpha reads by wrap-around; a faded line stops moving, so its end never wraps far. True when an alpha
+ * changed. */
+bool UI_AgeTextMessages(gameClient_t *client, uint32_t msec) {
+    FOR_LOOP(i, WC3_MESSAGE_LINES) {
+        messageLine_t *line = &client->message.lines[i];
+
+        if (!line->inuse || !line->alpha || line->end_time == WC3_MESSAGE_PERMANENT) continue;
+        line->end_time -= msec;
+        if (line->end_time == WC3_MESSAGE_PERMANENT) line->end_time--; /* one ms early, never read as permanent */
+    }
+    return UI_FadeTextMessages(client);
 }
 
 void UI_ClearTextMessages(edict_t *ent) {

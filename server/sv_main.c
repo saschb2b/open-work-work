@@ -547,7 +547,10 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
     if (sv.paused || external_clock) {
         sv.pause_msec += msec;
         if (sv.pause_msec >= FRAMETIME) {
+            uint32_t const still = sv.pause_msec - sv.pause_msec % FRAMETIME;
             sv.pause_msec %= FRAMETIME;
+            /* The game used to get nothing while paused, so its text stayed up for the whole pause. */
+            if (sv.paused && !external_clock && sv.state == ss_game) ge->PausedFrame(still);
             SV_SendClientMessages();
         }
         return;

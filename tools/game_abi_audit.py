@@ -67,7 +67,8 @@ def main():
         # 29: PlayerConnection (LAN rejoin), one export for the lost/returned/gone family, as Checkpoint is for saves.
         # 30: GetSaveLobby, a multiplayer save's players read for the lobby that loads it, as 1.29.2's load lobby.
         # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
-        ("game_export", 31, EXPORT_DATA, ()),
+        # 32: PausedFrame, the real time a paused game stands still, so its text messages time out as 1.29.2's do.
+        ("game_export", 32, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")
