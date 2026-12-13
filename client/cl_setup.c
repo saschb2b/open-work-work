@@ -370,7 +370,12 @@ static void CL_SetupBack(void) {
 }
 
 #ifdef _WIN32
-static bool CL_SetupPickFolder(string_t out, size_t out_size) {
+/* The system's picker for a Warcraft III folder (the launcher) or a map file (the editor's Open map file). */
+bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
+    static wchar_t const *const titles[PICK_COUNT] = {
+        [PICK_FOLDER] = L"Choose your Warcraft III folder (the one with War3.mpq)",
+        [PICK_MAP] = L"Choose a map file (.w3m or .w3x)",
+    };
     IFileOpenDialog *dialog = NULL;
     IShellItem *item = NULL;
     PWSTR wide = NULL;
@@ -380,8 +385,9 @@ static bool CL_SetupPickFolder(string_t out, size_t out_size) {
 
     if (SUCCEEDED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_ALL, &IID_IFileOpenDialog, (void **)&dialog))) {
         IFileOpenDialog_GetOptions(dialog, &options);
-        IFileOpenDialog_SetOptions(dialog, options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-        IFileOpenDialog_SetTitle(dialog, L"Choose your Warcraft III folder (the one with War3.mpq)");
+        IFileOpenDialog_SetOptions(dialog, options | FOS_FORCEFILESYSTEM | (pick == PICK_FOLDER ? FOS_PICKFOLDERS : 0));
+        if (pick == PICK_MAP) IFileOpenDialog_SetFileTypes(dialog, 1, &(COMDLG_FILTERSPEC){ L"Maps", L"*.w3m;*.w3x" });
+        IFileOpenDialog_SetTitle(dialog, titles[pick]);
         if (SUCCEEDED(IFileOpenDialog_Show(dialog, NULL)) && SUCCEEDED(IFileOpenDialog_GetResult(dialog, &item)) &&
             SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, &wide))) {
             ok = WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, (int)out_size, NULL, NULL) > 0;
@@ -396,17 +402,26 @@ static bool CL_SetupPickFolder(string_t out, size_t out_size) {
 
 bool CL_SetupGameMode(void) { return false; }
 #else
-/* Desktop Linux and macOS: use whichever folder picker the desktop ships (portal-backed zenity/kdialog on most). */
-static bool CL_SetupPickFolder(string_t out, size_t out_size) {
-    static cstring_t const pickers[] = {
+/* Desktop Linux and macOS: whichever picker the desktop ships (portal-backed zenity/kdialog on most), for a Warcraft
+ * III folder (the launcher) or a map file (the editor's Open map file); each list ends in NULL. */
+bool CL_PickPath(clPick_t pick, string_t out, size_t out_size) {
+    static cstring_t const pickers[PICK_COUNT][4] = {
+        [PICK_FOLDER] = {
 #ifdef __APPLE__
-        "osascript -e 'POSIX path of (choose folder with prompt \"Choose your Warcraft III folder (the one with War3.mpq)\")' 2>/dev/null",
+            "osascript -e 'POSIX path of (choose folder with prompt \"Choose your Warcraft III folder (the one with War3.mpq)\")' 2>/dev/null",
 #endif
-        "kdialog --title 'Choose your Warcraft III folder (the one with War3.mpq)' --getexistingdirectory \"$HOME\" 2>/dev/null",
-        "zenity --file-selection --directory --title='Choose your Warcraft III folder (the one with War3.mpq)' 2>/dev/null",
-        NULL
+            "kdialog --title 'Choose your Warcraft III folder (the one with War3.mpq)' --getexistingdirectory \"$HOME\" 2>/dev/null",
+            "zenity --file-selection --directory --title='Choose your Warcraft III folder (the one with War3.mpq)' 2>/dev/null",
+        },
+        [PICK_MAP] = {
+#ifdef __APPLE__
+            "osascript -e 'POSIX path of (choose file with prompt \"Choose a map file (.w3m or .w3x)\" of type {\"w3m\", \"w3x\"})' 2>/dev/null",
+#endif
+            "kdialog --title 'Choose a map file (.w3m or .w3x)' --getopenfilename \"$HOME\" '*.w3m *.w3x *.W3M *.W3X|Maps' 2>/dev/null",
+            "zenity --file-selection --title='Choose a map file (.w3m or .w3x)' --file-filter='Maps | *.w3m *.w3x *.W3M *.W3X' 2>/dev/null",
+        },
     };
-    for (cstring_t const *picker = pickers; *picker; picker++) {
+    for (cstring_t const *picker = pickers[pick]; *picker; picker++) {
         char probe[64];
         FILE *pipe;
         size_t length;
@@ -421,8 +436,9 @@ static bool CL_SetupPickFolder(string_t out, size_t out_size) {
         while (length > 1 && out[length - 1] == '/') out[--length] = '\0';
         return out[0] != '\0';
     }
-    /* No system picker installed: the game's own browser does the job. */
-    CL_BrowseOpen(getenv("HOME"));
+    /* No system picker installed: the game's own browser does a folder's job; the editor says so for a map's */
+    if (pick == PICK_FOLDER) CL_BrowseOpen(getenv("HOME"));
+    else fprintf(stderr, "editor: no file picker (kdialog or zenity) is installed; drop the map onto the window\n");
     return false;
 }
 
@@ -702,7 +718,7 @@ static void CL_SetupActivate(int target) {
             break;
         }
 #endif
-        if (CL_SetupPickFolder(picked, sizeof(picked))) CL_SetupUseFolder(picked);
+        if (CL_PickPath(PICK_FOLDER, picked, sizeof(picked))) CL_SetupUseFolder(picked);
         break;
     case BUTTON_RESCAN:
         CL_SetupScan();

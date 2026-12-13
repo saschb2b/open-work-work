@@ -67,6 +67,7 @@ bool Ed_RecentAdd(cstring_t path) {
 }
 
 uint32_t Ed_RecentCount(void) { return ed_rc.count; }
+cstring_t Ed_RecentPath(uint32_t i) { return ed_rc.maps[i]; }
 
 /* A click opens the map as Open does, with the question first when the open map has changes. One that is gone
  * stays listed and says so when it is opened (WESTRING_ERROR_CANTOPEN). */
