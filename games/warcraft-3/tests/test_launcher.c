@@ -23,9 +23,12 @@
 #include "test_launcher.h"
 #include "client/cl_statistics.h"
 
+#define LT_UPDATE_WAIT_MS 10000 // ms; real time a test waits at most for the update check (a local file read)
+
 ltState_t lt;
 
 static char lt_font, lt_texture;
+static uint32_t lt_waits; /* frames that waited for the update check (LT_EndFrame), not counted toward LT_MAX_FRAMES */
 refExport_t re; /* client/cl_main.c's in the game; here the stand-in below */
 
 /* ------------------------------------------------------------------------------------------------ stand-ins */
@@ -47,9 +50,16 @@ static bool LT_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEn
 }
 static void LT_BeginFrame(void) { lt.num_texts = 0; }
 /* After each frame the test's step, or once the frame limit is reached the window closes: the step is stuck. The real
- * com_cmdfile (common/cmd.c) runs too, with no file named. */
+ * com_cmdfile (common/cmd.c) runs too, with no file named.
+ * The launcher's frames run on tests/test_ui_clock.h's stand-in clock and take microseconds, but the update check is a
+ * real thread: a frame while it looks sleeps 1 ms of real time and does not count, so a step waiting for update.json
+ * waits for the thread itself. Counting those frames ran out the budget before a slow runner's thread had read the
+ * file (issue #1271: a 100 ms thread is enough). */
 static void LT_EndFrame(void) {
-    if (++lt.frames < LT_MAX_FRAMES) {
+    updateStatus_t st;
+    CL_UpdateStatus(&st);
+    if (st.looking && lt_waits < LT_UPDATE_WAIT_MS) lt_waits++, SDL_Delay(1);
+    if (++lt.frames - lt_waits < LT_MAX_FRAMES) {
         if (lt.step) lt.step();
         return;
     }
@@ -200,7 +210,7 @@ void LT_Drop(cstring_t path) {
 }
 
 /* update.json in the feed: a release, its title and two entries. */
-static void LT_Feed(cstring_t tag, cstring_t title) {
+void LT_Feed(cstring_t tag, cstring_t title) {
     char path[MAX_PATHLEN + 16];
     FILE *f;
     snprintf(path, sizeof(path), "%s/update.json", lt.feed);
@@ -240,7 +250,7 @@ void LT_Begin(ltStep_t step) {
                         .GetWindowState = LT_GetWindowState, .DrawCursor = LT_DrawCursor,
                         .DrawSprite = LT_DrawSprite, .GetTextureSize = LT_GetTextureSize,
                         .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
-    lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = 0;
+    lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = lt_waits = 0;
     lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
     lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
@@ -587,45 +597,6 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     Cvar_Set("config", "");
     Cvar_Set("vid_native", "0");
     Cvar_Set("vid_fullscreen", "0");
-}
-
-/* What's New: update.json's title and entries; Release Notes opens the release's page by its tag; Check Now reads
- * update.json again. */
-static void LT_StepNews(void) {
-    switch (lt.stage) {
-    case 0:
-        if (!LT_Find("One file to start")) return;
-        T_ASSERT(LT_Find("OPEN WORK WORK 0.2.0"));
-        T_ASSERT(LT_Find("First entry") && LT_Find("Second entry"));
-        T_ASSERT(LT_Click("Release Notes"));
-        lt.stage++;
-        break;
-    case 1:
-        if (!LT_Find("Check") || LT_Off("Check")) return; /* the start's look is over */
-        T_STREQ(lt.url, "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0");
-        LT_Feed("v0.3.0", "Second release");
-        T_ASSERT(LT_Click("Check"));
-        lt.stage++;
-        break;
-    case 2:
-        if (!LT_Find("Second release")) return;
-        T_ASSERT(LT_Find("OPEN WORK WORK 0.3.0"));
-        Cmd_ExecuteString("launcher_quit");
-        lt.stage++;
-        break;
-    }
-}
-
-TEST(launcher, whats_new_comes_from_update_json) {
-    PATHSTR dir;
-    LT_Begin(LT_StepNews);
-    LT_Feed("v0.2.0", "One file to start");
-    LT_Install("launcher-news", true, dir);
-    Cvar_Set("data", dir);
-    Cmd_ExecuteString("update_check"); /* this test's feed, whatever an earlier launcher read */
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
-    T_EQ(lt.stage, 3u);
-    LT_Feed("v0.2.0", "One file to start");
 }
 
 /* -editor without the editor's module: the launcher shows, says so, and has no Editor button. Right from Reign of

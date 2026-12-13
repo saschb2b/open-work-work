@@ -42,6 +42,8 @@ TEST(launcher, coffee_link_beside_release_notes) {
     LT_Begin(coffee_step);
     LT_Install("launcher-coffee", true, dir);
     Cvar_Set("data", dir);
+    /* Release Notes shows once update.json was read: this test's own look, not one an earlier test happened to run */
+    Cmd_ExecuteString("update_check");
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 4u);
 }
