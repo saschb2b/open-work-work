@@ -240,6 +240,7 @@ All cvars registered in `Cvar_Init()`:
 | `sv_rejoin_pause` | `"0"` | CVAR_ARCHIVE | Set to `1` on the host to pause while disconnected LAN players can [rejoin](network.md#lan-rejoin-protocol-29). Resume Game ends the pause early and keeps their slots. |
 | `ed_open_folder`, `ed_save_folder` | `""` | CVAR_ARCHIVE | The map editor's last folders, as game paths (`Maps\Mine`): where Open's field starts and where Save As suggests a new map ([last folder](../editor/last-folder.md)) |
 | `cl_reject_reason` | `""` | 0 | Set by the client when a host refuses a rejoin; the main menu's disconnected box shows it once, then clears it |
+| `cl_rejoin_game` | `""` | 0 | Set by the client when a connection to a game it holds a rejoin token for was lost; the disconnected box then offers Rejoin, which runs `rejoin` ([Rejoin button](rejoin-button.md)). Each connect clears it |
 | `scr_showfps` | `"0"` | CVAR_ARCHIVE, CVAR_UI | [FPS Display](../video-and-graphics-options.md) (0 Off, 1 Simple, 2 Medium, 3 Full) |
 | `skip_cutscene` | `"0"` | 0 | Skip cutscenes |
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |

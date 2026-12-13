@@ -248,7 +248,10 @@ void MainMenu_ShowQuitConfirm(void) {
     MainMenu_ShowQuitDialog();
 }
 
-/* A host that refused a rejoin says why (client "cl_reject_reason"); the box shows that once instead. */
+/* A host that refused a rejoin says why (client "cl_reject_reason"); the box shows that once instead. A lost
+ * connection to a game this player can still rejoin (client "cl_rejoin_game") offers Rejoin beside Cancel, beyond
+ * retail, so getting back in is one press instead of a trip to the game list (#1237; game-design
+ * menus-and-screens.md "respect the player's time", guidance-and-feedback.md: the label says what the press does). */
 void MainMenu_ShowDisconnected(void) {
     char reason[256];
     uiDialogWar3Config_t config = {
@@ -262,6 +265,10 @@ void MainMenu_ShowDisconnected(void) {
     if (reason[0]) {
         config.message = reason;
         mi.Cvar_Set("cl_reject_reason", "");
+    } else if (mi.Cvar_String("cl_rejoin_game", "")[0]) {
+        config = (uiDialogWar3Config_t){ .icon = UI_DIALOG_WAR3_ICON_QUESTION, .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO,
+            .message = "You were disconnected from the game. Rejoin takes your slot back while the host still holds it.",
+            .yes_command = "menu_rejoin", .yes_text = "Rejoin", .no_command = "menu_main", .no_text = "Cancel" };
     }
 
     if (main_menu.RealmSelect) {
@@ -274,6 +281,16 @@ void MainMenu_ShowDisconnected(void) {
         UI_SetHidden(main_menu.WarCraftIIILogo, false);
     }
     UI_DialogWar3Show(&main_dialog, &config);
+}
+
+/* Rejoin on the disconnect notice: the client connects ("rejoin") and the box says so until the game's loading screen
+ * takes over; Cancel ends the attempt. A failed rejoin brings the notice back with why (menu_disconnected). */
+void MainMenu_Rejoin(void) {
+    if (UI_GetCurrentScreen() != &mainMenuScreen) return; /* the notice's own button; its box lives on this screen */
+    mi.Cmd_ExecuteText("rejoin\n");
+    UI_DialogWar3Show(&main_dialog, &(uiDialogWar3Config_t){ .message = "Rejoining the game...",
+        .icon = UI_DIALOG_WAR3_ICON_MESSAGE, .buttons = UI_DIALOG_WAR3_BUTTONS_OK, .ok_command = "disconnect\nmenu_main",
+        .ok_text = "Cancel" });
 }
 
 uiScreen_t mainMenuScreen = {
