@@ -25,7 +25,8 @@ Cvars are stored in a singly-linked list. `Cvar_Get(name, value, flags)` finds o
 
 ### Flags
 
-There is one flag: `CVAR_ARCHIVE` (bit 0). A cvar with `CVAR_ARCHIVE` is written to the generated config file by `writeconfig` and restored on next launch. Session-only cvars like `map` and `connect` omit this flag.
+`CVAR_ARCHIVE` makes `writeconfig` save a cvar for the next launch. Session-only cvars like `map` and `connect`
+omit this flag. `CVAR_UI` lets game-authored controls such as the in-game Video dialog change a client setting.
 
 ### Console Integration
 
@@ -47,7 +48,7 @@ seta data "data/Warcraft III"
 seta name "Player"
 seta menu_module "ui"
 seta g_module "game"
-seta scr_showfps "1"
+seta scr_showfps "0"
 ...
 ```
 
@@ -235,7 +236,7 @@ All cvars registered in `Cvar_Init()`:
 | `sv_rejoin_minutes` | `"10"` | CVAR_ARCHIVE | Minutes a LAN game holds a lost player's slot for a rejoin before the map's leave rules apply; `0` gives the slot up at once ([LAN rejoin](network.md#lan-rejoin-protocol-29)) |
 | `ed_open_folder`, `ed_save_folder` | `""` | CVAR_ARCHIVE | The map editor's last folders, as game paths (`Maps\Mine`): where Open's field starts and where Save As suggests a new map ([last folder](../editor/last-folder.md)) |
 | `cl_reject_reason` | `""` | 0 | Set by the client when a host refuses a rejoin; the main menu's disconnected box shows it once, then clears it |
-| `scr_showfps` | `"1"` | CVAR_ARCHIVE | Show FPS counter |
+| `scr_showfps` | `"0"` | CVAR_ARCHIVE, CVAR_UI | [FPS Display](../video-and-graphics-options.md) (0 Off, 1 Simple, 2 Medium, 3 Full) |
 | `skip_cutscene` | `"0"` | 0 | Skip cutscenes |
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |
 | `vid_hidden` | `"0"` | 0 | Create the window hidden, for scripted captures; registered here so `+vid_hidden 1` is applied before `R_Init` (unregistered, it ran as a late command after the window opened and was refused) |
