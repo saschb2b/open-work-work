@@ -25,6 +25,7 @@ static optionsMenuControl_t const option_controls[] = {
     OPT_CONTROL(MouseScrollSlider, OPTC_MOUSE_SCROLL),
     OPT_CONTROL(MouseScrollDisableCheckBox, OPTC_EDGE_SCROLL),
     OPT_CONTROL(KeyScrollSlider, OPTC_KEY_SCROLL),
+    OPT_CONTROL(SubgroupCheckBox, OPTC_SUBGROUP_ORDER),
     OPT_CONTROL(CustomKeysCheckBox, OPTC_CUSTOM_KEYS),
     OPT_CONTROL(HealthBarsCheckBox, OPTC_HEALTH_BARS),
     OPT_CONTROL(AutosaveReplayCheckBox, OPTC_AUTOSAVE_REPLAYS),
@@ -39,7 +40,6 @@ static optionsMenuControl_t const option_controls[] = {
 /* Retail rows with nothing behind them (docs/gameplay-and-sound-options.md#removed-retail-rows). */
 static size_t const option_dead[] = {
     offsetof(OptionsMenu_t, TooltipsCheckBox), offsetof(OptionsMenu_t, TooltipsLabel),
-    offsetof(OptionsMenu_t, SubgroupCheckBox), offsetof(OptionsMenu_t, SubgroupLabel),
     offsetof(OptionsMenu_t, FormationToggleCheckBox), offsetof(OptionsMenu_t, FormationToggleLabel),
     offsetof(OptionsMenu_t, ChatSupportInfoText),
     offsetof(OptionsMenu_t, AmbientCheckBox), offsetof(OptionsMenu_t, AmbientLabel),
@@ -90,11 +90,12 @@ static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *r
     mi.Cvar_Set(row->cvar, text);
 }
 
-/* The rows below a hidden one take its slot: Custom Keyboard Shortcuts goes where Enhanced Tooltips was; Health Bars,
- * Automatically Save Replays and Game Port hang below it in the FDF and follow. The Sound page places its own rows
- * (options_sound.c). */
+/* The rows below a hidden one take its slot: Subgroup order modifier key goes where Enhanced Tooltips was, Custom
+ * Keyboard Shortcuts where the Formation toggle was below it; Health Bars, Automatically Save Replays and Game Port
+ * hang below that in the FDF and follow. The Sound page places its own rows (options_sound.c). */
 static void OptionsPage_CloseGaps(OptionsMenu_t const *m) {
-    UI_TakePlace(m->CustomKeysCheckBox, m->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(m->SubgroupCheckBox, m->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(m->CustomKeysCheckBox, m->FormationToggleCheckBox, NULL, NULL);
 }
 
 /* Each live control shows its cvar; dead rows are hidden. Placing again on a later visit changes nothing. */

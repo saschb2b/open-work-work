@@ -4708,8 +4708,8 @@ TEST(client_screen, shifted_stop_and_hold_mouse_clicks_queue_only_those_orders) 
             FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
             SZ_Init(&cls.netchan.message, message_buf, sizeof(message_buf));
             net_install_command_button(net_queueable_orders[i].command, 0, net_queueable_orders[i].queueable);
-            (void)SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_DOWN, 10, 10, SDL_BUTTON_LEFT, shift != 0 });
-            (void)SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_UP, 10, 10, SDL_BUTTON_LEFT, shift != 0 });
+            (void)SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_DOWN, 10, 10, SDL_BUTTON_LEFT, shift ? KEY_MOD_SHIFT : 0 });
+            (void)SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_UP, 10, 10, SDL_BUTTON_LEFT, shift ? KEY_MOD_SHIFT : 0 });
             if (shift && net_queueable_orders[i].queueable) {
                 char expected[64];
                 snprintf(expected, sizeof(expected), "%s queue", net_queueable_orders[i].command);
@@ -4730,7 +4730,7 @@ TEST(client_screen, shifted_stop_and_hold_hotkeys_queue_only_those_orders) {
             FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
             SZ_Init(&cls.netchan.message, message_buf, sizeof(message_buf));
             net_install_command_button(net_queueable_orders[i].command, 'S', net_queueable_orders[i].queueable);
-            T_ASSERT(SCR_LayoutKeyEvent('S', shift != 0));
+            T_ASSERT(SCR_LayoutKeyEvent('S', shift ? KEY_MOD_SHIFT : 0));
             if (shift && net_queueable_orders[i].queueable) {
                 char expected[64];
                 snprintf(expected, sizeof(expected), "%s queue", net_queueable_orders[i].command);
