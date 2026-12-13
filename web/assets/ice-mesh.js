@@ -2,7 +2,7 @@
 // The water plane is y = 0. The camera looks towards -z from the near shore.
 export function iceMesh(random) {
   const vertices = [];
-  const ice = 0, rock = 1, snow = 2, iron = 3;
+  const ice = 0, rock = 1, snow = 2, iron = 3, glaze = 4;
   const { cos, sin, PI } = Math;
   const turn = 2 * PI;
   function quad(a, b, c, d, material) {
@@ -45,7 +45,7 @@ export function iceMesh(random) {
       spire(side * x, -.5, -random() * 5, .8 + random() * x * .59, .25 + random() * .48,
         -side * x * .29, ice);
     }
-    spire(side * 4.65, -.55, .4, side < 0 ? 4.5 : 3.9, .75, -side * 1.95, ice);
+    spire(side * 5.2, -.55, -.5, side < 0 ? 5 : 4.15, .95, -side * 2.95, ice);
     spire(side * 3.35, -.25, 1, 2.25, .38, -side * .62, rock);
   }
   for (let i = 0; i < 95; i++) {
@@ -58,7 +58,7 @@ export function iceMesh(random) {
 
   // The column tapers faster at its foot. The snow-covered ramp follows
   // the same radius all the way up to the crown.
-  const radius = t => .21 + 1.62 * (1 - t) ** 1.65;
+  const radius = t => .245 + 1.67 * (1 - t) ** 1.5;
   const polar = (t, angle, r) => [cos(angle) * r, t * 5.2, sin(angle) * r];
   let prev;
   for (let row = 0; row <= 24; row++) {
@@ -76,7 +76,7 @@ export function iceMesh(random) {
   }
   for (let i = 0; i <= 192; i++) {
     const t = .05 + i / 215;
-    const angle = 6 - 3.32 * turn * t;
+    const angle = 6 - 4.15 * turn * t;
     const r = radius(t) * 1.22 + .105;
     const inner = polar(t + .012, angle, r * .55);
     const edge = polar(t, angle, r);
@@ -84,10 +84,13 @@ export function iceMesh(random) {
     const base = polar(t - .045 - random() * .02, angle, r * .83);
     if (i) {
       quad(prev.inner, prev.edge, edge, inner, snow);
-      quad(prev.edge, prev.lip, lip, edge, snow);
+      quad(prev.edge, prev.lip, lip, edge, glaze);
       quad(prev.lip, prev.base, base, lip, rock);
     }
-    if (i % 3 === 0) spire(...lip, -.07 - random() * .29, .035, 0, ice);
+    if (random() < .46) {
+      const size = random();
+      spire(...lip, -.048 - .35 * size * size, .017 + .022 * size, 0, glaze);
+    }
     prev = { inner, edge, lip, base };
   }
   for (let i = 0; i < 12; i++) {
@@ -96,27 +99,46 @@ export function iceMesh(random) {
       .085, .08 * cos(angle), i % 2 ? rock : ice);
   }
 
-  // Suspended iron links alternate between face-on and edge-on.
-  for (const side of [-1, 1]) {
-    spire(side * 2.6, -.25, 1.7, 2, .28, 0, rock);
-    for (let i = 0; i <= 44; i++) {
-      const t = i / 44;
-      const x = side * (.24 + 2.36 * t);
-      const y = 4.34 - 2.84 * t - 3.3 * t * (1 - t);
-      const z = .15 + 1.55 * t;
-      const angle = Math.atan2(6.6 * t - 6.14, side * 2.36);
-      const width = i % 2 ? .017 : .044;
-      const length = Math.hypot(2.36, 6.6 * t - 6.14) / 65 + .016;
+  // The near chain sweeps across the face of the tower. Finer chains
+  // disappear behind the spiral and reach separate ice horns farther out.
+  function chain(start, end, sag, gauge) {
+    const [x0,y0,z0] = start, [x1,y1,z1] = end;
+    const dx = x1-x0, dy = y1-y0, dz = z1-z0;
+    spire(x1 + .24*Math.sign(x1), -.25, z1, y1+.39, .31, -.24*Math.sign(x1), ice);
+    const count = Math.ceil(11*Math.hypot(dx,dy) / gauge);
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const x = x0 + dx*t;
+      const z = z0 + dz*t + (z1 > 3 ? 2.2*t*(1-t) : 0);
+      const y = y0 + dy*t - sag*t*(1-t);
+      const slope = dy + sag*(2*t-1);
+      const angle = Math.atan2(slope, dx);
+      const width = (i % 2 ? .021 : .044)*gauge;
+      const length = Math.hypot(dx,slope) * .68 / count + .016*gauge;
       for (let j = 0; j <= 10; j++) {
         const a = turn * j / 10;
-        const link = [0, .018].map(inset => {
-          const u = (length - inset) * cos(a), v = (width - inset) * sin(a);
-          return [x + u * cos(angle) - v * sin(angle), y + u * sin(angle) + v * cos(angle), z];
+        // A raised bevel catches the blue summit light along each link.
+        const link = [0, .009, .018].map(inset => {
+          const u = (length - inset*gauge) * cos(a), v = (width - inset*gauge) * sin(a);
+          return [x + u * cos(angle) - v * sin(angle), y + u * sin(angle) + v * cos(angle),
+            z + (inset === .009 ? .011 : 0)];
         });
-        if (j) quad(...prev, link[1], link[0], iron);
+        if (j) {
+          quad(prev[0], prev[1], link[1], link[0], iron);
+          quad(prev[1], prev[2], link[2], link[1], iron);
+        }
         prev = link;
       }
     }
+  }
+  chain([-.29,4.52,0], [-3.61,1.56,-1.6], 3.3, .72);
+  chain([-.38,3.54,.18], [-2.71,1.62,.6], 3.18, .8);
+  chain([.04,3.98,.5], [-1.72,1.78,3.4], 4.65, 1.12);
+  chain([.38,3.62,.16], [2.74,1.55,1], 2.55, .84);
+  chain([.31,4.22,-.1], [2.18,1.62,-1.8], 3.55, .67);
+  for (let i = 0; i < 16; i++) {
+    const x = (random() < .5 ? -1 : 1) * (.8 + random()*3.2);
+    spire(x, -.5, 3.3 + random()*2.2, .65 + .46*random(), .24 + .47*random(), .12, i%3 ? rock : ice);
   }
   return new Float32Array(vertices);
 }

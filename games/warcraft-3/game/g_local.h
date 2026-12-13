@@ -3293,6 +3293,8 @@ struct level_locals {
     struct {
         char name[MAX_PATHLEN], description[MAX_TRIGSTR_LENGTH];
         uint32_t teams, players, game_types, game_type, map_flags;
+        bool direct_random; /* Test Map owns this stream even if a script changes its map flags */
+        uint32_t random_value, random_phase[4];
         uint32_t placement, speed, difficulty, default_difficulty, resource_density, creature_density;
         bool campaign_session; /* keeps the Gameplay difficulty row across mission changes and saves */
         uint32_t forced_start_locations;
@@ -5443,6 +5445,9 @@ static inline uint32_t G_Time(void) { return level.time; }
 #define G_RAND_MAX 0x7fffffff // largest G_Rand() result; glibc's RAND_MAX, so rand() % n and rand() / RAND_MAX callers kept their ranges
 int G_Rand(void);
 void G_SeedRandom(uint32_t seed);
+void G_DirectSeed(uint32_t seed);
+uint32_t G_DirectDraw(void);
+int32_t G_DirectInteger(int32_t low, int32_t high);
 
 extern unitMeta_t const UnitsMetaData[];
 

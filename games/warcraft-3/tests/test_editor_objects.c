@@ -134,7 +134,8 @@ static void TO_StepFields(void) {
         T_ASSERT(TO_Is(TO_T("Grafik-# - Knopfposition Y-#"), "2"));
         T_ASSERT(TO_Is(TO_T("Editor-# - Spezial-#"), TO_T("Falsch-#")));
         T_ASSERT(TE_Find(TO_T("Feld (Einheit)-#")) && TE_Find(TO_T("Wert (Einheit)-#")));
-        T_ASSERT(!TE_Drawn(TO_T("Platzierung verhindert-#")) && !TE_Drawn(TO_T("Stufe-#")));
+        /* a field row reads "Category - Name": the Outliner's creep camp label (ed_camps.c) also reads "Stufe-R 0" */
+        T_ASSERT(!TE_Drawn(TO_T("Platzierung verhindert-#")) && !TE_Drawn(TO_T(" - Stufe-#")));
         te.stage++;
         break;
     case 2: if (TO_Walk(to_more) || to_more[to_click] == to_more[2]) te.stage++; break;
