@@ -143,6 +143,26 @@ TEST(wc3_chat_dialog, an_observer_may_only_pick_the_observers) {
     cd_end();
 }
 
+/* 1.29.2's host against a computer with an observer watching: no other human plays, so Send to Player and its empty
+ * popup are greyed while Allies, Observers and Everyone stay enabled, Everyone checked (no ally). */
+TEST(wc3_chat_dialog, no_other_human_greys_send_to_player) {
+    cd_seat(false);
+    cd_info.players[1].playerType = cd_info.players[2].playerType = kPlayerTypeComputer;
+    game.clients[1].connected = game.clients[2].connected = false;
+    memset(level.alliances, 0, sizeof(level.alliances));
+    T_ASSERT(!G_IsSinglePlayer());
+    cd_command(0, 1, (cstring_t[]){ "log" });
+    T_EQ(cd_window, BZ_WC3_WINDOW_CHAT);
+    T_ASSERT(hud.chat.ChatEveryoneRadioButton->CheckBox.Checked);
+    T_ASSERT(hud.chat.ChatPlayerRadioButton->disabled);
+    T_ASSERT(hud.chat.ChatPlayerMenu->disabled);
+    T_EQ(UI_PopupMenuFrame(hud.chat.ChatPlayerMenu)->Menu.ItemCount, 0u);
+    T_ASSERT(!hud.chat.ChatAlliesRadioButton->disabled);
+    T_ASSERT(!hud.chat.ChatObserversRadioButton->disabled);
+    T_ASSERT(!hud.chat.ChatEveryoneRadioButton->disabled);
+    cd_end();
+}
+
 /* The history shows what the player was told, oldest first, one line each; a single-player game opens the Log. */
 TEST(wc3_chat_dialog, history_lists_the_lines_and_single_player_keeps_the_log) {
     cd_seat(false);

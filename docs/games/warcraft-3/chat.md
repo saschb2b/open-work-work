@@ -26,6 +26,7 @@ guest and computers, then with the guest on the Observer team ([observers](obser
 | An observer's Enter and Shift+Enter | both "To Observers:"; the line reads `[Observers] name: text` and reaches the observers only |
 | Ally chat and an observer | an observer never sees `[Allies]` lines; it sees `[All]` lines |
 | The Send to Player popup | lists the other players, never an observer |
+| The dialog with no other human playing (the host against a computer, an observer watching; the [pause](pause-and-modal-ui.md#multiplayer-pause) measurement's game) | Send to Player and its empty popup greyed; Allies, Observers and Everyone enabled, Everyone checked |
 | A single-player game | Enter opens "Message:", the line has no tag |
 
 ## Data flow
@@ -63,8 +64,9 @@ format string.
   `say_all`.
 - `wc3_chat_dialog.*` in `game/tests/t_chat_dialog.c`: the Chat button opens the Messaging dialog with Enter's target
   checked, the popup lists the other humans who play, a pick refreshes the open dialog, an observer may only pick the
-  observers, the history, and a single-player game's Log. The fixture `ChatDialog.fdf` in
-  `tests/resources-src/TestUI/FrameDef/UI/` names and nests the frames as 1.29.2's does.
+  observers, Send to Player greyed with no other human, the history, and a single-player game's Log. The fixture
+  `games/warcraft-3/tests/resources-src/TestUI/FrameDef/UI/ChatDialog.fdf` names and nests the frames as 1.29.2's
+  does.
 - `net.window_command_popup_sends_the_picked_rows_value`: the client side of the player popup.
 - `tools/lan_pair.py --chat`: a 2v2 on LAN; the host chats to its allies, to everyone and privately to an enemy, and
   the host's replay (what the server sent each client, recorded at the netchan) shows which client was sent which line.
@@ -74,7 +76,7 @@ format string.
 - Not measured in 1.29.2, so the dialog does what its controls say: a radio button takes effect at its click (retail
   has no Cancel, only OK, and Escape was not tried); a pick in the popup also checks Send to Player; whether the Chat
   History lists the game's text messages (`DisplayTextToPlayer`) besides chat lines, as the single-player Log does; and
-  the Send to Player button and popup with no other human in the game (disabled here).
+  an observer's own dialog (only Send to Observers enabled here, as its chat reaches only the observers).
 - The name's colour comes from the default palette; a viewer with Ally Color Mode on sees it in that palette in
   retail.
 - Squelch.
