@@ -13,7 +13,7 @@ and current order every 0.02 s (`PreloadGenEnd`), the method of
 | Phase | What 1.29.2 does |
 |---|---|
 | Turn | A caster facing away from its target turns at its `turnRate`, which is radians per 0.03 s movement update. The cast starts on the update that brings its facing within **11.7 degrees** of the target: 11.6 degrees cast at once and 11.8 turned first. The tolerance was the same at turn rates 0.3, 0.5 and 0.6. It is not the attack's half angle. A caster already within it starts inside the order call. |
-| Cast point | The effect comes the caster's `castpt` after the cast starts: Paladin 0.5 s, Archmage 0.3 s, Mountain King and Lich 0.4 s. A caster still outside the tolerance keeps turning meanwhile. |
+| Cast point | The effect comes the caster's `castpt` after the cast starts: Paladin 0.5 s, Archmage 0.3 s, Mountain King and Lich 0.4 s. A caster still outside the tolerance keeps turning meanwhile. Blink waits its own `Dur1` instead ([Blink](#blink)). |
 | Effect | Mana is spent and the cooldown starts at the effect, not at the order. |
 | Backswing | The order stays the spell's for the caster's `castbsw` after the effect: Paladin 1.67 s, Mountain King 0.5 s, Lich 1.1 s. Then the caster stands and its order is 0. |
 | A stop or a new order in the cast point | No effect, no mana spent. |
@@ -68,6 +68,22 @@ Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
 
+### Blink
+
+Blink's cast point is the ability's `Dur1`, not its caster's `castpt`. Measured with Wardens (`castpt` 0.5,
+`castbsw` 0.83) blinking 400 to the east or west (probe map `blink.j`):
+
+| Case | `SPELL_CHANNEL` | `SPELL_EFFECT` and the move | `SPELL_FINISH` |
+|---|---|---|---|
+| Facing the point, stock `AEbl` (`Dur1` 0.33) | at the order | 0.336 s later | 0.828 s after the effect |
+| Facing away | 0.25 s after the order, once turned | 0.336 s after `CHANNEL` | 0.828 s after the effect |
+| A map's Blink with `Dur1` 0.8 | at the order | 0.805 s later | 0.828 s after the effect |
+
+`HeroDur1` is 0 in the stock rows; Dur1 is 0.33 at every level of `AEbl`, the Beastmaster's bear's `ANbl` and the
+item's `AIbk` (an item's use has no cast point, unmeasured for this one). The engine: `spell_cast_ms` (`s_spell.c`)
+returns `Dur1` at the caster's level as the cast point of every `CAbilityBlink`; the backswing stays the caster's.
+Test: `games/warcraft-3/game/tests/t_blink_delay.c`.
+
 ### Channel options
 
 Channel (`ANcl`), the base custom maps build dummy and trigger spells on, has options that change its cast. Measured
@@ -94,7 +110,6 @@ refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t
 
 ### Not yet modelled
 
-- Blink took effect 0.33 s after the order, its `Dur1`, not the Warden's 0.5 s `castpt`.
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
   `Animnames`.
 - The mana is spent before the `SPELL_EFFECT` handlers run, not after
