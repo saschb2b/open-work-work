@@ -256,10 +256,13 @@ void G_ScoreTransitionShow(edict_t *player) {
 }
 
 /* The replay ends with the score screen just sent (gi.FinishReplay), so what follows is not in it and a replay's own
- * score screen shows OK only, as 1.29.2's did; each player on this machine is then offered Save Replay (#843).
- * TODO: a LAN guest records no replay of its own (#948), so its score screen offers none. */
+ * score screen shows OK only, as 1.29.2's did; it goes to the players on other machines as their LastReplay (#948),
+ * and each player on this machine is offered Save Replay (#843).
+ * TODO: a LAN guest's score screen offers no Save Replay (#948): its panel lists and writes the guest's own replays
+ * folder, which the game on the host cannot see. */
 static void G_OfferScoreReplay(void) {
     if (!gi.FinishReplay()) return;
+    G_SendScoreReplay();
     FOR_LOOP(i, game.max_clients) {
         edict_t *ent = G_GetPlayerEntityByNumber(game.clients[i].ps.number);
         if (!score_transition.awaiting[i] || !game.clients[i].connected || !ent || !gi.ClientIsLocal(ent)) continue;
