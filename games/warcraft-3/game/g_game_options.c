@@ -173,6 +173,14 @@ void G_GameOptionsAfterConfig(void) {
     mapInfo_t const *mapinfo = level.mapinfo;
     if (!mapinfo) return;
     G_ApplyLobbyTeams(mapinfo);
+    /* Test Map clears config()'s team on empty slots. Do this once, since main() may assign them again. */
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        mapPlayer_t const *slot = client->mapplayer;
+        if (!slot || slot->lobbyResolved || client->ps.number >= PLAYER_NEUTRAL_AGGRESSIVE) continue;
+        if (slot->playerType != kPlayerTypeHuman && slot->playerType != kPlayerTypeComputer)
+            client->ps.team = UINT8_MAX;
+    }
     G_PlaceStartLocations(mapinfo);
     G_ApplyStartVisibility();
     G_ObserversAfterConfig();

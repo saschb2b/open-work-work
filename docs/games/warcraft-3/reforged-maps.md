@@ -42,6 +42,16 @@ JASS meet the engine:
 | 16-23 | no player | player 16-23 |
 | 24-27 | neutrals 24-27 | neutrals 24-27 |
 
+**Teams at the start of a script.** A 1.29.2 probe in Monolith read each player's slot state and team,
+called `SetPlayerTeam(p, 3)` and read the team again. Repeating with editor version 6060 moved the built-in
+neutrals from 12–15 to 24–27. They always reported team 0, even after the call. Slots 12–15 on the newer map
+were ordinary empty slots and changed from −1 to 3.
+
+On direct launch, empty slots lose their `config()` team before `main()`. That includes unoccupied User and
+Computer slots and a map slot with `MAP_CONTROL_NEUTRAL`. They accept subsequent team assignments just as
+occupied players do. The four built-in neutrals are identified by their translated player number, independent
+of a map slot's controller. See `wc3_player_teams.*`.
+
 - `G_MapSlotPlayer` / `G_PlayerMapSlot` (`g_main.c`) and `W3_SlotPlayer` (map tools, editor) translate.
   `G_PlayerInMap` says whether an engine player is one of the map's, so `ForceEnumPlayers*` skip players 12-23 of a
   classic map. Tests: `wc3_reforged.map_slots_*`, `client_world.reads_w3i_format_33_with_24_player_slots`.
