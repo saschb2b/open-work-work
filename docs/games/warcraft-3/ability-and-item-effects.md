@@ -125,9 +125,11 @@ buff and unit, tagged with the buff in `status_effect_code`:
   `TargetArt` is the spell's one-shot impact art, so `G_BuffHasTargetArt` skips every code with an `AbilityData` row.
 - **Only `TargetArt` counts.** A buff's `EffectArt` is a one-shot: 17 buffs name only that, most of them a summon's
   expiry puff (`feralspiritdone.mdl` on `BOsf`). An empty or `_` entry names none (`Bdet`, `BHav`).
-- **Removal is by the tag.** Expiry, dispel, replacement, transfer and death (`unit_statusdeath`) destroy the buff's
-  tagged art unless another live slot of the same buff remains. The flag does not gate it: producers that rewrite
-  `buff_flags` after applying (Faerie Fire) left their art behind otherwise.
+- **Removal is by the tag.** Expiry, dispel, transfer and death (`unit_statusdeath`) destroy the buff's tagged art
+  unless another live slot of the same buff remains. The flag does not gate it: producers that rewrite `buff_flags`
+  after applying (Faerie Fire) left their art behind otherwise.
+- **Applying the same buff again keeps the model playing.** Earthquake reapplies `BOeq` every second; destroying the
+  art on that replacement restarted its birth animation each time.
 - **Producers that still ask** (`unit_status_enabletargetart`, about 30 call sites) find the existing model and get
   no second one. Producers that drew the buff's model themselves no longer do: Unsummon's `Buns` and Phoenix Fire's
   `Bpxf` per-hit copy. Life Drain draws `Bdcl`/`Bdtl` through its channel without applying those buffs.
