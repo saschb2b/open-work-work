@@ -1,0 +1,36 @@
+# Spawned construction cancellation
+
+Part of [Building construction](../building-construction.md).
+
+Once a race-specific structure has spawned, cancellation is owned by the unfinished structure rather than by the worker's placement mode. `G_GetCommandButtons()` exposes Warcraft's `CmdCancelBuild` while the unit carries a construction component (`G_GetConstruction(ent)`), and the active construction icon in the info panel submits the same command. `CmdCancelBuild` resolves through the shared Cancel handler to `G_CancelStructureConstruction()`.
+
+The authoritative lifecycle is:
+
+```text
+validate live controlled construction
+    -> publish EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL
+    -> publish EVENT_UNIT_CONSTRUCT_CANCEL
+    -> refund Misc.ConstructionRefundRate (0.75) of the recorded base gold/lumber payment
+    -> unit_die()
+       -> release Human Repair/power-build workers or the race-owned construction worker
+       -> clear construction/self-linked queue state
+       -> clear food and selection through normal death cleanup
+       -> publish ordinary death events
+       -> mark the structure dead
+       -> rebake static pathing without the dead building footprint
+```
+
+The construction record stores the payer and exact base gold/lumber charge at spawn time. This avoids refunding later Human power-build Repair spending and keeps ownership changes from redirecting the refund to the structure's current owner. `wc3_build_all` constructions record no payment and therefore receive no cancellation refund. The refund calculation is isolated in `G_ConstructionCancelRefund()`, which reads `ConstructionRefundRate` through `G_CancelRefund` ([Cancel refund rates](cancel-refund-rates.md)).
+
+A script cancels the same way: `IssueImmediateOrderById(site, 851976)`, the Cancel button's order, returns true,
+refunds and removes the site, as 1.29.2 does for every Barracks and Altar site of
+`tools/parity/probes/construct-refund.j` (issue #700). 851976 has no name in 1.29.2's order table (`OrderId("cancel")`
+is 0), so `G_IssueImmediateOrderById` answers the id itself (`ORDER_ID_CANCEL`) before the production orders; it fell
+through to them and was refused. On anything but a site the id is refused, as before; whether 1.29.2 cancels a
+training queue, a research or an upgrade by it is not measured. Tests: `wc3_construction_cancel_order.*`.
+
+`G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.
+
+Construction Site Indicators reserve placement visually with a translucent copy of the normal building model in both RoC and TFT, but remain walk-through until the worker arrives. They are owner-only snapshot entities, so other players do not learn a pending build from the marker before the real construction begins. Friendly mobile units are displaced immediately when the indicator is placed; if one returns before arrival, the same displacement is repeated when the real construction entity is spawned. Retail clears the four pathing-cell approach lane around the reserved footprint, not only units already overlapping the footprint; this lets a worker whose existing route is cut by construction continue to its later destination. The indicator remains excluded from static routing, while the real unfinished building is baked as a route obstacle before Repair/build work begins. A worker that reaches the footprint during the indicator window may continue through it, but cannot walk through the construction entity afterward. The live-entity placement check still treats an existing construction as a hard building blocker, so a later worker can show a competing Construction Site Indicator but fails its arrival-time placement validation if the first structure has already spawned. Static building footprints are rebuilt after construction start, completion, and building death. `common/routing.c` excludes dead `SVF_MONSTER` entities from static footprint baking even when their authored `pathtex` remains attached for presentation/save state; dead destructables retain their separate death-path-texture behavior. This prevents cancelled or destroyed buildings from leaving invisible route blockers.
+
+Build the WC3 game with `WC3_DEBUG_BUILD=1` to enable bounded `WC3_BUILD` diagnostics for accepted/rejected orders, region entry, preview lifecycle, arrival validation, displacement, construction start/stop/cancel, and Repair teardown. The trace is compile-time gated and is off in normal builds.

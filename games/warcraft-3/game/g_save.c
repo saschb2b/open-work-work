@@ -3217,6 +3217,7 @@ bool ReadGame(cstring_t filename) {
         }
     }
     G_ResetSelectionSoundState();
+    FOR_LOOP(i, MAX_PLAYERS) G_BotClearRemovedGuards(&level.bots[i]);
     G_CommandErrorReset();
     G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;

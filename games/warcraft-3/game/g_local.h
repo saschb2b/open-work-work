@@ -2969,6 +2969,9 @@ typedef struct {
     uint32_t num_blocked;
     ARRAY(uint32_t, rim_cells);
     fowPlayerGrid_t players[MAX_PLAYERS];
+    /* G_FowUpdate runs since G_FowInit; 0 while the visible planes hold only what fog modifiers wrote at creation,
+     * which is no one's sight (g_minimap_markers.c's camp memory reads it). Not saved: a load starts it at 0. */
+    uint32_t updates;
 } fowGrid_t;
 
 #define BLIGHT_SWEEP_INTERVAL 100 // frames; resync cadence for undelivered rows; used by background sweep
@@ -3042,6 +3045,7 @@ typedef struct {
     ARRAY(edict_t *, units);
     ARRAY(botCaptainRoute_t, routes);
     vec2_t home, goal;
+    vec2_t home_widget; /* walk target placed when the captain gets its home, independent of the gathering point */
     vec2_t position; /* TeleportCaptain logical control position, not world unit coordinates */
     bool position_valid;
     bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
@@ -3142,6 +3146,7 @@ typedef struct {
     ARRAY(botCommand_t, commands);
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
+    ARRAY(botHoming_t, removed_guards); /* guard removals on units outside the combat gathering list */
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
     botMode_t mode, pending_mode;
@@ -3575,9 +3580,11 @@ void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
 void G_BotMoveEnded(edict_t *);
+void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
+void G_BotClearRemovedGuards(bot_t *);
 void G_BotGatherHome(bot_t *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
 uint32_t G_BotCommandsWaiting(player_t *);
