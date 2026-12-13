@@ -90,8 +90,7 @@ was not measured. Tests: `games/warcraft-3/game/tests/t_observers_on_defeat.c`; 
 ## Not done yet
 
 The issue's checklist keeps what remains: the observer's and referee's game menu Save and Load (with multiplayer saves,
-[#554](https://github.com/saschb2b/open-work-work/issues/554)), Observers on Defeat in game, and two things not
-measured yet: whether Start refuses a game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
+[#554](https://github.com/saschb2b/open-work-work/issues/554)), and two things not measured yet: whether Start refuses a game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
 Observer team.
 
 ## Tests
@@ -103,4 +102,6 @@ Observer team.
 | `games/warcraft-3/game/tests/t_lobby_observers.c` | vision, the explored map, `IsPlayerObserver`, no control, "Game over." and the score screen |
 | `games/warcraft-3/game/tests/t_observer_resource_bar.c` | the observer's 0/0/0 and name, the selected unit's owner's economy through the per-frame refresh, Quests and Allies disabled, a player's bar still bound to its stats |
 | `games/warcraft-3/tests/test_server_lan_options.c`, `test_menu_lan_options.c` | the LAN reply's options word; the row's tag for each Observers popup row, Game Creator and the map pane without it |
+| `games/warcraft-3/game/tests/t_observers_on_defeat.c` | Observers on Defeat: who becomes an observer for each Observers choice, what JASS answers, the defeated observer's own bar and score row |
+| `tools/lan_pair.py --guest native --on-defeat` | a LAN game whose guest destroys its own town hall, presses Continue Observing, observes and sees the host's base |
 | `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end; the guest's LAN list with the tag |
