@@ -1924,7 +1924,7 @@ cstring_t CL_TooltipText(cstring_t text, bool details) {
 /* Same renderer for ordinary mouse hover and focused radial-menu commands.
  * The tooltip's image/font/layout still originate from WC3's authored frame. */
 static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, cstring_t tooltip) {
-    tooltip = CL_TooltipText(tooltip, Cvar_Integer("cl_enhanced_tooltips", 1));
+    tooltip = CL_TooltipText(tooltip, Cvar_Integer("cl_enhanced_tooltips", 1)); /* registered in Cvar_InitOptions */
     if (!tooltip || !frame || !frame->buffer.data || frame->buffer.size < sizeof(uiTooltip_t)) return;
     uiTooltip_t const *tt = frame->buffer.data;
     float const PAD = 0.005f;
