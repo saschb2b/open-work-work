@@ -3208,6 +3208,7 @@ typedef struct {
     bool referee;              /* a referee holds it: no timeout was counted and only a referee may resume */
     uint8_t used[MAX_PLAYERS]; /* pauses each player number has taken, out of WC3_PAUSE_TIMEOUTS */
     uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
+    uint32_t waiting;          /* player numbers holding an automatic LAN pause, one bit per missing guest */
 } playerPause_t;
 
 /* Save Game in a multiplayer game (g_mp_save.c, issue #554): who saved, each player once, and the "Saving Game..."
@@ -3672,6 +3673,7 @@ void G_ObserversAfterConfig(void);
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
 #define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
 bool G_PauseReferee(gameClient_t const *client);
+bool G_RejoinPause(gameClient_t const *client, playerConnection_t state);
 bool G_PauseAllowed(gameClient_t const *client);
 bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);

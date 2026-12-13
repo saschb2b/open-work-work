@@ -517,6 +517,7 @@ def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str 
     check(f"host holds {guest.name}'s slot after the crash",
           host.wait(rf"SV_Rejoin: player \d+ \({re.escape(guest.name)}\) lost connection", 45))
     print(f"     the host noticed after {time.time() - t_kill:.0f} s")
+    first = game_status(host, host)
     print(f"     screenshot {host.name} while {guest.name} is away: {host.screenshot(run_dir, '-while-away') or 'none'}")
     if drop_map:
         if guest.kind != "native":
@@ -525,6 +526,11 @@ def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str 
             (guest.dir / "home/warcraft-3/Maps/Download" / drop_map).unlink(missing_ok=True)
     guest.start(fresh=False)
     check(f"{guest.name} restarted at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
+    later = game_status(host, host)
+    if host.args.rejoin_pause:
+        check("the game stayed paused until rejoin", bool(first and first[1] and later == first))
+    else:
+        check("the game ran while the guest was away", bool(first and later and not later[1] and later[0] > first[0]))
     guest.click("LocalAreaNetworkButton")
     time.sleep(4)
     guest.click("JoinButton")
@@ -539,6 +545,8 @@ def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str 
     check(f"{guest.name} is back as player {player[0] if player else '?'}",
           bool(player) and len(again) >= 2 and again[-1] == player[0])
     time.sleep(5)
+    after = game_status(host, host)
+    check("the game runs after rejoin", bool(after and not after[1] and later and after[0] > later[0]))
     check(f"{guest.name} controls its units again", controls_units(host, guest))
     for inst in (host, guest):
         print(f"     screenshot {inst.name} after the rejoin: {inst.screenshot(run_dir, '-after-rejoin') or 'none'}")
@@ -681,6 +689,8 @@ def main() -> int:
                     help="guests hold their finished loading screen this long; the host must wait for them")
     ap.add_argument("--rejoin", action="store_true",
                     help="kill the first guest mid-game, restart it and rejoin through the LAN list")
+    ap.add_argument("--rejoin-pause", action="store_true",
+                    help="run --rejoin with sv_rejoin_pause enabled and check that game time stops until the guest returns")
     ap.add_argument("--rejoin-without-map", action="store_true",
                     help="with --rejoin: delete the native guest's downloaded map first, so the rejoin fetches it")
     ap.add_argument("--observer", action="store_true",
@@ -721,6 +731,8 @@ def main() -> int:
     maps = Path(oww.data_dir()) / "Maps"
     # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
+    if args.rejoin_pause:
+        args.rejoin = True
     if args.projector:
         args.observer = True
         args.map = args.map or str(maps / "(8)GardenOfWar.w3m")
@@ -747,7 +759,10 @@ def main() -> int:
 
     try:
         cheats = args.rejoin or args.rejoin_without_map or args.observer or args.on_defeat or args.pause
-        host.start(lan_map, extra=["+set", "sv_cheats", "1"] if cheats else None)
+        extra = ["+set", "sv_cheats", "1"] if cheats else []
+        if args.rejoin_pause:
+            extra += ["+set", "sv_rejoin_pause", "1"]
+        host.start(lan_map, extra=extra)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
