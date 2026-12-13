@@ -293,6 +293,7 @@ bool FS_FindNextFile(handle_t find, sfileFindData_t *findData);
 bool FS_FindClose(handle_t find);
 uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t func, void *userData);
+uint32_t FS_ListMultiplayerSaves(string_t out, uint32_t out_size);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
@@ -408,6 +409,8 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadGame(cstring_t name, cstring_t map);
 bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadScriptGame(cstring_t name, cstring_t map);
+bool SV_ReadMultiplayerSave(cstring_t name, saveLobby_t *out); /* a multiplayer save's lobby (server/sv_lobby_load.c) */
+bool SV_LoadMultiplayerGame(cstring_t name, cstring_t map);
 void SV_LobbyBroadcastChat(cstring_t sender, cstring_t text);
 void SV_LobbyBroadcastChatFrom(uint32_t sender_client, cstring_t sender, cstring_t text);
 

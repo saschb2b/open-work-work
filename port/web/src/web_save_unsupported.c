@@ -20,6 +20,12 @@ bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size) {
     return false;
 }
 
+bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out) {
+    (void)filename;
+    if (out) memset(out, 0, sizeof(*out));
+    return false;
+}
+
 void G_ClearSaveRegistries(void) {
 }
 

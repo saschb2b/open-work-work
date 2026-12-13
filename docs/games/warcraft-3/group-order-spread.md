@@ -15,7 +15,8 @@ by `group_point_order` in `games/warcraft-3/game/api/api_group.h`) and `move_sel
   three rows (two in the back row, on the row's outer places), 9 in 3 x 3, 12 in 4 columns of 3.
 - **Spacing**, for the group's largest collision `c` (`UnitBalance.slk`): `4c + 64` across the travel, `2c + 80`
   along it. Peasant (16): 128 and 112; Footman (31): 188 and 142; Knight (32): 193 and 145; Tauren and Abomination
-  (48): 257 and 176. A Footman and Knight group is spaced as the Knights.
+  (48): 257 and 176. A Footman and Knight group is spaced as the Knights. Flyers (collision 8) arrive 96 apart and
+  then [push each other apart](flyer-repulse.md) to 150 or 205.
 - **Speed:** the group walks at its slowest member's speed; Knights with Footmen keep to 269. A player's own group
   moves do so only while their [formation movement](formation-movement.md) is on.
 - **The issued point** a trigger reads (`GetOrderPointX`, `GetOrderPointY`) is the group's point for every unit, not
@@ -34,7 +35,7 @@ Mean distance of the units from the point once they stopped, the units ordered f
 | 12 Footmen ordered one by one (not a group order) | 98 | 137 | 137 |
 | 2, 3, 4, 6, 8, 9 Footmen | 95, 128, 119, 158, 184, 180 | | 94, 125, 118, 158, 183, 178 |
 | 4 Peasants, Knights, Tauren, Abominations | 86, 121, 157, 157 | | 85, 120, 155, 155 |
-| 4 Gryphon Riders (flying, collision 8) | 106 | | 68 |
+| 4 Gryphon Riders (flying, collision 8) | 106 | 68 | 108, once they [push each other apart](flyer-repulse.md) |
 | 24 Footmen | only 12 move | | 310; 225, only 12 move ([#751](https://github.com/saschb2b/open-work-work/issues/751)) |
 
 On the stock maps of the [route traces](route-traces.md) the group rows now read 224 and 225 on (2)EchoIsles (s2),
@@ -67,7 +68,7 @@ of it in the test):
 | 8 Footmen: rows of 3, 3 and 2 | 183 | 184 | 71 | 183 |
 | 12 Footmen, 4 x 3, or in one column across | 225, 224 | 225 | 91 | 225 |
 | 2 Footmen and 2 Knights, spaced as Knights | 121 | 121 | 51 | 120 |
-| 4 Gryphon Riders | 106 | 106 | 17 | 68 |
+| 4 Gryphon Riders | 106 | 106 | 17 | 68, then [pushed apart](flyer-repulse.md) |
 | 1 Footman | 8 | 15 | 0 | 0 |
 
 Open Work Work gave a player's move compact slots `2c + 8` apart (70 for Footmen) before #753; it now builds the same
@@ -75,8 +76,6 @@ grid for both. `t_group_move_player_spread.c` checks the slots through `move_sel
 
 ## Not matched yet
 
-- **Flying units:** four Gryphon Riders stand 150 apart both ways, which the formula does not give
-  ([#752](https://github.com/saschb2b/open-work-work/issues/752)).
 - **Melee in front, ranged behind:** a player's 4 Footmen and 4 Riflemen stand in two ranks, the Footmen in front
   (about 1078 east) and the Riflemen behind (about 900), four across 191 apart, mean 216 from the click; the grid
   stands the eight in three rows ([#793](https://github.com/saschb2b/open-work-work/issues/793)).

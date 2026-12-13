@@ -355,7 +355,11 @@ inline bool M_CheckCollision(vec2_t const *origin, float radius) {
  *
  * The query helpers it used are retired with it; left commented in case a
  * future global de-overlap pass is ever needed.  (Linux -Wall would warn that
- * these are unused.) */
+ * these are unused.)
+ *
+ * The one push 1.29.2 does make is UnitBalance's repulse: idle flyers of one
+ * player drift apart (issue #752).  Move owns it (S_MoveRepulse); this step
+ * only runs it once every unit has moved. */
 // static edict_t const *phys_current_entity = NULL;
 // static bool FilterColliders(edict_t const *ent) {
 //     return ent != phys_current_entity && !IS_HOLLOW(ent);
@@ -363,5 +367,4 @@ inline bool M_CheckCollision(vec2_t const *origin, float radius) {
 // #define MAX_COLLIDERS 256
 // static edict_t *sv_colliders[MAX_COLLIDERS];
 
-void G_SolveCollisions(void) {
-}
+void G_SolveCollisions(void) { S_MoveRepulse(); }

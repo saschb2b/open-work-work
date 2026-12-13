@@ -27,7 +27,7 @@ for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mp
 | Field | Of | Plays | Code |
 |---|---|---|---|
 | `Effectsound` | the cast ability | once, when the cast takes effect: after its `EVENT_PLAYER_UNIT_SPELL_EFFECT` triggers, unless they cut the cast | `spell_effect_due` (`skills/s_spell.c`) calls `G_CastEffectSound` (`g_ability_sound.c`) |
-| `Effectsoundlooped` | a buff with lasting art | from the buff's art entity (`s.sound`) while the buff lasts; it stops with the art | `G_SpawnStatusEffectTarget` (`g_effects.c`) |
+| `Effectsoundlooped` | a buff | from the buff's art entity (`s.sound`) while the buff lasts, or from an effect on its holder that shows nothing when the buff has no `TargetArt`; it stops with the buff | `G_BuffHasLastingEffect`, `G_SpawnStatusEffectTarget` (`g_effects.c`) |
 | both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
 
 The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
@@ -41,12 +41,14 @@ plays nothing. A second cast of the same ability in the frame clears the memory 
 **A buff's loop follows its art.** Applying the buff again finds the same art and keeps the loop playing;
 `G_DestroyEffect` clears `s.sound` when expiry, dispel or death removes it. Banish's `BHbn` (`BanishLoop`), Liquid
 Fire's `Bliq`, Cyclone's `Bcyc`, Mana Flare's `Bmfl`, Sleep's `BUsl` and the Fountain auras' `Barm`/`Boar` play
-this way.
+this way. Of the stock buffs only four name a loop and no `TargetArt` in their `*AbilityFunc.txt` section: Cyclone's
+`Bcyc`/`Bcy2` (whose art is `AbilityBuffData.slk`'s), Tornado's `BNto` on the Tornado (`TornadoLoop`) and Aerial
+Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect (issue #756).
 
 ## Not played yet
 
-- **Buffs without lasting art:** Aerial Shackles' `Bmlc` (`AerialShacklesLoop`) and Tornado's `BNto` (`TornadoLoop`)
-  have no `TargetArt` to sound from.
+- **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
+  (`aerial_shackles_execute`), so the caster carries nothing to sound from.
 - **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
   Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
 - **Abilities that are not cast:** item powerups used on pickup (`A_ITEM_USE`, `PowerupSound`, `ReceiveGold`),
@@ -57,4 +59,5 @@ this way.
 
 `games/warcraft-3/game/tests/t_ability_effect_sound.c` (`wc3_ability_effect_sound.*`): a cast plays its one-shot
 once and its buff's loop sounds until expiry; Disenchant, whose handler plays its own, plays it once; rows that name
-nothing play nothing.
+nothing play nothing. `t_buff_loop_without_art.c` (`wc3_buff_loop_without_art.*`): a buff with a loop and no art
+sounds it from an effect without a model until it expires.

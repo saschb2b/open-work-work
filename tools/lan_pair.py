@@ -611,6 +611,44 @@ def save_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     check(f"{guest.name}'s own save is on its machine alone", bool(own) and not mp_save(host, "lanpair-guest"))
 
 
+def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """Both leave the saved game for the main menu. The host opens LAN, Load Game and hosts the lobby of the save it
+    wrote (issue #554 part 3): the saved players' rows, fixed, the host in its own. The guest joins through the LAN
+    list into its saved player's row, the host starts, and both are back in the saved game with nobody gone (a melee
+    save fails to load until issue #816 is fixed). Screenshots: the host's "-lan", "-load-screen" and "-load-lobby",
+    and each instance "-loaded"."""
+    if not mp_save(host, "lanpair-save"):
+        return
+    spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
+    joined, mapped = len(re.findall(rf'name="{guest.name}"', host.log())), host.log().count(f"{guest.name} has the map.")
+    for inst in (guest, host):
+        inst.command("disconnect")
+    check("both back at the main menu", all(inst.wait(r"UI_SetScreen: .* -> main$", 60, count=2) for inst in (host, guest)))
+    check("the host opened LAN", host.click("LocalAreaNetworkButton"))
+    print(f"     screenshot Host's LAN screen: {host.screenshot(run_dir, '-lan') or 'none'}")
+    check("the host opened Load Game", host.click("LoadButton"))
+    host.command("menu_lan_load_select 0")
+    time.sleep(1)
+    print(f"     screenshot Host's Load Game: {host.screenshot(run_dir, '-load-screen') or 'none'}")
+    host.click("OKButton")
+    if not check("the host's lobby loads lanpair-save", host.wait(r"lobby_load: the lobby loads lanpair-save", 20)):
+        return
+    guest.click("LocalAreaNetworkButton")
+    time.sleep(4)
+    guest.click("JoinButton")
+    check(f"{guest.name} joined the loaded game's lobby", host.wait(rf'name="{guest.name}"', 30, count=joined + 1))
+    check(f"{guest.name} has the map", host.wait(rf"{guest.name} has the map\.", 60, count=mapped + 1))
+    print(f"     screenshot Host's load lobby: {host.screenshot(run_dir, '-load-lobby') or 'none'}")
+    host.click("StartGameButton")
+    check("both players spawned in the loaded game", host.wait(r"G_ClientBegin: ", 120, count=spawned + 2))
+    check(f"{guest.name} entered the loaded game", guest.wait(r"CL_SendBegin: sending begin", 60, count=begun + 1))
+    time.sleep(8)
+    check("the save loaded and nobody left", "load: failed to read" not in host.log() and
+          "has left the game." not in host.log() and "has left the game." not in guest.log())
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} loaded: {inst.screenshot(run_dir, '-loaded') or 'none'}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -647,6 +685,9 @@ def main() -> int:
     ap.add_argument("--save", action="store_true",
                     help="the host saves from its game menu: the save lands in its multiplayer saves folder, and a "
                          "burst of screenshots from each instance shows the Saving Game... box (native guest)")
+    ap.add_argument("--load", action="store_true",
+                    help="after --save, both leave for the main menu, the host loads the save from LAN, Load Game, "
+                         "the first guest joins its saved row, and both are back in the saved game")
     ap.add_argument("--host-blue", action="store_true",
                     help="the host takes blue, the colour of the first open slot, before the guests join; the first "
                          "guest must join on red, the first free colour")
@@ -654,6 +695,7 @@ def main() -> int:
                     help="a map with custom forces: the first guest's team button moves it to an open slot of the "
                          "next force")
     args = ap.parse_args()
+    args.save = args.save or args.load
     maps = Path(oww.data_dir()) / "Maps"
     # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
@@ -772,6 +814,8 @@ def main() -> int:
             pause_and_resume(host, guests[0], run_dir, check)
         if args.save and guests:
             save_game(host, guests[0], run_dir, check)
+        if args.load and guests and guests[0].kind == "native":
+            load_game(host, guests[0], run_dir, check)
         if args.projector and guests:
             check_projector(host, guests[0], run_dir, check)
         elif args.observer and guests:

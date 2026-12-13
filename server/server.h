@@ -148,6 +148,8 @@ extern struct server {
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
     uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
+    uint32_t load_gone;          /* bit per player number: a loaded save's player nobody took, who leaves at the first
+                                  * frame (sv_lobby_load.c) */
     uint32_t keepalive; /* real-time deadline for connected clients without gameplay snapshots */
     entityState_t *baselines;
     sizeBuf_t loading; /* retained compressed loading layout for initial and late connections */
@@ -238,6 +240,11 @@ void SV_LobbyAddCommands(void);
 bool SV_LobbyStartCountdown(void);
 void SV_LobbyCountdown_f(void);
 void SV_LobbyCountdownFrame(void);
+/* server/sv_lobby_load.c */
+bool SV_LobbyLoad(cstring_t name);
+void SV_LobbyLoad_f(void);
+uint32_t SV_LobbyLoadGone(void);
+void SV_LoadedPlayersGone(void);
 bool SV_LobbyCountdownAllows(lobbySlot_t const *old, lobbySlot_t const *config);
 /* Each player's own slot (sv_lobby_picks.c): what the host's game leaves open, a guest's lobby_pick. */
 void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count);
