@@ -46,8 +46,8 @@ coroutine runs:
 | --- | --- |
 | `edict` | primary/triggering unit or widget |
 | `source` | secondary unit/widget: attacker, order target, manipulated item, etc. |
-| `value` | event-specific scalar such as spell/research rawcode |
-| `point` / `has_point` | spell point target when the event carries one |
+| `value` | event-specific scalar such as an order ID or spell/research rawcode |
+| `point` / `has_point` | accepted order or spell point when the event carries one |
 | `responseTo` | exact targeted registration for region/range/game-state events |
 
 `jass_calltriggerevent()` copies those fields into `JASSCONTEXT`; sleeping JASS
@@ -265,8 +265,12 @@ replacement and shutdown free it (`G_FreeEventQueue`). Tests:
 Queued dispatch still differs from retail in order: a trigger that reads state
 changed later in the same call (for example a unit's level after
 `SetHeroLevel` returns) sees the final state, not the state at its event.
-`GetIssuedOrderId` is such state: it reads the unit's last issued order, so a
-trigger for an earlier order queued in the same call reads the later one (#981).
+
+Order responses belong to the event (#981). Both event families published by
+`G_PublishIssued*Order` carry the ID in `value`, the target in `source` or the
+accepted point in `point`. Read these from the JASS context. Reading the unit's
+last order made a Stop followed by Hold Position report Hold Position twice.
+`wc3_event_issued_order.*` checks the responses before and after a save.
 
 ## A trigger registered late
 

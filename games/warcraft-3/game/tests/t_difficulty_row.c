@@ -6,9 +6,9 @@ void setup_test_world(void);
 bool opt_gameplay_load(EscMenuOptionsPanel_t *o); /* t_options_gameplay.c */
 
 /* Esc, Options, Gameplay's Difficulty row (issue #706). 1.29.2 shows none in a melee game (a -loadfile Booty Bay,
- * docs/gameplay-and-sound-options.md#in-game-options); a campaign mission's shows the difficulty it plays at, a guess
- * until measured. The popup rows below take its place where it is hidden: a window carries only shown frames, so
- * nothing may anchor on it then. */
+ * docs/gameplay-and-sound-options.md#in-game-options); a mission started from the Campaign screen shows the difficulty
+ * it plays at (measured 2026-12-13: Rise of the Naga at Hard, `Difficulty: Hard`). The popup rows below take its place
+ * where it is hidden: a window carries only shown frames, so nothing may anchor on it then. */
 
 #define DR_HARD "Fixture Hard" /* the test's own HARD, deliberately not retail's "Hard" */
 

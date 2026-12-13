@@ -729,14 +729,16 @@ bool G_IsFalseTimeOfDay(void) {
 /* Publish one normalized cycle value through an already-replicated player stat.
  * Static svc_layout sprite frames can bind to this value without resending the
  * ConsoleUI layer every simulation tick. */
-static void G_PublishTimeOfDayPhase(void) {
+static uint16_t G_PackDayPhase(float hours) {
     float const day_hours = game.constants.gameDayHours;
-    float phase = day_hours > 0.0f ? G_GetTimeOfDay() / day_hours : 0.0f;
-    uint16_t packed;
+    float phase = day_hours > 0.0f ? hours / day_hours : 0.0f;
 
     if (!isfinite(phase)) phase = 0.0f;
-    phase = MAX(0.0f, MIN(phase, 1.0f));
-    packed = (uint16_t)lroundf(phase * (float)USHRT_MAX);
+    return (uint16_t)lroundf(MAX(0.0f, MIN(phase, 1.0f)) * (float)USHRT_MAX);
+}
+
+static void G_PublishTimeOfDayPhase(void) {
+    uint16_t const packed = G_PackDayPhase(G_GetTimeOfDay());
     FOR_LOOP(i, game.max_clients) {
         game.clients[i].ps.stats[UI_PLAYERSTAT_ENV_PHASE] = packed;
         game.clients[i].ps.stats[UI_PLAYERSTAT_ENV_VARIANT] = G_IsFalseTimeOfDay() ? 1 : 0;
@@ -1320,10 +1322,13 @@ static box2_t G_CineFilterUV(void) {
 /* The map's filter, or with none the dim 1.29.2 drew over the world behind a script dialog, the Game Menu, Quests
  * and the Log (#835, #922: 0.38 of the world stayed). Not under the chat box nor PauseGame, and the Game Menu over a
  * PauseGame dimmed nothing. Ours drew the world at full brightness under all of them. Written each frame and when a
- * modal opens or closes, as a modal pauses a single-player game on the same call. */
+ * modal opens or closes, as a modal pauses a single-player game on the same call. Under the dim 1.29.2 also lit the
+ * world as at noon while its clock kept the night; ours dimmed the night light (t_dialog_light.c). */
 static void G_WriteClientCineFilter(gameClient_t *client) {
     color32_t const color = G_CineFilterColor();
     bool const dim = !color.a && client->modal_flags && !level.script_paused;
+    client->ps.stats[UI_PLAYERSTAT_LIGHT_PHASE] =
+        dim ? G_PackDayPhase(WC3_DIALOG_LIGHT_HOURS) : client->ps.stats[UI_PLAYERSTAT_ENV_PHASE];
     client->ps.cinefilter_image = color.a ? level.cinefilter.texture : 0;
     client->ps.cinefilter_color = dim ? MAKE(color32_t, 0, 0, 0, WC3_DIALOG_DIM_ALPHA) : color;
     client->ps.cinefilter_blendmode = dim ? BLEND_MODE_BLEND : level.cinefilter.blendmode;
