@@ -32,10 +32,13 @@
   --header-h: 64px;
 }
 
-[data-edition="roc"] {
-  --accent-bright: #edb568;
-  --accent-hover: #f8cf95;
-  --accent-ink: #261805;
+@supports (color: color-mix(in oklab, black, white)) {
+  :root {
+    --storm: 0%;
+    --accent-bright: color-mix(in oklab, #91c9ef, #edb568 var(--storm));
+    --accent-hover: color-mix(in oklab, #b6dcf6, #f8cf95 var(--storm));
+    --accent-ink: color-mix(in oklab, #0b1922, #261805 var(--storm));
+  }
 }
 
 *,
@@ -163,82 +166,63 @@ code {
 .site-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: clamp(6px, 1.4vw, 22px);
 }
 
-.mobile-download {
+.site-nav a, .nav-explore summary {
+  display: block;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-body);
+  font-size: .94rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.site-nav a:hover, .site-nav a[aria-current="page"],
+.nav-explore summary:hover, .nav-explore[open] summary {
+  color: var(--text);
+  background: rgb(255 255 255 / 7%);
+}
+
+.nav-explore {
+  position: relative;
+}
+
+.nav-explore summary {
+  list-style: none;
+}
+
+.nav-explore summary::-webkit-details-marker {
   display: none;
 }
 
-.site-nav a {
-  padding: 7px 8px;
-  border-radius: var(--radius-sm);
-  color: var(--text-body);
-  font-size: 0.9rem;
-  font-weight: 500;
-  transition: color 0.16s ease, background 0.16s ease;
-}
-
-.site-nav a:hover,
-.site-nav a[aria-current="page"] {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.site-nav a[aria-current="page"] {
-  font-weight: 600;
-}
-
-.header-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Edition switcher (The Frozen Throne Ice / Reign of Chaos Gold) */
-.edition-switch {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  background: var(--control);
-  gap: 2px;
-}
-
-.edition-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--text-muted);
-  font: 600 0.72rem/1.2 var(--font-sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-
-.edition-btn:hover {
-  color: var(--text);
-}
-
-.edition-btn[aria-pressed="true"] {
-  background: var(--bg-void);
-  color: var(--accent-bright);
-}
-
-.edition-dot {
+.nav-explore summary::after {
+  content: "";
+  display: inline-block;
+  margin: 0 3px 3px 10px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
 
-.edition-btn[aria-pressed="false"] .edition-dot {
-  background: transparent;
+.nav-explore[open] summary::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
+}
+
+.nav-explore div {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 190px;
+  padding: 6px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 35%);
 }
 
 .nav-toggle {
@@ -296,20 +280,29 @@ code {
   font-weight: 700;
 }
 
-.btn-primary.btn-sm {
-  padding: 8px 15px;
-  font-size: 0.86rem;
+.play-link {
+  padding: 9px 15px;
+  gap: 0;
+  font-size: .88rem;
+  white-space: nowrap;
 }
 
-.btn-pill,
-.header-dl-btn {
+.play-link span {
+  margin-left: .25em;
+}
+
+.play-link svg {
+  color: var(--accent-bright);
+  margin-right: 7px;
+}
+
+.btn-pill {
   background: var(--control);
   border-color: var(--border);
   color: var(--text);
 }
 
-.btn-pill:hover,
-.header-dl-btn:hover {
+.btn-pill:hover {
   background: var(--control-hover);
   border-color: rgb(255 255 255 / 35%);
   color: #fff;
@@ -459,10 +452,15 @@ code {
 
 /* ---- Responsive Nav ---- */
 
-@media (max-width: 1190px) {
-  .mobile-download {
-    display: block;
+@media (max-width: 1030px) {
+  .brand-ver {
+    display: none;
   }
+
+  .play-link {
+    margin-left: auto;
+  }
+
   .nav-toggle {
     display: inline-flex;
   }
@@ -495,13 +493,18 @@ code {
     pointer-events: auto;
   }
 
-  .site-nav a {
+  .site-nav a, .nav-explore summary {
     padding: 11px 14px;
     font-size: 1rem;
   }
 
-  .header-dl-btn {
-    display: none;
+  .nav-explore div {
+    position: static;
+    width: auto;
+    padding: 0 0 0 16px;
+    border: 0;
+    background: none;
+    box-shadow: none;
   }
 }
 
@@ -514,23 +517,21 @@ code {
     padding: 60px 0;
   }
 
-  .brand-ver {
-    display: none;
-  }
-
   .brand-name {
     font-size: .88rem;
   }
 
-  .header-inner, .header-controls, .brand {
+  .header-inner, .brand {
     gap: 6px;
   }
+}
 
-  .edition-btn {
-    padding: 7px 5px;
+@media (max-width: 460px) {
+  .play-link {
+    padding: 9px;
   }
 
-  .edition-dot {
+  .play-link span {
     display: none;
   }
 }

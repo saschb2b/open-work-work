@@ -6,7 +6,7 @@ async function hero(t, { reduced = false, supported = true, fail = false } = {})
   const media = new EventTarget();
   media.matches = reduced;
   const page = new EventTarget();
-  page.documentElement = { dataset: { edition: 'tft' } };
+  page.documentElement = { dataset: { edition: 'tft' }, style: { setProperty() {} } };
   const button = new EventTarget();
   const canvas = new EventTarget();
   canvas.parentElement = new EventTarget();
@@ -106,16 +106,23 @@ test('no WebGL leaves the still visible without retrying every frame', async t =
   assert.equal(h.frames.size, 0);
 });
 
-test('switch scenes while paused without restarting playback', async t => {
+test('the two scenes blend in both directions and pause freezes a partial blend', async t => {
   const h = await hero(t);
   h.visible(true);
-  h.frame(100);
+  for (let ms = 0; ms <= 11000; ms += 100) h.frame(ms);
+  assert.equal(h.editions[0], 0);
+  assert.ok(Math.abs(h.editions.at(-1) - .5) < .001);
   h.button.dispatchEvent(new Event('click'));
-  h.page.documentElement.dataset.edition = 'roc';
-  h.page.dispatchEvent(new Event('editionchange'));
-  assert.equal(h.editions[0], 'tft');
-  assert.equal(h.editions.at(-1), 'roc');
+  const frozen = h.editions.at(-1);
+  h.visible(false);
+  h.visible(true);
+  assert.equal(h.editions.at(-1), frozen);
   assert.equal(h.frames.size, 0);
+  h.button.dispatchEvent(new Event('click'));
+  for (let ms = 20000; ms <= 35000; ms += 100) h.frame(ms);
+  assert.equal(h.editions.at(-1), 0);
+  assert.ok(h.editions.includes(1));
+  assert.ok(h.editions.some((value, i) => value > 0 && value < h.editions[i - 1]));
 });
 
 test('a failed shader leaves the poster in place and stops drawing', async t => {

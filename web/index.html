@@ -55,37 +55,34 @@
     </a>
 
     <nav class="site-nav" id="site-nav" aria-label="Primary">
-      <a href="#features">Features</a>
-      <a href="#performance">Performance</a>
-      <a href="#editor">Map Editor</a>
-      <a href="#compare">Compare</a>
+      <details class="nav-explore">
+        <summary>Explore</summary>
+        <div>
+          <a href="#features">Features</a>
+          <a href="#performance">Performance</a>
+          <a href="#editor">Map Editor</a>
+          <a href="#compare">Compare</a>
+          <a href="#gallery">Gallery</a>
+        </div>
+      </details>
       <a href="parity/">Parity</a>
-      <a href="#gallery">Gallery</a>
-      <a class="mobile-download" href="download/">Download</a>
+      <a href="download/">Download</a>
       <a href="docs/">Docs</a>
-      <a href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
-
-    <div class="header-controls">
-      <div class="edition-switch" role="group" aria-label="Edition theme and background">
-        <button class="edition-btn" type="button" data-set-edition="tft" aria-pressed="true" title="The Frozen Throne (Northrend Ice)">
-          <i class="edition-dot tft" aria-hidden="true"></i><span>TFT</span>
-        </button>
-        <button class="edition-btn" type="button" data-set-edition="roc" aria-pressed="false" title="Reign of Chaos (Lordaeron Gold)">
-          <i class="edition-dot roc" aria-hidden="true"></i><span>RoC</span>
-        </button>
-      </div>
-      <a class="btn btn-primary btn-sm header-dl-btn" href="download/">Download</a>
-      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
-    </div>
+    <a class="btn btn-pill play-link" href="play/">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>
+      Play<span> in browser</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
   </div>
 </header>
 
 <main>
   <!-- HERO -->
-  <section class="hero">
+  <header class="hero">
     <div class="hero-backdrop" aria-hidden="true">
       <canvas width="1280" height="720" hidden></canvas>
       <img src="assets/hero-tft.jpg" data-tft-src="assets/hero-tft.jpg" data-roc-src="assets/hero-roc.jpg"
@@ -116,16 +113,15 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </a>
           </div>
-          <a class="btn btn-pill btn-lg" href="play/">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>
-            Play in browser
+          <a class="launcher-badge" href="https://recomplauncher.com" target="_blank" rel="noopener">
+            <img src="assets/recomplauncher.svg" width="291" height="52" alt="Get it on RecompLauncher">
           </a>
         </div>
         <p class="hero-requirement">Free · Requires <a href="docs/first-run-setup/">Warcraft III 1.29.2 Legacy</a> files</p>
       </div>
 
     </div>
-  </section>
+  </header>
 
   <section class="wrap showcase" id="features" aria-label="Engine highlights">
     <div class="stage-tabs" role="tablist" aria-label="Features">

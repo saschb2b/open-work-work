@@ -96,8 +96,22 @@
 
 .hero-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 16px;
+}
+
+.hero-actions .btn {
+  padding-inline: 20px;
+}
+
+.launcher-badge {
+  border-radius: 11px;
+  transition: box-shadow .16s ease;
+}
+
+.launcher-badge:hover {
+  box-shadow: 0 0 0 1px var(--accent-bright);
 }
 
 .hero-requirement {
@@ -634,6 +648,19 @@
 }
 
 @media (min-width: 641px) and (max-width: 1000px) {
+  .hero-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .split-cta .btn {
+    flex: 1;
+  }
+
+  .split-cta {
+    min-width: 291px;
+  }
+
   .hero-backdrop :is(canvas, img) {
     left: 82%;
   }
@@ -686,11 +713,13 @@
   }
 
   .hero-actions {
+    max-width: 313px;
+    margin-inline: auto;
     justify-content: center;
     gap: 12px;
   }
 
-  .split-cta, .hero-actions .btn {
+  .split-cta, .hero-actions .btn, .launcher-badge, .launcher-badge img {
     width: 100%;
   }
 
