@@ -207,6 +207,15 @@ the existing paths: Ultravision is **not** true sight and does not reveal invisi
 
 ## Asking the fog from JASS
 
+`tools/parity/probes/spawn-sight.j` on Lost Temple samples the ground in the same callback
+and one second later (#1136). In 1.29.2 both `CreateUnit` at midnight and `CreateUnitAtLoc`
+at noon reveal the Peasant's position and the next four samples east at 128-unit intervals.
+Player 2 receives Player 0's shared sight immediately. Player 1 stays masked. Only creation
+adds this sight synchronously, at the final placement. Moving, transferring, removing,
+hiding or showing the unit leaves that callback's previous ground sight intact. The regular
+fog pass replaces it. The separate `IsUnitVisible` result for neutral viewers does not grant
+them ground sight.
+
 `G_FowUpdate` maintains terrain sight for all 24 playable slots. A player can receive shared
 vision even if the map has no start position for that slot. `client_connected` controls network
 deltas independently. The four neutral players receive no ordinary terrain sight.
