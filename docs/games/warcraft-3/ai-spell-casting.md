@@ -167,7 +167,7 @@ registry row has another target type is not cast.
 | --- | --- | --- |
 | `ai_cast_holy_light`, unit target | Holy Light (`AHhb`) | as `ai_cast_heal`, but the friend must have lost the whole heal, `DataA` (`ai_heal_whole`, measured, #675) |
 | `ai_cast_healing_wave`, unit target | Healing Wave (`AOhw`, `ANhw`, `AChv`) | as `ai_cast_heal`, but any wound is enough (`ai_heal_any`, measured, #676) |
-| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`) and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
+| `ai_cast_heal`, unit target | Death Coil (`AUdc`, `ACdc`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | a friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life (`ai_heal_share`), picked as [who gets the heal](#who-gets-the-heal) says. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
 | `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
 | `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`), Divine Shield (`AHds`, `ACds`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one. Divine Shield goes up as the fight starts, at full life (measured, #677) |
@@ -232,12 +232,43 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 | `AI_CAST_STOMP_UNITS`, War Stomp (`AOws`) | 3 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | matches (#674) |
 | `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
 | `ai_heal_whole`, Holy Light (`AHhb`, heals 600) | the whole heal lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | matches (#675) |
-| `ai_heal_any`, Healing Wave (`AOhw`) | any wound | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | matches (#676); retail chose itself at 94% over the Footman stepped down to about 80%: which friend a heal goes to is #804 |
+| `ai_heal_any`, Healing Wave (`AOhw`) | any wound | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | matches (#676); retail chose itself at 94%, hit last, over the Footman stepped down to about 80%: [who gets the heal](#who-gets-the-heal) |
 | `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
 | `ai_cast_self`, Divine Shield (`AHds`) | as the fight starts | at full life, 1.2 s into a fight with six Footmen and with one | matches (#677) |
 | `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under a third | at 32%, four Footmen around; then (below) at 33.1-33.2%, never at 33.5% or 34% | matches (#678) |
 
 So retail has no single threshold per guess: the count and the heal differ per spell.
+
+### Who gets the heal
+
+`ai_cast_heal_if` (Holy Light, Healing Wave, Death Coil, Rejuvenation) takes, among the friends in cast range and the
+caster, the one an enemy hit last while still in a fight (`edict_t.hurt_time`, set by `T_Damage`, and
+`unit_affectingcombat`), when its rule says it is worth the heal and the spell can take it. Otherwise it takes the
+friend created first that is (`edict_t.serial`), the caster after every other. Healing Ward and Healing Spray still
+take the one with the least life: not measured.
+
+Measured with `tools/parity/probes/ai-heal-pick.j`, `-2.j`, `-3.j` and `-4.j` (#804): a creep Paladin (Holy Light rank
+1) or Shadow Hunter (Healing Wave rank 1) in a fight, two paused creep Ogres of 2000 life beside it, X created before
+Y, 30 scenes, each heal logged with every unit's life.
+
+- With no friend hit, every heal went to X: at 50% before Y at 30%, 600 away before Y 200 away, at 80% before Y at
+  51% of a smaller pool, twice in a row. So neither life, distance nor what is missing decides; the order of creation
+  does. The first heal of every fight went to X, though Y had taken its first hit by then in 7 scenes (the decision
+  came before that hit).
+- A friend under attack took the later heal at 47%, 67% and 37% against X at 60%, 50% and 67%, and the Shadow Hunter,
+  hit by its own Footman, waved on itself at 99% over X at 37% and Y at 50%.
+- Hit last, a Paladin cannot light himself (`notself`): he lit X at 50%, not Y at 57% whom another Footman was
+  hitting. Of two friends both under attack either took the later heal (Y at 37% once, X at 62% once): whoever was
+  hit last.
+- With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine heals from an idle
+  stand (#904).
+
+1.29.2 seems to decide a heal on each hit a friend takes, the first at the fight's start; the engine decides on the
+cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn. The
+engine's first turn of a fight comes after the enemy's first hit, so the probes' native runs send the first wave on
+the caster (or a friend hit first) where 1.29.2 healed the friend created first (#912). Native after the change:
+probe 1 has 7 differences (was 12), 2 has 6 (6), 3 has 9 (9), 4 has 9 (12), all of them first heals, which of two
+units hit within a turn, and the idle heal of #904.
 
 `tools/parity/probes/ai-cast-wind-walk.j` (#678) set a creep Blademaster's life lower in steps while he fought
 Footmen of 50000 life, which outlast a scene (a first try with 1500-life Footmen lost them before the low steps):
@@ -459,6 +490,11 @@ life raises Divine Shield within 3 s of meeting an enemy, and none without one.
 
 `games/warcraft-3/game/tests/t_ai_cast_healing_wave.c` (`'wc3_ai_cast_healing_wave.*'`): a creep Shadow Hunter
 waves on a friend at 95% and sends no wave while no one is wounded.
+
+`games/warcraft-3/game/tests/t_ai_heal_pick.c` (`'wc3_ai_heal_pick.*'`): the first Holy Light and the first Healing
+Wave of a fight go to the friend created first, though another or the caster has less life; the caster takes its own
+wave with no friend wounded; a friend hit last takes the light at 70%, the caster hit last its wave at 99%; hit last
+himself, or with the friend hit last nearly whole, the Paladin lights the friend created first.
 
 `games/warcraft-3/game/tests/t_ai_cast_holy_light.c` (`'wc3_ai_cast_holy_light.*'`): a creep Paladin does not light
 a friend missing 150 of 400 (more than a quarter, less than the heal) and lights one missing 220 of 5000.
