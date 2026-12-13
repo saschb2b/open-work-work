@@ -87,6 +87,13 @@ The old codes `umpc`, `uagc`, `uinc`, `ustc` are **not registered** in the metad
 Gameplay reads typed rows through `G_UnitBalance`, `G_UnitData`, `G_UnitUI`, `G_UnitWeapons`, `G_UnitAbil`, and
 `G_UnitProfile`. Profile/INI files are merged into `UnitProfile_t`; there is no separate macro access layer.
 
+The INI cache keeps a value's authored quotes, because quotes group the items of a comma list (`Missileart`, an
+upgrade's per-level `Name`), and each reader removes them. `UnitProfile_t.name` is the exception: `InitUnitData`
+strips a `Name` that is one quoted string when it loads, as 1.29.2 shows it without them, so every reader
+(`G_UnitName`, `G_ObjectName`, requirement and stock names) gets it bare. DotA v6.78c quotes every `Name`
+(`[Harf] Name="Omniknight"`; its single-player commands message is `GetObjectName('n076')`). A `Name` holding a list
+stays as written. Test: `wc3_profile_name_quotes.*` (`t_profile_name_quotes.c`).
+
 `G_BindEntityData` resolves these rows once and stores direct, table-named pointers on `edict_t` (`UnitBalance`,
 `UnitWeapons`, `ItemData`, and so on). Keep those pointers flat: their exact names are the table-to-edict contract.
 They do not replace mutable runtime values such as attacks, armor, movement speed, hero attributes, health, or mana;
