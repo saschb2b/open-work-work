@@ -210,7 +210,8 @@ static cstring_t const custom_campaign_lft[] = {
 uiScreen_t customCampaignScreen = {
     .name = "custom-campaign",
     .left = custom_campaign_lft,
-    .glue = { .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 },
+    /* Create lowers one pane behind FileListFrame. Skirmish split it across the campaign rows (#977). */
+    .glue = { .panel = UI_GLUE_BATTLENET_CUSTOM, .tab = 1 },
     .load = CustomCampaign_Load,
     .init = CustomCampaign_Init,
     .draw = CustomCampaign_Draw,

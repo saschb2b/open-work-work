@@ -73,6 +73,18 @@ its start (#835): its difficulty and mode dialogs made retail's Sunken Ruins gro
 (`GetFloatGameState(GAME_STATE_TIME_OF_DAY)` read 0.000 in both), so the clock was not the cause.
 Test: `wc3_dialog_dim.*`.
 
+Under that dim 1.29.2 also **lights the world as at noon, whatever its clock says**, and the clock keeps its moon.
+Probes `nltm`, `nltd`, `nltu`, `nlt0` and `nlt12` (2026-12-13; flat ground, fog and mask off, the clock held with
+`UseTimeOfDayBJ(false)`): with Lordaeron's day-night models at midnight the ground read 25,59,29, with Dalaran's
+21,49,24, and under `DialogDisplay` 29,41,14 in every probe, noon's 76,106,35 times 0.38. Lordaeron's, Dalaran's and
+Underground's noon read alike, so whether that is the map's noon or a fixed light is not measured; ours takes noon
+(`WC3_DIALOG_LIGHT_HOURS`). A dialog shown in the same tick as `SetTimeOfDay` keeps the old light in both games, as
+the paused game runs no tick to relight. `G_WriteClientCineFilter` writes the light's phase into
+`UI_PLAYERSTAT_LIGHT_PHASE`, the clock's otherwise; the clock stays in `UI_PLAYERSTAT_ENV_PHASE`. Ours dimmed the
+night light instead (7,17,9), so Fight Of Characters 9.1a, which opens on its Kills For Win dialog at night, kept a
+dark blue pool of light where retail's turned grey. Only script dialogs were measured at night; the Game Menu,
+Quests and the Log share the dim and so the noon light. Test: `wc3_dialog_light.*`.
+
 ## Layout
 
 `UI_JassDialogShow` (`games/warcraft-3/game/g_dialog.c`) clones the stock

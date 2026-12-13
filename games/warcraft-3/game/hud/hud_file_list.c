@@ -21,8 +21,8 @@ bool UI_MakeFileList(uiFileList_t const *in) {
     UI_SetPoint(in->list, FRAMEPOINT_TOPLEFT, root, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
     /* The native chooser stops above the adjacent filename box; the old full-height child left only a 0.002 gap. */
     UI_SetPoint(in->list, FRAMEPOINT_BOTTOMRIGHT, root, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.010f);
-    /* CONTROL art is embedded during serialization, so copy its authored backdrop onto the native list payload. */
-    in->list->Texture = in->art->MapListBoxBackdrop->Texture;
+    /* The list serializes Backdrop. Copying Texture lost both the fill and the edge of MapListBoxBackdrop. */
+    in->list->Backdrop = in->art->MapListBoxBackdrop->Backdrop;
     FOR_LOOP(i, 4)
         in->list->ListBox.Border = MAX(in->list->ListBox.Border, in->art->MapListBoxBackdrop->Backdrop.BackgroundInsets[i]);
     in->list->ListBox.EditTarget = in->edit;

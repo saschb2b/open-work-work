@@ -10,6 +10,8 @@
  */
 #include "g_local.h"
 
+#define ORDER_ID_CREEP_MADE 851974 // order id; nameless in 1.29.2's order table, issued by a creep after "stop" as it is made (#982)
+
 cstring_t attack_type[] = {
     "none",
     "normal",
@@ -495,9 +497,9 @@ void SP_SpawnUnit(edict_t *self) {
     }
     self->svflags |= SVF_MONSTER;
     G_CreepGuardInit(self);
-    /* Buildings use a single immobility contract so smart orders, combat, and
-     * future movement paths cannot rotate or translate them independently. */
-    if (self->runtime.flags & UNIT_BALANCE_BUILDING) self->aiflags |= AI_IMMOBILE;
+    /* Clearing umvt leaves the unit's speed intact. Apply the same movement lock as buildings without
+     * giving a ward or other stationary unit a building's collision domain. */
+    if ((self->runtime.flags & UNIT_BALANCE_BUILDING) || M_UnitMoveDisabled(self)) self->aiflags |= AI_IMMOBILE;
     /* Cache the air/ground collision layer once. Flyers ('movetp' == "fly")
      * never collide with ground units and vice-versa. */
     {
@@ -622,6 +624,14 @@ void SP_SpawnUnit(edict_t *self) {
      * through the ordinary toggle path so ability policy, scheduler state,
      * and command-card presentation all start from the same state. */
     G_ApplyDefaultAutocast(self);
+    /* Fix (#982): a creep that guards its camp is made issuing "stop" and then the nameless order 851974, after its
+     * autocast's on order, and carries neither out. 1.29.2's Neutral Hostile Ogre and Shadow Priest did inside
+     * CreateUnit and had no current order after; a player's Footman and a Neutral Passive Sheep issued nothing. */
+    FOR_LOOP(i, self->orders && self->orders->creep_guard_enabled ? 2 : 0) {
+        uint32_t const order_id = i ? ORDER_ID_CREEP_MADE : G_OrderId("stop");
+        G_PublishIssuedImmediateOrder(self, order_id, self->s.player, i ? "" : "stop");
+        G_EndCurrentOrder(self);
+    }
 }
 
 /* Walkable destructables are sparse, so keep a level list instead of scanning every map edict per unit tick. */

@@ -70,6 +70,7 @@ nav:
         - UI Quick Reference: games/warcraft-3/architecture/ui-quick-reference.md
         - Map Renderer: games/warcraft-3/architecture/map-renderer.md
         - Cinematics: games/warcraft-3/cinematics.md
+        - Cine Filter: games/warcraft-3/cine-filter.md
         - Timer Dialogs And Mission Countdowns: games/warcraft-3/timer-dialogs.md
         - JASS Timers: games/warcraft-3/jass-timers.md
         - Leaderboards And Counted Objective HUDs: games/warcraft-3/leaderboards.md
@@ -115,6 +116,7 @@ nav:
   - Font Fallback: font-fallback.md
   - Text Line Breaking: text-line-breaking.md
   - Text Line Breaks: text-line-breaks.md
+  - Text Glyph Spacing: text-glyph-spacing.md
   - Angle Brackets in Text: text-angle-brackets.md
 
 markdown_extensions:

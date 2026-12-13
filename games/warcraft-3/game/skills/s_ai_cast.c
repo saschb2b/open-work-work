@@ -615,21 +615,22 @@ static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t le
 /* Is the ability's support class one that heals (a friend, through a ward's aura or a spray, around a channelling
  * caster) or raises corpses? The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
  * sprayed, its Paladin lit a wounded camp mate and its Paladin and Death Knight raised with no enemy near (#581).
- * Fix (#904): a creep's Healing Wave and Rejuvenation wait for a fight; 1.29.2's creep Shadow Hunter and Furbolg
- * Shaman left a camp mate at half its life for 12 s, where the engine healed it at once.
- * Fix (#946): a creep's Holy Light waits for its full mana. 1.29.2's creep Paladin lit a camp mate at 40% to 70% at
- * full mana, nothing at nine tenths of it or less, and again only once its mana was set full; the engine lit the mate
- * again after each cooldown. Its Alchemist sprayed twice 11.7 s apart, so the spray needs no full mana. */
+ * Fix (#904): Healing Wave (left out of the list) and Rejuvenation wait for a fight; 1.29.2's creep Shadow Hunter and
+ * Furbolg Shaman left a camp mate at half its life for 12 s, where the engine healed it at once.
+ * Fix (#946): Holy Light waits for its full mana. 1.29.2's creep Paladin lit a camp mate at 40% to 70% at full mana,
+ * nothing at nine tenths of it or less, and again only once its mana was set full; the engine lit the mate again after
+ * each cooldown. Its Alchemist sprayed twice 11.7 s apart, so the spray needs no full mana.
+ * Both rules were the creeps' only; a computer player's units, the only others that get this turn, keep them too
+ * (#904). 1.29.2's Human computer's Shadow Hunter and Furbolg Shaman left its Footman at 40% for 14 s, the Shadow
+ * Hunter after a fight too, and its Paladin lit the Footman at full mana and not at half. */
 static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
-    bool const creep = ability && unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE;
-    if (creep && (ability->proc == CAbilityHealingWave || ability->proc == CAbilityRejuvination)) return false;
-    if (creep && ability->proc == CAbilityHolyBolt && unit->mana.value < unit->mana.max_value) return false;
+    if (ability && ability->proc == CAbilityRejuvination) return false;
+    if (ability && ability->proc == CAbilityHolyBolt && unit->mana.value < unit->mana.max_value) return false;
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
-            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_healing_wave ||
-                cast == ai_cast_heal_ward || cast == ai_cast_heal_area || cast == ai_cast_heal_spray ||
-                cast == ai_cast_raise;
+            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_heal_ward ||
+                cast == ai_cast_heal_area || cast == ai_cast_heal_spray || cast == ai_cast_raise;
     }
     return false;
 }
