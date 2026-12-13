@@ -158,6 +158,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 persistent Hero and idle-worker HUD shortcuts, event-driven invalidation, F1-F8 cycling | [docs/games/warcraft-3/unit-shortcuts.md](games/warcraft-3/unit-shortcuts.md) |
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 building menu, placement validation, Human construction and power building | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
+| Where CreateUnit puts a structure in 1.29.2: grid snap, placement flags, the ring search off blocked ground | [docs/games/warcraft-3/create-structure-snap.md](games/warcraft-3/create-structure-snap.md) |
 | WC3 race-specific construction strategies and remaining Human/Orc/Undead/Night Elf mechanic gaps | [docs/games/warcraft-3/race-mechanics.md](games/warcraft-3/race-mechanics.md) |
 | WC3 research queues, player tech state, attack/armor/movement effects, Night Elf Nature’s Blessing | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |
