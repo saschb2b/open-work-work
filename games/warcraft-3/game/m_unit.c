@@ -898,6 +898,17 @@ static bool unit_issued_order_lifetime_valid(edict_t const *self) {
            issued_order_source_spawn_times[self->s.number] == self->spawn_time;
 }
 
+/* PauseUnit: the script's own pause, apart from stuns and transformations. A split Brewmaster remains paused until
+ * the split itself ends, even if the map unpauses it during the transformation. Fix (#946): a unit let go starts its
+ * idle beat again; 1.29.2's creep Paladin paused until 4 s lit its camp mate at 7.008 s, not on the beat from its
+ * creation. */
+void G_PauseUnit(edict_t *unit, bool flag) {
+    if (!flag && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) && unit->unit_state) unit->unit_state->unpaused = level.time;
+    G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_PAUSED, flag);
+    if (flag || !(unit->aiflags & AI_SOUL_TRAPPED))
+        G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, flag || (unit->unit_state && unit->unit_state->pause_count));
+}
+
 void G_ClearIssuedOrderState(edict_t *self) {
     uint32_t number;
 
