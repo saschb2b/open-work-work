@@ -186,18 +186,67 @@ function createScene(canvas) {
   gl.generateMipmap(gl.TEXTURE_2D);
 
   const scenes = new Map();
-  return (time, edition) => {
-    const h = canvas.parentElement.clientWidth <= 640 ? 450 : 720;
-    if (canvas.height !== h) {
-      canvas.width = h * 16 / 9;
-      canvas.height = h;
-    }
+  function scene(edition) {
     if (!scenes.has(edition)) {
       seed = 49;
       const build = edition === 'roc' ? createStorm : createIce;
       scenes.set(edition, build({ gl, program, geometry, random, screen }));
     }
-    scenes.get(edition)(time);
+    return scenes.get(edition);
+  }
+
+  let dissolve;
+  return (time, weight) => {
+    const h = canvas.parentElement.clientWidth <= 640 ? 450 : 720;
+    if (canvas.height !== h) {
+      canvas.width = h * 16 / 9;
+      canvas.height = h;
+    }
+    if (weight === 0) return scene('tft')(time);
+    scene('roc')(time);
+    if (weight === 1) return;
+    dissolve ??= createDissolve(gl, program);
+    dissolve(time, weight, scene('tft'));
+  };
+}
+
+// Keep the storm frame on the GPU while drawing the ice. A broad band of
+// drifting mist reveals the sky before the foreground, without a hard wipe.
+function createDissolve(gl, program) {
+  const blend = program(screen, `
+    in vec2 uv;
+    uniform sampler2D storm;
+    uniform float weight;
+    out vec4 color;
+    void main() {
+      float mist = clouds(uv * vec2(5., 7.) + vec2(time * .32, -time * .17));
+      float front = .5 + .32 * (.5 - uv.y) + .28 * (.5 - mist);
+      float opacity = smoothstep(front - .28, front + .28, weight);
+      color = vec4(texture(storm, uv).rgb, opacity);
+    }`);
+  gl.uniform1i(gl.getUniformLocation(blend(0), 'storm'), 2);
+  const amount = gl.getUniformLocation(blend(0), 'weight');
+  const texture = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  let width;
+  return (time, weight, ice) => {
+    gl.activeTexture(gl.TEXTURE2);
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    if (width !== w) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, w, h, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+      width = w;
+    }
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+    ice(time);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    blend(time);
+    gl.uniform1f(amount, weight);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
   };
 }
 
