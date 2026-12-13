@@ -112,8 +112,11 @@ the first and settle the second once per pull request.
   and arm auto-merge without waiting to be asked, unless blocked or holding for a "Decision for the owner".
 - **Arm the pull request as soon as it is open:** `python3 tools/pr_merge.py --arm N`. It turns on GitHub's
   auto-merge with a merge commit, and GitHub merges once the checks of the head commit pass. The repository ruleset
-  "dev: CI must pass" requires all seven CI jobs (changes, scripts, lint, docs, the Linux build and test, the Linux
-  and Windows release builds; a skipped job counts as passed), with "require branches to be up to date" off. So
+  "dev: CI must pass" requires seven checks (changes, scripts, lint, docs, Linux build and test, Linux and Windows
+  release builds). [Conditional jobs](checks.md#ci-is-the-gate) report skipped when unnecessary, which satisfies
+  the rule. Routine PRs run script and documentation checks inside lint. Drafts get the build checks when
+  marked ready. macOS and WebAssembly run on platform PRs and are mandatory for release.
+  "Require branches to be up to date" is off. So
   auto-merge waits for the last push's checks, however late they come, and nobody has to stay to press merge. A
   later push keeps it armed and starts the wait again. An open pull request that is not a draft counts as finished:
   one still being worked on is opened with `gh pr create --draft` and marked `gh pr ready N` when done, or a green
@@ -148,11 +151,11 @@ the first and settle the second once per pull request.
   `gh api -X PUT repos/saschb2b/open-work-work/pulls/N/ccr/auto_merge -f merge_method=merge`. Its rules are its prompt on the routine; a
   rule here that changes how conflicts are resolved goes into that prompt too.
 - **A red `dev`.** Auto-merge does not look at `dev`'s own run. Whoever's merge turned it red fixes forward at
-  once (`gh run list --branch dev --workflow CI --limit 1`); a pull request that depends on another is armed only
+  once (`gh run list --branch dev --workflow CI --event push --limit 1`). A pull request that depends on another is armed only
   after that one has merged.
 - **Merging by hand now** stays possible: `tools/pr_merge.py N` checks and merges at once. It refuses on a
   conflict; on a file both sides changed (it lists them); while a check on the head commit is failing, still
-  running or not started; while `dev`'s last CI run is red (`--fixes-dev` for its fix); and while the description
+  running or not started; while `dev`'s last push run is red (`--fixes-dev` for its fix); and while the description
   holds an open "Decision for the owner" (`--owner-decided` once the owner has answered). `--check N` only reports.
   **The checks that count are those of the head commit.** A push starts them again, and the green run of the
   commit before says nothing about the new one: on 2026-12-06 `dev` broke twice in two hours, both times by a merge

@@ -51,9 +51,9 @@ the same commands as tools and returns pictures inline.
    errors and warnings in seconds), then `tools/oww.py test <suite> '<pattern>'` (builds that suite's program and
    runs only the matching tests), then `tools/oww.py build lint`. Do not iterate with `BUILD=release`, `WERROR=1`
    or `make clean`: each costs a full rebuild of several minutes per edit.
-5. **Before pushing, once**: the suites for what you touched ([docs/checks.md](docs/checks.md)) and
-   `tools/oww.py build release`, CI's `-O2 -Werror` build in a tree of its own (`build/release/`), which leaves the
-   debug tree as it is. Then push: CI runs everything and is the gate.
+5. **Before pushing**, run the suites for what you touched ([docs/checks.md](docs/checks.md)). For build rules,
+   platform code, dependencies, packaging or release changes also run `tools/oww.py build release` once
+   (`-O2 -Werror` in `build/release/`). Then push for the required CI checks.
 
 ### Rules that hold everywhere
 
@@ -172,11 +172,9 @@ the git-ignored `.wc3data` (the one in the main checkout serves every git worktr
 
 Plain `make <target>` is the same run wherever make is on `PATH`. Read the picture before saying a visual change
 works. [docs/checks.md](docs/checks.md) has the check for each kind of change (network, saves, UI, renderer,
-build files, tools, docs only), what each lint baseline holds back, and what CI runs: on every push and pull
-request it lints, builds the docs strictly, and builds with warnings as errors on Linux (debug with `make test`,
-and release) and Windows (release with `make test-windows`). CI has no game data; shots stay local. Push and let CI
-run the full matrix rather than holding a branch back for a local full run; read a failing job's log and fix
-forward, never silence a warning with a flag.
+build files, tools, docs only), lint baselines and CI. Code PRs and integrated `dev` builds run Linux tests.
+The full matrix runs nightly, on demand and on platform or build PRs. CI has no game data. Shots stay local.
+Read a failing job's log and fix forward, never silence a warning with a flag.
 
 ## Pull requests
 
@@ -198,14 +196,14 @@ forward, never silence a warning with a flag.
 - **Merging.** When a task is done and verified, always commit, push, open the pull request against `dev`, and arm
   auto-merge automatically — do not wait to be asked (only pause if blocked or holding for a "Decision for the owner").
   `tools/pr_merge.py --arm N` turns on GitHub's auto-merge (a merge commit, never squash), and GitHub merges it once
-  every CI job of its head commit has passed, which `dev`'s ruleset requires. Nobody waits to press merge, and a pull
+  the required checks of its head commit pass. Nobody waits to press merge, and a pull
   request is never left green and unarmed. One still being worked on is opened as a draft (`gh pr create --draft`,
   `gh pr ready N` when done). On a conflict, merge `origin/dev` into the branch once (never rebase) and push; it stays
   armed. A pull request held for a "Decision for the owner" is armed once the owner answers. If `dev`'s own CI run
   goes red after your merge, fix forward at once ([how](docs/pull-requests.md#merging)).
 - **Releases** follow the release skill: `python3 tools/changelog.py release X.Y.Z` folds `changelog.d/` into
-  `CHANGELOG.md` as `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
-  `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Linux and Windows
+  `CHANGELOG.md` as `## X.Y.Z (YYYY-MM-DD)`. After full CI on the exact `dev` SHA, `tools/oww.py release-check SHA
+  --promote X.Y.Z` pushes `main` and the tag together. [`release.yml`](.github/workflows/release.yml) builds the Linux, macOS and Windows
   archives with that version baked in and publishes them with `update.json` and `SHA256SUMS.txt`, which every copy's
   updater reads ([docs/releasing.md](docs/releasing.md)). Versions are `0.MINOR.PATCH`: minor for features, patch
   for fixes.

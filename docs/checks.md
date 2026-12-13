@@ -6,7 +6,7 @@ The narrow check for each kind of change, what `make lint` holds back, and what 
 ## Checks by change
 
 Run the narrow check for what you touched, and the reproducer test first (the testing rules,
-`.claude/rules/testing.md`). CI runs everything on every push.
+`.claude/rules/testing.md`). The [CI schedule](#ci-is-the-gate) depends on the event and files changed.
 
 | Change | Run | Look at |
 |---|---|---|
@@ -25,10 +25,10 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
 | Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
 | Process lifetime: `com_exit_with_parent`, how tools start and stop the game | `make test-exit-with-parent test-lan-pair` | no `openwarcraft3` of yours left running ([runtime](architecture/runtime.md#runs-that-end-with-their-parent)) |
-| Build flags, Makefile, new files | `tools/oww.py build` (after `make clean` when a flag changed: make does not notice one), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`; `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
+| Build rules, flags, platform code, dependencies, packaging or release changes | `tools/oww.py build` (use a separate tree for different flags), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`), `make lint` | no warnings, including those only emitted with optimization |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |
-| CI workflows | push; CI runs actionlint | |
+| CI workflows | `make test-pr-merge test-test-build`, `actionlint` | PR routing, build and release checks pass |
 | Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
 | Updater, release packaging | `make test-update test-update-manifest test-changelog test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/release/SKILL.md)) | |
@@ -60,13 +60,38 @@ packing lines: put the new code in a new file, or split the function.
 
 ## CI is the gate
 
-[`.github/workflows/ci.yml`](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) runs on every push to `main` and `dev` and on every pull
-request, as parallel jobs: shellcheck and actionlint, `make lint`, a strict docs build (`mkdocs build --strict`), a
-`WERROR=1` Linux debug build with `make test` (and a front-end-only `check-game check-jass` with the AI trace flags,
-[Diagnostic Commands](games/warcraft-3/player-ai.md#diagnostic-commands)), a `WERROR=1` Linux release build, and a `WERROR=1` Windows (MSYS2)
-release build with its DLLs bundled, then `make test-windows` ([the suites that pass there](windows-build.md#tests-on-windows)). CI's compilers (Ubuntu 24.04's GCC 13, MinGW) warn in places a newer local GCC
-doesn't, so a green local build can still fail there: read the job log and fix the warning, never silence it with a
-flag. Apt packages come from the Actions cache (`.github/actions/linux-deps`) and MSYS2 packages from setup-msys2's
-cache. A pull request that only touches docs (`docs/`, `*.md`, `mkdocs.yml`, issue templates) skips the three
-builds; lint and the docs build still run. CI never has game data; shots stay local. Push and let CI run the full
-matrix rather than holding a branch back for a local full run; read the failing job's log and fix forward.
+[`ci.yml`](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) selects work as follows.
+
+| Event | Checks |
+|---|---|
+| Draft PR or documentation or website only PR | File classification, shellcheck, actionlint, lint, strict docs and site tests |
+| Ordinary code PR | Same checks plus the Linux debug build and tests |
+| Build, platform or packaging PR | Full matrix |
+| Push to `dev` | Linux debug build and tests on the integrated tree |
+| Nightly at 02:37 UTC on the default branch (`dev`) or manual CI | Full matrix |
+
+On ordinary PRs the lint job runs the same script and docs actions as full CI on one runner. The classifier
+and Linux tests each use one more runner. Drafts defer builds until marked ready. The skipped draft job uses
+a different name so it cannot satisfy the ready PR's Linux requirement.
+
+The full matrix includes all PR checks, WebAssembly linking and packaging, and release builds and packaging
+on Ubuntu 22.04, Windows and macOS with `make test-windows` and `make test-macos` on their respective runners.
+The Linux debug job uses Ubuntu 24.04, `make test` and the [AI trace checks](games/warcraft-3/player-ai.md#diagnostic-commands).
+Native builds use `WERROR=1`. Fix compiler warnings at their source. CI has no game data. Shots stay local.
+
+The Linux job restores a daily `ccache` snapshot for [commands tests](unit-testing-cookbook.md#commands-and-editor-tests).
+Only a successful `dev` push saves it. The compiler checks the inputs for each object on every cache lookup.
+The macOS and Windows jobs cache the pinned FFmpeg prefix and runtime libraries by runner image, architecture,
+compiler, workspace path and build recipe. Tagged releases build FFmpeg from source, including the license checks.
+Run the local release build before pushing build-sensitive changes as listed above. Ordinary code edits need
+the compiler check, affected suites and lint.
+
+The classifier checks both sides of renames. Makefiles, workflow and action files, CI dependencies, build scripts,
+packaging, ports and native platform files trigger the full matrix. At the API limit of 3,000 files it runs
+everything. For platform code inside an ordinary shared file, request all jobs with
+`gh workflow run ci.yml --ref BRANCH`. A PR push cancels its own superseded run. A burst of `dev` merges leaves
+one integration run executing and only the newest push pending. Nightly and manual checks run independently.
+
+Only a full nightly or manual run on the exact `dev` commit qualifies it for [release](releasing.md#release-flow).
+Investigate a nightly failure from the last successful full run and fix forward. The merge guard checks only
+`dev` push runs so a platform failure does not stop unrelated PRs.
