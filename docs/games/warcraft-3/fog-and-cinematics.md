@@ -207,6 +207,27 @@ the existing paths: Ultravision is **not** true sight and does not reveal invisi
 
 ## Asking the fog from JASS
 
+`G_FowUpdate` maintains terrain sight for all 24 playable slots. A player can receive shared
+vision even if the map has no start position for that slot. `client_connected` controls network
+deltas independently. The four neutral players receive no ordinary terrain sight.
+
+Pack `tools/parity/probes/terrain-viewers.j` onto `(4)LostTemple.w3m` and run
+`python3 tools/oww.py retail MAP --fullscreen --result viewers.txt` (#1143). Each pair gives
+the start and destination a second after each action. M, V and F mean masked, visible and fogged.
+
+| Action | Player 0 | Computer 1 | Absent ally 2 | Each neutral |
+| --- | --- | --- | --- | --- |
+| Before creation | MM | MM | MM | MM |
+| Player 0 creates a Peasant | VM | MM | VM | MM |
+| Move to the destination | FV | MM | FV | MM |
+| Transfer to 1 | FF | MV | FF | MM |
+| Remove the Peasant | FF | MF | FF | MM |
+| Give each neutral a Peasant at the start | FF | MF | FF | MM |
+
+Slot 5 is the fourth group, between slot 2 and the neutrals. It reads MM for those six
+samples. Giving it a Peasant at the destination and sharing with player 0 changes its pair
+to MV and player 0's to FV. No connection is needed at either end of a shared sight grant.
+
 `IsUnitVisible` has a special case for the four neutral viewers (#1117). Pack
 `tools/parity/probes/neutral-sight.j` onto `(4)LostTemple.w3m` and run
 `python3 tools/oww.py retail MAP --fullscreen --size 800x600 --result neutral-grid.txt`.

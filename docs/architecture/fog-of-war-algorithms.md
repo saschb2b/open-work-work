@@ -6,10 +6,8 @@ WC3 gameplay visibility is an authoritative low-resolution per-player grid, but 
 high-resolution path that attempts per-revealer occlusion by drawing entity silhouettes. That visual path can look
 nice, but it scales poorly when many revealers and blockers are present.
 
-Recommended direction: keep the authoritative grid, but calculate only the connected viewers and their shared-vision
-owners. Rebuild blocker cells only when blocker state changes, then run grid shadowcasting for those viewers. Upload
-the resulting `R8` data once per packet and let the renderer filter it. Do not replace this with a result cache: the
-large win is eliminating irrelevant players and repeated whole-grid/publication work.
+Keep the authoritative grid for gameplay viewers. Rebuild blocker cells only when blocker state changes,
+then share one shadowcast across recipients of the same source. Send deltas to connected clients only.
 
 ## Current Implementation
 
@@ -41,11 +39,10 @@ the assembled texture once after the complete server message. The renderer defin
 uses `glTexSubImage2D` while dimensions remain unchanged. Chunk boundaries must never trigger independent texture
 uploads: they are transport framing, not distinct visual states.
 
-Server reveals are viewer-centric and do not cache reveal results. Each update builds a stack-local bitmask of
-connected viewers plus a stack-local owner-to-viewer mask, clears only those grids, and applies each source directly
-to viewers that receive its owner's vision. Entities owned by players with no consuming viewer are rejected before
-revealer classification, and their unused grids are never touched. Active fog modifiers follow the same viewer rule.
-The player must be marked via `G_FowConnectPlayer` before the first update so its full sync contains current visibility.
+Server reveals use an owner-to-viewer mask for each sight source. The original implementation below
+restricted that mask to network clients. [Retail terrain queries](../games/warcraft-3/fog-and-cinematics.md#asking-the-fog-from-jass)
+also read the grids of computer and absent slots (#1143), so updates now cover all playable slots.
+`G_FowConnectPlayer` still gates network delivery. The profile below predates the wider viewer set.
 
 On Orc01, a like-for-like 1 kHz Time Profiler capture over 1,200 bounded frames measured `G_FowUpdate` falling from
 430 ms to 61 ms inclusive across the capture (86% lower). The unit-reveal subtree fell from 227 ms to 9 ms (96%

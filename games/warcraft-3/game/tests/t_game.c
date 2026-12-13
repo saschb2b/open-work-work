@@ -4348,7 +4348,7 @@ TEST(wc3_game, fow_ultravision_uses_source_owner_for_shared_vision) {
     G_FowShutdown();
 }
 
-TEST(wc3_game, fow_updates_only_connected_shared_viewers) {
+TEST(wc3_game, fow_shared_vision_preserves_the_unconnected_owners_sight) {
     reset_entities();
     G_FowInit();
 
@@ -4359,7 +4359,11 @@ TEST(wc3_game, fow_updates_only_connected_shared_viewers) {
     uint32_t index = G_FowWorldToCellY(64.0f) * level.fow.width + G_FowWorldToCellX(64.0f);
 
     G_FowUpdate();
-    T_ASSERT(!level.fow.players[5].visible[index]);
+    /* terrain-viewers.j (#1143): slot 5 sees its own Peasant without a client. */
+    T_ASSERT(level.fow.players[5].visible[index]);
+    T_ASSERT(!level.fow.players[5].client_connected);
+    G_FowSendDeltas();
+    T_ASSERT(level.fow.players[5].dirty_visible_rows[G_FowWorldToCellY(64.0f)]);
 
     G_FowConnectPlayer(0);
     G_FowConnectPlayer(1);
@@ -4368,7 +4372,8 @@ TEST(wc3_game, fow_updates_only_connected_shared_viewers) {
     G_FowUpdate();
     T_ASSERT(level.fow.players[0].visible[index]);
     T_ASSERT(!level.fow.players[1].visible[index]);
-    T_ASSERT(!level.fow.players[5].visible[index]);
+    T_ASSERT(level.fow.players[5].visible[index]);
+    T_ASSERT(!level.fow.players[5].client_connected);
     G_FowShutdown();
 }
 
