@@ -1,8 +1,8 @@
 # A computer's units walk to its town
 
 What 1.29.2 does with a computer player's new unit, measured for #1006 and #1008, and how much of it Open Work Work
-does. The engine issues the guard orders, sends the unit walking home and gathers it there with `AImove`
-([In the engine](#in-the-engine)); the walk back after an order is still missing.
+does. The engine issues the guard orders, sends the unit walking home, gathers it there with `AImove` and sends it
+home again once when a script's order ends ([In the engine](#in-the-engine)); a Hero's walk back is still missing.
 
 ## Measured in 1.29.2
 
@@ -58,12 +58,19 @@ The walk is the AI's guard position: the natives that remove it end the walk.
 
 ### When an order ends
 
-- **When an order of a computer's unit ends** away from home, the unit may issue 851974 and `move` and walk back
-  (#1006), ending about 50 short of the move's target. A Paladin did after a script's move ordered at 0.5 s or 1.2 s
-  and after its own idle Holy Light, once the cast animation ended 2.27 s after the order, but not after a Holy Light
-  a script ordered at 0.5 s. A Footman did after a stop at 1.5 s or a hold at 1.5 s followed by a move at 2.0 s, after
-  a move ordered at 1.2 s or 4 s, but not after a move at 0.906 s or 1.102 s, not after a stop at 0.2, 0.5 or 1.0 s
-  followed by a move, and never once `RemoveGuardPosition` had run.
+- **The AI looks at each new unit once, on its second tick at whole game seconds + 0.102 s after the unit came into
+  play**: 1.102 s for one made at 0.0 s, 2.102 s for one made at 0.5 s (a Militia's first harvest orders came then).
+- **If the unit's order at that look is still its walk home, it walks home once more when its next order of a
+  script ends** (#1006): it issues 851974 and the walk's `move` on the home widget as the order ends, then goes on as
+  any walking unit and is gathered. A Footman made at 0.0 s did so after a move at 1.2 s; after a stop or a
+  `holdposition` at 1.2 or 1.5 s and a move at 2.0 s (the stop itself ended in nothing); after a move at 2.2 s when
+  made at 0.5 s. A second move after the walk back ended in nothing (`walkback` s9).
+- **An order before the look cancels it**: a move at 0.906, 1.0 or 1.102 s, a move at 1.305 s for a Footman made at
+  0.5 s, a stop at 0.2 or 1.0 s and a move after it, all ended in nothing; so did any order once `RemoveGuardPosition`
+  had run, and a move away from home after the unit was gathered (`walkback` s7, gathered at 0.008 s).
+- **A Hero is different**: a Paladin walked back after a script's move at 0.5 s, before the look, and after its own
+  idle Holy Light once the cast animation ended 2.27 s after the order, but not after a Holy Light a script ordered at
+  0.5 or 1.5 s.
 - **Idle Holy Light**: a Paladin stopped by a script at 1 s lit its wounded mate at 3.008 s, on the
   [3 s beat](ai-spell-casting.md#when-a-unit-gets-its-turn), with or without `holdposition` at 1.2 s.
 
@@ -85,21 +92,29 @@ whose `AImove` has ended (`G_GetCurrentOrderId` 0), and on the frame that starts
 < FRAMETIME`) gives every unit not yet gathered and nearer the home than `BOT_GATHER_RANGE` (856) a published point
 order `AImove` and a move there, unless one of them is paused. A gathered unit ordered elsewhere is done with.
 
+The walk back: each `homing` entry carries the frame of the AI's look (`look`, the x.100 frame of the second tick
+after it came into play). At the look a unit that is no Hero and whose current order is still the walk
+(`G_BotOnWalkHome`: a `move` on a target at the home) is marked `back`; when its order next ends with no current
+order left and the last one was no `stop`, no 851974 and not the walk itself, it publishes 851974 and walks home again
+(`G_BotWalkHome`), and `back` is cleared, as it is when the unit is gathered.
+
 `G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine)
 and marks it `home_valid`, as `SetCaptainHome` does; without a hall and mine the AI has no home and nothing walks.
 `G_BotRemoveGuardPosition` stops a unit on its way home and drops it from `homing` (`G_BotRemoveHome`). The bot's
 state is not saved.
 
-Tests: `t_computer_unit_walk.c` (no AI, AI walk, worker and artillery, `RemoveGuardPosition`, trained, built) and
+Tests: `t_computer_unit_walk.c` (no AI, AI walk, worker and artillery, `RemoveGuardPosition`, trained, built),
 `t_computer_unit_gather.c` (range and the second tick, arrival, a worker, a paused unit with and without its guard
-position).
+position) and `t_computer_unit_walk_back.c` (a move after and before the look, a stop after and before it).
 
 ## Not settled
 
 - `RecycleGuardPosition` restarting the walk (its `stop`, `undefend`, `stop`, 851974, `move`) is not in the bot. What a
   gathered unit does when a script orders it elsewhere, and whether an arrived one is ever gathered again, is
   unmeasured: the engine gathers each unit once.
-- Which orders end in the walk back (#1006): the samples above do not split by order kind or by time alone; the next
-  probe should log `GetUnitCurrentOrder` every 0.1 s around the end of each order and the AI tick.
+- A Hero's walk back (#1006): the Paladin's samples above fit no rule yet. The next probe should order a Paladin made
+  at 0.0 s to move, stop, hold or cast at 0.5, 1.0 and 1.5 s and log `GetUnitCurrentOrder` every 0.1 s until 6 s.
+- An older sample has a Footman walk back after a move at 4 s when it had been moved at 0.5 s, against the rule; its
+  scene was not kept, so whether the 0.5 s move ended near enough to be gathered first is unknown.
 - Which captain's home the walk reads (both are the same in melee), whether the home follows a lost or rebuilt main
   hall, and what a Wisp, Acolyte or Peon does (only Human units were measured).
