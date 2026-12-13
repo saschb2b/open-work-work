@@ -135,7 +135,11 @@ For rectangular Warcraft maps, world-space minimap content must **not** be stret
 
 `R_DrawMinimapCameraRect()` centres an upright rectangle on the camera target. For each viewport corner,
 measure the XY displacement from the start of its screen ray (clip-space depth zero) to the target-height
-plane. Take the axis-aligned span of those four vectors, centre it, then clip to the playable area.
+plane. Take the axis-aligned span of those four vectors and centre it on the scale of the playable area's overlay,
+then clip it to the whole minimap picture, not to the overlay. On a letterboxed narrow map (#1199, the seven Shades of
+#1187 with no `SetCameraBounds`) 1.29.2 draws the bottom line on the picture's last row, y=593 at 800×600, far
+outside the 2:1 band at y=489..558. With bounds of twice that size the lines sit at y=484 and 563, inside the picture.
+Retail's top and right lines land one pixel past the picture, where the console art hides them.
 Using the four absolute ground hits makes the box too wide and pulls it towards the far edge. A ray cut
 short by the far clip contributes the vector from the far endpoint back to the eye. There is no grey frame around the minimap
 either: retail's minimap meets the console art directly, so `R_DrawMinimapBorder()` was removed. It skips views marked

@@ -960,6 +960,13 @@ void G_RunMapConfig(void) {
     G_GameOptionsAfterConfig();
 }
 
+void G_InitCameraBounds(mapInfo_t const *mapinfo) {
+    if (!mapinfo) return;
+    /* Before a script calls SetCameraBounds, InitBlizzard sees just the four
+     * margins around (0,0). Maps without a script use the editor bounds. */
+    G_SetCameraBounds(mapinfo->mapscript ? (float[8]){0} : mapinfo->cameraBounds.bounds);
+}
+
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     mapInfo_t const *mapinfo = CM_GetMapInfo();
     doodad_t const *entities = CM_GetDoodads();
@@ -1014,8 +1021,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
         g_edicts[p].client = client;
         G_InitMapPlayer(g_edicts+p, mapinfo, playernum);
     }
-    if (mapinfo)
-        G_SetCameraBounds(mapinfo->cameraBounds.bounds);
+    G_InitCameraBounds(mapinfo);
     /* No weather from war3map.w3i or war3map.w3r: as in 1.29.2, the map's weather is what its script creates (World
      * Editor writes both into main and CreateRegions). Starting them here as well ran each effect twice (issue #430). */
 

@@ -15,6 +15,7 @@ rect_t R_UISceneRect(void) { return font_test_scene; }
 
 /* Shared with test_renderer_font_wrap.c, which draws text in a TrueType font built in memory. */
 rect_t font_test_quads[64];
+color32_t font_test_quad_colors[64]; /* each recorded glyph's colour, for test_renderer_font_colour_codes.c */
 uint32_t font_test_quad_count;
 
 /* GL entry points the font code links against; R_AddQuad records each emitted glyph rect. */
@@ -27,9 +28,9 @@ texture_t *R_AllocateTexture(uint32_t width, uint32_t height) {
 }
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) { (void)texture, (void)mip; }
 vertex_t *R_AddQuad(vertex_t *buffer, rect_t const *screen, rect_t const *uv, color32_t color, float z) {
-    (void)uv, (void)color, (void)z;
+    (void)uv, (void)z;
     if (screen && font_test_quad_count < sizeof(font_test_quads) / sizeof(*font_test_quads))
-        font_test_quads[font_test_quad_count++] = *screen;
+        font_test_quad_colors[font_test_quad_count] = color, font_test_quads[font_test_quad_count++] = *screen;
     return buffer;
 }
 void R_DrawImageEx(drawImage_t const *drawImage) { (void)drawImage; }

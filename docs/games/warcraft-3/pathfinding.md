@@ -141,7 +141,7 @@ Tests cover sub-cell rectangles, blocked intersecting cells, and live occupancy 
 
 ### Escaping a baked footprint
 
-A mover can legally stand inside blocked static pathing: the Human primary builder stays on the construction site it started (see [Building Construction](building-construction.md)), and scripts can place units inside a structure. Static routing has no legal node there, so every route field reports the mover's own cell as unreachable and local slide alone cannot escape.
+A mover can legally stand inside blocked static pathing: the Human primary builder stays on the construction site it started (see [Human construction and power building](building-construction/human-power-building.md)), and scripts can place units inside a structure. Static routing has no legal node there, so every route field reports the mover's own cell as unreachable and local slide alone cannot escape.
 
 `move_steer_egress()` therefore runs before any route request. While `CM_PointIsPathableForRadiusFlags()` rejects the mover's own origin, it caches the nearest pathable point from `CM_ClosestPathablePointForRadiusFlags()`, sets the heading straight at it, and marks the escape on `movement_t` (`egress_target`/`egress_valid`). `move_is_valid_policy()` accepts steps while egressing only when they do not move away from that point, so the escape stays local instead of slipping through unrelated walls. `unit_commit_step()` clears the egress as soon as the new origin is pathable, and ordinary direct-line/flow/bounded-A* routing resumes. Live units still constrain every egress step; only static pathing is bypassed, and only for the escape corridor.
 
@@ -293,7 +293,7 @@ non-monster destructable footprints. This keeps path-texture channels and
 underlying terrain intact when overlapping blockers disappear. A path texture
 stamps all three of its channels: red no-walk, green no-fly and blue
 unbuildable, the last only for placement, never for routing
-([unbuildable footprint texels](building-construction.md#unbuildable-footprint-texels)). The router
+([unbuildable footprint texels](building-construction/unbuildable-footprint-texels.md)). The router
 advances `CM_GetPathRevision()` and discards old flow fields, queued field
 requests and retained mover routes through the existing revision checks.
 

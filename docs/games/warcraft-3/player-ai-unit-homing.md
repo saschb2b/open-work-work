@@ -69,6 +69,18 @@ The walk is the AI's guard position: the natives that remove it end the walk.
   issued two stops and 851974 without a walk.
 - **`RemoveAllGuardPositions(Player 2)`** before `CreateUnit` changes nothing: the unit walks and is gathered (s11).
 
+### Recycling a gold worker
+
+On Plunder Isle a computer's Peasant stopped at 0.5 s and recycled at 1.5 s issued
+`stop`, 851974 and `harvest` on the Gold Mine **twice** at 1.5 s. A Peon gave the same sequence.
+Removing the guard at 0.25 s skipped the first stop. Removing the mine instead left two pairs of
+`stop` and 851974. All three controls gave the same orders with `MeleeStartingAI` disabled (#1170).
+
+`G_BotRecycleGoldWorker` asks the town for its mine and orders the worker directly. It does not change
+the script's harvester reservations or add the worker to the combat gathering list. The runtime list of
+removed guards checks the edict's spawn time. Bot shutdown and a successful load clear the list, since
+loading can restore the same edict address and spawn time. `t_ai_worker_recycle.c` exercises both resets.
+
 ### Gathering at the home
 
 - **The AI gathers its units near the home with `AImove` (851988)**, a point order to the home, on its tick at whole
@@ -108,9 +120,15 @@ without the ordinary target move. The combat response is distinct from a script'
 A user's unit and a Neutral Hostile unit issued no 851974 after a clear move or a scripted Holy Light. Moving
 into the trees gave the user's unit none either, but Neutral Hostile issued 851974 then attack. After
 `RemoveGuardPosition` the computer's blocked move gave 851974 alone (#1164). Repeating the move to
-(-998, 426) without a melee script also gave 851974. A Neutral Hostile Footman issued attack towards
-S after **both** destinations, at 2.313 s after the blocked move and 1.813 s after the clear one.
-Only the blocked move emitted 851974 (2.305 s). The attack is a separate response.
+(-998, 426) without a melee script gave 851974 and a point `attack` back to the computer Footman's own
+spawn at 2.305 s, then two 851974 on arrival at 4.102 s (#1181). Moving the spawn to (-1300, 200) or
+(-1400, 350) moved the target with it. A clear move gave neither order. `G_BotReturnToSpawn` waits until
+the stand transition finishes so it cannot overwrite the attack. A new order cancels the return.
+
+A Neutral Hostile Footman issued attack towards S after **both** destinations, at 2.313 s after the blocked
+move and 1.813 s after the clear one. Only the blocked move emitted 851974 (2.305 s). With no starting units
+there was no attack. A lone enemy Town Hall at (-320, 64) drew an attack to its position even before a move.
+Putting that hall at (512, 64) instead gave no attack. This acquisition is independent of the spawn return.
 
 The older Footman sample (`order-ends-computer-3.j` s7) reproduced. After the move at 0.5 s it stood at
 (-1195, 473), 1463 from home, outside gathering range. The second move at 4 s aimed at (-995, 473) among trees.

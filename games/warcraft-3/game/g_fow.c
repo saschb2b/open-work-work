@@ -537,10 +537,6 @@ static void G_FowSetDiskState(fowPlayerGrid_t *grid, fogDisk_t const *disk) {
             G_FowSetCellState(grid, G_FowCellIndex(x, (uint32_t)y), disk->state);
     }
 }
-static void G_FowRevealDisk(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy, int radius_cells) {
-    fogDisk_t disk = { cx, cy, WC3_FOG_STATE_VISIBLE, radius_cells };
-    G_FowSetDiskState(grid, &disk);
-}
 
 #ifdef WC3_FOW_PACKED_MASK
 /* Apply retail's packed horizontal spans; the byte plane is materialized once after all revealers. */
@@ -606,6 +602,7 @@ static bool G_FowPackedAt(uint16_t const *plane, fowPlayerGrid_t const *grid, ui
 typedef struct {
     uint8_t *buf;
     int min_x, max_x, min_y, max_y, stride;
+    uint32_t span_count;
 } fowScratch_t;
 
 typedef struct {
@@ -747,28 +744,21 @@ static void G_FowCaptureBlockerRim(uint32_t cx, uint32_t cy, int radius_cells, u
     }
 }
 
-/* Compress stamped cells inside the reveal disk into contiguous horizontal spans. */
-static uint32_t G_FowExtractSpans(uint32_t cx, uint32_t cy, int max_r, fowScratch_t const *sc) {
-    int const max_r_sq = max_r * max_r;
-    uint32_t count = 0;
-
-    for (int y = sc->min_y; y <= sc->max_y; y++) {
-        int const dy = y - (int)cy;
-        int const max_dx = (int)sqrtf((float)(max_r_sq - dy * dy));
-        int const rx0 = MAX(sc->min_x, (int)cx - max_dx);
-        int const rx1 = MIN(sc->max_x, (int)cx + max_dx);
-        uint8_t const *const lrow = sc->buf + (size_t)(y - sc->min_y + 1) * (size_t)sc->stride + 1;
-        int lx = rx0 - sc->min_x, end = rx1 - sc->min_x;
-        while (lx <= end) {
-            while (lx <= end && !lrow[lx]) lx++;
-            if (lx > end) break;
-            int const x0 = sc->min_x + lx;
-            while (lx <= end && lrow[lx]) lx++;
-            if (count < g_fow_capture_span_cap)
-                g_fow_capture_spans[count++] = (fowSpan_t){ (uint16_t)y, (uint16_t)x0, (uint16_t)(sc->min_x + lx - 1) };
-        }
+/* Read each tile at its low edge just as the source was snapped. Emit both fine
+ * rows so a cast cannot leave a half-tile slit beside a canopy (#1171). */
+static void G_FowCaptureRow(fowScratch_t *sc, int y, int end_y, int x0, int x1) {
+    int const step = FOW_CELLS_PER_TILE_SIDE;
+    uint8_t const *row = sc->buf + (size_t)(y - sc->min_y + 1) * sc->stride + 1;
+    int x = x0 - sc->min_x, end = x1 - sc->min_x;
+    while (x <= end) {
+        while (x <= end && !row[x]) x += step;
+        if (x > end) break;
+        int const start = sc->min_x + x;
+        while (x <= end && row[x]) x += step;
+        int const last = MIN(sc->min_x + x - 1, x1);
+        for (int i = y; i < end_y && sc->span_count < g_fow_capture_span_cap; i++)
+            g_fow_capture_spans[sc->span_count++] = (fowSpan_t){ i, start, last };
     }
-    return count;
 }
 
 #ifdef BZ_TESTS
@@ -879,9 +869,14 @@ void G_FowTestRevealBlockerRim(fowPlayerGrid_t *grid, uint32_t cx, uint32_t cy,
 }
 #endif
 
+static void G_FowSightFootprint(uint32_t viewers, int cx, int cy, int r, bool flying, fowScratch_t *mask);
+
 /* Compute or fetch cached visibility spans once and apply them across all consuming viewers. */
-static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int radius_cells,
+static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int tiles,
                                          uint8_t viewer_level, bool any_blocked, uint32_t viewers) {
+    /* Cast through the outside corners of the final tile. Only the ordinary tile
+     * footprint is emitted, so an off-axis tree cannot change the radius (#1171). */
+    int const radius_cells = (tiles + 1) * FOW_CELLS_PER_TILE_SIDE;
     fowRevealCacheEntry_t *entry = g_fow_reveal_cache_enabled
         ? G_FowRevealCacheFind(cx, cy, (uint32_t)radius_cells, viewer_level) : NULL;
     fowSpan_t const *spans;
@@ -907,9 +902,8 @@ static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int radius_ce
             if (need > g_fow_capture_scratch_cap) {
                 uint8_t *grown = gi.MemAlloc(need);
                 if (!grown) {
-                    FOR_LOOP(viewer, MAX_PLAYERS)
-                        if (viewers & (1u << viewer))
-                            G_FowRevealDisk(&level.fow.players[viewer], cx, cy, radius_cells);
+                    fprintf(stderr, "WC3 fog: cannot allocate %zu bytes for shadows, using open sight\n", need);
+                    G_FowSightFootprint(viewers, cx, cy, tiles, false, NULL);
                     return;
                 }
                 SAFE_DELETE(g_fow_capture_scratch, gi.MemFree);
@@ -933,7 +927,8 @@ static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int radius_ce
         if (g_fow_test_perf_enabled)
             g_fow_test_perf_blocker_rim_ms += gi.MonotonicMilliseconds() - blocker_rim_start;
 #endif
-        span_count = G_FowExtractSpans(cx, cy, max_r, &sc);
+        G_FowSightFootprint(viewers, cx, cy, tiles, false, &sc);
+        span_count = sc.span_count;
         spans = g_fow_capture_spans;
         if (g_fow_reveal_cache_enabled)
             G_FowRevealCacheStore(cx, cy, (uint32_t)radius_cells, viewer_level, spans, span_count);
@@ -1157,9 +1152,19 @@ static void G_FowMarkBlocker(edict_t const *ent) {
         return;
     }
 
-    G_FowSetBlockedDilated(cx, cy, dilation);
     radius = MAX(ent->s.radius, ent->collision);
     radius_cells = (int)floorf(radius / (float)FOW_CELL_SIZE);
+    /* A point blocker with no authored footprint still occupies its sight tile.
+     * Otherwise it can fall between two sampled rows and cast no shadow. */
+    if (radius_cells <= 0 && !dilation) {
+        cx -= cx % FOW_CELLS_PER_TILE_SIDE;
+        cy -= cy % FOW_CELLS_PER_TILE_SIDE;
+        FOR_LOOP(y, FOW_CELLS_PER_TILE_SIDE)
+            FOR_LOOP(x, FOW_CELLS_PER_TILE_SIDE)
+                G_FowSetBlocked(cx + x, cy + y);
+        return;
+    }
+    G_FowSetBlockedDilated(cx, cy, dilation);
     if (radius_cells <= 0) {
         return;
     }
@@ -1196,12 +1201,16 @@ static void G_FowRebuildBlockers(void) {
     }
 }
 
-static void G_FowSightRow(uint32_t viewers, int x, int y, int left, int right) {
+static void G_FowSightRow(uint32_t viewers, int x, int y, int left, int right, fowScratch_t *mask) {
     int const scale = FOW_CELLS_PER_TILE_SIDE;
     int const first = MAX(0, y * scale);
     int const end = MIN((int)level.fow.height, (y + 1) * scale);
     int const x0 = MAX(0, (x - left) * scale);
     int const x1 = MIN((int)level.fow.width, (x + right + 1) * scale) - 1;
+    if (mask) {
+        if (first < end) G_FowCaptureRow(mask, first, end, x0, x1);
+        return;
+    }
     while (viewers) {
         fowPlayerGrid_t *grid = &level.fow.players[__builtin_ctz(viewers)];
         viewers &= viewers - 1;
@@ -1214,11 +1223,11 @@ static void G_FowSightRow(uint32_t viewers, int x, int y, int left, int right) {
  * A midpoint circle includes (x,y) when the nearer half-step along the major axis
  * falls inside the radius. Ground sight omits the trailing tile of each octant
  * run. The northwest quadrant is the transpose of the northeast, not its mirror. */
-static void G_FowOpenSight(uint32_t viewers, int cx, int cy, int r, bool flying) {
+static void G_FowSightFootprint(uint32_t viewers, int cx, int cy, int r, bool flying, fowScratch_t *mask) {
     int const scale = FOW_CELLS_PER_TILE_SIDE;
     int const x = cx / scale, y = cy / scale;
     int width = r;
-    G_FowSightRow(viewers, x, y, r, r);
+    G_FowSightRow(viewers, x, y, r, r, mask);
     for (int dy = 1; dy <= r; dy++) {
         while (width > 0 && width * width + dy * dy >= r * r + MAX(width, dy))
             width--;
@@ -1227,8 +1236,8 @@ static void G_FowOpenSight(uint32_t viewers, int cx, int cy, int r, bool flying)
             if (width > 0 && width < dy) east--;
             if (width > dy && width * width + (dy + 1) * (dy + 1) >= r * r + width) west--;
         }
-        G_FowSightRow(viewers, x, y + dy, west, east);
-        G_FowSightRow(viewers, x, y - dy, east, west);
+        G_FowSightRow(viewers, x, y + dy, west, east, mask);
+        G_FowSightRow(viewers, x, y - dy, east, west, mask);
     }
 }
 
@@ -1269,7 +1278,11 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
     /* Flying units and Sentinel's perched owl ignore terrain blockers and higher cliffs (retail 1.29.2). */
     unobstructed = (ent->aiflags & AI_FLYING) != 0 ||
                    ent->summon_ability == MAKEFOURCC('A', 'e', 's', 'n');
+    int const tiles = (int)roundf(radius / TILE_SIZE);
     if (!unobstructed) {
+        cx -= cx % FOW_CELLS_PER_TILE_SIDE;
+        cy -= cy % FOW_CELLS_PER_TILE_SIDE;
+        radius_cells = (tiles + 1) * FOW_CELLS_PER_TILE_SIDE;
         uint8_t const viewer_level = g_fow_cliff_levels ? g_fow_cliff_levels[G_FOW_CELL_INDEX(cx, cy)] : 0;
 #ifdef BZ_TESTS
         double const check_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
@@ -1283,7 +1296,7 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
             g_fow_test_perf_blocked_check_ms += gi.MonotonicMilliseconds() - check_start;
 #endif
         if ((any_blocked || any_cliff) && g_fow_capture_spans) {
-            G_FowRevealOccludedToViewers(cx, cy, radius_cells, viewer_level, any_blocked, viewers);
+            G_FowRevealOccludedToViewers(cx, cy, tiles, viewer_level, any_blocked, viewers);
             if (g_fow_perf_enabled) g_fow_perf_active_type = UINT32_MAX;
             return;
         }
@@ -1292,8 +1305,7 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
 #ifdef BZ_TESTS
     double const disk_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 #endif
-    int const tiles = (int)roundf(radius / TILE_SIZE);
-    G_FowOpenSight(viewers, cx, cy, tiles, unobstructed);
+    G_FowSightFootprint(viewers, cx, cy, tiles, unobstructed, NULL);
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled)
         g_fow_test_perf_disk_ms += gi.MonotonicMilliseconds() - disk_start;
@@ -1932,6 +1944,7 @@ void G_FowUpdate(void) {
         g_fow_test_perf_frames++;
     }
 #endif
+    level.fow.updates++;
     if (g_fow_perf_enabled) G_FowPerfRecordUpdate(viewers, perf_update_start);
 }
 

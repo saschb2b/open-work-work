@@ -613,6 +613,21 @@ SAVE_BURST = 40  # screenshots per instance, a client frame apart: the box lasts
 SAVE_COPY_SECONDS = 180  # s; a save copied to another machine (tens of MB in pieces of the map transfer) has arrived
 
 
+def stall_host(host: Instance, guests: list[Instance], seconds: float, check) -> None:
+    """A host whose map load takes longer than the guests' 10 s in-game timeout (issues #695, #883): once every guest
+    is on its loading screen the host's game is frozen (SIGSTOP) for `seconds`, so it sends nothing, as a host busy
+    in its own load. The guests must wait on their loading screens instead of leaving the game."""
+    for guest in guests:
+        check(f"{guest.name} is on its loading screen", guest.wait(r"UI_SetScreen: game-setup -> \(null\)", 60))
+    os.kill(host.proc.pid, signal.SIGSTOP)
+    try:
+        time.sleep(seconds)
+    finally:
+        os.kill(host.proc.pid, signal.SIGCONT)
+    for guest in guests:
+        check(f"{guest.name} waited {seconds:.0f}s for the silent host", "timed out" not in guest.log())
+
+
 def mp_save(inst: Instance, name: str) -> Path | None:
     """The multiplayer save `name` in this native instance's user folder, if it is there."""
     found = list((inst.dir / "home").glob(f"**/saves/multiplayer/{name}.sav"))
@@ -707,6 +722,9 @@ def main() -> int:
     ap.add_argument("--keep", action="store_true", help="leave the game running at the end")
     ap.add_argument("--slow-guest", type=float, default=0, metavar="SECONDS",
                     help="guests hold their finished loading screen this long; the host must wait for them")
+    ap.add_argument("--slow-host", type=float, default=0, metavar="SECONDS",
+                    help="freeze the host (SIGSTOP) this long while the guests load, as a host still loading a "
+                         "large map; the guests must wait for it (issue #695). Not on Windows")
     ap.add_argument("--rejoin", action="store_true",
                     help="kill the first guest mid-game, restart it and rejoin through the LAN list")
     ap.add_argument("--rejoin-pause", action="store_true",
@@ -748,6 +766,8 @@ def main() -> int:
                          "next force")
     args = ap.parse_args()
     args.save = args.save or args.load
+    if args.slow_host and not hasattr(signal, "SIGSTOP"):
+        ap.error("--slow-host freezes the host with SIGSTOP, which Windows does not have")
     maps = Path(oww.data_dir()) / "Maps"
     # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
@@ -857,6 +877,8 @@ def main() -> int:
         for inst in [host, *guests]:
             check(f"{inst.name} counted 5, 4, 3, 2, 1", all(inst.wait(rf"starting=1 countdown={n}\b", 10)
                                                             for n in range(5, 0, -1)))
+        if args.slow_host:
+            stall_host(host, guests, args.slow_host, check)
         if args.slow_guest:
             for guest in guests:
                 check(f"{guest.name} loaded and holds its loading screen",

@@ -9,6 +9,7 @@
 
 void G_MinimapMarkersReset(void);
 void G_RunMinimapMarkers(void);
+void G_MinimapMarkersUnitRemoved(edict_t const *ent); /* G_FreeEdict, before the unit goes */
 wc3MinimapContact_t G_MinimapMarkerContact(edict_t const *ent);
 bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out);
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent);

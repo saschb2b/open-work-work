@@ -1918,7 +1918,7 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params) {
 void R_DrawImageEx(drawImage_t const *draw) { (void)draw; test_minimap_blended++; }
 void R_DrawMinimapCameraRect(rect_t const *screen) { (void)screen; }
 uint32_t R_GetMinimapFogOfWarTexture(void) { return 0; }
-bool R_WorldToMinimap(vec2_t const *world, vec2_t *out) { (void)world; (void)out; return false; }
+#include "test_renderer_minimap_contacts.inc"
 static int test_preview_read(cstring_t path, void **buffer) {
     static char const blp[] = "BLP1";
     if (!strstr(path, "war3mapMap.blp")) { *buffer = NULL; return -1; }
