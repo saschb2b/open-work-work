@@ -84,15 +84,17 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
     return true;
 }
 
-/* The snapshot's visibility: a camp marker for every player who has the camp display on, a mine or neutral building
- * marker for every player who does not know the building itself (whose own contact is sent once it is explored). A
- * building drawn dimmed on never-explored ground under the dark mask is not known: its marker stays the contact. */
+/* The snapshot's visibility: a camp marker for every player who has the camp display on and does not see the camp's
+ * first creep, a mine or neutral building marker for every player who does not know the building itself (whose own
+ * contact is sent once it is explored). A building drawn dimmed on never-explored ground under the dark mask is not
+ * known: its marker stays the contact. 1.29.2 dropped a camp's disc while its first creep was in sight and brought it
+ * back under fog (#848); we sent it whatever the player saw, also with fog off. */
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
     if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
-    if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP) return !mm_camps_hidden[player];
+    if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && mm_camps_hidden[player]) return false;
     return !G_FowPlayerCanSeeEntity(player, marker->source);
 }
 
