@@ -199,8 +199,9 @@ static void avatar_execute(edict_t *caster, spellTarget_t target, abilityitem_t 
     G_AddUnitAnimationProperties(caster, "alternate", true); G_InvalidateUnitInfoPanel(caster);
 }
 
-/* BuffID orders the caster and victim markers; only the victim marker owns movement/attack locks. */
-static uint32_t shackles_buff(uint32_t code, uint32_t rank) {
+/* BuffID orders the caster and victim markers; only the victim marker owns movement/attack locks. Returns the victim
+ * marker and puts the caster's into *marker when asked. */
+static uint32_t shackles_buff(uint32_t code, uint32_t rank, uint32_t *marker) {
     cstring_t buffs = G_AbilityLevel(code, rank)->buffID;
     char source[5], target[5];
 #if BZ_COMPAT_WORKAROUNDS
@@ -208,7 +209,10 @@ static uint32_t shackles_buff(uint32_t code, uint32_t rank) {
     if ((!buffs || strlen(buffs) < 9) && G_AbilityCode(code) == MAKEFOURCC('A','m','l','s'))
         buffs = "Bmlc,Bmlt";
 #endif
-    if (buffs && sscanf(buffs, "%4[^,],%4s", source, target) == 2) return FS_SLKKey(target);
+    if (buffs && sscanf(buffs, "%4[^,],%4s", source, target) == 2) {
+        if (marker) *marker = FS_SLKKey(source);
+        return FS_SLKKey(target);
+    }
     fprintf(stderr, "WC3 Shackles: missing caster/target buff pair for %08x\n", code);
     return 0;
 }
@@ -228,7 +232,7 @@ static bool aerial_shackles_validate(edict_t *caster, spellTarget_t st, abilityi
     if (!caster || !spell || !st.entity || !S_SpellIsAliveTarget(st.entity) ||
         st.entity->targtype != TARG_AIR || !S_SpellIsEnemy(caster, st.entity)) return false;
     level = S_SpellLevel(caster, spell->code);
-    buff = shackles_buff(spell->code, level);
+    buff = shackles_buff(spell->code, level, NULL);
     if (!buff) return false;
     check = unit_status_checkapplication(st.entity, &(status_application_t){
         .buff = GetClassName(buff), .level = level
@@ -559,11 +563,11 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
 }
 
 static void aerial_shackles_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    uint32_t level = S_SpellLevel(caster, spell->code);
-    uint32_t buff = shackles_buff(spell->code, level);
+    uint32_t level = S_SpellLevel(caster, spell->code), marker = 0;
+    uint32_t buff = shackles_buff(spell->code, level, &marker);
     float duration;
     edict_t *thinker;
-    heroabilitystatus_t *slot;
+    heroabilitystatus_t *slot, *mark;
     if (!st.entity || !buff) return;
     duration = S_SpellResistantDuration(spell->code, level, st.entity);
     /* Reserve the thinker before status mutation; if status insertion fails,
@@ -580,6 +584,11 @@ static void aerial_shackles_execute(edict_t *caster, spellTarget_t st, abilityit
     unit_status_enabletargetart(st.entity, slot, "origin");
     thinker->variation = slot->instance_id;
     thinker->resources = buff;
+    /* 1.29.2 marks the caster with the pair's first buff for the channel (GetUnitAbilityLevel(caster, 'Bmlc') is 1),
+     * and that art-less marker sounds its Effectsoundlooped, AerialShacklesLoop (#756, measured). Only the victim's
+     * Bmlt was applied before, so the loop was silent. shackles_unmark takes it off with the channel. */
+    if ((mark = S_SpellApplyTimedStatusFromAbility(caster, spell->code, level, GetClassName(marker), duration)))
+        unit_status_enabletargetart(caster, mark, "origin");
     {
         gLightning_t *lightning = G_SpawnAbilityLightning(&(abilityLightningParams_t){
             .ability_id = spell->code, .index = 0, .source = caster, .target = st.entity,
@@ -590,6 +599,17 @@ static void aerial_shackles_execute(edict_t *caster, spellTarget_t st, abilityit
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
     thinker->think = human_ability_think;
     human_ability_think(thinker);
+}
+
+/* Take the caster's marker off with its channel, unless a replacing cast of the same caster still channels: the
+ * marker is that cast's now (the replacing application refreshed the same status). */
+static void shackles_unmark(edict_t *thinker) {
+    edict_t *caster = S_SpellChannelOwner(thinker);
+    uint32_t marker = 0;
+    if (!caster || !shackles_buff(thinker->class_id, S_SpellLevel(caster, thinker->class_id), &marker)) return;
+    FILTER_EDICTS(other, other != thinker && other->think == human_ability_think && other->owner == caster &&
+                  other->class_id == thinker->class_id && S_SpellChannelActive(other)) return;
+    human_remove_status(caster, marker);
 }
 
 /* A cancelled cast must release its lock without erasing a replacement cast's lock on the same victim. */
@@ -619,6 +639,7 @@ static void shackles_end(edict_t *thinker) {
             if (!retained) unit_removestatus(target, slot, STATUS_REMOVE_SCRIPT);
         }
     }
+    shackles_unmark(thinker);
     S_SpellEndChannel(thinker);
 }
 

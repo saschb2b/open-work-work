@@ -41,6 +41,8 @@ type gamedifficulty  extends handle
 type aidifficulty    extends handle
 type gamespeed       extends handle
 type playerstate     extends handle
+type unitstate       extends handle
+type blendmode       extends handle
 type playerscore     extends handle
 type playerslotstate extends handle
 type playercolor     extends handle
@@ -130,6 +132,8 @@ native ConvertGameDifficulty takes integer i returns gamedifficulty
 native ConvertAIDifficulty   takes integer i returns aidifficulty
 native ConvertGameSpeed      takes integer i returns gamespeed
 native ConvertPlayerState    takes integer i returns playerstate
+native ConvertUnitState      takes integer i returns unitstate
+native ConvertBlendMode      takes integer i returns blendmode
 native ConvertPlayerScore    takes integer i returns playerscore
 native ConvertPlayerSlotState takes integer i returns playerslotstate
 native ConvertPlayerColor    takes integer i returns playercolor
@@ -409,9 +413,15 @@ native BJassError   takes string msg returns nothing
 // Player game result constants — must live in a globals block (top-level
 // "constant <type>" is not valid; only "constant native" is top-level).
 globals
+    constant attacktype ATTACK_TYPE_CHAOS = ConvertAttackType(5)
+    constant damagetype DAMAGE_TYPE_UNIVERSAL = ConvertDamageType(26)
+    constant weapontype WEAPON_TYPE_WHOKNOWS = ConvertWeaponType(0)
+    constant blendmode BLEND_MODE_BLEND = ConvertBlendMode(2)
     constant itemtype ITEM_TYPE_PERMANENT = ConvertItemType(0)
     constant itemtype ITEM_TYPE_CHARGED   = ConvertItemType(1)
+    constant itemtype ITEM_TYPE_POWERUP   = ConvertItemType(2)
     constant itemtype ITEM_TYPE_ARTIFACT  = ConvertItemType(3)
+    constant itemtype ITEM_TYPE_ANY       = ConvertItemType(8)
     // Integer selector order follows Warcraft III common.j, not W3I's on-disk
     // complement order (left, right, bottom, top).
     constant integer CAMERA_MARGIN_LEFT   = 0
@@ -447,7 +457,9 @@ globals
     constant playerunitevent EVENT_PLAYER_UNIT_USE_ITEM = ConvertPlayerUnitEvent(50)
     constant unitevent EVENT_UNIT_SELL_ITEM = ConvertUnitEvent(291)
     constant integer PLAYER_NEUTRAL_PASSIVE = GetPlayerNeutralPassive()
+    constant gameevent EVENT_GAME_VICTORY = ConvertGameEvent(0)
     constant gameevent EVENT_GAME_STATE_LIMIT = ConvertGameEvent(3)
+    constant gameevent EVENT_GAME_TIMER_EXPIRED = ConvertGameEvent(4)
     constant gameevent EVENT_GAME_ENTER_REGION = ConvertGameEvent(5)
     constant gameevent EVENT_GAME_LOADED = ConvertGameEvent(256)
     constant gameevent EVENT_GAME_SAVE = ConvertGameEvent(259)
@@ -535,6 +547,8 @@ globals
     constant playerstate PLAYER_STATE_ALLIED_VICTORY = ConvertPlayerState(8)
     constant playerstate PLAYER_STATE_GOLD_GATHERED = ConvertPlayerState(15)
     constant playerstate PLAYER_STATE_LUMBER_GATHERED = ConvertPlayerState(16)
+    constant unitstate UNIT_STATE_LIFE = ConvertUnitState(0)
+    constant unitstate UNIT_STATE_MAX_LIFE = ConvertUnitState(1)
     constant playerscore PLAYER_SCORE_UNITS_TRAINED = ConvertPlayerScore(0)
     constant playerscore PLAYER_SCORE_UNITS_KILLED = ConvertPlayerScore(1)
     constant playerscore PLAYER_SCORE_STRUCT_BUILT = ConvertPlayerScore(2)

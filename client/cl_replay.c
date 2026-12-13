@@ -158,7 +158,7 @@ bool CL_ReplayStart(cstring_t name) {
     fprintf(stderr, "CL_Replay: playing %s (%s, %u s, perspectives: %u)\n", path, cl_replay.rp.header.map,
             cl_replay.rp.header.duration / 1000, cl_replay.rp.header.num_perspectives);
     CL_ClearState();
-    cl_replay.active = true, cl_replay.paused = false, cl_replay.speed = CL_REPLAY_NORMAL_SPEED;
+    cl_replay.active = true, cl_replay.paused = false, cl_replay.speed = CL_REPLAY_NORMAL_SPEED, cl_replay.held = 0;
     cl_replay.perspective = 0, cl_replay.view = REPLAY_VIEW_FOG, cl_replay_shown = false;
     cl_replay.time = MAX(cl_replay.rp.header.start, Replay_BeginTime(&cl_replay.rp, 0));
     cls.state = ca_connected;
@@ -183,9 +183,12 @@ void CL_ReplayStop(void) {
 }
 
 /* Each client frame: run the replay clock (once the map is loaded) and apply what it reached. The replay clock is
- * the game clock, so snapshots interpolate towards it at any speed. The replay stops, paused, at its end. */
+ * the game clock, so snapshots interpolate towards it at any speed. The replay stops, paused, at its end, holds it
+ * CL_REPLAY_EXIT_MSEC of real time, whatever the speed, and returns to Single Player as 1.29.2's does (#845), unless
+ * it ended on the score screen it recorded, whose OK leaves it (cl_window.c). It used to stay paused there. */
 void CL_ReplayFrame(uint32_t msec) {
     if (!cl_replay.active || !cl.refresh_prepped) return;
+    bool const at_end = cl_replay.time == CL_ReplayEnd(); /* the end was shown before this frame */
     if (!cl_replay_shown) {
         cl_replay_shown = true; /* the map is in: the first perspective begins */
         CL_ReplayShow(cl_replay.time);
@@ -198,6 +201,9 @@ void CL_ReplayFrame(uint32_t msec) {
     }
     cl_replay.cursor = CL_ReplayApply(cl_replay.time, false);
     if (cl_replay.active && cls.state == ca_active) cl.time = cl_replay.time;
+    bool const hold = at_end && cl_replay.time == CL_ReplayEnd() && !CL_WindowPresentationActive();
+    cl_replay.held = hold ? cl_replay.held + msec : 0;
+    if (cl_replay.active && cl_replay.held >= CL_REPLAY_EXIT_MSEC) CL_Disconnect("Replay ended.", false);
 }
 
 static void CL_Replay_f(void) { CL_ReplayStart(Cmd_Argv(1)); }

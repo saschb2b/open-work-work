@@ -76,9 +76,6 @@ alone, without rounding, `I` and `H H` were 6.8 and 31.4, and by the advance all
   portrait's size (`11111 / 11111` 54 px wide, 58 by the box alone) hardly at all. Here every size kerns in full,
   so a run of `1`s is a few pixels narrower. Other pairs follow the table
   ([#1016](https://github.com/saschb2b/open-work-work/issues/1016)).
-- The portrait's hit point text is about 10 % smaller than 1.29.2's, so it still shows four five-digit texts that
-  1.29.2 drops ([portrait hit points](games/warcraft-3/portrait-hit-points.md),
-  [#1035](https://github.com/saschb2b/open-work-work/issues/1035)).
 - A glyph draws its ink from the pen, where 1.29.2 draws its bitmap there, so the ink sits up to a pixel left of
   1.29.2's; the steps, and so a line's width, are the same.
 
