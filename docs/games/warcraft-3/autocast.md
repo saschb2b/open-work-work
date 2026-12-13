@@ -223,9 +223,28 @@ ability's class: `S_AbilityOrder`, `S_ToggleOrder` and `S_ArrowTargetOrder` then
 Among the stock abilities only the creeps' Heal has both a profile order and class rows that differ. An autocast's
 on and off rows are no cast (`unit_spell_code_for_order` leaves them to `unit_toggle_order`). Lost Temple's own
 script sends `healoff` to its Shadow Priests in `main`; the engine took it, switched their Heal off and published
-the order (#873). Not settled: why a `creephealoff` that retail takes leaves the creep healing (the engine switches
-the autocast off), and whether the High Priest's `false` for `innerfireoff` means "already off".
+the order (#873). Not settled: whether the High Priest's `false` for `innerfireoff` means "already off".
 Test: `t_creep_heal_orders.c`.
+
+### A creep's autocast switched off
+
+A creep casts its default autocast (UnitAbilities `auto`) though a script switched it off (#939). Measured in 1.29.2
+on Lost Temple (`ai-heal-autocast.j`, `ai-heal-beat.j`, in the AI workers' notes), each caster beside a wounded Ogre
+of its owner:
+
+| Caster | Order | Then |
+| --- | --- | --- |
+| Neutral Hostile Shadow Priest | `creephealoff` true, a second time false, `creephealon` 5 s later true | healed every 1.53 s throughout |
+| player 0's Shadow Priest | `creephealoff` true | healed nobody |
+| player 0's Priest | `healoff` 5 s in, true | healed every 1.53 s, then nobody |
+| Neutral Hostile Kobold Geomancer, attacked by a Footman | `slowoff` true | slowed the Footman at once, as without the order |
+
+So the order switches the autocast off as for any unit (a second off finds nothing to switch), and the creep casts
+the spell anyway. `G_UnitAutocastCode` (`s_skills.c`) gives a Neutral Hostile unit with no autocast on its `auto`
+ability, so its autocast turns (`G_TryUnitAutocast`, `G_TryUnitCombatAutocast`) cast it while
+`G_UnitAutocastIsOn` stays false. Not measured: whether the command card shows it off, and an autocast the creep
+has that is not its `auto` (Raise Dead and Replenish, switched on by the engine), which keeps the switch.
+Test: `t_creep_autocast_off.c`.
 
 ## Acquisition ordering
 
