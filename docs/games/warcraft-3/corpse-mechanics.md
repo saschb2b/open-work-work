@@ -84,6 +84,7 @@ Autocast is on from the start for a unit that carries `Arai` or an alias of it s
 `ACrd`, although `UnitAbilities.slk` leaves `auto` blank for the Necromancer: a trained
 Necromancer, a computer player's included, raises the corpses in its acquisition range
 without being told to ([On without an `auto` cell](autocast.md#on-without-an-auto-cell)).
+How far it looks, edge to edge by the caster type's `acquire`, is in [Raise Dead's corpse search](raise-dead.md).
 The item alias `AIrd` has a `code` of its own and is cast by hand.
 
 On resolution, the ability reads the two stock Object Editor summon groups directly:

@@ -20,6 +20,9 @@
 #include "ed_mapscript.h"
 #include "ed_melee.h"
 #include "ed_workspace.h"
+#include "ed_trigcheck.h"
+#include "ed_trigrefs.h"
+#include "ed_scripterr.h"
 #include "games/warcraft-3/jass/jass_api.h"
 #include <math.h>
 
@@ -99,6 +102,7 @@ static struct {
     uint32_t gen, checked;    /* the script's generation (a change adds one); the one the errors are for */
     uint32_t count, pick;     /* errors the last check found; the one the dialog shows */
     jassCheckError_t errors[ED_MAX_ERRORS];
+    edScriptPlace_t places[ED_MAX_ERRORS]; /* the trigger or the custom script code each error's line is in */
     char text[SCR_COUNT][ED_MAX_STRING];
     char *gui;                /* the editor's own warning, whole: it is longer than ED_MAX_STRING */
     char messages[JASS_ERR_COUNT][ED_MAX_STRING]; /* WESTRING_SCRIPTERR_<jass_checkname> */
@@ -128,7 +132,7 @@ static bool Ed_ScriptUp(void) { return ed_scr.shown && Ed_HasScript(); }
 /* A module's window is up: this one, or the Trigger Editor's for a map whose triggers read (ed_trigger.c). */
 bool Ed_ScriptShown(void) { return Ed_ScriptUp() || Ed_TrigShown(); }
 /* Plain keys (Delete, the layers' letters, F4) are the text's while the caret is in it. */
-bool Ed_ScriptTyping(void) { return (Ed_ScriptUp() && ed_scr.edit.active) || Ed_TrigTyping() || Ed_FilterTyping(); }
+bool Ed_ScriptTyping(void) { return (Ed_ScriptUp() && ed_scr.edit.active) || Ed_TrigTyping() || Ed_FilterTyping() || Ed_TrigRefsTyping(); }
 
 /* World Editor's strings for the window, the dialog and each error code; the editor's own warning from its own file. */
 void Ed_ScriptStrings(stbIniCache_t const *ini) {
@@ -295,6 +299,9 @@ static uint32_t Ed_ScriptCheck(void) {
     if (missing >= 0) ed_scr.errors[0] = (jassCheckError_t){ .code = JASS_ERR_UNKNOWN, .source = (uint32_t)missing };
     ed_scr.count = missing >= 0 ? 1 : jass_check(src, ED_BASES + 1, ed_scr.errors, ED_MAX_ERRORS);
     FOR_LOOP(i, ED_BASES) if (bufs[i]) ed.ei.FS_FreeFile(bufs[i]);
+    uint32_t lines[ED_MAX_ERRORS];
+    FOR_LOOP(i, MIN(ed_scr.count, ED_MAX_ERRORS)) lines[i] = ed_scr.errors[i].source == ED_BASES ? ed_scr.errors[i].line : 0;
+    Ed_ScriptPlaces(blob->bytes, ARRAY_COUNT(blob->bytes), lines, MIN(ed_scr.count, ED_MAX_ERRORS), ed_scr.places);
     FOR_LOOP(i, MIN(ed_scr.count, ED_MAX_ERRORS)) {
         jassCheckError_t const *e = &ed_scr.errors[i];
         cstring_t const where = e->source < ED_BASES ? ed_script_bases[e->source] : "war3map.j";
@@ -310,11 +317,12 @@ static void Ed_ScriptFollowTriggers(void) {
     if (Ed_TrigStale()) Ed_MapScriptSave();
 }
 
-/* Validate Map Triggers: the check now; its errors in ScriptErrorDialog. TODO: World Editor's answer to a script that
- * passes is its code's, not in its data; the editor shows nothing then. */
+/* Validate Map Triggers: the check now; its errors in ScriptErrorDialog. World Editor's answer to a script that passes
+ * is its code's, not in its data: the editor's own is a toast (ed_scripterr.c's Ed_ScriptPassed). */
 void Ed_CmdValidate(void) {
     Ed_ScriptEnd(), Ed_ScriptFollowTriggers();
     if (Ed_ScriptCheck()) ed.dialog = DLG_SCRIPT_ERRORS;
+    else Ed_ScriptPassed(); /* an OK toast, or the triggers the script was not written from */
 }
 
 /* Before a save or test-play: a changed script with errors is not written; ScriptErrorDialog shows them and the status
@@ -322,6 +330,7 @@ void Ed_CmdValidate(void) {
 bool Ed_ScriptReady(bool test) {
     w3MapFile_t const *file = Ed_ScriptFile();
     Ed_ScriptEnd(), Ed_TrigEndRun();
+    if (!Ed_TrigCheckReady(test)) return false; /* changed triggers that do not reach the script ask first */
     if (!file || !file->data || !W3Map_Changed(file) || !Ed_ScriptCheck()) return true;
     ed.dialog = DLG_SCRIPT_ERRORS;
     Ed_Fail(test ? S_ERROR_TESTABORTED : S_ERROR_CANTSAVE, ed.doc.path, "war3map.j has %u errors", ed_scr.count);
@@ -487,7 +496,7 @@ static void Ed_ErrorDialog(void) {
     float const top = (float)(l->list.y + l->list.h) + b;
     uint32_t const shown = MIN(ed_scr.count, ED_MAX_ERRORS);
     jassCheckError_t const *pick = &ed_scr.errors[MIN(ed_scr.pick, shown - 1)];
-    char info[ED_MAX_STRING], num[16], row[ED_MAX_STRING + JASS_CHECK_NAME];
+    char info[ED_MAX_STRING], num[16], row[3 * ED_MAX_STRING + JASS_CHECK_NAME]; /* base, message, name, place */
     bool const up = Ed_DialogBegin("scripterrors", ed_scr.text[SCR_ERRORS], w, h);
     if (up) {
         Ed_Put((float)l->named.x, (float)l->named.y, (float)l->named.w, (float)l->named.h);
@@ -499,9 +508,13 @@ static void Ed_ErrorDialog(void) {
             nk_layout_row_dynamic(nk, (float)ed.lay[LAY_LABEL].height, 1);
             FOR_LOOP(i, shown) {
                 jassCheckError_t const *e = &ed_scr.errors[i];
-                cstring_t const msg = ed_scr.messages[e->code];
-                if (e->source < ED_BASES) snprintf(row, sizeof(row), "%s: %s", ed_script_bases[e->source], msg);
-                else snprintf(row, sizeof(row), "%s", msg);
+                char place[ED_MAX_STRING];
+                /* World Editor's message, then the name it is about and the trigger the line is in: the message alone
+                 * ("Undeclared variable") did not say which, nor where in the triggers to look */
+                Ed_ScriptPlaceText(&ed_scr.places[i], place, sizeof(place));
+                snprintf(row, sizeof(row), "%s%s%s%s%s%s%s", e->source < ED_BASES ? ed_script_bases[e->source] : "",
+                         e->source < ED_BASES ? ": " : "", ed_scr.messages[e->code], e->name[0] ? ": " : "", e->name,
+                         place[0] ? "  - " : "", place);
                 if (nk_select_label(nk, row, NK_TEXT_LEFT, i == ed_scr.pick)) ed_scr.pick = i;
             }
             nk_group_end(nk);
@@ -515,8 +528,12 @@ static void Ed_ErrorDialog(void) {
         nk_label(nk, num, NK_TEXT_LEFT);
         if (Ed_Buttons(w, h, (edString_t[]){ S_OK }, 1) == 0) {
             blobFile_t const *blob = Ed_ScriptBlob();
+            edScriptPlace_t const *at = &ed_scr.places[MIN(ed_scr.pick, shown - 1)];
             ed.dialog = DLG_NONE;
-            if (pick->source == ED_BASES) {
+            /* a line in a trigger or the custom script code opens that in the Trigger Editor, where the map's script
+             * is written from; else the script's own window at the line */
+            bool const opened = pick->source == ED_BASES && at->trig != ED_PLACE_NONE && Ed_TrigGoto(at->trig, -1);
+            if (!opened && pick->source == ED_BASES) {
                 ed_scr.caret = Ed_LineAt(blob->bytes, ARRAY_COUNT(blob->bytes), pick->line), ed_scr.loaded = false;
                 ed_scr.go = (int32_t)pick->line, ed_scr.edit.active = true, Ed_CmdScripts();
             }

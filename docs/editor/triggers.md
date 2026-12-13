@@ -120,7 +120,9 @@ At a save, when the triggers changed, the whole of `war3map.j` is written from t
 has the measure). A trigger with a form the writer does not know (WaitForCondition's `boolexpr`, a callback in an
 array's index, an unset parameter) keeps the map's `war3map.j` as it is when its triggers change, and the log says
 so: `war3map.j is not written again from the changed triggers: <trigger>: <why>. It stays as it is; World Editor
-1.29.2 would write it from them`. The trigger files are saved either way.
+1.29.2 would write it from them`. The trigger files are saved either way. The editor marks such a trigger in the tree
+and asks before a save or a test ([the trigger check](trigger-check.md)); the triggers count as changed until a
+script is written from them.
 
 **Measured** (`tools/oww.py jassgen`, each piece written from the map's trigger files and looked for in the map's
 own script) over the 377 maps under the install's `Maps`, `Maps\Download` included, 351 of them with triggers that

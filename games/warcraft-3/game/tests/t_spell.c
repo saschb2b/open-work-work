@@ -131,6 +131,8 @@ slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
 void SV_Physics_Toss(edict_t *ent);
 static edict_t *make_hero(uint32_t class_id, float hp, float mana, float x, float y);
+/* The acquire Raise Dead searches by (raise-dead.md) for the Raise Dead casters below; the fixture has no UnitWeapons. */
+static UnitWeapons_t const spell_raise_dead_weapons = { .acquisitionRange = 800.0f };
 
 static intptr_t test_ability_message(edict_t *ent, abilityMsg_t msg, abilityitem_t const *item, spellTarget_t const *target) {
     abilityCall_t call = MAKE(abilityCall_t, .item = item, .target = target);
@@ -3811,10 +3813,12 @@ TEST(wc3_spell, mirror_image_immediate_order_spawns_summoned_illusion) {
 	T_ASSERT(image->aiflags & AI_ILLUSION);
 	T_EQ((int)image->unit_state->hero.level, (int)caster->unit_state->hero.level);
 	T_ASSERT(image->unit_state->hero.suspend_xp);
-	T_EQ((int)level.events.queue[2].type, (int)EVENT_PLAYER_UNIT_SUMMON);
-	T_ASSERT(level.events.queue[2].edict == caster);
-	T_ASSERT(level.events.queue[2].source == image);
-	T_EQ((int)level.events.queue[3].type, (int)EVENT_UNIT_SUMMON);
+	/* SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form (issue #595). */
+	T_EQ((int)level.events.queue[4].type, (int)EVENT_PLAYER_UNIT_SPELL_EFFECT);
+	T_EQ((int)level.events.queue[6].type, (int)EVENT_PLAYER_UNIT_SUMMON);
+	T_ASSERT(level.events.queue[6].edict == caster);
+	T_ASSERT(level.events.queue[6].source == image);
+	T_EQ((int)level.events.queue[7].type, (int)EVENT_UNIT_SUMMON);
 
 	G_SetSLKRows("AbilityData", old);
 	free_slk_rows(rows);
@@ -8506,10 +8510,12 @@ TEST(wc3_spell, target_order_name_routes_chain_lightning_through_spell_pipeline)
     T_FEQ(target->health.value, 400.0f, 0.001f);
     T_FEQ(caster->mana.value, 225.0f, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852119);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_SPELL_EFFECT);
-    T_EQ((uint32_t)level.events.queue[0].value, MAKEFOURCC('A','O','c','l'));
-    T_ASSERT(level.events.queue[0].source == target);
+    /* SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
+    T_EQ((uint32_t)level.events.queue[4].value, MAKEFOURCC('A','O','c','l'));
+    T_ASSERT(level.events.queue[4].source == target);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -8543,11 +8549,13 @@ TEST(wc3_spell, point_order_name_routes_blink_and_carries_spell_point) {
     T_FEQ(caster->s.origin.x, point.x, 0.001f);
     T_FEQ(caster->s.origin.y, point.y, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852525);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_SPELL_EFFECT);
-    T_ASSERT(level.events.queue[0].has_point);
-    T_FEQ(level.events.queue[0].point.x, point.x, 0.001f);
-    T_FEQ(level.events.queue[0].point.y, point.y, 0.001f);
+    /* SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
+    T_ASSERT(level.events.queue[4].has_point);
+    T_FEQ(level.events.queue[4].point.x, point.x, 0.001f);
+    T_FEQ(level.events.queue[4].point.y, point.y, 0.001f);
     T_EQ((uint32_t)level.events.queue[0].value, MAKEFOURCC('A','E','b','l'));
 
     G_SetSLKRows("AbilityData", old);
@@ -10671,10 +10679,12 @@ TEST(wc3_spell, dark_conversion_consumes_target_and_publishes_zombie_summon) {
     T_EQ(summon->class_id, MAKEFOURCC('n','z','o','m'));
     T_EQ(summon->s.player, PLAYER_NEUTRAL_PASSIVE);
     T_FEQ(summon->s.origin2.x, 64, 0.001f); T_FEQ(summon->s.origin2.y, 0, 0.001f);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_SUMMON);
-    T_ASSERT(level.events.queue[2].edict == caster);
-    T_ASSERT(level.events.queue[2].source == summon);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_SUMMON);
+    /* SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form (issue #595). */
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SUMMON);
+    T_ASSERT(level.events.queue[6].edict == caster);
+    T_ASSERT(level.events.queue[6].source == summon);
+    T_EQ(level.events.queue[7].type, EVENT_UNIT_SUMMON);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -11504,7 +11514,7 @@ TEST(wc3_spell, raise_dead_uses_two_authored_summon_groups_and_marks_summons) {
 	UnitData_t corpse_data = { .deathType = 3 };
 	edict_t *warrior = NULL, *second = NULL;
 	abilityitem_t rai = S_AbilityItem(FS_SLKKey("Arai"));
-	caster->s.player = 0; caster->runtime.acquisition_range = 800.0f;
+	caster->s.player = 0; caster->data.UnitWeapons = &spell_raise_dead_weapons;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
 	g_edicts[0].client = &game.clients[0]; game.clients[0].connected = true; game.clients[0].ps.number = 0;
 	corpse->data.UnitData = &corpse_data;
@@ -11534,6 +11544,7 @@ static cstring_t spell_tft_expansion_cvar(cstring_t name, cstring_t fallback) {
 TEST(wc3_spell, tft_skeletal_mastery_changes_raise_dead_second_summon_to_mage) {
     static UnitAbilities_t const abilities = { .abilList = "Arai" };
     static UnitBalance_t const balance = { .upgrades = "Rusm" };
+    static UnitWeapons_t const weapons = { .acquisitionRange = 600.0f }; /* unec's acquire, which Raise Dead reads */
     static UnitData_t const corpse_data = { .deathType = 3 };
     static cstring_t const ability_slk =
         "ID;PWXL;N;EBB;Y2;X18\n"
@@ -11580,7 +11591,7 @@ TEST(wc3_spell, tft_skeletal_mastery_changes_raise_dead_second_summon_to_mage) {
     caster->s.player = 0;
     caster->data.UnitAbilities = (UnitAbilities_t *)&abilities;
     caster->data.UnitBalance = (UnitBalance_t *)&balance;
-    caster->runtime.acquisition_range = 800.0f;
+    caster->data.UnitWeapons = (UnitWeapons_t *)&weapons;
 
     corpse = alloc_test_unit(MAKEFOURCC('u','d','e','a'), 600, 500);
     corpse->data.UnitData = (UnitData_t *)&corpse_data;
@@ -11634,7 +11645,7 @@ TEST(wc3_spell, raise_dead_roc_missing_unit_id_spawns_authored_skeleton_count) {
 	edict_t *corpse = alloc_test_unit(MAKEFOURCC('u','d','e','a'), 100, 0);
 	uint32_t skeleton_count = 0;
 	caster->s.player = 0;
-	caster->runtime.acquisition_range = 800.0f;
+	caster->data.UnitWeapons = &spell_raise_dead_weapons;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
 	g_edicts[0].client = &game.clients[0];
 	game.clients[0].connected = true;
@@ -11691,7 +11702,7 @@ TEST(wc3_spell, skeletal_longevity_extends_raise_dead_timed_life) {
 	upgrade_rows = parse_slk_string(upgrade_slk); old_upgrade = G_SetSLKRows("UpgradeData", upgrade_rows);
 	caster = make_hero(MAKEFOURCC('U','D','k','i'), 500, 500, 0, 0);
 	caster->s.player = 0;
-	caster->runtime.acquisition_range = 800.0f;
+	caster->data.UnitWeapons = &spell_raise_dead_weapons;
 	caster->data.UnitBalance = &balance;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
 	g_edicts[0].client = &game.clients[0];
@@ -11752,7 +11763,7 @@ TEST(wc3_spell, raise_dead_prefers_lower_ranked_corpse_before_distance) {
     edict_t *strong = alloc_test_unit(MAKEFOURCC('o','t','a','u'), 25, 0);
     edict_t *weak = alloc_test_unit(MAKEFOURCC('n','s','h','e'), 150, 0);
 
-    caster->s.player = 0; caster->runtime.acquisition_range = 800.0f;
+    caster->s.player = 0; caster->data.UnitWeapons = &spell_raise_dead_weapons;
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
     strong->data.UnitData = weak->data.UnitData = &corpse_data;
     strong->data.UnitBalance = &strong_balance; weak->data.UnitBalance = &weak_balance;
@@ -11787,7 +11798,7 @@ TEST(wc3_spell, raise_dead_unitid_limit_check_retires_oldest_summon) {
 
     /* make_hero resets the test world, so install the fixture afterward. */
     old = G_SetSLKRows("AbilityData", rows);
-    caster->s.player = 0; caster->runtime.acquisition_range = 800.0f;
+    caster->s.player = 0; caster->data.UnitWeapons = &spell_raise_dead_weapons;
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = FS_SLKKey("Arai"), .level = 1);
     level.time = 10000;
     FOR_LOOP(i, 25) {

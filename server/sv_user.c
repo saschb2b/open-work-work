@@ -209,6 +209,7 @@ ucmd_t ucmds[] = {
     { "nodelta", SV_NoDelta_f },
     { "disconnect", SV_Disconnect_f },
     { "lobby_say", SV_LobbySayClient_f },
+    { "lobby_pick", SV_LobbyPickClient_f },
     { "mapready", SV_MapReady_f },
     { "mapprogress", SV_MapProgress_f },
     { "loading", SV_Loading_f },

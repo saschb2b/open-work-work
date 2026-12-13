@@ -145,10 +145,12 @@ GetAttacker()    = attacker
 The attacked unit is `GAMEEVENT.edict`; the attacker is `GAMEEVENT.source`.
 Destructable attacks do not synthesize unit-attacked events.
 
-## Spell effect events
+## Spell events
 
-The current unified spell pipeline supports the high-confidence **starts the
-effect** transition:
+The five spell events fire on the [cast phases](spell-cast-phases.md#trigger-events), each in its player form and
+then its unit form: `SPELL_CHANNEL` and `SPELL_CAST` when the cast begins, `SPELL_EFFECT` at the cast point,
+`SPELL_FINISH` and `SPELL_ENDCAST` when the backswing or the channel ends, `SPELL_ENDCAST` alone when the cast is cut
+after it began. At the effect:
 
 ```text
 validation succeeds
@@ -158,7 +160,7 @@ validation succeeds
     -> spell gameplay callback
 ```
 
-Response context is:
+Response context is (`FINISH` and `ENDCAST` at a cast's natural end name no target, as 1.29.2's do):
 
 ```text
 GetSpellAbilityUnit() = caster
@@ -173,10 +175,6 @@ secondary target handle if future spell target modes carry those widget types.
 Open Work Work does not yet expose a confident ability-instance handle for
 `GetSpellAbility()`.
 
-Do **not** fake the rest of the lifecycle. `SPELL_CHANNEL`, `SPELL_CAST`,
-`SPELL_FINISH`, and `SPELL_ENDCAST` remain unsupported until they fire on the
-[cast phases](spell-cast-phases.md) ([#595](https://github.com/saschb2b/open-work-work/issues/595)); event
-diagnostics continue to report registrations for those gaps.
 
 ## Orders, items, Hero skills, regions and range
 

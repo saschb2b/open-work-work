@@ -109,6 +109,15 @@ TEST(menu_advanced_options, lan_create_offers_every_option_and_the_lobby_publish
                     &v[8]), 9);
         T_EQ(v[4], (unsigned)kPlayerRaceNone);
     }
+    /* ... and no guest may pick one either: no slot's lobby_picks mask has the race (issue #572). */
+    char *picks = strstr(captured_command, "lobby_picks ");
+    T_NOT_NULL(picks);
+    if (picks) {
+        uint32_t masks = 0;
+        strtoul(picks + 12, &picks, 0); /* the team count, then one mask per slot */
+        for (; *picks == ' '; masks++) T_EQ(strtoul(picks, &picks, 0) & LOBBY_PICK_RACE, 0);
+        T_ASSERT(masks > 0);
+    }
     T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "RaceMenu")->disabled);
     /* The map info button brings the map back. */
     Cmd_ExecuteString("menu_startserver");
