@@ -13,7 +13,7 @@
 
 typedef struct {
     char text[REPLAY_LIST_TEXT];
-    uint32_t used, count;
+    uint32_t used;
 } replayRows_t;
 
 /* One row per replay, its name shown and submitted; the folders (Autosaved) are left to #843's second part. */
@@ -31,7 +31,7 @@ static void ReplayAddRow(cstring_t name, void *context) {
         fprintf(stderr, "WC3 replay: the Save Replay list is full; \"%s\" left out\n", name);
         return;
     }
-    rows->used += (uint32_t)written, rows->count++;
+    rows->used += (uint32_t)written;
 }
 
 /* The panel's frames, bound and its chooser made once a level (UI_ResetHud clears them with the templates). */
@@ -50,12 +50,14 @@ static bool ReplayPanelReady(void) {
     UI_SetOnClick(p->SaveReplaySaveButton, "scorescreen_replay_save \"{SaveReplayFileEditBox}\"");
     UI_SetOnClick(p->SaveReplayDeleteButton, "scorescreen_replay_delete \"{SaveReplayFileList}\"");
     UI_SetOnClick(p->SaveReplayCancelButton, UI_WINDOW_CLOSE_ACTION);
+    /* 1.29.2 greyed Save until the box held a name and Delete until a replay was selected, and Enter in the box
+     * saved; the client keeps both up to date as the viewer types and picks (uiEditBox_t, uiListBox_t). */
+    p->SaveReplayFileEditBox->Edit.EnterTarget = p->SaveReplayFileEditBox->Edit.Enables = p->SaveReplaySaveButton;
+    hud.replay_list.ListBox.Enables = p->SaveReplayDeleteButton;
     return true;
 }
 
-/* The panel over the viewer's score screen with the replays as they are now and `name` in its name box.
- * TODO: 1.29.2 greyed Save until a name was typed and Delete until a replay was selected, and Enter in the name box
- * saved (#843's second part); here Save refuses an empty name and Delete one not listed. */
+/* The panel over the viewer's score screen with the replays as they are now and `name` in its name box. */
 bool UI_ShowSaveReplay(edict_t *ent, cstring_t name) {
     replayRows_t rows = { 0 };
     if (!ent || !ent->client) return false;
@@ -67,7 +69,6 @@ bool UI_ShowSaveReplay(edict_t *ent, cstring_t name) {
     gi.VisitCatalog(GAME_CATALOG_REPLAYS, ReplayAddRow, &rows);
     UI_SetText(&hud.replay_list, "%s", rows.text);
     UI_SetText(hud.replay_panel.SaveReplayFileEditBoxText, "%s", name ? name : "");
-    UI_SetEnabled(hud.replay_panel.SaveReplayDeleteButton, rows.count > 0);
     UI_WriteWindowStart(&MAKE(uiWindowDef_t, .id = BZ_WC3_WINDOW_SAVE_REPLAY, .class_id = BZ_WC3_WINDOW_SAVE_REPLAY,
         .flags = UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_PRESENTATION | UI_WINDOW_FREE_CURSOR));
     UI_WriteFrameWithChildren(hud.replay_panel.SaveReplayPanel, NULL);

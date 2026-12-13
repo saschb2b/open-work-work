@@ -126,6 +126,16 @@ retained arena; it does not duplicate strings.
   returning from the console to gameplay restores it when the edit is still focused.
 - Transient `FT_LISTBOX` selection is also client-owned. The client retains the selected row and scroll fraction. List rows may use
   `display\thidden-value`: drawing hides the suffix, while command placeholder expansion returns it.
+- **Gated buttons and Enter (protocol 62, #843).** `uiEditBox_t.enables` and `uiListBox_t.enables` name a button (by its
+  frame number) that is enabled only while the box holds text or the list has a row selected; `uiEditBox_t.enterTarget`
+  names the button Enter in the box clicks, when that button is enabled (Tab, and Enter in a box without one, only blur).
+  `CL_WindowApplyGates` sets or clears the button's `UIFRAME_DISABLED` at the end of `CL_WindowPrepareState`, after the
+  typed text and the picked row are written in, so the greyed art and the refused click follow every keystroke and pick
+  with no server round trip. A glue button it disables also draws its text in `uiGlueTextButton_t.disabledText`, its
+  label's FontDisabledColor, which the game otherwise paints into the label itself when it disables a button. A button several controls gate is enabled only while all of them hold; a gated button's
+  enabled state is its gates', not the server's. The game names the targets (`frameDef_t.Edit.EnterTarget`,
+  `.Edit.Enables`, `.ListBox.Enables`); `hud/hud_gates.c` turns them into wire numbers, which exist only for a
+  frame written before the one naming it, and logs one that was not. Tests: `tests/test_net_window_gates.c`.
 - An authored onclick may reference `{ControlId}`. Immediately before forwarding, the window client replaces that token with the
   current edit-box text or selected list value and escapes quotes/backslashes. This is a commit-time control-value handoff, not a
   per-keystroke client-to-server state stream. The WC3 named Save/Load panel is the first consumer.

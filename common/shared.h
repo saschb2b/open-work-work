@@ -1343,6 +1343,8 @@ typedef struct {
     color32_t cursorColor;
     uint32_t maxChars;
     UINAME id;
+    uint32_t enterTarget; /* frame number of the button Enter in this box clicks, 0 none (protocol 62) */
+    uint32_t enables;     /* frame number of a button enabled only while this box holds text, 0 none (protocol 62) */
 } uiEditBox_t;
 
 typedef struct {
@@ -1354,6 +1356,7 @@ typedef struct {
     UINAME id;
     UINAME fetchCommand;
     uint32_t editTarget;
+    uint32_t enables; /* frame number of a button enabled only while a row is selected, 0 none (protocol 62) */
 } uiListBox_t;
 
 typedef struct {
@@ -1389,6 +1392,7 @@ typedef struct {
     uiBackdrop_t disabledPushed;
     uiHighlight_t highlight;
     vec2_t pushedTextOffset;
+    color32_t disabledText; /* FDF FontDisabledColor for the label while a gate disables the button, 0 none (protocol 62) */
 } uiGlueTextButton_t;
 
 typedef struct {
