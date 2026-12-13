@@ -117,6 +117,9 @@ static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSoundDevice_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
+static void UI_MenuCustomCampaignSelect_f(void);
+static void UI_MenuCustomCampaignPlay_f(void);
+static void UI_MenuCustomCampaignMissions_f(void);
 static void UI_MenuGameSetupStart_f(void);
 static void UI_MenuCampaignHuman_f(void);
 static void UI_MenuCampaignOrc_f(void);
@@ -170,6 +173,10 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
+    { "menu_single_player_custom_campaign", M_ShowCustomCampaignMenu },
+    { "menu_single_player_custom_campaign_missions", UI_MenuCustomCampaignMissions_f },
+    { "menu_custom_campaign_select", UI_MenuCustomCampaignSelect_f },
+    { "menu_custom_campaign_play", UI_MenuCustomCampaignPlay_f },
     { "menu_single_player_saved_games", SinglePlayerMenu_ShowSavedGames },
     { "menu_single_player_save_select", UI_MenuSaveSelect_f },
     { "menu_single_player_save_load", SinglePlayerMenu_LoadSelectedSave },
@@ -481,6 +488,27 @@ static void UI_MenuOptionsApply_f(void) {
 
 static void UI_MenuSinglePlayerCampaign_f(void) {
     UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, SinglePlayerMenu_ShowCampaign);
+}
+
+void M_ShowCustomCampaignMenu(void) { UI_RequestScreen(&customCampaignScreen, customCampaignScreen.glue, NULL); }
+
+/* OK on the Custom Campaign screen: the selected campaign's missions on the campaign screen. */
+static void UI_MenuCustomCampaignPlay_f(void) {
+    if (!CustomCampaign_Selected()) return;
+    SinglePlayerMenu_SetCustomCampaign(CustomCampaign_Selected());
+    UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, SinglePlayerMenu_ShowCustomCampaign);
+}
+
+/* Where the game sends a custom campaign's mission when it ends (G_CampaignMenuTarget): the missions of the campaign
+ * the last map was stored in, with what that map unlocked. */
+static void UI_MenuCustomCampaignMissions_f(void) {
+    PATHSTR campaign;
+    if (!W3N_CampaignOfMap(mi.Cvar_String("map", ""), campaign, sizeof(campaign))) {
+        M_ShowCustomCampaignMenu();
+        return;
+    }
+    SinglePlayerMenu_SetCustomCampaign(campaign);
+    UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, SinglePlayerMenu_ShowCustomCampaign);
 }
 
 /* A network lobby stays on screen through the start countdown; its map command (CL_BeginLoadingMap) ends it. */
@@ -818,6 +846,7 @@ static void UI_MenuVideoMode(uint32_t value) {
 }
 
 static void UI_MenuVideoMode_f(void) { UI_MenuIndex(UI_MenuVideoMode); }
+static void UI_MenuCustomCampaignSelect_f(void) { UI_MenuIndex(CustomCampaign_SelectIndex); }
 static void UI_MenuRenderScale(uint32_t value) {
     static unsigned const scales[] = {100, 75, 67};
     char command[64];

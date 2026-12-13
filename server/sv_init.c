@@ -704,6 +704,7 @@ bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_
 #ifndef TOOL_COMMON_NO_MPQ
         /* The game may still need its storage during shutdown. */
         FS_ResetScriptSaveScope();
+        FS_SetMapContainer(NULL); /* the menu sees the data alone, never a campaign's imports */
 #endif
         return true;
     default:
@@ -723,6 +724,9 @@ void SV_Map(cstring_t mapFilename) {
         return;
     }
     fprintf(stderr, "Server initialization (loopback/local map).\n");
+#ifndef TOOL_COMMON_NO_MPQ
+    FS_SetMapContainer(mapFilename); /* a campaign's map sees the campaign's files under its own */
+#endif
     SV_ReplayStop(); /* the game being left is LastReplay.owr now */
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);

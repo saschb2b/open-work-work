@@ -1210,6 +1210,15 @@ uint32_t SetCampaignAvailable(jass_t *j) {
     G_CampaignProgressSetCampaignAvailable(campaignNumber, available);
     return 0;
 }
+uint32_t SetCustomCampaignButtonVisible(jass_t *j) {
+    int32_t whichButton = jass_checkinteger(j, 1);
+    bool visible = jass_checkboolean(j, 2);
+    G_CustomCampaignSetButtonVisible(whichButton, visible);
+    return 0;
+}
+uint32_t GetCustomCampaignButtonVisible(jass_t *j) {
+    return jass_pushboolean(j, G_CustomCampaignButtonVisible(jass_checkinteger(j, 1)));
+}
 uint32_t SetOpCinematicAvailable(jass_t *j) {
     //int32_t campaignNumber = jass_checkinteger(j, 1);
     //bool available = jass_checkboolean(j, 2);

@@ -49,6 +49,11 @@ Frame "FRAME" "SinglePlayerMenu" {
                 Frame "TEXT" "ViewReplayButtonText" {}
             }
         }
+        Frame "BACKDROP" "CustomCampaignBackdrop" {
+            Frame "BUTTON" "CustomCampaignButton" {
+                Frame "TEXT" "CustomCampaignButtonText" {}
+            }
+        }
         Frame "BACKDROP" "SkirmishBackdrop" {
             Frame "BUTTON" "SkirmishButton" {
                 Frame "TEXT" "SkirmishButtonText" {}
