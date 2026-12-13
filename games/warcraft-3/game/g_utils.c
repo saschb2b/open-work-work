@@ -155,6 +155,7 @@ void G_DeferFreeEdict(edict_t *ent) {
         fprintf(stderr, "WC3: deferred unit removal queue exhausted\n");
         return;
     }
+    G_MinimapMarkersUnitRemoved(ent); /* RemoveUnit takes the creep from its camp now, not at the free (#1096) */
     static_footprint = !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));

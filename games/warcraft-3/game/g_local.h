@@ -2969,6 +2969,9 @@ typedef struct {
     uint32_t num_blocked;
     ARRAY(uint32_t, rim_cells);
     fowPlayerGrid_t players[MAX_PLAYERS];
+    /* G_FowUpdate runs since G_FowInit; 0 while the visible planes hold only what fog modifiers wrote at creation,
+     * which is no one's sight (g_minimap_markers.c's camp memory reads it). Not saved: a load starts it at 0. */
+    uint32_t updates;
 } fowGrid_t;
 
 #define BLIGHT_SWEEP_INTERVAL 100 // frames; resync cadence for undelivered rows; used by background sweep

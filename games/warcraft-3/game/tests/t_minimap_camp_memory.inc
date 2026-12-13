@@ -46,6 +46,29 @@ TEST(wc3_minimap_camps, a_creep_made_and_removed_before_a_frame_leaves_its_disc)
     mmc_end(&f);
 }
 
+/* DotA 6.83c's main() in order: RemoveUnit on each camp's creep (hidden now, freed at the frame's end), then a
+ * whole-map FOG_OF_WAR_VISIBLE modifier for each base owner, created and destroyed. 1.29.2 kept the discs: what a
+ * modifier writes at creation is explored ground, nobody's sight. Ours dropped them as seen. */
+TEST(wc3_minimap_camps, a_camp_removed_before_a_startup_reveal_keeps_its_disc) {
+    static UnitBalance_t b3 = { .level = 3 };
+    mmcFixture_t f;
+    fogModifier_t *reveal;
+
+    mmc_begin(&f);
+    mmc_scout(0);
+    G_DeferFreeEdict(mmc_creep(&b3, 600.0f, 600.0f));
+    reveal = G_FogModifierCreate(0, WC3_FOG_STATE_VISIBLE, true);
+    T_NOT_NULL(reveal);
+    reveal->is_rect = true;
+    reveal->rect = MAKE(box2_t, .min = { -1000.0f, -1000.0f }, .max = { 1000.0f, 1000.0f });
+    G_FowApplyModifierImmediately(reveal);
+    G_FogModifierDestroy(reveal);
+    mmc_frame();
+    mmc_frame();
+    T_NOT_NULL(mmc_contact_at(0, 600.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP));
+    mmc_end(&f);
+}
+
 /* A remembered disc gives way to a live camp there (DotA's creeps come to the camps it marked), and a camp that loses
  * its first creep keeps one disc. */
 TEST(wc3_minimap_camps, a_live_camp_takes_over_a_remembered_disc) {

@@ -226,8 +226,9 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
     if (!data->valid) return count;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t const *ent = g_edicts + i;
+        /* A removed creep waits for its free hidden (G_DeferFreeEdict), but is gone for the camps. */
         if (!mm_alive_unit(ent) || ent->s.player != PLAYER_NEUTRAL_AGGRESSIVE ||
-            (ent->runtime.flags & UNIT_BALANCE_BUILDING)) continue;
+            (ent->runtime.flags & UNIT_BALANCE_BUILDING) || G_IsDeferredFree(ent)) continue;
         if (n == WC3_MINIMAP_CAMP_CREEPS_MAX) {
             fprintf(stderr, "WC3 minimap: more than %u creeps; the rest join no camp\n", WC3_MINIMAP_CAMP_CREEPS_MAX);
             break;
@@ -315,7 +316,10 @@ static bool mm_remember(mmMarker_t *marker, uint32_t wanted) {
         if (mm_wanted[i].contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && dx * dx + dy * dy <= mm_data.link * mm_data.link)
             return false;
     }
-    FOR_LOOP(p, MAX_PLAYERS) if (G_FowPointIsVisible(p, &spot)) seen |= 1u << p;
+    /* Nothing is seen before the map's first fog update: 1.29.2 answers masked to fog queries inside main(), and the
+     * visible planes hold only what fog modifiers wrote at creation, which it shows as fogged a frame later. DotA's
+     * main() reveals the whole map that way after removing its camp creeps, and 1.29.2 kept their discs. */
+    if (level.fow.updates) FOR_LOOP(p, MAX_PLAYERS) if (G_FowPointIsVisible(p, &spot)) seen |= 1u << p;
     marker->remember = (marker->source ? (1u << MAX_PLAYERS) - 1 : marker->remember) & ~seen;
     marker->source = NULL;
     return marker->remember;

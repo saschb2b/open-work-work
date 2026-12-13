@@ -291,8 +291,13 @@ its `main()` makes and removes a creep at each camp's spawn rect, so the camps h
 30 s after the pre-game countdown. Ours keeps a marker whose creeps went (`mm_remember`): a bit per player who did not
 see its spot, cleared as each one sees it; a live camp within the link distance takes the spot over, which also
 keeps one disc when a camp's first creep dies. A creep made since the last rebuild (`edict_t.serial` past the
-rebuild's) makes `G_FreeEdict` run the rebuild before the creep goes (`G_MinimapMarkersUnitRemoved`), so one made and
-removed between two frames still marks its camp. The remembered discs are not saved: a load forgets them (#1197).
+rebuild's) makes `RemoveUnit` (`G_DeferFreeEdict`) or `G_FreeEdict` run the rebuild before the creep goes
+(`G_MinimapMarkersUnitRemoved`), so one made and removed between two frames still marks its camp; a creep waiting for
+its deferred free is no camp member. Nothing counts as seen before the map's first fog update (`level.fow.updates`):
+DotA's `main()` creates and destroys a whole-map `FOG_OF_WAR_VISIBLE` modifier for each base owner after removing its
+camp creeps, and what a modifier writes at creation stays in the visible planes until that update, while 1.29.2 kept
+the discs (and answers masked to fog queries inside `main()`). The remembered discs are not saved: a load forgets
+them (#1197).
 Tests: `t_minimap_camp_memory.inc`.
 
 **A camp in sight has no disc.** Measured 2026-12-13 in 1.29.2 (#848; probes mc1 to mc3 on a dark-masked map: two
