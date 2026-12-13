@@ -47,7 +47,15 @@ on a friend (`S_SpellIsFriend`). A Channel with the Universal Spell option skips
 (unit-target orders) and every area effect go through it; auras have their own check (`aura_allows_target` in
 `s_hero_passives.c`). Before issue #717 the heals were refused on a spell-immune ally.
 
-Still different: Divine Shield is not spell immunity in the engine, so Abolish Magic is taken on it
-([#660](https://github.com/saschb2b/open-work-work/issues/660)).
+Divine Shield's `BHds` grants `WC3_STATUS_STATE_INVULNERABLE | WC3_STATUS_STATE_MAGIC_IMMUNE` (the buff-to-state
+table in `m_unit.c`), so `S_UnitSpellImmune` holds for a shielded unit and spell targeting answers as for an Avatar.
+`UNIT_FLAG_INVULNERABLE`, which both Divine Shield and `SetUnitInvulnerable` set, stays invulnerability alone, as do
+the potion's `Bvul` and Big Bad Voodoo's `BOvd`. Before issue #660 Abolish Magic and an enemy's Death Coil were taken
+on a shielded unit. The readers of spell immunity outside targeting (magic attack damage, Feedback) already did
+nothing to an invulnerable unit. Area effects whose `targs` admit invulnerable units (item area heals, Tranquility)
+now pass a shielded unit by, as they pass an Avatar; 1.29.2 was not probed for those.
 
-Tests: `games/warcraft-3/game/tests/t_spell_immune_heals.c`.
+Still different: an enemy's Death Coil is taken on a unit made invulnerable by script or potion
+([#725](https://github.com/saschb2b/open-work-work/issues/725)).
+
+Tests: `games/warcraft-3/game/tests/t_spell_immune_heals.c`, `games/warcraft-3/game/tests/t_divine_shield_targeting.c`.

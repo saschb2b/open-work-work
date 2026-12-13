@@ -127,8 +127,8 @@ Poison, Venom Spears given to a Footman), then a Dryad of player 1 and one of pl
 | Divine Shield `BHds`, Avatar `BHav` | order refused | order refused | |
 
 Abolish Magic was accepted on a Paladin without the shield, on a Footman made invulnerable by `SetUnitInvulnerable`
-and on a bare Footman, so Divine Shield refuses it on its own; the engine still accepts it
-([#660](https://github.com/saschb2b/open-work-work/issues/660)). Divine Shield also removed a Slow the Paladin had.
+and on a bare Footman, so Divine Shield refuses it on its own: it answers spell targeting as spell immunity, in the
+engine too since issue #660 ([Spell immunity](spell-immunity.md)). Divine Shield also removed a Slow the Paladin had.
 Unholy Frenzy's producer (`s_melee_spells.c`) marked it negative and Berserk's (`CAbilityFrenzy`) positive; both now
 set the measured side. Tests: `games/warcraft-3/game/tests/t_buff_side_measured.c`.
 
